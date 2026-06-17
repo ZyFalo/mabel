@@ -22,7 +22,7 @@ Proyecto de tesis de grado — Ingenieria de Software, 2026. Estudio cuasiexperi
 - TailwindCSS v4
 - Zustand (state management)
 - React Router v6
-- Axios
+- Axios HOLAAAAAAA
 
 ### Infraestructura
 - Monorepo (`backend/` + `frontend/`)

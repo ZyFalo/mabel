@@ -396,10 +396,6 @@ button, input, select, textarea {
    Voice mode — keyframes para el avatar 2D Mabel y sus rings
    reactivos (idle/listening/thinking/speaking/error).
    ============================================================ */
-@keyframes mouth-talk {
-  from { transform: scaleY(0.55); }
-  to   { transform: scaleY(1.15); }
-}
 @keyframes halo-breathe {
   0%, 100% { opacity: 0.55; transform: scale(1); }
   50%      { opacity: 0.9;  transform: scale(1.05); }
@@ -425,29 +421,66 @@ button, input, select, textarea {
   50%      { transform: scale(1.08); box-shadow: 0 8px 20px rgba(0,0,0,0.18), 0 2px 6px rgba(0,0,0,0.08); }
 }
 
+/* Respiración/flotación del avatar por capas (MabelAvatar). El translateY
+   va en % del alto del propio avatar para que escale con el contenedor.
+   Cada estado conversacional tiene su tempo: idle lento y amplio, speaking
+   rápido y sutil. 'error' reusa el tempo idle desde el componente. */
+@keyframes mabel-breathe-idle {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-1.1%); }
+}
+@keyframes mabel-breathe-listening {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-1.5%); }
+}
+@keyframes mabel-breathe-thinking {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  30%      { transform: translateY(-1.2%) rotate(-0.4deg); }
+  70%      { transform: translateY(-0.6%) rotate(0.4deg); }
+}
+@keyframes mabel-breathe-speaking {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  25%      { transform: translateY(-1.6%) scaleY(1.004); }
+  75%      { transform: translateY(-1%) scaleY(0.997); }
+}
+.mabel-avatar { will-change: transform; }
+.mabel-av-idle      { animation: mabel-breathe-idle 4s ease-in-out infinite; }
+.mabel-av-listening { animation: mabel-breathe-listening 2.5s ease-in-out infinite; }
+.mabel-av-thinking  { animation: mabel-breathe-thinking 3s ease-in-out infinite; }
+.mabel-av-speaking  { animation: mabel-breathe-speaking 0.9s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   /* Apaga animaciones agresivas del voice mode si el usuario las pidio
-     desactivar a nivel sistema — la accesibilidad gana sobre estetica. */
-  .voice-no-motion {
+     desactivar a nivel sistema — la accesibilidad gana sobre estetica.
+     El parpadeo y el lip-sync (timers JS) se desactivan en el componente
+     leyendo el mismo media query. */
+  .voice-no-motion,
+  .mabel-av-idle,
+  .mabel-av-listening,
+  .mabel-av-thinking,
+  .mabel-av-speaking {
     animation: none !important;
   }
 }
 
 /* ============================================================
    Voice mode — sizing responsivo del avatar y su marco.
-   Desktop:  marco 300x388, avatar interior ~210
-   Tablet:   marco 260x336, avatar interior ~182
-   Mobile:   marco 220x285, avatar interior ~154
-   El avatar interior se calcula como 70% del ancho del marco
-   gracias a `width: 70%` en .voice-avatar-figure.
+   Desktop:  marco 300x388  ·  Tablet: 260x336  ·  Mobile: 220x285
+   El marco mantiene ~0.773 de ratio, que coincide casi exacto con el
+   ratio del avatar por capas (912/1173 ≈ 0.777). Por eso la figura
+   llena el marco (width/height 100%) y se centra — sin el translateY
+   que necesitaba el PNG legacy (más alto y angosto).
    ============================================================ */
 .voice-avatar-frame {
   width: 300px;
   height: 388px;
 }
 .voice-avatar-figure {
-  width: 70%;
-  transform: translateY(28px);
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 @media (max-width: 900px) {
@@ -455,18 +488,12 @@ button, input, select, textarea {
     width: 260px;
     height: 336px;
   }
-  .voice-avatar-figure {
-    transform: translateY(24px);
-  }
 }
 
 @media (max-width: 560px) {
   .voice-avatar-frame {
     width: 220px;
     height: 285px;
-  }
-  .voice-avatar-figure {
-    transform: translateY(20px);
   }
 }
 

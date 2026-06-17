@@ -56,3 +56,8 @@ backend/uploads/
 
 # Test outputs
 backend/output.wav
+
+# Avatar — solo versionamos los .svg de las capas. Los .zip son exports
+# fuente de Figma (binarios pesados, ej. bata.zip ~550KB) que no aportan
+# al runtime y se regeneran desde el archivo Figma original.
+frontend/public/avatar/**/*.zip

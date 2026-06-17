@@ -228,23 +228,22 @@ interface SuggestionChipProps {
 ### Voice (`components/voice/`)
 
 #### `MabelAvatar.tsx`
-Avatar 2D ilustrado. Renderiza un PNG base estático (`/avatar/mabel-figure-clean.png`, 350×649) + un SVG overlay con cejas, ojos y boca animados según `state`. Coords hardcoded para el espacio del PNG.
+Avatar 2D por **capas SVG** (exportadas de Figma, `/avatar/capasAvatar/`). Apila 8 capas fijas (`bata`, `cara`, `ojoIzq/Der`, `cejaIzq/Der`, `pelo`, `nariz`) + 1 capa de **boca swappable** para lip-sync, todas con el mismo `viewBox 0 0 912 1173`. Cada capa es un `<img>` absolutamente posicionado; se animan por `transform`/`opacity` independientemente. Portado del prototipo vanilla (`Animaciones.js`, commits `60140be` + `90a69bf`).
 
 ```ts
 export type AvatarState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error'
 
 interface MabelAvatarProps {
-  state?: AvatarState
-  size?: number   // sin size → ocupa 100% del padre manteniendo aspect-ratio
+  state?: AvatarState   // ocupa 100% del padre con aspect-ratio 912/1173
 }
 ```
 
-Estados:
-- `idle` — cejas curvas, ojos redondos.
-- `listening` — ojos achicados verticalmente (`ry: 2.5`).
-- `thinking` — ojos arriba (`cy: 180`), cejas arriba, boca cerrada.
-- `speaking` — keyframe `mouth-talk 0.32s infinite alternate`.
-- `error` — filtro `grayscale(0.55) opacity(0.78)` + cejas en V.
+Mecanismos:
+- **Moods** (por estado): translateY/rotate de cejas + scaleY de ojos. `idle`→neutral, `listening`→ojos abiertos, `thinking`→ceja arqueada + ojos entrecerrados, `error`→gesto triste + filtro `grayscale(0.5)`.
+- **Parpadeo**: timer 2.5–5.5 s baja `opacity` de las capas de ojos 120 ms.
+- **Lip-sync**: mientras `state==='speaking'` cicla visemas `BocaA/E/I/O/U` cada 130 ms (enganchado al TTS de Piper vía el `state` que mantiene `Voice.tsx`, no a `speechSynthesis`). Visemas precargados en mount.
+- **Respiración**: clases CSS `mabel-av-*` (keyframes en `index.css`), un tempo por estado.
+- **Accesibilidad**: `prefers-reduced-motion` apaga respiración (CSS), parpadeo y lip-sync (timers JS).
 
 #### `ReactiveRings.tsx`
 Indicador visual encima de `MabelAvatar`. Por estado:

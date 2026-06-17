@@ -1,16 +1,25 @@
 /**
- * MabelAvatar — Avatar 2D ilustrado de Mabel para modo voz.
+ * MabelAvatar — Avatar 2D ilustrado de Mabel por capas SVG (Figma).
  *
- * Renderiza un PNG base (`mabel-figure-clean.png`, 350x649px, cara
- * "limpia" sin features) y dibuja encima un SVG con cejas/ojos/boca
- * animados segun el estado conversacional. Esto evita tener 5 PNGs
- * separados y permite transicionar suavemente entre estados via CSS.
+ * Cada parte del personaje (bata, cara, ojos, cejas, pelo, nariz, boca)
+ * es un SVG independiente exportado de Figma que comparten el mismo
+ * sistema de coordenadas (viewBox 0 0 912 1173). Se apilan absolutamente
+ * y se animan por separado vía transform/opacity, lo que permite:
+ *   - parpadeo (opacity de las capas de ojos)
+ *   - moods (translateY/rotate de cejas + scaleY de ojos)
+ *   - lip-sync (swap de la capa de boca entre visemas BocaA/E/I/O/U)
  *
- * Coords de las features en el espacio del PNG (350x649):
- *   Cejas: y~=155, ojo izq x~=126, ojo der x~=219
- *   Ojos:  y~=185, ojo izq x~=132, ojo der x~=224, radio 9px
- *   Boca:  x~=180 (centro), y~=258, ancho ~=48
+ * Conduce todo el estado conversacional `AvatarState` que ya gestiona
+ * `Voice.tsx`. El lip-sync se engancha a `state === 'speaking'`, que
+ * `Voice.tsx` mantiene activo durante toda la reproducción del TTS de
+ * Piper — así la boca se mueve exactamente mientras suena el audio, sin
+ * depender de `speechSynthesis` del navegador (que el prototipo usaba).
+ *
+ * Origen: prototipo vanilla de Zabdielneil (`Animaciones.js`, commits
+ * 60140be + 90a69bf) portado a React. Los valores de los moods y la
+ * cadencia de parpadeo/lip-sync se conservan del original.
  */
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 
 export type AvatarState =
   | 'idle'
@@ -19,167 +28,238 @@ export type AvatarState =
   | 'speaking'
   | 'error'
 
-interface MabelAvatarProps {
-  state?: AvatarState
-  /** Si no se pasa, el avatar ocupa el 100% del contenedor padre
-   *  (manteniendo aspect-ratio W:H). Util para layouts responsive
-   *  donde el padre controla el tamaño via CSS. */
-  size?: number
+const BASE = '/avatar/capasAvatar'
+
+// ── Visemas de boca (capa swappable, dibujada encima de todo) ──────────
+type Viseme = 'neutral' | 'a' | 'e' | 'i' | 'o' | 'u' | 'sonrisa' | 'triste'
+
+const VISEME_SRC: Record<Viseme, string> = {
+  neutral: `${BASE}/Boca/boca.svg`,
+  a: `${BASE}/Boca/BocaA.svg`,
+  e: `${BASE}/Boca/BocaE.svg`,
+  i: `${BASE}/Boca/BocaI.svg`,
+  o: `${BASE}/Boca/BocaO.svg`,
+  u: `${BASE}/Boca/BocaU.svg`,
+  sonrisa: `${BASE}/Boca/sonrisa.svg`,
+  triste: `${BASE}/Boca/triste.svg`,
 }
 
-const W = 350
-const H = 649
+// ── Capas de fondo → frente. ORDEN EXACTO del prototipo: el pelo va
+// después de ojos/cejas (flequillo sobre la frente) pero antes de
+// nariz/boca. La boca NO está aquí — se renderiza aparte para el swap. ─
+const LAYERS = [
+  { key: 'bata', src: `${BASE}/Bata/bata.svg` },
+  { key: 'cara', src: `${BASE}/Cara/cara.svg` },
+  { key: 'ojoIzq', src: `${BASE}/Ojos/ojoIzq.svg` },
+  { key: 'ojoDer', src: `${BASE}/Ojos/ojoDer.svg` },
+  { key: 'cejaDer', src: `${BASE}/Cejas/cejaDer.svg` },
+  { key: 'cejaIzq', src: `${BASE}/Cejas/cejaIzq.svg` },
+  { key: 'pelo', src: `${BASE}/Pelo/pelo.svg` },
+  { key: 'nariz', src: `${BASE}/Nariz/nariz.svg` },
+] as const
 
-export default function MabelAvatar({
-  state = 'idle',
-  size,
-}: MabelAvatarProps) {
+// ── Moods: posición/rotación de cejas (en unidades Figma, sobre 1173 de
+// alto) + escala vertical de ojos + boca en reposo. Conservados del
+// prototipo (EMOCIONES). 'error' reusa el gesto 'sad'. ─────────────────
+interface Mood {
+  browsY: number
+  browsRotDer: number
+  browsRotIzq: number
+  eyeScaleY: number
+  boca: Viseme
+}
+
+const MOODS: Record<'neutral' | 'listening' | 'thinking' | 'speaking' | 'error', Mood> = {
+  neutral: { browsY: 0, browsRotDer: 0, browsRotIzq: 0, eyeScaleY: 1, boca: 'neutral' },
+  listening: { browsY: -4, browsRotDer: 0, browsRotIzq: 0, eyeScaleY: 1.05, boca: 'neutral' },
+  thinking: { browsY: -3, browsRotDer: 4, browsRotIzq: 0, eyeScaleY: 0.9, boca: 'neutral' },
+  speaking: { browsY: 0, browsRotDer: 0, browsRotIzq: 0, eyeScaleY: 1, boca: 'neutral' },
+  error: { browsY: 6, browsRotDer: 5, browsRotIzq: -5, eyeScaleY: 0.75, boca: 'triste' },
+}
+
+const STATE_TO_MOOD: Record<AvatarState, keyof typeof MOODS> = {
+  idle: 'neutral',
+  listening: 'listening',
+  thinking: 'thinking',
+  speaking: 'speaking',
+  error: 'error',
+}
+
+// Secuencia de visemas durante el habla. Los dos 'neutral' finales dan
+// micro-pausas para que no parezca un bucle mecánico de vocales.
+const VISEME_CYCLE: Viseme[] = ['a', 'e', 'i', 'o', 'u', 'neutral', 'neutral']
+const LIPSYNC_INTERVAL_MS = 130
+const FIGMA_HEIGHT = 1173
+
+interface MabelAvatarProps {
+  state?: AvatarState
+}
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const handler = () => setReduced(mq.matches)
+    mq.addEventListener('change', handler)
+    return () => mq.removeEventListener('change', handler)
+  }, [])
+  return reduced
+}
+
+export default function MabelAvatar({ state = 'idle' }: MabelAvatarProps) {
+  const reduced = usePrefersReducedMotion()
+  const moodKey = STATE_TO_MOOD[state]
+  const mood = MOODS[moodKey]
   const isError = state === 'error'
-  const eyesUp = state === 'thinking'
-  const speaking = state === 'speaking'
-  const listening = state === 'listening'
 
-  const browStroke = '#999999'
-  const eyeR = 9
-  const eyeRy = listening ? 2.5 : 9
-  const eyeCY = eyesUp ? 180 : 185
-  const browY = eyesUp ? 145 : 155
+  const [blink, setBlink] = useState(false)
+  const [viseme, setViseme] = useState<Viseme>('neutral')
 
-  // Si `size` se pasa explicito, dimensiones fijas (uso legacy). Si no,
-  // el padre dimensiona via CSS y nosotros mantenemos solo el
-  // aspect-ratio del PNG.
-  const dimensions = size
-    ? { width: size, height: size * (H / W) }
-    : { width: '100%', aspectRatio: `${W} / ${H}` as const }
+  // Preload de las capas swappable de boca para que el cambio de visema
+  // durante el lip-sync sea instantáneo (sin un frame en blanco mientras
+  // el browser baja el SVG). Las capas fijas las precarga el navegador
+  // al renderizarse por primera vez.
+  useEffect(() => {
+    Object.values(VISEME_SRC).forEach((src) => {
+      const img = new Image()
+      img.src = src
+    })
+  }, [])
+
+  // Parpadeo automático: cada 2.5–5.5s baja la opacidad de los ojos
+  // 120ms. Se desactiva con reduced-motion (accesibilidad > estética).
+  useEffect(() => {
+    if (reduced) return
+    let alive = true
+    let openTimer: number | undefined
+    let closeTimer: number | undefined
+    const schedule = () => {
+      openTimer = window.setTimeout(
+        () => {
+          if (!alive) return
+          setBlink(true)
+          closeTimer = window.setTimeout(() => {
+            if (!alive) return
+            setBlink(false)
+            schedule()
+          }, 120)
+        },
+        2500 + Math.random() * 3000,
+      )
+    }
+    schedule()
+    return () => {
+      alive = false
+      if (openTimer) clearTimeout(openTimer)
+      if (closeTimer) clearTimeout(closeTimer)
+    }
+  }, [reduced])
+
+  // Lip-sync: mientras `speaking`, cicla visemas. En cualquier otro
+  // estado la boca queda en el reposo del mood. Con reduced-motion no
+  // ciclamos (la boca se queda neutra/abierta sutil).
+  useEffect(() => {
+    if (state === 'speaking' && !reduced) {
+      let idx = 0
+      setViseme(VISEME_CYCLE[0])
+      const iv = window.setInterval(() => {
+        idx = (idx + 1) % VISEME_CYCLE.length
+        setViseme(VISEME_CYCLE[idx])
+      }, LIPSYNC_INTERVAL_MS)
+      return () => clearInterval(iv)
+    }
+    setViseme(mood.boca)
+    return undefined
+  }, [state, reduced, mood.boca])
+
+  // Respiración/flotación: clase CSS por estado (keyframes en index.css,
+  // desactivados bajo reduced-motion vía media query). 'error' usa el
+  // tempo idle.
+  const breatheClass = `mabel-av-${state === 'error' ? 'idle' : state}`
 
   return (
     <div
       role="img"
       aria-label={`Avatar de Mabel — estado ${state}`}
+      className={`mabel-avatar ${breatheClass}`}
       style={{
         position: 'relative',
-        ...dimensions,
-        filter: isError ? 'grayscale(0.55) opacity(0.78)' : 'none',
+        width: '100%',
+        aspectRatio: '912 / 1173',
+        filter: isError ? 'grayscale(0.5) opacity(0.82)' : 'none',
         transition: 'filter var(--dur-base) var(--ease-out)',
       }}
     >
-      {/* Base PNG sin features */}
+      {LAYERS.map((layer) => (
+        <img
+          key={layer.key}
+          src={layer.src}
+          alt=""
+          draggable={false}
+          style={layerStyle(layer.key, mood, blink)}
+        />
+      ))}
+
+      {/* Boca — capa frontal swappable (visema actual) */}
       <img
-        src="/avatar/mabel-figure-clean.png"
+        src={VISEME_SRC[viseme]}
         alt=""
         draggable={false}
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          userSelect: 'none',
-          pointerEvents: 'none',
-        }}
+        style={baseLayerStyle}
       />
-
-      {/* SVG overlay con features animadas en coords del PNG */}
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="xMidYMid meet"
-        style={{
-          position: 'absolute',
-          inset: 0,
-          width: '100%',
-          height: '100%',
-          pointerEvents: 'none',
-        }}
-      >
-        {/* CEJAS */}
-        {isError ? (
-          <>
-            <path
-              d={`M ${126 - 23} ${browY + 8} L ${126 + 23} ${browY - 2}`}
-              stroke={browStroke}
-              strokeWidth="5.5"
-              strokeLinecap="round"
-              fill="none"
-            />
-            <path
-              d={`M ${219 - 23} ${browY - 2} L ${219 + 23} ${browY + 8}`}
-              stroke={browStroke}
-              strokeWidth="5.5"
-              strokeLinecap="round"
-              fill="none"
-            />
-          </>
-        ) : (
-          <>
-            <path
-              d={`M ${126 - 23} ${browY + 3} Q ${126} ${browY - 4}, ${126 + 23} ${browY + 3}`}
-              stroke={browStroke}
-              strokeWidth="5.5"
-              strokeLinecap="round"
-              fill="none"
-              style={{ transition: 'd var(--dur-base) var(--ease-out)' }}
-            />
-            <path
-              d={`M ${219 - 23} ${browY + 3} Q ${219} ${browY - 4}, ${219 + 23} ${browY + 3}`}
-              stroke={browStroke}
-              strokeWidth="5.5"
-              strokeLinecap="round"
-              fill="none"
-              style={{ transition: 'd var(--dur-base) var(--ease-out)' }}
-            />
-          </>
-        )}
-
-        {/* OJOS */}
-        <ellipse
-          cx="132"
-          cy={eyeCY}
-          rx={eyeR}
-          ry={eyeRy}
-          fill="#9F9F9F"
-          style={{
-            transition:
-              'ry var(--dur-base) var(--ease-out), cy var(--dur-base) var(--ease-out)',
-          }}
-        />
-        <ellipse
-          cx="224"
-          cy={eyeCY}
-          rx={eyeR}
-          ry={eyeRy}
-          fill="#9F9F9F"
-          style={{
-            transition:
-              'ry var(--dur-base) var(--ease-out), cy var(--dur-base) var(--ease-out)',
-          }}
-        />
-
-        {/* BOCA — anima al hablar */}
-        <g
-          style={{
-            transformOrigin: '180px 258px',
-            animation: speaking
-              ? 'mouth-talk 0.32s ease-in-out infinite alternate'
-              : 'none',
-          }}
-        >
-          {isError ? (
-            <path
-              d="M 156 264 Q 180 256, 204 264"
-              stroke="#888888"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-              fill="none"
-            />
-          ) : eyesUp ? (
-            <ellipse cx="180" cy="258" rx="9" ry="2.5" fill="#888888" />
-          ) : (
-            <path
-              d="M 156 256 Q 180 266, 204 256 Q 198 261, 180 261 Q 162 261, 156 256 Z"
-              fill="#888888"
-            />
-          )}
-        </g>
-      </svg>
     </div>
   )
+}
+
+// Estilo base compartido por todas las capas: ocupan el contenedor
+// completo y se apilan. objectFit:contain las alinea por su viewBox
+// común.
+const baseLayerStyle: CSSProperties = {
+  position: 'absolute',
+  inset: 0,
+  width: '100%',
+  height: '100%',
+  objectFit: 'contain',
+  pointerEvents: 'none',
+  userSelect: 'none',
+}
+
+/** Estilo dinámico por capa: cejas (translate+rotate del mood), ojos
+ *  (scaleY del mood + opacity del parpadeo). El resto usa solo la base. */
+function layerStyle(key: string, mood: Mood, blink: boolean): CSSProperties {
+  // translateY de cejas en % del alto de la capa, convertido desde las
+  // unidades Figma del mood (igual que el prototipo: browsY / 1173).
+  const browsY = (mood.browsY / FIGMA_HEIGHT) * 100
+
+  switch (key) {
+    case 'cejaDer':
+      return {
+        ...baseLayerStyle,
+        transform: `translateY(${browsY}%) rotate(${mood.browsRotDer}deg)`,
+        transformOrigin: '70% 20%',
+        transition: 'transform 0.4s ease',
+      }
+    case 'cejaIzq':
+      return {
+        ...baseLayerStyle,
+        transform: `translateY(${browsY}%) rotate(${mood.browsRotIzq}deg)`,
+        transformOrigin: '30% 20%',
+        transition: 'transform 0.4s ease',
+      }
+    case 'ojoDer':
+    case 'ojoIzq':
+      return {
+        ...baseLayerStyle,
+        transform: `scaleY(${mood.eyeScaleY})`,
+        transformOrigin: '50% 30%',
+        opacity: blink ? 0 : 1,
+        transition: 'transform 0.25s ease, opacity 0.08s ease',
+      }
+    default:
+      return baseLayerStyle
+  }
 }
