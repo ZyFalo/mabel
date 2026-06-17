@@ -27,6 +27,11 @@ export type AvatarState =
   | 'thinking'
   | 'speaking'
   | 'error'
+  // happy/sad NO son estados conversacionales: son la reacción facial
+  // de reposo que Voice.tsx aplica unos segundos tras hablar, según el
+  // tono de la respuesta (ver utils/avatarEmotion + el efecto TTS).
+  | 'happy'
+  | 'sad'
 
 const BASE = '/avatar/capasAvatar'
 
@@ -69,11 +74,16 @@ interface Mood {
   boca: Viseme
 }
 
-const MOODS: Record<'neutral' | 'listening' | 'thinking' | 'speaking' | 'error', Mood> = {
+const MOODS: Record<
+  'neutral' | 'listening' | 'thinking' | 'speaking' | 'error' | 'happy' | 'sad',
+  Mood
+> = {
   neutral: { browsY: 0, browsRotDer: 0, browsRotIzq: 0, eyeScaleY: 1, boca: 'neutral' },
   listening: { browsY: -4, browsRotDer: 0, browsRotIzq: 0, eyeScaleY: 1.05, boca: 'neutral' },
   thinking: { browsY: -3, browsRotDer: 4, browsRotIzq: 0, eyeScaleY: 0.9, boca: 'neutral' },
   speaking: { browsY: 0, browsRotDer: 0, browsRotIzq: 0, eyeScaleY: 1, boca: 'neutral' },
+  happy: { browsY: -7, browsRotDer: -2, browsRotIzq: 2, eyeScaleY: 1.1, boca: 'sonrisa' },
+  sad: { browsY: 6, browsRotDer: 5, browsRotIzq: -5, eyeScaleY: 0.75, boca: 'triste' },
   error: { browsY: 6, browsRotDer: 5, browsRotIzq: -5, eyeScaleY: 0.75, boca: 'triste' },
 }
 
@@ -82,7 +92,25 @@ const STATE_TO_MOOD: Record<AvatarState, keyof typeof MOODS> = {
   listening: 'listening',
   thinking: 'thinking',
   speaking: 'speaking',
+  happy: 'happy',
+  sad: 'sad',
   error: 'error',
+}
+
+// Tempo de respiración por estado. happy/sad/error reposan con el tempo
+// idle (flotación suave); solo los estados conversacionales activos
+// tienen su propia cadencia.
+const BREATHE_BY_STATE: Record<
+  AvatarState,
+  'idle' | 'listening' | 'thinking' | 'speaking'
+> = {
+  idle: 'idle',
+  listening: 'listening',
+  thinking: 'thinking',
+  speaking: 'speaking',
+  happy: 'idle',
+  sad: 'idle',
+  error: 'idle',
 }
 
 // Secuencia de visemas durante el habla. Los dos 'neutral' finales dan
@@ -177,9 +205,8 @@ export default function MabelAvatar({ state = 'idle' }: MabelAvatarProps) {
   }, [state, reduced, mood.boca])
 
   // Respiración/flotación: clase CSS por estado (keyframes en index.css,
-  // desactivados bajo reduced-motion vía media query). 'error' usa el
-  // tempo idle.
-  const breatheClass = `mabel-av-${state === 'error' ? 'idle' : state}`
+  // desactivados bajo reduced-motion vía media query).
+  const breatheClass = `mabel-av-${BREATHE_BY_STATE[state]}`
 
   return (
     <div

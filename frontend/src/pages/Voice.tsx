@@ -34,6 +34,7 @@ import useTts from '../hooks/useTts'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
 import { streamingStatusText } from '../utils/streamingStatus'
+import { detectAvatarEmotion } from '../utils/avatarEmotion'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
 import MabelAvatar, { type AvatarState } from '../components/voice/MabelAvatar'
 import ReactiveRings from '../components/voice/ReactiveRings'
@@ -102,10 +103,26 @@ export default function Voice() {
   // como string vacío y nos da 400 inútil), así que lo bloqueamos.
   const recordingStartRef = useRef<number | null>(null)
   const MIN_RECORDING_MS = 800
+  // Timer de la reacción facial post-habla (happy/sad). Se limpia al
+  // iniciar otra acción (grabar, nuevo streaming) o al desmontar, para
+  // que no devuelva a 'idle' encima de un estado nuevo.
+  const emotionTimerRef = useRef<number | null>(null)
+  const POST_SPEECH_EMOTION_MS = 2500
 
-  // Cleanup: si el usuario sale con TTS reproduciéndose, paramos el audio.
+  const clearEmotionTimer = useCallback(() => {
+    if (emotionTimerRef.current) {
+      clearTimeout(emotionTimerRef.current)
+      emotionTimerRef.current = null
+    }
+  }, [])
+
+  // Cleanup: si el usuario sale con TTS reproduciéndose, paramos el audio
+  // y cancelamos cualquier reacción facial pendiente.
   useEffect(() => {
-    return () => stopTts()
+    return () => {
+      stopTts()
+      if (emotionTimerRef.current) clearTimeout(emotionTimerRef.current)
+    }
   }, [stopTts])
 
   // Carga inicial sesión + mensajes. Si la sesión tiene check-in pero
@@ -150,10 +167,14 @@ export default function Voice() {
     return () => clearInterval(t)
   }, [])
 
-  // Sincroniza avatar con isStreaming.
+  // Sincroniza avatar con isStreaming. Un nuevo turno cancela cualquier
+  // reacción facial post-habla que estuviera en curso.
   useEffect(() => {
-    if (isStreaming) setState('thinking')
-  }, [isStreaming])
+    if (isStreaming) {
+      clearEmotionTimer()
+      setState('thinking')
+    }
+  }, [isStreaming, clearEmotionTimer])
 
   // TTS solo para respuestas generadas en este modo (no narrar historial).
   const ttsHandledRef = useRef<Set<string>>(new Set())
@@ -177,7 +198,21 @@ export default function Voice() {
     ttsHandledRef.current.add(last.id)
     setState('speaking')
     playTts(last.content)
-      .then(() => setState('idle'))
+      .then(() => {
+        // Reacción facial post-habla: si la respuesta tiene un tono
+        // claro (contención/alegría), Mabel lo refleja unos segundos
+        // antes de volver a reposo. Si es neutral, vuelve directo a idle.
+        const emotion = detectAvatarEmotion(last.content)
+        if (emotion === 'neutral') {
+          setState('idle')
+          return
+        }
+        setState(emotion)
+        emotionTimerRef.current = window.setTimeout(() => {
+          emotionTimerRef.current = null
+          setState('idle')
+        }, POST_SPEECH_EMOTION_MS)
+      })
       .catch(() => setState('idle'))
   }, [messages, isStreaming, isMuted, playTts])
 
@@ -193,6 +228,9 @@ export default function Voice() {
 
   const handleMicToggle = useCallback(async () => {
     if (!id) return
+    // Cualquier interacción con el mic cancela la reacción facial
+    // post-habla que pudiera estar en curso.
+    clearEmotionTimer()
 
     if (isRecording) {
       // Guard: el usuario soltó muy rápido — webm queda casi vacío y
@@ -282,7 +320,15 @@ export default function Voice() {
       recordingStartRef.current = Date.now()
       await startRecording()
     }
-  }, [id, isRecording, stopRecording, startRecording, sendMessage, addToast])
+  }, [
+    id,
+    isRecording,
+    stopRecording,
+    startRecording,
+    sendMessage,
+    addToast,
+    clearEmotionTimer,
+  ])
 
   const handleExit = useCallback(() => {
     stopTts()
@@ -308,6 +354,8 @@ export default function Voice() {
     listening: 'Escuchando…',
     thinking: streamingStatusText(thinkingElapsed, false),
     speaking: 'Mabel está hablando',
+    happy: 'Mabel sonríe contigo',
+    sad: 'Mabel te acompaña',
     error: 'Hubo un problema',
   }
 
@@ -316,6 +364,8 @@ export default function Voice() {
     listening: 'var(--success-600)',
     thinking: 'var(--warn-600)',
     speaking: 'var(--mabel-600)',
+    happy: 'var(--success-600)',
+    sad: 'var(--mabel-600)',
     error: 'var(--danger-600)',
   }
 
@@ -615,7 +665,10 @@ export default function Voice() {
                 borderRadius: 999,
                 background: stateColor[state],
                 animation:
-                  state === 'idle' || state === 'error'
+                  state === 'idle' ||
+                  state === 'error' ||
+                  state === 'happy' ||
+                  state === 'sad'
                     ? 'none'
                     : 'blink 1.2s ease-in-out infinite',
               }}
