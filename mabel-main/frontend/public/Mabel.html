@@ -4,41 +4,67 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>Mabel - Asistente UMB</title>
-  <link rel="stylesheet" href="estilos.css"/>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .contenedor-avatar {
+      position: relative;
+      width: 320px;
+      height: 412px;
+    }
+
+    .capa {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+
+    /* Transiciones suaves */
+    #capa-ceja-der,
+    #capa-ceja-izq {
+      transition: transform 0.4s ease;
+    }
+    #capa-ojo-der,
+    #capa-ojo-izq {
+      transition: transform 0.25s ease;
+    }
+
+    /* Animaciones de respiración */
+    @keyframes flotar      { 0%,100%{transform:translateY(0)}    50%{transform:translateY(-5px)} }
+    @keyframes escuchar    { 0%,100%{transform:translateY(0) scaleX(1)} 50%{transform:translateY(-3px) scaleX(1.01)} }
+    @keyframes pensar      { 0%,100%{transform:translateY(0) rotate(0deg)} 30%{transform:translateY(-4px) rotate(-0.5deg)} 70%{transform:translateY(-2px) rotate(0.5deg)} }
+    @keyframes hablar      { 0%,100%{transform:translateY(0) scaleY(1)} 25%{transform:translateY(-6px) scaleY(1.01)} 75%{transform:translateY(-4px) scaleY(0.99)} }
+
+    .avatar-idle     { animation: flotar   4s   ease-in-out infinite; }
+    .avatar-listening{ animation: escuchar 2.5s ease-in-out infinite; }
+    .avatar-thinking { animation: pensar   3s   ease-in-out infinite; }
+    .avatar-speaking { animation: hablar   0.6s ease-in-out infinite; }
+  </style>
 </head>
 <body>
-
-  <!-- EL AVATAR: divs vacíos que JavaScript llena con los SVG -->
-  <div class="contenedor-avatar" id="avatarScene">
-  <div class="capa" id="capa-bata"></div>
-  <div class="capa" id="capa-cara"></div>
-  <div class="capa" id="capa-ojo-izq"></div>
-  <div class="capa" id="capa-ojo-der"></div>
-  <div class="capa" id="capa-ceja-izq"></div>
-  <div class="capa" id="capa-ceja-der"></div>
-  <div class="capa" id="capa-pelo"></div>
-  <div class="capa" id="capa-nariz"></div>
-  <div class="capa" id="capa-boca"></div>
+  <div class="contenedor-avatar avatar-idle" id="avatarScene">
+    <div class="capa" id="capa-bata"></div>
+    <div class="capa" id="capa-cara"></div>
+    <div class="capa" id="capa-ojo-izq"></div>
+    <div class="capa" id="capa-ojo-der"></div>
+    <div class="capa" id="capa-ceja-izq"></div>
+    <div class="capa" id="capa-ceja-der"></div>
+    <div class="capa" id="capa-pelo"></div>
+    <div class="capa" id="capa-nariz"></div>
+    <div class="capa" id="capa-boca"></div>
   </div>
 
-  <!-- CHAT -->
-  <div class="panel-chat">
-    <div class="historial" id="historial">
-      <div class="mensaje mabel">
-        Hola, soy Mabel. Estoy aquí para acompañarte. ¿Cómo te sientes hoy?
-      </div>
-    </div>
-    <div class="fila-input">
-      <input type="text" id="inputUsuario"
-             placeholder="Escríbeme cómo te sientes..."
-             onkeydown="if(event.key==='Enter') enviarMensaje()"/>
-      <button class="btn-mic" id="btnMic" onclick="activarMicrofono()">🎤</button>
-      <button class="btn-enviar" onclick="enviarMensaje()">Enviar</button>
-    </div>
-  </div>
-
-  <p class="texto-estado">Estado de Mabel: <span id="moodLabel">Neutral</span></p>
-
-  <script src="animaciones.js"></script>
+  <script src="Animaciones.js"></script>
 </body>
 </html>
