@@ -11,23 +11,21 @@ Proyecto de tesis de grado — Ingenieria de Software, 2026. Estudio cuasiexperi
 - SQLAlchemy 2.0 (async + asyncpg)
 - PostgreSQL 16 (unico motor dev/prod)
 - Alembic (migraciones)
-- Google Gemini 2.5 Flash (LLM, adapter pattern)
-- faster-whisper (ASR — reconocimiento de voz)
-- Piper TTS (sintesis de voz)
+- Mabel-Gemma4-E4B (fine-tune de Gemma 4) en Modal.com via OpenAI-compat; Gemini legacy como fallback
+- Web Speech API en el navegador (ASR + TTS) — sin Whisper/Piper en servidor desde 2026-09-06
 - PyJWT + bcrypt (autenticacion)
 
 ### Frontend
-- React 18 + TypeScript
+- React 19 + TypeScript
 - Vite
 - TailwindCSS v4
 - Zustand (state management)
-- React Router v6
-- Axios HOLAAAAAAA
-
+- React Router 7
+- Axios
 ### Infraestructura
 - Monorepo (`backend/` + `frontend/`)
 - Docker Compose (PostgreSQL 16)
-- GitHub Actions (CI/CD)
+- GitHub Actions (CI/CD) — pendiente, Fase 10
 
 ## Requisitos Previos
 
@@ -71,8 +69,6 @@ cd frontend
 npm install
 cd ..
 
-# 7. Piper TTS (opcional — para sintesis de voz)
-bash scripts/setup-piper.sh
 ```
 
 ## Ejecucion
@@ -113,10 +109,6 @@ docker compose down     # Detiene
 | `GEMINI_MODEL` | Modelo de Gemini | `gemini-2.5-flash` |
 | `GEMINI_TIMEOUT_MS` | Timeout para llamadas a Gemini | `30000` |
 | `CORS_ORIGINS` | Origenes CORS permitidos | `http://localhost:5173` |
-| `WHISPER_MODEL` | Modelo faster-whisper (ASR) | `base` |
-| `PIPER_VOICE` | Voz por defecto de Piper TTS | `es_ES-mls_9972-low` |
-| `PIPER_MODEL_PATH` | Ruta a modelos Piper | `models/piper/` |
-| `UPLOAD_DIR` | Directorio para audio subido | `uploads/audio/` |
 
 ## Estructura del Proyecto
 
@@ -147,7 +139,7 @@ Mabel-IA/
 ├── db/
 │   └── schema_postgresql.sql  # DDL (13 tablas, 102 columnas)
 ├── scripts/
-│   └── setup-piper.sh        # Setup Piper TTS + modelo espanol
+│   └── verify_docs.py        # Drift docs vs codigo (pre-commit)
 ├── docker-compose.yml
 ├── .env.example
 └── CLAUDE.md
@@ -190,9 +182,6 @@ Mabel-IA/
 | **Safety** | | |
 | POST | `/api/v1/safety-events` | Crear evento de seguridad |
 | GET | `/api/v1/sos` | Config SOS (lineas de ayuda) |
-| **Voice** | | |
-| POST | `/api/v1/asr/transcribe` | Transcribir audio (ASR) |
-| GET | `/api/v1/tts/synthesize` | Sintetizar voz (TTS) |
 | **Health** | | |
 | GET | `/api/v1/health` | Health check |
 
@@ -228,8 +217,8 @@ DDL completo: `db/schema_postgresql.sql`
 | 4 | Guardrails + SOS | Completada |
 | 5 | Preferencias + Historial + Legal | Completada |
 | 6 | Check-in + Reportes | Completada |
-| 7 | Voz ASR/TTS | Completada |
-| 8 | Panel Admin | Pendiente |
+| 7 | Voz ASR/TTS | Completada (Web Speech API en navegador desde 2026-09-06) |
+| 8 | Panel Admin | Completada |
 | 9 | Avatar 3D + Lip Sync | Pendiente |
 | 10 | Testing + QA + Despliegue | Pendiente |
 

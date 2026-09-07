@@ -6,7 +6,9 @@
 > **Fecha de decision:** 2026-02-22
 > **Estado al 2026-05-24**: ✅ APROBADO como spec, ⏳ **DIFERIDO a Fase 9 — NO implementado en MVP**.
 >
-> **Sustituto vigente en MVP**: avatar 2D ilustrado en `frontend/src/components/voice/MabelAvatar.tsx` + `ReactiveRings.tsx`, montado en la ruta `/session/:id/voice` (página `Voice.tsx`). Cubre 5 estados visuales (idle/listening/thinking/speaking/error) y el flujo conversacional por voz sin requerir WebGL, three.js ni modelos VRM. La spec 3D de este documento se preserva para cuando se ejecute la Fase 9.
+> **Sustituto vigente en MVP**: avatar 2D ilustrado en `frontend/src/components/voice/LayeredMabelAvatar.tsx` + `ReactiveRings.tsx`, montado en la ruta `/session/:id/voice` (página `Voice.tsx`). Cubre 5 estados visuales (idle/listening/thinking/speaking/error) y el flujo conversacional por voz sin requerir WebGL, three.js ni modelos VRM. La spec 3D de este documento se preserva para cuando se ejecute la Fase 9.
+>
+> **Nota 2026-09-06**: las referencias a Piper / faster-whisper en este ADR son históricas; la voz corre en el navegador (Web Speech API, D-23) y el lip-sync se engancha a `speechSynthesis`.
 
 ---
 

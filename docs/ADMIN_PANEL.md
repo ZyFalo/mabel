@@ -744,7 +744,7 @@ Tabla original:
 
 Origen: code-review automático del commit que ingresó:
 - Sección 04 "Proveedor LLM" enriquecida (snapshot read-only + last_test persistido).
-- Sección 05 "Estado del sistema" con chequeo real backend (DB, LLM, Piper, faster-whisper, uptime) reemplazando el "Configurado" hardcoded.
+- Sección 05 "Estado del sistema" con chequeo real backend (DB, LLM, Piper, faster-whisper, uptime — desde 2026-09-06 la voz es una fila informativa: Web Speech API en navegador) reemplazando el "Configurado" hardcoded.
 - Botones "Probar conexión" + "Volver a comprobar" restilados a outline neutral.
 
 **Estado original:** 10 hallazgos detectados, **0 arreglados**, decisión deliberada de diferir todos para iterar contra el panel real antes de tocar arquitectura. Severidad ordenada de mayor a menor. **F1 era bloqueante para deploy** (compliance Ley 1581).
@@ -767,7 +767,9 @@ Origen: code-review automático del commit que ingresó:
 
 ### F3 — Triple gap en check de Piper (path relativo + concat divergente + sidecar faltante) 🟠 MEDIUM
 
-- **Archivo**: `backend/app/services/admin/config_service.py:434` (check), `backend/app/services/tts_service.py:9` (runtime).
+> **Superado (2026-09-06)**: Piper y faster-whisper se retiraron del backend (D-23); el health check ya no prueba voz.
+
+- **Archivo**: `backend/app/services/admin/config_service.py:434` (check), `tts_service.py:9` (retirado 2026-09-06) (runtime).
 - **3 sub-bugs en el mismo check**:
   - **(a)** `Path("models/piper/") / "voice.onnx"` se resuelve contra `os.getcwd()`. Si uvicorn arranca desde la raíz del repo (no desde `backend/`), el `.exists()` retorna false aunque el modelo esté en `backend/models/piper/`.
   - **(b)** Runtime hace `f"{settings.PIPER_MODEL_PATH}{voice}.onnx"` con concat de strings (sin separador). Si admin pone `PIPER_MODEL_PATH=models/piper` (sin `/` final), runtime invoca `models/pipavoice.onnx` (roto) pero el health-check con `Path /` join dice OK. Divergencia silenciosa.

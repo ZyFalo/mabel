@@ -1,14 +1,14 @@
 @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap');
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @theme {
-  --color-primary: #A51916;
-  --color-accent: #A51916;
-  --color-danger: #DC2626;
-  --color-success: #16A34A;
-  --color-warning: #F59E0B;
-  --color-bg-main: #FAF8F7;
-  --color-text-primary: #1A1110;
+  --color-primary: #a51916;
+  --color-accent: #a51916;
+  --color-danger: #dc2626;
+  --color-success: #16a34a;
+  --color-warning: #f59e0b;
+  --color-bg-main: #faf8f7;
+  --color-text-primary: #1a1110;
 }
 
 /* ============================================================
@@ -18,128 +18,128 @@
 
 :root {
   /* ---------- BRAND COLOR (Mabel Red) ---------- */
-  --mabel-50:  #FDF4F4;
-  --mabel-100: #FCE7E6;
-  --mabel-200: #F8CFCD;
-  --mabel-300: #F0A5A2;
-  --mabel-400: #E27470;
-  --mabel-500: #C8443F;
-  --mabel-600: #A51916;  /* Primary brand */
-  --mabel-700: #8A1413;
-  --mabel-800: #6F100F;
-  --mabel-900: #4A0A09;
+  --mabel-50: #fdf4f4;
+  --mabel-100: #fce7e6;
+  --mabel-200: #f8cfcd;
+  --mabel-300: #f0a5a2;
+  --mabel-400: #e27470;
+  --mabel-500: #c8443f;
+  --mabel-600: #a51916; /* Primary brand */
+  --mabel-700: #8a1413;
+  --mabel-800: #6f100f;
+  --mabel-900: #4a0a09;
 
   /* ---------- WARM NEUTRALS ---------- */
-  --ink-900:   #1A1110;  /* Headings */
-  --ink-800:   #29211F;
-  --ink-700:   #3D332F;
-  --ink-600:   #4B5563;  /* Body */
-  --ink-500:   #6B7280;
-  --ink-400:   #9CA3AF;  /* Placeholder */
-  --ink-300:   #C8C2BF;
-  --ink-200:   #E7E3E1;  /* Borders */
-  --ink-100:   #F1ECEA;
-  --ink-50:    #FAF8F7;  /* Warm bg */
-  --white:     #FFFFFF;
+  --ink-900: #1a1110; /* Headings */
+  --ink-800: #29211f;
+  --ink-700: #3d332f;
+  --ink-600: #4b5563; /* Body */
+  --ink-500: #6b7280;
+  --ink-400: #9ca3af; /* Placeholder */
+  --ink-300: #c8c2bf;
+  --ink-200: #e7e3e1; /* Borders */
+  --ink-100: #f1ecea;
+  --ink-50: #faf8f7; /* Warm bg */
+  --white: #ffffff;
 
   /* ---------- COOL NEUTRALS (system surfaces) ---------- */
-  --gray-50:  #F9FAFB;
-  --gray-100: #F3F4F6;
-  --gray-200: #E5E7EB;
-  --gray-300: #D1D5DB;
-  --gray-400: #9CA3AF;
-  --gray-500: #6B7280;
-  --gray-600: #4B5563;
+  --gray-50: #f9fafb;
+  --gray-100: #f3f4f6;
+  --gray-200: #e5e7eb;
+  --gray-300: #d1d5db;
+  --gray-400: #9ca3af;
+  --gray-500: #6b7280;
+  --gray-600: #4b5563;
   --gray-700: #374151;
   --gray-900: #111827;
 
   /* ---------- SEMANTIC ---------- */
-  --success-50:  #ECFDF5;
-  --success-200: #A7F3D0;
+  --success-50: #ecfdf5;
+  --success-200: #a7f3d0;
   --success-600: #059669;
   --success-700: #047857;
 
-  --warn-50:   #FFFBEB;
-  --warn-200:  #FDE68A;
-  --warn-600:  #D97706;
-  --warn-700:  #B45309;
+  --warn-50: #fffbeb;
+  --warn-200: #fde68a;
+  --warn-600: #d97706;
+  --warn-700: #b45309;
 
-  --danger-50:  #FEF2F2;
-  --danger-200: #FECACA;
-  --danger-600: #DC2626;
-  --danger-700: #B91C1C;
+  --danger-50: #fef2f2;
+  --danger-200: #fecaca;
+  --danger-600: #dc2626;
+  --danger-700: #b91c1c;
 
-  --info-50:   #EFF6FF;
-  --info-600:  #2563EB;
+  --info-50: #eff6ff;
+  --info-600: #2563eb;
 
   /* ---------- TYPOGRAPHY ---------- */
   --font-sans: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-ui:   'Inter', system-ui, sans-serif;
+  --font-ui: 'Inter', system-ui, sans-serif;
 
   /* Type scale (1.125 ratio, optimised for readability) */
-  --text-xs:    11px;   /* micro labels */
-  --text-sm:    13px;   /* secondary body, captions */
-  --text-base:  14px;   /* body */
-  --text-md:    15px;   /* primary body */
-  --text-lg:    16px;
-  --text-xl:    18px;
-  --text-2xl:   20px;
-  --text-3xl:   24px;   /* card headings */
-  --text-4xl:   30px;   /* page titles */
-  --text-5xl:   36px;
-  --text-6xl:   48px;   /* hero */
-  --text-7xl:   60px;
+  --text-xs: 11px; /* micro labels */
+  --text-sm: 13px; /* secondary body, captions */
+  --text-base: 14px; /* body */
+  --text-md: 15px; /* primary body */
+  --text-lg: 16px;
+  --text-xl: 18px;
+  --text-2xl: 20px;
+  --text-3xl: 24px; /* card headings */
+  --text-4xl: 30px; /* page titles */
+  --text-5xl: 36px;
+  --text-6xl: 48px; /* hero */
+  --text-7xl: 60px;
 
   /* Weights */
-  --weight-regular:  400;
-  --weight-medium:   500;
+  --weight-regular: 400;
+  --weight-medium: 500;
   --weight-semibold: 600;
-  --weight-bold:     700;
-  --weight-extra:    800;
+  --weight-bold: 700;
+  --weight-extra: 800;
 
   /* Line heights */
-  --leading-tight:   1.15;
-  --leading-snug:    1.3;
-  --leading-normal:  1.5;
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
   --leading-relaxed: 1.65;
 
   /* ---------- SPACING (4px grid) ---------- */
-  --space-0:  0;
-  --space-1:  4px;
-  --space-2:  8px;
-  --space-3:  12px;
-  --space-4:  16px;
-  --space-5:  20px;
-  --space-6:  24px;
-  --space-7:  32px;
-  --space-8:  40px;
-  --space-9:  48px;
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
   --space-10: 64px;
   --space-11: 80px;
   --space-12: 96px;
   --space-13: 128px;
 
   /* ---------- RADIUS ---------- */
-  --r-xs:   4px;
-  --r-sm:   8px;
-  --r-md:   12px;
-  --r-lg:   16px;
-  --r-xl:   20px;
-  --r-2xl:  24px;
-  --r-3xl:  32px;
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-2xl: 24px;
+  --r-3xl: 32px;
   --r-full: 999px;
 
   /* ---------- BORDERS ---------- */
-  --border-thin:    1px solid var(--ink-200);
+  --border-thin: 1px solid var(--ink-200);
   --border-default: 1px solid var(--ink-200);
-  --border-focus:   2px solid var(--mabel-600);
-  --border-error:   1px solid var(--danger-600);
+  --border-focus: 2px solid var(--mabel-600);
+  --border-error: 1px solid var(--danger-600);
 
   /* ---------- ELEVATION ---------- */
   --shadow-xs: 0 1px 2px rgba(26, 17, 16, 0.04);
   --shadow-sm: 0 1px 3px rgba(26, 17, 16, 0.06), 0 1px 2px rgba(26, 17, 16, 0.04);
   --shadow-md: 0 4px 8px -2px rgba(26, 17, 16, 0.08), 0 2px 4px -1px rgba(26, 17, 16, 0.04);
-  --shadow-lg: 0 12px 24px -6px rgba(26, 17, 16, 0.10), 0 4px 8px -2px rgba(26, 17, 16, 0.05);
+  --shadow-lg: 0 12px 24px -6px rgba(26, 17, 16, 0.1), 0 4px 8px -2px rgba(26, 17, 16, 0.05);
   --shadow-xl: 0 24px 48px -12px rgba(26, 17, 16, 0.14);
   --shadow-brand: 0 8px 24px -6px rgba(165, 25, 22, 0.25);
 
@@ -148,17 +148,17 @@
   --ring-danger: 0 0 0 3px rgba(220, 38, 38, 0.18);
 
   /* ---------- MOTION ---------- */
-  --ease-out:    cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-fast:   140ms;
-  --dur-base:   220ms;
-  --dur-slow:   360ms;
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 360ms;
 
   /* ---------- LAYOUT ---------- */
-  --container-sm:  640px;
-  --container-md:  768px;
-  --container-lg:  1024px;
-  --container-xl:  1200px;
+  --container-sm: 640px;
+  --container-md: 768px;
+  --container-lg: 1024px;
+  --container-xl: 1200px;
   --container-2xl: 1440px;
 
   --sidebar-width: 280px;
@@ -173,19 +173,25 @@
      `calc(3.5rem + env(safe-area-inset-top))` evalúa a `NaN` cuando
      `env()` no resuelve, rompiendo el `minHeight` del header.
      CR-A10 (review 2026-05-26). */
-  --safe-top:    env(safe-area-inset-top, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left:   env(safe-area-inset-left, 0px);
-  --safe-right:  env(safe-area-inset-right, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 /* ============================================================
    BASE RESET (scoped to design system)
    ============================================================ */
 
-*, *::before, *::after { box-sizing: border-box; }
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 
-html, body, #root {
+html,
+body,
+#root {
   /* `height: 100%` propagada por toda la cadena raíz para que cualquier
      descendiente con `h-screen` (AdminLayout, StudentLayout) calcule
      correctamente 100vh y no permita que el documento entero crezca.
@@ -195,7 +201,8 @@ html, body, #root {
   height: 100%;
 }
 
-html, body {
+html,
+body {
   margin: 0;
   padding: 0;
   font-family: var(--font-sans);
@@ -262,7 +269,9 @@ body {
    que NO disparan autozoom y donde un mínimo 16px rompería diseño
    (ej. radios compactos del check-in). CR-A6 review 2026-05-26. */
 @media (max-width: 640px) {
-  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='date']):not([type='time']):not([type='datetime-local']):not([type='file']),
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not(
+      [type='date']
+    ):not([type='time']):not([type='datetime-local']):not([type='file']),
   select,
   textarea {
     font-size: 16px !important;
@@ -294,7 +303,10 @@ body {
   }
 }
 
-button, input, select, textarea {
+button,
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -313,42 +325,87 @@ button, input, select, textarea {
 
 @media (prefers-reduced-motion: no-preference) {
   @keyframes fadeUp {
-    from { opacity: 0; transform: translateY(6px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
   @keyframes fadeIn {
-    from { opacity: 0; }
-    to   { opacity: 1; }
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
   @keyframes scaleIn {
-    from { opacity: 0; transform: scale(0.96); }
-    to   { opacity: 1; transform: scale(1); }
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
   @keyframes streamingPulse {
-    0%, 100% { opacity: 1; }
-    50%      { opacity: 0.3; }
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.3;
+    }
   }
   /* Pulsación suave del avatar/escudo durante transiciones cortas
      (Home → Chat al enviar el primer mensaje). Combina respiración
      de escala con halo de sombra suave para dar la sensación de
      "Mabel está despertando" sin freezing visual. */
   @keyframes softBreath {
-    0%, 100% { transform: scale(1);    box-shadow: 0 0 0 0 rgba(165, 25, 22, 0.0); }
-    50%      { transform: scale(1.06); box-shadow: 0 0 0 14px rgba(165, 25, 22, 0.12); }
+    0%,
+    100% {
+      transform: scale(1);
+      box-shadow: 0 0 0 0 rgba(165, 25, 22, 0);
+    }
+    50% {
+      transform: scale(1.06);
+      box-shadow: 0 0 0 14px rgba(165, 25, 22, 0.12);
+    }
   }
   /* Overlay que aparece cuando se está creando una sesión + se
      navega al chat. Fade-in muy corto para no agregar latencia
      percibida. */
   @keyframes overlayIn {
-    from { opacity: 0; backdrop-filter: blur(0); }
-    to   { opacity: 1; backdrop-filter: blur(6px); }
+    from {
+      opacity: 0;
+      backdrop-filter: blur(0);
+    }
+    to {
+      opacity: 1;
+      backdrop-filter: blur(6px);
+    }
   }
 
-  .fade-up      { animation: fadeUp 0.4s var(--ease-out) backwards; }
-  .fade-in      { animation: fadeIn 0.2s var(--ease-out); }
-  .scale-in     { animation: scaleIn 0.22s var(--ease-out); }
-  .soft-breath  { animation: softBreath 1.4s ease-in-out infinite; border-radius: 50%; }
-  .overlay-in   { animation: overlayIn 0.18s var(--ease-out) forwards; }
+  .fade-up {
+    animation: fadeUp 0.4s var(--ease-out) backwards;
+  }
+  .fade-in {
+    animation: fadeIn 0.2s var(--ease-out);
+  }
+  .scale-in {
+    animation: scaleIn 0.22s var(--ease-out);
+  }
+  .soft-breath {
+    animation: softBreath 1.4s ease-in-out infinite;
+    border-radius: 50%;
+  }
+  .overlay-in {
+    animation: overlayIn 0.18s var(--ease-out) forwards;
+  }
 }
 
 /* ============================================================
@@ -397,68 +454,76 @@ button, input, select, textarea {
    reactivos (idle/listening/thinking/speaking/error).
    ============================================================ */
 @keyframes halo-breathe {
-  0%, 100% { opacity: 0.55; transform: scale(1); }
-  50%      { opacity: 0.9;  transform: scale(1.05); }
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.05);
+  }
 }
 @keyframes ring-out {
-  0%   { opacity: 0.7; transform: scale(0.85); }
-  100% { opacity: 0;   transform: scale(1.55); }
+  0% {
+    opacity: 0.7;
+    transform: scale(0.85);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
 }
 @keyframes bar-pulse {
-  from { transform: scaleY(0.6); opacity: 0.35; }
-  to   { transform: scaleY(1.2); opacity: 0.85; }
+  from {
+    transform: scaleY(0.6);
+    opacity: 0.35;
+  }
+  to {
+    transform: scaleY(1.2);
+    opacity: 0.85;
+  }
 }
 @keyframes rotate {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 @keyframes blink {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: 0.45; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 @keyframes voice-badge-pulse {
-  0%, 100% { transform: scale(1); box-shadow: 0 6px 16px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.06); }
-  50%      { transform: scale(1.08); box-shadow: 0 8px 20px rgba(0,0,0,0.18), 0 2px 6px rgba(0,0,0,0.08); }
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow:
+      0 6px 16px rgba(0, 0, 0, 0.12),
+      0 1px 3px rgba(0, 0, 0, 0.06);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow:
+      0 8px 20px rgba(0, 0, 0, 0.18),
+      0 2px 6px rgba(0, 0, 0, 0.08);
+  }
 }
-
-/* Respiración/flotación del avatar por capas (MabelAvatar). El translateY
-   va en % del alto del propio avatar para que escale con el contenedor.
-   Cada estado conversacional tiene su tempo: idle lento y amplio, speaking
-   rápido y sutil. 'error' reusa el tempo idle desde el componente. */
-@keyframes mabel-breathe-idle {
-  0%, 100% { transform: translateY(0); }
-  50%      { transform: translateY(-1.1%); }
-}
-@keyframes mabel-breathe-listening {
-  0%, 100% { transform: translateY(0); }
-  50%      { transform: translateY(-1.5%); }
-}
-@keyframes mabel-breathe-thinking {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  30%      { transform: translateY(-1.2%) rotate(-0.4deg); }
-  70%      { transform: translateY(-0.6%) rotate(0.4deg); }
-}
-@keyframes mabel-breathe-speaking {
-  0%, 100% { transform: translateY(0) scaleY(1); }
-  25%      { transform: translateY(-1.6%) scaleY(1.004); }
-  75%      { transform: translateY(-1%) scaleY(0.997); }
-}
-.mabel-avatar { will-change: transform; }
-.mabel-av-idle      { animation: mabel-breathe-idle 4s ease-in-out infinite; }
-.mabel-av-listening { animation: mabel-breathe-listening 2.5s ease-in-out infinite; }
-.mabel-av-thinking  { animation: mabel-breathe-thinking 3s ease-in-out infinite; }
-.mabel-av-speaking  { animation: mabel-breathe-speaking 0.9s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   /* Apaga animaciones agresivas del voice mode si el usuario las pidio
      desactivar a nivel sistema — la accesibilidad gana sobre estetica.
-     El parpadeo y el lip-sync (timers JS) se desactivan en el componente
-     leyendo el mismo media query. */
+     La bata del avatar por capas deja de respirar; el parpadeo y el
+     lip-sync son timers JS en LayeredMabelAvatar. */
   .voice-no-motion,
-  .mabel-av-idle,
-  .mabel-av-listening,
-  .mabel-av-thinking,
-  .mabel-av-speaking {
+  .layered-mabel__bata {
     animation: none !important;
   }
 }
@@ -620,7 +685,7 @@ button, input, select, textarea {
     transition: transform 0.22s var(--ease-out);
     box-shadow: 4px 0 24px rgba(0, 0, 0, 0.2);
   }
-  .admin-layout-root[data-admin-nav-open="true"] .admin-sidebar {
+  .admin-layout-root[data-admin-nav-open='true'] .admin-sidebar {
     transform: translateX(0);
   }
   /* Backdrop debajo del drawer cuando esta abierto */
@@ -648,3 +713,10 @@ button, input, select, textarea {
   }
 }
 
+/* Panel lateral del avatar en Chat: 300px fijos dejarían el hilo en ~80px
+   en un teléfono, así que en pantallas angostas se oculta. */
+@media (max-width: 767px) {
+  .chat-avatar-aside {
+    display: none;
+  }
+}

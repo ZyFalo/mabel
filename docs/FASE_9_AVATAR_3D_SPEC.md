@@ -3,7 +3,7 @@
 > **Estado**: ⏳ Pendiente · alineado al 2026-05-24 · commit `899bd44`
 > **Owner**: Ag.15 (3D & Avatar Engineer)
 > **Decisión técnica completa**: `docs/AVATAR_3D_DECISION_TECNICA.md` (ADR aprobado 2026-02-22)
-> **Sustituto vigente en MVP**: avatar 2D ilustrado en `frontend/src/components/voice/MabelAvatar.tsx` + `ReactiveRings.tsx`, montado en `frontend/src/pages/Voice.tsx` (ruta `/session/:id/voice`).
+> **Sustituto vigente en MVP**: avatar 2D ilustrado en `frontend/src/components/voice/LayeredMabelAvatar.tsx` + `ReactiveRings.tsx`, montado en `frontend/src/pages/Voice.tsx` (ruta `/session/:id/voice`).
 
 Este documento es la **versión ejecutiva** del avatar 3D para Fase 9: qué falta concretamente, criterios de aceptación medibles, riesgos y cronograma. La especificación técnica detallada (decisión de lip sync, blend shapes, FPS targets) vive en `docs/AVATAR_3D_DECISION_TECNICA.md`.
 
@@ -12,7 +12,7 @@ Este documento es la **versión ejecutiva** del avatar 3D para Fase 9: qué falt
 ## 1. ¿Por qué Fase 9 sigue pendiente?
 
 - **MVP Híbrido** (Railway + Modal) priorizó pilotabilidad del estudio antes que polish visual.
-- El sustituto 2D ya cubre la UX equivalente: 5 estados visuales (idle/listening/thinking/speaking/error) + sincronización con audio TTS por mute/duración de Piper.
+- El sustituto 2D ya cubre la UX equivalente: 8 estados visuales (idle/listening/thinking/speaking/error/surprised/calm/worried) + lip-sync mientras habla `speechSynthesis`.
 - La rúbrica de empatía del estudio (HU-18 criterio 9-10) no requiere 3D para validar acompañamiento empático.
 - Bundle del frontend en MVP: ~350KB gzipped. Agregar three.js + drei + three-vrm añade ~255KB (+73%); el modelo VRM placeholder agrega 3-5MB. Acumulado: +1-2s de Time to Interactive.
 
@@ -38,7 +38,7 @@ Este documento es la **versión ejecutiva** del avatar 3D para Fase 9: qué falt
 - `frontend/src/pages/Settings.tsx` — toggle "Preferir avatar 3D" (persistido en `preferences.preferred_chat_mode`).
 
 ### 2.2 Cambios en backend
-**Ninguno necesario.** La BD ya tiene `preferences.preferred_chat_mode` y `sessions.avatar_used` desde el initial migration. El streaming de audio TTS ya funciona via `GET /api/v1/tts/synthesize`. El frontend hace todo el lip sync local con Web Audio API — cero load en el backend.
+**Ninguno necesario.** La BD ya tiene `preferences.preferred_chat_mode` y `sessions.avatar_used` desde el initial migration. El TTS corre en el navegador (`speechSynthesis`, D-23); no hay endpoint de audio. El frontend hace todo el lip sync local con Web Audio API — cero load en el backend.
 
 Excepción: si se opta por la **alternativa C** (rhubarb-lip-sync server-side), se requiere un nuevo microservicio Docker + endpoint. ADR original lo descartó por +1-3s latencia.
 
@@ -65,7 +65,7 @@ Excepción: si se opta por la **alternativa C** (rhubarb-lip-sync server-side), 
 | 8 | SOS FAB visible sobre canvas 3D | `z-index: 9999` + verificar overlay |
 | 9 | **≥30 FPS** en GPU integrada (MacBook M1 base / Intel UHD 620) | `stats.js` overlay durante 60s; mediana ≥30 |
 | 10 | Modelo intercambiable via `VITE_AVATAR_MODEL_URL` | Build con env var distinta → modelo distinto aparece |
-| 11 | **Fallback graceful**: si WebGL no soportado o FPS<20 → mantener Modo 2D | Detectar con `gl.getContextAttributes()` + benchmark inicial 3s; si falla, render `<MabelAvatar />` (2D actual) |
+| 11 | **Fallback graceful**: si WebGL no soportado o FPS<20 → mantener Modo 2D | Detectar con `gl.getContextAttributes()` + benchmark inicial 3s; si falla, render `<LayeredMabelAvatar />` (2D actual) |
 | 12 | **Crisis**: avatar pausa animación + expresión empática + SOS overlay | Cuando `risk_detected` event llega vía SSE: `pause animations + setExpression('relaxed') + open SosPanel` |
 | 13 | Switch preserva contexto de conversación | Cambiar 2D↔3D no recarga la sesión ni pierde el historial scroll |
 | 14 | **Lazy loading**: assets 3D solo se descargan al activar Modo 3D | `React.lazy()` + dynamic import; verificar en Network tab que three.js no aparece hasta toggle |
@@ -138,7 +138,7 @@ Excepción: si se opta por la **alternativa C** (rhubarb-lip-sync server-side), 
 ## 9. Referencias
 
 - ADR completo: `docs/AVATAR_3D_DECISION_TECNICA.md`
-- Sustituto 2D actual: `frontend/src/components/voice/MabelAvatar.tsx` + `ReactiveRings.tsx`, `frontend/src/pages/Voice.tsx`
+- Sustituto 2D actual: `frontend/src/components/voice/LayeredMabelAvatar.tsx` + `ReactiveRings.tsx`, `frontend/src/pages/Voice.tsx`
 - Tabla de fases: `docs/FASES_IMPLEMENTACION.md` Fase 9
 - Memoria pin: `~/.claude/projects/.../memory/onboarding-pending-when-voice-avatar-lands.md` (toggles UI deshabilitados pendientes)
 - HU-18 catálogo: `docs/INTERFACES_MVP.md` #43 (Voice actual) + #10B (Avatar 3D propuesto)

@@ -14,7 +14,7 @@ Mabel IA es un asistente virtual de psicoeducación en salud mental para estudia
 - **Servicio cron** independiente en Railway (`railway.cron.toml`) para retención de datos (L2 redaction).
 - **LLM serverless** (Mabel-Gemma4-E4B fine-tuneado) en **Modal.com**, expuesto vía OpenAI-compat. Scale-to-zero con cold start 60–90 s mitigado por UX en 3 capas.
 - **PostgreSQL 16** (Docker local en `:5433`, Railway Managed Postgres en prod).
-- **Voz**: faster-whisper (ASR) + Piper (TTS) ejecutados en el mismo container del web service. La voz de español Piper se baked en la imagen Docker (~60 MB en build).
+- **Voz**: Web Speech API en el navegador — `SpeechRecognition` (ASR) + `speechSynthesis` (TTS). Sin componente de servidor desde 2026-09-06 (Whisper/Piper retirados, ADR #15 / D-23).
 
 El stack sigue mantenido por 3 estudiantes y cumple Ley 1581/2012 (datos sensibles), Ley 1616/2013 (salud mental), Resolución 8430/1993 (investigación). El adapter pattern (`LLMProvider`) permite swap entre proveedores cambiando solo 3 env vars; no se reestructura código.
 
@@ -50,8 +50,6 @@ LLM / dependencias auxiliares
 |---|---|---|
 | openai | `>=1.50,<2` | Cliente del adapter por defecto (`OpenAICompatAdapter`). |
 | google-generativeai | `>=0.8,<1` | Solo para `GeminiAdapter` legacy (fallback cuando `LLM_PROVIDER=gemini_native`). |
-| faster-whisper | `>=1.0,<2` | ASR local. |
-| piper-tts | `>=1.4,<2` | TTS local subprocess. |
 | scipy | `>=1.13,<2` | Estadística inferencial del panel admin: `ttest_rel`, `wilcoxon`, `shapiro`, `t.ppf` para IC, además de Cohen's d. Importado en `backend/app/services/admin/metrics_service.py:27`. **Carga `numpy` transitivamente** (numpy NO está declarado en `requirements.txt`; si scipy cambia su dep tree, el panel rompe — ver DR-13 en `AGENTES.md` §10). |
 | python-dotenv | `>=1.0,<2` | Carga `.env` (en local; Railway inyecta directo). |
 | Ruff | `>=0.8,<1` | Linter + formatter Python. |
@@ -61,7 +59,7 @@ Capas (`backend/app/`)
 | Capa | Carpeta | Responsabilidad |
 |---|---|---|
 | routers | `routers/` (+ `routers/admin/`) | Endpoints FastAPI. 19 routers registrados en `main.py` (12 estudiante/sistema + 7 admin: users, reports, safety-events, metrics, config, audit-logs, empathy-ratings). |
-| services | `services/` | Lógica de negocio (`chat_service`, `auth_service`, `guardrails_service`, `consent_service`, `asr_service`, `tts_service`, `admin/*`). |
+| services | `services/` | Lógica de negocio (`chat_service`, `auth_service`, `guardrails_service`, `consent_service`, `admin/*`). |
 | services/llm | `services/llm/` | `provider.py` (Protocol), `openai_adapter.py`, `gemini_adapter.py`, `prompts.py`, `__init__.py` (factory `get_llm_provider`). |
 | repositories | `repositories/` | Data access (uno por tabla activa). |
 | models | `models/` | 15 modelos SQLAlchemy ORM (`attachment`, `audit_log`, `consent`, `consent_version`, `empathy_rating`, `message`, `message_report`, `password_reset_token`, `preference`, `safety_event`, `session`, `session_rating`, `survey_response`, `system_config`, `user`) + `__init__.py` y `base.py` (=17 archivos en total). |
@@ -93,7 +91,7 @@ Versiones reales según `frontend/package.json` (al 2026-05-24):
 
 Páginas (`frontend/src/pages/`) — **17 archivos student** (`Landing`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Consent`, `ConsentRejected`, `ConsentRequired`, `Onboarding`, `Home`, `CheckIn`, `Chat`, `Voice`, `SessionDetail`, `SessionEnd`, `Settings`, `AccessDenied`) + subdirectorio `admin/` con **9 páginas** (`Dashboard`, `Users`, `UserDetail`, `Reports`, `SafetyEvents`, `Metrics`, `Config`, `AuditLogs`, `EmpathyRatings`).
 
-Hooks personalizados (`frontend/src/hooks/`) — **6 hooks**: `useAudioRecorder` (MediaRecorder API), `useElapsedSeconds` (contador con gracia 600ms para Strict Mode + SSE blip), `useKeyboardShortcuts` (cmd-k, etc.), `useLlmPrewarm` (poll `/api/v1/llm/health` con Page Visibility guard), `useSubtitles` (highlight word-by-word proporcional), `useTts` (auto-play + mute global vía localStorage).
+Hooks personalizados (`frontend/src/hooks/`) — **7 hooks**: `useSpeechRecognition` (Web Speech API, ASR en navegador, `es-CO`), `useElapsedSeconds` (contador con gracia 600ms para Strict Mode + SSE blip), `useKeyboardShortcuts` (cmd-k, etc.), `useLlmPrewarm` (poll `/api/v1/llm/health` con Page Visibility guard), `useSubtitles` (highlight word-by-word proporcional), `useTts` (auto-play + mute global vía localStorage).
 
 Stores Zustand (`frontend/src/stores/`) — **5 stores**: `authStore`, `chatStore`, `preferencesStore`, `toastStore`, `adminStore`.
 
@@ -222,12 +220,11 @@ Ver bloque de comentario `prompts.py:27-45`. Si Modal sirve el modelo BASE (sin 
 
 | Componente | Detalle |
 |---|---|
-| ASR | `faster-whisper>=1.0` — modelo configurable vía `WHISPER_MODEL` (default `base`). Carga lazy en el primer request. |
-| TTS | `piper-tts>=1.4` — invocado como subprocess (la lib Python es wrapper). |
-| Voz por defecto | `es_ES-mls_9972-low` (config `PIPER_VOICE`). |
-| Modelo de voz | Baked en la imagen Docker en `/app/models/piper/` (~60 MB). Se descarga desde HuggingFace en `Dockerfile:66-70`. NO commitado al repo. |
-| Path | `PIPER_MODEL_PATH=models/piper/` (relativo a WORKDIR `/app`). |
-| Upload dir | `UPLOAD_DIR=uploads/audio/`. |
+| ASR | `useSpeechRecognition` — `SpeechRecognition`/`webkitSpeechRecognition`, `lang=es-CO`, `interimResults`, un resultado final por pulsación; mensajes de error en español. |
+| TTS | `useTts` — `speechSynthesis`, troceo por frases, `rate 0.95`; voz española auto-seleccionada (natural/neural > es-CO > es-MX > es-US) con override desde `preferences.tts_voice`. `isSpeaking` alimenta el lip-sync del avatar. |
+| Compatibilidad | Chrome/Edge/Safari (prefijo `webkit`). Firefox no soporta `SpeechRecognition`. En Chrome el reconocimiento es server-based (el audio se envía a Google) — sin modo offline. |
+| Servidor | **Ninguno.** Endpoints `/asr`, `/tts`, servicios Whisper/Piper, `UPLOAD_DIR` y la descarga de voz del Dockerfile se retiraron el 2026-09-06. El panel admin muestra la voz como fila informativa (`status: na`). |
+| Avatar | `LayeredMabelAvatar` (capas SVG de Figma) en Voice, Chat (panel lateral) y Home. |
 
 UX:
 
@@ -235,7 +232,7 @@ UX:
 - Subtítulos word-by-word resaltados en burbuja, mic con borde rojo pulsante durante recording (`#DC2626`).
 - Sin controles por burbuja, solo mute global.
 
-> Avatar 3D y SER (Speech Emotion Recognition) están **diferidos a Fase 9**. El MVP usa avatar 2D ilustrado en `frontend/src/pages/Voice.tsx` + `components/voice/MabelAvatar.tsx`. Ver §11 ADR #14 actualizado.
+> Avatar 3D y SER (Speech Emotion Recognition) están **diferidos a Fase 9**. El MVP usa avatar 2D ilustrado en `frontend/src/pages/Voice.tsx` + `components/voice/LayeredMabelAvatar.tsx`. Ver §11 ADR #14 actualizado.
 
 ---
 
@@ -266,7 +263,7 @@ Flujo:
 `Dockerfile` (87 líneas) — referencia exacta:
 
 - **Stage 1 (`node:20-alpine`)**: instala deps frontend, `VITE_API_URL=/api/v1`, `npm run build`. Esto baked la base URL relativa para que axios pegue al mismo host del backend en Railway → cero CORS, sin segundo dominio.
-- **Stage 2 (`python:3.11-slim`)**: instala `libpq5` y `curl`, copia `backend/`, copia `dist/` del Stage 1 a `/app/static/`, descarga voz Piper en `/app/models/piper/`.
+- **Stage 2 (`python:3.11-slim`)**: instala `libpq5` y `curl`, copia `backend/`, copia `dist/` del Stage 1 a `/app/static/`.
 - ENV: `PYTHONDONTWRITEBYTECODE=1`, `PYTHONUNBUFFERED=1`, `PYTHONPATH=/app` (crítico para que `python scripts/seed_admin.py` resuelva `from app.core.config import settings`).
 - Boot:
   ```
@@ -377,10 +374,6 @@ Fuente: `backend/app/core/config.py` (al 2026-05-24).
 | `GEMINI_TIMEOUT_MS` | `30000` | Legacy adapter only. |
 | `CORS_ORIGINS` | `http://localhost:5173` | CSV. Parseado en `cors_origins_list` property. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Número de mensajes recientes que `chat_service` pasa al LLM. |
-| `WHISPER_MODEL` | `base` | Modelo faster-whisper. |
-| `PIPER_VOICE` | `es_ES-mls_9972-low` | Voz por defecto. |
-| `PIPER_MODEL_PATH` | `models/piper/` | Path relativo a WORKDIR del container. |
-| `UPLOAD_DIR` | `uploads/audio/` | Dónde se persisten uploads de ASR. |
 | `PORT` | (Railway) | Puerto del web service en Railway. |
 
 > Variables `effective_*` no son del entorno sino properties de `Settings`: `effective_llm_api_key` resuelve `LLM_API_KEY → GEMINI_API_KEY → ""` para compatibilidad con `.env` legacy donde solo existía la segunda.
@@ -404,10 +397,13 @@ Vigente. Stateless = friendly para Railway. PyJWT reemplazó a python-jose por d
 Vigente. Stores Zustand en `frontend/src/stores/`.
 
 ### ADR #5 — faster-whisper (no openai-whisper)
-Vigente. 4× más rápido, menor memoria. Modelo configurable via `WHISPER_MODEL`.
+🟠 Superseded by ADR #15 (2026-09-06). 4× más rápido, menor memoria. Modelo configurable via `WHISPER_MODEL`.
 
 ### ADR #6 — Piper TTS (no Coqui TTS)
-Vigente. Coqui archivado en 2024. Piper baked en imagen Docker.
+🟠 Superseded by ADR #15 (2026-09-06). Coqui archivado en 2024; Piper estuvo baked en la imagen Docker hasta septiembre 2026.
+
+### ADR #15 — Voz en el navegador (Web Speech API), sin ASR/TTS de servidor
+Vigente desde 2026-09-06 (D-23). El equipo optó por una única implementación: `SpeechRecognition` para ASR y `speechSynthesis` para TTS, ambas en el cliente. Motivación: cero carga de CPU en Railway (Whisper `base` en CPU era lento), sin cold start de voz, imagen Docker más liviana, voces del sistema operativo. Costos aceptados: compatibilidad limitada (Firefox no; iOS PWA a verificar), voz distinta por dispositivo, y en Chrome el audio del usuario se procesa en servidores de Google — implicación de privacidad documentada en `docs/DATA_RETENTION_POLICY.md` §Voz y pendiente de reflejar en el consentimiento informado.
 
 ### ADR #7 — Guardrails custom Python (no NeMo Guardrails en MVP)
 Vigente. Middleware FastAPI + keywords + regex en español. Detalle en `backend/app/services/guardrails_service.py`.
@@ -431,7 +427,7 @@ Vigente. Migración consumada.
 Vigente. `db/schema_postgresql.sql` único DDL; SQLite eliminado de cualquier path del proyecto.
 
 ### ADR #14 — ~~Avatar 3D + lip sync con Web Audio API + three-vrm~~ → **Diferido a Fase 9; MVP usa avatar 2D ilustrado**
-**Revisado 2026-05-23.** No hay `@react-three/fiber`, `@react-three/drei`, `three`, ni `@pixiv/three-vrm` en `frontend/package.json`. El modo voz usa `pages/Voice.tsx` + `components/voice/MabelAvatar.tsx` (2D ilustrado). La decisión técnica original en `docs/AVATAR_3D_DECISION_TECNICA.md` se preserva para Fase 9.
+**Revisado 2026-05-23.** No hay `@react-three/fiber`, `@react-three/drei`, `three`, ni `@pixiv/three-vrm` en `frontend/package.json`. El modo voz usa `pages/Voice.tsx` + `components/voice/LayeredMabelAvatar.tsx` (2D ilustrado). La decisión técnica original en `docs/AVATAR_3D_DECISION_TECNICA.md` se preserva para Fase 9.
 
 ### ADR #15 (nuevo) — Adapter pattern LLM con OpenAI-compat por defecto
 **2026-05-21.** `LLM_PROVIDER=openai_compat` es default. Cambiar a cualquier proveedor que exponga `/v1/chat/completions` requiere solo 3 env vars (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`). Detalle en §5. Selección de prompt vía `LLM_FLAVOR` explícito, no por substring match en model name (audit 2026-05-23).
@@ -475,4 +471,4 @@ Hallazgos del proceso de consolidación que NO se corrigieron en este doc y qued
 6. **`db/schema_postgresql.sql`** vs Alembic: el DDL en `db/` ha divergido del estado real. Alembic tiene 10 archivos en `backend/alembic/versions/` (1 initial + 2 seeds + 7 evolutivas: `006_research_instrumentation`, `007_timestamptz_conversion`, `008_audit_logs_actor`, `009_greeting_unique_empathy_updated`, `010_safety_keywords_structured`, `011_session_ratings`, `012_sessions_hidden`). El DDL declarativo solo refleja 14 CREATE TABLE — falta `session_ratings` (Evo 011) y `sessions.hidden_at/hidden_reason` (Evo 012). Recomendado regenerar el DDL desde `pg_dump --schema-only` post `alembic upgrade head`.
 7. **Node version**: Notion dice Node 22 LTS; Dockerfile usa Node 20-alpine en Stage 1. No es bug (Vite 7 corre en Node ≥18) pero hay drift documental.
 8. **Python version**: Notion dice 3.12.x; Dockerfile usa python:3.11-slim. Tampoco es bug pero hay drift.
-9. **Avatar 3D + SER**: bloque completo del Notion (ADR #14, sección "Avatar 3D y Lip Sync", Agente 15) sigue como diferido. Si se ejecuta Fase 9, instalar `@react-three/fiber`, `@react-three/drei`, `three`, `@pixiv/three-vrm` y actualizar este doc. MVP actual usa avatar 2D ilustrado (`frontend/src/components/voice/MabelAvatar.tsx`).
+9. **Avatar 3D + SER**: bloque completo del Notion (ADR #14, sección "Avatar 3D y Lip Sync", Agente 15) sigue como diferido. Si se ejecuta Fase 9, instalar `@react-three/fiber`, `@react-three/drei`, `three`, `@pixiv/three-vrm` y actualizar este doc. MVP actual usa avatar 2D ilustrado (`frontend/src/components/voice/LayeredMabelAvatar.tsx`).

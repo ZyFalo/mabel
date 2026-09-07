@@ -413,20 +413,14 @@ class AdminConfigService:
           - DB: simple SELECT 1 against the active session.
           - LLM: surfaces `system_config.llm_last_test` (set by
             `gemini_ping`); status="na" if no test has been run yet.
-          - Piper TTS: `shutil.which('piper')` + existence of the model
-            file at `PIPER_MODEL_PATH / PIPER_VOICE.onnx`.
-          - faster-whisper ASR: importability test.
+          - Voz: fila informativa. ASR/TTS corren en el navegador con la
+            Web Speech API desde 2026-09; no hay dependencia de servidor.
           - Backend uptime: time since process start (informational).
 
         Each check returns {label, status, value, detail?}. The frontend
         renders them as table rows with a color dot per status.
         """
-        import importlib.util
-        import shutil
-
         from sqlalchemy import text
-
-        from app.services.tts_service import piper_model_files
 
         services: list[dict] = []
 
@@ -475,83 +469,24 @@ class AdminConfigService:
                 }
             )
 
-        # --- Piper TTS ---
-        # F3 fix: usar el helper compartido `piper_model_files` (definido
-        # en tts_service.py) para que health check y runtime resuelvan
-        # exactamente el mismo path — incluyendo expansion absoluta vs
-        # CWD y el operador `/` en lugar de string-concat. Y verificar
-        # AMBOS archivos: el `.onnx` y el sidecar `.onnx.json` que
-        # Piper también requiere; sin uno de los dos, runtime falla
-        # aunque el health check reporte OK.
-        piper_bin = shutil.which("piper")
-        onnx_path, sidecar_path = piper_model_files()
-        if not piper_bin:
-            services.append(
-                {
-                    "label": "TTS (Piper)",
-                    "status": "fail",
-                    "value": "Binario no encontrado",
-                    "detail": (
-                        "Ejecuta `bash scripts/setup-piper.sh` para instalar Piper "
-                        "y el modelo de voz."
-                    ),
-                }
-            )
-        elif not onnx_path.exists():
-            services.append(
-                {
-                    "label": "TTS (Piper)",
-                    "status": "warn",
-                    "value": f"Modelo '{settings.PIPER_VOICE}' no encontrado",
-                    "detail": (
-                        f"Binario en {piper_bin} pero falta el modelo en "
-                        f"{onnx_path}."
-                    ),
-                }
-            )
-        elif not sidecar_path.exists():
-            services.append(
-                {
-                    "label": "TTS (Piper)",
-                    "status": "warn",
-                    "value": f"Falta el sidecar .onnx.json para '{settings.PIPER_VOICE}'",
-                    "detail": (
-                        f"El modelo {onnx_path.name} existe pero no su sidecar "
-                        f"{sidecar_path.name}. Piper requiere AMBOS archivos; sin "
-                        "el JSON la síntesis falla en runtime."
-                    ),
-                }
-            )
-        else:
-            services.append(
-                {
-                    "label": "TTS (Piper)",
-                    "status": "ok",
-                    "value": f"Voz: {settings.PIPER_VOICE}",
-                    "detail": f"Binario: {piper_bin} · modelo: {onnx_path}",
-                }
-            )
-
-        # --- ASR Whisper ---
-        whisper_spec = importlib.util.find_spec("faster_whisper")
-        if whisper_spec is None:
-            services.append(
-                {
-                    "label": "ASR (faster-whisper)",
-                    "status": "fail",
-                    "value": "Paquete no instalado",
-                    "detail": "Ejecuta `pip install faster-whisper` en el backend.",
-                }
-            )
-        else:
-            services.append(
-                {
-                    "label": "ASR (faster-whisper)",
-                    "status": "ok",
-                    "value": f"Modelo: {settings.WHISPER_MODEL}",
-                    "detail": "Paquete instalado. El modelo se descarga en la primera transcripción.",
-                }
-            )
+        # --- Voz (ASR/TTS en el navegador) ---
+        # Desde 2026-09 la voz corre en el cliente con la Web Speech API
+        # (SpeechRecognition + SpeechSynthesis). No hay binario ni modelo
+        # de servidor que probar; la fila es informativa para que el admin
+        # sepa por qué ya no aparecen Piper/Whisper aquí.
+        services.append(
+            {
+                "label": "Voz (Web Speech API)",
+                "status": "na",
+                "value": "En el navegador del usuario",
+                "detail": (
+                    "ASR y TTS se ejecutan en el navegador del usuario; la "
+                    "disponibilidad depende del navegador (Chrome/Edge/Safari). "
+                    "En Chrome el reconocimiento usa el servicio remoto de Google "
+                    "(el audio sale del dispositivo). Sin componente de servidor."
+                ),
+            }
+        )
 
         # --- Uptime (process-level) ---
         # F7 fix: el `try/except NameError` que estaba aquí era código

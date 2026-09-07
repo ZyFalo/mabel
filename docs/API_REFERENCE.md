@@ -15,7 +15,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - `get_current_user` (middleware/auth.py:21): decodifica HS256, rechaza si usuario fue eliminado (`deleted_at`) o si fue deshabilitado vía admin panel (`disabled_at` → HTTP 403 "Cuenta deshabilitada").
   - `require_role(role)` (middleware/auth.py:60): exige `current_user.role == role`. Aliases: `require_admin = require_role("admin")`.
   - `require_consent` (middleware/auth.py:72): exige `consent_status == "ok"` para roles distintos a admin; admin pasa siempre.
-- **Content-Type**: `application/json` por defecto. Excepciones: `multipart/form-data` para `POST /asr/transcribe`, `text/event-stream` (SSE) para `POST /sessions/{id}/messages`, `audio/wav` binario para `GET /tts/synthesize`, `text/csv` para los exports admin.
+- **Content-Type**: `application/json` por defecto. Excepciones: `text/event-stream` (SSE) para `POST /sessions/{id}/messages`.
 - **Errores estándar**: `{"detail": "string"}` con el status code apropiado.
 - **JWT**: emitido por `AuthService.login` y `register`. Firmado con HS256 y `JWT_SECRET`. `sub = user.id` (UUID string).
 - **CORS**: orígenes permitidos vía `settings.cors_origins_list` (env `CORS_ORIGINS`, default `http://localhost:5173`).
@@ -37,8 +37,6 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | Reports | `/messages` | `routers/report_router.py` | 2 |
 | Safety Events | `/safety-events` | `routers/safety_event_router.py` | 1 |
 | System Config | `/system-config` | `routers/system_config_router.py` | 1 |
-| ASR | `/asr` | `routers/asr_router.py` | 1 |
-| TTS | `/tts` | `routers/tts_router.py` | 1 |
 | Data Control | (sin prefix, mixto) | `routers/data_control_router.py` | 5 |
 | LLM Health | `/llm` | `routers/llm_health_router.py` | 1 |
 | Admin · Users | `/admin/users` | `routers/admin/users_router.py` | 9 |
@@ -390,42 +388,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 ---
 
-### ASR (`/asr`)
+### Voz — endpoints retirados (2026-09-06)
 
-#### POST /asr/transcribe
-- **Auth**: JWT + consent OK
-- **Content-Type**: `multipart/form-data`
-- **Form fields**:
-  - `audio` (file, requerido) — formato webm/wav/etc. Se guarda en `settings.UPLOAD_DIR`.
-  - `session_id` (query/form, UUID opcional) — si presente, el texto se persiste como `message` (rol `user`) en la sesión.
-- **Response 200**: `{"text": "string", "message_id": "uuid | null"}`
-- **Errores**:
-  - 400 `"No se detecto texto en el audio (N bytes capturados). Habla mas claro..."` cuando Whisper devuelve vacío.
-  - 403 `"Acceso denegado"` si `session_id` no pertenece al usuario.
-  - 409 `"Sesion finalizada"`.
-  - 500 `"Error al transcribir audio: <ExceptionType>: <msg>"`.
-- **Notas — privacidad audio (Ley 1581 / D-14)**:
-  - Si `save_history=false` (`solo_uso`), el archivo se elimina siempre (incluso en empty-text para forensics).
-  - Si `save_history=true` y hay `session_id`, se crea un `attachments` con `kind="audio"` y `path` al archivo persistido.
-  - Sin `session_id` se elimina el archivo siempre.
-- **Implementación**: `asr_router.py:23` → `AsrService.transcribe()` (faster-whisper).
-
----
-
-### TTS (`/tts`)
-
-#### GET /tts/synthesize
-- **Auth**: JWT + consent OK
-- **Query**:
-  - `text` (string, 1-5000, requerido)
-  - `voice` (string, opcional) — override del `PIPER_VOICE` default.
-- **Response 200**: `audio/wav` binario (`Content-Disposition: inline; filename=tts.wav`).
-- **Errores**:
-  - 503 `"TTS no disponible: <FileNotFoundError msg>"` (binario Piper o modelo faltante).
-  - 504 `"TTS tardo demasiado en responder."`
-  - 500 `"Error al sintetizar audio: <msg>"`.
-- **Notas**: Piper TTS via subprocess. El servicio impone timeout interno y lo convierte a `ValueError` para evitar 500s sin headers CORS (los 500 no manejados saltan ANTES del middleware CORS y rompen el browser).
-- **Implementación**: `tts_router.py:14` → `TtsService.synthesize()`.
+`POST /asr/transcribe` y `GET /tts/synthesize` ya no existen: ASR y TTS se ejecutan en el navegador con la Web Speech API (`useSpeechRecognition`, `useTts`). No hay componente de voz en el servidor ni uploads de audio. Ver `docs/TECH_STACK.md` §6 y D-23.
 
 ---
 
@@ -729,7 +694,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"checked_at": "iso", "services": [{"label": "string", "status": "ok | fail | warn | na", "value": "string", "detail": "string | null"}, ...]}
   ```
-- **Notas**: probe real de DB, LLM (vía cached `llm_last_test`), Piper binary + sidecar `.onnx.json`, faster-whisper, uptime. No audit log (lectura pura).
+- **Notas**: probe real de DB, LLM (vía cached `llm_last_test`), fila informativa de voz (Web Speech API, `status: na`), uptime. No audit log (lectura pura).
 - **Implementación**: `admin/config_router.py:303`
 
 #### GET /admin/llm-info
@@ -858,8 +823,6 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | GET | /api/v1/messages/{id}/reports/check | JWT + consent | — |
 | POST | /api/v1/safety-events | JWT + consent | — |
 | GET | /api/v1/system-config/sos | JWT | — |
-| POST | /api/v1/asr/transcribe | JWT + consent | — |
-| GET | /api/v1/tts/synthesize | JWT + consent | — |
 | POST | /api/v1/users/me/history/toggle-off | JWT (student) | history_toggle_off |
 | POST | /api/v1/users/me/history/toggle-on | JWT (student) | history_toggle_on |
 | PATCH | /api/v1/sessions/{id}/hide | JWT (student) | session_hidden (si cambia) |
@@ -996,19 +959,9 @@ while (true) {
 
 ---
 
-## Voice endpoints — notas operativas
+## Voice endpoints — notas operativas (histórico)
 
-### `POST /asr/transcribe` (multipart upload)
-
-- Body: `multipart/form-data` con un campo `audio` (File). Formato típico: webm/opus desde MediaRecorder, también acepta wav/mp3.
-- El archivo se persiste a `settings.UPLOAD_DIR` con nombre `{uuid}.{ext}`. Si NO se va a retener (no hay session_id, o `save_history=false`), el archivo se elimina post-transcripción.
-- El frontend captura desde `useAudioRecorder` y dispara el POST al soltar el botón.
-
-### `GET /tts/synthesize` (streaming binario)
-
-- Acepta `text` como query string (max 5000 chars). Esto permite usarlo como `src` de un `<audio>` HTML directamente con el JWT en el header (vía `audio.fetch + URL.createObjectURL`).
-- Devuelve `audio/wav` binario inline.
-- Latencia depende del tamaño del texto (Piper local ≈ 100-400ms por frase corta).
+> Retirados el 2026-09-06: la voz corre en el navegador (Web Speech API). Encabezado conservado para no romper enlaces.
 
 ---
 
@@ -1054,7 +1007,7 @@ Hallazgos al hacer este catálogo (2026-05-24):
 1. **`/auth/forgot-password`** — `reset_link` en la respuesta solo aplica para dev. En prod debería ser `null` siempre (decisión: enviar por email). El campo se mantiene en el DTO porque facilita el testing local.
 2. **`POST /sessions/{id}/messages` (SSE)** — no usa `EventSourceResponse` formalmente sino `StreamingResponse(media_type="text/event-stream")` con generator manual `f"data: {chunk}\n\n"`. Funciona pero no provee heartbeats (`: ping` cada N segundos). Si el cliente está detrás de un proxy con timeout corto, una respuesta muy larga + LLM lento podría romper el stream sin que el cliente sepa el por qué.
 3. **`PATCH /sessions/{session_id}`** — usa union type `UpdateSessionCheckin | UpdateSessionEnd`. FastAPI/Pydantic discrimina por shape, pero un body ambiguo (que tenga ambos `action="end"` y `checkin_payload`) caerá en la primera rama válida. La UI nunca manda esto, pero un cliente externo podría confundirse — considerar discriminated union explícito con tag (`type: "checkin" | "end"`).
-4. **`POST /asr/transcribe`** — `session_id` se documenta como query param pero FastAPI lo acepta también como form field. No hay test cobertura explícita de ambos paths.
+4. ~~`POST /asr/transcribe`~~ — endpoint retirado el 2026-09-06 (voz en navegador).
 5. **Endpoints admin metrics** — los responses son `dict[str, Any]` sin DTO formal. Documentado en el código como "shape Tab X" pero el contrato real vive en el frontend (`api/admin.ts`). Refactor sugerido: extraer DTOs `MetricsUsageResponse`, `MetricsWellbeingResponse`, etc. en `schemas/admin.py`.
 6. **`POST /admin/empathy-ratings`** — no hay endpoint para LISTAR ratings propios sin contexto (`/rated` siempre incluye el mensaje + preceding). Si una IA externa necesita solo el rating raw, debe usar `/rated` y descartar campos.
 7. **`GET /admin/empathy-ratings/stats`** — sin DTO formal (responde `dict[str, Any]`). Mismo issue que metrics: contrato real vive en el frontend.

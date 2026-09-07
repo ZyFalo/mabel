@@ -1,0 +1,171 @@
+.layered-mabel {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 912 / 1173;
+  user-select: none;
+}
+
+/* Todas las capas apiladas */
+.layered-mabel__layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+/* ── Respiración — solo la bata (pecho) ── */
+.layered-mabel__bata {
+  animation: mabel-idle 4s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+
+.layered-mabel--listening .layered-mabel__bata {
+  animation: mabel-listening 3s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+
+.layered-mabel--thinking .layered-mabel__bata {
+  animation: mabel-thinking 2.5s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+
+.layered-mabel--speaking .layered-mabel__bata {
+  animation: mabel-speaking 1.8s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+
+/* ── Ojos ── */
+.layered-mabel__eye {
+  transition:
+    opacity 120ms ease,
+    transform 250ms ease;
+  transform-origin: 50% 30%;
+}
+
+.layered-mabel__eye--closed {
+  opacity: 0;
+}
+
+/* ── Cejas ── */
+.layered-mabel__brow {
+  transition: transform 400ms ease;
+}
+
+.layered-mabel__brow--left {
+  transform-origin: 30% 20%;
+}
+
+.layered-mabel__brow--right {
+  transform-origin: 70% 20%;
+}
+
+/* ── Boca ── */
+.layered-mabel__mouth {
+  transition: opacity 80ms ease;
+}
+
+/* ── Estado: escuchando ── */
+.layered-mabel--listening .layered-mabel__brow {
+  transform: translateY(-0.4%);
+}
+.layered-mabel--listening .layered-mabel__eye {
+  transform: scaleY(1.05);
+}
+
+/* ── Estado: pensando ── */
+.layered-mabel--thinking .layered-mabel__brow--left {
+  transform: translateY(-0.3%);
+}
+.layered-mabel--thinking .layered-mabel__brow--right {
+  transform: translateY(-0.3%) rotate(4deg);
+}
+.layered-mabel--thinking .layered-mabel__eye {
+  transform: scaleY(0.9);
+}
+
+/* ── Estado: error ── */
+.layered-mabel--error .layered-mabel__brow--left {
+  transform: translateY(0.6%) rotate(-5deg);
+}
+.layered-mabel--error .layered-mabel__brow--right {
+  transform: translateY(0.6%) rotate(5deg);
+}
+.layered-mabel--error .layered-mabel__eye {
+  transform: scaleY(0.75);
+}
+
+/* ── Estado: sorpresa ── */
+.layered-mabel--surprised .layered-mabel__brow--left {
+  transform: translateY(-0.5%) rotate(-2deg);
+}
+.layered-mabel--surprised .layered-mabel__brow--right {
+  transform: translateY(-0.5%) rotate(2deg);
+}
+.layered-mabel--surprised .layered-mabel__eye {
+  transform: scaleY(1.15);
+}
+
+/* ── Estado: preocupada ── */
+.layered-mabel--worried .layered-mabel__brow--left {
+  transform: translateY(0.4%) rotate(-5deg);
+}
+.layered-mabel--worried .layered-mabel__brow--right {
+  transform: translateY(0.4%) rotate(5deg);
+}
+.layered-mabel--worried .layered-mabel__eye {
+  transform: scaleY(0.85);
+}
+
+/* ── Estado: tranquila ── */
+.layered-mabel--calm .layered-mabel__brow--left {
+  transform: translateY(-0.2%) rotate(1deg);
+}
+.layered-mabel--calm .layered-mabel__brow--right {
+  transform: translateY(-0.2%) rotate(-1deg);
+}
+.layered-mabel--calm .layered-mabel__eye {
+  transform: scaleY(1.05);
+}
+
+/* ── Keyframes ── */
+@keyframes mabel-idle {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes mabel-listening {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes mabel-thinking {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes mabel-speaking {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}

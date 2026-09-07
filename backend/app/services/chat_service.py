@@ -27,7 +27,7 @@ from app.services.llm.provider import LLMProvider
 _VOICE_SUFFIX = (
     "\n\n[MODO VOZ ACTIVO]\n"
     "Esta conversacion se reproduce en audio sintetizado "
-    "por un motor TTS sencillo (Piper, voz en español). El "
+    "por la Web Speech API del navegador (voz en español). El "
     "TTS NO sabe interpretar emociones — solo lee texto. "
     "Para sonar empatica debes escribir como una "
     "psicoeducadora que habla en voz alta, no como una IA "

@@ -44,8 +44,7 @@ Antes de tocar Railway o Modal:
         │  • Stage 1: Vite build → /app/static             │
         │  • Stage 2: FastAPI sirviendo API + SPA          │
         │  • Boot: alembic upgrade + seed_admin + uvicorn  │
-        │  • Voz Piper baked (~60 MB en /app/models/piper) │
-        │  • Whisper lazy load en primer request           │
+        │  • Voz: en el navegador (Web Speech API)         │
         └────┬─────────────────┬──────────────────┬────────┘
              │                 │                  │
              │ DATABASE_URL    │ LLM_BASE_URL     │ (no traffic)
@@ -140,10 +139,6 @@ Pegar en Railway → `web` → Variables (Add Reference para `DATABASE_URL`, el 
 | `ADMIN_DISPLAY_NAME` | `Administrador` (opcional) | Default si se omite. |
 | `CORS_ORIGINS` | `https://<app-name>.up.railway.app` | URL pública del web. **Sin trailing slash, sin path**. CSV si hay más de un origen. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Número de mensajes recientes que el chat_service pasa al LLM. |
-| `WHISPER_MODEL` | `base` | Modelo faster-whisper (lazy load). |
-| `PIPER_VOICE` | `es_ES-mls_9972-low` | Voz baked en el Dockerfile. **No cambiar** sin baked otra voz nueva. |
-| `PIPER_MODEL_PATH` | `models/piper/` | Relativo a WORKDIR `/app`. Coincide con la ruta del Dockerfile. |
-| `UPLOAD_DIR` | `uploads/audio/` | Persiste uploads de ASR. Volátil en Railway (sin volumen montado). |
 
 Variables **opcionales / legacy**:
 
@@ -164,7 +159,7 @@ Una vez todas las vars están seteadas:
 
 - Railway re-encola automáticamente cuando detecta cambios en variables.
 - Si no se dispara solo: `web` → **Deployments** → **Deploy** (botón arriba a la derecha).
-- Tiempo esperado: **5–8 min** (frontend build + Python deps + descarga voz Piper).
+- Tiempo esperado: **5–8 min** (frontend build + Python deps).
 
 ### 3.6 Boot sequence — qué pasa cuando Railway arranca el container
 
@@ -298,7 +293,7 @@ Solo **una** variable:
 - `JWT_SECRET` — el cron no firma JWTs. El default `""` en `config.py` (line 17) permite que `settings` se importe sin error. Si pones uno duplicado del web, no rompe pero contamina el blast radius si se filtra.
 - `LLM_*` — el cron no llama al LLM. Pasar el `LLM_API_KEY` aquí solo amplía la superficie de leak.
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD` — el cron NO ejecuta `seed_admin.py`. Su `startCommand` sobrescribe el `CMD` del Dockerfile.
-- `CORS_ORIGINS`, `WHISPER_*`, `PIPER_*`, `UPLOAD_DIR` — no aplican.
+- `CORS_ORIGINS` — no aplica.
 
 ### 5.3 Comportamiento esperado del cron
 
@@ -344,7 +339,6 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 | `sqlalchemy.exc.IntegrityError: duplicate key value violates unique constraint` durante `alembic upgrade head` | Migration `009_greeting_unique_empathy_updated` o `011_session_ratings` chocó con data sucia | Conectar `psql` a Railway Postgres, limpiar duplicados manualmente, re-deploy. |
 | `[seed_admin] ADMIN_PASSWORD no cumple politica — al menos 1 caracter especial. Aborto el seed para no introducir credenciales debiles.` | Password de admin débil. | Subir entropía (≥8 chars + 1 mayús + 1 número + 1 símbolo) y re-deploy. |
 | `ModuleNotFoundError: No module named 'app'` durante `seed_admin.py` | `PYTHONPATH=/app` no se está respetando. | Verificar que el Dockerfile no fue modificado; la línea `ENV ... PYTHONPATH=/app` debe estar presente. |
-| `huggingface.co` 404 o timeout durante el build | Voz Piper no descargó. | Re-build (Railway → Redeploy). Si persiste, el modelo de HF puede haber cambiado de URL — revisar `Dockerfile:67-70` y `scripts/setup-piper.sh`. |
 
 ### 6.2 El chat no responde
 
@@ -385,7 +379,7 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 | `Cannot GET /` o 404 en la raíz | Stage 1 del Dockerfile falló silencioso; `/app/static` está vacío. | Revisar logs del build. Si `npm run build` falló, re-deploy. |
 | La UI carga pero las llamadas API dan 404 | `VITE_API_URL` se cambió en el Dockerfile o se sobreescribió. | Confirmar que `Dockerfile:22` dice `ENV VITE_API_URL=/api/v1`. |
 | CORS errors en el browser console | `CORS_ORIGINS` no incluye la URL pública de Railway. | Añadir la URL completa (con `https://`, sin trailing slash) a `CORS_ORIGINS`. CSV si hay varios orígenes. |
-| Avatar/voz no funciona | Whisper/Piper no se inicializaron (lazy load falló) | Logs del primer request de ASR. Si dice `models/piper/es_ES-mls_9972-low.onnx not found` → el Stage 2 del Dockerfile no descargó la voz. Re-deploy. |
+| Voz no funciona | El navegador no soporta `SpeechRecognition` (Firefox) o bloqueó el micrófono. | Usar Chrome/Edge/Safari y revisar permisos del micrófono. No hay componente de voz en el servidor. |
 
 ---
 
@@ -429,7 +423,7 @@ Alembic soporta `downgrade` solo para cambios reversibles (DDL). Para data destr
 | Recurso | Cómo |
 |---|---|
 | Logs en tiempo real | `web` (o `cron-redact`) → **Deployments** → último deploy → **Logs**. Filtros por nivel. |
-| Métricas CPU/Mem | Service → **Metrics**. Útil para detectar memory leaks en Whisper. |
+| Métricas CPU/Mem | Service → **Metrics**. Útil para detectar memory leaks. |
 | Estado de la BD | Postgres → **Metrics** + **Connections**. Si conexiones >40 sostenido, revisar pool de SQLAlchemy. |
 | Alertas | Railway free tier no tiene alerting nativo. Usar Webhooks (Settings → Webhooks) hacia Discord/Slack para `deployment.failed`. |
 
@@ -469,7 +463,6 @@ El Agente 12 (Ethics, Privacy & Compliance) recomienda revisión trimestral del 
 | OpenAI Python SDK (lo que usa `OpenAICompatAdapter`) | https://github.com/openai/openai-python |
 | Alembic docs | https://alembic.sqlalchemy.org/en/latest/ |
 | PostgreSQL JSONB ops (operador `?` y `-` que usa el cron) | https://www.postgresql.org/docs/16/functions-json.html |
-| Piper TTS voices | https://huggingface.co/rhasspy/piper-voices |
 
 ---
 
@@ -483,7 +476,7 @@ Lo que sabemos que falta para que el deploy sea production-grade al 100% pero no
 4. **Modal GPU monitoring** — no hay alerta cuando la GPU pool no logra crear instances (e.g. T4 sold out en la región). Documentado en backlog del repo `Gemma4-Mabel`.
 5. **Rotation policy del `JWT_SECRET`** — no hay calendario. Decisión pendiente: rotar al final del piloto invalidando todas las sesiones, o no rotar hasta post-mortem.
 6. **Multi-región** — todo está en una sola región Railway. Si Railway US-East cae, Mabel cae. Aceptable para piloto de 30 estudiantes en Bogotá; revisar para escala.
-7. **Volume mount para `UPLOAD_DIR`** — los uploads de ASR viven en el filesystem efímero del container. Cada redeploy los borra. Aceptable porque ASR procesa el audio sincrónicamente y descarta; pero si en el futuro queremos retención de audio para QA, hay que montar un volumen.
+7. ~~Volume mount para `UPLOAD_DIR`~~ — ya no aplica: desde 2026-09-06 no hay uploads de audio (voz en navegador).
 8. **CSP / security headers** — FastAPI no aplica Content-Security-Policy. El SPA es simple (sin iframes externos) pero un audit pen-test lo marcará. Backlog Fase 10.
 9. **Playwright E2E en CI** — el ADR #8 está vigente pero no instalado. Cada deploy depende de smoke test manual.
 10. **Documentación de runbook para incidentes específicos** — este doc cubre el happy path + troubleshooting básico. Incidentes raros (e.g. Postgres replica lag, Modal billing throttle, JWT key rotation con downtime cero) merecen sus propios runbooks cuando ocurran por primera vez.

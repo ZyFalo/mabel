@@ -236,6 +236,17 @@ Estas decisiones se tomaron durante implementación (2026-05) pero la página No
 
 ---
 
+### D-23 (propuesta) — Voz en el navegador (Web Speech API) y una sola implementación de avatar
+
+- **Fecha**: 2026-09-06
+- **Commit/PR**: rama `feat/avatar` (integración del paquete `mabel-main-F.rar` del equipo)
+- **Propuesto por**: compañeros del equipo (implementación); ratificado por el PO ("nos quedamos solo con una versión")
+- **Decisión**: ASR y TTS se ejecutan en el navegador con la Web Speech API (`useSpeechRecognition` → `SpeechRecognition`; `useTts` → `speechSynthesis`). Se retira toda la voz de servidor: `asr_service`, `tts_service`, endpoints `/asr` y `/tts`, settings `WHISPER_*`/`PIPER_*`/`UPLOAD_DIR`, descarga de Piper en el Dockerfile y `scripts/setup-piper.sh`. El avatar queda unificado en `LayeredMabelAvatar` (capas SVG), montado en Voice, Chat y Home; `MabelAvatar` y `avatarEmotion.ts` se eliminan.
+- **Motivación**: una sola versión mantenible; cero CPU de voz en Railway (Whisper `base` en CPU era lento); sin cold start de voz; imagen Docker más liviana; voces del sistema operativo.
+- **Costos aceptados**: compatibilidad limitada (Firefox no soporta `SpeechRecognition`; PWA iOS por verificar); voz distinta según dispositivo; en Chrome el audio del usuario se procesa en servidores de Google. Esto último exige reflejarlo en el consentimiento informado (nueva `consent_versions`) antes del piloto — ver `docs/DATA_RETENTION_POLICY.md` §Voz. El PO fue advertido de la reserva de privacidad y decidió proceder.
+- **Impacto**: `backend/app/{main,core/config}.py`, `services/admin/config_service.py`, `frontend/src/hooks/{useSpeechRecognition,useTts}.ts`, `components/voice/LayeredMabelAvatar.*`, `pages/{Voice,Chat,Home,Settings}.tsx`, `components/chat/Composer.tsx`, `Dockerfile`, `requirements.txt`, docs.
+- **Estado**: 🟢 implementada en `feat/avatar`; supersede ADR #5 y ADR #6 de `TECH_STACK.md`.
+
 ## 4. Workflow agreements
 
 Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se trabaja. Detalle completo en `MEMORY.md`.
@@ -253,7 +264,7 @@ Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se 
 ## Cómo añadir una decisión nueva
 
 1. Verifica que no esté ya documentada (busca palabras clave en este archivo).
-2. Asigna el siguiente número D-XX (al 2026-05-24: D-23 es el siguiente disponible).
+2. Asigna el siguiente número D-XX (al 2026-09-06: D-24 es el siguiente disponible).
 3. Crea la entrada con el formato: **Fecha**, **Commit/PR**, **Propuesto por**, **Decisión**, **Motivación**, **Impacto** (archivos), **Estado**.
 4. Si la decisión deroga o modifica una previa, marca la previa como "🟠 superseded by D-XX".
 5. Actualiza `MEMORY.md` si la decisión cambia un workflow.

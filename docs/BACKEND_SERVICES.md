@@ -48,20 +48,9 @@ Decisión rectora **D-12 (atomicidad)**: cada acción auditable + su `audit_logs
 
 ---
 
-### 2.2 `asr_service.AsrService` (26 líneas)
+### 2.2 `asr_service` — retirado (2026-09-06)
 
-**Propósito**: transcripción de voz → texto via faster-whisper (CPU, int8).
-
-**Constructor**: no toma deps (stateless). El servicio se instancia por request en el router; el modelo Whisper es un singleton de módulo (`_model`).
-
-**Métodos**:
-- `transcribe(file_path: str) -> str` — síncrono (faster-whisper expone API bloqueante). Carga el modelo perezosamente la primera vez (`compute_type="int8"`, `device="cpu"`, idioma fijo `es`).
-
-**Side effects**: lectura del archivo de audio en `file_path`, descarga del modelo Whisper la primera vez.
-
-**Notas no-evidentes**:
-- `WhisperModel` se importa **dentro** de `_get_model()` para no pagar el costo de import (~2s) en arranques que no usan ASR (workers de migraciones, scripts).
-- El modelo se mantiene en RAM entre requests; bajo `uvicorn --reload` se reconstruye en cada reload.
+El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `AsrService` (faster-whisper) y `POST /asr/transcribe` fueron eliminados; ya no se crean `attachments` con `kind='audio'`. Ver D-23.
 
 ---
 
@@ -279,18 +268,9 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
 
 ---
 
-### 2.12 `tts_service` — módulo + clase (118 líneas)
+### 2.12 `tts_service` — retirado (2026-09-06)
 
-**Propósito**: síntesis Piper subprocess.
-
-**Funciones públicas**:
-- `piper_model_path(voice=None) -> Path` — Resuelve `PIPER_MODEL_PATH / f"{voice}.onnx"`. **Single source of truth** compartida con `AdminConfigService.get_services_health` para que health check y runtime resuelvan el mismo path. Usa `Path.resolve()` + operador `/` (no string concat — antes producía `models/pipavoice.onnx`).
-- `piper_model_files(voice=None) -> (onnx_path, sidecar_json_path)` — Piper requiere AMBOS archivos. Sidecar build via `parent / f"{name}.json"` (no `with_suffix(".onnx.json")` — multi-dot handling cambió entre versiones de Python).
-
-**Clase**: `TtsService` (no dep injection).
-
-**Método**:
-- `synthesize(text, voice=None) -> bytes` — Subprocess.Popen Piper con archivo temporal `.wav` (Piper 1.4.x no soporta `--output-file -`). Timeout 30s. **Kill + wait explícitos** en `TimeoutExpired` (no solo `run(timeout=N)`: onnxruntime threads internos quedaban zombies tras unlink del archivo borrado, acumulándose a OOM bajo burst). Cleanup belt-and-suspenders en `finally`.
+La síntesis de voz corre en el navegador (`useTts` → `speechSynthesis`). `TtsService`, los helpers `piper_model_path`/`piper_model_files` y `GET /tts/synthesize` fueron eliminados; el health check del admin ya no depende de ellos. Ver D-23.
 
 ---
 
@@ -322,7 +302,7 @@ LLM info / health:
 - `_resolve_active_llm_model()` — Branch por `LLM_PROVIDER`: `gemini_native` → `GEMINI_MODEL`, default → `LLM_MODEL`. **Single source of truth** para que ping y info nunca disagreen.
 - `async get_llm_info() -> dict` — Snapshot provider/base_url/model/api_key_masked/timeout_ms/last_test. Valida shape de `last_test` defensivamente.
 - `async _persist_last_test(payload)` — UPSERT `system_config.llm_last_test` envuelto en **SAVEPOINT (`begin_nested`)** para que un fallo aquí no poison la transacción del audit log (D-12 compliance restaurado). Invalida `repo._cache` via `repo.invalidate()` (F10). Swallow + log en exception.
-- `async get_services_health() -> dict` — Health checks: DB (`SELECT 1`), LLM (lee `system_config.llm_last_test`), Piper (via `shutil.which('piper')` + `piper_model_files()` para verificar `.onnx` Y `.onnx.json`), faster-whisper (`importlib.util.find_spec`), uptime (`monotonic() - _PROCESS_START_TS`).
+- `async get_services_health() -> dict` — Health checks: DB (`SELECT 1`), LLM (lee `system_config.llm_last_test`), voz (fila informativa `status: na` — Web Speech API en el navegador, sin dependencia de servidor), uptime (`monotonic() - _PROCESS_START_TS`).
 - `async gemini_ping() -> dict` — Nombre legacy; resuelve provider activo via `get_llm_provider()`, hace stream de un "ping" con `max_output_tokens=256` (gemini-2.5 quema 50-200 reasoning tokens antes del output). Mide latency, persiste `llm_last_test` (incluye `model` para detectar drift post-restart — F4), devuelve `{ok, latency_ms, model, error, last_test}` (F8: el snapshot persistido en la misma response evita roundtrip extra).
 
 **Helpers de módulo**:
@@ -603,10 +583,6 @@ Variables:
 | `GEMINI_TIMEOUT_MS` | `30000` | Para `GeminiAdapter`. |
 | `CORS_ORIGINS` | `"http://localhost:5173"` | Comma-separated. Property `cors_origins_list` lo splittea. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Mensajes incluidos en el contexto LLM. |
-| `WHISPER_MODEL` | `"base"` | Modelo faster-whisper. |
-| `PIPER_VOICE` | `"es_ES-mls_9972-low"` | Voz Piper. |
-| `PIPER_MODEL_PATH` | `"models/piper/"` | Directorio con `.onnx` + `.onnx.json`. |
-| `UPLOAD_DIR` | `"uploads/audio/"` | Para ASR file uploads. |
 
 **Properties**:
 - `cors_origins_list` — `[o.strip() for o in CORS_ORIGINS.split(",")]`.
@@ -699,7 +675,7 @@ Sin esta validación, `GET /../config.py` permitiría leer cualquier archivo del
 
 ### Async end-to-end
 
-Todo el stack es async desde el router hasta la DB. `AsrService.transcribe` es síncrono por limitación de faster-whisper, pero se llama dentro de handlers async (en producción merece un `run_in_threadpool` para no bloquear el event loop — pendiente).
+Todo el stack es async desde el router hasta la DB. (La única excepción histórica — `AsrService.transcribe`, síncrono por faster-whisper — desapareció con el ASR de servidor el 2026-09-06.)
 
 ### Error handling
 

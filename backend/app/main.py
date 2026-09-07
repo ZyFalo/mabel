@@ -26,7 +26,6 @@ from app.routers.admin.metrics_router import router as admin_metrics_router
 from app.routers.admin.reports_router import router as admin_reports_router
 from app.routers.admin.safety_events_router import router as admin_safety_events_router
 from app.routers.admin.users_router import router as admin_users_router
-from app.routers.asr_router import router as asr_router
 from app.routers.auth_router import router as auth_router
 from app.routers.consent_router import router as consent_router
 from app.routers.data_control_router import router as data_control_router
@@ -36,7 +35,6 @@ from app.routers.report_router import router as report_router
 from app.routers.safety_event_router import router as safety_event_router
 from app.routers.session_router import router as session_router
 from app.routers.system_config_router import router as system_config_router
-from app.routers.tts_router import router as tts_router
 from app.routers.users_router import router as users_router
 from app.services.admin.config_service import mark_process_started
 
@@ -77,7 +75,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(asr_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(consent_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
@@ -86,7 +83,6 @@ app.include_router(session_router, prefix="/api/v1")
 app.include_router(report_router, prefix="/api/v1")
 app.include_router(safety_event_router, prefix="/api/v1")
 app.include_router(system_config_router, prefix="/api/v1")
-app.include_router(tts_router, prefix="/api/v1")
 app.include_router(data_control_router, prefix="/api/v1")
 app.include_router(llm_health_router, prefix="/api/v1")
 

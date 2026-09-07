@@ -1907,7 +1907,7 @@ function SystemStatusSection() {
   // F5: track fetch error separately. Without this, a failed
   // /services-health request silently degraded the table to the two
   // frontend-only rows (version + SW) with no indication that the
-  // backend probes (DB, LLM, Piper, Whisper, uptime) had not loaded.
+  // backend probes (DB, LLM, voz, uptime) had not loaded.
   // For a status page in a mental-health product, "looks fine" when
   // the backend is unreachable is a dangerous lie.
   const [fetchError, setFetchError] = useState<string | null>(null)
@@ -2004,7 +2004,7 @@ function SystemStatusSection() {
           {/* F5: banner rojo arriba de la tabla cuando el fetch falla.
               CRÍTICO: el guard NO depende de `!data` — un retry fallido
               después de un fetch exitoso previo dejaría `data` poblado
-              con un snapshot stale (DB/LLM/Piper potencialmente caídos
+              con un snapshot stale (DB/LLM potencialmente caídos
               pero mostrando "OK") sin ningún indicador visible. El
               banner debe verse SIEMPRE que el último fetch haya fallado,
               y la copia se ajusta para distinguir "no se cargó nada"

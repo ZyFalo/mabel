@@ -314,7 +314,7 @@ async def get_admin_services_health(
 
     Replaces the previous frontend-only mock that hardcoded "Configurado"
     for TTS / ASR regardless of whether the binary or model was actually
-    present. Probes DB, LLM (via cached last_test), Piper, faster-whisper
+    present. Probes DB, LLM (via cached last_test), voz (informativo)
     and uptime. No audit log — pure metadata read with no side effects.
     """
     service = AdminConfigService(db)

@@ -227,26 +227,29 @@ interface SuggestionChipProps {
 
 ### Voice (`components/voice/`)
 
-#### `MabelAvatar.tsx`
-Avatar 2D por **capas SVG** (exportadas de Figma, `/avatar/capasAvatar/`). Apila 8 capas fijas (`bata`, `cara`, `ojoIzq/Der`, `cejaIzq/Der`, `pelo`, `nariz`) + 1 capa de **boca swappable** para lip-sync, todas con el mismo `viewBox 0 0 912 1173`. Cada capa es un `<img>` absolutamente posicionado; se animan por `transform`/`opacity` independientemente. Portado del prototipo vanilla (`Animaciones.js`, commits `60140be` + `90a69bf`).
+#### `LayeredMabelAvatar.tsx` (+ `LayeredMabelAvatar.css`)
+Avatar 2D por **capas SVG** exportadas de Figma (`/avatar/capasAvatar/`): `bata`, `cara`, `ojoIzq/Der`, `cejaIzq/Der`, `pelo`, `nariz` + una capa de **boca swappable**. Todas las capas comparten `aspect-ratio 912/1173` y se apilan con `position:absolute`. Integrado desde el trabajo del equipo el 2026-09-06; sustituyó a `MabelAvatar`.
 
 ```ts
-export type AvatarState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error'
+export type AvatarState =
+  | 'idle' | 'listening' | 'thinking' | 'speaking' | 'error'
+  | 'surprised' | 'calm' | 'worried'   // expresivos; hoy ninguna página los dispara
 
-interface MabelAvatarProps {
-  state?: AvatarState   // ocupa 100% del padre con aspect-ratio 912/1173
-}
+interface Props { state: AvatarState }
 ```
 
 Mecanismos:
-- **Moods** (por estado): translateY/rotate de cejas + scaleY de ojos. `idle`→neutral, `listening`→ojos abiertos, `thinking`→ceja arqueada + ojos entrecerrados, `error`→gesto triste + filtro `grayscale(0.5)`.
-- **Parpadeo**: timer 2.5–5.5 s baja `opacity` de las capas de ojos 120 ms.
-- **Lip-sync**: mientras `state==='speaking'` cicla visemas `BocaA/E/I/O/U` cada 130 ms (enganchado al TTS de Piper vía el `state` que mantiene `Voice.tsx`, no a `speechSynthesis`). Visemas precargados en mount.
-- **Respiración**: clases CSS `mabel-av-*` (keyframes en `index.css`), un tempo por estado.
-- **Accesibilidad**: `prefers-reduced-motion` apaga respiración (CSS), parpadeo y lip-sync (timers JS).
+- **Respiración**: solo la capa `bata`, con un keyframe por estado (`mabel-idle` 4 s, `listening` 3 s, `thinking` 2.5 s, `speaking` 1.8 s) en `LayeredMabelAvatar.css`.
+- **Parpadeo**: timer 2.5–5.5 s que baja `opacity` de los ojos 120 ms.
+- **Lip-sync**: mientras `state==='speaking'` cicla `BocaA/E/I/O/U/boca` cada 130 ms. El estado lo mantiene `Voice.tsx`/`Chat.tsx` a partir de `isSpeaking` de `useTts` (`speechSynthesis`).
+- **Boca por estado**: `error`/`worried` → `triste.svg` (no existe `Preocupada.svg` en el export), `surprised` → `Sorpresa.svg`, `calm` → `SonrisaBase.svg`, `listening` → `sonrisa.svg`, resto `boca.svg`.
+- **Cejas/ojos** por estado vía clases `layered-mabel--<state>` (transform en %, escala con el contenedor).
+- **Accesibilidad**: `prefers-reduced-motion` (en `index.css`) apaga la respiración de la bata; parpadeo y lip-sync son timers JS y siguen activos.
+
+Montado en `Voice.tsx` (figura principal), `Chat.tsx` (panel lateral con toggle `PanelRightOpen/Close` en el Composer, persistido en `localStorage.mabel_avatar_visible`) y `Home.tsx` (junto al micrófono que lanza una sesión por voz).
 
 #### `ReactiveRings.tsx`
-Indicador visual encima de `MabelAvatar`. Por estado:
+Indicador visual encima de `LayeredMabelAvatar`. Por estado:
 - `listening` → badge flotante con `Ear` pulsando + halo verde.
 - `thinking` → badge con `Loader2` rotando + halo amber.
 - `speaking` → 3 anillos rojos concéntricos `ring-out 1.8s infinite` con delays 0/0.6/1.2 s (efecto "ondas de voz").
@@ -655,20 +658,23 @@ LEFT (desktop only, hidden < md): gradient `mabel-700 → 600 → 800` con círc
 
 ## Hooks personalizados (`hooks/`)
 
-### `useAudioRecorder`
+### `useSpeechRecognition`
 
 ```ts
-export default function useAudioRecorder(): {
-  isRecording: boolean
-  error: string | null
-  startRecording: () => Promise<void>
-  stopRecording: () => Promise<Blob>
+export default function useSpeechRecognition({ lang = 'es-CO', onFinalTranscript }): {
+  isListening: boolean
+  transcript: string          // final + interim combinados
+  error: string | null        // mensajes en español por código de error
+  isSupported: boolean        // window.SpeechRecognition || webkitSpeechRecognition
+  startListening: () => boolean
+  stopListening: () => void
+  abortListening: () => void
 }
 ```
 
-Wrapper de `MediaRecorder` para grabar `audio/webm;codecs=opus`. `startRecording` pide `getUserMedia`. `stopRecording` retorna el blob, libera tracks (`getTracks().forEach(t => t.stop())`) y resetea state. Sin cleanup automático en unmount.
+Wrapper de la Web Speech API (`SpeechRecognition`). `continuous=false`, `interimResults=true`, `maxAlternatives=1`. Entrega **un solo** transcript final por pulsación vía `onFinalTranscript` (guard `deliveredRef`), cancela `speechSynthesis` al empezar a escuchar y aborta en unmount. Sustituyó a `useAudioRecorder` + `POST /asr/transcribe` el 2026-09-06.
 
-Usado por `Chat.tsx` (mic ASR) y `Voice.tsx`. **Cuándo no**: no inicia/para automáticamente — el caller controla el ciclo.
+Usado por `Voice.tsx`, `Chat.tsx` (mic del Composer) y `Home.tsx`. **Limitación**: en Firefox `isSupported=false`; en Chrome el reconocimiento es remoto (sin offline).
 
 ### `useElapsedSeconds`
 
@@ -742,15 +748,11 @@ export default function useTts(): {
 }
 ```
 
-Reproducción TTS vía backend Piper con **sentence-streaming**: `splitIntoSentences` parte el texto en `.?!` con protección de abreviaturas (`Dr.`, `Sr.`, `a.m`, `etc`, etc. con `\x00` placeholder). Cada frase se pide y reproduce en cadena → time-to-first-audio ≈ 2 s aunque el audio total dure 30+ s.
+Reproducción TTS con **`speechSynthesis`** del navegador (desde 2026-09-06). `splitText` trocea por `.?!`; cada frase es una `SpeechSynthesisUtterance` (`lang es-CO`, `rate 0.95`). `getSpanishVoice(preferred)` elige la voz: override por nombre/`voiceURI` (`preferences.tts_voice`) → primera voz `es-*` con `natural|neural|online` en el nombre → `es-CO` → `es-MX` → `es-US` → cualquier `es`.
 
-`playTts(text)` retorna la **duración real total de audio** (suma de `audio.duration` × 1000 de cada sentencia) — NO wall-clock — porque `useSubtitles` necesita la duración del audio, no la latencia HTTP, para distribuir highlights.
+`playTts(text, voice?)` retorna **milisegundos de habla medidos con `performance.now()`** entre `onstart` y `onend` de cada frase — aproximación que `useSubtitles` usa para repartir el resaltado por palabra. Expone `isSpeaking` para el lip-sync del avatar.
 
-`sanitizeForTts` strippea markdown bold/italic/code/links, emojis (rango ampliado incluyendo ZWJ/VS/skin-tone/flags), saltos de línea → punto+espacio.
-
-Mute persiste en `localStorage` (`mabel_tts_muted`). Al mutar, aborta el fetch en vuelo (`AbortController`) y pausa `<audio>` actual. `audioRef` **NO se exporta** — era footgun con sentence-streaming (consumidor externo podía pillar `null` entre sentencias o pausar la equivocada).
-
-Cleanup en unmount: cancel + abort + pause.
+`sanitizeForTts` strippea markdown, emojis y saltos de línea. Mute persiste en `localStorage` (`mabel_tts_muted`); al mutar cancela la síntesis en curso. Cleanup en unmount: `speechSynthesis.cancel()`.
 
 ## Stores Zustand (`stores/`)
 
@@ -994,12 +996,12 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
             │       RevokeConsentModal, ArcoExportModal             ├── EnableUserModal
             └── <Outlet /> OnboardingGuard                          ├── UserDetailDrawer
                   └── pages/*  (Home, Chat, Voice, CheckIn, …)      └── ExportCsvButton
-                        ├── Composer  ──> useAudioRecorder
+                        ├── Composer  ──> useSpeechRecognition
                         ├── TopBar + CheckinContextPopover
                         ├── LlmStatusChip ──> useLlmPrewarm
                         ├── StreamingIndicator ──> useElapsedSeconds
                         ├── HeartRating
-                        ├── MabelAvatar + ReactiveRings (Voice)
+                        ├── LayeredMabelAvatar + ReactiveRings (Voice, Chat, Home)
                         ├── ReportModal
                         └── SuggestionChip
                         ↓
@@ -1015,7 +1017,7 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
   - `LlmStatusChip` (button con popover, no `<span title>` legacy).
   - `StreamingIndicator` (5 stages pre-token + 1 post-token).
   - `useElapsedSeconds` con grace period 600 ms anti-flicker.
-- **`MabelAvatar` + `ReactiveRings`** — Voice 2D con SVG overlay sobre PNG base. Reemplazó al plan de 5 PNGs separados.
+- **`LayeredMabelAvatar` + `ReactiveRings`** — avatar 2D por capas SVG (Figma) en Voice, Chat y Home; voz en navegador (Web Speech API). Sustituyó a `MabelAvatar` el 2026-09-06 al integrar el trabajo del equipo.
 - **Admin lifecycle**: `BulkActionModal`, `UserDetailDrawer`, `DisableUserModal`, `EnableUserModal`, `ExportCsvButton`, `InfoHint`, `FilterBar`, `DataTable`, `MetricCard`, `Pagination`, `AdminHeader`, `AdminLayout`, `AdminSidebar`. Mobile drawer responsive en `<768px`.
 - **Settings modal global** — `Settings` ya no es ruta sino modal triggereado vía `openSettings(tab?)` del Outlet context. `/settings` redirige a `/home`.
 - **`HeartRating`** — banner post-session UPSERT idempotente.
@@ -1038,4 +1040,3 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
 - **`Markdown.tsx`** es inline-only — no soporta headings, listas, tablas. Pendiente upgrade si el LLM empieza a emitir respuestas estructuradas.
 - **`tts_voice`, `preferred_chat_mode='avatar'` y los 3 toggles de `accessibility`** en `PreferencesData` quedan declarados/persistibles pero los controles UI están **disabled** hasta que el modelo 2D animado con TTS aterrice (ver `onboarding-pending-when-voice-avatar-lands` en MEMORY.md).
 - **`adminStore.fetchOnce`** silencia errores — no hay UI feedback si el polling falla. En piloto cerrado es OK; producción debería al menos togglear un indicador de "datos desactualizados".
-- **`useAudioRecorder`** no tiene cleanup en unmount — si el usuario navega mientras graba, el stream sigue vivo hasta que el browser libere el mediaStream. Defensible (el caller siempre llama `stopRecording`), pero anotable.

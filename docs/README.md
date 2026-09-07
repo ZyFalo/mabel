@@ -179,5 +179,5 @@ bash scripts/install_pre_commit_hook.sh
 | Cómo funciona el cron L2 de retención | `DATA_RETENTION_POLICY.md` §10 + `backend/scripts/redact_old_message_ids.py` |
 | Cómo está organizado el equipo de agentes IA | `AGENTES.md` |
 | Qué dice la auditoría sobre los manuales de tesis | `AUDITORIA_MANUALES_2026-05-24.md` |
-| Cuál es el avatar planeado vs el actual | `AVATAR_3D_DECISION_TECNICA.md` (ADR completo) + `FASE_9_AVATAR_3D_SPEC.md` (ejecutiva) + `FRONTEND_COMPONENTS.md` (2D actual `MabelAvatar`) |
+| Cuál es el avatar planeado vs el actual | `AVATAR_3D_DECISION_TECNICA.md` (ADR completo) + `FASE_9_AVATAR_3D_SPEC.md` (ejecutiva) + `FRONTEND_COMPONENTS.md` (2D actual `LayeredMabelAvatar`) |
 | Qué falta para terminar el MVP | `FASE_9_AVATAR_3D_SPEC.md` + `FASE_10_PWA_TESTING_SPEC.md` |

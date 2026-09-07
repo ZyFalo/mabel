@@ -238,15 +238,15 @@ Las cinco cadenas validadas en Notion (2026-03-01) siguen vigentes con un ajuste
 
 ### Ag.07 — Voice Processing
 
-**Propósito.** Pipeline de voz completo: ASR (faster-whisper), TTS (Piper) y SER futuro (speechbrain).
+**Propósito.** Pipeline de voz en el navegador vía Web Speech API (`useSpeechRecognition`, `useTts`). Histórico: faster-whisper + Piper en servidor (mar–sep 2026). SER descartado.
 
 | Estado | Prioridad | Skills | MCPs |
 |--------|-----------|--------|------|
 | Activo | Alta | `code-review` | Context7 |
 
 **Responsabilidades actuales**:
-- ASR endpoint (`POST /asr/transcribe`) usando faster-whisper `base` (config `WHISPER_MODEL`).
-- TTS endpoint (`GET /tts/synthesize`) con Piper, voz por defecto `es_ES-mls_9972-low`. Descarga del modelo Piper integrada al Dockerfile (commit `f68d88f`) + soft-lock en `Voice.tsx`.
+- ASR en navegador: `useSpeechRecognition` (`SpeechRecognition`/`webkitSpeechRecognition`, `es-CO`, resultados intermedios).
+- TTS en navegador: `useTts` (`speechSynthesis`, troceo por frases, voz española auto-seleccionada, override `preferences.tts_voice`). Endpoints `/asr`, `/tts` y servicios Whisper/Piper retirados el 2026-09-06 (D-23).
 - Soporte a UX: subtítulos auto-play + mute global; mic pulsante rojo en recording.
 - Latencia split (`asr_latency_ms`, `tts_latency_ms`) registrada en `messages` (Evo 006) — colabora con Ag.13 para análisis.
 
@@ -254,9 +254,9 @@ Las cinco cadenas validadas en Notion (2026-03-01) siguen vigentes con un ajuste
 
 **Participación en evoluciones**: consumidor de 006 (latency split).
 
-**Permisos / restricciones**: dueño de `backend/app/services/{asr,tts}_service.py` y `frontend/src/hooks/{useAudioRecorder,useTts,useSubtitles}.ts`.
+**Permisos / restricciones**: dueño de `frontend/src/hooks/{useSpeechRecognition,useTts,useSubtitles}.ts` y `frontend/src/components/voice/LayeredMabelAvatar.*`.
 
-**Herramientas**: faster-whisper, Piper CLI, `scripts/setup-piper.sh`, Context7.
+**Herramientas**: Web Speech API (MDN), Context7.
 
 **Interacciones**: pareja con Ag.15 (Voice mode 2D y avatar futuro), Ag.05 (hooks), Ag.04 (endpoints REST).
 
@@ -353,12 +353,12 @@ Las cinco cadenas validadas en Notion (2026-03-01) siguen vigentes con un ajuste
 | Activo | Alta | `deployment`, `code-review` | Context7 |
 
 **Responsabilidades actuales**:
-- **Dockerfile multi-stage** (commit `7142445` + `f68d88f`): Stage 1 `node:20-alpine` build Vite con `VITE_API_URL=/api/v1`; Stage 2 `python:3.11-slim` runtime sirviendo API y SPA. Descarga del modelo Piper integrada.
+- **Dockerfile multi-stage** (commit `7142445` + `f68d88f`): Stage 1 `node:20-alpine` build Vite con `VITE_API_URL=/api/v1`; Stage 2 `python:3.11-slim` runtime sirviendo API y SPA. Descarga del modelo Piper integrada (retirada el 2026-09-06, D-23).
 - **Railway web service**: Dockerfile por defecto (no `railway.toml`), uvicorn como entrypoint.
 - **Railway cron service** (`railway.cron.toml`, commit `8adbb54`): servicio separado, `cronSchedule = "0 3 * * *"` (22:00 Bogotá), `restartPolicyType = "NEVER"`, ejecuta `alembic upgrade head && python -m scripts.redact_old_message_ids`.
 - **Modal.com**: hospeda Mabel-Gemma4 (coordinado con Ag.06).
 - Gestión de env: `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `DATABASE_URL`, `JWT_SECRET`, etc.
-- Soft-lock de Piper en `Voice.tsx` para evitar crash si el modelo no descargó.
+- Soft-lock de Piper en `Voice.tsx` para evitar crash si el modelo no descargó (histórico; sin Piper desde 2026-09-06).
 
 **Participación en D-XX**: implementador de D-13 (env vs `system_config`), D-15 (PWA — pendiente). Propone D-17 cron L2 + D-18 Modal hosting como decisiones formales.
 
@@ -476,7 +476,7 @@ Las cinco cadenas validadas en Notion (2026-03-01) siguen vigentes con un ajuste
 
 **Herramientas**: `frontend-design`, Context7 (React Three Fiber, three-vrm).
 
-**Interacciones**: pareja con Ag.05 (integración) y Ag.07 (lip sync con Piper).
+**Interacciones**: pareja con Ag.05 (integración) y Ag.07 (lip sync con `speechSynthesis`).
 
 ## 5. Matriz de permisos
 
@@ -738,7 +738,7 @@ Decisiones nuevas post-snapshot (no estaban en Notion 2026-03-01): D-16..D-22 so
 | DR-03 | `db/schema_postgresql.sql` declara 14 tablas; falta `session_ratings` (Evo 011) y columnas `sessions.hidden_at/hidden_reason` (Evo 012). Regenerar vía `pg_dump --schema-only` post `alembic upgrade head`. | Ag.03 | ✅ Resuelto 2026-05-24: agregadas `session_ratings`, `sessions.hidden_at/hidden_reason` + índice parcial + CHECK. Naming alineado con modelos (ck_*). |
 | DR-08 | Re-verificar idempotencia de toda la cadena Alembic (initial → 012) sobre BD limpia antes de cortar release a producción real. La memoria `dev-prod-status` aceptó force-update durante pre-prod, pero el deploy real requiere validación. | Ag.03 + Ag.10 | Alta antes del piloto |
 | DR-09 | DPIA debe actualizarse incorporando el cron L2 redaction (D-21) como control activo. Hoy el DPIA pre-existente no lo refleja. | Ag.12 | Alta |
-| DR-10 | Avatar 3D (Fase 9) sigue pendiente. `docs/AVATAR_3D_DECISION_TECNICA.md` se preserva como spec vivo para cuando se ejecute. MVP usa sustituto 2D en `Voice.tsx` + `MabelAvatar.tsx`. | Ag.15 | Media |
+| DR-10 | Avatar 3D (Fase 9) sigue pendiente. `docs/AVATAR_3D_DECISION_TECNICA.md` se preserva como spec vivo para cuando se ejecute. MVP usa sustituto 2D en `Voice.tsx` + `LayeredMabelAvatar.tsx`. | Ag.15 | Media |
 | DR-11 | Constraint duplicada potencial: el modelo SQLAlchemy declara `audit_logs_actor_role_check` mientras la migración 008 crea `chk_audit_logs_actor_role`. Verificar con `\d audit_logs` post-deploy; alinear naming. | Ag.03 | ✅ Resuelto 2026-05-24: modelo `audit_log.py:16` ahora declara `chk_audit_logs_actor_role` (alineado con migración 008 y DDL). |
 | DR-12 | PWA (D-15 = DT-13): decisión registrada pero `vite-plugin-pwa` NO instalado en `frontend/package.json`. Implementar en Fase 10. | Ag.05 + Ag.02 | Media (Fase 10) |
 | DR-13 | numpy es importado por `backend/app/services/admin/metrics_service.py` pero NO declarado en `backend/requirements.txt` — viene transitivo vía scipy. Riesgo si scipy cambia su dep tree. Añadir numpy explícito. | Ag.04 + Ag.11 | Baja |

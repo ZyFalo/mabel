@@ -16,10 +16,9 @@
 | npm | (viene con Node) | `npm --version` |
 | Git | cualquier reciente | `git --version` |
 | Docker + Docker Compose | cualquier reciente (para Postgres local) | `docker --version && docker compose version` |
-| (opcional) `ffmpeg` | cualquier reciente | `ffmpeg -version` — solo si vas a probar ASR/TTS con audio real |
 | (opcional) Modal CLI | última | `modal --version` — solo si tocas el repo del modelo |
 
-**Por qué Python 3.11 y no 3.12+**: el `Dockerfile` usa `python:3.11-slim` por estabilidad de wheels en `faster-whisper`. Usar 3.12 en local funciona casi siempre pero puede divergir del comportamiento de producción.
+**Por qué Python 3.11 y no 3.12+**: el `Dockerfile` usa `python:3.11-slim`; mantener la misma versión en local evita divergencias con producción.
 
 ---
 
@@ -140,17 +139,9 @@ Abrir `http://localhost:5173`. Si el backend está arriba, la landing carga; si 
 
 ---
 
-## 6. (Opcional) Voz: Piper TTS
+## 6. Voz
 
-El backend en local descarga el modelo Piper lazy al primer `GET /api/v1/tts/synthesize`. Si quieres tenerlo pre-cargado (ahorra ~60MB de download en el primer request):
-
-```bash
-# Desde la raíz del repo
-bash scripts/setup-piper.sh
-# Descarga es_ES-mls_9972-low.onnx (+ .onnx.json) a models/piper/
-```
-
-ASR (faster-whisper) descarga el modelo `base` lazy también. No requiere setup separado.
+No requiere setup: ASR y TTS corren en el navegador (Web Speech API, desde 2026-09-06). Prueba el micrófono en Chrome o Edge; Safari funciona con prefijo `webkit`; Firefox no soporta `SpeechRecognition`. En Chrome el reconocimiento usa un servicio remoto (necesita internet).
 
 ---
 

@@ -14,29 +14,20 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import {
-  ArrowLeft,
-  Mic,
-  MicOff,
-  Volume2,
-  VolumeX,
-  X,
-  AlertCircle,
-} from 'lucide-react'
+import { ArrowLeft, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
 import apiClient from '../api/client'
 import { useChatStore } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
 import { usePreferencesStore } from '../stores/preferencesStore'
-import useAudioRecorder from '../hooks/useAudioRecorder'
+import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts from '../hooks/useTts'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
 import { streamingStatusText } from '../utils/streamingStatus'
-import { detectAvatarEmotion } from '../utils/avatarEmotion'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
-import MabelAvatar, { type AvatarState } from '../components/voice/MabelAvatar'
+import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
 import ReactiveRings from '../components/voice/ReactiveRings'
 
 export default function Voice() {
@@ -52,8 +43,6 @@ export default function Voice() {
   const sendMessage = useChatStore((s) => s.sendMessage)
   const currentSession = useChatStore((s) => s.currentSession)
 
-  const { isRecording, startRecording, stopRecording, error: micError } =
-    useAudioRecorder()
   const { playTts, stopTts, isMuted, toggleMute } = useTts()
   // Pre-warm Mabel-Gemma4 + polling 30s — vital en voice porque el
   // cold start sentado mirando un avatar inerte es peor UX que en
@@ -69,8 +58,7 @@ export default function Voice() {
   const loadPrefs = usePreferencesStore((s) => s.loadPreferences)
   const accForGate = preferences?.accessibility as Record<string, unknown> | null
   const voiceEnabled = accForGate?.voice_enabled !== false
-  const voiceModeEnabled =
-    voiceEnabled && accForGate?.voice_mode_enabled !== false
+  const voiceModeEnabled = voiceEnabled && accForGate?.voice_mode_enabled !== false
 
   // Asegura que preferences esten cargadas antes de cualquier mount-side
   // effect (mic init, greeting fetch, etc.). Sin esto, el avatar montaba
@@ -91,45 +79,86 @@ export default function Voice() {
   }, [voiceModeEnabled, preferences, id, navigate])
 
   const [state, setState] = useState<AvatarState>('idle')
+  const [lastUserText, setLastUserText] = useState<string | null>(null)
+  const [isProcessing, setIsProcessing] = useState(false)
   // Capa 1 — texto progresivo durante 'thinking'. Voice no lo tenía
   // (solo Chat), pero un wait de 60-90s mirando un avatar inerte es
   // objetivamente peor UX que en chat texto. Audit 2026-05-24.
   const thinkingElapsed = useElapsedSeconds(state === 'thinking')
   const [elapsed, setElapsed] = useState(0)
-  const [lastUserText, setLastUserText] = useState<string | null>(null)
-  const [isProcessing, setIsProcessing] = useState(false)
-  // Marca cuándo arrancó la grabación actual. Si el usuario para
-  // antes de ~800ms el audio es basura (webm vacío que Whisper devuelve
-  // como string vacío y nos da 400 inútil), así que lo bloqueamos.
-  const recordingStartRef = useRef<number | null>(null)
-  const MIN_RECORDING_MS = 800
-  // Timer de la reacción facial post-habla (happy/sad). Se limpia al
-  // iniciar otra acción (grabar, nuevo streaming) o al desmontar, para
-  // que no devuelva a 'idle' encima de un estado nuevo.
-  const emotionTimerRef = useRef<number | null>(null)
-  const POST_SPEECH_EMOTION_MS = 2500
+  const handleRecognizedText = useCallback(
+    async (recognizedText: string) => {
+      if (!id) return
 
-  const clearEmotionTimer = useCallback(() => {
-    if (emotionTimerRef.current) {
-      clearTimeout(emotionTimerRef.current)
-      emotionTimerRef.current = null
+      const text = recognizedText.trim()
+
+      if (!text) {
+        addToast({
+          type: 'warning',
+          message: 'No detectamos lo que dijiste. Intenta de nuevo.',
+        })
+
+        setState('idle')
+        return
+      }
+
+      setIsProcessing(true)
+      setLastUserText(text)
+      setState('thinking')
+
+      try {
+        await sendMessage(id, text, { voiceMode: true })
+      } catch (error) {
+        console.error('[Voice] sendMessage:', error)
+
+        addToast({
+          type: 'error',
+          message: `No pude enviar el mensaje: ${
+            error instanceof Error ? error.message : 'error desconocido'
+          }`,
+        })
+
+        setState('idle')
+      } finally {
+        setIsProcessing(false)
+      }
+    },
+    [id, sendMessage, addToast],
+  )
+
+  const {
+    isListening,
+    transcript: liveTranscript,
+    error: micError,
+    isSupported: speechRecognitionSupported,
+    startListening,
+    stopListening,
+    abortListening,
+  } = useSpeechRecognition({
+    onFinalTranscript: handleRecognizedText,
+  })
+
+  // Si el reconocimiento termina sin texto, useSpeechRecognition no invoca
+  // onFinalTranscript y el estado visual quedaría clavado en 'listening'.
+  useEffect(() => {
+    if (!isListening && state === 'listening' && !isProcessing) {
+      setState('idle')
     }
-  }, [])
+  }, [isListening, state, isProcessing])
 
-  // Cleanup: si el usuario sale con TTS reproduciéndose, paramos el audio
-  // y cancelamos cualquier reacción facial pendiente.
+  // Cleanup: si el usuario sale con TTS reproduciéndose, paramos el audio.
   useEffect(() => {
     return () => {
+      abortListening()
       stopTts()
-      if (emotionTimerRef.current) clearTimeout(emotionTimerRef.current)
     }
-  }, [stopTts])
+  }, [abortListening, stopTts])
 
   // Carga inicial sesión + mensajes. Si la sesión tiene check-in pero
   // ningún mensaje todavía (entrada directa a /voice sin pasar antes
   // por /chat), disparamos el greeting con `voice_mode=true` para que
   // suene natural en TTS — sin esto el primer mensaje vendría en
-  // formato texto (markdown/emojis) que Piper lee literal.
+  // formato texto (markdown/emojis) que el TTS lee literal.
   useEffect(() => {
     if (!id) return
     let cancelled = false
@@ -142,9 +171,7 @@ export default function Voice() {
         const msgs = useChatStore.getState().messages
         if (msgs.length === 0 && session.checkin_completed_at) {
           try {
-            await apiClient.post(
-              `/sessions/${id}/greeting?voice_mode=true`,
-            )
+            await apiClient.post(`/sessions/${id}/greeting?voice_mode=true`)
             if (!cancelled) await loadMessages(id)
           } catch {
             // greeting es best-effort; si falla, la sesion sigue abierta
@@ -167,14 +194,10 @@ export default function Voice() {
     return () => clearInterval(t)
   }, [])
 
-  // Sincroniza avatar con isStreaming. Un nuevo turno cancela cualquier
-  // reacción facial post-habla que estuviera en curso.
+  // Sincroniza avatar con isStreaming.
   useEffect(() => {
-    if (isStreaming) {
-      clearEmotionTimer()
-      setState('thinking')
-    }
-  }, [isStreaming, clearEmotionTimer])
+    if (isStreaming) setState('thinking')
+  }, [isStreaming])
 
   // TTS solo para respuestas generadas en este modo (no narrar historial).
   const ttsHandledRef = useRef<Set<string>>(new Set())
@@ -198,21 +221,7 @@ export default function Voice() {
     ttsHandledRef.current.add(last.id)
     setState('speaking')
     playTts(last.content)
-      .then(() => {
-        // Reacción facial post-habla: si la respuesta tiene un tono
-        // claro (contención/alegría), Mabel lo refleja unos segundos
-        // antes de volver a reposo. Si es neutral, vuelve directo a idle.
-        const emotion = detectAvatarEmotion(last.content)
-        if (emotion === 'neutral') {
-          setState('idle')
-          return
-        }
-        setState(emotion)
-        emotionTimerRef.current = window.setTimeout(() => {
-          emotionTimerRef.current = null
-          setState('idle')
-        }, POST_SPEECH_EMOTION_MS)
-      })
+      .then(() => setState('idle'))
       .catch(() => setState('idle'))
   }, [messages, isStreaming, isMuted, playTts])
 
@@ -226,109 +235,23 @@ export default function Voice() {
 
   // ── Acciones ──────────────────────────────────────────────────────
 
-  const handleMicToggle = useCallback(async () => {
-    if (!id) return
-    // Cualquier interacción con el mic cancela la reacción facial
-    // post-habla que pudiera estar en curso.
-    clearEmotionTimer()
+  const handleMicToggle = useCallback(() => {
+    if (!id || isProcessing || isStreaming) return
 
-    if (isRecording) {
-      // Guard: el usuario soltó muy rápido — webm queda casi vacío y
-      // Whisper devuelve string vacío. En vez de ir al backend y
-      // cosechar un 400, abortamos local y le decimos qué pasó.
-      const elapsedRec = Date.now() - (recordingStartRef.current ?? 0)
-      if (elapsedRec < MIN_RECORDING_MS) {
-        addToast({
-          type: 'warning',
-          message: 'Mantén pulsado y habla al menos un segundo.',
-        })
-        try {
-          await stopRecording()
-        } catch {
-          // ignorar — solo queremos cortar el stream del mic
-        }
-        recordingStartRef.current = null
-        setState('idle')
-        return
-      }
-      setIsProcessing(true)
-      try {
-        const blob = await stopRecording()
-        const formData = new FormData()
-        formData.append('audio', blob, 'recording.webm')
-        formData.append('session_id', id)
-        setState('thinking')
-        let text: string | undefined
-        try {
-          const res = await apiClient.post('/asr/transcribe', formData, {
-            headers: { 'Content-Type': 'multipart/form-data' },
-          })
-          text = (res.data?.text as string | undefined)?.trim()
-        } catch (err) {
-          // Error visible: muestra el mensaje real del backend para
-          // saber si es problema de Whisper, ffmpeg, auth, etc.
-          const axiosErr = err as { response?: { data?: { detail?: string } } }
-          const detail =
-            axiosErr.response?.data?.detail ||
-            (err as Error).message ||
-            'desconocido'
-          console.error('[Voice] ASR error:', err)
-          addToast({
-            type: 'error',
-            message: `ASR fallo: ${detail}`,
-          })
-          setState('idle')
-          return
-        }
-        if (!text) {
-          addToast({
-            type: 'warning',
-            message: 'No detectamos lo que dijiste. Intenta de nuevo.',
-          })
-          setState('idle')
-          return
-        }
-        setLastUserText(text)
-        // Capa 2 NO se aplica con toast en Voice: el chip del header
-        // (Capa 4) + el stateLabel del avatar (escalación con elapsed,
-        // ver streamingStatusText abajo) ya comunican el cold start.
-        // Disparar también un toast resultaba en triple-noise para el
-        // mismo evento (audit 2026-05-24).
-        try {
-          await sendMessage(id, text, { voiceMode: true })
-        } catch (err) {
-          console.error('[Voice] sendMessage error:', err)
-          addToast({
-            type: 'error',
-            message: `No pude enviar el mensaje: ${(err as Error).message}`,
-          })
-          setState('idle')
-        }
-      } catch (err) {
-        console.error('[Voice] unexpected error:', err)
-        setState('error')
-        addToast({
-          type: 'error',
-          message: `Error inesperado: ${(err as Error).message}`,
-        })
-        setTimeout(() => setState('idle'), 1500)
-      } finally {
-        setIsProcessing(false)
-      }
-    } else {
-      setState('listening')
-      recordingStartRef.current = Date.now()
-      await startRecording()
+    if (isListening) {
+      stopListening()
+      return
     }
-  }, [
-    id,
-    isRecording,
-    stopRecording,
-    startRecording,
-    sendMessage,
-    addToast,
-    clearEmotionTimer,
-  ])
+
+    stopTts()
+    setState('listening')
+
+    const started = startListening()
+
+    if (!started) {
+      setState('error')
+    }
+  }, [id, isProcessing, isStreaming, isListening, stopListening, stopTts, startListening])
 
   const handleExit = useCallback(() => {
     stopTts()
@@ -346,17 +269,22 @@ export default function Voice() {
   // En 'idle', el texto se queda en "Toca el micrófono" salvo cold
   // pre-detectado (ahí avisamos antes del primer mensaje).
   const stateLabel: Record<AvatarState, string> = {
-    idle: isProcessing
-      ? 'Procesando…'
-      : llm.status === 'cold'
-        ? 'Mabel está despertando — toca el mic cuando estés listo/a'
-        : 'Toca el micrófono para hablar',
+    idle: !speechRecognitionSupported
+      ? 'Usa Chrome o Edge para hablar con Mabel'
+      : isProcessing
+        ? 'Procesando…'
+        : llm.status === 'cold'
+          ? 'Mabel está despertando — toca el mic cuando estés listo/a'
+          : 'Toca el micrófono para hablar',
     listening: 'Escuchando…',
     thinking: streamingStatusText(thinkingElapsed, false),
     speaking: 'Mabel está hablando',
-    happy: 'Mabel sonríe contigo',
-    sad: 'Mabel te acompaña',
     error: 'Hubo un problema',
+    // Estados expresivos de LayeredMabelAvatar; Voice no los dispara hoy,
+    // pero el Record debe cubrir la unión completa.
+    surprised: 'Mabel se sorprende',
+    calm: 'Mabel está tranquila',
+    worried: 'Mabel está preocupada',
   }
 
   const stateColor: Record<AvatarState, string> = {
@@ -364,9 +292,10 @@ export default function Voice() {
     listening: 'var(--success-600)',
     thinking: 'var(--warn-600)',
     speaking: 'var(--mabel-600)',
-    happy: 'var(--success-600)',
-    sad: 'var(--mabel-600)',
     error: 'var(--danger-600)',
+    surprised: 'var(--warn-600)',
+    calm: 'var(--success-600)',
+    worried: 'var(--warn-600)',
   }
 
   const liveBubbles = useMemo(() => {
@@ -376,12 +305,22 @@ export default function Voice() {
     if (isStreaming && streamingText) {
       items.push({ role: 'assistant', text: streamingText, id: 'streaming' })
     }
-    if (
+    if (state === 'listening' && liveTranscript.trim()) {
+      items.push({
+        role: 'user',
+        text: liveTranscript.trim(),
+        id: 'speech-live',
+      })
+    } else if (
       state === 'thinking' &&
       lastUserText &&
-      !items.some((i) => i.role === 'user' && i.text === lastUserText)
+      !items.some((item) => item.role === 'user' && item.text === lastUserText)
     ) {
-      items.push({ role: 'user', text: lastUserText, id: 'user-temp' })
+      items.push({
+        role: 'user',
+        text: lastUserText,
+        id: 'user-temp',
+      })
     }
     return items.slice(-2)
   }, [messages, isStreaming, streamingText, state, lastUserText])
@@ -594,10 +533,8 @@ export default function Voice() {
             className="voice-avatar-frame"
             style={{
               borderRadius: 32,
-              background:
-                'linear-gradient(165deg, #1f1c1b 0%, #2a2624 50%, #1a1716 100%)',
-              boxShadow:
-                'var(--shadow-lg), inset 0 -10px 28px rgba(0,0,0,0.4)',
+              background: 'linear-gradient(165deg, #1f1c1b 0%, #2a2624 50%, #1a1716 100%)',
+              boxShadow: 'var(--shadow-lg), inset 0 -10px 28px rgba(0,0,0,0.4)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -617,7 +554,7 @@ export default function Voice() {
               }}
             />
             <div className="voice-avatar-figure">
-              <MabelAvatar state={state} />
+              <LayeredMabelAvatar state={state} />
             </div>
           </div>
         </div>
@@ -665,10 +602,7 @@ export default function Voice() {
                 borderRadius: 999,
                 background: stateColor[state],
                 animation:
-                  state === 'idle' ||
-                  state === 'error' ||
-                  state === 'happy' ||
-                  state === 'sad'
+                  state === 'idle' || state === 'error'
                     ? 'none'
                     : 'blink 1.2s ease-in-out infinite',
               }}
@@ -749,17 +683,11 @@ export default function Voice() {
           />
 
           <ControlButton
-            icon={isRecording ? <MicOff size={22} /> : <Mic size={22} />}
-            label={
-              isRecording
-                ? 'Enviar'
-                : isProcessing
-                  ? 'Procesando…'
-                  : 'Hablar'
-            }
+            icon={isListening ? <MicOff size={22} /> : <Mic size={22} />}
+            label={isListening ? 'Enviar' : isProcessing ? 'Procesando…' : 'Hablar'}
             primary
             size="lg"
-            recording={isRecording}
+            recording={isListening}
             disabled={isProcessing || state === 'thinking' || state === 'speaking'}
             onClick={handleMicToggle}
           />
@@ -773,12 +701,7 @@ export default function Voice() {
             }}
           />
 
-          <ControlButton
-            icon={<X size={18} />}
-            label="Terminar"
-            danger
-            onClick={handleExit}
-          />
+          <ControlButton icon={<X size={18} />} label="Terminar" danger onClick={handleExit} />
         </div>
       </div>
 
@@ -884,13 +807,7 @@ function ControlButton({
       : active
         ? 'var(--ink-800)'
         : 'rgba(255,255,255,0.9)'
-  const color = primary
-    ? '#fff'
-    : danger
-      ? 'var(--danger-600)'
-      : active
-        ? '#fff'
-        : 'var(--ink-800)'
+  const color = primary ? '#fff' : danger ? 'var(--danger-600)' : active ? '#fff' : 'var(--ink-800)'
   const border = danger
     ? '1px solid var(--danger-200)'
     : primary
@@ -925,10 +842,7 @@ function ControlButton({
           justifyContent: 'center',
           boxShadow: primary ? 'var(--shadow-brand)' : 'var(--shadow-sm)',
           transition: 'all var(--dur-fast) var(--ease-out)',
-          animation:
-            recording && primary
-              ? 'halo-breathe 1.4s ease-in-out infinite'
-              : 'none',
+          animation: recording && primary ? 'halo-breathe 1.4s ease-in-out infinite' : 'none',
         }}
       >
         {icon}

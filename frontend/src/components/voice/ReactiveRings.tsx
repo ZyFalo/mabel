@@ -13,7 +13,7 @@
  * que el audio está saliendo del avatar.
  */
 import { AudioLines, Ear, Loader2 } from 'lucide-react'
-import type { AvatarState } from './MabelAvatar'
+import type { AvatarState } from './LayeredMabelAvatar'
 
 interface ReactiveRingsProps {
   state: AvatarState
@@ -61,14 +61,10 @@ export default function ReactiveRings({ state }: ReactiveRingsProps) {
   const badge = BADGE_PRESETS[state]
   const isSpeaking = state === 'speaking'
 
-  const haloColor = badge?.haloColor
-    ?? (isSpeaking ? SPEAKING_HALO : DEFAULT_HALO)
+  const haloColor = badge?.haloColor ?? (isSpeaking ? SPEAKING_HALO : DEFAULT_HALO)
 
   return (
-    <div
-      aria-hidden
-      style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
-    >
+    <div aria-hidden style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
       {/* Halo de fondo siempre presente — respira suavemente. Cambia
           de color sutil según el estado para reforzar el mensaje. */}
       <div
@@ -127,23 +123,17 @@ export default function ReactiveRings({ state }: ReactiveRingsProps) {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow:
-                '0 6px 16px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.06)',
+              boxShadow: '0 6px 16px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.06)',
               border: `1px solid ${badge.fg}`,
               animation:
-                badge.iconAnim === 'pulse'
-                  ? 'voice-badge-pulse 1.4s ease-in-out infinite'
-                  : 'none',
+                badge.iconAnim === 'pulse' ? 'voice-badge-pulse 1.4s ease-in-out infinite' : 'none',
             }}
           >
             <badge.Icon
               size={22}
               strokeWidth={2.25}
               style={{
-                animation:
-                  badge.iconAnim === 'spin'
-                    ? 'rotate 1.4s linear infinite'
-                    : 'none',
+                animation: badge.iconAnim === 'spin' ? 'rotate 1.4s linear infinite' : 'none',
               }}
             />
           </div>

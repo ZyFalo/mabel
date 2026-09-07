@@ -236,3 +236,13 @@ La constante está al inicio de `backend/scripts/redact_old_message_ids.py` (bus
 - Manual técnico y de usuario (si mencionan la ventana).
 
 > Nota: §4 de este documento describe **ventanas de visualización de UI**, no la ventana de retención de payloads. Cambiar `RETENTION_DAYS` no obliga a editar §4.
+
+---
+
+## Voz — actualización 2026-09-06 (D-23)
+
+El reconocimiento (ASR) y la síntesis de voz (TTS) se ejecutan **en el navegador** con la Web Speech API. Consecuencias para retención y minimización:
+
+- El backend **ya no recibe ni almacena audio**: `POST /asr/transcribe`, `UPLOAD_DIR` y los `attachments` de audio fueron retirados. Solo llega al servidor el texto transcrito, como cualquier mensaje.
+- En navegadores cuyo motor de reconocimiento es remoto (p. ej. Chrome), **el audio del usuario se envía al proveedor del navegador** para su transcripción. Mabel IA no controla esa transferencia ni su retención.
+- **Pendiente antes del piloto**: reflejar este flujo en el texto del consentimiento informado (nueva fila en `consent_versions`, re-aceptación obligatoria) y en la política de privacidad visible en la app. Hasta entonces, el consentimiento vigente describe un tratamiento de voz que ya no coincide con la implementación.

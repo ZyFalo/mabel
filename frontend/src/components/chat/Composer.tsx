@@ -5,6 +5,8 @@ import {
   Volume2,
   VolumeX,
   ArrowRight,
+  PanelRightClose,
+  PanelRightOpen,
 } from 'lucide-react'
 
 interface ComposerProps {
@@ -30,6 +32,8 @@ interface ComposerProps {
    * wraps to multiple lines; the send button stays anchored bottom-right.
    */
   compact?: boolean
+  avatarVisible?: boolean
+  onAvatarToggle?: () => void
 }
 
 const MAX_TEXTAREA_HEIGHT = 200
@@ -61,6 +65,8 @@ export default function Composer({
   ttsEnabled = false,
   isMuted = false,
   onMuteToggle,
+  avatarVisible = true,
+  onAvatarToggle,
   placeholder = 'Cuéntame qué necesitas hoy…',
   maxLength = 2000,
   showHint = true,
@@ -130,9 +136,7 @@ export default function Composer({
             background: '#fff',
             border: `1px solid ${focused ? 'var(--mabel-300)' : 'var(--ink-200)'}`,
             borderRadius: 20,
-            boxShadow: focused
-              ? 'var(--ring-mabel), var(--shadow-sm)'
-              : 'var(--shadow-sm)',
+            boxShadow: focused ? 'var(--ring-mabel), var(--shadow-sm)' : 'var(--shadow-sm)',
             padding: '12px 12px 12px 18px',
             transition: 'all var(--dur-base) var(--ease-out)',
             display: 'flex',
@@ -222,9 +226,7 @@ export default function Composer({
           background: '#fff',
           border: `1px solid ${focused ? 'var(--mabel-300)' : 'var(--ink-200)'}`,
           borderRadius: 20,
-          boxShadow: focused
-            ? 'var(--ring-mabel), var(--shadow-sm)'
-            : 'var(--shadow-sm)',
+          boxShadow: focused ? 'var(--ring-mabel), var(--shadow-sm)' : 'var(--shadow-sm)',
           padding: '14px 16px 10px',
           transition: 'all var(--dur-base) var(--ease-out)',
         }}
@@ -273,49 +275,40 @@ export default function Composer({
                 type="button"
                 onClick={() => onMicToggle?.()}
                 disabled={disabled || isProcessingAudio}
-                title={isRecording ? 'Detener grabacion' : 'Grabar audio'}
-                aria-label={isRecording ? 'Detener grabacion' : 'Grabar audio'}
+                title={isRecording ? 'Terminar y enviar' : 'Hablar con Mabel'}
+                aria-label={isRecording ? 'Terminar y enviar' : 'Hablar con Mabel'}
                 aria-pressed={isRecording}
                 className={isRecording ? 'animate-pulse' : ''}
-                style={
-                  isRecording
-                    ? {
-                        width: 34,
-                        height: 34,
-                        borderRadius: 8,
-                        background: '#fff',
-                        color: '#DC2626',
-                        border: '2px solid #DC2626',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }
-                    : isProcessingAudio
-                      ? {
-                          ...ghostBtnBase,
-                          cursor: 'wait',
-                          color: 'var(--ink-400)',
-                        }
-                      : {
-                          ...ghostBtnBase,
-                          opacity: disabled ? 0.5 : 1,
-                          cursor: disabled ? 'not-allowed' : 'pointer',
-                        }
-                }
-                onMouseEnter={(e) => {
-                  if (isRecording || isProcessingAudio || disabled) return
-                  ghostHoverEnter(e)
-                }}
-                onMouseLeave={(e) => {
-                  if (isRecording || isProcessingAudio || disabled) return
-                  ghostHoverLeave(e)
+                style={{
+                  minWidth: 104,
+                  height: 36,
+                  padding: '0 14px',
+                  borderRadius: 999,
+                  // Convención del proyecto: borde rojo #DC2626 pulsante al grabar
+                  border: isRecording ? '2px solid #DC2626' : '2px solid transparent',
+                  background: isRecording ? '#991B1B' : 'var(--mabel-600)',
+                  color: '#fff',
+                  cursor: disabled || isProcessingAudio ? 'not-allowed' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 7,
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  boxShadow: '0 4px 12px rgba(185, 28, 28, 0.22)',
+                  opacity: disabled ? 0.55 : 1,
                 }}
               >
                 {isProcessingAudio ? (
-                  <Loader2 size={17} className="animate-spin" />
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    Procesando
+                  </>
                 ) : (
-                  <Mic size={17} />
+                  <>
+                    <Mic size={16} />
+                    {isRecording ? 'Enviar voz' : 'Hablar'}
+                  </>
                 )}
               </button>
             )}
@@ -325,14 +318,53 @@ export default function Composer({
               <button
                 type="button"
                 onClick={onMuteToggle}
-                title={isMuted ? 'Activar TTS' : 'Silenciar TTS'}
-                aria-label={isMuted ? 'Activar TTS' : 'Silenciar TTS'}
+                title={isMuted ? 'Activar voz de Mabel' : 'Silenciar voz de Mabel'}
+                aria-label={isMuted ? 'Activar voz de Mabel' : 'Silenciar voz de Mabel'}
                 aria-pressed={isMuted}
-                style={ghostBtnBase}
-                onMouseEnter={ghostHoverEnter}
-                onMouseLeave={ghostHoverLeave}
+                style={{
+                  height: 36,
+                  padding: '0 12px',
+                  borderRadius: 999,
+                  border: '1px solid var(--ink-200)',
+                  background: isMuted ? 'var(--ink-100)' : '#fff',
+                  color: isMuted ? 'var(--ink-500)' : 'var(--mabel-700)',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
               >
-                {isMuted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+                {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
+
+                {isMuted ? 'Voz silenciada' : 'Voz activa'}
+              </button>
+            )}
+            {onAvatarToggle && (
+              <button
+                type="button"
+                onClick={onAvatarToggle}
+                title={avatarVisible ? 'Ocultar avatar' : 'Mostrar avatar'}
+                aria-label={avatarVisible ? 'Ocultar avatar' : 'Mostrar avatar'}
+                style={{
+                  height: 36,
+                  padding: '0 12px',
+                  borderRadius: 999,
+                  border: '1px solid var(--ink-200)',
+                  background: '#fff',
+                  color: 'var(--ink-700)',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                {avatarVisible ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+
+                {avatarVisible ? 'Ocultar Mabel' : 'Mostrar Mabel'}
               </button>
             )}
           </div>

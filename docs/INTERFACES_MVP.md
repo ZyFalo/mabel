@@ -14,7 +14,7 @@
 | Pantallas/rutas estudiante | 16 (incluye `/voice` y `/checkin/new` lazy) | +2 (Voice 2D + lazy session create) |
 | Pantallas/rutas admin | 9 (incluye `EmpathyRatings`) | +1 (EmpathyRatings) |
 | Modales transversales | 12+ (settings/ + chat/ + ui/) | +6 (BulkActionModal, DisableUserModal, EnableUserModal, ChangePasswordModal, ConfirmHideHistoryModal, SessionExpiredModal) |
-| Componentes transversales nuevos | LlmStatusChip, StreamingIndicator, MabelAvatar, ReactiveRings, charts/, InfoHint, ExportCsvButton, UserDetailDrawer | Sin equivalente en Notion |
+| Componentes transversales nuevos | LlmStatusChip, StreamingIndicator, LayeredMabelAvatar, ReactiveRings, charts/, InfoHint, ExportCsvButton, UserDetailDrawer | Sin equivalente en Notion |
 | Pantallas Notion eliminadas / fusionadas | #15 Settings (modal), #19 404 (no existe), #23 Login admin (unificado), #35 Footer (no renderizado) | — |
 
 ### Estado funcional / branding
@@ -50,7 +50,7 @@
 | `/checkin/new` | `CheckIn` (modo draft) | mismos | Lazy session create — la sesión se crea al primer submit. |
 | `/session/:id/checkin` | `CheckIn` | mismos | Check-in pre-sesión sobre sesión existente. |
 | `/session/:id/chat` | `Chat` | mismos | Chat principal SSE + reportes + SOS. |
-| `/session/:id/voice` | `Voice` | mismos | Modo voz 2D con `MabelAvatar` (sustituye plan #10B 3D). |
+| `/session/:id/voice` | `Voice` | mismos | Modo voz 2D con `LayeredMabelAvatar` (sustituye plan #10B 3D). |
 | `/session/:id/end` | `SessionEnd` | mismos | Cierre empático de sesión. |
 | `/session/:id/detail` | `SessionDetail` | mismos | Vista de sólo lectura de sesión pasada. |
 | `/admin` | `AdminDashboard` | `ProtectedRoute` + `RoleGuard(admin)` + `AdminLayout` | KPIs + gráficas del estudio. |
@@ -323,7 +323,7 @@
 - **Ruta**: `/session/:id/voice`
 - **Archivo**: `frontend/src/pages/Voice.tsx`
 - **Componentes**:
-  - `frontend/src/components/voice/MabelAvatar.tsx` — avatar 2D animado (CSS/SVG, sin Three.js).
+  - `frontend/src/components/voice/LayeredMabelAvatar.tsx` — avatar 2D animado (CSS/SVG, sin Three.js).
   - `frontend/src/components/voice/ReactiveRings.tsx` — anillos reactivos al volumen del TTS/ASR.
 - **Origen**: commit `e1db168` (2026-05-22).
 - **Propósito**: alternativa de baja-fricción al avatar 3D planeado en Notion (#10B/#18). Soporta TTS sólo-mute, ASR pulse rojo, subtítulos sincronizados.
@@ -343,7 +343,7 @@
 |------------|---------|-----------|
 | `LlmStatusChip` | `frontend/src/components/chat/LlmStatusChip.tsx` | Píldora con estado LLM en `TopBar` del chat (ok / degraded / down / checking) + popover ARIA con descripción. |
 | `StreamingIndicator` | `frontend/src/components/chat/StreamingIndicator.tsx` | Texto progresivo 5-stage durante streaming SSE (welcome inline + entre tokens). |
-| `MabelAvatar` | `frontend/src/components/voice/MabelAvatar.tsx` | Avatar 2D animado para modo voz. |
+| `LayeredMabelAvatar` | `frontend/src/components/voice/LayeredMabelAvatar.tsx` | Avatar 2D animado para modo voz. |
 | `ReactiveRings` | `frontend/src/components/voice/ReactiveRings.tsx` | Visualización reactiva al audio del modo voz. |
 | `BulkActionModal` | `frontend/src/components/admin/BulkActionModal.tsx` | Acciones masivas sobre selección en `AdminUsers`. |
 | `DisableUserModal` | `frontend/src/components/admin/DisableUserModal.tsx` | Modal con justificación obligatoria → audit log. |
@@ -491,7 +491,7 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 ### `components/voice/`
 | Archivo | Propósito |
 |---------|-----------|
-| `MabelAvatar.tsx` | Avatar 2D animado para modo voz (#43). |
+| `LayeredMabelAvatar.tsx` | Avatar 2D animado para modo voz (#43). |
 | `ReactiveRings.tsx` | Anillos reactivos al audio. |
 
 ### `components/admin/`
@@ -714,7 +714,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Botón 3-puntos `MoreVertical` (TopBar) | dropdown | abre menú con "Finalizar sesión" | siempre |
 | Menú > "Finalizar sesión" | menuitem | abre `ConfirmModal` → `endSession(id)` → `/session/{id}/end` | menú abierto, `!sessionEnded` |
 | **Composer**: Textarea (max 2000) | textarea | `setInput` con cap; `Enter` envía, `Shift+Enter` salto | siempre (deshabilitado si `isStreaming || isRecording || sessionEnded || awaitingFirstResponse`) |
-| **Composer**: Botón micrófono | toggle button | `handleMicToggle` → `useAudioRecorder` start/stop → `POST /asr/transcribe` → `sendMessage` | siempre que `onMicToggle` esté presente |
+| **Composer**: Botón micrófono | toggle button | `handleMicToggle` → `useSpeechRecognition` start/stop (Web Speech API) → `sendMessage` | siempre que `onMicToggle` esté presente |
 | **Composer**: Botón mute (Volume2/VolumeX) | toggle | `toggleMute()` (TTS) | `ttsEnabled === true` |
 | **Composer**: Botón enviar (ArrowRight circular) | botón submit | `handleSend` → `POST /api/v1/sessions/{id}/messages` (SSE stream) | `value.trim() && !disabled` |
 | Hover por burbuja asistente — botón "Copiar" | botón | `navigator.clipboard.writeText(content)` + toast | hover sobre burbuja assistant terminada |
@@ -809,7 +809,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Tab Privacidad**: Toggle "Check-in emocional al inicio" | toggle | `setCheckinEnabled` | tab activa |
 | **Tab Privacidad**: `SaveBar` "Guardar" | botón | `savePrivacy` → `PUT /preferences { checkin_enabled }` | tab activa |
 | **Tab Voz**: Toggle "Voz de Mabel" (master) | toggle | `setVoiceEnabled` | tab activa |
-| **Tab Voz**: "Probar voz" | botón | `previewVoice` → `GET /tts/synthesize?text=…` → reproduce blob | `voiceEnabled` |
+| **Tab Voz**: "Probar voz" | botón | `previewVoice` → `speechSynthesis.speak(...)` con la voz seleccionada | `voiceEnabled` |
 | **Tab Voz**: Toggle "Modo voz 2D" | toggle | `setVoiceModeEnabled` (gated) | tab activa |
 | **Tab Voz**: Toggle "Mabel lee sus respuestas en chat texto" | toggle | `setTtsEnabled` (gated) | tab activa |
 | **Tab Voz**: Toggle "Resaltar palabras mientras Mabel habla" | toggle | `setSubtitles` (gated) | tab activa |
@@ -1263,7 +1263,7 @@ Sin controles. **Solo indicador visual.**
 | `LlmStatusChip` (TopBar) | popover ARIA | ver estado LLM (polling 30 s) | siempre |
 | Timer 00:00 | display pasivo | — | siempre |
 | Botón Mute (`ControlButton` Volume2/VolumeX) | toggle | `toggleMute()` (TTS) | siempre |
-| Botón Mic principal (`ControlButton` lg) | toggle button | `handleMicToggle` → `useAudioRecorder` start/stop → `POST /asr/transcribe` (formData con `session_id`) → `sendMessage(id, text, {voiceMode:true})` → SSE | siempre (deshabilitado durante `isProcessing || thinking || speaking`; guard MIN_RECORDING_MS=800) |
+| Botón Mic principal (`ControlButton` lg) | toggle button | `handleMicToggle` → `useSpeechRecognition` (Web Speech API, `es-CO`) → `sendMessage(id, text, {voiceMode:true})` → SSE | siempre (deshabilitado durante `isProcessing || thinking || speaking`; guard MIN_RECORDING_MS=800) |
 | Botón Terminar (`ControlButton` X, danger) | botón | `handleExit` → vuelve al chat texto | siempre |
 | Subtítulos / burbujas live | display | renderiza últimas 2 burbujas + streaming preview | activo durante interacción |
 | Banner `micError` | indicador pasivo | — | `micError !== null` |

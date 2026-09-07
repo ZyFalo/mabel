@@ -66,7 +66,7 @@
 | **Onboarding flow completo** | E2E (Playwright) |
 | **Settings modal — 4 tabs** | Component + integration |
 | **Admin panel — lifecycle de usuarios** | E2E |
-| **Voice mode** (`/voice`, `MabelAvatar` estados) | Component (sin audio real) + manual con audio |
+| **Voice mode** (`/voice`, `LayeredMabelAvatar` estados) | Component (sin audio real) + manual con audio |
 | **PWA install + offline behavior** | E2E (cuando D-15 esté implementado) |
 
 ### 3.4 🟢 BAJO (nice-to-have)

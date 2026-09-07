@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) and any other AI consuming this repository's documentation. It is the canonical entry point.
 
-> **Estado**: alineado al 2026-05-24 · commit `4d124e2` ("docs(audit): registrar auditoria...")
+> **Estado**: alineado al 2026-09-06 · rama `feat/avatar` (voz migrada a Web Speech API en navegador; avatar por capas unificado en `LayeredMabelAvatar`; entregables académicos fuera del repo)
 > **Para navegación de la documentación**: ver `docs/README.md`.
 
 ## Project Overview
@@ -46,8 +46,6 @@ cd frontend && npx tsc --noEmit
 # Cron L2 retention — run manually
 cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_ids
 
-# Piper TTS setup (only needed for local dev; production downloads in Dockerfile)
-bash scripts/setup-piper.sh
 ```
 
 ## Architecture
@@ -56,7 +54,7 @@ bash scripts/setup-piper.sh
 
 ### Backend Layers (backend/app/)
 - **routers/** — FastAPI endpoints organized by feature. Admin routers under `routers/admin/` (users, reports, safety-events, metrics, config, audit-logs, empathy-ratings).
-- **services/** — Business logic (chat_service, auth_service, guardrails_service, consent_service, account_service, asr_service, tts_service, and admin services).
+- **services/** — Business logic (chat_service, auth_service, guardrails_service, consent_service, account_service, and admin services).
 - **services/llm/** — LLM abstraction: `LLMProvider(Protocol)` + adapters. **Default**: `OpenAICompatAdapter` (works with Modal-hosted Mabel-Gemma4, Gemini OpenAI-compat, vLLM, Ollama). **Legacy fallback**: `GeminiAdapter` (google-generativeai SDK).
 - **repositories/** — Data access layer.
 - **models/** — SQLAlchemy ORM models (15 tables — see `docs/DB_SCHEMA.md`).
@@ -69,8 +67,8 @@ bash scripts/setup-piper.sh
 - **pages/** — Route components. Student (17): Landing, Register, Login, ForgotPassword, ResetPassword, Consent, ConsentRejected, ConsentRequired, AccessDenied, Onboarding, Home, CheckIn, Chat, **Voice** (modo voz 2D), SessionEnd, SessionDetail, Settings. Admin (9): Dashboard, Users, UserDetail, Reports, SafetyEvents, Metrics, Config, AuditLogs, EmpathyRatings.
 - **stores/** — Zustand (authStore, chatStore, preferencesStore, toastStore, adminStore).
 - **guards/** — Route protection (ProtectedRoute, ConsentGuard, OnboardingGuard, PublicRoute, RoleGuard).
-- **components/** — `layout/`, `sos/`, `chat/` (incl. `LlmStatusChip`, `StreamingIndicator`), `settings/`, `voice/` (`MabelAvatar`, `ReactiveRings`), `admin/`, `ui/`.
-- **hooks/** — `useAudioRecorder`, `useTts`, `useSubtitles`, `useLlmPrewarm`, `useElapsedSeconds`, `useKeyboardShortcuts`.
+- **components/** — `layout/`, `sos/`, `chat/` (incl. `LlmStatusChip`, `StreamingIndicator`), `settings/`, `voice/` (`LayeredMabelAvatar`, `ReactiveRings`), `admin/`, `ui/`.
+- **hooks/** — `useSpeechRecognition` (Web Speech API ASR), `useTts` (`speechSynthesis`), `useSubtitles`, `useLlmPrewarm`, `useElapsedSeconds`, `useKeyboardShortcuts`, `useIsPWA`.
 - **utils/** — `streamingStatus.ts` (5-stage progressive wait text), `greetings.ts`.
 - **api/client.ts** — Axios with JWT interceptor.
 
@@ -80,6 +78,7 @@ bash scripts/setup-piper.sh
 - **Two-layer config**: `.env` for infrastructure (DATABASE_URL, JWT_SECRET, LLM_*) + `system_config` table for runtime params (sos_hotline_numbers, safety_keywords, sos_severity_threshold, guardrails_enabled).
 - **Privacy by design**: Optional history (save_history toggle); soft hide (`sessions.hidden_at`) for non `solo_uso` scopes; hard DELETE with CASCADE; `safety_events.user_id` SET NULL on user delete (D-14); cron L2 redacts `message_id` from old `safety_events.payload` (Ley 1581/2012 art. 4 minimización).
 - **UX wait layers** (Mabel-Gemma4 cold start): `useLlmPrewarm` polls `/api/v1/llm/health` (Page Visibility guarded); `useElapsedSeconds` counts wait; `streamingStatusText` produces 5-stage progressive text; `LlmStatusChip` in chat header shows warm/cold/down/unknown.
+- **Voice in the browser** (since 2026-09-06, D-23): ASR = `SpeechRecognition`/`webkitSpeechRecognition` via `useSpeechRecognition` (`es-CO`, interim results); TTS = `speechSynthesis` via `useTts` (Spanish voice auto-selected, override from `preferences.tts_voice`). **No server-side audio**: no `/asr` or `/tts` endpoints, no Whisper/Piper, no audio uploads. Availability depends on the browser (Chrome/Edge/Safari; Firefox lacks `SpeechRecognition`); on Chrome the recognition engine is server-based (audio goes to Google). `LayeredMabelAvatar` renders in Voice, Chat (toggleable side panel, `mabel_avatar_visible`) and Home.
 
 ## Tech Stack
 
@@ -90,7 +89,7 @@ bash scripts/setup-piper.sh
 | Database | PostgreSQL 16 (single engine dev/prod, Docker Compose local + Railway prod) |
 | LLM (primary) | Mabel-Gemma4-E4B fine-tune (Q4_K_M GGUF ~3.5GB) hosted on Modal.com (NVIDIA T4) via OpenAI-compat |
 | LLM (fallback) | Google Gemini 2.5 Flash via google-generativeai SDK (legacy) |
-| Voice | faster-whisper (ASR, model size configurable), Piper TTS (subprocess, voice baked into Docker image) |
+| Voice | Web Speech API in the browser — `SpeechRecognition` (ASR, `es-CO`) + `speechSynthesis` (TTS). No server component; Whisper/Piper retired 2026-09-06 |
 | Auth | PyJWT + bcrypt (stateless JWT) |
 | Deploy | Railway (container PaaS), Modal.com (LLM serverless GPU), Docker multi-stage build |
 
@@ -116,13 +115,13 @@ LLM (defaults work but should be overridden in production):
 - `LLM_MODEL` (default `gemini-2.5-flash`; prod `mabel-gemma4-e4b`)
 - `LLM_TIMEOUT_MS` (default `30000`; prod `180000` for cold start)
 
-Optional with defaults in `config.py`: `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, `CORS_ORIGINS`, `CONTEXT_WINDOW_SIZE`, `WHISPER_MODEL`, `PIPER_VOICE`, `PIPER_MODEL_PATH`, `UPLOAD_DIR`.
+Optional with defaults in `config.py`: `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, `CORS_ORIGINS`, `CONTEXT_WINDOW_SIZE`.
 
 ## API Endpoints
 
 All prefixed with `/api/v1/`. Auth via `Authorization: Bearer <JWT>`. Full inventory in OpenAPI at `/docs` (uvicorn) and summarized in `docs/TECH_STACK.md`.
 
-Categories: auth, consent, users, preferences, sessions, messages (SSE), reports, safety-events, voice (asr, tts), llm (health), admin/* (users, reports, safety-events, metrics, config, audit-logs, empathy-ratings), system-config, health.
+Categories: auth, consent, users, preferences, sessions, messages (SSE), reports, safety-events, llm (health), admin/* (users, reports, safety-events, metrics, config, audit-logs, empathy-ratings), system-config, health.
 
 ## Design System
 
@@ -158,9 +157,9 @@ SOS FAB: 56px circle, white bg, 2px `#DC2626` border, bottom-right. ASR recordin
 | 4 | Guardrails + SOS | ✅ Done |
 | 5 | Preferences + Onboarding + Legal | ✅ Done |
 | 6 | Check-in + Reports | ✅ Done |
-| 7 | Voice ASR/TTS | ✅ Done |
+| 7 | Voice ASR/TTS | ✅ Done (migrated to browser Web Speech API 2026-09-06; server Whisper/Piper retired) |
 | 8 | Admin Panel | ✅ Done (commits `ffe1211`, `ca845f4`) |
-| 9 | 3D Avatar + Lip Sync | ⏳ Pending (MVP uses 2D animated avatar in `/voice`) |
+| 9 | 3D Avatar + Lip Sync | ⏳ Pending (MVP uses 2D layered-SVG avatar `LayeredMabelAvatar` in `/voice`, Chat and Home) |
 | 10 | Testing + QA + Deployment polish | ⏳ Pending |
 
 Additionally completed but not in original 10-phase plan:
@@ -168,6 +167,7 @@ Additionally completed but not in original 10-phase plan:
 - Cron L2 retention service (commit `8adbb54`, 2026-05-24)
 - 3-layer UX wait communication for LLM cold start (commits `ee2d3ca` + `fd089b3`, 2026-05-24)
 - Manual audit + addenda for thesis manuals (commit `4d124e2`, 2026-05-24)
+- Voice moved to browser Web Speech API + `LayeredMabelAvatar` unified in Voice/Chat/Home (team contribution integrated, 2026-09-06)
 
 Full historical detail: `docs/FASES_IMPLEMENTACION.md`.
 

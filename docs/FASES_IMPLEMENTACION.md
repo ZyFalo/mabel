@@ -19,11 +19,11 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 | 5 | Preferencias + Onboarding + Legal | HU-04, HU-11, HU-12, HU-13 | ✅ Completada (2026-03-07) | ARCO, eliminación, cambio de contraseña, revocación |
 | 6 ↔ 7 | Check-in + Reportes | HU-06, HU-14 | ✅ Completada (2026-03-07) | Paralelizable con Fase 7 |
 | — | 🎯 **HITO: Pilotable** | — | ✅ 2026-03-07 | Listo para piloto con 30 estudiantes UMB |
-| 7 ↔ 6 | Voz ASR/TTS | HU-07, HU-09, HU-10 | ✅ Completada (2026-03-07) | faster-whisper + Piper TTS, paralelizable con Fase 6 |
+| 7 ↔ 6 | Voz ASR/TTS | HU-07, HU-09, HU-10 | ✅ Completada (2026-03-07) · 🔁 Migrada al navegador (2026-09-06) | Web Speech API (`useSpeechRecognition` + `useTts`); Whisper/Piper de servidor retirados (D-23) |
 | 8 | Panel Admin | HU-15, HU-16, HU-17 | ✅ Completada (2026-05-22) | Lifecycle completo, audit logs, multi-select bulk actions |
 | — | 🎯 **HITO: MVP Productivo** | — | ✅ 2026-05-22 | Admin operativo, branding completo, Railway-ready |
-| 9 | Avatar 3D + Lip Sync | HU-18 | ⏳ Pendiente | MVP actualmente usa avatar 2D en `/voice` (e1db168) |
-| 10 | PWA + Instrumentos + Polish | D-15, SUS, encuestas | ⏳ Pendiente | `vite-plugin-pwa` no instalado, instrumentos externos D-11 |
+| 9 | Avatar 3D + Lip Sync | HU-18 | ⏳ Pendiente | MVP usa avatar 2D por capas SVG (`LayeredMabelAvatar`) en `/voice`, Chat y Home |
+| 10 | PWA + Instrumentos + Polish | D-15, SUS, encuestas | ⏳ Pendiente | PWA instalada (mayo 2026, ~15 commits iOS); faltan tests automatizados, CI e instrumentos externos D-11 |
 
 ### Trabajos completados fuera del plan canónico (2026-05)
 
@@ -35,6 +35,7 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 | Mabel 2D en modo voz (Voice.tsx) | 2026-05-22 | `e1db168` | Adelanto parcial de Fase 9 |
 | Integración Mabel-Gemma4 vía Modal | 2026-05-23 | `768b17d` | D-18 propuesta |
 | 3 capas UX wait time LLM | 2026-05-24 | `ee2d3ca` + `fd089b3` | D-20 propuesta |
+| Voz en navegador (Web Speech API) + avatar por capas unificado | 2026-09-06 | `feat/avatar` | D-23 propuesta — integra avances del equipo |
 | Cron L2 redaction de message_id | 2026-05-24 | `8adbb54` | D-21 propuesta (era "post-MVP") |
 | Auditoría manuales de tesis | 2026-05-24 | `4d124e2` | 48 hallazgos catalogados + fixes aplicados |
 | Migración Notion → docs/ | 2026-05-24 | en curso | D-22 propuesta |
@@ -191,6 +192,8 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 
 ### Fase 7 — Voz ASR/TTS ✅
 
+> **Histórico (marzo 2026).** Lo que sigue describe la implementación original en servidor (faster-whisper + Piper). Desde el 2026-09-06 la voz corre en el navegador — ver la actualización al final de esta sección.
+
 - **Completada**: 2026-03-07
 - **Archivada en**: `openspec/changes/archive/2026-03-07-fase-7-voz-asr-tts/`
 - **HUs**: HU-07 (ASR), HU-09 (Subtítulos), HU-10 (Toggle check-in)
@@ -209,6 +212,7 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 - **Cambios post-Fase 7**:
   - Piper voice baked en Docker image en build (60MB, Dockerfile L66-70) en lugar de setup separado
   - Voice mode 2D animada (commit `e1db168`) — adelanto parcial de Fase 9
+- **Actualización 2026-09-06 — voz al navegador (D-23)**: se integró el trabajo del equipo. `useSpeechRecognition` (Web Speech API, `es-CO`) reemplaza `useAudioRecorder` + `POST /asr/transcribe`; `useTts` pasa a `speechSynthesis`. Retirados: `asr_service`, `tts_service`, routers `/asr` y `/tts`, settings `WHISPER_MODEL`/`PIPER_*`/`UPLOAD_DIR`, la descarga de Piper del Dockerfile y `scripts/setup-piper.sh`. El health check del admin muestra la voz como fila informativa. `LayeredMabelAvatar` (capas SVG) sustituye a `LayeredMabelAvatar` y aparece también en Chat (panel lateral) y Home.
 
 ### Fase 8 — Panel Admin ✅
 
@@ -243,7 +247,7 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
   - Web Audio API para análisis de frecuencia (lip sync sin latencia)
   - Blend shapes (aa/ee/ih/oh/ou) a 30 FPS
   - Toggle Modo Chat / Modo Avatar 3D
-- **Implementación parcial actual**: `frontend/src/pages/Voice.tsx` + `frontend/src/components/voice/MabelAvatar.tsx` implementan un avatar **2D** ilustrado/animado en modo voz (commit `e1db168`, 2026-05-22). Esto cubre la UX equivalente sin la complejidad WebGL.
+- **Implementación parcial actual**: `frontend/src/pages/Voice.tsx` + `frontend/src/components/voice/LayeredMabelAvatar.tsx` implementan un avatar **2D** ilustrado/animado en modo voz (commit `e1db168`, 2026-05-22). Esto cubre la UX equivalente sin la complejidad WebGL.
 - **Decisión técnica completa**: `docs/AVATAR_3D_DECISION_TECNICA.md` (ADR aprobado pero no implementado al 100%).
 - **Riesgo**: si se implementa, el bundle crece ~255KB (three.js stack) + modelo VRM ~5MB. Beneficio: mayor sensación de presencia para el estudiante.
 

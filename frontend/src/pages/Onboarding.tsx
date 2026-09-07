@@ -17,9 +17,7 @@ import AuthShell from '../components/auth/AuthShell'
 function OptionLabel({ title, hint }: { title: string; hint: string }) {
   return (
     <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-      <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-900)', margin: 0 }}>
-        {title}
-      </p>
+      <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-900)', margin: 0 }}>{title}</p>
       <InfoHint text={hint} />
     </div>
   )
@@ -29,8 +27,8 @@ function OptionLabel({ title, hint }: { title: string; hint: string }) {
 // (contrast, font_size, subtitles) tenian implementacion incompleta:
 // contrast/font_size no aplicaban al DOM y subtitles depende de TTS
 // (ahora vive en el paso de Voz junto a los toggles relacionados).
-// Tambien retiramos del UI: tts_voice selector (solo tenemos 1 voz
-// Piper) y preferred_chat_mode segmented (avatar default-open no
+// Tambien retiramos del UI: tts_voice selector (la voz la elige el
+// navegador vía speechSynthesis) y preferred_chat_mode segmented (avatar default-open no
 // implementado). Todos los campos siguen guardandose en BD por si
 // los reactivamos despues — solo desaparecen de la pantalla.
 const STEPS = ['Privacidad', 'Voz y experiencia']
@@ -40,10 +38,10 @@ interface FormState {
   checkin_enabled: boolean
   // Voice & experience (paso 2 — todos guardados en accessibility JSONB
   // salvo preferred_chat_mode que es columna propia)
-  voice_enabled: boolean         // master: permite que Mabel hable via TTS
-  voice_mode_enabled: boolean    // muestra el boton "Hablar" y la ruta /voice
-  tts_enabled: boolean           // autoplay TTS en el chat de texto
-  subtitles: boolean             // resalta palabras mientras Mabel habla
+  voice_enabled: boolean // master: permite que Mabel hable via TTS
+  voice_mode_enabled: boolean // muestra el boton "Hablar" y la ruta /voice
+  tts_enabled: boolean // autoplay TTS en el chat de texto
+  subtitles: boolean // resalta palabras mientras Mabel habla
   // Campos LATENTES — no se muestran en UI hoy pero el form los
   // mantiene para no romper la forma del POST a /preferences. Cuando
   // los reactivemos solo hay que volver a renderizar el control.
@@ -204,7 +202,9 @@ export default function Onboarding() {
               fontFamily: 'var(--font-sans)',
             }}
           >
-            Personaliza tu<br />experiencia.
+            Personaliza tu
+            <br />
+            experiencia.
           </h1>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.6 }}>
             Ajusta privacidad, accesibilidad y voz a la medida. Podrás cambiar todo después desde
@@ -285,7 +285,14 @@ export default function Onboarding() {
               >
                 Privacidad
               </h2>
-              <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 22px', lineHeight: 1.55 }}>
+              <p
+                style={{
+                  fontSize: 13.5,
+                  color: 'var(--ink-500)',
+                  margin: '0 0 22px',
+                  lineHeight: 1.55,
+                }}
+              >
                 Configura cómo Mabel IA maneja tu información.
               </p>
 
@@ -303,7 +310,14 @@ export default function Onboarding() {
                       title="Guardar historial de conversaciones"
                       hint="Si está activado, tus mensajes quedan guardados de forma cifrada y puedes retomar la conversación más tarde. Si lo desactivas, cada sesión empieza en blanco y nada se persiste al cerrarla. También afecta a la investigación: los empathy ratings necesitan que el historial esté guardado."
                     />
-                    <p style={{ fontSize: 12.5, color: 'var(--ink-500)', margin: '4px 0 0', lineHeight: 1.5 }}>
+                    <p
+                      style={{
+                        fontSize: 12.5,
+                        color: 'var(--ink-500)',
+                        margin: '4px 0 0',
+                        lineHeight: 1.5,
+                      }}
+                    >
                       Si está desactivado, los mensajes no se guardan después de cerrar la sesión.
                     </p>
                   </div>
@@ -329,7 +343,14 @@ export default function Onboarding() {
                       title="Check-in emocional al inicio"
                       hint="Antes de empezar a hablar, Mabel te hará 3 preguntas rápidas (ánimo, sueño, foco). Eso le permite ajustar su tono y prioridades durante la conversación. Si lo desactivas, entras directo al chat sin preguntas previas."
                     />
-                    <p style={{ fontSize: 12.5, color: 'var(--ink-500)', margin: '4px 0 0', lineHeight: 1.5 }}>
+                    <p
+                      style={{
+                        fontSize: 12.5,
+                        color: 'var(--ink-500)',
+                        margin: '4px 0 0',
+                        lineHeight: 1.5,
+                      }}
+                    >
                       Te preguntaremos cómo te sientes antes de iniciar la conversación.
                     </p>
                   </div>
@@ -361,7 +382,14 @@ export default function Onboarding() {
               >
                 Voz y experiencia
               </h2>
-              <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 22px', lineHeight: 1.55 }}>
+              <p
+                style={{
+                  fontSize: 13.5,
+                  color: 'var(--ink-500)',
+                  margin: '0 0 22px',
+                  lineHeight: 1.55,
+                }}
+              >
                 Decide si quieres oir a Mabel y como prefieres interactuar.
               </p>
 
@@ -380,7 +408,14 @@ export default function Onboarding() {
                       title="Voz de Mabel"
                       hint="Permite que Mabel responda con voz sintetizada. Si lo desactivas, todas las respuestas seran solo texto y no podras entrar al modo voz 2D."
                     />
-                    <p style={{ fontSize: 12.5, color: 'var(--ink-500)', margin: '4px 0 0', lineHeight: 1.5 }}>
+                    <p
+                      style={{
+                        fontSize: 12.5,
+                        color: 'var(--ink-500)',
+                        margin: '4px 0 0',
+                        lineHeight: 1.5,
+                      }}
+                    >
                       Activa la voz de Mabel — base para los siguientes ajustes.
                     </p>
                   </div>
@@ -408,7 +443,14 @@ export default function Onboarding() {
                       title="Modo voz 2D"
                       hint="Muestra el boton 'Hablar' en la cabecera del chat para entrar al modo conversacion por voz con avatar 2D animado de Mabel."
                     />
-                    <p style={{ fontSize: 12.5, color: 'var(--ink-500)', margin: '4px 0 0', lineHeight: 1.5 }}>
+                    <p
+                      style={{
+                        fontSize: 12.5,
+                        color: 'var(--ink-500)',
+                        margin: '4px 0 0',
+                        lineHeight: 1.5,
+                      }}
+                    >
                       Habilita el modo conversacion con avatar animado.
                     </p>
                   </div>
@@ -437,7 +479,14 @@ export default function Onboarding() {
                       title="Mabel lee sus respuestas en chat texto"
                       hint="Cuando Mabel responde en el chat de texto, su mensaje se reproduce automaticamente en voz alta sin que tengas que pedirlo."
                     />
-                    <p style={{ fontSize: 12.5, color: 'var(--ink-500)', margin: '4px 0 0', lineHeight: 1.5 }}>
+                    <p
+                      style={{
+                        fontSize: 12.5,
+                        color: 'var(--ink-500)',
+                        margin: '4px 0 0',
+                        lineHeight: 1.5,
+                      }}
+                    >
                       Autoplay TTS en el chat de texto (opcional).
                     </p>
                   </div>
@@ -466,7 +515,14 @@ export default function Onboarding() {
                       title="Resaltar palabras mientras Mabel habla"
                       hint="En cualquier mensaje de Mabel que se reproduzca por voz, resalta en su burbuja la palabra que esta pronunciando ahora mismo — util para seguir el ritmo y para baja audicion."
                     />
-                    <p style={{ fontSize: 12.5, color: 'var(--ink-500)', margin: '4px 0 0', lineHeight: 1.5 }}>
+                    <p
+                      style={{
+                        fontSize: 12.5,
+                        color: 'var(--ink-500)',
+                        margin: '4px 0 0',
+                        lineHeight: 1.5,
+                      }}
+                    >
                       Subtitulos con highlight palabra por palabra.
                     </p>
                   </div>

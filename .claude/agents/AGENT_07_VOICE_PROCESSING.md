@@ -1,8 +1,9 @@
 ---
 name: voice-processing
 description: >-
-  Implements the complete voice processing pipeline for Mabel-IA including ASR (Whisper),
-  TTS (Piper TTS via subprocess), and SER (speechbrain). Use when building audio input/output features,
+  Implements the voice pipeline for Mabel-IA in the browser: ASR via Web Speech API
+  SpeechRecognition (`useSpeechRecognition`) and TTS via speechSynthesis (`useTts`). No server-side
+  audio since 2026-09-06 (Whisper/Piper retired, D-23). Use when building audio input/output features,
   integrating speech recognition, text-to-speech synthesis, or speech emotion recognition.
 model: opus
 ---

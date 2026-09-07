@@ -16,13 +16,15 @@ import ReportModal from '../components/chat/ReportModal'
 import SosPanel from '../components/sos/SosPanel'
 import Composer from '../components/chat/Composer'
 import Markdown from '../components/ui/Markdown'
-import useAudioRecorder from '../hooks/useAudioRecorder'
+import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
 import StreamingIndicator from '../components/chat/StreamingIndicator'
+import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
+import ReactiveRings from '../components/voice/ReactiveRings'
 
 function formatTime(dateStr: string) {
   return new Date(dateStr).toLocaleTimeString('es-CO', {
@@ -31,9 +33,7 @@ function formatTime(dateStr: string) {
   })
 }
 
-async function loadReportedIds(
-  messages: { id: string; role: string }[],
-): Promise<Set<string>> {
+async function loadReportedIds(messages: { id: string; role: string }[]): Promise<Set<string>> {
   const assistantMsgs = messages.filter((m) => m.role === 'assistant')
   if (assistantMsgs.length === 0) return new Set()
 
@@ -82,9 +82,10 @@ export default function Chat() {
   const [reportMessageId, setReportMessageId] = useState<string | null>(null)
   const [reportedIds, setReportedIds] = useState<Set<string>>(new Set())
   const [isProcessingAudio, setIsProcessingAudio] = useState(false)
-  const [subtitleMessageId, setSubtitleMessageId] = useState<string | null>(
-    null,
+  const [avatarVisible, setAvatarVisible] = useState(
+    () => localStorage.getItem('mabel_avatar_visible') !== 'false',
   )
+  const [subtitleMessageId, setSubtitleMessageId] = useState<string | null>(null)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
   const moreMenuRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -122,8 +123,46 @@ export default function Chat() {
   const voiceEnabled = acc?.voice_enabled !== false
   const voiceModeEnabled = voiceEnabled && acc?.voice_mode_enabled !== false
 
-  const { isRecording, startRecording, stopRecording } = useAudioRecorder()
-  const { playTts, stopTts, isMuted, toggleMute } = useTts()
+  const { playTts, stopTts, isMuted, isSpeaking, toggleMute } = useTts()
+  const {
+    isListening: isRecording,
+    error: speechRecognitionError,
+    startListening,
+    stopListening,
+    abortListening,
+  } = useSpeechRecognition({
+    onFinalTranscript: async (recognizedText) => {
+      const text = recognizedText.trim()
+
+      if (!text || !id) return
+
+      // Guard de reentrada: el Composer sigue habilitado mientras el mic
+      // escucha, así que un envío tipeado puede estar en vuelo cuando llega
+      // la transcripción. Dos SSE simultáneos duplican burbujas.
+      if (useChatStore.getState().isStreaming) {
+        addToast({
+          type: 'warning',
+          message: 'Espera a que Mabel termine de responder antes de enviar por voz.',
+        })
+        return
+      }
+
+      setIsProcessingAudio(true)
+
+      try {
+        await sendMessage(id, text)
+        await playLastAssistantTtsIfEnabled(true)
+      } catch (error) {
+        addToast({
+          type: 'error',
+          message:
+            error instanceof Error ? error.message : 'No se pudo enviar el mensaje reconocido.',
+        })
+      } finally {
+        setIsProcessingAudio(false)
+      }
+    },
+  })
   // Pre-warm Mabel-Gemma4 al montar el chat + POLLING cada 30s para
   // que el chip de estado del header siempre refleje warm/cold/down
   // sin esperar al próximo SEND.
@@ -140,16 +179,28 @@ export default function Chat() {
    * pendingMessage branch). Centralising this avoids the bug where the
    * landing-composer flow used to render Mabel's first reply silently.
    */
-  async function playLastAssistantTtsIfEnabled(): Promise<void> {
-    if (!ttsEnabled || isMuted) return
+  function playLastAssistantTtsIfEnabled(forceVoice = false): Promise<void> {
+    // Reglas: mensaje tipeado → solo si `tts_enabled`. Preguntado por voz
+    // (forceVoice) → responde por voz solo si el master `voice_enabled`
+    // está activo; con la voz apagada en Ajustes nunca se lee en alto.
+    const allowed = ttsEnabled || (forceVoice && voiceEnabled)
+    if (!allowed || isMuted) {
+      return Promise.resolve()
+    }
+
     const msgs = useChatStore.getState().messages
     const lastMsg = msgs[msgs.length - 1]
-    if (!lastMsg || lastMsg.role !== 'assistant') return
-    const durationMs = await playTts(lastMsg.content, ttsVoice)
-    if (durationMs > 0 && subtitlesEnabled) {
-      setSubtitleMessageId(lastMsg.id)
-      startSubtitles(lastMsg.content, durationMs)
+
+    if (!lastMsg || lastMsg.role !== 'assistant') {
+      return Promise.resolve()
     }
+
+    return playTts(lastMsg.content, ttsVoice).then((durationMs) => {
+      if (durationMs > 0 && subtitlesEnabled) {
+        setSubtitleMessageId(lastMsg.id)
+        startSubtitles(lastMsg.content, durationMs)
+      }
+    })
   }
 
   // Initial-mount strategy (precedence: pendingMessage > check-in greeting > nothing):
@@ -173,8 +224,14 @@ export default function Chat() {
     if (initRef.current === id) return
     initRef.current = id
 
-    const pendingMessage =
-      (location.state as { pendingMessage?: string } | null)?.pendingMessage?.trim() || ''
+    const routeState = location.state as {
+      pendingMessage?: string
+      startedByVoice?: boolean
+    } | null
+
+    const pendingMessage = routeState?.pendingMessage?.trim() || ''
+
+    const startedByVoice = routeState?.startedByVoice === true
     // Clear router state so a back/forward navigation doesn't replay the
     // message. Use `navigate(..., { replace: true, state: null })` instead
     // of `window.history.replaceState({}, '')` — the latter wipes React
@@ -224,11 +281,7 @@ export default function Chat() {
       // resuelve el bug donde una sesión quedaba colgada en estado
       // "chat vacío con greeting placeholder" tras navegar fuera y
       // volver sin haber tocado el formulario.
-      if (
-        !pendingMessage &&
-        session.checkin_opt_in &&
-        !session.checkin_completed_at
-      ) {
+      if (!pendingMessage && session.checkin_opt_in && !session.checkin_completed_at) {
         navigate(`/session/${id}/checkin`, { replace: true })
         return
       }
@@ -242,7 +295,7 @@ export default function Chat() {
           // typed/voice paths. Without this the landing-composer flow
           // rendered Mabel's first reply silently for users with audio
           // enabled.
-          await playLastAssistantTtsIfEnabled()
+          await playLastAssistantTtsIfEnabled(startedByVoice)
         } catch (err) {
           // code-review #7 (2026-05-23): NO silenciar el error del
           // primer mensaje — es el momento de mayor expectativa
@@ -253,8 +306,7 @@ export default function Chat() {
           console.error('[Chat] sendMessage(pending) failed', err)
           addToast({
             type: 'error',
-            message:
-              'No pudimos enviar tu mensaje. Intenta escribirlo de nuevo abajo.',
+            message: 'No pudimos enviar tu mensaje. Intenta escribirlo de nuevo abajo.',
           })
         } finally {
           setAwaitingFirstResponse(false)
@@ -282,8 +334,7 @@ export default function Chat() {
           console.error('[Chat] greeting failed', err)
           addToast({
             type: 'error',
-            message:
-              'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.',
+            message: 'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.',
           })
         } finally {
           setAwaitingFirstResponse(false)
@@ -346,6 +397,23 @@ export default function Chat() {
     return () => document.removeEventListener('mousedown', onClick)
   }, [moreMenuOpen])
 
+  useEffect(() => {
+    if (!speechRecognitionError) return
+
+    addToast({
+      type: 'error',
+      message: speechRecognitionError,
+    })
+  }, [speechRecognitionError, addToast])
+
+  useEffect(() => {
+    return () => abortListening()
+  }, [abortListening])
+
+  useEffect(() => {
+    localStorage.setItem('mabel_avatar_visible', String(avatarVisible))
+  }, [avatarVisible])
+
   async function handleSend() {
     if (!input.trim() || !id || isStreaming) return
     const text = input.trim()
@@ -384,31 +452,16 @@ export default function Chat() {
     }
   }
 
-  // PRESERVED: ASR mic toggle — record/stop, transcribe, send, auto-play TTS.
-  async function handleMicToggle() {
+  function handleMicToggle() {
+    if (isStreaming || isProcessingAudio) return
+
     if (isRecording) {
-      setIsProcessingAudio(true)
-      try {
-        const blob = await stopRecording()
-        const formData = new FormData()
-        formData.append('audio', blob, 'recording.webm')
-        if (id) formData.append('session_id', id)
-        const res = await apiClient.post('/asr/transcribe', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        })
-        const text = res.data.text as string
-        if (text && id) {
-          await sendMessage(id, text)
-          await playLastAssistantTtsIfEnabled()
-        }
-      } catch {
-        addToast({ type: 'error', message: 'Error al transcribir audio' })
-      } finally {
-        setIsProcessingAudio(false)
-      }
-    } else {
-      await startRecording()
+      stopListening()
+      return
     }
+
+    stopTts()
+    startListening()
   }
 
   function handleReportDone(messageId: string) {
@@ -429,6 +482,27 @@ export default function Chat() {
   const lastMessageIndex = messages.length - 1
   const sessionTitle = currentSession?.topic_hint?.trim() || 'Conversación'
   const sessionEnded = !!currentSession?.ended_at
+  //estado visual del avatar
+  const avatarState: AvatarState = isRecording
+    ? 'listening'
+    : isSpeaking
+      ? 'speaking'
+      : isStreaming || awaitingFirstResponse || isProcessingAudio
+        ? 'thinking'
+        : speechRecognitionError
+          ? 'error'
+          : 'idle'
+
+  const avatarStatusLabel: Record<AvatarState, string> = {
+    idle: 'Mabel está lista para escucharte',
+    listening: 'Te estoy escuchando…',
+    thinking: 'Estoy pensando…',
+    speaking: 'Mabel está hablando…',
+    error: 'Ocurrió un problema',
+    surprised: 'Mabel está sorprendida',
+    calm: 'Mabel está tranquila',
+    worried: 'Mabel está preocupada',
+  }
 
   return (
     <div
@@ -533,7 +607,7 @@ export default function Chat() {
               type="button"
               onClick={() => navigate(`/session/${id}/voice`)}
               title="Hablar con Mabel (modo voz)"
-              aria-label="Hablar con Mabel"
+              aria-label="Abrir modo voz"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -559,7 +633,7 @@ export default function Chat() {
               }}
             >
               <Mic size={13} strokeWidth={2.25} />
-              <span>Hablar</span>
+              <span>Modo voz</span>
             </button>
           )}
 
@@ -570,240 +644,416 @@ export default function Chat() {
             startedAt={currentSession?.started_at ?? null}
           />
 
-        {/* More menu (Finalizar sesion lives here) */}
-        <div ref={moreMenuRef} style={{ position: 'relative' }}>
-          <button
-            type="button"
-            onClick={() => setMoreMenuOpen((v) => !v)}
-            title="Más opciones"
-            aria-label="Más opciones"
-            aria-expanded={moreMenuOpen}
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 8,
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              color: 'var(--ink-500)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'background var(--dur-fast) var(--ease-out)',
-            }}
-            onMouseEnter={(e) =>
-              (e.currentTarget.style.background = 'var(--ink-100)')
-            }
-            onMouseLeave={(e) =>
-              (e.currentTarget.style.background = 'transparent')
-            }
-          >
-            <MoreVertical size={16} />
-          </button>
-
-          {moreMenuOpen && (
-            <div
-              role="menu"
+          {/* More menu (Finalizar sesion lives here) */}
+          <div ref={moreMenuRef} style={{ position: 'relative' }}>
+            <button
+              type="button"
+              onClick={() => setMoreMenuOpen((v) => !v)}
+              title="Más opciones"
+              aria-label="Más opciones"
+              aria-expanded={moreMenuOpen}
               style={{
-                position: 'absolute',
-                top: 'calc(100% + 6px)',
-                right: 0,
-                minWidth: 200,
-                background: '#fff',
-                border: '1px solid var(--ink-200)',
-                borderRadius: 12,
-                boxShadow: 'var(--shadow-lg)',
-                padding: 6,
-                zIndex: 30,
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                color: 'var(--ink-500)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                transition: 'background var(--dur-fast) var(--ease-out)',
               }}
-              className="scale-in"
+              onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
+              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
             >
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMoreMenuOpen(false)
-                  setShowEndModal(true)
-                }}
-                disabled={sessionEnded}
+              <MoreVertical size={16} />
+            </button>
+
+            {moreMenuOpen && (
+              <div
+                role="menu"
                 style={{
-                  width: '100%',
-                  textAlign: 'left',
-                  padding: '9px 12px',
-                  fontSize: 13.5,
-                  color: sessionEnded
-                    ? 'var(--ink-400)'
-                    : 'var(--mabel-700)',
-                  background: 'transparent',
-                  border: 'none',
-                  borderRadius: 8,
-                  cursor: sessionEnded ? 'not-allowed' : 'pointer',
-                  fontFamily: 'var(--font-sans)',
-                  fontWeight: 500,
+                  position: 'absolute',
+                  top: 'calc(100% + 6px)',
+                  right: 0,
+                  minWidth: 200,
+                  background: '#fff',
+                  border: '1px solid var(--ink-200)',
+                  borderRadius: 12,
+                  boxShadow: 'var(--shadow-lg)',
+                  padding: 6,
+                  zIndex: 30,
                 }}
-                onMouseEnter={(e) => {
-                  if (!sessionEnded)
-                    e.currentTarget.style.background = 'var(--mabel-50)'
-                }}
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.background = 'transparent')
-                }
+                className="scale-in"
               >
-                Finalizar sesión
-              </button>
-            </div>
-          )}
-        </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMoreMenuOpen(false)
+                    setShowEndModal(true)
+                  }}
+                  disabled={sessionEnded}
+                  style={{
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: '9px 12px',
+                    fontSize: 13.5,
+                    color: sessionEnded ? 'var(--ink-400)' : 'var(--mabel-700)',
+                    background: 'transparent',
+                    border: 'none',
+                    borderRadius: 8,
+                    cursor: sessionEnded ? 'not-allowed' : 'pointer',
+                    fontFamily: 'var(--font-sans)',
+                    fontWeight: 500,
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!sessionEnded) e.currentTarget.style.background = 'var(--mabel-50)'
+                  }}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                >
+                  Finalizar sesión
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Messages area */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '24px 24px 12px' }}>
-        <div style={{ maxWidth: 760, margin: '0 auto' }}>
-          {isLoadingMessages ? (
-            <SkeletonChat />
-          ) : !hasMessages && awaitingFirstResponse ? (
-            // Typing indicator durante el "primera respuesta" — cubre
-            // el gap entre submit del check-in (o envio del primer
-            // mensaje del Home) y la primera burbuja de Mabel.
-            // Reusa la estetica de la burbuja vacia + dots animados
-            // del flow streaming normal (ver `isStreaming && !streamingText`
-            // mas abajo) para no introducir un patron visual nuevo.
-            <div
-              className="fade-in"
-              style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: 12,
-                marginTop: 24,
-              }}
-            >
-              <UmbAvatar size={32} style={{ marginTop: 2 }} />
-              <StreamingIndicator
-                elapsedSeconds={streamingElapsed}
-                hasFirstToken={!!streamingText}
-                variant="card"
-              />
-            </div>
-          ) : !hasMessages ? (
-            <div
-              className="fade-in"
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                minHeight: '40vh',
-                textAlign: 'center',
-              }}
-            >
-              <UmbAvatar size={48} style={{ marginBottom: 16 }} />
-              <p
-                style={{
-                  fontSize: 20,
-                  color: 'var(--ink-900)',
-                  marginBottom: 4,
-                  fontWeight: 600,
-                  fontFamily: 'var(--font-sans)',
-                }}
-              >
-                Estoy aquí, escuchándote
-              </p>
-              <p style={{ fontSize: 13, color: 'var(--ink-400)' }}>
-                Cuéntame, ¿cómo te sientes hoy?
-              </p>
-            </div>
-          ) : (
-            <>
-              {messages.map((msg, idx) => {
-                const isUser = msg.role === 'user'
-                const isAssistant = msg.role === 'assistant'
-                const isReported = reportedIds.has(msg.id)
-                const isLastStreaming =
-                  isStreaming && idx === lastMessageIndex && isAssistant
-                const subtitlesActive =
-                  isAssistant &&
-                  subtitleMessageId === msg.id &&
-                  currentWordIndex >= 0
+      <div
+        style={{
+          flex: 1,
+          display: 'flex',
+          minHeight: 0,
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          {/* Messages area */}
+          <div style={{ flex: 1, overflowY: 'auto', padding: '24px 24px 12px' }}>
+            <div style={{ maxWidth: 760, margin: '0 auto' }}>
+              {isLoadingMessages ? (
+                <SkeletonChat />
+              ) : !hasMessages && awaitingFirstResponse ? (
+                // Typing indicator durante el "primera respuesta" — cubre
+                // el gap entre submit del check-in (o envio del primer
+                // mensaje del Home) y la primera burbuja de Mabel.
+                // Reusa la estetica de la burbuja vacia + dots animados
+                // del flow streaming normal (ver `isStreaming && !streamingText`
+                // mas abajo) para no introducir un patron visual nuevo.
+                <div
+                  className="fade-in"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 12,
+                    marginTop: 24,
+                  }}
+                >
+                  <UmbAvatar size={32} style={{ marginTop: 2 }} />
+                  <StreamingIndicator
+                    elapsedSeconds={streamingElapsed}
+                    hasFirstToken={!!streamingText}
+                    variant="card"
+                  />
+                </div>
+              ) : !hasMessages ? (
+                <div
+                  className="fade-in"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    minHeight: '40vh',
+                    textAlign: 'center',
+                  }}
+                >
+                  <UmbAvatar size={48} style={{ marginBottom: 16 }} />
+                  <p
+                    style={{
+                      fontSize: 20,
+                      color: 'var(--ink-900)',
+                      marginBottom: 4,
+                      fontWeight: 600,
+                      fontFamily: 'var(--font-sans)',
+                    }}
+                  >
+                    Estoy aquí, escuchándote
+                  </p>
+                  <p style={{ fontSize: 13, color: 'var(--ink-400)' }}>
+                    Cuéntame, ¿cómo te sientes hoy?
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {messages.map((msg, idx) => {
+                    const isUser = msg.role === 'user'
+                    const isAssistant = msg.role === 'assistant'
+                    const isReported = reportedIds.has(msg.id)
+                    const isLastStreaming = isStreaming && idx === lastMessageIndex && isAssistant
+                    const subtitlesActive =
+                      isAssistant && subtitleMessageId === msg.id && currentWordIndex >= 0
 
-                if (isUser) {
-                  // USER bubble — red, asymmetric corners "18 18 4 18", no avatar
-                  return (
+                    if (isUser) {
+                      // USER bubble — red, asymmetric corners "18 18 4 18", no avatar
+                      return (
+                        <div
+                          key={msg.id}
+                          className="group fade-up"
+                          style={{
+                            display: 'flex',
+                            gap: 12,
+                            marginBottom: 22,
+                            flexDirection: 'row-reverse',
+                            alignItems: 'flex-start',
+                            animationDelay: `${Math.min(idx * 30, 600)}ms`,
+                          }}
+                        >
+                          <div
+                            style={{
+                              maxWidth: 'min(560px, 75%)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'flex-end',
+                            }}
+                          >
+                            <div
+                              style={{
+                                padding: '11px 15px',
+                                borderRadius: '18px 18px 4px 18px',
+                                background: 'var(--mabel-600)',
+                                color: '#fff',
+                                boxShadow: 'var(--shadow-xs)',
+                                fontSize: 14.5,
+                                lineHeight: 1.55,
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                              }}
+                            >
+                              {msg.content}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 11,
+                                color: 'var(--ink-400)',
+                                marginTop: 5,
+                                paddingInline: 4,
+                              }}
+                            >
+                              {formatTime(msg.created_at)}
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    }
+
+                    // ASSISTANT — white bubble, asymmetric corners "4 18 18 18", avatar LEFT
+                    return (
+                      <div
+                        key={msg.id}
+                        className="group fade-up"
+                        style={{
+                          display: 'flex',
+                          gap: 12,
+                          marginBottom: 22,
+                          alignItems: 'flex-start',
+                          animationDelay: `${Math.min(idx * 30, 600)}ms`,
+                        }}
+                      >
+                        <AssistantAvatar />
+                        <div
+                          style={{
+                            maxWidth: 'min(560px, 75%)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'flex-start',
+                            minWidth: 0,
+                          }}
+                        >
+                          <div
+                            style={{
+                              padding: '11px 15px',
+                              borderRadius: '4px 18px 18px 18px',
+                              background: '#fff',
+                              border: '1px solid var(--ink-200)',
+                              color: 'var(--ink-900)',
+                              boxShadow: 'var(--shadow-xs)',
+                              fontSize: 14.5,
+                              lineHeight: 1.55,
+                              wordBreak: 'break-word',
+                            }}
+                          >
+                            {subtitlesActive ? (
+                              /* Subtítulos palabra a palabra mientras Mabel habla */
+                              <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                                {msg.content.split(/\s+/).map((word, i) => (
+                                  <span
+                                    key={i}
+                                    style={{
+                                      background:
+                                        i === currentWordIndex ? 'var(--mabel-100)' : 'transparent',
+                                      borderRadius: 4,
+                                      padding: '0 2px',
+                                      transition: 'background var(--dur-fast) var(--ease-out)',
+                                    }}
+                                  >
+                                    {i > 0 ? ' ' : ''}
+                                    {word}
+                                  </span>
+                                ))}
+                              </p>
+                            ) : (
+                              <Markdown text={msg.content} />
+                            )}
+                            {isLastStreaming && (
+                              <span
+                                aria-hidden="true"
+                                className="animate-pulse"
+                                style={{
+                                  display: 'inline-block',
+                                  width: 7,
+                                  height: 15,
+                                  background: 'var(--mabel-600)',
+                                  marginLeft: 4,
+                                  marginBottom: -2,
+                                  verticalAlign: 'middle',
+                                }}
+                              />
+                            )}
+                          </div>
+
+                          {/* Timestamp + reported badge + hover actions */}
+                          {!isLastStreaming && msg.content && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 10,
+                                marginTop: 5,
+                                paddingInline: 4,
+                                minHeight: 22,
+                              }}
+                            >
+                              <span
+                                style={{
+                                  fontSize: 11,
+                                  color: 'var(--ink-400)',
+                                }}
+                              >
+                                {formatTime(msg.created_at)}
+                              </span>
+                              {isReported && (
+                                <span
+                                  style={{
+                                    fontSize: 10.5,
+                                    color: 'var(--ink-500)',
+                                    fontStyle: 'italic',
+                                  }}
+                                >
+                                  Ya reportado
+                                </span>
+                              )}
+                              <div
+                                className="opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                                style={{
+                                  display: 'flex',
+                                  gap: 4,
+                                  transition: 'opacity var(--dur-fast)',
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopy(msg.content)}
+                                  title="Copiar"
+                                  aria-label="Copiar mensaje"
+                                  style={{
+                                    width: 28,
+                                    height: 28,
+                                    borderRadius: 6,
+                                    background: 'transparent',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    color: 'var(--ink-400)',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    transition: 'all var(--dur-fast) var(--ease-out)',
+                                  }}
+                                  onMouseEnter={(e) => {
+                                    e.currentTarget.style.background = 'var(--ink-100)'
+                                    e.currentTarget.style.color = 'var(--ink-700)'
+                                  }}
+                                  onMouseLeave={(e) => {
+                                    e.currentTarget.style.background = 'transparent'
+                                    e.currentTarget.style.color = 'var(--ink-400)'
+                                  }}
+                                >
+                                  <Copy size={13} />
+                                </button>
+                                {!isReported && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setReportMessageId(msg.id)}
+                                    title="Reportar mensaje"
+                                    aria-label="Reportar mensaje"
+                                    style={{
+                                      width: 28,
+                                      height: 28,
+                                      borderRadius: 6,
+                                      background: 'transparent',
+                                      border: 'none',
+                                      cursor: 'pointer',
+                                      color: 'var(--ink-400)',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      transition: 'all var(--dur-fast) var(--ease-out)',
+                                    }}
+                                    onMouseEnter={(e) => {
+                                      e.currentTarget.style.background = 'var(--ink-100)'
+                                      e.currentTarget.style.color = 'var(--danger-600)'
+                                    }}
+                                    onMouseLeave={(e) => {
+                                      e.currentTarget.style.background = 'transparent'
+                                      e.currentTarget.style.color = 'var(--ink-400)'
+                                    }}
+                                  >
+                                    <Flag size={13} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )
+                  })}
+
+                  {/* Streaming preview when tokens accumulating but no message added yet */}
+                  {isStreaming && streamingText && (
                     <div
-                      key={msg.id}
                       className="group fade-up"
                       style={{
                         display: 'flex',
                         gap: 12,
                         marginBottom: 22,
-                        flexDirection: 'row-reverse',
                         alignItems: 'flex-start',
-                        animationDelay: `${Math.min(idx * 30, 600)}ms`,
                       }}
                     >
+                      <AssistantAvatar />
                       <div
                         style={{
                           maxWidth: 'min(560px, 75%)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'flex-end',
-                        }}
-                      >
-                        <div
-                          style={{
-                            padding: '11px 15px',
-                            borderRadius: '18px 18px 4px 18px',
-                            background: 'var(--mabel-600)',
-                            color: '#fff',
-                            boxShadow: 'var(--shadow-xs)',
-                            fontSize: 14.5,
-                            lineHeight: 1.55,
-                            whiteSpace: 'pre-wrap',
-                            wordBreak: 'break-word',
-                          }}
-                        >
-                          {msg.content}
-                        </div>
-                        <div
-                          style={{
-                            fontSize: 11,
-                            color: 'var(--ink-400)',
-                            marginTop: 5,
-                            paddingInline: 4,
-                          }}
-                        >
-                          {formatTime(msg.created_at)}
-                        </div>
-                      </div>
-                    </div>
-                  )
-                }
-
-                // ASSISTANT — white bubble, asymmetric corners "4 18 18 18", avatar LEFT
-                return (
-                  <div
-                    key={msg.id}
-                    className="group fade-up"
-                    style={{
-                      display: 'flex',
-                      gap: 12,
-                      marginBottom: 22,
-                      alignItems: 'flex-start',
-                      animationDelay: `${Math.min(idx * 30, 600)}ms`,
-                    }}
-                  >
-                    <AssistantAvatar />
-                    <div
-                      style={{
-                        maxWidth: 'min(560px, 75%)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'flex-start',
-                        minWidth: 0,
-                      }}
-                    >
-                      <div
-                        style={{
                           padding: '11px 15px',
                           borderRadius: '4px 18px 18px 18px',
                           background: '#fff',
@@ -812,241 +1062,55 @@ export default function Chat() {
                           boxShadow: 'var(--shadow-xs)',
                           fontSize: 14.5,
                           lineHeight: 1.55,
+                          whiteSpace: 'pre-wrap',
                           wordBreak: 'break-word',
                         }}
                       >
-                        {subtitlesActive ? (
-                          /* PRESERVED: word-by-word subtitle highlighting */
-                          <p
-                            style={{
-                              margin: 0,
-                              whiteSpace: 'pre-wrap',
-                            }}
-                          >
-                            {msg.content.split(/\s+/).map((word, i) => (
-                              <span
-                                key={i}
-                                style={{
-                                  background:
-                                    i === currentWordIndex
-                                      ? 'var(--mabel-100)'
-                                      : 'transparent',
-                                  borderRadius: 4,
-                                  padding: '0 2px',
-                                  transition:
-                                    'background var(--dur-fast) var(--ease-out)',
-                                }}
-                              >
-                                {i > 0 ? ' ' : ''}
-                                {word}
-                              </span>
-                            ))}
-                          </p>
-                        ) : (
-                          <Markdown text={msg.content} />
-                        )}
-                        {isLastStreaming && (
-                          <span
-                            aria-hidden="true"
-                            className="animate-pulse"
-                            style={{
-                              display: 'inline-block',
-                              width: 7,
-                              height: 15,
-                              background: 'var(--mabel-600)',
-                              marginLeft: 4,
-                              marginBottom: -2,
-                              verticalAlign: 'middle',
-                            }}
-                          />
-                        )}
-                      </div>
-
-                      {/* Timestamp + reported badge + hover actions */}
-                      {!isLastStreaming && msg.content && (
-                        <div
+                        {streamingText}
+                        <span
+                          aria-hidden="true"
+                          className="animate-pulse"
                           style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 10,
-                            marginTop: 5,
-                            paddingInline: 4,
-                            minHeight: 22,
+                            display: 'inline-block',
+                            width: 7,
+                            height: 15,
+                            background: 'var(--mabel-600)',
+                            marginLeft: 4,
+                            marginBottom: -2,
+                            verticalAlign: 'middle',
                           }}
-                        >
-                          <span
-                            style={{
-                              fontSize: 11,
-                              color: 'var(--ink-400)',
-                            }}
-                          >
-                            {formatTime(msg.created_at)}
-                          </span>
-                          {isReported && (
-                            <span
-                              style={{
-                                fontSize: 10.5,
-                                color: 'var(--ink-500)',
-                                fontStyle: 'italic',
-                              }}
-                            >
-                              Ya reportado
-                            </span>
-                          )}
-                          <div
-                            className="opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-                            style={{
-                              display: 'flex',
-                              gap: 4,
-                              transition: 'opacity var(--dur-fast)',
-                            }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => handleCopy(msg.content)}
-                              title="Copiar"
-                              aria-label="Copiar mensaje"
-                              style={{
-                                width: 28,
-                                height: 28,
-                                borderRadius: 6,
-                                background: 'transparent',
-                                border: 'none',
-                                cursor: 'pointer',
-                                color: 'var(--ink-400)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                transition:
-                                  'all var(--dur-fast) var(--ease-out)',
-                              }}
-                              onMouseEnter={(e) => {
-                                e.currentTarget.style.background =
-                                  'var(--ink-100)'
-                                e.currentTarget.style.color = 'var(--ink-700)'
-                              }}
-                              onMouseLeave={(e) => {
-                                e.currentTarget.style.background = 'transparent'
-                                e.currentTarget.style.color = 'var(--ink-400)'
-                              }}
-                            >
-                              <Copy size={13} />
-                            </button>
-                            {!isReported && (
-                              <button
-                                type="button"
-                                onClick={() => setReportMessageId(msg.id)}
-                                title="Reportar mensaje"
-                                aria-label="Reportar mensaje"
-                                style={{
-                                  width: 28,
-                                  height: 28,
-                                  borderRadius: 6,
-                                  background: 'transparent',
-                                  border: 'none',
-                                  cursor: 'pointer',
-                                  color: 'var(--ink-400)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  transition:
-                                    'all var(--dur-fast) var(--ease-out)',
-                                }}
-                                onMouseEnter={(e) => {
-                                  e.currentTarget.style.background =
-                                    'var(--ink-100)'
-                                  e.currentTarget.style.color =
-                                    'var(--danger-600)'
-                                }}
-                                onMouseLeave={(e) => {
-                                  e.currentTarget.style.background =
-                                    'transparent'
-                                  e.currentTarget.style.color = 'var(--ink-400)'
-                                }}
-                              >
-                                <Flag size={13} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )}
+                        />
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
+                  )}
 
-              {/* Streaming preview when tokens accumulating but no message added yet */}
-              {isStreaming && streamingText && (
-                <div
-                  className="group fade-up"
-                  style={{
-                    display: 'flex',
-                    gap: 12,
-                    marginBottom: 22,
-                    alignItems: 'flex-start',
-                  }}
-                >
-                  <AssistantAvatar />
-                  <div
-                    style={{
-                      maxWidth: 'min(560px, 75%)',
-                      padding: '11px 15px',
-                      borderRadius: '4px 18px 18px 18px',
-                      background: '#fff',
-                      border: '1px solid var(--ink-200)',
-                      color: 'var(--ink-900)',
-                      boxShadow: 'var(--shadow-xs)',
-                      fontSize: 14.5,
-                      lineHeight: 1.55,
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                    }}
-                  >
-                    {streamingText}
-                    <span
-                      aria-hidden="true"
-                      className="animate-pulse"
+                  {/* Typing indicator — streaming started but no token yet */}
+                  {isStreaming && !streamingText && (
+                    <div
+                      className="fade-in"
                       style={{
-                        display: 'inline-block',
-                        width: 7,
-                        height: 15,
-                        background: 'var(--mabel-600)',
-                        marginLeft: 4,
-                        marginBottom: -2,
-                        verticalAlign: 'middle',
+                        display: 'flex',
+                        gap: 12,
+                        marginBottom: 22,
+                        alignItems: 'flex-start',
                       }}
-                    />
-                  </div>
-                </div>
+                    >
+                      <AssistantAvatar />
+                      <StreamingIndicator
+                        elapsedSeconds={streamingElapsed}
+                        hasFirstToken={!!streamingText}
+                        variant="inline"
+                      />
+                    </div>
+                  )}
+
+                  <div ref={messagesEndRef} />
+                </>
               )}
+            </div>
+          </div>
 
-              {/* Typing indicator — streaming started but no token yet */}
-              {isStreaming && !streamingText && (
-                <div
-                  className="fade-in"
-                  style={{
-                    display: 'flex',
-                    gap: 12,
-                    marginBottom: 22,
-                    alignItems: 'flex-start',
-                  }}
-                >
-                  <AssistantAvatar />
-                  <StreamingIndicator
-                    elapsedSeconds={streamingElapsed}
-                    hasFirstToken={!!streamingText}
-                    variant="inline"
-                  />
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Composer + disclaimer footer. `paddingBottom` suma
+          {/* Composer + disclaimer footer. `paddingBottom` suma
           `var(--safe-bottom)` para que el disclaimer legal
           ("Mabel es psicoeducativa. No reemplaza atención
           profesional...") quede SIEMPRE visible sobre el home
@@ -1055,97 +1119,154 @@ export default function Chat() {
           Distinto del SaveBar del Settings que sí puede solaparse
           con el home indicator porque solo es un botón tappable —
           aquí es texto legal que el usuario debe LEER. */}
-      <div
-        style={{
-          paddingLeft: 24,
-          paddingRight: 24,
-          paddingTop: 0,
-          paddingBottom: 'calc(20px + var(--safe-bottom))',
-          background: 'var(--ink-50)',
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ maxWidth: 760, margin: '0 auto' }}>
-          {/* Banner discreto cuando Mabel-Gemma4 está cold en Modal.
+          <div
+            style={{
+              paddingLeft: 24,
+              paddingRight: 24,
+              paddingTop: 0,
+              paddingBottom: 'calc(20px + var(--safe-bottom))',
+              background: 'var(--ink-50)',
+              flexShrink: 0,
+            }}
+          >
+            <div style={{ maxWidth: 760, margin: '0 auto' }}>
+              {/* Banner discreto cuando Mabel-Gemma4 está cold en Modal.
               El usuario sigue pudiendo escribir; el indicador solo le
               avisa que la primera respuesta puede tardar más de lo
               normal (60-90s vs ~3s). Se autoesconde una vez warm. */}
-          {llm.status === 'cold' && (
-            <div
-              style={{
-                marginBottom: 8,
-                padding: '8px 12px',
-                background: 'var(--warn-50)',
-                color: 'var(--warn-700)',
-                border: '1px solid var(--warn-200)',
-                borderRadius: 10,
-                fontSize: 12.5,
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 8,
-              }}
-            >
-              <span
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 999,
-                  background: 'var(--warn-600)',
-                  animation: 'blink 1.2s ease-in-out infinite',
-                }}
+              {llm.status === 'cold' && (
+                <div
+                  style={{
+                    marginBottom: 8,
+                    padding: '8px 12px',
+                    background: 'var(--warn-50)',
+                    color: 'var(--warn-700)',
+                    border: '1px solid var(--warn-200)',
+                    borderRadius: 10,
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: 999,
+                      background: 'var(--warn-600)',
+                      animation: 'blink 1.2s ease-in-out infinite',
+                    }}
+                  />
+                  Mabel está despertando — la primera respuesta puede tardar hasta un minuto.
+                </div>
+              )}
+              <Composer
+                value={input}
+                onChange={setInput}
+                onSend={handleSend}
+                // Bloqueamos el input tambien durante `awaitingFirstResponse`
+                // (greeting post check-in o primera respuesta al
+                // pendingMessage) para que el estudiante no encole un
+                // mensaje encima del saludo de Mabel — feedback UX
+                // 2026-05-23.
+                disabled={isStreaming || sessionEnded || awaitingFirstResponse}
+                isRecording={isRecording}
+                onMicToggle={voiceEnabled ? handleMicToggle : undefined}
+                isProcessingAudio={isProcessingAudio}
+                ttsEnabled={ttsEnabled || voiceEnabled}
+                isMuted={isMuted}
+                onMuteToggle={toggleMute}
+                avatarVisible={avatarVisible}
+                onAvatarToggle={() => setAvatarVisible((visible) => !visible)}
+                maxLength={2000}
+                showHint
+                placeholder={
+                  awaitingFirstResponse
+                    ? 'Mabel está escribiendo el primer mensaje…'
+                    : 'Cuéntame qué necesitas hoy…'
+                }
               />
-              Mabel está despertando — la primera respuesta puede tardar
-              hasta un minuto.
+              <div
+                style={{
+                  textAlign: 'center',
+                  marginTop: 12,
+                  fontSize: 12,
+                  color: 'var(--ink-400)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                }}
+              >
+                <Lock size={12} />
+                <span>
+                  Mabel es psicoeducativa. No reemplaza atención profesional. Líneas de ayuda
+                  disponibles vía SOS.
+                </span>
+              </div>
             </div>
-          )}
-          <Composer
-            value={input}
-            onChange={setInput}
-            onSend={handleSend}
-            // Bloqueamos el input tambien durante `awaitingFirstResponse`
-            // (greeting post check-in o primera respuesta al
-            // pendingMessage) para que el estudiante no encole un
-            // mensaje encima del saludo de Mabel — feedback UX
-            // 2026-05-23.
-            disabled={
-              isStreaming || isRecording || sessionEnded || awaitingFirstResponse
-            }
-            isRecording={isRecording}
-            onMicToggle={handleMicToggle}
-            isProcessingAudio={isProcessingAudio}
-            ttsEnabled={ttsEnabled}
-            isMuted={isMuted}
-            onMuteToggle={toggleMute}
-            maxLength={2000}
-            showHint
-            placeholder={
-              awaitingFirstResponse
-                ? 'Mabel está escribiendo el primer mensaje…'
-                : 'Cuéntame qué necesitas hoy…'
-            }
-          />
-          <div
-            style={{
-              textAlign: 'center',
-              marginTop: 12,
-              fontSize: 12,
-              color: 'var(--ink-400)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-            }}
-          >
-            <Lock size={12} />
-            <span>
-              Mabel es psicoeducativa. No reemplaza atención profesional.
-              Líneas de ayuda disponibles vía SOS.
-            </span>
           </div>
         </div>
-      </div>
 
+        {avatarVisible && (
+          <aside
+            className="chat-avatar-aside"
+            style={{
+              width: 300,
+              flexShrink: 0,
+              borderLeft: '1px solid var(--ink-200)',
+              background: 'linear-gradient(180deg, #fff 0%, var(--mabel-50) 100%)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '28px 24px',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                position: 'relative',
+                width: 210,
+                maxWidth: '100%',
+              }}
+            >
+              <ReactiveRings state={avatarState} />
+              <LayeredMabelAvatar state={avatarState} />
+            </div>
+
+            <div
+              style={{
+                marginTop: 16,
+                textAlign: 'center',
+              }}
+            >
+              <strong
+                style={{
+                  display: 'block',
+                  fontSize: 16,
+                  color: 'var(--ink-900)',
+                }}
+              >
+                Mabel
+              </strong>
+
+              <span
+                style={{
+                  display: 'block',
+                  marginTop: 5,
+                  fontSize: 12.5,
+                  color: 'var(--ink-500)',
+                }}
+              >
+                {avatarStatusLabel[avatarState]}
+              </span>
+            </div>
+          </aside>
+        )}
+      </div>
       {/* PRESERVED: End session modal */}
       <ConfirmModal
         open={showEndModal}

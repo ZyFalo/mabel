@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import {
   Heart,
@@ -26,6 +26,10 @@ import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import { getTimedGreeting } from '../utils/greetings'
+import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
+import ReactiveRings from '../components/voice/ReactiveRings'
+import useSpeechRecognition from '../hooks/useSpeechRecognition'
+import useTts from '../hooks/useTts'
 
 interface Suggestion {
   icon: LucideIcon
@@ -78,12 +82,39 @@ export default function Home() {
   // only renders for students who have it enabled. If `checkin_enabled`
   // is false (toggled off in Settings) the card disappears and the
   // Home reverts to its pre-feature look — input-first, no nudge.
-  const checkinEnabled = usePreferencesStore(
-    (s) => s.preferences?.checkin_enabled ?? false,
-  )
+  const checkinEnabled = usePreferencesStore((s) => s.preferences?.checkin_enabled ?? false)
+  const acc = usePreferencesStore((s) => s.preferences?.accessibility) as Record<
+    string,
+    unknown
+  > | null
+  // Master de voz (`voice_enabled`): sin él no se ofrece micrófono ni mute.
+  const voiceEnabled = acc?.voice_enabled !== false
 
   const [draft, setDraft] = useState('')
   const [creating, setCreating] = useState(false)
+
+  const [avatarVisible, setAvatarVisible] = useState(
+    () => localStorage.getItem('mabel_avatar_visible') !== 'false',
+  )
+
+  const { isMuted, toggleMute } = useTts()
+
+  const {
+    isListening,
+    transcript,
+    error: speechError,
+    startListening,
+    stopListening,
+  } = useSpeechRecognition({
+    onFinalTranscript: async (text) => {
+      const recognizedText = text.trim()
+
+      if (!recognizedText) return
+
+      setDraft('')
+      await launchSession(recognizedText, true)
+    },
+  })
 
   const firstName = useMemo(() => {
     const full = user?.display_name?.trim()
@@ -106,7 +137,26 @@ export default function Home() {
   // navega a /checkin/new (otro flujo lazy que no crea sesión hasta
   // submit). Esto respeta autonomía y evita el "obligatorio
   // encubierto" del comportamiento previo.
-  async function launchSession(pendingMessage?: string) {
+  useEffect(() => {
+    localStorage.setItem('mabel_avatar_visible', String(avatarVisible))
+  }, [avatarVisible])
+
+  useEffect(() => {
+    if (isListening) {
+      setDraft(transcript)
+    }
+  }, [isListening, transcript])
+
+  useEffect(() => {
+    if (!speechError) return
+
+    addToast({
+      type: 'error',
+      message: speechError,
+    })
+  }, [speechError, addToast])
+
+  async function launchSession(pendingMessage?: string, startedByVoice = false) {
     if (creating) return
     setCreating(true)
     try {
@@ -117,13 +167,25 @@ export default function Home() {
           message: 'Sesión anterior finalizada automáticamente',
         })
       }
-      const state = pendingMessage ? { pendingMessage } : undefined
+      const state = pendingMessage ? { pendingMessage, startedByVoice } : undefined
       navigate(`/session/${result.id}/chat`, { state })
     } catch {
       addToast({ type: 'error', message: 'Error al crear sesión' })
     } finally {
       setCreating(false)
     }
+  }
+
+  function handleHomeMicToggle() {
+    if (creating) return
+
+    if (isListening) {
+      stopListening()
+      return
+    }
+
+    setDraft('')
+    startListening()
   }
 
   function handleSuggestionClick(s: Suggestion) {
@@ -136,6 +198,8 @@ export default function Home() {
     setDraft('')
     void launchSession(text)
   }
+
+  const homeAvatarState: AvatarState = isListening ? 'listening' : creating ? 'thinking' : 'idle'
 
   function handleCheckinStart() {
     // Lazy session creation (2026-05-23): el botón "Llenar check-in"
@@ -212,28 +276,36 @@ export default function Home() {
         </div>
       )}
 
-      <div style={{ width: '100%', maxWidth: 640, textAlign: 'center' }}>
-        {/* Mabel brand mark — escudo UMB rojo, sin fondo ni wrapper */}
-        <UmbAvatar
-          size={72}
-          style={{ margin: '0 auto 20px' }}
-        />
-
-        <h1
+      {avatarVisible ? (
+        <div
           style={{
-            fontSize: 32,
-            fontWeight: 700,
-            lineHeight: 1.15,
-            color: 'var(--ink-900)',
-            margin: '0 0 10px',
-            letterSpacing: '-0.02em',
-            fontFamily: 'var(--font-sans)',
+            position: 'relative',
+            width: 190,
+            margin: '0 auto 18px',
           }}
         >
-          {greetingText}
-        </h1>
+          <ReactiveRings state={homeAvatarState} />
+          <LayeredMabelAvatar state={homeAvatarState} />
+        </div>
+      ) : (
+        <UmbAvatar size={72} style={{ margin: '0 auto 20px' }} />
+      )}
 
-        {/* Chip discreto de estado del LLM (GAP-1 review 2026-05-26).
+      <h1
+        style={{
+          fontSize: 32,
+          fontWeight: 700,
+          lineHeight: 1.15,
+          color: 'var(--ink-900)',
+          margin: '0 0 10px',
+          letterSpacing: '-0.02em',
+          fontFamily: 'var(--font-sans)',
+        }}
+      >
+        {greetingText}
+      </h1>
+
+      {/* Chip discreto de estado del LLM (GAP-1 review 2026-05-26).
             Visible solo cuando hay algo accionable que el usuario debería
             saber: cold (Modal despertando) o down (Mabel no disponible).
             CR-B8 (review 2026-05-26): excluimos también 'unknown' del
@@ -243,32 +315,32 @@ export default function Home() {
             sobre el saludo en el 100% de las cargas. El admin Dashboard
             sí muestra el chip en 'unknown' (siempre visible) porque
             ahí es indicador operacional permanente. */}
-        {llm.status !== 'warm' && llm.status !== 'unknown' && (
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              marginBottom: 14,
-            }}
-          >
-            <LlmStatusChip status={llm.status} provider={llm.provider} />
-          </div>
-        )}
-
-        <p
+      {llm.status !== 'warm' && llm.status !== 'unknown' && (
+        <div
           style={{
-            fontSize: 16,
-            color: 'var(--ink-500)',
-            margin: '0 auto 32px',
-            maxWidth: 540,
-            lineHeight: 1.55,
+            display: 'flex',
+            justifyContent: 'center',
+            marginBottom: 14,
           }}
         >
-          Soy Mabel, tu asistente de bienestar en la UMB. Este es un espacio
-          seguro y confidencial. ¿Por dónde quieres empezar?
-        </p>
+          <LlmStatusChip status={llm.status} provider={llm.provider} />
+        </div>
+      )}
 
-        {/* Check-in CTA — visible solo si el estudiante tiene la
+      <p
+        style={{
+          fontSize: 16,
+          color: 'var(--ink-500)',
+          margin: '0 auto 32px',
+          maxWidth: 540,
+          lineHeight: 1.55,
+        }}
+      >
+        Soy Mabel, tu asistente de bienestar en la UMB. Este es un espacio seguro y confidencial.
+        ¿Por dónde quieres empezar?
+      </p>
+
+      {/* Check-in CTA — visible solo si el estudiante tiene la
             preferencia activa. Plan B (2026-05-23): el formulario es
             una opción ofrecida, no una intercepción. El estudiante
             puede llenar el check-in para abrir con contexto
@@ -280,143 +352,155 @@ export default function Home() {
             (`--ink-200`), ícono en primary rojo. Sin azules — la
             primera versión cayó al cyan default de Tailwind porque
             `--accent-50` no existe en el design system. */}
-        {checkinEnabled && (
-          <button
-            type="button"
-            onClick={handleCheckinStart}
-            disabled={creating}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 12,
-              width: '100%',
-              padding: '14px 16px',
-              marginBottom: 12,
-              borderRadius: 12,
-              border: '1px solid var(--ink-200)',
-              background: 'var(--ink-50)',
-              cursor: creating ? 'not-allowed' : 'pointer',
-              opacity: creating ? 0.6 : 1,
-              textAlign: 'left',
-              transition: 'background-color 0.15s ease, border-color 0.15s ease',
-              fontFamily: 'var(--font-sans)',
-            }}
-            onMouseEnter={(e) => {
-              if (creating) return
-              e.currentTarget.style.background = 'var(--ink-100)'
-              e.currentTarget.style.borderColor = 'var(--mabel-600)'
-            }}
-            onMouseLeave={(e) => {
-              if (creating) return
-              e.currentTarget.style.background = 'var(--ink-50)'
-              e.currentTarget.style.borderColor = 'var(--ink-200)'
-            }}
-          >
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: 36,
-                height: 36,
-                borderRadius: '50%',
-                background: 'var(--mabel-600)',
-                color: '#fff',
-                flexShrink: 0,
-              }}
-              aria-hidden="true"
-            >
-              <ClipboardList size={18} />
-            </span>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span
-                style={{
-                  display: 'block',
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: 'var(--ink-900)',
-                  lineHeight: 1.3,
-                }}
-              >
-                Empezar con un check-in breve
-              </span>
-              <span
-                style={{
-                  display: 'block',
-                  fontSize: 12,
-                  color: 'var(--ink-500)',
-                  marginTop: 2,
-                  lineHeight: 1.45,
-                }}
-              >
-                Tres preguntas suaves para que comencemos por donde lo estés
-                sintiendo hoy.
-              </span>
-            </span>
-            <ArrowRight
-              size={18}
-              style={{ color: 'var(--ink-400)', flexShrink: 0 }}
-              aria-hidden="true"
-            />
-          </button>
-        )}
-
-        {/* Composer — no mic/mute on Home (no session yet) */}
-        <div style={{ textAlign: 'left' }}>
-          <Composer
-            value={draft}
-            onChange={setDraft}
-            onSend={handleComposerSend}
-            disabled={creating}
-            autoFocus
-            placeholder={
-              checkinEnabled
-                ? '…o cuéntame directamente lo que tengas en mente'
-                : 'Cuéntame lo que tengas en mente…'
-            }
-            showHint={false}
-            compact
-          />
-        </div>
-
-        {/* 4 suggestion chips */}
-        <div
+      {checkinEnabled && (
+        <button
+          type="button"
+          onClick={handleCheckinStart}
+          disabled={creating}
           style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 8,
-            justifyContent: 'center',
-            marginTop: 20,
-          }}
-        >
-          {SUGGESTIONS.map((s) => (
-            <SuggestionChip
-              key={s.label}
-              icon={s.icon}
-              label={s.label}
-              onClick={() => handleSuggestionClick(s)}
-              disabled={creating}
-            />
-          ))}
-        </div>
-
-        {/* Lock disclaimer */}
-        <div
-          style={{
-            marginTop: 28,
-            fontSize: 12,
-            color: 'var(--ink-400)',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            gap: 6,
+            gap: 12,
+            width: '100%',
+            padding: '14px 16px',
+            marginBottom: 12,
+            borderRadius: 12,
+            border: '1px solid var(--ink-200)',
+            background: 'var(--ink-50)',
+            cursor: creating ? 'not-allowed' : 'pointer',
+            opacity: creating ? 0.6 : 1,
+            textAlign: 'left',
+            transition: 'background-color 0.15s ease, border-color 0.15s ease',
+            fontFamily: 'var(--font-sans)',
+          }}
+          onMouseEnter={(e) => {
+            if (creating) return
+            e.currentTarget.style.background = 'var(--ink-100)'
+            e.currentTarget.style.borderColor = 'var(--mabel-600)'
+          }}
+          onMouseLeave={(e) => {
+            if (creating) return
+            e.currentTarget.style.background = 'var(--ink-50)'
+            e.currentTarget.style.borderColor = 'var(--ink-200)'
           }}
         >
-          <Lock size={12} />
-          <span>
-            Conversaciones privadas · Mabel no reemplaza la atención profesional
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 36,
+              height: 36,
+              borderRadius: '50%',
+              background: 'var(--mabel-600)',
+              color: '#fff',
+              flexShrink: 0,
+            }}
+            aria-hidden="true"
+          >
+            <ClipboardList size={18} />
           </span>
-        </div>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span
+              style={{
+                display: 'block',
+                fontSize: 14,
+                fontWeight: 600,
+                color: 'var(--ink-900)',
+                lineHeight: 1.3,
+              }}
+            >
+              Empezar con un check-in breve
+            </span>
+            <span
+              style={{
+                display: 'block',
+                fontSize: 12,
+                color: 'var(--ink-500)',
+                marginTop: 2,
+                lineHeight: 1.45,
+              }}
+            >
+              Tres preguntas suaves para que comencemos por donde lo estés sintiendo hoy.
+            </span>
+          </span>
+          <ArrowRight
+            size={18}
+            style={{ color: 'var(--ink-400)', flexShrink: 0 }}
+            aria-hidden="true"
+          />
+        </button>
+      )}
+
+      {/* Composer — no mic/mute on Home (no session yet) */}
+      <div
+        style={{
+          width: '100%',
+          maxWidth: 680,
+          margin: '0 auto',
+        }}
+      >
+        <Composer
+          value={draft}
+          onChange={setDraft}
+          onSend={handleComposerSend}
+          disabled={creating}
+          placeholder={
+            isListening
+              ? 'Te estoy escuchando…'
+              : checkinEnabled
+                ? '…o cuéntame directamente lo que tengas en mente'
+                : 'Cuéntame lo que tengas en mente…'
+          }
+          showHint={false}
+          isRecording={isListening}
+          onMicToggle={voiceEnabled ? handleHomeMicToggle : undefined}
+          isProcessingAudio={creating}
+          ttsEnabled={voiceEnabled}
+          isMuted={isMuted}
+          onMuteToggle={toggleMute}
+          avatarVisible={avatarVisible}
+          onAvatarToggle={() => {
+            setAvatarVisible((visible) => !visible)
+          }}
+        />
+      </div>
+
+      {/* 4 suggestion chips */}
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 8,
+          justifyContent: 'center',
+          marginTop: 20,
+        }}
+      >
+        {SUGGESTIONS.map((s) => (
+          <SuggestionChip
+            key={s.label}
+            icon={s.icon}
+            label={s.label}
+            onClick={() => handleSuggestionClick(s)}
+            disabled={creating}
+          />
+        ))}
+      </div>
+
+      {/* Lock disclaimer */}
+      <div
+        style={{
+          marginTop: 28,
+          fontSize: 12,
+          color: 'var(--ink-400)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 6,
+        }}
+      >
+        <Lock size={12} />
+        <span>Conversaciones privadas · Mabel no reemplaza la atención profesional</span>
       </div>
     </div>
   )

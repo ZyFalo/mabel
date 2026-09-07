@@ -41,12 +41,7 @@ export type TabId = 'privacy' | 'accessibility' | 'voice' | 'account' | 'arco'
 // 'accessibility' queda en el TYPE para no romper tipos en callers
 // viejos, pero NO en VALID_TABS — cualquier intento de deeplink a esa
 // tab cae al fallback en useState y abre 'privacy'. Audit 2026-05-23.
-const VALID_TABS: ReadonlySet<TabId> = new Set([
-  'privacy',
-  'voice',
-  'account',
-  'arco',
-])
+const VALID_TABS: ReadonlySet<TabId> = new Set(['privacy', 'voice', 'account', 'arco'])
 
 interface SectionDef {
   id: TabId
@@ -109,7 +104,11 @@ interface SettingsProps {
   initialTab?: TabId
 }
 
-export default function Settings({ open, onClose, initialTab: initialTabProp = 'privacy' }: SettingsProps) {
+export default function Settings({
+  open,
+  onClose,
+  initialTab: initialTabProp = 'privacy',
+}: SettingsProps) {
   const preferences = usePreferencesStore((s) => s.preferences)
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences)
   const user = useAuthStore((s) => s.user)
@@ -123,9 +122,7 @@ export default function Settings({ open, onClose, initialTab: initialTabProp = '
   const [voiceEnabled, setVoiceEnabled] = useState(true)
   const [voiceModeEnabled, setVoiceModeEnabled] = useState(true)
   const [contrast, setContrast] = useState(false)
-  const [fontSize, setFontSize] = useState<'small' | 'normal' | 'large'>(
-    'normal',
-  )
+  const [fontSize, setFontSize] = useState<'small' | 'normal' | 'large'>('normal')
   const [subtitles, setSubtitles] = useState(true)
   const [ttsVoice, setTtsVoice] = useState('')
   const [ttsEnabled, setTtsEnabled] = useState(true)
@@ -175,9 +172,7 @@ export default function Settings({ open, onClose, initialTab: initialTabProp = '
       const acc = preferences.accessibility as Record<string, unknown> | null
       setContrast(!!acc?.contrast)
       const fs = acc?.font_size as string | undefined
-      setFontSize(
-        fs === 'small' || fs === 'normal' || fs === 'large' ? fs : 'normal',
-      )
+      setFontSize(fs === 'small' || fs === 'normal' || fs === 'large' ? fs : 'normal')
       setSubtitles(acc?.subtitles !== false)
       setTtsVoice(preferences.tts_voice || '')
       // OPT-IN para autoplay TTS en chat texto (bug 2026-05-23: antes
@@ -239,8 +234,7 @@ export default function Settings({ open, onClose, initialTab: initialTabProp = '
   // Esc shortcut: only fires when Settings is open AND no sub-modal is
   // active. Sub-modals (DeleteAccount, RevokeConsent, ChangePassword,
   // ArcoExport, ConfirmHideHistory) handle their own Esc keypresses.
-  const anySubModalOpen =
-    showDelete || showRevoke || showArco || showPassword || showHideHistory
+  const anySubModalOpen = showDelete || showRevoke || showArco || showPassword || showHideHistory
   useKeyboardShortcuts(open && !anySubModalOpen ? { esc: handleClose } : {})
 
   // -------------------------------------------------------------------------
@@ -359,32 +353,53 @@ export default function Settings({ open, onClose, initialTab: initialTabProp = '
     }
   }
 
-  async function previewVoice() {
+  function previewVoice() {
     if (previewPlaying) return
-    setPreviewPlaying(true)
-    try {
-      const params: Record<string, string> = { text: 'Hola, soy Mabel' }
-      if (ttsVoice) params.voice = ttsVoice
-      const res = await apiClient.get('/tts/synthesize', {
-        params,
-        responseType: 'blob',
+
+    if (!('speechSynthesis' in window)) {
+      addToast({
+        type: 'error',
+        message: 'La síntesis de voz no está disponible en este navegador.',
       })
-      const blob = res.data as Blob
-      const url = URL.createObjectURL(blob)
-      const audio = new Audio(url)
-      audio.onended = () => {
-        URL.revokeObjectURL(url)
-        setPreviewPlaying(false)
-      }
-      audio.onerror = () => {
-        URL.revokeObjectURL(url)
-        setPreviewPlaying(false)
-      }
-      audio.play()
-    } catch {
-      addToast({ type: 'error', message: 'Error al reproducir preview' })
+
+      return
+    }
+
+    window.speechSynthesis.cancel()
+
+    const utterance = new SpeechSynthesisUtterance('Hola, soy Mabel')
+
+    utterance.lang = 'es-CO'
+    utterance.rate = 0.95
+    utterance.pitch = 1
+
+    const voices = window.speechSynthesis.getVoices()
+
+    const selectedVoice =
+      voices.find((voice) => voice.name === ttsVoice || voice.voiceURI === ttsVoice) ||
+      voices.find((voice) => voice.lang.toLowerCase() === 'es-co') ||
+      voices.find((voice) => voice.lang.toLowerCase().startsWith('es'))
+
+    if (selectedVoice) {
+      utterance.voice = selectedVoice
+    }
+
+    setPreviewPlaying(true)
+
+    utterance.onend = () => {
       setPreviewPlaying(false)
     }
+
+    utterance.onerror = () => {
+      setPreviewPlaying(false)
+
+      addToast({
+        type: 'error',
+        message: 'Error al reproducir la voz.',
+      })
+    }
+
+    window.speechSynthesis.speak(utterance)
   }
 
   async function saveVoice() {
@@ -419,8 +434,7 @@ export default function Settings({ open, onClose, initialTab: initialTabProp = '
   // Render
   // -------------------------------------------------------------------------
 
-  const currentSection =
-    SECTIONS.find((s) => s.id === activeTab) ?? SECTIONS[0]
+  const currentSection = SECTIONS.find((s) => s.id === activeTab) ?? SECTIONS[0]
 
   // Modal pattern: when closed, render nothing. Matches SosPanel/ReportModal.
   if (!open) return null
@@ -567,9 +581,7 @@ export default function Settings({ open, onClose, initialTab: initialTabProp = '
           >
             <div style={{ fontSize: 12.5, color: 'var(--ink-500)' }}>
               <span style={{ color: 'var(--ink-400)' }}>Ajustes</span>
-              <span style={{ margin: '0 8px', color: 'var(--ink-300)' }}>
-                /
-              </span>
+              <span style={{ margin: '0 8px', color: 'var(--ink-300)' }}>/</span>
               <span style={{ color: 'var(--ink-800)', fontWeight: 600 }}>
                 {currentSection.title}
               </span>
@@ -645,20 +657,14 @@ export default function Settings({ open, onClose, initialTab: initialTabProp = '
       </div>
 
       {/* Modals — APIs preserved exactly (open/onClose + currentScope) */}
-      <DeleteAccountModal
-        open={showDelete}
-        onClose={() => setShowDelete(false)}
-      />
+      <DeleteAccountModal open={showDelete} onClose={() => setShowDelete(false)} />
       <RevokeConsentModal
         open={showRevoke}
         onClose={() => setShowRevoke(false)}
         currentScope={consentScope || 'solo_uso'}
       />
       <ArcoExportModal open={showArco} onClose={() => setShowArco(false)} />
-      <ChangePasswordModal
-        open={showPassword}
-        onClose={() => setShowPassword(false)}
-      />
+      <ChangePasswordModal open={showPassword} onClose={() => setShowPassword(false)} />
       <ConfirmHideHistoryModal
         open={showHideHistory}
         scope={consentScope}
@@ -726,10 +732,7 @@ function PrivacidadSection({
 }: PrivacidadSectionProps) {
   return (
     <section>
-      <SectionHeader
-        title="Privacidad"
-        desc="Controla que guarda Mabel y como lo usa."
-      />
+      <SectionHeader title="Privacidad" desc="Controla que guarda Mabel y como lo usa." />
       <Toggle
         checked={saveHistory}
         onChange={setSaveHistory}
@@ -759,8 +762,8 @@ function PrivacidadSection({
           lineHeight: 1.5,
         }}
       >
-        Para exportar tus datos o revocar tu consentimiento,
-        consulta la pestaña <strong style={{ color: 'var(--ink-700)' }}>Mis datos (ARCO)</strong>.
+        Para exportar tus datos o revocar tu consentimiento, consulta la pestaña{' '}
+        <strong style={{ color: 'var(--ink-700)' }}>Mis datos (ARCO)</strong>.
       </p>
 
       <SaveBar onClick={onSave} />
@@ -793,10 +796,7 @@ function AccesibilidadSection({
 }: AccesibilidadSectionProps) {
   return (
     <section>
-      <SectionHeader
-        title="Accesibilidad"
-        desc="Ajusta la presentacion visual y auditiva."
-      />
+      <SectionHeader title="Accesibilidad" desc="Ajusta la presentacion visual y auditiva." />
       <Toggle
         checked={contrast}
         onChange={setContrast}
@@ -958,8 +958,8 @@ function VozSection({
 
       {/*
         CONTROLES LATENTES (audit 2026-05-23) — se descomentan cuando:
-        a) Tengamos varias voces Piper instaladas (hoy solo
-           es_ES-mls_9972-low). El selector mostraba IDs ficticios
+        a) Tengamos un selector de voces del navegador
+           (`speechSynthesis.getVoices()`). El selector mostraba IDs ficticios
            (es-female-1, es-female-2, es-male-1) que el backend ignoraba.
         b) Implementemos auto-open en avatar: hoy preferred_chat_mode
            ='avatar' se guarda pero ChatStore.createSession siempre
@@ -1001,11 +1001,7 @@ interface CuentaSectionProps {
   onDeleteAccount: () => void
 }
 
-function CuentaSection({
-  email,
-  onChangePassword,
-  onDeleteAccount,
-}: CuentaSectionProps) {
+function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSectionProps) {
   return (
     <section>
       <SectionHeader title="Cuenta" desc="Seguridad y eliminacion." />
@@ -1020,18 +1016,12 @@ function CuentaSection({
       >
         Cambiar contrasena
       </div>
-      <PrimaryButton
-        onClick={onChangePassword}
-        icon={<Lock size={15} />}
-      >
+      <PrimaryButton onClick={onChangePassword} icon={<Lock size={15} />}>
         Cambiar contrasena
       </PrimaryButton>
 
       <div style={{ marginTop: 28 }}>
-        <SettingsField
-          label="Email"
-          hint="No se puede cambiar el email asociado a tu cuenta."
-        >
+        <SettingsField label="Email" hint="No se puede cambiar el email asociado a tu cuenta.">
           <div
             style={{
               display: 'flex',
@@ -1139,9 +1129,9 @@ function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
           marginBottom: 16,
         }}
       >
-        Segun la Ley 1581 de 2012, tienes derecho a acceder, rectificar,
-        cancelar y oponerte al tratamiento de tus datos personales. Descarga tu
-        informacion en formato JSON o CSV para revisarla.
+        Segun la Ley 1581 de 2012, tienes derecho a acceder, rectificar, cancelar y oponerte al
+        tratamiento de tus datos personales. Descarga tu informacion en formato JSON o CSV para
+        revisarla.
       </p>
       <PrimaryButton onClick={onOpenExport}>Ver mis datos</PrimaryButton>
 
@@ -1161,9 +1151,7 @@ function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
             }}
           >
             <Shield size={16} style={{ color: 'var(--warn-600)' }} />
-            <div style={{ fontSize: 14.5, fontWeight: 700 }}>
-              Consentimiento informado
-            </div>
+            <div style={{ fontSize: 14.5, fontWeight: 700 }}>Consentimiento informado</div>
           </div>
           <p
             style={{
@@ -1173,8 +1161,8 @@ function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
               margin: '4px 0 14px',
             }}
           >
-            Puedes revocar tu consentimiento en cualquier momento. Esto
-            eliminara tus datos y finalizara tu acceso al servicio.
+            Puedes revocar tu consentimiento en cualquier momento. Esto eliminara tus datos y
+            finalizara tu acceso al servicio.
           </p>
           <button
             type="button"
