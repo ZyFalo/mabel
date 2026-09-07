@@ -4,6 +4,7 @@ import { Mail, ArrowLeft, ArrowRight, Check, AlertTriangle } from 'lucide-react'
 import apiClient from '../api/client'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
+import { INSTITUTIONAL_EMAIL_PLACEHOLDER } from '../constants/auth'
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('')
@@ -41,7 +42,9 @@ export default function ForgotPassword() {
               fontFamily: 'var(--font-sans)',
             }}
           >
-            Recupera tu<br />acceso.
+            Recupera tu
+            <br />
+            acceso.
           </h1>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
             Te enviaremos un enlace seguro a tu correo institucional para restablecer tu contraseña.
@@ -93,10 +96,9 @@ export default function ForgotPassword() {
         >
           <AlertTriangle size={15} style={{ marginTop: 1, flexShrink: 0 }} />
           <span>
-            <strong>Funcion en habilitacion.</strong> El envio automatico
-            por correo aun no esta disponible en esta version. Si necesitas
-            recuperar tu acceso, escribe al administrador del proyecto
-            indicando tu correo institucional.
+            <strong>Funcion en habilitacion.</strong> El envio automatico por correo aun no esta
+            disponible en esta version. Si necesitas recuperar tu acceso, escribe al administrador
+            del proyecto indicando tu correo institucional.
           </span>
         </div>
 
@@ -120,7 +122,10 @@ export default function ForgotPassword() {
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <form
+            onSubmit={handleSubmit}
+            style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+          >
             <div>
               <label
                 style={{
@@ -137,7 +142,7 @@ export default function ForgotPassword() {
                 value={email}
                 onChange={setEmail}
                 type="email"
-                placeholder="tu.nombre@umb.edu.co"
+                placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
                 prefix={<Mail size={16} />}
                 ariaLabel="Correo electrónico"
               />

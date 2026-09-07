@@ -247,6 +247,16 @@ Estas decisiones se tomaron durante implementación (2026-05) pero la página No
 - **Impacto**: `backend/app/{main,core/config}.py`, `services/admin/config_service.py`, `frontend/src/hooks/{useSpeechRecognition,useTts}.ts`, `components/voice/LayeredMabelAvatar.*`, `pages/{Voice,Chat,Home,Settings}.tsx`, `components/chat/Composer.tsx`, `Dockerfile`, `requirements.txt`, docs.
 - **Estado**: 🟢 implementada en `feat/avatar`; supersede ADR #5 y ADR #6 de `TECH_STACK.md`.
 
+### D-24 (propuesta) — Dominio institucional de registro: `@academia.umb.edu.co`
+
+- **Fecha**: 2026-09-07
+- **Commit/PR**: rama `feat/avatar`
+- **Propuesto por**: PO ("solo academia")
+- **Decisión**: solo correos `@academia.umb.edu.co` pueden auto-registrarse (siempre `role=student`). El dominio deja de estar hardcodeado: setting `INSTITUTIONAL_EMAIL_DOMAINS` (CSV, default `academia.umb.edu.co`) en backend y constante `INSTITUTIONAL_EMAIL_DOMAIN` en `frontend/src/constants/auth.ts`. Login, recuperación de contraseña y el admin seed no validan dominio, así que las cuentas existentes siguen entrando.
+- **Motivación**: el dominio real de estudiantes UMB es `academia.umb.edu.co`. Además, código (`@umb.edu.co`), specs (`@est.umb.edu.co`) y datos de prueba estaban desalineados; esta decisión fija una sola verdad.
+- **Impacto**: `backend/app/{core/config,schemas/auth}.py`, `frontend/src/{constants/auth.ts,pages/Register.tsx,pages/Login.tsx,pages/ForgotPassword.tsx}`, scripts smoke, `.env.example`, docs y specs.
+- **Estado**: 🟢 implementada.
+
 ## 4. Workflow agreements
 
 Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se trabaja. Detalle completo en `MEMORY.md`.
@@ -264,7 +274,7 @@ Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se 
 ## Cómo añadir una decisión nueva
 
 1. Verifica que no esté ya documentada (busca palabras clave en este archivo).
-2. Asigna el siguiente número D-XX (al 2026-09-06: D-24 es el siguiente disponible).
+2. Asigna el siguiente número D-XX (al 2026-09-07: D-25 es el siguiente disponible).
 3. Crea la entrada con el formato: **Fecha**, **Commit/PR**, **Propuesto por**, **Decisión**, **Motivación**, **Impacto** (archivos), **Estado**.
 4. Si la decisión deroga o modifica una previa, marca la previa como "🟠 superseded by D-XX".
 5. Actualiza `MEMORY.md` si la decisión cambia un workflow.

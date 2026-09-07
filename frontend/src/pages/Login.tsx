@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/authStore'
 import { useIsPWA } from '../hooks/useIsPWA'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
+import { INSTITUTIONAL_EMAIL_PLACEHOLDER } from '../constants/auth'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -52,7 +53,11 @@ export default function Login() {
       navigate(target, { replace: true })
     } catch (err: any) {
       const detail = err.response?.data?.detail
-      if (err.response?.status === 403 && typeof detail === 'string' && detail.startsWith('Cuenta deshabilitada'))
+      if (
+        err.response?.status === 403 &&
+        typeof detail === 'string' &&
+        detail.startsWith('Cuenta deshabilitada')
+      )
         setError(detail)
       else setError('Credenciales inválidas')
     } finally {
@@ -75,7 +80,9 @@ export default function Login() {
               fontFamily: 'var(--font-sans)',
             }}
           >
-            Bienvenido<br />de vuelta.
+            Bienvenido
+            <br />
+            de vuelta.
           </h1>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
             Inicia sesión para continuar tu camino de bienestar con Mabel IA.
@@ -152,7 +159,7 @@ export default function Login() {
               value={form.email}
               onChange={(v) => setForm({ ...form, email: v })}
               type="email"
-              placeholder="tu.nombre@umb.edu.co"
+              placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
               prefix={<Mail size={16} />}
               ariaLabel="Correo electrónico"
             />
@@ -166,7 +173,9 @@ export default function Login() {
                 marginBottom: 6,
               }}
             >
-              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-700)' }}>Contraseña</label>
+              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-700)' }}>
+                Contraseña
+              </label>
               <Link
                 to="/forgot-password"
                 style={{

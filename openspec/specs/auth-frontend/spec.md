@@ -12,7 +12,7 @@ The system SHALL render a landing page at route `/` that displays the Mabel IA l
 - **THEN** a banner appears with text "Instala Mabel IA en tu dispositivo para acceso rapido" and "Instalar" / "Ahora no" buttons
 
 ### Requirement: Register page (#02)
-The system SHALL render a registration form at route `/register` with fields: `display_name` (required, min 2 chars), `email` (required, must match `@est.umb.edu.co`), `password` (required, min 8 chars, 1 uppercase, 1 number, 1 special), `confirm_password` (must match password). The page SHALL include a password strength indicator (progress bar: red/yellow/green), inline validation messages per field, and a link to `/login`.
+The system SHALL render a registration form at route `/register` with fields: `display_name` (required, min 2 chars), `email` (required, must match `@academia.umb.edu.co`), `password` (required, min 8 chars, 1 uppercase, 1 number, 1 special), `confirm_password` (must match password). The page SHALL include a password strength indicator (progress bar: red/yellow/green), inline validation messages per field, and a link to `/login`.
 
 #### Scenario: Successful registration
 - **WHEN** the user fills all fields correctly and submits

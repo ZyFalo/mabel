@@ -374,6 +374,7 @@ Fuente: `backend/app/core/config.py` (al 2026-05-24).
 | `GEMINI_TIMEOUT_MS` | `30000` | Legacy adapter only. |
 | `CORS_ORIGINS` | `http://localhost:5173` | CSV. Parseado en `cors_origins_list` property. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Número de mensajes recientes que `chat_service` pasa al LLM. |
+| `INSTITUTIONAL_EMAIL_DOMAINS` | `academia.umb.edu.co` | Dominios (CSV) admitidos en `/register` como estudiantes (D-24). El admin seed no pasa por este filtro. |
 | `PORT` | (Railway) | Puerto del web service en Railway. |
 
 > Variables `effective_*` no son del entorno sino properties de `Settings`: `effective_llm_api_key` resuelve `LLM_API_KEY → GEMINI_API_KEY → ""` para compatibilidad con `.env` legacy donde solo existía la segunda.

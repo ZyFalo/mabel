@@ -583,6 +583,7 @@ Variables:
 | `GEMINI_TIMEOUT_MS` | `30000` | Para `GeminiAdapter`. |
 | `CORS_ORIGINS` | `"http://localhost:5173"` | Comma-separated. Property `cors_origins_list` lo splittea. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Mensajes incluidos en el contexto LLM. |
+| `INSTITUTIONAL_EMAIL_DOMAINS` | `academia.umb.edu.co` | Dominios (CSV) admitidos en `/register` como estudiantes (D-24). El admin seed no pasa por este filtro. |
 
 **Properties**:
 - `cors_origins_list` — `[o.strip() for o in CORS_ORIGINS.split(",")]`.

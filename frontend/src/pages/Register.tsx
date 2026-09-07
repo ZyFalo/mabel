@@ -4,6 +4,11 @@ import { User, Mail, Lock, ArrowRight, ArrowLeft } from 'lucide-react'
 import apiClient from '../api/client'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
+import {
+  INSTITUTIONAL_EMAIL_DOMAIN,
+  INSTITUTIONAL_EMAIL_PLACEHOLDER,
+  INSTITUTIONAL_EMAIL_RE,
+} from '../constants/auth'
 
 function getPasswordStrength(pw: string): { label: string; varName: string; pct: number } {
   let score = 0
@@ -29,12 +34,13 @@ export default function Register() {
   function validate(): Record<string, string> {
     const e: Record<string, string> = {}
     if (form.display_name.trim().length < 2) e.display_name = 'Mínimo 2 caracteres'
-    if (!/^[a-zA-Z0-9._%+-]+@umb\.edu\.co$/.test(form.email))
-      e.email = 'Debe ser un email @umb.edu.co'
+    if (!INSTITUTIONAL_EMAIL_RE.test(form.email))
+      e.email = `Debe ser un email @${INSTITUTIONAL_EMAIL_DOMAIN}`
     if (form.password.length < 8) e.password = 'Mínimo 8 caracteres'
     else if (!/[A-Z]/.test(form.password)) e.password = 'Debe tener al menos 1 mayúscula'
     else if (!/[0-9]/.test(form.password)) e.password = 'Debe tener al menos 1 número'
-    else if (!/[^a-zA-Z0-9]/.test(form.password)) e.password = 'Debe tener al menos 1 carácter especial'
+    else if (!/[^a-zA-Z0-9]/.test(form.password))
+      e.password = 'Debe tener al menos 1 carácter especial'
     if (form.password !== form.confirm) e.confirm = 'Las contraseñas no coinciden'
     return e
   }
@@ -77,7 +83,9 @@ export default function Register() {
               fontFamily: 'var(--font-sans)',
             }}
           >
-            Empieza tu<br />camino con Mabel.
+            Empieza tu
+            <br />
+            camino con Mabel.
           </h1>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
             Regístrate y comienza tu experiencia con tu compañera de apoyo psicoeducativo disponible
@@ -165,7 +173,7 @@ export default function Register() {
               value={form.email}
               onChange={(v) => setForm({ ...form, email: v })}
               type="email"
-              placeholder="tu.nombre@umb.edu.co"
+              placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
               prefix={<Mail size={16} />}
               error={errors.email}
               ariaLabel="Correo electrónico"

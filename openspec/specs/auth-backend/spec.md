@@ -4,12 +4,12 @@
 The system SHALL expose `POST /api/v1/auth/register` that creates a new user. The request body SHALL include `email` (string, required), `password` (string, required), and `display_name` (string, required). The endpoint SHALL hash the password with bcrypt (cost factor 12) and store it in `users.hashed_password`. The `users.role` SHALL default to `'student'`. The response SHALL return the created user's `id`, `email`, `display_name`, and `created_at` with HTTP 201.
 
 #### Scenario: Successful registration
-- **WHEN** a POST request is sent to `/api/v1/auth/register` with `{"email": "test@est.umb.edu.co", "password": "Abc12345!", "display_name": "Test User"}`
+- **WHEN** a POST request is sent to `/api/v1/auth/register` with `{"email": "test@academia.umb.edu.co", "password": "Abc12345!", "display_name": "Test User"}`
 - **THEN** a new row is inserted into `users` with `hashed_password` (bcrypt hash), `role='student'`, `created_at=CURRENT_TIMESTAMP`, and `deleted_at=NULL`, and the response is HTTP 201 with `{ id, email, display_name, created_at }`
 
 #### Scenario: Email domain validation
-- **WHEN** a POST request is sent with `email` that does not match `@est.umb.edu.co`
-- **THEN** the response is HTTP 422 with error message "El email debe ser institucional (@est.umb.edu.co)"
+- **WHEN** a POST request is sent with `email` that does not match `@academia.umb.edu.co`
+- **THEN** the response is HTTP 422 with error message "El email debe ser institucional (@academia.umb.edu.co)"
 
 #### Scenario: Duplicate email
 - **WHEN** a POST request is sent with an `email` that already exists in `users`

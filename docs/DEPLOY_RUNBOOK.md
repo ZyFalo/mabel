@@ -139,6 +139,7 @@ Pegar en Railway → `web` → Variables (Add Reference para `DATABASE_URL`, el 
 | `ADMIN_DISPLAY_NAME` | `Administrador` (opcional) | Default si se omite. |
 | `CORS_ORIGINS` | `https://<app-name>.up.railway.app` | URL pública del web. **Sin trailing slash, sin path**. CSV si hay más de un origen. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Número de mensajes recientes que el chat_service pasa al LLM. |
+| `INSTITUTIONAL_EMAIL_DOMAINS` | `academia.umb.edu.co` | Dominios (CSV) admitidos en `/register` como estudiantes (D-24). El admin seed no pasa por este filtro. |
 
 Variables **opcionales / legacy**:
 

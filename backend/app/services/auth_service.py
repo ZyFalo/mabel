@@ -156,8 +156,8 @@ class AuthService:
         # haciamos para acelerar el dev local, pero en produccion eso
         # significa que cualquiera que conozca el email de otra persona
         # puede pedir el endpoint y recibir un token valido para
-        # tomarle la cuenta. Los emails @umb.edu.co son enumerables
-        # (firstname.lastname@umb.edu.co), asi que el riesgo es real.
+        # tomarle la cuenta. Los emails @academia.umb.edu.co son enumerables
+        # (nombre.apellido@academia.umb.edu.co), asi que el riesgo es real.
         # El reset_link solo debe viajar via correo (cuando se cablee
         # SMTP). Mientras tanto, el operador puede consultar la tabla
         # `password_reset_tokens` para asistir al usuario manualmente.

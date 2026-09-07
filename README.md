@@ -109,6 +109,7 @@ docker compose down     # Detiene
 | `GEMINI_MODEL` | Modelo de Gemini | `gemini-2.5-flash` |
 | `GEMINI_TIMEOUT_MS` | Timeout para llamadas a Gemini | `30000` |
 | `CORS_ORIGINS` | Origenes CORS permitidos | `http://localhost:5173` |
+| `INSTITUTIONAL_EMAIL_DOMAINS` | Dominios (CSV) admitidos en el registro de estudiantes | `academia.umb.edu.co` |
 
 ## Estructura del Proyecto
 

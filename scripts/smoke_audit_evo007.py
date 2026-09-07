@@ -52,7 +52,7 @@ async def role_breakdown() -> list[tuple[str, int]]:
 
 async def main() -> None:
     unique = uuid.uuid4().hex[:8]
-    email = f"smoke-evo007-{unique}@est.umb.edu.co"
+    email = f"smoke-evo007-{unique}@academia.umb.edu.co"
     password = "ClaveSegura123!"
 
     print("\n=== Smoke test Evolucion 007 ===")

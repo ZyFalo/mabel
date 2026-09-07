@@ -70,9 +70,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Auth**: pública
 - **Request body** (`RegisterRequest` — `schemas/auth.py:8`):
   ```json
-  {"email": "string@umb.edu.co", "password": "string", "display_name": "string"}
+  {"email": "string@academia.umb.edu.co", "password": "string", "display_name": "string"}
   ```
-  Validaciones: email obligatorio `@umb.edu.co`, password ≥8 chars con mayúscula + número + especial, display_name ≥2 chars.
+  Validaciones: email obligatorio `@academia.umb.edu.co` (dominios en `INSTITUTIONAL_EMAIL_DOMAINS`, CSV), password ≥8 chars con mayúscula + número + especial, display_name ≥2 chars.
 - **Response 201** (`UserResponse`):
   ```json
   {"id": "uuid", "email": "string", "display_name": "string", "role": "student", "created_at": "iso8601"}
@@ -80,7 +80,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Errores**: 409 `"Este email ya esta registrado"` (DUPLICATE_EMAIL); 422 validación.
 - **Audit log**: `action="user_register"` (lo emite `AuthService.register` en la misma transacción — D-12 atómico).
 - **Implementación**: `auth_router.py:31` → `AuthService.register()`
-- **Notas**: solo emails `@umb.edu.co`. El admin no se registra por aquí (seed vía `scripts/seed_admin.py`).
+- **Notas**: solo emails `@academia.umb.edu.co` (configurable vía `INSTITUTIONAL_EMAIL_DOMAINS`). El admin no se registra por aquí (seed vía `scripts/seed_admin.py`).
 
 #### POST /auth/login
 - **Auth**: pública
@@ -468,7 +468,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Query**: `q` (búsqueda email/nombre), `status` (`active|disabled`), `consent_status` (`ok|no_consent|revoked|new_version_required`), `created_from`, `created_to` (dates), `cohort`, `page` (≥1, default 1), `page_size` (1-100, default 20).
 - **Response 200** (`PaginatedResponse[UserAdminListItem]`):
   ```json
-  {"items": [{"id": "uuid", "email_masked": "j***@umb.edu.co", "display_name": "string", "role": "student", "created_at": "iso", "last_session_at": "iso | null", "consent_status": "ok", "total_sessions": int, "disabled_at": "iso | null", "cohort": "string | null"}], "total": int, "page": int, "page_size": int}
+  {"items": [{"id": "uuid", "email_masked": "j***@academia.umb.edu.co", "display_name": "string", "role": "student", "created_at": "iso", "last_session_at": "iso | null", "consent_status": "ok", "total_sessions": int, "disabled_at": "iso | null", "cohort": "string | null"}], "total": int, "page": int, "page_size": int}
   ```
 - **Implementación**: `admin/users_router.py:49`
 
@@ -725,7 +725,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Query**: `actor_id` (UUID), `actor_role` (`admin|student|system`), `action` (str), `from`, `to` (dates), `page`, `page_size`.
 - **Response 200** (`PaginatedResponse[AuditLogItem]`):
   ```json
-  {"items": [{"id": "uuid", "actor_id": "uuid | null", "actor_role": "admin|student|system", "actor_email_masked": "j***@umb.edu.co | null", "action": "string", "target_type": "string | null", "target_id": "string | null", "details": {...} | null, "ip": "string | null", "created_at": "iso"}], "total": int, "page": int, "page_size": int}
+  {"items": [{"id": "uuid", "actor_id": "uuid | null", "actor_role": "admin|student|system", "actor_email_masked": "j***@academia.umb.edu.co | null", "action": "string", "target_type": "string | null", "target_id": "string | null", "details": {...} | null, "ip": "string | null", "created_at": "iso"}], "total": int, "page": int, "page_size": int}
   ```
 - **Notas**: emails se resuelven en batch (single SELECT) para evitar N+1.
 - **Implementación**: `admin/audit_logs_router.py:87`

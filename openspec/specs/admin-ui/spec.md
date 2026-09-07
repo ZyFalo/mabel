@@ -5,7 +5,7 @@ TBD - created by archiving change admin-brand-skin. Update Purpose after archive
 ## Requirements
 ### Requirement: Admin layout con sidebar brand y header limpio
 
-El layout del panel administrativo SHALL renderizar un sidebar de 220px sobre `var(--ink-900)` a la izquierda y un header de 64px con fondo blanco y `border-bottom: 1px solid var(--ink-200)` arriba (decisiones D-A1 + D-A2). El sidebar SHALL agrupar la navegación en tres bloques con encabezado micro-caps: Operación (Dashboard, Safety events, Reportes), Datos (Métricas, Calificación empatía, Usuarios) y Sistema (Configuración, Logs). El sidebar SHALL incluir, fijo al pie, un pill de perfil con el email enmascarado del admin (`e***@est.umb.edu.co`), su rol y un botón "Salir". El header SHALL renderizar un breadcrumb "Panel administrativo / {sección}" a la izquierda y un pill compacto "Admin · {nombre} · Salir" a la derecha. El layout SHALL eliminar cualquier uso de `bg-accent`, `text-accent` o `border-accent` en código admin (decisión D-A5).
+El layout del panel administrativo SHALL renderizar un sidebar de 220px sobre `var(--ink-900)` a la izquierda y un header de 64px con fondo blanco y `border-bottom: 1px solid var(--ink-200)` arriba (decisiones D-A1 + D-A2). El sidebar SHALL agrupar la navegación en tres bloques con encabezado micro-caps: Operación (Dashboard, Safety events, Reportes), Datos (Métricas, Calificación empatía, Usuarios) y Sistema (Configuración, Logs). El sidebar SHALL incluir, fijo al pie, un pill de perfil con el email enmascarado del admin (`e***@academia.umb.edu.co`), su rol y un botón "Salir". El header SHALL renderizar un breadcrumb "Panel administrativo / {sección}" a la izquierda y un pill compacto "Admin · {nombre} · Salir" a la derecha. El layout SHALL eliminar cualquier uso de `bg-accent`, `text-accent` o `border-accent` en código admin (decisión D-A5).
 
 #### Scenario: Sidebar pinta ink-900 sin depender de --color-accent
 
@@ -24,9 +24,9 @@ And NO SHALL existir ningún bloque con `bg-primary` que ocupe el ancho completo
 
 #### Scenario: Pill de perfil enmascara email
 
-Given que el admin está autenticado con email `admin.test@est.umb.edu.co`
+Given que el admin está autenticado con email `admin.test@academia.umb.edu.co`
 When se renderiza el pill de perfil del sidebar o header
-Then el texto visible del email SHALL ser `a***@est.umb.edu.co`
+Then el texto visible del email SHALL ser `a***@academia.umb.edu.co`
 And el email completo NO SHALL aparecer en ningún nodo del DOM del pill
 
 ---
@@ -94,9 +94,9 @@ La página `/admin/users/:id` SHALL renderizar una banda hero (no full-rojo) con
 
 #### Scenario: Email enmascarado en hero
 
-Given que el admin abre `/admin/users/abc123` y el usuario es `juan.perez@est.umb.edu.co`
+Given que el admin abre `/admin/users/abc123` y el usuario es `juan.perez@academia.umb.edu.co`
 When la banda hero se renderiza
-Then el título de la banda SHALL ser `j***@est.umb.edu.co`
+Then el título de la banda SHALL ser `j***@academia.umb.edu.co`
 And el email completo NO SHALL aparecer en ningún nodo de la banda
 
 #### Scenario: Tab Sesiones no muestra contenido
@@ -158,9 +158,9 @@ And NO SHALL existir ningún botón "Editar", "Borrar" ni "Anular" en ninguna fi
 
 #### Scenario: Email de actor enmascarado
 
-Given que un registro de audit_log tiene `actor_email: "admin.test@est.umb.edu.co"`
+Given que un registro de audit_log tiene `actor_email: "admin.test@academia.umb.edu.co"`
 When la fila se renderiza
-Then la columna "Actor" SHALL mostrar `a***@est.umb.edu.co`
+Then la columna "Actor" SHALL mostrar `a***@academia.umb.edu.co`
 
 ---
 

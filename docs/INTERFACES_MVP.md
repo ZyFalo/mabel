@@ -36,7 +36,7 @@
 | Path | Componente | Guard requerido | Descripción |
 |------|------------|-----------------|-------------|
 | `/` | `Landing` | `PublicRoute` | Bienvenida pública con CTA registro/login. |
-| `/register` | `Register` | `PublicRoute` | Alta de cuenta estudiante (correo `@est.umb.edu.co`). |
+| `/register` | `Register` | `PublicRoute` | Alta de cuenta estudiante (correo `@academia.umb.edu.co`). |
 | `/login` | `Login` | `PublicRoute` | Login unificado student + admin (D-01). |
 | `/forgot-password` | `ForgotPassword` | `PublicRoute` | Solicita enlace de reset (MVP: muestra link simulado, D-03). |
 | `/reset-password/:token` | `ResetPassword` | `PublicRoute` | Reset de contraseña por token. |
@@ -77,7 +77,7 @@
 ### #02 — Registro
 - **Ruta**: `/register`
 - **Archivo**: `frontend/src/pages/Register.tsx`
-- **Propósito**: alta de estudiante con validación de dominio `@est.umb.edu.co` y fortaleza de contraseña.
+- **Propósito**: alta de estudiante con validación de dominio `@academia.umb.edu.co` y fortaleza de contraseña.
 - **Cambios desde Notion**: usa `AuthShell` (brand-skin) en lugar de layout genérico.
 
 ### #03 — Login
@@ -243,7 +243,7 @@
   - `admin/FilterBar.tsx` — buscador + estado + consentimiento + rango registro (combinados).
   - `admin/ExportCsvButton.tsx` — exporta CSV anonimizado.
   - `admin/InfoHint.tsx` — tooltip aclaratorio sobre máscaras y campos.
-- **Cumple D-03/D-05**: email enmascarado `e***@est.umb.edu.co`, sólo agregados, log de auditoría en cada mutación.
+- **Cumple D-03/D-05**: email enmascarado `e***@academia.umb.edu.co`, sólo agregados, log de auditoría en cada mutación.
 
 ### #29 — Detalle de usuario (admin)
 - **Ruta**: `/admin/users/:id`
@@ -577,7 +577,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 |---|---|---|---|
 | "Volver al inicio" | Link | navega a `/` | siempre |
 | Input "Nombre completo" | text | actualiza `form.display_name` | siempre |
-| Input "Correo institucional" | email | valida regex `@umb.edu.co` | siempre |
+| Input "Correo institucional" | email | valida regex `@academia.umb.edu.co` (constante `INSTITUTIONAL_EMAIL_DOMAIN`) | siempre |
 | Input "Contraseña" | password | calcula barra de fortaleza (Débil/Regular/Buena/Fuerte) | siempre |
 | Input "Confirmar contraseña" | password | valida match | siempre |
 | "Crear mi cuenta" | botón submit | `POST /auth/register` → `/login` con toast | siempre (deshabilitado mientras `loading`) |

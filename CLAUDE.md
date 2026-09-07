@@ -115,7 +115,7 @@ LLM (defaults work but should be overridden in production):
 - `LLM_MODEL` (default `gemini-2.5-flash`; prod `mabel-gemma4-e4b`)
 - `LLM_TIMEOUT_MS` (default `30000`; prod `180000` for cold start)
 
-Optional with defaults in `config.py`: `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, `CORS_ORIGINS`, `CONTEXT_WINDOW_SIZE`.
+Optional with defaults in `config.py`: `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, `CORS_ORIGINS`, `CONTEXT_WINDOW_SIZE`, `INSTITUTIONAL_EMAIL_DOMAINS` (default `academia.umb.edu.co`; only students self-register, D-24).
 
 ## API Endpoints
 

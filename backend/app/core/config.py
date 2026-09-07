@@ -39,10 +39,18 @@ class Settings(BaseSettings):
     GEMINI_TIMEOUT_MS: int = 30000
     CORS_ORIGINS: str = "http://localhost:5173"
     CONTEXT_WINDOW_SIZE: int = 20
+    # Dominios de correo que pueden auto-registrarse como estudiantes (D-24).
+    # CSV para admitir más de uno sin tocar código. El admin se siembra por
+    # env vars y no pasa por este filtro.
+    INSTITUTIONAL_EMAIL_DOMAINS: str = "academia.umb.edu.co"
 
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",")]
+
+    @property
+    def institutional_email_domains_list(self) -> list[str]:
+        return [d.strip().lower() for d in self.INSTITUTIONAL_EMAIL_DOMAINS.split(",") if d.strip()]
 
     @property
     def effective_llm_api_key(self) -> str:
