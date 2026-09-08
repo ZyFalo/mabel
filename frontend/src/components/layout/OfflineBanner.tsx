@@ -52,31 +52,28 @@ export default function OfflineBanner() {
       aria-live="polite"
       style={{
         position: 'fixed',
-        top: 0,
+        bottom: 0,
         left: 0,
         right: 0,
         zIndex: 40,
         background: 'var(--warn-600, #D97706)',
         color: '#FFFFFF',
-        // CR-A2 (review 2026-05-26): respetar safe-area-inset para que
-        // en PWA standalone con notch (iPhone 13 Pro+), el texto no
-        // quede oculto detrás del Dynamic Island. El fondo naranja se
-        // extiende hasta el borde superior, el padding empuja el texto
-        // debajo del notch. Tokens `--safe-*` definidos en index.css
-        // (CR-A10 review 2026-05-26).
-        paddingTop: 'calc(8px + var(--safe-top))',
-        paddingBottom: 8,
+        // Rediseño 2026-09-07: el banner va ABAJO. Arriba tapaba el header
+        // del chat (título, estado, SOS); abajo queda junto al composer, que
+        // es justo lo que no funciona sin red. `--safe-bottom` evita que el
+        // texto caiga bajo el home indicator en PWA iOS.
+        paddingTop: 8,
+        paddingBottom: 'calc(8px + var(--safe-bottom))',
         paddingLeft: 'max(16px, var(--safe-left))',
         paddingRight: 'max(16px, var(--safe-right))',
         textAlign: 'center',
         fontSize: 13,
         fontWeight: 600,
         fontFamily: 'var(--font-sans)',
-        boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
+        boxShadow: '0 -2px 6px rgba(0,0,0,0.15)',
       }}
     >
-      Sin conexión — puedes revisar tu historial. Para hablar con Mabel
-      necesitas reconectarte.
+      Sin conexión — puedes revisar tu historial. Para hablar con Mabel necesitas reconectarte.
     </div>
   )
 }

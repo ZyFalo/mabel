@@ -1,29 +1,26 @@
 /**
- * LlmStatusChip — Pildora compacta que muestra el estado del LLM en vivo.
+ * LlmStatusChip — la ÚNICA píldora de estado del header del chat.
  *
- * Capa 4 del UX de espera: el usuario siempre sabe si Mabel está warm
- * (verde, instantánea), cold (amber, va a tardar 60-90s al primer
- * mensaje), down (rojo, hay un problema) o unknown (gris claro,
- * cargando el primer health check).
+ * Fusiona dos señales que antes iban separadas: si la sesión está activa
+ * o finalizada, y cómo está el LLM (warm/cold/down/unknown, capa 4 del UX
+ * de espera). En escritorio se lee «Activa · Mabel lista»; en móvil solo la
+ * parte del LLM para no apretar el header.
  *
- * ACCESIBILIDAD (audit 2026-05-24):
- * El chip es un <button> tipo toggle con popover-on-click. Antes era
- * un <span> con tooltip vía `title` attribute — invisible en móvil
- * (sin hover) e invisible al teclado (los AT no leen `title` en Tab).
- * Ahora: Enter/Space abre el popover de detalle, Esc lo cierra, el
- * texto del popover lo lee cualquier AT.
+ * ACCESIBILIDAD (audit 2026-05-24): es un <button> con popover-on-click
+ * (Enter/Space abre, Esc cierra, click fuera cierra). El aria-label incluye
+ * el motor activo para consentimiento informado (Ley 1581 art. 4).
  */
 import { useEffect, useRef, useState } from 'react'
 import type { LlmProvider, LlmStatus } from '../../hooks/useLlmPrewarm'
 
 interface LlmStatusChipProps {
   status: LlmStatus
-  /** Motor activo según backend (opcional). Si se pasa, se renderiza
-   *  una línea adicional en el popover de detalle: "via Modal" /
-   *  "via Gemini". Útil para QA durante el piloto cuando se hace
-   *  switch admin entre motores y se necesita confirmar visualmente
-   *  cuál está respondiendo. */
+  /** Motor activo según backend (opcional): «via Modal» / «via Gemini». */
   provider?: LlmProvider
+  /** Sesión terminada → píldora gris «Finalizada», sin popover. */
+  sessionEnded?: boolean
+  /** Móvil: omite el prefijo «Activa ·». */
+  compact?: boolean
 }
 
 const PROVIDER_LABEL: Record<Exclude<LlmProvider, null>, string> = {
@@ -40,7 +37,7 @@ const PRESETS: Record<
     bg: 'var(--success-50)',
     color: 'var(--success-700)',
     dot: 'var(--success-600)',
-    detail: 'El modelo está warm — responderá en pocos segundos.',
+    detail: 'El modelo está listo: responderá en pocos segundos.',
   },
   cold: {
     label: 'Mabel despertando',
@@ -48,15 +45,14 @@ const PRESETS: Record<
     color: 'var(--warn-700)',
     dot: 'var(--warn-600)',
     detail:
-      'El modelo está en cold start (servidor en pausa por inactividad). El primer mensaje puede tardar 60-90 segundos. Los siguientes serán rápidos.',
+      'El modelo estaba en pausa por inactividad. La primera respuesta puede tardar hasta 90 segundos; las siguientes serán rápidas.',
   },
   down: {
     label: 'Mabel no disponible',
     bg: 'var(--danger-50)',
     color: 'var(--danger-700)',
     dot: 'var(--danger-600)',
-    detail:
-      'No se puede contactar el servicio del modelo. Intenta de nuevo en unos minutos.',
+    detail: 'No se puede contactar el servicio del modelo. Intenta de nuevo en unos minutos.',
   },
   unknown: {
     label: 'Verificando…',
@@ -67,14 +63,32 @@ const PRESETS: Record<
   },
 }
 
-export default function LlmStatusChip({ status, provider }: LlmStatusChipProps) {
+const pillStyle = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 6,
+  padding: '3px 9px',
+  borderRadius: 'var(--r-full)',
+  fontSize: 'var(--text-xs)',
+  fontWeight: 600,
+  fontFamily: 'var(--font-sans)',
+  whiteSpace: 'nowrap',
+  flexShrink: 0,
+  border: 'none',
+} as const
+
+export default function LlmStatusChip({
+  status,
+  provider,
+  sessionEnded = false,
+  compact = false,
+}: LlmStatusChipProps) {
   const p = PRESETS[status]
   const providerLabel = provider ? PROVIDER_LABEL[provider] : null
   const [open, setOpen] = useState(false)
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
 
-  // ESC cierra + click fuera cierra
   useEffect(() => {
     if (!open) return
     function onKey(e: KeyboardEvent) {
@@ -83,8 +97,10 @@ export default function LlmStatusChip({ status, provider }: LlmStatusChipProps) 
     function onClick(e: MouseEvent) {
       const t = e.target as Node
       if (
-        popoverRef.current && !popoverRef.current.contains(t)
-        && buttonRef.current && !buttonRef.current.contains(t)
+        popoverRef.current &&
+        !popoverRef.current.contains(t) &&
+        buttonRef.current &&
+        !buttonRef.current.contains(t)
       ) {
         setOpen(false)
       }
@@ -97,38 +113,47 @@ export default function LlmStatusChip({ status, provider }: LlmStatusChipProps) 
     }
   }, [open])
 
+  if (sessionEnded) {
+    return (
+      <span
+        aria-label="Sesión finalizada"
+        style={{ ...pillStyle, background: 'var(--ink-100)', color: 'var(--ink-700)' }}
+      >
+        <span
+          aria-hidden
+          style={{
+            width: 7,
+            height: 7,
+            borderRadius: '50%',
+            background: 'currentColor',
+            opacity: 0.6,
+          }}
+        />
+        Finalizada
+      </span>
+    )
+  }
+
+  const label = compact ? p.label : `Activa · ${p.label}`
+
   return (
-    <span style={{ position: 'relative', display: 'inline-flex' }}>
+    <span style={{ position: 'relative', display: 'inline-flex', minWidth: 0 }}>
       <button
         ref={buttonRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        // CR-B7 (review 2026-05-26): incluir el provider en el
-        // aria-label para que screen readers conozcan el motor activo
-        // SIN tener que abrir el popover. Relevante para consentimiento
-        // informado (Ley 1581 art. 4): el estudiante debe poder saber
-        // qué tercero procesa su input sin interacción extra.
         aria-label={
           providerLabel
-            ? `${p.label}. ${p.detail} Motor activo: ${providerLabel}. Pulsa para más detalle.`
-            : `${p.label}. ${p.detail} Pulsa para más detalle.`
+            ? `Sesión activa. ${p.label}. ${p.detail} Motor activo: ${providerLabel}. Pulsa para más detalle.`
+            : `Sesión activa. ${p.label}. ${p.detail} Pulsa para más detalle.`
         }
+        className="llm-status-chip"
         style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
-          padding: '3px 9px',
-          borderRadius: 999,
+          ...pillStyle,
           background: p.bg,
           color: p.color,
-          fontSize: 11,
-          fontWeight: 600,
-          fontFamily: 'var(--font-sans)',
-          whiteSpace: 'nowrap',
-          flexShrink: 0,
-          border: 'none',
           cursor: 'pointer',
           transition:
             'background var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out)',
@@ -139,7 +164,7 @@ export default function LlmStatusChip({ status, provider }: LlmStatusChipProps) 
           style={{
             width: 7,
             height: 7,
-            borderRadius: 999,
+            borderRadius: '50%',
             background: p.dot,
             animation:
               status === 'cold' || status === 'unknown'
@@ -147,7 +172,7 @@ export default function LlmStatusChip({ status, provider }: LlmStatusChipProps) 
                 : 'none',
           }}
         />
-        {p.label}
+        {label}
       </button>
       {open && (
         <div
@@ -157,23 +182,21 @@ export default function LlmStatusChip({ status, provider }: LlmStatusChipProps) 
           style={{
             position: 'absolute',
             top: 'calc(100% + 6px)',
-            right: 0,
+            left: 0,
             zIndex: 50,
             minWidth: 240,
             maxWidth: 320,
-            background: '#fff',
+            background: 'var(--white)',
             border: '1px solid var(--ink-200)',
-            borderRadius: 10,
+            borderRadius: 'var(--r-md)',
             padding: '10px 12px',
-            boxShadow: 'var(--shadow-md)',
-            fontSize: 12.5,
+            boxShadow: 'var(--shadow-lg)',
+            fontSize: 'var(--text-sm)',
             color: 'var(--ink-700)',
             lineHeight: 1.5,
           }}
         >
-          <div style={{ fontWeight: 700, marginBottom: 4, color: p.color }}>
-            {p.label}
-          </div>
+          <div style={{ fontWeight: 700, marginBottom: 4, color: p.color }}>{p.label}</div>
           {p.detail}
           {providerLabel && (
             <div
@@ -181,7 +204,7 @@ export default function LlmStatusChip({ status, provider }: LlmStatusChipProps) 
                 marginTop: 8,
                 paddingTop: 8,
                 borderTop: '1px solid var(--ink-100)',
-                fontSize: 11.5,
+                fontSize: 'var(--text-xs)',
                 color: 'var(--ink-500)',
               }}
             >

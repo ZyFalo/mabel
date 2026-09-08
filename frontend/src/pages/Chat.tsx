@@ -19,6 +19,7 @@ import Markdown from '../components/ui/Markdown'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
+import useMediaQuery from '../hooks/useMediaQuery'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
@@ -126,8 +127,12 @@ export default function Chat() {
   const voiceModeEnabled = voiceEnabled && acc?.voice_mode_enabled !== false
 
   const { playTts, stopTts, isMuted, isSpeaking, toggleMute } = useTts()
+  // Escritorio (≥ 768): header completo y panel del avatar; móvil: compacto.
+  const isDesktop = useMediaQuery('(min-width: 768px)')
   const {
     isListening: isRecording,
+    transcript: liveTranscript,
+    isSupported: speechRecognitionSupported,
     error: speechRecognitionError,
     startListening,
     stopListening,
@@ -430,20 +435,6 @@ export default function Chat() {
     if (!input.trim() || !id || isStreaming) return
     const text = input.trim()
     setInput('')
-    // Capa 2 — toast informativo si el LLM está cold O 'unknown' al
-    // momento del SEND. 'unknown' = el primer health check aún no
-    // resolvió (típico cuando user llega y tipea rápido); el estado
-    // real puede ser cold y sin este aviso la persona espera 60-90s
-    // sin saber por qué. Audit 2026-05-24.
-    if (llm.status === 'cold' || llm.status === 'unknown') {
-      addToast({
-        type: 'warning',
-        message:
-          llm.status === 'cold'
-            ? 'Mabel está despertando del descanso — tu respuesta puede tardar 60-90 s, pero ya está procesándose.'
-            : 'Verificando estado de Mabel — si está despertando, esto puede tardar hasta un minuto.',
-      })
-    }
     try {
       await sendMessage(id, text)
       await playLastAssistantTtsIfEnabled()
@@ -558,9 +549,11 @@ export default function Chat() {
             minWidth: 0,
           }}
         >
+          <MabelPortrait size={28} speaking={isSpeaking} />
           <div
+            className="font-display"
             style={{
-              fontSize: 14.5,
+              fontSize: 'var(--text-lg)',
               fontWeight: 600,
               color: 'var(--ink-900)',
               fontFamily: 'var(--font-sans)',
@@ -573,48 +566,18 @@ export default function Chat() {
           >
             {sessionTitle}
           </div>
-          {!sessionEnded && (
-            <span
-              style={{
-                fontSize: 10.5,
-                fontWeight: 600,
-                color: 'var(--success-700)',
-                background: 'var(--success-50)',
-                padding: '2px 8px',
-                borderRadius: 999,
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                flexShrink: 0,
-              }}
-            >
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: 999,
-                  background: 'var(--success-600)',
-                }}
-              />
-              Activa
-            </span>
-          )}
-          {sessionEnded && (
-            <span className="chat-status-pill chat-status-pill--ended">
-              <span className="chat-status-dot" aria-hidden="true" />
-              Finalizada
-            </span>
-          )}
+          {/* Estado unificado: «Activa · Mabel lista» (o «Finalizada»). El chip
+              combina la sesión y el LLM (capa 4 del UX de espera, polling 30 s). */}
+          <LlmStatusChip
+            status={llm.status}
+            provider={llm.provider}
+            sessionEnded={sessionEnded}
+            compact={!isDesktop}
+          />
         </div>
 
-        {/* Right-side controls: estado LLM + SOS + voz + context + menú */}
+        {/* Right-side controls: SOS + voz + context + menú */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          {/* Capa 4 — chip de estado del LLM (warm/cold/down/unknown).
-              Se actualiza por polling cada 30 s desde useLlmPrewarm. El
-              usuario siempre sabe si Mabel responderá rápido o si va a
-              cold-startar sin tener que enviar un mensaje primero. */}
-          <LlmStatusChip status={llm.status} provider={llm.provider} />
-
           {/* SOS — crisis access pill, always visible in header */}
           <SosButton onClick={openCrisis} />
 
@@ -632,7 +595,7 @@ export default function Chat() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
-                padding: '6px 12px',
+                padding: isDesktop ? '6px 12px' : '6px 9px',
                 borderRadius: 999,
                 background: 'var(--mabel-50)',
                 border: '1px solid var(--mabel-200)',
@@ -653,7 +616,7 @@ export default function Chat() {
               }}
             >
               <Mic size={13} strokeWidth={2.25} />
-              <span>Modo voz</span>
+              {isDesktop && <span>Modo voz</span>}
             </button>
           )}
 
@@ -1059,38 +1022,6 @@ export default function Chat() {
             }}
           >
             <div style={{ maxWidth: 760, margin: '0 auto' }}>
-              {/* Banner discreto cuando Mabel-Gemma4 está cold en Modal.
-              El usuario sigue pudiendo escribir; el indicador solo le
-              avisa que la primera respuesta puede tardar más de lo
-              normal (60-90s vs ~3s). Se autoesconde una vez warm. */}
-              {llm.status === 'cold' && (
-                <div
-                  style={{
-                    marginBottom: 8,
-                    padding: '8px 12px',
-                    background: 'var(--warn-50)',
-                    color: 'var(--warn-700)',
-                    border: '1px solid var(--warn-200)',
-                    borderRadius: 10,
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                  }}
-                >
-                  <span
-                    style={{
-                      width: 8,
-                      height: 8,
-                      borderRadius: 999,
-                      background: 'var(--warn-600)',
-                      animation: 'blink 1.2s ease-in-out infinite',
-                    }}
-                  />
-                  Mabel está despertando — la primera respuesta puede tardar hasta un minuto.
-                </div>
-              )}
               {sessionEnded ? (
                 <div className="chat-ended-card" role="status">
                   <span>
@@ -1123,7 +1054,11 @@ export default function Chat() {
                   isMuted={isMuted}
                   onMuteToggle={toggleMute}
                   avatarVisible={avatarVisible}
-                  onAvatarToggle={() => setAvatarVisible((visible) => !visible)}
+                  onAvatarToggle={
+                    isDesktop ? () => setAvatarVisible((visible) => !visible) : undefined
+                  }
+                  liveTranscript={liveTranscript}
+                  micUnsupported={!speechRecognitionSupported}
                   maxLength={2000}
                   showHint
                   placeholder={

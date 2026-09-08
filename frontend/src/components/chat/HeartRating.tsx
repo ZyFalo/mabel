@@ -80,7 +80,7 @@ export default function HeartRating({ sessionId }: { sessionId: string }) {
 
   return (
     <div
-      className="fade-in"
+      className="fade-in mobile-fab-safe-left"
       style={{
         display: 'flex',
         alignItems: 'center',

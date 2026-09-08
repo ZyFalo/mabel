@@ -8,6 +8,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
 } from 'lucide-react'
+import './Composer.css'
 
 interface ComposerProps {
   value: string
@@ -34,6 +35,10 @@ interface ComposerProps {
   compact?: boolean
   avatarVisible?: boolean
   onAvatarToggle?: () => void
+  /** Texto interino del dictado mientras el mic escucha (Web Speech API). */
+  liveTranscript?: string
+  /** El navegador no soporta SpeechRecognition: el mic se muestra deshabilitado con explicación. */
+  micUnsupported?: boolean
 }
 
 const MAX_TEXTAREA_HEIGHT = 200
@@ -44,15 +49,16 @@ const MAX_TEXTAREA_HEIGHT = 200
  * Card: white bg, 20px radius, ink-200 border (focused mabel-300 + ring-mabel),
  * shadow-sm, padding 14px 16px 10px.
  *
- * Bottom row:
- *  - LEFT: Mic (ASR) + Mute (TTS) — 34×34 buttons
- *  - RIGHT: hint "↵ para enviar" + circular Send button (ArrowRight, mabel-600)
+ * Fila inferior (clases en Composer.css, con flex-wrap y solo-iconos < 640 px):
+ *  - IZQUIERDA: píldoras «Hablar» (dictado), «Voz activa/silenciada» y
+ *    «Ocultar/Mostrar Mabel» (solo si hay panel del avatar montado).
+ *  - DERECHA: pista «↵ para enviar» + botón circular Enviar (mabel-600).
  *
- * Preserves verbatim:
- *  - Mic ASR pulsing red border `animate-pulse + 2px #DC2626` while recording
- *  - Mute TTS toggle (only when ttsEnabled === true)
- *  - Enter to send, Shift+Enter newline
- *  - 2000-char default cap
+ * Se conserva:
+ *  - Convención de grabación: borde rojo #DC2626 pulsante mientras escucha
+ *  - Mute solo cuando ttsEnabled === true
+ *  - Enter envía, Shift+Enter salto de línea
+ *  - Tope de 2000 caracteres
  */
 export default function Composer({
   value,
@@ -72,6 +78,8 @@ export default function Composer({
   showHint = true,
   autoFocus = false,
   compact = false,
+  liveTranscript = '',
+  micUnsupported = false,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [focused, setFocused] = useState(false)
@@ -100,30 +108,6 @@ export default function Composer({
   const canSend = !!value.trim() && !disabled
   const charsNearMax = value.length > maxLength - 100
 
-  // Reusable subtle icon button styles for LEFT-row buttons (34×34 ghost).
-  const ghostBtnBase: React.CSSProperties = {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    background: 'transparent',
-    border: 'none',
-    cursor: 'pointer',
-    color: 'var(--ink-500)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    transition: 'all var(--dur-fast) var(--ease-out)',
-  }
-
-  function ghostHoverEnter(e: React.MouseEvent<HTMLButtonElement>) {
-    e.currentTarget.style.background = 'var(--ink-100)'
-    e.currentTarget.style.color = 'var(--ink-800)'
-  }
-  function ghostHoverLeave(e: React.MouseEvent<HTMLButtonElement>) {
-    e.currentTarget.style.background = 'transparent'
-    e.currentTarget.style.color = 'var(--ink-500)'
-  }
-
   // Compact mode: single-row card (textarea + send), used by the landing
   // chat where mic/mute/hint aren't shown anyway. The textarea grows
   // vertically when the user wraps; the send button stays anchored
@@ -133,7 +117,7 @@ export default function Composer({
       <div style={{ width: '100%' }}>
         <div
           style={{
-            background: '#fff',
+            background: 'var(--white)',
             border: `1px solid ${focused ? 'var(--mabel-300)' : 'var(--ink-200)'}`,
             borderRadius: 20,
             boxShadow: focused ? 'var(--ring-mabel), var(--shadow-sm)' : 'var(--shadow-sm)',
@@ -162,7 +146,7 @@ export default function Composer({
               outline: 'none',
               resize: 'none',
               fontFamily: 'var(--font-sans)',
-              fontSize: 15,
+              fontSize: 'var(--text-md)',
               lineHeight: 1.55,
               color: 'var(--ink-900)',
               background: 'transparent',
@@ -223,7 +207,7 @@ export default function Composer({
     <div style={{ width: '100%' }}>
       <div
         style={{
-          background: '#fff',
+          background: 'var(--white)',
           border: `1px solid ${focused ? 'var(--mabel-300)' : 'var(--ink-200)'}`,
           borderRadius: 20,
           boxShadow: focused ? 'var(--ring-mabel), var(--shadow-sm)' : 'var(--shadow-sm)',
@@ -249,7 +233,7 @@ export default function Composer({
             outline: 'none',
             resize: 'none',
             fontFamily: 'var(--font-sans)',
-            fontSize: 15,
+            fontSize: 'var(--text-md)',
             lineHeight: 1.5,
             color: 'var(--ink-900)',
             background: 'transparent',
@@ -258,62 +242,48 @@ export default function Composer({
           }}
         />
 
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginTop: 6,
-          }}
-        >
-          {/* LEFT — Mic (ASR), Mute (TTS).
-              File attachments removed: not supported by the platform. */}
-          <div style={{ display: 'flex', gap: 4 }}>
-            {/* Mic (ASR) — pulsing red border when recording (PRESERVED) */}
+        {isRecording && liveTranscript && (
+          <div className="composer-live" aria-live="polite">
+            <span className="composer-live__label">Escuchando</span>
+            <em>{liveTranscript}</em>
+          </div>
+        )}
+
+        <div className="composer-row">
+          {/* IZQUIERDA — dictado, voz de Mabel, panel del avatar. */}
+          <div className="composer-group">
             {showMic && (
               <button
                 type="button"
                 onClick={() => onMicToggle?.()}
-                disabled={disabled || isProcessingAudio}
-                title={isRecording ? 'Terminar y enviar' : 'Hablar con Mabel'}
+                disabled={disabled || isProcessingAudio || micUnsupported}
+                title={
+                  micUnsupported
+                    ? 'Tu navegador no admite dictado; usa Chrome, Edge o Safari'
+                    : isRecording
+                      ? 'Terminar y enviar'
+                      : 'Hablar con Mabel'
+                }
                 aria-label={isRecording ? 'Terminar y enviar' : 'Hablar con Mabel'}
                 aria-pressed={isRecording}
-                className={isRecording ? 'animate-pulse' : ''}
-                style={{
-                  minWidth: 104,
-                  height: 36,
-                  padding: '0 14px',
-                  borderRadius: 999,
-                  // Convención del proyecto: borde rojo #DC2626 pulsante al grabar
-                  border: isRecording ? '2px solid #DC2626' : '2px solid transparent',
-                  background: isRecording ? '#991B1B' : 'var(--mabel-600)',
-                  color: '#fff',
-                  cursor: disabled || isProcessingAudio ? 'not-allowed' : 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 7,
-                  fontSize: 12.5,
-                  fontWeight: 700,
-                  boxShadow: '0 4px 12px rgba(185, 28, 28, 0.22)',
-                  opacity: disabled ? 0.55 : 1,
-                }}
+                className={`composer-pill composer-pill--primary${
+                  isRecording ? ' composer-pill--recording animate-pulse' : ''
+                }`}
               >
                 {isProcessingAudio ? (
                   <>
                     <Loader2 size={16} className="animate-spin" />
-                    Procesando
+                    <span className="composer-label">Procesando</span>
                   </>
                 ) : (
                   <>
                     <Mic size={16} />
-                    {isRecording ? 'Enviar voz' : 'Hablar'}
+                    <span className="composer-label">{isRecording ? 'Enviar voz' : 'Hablar'}</span>
                   </>
                 )}
               </button>
             )}
 
-            {/* Mute (TTS) — only when TTS enabled */}
             {showMute && (
               <button
                 type="button"
@@ -321,96 +291,46 @@ export default function Composer({
                 title={isMuted ? 'Activar voz de Mabel' : 'Silenciar voz de Mabel'}
                 aria-label={isMuted ? 'Activar voz de Mabel' : 'Silenciar voz de Mabel'}
                 aria-pressed={isMuted}
-                style={{
-                  height: 36,
-                  padding: '0 12px',
-                  borderRadius: 999,
-                  border: '1px solid var(--ink-200)',
-                  background: isMuted ? 'var(--ink-100)' : '#fff',
-                  color: isMuted ? 'var(--ink-500)' : 'var(--mabel-700)',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
+                className={`composer-pill${isMuted ? ' composer-pill--muted' : ''}`}
               >
                 {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-
-                {isMuted ? 'Voz silenciada' : 'Voz activa'}
+                <span className="composer-label">{isMuted ? 'Voz silenciada' : 'Voz activa'}</span>
               </button>
             )}
+
             {onAvatarToggle && (
               <button
                 type="button"
                 onClick={onAvatarToggle}
-                title={avatarVisible ? 'Ocultar avatar' : 'Mostrar avatar'}
-                aria-label={avatarVisible ? 'Ocultar avatar' : 'Mostrar avatar'}
-                style={{
-                  height: 36,
-                  padding: '0 12px',
-                  borderRadius: 999,
-                  border: '1px solid var(--ink-200)',
-                  background: '#fff',
-                  color: 'var(--ink-700)',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  fontSize: 12,
-                  fontWeight: 600,
-                }}
+                title={avatarVisible ? 'Ocultar el panel de Mabel' : 'Mostrar el panel de Mabel'}
+                aria-label={
+                  avatarVisible ? 'Ocultar el panel de Mabel' : 'Mostrar el panel de Mabel'
+                }
+                aria-pressed={avatarVisible}
+                className="composer-pill"
               >
                 {avatarVisible ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
-
-                {avatarVisible ? 'Ocultar Mabel' : 'Mostrar Mabel'}
+                <span className="composer-label">
+                  {avatarVisible ? 'Ocultar Mabel' : 'Mostrar Mabel'}
+                </span>
               </button>
             )}
           </div>
 
-          {/* RIGHT — hint + circular Send */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {/* DERECHA — pista de teclado + enviar */}
+          <div className="composer-group composer-group--end">
             {showHint && (
-              <span
-                style={{
-                  fontSize: 11,
-                  color: 'var(--ink-400)',
-                  fontWeight: 500,
-                  whiteSpace: 'nowrap',
-                }}
-                className="hidden sm:inline"
-              >
-                <span style={{ fontFamily: 'var(--font-sans)' }}>⏎</span> para enviar
+              <span className="composer-hint">
+                <span>⏎</span> para enviar
               </span>
             )}
-
             <button
               type="button"
               onClick={onSend}
               disabled={!canSend}
               aria-label="Enviar mensaje"
               title="Enviar"
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 999,
-                background: canSend ? 'var(--mabel-600)' : 'var(--ink-200)',
-                color: '#fff',
-                border: 'none',
-                cursor: canSend ? 'pointer' : 'not-allowed',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transition: 'background var(--dur-fast) var(--ease-out)',
-                flexShrink: 0,
-              }}
-              onMouseEnter={(e) => {
-                if (canSend) e.currentTarget.style.background = 'var(--mabel-700)'
-              }}
-              onMouseLeave={(e) => {
-                if (canSend) e.currentTarget.style.background = 'var(--mabel-600)'
-              }}
+              className="composer-send"
             >
               <ArrowRight size={16} strokeWidth={2.25} />
             </button>
