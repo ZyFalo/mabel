@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
-import { ArrowDown, Copy, Flag, MoreVertical, Lock, Mic } from 'lucide-react'
+import { ArrowDown, Check, Copy, Flag, MoreVertical, Lock, Mic } from 'lucide-react'
 import CheckinContextPopover from '../components/chat/CheckinContextPopover'
 import HeartRating from '../components/chat/HeartRating'
 import UmbAvatar from '../components/ui/UmbAvatar'
@@ -527,11 +527,26 @@ export default function Chat() {
     setReportMessageId(null)
   }
 
-  async function handleCopy(content: string) {
+  // Copiar confirma en el propio botón, no con un aviso flotante. El toast
+  // aparecía en la esquina opuesta a donde estaba mirando el estudiante y,
+  // al copiar varias veces, se apilaba tapando la conversación entera.
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+    },
+    [],
+  )
+
+  async function handleCopy(messageId: string, content: string) {
     try {
       await navigator.clipboard.writeText(content)
-      addToast({ type: 'success', message: 'Mensaje copiado' })
+      setCopiedId(messageId)
+      if (copiedTimer.current) clearTimeout(copiedTimer.current)
+      copiedTimer.current = setTimeout(() => setCopiedId(null), 1600)
     } catch {
+      // El fallo sí merece aviso: no deja rastro visible en el botón.
       addToast({ type: 'error', message: 'No se pudo copiar' })
     }
   }
@@ -996,11 +1011,17 @@ export default function Chat() {
                                 <button
                                   type="button"
                                   className="chat-icon-btn"
-                                  onClick={() => handleCopy(msg.content)}
-                                  title="Copiar"
-                                  aria-label="Copiar mensaje"
+                                  onClick={() => handleCopy(msg.id, msg.content)}
+                                  title={copiedId === msg.id ? 'Copiado' : 'Copiar'}
+                                  aria-label={
+                                    copiedId === msg.id ? 'Mensaje copiado' : 'Copiar mensaje'
+                                  }
                                 >
-                                  <Copy size={13} />
+                                  {copiedId === msg.id ? (
+                                    <Check size={13} style={{ color: 'var(--success-600)' }} />
+                                  ) : (
+                                    <Copy size={13} />
+                                  )}
                                 </button>
                                 {!isReported && (
                                   <button
