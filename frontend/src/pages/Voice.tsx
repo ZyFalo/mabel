@@ -249,6 +249,16 @@ export default function Voice() {
   // El mismo corte que usa el CSS para pasar a dos columnas.
   const anchoDeDosColumnas = useMediaQuery('(min-width: 900px)')
 
+  // El modo voz ocupa exactamente el alto disponible: aquí no se navega
+  // hacia abajo, se conversa. El <main> del layout es `overflow-y: auto`,
+  // así que en cuanto el contenido no cabía asomaba la barra de scroll de
+  // la PÁGINA —gris del sistema, pegada al sidebar— además de la de la
+  // conversación. La clase se retira al salir para no afectar al chat.
+  useEffect(() => {
+    document.body.classList.add('modo-voz')
+    return () => document.body.classList.remove('modo-voz')
+  }, [])
+
   // El scroll de la transcripción lo conduce quien lo posee, no la burbuja:
   // dentro del hijo había que localizar el contenedor con `closest`, y
   // cualquier cambio de estructura lo rompía en silencio.

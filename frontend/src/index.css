@@ -605,6 +605,44 @@ textarea {
    compuesta y enmascarada, en lugar de diez veces. Dos sombras: una amplia
    que la separa del fondo y otra corta que le da peso. */
 
+/* En el modo voz la pantalla es fija: no se navega hacia abajo, se
+   conversa. Sin esto asomaba la barra de scroll de la página junto al
+   sidebar en cuanto el contenido no cabía por poco. */
+body.modo-voz main {
+  overflow: hidden;
+}
+
+/* Barra de scroll coherente con el papel. La del sistema es gris azulado
+   y se ve como un cuerpo extraño sobre la paleta cálida; aquí y allá
+   aparece alguna (listados largos del admin, por ejemplo). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-300) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--ink-300);
+  border-radius: var(--r-full);
+  /* El borde transparente adelgaza el pulgar sin estrechar el carril, que
+     es lo que mantiene cómoda el área de agarre. */
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-400);
+  background-clip: padding-box;
+}
+
 /* ── Modo voz: disposición ────────────────────────────────────
    Apilado por defecto (móvil): Mabel, la conversación y los controles.
 
