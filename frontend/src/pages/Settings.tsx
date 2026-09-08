@@ -865,7 +865,7 @@ function VozSection({
     <section>
       <SectionHeader
         title="Voz"
-        desc="Decide si quieres oir a Mabel y como prefieres interactuar."
+        desc="Decide si quieres oír a Mabel y cómo prefieres interactuar."
       />
 
       {/* Master: voice_enabled */}
@@ -937,7 +937,7 @@ function VozSection({
           checked={voiceEnabled && subtitles}
           onChange={setSubtitles}
           label="Resaltar palabras mientras Mabel habla"
-          hint="En cualquier mensaje que se reproduzca por voz, resalta en su burbuja la palabra que está pronunciando ahora mismo — útil para seguir el ritmo y para baja audicion."
+          hint="En cualquier mensaje que se reproduzca por voz, resalta en su burbuja la palabra que está pronunciando ahora mismo — útil para seguir el ritmo y para baja audición."
           disabled={!voiceEnabled}
         />
       </div>

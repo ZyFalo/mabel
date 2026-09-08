@@ -37,11 +37,16 @@
 }
 
 /* ── Ojos ── */
+/* La mirada va en `translate`, no dentro de `transform`: así se compone
+   con los `scaleY`/`translateY` que cada estado aplica en `transform` sin
+   pisarlos. Las variables las escribe el componente desde rAF. */
 .layered-mabel__eye {
   transition:
     opacity 120ms ease,
-    transform 250ms ease;
+    transform 250ms ease,
+    translate 220ms ease-out;
   transform-origin: 50% 30%;
+  translate: var(--eye-x, 0px) var(--eye-y, 0px);
 }
 
 .layered-mabel__eye--closed {
@@ -49,8 +54,13 @@
 }
 
 /* ── Cejas ── */
+/* Acompañan la mirada a media amplitud: moverlas igual que los ojos da un
+   efecto de máscara rígida. */
 .layered-mabel__brow {
-  transition: transform 400ms ease;
+  transition:
+    transform 400ms ease,
+    translate 260ms ease-out;
+  translate: calc(var(--eye-x, 0px) * 0.5) calc(var(--eye-y, 0px) * 0.5);
 }
 
 .layered-mabel__brow--left {
@@ -64,6 +74,7 @@
 /* ── Boca ── */
 .layered-mabel__mouth {
   transition: opacity 80ms ease;
+  translate: calc(var(--eye-x, 0px) * 0.25) calc(var(--eye-y, 0px) * 0.25);
 }
 
 /* ── Estado: escuchando ── */

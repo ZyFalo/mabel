@@ -390,7 +390,7 @@ export default function Onboarding() {
                   lineHeight: 1.55,
                 }}
               >
-                Decide si quieres oir a Mabel y como prefieres interactuar.
+                Decide si quieres oír a Mabel y cómo prefieres interactuar.
               </p>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -513,7 +513,7 @@ export default function Onboarding() {
                   <div style={{ flex: 1 }}>
                     <OptionLabel
                       title="Resaltar palabras mientras Mabel habla"
-                      hint="En cualquier mensaje de Mabel que se reproduzca por voz, resalta en su burbuja la palabra que está pronunciando ahora mismo — útil para seguir el ritmo y para baja audicion."
+                      hint="En cualquier mensaje de Mabel que se reproduzca por voz, resalta en su burbuja la palabra que está pronunciando ahora mismo — útil para seguir el ritmo y para baja audición."
                     />
                     <p
                       style={{

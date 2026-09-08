@@ -16,7 +16,7 @@ import ReportModal from '../components/chat/ReportModal'
 import Composer from '../components/chat/Composer'
 import Markdown from '../components/ui/Markdown'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
-import useTts from '../hooks/useTts'
+import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
 import useMediaQuery from '../hooks/useMediaQuery'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
@@ -182,7 +182,12 @@ export default function Chat() {
   // Capa 1 — texto progresivo "Mabel está pensando…" → "despertando…"
   // según los segundos transcurridos desde que arrancó el streaming.
   const streamingElapsed = useElapsedSeconds(isStreaming)
-  const { currentWordIndex, startSubtitles, stopSubtitles } = useSubtitles()
+  const { currentWordIndex, startSubtitles, syncWord, finishSubtitles, stopSubtitles } =
+    useSubtitles()
+  // Avanza una unidad por palabra pronunciada. Mueve la boca del avatar al
+  // ritmo real del habla; a ~3 palabras/s el coste de re-render es menor
+  // que el del streaming SSE, que ya redibuja por cada chunk.
+  const [wordTick, setWordTick] = useState(0)
 
   /**
    * Auto-play TTS + subtitles for the latest assistant message, respecting
@@ -207,11 +212,29 @@ export default function Chat() {
       return Promise.resolve()
     }
 
-    return playTts(lastMsg.content, ttsVoice).then((durationMs) => {
-      if (durationMs > 0 && subtitlesEnabled) {
-        setSubtitleMessageId(lastMsg.id)
-        startSubtitles(lastMsg.content, durationMs)
-      }
+    // Los subtítulos arrancan ANTES de hablar y siguen a la voz palabra a
+    // palabra vía `onboundary`. Antes se lanzaban en el `.then()`, es decir
+    // cuando `playTts` ya había resuelto: se reproducían enteros en
+    // silencio, después de que Mabel se hubiera callado.
+    const withSubtitles = subtitlesEnabled
+    if (withSubtitles) {
+      setSubtitleMessageId(lastMsg.id)
+      startSubtitles(lastMsg.content, sanitizeForTts(lastMsg.content))
+    }
+
+    // El callback va siempre: aunque los subtítulos estén desactivados, el
+    // lip-sync del avatar depende de esta misma señal.
+    const onSpokenWord = (spokenIndex: number) => {
+      setWordTick((tick) => tick + 1)
+      if (withSubtitles) syncWord(spokenIndex)
+    }
+
+    return playTts(lastMsg.content, ttsVoice, onSpokenWord).then((durationMs) => {
+      if (!withSubtitles) return
+      // Si no llegó a sonar (voz no disponible, cancelada), no dejamos el
+      // resaltado colgado a medias.
+      if (durationMs > 0) finishSubtitles()
+      else stopSubtitles()
     })
   }
 
@@ -1139,7 +1162,7 @@ export default function Chat() {
               }}
             >
               <ReactiveRings state={avatarState} />
-              <LayeredMabelAvatar state={avatarState} />
+              <LayeredMabelAvatar state={avatarState} wordTick={wordTick} followPointer />
             </div>
 
             <div

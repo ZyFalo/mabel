@@ -34,7 +34,7 @@ const SPANISH_ABBREVIATIONS = [
 const ABBR_RE = new RegExp(`\\b(${SPANISH_ABBREVIATIONS.join('|')})\\.`, 'gi')
 
 /** Limpia el texto para que el TTS no lea markdown ni emojis literal. */
-function sanitizeForTts(text: string): string {
+export function sanitizeForTts(text: string): string {
   return (
     text
       .replace(/\*\*([^*]+)\*\*/g, '$1')
@@ -93,7 +93,19 @@ function splitText(text: string): string[] {
     .filter(Boolean)
 }
 
-type ChunkResult = { ms: number; interrupted: boolean }
+type ChunkResult = { ms: number; interrupted: boolean; words: number }
+
+/** Cuántas palabras completas hay antes de `upto` en `text`. */
+function wordsBefore(text: string, upto: number): number {
+  return (text.slice(0, upto).match(/\S+/g) || []).length
+}
+
+/**
+ * Se invoca cada vez que la voz empieza una palabra, con su índice dentro
+ * del texto **saneado** (el que realmente se pronuncia, sin markdown ni
+ * emojis). Lo alimenta `SpeechSynthesisUtterance.onboundary`.
+ */
+export type OnWordCallback = (spokenWordIndex: number) => void
 
 export default function useTts() {
   const [isMuted, setIsMuted] = useState(() => localStorage.getItem(MUTE_KEY) === 'true')
@@ -114,10 +126,17 @@ export default function useTts() {
   }, [])
 
   const speakChunk = useCallback(
-    (text: string, voice: SpeechSynthesisVoice | null, gen: number): Promise<ChunkResult> =>
+    (
+      text: string,
+      voice: SpeechSynthesisVoice | null,
+      gen: number,
+      wordOffset: number,
+      onWord?: OnWordCallback,
+    ): Promise<ChunkResult> =>
       new Promise((resolve) => {
+        const words = (text.match(/\S+/g) || []).length
         if (generationRef.current !== gen || mutedRef.current) {
-          resolve({ ms: 0, interrupted: true })
+          resolve({ ms: 0, interrupted: true, words })
           return
         }
 
@@ -132,10 +151,21 @@ export default function useTts() {
         utterance.onstart = () => {
           startedAt = performance.now()
         }
+        // Posición real de la voz, palabra a palabra. No todos los motores
+        // lo emiten (las voces remotas de Chrome a menudo callan), así que
+        // quien lo consume debe seguir funcionando sin un solo evento.
+        if (onWord) {
+          utterance.onboundary = (event) => {
+            if (event.name && event.name !== 'word') return
+            if (generationRef.current !== gen) return
+            onWord(wordOffset + wordsBefore(text, event.charIndex))
+          }
+        }
         utterance.onend = () => {
           resolve({
             ms: startedAt ? Math.round(performance.now() - startedAt) : 0,
             interrupted: generationRef.current !== gen,
+            words,
           })
         }
         utterance.onerror = (event) => {
@@ -145,7 +175,7 @@ export default function useTts() {
           if (!['canceled', 'interrupted'].includes(event.error)) {
             console.error('[useTts] SpeechSynthesis:', event.error)
           }
-          resolve({ ms: 0, interrupted: true })
+          resolve({ ms: 0, interrupted: true, words })
         }
 
         window.speechSynthesis.speak(utterance)
@@ -155,10 +185,15 @@ export default function useTts() {
 
   /**
    * Reproduce `text` por frases. Retorna los milisegundos de habla
-   * medidos con performance.now() (aproximación que usa useSubtitles).
+   * medidos con performance.now().
+   *
+   * `onWord` recibe el índice de cada palabra en el momento en que la voz
+   * la pronuncia, para sincronizar subtítulos y lip-sync con el audio real
+   * en lugar de estimarlos. Ojo: los índices son del texto **saneado**,
+   * que puede tener menos palabras que el original (markdown, emojis).
    */
   const playTts = useCallback(
-    async (text: string, voice?: string): Promise<number> => {
+    async (text: string, voice?: string, onWord?: OnWordCallback): Promise<number> => {
       if (mutedRef.current) return 0
 
       if (!('speechSynthesis' in window)) {
@@ -176,11 +211,21 @@ export default function useTts() {
       setIsSpeaking(true)
 
       let duration = 0
+      // El texto se pronuncia por frases, pero los índices de palabra que
+      // recibe quien escucha son globales: se acumulan entre frases.
+      let wordOffset = 0
       try {
         for (const chunk of splitText(cleanedText)) {
           if (generationRef.current !== gen || mutedRef.current) break
-          const { ms, interrupted } = await speakChunk(chunk, selectedVoice, gen)
+          const { ms, interrupted, words } = await speakChunk(
+            chunk,
+            selectedVoice,
+            gen,
+            wordOffset,
+            onWord,
+          )
           duration += ms
+          wordOffset += words
           if (interrupted) break
         }
       } finally {
