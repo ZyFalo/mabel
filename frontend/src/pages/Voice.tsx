@@ -22,7 +22,8 @@ import { useChatStore } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
-import useTts from '../hooks/useTts'
+import useTts, { sanitizeForTts } from '../hooks/useTts'
+import useSubtitles from '../hooks/useSubtitles'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
 import { streamingStatusText } from '../utils/streamingStatus'
@@ -43,7 +44,15 @@ export default function Voice() {
   const sendMessage = useChatStore((s) => s.sendMessage)
   const currentSession = useChatStore((s) => s.currentSession)
 
-  const { playTts, stopTts, isMuted, toggleMute } = useTts()
+  const { playTts, beginStream, pushStream, endStream, stopTts, isMuted, toggleMute } = useTts()
+  const {
+    currentWordIndex,
+    startSubtitles,
+    extendSubtitles,
+    syncWord,
+    finishSubtitles,
+    stopSubtitles,
+  } = useSubtitles()
   // Pre-warm Mabel-Gemma4 + polling 30s — vital en voice porque el
   // cold start sentado mirando un avatar inerte es peor UX que en
   // chat texto. El polling alimenta el chip de estado en el header.
@@ -199,6 +208,48 @@ export default function Voice() {
     if (isStreaming) setState('thinking')
   }, [isStreaming])
 
+  // ── Hablar mientras el modelo escribe ────────────────────────────
+  // Antes se esperaba a que el SSE terminara para emitir la primera
+  // palabra: con una respuesta de cuatro frases y ocho segundos de
+  // generación, el estudiante escuchaba ocho segundos de silencio. Ahora
+  // cada frase cerrada sale en cuanto está lista, y la espera percibida
+  // pasa a ser la de la PRIMERA frase.
+  const liveStreamRef = useRef<{ active: boolean; text: string }>({ active: false, text: '' })
+  // A qué mensaje pertenece el resaltado activo, para no pintarlo sobre
+  // uno viejo cuando el hilo crece.
+  const [subtitleFor, setSubtitleFor] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!isStreaming || isMuted || !streamingText) return
+    const live = liveStreamRef.current
+    if (!live.active) {
+      live.active = true
+      beginStream(undefined, (spokenIndex) => {
+        setState('speaking')
+        syncWord(spokenIndex)
+      })
+      // Los subtítulos se alinean contra el texto que va llegando; cada
+      // `pushStream` los reajusta con lo acumulado hasta ese momento.
+      startSubtitles(streamingText, sanitizeForTts(streamingText))
+      setSubtitleFor('streaming')
+    } else {
+      // El texto crece mientras se lee: se reajusta el mapa sin mover la
+      // palabra activa.
+      extendSubtitles(streamingText, sanitizeForTts(streamingText))
+    }
+    live.text = streamingText
+    pushStream(streamingText)
+  }, [
+    isStreaming,
+    streamingText,
+    isMuted,
+    beginStream,
+    pushStream,
+    syncWord,
+    startSubtitles,
+    extendSubtitles,
+  ])
+
   // TTS solo para respuestas generadas en este modo (no narrar historial).
   const ttsHandledRef = useRef<Set<string>>(new Set())
   const initialMessagesMarkedRef = useRef(false)
@@ -219,11 +270,54 @@ export default function Voice() {
     if (last.id.startsWith('temp-')) return
     if (ttsHandledRef.current.has(last.id)) return
     ttsHandledRef.current.add(last.id)
+
+    // Si ya veníamos hablando en directo, solo hay que cerrar la emisión
+    // con el texto definitivo: la mayor parte ya sonó. Volver a lanzar
+    // `playTts` aquí repetiría la respuesta entera.
+    const live = liveStreamRef.current
+    if (live.active) {
+      live.active = false
+      setState('speaking')
+      setSubtitleFor(last.id)
+      // Ya se venía leyendo: solo se reajusta contra el texto definitivo.
+      extendSubtitles(last.content, sanitizeForTts(last.content))
+      endStream(last.content)
+        .then(() => {
+          finishSubtitles()
+          setState('idle')
+        })
+        .catch(() => {
+          stopSubtitles()
+          setState('idle')
+        })
+      return
+    }
+
     setState('speaking')
-    playTts(last.content)
-      .then(() => setState('idle'))
-      .catch(() => setState('idle'))
-  }, [messages, isStreaming, isMuted, playTts])
+    setSubtitleFor(last.id)
+    startSubtitles(last.content, sanitizeForTts(last.content))
+    playTts(last.content, undefined, syncWord)
+      .then((ms) => {
+        if (ms > 0) finishSubtitles()
+        else stopSubtitles()
+        setState('idle')
+      })
+      .catch(() => {
+        stopSubtitles()
+        setState('idle')
+      })
+  }, [
+    messages,
+    isStreaming,
+    isMuted,
+    playTts,
+    endStream,
+    startSubtitles,
+    finishSubtitles,
+    stopSubtitles,
+    extendSubtitles,
+    syncWord,
+  ])
 
   // Errores del mic → estado error.
   useEffect(() => {
@@ -646,6 +740,11 @@ export default function Voice() {
               role={m.role}
               text={m.text}
               fading={i === 0 && arr.length > 1}
+              highlightIndex={
+                m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
+                  ? currentWordIndex
+                  : -1
+              }
             />
           ))}
         </div>
@@ -739,10 +838,15 @@ interface VoiceBubbleProps {
   role: string
   text: string
   fading?: boolean
+  /** Palabra que Mabel pronuncia ahora mismo; -1 = sin resaltado. */
+  highlightIndex?: number
 }
 
-function VoiceBubble({ role, text, fading }: VoiceBubbleProps) {
+function VoiceBubble({ role, text, fading, highlightIndex = -1 }: VoiceBubbleProps) {
   const isUser = role === 'user'
+  // Resaltado palabra a palabra: solo se parte el texto cuando de verdad
+  // hay una palabra activa, para no llenar el DOM de spans en cada burbuja.
+  const words = highlightIndex >= 0 ? text.split(/(\s+)/) : null
   return (
     <div
       style={{
@@ -768,7 +872,26 @@ function VoiceBubble({ role, text, fading }: VoiceBubbleProps) {
           textAlign: 'left',
         }}
       >
-        {text}
+        {words
+          ? words.map((chunk, i) =>
+              /^\s+$/.test(chunk) ? (
+                chunk
+              ) : (
+                <span
+                  key={i}
+                  style={{
+                    // `words` conserva los separadores para no perder los
+                    // espacios, así que el índice de palabra va de dos en dos.
+                    background: i / 2 === highlightIndex ? 'var(--mabel-100)' : 'transparent',
+                    borderRadius: 4,
+                    transition: 'background-color 120ms ease',
+                  }}
+                >
+                  {chunk}
+                </span>
+              ),
+            )
+          : text}
       </div>
     </div>
   )

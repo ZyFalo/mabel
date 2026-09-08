@@ -125,6 +125,20 @@ export default function useSubtitles() {
     [clearTimers],
   )
 
+  /**
+   * Recalcula la alineación sin tocar la palabra activa. Necesario cuando
+   * el texto sigue creciendo mientras Mabel ya lo está leyendo: si se
+   * volviera a llamar a `startSubtitles`, el resaltado saltaría al inicio
+   * en mitad de la frase.
+   */
+  const extendSubtitles = useCallback((originalText: string, spokenText?: string) => {
+    const originalWords = originalText.split(/\s+/).filter(Boolean)
+    if (originalWords.length === 0) return
+    wordCountRef.current = originalWords.length
+    const spokenWords = (spokenText ?? originalText).split(/\s+/).filter(Boolean)
+    alignmentRef.current = alignSpokenToOriginal(originalWords, spokenWords)
+  }, [])
+
   /** Posición real de la voz. `spokenIndex` es índice del texto saneado. */
   const syncWord = useCallback((spokenIndex: number) => {
     hasRealTimingRef.current = true
@@ -145,5 +159,12 @@ export default function useSubtitles() {
     }, TAIL_MS)
   }, [clearTimers])
 
-  return { currentWordIndex, startSubtitles, syncWord, finishSubtitles, stopSubtitles }
+  return {
+    currentWordIndex,
+    startSubtitles,
+    extendSubtitles,
+    syncWord,
+    finishSubtitles,
+    stopSubtitles,
+  }
 }

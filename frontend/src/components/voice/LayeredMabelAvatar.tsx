@@ -48,19 +48,19 @@ const STATE_LABEL: Record<AvatarState, string> = {
 
 // Los visemas abiertos primero; el último es la boca en reposo.
 //
-// BocaU.svg queda FUERA a propósito: el export la vectorizó como un único
-// path de 1,8 MB con un solo relleno plano (#E7E7E7), sin las sombras que
-// dan volumen a las demás, así que en pantalla se ve lavada —casi
-// transparente— y rompe la secuencia. Además pesaba el 78 % de todas las
-// bocas juntas. Volverá al ciclo cuando se re-exporte desde el diseño.
+// BocaU.svg se regeneró el 2026-09-08: el export original era un único path
+// de 1,8 MB con un relleno plano (#E7E7E7) que en pantalla resultaba
+// invisible. La actual deriva de BocaO por transformación, así que conserva
+// el sombreado del resto. Sustituir cuando llegue el re-export del equipo.
 const MOUTHS = [
   `${BASE}/Boca/BocaA.svg`,
   `${BASE}/Boca/BocaE.svg`,
   `${BASE}/Boca/BocaI.svg`,
   `${BASE}/Boca/BocaO.svg`,
+  `${BASE}/Boca/BocaU.svg`,
   `${BASE}/Boca/boca.svg`,
 ]
-const OPEN_MOUTHS = 4
+const OPEN_MOUTHS = 5
 const RESTING_MOUTH = MOUTHS.length - 1
 /** Sin otra palabra en este tiempo, la frase acabó: la boca se cierra. */
 const MOUTH_CLOSE_MS = 360

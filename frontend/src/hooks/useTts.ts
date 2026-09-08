@@ -119,9 +119,30 @@ export default function useTts() {
   // mientras la respuesta nueva aún suena.
   const generationRef = useRef(0)
 
+  // ── Emisión por partes ────────────────────────────────────────────
+  // Estado de una respuesta que se va hablando mientras el modelo aún la
+  // escribe. `cursor` marca hasta dónde del texto acumulado ya se encoló,
+  // y `wordOffset` mantiene los índices de palabra continuos entre trozos
+  // para que subtítulos y lip-sync no se reinicien en cada frase.
+  const streamRef = useRef<{
+    gen: number
+    voice: SpeechSynthesisVoice | null
+    onWord?: OnWordCallback
+    cursor: number
+    wordOffset: number
+    queue: string[]
+    draining: boolean
+    closed: boolean
+    ms: number
+    done?: () => void
+  } | null>(null)
+
   const stopTts = useCallback(() => {
     generationRef.current += 1
     window.speechSynthesis?.cancel()
+    // Una emisión en curso queda huérfana: se desbloquea a quien espere.
+    streamRef.current?.done?.()
+    streamRef.current = null
     setIsSpeaking(false)
   }, [])
 
@@ -181,6 +202,107 @@ export default function useTts() {
         window.speechSynthesis.speak(utterance)
       }),
     [],
+  )
+
+  /** Vacía la cola hablando en orden. Solo hay un consumidor a la vez. */
+  const drain = useCallback(async () => {
+    const stream = streamRef.current
+    if (!stream || stream.draining) return
+    stream.draining = true
+    try {
+      while (streamRef.current === stream && generationRef.current === stream.gen) {
+        const next = stream.queue.shift()
+        if (next === undefined) {
+          // Sin nada que decir: si el modelo ya terminó, cerramos; si no,
+          // esperamos a que llegue más texto.
+          if (stream.closed) break
+          stream.draining = false
+          return
+        }
+        const { ms, interrupted, words } = await speakChunk(
+          next,
+          stream.voice,
+          stream.gen,
+          stream.wordOffset,
+          stream.onWord,
+        )
+        stream.ms += ms
+        stream.wordOffset += words
+        if (interrupted) break
+      }
+    } finally {
+      stream.draining = false
+      if (streamRef.current === stream) {
+        if (generationRef.current === stream.gen) setIsSpeaking(false)
+        stream.done?.()
+        if (stream.closed) streamRef.current = null
+      }
+    }
+  }, [speakChunk])
+
+  /**
+   * Abre una emisión que se irá hablando a trozos mientras el modelo
+   * escribe. Sin esto había que esperar a la respuesta COMPLETA para
+   * emitir la primera palabra: con cuatro frases y ocho segundos de
+   * generación, el estudiante escuchaba ocho segundos de silencio.
+   */
+  const beginStream = useCallback((voice?: string, onWord?: OnWordCallback) => {
+    if (mutedRef.current || !('speechSynthesis' in window)) return
+    const gen = ++generationRef.current
+    window.speechSynthesis.cancel()
+    streamRef.current = {
+      gen,
+      voice: getSpanishVoice(voice),
+      onWord,
+      cursor: 0,
+      wordOffset: 0,
+      queue: [],
+      draining: false,
+      closed: false,
+      ms: 0,
+    }
+    setIsSpeaking(true)
+  }, [])
+
+  /**
+   * Recibe el texto acumulado hasta ahora. Solo se encola lo que ya forma
+   * frases cerradas: hablar a mitad de frase suena entrecortado y además
+   * el texto parcial puede tener markdown sin cerrar.
+   */
+  const pushStream = useCallback(
+    (accumulatedText: string) => {
+      const stream = streamRef.current
+      if (!stream || stream.closed || generationRef.current !== stream.gen) return
+
+      const pending = accumulatedText.slice(stream.cursor)
+      const complete = pending.match(/^[\s\S]*[.!?…](?=\s|$)/)
+      if (!complete) return
+
+      stream.cursor += complete[0].length
+      const cleaned = sanitizeForTts(complete[0])
+      if (cleaned) stream.queue.push(...splitText(cleaned))
+      void drain()
+    },
+    [drain],
+  )
+
+  /** Cierra la emisión: habla la cola y lo que quedara sin puntuación. */
+  const endStream = useCallback(
+    (accumulatedText: string): Promise<number> => {
+      const stream = streamRef.current
+      if (!stream || generationRef.current !== stream.gen) return Promise.resolve(0)
+
+      const rest = sanitizeForTts(accumulatedText.slice(stream.cursor))
+      if (rest) stream.queue.push(...splitText(rest))
+      stream.cursor = accumulatedText.length
+      stream.closed = true
+
+      return new Promise<number>((resolve) => {
+        stream.done = () => resolve(stream.ms)
+        void drain()
+      })
+    },
+    [drain],
   )
 
   /**
@@ -254,5 +376,14 @@ export default function useTts() {
 
   useEffect(() => stopTts, [stopTts])
 
-  return { playTts, stopTts, isMuted, isSpeaking, toggleMute }
+  return {
+    playTts,
+    beginStream,
+    pushStream,
+    endStream,
+    stopTts,
+    isMuted,
+    isSpeaking,
+    toggleMute,
+  }
 }
