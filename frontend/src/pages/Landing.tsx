@@ -140,7 +140,7 @@ export default function Landing() {
               fontSize: 11,
               textTransform: 'uppercase',
               letterSpacing: '0.08em',
-              color: 'var(--ink-400)',
+              color: 'var(--ink-500)',
               marginBottom: 12,
               fontWeight: 600,
             }}
@@ -203,7 +203,7 @@ export default function Landing() {
           style={{
             marginTop: 24,
             fontSize: 11,
-            color: 'var(--ink-400)',
+            color: 'var(--ink-500)',
             textAlign: 'center',
           }}
         >
