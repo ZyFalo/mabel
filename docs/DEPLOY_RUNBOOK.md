@@ -300,7 +300,7 @@ Solo **una** variable:
 
 Railway dispara el `startCommand` **dos veces distintas**:
 
-1. **Una vez por cada deploy** (cuando hay push a `main` o cambio en config). Es by-design de Railway, no un bug. La idempotencia del UPDATE (`payload ? 'message_id'`) hace que sea seguro.
+1. **Una vez por cada deploy** (cuando hay push a `master` —la rama por defecto desde el 2026-09-08, antes `main`— o cambio en config). Es by-design de Railway, no un bug. La idempotencia del UPDATE (`payload ? 'message_id'`) hace que sea seguro.
 2. **Cada vez que dispara el `cronSchedule`** (`0 3 * * *` UTC).
 
 `restartPolicyType = "NEVER"` significa que **si el job falla** (DB down, query inválida), Railway **no** reintenta. La próxima ranura del cron lo intentará de nuevo. Esto es intencional: si reiniciara `ALWAYS` o `ON_FAILURE`, el container loopearía fuera de horario y dispararía costos de compute.

@@ -9,7 +9,9 @@ This file provides guidance to Claude Code (claude.ai/code) and any other AI con
 
 **Mabel-IA** is an AI-powered virtual assistant for mental health psychoeducational support for students at Universidad Manuela Beltrán (UMB), Bogotá, Colombia. Thesis project (Ingeniería de Software, 2026). Quasi-experimental study (pretest-posttest, 30 students).
 
-**Current phase**: Fases 1-8 implemented and merged to `main` (pilotable + admin panel + retention cron). Fases 9 (avatar 3D) and 10 (testing/deployment polish) pending. See `docs/FASES_IMPLEMENTACION.md`.
+**Current phase**: Fases 1-8 implemented and merged to `master` (pilotable + admin panel + retention cron). Fases 9 (avatar 3D) and 10 (testing/deployment polish) pending. See `docs/FASES_IMPLEMENTACION.md`.
+
+**Branches** (renamed 2026-09-08): `master` is the default branch — it replaced `main`, which was deleted from the remote. `release/testing` for validation, `feat/*` for development. Any Railway service or clone still pointing at `main` must be repointed.
 
 **Hosting**: hybrid Railway + Modal.com (NOT 100% local as earlier drafts said).
 - Backend (FastAPI), Frontend (built SPA), Postgres → Railway (container PaaS).
