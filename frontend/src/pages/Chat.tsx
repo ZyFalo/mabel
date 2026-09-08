@@ -542,16 +542,49 @@ export default function Chat() {
   const endedLabel = currentSession?.ended_at
     ? ` el ${new Date(currentSession.ended_at).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}`
     : ''
+  // Etapas de la espera, con los mismos cortes que `streamingStatusText`:
+  // cara y texto tienen que contar lo mismo mientras el modelo despierta.
+  const thinkingStage =
+    streamingElapsed < 3 ? 0 : streamingElapsed < 10 ? 1 : streamingElapsed < 25 ? 2 : 3
+
+  // El estudiante acaba de decir algo que disparó los guardrails. Mabel se
+  // queda preocupada un rato: la crisis no se despacha en el instante en que
+  // se cierra el panel, y volver de golpe a la cara neutra suena a que no
+  // pasó nada. `riskDetected` se limpia al cerrar el panel, así que lo
+  // sostenemos aparte.
+  const [recentRisk, setRecentRisk] = useState(false)
+  useEffect(() => {
+    if (!riskDetected) return
+    setRecentRisk(true)
+    const timer = window.setTimeout(() => setRecentRisk(false), 12000)
+    return () => window.clearTimeout(timer)
+  }, [riskDetected])
+
+  // Si el check-in de la sesión reporta ánimo bajo o mucho estrés, el reposo
+  // de Mabel no es neutro sino sereno. Es la única expresión del avatar que
+  // depende de lo que el estudiante contó de sí mismo.
+  const checkin = currentSession?.checkin_payload as
+    | { mood?: number | null; stress?: number | null }
+    | null
+    | undefined
+  const studentIsStruggling =
+    (typeof checkin?.mood === 'number' && checkin.mood <= 2) ||
+    (typeof checkin?.stress === 'number' && checkin.stress >= 3)
+
   //estado visual del avatar
   const avatarState: AvatarState = isRecording
     ? 'listening'
     : isSpeaking
       ? 'speaking'
-      : isStreaming || awaitingFirstResponse || isProcessingAudio
-        ? 'thinking'
-        : speechRecognitionError
-          ? 'error'
-          : 'idle'
+      : recentRisk
+        ? 'worried'
+        : isStreaming || awaitingFirstResponse || isProcessingAudio
+          ? 'thinking'
+          : speechRecognitionError
+            ? 'error'
+            : studentIsStruggling
+              ? 'calm'
+              : 'idle'
 
   const avatarStatusLabel: Record<AvatarState, string> = {
     // En una conversación ya cerrada Mabel no está esperando nada: decir que
@@ -562,9 +595,11 @@ export default function Chat() {
     thinking: 'Mabel está pensando…',
     speaking: 'Mabel está hablando…',
     error: 'Ocurrió un problema',
-    surprised: 'Mabel está sorprendida',
-    calm: 'Mabel está tranquila',
-    worried: 'Mabel está preocupada',
+    surprised: 'Mabel está contenta de verte',
+    // Estas dos etiquetas hablan al estudiante, no describen al avatar:
+    // aparecen justo cuando lo que necesita es sentirse acompañado.
+    calm: 'Mabel está aquí, sin prisa',
+    worried: 'Mabel está aquí contigo',
   }
 
   return (
@@ -1162,7 +1197,12 @@ export default function Chat() {
               }}
             >
               <ReactiveRings state={avatarState} />
-              <LayeredMabelAvatar state={avatarState} wordTick={wordTick} followPointer />
+              <LayeredMabelAvatar
+                state={avatarState}
+                wordTick={wordTick}
+                followPointer
+                thinkingStage={thinkingStage}
+              />
             </div>
 
             <div

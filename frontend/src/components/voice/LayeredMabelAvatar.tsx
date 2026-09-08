@@ -22,6 +22,14 @@ interface Props {
   wordTick?: number
   /** Los ojos siguen al puntero. Solo tiene sentido a tamaño grande. */
   followPointer?: boolean
+  /**
+   * Cuánto lleva Mabel pensando, en etapas (0-3), alineadas con los cortes
+   * de `streamingStatusText`. La espera del arranque en frío puede llegar a
+   * 90 s: sin esto Mabel sostiene la misma cara todo el rato y parece
+   * colgada. Con las etapas levanta la mirada, junta las cejas y parpadea
+   * más, que es lo que hace alguien que lleva un rato pensando.
+   */
+  thinkingStage?: number
 }
 
 const BASE = '/avatar/capasAvatar'
@@ -64,7 +72,12 @@ function prefersReducedMotion() {
   )
 }
 
-export default function LayeredMabelAvatar({ state, wordTick, followPointer = false }: Props) {
+export default function LayeredMabelAvatar({
+  state,
+  wordTick,
+  followPointer = false,
+  thinkingStage = 0,
+}: Props) {
   const [blinking, setBlinking] = useState(false)
   const [mouthIndex, setMouthIndex] = useState(RESTING_MOUTH)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -83,12 +96,19 @@ export default function LayeredMabelAvatar({ state, wordTick, followPointer = fa
   }, [])
 
   // ── Parpadeo automático ───────────────────────────────
+  // `thinkingStage` entra en las dependencias a propósito: al subir de
+  // etapa se reprograma el ciclo con el ritmo nuevo.
   useEffect(() => {
     if (prefersReducedMotion()) return
     let blinkTimer: number
     let reopenTimer: number
 
-    const scheduleBlink = (delay = 2500 + Math.random() * 3000) => {
+    // Pensar mucho rato acelera el parpadeo; es de los gestos que más
+    // delatan que alguien sigue ahí y no se ha quedado congelado.
+    const base = state === 'thinking' && thinkingStage >= 2 ? 1200 : 2500
+    const spread = state === 'thinking' && thinkingStage >= 2 ? 1400 : 3000
+
+    const scheduleBlink = (delay = base + Math.random() * spread) => {
       blinkTimer = window.setTimeout(() => {
         setBlinking(true)
         reopenTimer = window.setTimeout(() => {
@@ -105,7 +125,7 @@ export default function LayeredMabelAvatar({ state, wordTick, followPointer = fa
       window.clearTimeout(blinkTimer)
       window.clearTimeout(reopenTimer)
     }
-  }, [])
+  }, [state, thinkingStage])
 
   // ── Lip sync ──────────────────────────────────────────
   // Con señal de palabra la boca la marca la voz; sin ella, ciclo fijo.
@@ -182,6 +202,7 @@ export default function LayeredMabelAvatar({ state, wordTick, followPointer = fa
     <div
       ref={rootRef}
       className={`layered-mabel layered-mabel--${state}`}
+      data-thinking-stage={state === 'thinking' ? Math.min(thinkingStage, 3) : undefined}
       role="img"
       aria-label={`Avatar de Mabel, ${STATE_LABEL[state]}`}
     >

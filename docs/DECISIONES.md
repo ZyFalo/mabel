@@ -272,6 +272,21 @@ Estas decisiones se tomaron durante implementación (2026-05) pero la página No
 - **Copy y contraste** (commits `3a5a2d9`, `51b75c3`): la verificación visual de la landing destapó texto sin tildes que P0 no había cubierto (landing, panel de crisis, modales de cuenta, Settings, sidebar y tres pantallas de admin — 32 correcciones) y dos textos a 11 px en `--ink-400`, contra la propia regla de contraste de esta decisión.
 - **Estado**: 🟢 implementada en `feat/avatar`. Verificación estática completa (tsc, eslint, build) y `code-review` high aprobado con hallazgos resueltos. Pendiente: recorrido visual en Chrome de las pantallas autenticadas (requiere sesión iniciada) y prueba responsive a 390 px con el device toolbar.
 
+### D-26 — El avatar sigue a la voz y al momento de la conversación
+
+- **Fecha**: 2026-09-08
+- **Commit/PR**: rama `release/testing` (`b7da3aa` capa 1, capa 2 a continuación)
+- **Propuesto por**: PO («la integración del modelo de Mabel con el chat podría ser más dinámica, integrada y elegante, no tan simple»)
+- **Diagnóstico**: el avatar reaccionaba al *canal* (si hay audio sonando), no al *contenido*. Tres expresiones —`calm`, `worried`, `surprised`— estaban dibujadas y con CSS propio, y **ninguna vista las disparaba**. La boca ciclaba a intervalo fijo de 130 ms sin relación con la voz. Y `Chat.tsx` llamaba a `startSubtitles` dentro del `.then()` de `playTts`, que resuelve *cuando la voz termina*: los subtítulos se reproducían enteros en silencio, después de que Mabel se hubiera callado.
+- **Decisión**: la fuente de verdad del ritmo pasa a ser `SpeechSynthesisUtterance.onboundary`, que avisa de cada palabra en el instante en que se pronuncia.
+  - **Capa 1**: `playTts` acepta `onWord` y propaga índices globales entre frases; `useSubtitles` se reescribe a modo push (la estimación por longitud queda como red para motores que no emiten `onboundary`) y alinea el texto pronunciado —saneado— contra el visible; la boca avanza por palabra real y vuelve al reposo tras 360 ms sin señal, respetando las pausas; micro-mirada que sigue al puntero vía variables CSS escritas desde `requestAnimationFrame`, sin re-render; parpadeo doble ocasional.
+  - **Capa 2**: la espera del arranque en frío se cuenta por etapas con los mismos cortes que `streamingStatusText` (3 s, 10 s, 25 s) — la mirada sube hasta −4 px, las cejas pasan de 4° a 8° y el parpadeo se acelera, de modo que cara y texto cuentan lo mismo durante los hasta 90 s. Se conectan dos de las tres expresiones muertas: `worried` cuando los guardrails detectan riesgo (sostenida 12 s tras cerrarse el panel, porque volver de golpe a la cara neutra sugiere que no pasó nada) y `calm` cuando el check-in reporta ánimo ≤ 2 o estrés ≥ 3 — la única expresión que depende de lo que el estudiante contó de sí mismo. Sus etiquetas hablan al estudiante («Mabel está aquí contigo») en vez de describir al avatar.
+- **`BocaU.svg` retirada del ciclo**: el export la dejó como un único path de 1,8 MB con un solo relleno plano (`#E7E7E7`), sin las sombras que dan volumen a las demás, así que se veía lavada. La precarga baja de 2,4 MB a 614 KB. Vuelve cuando el equipo la re-exporte (solicitado el 2026-09-08).
+- **Pendiente**: `surprised` sigue sin disparador. No se conectó al saludo porque `speaking` tiene prioridad y el gesto no llegaría a verse; queda a decisión del PO.
+- **Fuera de alcance**: Fase 9 (avatar 3D + visemas). Se descartó para antes del piloto: semanas de trabajo, modelo y pipeline nuevos y más peso de descarga, frente a un 2D por capas que da más presencia por hora invertida.
+- **Verificación**: medido en Chrome con voces locales de macOS — 24 eventos `boundary` por respuesta, 13 palabras distintas resaltadas mientras la voz suena (antes 0) y cero resaltado después de callarse (antes, todo).
+- **Estado**: 🟢 implementada en `release/testing`.
+
 ## 4. Workflow agreements
 
 Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se trabaja. Detalle completo en `MEMORY.md`.
@@ -289,7 +304,7 @@ Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se 
 ## Cómo añadir una decisión nueva
 
 1. Verifica que no esté ya documentada (busca palabras clave en este archivo).
-2. Asigna el siguiente número D-XX (al 2026-09-07: D-26 es el siguiente disponible).
+2. Asigna el siguiente número D-XX (al 2026-09-08: D-27 es el siguiente disponible).
 3. Crea la entrada con el formato: **Fecha**, **Commit/PR**, **Propuesto por**, **Decisión**, **Motivación**, **Impacto** (archivos), **Estado**.
 4. Si la decisión deroga o modifica una previa, marca la previa como "🟠 superseded by D-XX".
 5. Actualiza `MEMORY.md` si la decisión cambia un workflow.

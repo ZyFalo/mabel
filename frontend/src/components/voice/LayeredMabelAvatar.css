@@ -46,7 +46,7 @@
     transform 250ms ease,
     translate 220ms ease-out;
   transform-origin: 50% 30%;
-  translate: var(--eye-x, 0px) var(--eye-y, 0px);
+  translate: var(--eye-x, 0px) calc(var(--eye-y, 0px) + var(--gaze-y, 0px));
 }
 
 .layered-mabel__eye--closed {
@@ -60,7 +60,7 @@
   transition:
     transform 400ms ease,
     translate 260ms ease-out;
-  translate: calc(var(--eye-x, 0px) * 0.5) calc(var(--eye-y, 0px) * 0.5);
+  translate: calc(var(--eye-x, 0px) * 0.5) calc(var(--eye-y, 0px) * 0.5 + var(--gaze-y, 0px) * 0.7);
 }
 
 .layered-mabel__brow--left {
@@ -179,4 +179,47 @@
   50% {
     transform: translateY(-6px);
   }
+}
+
+/* ── Espera larga: Mabel piensa por etapas ──────────────────
+   El arranque en frío del modelo puede tardar hasta 90 s. Sostener la
+   misma expresión todo ese rato la hace parecer congelada, así que la
+   mirada sube y las cejas se juntan a medida que pasa el tiempo. Los
+   cortes coinciden con los de `streamingStatusText` (3 s, 10 s, 25 s)
+   para que cara y texto cuenten lo mismo.
+
+   La mirada va en `--gaze-y`, que se SUMA a la del puntero en lugar de
+   sustituirla. */
+.layered-mabel--thinking[data-thinking-stage='1'] {
+  --gaze-y: -1.5px;
+}
+
+.layered-mabel--thinking[data-thinking-stage='2'] {
+  --gaze-y: -3px;
+}
+
+.layered-mabel--thinking[data-thinking-stage='2'] .layered-mabel__brow--left {
+  transform: translateY(-0.6%) rotate(-2deg);
+}
+
+.layered-mabel--thinking[data-thinking-stage='2'] .layered-mabel__brow--right {
+  transform: translateY(-0.6%) rotate(6deg);
+}
+
+/* Etapa 3: «despertando del descanso». La respiración se alarga —cuesta
+   arrancar— y las cejas quedan claramente asimétricas. */
+.layered-mabel--thinking[data-thinking-stage='3'] {
+  --gaze-y: -4px;
+}
+
+.layered-mabel--thinking[data-thinking-stage='3'] .layered-mabel__bata {
+  animation-duration: 6s;
+}
+
+.layered-mabel--thinking[data-thinking-stage='3'] .layered-mabel__brow--left {
+  transform: translateY(-0.9%) rotate(-4deg);
+}
+
+.layered-mabel--thinking[data-thinking-stage='3'] .layered-mabel__brow--right {
+  transform: translateY(-0.4%) rotate(8deg);
 }
