@@ -1,0 +1,42 @@
+/* MabelPortrait — retrato circular de Mabel recortado de las capas SVG.
+   El «stage» reproduce el lienzo completo del avatar (912×1173) escalado y
+   desplazado para que la cabeza llene el círculo. Los valores se ajustan
+   con dos variables para poder afinar el encuadre sin tocar el componente. */
+.mabel-portrait {
+  --portrait-scale: 1.9; /* ancho del lienzo relativo al círculo (afinado en Chrome) */
+  --portrait-shift: 1%; /* desplazamiento vertical del lienzo */
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--ink-100);
+  /* Anillo fino en reposo: papel con un trazo de tinta. */
+  box-shadow: 0 0 0 1.5px var(--mabel-200);
+  isolation: isolate;
+}
+
+.mabel-portrait__stage {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: calc(100% * var(--portrait-scale));
+  aspect-ratio: 912 / 1173;
+  transform: translate(-50%, var(--portrait-shift));
+}
+
+.mabel-portrait__stage img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Mientras Mabel habla, el anillo respira en rojo UMB (keyframe
+   `portrait-halo` en index.css, bajo prefers-reduced-motion). */
+.mabel-portrait--speaking {
+  animation: portrait-halo 1.8s ease-in-out infinite;
+}

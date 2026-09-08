@@ -1,0 +1,205 @@
+/* Chat — clases compartidas del hilo. Sacan del inline los patrones que se
+   repetían (burbuja asistente ×2, botón-icono ×2, hover por JS) y dan lo
+   que el inline no puede: :focus-visible y media queries de hover.
+   Tokens: ver index.css. */
+
+.chat-thread {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+/* ── Burbujas ─────────────────────────────────────────────── */
+.chat-bubble {
+  padding: 11px 15px;
+  font-size: var(--text-md);
+  line-height: 1.55;
+  word-break: break-word;
+}
+.chat-bubble--user {
+  border-radius: var(--r-xl) var(--r-xl) var(--r-xs) var(--r-xl);
+  background: var(--mabel-600);
+  color: var(--white);
+  white-space: pre-wrap;
+}
+.chat-bubble--assistant {
+  border-radius: var(--r-xs) var(--r-xl) var(--r-xl) var(--r-xl);
+  background: var(--white);
+  border: 1px solid var(--ink-200); /* papel: hairline, sin sombra */
+  color: var(--ink-900);
+}
+/* Dentro de un grupo del mismo emisor, las burbujas intermedias redondean
+   parejo y se pegan más (ritmo 8 pt). */
+.chat-bubble--grouped.chat-bubble--user {
+  border-radius: var(--r-xl) var(--r-xs) var(--r-xs) var(--r-xl);
+}
+.chat-bubble--grouped.chat-bubble--assistant {
+  border-radius: var(--r-xs) var(--r-xl) var(--r-xl) var(--r-xs);
+}
+
+/* Meta bajo la burbuja: hora, «Ya reportado», acciones. */
+.chat-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding-inline: 4px;
+  min-height: 24px;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+
+/* ── Acciones (copiar / reportar) ─────────────────────────── */
+.chat-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+/* Con puntero: aparecen al pasar por el grupo o al enfocar con teclado. */
+@media (hover: hover) {
+  .chat-group:hover .chat-actions,
+  .chat-group:focus-within .chat-actions {
+    opacity: 1;
+  }
+}
+/* Sin hover (táctil): siempre visibles, discretas. */
+@media (hover: none) {
+  .chat-actions {
+    opacity: 1;
+  }
+}
+
+.chat-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-sm);
+  border: none;
+  background: transparent;
+  color: var(--ink-500);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.chat-icon-btn:hover {
+  background: var(--ink-100);
+  color: var(--ink-700);
+}
+.chat-icon-btn--danger:hover {
+  color: var(--danger-600);
+}
+.chat-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-mabel);
+}
+
+/* ── «Ir al final» ────────────────────────────────────────── */
+/* Se monta como último hijo del hilo con position: sticky; así queda
+   pegado al borde inferior del scroller mientras el usuario relee arriba. */
+.chat-scroll-anchor {
+  position: sticky;
+  bottom: 8px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 2;
+}
+.chat-scroll-bottom {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 10px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  color: var(--ink-700);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+}
+.chat-scroll-bottom:hover {
+  background: var(--ink-50);
+}
+.chat-scroll-bottom:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-mabel), var(--shadow-sm);
+}
+
+/* ── Sesión finalizada: tarjeta de solo lectura en lugar del composer ── */
+.chat-ended-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 18px;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  color: var(--ink-700);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.chat-ended-card strong {
+  color: var(--ink-900);
+  font-weight: 700;
+}
+
+/* ── Retratos en el hilo ──────────────────────────────────── */
+.chat-portrait {
+  margin-top: 2px;
+}
+.chat-landing-portrait {
+  margin-bottom: 16px;
+  box-shadow: 0 0 0 2px var(--mabel-200);
+}
+
+/* ── Píldora de estado del header ─────────────────────────── */
+.chat-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.chat-status-pill--ended {
+  color: var(--ink-700);
+  background: var(--ink-100);
+}
+.chat-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+/* CTA de la tarjeta de sesión finalizada */
+.chat-ended-cta {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--r-full);
+  background: var(--mabel-600);
+  color: var(--white);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.chat-ended-cta:hover {
+  background: var(--mabel-700);
+}
+.chat-ended-cta:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-mabel);
+}
