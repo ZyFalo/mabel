@@ -612,36 +612,21 @@ body.modo-voz main {
   overflow: hidden;
 }
 
-/* Barra de scroll coherente con el papel. La del sistema es gris azulado
-   y se ve como un cuerpo extraño sobre la paleta cálida; aquí y allá
-   aparece alguna (listados largos del admin, por ejemplo). */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ink-300) transparent;
-}
+/* Barra de scroll: se deja la nativa a propósito.
 
-*::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
+   Se intentó teñirla con la paleta y hubo que revertirlo. Chrome abandona
+   el modo overlay —el que se auto-oculta— en cuanto se toca su aspecto:
+   tanto una regla `::-webkit-scrollbar` como las propiedades estándar
+   `scrollbar-color` o `scrollbar-width` la convierten en clásica,
+   permanente y robando ancho al contenido. No hay manera de darle color
+   sin perder el auto-ocultado, así que manda el comportamiento.
 
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-*::-webkit-scrollbar-thumb {
-  background: var(--ink-300);
-  border-radius: var(--r-full);
-  /* El borde transparente adelgaza el pulgar sin estrechar el carril, que
-     es lo que mantiene cómoda el área de agarre. */
-  border: 3px solid transparent;
-  background-clip: padding-box;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background: var(--ink-400);
-  background-clip: padding-box;
-}
+   Comprobado además que si en macOS está activo «Mostrar barras de
+   desplazamiento: Siempre», la barra se ve pase lo que pase: un div de
+   prueba sin una sola regla nuestra también reservaba 15 px. Eso es del
+   sistema del usuario, no de la aplicación. Si algún día se quiere una
+   barra que aparezca solo al desplazar, hay que ocultar la nativa y
+   dibujar un indicador propio. */
 
 /* ── Modo voz: disposición ────────────────────────────────────
    Apilado por defecto (móvil): Mabel, la conversación y los controles.
@@ -735,24 +720,6 @@ body.modo-voz main {
     #000 calc(100% - var(--fade-bottom)),
     transparent 100%
   );
-  scrollbar-width: thin;
-  scrollbar-color: var(--ink-300) transparent;
-}
-
-/* WebKit no entiende `scrollbar-color`; se estiliza aparte para que la
-   barra no rompa el papel con el gris del sistema. */
-.voice-transcript::-webkit-scrollbar {
-  width: 6px;
-}
-.voice-transcript::-webkit-scrollbar-track {
-  background: transparent;
-}
-.voice-transcript::-webkit-scrollbar-thumb {
-  background: var(--ink-300);
-  border-radius: var(--r-full);
-}
-.voice-transcript::-webkit-scrollbar-thumb:hover {
-  background: var(--ink-400);
 }
 
 /* ── Profundidad de la figura de Mabel ────────────────────────
