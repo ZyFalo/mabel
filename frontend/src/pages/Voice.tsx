@@ -892,11 +892,16 @@ export default function Voice() {
             />
 
             {/* El estudiante debe poder ver y decidir si se le escucha
-              mientras Mabel habla. Se apaga solo si el navegador no
-              puede abrir un micrófono aparte. */}
+              mientras Mabel habla.
+
+              La etiqueta habla de lo que él puede hacer, no de lo que le
+              hace a Mabel: «cortarla» describía una acción brusca contra
+              ella, justo el tono contrario al de un espacio de
+              acompañamiento. Y «no te escucha» sonaba a desatención
+              cuando solo significa que hay que tocar el micrófono. */}
             <ControlButton
               icon={bargeInEnabled ? <Ear size={18} /> : <EarOff size={18} />}
-              label={bargeInEnabled ? 'Puedes cortarla' : 'No te escucha'}
+              label={bargeInEnabled ? 'Habla cuando quieras' : 'Habla al tocar'}
               onClick={toggleBargeIn}
               active={!bargeInEnabled}
             />
