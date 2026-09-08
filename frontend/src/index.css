@@ -604,6 +604,53 @@ textarea {
    contenedor, no en cada capa: se calcula una vez sobre la figura ya
    compuesta y enmascarada, en lugar de diez veces. Dos sombras: una amplia
    que la separa del fondo y otra corta que le da peso. */
+
+/* ── Transcripción del modo voz ───────────────────────────────
+   La respuesta de Mabel no cabe entera, así que hay que cortar. Con un
+   corte duro el texto parecía roto y nada indicaba que hubiera más; con
+   una máscara se disuelve en el papel por ambos extremos, que además es
+   el mismo recurso con el que la figura de Mabel se funde con el fondo.
+
+   El fundido superior es más corto que el inferior a propósito: arriba
+   solo hay que insinuar que viene texto de antes, mientras que abajo es
+   donde la lectura avanza y conviene más margen. */
+.voice-transcript {
+  --fade-top: 18px;
+  --fade-bottom: 28px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent 100%
+  );
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-300) transparent;
+}
+
+/* WebKit no entiende `scrollbar-color`; se estiliza aparte para que la
+   barra no rompa el papel con el gris del sistema. */
+.voice-transcript::-webkit-scrollbar {
+  width: 6px;
+}
+.voice-transcript::-webkit-scrollbar-track {
+  background: transparent;
+}
+.voice-transcript::-webkit-scrollbar-thumb {
+  background: var(--ink-300);
+  border-radius: var(--r-full);
+}
+.voice-transcript::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-400);
+}
+
 /* ── Profundidad de la figura de Mabel ────────────────────────
    Reutilizable: modo voz y panel lateral del chat.
 
