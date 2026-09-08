@@ -634,8 +634,8 @@ textarea {
       'controles conversacion';
     /* Aire. Con 8 px de separación y la conversación llegando al borde de
        la ventana, la interfaz se sentía apretada contra los márgenes. */
-    column-gap: 44px;
-    padding: 4px 40px 0 16px;
+    column-gap: 64px;
+    padding: 10px 64px 0 32px;
   }
 
   .voice-area-avatar {
@@ -649,7 +649,7 @@ textarea {
     max-height: none !important;
     min-height: 0 !important;
     align-self: stretch;
-    padding: 24px 4px 28px 36px;
+    padding: 28px 8px 32px 56px;
     /* Límite visual entre las dos mitades. Los extremos los difumina la
        máscara del propio contenedor, así que la línea no acaba en corte
        seco: aparece y desaparece con el texto. */

@@ -837,7 +837,7 @@ export default function Voice() {
               flexDirection: 'column',
               // Ritmo entre turnos: con 6 px las burbujas se amontonaban y
               // no se veía dónde acababa una intervención y empezaba otra.
-              gap: 16,
+              gap: 22,
             }}
           >
             {liveBubbles.map((m, i, arr) => (
