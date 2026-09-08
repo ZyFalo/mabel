@@ -3,6 +3,9 @@
   width: 100%;
   aspect-ratio: 912 / 1173;
   user-select: none;
+  /* Si el contenedor limita la altura (modo voz, donde el espacio libre
+     manda), la figura se ajusta a ella en vez de desbordarse. */
+  max-height: 100%;
 }
 
 /* Todas las capas apiladas */

@@ -580,8 +580,52 @@ textarea {
    que necesitaba el PNG legacy (más alto y angosto).
    ============================================================ */
 .voice-avatar-frame {
-  width: 300px;
-  height: 388px;
+  /* Altura acotada contra el viewport, no fija: cuando la respuesta de
+     Mabel es larga la transcripción crece y, con una altura rígida, la
+     figura se salía por arriba y quedaba bajo el header. No se usa `100%`
+     porque el contenedor flex no tiene altura propia y el porcentaje
+     colapsaría a cero. Con `aspect-ratio` el ancho se deriva solo. */
+  height: min(340px, 34vh);
+  aspect-ratio: 912 / 1173;
+  width: auto;
+  max-width: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Sin el marco que antes la recortaba, la figura acaba en un corte recto a
+   la altura del pecho. Se funde con el papel en vez de cortarse en seco.
+   Solo en modo voz: en Home y en el chat el encuadre es otro. */
+.voice-avatar-frame .layered-mabel {
+  -webkit-mask-image: linear-gradient(to bottom, #000 76%, transparent 99%);
+  mask-image: linear-gradient(to bottom, #000 76%, transparent 99%);
+}
+
+/* Profundidad. `drop-shadow` sigue la silueta del SVG —no una caja— así que
+   Mabel se despega del papel sin volver a encerrarla en un marco. Va en el
+   contenedor, no en cada capa: se calcula una vez sobre la figura ya
+   compuesta y enmascarada, en lugar de diez veces. Dos sombras: una amplia
+   que la separa del fondo y otra corta que le da peso. */
+.voice-avatar-frame .voice-avatar-figure {
+  filter: drop-shadow(0 16px 26px rgba(26, 17, 16, 0.16))
+    drop-shadow(0 3px 6px rgba(26, 17, 16, 0.1));
+}
+
+/* Separa a Mabel del papel sin encerrarla: el avatar es gris claro sobre
+   fondo claro y sin este halo se desdibuja. */
+.voice-avatar-halo {
+  position: absolute;
+  inset: -8% -12%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    rgba(255, 255, 255, 0.9) 0%,
+    rgba(255, 245, 244, 0.55) 45%,
+    transparent 72%
+  );
+  pointer-events: none;
 }
 .voice-avatar-figure {
   width: 100%;
@@ -593,15 +637,13 @@ textarea {
 
 @media (max-width: 900px) {
   .voice-avatar-frame {
-    width: 260px;
-    height: 336px;
+    height: min(300px, 31vh);
   }
 }
 
 @media (max-width: 560px) {
   .voice-avatar-frame {
-    width: 220px;
-    height: 285px;
+    height: min(260px, 28vh);
   }
 }
 

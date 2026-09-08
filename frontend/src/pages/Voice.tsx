@@ -218,6 +218,13 @@ export default function Voice() {
   // A qué mensaje pertenece el resaltado activo, para no pintarlo sobre
   // uno viejo cuando el hilo crece.
   const [subtitleFor, setSubtitleFor] = useState<string | null>(null)
+  // Mueve la boca al ritmo de las palabras que la voz va pronunciando.
+  const [wordTick, setWordTick] = useState(0)
+  // Etapas de la espera, con los mismos cortes que en el chat: mientras el
+  // modelo despierta, Mabel levanta la mirada en vez de quedarse fija.
+  // Reutiliza `thinkingElapsed`, que ya se calcula más abajo para el texto.
+  const thinkingStage = (elapsed: number) =>
+    elapsed < 3 ? 0 : elapsed < 10 ? 1 : elapsed < 25 ? 2 : 3
 
   useEffect(() => {
     if (!isStreaming || isMuted || !streamingText) return
@@ -226,6 +233,7 @@ export default function Voice() {
       live.active = true
       beginStream(undefined, (spokenIndex) => {
         setState('speaking')
+        setWordTick((tick) => tick + 1)
         syncWord(spokenIndex)
       })
       // Los subtítulos se alinean contra el texto que va llegando; cada
@@ -296,7 +304,10 @@ export default function Voice() {
     setState('speaking')
     setSubtitleFor(last.id)
     startSubtitles(last.content, sanitizeForTts(last.content))
-    playTts(last.content, undefined, syncWord)
+    playTts(last.content, undefined, (spokenIndex) => {
+      setWordTick((tick) => tick + 1)
+      syncWord(spokenIndex)
+    })
       .then((ms) => {
         if (ms > 0) finishSubtitles()
         else stopSubtitles()
@@ -488,7 +499,7 @@ export default function Voice() {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          background: 'rgba(255,255,255,0.7)',
+          background: 'rgba(255,255,255,0.72)',
           backdropFilter: 'blur(8px)',
           WebkitBackdropFilter: 'blur(8px)',
           flexShrink: 0,
@@ -516,7 +527,7 @@ export default function Voice() {
               gap: 6,
               padding: '6px 12px 6px 10px',
               borderRadius: 999,
-              background: 'rgba(255,255,255,0.92)',
+              background: 'var(--white)',
               border: '1px solid var(--ink-200)',
               fontSize: 12,
               fontWeight: 600,
@@ -575,7 +586,7 @@ export default function Voice() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           {/* Capa 4 — chip de estado LLM también visible en voice */}
-          <LlmStatusChip status={llm.status} provider={llm.provider} />
+          <LlmStatusChip status={llm.status} provider={llm.provider} compact />
           <span
             style={{
               fontSize: 12,
@@ -583,7 +594,7 @@ export default function Voice() {
               color: 'var(--ink-600)',
               padding: '5px 11px',
               borderRadius: 999,
-              background: 'rgba(255,255,255,0.85)',
+              background: 'var(--white)',
               border: '1px solid var(--ink-200)',
               fontVariantNumeric: 'tabular-nums',
               flexShrink: 0,
@@ -623,32 +634,20 @@ export default function Voice() {
           }}
         >
           <ReactiveRings state={state} />
-          <div
-            className="voice-avatar-frame"
-            style={{
-              borderRadius: 32,
-              background: 'linear-gradient(165deg, #1f1c1b 0%, #2a2624 50%, #1a1716 100%)',
-              boxShadow: 'var(--shadow-lg), inset 0 -10px 28px rgba(0,0,0,0.4)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              position: 'relative',
-              overflow: 'hidden',
-              border: '1px solid rgba(255,255,255,0.08)',
-            }}
-          >
-            <div
-              aria-hidden
-              style={{
-                position: 'absolute',
-                inset: 0,
-                background:
-                  'radial-gradient(ellipse at 50% 30%, rgba(255,255,255,0.04) 0%, transparent 60%)',
-                pointerEvents: 'none',
-              }}
-            />
+          {/* Mabel va sobre el papel, sin caja. Antes vivía dentro de un
+              marco con un gradiente casi negro (#1f1c1b→#1a1716) que la
+              dejaba pegada ENCIMA de la página en lugar de dentro de ella,
+              y era la única superficie oscura de toda la app. Ahora la
+              separa del fondo un halo cálido, como en Home. */}
+          <div className="voice-avatar-frame">
+            <div className="voice-avatar-halo" aria-hidden />
             <div className="voice-avatar-figure">
-              <LayeredMabelAvatar state={state} />
+              <LayeredMabelAvatar
+                state={state}
+                wordTick={wordTick}
+                followPointer
+                thinkingStage={thinkingStage(thinkingElapsed)}
+              />
             </div>
           </div>
         </div>
@@ -664,11 +663,11 @@ export default function Voice() {
           }}
         >
           <div
+            className="font-display"
             style={{
-              fontSize: 17,
-              fontWeight: 700,
+              fontSize: 'var(--text-lg)',
+              fontWeight: 600,
               color: 'var(--ink-900)',
-              letterSpacing: '-0.01em',
             }}
           >
             Mabel
@@ -680,7 +679,7 @@ export default function Voice() {
               gap: 7,
               padding: '5px 13px',
               borderRadius: 999,
-              background: 'rgba(255,255,255,0.92)',
+              background: 'var(--white)',
               border: '1px solid var(--ink-200)',
               fontSize: 12,
               fontWeight: 600,
@@ -768,7 +767,7 @@ export default function Voice() {
             gap: 18,
             padding: '12px 22px',
             borderRadius: 999,
-            background: 'rgba(255,255,255,0.95)',
+            background: 'var(--white)',
             border: '1px solid var(--ink-200)',
             boxShadow: 'var(--shadow-lg)',
             backdropFilter: 'blur(12px)',
@@ -857,19 +856,24 @@ function VoiceBubble({ role, text, fading, highlightIndex = -1 }: VoiceBubblePro
       }}
     >
       <div
+        // Mismo lenguaje que las burbujas del chat (D-25): radios de los
+        // tokens, `--text-md`, y la de Mabel con hairline y sin sombra —
+        // papel, no tarjeta flotante.
         style={{
           display: 'inline-block',
           maxWidth: '85%',
-          padding: '9px 14px',
-          background: isUser ? 'var(--mabel-600)' : '#fff',
-          color: isUser ? '#fff' : 'var(--ink-900)',
-          borderRadius: isUser ? '16px 16px 4px 16px' : '16px 16px 16px 4px',
-          fontSize: 13,
-          lineHeight: 1.45,
-          fontWeight: 500,
+          padding: '11px 15px',
+          background: isUser ? 'var(--mabel-600)' : 'var(--white)',
+          color: isUser ? 'var(--white)' : 'var(--ink-900)',
+          borderRadius: isUser
+            ? 'var(--r-xl) var(--r-xl) var(--r-xs) var(--r-xl)'
+            : 'var(--r-xs) var(--r-xl) var(--r-xl) var(--r-xl)',
+          fontSize: 'var(--text-md)',
+          lineHeight: 1.55,
           border: isUser ? 'none' : '1px solid var(--ink-200)',
-          boxShadow: 'var(--shadow-md)',
+          boxShadow: isUser ? 'var(--shadow-sm)' : 'none',
           textAlign: 'left',
+          whiteSpace: 'pre-wrap',
         }}
       >
         {words
