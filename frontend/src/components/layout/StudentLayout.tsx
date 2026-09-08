@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Outlet, useNavigate, useParams } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Menu } from 'lucide-react'
 import StudentSidebarV3 from './StudentSidebarV3'
 import SosPanel from '../sos/SosPanel'
@@ -32,7 +32,17 @@ function getIsMobile(): boolean {
 
 export default function StudentLayout() {
   const navigate = useNavigate()
-  const params = useParams()
+  const location = useLocation()
+
+  // `useParams()` aquí devuelve {} SIEMPRE: StudentLayout cuelga de una ruta
+  // sin `path` (<Route element={<StudentLayout />}>), así que su contexto de
+  // rutas no incluye el `:id` que matchean las hijas. Antes del rediseño el
+  // SosPanel vivía dentro de Chat y recibía el id correcto; al subirlo al
+  // layout, todo POST /safety-events quedaba con session_id: null y los
+  // eventos de riesgo perdían la traza a su sesión. Lo leemos de la URL, que
+  // además es lo correcto fuera del chat (en Home no hay sesión que atribuir,
+  // aunque el store conserve la última).
+  const sessionId = location.pathname.match(/^\/session\/([^/]+)\//)?.[1]
 
   // Sidebar open state (desktop/tablet) AND drawer visibility (mobile).
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(getDefaultSidebarOpen)
@@ -200,7 +210,6 @@ export default function StudentLayout() {
                 onToggle={closeSidebar}
                 onNewChat={handleNewChat}
                 onOpenSettings={handleOpenSettings}
-                onOpenCrisis={openCrisis}
               />
             </div>
           </>
@@ -210,10 +219,12 @@ export default function StudentLayout() {
             onToggle={toggleSidebar}
             onNewChat={handleNewChat}
             onOpenSettings={handleOpenSettings}
-            onOpenCrisis={openCrisis}
           />
         )}
-        <main className="flex-1 overflow-y-auto bg-bg-main relative flex flex-col">
+        <main
+          className="flex-1 overflow-y-auto bg-bg-main relative flex flex-col"
+          style={{ paddingBottom: 'var(--offline-banner-h, 0px)' }}
+        >
           {/* SOS access moved from the floating bottom-right FAB into each
               page's top bar (see SosButton + useOutletContext below). The
               SosPanel modal stays here because it's overlay-level. */}
@@ -223,7 +234,7 @@ export default function StudentLayout() {
       <SosPanel
         open={crisisOpen}
         trigger={crisisTrigger}
-        sessionId={params.id}
+        sessionId={sessionId}
         onClose={closeCrisis}
       />
       {/* Settings — global modal triggered by `openSettings` via Outlet

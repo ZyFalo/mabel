@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { ArrowDown, Copy, Flag, MoreVertical, Lock, Mic } from 'lucide-react'
 import CheckinContextPopover from '../components/chat/CheckinContextPopover'
@@ -34,21 +34,26 @@ function formatTime(dateStr: string) {
   })
 }
 
-async function loadReportedIds(messages: { id: string; role: string }[]): Promise<Set<string>> {
+async function loadReportedIds(
+  messages: { id: string; role: string }[],
+): Promise<{ reported: Set<string>; failed: Set<string> }> {
   const assistantMsgs = messages.filter((m) => m.role === 'assistant')
-  if (assistantMsgs.length === 0) return new Set()
+  if (assistantMsgs.length === 0) return { reported: new Set(), failed: new Set() }
 
   const results = await Promise.allSettled(
     assistantMsgs.map((m) => apiClient.get(`/messages/${m.id}/reports/check`)),
   )
 
   const reported = new Set<string>()
+  const failed = new Set<string>()
   results.forEach((result, i) => {
-    if (result.status === 'fulfilled' && result.value.data.already_reported) {
+    if (result.status === 'rejected') {
+      failed.add(assistantMsgs[i].id)
+    } else if (result.value.data.already_reported) {
       reported.add(assistantMsgs[i].id)
     }
   })
-  return reported
+  return { reported, failed }
 }
 
 // Retrato de Mabel junto a cada grupo de mensajes suyos. Una sola identidad
@@ -373,9 +378,13 @@ export default function Chat() {
     if (isLoadingMessages || messages.length === 0) return
     const pending = messages.filter((m) => !checkedReportIdsRef.current.has(m.id))
     if (pending.length === 0) return
+    // Se marcan antes para no lanzar la misma consulta dos veces, pero los
+    // que fallan se desmarcan: si no, un error de red puntual dejaba ese
+    // mensaje sin badge «Ya reportado» durante toda la sesión.
     pending.forEach((m) => checkedReportIdsRef.current.add(m.id))
-    loadReportedIds(pending).then((ids) => {
-      if (ids.size > 0) setReportedIds((prev) => new Set([...prev, ...ids]))
+    loadReportedIds(pending).then(({ reported, failed }) => {
+      failed.forEach((id) => checkedReportIdsRef.current.delete(id))
+      if (reported.size > 0) setReportedIds((prev) => new Set([...prev, ...reported]))
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoadingMessages, messages.length])
@@ -385,10 +394,26 @@ export default function Chat() {
   // píldora «Ir al final» (sticky al pie del scroller).
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [isNearBottom, setIsNearBottom] = useState(true)
+  // `scrollIntoView({behavior:'smooth'})` también dispara eventos de scroll.
+  // Durante el streaming el contenido crece más rápido que la animación, así
+  // que un evento intermedio podía medir >120 px y desactivar el seguimiento
+  // sin que el estudiante hubiera tocado nada: el resto de la respuesta se
+  // iba de pantalla. Solo un gesto real (rueda, arrastre, teclas) puede
+  // soltar el anclaje; volver al fondo siempre lo reactiva.
+  const userScrolledRef = useRef(false)
+  function markUserScrollIntent() {
+    userScrolledRef.current = true
+  }
   function handleThreadScroll() {
     const el = scrollerRef.current
     if (!el) return
-    setIsNearBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 120)
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+    if (near) {
+      userScrolledRef.current = false
+      setIsNearBottom(true)
+    } else if (userScrolledRef.current) {
+      setIsNearBottom(false)
+    }
   }
   useEffect(() => {
     if (isNearBottom) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -486,6 +511,18 @@ export default function Chat() {
     }
   }
 
+  // El retrato se dibuja una sola vez por grupo (en su primer mensaje), así
+  // que el halo de «hablando» debe colgar de ese retrato y no del último
+  // mensaje del hilo: con dos mensajes seguidos de Mabel —el saludo del
+  // check-in y su respuesta, por ejemplo— el índice del último no coincidía
+  // con ningún retrato y el halo no aparecía nunca.
+  const speakingGroupStart = useMemo(() => {
+    let i = messages.length - 1
+    if (i < 0 || messages[i].role !== 'assistant') return -1
+    while (i > 0 && messages[i - 1].role === 'assistant') i--
+    return i
+  }, [messages])
+
   const hasMessages = messages.length > 0 || !!streamingText
   const sessionTitle = currentSession?.topic_hint?.trim() || 'Conversación'
   const sessionEnded = !!currentSession?.ended_at
@@ -561,7 +598,6 @@ export default function Chat() {
               fontSize: 'var(--text-lg)',
               fontWeight: 600,
               color: 'var(--ink-900)',
-              fontFamily: 'var(--font-sans)',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
@@ -730,6 +766,9 @@ export default function Chat() {
           <div
             ref={scrollerRef}
             onScroll={handleThreadScroll}
+            onWheel={markUserScrollIntent}
+            onTouchMove={markUserScrollIntent}
+            onKeyDown={markUserScrollIntent}
             role="log"
             aria-relevant="additions"
             style={{ flex: 1, overflowY: 'auto', padding: '24px 24px 12px' }}
@@ -857,7 +896,7 @@ export default function Chat() {
                         {groupedWithPrev ? (
                           <span style={{ width: 32, flexShrink: 0 }} aria-hidden="true" />
                         ) : (
-                          <AssistantAvatar speaking={isSpeaking && idx === messages.length - 1} />
+                          <AssistantAvatar speaking={isSpeaking && idx === speakingGroupStart} />
                         )}
                         <div
                           style={{

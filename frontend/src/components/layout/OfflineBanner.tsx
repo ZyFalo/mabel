@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 /**
  * Banner persistente que aparece cuando el navegador detecta pérdida
@@ -44,10 +44,29 @@ export default function OfflineBanner() {
     }
   }, [])
 
+  // El banner es `position: fixed; bottom: 0`, así que se superpone al pie de
+  // la página — en el chat, justo sobre el disclaimer legal (Ley 1581) y el
+  // composer. Publicamos su alto real en `--offline-banner-h` para que el
+  // <main> del layout reserve ese espacio mientras está visible.
+  const bannerRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = document.documentElement
+    if (!offline) {
+      root.style.removeProperty('--offline-banner-h')
+      return
+    }
+    const el = bannerRef.current
+    if (el) root.style.setProperty('--offline-banner-h', `${el.offsetHeight}px`)
+    return () => {
+      root.style.removeProperty('--offline-banner-h')
+    }
+  }, [offline])
+
   if (!offline) return null
 
   return (
     <div
+      ref={bannerRef}
       role="status"
       aria-live="polite"
       style={{

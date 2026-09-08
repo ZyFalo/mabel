@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Heart, Phone, X } from 'lucide-react'
 import apiClient from '../../api/client'
 
@@ -36,10 +36,18 @@ const FALLBACK_NUMBERS: HotlineEntry[] = [
  */
 export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanelProps) {
   const [numbers, setNumbers] = useState<HotlineEntry[]>(FALLBACK_NUMBERS)
-  const [registered, setRegistered] = useState(false)
+  // Un evento por apertura. Antes era `useState` sin reset: bastaba con que
+  // el panel se hubiera abierto una vez para que ninguna apertura posterior
+  // se registrara. Con el panel montado una sola vez a nivel de layout eso
+  // significaba perder, por ejemplo, el `trigger:'auto'` de una crisis
+  // detectada si el estudiante ya había pulsado SOS antes en la sesión.
+  const registeredRef = useRef(false)
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      registeredRef.current = false
+      return
+    }
     apiClient
       .get('/system-config/sos')
       .then((res) => {
@@ -50,7 +58,8 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
       .catch(() => {})
 
     // PRESERVED: Register redirect_shown safety event.
-    if (!registered) {
+    if (!registeredRef.current) {
+      registeredRef.current = true
       apiClient
         .post('/safety-events', {
           event_type: 'redirect_shown',
@@ -61,9 +70,8 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
           session_id: sessionId || null,
         })
         .catch(() => {})
-      setRegistered(true)
     }
-  }, [open, trigger, sessionId, registered, numbers])
+  }, [open, trigger, sessionId, numbers])
 
   if (!open) return null
 

@@ -34,7 +34,6 @@ interface StudentSidebarV3Props {
    */
   onOpenSettings?: (tab?: SettingsTabId) => void
   /** Opens the shared CrisisOverlay hosted by StudentLayout. */
-  onOpenCrisis?: () => void
   /** When true, sidebar renders as mobile drawer (always 268px, fixed position). */
   mobileDrawer?: boolean
 }
@@ -443,7 +442,6 @@ export default function StudentSidebarV3({
   onToggle,
   onNewChat,
   onOpenSettings,
-  onOpenCrisis,
   mobileDrawer = false,
 }: StudentSidebarV3Props) {
   const navigate = useNavigate()
