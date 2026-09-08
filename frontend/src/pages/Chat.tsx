@@ -117,7 +117,7 @@ export default function Chat() {
   const subtitlesEnabled = acc?.subtitles !== false
   const ttsVoice = preferences?.tts_voice || undefined
   // Voice mode gate: master (`voice_enabled`) controla TODO, sub
-  // (`voice_mode_enabled`) controla la visibilidad del boton "Hablar"
+  // (`voice_mode_enabled`) controla la visibilidad del botón "Hablar"
   // y el acceso a la ruta /voice. Defaults a TRUE para no romper
   // usuarios pre-existentes que aun no pasaron por el nuevo onboarding.
   const voiceEnabled = acc?.voice_enabled !== false
@@ -330,7 +330,7 @@ export default function Chat() {
         } catch (err) {
           // code-review #7: mismo razonamiento que rama (a). Toast +
           // composer habilitado para que el estudiante pueda iniciar
-          // la conversacion manualmente si Mabel falló al saludar.
+          // la conversación manualmente si Mabel falló al saludar.
           console.error('[Chat] greeting failed', err)
           addToast({
             type: 'error',
@@ -448,7 +448,7 @@ export default function Chat() {
       setShowEndModal(false)
       navigate(`/session/${id}/end`)
     } catch {
-      addToast({ type: 'error', message: 'Error al finalizar sesion' })
+      addToast({ type: 'error', message: 'Error al finalizar sesión' })
     }
   }
 
@@ -514,11 +514,11 @@ export default function Chat() {
         height: '100%',
       }}
     >
-      {/* Heart rating ribbon — solo visible cuando la sesion está
+      {/* Heart rating ribbon — solo visible cuando la sesión está
           finalizada. Aparece encima del header del chat para invitar
-          a calificar la conversacion. Editable indefinidamente: el
+          a calificar la conversación. Editable indefinidamente: el
           estudiante puede ajustar su calificacion al releer la
-          sesion en cualquier momento. */}
+          sesión en cualquier momento. */}
       {sessionEnded && id && <HeartRating sessionId={id} />}
 
       {/* Session header bar */}
@@ -644,7 +644,7 @@ export default function Chat() {
             startedAt={currentSession?.started_at ?? null}
           />
 
-          {/* More menu (Finalizar sesion lives here) */}
+          {/* More menu (Finalizar sesión lives here) */}
           <div ref={moreMenuRef} style={{ position: 'relative' }}>
             <button
               type="button"
@@ -1271,7 +1271,7 @@ export default function Chat() {
       <ConfirmModal
         open={showEndModal}
         title="¿Finalizar sesión?"
-        message="Podras ver esta conversacion en tu historial."
+        message="Podrás ver esta conversación en tu historial."
         confirmLabel="Finalizar"
         onConfirm={handleEndSession}
         onCancel={() => setShowEndModal(false)}

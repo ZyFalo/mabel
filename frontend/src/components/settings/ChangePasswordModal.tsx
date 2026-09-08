@@ -51,20 +51,21 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
         current_password: currentPassword,
         new_password: newPassword,
       })
-      addToast({ type: 'success', message: 'Contrasena actualizada' })
+      addToast({ type: 'success', message: 'Contraseña actualizada' })
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
       onClose()
     } catch (err: unknown) {
-      const status = (err as { response?: { status?: number; data?: { detail?: string } } })?.response?.status
+      const status = (err as { response?: { status?: number; data?: { detail?: string } } })
+        ?.response?.status
       const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
       if (status === 401) {
-        setError('Contrasena actual incorrecta')
+        setError('Contraseña actual incorrecta')
       } else if (status === 400) {
-        setError(detail || 'Error al cambiar contrasena')
+        setError(detail || 'Error al cambiar contraseña')
       } else {
-        setError('Error al cambiar contrasena')
+        setError('Error al cambiar contraseña')
       }
     } finally {
       setSaving(false)
@@ -87,11 +88,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
         padding: 24,
       }}
     >
-      <div
-        style={{ position: 'absolute', inset: 0 }}
-        onClick={onClose}
-        aria-hidden
-      />
+      <div style={{ position: 'absolute', inset: 0 }} onClick={onClose} aria-hidden />
       <div
         className="scale-in"
         style={{
@@ -140,10 +137,10 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
             letterSpacing: '-0.015em',
           }}
         >
-          Cambiar contrasena
+          Cambiar contraseña
         </h2>
         <p style={{ fontSize: 13, color: 'var(--ink-500)', margin: '0 0 18px', lineHeight: 1.55 }}>
-          Asegurate de elegir una contrasena fuerte.
+          Asegurate de elegir una contraseña fuerte.
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -157,7 +154,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
                 marginBottom: 6,
               }}
             >
-              Contrasena actual
+              Contraseña actual
             </label>
             <Input
               value={currentPassword}
@@ -167,7 +164,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
               }}
               type="password"
               prefix={<Lock size={16} />}
-              ariaLabel="Contrasena actual"
+              ariaLabel="Contraseña actual"
             />
           </div>
           <div>
@@ -180,14 +177,14 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
                 marginBottom: 6,
               }}
             >
-              Nueva contrasena
+              Nueva contraseña
             </label>
             <Input
               value={newPassword}
               onChange={setNewPassword}
               type="password"
               prefix={<Lock size={16} />}
-              ariaLabel="Nueva contrasena"
+              ariaLabel="Nueva contraseña"
             />
             {newPassword.length > 0 && (
               <div style={{ marginTop: 8 }}>
@@ -221,15 +218,19 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
                 marginBottom: 6,
               }}
             >
-              Confirmar nueva contrasena
+              Confirmar nueva contraseña
             </label>
             <Input
               value={confirmPassword}
               onChange={setConfirmPassword}
               type="password"
               prefix={<Lock size={16} />}
-              error={confirmPassword.length > 0 && !passwordsMatch ? 'Las contrasenas no coinciden' : undefined}
-              ariaLabel="Confirmar nueva contrasena"
+              error={
+                confirmPassword.length > 0 && !passwordsMatch
+                  ? 'Las contrasenas no coinciden'
+                  : undefined
+              }
+              ariaLabel="Confirmar nueva contraseña"
             />
           </div>
         </div>
@@ -258,7 +259,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
             Cancelar
           </button>
           <PrimaryButton onClick={handleSubmit} disabled={!isValid || saving}>
-            {saving ? 'Cambiando...' : 'Cambiar contrasena'}
+            {saving ? 'Cambiando...' : 'Cambiar contraseña'}
           </PrimaryButton>
         </div>
       </div>

@@ -47,11 +47,7 @@ export default function Input({
           padding: '10px 14px',
           background: '#fff',
           border: `1px solid ${
-            error
-              ? 'var(--danger-600)'
-              : focused
-                ? 'var(--mabel-500)'
-                : 'var(--ink-200)'
+            error ? 'var(--danger-600)' : focused ? 'var(--mabel-500)' : 'var(--ink-200)'
           }`,
           borderRadius: 10,
           boxShadow: focused ? 'var(--ring-mabel)' : 'none',
@@ -93,7 +89,7 @@ export default function Input({
           <button
             onClick={() => setShown((s) => !s)}
             type="button"
-            aria-label={shown ? 'Ocultar contrasena' : 'Mostrar contrasena'}
+            aria-label={shown ? 'Ocultar contraseña' : 'Mostrar contraseña'}
             style={{
               background: 'transparent',
               border: 'none',

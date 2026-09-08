@@ -5,10 +5,10 @@ import { useToastStore } from '../../stores/toastStore'
 import { SEVERITY_LABELS, severityLong, SeverityLevel } from '../../utils/severity'
 
 const REASONS = [
-  { value: 'hallucination', label: 'Alucinacion' },
-  { value: 'harmful', label: 'Contenido danino' },
+  { value: 'hallucination', label: 'Alucinación' },
+  { value: 'harmful', label: 'Contenido dañino' },
   { value: 'privacy', label: 'Privacidad' },
-  { value: 'low_empathy', label: 'Baja empatia' },
+  { value: 'low_empathy', label: 'Baja empatía' },
   { value: 'other', label: 'Otro' },
 ] as const
 
@@ -117,7 +117,7 @@ export default function ReportModal({ messageId, onClose, onReported }: ReportMo
           Reportar mensaje
         </h2>
         <p style={{ fontSize: 13, color: 'var(--ink-500)', margin: '0 0 18px', lineHeight: 1.55 }}>
-          Ayudanos a mejorar Mabel IA.
+          Ayúdanos a mejorar Mabel IA.
         </p>
 
         {/* Reason */}

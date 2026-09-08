@@ -39,7 +39,7 @@ interface FormState {
   // Voice & experience (paso 2 — todos guardados en accessibility JSONB
   // salvo preferred_chat_mode que es columna propia)
   voice_enabled: boolean // master: permite que Mabel hable via TTS
-  voice_mode_enabled: boolean // muestra el boton "Hablar" y la ruta /voice
+  voice_mode_enabled: boolean // muestra el botón "Hablar" y la ruta /voice
   tts_enabled: boolean // autoplay TTS en el chat de texto
   subtitles: boolean // resalta palabras mientras Mabel habla
   // Campos LATENTES — no se muestran en UI hoy pero el form los
@@ -56,7 +56,7 @@ const DEFAULT_STATE: FormState = {
   checkin_enabled: true,
   // Voz: master default TRUE (voz disponible para que la persona
   // decida). Sub-toggles: voice_mode_enabled default TRUE para mostrar
-  // el boton "Hablar" (el modo voz 2D es una experiencia diferencial
+  // el botón "Hablar" (el modo voz 2D es una experiencia diferencial
   // del producto y ocultarlo por default es esconder la feature
   // principal). tts_enabled OPT-IN para no autoplay sin consentimiento
   // explicito (bug 2026-05-23). subtitles default TRUE — son ayuda
@@ -406,7 +406,7 @@ export default function Onboarding() {
                   <div style={{ flex: 1 }}>
                     <OptionLabel
                       title="Voz de Mabel"
-                      hint="Permite que Mabel responda con voz sintetizada. Si lo desactivas, todas las respuestas seran solo texto y no podras entrar al modo voz 2D."
+                      hint="Permite que Mabel responda con voz sintetizada. Si lo desactivas, todas las respuestas serán solo texto y no podrás entrar al modo voz 2D."
                     />
                     <p
                       style={{
@@ -441,7 +441,7 @@ export default function Onboarding() {
                   <div style={{ flex: 1 }}>
                     <OptionLabel
                       title="Modo voz 2D"
-                      hint="Muestra el boton 'Hablar' en la cabecera del chat para entrar al modo conversacion por voz con avatar 2D animado de Mabel."
+                      hint="Muestra el botón 'Modo voz' en la cabecera del chat para entrar al modo conversación por voz con avatar 2D animado de Mabel."
                     />
                     <p
                       style={{
@@ -451,7 +451,7 @@ export default function Onboarding() {
                         lineHeight: 1.5,
                       }}
                     >
-                      Habilita el modo conversacion con avatar animado.
+                      Habilita el modo conversación con avatar animado.
                     </p>
                   </div>
                   <Toggle
@@ -477,7 +477,7 @@ export default function Onboarding() {
                   <div style={{ flex: 1 }}>
                     <OptionLabel
                       title="Mabel lee sus respuestas en chat texto"
-                      hint="Cuando Mabel responde en el chat de texto, su mensaje se reproduce automaticamente en voz alta sin que tengas que pedirlo."
+                      hint="Cuando Mabel responde en el chat de texto, su mensaje se reproduce automáticamente en voz alta sin que tengas que pedirlo."
                     />
                     <p
                       style={{
@@ -513,7 +513,7 @@ export default function Onboarding() {
                   <div style={{ flex: 1 }}>
                     <OptionLabel
                       title="Resaltar palabras mientras Mabel habla"
-                      hint="En cualquier mensaje de Mabel que se reproduzca por voz, resalta en su burbuja la palabra que esta pronunciando ahora mismo — util para seguir el ritmo y para baja audicion."
+                      hint="En cualquier mensaje de Mabel que se reproduzca por voz, resalta en su burbuja la palabra que está pronunciando ahora mismo — útil para seguir el ritmo y para baja audicion."
                     />
                     <p
                       style={{

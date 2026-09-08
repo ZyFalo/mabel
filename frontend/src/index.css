@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap');
 @import 'tailwindcss';
 
 @theme {
@@ -33,9 +32,12 @@
   --ink-900: #1a1110; /* Headings */
   --ink-800: #29211f;
   --ink-700: #3d332f;
-  --ink-600: #4b5563; /* Body */
-  --ink-500: #6b7280;
-  --ink-400: #9ca3af; /* Placeholder */
+  /* Rampa cálida continua (antes 600/500/400 eran grises fríos de Tailwind).
+     Contraste sobre blanco: 600 ≈ 8.0:1 · 500 ≈ 5.6:1 · 400 ≈ 3.9:1 →
+     texto legible siempre ≥ 500; 400 solo placeholders y decorativo. */
+  --ink-600: #574c48; /* Body, texto legal */
+  --ink-500: #6f6461; /* Secundario, timestamps */
+  --ink-400: #8b7f7b; /* Placeholder */
   --ink-300: #c8c2bf;
   --ink-200: #e7e3e1; /* Borders */
   --ink-100: #f1ecea;
@@ -74,7 +76,8 @@
 
   /* ---------- TYPOGRAPHY ---------- */
   --font-sans: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-ui: 'Inter', system-ui, sans-serif;
+  /* Display: solo para saludo, título de sesión y el nombre «Mabel». */
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
 
   /* Type scale (1.125 ratio, optimised for readability) */
   --text-xs: 11px; /* micro labels */
@@ -316,7 +319,10 @@ textarea {
    ============================================================ */
 
 .font-display {
-  font-family: var(--font-sans);
+  font-family: var(--font-display);
+  font-variation-settings: 'SOFT' 100;
+  font-optical-sizing: auto;
+  letter-spacing: -0.01em;
 }
 
 /* ============================================================
@@ -450,70 +456,84 @@ textarea {
 }
 
 /* ============================================================
-   Voice mode — keyframes para el avatar 2D Mabel y sus rings
-   reactivos (idle/listening/thinking/speaking/error).
+   Voice mode + retrato — keyframes del avatar 2D Mabel, sus rings
+   reactivos y el halo del retrato. Viven bajo
+   prefers-reduced-motion: no-preference: si el usuario pide menos
+   movimiento, las animaciones que los referencian simplemente no corren.
    ============================================================ */
-@keyframes halo-breathe {
-  0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(1);
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes halo-breathe {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.9;
+      transform: scale(1.05);
+    }
   }
-  50% {
-    opacity: 0.9;
-    transform: scale(1.05);
+  @keyframes ring-out {
+    0% {
+      opacity: 0.7;
+      transform: scale(0.85);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.55);
+    }
   }
-}
-@keyframes ring-out {
-  0% {
-    opacity: 0.7;
-    transform: scale(0.85);
+  @keyframes bar-pulse {
+    from {
+      transform: scaleY(0.6);
+      opacity: 0.35;
+    }
+    to {
+      transform: scaleY(1.2);
+      opacity: 0.85;
+    }
   }
-  100% {
-    opacity: 0;
-    transform: scale(1.55);
+  @keyframes rotate {
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
   }
-}
-@keyframes bar-pulse {
-  from {
-    transform: scaleY(0.6);
-    opacity: 0.35;
+  @keyframes blink {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.45;
+    }
   }
-  to {
-    transform: scaleY(1.2);
-    opacity: 0.85;
+  @keyframes voice-badge-pulse {
+    0%,
+    100% {
+      transform: scale(1);
+      box-shadow:
+        0 6px 16px rgba(0, 0, 0, 0.12),
+        0 1px 3px rgba(0, 0, 0, 0.06);
+    }
+    50% {
+      transform: scale(1.08);
+      box-shadow:
+        0 8px 20px rgba(0, 0, 0, 0.18),
+        0 2px 6px rgba(0, 0, 0, 0.08);
+    }
   }
-}
-@keyframes rotate {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
-}
-@keyframes voice-badge-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    box-shadow:
-      0 6px 16px rgba(0, 0, 0, 0.12),
-      0 1px 3px rgba(0, 0, 0, 0.06);
-  }
-  50% {
-    transform: scale(1.08);
-    box-shadow:
-      0 8px 20px rgba(0, 0, 0, 0.18),
-      0 2px 6px rgba(0, 0, 0, 0.08);
+  /* Halo fino del retrato de Mabel: respira solo mientras habla. */
+  @keyframes portrait-halo {
+    0%,
+    100% {
+      box-shadow: 0 0 0 1.5px var(--mabel-300);
+    }
+    50% {
+      box-shadow: 0 0 0 2.5px var(--mabel-600);
+    }
   }
 }
 
@@ -523,7 +543,11 @@ textarea {
      La bata del avatar por capas deja de respirar; el parpadeo y el
      lip-sync son timers JS en LayeredMabelAvatar. */
   .voice-no-motion,
-  .layered-mabel__bata {
+  .layered-mabel__bata,
+  .mabel-portrait--speaking,
+  .animate-pulse,
+  .animate-bounce,
+  .animate-spin {
     animation: none !important;
   }
 }

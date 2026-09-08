@@ -4,7 +4,19 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/brand/umb-shield.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+    <!-- Tipografía: Nunito (cuerpo) + Fraunces (display, eje SOFT para un
+         serif cálido). Cargadas aquí con preconnect en vez de @import en
+         CSS para no bloquear el render en cascada. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=Fraunces:opsz,wght,SOFT@9..144,500,100;9..144,600,100&display=swap"
+    />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover"
+    />
     <!-- PWA: meta tags para color, status bar iOS y app name al instalar.
          status-bar-style="black-translucent": la app gana los píxeles
          del notch y el fondo brand rojo se extiende edge-to-edge
@@ -22,7 +34,10 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Mabel" />
-    <meta name="description" content="Mabel IA — Asistente conversacional de psicoeducación en salud mental para estudiantes de la Universidad Manuela Beltrán." />
+    <meta
+      name="description"
+      content="Mabel IA — Asistente conversacional de psicoeducación en salud mental para estudiantes de la Universidad Manuela Beltrán."
+    />
     <title>Mabel IA</title>
   </head>
   <body>

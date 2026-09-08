@@ -16,8 +16,8 @@ interface SosPanelProps {
 
 // PRESERVED: fallback hotlines when /sos endpoint fails or returns empty.
 const FALLBACK_NUMBERS: HotlineEntry[] = [
-  { name: 'Linea 106 ICBF', number: '018000112440' },
-  { name: 'Linea 141 Linea de la Vida', number: '018000113113' },
+  { name: 'Línea 106 ICBF', number: '018000112440' },
+  { name: 'Línea 141 Línea de la Vida', number: '018000113113' },
 ]
 
 /**
@@ -183,8 +183,8 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
               lineHeight: 1.55,
             }}
           >
-            Si estas pasando por un momento dificil, no estas solo/a. Hay personas
-            capacitadas listas para ayudarte ahora mismo.
+            Si estas pasando por un momento dificil, no estas solo/a. Hay personas capacitadas
+            listas para ayudarte ahora mismo.
           </p>
         </div>
 

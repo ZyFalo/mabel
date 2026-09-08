@@ -38,7 +38,7 @@ export default function StudentLayout() {
   const [isMobile, setIsMobile] = useState<boolean>(getIsMobile)
 
   // Crisis overlay state — shared between the SosFab (bottom-right) and the
-  // sidebar "Linea de crisis SOS" button. Both routes register a manual
+  // sidebar "Línea de crisis SOS" button. Both routes register a manual
   // safety_event on open (handled inside `SosPanel`).
   const [crisisOpen, setCrisisOpen] = useState(false)
   const openCrisis = useCallback(() => setCrisisOpen(true), [])
@@ -145,8 +145,8 @@ export default function StudentLayout() {
       {isMobile && !sidebarOpen && (
         <button
           onClick={toggleSidebar}
-          aria-label="Abrir menu"
-          title="Abrir menu"
+          aria-label="Abrir menú"
+          title="Abrir menú"
           className="fixed left-3 z-30 p-2 rounded-lg shadow-sm transition-opacity hover:opacity-80"
           style={{
             top: 'calc(12px + var(--safe-top))',
@@ -177,7 +177,7 @@ export default function StudentLayout() {
                 sidebarOpen ? 'translate-x-0' : '-translate-x-full'
               }`}
               role="dialog"
-              aria-label="Menu de navegacion"
+              aria-label="Menú de navegación"
               aria-hidden={!sidebarOpen}
             >
               <StudentSidebarV3
@@ -206,12 +206,7 @@ export default function StudentLayout() {
           <Outlet context={{ openCrisis, openSettings }} />
         </main>
       </div>
-      <SosPanel
-        open={crisisOpen}
-        trigger="manual"
-        sessionId={params.id}
-        onClose={closeCrisis}
-      />
+      <SosPanel open={crisisOpen} trigger="manual" sessionId={params.id} onClose={closeCrisis} />
       {/* Settings — global modal triggered by `openSettings` via Outlet
           context. Lives at the layout level so the underlying page (chat,
           home, …) stays mounted behind the backdrop. */}

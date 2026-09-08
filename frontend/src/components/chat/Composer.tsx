@@ -381,7 +381,7 @@ export default function Composer({
                 }}
                 className="hidden sm:inline"
               >
-                <span style={{ fontFamily: 'var(--font-ui)' }}>⏎</span> para enviar
+                <span style={{ fontFamily: 'var(--font-sans)' }}>⏎</span> para enviar
               </span>
             )}
 

@@ -25,7 +25,7 @@ export default function RevokeConsentModal({
     setLoading(true)
     try {
       await apiClient.patch('/consents/current', { action: 'reduce-scope' })
-      addToast({ type: 'success', message: 'Scope actualizado a uso basico' })
+      addToast({ type: 'success', message: 'Scope actualizado a uso básico' })
       onClose()
     } catch {
       addToast({ type: 'error', message: 'Error al actualizar scope' })
@@ -124,7 +124,7 @@ export default function RevokeConsentModal({
           Revocar consentimiento
         </h2>
         <p style={{ fontSize: 13, color: 'var(--ink-500)', margin: '0 0 18px', lineHeight: 1.55 }}>
-          La revocacion no implica eliminacion de cuenta ni de datos.
+          La revocacion no implica eliminación de cuenta ni de datos.
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
@@ -158,7 +158,7 @@ export default function RevokeConsentModal({
               }}
             >
               <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-900)', margin: 0 }}>
-                Reducir a uso basico
+                Reducir a uso básico
               </p>
               <p
                 style={{
@@ -199,7 +199,14 @@ export default function RevokeConsentModal({
             <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--danger-700)', margin: 0 }}>
               Revocar totalmente
             </p>
-            <p style={{ fontSize: 12.5, color: 'var(--ink-600)', margin: '4px 0 0', lineHeight: 1.5 }}>
+            <p
+              style={{
+                fontSize: 12.5,
+                color: 'var(--ink-600)',
+                margin: '4px 0 0',
+                lineHeight: 1.5,
+              }}
+            >
               Perderas acceso temporal hasta re-aceptar el consentimiento. Tus datos no se eliminan.
             </p>
           </button>

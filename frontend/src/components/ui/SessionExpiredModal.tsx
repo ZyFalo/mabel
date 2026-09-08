@@ -65,7 +65,7 @@ export default function SessionExpiredModal({ open, onLogin }: SessionExpiredMod
             letterSpacing: '-0.015em',
           }}
         >
-          Sesion expirada
+          Sesión expirada
         </h2>
         <p
           style={{
@@ -75,7 +75,7 @@ export default function SessionExpiredModal({ open, onLogin }: SessionExpiredMod
             lineHeight: 1.6,
           }}
         >
-          Tu sesion ha expirado. Por favor, inicia sesion nuevamente.
+          Tu sesión ha expirado. Por favor, inicia sesión nuevamente.
         </p>
         <button
           onClick={onLogin}

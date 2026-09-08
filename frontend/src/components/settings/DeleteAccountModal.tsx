@@ -142,7 +142,7 @@ export default function DeleteAccountModal({ open, onClose }: DeleteAccountModal
           }}
         >
           <li>Todas tus conversaciones y mensajes</li>
-          <li>Tus preferencias y configuracion</li>
+          <li>Tus preferencias y configuración</li>
           <li>Tu consentimiento y datos de cuenta</li>
           <li>Tus reportes de mensajes</li>
         </ul>

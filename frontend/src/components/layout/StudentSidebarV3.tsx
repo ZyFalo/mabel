@@ -235,7 +235,7 @@ interface SessionRowProps {
   onRequestDelete: (s: SessionItem) => void
 }
 function SessionRow({ session, active, onClick, onHide, onRequestDelete }: SessionRowProps) {
-  const title = session.topic_hint || `Sesion ${formatRelative(session.started_at)}`
+  const title = session.topic_hint || `Sesión ${formatRelative(session.started_at)}`
   const [hovered, setHovered] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
@@ -321,7 +321,8 @@ function SessionRow({ session, active, onClick, onHide, onRequestDelete }: Sessi
         >
           <Clock size={10} />
           <span style={{ whiteSpace: 'nowrap' }}>
-            {formatRelative(session.started_at)} · {formatDuration(session.started_at, session.ended_at)}
+            {formatRelative(session.started_at)} ·{' '}
+            {formatDuration(session.started_at, session.ended_at)}
           </span>
         </div>
       </button>
@@ -452,8 +453,7 @@ export default function StudentSidebarV3({
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const profileButtonRef = useRef<HTMLButtonElement | null>(null)
-  const { sessions, loadSessions, isLoadingSessions, saveHistoryEnabled } =
-    useChatStore()
+  const { sessions, loadSessions, isLoadingSessions, saveHistoryEnabled } = useChatStore()
   const preferences = usePreferencesStore((s) => s.preferences)
   const addToast = useToastStore((s) => s.addToast)
 
@@ -562,263 +562,263 @@ export default function StudentSidebarV3({
 
   return (
     <>
-    <SessionSearchModal
-      open={searchOpen}
-      onClose={() => setSearchOpen(false)}
-      sessions={sessions as SessionItem[]}
-    />
-    <aside
-      style={{
-        width: isOpen ? SIDEBAR_EXPANDED : SIDEBAR_COLLAPSED,
-        height: '100%',
-        flexShrink: 0,
-        background: 'var(--ink-50)',
-        borderRight: '1px solid var(--ink-200)',
-        display: 'flex',
-        flexDirection: 'column',
-        position: 'relative',
-        zIndex: 30,
-        transition: mobileDrawer ? undefined : `width ${COLLAPSE_DURATION}ms var(--ease-out)`,
-        fontFamily: 'var(--font-sans)',
-        // NOTE: NO overflow:hidden here. The floating collapse toggle
-        // overflows 12px to the right (right: -12px) and must remain
-        // visible. Internal overflow is handled per-section (sessions
-        // list has overflow-y auto + overflow-x hidden; labels clip via
-        // their own grid-template-columns trick).
-      }}
-    >
-      {/* Mini-banda brand SOLO en mobileDrawer: cubre el área del notch
+      <SessionSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        sessions={sessions as SessionItem[]}
+      />
+      <aside
+        style={{
+          width: isOpen ? SIDEBAR_EXPANDED : SIDEBAR_COLLAPSED,
+          height: '100%',
+          flexShrink: 0,
+          background: 'var(--ink-50)',
+          borderRight: '1px solid var(--ink-200)',
+          display: 'flex',
+          flexDirection: 'column',
+          position: 'relative',
+          zIndex: 30,
+          transition: mobileDrawer ? undefined : `width ${COLLAPSE_DURATION}ms var(--ease-out)`,
+          fontFamily: 'var(--font-sans)',
+          // NOTE: NO overflow:hidden here. The floating collapse toggle
+          // overflows 12px to the right (right: -12px) and must remain
+          // visible. Internal overflow is handled per-section (sessions
+          // list has overflow-y auto + overflow-x hidden; labels clip via
+          // their own grid-template-columns trick).
+        }}
+      >
+        {/* Mini-banda brand SOLO en mobileDrawer: cubre el área del notch
           DENTRO del sidebar para que cuando el drawer está abierto y
           tapa la mini-banda externa del StudentLayout, el status bar
           de iOS siga teniendo fondo brand red.
           Comparte la clase `.pwa-notch-band` con la banda externa —
           ambas se renderizan solo cuando `@media (display-mode:
           standalone)` (CR-C3 review 2026-05-27). */}
-      {mobileDrawer && (
-        <div
-          aria-hidden
-          className="pwa-notch-band"
-          style={{
-            height: 'var(--safe-top)',
-            background:
-              'linear-gradient(160deg, var(--mabel-700) 0%, var(--mabel-600) 60%, var(--mabel-800) 100%)',
-            flexShrink: 0,
-          }}
-        />
-      )}
-      {/* Brand header — Avatar M anchored left, label fades.
+        {mobileDrawer && (
+          <div
+            aria-hidden
+            className="pwa-notch-band"
+            style={{
+              height: 'var(--safe-top)',
+              background:
+                'linear-gradient(160deg, var(--mabel-700) 0%, var(--mabel-600) 60%, var(--mabel-800) 100%)',
+              flexShrink: 0,
+            }}
+          />
+        )}
+        {/* Brand header — Avatar M anchored left, label fades.
           En mobileDrawer NO añadimos safe-top al padding porque la
           mini-banda de arriba ya empuja el header debajo del notch. */}
-      <div
-        style={{
-          padding: isOpen ? '14px 16px' : '14px 0',
-          display: 'flex',
-          alignItems: 'center',
-          gap: isOpen ? 10 : 0,
-          justifyContent: isOpen ? 'flex-start' : 'center',
-          transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out), gap ${COLLAPSE_DURATION}ms var(--ease-out)`,
-        }}
-      >
-        <UmbAvatar size={32} />
-        <Label open={isOpen}>
-          <span
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              lineHeight: 1.1,
-              minWidth: 0,
-            }}
-          >
-            <span
-              style={{
-                fontWeight: 700,
-                fontSize: 15,
-                color: 'var(--ink-900)',
-                letterSpacing: '-0.01em',
-              }}
-            >
-              Mabel
-            </span>
-            <span
-              style={{
-                fontSize: 11,
-                color: 'var(--ink-400)',
-                fontWeight: 500,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              UMB · Bienestar
-            </span>
-          </span>
-        </Label>
-      </div>
-
-      {/* Nueva sesion — primary CTA */}
-      <div
-        style={{
-          padding: isOpen ? '0 12px' : '0 10px',
-          transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out)`,
-        }}
-      >
-        <button
-          type="button"
-          onClick={handleNewSession}
-          title={isOpen ? undefined : 'Nueva sesion'}
+        <div
           style={{
-            width: '100%',
+            padding: isOpen ? '14px 16px' : '14px 0',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
-            gap: isOpen ? 8 : 0,
-            padding: isOpen ? '10px 14px' : '10px 0',
-            background: 'var(--mabel-600)',
-            color: '#fff',
-            border: 'none',
-            borderRadius: 10,
-            fontSize: 13.5,
-            fontWeight: 600,
-            fontFamily: 'var(--font-sans)',
-            cursor: 'pointer',
-            letterSpacing: '-0.005em',
-            boxShadow: 'var(--shadow-sm)',
-            transition: `background var(--dur-fast) var(--ease-out), padding ${COLLAPSE_DURATION}ms var(--ease-out), gap ${COLLAPSE_DURATION}ms var(--ease-out)`,
+            gap: isOpen ? 10 : 0,
+            justifyContent: isOpen ? 'flex-start' : 'center',
+            transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out), gap ${COLLAPSE_DURATION}ms var(--ease-out)`,
           }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--mabel-700)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--mabel-600)')}
         >
-          <Plus size={16} strokeWidth={2.25} style={{ flexShrink: 0 }} />
-          <Label open={isOpen}>Nueva sesion</Label>
-        </button>
-      </div>
-
-      {/* Nav items */}
-      <div
-        style={{
-          padding: isOpen ? '8px 12px' : '8px 10px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 2,
-          transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out)`,
-        }}
-      >
-        <SidebarItem
-          icon={Search}
-          label="Buscar sesiones"
-          open={isOpen}
-          onClick={() => setSearchOpen(true)}
-        />
-        <SidebarItem
-          icon={MessageCircle}
-          label="Conversaciones"
-          open={isOpen}
-          active
-          onClick={() => navigate('/home')}
-        />
-      </div>
-
-      {/* Sessions list — fades and collapses height when sidebar is closed */}
-      <div
-        style={{
-          flex: 1,
-          overflowY: isOpen ? 'auto' : 'hidden',
-          overflowX: 'hidden',
-          padding: isOpen ? '0 12px 8px' : '0',
-          opacity: isOpen ? 1 : 0,
-          pointerEvents: isOpen ? 'auto' : 'none',
-          transition: `opacity ${COLLAPSE_DURATION * 0.6}ms var(--ease-out), padding ${COLLAPSE_DURATION}ms var(--ease-out)`,
-        }}
-      >
-        {!historyEnabled ? (
-          <div
-            style={{
-              padding: '18px 10px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-              alignItems: 'flex-start',
-            }}
-          >
-            <p
+          <UmbAvatar size={32} />
+          <Label open={isOpen}>
+            <span
               style={{
-                fontSize: 12.5,
-                fontWeight: 600,
-                color: 'var(--ink-900)',
-                lineHeight: 1.3,
+                display: 'flex',
+                flexDirection: 'column',
+                lineHeight: 1.1,
+                minWidth: 0,
               }}
             >
-              Historial desactivado
-            </p>
-            <p style={{ fontSize: 11.5, color: 'var(--ink-400)', lineHeight: 1.4 }}>
-              Tus conversaciones no se guardan.
-            </p>
-            <button
-              type="button"
-              onClick={handleSettings}
-              style={{
-                fontSize: 11.5,
-                fontWeight: 600,
-                color: 'var(--mabel-700)',
-                background: 'transparent',
-                border: 'none',
-                padding: 0,
-                marginTop: 2,
-                cursor: 'pointer',
-              }}
-            >
-              Activar en preferencias
-            </button>
-          </div>
-        ) : isLoadingSessions && sessions.length === 0 ? (
-          <div style={{ padding: '8px 4px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <SkeletonText />
-            <SkeletonText />
-          </div>
-        ) : groups.length === 0 ? (
-          <p
-            style={{
-              fontSize: 12,
-              color: 'var(--ink-400)',
-              padding: '12px 10px',
-            }}
-          >
-            Aun no tienes conversaciones.
-          </p>
-        ) : (
-          groups.map((group) => (
-            <div key={group.label} style={{ marginBottom: 10 }}>
-              <div
+              <span
                 style={{
-                  fontSize: 10.5,
-                  fontWeight: 600,
-                  color: 'var(--ink-400)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
-                  padding: '10px 10px 6px',
+                  fontWeight: 700,
+                  fontSize: 15,
+                  color: 'var(--ink-900)',
+                  letterSpacing: '-0.01em',
                 }}
               >
-                {group.label}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                {group.items.map((s) => (
-                  <SessionRow
-                    key={s.id}
-                    session={s}
-                    active={params.id === s.id}
-                    onClick={() => handleSessionClick(s)}
-                    onHide={handleHideSession}
-                    onRequestDelete={handleRequestDelete}
-                  />
-                ))}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+                Mabel
+              </span>
+              <span
+                style={{
+                  fontSize: 11,
+                  color: 'var(--ink-400)',
+                  fontWeight: 500,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                UMB · Bienestar
+              </span>
+            </span>
+          </Label>
+        </div>
 
-      {/* SOS access lives in each page's top bar (SosButton component) —
+        {/* Nueva sesión — primary CTA */}
+        <div
+          style={{
+            padding: isOpen ? '0 12px' : '0 10px',
+            transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out)`,
+          }}
+        >
+          <button
+            type="button"
+            onClick={handleNewSession}
+            title={isOpen ? undefined : 'Nueva sesión'}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: isOpen ? 8 : 0,
+              padding: isOpen ? '10px 14px' : '10px 0',
+              background: 'var(--mabel-600)',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 10,
+              fontSize: 13.5,
+              fontWeight: 600,
+              fontFamily: 'var(--font-sans)',
+              cursor: 'pointer',
+              letterSpacing: '-0.005em',
+              boxShadow: 'var(--shadow-sm)',
+              transition: `background var(--dur-fast) var(--ease-out), padding ${COLLAPSE_DURATION}ms var(--ease-out), gap ${COLLAPSE_DURATION}ms var(--ease-out)`,
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--mabel-700)')}
+            onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--mabel-600)')}
+          >
+            <Plus size={16} strokeWidth={2.25} style={{ flexShrink: 0 }} />
+            <Label open={isOpen}>Nueva sesión</Label>
+          </button>
+        </div>
+
+        {/* Nav items */}
+        <div
+          style={{
+            padding: isOpen ? '8px 12px' : '8px 10px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 2,
+            transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out)`,
+          }}
+        >
+          <SidebarItem
+            icon={Search}
+            label="Buscar sesiones"
+            open={isOpen}
+            onClick={() => setSearchOpen(true)}
+          />
+          <SidebarItem
+            icon={MessageCircle}
+            label="Conversaciones"
+            open={isOpen}
+            active
+            onClick={() => navigate('/home')}
+          />
+        </div>
+
+        {/* Sessions list — fades and collapses height when sidebar is closed */}
+        <div
+          style={{
+            flex: 1,
+            overflowY: isOpen ? 'auto' : 'hidden',
+            overflowX: 'hidden',
+            padding: isOpen ? '0 12px 8px' : '0',
+            opacity: isOpen ? 1 : 0,
+            pointerEvents: isOpen ? 'auto' : 'none',
+            transition: `opacity ${COLLAPSE_DURATION * 0.6}ms var(--ease-out), padding ${COLLAPSE_DURATION}ms var(--ease-out)`,
+          }}
+        >
+          {!historyEnabled ? (
+            <div
+              style={{
+                padding: '18px 10px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+                alignItems: 'flex-start',
+              }}
+            >
+              <p
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  color: 'var(--ink-900)',
+                  lineHeight: 1.3,
+                }}
+              >
+                Historial desactivado
+              </p>
+              <p style={{ fontSize: 11.5, color: 'var(--ink-400)', lineHeight: 1.4 }}>
+                Tus conversaciones no se guardan.
+              </p>
+              <button
+                type="button"
+                onClick={handleSettings}
+                style={{
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  color: 'var(--mabel-700)',
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 0,
+                  marginTop: 2,
+                  cursor: 'pointer',
+                }}
+              >
+                Activar en preferencias
+              </button>
+            </div>
+          ) : isLoadingSessions && sessions.length === 0 ? (
+            <div style={{ padding: '8px 4px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <SkeletonText />
+              <SkeletonText />
+            </div>
+          ) : groups.length === 0 ? (
+            <p
+              style={{
+                fontSize: 12,
+                color: 'var(--ink-400)',
+                padding: '12px 10px',
+              }}
+            >
+              Aun no tienes conversaciones.
+            </p>
+          ) : (
+            groups.map((group) => (
+              <div key={group.label} style={{ marginBottom: 10 }}>
+                <div
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 600,
+                    color: 'var(--ink-400)',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.06em',
+                    padding: '10px 10px 6px',
+                  }}
+                >
+                  {group.label}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {group.items.map((s) => (
+                    <SessionRow
+                      key={s.id}
+                      session={s}
+                      active={params.id === s.id}
+                      onClick={() => handleSessionClick(s)}
+                      onHide={handleHideSession}
+                      onRequestDelete={handleRequestDelete}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* SOS access lives in each page's top bar (SosButton component) —
           no longer duplicated in the sidebar. */}
 
-      {/* Profile pill footer.
+        {/* Profile pill footer.
           Decisión 2026-05-26 (revertido): NO reservar safe-area-bottom
           aquí. El usuario prefiere que el card se extienda hasta el
           borde físico inferior del drawer en lugar de tener una franja
@@ -827,133 +827,133 @@ export default function StudentSidebarV3({
           suficiente tap-target — el área del home indicator se
           superpone visualmente pero el gesto del sistema solo se
           dispara con swipe-up, no con tap simple. */}
-      <div
-        style={{
-          padding: isOpen ? '10px 12px 12px' : '10px 10px 12px',
-          borderTop: '1px solid var(--ink-200)',
-          position: 'relative',
-          transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out)`,
-        }}
-      >
-        <button
-          ref={profileButtonRef}
-          type="button"
-          onClick={() => setUserMenuOpen((v) => !v)}
-          aria-haspopup="menu"
-          aria-expanded={userMenuOpen}
-          aria-label="Abrir menu de cuenta"
-          title={isOpen ? undefined : displayName}
+        <div
           style={{
-            width: '100%',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: isOpen ? 'flex-start' : 'center',
-            gap: isOpen ? 10 : 0,
-            padding: isOpen ? '8px 10px' : '8px 0',
-            background: userMenuOpen ? 'var(--ink-100)' : 'transparent',
-            border: 'none',
-            borderRadius: 10,
-            cursor: 'pointer',
-            fontFamily: 'var(--font-sans)',
-            textAlign: 'left',
-            transition: `background var(--dur-fast) var(--ease-out), padding ${COLLAPSE_DURATION}ms var(--ease-out), gap ${COLLAPSE_DURATION}ms var(--ease-out)`,
-          }}
-          onMouseEnter={(e) => {
-            if (!userMenuOpen) e.currentTarget.style.background = 'var(--ink-100)'
-          }}
-          onMouseLeave={(e) => {
-            if (!userMenuOpen) e.currentTarget.style.background = 'transparent'
+            padding: isOpen ? '10px 12px 12px' : '10px 10px 12px',
+            borderTop: '1px solid var(--ink-200)',
+            position: 'relative',
+            transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out)`,
           }}
         >
-          <Avatar initials={initials} size={32} />
-          <Label open={isOpen}>
-            <span style={{ flex: 1, minWidth: 0, lineHeight: 1.2, display: 'block' }}>
-              <span
-                style={{
-                  display: 'block',
-                  fontSize: 12.5,
-                  fontWeight: 600,
-                  color: 'var(--ink-900)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {displayName}
+          <button
+            ref={profileButtonRef}
+            type="button"
+            onClick={() => setUserMenuOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={userMenuOpen}
+            aria-label="Abrir menú de cuenta"
+            title={isOpen ? undefined : displayName}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: isOpen ? 'flex-start' : 'center',
+              gap: isOpen ? 10 : 0,
+              padding: isOpen ? '8px 10px' : '8px 0',
+              background: userMenuOpen ? 'var(--ink-100)' : 'transparent',
+              border: 'none',
+              borderRadius: 10,
+              cursor: 'pointer',
+              fontFamily: 'var(--font-sans)',
+              textAlign: 'left',
+              transition: `background var(--dur-fast) var(--ease-out), padding ${COLLAPSE_DURATION}ms var(--ease-out), gap ${COLLAPSE_DURATION}ms var(--ease-out)`,
+            }}
+            onMouseEnter={(e) => {
+              if (!userMenuOpen) e.currentTarget.style.background = 'var(--ink-100)'
+            }}
+            onMouseLeave={(e) => {
+              if (!userMenuOpen) e.currentTarget.style.background = 'transparent'
+            }}
+          >
+            <Avatar initials={initials} size={32} />
+            <Label open={isOpen}>
+              <span style={{ flex: 1, minWidth: 0, lineHeight: 1.2, display: 'block' }}>
+                <span
+                  style={{
+                    display: 'block',
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                    color: 'var(--ink-900)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {displayName}
+                </span>
+                <span
+                  style={{
+                    display: 'block',
+                    fontSize: 11,
+                    color: 'var(--ink-400)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  {email}
+                </span>
               </span>
-              <span
-                style={{
-                  display: 'block',
-                  fontSize: 11,
-                  color: 'var(--ink-400)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {email}
-              </span>
-            </span>
-          </Label>
-          {isOpen && <ChevronUp size={14} style={{ color: 'var(--ink-400)', flexShrink: 0 }} />}
-        </button>
-        <UserMenu
-          open={userMenuOpen}
-          onClose={() => setUserMenuOpen(false)}
-          anchorRef={profileButtonRef}
-          onOpenSettings={onOpenSettings}
-        />
-      </div>
+            </Label>
+            {isOpen && <ChevronUp size={14} style={{ color: 'var(--ink-400)', flexShrink: 0 }} />}
+          </button>
+          <UserMenu
+            open={userMenuOpen}
+            onClose={() => setUserMenuOpen(false)}
+            anchorRef={profileButtonRef}
+            onOpenSettings={onOpenSettings}
+          />
+        </div>
 
-      {/* Floating collapse toggle */}
-      {!mobileDrawer && (
-        <button
-          type="button"
-          onClick={onToggle}
-          title={isOpen ? 'Colapsar' : 'Expandir'}
-          aria-label={isOpen ? 'Colapsar sidebar' : 'Expandir sidebar'}
-          style={{
-            position: 'absolute',
-            top: 18,
-            right: -12,
-            zIndex: 6,
-            width: 24,
-            height: 24,
-            borderRadius: 999,
-            background: '#fff',
-            border: '1px solid var(--ink-200)',
-            boxShadow: 'var(--shadow-sm)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--ink-500)',
-            transition: 'color var(--dur-fast) var(--ease-out)',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--mabel-600)')}
-          onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--ink-500)')}
-        >
-          {isOpen ? (
-            <ChevronLeft size={14} strokeWidth={2.25} />
-          ) : (
-            <ChevronRight size={14} strokeWidth={2.25} />
-          )}
-        </button>
-      )}
-    </aside>
-    {/* Modal de confirmación hard-delete. Vive a nivel del Fragment
+        {/* Floating collapse toggle */}
+        {!mobileDrawer && (
+          <button
+            type="button"
+            onClick={onToggle}
+            title={isOpen ? 'Colapsar' : 'Expandir'}
+            aria-label={isOpen ? 'Colapsar sidebar' : 'Expandir sidebar'}
+            style={{
+              position: 'absolute',
+              top: 18,
+              right: -12,
+              zIndex: 6,
+              width: 24,
+              height: 24,
+              borderRadius: 999,
+              background: '#fff',
+              border: '1px solid var(--ink-200)',
+              boxShadow: 'var(--shadow-sm)',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: 'var(--ink-500)',
+              transition: 'color var(--dur-fast) var(--ease-out)',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--mabel-600)')}
+            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--ink-500)')}
+          >
+            {isOpen ? (
+              <ChevronLeft size={14} strokeWidth={2.25} />
+            ) : (
+              <ChevronRight size={14} strokeWidth={2.25} />
+            )}
+          </button>
+        )}
+      </aside>
+      {/* Modal de confirmación hard-delete. Vive a nivel del Fragment
         para que no se vea afectado por el overflow/transform del
         aside (sin esto, el modal puede recortarse). */}
-    <ConfirmDeleteSessionModal
-      open={pendingDelete !== null}
-      sessionTitle={
-        pendingDelete?.topic_hint ||
-        (pendingDelete ? `Sesión ${formatRelative(pendingDelete.started_at)}` : '')
-      }
-      onCancel={() => setPendingDelete(null)}
-      onConfirm={handleConfirmDelete}
-      submitting={submittingDelete}
-    />
+      <ConfirmDeleteSessionModal
+        open={pendingDelete !== null}
+        sessionTitle={
+          pendingDelete?.topic_hint ||
+          (pendingDelete ? `Sesión ${formatRelative(pendingDelete.started_at)}` : '')
+        }
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={handleConfirmDelete}
+        submitting={submittingDelete}
+      />
     </>
   )
 }

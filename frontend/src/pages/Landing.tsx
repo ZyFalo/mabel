@@ -99,7 +99,7 @@ export default function Landing() {
             onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--mabel-700)')}
             onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--mabel-600)')}
           >
-            Iniciar sesion
+            Iniciar sesión
             <ArrowRight size={15} strokeWidth={2.25} />
           </Link>
           <Link
@@ -147,11 +147,26 @@ export default function Landing() {
           >
             Como funciona
           </p>
-          <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <ol
+            style={{
+              listStyle: 'none',
+              padding: 0,
+              margin: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
             {[
               { title: 'Registrate', desc: 'Crea tu cuenta con tu email institucional UMB.' },
-              { title: 'Acepta el consentimiento', desc: 'Revisa y acepta el consentimiento informado.' },
-              { title: 'Conversa con Mabel', desc: 'Inicia una conversacion de apoyo psicoeducativo.' },
+              {
+                title: 'Acepta el consentimiento',
+                desc: 'Revisa y acepta el consentimiento informado.',
+              },
+              {
+                title: 'Conversa con Mabel',
+                desc: 'Inicia una conversación de apoyo psicoeducativo.',
+              },
             ].map((step, i) => (
               <li key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                 <span
@@ -172,8 +187,12 @@ export default function Landing() {
                   {i + 1}
                 </span>
                 <div>
-                  <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink-900)' }}>{step.title}</div>
-                  <div style={{ fontSize: 12.5, color: 'var(--ink-500)', lineHeight: 1.55 }}>{step.desc}</div>
+                  <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--ink-900)' }}>
+                    {step.title}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--ink-500)', lineHeight: 1.55 }}>
+                    {step.desc}
+                  </div>
                 </div>
               </li>
             ))}

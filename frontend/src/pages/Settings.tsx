@@ -75,13 +75,13 @@ const SECTIONS: SectionDef[] = [
     id: 'voice',
     icon: <Volume2 size={16} />,
     title: 'Voz',
-    subtitle: 'Modo voz, TTS y subtitulos',
+    subtitle: 'Modo voz, TTS y subtítulos',
   },
   {
     id: 'account',
     icon: <User size={16} />,
     title: 'Cuenta',
-    subtitle: 'Seguridad y eliminacion',
+    subtitle: 'Seguridad y eliminación',
   },
   {
     id: 'arco',
@@ -532,7 +532,7 @@ export default function Settings({
             </div>
           </div>
           <nav
-            aria-label="Secciones de configuracion"
+            aria-label="Secciones de configuración"
             className="settings-nav-list"
             style={{
               flex: 1,
@@ -743,7 +743,7 @@ function PrivacidadSection({
         checked={checkinEnabled}
         onChange={setCheckinEnabled}
         label="Check-in emocional al inicio"
-        hint="Pregunta opcional sobre tu estado emocional cuando inicias sesion."
+        hint="Pregunta opcional sobre tu estado emocional cuando inicias sesión."
       />
 
       {/* Las cards de "Derechos ARCO" y "Consentimiento informado" se
@@ -887,10 +887,10 @@ function VozSection({
         checked={voiceEnabled}
         onChange={setVoiceEnabled}
         label="Voz de Mabel"
-        hint="Permite que Mabel responda con voz sintetizada. Si lo desactivas, todas las respuestas seran solo texto y no podras entrar al modo voz 2D."
+        hint="Permite que Mabel responda con voz sintetizada. Si lo desactivas, todas las respuestas serán solo texto y no podrás entrar al modo voz 2D."
       />
 
-      {/* Preview de la voz — util para que la persona escuche un sample
+      {/* Preview de la voz — útil para que la persona escuche un sample
           antes de decidir si activa el TTS en chat texto. Funciona solo
           si voice_enabled = true. */}
       <div
@@ -919,7 +919,7 @@ function VozSection({
           checked={voiceEnabled && voiceModeEnabled}
           onChange={setVoiceModeEnabled}
           label="Modo voz 2D"
-          hint="Muestra el boton 'Hablar' en la cabecera del chat para entrar al modo conversacion por voz con avatar 2D animado de Mabel."
+          hint="Muestra el botón 'Modo voz' en la cabecera del chat para entrar al modo conversación por voz con avatar 2D animado de Mabel."
           disabled={!voiceEnabled}
         />
       </div>
@@ -935,7 +935,7 @@ function VozSection({
           checked={voiceEnabled && ttsEnabled}
           onChange={setTtsEnabled}
           label="Mabel lee sus respuestas en chat texto"
-          hint="Cuando Mabel responde en el chat de texto, su mensaje se reproduce automaticamente en voz alta sin que tengas que pedirlo."
+          hint="Cuando Mabel responde en el chat de texto, su mensaje se reproduce automáticamente en voz alta sin que tengas que pedirlo."
           disabled={!voiceEnabled}
         />
       </div>
@@ -951,7 +951,7 @@ function VozSection({
           checked={voiceEnabled && subtitles}
           onChange={setSubtitles}
           label="Resaltar palabras mientras Mabel habla"
-          hint="En cualquier mensaje que se reproduzca por voz, resalta en su burbuja la palabra que esta pronunciando ahora mismo — util para seguir el ritmo y para baja audicion."
+          hint="En cualquier mensaje que se reproduzca por voz, resalta en su burbuja la palabra que está pronunciando ahora mismo — útil para seguir el ritmo y para baja audicion."
           disabled={!voiceEnabled}
         />
       </div>
@@ -1004,7 +1004,7 @@ interface CuentaSectionProps {
 function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSectionProps) {
   return (
     <section>
-      <SectionHeader title="Cuenta" desc="Seguridad y eliminacion." />
+      <SectionHeader title="Cuenta" desc="Seguridad y eliminación." />
 
       <div
         style={{
@@ -1014,10 +1014,10 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
           marginBottom: 12,
         }}
       >
-        Cambiar contrasena
+        Cambiar contraseña
       </div>
       <PrimaryButton onClick={onChangePassword} icon={<Lock size={15} />}>
-        Cambiar contrasena
+        Cambiar contraseña
       </PrimaryButton>
 
       <div style={{ marginTop: 28 }}>

@@ -3,7 +3,7 @@ import { useToastStore, type ToastType } from '../../stores/toastStore'
 const typeStyles: Record<ToastType, string> = {
   success: 'bg-success text-white',
   error: 'bg-danger text-white',
-  info: 'bg-blue-500 text-white',
+  info: 'bg-[var(--info-600)] text-white',
   warning: 'bg-warning text-white',
 }
 
@@ -24,7 +24,7 @@ export default function ToastContainer() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg ${typeStyles[toast.type]} animate-in slide-in-from-right`}
+          className={`flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg ${typeStyles[toast.type]} fade-up`}
         >
           <span className="text-lg shrink-0">{typeIcons[toast.type]}</span>
           <p className="text-sm flex-1">{toast.message}</p>
