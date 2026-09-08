@@ -292,14 +292,14 @@ export default function Home() {
       )}
 
       <h1
+        className="font-display"
         style={{
-          fontSize: 32,
-          fontWeight: 700,
+          fontSize: 'var(--text-3xl)',
+          fontWeight: 600,
           lineHeight: 1.15,
           color: 'var(--ink-900)',
           margin: '0 0 10px',
-          letterSpacing: '-0.02em',
-          fontFamily: 'var(--font-sans)',
+          letterSpacing: '-0.01em',
         }}
       >
         {greetingText}
@@ -362,8 +362,12 @@ export default function Home() {
             alignItems: 'center',
             gap: 12,
             width: '100%',
+            // Sin tope se estiraba a todo el ancho del contenedor mientras el
+            // composer de debajo queda en 680 px centrado: el card parecía
+            // desbordarse. Comparten medida para que la columna sea una.
+            maxWidth: 680,
+            margin: '0 auto 12px',
             padding: '14px 16px',
-            marginBottom: 12,
             borderRadius: 12,
             border: '1px solid var(--ink-200)',
             background: 'var(--ink-50)',
@@ -492,7 +496,7 @@ export default function Home() {
         style={{
           marginTop: 28,
           fontSize: 12,
-          color: 'var(--ink-400)',
+          color: 'var(--ink-500)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',

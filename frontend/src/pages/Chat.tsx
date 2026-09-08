@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { ArrowDown, Copy, Flag, MoreVertical, Lock, Mic } from 'lucide-react'
 import CheckinContextPopover from '../components/chat/CheckinContextPopover'
 import HeartRating from '../components/chat/HeartRating'
-import MabelPortrait from '../components/voice/MabelPortrait'
+import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import apiClient from '../api/client'
@@ -56,10 +56,12 @@ async function loadReportedIds(
   return { reported, failed }
 }
 
-// Retrato de Mabel junto a cada grupo de mensajes suyos. Una sola identidad
-// visual: el mismo personaje por capas que el panel lateral y Home.
-function AssistantAvatar({ speaking = false }: { speaking?: boolean }) {
-  return <MabelPortrait size={32} speaking={speaking} className="chat-portrait" />
+// Escudo UMB junto a cada grupo de mensajes de Mabel. El PO revisó el retrato
+// del personaje en pantalla (P1) y prefirió volver a la marca institucional:
+// el personaje se queda en el panel lateral y en Home, donde tiene tamaño
+// suficiente para leerse como ilustración.
+function AssistantAvatar() {
+  return <UmbAvatar size={32} style={{ marginTop: 2 }} />
 }
 
 export default function Chat() {
@@ -511,18 +513,6 @@ export default function Chat() {
     }
   }
 
-  // El retrato se dibuja una sola vez por grupo (en su primer mensaje), así
-  // que el halo de «hablando» debe colgar de ese retrato y no del último
-  // mensaje del hilo: con dos mensajes seguidos de Mabel —el saludo del
-  // check-in y su respuesta, por ejemplo— el índice del último no coincidía
-  // con ningún retrato y el halo no aparecía nunca.
-  const speakingGroupStart = useMemo(() => {
-    let i = messages.length - 1
-    if (i < 0 || messages[i].role !== 'assistant') return -1
-    while (i > 0 && messages[i - 1].role === 'assistant') i--
-    return i
-  }, [messages])
-
   const hasMessages = messages.length > 0 || !!streamingText
   const sessionTitle = currentSession?.topic_hint?.trim() || 'Conversación'
   const sessionEnded = !!currentSession?.ended_at
@@ -541,7 +531,10 @@ export default function Chat() {
           : 'idle'
 
   const avatarStatusLabel: Record<AvatarState, string> = {
-    idle: 'Mabel está lista para escucharte',
+    // En una conversación ya cerrada Mabel no está esperando nada: decir que
+    // «está lista para escucharte» junto a un composer que ya no existe es
+    // contradictorio.
+    idle: sessionEnded ? 'Esta conversación ya terminó' : 'Mabel está lista para escucharte',
     listening: 'Mabel te escucha…',
     thinking: 'Mabel está pensando…',
     speaking: 'Mabel está hablando…',
@@ -591,7 +584,7 @@ export default function Chat() {
             minWidth: 0,
           }}
         >
-          <MabelPortrait size={28} speaking={isSpeaking} />
+          <UmbAvatar size={26} alt="" />
           <div
             className="font-display"
             style={{
@@ -811,7 +804,7 @@ export default function Chat() {
                     textAlign: 'center',
                   }}
                 >
-                  <MabelPortrait size={64} className="chat-landing-portrait" />
+                  <UmbAvatar size={48} style={{ marginBottom: 16 }} alt="" />
                   <p
                     className="font-display"
                     style={{
@@ -896,7 +889,7 @@ export default function Chat() {
                         {groupedWithPrev ? (
                           <span style={{ width: 32, flexShrink: 0 }} aria-hidden="true" />
                         ) : (
-                          <AssistantAvatar speaking={isSpeaking && idx === speakingGroupStart} />
+                          <AssistantAvatar />
                         )}
                         <div
                           style={{
