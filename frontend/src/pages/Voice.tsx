@@ -1120,6 +1120,9 @@ function ControlButton({
           fontSize: 11,
           color: 'var(--ink-600)',
           fontWeight: 600,
+          // Sin esto, al estrecharse la columna las etiquetas se partían en
+          // dos líneas («Silenciar / voz») y descuadraban la fila entera.
+          whiteSpace: 'nowrap',
         }}
       >
         {label}

@@ -627,7 +627,9 @@ textarea {
 @media (min-width: 900px) {
   .voice-layout {
     display: grid;
-    grid-template-columns: minmax(300px, 40%) 1fr;
+    /* La columna de Mabel necesita ancho suficiente para la fila de
+       controles: por debajo, las etiquetas se aprietan. */
+    grid-template-columns: minmax(360px, 40%) 1fr;
     grid-template-rows: 1fr auto;
     grid-template-areas:
       'avatar conversacion'
@@ -635,7 +637,9 @@ textarea {
     /* Aire. Con 8 px de separación y la conversación llegando al borde de
        la ventana, la interfaz se sentía apretada contra los márgenes. */
     column-gap: 64px;
-    padding: 10px 64px 0 32px;
+    /* Margen por los cuatro lados: el contenido no toca ningún borde de la
+       ventana ni queda pegado al header o al filo inferior. */
+    padding: 28px 72px 28px 56px;
   }
 
   .voice-area-avatar {
