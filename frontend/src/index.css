@@ -677,6 +677,8 @@ body.modo-voz main {
     min-height: 0 !important;
     align-self: stretch;
     padding: 28px 8px 32px 56px;
+    display: flex;
+    flex-direction: column;
     /* Límite visual entre las dos mitades. Los extremos los difumina la
        máscara del propio contenedor, así que la línea no acaba en corte
        seco: aparece y desaparece con el texto. */
@@ -927,4 +929,49 @@ body.modo-voz main {
   .admin-layout-root header.shrink-0 {
     padding: 0 14px !important;
   }
+}
+
+/* ── Indicador de desplazamiento propio ───────────────────────
+   La barra nativa se oculta y se dibuja esta en su lugar. Motivo: Chrome
+   la convierte en permanente en cuanto se toca su aspecto (probado con
+   `::-webkit-scrollbar`, `scrollbar-color` y `scrollbar-width`), y en
+   Windows y Linux se ve siempre. Así se consigue lo que la nativa no
+   deja: que aparezca solo al desplazar y se desvanezca al parar. */
+.voice-scroll-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* Apilado (móvil) el envoltorio reserva su franja; en dos columnas el
+     media query lo suelta para que ocupe la columna entera. */
+  flex-shrink: 0;
+  min-height: 140px;
+  max-height: 240px;
+  z-index: 2;
+}
+
+.voice-scroll-wrap .voice-transcript {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.voice-scroll-wrap .voice-transcript::-webkit-scrollbar {
+  display: none;
+}
+
+.voice-scroll-indicator {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 4px;
+  border-radius: var(--r-full);
+  background: var(--ink-300);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+
+.voice-scroll-indicator.es-visible {
+  opacity: 0.75;
 }

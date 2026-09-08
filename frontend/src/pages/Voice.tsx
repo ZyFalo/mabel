@@ -264,6 +264,48 @@ export default function Voice() {
   // cualquier cambio de estructura lo rompía en silencio.
   const transcriptRef = useRef<HTMLDivElement>(null)
 
+  // ── Indicador de desplazamiento propio ────────────────────────────
+  // Solo aparece cuando desplaza el estudiante, no cuando el texto avanza
+  // solo siguiendo la voz: si reaccionara a cualquier scroll, estaría
+  // encendido durante toda la lectura, que es justo el ruido que se
+  // quiere evitar.
+  const [indicador, setIndicador] = useState({ alto: 0, top: 0, visible: false })
+  const scrollManualRef = useRef(false)
+  const ocultarIndicadorRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const marcarScrollManual = useCallback(() => {
+    scrollManualRef.current = true
+  }, [])
+
+  const actualizarIndicador = useCallback(() => {
+    const scroller = transcriptRef.current
+    if (!scroller) return
+    const { scrollTop, scrollHeight, clientHeight } = scroller
+    const recorrido = scrollHeight - clientHeight
+    if (recorrido <= 4) return
+
+    const margen = 10
+    const pista = clientHeight - margen * 2
+    const alto = Math.max(34, (clientHeight / scrollHeight) * pista)
+    const top = margen + (scrollTop / recorrido) * (pista - alto)
+
+    setIndicador({ alto, top, visible: scrollManualRef.current })
+    if (!scrollManualRef.current) return
+
+    if (ocultarIndicadorRef.current) clearTimeout(ocultarIndicadorRef.current)
+    ocultarIndicadorRef.current = setTimeout(() => {
+      scrollManualRef.current = false
+      setIndicador((estado) => ({ ...estado, visible: false }))
+    }, 900)
+  }, [])
+
+  useEffect(
+    () => () => {
+      if (ocultarIndicadorRef.current) clearTimeout(ocultarIndicadorRef.current)
+    },
+    [],
+  )
+
   useEffect(() => {
     if (currentWordIndex < 0) return
     const scroller = transcriptRef.current
@@ -844,52 +886,66 @@ export default function Voice() {
           Las burbujas se pegan abajo con `margin-top: auto` en el hijo y no
           con `align-items: flex-end`: en un contenedor con scroll, flex-end
           recorta el contenido por arriba e impide llegar a él. */}
-        <div
-          style={{
-            flexShrink: 0,
-            minHeight: 140,
-            maxHeight: 240,
-            padding: '18px 24px 12px',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            position: 'relative',
-            zIndex: 2,
-            overflowY: 'auto',
-            overscrollBehavior: 'contain',
-          }}
-          ref={transcriptRef}
-          className="voice-transcript voice-area-transcript"
-        >
+        <div className="voice-area-transcript voice-scroll-wrap">
           <div
+            // La altura la define el envoltorio, que es quien ocupa el
+            // hueco del layout; aquí solo se desplaza.
             style={{
-              width: '100%',
-              maxWidth: 560,
-              marginTop: 'auto',
+              padding: '18px 24px 12px',
               display: 'flex',
               flexDirection: 'column',
-              // Ritmo entre turnos: con 6 px las burbujas se amontonaban y
-              // no se veía dónde acababa una intervención y empezaba otra.
-              gap: 22,
+              alignItems: 'center',
+              overscrollBehavior: 'contain',
             }}
+            ref={transcriptRef}
+            className="voice-transcript"
+            onScroll={actualizarIndicador}
+            onWheel={marcarScrollManual}
+            onTouchMove={marcarScrollManual}
+            onKeyDown={marcarScrollManual}
           >
-            {liveBubbles.map((m, i, arr) => (
-              <VoiceBubble
-                key={m.id}
-                role={m.role}
-                text={m.text}
-                // Atenuar el turno anterior solo tiene sentido cuando se ven
-                // dos: con la conversación entera delante, dejar el primero
-                // apagado no significa nada.
-                fading={!anchoDeDosColumnas && i === 0 && arr.length > 1}
-                highlightIndex={
-                  m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
-                    ? currentWordIndex
-                    : -1
-                }
-              />
-            ))}
+            <div
+              style={{
+                width: '100%',
+                maxWidth: 560,
+                marginTop: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+                // Ritmo entre turnos: con 6 px las burbujas se amontonaban y
+                // no se veía dónde acababa una intervención y empezaba otra.
+                gap: 22,
+              }}
+            >
+              {liveBubbles.map((m, i, arr) => (
+                <VoiceBubble
+                  key={m.id}
+                  role={m.role}
+                  text={m.text}
+                  // Atenuar el turno anterior solo tiene sentido cuando se ven
+                  // dos: con la conversación entera delante, dejar el primero
+                  // apagado no significa nada.
+                  fading={!anchoDeDosColumnas && i === 0 && arr.length > 1}
+                  highlightIndex={
+                    m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
+                      ? currentWordIndex
+                      : -1
+                  }
+                />
+              ))}
+            </div>
           </div>
+
+          {/* Indicador de desplazamiento propio. La barra nativa se oculta:
+              Chrome la vuelve permanente en cuanto se toca su aspecto, y en
+              Windows se ve siempre. Este aparece solo cuando el estudiante
+              desplaza —no cuando el texto avanza solo al ritmo de la voz— y
+              se desvanece al parar. Decorativo: el contenedor sigue siendo
+              desplazable con rueda y teclado. */}
+          <span
+            aria-hidden
+            className={`voice-scroll-indicator${indicador.visible ? ' es-visible' : ''}`}
+            style={{ height: indicador.alto, transform: `translateY(${indicador.top}px)` }}
+          />
         </div>
 
         {/* ───────── ZONA CONTROLES ───────── */}
