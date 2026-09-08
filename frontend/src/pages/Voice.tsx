@@ -263,6 +263,7 @@ export default function Voice() {
   // dentro del hijo había que localizar el contenedor con `closest`, y
   // cualquier cambio de estructura lo rompía en silencio.
   const transcriptRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     if (currentWordIndex < 0) return
     const scroller = transcriptRef.current
@@ -528,6 +529,28 @@ export default function Voice() {
     // vertical solo caben los últimos turnos sin comerse a Mabel.
     return anchoDeDosColumnas ? items : items.slice(-2)
   }, [messages, isStreaming, streamingText, state, lastUserText, anchoDeDosColumnas])
+
+  // Al abrir, la conversación arranca por el final: lo último hablado es
+  // el contexto de lo que va a pasar ahora, no el principio de la sesión.
+  // Después, cada turno nuevo solo arrastra el scroll si ya se estaba
+  // mirando el final; si el estudiante subió a releer, no se le secuestra.
+  const anclajeInicialRef = useRef(false)
+  useEffect(() => {
+    const scroller = transcriptRef.current
+    if (!scroller || liveBubbles.length === 0) return
+
+    if (!anclajeInicialRef.current) {
+      // Sin animación: al abrir no hay nada que «seguir», ya se empieza ahí.
+      scroller.scrollTop = scroller.scrollHeight
+      anclajeInicialRef.current = true
+      return
+    }
+
+    const cercaDelFinal = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160
+    if (!cercaDelFinal) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduce ? 'auto' : 'smooth' })
+  }, [liveBubbles.length])
 
   // Loader solo MIENTRAS preferences carga. Si ya cargo y vino null
   // (404 = student sin preferences row), seguimos al render con los
