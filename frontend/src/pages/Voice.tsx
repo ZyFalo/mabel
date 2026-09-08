@@ -835,7 +835,9 @@ export default function Voice() {
               marginTop: 'auto',
               display: 'flex',
               flexDirection: 'column',
-              gap: 6,
+              // Ritmo entre turnos: con 6 px las burbujas se amontonaban y
+              // no se veía dónde acababa una intervención y empezaba otra.
+              gap: 16,
             }}
           >
             {liveBubbles.map((m, i, arr) => (
@@ -981,7 +983,7 @@ function VoiceBubble({ role, text, fading, highlightIndex = -1 }: VoiceBubblePro
         // papel, no tarjeta flotante.
         style={{
           display: 'inline-block',
-          maxWidth: '85%',
+          maxWidth: '82%',
           padding: '11px 15px',
           background: isUser ? 'var(--mabel-600)' : 'var(--white)',
           color: isUser ? 'var(--white)' : 'var(--ink-900)',
