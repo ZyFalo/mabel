@@ -641,7 +641,7 @@ export default function Voice() {
               separa del fondo un halo cálido, como en Home. */}
           <div className="voice-avatar-frame">
             <div className="voice-avatar-halo" aria-hidden />
-            <div className="voice-avatar-figure">
+            <div className="voice-avatar-figure mabel-depth">
               <LayeredMabelAvatar
                 state={state}
                 wordTick={wordTick}

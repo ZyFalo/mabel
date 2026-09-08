@@ -598,19 +598,32 @@ textarea {
 /* Sin el marco que antes la recortaba, la figura acaba en un corte recto a
    la altura del pecho. Se funde con el papel en vez de cortarse en seco.
    Solo en modo voz: en Home y en el chat el encuadre es otro. */
-.voice-avatar-frame .layered-mabel {
-  -webkit-mask-image: linear-gradient(to bottom, #000 76%, transparent 99%);
-  mask-image: linear-gradient(to bottom, #000 76%, transparent 99%);
-}
 
 /* Profundidad. `drop-shadow` sigue la silueta del SVG —no una caja— así que
    Mabel se despega del papel sin volver a encerrarla en un marco. Va en el
    contenedor, no en cada capa: se calcula una vez sobre la figura ya
    compuesta y enmascarada, en lugar de diez veces. Dos sombras: una amplia
    que la separa del fondo y otra corta que le da peso. */
-.voice-avatar-frame .voice-avatar-figure {
+/* ── Profundidad de la figura de Mabel ────────────────────────
+   Reutilizable: modo voz y panel lateral del chat.
+
+   El `drop-shadow` sigue la silueta del SVG —no una caja— así que Mabel se
+   despega del papel sin encerrarla en un marco. Va en el CONTENEDOR y no en
+   la propia figura a propósito: en CSS el filtro se aplica antes que la
+   máscara, así que puestos en el mismo elemento la máscara recortaría
+   también la sombra. Y se calcula una vez sobre la figura compuesta, en
+   lugar de una vez por capa.
+
+   El fundido inferior evita el corte recto a la altura del pecho que deja
+   el SVG cuando no hay marco que lo disimule. */
+.mabel-depth {
   filter: drop-shadow(0 16px 26px rgba(26, 17, 16, 0.16))
     drop-shadow(0 3px 6px rgba(26, 17, 16, 0.1));
+}
+
+.mabel-depth .layered-mabel {
+  -webkit-mask-image: linear-gradient(to bottom, #000 76%, transparent 99%);
+  mask-image: linear-gradient(to bottom, #000 76%, transparent 99%);
 }
 
 /* Separa a Mabel del papel sin encerrarla: el avatar es gris claro sobre

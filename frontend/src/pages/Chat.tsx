@@ -1197,12 +1197,16 @@ export default function Chat() {
               }}
             >
               <ReactiveRings state={avatarState} />
-              <LayeredMabelAvatar
-                state={avatarState}
-                wordTick={wordTick}
-                followPointer
-                thinkingStage={thinkingStage}
-              />
+              {/* Envuelve SOLO a la figura: si el filtro cubriera también a
+                  ReactiveRings, los anillos arrastrarían su propia sombra. */}
+              <div className="mabel-depth">
+                <LayeredMabelAvatar
+                  state={avatarState}
+                  wordTick={wordTick}
+                  followPointer
+                  thinkingStage={thinkingStage}
+                />
+              </div>
             </div>
 
             <div
