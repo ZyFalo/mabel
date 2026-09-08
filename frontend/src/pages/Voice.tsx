@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
 import apiClient from '../api/client'
@@ -24,6 +24,10 @@ import { usePreferencesStore } from '../stores/preferencesStore'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
+import useVoiceActivity from '../hooks/useVoiceActivity'
+
+/** Preferencia local: permitir interrumpir a Mabel hablándole encima. */
+const BARGE_IN_KEY = 'mabel_barge_in'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
 import { streamingStatusText } from '../utils/streamingStatus'
@@ -339,6 +343,40 @@ export default function Voice() {
   }, [micError, addToast])
 
   // ── Acciones ──────────────────────────────────────────────────────
+
+  // ── Interrumpir a Mabel ───────────────────────────────────────────
+  // Desactivado por defecto en iOS: allí abrir el micrófono mientras suena
+  // audio puede cambiar la ruta de salida y bajar el volumen, así que sale
+  // más caro de lo que aporta. En el resto, activo salvo que se apague.
+  const esIOS =
+    typeof navigator !== 'undefined' &&
+    (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+  const [bargeInEnabled, setBargeInEnabled] = useState(() => {
+    const guardado = localStorage.getItem(BARGE_IN_KEY)
+    if (guardado !== null) return guardado === 'true'
+    return !esIOS
+  })
+
+  const toggleBargeIn = useCallback(() => {
+    setBargeInEnabled((activo) => {
+      localStorage.setItem(BARGE_IN_KEY, String(!activo))
+      return !activo
+    })
+  }, [])
+
+  // Solo escucha mientras Mabel habla, que es cuando tiene sentido
+  // interrumpirla. El detector es local y no envía audio a ningún sitio: el
+  // reconocedor —que en Chrome sí manda audio a Google— se enciende después.
+  useVoiceActivity({
+    enabled: bargeInEnabled && state === 'speaking',
+    onSpeechStart: () => {
+      stopTts()
+      stopSubtitles()
+      setState('listening')
+      if (!startListening()) setState('error')
+    },
+  })
 
   const handleMicToggle = useCallback(() => {
     if (!id || isProcessing || isStreaming) return
@@ -778,6 +816,16 @@ export default function Voice() {
             label={isMuted ? 'Activar voz' : 'Silenciar voz'}
             onClick={toggleMute}
             active={isMuted}
+          />
+
+          {/* El estudiante debe poder ver y decidir si se le escucha
+              mientras Mabel habla. Se apaga solo si el navegador no
+              puede abrir un micrófono aparte. */}
+          <ControlButton
+            icon={bargeInEnabled ? <Ear size={18} /> : <EarOff size={18} />}
+            label={bargeInEnabled ? 'Puedes cortarla' : 'No te escucha'}
+            onClick={toggleBargeIn}
+            active={!bargeInEnabled}
           />
 
           <ControlButton

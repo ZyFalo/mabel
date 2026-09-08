@@ -290,6 +290,23 @@ Estas decisiones se tomaron durante implementación (2026-05) pero la página No
 - **Verificación**: medido en Chrome con voces locales de macOS — 24 eventos `boundary` por respuesta, 13 palabras distintas resaltadas mientras la voz suena (antes 0) y cero resaltado después de callarse (antes, todo).
 - **Estado**: 🟢 implementada en `release/testing`.
 
+### D-27 — Conversación por voz: hablar antes, interrumpir y ver por dónde va
+
+- **Fecha**: 2026-09-08
+- **Commit/PR**: rama `release/testing` (`9a4f875`, `1ed6e5e`, y el barge-in a continuación)
+- **Propuesto por**: PO («dar naturalidad a la conversación: que el micrófono se mantenga activo e interrumpa a Mabel cuando llegan señales claras de que el usuario quiere interrumpirla», y «frescura visual» del modo voz)
+- **Decisiones**:
+  - **Hablar mientras el modelo escribe.** `Voice.tsx` esperaba a que el SSE terminara para emitir la primera palabra, así que el estudiante escuchaba silencio durante toda la generación. `useTts` gana `beginStream`/`pushStream`/`endStream`, que encolan **frases cerradas** a medida que llegan. En local el adelanto es de ~150 ms porque responde `gemini-2.5-flash-lite` en 1,4 s; el margen real aparece con Mabel-Gemma4 en Modal.
+  - **Subtítulos por palabra en modo voz**, que no tenía ninguno, reutilizando `useSubtitles` con `extendSubtitles` para realinear mientras el texto crece sin mover la palabra activa.
+  - **Barge-in con dos micrófonos de papeles distintos.** `SpeechRecognition` abre su propio micrófono y no expone el `MediaStream`, así que no se le puede pedir cancelación de eco: con los altavoces sonando transcribiría a la propia Mabel y la conversación se interrumpiría sola. Se abre un stream propio con `echoCancellation` del que **solo se mide energía** (nunca sale audio del navegador) y el reconocedor —que en Chrome sí envía audio a Google— se enciende solo cuando ese detector confirma voz sostenida. Resuelve el eco y además reduce lo que se manda a terceros.
+  - **La medición vive en un `AudioWorklet`, no en `requestAnimationFrame`.** Se comprobó en pruebas que rAF queda **pausado en cuanto la pestaña deja de estar visible**, de modo que el detector se quedaba sordo con solo cambiar de pestaña. El worklet corre en el hilo de audio, a ritmo constante. Medido: corta 319 ms después de que el estudiante empiece a hablar (umbral de voz sostenida: 280 ms), con la pestaña oculta.
+  - **Umbral relativo al ruido de fondo**, calibrado en los primeros 500 ms, con suelo mínimo: uno absoluto funcionaría en una habitación silenciosa y fallaría en una cafetería. Y se exige voz sostenida para que una tos no corte a Mabel a media frase.
+  - **Control visible y desactivable** («Puedes cortarla» / «No te escucha»), **apagado por defecto en iOS**: allí abrir el micrófono mientras suena audio puede cambiar la ruta de salida y bajar el volumen.
+  - **Rediseño visual**: fuera el marco de gradiente casi negro que era la única superficie oscura de la app; Mabel sobre el papel con halo, `drop-shadow` que sigue su silueta y fundido inferior; altura acotada por viewport en lugar de fija; burbujas, tipografía y superficies unificadas con el chat; chip del LLM en versión compacta.
+- **Fuera de alcance**: Whisper y Piper en WASM harían el reconocimiento y la voz locales —lo que eliminaría el envío de audio a Google y con él el problema de consentimiento— pero son 40–75 MB y 20–60 MB de descarga. Para 30 estudiantes con datos limitados es una barrera; se descarta para el piloto, no por coste económico (todo lo usado es gratuito) sino por megabytes.
+- **Pendiente**: escucha continua (manos libres) y probar el barge-in en un iPhone real.
+- **Estado**: 🟢 implementada en `release/testing`.
+
 ## 4. Workflow agreements
 
 Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se trabaja. Detalle completo en `MEMORY.md`.
@@ -307,7 +324,7 @@ Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se 
 ## Cómo añadir una decisión nueva
 
 1. Verifica que no esté ya documentada (busca palabras clave en este archivo).
-2. Asigna el siguiente número D-XX (al 2026-09-08: D-27 es el siguiente disponible).
+2. Asigna el siguiente número D-XX (al 2026-09-08: D-28 es el siguiente disponible).
 3. Crea la entrada con el formato: **Fecha**, **Commit/PR**, **Propuesto por**, **Decisión**, **Motivación**, **Impacto** (archivos), **Estado**.
 4. Si la decisión deroga o modifica una previa, marca la previa como "🟠 superseded by D-XX".
 5. Actualiza `MEMORY.md` si la decisión cambia un workflow.
