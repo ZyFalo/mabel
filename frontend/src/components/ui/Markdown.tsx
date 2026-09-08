@@ -6,12 +6,19 @@ interface MarkdownProps {
 
 const SAFE_URL_RE = /^(https?:\/\/|mailto:)/i
 
-// Inline tokenizer: handles **bold**, `code`, and [text](url).
+// Inline tokenizer: handles **bold**, *italic*, `code`, and [text](url).
 // Returns a ReactNode array. Defensive against unmatched delimiters.
+//
+// El orden de la alternancia importa: **negrita** debe intentarse ANTES que
+// *cursiva*, o `**x**` se leería como una cursiva vacía seguida de basura.
+// La cursiva no cruza saltos de línea ni admite `*` interiores, así que un
+// asterisco suelto se queda como texto en vez de comerse el resto del
+// mensaje. No se soporta `_cursiva_`: daría falsos positivos con
+// identificadores tipo snake_case.
 function renderInline(input: string, keyBase: string): ReactNode[] {
   const out: ReactNode[] = []
   // Token regex: bold, code, link.
-  const re = /(\*\*([^*]+)\*\*)|(`([^`]+)`)|(\[([^\]]+)\]\(([^)]+)\))/g
+  const re = /(\*\*([^*]+)\*\*)|(`([^`]+)`)|(\[([^\]]+)\]\(([^)]+)\))|(\*([^*\n]+)\*)/g
   let last = 0
   let m: RegExpExecArray | null
   let i = 0
@@ -54,6 +61,8 @@ function renderInline(input: string, keyBase: string): ReactNode[] {
       } else {
         out.push(label)
       }
+    } else if (m[8]) {
+      out.push(<em key={`${keyBase}-i-${i}`}>{m[9]}</em>)
     }
     last = re.lastIndex
     i++
@@ -65,8 +74,9 @@ function renderInline(input: string, keyBase: string): ReactNode[] {
 /**
  * Markdown — minimal renderer (no external dependency).
  *
- * Supported: **bold**, `code`, [text](url) (http/https/mailto only),
- * numbered lists (`1. `), bulleted lists (`- `), paragraphs (blank lines).
+ * Supported: **bold**, *italic*, `code`, [text](url) (http/https/mailto
+ * only), numbered lists (`1. `), bulleted lists (`- `, `* `, `• `),
+ * paragraphs (blank lines).
  */
 export default function Markdown({ text }: MarkdownProps) {
   const blocks: ReactNode[] = []
@@ -75,8 +85,14 @@ export default function Markdown({ text }: MarkdownProps) {
 
   paragraphs.forEach((para, pIdx) => {
     const lines = para.split('\n')
-    const ordered = lines.every((l) => /^\d+\.\s+/.test(l.trim())) && lines.length > 0 && /^\d+\.\s+/.test(lines[0].trim())
-    const unordered = lines.every((l) => /^-\s+/.test(l.trim())) && lines.length > 0 && /^-\s+/.test(lines[0].trim())
+    const ordered =
+      lines.every((l) => /^\d+\.\s+/.test(l.trim())) &&
+      lines.length > 0 &&
+      /^\d+\.\s+/.test(lines[0].trim())
+    const unordered =
+      lines.every((l) => /^[-*•]\s+/.test(l.trim())) &&
+      lines.length > 0 &&
+      /^[-*•]\s+/.test(lines[0].trim())
 
     if (ordered) {
       blocks.push(
@@ -103,7 +119,7 @@ export default function Markdown({ text }: MarkdownProps) {
       blocks.push(
         <ul key={`p-${pIdx}`} className="space-y-1.5">
           {lines.map((l, i) => {
-            const body = l.trim().replace(/^-\s+/, '')
+            const body = l.trim().replace(/^[-*•]\s+/, '')
             return (
               <li key={`p-${pIdx}-li-${i}`} className="flex gap-3">
                 <span aria-hidden="true" className="shrink-0" style={{ color: 'var(--mabel-600)' }}>

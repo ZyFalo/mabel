@@ -106,6 +106,12 @@
   justify-content: center;
   pointer-events: none;
   z-index: 2;
+  /* Flota sobre el hilo, así que sin margen negativo se comería la última
+     línea de la burbuja de abajo — se veía cortando el texto en móvil. El
+     margen negativo superior la saca del flujo hacia arriba y el inferior
+     deja aire hasta el composer. */
+  margin-top: -34px;
+  margin-bottom: 10px;
 }
 .chat-scroll-bottom {
   pointer-events: auto;

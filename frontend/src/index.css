@@ -538,10 +538,29 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* Apaga animaciones agresivas del voice mode si el usuario las pidio
-     desactivar a nivel sistema — la accesibilidad gana sobre estetica.
-     La bata del avatar por capas deja de respirar; el parpadeo y el
-     lip-sync son timers JS en LayeredMabelAvatar. */
+  /* Regla universal. La lista de selectores de abajo cubría solo lo que se
+     anima por CSS con clase propia, y se quedaba corta: `ReactiveRings` y
+     `Voice` aplican `halo-breathe`, `ring-out` y `rotate` con `style={{}}`
+     inline sobre elementos sin clase, así que seguían respirando con el
+     movimiento reducido activado. `!important` desde la hoja de estilos sí
+     gana a un inline sin `!important`, y el comodín alcanza cualquier
+     animación futura sin tener que acordarse de listarla.
+
+     Se usa 0.01ms en lugar de `none` a propósito: las animaciones y
+     transiciones terminan de inmediato pero siguen emitiendo `animationend`
+     y `transitionend`, así que nada que dependa de esos eventos se cuelga. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Estas sí se apagan del todo: son bucles decorativos sin estado final
+     útil (la bata del avatar, el halo del retrato, los spinners). El
+     parpadeo y el lip-sync son timers JS y los corta LayeredMabelAvatar. */
   .voice-no-motion,
   .layered-mabel__bata,
   .mabel-portrait--speaking,

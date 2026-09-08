@@ -307,7 +307,7 @@ function SessionRow({ session, active, onClick, onHide, onRequestDelete }: Sessi
         <div
           style={{
             fontSize: 11,
-            color: active ? 'var(--mabel-700)' : 'var(--ink-400)',
+            color: active ? 'var(--mabel-700)' : 'var(--ink-500)',
             marginTop: 2,
             display: 'flex',
             alignItems: 'center',
@@ -635,7 +635,7 @@ export default function StudentSidebarV3({
               <span
                 style={{
                   fontSize: 11,
-                  color: 'var(--ink-400)',
+                  color: 'var(--ink-500)',
                   fontWeight: 500,
                   whiteSpace: 'nowrap',
                 }}
@@ -741,7 +741,7 @@ export default function StudentSidebarV3({
               >
                 Historial desactivado
               </p>
-              <p style={{ fontSize: 11.5, color: 'var(--ink-400)', lineHeight: 1.4 }}>
+              <p style={{ fontSize: 11.5, color: 'var(--ink-500)', lineHeight: 1.4 }}>
                 Tus conversaciones no se guardan.
               </p>
               <button
@@ -770,7 +770,7 @@ export default function StudentSidebarV3({
             <p
               style={{
                 fontSize: 12,
-                color: 'var(--ink-400)',
+                color: 'var(--ink-500)',
                 padding: '12px 10px',
               }}
             >
@@ -783,7 +783,7 @@ export default function StudentSidebarV3({
                   style={{
                     fontSize: 10.5,
                     fontWeight: 600,
-                    color: 'var(--ink-400)',
+                    color: 'var(--ink-500)',
                     textTransform: 'uppercase',
                     letterSpacing: '0.06em',
                     padding: '10px 10px 6px',
@@ -878,7 +878,7 @@ export default function StudentSidebarV3({
                   style={{
                     display: 'block',
                     fontSize: 11,
-                    color: 'var(--ink-400)',
+                    color: 'var(--ink-500)',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
