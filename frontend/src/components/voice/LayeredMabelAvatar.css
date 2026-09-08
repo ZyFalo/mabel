@@ -46,9 +46,20 @@
 .layered-mabel__eye {
   transition:
     opacity 120ms ease,
+    transform 250ms ease;
+  transform-origin: 50% 30%;
+}
+
+/* El interior del ojo —pupila, iris y brillos— sigue al puntero como una
+   unidad. Mover el ojo entero desplazaba la cuenca; mover solo la pupila
+   dentro del iris se veía antinatural. Comparte `transform-origin` con el
+   ojo para que los `scaleY` de cada estado lo acompañen sin descuadrarse. */
+.layered-mabel__iris {
+  transform-origin: 50% 30%;
+  transition:
+    opacity 120ms ease,
     transform 250ms ease,
     translate 220ms ease-out;
-  transform-origin: 50% 30%;
   translate: var(--eye-x, 0px) calc(var(--eye-y, 0px) + var(--gaze-y, 0px));
 }
 
@@ -60,10 +71,7 @@
 /* Acompañan la mirada a media amplitud: moverlas igual que los ojos da un
    efecto de máscara rígida. */
 .layered-mabel__brow {
-  transition:
-    transform 400ms ease,
-    translate 260ms ease-out;
-  translate: calc(var(--eye-x, 0px) * 0.5) calc(var(--eye-y, 0px) * 0.5 + var(--gaze-y, 0px) * 0.7);
+  transition: transform 400ms ease;
 }
 
 .layered-mabel__brow--left {
@@ -77,14 +85,14 @@
 /* ── Boca ── */
 .layered-mabel__mouth {
   transition: opacity 80ms ease;
-  translate: calc(var(--eye-x, 0px) * 0.25) calc(var(--eye-y, 0px) * 0.25);
 }
 
 /* ── Estado: escuchando ── */
 .layered-mabel--listening .layered-mabel__brow {
   transform: translateY(-0.4%);
 }
-.layered-mabel--listening .layered-mabel__eye {
+.layered-mabel--listening .layered-mabel__eye,
+.layered-mabel--listening .layered-mabel__iris {
   transform: scaleY(1.05);
 }
 
@@ -95,7 +103,8 @@
 .layered-mabel--thinking .layered-mabel__brow--right {
   transform: translateY(-0.3%) rotate(4deg);
 }
-.layered-mabel--thinking .layered-mabel__eye {
+.layered-mabel--thinking .layered-mabel__eye,
+.layered-mabel--thinking .layered-mabel__iris {
   transform: scaleY(0.9);
 }
 
@@ -106,7 +115,8 @@
 .layered-mabel--error .layered-mabel__brow--right {
   transform: translateY(0.6%) rotate(5deg);
 }
-.layered-mabel--error .layered-mabel__eye {
+.layered-mabel--error .layered-mabel__eye,
+.layered-mabel--error .layered-mabel__iris {
   transform: scaleY(0.75);
 }
 
@@ -117,7 +127,8 @@
 .layered-mabel--surprised .layered-mabel__brow--right {
   transform: translateY(-0.5%) rotate(2deg);
 }
-.layered-mabel--surprised .layered-mabel__eye {
+.layered-mabel--surprised .layered-mabel__eye,
+.layered-mabel--surprised .layered-mabel__iris {
   transform: scaleY(1.15);
 }
 
@@ -128,7 +139,8 @@
 .layered-mabel--worried .layered-mabel__brow--right {
   transform: translateY(0.4%) rotate(5deg);
 }
-.layered-mabel--worried .layered-mabel__eye {
+.layered-mabel--worried .layered-mabel__eye,
+.layered-mabel--worried .layered-mabel__iris {
   transform: scaleY(0.85);
 }
 
@@ -139,7 +151,8 @@
 .layered-mabel--calm .layered-mabel__brow--right {
   transform: translateY(-0.2%) rotate(-1deg);
 }
-.layered-mabel--calm .layered-mabel__eye {
+.layered-mabel--calm .layered-mabel__eye,
+.layered-mabel--calm .layered-mabel__iris {
   transform: scaleY(1.05);
 }
 

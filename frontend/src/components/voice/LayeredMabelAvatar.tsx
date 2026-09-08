@@ -158,11 +158,30 @@ export default function LayeredMabelAvatar({
   // ── Micro-mirada ──────────────────────────────────────
   // Escribe en variables CSS desde rAF en vez de en estado de React: la
   // mirada se actualiza con el puntero sin re-renderizar el árbol.
+  //
+  // Mientras habla, Mabel mira al frente. Seguir el cursor con la mirada
+  // funciona cuando escucha o espera —se lee como atención—, pero hacerlo
+  // mientras habla parece que se distrae de la persona a la que le está
+  // hablando. Se guarda en un ref para no re-registrar el listener con
+  // cada cambio de estado.
+  const holdGazeRef = useRef(false)
+  holdGazeRef.current = state === 'speaking'
+
+  useEffect(() => {
+    if (!followPointer || prefersReducedMotion()) return
+    // Al empezar a hablar, la mirada vuelve al centro con la transición
+    // de la pupila, sin esperar a que el puntero se mueva.
+    if (state === 'speaking') {
+      rootRef.current?.style.setProperty('--eye-x', '0px')
+      rootRef.current?.style.setProperty('--eye-y', '0px')
+    }
+  }, [state, followPointer])
+
   useEffect(() => {
     if (!followPointer || prefersReducedMotion()) return
     let frame = 0
     const onMove = (event: PointerEvent) => {
-      if (frame) return
+      if (frame || holdGazeRef.current) return
       frame = requestAnimationFrame(() => {
         frame = 0
         const el = rootRef.current
@@ -173,8 +192,10 @@ export default function LayeredMabelAvatar({
         const dx = clamp((event.clientX - (box.left + box.width / 2)) / (box.width * 1.4))
         // Los ojos están en el tercio superior del lienzo, no en el centro.
         const dy = clamp((event.clientY - (box.top + box.height * 0.42)) / (box.height * 1.4))
-        el.style.setProperty('--eye-x', `${(dx * 3).toFixed(2)}px`)
-        el.style.setProperty('--eye-y', `${(dy * 2).toFixed(2)}px`)
+        // Amplitud contenida: sin máscara que recorte, un desplazamiento
+        // mayor haría asomar el iris fuera del párpado.
+        el.style.setProperty('--eye-x', `${(dx * 1.6).toFixed(2)}px`)
+        el.style.setProperty('--eye-y', `${(dy * 1.1).toFixed(2)}px`)
       })
     }
     window.addEventListener('pointermove', onMove, { passive: true })
@@ -211,14 +232,26 @@ export default function LayeredMabelAvatar({
 
       <AvatarLayer src={`${BASE}/Cara/cara.svg`} />
 
-      {/* Ojos con parpadeo */}
+      {/* Ojos con parpadeo. El interior —pupila, iris y brillos— va en su
+          propia capa y se mueve como una unidad: desplazar solo la pupila
+          dentro de un iris quieto se veía antinatural, y mover el ojo
+          entero arrastraba la cuenca. El párpado y el contorno no se
+          mueven. Todas las capas comparten el parpadeo. */}
       <AvatarLayer
-        src={`${BASE}/Ojos/ojoIzq.svg`}
+        src={`${BASE}/Ojos/ojoIzqSinIris.svg`}
         className={`layered-mabel__eye ${blinking ? 'layered-mabel__eye--closed' : ''}`}
       />
       <AvatarLayer
-        src={`${BASE}/Ojos/ojoDer.svg`}
+        src={`${BASE}/Ojos/ojoDerSinIris.svg`}
         className={`layered-mabel__eye ${blinking ? 'layered-mabel__eye--closed' : ''}`}
+      />
+      <AvatarLayer
+        src={`${BASE}/Ojos/irisIzq.svg`}
+        className={`layered-mabel__iris ${blinking ? 'layered-mabel__eye--closed' : ''}`}
+      />
+      <AvatarLayer
+        src={`${BASE}/Ojos/irisDer.svg`}
+        className={`layered-mabel__iris ${blinking ? 'layered-mabel__eye--closed' : ''}`}
       />
 
       {/* Cejas */}
