@@ -743,29 +743,39 @@ export default function Voice() {
         </div>
       </div>
 
-      {/* ───────── ZONA TRANSCRIPT (altura fija reservada) ─────────
-          flex-shrink: 0 + minHeight garantiza que SIEMPRE tenga este
-          espacio aunque no haya burbujas. Las burbujas se anclan al
-          BOTTOM via justifyContent: flex-end, de modo que la mas
-          reciente queda pegada arriba de los controles. */}
+      {/* ───────── ZONA TRANSCRIPT (altura reservada, con scroll) ─────────
+          `flex-shrink: 0` + `minHeight` garantizan que SIEMPRE tenga este
+          espacio aunque no haya burbujas.
+
+          Con `overflow: hidden` una respuesta larga se cortaba por arriba y
+          no había forma de seguirla. Ahora la zona tiene scroll propio y lo
+          conduce la lectura: cada palabra que Mabel pronuncia se trae a la
+          vista, así que el texto avanza solo al ritmo de su voz.
+
+          Las burbujas se pegan abajo con `margin-top: auto` en el hijo y no
+          con `align-items: flex-end`: en un contenedor con scroll, flex-end
+          recorta el contenido por arriba e impide llegar a él. */}
       <div
         style={{
           flexShrink: 0,
           minHeight: 140,
-          maxHeight: 200,
+          maxHeight: 240,
           padding: '8px 24px 12px',
           display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'flex-end',
+          flexDirection: 'column',
+          alignItems: 'center',
           position: 'relative',
           zIndex: 2,
-          overflow: 'hidden',
+          overflowY: 'auto',
+          overscrollBehavior: 'contain',
         }}
+        data-voice-scroller
       >
         <div
           style={{
             width: '100%',
             maxWidth: 560,
+            marginTop: 'auto',
             display: 'flex',
             flexDirection: 'column',
             gap: 6,
@@ -891,6 +901,38 @@ interface VoiceBubbleProps {
 
 function VoiceBubble({ role, text, fading, highlightIndex = -1 }: VoiceBubbleProps) {
   const isUser = role === 'user'
+  // El texto avanza solo al ritmo de la voz.
+  //
+  // No se usa `scrollIntoView`: desplaza TODOS los contenedores con scroll
+  // de la cadena y, como el <main> del layout tiene `overflow-y: auto`,
+  // arrastraba la página entera hacia arriba — la burbuja del estudiante
+  // acababa dibujada sobre el chip de estado. Aquí se mueve únicamente el
+  // contenedor de la transcripción.
+  //
+  // Tampoco se desplaza en cada palabra: con una cada ~300 ms, cada scroll
+  // suave cancelaba al anterior y apenas avanzaba (medido: 39 px de 227).
+  // Solo se actúa cuando la palabra sale de la zona cómoda, y se la deja a
+  // un tercio de la altura, que es donde se lee bien.
+  const activeRef = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (highlightIndex < 0) return
+    const word = activeRef.current
+    const scroller = word?.closest('[data-voice-scroller]') as HTMLElement | null
+    if (!word || !scroller) return
+
+    const wordBox = word.getBoundingClientRect()
+    const viewBox = scroller.getBoundingClientRect()
+    const holgura = 8
+    const fuera = wordBox.bottom > viewBox.bottom - holgura || wordBox.top < viewBox.top + holgura
+    if (!fuera) return
+
+    const reduce =
+      typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    scroller.scrollTo({
+      top: scroller.scrollTop + (wordBox.top - viewBox.top) - viewBox.height * 0.35,
+      behavior: reduce ? 'auto' : 'smooth',
+    })
+  }, [highlightIndex])
   // Resaltado palabra a palabra: solo se parte el texto cuando de verdad
   // hay una palabra activa, para no llenar el DOM de spans en cada burbuja.
   const words = highlightIndex >= 0 ? text.split(/(\s+)/) : null
@@ -931,6 +973,7 @@ function VoiceBubble({ role, text, fading, highlightIndex = -1 }: VoiceBubblePro
               ) : (
                 <span
                   key={i}
+                  ref={i / 2 === highlightIndex ? activeRef : undefined}
                   style={{
                     // `words` conserva los separadores para no perder los
                     // espacios, así que el índice de palabra va de dos en dos.
