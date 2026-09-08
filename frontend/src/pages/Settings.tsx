@@ -1,25 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Lock,
-  Eye,
-  Volume2,
-  User,
-  Database,
-  X,
-  Shield,
-  ShieldOff,
-  Info,
-  AlertTriangle,
-  Trash2,
-  Mail,
-} from 'lucide-react'
+import { Lock, Volume2, User, Database, X, Shield, AlertTriangle, Trash2, Mail } from 'lucide-react'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useAuthStore } from '../stores/authStore'
 import { useToastStore } from '../stores/toastStore'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import apiClient from '../api/client'
 import Segmented from '../components/ui/Segmented'
-import NativeSelect from '../components/ui/NativeSelect'
 import DeleteAccountModal from '../components/settings/DeleteAccountModal'
 import RevokeConsentModal from '../components/settings/RevokeConsentModal'
 import ArcoExportModal from '../components/settings/ArcoExportModal'

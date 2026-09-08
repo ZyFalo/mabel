@@ -28,7 +28,7 @@
  *     consumers que rendereen spinner basado en `checking` flickean
  *     cada 30s sin razón.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AxiosError } from 'axios'
 import apiClient from '../api/client'
 
@@ -58,9 +58,7 @@ interface UseLlmPrewarmOptions {
   pollIntervalMs?: number
 }
 
-export default function useLlmPrewarm(
-  options: UseLlmPrewarmOptions = {},
-): UseLlmPrewarmReturn {
+export default function useLlmPrewarm(options: UseLlmPrewarmOptions = {}): UseLlmPrewarmReturn {
   const [status, setStatus] = useState<LlmStatus>('unknown')
   const [provider, setProvider] = useState<LlmProvider>(null)
   const [checking, setChecking] = useState(false)

@@ -1,12 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  HelpCircle,
-  LogOut,
-  Settings as SettingsIcon,
-  Shield,
-  User,
-} from 'lucide-react'
+import { HelpCircle, LogOut, Settings as SettingsIcon, Shield, User } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore'
 import type { TabId } from '../../pages/Settings'
 
@@ -73,7 +67,7 @@ const ENTRIES: MenuEntry[] = [
 /**
  * Popover menu anchored above the sidebar profile button. Shows the 4 main
  * Mabel settings shortcuts (Configuracion, Perfil, Privacidad, Ayuda) plus
- * "Cerrar sesion" (mabel-700, red-tinted).
+ * "Cerrar sesión" (mabel-700, red-tinted).
  *
  * Closes on: outside click, Escape, or item selection.
  */
@@ -212,12 +206,9 @@ export default function UserMenu({ open, onClose, anchorRef, onOpenSettings }: U
               transition: 'background var(--dur-fast) var(--ease-out)',
             }}
             onMouseEnter={(e) => {
-              if (!entry.disabled)
-                e.currentTarget.style.background = 'var(--ink-100)'
+              if (!entry.disabled) e.currentTarget.style.background = 'var(--ink-100)'
             }}
-            onMouseLeave={(e) =>
-              (e.currentTarget.style.background = 'transparent')
-            }
+            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
           >
             <Icon size={16} style={{ color: 'var(--ink-500)' }} />
             <span style={{ flex: 1 }}>{entry.label}</span>
@@ -262,7 +253,7 @@ export default function UserMenu({ open, onClose, anchorRef, onOpenSettings }: U
         onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
       >
         <LogOut size={16} />
-        <span>Cerrar sesion</span>
+        <span>Cerrar sesión</span>
       </button>
     </div>
   )

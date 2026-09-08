@@ -47,10 +47,9 @@ export default function HeartRating({ sessionId }: { sessionId: string }) {
 
   async function handleSelect(value: number) {
     if (saving || loading) return
-    // Click sobre el rating actual → permite "limpiar" volviendo a 0,
-    // pero como el backend exige rating >= 1, mostramos un toast
-    // explicativo y dejamos el estado. Alternativamente podriamos
-    // implementar DELETE rating, pero no esta en el alcance MVP.
+    // Click sobre el rating actual: no-op. El backend exige rating >= 1, así
+    // que no hay "limpiar a 0"; quitar la valoración (DELETE) queda fuera
+    // del alcance MVP.
     if (value === rating) return
 
     const previous = rating

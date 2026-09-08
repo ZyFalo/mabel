@@ -13,7 +13,6 @@ import { useToastStore } from '../stores/toastStore'
 import { SkeletonChat } from '../components/ui/Skeleton'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import ReportModal from '../components/chat/ReportModal'
-import SosPanel from '../components/sos/SosPanel'
 import Composer from '../components/chat/Composer'
 import Markdown from '../components/ui/Markdown'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
@@ -62,7 +61,7 @@ export default function Chat() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const location = useLocation()
-  const { openCrisis } = useOutletContext<StudentOutletContext>()
+  const { openCrisis, openCrisisAuto } = useOutletContext<StudentOutletContext>()
   // Initial-mount guard: prevents StrictMode (dev) or any remount from
   // firing the greeting / pending-message logic twice for the same session.
   const initRef = useRef<string | null>(null)
@@ -81,7 +80,6 @@ export default function Chat() {
 
   const [input, setInput] = useState('')
   const [showEndModal, setShowEndModal] = useState(false)
-  const [showSos, setShowSos] = useState(false)
   const [reportMessageId, setReportMessageId] = useState<string | null>(null)
   const [reportedIds, setReportedIds] = useState<Set<string>>(new Set())
   const [isProcessingAudio, setIsProcessingAudio] = useState(false)
@@ -366,12 +364,19 @@ export default function Chat() {
     }
   }, [id, loadSession, loadMessages, sendMessage, navigate, addToast, location.state])
 
+  // Solo consulta los mensajes que aún no verificamos. Antes se relanzaba un
+  // GET por CADA mensaje del asistente en cada turno (N+1 por respuesta); el
+  // backend expone solo /messages/:id/reports/check, así que el ahorro real
+  // está en no repetir lo ya sabido.
+  const checkedReportIdsRef = useRef<Set<string>>(new Set())
   useEffect(() => {
-    if (!isLoadingMessages && messages.length > 0) {
-      loadReportedIds(messages).then((ids) => {
-        if (ids.size > 0) setReportedIds(ids)
-      })
-    }
+    if (isLoadingMessages || messages.length === 0) return
+    const pending = messages.filter((m) => !checkedReportIdsRef.current.has(m.id))
+    if (pending.length === 0) return
+    pending.forEach((m) => checkedReportIdsRef.current.add(m.id))
+    loadReportedIds(pending).then((ids) => {
+      if (ids.size > 0) setReportedIds((prev) => new Set([...prev, ...ids]))
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoadingMessages, messages.length])
 
@@ -397,7 +402,7 @@ export default function Chat() {
       document.querySelectorAll('audio').forEach((a) => a.pause())
       stopTts()
       stopSubtitles()
-      setShowSos(true)
+      openCrisisAuto()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [riskDetected])
@@ -1155,17 +1160,6 @@ export default function Chat() {
           onReported={handleReportDone}
         />
       )}
-
-      {/* PRESERVED: SOS Panel — auto or manual activation */}
-      <SosPanel
-        open={showSos}
-        trigger={riskDetected ? 'auto' : 'manual'}
-        sessionId={id}
-        onClose={() => {
-          setShowSos(false)
-          useChatStore.getState().clearRisk()
-        }}
-      />
     </div>
   )
 }

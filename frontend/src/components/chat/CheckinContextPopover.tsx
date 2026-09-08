@@ -2,52 +2,35 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import type { StudentOutletContext } from '../../types/studentOutlet'
 import {
-  Info,
-  Smile,
-  Moon,
-  Target,
-  MessageSquare,
-  Sparkles,
-  X,
   Battery,
   Flame,
+  Info,
+  MessageSquare,
+  Moon,
+  Smile,
+  Sparkles,
+  Target,
   UserCheck,
+  X,
 } from 'lucide-react'
 import {
-  FOCUS_LABEL_MAP,
+  ENERGY_LEVELS,
   FOCUS_COLOR_MAP,
+  FOCUS_LABEL_MAP,
+  LONELINESS_LEVELS,
+  SLEEP_QUALITY_LEVELS,
+  STRESS_LEVELS,
   normalizeFocus,
 } from '../../constants/checkin'
 
-// Catálogos compactos para mostrar las escalas 1-4 (energy, stress,
-// loneliness) y la calidad de sueño categórica. Duplicados aquí para
-// no tener que importar 4 constantes más cuando el popover solo
-// necesita el label humano. Si los rangos cambiaran, actualizar
-// también `constants/checkin.ts`.
-const ENERGY_DISPLAY: Record<number, string> = {
-  1: 'Sin batería',
-  2: 'Baja',
-  3: 'Suficiente',
-  4: 'Con todo',
-}
-const STRESS_DISPLAY: Record<number, string> = {
-  1: 'Nada',
-  2: 'Un poco',
-  3: 'Bastante',
-  4: 'Muchísimo',
-}
-const LONELINESS_DISPLAY: Record<number, string> = {
-  1: 'Muy sola/o',
-  2: 'Algo sola/o',
-  3: 'Acompañada/o',
-  4: 'Muy acompañada/o',
-}
-const SLEEP_QUALITY_DISPLAY: Record<string, string> = {
-  mal: 'Mal',
-  regular: 'Regular',
-  bien: 'Bien',
-  muy_bien: 'Muy bien',
-}
+// Mapas value → label derivados de la fuente canónica (constants/checkin.ts).
+// Antes estaban duplicados a mano aquí y podían divergir.
+const toDisplay = (levels: { value: string | number; label: string }[]): Record<string, string> =>
+  Object.fromEntries(levels.map((l) => [String(l.value), l.label]))
+const ENERGY_DISPLAY = toDisplay(ENERGY_LEVELS)
+const STRESS_DISPLAY = toDisplay(STRESS_LEVELS)
+const LONELINESS_DISPLAY = toDisplay(LONELINESS_LEVELS)
+const SLEEP_QUALITY_DISPLAY = toDisplay(SLEEP_QUALITY_LEVELS)
 
 interface CheckinPayload {
   mood?: number | null
@@ -169,7 +152,8 @@ export default function CheckinContextPopover({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          transition: 'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
+          transition:
+            'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
         }}
         onMouseEnter={(e) => {
           if (!open) e.currentTarget.style.background = 'var(--ink-100)'
@@ -489,7 +473,8 @@ export default function CheckinContextPopover({
                   lineHeight: 1.5,
                 }}
               >
-                Esta sesión inició sin check-in. Mabel responde sin contexto previo de ánimo, sueño o enfoque.
+                Esta sesión inició sin check-in. Mabel responde sin contexto previo de ánimo, sueño
+                o enfoque.
               </p>
               <button
                 type="button"

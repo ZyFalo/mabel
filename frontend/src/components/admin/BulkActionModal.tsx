@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Trash2, X } from 'lucide-react'
 import apiClient from '../../api/client'
-import { useToastStore } from '../../stores/toastStore'
 
 /**
  * BulkActionModal — confirms a multi-user lifecycle action.
@@ -100,10 +99,7 @@ const TITLES: Record<BulkActionModalProps['action'], string> = {
   delete: 'Eliminar cuentas permanentemente',
 }
 
-const CTA_LABELS: Record<
-  BulkActionModalProps['action'],
-  { idle: string; busy: string }
-> = {
+const CTA_LABELS: Record<BulkActionModalProps['action'], { idle: string; busy: string }> = {
   disable: { idle: 'Deshabilitar', busy: 'Deshabilitando…' },
   enable: { idle: 'Reactivar', busy: 'Reactivando…' },
   delete: { idle: 'Eliminar permanentemente', busy: 'Eliminando…' },
@@ -116,7 +112,6 @@ export default function BulkActionModal({
   onClose,
   onApplied,
 }: BulkActionModalProps) {
-  const addToast = useToastStore((s) => s.addToast)
   const [reason, setReason] = useState('')
   const [confirmWord, setConfirmWord] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -167,8 +162,7 @@ export default function BulkActionModal({
 
   // Submission gating. `delete` needs the literal "CONFIRMAR"; `disable`
   // needs a reason of MIN_REASON_LENGTH+; `enable` is unconditional.
-  const reasonOk =
-    action !== 'disable' || trimmedReason.length >= MIN_REASON_LENGTH
+  const reasonOk = action !== 'disable' || trimmedReason.length >= MIN_REASON_LENGTH
   const confirmOk = action !== 'delete' || confirmWord === CONFIRM_WORD
   const hasEligible = split.eligible.length > 0
   const canSubmit = !submitting && hasEligible && reasonOk && confirmOk
@@ -192,10 +186,7 @@ export default function BulkActionModal({
       }
       if (action === 'disable') payload.reason = trimmedReason
 
-      const res = await apiClient.post<BulkActionResponse>(
-        '/admin/users/bulk-action',
-        payload,
-      )
+      const res = await apiClient.post<BulkActionResponse>('/admin/users/bulk-action', payload)
       onApplied(res.data)
       onClose()
     } catch (err: unknown) {
@@ -203,8 +194,7 @@ export default function BulkActionModal({
         response?: { status?: number; data?: { detail?: string } }
       }
       setError(
-        e?.response?.data?.detail ??
-          'No fue posible aplicar la acción. Inténtalo nuevamente.',
+        e?.response?.data?.detail ?? 'No fue posible aplicar la acción. Inténtalo nuevamente.',
       )
       setSubmitting(false)
     }
@@ -376,10 +366,7 @@ export default function BulkActionModal({
               <li>
                 <strong
                   style={{
-                    color:
-                      split.eligible.length > 0
-                        ? 'var(--ink-900)'
-                        : 'var(--ink-500)',
+                    color: split.eligible.length > 0 ? 'var(--ink-900)' : 'var(--ink-500)',
                   }}
                 >
                   {split.eligible.length}
@@ -400,14 +387,13 @@ export default function BulkActionModal({
               )}
               {split.mustDisableFirst.length > 0 && (
                 <li style={{ color: 'var(--warn-700)' }}>
-                  <strong>{split.mustDisableFirst.length}</strong> activas:
-                  para eliminarlas primero deshabilítalas (se omiten)
+                  <strong>{split.mustDisableFirst.length}</strong> activas: para eliminarlas primero
+                  deshabilítalas (se omiten)
                 </li>
               )}
               {split.admins.length > 0 && (
                 <li style={{ color: 'var(--ink-500)' }}>
-                  <strong>{split.admins.length}</strong> administrador(es): se
-                  omiten por protección
+                  <strong>{split.admins.length}</strong> administrador(es): se omiten por protección
                 </li>
               )}
             </ul>
@@ -425,8 +411,7 @@ export default function BulkActionModal({
                 fontSize: 13,
               }}
             >
-              Ninguna de las cuentas seleccionadas puede recibir esta acción
-              en su estado actual.
+              Ninguna de las cuentas seleccionadas puede recibir esta acción en su estado actual.
             </div>
           )}
 
@@ -446,9 +431,7 @@ export default function BulkActionModal({
                 }}
               >
                 Razón de la deshabilitación
-                <span style={{ color: 'var(--danger-600)', marginLeft: 4 }}>
-                  *
-                </span>
+                <span style={{ color: 'var(--danger-600)', marginLeft: 4 }}>*</span>
               </label>
               <textarea
                 id="bulk-reason"
@@ -518,8 +501,7 @@ export default function BulkActionModal({
                   marginBottom: 6,
                 }}
               >
-                Escribe <code style={{ color: 'var(--danger-700)' }}>CONFIRMAR</code> para
-                proceder
+                Escribe <code style={{ color: 'var(--danger-700)' }}>CONFIRMAR</code> para proceder
                 <span style={{ color: 'var(--danger-600)', marginLeft: 4 }}>*</span>
               </label>
               <input
@@ -552,10 +534,9 @@ export default function BulkActionModal({
                   lineHeight: 1.45,
                 }}
               >
-                La eliminación es <strong>permanente</strong>. Se borran sesiones,
-                mensajes y datos relacionados (los eventos de seguridad
-                conservan el registro de forma anónima). Esta acción no se
-                puede revertir.
+                La eliminación es <strong>permanente</strong>. Se borran sesiones, mensajes y datos
+                relacionados (los eventos de seguridad conservan el registro de forma anónima). Esta
+                acción no se puede revertir.
               </p>
             </div>
           )}
@@ -651,9 +632,7 @@ export default function BulkActionModal({
                 }}
               />
             )}
-            <span>
-              {submitting ? CTA_LABELS[action].busy : CTA_LABELS[action].idle}
-            </span>
+            <span>{submitting ? CTA_LABELS[action].busy : CTA_LABELS[action].idle}</span>
           </button>
         </div>
       </div>

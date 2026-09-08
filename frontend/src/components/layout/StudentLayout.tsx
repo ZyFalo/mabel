@@ -3,6 +3,7 @@ import { Outlet, useNavigate, useParams } from 'react-router-dom'
 import { Menu } from 'lucide-react'
 import StudentSidebarV3 from './StudentSidebarV3'
 import SosPanel from '../sos/SosPanel'
+import { useChatStore } from '../../stores/chatStore'
 import Settings, { type TabId as SettingsTabId } from '../../pages/Settings'
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts'
 // NOTE: previously imported `useChatStore` and `useToastStore` to create a
@@ -37,12 +38,25 @@ export default function StudentLayout() {
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(getDefaultSidebarOpen)
   const [isMobile, setIsMobile] = useState<boolean>(getIsMobile)
 
-  // Crisis overlay state — shared between the SosFab (bottom-right) and the
-  // sidebar "Línea de crisis SOS" button. Both routes register a manual
-  // safety_event on open (handled inside `SosPanel`).
+  // Panel SOS — ÚNICA instancia para todas las rutas del estudiante. Lo abren
+  // la píldora SOS del header de cada página y el sidebar (trigger 'manual'),
+  // o el chat cuando detecta riesgo (trigger 'auto'). Antes Chat montaba un
+  // segundo SosPanel propio: dos overlays y dos POST /safety-events posibles.
   const [crisisOpen, setCrisisOpen] = useState(false)
-  const openCrisis = useCallback(() => setCrisisOpen(true), [])
-  const closeCrisis = useCallback(() => setCrisisOpen(false), [])
+  const [crisisTrigger, setCrisisTrigger] = useState<'manual' | 'auto'>('manual')
+  const openCrisis = useCallback(() => {
+    setCrisisTrigger('manual')
+    setCrisisOpen(true)
+  }, [])
+  const openCrisisAuto = useCallback(() => {
+    setCrisisTrigger('auto')
+    setCrisisOpen(true)
+  }, [])
+  const closeCrisis = useCallback(() => {
+    setCrisisOpen(false)
+    // Si se abrió por riesgo, limpiar la bandera del chat al cerrar.
+    useChatStore.getState().clearRisk()
+  }, [])
 
   // Settings — modal triggered by state (like SosPanel/ReportModal) rather
   // than a separate route. Lets the underlying page (chat, home, …) stay
@@ -203,10 +217,15 @@ export default function StudentLayout() {
           {/* SOS access moved from the floating bottom-right FAB into each
               page's top bar (see SosButton + useOutletContext below). The
               SosPanel modal stays here because it's overlay-level. */}
-          <Outlet context={{ openCrisis, openSettings }} />
+          <Outlet context={{ openCrisis, openCrisisAuto, openSettings }} />
         </main>
       </div>
-      <SosPanel open={crisisOpen} trigger="manual" sessionId={params.id} onClose={closeCrisis} />
+      <SosPanel
+        open={crisisOpen}
+        trigger={crisisTrigger}
+        sessionId={params.id}
+        onClose={closeCrisis}
+      />
       {/* Settings — global modal triggered by `openSettings` via Outlet
           context. Lives at the layout level so the underlying page (chat,
           home, …) stays mounted behind the backdrop. */}

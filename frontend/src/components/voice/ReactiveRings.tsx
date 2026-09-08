@@ -78,9 +78,9 @@ export default function ReactiveRings({ state }: ReactiveRingsProps) {
         }}
       />
 
-      {/* Speaking — 3 anillos rojos expandiéndose desde el frame.
-          inset: 0 del contenedor padre (320×410) hace que parezcan
-          "ondas de voz" que salen del avatar. */}
+      {/* Speaking — 3 anillos rojos expandiéndose desde el frame. Con
+          inset: 0 del contenedor padre (el marco de Voice o la caja de 210 px
+          del panel del chat) parecen "ondas de voz" que salen del avatar. */}
       {isSpeaking &&
         [0, 0.6, 1.2].map((delay, i) => (
           <div

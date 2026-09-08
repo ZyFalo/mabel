@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
@@ -547,10 +546,6 @@ export default function StudentSidebarV3({
   function handleSettings() {
     // Settings is no longer a route — it's a modal opened via the prop.
     onOpenSettings?.()
-  }
-
-  function handleOpenCrisis() {
-    if (onOpenCrisis) onOpenCrisis()
   }
 
   // Mobile drawer always renders the expanded variant.
