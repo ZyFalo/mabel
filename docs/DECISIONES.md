@@ -78,7 +78,7 @@ Cada decisión incluye: **fecha**, **propuestos por**, **decisión**, **motivaci
 - **Propuesto por**: Ag.09 (UX/UI), Ag.08 (Safety)
 - **Decisión**: Cuando una vista no tiene datos (sin sesiones, sin reportes, sin safety_events, etc.), mostrar un estado vacío que incluya: ilustración o icono, explicación de por qué está vacío, y un botón de acción sugerida ("Iniciar primera conversación", "Configurar alertas", etc.).
 - **Motivación**: empty states "frío" (solo "No hay datos") generan abandono. Una acción sugerida convierte el vacío en una invitación.
-- **Impacto**: componente `frontend/src/components/ui/EmptyState.tsx` reutilizable. Aplicado en sidebar de sesiones, lista de reportes admin, etc.
+- **Impacto**: componente `EmptyState` reutilizable (retirado el 2026-09-07 por falta de uso, ver D-25). Aplicado en sidebar de sesiones, lista de reportes admin, etc.
 - **Estado**: ✅ implementado.
 
 ### D-09 — Consentimiento con scroll obligatorio
@@ -146,11 +146,11 @@ Sesión de PO que resolvió **25 discrepancias** entre mockups y especificación
 | # | Decisión | Resultado |
 |---|---|---|
 | PO-1 | Layout — todas las páginas autenticadas tienen sidebar (incluida #15 Settings) | Sidebar 220px ambos roles |
-| PO-2 | SOS — solo FAB flotante, NO en header | Confirmado D-02 |
+| PO-2 | SOS — solo FAB flotante, NO en header | 🟠 **Superseded por D-25** (2026-09-07): desde mayo 2026 el SOS es una píldora `SosButton` en el header de cada página + sidebar; el FAB flotante se retiró del código |
 | PO-3 | TTS Chat — auto-play + mute global (sin controles por burbuja) | `useTts` hook implementado |
 | PO-4 | TTS Avatar — solo mute (consistente con chat) | Confirmado |
 | PO-5 | Subtítulos — resaltado en burbuja + mic pulsante rojo | `useSubtitles` + bg `primary/20` |
-| PO-6 | Sidebar — 220px ambos roles, 4 grupos temporales, variante "desactivado" | `StudentLayout` / `AdminLayout` |
+| PO-6 | Sidebar — 220px ambos roles, 4 grupos temporales, variante "desactivado" | Implementado con **268 px expandido / 60 px colapsado** (`StudentSidebarV3`); el ancho 220 nunca se aplicó. Los 4 grupos temporales sí (D-25 lo documenta) |
 | PO-7 | Onboarding — 3 pasos con mockup cada uno | Implementación parcial (paso 2 fusionado con paso 3) |
 | PO-8 | Métricas — crear tabs B-E completos | `frontend/src/pages/admin/Metrics.tsx` con 5 tabs |
 | PO-9 | Filtros #28 — combinar: buscador + estado + consentimiento + rango registro | Admin Users con filtros |
@@ -257,6 +257,19 @@ Estas decisiones se tomaron durante implementación (2026-05) pero la página No
 - **Impacto**: `backend/app/{core/config,schemas/auth}.py`, `frontend/src/{constants/auth.ts,pages/Register.tsx,pages/Login.tsx,pages/ForgotPassword.tsx}`, scripts smoke, `.env.example`, docs y specs.
 - **Estado**: 🟢 implementada.
 
+### D-25 (propuesta) — Rediseño del chat «cuaderno de bienestar»
+
+- **Fecha**: 2026-09-07
+- **Commit/PR**: rama `feat/avatar`, commits P0–P5 (`a32da29` tokens · `6c124fb` hilo · `bb14ab7` header/composer · `34330a3` panel · `dfe1b4c` limpieza · P5 docs)
+- **Propuesto por**: PO («diseño más profesional y amigable, minimalista pero elegante») tras auditoría UX/UI con 22 hallazgos
+- **Decisión**: una sola dirección visual para el chat y sus piezas compartidas: papel cálido (`--ink-50`), ilustración a lápiz (el avatar gris es **intencional**), rojo UMB como único acento (lo que hace el estudiante + halo del retrato mientras Mabel habla). Tipografía Nunito + **Fraunces** (display, eje SOFT) cargadas por `<link>` con preconnect; Inter retirada. Escala tipográfica y radios desde los tokens `--text-*`/`--r-*` (antes 11 tamaños y 11 radios sueltos). Rampa `--ink-600/500/400` cálida y continua con regla de contraste (texto legible ≥ 500).
+- **Decisiones del PO incluidas**: (1) avatar gris se queda; (2) alcance Chat + compartidos, Home y Voice heredan; (3) Mabel en el hilo es el **personaje** (`MabelPortrait`, retrato de 32 px recortado de las capas SVG), no el escudo UMB; (4) **SOS se mantiene en el header** → PO-2 superseded.
+- **Cambios de UX**: agrupación de mensajes por emisor; acciones copiar/reportar visibles en táctil; streaming con Markdown progresivo; auto-scroll que respeta la lectura + «Ir al final»; estado «Finalizada» con tarjeta de solo lectura; una sola píldora de estado (sesión + LLM) en el header; «Modo voz» solo icono en móvil; composer con `flex-wrap`, solo iconos < 640 px, dictado en vivo y aviso si el navegador no soporta `SpeechRecognition`; cold start comunicado por un solo canal («hasta 90 s»); panel del avatar desmontado en móvil; etiquetas en tercera persona; copy con tildes; `prefers-reduced-motion` respetado por CSS y timers JS; `role="log"` en el hilo; `:focus-visible` en controles.
+- **Limpieza**: `SosPanel` único (trigger `manual`/`auto` desde el layout); fin del N+1 de `reports/check`; mapas del check-in derivados de `constants/checkin.ts`; borrados `chat/TopBar`, `ui/SosFab`, `ui/Field`, `ui/Slider`, `ui/EmptyState`, `ui/MabelLogo`, `ui/ConnectionError`, `layout/Header`, `App.css`.
+- **Impacto**: `frontend/index.html`, `frontend/src/index.css`, `frontend/src/pages/Chat.tsx` (+ `Chat.css`), `frontend/src/components/chat/{Composer,LlmStatusChip,HeartRating,CheckinContextPopover}.tsx` (+ `Composer.css`), `frontend/src/components/voice/{MabelPortrait,LayeredMabelAvatar}.tsx`, `frontend/src/components/layout/{StudentLayout,OfflineBanner}.tsx`, `frontend/src/hooks/useMediaQuery.ts`, `frontend/src/types/studentOutlet.ts`, copy en 14 archivos, docs.
+- **Fuera de alcance (seguimiento)**: unificar radio/sombra de las burbujas de Voice; endpoint batch para `reports/check`; consentimiento por Web Speech (D-23); `noUnusedLocals` global (Settings conserva `AccesibilidadSection` latente a propósito).
+- **Estado**: 🟢 implementada en `feat/avatar`. Verificación estática completa (tsc, eslint, build); verificación visual en Chrome pendiente de sesión con login; `/review` multiagente no pudo ejecutarse por límite de sesión (429) — autorrevisión por commit.
+
 ## 4. Workflow agreements
 
 Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se trabaja. Detalle completo en `MEMORY.md`.
@@ -274,7 +287,7 @@ Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se 
 ## Cómo añadir una decisión nueva
 
 1. Verifica que no esté ya documentada (busca palabras clave en este archivo).
-2. Asigna el siguiente número D-XX (al 2026-09-07: D-25 es el siguiente disponible).
+2. Asigna el siguiente número D-XX (al 2026-09-07: D-26 es el siguiente disponible).
 3. Crea la entrada con el formato: **Fecha**, **Commit/PR**, **Propuesto por**, **Decisión**, **Motivación**, **Impacto** (archivos), **Estado**.
 4. Si la decisión deroga o modifica una previa, marca la previa como "🟠 superseded by D-XX".
 5. Actualiza `MEMORY.md` si la decisión cambia un workflow.

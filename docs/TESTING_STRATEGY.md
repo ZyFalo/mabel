@@ -219,6 +219,25 @@ Mientras los tests automatizados no existen, antes de cada deploy:
 
 ---
 
+### 7.1 Checklist visual del chat (rediseño D-25, 2026-09-07)
+
+Con `npm run dev` (frontend) + backend en `:8000`, login como `estudiante@est.umb.edu.co` (40 sesiones de historial):
+
+1. **Fuentes**: `document.fonts` incluye Nunito y Fraunces; Inter no se descarga. Saludo de Home, título de sesión y «Mabel» en Fraunces.
+2. **Hilo**: retrato circular de Mabel (no el escudo) solo en la primera burbuja de cada grupo; hora y acciones solo en la última; burbujas `--text-md`, sin sombra en las de Mabel.
+3. **Táctil** (DevTools → emulación touch): copiar/reportar visibles sin hover. Escritorio: aparecen al pasar el cursor o con Tab (focus ring rojo).
+4. **Streaming**: la respuesta llega ya con formato (negritas/listas) sin «salto» al terminar; cursor rojo solo durante el stream.
+5. **Scroll**: subir a releer durante una respuesta no devuelve al fondo; aparece «Ir al final» y funciona.
+6. **Finalizada**: píldora gris «Finalizada», tarjeta de solo lectura con fecha + «Nueva sesión» → `/home`; ribbon de corazones arriba.
+7. **Header**: una sola píldora de estado («Activa · Mabel lista»); SOS, «Modo voz», info, `···`. A 390 px: «Modo voz» solo icono, píldora sin prefijo, nada desborda.
+8. **Composer**: a < 640 px solo iconos con `title`; «Hablar» rojo, grabando con borde rojo pulsante y texto interino «Escuchando …»; en Firefox el mic sale deshabilitado con explicación; «Ocultar Mabel» solo en escritorio.
+9. **Panel de Mabel**: fondo papel liso, «Mabel» en Fraunces, etiqueta en tercera persona; a < 768 px no existe `<aside>` en el DOM ni requests a `/avatar/capasAvatar/*` extra.
+10. **Cold start**: solo la píldora del header (+ popover) y el `StreamingIndicator` avisan; sin toast ni banner; cifra «hasta 90 segundos».
+11. **Reduced motion** (DevTools → Rendering): nada respira, parpadea ni cicla (bata, halo, blink, rings, lip-sync).
+12. **Offline** (DevTools → Network offline): el banner aparece abajo y no tapa el header.
+13. **Contraste**: `[...document.querySelectorAll('p,span,small')].filter(e => getComputedStyle(e).color === 'rgb(139, 127, 123)')` devuelve solo placeholders/decorativos (nunca disclaimer ni timestamps).
+14. **Regresión**: SOS manual y por riesgo abren UN solo overlay (una petición a `/safety-events`); mute persiste; subtítulos resaltan; finalizar sesión; reportar; popover del check-in; consola sin errores.
+
 ## 8. Step 0 — concepto del agente QA original
 
 El agente Ag.10 definió un **"Step 0"**: suite automatizada de verificación que debe pasar antes de cualquier interacción con humanos (criterio: 0 alertas críticas). Cuando se implemente, debería cubrir:

@@ -30,7 +30,7 @@ Este documento es la **versión ejecutiva** del avatar 3D para Fase 9: qué falt
 - `frontend/src/components/avatar3d/useLipSync.ts` — hook que toma `MediaStream` del TTS, ejecuta `AnalyserNode` (Web Audio API), mapea FFT a 5 visemes (aa/ee/ih/oh/ou) + sil.
 - `frontend/src/components/avatar3d/useIdleAnimations.ts` — blink (cada 3-7s random), micro-movimientos de cabeza.
 - `frontend/src/components/avatar3d/ExpressionController.ts` — happy/sad/neutral/surprised según `safety_flags` o contexto del mensaje.
-- `frontend/src/pages/Voice.tsx` — extender con switch "Modo 2D ↔ Modo 3D" (UX: pestañas en TopBar).
+- `frontend/src/pages/Voice.tsx` — extender con switch "Modo 2D ↔ Modo 3D" (UX: pestañas en el header de Voice).
 
 **Modificaciones**:
 - `frontend/package.json` — añadir `@react-three/fiber`, `@react-three/drei`, `three`, `@pixiv/three-vrm`.

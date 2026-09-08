@@ -20,18 +20,6 @@ Este documento describe **todos** los componentes React del frontend de Mabel IA
 
 ### Layout (`components/layout/`)
 
-#### `Header.tsx`
-Encabezado rojo `bg-primary` 56 px de altura usado **solo legacy** — `StudentLayout` lo abandonó por el sidebar; queda como mini-shell para mostrar branding + nombre de usuario + Salir.
-
-```ts
-interface HeaderProps {
-  onToggleSidebar?: () => void
-  showHamburger?: boolean
-}
-```
-
-Consume `useAuthStore()` (`user`, `logout`). Sin hooks externos. Renderiza `null` si no hay user. Pinta un badge "Admin" cuando `user.role === 'admin'`.
-
 #### `StudentLayout.tsx`
 Layout maestro del estudiante: sidebar fija/colapsable a la izquierda (220 px expand / 60 px collapse, drawer 272 px en mobile), `<Outlet />` en el centro y dos modales globales (`SosPanel`, `Settings`) anclados al layout.
 
@@ -90,6 +78,9 @@ Lista hardcoded `ENTRIES`: Configuración (default tab, atajo `⌘,`), Perfil (`
 ### Chat (`components/chat/`)
 
 #### `Composer.tsx`
+
+> **Rediseño D-25 (2026-09-07)**: la fila inferior usa clases de `Composer.css` (`.composer-row/-group/-pill/-send`, `flex-wrap`, `:focus-visible` con `--ring-mabel`, solo iconos bajo 640 px). Props nuevas: `liveTranscript` (texto interino del dictado Web Speech, se muestra encima de la fila mientras `isRecording`) y `micUnsupported` (mic deshabilitado con `title` explicativo si el navegador no soporta `SpeechRecognition`). El toggle «Ocultar Mabel» solo se ofrece si `onAvatarToggle` llega (Chat lo pasa solo en escritorio). Grabando: `--danger-700` + borde `--danger-600` pulsante.
+
 Caja de input principal del chat. Card blanca, border-ink-200 (focused mabel-300 + ring-mabel), radius 20.
 
 ```ts
@@ -120,16 +111,6 @@ Detalles preservados verbatim:
 - Char-counter inline solo cuando `value.length > maxLength - 100`.
 - Variant `compact`: single-row con textarea + send circular pegado al borde derecho — el card crece vertical si el textarea wrappa.
 
-#### `TopBar.tsx` (`ChatTopBar`)
-Barra superior 48 px del chat activo. Solo "Mabel IA" (font-display itálica) + opcional `sessionInfo` + botón link "Finalizar sesión".
-
-```ts
-interface ChatTopBarProps {
-  onEndSession: () => void
-  sessionInfo?: string
-}
-```
-
 #### `HeartRating.tsx`
 Banner sobre el chat de una sesión cerrada con 1–5 corazones. Idempotente: `PUT /sessions/:id/rating` UPSERT vía UNIQUE(session_id, user_id). El estudiante puede cambiar la calificación cuantas veces quiera. Optimistic update con rollback si falla.
 
@@ -140,6 +121,9 @@ function HeartRating({ sessionId }: { sessionId: string })
 Carga inicial cancellation-safe (flag `cancelled` para descartar respuestas tardías). Consume `useToastStore` (success/error).
 
 #### `LlmStatusChip.tsx`
+
+> **Rediseño D-25**: es la ÚNICA píldora de estado del header. Props nuevas `sessionEnded` (píldora gris «Finalizada», sin popover) y `compact` (móvil: omite el prefijo «Activa ·»). Etiquetas «Activa · Mabel lista / despertando / no disponible». Cifra única de cold start: «hasta 90 segundos». Tokens (`--text-xs`, `--r-full`, `--r-md`, `--white`).
+
 Píldora que muestra `LlmStatus` ('warm' | 'cold' | 'down' | 'unknown'). **Es un `<button>` toggle con popover-on-click** (fix a11y audit 2026-05-24 — antes era `<span title>` invisible en móvil/AT). El popover tiene `role="dialog"` y se cierra con Esc o click fuera.
 
 ```ts
@@ -247,6 +231,13 @@ Mecanismos:
 - **Accesibilidad**: `prefers-reduced-motion` (en `index.css`) apaga la respiración de la bata; parpadeo y lip-sync son timers JS y siguen activos.
 
 Montado en `Voice.tsx` (figura principal), `Chat.tsx` (panel lateral con toggle `PanelRightOpen/Close` en el Composer, persistido en `localStorage.mabel_avatar_visible`) y `Home.tsx` (junto al micrófono que lanza una sesión por voz).
+
+#### `MabelPortrait.tsx` (+ `MabelPortrait.css`)
+La cara de Mabel en 32 px (o `size`), circular. Reutiliza las mismas capas SVG de `/avatar/capasAvatar` que `LayeredMabelAvatar` (solo cabeza: cara, ojos, cejas, pelo, nariz, boca) apiladas en un «stage» de `aspect-ratio 912/1173` escalado (`--portrait-scale: 1.9`) y desplazado (`--portrait-shift: 1%`) para que la cabeza llene el círculo — valores afinados en Chrome. Anillo `--mabel-200` en reposo; con `speaking` respira en rojo (`portrait-halo`, bajo `prefers-reduced-motion`). `aria-hidden`: decorativo. Montado en el header del chat (28 px), en cada grupo de mensajes de Mabel (32 px), en el landing vacío (64 px) y en el typing de primera respuesta.
+
+```ts
+interface Props { size?: number; speaking?: boolean; className?: string }
+```
 
 #### `ReactiveRings.tsx`
 Indicador visual encima de `LayeredMabelAvatar`. Por estado:
@@ -658,6 +649,14 @@ LEFT (desktop only, hidden < md): gradient `mabel-700 → 600 → 800` con círc
 
 ## Hooks personalizados (`hooks/`)
 
+### `useMediaQuery`
+
+```ts
+export default function useMediaQuery(query: string): boolean
+```
+
+Suscripción reactiva a una media query (lee el valor sincrónicamente en el primer render). Se usa para **desmontar** en móvil piezas caras (el panel del avatar del chat) y para el header compacto (`compact` del chip, «Modo voz» solo icono).
+
 ### `useSpeechRecognition`
 
 ```ts
@@ -1013,6 +1012,8 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
 
 ## Cambios recientes notables (post-2026-03-01)
 
+- **Rediseño del chat «cuaderno de bienestar» (D-25, 2026-09-07)**: `MabelPortrait` sustituye al escudo en el hilo; agrupación de mensajes; acciones visibles en táctil; streaming con Markdown progresivo; «Ir al final»; estado «Finalizada»; header con una sola píldora de estado (`LlmStatusChip` + `sessionEnded`); composer con clases (`Composer.css`), dictado en vivo y solo iconos en móvil; panel del avatar desmontado en móvil; `SosPanel` único en el layout (`openCrisis`/`openCrisisAuto`); `OfflineBanner` abajo. Estilos del hilo en `Chat.css`. Fuentes Nunito + Fraunces por `<link>`; rampa `--ink` cálida; keyframes bajo `prefers-reduced-motion`.
+
 - **LLM wait UX en 3 capas** (audit 2026-05-24):
   - `LlmStatusChip` (button con popover, no `<span title>` legacy).
   - `StreamingIndicator` (5 stages pre-token + 1 post-token).
@@ -1032,11 +1033,8 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
 
 ## Drift / pendientes
 
-- **`SosFab` y `Header`** son legacy: en producción el SOS vive en `SosButton` (inline en TopBar) y el header del estudiante fue absorbido por `StudentSidebarV3`. No se removieron del bundle por compat; en una próxima limpieza pueden borrarse.
+- **Eliminados el 2026-09-07 (D-25, 0 imports)**: `chat/TopBar`, `ui/SosFab`, `ui/Field`, `ui/Slider`, `ui/EmptyState`, `ui/MabelLogo`, `ui/ConnectionError`, `layout/Header`, `App.css`. El SOS vive en `SosButton` (header de cada página) y el `SosPanel` único del layout.
 - **`ui/Toggle.tsx` vs `settings/primitives/Toggle.tsx`** — dos variantes coexisten (genérico vs settings con label+hint inline). Convivencia intencional pero documentada; cualquier nueva pantalla debe usar la primitiva apropiada al contexto.
-- **`EmptyState.tsx`** acepta `icon: string` (emoji literal). Inconsistente con el resto de la app que usa lucide-react. Pendiente refactor a `LucideIcon`.
-- **`ConnectionError`** no está cableada en ningún flujo activo del codebase actual — queda como primitiva disponible para fallback de red explícita.
-- **`MabelLogo`** existe pero la mayor parte del branding visible usa `UmbAvatar` (escudo UMB). `MabelLogo` solo aparece en algunos contextos auth/landing legacy.
 - **`Markdown.tsx`** es inline-only — no soporta headings, listas, tablas. Pendiente upgrade si el LLM empieza a emitir respuestas estructuradas.
 - **`tts_voice`, `preferred_chat_mode='avatar'` y los 3 toggles de `accessibility`** en `PreferencesData` quedan declarados/persistibles pero los controles UI están **disabled** hasta que el modelo 2D animado con TTS aterrice (ver `onboarding-pending-when-voice-avatar-lands` en MEMORY.md).
 - **`adminStore.fetchOnce`** silencia errores — no hay UI feedback si el polling falla. En piloto cerrado es OK; producción debería al menos togglear un indicador de "datos desactualizados".

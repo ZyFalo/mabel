@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) and any other AI consuming this repository's documentation. It is the canonical entry point.
 
-> **Estado**: alineado al 2026-09-06 · rama `feat/avatar` (voz migrada a Web Speech API en navegador; avatar por capas unificado en `LayeredMabelAvatar`; entregables académicos fuera del repo)
+> **Estado**: alineado al 2026-09-07 · rama `feat/avatar` (voz en navegador D-23; avatar por capas `LayeredMabelAvatar`; rediseño del chat «cuaderno de bienestar» D-25; dominio `@academia.umb.edu.co` D-24)
 > **Para navegación de la documentación**: ver `docs/README.md`.
 
 ## Project Overview
@@ -67,8 +67,8 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 - **pages/** — Route components. Student (17): Landing, Register, Login, ForgotPassword, ResetPassword, Consent, ConsentRejected, ConsentRequired, AccessDenied, Onboarding, Home, CheckIn, Chat, **Voice** (modo voz 2D), SessionEnd, SessionDetail, Settings. Admin (9): Dashboard, Users, UserDetail, Reports, SafetyEvents, Metrics, Config, AuditLogs, EmpathyRatings.
 - **stores/** — Zustand (authStore, chatStore, preferencesStore, toastStore, adminStore).
 - **guards/** — Route protection (ProtectedRoute, ConsentGuard, OnboardingGuard, PublicRoute, RoleGuard).
-- **components/** — `layout/`, `sos/`, `chat/` (incl. `LlmStatusChip`, `StreamingIndicator`), `settings/`, `voice/` (`LayeredMabelAvatar`, `ReactiveRings`), `admin/`, `ui/`.
-- **hooks/** — `useSpeechRecognition` (Web Speech API ASR), `useTts` (`speechSynthesis`), `useSubtitles`, `useLlmPrewarm`, `useElapsedSeconds`, `useKeyboardShortcuts`, `useIsPWA`.
+- **components/** — `layout/`, `sos/`, `chat/` (incl. `LlmStatusChip`, `StreamingIndicator`), `settings/`, `voice/` (`LayeredMabelAvatar`, `MabelPortrait`, `ReactiveRings`), `admin/`, `ui/`.
+- **hooks/** — `useSpeechRecognition` (Web Speech API ASR), `useTts` (`speechSynthesis`), `useSubtitles`, `useLlmPrewarm`, `useElapsedSeconds`, `useKeyboardShortcuts`, `useIsPWA`, `useMediaQuery`.
 - **utils/** — `streamingStatus.ts` (5-stage progressive wait text), `greetings.ts`.
 - **api/client.ts** — Axios with JWT interceptor.
 
@@ -125,15 +125,18 @@ Categories: auth, consent, users, preferences, sessions, messages (SSE), reports
 
 ## Design System
 
+Concept (D-25, 2026-09-07): «cuaderno de bienestar» — warm paper, pencil-gray Mabel illustration (intentional), UMB red as the **only** accent (what the student does + the halo of Mabel's portrait while she speaks). Tokens live in `frontend/src/index.css`; the real system is the CSS variables, not the Tailwind `@theme` (only 7 colors there).
+
 | Token | Value | Usage |
 |-------|-------|-------|
-| `primary` | `#A51916` | Header bg, primary buttons, UMB red |
-| `accent` | `#0F303A` | Sidebar bg, teal |
-| `danger` | `#DC2626` | SOS FAB, crisis alerts |
-| `success` | `#16A34A` | Success states |
-| `warning` | `#F59E0B` | Warning states |
+| `--mabel-600` (`primary`) | `#A51916` | User bubbles, primary CTA, focus ring `--ring-mabel`, UMB red |
+| `--ink-50 … --ink-900` | `#FAF8F7 … #1A1110` | Warm neutrals. `--ink-50` paper background; `--ink-200` hairline borders; text legible ≥ `--ink-500` (5.6:1); `--ink-400` placeholders only |
+| `--danger-600` | `#DC2626` | SOS pill, crisis, recording border |
+| `--success-*` / `--warn-*` | `#16A34A` / `#F59E0B` families | Status pills (bg 50 · text 700 · dot 600) |
+| `--font-sans` / `--font-display` | Nunito / Fraunces (SOFT axis) | Body / greeting, session title, «Mabel». Loaded via `<link>` + preconnect in `index.html` |
+| `--text-*`, `--r-*`, `--space-*` | 11–60 px · 4–999 px · 4–128 px | Use these; no ad-hoc fractional sizes (14.5, 12.5…) or radii |
 
-SOS FAB: 56px circle, white bg, 2px `#DC2626` border, bottom-right. ASR recording: pulsing red border `#DC2626`. Brand-skin applied to student (commit `ca845f4`) and admin (commit `543f4b9`).
+There is no teal accent in the code (the `#0F303A` of early drafts was never implemented). SOS: red pill `SosButton` in every page header + sidebar, opening the single `SosPanel` at layout level (no floating FAB since 2026-05; PO-2 superseded). ASR recording: pulsing red border `#DC2626` (`.composer-pill--recording`). Sidebar 268 px expanded / 60 px collapsed. Mabel in the thread is `MabelPortrait` (32 px, layered SVG); the UMB shield stays institutional (sidebar, auth). Brand-skin applied to student (commit `ca845f4`) and admin (commit `543f4b9`); chat redesign in `feat/avatar` (D-25).
 
 ## Mandatory Conventions
 

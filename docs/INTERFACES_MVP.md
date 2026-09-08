@@ -21,7 +21,7 @@
 
 - **Brand-skin aplicado** (commits `ca845f4` student + `543f4b9` admin). La afirmación de Notion "este catálogo NO define estilo visual" YA NO es vinculante: la paleta UMB (primary `#A51916`, accent `#0F303A`, danger `#DC2626`) está aplicada en `StudentLayout`, `AdminLayout`, `AuthShell`, todos los primitivos de Settings y el chat.
 - **Sidebar global de 220px** (estudiante: `StudentSidebarV3`; admin: `AdminSidebar`). Variante colapsada con iconos centrados (commit e91d0d2/fdaca26/6d5a77e).
-- **SOS FAB** (`components/ui/SosFab.tsx`) — 56px, white, 2px `#DC2626` border, esquina inferior derecha, presente sólo en layouts estudiante autenticados.
+- **SOS** (`components/ui/SosButton.tsx`) — píldora roja `--danger-600` en el header de cada página autenticada y en el sidebar; abre el `SosPanel` único del layout. El FAB flotante de 56 px se retiró (PO-2 superseded por D-25).
 
 ### Distinción rutas / modales / componentes
 
@@ -123,7 +123,7 @@
 ### #10 — Chat principal
 - **Ruta**: `/session/:id/chat`
 - **Archivo**: `frontend/src/pages/Chat.tsx`
-- **Componentes propios**: `chat/Composer`, `chat/TopBar`, `chat/StreamingIndicator`, `chat/LlmStatusChip`, `chat/HeartRating`, `chat/SuggestionChip`, `chat/CheckinContextPopover`, `chat/SessionSearchModal`, `chat/ReportModal`, `chat/ConfirmDeleteSessionModal`.
+- **Componentes propios**: `chat/Composer`, `voice/MabelPortrait`, `chat/StreamingIndicator`, `chat/LlmStatusChip`, `chat/HeartRating`, `chat/SuggestionChip`, `chat/CheckinContextPopover`, `chat/SessionSearchModal`, `chat/ReportModal`, `chat/ConfirmDeleteSessionModal`.
 - **Propósito**: conversación SSE con Mabel + reportes por burbuja + acceso al modal SOS + métricas inter-rater.
 - **Cambios desde Notion**:
   - `LlmStatusChip` (4 estados: ok/degraded/down/checking) en header con popover ARIA.
@@ -139,9 +139,9 @@
 
 ### #12 — Panel SOS / Crisis
 - **Tipo**: panel global superpuesto
-- **Archivos**: `frontend/src/components/sos/SosPanel.tsx` + `frontend/src/components/ui/SosFab.tsx` + `frontend/src/components/ui/SosButton.tsx`
+- **Archivos**: `frontend/src/components/sos/SosPanel.tsx` + `frontend/src/components/ui/SosButton.tsx` + `frontend/src/components/ui/SosButton.tsx`
 - **Propósito**: líneas 106, 141, UMB con `tel:` deeplinks. Activación manual o automática (guardrails post-filter).
-- **Cambios desde Notion**: SOS está SOLO como FAB (no en header), consistente con decisión PO. Endpoint `GET /sos` lee `sos_hotline_numbers` desde `system_config`.
+- **Cambios desde Notion**: el SOS es una píldora `SosButton` en el header de cada página + sidebar, que abre el `SosPanel` único del layout (PO-2 superseded por D-25; el FAB flotante se retiró en mayo 2026). Endpoint `GET /sos` lee `sos_hotline_numbers` desde `system_config`.
 
 ### #13 — Historial de sesiones
 - **Estado**: **fusionado en `StudentSidebarV3`** (lista temporal con 4 grupos: hoy / 7d / 30d / antiguo). No existe ruta `/history` independiente — el sidebar es el historial.
@@ -187,7 +187,7 @@
 
 ### #20 — Error de conexión
 - **Tipo**: componente inline
-- **Archivo**: `frontend/src/components/ui/ConnectionError.tsx`
+- **Archivo**: componente `ConnectionError` retirado el 2026-09-07 (sin uso). La pérdida de red la comunica `frontend/src/components/layout/OfflineBanner.tsx`.
 - **Propósito**: reintento manual + backoff exponencial; preserva borradores del chat en estado local.
 
 ### #21 — Sesión expirada (JWT)
@@ -268,7 +268,7 @@
 
 ### #33 — Header / Navbar
 - **Estado**: dos variantes implementadas
-  - Estudiante: `frontend/src/components/layout/Header.tsx` + `UserMenu.tsx`.
+  - Estudiante: header absorbido por `frontend/src/components/layout/StudentSidebarV3.tsx` (+ `UserMenu.tsx`); `Header.tsx` se retiró el 2026-09-07.
   - Admin: `frontend/src/components/admin/AdminHeader.tsx`.
 - **Cambios desde Notion**: el SOS NO está en el header estudiante (sólo FAB). El header admin muestra badges de safety events y reportes pendientes vía polling.
 
@@ -298,7 +298,7 @@
 - **Variantes**: cards, tabla, gráfica, chat, formulario, texto.
 
 ### #39 — Empty states
-- **Archivo**: `frontend/src/components/ui/EmptyState.tsx`
+- **Archivo**: componente `EmptyState` retirado el 2026-09-07 (sin uso); los estados vacíos se resuelven inline (sidebar, landing del chat).
 - **Variantes**: sin sesiones, historial off, sin safety events, sin reportes, sin métricas, sin usuarios, sin logs.
 
 ### #40 — Modal exportar mis datos (ARCO)
@@ -354,7 +354,7 @@
 | `charts/*` | `frontend/src/components/admin/charts/` | `BarChartWrapper`, `DonutChartWrapper`, `LineChartWrapper`, `MetricLineWithReference`, `chartTheme.ts` (centraliza paleta UMB en Recharts). |
 | `SessionExpiredModal` | `frontend/src/components/ui/SessionExpiredModal.tsx` | Modal global 401 (#21 implementado). |
 | `Markdown` | `frontend/src/components/ui/Markdown.tsx` | Render seguro de Markdown en burbujas del chat. |
-| `MabelLogo` | `frontend/src/components/ui/MabelLogo.tsx` | Logo SVG del brand-skin. |
+| `MabelPortrait` | `frontend/src/components/voice/MabelPortrait.tsx` | Retrato circular de Mabel recortado de las capas SVG (D-25). |
 | `UmbAvatar` | `frontend/src/components/ui/UmbAvatar.tsx` | Iniciales del usuario para `UserMenu`. |
 | `NativeSelect`, `Segmented`, `Slider`, `Toggle`, `Field` | `frontend/src/components/ui/` | Primitivos del design system v2 (settings + admin). |
 | `AuthShell` | `frontend/src/components/auth/AuthShell.tsx` | Layout compartido por Landing/Login/Register/Forgot/Reset con paleta UMB. |
@@ -554,7 +554,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 
 > **Atajos globales** (`frontend/src/hooks/useKeyboardShortcuts.ts`): el hook detecta `cmd+b`, `cmd+,` y `esc` (cmd/ctrl detectado vía `metaKey || ctrlKey`). Solo dispara cuando el foco NO está en `<input>/<textarea>/<select>/contenteditable` salvo que el caller pase `allowInInputs: true`. Hoy el único consumer registrado es `Settings` (modal) que escucha `esc` para cerrar cuando no hay sub-modal activo.
 
-> **FAB SOS global**: presente en todas las pantallas envueltas por `StudentLayout` (Home, CheckIn, Chat, Voice, SessionEnd, SessionDetail). Abre el `SosPanel` superpuesto. Pulsa `onMouseDown` (botón rojo 56px). En pantallas que usan `SosButton variant="floating"` (Home, CheckIn, SessionEnd, SessionDetail) el botón es local; en Chat/Voice el SOS se invoca desde un botón de la TopBar (`openCrisis` del outlet context).
+> **SOS global**: píldora `SosButton` en el header de cada pantalla envuelta por `StudentLayout` (Home, CheckIn, Chat, Voice, SessionEnd, SessionDetail) y en el sidebar. Abre el `SosPanel` único del layout con trigger `manual`; el chat lo abre con trigger `auto` al detectar riesgo (`openCrisisAuto` del outlet). Registra un `safety_event` por apertura.
 
 ---
 
@@ -707,17 +707,17 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
 | `HeartRating` (1–5 corazones) | botones | `PUT /sessions/{id}/rating` — `session_ratings` | `sessionEnded === true` |
-| `LlmStatusChip` (TopBar) | popover ARIA | abre detalle del estado LLM (ok/cold/down/checking/unknown) | siempre |
-| `SosButton` (TopBar) | botón pill | `openCrisis()` → abre `SosPanel` | siempre |
-| Botón "Hablar" (TopBar) | botón | `navigate('/session/{id}/voice')` | `!sessionEnded && voiceModeEnabled` (master `voice_enabled` && sub `voice_mode_enabled`) |
-| `CheckinContextPopover` (TopBar) | popover | muestra el `checkin_payload` de la sesión | siempre |
-| Botón 3-puntos `MoreVertical` (TopBar) | dropdown | abre menú con "Finalizar sesión" | siempre |
+| `LlmStatusChip` (header) | píldora + popover ARIA | «Activa · Mabel lista/despertando/no disponible» o «Finalizada»; popover con detalle (warm/cold/down/unknown) y motor activo | siempre |
+| `SosButton` (header) | botón pill | `openCrisis()` → abre `SosPanel` | siempre |
+| Botón "Modo voz" (header; solo icono < 768 px) | botón | `navigate('/session/{id}/voice')` | `!sessionEnded && voiceModeEnabled` (master `voice_enabled` && sub `voice_mode_enabled`) |
+| `CheckinContextPopover` (header) | popover | muestra el `checkin_payload` de la sesión | siempre |
+| Botón 3-puntos `MoreVertical` (header) | dropdown | abre menú con "Finalizar sesión" | siempre |
 | Menú > "Finalizar sesión" | menuitem | abre `ConfirmModal` → `endSession(id)` → `/session/{id}/end` | menú abierto, `!sessionEnded` |
-| **Composer**: Textarea (max 2000) | textarea | `setInput` con cap; `Enter` envía, `Shift+Enter` salto | siempre (deshabilitado si `isStreaming || isRecording || sessionEnded || awaitingFirstResponse`) |
+| **Composer**: Textarea (max 2000) | textarea | `setInput` con cap; `Enter` envía, `Shift+Enter` salto | siempre (deshabilitado si `isStreaming || sessionEnded || awaitingFirstResponse` — se puede escribir mientras el mic escucha; un guard descarta la transcripción si ya hay un stream en vuelo`) |
 | **Composer**: Botón micrófono | toggle button | `handleMicToggle` → `useSpeechRecognition` start/stop (Web Speech API) → `sendMessage` | siempre que `onMicToggle` esté presente |
 | **Composer**: Botón mute (Volume2/VolumeX) | toggle | `toggleMute()` (TTS) | `ttsEnabled === true` |
 | **Composer**: Botón enviar (ArrowRight circular) | botón submit | `handleSend` → `POST /api/v1/sessions/{id}/messages` (SSE stream) | `value.trim() && !disabled` |
-| Hover por burbuja asistente — botón "Copiar" | botón | `navigator.clipboard.writeText(content)` + toast | hover sobre burbuja assistant terminada |
+| Acciones bajo el último mensaje de Mabel de cada grupo — «Copiar» | botón | `navigator.clipboard.writeText(content)` + toast | hover/focus en escritorio; siempre visibles en táctil (`@media (hover: none)`) |
 | Hover por burbuja asistente — botón "Reportar" (Flag) | botón | `setReportMessageId(msg.id)` → abre `ReportModal` (#11) | hover sobre burbuja, `!isReported` |
 | Banner "Mabel está despertando" | indicador pasivo | — | `llm.status === 'cold'` |
 | FAB SOS (StudentLayout) | botón | abre `SosPanel` | siempre |
