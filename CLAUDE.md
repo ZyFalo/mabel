@@ -136,7 +136,7 @@ Concept (D-25, 2026-09-07): «cuaderno de bienestar» — warm paper, pencil-gra
 | `--font-sans` / `--font-display` | Nunito / Fraunces (SOFT axis) | Body / greeting, session title, «Mabel». Loaded via `<link>` + preconnect in `index.html` |
 | `--text-*`, `--r-*`, `--space-*` | 11–60 px · 4–999 px · 4–128 px | Use these; no ad-hoc fractional sizes (14.5, 12.5…) or radii |
 
-There is no teal accent in the code (the `#0F303A` of early drafts was never implemented). SOS: red pill `SosButton` in every page header + sidebar, opening the single `SosPanel` at layout level (no floating FAB since 2026-05; PO-2 superseded). ASR recording: pulsing red border `#DC2626` (`.composer-pill--recording`). Sidebar 268 px expanded / 60 px collapsed. Mabel in the thread is `MabelPortrait` (32 px, layered SVG); the UMB shield stays institutional (sidebar, auth). Brand-skin applied to student (commit `ca845f4`) and admin (commit `543f4b9`); chat redesign in `feat/avatar` (D-25).
+There is no teal accent in the code (the `#0F303A` of early drafts was never implemented). SOS: red pill `SosButton` in every page header + sidebar, opening the single `SosPanel` at layout level (no floating FAB since 2026-05; PO-2 superseded). ASR recording: pulsing red border `#DC2626` (`.composer-pill--recording`). Sidebar 268 px expanded / 60 px collapsed. Mabel in the thread is the **UMB shield** (`UmbAvatar`, 32 px) — the `MabelPortrait` retrato shipped in P1 and the PO reverted it on 2026-09-07 after seeing it in use; the layered character stays in the chat side panel, `/voice` and Home. `MabelPortrait` remains in the repo, unused. Brand-skin applied to student (commit `ca845f4`) and admin (commit `543f4b9`); chat redesign in `feat/avatar` (D-25).
 
 ## Mandatory Conventions
 
