@@ -19,6 +19,8 @@ import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
 import useMediaQuery from '../hooks/useMediaQuery'
+import useScrollIndicator from '../hooks/useScrollIndicator'
+import ScrollIndicator from '../components/ui/ScrollIndicator'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
@@ -418,6 +420,13 @@ export default function Chat() {
   // está cerca del final. Si subió a releer, no lo secuestramos: aparece la
   // píldora «Ir al final» (sticky al pie del scroller).
   const scrollerRef = useRef<HTMLDivElement>(null)
+  // Barra de desplazamiento propia: la nativa se ve siempre en Windows y,
+  // en macOS con «mostrar siempre», también. Ver `useScrollIndicator`.
+  const {
+    indicador,
+    marcarManual: marcarScrollManual,
+    actualizar: actualizarIndicador,
+  } = useScrollIndicator(scrollerRef)
   const [isNearBottom, setIsNearBottom] = useState(true)
   // `scrollIntoView({behavior:'smooth'})` también dispara eventos de scroll.
   // Durante el streaming el contenido crece más rápido que la animación, así
@@ -828,88 +837,141 @@ export default function Chat() {
             flexDirection: 'column',
           }}
         >
-          {/* Messages area */}
-          <div
-            ref={scrollerRef}
-            onScroll={handleThreadScroll}
-            onWheel={markUserScrollIntent}
-            onTouchMove={markUserScrollIntent}
-            onKeyDown={markUserScrollIntent}
-            role="log"
-            aria-relevant="additions"
-            style={{ flex: 1, overflowY: 'auto', padding: '24px 24px 12px' }}
-          >
-            <div className="chat-thread">
-              {isLoadingMessages ? (
-                <SkeletonChat />
-              ) : !hasMessages && awaitingFirstResponse ? (
-                // Typing indicator durante el "primera respuesta" — cubre
-                // el gap entre submit del check-in (o envio del primer
-                // mensaje del Home) y la primera burbuja de Mabel.
-                // Reusa la estetica de la burbuja vacia + dots animados
-                // del flow streaming normal (ver `isStreaming && !streamingText`
-                // mas abajo) para no introducir un patron visual nuevo.
-                <div
-                  className="fade-in"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                    marginTop: 24,
-                  }}
-                >
-                  <AssistantAvatar />
-                  <StreamingIndicator
-                    elapsedSeconds={streamingElapsed}
-                    hasFirstToken={!!streamingText}
-                    variant="card"
-                  />
-                </div>
-              ) : !hasMessages ? (
-                <div
-                  className="fade-in"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minHeight: '40vh',
-                    textAlign: 'center',
-                  }}
-                >
-                  <UmbAvatar size={48} style={{ marginBottom: 16 }} alt="" />
-                  <p
-                    className="font-display"
+          {/* Messages area. El envoltorio existe para la barra de
+              desplazamiento dibujada: si fuera hija del propio scroller se
+              desplazaría con el contenido. */}
+          <div className="scroll-wrap" style={{ flex: 1, minHeight: 0 }}>
+            <div
+              ref={scrollerRef}
+              onScroll={() => {
+                handleThreadScroll()
+                actualizarIndicador()
+              }}
+              onWheel={() => {
+                markUserScrollIntent()
+                marcarScrollManual()
+              }}
+              onTouchMove={() => {
+                markUserScrollIntent()
+                marcarScrollManual()
+              }}
+              onKeyDown={() => {
+                markUserScrollIntent()
+                marcarScrollManual()
+              }}
+              role="log"
+              aria-relevant="additions"
+              className="hilo-sin-barra"
+              style={{ flex: 1, overflowY: 'auto', padding: '24px 24px 12px' }}
+            >
+              <div className="chat-thread">
+                {isLoadingMessages ? (
+                  <SkeletonChat />
+                ) : !hasMessages && awaitingFirstResponse ? (
+                  // Typing indicator durante el "primera respuesta" — cubre
+                  // el gap entre submit del check-in (o envio del primer
+                  // mensaje del Home) y la primera burbuja de Mabel.
+                  // Reusa la estetica de la burbuja vacia + dots animados
+                  // del flow streaming normal (ver `isStreaming && !streamingText`
+                  // mas abajo) para no introducir un patron visual nuevo.
+                  <div
+                    className="fade-in"
                     style={{
-                      fontSize: 'var(--text-3xl)',
-                      color: 'var(--ink-900)',
-                      marginBottom: 6,
-                      fontWeight: 600,
-                      lineHeight: 1.2,
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 12,
+                      marginTop: 24,
                     }}
                   >
-                    Estoy aquí, escuchándote
-                  </p>
-                  <p style={{ fontSize: 'var(--text-sm)', color: 'var(--ink-500)' }}>
-                    Cuéntame, ¿cómo te sientes hoy?
-                  </p>
-                </div>
-              ) : (
-                <>
-                  {messages.map((msg, idx) => {
-                    const isUser = msg.role === 'user'
-                    const isAssistant = msg.role === 'assistant'
-                    const isReported = reportedIds.has(msg.id)
-                    // Agrupación por emisor consecutivo: retrato solo en la primera
-                    // burbuja del grupo; hora y acciones solo en la última.
-                    const groupedWithPrev = idx > 0 && messages[idx - 1].role === msg.role
-                    const groupedWithNext =
-                      idx < messages.length - 1 && messages[idx + 1].role === msg.role
-                    const subtitlesActive =
-                      isAssistant && subtitleMessageId === msg.id && currentWordIndex >= 0
+                    <AssistantAvatar />
+                    <StreamingIndicator
+                      elapsedSeconds={streamingElapsed}
+                      hasFirstToken={!!streamingText}
+                      variant="card"
+                    />
+                  </div>
+                ) : !hasMessages ? (
+                  <div
+                    className="fade-in"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      minHeight: '40vh',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <UmbAvatar size={48} style={{ marginBottom: 16 }} alt="" />
+                    <p
+                      className="font-display"
+                      style={{
+                        fontSize: 'var(--text-3xl)',
+                        color: 'var(--ink-900)',
+                        marginBottom: 6,
+                        fontWeight: 600,
+                        lineHeight: 1.2,
+                      }}
+                    >
+                      Estoy aquí, escuchándote
+                    </p>
+                    <p style={{ fontSize: 'var(--text-sm)', color: 'var(--ink-500)' }}>
+                      Cuéntame, ¿cómo te sientes hoy?
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {messages.map((msg, idx) => {
+                      const isUser = msg.role === 'user'
+                      const isAssistant = msg.role === 'assistant'
+                      const isReported = reportedIds.has(msg.id)
+                      // Agrupación por emisor consecutivo: retrato solo en la primera
+                      // burbuja del grupo; hora y acciones solo en la última.
+                      const groupedWithPrev = idx > 0 && messages[idx - 1].role === msg.role
+                      const groupedWithNext =
+                        idx < messages.length - 1 && messages[idx + 1].role === msg.role
+                      const subtitlesActive =
+                        isAssistant && subtitleMessageId === msg.id && currentWordIndex >= 0
 
-                    if (isUser) {
-                      // USER bubble — red, asymmetric corners "18 18 4 18", no avatar
+                      if (isUser) {
+                        // USER bubble — red, asymmetric corners "18 18 4 18", no avatar
+                        return (
+                          <div
+                            key={msg.id}
+                            className="chat-group fade-up"
+                            style={{
+                              display: 'flex',
+                              gap: 12,
+                              marginBottom: groupedWithNext ? 6 : 22,
+                              flexDirection: 'row-reverse',
+                              alignItems: 'flex-start',
+                              animationDelay: `${Math.min(idx * 30, 600)}ms`,
+                            }}
+                          >
+                            <div
+                              style={{
+                                maxWidth: 'min(560px, 75%)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'flex-end',
+                              }}
+                            >
+                              <div
+                                className={`chat-bubble chat-bubble--user${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
+                              >
+                                {msg.content}
+                              </div>
+                              {!groupedWithNext && (
+                                <div className="chat-meta" style={{ justifyContent: 'flex-end' }}>
+                                  {formatTime(msg.created_at)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )
+                      }
+
+                      // ASSISTANT — white bubble, asymmetric corners "4 18 18 18", avatar LEFT
                       return (
                         <div
                           key={msg.id}
@@ -918,204 +980,171 @@ export default function Chat() {
                             display: 'flex',
                             gap: 12,
                             marginBottom: groupedWithNext ? 6 : 22,
-                            flexDirection: 'row-reverse',
                             alignItems: 'flex-start',
                             animationDelay: `${Math.min(idx * 30, 600)}ms`,
                           }}
                         >
+                          {groupedWithPrev ? (
+                            <span style={{ width: 32, flexShrink: 0 }} aria-hidden="true" />
+                          ) : (
+                            <AssistantAvatar />
+                          )}
                           <div
                             style={{
                               maxWidth: 'min(560px, 75%)',
                               display: 'flex',
                               flexDirection: 'column',
-                              alignItems: 'flex-end',
+                              alignItems: 'flex-start',
+                              minWidth: 0,
                             }}
                           >
                             <div
-                              className={`chat-bubble chat-bubble--user${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
+                              className={`chat-bubble chat-bubble--assistant${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
                             >
-                              {msg.content}
+                              {subtitlesActive ? (
+                                /* Subtítulos palabra a palabra mientras Mabel habla */
+                                <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                                  {msg.content.split(/\s+/).map((word, i) => (
+                                    <span
+                                      key={i}
+                                      style={{
+                                        background:
+                                          i === currentWordIndex
+                                            ? 'var(--mabel-100)'
+                                            : 'transparent',
+                                        borderRadius: 4,
+                                        padding: '0 2px',
+                                        transition: 'background var(--dur-fast) var(--ease-out)',
+                                      }}
+                                    >
+                                      {i > 0 ? ' ' : ''}
+                                      {word}
+                                    </span>
+                                  ))}
+                                </p>
+                              ) : (
+                                <Markdown text={msg.content} />
+                              )}
                             </div>
-                            {!groupedWithNext && (
-                              <div className="chat-meta" style={{ justifyContent: 'flex-end' }}>
-                                {formatTime(msg.created_at)}
+
+                            {/* Hora + «Ya reportado» + acciones (siempre visibles en táctil) */}
+                            {msg.content && !groupedWithNext && (
+                              <div className="chat-meta">
+                                <span>{formatTime(msg.created_at)}</span>
+                                {isReported && (
+                                  <span style={{ fontStyle: 'italic' }}>Ya reportado</span>
+                                )}
+                                <div className="chat-actions">
+                                  <button
+                                    type="button"
+                                    className="chat-icon-btn"
+                                    onClick={() => handleCopy(msg.id, msg.content)}
+                                    title={copiedId === msg.id ? 'Copiado' : 'Copiar'}
+                                    aria-label={
+                                      copiedId === msg.id ? 'Mensaje copiado' : 'Copiar mensaje'
+                                    }
+                                  >
+                                    {copiedId === msg.id ? (
+                                      <Check size={13} style={{ color: 'var(--success-600)' }} />
+                                    ) : (
+                                      <Copy size={13} />
+                                    )}
+                                  </button>
+                                  {!isReported && (
+                                    <button
+                                      type="button"
+                                      className="chat-icon-btn chat-icon-btn--danger"
+                                      onClick={() => setReportMessageId(msg.id)}
+                                      title="Reportar mensaje"
+                                      aria-label="Reportar mensaje"
+                                    >
+                                      <Flag size={13} />
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             )}
                           </div>
                         </div>
                       )
-                    }
+                    })}
 
-                    // ASSISTANT — white bubble, asymmetric corners "4 18 18 18", avatar LEFT
-                    return (
+                    {/* Streaming preview when tokens accumulating but no message added yet */}
+                    {isStreaming && streamingText && (
                       <div
-                        key={msg.id}
                         className="chat-group fade-up"
+                        aria-hidden="true"
                         style={{
                           display: 'flex',
                           gap: 12,
-                          marginBottom: groupedWithNext ? 6 : 22,
+                          marginBottom: 22,
                           alignItems: 'flex-start',
-                          animationDelay: `${Math.min(idx * 30, 600)}ms`,
                         }}
                       >
-                        {groupedWithPrev ? (
-                          <span style={{ width: 32, flexShrink: 0 }} aria-hidden="true" />
-                        ) : (
-                          <AssistantAvatar />
-                        )}
+                        <AssistantAvatar />
                         <div
-                          style={{
-                            maxWidth: 'min(560px, 75%)',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'flex-start',
-                            minWidth: 0,
-                          }}
+                          className="chat-bubble chat-bubble--assistant"
+                          style={{ maxWidth: 'min(560px, 75%)' }}
                         >
-                          <div
-                            className={`chat-bubble chat-bubble--assistant${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
-                          >
-                            {subtitlesActive ? (
-                              /* Subtítulos palabra a palabra mientras Mabel habla */
-                              <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-                                {msg.content.split(/\s+/).map((word, i) => (
-                                  <span
-                                    key={i}
-                                    style={{
-                                      background:
-                                        i === currentWordIndex ? 'var(--mabel-100)' : 'transparent',
-                                      borderRadius: 4,
-                                      padding: '0 2px',
-                                      transition: 'background var(--dur-fast) var(--ease-out)',
-                                    }}
-                                  >
-                                    {i > 0 ? ' ' : ''}
-                                    {word}
-                                  </span>
-                                ))}
-                              </p>
-                            ) : (
-                              <Markdown text={msg.content} />
-                            )}
-                          </div>
-
-                          {/* Hora + «Ya reportado» + acciones (siempre visibles en táctil) */}
-                          {msg.content && !groupedWithNext && (
-                            <div className="chat-meta">
-                              <span>{formatTime(msg.created_at)}</span>
-                              {isReported && (
-                                <span style={{ fontStyle: 'italic' }}>Ya reportado</span>
-                              )}
-                              <div className="chat-actions">
-                                <button
-                                  type="button"
-                                  className="chat-icon-btn"
-                                  onClick={() => handleCopy(msg.id, msg.content)}
-                                  title={copiedId === msg.id ? 'Copiado' : 'Copiar'}
-                                  aria-label={
-                                    copiedId === msg.id ? 'Mensaje copiado' : 'Copiar mensaje'
-                                  }
-                                >
-                                  {copiedId === msg.id ? (
-                                    <Check size={13} style={{ color: 'var(--success-600)' }} />
-                                  ) : (
-                                    <Copy size={13} />
-                                  )}
-                                </button>
-                                {!isReported && (
-                                  <button
-                                    type="button"
-                                    className="chat-icon-btn chat-icon-btn--danger"
-                                    onClick={() => setReportMessageId(msg.id)}
-                                    title="Reportar mensaje"
-                                    aria-label="Reportar mensaje"
-                                  >
-                                    <Flag size={13} />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          )}
+                          {/* Markdown progresivo: mismo renderer que el mensaje final, sin salto */}
+                          <Markdown text={streamingText} />
+                          <span
+                            aria-hidden="true"
+                            className="animate-pulse"
+                            style={{
+                              display: 'inline-block',
+                              width: 7,
+                              height: 15,
+                              background: 'var(--mabel-600)',
+                              marginLeft: 4,
+                              marginBottom: -2,
+                              verticalAlign: 'middle',
+                            }}
+                          />
                         </div>
                       </div>
-                    )
-                  })}
+                    )}
 
-                  {/* Streaming preview when tokens accumulating but no message added yet */}
-                  {isStreaming && streamingText && (
-                    <div
-                      className="chat-group fade-up"
-                      aria-hidden="true"
-                      style={{
-                        display: 'flex',
-                        gap: 12,
-                        marginBottom: 22,
-                        alignItems: 'flex-start',
-                      }}
-                    >
-                      <AssistantAvatar />
+                    {/* Typing indicator — streaming started but no token yet */}
+                    {isStreaming && !streamingText && (
                       <div
-                        className="chat-bubble chat-bubble--assistant"
-                        style={{ maxWidth: 'min(560px, 75%)' }}
+                        className="fade-in"
+                        style={{
+                          display: 'flex',
+                          gap: 12,
+                          marginBottom: 22,
+                          alignItems: 'flex-start',
+                        }}
                       >
-                        {/* Markdown progresivo: mismo renderer que el mensaje final, sin salto */}
-                        <Markdown text={streamingText} />
-                        <span
-                          aria-hidden="true"
-                          className="animate-pulse"
-                          style={{
-                            display: 'inline-block',
-                            width: 7,
-                            height: 15,
-                            background: 'var(--mabel-600)',
-                            marginLeft: 4,
-                            marginBottom: -2,
-                            verticalAlign: 'middle',
-                          }}
+                        <AssistantAvatar />
+                        <StreamingIndicator
+                          elapsedSeconds={streamingElapsed}
+                          hasFirstToken={!!streamingText}
+                          variant="inline"
                         />
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  {/* Typing indicator — streaming started but no token yet */}
-                  {isStreaming && !streamingText && (
-                    <div
-                      className="fade-in"
-                      style={{
-                        display: 'flex',
-                        gap: 12,
-                        marginBottom: 22,
-                        alignItems: 'flex-start',
-                      }}
-                    >
-                      <AssistantAvatar />
-                      <StreamingIndicator
-                        elapsedSeconds={streamingElapsed}
-                        hasFirstToken={!!streamingText}
-                        variant="inline"
-                      />
-                    </div>
-                  )}
-
-                  <div ref={messagesEndRef} />
-                  {!isNearBottom && (
-                    <div className="chat-scroll-anchor">
-                      <button
-                        type="button"
-                        className="chat-scroll-bottom"
-                        onClick={() =>
-                          messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-                        }
-                      >
-                        <ArrowDown size={14} />
-                        Ir al final
-                      </button>
-                    </div>
-                  )}
-                </>
-              )}
+                    <div ref={messagesEndRef} />
+                    {!isNearBottom && (
+                      <div className="chat-scroll-anchor">
+                        <button
+                          type="button"
+                          className="chat-scroll-bottom"
+                          onClick={() =>
+                            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+                          }
+                        >
+                          <ArrowDown size={14} />
+                          Ir al final
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
+            <ScrollIndicator estado={indicador} />
           </div>
 
           {/* Composer + disclaimer footer. `paddingBottom` suma

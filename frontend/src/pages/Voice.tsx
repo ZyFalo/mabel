@@ -25,6 +25,8 @@ import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
 import useVoiceActivity from '../hooks/useVoiceActivity'
+import useScrollIndicator from '../hooks/useScrollIndicator'
+import ScrollIndicator from '../components/ui/ScrollIndicator'
 import useMediaQuery from '../hooks/useMediaQuery'
 
 /** Preferencia local: permitir interrumpir a Mabel hablándole encima. */
@@ -264,47 +266,12 @@ export default function Voice() {
   // cualquier cambio de estructura lo rompía en silencio.
   const transcriptRef = useRef<HTMLDivElement>(null)
 
-  // ── Indicador de desplazamiento propio ────────────────────────────
-  // Solo aparece cuando desplaza el estudiante, no cuando el texto avanza
-  // solo siguiendo la voz: si reaccionara a cualquier scroll, estaría
-  // encendido durante toda la lectura, que es justo el ruido que se
-  // quiere evitar.
-  const [indicador, setIndicador] = useState({ alto: 0, top: 0, visible: false })
-  const scrollManualRef = useRef(false)
-  const ocultarIndicadorRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const marcarScrollManual = useCallback(() => {
-    scrollManualRef.current = true
-  }, [])
-
-  const actualizarIndicador = useCallback(() => {
-    const scroller = transcriptRef.current
-    if (!scroller) return
-    const { scrollTop, scrollHeight, clientHeight } = scroller
-    const recorrido = scrollHeight - clientHeight
-    if (recorrido <= 4) return
-
-    const margen = 10
-    const pista = clientHeight - margen * 2
-    const alto = Math.max(34, (clientHeight / scrollHeight) * pista)
-    const top = margen + (scrollTop / recorrido) * (pista - alto)
-
-    setIndicador({ alto, top, visible: scrollManualRef.current })
-    if (!scrollManualRef.current) return
-
-    if (ocultarIndicadorRef.current) clearTimeout(ocultarIndicadorRef.current)
-    ocultarIndicadorRef.current = setTimeout(() => {
-      scrollManualRef.current = false
-      setIndicador((estado) => ({ ...estado, visible: false }))
-    }, 900)
-  }, [])
-
-  useEffect(
-    () => () => {
-      if (ocultarIndicadorRef.current) clearTimeout(ocultarIndicadorRef.current)
-    },
-    [],
-  )
+  // Barra de desplazamiento propia (ver `useScrollIndicator`).
+  const {
+    indicador,
+    marcarManual: marcarScrollManual,
+    actualizar: actualizarIndicador,
+  } = useScrollIndicator(transcriptRef)
 
   useEffect(() => {
     if (currentWordIndex < 0) return
@@ -935,17 +902,7 @@ export default function Voice() {
             </div>
           </div>
 
-          {/* Indicador de desplazamiento propio. La barra nativa se oculta:
-              Chrome la vuelve permanente en cuanto se toca su aspecto, y en
-              Windows se ve siempre. Este aparece solo cuando el estudiante
-              desplaza —no cuando el texto avanza solo al ritmo de la voz— y
-              se desvanece al parar. Decorativo: el contenedor sigue siendo
-              desplazable con rueda y teclado. */}
-          <span
-            aria-hidden
-            className={`voice-scroll-indicator${indicador.visible ? ' es-visible' : ''}`}
-            style={{ height: indicador.alto, transform: `translateY(${indicador.top}px)` }}
-          />
+          <ScrollIndicator estado={indicador} />
         </div>
 
         {/* ───────── ZONA CONTROLES ───────── */}
