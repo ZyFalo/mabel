@@ -605,6 +605,61 @@ textarea {
    compuesta y enmascarada, en lugar de diez veces. Dos sombras: una amplia
    que la separa del fondo y otra corta que le da peso. */
 
+/* ── Modo voz: disposición ────────────────────────────────────
+   Apilado por defecto (móvil): Mabel, la conversación y los controles.
+
+   Desde 900 px pasa a dos columnas. El motivo no es estético: apilado, la
+   conversación solo dispone de una franja de ~240 px y una respuesta de
+   quince líneas hay que cortarla por ambos lados, mientras a los lados
+   sobra pantalla vacía. En dos columnas la conversación se queda con todo
+   el alto y deja de ser una ventana estrecha.
+
+   La recolocación va por áreas de grid y no reordenando el DOM: el orden
+   de lectura para un lector de pantalla —Mabel, conversación, controles—
+   se mantiene idéntico en las dos disposiciones. */
+.voice-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 900px) {
+  .voice-layout {
+    display: grid;
+    grid-template-columns: minmax(300px, 40%) 1fr;
+    grid-template-rows: 1fr auto;
+    grid-template-areas:
+      'avatar conversacion'
+      'controles conversacion';
+    column-gap: 8px;
+  }
+
+  .voice-area-avatar {
+    grid-area: avatar;
+    min-height: 0;
+  }
+
+  .voice-area-transcript {
+    grid-area: conversacion;
+    /* Manda la columna, no una altura fija. */
+    max-height: none !important;
+    min-height: 0 !important;
+    align-self: stretch;
+    padding-right: 28px;
+  }
+
+  .voice-area-controls {
+    grid-area: controles;
+  }
+
+  /* Con la conversación en su propia columna, Mabel puede ocupar más alto
+     sin robarle sitio al texto. */
+  .voice-avatar-frame {
+    height: min(420px, 46vh);
+  }
+}
+
 /* ── Transcripción del modo voz ───────────────────────────────
    La respuesta de Mabel no cabe entera, así que hay que cortar. Con un
    corte duro el texto parecía roto y nada indicaba que hubiera más; con

@@ -25,9 +25,31 @@ import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
 import useVoiceActivity from '../hooks/useVoiceActivity'
+import useMediaQuery from '../hooks/useMediaQuery'
 
 /** Preferencia local: permitir interrumpir a Mabel hablándole encima. */
 const BARGE_IN_KEY = 'mabel_barge_in'
+
+/**
+ * Retira las marcas de Markdown para mostrar.
+ *
+ * En el chat el texto pasa por `<Markdown>`, pero aquí no se puede: el
+ * resaltado palabra a palabra necesita partir el texto en `<span>`, y eso
+ * es incompatible con renderizar el árbol de Markdown. Como en modo voz lo
+ * que se lee debe coincidir con lo que suena —y la voz tampoco pronuncia
+ * los asteriscos—, se muestran limpios. A diferencia de `sanitizeForTts`,
+ * aquí se conservan los saltos de línea: son la estructura del texto.
+ */
+function limpiarMarcas(texto: string): string {
+  return texto
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/(?<!\w)_([^_\n]+)_(?!\w)/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^#+\s+/gm, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+}
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
 import { streamingStatusText } from '../utils/streamingStatus'
@@ -224,6 +246,8 @@ export default function Voice() {
   const [subtitleFor, setSubtitleFor] = useState<string | null>(null)
   // Mueve la boca al ritmo de las palabras que la voz va pronunciando.
   const [wordTick, setWordTick] = useState(0)
+  // El mismo corte que usa el CSS para pasar a dos columnas.
+  const anchoDeDosColumnas = useMediaQuery('(min-width: 900px)')
 
   // El scroll de la transcripción lo conduce quien lo posee, no la burbuja:
   // dentro del hijo había que localizar el contenedor con `closest`, y
@@ -267,12 +291,12 @@ export default function Voice() {
       })
       // Los subtítulos se alinean contra el texto que va llegando; cada
       // `pushStream` los reajusta con lo acumulado hasta ese momento.
-      startSubtitles(streamingText, sanitizeForTts(streamingText))
+      startSubtitles(limpiarMarcas(streamingText), sanitizeForTts(streamingText))
       setSubtitleFor('streaming')
     } else {
       // El texto crece mientras se lee: se reajusta el mapa sin mover la
       // palabra activa.
-      extendSubtitles(streamingText, sanitizeForTts(streamingText))
+      extendSubtitles(limpiarMarcas(streamingText), sanitizeForTts(streamingText))
     }
     live.text = streamingText
     pushStream(streamingText)
@@ -317,7 +341,7 @@ export default function Voice() {
       setState('speaking')
       setSubtitleFor(last.id)
       // Ya se venía leyendo: solo se reajusta contra el texto definitivo.
-      extendSubtitles(last.content, sanitizeForTts(last.content))
+      extendSubtitles(limpiarMarcas(last.content), sanitizeForTts(last.content))
       endStream(last.content)
         .then(() => {
           finishSubtitles()
@@ -332,7 +356,7 @@ export default function Voice() {
 
     setState('speaking')
     setSubtitleFor(last.id)
-    startSubtitles(last.content, sanitizeForTts(last.content))
+    startSubtitles(limpiarMarcas(last.content), sanitizeForTts(last.content))
     playTts(last.content, undefined, (spokenIndex) => {
       setWordTick((tick) => tick + 1)
       syncWord(spokenIndex)
@@ -468,10 +492,10 @@ export default function Voice() {
 
   const liveBubbles = useMemo(() => {
     const items: { role: string; text: string; id: string }[] = []
-    const recent = messages.slice(-2)
-    recent.forEach((m) => items.push({ role: m.role, text: m.content, id: m.id }))
+    const recent = anchoDeDosColumnas ? messages : messages.slice(-2)
+    recent.forEach((m) => items.push({ role: m.role, text: limpiarMarcas(m.content), id: m.id }))
     if (isStreaming && streamingText) {
-      items.push({ role: 'assistant', text: streamingText, id: 'streaming' })
+      items.push({ role: 'assistant', text: limpiarMarcas(streamingText), id: 'streaming' })
     }
     if (state === 'listening' && liveTranscript.trim()) {
       items.push({
@@ -490,8 +514,10 @@ export default function Voice() {
         id: 'user-temp',
       })
     }
-    return items.slice(-2)
-  }, [messages, isStreaming, streamingText, state, lastUserText])
+    // Con dos columnas hay alto de sobra para releer la conversación; en
+    // vertical solo caben los últimos turnos sin comerse a Mabel.
+    return anchoDeDosColumnas ? items : items.slice(-2)
+  }, [messages, isStreaming, streamingText, state, lastUserText, anchoDeDosColumnas])
 
   // Loader solo MIENTRAS preferences carga. Si ya cargo y vino null
   // (404 = student sin preferences row), seguimos al render con los
@@ -668,107 +694,112 @@ export default function Voice() {
         </div>
       </div>
 
-      {/* ───────── ZONA AVATAR (flex: 1, centra avatar + estado) ─────────
-          flex:1 hace que se expanda y llene todo el espacio entre header
-          y transcript. Sin paddingBottom hack: el transcript ya es su
-          PROPIO elemento flex con su propio espacio reservado. */}
-      <div
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          position: 'relative',
-          zIndex: 1,
-          minHeight: 0,
-          gap: 18,
-          padding: '12px 24px',
-        }}
-      >
-        {/* Avatar + marco oscuro + rings reactivos */}
+      {/* ───────── CUERPO ─────────
+          En móvil se apila: Mabel, la conversación y los controles. A
+          partir de 900 px pasa a dos columnas —Mabel y sus controles a un
+          lado, la conversación al otro— y la recolocación la hace CSS Grid
+          por áreas, sin reordenar el DOM: el orden de lectura para un
+          lector de pantalla se mantiene igual en ambos casos. */}
+      <div className="voice-layout">
+        {/* ───────── ZONA AVATAR ───────── */}
         <div
+          className="voice-area-avatar"
           style={{
-            position: 'relative',
+            flex: 1,
             display: 'flex',
+            flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            flexShrink: 0,
+            position: 'relative',
+            zIndex: 1,
+            minHeight: 0,
+            gap: 18,
+            padding: '12px 24px',
           }}
         >
-          <ReactiveRings state={state} />
-          {/* Mabel va sobre el papel, sin caja. Antes vivía dentro de un
+          {/* Avatar + marco oscuro + rings reactivos */}
+          <div
+            style={{
+              position: 'relative',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <ReactiveRings state={state} />
+            {/* Mabel va sobre el papel, sin caja. Antes vivía dentro de un
               marco con un gradiente casi negro (#1f1c1b→#1a1716) que la
               dejaba pegada ENCIMA de la página en lugar de dentro de ella,
               y era la única superficie oscura de toda la app. Ahora la
               separa del fondo un halo cálido, como en Home. */}
-          <div className="voice-avatar-frame">
-            <div className="voice-avatar-halo" aria-hidden />
-            <div className="voice-avatar-figure mabel-depth">
-              <LayeredMabelAvatar
-                state={state}
-                wordTick={wordTick}
-                followPointer
-                thinkingStage={thinkingStage(thinkingElapsed)}
+            <div className="voice-avatar-frame">
+              <div className="voice-avatar-halo" aria-hidden />
+              <div className="voice-avatar-figure mabel-depth">
+                <LayeredMabelAvatar
+                  state={state}
+                  wordTick={wordTick}
+                  followPointer
+                  thinkingStage={thinkingStage(thinkingElapsed)}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Nombre + chip de estado */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 8,
+              flexShrink: 0,
+            }}
+          >
+            <div
+              className="font-display"
+              style={{
+                fontSize: 'var(--text-lg)',
+                fontWeight: 600,
+                color: 'var(--ink-900)',
+              }}
+            >
+              Mabel
+            </div>
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                padding: '5px 13px',
+                borderRadius: 999,
+                background: 'var(--white)',
+                border: '1px solid var(--ink-200)',
+                fontSize: 12,
+                fontWeight: 600,
+                color: stateColor[state],
+                boxShadow: 'var(--shadow-sm)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <span
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: 999,
+                  background: stateColor[state],
+                  animation:
+                    state === 'idle' || state === 'error'
+                      ? 'none'
+                      : 'blink 1.2s ease-in-out infinite',
+                }}
               />
+              <span>{stateLabel[state]}</span>
             </div>
           </div>
         </div>
 
-        {/* Nombre + chip de estado */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 8,
-            flexShrink: 0,
-          }}
-        >
-          <div
-            className="font-display"
-            style={{
-              fontSize: 'var(--text-lg)',
-              fontWeight: 600,
-              color: 'var(--ink-900)',
-            }}
-          >
-            Mabel
-          </div>
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 7,
-              padding: '5px 13px',
-              borderRadius: 999,
-              background: 'var(--white)',
-              border: '1px solid var(--ink-200)',
-              fontSize: 12,
-              fontWeight: 600,
-              color: stateColor[state],
-              boxShadow: 'var(--shadow-sm)',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <span
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: 999,
-                background: stateColor[state],
-                animation:
-                  state === 'idle' || state === 'error'
-                    ? 'none'
-                    : 'blink 1.2s ease-in-out infinite',
-              }}
-            />
-            <span>{stateLabel[state]}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* ───────── ZONA TRANSCRIPT (altura reservada, con scroll) ─────────
+        {/* ───────── ZONA TRANSCRIPT (altura reservada, con scroll) ─────────
           `flex-shrink: 0` + `minHeight` garantizan que SIEMPRE tenga este
           espacio aunque no haya burbujas.
 
@@ -780,110 +811,115 @@ export default function Voice() {
           Las burbujas se pegan abajo con `margin-top: auto` en el hijo y no
           con `align-items: flex-end`: en un contenedor con scroll, flex-end
           recorta el contenido por arriba e impide llegar a él. */}
-      <div
-        style={{
-          flexShrink: 0,
-          minHeight: 140,
-          maxHeight: 240,
-          padding: '18px 24px 12px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          position: 'relative',
-          zIndex: 2,
-          overflowY: 'auto',
-          overscrollBehavior: 'contain',
-        }}
-        ref={transcriptRef}
-        className="voice-transcript"
-      >
         <div
           style={{
-            width: '100%',
-            maxWidth: 560,
-            marginTop: 'auto',
+            flexShrink: 0,
+            minHeight: 140,
+            maxHeight: 240,
+            padding: '18px 24px 12px',
             display: 'flex',
             flexDirection: 'column',
-            gap: 6,
-          }}
-        >
-          {liveBubbles.map((m, i, arr) => (
-            <VoiceBubble
-              key={m.id}
-              role={m.role}
-              text={m.text}
-              fading={i === 0 && arr.length > 1}
-              highlightIndex={
-                m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
-                  ? currentWordIndex
-                  : -1
-              }
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* ───────── ZONA CONTROLES (flex-shrink: 0) ───────── */}
-      <div
-        style={{
-          position: 'relative',
-          zIndex: 3,
-          padding: '0 24px 20px',
-          display: 'flex',
-          justifyContent: 'center',
-          flexShrink: 0,
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
             alignItems: 'center',
-            gap: 18,
-            padding: '12px 22px',
-            borderRadius: 999,
-            background: 'var(--white)',
-            border: '1px solid var(--ink-200)',
-            boxShadow: 'var(--shadow-lg)',
-            backdropFilter: 'blur(12px)',
+            position: 'relative',
+            zIndex: 2,
+            overflowY: 'auto',
+            overscrollBehavior: 'contain',
           }}
+          ref={transcriptRef}
+          className="voice-transcript voice-area-transcript"
         >
-          <ControlButton
-            icon={isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            label={isMuted ? 'Activar voz' : 'Silenciar voz'}
-            onClick={toggleMute}
-            active={isMuted}
-          />
-
-          {/* El estudiante debe poder ver y decidir si se le escucha
-              mientras Mabel habla. Se apaga solo si el navegador no
-              puede abrir un micrófono aparte. */}
-          <ControlButton
-            icon={bargeInEnabled ? <Ear size={18} /> : <EarOff size={18} />}
-            label={bargeInEnabled ? 'Puedes cortarla' : 'No te escucha'}
-            onClick={toggleBargeIn}
-            active={!bargeInEnabled}
-          />
-
-          <ControlButton
-            icon={isListening ? <MicOff size={22} /> : <Mic size={22} />}
-            label={isListening ? 'Enviar' : isProcessing ? 'Procesando…' : 'Hablar'}
-            primary
-            size="lg"
-            recording={isListening}
-            disabled={isProcessing || state === 'thinking' || state === 'speaking'}
-            onClick={handleMicToggle}
-          />
-
           <div
             style={{
-              width: 1,
-              alignSelf: 'stretch',
-              background: 'var(--ink-200)',
-              margin: '4px 0',
+              width: '100%',
+              maxWidth: 560,
+              marginTop: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
             }}
-          />
+          >
+            {liveBubbles.map((m, i, arr) => (
+              <VoiceBubble
+                key={m.id}
+                role={m.role}
+                text={m.text}
+                // Atenuar el turno anterior solo tiene sentido cuando se ven
+                // dos: con la conversación entera delante, dejar el primero
+                // apagado no significa nada.
+                fading={!anchoDeDosColumnas && i === 0 && arr.length > 1}
+                highlightIndex={
+                  m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
+                    ? currentWordIndex
+                    : -1
+                }
+              />
+            ))}
+          </div>
+        </div>
 
-          <ControlButton icon={<X size={18} />} label="Terminar" danger onClick={handleExit} />
+        {/* ───────── ZONA CONTROLES ───────── */}
+        <div
+          className="voice-area-controls"
+          style={{
+            position: 'relative',
+            zIndex: 3,
+            padding: '0 24px 20px',
+            display: 'flex',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 18,
+              padding: '12px 22px',
+              borderRadius: 999,
+              background: 'var(--white)',
+              border: '1px solid var(--ink-200)',
+              boxShadow: 'var(--shadow-lg)',
+              backdropFilter: 'blur(12px)',
+            }}
+          >
+            <ControlButton
+              icon={isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+              label={isMuted ? 'Activar voz' : 'Silenciar voz'}
+              onClick={toggleMute}
+              active={isMuted}
+            />
+
+            {/* El estudiante debe poder ver y decidir si se le escucha
+              mientras Mabel habla. Se apaga solo si el navegador no
+              puede abrir un micrófono aparte. */}
+            <ControlButton
+              icon={bargeInEnabled ? <Ear size={18} /> : <EarOff size={18} />}
+              label={bargeInEnabled ? 'Puedes cortarla' : 'No te escucha'}
+              onClick={toggleBargeIn}
+              active={!bargeInEnabled}
+            />
+
+            <ControlButton
+              icon={isListening ? <MicOff size={22} /> : <Mic size={22} />}
+              label={isListening ? 'Enviar' : isProcessing ? 'Procesando…' : 'Hablar'}
+              primary
+              size="lg"
+              recording={isListening}
+              disabled={isProcessing || state === 'thinking' || state === 'speaking'}
+              onClick={handleMicToggle}
+            />
+
+            <div
+              style={{
+                width: 1,
+                alignSelf: 'stretch',
+                background: 'var(--ink-200)',
+                margin: '4px 0',
+              }}
+            />
+
+            <ControlButton icon={<X size={18} />} label="Terminar" danger onClick={handleExit} />
+          </div>
         </div>
       </div>
 
