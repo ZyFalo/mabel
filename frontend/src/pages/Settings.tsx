@@ -782,7 +782,7 @@ function AccesibilidadSection({
 }: AccesibilidadSectionProps) {
   return (
     <section>
-      <SectionHeader title="Accesibilidad" desc="Ajusta la presentacion visual y auditiva." />
+      <SectionHeader title="Accesibilidad" desc="Ajusta la presentación visual y auditiva." />
       <Toggle
         checked={contrast}
         onChange={setContrast}
@@ -810,7 +810,7 @@ function AccesibilidadSection({
         checked={subtitles}
         onChange={setSubtitles}
         label="Subtitulos TTS"
-        hint="Resaltado word-by-word durante reproduccion de voz."
+        hint="Resaltado word-by-word durante reproducción de voz."
       />
       <SaveBar onClick={onSave} />
     </section>
@@ -962,7 +962,7 @@ function VozSection({
             ...
           </NativeSelect>
         </SettingsField>
-        <SettingsField label="Modo de interaccion" hint="Chat clasico o avatar.">
+        <SettingsField label="Modo de interacción" hint="Chat clásico o avatar.">
           <Segmented value={_chatMode} onChange={_setChatMode}
             options={[
               { value: 'chat', label: 'Chat clasico' },
@@ -1064,7 +1064,7 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
             margin: '0 0 14px',
           }}
         >
-          Estas acciones son irreversibles. Procede con precaucion.
+          Estas acciones son irreversibles. Procede con precaución.
         </p>
         <button
           type="button"
@@ -1105,7 +1105,7 @@ function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
     <section>
       <SectionHeader
         title="Mis datos (ARCO)"
-        desc="Ley 1581 de 2012 - derecho a Acceso, Rectificacion, Cancelacion y Oposicion."
+        desc="Ley 1581 de 2012 - derecho a Acceso, Rectificación, Cancelación y Oposición."
       />
       <p
         style={{
@@ -1115,8 +1115,8 @@ function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
           marginBottom: 16,
         }}
       >
-        Segun la Ley 1581 de 2012, tienes derecho a acceder, rectificar, cancelar y oponerte al
-        tratamiento de tus datos personales. Descarga tu informacion en formato JSON o CSV para
+        Según la Ley 1581 de 2012, tienes derecho a acceder, rectificar, cancelar y oponerte al
+        tratamiento de tus datos personales. Descarga tu información en formato JSON o CSV para
         revisarla.
       </p>
       <PrimaryButton onClick={onOpenExport}>Ver mis datos</PrimaryButton>

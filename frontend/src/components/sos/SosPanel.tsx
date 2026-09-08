@@ -171,7 +171,7 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
               fontFamily: 'var(--font-sans)',
             }}
           >
-            Estamos aqui contigo
+            Estamos aquí contigo
           </h2>
 
           <p
@@ -183,7 +183,7 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
               lineHeight: 1.55,
             }}
           >
-            Si estas pasando por un momento dificil, no estas solo/a. Hay personas capacitadas
+            Si estás pasando por un momento difícil, no estás solo/a. Hay personas capacitadas
             listas para ayudarte ahora mismo.
           </p>
         </div>

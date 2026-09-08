@@ -127,10 +127,10 @@ export default function DeleteAccountModal({ open, onClose }: DeleteAccountModal
             margin: '0 0 16px',
           }}
         >
-          Esta accion es irreversible
+          Esta acción es irreversible
         </p>
         <p style={{ fontSize: 13, color: 'var(--ink-600)', margin: '0 0 8px', lineHeight: 1.55 }}>
-          Se eliminaran permanentemente:
+          Se eliminarán permanentemente:
         </p>
         <ul
           style={{

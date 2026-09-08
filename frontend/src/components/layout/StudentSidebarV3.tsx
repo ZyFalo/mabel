@@ -64,7 +64,7 @@ function groupByDate(sessions: SessionItem[]) {
     { label: 'Hoy', items: [] },
     { label: 'Ayer', items: [] },
     { label: 'Esta semana', items: [] },
-    { label: 'Hace 30 dias', items: [] },
+    { label: 'Hace 30 días', items: [] },
     { label: 'Anteriores', items: [] },
   ]
 

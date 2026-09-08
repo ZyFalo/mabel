@@ -774,7 +774,7 @@ export default function UserDetail() {
           <Card title="Consentimiento informado" eyebrow="Legal">
             {user.consent ? (
               <dl className="grid grid-cols-2 gap-x-5 gap-y-4">
-                <Field label="Version">
+                <Field label="Versión">
                   <span className="font-mono text-[13px]">{user.consent.version || '—'}</span>
                 </Field>
                 <Field label="Alcance">{formatScope(user.consent.scope)}</Field>
@@ -795,7 +795,7 @@ export default function UserDetail() {
           </Card>
 
           {/* 3. Preferencias */}
-          <Card title="Preferencias" eyebrow="Configuracion del usuario">
+          <Card title="Preferencias" eyebrow="Configuración del usuario">
             {user.preferences ? (
               <div className="space-y-4">
                 <div className="flex flex-wrap gap-2">

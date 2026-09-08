@@ -96,8 +96,8 @@ export default function ForgotPassword() {
         >
           <AlertTriangle size={15} style={{ marginTop: 1, flexShrink: 0 }} />
           <span>
-            <strong>Funcion en habilitacion.</strong> El envio automatico por correo aun no esta
-            disponible en esta version. Si necesitas recuperar tu acceso, escribe al administrador
+            <strong>Función en habilitación.</strong> El envío automático por correo aún no está
+            disponible en esta versión. Si necesitas recuperar tu acceso, escribe al administrador
             del proyecto indicando tu correo institucional.
           </span>
         </div>

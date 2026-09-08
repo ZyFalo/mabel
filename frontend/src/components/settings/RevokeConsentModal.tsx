@@ -124,7 +124,7 @@ export default function RevokeConsentModal({
           Revocar consentimiento
         </h2>
         <p style={{ fontSize: 13, color: 'var(--ink-500)', margin: '0 0 18px', lineHeight: 1.55 }}>
-          La revocacion no implica eliminación de cuenta ni de datos.
+          La revocación no implica eliminación de cuenta ni de datos.
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>

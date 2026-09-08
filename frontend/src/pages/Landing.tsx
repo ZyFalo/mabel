@@ -46,8 +46,8 @@ export default function Landing() {
               maxWidth: 380,
             }}
           >
-            Mabel es tu asistente de bienestar en la Universidad Manuela Beltran. Confidencial,
-            empatica, disponible siempre que la necesites.
+            Mabel es tu asistente de bienestar en la Universidad Manuela Beltrán. Confidencial,
+            empática, disponible siempre que la necesites.
           </p>
         </div>
       }
@@ -73,7 +73,7 @@ export default function Landing() {
             lineHeight: 1.55,
           }}
         >
-          Tu acompanamiento psicoeducativo empieza aqui. Elige como continuar.
+          Tu acompañamiento psicoeducativo empieza aquí. Elige cómo continuar.
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -145,7 +145,7 @@ export default function Landing() {
               fontWeight: 600,
             }}
           >
-            Como funciona
+            Cómo funciona
           </p>
           <ol
             style={{
@@ -158,7 +158,7 @@ export default function Landing() {
             }}
           >
             {[
-              { title: 'Registrate', desc: 'Crea tu cuenta con tu email institucional UMB.' },
+              { title: 'Regístrate', desc: 'Crea tu cuenta con tu email institucional UMB.' },
               {
                 title: 'Acepta el consentimiento',
                 desc: 'Revisa y acepta el consentimiento informado.',
@@ -207,7 +207,7 @@ export default function Landing() {
             textAlign: 'center',
           }}
         >
-          Proyecto de tesis - Ingenieria de Software, UMB, Bogota, 2026.
+          Proyecto de tesis - Ingeniería de Software, UMB, Bogotá, 2026.
         </p>
       </div>
     </AuthShell>

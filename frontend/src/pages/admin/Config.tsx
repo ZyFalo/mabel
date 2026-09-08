@@ -394,7 +394,7 @@ function ConsentSection() {
           {/* Active version */}
           <div className="border border-gray-200 rounded-md p-4 bg-gray-50/40">
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-success">
-              Version activa
+              Versión activa
             </p>
             {active ? (
               <div className="mt-2 flex flex-col gap-1">
@@ -564,7 +564,7 @@ function ConsentSection() {
                   htmlFor="cv-version"
                   className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60"
                 >
-                  Version
+                  Versión
                 </label>
                 <input
                   id="cv-version"
@@ -608,7 +608,7 @@ function ConsentSection() {
                 className="border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-y font-mono leading-relaxed"
               />
               <p className="text-[11px] text-text-primary/50">
-                Acepta texto plano. Sera mostrado tal cual en la pantalla de aceptacion.
+                Acepta texto plano. Será mostrado tal cual en la pantalla de aceptación.
               </p>
             </div>
             <div className="flex items-center justify-end gap-2">
@@ -914,7 +914,7 @@ function GuardrailsSection({
     <SectionCard
       index="02"
       title="Guardrails de seguridad"
-      description="Palabras clave para deteccion, umbral de severidad y activacion global del filtro."
+      description="Palabras clave para detección, umbral de severidad y activación global del filtro."
     >
       <div className="flex flex-col gap-6">
         {/* Study lock sub-section */}
@@ -947,7 +947,7 @@ function GuardrailsSection({
               </div>
               <p className="text-[12px] text-text-primary/65 mt-1 max-w-[520px]">
                 Al activar este bloqueo, los cambios en palabras clave, umbral de severidad y
-                activacion de guardrails requieren un override explicito durante la fase de
+                activación de guardrails requieren un override explícito durante la fase de
                 estudio cuasiexperimental.
               </p>
             </div>
@@ -1015,7 +1015,7 @@ function GuardrailsSection({
           <div>
             <p className="text-sm font-semibold text-text-primary">Filtro de guardrails activo</p>
             <p className="text-[12px] text-text-primary/60 mt-0.5">
-              Si se desactiva, las respuestas no seran filtradas. Solo deshabilitar para
+              Si se desactiva, las respuestas no serán filtradas. Solo deshabilitar para
               diagnostico.
             </p>
           </div>
@@ -1353,7 +1353,7 @@ function HotlinesSection({
                       type="text"
                       value={entry.name}
                       onChange={(e) => updateRow(idx, 'name', e.target.value)}
-                      placeholder="Linea Vida Bogota"
+                      placeholder="Línea Vida Bogotá"
                       className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
                     />
                   </div>
@@ -1362,7 +1362,7 @@ function HotlinesSection({
                       className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
                       htmlFor={`hot-num-${idx}`}
                     >
-                      Numero
+                      Número
                     </label>
                     <input
                       id={`hot-num-${idx}`}

@@ -1228,7 +1228,7 @@ function TabStudy({
       <div className="bg-white border border-gray-200 rounded-lg p-5">
         <div className="mb-4">
           <h3 className="text-sm font-semibold text-text-primary">
-            Comparacion bienestar pre / post
+            Comparación bienestar pre / post
           </h3>
           <p className="text-[11px] text-text-primary/50 mt-0.5">
             Estadística inferencial con pares emparejados por usuario
