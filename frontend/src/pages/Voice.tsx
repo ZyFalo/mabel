@@ -27,6 +27,8 @@ import useSubtitles from '../hooks/useSubtitles'
 import useVoiceActivity from '../hooks/useVoiceActivity'
 import useScrollIndicator from '../hooks/useScrollIndicator'
 import ScrollIndicator from '../components/ui/ScrollIndicator'
+import MabelStatus from '../components/voice/MabelStatus'
+import { estadoDeMabel } from '../utils/mabelStatus'
 import useMediaQuery from '../hooks/useMediaQuery'
 
 /** Preferencia local: permitir interrumpir a Mabel hablándole encima. */
@@ -55,7 +57,6 @@ function limpiarMarcas(texto: string): string {
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
 import { streamingStatusText } from '../utils/streamingStatus'
-import LlmStatusChip from '../components/chat/LlmStatusChip'
 import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
 import ReactiveRings from '../components/voice/ReactiveRings'
 
@@ -480,35 +481,15 @@ export default function Voice() {
   // Misma escalación que el indicador del chat texto (consistencia).
   // En 'idle', el texto se queda en "Toca el micrófono" salvo cold
   // pre-detectado (ahí avisamos antes del primer mensaje).
-  const stateLabel: Record<AvatarState, string> = {
-    idle: !speechRecognitionSupported
-      ? 'Usa Chrome o Edge para hablar con Mabel'
-      : isProcessing
-        ? 'Procesando…'
-        : llm.status === 'cold'
-          ? 'Mabel está despertando — toca el mic cuando estés listo/a'
-          : 'Toca el micrófono para hablar',
-    listening: 'Escuchando…',
-    thinking: streamingStatusText(thinkingElapsed, false),
-    speaking: 'Mabel está hablando',
-    error: 'Hubo un problema',
-    // Estados expresivos de LayeredMabelAvatar; Voice no los dispara hoy,
-    // pero el Record debe cubrir la unión completa.
-    surprised: 'Mabel se sorprende',
-    calm: 'Mabel está tranquila',
-    worried: 'Mabel está preocupada',
-  }
-
-  const stateColor: Record<AvatarState, string> = {
-    idle: 'var(--ink-500)',
-    listening: 'var(--success-600)',
-    thinking: 'var(--warn-600)',
-    speaking: 'var(--mabel-600)',
-    error: 'var(--danger-600)',
-    surprised: 'var(--warn-600)',
-    calm: 'var(--success-600)',
-    worried: 'var(--warn-600)',
-  }
+  // Un único estado, contado en lenguaje de Mabel (ver `utils/mabelStatus`).
+  const estadoMabel = estadoDeMabel({
+    avatarState: state,
+    llmStatus: llm.status,
+    esperaSegundos: thinkingElapsed,
+    micNoSoportado: !speechRecognitionSupported,
+    procesando: isProcessing,
+    esperaGesto: state === 'idle',
+  })
 
   const liveBubbles = useMemo(() => {
     const items: { role: string; text: string; id: string }[] = []
@@ -716,8 +697,6 @@ export default function Voice() {
           </span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          {/* Capa 4 — chip de estado LLM también visible en voice */}
-          <LlmStatusChip status={llm.status} provider={llm.provider} compact />
           <span
             style={{
               fontSize: 12,
@@ -808,36 +787,7 @@ export default function Voice() {
             >
               Mabel
             </div>
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 7,
-                padding: '5px 13px',
-                borderRadius: 999,
-                background: 'var(--white)',
-                border: '1px solid var(--ink-200)',
-                fontSize: 12,
-                fontWeight: 600,
-                color: stateColor[state],
-                boxShadow: 'var(--shadow-sm)',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <span
-                style={{
-                  width: 7,
-                  height: 7,
-                  borderRadius: 999,
-                  background: stateColor[state],
-                  animation:
-                    state === 'idle' || state === 'error'
-                      ? 'none'
-                      : 'blink 1.2s ease-in-out infinite',
-                }}
-              />
-              <span>{stateLabel[state]}</span>
-            </div>
+            <MabelStatus estado={estadoMabel} />
           </div>
         </div>
 

@@ -312,6 +312,17 @@ Estas decisiones se tomaron durante implementación (2026-05) pero la página No
 - **Nota de tono** (2026-09-08): la etiqueta de ese control decía «Puedes cortarla». El PO la señaló y se cambió: «cortar» es lenguaje de confrontación y describe una acción brusca *contra* Mabel, cuando lo que hay que comunicar es una libertad del estudiante. En una aplicación de acompañamiento, el copy de los controles habla de lo que él puede hacer, no de lo que le hace a ella.
 - **Estado**: 🟢 implementada en `release/testing`.
 
+### D-28 — Un solo estado de Mabel, junto a ella
+
+- **Fecha**: 2026-09-08
+- **Propuesto por**: PO («ubiquemos el chip de estado debajo de Mabel, en todas las interfaces»)
+- **Problema**: había **dos indicadores diciendo cosas parecidas a la vez**: el chip del modelo en la cabecera («Activa · Mabel despertando») y la etiqueta conversacional bajo el avatar («Mabel está pensando…»). Moverlo tal cual habría dejado los dos apilados —la redundancia que D-25 ya había quitado del header— y, peor, el panel de Mabel **no existe en móvil** (se desmonta desde D-25) ni cuando el estudiante lo oculta: el estado del modelo habría desaparecido justo donde más falta hace, porque un arranque en frío de 90 s sin explicación se lee como una aplicación rota.
+- **Decisión**: fusionar en vez de mover. `utils/mabelStatus.ts` produce **un único estado** que expresa lo técnico en lenguaje de Mabel («Mabel está despertando, puede tardar hasta 90 segundos» en vez de «Activa · Mabel despertando» + «Mabel está pensando…»), y `components/voice/MabelStatus.tsx` lo pinta junto al avatar en chat, modo voz y Home. El orden de las reglas es deliberado: lo que bloquea la conversación (sesión cerrada, modelo caído) pesa más que lo que la describe, y dentro de la espera el arranque en frío manda sobre «pensando».
+- **Red de seguridad**: el chip de la cabecera **solo aparece cuando el avatar no está a la vista** (móvil o panel oculto). Verificado el ciclo: con panel visible el estado va debajo y la cabecera queda limpia; al ocultarlo, el chip vuelve arriba; al restaurarlo, desaparece de nuevo.
+- **Accesibilidad**: `role="status"` + `aria-live="polite"` — el estado cambia solo (empieza a pensar, despierta, responde) y quien no ve la pantalla necesita enterarse sin que se le interrumpa la lectura.
+- **Fuera de alcance**: `CheckIn` conserva el chip de cabecera; ahí no hay avatar con el que fusionarlo.
+- **Estado**: 🟢 implementada en `release/testing`.
+
 ## 4. Workflow agreements
 
 Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se trabaja. Detalle completo en `MEMORY.md`.
@@ -329,7 +340,7 @@ Acuerdos de proceso del equipo. No son decisiones técnicas pero rigen cómo se 
 ## Cómo añadir una decisión nueva
 
 1. Verifica que no esté ya documentada (busca palabras clave en este archivo).
-2. Asigna el siguiente número D-XX (al 2026-09-08: D-28 es el siguiente disponible).
+2. Asigna el siguiente número D-XX (al 2026-09-08: D-29 es el siguiente disponible).
 3. Crea la entrada con el formato: **Fecha**, **Commit/PR**, **Propuesto por**, **Decisión**, **Motivación**, **Impacto** (archivos), **Estado**.
 4. Si la decisión deroga o modifica una previa, marca la previa como "🟠 superseded by D-XX".
 5. Actualiza `MEMORY.md` si la decisión cambia un workflow.

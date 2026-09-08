@@ -20,7 +20,8 @@ import { usePreferencesStore } from '../stores/preferencesStore'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import { useToastStore } from '../stores/toastStore'
 import Composer from '../components/chat/Composer'
-import LlmStatusChip from '../components/chat/LlmStatusChip'
+import MabelStatus from '../components/voice/MabelStatus'
+import { estadoDeMabel } from '../utils/mabelStatus'
 import SuggestionChip from '../components/chat/SuggestionChip'
 import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
@@ -200,6 +201,7 @@ export default function Home() {
   }
 
   const homeAvatarState: AvatarState = isListening ? 'listening' : creating ? 'thinking' : 'idle'
+  const estadoMabel = estadoDeMabel({ avatarState: homeAvatarState, llmStatus: llm.status })
 
   function handleCheckinStart() {
     // Lazy session creation (2026-05-23): el botón "Llenar check-in"
@@ -315,6 +317,10 @@ export default function Home() {
             sobre el saludo en el 100% de las cargas. El admin Dashboard
             sí muestra el chip en 'unknown' (siempre visible) porque
             ahí es indicador operacional permanente. */}
+      {/* El estado acompaña a Mabel, como en el chat y en el modo voz. En
+          reposo y con el modelo listo no se muestra: aquí no hay
+          conversación en marcha que necesite explicarse, y decir «lista»
+          antes de empezar es ruido. */}
       {llm.status !== 'warm' && llm.status !== 'unknown' && (
         <div
           style={{
@@ -323,7 +329,7 @@ export default function Home() {
             marginBottom: 14,
           }}
         >
-          <LlmStatusChip status={llm.status} provider={llm.provider} />
+          <MabelStatus estado={estadoMabel} />
         </div>
       )}
 

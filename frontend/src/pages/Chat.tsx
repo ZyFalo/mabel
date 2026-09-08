@@ -20,6 +20,8 @@ import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
 import useMediaQuery from '../hooks/useMediaQuery'
 import useScrollIndicator from '../hooks/useScrollIndicator'
+import MabelStatus from '../components/voice/MabelStatus'
+import { estadoDeMabel } from '../utils/mabelStatus'
 import ScrollIndicator from '../components/ui/ScrollIndicator'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
@@ -610,21 +612,18 @@ export default function Chat() {
               ? 'calm'
               : 'idle'
 
-  const avatarStatusLabel: Record<AvatarState, string> = {
-    // En una conversación ya cerrada Mabel no está esperando nada: decir que
-    // «está lista para escucharte» junto a un composer que ya no existe es
-    // contradictorio.
-    idle: sessionEnded ? 'Esta conversación ya terminó' : 'Mabel está lista para escucharte',
-    listening: 'Mabel te escucha…',
-    thinking: 'Mabel está pensando…',
-    speaking: 'Mabel está hablando…',
-    error: 'Ocurrió un problema',
-    surprised: 'Mabel está contenta de verte',
-    // Estas dos etiquetas hablan al estudiante, no describen al avatar:
-    // aparecen justo cuando lo que necesita es sentirse acompañado.
-    calm: 'Mabel está aquí, sin prisa',
-    worried: 'Mabel está aquí contigo',
-  }
+  // Un único estado, contado en lenguaje de Mabel: fusiona lo que dice el
+  // avatar con lo que dice el modelo (ver `utils/mabelStatus`).
+  const estadoMabel = estadoDeMabel({
+    avatarState,
+    llmStatus: llm.status,
+    sessionEnded,
+    esperaSegundos: streamingElapsed,
+  })
+
+  // El panel se desmonta en móvil y el estudiante puede ocultarlo; solo
+  // entonces hace falta el chip de la cabecera.
+  const avatarALaVista = isDesktop && avatarVisible
 
   return (
     <div
@@ -682,14 +681,17 @@ export default function Chat() {
           >
             {sessionTitle}
           </div>
-          {/* Estado unificado: «Activa · Mabel lista» (o «Finalizada»). El chip
-              combina la sesión y el LLM (capa 4 del UX de espera, polling 30 s). */}
-          <LlmStatusChip
-            status={llm.status}
-            provider={llm.provider}
-            sessionEnded={sessionEnded}
-            compact={!isDesktop}
-          />
+          {/* Red de seguridad: el estado vive bajo Mabel, pero el panel no
+              existe en móvil ni cuando el estudiante lo oculta, y el arranque
+              en frío de hasta 90 s hay que poder explicarlo igualmente. */}
+          {!avatarALaVista && (
+            <LlmStatusChip
+              status={llm.status}
+              provider={llm.provider}
+              sessionEnded={sessionEnded}
+              compact={!isDesktop}
+            />
+          )}
         </div>
 
         {/* Right-side controls: SOS + voz + context + menú */}
@@ -1277,16 +1279,9 @@ export default function Chat() {
                 Mabel
               </strong>
 
-              <span
-                style={{
-                  display: 'block',
-                  marginTop: 5,
-                  fontSize: 'var(--text-sm)',
-                  color: 'var(--ink-500)',
-                }}
-              >
-                {avatarStatusLabel[avatarState]}
-              </span>
+              <div style={{ marginTop: 8 }}>
+                <MabelStatus estado={estadoMabel} />
+              </div>
             </div>
           </aside>
         )}
