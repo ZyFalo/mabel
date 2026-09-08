@@ -38,6 +38,13 @@ const MOUTHS = [
   `${BASE}/Boca/boca.svg`,
 ]
 
+/** El usuario pidió menos movimiento a nivel de sistema: sin parpadeo ni lip-sync JS. */
+function prefersReducedMotion() {
+  return (
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
 export default function LayeredMabelAvatar({ state }: Props) {
   const [blinking, setBlinking] = useState(false)
   const [mouthIndex, setMouthIndex] = useState(0)
@@ -56,6 +63,7 @@ export default function LayeredMabelAvatar({ state }: Props) {
 
   // ── Parpadeo automático ───────────────────────────────
   useEffect(() => {
+    if (prefersReducedMotion()) return
     let blinkTimer: number
     let reopenTimer: number
 
@@ -79,7 +87,7 @@ export default function LayeredMabelAvatar({ state }: Props) {
 
   // ── Lip sync ──────────────────────────────────────────
   useEffect(() => {
-    if (state !== 'speaking') {
+    if (state !== 'speaking' || prefersReducedMotion()) {
       setMouthIndex(0)
       return
     }

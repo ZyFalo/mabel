@@ -500,8 +500,8 @@ export default function Chat() {
 
   const avatarStatusLabel: Record<AvatarState, string> = {
     idle: 'Mabel está lista para escucharte',
-    listening: 'Te estoy escuchando…',
-    thinking: 'Estoy pensando…',
+    listening: 'Mabel te escucha…',
+    thinking: 'Mabel está pensando…',
     speaking: 'Mabel está hablando…',
     error: 'Ocurrió un problema',
     surprised: 'Mabel está sorprendida',
@@ -1090,22 +1090,10 @@ export default function Chat() {
           </div>
         </div>
 
-        {avatarVisible && (
-          <aside
-            className="chat-avatar-aside"
-            style={{
-              width: 300,
-              flexShrink: 0,
-              borderLeft: '1px solid var(--ink-200)',
-              background: 'linear-gradient(180deg, #fff 0%, var(--mabel-50) 100%)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '28px 24px',
-              overflow: 'hidden',
-            }}
-          >
+        {/* Panel de Mabel: solo en escritorio y DESMONTADO en móvil (antes se
+            ocultaba con CSS pero seguía precargando 10 SVG y corriendo timers). */}
+        {isDesktop && avatarVisible && (
+          <aside className="chat-avatar-aside" aria-label="Mabel">
             <div
               style={{
                 position: 'relative',
@@ -1124,9 +1112,11 @@ export default function Chat() {
               }}
             >
               <strong
+                className="font-display"
                 style={{
                   display: 'block',
-                  fontSize: 16,
+                  fontSize: 'var(--text-xl)',
+                  fontWeight: 600,
                   color: 'var(--ink-900)',
                 }}
               >
@@ -1137,7 +1127,7 @@ export default function Chat() {
                 style={{
                   display: 'block',
                   marginTop: 5,
-                  fontSize: 12.5,
+                  fontSize: 'var(--text-sm)',
                   color: 'var(--ink-500)',
                 }}
               >

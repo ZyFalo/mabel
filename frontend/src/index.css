@@ -736,11 +736,3 @@ textarea {
     padding: 0 14px !important;
   }
 }
-
-/* Panel lateral del avatar en Chat: 300px fijos dejarían el hilo en ~80px
-   en un teléfono, así que en pantallas angostas se oculta. */
-@media (max-width: 767px) {
-  .chat-avatar-aside {
-    display: none;
-  }
-}
