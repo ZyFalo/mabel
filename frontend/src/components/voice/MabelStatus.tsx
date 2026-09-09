@@ -1,4 +1,4 @@
-import { coloresDeTono, type EstadoMabel } from '../../utils/mabelStatus'
+import { colorsForTone, type MabelState } from '../../utils/mabelStatus'
 
 /**
  * Píldora de estado que acompaña al avatar. Es el único indicador de cómo
@@ -10,13 +10,13 @@ import { coloresDeTono, type EstadoMabel } from '../../utils/mabelStatus'
  * sin interrumpir lo que esté leyendo.
  */
 export default function MabelStatus({
-  estado,
+  state,
   className = '',
 }: {
-  estado: EstadoMabel
+  state: MabelState
   className?: string
 }) {
-  const colores = coloresDeTono(estado.tono)
+  const colors = colorsForTone(state.tone)
   return (
     <span
       role="status"
@@ -28,8 +28,8 @@ export default function MabelStatus({
         gap: 7,
         padding: '5px 13px',
         borderRadius: 'var(--r-full)',
-        background: colores.fondo,
-        color: colores.texto,
+        background: colors.background,
+        color: colors.text,
         fontSize: 'var(--text-sm)',
         fontWeight: 600,
         fontFamily: 'var(--font-sans)',
@@ -43,11 +43,11 @@ export default function MabelStatus({
           width: 7,
           height: 7,
           borderRadius: '50%',
-          background: colores.punto,
+          background: colors.dot,
           flexShrink: 0,
         }}
       />
-      {estado.texto}
+      {state.text}
     </span>
   )
 }

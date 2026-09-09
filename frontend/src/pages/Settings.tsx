@@ -602,7 +602,7 @@ export default function Settings({
                   ahora se gestiona desde la tab Voz). */}
 
               {activeTab === 'voice' && (
-                <VozSection
+                <VoiceSection
                   voiceEnabled={voiceEnabled}
                   setVoiceEnabled={setVoiceEnabled}
                   voiceModeEnabled={voiceModeEnabled}
@@ -819,7 +819,7 @@ function AccesibilidadSection({
 // Voz
 // ---------------------------------------------------------------------------
 
-interface VozSectionProps {
+interface VoiceSectionProps {
   voiceEnabled: boolean
   setVoiceEnabled: (v: boolean) => void
   voiceModeEnabled: boolean
@@ -841,7 +841,7 @@ interface VozSectionProps {
   onSave: () => void
 }
 
-function VozSection({
+function VoiceSection({
   voiceEnabled,
   setVoiceEnabled,
   voiceModeEnabled,
@@ -858,7 +858,7 @@ function VozSection({
   previewPlaying,
   previewVoice,
   onSave,
-}: VozSectionProps) {
+}: VoiceSectionProps) {
   return (
     <section>
       <SectionHeader

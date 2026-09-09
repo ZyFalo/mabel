@@ -21,7 +21,7 @@ import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import { useToastStore } from '../stores/toastStore'
 import Composer from '../components/chat/Composer'
 import MabelStatus from '../components/voice/MabelStatus'
-import { estadoDeMabel } from '../utils/mabelStatus'
+import { getMabelState } from '../utils/mabelStatus'
 import SuggestionChip from '../components/chat/SuggestionChip'
 import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
@@ -202,7 +202,7 @@ export default function Home() {
   }
 
   const homeAvatarState: AvatarState = isListening ? 'listening' : creating ? 'thinking' : 'idle'
-  const estadoMabel = estadoDeMabel({ avatarState: homeAvatarState, llmStatus: llm.status })
+  const mabelState = getMabelState({ avatarState: homeAvatarState, llmStatus: llm.status })
 
   function handleCheckinStart() {
     // Lazy session creation (2026-05-23): el botón "Llenar check-in"
@@ -331,7 +331,7 @@ export default function Home() {
             marginBottom: 14,
           }}
         >
-          <MabelStatus estado={estadoMabel} />
+          <MabelStatus state={mabelState} />
         </div>
       )}
 

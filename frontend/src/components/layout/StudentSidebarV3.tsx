@@ -715,7 +715,7 @@ export default function StudentSidebarV3({
           el hueco; plegado, `indicadorOculto` retira la barra dibujada, que
           si no seguiría asomando sobre el panel de 60 px. */}
         <Scrollable
-          indicadorOculto={!isOpen}
+          hideIndicator={!isOpen}
           wrapperStyle={{
             flex: 1,
             opacity: isOpen ? 1 : 0,

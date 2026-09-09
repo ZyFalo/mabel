@@ -20,7 +20,7 @@ import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
 import useMediaQuery from '../hooks/useMediaQuery'
 import MabelStatus from '../components/voice/MabelStatus'
-import { estadoDeMabel } from '../utils/mabelStatus'
+import { getMabelState } from '../utils/mabelStatus'
 import Scrollable from '../components/ui/Scrollable'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
@@ -443,8 +443,26 @@ export default function Chat() {
       setIsNearBottom(false)
     }
   }
+  // La primera vez que hay mensajes se ancla al fondo de golpe, sin
+  // animación: una conversación se abre por donde se quedó, no por el
+  // principio. Y `scrollIntoView({behavior:'smooth'})` no sirve aquí —
+  // al montar, el hilo todavía no tiene su altura definitiva, así que no
+  // llega a mover nada y después ya no hay quien lo dispare: el estudiante
+  // se encontraba el último mensaje tapado por el composer. Mismo remedio
+  // que en el modo voz.
+  const initialAnchorRef = useRef(false)
   useEffect(() => {
-    if (isNearBottom) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    const scroller = scrollerRef.current
+    if (!scroller || messages.length === 0) return
+
+    if (!initialAnchorRef.current) {
+      scroller.scrollTop = scroller.scrollHeight
+      initialAnchorRef.current = true
+      return
+    }
+    if (!isNearBottom) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    messagesEndRef.current?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' })
   }, [messages, streamingText, isNearBottom])
 
   // PRESERVED: Crisis automatica — riskDetected triggers SOS + stops audio/TTS/subtitles.
@@ -606,11 +624,11 @@ export default function Chat() {
 
   // Un único estado, contado en lenguaje de Mabel: fusiona lo que dice el
   // avatar con lo que dice el modelo (ver `utils/mabelStatus`).
-  const estadoMabel = estadoDeMabel({
+  const mabelState = getMabelState({
     avatarState,
     llmStatus: llm.status,
     sessionEnded,
-    esperaSegundos: streamingElapsed,
+    waitSeconds: streamingElapsed,
   })
 
   // El panel se desmonta en móvil y el estudiante puede ocultarlo; solo
@@ -1255,7 +1273,7 @@ export default function Chat() {
               </strong>
 
               <div style={{ marginTop: 8 }}>
-                <MabelStatus estado={estadoMabel} />
+                <MabelStatus state={mabelState} />
               </div>
             </div>
           </aside>

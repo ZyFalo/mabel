@@ -27,7 +27,7 @@ import useSubtitles from '../hooks/useSubtitles'
 import useVoiceActivity from '../hooks/useVoiceActivity'
 import Scrollable from '../components/ui/Scrollable'
 import MabelStatus from '../components/voice/MabelStatus'
-import { estadoDeMabel } from '../utils/mabelStatus'
+import { getMabelState } from '../utils/mabelStatus'
 import useMediaQuery from '../hooks/useMediaQuery'
 
 /** Preferencia local: permitir interrumpir a Mabel hablándole encima. */
@@ -43,8 +43,8 @@ const BARGE_IN_KEY = 'mabel_barge_in'
  * los asteriscos—, se muestran limpios. A diferencia de `sanitizeForTts`,
  * aquí se conservan los saltos de línea: son la estructura del texto.
  */
-function limpiarMarcas(texto: string): string {
-  return texto
+function stripMarkdown(text: string): string {
+  return text
     .replace(/\*\*([^*]+)\*\*/g, '$1')
     .replace(/\*([^*\n]+)\*/g, '$1')
     .replace(/__([^_]+)__/g, '$1')
@@ -249,7 +249,7 @@ export default function Voice() {
   // Mueve la boca al ritmo de las palabras que la voz va pronunciando.
   const [wordTick, setWordTick] = useState(0)
   // El mismo corte que usa el CSS para pasar a dos columnas.
-  const anchoDeDosColumnas = useMediaQuery('(min-width: 900px)')
+  const isTwoColumn = useMediaQuery('(min-width: 900px)')
 
   // El modo voz ocupa exactamente el alto disponible: aquí no se navega
   // hacia abajo, se conversa. El <main> del layout es `overflow-y: auto`,
@@ -304,12 +304,12 @@ export default function Voice() {
       })
       // Los subtítulos se alinean contra el texto que va llegando; cada
       // `pushStream` los reajusta con lo acumulado hasta ese momento.
-      startSubtitles(limpiarMarcas(streamingText), sanitizeForTts(streamingText))
+      startSubtitles(stripMarkdown(streamingText), sanitizeForTts(streamingText))
       setSubtitleFor('streaming')
     } else {
       // El texto crece mientras se lee: se reajusta el mapa sin mover la
       // palabra activa.
-      extendSubtitles(limpiarMarcas(streamingText), sanitizeForTts(streamingText))
+      extendSubtitles(stripMarkdown(streamingText), sanitizeForTts(streamingText))
     }
     live.text = streamingText
     pushStream(streamingText)
@@ -354,7 +354,7 @@ export default function Voice() {
       setState('speaking')
       setSubtitleFor(last.id)
       // Ya se venía leyendo: solo se reajusta contra el texto definitivo.
-      extendSubtitles(limpiarMarcas(last.content), sanitizeForTts(last.content))
+      extendSubtitles(stripMarkdown(last.content), sanitizeForTts(last.content))
       endStream(last.content)
         .then(() => {
           finishSubtitles()
@@ -369,7 +369,7 @@ export default function Voice() {
 
     setState('speaking')
     setSubtitleFor(last.id)
-    startSubtitles(limpiarMarcas(last.content), sanitizeForTts(last.content))
+    startSubtitles(stripMarkdown(last.content), sanitizeForTts(last.content))
     playTts(last.content, undefined, (spokenIndex) => {
       setWordTick((tick) => tick + 1)
       syncWord(spokenIndex)
@@ -474,21 +474,21 @@ export default function Voice() {
   // En 'idle', el texto se queda en "Toca el micrófono" salvo cold
   // pre-detectado (ahí avisamos antes del primer mensaje).
   // Un único estado, contado en lenguaje de Mabel (ver `utils/mabelStatus`).
-  const estadoMabel = estadoDeMabel({
+  const mabelState = getMabelState({
     avatarState: state,
     llmStatus: llm.status,
-    esperaSegundos: thinkingElapsed,
-    micNoSoportado: !speechRecognitionSupported,
-    procesando: isProcessing,
-    esperaGesto: state === 'idle',
+    waitSeconds: thinkingElapsed,
+    micUnsupported: !speechRecognitionSupported,
+    processing: isProcessing,
+    awaitingGesture: state === 'idle',
   })
 
   const liveBubbles = useMemo(() => {
     const items: { role: string; text: string; id: string }[] = []
-    const recent = anchoDeDosColumnas ? messages : messages.slice(-2)
-    recent.forEach((m) => items.push({ role: m.role, text: limpiarMarcas(m.content), id: m.id }))
+    const recent = isTwoColumn ? messages : messages.slice(-2)
+    recent.forEach((m) => items.push({ role: m.role, text: stripMarkdown(m.content), id: m.id }))
     if (isStreaming && streamingText) {
-      items.push({ role: 'assistant', text: limpiarMarcas(streamingText), id: 'streaming' })
+      items.push({ role: 'assistant', text: stripMarkdown(streamingText), id: 'streaming' })
     }
     if (state === 'listening' && liveTranscript.trim()) {
       items.push({
@@ -509,27 +509,27 @@ export default function Voice() {
     }
     // Con dos columnas hay alto de sobra para releer la conversación; en
     // vertical solo caben los últimos turnos sin comerse a Mabel.
-    return anchoDeDosColumnas ? items : items.slice(-2)
-  }, [messages, isStreaming, streamingText, state, lastUserText, anchoDeDosColumnas])
+    return isTwoColumn ? items : items.slice(-2)
+  }, [messages, isStreaming, streamingText, state, lastUserText, isTwoColumn])
 
   // Al abrir, la conversación arranca por el final: lo último hablado es
   // el contexto de lo que va a pasar ahora, no el principio de la sesión.
   // Después, cada turno nuevo solo arrastra el scroll si ya se estaba
   // mirando el final; si el estudiante subió a releer, no se le secuestra.
-  const anclajeInicialRef = useRef(false)
+  const initialAnchorRef = useRef(false)
   useEffect(() => {
     const scroller = transcriptRef.current
     if (!scroller || liveBubbles.length === 0) return
 
-    if (!anclajeInicialRef.current) {
+    if (!initialAnchorRef.current) {
       // Sin animación: al abrir no hay nada que «seguir», ya se empieza ahí.
       scroller.scrollTop = scroller.scrollHeight
-      anclajeInicialRef.current = true
+      initialAnchorRef.current = true
       return
     }
 
-    const cercaDelFinal = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160
-    if (!cercaDelFinal) return
+    const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 160
+    if (!nearBottom) return
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     scroller.scrollTo({ top: scroller.scrollHeight, behavior: reduce ? 'auto' : 'smooth' })
   }, [liveBubbles.length])
@@ -779,7 +779,7 @@ export default function Voice() {
             >
               Mabel
             </div>
-            <MabelStatus estado={estadoMabel} />
+            <MabelStatus state={mabelState} />
           </div>
         </div>
 
@@ -829,7 +829,7 @@ export default function Voice() {
                 // Atenuar el turno anterior solo tiene sentido cuando se ven
                 // dos: con la conversación entera delante, dejar el primero
                 // apagado no significa nada.
-                fading={!anchoDeDosColumnas && i === 0 && arr.length > 1}
+                fading={!isTwoColumn && i === 0 && arr.length > 1}
                 highlightIndex={
                   m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
                     ? currentWordIndex

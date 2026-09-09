@@ -17,80 +17,80 @@ import type { AvatarState } from '../components/voice/LayeredMabelAvatar'
  * porque noventa segundos sin explicación se leen como una aplicación rota.
  */
 
-export type TonoEstado = 'listo' | 'espera' | 'alerta' | 'neutro'
+export type StatusTone = 'ready' | 'waiting' | 'alert' | 'neutral'
 
-export interface EstadoMabel {
-  texto: string
-  tono: TonoEstado
+export interface MabelState {
+  text: string
+  tone: StatusTone
 }
 
-interface Entrada {
+interface StatusInput {
   avatarState: AvatarState
   llmStatus: LlmStatus
   /** La conversación ya se cerró: no hay nada que esperar. */
   sessionEnded?: boolean
   /** Segundos que lleva generando, para graduar el mensaje de espera. */
-  esperaSegundos?: number
+  waitSeconds?: number
   /** El navegador no puede dictar (Firefox). Solo aplica al modo voz. */
-  micNoSoportado?: boolean
+  micUnsupported?: boolean
   /** Modo voz: el turno se está enviando. */
-  procesando?: boolean
+  processing?: boolean
   /** Modo voz: se espera que el estudiante pulse el micrófono. */
-  esperaGesto?: boolean
+  awaitingGesture?: boolean
 }
 
-const COLORES: Record<TonoEstado, { fondo: string; texto: string; punto: string }> = {
-  listo: { fondo: 'var(--success-50)', texto: 'var(--success-700)', punto: 'var(--success-600)' },
-  espera: { fondo: 'var(--warn-50)', texto: 'var(--warn-700)', punto: 'var(--warn-600)' },
-  alerta: { fondo: 'var(--danger-50)', texto: 'var(--danger-700)', punto: 'var(--danger-600)' },
-  neutro: { fondo: 'var(--ink-100)', texto: 'var(--ink-600)', punto: 'var(--ink-400)' },
+const TONE_COLORS: Record<StatusTone, { background: string; text: string; dot: string }> = {
+  ready: { background: 'var(--success-50)', text: 'var(--success-700)', dot: 'var(--success-600)' },
+  waiting: { background: 'var(--warn-50)', text: 'var(--warn-700)', dot: 'var(--warn-600)' },
+  alert: { background: 'var(--danger-50)', text: 'var(--danger-700)', dot: 'var(--danger-600)' },
+  neutral: { background: 'var(--ink-100)', text: 'var(--ink-600)', dot: 'var(--ink-400)' },
 }
 
-export function coloresDeTono(tono: TonoEstado) {
-  return COLORES[tono]
+export function colorsForTone(tone: StatusTone) {
+  return TONE_COLORS[tone]
 }
 
-export function estadoDeMabel({
+export function getMabelState({
   avatarState,
   llmStatus,
   sessionEnded = false,
-  esperaSegundos = 0,
-  micNoSoportado = false,
-  procesando = false,
-  esperaGesto = false,
-}: Entrada): EstadoMabel {
+  waitSeconds = 0,
+  micUnsupported = false,
+  processing = false,
+  awaitingGesture = false,
+}: StatusInput): MabelState {
   // 1. Lo que cierra la conversación.
-  if (sessionEnded) return { texto: 'Esta conversación ya terminó', tono: 'neutro' }
-  if (avatarState === 'error') return { texto: 'Ocurrió un problema', tono: 'alerta' }
-  if (llmStatus === 'down') return { texto: 'Mabel no está disponible ahora', tono: 'alerta' }
+  if (sessionEnded) return { text: 'Esta conversación ya terminó', tone: 'neutral' }
+  if (avatarState === 'error') return { text: 'Ocurrió un problema', tone: 'alert' }
+  if (llmStatus === 'down') return { text: 'Mabel no está disponible ahora', tone: 'alert' }
 
   // 2. Lo que está pasando ahora mismo.
-  if (avatarState === 'listening') return { texto: 'Mabel te escucha…', tono: 'listo' }
-  if (avatarState === 'speaking') return { texto: 'Mabel está hablando…', tono: 'listo' }
+  if (avatarState === 'listening') return { text: 'Mabel te escucha…', tone: 'ready' }
+  if (avatarState === 'speaking') return { text: 'Mabel está hablando…', tone: 'ready' }
 
-  if (avatarState === 'thinking' || procesando) {
+  if (avatarState === 'thinking' || processing) {
     // El arranque en frío se anuncia con su duración: sin cifra, una espera
     // larga no se distingue de un fallo.
-    if (llmStatus === 'cold' || esperaSegundos >= 25) {
-      return { texto: 'Mabel está despertando, puede tardar hasta 90 segundos', tono: 'espera' }
+    if (llmStatus === 'cold' || waitSeconds >= 25) {
+      return { text: 'Mabel está despertando, puede tardar hasta 90 segundos', tone: 'waiting' }
     }
-    if (esperaSegundos >= 10) {
-      return { texto: 'Mabel se está tomando su tiempo para entenderte mejor…', tono: 'espera' }
+    if (waitSeconds >= 10) {
+      return { text: 'Mabel se está tomando su tiempo para entenderte mejor…', tone: 'waiting' }
     }
-    return { texto: 'Mabel está pensando…', tono: 'espera' }
+    return { text: 'Mabel está pensando…', tone: 'waiting' }
   }
 
   // 3. Cómo acompaña cuando no pasa nada (ver D-26).
-  if (avatarState === 'worried') return { texto: 'Mabel está aquí contigo', tono: 'neutro' }
-  if (avatarState === 'calm') return { texto: 'Mabel está aquí, sin prisa', tono: 'neutro' }
-  if (avatarState === 'surprised') return { texto: 'Mabel se alegra de verte', tono: 'listo' }
+  if (avatarState === 'worried') return { text: 'Mabel está aquí contigo', tone: 'neutral' }
+  if (avatarState === 'calm') return { text: 'Mabel está aquí, sin prisa', tone: 'neutral' }
+  if (avatarState === 'surprised') return { text: 'Mabel se alegra de verte', tone: 'ready' }
 
   // 4. En reposo. El estado del modelo se cuela aquí porque saberlo ANTES de
   //    escribir evita la sorpresa de esperar minuto y medio a la primera.
-  if (llmStatus === 'cold') return { texto: 'Mabel está despertando…', tono: 'espera' }
-  if (micNoSoportado) {
-    return { texto: 'Usa Chrome, Edge o Safari para hablar con Mabel', tono: 'neutro' }
+  if (llmStatus === 'cold') return { text: 'Mabel está despertando…', tone: 'waiting' }
+  if (micUnsupported) {
+    return { text: 'Usa Chrome, Edge o Safari para hablar con Mabel', tone: 'neutral' }
   }
-  if (esperaGesto) return { texto: 'Toca el micrófono para hablar', tono: 'neutro' }
-  return { texto: 'Mabel está lista para escucharte', tono: 'listo' }
+  if (awaitingGesture) return { text: 'Toca el micrófono para hablar', tone: 'neutral' }
+  return { text: 'Mabel está lista para escucharte', tone: 'ready' }
 }

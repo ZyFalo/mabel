@@ -46,7 +46,7 @@ interface Props {
    * opacidad se anima a cero y una barra que siguiera dibujándose
    * asomaría sobre el panel plegado.
    */
-  indicadorOculto?: boolean
+  hideIndicator?: boolean
   /** Atributos del elemento que desplaza, que es el que anuncia el rol. */
   role?: string
   ariaLabel?: string
@@ -64,21 +64,21 @@ export default function Scrollable({
   onWheel,
   onTouchMove,
   onKeyDown,
-  indicadorOculto = false,
+  hideIndicator = false,
   role,
   ariaLabel,
   ariaRelevant,
 }: Props) {
-  const propio = useRef<HTMLDivElement>(null)
-  const ref = scrollerRef ?? propio
-  const { indicador, marcarManual, actualizar } = useScrollIndicator(ref)
+  const ownRef = useRef<HTMLDivElement>(null)
+  const ref = scrollerRef ?? ownRef
+  const { indicator, markManualGesture, measure } = useScrollIndicator(ref)
 
   // Tras cada render: el contenido pudo crecer o encogerse y el tamaño de
-  // la barra depende de él. `actualizar` es idempotente, así que esto no
+  // la barra depende de él. `measure` es idempotente, así que esto no
   // encadena renders. Es de layout —lee geometría y la escribe como estilo
   // del indicador— así que corre antes de pintar; con `useEffect` la barra
   // se dibujaba un fotograma por detrás del contenido.
-  useLayoutEffect(actualizar)
+  useLayoutEffect(measure)
 
   // El contenido puede cambiar de alto sin que este componente vuelva a
   // renderizarse —una imagen que carga, un panel que se despliega—, y el
@@ -92,11 +92,11 @@ export default function Scrollable({
   useEffect(() => {
     const scroller = ref.current
     if (!scroller || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(actualizar)
+    const observer = new ResizeObserver(measure)
     observer.observe(scroller)
-    for (const hijo of Array.from(scroller.children)) observer.observe(hijo)
+    for (const child of Array.from(scroller.children)) observer.observe(child)
     return () => observer.disconnect()
-  }, [ref, actualizar])
+  }, [ref, measure])
 
   return (
     <div className={`scrollable ${wrapperClassName}`.trim()} style={wrapperStyle}>
@@ -109,7 +109,7 @@ export default function Scrollable({
         style={style}
         onScroll={(event) => {
           onScroll?.(event)
-          actualizar()
+          measure()
         }}
         // Solo los gestos de la persona encienden la barra. El
         // desplazamiento automático —el hilo siguiendo a la respuesta— no
@@ -123,17 +123,17 @@ export default function Scrollable({
         // barra. Se conserva el aviso al consumidor, sin encenderla.
         onWheel={() => {
           onWheel?.()
-          marcarManual()
+          markManualGesture()
         }}
         onTouchMove={() => {
           onTouchMove?.()
-          marcarManual()
+          markManualGesture()
         }}
         onKeyDown={onKeyDown}
       >
         {children}
       </div>
-      {!indicadorOculto && <ScrollIndicator estado={indicador} />}
+      {!hideIndicator && <ScrollIndicator state={indicator} />}
     </div>
   )
 }
