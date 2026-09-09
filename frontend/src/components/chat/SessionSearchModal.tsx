@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, X, MessageCircle, CornerDownLeft } from 'lucide-react'
+import Scrollable from '../ui/Scrollable'
 
 interface Session {
   id: string
@@ -56,19 +57,12 @@ function sessionTitle(s: Session): string {
  * Strip diacritics for tolerant matching ("dia" should match "día").
  */
 function normalize(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+  return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 }
 
 const MAX_RESULTS = 24
 
-export default function SessionSearchModal({
-  open,
-  onClose,
-  sessions,
-}: SessionSearchModalProps) {
+export default function SessionSearchModal({ open, onClose, sessions }: SessionSearchModalProps) {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -82,9 +76,7 @@ export default function SessionSearchModal({
       (a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime(),
     )
     if (!q) return sorted.slice(0, MAX_RESULTS)
-    return sorted
-      .filter((s) => normalize(sessionTitle(s)).includes(q))
-      .slice(0, MAX_RESULTS)
+    return sorted.filter((s) => normalize(sessionTitle(s)).includes(q)).slice(0, MAX_RESULTS)
   }, [sessions, query])
 
   // Reset on each open and focus the input.
@@ -243,11 +235,11 @@ export default function SessionSearchModal({
         </div>
 
         {/* Results list */}
-        <div
-          ref={listRef}
+        <Scrollable
+          scrollerRef={listRef}
           role="listbox"
-          aria-label="Resultados"
-          style={{ overflowY: 'auto', padding: '6px 6px 8px' }}
+          ariaLabel="Resultados"
+          style={{ padding: '6px 6px 8px' }}
         >
           {results.length === 0 ? (
             <div
@@ -336,7 +328,7 @@ export default function SessionSearchModal({
               )
             })
           )}
-        </div>
+        </Scrollable>
 
         {/* Footer — keyboard hints */}
         <div

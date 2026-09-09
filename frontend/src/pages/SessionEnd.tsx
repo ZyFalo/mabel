@@ -5,6 +5,7 @@ import { useChatStore } from '../stores/chatStore'
 import { SkeletonCard } from '../components/ui/Skeleton'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
+import Scrollable from '../components/ui/Scrollable'
 
 interface SessionData {
   started_at: string
@@ -75,8 +76,7 @@ export default function SessionEnd() {
   const hadActivity = messageCount > 0
   // If the session was open >30 min with 0 messages, it's almost certainly an
   // abandoned/forced-close scenario. We avoid the misleading "306 minutos" UI.
-  const showSuspiciousDuration =
-    !hadActivity && totalMinutes !== null && totalMinutes > 30
+  const showSuspiciousDuration = !hadActivity && totalMinutes !== null && totalMinutes > 30
 
   if (loading) {
     return (
@@ -95,17 +95,16 @@ export default function SessionEnd() {
   }
 
   return (
-    <div
-      className="fade-in"
+    <Scrollable
+      wrapperClassName="fade-in"
+      wrapperStyle={{ flex: 1 }}
       style={{
-        flex: 1,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '48px 24px',
         fontFamily: 'var(--font-sans)',
-        overflowY: 'auto',
       }}
     >
       <SosButton variant="floating" onClick={openCrisis} />
@@ -283,7 +282,8 @@ export default function SessionEnd() {
               fontWeight: 600,
               fontFamily: 'var(--font-sans)',
               cursor: 'pointer',
-              transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
+              transition:
+                'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.background = 'var(--ink-50)'
@@ -299,7 +299,7 @@ export default function SessionEnd() {
           </button>
         </div>
       </div>
-    </div>
+    </Scrollable>
   )
 }
 

@@ -3,6 +3,7 @@ import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
+import Scrollable from '../../components/ui/Scrollable'
 
 // ============================================================================
 // Types
@@ -206,7 +207,13 @@ function VersionBodyToggle({
         aria-expanded={isExpanded}
         aria-controls={`consent-body-${version.id}`}
       >
-        <span style={{ display: 'inline-block', transform: isExpanded ? 'rotate(90deg)' : 'none', transition: 'transform 150ms' }}>
+        <span
+          style={{
+            display: 'inline-block',
+            transform: isExpanded ? 'rotate(90deg)' : 'none',
+            transition: 'transform 150ms',
+          }}
+        >
           ▶
         </span>
         {isExpanded ? 'Ocultar texto completo' : 'Ver texto completo'}
@@ -219,12 +226,12 @@ function VersionBodyToggle({
           id={`consent-body-${version.id}`}
           className="mt-2 border border-gray-200 rounded-md bg-white overflow-hidden"
         >
-          <div
-            className="overflow-y-auto p-3 text-[12.5px] font-mono leading-relaxed whitespace-pre-wrap text-text-primary/85"
-            style={{ maxHeight: 280 }}
+          <Scrollable
+            className="p-3 text-[12.5px] font-mono leading-relaxed whitespace-pre-wrap text-text-primary/85"
+            wrapperStyle={{ maxHeight: 280 }}
           >
             {version.body}
-          </div>
+          </Scrollable>
         </div>
       )}
     </div>
@@ -434,9 +441,7 @@ function ConsentSection() {
               <VersionBodyToggle
                 version={draft}
                 isExpanded={expandedBodyId === draft.id}
-                onToggle={() =>
-                  setExpandedBodyId((prev) => (prev === draft.id ? null : draft.id))
-                }
+                onToggle={() => setExpandedBodyId((prev) => (prev === draft.id ? null : draft.id))}
               />
               <div className="mt-3 border-t border-warning/20 pt-3">
                 <p className="text-[12px] text-text-primary/80">
@@ -529,23 +534,18 @@ function ConsentSection() {
               </summary>
               <div className="px-4 pb-4 pt-1 flex flex-col gap-3 border-t border-gray-100">
                 {archived.map((v) => (
-                  <div
-                    key={v.id}
-                    className="border border-gray-200 rounded-md p-3 bg-gray-50/30"
-                  >
+                  <div key={v.id} className="border border-gray-200 rounded-md p-3 bg-gray-50/30">
                     <p className="text-sm font-semibold text-text-primary">
                       v{v.version} — {v.title}
                     </p>
                     <p className="text-[12px] text-text-primary/60 mt-0.5">
-                      Publicada: {formatDateTime(v.published_at)} · Archivada al
-                      publicarse una nueva versión
+                      Publicada: {formatDateTime(v.published_at)} · Archivada al publicarse una
+                      nueva versión
                     </p>
                     <VersionBodyToggle
                       version={v}
                       isExpanded={expandedBodyId === v.id}
-                      onToggle={() =>
-                        setExpandedBodyId((prev) => (prev === v.id ? null : v.id))
-                      }
+                      onToggle={() => setExpandedBodyId((prev) => (prev === v.id ? null : v.id))}
                     />
                   </div>
                 ))}
@@ -612,11 +612,7 @@ function ConsentSection() {
               </p>
             </div>
             <div className="flex items-center justify-end gap-2">
-              <SaveButton
-                onClick={handleCreateDraft}
-                loading={submitting}
-                label="Crear borrador"
-              />
+              <SaveButton onClick={handleCreateDraft} loading={submitting} label="Crear borrador" />
             </div>
           </div>
         </div>
@@ -756,8 +752,7 @@ function GuardrailsSection({
       keywords.length !== initialKeywords.length ||
       keywords.some(
         (k, i) =>
-          k.keyword !== initialKeywords[i]?.keyword ||
-          k.critical !== initialKeywords[i]?.critical,
+          k.keyword !== initialKeywords[i]?.keyword || k.critical !== initialKeywords[i]?.critical,
       ),
     [keywords, initialKeywords],
   )
@@ -770,9 +765,7 @@ function GuardrailsSection({
       await apiClient.patch('/admin/config/study_lock_enabled', { value: studyLock })
       addToast({
         type: 'success',
-        message: studyLock
-          ? 'Bloqueo de estudio activado.'
-          : 'Bloqueo de estudio desactivado.',
+        message: studyLock ? 'Bloqueo de estudio activado.' : 'Bloqueo de estudio desactivado.',
       })
       onChanged()
     } catch (err: unknown) {
@@ -838,9 +831,7 @@ function GuardrailsSection({
   }
 
   function toggleKeywordCritical(kw: string) {
-    setKeywords((prev) =>
-      prev.map((k) => (k.keyword === kw ? { ...k, critical: !k.critical } : k)),
-    )
+    setKeywords((prev) => prev.map((k) => (k.keyword === kw ? { ...k, critical: !k.critical } : k)))
   }
 
   async function patchKeywords(override: boolean) {
@@ -906,9 +897,7 @@ function GuardrailsSection({
     return guardedSave(patchEnabled)
   }
 
-  const lockedClass = studyLock
-    ? 'opacity-60 pointer-events-none select-none'
-    : ''
+  const lockedClass = studyLock ? 'opacity-60 pointer-events-none select-none' : ''
 
   return (
     <SectionCard
@@ -947,8 +936,8 @@ function GuardrailsSection({
               </div>
               <p className="text-[12px] text-text-primary/65 mt-1 max-w-[520px]">
                 Al activar este bloqueo, los cambios en palabras clave, umbral de severidad y
-                activación de guardrails requieren un override explícito durante la fase de
-                estudio cuasiexperimental.
+                activación de guardrails requieren un override explícito durante la fase de estudio
+                cuasiexperimental.
               </p>
             </div>
             <div className="flex items-center gap-3 shrink-0">
@@ -997,8 +986,8 @@ function GuardrailsSection({
                 </svg>
               </span>
               <p className="text-[12px] text-warning leading-relaxed">
-                <strong className="font-semibold">Bloqueo activo:</strong> los cambios a
-                guardrails requieren override explicito y quedan registrados en el audit log.
+                <strong className="font-semibold">Bloqueo activo:</strong> los cambios a guardrails
+                requieren override explicito y quedan registrados en el audit log.
               </p>
             </div>
           )}
@@ -1049,7 +1038,8 @@ function GuardrailsSection({
         </div>
 
         {/* Severity threshold */}
-        <div className={['border-b border-gray-100 pb-5', lockedClass].join(' ')}
+        <div
+          className={['border-b border-gray-100 pb-5', lockedClass].join(' ')}
           aria-disabled={studyLock}
         >
           <div className="flex items-baseline justify-between mb-3">
@@ -1058,8 +1048,7 @@ function GuardrailsSection({
                 Umbral de severidad para activar SOS
               </p>
               <p className="text-[12px] text-text-primary/60 mt-0.5">
-                Eventos con severidad mayor o igual a este valor disparan derivación SOS
-                automática.
+                Eventos con severidad mayor o igual a este valor disparan derivación SOS automática.
               </p>
             </div>
             <span className="text-3xl font-semibold tabular-nums text-primary leading-none">
@@ -1074,10 +1063,7 @@ function GuardrailsSection({
             value={threshold}
             onChange={(e) => setThreshold(Number(e.target.value))}
             disabled={studyLock}
-            className={[
-              'w-full accent-primary',
-              studyLock ? 'cursor-not-allowed' : '',
-            ].join(' ')}
+            className={['w-full accent-primary', studyLock ? 'cursor-not-allowed' : ''].join(' ')}
             aria-label="Umbral de severidad"
           />
           <div className="flex items-center justify-between text-[11px] text-text-primary/50 mt-1 tabular-nums">
@@ -1101,10 +1087,9 @@ function GuardrailsSection({
         <div className={lockedClass} aria-disabled={studyLock}>
           <p className="text-sm font-semibold text-text-primary">Palabras clave de seguridad</p>
           <p className="text-[12px] text-text-primary/60 mt-0.5">
-            Lista de términos que activan revisión manual o filtros de respuesta.
-            Marca como <span className="font-semibold text-danger">crítica</span> a las
-            palabras que deben disparar el panel SOS automáticamente sin importar el
-            umbral (ej. ideación suicida).
+            Lista de términos que activan revisión manual o filtros de respuesta. Marca como{' '}
+            <span className="font-semibold text-danger">crítica</span> a las palabras que deben
+            disparar el panel SOS automáticamente sin importar el umbral (ej. ideación suicida).
           </p>
           <div className="flex flex-wrap items-center gap-2 mt-3">
             <input
@@ -1267,15 +1252,11 @@ function HotlinesSection({
 
   const dirty = useMemo(() => {
     if (entries.length !== initial.length) return true
-    return entries.some(
-      (e, i) => e.name !== initial[i]?.name || e.number !== initial[i]?.number,
-    )
+    return entries.some((e, i) => e.name !== initial[i]?.name || e.number !== initial[i]?.number)
   }, [entries, initial])
 
   function updateRow(index: number, key: keyof HotlineEntry, value: string) {
-    setEntries((prev) =>
-      prev.map((e, i) => (i === index ? { ...e, [key]: value } : e)),
-    )
+    setEntries((prev) => prev.map((e, i) => (i === index ? { ...e, [key]: value } : e)))
   }
 
   function addRow() {
@@ -1334,8 +1315,7 @@ function HotlinesSection({
         ) : (
           <div className="flex flex-col gap-2">
             {entries.map((entry, idx) => {
-              const numberInvalid =
-                entry.number.length > 0 && !isValidPhoneNumber(entry.number)
+              const numberInvalid = entry.number.length > 0 && !isValidPhoneNumber(entry.number)
               return (
                 <div
                   key={idx}
@@ -1582,10 +1562,7 @@ function GeminiSection({
       {loadingInfo ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="animate-pulse h-16 rounded-md bg-gray-100"
-            />
+            <div key={i} className="animate-pulse h-16 rounded-md bg-gray-100" />
           ))}
         </div>
       ) : !info ? (
@@ -1595,15 +1572,15 @@ function GeminiSection({
         // section visibly fails instead of pretending to work.
         <div className="border border-danger/40 bg-danger/5 rounded-md p-4 flex flex-col gap-3">
           <div className="flex items-start gap-2">
-            <span className="text-danger font-bold leading-none mt-0.5" aria-hidden="true">⚠</span>
+            <span className="text-danger font-bold leading-none mt-0.5" aria-hidden="true">
+              ⚠
+            </span>
             <div className="flex-1">
               <p className="text-sm font-semibold text-danger">
                 No se pudo cargar la configuración LLM.
               </p>
               {loadError && (
-                <p className="text-[12px] text-text-primary/70 mt-1 break-words">
-                  {loadError}
-                </p>
+                <p className="text-[12px] text-text-primary/70 mt-1 break-words">{loadError}</p>
               )}
               <p className="text-[12px] text-text-primary/60 mt-1">
                 Verifica que el backend esté en línea y vuelve a intentarlo.
@@ -1634,9 +1611,8 @@ function GeminiSection({
                   Proveedor activo en caliente
                 </p>
                 <p className="text-[12px] text-text-primary/70 mt-1">
-                  Alterna el modelo que responde el chat. El cambio aplica al
-                  próximo mensaje (las sesiones en curso continúan con el
-                  nuevo modelo desde el siguiente turno).
+                  Alterna el modelo que responde el chat. El cambio aplica al próximo mensaje (las
+                  sesiones en curso continúan con el nuevo modelo desde el siguiente turno).
                 </p>
                 {/* CR-B10 (review 2026-05-26): nota informativa para el
                     admin sobre la coherencia BD ↔ env. El toggle aquí
@@ -1648,11 +1624,10 @@ function GeminiSection({
                 <p className="text-[11.5px] text-warning-700 mt-2 flex items-start gap-1">
                   <span aria-hidden="true">⚠</span>
                   <span>
-                    El switch a <strong>Mabel-Gemma4</strong> requiere que
-                    la variable de entorno <code>LLM_BASE_URL</code> en
-                    Railway apunte al endpoint de Modal. Si está mal
-                    configurada, el chat sigue usando el endpoint físico
-                    del env aunque la flag diga otra cosa.
+                    El switch a <strong>Mabel-Gemma4</strong> requiere que la variable de entorno{' '}
+                    <code>LLM_BASE_URL</code> en Railway apunte al endpoint de Modal. Si está mal
+                    configurada, el chat sigue usando el endpoint físico del env aunque la flag diga
+                    otra cosa.
                   </span>
                 </p>
               </div>
@@ -1699,22 +1674,9 @@ function GeminiSection({
 
           {/* Configuration grid — 5 cards in 2 columns */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <InfoTile
-              label="Proveedor activo"
-              value={info.provider}
-              envHint=".env LLM_PROVIDER"
-            />
-            <InfoTile
-              label="Modelo"
-              value={info.model}
-              envHint=".env LLM_MODEL"
-            />
-            <InfoTile
-              label="Endpoint"
-              value={info.base_url}
-              envHint=".env LLM_BASE_URL"
-              wrap
-            />
+            <InfoTile label="Proveedor activo" value={info.provider} envHint=".env LLM_PROVIDER" />
+            <InfoTile label="Modelo" value={info.model} envHint=".env LLM_MODEL" />
+            <InfoTile label="Endpoint" value={info.base_url} envHint=".env LLM_BASE_URL" wrap />
             <InfoTile
               label="API Key"
               value={info.api_key_masked}
@@ -1791,19 +1753,20 @@ function GeminiSection({
                 misleading; we render a warning banner pushing the admin
                 to re-test. The comparison uses `==` (loose) for null/
                 undefined symmetry between legacy and modern payloads. */}
-            {info.last_test?.model &&
-              info.last_test.model !== info.model && (
-                <div className="flex items-start gap-2 px-3 py-2 rounded-md border border-warning/40 bg-warning/10 text-[12px] text-text-primary/80">
-                  <span className="text-warning font-bold leading-none mt-0.5" aria-hidden="true">⚠</span>
-                  <span>
-                    La última prueba fue contra{' '}
-                    <span className="font-mono text-text-primary">{info.last_test.model}</span>, no contra el modelo
-                    activo{' '}
-                    <span className="font-mono text-text-primary">{info.model}</span>. Vuelve a
-                    probar para confirmar que el modelo actual responde.
-                  </span>
-                </div>
-              )}
+            {info.last_test?.model && info.last_test.model !== info.model && (
+              <div className="flex items-start gap-2 px-3 py-2 rounded-md border border-warning/40 bg-warning/10 text-[12px] text-text-primary/80">
+                <span className="text-warning font-bold leading-none mt-0.5" aria-hidden="true">
+                  ⚠
+                </span>
+                <span>
+                  La última prueba fue contra{' '}
+                  <span className="font-mono text-text-primary">{info.last_test.model}</span>, no
+                  contra el modelo activo{' '}
+                  <span className="font-mono text-text-primary">{info.model}</span>. Vuelve a probar
+                  para confirmar que el modelo actual responde.
+                </span>
+              </div>
+            )}
           </div>
         </>
       )}
@@ -1944,11 +1907,7 @@ function SystemStatusSection() {
     }
   }, [])
 
-  function StatusDot({
-    state,
-  }: {
-    state: 'ok' | 'fail' | 'warn' | 'loading' | 'na'
-  }) {
+  function StatusDot({ state }: { state: 'ok' | 'fail' | 'warn' | 'loading' | 'na' }) {
     const cls =
       state === 'ok'
         ? 'bg-success'
@@ -1993,10 +1952,7 @@ function SystemStatusSection() {
       {loading && !data ? (
         <div className="flex flex-col gap-2">
           {[1, 2, 3, 4, 5].map((i) => (
-            <div
-              key={i}
-              className="animate-pulse h-12 rounded bg-gray-100"
-            />
+            <div key={i} className="animate-pulse h-12 rounded bg-gray-100" />
           ))}
         </div>
       ) : (
@@ -2011,16 +1967,16 @@ function SystemStatusSection() {
               de "los datos visibles pueden estar desactualizados". */}
           {fetchError && (
             <div className="mb-3 border border-danger/40 bg-danger/5 rounded-md p-3 flex items-start gap-2">
-              <span className="text-danger font-bold leading-none mt-0.5" aria-hidden="true">⚠</span>
+              <span className="text-danger font-bold leading-none mt-0.5" aria-hidden="true">
+                ⚠
+              </span>
               <div className="flex-1">
                 <p className="text-sm font-semibold text-danger">
                   {data
                     ? 'El último intento de comprobación falló — los datos visibles pueden estar desactualizados.'
                     : 'No se pudo cargar el estado de servicios del backend.'}
                 </p>
-                <p className="text-[12px] text-text-primary/70 mt-1 break-words">
-                  {fetchError}
-                </p>
+                <p className="text-[12px] text-text-primary/70 mt-1 break-words">{fetchError}</p>
                 <p className="text-[12px] text-text-primary/60 mt-1">
                   {data
                     ? 'Las filas debajo son el último snapshot exitoso. Pulsa "Volver a comprobar" para reintentar.'
@@ -2029,46 +1985,44 @@ function SystemStatusSection() {
               </div>
             </div>
           )}
-        <div className="border border-gray-200 rounded-md overflow-hidden">
-          <table className="w-full text-sm">
-            <tbody>
-              {allRows.map((row, i) => (
-                <tr
-                  key={row.label}
-                  className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}
-                  title={row.detail ?? undefined}
-                >
-                  <td className="px-4 py-3 text-text-primary/70 w-[260px] align-top">
-                    {row.label}
-                  </td>
-                  <td className="px-4 py-3 text-text-primary font-medium align-top">
-                    <div className="flex items-start gap-2">
-                      <span className="mt-1.5 shrink-0">
-                        <StatusDot state={row.status} />
-                      </span>
-                      <div className="flex flex-col gap-0.5">
-                        <span>{row.value}</span>
-                        {row.detail && (
-                          <span className="text-[11px] text-text-primary/50 font-normal">
-                            {row.detail}
-                          </span>
-                        )}
+          <div className="border border-gray-200 rounded-md overflow-hidden">
+            <table className="w-full text-sm">
+              <tbody>
+                {allRows.map((row, i) => (
+                  <tr
+                    key={row.label}
+                    className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}
+                    title={row.detail ?? undefined}
+                  >
+                    <td className="px-4 py-3 text-text-primary/70 w-[260px] align-top">
+                      {row.label}
+                    </td>
+                    <td className="px-4 py-3 text-text-primary font-medium align-top">
+                      <div className="flex items-start gap-2">
+                        <span className="mt-1.5 shrink-0">
+                          <StatusDot state={row.status} />
+                        </span>
+                        <div className="flex flex-col gap-0.5">
+                          <span>{row.value}</span>
+                          {row.detail && (
+                            <span className="text-[11px] text-text-primary/50 font-normal">
+                              {row.detail}
+                            </span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
 
       <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
         <span className="text-[11px] text-text-primary/50">
-          {data
-            ? `Último chequeo: ${formatRelativeTime(data.checked_at)}`
-            : 'Sin datos aún.'}
+          {data ? `Último chequeo: ${formatRelativeTime(data.checked_at)}` : 'Sin datos aún.'}
         </span>
         <button
           type="button"
@@ -2100,15 +2054,10 @@ export default function Config() {
       const res = await apiClient.get<{ items: SystemConfigItem[] } | SystemConfigItem[]>(
         '/admin/config',
       )
-      const items = Array.isArray(res.data)
-        ? res.data
-        : (res.data?.items ?? [])
+      const items = Array.isArray(res.data) ? res.data : (res.data?.items ?? [])
       setConfigMap(indexByKey(items))
     } catch (err: unknown) {
-      const msg = formatApiError(
-        err,
-        'No se pudo cargar la configuración del sistema.',
-      )
+      const msg = formatApiError(err, 'No se pudo cargar la configuración del sistema.')
       setErrorMsg(msg)
       addToast({ type: 'error', message: msg })
     } finally {

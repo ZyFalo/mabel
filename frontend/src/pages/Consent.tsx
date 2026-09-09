@@ -5,6 +5,7 @@ import apiClient from '../api/client'
 import { useAuthStore } from '../stores/authStore'
 import AuthShell from '../components/auth/AuthShell'
 import InfoHint from '../components/admin/InfoHint'
+import Scrollable from '../components/ui/Scrollable'
 
 interface ConsentVersion {
   id: string
@@ -19,11 +20,7 @@ interface ConsentVersion {
 // the "first-time / re-acceptance" copy because semantically the user is
 // agreeing to the SAME document for the first time (no prior acceptance to
 // contrast against).
-type ConsentStatusValue =
-  | 'ok'
-  | 'no_consent'
-  | 'revoked'
-  | 'new_version_required'
+type ConsentStatusValue = 'ok' | 'no_consent' | 'revoked' | 'new_version_required'
 
 export default function Consent() {
   const navigate = useNavigate()
@@ -184,11 +181,15 @@ export default function Consent() {
       >
         {isUpdate ? (
           <>
-            Hemos actualizado<br />nuestras políticas.
+            Hemos actualizado
+            <br />
+            nuestras políticas.
           </>
         ) : (
           <>
-            Consentimiento<br />informado.
+            Consentimiento
+            <br />
+            informado.
           </>
         )}
       </h1>
@@ -346,7 +347,14 @@ export default function Consent() {
   return (
     <AuthShell side={sideHero} wide compactHero>
       <div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: 18,
+          }}
+        >
           <h2
             style={{
               fontSize: 26,
@@ -389,7 +397,9 @@ export default function Consent() {
           )}
         </div>
 
-        <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 20px', lineHeight: 1.55 }}>
+        <p
+          style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 20px', lineHeight: 1.55 }}
+        >
           {isUpdate
             ? 'Para seguir usando Mabel necesitamos que aceptes la nueva versión. Lee el documento completo antes de continuar.'
             : 'Lee con atención el documento. Debes desplazarte hasta el final antes de aceptar.'}
@@ -427,12 +437,11 @@ export default function Consent() {
                 background: 'var(--ink-50)',
               }}
             >
-              <div
-                ref={scrollRef}
+              <Scrollable
+                scrollerRef={scrollRef}
                 onScroll={handleScroll}
+                wrapperStyle={{ height: 320 }}
                 style={{
-                  height: 320,
-                  overflowY: 'auto',
                   padding: 16,
                   fontSize: 13,
                   lineHeight: 1.6,
@@ -442,7 +451,7 @@ export default function Consent() {
                 }}
               >
                 {version?.body}
-              </div>
+              </Scrollable>
             </div>
             {!scrolledToEnd && (
               <div
@@ -496,15 +505,13 @@ export default function Consent() {
                   // Short copy under the title — what's visible always.
                   desc: 'Tus datos solo se usan para que Mabel funcione contigo. Nada se incluye en análisis del estudio ni en métricas agregadas.',
                   // Long copy revealed by the (i) tooltip — full transparency.
-                  hint:
-                    'Elegir "Solo uso" significa: tus mensajes, check-ins y respuestas a encuestas NO entran al panel del admin de métricas, NO se exportan a CSV de investigación, NO aparecen en la cola de calificación de empatía. Sí se procesan en runtime para responderte (eso es lo que da vida al chat) y sí quedan en los logs de seguridad y auditoría (requeridos por ley). Puedes cambiar a "Uso + mejora anónima" más adelante desde Ajustes.',
+                  hint: 'Elegir "Solo uso" significa: tus mensajes, check-ins y respuestas a encuestas NO entran al panel del admin de métricas, NO se exportan a CSV de investigación, NO aparecen en la cola de calificación de empatía. Sí se procesan en runtime para responderte (eso es lo que da vida al chat) y sí quedan en los logs de seguridad y auditoría (requeridos por ley). Puedes cambiar a "Uso + mejora anónima" más adelante desde Ajustes.',
                 },
                 {
                   value: 'uso_mejora_anon',
                   title: 'Uso + mejora anónima',
                   desc: 'Además de hacer funcionar a Mabel, autorizas que tus datos anonimizados nutran las métricas del estudio y la mejora del servicio.',
-                  hint:
-                    'Elegir "Uso + mejora anónima" añade tus datos (cifrados y sin identificarte por nombre/correo) al análisis de la investigación: métricas agregadas de uso, evolución de bienestar pre/post, calificación de la calidad empática de las respuestas y exportes CSV para la tesis. Tu nombre y correo nunca aparecen en estos análisis — los identificadores se enmascaran con un hash de 16 caracteres. Puedes revocar este permiso en cualquier momento desde Ajustes.',
+                  hint: 'Elegir "Uso + mejora anónima" añade tus datos (cifrados y sin identificarte por nombre/correo) al análisis de la investigación: métricas agregadas de uso, evolución de bienestar pre/post, calificación de la calidad empática de las respuestas y exportes CSV para la tesis. Tu nombre y correo nunca aparecen en estos análisis — los identificadores se enmascaran con un hash de 16 caracteres. Puedes revocar este permiso en cualquier momento desde Ajustes.',
                 },
               ].map((opt) => {
                 const on = scope === opt.value
@@ -550,7 +557,14 @@ export default function Consent() {
                         </span>
                         <InfoHint text={opt.hint} />
                       </div>
-                      <div style={{ fontSize: 12.5, color: 'var(--ink-500)', marginTop: 3, lineHeight: 1.5 }}>
+                      <div
+                        style={{
+                          fontSize: 12.5,
+                          color: 'var(--ink-500)',
+                          marginTop: 3,
+                          lineHeight: 1.5,
+                        }}
+                      >
                         {opt.desc}
                       </div>
                     </div>

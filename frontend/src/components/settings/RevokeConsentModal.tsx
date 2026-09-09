@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import Scrollable from '../ui/Scrollable'
 
 interface RevokeConsentModalProps {
   open: boolean
@@ -83,8 +84,8 @@ export default function RevokeConsentModal({
           boxShadow: 'var(--shadow-xl)',
           width: 'min(100%, 480px)',
           maxHeight: '90vh',
-          overflow: 'auto',
-          padding: '24px 26px',
+          display: 'flex',
+          flexDirection: 'column',
         }}
       >
         <button
@@ -92,6 +93,9 @@ export default function RevokeConsentModal({
           aria-label="Cerrar"
           style={{
             position: 'absolute',
+            // Fuera del scroller: es cromo del diálogo, no contenido. Dentro
+            // quedaba fijo sobre el texto que pasa por debajo al desplazar.
+            zIndex: 1,
             top: 14,
             right: 14,
             width: 32,
@@ -110,34 +114,81 @@ export default function RevokeConsentModal({
         >
           <X size={16} />
         </button>
+        <Scrollable style={{ padding: '24px 26px' }}>
+          <h2
+            style={{
+              fontSize: 20,
+              fontWeight: 700,
+              color: 'var(--ink-900)',
+              margin: '0 0 4px',
+              fontFamily: 'var(--font-sans)',
+              letterSpacing: '-0.015em',
+            }}
+          >
+            Revocar consentimiento
+          </h2>
+          <p
+            style={{ fontSize: 13, color: 'var(--ink-500)', margin: '0 0 18px', lineHeight: 1.55 }}
+          >
+            La revocación no implica eliminación de cuenta ni de datos.
+          </p>
 
-        <h2
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: 'var(--ink-900)',
-            margin: '0 0 4px',
-            fontFamily: 'var(--font-sans)',
-            letterSpacing: '-0.015em',
-          }}
-        >
-          Revocar consentimiento
-        </h2>
-        <p style={{ fontSize: 13, color: 'var(--ink-500)', margin: '0 0 18px', lineHeight: 1.55 }}>
-          La revocación no implica eliminación de cuenta ni de datos.
-        </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
+            {currentScope === 'uso_mejora_anon' && (
+              <button
+                onClick={handleReduceScope}
+                disabled={loading}
+                style={{
+                  width: '100%',
+                  padding: 16,
+                  textAlign: 'left',
+                  background: '#fff',
+                  border: '1px solid var(--ink-200)',
+                  borderRadius: 12,
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  opacity: loading ? 0.5 : 1,
+                  transition: 'all var(--dur-fast) var(--ease-out)',
+                  fontFamily: 'var(--font-sans)',
+                }}
+                onMouseEnter={(e) => {
+                  if (!loading) {
+                    e.currentTarget.style.background = 'var(--mabel-50)'
+                    e.currentTarget.style.borderColor = 'var(--mabel-300)'
+                  }
+                }}
+                onMouseLeave={(e) => {
+                  if (!loading) {
+                    e.currentTarget.style.background = '#fff'
+                    e.currentTarget.style.borderColor = 'var(--ink-200)'
+                  }
+                }}
+              >
+                <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-900)', margin: 0 }}>
+                  Reducir a uso básico
+                </p>
+                <p
+                  style={{
+                    fontSize: 12.5,
+                    color: 'var(--ink-500)',
+                    margin: '4px 0 0',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  Tus datos solo se usaran para el funcionamiento del sistema. Se excluyen de
+                  mejoras anonimas.
+                </p>
+              </button>
+            )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 18 }}>
-          {currentScope === 'uso_mejora_anon' && (
             <button
-              onClick={handleReduceScope}
+              onClick={handleRevoke}
               disabled={loading}
               style={{
                 width: '100%',
                 padding: 16,
                 textAlign: 'left',
-                background: '#fff',
-                border: '1px solid var(--ink-200)',
+                background: 'var(--danger-50)',
+                border: '1px solid var(--danger-200)',
                 borderRadius: 12,
                 cursor: loading ? 'not-allowed' : 'pointer',
                 opacity: loading ? 0.5 : 1,
@@ -145,92 +196,49 @@ export default function RevokeConsentModal({
                 fontFamily: 'var(--font-sans)',
               }}
               onMouseEnter={(e) => {
-                if (!loading) {
-                  e.currentTarget.style.background = 'var(--mabel-50)'
-                  e.currentTarget.style.borderColor = 'var(--mabel-300)'
-                }
+                if (!loading) e.currentTarget.style.borderColor = 'var(--danger-600)'
               }}
               onMouseLeave={(e) => {
-                if (!loading) {
-                  e.currentTarget.style.background = '#fff'
-                  e.currentTarget.style.borderColor = 'var(--ink-200)'
-                }
+                if (!loading) e.currentTarget.style.borderColor = 'var(--danger-200)'
               }}
             >
-              <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-900)', margin: 0 }}>
-                Reducir a uso básico
+              <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--danger-700)', margin: 0 }}>
+                Revocar totalmente
               </p>
               <p
                 style={{
                   fontSize: 12.5,
-                  color: 'var(--ink-500)',
+                  color: 'var(--ink-600)',
                   margin: '4px 0 0',
                   lineHeight: 1.5,
                 }}
               >
-                Tus datos solo se usaran para el funcionamiento del sistema. Se excluyen de mejoras
-                anonimas.
+                Perderas acceso temporal hasta re-aceptar el consentimiento. Tus datos no se
+                eliminan.
               </p>
             </button>
-          )}
+          </div>
 
           <button
-            onClick={handleRevoke}
-            disabled={loading}
+            onClick={onClose}
             style={{
               width: '100%',
-              padding: 16,
-              textAlign: 'left',
-              background: 'var(--danger-50)',
-              border: '1px solid var(--danger-200)',
-              borderRadius: 12,
-              cursor: loading ? 'not-allowed' : 'pointer',
-              opacity: loading ? 0.5 : 1,
-              transition: 'all var(--dur-fast) var(--ease-out)',
+              padding: '11px',
+              background: 'transparent',
+              color: 'var(--ink-700)',
+              border: '1px solid var(--ink-300)',
+              borderRadius: 10,
+              fontSize: 13.5,
+              fontWeight: 600,
+              cursor: 'pointer',
               fontFamily: 'var(--font-sans)',
             }}
-            onMouseEnter={(e) => {
-              if (!loading) e.currentTarget.style.borderColor = 'var(--danger-600)'
-            }}
-            onMouseLeave={(e) => {
-              if (!loading) e.currentTarget.style.borderColor = 'var(--danger-200)'
-            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
+            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
           >
-            <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--danger-700)', margin: 0 }}>
-              Revocar totalmente
-            </p>
-            <p
-              style={{
-                fontSize: 12.5,
-                color: 'var(--ink-600)',
-                margin: '4px 0 0',
-                lineHeight: 1.5,
-              }}
-            >
-              Perderas acceso temporal hasta re-aceptar el consentimiento. Tus datos no se eliminan.
-            </p>
+            Cancelar
           </button>
-        </div>
-
-        <button
-          onClick={onClose}
-          style={{
-            width: '100%',
-            padding: '11px',
-            background: 'transparent',
-            color: 'var(--ink-700)',
-            border: '1px solid var(--ink-300)',
-            borderRadius: 10,
-            fontSize: 13.5,
-            fontWeight: 600,
-            cursor: 'pointer',
-            fontFamily: 'var(--font-sans)',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-        >
-          Cancelar
-        </button>
+        </Scrollable>
       </div>
     </div>
   )

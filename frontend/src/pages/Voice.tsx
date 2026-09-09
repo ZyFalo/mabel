@@ -25,8 +25,7 @@ import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
 import useVoiceActivity from '../hooks/useVoiceActivity'
-import useScrollIndicator from '../hooks/useScrollIndicator'
-import ScrollIndicator from '../components/ui/ScrollIndicator'
+import Scrollable from '../components/ui/Scrollable'
 import MabelStatus from '../components/voice/MabelStatus'
 import { estadoDeMabel } from '../utils/mabelStatus'
 import useMediaQuery from '../hooks/useMediaQuery'
@@ -266,13 +265,6 @@ export default function Voice() {
   // dentro del hijo había que localizar el contenedor con `closest`, y
   // cualquier cambio de estructura lo rompía en silencio.
   const transcriptRef = useRef<HTMLDivElement>(null)
-
-  // Barra de desplazamiento propia (ver `useScrollIndicator`).
-  const {
-    indicador,
-    marcarManual: marcarScrollManual,
-    actualizar: actualizarIndicador,
-  } = useScrollIndicator(transcriptRef)
 
   useEffect(() => {
     if (currentWordIndex < 0) return
@@ -803,57 +795,50 @@ export default function Voice() {
           Las burbujas se pegan abajo con `margin-top: auto` en el hijo y no
           con `align-items: flex-end`: en un contenedor con scroll, flex-end
           recorta el contenido por arriba e impide llegar a él. */}
-        <div className="voice-area-transcript voice-scroll-wrap">
+        <Scrollable
+          scrollerRef={transcriptRef}
+          wrapperClassName="voice-area-transcript voice-scroll-wrap"
+          className="voice-transcript"
+          // La altura la define el envoltorio, que es quien ocupa el
+          // hueco del layout; aquí solo se desplaza.
+          style={{
+            padding: '18px 24px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            overscrollBehavior: 'contain',
+          }}
+        >
           <div
-            // La altura la define el envoltorio, que es quien ocupa el
-            // hueco del layout; aquí solo se desplaza.
             style={{
-              padding: '18px 24px 12px',
+              width: '100%',
+              maxWidth: 560,
+              marginTop: 'auto',
               display: 'flex',
               flexDirection: 'column',
-              alignItems: 'center',
-              overscrollBehavior: 'contain',
+              // Ritmo entre turnos: con 6 px las burbujas se amontonaban y
+              // no se veía dónde acababa una intervención y empezaba otra.
+              gap: 22,
             }}
-            ref={transcriptRef}
-            className="voice-transcript"
-            onScroll={actualizarIndicador}
-            onWheel={marcarScrollManual}
-            onTouchMove={marcarScrollManual}
-            onKeyDown={marcarScrollManual}
           >
-            <div
-              style={{
-                width: '100%',
-                maxWidth: 560,
-                marginTop: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                // Ritmo entre turnos: con 6 px las burbujas se amontonaban y
-                // no se veía dónde acababa una intervención y empezaba otra.
-                gap: 22,
-              }}
-            >
-              {liveBubbles.map((m, i, arr) => (
-                <VoiceBubble
-                  key={m.id}
-                  role={m.role}
-                  text={m.text}
-                  // Atenuar el turno anterior solo tiene sentido cuando se ven
-                  // dos: con la conversación entera delante, dejar el primero
-                  // apagado no significa nada.
-                  fading={!anchoDeDosColumnas && i === 0 && arr.length > 1}
-                  highlightIndex={
-                    m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
-                      ? currentWordIndex
-                      : -1
-                  }
-                />
-              ))}
-            </div>
+            {liveBubbles.map((m, i, arr) => (
+              <VoiceBubble
+                key={m.id}
+                role={m.role}
+                text={m.text}
+                // Atenuar el turno anterior solo tiene sentido cuando se ven
+                // dos: con la conversación entera delante, dejar el primero
+                // apagado no significa nada.
+                fading={!anchoDeDosColumnas && i === 0 && arr.length > 1}
+                highlightIndex={
+                  m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
+                    ? currentWordIndex
+                    : -1
+                }
+              />
+            ))}
           </div>
-
-          <ScrollIndicator estado={indicador} />
-        </div>
+        </Scrollable>
 
         {/* ───────── ZONA CONTROLES ───────── */}
         <div

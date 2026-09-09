@@ -23,6 +23,7 @@ import SessionSearchModal from '../chat/SessionSearchModal'
 import ConfirmDeleteSessionModal from '../chat/ConfirmDeleteSessionModal'
 import apiClient from '../../api/client'
 import type { TabId as SettingsTabId } from '../../pages/Settings'
+import Scrollable from '../ui/Scrollable'
 
 interface StudentSidebarV3Props {
   open: boolean
@@ -709,16 +710,25 @@ export default function StudentSidebarV3({
           />
         </div>
 
-        {/* Sessions list — fades and collapses height when sidebar is closed */}
-        <div
-          style={{
+        {/* Sessions list — fades and collapses height when sidebar is closed.
+          El envoltorio lleva la opacidad y el `flex: 1` porque es quien ocupa
+          el hueco; plegado, `indicadorOculto` retira la barra dibujada, que
+          si no seguiría asomando sobre el panel de 60 px. */}
+        <Scrollable
+          indicadorOculto={!isOpen}
+          wrapperStyle={{
             flex: 1,
+            opacity: isOpen ? 1 : 0,
+            pointerEvents: isOpen ? 'auto' : 'none',
+            transition: `opacity ${COLLAPSE_DURATION * 0.6}ms var(--ease-out)`,
+          }}
+          style={{
             overflowY: isOpen ? 'auto' : 'hidden',
             overflowX: 'hidden',
             padding: isOpen ? '0 12px 8px' : '0',
-            opacity: isOpen ? 1 : 0,
-            pointerEvents: isOpen ? 'auto' : 'none',
-            transition: `opacity ${COLLAPSE_DURATION * 0.6}ms var(--ease-out), padding ${COLLAPSE_DURATION}ms var(--ease-out)`,
+            // El padding vive aquí, así que su transición también: dejarla
+            // en el envoltorio no animaba nada y el contenido saltaba.
+            transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out)`,
           }}
         >
           {!historyEnabled ? (
@@ -806,7 +816,7 @@ export default function StudentSidebarV3({
               </div>
             ))
           )}
-        </div>
+        </Scrollable>
 
         {/* SOS access lives in each page's top bar (SosButton component) —
           no longer duplicated in the sidebar. */}

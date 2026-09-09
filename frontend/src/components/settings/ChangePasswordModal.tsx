@@ -4,6 +4,7 @@ import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import Input from './primitives/Input'
 import PrimaryButton from './primitives/PrimaryButton'
+import Scrollable from '../ui/Scrollable'
 
 interface ChangePasswordModalProps {
   open: boolean
@@ -99,8 +100,8 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
           boxShadow: 'var(--shadow-xl)',
           width: 'min(100%, 480px)',
           maxHeight: '90vh',
-          overflow: 'auto',
-          padding: '24px 26px',
+          display: 'flex',
+          flexDirection: 'column',
         }}
       >
         <button
@@ -108,6 +109,9 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
           aria-label="Cerrar"
           style={{
             position: 'absolute',
+            // Fuera del scroller: es cromo del diálogo, no contenido. Dentro
+            // quedaba fijo sobre el texto que pasa por debajo al desplazar.
+            zIndex: 1,
             top: 14,
             right: 14,
             width: 32,
@@ -126,142 +130,145 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
         >
           <X size={16} />
         </button>
-
-        <h2
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: 'var(--ink-900)',
-            margin: '0 0 4px',
-            fontFamily: 'var(--font-sans)',
-            letterSpacing: '-0.015em',
-          }}
-        >
-          Cambiar contraseña
-        </h2>
-        <p style={{ fontSize: 13, color: 'var(--ink-500)', margin: '0 0 18px', lineHeight: 1.55 }}>
-          Asegurate de elegir una contraseña fuerte.
-        </p>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: 13,
-                fontWeight: 600,
-                color: 'var(--ink-700)',
-                marginBottom: 6,
-              }}
-            >
-              Contraseña actual
-            </label>
-            <Input
-              value={currentPassword}
-              onChange={(v) => {
-                setCurrentPassword(v)
-                setError('')
-              }}
-              type="password"
-              prefix={<Lock size={16} />}
-              ariaLabel="Contraseña actual"
-            />
-          </div>
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: 13,
-                fontWeight: 600,
-                color: 'var(--ink-700)',
-                marginBottom: 6,
-              }}
-            >
-              Nueva contraseña
-            </label>
-            <Input
-              value={newPassword}
-              onChange={setNewPassword}
-              type="password"
-              prefix={<Lock size={16} />}
-              ariaLabel="Nueva contraseña"
-            />
-            {newPassword.length > 0 && (
-              <div style={{ marginTop: 8 }}>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  {[1, 2, 3, 4].map((i) => (
-                    <div
-                      key={i}
-                      style={{
-                        height: 6,
-                        flex: 1,
-                        borderRadius: 999,
-                        background: i <= strength.score ? strength.varName : 'var(--ink-100)',
-                        transition: 'background var(--dur-fast) var(--ease-out)',
-                      }}
-                    />
-                  ))}
-                </div>
-                <p style={{ fontSize: 11, marginTop: 4, color: 'var(--ink-500)' }}>
-                  {strength.label}
-                </p>
-              </div>
-            )}
-          </div>
-          <div>
-            <label
-              style={{
-                display: 'block',
-                fontSize: 13,
-                fontWeight: 600,
-                color: 'var(--ink-700)',
-                marginBottom: 6,
-              }}
-            >
-              Confirmar nueva contraseña
-            </label>
-            <Input
-              value={confirmPassword}
-              onChange={setConfirmPassword}
-              type="password"
-              prefix={<Lock size={16} />}
-              error={
-                confirmPassword.length > 0 && !passwordsMatch
-                  ? 'Las contrasenas no coinciden'
-                  : undefined
-              }
-              ariaLabel="Confirmar nueva contraseña"
-            />
-          </div>
-        </div>
-
-        {error && (
-          <p style={{ fontSize: 13, marginTop: 12, color: 'var(--danger-600)' }}>{error}</p>
-        )}
-
-        <div style={{ display: 'flex', gap: 10, marginTop: 20, justifyContent: 'flex-end' }}>
-          <button
-            onClick={onClose}
+        <Scrollable style={{ padding: '24px 26px' }}>
+          <h2
             style={{
-              padding: '10px 18px',
-              background: 'transparent',
-              color: 'var(--ink-700)',
-              border: '1px solid var(--ink-300)',
-              borderRadius: 10,
-              fontSize: 13.5,
-              fontWeight: 600,
-              cursor: 'pointer',
+              fontSize: 20,
+              fontWeight: 700,
+              color: 'var(--ink-900)',
+              margin: '0 0 4px',
               fontFamily: 'var(--font-sans)',
+              letterSpacing: '-0.015em',
             }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
-            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
           >
-            Cancelar
-          </button>
-          <PrimaryButton onClick={handleSubmit} disabled={!isValid || saving}>
-            {saving ? 'Cambiando...' : 'Cambiar contraseña'}
-          </PrimaryButton>
-        </div>
+            Cambiar contraseña
+          </h2>
+          <p
+            style={{ fontSize: 13, color: 'var(--ink-500)', margin: '0 0 18px', lineHeight: 1.55 }}
+          >
+            Asegurate de elegir una contraseña fuerte.
+          </p>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'var(--ink-700)',
+                  marginBottom: 6,
+                }}
+              >
+                Contraseña actual
+              </label>
+              <Input
+                value={currentPassword}
+                onChange={(v) => {
+                  setCurrentPassword(v)
+                  setError('')
+                }}
+                type="password"
+                prefix={<Lock size={16} />}
+                ariaLabel="Contraseña actual"
+              />
+            </div>
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'var(--ink-700)',
+                  marginBottom: 6,
+                }}
+              >
+                Nueva contraseña
+              </label>
+              <Input
+                value={newPassword}
+                onChange={setNewPassword}
+                type="password"
+                prefix={<Lock size={16} />}
+                ariaLabel="Nueva contraseña"
+              />
+              {newPassword.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {[1, 2, 3, 4].map((i) => (
+                      <div
+                        key={i}
+                        style={{
+                          height: 6,
+                          flex: 1,
+                          borderRadius: 999,
+                          background: i <= strength.score ? strength.varName : 'var(--ink-100)',
+                          transition: 'background var(--dur-fast) var(--ease-out)',
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <p style={{ fontSize: 11, marginTop: 4, color: 'var(--ink-500)' }}>
+                    {strength.label}
+                  </p>
+                </div>
+              )}
+            </div>
+            <div>
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: 'var(--ink-700)',
+                  marginBottom: 6,
+                }}
+              >
+                Confirmar nueva contraseña
+              </label>
+              <Input
+                value={confirmPassword}
+                onChange={setConfirmPassword}
+                type="password"
+                prefix={<Lock size={16} />}
+                error={
+                  confirmPassword.length > 0 && !passwordsMatch
+                    ? 'Las contrasenas no coinciden'
+                    : undefined
+                }
+                ariaLabel="Confirmar nueva contraseña"
+              />
+            </div>
+          </div>
+
+          {error && (
+            <p style={{ fontSize: 13, marginTop: 12, color: 'var(--danger-600)' }}>{error}</p>
+          )}
+
+          <div style={{ display: 'flex', gap: 10, marginTop: 20, justifyContent: 'flex-end' }}>
+            <button
+              onClick={onClose}
+              style={{
+                padding: '10px 18px',
+                background: 'transparent',
+                color: 'var(--ink-700)',
+                border: '1px solid var(--ink-300)',
+                borderRadius: 10,
+                fontSize: 13.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                fontFamily: 'var(--font-sans)',
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
+              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+            >
+              Cancelar
+            </button>
+            <PrimaryButton onClick={handleSubmit} disabled={!isValid || saving}>
+              {saving ? 'Cambiando...' : 'Cambiar contraseña'}
+            </PrimaryButton>
+          </div>
+        </Scrollable>
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import apiClient from '../../api/client'
+import Scrollable from '../ui/Scrollable'
 
 /**
  * UserDetailDrawer — side panel that shows a user's key info inline,
@@ -126,8 +127,8 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
       .catch((err) => {
         if (cancelled) return
         const msg =
-          (err as { response?: { data?: { detail?: string } } })?.response?.data
-            ?.detail ?? 'No se pudo cargar el detalle del usuario.'
+          (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
+          'No se pudo cargar el detalle del usuario.'
         setError(msg)
       })
       .finally(() => {
@@ -207,7 +208,7 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
                 lineHeight: 1.2,
               }}
             >
-              {loading ? 'Cargando…' : data?.display_name ?? 'Sin nombre'}
+              {loading ? 'Cargando…' : (data?.display_name ?? 'Sin nombre')}
             </h2>
           </div>
           <button
@@ -238,7 +239,7 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
           </button>
         </header>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: '18px 22px' }}>
+        <Scrollable wrapperStyle={{ flex: 1 }} style={{ padding: '18px 22px' }}>
           {loading ? (
             <div className="flex flex-col gap-3">
               {[1, 2, 3, 4].map((i) => (
@@ -281,9 +282,7 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
                   label="Estado de cuenta"
                   value={
                     data.disabled_at ? (
-                      <span style={{ color: 'var(--danger-700)' }}>
-                        Deshabilitada
-                      </span>
+                      <span style={{ color: 'var(--danger-700)' }}>Deshabilitada</span>
                     ) : (
                       <span style={{ color: 'var(--success-700)' }}>Activa</span>
                     )
@@ -292,9 +291,7 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
                 {data.disabled_at && (
                   <>
                     <Row label="Deshabilitada" value={formatDateTime(data.disabled_at)} />
-                    {data.disabled_reason && (
-                      <Row label="Motivo" value={data.disabled_reason} />
-                    )}
+                    {data.disabled_reason && <Row label="Motivo" value={data.disabled_reason} />}
                   </>
                 )}
                 <Row label="Cohorte" value={data.cohort ?? '—'} />
@@ -316,21 +313,11 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
                     <Row label="Versión" value={data.consent_version ?? '—'} />
                     <Row
                       label="Alcance"
-                      value={
-                        SCOPE_LABEL[data.consent_scope ?? ''] ??
-                        data.consent_scope ??
-                        '—'
-                      }
+                      value={SCOPE_LABEL[data.consent_scope ?? ''] ?? data.consent_scope ?? '—'}
                     />
-                    <Row
-                      label="Aceptado"
-                      value={formatDateTime(data.consent_accepted_at)}
-                    />
+                    <Row label="Aceptado" value={formatDateTime(data.consent_accepted_at)} />
                     {data.consent_revoked_at && (
-                      <Row
-                        label="Revocado"
-                        value={formatDateTime(data.consent_revoked_at)}
-                      />
+                      <Row label="Revocado" value={formatDateTime(data.consent_revoked_at)} />
                     )}
                   </>
                 ) : (
@@ -340,10 +327,7 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
 
               <Section title="Actividad">
                 <Row label="Sesiones totales" value={data.total_sessions} />
-                <Row
-                  label="Última sesión"
-                  value={formatDateTime(data.last_session_at)}
-                />
+                <Row label="Última sesión" value={formatDateTime(data.last_session_at)} />
                 <Row
                   label="Mensajes promedio/sesión"
                   value={
@@ -356,26 +340,16 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
                 <Row label="Eventos de seguridad" value={data.total_safety_events} />
               </Section>
 
-              {(data.save_history !== undefined ||
-                data.checkin_enabled !== undefined) && (
+              {(data.save_history !== undefined || data.checkin_enabled !== undefined) && (
                 <Section title="Preferencias">
-                  <Row
-                    label="Guarda historial"
-                    value={data.save_history ? 'Sí' : 'No'}
-                  />
-                  <Row
-                    label="Check-in habilitado"
-                    value={data.checkin_enabled ? 'Sí' : 'No'}
-                  />
-                  <Row
-                    label="Voz TTS configurada"
-                    value={data.tts_enabled ? 'Sí' : 'No'}
-                  />
+                  <Row label="Guarda historial" value={data.save_history ? 'Sí' : 'No'} />
+                  <Row label="Check-in habilitado" value={data.checkin_enabled ? 'Sí' : 'No'} />
+                  <Row label="Voz TTS configurada" value={data.tts_enabled ? 'Sí' : 'No'} />
                 </Section>
               )}
             </div>
           ) : null}
-        </div>
+        </Scrollable>
 
         <footer
           style={{

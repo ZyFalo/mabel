@@ -1,4 +1,5 @@
 import { Clock, ArrowRight } from 'lucide-react'
+import Scrollable from './Scrollable'
 
 interface SessionExpiredModalProps {
   open: boolean
@@ -34,75 +35,77 @@ export default function SessionExpiredModal({ open, onLogin }: SessionExpiredMod
           boxShadow: 'var(--shadow-xl)',
           width: 'min(100%, 440px)',
           maxHeight: '90vh',
-          overflow: 'auto',
-          padding: '28px 26px',
+          display: 'flex',
+          flexDirection: 'column',
           textAlign: 'center',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
-          <div
+        <Scrollable style={{ padding: '28px 26px' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 14 }}>
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: '50%',
+                background: 'var(--warn-50)',
+                color: 'var(--warn-600)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Clock size={26} />
+            </div>
+          </div>
+          <h2
             style={{
-              width: 56,
-              height: 56,
-              borderRadius: '50%',
-              background: 'var(--warn-50)',
-              color: 'var(--warn-600)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              fontSize: 20,
+              fontWeight: 700,
+              color: 'var(--ink-900)',
+              margin: '0 0 8px',
+              fontFamily: 'var(--font-sans)',
+              letterSpacing: '-0.015em',
             }}
           >
-            <Clock size={26} />
-          </div>
-        </div>
-        <h2
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: 'var(--ink-900)',
-            margin: '0 0 8px',
-            fontFamily: 'var(--font-sans)',
-            letterSpacing: '-0.015em',
-          }}
-        >
-          Sesión expirada
-        </h2>
-        <p
-          style={{
-            fontSize: 13.5,
-            color: 'var(--ink-500)',
-            margin: '0 0 22px',
-            lineHeight: 1.6,
-          }}
-        >
-          Tu sesión ha expirado. Por favor, inicia sesión nuevamente.
-        </p>
-        <button
-          onClick={onLogin}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 8,
-            width: '100%',
-            padding: '13px',
-            background: 'var(--mabel-600)',
-            color: '#fff',
-            border: 'none',
-            borderRadius: 11,
-            fontSize: 14,
-            fontWeight: 600,
-            cursor: 'pointer',
-            fontFamily: 'var(--font-sans)',
-            boxShadow: 'var(--shadow-brand)',
-            transition: 'background var(--dur-fast) var(--ease-out)',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--mabel-700)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--mabel-600)')}
-        >
-          Ir al login
-          <ArrowRight size={15} strokeWidth={2.25} />
-        </button>
+            Sesión expirada
+          </h2>
+          <p
+            style={{
+              fontSize: 13.5,
+              color: 'var(--ink-500)',
+              margin: '0 0 22px',
+              lineHeight: 1.6,
+            }}
+          >
+            Tu sesión ha expirado. Por favor, inicia sesión nuevamente.
+          </p>
+          <button
+            onClick={onLogin}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              width: '100%',
+              padding: '13px',
+              background: 'var(--mabel-600)',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 11,
+              fontSize: 14,
+              fontWeight: 600,
+              cursor: 'pointer',
+              fontFamily: 'var(--font-sans)',
+              boxShadow: 'var(--shadow-brand)',
+              transition: 'background var(--dur-fast) var(--ease-out)',
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--mabel-700)')}
+            onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--mabel-600)')}
+          >
+            Ir al login
+            <ArrowRight size={15} strokeWidth={2.25} />
+          </button>
+        </Scrollable>
       </div>
     </div>
   )

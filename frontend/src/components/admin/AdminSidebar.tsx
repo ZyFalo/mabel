@@ -13,6 +13,7 @@ import {
 import type { LucideIcon } from 'lucide-react'
 import { useAdminStore } from '../../stores/adminStore'
 import { useAuthStore } from '../../stores/authStore'
+import Scrollable from '../ui/Scrollable'
 
 interface NavItem {
   to: string
@@ -67,7 +68,10 @@ function maskEmail(email?: string | null): string {
 function getInitials(name?: string | null, email?: string | null): string {
   const source = (name && name.trim()) || (email && email.split('@')[0]) || ''
   if (!source) return 'A'
-  const parts = source.trim().split(/[\s.]+/).slice(0, 2)
+  const parts = source
+    .trim()
+    .split(/[\s.]+/)
+    .slice(0, 2)
   return (parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'A').slice(0, 2)
 }
 
@@ -134,10 +138,11 @@ export default function AdminSidebar() {
       </div>
 
       {/* Nav groups */}
-      <nav
-        className="flex-1 overflow-y-auto"
+      <Scrollable
+        role="navigation"
+        ariaLabel="Navegación administrativa"
+        wrapperStyle={{ flex: 1 }}
         style={{ padding: '12px 10px' }}
-        aria-label="Navegación administrativa"
       >
         {NAV_GROUPS.map((group, gIdx) => (
           <div key={group.id} style={{ marginTop: gIdx === 0 ? 0 : 16 }}>
@@ -200,9 +205,7 @@ export default function AdminSidebar() {
                               aria-label={`${badgeCount} pendientes`}
                               style={{
                                 background:
-                                  item.badge === 'safety'
-                                    ? 'var(--danger-600)'
-                                    : 'var(--warn-600)',
+                                  item.badge === 'safety' ? 'var(--danger-600)' : 'var(--warn-600)',
                                 color: 'var(--white)',
                                 fontSize: 10,
                                 fontWeight: 700,
@@ -228,7 +231,7 @@ export default function AdminSidebar() {
             </ul>
           </div>
         ))}
-      </nav>
+      </Scrollable>
 
       {/* Profile pill */}
       <div

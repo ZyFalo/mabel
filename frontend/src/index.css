@@ -741,6 +741,16 @@ body.modo-voz main {
     drop-shadow(0 3px 6px rgba(26, 17, 16, 0.1));
 }
 
+/* En Home (190 px) y en el panel del chat (210 px) la figura mide la mitad
+   que en el modo voz. La sombra calibrada para el tamaño grande se lee ahí
+   como una mancha: el radio y el desplazamiento se reducen en proporción.
+   Si aparece un tercer tamaño, conviene pasar a una variable de escala en
+   lugar de añadir otra copia de la pila de sombras. */
+.mabel-depth--sm {
+  filter: drop-shadow(0 9px 15px rgba(26, 17, 16, 0.14))
+    drop-shadow(0 2px 4px rgba(26, 17, 16, 0.09));
+}
+
 .mabel-depth .layered-mabel {
   -webkit-mask-image: linear-gradient(to bottom, #000 76%, transparent 99%);
   mask-image: linear-gradient(to bottom, #000 76%, transparent 99%);
@@ -937,49 +947,46 @@ body.modo-voz main {
    `::-webkit-scrollbar`, `scrollbar-color` y `scrollbar-width`), y en
    Windows y Linux se ve siempre. Así se consigue lo que la nativa no
    deja: que aparezca solo al desplazar y se desvanezca al parar. */
-/* Envoltorio genérico: solo aporta el marco de referencia para la barra
+/* Lo aplica el componente `ui/Scrollable`, que reúne envoltorio, gestos e
+   indicador. No conviene escribir estas clases a mano: repetir el patrón
+   suelto es lo que dejó media aplicación con la barra gris del sistema.
+
+   Quedan fuera a propósito dos clases de contenedor: los de scroll
+   HORIZONTAL (la navegación de Ajustes en móvil, el payload de
+   safety-events), porque el indicador que se dibuja es vertical; y el
+   `<main>` de los dos layouts, que es el scroll de la página y cambiarlo
+   costaría el elemento semántico en todas las vistas.
+
+   El envoltorio solo aporta el marco de referencia para la barra
    dibujada. Sin alturas — las pone quien lo use. */
-.scroll-wrap {
+.scrollable {
   position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 
-.scroll-wrap > [class*='sin-barra'] {
+/* Se oculta la nativa porque en su lugar se dibuja la propia. Definir
+   `::-webkit-scrollbar` normalmente fuerza la barra clásica, pero aquí da
+   igual: lo que se hace es esconderla del todo. */
+.scrollable__viewport {
   flex: 1;
   min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
-/* El del modo voz sí reserva franja: apilado necesita altura propia, y en
+.scrollable__viewport::-webkit-scrollbar {
+  display: none;
+}
+
+/* El del modo voz reserva franja: apilado necesita altura propia, y en
    dos columnas el media query la suelta para ocupar la columna entera. */
 .voice-scroll-wrap {
-  position: relative;
-  display: flex;
-  flex-direction: column;
   flex-shrink: 0;
   min-height: 140px;
   max-height: 240px;
   z-index: 2;
-}
-
-.voice-scroll-wrap .voice-transcript {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-/* Se oculta la nativa donde se dibuja la propia. Definir
-   `::-webkit-scrollbar` normalmente fuerza la barra clásica, pero aquí da
-   igual porque lo que se hace es esconderla del todo. */
-.voice-scroll-wrap .voice-transcript,
-.hilo-sin-barra {
-  scrollbar-width: none;
-}
-
-.voice-scroll-wrap .voice-transcript::-webkit-scrollbar,
-.hilo-sin-barra::-webkit-scrollbar {
-  display: none;
 }
 
 .scroll-indicator {

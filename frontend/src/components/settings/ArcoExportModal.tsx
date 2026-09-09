@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { X, Download } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import Scrollable from '../ui/Scrollable'
 
 interface ArcoExportModalProps {
   open: boolean
@@ -62,10 +63,7 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
   }
 
   function renderSection(title: string, obj: Record<string, unknown> | null) {
-    if (!obj)
-      return (
-        <p style={{ fontSize: 12, color: 'var(--ink-400)' }}>Sin datos</p>
-      )
+    if (!obj) return <p style={{ fontSize: 12, color: 'var(--ink-400)' }}>Sin datos</p>
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <p
@@ -139,8 +137,8 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
           boxShadow: 'var(--shadow-xl)',
           width: 'min(100%, 560px)',
           maxHeight: '90vh',
-          overflow: 'auto',
-          padding: '24px 26px',
+          display: 'flex',
+          flexDirection: 'column',
         }}
       >
         <button
@@ -148,6 +146,9 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
           aria-label="Cerrar"
           style={{
             position: 'absolute',
+            // Fuera del scroller: es cromo del diálogo, no contenido. Dentro
+            // quedaba fijo sobre el texto que pasa por debajo al desplazar.
+            zIndex: 1,
             top: 14,
             right: 14,
             width: 32,
@@ -166,124 +167,128 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
         >
           <X size={16} />
         </button>
+        <Scrollable style={{ padding: '24px 26px' }}>
+          <h2
+            style={{
+              fontSize: 20,
+              fontWeight: 700,
+              color: 'var(--ink-900)',
+              margin: '0 0 4px',
+              textAlign: 'center',
+              fontFamily: 'var(--font-sans)',
+              letterSpacing: '-0.015em',
+            }}
+          >
+            Mis datos personales
+          </h2>
+          <p
+            style={{
+              fontSize: 12,
+              color: 'var(--ink-400)',
+              textAlign: 'center',
+              margin: '0 0 20px',
+            }}
+          >
+            Ley 1581 de 2012 - Derecho de acceso a datos personales
+          </p>
 
-        <h2
-          style={{
-            fontSize: 20,
-            fontWeight: 700,
-            color: 'var(--ink-900)',
-            margin: '0 0 4px',
-            textAlign: 'center',
-            fontFamily: 'var(--font-sans)',
-            letterSpacing: '-0.015em',
-          }}
-        >
-          Mis datos personales
-        </h2>
-        <p
-          style={{
-            fontSize: 12,
-            color: 'var(--ink-400)',
-            textAlign: 'center',
-            margin: '0 0 20px',
-          }}
-        >
-          Ley 1581 de 2012 - Derecho de acceso a datos personales
-        </p>
+          {loading ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 36 }}>
+              <div
+                className="animate-spin"
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  border: '3px solid var(--ink-200)',
+                  borderTopColor: 'var(--mabel-600)',
+                }}
+              />
+            </div>
+          ) : data ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
+              {renderSection('Cuenta', data.account)}
+              {renderSection('Consentimiento', data.consent)}
+              {renderSection('Preferencias', data.preferences)}
+              {renderSection(
+                'Estadisticas de uso',
+                data.usage_stats as unknown as Record<string, unknown>,
+              )}
+            </div>
+          ) : null}
 
-        {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: 36 }}>
-            <div
-              className="animate-spin"
+          <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
+            <button
+              onClick={downloadJson}
+              disabled={!data}
               style={{
-                width: 28,
-                height: 28,
-                borderRadius: '50%',
-                border: '3px solid var(--ink-200)',
-                borderTopColor: 'var(--mabel-600)',
+                flex: 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                padding: '11px 18px',
+                background: !data ? 'var(--ink-200)' : 'var(--mabel-600)',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 10,
+                fontSize: 13.5,
+                fontWeight: 600,
+                cursor: !data ? 'not-allowed' : 'pointer',
+                opacity: !data ? 0.6 : 1,
+                fontFamily: 'var(--font-sans)',
+                boxShadow: !data ? 'none' : 'var(--shadow-sm)',
               }}
-            />
+            >
+              <Download size={14} />
+              Descargar JSON
+            </button>
+            <button
+              onClick={downloadCsv}
+              disabled={!data}
+              style={{
+                flex: 1,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                padding: '11px 18px',
+                background: !data ? 'var(--ink-200)' : 'var(--mabel-600)',
+                color: '#fff',
+                border: 'none',
+                borderRadius: 10,
+                fontSize: 13.5,
+                fontWeight: 600,
+                cursor: !data ? 'not-allowed' : 'pointer',
+                opacity: !data ? 0.6 : 1,
+                fontFamily: 'var(--font-sans)',
+                boxShadow: !data ? 'none' : 'var(--shadow-sm)',
+              }}
+            >
+              <Download size={14} />
+              Descargar CSV
+            </button>
           </div>
-        ) : data ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
-            {renderSection('Cuenta', data.account)}
-            {renderSection('Consentimiento', data.consent)}
-            {renderSection('Preferencias', data.preferences)}
-            {renderSection('Estadisticas de uso', data.usage_stats as unknown as Record<string, unknown>)}
-          </div>
-        ) : null}
-
-        <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
           <button
-            onClick={downloadJson}
-            disabled={!data}
+            onClick={onClose}
             style={{
-              flex: 1,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              padding: '11px 18px',
-              background: !data ? 'var(--ink-200)' : 'var(--mabel-600)',
-              color: '#fff',
-              border: 'none',
+              width: '100%',
+              padding: '11px',
+              background: 'transparent',
+              color: 'var(--ink-700)',
+              border: '1px solid var(--ink-300)',
               borderRadius: 10,
               fontSize: 13.5,
               fontWeight: 600,
-              cursor: !data ? 'not-allowed' : 'pointer',
-              opacity: !data ? 0.6 : 1,
+              cursor: 'pointer',
               fontFamily: 'var(--font-sans)',
-              boxShadow: !data ? 'none' : 'var(--shadow-sm)',
             }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
+            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
           >
-            <Download size={14} />
-            Descargar JSON
+            Cerrar
           </button>
-          <button
-            onClick={downloadCsv}
-            disabled={!data}
-            style={{
-              flex: 1,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 8,
-              padding: '11px 18px',
-              background: !data ? 'var(--ink-200)' : 'var(--mabel-600)',
-              color: '#fff',
-              border: 'none',
-              borderRadius: 10,
-              fontSize: 13.5,
-              fontWeight: 600,
-              cursor: !data ? 'not-allowed' : 'pointer',
-              opacity: !data ? 0.6 : 1,
-              fontFamily: 'var(--font-sans)',
-              boxShadow: !data ? 'none' : 'var(--shadow-sm)',
-            }}
-          >
-            <Download size={14} />
-            Descargar CSV
-          </button>
-        </div>
-        <button
-          onClick={onClose}
-          style={{
-            width: '100%',
-            padding: '11px',
-            background: 'transparent',
-            color: 'var(--ink-700)',
-            border: '1px solid var(--ink-300)',
-            borderRadius: 10,
-            fontSize: 13.5,
-            fontWeight: 600,
-            cursor: 'pointer',
-            fontFamily: 'var(--font-sans)',
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
-          onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-        >
-          Cerrar
-        </button>
+        </Scrollable>
       </div>
     </div>
   )

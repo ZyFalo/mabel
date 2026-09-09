@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { EyeOff, X } from 'lucide-react'
+import Scrollable from '../ui/Scrollable'
 
 /**
  * Modal de confirmacion del toggle "Guardar historial" → OFF.
@@ -129,11 +130,11 @@ export default function ConfirmHideHistoryModal({
           </button>
         </div>
 
-        <div style={{ padding: '20px 22px', overflowY: 'auto', flex: 1 }}>
+        <Scrollable wrapperStyle={{ flex: 1 }} style={{ padding: '20px 22px' }}>
           <p style={paragraphStyle}>
-            Si desactivas esta opción, <strong>tus conversaciones pasadas dejarán
-            de aparecer en tu barra lateral</strong>. Las conversaciones nuevas
-            que inicies a partir de ahora tampoco se mostrarán.
+            Si desactivas esta opción,{' '}
+            <strong>tus conversaciones pasadas dejarán de aparecer en tu barra lateral</strong>. Las
+            conversaciones nuevas que inicies a partir de ahora tampoco se mostrarán.
           </p>
 
           <p style={{ ...paragraphStyle, fontWeight: 600, color: 'var(--ink-900)' }}>
@@ -142,46 +143,38 @@ export default function ConfirmHideHistoryModal({
           <ul style={ulStyle}>
             {willHardDelete ? (
               <li>
-                Como tu consentimiento actual es{' '}
-                <strong>«solo uso»</strong>, tus conversaciones se{' '}
+                Como tu consentimiento actual es <strong>«solo uso»</strong>, tus conversaciones se{' '}
                 <strong style={{ color: 'var(--danger-700, #B91C1C)' }}>
                   eliminarán de forma definitiva
                 </strong>{' '}
-                de nuestra base de datos. No se conservan para análisis ni para
-                la investigación.
+                de nuestra base de datos. No se conservan para análisis ni para la investigación.
               </li>
             ) : (
               <li>
-                Tus conversaciones <strong>no se eliminan</strong> de nuestra
-                base de datos. La Universidad las conserva para análisis
-                agregados, métricas de mejora del producto y para la
-                investigación de la tesis, según el consentimiento{' '}
-                <span style={scopeChip}>{scope ?? '—'}</span> que firmaste al
-                registrarte.
+                Tus conversaciones <strong>no se eliminan</strong> de nuestra base de datos. La
+                Universidad las conserva para análisis agregados, métricas de mejora del producto y
+                para la investigación de la tesis, según el consentimiento{' '}
+                <span style={scopeChip}>{scope ?? '—'}</span> que firmaste al registrarte.
               </li>
             )}
             <li>
               Si más adelante reactivas la opción,{' '}
               <strong>
-                tus conversaciones anteriores no volverán a aparecer en la barra
-                lateral
-              </strong>
-              {' '}— solo se mostrarán las nuevas. Esto es así para que no
-              parezca un cambio trivial.
+                tus conversaciones anteriores no volverán a aparecer en la barra lateral
+              </strong>{' '}
+              — solo se mostrarán las nuevas. Esto es así para que no parezca un cambio trivial.
             </li>
             {!willHardDelete && (
               <li>
-                Si quieres que tus datos se{' '}
-                <strong>eliminen de verdad</strong>, usa la opción{' '}
-                <em>«Eliminar mis datos»</em> en Configuración → Privacidad. Ese
-                es tu derecho bajo la Ley 1581 de 2012.
+                Si quieres que tus datos se <strong>eliminen de verdad</strong>, usa la opción{' '}
+                <em>«Eliminar mis datos»</em> en Configuración → Privacidad. Ese es tu derecho bajo
+                la Ley 1581 de 2012.
               </li>
             )}
           </ul>
 
           <label htmlFor="hide-history-confirm" style={confirmLabelStyle}>
-            Para confirmar, escribe <code style={codeChipStyle}>CONFIRMAR</code>{' '}
-            abajo:
+            Para confirmar, escribe <code style={codeChipStyle}>CONFIRMAR</code> abajo:
           </label>
           <input
             id="hide-history-confirm"
@@ -205,7 +198,7 @@ export default function ConfirmHideHistoryModal({
               transition: 'border-color 0.15s ease',
             }}
           />
-        </div>
+        </Scrollable>
 
         <div
           style={{

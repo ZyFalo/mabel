@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Heart, Phone, X } from 'lucide-react'
 import apiClient from '../../api/client'
+import Scrollable from '../ui/Scrollable'
 
 interface HotlineEntry {
   name: string
@@ -104,222 +105,229 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
           width: 'min(100%, 720px)',
           maxHeight: '92%',
           borderRadius: 18,
-          overflow: 'auto',
+          // El panel dejó de ser el contenedor con scroll, que era quien
+          // recortaba las esquinas: sin esto, el fondo del bloque superior
+          // se pinta a sangre y las asoma cuadradas sobre el velo.
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
           boxShadow: 'var(--shadow-xl)',
           border: '1px solid var(--ink-200)',
           fontFamily: 'var(--font-sans)',
         }}
       >
-        {/* Hero band */}
-        <div
-          style={{
-            background: 'var(--mabel-50)',
-            padding: '32px 32px 28px',
-            textAlign: 'center',
-            borderBottom: '1px solid var(--mabel-100)',
-            position: 'relative',
-          }}
-        >
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            style={{
-              position: 'absolute',
-              top: 16,
-              right: 16,
-              width: 32,
-              height: 32,
-              borderRadius: 8,
-              background: 'rgba(255,255,255,0.8)',
-              border: '1px solid var(--ink-200)',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--ink-600)',
-              transition: 'background var(--dur-fast) var(--ease-out)',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = '#fff'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'rgba(255,255,255,0.8)'
-            }}
-          >
-            <X size={16} />
-          </button>
-
-          <div
-            aria-hidden="true"
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: 999,
-              background: '#fff',
-              color: 'var(--mabel-600)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              margin: '0 auto 16px',
-              boxShadow: 'var(--shadow-sm)',
-            }}
-          >
-            <Heart size={24} />
-          </div>
-
-          <h2
-            id="crisis-overlay-title"
-            style={{
-              fontSize: 24,
-              fontWeight: 700,
-              margin: '0 0 8px',
-              color: 'var(--ink-900)',
-              letterSpacing: '-0.015em',
-              fontFamily: 'var(--font-sans)',
-            }}
-          >
-            Estamos aquí contigo
-          </h2>
-
-          <p
-            style={{
-              fontSize: 14,
-              color: 'var(--ink-600)',
-              margin: '0 auto',
-              maxWidth: 420,
-              lineHeight: 1.55,
-            }}
-          >
-            Si estás pasando por un momento difícil, no estás solo/a. Hay personas capacitadas
-            listas para ayudarte ahora mismo.
-          </p>
-        </div>
-
-        {/* Body */}
-        <div style={{ padding: '24px 28px 28px' }}>
-          {/* Hotline cards */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {numbers.map((line) => {
-              const telHref = `tel:${line.number.replace(/\D/g, '')}`
-              return (
-                <div
-                  key={`${line.name}-${line.number}`}
-                  style={{
-                    background: '#fff',
-                    border: '1px solid var(--ink-200)',
-                    borderRadius: 12,
-                    padding: '14px 16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 14,
-                  }}
-                >
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 999,
-                      background: 'var(--mabel-50)',
-                      color: 'var(--mabel-600)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Phone size={18} />
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontSize: 14,
-                        fontWeight: 700,
-                        color: 'var(--ink-900)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {line.name}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: 'var(--ink-500)',
-                        marginTop: 2,
-                      }}
-                    >
-                      {line.number}
-                    </div>
-                  </div>
-                  <a
-                    href={telHref}
-                    aria-label={`Llamar a ${line.name}`}
-                    style={{
-                      padding: '8px 16px',
-                      background: 'var(--mabel-600)',
-                      color: '#fff',
-                      borderRadius: 999,
-                      fontSize: 13,
-                      fontWeight: 600,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      textDecoration: 'none',
-                      transition: 'background var(--dur-fast) var(--ease-out)',
-                      flexShrink: 0,
-                    }}
-                    onMouseEnter={(e) => {
-                      e.currentTarget.style.background = 'var(--mabel-700)'
-                    }}
-                    onMouseLeave={(e) => {
-                      e.currentTarget.style.background = 'var(--mabel-600)'
-                    }}
-                  >
-                    Llamar
-                  </a>
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Continuar con Mabel — outline secondary action */}
+        <Scrollable>
+          {/* Hero band */}
           <div
             style={{
-              marginTop: 24,
-              paddingTop: 20,
-              borderTop: '1px solid var(--ink-100)',
-              display: 'flex',
-              justifyContent: 'center',
+              background: 'var(--mabel-50)',
+              padding: '32px 32px 28px',
+              textAlign: 'center',
+              borderBottom: '1px solid var(--mabel-100)',
+              position: 'relative',
             }}
           >
             <button
               type="button"
               onClick={onClose}
+              aria-label="Cerrar"
               style={{
-                padding: '10px 22px',
-                background: 'transparent',
-                color: 'var(--mabel-600)',
-                border: '1px solid var(--mabel-600)',
-                borderRadius: 11,
-                fontSize: 14,
-                fontWeight: 600,
+                position: 'absolute',
+                top: 16,
+                right: 16,
+                width: 32,
+                height: 32,
+                borderRadius: 8,
+                background: 'rgba(255,255,255,0.8)',
+                border: '1px solid var(--ink-200)',
                 cursor: 'pointer',
-                fontFamily: 'var(--font-sans)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--ink-600)',
                 transition: 'background var(--dur-fast) var(--ease-out)',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'var(--mabel-50)'
+                e.currentTarget.style.background = '#fff'
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'transparent'
+                e.currentTarget.style.background = 'rgba(255,255,255,0.8)'
               }}
             >
-              Continuar con Mabel
+              <X size={16} />
             </button>
+
+            <div
+              aria-hidden="true"
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: 999,
+                background: '#fff',
+                color: 'var(--mabel-600)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 16px',
+                boxShadow: 'var(--shadow-sm)',
+              }}
+            >
+              <Heart size={24} />
+            </div>
+
+            <h2
+              id="crisis-overlay-title"
+              style={{
+                fontSize: 24,
+                fontWeight: 700,
+                margin: '0 0 8px',
+                color: 'var(--ink-900)',
+                letterSpacing: '-0.015em',
+                fontFamily: 'var(--font-sans)',
+              }}
+            >
+              Estamos aquí contigo
+            </h2>
+
+            <p
+              style={{
+                fontSize: 14,
+                color: 'var(--ink-600)',
+                margin: '0 auto',
+                maxWidth: 420,
+                lineHeight: 1.55,
+              }}
+            >
+              Si estás pasando por un momento difícil, no estás solo/a. Hay personas capacitadas
+              listas para ayudarte ahora mismo.
+            </p>
           </div>
-        </div>
+
+          {/* Body */}
+          <div style={{ padding: '24px 28px 28px' }}>
+            {/* Hotline cards */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {numbers.map((line) => {
+                const telHref = `tel:${line.number.replace(/\D/g, '')}`
+                return (
+                  <div
+                    key={`${line.name}-${line.number}`}
+                    style={{
+                      background: '#fff',
+                      border: '1px solid var(--ink-200)',
+                      borderRadius: 12,
+                      padding: '14px 16px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 14,
+                    }}
+                  >
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 999,
+                        background: 'var(--mabel-50)',
+                        color: 'var(--mabel-600)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <Phone size={18} />
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 14,
+                          fontWeight: 700,
+                          color: 'var(--ink-900)',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {line.name}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          color: 'var(--ink-500)',
+                          marginTop: 2,
+                        }}
+                      >
+                        {line.number}
+                      </div>
+                    </div>
+                    <a
+                      href={telHref}
+                      aria-label={`Llamar a ${line.name}`}
+                      style={{
+                        padding: '8px 16px',
+                        background: 'var(--mabel-600)',
+                        color: '#fff',
+                        borderRadius: 999,
+                        fontSize: 13,
+                        fontWeight: 600,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        textDecoration: 'none',
+                        transition: 'background var(--dur-fast) var(--ease-out)',
+                        flexShrink: 0,
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = 'var(--mabel-700)'
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = 'var(--mabel-600)'
+                      }}
+                    >
+                      Llamar
+                    </a>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Continuar con Mabel — outline secondary action */}
+            <div
+              style={{
+                marginTop: 24,
+                paddingTop: 20,
+                borderTop: '1px solid var(--ink-100)',
+                display: 'flex',
+                justifyContent: 'center',
+              }}
+            >
+              <button
+                type="button"
+                onClick={onClose}
+                style={{
+                  padding: '10px 22px',
+                  background: 'transparent',
+                  color: 'var(--mabel-600)',
+                  border: '1px solid var(--mabel-600)',
+                  borderRadius: 11,
+                  fontSize: 14,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  fontFamily: 'var(--font-sans)',
+                  transition: 'background var(--dur-fast) var(--ease-out)',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = 'var(--mabel-50)'
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = 'transparent'
+                }}
+              >
+                Continuar con Mabel
+              </button>
+            </div>
+          </div>
+        </Scrollable>
       </div>
     </div>
   )

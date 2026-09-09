@@ -21,6 +21,7 @@ import PrimaryButton from '../components/settings/primitives/PrimaryButton'
 import SaveBar from '../components/settings/primitives/SaveBar'
 import SettingsNavItem from '../components/settings/primitives/SettingsNavItem'
 import SectionHeader from '../components/settings/primitives/SectionHeader'
+import Scrollable from '../components/ui/Scrollable'
 
 export type TabId = 'privacy' | 'accessibility' | 'voice' | 'account' | 'arco'
 
@@ -576,13 +577,10 @@ export default function Settings({
           </div>
 
           {/* Content scrollable */}
-          <div
+          <Scrollable
             className="settings-content-inner"
-            style={{
-              flex: 1,
-              overflowY: 'auto',
-              padding: '28px 32px 32px',
-            }}
+            wrapperStyle={{ flex: 1 }}
+            style={{ padding: '28px 32px 32px' }}
           >
             <div style={{ maxWidth: 580 }}>
               {activeTab === 'privacy' && (
@@ -638,7 +636,7 @@ export default function Settings({
                 />
               )}
             </div>
-          </div>
+          </Scrollable>
         </div>
       </div>
 

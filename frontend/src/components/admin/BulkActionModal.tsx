@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Trash2, X } from 'lucide-react'
 import apiClient from '../../api/client'
+import Scrollable from '../ui/Scrollable'
 
 /**
  * BulkActionModal — confirms a multi-user lifecycle action.
@@ -319,14 +320,13 @@ export default function BulkActionModal({
         </div>
 
         {/* Body */}
-        <div
+        <Scrollable
+          wrapperStyle={{ maxHeight: '60vh' }}
           style={{
             padding: '20px 22px',
             display: 'flex',
             flexDirection: 'column',
             gap: 14,
-            maxHeight: '60vh',
-            overflowY: 'auto',
           }}
         >
           {/* Split preview */}
@@ -556,7 +556,7 @@ export default function BulkActionModal({
               {error}
             </div>
           )}
-        </div>
+        </Scrollable>
 
         {/* Footer */}
         <div

@@ -17,7 +17,7 @@ import type { RefObject } from 'react'
  * ritmo de la lectura. Si el indicador respondiera a cualquier
  * desplazamiento estaría encendido casi todo el tiempo, que es justo el
  * ruido que se quiere evitar. Por eso solo lo despiertan los gestos reales
- * —rueda, arrastre, teclado— vía `marcarManual`.
+ * —rueda y arrastre— vía `marcarManual`.
  */
 
 const OCULTAR_TRAS_MS = 900
@@ -40,32 +40,65 @@ export default function useScrollIndicator(ref: RefObject<HTMLElement | null>) {
   const manualRef = useRef(false)
   const ocultarRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const marcarManual = useCallback(() => {
-    manualRef.current = true
+  const apagar = useCallback(() => {
+    if (ocultarRef.current) {
+      clearTimeout(ocultarRef.current)
+      ocultarRef.current = null
+    }
+    manualRef.current = false
+    setIndicador((estado) => (estado.visible ? { ...estado, visible: false } : estado))
   }, [])
 
+  /**
+   * Un gesto de la persona: enciende la barra y programa su apagado.
+   *
+   * La cuenta atrás vive AQUÍ y no en `actualizar` por una razón que costó
+   * un fallo descubrir: `Scrollable` mide después de cada render, así que
+   * si el temporizador se rearmara al medir, cualquier componente que
+   * renderice seguido —el hilo del chat mientras Mabel escribe, un
+   * formulario mientras se teclea— lo reiniciaría indefinidamente y la
+   * barra no se apagaría nunca. Solo los gestos reales la mantienen viva.
+   */
+  const marcarManual = useCallback(() => {
+    manualRef.current = true
+    if (ocultarRef.current) clearTimeout(ocultarRef.current)
+    ocultarRef.current = setTimeout(() => {
+      ocultarRef.current = null
+      manualRef.current = false
+      setIndicador((estado) => (estado.visible ? { ...estado, visible: false } : estado))
+    }, OCULTAR_TRAS_MS)
+  }, [])
+
+  /** Mide. No decide cuánto dura la barra encendida: de eso va `marcarManual`. */
   const actualizar = useCallback(() => {
     const scroller = ref.current
     if (!scroller) return
     const { scrollTop, scrollHeight, clientHeight } = scroller
     const recorrido = scrollHeight - clientHeight
     if (recorrido <= 4) {
-      setIndicador((estado) => (estado.visible ? { ...estado, visible: false } : estado))
+      // Sin recorrido no hay nada que señalar, y además se olvida el gesto:
+      // si no, un movimiento de rueda sobre un contenedor que todavía no
+      // desplaza dejaría la marca puesta y la barra aparecería sola al
+      // crecer el contenido, sin que nadie la hubiera pedido.
+      apagar()
       return
     }
 
     const pista = clientHeight - MARGEN * 2
     const alto = Math.max(ALTO_MINIMO, (clientHeight / scrollHeight) * pista)
     const top = MARGEN + (scrollTop / recorrido) * (pista - alto)
-    setIndicador({ alto, top, visible: manualRef.current })
-
-    if (!manualRef.current) return
-    if (ocultarRef.current) clearTimeout(ocultarRef.current)
-    ocultarRef.current = setTimeout(() => {
-      manualRef.current = false
-      setIndicador((estado) => ({ ...estado, visible: false }))
-    }, OCULTAR_TRAS_MS)
-  }, [ref])
+    // Idempotente a propósito: `Scrollable` llama aquí después de cada
+    // render para recalcular cuando cambia el contenido, y devolver un
+    // objeto nuevo cada vez provocaría un bucle de renders.
+    setIndicador((estado) => {
+      const visible = manualRef.current
+      const igual =
+        estado.visible === visible &&
+        Math.abs(estado.alto - alto) < 0.5 &&
+        Math.abs(estado.top - top) < 0.5
+      return igual ? estado : { alto, top, visible }
+    })
+  }, [ref, apagar])
 
   useEffect(
     () => () => {

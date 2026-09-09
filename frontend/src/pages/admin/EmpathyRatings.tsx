@@ -6,6 +6,7 @@ import MetricCard from '../../components/admin/MetricCard'
 import BarChartWrapper from '../../components/admin/charts/BarChartWrapper'
 import { CHART_COLORS } from '../../components/admin/charts/chartTheme'
 import { useToastStore } from '../../stores/toastStore'
+import Scrollable from '../../components/ui/Scrollable'
 
 // ============================================================================
 // Types
@@ -154,12 +155,7 @@ interface RatingCardProps {
   onAlreadyRated: () => void
 }
 
-function RatingCard({
-  item,
-  existingRating,
-  onSubmitted,
-  onAlreadyRated,
-}: RatingCardProps) {
+function RatingCard({ item, existingRating, onSubmitted, onAlreadyRated }: RatingCardProps) {
   const addToast = useToastStore((s) => s.addToast)
   // Mode: 'create' (no existingRating), 'edit' (existingRating + is_mine),
   // 'view' (existingRating + !is_mine — other rater's, read-only).
@@ -170,9 +166,7 @@ function RatingCard({
     : 'create'
   const readOnly = mode === 'view'
 
-  const [score, setScore] = useState<number | null>(
-    existingRating ? existingRating.score : null,
-  )
+  const [score, setScore] = useState<number | null>(existingRating ? existingRating.score : null)
   const [criteria, setCriteria] = useState<CriteriaState>(
     existingRating ? toCriteriaState(existingRating.criteria) : EMPTY_CRITERIA,
   )
@@ -188,10 +182,10 @@ function RatingCard({
     setSubmitting(true)
     try {
       if (mode === 'edit' && existingRating) {
-        await apiClient.patch(
-          `/admin/empathy-ratings/${existingRating.rating_id}`,
-          { score, criteria },
-        )
+        await apiClient.patch(`/admin/empathy-ratings/${existingRating.rating_id}`, {
+          score,
+          criteria,
+        })
         addToast({ type: 'success', message: 'Calificación actualizada.' })
         onSubmitted()
       } else {
@@ -234,17 +228,14 @@ function RatingCard({
   // mis-scoring the response as "Mabel didn't answer" when there's nothing
   // to answer to.
   const isAutoGreeting =
-    !item.preceding_user_message ||
-    item.preceding_user_message.trim().length === 0
+    !item.preceding_user_message || item.preceding_user_message.trim().length === 0
 
   return (
     <article className="bg-white border border-gray-200 rounded-lg overflow-hidden">
       {/* Header */}
       <header className="px-5 py-3 border-b border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center text-[11px] text-text-primary/60" style={{ gap: 10 }}>
-          <span className="font-mono text-text-primary/50">
-            msg #{item.message_id.slice(0, 8)}
-          </span>
+          <span className="font-mono text-text-primary/50">msg #{item.message_id.slice(0, 8)}</span>
           <span>·</span>
           <span>Sesión {formatDateTime(item.session_started_at)}</span>
           {isAutoGreeting && (
@@ -284,12 +275,8 @@ function RatingCard({
                 fontWeight: 700,
                 letterSpacing: '0.04em',
                 textTransform: 'uppercase',
-                background: existingRating.is_mine
-                  ? 'var(--success-50)'
-                  : 'var(--ink-100)',
-                color: existingRating.is_mine
-                  ? 'var(--success-700)'
-                  : 'var(--ink-600)',
+                background: existingRating.is_mine ? 'var(--success-50)' : 'var(--ink-100)',
+                color: existingRating.is_mine ? 'var(--success-700)' : 'var(--ink-600)',
                 border: existingRating.is_mine
                   ? '1px solid var(--success-200)'
                   : '1px solid var(--ink-200)',
@@ -311,25 +298,30 @@ function RatingCard({
             <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45 mb-2">
               Mensaje previo del estudiante (contexto)
             </p>
-            <div className="bg-gray-50 border border-gray-200 rounded-md px-4 py-3 max-h-[160px] overflow-y-auto">
+            <Scrollable
+              wrapperClassName="bg-gray-50 border border-gray-200 rounded-md"
+              wrapperStyle={{ maxHeight: 160 }}
+              className="px-4 py-3"
+            >
               <p className="text-sm text-text-primary/70 leading-relaxed whitespace-pre-wrap italic">
                 {item.preceding_user_message}
               </p>
-            </div>
+            </Scrollable>
           </div>
         )}
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45 mb-2">
             Respuesta del asistente
           </p>
-          <div
-            style={{
+          <Scrollable
+            wrapperStyle={{
               background: 'var(--mabel-50)',
               border: '1px solid var(--mabel-200)',
               borderRadius: 'var(--r-md)',
-              padding: '12px 16px',
               maxHeight: 260,
-              overflowY: 'auto',
+            }}
+            style={{
+              padding: '12px 16px',
               // Prevent scroll chaining: when the rater reaches the end of
               // this scrollable assistant-message box, the wheel/trackpad
               // gesture should NOT propagate to the page below and keep
@@ -348,7 +340,7 @@ function RatingCard({
             >
               {item.content}
             </p>
-          </div>
+          </Scrollable>
         </div>
       </div>
 
@@ -357,11 +349,7 @@ function RatingCard({
         <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45 mb-2">
           Puntaje de empatía (1 a 5)
         </p>
-        <div
-          role="radiogroup"
-          aria-label="Puntaje de empatía"
-          className="flex items-center gap-2"
-        >
+        <div role="radiogroup" aria-label="Puntaje de empatía" className="flex items-center gap-2">
           {[1, 2, 3, 4, 5].map((n) => {
             const selected = score === n
             const disabledForReadOnly = submitting || readOnly
@@ -378,9 +366,7 @@ function RatingCard({
                   selected
                     ? 'bg-primary text-white border-primary shadow-sm scale-105'
                     : 'bg-white text-text-primary border-gray-300 hover:border-primary/40 hover:bg-primary/5',
-                  disabledForReadOnly
-                    ? 'opacity-60 cursor-not-allowed'
-                    : 'cursor-pointer',
+                  disabledForReadOnly ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer',
                 ].join(' ')}
               >
                 {n}
@@ -434,11 +420,7 @@ function RatingCard({
                   ].join(' ')}
                 >
                   {checked && (
-                    <svg
-                      className="w-2.5 h-2.5 text-white"
-                      viewBox="0 0 12 12"
-                      fill="none"
-                    >
+                    <svg className="w-2.5 h-2.5 text-white" viewBox="0 0 12 12" fill="none">
                       <path
                         d="M2.5 6.5L5 9L9.5 3.5"
                         stroke="currentColor"
@@ -476,9 +458,7 @@ function RatingCard({
               {!existingRating.is_mine && existingRating.rater_email_masked && (
                 <>
                   {' · por '}
-                  <span className="font-mono">
-                    {existingRating.rater_email_masked}
-                  </span>
+                  <span className="font-mono">{existingRating.rater_email_masked}</span>
                 </>
               )}
             </>
@@ -601,10 +581,9 @@ export default function EmpathyRatings() {
     setQueueLoading(true)
     setQueueError(null)
     try {
-      const res = await apiClient.get<QueueResponse | QueueItem[]>(
-        '/admin/empathy-ratings/queue',
-        { params: { limit: 20, cohort } },
-      )
+      const res = await apiClient.get<QueueResponse | QueueItem[]>('/admin/empathy-ratings/queue', {
+        params: { limit: 20, cohort },
+      })
       // Backend post-Evolución 007 devuelve `{items, total_pending}`. Mantenemos
       // tolerancia con la forma vieja (array plano) por si un proxy intermedio
       // sirvió una versión cacheada — los tipos lo permiten y el fallback usa
@@ -637,17 +616,14 @@ export default function EmpathyRatings() {
     setRatedLoading(true)
     setRatedError(null)
     try {
-      const res = await apiClient.get<RatedResponse>(
-        '/admin/empathy-ratings/rated',
-        { params: { cohort } },
-      )
+      const res = await apiClient.get<RatedResponse>('/admin/empathy-ratings/rated', {
+        params: { cohort },
+      })
       setRated(res.data?.items ?? [])
       setRatedTotal(res.data?.total ?? 0)
     } catch (err: unknown) {
       const e = err as { response?: { data?: { detail?: string } } }
-      setRatedError(
-        e?.response?.data?.detail ?? 'No se pudieron cargar las calificaciones.',
-      )
+      setRatedError(e?.response?.data?.detail ?? 'No se pudieron cargar las calificaciones.')
       setRated([])
       setRatedTotal(0)
     } finally {
@@ -742,8 +718,8 @@ export default function EmpathyRatings() {
             marginBottom: 0,
           }}
         >
-          Califica las respuestas del asistente para alimentar la métrica de empatía &gt;= 4/5.
-          Cada mensaje se evalúa una sola vez por administrador.
+          Califica las respuestas del asistente para alimentar la métrica de empatía &gt;= 4/5. Cada
+          mensaje se evalúa una sola vez por administrador.
         </p>
       </header>
 
@@ -809,10 +785,7 @@ export default function EmpathyRatings() {
           {cohort ? (
             <>
               Cohorte:{' '}
-              <span
-                className="font-mono font-medium"
-                style={{ color: 'var(--mabel-700)' }}
-              >
+              <span className="font-mono font-medium" style={{ color: 'var(--mabel-700)' }}>
                 {cohort}
               </span>
             </>
@@ -829,280 +802,270 @@ export default function EmpathyRatings() {
             Selecciona una cohorte para empezar a calificar.
           </p>
           <p className="text-[12px] text-text-primary/60 max-w-md">
-            Las calificaciones se contabilizan por cohorte para alimentar la
-            métrica de empatía del estudio cuasi-experimental. Sin filtro de
-            cohorte se mezclarían respuestas del piloto con tráfico de cuentas
-            de prueba.
+            Las calificaciones se contabilizan por cohorte para alimentar la métrica de empatía del
+            estudio cuasi-experimental. Sin filtro de cohorte se mezclarían respuestas del piloto
+            con tráfico de cuentas de prueba.
           </p>
         </div>
       )}
 
       {/* Stats panel */}
       {cohort && (
-      <section aria-label="Estadísticas globales" className="mb-6">
-        {statsError ? (
-          <div
-            role="alert"
-            className="border border-danger/30 bg-danger/5 rounded-lg px-4 py-3 text-sm text-danger flex items-center justify-between"
-          >
-            <span>{statsError}</span>
-            <button
-              type="button"
-              onClick={fetchStats}
-              className="text-xs font-semibold underline hover:no-underline"
+        <section aria-label="Estadísticas globales" className="mb-6">
+          {statsError ? (
+            <div
+              role="alert"
+              className="border border-danger/30 bg-danger/5 rounded-lg px-4 py-3 text-sm text-danger flex items-center justify-between"
             >
-              Reintentar
-            </button>
-          </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-              <MetricCard
-                label="Total calificaciones"
-                value={statsLoading ? '…' : (stats?.n ?? 0).toLocaleString('es-CO')}
-                hint="En la cohorte seleccionada"
-                info="Cuántas calificaciones de empatía se han registrado para mensajes de esta cohorte. Crece a medida que cada admin evalúa mensajes nuevos."
-              />
-              <MetricCard
-                label="Promedio"
-                value={
-                  statsLoading
-                    ? '…'
-                    : stats?.mean == null
-                      ? '—'
-                      : stats.mean.toFixed(2)
-                }
-                hint="Escala 1 a 5"
-                info="Media simple del puntaje de empatía (1=sin empatía, 5=altamente empática). Indicador rápido de la calidad general de las respuestas de Mabel."
-              />
-              <MetricCard
-                label="Pct >= 4"
-                value={
-                  statsLoading
-                    ? '…'
-                    : stats?.pct_4_or_above == null
-                      ? '—'
-                      : `${stats.pct_4_or_above.toFixed(1)} %`
-                }
-                threshold={pctThreshold}
-                hint="Objetivo: >= 80 %"
-                info="Porcentaje de calificaciones con score 4 o 5. Criterio de éxito del estudio cuasi-experimental: la respuesta empática debe alcanzar ≥ 80%."
-              />
+              <span>{statsError}</span>
+              <button
+                type="button"
+                onClick={fetchStats}
+                className="text-xs font-semibold underline hover:no-underline"
+              >
+                Reintentar
+              </button>
             </div>
-
-            <div className="bg-white border border-gray-200 rounded-lg p-4">
-              <div className="flex items-center mb-3" style={{ gap: 6 }}>
-                <h2 className="text-sm font-semibold text-text-primary">
-                  Distribución de puntajes
-                </h2>
-                <InfoHint text="Cuántas calificaciones cayeron en cada nivel (1-5). Permite ver si el promedio agregado oculta una cola con notas bajas o si hay consenso." />
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                <MetricCard
+                  label="Total calificaciones"
+                  value={statsLoading ? '…' : (stats?.n ?? 0).toLocaleString('es-CO')}
+                  hint="En la cohorte seleccionada"
+                  info="Cuántas calificaciones de empatía se han registrado para mensajes de esta cohorte. Crece a medida que cada admin evalúa mensajes nuevos."
+                />
+                <MetricCard
+                  label="Promedio"
+                  value={statsLoading ? '…' : stats?.mean == null ? '—' : stats.mean.toFixed(2)}
+                  hint="Escala 1 a 5"
+                  info="Media simple del puntaje de empatía (1=sin empatía, 5=altamente empática). Indicador rápido de la calidad general de las respuestas de Mabel."
+                />
+                <MetricCard
+                  label="Pct >= 4"
+                  value={
+                    statsLoading
+                      ? '…'
+                      : stats?.pct_4_or_above == null
+                        ? '—'
+                        : `${stats.pct_4_or_above.toFixed(1)} %`
+                  }
+                  threshold={pctThreshold}
+                  hint="Objetivo: >= 80 %"
+                  info="Porcentaje de calificaciones con score 4 o 5. Criterio de éxito del estudio cuasi-experimental: la respuesta empática debe alcanzar ≥ 80%."
+                />
               </div>
-              <BarChartWrapper
-                data={(stats?.distribution ?? []).map((b) => ({
-                  bucket: b.bucket,
-                  count: b.count,
-                }))}
-                bars={[
-                  {
-                    key: 'count',
-                    label: 'Calificaciones',
-                    color: CHART_COLORS.primary,
-                  },
-                ]}
-                xKey="bucket"
-                yLabel="Calificaciones"
-                height={240}
-              />
-            </div>
-          </>
-        )}
-      </section>
+
+              <div className="bg-white border border-gray-200 rounded-lg p-4">
+                <div className="flex items-center mb-3" style={{ gap: 6 }}>
+                  <h2 className="text-sm font-semibold text-text-primary">
+                    Distribución de puntajes
+                  </h2>
+                  <InfoHint text="Cuántas calificaciones cayeron en cada nivel (1-5). Permite ver si el promedio agregado oculta una cola con notas bajas o si hay consenso." />
+                </div>
+                <BarChartWrapper
+                  data={(stats?.distribution ?? []).map((b) => ({
+                    bucket: b.bucket,
+                    count: b.count,
+                  }))}
+                  bars={[
+                    {
+                      key: 'count',
+                      label: 'Calificaciones',
+                      color: CHART_COLORS.primary,
+                    },
+                  ]}
+                  xKey="bucket"
+                  yLabel="Calificaciones"
+                  height={240}
+                />
+              </div>
+            </>
+          )}
+        </section>
       )}
 
       {/* Tabs + listas */}
       {cohort && (
-      <section aria-label="Mensajes a calificar y calificados">
-        {/* Tab toggle */}
-        <div
-          role="tablist"
-          aria-label="Pendientes vs calificadas"
-          className="flex items-center mb-3"
-          style={{ gap: 4 }}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'pending'}
-            onClick={() => setActiveTab('pending')}
-            className={[
-              'inline-flex items-center px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-wider transition-colors',
-              activeTab === 'pending'
-                ? 'bg-primary text-white'
-                : 'bg-white text-text-primary/70 border border-gray-300 hover:bg-gray-50',
-            ].join(' ')}
+        <section aria-label="Mensajes a calificar y calificados">
+          {/* Tab toggle */}
+          <div
+            role="tablist"
+            aria-label="Pendientes vs calificadas"
+            className="flex items-center mb-3"
+            style={{ gap: 4 }}
           >
-            Pendientes ({totalPending})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'rated'}
-            onClick={() => setActiveTab('rated')}
-            className={[
-              'inline-flex items-center px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-wider transition-colors',
-              activeTab === 'rated'
-                ? 'bg-primary text-white'
-                : 'bg-white text-text-primary/70 border border-gray-300 hover:bg-gray-50',
-            ].join(' ')}
-          >
-            Calificadas ({ratedTotal})
-          </button>
-        </div>
-
-        {/* --- PENDING TAB --- */}
-        {activeTab === 'pending' && (
-          <>
-            <div
-              className="flex items-center justify-between mb-3 flex-wrap"
-              style={{ gap: 8 }}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'pending'}
+              onClick={() => setActiveTab('pending')}
+              className={[
+                'inline-flex items-center px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-wider transition-colors',
+                activeTab === 'pending'
+                  ? 'bg-primary text-white'
+                  : 'bg-white text-text-primary/70 border border-gray-300 hover:bg-gray-50',
+              ].join(' ')}
             >
-              {totalPending > 0 && (
-                <span className="text-[11px] text-text-primary/50 tabular-nums">
-                  mostrando {queue.length} de {totalPending}
-                </span>
-              )}
-              {/* "Cargar más" sólo aparece cuando hay más pendientes que los
+              Pendientes ({totalPending})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'rated'}
+              onClick={() => setActiveTab('rated')}
+              className={[
+                'inline-flex items-center px-4 py-2 rounded-md text-xs font-semibold uppercase tracking-wider transition-colors',
+                activeTab === 'rated'
+                  ? 'bg-primary text-white'
+                  : 'bg-white text-text-primary/70 border border-gray-300 hover:bg-gray-50',
+              ].join(' ')}
+            >
+              Calificadas ({ratedTotal})
+            </button>
+          </div>
+
+          {/* --- PENDING TAB --- */}
+          {activeTab === 'pending' && (
+            <>
+              <div className="flex items-center justify-between mb-3 flex-wrap" style={{ gap: 8 }}>
+                {totalPending > 0 && (
+                  <span className="text-[11px] text-text-primary/50 tabular-nums">
+                    mostrando {queue.length} de {totalPending}
+                  </span>
+                )}
+                {/* "Cargar más" sólo aparece cuando hay más pendientes que los
                   cargados. Cuando ya están todos en pantalla el botón se
                   oculta para no engañar. */}
-              {queue.length < totalPending && (
-                <button
-                  type="button"
-                  onClick={fetchQueue}
-                  disabled={queueLoading}
-                  className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50 disabled:opacity-50"
+                {queue.length < totalPending && (
+                  <button
+                    type="button"
+                    onClick={fetchQueue}
+                    disabled={queueLoading}
+                    className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    {queueLoading ? 'Cargando…' : 'Cargar más'}
+                  </button>
+                )}
+              </div>
+
+              {queueError ? (
+                <div
+                  role="alert"
+                  className="border border-danger/30 bg-danger/5 rounded-lg px-4 py-3 text-sm text-danger"
                 >
-                  {queueLoading ? 'Cargando…' : 'Cargar más'}
-                </button>
+                  {queueError}
+                </div>
+              ) : queueLoading && queue.length === 0 ? (
+                <div className="bg-white border border-gray-200 rounded-lg px-4 py-12 text-center text-sm text-text-primary/50">
+                  Cargando cola…
+                </div>
+              ) : queue.length === 0 ? (
+                <div className="bg-white border border-gray-200 rounded-lg px-4 py-12 text-center">
+                  <p className="text-sm font-medium text-text-primary/60">
+                    No hay mensajes pendientes de calificar
+                  </p>
+                  <p className="text-[12px] text-text-primary/45 mt-1">
+                    Vuelve a intentarlo más tarde o cambia el filtro de cohorte.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  {queue.map((item) => (
+                    <RatingCard
+                      key={item.message_id}
+                      item={item}
+                      onSubmitted={() => {
+                        removeItem(item.message_id)
+                        fetchStats()
+                        // Pre-cargar la pestaña "Calificadas" en background
+                        // para que su contador esté actualizado cuando el
+                        // rater entre a verla.
+                        fetchRated()
+                      }}
+                      onAlreadyRated={() => {
+                        removeItem(item.message_id)
+                        fetchStats()
+                      }}
+                    />
+                  ))}
+                </div>
               )}
-            </div>
+            </>
+          )}
 
-            {queueError ? (
-              <div
-                role="alert"
-                className="border border-danger/30 bg-danger/5 rounded-lg px-4 py-3 text-sm text-danger"
-              >
-                {queueError}
-              </div>
-            ) : queueLoading && queue.length === 0 ? (
-              <div className="bg-white border border-gray-200 rounded-lg px-4 py-12 text-center text-sm text-text-primary/50">
-                Cargando cola…
-              </div>
-            ) : queue.length === 0 ? (
-              <div className="bg-white border border-gray-200 rounded-lg px-4 py-12 text-center">
-                <p className="text-sm font-medium text-text-primary/60">
-                  No hay mensajes pendientes de calificar
-                </p>
-                <p className="text-[12px] text-text-primary/45 mt-1">
-                  Vuelve a intentarlo más tarde o cambia el filtro de cohorte.
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-4">
-                {queue.map((item) => (
-                  <RatingCard
-                    key={item.message_id}
-                    item={item}
-                    onSubmitted={() => {
-                      removeItem(item.message_id)
-                      fetchStats()
-                      // Pre-cargar la pestaña "Calificadas" en background
-                      // para que su contador esté actualizado cuando el
-                      // rater entre a verla.
-                      fetchRated()
-                    }}
-                    onAlreadyRated={() => {
-                      removeItem(item.message_id)
-                      fetchStats()
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </>
-        )}
-
-        {/* --- RATED TAB --- */}
-        {activeTab === 'rated' && (
-          <>
-            {ratedError ? (
-              <div
-                role="alert"
-                className="border border-danger/30 bg-danger/5 rounded-lg px-4 py-3 text-sm text-danger flex items-center justify-between"
-              >
-                <span>{ratedError}</span>
-                <button
-                  type="button"
-                  onClick={fetchRated}
-                  className="text-[11px] font-semibold underline hover:no-underline"
+          {/* --- RATED TAB --- */}
+          {activeTab === 'rated' && (
+            <>
+              {ratedError ? (
+                <div
+                  role="alert"
+                  className="border border-danger/30 bg-danger/5 rounded-lg px-4 py-3 text-sm text-danger flex items-center justify-between"
                 >
-                  Reintentar
-                </button>
-              </div>
-            ) : ratedLoading && rated.length === 0 ? (
-              <div className="bg-white border border-gray-200 rounded-lg px-4 py-12 text-center text-sm text-text-primary/50">
-                Cargando calificaciones…
-              </div>
-            ) : rated.length === 0 ? (
-              <div className="bg-white border border-gray-200 rounded-lg px-4 py-12 text-center">
-                <p className="text-sm font-medium text-text-primary/60">
-                  Aún no hay mensajes calificados en esta cohorte
-                </p>
-                <p className="text-[12px] text-text-primary/45 mt-1">
-                  Empieza calificando desde la pestaña <strong>Pendientes</strong>.
-                </p>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-4">
-                {rated.map((r) => (
-                  <RatingCard
-                    key={r.rating_id}
-                    item={{
-                      message_id: r.message_id,
-                      session_id: r.session_id,
-                      content: r.content,
-                      // Para el RatingCard `created_at` es el del MENSAJE
-                      // (lo muestra como "Mensaje: dd/mm/aaaa"). En el
-                      // payload del backend este campo viene como
-                      // `message_created_at` para no chocar con el
-                      // `created_at` del rating.
-                      created_at: r.message_created_at,
-                      session_started_at: r.session_started_at,
-                      preceding_user_message: r.preceding_user_message,
-                    }}
-                    existingRating={{
-                      rating_id: r.rating_id,
-                      score: r.score,
-                      criteria: r.criteria,
-                      created_at: r.created_at,
-                      updated_at: r.updated_at,
-                      rater_email_masked: r.rater_email_masked,
-                      is_mine: r.is_mine,
-                    }}
-                    onSubmitted={() => {
-                      // Re-fetch para refrescar el updated_at; mantener stats.
-                      fetchRated()
-                      fetchStats()
-                    }}
-                    onAlreadyRated={() => {
-                      fetchRated()
-                    }}
-                  />
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </section>
+                  <span>{ratedError}</span>
+                  <button
+                    type="button"
+                    onClick={fetchRated}
+                    className="text-[11px] font-semibold underline hover:no-underline"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              ) : ratedLoading && rated.length === 0 ? (
+                <div className="bg-white border border-gray-200 rounded-lg px-4 py-12 text-center text-sm text-text-primary/50">
+                  Cargando calificaciones…
+                </div>
+              ) : rated.length === 0 ? (
+                <div className="bg-white border border-gray-200 rounded-lg px-4 py-12 text-center">
+                  <p className="text-sm font-medium text-text-primary/60">
+                    Aún no hay mensajes calificados en esta cohorte
+                  </p>
+                  <p className="text-[12px] text-text-primary/45 mt-1">
+                    Empieza calificando desde la pestaña <strong>Pendientes</strong>.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  {rated.map((r) => (
+                    <RatingCard
+                      key={r.rating_id}
+                      item={{
+                        message_id: r.message_id,
+                        session_id: r.session_id,
+                        content: r.content,
+                        // Para el RatingCard `created_at` es el del MENSAJE
+                        // (lo muestra como "Mensaje: dd/mm/aaaa"). En el
+                        // payload del backend este campo viene como
+                        // `message_created_at` para no chocar con el
+                        // `created_at` del rating.
+                        created_at: r.message_created_at,
+                        session_started_at: r.session_started_at,
+                        preceding_user_message: r.preceding_user_message,
+                      }}
+                      existingRating={{
+                        rating_id: r.rating_id,
+                        score: r.score,
+                        criteria: r.criteria,
+                        created_at: r.created_at,
+                        updated_at: r.updated_at,
+                        rater_email_masked: r.rater_email_masked,
+                        is_mine: r.is_mine,
+                      }}
+                      onSubmitted={() => {
+                        // Re-fetch para refrescar el updated_at; mantener stats.
+                        fetchRated()
+                        fetchStats()
+                      }}
+                      onAlreadyRated={() => {
+                        fetchRated()
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </section>
       )}
     </div>
   )

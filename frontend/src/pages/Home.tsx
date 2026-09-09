@@ -31,6 +31,7 @@ import LayeredMabelAvatar, { type AvatarState } from '../components/voice/Layere
 import ReactiveRings from '../components/voice/ReactiveRings'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts from '../hooks/useTts'
+import Scrollable from '../components/ui/Scrollable'
 
 interface Suggestion {
   icon: LucideIcon
@@ -214,16 +215,15 @@ export default function Home() {
   }
 
   return (
-    <div
-      className="fade-in"
+    <Scrollable
+      wrapperClassName="fade-in"
+      wrapperStyle={{ flex: 1 }}
       style={{
-        flex: 1,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
         padding: '40px 24px',
-        overflowY: 'auto',
         position: 'relative',
       }}
     >
@@ -287,7 +287,9 @@ export default function Home() {
           }}
         >
           <ReactiveRings state={homeAvatarState} />
-          <LayeredMabelAvatar state={homeAvatarState} />
+          <div className="mabel-depth mabel-depth--sm">
+            <LayeredMabelAvatar state={homeAvatarState} />
+          </div>
         </div>
       ) : (
         <UmbAvatar size={72} style={{ margin: '0 auto 20px' }} />
@@ -512,6 +514,6 @@ export default function Home() {
         <Lock size={12} />
         <span>Conversaciones privadas · Mabel no reemplaza la atención profesional</span>
       </div>
-    </div>
+    </Scrollable>
   )
 }
