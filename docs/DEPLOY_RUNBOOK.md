@@ -1,6 +1,6 @@
 # Deploy Runbook — Mabel IA
 
-> **Estado**: alineado al 2026-05-24 · commit `899bd44`
+> **Estado**: alineado al 2026-09-10 · commit `391a04e` · dominio propio `soymabel.com` (§3.8)
 > **Audiencia**: ops / dev haciendo deploy o troubleshooting
 > **Cobertura**: Railway (web service + cron service) + Modal.com (LLM Mabel-Gemma4) + DB (Railway Managed Postgres)
 > **Pre-requisito de lectura**: `docs/TECH_STACK.md` §8 (resumen del deploy) y `docs/DATA_RETENTION_POLICY.md` §10 (cron L2).
@@ -26,7 +26,7 @@ Antes de tocar Railway o Modal:
 **No** necesitas:
 
 - Crear ningún `railway.toml` adicional. El web service usa el `Dockerfile` por defecto; el cron service usa `railway.cron.toml` ya commiteado.
-- Configurar DNS ni certificados (Railway expone un subdominio gratuito `*.up.railway.app` con TLS).
+- Generar ni subir certificados TLS: Railway los emite solo, tanto para su subdominio `*.up.railway.app` como para el dominio propio. Sí hay que crear dos registros DNS en el registrador — ver §3.8.
 - Tocar la cuenta de Google Gemini para el deploy productivo (Mabel ya no depende de Gemini en prod; ese SDK queda como fallback `LLM_PROVIDER=gemini_native`).
 
 ---
@@ -137,7 +137,7 @@ Pegar en Railway → `web` → Variables (Add Reference para `DATABASE_URL`, el 
 | `ADMIN_EMAIL` | `admin@umb.edu.co` (ejemplo) | Email del admin seed. Lower-case forzado por el script. |
 | `ADMIN_PASSWORD` | (contraseña fuerte, ≥8 chars, 1 mayús, 1 número, 1 especial) | Pol. de password validada por `seed_admin.py:_PASSWORD_RULES`. |
 | `ADMIN_DISPLAY_NAME` | `Administrador` (opcional) | Default si se omite. |
-| `CORS_ORIGINS` | `https://<app-name>.up.railway.app` | URL pública del web. **Sin trailing slash, sin path**. CSV si hay más de un origen. |
+| `CORS_ORIGINS` | `https://soymabel.com,https://www.soymabel.com` | URL(s) públicas del web. **Sin trailing slash, sin path**. CSV si hay más de un origen. Antes de configurar el dominio propio (§3.8), el subdominio `https://<app-name>.up.railway.app`. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Número de mensajes recientes que el chat_service pasa al LLM. |
 | `INSTITUTIONAL_EMAIL_DOMAINS` | `academia.umb.edu.co` | Dominios (CSV) admitidos en `/register` como estudiantes (D-24). El admin seed no pasa por este filtro. |
 
@@ -153,6 +153,10 @@ Variables **opcionales / legacy**:
 
 - En `web` → **Settings** → **Networking** → **Generate Domain**. Railway crea `<algo>.up.railway.app`.
 - Copiar la URL completa (con `https://`, sin path) y pegarla en `CORS_ORIGINS`.
+
+Ese subdominio sirve para el primer deploy y para verificar que todo
+levanta. El dominio definitivo es `soymabel.com` y se configura en §3.8;
+al hacerlo, `CORS_ORIGINS` se actualiza y el subdominio se retira.
 
 ### 3.5 Disparar el primer deploy
 
@@ -199,6 +203,90 @@ Verificar admin login:
 2. Login con `ADMIN_EMAIL` + `ADMIN_PASSWORD`.
 3. Si redirige a `/admin/dashboard` → seed funcionó.
 4. Si redirige a `/consent` o `/access-denied` → el seed no marcó el `role='admin'` (revisar logs del seed).
+
+### 3.8 Dominio propio — `soymabel.com`
+
+La aplicación se sirve en `https://soymabel.com`. El subdominio gratuito de
+Railway deja de usarse.
+
+**Lo que NO hay que tocar**, porque el proyecto ya está preparado para
+cambiar de dominio sin recompilar:
+
+- **El frontend no conoce su dominio.** El `Dockerfile` fija
+  `VITE_API_URL=/api/v1` — una ruta relativa— y FastAPI sirve la SPA y la
+  API desde el mismo origen. No hay ninguna URL absoluta que actualizar ni
+  build que repetir.
+- **El manifiesto PWA tampoco.** `scope` y `start_url` son `/`.
+- **El servicio cron no recibe tráfico HTTP**, así que no participa.
+
+#### Paso 1 · Añadir el dominio en Railway
+
+`web` → **Settings** → **Networking** → **Custom Domain**. Añadir los dos:
+
+- `soymabel.com`
+- `www.soymabel.com`
+
+Railway devuelve, para cada uno, un destino CNAME del tipo
+`<algo>.up.railway.app`. Anotarlos: son distintos por dominio.
+
+El certificado TLS lo emite Railway solo (Let's Encrypt) en cuanto el DNS
+resuelve. No hay que generar ni subir nada.
+
+#### Paso 2 · Crear los registros DNS en el registrador
+
+| Nombre | Tipo | Valor |
+|---|---|---|
+| `www` | `CNAME` | el destino que dio Railway para `www.soymabel.com` |
+| `@` (raíz) | `ALIAS` / `ANAME` | el destino que dio Railway para `soymabel.com` |
+
+**Aquí está la única trampa del proceso.** El estándar DNS **no permite un
+CNAME en el dominio raíz**, porque en el ápex ya viven los registros `SOA` y
+`NS` y un CNAME no puede convivir con ellos. Dos salidas:
+
+- **Si el registrador soporta `ALIAS`, `ANAME` o *CNAME flattening***
+  (Cloudflare, Porkbun, Namecheap…), usarlo en `@`. Es lo preferible.
+- **Si no lo soporta**, hacer de `www.soymabel.com` el dominio principal y
+  configurar en el registrador una **redirección** del ápex hacia él. Nunca
+  apuntar `@` con un registro `A` a una IP de Railway: son dinámicas y el
+  día que cambien el sitio queda caído sin aviso.
+
+Propagación: normalmente minutos, hasta 48 h en el peor caso. El
+certificado tarda unos minutos más desde que el DNS resuelve.
+
+#### Paso 3 · Actualizar `CORS_ORIGINS`
+
+`web` → **Variables**:
+
+```
+CORS_ORIGINS=https://soymabel.com,https://www.soymabel.com
+```
+
+Sin barra final y sin path. Estrictamente el SPA propio no necesita CORS
+—se sirve desde el mismo origen—, pero la variable gobierna también a
+cualquier cliente externo y dejarla apuntando al dominio viejo es una
+bomba de relojería silenciosa.
+
+#### Paso 4 · Retirar el subdominio de Railway
+
+`web` → **Settings** → **Networking** → eliminar el dominio
+`*.up.railway.app` generado, y quitarlo de `CORS_ORIGINS`.
+
+⚠️ **Solo antes de repartir enlaces.** Quien tuviera la PWA instalada desde
+ese origen se queda con una instalación huérfana: el navegador la trata
+como otro sitio, con su propio *service worker* y su propio
+`localStorage`. Tendría que desinstalarla e instalarla de nuevo desde el
+dominio nuevo. Con el piloto sin arrancar no afecta a nadie.
+
+#### Paso 5 · Verificar
+
+```bash
+dig +short soymabel.com          # debe resolver al destino de Railway
+curl -I https://soymabel.com/api/v1/health   # 200, y certificado válido
+curl -I https://www.soymabel.com/            # 200
+```
+
+Y en el navegador: abrir `https://soymabel.com/login`, entrar, y revisar
+que la consola no muestre errores de CORS ni de *mixed content*.
 
 ---
 
@@ -379,7 +467,10 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 |---|---|---|
 | `Cannot GET /` o 404 en la raíz | Stage 1 del Dockerfile falló silencioso; `/app/static` está vacío. | Revisar logs del build. Si `npm run build` falló, re-deploy. |
 | La UI carga pero las llamadas API dan 404 | `VITE_API_URL` se cambió en el Dockerfile o se sobreescribió. | Confirmar que `Dockerfile:22` dice `ENV VITE_API_URL=/api/v1`. |
-| CORS errors en el browser console | `CORS_ORIGINS` no incluye la URL pública de Railway. | Añadir la URL completa (con `https://`, sin trailing slash) a `CORS_ORIGINS`. CSV si hay varios orígenes. |
+| CORS errors en el browser console | `CORS_ORIGINS` no incluye la URL pública. | Añadir la URL completa (con `https://`, sin trailing slash) a `CORS_ORIGINS`. CSV si hay varios orígenes. Tras mover a `soymabel.com`, la causa habitual es que la variable siguió apuntando al subdominio viejo. |
+| `soymabel.com` no resuelve, pero `www.soymabel.com` sí | El registrador no admite `CNAME` en el ápex y el registro quedó sin crear. | Usar `ALIAS`/`ANAME` si el registrador lo soporta; si no, redirigir el ápex a `www`. Nunca un registro `A` a una IP de Railway: cambian. Ver §3.8, paso 2. |
+| El dominio resuelve pero el navegador avisa de certificado inválido | Railway todavía no emitió el certificado; tarda unos minutos **desde que** el DNS resuelve. | Esperar y recargar. Si pasa de ~30 min, quitar y volver a añadir el dominio en Settings → Networking. |
+| La PWA instalada abre el sitio viejo | Se instaló desde `*.up.railway.app`, que para el navegador es otro origen, con su propio service worker. | Desinstalar e instalar de nuevo desde `soymabel.com`. Ver §3.8, paso 4. |
 | Voz no funciona | El navegador no soporta `SpeechRecognition` (Firefox) o bloqueó el micrófono. | Usar Chrome/Edge/Safari y revisar permisos del micrófono. No hay componente de voz en el servidor. |
 
 ---

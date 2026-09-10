@@ -17,6 +17,7 @@ This file provides guidance to Claude Code (claude.ai/code) and any other AI con
 - Backend (FastAPI), Frontend (built SPA), Postgres → Railway (container PaaS).
 - LLM Mabel-Gemma4-E4B (fine-tuned Gemma 4 E4B, Q4_K_M GGUF ~3.5GB) → Modal.com (serverless GPU T4).
 - Cron L2 retention service → Railway (separate service, daily 03:00 UTC).
+- **Public domain: `soymabel.com`** (2026-09-10). Railway's `*.up.railway.app` subdomain is retired once the custom domain resolves. Nothing in the code hardcodes the domain: `VITE_API_URL=/api/v1` is relative and FastAPI serves both SPA and API from the same origin, so a domain change needs no rebuild — only `CORS_ORIGINS` and two DNS records. Procedure: `docs/DEPLOY_RUNBOOK.md` §3.8.
 
 ## Development Commands
 
