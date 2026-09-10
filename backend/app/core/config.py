@@ -38,6 +38,19 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-2.5-flash"
     GEMINI_TIMEOUT_MS: int = 30000
     CORS_ORIGINS: str = "http://localhost:5173"
+    # --- Dominio canónico -----------------------------------------------
+    # Host público definitivo (sin esquema ni puerto), p. ej. `soymabel.com`.
+    # Vacío = redirección desactivada, que es lo que queremos en local y en
+    # los tests: nadie desarrolla contra un host canónico.
+    CANONICAL_HOST: str = ""
+    # Hosts que deben redirigir al canónico (CSV), p. ej. el subdominio
+    # `*.up.railway.app` que quedó publicado antes de tener dominio propio.
+    #
+    # Es una lista explícita y no un "todo lo que no sea el canónico" a
+    # propósito: Railway sondea el servicio por su host interno, y una
+    # regla que redirigiera cualquier host desconocido convertiría ese
+    # sondeo en un 301 y el healthcheck se daría por fallido.
+    REDIRECT_HOSTS: str = ""
     CONTEXT_WINDOW_SIZE: int = 20
     # Dominios de correo que pueden auto-registrarse como estudiantes (D-24).
     # CSV para admitir más de uno sin tocar código. El admin se siembra por
@@ -47,6 +60,11 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",")]
+
+    @property
+    def redirect_hosts_list(self) -> list[str]:
+        """Hosts a redirigir, normalizados: sin espacios, sin puerto, en minúsculas."""
+        return [h.strip().lower().split(":")[0] for h in self.REDIRECT_HOSTS.split(",") if h.strip()]
 
     @property
     def institutional_email_domains_list(self) -> list[str]:

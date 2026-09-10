@@ -137,7 +137,9 @@ Pegar en Railway → `web` → Variables (Add Reference para `DATABASE_URL`, el 
 | `ADMIN_EMAIL` | `admin@umb.edu.co` (ejemplo) | Email del admin seed. Lower-case forzado por el script. |
 | `ADMIN_PASSWORD` | (contraseña fuerte, ≥8 chars, 1 mayús, 1 número, 1 especial) | Pol. de password validada por `seed_admin.py:_PASSWORD_RULES`. |
 | `ADMIN_DISPLAY_NAME` | `Administrador` (opcional) | Default si se omite. |
-| `CORS_ORIGINS` | `https://soymabel.com,https://www.soymabel.com` | URL(s) públicas del web. **Sin trailing slash, sin path**. CSV si hay más de un origen. Antes de configurar el dominio propio (§3.8), el subdominio `https://<app-name>.up.railway.app`. |
+| `CORS_ORIGINS` | `https://soymabel.com` | URL(s) públicas del web. **Sin trailing slash, sin path**. CSV si hay más de un origen. Antes de configurar el dominio propio (§3.8), el subdominio `https://<app-name>.up.railway.app`. |
+| `CANONICAL_HOST` | `soymabel.com` | Host público definitivo, **sin esquema ni puerto**. Vacío desactiva la redirección (lo correcto en local). Ver §3.8. |
+| `REDIRECT_HOSTS` | `mabel-umb-production.up.railway.app` | Hosts antiguos que deben redirigir al canónico (CSV). Ver §3.8. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Número de mensajes recientes que el chat_service pasa al LLM. |
 | `INSTITUTIONAL_EMAIL_DOMAINS` | `academia.umb.edu.co` | Dominios (CSV) admitidos en `/register` como estudiantes (D-24). El admin seed no pasa por este filtro. |
 
@@ -266,23 +268,63 @@ Sin barra final y sin path. Estrictamente el SPA propio no necesita CORS
 cualquier cliente externo y dejarla apuntando al dominio viejo es una
 bomba de relojería silenciosa.
 
-#### Paso 4 · Retirar el subdominio de Railway
+#### Paso 4 · Qué hacer con el subdominio de Railway
 
-`web` → **Settings** → **Networking** → eliminar el dominio
-`*.up.railway.app` generado, y quitarlo de `CORS_ORIGINS`.
+Hay dos caminos y **el segundo es el recomendado**.
 
-⚠️ **Solo antes de repartir enlaces.** Quien tuviera la PWA instalada desde
-ese origen se queda con una instalación huérfana: el navegador la trata
-como otro sitio, con su propio *service worker* y su propio
-`localStorage`. Tendría que desinstalarla e instalarla de nuevo desde el
-dominio nuevo. Con el piloto sin arrancar no afecta a nadie.
+**Opción A — eliminarlo.** `web` → **Settings** → **Networking** → borrar el
+dominio `*.up.railway.app`, y quitarlo de `CORS_ORIGINS`. Deja de resolver:
+quien tuviera un enlace viejo recibe un error de DNS, sin explicación.
+
+**Opción B — conservarlo y redirigirlo (recomendada).** El subdominio sigue
+publicado, pero todo lo que entre por él sale con un redirect al dominio
+canónico. Un enlace antiguo compartido por WhatsApp sigue funcionando y
+además *educa*: la barra de direcciones acaba mostrando `soymabel.com`.
+
+Se activa con dos variables en `web` → **Variables**:
+
+```
+CANONICAL_HOST=soymabel.com
+REDIRECT_HOSTS=mabel-umb-production.up.railway.app
+```
+
+Lo implementa el middleware `redirect_to_canonical_host` en
+`backend/app/main.py`. Detalles que conviene conocer antes de tocarlo:
+
+- **`REDIRECT_HOSTS` es una lista explícita**, no un «todo lo que no sea el
+  canónico». Railway sondea el contenedor por su host interno; una regla
+  atrapalotodo convertiría ese sondeo en un 301 y el deploy se daría por
+  fallido.
+- **`/api/v1/health` queda excluido** por la misma razón, incluso llegando
+  por un host de la lista.
+- **301 en `GET`/`HEAD`, 308 en el resto.** Los navegadores degradan el 301
+  a `GET` y pierden el cuerpo: una PWA vieja enviando un mensaje por `POST`
+  acabaría haciendo un `GET` vacío contra el dominio nuevo, y el estudiante
+  vería fallar su mensaje sin motivo aparente. El 308 conserva método y
+  cuerpo.
+- **Con ambas variables vacías el middleware es inerte**, que es lo que se
+  quiere en local y en los tests.
+
+⚠️ En cualquiera de las dos opciones, quien tuviera la **PWA instalada**
+desde el subdominio se queda con una instalación huérfana: para el
+navegador es otro origen, con su propio *service worker* y su propio
+`localStorage`. La redirección arregla la navegación, no la app ya
+instalada — esa hay que desinstalarla y volver a instalarla desde
+`soymabel.com`. Con el piloto sin arrancar no afecta a nadie.
 
 #### Paso 5 · Verificar
 
 ```bash
-dig +short soymabel.com          # debe resolver al destino de Railway
-curl -I https://soymabel.com/api/v1/health   # 200, y certificado válido
-curl -I https://www.soymabel.com/            # 200
+dig +short soymabel.com                       # resuelve
+curl -sI https://soymabel.com/api/v1/health   # 200 y certificado válido
+
+# El www redirige a la raíz, con la query intacta (una sola vez):
+curl -sI https://www.soymabel.com/login | grep -i location
+curl -sI "https://www.soymabel.com/x?a=1&b=2" | grep -i location
+
+# Y el subdominio viejo redirige al canónico (opción B del paso 4):
+curl -sI https://mabel-umb-production.up.railway.app/login | grep -iE "HTTP|location"
+curl -sI https://mabel-umb-production.up.railway.app/api/v1/health | grep -i HTTP   # 200, NO redirige
 ```
 
 Y en el navegador: abrir `https://soymabel.com/login`, entrar, y revisar

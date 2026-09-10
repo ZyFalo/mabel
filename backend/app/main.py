@@ -1,10 +1,11 @@
 import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlunsplit
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
@@ -75,6 +76,42 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Ruta que Railway sondea para decidir si el contenedor está vivo. Queda
+# fuera de la redirección canónica: el sondeo llega con el host interno y
+# devolverle un 301 haría que el deploy se diera por fallido.
+_HEALTH_PATH = "/api/v1/health"
+
+
+@app.middleware("http")
+async def redirect_to_canonical_host(request: Request, call_next):
+    """Lleva al dominio canónico lo que entre por un host antiguo.
+
+    El subdominio `*.up.railway.app` siguió publicado después de montar
+    `soymabel.com`, y dos hosts sirviendo lo mismo no es solo contenido
+    duplicado: son dos orígenes distintos para el navegador, cada uno con
+    su `localStorage`, su service worker y su sesión. Un estudiante que
+    entrara por el viejo tendría una instalación paralela de la PWA que
+    no comparte nada con la buena.
+
+    Se declara *después* del middleware de CORS a propósito. Starlette
+    envuelve en orden inverso al de registro, así que este queda por
+    fuera y responde antes de que nada más toque la petición — que es lo
+    que se quiere de una redirección.
+    """
+    if settings.CANONICAL_HOST and settings.redirect_hosts_list:
+        # El header `Host` puede traer puerto («ejemplo.com:443»).
+        host = (request.headers.get("host") or "").split(":")[0].lower()
+        if host in settings.redirect_hosts_list and request.url.path != _HEALTH_PATH:
+            destino = urlunsplit(("https", settings.CANONICAL_HOST, request.url.path, request.url.query, ""))
+            # 308 y no 301 fuera de GET/HEAD: los navegadores degradan el
+            # 301 a GET y perderían el cuerpo. Una PWA vieja enviando un
+            # mensaje por POST acabaría en un GET vacío contra el dominio
+            # nuevo, y el estudiante vería fallar su mensaje sin motivo.
+            codigo = 301 if request.method in ("GET", "HEAD") else 308
+            return RedirectResponse(destino, status_code=codigo)
+    return await call_next(request)
+
+
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(consent_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
@@ -113,9 +150,7 @@ if _FRONTEND_DIR.is_dir():
     # /assets/* y demas archivos de Vite con sus hashes
     _ASSETS_DIR = _FRONTEND_DIR / "assets"
     if _ASSETS_DIR.is_dir():
-        app.mount(
-            "/assets", StaticFiles(directory=str(_ASSETS_DIR)), name="assets"
-        )
+        app.mount("/assets", StaticFiles(directory=str(_ASSETS_DIR)), name="assets")
 
     _INDEX_FILE = _FRONTEND_DIR / "index.html"
 
@@ -123,7 +158,6 @@ if _FRONTEND_DIR.is_dir():
     # static/ parcial (sin index.html) provocaria 500 silencioso en cada
     # request al SPA porque FileResponse rompe sobre archivo inexistente.
     if _INDEX_FILE.is_file():
-
         # CR-05 (review 2026-05-25): el service worker (`sw.js`) y los
         # artefactos PWA (`manifest.webmanifest`, `workbox-*.js`,
         # `registerSW.js`) DEBEN servirse con `Cache-Control: no-cache`.
@@ -180,8 +214,6 @@ if _FRONTEND_DIR.is_dir():
             # añadiera rutas que terminan en esos sufijos (p.ej.
             # `/datasets/empathy.json` para descargas, o un futuro
             # `/sessions/{id}.json` API alterno).
-            if candidate.name in _NO_CACHE_PATTERNS or candidate.name.startswith(
-                "workbox-"
-            ):
+            if candidate.name in _NO_CACHE_PATTERNS or candidate.name.startswith("workbox-"):
                 raise HTTPException(status_code=404)
             return _spa_file_response(_INDEX_FILE)
