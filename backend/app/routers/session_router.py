@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -28,6 +29,12 @@ from app.services.guardrails_service import GuardrailsService
 from app.services.llm import get_llm_provider
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
+
+# Cada cuánto emitir el latido del SSE cuando el modelo aún no ha dicho nada.
+# Muy por debajo de los 100 s a los que Cloudflare cierra la conexión, y lo
+# bastante espaciado para no ensuciar el stream durante la generación normal:
+# mientras llegan tokens este temporizador no llega a vencer.
+SSE_KEEPALIVE_SECONDS = 15
 
 
 async def _get_chat_service(db=Depends(get_db)) -> ChatService:
@@ -117,9 +124,7 @@ async def update_session(
         if isinstance(body, UpdateSessionEnd):
             session = await service.end_session(session_id, current_user.id)
         else:
-            session = await service.update_checkin(
-                session_id, current_user.id, body.checkin_payload.model_dump()
-            )
+            session = await service.update_checkin(session_id, current_user.id, body.checkin_payload.model_dump())
     except ValueError as e:
         msg = str(e)
         if "NOT_FOUND" in msg:
@@ -142,9 +147,7 @@ async def generate_greeting(
     service: ChatService = Depends(_get_chat_service),
 ):
     try:
-        result = await service.generate_greeting(
-            session_id, current_user.id, voice_mode=voice_mode
-        )
+        result = await service.generate_greeting(session_id, current_user.id, voice_mode=voice_mode)
     except ValueError as e:
         msg = str(e)
         if "NOT_FOUND" in msg:
@@ -183,8 +186,53 @@ async def send_message(
         raise
 
     async def sse_generator():
-        async for chunk in stream:
-            yield f"data: {chunk}\n\n"
+        """Emite el stream del modelo, con latido mientras no haya nada que decir.
+
+        Entre que llega la petición y sale el primer token puede pasar
+        minuto y medio: Modal apaga el worker a los 5 min de inactividad y
+        el adaptador tolera el arranque con 8 reintentos de 10 s (80 s solo
+        de esperas, más la latencia de cada intento). Durante todo ese rato
+        este generador no tenía nada que emitir.
+
+        Delante hay un proxy —Cloudflare— que cierra la conexión con un 524
+        si el origen no manda un byte en 100 s. Justo el primer mensaje del
+        día, cuando el modelo despierta, era el candidato a morir ahí: el
+        estudiante vería una página de error del proxy en lugar del aviso
+        «Mabel está despertando, puede tardar hasta 90 segundos» que la
+        interfaz tiene preparado para ese momento.
+
+        El latido es un comentario SSE (`:` al principio). El cliente lo
+        descarta —`chatStore` solo procesa las líneas que empiezan por
+        `data: `— pero para el proxy es tráfico, que es lo único que le
+        importa.
+        """
+        # El siguiente chunk se espera como tarea, NO con `asyncio.wait_for`:
+        # ese cancela la espera al expirar, y cancelar un `__anext__()` deja
+        # el generador del modelo a medias y pierde la respuesta en curso.
+        # Aquí la tarea sobrevive al tiempo de espera y se sigue esperando
+        # la misma.
+        iterator = stream.__aiter__()
+        pending: asyncio.Task | None = None
+        try:
+            while True:
+                if pending is None:
+                    pending = asyncio.ensure_future(iterator.__anext__())
+                done, _ = await asyncio.wait({pending}, timeout=SSE_KEEPALIVE_SECONDS)
+                if not done:
+                    yield ": keepalive\n\n"
+                    continue
+                try:
+                    chunk = pending.result()
+                except StopAsyncIteration:
+                    break
+                finally:
+                    pending = None
+                yield f"data: {chunk}\n\n"
+        finally:
+            # Si quien escucha se va a mitad de respuesta, la espera queda
+            # colgada: sin esto el worker se quedaría con tareas huérfanas.
+            if pending is not None and not pending.done():
+                pending.cancel()
 
     return StreamingResponse(sse_generator(), media_type="text/event-stream")
 
@@ -223,9 +271,7 @@ async def get_session_rating(
     from app.models.session_rating import SessionRating
 
     # Verificar propiedad de la sesion (el rating es self-rating)
-    session_row = (
-        await db.execute(select(SessionModel).where(SessionModel.id == session_id))
-    ).scalar_one_or_none()
+    session_row = (await db.execute(select(SessionModel).where(SessionModel.id == session_id))).scalar_one_or_none()
     if session_row is None:
         raise HTTPException(status_code=404, detail="Sesion no encontrada")
     if session_row.user_id != current_user.id:
@@ -274,9 +320,7 @@ async def upsert_session_rating(
     from app.services.audit_service import audit_log_action
 
     # Verificar propiedad
-    session_row = (
-        await db.execute(select(SessionModel).where(SessionModel.id == session_id))
-    ).scalar_one_or_none()
+    session_row = (await db.execute(select(SessionModel).where(SessionModel.id == session_id))).scalar_one_or_none()
     if session_row is None:
         raise HTTPException(status_code=404, detail="Sesion no encontrada")
     if session_row.user_id != current_user.id:
