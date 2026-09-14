@@ -6,8 +6,11 @@ import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
 import MetricCard from '../../components/admin/MetricCard'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
+import InfoHint from '../../components/admin/InfoHint'
 import { useToastStore } from '../../stores/toastStore'
+import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS, severityLong } from '../../utils/severity'
+import { REPORT_REASON_LABEL } from '../../constants/reportReasons'
 
 type ReportStatus = 'open' | 'triaged' | 'resolved' | 'dismissed'
 type ReportReason = 'hallucination' | 'harmful' | 'privacy' | 'low_empathy' | 'other'
@@ -69,13 +72,18 @@ const DEFAULT_FILTERS: FiltersState = {
   to: '',
 }
 
-const REASON_LABELS: Record<string, string> = {
-  hallucination: 'Alucinación',
-  harmful: 'Contenido dañino',
-  privacy: 'Privacidad',
-  low_empathy: 'Baja empatía',
-  other: 'Otro',
-}
+/**
+ * Motivos por los que un estudiante marca una respuesta de Mabel.
+ *
+ * `hallucination` se mostraba como «Alucinación», que es el término
+ * habitual para cuando un modelo se inventa datos. En un panel de salud
+ * mental esa palabra significa otra cosa muy distinta, y quien la lee es
+ * personal clínico: «Respuesta inventada» dice lo mismo sin el
+ * malentendido. Los valores guardados no cambian; solo la etiqueta.
+ */
+// Compartido con la pantalla donde el estudiante los elige
+// (`chat/ReportModal`): ver el porqué en `constants/reportReasons.ts`.
+const REASON_LABELS = REPORT_REASON_LABEL
 
 const REASON_CHIP_STYLES: Record<string, React.CSSProperties> = {
   hallucination: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
@@ -86,8 +94,8 @@ const REASON_CHIP_STYLES: Record<string, React.CSSProperties> = {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  open: 'Abierto',
-  triaged: 'Triado',
+  open: 'Sin atender',
+  triaged: 'En revisión',
   resolved: 'Resuelto',
   dismissed: 'Descartado',
 }
@@ -122,30 +130,29 @@ const TRANSITIONS: Record<string, ReportStatus[]> = {
 
 const ACTION_LABELS: Record<ReportStatus, string> = {
   open: 'Reabrir',
-  triaged: 'Marcar como triado',
+  triaged: 'Empezar a revisar',
   resolved: 'Marcar como resuelto',
-  dismissed: 'Marcar como descartado',
+  dismissed: 'Descartar',
 }
 
-// Contextual placeholders for the notes textarea. They guide the admin to
-// write the right kind of note for each transition: triage = initial
-// assessment, resolved = corrective action, dismissed = reason for closing
-// without action, reopen = justification for reverting the decision.
+// Cada paso pide una nota distinta, así que el texto de ayuda del cuadro
+// cambia con él: al empezar a revisar se resume qué pasó; al resolver, qué
+// se hizo; al descartar, por qué no procede; al reabrir, qué ha cambiado.
 const NOTE_PLACEHOLDERS: Record<ReportStatus, string> = {
   triaged:
-    'Resumen del triaje: ¿qué motiva el reporte? ¿severidad confirmada? ¿requiere acción correctiva o es falso positivo?',
+    '¿Qué motiva el reporte? ¿La gravedad que eligió el estudiante te parece acertada? ¿Hay que corregir algo o es una falsa alarma?',
   resolved:
-    'Resolución: ¿qué acción se tomó (ajuste de prompt, actualización de guardrails, comunicación al usuario)? Adjunta enlaces o IDs si aplica.',
+    '¿Qué se hizo? Por ejemplo: se ajustó cómo responde Mabel, se cambió la lista de expresiones vigiladas, se habló con el estudiante.',
   dismissed:
-    'Motivo del descarte: ¿por qué no procede (duplicado, fuera de alcance, sin evidencia suficiente, comportamiento esperado)?',
-  open: 'Justificación para reabrir el reporte: nueva evidencia o aspecto no contemplado en la decisión previa.',
+    '¿Por qué no procede? Por ejemplo: está repetido, queda fuera del alcance, no hay evidencia suficiente, o Mabel respondió como debía.',
+  open: '¿Qué ha cambiado desde que se cerró? Una evidencia nueva, o algo que no se tuvo en cuenta.',
 }
 
 const NOTE_HELPER: Record<ReportStatus, string> = {
-  triaged: 'Estas notas quedan en el historial del reporte (auditoría).',
-  resolved: 'Estas notas se registran como cierre formal del reporte.',
-  dismissed: 'Estas notas explican por qué el reporte no avanza.',
-  open: 'Estas notas explican por qué el reporte vuelve a abrirse.',
+  triaged: 'La nota queda guardada en el historial del reporte y no se puede borrar.',
+  resolved: 'La nota queda como cierre del reporte.',
+  dismissed: 'La nota explica por qué el reporte no sigue adelante.',
+  open: 'La nota explica por qué el reporte vuelve a abrirse.',
 }
 
 function formatDateTime(iso: string | null | undefined): string {
@@ -293,13 +300,17 @@ function ActionsForm({ current, reportId, onSuccess }: ActionFormProps) {
       })
       onSuccess(res.data ?? null)
     } catch (err: unknown) {
-      const e = err as { response?: { status?: number; data?: { detail?: string } } }
-      const detail =
-        e?.response?.data?.detail ??
-        (e?.response?.status === 409
-          ? 'Transición de estado no permitida.'
-          : 'No se pudo actualizar el reporte.')
-      addToast({ type: 'error', message: detail })
+      const status = (err as { response?: { status?: number } })?.response?.status
+      // `formatApiError` y no `err.response.data.detail`: ese campo es
+      // texto en los errores normales pero una LISTA de objetos cuando el
+      // servidor rechaza lo enviado (422). Puesto tal cual en el aviso,
+      // React no lo muestra: derriba el árbol y la pantalla se queda en
+      // blanco, menú lateral incluido.
+      const fallback =
+        status === 409
+          ? 'Ese cambio de estado no es posible desde el estado actual. Vuelve a cargar la página: es probable que otra persona haya movido el reporte mientras tanto.'
+          : 'No se pudo actualizar el reporte.'
+      addToast({ type: 'error', message: formatApiError(err, fallback) })
     } finally {
       setSubmitting(false)
     }
@@ -307,8 +318,8 @@ function ActionsForm({ current, reportId, onSuccess }: ActionFormProps) {
 
   if (allowed.length === 0) {
     return (
-      <div className="text-[12px] text-text-primary/50 italic">
-        Sin transiciones disponibles para este estado.
+      <div className="text-[12px] text-text-primary/60">
+        Este reporte ya está cerrado. No hay más acciones disponibles.
       </div>
     )
   }
@@ -377,7 +388,7 @@ function ActionsForm({ current, reportId, onSuccess }: ActionFormProps) {
               disabled={submitting}
               className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-semibold bg-primary text-white hover:bg-primary/90 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
             >
-              {submitting ? 'Guardando...' : 'Confirmar'}
+              {submitting ? 'Guardando…' : 'Confirmar'}
             </button>
           </div>
         </div>
@@ -400,25 +411,25 @@ function ExpandedDetail({
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[12px]">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Reporte ID
+            Reporte
           </p>
           <p className="font-mono text-text-primary/80">{row.id.slice(0, 8)}</p>
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Mensaje ref.
+            Mensaje reportado
           </p>
           <p className="font-mono text-text-primary/80">{row.message_id.slice(0, 8)}</p>
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Reportado
+            Recibido
           </p>
           <p className="text-text-primary/80 tabular-nums">{formatDateTime(row.created_at)}</p>
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Triado
+            Revisado
           </p>
           <p className="text-text-primary/80 tabular-nums">{formatDateTime(row.triaged_at)}</p>
         </div>
@@ -428,14 +439,14 @@ function ExpandedDetail({
       {row.reporter_context && (
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-2">
-            Contexto del reportante
+            Lo que escribió el estudiante
           </p>
           <div className="bg-mabel-50 border border-mabel-200 rounded-md px-3 py-2 text-[12px]">
             <p className="text-text-primary whitespace-pre-wrap">
               {row.reporter_context}
             </p>
             <p className="text-[10px] text-text-primary/50 italic mt-1">
-              Texto libre escrito por el estudiante al reportar el mensaje.
+              Sus propias palabras al marcar el mensaje.
             </p>
           </div>
         </div>
@@ -444,11 +455,11 @@ function ExpandedDetail({
       {/* Admin notes history — only admin-authored entries from transitions */}
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-2">
-          Historial de notas del admin
+          Notas de quien lo revisó
         </p>
         {history.length === 0 ? (
-          <p className="text-[12px] text-text-primary/50 italic">
-            Aún no hay notas del admin registradas para este reporte.
+          <p className="text-[12px] text-text-primary/60">
+            Nadie ha dejado notas todavía. Se escriben al cambiar el estado del reporte, ahí abajo.
           </p>
         ) : (
           <ul className="flex flex-col gap-2">
@@ -480,8 +491,9 @@ function ExpandedDetail({
       <ActionsForm current={row.status} reportId={row.id} onSuccess={onUpdated} />
 
       {/* Privacy disclaimer */}
-      <p className="text-[11px] text-text-primary/40 italic border-t border-gray-200 pt-2">
-        Por privacidad, el contenido del mensaje reportado no se muestra al administrador. D-03 preservado.
+      <p className="text-[11px] text-text-primary/50 border-t border-gray-200 pt-2 leading-relaxed">
+        Por privacidad, el contenido del mensaje reportado no se muestra en el panel. Es una
+        decisión del diseño de la plataforma, no un fallo ni un permiso que falte.
       </p>
     </div>
   )
@@ -498,12 +510,30 @@ export default function Reports() {
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  // Indicators (computed via separate sweep with page_size=100)
+  // Indicadores de la cabecera.
   const [indicators, setIndicators] = useState<{
     pending: number | null
     reviewedToday: number | null
     avgMs: number | null
-  }>({ pending: null, reviewedToday: null, avgMs: null })
+    /**
+     * La consulta falló. No es lo mismo que «no hay reportes»: sin esto,
+     * un servidor caído y una bandeja vacía se veían idénticos — tres
+     * guiones— y quien mira concluye que no tiene trabajo pendiente.
+     */
+    failed: boolean
+    /**
+     * Hay más reportes de los que caben en la muestra de 100 con la que
+     * se calculan «Revisados hoy» y «Tiempo hasta la revisión». Cuando
+     * es cierto hay que decir que son cifras aproximadas.
+     */
+    partial: boolean
+  }>({
+    pending: null,
+    reviewedToday: null,
+    avgMs: null,
+    failed: false,
+    partial: false,
+  })
 
   const buildParams = useCallback(
     (extra?: Record<string, string | number>) => {
@@ -531,23 +561,43 @@ export default function Reports() {
       })
       setData(res.data)
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } } }
-      setErrorMsg(e?.response?.data?.detail ?? 'No se pudo cargar el listado de reportes.')
+      // Mismo motivo que en `ActionsForm`: un rango de fechas imposible
+      // devuelve una lista de objetos en `detail`, y meterla en el JSX
+      // deja el panel entero en blanco en vez de enseñar el error.
+      setErrorMsg(formatApiError(err, 'No se pudo cargar el listado de reportes.'))
       setData(null)
     } finally {
       setLoading(false)
     }
   }, [buildParams])
 
-  // Sweep to compute indicators client-side (best-effort; fallback to "-" if it fails)
+  /**
+   * Calcula los tres indicadores de la cabecera con dos consultas.
+   *
+   * La primera pide SOLO el total de reportes abiertos: el servidor
+   * cuenta la tabla entera, así que «Sin atender» es exacto y coincide
+   * con la píldora roja del menú lateral. Antes se contaban los abiertos
+   * que aparecían en una muestra de 100, de modo que con más de 100
+   * reportes el panel y el menú se contradecían — el mismo defecto que
+   * la tarjeta de eventos del resumen.
+   *
+   * La segunda sigue trayendo los 100 más recientes porque las otras dos
+   * cifras el servidor no las da y hay que calcularlas aquí. Si hay más
+   * de 100, las tarjetas lo advierten en vez de presentar un promedio
+   * parcial como si fuera el total.
+   */
   const fetchIndicators = useCallback(async () => {
     try {
-      const res = await apiClient.get<ReportsListResponse>('/admin/reports', {
-        params: { page: 1, page_size: 100 },
-      })
-      const items = res.data?.items ?? []
+      const [openRes, recentRes] = await Promise.all([
+        apiClient.get<ReportsListResponse>('/admin/reports', {
+          params: { status: 'open', page: 1, page_size: 1 },
+        }),
+        apiClient.get<ReportsListResponse>('/admin/reports', {
+          params: { page: 1, page_size: 100 },
+        }),
+      ])
+      const items = recentRes.data?.items ?? []
       const today = new Date()
-      const pending = items.filter((r) => r.status === 'open').length
       const reviewedToday = items.filter(
         (r) => r.triaged_at && isSameDay(r.triaged_at, today),
       ).length
@@ -562,9 +612,21 @@ export default function Reports() {
         }, 0)
         avgMs = total / triaged.length
       }
-      setIndicators({ pending, reviewedToday, avgMs })
+      setIndicators({
+        pending: openRes.data?.total ?? null,
+        reviewedToday,
+        avgMs,
+        failed: false,
+        partial: (recentRes.data?.total ?? 0) > items.length,
+      })
     } catch {
-      setIndicators({ pending: null, reviewedToday: null, avgMs: null })
+      setIndicators({
+        pending: null,
+        reviewedToday: null,
+        avgMs: null,
+        failed: true,
+        partial: false,
+      })
     }
   }, [])
 
@@ -642,7 +704,7 @@ export default function Reports() {
       },
       {
         key: 'reporter',
-        header: 'Reportante',
+        header: 'Estudiante',
         accessor: (row) =>
           row.reporter_id ? (
             // El listado de usuarios lee `?user=` al montar y abre el panel
@@ -713,7 +775,7 @@ export default function Reports() {
               margin: 0,
             }}
           >
-            Moderación
+            Revisión de respuestas
           </p>
           <h1
             style={{
@@ -736,7 +798,8 @@ export default function Reports() {
               marginBottom: 0,
             }}
           >
-            Triaje y resolución de reportes de estudiantes sobre respuestas de Mabel IA.
+            Respuestas de Mabel que los estudiantes marcaron como problemáticas, para revisarlas y
+            cerrarlas.
           </p>
         </div>
         <ExportCsvButton
@@ -747,10 +810,10 @@ export default function Reports() {
         />
       </header>
 
-      {/* Indicators */}
+      {/* Indicadores */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
         <MetricCard
-          label="Pendientes"
+          label="Sin atender"
           value={indicators.pending == null ? '—' : indicators.pending.toLocaleString('es-CO')}
           threshold={
             indicators.pending == null
@@ -759,7 +822,14 @@ export default function Reports() {
                 ? 'red'
                 : 'green'
           }
-          hint="Reportes en estado abierto"
+          hint={
+            indicators.failed
+              ? 'No se pudo consultar'
+              : indicators.pending == null
+                ? 'Sin dato del servidor'
+                : 'Esperando una primera revisión'
+          }
+          info="Reportes que nadie ha abierto todavía. Es el mismo número que la píldora roja del menú lateral, y lo cuenta el servidor sobre todos los reportes, no sobre los que caben en esta página."
         />
         <MetricCard
           label="Revisados hoy"
@@ -768,12 +838,28 @@ export default function Reports() {
               ? '—'
               : indicators.reviewedToday.toLocaleString('es-CO')
           }
-          hint="Triados o resueltos en la fecha actual"
+          hint={
+            indicators.failed
+              ? 'No se pudo consultar'
+              : indicators.partial
+                ? 'Aproximado: solo los 100 más recientes'
+                : 'Revisados por última vez hoy'
+          }
+          info="Reportes cuya última revisión se hizo hoy. Los descartados no cuentan, porque se cierran sin pasar por revisión. Se calcula sobre los cien reportes más recientes: con más de cien en total, la cifra se queda corta."
         />
         <MetricCard
-          label="Tiempo promedio"
+          label="Tiempo hasta la revisión"
           value={formatAverageDuration(indicators.avgMs)}
-          hint="Desde apertura hasta triaje"
+          hint={
+            indicators.failed
+              ? 'No se pudo consultar'
+              : indicators.avgMs == null
+                ? 'Todavía no se ha revisado ninguno'
+                : indicators.partial
+                  ? 'Aproximado: solo los 100 más recientes'
+                  : 'Desde que llega hasta que se revisa'
+          }
+          info="Cuánto se tarda de media desde que llega un reporte hasta que alguien lo revisa. Se calcula sobre los cien reportes más recientes: con más de cien en total, es una aproximación."
         />
       </div>
 
@@ -800,21 +886,28 @@ export default function Reports() {
             className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
           >
             <option value="todos">Todos</option>
-            <option value="hallucination">Alucinación</option>
+            <option value="hallucination">Respuesta inventada</option>
             <option value="harmful">Contenido dañino</option>
             <option value="privacy">Privacidad</option>
-            <option value="low_empathy">Baja empatía</option>
+            <option value="low_empathy">Poca empatía</option>
             <option value="other">Otro</option>
           </select>
         </div>
 
         <div className="flex flex-col gap-1 min-w-[130px]">
-          <label
-            htmlFor="filter-severity"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Severidad
-          </label>
+          {/* La escala vivía solo en el tooltip de cada insignia de la
+              tabla: había que pasar el ratón fila por fila para saber
+              qué significa un «4». Aquí se explica entera, y justo donde
+              se elige. */}
+          <div className="inline-flex items-center gap-1">
+            <label
+              htmlFor="filter-severity"
+              className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
+            >
+              Severidad
+            </label>
+            <InfoHint text="La elige el propio estudiante al reportar, del 1 al 5: 1 «Leve» es una señal aislada y 5 «Crítica» pide intervención inmediata. Es su percepción, no una medición del sistema, así que conviene contrastarla al revisar." />
+          </div>
           <select
             id="filter-severity"
             value={filters.severity}
@@ -844,8 +937,8 @@ export default function Reports() {
             className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
           >
             <option value="todos">Todos</option>
-            <option value="open">Abierto</option>
-            <option value="triaged">Triado</option>
+            <option value="open">Sin atender</option>
+            <option value="triaged">En revisión</option>
             <option value="resolved">Resuelto</option>
             <option value="dismissed">Descartado</option>
           </select>
@@ -932,8 +1025,8 @@ export default function Reports() {
         )}
         emptyMessage={
           activeFilterCount > 0
-            ? 'No se encontraron reportes con los filtros aplicados.'
-            : 'No hay reportes registrados todavía.'
+            ? 'Ningún reporte coincide con los filtros. Prueba a quitar alguno.'
+            : 'Todavía no hay reportes. Los estudiantes pueden marcar una respuesta de Mabel desde el chat cuando algo les parece mal.'
         }
       />
 

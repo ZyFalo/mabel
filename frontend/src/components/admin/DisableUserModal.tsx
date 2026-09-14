@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import { formatApiError } from '../../utils/apiError'
 
 interface DisableUserModalProps {
   open: boolean
@@ -51,17 +52,23 @@ export default function DisableUserModal({
       onDisabled()
       onClose()
     } catch (err: unknown) {
-      const e = err as { response?: { status?: number; data?: { detail?: string } } }
-      const status = e?.response?.status
-      const detail = e?.response?.data?.detail
+      // El mensaje por defecto sigue dependiendo del código de estado —cada
+      // uno explica una cosa distinta—, pero el texto que manda el servidor
+      // pasa por `formatApiError`: ante un 422 el `detail` es un array de
+      // objetos, y meterlo en el `<div role="alert">` de abajo hace que React
+      // lance. Sin ErrorBoundary no se cae el modal: se cae la aplicación.
+      const status = (err as { response?: { status?: number } })?.response?.status
       if (status === 403) {
         setError(
-          detail ?? 'No es posible deshabilitar esta cuenta (cuenta administrativa protegida).',
+          formatApiError(
+            err,
+            'Esta cuenta está protegida y no se puede deshabilitar desde el panel: es una cuenta del personal de la universidad.',
+          ),
         )
       } else if (status === 409) {
-        setError(detail ?? 'La cuenta ya se encuentra deshabilitada.')
+        setError(formatApiError(err, 'La cuenta ya estaba deshabilitada.'))
       } else {
-        setError(detail ?? 'No fue posible deshabilitar la cuenta. Inténtalo nuevamente.')
+        setError(formatApiError(err, 'No se pudo deshabilitar la cuenta. Inténtalo de nuevo.'))
       }
       setSubmitting(false)
     }
@@ -157,7 +164,7 @@ export default function DisableUserModal({
                   letterSpacing: '-0.01em',
                 }}
               >
-                Deshabilitar usuario
+                Deshabilitar cuenta
               </h2>
             </div>
           </div>
@@ -198,8 +205,10 @@ export default function DisableUserModal({
         {/* Body */}
         <div style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           <p style={{ fontSize: 13.5, color: 'var(--ink-600)', margin: 0, lineHeight: 1.55 }}>
-            La cuenta no podrá iniciar sesión hasta que un administrador la rehabilite. Esta acción
-            queda registrada en el log de auditoría. Indica una razón clara y verificable.
+            La persona dejará de poder entrar a Mabel IA hasta que alguien de administración vuelva
+            a activarle la cuenta. No se borra nada y la acción se puede deshacer. Queda anotada en
+            la bitácora de auditoría junto con la razón que escribas, así que escríbela pensando en
+            quien la lea dentro de seis meses.
           </p>
 
           <div>

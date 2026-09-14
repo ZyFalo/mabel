@@ -117,8 +117,13 @@ export default function MetricCard({
               margin: 0,
               lineHeight: 1.4,
             }}
-            className="truncate"
           >
+            {/* Sin `truncate`: con etiquetas en español y la rejilla apretada,
+                cortar producía rótulos como «EVENTOS SIN R…» y, en la primera
+                tarjeta —donde la insignia de tendencia roba sitio—, una sola
+                letra: «U». Un título recortado no informa de nada; que ocupe
+                dos líneas sí. Las tarjetas de una fila se estiran a la más
+                alta, así que la rejilla no se descuadra. */}
             {label}
           </p>
           {info && <InfoHint text={info} />}

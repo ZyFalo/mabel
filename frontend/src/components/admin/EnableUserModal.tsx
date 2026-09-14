@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { CheckCircle2, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import { formatApiError } from '../../utils/apiError'
 
 interface EnableUserModalProps {
   open: boolean
@@ -53,15 +54,18 @@ export default function EnableUserModal({
       onEnabled()
       onClose()
     } catch (err: unknown) {
-      const e = err as { response?: { status?: number; data?: { detail?: string } } }
-      const status = e?.response?.status
-      const detail = e?.response?.data?.detail
+      // Mismo criterio que en `DisableUserModal`: el mensaje por defecto lo
+      // sigue eligiendo el código de estado, pero el texto del servidor pasa
+      // por `formatApiError`, porque el `detail` de un 422 es un array de
+      // objetos y React no renderiza objetos — sin ErrorBoundary eso deja la
+      // aplicación en blanco, no solo este modal.
+      const status = (err as { response?: { status?: number } })?.response?.status
       if (status === 409) {
-        setError(detail ?? 'La cuenta ya se encuentra activa.')
+        setError(formatApiError(err, 'La cuenta ya estaba activa.'))
       } else if (status === 404) {
-        setError(detail ?? 'Usuario no encontrado.')
+        setError(formatApiError(err, 'Esta cuenta ya no existe. Actualiza el listado para verlo.'))
       } else {
-        setError(detail ?? 'No fue posible reactivar la cuenta. Inténtalo nuevamente.')
+        setError(formatApiError(err, 'No se pudo reactivar la cuenta. Inténtalo de nuevo.'))
       }
       setSubmitting(false)
     }
@@ -157,7 +161,7 @@ export default function EnableUserModal({
                   letterSpacing: '-0.01em',
                 }}
               >
-                Reactivar usuario
+                Reactivar cuenta
               </h2>
             </div>
           </div>
@@ -214,8 +218,8 @@ export default function EnableUserModal({
             ) : (
               'Vas a reactivar esta cuenta. '
             )}
-            Podrá iniciar sesión y usar Mabel IA con normalidad. La acción queda registrada en
-            el log de auditoría junto con la razón original de la deshabilitación.
+            Volverá a poder entrar y usar Mabel IA con normalidad. La acción queda anotada en la
+            bitácora de auditoría, junto con la razón por la que se deshabilitó en su momento.
           </p>
 
           {previousReason && (

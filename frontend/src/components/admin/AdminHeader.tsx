@@ -4,14 +4,20 @@ import { useAuthStore } from '../../stores/authStore'
 import { useAdminStore } from '../../stores/adminStore'
 import { ROLE_LABEL_COMPACT, formatRole } from '../../constants/roles'
 
+/**
+ * Cómo se llama cada sección en la miga de pan. Debe decir lo MISMO que
+ * el menú lateral: quien lee este panel es personal de bienestar sin
+ * formación técnica, y ver «Eventos de seguridad» a la izquierda y
+ * «Safety events» arriba le hace dudar de si está en la misma pantalla.
+ */
 const SECTION_LABELS: Record<string, string> = {
-  '/admin': 'Dashboard',
-  '/admin/safety-events': 'Safety events',
+  '/admin': 'Resumen',
+  '/admin/safety-events': 'Eventos de seguridad',
   '/admin/reports': 'Reportes',
   '/admin/metrics': 'Métricas',
   '/admin/users': 'Usuarios',
   '/admin/config': 'Configuración',
-  '/admin/logs': 'Logs',
+  '/admin/logs': 'Bitácora',
 }
 
 interface Crumb {
@@ -40,21 +46,29 @@ function getBreadcrumb(pathname: string): Crumb[] {
   // detalle del usuario es un panel lateral sobre `/admin/users`, no una
   // ruta propia, así que la miga de pan no cambia al abrirlo.
   if (pathname.startsWith('/admin/safety-events/')) {
-    return [{ label: 'Safety events', to: '/admin/safety-events' }, { label: 'Detalle del evento' }]
+    return [
+      { label: SECTION_LABELS['/admin/safety-events'], to: '/admin/safety-events' },
+      { label: 'Detalle del evento' },
+    ]
   }
   if (pathname.startsWith('/admin/reports/')) {
-    return [{ label: 'Reportes', to: '/admin/reports' }, { label: 'Detalle del reporte' }]
+    return [
+      { label: SECTION_LABELS['/admin/reports'], to: '/admin/reports' },
+      { label: 'Detalle del reporte' },
+    ]
   }
 
-  // Section-prefix fallbacks (e.g. /admin/metrics?tab=usage stays as
-  // "Métricas"; tab is a query param, not a path segment).
-  if (pathname.startsWith('/admin/safety-events')) return [{ label: 'Safety events' }]
-  if (pathname.startsWith('/admin/reports')) return [{ label: 'Reportes' }]
-  if (pathname.startsWith('/admin/metrics')) return [{ label: 'Métricas' }]
-  if (pathname.startsWith('/admin/config')) return [{ label: 'Configuración' }]
-  if (pathname.startsWith('/admin/logs')) return [{ label: 'Logs' }]
+  // Fallback por prefijo (p. ej. /admin/metrics?tab=usage sigue siendo
+  // «Métricas»; la pestaña es un parámetro, no un segmento de ruta).
+  // Se resuelve contra SECTION_LABELS en vez de repetir los textos: la
+  // lista de arriba y estos fallbacks ya habían divergido una vez, y el
+  // síntoma era una miga de pan con un nombre que no existía en el menú.
+  const section = Object.keys(SECTION_LABELS).find(
+    (path) => path !== '/admin' && pathname.startsWith(path),
+  )
+  if (section) return [{ label: SECTION_LABELS[section] }]
 
-  return [{ label: 'Dashboard' }]
+  return [{ label: SECTION_LABELS['/admin'] }]
 }
 
 function getInitials(name?: string | null, email?: string | null): string {
@@ -110,7 +124,7 @@ export default function AdminHeader() {
         type="button"
         onClick={toggleMobileNav}
         className="admin-mobile-hamburger"
-        aria-label="Abrir menu lateral"
+        aria-label="Abrir menú lateral"
         style={{
           display: 'none', // CSS @media lo muestra en mobile
           background: 'transparent',

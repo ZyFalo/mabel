@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Lock, Shield, Check, RotateCcw, FileText } from 'lucide-react'
 import apiClient from '../api/client'
+import { formatApiError } from '../utils/apiError'
 import { useAuthStore } from '../stores/authStore'
 import AuthShell from '../components/auth/AuthShell'
 import InfoHint from '../components/admin/InfoHint'
@@ -135,8 +136,12 @@ export default function Consent() {
       } catch {
         navigate('/home', { replace: true })
       }
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al aceptar el consentimiento')
+    } catch (err: unknown) {
+      // `detail` crudo no: en un 422 de Pydantic llega como ARRAY de
+      // objetos, y meterlo en un nodo de texto rompe el render de React.
+      // Aquí duele especialmente: el usuario perdería la pantalla justo
+      // al aceptar el consentimiento y no sabría si quedó registrado.
+      setError(formatApiError(err, 'No pudimos registrar tu consentimiento. Inténtalo de nuevo.'))
     } finally {
       setSubmitting(false)
     }

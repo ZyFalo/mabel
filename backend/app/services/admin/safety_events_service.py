@@ -317,15 +317,30 @@ class AdminSafetyEventsService:
         ip: str | None = None,
     ):
         """Yield anonymized CSV rows. Audit log + commit BEFORE streaming."""
-        events, _ = await self.repo.list_with_filters(
-            event_type=event_type,
-            severity=severity,
-            status=status,
-            from_date=from_date,
-            to_date=to_date,
-            page=1,
-            page_size=100,
-        )
+        # Se recorren TODAS las páginas. Hasta el 2026-09-14 esto pedía una
+        # sola de 100 y se detenía ahí: quien exportaba creía llevarse los
+        # eventos filtrados y se llevaba los 100 más recientes, sin ningún
+        # aviso. Es el mismo defecto que las columnas rotadas que se arregló
+        # en la fase 1 — un archivo que parece válido y no lo es—, y pesa
+        # igual, porque estos CSV son la evidencia de la tesis.
+        # 100 es el techo que impone el repositorio (`min(page_size, 100)`).
+        page_size = 100
+        events = []
+        page = 1
+        while True:
+            chunk, _ = await self.repo.list_with_filters(
+                event_type=event_type,
+                severity=severity,
+                status=status,
+                from_date=from_date,
+                to_date=to_date,
+                page=page,
+                page_size=page_size,
+            )
+            events.extend(chunk)
+            if len(chunk) < page_size:
+                break
+            page += 1
 
         await audit_log_action(
             self.db,

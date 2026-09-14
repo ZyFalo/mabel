@@ -38,7 +38,7 @@ class AuditLogRepository:
 
     async def list_with_filters(
         self,
-        actor_id: uuid.UUID | None = None,
+        actor_ids: list[uuid.UUID] | None = None,
         actor_role: str | None = None,
         action: str | None = None,
         from_date: datetime | None = None,
@@ -53,9 +53,14 @@ class AuditLogRepository:
         stmt = select(AuditLog)
         count_stmt = select(func.count()).select_from(AuditLog)
 
-        if actor_id is not None:
-            stmt = stmt.where(AuditLog.actor_id == actor_id)
-            count_stmt = count_stmt.where(AuditLog.actor_id == actor_id)
+        # Lista y no un id suelto: el filtro del panel acepta también un
+        # correo, y un fragmento de correo puede casar con varias personas.
+        # Una lista vacía significa «se buscó y no hay nadie que encaje», que
+        # es distinto de `None` («no se filtró por actor»): sin distinguirlo,
+        # buscar un correo inexistente devolvía la bitácora entera.
+        if actor_ids is not None:
+            stmt = stmt.where(AuditLog.actor_id.in_(actor_ids))
+            count_stmt = count_stmt.where(AuditLog.actor_id.in_(actor_ids))
         if actor_role is not None:
             stmt = stmt.where(AuditLog.actor_role == actor_role)
             count_stmt = count_stmt.where(AuditLog.actor_role == actor_role)

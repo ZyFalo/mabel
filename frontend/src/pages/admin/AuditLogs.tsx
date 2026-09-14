@@ -6,6 +6,7 @@ import Pagination from '../../components/admin/Pagination'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
 import { ROLE_LABEL } from '../../constants/roles'
+import { formatApiError } from '../../utils/apiError'
 import { useToastStore } from '../../stores/toastStore'
 
 // ============================================================================
@@ -363,9 +364,22 @@ export default function AuditLogs() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
+  // El campo «Actor» es el único de texto libre, y sin esto disparaba una
+  // petición por pulsación: escribir un correo de veinte caracteres son
+  // veinte consultas a la bitácora, cada una descartada por la siguiente.
+  // El resto de filtros son desplegables y fechas, donde cada cambio es una
+  // intención completa: esos no se retrasan.
+  const [actorDebounced, setActorDebounced] = useState(DEFAULT_FILTERS.actor)
+  useEffect(() => {
+    const t = window.setTimeout(() => setActorDebounced(filters.actor), 350)
+    return () => window.clearTimeout(t)
+  }, [filters.actor])
+
   const [data, setData] = useState<AuditLogsResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  const { actor_role: actorRole, action, from, to } = filters
 
   const buildParams = useCallback(
     (extra?: Record<string, string | number>) => {
@@ -374,14 +388,18 @@ export default function AuditLogs() {
         page_size: pageSize,
         ...(extra ?? {}),
       }
-      if (filters.actor.trim()) params.actor_id = filters.actor.trim()
-      if (filters.actor_role !== 'todos') params.actor_role = filters.actor_role
-      if (filters.action !== 'todos') params.action = filters.action
-      if (filters.from) params.from = filters.from
-      if (filters.to) params.to = filters.to
+      if (actorDebounced.trim()) params.actor_id = actorDebounced.trim()
+      if (actorRole !== 'todos') params.actor_role = actorRole
+      if (action !== 'todos') params.action = action
+      if (from) params.from = from
+      if (to) params.to = to
       return params
     },
-    [filters, page, pageSize],
+    // Dependencias campo a campo, NO el objeto `filters` entero. Con el
+    // objeto, cada pulsación en «Actor» le cambia la identidad y volvía a
+    // disparar la petición pese al retraso: se retrasaba el VALOR, no el
+    // disparo. Medido: 9 teclas producían 10 consultas.
+    [actorDebounced, actorRole, action, from, to, page, pageSize],
   )
 
   const fetchLogs = useCallback(async () => {
@@ -393,8 +411,11 @@ export default function AuditLogs() {
       })
       setData(res.data)
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } } }
-      setErrorMsg(e?.response?.data?.detail ?? 'No se pudo cargar el registro de auditoría.')
+      // `formatApiError` y no `data.detail` a secas: un 422 de FastAPI trae
+      // `detail` como array de objetos, y meterlo en un nodo de texto de
+      // React tumbaba la aplicación entera a blanco. Fue exactamente lo que
+      // pasaba aquí con una sola tecla en el campo «Actor».
+      setErrorMsg(formatApiError(err, 'No se pudo cargar el registro de auditoría.'))
       setData(null)
     } finally {
       setLoading(false)
@@ -536,9 +557,9 @@ export default function AuditLogs() {
                 lineHeight: 1.15,
               }}
             >
-              Registro de auditoría
+              Bitácora
             </h1>
-            <InfoHint text="Bitácora append-only de acciones con intencionalidad humana o eventos críticos: acciones de admin (gestión, exports), de estudiante (registro, consent, eliminación, reset contraseña, login), de revisión clínica (consultas de identidad) y de sistema (intentos fallidos). Los mensajes a Mabel y los safety_events viven en sus propias tablas, no aquí." />
+            <InfoHint text="Deja constancia de quién hizo qué y cuándo. Aquí quedan las acciones de administración (gestionar cuentas, exportar datos), las del propio estudiante (registrarse, aceptar o revocar el consentimiento, cambiar su contraseña, eliminar su cuenta), las de revisión clínica (cada vez que alguien consulta la identidad de un estudiante) y las del sistema (intentos de acceso fallidos). No se puede editar ni borrar: solo se añade. Las conversaciones con Mabel y los eventos de seguridad NO están aquí, tienen su propia pantalla." />
           </div>
           <p
             style={{
@@ -548,8 +569,8 @@ export default function AuditLogs() {
               marginBottom: 0,
             }}
           >
-            Bitácora inmutable. Append-only por diseño. Incluye acciones de admin, estudiante,
-            revisión clínica y sistema.
+            Quién hizo qué y cuándo. Solo se añade: nada de lo registrado aquí se puede
+            modificar ni borrar.
           </p>
         </div>
         <ExportCsvButton

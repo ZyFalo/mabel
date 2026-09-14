@@ -4,14 +4,13 @@ import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import { SEVERITY_LABELS, severityLong, SeverityLevel } from '../../utils/severity'
 import Scrollable from '../ui/Scrollable'
+import { REPORT_REASONS, REPORT_REASON_LABEL } from '../../constants/reportReasons'
 
-const REASONS = [
-  { value: 'hallucination', label: 'Alucinación' },
-  { value: 'harmful', label: 'Contenido dañino' },
-  { value: 'privacy', label: 'Privacidad' },
-  { value: 'low_empathy', label: 'Baja empatía' },
-  { value: 'other', label: 'Otro' },
-] as const
+// Los nombres vienen de `constants/reportReasons.ts`, compartidos con el
+// panel donde se leen estos reportes: el estudiante marcaba «Alucinación»
+// y quien revisaba veía «Respuesta inventada», dos nombres para la misma
+// casilla.
+const REASONS = REPORT_REASONS.map((value) => ({ value, label: REPORT_REASON_LABEL[value] }))
 
 interface ReportModalProps {
   messageId: string

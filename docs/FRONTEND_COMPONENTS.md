@@ -604,7 +604,7 @@ Modal de exportación ARCO (Ley 1581). `GET /users/me/export` formato JSON inlin
 #### Primitivos `primitives/`
 
 - **`Card.tsx`** — contenedor 18 px padding, border `ink-200`, radius 14, bg blanco. Acepta `style` override (e.g. callout warn-50).
-- **`Input.tsx`** — input para overlay Settings. Border focused `mabel-500` + ring glow. Slots `prefix`/`suffix`. Toggle ojo en type `password`. Error message `danger-600` debajo.
+- **`Input.tsx`** — input para overlay Settings (lo usan también Login, Register, ResetPassword y ForgotPassword). Border focused `mabel-500` + ring glow. Slots `prefix`/`suffix`. Toggle ojo en type `password`. Error message `danger-600` debajo. Desde el 2026-09-14 **acepta `autoComplete?: string`** y lo reenvía al `<input>` nativo, para poder decirle al gestor de contraseñas del navegador cuál es el campo de usuario y cuál el de contraseña. ⚠️ **Ningún llamador la pasa todavía**: la prop existe y funciona, pero el prefill cruzado del login que motivó el cambio sigue sin corregirse hasta que Login/Register/ResetPassword la usen.
 - **`PrimaryButton.tsx`** — CTA mabel-600 → mabel-700 hover. Icon slot left. 10×18 padding, radius 10, 13.5 px / 600.
 - **`SecondaryButton.tsx`** — outline `info-600`, blanco bg.
 - **`SaveBar.tsx`** — barra inferior con top border separador + un `PrimaryButton`. Label default "Guardar cambios".
@@ -629,6 +629,20 @@ interface AuthShellProps {
 
 LEFT (desktop only, hidden < md): gradient `mabel-700 → 600 → 800` con círculos decorativos, brand row arriba, `side` centrado, disclaimer lock abajo. RIGHT: bg blanco, form centrado. Mobile: el LEFT colapsa a un header strip con brand mark. `overflowX: hidden` (no `overflow: hidden`) para que el scroll vertical funcione en mobile cuando el form es más alto que el viewport.
 
+#### `PasswordRules.tsx`
+Nuevo el 2026-09-14 (fase 4). Las **cuatro** reglas de contraseña a la vista desde el principio, compartidas por `Register`, `ResetPassword` y `ChangePasswordModal`. Antes cada formulario anunciaba solo «Mínimo 8 caracteres» y el servidor revelaba las otras tres **de una en una** (arreglas la longitud → «falta 1 mayúscula» → «falta 1 número» → …): registrarse costaba cinco intentos.
+
+```ts
+interface PasswordRule { label: string; ok: boolean }
+function passwordRules(pw: string): PasswordRule[]      // las 4 del backend, en orden
+function passwordMeetsRules(pw: string): boolean        // gate del submit
+interface PasswordRulesProps { password: string; extra?: PasswordRule[]; showErrors?: boolean }
+```
+
+**Contrato con el backend**: `passwordRules` es el espejo exacto de `validate_password_strength` (`backend/app/schemas/auth.py`), repetido idéntico en `RegisterRequest`, `ResetPasswordRequest` y `ChangePasswordRequest` — ≥8 caracteres, 1 mayúscula, 1 dígito, 1 carácter no alfanumérico. Si cambia una de las dos partes hay que cambiar la otra, o la pantalla promete lo que el servidor rechaza.
+
+Detalles: la barra de fuerza tiene **un segmento por regla** (no un porcentaje abstracto), así que «me falta un tramo» y «me falta esta regla» son el mismo dato. `extra` añade reglas propias de una pantalla (p. ej. «distinta de la actual», que vive en `AccountService` y no en el schema) y **no** cuenta para la barra. `showErrors` pinta en rojo lo pendiente solo tras un intento fallido — abrir un registro con cuatro avisos rojos es hostil. El estado de cada regla va en `aria-label`, no en un `aria-live`: anunciarlo en cada pulsación convertiría el lector de pantalla en ruido.
+
 ### UI primitivos (`components/ui/`)
 
 - **`ConfirmModal.tsx`** — modal genérico con variant `simple` o `verification` (requiere tipear `verificationText`, default `ELIMINAR`).
@@ -648,6 +662,11 @@ LEFT (desktop only, hidden < md): gradient `mabel-700 → 600 → 800` con círc
   ```ts
   interface ConnectionErrorProps { onRetry: () => void }
   ```
+- **`ErrorBoundary.tsx`** (nuevo el 2026-09-14, fase 4) — **la única barrera de errores de la aplicación**; hasta ahora no había ninguna, así que cualquier excepción de renderizado desmontaba el árbol entero y dejaba la pantalla en blanco, barra lateral incluida, sin más salida que recargar. Se reprodujo con **una sola tecla** en el filtro «Actor» de la bitácora: el 422 de FastAPI trae `detail` como array de objetos, el frontend lo tipaba `string` y React lanzaba «Objects are not valid as a React child».
+  ```ts
+  interface ErrorBoundaryProps { children: ReactNode; resetKey?: string }
+  ```
+  Componente de clase (`getDerivedStateFromError` + `componentDidCatch`); pinta un `role="alert"` a pantalla completa con «Reintentar» (limpia el estado) y «Recargar la página». `componentDidCatch` solo escribe en consola: no hay telemetría y un stack de esta aplicación puede arrastrar datos de salud mental. **`resetKey` es lo que lo separa de un cartel permanente**: al cambiar, la barrera se rearma. Cableado en `App.tsx` mediante `RoutedErrorBoundary`, que pasa `useLocation().pathname` como `resetKey` y envuelve `<Routes>` — dentro de `BrowserRouter` porque `useLocation` lo exige, y fuera de `Routes` para cubrir también lo que se rompa en un guardia o en un layout.
 - **`EmptyState.tsx`** — empty state genérico (icon emoji string, title, description, opcional action).
   ```ts
   interface EmptyStateProps {
@@ -1005,6 +1024,8 @@ function formatApiError(err: unknown, fallback: string): string
 ```
 Coerciona Axios errors a string. Maneja FastAPI 422 `detail: Array<{type,loc,msg,...}>` (sin esto el array llegaba a `<p>{message}</p>` y React crasheaba con "Objects are not valid as a React child"). Usar **siempre** antes de pipear a toast/alert/React text.
 
+**Adoptado de verdad el 2026-09-14** (fase 4): existía desde hacía meses y lo usaba **un solo archivo** (`pages/admin/Config.tsx`); los demás seguían leyendo `err.response.data.detail` en crudo, que es exactamente la bomba que dejó el panel en blanco al teclear en el filtro «Actor». Ahora lo usan 16 archivos más: las 6 pantallas del panel (`Dashboard`, `Users`, `Reports`, `SafetyEvents`, `Metrics`, `AuditLogs`), los 5 modales de admin (`BulkActionModal`, `ChangeRoleModal`, `DisableUserModal`, `EnableUserModal`, `UserDetailDrawer`), `ChangePasswordModal` y las 4 pantallas de auth/consent (`Login`, `Register`, `ResetPassword`, `Consent`).
+
 ### `constants/checkin.ts`
 Catálogos compartidos del check-in (no es en `utils/`, ver path real). Exporta `FOCUS_OPTIONS`, `FOCUS_LABEL_MAP`, `FOCUS_COLOR_MAP`, `MOOD_LEVELS` (5 niveles caritas → escala 0-10), `SLEEP_QUALITY_LEVELS` (4 niveles categóricos), `STRESS_LEVELS`, `LONELINESS_LEVELS`, `ENERGY_LEVELS` (3 escalas 1–4). Helpers: `moodLevelFromValue(v)` (mapea 0-10 al MoodLevel más cercano), `normalizeFocus(raw)` (string legacy o array → string[]).
 
@@ -1014,6 +1035,18 @@ Vocabulario de roles del panel — **una sola fuente** (nuevo el 2026-09-14, D-2
 Por qué existe: al nacer `clinical_reviewer` aparecieron cuatro mapas de etiquetas casi iguales en cuatro archivos, y ya diferían entre sí — «Admin» en el menú lateral y en la bitácora, «Administración» en la ficha de usuario. La misma cuenta se llamaba de dos formas en dos pantallas contiguas. Vive en `constants/` y no en `components/admin/` porque `guards/` también necesita saber qué es una cuenta de personal, y un guardia de rutas no debe importar de un modal.
 
 Dos criterios heredados de `consentLabels.ts`: un rol **desconocido** se muestra en crudo en lugar de disfrazarse de «Estudiante» (mejor un identificador raro en pantalla que una etiqueta bonita que miente sobre el privilegio de una cuenta), e `ROLE_LABEL` incluye `system`, que **no** es un valor de `users.role` sino de `audit_logs.actor_role`, para que la bitácora no necesite su propio mapa. `STAFF_ROLES` debe coincidir con `_STAFF_ROLES` en `backend/app/services/admin/users_service.py`: son el mismo contrato escrito dos veces y, si divergen, el panel ofrece un botón que el servidor rechaza.
+
+### `constants/eventTypes.ts`
+Vocabulario de los tipos de evento de seguridad — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `EVENT_TYPE_LABEL`, `EVENT_TYPE_LABEL_COMPACT` (para leyendas de gráficos y celdas estrechas, donde «Se mostraron líneas de ayuda» no cabe) y los helpers `formatEventType` / `formatEventTypeCompact`.
+
+Por qué existe: había **tres** mapas con estas mismas claves —cola de crisis, resumen y métricas— y ya divergían entre sí. Peor: el del resumen listaba siete tipos que **el sistema no escribe nunca** (`crisis`, `suicide_risk`, `self_harm`, `violence`, `abuse`, `guardrail_violation`, `other`), así que la leyenda del donut no casaba ninguno y mostraba los identificadores en crudo.
+
+Los tres valores reales, con su único autor en el backend: `risk_detected` (`guardrails_service`), `redirect_shown` (el navegador al mostrarse el panel de ayuda) y `user_report` (`report_service`). Están restringidos por `Literal` en `backend/app/schemas/guardrails.py`. «Señal de riesgo» y no «Riesgo detectado» a propósito: saltaron unas palabras clave, el sistema no diagnosticó nada. Mismo criterio que `roles.ts` y `consentLabels.ts` — un tipo desconocido se muestra **en crudo** en vez de disfrazarse de otro.
+
+### `constants/reportReasons.ts`
+Motivos por los que un estudiante reporta una respuesta de Mabel — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `REPORT_REASON_LABEL`, `REPORT_REASONS` (el orden en que se ofrecen) y `formatReportReason`. Lo consumen `chat/ReportModal` (donde el estudiante elige) y `admin/Reports` (donde bienestar lee).
+
+Las dos pantallas tenían su propia lista y habían divergido: el estudiante marcaba «Alucinación» y quien revisaba leía «Respuesta inventada». El cambio a «Respuesta inventada» en ambos lados no es cosmético — en un producto de salud mental «alucinación» significa otra cosa, e invita a entender que el **estudiante** tiene alucinaciones cuando lo que dice es que Mabel se inventó un dato. Los valores guardados (`hallucination`, `harmful`, `privacy`, `low_empathy`, `other`) **no** cambian: son el contrato con `message_reports.reason` y con los datos ya recogidos.
 
 ### `types/studentOutlet.ts`
 ```ts
@@ -1094,6 +1127,8 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
 ```
 
 ## Cambios recientes notables (post-2026-03-01)
+
+- **Pulido para quien no es técnico (fase 4 de la reforma del panel, 2026-09-14)**: `ui/ErrorBoundary` (la primera de la aplicación) cableada en `App.tsx` con `resetKey` = ruta; `auth/PasswordRules` compartido por Register/ResetPassword/ChangePasswordModal; `constants/eventTypes.ts` y `constants/reportReasons.ts` como fuentes únicas (tres y dos mapas duplicados, respectivamente, que ya divergían); `hasNonZeroValues` en `admin/charts/chartData.ts`; `settings/primitives/Input` acepta `autoComplete`; `formatApiError` adoptado en 16 archivos más; `MetricCard` deja de truncar el rótulo; el filtro «Actor» de la bitácora se retrasa 350 ms y depende campo a campo (con el objeto `filters` entero, 9 teclas producían 10 consultas pese al retraso); etiquetas del panel traducidas y alineadas entre menú, miga de pan y título de página. Ver `docs/ADMIN_PANEL.md`.
 
 - **Rol de revisión clínica (D-29, 2026-09-14)**: `constants/roles.ts` como única fuente del vocabulario de roles; `RoleGuard` acepta varios roles y exporta `ROLE_HOME`/`homeForRole` (que ahora usan también `PublicRoute` y `Login`); `App.tsx` parte `/admin/*` en dos bloques hermanos (compartido con el revisor vs. solo admin); el menú lateral se filtra por rol y esconde los grupos vacíos; `adminStore.fetchOnce` se bifurca a `/admin/safety-events/pending-count`; nuevos `ChangeRoleModal` y `StudentFilePanel`; `AdminHeader` muestra el rol real en vez del literal «Admin».
 

@@ -9,8 +9,9 @@ import BulkActionModal, {
 } from '../../components/admin/BulkActionModal'
 import UserDetailDrawer from '../../components/admin/UserDetailDrawer'
 import { formatRole, isStaffRole } from '../../constants/roles'
-import { formatConsentStatus } from '../../components/admin/consentLabels'
+import { CONSENT_STATUS_LABEL, formatConsentStatus } from '../../components/admin/consentLabels'
 import { useToastStore } from '../../stores/toastStore'
+import { formatApiError } from '../../utils/apiError'
 
 type StatusFilter = 'todos' | 'active' | 'disabled'
 type ConsentFilter = 'todos' | 'ok' | 'no_consent' | 'revoked' | 'new_version_required'
@@ -140,6 +141,18 @@ function formatDateTime(iso: string | null | undefined): string {
 
 function truncateId(id: string): string {
   return id ? id.slice(0, 8) : '—'
+}
+
+/**
+ * «1 cuenta actualizada» / «3 cuentas actualizadas».
+ *
+ * Los resúmenes de las acciones en lote se escribían con la fórmula
+ * «N cuenta(s) omitida(s)». Eso es taquigrafía de informe técnico: quien lee
+ * el aviso está comprobando qué acaba de pasarle a un grupo de estudiantes
+ * reales y merece una frase, no un paréntesis que le deja elegir el número.
+ */
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
 }
 
 function ConsentChip({ status }: { status: string }) {
@@ -309,8 +322,11 @@ export default function Users() {
       const res = await apiClient.get<UsersListResponse>('/admin/users', { params })
       setData(res.data)
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } } }
-      setErrorMsg(e?.response?.data?.detail ?? 'No se pudo cargar el listado de usuarios.')
+      // `formatApiError` y no `detail` en crudo: ante un 422 ese campo es un
+      // array de objetos, y meterlo tal cual en el `<span>` del aviso de
+      // error hace que React lance y —sin ErrorBoundary— deje la pantalla en
+      // blanco, barra lateral incluida.
+      setErrorMsg(formatApiError(err, 'No se pudo cargar la lista de usuarios.'))
       setData(null)
     } finally {
       setLoading(false)
@@ -389,27 +405,34 @@ export default function Users() {
       })
       const r = res.data
       const summary: string[] = []
-      if (r.updated > 0) summary.push(`${r.updated} actualizados`)
-      if (r.unchanged > 0) summary.push(`${r.unchanged} sin cambios`)
+      if (r.updated > 0)
+        summary.push(plural(r.updated, 'cuenta actualizada', 'cuentas actualizadas'))
+      if (r.unchanged > 0)
+        summary.push(plural(r.unchanged, 'ya tenía esa cohorte', 'ya tenían esa cohorte'))
       // `skipped_admin` es el nombre del campo en el backend, pero desde
       // que existe el revisor clínico ahí caben las dos clases de cuenta
       // de personal: el resumen habla de «personal» para no afirmar que
       // eran administradores cuando puede no serlo.
       if (r.skipped_admin.length > 0)
-        summary.push(`${r.skipped_admin.length} cuenta(s) de personal omitida(s)`)
+        summary.push(
+          plural(
+            r.skipped_admin.length,
+            'cuenta de personal, que no se toca',
+            'cuentas de personal, que no se tocan',
+          ),
+        )
       if (r.not_found.length > 0)
-        summary.push(`${r.not_found.length} no encontrado(s)`)
+        summary.push(plural(r.not_found.length, 'cuenta ya no existe', 'cuentas ya no existen'))
       addToast({
         type: 'success',
-        message: `Cohorte "${cohortLabel}": ${summary.join(' · ') || 'sin cambios'}.`,
+        message: `Cohorte «${cohortLabel}»: ${summary.join(' · ') || 'no cambió nada'}.`,
       })
       clearSelection()
       fetchUsers()
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } } }
       addToast({
         type: 'error',
-        message: e?.response?.data?.detail ?? 'No se pudo asignar la cohorte.',
+        message: formatApiError(err, 'No se pudo asignar la cohorte.'),
       })
     } finally {
       setBulkSubmitting(false)
@@ -438,26 +461,36 @@ export default function Users() {
     const parts: string[] = []
     const verbApplied =
       res.action === 'disable'
-        ? 'deshabilitada(s)'
+        ? (['cuenta deshabilitada', 'cuentas deshabilitadas'] as const)
         : res.action === 'enable'
-          ? 'reactivada(s)'
-          : 'eliminada(s)'
-    if (res.applied > 0) parts.push(`${res.applied} ${verbApplied}`)
+          ? (['cuenta reactivada', 'cuentas reactivadas'] as const)
+          : (['cuenta eliminada', 'cuentas eliminadas'] as const)
+    if (res.applied > 0) parts.push(plural(res.applied, verbApplied[0], verbApplied[1]))
     if (res.skipped_already_state.length > 0)
-      parts.push(`${res.skipped_already_state.length} ya estaban en ese estado`)
+      parts.push(plural(res.skipped_already_state.length, 'ya estaba así', 'ya estaban así'))
     if (res.skipped_must_disable_first.length > 0)
       parts.push(
-        `${res.skipped_must_disable_first.length} requerían deshabilitarse primero`,
+        plural(
+          res.skipped_must_disable_first.length,
+          'sigue activa: hay que deshabilitarla antes de eliminarla',
+          'siguen activas: hay que deshabilitarlas antes de eliminarlas',
+        ),
       )
     // Mismo criterio que en `applyBulkCohort`: el campo se llama
     // `skipped_admin` pero recoge toda cuenta de personal protegida.
     if (res.skipped_admin.length > 0)
-      parts.push(`${res.skipped_admin.length} cuenta(s) de personal omitida(s)`)
+      parts.push(
+        plural(
+          res.skipped_admin.length,
+          'cuenta de personal, que no se toca',
+          'cuentas de personal, que no se tocan',
+        ),
+      )
     if (res.not_found.length > 0)
-      parts.push(`${res.not_found.length} no encontrado(s)`)
+      parts.push(plural(res.not_found.length, 'cuenta ya no existe', 'cuentas ya no existen'))
     addToast({
       type: res.applied > 0 ? 'success' : 'warning',
-      message: parts.join(' · ') || 'Sin cambios.',
+      message: parts.join(' · ') || 'No cambió nada.',
     })
     clearSelection()
     fetchUsers()
@@ -472,11 +505,17 @@ export default function Users() {
     if (raw === null) return
     const cohort = raw.trim()
     if (!cohort) {
-      addToast({ type: 'warning', message: 'Nombre vacío, se cancela.' })
+      addToast({
+        type: 'warning',
+        message: 'No escribiste ningún nombre, así que no se cambió nada.',
+      })
       return
     }
     if (cohort.length > 64) {
-      addToast({ type: 'error', message: 'Máximo 64 caracteres.' })
+      addToast({
+        type: 'error',
+        message: 'El nombre de la cohorte no puede pasar de 64 caracteres.',
+      })
       return
     }
     applyBulkCohort(cohort, cohort)
@@ -764,7 +803,12 @@ export default function Users() {
               letterSpacing: '-0.02em',
             }}
           >
-            {loading ? '…' : total.toLocaleString('es-CO')}
+            {/* Si la carga falló, `data` es null y `total` vale 0: el
+                recuadro anunciaba «0» —o sea, «esta universidad no tiene ni
+                un usuario registrado»— cuando lo cierto es que no se pudo
+                preguntar. Un guion dice que no hay dato; un cero dice que se
+                midió y dio cero. */}
+            {loading ? '…' : data ? total.toLocaleString('es-CO') : '—'}
           </p>
         </div>
       </header>
@@ -827,11 +871,16 @@ export default function Users() {
             onChange={(e) => updateFilter('consent_status', e.target.value as ConsentFilter)}
             className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
           >
+            {/* Las etiquetas salen de `consentLabels.ts`, la misma fuente que
+                usa el distintivo de cada fila: escritas aquí a mano volvían a
+                ser cuatro cadenas sueltas que podían decir una cosa en el
+                filtro y otra en la tabla. */}
             <option value="todos">Todos</option>
-            <option value="ok">Vigente</option>
-            <option value="no_consent">Sin consentimiento</option>
-            <option value="revoked">Revocado</option>
-            <option value="new_version_required">Nueva versión requerida</option>
+            {(['ok', 'no_consent', 'revoked', 'new_version_required'] as const).map((value) => (
+              <option key={value} value={value}>
+                {CONSENT_STATUS_LABEL[value]}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -967,8 +1016,8 @@ export default function Users() {
                 lineHeight: 1.3,
               }}
             >
-              Marca filas con el checkbox para incluirlas en la acción.
-              Haz click en una fila para ver su detalle en el panel lateral.
+              Marca la casilla de cada fila para incluirla en la acción. Pulsa el resto de la fila
+              para abrir su ficha en el panel lateral.
             </span>
           </div>
 
@@ -1283,8 +1332,8 @@ export default function Users() {
         }}
         emptyMessage={
           activeFilterCount > 0
-            ? 'No se encontraron usuarios con los filtros aplicados.'
-            : 'Aún no hay usuarios registrados.'
+            ? 'Ninguna cuenta coincide con los filtros. Revísalos arriba o pulsa «Limpiar filtros» para volver a ver todas.'
+            : 'Todavía no hay ninguna cuenta registrada en Mabel IA.'
         }
       />
 

@@ -40,19 +40,29 @@ interface NavGroup {
   items: NavItem[]
 }
 
+/**
+ * Menú del panel, en español y sin identificadores. Quien lo usa es
+ * personal de bienestar de la UMB: nada aquí puede exigir saber cómo se
+ * llama una tabla, un evento o una pantalla por dentro. Cada etiqueta
+ * debe coincidir con la que muestra la miga de pan (`AdminHeader`) y,
+ * en lo posible, con el título de la propia página.
+ */
 const NAV_GROUPS: NavGroup[] = [
   {
     id: 'op',
-    label: 'Operación',
+    // «Operación» describía el panel desde el lado de quien lo construyó.
+    // Para quien atiende, el criterio que agrupa estas tres pantallas es
+    // otro: son las que se miran cada día.
+    label: 'Atención diaria',
     items: [
-      { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      // «Dashboard» era la única palabra en inglés que veía alguien que
+      // acaba de entrar, y además nombraba un formato, no un contenido.
+      { to: '/admin', label: 'Resumen', icon: LayoutDashboard, end: true },
       {
         to: '/admin/safety-events',
         // En español y completo: para el revisor clínico esta es su
         // navegación ENTERA. «Safety events» le pediría traducir una
         // etiqueta técnica para encontrar lo único que puede hacer.
-        // Los demás elementos se quedan como están: renombrarlos es
-        // trabajo de la fase 4, no de aquí.
         label: 'Eventos de seguridad',
         icon: ShieldAlert,
         badge: 'safety',
@@ -74,7 +84,10 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Sistema',
     items: [
       { to: '/admin/config', label: 'Configuración', icon: Settings },
-      { to: '/admin/logs', label: 'Logs', icon: ScrollText },
+      // «Logs» es la palabra de quien lee servidores. La propia pantalla
+      // se describe como una bitácora inmutable; ese es el nombre que
+      // entiende alguien que busca «qué se hizo y quién lo hizo».
+      { to: '/admin/logs', label: 'Bitácora', icon: ScrollText },
     ],
   },
 ]
@@ -132,6 +145,20 @@ export default function AdminSidebar() {
     if (item.badge === 'reports') return pendingReports
     if (item.badge === 'safety') return activeSafetyEvents
     return 0
+  }
+
+  /**
+   * Qué significa el número rojo. Decía «N pendientes» en los dos casos,
+   * y no son lo mismo: en eventos cuenta lo que nadie ha revisado
+   * todavía (sin importar cuándo ocurrió) y en reportes, los que siguen
+   * abiertos. Se dice completo para que el número no haya que
+   * interpretarlo, ni con el ratón ni con un lector de pantalla.
+   */
+  function getBadgeDescription(item: NavItem, count: number): string {
+    if (item.badge === 'safety') {
+      return count === 1 ? '1 evento sin revisar' : `${count} eventos sin revisar`
+    }
+    return count === 1 ? '1 reporte sin atender' : `${count} reportes sin atender`
   }
 
   function handleLogout() {
@@ -276,18 +303,23 @@ export default function AdminSidebar() {
                           }}
                         >
                           <Icon size={16} style={{ flexShrink: 0 }} />
-                          {/* `title` porque las etiquetas en español son
-                              más largas que las inglesas y, con la
-                              píldora de pendientes al lado, «Eventos de
-                              seguridad» roza el ancho de 220px: si el
-                              navegador la recorta, al menos se puede
-                              leer entera al pasar el ratón. */}
-                          <span className="flex-1 truncate" title={item.label}>
+                          {/* Las etiquetas en español no caben en una
+                              línea de 220 px: «Eventos de seguridad» se
+                              pasa justo cuando aparece la píldora de
+                              pendientes, es decir cuando más importa
+                              leerla. Antes se recortaba con puntos
+                              suspensivos y solo se veía entera al pasar
+                              el ratón — inservible en una tableta, y al
+                              revisor clínico ese es su único enlace. Se
+                              deja envolver a dos líneas: ocupa más alto,
+                              pero nunca miente sobre su nombre. */}
+                          <span className="flex-1" style={{ lineHeight: 1.25, minWidth: 0 }}>
                             {item.label}
                           </span>
                           {badgeCount > 0 && (
                             <span
-                              aria-label={`${badgeCount} pendientes`}
+                              aria-label={getBadgeDescription(item, badgeCount)}
+                              title={getBadgeDescription(item, badgeCount)}
                               style={{
                                 background:
                                   item.badge === 'safety' ? 'var(--danger-600)' : 'var(--warn-600)',
@@ -301,7 +333,12 @@ export default function AdminSidebar() {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                tabSize: 'tabular-nums',
+                                flexShrink: 0,
+                                // Era `tabSize: 'tabular-nums'`, que no es
+                                // una propiedad válida y por tanto no
+                                // hacía nada: los dígitos bailaban de
+                                // ancho al cambiar el número.
+                                fontVariantNumeric: 'tabular-nums',
                               }}
                             >
                               {badgeCount > 99 ? '99+' : badgeCount}
@@ -380,8 +417,9 @@ export default function AdminSidebar() {
                     a 10px con mayúsculas y letterspacing, y partirlo en
                     dos afea la píldora. De los dos datos, la versión es
                     trivia de desarrollo y el rol no: quien sobra es la
-                    versión. */}
-                {isClinicalReviewer ? ROLE_LABEL[role] : `${ROLE_LABEL_COMPACT[role]} · v1.0 MVP`}
+                    versión. Del resto se cae «MVP», que es jerga de
+                    proyecto y no significa nada para quien atiende. */}
+                {isClinicalReviewer ? ROLE_LABEL[role] : `${ROLE_LABEL_COMPACT[role]} · v1.0`}
               </p>
             </div>
           </div>

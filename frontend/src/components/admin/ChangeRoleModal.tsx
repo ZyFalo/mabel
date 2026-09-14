@@ -6,6 +6,7 @@ import { useToastStore } from '../../stores/toastStore'
 // no arrastra en tiempo de ejecución al panel que lo renderiza. No lo
 // conviertas en un import normal — ahí sí habría ciclo.
 import type { RawUserDetail } from './UserDetailDrawer'
+import { formatApiError } from '../../utils/apiError'
 
 /**
  * ChangeRoleModal — concede o retira `clinical_reviewer`.
@@ -110,19 +111,23 @@ export default function ChangeRoleModal({
       onChanged(res.data)
       onClose()
     } catch (err: unknown) {
-      const e = err as { response?: { status?: number; data?: { detail?: string } } }
-      const status = e?.response?.status
-      const detail = e?.response?.data?.detail
+      // El mensaje sigue dependiendo del código de estado —cada uno explica
+      // algo distinto y eso se conserva—, pero el texto del servidor pasa por
+      // `formatApiError`: el `detail` de un 422 es un array de objetos y
+      // meterlo en el `<div role="alert">` de abajo hace que React lance.
+      // Como no hay ErrorBoundary, lo que se cae no es el modal, es la
+      // aplicación entera.
+      const status = (err as { response?: { status?: number } })?.response?.status
       if (status === 404) {
-        setError(detail ?? 'La cuenta ya no existe. Actualiza el listado.')
+        setError(formatApiError(err, 'La cuenta ya no existe. Actualiza el listado.'))
       } else if (status === 403) {
         // Cubre los dos límites del backend: nadie cambia su propio rol y
         // las cuentas administrativas no se tocan desde el panel.
-        setError(detail ?? 'No es posible cambiar el rol de esta cuenta.')
+        setError(formatApiError(err, 'No es posible cambiar el rol de esta cuenta.'))
       } else if (status === 409) {
-        setError(detail ?? 'La cuenta está deshabilitada o ya tiene ese rol.')
+        setError(formatApiError(err, 'La cuenta está deshabilitada o ya tiene ese rol.'))
       } else {
-        setError(detail ?? 'No fue posible cambiar el rol. Inténtalo nuevamente.')
+        setError(formatApiError(err, 'No se pudo cambiar el rol. Inténtalo de nuevo.'))
       }
       setSubmitting(false)
     }

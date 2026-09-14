@@ -578,6 +578,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### GET /admin/reports/export.csv
 - **Query**: mismos filtros que `GET /admin/reports`.
 - **Response 200**: `text/csv` streaming (`Content-Disposition: attachment; filename="reports.csv"`).
+- **Entrega TODAS las filas (fix 2026-09-14, fase 4)**: `export_csv_rows` pedía **una** página de 100 (`page=1, page_size=100`) bajo un comentario que decía «fetch all matching rows». Ahora recorre páginas hasta agotar, con `page_size=100` (el techo que impone el repositorio).
 - **Audit log**: `action="export_data"`, `details={resource: "reports", filters: {...}}` emitido por el servicio antes del stream.
 - **Implementación**: `admin/reports_router.py:68`
 
@@ -624,6 +625,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Guard**: `require_admin` — **deliberadamente NO se abre al revisor clínico** (D-29). El CSV es el artefacto anonimizado para la tesis, con `user_id` reducido a un hash irreversible: a quien atiende a un estudiante ese hash no le sirve de nada, y la alternativa (un CSV con identidades reales) es justo el archivo que no quieres que salga del sistema — una vez descargado no hay control de acceso, ni bitácora, ni retención. La identidad se consulta en la ficha del evento, que sí deja rastro.
 - **Query**: mismos filtros.
 - **Response 200**: `text/csv` streaming.
+- **Entrega TODAS las filas (fix 2026-09-14, fase 4)**: igual que en reportes, pedía una sola página de 100 y se detenía ahí. Ahora pagina hasta agotar. Es el mismo defecto de integridad que las columnas rotadas de la fase 1 —un archivo que parece válido y no lo es— y pesa igual, porque estos CSV son la evidencia de cumplimiento del piloto.
 - **Audit log**: `action="export_data"`, `details={resource: "safety_events", filters: {...}}`.
 - **Implementación**: `backend/app/routers/admin/safety_events_router.py:111`
 
@@ -764,7 +766,8 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 > Append-only por diseño (no hay PATCH ni DELETE). Emails de actors enmascarados (D-04). CSV anonimiza IDs (D-08).
 
 #### GET /admin/logs
-- **Query**: `actor_id` (UUID), `actor_role` (`admin|student|system|clinical_reviewer`), `action` (str), `from`, `to` (dates), `page`, `page_size`.
+- **Query**: `actor_id` (**texto**, no UUID — ver abajo), `actor_role` (`admin|student|system|clinical_reviewer`), `action` (str), `from`, `to` (dates), `page`, `page_size`.
+- **`actor_id` acepta UUID o correo (2026-09-14, fase 4)**: el parámetro estaba tipado `uuid.UUID` mientras el campo del panel se anunciaba como «admin@umb o uuid», así que teclear una letra devolvía **422**. Ahora es `str | None` y `_resolve_actor_filter` lo traduce a una lista de ids: si el texto parsea como UUID se usa tal cual; si no, se buscan los usuarios cuyo `email` case por `ILIKE '%<texto>%'` (minúsculas). La resolución devuelve `None` cuando no hay filtro y una lista **posiblemente vacía** cuando sí lo hay — esa distinción es el fix: una búsqueda sin coincidencias filtra por `actor_id IN ()` y devuelve **cero** filas, no la bitácora entera.
 - **Nota (D-29)**: `clinical_reviewer` se añadió al `Literal` del filtro junto con la migración 014. Sin él, el filtro devolvía **422** justo en la consulta que responde «quién consultó la identidad de qué estudiante» — un rol cuyas filas existen en BD y no se pueden consultar desde el panel.
 - **Response 200** (`PaginatedResponse[AuditLogItem]`):
   ```json
@@ -774,10 +777,11 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Implementación**: `admin/audit_logs_router.py:87`
 
 #### GET /admin/logs/export.csv
-- **Query**: mismos filtros.
+- **Query**: mismos filtros, `actor_id` incluido (mismo contrato texto/UUID de arriba). El filtro por actor se resuelve **una sola vez**, antes de abrir el stream: dentro del bucle repetiría la consulta por página y un cambio de datos a media exportación daría páginas con criterios distintos.
 - **Response 200**: `text/csv` streaming (`filename="audit_logs.csv"`). Columnas: `id, actor_id_hash, actor_role, action, target_type, target_id_hash, created_at, ip`. IDs hash = `sha256(value)[:16]`.
+- **Entrega TODAS las filas (fix 2026-09-14, fase 4)**: el bucle pedía páginas de `page_size=200` mientras `AuditLogRepository.list_with_filters` recorta a `min(page_size, 100)`, así que la condición de corte `len(items) < page_size` se cumplía (`100 < 200`) y rompía tras la **primera** página. El CSV traía los 100 registros más recientes y nada más, sin aviso. `page_size` pasa a `100` (el techo real del repositorio) y el bucle recorre hasta agotar. Verificado en el QA: la bitácora pasó de 100 a 570 filas.
 - **Audit log**: `action="export_data"`, `target_type="audit_logs"`, `details={resource: "logs", filters: {...}}` emitido ANTES del stream.
-- **Implementación**: `admin/audit_logs_router.py:134`
+- **Implementación**: `admin/audit_logs_router.py:172`
 
 ---
 

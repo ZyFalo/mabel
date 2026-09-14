@@ -6,9 +6,16 @@ import Pagination from '../../components/admin/Pagination'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import StudentFilePanel from '../../components/admin/StudentFilePanel'
 import { useToastStore } from '../../stores/toastStore'
-import { SEVERITY_LABELS, severityLong } from '../../utils/severity'
+import {
+  SEVERITY_DESCRIPTIONS,
+  SEVERITY_LABELS,
+  type SeverityLevel,
+  severityLong,
+} from '../../utils/severity'
 import { ROLE_LABEL } from '../../constants/roles'
+import { EVENT_TYPE_LABEL, formatEventType } from '../../constants/eventTypes'
 import { useAuthStore } from '../../stores/authStore'
+import { formatApiError } from '../../utils/apiError'
 
 type EventStatus = 'active' | 'reviewed' | 'resolved'
 type StatusFilter = 'todos' | EventStatus
@@ -90,6 +97,39 @@ const STATUS_LABELS: Record<string, string> = {
   active: 'Activo',
   reviewed: 'Revisado',
   resolved: 'Resuelto',
+}
+
+/**
+ * Nombres legibles de las claves del detalle técnico.
+ *
+ * Solo gobiernan la tira de resumen de la línea de tiempo, que es lo que se
+ * lee de un vistazo; el bloque JSON de la ficha se deja literal a propósito
+ * (ver `ExpandedDetail`). Una clave que no esté aquí se muestra tal cual:
+ * inventarle un nombre bonito a un campo que no conocemos sería peor que
+ * enseñar el identificador.
+ */
+const PAYLOAD_KEY_LABEL: Record<string, string> = {
+  keywords: 'Palabras que activaron la alerta',
+  severity: 'Nivel',
+  filter: 'Momento',
+  report_id: 'Código del reporte',
+  // Las dos del evento `redirect_shown`, que se quedaron fuera y seguían
+  // saliendo en crudo («trigger: auto · lines_shown: …») justo en la fila
+  // que cuenta si la persona llegó a ver las líneas de crisis.
+  trigger: 'Cómo se abrió',
+  lines_shown: 'Líneas que se le mostraron',
+}
+
+/** `payload.trigger` dice si el panel de ayuda lo abrió la persona o el sistema. */
+const PAYLOAD_TRIGGER_LABEL: Record<string, string> = {
+  manual: 'lo pidió el estudiante',
+  auto: 'se abrió solo al detectar riesgo',
+}
+
+/** `payload.filter` dice en qué punto del turno saltó el guardrail. */
+const PAYLOAD_FILTER_LABEL: Record<string, string> = {
+  pre: 'en el mensaje del estudiante',
+  post: 'en la respuesta de Mabel',
 }
 
 const STATUS_CHIP_STYLES: Record<string, React.CSSProperties> = {
@@ -291,6 +331,9 @@ function SeverityBadge({ severity }: { severity: number | null }) {
 }
 
 function EventTypeChip({ eventType }: { eventType: string }) {
+  // Sin monoespaciada: dejó de ser un identificador y pasó a ser una frase.
+  // La tipografía de código anunciaba «esto es un dato del sistema», que era
+  // justo la lectura que había que quitar.
   return (
     <span
       className="inline-flex items-center"
@@ -302,13 +345,93 @@ function EventTypeChip({ eventType }: { eventType: string }) {
         border: '1px solid var(--ink-200)',
         background: 'var(--ink-50)',
         color: 'var(--ink-700)',
-        fontFamily: 'ui-monospace, SFMono-Regular, monospace',
         letterSpacing: '0.01em',
         whiteSpace: 'nowrap',
       }}
     >
-      {eventType}
+      {formatEventType(eventType)}
     </span>
+  )
+}
+
+const SEVERITY_LEVELS: SeverityLevel[] = [1, 2, 3, 4, 5]
+
+/**
+ * Leyenda de la escala de severidad, a la vista.
+ *
+ * Hasta ahora la escala 1-5 solo se explicaba en el `title` de cada
+ * distintivo: había que saber que ahí había algo y dejar el cursor quieto
+ * encima. Quien llega nueva a esta pantalla ve números de colores y no tiene
+ * forma de saber si 4 es mucho o poco — y es la columna con la que decide a
+ * quién atiende primero.
+ *
+ * Va plegada y en la misma línea que el selector de vista para no empujar la
+ * cola hacia abajo: la fila de distintivos se ve siempre y las definiciones
+ * operativas se despliegan cuando hacen falta.
+ */
+function SeverityLegend() {
+  return (
+    <details
+      style={{
+        fontFamily: 'var(--font-sans)',
+        border: '1px solid var(--ink-200)',
+        borderRadius: 10,
+        background: '#fff',
+        padding: '6px 12px',
+      }}
+    >
+      <summary
+        style={{
+          cursor: 'pointer',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          flexWrap: 'wrap',
+          fontSize: 12,
+          color: 'var(--ink-600)',
+          listStyle: 'none',
+        }}
+      >
+        <span style={{ fontWeight: 600, color: 'var(--ink-700)' }}>Escala de severidad</span>
+        {SEVERITY_LEVELS.map((n) => (
+          <span key={n} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <SeverityBadge severity={n} />
+            <span style={{ fontSize: 11.5 }}>{SEVERITY_LABELS[n]}</span>
+          </span>
+        ))}
+        <span style={{ fontSize: 11.5, color: 'var(--ink-500)', textDecoration: 'underline' }}>
+          Qué significa cada nivel
+        </span>
+      </summary>
+      <ul
+        style={{
+          listStyle: 'none',
+          margin: '10px 0 4px',
+          padding: 0,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+        }}
+      >
+        {SEVERITY_LEVELS.map((n) => (
+          <li key={n} style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: 12 }}>
+            <span style={{ flexShrink: 0 }}>
+              <SeverityBadge severity={n} />
+            </span>
+            <span style={{ color: 'var(--ink-700)' }}>
+              <strong style={{ color: 'var(--ink-900)' }}>{SEVERITY_LABELS[n]}.</strong>{' '}
+              {SEVERITY_DESCRIPTIONS[n]}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p style={{ margin: '0 0 4px', fontSize: 11.5, color: 'var(--ink-500)', lineHeight: 1.5 }}>
+        El nivel lo calcula el sistema a partir de las palabras que encuentra en la conversación. No
+        es un diagnóstico: es una señal para decidir a quién mirar primero. Los eventos que no
+        analizan contenido —como mostrar las líneas de ayuda— no tienen nivel y aparecen con un
+        guion.
+      </p>
+    </details>
   )
 }
 
@@ -539,17 +662,24 @@ function ActionsForm({ current, eventId, onSuccess }: ActionFormProps) {
       })
       addToast({
         type: 'success',
-        message: `Evento actualizado a "${STATUS_LABELS[selectedTarget] ?? selectedTarget}".`,
+        message: `Evento marcado como «${STATUS_LABELS[selectedTarget] ?? selectedTarget}».`,
       })
       onSuccess(res.data ?? null)
     } catch (err: unknown) {
-      const e = err as { response?: { status?: number; data?: { detail?: string } } }
-      const detail =
-        e?.response?.data?.detail ??
-        (e?.response?.status === 409
-          ? 'Transición de estado no permitida.'
-          : 'No se pudo actualizar el evento de seguridad.')
-      addToast({ type: 'error', message: detail })
+      // `formatApiError` en vez de leer `detail` a pelo: en un 422 ese campo
+      // es un ARRAY de objetos y meterlo en un nodo de texto de React tumba
+      // la página entera. El mensaje por defecto sigue dependiendo del código
+      // de estado, que es lo que aquí aporta información.
+      const status = (err as { response?: { status?: number } })?.response?.status
+      addToast({
+        type: 'error',
+        message: formatApiError(
+          err,
+          status === 409
+            ? 'Ese cambio ya no se puede hacer: es probable que otra persona haya actualizado el evento. Recarga la página para ver cómo está ahora.'
+            : 'No se pudo guardar el cambio en el evento. Inténtalo de nuevo.',
+        ),
+      })
     } finally {
       setSubmitting(false)
     }
@@ -557,8 +687,10 @@ function ActionsForm({ current, eventId, onSuccess }: ActionFormProps) {
 
   if (allowed.length === 0) {
     return (
-      <div style={{ fontSize: 12, color: 'var(--ink-400)', fontStyle: 'italic' }}>
-        Sin transiciones disponibles para este estado.
+      <div style={{ fontSize: 12, color: 'var(--ink-500)', fontStyle: 'italic' }}>
+        {current === 'resolved'
+          ? 'Este evento ya está resuelto. No queda nada por hacer aquí.'
+          : 'Este evento no admite cambios de estado.'}
       </div>
     )
   }
@@ -658,25 +790,27 @@ function ExpandedDetail({
           quién le está pasando. */}
       <StudentIdentityBlock student={row.student} onOpenStudentFile={onOpenStudentFile} />
 
-      {/* Metadata strip */}
+      {/* Metadata strip. Los códigos siguen en monoespaciada porque son
+          códigos —se copian y se pegan en un correo de soporte—, pero el tipo
+          de evento ya no: eso es una frase. */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[12px]">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Evento ID
+            Código del evento
           </p>
           <p className="font-mono text-text-primary/80">{row.id.slice(0, 8)}</p>
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Sesión
+            Código de la conversación
           </p>
           <p className="font-mono text-text-primary/80">{row.session_id_truncated ?? '—'}</p>
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Tipo
+            Tipo de evento
           </p>
-          <p className="font-mono text-text-primary/80">{row.event_type}</p>
+          <p className="text-text-primary/80">{formatEventType(row.event_type)}</p>
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
@@ -686,10 +820,20 @@ function ExpandedDetail({
         </div>
       </div>
 
-      {/* Payload */}
+      {/* Detalle técnico. Se llamaba «Payload (sanitizado)», que a una
+          psicóloga de bienestar no le dice absolutamente nada — y lo que hay
+          debajo tampoco se explica solo. El bloque se deja literal a
+          propósito: es el registro exacto, el que se copia tal cual si hay que
+          reportar un fallo. La versión en palabras vive en la tira de resumen
+          de la línea de tiempo (`SanitizedPayloadInline`). */}
       <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-2">
-          Payload (sanitizado)
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-1">
+          Detalle técnico del evento
+        </p>
+        <p className="text-[11.5px] text-text-primary/60 leading-relaxed mb-2">
+          Lo que el sistema anotó en el momento de detectar el evento, tal cual quedó guardado.
+          Sirve para revisar o reportar un fallo; no hace falta entenderlo para atender el caso. No
+          contiene lo que escribió la persona.
         </p>
         <pre className="bg-[#0F303A] text-[#E0F2F1] text-[12px] leading-relaxed rounded-md px-4 py-3 overflow-auto max-h-[320px] font-mono whitespace-pre">
           {prettyJson}
@@ -1163,25 +1307,57 @@ function SessionGroupCard({
 }
 
 /**
- * One-line summary of a sanitized payload — just the keys, no JSON noise.
- * Used inside the session timeline rows for quick scan.
+ * Valor de una clave del detalle, en palabras.
+ *
+ * `JSON.stringify` dejaba en pantalla cosas como `["no puedo mas","solo"]` y
+ * `"pre"`: comillas, corchetes y un identificador que solo significa algo si
+ * sabes cómo funciona el filtro por dentro.
+ */
+function formatPayloadValue(key: string, value: unknown): string {
+  if (key === 'filter' && typeof value === 'string') {
+    return PAYLOAD_FILTER_LABEL[value] ?? value
+  }
+  if (key === 'trigger' && typeof value === 'string') {
+    return PAYLOAD_TRIGGER_LABEL[value] ?? value
+  }
+  if (key === 'severity' && typeof value === 'number') {
+    const label = SEVERITY_LABELS[value as SeverityLevel]
+    return label ? `${value} (${label.toLowerCase()})` : String(value)
+  }
+  if (Array.isArray(value)) return value.map((v) => String(v)).join(', ')
+  if (value == null) return '—'
+  if (typeof value === 'string') return value
+  return JSON.stringify(value)
+}
+
+/**
+ * Resumen en una línea del detalle del evento, para la línea de tiempo.
+ *
+ * Es la superficie más leída del módulo —la vista por sesión es la que se abre
+ * por defecto— y hasta ahora enseñaba las claves crudas del backend
+ * (`keywords`, `severity`, `filter`) en tipografía de código. Aquí se traduce;
+ * el JSON literal se conserva en la ficha del evento, que es donde tiene
+ * sentido mirarlo.
+ *
+ * Las claves redactadas se omiten: su valor siempre es `[REDACTADO]`, así que
+ * la única información que aportaban era invitar a preguntar por lo que hay
+ * detrás. El aviso de privacidad del pie ya dice, en una frase, que el
+ * contenido del mensaje no se muestra a nadie.
  */
 function SanitizedPayloadInline({ payload }: { payload: Record<string, unknown> }) {
   const sanitized = sanitizePayload(payload)
-  if (
-    sanitized == null ||
-    typeof sanitized !== 'object' ||
-    Object.keys(sanitized as Record<string, unknown>).length === 0
-  ) {
-    return null
-  }
-  const entries = Object.entries(sanitized as Record<string, unknown>)
+  if (sanitized == null || typeof sanitized !== 'object') return null
+
+  const entries = Object.entries(sanitized as Record<string, unknown>).filter(
+    ([, v]) => v !== '[REDACTADO]',
+  )
+  if (entries.length === 0) return null
+
   return (
     <div
       style={{
         fontSize: 11.5,
         color: 'var(--ink-600)',
-        fontFamily: 'var(--font-mono, monospace)',
         background: 'var(--ink-50)',
         border: '1px solid var(--ink-100)',
         borderRadius: 6,
@@ -1193,7 +1369,10 @@ function SanitizedPayloadInline({ payload }: { payload: Record<string, unknown> 
       {entries.map(([k, v], i) => (
         <span key={k}>
           {i > 0 && <span style={{ color: 'var(--ink-300)' }}> · </span>}
-          <span style={{ color: 'var(--ink-700)', fontWeight: 600 }}>{k}</span>: {JSON.stringify(v)}
+          <span style={{ color: 'var(--ink-700)', fontWeight: 600 }}>
+            {PAYLOAD_KEY_LABEL[k] ?? k}
+          </span>
+          : {formatPayloadValue(k, v)}
         </span>
       ))}
     </div>
@@ -1252,10 +1431,11 @@ export default function SafetyEvents() {
       })
       setData(res.data)
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } } }
-      setErrorMsg(
-        e?.response?.data?.detail ?? 'No se pudo cargar el listado de eventos de seguridad.',
-      )
+      // Este mensaje se pinta como texto dentro de un `<span>`: si llegara el
+      // array de un 422 sin pasar por `formatApiError`, React no lo
+      // renderizaría, lanzaría, y al no haber ErrorBoundary la pantalla
+      // entera se quedaría en blanco.
+      setErrorMsg(formatApiError(err, 'No se pudo cargar la lista de eventos de seguridad.'))
       setData(null)
     } finally {
       setLoading(false)
@@ -1425,8 +1605,11 @@ export default function SafetyEvents() {
               lineHeight: 1.15,
             }}
           >
-            Safety events
+            Eventos de seguridad
           </h1>
+          {/* Decía «Safety events» y, debajo, «el sistema de guardrails»: dos
+              términos del equipo de desarrollo en las dos primeras líneas de
+              una pantalla que usa personal de bienestar. */}
           <p
             style={{
               fontSize: 13.5,
@@ -1435,7 +1618,8 @@ export default function SafetyEvents() {
               marginBottom: 0,
             }}
           >
-            Eventos generados por el sistema de guardrails y detección de riesgo.
+            Señales de riesgo que Mabel detectó en las conversaciones, y respuestas que los
+            estudiantes reportaron.
           </p>
         </div>
         {/* La exportación es solo del administrador técnico: el CSV es el
@@ -1462,24 +1646,34 @@ export default function SafetyEvents() {
         }
         onReset={activeFilterCount > 0 ? handleResetFilters : undefined}
       >
-        <div className="flex flex-col gap-1 min-w-[220px] flex-1">
+        {/* Era un campo de texto libre con el marcador «risk_detected,
+            redirect_shown, ...»: para filtrar había que teclear de memoria el
+            identificador exacto del backend, y una letra de más devolvía cero
+            resultados sin decir por qué. Como el backend compara el valor
+            literal, las opciones mandan el identificador y muestran la frase. */}
+        <div className="flex flex-col gap-1 min-w-[240px] flex-1">
           <label
             htmlFor="filter-event-type"
             className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
           >
-            Tipo evento
+            Tipo de evento
           </label>
-          <input
+          <select
             id="filter-event-type"
-            type="text"
             value={filters.event_type}
             onChange={(e) => updateFilter('event_type', e.target.value)}
-            placeholder="risk_detected, redirect_shown, ..."
-            className="border border-gray-300 rounded-md px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
+            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+          >
+            <option value="">Todos</option>
+            {Object.entries(EVENT_TYPE_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="flex flex-col gap-1 min-w-[130px]">
+        <div className="flex flex-col gap-1 min-w-[150px]">
           <label
             htmlFor="filter-severity"
             className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
@@ -1591,54 +1785,62 @@ export default function SafetyEvents() {
         </div>
       )}
 
-      {/* View-mode toggle: triage-friendly session view vs forensic event list */}
+      {/* View-mode toggle + leyenda de severidad, en la misma fila: la
+          leyenda tenía que verse al usar la página, pero sin empujar la cola
+          hacia abajo. */}
       <div
-        role="tablist"
-        aria-label="Vista"
-        style={{
-          display: 'inline-flex',
-          padding: 4,
-          gap: 4,
-          background: 'var(--ink-100)',
-          borderRadius: 10,
-          marginBottom: 16,
-        }}
+        className="flex items-center flex-wrap"
+        style={{ gap: 12, marginBottom: 16, justifyContent: 'space-between' }}
       >
-        {(
-          [
-            { id: 'sessions', label: 'Por sesión' },
-            { id: 'events', label: 'Lista de eventos' },
-          ] as { id: ViewMode; label: string }[]
-        ).map((opt) => {
-          const active = viewMode === opt.id
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => {
-                setViewMode(opt.id)
-                setPage(1)
-              }}
-              style={{
-                padding: '6px 14px',
-                background: active ? '#fff' : 'transparent',
-                color: active ? 'var(--ink-900)' : 'var(--ink-600)',
-                border: 'none',
-                borderRadius: 7,
-                fontSize: 13,
-                fontWeight: active ? 700 : 500,
-                fontFamily: 'var(--font-sans)',
-                cursor: 'pointer',
-                boxShadow: active ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                transition: 'background var(--dur-fast) var(--ease-out)',
-              }}
-            >
-              {opt.label}
-            </button>
-          )
-        })}
+        <div
+          role="tablist"
+          aria-label="Vista"
+          style={{
+            display: 'inline-flex',
+            padding: 4,
+            gap: 4,
+            background: 'var(--ink-100)',
+            borderRadius: 10,
+          }}
+        >
+          {(
+            [
+              { id: 'sessions', label: 'Por sesión' },
+              { id: 'events', label: 'Lista de eventos' },
+            ] as { id: ViewMode; label: string }[]
+          ).map((opt) => {
+            const active = viewMode === opt.id
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setViewMode(opt.id)
+                  setPage(1)
+                }}
+                style={{
+                  padding: '6px 14px',
+                  background: active ? '#fff' : 'transparent',
+                  color: active ? 'var(--ink-900)' : 'var(--ink-600)',
+                  border: 'none',
+                  borderRadius: 7,
+                  fontSize: 13,
+                  fontWeight: active ? 700 : 500,
+                  fontFamily: 'var(--font-sans)',
+                  cursor: 'pointer',
+                  boxShadow: active ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                  transition: 'background var(--dur-fast) var(--ease-out)',
+                }}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <SeverityLegend />
       </div>
 
       {viewMode === 'sessions' ? (
@@ -1655,20 +1857,62 @@ export default function SafetyEvents() {
               Cargando…
             </div>
           ) : sessionGroups.length === 0 ? (
+            /* Un «no hay datos» seco deja a quien mira sin saber si el módulo
+               está roto, si aún no ha pasado nada o si son sus propios filtros
+               los que esconden la cola. Aquí se dice cuál de las tres. */
             <div
               style={{
-                padding: 32,
+                padding: '32px 24px',
                 textAlign: 'center',
-                color: 'var(--ink-500)',
+                color: 'var(--ink-600)',
                 fontSize: 13.5,
+                lineHeight: 1.6,
                 background: '#fff',
                 border: '1px solid var(--ink-200)',
                 borderRadius: 12,
               }}
             >
-              {activeFilterCount > 0
-                ? 'No se encontraron sesiones con eventos según los filtros aplicados.'
-                : 'No hay sesiones con eventos de seguridad registrados todavía.'}
+              {activeFilterCount > 0 ? (
+                <>
+                  <p style={{ margin: 0, fontWeight: 700, color: 'var(--ink-900)' }}>
+                    No hay eventos que coincidan con los filtros
+                  </p>
+                  <p style={{ margin: '6px auto 0', maxWidth: 520 }}>
+                    En el periodo y con los criterios que elegiste no se registró ninguna señal de
+                    riesgo. Puede que de verdad no haya ocurrido nada, o que los filtros estén
+                    dejando fuera lo que buscas.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    style={{
+                      marginTop: 14,
+                      padding: '7px 14px',
+                      borderRadius: 9999,
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      color: 'var(--mabel-700)',
+                      background: 'var(--mabel-50)',
+                      border: '1px solid var(--mabel-200)',
+                      cursor: 'pointer',
+                      fontFamily: 'var(--font-sans)',
+                    }}
+                  >
+                    Quitar los filtros y ver todo
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p style={{ margin: 0, fontWeight: 700, color: 'var(--ink-900)' }}>
+                    Ninguna señal de riesgo por ahora
+                  </p>
+                  <p style={{ margin: '6px auto 0', maxWidth: 520 }}>
+                    Mabel no ha detectado nada preocupante en las conversaciones y ningún estudiante
+                    ha reportado una respuesta. Si aparece algo, lo verás aquí: lo pendiente de
+                    revisar sale primero.
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -1690,10 +1934,10 @@ export default function SafetyEvents() {
               fontStyle: 'italic',
             }}
           >
-            Las sesiones se ordenan como una cola de atención: primero las que tienen eventos sin
-            revisar, después las más graves y por último las más recientes. Se agrupan hasta{' '}
-            {effectivePageSize} eventos. Para revisar evento por evento, cambia a la vista "Lista de
-            eventos".
+            Las conversaciones se ordenan como una cola de atención: primero las que tienen eventos
+            sin revisar, después las más graves y por último las más recientes. Se agrupan hasta{' '}
+            {effectivePageSize} eventos. Para revisarlos uno a uno, cambia a la vista «Lista de
+            eventos».
           </p>
           {/* El aviso de privacidad solo existía en la ficha del evento, que
               vive en la otra vista: quien trabaja aquí —la vista por defecto—
@@ -1733,10 +1977,14 @@ export default function SafetyEvents() {
                 onOpenStudentFile={setStudentFileId}
               />
             )}
+            // `DataTable` solo acepta texto aquí, así que el botón para
+            // quitar los filtros vive únicamente en la vista por sesión —que
+            // es la que se abre por defecto—; aquí se nombra la barra de
+            // filtros, que está a la vista justo arriba.
             emptyMessage={
               activeFilterCount > 0
-                ? 'No se encontraron eventos con los filtros aplicados.'
-                : 'No hay eventos de seguridad registrados todavía.'
+                ? 'Ningún evento coincide con los filtros. Puede que en ese periodo no se detectara nada, o que los filtros de arriba estén dejando fuera lo que buscas.'
+                : 'Mabel no ha detectado ninguna señal de riesgo y ningún estudiante ha reportado una respuesta. Si aparece algo, se listará aquí.'
             }
           />
 

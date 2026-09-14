@@ -2,7 +2,7 @@
 
 > Documentación operativa y técnica del panel admin. Crece a medida que validamos cada sección contra la base de datos y se documentan decisiones, fixes y reglas de negocio.
 
-**Última actualización:** 2026-09-14 (fase 3 de la reforma: rol de revisión clínica — §4.bis; identidad en Safety events; confirmación al apagar los guardrails)
+**Última actualización:** 2026-09-14 (fase 4 de la reforma: pulido para quien no es técnico — etiquetas en español, cifras que dejan de contradecirse, estados vacíos que dicen su causa, exportaciones completas)
 **Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13).
 
 ---
@@ -11,7 +11,7 @@
 
 - [1. Contexto](#1-contexto)
 - [2. Acceso y navegación](#2-acceso-y-navegación)
-- [3. Sección: Dashboard](#3-sección-dashboard) — pendiente
+- [3. Sección: Dashboard](#3-sección-dashboard--en-pantalla-resumen) — pendiente
 - [4. Sección: Safety events](#4-sección-safety-events) ✅
 - [4.bis Rol de revisión clínica](#4bis-rol-de-revisión-clínica-clinical_reviewer) ✅
 - [5. Sección: Reportes](#5-sección-reportes) — pendiente
@@ -19,7 +19,7 @@
 - [7. Sección: Calificación empatía](#7-sección-calificación-empatía--retirada-2026-09-13) — **retirada**
 - [8. Sección: Usuarios](#8-sección-usuarios) — pendiente
 - [9. Sección: Configuración](#9-sección-configuración) — pendiente
-- [10. Sección: Logs](#10-sección-logs) — pendiente
+- [10. Sección: Logs](#10-sección-logs-auditoría--en-pantalla-bitácora) — pendiente
 - [11. Componentes transversales](#11-componentes-transversales)
 - [12. Reglas de negocio cruzadas](#12-reglas-de-negocio-cruzadas)
 
@@ -47,13 +47,17 @@
 
 ## 2. Acceso y navegación
 
-**Layout**: sidebar fijo de 220px con secciones agrupadas:
+**Layout**: sidebar fijo de 220px con secciones agrupadas (etiquetas revisadas en la fase 4, 2026-09-14):
 
-- **Operación**: Dashboard, Safety events, Reportes
+- **Atención diaria**: Resumen, Eventos de seguridad, Reportes
 - **Datos**: Métricas, Usuarios
-- **Sistema**: Configuración, Logs
+- **Sistema**: Configuración, Bitácora
 
-**Header**: badge `Panel administrativo / Sección actual` (left) + chip de usuario admin con menú salir (right).
+Los dos nombres en inglés que quedaban se tradujeron: **«Dashboard» → «Resumen»** (era la única palabra en inglés que veía alguien al entrar, y nombraba un formato, no un contenido) y **«Logs» → «Bitácora»** (la propia pantalla se describe como bitácora inmutable). El grupo «Operación» pasa a «Atención diaria»: describía el panel desde el lado de quien lo construyó, no desde el criterio que agrupa esas tres pantallas para quien atiende. Las etiquetas del menú **se envuelven a dos líneas** en vez de truncarse — «Eventos de seguridad» se pasa de los 220 px justo cuando aparece la píldora de pendientes, es decir cuando más importa leerla, y el tooltip no sirve en tableta.
+
+**Header**: badge `Panel administrativo / Sección actual` (left) + chip de usuario con su rol real y menú salir (right). Desde la fase 4 la miga de pan resuelve sus textos **contra el mismo `SECTION_LABELS`** que alimenta el menú en vez de repetirlos: las dos listas ya habían divergido y el síntoma era una miga con un nombre que no existía en el menú.
+
+**Píldoras de pendientes**: el `aria-label`/`title` dice qué cuenta cada número («3 eventos sin revisar», «1 reporte sin atender») en vez del «N pendientes» genérico que llevaban las dos, que no son lo mismo.
 
 **Badges del sidebar**:
 - **Safety events** → muestra `safety_events_active` (eventos `status='active'`). Refresca cada 60 s vía `useAdminStore.fetchOnce` / polling.
@@ -65,7 +69,7 @@
 
 ---
 
-## 3. Sección: Dashboard
+## 3. Sección: Dashboard — en pantalla, «Resumen»
 
 > Documentación parcial — KPIs y charts cubiertos. Falta validación detallada de cada cifra contra BD.
 
@@ -73,35 +77,43 @@
 **Endpoint principal:** `GET /api/v1/admin/dashboard`
 **Servicio:** `AdminMetricsService.dashboard_kpis(cohort=None)`
 
-### 3.1 KPIs (cards superiores, fila de 7)
+### 3.1 Indicadores (cards superiores, rejilla de hasta 4 columnas)
 
-Cada card tiene tooltip `InfoHint` con la definición operativa.
+Cada card tiene tooltip `InfoHint` con la definición operativa, reescrita en la fase 4 para quien no conoce el modelo de datos (sin nombres de tabla, sin `event_type` crudos).
 
-| KPI | Qué significa | Fuente | Threshold / acción |
+**La rejilla baja de 7 a 4 columnas** (`grid-cols-2 md:grid-cols-3 lg:grid-cols-4`, antes `xl:grid-cols-7`). A ~190 px por tarjeta los rótulos en español no caben, y `MetricCard` los truncaba: se leían cosas como «EVENTOS SIN R…» y, en la primera tarjeta —donde la insignia de tendencia roba sitio—, una sola letra: «U». Se quitó el `truncate` y las tarjetas de una fila se estiran a la más alta.
+
+| Indicador (rótulo en pantalla) | Qué significa | Fuente | Threshold / acción |
 |---|---|---|---|
-| **Total usuarios** | Total acumulado de usuarios con cuenta. Incluye estudiantes y admins. No descuenta eliminados (hard DELETE). | `COUNT(users)` | Badge `+N esta semana` si `users_new_this_week > 0` |
-| **Sesiones hoy** | Sesiones iniciadas desde las 00:00 zona local del servidor. | `COUNT(sessions WHERE DATE(started_at)=CURRENT_DATE)` | — |
-| **Safety events 24h** | Total de eventos de seguridad (risk_detected, redirect_shown, user_report) en las últimas 24 horas. Indicador rápido de carga de triaje. | `COUNT(safety_events WHERE created_at >= NOW()-24h)` | Verde si 0, rojo si >0. Click → `/admin/safety-events` |
-| **Reportes pendientes** | Reportes en estado `open` que aún no han sido triados. Marca la cola operativa del moderador. | `COUNT(message_reports WHERE status='open')` | Verde si 0, rojo si >0. Click → `/admin/reports` |
-| **Latencia promedio** | Media simple de `latency_ms` para todas las respuestas del asistente. Para detalle por percentiles ver Métricas → Técnicas. | `AVG(latency_ms)` para `role='assistant'` | Verde si ≤20s, naranja si 20-30s, rojo si >30s |
-| **SUS promedio** | System Usability Scale agregada del piloto. Vacío hasta que se ingesten respuestas. | `AVG(survey_responses.score WHERE instrument='sus')` | Verde si ≥70 |
-| **Calificación promedio** | Media de los corazones (1-5) que los estudiantes dieron a sus conversaciones en los últimos 30 días. Indicador de satisfacción directo. | `AVG(session_ratings.rating)` últimos 30 días | Hint con el conteo de corazones del período |
+| **Usuarios registrados** | Cuentas con acceso: estudiantes y personal del panel. Las eliminadas desaparecen de la cuenta porque el borrado es real (hard DELETE). | `COUNT(users)` | Badge `+N esta semana` si `users_new_this_week > 0` |
+| **Sesiones hoy** | Conversaciones abiertas desde la medianoche de hoy, hora de Bogotá. Una misma persona puede abrir varias. | `COUNT(sessions WHERE DATE(started_at)=CURRENT_DATE)` | — |
+| **Eventos sin revisar** | Señales de riesgo que nadie ha marcado como revisadas, **ocurrieran cuando ocurrieran**. Es la misma cifra que la píldora roja del menú lateral. El dato de las últimas 24 h pasa al hint secundario. | `safety_events_active` = `COUNT(safety_events WHERE status='active')` | Verde si 0, rojo si >0. Click → `/admin/safety-events`. Si el servidor no manda la cifra, hint explícito («El servidor no envió esta cifra») en vez de un guion que se lee como cero |
+| **Reportes sin atender** | Mensajes de Mabel que un estudiante marcó como problemáticos y que nadie ha revisado. | `COUNT(message_reports WHERE status='open')` | Verde si 0, rojo si >0. Click → `/admin/reports` |
+| **Tiempo de respuesta** | Cuánto tarda Mabel de media en responder. Detalle por percentiles en Métricas → Técnicas. | `AVG(latency_ms)` para `role='assistant'` | Verde si ≤20s, naranja si 20-30s, rojo si >30s. Sin datos: «Aún no hay respuestas medidas» |
+| **Usabilidad (SUS)** | Puntaje de la encuesta SUS, de 0 a 100. Vacío mientras no se carguen las respuestas del piloto, que hoy se recogen fuera de la plataforma. | `AVG(survey_responses.score WHERE instrument='sus')` | Verde si ≥70. Sin datos: «Faltan las encuestas del piloto» |
+| **Satisfacción** | Media de los corazones (1-5) de los últimos 30 días. Calificar es voluntario: con pocas calificaciones la media se mueve mucho. | `AVG(session_ratings.rating)` últimos 30 días | Hint con el conteo de calificaciones del período |
+
+**Por qué «Eventos sin revisar» y no «Safety events 24h»** (fase 4): la tarjeta mostraba los eventos de las últimas 24 h mientras la píldora del menú lateral mostraba los pendientes — dos cifras distintas, sin explicación, para lo que quien mira lee como la misma cosa. De las dos, la accionable es la pendiente: un evento del martes que sigue sin revisar es **más** urgente, no menos, y desaparecía del resumen al cumplir un día. `safety_events_active` ya venía en la respuesta de `dashboard_kpis` (`metrics_service.py:517`); el frontend simplemente no lo leía.
 
 ### 3.2 Gráficas (grid 2×2)
+
+Títulos y tooltips reescritos en la fase 4; el título entre paréntesis es el que tenían antes.
 
 | Gráfica | Qué significa | Datos | Wrapper |
 |---|---|---|---|
 | **Sesiones por día** (30d) | Tendencia de uso. Detecta caídas o picos inusuales día a día. | `sessions_per_day` | `LineChartWrapper` rojo |
-| **Distribución de ánimo** (30d) | Histograma de mood en buckets `Bajo (0-3)`, `Medio (4-6)`, `Alto (7-10)`. Muestra si predomina malestar o bienestar agregado. | Buckets de `checkin_payload.mood` | `BarChartWrapper` rojo |
-| **Latencia por día** (30d) | Tendencia operativa. La línea roja punteada marca el umbral 20 s; cruces sostenidos indican degradación del LLM o backend. | `AVG(latency_ms)` por día | `MetricLineWithReference` con umbral 20s |
-| **Activaciones de guardrails** (14d) | Conteo diario de `risk_detected`. Picos sostenidos pueden indicar palabras clave demasiado amplias o cohorte en período de mayor estrés. | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
+| **Cómo se sienten** (30d) — antes «Distribución de ánimo» | Respuestas del check-in agrupadas en las 5 caritas (`Muy mal · Mal · Neutral · Bien · Excelente`). Las respuestas antiguas de la escala 0-10 se pliegan a la carita más cercana (`0-3` → Mal, `4-6` → Neutral, `7-10` → Bien). | Buckets de `checkin_payload.mood` | `BarChartWrapper` rojo |
+| **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | Tendencia operativa. La línea roja marca el objetivo de 20 s; superarla varios días seguidos indica degradación del LLM o backend. | `AVG(latency_ms)` por día | `MetricLineWithReference` con umbral 20s |
+| **Señales de riesgo detectadas** (14d) — antes «Activaciones de guardrails» | Conteo diario de `risk_detected`. Muchas seguidas pueden significar una época de más tensión, o una lista de palabras vigiladas demasiado amplia (se ajusta en Configuración). | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
 
 **Claves de las series (contrato backend → frontend):** `sessions_per_day_30d` viaja como `{date, count}` y `latency_per_day_30d` como `{date, avg_ms}` (`metrics_service._sessions_per_day` / `._latency_per_day`). El frontend debe leer esas claves exactas; no existe un `value` genérico.
 
+**Estados vacíos por gráfica (fase 4)**: cada una explica su propia ausencia con un `EmptyChart` local en vez del «Sin datos suficientes» común de los wrappers, que no distingue «esto no ha pasado nunca» de «esto está mal configurado» — p. ej. «Nadie ha respondido el check-in · Responderlo es opcional: se puede empezar a conversar sin pasar por ahí». **La distribución de ánimo devuelve lista vacía si todos los tramos suman cero**: los `?? 0` que rellenan los cinco buckets fabricaban cinco columnas a ras del eje, que se leen como «todo el mundo respondió y salió cero» cuando la verdad es que no hay ninguna respuesta.
+
 ### 3.3 Sección inferior
 
-- **Safety events por tipo** (donut, 30d): distribución de event_types con label central del total. **Subtitle aclaratorio**: cada `risk_detected` suele venir acompañado de su `redirect_shown` (no es pareja estadística, es estructural).
-- **Últimas 5 sesiones con safety events**: tabla con `session_id_truncated` (8 chars), severidad máxima, contador, estado. **Cambio 2026-05-22**: antes era por evento individual (mostraba pares risk_detected + redirect_shown duplicados); ahora agrupa por sesión.
+- **Eventos de seguridad por tipo** (donut, 30d) — antes «Safety events por tipo»: distribución con label central del total, etiquetas desde `constants/eventTypes.ts` (variante compacta). **Subtitle aclaratorio**: cada «Señal de riesgo» suele dejar también un «Se ofreció ayuda» (no es pareja estadística, es estructural). Empty state propio cuando el total es 0.
+- **Últimas conversaciones con eventos de seguridad** — antes «Últimas 5 sesiones con safety events»: tabla con `session_id_truncated` (8 chars), severidad máxima, contador, estado. **Cambio 2026-05-22**: antes era por evento individual (mostraba pares risk_detected + redirect_shown duplicados); ahora agrupa por sesión. **Cambio fase 4**: la severidad se muestra como `4 · Alta` en vez de un «4» pelado (definición completa en el `title`), y la columna Estado se traduce (`active` → «Sin revisar», `reviewed` → «En revisión», `resolved` → «Resuelto», más los estados antiguos que aún pueden venir de filas viejas).
 
 ### 3.4 Comportamientos clave
 
@@ -112,6 +124,7 @@ Cada card tiene tooltip `InfoHint` con la definición operativa.
 
 | Fecha | Issue | Fix |
 |---|---|---|
+| 2026-09-14 | La tarjeta de eventos mostraba las últimas 24 h mientras la píldora del menú mostraba los pendientes: dos cifras distintas para lo que se lee como lo mismo. Además los rótulos en español se truncaban en la rejilla de 7 columnas («EVENTOS SIN R…», «U») y las gráficas sin datos dibujaban barras de altura cero, que se leen como una medición. | Fase 4: la tarjeta pasa a `safety_events_active` (ya venía en la respuesta, el frontend no lo leía) y las 24 h bajan al hint; rejilla a 4 columnas y `MetricCard` sin `truncate`; `EmptyChart` por gráfica con su causa concreta; distribución de ánimo devuelve `[]` si todo suma cero. |
 | 2026-09-13 | "Sesiones por día" y "Latencia por día" llevaban tiempo vacías **en silencio**: el frontend leía `p.value` y el backend nunca devuelve esa clave (`count` y `avg_ms`). Recharts dibujaba ejes, rejilla y línea de umbral sin ninguna serie, así que se leía como "no hubo actividad" en vez de como un fallo. | `Dashboard.tsx` lee `count` / `avg_ms` y tipa las series con la forma real (`SessionsSeriesPoint`, `LatencySeriesPoint`). Además `LineChartWrapper` y `BarChartWrapper` usan `hasPlottableValues(data, keys)` (`components/admin/charts/chartData.ts`): si hay filas pero ninguna trae un valor numérico bajo las claves pedidas, muestran el mismo estado vacío "Sin datos suficientes" en lugar de un gráfico mudo. Cualquier futuro cambio de nombre en el backend se ve. |
 
 ---
@@ -126,6 +139,10 @@ Vista por defecto: agrupado por sesión (toggle "Por sesión | Lista de eventos"
 **Orden de la cola (D-29, 2026-09-14)**: estado pendiente (`active` → `reviewed` → `resolved`) → severidad descendente con los nulos al final → `created_at DESC` → `id DESC`. Antes era solo `created_at DESC`, que es un registro cronológico y no una cola de atención: una severidad 5 sin revisar de ayer quedaba **debajo** de una severidad 1 ya resuelta de hoy, justo al revés de lo que necesita quien hace triaje clínico. El `id` final no es decorativo — da orden **total**, y sin él dos eventos del mismo mensaje (que comparten estado, severidad y timestamp al microsegundo) pueden salir dos veces o no salir nunca al paginar.
 
 **Historial de revisiones (D-29)**: el panel lo pintaba desde hacía meses y **nunca mostró nada**. El backend no enviaba el campo y, encima, el frontend leía la clave `notes` mientras el repositorio escribe `note`; el trabajo del revisor solo era visible como JSON crudo dentro del payload. Ahora viaja estructurado en `notes_history` y cada entrada nueva guarda quién la escribió (`by_role`, `by_id`). `payload` ya **no** incluye `admin_notes`, para no pintar lo mismo dos veces.
+
+**Escala de severidad a la vista (fase 4, 2026-09-14)**: la rúbrica 1-5 solo se explicaba en el `title` de cada insignia, así que había que pasar el ratón fila por fila para saber qué significa un «4» — inservible en tableta. Ahora hay un `<details>` («Escala de severidad») en la misma fila que el conmutador de vista: el `summary` muestra ya las cinco insignias con su palabra, y al desplegarlo aparece la definición operativa de cada nivel más la advertencia de que **el nivel lo calcula el sistema a partir de palabras, no es un diagnóstico**, y de que los eventos que no analizan contenido no tienen nivel.
+
+**Etiquetas de tipo de evento (fase 4)**: `event_type` se mostraba en crudo y en `font-mono` en la ficha del evento. Ahora pasa por `formatEventType` (`constants/eventTypes.ts`) y el desplegable del filtro se construye desde ese mismo mapa, así que no puede ofrecer un tipo que el sistema nunca escribe.
 
 Notas conocidas:
 - Severidad 5 visual: solid `danger-700` + bold + icono ⚠.
@@ -238,8 +255,11 @@ Cada reporte muestra:
 
 ### 5.4 Notas operativas
 
+- **«Sin atender» sale del total del servidor (fix fase 4, 2026-09-14)**. Antes se calculaba contando los `status='open'` **dentro de una muestra de los 100 reportes más recientes**, así que con más de 100 reportes la tarjeta y la píldora del menú lateral se contradecían. Ahora `fetchIndicators` lanza dos consultas en paralelo: una con `status=open&page_size=1` solo para leer `total` (el servidor cuenta la tabla entera), y la de siempre con los 100 más recientes para las otras dos cifras, que el backend no agrega. Si hay más de 100 reportes, esas dos tarjetas («Revisados hoy» y «Tiempo hasta la revisión») **lo advierten en el hint visible** —«Aproximado: solo los 100 más recientes»— en vez de presentar un parcial como total; y si la consulta falla, el hint dice «No se pudo consultar» en lugar de dejar un guion que se lee como cero.
+- **Escala de severidad junto al filtro (fase 4)**: las opciones del desplegable dicen `1 — leve … 5 — crítica` y un `InfoHint` aclara que **la elige el propio estudiante al reportar** — es su percepción, no una medición del sistema, y conviene contrastarla al revisar.
+- **Motivos compartidos con el estudiante (fase 4)**: las etiquetas salen de `constants/reportReasons.ts`. Antes cada lado tenía la suya y habían divergido: el estudiante marcaba «Alucinación» y aquí se leía «Respuesta inventada». Ese es ahora el nombre en **ambos** lados; los valores guardados no cambian. Ver `docs/FRONTEND_COMPONENTS.md`.
 - **Placeholder dinámico** del textarea según acción seleccionada (triado/resuelto/descartado/reabrir).
-- **Reportante**: link al detalle de usuario `/admin/users/:reporter_id` (UUID expuesto solo para deep-link; texto truncado a 8 chars en celda).
+- **Columna «Estudiante»** (renombrada en la fase 4; antes «Reportante»): link a `/admin/users?user=<reporter_id>`, que `Users.tsx` lee al montar para abrir el panel lateral — la página `/admin/users/:id` se retiró el 2026-09-13 (§8.3). UUID expuesto solo para el deep-link; el texto de la celda va truncado a 8 chars.
 - **`reporter_id_truncated`**: 8 primeros chars del UUID, anonimato visual.
 
 ---
@@ -407,6 +427,8 @@ Rationale: mezclar usuarios del piloto con cuentas de prueba/admin distorsiona p
 | 2026-09-13 | Tarjeta "Tipos de guardrails" cuyo valor era el número de porciones del donut contiguo | Retirada la tarjeta; se conserva el donut `guardrails_type_distribution` |
 | 2026-09-13 | Tarjeta suelta "Nuevos esta semana" duplicaba la insignia `+N esta semana` de "Total usuarios" y dejaba 8 tarjetas en una fila declarada `xl:grid-cols-7` | Retirada la tarjeta; la insignia se conserva y la fila vuelve a cuadrar en 7 |
 | 2026-05-22 | Donut warning `width(-1)` persistía pese a `minWidth/minHeight={0}` | DonutChartWrapper ahora gate el render con `useState mounted` + placeholder de la misma altura |
+| 2026-09-14 | «Reparto de la empatía» pintaba «undefined» cinco veces en el eje X: leía `b.score` y el backend siempre envió `bucket`. Es el mismo defecto que la fase 1 arregló en el resumen —leer una clave que el backend no manda— y sobrevivió porque la guarda comprueba el **valor** (`count`, que sí llega), no la etiqueta. | Fase 4: lee `bucket`. Además las dos distribuciones de la pestaña «Estudio» (SUS y empatía) pasan a `hasNonZeroValues` — el backend devuelve todos los tramos con cero para que el eje quede completo, y se dibujaban barras a ras del eje que se leen como «se midió y salió bajo». |
+| 2026-09-14 | Cada pestaña sin datos mostraba el mismo «Sin datos suficientes», que no distingue «no ha pasado» de «mal configurado» ni sugiere qué hacer; y los títulos hablaban en jerga de instrumento («Distribución de sesiones por usuario», «Escala 1–4 · derivado del PSS-4», «Percentiles de latencia»). | Fase 4: cada pestaña declara `emptyTitle`/`emptyDetail` con su causa concreta y la salida (ampliar el rango, quitar el filtro de cohorte, cargar las encuestas del piloto); títulos y subtítulos reescritos en lenguaje de quien atiende («Cuánto vuelve cada persona», «De 1 (nada) a 4 (muchísimo)», «Tiempos de respuesta por día»). |
 
 ---
 
@@ -525,6 +547,7 @@ cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 |---|---|---|
 | 2026-09-13 | Dos vistas del mismo usuario alimentadas por el mismo endpoint: el panel lateral (`UserDetailDrawer`, 464 líneas) y la página `/admin/users/:id` (pages/admin/UserDetail.tsx, 930 líneas, borrada). Mostraban lo mismo con helpers de fecha duplicados, y esa duplicación ya había producido dos fallos que se comportaban distinto en cada vista (fila anterior de esta tabla). | **Ficha única en el panel lateral.** Se movieron al panel las dos cosas que solo tenía la página: el editor de cohorte y las tres acciones de ciclo de vida (deshabilitar, reactivar, eliminar permanentemente) con sus modales. Se conservan intactas las salvaguardas: verja de dos pasos (solo se elimina una cuenta ya deshabilitada, el backend responde 409), razón obligatoria de ≥ 10 caracteres y exclusión de las cuentas `admin`. La página, su ruta en `App.tsx`, la rama del breadcrumb en `AdminHeader` y el botón «Ver ficha completa» se retiraron. El enlace al reportante desde Reportes apunta ahora a `/admin/users?user=<uuid>`, que `Users.tsx` lee al montar para abrir el panel (funciona igual pegando la URL). Además: el aviso `ToastContainer` sube a `z-[100]` porque el panel cubre la esquina donde salen los avisos, y se dejó de mostrar «Check-in habilitado» —el endpoint de detalle no devuelve ese campo, así que cada vista lo inventaba con signo contrario. |
 | 2026-09-13 | Tanto el panel lateral (`UserDetailDrawer`) como la ficha completa (`/admin/users/:id`) mostraban mal el consentimiento de un usuario que nunca consintió: el drawer decía literalmente **«Vigente»** y la ficha pintaba los cuatro campos en «—». Causa común: `consent_status` es obligatorio y la ausencia de consentimiento viaja como la cadena `'no_consent'`, que en JS es *truthy*, así que `status ? … : …` entraba siempre por la rama con datos. Es el único dato del panel con consecuencia legal (Ley 1581/2012). | Se compara el valor (`hasNoConsent`) en vez de la existencia del campo, y los cuatro estados (`ok`, `no_consent`, `revoked`, `new_version_required`) se traducen desde un módulo único, `components/admin/consentLabels.ts`, que también unifica el alcance (`uso_mejora_anon` → «Uso + mejora anónima») entre listado, drawer y ficha. El listado (`ConsentChip`) ya era correcto y ahora consume las mismas etiquetas. |
+| 2026-09-14 | Los resúmenes de las acciones en lote se escribían con la fórmula «N cuenta(s) omitida(s)» — taquigrafía de informe técnico en un aviso que alguien lee para comprobar qué acaba de pasarle a un grupo de estudiantes reales. | Fase 4: helper `plural(count, one, many)` en `pages/admin/Users.tsx`; el resumen se redacta («1 cuenta actualizada» · «3 cuentas de personal, que no se tocan» · «2 cuentas ya no existen») y `formatApiError` cubre el `catch` del listado. |
 | 2026-05-22 | No había forma de reactivar una cuenta deshabilitada (`—` en celda Acciones) | Nuevo endpoint `PATCH /enable` + service `enable_user` + botón verde "Activar" con confirm. Audit log conserva `previous_reason`. |
 | 2026-05-22 | No había manera de eliminar definitivamente una cuenta deshabilitada ni de asignar cohorte / cambiar lifecycle de varios usuarios a la vez | **Multi-select + barra de acción contextual**. `<input type="checkbox">` por fila (admins excluidos), header tri-state, barra sticky con dropdowns "Asignar cohorte" (cohortes existentes + Nueva + Quitar) y "Acciones" (Deshabilitar / Reactivar / Eliminar permanentemente). Modal `BulkActionModal` con split preview (eliminables vs omitidos), input `CONFIRMAR` para delete y razón obligatoria para disable. Cuando hay selección activa, click sobre una fila TOGGLE su selección en vez de navegar al detalle (patrón Gmail) — un hint en la barra lo explica. Endpoints: `PATCH /admin/users/cohort/bulk` + `POST /admin/users/bulk-action {action: disable|enable|delete}` + `DELETE /admin/users/{id}` (solo si está disabled). El detalle `/admin/users/:id` ahora también expone "Reactivar cuenta" y "Eliminar permanentemente" cuando la cuenta está deshabilitada. Audit `delete_user` agregado a `ALLOWED_ACTIONS`. |
 
@@ -553,7 +576,7 @@ Dos capas nuevas, ambas solo en el sentido peligroso (encender es volver al esta
 
 ---
 
-## 10. Sección: Logs (auditoría)
+## 10. Sección: Logs (auditoría) — en pantalla, «Bitácora»
 
 **Ruta:** `/admin/logs`
 **Endpoints:**
@@ -645,7 +668,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 
 | Filtro | Tipo | Notas |
 |---|---|---|
-| **Actor (email o ID)** | input texto | Busca por `actor_id` exacto (UUID) o email (próxima iteración). |
+| **Actor (correo o ID)** | input texto | **Desde el 2026-09-14 busca de verdad por correo** (fase 4). Un texto que parsee como UUID filtra por ese id exacto; cualquier otra cosa se resuelve contra `users.email` por `ILIKE '%texto%'`, así que un fragmento vale. Antes el parámetro estaba tipado `uuid.UUID` en el backend mientras el campo se anunciaba como «admin@umb o uuid»: **teclear una letra devolvía 422**, y ese 422 (con `detail` como array de objetos) llegaba a un nodo de texto de React y dejaba el panel entero en blanco. Una búsqueda sin coincidencias devuelve **cero** filas, no la bitácora entera. El campo se retrasa 350 ms antes de consultar — es el único de texto libre, y sin eso escribía una consulta por pulsación. |
 | **Rol** | select | `Todos / Admin / Estudiante / Revisión clínica / Sistema`. Mapea a `actor_role`. `clinical_reviewer` **tuvo que añadirse también al `Literal` del backend** (D-29): mientras no estuvo, el filtro devolvía 422 justo en la consulta que responde «quién consultó la identidad de qué estudiante». |
 | **Acción** | select agrupado | `<optgroup>` por origen: Admin / Estudiante / Revisión clínica / Sistema, con etiquetas legibles («Consultó identidad de estudiante», «Concedió rol de revisión clínica»…). El chip de `view_student_identity` es el único en rojo sólido (`danger-600`). |
 | **Desde / Hasta** | date range | Acotación temporal (TIMESTAMPTZ). |
@@ -699,12 +722,13 @@ Click en la fila expande detalle completo (JSON pretty + grilla con Log ID, Acto
 | 2026-05-22 | Solo se loguean acciones de admin; faltan eventos del estudiante (register, login, delete, consent, password reset) y del sistema (login fallido) | Evolución 007: `admin_id` → `actor_id`, agregado `actor_role`, 7 acciones nuevas en `auth_service`, `account_service`, `consent_service` |
 | 2026-05-22 | Frontend `/admin/logs` mostraba "—" en actor + filtros rotos por mismatch admin_id↔actor_id | Rewrite de `AuditLogs.tsx`: columnas `actor_id/actor_role/actor_email_masked`, nuevo filtro Rol, optgroup por familia de acciones, chips con etiquetas legibles |
 | 2026-05-22 | `enable_user` aparecía sin label legible | Mapeo agregado en `ACTION_LABELS` (`Reactivar usuario`) |
+| 2026-09-14 | El filtro «Actor» prometía buscar por correo y el backend solo aceptaba UUID: una tecla → 422 → pantalla en blanco. Además disparaba una consulta por pulsación, y la exportación CSV entregaba en silencio solo 100 filas. | Fase 4: `actor_id` pasa a texto y `_resolve_actor_filter` lo traduce a `actor_ids: list[uuid.UUID] \| None` (lista vacía ≠ `None`); retraso de 350 ms con dependencias campo a campo (con el objeto `filters` entero, 9 teclas producían 10 consultas pese al retraso); `formatApiError` en el `catch`; `page_size` del export a 100 para que el bucle no rompa en la primera página — la bitácora pasó de 100 a **570** filas. |
 
 ### 10.8 Conclusión operativa (para Manual técnico)
 
 `/admin/logs` es la **bitácora primaria** del sistema. Soporta tres clases de actores (admin, estudiante, sistema) y cubre el lifecycle completo de una cuenta (registro → consent → login(s) → uso → posibles incidentes → eliminación) más todas las intervenciones administrativas (deshabilitación/reactivación, triaje de reportes, exports). Tres garantías de integridad lo hacen válido como evidencia: (a) append-only sin UPDATE/DELETE, (b) FK ON DELETE SET NULL preserva el log post-eliminación, (c) no contiene secretos (passwords, tokens, API keys). Cuando se requiera reconstruir un evento completo (qué hizo X usuario el día Y), `audit_logs` da el **cuándo y desde dónde**; las tablas naturales aportan el **qué quedó persistido** vía `target_id`.
 
-Limitación conocida: el filtro "Actor" hoy solo matchea por UUID exacto, no por email. Para una búsqueda por email se requeriría un JOIN backend o un endpoint de resolución. Aceptable para el piloto.
+El filtro «Actor» acepta desde el 2026-09-14 tanto el UUID exacto como un correo o fragmento de correo (resolución `ILIKE` contra `users.email` en `_resolve_actor_filter`, ver §10.3). Limitación restante: la resolución lee la tabla `users`, así que un actor **eliminado** —cuya fila ya no existe y cuyo `actor_id` quedó en NULL por la FK SET NULL— solo es localizable por acción o por rango de fechas, nunca por su correo.
 
 ---
 
@@ -719,6 +743,9 @@ Limitación conocida: el filtro "Actor" hoy solo matchea por UUID exacto, no por
 | `DonutChartWrapper` | Distribuciones categóricas | "Sin datos suficientes" cuando total=0. `Legend formatter` recupera `payload.name`. |
 | `MetricCard` | KPI numérico | `value="—"` cuando es null. Acepta `info` opcional para tooltip. |
 | `chartTheme.ts` | Tokens compartidos | `formatDateTick` parsea `YYYY-MM-DD` como local para evitar off-by-one timezone. |
+| `chartData.ts` | Guardas de «¿hay algo que dibujar?» | `hasPlottableValues(data, keys)` — hay al menos un valor numérico bajo esas claves. `hasNonZeroValues(data, keys)` (nuevo, fase 4) — además exige que alguno sea **distinto de cero**. |
+
+**`hasPlottableValues` vs `hasNonZeroValues`**: en las distribuciones (tramos de SUS, empatía 1-5) el backend devuelve **todos** los tramos, con cero donde no hay nada, para que el eje quede completo. `hasPlottableValues` da luz verde —el cero es perfectamente plottable— y se dibujaban barras de altura cero, que se leen como «se midió y salió cero» cuando lo cierto es «no se ha medido nada». En una **serie temporal** no se debe usar `hasNonZeroValues`: ahí un cero sí es un dato (ese día no hubo conversaciones). Hoy lo usan las dos distribuciones de la pestaña «Estudio» (`pages/admin/Metrics.tsx`).
 
 ### 11.1.bis `InfoHint` (`frontend/src/components/admin/InfoHint.tsx`)
 
@@ -741,9 +768,10 @@ Uso típico:
 
 ### 11.2 Severity utility (`frontend/src/utils/severity.ts`)
 
-Single source of truth para rúbrica 1-5: `SEVERITY_LABELS`, `SEVERITY_DESCRIPTIONS`, `severityShort()`, `severityLong()`. Usado en:
-- `/admin/reports` (filtro + badge)
-- `/admin/safety-events` (filtro + badge)
+Single source of truth para rúbrica 1-5: `SEVERITY_LABELS`, `SEVERITY_DESCRIPTIONS`, `severityShort()`, `severityLong()`. Desde la fase 4 (2026-09-14) la escala es **visible**, no solo un `title`: leyenda desplegable en la cola de crisis, opciones `1 — leve … 5 — crítica` en los dos filtros, y la palabra junto al número (`4 · Alta`) en la tabla del resumen. Usado en:
+- `/admin/reports` (filtro + badge + `InfoHint` que aclara que ahí la severidad **la elige el estudiante**)
+- `/admin/safety-events` (filtro + badge + leyenda `<details>` «Escala de severidad»)
+- `/admin` (columna Severidad de la tabla de conversaciones con eventos)
 - `/admin/config` (slider de threshold)
 - `ReportModal` (botones del estudiante al reportar)
 

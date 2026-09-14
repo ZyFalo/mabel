@@ -2,20 +2,10 @@ import { FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AlertTriangle, Lock, ArrowRight } from 'lucide-react'
 import apiClient from '../api/client'
+import { formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
-
-function getPasswordStrength(pw: string) {
-  let score = 0
-  if (pw.length >= 8) score++
-  if (/[A-Z]/.test(pw)) score++
-  if (/[0-9]/.test(pw)) score++
-  if (/[^a-zA-Z0-9]/.test(pw)) score++
-  if (score <= 1) return { label: 'Débil', varName: 'var(--danger-600)', pct: 25 }
-  if (score === 2) return { label: 'Regular', varName: 'var(--warn-600)', pct: 50 }
-  if (score === 3) return { label: 'Buena', varName: 'var(--warn-600)', pct: 75 }
-  return { label: 'Fuerte', varName: 'var(--success-600)', pct: 100 }
-}
+import PasswordRules, { passwordMeetsRules } from '../components/auth/PasswordRules'
 
 export default function ResetPassword() {
   const { token } = useParams<{ token: string }>()
@@ -25,6 +15,8 @@ export default function ResetPassword() {
   const [form, setForm] = useState({ password: '', confirm: '' })
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  // Ver PasswordRules: en rojo solo después de un intento fallido.
+  const [triedSubmit, setTriedSubmit] = useState(false)
 
   useEffect(() => {
     if (!token) return
@@ -37,10 +29,17 @@ export default function ResetPassword() {
       .catch(() => setValid(false))
   }, [token])
 
-  const strength = getPasswordStrength(form.password)
-
   async function handleSubmit(ev: FormEvent) {
     ev.preventDefault()
+    setTriedSubmit(true)
+    // Se comprueba aquí lo mismo que valida el backend. Antes solo se
+    // miraba que coincidieran: una contraseña sin mayúscula viajaba al
+    // servidor, volvía como 422 y el mensaje salía de `detail`, que en
+    // un 422 es un ARRAY de objetos — justo la forma que rompe el render.
+    if (!passwordMeetsRules(form.password)) {
+      setError('Tu contraseña aún no cumple los requisitos marcados abajo.')
+      return
+    }
     if (form.password !== form.confirm) {
       setError('Las contraseñas no coinciden')
       return
@@ -49,9 +48,11 @@ export default function ResetPassword() {
     setError('')
     try {
       await apiClient.post('/auth/reset-password', { token, new_password: form.password })
-      navigate('/login', { state: { toast: 'Contraseña actualizada' } })
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al cambiar contraseña')
+      navigate('/login', {
+        state: { toast: 'Contraseña actualizada. Inicia sesión con la nueva.' },
+      })
+    } catch (err: unknown) {
+      setError(formatApiError(err, 'No pudimos cambiar tu contraseña. Inténtalo de nuevo.'))
     } finally {
       setLoading(false)
     }
@@ -242,36 +243,19 @@ export default function ResetPassword() {
             </label>
             <Input
               value={form.password}
-              onChange={(v) => setForm({ ...form, password: v })}
+              onChange={(v) => {
+                setForm({ ...form, password: v })
+                // El aviso del intento anterior se retira al corregir: si
+                // no, el rojo convive con los requisitos ya en verde.
+                setError('')
+              }}
               type="password"
-              placeholder="Mínimo 8 caracteres"
+              placeholder="Crea tu nueva contraseña"
               prefix={<Lock size={16} />}
               ariaLabel="Nueva contraseña"
             />
-            {form.password && (
-              <div style={{ marginTop: 8 }}>
-                <div
-                  style={{
-                    height: 6,
-                    borderRadius: 999,
-                    overflow: 'hidden',
-                    background: 'var(--ink-100)',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${strength.pct}%`,
-                      height: '100%',
-                      background: strength.varName,
-                      transition: 'width var(--dur-base) var(--ease-out)',
-                    }}
-                  />
-                </div>
-                <p style={{ fontSize: 11, marginTop: 4, color: 'var(--ink-500)' }}>
-                  {strength.label}
-                </p>
-              </div>
-            )}
+            {/* Las cuatro reglas, visibles desde el principio. */}
+            <PasswordRules password={form.password} showErrors={triedSubmit} />
           </div>
           <div>
             <label
@@ -287,7 +271,10 @@ export default function ResetPassword() {
             </label>
             <Input
               value={form.confirm}
-              onChange={(v) => setForm({ ...form, confirm: v })}
+              onChange={(v) => {
+                setForm({ ...form, confirm: v })
+                setError('')
+              }}
               type="password"
               placeholder="Repite la nueva contraseña"
               prefix={<Lock size={16} />}

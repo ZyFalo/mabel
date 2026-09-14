@@ -8,18 +8,22 @@ import BarChartWrapper from '../../components/admin/charts/BarChartWrapper'
 import DonutChartWrapper from '../../components/admin/charts/DonutChartWrapper'
 import LineChartWrapper from '../../components/admin/charts/LineChartWrapper'
 import MetricLineWithReference from '../../components/admin/charts/MetricLineWithReference'
+import { hasNonZeroValues, hasPlottableValues } from '../../components/admin/charts/chartData'
 import { CHART_COLORS } from '../../components/admin/charts/chartTheme'
 import { useToastStore } from '../../stores/toastStore'
+import { formatApiError } from '../../utils/apiError'
+import { EVENT_TYPE_LABEL_COMPACT } from '../../constants/eventTypes'
 
 type TabKey = 'usage' | 'wellbeing' | 'technical' | 'safety' | 'study'
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'usage', label: 'Uso' },
   { key: 'wellbeing', label: 'Bienestar' },
-  { key: 'technical', label: 'Técnicas' },
+  { key: 'technical', label: 'Rendimiento' },
   { key: 'safety', label: 'Seguridad' },
   { key: 'study', label: 'Estudio' },
 ]
+
 
 function isTabKey(v: string | null): v is TabKey {
   return v === 'usage' || v === 'wellbeing' || v === 'technical' || v === 'safety' || v === 'study'
@@ -74,6 +78,23 @@ function ChartCard({
   )
 }
 
+/**
+ * Hueco dentro de una tarjeta cuando ese gráfico concreto no tiene nada
+ * que dibujar. Todos decían «Sin datos suficientes», que suena a que el
+ * dato existe pero no llega al mínimo. Casi siempre la causa real es que
+ * esa pregunta es opcional y nadie la respondió, y eso hay que decirlo.
+ */
+function EmptyPanel({ height, children }: { height: number; children: React.ReactNode }) {
+  return (
+    <div
+      className="flex items-center justify-center text-center text-[12px] text-text-primary/55 leading-relaxed"
+      style={{ height, padding: '0 16px' }}
+    >
+      <span style={{ maxWidth: 320 }}>{children}</span>
+    </div>
+  )
+}
+
 function useTabFetch<T>(
   endpoint: string,
   range: DateRange,
@@ -97,8 +118,12 @@ function useTabFetch<T>(
       })
       .catch((err) => {
         if (cancelled) return
-        const e = err as { response?: { data?: { detail?: string } } }
-        setError(e?.response?.data?.detail ?? 'No se pudo cargar la métrica.')
+        // `formatApiError` y no `err.response.data.detail`: cuando el
+        // servidor rechaza un rango de fechas imposible responde con una
+        // LISTA de objetos en ese campo, no con texto. Puesto tal cual
+        // dentro del JSX, React no enseña el error: derriba el árbol y
+        // la pantalla se queda en blanco, menú lateral incluido.
+        setError(formatApiError(err, 'No se pudieron cargar estas métricas.'))
         setData(null)
       })
       .finally(() => {
@@ -116,10 +141,16 @@ function TabState({
   loading,
   error,
   empty,
+  emptyTitle = 'Todavía no hay nada que mostrar aquí',
+  emptyDetail,
 }: {
   loading: boolean
   error: string | null
   empty?: boolean
+  /** Qué falta, en una frase. */
+  emptyTitle?: string
+  /** Por qué falta y, si se puede hacer algo, qué. */
+  emptyDetail?: string
 }) {
   if (loading) {
     return (
@@ -139,9 +170,17 @@ function TabState({
     )
   }
   if (empty) {
+    // Antes decía «Sin datos suficientes en el rango seleccionado», que
+    // suena a que el dato existe y el rango se queda corto. Casi siempre
+    // la causa es otra —nadie ha usado aún esa parte, o hay un filtro de
+    // cohorte puesto— y quien mira no tiene cómo saberlo.
     return (
-      <div className="bg-white border border-gray-200 rounded-lg px-4 py-10 text-center text-sm text-text-primary/40 italic">
-        Sin datos suficientes en el rango seleccionado
+      <div className="bg-white border border-gray-200 rounded-lg px-6 py-10 text-center flex flex-col items-center gap-2">
+        <p className="text-sm font-semibold text-text-primary">{emptyTitle}</p>
+        <p className="text-[12px] text-text-primary/60 max-w-md leading-relaxed">
+          {emptyDetail ??
+            'No hay registros en las fechas elegidas. Prueba a ampliar el rango de fechas de la barra superior, o a quitar el filtro de cohorte si tienes uno puesto.'}
+        </p>
       </div>
     )
   }
@@ -177,7 +216,15 @@ function TabUsage({
     ((data.active_users_per_day?.length ?? 0) === 0 &&
       (data.sessions_per_user_distribution?.length ?? 0) === 0)
 
-  const state = <TabState loading={loading} error={error} empty={!loading && !error && empty} />
+  const state = (
+    <TabState
+      loading={loading}
+      error={error}
+      empty={!loading && !error && empty}
+      emptyTitle="Nadie ha conversado con Mabel en estas fechas"
+      emptyDetail="Estas cifras se calculan a partir de las conversaciones de los estudiantes. Amplía el rango de fechas de la barra superior, o quita el filtro de cohorte si tienes uno puesto."
+    />
+  )
   if (loading || error || empty) return state
 
   return (
@@ -191,7 +238,7 @@ function TabUsage({
               : data!.avg_messages_per_session.toFixed(1)
           }
           hint="Promedio en el rango"
-          info="Promedio de mensajes (usuario + asistente) por sesión en el rango seleccionado. Indica qué tan profundas son las conversaciones; valores muy bajos pueden indicar abandono temprano."
+          info="Cuántos mensajes tiene de media una conversación, contando los del estudiante y los de Mabel. Da una idea de cuánto se profundiza; un número muy bajo suele indicar que se abandona enseguida."
         />
         <MetricCard
           label="Duración promedio"
@@ -201,7 +248,7 @@ function TabUsage({
               : `${data!.avg_session_duration_minutes.toFixed(1)} min`
           }
           hint="Tiempo promedio por sesión"
-          info="Tiempo desde el inicio (started_at) hasta el cierre (ended_at) de cada sesión, promediado. Solo cuenta sesiones cerradas."
+          info="Cuánto dura de media una conversación, desde que se abre hasta que se cierra. Solo entran las conversaciones ya cerradas: las que siguen abiertas no tienen duración todavía."
         />
       </div>
 
@@ -209,7 +256,7 @@ function TabUsage({
         <ChartCard
           title="Usuarios activos por día"
           subtitle="Conteo único diario"
-          info="Número de usuarios únicos con al menos una sesión iniciada cada día del rango. Mide adopción real, no impresiones."
+          info="Cuántas personas distintas abrieron al menos una conversación cada día. Si alguien conversó tres veces el mismo día, cuenta una."
         >
           <LineChartWrapper
             data={data!.active_users_per_day.map((p) => ({
@@ -222,9 +269,9 @@ function TabUsage({
           />
         </ChartCard>
         <ChartCard
-          title="Distribución de sesiones por usuario"
-          subtitle="Buckets de frecuencia"
-          info="Cuántos usuarios caen en cada bucket de cantidad de sesiones (1-2, 3-5, 6-10, 10+). Permite distinguir usuarios puntuales vs recurrentes."
+          title="Cuánto vuelve cada persona"
+          subtitle="Estudiantes agrupados por número de conversaciones"
+          info="Cuántas personas conversaron una o dos veces, cuántas entre tres y cinco, y así. Sirve para distinguir a quien probó Mabel una vez de quien la usa con regularidad."
         >
           <BarChartWrapper
             data={data!.sessions_per_user_distribution.map((b) => ({
@@ -422,7 +469,15 @@ function TabWellbeing({
       (data.sleep_quality_distribution?.length ?? 0) === 0 &&
       (data.session_rating_summary?.count ?? 0) === 0)
   if (loading || error || empty) {
-    return <TabState loading={loading} error={error} empty={!loading && !error && empty} />
+    return (
+      <TabState
+        loading={loading}
+        error={error}
+        empty={!loading && !error && empty}
+        emptyTitle="Nadie ha respondido el check-in en estas fechas"
+        emptyDetail="Todo lo de esta pestaña sale de las preguntas que Mabel hace antes de conversar, y responderlas es opcional. Amplía el rango de fechas, o quita el filtro de cohorte si tienes uno puesto."
+      />
+    )
   }
 
   const summary = data!.mood_summary
@@ -436,18 +491,19 @@ function TabWellbeing({
           un vistazo (ej. ánimo bajo + energía baja = patrón típico
           de fatiga emocional).
           ════════════════════════════════════════════════════════════ */}
-      <SectionHeading title="Estado emocional" subtitle="Cuatro dimensiones del check-in inicial" />
+      <SectionHeading
+        title="Cómo se sienten"
+        subtitle="Las cuatro preguntas que Mabel hace antes de conversar"
+      />
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
           <ChartCard
             title="Ánimo por día"
-            subtitle="Escala 1–5 · 5 caritas"
-            info="Promedio diario del ánimo reportado en el check-in, mapeado a la escala de las 5 caritas (1 = Muy mal, 2 = Mal, 3 = Neutral, 4 = Bien, 5 = Excelente). Datos legacy del slider 0-10 se interpolan linealmente al mismo rango."
+            subtitle="De 1 (Muy mal) a 5 (Excelente)"
+            info="Cómo dijeron sentirse, de media, cada día: 1 es «Muy mal» y 5 «Excelente». Las respuestas antiguas, que usaban una escala de 0 a 10, se traducen a esta misma escala."
           >
             {moodSeries.length === 0 ? (
-              <div className="h-[170px] flex items-center justify-center text-sm text-text-primary/40 italic">
-                Sin datos suficientes
-              </div>
+              <EmptyPanel height={170}>Nadie indicó cómo se sentía en estas fechas.</EmptyPanel>
             ) : (
               <LineChartWrapper
                 data={moodSeries}
@@ -459,13 +515,14 @@ function TabWellbeing({
           </ChartCard>
           <ChartCard
             title="Energía por día"
-            subtitle="Escala 1–4"
-            info="Promedio diario del campo `energy` del check-in (1 = sin batería, 4 = con todo). Permite distinguir 'ánimo bajo + sin batería' (Mabel desacelera, normaliza descanso) de 'ánimo bajo + energía OK' (Mabel puede proponer ejercicios activos)."
+            subtitle="De 1 (sin batería) a 4 (con todo)"
+            info="Cuánta energía dijeron tener, de media, cada día: 1 es «sin batería» y 4 «con todo». Junto al ánimo cambia la lectura: ánimo bajo con poca energía apunta a agotamiento; ánimo bajo con energía normal, a otra cosa."
           >
             {energySeries.length === 0 ? (
-              <div className="h-[170px] flex items-center justify-center text-sm text-text-primary/40 italic">
-                Sin datos suficientes
-              </div>
+              <EmptyPanel height={170}>
+                Nadie respondió por su energía. La pregunta es reciente: las conversaciones
+                anteriores no la incluían.
+              </EmptyPanel>
             ) : (
               <LineChartWrapper
                 data={energySeries}
@@ -477,13 +534,14 @@ function TabWellbeing({
           </ChartCard>
           <ChartCard
             title="Agobio por día"
-            subtitle="Escala 1–4 · derivado del PSS-4"
-            info="Promedio diario del campo `stress` del check-in (1 = nada, 4 = muchísimo). Item derivado del PSS-4 (Perceived Stress Scale) validado en universitarios colombianos. Picos sostenidos sugieren períodos de mayor presión académica."
+            subtitle="De 1 (nada) a 4 (muchísimo)"
+            info="Cuánto agobio dijeron sentir, de media, cada día: 1 es «nada» y 4 «muchísimo». La pregunta está tomada de la Escala de Estrés Percibido (PSS-4), validada en universitarios colombianos. Varios días altos seguidos suelen coincidir con épocas de parciales o entregas."
           >
             {stressSeries.length === 0 ? (
-              <div className="h-[170px] flex items-center justify-center text-sm text-text-primary/40 italic">
-                Sin datos suficientes
-              </div>
+              <EmptyPanel height={170}>
+                Nadie respondió por su agobio. La pregunta es reciente: las conversaciones
+                anteriores no la incluían.
+              </EmptyPanel>
             ) : (
               <LineChartWrapper
                 data={stressSeries}
@@ -495,13 +553,14 @@ function TabWellbeing({
           </ChartCard>
           <ChartCard
             title="Compañía por día"
-            subtitle="Escala 1–4 · adaptado de UCLA"
-            info="Promedio diario del campo `loneliness` del check-in (1 = muy sola/o, 4 = muy acompañada/o). Single-item adaptado del UCLA Loneliness Scale. La soledad es predictor independiente de sintomatología depresiva en universitarios."
+            subtitle="De 1 (muy solo/a) a 4 (muy acompañado/a)"
+            info="Cuán acompañados dijeron sentirse, de media, cada día: 1 es «muy solo/a» y 4 «muy acompañado/a». La pregunta está adaptada de la Escala de Soledad UCLA. Sentirse solo predice síntomas depresivos en universitarios por sí mismo, aparte del ánimo."
           >
             {lonelinessSeries.length === 0 ? (
-              <div className="h-[170px] flex items-center justify-center text-sm text-text-primary/40 italic">
-                Sin datos suficientes
-              </div>
+              <EmptyPanel height={170}>
+                Nadie respondió por su compañía. La pregunta es reciente: las conversaciones
+                anteriores no la incluían.
+              </EmptyPanel>
             ) : (
               <LineChartWrapper
                 data={lonelinessSeries}
@@ -516,14 +575,14 @@ function TabWellbeing({
         {/* Sidebar derecho: resumen estadistico del animo */}
         <div className="bg-white border border-gray-200 rounded-lg p-4 self-start">
           <div className="flex items-center mb-3" style={{ gap: 6 }}>
-            <h3 className="text-sm font-semibold text-text-primary">Resumen ánimo</h3>
-            <InfoHint text="Estadística descriptiva del ánimo en el rango, expresada en la escala de las 5 caritas (1-5). IC 95% calculado con t-Student (df = n-1) — para muestras pequeñas del piloto refleja honestamente la incertidumbre." />
+            <h3 className="text-sm font-semibold text-text-primary">Resumen del ánimo</h3>
+            <InfoHint text="Resumen numérico del ánimo en las fechas elegidas, en la escala de 1 a 5. El intervalo de confianza del 95 % marca el rango donde razonablemente está la media real: con pocas respuestas sale ancho, y eso es honesto, no un fallo." />
           </div>
           {summary ? (
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
               <SummaryRow label="Media" value={fmtNum(summary.mean)} />
               <SummaryRow label="Mediana" value={fmtNum(summary.median)} />
-              <SummaryRow label="Desv. est." value={fmtNum(summary.std)} />
+              <SummaryRow label="Desv. típica" value={fmtNum(summary.std)} />
               <SummaryRow
                 label="IC 95%"
                 value={
@@ -532,14 +591,16 @@ function TabWellbeing({
                     : `${fmtNum(summary.ci95_low)} — ${fmtNum(summary.ci95_high)}`
                 }
               />
-              <SummaryRow label="Min" value={fmtNum(summary.min)} />
-              <SummaryRow label="Max" value={fmtNum(summary.max)} />
+              <SummaryRow label="Mínimo" value={fmtNum(summary.min)} />
+              <SummaryRow label="Máximo" value={fmtNum(summary.max)} />
             </dl>
           ) : (
-            <p className="text-sm text-text-primary/40 italic">Sin datos suficientes</p>
+            <p className="text-[12px] text-text-primary/55 leading-relaxed">
+              Nadie indicó cómo se sentía en estas fechas, así que no hay nada que resumir.
+            </p>
           )}
           <p className="text-[11px] text-text-primary/40 italic mt-3 leading-relaxed">
-            Escala 1-5 · 1 = Muy mal, 3 = Neutral, 5 = Excelente
+            Escala de 1 a 5 · 1 = Muy mal, 3 = Neutral, 5 = Excelente
           </p>
         </div>
       </div>
@@ -550,17 +611,18 @@ function TabWellbeing({
           (SHAWQ, Frontiers in Sleep 2023), por eso es primaria.
           Las horas quedan como detalle complementario opcional.
           ════════════════════════════════════════════════════════════ */}
-      <SectionHeading title="Sueño" subtitle="Calidad subjetiva (principal) + horas exactas (opcional)" />
+      <SectionHeading
+        title="Sueño"
+        subtitle="Qué tal durmieron (lo principal) y cuántas horas (opcional)"
+      />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ChartCard
           title="Calidad de sueño"
-          subtitle="Distribución agregada del rango"
-          info="Cuántas sesiones reportaron cada nivel de calidad de sueño subjetiva (campo `sleep_quality` del check-in). Esta es la métrica principal de sueño — la literatura (SHAWQ, Frontiers in Sleep 2023) muestra que la calidad percibida predice bienestar mejor que las horas absolutas."
+          subtitle="Todas las respuestas de las fechas elegidas"
+          info="Cuántas veces se respondió cada nivel al preguntar qué tal se durmió. Es la medida principal de sueño: la literatura (SHAWQ, Frontiers in Sleep 2023) muestra que cómo se percibe el descanso predice el bienestar mejor que el número de horas."
         >
-          {sleepQualityData.length === 0 ? (
-            <div className="h-[220px] flex items-center justify-center text-sm text-text-primary/40 italic">
-              Sin datos suficientes
-            </div>
+          {!hasPlottableValues(sleepQualityData, ['count']) ? (
+            <EmptyPanel height={220}>Nadie dijo qué tal durmió en estas fechas.</EmptyPanel>
           ) : (
             <BarChartWrapper
               data={sleepQualityData}
@@ -574,12 +636,13 @@ function TabWellbeing({
         <ChartCard
           title="Horas de sueño por día"
           subtitle="Promedios diarios · campo opcional"
-          info="Promedio diario de horas exactas de sueño (campo `sleep`). Desde 2026-05-23 este campo es opcional plegable en el formulario — la mayoría de check-ins solo usan la calidad subjetiva. Cuando hay datos, complementa la calidad con magnitud."
+          info="Cuántas horas se durmió de media cada día. Decir las horas exactas es opcional y está plegado en el formulario, así que la mayoría no lo rellena; cuando hay respuestas, completan la medida de calidad con una cifra."
         >
           {sleepSeries.length === 0 ? (
-            <div className="h-[220px] flex items-center justify-center text-sm text-text-primary/40 italic">
-              Pocos estudiantes están reportando las horas exactas
-            </div>
+            <EmptyPanel height={220}>
+              Nadie anotó las horas exactas. Es un campo opcional y plegado en el formulario, así
+              que casi nunca se rellena: la calidad del sueño, al lado, sí suele responderse.
+            </EmptyPanel>
           ) : (
             <LineChartWrapper
               data={sleepSeries}
@@ -596,16 +659,20 @@ function TabWellbeing({
           Multi-select con 8 categorías ampliadas (incluyendo Pareja
           y Futuro post-recomendación del agente research-analytics).
           ════════════════════════════════════════════════════════════ */}
-      <SectionHeading title="Contexto temático" subtitle="¿De dónde viene lo que sienten?" />
+      <SectionHeading title="Preocupaciones" subtitle="¿De dónde viene lo que sienten?" />
       <ChartCard
-        title="Foco de preocupación por semana"
-        subtitle="Distribución apilada · multi-select"
-        info="Categorías de preocupación que reportaron los estudiantes en sus check-ins, agrupadas por semana ISO. Cada categoría marcada cuenta independiente (un estudiante puede marcar varias en el mismo check-in)."
+        title="Preocupaciones por semana"
+        subtitle="Se puede marcar más de una"
+        info="Qué preocupaciones marcaron los estudiantes, semana a semana. Se pueden marcar varias a la vez, así que cada una cuenta por separado y el total de una semana puede superar el número de personas."
       >
-        {focusData.rows.length === 0 ? (
-          <div className="h-[260px] flex items-center justify-center text-sm text-text-primary/40 italic">
-            Sin datos suficientes
-          </div>
+        {/* No basta con `rows.length`: una semana puede llegar con todas
+            sus categorías en cero, y entonces Recharts dibuja los ejes sin
+            ninguna barra y el panel se lee como «esa semana nadie estaba
+            preocupado» en vez de «no hay respuestas». */}
+        {!hasPlottableValues(focusData.rows, focusData.cats) ? (
+          <EmptyPanel height={260}>
+            Nadie marcó preocupaciones en estas fechas. Marcarlas es opcional.
+          </EmptyPanel>
         ) : (
           <BarChartWrapper
             data={focusData.rows}
@@ -636,14 +703,17 @@ function TabWellbeing({
           Métrica de UX subjetiva: el estudiante mismo califica sus
           conversaciones de 1 a 5 corazones desde el header del chat.
           ════════════════════════════════════════════════════════════ */}
-      <SectionHeading title="Satisfacción" subtitle="Calificación de corazones post-sesión" />
+      <SectionHeading
+        title="Satisfacción"
+        subtitle="Los corazones con que califican la conversación al terminar"
+      />
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4 lg:col-span-1 flex flex-col justify-center">
           <div className="flex items-center mb-3" style={{ gap: 6 }}>
             <h3 className="text-sm font-semibold text-text-primary">
               Calificación promedio
             </h3>
-            <InfoHint text="Promedio de los corazones (1-5, más es mejor) que los estudiantes asignaron a sus sesiones en el rango. Es la métrica de satisfacción agregada más directa del producto desde el lado del usuario." />
+            <InfoHint text="Media de los corazones, de 1 a 5, con que los estudiantes calificaron sus conversaciones en estas fechas. Calificar es voluntario, así que con pocas calificaciones la media se mueve mucho." />
           </div>
           {data?.session_rating_summary &&
           data.session_rating_summary.count > 0 &&
@@ -664,8 +734,9 @@ function TabWellbeing({
               </span>
             </div>
           ) : (
-            <p className="text-sm text-text-primary/40 italic">
-              Sin calificaciones todavía
+            <p className="text-[12px] text-text-primary/55 leading-relaxed">
+              Nadie ha calificado su conversación en estas fechas. Poner corazones es voluntario y
+              se hace desde la cabecera del chat.
             </p>
           )}
         </div>
@@ -673,12 +744,12 @@ function TabWellbeing({
           <ChartCard
             title="Distribución de calificaciones"
             subtitle="Cuántos estudiantes eligieron cada valor"
-            info="Distribución del rating de corazones por valor (1-5). Útil para detectar polarización (muchos 5 y muchos 1) que la media oculta, o evidencia de techo (concentración en 5) que sugiere subutilización de la escala."
+            info="Cuántas veces se eligió cada número de corazones. Permite ver lo que la media esconde: si hay muchos cinco y muchos unos a la vez, o si casi todo se concentra en cinco y la escala apenas se usa."
           >
             {(data?.session_rating_summary?.count ?? 0) === 0 ? (
-              <div className="h-[200px] flex items-center justify-center text-sm text-text-primary/40 italic">
-                Sin calificaciones todavía
-              </div>
+              <EmptyPanel height={200}>
+                Nadie ha calificado su conversación en estas fechas.
+              </EmptyPanel>
             ) : (
               <BarChartWrapper
                 data={ratingDistData}
@@ -761,7 +832,15 @@ function TabTechnical({
     !data ||
     ((data.latency_percentiles_per_day?.length ?? 0) === 0 &&
       (data.tokens_per_day?.length ?? 0) === 0)
-  const state = <TabState loading={loading} error={error} empty={!loading && !error && empty} />
+  const state = (
+    <TabState
+      loading={loading}
+      error={error}
+      empty={!loading && !error && empty}
+      emptyTitle="Mabel no respondió a nadie en estas fechas"
+      emptyDetail="Estas cifras se miden sobre las respuestas de Mabel: sin conversaciones no hay nada que cronometrar. Amplía el rango de fechas de la barra superior."
+    />
+  )
   if (loading || error || empty) return state
 
   const pctUnder20 = data!.pct_turns_under_20s
@@ -788,26 +867,26 @@ function TabTechnical({
           mantenga el ancho habitual en vez de estirarse a todo el ancho. */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <MetricCard
-          label="Turnos bajo 20 s"
+          label="Respuestas en menos de 20 s"
           value={pctUnder20 == null ? '—' : `${pctUnder20.toFixed(1)} %`}
           threshold={pctThreshold}
-          hint="Objetivo: >= 90 %"
-          info="Porcentaje de respuestas del asistente cuya latencia total (envío→primer token) fue menor a 20 s. KPI del criterio de éxito: 90% bajo el umbral."
+          hint={pctUnder20 == null ? 'Aún no hay respuestas medidas' : 'Objetivo: 90 % o más'}
+          info="De cada cien respuestas de Mabel, cuántas llegaron en menos de veinte segundos. El estudio se fijó como objetivo que al menos noventa lo hagan."
         />
       </div>
 
       <ChartCard
-        title="Percentiles de latencia"
+        title="Tiempos de respuesta por día"
         subtitle={
           data!.latency_percentiles_per_day.length === 1
-            ? 'P50 / P95 / P99 del día — umbral 20 000 ms'
-            : 'P50 / P95 / P99 por día — umbral 20 000 ms'
+            ? 'Respuesta típica y peores casos del día — objetivo 20 s'
+            : 'Respuesta típica y peores casos, día a día — objetivo 20 s'
         }
-        info="P50 es la latencia mediana (50% de turnos están por debajo); P95/P99 representan los peores casos al 5% y 1%. El umbral 20 s define el objetivo operativo: si P95 lo cruza, hay degradación percibible por los estudiantes."
+        info="Tres medidas del mismo día. P50 es la respuesta típica: la mitad de las veces se tardó menos. P95 y P99 son los peores casos, lo que esperó el 5 % y el 1 % con más mala suerte. Si P95 pasa de veinte segundos, la lentitud ya se nota al usarla."
       >
         {data!.latency_percentiles_per_day.length === 0 ? (
           <div className="h-[200px] flex items-center justify-center text-sm text-text-primary/40 italic">
-            Sin mediciones de latencia en el rango.
+            Sin tiempos medidos en estas fechas.
           </div>
         ) : data!.latency_percentiles_per_day.length === 1 ? (
           // Recharts cannot draw a line with a single point. Render the
@@ -876,9 +955,9 @@ function TabTechnical({
           re-appears automatically. */}
       {tokensHaveData && (
       <ChartCard
-        title="Tokens consumidos por día"
-        subtitle="Prompt + completion (apilado)"
-        info="Tokens enviados (prompt) y devueltos (completion) por el LLM, sumados por día. Los prompt tokens incluyen el historial de la conversación; los completion tokens son la respuesta de Mabel. Útil para detectar conversaciones cuyo contexto crece demasiado."
+        title="Consumo del modelo por día"
+        subtitle="Lo que se le envía y lo que devuelve"
+        info="Cuánto texto procesa Mabel al día, medido en fragmentos de palabra. «Enviado» incluye la pregunta más el historial de la conversación; «Devuelto» es su respuesta. Un envío que crece sin parar señala conversaciones cuyo historial se ha vuelto muy largo."
       >
         <BarChartWrapper
           data={data!.tokens_per_day.map((p) => ({
@@ -889,20 +968,20 @@ function TabTechnical({
           bars={[
             {
               key: 'prompt',
-              label: 'Prompt',
+              label: 'Enviado',
               stackId: 'tokens',
               color: CHART_COLORS.accent,
             },
             {
               key: 'completion',
-              label: 'Completion',
+              label: 'Devuelto',
               stackId: 'tokens',
               color: CHART_COLORS.primary,
             },
           ]}
           xKey="date"
           formatXAsDate
-          yLabel="Tokens"
+          yLabel="Fragmentos de texto"
           height={260}
         />
       </ChartCard>
@@ -948,7 +1027,15 @@ function TabSafety({
     !data ||
     ((data.safety_events_per_day?.length ?? 0) === 0 &&
       (data.guardrails_type_distribution?.length ?? 0) === 0)
-  const state = <TabState loading={loading} error={error} empty={!loading && !error && empty} />
+  const state = (
+    <TabState
+      loading={loading}
+      error={error}
+      empty={!loading && !error && empty}
+      emptyTitle="Ningún evento de seguridad en estas fechas"
+      emptyDetail="No se detectó ninguna señal de riesgo ni se recibió ningún reporte. Amplía el rango de fechas de la barra superior si esperabas ver algo."
+    />
+  )
   if (loading || error || empty) return state
 
   const infraction = data!.infraction_rate
@@ -970,20 +1057,20 @@ function TabSafety({
           mantenga el ancho habitual en vez de estirarse a todo el ancho. */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <MetricCard
-          label="Tasa de infracciones"
+          label="Respuestas con señal de riesgo"
           value={infraction == null ? '—' : `${infraction.toFixed(2)} %`}
           threshold={infractionThreshold}
-          hint="Sobre los turnos del asistente"
-          info="Eventos risk_detected dividido entre el total de turnos del asistente en el rango. Mide qué tan seguido se activan los guardrails de contenido; valores altos pueden indicar palabras clave demasiado amplias o usuarios en crisis."
+          hint="De todas las respuestas de Mabel"
+          info="De cada cien respuestas de Mabel, en cuántas se reconoció una expresión asociada a riesgo. Un porcentaje alto puede significar una época difícil para la cohorte, o que la lista de expresiones vigiladas es demasiado amplia y salta de más; esa lista se ajusta en Configuración."
         />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <div className="lg:col-span-3">
           <ChartCard
-            title="Safety events por día"
-            subtitle="Conteo diario"
-            info="Total de eventos de seguridad registrados cada día (risk_detected + redirect_shown + user_report). Picos pueden coincidir con períodos de mayor estrés académico."
+            title="Eventos de seguridad por día"
+            subtitle="Todos los tipos juntos"
+            info="Cuántos eventos de seguridad se registraron cada día, sumando señales de riesgo, veces que se ofreció ayuda y reportes de estudiantes. Los picos suelen coincidir con épocas de más presión académica."
           >
             <LineChartWrapper
               data={data!.safety_events_per_day.map((p) => ({
@@ -998,13 +1085,16 @@ function TabSafety({
         </div>
         <div className="lg:col-span-2">
           <ChartCard
-            title="Tipos de guardrails"
-            subtitle="Distribución"
-            info="Cómo se reparten los safety_events por tipo. risk_detected son detecciones por palabras clave; redirect_shown indica que se mostró el panel SOS; user_report son reportes manuales del estudiante."
+            title="Eventos por tipo"
+            subtitle="Cómo se reparten"
+            info="«Señal de riesgo» es una expresión preocupante reconocida en la conversación; «Se ofreció ayuda» es el panel con las líneas de atención que aparece justo después, casi siempre a la vez; «Reporte del estudiante» es cuando alguien marca a mano una respuesta de Mabel como problemática."
           >
             <DonutChartWrapper
               data={data!.guardrails_type_distribution.map((g) => ({
-                name: g.event_type,
+                // Sin este mapa la leyenda mostraba `risk_detected` y
+                // `redirect_shown` en crudo, que es como los guarda el
+                // sistema, no como se llaman para quien los lee.
+                name: EVENT_TYPE_LABEL_COMPACT[g.event_type] ?? g.event_type,
                 value: g.count,
               }))}
               height={280}
@@ -1016,22 +1106,22 @@ function TabSafety({
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
         <div className="px-4 py-3 border-b border-gray-100">
           <h3 className="text-sm font-semibold text-text-primary">
-            Top keywords (anonimizadas)
+            Expresiones que más saltaron
           </h3>
           <p className="text-[11px] text-text-primary/50 mt-0.5">
-            Hashes truncados de las palabras mas activadas
+            Cifradas a propósito: se ve cuánto salta cada una, no cuál es
           </p>
         </div>
         {data!.top_keywords.length === 0 ? (
           <div className="px-4 py-8 text-center text-sm text-text-primary/40 italic">
-            Sin keywords activadas en el rango
+            Ninguna expresión saltó en estas fechas.
           </div>
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-gray-50/70 border-b border-gray-100">
               <tr>
                 <th className="text-left text-[10px] font-semibold uppercase tracking-wider text-text-primary/60 px-4 py-2">
-                  Keyword (hash)
+                  Expresión (cifrada)
                 </th>
                 <th className="text-right text-[10px] font-semibold uppercase tracking-wider text-text-primary/60 px-4 py-2">
                   Conteo
@@ -1082,7 +1172,10 @@ interface StudyComparison {
 interface StudyResponse {
   sus_distribution: Array<{ bucket: string; count: number }>
   sus_mean_vs_target: { mean: number | null; target: number }
-  empathy_distribution: Array<{ score: number | string; count: number }>
+  // `bucket`, como el resto de distribuciones y como envía el backend. El
+  // tipo declaraba `score`, así que TypeScript bendecía una lectura que en
+  // ejecución daba `undefined`: un tipo inventado no protege de nada.
+  empathy_distribution: Array<{ bucket: number | string; count: number }>
   pct_empathy_4_or_above: number | null
   cohens_d_estimate: number | null
   wellbeing_pre_post_comparison: StudyComparison[]
@@ -1113,13 +1206,12 @@ function TabStudy({
     return (
       <div className="bg-white border border-gray-200 rounded-lg px-6 py-10 text-center flex flex-col items-center gap-2">
         <p className="text-sm font-semibold text-text-primary">
-          Selecciona una cohorte para ver los resultados del estudio.
+          Elige primero una cohorte
         </p>
-        <p className="text-[12px] text-text-primary/60 max-w-md">
-          Las métricas del estudio cuasi-experimental (SUS, empatía,
-          comparaciones pre/post) solo son representativas cuando se filtran
-          por la cohorte participante. Usa el campo "Cohorte" en la barra
-          superior (ej. <span className="font-mono">piloto-fase1</span>).
+        <p className="text-[12px] text-text-primary/60 max-w-md leading-relaxed">
+          Los resultados del estudio —usabilidad, empatía y las comparaciones de antes y después—
+          solo significan algo si se miran sobre el grupo que participó en él. Mezclar cuentas de
+          prueba o de personal distorsiona los promedios. Elige el grupo en «Cohorte», arriba.
         </p>
       </div>
     )
@@ -1129,7 +1221,20 @@ function TabStudy({
     !data ||
     ((data.sus_distribution?.length ?? 0) === 0 &&
       (data.empathy_distribution?.length ?? 0) === 0)
-  const state = <TabState loading={loading} error={error} empty={!loading && !error && empty} />
+  // El vacío de esta pestaña NO es «todavía no hay suficientes datos»: es
+  // que las encuestas del piloto se contestan fuera de la plataforma y
+  // nadie las ha cargado aún. La plataforma tampoco tiene todavía una
+  // pantalla para cargarlas, así que decir «vuelve más tarde» mandaría a
+  // esperar algo que no va a llegar solo.
+  const state = (
+    <TabState
+      loading={loading}
+      error={error}
+      empty={!loading && !error && empty}
+      emptyTitle="No se han cargado las encuestas del piloto"
+      emptyDetail="La usabilidad, la empatía y las comparaciones de antes y después salen de encuestas que los estudiantes responden fuera de la plataforma. Mientras esas respuestas no se carguen en la base de datos, esta pestaña no puede mostrar nada. Hoy la carga la hace el equipo técnico a mano: todavía no existe una pantalla para subirlas."
+    />
+  )
   if (loading || error || empty) return state
 
   const susMean = data!.sus_mean_vs_target?.mean ?? null
@@ -1153,71 +1258,116 @@ function TabStudy({
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <MetricCard
-          label="SUS promedio"
+          label="Usabilidad (SUS)"
           value={susMean == null ? '—' : susMean.toFixed(1)}
           threshold={susThreshold}
-          hint={`Objetivo: >= ${susTarget}`}
-          info="System Usability Scale: instrumento estandarizado de 10 preguntas que mide la usabilidad percibida (escala 0-100). El umbral 70 es 'aceptable' en la literatura; 80+ es 'bueno'."
+          hint={
+            susMean == null
+              ? 'Faltan las respuestas de la encuesta'
+              : `Objetivo: ${susTarget} o más`
+          }
+          info="Puntaje de la escala SUS, una encuesta estandarizada de diez preguntas sobre lo fácil que resulta usar algo. Va de 0 a 100: 70 se considera aceptable y 80 o más, bueno."
         />
         <MetricCard
-          label="Empatía >= 4/5"
-          value={pctEmpathy == null ? 'Sin datos suficientes' : `${pctEmpathy.toFixed(1)} %`}
+          label="Respuestas empáticas"
+          value={pctEmpathy == null ? '—' : `${pctEmpathy.toFixed(1)} %`}
           threshold={empathyThreshold}
-          hint="Objetivo: >= 80 %"
-          info="Porcentaje de respuestas de Mabel calificadas con 4 o 5 (de 5) por evaluadores entrenados según la rúbrica de empatía. Criterio de éxito del estudio: ≥ 80%."
+          hint={
+            // Antes esta frase iba en el hueco del número, a 28 px y en
+            // negrita: se salía de la tarjeta y tapaba a las vecinas.
+            pctEmpathy == null
+              ? 'Faltan las valoraciones de los evaluadores'
+              : 'Objetivo: 80 % o más'
+          }
+          info="De cada cien respuestas de Mabel revisadas, cuántas recibieron un 4 o un 5 sobre 5 en empatía. Las puntúan evaluadores entrenados siguiendo una pauta común. El estudio se fijó como objetivo que al menos ochenta lo consigan."
         />
         <MetricCard
-          label="Comparaciones pre/post"
+          label="Comparaciones antes/después"
           value={comparisons.length.toString()}
-          hint="Variables emparejadas por usuario"
-          info="Cuántas variables tienen mediciones pre y post para los mismos usuarios. Las comparaciones se hacen con t-test pareado (si los datos pasan Shapiro-Wilk) o Wilcoxon signed-rank si no."
+          hint={
+            comparisons.length === 0
+              ? 'Nadie tiene aún las dos mediciones'
+              : 'Aspectos medidos dos veces'
+          }
+          info="Cuántos aspectos del bienestar se midieron dos veces —antes y después— en las mismas personas. Solo con las dos mediciones de alguien se puede decir si cambió algo."
         />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ChartCard
-          title="Distribución SUS"
-          subtitle="Por rangos de puntaje"
-          info="Cuántas respuestas SUS cayeron en cada bucket de puntaje. Útil para distinguir si el promedio refleja consenso o una distribución bimodal (algunos usuarios contentos, otros no)."
+          title="Reparto de la usabilidad"
+          subtitle="Respuestas agrupadas por tramo de puntaje"
+          info="Cuántas respuestas cayeron en cada tramo de puntaje. Sirve para ver si el promedio refleja un acuerdo general o esconde dos grupos: gente muy contenta y gente que no."
         >
-          <BarChartWrapper
-            data={data!.sus_distribution.map((b) => ({ bucket: b.bucket, count: b.count }))}
-            bars={[{ key: 'count', label: 'Respuestas', color: CHART_COLORS.accent }]}
-            xKey="bucket"
-            yLabel="Respuestas"
-            height={260}
-          />
+          {/* El backend devuelve SIEMPRE los cuatro tramos, con cero cuando no
+              hay nada, para que el eje quede completo. Sin esta guarda se
+              pintaban cuatro barras de altura cero, que se leen como «se midió
+              y salió bajo» en vez de «no se ha medido». */}
+          {hasNonZeroValues(
+            data!.sus_distribution.map((b) => ({ count: b.count })),
+            ['count'],
+          ) ? (
+            <BarChartWrapper
+              data={data!.sus_distribution.map((b) => ({ bucket: b.bucket, count: b.count }))}
+              bars={[{ key: 'count', label: 'Respuestas', color: CHART_COLORS.accent }]}
+              xKey="bucket"
+              yLabel="Respuestas"
+              height={260}
+            />
+          ) : (
+            <EmptyPanel height={260}>
+              Todavía nadie ha respondido la encuesta de usabilidad. El reparto aparecerá con
+              la primera respuesta.
+            </EmptyPanel>
+          )}
         </ChartCard>
         <ChartCard
-          title="Distribución de empatía"
-          subtitle="Calificaciones 1-5"
-          info="Conteo de calificaciones de empatía por nivel (1-5). 1 = sin empatía, 5 = altamente empática. Permite ver la masa de calificaciones bajas vs altas y si el promedio agregado oculta una cola problemática."
+          title="Reparto de la empatía"
+          subtitle="Valoraciones de 1 a 5"
+          info="Cuántas valoraciones recibió cada nivel: 1 es una respuesta sin empatía y 5, muy empática. Deja ver si el promedio esconde un grupo de respuestas claramente malas."
         >
+          {hasNonZeroValues(
+            data!.empathy_distribution.map((b) => ({ count: b.count })),
+            ['count'],
+          ) ? (
           <BarChartWrapper
+            // `bucket`, no `score`: el backend siempre envió `bucket` y aquí se
+            // leía `score`, así que el eje pintaba «undefined» cinco veces. Es
+            // el mismo defecto que la fase 1 arregló en el resumen —leer una
+            // clave que el backend no manda— y sobrevivió porque la guarda
+            // comprueba el VALOR (`count`, que sí llega), no la etiqueta.
             data={data!.empathy_distribution.map((b) => ({
-              score: String(b.score),
+              bucket: String(b.bucket),
               count: b.count,
             }))}
             bars={[{ key: 'count', label: 'Calificaciones', color: CHART_COLORS.primary }]}
-            xKey="score"
+            xKey="bucket"
             yLabel="Calificaciones"
             height={260}
           />
+          ) : (
+            <EmptyPanel height={260}>
+              Todavía no hay valoraciones de empatía. Se hacen con una rúbrica, fuera de la
+              plataforma, y hoy no existe pantalla para cargarlas.
+            </EmptyPanel>
+          )}
         </ChartCard>
       </div>
 
       <div className="bg-white border border-gray-200 rounded-lg p-5">
         <div className="mb-4">
           <h3 className="text-sm font-semibold text-text-primary">
-            Comparación bienestar pre / post
+            El bienestar antes y después
           </h3>
           <p className="text-[11px] text-text-primary/50 mt-0.5">
-            Estadística inferencial con pares emparejados por usuario
+            Solo cuentan las personas que tienen las dos mediciones
           </p>
         </div>
         {comparisons.length === 0 ? (
-          <p className="text-sm text-text-primary/40 italic py-6 text-center">
-            Sin pares pre/post disponibles aun
+          <p className="text-[12px] text-text-primary/60 py-6 text-center max-w-lg mx-auto leading-relaxed">
+            Nadie tiene todavía las dos mediciones. Hace falta que una misma persona haya respondido
+            la encuesta de bienestar al empezar y al terminar; con una sola de las dos no se puede
+            comparar.
           </p>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -1244,8 +1394,8 @@ function fmt2(v: number | null | undefined): string {
 }
 
 function testLabel(t: StudyComparison['test_used']): string {
-  if (t === 'paired_t') return 'Paired t-test (paramétrico)'
-  if (t === 'wilcoxon') return 'Wilcoxon signed-rank (no paramétrico)'
+  if (t === 'paired_t') return 't de Student pareada'
+  if (t === 'wilcoxon') return 'Wilcoxon de rangos con signo'
   return '—'
 }
 
@@ -1254,7 +1404,7 @@ function cohensInterpretation(d: number): {
   cls: string
 } {
   const abs = Math.abs(d)
-  if (abs < 0.2) return { label: 'chico', cls: 'bg-gray-100 text-text-primary/60 border-gray-300' }
+  if (abs < 0.2) return { label: 'pequeño', cls: 'bg-gray-100 text-text-primary/60 border-gray-300' }
   if (abs < 0.5)
     return { label: 'mediano', cls: 'bg-warning/10 text-warning border-warning/30' }
   return { label: 'grande', cls: 'bg-success/10 text-success border-success/30' }
@@ -1276,7 +1426,7 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
     if (c.cohens_d == null) {
       return (
         <div>
-          <p className="text-base font-semibold text-text-primary/50">No calculable</p>
+          <p className="text-base font-semibold text-text-primary/50">No se puede calcular</p>
           {c.test_skipped_reason && (
             <p className="text-[11px] text-text-primary/50 mt-1">{c.test_skipped_reason}</p>
           )}
@@ -1321,14 +1471,14 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
         <h4 className="text-sm font-semibold text-text-primary capitalize">{c.group}</h4>
         <div className="text-right shrink-0">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45">
-            N
+            Personas
           </p>
           <p className="text-2xl font-semibold text-text-primary tabular-nums leading-none">
             {nPaired ?? '—'}
           </p>
           {nExcluded > 0 && (
             <p className="text-[11px] text-text-primary/45 mt-1">
-              {nExcluded} excluido{nExcluded === 1 ? '' : 's'}
+              {nExcluded} sin la segunda medición
             </p>
           )}
         </div>
@@ -1337,7 +1487,7 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
       <div className="grid grid-cols-3 gap-2 border-y border-gray-100 py-3 my-3">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45">
-            Pre
+            Antes
           </p>
           <p className="text-base font-semibold tabular-nums text-text-primary">
             {fmt2(c.mean_pre)}
@@ -1345,7 +1495,7 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45">
-            Post
+            Después
           </p>
           <p className="text-base font-semibold tabular-nums text-text-primary">
             {fmt2(c.mean_post)}
@@ -1353,7 +1503,7 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45">
-            Δ
+            Cambio
           </p>
           <p className={['text-base font-semibold tabular-nums', diffClass].join(' ')}>
             {diff == null ? '—' : `${diff > 0 ? '+' : ''}${diff.toFixed(2)}`}
@@ -1363,24 +1513,34 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
 
       <div className="space-y-2.5 text-[12px]">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-text-primary/50">Test estadístico</span>
+          <span className="text-text-primary/50 inline-flex items-center gap-1">
+            Prueba usada
+            <InfoHint text="Qué cálculo se aplicó para decidir si el cambio es real o cabe dentro del azar. Se elige solo, según cómo se repartan los datos: la t de Student cuando se agrupan en forma de campana, y la de Wilcoxon cuando no." />
+          </span>
           <span className="text-text-primary font-medium text-right">
             {testLabel(c.test_used)}
           </span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-text-primary/50">Shapiro-Wilk p</span>
+          <span className="text-text-primary/50 inline-flex items-center gap-1">
+            Forma de los datos
+            <InfoHint text="Resultado de la prueba de Shapiro-Wilk, que comprueba si los datos se reparten en forma de campana. Por debajo de 0,05 no lo hacen, y por eso se recurre a la prueba de Wilcoxon." />
+          </span>
           <span className="tabular-nums text-text-primary">{fmt3(c.shapiro_p)}</span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-text-primary/50">p-value</span>
+          <span className="text-text-primary/50 inline-flex items-center gap-1">
+            Valor p
+            <InfoHint text="Qué probabilidad había de ver un cambio así de grande si en realidad no hubiera cambiado nada. Por debajo de 0,05 se considera que el cambio no es casualidad. Con pocas personas es difícil bajar de ahí aunque el cambio sea real." />
+          </span>
           {pView}
         </div>
       </div>
 
       <div className="mt-4 pt-3 border-t border-gray-100">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45 mb-1.5">
-          Cohen's d
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45 mb-1.5 inline-flex items-center gap-1">
+          Tamaño del cambio
+          <InfoHint text="Cuánto cambió el bienestar, en una medida comparable entre aspectos distintos (la d de Cohen). Por debajo de 0,2 el cambio es pequeño; a partir de 0,5, grande. El estudio se fijó como objetivo 0,3." />
         </p>
         {cohensView}
       </div>
@@ -1540,7 +1700,7 @@ export default function Metrics() {
               margin: 0,
             }}
           >
-            Estudio cuasiexperimental
+            Datos del piloto
           </p>
           <h1
             style={{
@@ -1563,7 +1723,8 @@ export default function Metrics() {
               marginBottom: 0,
             }}
           >
-            Indicadores de uso, bienestar, técnicos, seguridad y estudio.
+            Cómo se usa Mabel, cómo están los estudiantes, cómo responde el servicio y qué dice el
+            estudio.
           </p>
         </div>
         <ExportCsvButton
@@ -1581,7 +1742,7 @@ export default function Metrics() {
 
       {/* Toolbar */}
       <section
-        aria-label="Controles globales"
+        aria-label="Fechas y cohorte"
         className="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4 flex flex-wrap items-end gap-3"
       >
         <div className="flex flex-col gap-1">
@@ -1639,12 +1800,15 @@ export default function Metrics() {
         </button>
 
         <div className="flex flex-col gap-1 min-w-[180px]">
-          <label
-            htmlFor="metrics-cohort"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Cohorte
-          </label>
+          <div className="inline-flex items-center gap-1">
+            <label
+              htmlFor="metrics-cohort"
+              className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
+            >
+              Cohorte
+            </label>
+            <InfoHint text="El grupo de estudiantes al que pertenece cada cuenta. Filtrar por cohorte deja fuera las cuentas de prueba y las del personal, que si no distorsionan los promedios. Se asigna al crear la cuenta." />
+          </div>
           <select
             id="metrics-cohort"
             value={cohortParam}
@@ -1665,7 +1829,7 @@ export default function Metrics() {
           <button
             type="button"
             onClick={clearAllFilters}
-            title="Restablecer rango a últimos 30 días y limpiar cohorte"
+            title="Volver a los últimos 30 días y quitar el filtro de cohorte"
             className="self-end inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium text-danger border border-danger/30 hover:bg-danger/5"
           >
             Limpiar filtros
@@ -1694,7 +1858,7 @@ export default function Metrics() {
       {/* Tabs */}
       <nav
         role="tablist"
-        aria-label="Tabs de métricas"
+        aria-label="Secciones de métricas"
         className="flex flex-wrap items-center gap-1 bg-white border border-gray-200 rounded-lg p-1 mb-4 w-fit"
       >
         {TABS.map((t) => {

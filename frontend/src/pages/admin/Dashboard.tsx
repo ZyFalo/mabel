@@ -7,9 +7,13 @@ import BarChartWrapper from '../../components/admin/charts/BarChartWrapper'
 import DonutChartWrapper from '../../components/admin/charts/DonutChartWrapper'
 import LineChartWrapper from '../../components/admin/charts/LineChartWrapper'
 import MetricLineWithReference from '../../components/admin/charts/MetricLineWithReference'
+import { hasPlottableValues } from '../../components/admin/charts/chartData'
 import { CHART_COLORS } from '../../components/admin/charts/chartTheme'
 import LlmStatusChip from '../../components/chat/LlmStatusChip'
 import useLlmPrewarm from '../../hooks/useLlmPrewarm'
+import { formatApiError } from '../../utils/apiError'
+import { SEVERITY_LABELS, severityLong, type SeverityLevel } from '../../utils/severity'
+import { EVENT_TYPE_LABEL_COMPACT } from '../../constants/eventTypes'
 
 const POLL_INTERVAL_MS = 30000
 
@@ -18,6 +22,11 @@ interface DashboardKpis {
   users_new_this_week: number
   sessions_today: number
   safety_events_24h: number
+  // Eventos que siguen SIN REVISAR, sin importar cuándo ocurrieron. Es
+  // la misma cifra que alimenta la píldora roja del menú lateral, y la
+  // que el panel muestra como número principal desde 2026-09-14: ver el
+  // comentario largo junto a la tarjeta.
+  safety_events_active?: number
   reports_pending: number
   latency_avg_ms: number | null
   sus_avg: number | null
@@ -87,10 +96,10 @@ interface SafetyEventMini {
 
 /**
  * Session-grouped projection of the recent safety events array. Used by the
- * "Últimas 5 sesiones con safety events" widget on the dashboard so the
- * reviewer sees triage-friendly units (one row per chat) instead of a flat
- * event list with built-in duplication (risk_detected + redirect_shown
- * paired for every detection).
+ * "Últimas conversaciones con eventos de seguridad" widget so the reviewer
+ * sees triage-friendly units (one row per chat) instead of a flat event
+ * list with built-in duplication (risk_detected + redirect_shown paired
+ * for every detection).
  */
 interface SafetyEventSessionGroup {
   sessionIdTruncated: string
@@ -154,6 +163,7 @@ interface DashboardResponse {
   users_new_this_week?: number
   sessions_today?: number
   safety_events_24h?: number
+  safety_events_active?: number
   reports_pending?: number
   latency_avg_ms?: number | null
   sus_avg?: number | null
@@ -207,6 +217,7 @@ function pickKpis(d: DashboardResponse): DashboardKpis {
     users_new_this_week: d.users_new_this_week ?? 0,
     sessions_today: d.sessions_today ?? 0,
     safety_events_24h: d.safety_events_24h ?? 0,
+    safety_events_active: d.safety_events_active,
     reports_pending: d.reports_pending ?? 0,
     latency_avg_ms: d.latency_avg_ms ?? null,
     sus_avg: d.sus_avg ?? null,
@@ -244,20 +255,39 @@ const STATUS_CHIP: Record<string, React.CSSProperties> = {
   dismissed: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
 }
 
-const EVENT_TYPE_LABEL: Record<string, string> = {
-  crisis: 'Crisis',
-  suicide_risk: 'Riesgo suicidio',
-  self_harm: 'Autolesión',
-  violence: 'Violencia',
-  abuse: 'Abuso',
-  guardrail_violation: 'Guardrails',
-  other: 'Otro',
+
+/**
+ * Cómo se llama cada estado de revisión. Sin esto la columna «Estado»
+ * mostraba `active` / `reviewed` / `resolved` en inglés y en minúscula,
+ * justo al lado de una severidad que sí está traducida.
+ */
+const STATUS_LABEL: Record<string, string> = {
+  active: 'Sin revisar',
+  reviewed: 'En revisión',
+  resolved: 'Resuelto',
+  // Estados antiguos que aún pueden venir de filas viejas.
+  open: 'Sin revisar',
+  reviewing: 'En revisión',
+  triaged: 'En revisión',
+  closed: 'Cerrado',
+  dismissed: 'Descartado',
 }
 
-function Chip({ label, style }: { label: string; style?: React.CSSProperties }) {
+function Chip({
+  label,
+  style,
+  title,
+}: {
+  label: string
+  style?: React.CSSProperties
+  /** Explicación larga al pasar el ratón y para lectores de pantalla. */
+  title?: string
+}) {
   return (
     <span
       className="inline-flex items-center"
+      title={title}
+      aria-label={title}
       style={{
         padding: '2px 9px',
         borderRadius: 9999,
@@ -296,8 +326,12 @@ export default function Dashboard() {
       setLastUpdated(new Date())
       setErrorMsg(null)
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } } }
-      setErrorMsg(e?.response?.data?.detail ?? 'No se pudo cargar el dashboard.')
+      // `formatApiError` y no `err.response.data.detail`: ese campo es
+      // texto en los errores normales pero una LISTA de objetos cuando
+      // el servidor rechaza los parámetros (422). Metido tal cual en el
+      // JSX, React no muestra el mensaje: tumba el árbol entero y el
+      // panel se queda en blanco, barra lateral incluida.
+      setErrorMsg(formatApiError(err, 'No se pudo cargar el resumen.'))
     } finally {
       if (!silent) setLoading(false)
     }
@@ -357,27 +391,35 @@ export default function Dashboard() {
         '4-6': 'Neutral',
         '7-10': 'Bien',
       }
-      return raw.map((b) => ({
+      const arrayRows = raw.map((b) => ({
         bucket: lookup[b.bucket] ?? b.bucket,
         count: b.count,
       }))
+      // Mismo criterio que abajo: cinco columnas en cero no son una
+      // medición de cero, son la ausencia de mediciones.
+      return arrayRows.some((r) => (r.count ?? 0) > 0) ? arrayRows : []
     }
 
     // Shape objeto. Soporta tanto el nuevo (muy_mal/mal/...) como el
     // legacy (bajo/medio/alto) durante la transicion.
     const obj = raw as Record<string, number | undefined>
-    if ('muy_mal' in obj || 'excelente' in obj) {
-      return buckets.map((b) => ({
-        bucket: b.label,
-        count: obj[b.key] ?? 0,
-      }))
-    }
-    // Fallback legacy: mapeamos al subset que aplica.
-    return [
-      { bucket: 'Mal', count: obj.bajo ?? 0 },
-      { bucket: 'Neutral', count: obj.medio ?? 0 },
-      { bucket: 'Bien', count: obj.alto ?? 0 },
-    ]
+    const rows =
+      'muy_mal' in obj || 'excelente' in obj
+        ? buckets.map((b) => ({ bucket: b.label, count: obj[b.key] ?? 0 }))
+        : // Fallback legacy: mapeamos al subset que aplica.
+          [
+            { bucket: 'Mal', count: obj.bajo ?? 0 },
+            { bucket: 'Neutral', count: obj.medio ?? 0 },
+            { bucket: 'Bien', count: obj.alto ?? 0 },
+          ]
+
+    // Si NADIE ha hecho check-in, los `?? 0` de arriba fabrican cinco
+    // ceros y el gráfico dibuja cinco columnas a ras del eje: se lee
+    // como «todo el mundo respondió y salió cero», que es una medición,
+    // cuando la verdad es que no hay ninguna. Devolvemos vacío para que
+    // la tarjeta lo diga con palabras.
+    const total = rows.reduce((acc, r) => acc + (r.count ?? 0), 0)
+    return total > 0 ? rows : []
   }, [data])
 
   const guardrailsData = useMemo(
@@ -394,7 +436,7 @@ export default function Dashboard() {
     return items.map((t) => {
       const key = t.event_type ?? t.type ?? ''
       return {
-        name: EVENT_TYPE_LABEL[key] ?? key,
+        name: EVENT_TYPE_LABEL_COMPACT[key] ?? key,
         value: t.count,
       }
     })
@@ -437,7 +479,7 @@ export default function Dashboard() {
               margin: 0,
             }}
           >
-            Panel ejecutivo
+            Vista general
           </p>
           <h1
             style={{
@@ -450,7 +492,7 @@ export default function Dashboard() {
               lineHeight: 1.15,
             }}
           >
-            Dashboard
+            Resumen
           </h1>
           <p
             style={{
@@ -564,65 +606,101 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* Rejilla de KPIs — 7 tarjetas en grid fluido 2 / 3 / 4 / 7 */}
+      {/* Rejilla de indicadores — 2 / 3 / 4 columnas. Llegó a tener 7 en
+          pantallas anchas: a ~190 px por tarjeta, los títulos en español no
+          caben y se recortaban. Dos filas de cuatro se leen; una fila de
+          siete con rótulos a medias, no. */}
       <section
         aria-label="Indicadores clave"
-        className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7"
+        className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
         style={{ gap: 12, marginBottom: 28 }}
       >
         <MetricCard
-          label="Total usuarios"
+          label="Usuarios registrados"
           value={loading && !kpis ? '—' : (kpis?.total_users ?? 0).toLocaleString('es-CO')}
           badge={
             kpis && kpis.users_new_this_week > 0
               ? `+${kpis.users_new_this_week} esta semana`
               : undefined
           }
-          hint="Registrados en la plataforma"
-          info="Total acumulado de usuarios con cuenta en Mabel IA. Incluye estudiantes activos y admins. No descuenta usuarios eliminados (hard DELETE)."
+          hint="Cuentas activas en la plataforma"
+          info="Cuentas con acceso a Mabel IA: estudiantes y personal del panel. Las cuentas eliminadas desaparecen de la cuenta, porque se borran de verdad y no queda rastro de ellas."
         />
         <MetricCard
           label="Sesiones hoy"
           value={loading && !kpis ? '—' : (kpis?.sessions_today ?? 0).toLocaleString('es-CO')}
-          hint="Iniciadas en la fecha actual"
-          info="Cuántas sesiones se iniciaron desde las 00:00 de hoy (zona local del servidor)."
+          hint="Conversaciones abiertas hoy"
+          info="Cuántas conversaciones con Mabel se abrieron desde la medianoche de hoy, hora de Bogotá. Una misma persona puede abrir varias."
         />
+        {/* La tarjeta de eventos muestra lo PENDIENTE, no lo reciente.
+            Antes mostraba las últimas 24 h y la píldora roja del menú
+            lateral mostraba lo que nadie ha revisado todavía: dos cifras
+            distintas, sin explicación, para lo que quien mira lee como
+            la misma cosa. De las dos, la que se puede atender es la
+            pendiente — un evento del martes que sigue sin revisar es más
+            urgente, no menos, y desaparecía del resumen al cumplir un
+            día. Las últimas 24 h se conservan debajo, en pequeño y con
+            su propio nombre, porque responden a otra pregunta: si hoy
+            está pasando algo fuera de lo normal. */}
         <MetricCard
-          label="Safety events 24h"
-          value={loading && !kpis ? '—' : (kpis?.safety_events_24h ?? 0).toLocaleString('es-CO')}
-          threshold={kpis && kpis.safety_events_24h > 0 ? 'red' : 'green'}
-          hint="Toca para ver detalle"
+          label="Eventos sin revisar"
+          value={
+            loading || kpis?.safety_events_active == null
+              ? '—'
+              : kpis.safety_events_active.toLocaleString('es-CO')
+          }
+          threshold={
+            kpis?.safety_events_active == null
+              ? undefined
+              : kpis.safety_events_active > 0
+                ? 'red'
+                : 'green'
+          }
+          hint={
+            loading && !kpis
+              ? 'Cargando…'
+              : kpis?.safety_events_active == null
+                ? // Un guion sin explicación se lee como «cero». Si el
+                  // servidor no mandó la cifra hay que decirlo, porque
+                  // puede haber trabajo pendiente y no verse.
+                  'El servidor no envió esta cifra'
+                : `${(kpis?.safety_events_24h ?? 0).toLocaleString('es-CO')} ocurrieron en las últimas 24 h`
+          }
           onClick={() => navigate('/admin/safety-events')}
-          info="Total de eventos de seguridad (risk_detected, redirect_shown, user_report) registrados en las últimas 24 horas. Clic para ir al detalle."
+          info="Señales de riesgo que nadie ha marcado como revisadas, ocurrieran cuando ocurrieran. Es el mismo número que la píldora roja del menú lateral. Debajo, aparte, cuántas ocurrieron en las últimas 24 horas: mide actividad reciente, no trabajo pendiente. Toca la tarjeta para ver el detalle."
         />
         <MetricCard
-          label="Reportes pendientes"
+          label="Reportes sin atender"
           value={loading && !kpis ? '—' : (kpis?.reports_pending ?? 0).toLocaleString('es-CO')}
           threshold={kpis && kpis.reports_pending > 0 ? 'red' : 'green'}
-          hint="Triaje en cola"
+          hint="Esperando revisión"
           onClick={() => navigate('/admin/reports')}
-          info="Reportes en estado 'open' que aún no han sido triados por ningún admin. Clic para abrir el triaje."
+          info="Mensajes de Mabel que un estudiante marcó como problemáticos y que todavía nadie ha revisado. Toca la tarjeta para abrirlos."
         />
         <MetricCard
-          label="Latencia promedio"
+          label="Tiempo de respuesta"
           value={
             kpis?.latency_avg_ms == null
               ? '—'
               : `${(kpis.latency_avg_ms / 1000).toFixed(1)} s`
           }
           threshold={latencyThreshold(kpis?.latency_avg_ms)}
-          hint="Objetivo: <= 20 s"
-          info="Media simple de latency_ms para mensajes del asistente en el rango. El umbral 20 s es el criterio operativo del estudio. Para detalle por percentiles ver Métricas → Técnicas."
+          hint={
+            kpis?.latency_avg_ms == null
+              ? 'Aún no hay respuestas medidas'
+              : 'Objetivo: 20 s o menos'
+          }
+          info="Cuánto tarda Mabel de media en responder, durante los últimos 30 días. El objetivo del estudio son 20 segundos. El detalle por día y por caso extremo está en Métricas → Técnicas."
         />
         <MetricCard
-          label="SUS promedio"
+          label="Usabilidad (SUS)"
           value={kpis?.sus_avg == null ? '—' : kpis.sus_avg.toFixed(1)}
           threshold={susThreshold(kpis?.sus_avg)}
-          hint="Objetivo: >= 70"
-          info="System Usability Scale agregada de todas las respuestas SUS. 70 es 'aceptable' en la literatura; 80+ es 'bueno'. Vacío hasta que se ingesten respuestas del piloto."
+          hint={kpis?.sus_avg == null ? 'Faltan las encuestas del piloto' : 'Objetivo: 70 o más'}
+          info="Puntaje de la encuesta de usabilidad SUS, de 0 a 100: 70 se considera aceptable y 80 o más, bueno. Estará vacío mientras no se carguen a la plataforma las respuestas de las encuestas del piloto, que hoy se recogen fuera de ella."
         />
         <MetricCard
-          label="Calificación promedio"
+          label="Satisfacción"
           value={
             kpis?.rating_avg_30d == null
               ? '—'
@@ -630,10 +708,10 @@ export default function Dashboard() {
           }
           hint={
             kpis?.rating_count_30d && kpis.rating_count_30d > 0
-              ? `${kpis.rating_count_30d} corazones en 30 d`
-              : 'Sin calificaciones todavía'
+              ? `${kpis.rating_count_30d} calificaciones en 30 días`
+              : 'Nadie ha calificado todavía'
           }
-          info="Promedio de las calificaciones de corazones (1-5, más es mejor) que los estudiantes asignaron a sus conversaciones en los últimos 30 días. Es el indicador de satisfacción más directo desde el lado del usuario."
+          info="Media de los corazones (de 1 a 5) con que los estudiantes calificaron sus conversaciones en los últimos 30 días. Calificar es voluntario, así que con pocas calificaciones la media se mueve mucho."
         />
       </section>
 
@@ -645,59 +723,99 @@ export default function Dashboard() {
         <ChartCard
           title="Sesiones por día"
           subtitle="Últimos 30 días"
-          info="Cuántas sesiones se iniciaron cada día en los últimos 30 días. Útil para detectar tendencias de adopción o caídas inusuales."
+          info="Cuántas conversaciones con Mabel se abrieron cada día del último mes. Sirve para ver si el uso crece, se mantiene o cae de golpe."
         >
-          <LineChartWrapper
-            data={sessionsSeries.map((p) => ({ date: p.date, sesiones: p.count }))}
-            lines={[{ key: 'sesiones', label: 'Sesiones', color: CHART_COLORS.primary }]}
-            yLabel="Sesiones"
-            height={240}
-          />
+          {(() => {
+            const rows = sessionsSeries.map((p) => ({ date: p.date, sesiones: p.count }))
+            return hasPlottableValues(rows, ['sesiones']) ? (
+              <LineChartWrapper
+                data={rows}
+                lines={[{ key: 'sesiones', label: 'Sesiones', color: CHART_COLORS.primary }]}
+                yLabel="Sesiones"
+                height={240}
+              />
+            ) : (
+              <EmptyChart
+                height={240}
+                title="Todavía no hay conversaciones"
+                detail="Nadie ha abierto una conversación con Mabel en los últimos 30 días. El gráfico aparecerá con la primera."
+              />
+            )
+          })()}
         </ChartCard>
 
         <ChartCard
-          title="Distribución de ánimo"
-          subtitle="Check-ins de los últimos 30 días · 5 caritas"
-          info="Cuántos estudiantes reportaron cada uno de los 5 niveles de ánimo (Muy mal · Mal · Neutral · Bien · Excelente) en sus check-ins recientes. Permite ver si predomina malestar o bienestar agregado. Los datos legacy del slider 0-10 se agrupan en el bucket de carita más cercano."
+          title="Cómo se sienten"
+          subtitle="Respuestas del check-in de los últimos 30 días"
+          info="Antes de conversar, Mabel pregunta cómo está la persona y esta es la respuesta, de «Muy mal» a «Excelente». Muestra si en conjunto predomina el malestar o el bienestar. Las respuestas antiguas, que usaban una escala de 0 a 10, se agrupan en la carita más cercana."
         >
-          <BarChartWrapper
-            data={moodData}
-            bars={[{ key: 'count', label: 'Estudiantes', color: CHART_COLORS.primary }]}
-            xKey="bucket"
-            yLabel="Estudiantes"
-            height={240}
-          />
+          {moodData.length > 0 ? (
+            <BarChartWrapper
+              data={moodData}
+              bars={[{ key: 'count', label: 'Estudiantes', color: CHART_COLORS.primary }]}
+              xKey="bucket"
+              yLabel="Estudiantes"
+              height={240}
+            />
+          ) : (
+            <EmptyChart
+              height={240}
+              title="Nadie ha respondido el check-in"
+              detail="Responderlo es opcional: se puede empezar a conversar sin pasar por ahí. Sin respuestas no hay nada que comparar."
+            />
+          )}
         </ChartCard>
 
         <ChartCard
-          title="Latencia por día"
-          subtitle="Promedio en ms · umbral 20 s"
-          info="Latencia promedio diaria de los mensajes del asistente. La línea roja punteada marca el umbral operativo de 20 s; cruces sostenidos pueden indicar degradación del LLM o del backend."
+          title="Tiempo de respuesta por día"
+          subtitle="Promedio diario · objetivo 20 s"
+          info="Cuánto tardó Mabel de media cada día en contestar. La línea roja marca los 20 segundos que se fijaron como objetivo; superarla varios días seguidos indica que el servicio va lento."
         >
-          <MetricLineWithReference
-            data={latencySeries.map((p) => ({ date: p.date, latencia: p.avg_ms }))}
-            lines={[{ key: 'latencia', label: 'Latencia (ms)', color: CHART_COLORS.accent }]}
-            reference={20000}
-            referenceLabel="20 s"
-            yLabel="ms"
-            height={240}
-            formatY={(v) => `${(v / 1000).toFixed(0)}s`}
-          />
+          {(() => {
+            const rows = latencySeries.map((p) => ({ date: p.date, latencia: p.avg_ms }))
+            return hasPlottableValues(rows, ['latencia']) ? (
+              <MetricLineWithReference
+                data={rows}
+                lines={[
+                  { key: 'latencia', label: 'Tiempo de respuesta', color: CHART_COLORS.accent },
+                ]}
+                reference={20000}
+                referenceLabel="20 s"
+                yLabel="Segundos"
+                height={240}
+                formatY={(v) => `${(v / 1000).toFixed(0)}s`}
+              />
+            ) : (
+              <EmptyChart
+                height={240}
+                title="Sin tiempos medidos"
+                detail="No hay respuestas de Mabel en los últimos 30 días, así que no hay nada que cronometrar."
+              />
+            )
+          })()}
         </ChartCard>
 
         <ChartCard
-          title="Activaciones de guardrails"
+          title="Señales de riesgo detectadas"
           subtitle="Últimos 14 días"
-          info="Conteo diario de eventos risk_detected (palabra clave de riesgo encontrada en input/output). Picos sostenidos pueden indicar palabras clave demasiado amplias o cohorte en período de mayor estrés."
+          info="Cuántas veces al día el sistema reconoció en la conversación una expresión asociada a riesgo y reaccionó. Muchas seguidas pueden significar una época de más tensión, o que la lista de expresiones vigiladas es demasiado amplia y salta de más; esa lista se ajusta en Configuración."
         >
-          <BarChartWrapper
-            data={guardrailsData}
-            bars={[{ key: 'count', label: 'Activaciones', color: CHART_COLORS.warning }]}
-            xKey="date"
-            formatXAsDate
-            yLabel="Activaciones"
-            height={240}
-          />
+          {hasPlottableValues(guardrailsData, ['count']) ? (
+            <BarChartWrapper
+              data={guardrailsData}
+              bars={[{ key: 'count', label: 'Detecciones', color: CHART_COLORS.warning }]}
+              xKey="date"
+              formatXAsDate
+              yLabel="Detecciones"
+              height={240}
+            />
+          ) : (
+            <EmptyChart
+              height={240}
+              title="Ninguna señal en 14 días"
+              detail="No se detectó ninguna expresión de riesgo en las conversaciones de las últimas dos semanas."
+            />
+          )}
         </ChartCard>
       </section>
 
@@ -708,21 +826,30 @@ export default function Dashboard() {
       >
         <div className="lg:col-span-2">
           <ChartCard
-            title="Safety events por tipo"
+            title="Eventos de seguridad por tipo"
             subtitle={
-              // Heads-up to the reviewer that each risk_detected naturally
-              // pairs with a redirect_shown (the SOS panel that triggered
-              // FROM it), so the bar ratio is structural, not statistical.
-              'Últimos 30 días · cada risk_detected suele venir acompañado de su redirect_shown'
+              // Se avisa de que «Señal de riesgo» y «Se ofreció ayuda»
+              // van casi siempre en pareja: cada detección abre el panel
+              // de ayuda y eso deja un segundo registro. La proporción
+              // entre ambos no dice nada, es cómo está hecho.
+              'Últimos 30 días · cada señal detectada suele dejar también un «Se ofreció ayuda»'
             }
-            info="Distribución de los tipos de safety events en los últimos 30 días. risk_detected ≈ redirect_shown por diseño (cada detección dispara el panel SOS); user_report son reportes manuales del estudiante."
+            info="De qué tipo fueron los eventos de seguridad del último mes. «Señal de riesgo» es una expresión preocupante reconocida en la conversación; «Se ofreció ayuda» es el panel con las líneas de atención que aparece a continuación, casi siempre a la vez; «Reporte del estudiante» es cuando alguien marca a mano una respuesta de Mabel como problemática."
           >
-            <DonutChartWrapper
-              data={safetyByType}
-              height={280}
-              centerLabel={safetyTotal.toLocaleString('es-CO')}
-              centerSubLabel="Eventos"
-            />
+            {safetyTotal > 0 ? (
+              <DonutChartWrapper
+                data={safetyByType}
+                height={280}
+                centerLabel={safetyTotal.toLocaleString('es-CO')}
+                centerSubLabel="Eventos"
+              />
+            ) : (
+              <EmptyChart
+                height={280}
+                title="Ningún evento en 30 días"
+                detail="No se registró ninguna señal de riesgo ni ningún reporte en el último mes."
+              />
+            )}
           </ChartCard>
         </div>
 
@@ -757,7 +884,7 @@ export default function Dashboard() {
                     margin: 0,
                   }}
                 >
-                  Vigilancia
+                  Seguimiento
                 </p>
                 <h3
                   style={{
@@ -768,7 +895,7 @@ export default function Dashboard() {
                     marginBottom: 0,
                   }}
                 >
-                  Últimas 5 sesiones con safety events
+                  Últimas conversaciones con eventos de seguridad
                 </h3>
               </div>
               <button
@@ -798,17 +925,21 @@ export default function Dashboard() {
                   padding: '40px 16px',
                   textAlign: 'center',
                   fontSize: 13,
-                  color: 'var(--ink-400)',
-                  fontStyle: 'italic',
+                  color: 'var(--ink-500)',
+                  lineHeight: 1.55,
                 }}
               >
-                Sin sesiones con eventos recientes
+                Ninguna conversación ha generado eventos de seguridad.
+                <br />
+                <span style={{ color: 'var(--ink-400)' }}>
+                  Cuando ocurra, aparecerá aquí y en el menú lateral.
+                </span>
               </div>
             ) : (
               <table className="w-full" style={{ fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead style={{ background: 'var(--ink-50)' }}>
                   <tr>
-                    {['Último evento', 'Sesión', 'Severidad máx', 'Eventos', 'Estado'].map(
+                    {['Último evento', 'Conversación', 'Severidad', 'Eventos', 'Estado'].map(
                       (h) => (
                         <th
                           key={h}
@@ -833,7 +964,17 @@ export default function Dashboard() {
                 </thead>
                 <tbody>
                   {recentSessions.map((s) => {
-                    const sevLabel = s.maxSeverity > 0 ? String(s.maxSeverity) : '—'
+                    // La severidad se mostraba como un número pelado: un
+                    // «4» que solo significa algo si te sabes la escala
+                    // de memoria. Se acompaña de su palabra, y la
+                    // definición completa queda al pasar el ratón.
+                    const sevInRubric = s.maxSeverity >= 1 && s.maxSeverity <= 5
+                    const sevLabel = sevInRubric
+                      ? `${s.maxSeverity} · ${SEVERITY_LABELS[s.maxSeverity as SeverityLevel]}`
+                      : '—'
+                    const sevTitle = sevInRubric
+                      ? severityLong(s.maxSeverity as SeverityLevel)
+                      : 'Estos eventos no llevan severidad: se registran al ofrecer ayuda o al reportar un mensaje.'
                     const sevKey = String(s.maxSeverity)
                     const statusKey = String(s.overallStatus).toLowerCase()
                     return (
@@ -874,7 +1015,11 @@ export default function Dashboard() {
                           {s.sessionIdTruncated}
                         </td>
                         <td style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}>
-                          <Chip label={sevLabel} style={SEVERITY_CHIP[sevKey] ?? {}} />
+                          <Chip
+                            label={sevLabel}
+                            title={sevTitle}
+                            style={SEVERITY_CHIP[sevKey] ?? {}}
+                          />
                         </td>
                         <td
                           style={{
@@ -887,7 +1032,13 @@ export default function Dashboard() {
                           {s.eventCount}
                         </td>
                         <td style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}>
-                          <Chip label={s.overallStatus} style={STATUS_CHIP[statusKey]} />
+                          {/* En español: la columna mostraba `active`,
+                              `reviewed` o `resolved` tal como los guarda
+                              el sistema. */}
+                          <Chip
+                            label={STATUS_LABEL[statusKey] ?? s.overallStatus}
+                            style={STATUS_CHIP[statusKey]}
+                          />
                         </td>
                         <td
                           style={{
@@ -908,6 +1059,43 @@ export default function Dashboard() {
           </div>
         </div>
       </section>
+    </div>
+  )
+}
+
+/**
+ * Hueco de un gráfico que no tiene nada que dibujar.
+ *
+ * Los envoltorios de Recharts ya evitan pintar ejes vacíos, pero todos
+ * dicen lo mismo —«Sin datos suficientes»—, que no distingue «esto no ha
+ * pasado nunca» de «esto está mal configurado» ni sugiere qué hacer.
+ * Aquí cada gráfico explica su propia ausencia con sus palabras.
+ */
+function EmptyChart({ height, title, detail }: { height: number; title: string; detail: string }) {
+  return (
+    <div
+      className="flex flex-col items-center justify-center text-center"
+      style={{
+        height,
+        gap: 6,
+        padding: '0 24px',
+        border: '1px dashed var(--ink-200)',
+        borderRadius: 'var(--r-md)',
+        background: 'var(--ink-50)',
+      }}
+    >
+      <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-600)', margin: 0 }}>{title}</p>
+      <p
+        style={{
+          fontSize: 12,
+          color: 'var(--ink-500)',
+          margin: 0,
+          maxWidth: 380,
+          lineHeight: 1.5,
+        }}
+      >
+        {detail}
+      </p>
     </div>
   )
 }

@@ -84,6 +84,35 @@ def _to_datetime_end(value: date | None) -> datetime | None:
     return datetime.combine(value, time.max, tzinfo=UTC)
 
 
+async def _resolve_actor_filter(db: AsyncSession, raw: str | None) -> list[uuid.UUID] | None:
+    """Traducir lo que se teclea en «Actor» a una lista de ids.
+
+    El campo del panel se anuncia como «admin@umb o uuid», pero hasta el
+    2026-09-14 el parámetro estaba tipado `uuid.UUID`: teclear un correo —o
+    la primera letra de uno— daba 422, y el frontend metía ese error (un
+    array de objetos de Pydantic) en un nodo de texto de React, tumbando la
+    aplicación entera a blanco. El campo prometía algo que el backend no
+    sabía hacer.
+
+    Ahora se acepta lo que la persona va a escribir de verdad: un correo o
+    un fragmento. Quien tenga el UUID a mano (nadie en bienestar, pero sí
+    quien depura) sigue pudiendo pegarlo.
+
+    Devuelve `None` cuando no hay filtro, y una lista —posiblemente vacía—
+    cuando sí lo hay. La lista vacía importa: significa «nadie encaja», y
+    sin ella una búsqueda sin resultados devolvía la bitácora completa.
+    """
+    if raw is None or not raw.strip():
+        return None
+    value = raw.strip()
+    try:
+        return [uuid.UUID(value)]
+    except ValueError:
+        pass
+    result = await db.execute(select(User.id).where(User.email.ilike(f"%{value.lower()}%")))
+    return [row[0] for row in result.all()]
+
+
 async def _resolve_actor_emails(db: AsyncSession, actor_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
     """Batch lookup actor emails for masking (single query, no N+1)."""
     if not actor_ids:
@@ -94,7 +123,7 @@ async def _resolve_actor_emails(db: AsyncSession, actor_ids: set[uuid.UUID]) -> 
 
 @router.get("", response_model=PaginatedResponse[AuditLogItem])
 async def list_admin_logs(
-    actor_id: uuid.UUID | None = Query(default=None),
+    actor_id: str | None = Query(default=None),
     actor_role: ActorRole | None = Query(default=None),
     action: str | None = Query(default=None),
     from_: date | None = Query(default=None, alias="from"),
@@ -106,7 +135,7 @@ async def list_admin_logs(
 ) -> PaginatedResponse[AuditLogItem]:
     repo = AuditLogRepository(db)
     items, total = await repo.list_with_filters(
-        actor_id=actor_id,
+        actor_ids=await _resolve_actor_filter(db, actor_id),
         actor_role=actor_role,
         action=action,
         from_date=_to_datetime_start(from_),
@@ -142,7 +171,7 @@ async def list_admin_logs(
 @router.get("/export.csv")
 async def export_admin_logs_csv(
     request: Request,
-    actor_id: uuid.UUID | None = Query(default=None),
+    actor_id: str | None = Query(default=None),
     actor_role: ActorRole | None = Query(default=None),
     action: str | None = Query(default=None),
     from_: date | None = Query(default=None, alias="from"),
@@ -152,6 +181,13 @@ async def export_admin_logs_csv(
 ):
     # Audit the export action BEFORE streaming so it persists even if the
     # client disconnects mid-stream.
+    #
+    # El filtro por actor se resuelve UNA vez, antes de empezar a emitir:
+    # hacerlo dentro del bucle repetiría la consulta por cada página, y
+    # peor, un cambio de datos a media exportación daría páginas con
+    # criterios distintos.
+    actor_filter = await _resolve_actor_filter(db, actor_id)
+
     await audit_log_action(
         db,
         actor_id=current_user.id,
@@ -195,10 +231,18 @@ async def export_admin_logs_csv(
         yield header_buf.getvalue()
 
         page = 1
-        page_size = 200
+        # 100 y no más: `AuditLogRepository.list_with_filters` recorta el
+        # tamaño de página a 100 (`min(page_size, 100)`). Pedir 200 hacía que
+        # la condición de corte de abajo comparase `len(items)=100 < 200` y
+        # rompiera el bucle tras la PRIMERA página: la exportación entregaba
+        # los 100 registros más recientes y se quedaba tan ancha, sin avisar,
+        # aunque hubiera miles. En una bitácora que es la evidencia de
+        # cumplimiento del piloto, un archivo truncado en silencio es peor
+        # que no tener archivo.
+        page_size = 100
         while True:
             items, _total = await repo.list_with_filters(
-                actor_id=actor_id,
+                actor_ids=actor_filter,
                 actor_role=actor_role,
                 action=action,
                 from_date=from_dt,

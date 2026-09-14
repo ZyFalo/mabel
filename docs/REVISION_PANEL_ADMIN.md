@@ -58,8 +58,8 @@ Se commitea en `release/testing`.
 | **2a** | Retirar empatía y tres tarjetas | ✅ `b22be49` |
 | **2b** | Unificar la ficha de usuario en el panel lateral | ✅ `40e7fce` |
 | **3** | Rol de revisor clínico | ✅ validada en el navegador (D-29) |
-| **4** | Pulido para usuario no técnico | ⏳ **siguiente** (~7 h) |
-| **5** | Importación de encuestas | ⏳ (~5 h) |
+| **4** | Pulido para usuario no técnico | ✅ validada en el navegador |
+| **5** | Los instrumentos del estudio (SUS, pre/post y empatía) | ⏳ **siguiente** |
 
 Acumulado de 1 + 2a + 2b: **≈ 940 inserciones frente a 3 225 supresiones**.
 La fase 3 invierte el signo, y conviene decirlo: **≈ 3 490 inserciones frente a 315 supresiones** (30 archivos tocados + 4 nuevos). No contradice el «quitar sin miedo» del PO — lo que se quitó en 1–2b era superficie que no servía a nadie; esto **añade la capacidad que faltaba**, que era el defecto de fondo del panel entero.
@@ -115,29 +115,99 @@ siquiera para el enlace de recuperación de contraseña—, así que la única s
 sigue siendo el contador, que solo existe *mientras alguien tiene el panel
 abierto*. Un evento crítico de madrugada espera en silencio.
 
-### Fase 4 — pulido para quien no es técnico
+### Fase 4 — pulido para quien no es técnico ✅
 
-Etiquetas en inglés crudo que hoy ve el usuario (`risk_detected`,
-`redirect_shown`, `active`); estados vacíos que dicen «vuelve más tarde»
-cuando la causa real es que falta configurar algo; los ceros que se disfrazan
-de datos; la leyenda de severidad visible y no solo en el tooltip; y el filtro
-de la bitácora, que **deja la pantalla en blanco a la primera tecla** (manda
-una petición por pulsación, el 422 devuelve un array donde se espera texto, y
-no hay `ErrorBoundary`). El helper `utils/apiError.ts` existe para eso y esa
-página no lo importa.
+Lo planificado se hizo, y por el camino aparecieron cuatro cosas que no
+estaban en el plan y pesaban más que él.
 
-También pendiente de la auditoría: la tarjeta «Safety events 24h» del
-Dashboard contradice al contador del menú lateral, porque usa una cifra
-distinta de la que ya se calcula y no se muestra.
+**La pantalla en blanco era peor de lo documentado.** No se caía el listado:
+se caía la aplicación entera, barra lateral incluida, sin más salida que
+recargar el navegador. Con **una sola tecla**. La cadena: el campo «Actor» se
+anunciaba como «admin@umb o uuid» pero el backend lo tipaba `uuid.UUID` → 422
+→ `detail` como array de objetos de Pydantic → metido en un nodo de texto de
+React → sin `ErrorBoundary` en ninguna parte, el árbol entero se desmonta.
+Arreglado en las dos capas: el parámetro acepta ahora correo o fragmento
+(devolviendo **cero** resultados si no hay coincidencias, no la bitácora
+entera), y hay una barrera atada a la ruta que se limpia al navegar.
 
-### Fase 5 — importación de encuestas
+**Los tres CSV cortaban en 100 filas sin avisar.** La bitácora por un fallo de
+bucle (pedía páginas de 200, el repositorio recorta a 100, y la condición de
+corte comparaba `100 < 200`); los de eventos y reportes porque pedían una sola
+página. Verificado: la bitácora pasó de 100 a 570 filas. Es el mismo defecto
+que las columnas rotadas de la fase 1 —un archivo que parece válido y no lo
+es— y en esta tesis esos CSV son la evidencia de cumplimiento.
 
-**Riesgo abierto de la tesis, y no es de interfaz.** La pestaña «Estudio»
-—SUS, pre/post, tamaño del efecto— se alimenta de `survey_responses`, que
-tiene **cero filas y ningún endpoint que escriba en ella**. Los criterios de
-éxito son SUS ≥ 70 y efecto ≥ 0,3: hoy no hay de dónde salgan. Como los
-formularios serán externos, hace falta subida de CSV con validación y
-registro en auditoría.
+**El vocabulario estaba triplicado y ya divergía.** La misma fila se llamaba
+«Riesgo detectado» en una pantalla y «Señal de riesgo» en otra; el estudiante
+marcaba «Alucinación» y quien revisaba leía «Respuesta inventada». Extraídos
+`constants/eventTypes.ts` y `constants/reportReasons.ts`, siguiendo el patrón
+de `constants/roles.ts`. El mapa del resumen, además, listaba siete tipos que
+el sistema no escribe jamás, así que la leyenda mostraba identificadores.
+
+**Dos defectos que solo se ven en pantalla.** Los títulos de las tarjetas del
+resumen se recortaban —el primero quedó en una sola letra, «U»— porque siete
+columnas no admiten etiquetas en español; y un gráfico pintaba `undefined`
+cinco veces porque leía `score` donde el backend envía `bucket`, **con el tipo
+de TypeScript declarando `score` también**. Un tipo inventado no protege de
+nada.
+
+Se hizo además lo planificado: etiquetas traducidas, escala de severidad
+visible, estados vacíos que dicen su causa real, ceros distinguidos de
+ausencia de datos, `formatApiError` adoptado en ~16 archivos (lo usaba uno), y
+la contradicción entre la tarjeta de eventos del resumen y la insignia del
+menú resuelta a favor de lo pendiente.
+
+**Queda anotado, no resuelto**: ocho archivos del panel siguen desformateados
+(están a 80 columnas y `.prettierrc` dice 100). Es deuda preexistente y
+tocarla metería cientos de líneas de ruido en cualquier diff.
+
+### Fase 5 — los instrumentos del estudio
+
+**Riesgo abierto de la tesis, y no es de interfaz.** Los **tres** criterios de
+éxito del estudio no tienen hoy de dónde salir. Medido contra producción el
+2026-09-14:
+
+| Criterio (`CLAUDE.md`) | Se alimenta de | En producción |
+|---|---|---|
+| SUS ≥ 70 | `survey_responses` | **0 filas** |
+| Tamaño del efecto ≥ 0,3 (pre/post) | `survey_responses` | **0 filas** |
+| Tono empático ≥ 4/5 en ≥ 80 % | `empathy_ratings` | **0 filas** |
+
+Ninguna de las dos tablas tiene un endpoint que escriba en ella. La pestaña
+«Estudio» las lee y, desde la fase 4, dice honestamente por qué está vacía —
+pero decirlo no lo arregla.
+
+**Por qué empatía entra aquí y no es «resucitar» nada.** La fase 2a retiró la
+*cola de valoración* (la pantalla donde un evaluador puntuaba respuestas) con
+sus cinco endpoints. **Nunca se retiró la medición**: la tabla, el modelo, el
+repositorio y las tarjetas de «Estudio» siguen en su sitio. Lo que falta no es
+deshacer la retirada, es dar entrada a lo que ya se muestra — exactamente el
+mismo problema que SUS y pre/post.
+
+**El motivo principal de aquella retirada ya no se sostiene.** El §7 de
+`docs/ADMIN_PANEL.md` la justifica con «0 consentimientos con alcance de
+investigación» y una cola permanentemente vacía. Medido contra producción el
+2026-09-14 con la misma lógica de elegibilidad: **6 participantes elegibles y
+46 respuestas de Mabel pendientes de valorar**. Los consentimientos se
+firmaron entre mayo y junio, así que ya existían entonces; lo más probable es
+que aquella medición se hiciera contra la base local. Los otros dos motivos
+—«Cargar más» descartaba el trabajo del evaluador, y los cinco criterios
+cualitativos no salían por ningún lado— sí siguen siendo ciertos y siguen
+siendo trabajo previo obligatorio **si** se reconstruye la cola.
+
+**Los tres se recogen fuera de la aplicación** —dos encuestas y una rúbrica,
+rellenadas por personas en una hoja de cálculo—, así que necesitan lo mismo:
+una vía de carga con validación, previsualización antes de confirmar, y
+registro en la bitácora de quién subió qué y cuándo. Una sola pieza de trabajo
+sirve para los tres criterios.
+
+**Decisión pendiente del PO**: para empatía, ¿carga por archivo como las
+encuestas, o reconstruir la cola de valoración dentro del panel? La
+recomendación es lo primero: quien valora es un evaluador entrenado con una
+rúbrica, que trabajará en una hoja, y así los cinco criterios cualitativos
+—que la interfaz antigua guardaba y nadie leía— sí llegarían a alguna parte.
+Reconstruir la cola obliga además a resolver antes los dos defectos que la
+hundieron.
 
 ## 5. Lo aprendido, para no repetirlo
 
@@ -175,6 +245,24 @@ registro en auditoría.
   de `react-refresh` no las mira nadie. No se tocó en esta fase (activarlas
   sobre 123 archivos sin revisar es trabajo propio, no un arreglo de paso),
   pero conviene saberlo antes de confiar en «eslint pasa».
+- **Una medición contra la base local puede justificar borrar una función.**
+  El §7 de `docs/ADMIN_PANEL.md` retiró el módulo de empatía alegando «0
+  consentimientos con alcance de investigación» y una cola permanentemente
+  vacía. Contra **producción** hay 6 participantes elegibles y 46 respuestas
+  pendientes de valorar, y los consentimientos ya existían en esa fecha.
+  Antes de retirar algo por falta de uso, medir donde vive el uso.
+- **Un tipo de TypeScript inventado no protege de nada.** La pestaña «Estudio»
+  declaraba `empathy_distribution: Array<{ score }>` mientras el backend
+  enviaba `bucket`: el compilador bendecía una lectura que en ejecución daba
+  `undefined`, y el gráfico lo pintaba cinco veces. Los tipos escritos a mano
+  contra una API son documentación, no verificación; contrástalos con la
+  respuesta real.
+- **Formatear un archivo ajeno mete cientos de líneas de ruido.** Ocurrió en
+  la fase 3 (`prettier --write` sobre `SafetyEvents.tsx`, 106 líneas
+  preexistentes reformateadas). Método fiable: extraer la versión de `HEAD`
+  **dentro del proyecto** (`git show HEAD:<ruta> > src/_probe.tsx`) y
+  comprobarla ahí; fuera del árbol, prettier no encuentra `.prettierrc` y
+  reporta como sucios archivos que están limpios.
 
 ## 6. Datos útiles
 

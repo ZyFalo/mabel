@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Heart, ArrowRight } from 'lucide-react'
 import AuthShell from '../components/auth/AuthShell'
+import { INSTITUTIONAL_EMAIL_DOMAIN } from '../constants/auth'
 
 export default function Landing() {
   return (
@@ -158,7 +159,14 @@ export default function Landing() {
             }}
           >
             {[
-              { title: 'Regístrate', desc: 'Crea tu cuenta con tu email institucional UMB.' },
+              {
+                title: 'Regístrate',
+                // El dominio EXACTO, no «institucional UMB» a secas: en el QA del
+                // 2026-09-14 esa frase llevó a probar @umb.edu.co —que también
+                // es dominio real de la universidad, de hecho el del
+                // administrador— y a ser rechazada sin entender por qué.
+                desc: `Crea tu cuenta con tu correo @${INSTITUTIONAL_EMAIL_DOMAIN}.`,
+              },
               {
                 title: 'Acepta el consentimiento',
                 desc: 'Revisa y acepta el consentimiento informado.',

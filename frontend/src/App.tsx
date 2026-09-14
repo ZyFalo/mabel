@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import ConsentGuard from './guards/ConsentGuard'
 import OnboardingGuard from './guards/OnboardingGuard'
 import ProtectedRoute from './guards/ProtectedRoute'
 import PublicRoute from './guards/PublicRoute'
 import RoleGuard from './guards/RoleGuard'
+import ErrorBoundary from './components/ui/ErrorBoundary'
 import AdminLayout from './components/admin/AdminLayout'
 import AdminDashboard from './pages/admin/Dashboard'
 import AdminMetrics from './pages/admin/Metrics'
@@ -35,6 +36,20 @@ import SessionDetail from './pages/SessionDetail'
 import SessionEnd from './pages/SessionEnd'
 import Voice from './pages/Voice'
 import { useAuthStore } from './stores/authStore'
+
+/**
+ * Barrera de errores atada a la ruta.
+ *
+ * El `resetKey` es la ruta actual: así, si una pantalla revienta al
+ * pintarse, navegar a otra limpia el error en vez de dejar a la persona
+ * encerrada en el cartel. Va DENTRO de `BrowserRouter` porque `useLocation`
+ * lo exige, y FUERA de `Routes` para cubrir también lo que se rompa en un
+ * guardia o en un layout.
+ */
+function RoutedErrorBoundary({ children }: { children: React.ReactNode }) {
+  const location = useLocation()
+  return <ErrorBoundary resetKey={location.pathname}>{children}</ErrorBoundary>
+}
 
 function SessionExpiredHandler() {
   const [showExpired, setShowExpired] = useState(false)
@@ -77,34 +92,35 @@ export default function App() {
       <OfflineBanner />
       <ToastContainer />
       <SessionExpiredHandler />
-      <Routes>
-        {/* Public routes */}
-        <Route element={<PublicRoute />}>
-          <Route path="/" element={<Landing />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password/:token" element={<ResetPassword />} />
-        </Route>
+      <RoutedErrorBoundary>
+        <Routes>
+          {/* Public routes */}
+          <Route element={<PublicRoute />}>
+            <Route path="/" element={<Landing />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password/:token" element={<ResetPassword />} />
+          </Route>
 
-        {/* Protected: consent flow (no ConsentGuard) */}
-        <Route element={<ProtectedRoute />}>
-          <Route path="/consent" element={<Consent />} />
-          <Route path="/consent-required" element={<ConsentRequired />} />
-          <Route path="/consent/rejected" element={<ConsentRejected />} />
-          <Route path="/403" element={<AccessDenied />} />
-        </Route>
+          {/* Protected: consent flow (no ConsentGuard) */}
+          <Route element={<ProtectedRoute />}>
+            <Route path="/consent" element={<Consent />} />
+            <Route path="/consent-required" element={<ConsentRequired />} />
+            <Route path="/consent/rejected" element={<ConsentRejected />} />
+            <Route path="/403" element={<AccessDenied />} />
+          </Route>
 
-        {/* Protected + RoleGuard(student) + ConsentGuard: student routes.
+          {/* Protected + RoleGuard(student) + ConsentGuard: student routes.
             The RoleGuard wraps the consent flow because staff (admin
             and clinical reviewer) should never see /onboarding, /home,
             /session/* etc. — the RoleGuard sends any staff member who
             lands here to their own home instead of the dead-end /403
             (better UX, see RoleGuard.tsx). */}
-        <Route element={<ProtectedRoute />}>
-          <Route element={<RoleGuard roles={['student']} />}>
-            <Route element={<ConsentGuard />}>
-              {/* Onboarding: ConsentGuard sí, pero SIN StudentLayout — el
+          <Route element={<ProtectedRoute />}>
+            <Route element={<RoleGuard roles={['student']} />}>
+              <Route element={<ConsentGuard />}>
+                {/* Onboarding: ConsentGuard sí, pero SIN StudentLayout — el
                   flujo es full-screen guiado (3 pasos: brújula → voz →
                   accesibilidad) y mostrar el sidebar con links a /home,
                   chats activos, etc. permitiría al estudiante escaparse
@@ -112,35 +128,35 @@ export default function App() {
                   Consistente con las pantallas hermanas pre-experiencia
                   (/login, /consent, /consent-required) que también van
                   sin sidebar. */}
-              <Route path="/onboarding" element={<Onboarding />} />
+                <Route path="/onboarding" element={<Onboarding />} />
 
-              {/* All other student routes: sidebar + require preferences */}
-              <Route element={<StudentLayout />}>
-                <Route element={<OnboardingGuard />}>
-                  <Route path="/home" element={<Home />} />
-                  {/* /settings is no longer a route — Settings is a global
+                {/* All other student routes: sidebar + require preferences */}
+                <Route element={<StudentLayout />}>
+                  <Route element={<OnboardingGuard />}>
+                    <Route path="/home" element={<Home />} />
+                    {/* /settings is no longer a route — Settings is a global
                       modal opened via Outlet context `openSettings(tab?)`.
                       Legacy URLs redirect to /home so bookmarked /settings
                       deeplinks at least land somewhere usable. */}
-                  <Route path="/settings" element={<Navigate to="/home" replace />} />
-                  {/* Lazy session creation (2026-05-23): /checkin/new
+                    <Route path="/settings" element={<Navigate to="/home" replace />} />
+                    {/* Lazy session creation (2026-05-23): /checkin/new
                       renderiza el formulario en modo draft — no hay
                       `id`, así que CheckIn crea la sesión + check-in
                       atómicamente al submit. "Saltar todo" vuelve al
                       Home sin crear nada. */}
-                  <Route path="/checkin/new" element={<CheckIn />} />
-                  <Route path="/session/:id/checkin" element={<CheckIn />} />
-                  <Route path="/session/:id/chat" element={<Chat />} />
-                  <Route path="/session/:id/voice" element={<Voice />} />
-                  <Route path="/session/:id/end" element={<SessionEnd />} />
-                  <Route path="/session/:id/detail" element={<SessionDetail />} />
+                    <Route path="/checkin/new" element={<CheckIn />} />
+                    <Route path="/session/:id/checkin" element={<CheckIn />} />
+                    <Route path="/session/:id/chat" element={<Chat />} />
+                    <Route path="/session/:id/voice" element={<Voice />} />
+                    <Route path="/session/:id/end" element={<SessionEnd />} />
+                    <Route path="/session/:id/detail" element={<SessionDetail />} />
+                  </Route>
                 </Route>
               </Route>
             </Route>
           </Route>
-        </Route>
 
-        {/* Zona de personal (`/admin/*`), partida en dos bloques hermanos
+          {/* Zona de personal (`/admin/*`), partida en dos bloques hermanos
             porque dentro de ella conviven dos oficios con permisos
             distintos: el administrador técnico y el revisor clínico
             (personal de bienestar). El revisor solo entra al módulo de
@@ -163,32 +179,33 @@ export default function App() {
             un bloque un nivel más hondo que el otro, eso se rompe y el
             síntoma es un parpadeo del panel al navegar. */}
 
-        {/* Compartido: admin + revisor clínico */}
-        <Route element={<ProtectedRoute />}>
-          <Route element={<RoleGuard roles={['admin', 'clinical_reviewer']} />}>
-            <Route element={<AdminLayout />}>
-              <Route path="/admin/safety-events" element={<AdminSafetyEvents />} />
+          {/* Compartido: admin + revisor clínico */}
+          <Route element={<ProtectedRoute />}>
+            <Route element={<RoleGuard roles={['admin', 'clinical_reviewer']} />}>
+              <Route element={<AdminLayout />}>
+                <Route path="/admin/safety-events" element={<AdminSafetyEvents />} />
+              </Route>
             </Route>
           </Route>
-        </Route>
 
-        {/* Solo administrador */}
-        <Route element={<ProtectedRoute />}>
-          <Route element={<RoleGuard roles={['admin']} />}>
-            <Route element={<AdminLayout />}>
-              <Route path="/admin" element={<AdminDashboard />} />
-              <Route path="/admin/users" element={<AdminUsers />} />
-              <Route path="/admin/reports" element={<AdminReports />} />
-              <Route path="/admin/metrics" element={<AdminMetrics />} />
-              <Route path="/admin/config" element={<AdminConfig />} />
-              <Route path="/admin/logs" element={<AdminAuditLogs />} />
+          {/* Solo administrador */}
+          <Route element={<ProtectedRoute />}>
+            <Route element={<RoleGuard roles={['admin']} />}>
+              <Route element={<AdminLayout />}>
+                <Route path="/admin" element={<AdminDashboard />} />
+                <Route path="/admin/users" element={<AdminUsers />} />
+                <Route path="/admin/reports" element={<AdminReports />} />
+                <Route path="/admin/metrics" element={<AdminMetrics />} />
+                <Route path="/admin/config" element={<AdminConfig />} />
+                <Route path="/admin/logs" element={<AdminAuditLogs />} />
+              </Route>
             </Route>
           </Route>
-        </Route>
 
-        {/* Catch-all */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          {/* Catch-all */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </RoutedErrorBoundary>
     </BrowserRouter>
   )
 }

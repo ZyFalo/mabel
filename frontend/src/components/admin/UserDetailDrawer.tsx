@@ -8,6 +8,7 @@ import { formatRole, isStaffRole } from '../../constants/roles'
 import DisableUserModal from './DisableUserModal'
 import EnableUserModal from './EnableUserModal'
 import { formatConsentScope, formatConsentStatus, hasNoConsent } from './consentLabels'
+import { formatApiError } from '../../utils/apiError'
 
 /**
  * UserDetailDrawer — ficha única del usuario, en panel lateral.
@@ -158,10 +159,11 @@ export default function UserDetailDrawer({
       })
       .catch((err) => {
         if (cancelled) return
-        const msg =
-          (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ??
-          'No se pudo cargar el detalle del usuario.'
-        setError(msg)
+        // El mensaje acaba dentro de un `<div role="alert">`: si llegara el
+        // array de objetos de un 422 sin pasar por `formatApiError`, React
+        // lanzaría al renderizarlo y, sin ErrorBoundary, se caería la página
+        // entera en lugar de este panel.
+        setError(formatApiError(err, 'No se pudo cargar la ficha de esta persona.'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -401,7 +403,11 @@ export default function UserDetailDrawer({
                   existencia del campo.
                 */}
                 {hasNoConsent(detail.consent_status) ? (
-                  <Row label="Estado" value="Sin consentimiento" />
+                  // La etiqueta sale del mismo mapa que el resto del panel en
+                  // vez de estar escrita a mano aquí: es el único dato con
+                  // consecuencia legal y no puede llamarse de dos formas
+                  // distintas en dos pantallas contiguas.
+                  <Row label="Estado" value={formatConsentStatus(detail.consent_status)} />
                 ) : (
                   <>
                     <Row label="Estado" value={formatConsentStatus(detail.consent_status)} />
@@ -416,17 +422,33 @@ export default function UserDetailDrawer({
               </Section>
 
               <Section title="Actividad">
-                <Row label="Sesiones totales" value={detail.total_sessions} />
-                <Row label="Última sesión" value={formatDateTime(detail.last_session_at)} />
+                <Row label="Conversaciones" value={detail.total_sessions} />
+                <Row label="Última conversación" value={formatDateTime(detail.last_session_at)} />
+                {/*
+                  Un cero que no es un cero medido. `total_messages` cuenta
+                  filas de `messages`, y con «Guarda historial» desactivado el
+                  backend no guarda ninguna (`chat_service`): la cuenta daba
+                  0 y el promedio se pintaba como «0.0» para alguien que había
+                  conversado durante semanas. Se lee igual que un dato real, y
+                  no lo es. Cuando el historial está apagado se dice por qué
+                  no hay número; el guion queda para el caso honesto de no
+                  haber conversado nunca.
+                */}
                 <Row
-                  label="Mensajes promedio/sesión"
+                  label="Mensajes por conversación"
                   value={
-                    detail.total_sessions > 0
-                      ? (detail.total_messages / detail.total_sessions).toFixed(1)
-                      : '—'
+                    detail.save_history === false ? (
+                      <span style={{ color: 'var(--ink-500)', fontWeight: 400 }}>
+                        No se puede calcular: esta persona pidió no guardar su historial
+                      </span>
+                    ) : detail.total_sessions > 0 ? (
+                      (detail.total_messages / detail.total_sessions).toFixed(1)
+                    ) : (
+                      '—'
+                    )
                   }
                 />
-                <Row label="Reportes presentados" value={detail.total_reports_filed} />
+                <Row label="Respuestas que reportó" value={detail.total_reports_filed} />
                 <Row label="Eventos de seguridad" value={detail.total_safety_events} />
               </Section>
 
@@ -437,10 +459,16 @@ export default function UserDetailDrawer({
                 contrario cada una.
               */}
               <Section title="Preferencias">
-                <Row label="Guarda historial" value={detail.save_history ? 'Sí' : 'No'} />
-                <Row label="Voz TTS configurada" value={detail.tts_enabled ? 'Sí' : 'No'} />
-                <Row label="Dictado por voz" value={detail.asr_enabled ? 'Sí' : 'No'} />
-                <Row label="Voz seleccionada" value={detail.voice || '—'} />
+                <Row
+                  label="Guarda su historial"
+                  value={detail.save_history ? 'Sí' : 'No, lo pidió apagado'}
+                />
+                {/* «Voz TTS configurada» dejaba tres letras de siglas en la
+                    ficha de una persona. Es la lectura en voz alta de las
+                    respuestas de Mabel, y así se llama. */}
+                <Row label="Escucha a Mabel en voz alta" value={detail.tts_enabled ? 'Sí' : 'No'} />
+                <Row label="Le habla a Mabel por voz" value={detail.asr_enabled ? 'Sí' : 'No'} />
+                <Row label="Voz elegida" value={detail.voice || 'La del navegador'} />
               </Section>
             </div>
           ) : null}
@@ -639,8 +667,7 @@ function CohortField({
       addToast({ type: 'success', message: okMessage })
       onSaved()
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } } }
-      addToast({ type: 'error', message: e?.response?.data?.detail ?? errorMessage })
+      addToast({ type: 'error', message: formatApiError(err, errorMessage) })
     } finally {
       setSaving(false)
     }
@@ -706,7 +733,8 @@ function CohortField({
         )}
       </div>
       <p style={{ margin: 0, fontSize: 11, color: 'var(--ink-500)', lineHeight: 1.4 }}>
-        Filtra las métricas del estudio cuasiexperimental.
+        Agrupa a los estudiantes para poder comparar resultados entre grupos en la pantalla de
+        métricas. Si la dejas vacía, la persona no entra en ninguna comparación.
       </p>
     </div>
   )

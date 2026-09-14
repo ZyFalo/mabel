@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Trash2, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import Scrollable from '../ui/Scrollable'
 import { formatRole, isStaffRole } from '../../constants/roles'
+import { formatApiError } from '../../utils/apiError'
 
 /**
  * BulkActionModal — confirms a multi-user lifecycle action.
@@ -202,12 +203,11 @@ export default function BulkActionModal({
       onApplied(res.data)
       onClose()
     } catch (err: unknown) {
-      const e = err as {
-        response?: { status?: number; data?: { detail?: string } }
-      }
-      setError(
-        e?.response?.data?.detail ?? 'No fue posible aplicar la acción. Inténtalo nuevamente.',
-      )
+      // `formatApiError` en lugar de `detail` en crudo: este texto se pinta
+      // dentro de un `<div role="alert">` y el `detail` de un 422 es un array
+      // de objetos, que React se niega a renderizar. Sin ErrorBoundary eso no
+      // rompe el modal: se lleva por delante toda la página.
+      setError(formatApiError(err, 'No se pudo aplicar la acción. Inténtalo de nuevo.'))
       setSubmitting(false)
     }
   }
@@ -433,7 +433,9 @@ export default function BulkActionModal({
                 fontSize: 13,
               }}
             >
-              Ninguna de las cuentas seleccionadas puede recibir esta acción en su estado actual.
+              Ninguna de las cuentas que seleccionaste puede recibir esta acción tal y como están
+              ahora. Cierra esta ventana y revisa el desglose de arriba: ahí dice, cuenta por
+              cuenta, por qué se queda fuera.
             </div>
           )}
 
@@ -492,7 +494,7 @@ export default function BulkActionModal({
                     ? `Mínimo ${MIN_REASON_LENGTH} caracteres`
                     : trimmedReason.length < MIN_REASON_LENGTH
                       ? `Faltan ${MIN_REASON_LENGTH - trimmedReason.length} caracteres`
-                      : 'Razón válida (se aplicará a todas las cuentas elegibles)'}
+                      : 'Razón válida (se guardará igual para todas las cuentas que sí se deshabiliten)'}
                 </p>
                 <p
                   style={{
