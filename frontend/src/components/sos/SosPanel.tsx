@@ -22,6 +22,24 @@ const FALLBACK_NUMBERS: HotlineEntry[] = [
 ]
 
 /**
+ * ¿Se puede llamar de verdad a este número?
+ *
+ * Existe porque en producción la tercera línea —la de la propia
+ * universidad, la más cercana para el estudiante— llevaba el marcador de
+ * posición `POR_DEFINIR` desde la migración semilla. El botón «Llamar» se
+ * pintaba igual, y `tel:${'POR_DEFINIR'.replace(/\D/g,'')}` produce un
+ * enlace `tel:` vacío: alguien en crisis pulsaba y no pasaba nada.
+ *
+ * El validador del panel de administración ya exige 7-12 dígitos, así que
+ * hoy no se puede *guardar* algo así; pero lo que ya estaba guardado sigue
+ * ahí. Esta guarda es la red por si la configuración vuelve a derivar: en
+ * una pantalla de crisis, antes menos líneas que una que no responde.
+ */
+function isCallable(number: string): boolean {
+  return number.replace(/\D/g, '').length >= 7
+}
+
+/**
  * CrisisOverlay (a.k.a. SosPanel) — reskin per `crisis.jsx` prototype.
  *
  * Functional contract is preserved verbatim:
@@ -49,30 +67,52 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
       registeredRef.current = false
       return
     }
-    apiClient
-      .get('/system-config/sos')
-      .then((res) => {
-        if (res.data.hotline_numbers?.length) {
-          setNumbers(res.data.hotline_numbers)
-        }
-      })
-      .catch(() => {})
-
-    // PRESERVED: Register redirect_shown safety event.
-    if (!registeredRef.current) {
+    // Registro del evento `redirect_shown`. Va DESPUÉS de resolver las
+    // líneas, y no en paralelo, por una razón concreta: antes el POST se
+    // disparaba en el mismo tick que el GET, así que `lines_shown` grababa
+    // siempre la lista de respaldo del código en vez de la que el
+    // estudiante tenía delante. El registro decía «Línea 106 ICBF» con
+    // tilde mientras la pantalla mostraba la entrada del servidor sin
+    // ella — señal de que no era lo mismo. En un evento de seguridad, ese
+    // campo es la prueba de qué ayuda se le ofreció a la persona: o dice
+    // la verdad o no sirve de nada.
+    const registrar = (mostradas: HotlineEntry[]) => {
+      if (registeredRef.current) return
       registeredRef.current = true
       apiClient
         .post('/safety-events', {
           event_type: 'redirect_shown',
-          payload: {
-            trigger,
-            lines_shown: numbers.map((n) => n.name),
-          },
+          payload: { trigger, lines_shown: mostradas.map((n) => n.name) },
           session_id: sessionId || null,
         })
         .catch(() => {})
     }
-  }, [open, trigger, sessionId, numbers])
+
+    apiClient
+      .get('/system-config/sos')
+      .then((res) => {
+        // Se filtra ANTES de pintar, no en el render: así una línea
+        // inservible tampoco entra en `lines_shown`. Si tras filtrar no
+        // queda ninguna, se conservan las dos líneas nacionales de
+        // respaldo — nunca una pantalla de crisis vacía.
+        const usable = (res.data.hotline_numbers ?? []).filter((l: HotlineEntry) =>
+          isCallable(l.number),
+        )
+        const mostradas = usable.length ? usable : FALLBACK_NUMBERS
+        setNumbers(mostradas)
+        registrar(mostradas)
+      })
+      .catch(() => {
+        // Si la configuración no llega, el panel enseña el respaldo: eso es
+        // exactamente lo que hay que registrar.
+        registrar(FALLBACK_NUMBERS)
+      })
+    // `numbers` NO va en las dependencias, y es deliberado: el efecto
+    // llama a `setNumbers` con un array recién creado, así que incluirlo
+    // hace que el efecto se vuelva a disparar con cada respuesta —un GET
+    // a `/system-config/sos` por render, en bucle—. El efecto solo tiene
+    // que correr cuando el panel se abre.
+  }, [open, trigger, sessionId])
 
   if (!open) return null
 
