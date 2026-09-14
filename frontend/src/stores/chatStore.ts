@@ -53,7 +53,7 @@ interface ChatState {
   clearRisk: () => void
 }
 
-export const useChatStore = create<ChatState>((set, get) => ({
+export const useChatStore = create<ChatState>((set) => ({
   sessions: [],
   currentSession: null,
   messages: [],

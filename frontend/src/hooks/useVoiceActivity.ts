@@ -67,7 +67,10 @@ export default function useVoiceActivity({
   factor = 2.6,
 }: Options) {
   const callbackRef = useRef(onSpeechStart)
-  callbackRef.current = onSpeechStart
+  // En un efecto y no en el render: ver la nota de `useKeyboardShortcuts`.
+  useEffect(() => {
+    callbackRef.current = onSpeechStart
+  })
 
   useEffect(() => {
     if (!enabled) return

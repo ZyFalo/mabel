@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ShieldOff } from 'lucide-react'
 import { useAuthStore } from '../stores/authStore'
-import { homeForRole } from '../guards/RoleGuard'
+import { homeForRole } from '../constants/roles'
 
 export default function AccessDenied() {
   const user = useAuthStore((s) => s.user)

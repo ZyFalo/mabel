@@ -1,6 +1,6 @@
 import { Navigate, Outlet } from 'react-router-dom'
 import { useAuthStore } from '../stores/authStore'
-import { homeForRole } from './RoleGuard'
+import { homeForRole } from '../constants/roles'
 
 export default function PublicRoute() {
   const { isAuthenticated, user } = useAuthStore()

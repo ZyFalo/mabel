@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react'
+import { passwordRules, type PasswordRule } from '../../utils/passwordRules'
 
 /**
  * PasswordRules — las reglas de contraseña, TODAS a la vista desde el
@@ -22,26 +23,6 @@ import { Check } from 'lucide-react'
  * solo aplica al cambio de contraseña y vive en `AccountService`, no en
  * el schema) NO van aquí: se pasan por `extra` desde esa pantalla.
  */
-
-export interface PasswordRule {
-  label: string
-  ok: boolean
-}
-
-/** Las 4 reglas de `validate_password_strength`, en el mismo orden. */
-export function passwordRules(pw: string): PasswordRule[] {
-  return [
-    { label: 'Al menos 8 caracteres', ok: pw.length >= 8 },
-    { label: 'Una letra mayúscula (A–Z)', ok: /[A-Z]/.test(pw) },
-    { label: 'Un número (0–9)', ok: /[0-9]/.test(pw) },
-    { label: 'Un carácter especial (!, ?, #, …)', ok: /[^a-zA-Z0-9]/.test(pw) },
-  ]
-}
-
-/** ¿Pasaría el validador del backend? Úsalo para habilitar el submit. */
-export function passwordMeetsRules(pw: string): boolean {
-  return passwordRules(pw).every((r) => r.ok)
-}
 
 const STRENGTH = [
   { label: 'Débil', color: 'var(--danger-600)' },

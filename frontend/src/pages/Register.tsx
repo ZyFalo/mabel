@@ -5,7 +5,8 @@ import apiClient from '../api/client'
 import { formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
-import PasswordRules, { passwordMeetsRules } from '../components/auth/PasswordRules'
+import PasswordRules from '../components/auth/PasswordRules'
+import { passwordMeetsRules } from '../utils/passwordRules'
 import {
   INSTITUTIONAL_EMAIL_DOMAIN,
   INSTITUTIONAL_EMAIL_PLACEHOLDER,

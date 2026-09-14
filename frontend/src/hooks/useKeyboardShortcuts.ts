@@ -43,7 +43,15 @@ export function useKeyboardShortcuts(
   // Keep the latest map in a ref so the listener does not need to re-bind on
   // every render (handlers stay current without listener churn).
   const mapRef = useRef<ShortcutMap>(map)
-  mapRef.current = map
+  // La asignación va en un efecto, no en el cuerpo del render. Escribir un
+  // ref durante el render es el patrón «ref siempre al día» de toda la vida,
+  // pero con renderizado concurrente React puede descartar un render a medias
+  // y esa escritura se pierde: el listener se quedaría con un handler viejo.
+  // Un efecto sin dependencias corre después de CADA render, que es justo la
+  // intención original, y solo cuando el render se confirmó.
+  useEffect(() => {
+    mapRef.current = map
+  })
 
   const allowInInputs = options.allowInInputs === true
 

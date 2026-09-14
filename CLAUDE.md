@@ -38,7 +38,7 @@ cd backend && alembic revision --autogenerate -m "description"
 
 # Linting
 cd backend && ruff check . && ruff format .
-cd frontend && npx eslint . && npx prettier --check .
+cd frontend && npx eslint . && npx prettier --check .   # eslint cubre .ts/.tsx desde 2026-09-14
 
 # Frontend build (production)
 cd frontend && npm run build

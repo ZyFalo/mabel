@@ -1,3 +1,5 @@
+import type { UserRole } from '../stores/authStore'
+
 /**
  * Vocabulario de roles del panel — una sola fuente.
  *
@@ -75,4 +77,32 @@ export function formatRole(role: string | null | undefined): string {
 export function formatRoleCompact(role: string | null | undefined): string {
   if (!role) return '—'
   return ROLE_LABEL_COMPACT[role] ?? ROLE_LABEL[role] ?? role
+}
+
+/**
+ * Casa de cada rol — a dónde va alguien cuando aterriza donde no le
+ * toca, y a dónde lo manda el login. Es `Record<UserRole, string>` a
+ * propósito: añadir un rol a `UserRole` sin darle casa aquí rompe la
+ * compilación, que es exactamente cuando queremos enterarnos.
+ *
+ * El revisor clínico no tiene panel de resumen: su casa ES la cola de
+ * crisis. No hay nada que resumirle antes de atender.
+ */
+export const ROLE_HOME: Record<UserRole, string> = {
+  admin: '/admin',
+  clinical_reviewer: '/admin/safety-events',
+  student: '/home',
+}
+
+/**
+ * Casa de un rol, tolerante con lo desconocido. Se exporta para que el
+ * login aterrice en el mismo sitio que redirige el guardia — una sola
+ * fuente, para que dentro de seis meses no divergan.
+ *
+ * El `?? '/'` cubre un rol que el backend conozca y este build no: sin
+ * él saldría `<Navigate to={undefined}>`, que revienta el router. Al
+ * landing, que al menos es un sitio del que se puede salir.
+ */
+export function homeForRole(role: string | null | undefined): string {
+  return ROLE_HOME[role as UserRole] ?? '/'
 }

@@ -323,15 +323,30 @@ valor crudo en inglés y no se puede filtrar por ella. Detalle en
   `DROP CONSTRAINT IF EXISTS` de los dos nombres, para `users.role` y para
   `audit_logs.actor_role`. Comprobación antes de dar una migración de CHECK por
   buena: `\d+ <tabla>` y contar las restricciones, no fiarse del nombre.
-- **Ningún archivo TypeScript del proyecto se linta.**
-  `frontend/eslint.config.js` declara `files: ['**/*.{js,jsx}']`, así que el
-  `npx eslint .` que documenta `CLAUDE.md` revisa **un** archivo de la SPA
-  —`src/main.jsx`, 10 líneas— más los dos de configuración en la raíz. Los 123
-  `.ts`/`.tsx` de `src/` quedan fuera. Lo que ha estado validando el tipado
-  todo este tiempo es `npx tsc --noEmit`, no ESLint; las reglas de hooks y las
-  de `react-refresh` no las mira nadie. No se tocó en esta fase (activarlas
-  sobre 123 archivos sin revisar es trabajo propio, no un arreglo de paso),
-  pero conviene saberlo antes de confiar en «eslint pasa».
+- **Ningún archivo TypeScript se lintaba** — RESUELTO el 2026-09-14.
+  `frontend/eslint.config.js` declaraba solo `files: ['**/*.{js,jsx}']`, así
+  que el `npx eslint .` que documenta `CLAUDE.md` revisaba **tres** archivos
+  —los dos de configuración y `src/main.jsx`, de 10 líneas— y dejaba fuera los
+  128 `.ts`/`.tsx` de `src/`, que son el proyecto entero. Lo que validaba el
+  tipado todo ese tiempo era `tsc --noEmit`; las reglas de hooks no las miraba
+  nadie, y ahí viven defectos que `tsc` no puede ver.
+
+  Al activarlo salieron **41 avisos en 27 archivos**. Se resolvieron 24: tres
+  escrituras de `ref` durante el render (patrón «ref siempre al día», que con
+  renderizado concurrente puede perderse si React descarta el render),
+  `useMediaQuery` reescrito con `useSyncExternalStore`, una memoización que no
+  ahorraba nada y además hacía que el compilador de React renunciara a
+  optimizar el componente entero, imports muertos, y `ROLE_HOME`/`homeForRole`
+  y las reglas de contraseña movidos fuera de sus componentes.
+
+  Quedan **13 `set-state-in-effect` y 4 `exhaustive-deps` como avisos**, no
+  silenciados: siete son modales que restablecen su estado al abrirse —cuyo
+  arreglo obliga a tocar modales que eliminan cuentas— y seis son
+  sincronizaciones con algo externo (un reloj, el tamaño medido de un
+  contenedor, una petición en curso). La razón está escrita en el propio
+  `eslint.config.js`. **Lección**: un linter configurado para no mirar donde
+  vive el código da una falsa sensación de cobertura; antes de confiar en
+  «eslint pasa», comprobar qué archivos revisa de verdad.
 - **Una medición contra la base local puede justificar borrar una función.**
   El §7 de `docs/ADMIN_PANEL.md` retiró el módulo de empatía alegando «0
   consentimientos con alcance de investigación» y una cola permanentemente

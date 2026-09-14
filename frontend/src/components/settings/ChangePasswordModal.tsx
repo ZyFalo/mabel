@@ -6,7 +6,8 @@ import { useToastStore } from '../../stores/toastStore'
 import Input from './primitives/Input'
 import PrimaryButton from './primitives/PrimaryButton'
 import Scrollable from '../ui/Scrollable'
-import PasswordRules, { passwordMeetsRules } from '../auth/PasswordRules'
+import PasswordRules from '../auth/PasswordRules'
+import { passwordMeetsRules } from '../../utils/passwordRules'
 
 interface ChangePasswordModalProps {
   open: boolean

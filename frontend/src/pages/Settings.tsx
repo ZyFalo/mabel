@@ -329,7 +329,10 @@ export default function Settings({
     }
   }
 
-  async function saveAccessibility() {
+  // Guion bajo: late a la espera del avatar 2D con voz, igual que
+  // `AccesibilidadSection` y los estados `_ttsVoice`/`_chatMode`. La marca
+  // dice «esto espera», no «esto sobra» — borrarlo perdería trabajo hecho.
+  async function _saveAccessibility() {
     try {
       await updatePreferences({
         accessibility: { contrast, font_size: fontSize, subtitles },
