@@ -55,7 +55,10 @@ type ClinicalAction =
   | 'grant_clinical_reviewer'
   | 'revoke_clinical_reviewer'
 
-type AuditAction = AdminAction | StudentAction | ClinicalAction | SystemAction
+// Datos del estudio (fase 5).
+type StudyAction = 'study_import'
+
+type AuditAction = AdminAction | StudentAction | ClinicalAction | StudyAction | SystemAction
 type ActionFilter = 'todos' | AuditAction
 type RoleFilter = 'todos' | 'admin' | 'student' | 'clinical_reviewer' | 'system'
 
@@ -132,6 +135,12 @@ const ACTION_LABELS: Record<string, string> = {
   view_student_identity: 'Consultó identidad de estudiante',
   grant_clinical_reviewer: 'Concedió rol de revisión clínica',
   revoke_clinical_reviewer: 'Retiró rol de revisión clínica',
+  // Datos del estudio (fase 5). Sin esta entrada la fila se pintaba con el
+  // identificador crudo en inglés y la acción no aparecía en el desplegable,
+  // así que no se podía filtrar por ella — justo lo que la fase 4 vino a
+  // quitar. Cada vocabulario escrito a mano hay que recorrerlo entero al
+  // añadir una acción nueva: tipo, etiqueta, color y opción del filtro.
+  study_import: 'Importó datos del estudio',
   // System events
   user_login_failed: 'Login fallido',
 }
@@ -172,6 +181,7 @@ const ACTION_CHIP_STYLES: Record<string, React.CSSProperties> = {
   view_student_identity: { background: 'var(--danger-600)', color: 'var(--ink-50)', borderColor: 'var(--danger-700)' },
   grant_clinical_reviewer: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
   revoke_clinical_reviewer: { background: 'var(--ink-100)', color: 'var(--ink-700)', borderColor: 'var(--ink-200)' },
+  study_import: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37,99,235,0.25)' },
   // System
   user_login_failed: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
 }
@@ -690,6 +700,9 @@ export default function AuditLogs() {
               <option value="revoke_clinical_reviewer">
                 {ACTION_LABELS.revoke_clinical_reviewer}
               </option>
+            </optgroup>
+            <optgroup label="Datos del estudio">
+              <option value="study_import">{ACTION_LABELS.study_import}</option>
             </optgroup>
             <optgroup label="Sistema">
               <option value="user_login_failed">{ACTION_LABELS.user_login_failed}</option>

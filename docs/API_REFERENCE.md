@@ -47,8 +47,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | Admin · Metrics | `/admin/...` | `routers/admin/metrics_router.py` | 7 |
 | Admin · Config | `/admin/...` | `routers/admin/config_router.py` | 9 |
 | Admin · Audit Logs | `/admin/logs` | `routers/admin/audit_logs_router.py` | 2 |
+| Admin · Study Imports | `/admin/study-imports` | `backend/app/routers/admin/study_imports_router.py` | 1 |
 
-**Total**: **70 endpoints** (69 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`). Recuento verificado el 2026-09-14 tras añadir `PATCH /admin/users/{id}/role` y `GET /admin/safety-events/pending-count` (D-29). En el recuento anterior la fila de Admin · Config decía 8 cuando el router siempre tuvo 9: el total («68») era correcto, la fila no.
+**Total**: **71 endpoints** (70 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`). Recuento verificado el 2026-09-14 tras añadir `PATCH /admin/users/{id}/role` y `GET /admin/safety-events/pending-count` (D-29). En el recuento anterior la fila de Admin · Config decía 8 cuando el router siempre tuvo 9: el total («68») era correcto, la fila no. El 2026-09-14 (fase 5) se sumó `POST /admin/study-imports`.
 
 ---
 
@@ -785,6 +786,49 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 ---
 
+### Admin · Study Imports (`/admin/study-imports`)
+
+> Vía de entrada de los **tres instrumentos del estudio** (fase 5, 2026-09-14).
+> Hasta esta fecha `survey_responses` y `empathy_ratings` no tenían ningún
+> endpoint que escribiera en ellas: los tres criterios de éxito de la tesis
+> (SUS ≥ 70, tamaño del efecto ≥ 0,3, empatía ≥ 4/5 en el 80 %) se leían de dos
+> tablas vacías. Los instrumentos se recogen fuera de la aplicación (hoja de
+> cálculo), así que la carga es por archivo.
+
+#### POST /admin/study-imports
+- **Body**: `multipart/form-data` — `file` (el CSV), `kind` (`surveys` | `empathy`), `dry_run` (bool, **por defecto `true`**).
+- **Dos modos, sin estado intermedio**: el panel sube el MISMO archivo dos veces, una con `dry_run=true` (previsualizar; no escribe nada) y otra con `dry_run=false` (aplicar). Son ~30 filas: repetir la subida evita archivos temporales y borradores de sesión que se queden colgados. Las dos respuestas tienen exactamente la misma forma.
+- **Cabecera obligatoria** (comparada por conjunto, el orden da igual):
+  - `kind=surveys` → `email,instrument,phase,score,administered_at`
+  - `kind=empathy` → `message_id,score,rater_email,criteria`
+- **Response 200** (`StudyImportReport`):
+  ```json
+  {
+    "kind": "surveys", "dry_run": true,
+    "total_rows": 28, "will_create": 24, "will_update": 2, "rejected": 2,
+    "rows": [
+      {"line": 14, "status": "rejected", "reason": "No hay ninguna cuenta con ese correo.", "raw": {"email": "...", "...": "..."}},
+      {"line": 21, "status": "update", "reason": "Ya existe una respuesta de esta persona para este instrumento y fase; se reemplazará.", "raw": {}},
+      {"line": 22, "status": "create", "reason": null, "raw": {}}
+    ]
+  }
+  ```
+  `rows` trae **todas** las filas en el orden del archivo. `line` es el número de línea **física** contando la cabecera (la primera fila de datos es la 2), porque quien corrige el CSV lo abre en una hoja de cálculo. `will_create`/`will_update` conservan el nombre en los dos modos para que el panel programe contra un solo tipo; con `dry_run=false` léase «creadas»/«actualizadas». Varias razones de rechazo en una misma fila se devuelven unidas por `«; »` — el archivo se procesa entero, no se para en el primer error.
+- **Re-importar actualiza, no falla**: chocar con el UNIQUE (`user_id, instrument, phase` / `message_id, rater_id`) se resuelve como `update`. El caso normal es corregir un dato mal tecleado.
+- **Filtro de consentimiento**: se rechazan las filas de participantes sin consentimiento de investigación vigente (alcance `uso_mejora_anon`), porque `metrics_service._sus_scores`, `_wellbeing_pair_data` y `EmpathyRatingRepository.stats()` los descartan igualmente — guardarlas sería perder el dato en silencio.
+- **Coherencia instrumento/fase** (no la impone la BD, los dos CHECK no se hablan): `sus`→`post`, `wellbeing_pre`→`pre`, `wellbeing_post`→`post`. `empathy_rubric` se rechaza en `kind=surveys`: desde D-06 la empatía vive solo en `empathy_ratings`.
+- **Rangos de `score`**: `sus` 0–100; `wellbeing_*` 0–100 (**convención adoptada en la fase 5**: no hay instrumento de bienestar documentado, y `survey_responses.score` no tiene ningún CHECK); empatía 1–5 (`chk_empathy_ratings_score`).
+- **`administered_at`**: solo `AAAA-MM-DD` o ISO completo. `14/09/2026` se rechaza a propósito (ambiguo con el orden mes/día). Sin zona horaria se ancla a medianoche de `America/Bogota`, igual que el resto del panel.
+- **Escritura atómica (D-12)**: todas las filas válidas y la fila de bitácora van en UNA transacción. `audit_logs.action="study_import"`, `target_type="study_import"`, `details={filename, kind, total_rows, created, updated, rejected}`. La previsualización **no** deja rastro.
+- **Errores**:
+  - `422` — el archivo entero es inservible: vacío, solo cabecera, no es texto, o la cabecera no corresponde al `kind` (mensaje en español que dice qué archivo hace falta). No se devuelven N rechazos idénticos.
+  - `413` — más de 1 MiB (tope `MAX_UPLOAD_BYTES`); más de 2000 filas da `422`.
+  - `409` — otra importación escribió las mismas respuestas mientras se validaba (choque de UNIQUE); no se guardó nada, basta reintentar.
+  - `403` — no administrador.
+- **Implementación**: `backend/app/routers/admin/study_imports_router.py`, `backend/app/services/admin/study_import_service.py`.
+
+---
+
 ### Admin · Empathy Ratings (`/admin/empathy-ratings`) — RETIRADO (2026-09-13)
 
 > **Los 5 endpoints de este grupo ya no existen.** El módulo «Calificación de
@@ -805,6 +849,13 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 > `empathy_distribution` y `pct_empathy_4_or_above` (D-06) leyendo la tabla vía
 > `EmpathyRatingRepository.stats()`. Motivo del retiro y ruta de reactivación:
 > `docs/ADMIN_PANEL.md` §7.
+>
+> **Desde la fase 5 (2026-09-14) la medición sí tiene entrada**: las
+> valoraciones se cargan por archivo con `POST /admin/study-imports`
+> (`kind=empathy`), que es la sección inmediatamente anterior. Lo que sigue sin
+> existir es la *cola* de valoración dentro del panel; quien valora lo hace con
+> la rúbrica en una hoja de cálculo, que además es la única forma en que los
+> cinco criterios cualitativos llegan a alguna parte.
 
 ---
 
@@ -880,8 +931,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | POST | /api/v1/admin/config/gemini/test | admin | change_config (gemini_test) |
 | GET | /api/v1/admin/logs | admin | — |
 | GET | /api/v1/admin/logs/export.csv | admin | export_data |
+| POST | /api/v1/admin/study-imports | admin | study_import (solo si `dry_run=false`) |
 
-**Total: 75 endpoints** (1 health `@app.get` en `main.py:95` + 37 estudiante/sistema en 12 routers + 37 admin en 7 routers = 75).
+**Total: 76 endpoints** (1 health `@app.get` en `main.py:95` + 37 estudiante/sistema en 12 routers + 38 admin en 8 routers = 76).
 
 ---
 

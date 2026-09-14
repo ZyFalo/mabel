@@ -13,6 +13,7 @@ import AdminUsers from './pages/admin/Users'
 import AdminReports from './pages/admin/Reports'
 import AdminSafetyEvents from './pages/admin/SafetyEvents'
 import AdminConfig from './pages/admin/Config'
+import AdminStudyImports from './pages/admin/StudyImports'
 import AdminAuditLogs from './pages/admin/AuditLogs'
 import StudentLayout from './components/layout/StudentLayout'
 import OfflineBanner from './components/layout/OfflineBanner'
@@ -196,6 +197,12 @@ export default function App() {
                 <Route path="/admin/users" element={<AdminUsers />} />
                 <Route path="/admin/reports" element={<AdminReports />} />
                 <Route path="/admin/metrics" element={<AdminMetrics />} />
+                {/* Carga de los instrumentos del estudio (SUS, bienestar
+                  antes/después y la rúbrica de empatía). Va en el bloque
+                  de solo administrador a propósito: escribe en las tablas
+                  de investigación y puede SUSTITUIR respuestas ya
+                  guardadas, así que no es trabajo del revisor clínico. */}
+                <Route path="/admin/study-imports" element={<AdminStudyImports />} />
                 <Route path="/admin/config" element={<AdminConfig />} />
                 <Route path="/admin/logs" element={<AdminAuditLogs />} />
               </Route>

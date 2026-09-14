@@ -7,6 +7,7 @@ import {
   Users,
   Settings,
   ScrollText,
+  FileUp,
   LogOut,
   Stethoscope,
 } from 'lucide-react'
@@ -77,6 +78,10 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/admin/metrics', label: 'Métricas', icon: BarChart3 },
       { to: '/admin/users', label: 'Usuarios', icon: Users },
+      // Se nombra por el verbo y no por el tema («Datos del estudio»)
+      // para que no se confunda con la pestaña «Estudio» de Métricas,
+      // que es donde se MIRAN estos mismos datos. Aquí solo se meten.
+      { to: '/admin/study-imports', label: 'Cargar datos del estudio', icon: FileUp },
     ],
   },
   {

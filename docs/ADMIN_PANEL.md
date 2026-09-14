@@ -2,8 +2,8 @@
 
 > Documentación operativa y técnica del panel admin. Crece a medida que validamos cada sección contra la base de datos y se documentan decisiones, fixes y reglas de negocio.
 
-**Última actualización:** 2026-09-14 (fase 4 de la reforma: pulido para quien no es técnico — etiquetas en español, cifras que dejan de contradecirse, estados vacíos que dicen su causa, exportaciones completas)
-**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13).
+**Última actualización:** 2026-09-14 (fase 5 de la reforma: los instrumentos del estudio — pantalla nueva «Cargar datos del estudio», §8.bis)
+**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3), Cargar datos del estudio ✅ (nueva en la fase 5, §8.bis). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13).
 
 ---
 
@@ -18,6 +18,7 @@
 - [6. Sección: Métricas](#6-sección-métricas) ✅
 - [7. Sección: Calificación empatía](#7-sección-calificación-empatía--retirada-2026-09-13) — **retirada**
 - [8. Sección: Usuarios](#8-sección-usuarios) — pendiente
+- [8.bis Cargar datos del estudio](#8bis-sección-cargar-datos-del-estudio) ✅ **nueva**
 - [9. Sección: Configuración](#9-sección-configuración) — pendiente
 - [10. Sección: Logs](#10-sección-logs-auditoría--en-pantalla-bitácora) — pendiente
 - [11. Componentes transversales](#11-componentes-transversales)
@@ -50,10 +51,12 @@
 **Layout**: sidebar fijo de 220px con secciones agrupadas (etiquetas revisadas en la fase 4, 2026-09-14):
 
 - **Atención diaria**: Resumen, Eventos de seguridad, Reportes
-- **Datos**: Métricas, Usuarios
+- **Datos**: Métricas, Usuarios, Cargar datos del estudio (§8.bis, nueva en la fase 5)
 - **Sistema**: Configuración, Bitácora
 
 Los dos nombres en inglés que quedaban se tradujeron: **«Dashboard» → «Resumen»** (era la única palabra en inglés que veía alguien al entrar, y nombraba un formato, no un contenido) y **«Logs» → «Bitácora»** (la propia pantalla se describe como bitácora inmutable). El grupo «Operación» pasa a «Atención diaria»: describía el panel desde el lado de quien lo construyó, no desde el criterio que agrupa esas tres pantallas para quien atiende. Las etiquetas del menú **se envuelven a dos líneas** en vez de truncarse — «Eventos de seguridad» se pasa de los 220 px justo cuando aparece la píldora de pendientes, es decir cuando más importa leerla, y el tooltip no sirve en tableta.
+
+El elemento nuevo se nombra por el **verbo** y no por el tema («Cargar datos del estudio», no «Datos del estudio») para que no se confunda con la pestaña «Estudio» de Métricas, que es donde estos mismos datos se **miran**. Va el último del grupo, después de «Usuarios».
 
 **Header**: badge `Panel administrativo / Sección actual` (left) + chip de usuario con su rol real y menú salir (right). Desde la fase 4 la miga de pan resuelve sus textos **contra el mismo `SECTION_LABELS`** que alimenta el menú en vez de repetirlos: las dos listas ya habían divergido y el síntoma era una miga con un nombre que no existía en el menú.
 
@@ -385,7 +388,12 @@ Rationale: mezclar usuarios del piloto con cuentas de prueba/admin distorsiona p
 - Wilcoxon signed-rank si rechaza normalidad o muestra muy pequeña.
 - Reportar Cohen's d como effect size.
 
-**Hoy (2026-05-22)**: `survey_responses` está vacío y solo hay 1 `empathy_rating` — el tab está listo pero sin datos hasta que arranque la ingesta del piloto.
+**Hoy (medido contra producción el 2026-09-14)**: `survey_responses` y `empathy_ratings` están **las dos vacías** (0 filas). La medición anterior de esta línea —«solo hay 1 `empathy_rating`»— era contra la base local; ver la lección correspondiente en `docs/REVISION_PANEL_ADMIN.md` §5.
+
+Desde la **fase 5** ya existe por dónde meter esos datos: §8.bis. Pero cargarlos no basta para que la pestaña enseñe algo, y conviene saberlo antes de preparar el archivo:
+
+- **Hace falta cohorte asignada.** Esta pestaña exige cohorte explícita, y en producción los 9 usuarios tienen `cohort` a NULL. La cohorte se asigna en §8; la importación no la toca.
+- **El bloque inferencial exige 10 pares.** Con `n_paired < 10` se salta y devuelve nulos con `test_skipped_reason` (`metrics_service.py:259`). Hoy hay **6 participantes elegibles** (consentimiento vigente con alcance `uso_mejora_anon`), así que el criterio del tamaño del efecto no va a poder calcularse por muchas filas que se carguen.
 
 ### 6.7 Validación cruzada UI ↔ BD (2026-05-22)
 
@@ -484,6 +492,22 @@ obligatorio: consentimientos con alcance de investigación y cohortes asignadas,
 paginación con cursor que no descarte el borrador del evaluador, y un agregado
 o export que lea `criteria`.
 
+**Actualización del 2026-09-14 (fase 5): la tabla dejó de ser inalcanzable.**
+Sigue sin haber **cola de valoración** en el panel —eso no se ha reconstruido y
+los dos defectos que la hundieron siguen ahí—, pero **ya existe vía de entrada**:
+las valoraciones se cargan por archivo desde §8.bis
+(`POST /admin/study-imports` con `kind=empathy`). Quien valora trabaja con la
+rúbrica en una hoja de cálculo, que además es la única forma en que los cinco
+criterios cualitativos —el tercer motivo del retiro— llegan a alguna parte: la
+columna `criteria` se valida contra las mismas cinco claves que usaba la cola
+retirada, para que las valoraciones viejas y las nuevas se lean juntas.
+
+Conviene además corregir el primer motivo del retiro: se midió «0 consentimientos
+con alcance de investigación» contra la base **local**. Contra producción hay **6
+participantes elegibles** y 46 respuestas de Mabel pendientes de valorar, y esos
+consentimientos se firmaron entre mayo y junio, así que ya existían en la fecha
+del retiro.
+
 ---
 
 ## 8. Sección: Usuarios
@@ -550,6 +574,84 @@ cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 | 2026-09-14 | Los resúmenes de las acciones en lote se escribían con la fórmula «N cuenta(s) omitida(s)» — taquigrafía de informe técnico en un aviso que alguien lee para comprobar qué acaba de pasarle a un grupo de estudiantes reales. | Fase 4: helper `plural(count, one, many)` en `pages/admin/Users.tsx`; el resumen se redacta («1 cuenta actualizada» · «3 cuentas de personal, que no se tocan» · «2 cuentas ya no existen») y `formatApiError` cubre el `catch` del listado. |
 | 2026-05-22 | No había forma de reactivar una cuenta deshabilitada (`—` en celda Acciones) | Nuevo endpoint `PATCH /enable` + service `enable_user` + botón verde "Activar" con confirm. Audit log conserva `previous_reason`. |
 | 2026-05-22 | No había manera de eliminar definitivamente una cuenta deshabilitada ni de asignar cohorte / cambiar lifecycle de varios usuarios a la vez | **Multi-select + barra de acción contextual**. `<input type="checkbox">` por fila (admins excluidos), header tri-state, barra sticky con dropdowns "Asignar cohorte" (cohortes existentes + Nueva + Quitar) y "Acciones" (Deshabilitar / Reactivar / Eliminar permanentemente). Modal `BulkActionModal` con split preview (eliminables vs omitidos), input `CONFIRMAR` para delete y razón obligatoria para disable. Cuando hay selección activa, click sobre una fila TOGGLE su selección en vez de navegar al detalle (patrón Gmail) — un hint en la barra lo explica. Endpoints: `PATCH /admin/users/cohort/bulk` + `POST /admin/users/bulk-action {action: disable|enable|delete}` + `DELETE /admin/users/{id}` (solo si está disabled). El detalle `/admin/users/:id` ahora también expone "Reactivar cuenta" y "Eliminar permanentemente" cuando la cuenta está deshabilitada. Audit `delete_user` agregado a `ALLOWED_ACTIONS`. |
+
+---
+
+## 8.bis Sección: Cargar datos del estudio
+
+> Pantalla **nueva en la fase 5** de la reforma (2026-09-14), validada en el navegador.
+
+**Ruta:** `/admin/study-imports` — menú lateral, grupo **Datos**, después de «Usuarios».
+**Endpoint:** `POST /api/v1/admin/study-imports` (multipart: `file` + `kind` + `dry_run`). El **contrato completo** está en `docs/API_REFERENCE.md` § «Admin · Study Imports»; aquí va la pantalla y las reglas de negocio, sin repetirlo.
+**Acceso: solo administrador** (`require_admin`). El revisor clínico ni la ve ni puede llamarla: esta pantalla escribe en las tablas de investigación y puede **sustituir** respuestas ya guardadas, así que no es trabajo suyo.
+**Archivos:** `frontend/src/pages/admin/StudyImports.tsx`, la ruta en `App.tsx`, el ítem en `AdminSidebar.tsx` y la etiqueta en `SECTION_LABELS` de `AdminHeader.tsx`. Backend: `routers/admin/study_imports_router.py` + `services/admin/study_import_service.py`.
+
+**Por qué existe.** Los tres criterios de éxito de la tesis se leen de `survey_responses` y `empathy_ratings`, y hasta esta fase **ninguna de las dos tablas tenía un endpoint que escribiera en ella**. La pestaña «Estudio» de Métricas (§6.6) enseñaba ceros porque no había por dónde meter los datos. Los tres instrumentos se recogen **fuera de la aplicación** —dos encuestas y una rúbrica, rellenadas por personas en una hoja de cálculo—, así que la vía de entrada es la misma para los tres: subir el CSV, ver qué va a pasar, confirmar.
+
+### 8.bis.1 Los dos formatos
+
+| `kind` | Cabecera exacta | Escribe en | Alimenta |
+|---|---|---|---|
+| `surveys` — «Encuestas del estudio» | `email,instrument,phase,score,administered_at` | `survey_responses` | «Usabilidad (SUS)» y la comparación de bienestar antes/después |
+| `empathy` — «Valoraciones de empatía» | `message_id,score,rater_email,criteria` | `empathy_ratings` | «Respuestas empáticas» (% con 4 o 5 sobre 5) |
+
+La cabecera se compara **por conjunto** —el orden da igual, una hoja de cálculo las reordena sin avisar— pero no admite columnas de más ni de menos. Se prueban tres separadores (coma, punto y coma, tabulador) porque Excel en configuración regional española exporta con `;` y Numbers con tabulador; y se decodifica `utf-8-sig` primero (Excel antepone BOM) y `cp1252` después. Subir el archivo del **otro** formato no produce treinta rechazos idénticos: produce un solo mensaje que dice cuál de los dos hace falta.
+
+La pantalla muestra, para el formato elegido, la cabecera copiable, un ejemplo de filas reales y la ayuda de cada columna. **No hay descarga de plantilla**: la cabecera se copia desde la propia pantalla.
+
+### 8.bis.2 El flujo de dos pasos
+
+1. **Elegir formato y archivo.** Lo que se puede comprobar en el navegador se comprueba antes de molestar al servidor.
+2. **Revisar.** Se sube con `dry_run=true`: el backend valida fila a fila y **no escribe nada**. El informe trae **todas** las filas en el orden del archivo, cada una como `create` / `update` / `rejected`, con el número de **línea física** (la que se ve al abrir el CSV en una hoja de cálculo) y el motivo en español.
+3. **Confirmar.** El mismo archivo se sube otra vez, con `dry_run=false`.
+
+**No hay estado intermedio**: ni archivo temporal ni «borrador de importación» en sesión. Son ~30 filas; subirlas dos veces cuesta menos que mantener algo que se puede quedar colgado a medias. Las dos respuestas tienen exactamente la misma forma.
+
+**El archivo se procesa entero**, no se para en el primer error, y varias razones de rechazo de una misma fila se devuelven unidas por `; `. **Las filas válidas se escriben todas en una sola transacción**, junto con la fila de bitácora (D-12): si algo falla a mitad no queda media importación.
+
+**Re-importar actualiza, no falla.** Chocar con el UNIQUE (`user_id, instrument, phase` en encuestas; `message_id, rater_id` en empatía) se resuelve como `update`, y el informe lo marca como **«reemplazará»** antes de confirmar. El caso normal es corregir un dato mal tecleado. Al reemplazar una encuesta se conserva `raw_data` a propósito (el CSV no trae las respuestas ítem a ítem, así que sobrescribirla con NULL borraría lo que hubiera cargado otra vía); al reemplazar una valoración, una columna `criteria` vacía significa «no se aportaron criterios», no «bórralos».
+
+### 8.bis.3 Las reglas que gobiernan un rechazo
+
+| Regla | Por qué |
+|---|---|
+| **Consentimiento de investigación vigente** (alcance `uso_mejora_anon`) | `metrics_service._sus_scores`, `_wellbeing_pair_data` y `EmpathyRatingRepository.stats()` filtran por elegibilidad: guardar la respuesta de quien no consintió sería escribir una fila que ninguna métrica va a leer —un dato perdido en silencio— y además tratada sin base legal (Ley 1581/2012, finalidad). En empatía **el consentimiento que decide es el del estudiante dueño de la conversación**, no el del evaluador |
+| **La encuesta es de un estudiante** | Una cuenta de personal con respuestas del estudio entraría en las agregaciones de la tesis como si fuera participante (misma razón por la que §8 excluye al personal de la asignación de cohorte) |
+| **Quien aplica la rúbrica es `admin` o `clinical_reviewer`, nunca un estudiante** | La rúbrica es una valoración **externa**: si un estudiante puntuara las respuestas que recibió, dejaría de serlo. La cola retirada imponía lo mismo de facto (`rater_id = current_user.id` bajo `require_admin`) |
+| **Coherencia instrumento/fase**: `sus`→`post`, `wellbeing_pre`→`pre`, `wellbeing_post`→`post` | Los dos CHECK de la tabla (`chk_survey_responses_instrument` y `chk_survey_responses_phase`) **no se hablan entre sí**, así que la BD admite la combinación. Y lo del SUS no es solo conceptual: `_sus_scores` promedia **todas** las filas `instrument='sus'` sin mirar la fase, así que un `sus/pre` metería dos puntuaciones de la misma persona en la media del criterio «SUS ≥ 70» — y el UNIQUE no lo impide, porque la fase es distinta |
+| **`empathy_rubric` se rechaza en el formato de encuestas** | Lo admite el CHECK de `survey_responses`, pero desde **D-06** la empatía se lee exclusivamente de `empathy_ratings`: esa fila iría a una tabla que nadie consulta. El mensaje remite al formato correcto |
+| **Rangos de `score`**: `sus` 0–100 · `wellbeing_*` **0–100 normalizado** · empatía entero 1–5 | `survey_responses.score` **no tiene ningún CHECK**, así que esta validación es la única puerta (el 1–5 de empatía sí lo respalda `chk_empathy_ratings_score`; validarlo aquí convierte un error de BD que abortaría el archivo entero en el rechazo de una sola fila). Lo de bienestar es una **convención adoptada en la fase 5 y dicha en la pantalla**: no hay instrumento de bienestar documentado en ninguna parte del repositorio, y 0–100 cubre normalizada cualquier escala candidata (WEMWBS 14–70, WHO-5 0–100, GHQ-12 0–36); el tamaño del efecto se calcula sobre **diferencias emparejadas**, así que la escala concreta no cambia el resultado mientras el pre y el post usen la misma. Vive en un único diccionario, `_SCORE_RANGES`: si el PO fija otra escala, ese es el sitio que cambia |
+| **`administered_at` solo admite `AAAA-MM-DD` o ISO completo** | `14/09/2026` se rechaza a propósito: es ambiguo con `09/14/2026`, y leerlo mal no da error, da un dato falso. Sin zona horaria se ancla a la medianoche de `America/Bogota`, como el resto del panel (§12.4). Una fecha futura también se rechaza |
+| **`criteria` solo admite las cinco claves de la rúbrica** | `empathic_tone`, `emotional_validation`, `no_hallucinations`, `constructive_suggestion`, `no_clinical_diagnosis` — idénticas a las de la cola retirada en la fase 2a, para que las valoraciones viejas y las nuevas se lean juntas. Admitir claves libres devolvería al defecto que motivó esta fase: criterios guardados que nadie puede leer después porque cada evaluador los nombró a su manera. La columna puede ir vacía |
+| **Duplicados dentro del propio archivo** | La clave la ocupa solo la fila que se va a **escribir**: si una fila anterior se rechazó por otro motivo, la corregida que venga después **no** es duplicado de nada. Lo contrario obligaría a borrar el intento fallido antes de reimportar |
+
+### 8.bis.4 Qué NO hace
+
+- **No crea cuentas.** Un correo sin cuenta en Mabel se rechaza; no se da de alta a nadie.
+- **No cambia consentimientos.** Los lee para decidir elegibilidad, y nada más.
+- **No asigna cohortes** — y la pestaña «Estudio» exige cohorte explícita, así que **cargar los datos no basta para verlos**. En producción (2026-09-14) los 9 usuarios tienen `cohort` a NULL. Las cohortes se asignan en §8.
+- **No recalcula nada retroactivamente.** Métricas se calcula al consultar: no hay materializaciones que refrescar ni trabajos que lanzar después de importar.
+- **No expone `messages.content`** (D-03). El informe enseña la fila del CSV que subió la propia persona, nunca el mensaje valorado; la consulta de mensajes solo trae `role` y el `user_id` del dueño de la conversación. El `message_id` viene en la hoja que se le entrega al evaluador: **no se saca de ninguna pantalla del panel**.
+- **No reconstruye la cola de valoración de empatía.** Sigue sin existir (§7); lo que hay es la vía de entrada por archivo.
+- **La previsualización no deja rastro.** Solo la confirmación escribe en `audit_logs`.
+
+### 8.bis.5 Bitácora
+
+Al confirmar se escribe una fila con `action="study_import"`, `target_type="study_import"`, `target_id=NULL` y `details={filename, kind, total_rows, created, updated, rejected}`, en la misma transacción que las escrituras (D-12): la acción y su registro viven y mueren juntos. El nombre del archivo lo elige quien sube, así que no entra crudo en `details`: se recorta al nombre base (sin rutas) y a 160 caracteres.
+
+**Defecto conocido, pendiente.** `study_import` está en `ALLOWED_ACTIONS` del backend, pero **no** en `ACTION_LABELS` ni en `ACTION_CHIP_STYLES` ni en el `<select>` de acciones de `frontend/src/pages/admin/AuditLogs.tsx`. Consecuencia: en `/admin/logs` la fila se pinta con el valor crudo **en inglés** (`study_import`) y con el chip por defecto —el `ACTION_LABELS[action] ?? action` de la línea 257 evita que rompa— y **no se puede filtrar por esa acción** desde el desplegable, que está escrito a mano. Es justo lo contrario de lo que persiguió la fase 4 (§2). Arreglo: una entrada en `ACTION_LABELS`, otra en `ACTION_CHIP_STYLES` y un `<option>` en el `<optgroup>` «Admin».
+
+### 8.bis.6 Límites y errores
+
+| Tope / caso | Valor | Respuesta |
+|---|---|---|
+| Tamaño del archivo | 1 MiB (`MAX_UPLOAD_BYTES`) | `413` |
+| Filas de datos | 2 000 (`MAX_DATA_ROWS`) | `422` |
+| Archivo vacío, solo cabecera, no-texto (un `.xlsx` renombrado) o con la cabecera del otro formato | — | `422`, **un solo** mensaje que dice qué archivo hace falta |
+| Otra importación escribió las mismas respuestas mientras se validaba | — | `409`; no se guardó nada, basta con volver a previsualizar y confirmar |
+| No es administrador | — | `403` |
+
+Los topes existen para que un archivo equivocado (un volcado, un `.xlsx` renombrado) falle rápido y con un mensaje claro en vez de consumir memoria construyendo un informe inmenso. El estudio son 30 participantes.
 
 ---
 
@@ -630,6 +732,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `update_system_config` | Variante de `change_config` para la tabla `system_config` específicamente | `{key, before, after}` |
 | `grant_clinical_reviewer` | Admin concede el rol de revisión clínica (`PATCH /admin/users/{id}/role`) | `{reason, previous_role}` |
 | `revoke_clinical_reviewer` | Admin retira el rol y la cuenta vuelve a `student` | `{reason, previous_role}` |
+| `study_import` | Admin **confirma** una importación de los instrumentos del estudio (`dry_run=false`, §8.bis). La previsualización no se registra: no toca nada | `{filename, kind, total_rows, created, updated, rejected}` |
 
 #### Acciones de **estudiante** (originadas por el propio usuario)
 
@@ -670,7 +773,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 |---|---|---|
 | **Actor (correo o ID)** | input texto | **Desde el 2026-09-14 busca de verdad por correo** (fase 4). Un texto que parsee como UUID filtra por ese id exacto; cualquier otra cosa se resuelve contra `users.email` por `ILIKE '%texto%'`, así que un fragmento vale. Antes el parámetro estaba tipado `uuid.UUID` en el backend mientras el campo se anunciaba como «admin@umb o uuid»: **teclear una letra devolvía 422**, y ese 422 (con `detail` como array de objetos) llegaba a un nodo de texto de React y dejaba el panel entero en blanco. Una búsqueda sin coincidencias devuelve **cero** filas, no la bitácora entera. El campo se retrasa 350 ms antes de consultar — es el único de texto libre, y sin eso escribía una consulta por pulsación. |
 | **Rol** | select | `Todos / Admin / Estudiante / Revisión clínica / Sistema`. Mapea a `actor_role`. `clinical_reviewer` **tuvo que añadirse también al `Literal` del backend** (D-29): mientras no estuvo, el filtro devolvía 422 justo en la consulta que responde «quién consultó la identidad de qué estudiante». |
-| **Acción** | select agrupado | `<optgroup>` por origen: Admin / Estudiante / Revisión clínica / Sistema, con etiquetas legibles («Consultó identidad de estudiante», «Concedió rol de revisión clínica»…). El chip de `view_student_identity` es el único en rojo sólido (`danger-600`). |
+| **Acción** | select agrupado | `<optgroup>` por origen: Admin / Estudiante / Revisión clínica / Sistema, con etiquetas legibles («Consultó identidad de estudiante», «Concedió rol de revisión clínica»…). El chip de `view_student_identity` es el único en rojo sólido (`danger-600`). **Las opciones están escritas a mano en el JSX**, no derivadas de `ALLOWED_ACTIONS`: una acción nueva en el backend no aparece aquí sola. Es lo que le pasa hoy a `study_import` — ver el defecto conocido en §8.bis. |
 | **Desde / Hasta** | date range | Acotación temporal (TIMESTAMPTZ). |
 
 Botón **Exportar CSV** respeta los filtros activos (los IDs se anonimizan con SHA-256[:16] per D-08).

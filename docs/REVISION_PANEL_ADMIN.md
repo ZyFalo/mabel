@@ -3,8 +3,11 @@
 > **Documento de continuidad.** Escrito el 2026-09-13 para poder retomar la
 > reforma sin volver a auditar. Si retomas el trabajo, **lee esto primero**.
 >
-> **Estado**: fases 1, 2a, 2b y **3** completadas en `release/testing`.
-> Siguiente: **fase 4 — pulido para usuario no técnico**.
+> **Estado**: las **cinco fases** completadas en `release/testing` (1, 2a, 2b,
+> 3, 4 y 5). No queda fase pendiente. Lo que sigue abierto no es trabajo de
+> panel: son los dos bloqueos del estudio que la fase 5 documenta pero no puede
+> resolver — pocos participantes elegibles y el consentimiento activo sin
+> publicar.
 
 ---
 
@@ -35,7 +38,9 @@ Dos decisiones más, tomadas al plantear la fase 3 y la 5:
 - **Identidad en eventos de seguridad**: se expondrá **solo bajo un rol
   aparte** (revisor clínico), no para el administrador técnico.
 - **SUS y pre/post**: se recogerán con **formularios externos**, así que hace
-  falta una vía de importación hacia `survey_responses`.
+  falta una vía de importación hacia `survey_responses`. Al ejecutar la fase 5
+  el PO extendió la misma decisión a la **empatía**: carga por archivo, no
+  reconstruir la cola de valoración.
 
 ## 3. Cómo trabajamos (método acordado)
 
@@ -59,7 +64,7 @@ Se commitea en `release/testing`.
 | **2b** | Unificar la ficha de usuario en el panel lateral | ✅ `40e7fce` |
 | **3** | Rol de revisor clínico | ✅ validada en el navegador (D-29) |
 | **4** | Pulido para usuario no técnico | ✅ validada en el navegador |
-| **5** | Los instrumentos del estudio (SUS, pre/post y empatía) | ⏳ **siguiente** |
+| **5** | Los instrumentos del estudio (SUS, pre/post y empatía) | ✅ validada en el navegador |
 
 Acumulado de 1 + 2a + 2b: **≈ 940 inserciones frente a 3 225 supresiones**.
 La fase 3 invierte el signo, y conviene decirlo: **≈ 3 490 inserciones frente a 315 supresiones** (30 archivos tocados + 4 nuevos). No contradice el «quitar sin miedo» del PO — lo que se quitó en 1–2b era superficie que no servía a nadie; esto **añade la capacidad que faltaba**, que era el defecto de fondo del panel entero.
@@ -161,11 +166,11 @@ menú resuelta a favor de lo pendiente.
 (están a 80 columnas y `.prettierrc` dice 100). Es deuda preexistente y
 tocarla metería cientos de líneas de ruido en cualquier diff.
 
-### Fase 5 — los instrumentos del estudio
+### Fase 5 — los instrumentos del estudio ✅
 
-**Riesgo abierto de la tesis, y no es de interfaz.** Los **tres** criterios de
-éxito del estudio no tienen hoy de dónde salir. Medido contra producción el
-2026-09-14:
+**El riesgo abierto era de la tesis, no de interfaz.** Los **tres** criterios de
+éxito del estudio no tenían de dónde salir. Medido contra producción el
+2026-09-14, antes de la fase:
 
 | Criterio (`CLAUDE.md`) | Se alimenta de | En producción |
 |---|---|---|
@@ -173,41 +178,119 @@ tocarla metería cientos de líneas de ruido en cualquier diff.
 | Tamaño del efecto ≥ 0,3 (pre/post) | `survey_responses` | **0 filas** |
 | Tono empático ≥ 4/5 en ≥ 80 % | `empathy_ratings` | **0 filas** |
 
-Ninguna de las dos tablas tiene un endpoint que escriba en ella. La pestaña
-«Estudio» las lee y, desde la fase 4, dice honestamente por qué está vacía —
-pero decirlo no lo arregla.
+Ninguna de las dos tablas tenía un endpoint que escribiera en ella. La pestaña
+«Estudio» las leía y, desde la fase 4, decía honestamente por qué estaba vacía
+— pero decirlo no lo arregla.
 
-**Por qué empatía entra aquí y no es «resucitar» nada.** La fase 2a retiró la
+**Por qué empatía entró aquí y no fue «resucitar» nada.** La fase 2a retiró la
 *cola de valoración* (la pantalla donde un evaluador puntuaba respuestas) con
 sus cinco endpoints. **Nunca se retiró la medición**: la tabla, el modelo, el
-repositorio y las tarjetas de «Estudio» siguen en su sitio. Lo que falta no es
-deshacer la retirada, es dar entrada a lo que ya se muestra — exactamente el
-mismo problema que SUS y pre/post.
+repositorio y las tarjetas de «Estudio» siguieron en su sitio. Lo que faltaba
+no era deshacer la retirada, era dar entrada a lo que ya se muestra —
+exactamente el mismo problema que SUS y pre/post.
 
-**El motivo principal de aquella retirada ya no se sostiene.** El §7 de
-`docs/ADMIN_PANEL.md` la justifica con «0 consentimientos con alcance de
+**El motivo principal de aquella retirada no se sostenía.** El §7 de
+`docs/ADMIN_PANEL.md` la justificaba con «0 consentimientos con alcance de
 investigación» y una cola permanentemente vacía. Medido contra producción el
 2026-09-14 con la misma lógica de elegibilidad: **6 participantes elegibles y
 46 respuestas de Mabel pendientes de valorar**. Los consentimientos se
 firmaron entre mayo y junio, así que ya existían entonces; lo más probable es
 que aquella medición se hiciera contra la base local. Los otros dos motivos
 —«Cargar más» descartaba el trabajo del evaluador, y los cinco criterios
-cualitativos no salían por ningún lado— sí siguen siendo ciertos y siguen
-siendo trabajo previo obligatorio **si** se reconstruye la cola.
+cualitativos no salían por ningún lado— siguen siendo ciertos, y siguen siendo
+trabajo previo obligatorio **si** algún día se reconstruye la cola.
 
-**Los tres se recogen fuera de la aplicación** —dos encuestas y una rúbrica,
-rellenadas por personas en una hoja de cálculo—, así que necesitan lo mismo:
-una vía de carga con validación, previsualización antes de confirmar, y
-registro en la bitácora de quién subió qué y cuándo. Una sola pieza de trabajo
-sirve para los tres criterios.
+**Decisión del PO, tomada**: para empatía, **carga por archivo** como las
+encuestas, no reconstruir la cola. Quien valora es un evaluador entrenado que
+trabaja con la rúbrica en una hoja de cálculo, y así los cinco criterios
+cualitativos —que la interfaz antigua guardaba y nadie leía— sí llegan a
+alguna parte.
 
-**Decisión pendiente del PO**: para empatía, ¿carga por archivo como las
-encuestas, o reconstruir la cola de valoración dentro del panel? La
-recomendación es lo primero: quien valora es un evaluador entrenado con una
-rúbrica, que trabajará en una hoja, y así los cinco criterios cualitativos
-—que la interfaz antigua guardaba y nadie leía— sí llegarían a alguna parte.
-Reconstruir la cola obliga además a resolver antes los dos defectos que la
-hundieron.
+#### Lo que se hizo
+
+**Una pantalla nueva, `/admin/study-imports`** («Cargar datos del estudio»,
+menú lateral, grupo **Datos**, **solo administrador**): se sube un CSV, se
+previsualiza sin escribir nada (`dry_run=true`) y solo entonces se ofrece
+confirmar (`dry_run=false`). Un solo endpoint, dos modos, **sin estado
+intermedio** — ni archivo temporal ni borrador de sesión que se quede colgado.
+
+Dos formatos, uno por tabla:
+
+| `kind` | Cabecera | Escribe en |
+|---|---|---|
+| `surveys` | `email,instrument,phase,score,administered_at` | `survey_responses` |
+| `empathy` | `message_id,score,rater_email,criteria` | `empathy_ratings` |
+
+**Validación fila a fila con motivo en español para cada rechazo.** El archivo
+se procesa **entero** —no se para en el primer error— y las filas válidas se
+escriben **todas en una transacción** junto con la fila de bitácora
+(`study_import`, D-12). Re-importar la misma clave única **actualiza** en vez
+de fallar, y el informe lo marca como «reemplazará» **antes** de confirmar.
+
+Las decisiones de fondo, para no volver a discutirlas:
+
+- **Rango de `wellbeing_*`: 0–100 normalizado.** No hay instrumento de
+  bienestar documentado en ninguna parte del repositorio. Se eligió 0–100
+  porque cubre normalizada cualquier escala candidata (WEMWBS 14–70, WHO-5
+  0–100, GHQ-12 0–36) y porque el tamaño del efecto se calcula sobre
+  **diferencias emparejadas**: la escala concreta no cambia el resultado
+  mientras el pre y el post usen la misma. Vive en un solo diccionario,
+  `_SCORE_RANGES`. Y se **dice en la pantalla** en vez de inventarlo en
+  silencio. `survey_responses.score` no tiene ningún CHECK, así que esa
+  validación es la única puerta.
+- **Coherencia instrumento/fase**: `sus`→`post`, `wellbeing_pre`→`pre`,
+  `wellbeing_post`→`post`. Lo del SUS **no es solo conceptual**: `_sus_scores`
+  promedia todas las filas `instrument='sus'` sin mirar la fase, así que un
+  `sus/pre` metería dos puntuaciones de la misma persona en la media del
+  criterio «SUS ≥ 70». El UNIQUE no lo impide porque la fase es distinta. Los
+  dos CHECK de la tabla tampoco: no se hablan entre sí.
+- **`empathy_rubric` se rechaza en el formato de encuestas.** Lo admite el
+  CHECK, pero desde D-06 la empatía se lee solo de `empathy_ratings`: esa fila
+  iría a una tabla que nadie consulta.
+- **Quien aplica la rúbrica tiene que ser `admin` o `clinical_reviewer`**,
+  nunca un estudiante: la valoración es externa por definición.
+- **Para empatía, el consentimiento que decide es el del estudiante dueño de
+  la conversación**, no el del evaluador.
+
+**Validado en el navegador**: 14 filas con 11 rechazos, cada uno con su motivo
+correcto; las 3 válidas escritas; y `GET /admin/metrics/study` devolvió después
+`sus_mean_vs_target: {mean: 77.5, target: 70}`. La instrumentación del estudio
+funciona de punta a punta por primera vez.
+
+Documentación: `docs/ADMIN_PANEL.md` §8.bis (pantalla y reglas de negocio) y
+`docs/API_REFERENCE.md` § «Admin · Study Imports» (contrato).
+
+#### Lo que esta fase NO resuelve
+
+La tubería existe; el agua no llega. Dos cosas siguen exactamente igual, y
+ninguna se arregla importando archivos:
+
+1. **Siguen siendo 6 participantes elegibles frente a los 10 que exige la
+   estadística pareada.** El bloque inferencial se salta con `n_paired < 10` y
+   devuelve nulos con `test_skipped_reason`
+   (`services/admin/metrics_service.py:259`). El criterio del tamaño del efecto
+   no va a poder calcularse por muchas filas que se carguen. Añádase que en
+   producción **ningún usuario tiene cohorte asignada** (los 9 con `cohort`
+   NULL) y que la pestaña «Estudio» exige cohorte explícita: aunque hubiera
+   datos, no se verían.
+2. **El consentimiento activo en producción sigue siendo el de 10
+   caracteres.** Verificado el 2026-09-14 contra la base de producción:
+   `consent_versions` tiene la v1.0 archivada (1 678 caracteres), la **v2.0
+   activa con un `body` de 10 caracteres** y una **v3.0 en `draft`, de 7 075
+   caracteres, con cinco marcadores sin rellenar** —`[NOMBRE DEL
+   INVESTIGADOR]`, `[ACTA N.º Y FECHA]`, `[PLAZO]`, `[CORREO DE CONTACTO DEL
+   PROYECTO]`, `[CORREO DEL COMITÉ DE ÉTICA]`—. Diez de los doce
+   consentimientos firmados tienen alcance `uso_mejora_anon`, es decir que **la
+   base legal de todo lo que esta fase permite cargar es hoy ese texto de 10
+   caracteres**. Publicar la v3.0 exige rellenar los cinco marcadores y volver
+   a pedir la aceptación a quienes ya firmaron.
+
+Y un defecto menor, detectado al documentar: **`study_import` no tiene etiqueta
+en la bitácora.** Está en `ALLOWED_ACTIONS` del backend pero no en
+`ACTION_LABELS`, `ACTION_CHIP_STYLES` ni el `<select>` de acciones de
+`pages/admin/AuditLogs.tsx`, que están escritos a mano. La fila se pinta con el
+valor crudo en inglés y no se puede filtrar por ella. Detalle en
+`docs/ADMIN_PANEL.md` §8.bis.5.
 
 ## 5. Lo aprendido, para no repetirlo
 
@@ -257,6 +340,13 @@ hundieron.
   `undefined`, y el gráfico lo pintaba cinco veces. Los tipos escritos a mano
   contra una API son documentación, no verificación; contrástalos con la
   respuesta real.
+- **Una lista de opciones escrita a mano no crece con el backend.** El
+  desplegable «Acción» de la bitácora enumera sus `<option>` en el JSX en vez
+  de derivarlos de `ALLOWED_ACTIONS`, y lo mismo pasa con `ACTION_LABELS`. La
+  acción `study_import` de la fase 5 quedó por eso sin etiqueta en español y
+  sin opción de filtro: el backend la registra, la bitácora la pinta en crudo
+  y nadie puede buscarla. Al añadir una acción auditada hay que tocar los tres
+  sitios del frontend, no solo el `frozenset` del backend.
 - **Formatear un archivo ajeno mete cientos de líneas de ruido.** Ocurrió en
   la fase 3 (`prettier --write` sobre `SafetyEvents.tsx`, 106 líneas
   preexistentes reformateadas). Método fiable: extraer la versión de `HEAD`
@@ -266,10 +356,14 @@ hundieron.
 
 ## 6. Datos útiles
 
-- **Producción** (2026-09-13): 8 usuarios, 23 sesiones, 88 mensajes, 11
-  consentimientos, 12 eventos de seguridad, 2 reportes, 134 auditorías.
-  `empathy_ratings` y `survey_responses` **vacías**. Acceso de solo lectura:
-  ver la memoria del proyecto; la contraseña está en `~/.mabel/`.
+- **Producción** (2026-09-14, solo lectura): 9 usuarios, 24 sesiones, 88
+  mensajes, 12 consentimientos (10 con alcance `uso_mejora_anon` vigente → **6
+  usuarios elegibles**), **0 cohortes asignadas**. `empathy_ratings` y
+  `survey_responses` **siguen vacías**: lo que se validó en la fase 5 se
+  escribió en la base **local**, no en producción. `consent_versions`: v1.0
+  archivada (1 678 caracteres), **v2.0 activa con 10 caracteres**, v3.0 en
+  `draft` (7 075 caracteres, 5 marcadores sin rellenar). Acceso de solo
+  lectura: ver la memoria del proyecto; la contraseña está en `~/.mabel/`.
 - **Credenciales de admin local**: están en la memoria del proyecto
   (`test_credentials.md`).
 - En dev, el frontend llama al backend en `http://localhost:8000/api/v1`

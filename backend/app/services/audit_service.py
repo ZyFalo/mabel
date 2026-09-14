@@ -67,6 +67,15 @@ ALLOWED_ACTIONS = frozenset(
         # nadie.
         "grant_clinical_reviewer",
         "revoke_clinical_reviewer",
+        # --- admin: instrumentos del estudio (fase 5) ---
+        # Los tres criterios de éxito de la tesis se alimentan de datos que
+        # se recogen fuera de la aplicación y entran por archivo. Sin este
+        # registro nadie podría responder «quién metió estas puntuaciones y
+        # cuándo», que es exactamente la pregunta que un jurado hace sobre un
+        # dato que no generó el sistema. Solo se escribe cuando la
+        # importación se confirma (`dry_run=false`); la previsualización no
+        # toca nada y no deja rastro.
+        "study_import",
         # --- system ---
         # (reserved for future cronjobs / non-user-driven events)
     }

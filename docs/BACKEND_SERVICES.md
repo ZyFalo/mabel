@@ -1,6 +1,6 @@
 # Catálogo Backend — Services / Repositories / Middleware — Mabel IA
 
-> **Estado**: alineado al 2026-05-24 · commit `899bd44`
+> **Estado**: alineado al 2026-09-14 (fase 5 de la reforma del panel: §3.6 `AdminStudyImportService`)
 > **Fuente de verdad**: este archivo + `backend/app/services/*` + `backend/app/repositories/*`
 > **API endpoints**: `docs/API_REFERENCE.md`
 > **Schema BD**: `docs/DB_SCHEMA.md`
@@ -420,7 +420,38 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 ---
 
-### 3.6 `users_service.AdminUsersService` (826 líneas)
+### 3.6 `study_import_service.AdminStudyImportService` (930 líneas)
+
+**Propósito**: única vía de escritura hacia `survey_responses` y `empathy_ratings`. Hasta la fase 5 de la reforma del panel (2026-09-14) ninguna de las dos tablas tenía un endpoint que escribiera en ella, así que los tres criterios de éxito de la tesis se leían de dos tablas vacías. Los instrumentos se recogen fuera de la aplicación (hoja de cálculo), de ahí la carga por archivo.
+
+**Reglas**: D-12 (las filas válidas y la fila de bitácora en UNA transacción; el único `commit` está en `import_file`), D-03 (nunca devuelve `messages.content` — la consulta de mensajes trae solo `role` y el `user_id` del dueño de la conversación), D-06 (la empatía vive solo en `empathy_ratings`, por eso `empathy_rubric` se rechaza en el formato de encuestas). Filtra por `consent_eligibility.get_research_eligible_user_ids` — en empatía, el consentimiento que decide es el del **estudiante dueño de la conversación**, no el del evaluador.
+
+**Constructor**: `AdminStudyImportService(db)`.
+
+**Excepción propia**:
+- `StudyImportFileError(ValueError)` — el archivo **entero** es inservible (vacío, solo cabecera, no es texto, o la cabecera es la del otro formato). Se distingue a propósito de un rechazo por fila: el router la traduce a `422` con un solo mensaje en vez de N rechazos idénticos.
+
+**Método público**:
+- `async import_file(kind, content, filename, dry_run, admin_id, ip) -> StudyImportReport` — Lee el archivo, planifica cada fila y, si `dry_run=False`, escribe. Devuelve el **mismo** informe en los dos modos: sin estado intermedio no hay archivos temporales ni borradores de sesión. Emite `study_import` en `audit_logs` solo al aplicar.
+
+**Helpers privados**: `_plan_surveys` / `_plan_empathy` (validación fila a fila, no se para en el primer error), `_check_instrument` / `_check_phase` / `_check_score` / `_check_administered_at` / `_check_empathy_score`, `_apply` (escritura + bitácora + `commit`, con `rollback` en el `except`), `_write_survey` / `_write_empathy` (INSERT o UPDATE según exista la clave única), y las lecturas auxiliares `_users_by_email`, `_existing_surveys`, `_messages_by_id`, `_existing_ratings`.
+
+**Constantes de módulo que concentran las decisiones**:
+- `_SCORE_RANGES` — rango por instrumento. `sus` 0–100 por definición del SUS; `wellbeing_*` **0–100 normalizado** por convención adoptada en la fase 5 (no hay instrumento de bienestar documentado en el repositorio, y el tamaño del efecto se calcula sobre diferencias emparejadas). `survey_responses.score` no tiene ningún CHECK: esta es la única puerta. Si el PO fija otra escala, este diccionario es el único sitio que cambia.
+- `_PHASE_BY_INSTRUMENT` — `sus`→`post`, `wellbeing_pre`→`pre`, `wellbeing_post`→`post`. Los dos CHECK de la tabla no se hablan entre sí, así que la BD admite la combinación. Lo del SUS no es solo conceptual: `metrics_service._sus_scores` promedia todas las filas `instrument='sus'` **sin mirar la fase**, así que un `sus/pre` metería dos puntuaciones del mismo participante en la media del criterio «SUS ≥ 70».
+- `_RATER_ROLES = {"admin", "clinical_reviewer"}` — la rúbrica la aplica un evaluador entrenado, nunca el estudiante que recibió la respuesta.
+- `_EMPATHY_CRITERIA` — las cinco claves de la rúbrica, idénticas a las de la cola retirada en la fase 2a para que las valoraciones viejas y las nuevas se lean juntas.
+- `SURVEY_HEADER` / `EMPATHY_HEADER` (comparadas por conjunto), `_DELIMITERS` (`,` `;` `\t` — Excel en español y Numbers), `MAX_UPLOAD_BYTES` (1 MiB), `MAX_DATA_ROWS` (2 000), `_BOGOTA_TZ`.
+
+**Funciones de módulo**: `_decode` (filtro de binarios **antes** de decodificar, porque `cp1252` casi nunca falla y un `.xlsx` renombrado «se decodifica» sin error), `_read_rows`, `_pick_delimiter`, `_parse_decimal` (admite coma decimal), `_parse_administered_at` (solo `AAAA-MM-DD` o ISO; `14/09/2026` se rechaza por ambiguo), `_parse_criteria`, `_parse_uuid`, `_public_raw`, `_column_count_error`.
+
+**Audit emitidas**: `study_import` (`target_type="study_import"`, `target_id=None`, `details={filename, kind, total_rows, created, updated, rejected}`).
+
+**Detalle operativo y reglas de negocio**: `docs/ADMIN_PANEL.md` §8.bis. **Contrato**: `docs/API_REFERENCE.md` § «Admin · Study Imports».
+
+---
+
+### 3.7 `users_service.AdminUsersService` (826 líneas)
 
 **Propósito**: list/detail/disable/enable/delete/bulk/cohort sobre `users`.
 
@@ -639,11 +670,11 @@ app.add_middleware(CORSMiddleware,
     allow_methods=["*"], allow_headers=["*"])
 ```
 
-### Routers registrados (19 total, todos bajo `/api/v1`)
+### Routers registrados (17 total, todos bajo `/api/v1`)
 
-**Públicos/student** (12): `asr`, `auth`, `consent`, `users`, `preference`, `session`, `report`, `safety_event`, `system_config`, `tts`, `data_control`, `llm_health`.
+**Públicos/student** (10): `auth`, `consent`, `users`, `preference`, `session`, `report`, `safety_event`, `system_config`, `data_control`, `llm_health`. (`asr` y `tts` se retiraron el 2026-09-06 con el paso de la voz al navegador, D-23; esta línea seguía contándolos.)
 
-**Admin** (6, agrupados al final): `admin_users`, `admin_reports`, `admin_safety_events`, `admin_metrics`, `admin_config`, `admin_audit_logs`. (`admin_empathy_ratings` retirado el 2026-09-13.)
+**Admin** (7, agrupados al final): `admin_users`, `admin_reports`, `admin_safety_events`, `admin_metrics`, `admin_config`, `admin_audit_logs`, `admin_study_imports` (fase 5, 2026-09-14). (`admin_empathy_ratings` retirado el 2026-09-13.)
 
 ### Health
 
