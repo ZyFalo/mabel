@@ -269,10 +269,14 @@ ninguna se arregla importando archivos:
    estadística pareada.** El bloque inferencial se salta con `n_paired < 10` y
    devuelve nulos con `test_skipped_reason`
    (`services/admin/metrics_service.py:259`). El criterio del tamaño del efecto
-   no va a poder calcularse por muchas filas que se carguen. Añádase que en
-   producción **ningún usuario tiene cohorte asignada** (los 9 con `cohort`
-   NULL) y que la pestaña «Estudio» exige cohorte explícita: aunque hubiera
-   datos, no se verían.
+   no va a poder calcularse por muchas filas que se carguen.
+
+   El tercer bloqueo que se apuntó aquí —que ningún usuario tiene cohorte y
+   que «Estudio» la exigía— **quedó resuelto el 2026-09-14 retirando el
+   requisito**: era una puerta que protegía de una contaminación ya imposible
+   (`research_user_id_filter` excluye por sí solo a las cuentas de personal y
+   a quien eligió «Solo uso»), y a cambio dejaba vacía la pestaña que sostiene
+   los tres criterios de la tesis.
 2. **El consentimiento activo en producción sigue siendo el de 10
    caracteres.** Verificado el 2026-09-14 contra la base de producción:
    `consent_versions` tiene la v1.0 archivada (1 678 caracteres), la **v2.0

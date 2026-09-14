@@ -369,11 +369,20 @@ Cada reporte muestra:
 **Endpoint:** `metrics_study(cohort)` *(sin rango — agrega todo el histórico de la cohorte)*
 **Foco:** validación de hipótesis del estudio cuasi-experimental.
 
-**Requiere cohorte explícita**. Sin cohorte muestra empty state:
-> *Selecciona una cohorte para ver los resultados del estudio.*
-> *Las métricas del estudio cuasi-experimental (SUS, empatía, comparaciones pre/post) solo son representativas cuando se filtran por la cohorte participante.*
+**La cohorte es un filtro opcional** (desde 2026-09-14). Sin cohorte se ven
+todos los participantes que consintieron la investigación; con cohorte, solo
+ese grupo.
 
-Rationale: mezclar usuarios del piloto con cuentas de prueba/admin distorsiona promedios y comparaciones.
+Hasta esa fecha la pestaña se negaba a mostrar nada sin cohorte elegida, con
+este argumento: «mezclar usuarios del piloto con cuentas de prueba o admin
+distorsiona promedios y comparaciones». Ese riesgo dejó de existir: todas las
+consultas del estudio pasan por `research_user_id_filter`, que solo admite a
+quien tiene consentimiento `uso_mejora_anon` vigente **y rol de estudiante**
+(lo segundo se corrigió en la fase 3, cuando el filtro era una lista de
+exclusión que dejaba colar al revisor clínico). El precio de la puerta era
+alto: en producción no hay ninguna cohorte asignada, así que la pestaña que
+sostiene los tres criterios de éxito de la tesis estaba permanentemente vacía,
+y en un estudio de un solo grupo lo habría seguido estando.
 
 | Métrica | Qué significa | Fuente | Visualización |
 |---|---|---|---|
@@ -392,7 +401,6 @@ Rationale: mezclar usuarios del piloto con cuentas de prueba/admin distorsiona p
 
 Desde la **fase 5** ya existe por dónde meter esos datos: §8.bis. Pero cargarlos no basta para que la pestaña enseñe algo, y conviene saberlo antes de preparar el archivo:
 
-- **Hace falta cohorte asignada.** Esta pestaña exige cohorte explícita, y en producción los 9 usuarios tienen `cohort` a NULL. La cohorte se asigna en §8; la importación no la toca.
 - **El bloque inferencial exige 10 pares.** Con `n_paired < 10` se salta y devuelve nulos con `test_skipped_reason` (`metrics_service.py:259`). Hoy hay **6 participantes elegibles** (consentimiento vigente con alcance `uso_mejora_anon`), así que el criterio del tamaño del efecto no va a poder calcularse por muchas filas que se carguen.
 
 ### 6.7 Validación cruzada UI ↔ BD (2026-05-22)
@@ -629,7 +637,7 @@ La pantalla muestra, para el formato elegido, la cabecera copiable, un ejemplo d
 
 - **No crea cuentas.** Un correo sin cuenta en Mabel se rechaza; no se da de alta a nadie.
 - **No cambia consentimientos.** Los lee para decidir elegibilidad, y nada más.
-- **No asigna cohortes** — y la pestaña «Estudio» exige cohorte explícita, así que **cargar los datos no basta para verlos**. En producción (2026-09-14) los 9 usuarios tienen `cohort` a NULL. Las cohortes se asignan en §8.
+- **No asigna cohortes.** No hace falta para ver los datos —desde 2026-09-14 la pestaña «Estudio» no exige cohorte—, pero si quieres comparar grupos, se asignan en §8.
 - **No recalcula nada retroactivamente.** Métricas se calcula al consultar: no hay materializaciones que refrescar ni trabajos que lanzar después de importar.
 - **No expone `messages.content`** (D-03). El informe enseña la fila del CSV que subió la propia persona, nunca el mensaje valorado; la consulta de mensajes solo trae `role` y el `user_id` del dueño de la conversación. El `message_id` viene en la hoja que se le entrega al evaluador: **no se saca de ninguna pantalla del panel**.
 - **No reconstruye la cola de valoración de empatía.** Sigue sin existir (§7); lo que hay es la vía de entrada por archivo.

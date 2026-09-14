@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import apiClient from '../../api/client'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
@@ -149,8 +149,10 @@ function TabState({
   empty?: boolean
   /** Qué falta, en una frase. */
   emptyTitle?: string
-  /** Por qué falta y, si se puede hacer algo, qué. */
-  emptyDetail?: string
+  /** Por qué falta y, si se puede hacer algo, qué. `ReactNode` y no
+   * `string` para poder enlazar a la pantalla que lo resuelve: decir «faltan
+   * datos» sin decir dónde se cargan deja a la persona en el mismo sitio. */
+  emptyDetail?: React.ReactNode
 }) {
   if (loading) {
     return (
@@ -1197,25 +1199,22 @@ function TabStudy({
     cohort,
   )
 
-  // Estudio (cuasi-experimental) only makes sense scoped to a cohort —
-  // mixing piloto students with admin/test accounts distorts SUS/empathy
-  // averages and pre/post comparisons. We previously auto-set the cohort
-  // here, but that surprised admins and bled the filter into other tabs.
-  // Now we require the admin to set the cohort explicitly.
-  if (!cohort.trim()) {
-    return (
-      <div className="bg-white border border-gray-200 rounded-lg px-6 py-10 text-center flex flex-col items-center gap-2">
-        <p className="text-sm font-semibold text-text-primary">
-          Elige primero una cohorte
-        </p>
-        <p className="text-[12px] text-text-primary/60 max-w-md leading-relaxed">
-          Los resultados del estudio —usabilidad, empatía y las comparaciones de antes y después—
-          solo significan algo si se miran sobre el grupo que participó en él. Mezclar cuentas de
-          prueba o de personal distorsiona los promedios. Elige el grupo en «Cohorte», arriba.
-        </p>
-      </div>
-    )
-  }
+  // La cohorte es un FILTRO OPCIONAL, no un requisito.
+  //
+  // Hasta el 2026-09-14 esta pestaña se negaba a mostrar nada sin cohorte
+  // elegida, con este argumento: «mezclar estudiantes del piloto con cuentas
+  // de admin o de prueba distorsiona los promedios». Ese riesgo ya no existe.
+  // Todas las consultas del estudio pasan por `research_user_id_filter`, que
+  // solo admite a quien tiene consentimiento `uso_mejora_anon` vigente Y rol
+  // de estudiante — esto último se corrigió en la fase 3, cuando el filtro era
+  // una lista de exclusión que dejaba colar al revisor clínico. Las cuentas de
+  // personal y quien eligió «Solo uso» quedan fuera con cohorte o sin ella.
+  //
+  // El precio de aquella puerta era alto: en producción no hay ninguna cohorte
+  // asignada, así que la pestaña que sostiene los tres criterios de éxito de
+  // la tesis estaba permanentemente vacía, y en un estudio de un solo grupo
+  // lo habría seguido estando. Ahora, sin cohorte, se ven todos los
+  // participantes que consintieron; con cohorte, solo ese grupo.
 
   const empty =
     !data ||
@@ -1232,7 +1231,17 @@ function TabStudy({
       error={error}
       empty={!loading && !error && empty}
       emptyTitle="No se han cargado las encuestas del piloto"
-      emptyDetail="La usabilidad, la empatía y las comparaciones de antes y después salen de encuestas que los estudiantes responden fuera de la plataforma. Mientras esas respuestas no se carguen en la base de datos, esta pestaña no puede mostrar nada. Hoy la carga la hace el equipo técnico a mano: todavía no existe una pantalla para subirlas."
+      emptyDetail={
+        <>
+          La usabilidad, la empatía y las comparaciones de antes y después salen de encuestas
+          que los estudiantes responden fuera de la plataforma. Mientras esas respuestas no se
+          carguen, esta pestaña no puede mostrar nada. Puedes subirlas en{' '}
+          <Link to="/admin/study-imports" style={{ color: 'var(--mabel-700)', fontWeight: 600 }}>
+            Cargar datos del estudio
+          </Link>
+          .
+        </>
+      }
     />
   )
   if (loading || error || empty) return state
@@ -1316,8 +1325,15 @@ function TabStudy({
             />
           ) : (
             <EmptyPanel height={260}>
-              Todavía nadie ha respondido la encuesta de usabilidad. El reparto aparecerá con
-              la primera respuesta.
+              Todavía nadie ha respondido la encuesta de usabilidad. Las respuestas se suben
+              en{' '}
+              <Link
+                to="/admin/study-imports"
+                style={{ color: 'var(--mabel-700)', fontWeight: 600 }}
+              >
+                Cargar datos del estudio
+              </Link>
+              .
             </EmptyPanel>
           )}
         </ChartCard>
@@ -1348,7 +1364,14 @@ function TabStudy({
           ) : (
             <EmptyPanel height={260}>
               Todavía no hay valoraciones de empatía. Se hacen con una rúbrica, fuera de la
-              plataforma, y hoy no existe pantalla para cargarlas.
+              plataforma, y se suben en{' '}
+              <Link
+                to="/admin/study-imports"
+                style={{ color: 'var(--mabel-700)', fontWeight: 600 }}
+              >
+                Cargar datos del estudio
+              </Link>
+              .
             </EmptyPanel>
           )}
         </ChartCard>
