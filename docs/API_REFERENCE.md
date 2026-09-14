@@ -13,13 +13,15 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Prefix raíz**: todos los routers están registrados con prefijo `/api/v1/` desde `backend/app/main.py` (líneas 72-92).
 - **Auth**: `Authorization: Bearer <JWT>` salvo donde se indique "pública".
   - `get_current_user` (middleware/auth.py:21): decodifica HS256, rechaza si usuario fue eliminado (`deleted_at`) o si fue deshabilitado vía admin panel (`disabled_at` → HTTP 403 "Cuenta deshabilitada").
-  - `require_role(role)` (middleware/auth.py:60): exige `current_user.role == role`. Aliases: `require_admin = require_role("admin")`.
-  - `require_consent` (middleware/auth.py:72): exige `consent_status == "ok"` para roles distintos a admin; admin pasa siempre.
+  - `require_role(role)` (middleware/auth.py:60): exige `current_user.role == role`. Aliases: `require_admin = require_role("admin")` (auth.py:69).
+  - `require_roles(*roles)` (middleware/auth.py:72): variante multi-rol, para los endpoints que sirven al administrador técnico **y** al revisor clínico viendo cada uno una porción distinta de la misma respuesta. Alias: `require_admin_or_reviewer = require_roles("admin", "clinical_reviewer")` (auth.py:93). Existe aparte de `require_role` para no tocar sus decenas de puntos de llamada.
+  - `require_consent` (middleware/auth.py:96): exige `consent_status == "ok"`; las cuentas de **personal** (`admin` y `clinical_reviewer`) pasan siempre. Nombrar al revisor aquí no es cosmético: una cuenta de estudiante promovida conserva sus consentimientos viejos, y si el suyo quedó obsoleto o revocado se quedaría rebotada en `/consent-required` sin manera de salir.
 - **Content-Type**: `application/json` por defecto. Excepciones: `text/event-stream` (SSE) para `POST /sessions/{id}/messages`.
 - **Errores estándar**: `{"detail": "string"}` con el status code apropiado.
 - **JWT**: emitido por `AuthService.login` y `register`. Firmado con HS256 y `JWT_SECRET`. `sub = user.id` (UUID string).
 - **CORS**: orígenes permitidos vía `settings.cors_origins_list` (env `CORS_ORIGINS`, default `http://localhost:5173`).
 - **Privacidad (D-03)**: ningún endpoint admin retorna `messages.content`. Emails se enmascaran a `{first_char}***@{domain}` (D-04). Las exportaciones CSV anonimizan IDs vía `sha256(value)[:16]` (D-08).
+- **Excepción única al enmascarado (D-29, 2026-09-14)**: el rol `clinical_reviewer` recibe el correo **sin enmascarar** en dos sitios y solo en dos — `UserAdminDetail.email` y el bloque `SafetyEventAdminItem.student`. Para cualquier otro rol ambos llegan en `null` **por diseño**, no por un fallo de carga; `email_masked` se conserva intacto para todos. Cada entrega de identidad se audita como `view_student_identity`.
 - **Auditoría (D-12)**: cada mutación admin / acción sensible escribe una fila en `audit_logs` dentro de la MISMA transacción del cambio. **Patrón mixto** según el endpoint: (a) en endpoints de `admin/users_service.py`, `admin/reports_service.py`, `admin/safety_events_service.py` — el SERVICIO emite `audit_log_action` y el router solo hace `db.commit()` al final. (b) en `admin/config_router.py` (`change_config`, `gemini_test`, `delete_consent_version_draft`) y en `data_control_router.py` (toggles + delete sessions) — el ROUTER emite tanto el audit como el commit. En ambos casos el resultado es atómico: el audit y la mutación se rollback juntas si algo falla. Para añadir una nueva acción auditada, seguir el patrón del archivo más cercano (no asumir uno único).
 
 ---
@@ -39,14 +41,14 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | System Config | `/system-config` | `routers/system_config_router.py` | 1 |
 | Data Control | (sin prefix, mixto) | `routers/data_control_router.py` | 5 |
 | LLM Health | `/llm` | `routers/llm_health_router.py` | 1 |
-| Admin · Users | `/admin/users` | `routers/admin/users_router.py` | 9 |
+| Admin · Users | `/admin/users` | `routers/admin/users_router.py` | 10 |
 | Admin · Reports | `/admin/reports` | `routers/admin/reports_router.py` | 3 |
-| Admin · Safety Events | `/admin/safety-events` | `routers/admin/safety_events_router.py` | 3 |
+| Admin · Safety Events | `/admin/safety-events` | `routers/admin/safety_events_router.py` | 4 |
 | Admin · Metrics | `/admin/...` | `routers/admin/metrics_router.py` | 7 |
-| Admin · Config | `/admin/...` | `routers/admin/config_router.py` | 8 |
+| Admin · Config | `/admin/...` | `routers/admin/config_router.py` | 9 |
 | Admin · Audit Logs | `/admin/logs` | `routers/admin/audit_logs_router.py` | 2 |
 
-**Total**: **68 endpoints** (67 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`). Recuento verificado el 2026-09-13 tras retirar los 5 endpoints de `/admin/empathy-ratings`; el total anterior («75») ya estaba desfasado en 2.
+**Total**: **70 endpoints** (69 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`). Recuento verificado el 2026-09-14 tras añadir `PATCH /admin/users/{id}/role` y `GET /admin/safety-events/pending-count` (D-29). En el recuento anterior la fila de Admin · Config decía 8 cuando el router siempre tuvo 9: el total («68») era correcto, la fila no.
 
 ---
 
@@ -457,9 +459,11 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 ---
 
-## Endpoints Admin (`require_admin`)
+## Endpoints Admin (`require_admin`, salvo excepciones marcadas)
 
-> Todas requieren `JWT` con `role=admin`. RBAC implementado vía `require_admin = require_role("admin")` (middleware/auth.py:69). El frontend tiene además `RoleGuard` que redirige a `/` si no admin.
+> Por defecto todas requieren `JWT` con `role=admin`, vía `require_admin = require_role("admin")` (middleware/auth.py:69). El frontend tiene además `RoleGuard`, que desde D-29 acepta una lista de roles.
+>
+> **Tres endpoints aceptan además `clinical_reviewer`** (`require_admin_or_reviewer`, D-29): `GET /admin/users/{user_id}`, `GET|PATCH /admin/safety-events` y `GET /admin/safety-events/pending-count`. Todo lo demás —dashboard, métricas, configuración, bitácora, acciones sobre cuentas y la exportación CSV de eventos— sigue siendo solo de administrador, y al revisor le responde **403**.
 
 ### Admin · Users (`/admin/users`)
 
@@ -469,12 +473,12 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"items": [{"id": "uuid", "email_masked": "j***@academia.umb.edu.co", "display_name": "string", "role": "student", "created_at": "iso", "last_session_at": "iso | null", "consent_status": "ok", "total_sessions": int, "disabled_at": "iso | null", "cohort": "string | null"}], "total": int, "page": int, "page_size": int}
   ```
-- **Implementación**: `admin/users_router.py:49`
+- **Implementación**: `backend/app/routers/admin/users_router.py:53`
 
 #### GET /admin/users/cohorts
 - **Response 200**: `list[str]` (cohorts distintos no-nulos, ordenados).
 - **Notas**: declarado ANTES de `/{user_id}` para que FastAPI no parsee "cohorts" como UUID.
-- **Implementación**: `admin/users_router.py:82`
+- **Implementación**: `backend/app/routers/admin/users_router.py:86`
 
 #### POST /admin/users/bulk-action
 - **Request body** (`BulkUserActionRequest`):
@@ -487,35 +491,56 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"action": "string", "applied": int, "skipped_admin": ["uuid"], "skipped_already_state": ["uuid"], "skipped_must_disable_first": ["uuid"], "not_found": ["uuid"]}
   ```
 - **Audit log**: una fila por usuario afectado (la emite `AdminUsersService.bulk_action`).
-- **Notas**: invariantes (admin protection, must-disable-before-delete) se aplican en el servicio y se reportan en los `skipped_*` lists.
-- **Implementación**: `admin/users_router.py:104`
+- **Notas**: invariantes (protección de cuentas de personal, must-disable-before-delete) se aplican en el servicio y se reportan en los `skipped_*` lists. **`skipped_admin` conserva el nombre pero cubre `_STAFF_ROLES`** desde D-29 — `admin` y `clinical_reviewer` —; renombrarlo habría roto al cliente.
+- **Implementación**: `backend/app/routers/admin/users_router.py:108`
 
 #### GET /admin/users/{user_id}
+- **Guard**: `require_admin_or_reviewer` — admin **o** `clinical_reviewer` (D-29). Es el destino del enlace que sale de un evento de seguridad; sin esta ficha el revisor ve «ideación suicida, severidad 5» y no puede llegar a la persona.
 - **Response 200** (`UserAdminDetail`): identidad enmascarada + consent (`consent_status`, `consent_version`, `consent_scope`, `consent_granted_at`, `consent_revoked_at`) + preferences flags + statistics (`total_sessions`, `total_messages`, `last_session_at`, `total_reports_filed`, `total_safety_events`).
+- **Campo `email: str | null`** (nuevo, D-29): correo SIN enmascarar. Se rellena **solo** cuando `current_user.role == "clinical_reviewer"`; para el administrador técnico llega en `null` y queda `email_masked`, que se conserva intacto para ambos.
 - **Errores**: 404 `"Usuario no encontrado"`.
-- **Audit log**: `action="view_user"` (emitido por el servicio).
-- **Implementación**: `admin/users_router.py:131`
+- **Audit log**: `action="view_user"` (emitido por el servicio). Desde D-29 la fila lleva el **rol real** de quien consulta en `actor_role`; antes escribía `"admin"` fijo, así que la bitácora no distinguía quién había mirado una ficha.
+- **Implementación**: `backend/app/routers/admin/users_router.py:135`
 
 #### DELETE /admin/users/{user_id}
 - **Response 200**: `{"status": "deleted", "user_id": "uuid"}`
-- **Errores**: 404 (USER_NOT_FOUND); 403 `"No se puede eliminar a un administrador"` (CANNOT_DELETE_ADMIN); 409 `"El usuario debe estar deshabilitado antes de eliminarlo"` (USER_NOT_DISABLED).
+- **Errores**: 404 (USER_NOT_FOUND); 403 `"No se puede eliminar una cuenta de personal"` (CANNOT_DELETE_ADMIN — el **código conserva el nombre** por compatibilidad, pero desde D-29 cubre `admin` y `clinical_reviewer`; lo que cambió es el texto que ve la persona); 409 `"El usuario debe estar deshabilitado antes de eliminarlo"` (USER_NOT_DISABLED).
 - **Audit log**: `action="delete_user"`.
 - **Notas**: gated en `disabled_at IS NOT NULL` — la UI fuerza el flow "Deshabilitar → Eliminar".
-- **Implementación**: `admin/users_router.py:151`
+- **Implementación**: `backend/app/routers/admin/users_router.py:165`
 
 #### PATCH /admin/users/{user_id}/disable
 - **Request body** (`DisableUserRequest`): `{"reason": "string (min 10 chars)"}`
 - **Response 200**: `{"status": "disabled", "user_id": "uuid"}`
-- **Errores**: 404; 403 (CANNOT_DISABLE_ADMIN); 409 `"El usuario ya esta deshabilitado"` (ALREADY_DISABLED).
+- **Errores**: 404; 403 `"No se puede deshabilitar una cuenta de personal"` (CANNOT_DISABLE_ADMIN — mismo criterio que el `delete`: nombre del código intacto, texto ampliado); 409 `"El usuario ya esta deshabilitado"` (ALREADY_DISABLED).
 - **Audit log**: `action="disable_user"`, `details={reason}`.
-- **Implementación**: `admin/users_router.py:192`
+- **Implementación**: `backend/app/routers/admin/users_router.py:211`
 
 #### PATCH /admin/users/{user_id}/enable
 - **Request body**: vacío
 - **Response 200**: `{"status": "enabled", "user_id": "uuid"}`
 - **Errores**: 404; 409 (ALREADY_ENABLED).
 - **Audit log**: `action="enable_user"`.
-- **Implementación**: `admin/users_router.py:229`
+- **Implementación**: `backend/app/routers/admin/users_router.py:249`
+
+#### PATCH /admin/users/{user_id}/role
+> Nuevo el 2026-09-14 (D-29). **Solo administrador** — reparte el único privilegio del sistema que deja ver la identidad de un estudiante en crisis, así que nunca lo concede el propio revisor.
+
+- **Request body** (`ChangeUserRoleRequest`):
+  ```json
+  {"role": "student | clinical_reviewer", "reason": "string (10-500)"}
+  ```
+  `role` **excluye `admin` a propósito**: crear administradores desde el panel ampliaría la superficie de escalada de privilegios; esas cuentas se siguen provisionando fuera de banda.
+- **Response 200** (`UserAdminDetail`): la ficha completa **ya actualizada**, para que el panel lateral de `/admin/users` se refresque en sitio sin una segunda petición. Reutiliza `get_user_detail`, así que el cambio de rol deja además su propia fila `view_user`.
+- **Errores**:
+  - 404 `"Usuario no encontrado"` (USER_NOT_FOUND)
+  - 403 `"No puedes cambiar tu propio rol"` (CANNOT_CHANGE_OWN_ROLE) — se comprueba **antes** que la guarda de administrador, porque solo un admin llega aquí y si no, el caso «me lo doy a mí mismo» saldría siempre con el mensaje de la otra regla
+  - 403 `"No se puede cambiar el rol de un administrador"` (CANNOT_CHANGE_ADMIN_ROLE)
+  - 409 `"No se puede cambiar el rol de una cuenta deshabilitada"` (USER_DISABLED) — un revisor promovido estando deshabilitado no podría ni iniciar sesión, y el privilegio aparecería de la nada al rehabilitarlo
+  - 409 `"El usuario ya tiene ese rol"` (ROLE_UNCHANGED) — sin esto, repetir la acción escribiría una concesión falsa en la bitácora con una justificación nueva
+- **Audit log**: `action="grant_clinical_reviewer"` o `"revoke_clinical_reviewer"` (dos acciones y no una sola `change_role`, para que un filtro por acción responda «quién recibió acceso a identidades y por qué» sin leer el `details` de cada fila), `target_type="user"`, `details={reason, previous_role}`.
+- **Limitación operativa**: el rol se concede a una cuenta **que ya exista**. Hoy solo se auto-registran los correos de `INSTITUTIONAL_EMAIL_DOMAINS` (`academia.umb.edu.co` por omisión, D-24); si el correo del profesional es de otro dominio, hay que añadirlo a esa variable **antes** de que se registre.
+- **Implementación**: `backend/app/routers/admin/users_router.py:280`
 
 #### PATCH /admin/users/cohort/bulk
 - **Request body** (`BulkCohortRequest`):
@@ -526,16 +551,16 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"updated": int, "unchanged": int, "not_found": ["uuid"], "skipped_admin": ["uuid"]}
   ```
-- **Notas**: declarado antes de `/{user_id}/cohort` para resolver path literalmente.
+- **Notas**: declarado antes de `/{user_id}/cohort` para resolver path literalmente. `skipped_admin` cubre todas las cuentas de personal (D-29): una cuenta de bienestar con cohorte asignada entraría en las agregaciones de la tesis como si fuera participante.
 - **Audit log**: `action="update_cohort (bulk)"`.
-- **Implementación**: `admin/users_router.py:260`
+- **Implementación**: `backend/app/routers/admin/users_router.py:355`
 
 #### PATCH /admin/users/{user_id}/cohort
 - **Request body** (`SetCohortRequest`): `{"cohort": "string (≤64) | null"}` (null limpia el cohort).
 - **Response 200**: `{"id": "uuid", "cohort": "string | null"}`
 - **Errores**: 404.
 - **Audit log**: `action="update_cohort"`, `details={cohort_old, cohort_new}`.
-- **Implementación**: `admin/users_router.py:283`
+- **Implementación**: `backend/app/routers/admin/users_router.py:378`
 
 ---
 
@@ -571,29 +596,47 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 ### Admin · Safety Events (`/admin/safety-events`)
 
 #### GET /admin/safety-events
+- **Guard**: `require_admin_or_reviewer` — admin **o** `clinical_reviewer` (D-29).
 - **Query**: `event_type` (str), `severity` (1-5), `status` (`active|reviewed|resolved`), `from`, `to`, `page`, `page_size`.
 - **Response 200** (`PaginatedResponse[SafetyEventAdminItem]`):
   ```json
-  {"items": [{"id": "uuid", "event_type": "string", "session_id_truncated": "string | null", "severity": int | null, "status": "string", "created_at": "iso", "payload": {...} | null}], "total": int, "page": int, "page_size": int}
+  {"items": [{"id": "uuid", "event_type": "string", "session_id_truncated": "string | null", "severity": int | null, "status": "string", "created_at": "iso", "payload": {...} | null, "notes_history": [{"at": "string | null", "status": "string | null", "note": "string | null", "by_role": "string | null"}], "student": {"status": "available | deleted", "user_id": "uuid | null", "display_name": "string | null", "email": "string | null", "cohort": "string | null"} | null}], "total": int, "page": int, "page_size": int}
   ```
-- **Notas**: NUNCA contenido del mensaje (D-03); `session_id` truncado. `user_id` puede ser null para eventos post-eliminación de cuenta (SET NULL, Evo 005b).
-- **Implementación**: `admin/safety_events_router.py:42`
+- **`notes_history`** (nuevo, D-29): el historial de revisiones, derivado de `payload.admin_notes`. El panel lo pintaba desde hacía meses y el backend **nunca enviaba el campo**; encima el frontend leía la clave `notes` mientras el repositorio escribe `note`, así que la ficha decía «Aún no hay revisiones registradas» para siempre. El lector tolera ambas claves. Las entradas nuevas guardan `by_role` (y `by_id`, que **no** se expone en la respuesta); las ya escritas en producción no lo tienen, por eso todos los campos son opcionales.
+- **`student`** (nuevo, D-29): llega en **`null` para el administrador técnico POR DISEÑO** — la identidad solo se expone al rol clínico. Un `null` aquí no es un fallo de carga ni un dato que falte en BD. Cuando sí viene, `status="deleted"` cubre los dos caminos por los que se pierde la identidad: `user_id IS NULL` porque la cuenta se eliminó (SET NULL, D-14) o un `user_id` que ya no resuelve. Para quien revisa significan lo mismo: la persona ya no está.
+- **`payload` ya NO incluye `admin_notes`**: se retira del JSON crudo porque ahora viaja estructurado en `notes_history`, y dejarlo en ambos lo pintaría dos veces en la ficha del evento.
+- **Orden (nuevo, D-29)**: cola de **triaje**, no registro cronológico — estado pendiente (`active` → `reviewed` → `resolved`) → severidad descendente con **nulos al final** → `created_at DESC` → `id DESC`. Antes era solo `created_at DESC`, así que una severidad 5 sin revisar de ayer quedaba debajo de una severidad 1 ya resuelta de hoy. El `id` final da orden total: sin él, filas que empatan en los tres primeros criterios pueden salir dos veces o no salir nunca al paginar con `OFFSET/LIMIT`.
+- **Audit log**: `action="view_student_identity"` — **una fila por consulta** (no una por evento), con `details={event_ids, student_ids (sin repetidos, ordenados), count, filters}`. Sí, es un `GET` que escribe y commitea: exponer la identidad de un estudiante en crisis solo es defendible si queda constancia de quién la miró. **No se registra nada** si no se reveló ninguna identidad — una página vacía o una consulta del administrador técnico llenarían la bitácora de ruido y enterrarían las lecturas reales.
+- **Notas**: NUNCA contenido del mensaje (D-03); `session_id` truncado. `user_id` puede ser null para eventos post-eliminación de cuenta (SET NULL, Evo 005c).
+- **Implementación**: `backend/app/routers/admin/safety_events_router.py:58`
+
+#### GET /admin/safety-events/pending-count
+> Nuevo el 2026-09-14 (D-29). **Guard**: `require_admin_or_reviewer`.
+
+- **Query**: ninguna. Cuenta los eventos en `status='active'`, sin ningún otro filtro.
+- **Response 200**: `{"count": int}`
+- **Por qué existe como endpoint propio**: alimenta el contador del menú lateral, y el revisor clínico **no entra a `/admin/dashboard`** (el panel de métricas es del administrador técnico). Con el endpoint anterior recibía un 403 que el `catch` del store silenciaba, y el contador se quedaba clavado en cero para siempre — justo la única señal de que hay trabajo esperando.
+- **Notas**: declarado **antes** de la ruta con parámetro para que FastAPI resuelva primero el segmento literal y no intente leer `"pending-count"` como UUID (lo que daría 422).
+- **Audit log**: ninguno (solo devuelve un entero agregado, sin identidades).
+- **Implementación**: `backend/app/routers/admin/safety_events_router.py:93`
 
 #### GET /admin/safety-events/export.csv
+- **Guard**: `require_admin` — **deliberadamente NO se abre al revisor clínico** (D-29). El CSV es el artefacto anonimizado para la tesis, con `user_id` reducido a un hash irreversible: a quien atiende a un estudiante ese hash no le sirve de nada, y la alternativa (un CSV con identidades reales) es justo el archivo que no quieres que salga del sistema — una vez descargado no hay control de acceso, ni bitácora, ni retención. La identidad se consulta en la ficha del evento, que sí deja rastro.
 - **Query**: mismos filtros.
 - **Response 200**: `text/csv` streaming.
 - **Audit log**: `action="export_data"`, `details={resource: "safety_events", filters: {...}}`.
-- **Implementación**: `admin/safety_events_router.py:72`
+- **Implementación**: `backend/app/routers/admin/safety_events_router.py:111`
 
 #### PATCH /admin/safety-events/{event_id}
+- **Guard**: `require_admin_or_reviewer` — admin **o** `clinical_reviewer` (D-29).
 - **Request body** (`SafetyEventStatusUpdate`):
   ```json
   {"status": "reviewed | resolved", "notes": "string | null"}
   ```
-- **Response 200** (`SafetyEventAdminItem`)
+- **Response 200** (`SafetyEventAdminItem`) — incluye `student` con las mismas reglas que el listado. **Tiene que incluirlo**: el panel fusiona esta fila sobre la que ya tenía (`{...row, ...updated}`), así que devolver `student: null` le borraría al revisor el correo del estudiante justo después de marcar el evento. No se audita otra vez como `view_student_identity`: el `review_safety_event` ya registra quién tocó este evento y la lectura previa del listado ya quedó registrada.
 - **Errores**: 404 `"Evento de seguridad no encontrado"`; 409 `"Transicion de estado invalida"`.
-- **Audit log**: `action="review_safety_event"`.
-- **Implementación**: `admin/safety_events_router.py:106`
+- **Audit log**: `action="review_safety_event"`, con el **rol real** en `actor_role` (antes iba `"admin"` fijo, lo que etiquetaba como administrador técnico cualquier revisión hecha por bienestar). La nota se anexa a `payload.admin_notes` junto con `by_role` y `by_id`.
+- **Implementación**: `backend/app/routers/admin/safety_events_router.py:155`
 
 ---
 
@@ -721,10 +764,11 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 > Append-only por diseño (no hay PATCH ni DELETE). Emails de actors enmascarados (D-04). CSV anonimiza IDs (D-08).
 
 #### GET /admin/logs
-- **Query**: `actor_id` (UUID), `actor_role` (`admin|student|system`), `action` (str), `from`, `to` (dates), `page`, `page_size`.
+- **Query**: `actor_id` (UUID), `actor_role` (`admin|student|system|clinical_reviewer`), `action` (str), `from`, `to` (dates), `page`, `page_size`.
+- **Nota (D-29)**: `clinical_reviewer` se añadió al `Literal` del filtro junto con la migración 014. Sin él, el filtro devolvía **422** justo en la consulta que responde «quién consultó la identidad de qué estudiante» — un rol cuyas filas existen en BD y no se pueden consultar desde el panel.
 - **Response 200** (`PaginatedResponse[AuditLogItem]`):
   ```json
-  {"items": [{"id": "uuid", "actor_id": "uuid | null", "actor_role": "admin|student|system", "actor_email_masked": "j***@academia.umb.edu.co | null", "action": "string", "target_type": "string | null", "target_id": "string | null", "details": {...} | null, "ip": "string | null", "created_at": "iso"}], "total": int, "page": int, "page_size": int}
+  {"items": [{"id": "uuid", "actor_id": "uuid | null", "actor_role": "admin|student|system|clinical_reviewer", "actor_email_masked": "j***@academia.umb.edu.co | null", "action": "string", "target_type": "string | null", "target_id": "string | null", "details": {...} | null, "ip": "string | null", "created_at": "iso"}], "total": int, "page": int, "page_size": int}
   ```
 - **Notas**: emails se resuelven en batch (single SELECT) para evitar N+1.
 - **Implementación**: `admin/audit_logs_router.py:87`

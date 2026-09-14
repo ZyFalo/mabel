@@ -69,11 +69,43 @@ def require_role(role: str) -> Callable:
 require_admin = require_role("admin")
 
 
+def require_roles(*roles: str) -> Callable:
+    """Variante multi-rol de `require_role`.
+
+    Existe aparte y no como generalización de `require_role` porque esa
+    tiene decenas de puntos de llamada en los routers; tocarla para admitir
+    varargs sería un refactor de superficie amplia a cambio de nada. Aquí el
+    caso real es uno: endpoints que sirven tanto al administrador técnico
+    como al revisor clínico, cada uno viendo una porción distinta de la
+    misma respuesta (la identidad del estudiante solo la rellena el rol
+    clínico — ver `SafetyEventStudent` en `schemas/admin.py`).
+    """
+    allowed = frozenset(roles)
+
+    async def role_dependency(current_user: User = Depends(get_current_user)) -> User:
+        if current_user.role not in allowed:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Acceso denegado")
+        return current_user
+
+    return role_dependency
+
+
+require_admin_or_reviewer = require_roles("admin", "clinical_reviewer")
+
+
 async def require_consent(
     current_user: User = Depends(get_current_user),
     db=Depends(get_db),
 ) -> User:
-    if current_user.role == "admin":
+    # Las cuentas de personal (admin y revisor clínico) no pasan por el
+    # flujo de consentimiento: ese consentimiento es el del estudiante que
+    # entrega datos de salud mental, y el personal no entrega ninguno. El
+    # caso que obliga a nombrar aquí al revisor es el de una cuenta de
+    # estudiante promovida a revisor: conserva sus consentimientos viejos,
+    # pero si su versión queda obsoleta o la revocó, sin esta línea quedaría
+    # rebotada a /consent-required para siempre y sin manera de salir —
+    # aceptar el consentimiento del estudiante ya no le corresponde.
+    if current_user.role in ("admin", "clinical_reviewer"):
         return current_user
 
     consent_repo = ConsentRepository(db)

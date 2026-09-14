@@ -8,6 +8,7 @@ import BulkActionModal, {
   type BulkActionUser,
 } from '../../components/admin/BulkActionModal'
 import UserDetailDrawer from '../../components/admin/UserDetailDrawer'
+import { formatRole, isStaffRole } from '../../constants/roles'
 import { formatConsentStatus } from '../../components/admin/consentLabels'
 import { useToastStore } from '../../stores/toastStore'
 
@@ -57,6 +58,52 @@ const CONSENT_CHIP_STYLES: Record<string, React.CSSProperties> = {
   no_consent: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
   revoked: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
   new_version_required: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
+}
+
+/**
+ * Distintivo de rol. Solo se dibuja en las cuentas que NO son de estudiante:
+ * el listado es de estudiantes y marcar cada fila con «Estudiante» sería
+ * ruido, mientras que una cuenta de personal que pasa por estudiante es
+ * justo lo que no puede ocurrir — hasta ahora el revisor clínico aparecía
+ * como una fila más.
+ */
+const ROLE_CHIP_STYLES: Record<string, React.CSSProperties> = {
+  clinical_reviewer: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  admin: {
+    background: 'var(--ink-100)',
+    color: 'var(--ink-700)',
+    borderColor: 'var(--ink-200)',
+  },
+}
+
+function RoleChip({ role }: { role: string }) {
+  const style = ROLE_CHIP_STYLES[role] ?? {
+    background: 'var(--ink-100)',
+    color: 'var(--ink-600)',
+    borderColor: 'var(--ink-200)',
+  }
+  return (
+    <span
+      className="inline-flex items-center self-start"
+      style={{
+        padding: '1px 7px',
+        borderRadius: 9999,
+        fontSize: 10,
+        fontWeight: 700,
+        textTransform: 'uppercase',
+        letterSpacing: '0.08em',
+        border: '1px solid',
+        whiteSpace: 'nowrap',
+        ...style,
+      }}
+    >
+      {formatRole(role)}
+    </span>
+  )
 }
 
 function formatDate(iso: string | null | undefined): string {
@@ -204,8 +251,9 @@ export default function Users() {
   )
 
   // Multi-select: rows currently checked by the admin (by user.id). Stored as
-  // a Set for O(1) lookup. Admins are never selectable (the row's checkbox
-  // is hidden) so the set only contains student IDs.
+  // a Set for O(1) lookup. Las cuentas de personal (administración y revisión
+  // clínica) nunca son seleccionables —su casilla no se dibuja— así que el
+  // conjunto solo contiene ids de estudiantes.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   // Cohort dropdown open state for the action bar.
   const [cohortMenuOpen, setCohortMenuOpen] = useState(false)
@@ -280,9 +328,12 @@ export default function Users() {
 
   // -------------------- Multi-select helpers --------------------
 
-  // Rows the current page actually exposes a checkbox for (admins excluded).
+  // Rows the current page actually exposes a checkbox for: solo estudiantes.
+  // El revisor clínico queda fuera junto al admin — es personal de bienestar
+  // de la universidad, y deshabilitarlo de paso en un lote se llevaría por
+  // delante el único rol que puede ver quién hay detrás de una alerta.
   const selectableRows = useMemo(
-    () => (data?.items ?? []).filter((u) => u.role !== 'admin'),
+    () => (data?.items ?? []).filter((u) => !isStaffRole(u.role)),
     [data],
   )
 
@@ -340,8 +391,12 @@ export default function Users() {
       const summary: string[] = []
       if (r.updated > 0) summary.push(`${r.updated} actualizados`)
       if (r.unchanged > 0) summary.push(`${r.unchanged} sin cambios`)
+      // `skipped_admin` es el nombre del campo en el backend, pero desde
+      // que existe el revisor clínico ahí caben las dos clases de cuenta
+      // de personal: el resumen habla de «personal» para no afirmar que
+      // eran administradores cuando puede no serlo.
       if (r.skipped_admin.length > 0)
-        summary.push(`${r.skipped_admin.length} admin omitido(s)`)
+        summary.push(`${r.skipped_admin.length} cuenta(s) de personal omitida(s)`)
       if (r.not_found.length > 0)
         summary.push(`${r.not_found.length} no encontrado(s)`)
       addToast({
@@ -394,8 +449,10 @@ export default function Users() {
       parts.push(
         `${res.skipped_must_disable_first.length} requerían deshabilitarse primero`,
       )
+    // Mismo criterio que en `applyBulkCohort`: el campo se llama
+    // `skipped_admin` pero recoge toda cuenta de personal protegida.
     if (res.skipped_admin.length > 0)
-      parts.push(`${res.skipped_admin.length} admin omitido(s)`)
+      parts.push(`${res.skipped_admin.length} cuenta(s) de personal omitida(s)`)
     if (res.not_found.length > 0)
       parts.push(`${res.not_found.length} no encontrado(s)`)
     addToast({
@@ -437,8 +494,9 @@ export default function Users() {
         header: (
           // Header checkbox: "select all in current page". Three states:
           // unchecked (none selected), indeterminate (some), checked (all).
-          // Admins are silently excluded from "all" — they are never
-          // selectable, so the count only reflects students on the page.
+          // Las cuentas de personal quedan fuera de «todos» en silencio —
+          // nunca son seleccionables, así que la cuenta solo refleja a los
+          // estudiantes de la página.
           <input
             type="checkbox"
             aria-label="Seleccionar todos los estudiantes en la página"
@@ -456,12 +514,12 @@ export default function Users() {
           />
         ) as unknown as string,
         accessor: (row) => {
-          if (row.role === 'admin') {
+          if (isStaffRole(row.role)) {
             return (
               <span
                 aria-hidden
                 className="inline-block w-3.5 h-3.5"
-                title="Las cuentas administrativas no se pueden seleccionar"
+                title={`Las cuentas de ${formatRole(row.role).toLowerCase()} no se pueden seleccionar`}
               />
             )
           }
@@ -506,6 +564,7 @@ export default function Users() {
             {row.display_name && (
               <span className="text-[11px] text-text-primary/50 truncate">{row.display_name}</span>
             )}
+            {row.role !== 'student' && <RoleChip role={row.role} />}
           </div>
         ),
       },
@@ -669,7 +728,8 @@ export default function Users() {
               marginBottom: 0,
             }}
           >
-            Consulta y administra las cuentas de estudiantes registradas en Mabel IA.
+            Consulta y administra las cuentas registradas en Mabel IA: las de los estudiantes y las
+            del personal con acceso al panel.
           </p>
         </div>
         <div
@@ -1210,6 +1270,13 @@ export default function Users() {
         // muestra "Sin consentimiento" porque admins no tienen filas
         // en `consents` (cleanup 2026-05-23) — UX confusa y contradice
         // el principio "admins no participan del flujo de consent".
+        //
+        // El revisor clínico SÍ abre el panel, aunque también sea
+        // personal: es el único sitio desde donde se le retira el rol,
+        // y ninguna de las dos razones de arriba le aplica —llegó al
+        // sistema como estudiante, así que tiene consentimiento, y la
+        // fila `view_user` la justifica la consulta que el admin acaba
+        // de hacer para decidir sobre su rol.
         onRowClick={(row) => {
           if (row.role === 'admin') return
           setDrawerUserId(row.id)

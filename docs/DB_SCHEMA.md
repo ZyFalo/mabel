@@ -1,6 +1,6 @@
 # Esquema de Base de Datos — Mabel IA
 
-> **Estado**: alineado al 2026-09-13 · **16 tablas** · cifras verificadas contra la base de **producción**, no contra el DDL
+> **Estado**: alineado al 2026-09-14 (migración `014_clinical_reviewer_role`) · **16 tablas** · cifras verificadas contra la base de **producción**, no contra el DDL
 > **Fuente de verdad operativa**: `backend/alembic/versions/*.py` (las migraciones aplicadas son la realidad)
 > **DDL declarativo**: `db/schema_postgresql.sql` (tiene drift parcial — falta `session_ratings` y `sessions.hidden_at`/`hidden_reason`)
 > **Reemplaza**: `DB_SCHEMA_REVIEW.md`, `DB_SCHEMA_EVOLUTION_002.md`, `DB_SCHEMA_EVOLUTION_004.md`, `REPORTE_VALIDACION_BD_INTERFACES.md`, Notion "Esquema Definitivo de BD"
@@ -23,6 +23,7 @@ solo lectura informa de 0 claves foráneas, que es falso).
 | UNIQUE constraints | **7** |
 | Índices (incluidos los de PK/UNIQUE) | **51** |
 | Migración aplicada en producción | `013_seed_llm_provider` |
+| Última migración en el repo | `014_clinical_reviewer_role` (2026-09-14) — **aplicada en local, todavía no en producción** |
 
 **Motor**: PostgreSQL — **18.6 en producción** (Railway actualizó el plugin;
 la documentación anterior decía 16) y Docker Compose `postgres:16` en
@@ -32,6 +33,7 @@ sintaxis específica de una versión.
 **Tipos temporales**: todas las columnas son `TIMESTAMPTZ` desde la Evo 007 (2026-05-22).
 **Identificadores**: UUID (`gen_random_uuid()` vía `pgcrypto`) en todas las PKs salvo `system_config` (TEXT PK por decisión de arbitraje del Agente 02 — las keys son identificadores semánticos conocidos en código).
 **Extensiones**: `pgcrypto` (UUIDs server-side).
+**Efecto de la migración 014 sobre las cifras**: ninguno. Solo **amplía el vocabulario de dos CHECK ya existentes** (`chk_users_role`, `chk_audit_logs_actor_role`): no crea tablas, columnas ni índices, y el recuento de CHECK sigue en 17 porque cada uno se recrea con su mismo nombre.
 **Borrado de datos**: hard DELETE en MVP (D-14). `safety_events.user_id` y `audit_logs.actor_id` usan `ON DELETE SET NULL` para preservar evidencia anónima post-eliminación de cuenta.
 
 ### Tablas por dominio
@@ -55,7 +57,7 @@ sintaxis específica de una versión.
 
 #### `users`
 
-Tabla maestra de cuentas. Soporta dos roles (`student`, `admin`), bloqueo administrativo (`disabled_at` + razón) y hard DELETE (`deleted_at` se reserva pero el flujo actual borra directamente — D-14).
+Tabla maestra de cuentas. Soporta tres roles (`student`, `admin`, `clinical_reviewer` — este último desde la migración 014), bloqueo administrativo (`disabled_at` + razón) y hard DELETE (`deleted_at` se reserva pero el flujo actual borra directamente — D-14).
 
 | Columna | Tipo | Nullable | Default | Descripción |
 |---|---|---|---|---|
@@ -63,7 +65,7 @@ Tabla maestra de cuentas. Soporta dos roles (`student`, `admin`), bloqueo admini
 | `email` | TEXT | NO | — | UNIQUE. Correo institucional UMB (regla aplicada en `backend/app/schemas/auth.py` `RegisterRequest`, no en BD — se permite cualquier email para el flujo de invitación admin). Caso-insensitivo a nivel de búsqueda (`func.lower()` en `users_service.list_paginated`). |
 | `hashed_password` | TEXT | NO | — | bcrypt hash (cost 12) generado en `auth_service.register_student`. Nunca expuesto fuera del backend; no aparece en `users/me` (Pydantic schema lo omite). Lo regenera el flujo de reset y el `PATCH /users/me/password`. |
 | `display_name` | TEXT | SÍ | — | Nombre visible. NULL cuando el admin invita un usuario sin nombre o cuando se importa un alta legacy. Frontend hace fallback a `email.split('@')[0]` o "Usuario" (ver `StudentSidebarV3.tsx:560`, `UserMenu.tsx:161`). Pre-MVP el registro lo exige (`auth.RegisterRequest`); por eso usuarios self-served siempre lo tienen. |
-| `role` | TEXT | NO | `'student'` | `student` \| `admin` (CHECK `chk_users_role`). Decisión D-01: login unificado, el JWT incluye `role` y el frontend redirige con `RoleGuard`. **No hay roles intermedios** (rater/tutor) — los empathy_ratings los hace cualquier admin. Cambiar el rol es operación manual (no hay endpoint). |
+| `role` | TEXT | NO | `'student'` | `student` \| `admin` \| `clinical_reviewer` (CHECK `chk_users_role`). Decisión D-01: login unificado, el JWT incluye `role` y el frontend redirige con `RoleGuard`. `clinical_reviewer` (migración 014, D-29) es **personal de bienestar de la UMB**: el único rol que ve la identidad del estudiante detrás de un evento de seguridad. Es un valor de esta columna y no una bandera sobre `admin` para que ese privilegio no venga de regalo con el acceso operativo. Desde la fase 3 **sí hay endpoint** para cambiarlo: `PATCH /admin/users/{id}/role` (solo admin, motivo obligatorio, auditado como `grant_clinical_reviewer` / `revoke_clinical_reviewer`); admite únicamente `student` ↔ `clinical_reviewer`, nunca `admin`. |
 | `disabled_at` | TIMESTAMPTZ | SÍ | — | Bloqueo administrativo. NULL = cuenta activa. NOT NULL = `auth_service.login` responde 403. Set por `admin/users_service.disable_user`. La sesión JWT existente no se invalida server-side (stateless): el bloqueo solo aplica al próximo login. Para forzar logout inmediato habría que rotar `JWT_SECRET`. |
 | `disabled_reason` | TEXT | SÍ | — | Texto libre del admin (visible en `UserDetailDrawer`). CHECK `chk_users_disabled_reason` la fuerza obligatoria cuando `disabled_at IS NOT NULL` — invariante de BD, no se puede bypassear desde código. Auditada en `audit_logs.detail.reason`. |
 | `created_at` | TIMESTAMPTZ | NO | `CURRENT_TIMESTAMP` | Server-side default. Usada en métricas de altas semanales (`metrics_service.users_new_this_week`). |
@@ -71,7 +73,7 @@ Tabla maestra de cuentas. Soporta dos roles (`student`, `admin`), bloqueo admini
 | `cohort` | TEXT | SÍ | — | Marcador del estudio cuasi-experimental (Evo 006). Valores observados: `piloto-fase1`, `dev`, `control`, `intervention`. Sin CHECK constraint — texto libre para flexibilidad. Filtro principal del panel de métricas (`metrics_service` acepta `cohort=`). Índice parcial `idx_users_cohort` omite NULL (admin no participa del estudio). Editable desde `PATCH /admin/users/{id}/cohort` (auditado como `target_type='user_cohort'`). |
 
 **CHECK constraints**
-- `chk_users_role`: `role IN ('student', 'admin')`
+- `chk_users_role`: `role IN ('student', 'admin', 'clinical_reviewer')` (ampliado en la migración 014; antes `('student', 'admin')`)
 - `chk_users_disabled_reason`: `disabled_at IS NULL OR disabled_reason IS NOT NULL`
 
 **Índices**
@@ -79,7 +81,7 @@ Tabla maestra de cuentas. Soporta dos roles (`student`, `admin`), bloqueo admini
 - UNIQUE `users_email_key` sobre `email`
 - `idx_users_cohort` parcial: `(cohort) WHERE cohort IS NOT NULL`
 
-**Evolución**: creada en `08b6189ffc35` (initial). `cohort` agregada en Evo 006. Tipos temporales migrados a TIMESTAMPTZ en Evo 007.
+**Evolución**: creada en `08b6189ffc35` (initial). `cohort` agregada en Evo 006. Tipos temporales migrados a TIMESTAMPTZ en Evo 007. Tercer valor de `role` en Evo 014.
 
 ---
 
@@ -440,8 +442,8 @@ Tabla inmutable de auditoría (no se eliminan, no se actualizan). Evo 008 renomb
 |---|---|---|---|---|
 | `id` | UUID | NO | `gen_random_uuid()` | PK. Es la única forma de referirse a una entrada concreta — el resto es búsqueda por filtros. |
 | `actor_id` | UUID | SÍ | — | FK `users.id` ON DELETE SET NULL (renombrada desde `admin_id` en Evo 008). SET NULL preserva la entrada inmutable aunque la cuenta se elimine — los logs son la **evidencia legal**, sobreviven a la persona. NULL legítimo cuando: (a) acción del sistema (job, migration), (b) actor ya borrado, (c) acción anónima (pre-auth). |
-| `actor_role` | TEXT | NO | — | CHECK `chk_audit_logs_actor_role`: `admin` \| `student` \| `system`. Evo 008 introdujo `student` y `system` (antes solo había `admin`). **Sin `server_default`** intencional: forzar al código a ser explícito sobre el rol (`audit_service.py:64-94`); un INSERT que omita actor_role falla con NOT NULL en vez de silenciosamente marcar como `admin`. Backfill histórico fue `'admin'` y luego DROP DEFAULT. Indice `idx_audit_logs_role_time` soporta el filtro "por rol" del panel. |
-| `action` | TEXT | NO | — | **Texto libre sin CHECK** — la extensibilidad pesa más que la estricteza. Valores observados: `register`, `login`, `login_failed`, `delete_account`, `consent_grant`, `consent_revoke`, `password_reset`, `disable_user`, `enable_user`, `update_cohort`, `update_safety_event`, `delete_safety_event`, `create_empathy_rating`, `update_empathy_rating`, etc. La validación de coherencia (actor_role + action) NO se enforce en BD ni en código deliberadamente (`audit_service.py:9-10`). |
+| `actor_role` | TEXT | NO | — | CHECK `chk_audit_logs_actor_role`: `admin` \| `student` \| `system` \| `clinical_reviewer`. Evo 008 introdujo `student` y `system` (antes solo había `admin`); Evo 014 añadió `clinical_reviewer`. Ese cuarto valor **no es cosmético**: `audit_log_action` escribe dentro de la transacción del caller (D-12, sin commit propio), así que un `actor_role` que viole el CHECK no se descarta — aborta la operación entera, y el revisor clínico no podría ni marcar un evento como revisado. **Sin `server_default`** intencional: forzar al código a ser explícito sobre el rol (`audit_service.py:64-94`); un INSERT que omita actor_role falla con NOT NULL en vez de silenciosamente marcar como `admin`. Backfill histórico fue `'admin'` y luego DROP DEFAULT. Indice `idx_audit_logs_role_time` soporta el filtro "por rol" del panel. |
+| `action` | TEXT | NO | — | **Texto libre sin CHECK** — la extensibilidad pesa más que la estricteza. Valores observados: `register`, `login`, `login_failed`, `delete_account`, `consent_grant`, `consent_revoke`, `password_reset`, `disable_user`, `enable_user`, `update_cohort`, `update_safety_event`, `delete_safety_event`, `create_empathy_rating`, `update_empathy_rating`, y desde Evo 014 `view_student_identity`, `grant_clinical_reviewer` y `revoke_clinical_reviewer`. La validación de coherencia (actor_role + action) NO se enforce en BD ni en código deliberadamente (`audit_service.py:9-10`). |
 | `target_type` | TEXT | SÍ | — | Tipo de entidad apuntada (polimorfismo intencional). Valores observados: `user`, `user_cohort`, `safety_event`, `message`, `empathy_rating`, `consent`. NULL para acciones globales (login, logout, system jobs). |
 | `target_id` | UUID | SÍ | — | UUID del target. **Sin FK** porque es polimórfico — puede apuntar a `users.id`, `safety_events.id`, etc. La consecuencia: si la entidad target se elimina, el UUID aquí queda **huérfano** (no se limpia automáticamente). Aceptable porque audit_logs son inmutables y los UUIDs nunca se reciclan. |
 | `detail` | JSONB | SÍ | — | Payload contextual arbitrario. Ejemplos: `{"reason": "..."}` (disable_user), `{"old": "cohort_a", "new": "cohort_b"}` (update_cohort), `{"score": 4, "criteria": {...}}` (empathy_rating), `{"reason": "...", "bulk": true}` (bulk ops), `{"previous": {...}}` (updates con diff). NULL = acción sin detalle extra (raro). |
@@ -449,7 +451,8 @@ Tabla inmutable de auditoría (no se eliminan, no se actualizan). Evo 008 renomb
 | `created_at` | TIMESTAMPTZ | NO | `CURRENT_TIMESTAMP` | Inmutable. Define el orden cronológico — todos los índices (`idx_audit_logs_*`) ordenan DESC para mostrar lo más reciente primero. |
 
 **CHECK**
-- CHECK constraint `actor_role IN ('admin','student','system')`. **⚠️ Naming dual (deuda DR-11)**: el modelo SQLAlchemy declara `name='audit_logs_actor_role_check'` (`backend/app/models/audit_log.py:16`) mientras la migración 008 crea `chk_audit_logs_actor_role` (`backend/alembic/versions/008_audit_logs_actor.py:124`). **No son alias** — son nombres distintos en Postgres; según el orden de aplicación puede crearse uno u otro (o duplicarse si Postgres ya tiene la otra por autogenerate previo). Verificar con `\d audit_logs` post-deploy.
+- CHECK constraint `actor_role IN ('admin','student','system','clinical_reviewer')` (nombre canónico `chk_audit_logs_actor_role`).
+- **⚠️ Naming dual (DR-11) — cerrada en el modelo, confirmada en la práctica.** El modelo SQLAlchemy ya declara `name="chk_audit_logs_actor_role"` (`backend/app/models/audit_log.py`), alineado con la migración 008; antes declaraba `audit_logs_actor_role_check` (autogenerate). El riesgo que describía esta deuda **se materializó al aplicar la migración 014**: una base de desarrollo provisionada desde una versión antigua de `db/schema_postgresql.sql` llevaba el CHECK inline sin nombre —que Postgres bautiza `audit_logs_actor_role_check`— y acabó con **las dos restricciones sobre la misma columna**. Ampliar solo la canónica deja la estrecha en pie, y el síntoma es un 500 al iniciar sesión el revisor con un `CheckViolationError` que cita un nombre de restricción que no aparece por ninguna parte en el código. Por eso la migración 014 hace `DROP CONSTRAINT IF EXISTS` de **ambos nombres** antes del `ADD` (lo mismo para `users.role` / `users_role_check`). Producción, verificada el 2026-09-14, solo tiene la canónica. Sigue conviniendo comprobar con `\d audit_logs` post-deploy.
 
 **Índices**
 - PK
@@ -459,7 +462,7 @@ Tabla inmutable de auditoría (no se eliminan, no se actualizan). Evo 008 renomb
 
 **FK rename**: Evo 008 también renombra la constraint `audit_logs_admin_id_fkey` → `audit_logs_actor_id_fkey` (Postgres no auto-renombra constraints en RENAME COLUMN; evita ruido futuro en autogenerate).
 
-**Evolución**: creada en initial. TIMESTAMPTZ en Evo 007. Renombre + nuevo rol en Evo 008.
+**Evolución**: creada en initial. TIMESTAMPTZ en Evo 007. Renombre + nuevos roles (`student`, `system`) en Evo 008. Cuarto rol `clinical_reviewer` en Evo 014.
 
 ---
 
@@ -563,9 +566,9 @@ Configuración runtime ajustable por admin sin redeploy. PK es TEXT (clave semá
 
 ---
 
-## 4. Evoluciones del esquema (002 → 012)
+## 4. Evoluciones del esquema (002 → 014)
 
-Las evoluciones 002-005c son históricas y están consolidadas en el initial migration de Alembic (`08b6189ffc35`). Las evoluciones 006-012 son las migraciones explícitas post-initial.
+Las evoluciones 002-005c son históricas y están consolidadas en el initial migration de Alembic (`08b6189ffc35`). Las evoluciones 006-014 son las migraciones explícitas post-initial, y el número de cada una coincide con el prefijo de su archivo en `backend/alembic/versions/`.
 
 ### Evo 002 — Tablas operativas iniciales (2026-02-20)
 - **Nuevas**: `audit_logs`, `password_reset_tokens`, `survey_responses`.
@@ -636,6 +639,20 @@ Las evoluciones 002-005c son históricas y están consolidadas en el initial mig
 - `idx_sessions_user_visible` parcial: `(user_id, started_at DESC) WHERE hidden_at IS NULL`.
 - Habilita el patrón de `docs/DATA_RETENTION_POLICY.md` (soft-hide one-way controlado por el usuario; admin sigue viendo todo).
 
+### Evo 013 — Seed de `llm_provider_active` (2026-05-25)
+- **Archivo**: `013_seed_llm_provider_active.py` (revision `013_seed_llm_provider`).
+- Solo semilla: inserta la key `llm_provider_active` en `system_config` (default `mabel_gemma4`) para el switch admin entre Mabel-Gemma4 (Modal) y Gemini. Idempotente vía `ON CONFLICT DO NOTHING`. **No toca el DDL** — es la migración aplicada actualmente en producción.
+
+### Evo 014 — Rol `clinical_reviewer` (2026-09-14, D-29)
+- **Archivo**: `014_clinical_reviewer_role.py` (revision `014_clinical_reviewer_role`, down `013_seed_llm_provider`).
+- `chk_users_role`: `('student','admin')` → `('student','admin','clinical_reviewer')`.
+- `chk_audit_logs_actor_role`: `('admin','student','system')` → `+ 'clinical_reviewer'`.
+- **Las dos juntas, en la misma migración, a propósito**: ampliar solo `users.role` dejaría un rol que existe y no puede escribir en la bitácora, y como el audit vive en la transacción del caller (D-12) eso no degrada — **aborta cualquier acción del revisor** con un 500 opaco.
+- Cada CHECK se elimina por **dos nombres** antes de recrearse (`chk_*` y el `*_check` que Postgres asigna a un CHECK inline sin nombre en `db/schema_postgresql.sql`). No es defensa teórica: se encontró ejecutándola contra una base de desarrollo. Ver la nota DR-11 en §2.7.
+- **El downgrade pierde información y es inevitable**: no se puede restaurar el CHECK estrecho mientras existan filas que lo violan, así que primero degrada los datos — cada revisor vuelve a `student` (lo que le devuelve el área de estudiante y lo manda al flujo de consentimiento) y cada fila de auditoría suya pasa a decir `admin`, perdiendo justo la trazabilidad de quién consultó la identidad de quién. Solo para desarrollo; en producción, restaurar desde backup.
+- **Estado**: aplicada y verificada en local. Producción sigue en `013_seed_llm_provider`.
+- ⚠️ **Discrepancia de rotulado conocida**: tanto el docstring de la migración como los comentarios que la acompañan en `db/schema_postgresql.sql` se encabezan «[Evolucion 012]». Es un error: la Evo 012 es `sessions.hidden_at`. El número correcto, por el prefijo del archivo y por la cadena de revisiones, es **014**, y así se la nombra en este documento.
+
 ---
 
 ## 5. DDL drift
@@ -647,6 +664,7 @@ El archivo `db/schema_postgresql.sql` se mantuvo manualmente como DDL declarativ
 | **Falta tabla `session_ratings`** | Introducida en Evo 011 (2026-05-23). El SQL declarativo solo lista 14 tablas (faltaría la 15). |
 | **Faltan `sessions.hidden_at` y `sessions.hidden_reason`** | Introducidas en Evo 012 (2026-05-23). |
 | **Faltan CHECK `ck_sessions_hidden_reason` y `idx_sessions_user_visible`** | Consecuencia del anterior. |
+| **CHECK de `users.role` ya nombrado** | ✅ Resuelto el 2026-09-14 con la migración 014: el DDL declara `CONSTRAINT chk_users_role` explícitamente en vez de un CHECK inline anónimo (que Postgres bautizaba `users_role_check`). Era una fuente real de divergencia entre bases provisionadas desde este archivo y bases provisionadas por Alembic — ver §2.7, nota DR-11. |
 | **Comentarios desactualizados** | El encabezado del archivo dice "13 tablas (102 columnas)". La realidad medida en producción el 2026-09-13 son **15 tablas del modelo y 123 columnas** (16 tablas contando `alembic_version`). |
 
 **Recomendación**: tratar las migraciones Alembic como única fuente de verdad. Regenerar el DDL declarativo cuando se necesite (ver §7) o eliminarlo si nadie lo consume directamente.
@@ -776,6 +794,8 @@ privilegios y desde un rol de solo lectura declara 0 claves foráneas.
 | `010_safety_kw_struct` | `009_greeting_empathy` | `010_safety_keywords_structured.py` | 2026-05-23 |
 | `011_session_ratings` | `010_safety_kw_struct` | `011_session_ratings.py` | 2026-05-23 |
 | `012_sessions_hidden` | `011_session_ratings` | `012_sessions_hidden.py` | 2026-05-23 |
+| `013_seed_llm_provider` | `012_sessions_hidden` | `013_seed_llm_provider_active.py` | 2026-05-25 |
+| `014_clinical_reviewer_role` | `013_seed_llm_provider` | `014_clinical_reviewer_role.py` | 2026-09-14 |
 
 ---
 

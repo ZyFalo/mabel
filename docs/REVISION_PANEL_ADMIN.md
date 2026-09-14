@@ -3,8 +3,8 @@
 > **Documento de continuidad.** Escrito el 2026-09-13 para poder retomar la
 > reforma sin volver a auditar. Si retomas el trabajo, **lee esto primero**.
 >
-> **Estado**: fases 1, 2a y 2b completadas y publicadas en `release/testing`.
-> Siguiente: **fase 3 — rol de revisor clínico**.
+> **Estado**: fases 1, 2a, 2b y **3** completadas en `release/testing`.
+> Siguiente: **fase 4 — pulido para usuario no técnico**.
 
 ---
 
@@ -57,45 +57,63 @@ Se commitea en `release/testing`.
 | **1** | Los cuatro defectos de datos | ✅ `364fb0d` |
 | **2a** | Retirar empatía y tres tarjetas | ✅ `b22be49` |
 | **2b** | Unificar la ficha de usuario en el panel lateral | ✅ `40e7fce` |
-| **3** | Rol de revisor clínico | ⏳ **siguiente** (~14 h) |
-| **4** | Pulido para usuario no técnico | ⏳ (~7 h) |
+| **3** | Rol de revisor clínico | ✅ validada en el navegador (D-29) |
+| **4** | Pulido para usuario no técnico | ⏳ **siguiente** (~7 h) |
 | **5** | Importación de encuestas | ⏳ (~5 h) |
 
 Acumulado de 1 + 2a + 2b: **≈ 940 inserciones frente a 3 225 supresiones**.
+La fase 3 invierte el signo, y conviene decirlo: **≈ 3 490 inserciones frente a 315 supresiones** (30 archivos tocados + 4 nuevos). No contradice el «quitar sin miedo» del PO — lo que se quitó en 1–2b era superficie que no servía a nadie; esto **añade la capacidad que faltaba**, que era el defecto de fondo del panel entero.
 
-### Fase 3 — rol de revisor clínico (la más importante)
+### Fase 3 — rol de revisor clínico (la más importante) ✅
 
-**El problema de fondo del panel entero.** `SafetyEvents` registra detecciones
-de riesgo emocional y **no expone la identidad del estudiante**: el esquema no
-lleva `user_id`, ni correo, ni enlace; el CSV solo emite un hash irreversible.
-Un psicólogo ve «ideación suicida, severidad 5», puede marcarla como revisada
-y escribir una nota — y no puede saber quién es, contactarlo ni derivarlo.
+**El problema de fondo del panel entero.** `SafetyEvents` registraba detecciones
+de riesgo emocional y **no exponía la identidad del estudiante**: ni `user_id`,
+ni correo, ni enlace; el CSV solo emite un hash irreversible. Un psicólogo veía
+«ideación suicida, severidad 5», podía marcarla como revisada y escribir una
+nota — y no podía saber quién era, contactarlo ni derivarlo.
 
 Comparación que lo resume: el módulo de *Reportes*, mucho menos crítico, **sí**
 enlaza al estudiante. El de crisis, no.
 
-Trabajo de la fase:
+Lo que se hizo (detalle completo en **D-29** y en `docs/ADMIN_PANEL.md` §4.bis):
 
-- Rol nuevo (valor adicional en `users.role`, con su migración Alembic) y
-  guardas en el backend.
-- Identidad visible **solo para ese rol**, con registro de quién consulta qué.
-- Enlace a la ficha del estudiante (hoy en `/admin/users?user=<uuid>`).
-- **Ordenar por severidad antes que por fecha**: hoy una severidad 5 de ayer
-  queda debajo de una severidad 1 de hoy, que en triaje clínico está al revés.
-- Confirmación explícita al desactivar los guardrails, con advertencia
-  honesta: la copia actual dice que «las respuestas no serán filtradas», pero
-  lo que realmente ocurre es que **muere también la detección de entrada y no
-  queda ningún rastro en la base**. Un estudiante en crisis no generaría ni
-  intervención ni registro.
+- Rol `clinical_reviewer` en `users.role`, migración `014_clinical_reviewer_role`,
+  y guardas en el backend (`require_roles` / `require_admin_or_reviewer`).
+  **La migración amplía DOS CHECK**, no uno: sin `chk_audit_logs_actor_role` el
+  rol existe pero no puede escribir en la bitácora y, como el audit vive en la
+  transacción del caller (D-12), eso no degrada — aborta cualquier acción suya.
+- Identidad visible **solo para ese rol**, con `view_student_identity` en la
+  bitácora: una fila por consulta, con los eventos, las personas y los filtros.
+- Ficha del estudiante: **no** se reutilizó `/admin/users?user=<uuid>` como
+  decía el plan. Se hizo un `StudentFilePanel` propio, de solo lectura, porque
+  el panel administrativo deshabilita, elimina y cambia cohorte, y nada de eso
+  le corresponde a quien revisa por motivos clínicos. Dos paneles parecidos que
+  hacen cosas distintas es lo que se quiere aquí; fundirlos reabriría la puerta.
+- Orden de triaje: estado pendiente → severidad DESC (nulos al final) → fecha
+  DESC → `id` DESC. El `id` lo añadió la implementación y no el plan: sin orden
+  total, las filas que empatan salen dos veces o no salen al paginar.
+- Confirmación explícita al apagar los guardrails, diciendo lo que de verdad
+  pasa (muere la detección de entrada y **no queda ningún registro**), más un
+  aviso persistente con la fecha desde la que está apagado.
+- Historial de revisiones: **ya funciona**. Eran dos fallos encadenados —el
+  backend nunca enviaba el campo y el frontend leía `notes` donde se escribe
+  `note`—, así que arreglar uno solo no habría cambiado nada en pantalla.
 
-Dos defectos que arrastra el módulo y conviene arreglar aquí:
+Tres cosas que aparecieron por el camino y no estaban en el plan:
 
-- **El «historial de revisiones» no muestra nada nunca.** El frontend lo pinta
-  pero el backend no lo envía, y hay un desajuste `note`/`notes`. El trabajo
-  del revisor solo se ve como JSON crudo dentro del payload.
-- **No hay aviso fuera de banda.** La única señal es un contador que consulta
-  cada 60 s *mientras alguien tiene el panel abierto*. Un evento crítico de
-  madrugada espera en silencio.
+- `consent_eligibility` filtraba participantes con `role != "admin"`. Una cuenta
+  de estudiante promovida a revisora conserva su consentimiento y se habría
+  colado en los datos de la tesis. Ahora es `role == "student"`.
+- El filtro por rol de la bitácora era un `Literal` cerrado: devolvía **422**
+  justo en la consulta que responde «quién consultó la identidad de quién».
+- Las cuentas de personal quedaban expuestas a deshabilitar, eliminar y cohorte
+  masiva (`_STAFF_ROLES`).
+
+**Sigue fuera de alcance: no hay aviso fuera de banda.** No hay correo ni SMS
+ante un evento crítico —el proyecto no tiene SMTP cableado en ninguna parte, ni
+siquiera para el enlace de recuperación de contraseña—, así que la única señal
+sigue siendo el contador, que solo existe *mientras alguien tiene el panel
+abierto*. Un evento crítico de madrugada espera en silencio.
 
 ### Fase 4 — pulido para quien no es técnico
 
@@ -138,6 +156,25 @@ registro en auditoría.
   que resultó no usarse.
 - **Validar en el navegador, no solo compilar.** Los cuatro defectos de la
   fase 1 compilaban perfectamente.
+- **Una base de desarrollo puede arrastrar DOS CHECK sobre la misma columna.**
+  El canónico (`chk_audit_logs_actor_role`, que crea Alembic) y el que Postgres
+  bautiza solo (`audit_logs_actor_role_check`) cuando el DDL declara el CHECK
+  inline y sin nombre. Una migración que **solo amplía el canónico** deja el
+  estrecho en pie y falla con un `CheckViolationError` que cita un nombre de
+  restricción **que no aparece por ninguna parte en el código** — un rato
+  perdido buscando algo que no existe en el repositorio. La migración 014 hace
+  `DROP CONSTRAINT IF EXISTS` de los dos nombres, para `users.role` y para
+  `audit_logs.actor_role`. Comprobación antes de dar una migración de CHECK por
+  buena: `\d+ <tabla>` y contar las restricciones, no fiarse del nombre.
+- **Ningún archivo TypeScript del proyecto se linta.**
+  `frontend/eslint.config.js` declara `files: ['**/*.{js,jsx}']`, así que el
+  `npx eslint .` que documenta `CLAUDE.md` revisa **un** archivo de la SPA
+  —`src/main.jsx`, 10 líneas— más los dos de configuración en la raíz. Los 123
+  `.ts`/`.tsx` de `src/` quedan fuera. Lo que ha estado validando el tipado
+  todo este tiempo es `npx tsc --noEmit`, no ESLint; las reglas de hooks y las
+  de `react-refresh` no las mira nadie. No se tocó en esta fase (activarlas
+  sobre 123 archivos sin revisar es trabajo propio, no un arreglo de paso),
+  pero conviene saberlo antes de confiar en «eslint pasa».
 
 ## 6. Datos útiles
 

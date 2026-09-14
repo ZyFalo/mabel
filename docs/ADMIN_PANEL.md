@@ -2,8 +2,8 @@
 
 > Documentación operativa y técnica del panel admin. Crece a medida que validamos cada sección contra la base de datos y se documentan decisiones, fixes y reglas de negocio.
 
-**Última actualización:** 2026-09-13 (retiro del módulo «Calificación de empatía» — §7; fixes de gráficas del Dashboard y estado de consentimiento en Usuarios)
-**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅. Pendiente: Safety events (validación operativa detallada), Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13).
+**Última actualización:** 2026-09-14 (fase 3 de la reforma: rol de revisión clínica — §4.bis; identidad en Safety events; confirmación al apagar los guardrails)
+**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13).
 
 ---
 
@@ -12,7 +12,8 @@
 - [1. Contexto](#1-contexto)
 - [2. Acceso y navegación](#2-acceso-y-navegación)
 - [3. Sección: Dashboard](#3-sección-dashboard) — pendiente
-- [4. Sección: Safety events](#4-sección-safety-events) — pendiente
+- [4. Sección: Safety events](#4-sección-safety-events) ✅
+- [4.bis Rol de revisión clínica](#4bis-rol-de-revisión-clínica-clinical_reviewer) ✅
 - [5. Sección: Reportes](#5-sección-reportes) — pendiente
 - [6. Sección: Métricas](#6-sección-métricas) ✅
 - [7. Sección: Calificación empatía](#7-sección-calificación-empatía--retirada-2026-09-13) — **retirada**
@@ -31,7 +32,7 @@
 1. **Operación**: triaje de reportes y eventos de seguridad, supervisión del bienestar agregado, monitoreo técnico (latencia y tokens).
 2. **Investigación**: instrumentación del estudio cuasi-experimental (SUS, empatía, comparaciones pre/post wellbeing) con scoping por cohorte.
 
-**Roles**: el panel solo está accesible a usuarios con `role='admin'`. Validado vía `require_admin` middleware en cada endpoint.
+**Roles**: el panel es zona de **personal de la UMB**. Desde el 2026-09-14 (D-29) conviven dentro de `/admin/*` dos oficios con permisos distintos — el **administrador técnico** (`role='admin'`, panel completo) y el **revisor clínico** (`role='clinical_reviewer'`, solo el módulo de crisis y la ficha del estudiante). Ver §4.bis. Cada endpoint sigue validando en el middleware: `require_admin` por defecto, `require_admin_or_reviewer` en los tres endpoints compartidos.
 
 **Stack**:
 - Backend: FastAPI + SQLAlchemy 2.0 async + PostgreSQL 16 (todas las columnas temporales son `TIMESTAMPTZ` desde la migración Alembic `007_timestamptz_conversion.py`, 2026-05-22 — ver `docs/DB_SCHEMA.md` §4 para detalle).
@@ -58,7 +59,9 @@
 - **Safety events** → muestra `safety_events_active` (eventos `status='active'`). Refresca cada 60 s vía `useAdminStore.fetchOnce` / polling.
 - **Reportes** → muestra `reports_pending` (reportes con `status='open'`). Mismo intervalo.
 
-**Endpoint del badge**: `GET /api/v1/admin/dashboard` (reutiliza el endpoint del dashboard para minimizar llamadas).
+**Endpoint del badge**: `GET /api/v1/admin/dashboard` para el administrador (reutiliza el endpoint del dashboard para minimizar llamadas) y `GET /api/v1/admin/safety-events/pending-count` para el revisor clínico, que no tiene acceso al dashboard (D-29). Sin esa bifurcación el revisor recibía un 403 que el `catch` silenciaba y su contador se quedaba en cero para siempre.
+
+**Navegación según el rol** (D-29): el revisor clínico solo ve «Eventos de seguridad» —etiqueta en español, porque esa es su navegación entera— y una píldora «Revisión clínica» bajo el título del panel. Los grupos que se quedan sin elementos no se pintan, y los encabezados de grupo desaparecen cuando queda uno solo. Detalle de implementación en `docs/FRONTEND_COMPONENTS.md`.
 
 ---
 
@@ -115,16 +118,77 @@ Cada card tiene tooltip `InfoHint` con la definición operativa.
 
 ## 4. Sección: Safety events
 
-> Pendiente validación detallada.
-
 Ruta: `/admin/safety-events`
-Endpoint: `GET /api/v1/admin/safety-events`
+Endpoints: `GET /api/v1/admin/safety-events`, `GET .../pending-count`, `PATCH .../{event_id}`, `GET .../export.csv`
+Acceso: administrador **y** revisor clínico, salvo el CSV (solo administrador). Ver §4.bis.
 Vista por defecto: agrupado por sesión (toggle "Por sesión | Lista de eventos").
+
+**Orden de la cola (D-29, 2026-09-14)**: estado pendiente (`active` → `reviewed` → `resolved`) → severidad descendente con los nulos al final → `created_at DESC` → `id DESC`. Antes era solo `created_at DESC`, que es un registro cronológico y no una cola de atención: una severidad 5 sin revisar de ayer quedaba **debajo** de una severidad 1 ya resuelta de hoy, justo al revés de lo que necesita quien hace triaje clínico. El `id` final no es decorativo — da orden **total**, y sin él dos eventos del mismo mensaje (que comparten estado, severidad y timestamp al microsegundo) pueden salir dos veces o no salir nunca al paginar.
+
+**Historial de revisiones (D-29)**: el panel lo pintaba desde hacía meses y **nunca mostró nada**. El backend no enviaba el campo y, encima, el frontend leía la clave `notes` mientras el repositorio escribe `note`; el trabajo del revisor solo era visible como JSON crudo dentro del payload. Ahora viaja estructurado en `notes_history` y cada entrada nueva guarda quién la escribió (`by_role`, `by_id`). `payload` ya **no** incluye `admin_notes`, para no pintar lo mismo dos veces.
 
 Notas conocidas:
 - Severidad 5 visual: solid `danger-700` + bold + icono ⚠.
 - `redirect_shown` no carga severidad (renderiza como `—`).
 - Payload con `message_id` redactado en frontend (`REDACTED_KEYS`).
+- La severidad se extrae de `payload->>'severity'` con un CAST defendido por regex (`^\d+$`): el payload es JSONB libre y, al llevar la severidad al `ORDER BY`, una sola fila con basura reventaría la consulta entera.
+
+---
+
+## 4.bis Rol de revisión clínica (`clinical_reviewer`)
+
+> Nuevo el 2026-09-14 — fase 3 de la reforma del panel (D-29). Validado en el navegador.
+
+**Por qué existe.** El módulo de crisis detectaba ideación suicida y no permitía llegar al estudiante: no había `user_id`, ni correo, ni enlace, y el CSV solo emite un hash irreversible. Un psicólogo veía «ideación suicida, severidad 5», podía marcarla como revisada y escribir una nota, y no podía saber quién era, contactarlo ni derivarlo. Mientras tanto el módulo de **Reportes**, mucho menos crítico, sí enlazaba al suyo.
+
+**La decisión del PO (2026-09-13)** fue no abrir esa identidad al administrador técnico, sino crear un rol aparte que la vea y quede registrado cada vez que la mira. Es un tercer valor de `users.role` (migración 014) y no una bandera sobre `admin`, precisamente para que el privilegio de ver identidades **no venga de regalo** con el acceso operativo.
+
+### Qué ve
+
+| Puede | Detalle |
+|---|---|
+| `/admin/safety-events` | La cola completa, con el bloque de identidad del estudiante: nombre, **correo sin enmascarar** y cohorte |
+| `PATCH` de un evento | Marcar `reviewed` / `resolved` y escribir notas; la nota queda firmada con su rol |
+| Ficha del estudiante | `StudentFilePanel`, de **solo lectura**: identidad, cohorte, estado de la cuenta y actividad (`GET /admin/users/{id}`) |
+| Contador de pendientes | `GET /admin/safety-events/pending-count` — la única señal de que hay trabajo esperando |
+
+Su casa al iniciar sesión **es la cola de crisis** (`/admin/safety-events`), no un panel de resumen: no hay nada que resumirle antes de atender.
+
+### Qué NO ve
+
+Dashboard, Métricas, Reportes, Usuarios, Configuración y Logs le responden **`/403`** en el router y **403** en el backend. Tampoco puede:
+
+- **Exportar el CSV de eventos** (`export.csv` sigue siendo solo de administrador, a propósito). El CSV es el artefacto anonimizado para la tesis; a quien atiende a un estudiante un hash no le sirve, y la alternativa —un CSV con identidades reales— es justo el archivo que no quieres que salga del sistema: una vez descargado no hay control de acceso, ni bitácora, ni retención. La identidad se consulta en la ficha del evento, que sí deja rastro.
+- **Ejecutar acciones sobre cuentas**: deshabilitar, reactivar, eliminar, asignar cohorte. `StudentFilePanel` no comparte código con `UserDetailDrawer` por eso mismo — fundirlos reabriría la puerta a que un rol ejecute lo que no le toca.
+- **Concederse el rol a sí mismo ni a nadie**: `PATCH /admin/users/{id}/role` es solo de administrador.
+
+El administrador técnico, por su parte, **NO ve la identidad**: `student` le llega en `null` y `email` en `null` en toda respuesta. Un `null` ahí no es un fallo de carga.
+
+### Qué queda auditado
+
+| Acción | Quién la emite | Contenido |
+|---|---|---|
+| `view_student_identity` | revisor clínico | **Una fila por consulta**, no por evento: `{event_ids, student_ids (sin repetidos, ordenados), count, filters}`. Es un `GET` que escribe y commitea, y es lo que hace defendible exponer la identidad. **No se registra** si la consulta no reveló ninguna identidad — llenar la bitácora de ruido enterraría las lecturas reales |
+| `grant_clinical_reviewer` / `revoke_clinical_reviewer` | administrador | `{reason, previous_role}`. Motivo obligatorio (≥ 10 caracteres). Dos acciones y no una `change_role`, para que un filtro por acción responda «quién le dio a esta persona permiso para ver quién está en crisis» sin leer el `details` de cada fila |
+| `review_safety_event`, `view_user`, `user_login` | ambos | Desde D-29 llevan el **rol real** en `actor_role`; antes iba `"admin"` escrito a mano, así que una revisión de bienestar quedaba etiquetada como del administrador técnico |
+
+En `/admin/logs` el chip de `view_student_identity` es el único en rojo sólido (`danger-600`), y el filtro por rol incluye «Revisión clínica». Ese valor **tuvo que añadirse al `Literal` del filtro**: mientras no estuvo, la consulta que responde «quién consultó la identidad de qué estudiante» devolvía 422.
+
+### Cómo se concede, y la limitación del dominio de correo
+
+El rol se reparte desde el panel lateral de `/admin/users` con `ChangeRoleModal` → `PATCH /admin/users/{id}/role`. Solo admite `student` ↔ `clinical_reviewer` (nunca `admin`), exige motivo, y rechaza cambiar el rol propio, el de un administrador, el de una cuenta deshabilitada o un cambio que no cambia nada.
+
+**Limitación operativa a tener presente**: el rol se concede a una cuenta **que ya exista**, y hoy solo pueden auto-registrarse los correos del dominio configurado en `INSTITUTIONAL_EMAIL_DOMAINS` (`academia.umb.edu.co` por omisión, D-24). Si el correo del profesional de bienestar es de otro dominio, **hay que añadirlo a esa variable antes de que se registre**; no hay alta de cuentas desde el panel.
+
+### Cuentas de personal frente a estudiantes
+
+`_STAFF_ROLES` (backend) y `STAFF_ROLES` / `isStaffRole` (frontend) cubren `admin` y `clinical_reviewer`: esas cuentas quedan fuera de deshabilitar, eliminar y asignación —individual o masiva— de cohorte, y no se pueden seleccionar en el listado. Los nombres del contrato público (`skipped_admin`, `CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`) se **conservaron a propósito** pese a cubrir ahora más roles: renombrarlos habría roto al cliente. Lo que cambió es el texto que ve la persona («una cuenta de personal»).
+
+Además, el filtro de participantes de investigación pasó de `role != 'admin'` a `role == 'student'`: una cuenta de estudiante promovida a revisora conserva su consentimiento y se habría colado en los datos de la tesis.
+
+### Lo que sigue fuera de alcance
+
+**No hay aviso fuera de banda.** No existe correo ni SMS ante un evento crítico: el proyecto no tiene SMTP cableado en ninguna parte, ni siquiera para enviar el enlace de recuperación de contraseña. La única señal sigue siendo el contador del menú lateral, que **solo existe mientras alguien tiene el panel abierto**. Un evento crítico de madrugada espera en silencio hasta que alguien entre.
 
 ---
 
@@ -478,6 +542,15 @@ Llaves conocidas (`system_config` table):
 - `sos_severity_threshold` (int, default 4)
 - `guardrails_enabled` (bool)
 
+### 9.1 Apagar la detección de riesgo (D-29, 2026-09-14)
+
+El texto anterior decía que «si se desactiva, las respuestas no serán filtradas». Es **falso por omisión**: en `guardrails_service.py` tanto `pre_filter` como `post_filter` devuelven `{"risk_detected": False}` **antes de analizar nada**, así que al apagarlo muere también la detección sobre lo que escribe el estudiante y —lo más grave— **no se crea ningún `safety_event`**. El periodo apagado queda como un hueco sin rastro en la base: un estudiante en crisis no generaría ni intervención ni registro.
+
+Dos capas nuevas, ambas solo en el sentido peligroso (encender es volver al estado seguro y no debe estorbar):
+
+- **`DisableGuardrailsModal`** — confirmación explícita que nombra las dos consecuencias («Nadie se entera» / «No queda ningún registro»). El foco arranca en «Mantener la detección activa»: la opción segura es el default, no la destructiva. Cuando el **bloqueo de estudio** está activo, este modal **absorbe** la confirmación de override (bloque extra + cabecera en el `PATCH`) en vez de encadenarse con `OverrideConfirmModal`: son dos preguntas sobre la misma acción, y encadenarlas entrena al admin a aceptar sin leer.
+- **Aviso persistente** — mientras el servidor tenga la detección apagada, encabeza la sección en cada visita, con **«Apagada desde:»** leído de `system_config.guardrails_enabled.updated_at`. Se apoya en el estado del servidor y no en el borrador local, para no gritar por un cambio sin aplicar, y vive **fuera** del bloqueo de estudio: su botón de reactivación sigue siendo pulsable con el bloqueo puesto, porque quedar encerrado en el estado inseguro sería lo peor de los dos mundos.
+
 ---
 
 ## 10. Sección: Logs (auditoría)
@@ -497,7 +570,8 @@ CREATE TABLE audit_logs (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id     UUID REFERENCES users(id) ON DELETE SET NULL,
   actor_role   TEXT NOT NULL DEFAULT 'admin'
-               CHECK (actor_role IN ('admin', 'student', 'system')),
+               -- +'clinical_reviewer' desde la migración 014 (D-29)
+               CHECK (actor_role IN ('admin', 'student', 'system', 'clinical_reviewer')),
   action       TEXT NOT NULL,
   target_type  TEXT,
   target_id    UUID,
@@ -531,6 +605,8 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | ~~`empathy_rate`~~ / ~~`empathy_rate_updated`~~ | **Retiradas** con el módulo de Calificación empatía (§7, 2026-09-13). Ya no se emiten ni están en `ALLOWED_ACTIONS`. Las filas históricas siguen visibles en la tabla de Logs con la acción en crudo. | — |
 | `delete_user` | Admin elimina permanentemente una cuenta deshabilitada (multi-select bulk o `/admin/users/{id}` action) | `{email_masked, reason}` |
 | `update_system_config` | Variante de `change_config` para la tabla `system_config` específicamente | `{key, before, after}` |
+| `grant_clinical_reviewer` | Admin concede el rol de revisión clínica (`PATCH /admin/users/{id}/role`) | `{reason, previous_role}` |
+| `revoke_clinical_reviewer` | Admin retira el rol y la cuenta vuelve a `student` | `{reason, previous_role}` |
 
 #### Acciones de **estudiante** (originadas por el propio usuario)
 
@@ -550,6 +626,15 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `user_messages_hard_delete` | Estudiante elimina TODAS sus conversaciones (preserva cuenta) desde Settings | `{sessions_deleted, messages_deleted}` |
 | `session_rated` | Estudiante califica una sesión cerrada con HeartRating (upsert en `session_ratings`, Evo 011) | `{session_id, rating}` |
 
+#### Acciones del **revisor clínico** (D-29, mig 014)
+
+| Acción | Cuándo se registra | `details` típico |
+|---|---|---|
+| `view_student_identity` | El revisor abre la cola de eventos y la respuesta revela al menos una identidad. **Una fila por consulta**, no por evento. No se registra si no se reveló ninguna | `{event_ids, student_ids, count, filters}` |
+| `review_safety_event` | El revisor triagea un evento — misma acción que el admin, distinguida por `actor_role` | `{status, notes}` |
+| `view_user` | El revisor abre la ficha del estudiante desde un evento | — |
+| `user_login` | El revisor inicia sesión. Se queda en `user_login` y no en `login` a propósito: para el filtro heredado `action=login` significa «sesión de administrador», y mezclarlas ampliaría en silencio lo que ese filtro responde. **El rol, no la acción, es el discriminador** | `{role, remember_me}` |
+
 #### Eventos de **sistema** (sin actor humano identificable)
 
 | Acción | Cuándo se registra | `details` típico |
@@ -561,8 +646,8 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | Filtro | Tipo | Notas |
 |---|---|---|
 | **Actor (email o ID)** | input texto | Busca por `actor_id` exacto (UUID) o email (próxima iteración). |
-| **Rol** | select | `Todos / Admin / Estudiante / Sistema`. Mapea a `actor_role`. |
-| **Acción** | select agrupado | Tres `<optgroup>`: Admin / Estudiante / Sistema, con etiquetas legibles. |
+| **Rol** | select | `Todos / Admin / Estudiante / Revisión clínica / Sistema`. Mapea a `actor_role`. `clinical_reviewer` **tuvo que añadirse también al `Literal` del backend** (D-29): mientras no estuvo, el filtro devolvía 422 justo en la consulta que responde «quién consultó la identidad de qué estudiante». |
+| **Acción** | select agrupado | `<optgroup>` por origen: Admin / Estudiante / Revisión clínica / Sistema, con etiquetas legibles («Consultó identidad de estudiante», «Concedió rol de revisión clínica»…). El chip de `view_student_identity` es el único en rojo sólido (`danger-600`). |
 | **Desde / Hasta** | date range | Acotación temporal (TIMESTAMPTZ). |
 
 Botón **Exportar CSV** respeta los filtros activos (los IDs se anonimizan con SHA-256[:16] per D-08).
@@ -815,13 +900,15 @@ Validación post-fix: re-ejecutar el code-review skill sobre los archivos tocado
 | **D-03**: nunca exponer `messages.content` | Endpoints admin omiten `content`. Reportes solo muestran metadata + `details` libre del estudiante. |
 | **L2**: ocultar `message_id` en frontend | Donde se muestre payload, `REDACTED_KEYS = ['message_id']` lo enmascara. BD lo conserva 30 días para forensics, después un cron lo redacta del payload (`backend/scripts/redact_old_message_ids.py`, ver `docs/DATA_RETENTION_POLICY.md` §10). |
 | **D-08**: anonimizar IDs en CSV | Toda exportación CSV pasa por `sha256(value)[:16]` en columnas id-like. |
-| **D-14**: hard DELETE de usuarios | `safety_events.user_id` con `ON DELETE SET NULL` preserva eventos anónimos. |
+| **D-14**: hard DELETE de usuarios | `safety_events.user_id` con `ON DELETE SET NULL` preserva eventos anónimos. En la cola de eventos eso se muestra como `student.status = "deleted"`. |
+| **D-29**: identidad solo para el rol clínico | `student` y `email` llegan en `null` para el administrador técnico. Única excepción al enmascarado de correos; `email_masked` intacto. Cada lectura se audita como `view_student_identity`. |
 
 ### 12.2 Auditoría
 
 Acciones que generan entrada en `audit_logs` (ver § 10.2 para el catálogo completo y `details` esperado):
 
-- **Admin** (originadas en el panel): `login`, `view_user`, `disable_user`, `enable_user`, `update_cohort`, `change_config`/`update_system_config`, `review_report`, `review_safety_event`, `export_data`.
+- **Admin** (originadas en el panel): `login`, `view_user`, `disable_user`, `enable_user`, `update_cohort`, `change_config`/`update_system_config`, `review_report`, `review_safety_event`, `export_data`, `grant_clinical_reviewer`, `revoke_clinical_reviewer`.
+- **Revisor clínico** (D-29): `view_student_identity`, además de `review_safety_event`, `view_user` y `user_login` firmadas con su propio `actor_role`.
 - **Estudiante** (originadas por el propio usuario): `user_register`, `user_login`, `user_delete`, `consent_granted`, `consent_revoked`, `password_reset_requested`, `password_reset_completed`.
 - **Sistema** (sin actor humano): `user_login_failed`.
 

@@ -281,7 +281,7 @@ Detalle crítico: tanto el contenedor flex como el `<main>` llevan `min-h-0` —
 Barra superior 64 px con:
 - Hamburger mobile (display:none en desktop, mostrado por CSS @media en `<768px`).
 - Breadcrumb: "Panel administrativo › {Sección} › {Detalle}" — `getBreadcrumb(pathname)` mapea cada ruta a su trail. Crumbs intermedios son botones clickables; el último es plain text con `aria-current="page"`.
-- Pill de usuario con iniciales en chip `mabel-100`, display name, badge "Admin" + botón logout.
+- Pill de usuario con iniciales en chip `mabel-100`, display name, badge con el **rol real** (`ROLE_LABEL_COMPACT`) + botón logout. Antes era un literal «Admin»: le decía «ADMIN» a la psicóloga de bienestar en la única pantalla que usa, lo que además de ser falso sugiere permisos que no tiene.
 
 ##### `AdminSidebar.tsx`
 Sidebar oscura `var(--ink-900)`, 220 px fija. 3 grupos:
@@ -292,7 +292,9 @@ Datos:     Métricas · Usuarios
 Sistema:   Configuración · Logs
 ```
 
-Badges leen `pendingReports` y `activeSafetyEvents` del `useAdminStore`. Active item: `bg mabel-600`, border-left `mabel-300` 3 px, padding-left 7. Footer: profile pill con email enmascarado (`maskEmail`: `a***@dominio`).
+Badges leen `pendingReports` y `activeSafetyEvents` del `useAdminStore`. Active item: `bg mabel-600`, border-left `mabel-300` 3 px, padding-left 7. Footer: profile pill con email enmascarado (`maskEmail`: `a***@dominio`) y el rol real.
+
+**Filtrado por rol (D-29)**: cada `NavItem` lleva `roles?: readonly UserRole[]`, con `ADMIN_ONLY` por defecto — si mañana se añade un módulo y nadie piensa en el revisor clínico, el fallo seguro es que **no** le aparezca, no que le aparezca una sección que el backend le va a negar con un 403. Al revisor solo le queda «Eventos de seguridad» (renombrado del `Safety events` inglés: para él esa es su navegación **entera**, y una etiqueta técnica le pediría traducir para encontrar lo único que puede hacer). Los grupos que se quedan sin elementos desaparecen enteros —un encabezado «Datos» vacío se lee como un panel roto— y los encabezados de grupo solo se pintan si queda más de un grupo: coronar una lista de uno con «Operación» es etiquetar por etiquetar. Además, al revisor se le muestra una píldora «Revisión clínica» bajo el título: sin ella, un psicólogo ve un «Panel administrativo» con un solo enlace y la lectura natural es que algo se rompió. Al administrador no se le pone — para él el panel completo ya es la norma.
 
 #### Primitivos de tabla / filtros / paginación
 
@@ -445,7 +447,8 @@ Ficha **única** del usuario (desde 2026-09-13; antes convivía con la página `
 
 - Lectura: identidad, estado, consentimiento (`consentLabels`), actividad y banderas de preferencias.
 - Editor de **cohorte** (`PATCH /admin/users/:id/cohort`).
-- Las tres acciones de **ciclo de vida** en el pie: `DisableUserModal`, `EnableUserModal` y `BulkActionModal` en modo `delete` con un solo usuario. Eliminar solo aparece si la cuenta ya está deshabilitada (verja de dos pasos, también exigida por el backend con 409); las cuentas `admin` no exponen ninguna acción (anti lock-out).
+- Las tres acciones de **ciclo de vida** en el pie: `DisableUserModal`, `EnableUserModal` y `BulkActionModal` en modo `delete` con un solo usuario. Eliminar solo aparece si la cuenta ya está deshabilitada (verja de dos pasos, también exigida por el backend con 409); las **cuentas de personal** (`isStaffRole`: `admin` y `clinical_reviewer`) no exponen deshabilitar ni eliminar (anti lock-out).
+- **Cambio de rol** (D-29): botón que abre `ChangeRoleModal` para conceder o retirar `clinical_reviewer`. Solo aparece si el rol actual es `student` o `clinical_reviewer` —nunca sobre una cuenta `admin`— y si la cuenta **no** está deshabilitada. El rol se muestra con `formatRole`, no en crudo.
 
 Tras deshabilitar el panel **no se cierra**: recarga y ofrece el siguiente paso. `onUserChanged` avisa al listado para refrescar tabla y cohortes.
 
@@ -456,6 +459,36 @@ interface UserDetailDrawerProps {
   userId: string | null       // null = panel cerrado; lo aporta `?user=` de la URL
   onClose: () => void
   onUserChanged?: () => void  // cohorte, estado o cuenta eliminada
+}
+```
+
+##### `ChangeRoleModal.tsx`
+Concede o retira `clinical_reviewer` (nuevo el 2026-09-14, D-29). **Hermano de `DisableUserModal`**: misma estructura, mismo mínimo de motivo y el mismo tratamiento de errores por código de estado, porque las dos son acciones administrativas sobre una persona que quedan escritas en la bitácora — que se comporten igual es deliberado.
+
+Decide por sí mismo si concede o retira leyendo `currentRole` (`granting = currentRole !== 'clinical_reviewer'`), y el cuerpo dice en voz alta qué gana o qué pierde la persona: lo que reparte es el único privilegio del sistema que deja ver la identidad detrás de un evento de riesgo, así que el nombre del rol no basta. Motivo obligatorio de 10 a 500 caracteres (mismo contrato que el backend). El `PATCH /admin/users/:id/role` responde con la ficha completa ya actualizada, que se entrega por `onChanged` para que el panel se repinte **sin una segunda petición**. Mapea 404 / 403 / 409 a mensajes distintos, con el `detail` del backend cuando viene.
+
+```ts
+interface ChangeRoleModalProps {
+  open: boolean
+  userId: string
+  userLabel: string        // nombre o email enmascarado
+  currentRole: string      // decide si concede o retira
+  onClose: () => void
+  onChanged: (detail: RawUserDetail) => void
+}
+```
+
+Importa `RawUserDetail` de `UserDetailDrawer` con `import type` — se borra al compilar, así que no arrastra en tiempo de ejecución al panel que lo renderiza. Convertirlo en un import normal **sí** crearía un ciclo.
+
+##### `StudentFilePanel.tsx`
+Ficha de consulta del estudiante detrás de un evento de seguridad (nuevo el 2026-09-14, D-29). Se abre desde el bloque de identidad de un evento y responde a la única pregunta que queda después de saber a quién contactar: qué conviene saber antes de escribirle. Carga `GET /admin/users/:id` y muestra identidad (correo real cuando el backend lo rellena, con caída a `email_masked`), cohorte, estado de la cuenta y actividad.
+
+Es deliberadamente de **solo lectura**. `UserDetailDrawer` deshabilita, reactiva, elimina y cambia cohorte; nada de eso le corresponde a quien revisa por motivos clínicos, así que este panel **no comparte código** con aquel: replica su forma —ancho, fondo oscurecido, cierre con ESC— sin heredar sus acciones. Dos paneles que se parecen pero hacen cosas distintas es justo lo que se quiere aquí; fundirlos reabriría la puerta a que un rol ejecute lo que no le toca. Se monta **al nivel de la página**, nunca dentro de una fila desplegada de la tabla: el contenedor de `DataTable` recorta con `overflow: hidden` y el panel quedaría cortado por el borde de la fila.
+
+```ts
+interface StudentFilePanelProps {
+  userId: string | null   // null = cerrado; un id abre y dispara la consulta
+  onClose: () => void
 }
 ```
 
@@ -767,11 +800,13 @@ Reproducción TTS con **`speechSynthesis`** del navegador (desde 2026-09-06). `s
 ### `authStore.ts`
 
 ```ts
-interface User {
+export type UserRole = 'student' | 'admin' | 'clinical_reviewer'
+
+export interface User {
   id: string
   email: string
   display_name: string | null
-  role: 'student' | 'admin'
+  role: UserRole
 }
 
 interface AuthState {
@@ -786,7 +821,9 @@ interface AuthState {
 
 Hidratación **sincrónica** desde `localStorage` durante la factory call (antes del primer render React) — crítico: sin esto, `ProtectedRoute` ve `isAuthenticated:false` por un frame en cada reload de página protegida → redirect a `/login` → `PublicRoute` rebota a `/home`. Net effect: cada reload silencioso de una página protegida acaba en `/home`.
 
-`isValidUser` valida el shape (id/email/role/display_name?) — un blob parseable pero malformado se rechaza y se limpia `localStorage` (evita estado half-logged-in que crashea al primer `user.role`).
+`isValidUser` valida el shape (id/email/role/display_name?) contra `VALID_ROLES` — un blob parseable pero malformado se rechaza y se limpia `localStorage` (evita estado half-logged-in que crashea al primer `user.role`).
+
+`UserRole` y el CHECK `chk_users_role` (migración 014) son **el mismo contrato escrito dos veces**: el backend decide qué roles existen, este archivo decide cuáles reconoce el navegador. Si se añade un rol en el backend y no aquí, el usuario con ese rol **no ve un error**: `isValidUser` da su sesión por corrupta, borra el `localStorage` y lo expulsa al landing en cada recarga, sin mensaje ni pista. Asimetría a tener presente: la validación solo corre al **hidratar**, no en `login()`, que confía en la respuesta del backend — un rol desconocido sobrevive a la sesión en memoria y se cae en la siguiente recarga (comportamiento actual, no regresión).
 
 Persistence keys: `mabel_token`, `mabel_user`. Consumido por TODOS los guards + Header/AdminHeader + UserMenu/AdminSidebar + RoleGuard.
 
@@ -877,15 +914,17 @@ interface AdminState {
 }
 ```
 
-`GET /admin/dashboard` cada 60 s mientras el polling esté activo. Refleja `safety_events_active` (fallback `safety_events_24h` para backends viejos) y `reports_pending`. Errores silenciados (preservan counts previos). `mobileNavOpen` para drawer responsive del AdminLayout. Consumido por `AdminLayout`, `AdminHeader`, `AdminSidebar`.
+`GET /admin/dashboard` cada 60 s mientras el polling esté activo. Refleja `safety_events_active` (fallback `safety_events_24h` para backends viejos) y `reports_pending`. Errores silenciados (preservan counts previos).
+
+**`fetchOnce` se bifurca por rol desde D-29**: `/admin/dashboard` es un endpoint de solo administrador, así que al revisor clínico le devolvía 403, el `catch` lo silenciaba y el contador se quedaba clavado en cero para siempre — justo la única señal que ese usuario tiene de que hay trabajo esperando. El revisor pregunta por `GET /admin/safety-events/pending-count` (`{"count": N}`) y fija `pendingReports` en 0 en vez de conservar un valor que nunca podría actualizar (no tiene módulo de reportes). El rol se lee con `useAuthStore.getState()` y no por hook: esto no es un componente, y el store de auth ya está hidratado antes del primer render. `mobileNavOpen` para drawer responsive del AdminLayout. Consumido por `AdminLayout`, `AdminHeader`, `AdminSidebar`.
 
 ## Guards (`guards/`)
 
 | Guard | Valida | Redirige a |
 |---|---|---|
 | `ProtectedRoute` | `isAuthenticated === true` | `/login` |
-| `PublicRoute` | NO autenticado | `/admin` (admin) o `/home` (student) |
-| `RoleGuard` | `user.role === role` | `/admin` si admin cae en route student (mejor UX); `/403` si student cae en route admin (security boundary) |
+| `PublicRoute` | NO autenticado | `homeForRole(user.role)` — el mismo mapa que usa `RoleGuard` |
+| `RoleGuard` | `roles.includes(user.role)` | casa del rol si **personal** cae en zona de estudiante (mejor UX); `/403` en los demás rechazos (security boundary) |
 | `ConsentGuard` | `GET /users/me/consent-status === 'ok'` | `/consent-required` |
 | `OnboardingGuard` | `hasPreferences === true` | `/onboarding` (si pathname distinto) |
 
@@ -894,17 +933,45 @@ Orden de aplicación en `App.tsx`:
 ```
 PublicRoute      → rutas /, /login, /register, /forgot-password, /reset-password/:token
 ProtectedRoute   → /consent, /consent-required, /consent/rejected, /403
-ProtectedRoute → RoleGuard("student") → ConsentGuard
+ProtectedRoute → RoleGuard(['student']) → ConsentGuard
                     → /onboarding (sin StudentLayout, full-screen)
                     → StudentLayout → OnboardingGuard
                           → /home, /settings (redirect a /home), /checkin/new,
                             /session/:id/{checkin,chat,voice,end,detail}
-ProtectedRoute → RoleGuard("admin") → AdminLayout
-                    → /admin, /admin/{users[/:id],reports,safety-events,
-                                       metrics,config,logs}
+ProtectedRoute → RoleGuard(['admin','clinical_reviewer']) → AdminLayout
+                    → /admin/safety-events
+ProtectedRoute → RoleGuard(['admin']) → AdminLayout
+                    → /admin, /admin/{users,reports,metrics,config,logs}
 ```
 
+### `RoleGuard` multi-rol (D-29, 2026-09-14)
+
+`RoleGuard` pasó de `role: UserRole` a `roles: [UserRole, ...UserRole[]]`. La tupla en vez de `UserRole[]` es deliberada: obliga a declarar al menos un rol, de modo que un `roles={[]}` por descuido —un guardia que rechaza a todo el mundo y solo se descubre navegando— **no compila**.
+
+Exporta además el mapa de «casas»:
+
+```ts
+export const ROLE_HOME: Record<UserRole, string> = {
+  admin: '/admin',
+  clinical_reviewer: '/admin/safety-events',
+  student: '/home',
+}
+export function homeForRole(role: string | null | undefined): string
+```
+
+`Record<UserRole, string>` a propósito: añadir un rol a `UserRole` sin darle casa aquí rompe la compilación, que es cuando conviene enterarse. El revisor clínico no tiene panel de resumen — **su casa es la cola de crisis**; no hay nada que resumirle antes de atender. `homeForRole` cae a `'/'` ante un rol que el backend conozca y este build no (sin ese fallback saldría `<Navigate to={undefined}>`, que revienta el router), y lo consumen también `PublicRoute` y `Login` para que el aterrizaje post-login salga del mismo sitio que la redirección del guardia: con el ternario anterior (`role === 'admin' ? '/admin' : '/home'`) el revisor caía en zona de estudiante y el guardia lo rebotaba acto seguido — un parpadeo justo después de teclear la contraseña.
+
+Política de rechazo, en tres casos y la diferencia importa:
+
+| Quién | Dónde cae | Resultado |
+|---|---|---|
+| Personal (`admin` o `clinical_reviewer`) | ruta de estudiante | a **su** casa — ha llegado por un enlace viejo o un marcador, y un `/403` sería un callejón sin salida que no protege nada que no proteja ya el backend |
+| Estudiante | zona de personal | `/403` **siempre** — es una frontera de seguridad y debe ser ruidosa; un redirect silencioso a `/home` haría un intento de acceso indebido indistinguible de un clic mal dado |
+| `clinical_reviewer` | `/admin/config`, `/admin/logs`, cualquier ruta de solo admin | `/403` también — es personal, pero no es un enlace obsoleto: es la puerta de un módulo que la decisión del PO le niega. Mandarlo a su cola disimularía el límite; verlo nombrado le enseña dónde está |
+
 `ConsentGuard` y `OnboardingGuard` propagan el `parentContext` del Outlet con `<Outlet context={parentContext} />` — sin esto las pages que consumen `useOutletContext<StudentOutletContext>()` (e.g. `CheckinContextPopover` → `openSettings`) verían `undefined`.
+
+Los dos bloques de `/admin/*` tienen **a propósito la misma profundidad y los mismos componentes** (`ProtectedRoute → RoleGuard → AdminLayout`). React reconcilia el árbol por posición y tipo —react-router no pone `key` en las rutas renderizadas—, así que al saltar de un bloque al otro solo cambia la página de dentro: `AdminLayout` conserva su instancia y no reinicia el polling del contador ni el estado del cajón móvil. Si alguien anida un bloque un nivel más hondo que el otro, eso se rompe y el síntoma es un parpadeo del panel al navegar.
 
 ## Utils (`utils/`)
 
@@ -940,6 +1007,13 @@ Coerciona Axios errors a string. Maneja FastAPI 422 `detail: Array<{type,loc,msg
 
 ### `constants/checkin.ts`
 Catálogos compartidos del check-in (no es en `utils/`, ver path real). Exporta `FOCUS_OPTIONS`, `FOCUS_LABEL_MAP`, `FOCUS_COLOR_MAP`, `MOOD_LEVELS` (5 niveles caritas → escala 0-10), `SLEEP_QUALITY_LEVELS` (4 niveles categóricos), `STRESS_LEVELS`, `LONELINESS_LEVELS`, `ENERGY_LEVELS` (3 escalas 1–4). Helpers: `moodLevelFromValue(v)` (mapea 0-10 al MoodLevel más cercano), `normalizeFocus(raw)` (string legacy o array → string[]).
+
+### `constants/roles.ts`
+Vocabulario de roles del panel — **una sola fuente** (nuevo el 2026-09-14, D-29). Exporta `ROLE_LABEL` (etiqueta completa: `Estudiante` · `Administración` · `Revisión clínica` · `Sistema`), `ROLE_LABEL_COMPACT` (variante corta para el pie del menú lateral y las píldoras de tabla densa, donde «ADMINISTRACIÓN · V1.0 MVP» no cabe en una línea), `STAFF_ROLES` / `isStaffRole(role)`, y los helpers `formatRole` / `formatRoleCompact`.
+
+Por qué existe: al nacer `clinical_reviewer` aparecieron cuatro mapas de etiquetas casi iguales en cuatro archivos, y ya diferían entre sí — «Admin» en el menú lateral y en la bitácora, «Administración» en la ficha de usuario. La misma cuenta se llamaba de dos formas en dos pantallas contiguas. Vive en `constants/` y no en `components/admin/` porque `guards/` también necesita saber qué es una cuenta de personal, y un guardia de rutas no debe importar de un modal.
+
+Dos criterios heredados de `consentLabels.ts`: un rol **desconocido** se muestra en crudo en lugar de disfrazarse de «Estudiante» (mejor un identificador raro en pantalla que una etiqueta bonita que miente sobre el privilegio de una cuenta), e `ROLE_LABEL` incluye `system`, que **no** es un valor de `users.role` sino de `audit_logs.actor_role`, para que la bitácora no necesite su propio mapa. `STAFF_ROLES` debe coincidir con `_STAFF_ROLES` en `backend/app/services/admin/users_service.py`: son el mismo contrato escrito dos veces y, si divergen, el panel ofrece un botón que el servidor rechaza.
 
 ### `types/studentOutlet.ts`
 ```ts
@@ -1020,6 +1094,8 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
 ```
 
 ## Cambios recientes notables (post-2026-03-01)
+
+- **Rol de revisión clínica (D-29, 2026-09-14)**: `constants/roles.ts` como única fuente del vocabulario de roles; `RoleGuard` acepta varios roles y exporta `ROLE_HOME`/`homeForRole` (que ahora usan también `PublicRoute` y `Login`); `App.tsx` parte `/admin/*` en dos bloques hermanos (compartido con el revisor vs. solo admin); el menú lateral se filtra por rol y esconde los grupos vacíos; `adminStore.fetchOnce` se bifurca a `/admin/safety-events/pending-count`; nuevos `ChangeRoleModal` y `StudentFilePanel`; `AdminHeader` muestra el rol real en vez del literal «Admin».
 
 - **Rediseño del chat «cuaderno de bienestar» (D-25, 2026-09-07)**: `MabelPortrait` sustituye al escudo en el hilo; agrupación de mensajes; acciones visibles en táctil; streaming con Markdown progresivo; «Ir al final»; estado «Finalizada»; header con una sola píldora de estado (`LlmStatusChip` + `sessionEnded`); composer con clases (`Composer.css`), dictado en vivo y solo iconos en móvil; panel del avatar desmontado en móvil; `SosPanel` único en el layout (`openCrisis`/`openCrisisAuto`); `OfflineBanner` abajo. Estilos del hilo en `Chat.css`. Fuentes Nunito + Fraunces por `<link>`; rampa `--ink` cálida; keyframes bajo `prefers-reduced-motion`.
 

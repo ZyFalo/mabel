@@ -131,21 +131,29 @@ async def get_research_eligible_user_ids(db: AsyncSession) -> list[uuid.UUID]:
     )
 
     # Defensive role guard: even if a row in `consents` accidentally
-    # belongs to an admin (e.g. a historic registration when an admin
-    # went through the normal student flow, or a future SQL edit), we
-    # exclude them from research datasets. Admins are NEVER part of the
-    # study cohort by definition — they're operators of the system, not
-    # participants. Without this JOIN+filter, an admin who at some point
-    # had a non-revoked `uso_mejora_anon` row would leak into thesis
-    # aggregations. Belt-and-suspenders on top of the operational rule
-    # that admins shouldn't have consent rows in the first place.
+    # belongs to staff (e.g. a historic registration through the normal
+    # student flow, or a future SQL edit), we keep them out of research
+    # datasets. Operators of the system are NEVER part of the study
+    # cohort by definition. Belt-and-suspenders on top of the operational
+    # rule that staff shouldn't have consent rows in the first place.
+    #
+    # Why an inclusion list (`role == "student"`) and not an exclusion
+    # one: this was `role != "admin"`, which was only correct while
+    # `admin` was the ONLY non-student role. Migration 014 broke that
+    # premise — a student account promoted to `clinical_reviewer` keeps
+    # its consent rows, is no longer `"admin"`, and would have sailed
+    # through the exclusion filter straight into the thesis aggregations
+    # as if it were a participant. Asserting what we actually require
+    # (the participant IS a student) cannot be outgrown the same way:
+    # every role created from here on is excluded by default, and
+    # admitting one becomes a deliberate edit instead of a forgotten one.
     stmt = (
         select(latest_consent_sq.c.user_id)
         .join(User, User.id == latest_consent_sq.c.user_id)
         .where(
             latest_consent_sq.c.rn == 1,
             latest_consent_sq.c.scope == RESEARCH_SCOPE,
-            User.role != "admin",
+            User.role == "student",
         )
     )
     result = await db.execute(stmt)

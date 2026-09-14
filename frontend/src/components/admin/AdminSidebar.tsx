@@ -8,11 +8,14 @@ import {
   Settings,
   ScrollText,
   LogOut,
+  Stethoscope,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAdminStore } from '../../stores/adminStore'
 import { useAuthStore } from '../../stores/authStore'
+import type { UserRole } from '../../stores/authStore'
 import Scrollable from '../ui/Scrollable'
+import { ROLE_LABEL, ROLE_LABEL_COMPACT } from '../../constants/roles'
 
 interface NavItem {
   to: string
@@ -20,7 +23,16 @@ interface NavItem {
   icon: LucideIcon
   end?: boolean
   badge?: 'reports' | 'safety'
+  /**
+   * Quién ve este elemento. Por omisión, solo el administrador: si
+   * mañana se añade un módulo y nadie piensa en el revisor clínico, el
+   * fallo seguro es que NO le aparezca, no que le aparezca una sección
+   * que el backend le va a negar con un 403.
+   */
+  roles?: readonly UserRole[]
 }
+
+const ADMIN_ONLY: readonly UserRole[] = ['admin']
 
 interface NavGroup {
   id: string
@@ -34,7 +46,18 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Operación',
     items: [
       { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
-      { to: '/admin/safety-events', label: 'Safety events', icon: ShieldAlert, badge: 'safety' },
+      {
+        to: '/admin/safety-events',
+        // En español y completo: para el revisor clínico esta es su
+        // navegación ENTERA. «Safety events» le pediría traducir una
+        // etiqueta técnica para encontrar lo único que puede hacer.
+        // Los demás elementos se quedan como están: renombrarlos es
+        // trabajo de la fase 4, no de aquí.
+        label: 'Eventos de seguridad',
+        icon: ShieldAlert,
+        badge: 'safety',
+        roles: ['admin', 'clinical_reviewer'],
+      },
       { to: '/admin/reports', label: 'Reportes', icon: Flag, badge: 'reports' },
     ],
   },
@@ -73,11 +96,37 @@ function getInitials(name?: string | null, email?: string | null): string {
   return (parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'A').slice(0, 2)
 }
 
+/**
+ * Cómo se nombra cada rol en la píldora de perfil del pie. Antes decía
+ * «Admin» a secas y estaba escrito a mano, así que a un psicólogo le
+ * habría dicho que es administrador. `student` no llega nunca hasta
+ * aquí (el RoleGuard no deja entrar a `/admin/*`), pero el Record es
+ * exhaustivo para que añadir un rol obligue a decidir cómo se llama.
+ */
+
 export default function AdminSidebar() {
   const navigate = useNavigate()
   const pendingReports = useAdminStore((s) => s.pendingReports)
   const activeSafetyEvents = useAdminStore((s) => s.activeSafetyEvents)
   const { user, logout } = useAuthStore()
+
+  // Sin usuario no se renderiza este sidebar (RoleGuard va antes), pero
+  // el fallback existe para no arrastrar `undefined` por los Record.
+  const role: UserRole = user?.role ?? 'student'
+  const isClinicalReviewer = role === 'clinical_reviewer'
+
+  // Navegación según el rol. Los grupos que se quedan sin elementos
+  // desaparecen enteros: un encabezado «Datos» o «Sistema» sin nada
+  // debajo se lee como un panel roto al que le faltan secciones.
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => (item.roles ?? ADMIN_ONLY).includes(role)),
+  })).filter((group) => group.items.length > 0)
+
+  // Los encabezados de grupo solo tienen sentido si hay más de un grupo
+  // que separar. Al revisor clínico le queda un único elemento, y
+  // coronarlo con «Operación» sería etiquetar una lista de uno.
+  const showGroupHeadings = visibleGroups.length > 1
 
   function getBadgeCount(item: NavItem): number {
     if (item.badge === 'reports') return pendingReports
@@ -133,6 +182,34 @@ export default function AdminSidebar() {
         >
           Mabel IA
         </p>
+
+        {/* Indicación de rol para el revisor clínico. Sin esto, un
+            psicólogo ve un «Panel administrativo» con un solo enlace y
+            la lectura natural es que algo se rompió o que le faltan
+            permisos por error. Nombrar la vista la convierte en lo que
+            es: acotada a propósito. Al administrador no se le pone —
+            para él el panel completo ya es la norma y la píldora sería
+            ruido. */}
+        {isClinicalReviewer && (
+          <span
+            className="inline-flex items-center"
+            style={{
+              gap: 5,
+              marginTop: 8,
+              padding: '3px 8px',
+              borderRadius: 999,
+              background: 'var(--ink-800)',
+              border: '1px solid var(--ink-700)',
+              color: 'var(--ink-200)',
+              fontSize: 10.5,
+              fontWeight: 600,
+              lineHeight: 1.4,
+            }}
+          >
+            <Stethoscope size={11} style={{ flexShrink: 0 }} aria-hidden />
+            {ROLE_LABEL.clinical_reviewer}
+          </span>
+        )}
       </div>
 
       {/* Nav groups */}
@@ -142,21 +219,23 @@ export default function AdminSidebar() {
         wrapperStyle={{ flex: 1 }}
         style={{ padding: '12px 10px' }}
       >
-        {NAV_GROUPS.map((group, gIdx) => (
+        {visibleGroups.map((group, gIdx) => (
           <div key={group.id} style={{ marginTop: gIdx === 0 ? 0 : 16 }}>
-            <p
-              style={{
-                color: 'var(--ink-400)',
-                fontSize: 10,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.16em',
-                padding: '6px 10px 8px',
-                margin: 0,
-              }}
-            >
-              {group.label}
-            </p>
+            {showGroupHeadings && (
+              <p
+                style={{
+                  color: 'var(--ink-400)',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.16em',
+                  padding: '6px 10px 8px',
+                  margin: 0,
+                }}
+              >
+                {group.label}
+              </p>
+            )}
             <ul className="flex flex-col" style={{ gap: 2 }}>
               {group.items.map((item) => {
                 const Icon = item.icon
@@ -197,7 +276,15 @@ export default function AdminSidebar() {
                           }}
                         >
                           <Icon size={16} style={{ flexShrink: 0 }} />
-                          <span className="flex-1 truncate">{item.label}</span>
+                          {/* `title` porque las etiquetas en español son
+                              más largas que las inglesas y, con la
+                              píldora de pendientes al lado, «Eventos de
+                              seguridad» roza el ancho de 220px: si el
+                              navegador la recorta, al menos se puede
+                              leer entera al pasar el ratón. */}
+                          <span className="flex-1 truncate" title={item.label}>
+                            {item.label}
+                          </span>
                           {badgeCount > 0 && (
                             <span
                               aria-label={`${badgeCount} pendientes`}
@@ -289,7 +376,12 @@ export default function AdminSidebar() {
                   fontWeight: 600,
                 }}
               >
-                Admin · v1.0 MVP
+                {/* «Revisión clínica · v1.0 MVP» no entra en una línea
+                    a 10px con mayúsculas y letterspacing, y partirlo en
+                    dos afea la píldora. De los dos datos, la versión es
+                    trivia de desarrollo y el rol no: quien sobra es la
+                    versión. */}
+                {isClinicalReviewer ? ROLE_LABEL[role] : `${ROLE_LABEL_COMPACT[role]} · v1.0 MVP`}
               </p>
             </div>
           </div>

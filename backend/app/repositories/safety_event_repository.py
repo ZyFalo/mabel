@@ -1,11 +1,38 @@
 import uuid
 from datetime import UTC, date, datetime, time
 
-from sqlalchemy import Integer, cast, func, select
+from sqlalchemy import Integer, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.models.safety_event import SafetyEvent
+from app.models.user import User
+
+# `payload` es JSONB libre: ninguna restricción obliga a que
+# `payload->>'severity'` sea numérico, y basta UNA fila con basura ahí para
+# que un `CAST(... AS INTEGER)` desnudo reviente la consulta entera con
+# "invalid input syntax for type integer". En el WHERE el riesgo ya existía
+# (solo se evaluaba sobre las filas candidatas); al llevar la severidad al
+# ORDER BY el cast pasa a aplicarse a TODAS las filas del filtro, así que la
+# expresión tiene que defenderse sola: solo casteamos lo que el regex POSIX
+# `^\d+$` confirma como entero, y todo lo demás vale NULL.
+_SEVERITY_TEXT = SafetyEvent.payload["severity"].astext
+_SEVERITY_EXPR = case(
+    # `is_comparison=True` tipa el operador `~` como booleano; sin eso el
+    # operando derecho queda con NullType y SQLAlchemy no puede coercionar el
+    # bind param (con asyncpg el SQL sale como `... ~ $n::VARCHAR`).
+    (_SEVERITY_TEXT.op("~", is_comparison=True)(r"^\d+$"), cast(_SEVERITY_TEXT, Integer)),
+    else_=None,
+)
+
+# Prioridad de triaje por estado: lo no atendido primero. No se deriva del
+# texto del estado porque el orden alfabético (active < resolved < reviewed)
+# no tiene nada que ver con la urgencia clínica.
+_TRIAGE_STATUS_RANK = case(
+    (SafetyEvent.status == "active", 0),
+    (SafetyEvent.status == "reviewed", 1),
+    else_=2,
+)
 
 
 class SafetyEventRepository:
@@ -44,9 +71,17 @@ class SafetyEventRepository:
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[SafetyEvent], int]:
-        """Return (items, total_count) ordered by created_at DESC.
+        """Return (items, total_count) ordered as a triage queue.
 
-        `severity` is extracted from `payload->>'severity'` (cast to int).
+        Order (2026-09-14, fase 3): estado pendiente primero, luego severidad
+        descendente, luego fecha descendente, luego id descendente. Hasta
+        ahora era solo `created_at DESC`, que es un registro cronológico y no
+        una cola de atención: una severidad 5 sin revisar de ayer quedaba por
+        debajo de una severidad 1 ya resuelta de hoy, justo al revés de lo que
+        necesita quien hace triaje clínico.
+
+        `severity` se extrae de `payload->>'severity'` con `_SEVERITY_EXPR`
+        (cast defendido, ver el comentario del módulo).
         """
         page = max(1, page)
         page_size = max(1, min(page_size, 100))
@@ -61,9 +96,8 @@ class SafetyEventRepository:
             stmt = stmt.where(SafetyEvent.status == status)
             count_stmt = count_stmt.where(SafetyEvent.status == status)
         if severity is not None:
-            sev_expr = cast(SafetyEvent.payload["severity"].astext, Integer)
-            stmt = stmt.where(sev_expr == severity)
-            count_stmt = count_stmt.where(sev_expr == severity)
+            stmt = stmt.where(_SEVERITY_EXPR == severity)
+            count_stmt = count_stmt.where(_SEVERITY_EXPR == severity)
         if from_date is not None:
             from_dt = datetime.combine(from_date, time.min, tzinfo=UTC)
             stmt = stmt.where(SafetyEvent.created_at >= from_dt)
@@ -73,7 +107,28 @@ class SafetyEventRepository:
             stmt = stmt.where(SafetyEvent.created_at <= to_dt)
             count_stmt = count_stmt.where(SafetyEvent.created_at <= to_dt)
 
-        stmt = stmt.order_by(SafetyEvent.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        stmt = (
+            stmt.order_by(
+                # 1) Lo pendiente arriba: active -> reviewed -> resolved.
+                _TRIAGE_STATUS_RANK.asc(),
+                # 2) Dentro de cada estado, lo más grave primero. NULLS LAST
+                #    explícito porque en PostgreSQL DESC implica NULLS FIRST,
+                #    y un evento sin severidad legible encabezaría la cola.
+                _SEVERITY_EXPR.desc().nulls_last(),
+                # 3) A igual gravedad, lo más reciente primero.
+                SafetyEvent.created_at.desc(),
+                # 4) Desempate por id. NO es decorativo: los tres criterios
+                #    anteriores empatan con facilidad (dos eventos del mismo
+                #    mensaje comparten estado, severidad y timestamp al
+                #    microsegundo), y sin un orden TOTAL el planificador puede
+                #    devolver esas filas en distinto orden en cada página, así
+                #    que la misma fila sale dos veces o no sale nunca al
+                #    paginar con OFFSET/LIMIT.
+                SafetyEvent.id.desc(),
+            )
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
 
         items_result = await self.db.execute(stmt)
         items = list(items_result.scalars().all())
@@ -83,15 +138,53 @@ class SafetyEventRepository:
 
         return items, total
 
+    async def count_by_status(self, status: str) -> int:
+        """Count safety events in one status, with no other filter.
+
+        Alimenta el contador de pendientes del menú lateral. Va aparte de
+        `list_with_filters` porque ese devuelve además las filas de una
+        página, y aquí solo hace falta el entero.
+        """
+        result = await self.db.execute(
+            select(func.count()).select_from(SafetyEvent).where(SafetyEvent.status == status)
+        )
+        return int(result.scalar_one())
+
+    async def get_students_for(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, User]:
+        """Resolve the student accounts behind a batch of safety events.
+
+        Va aparte y NO dentro de `list_with_filters` a propósito: ese método
+        lo usan también el chat y los reportes, y cargarle un JOIN a `users`
+        que casi nunca se necesita sería pagar identidad en todas las
+        llamadas para el único caso que la usa (el revisor clínico).
+
+        Devuelve solo las cuentas que existen. El MVP borra cuentas con
+        DELETE real (D-14) y `safety_events.user_id` es ON DELETE SET NULL,
+        así que hay dos formas de quedarse sin identidad — `user_id IS NULL`
+        y un `user_id` que ya no resuelve — y para quien revisa significan lo
+        mismo: la cuenta ya no está. Quien llama traduce ambas a
+        `SafetyEventStudent(status="deleted")`.
+        """
+        if not user_ids:
+            return {}
+        result = await self.db.execute(select(User).where(User.id.in_(user_ids)))
+        return {u.id: u for u in result.scalars().all()}
+
     async def update_status(
         self,
         event_id: uuid.UUID,
         new_status: str,
         notes: str | None = None,
+        actor_id: uuid.UUID | None = None,
+        actor_role: str | None = None,
     ) -> SafetyEvent | None:
         """Update safety event status. Does NOT commit (D-12).
 
-        Appends `notes` to `payload.admin_notes` (creates key if missing).
+        Appends `notes` to `payload.admin_notes` (creates key if missing),
+        together with who wrote it. Desde que existe el rol de revisor
+        clínico el historial tiene que decir si una nota la escribió el
+        administrador técnico o bienestar: son dos lecturas distintas de la
+        misma frase.
         """
         event = await self.get_by_id(event_id)
         if event is None:
@@ -102,7 +195,15 @@ class SafetyEventRepository:
         if notes:
             now = datetime.now(UTC)
             stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-            entry = {"at": stamp, "status": new_status, "note": notes}
+            # La clave sigue siendo `note` en singular: es la que ya está
+            # escrita en los datos de producción y renombrarla dejaría el
+            # historial existente invisible. Quien lee tolera ambas.
+            entry: dict = {"at": stamp, "status": new_status, "note": notes}
+            if actor_role is not None:
+                entry["by_role"] = actor_role
+            if actor_id is not None:
+                # str() porque JSONB no serializa UUID.
+                entry["by_id"] = str(actor_id)
             payload = dict(event.payload) if event.payload else {}
             existing_notes = payload.get("admin_notes")
             if isinstance(existing_notes, list):

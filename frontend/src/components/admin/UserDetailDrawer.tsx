@@ -3,6 +3,8 @@ import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
 import BulkActionModal from './BulkActionModal'
+import ChangeRoleModal from './ChangeRoleModal'
+import { formatRole, isStaffRole } from '../../constants/roles'
 import DisableUserModal from './DisableUserModal'
 import EnableUserModal from './EnableUserModal'
 import { formatConsentScope, formatConsentStatus, hasNoConsent } from './consentLabels'
@@ -22,7 +24,13 @@ import { formatConsentScope, formatConsentStatus, hasNoConsent } from './consent
  * paso posible —eliminar— vive en esta misma vista.
  */
 
-interface RawUserDetail {
+/**
+ * Ficha que devuelve `GET /admin/users/:id` — y también la respuesta de
+ * `PATCH /admin/users/:id/role`, que la reutiliza. Se exporta para que
+ * `ChangeRoleModal` tipe lo que entrega sin una segunda definición de lo
+ * que es la ficha de un usuario.
+ */
+export interface RawUserDetail {
   id: string
   email_masked: string
   display_name: string | null
@@ -109,7 +117,8 @@ export default function UserDetailDrawer({
   // usuario: ya trae la verja de escribir "CONFIRMAR" y el resumen de
   // impacto, así que el admin recorre el mismo camino que en lote.
   const [deleteOpen, setDeleteOpen] = useState(false)
-  const modalOpen = disableOpen || enableOpen || deleteOpen
+  const [roleOpen, setRoleOpen] = useState(false)
+  const modalOpen = disableOpen || enableOpen || deleteOpen || roleOpen
 
   // Cierre con ESC. Se escucha en window porque el panel es una capa
   // flotante, no un formulario con foco: exigir un click previo para
@@ -170,15 +179,40 @@ export default function UserDetailDrawer({
   const showSkeleton = loading && !detail
 
   const isDisabled = !!detail?.disabled_at
-  // Las cuentas administrativas quedan fuera del ciclo de vida: es lo que
-  // impide que un admin se bloquee a sí mismo. El backend lo exige también
-  // (403 al deshabilitar un admin); aquí ni siquiera se ofrecen los botones.
+  // Las cuentas de personal —administración y revisión clínica— quedan
+  // fuera del ciclo de vida. En el caso del admin es lo que impide que se
+  // bloquee a sí mismo; en el del revisor clínico, que una cuenta de
+  // bienestar de la universidad se trate como si fuera una estudiante del
+  // piloto. La salida para un revisor que se va es retirarle el rol, no
+  // borrarle la cuenta: así se conserva la trazabilidad de lo que atendió.
   const isAdminAccount = detail?.role === 'admin'
-  const canManageLifecycle = !!detail && !isAdminAccount
+  const isStaffAccount = isStaffRole(detail?.role)
+  const canDisableOrDelete = !!detail && !isStaffAccount
+  // Reactivar sí se ofrece sobre un revisor clínico deshabilitado —el
+  // backend no lo impide— porque si no la cuenta quedaría en un callejón
+  // sin salida: protegida contra deshabilitar/eliminar, sin botón para
+  // volver a activarla y sin poder cambiarle el rol mientras siga inactiva.
+  const canEnable = !!detail && isDisabled && !isAdminAccount
+
+  // El rol solo se reparte entre estudiante y revisión clínica; cualquier
+  // otro valor (backend nuevo, frontend viejo) se queda fuera en vez de
+  // ofrecer un cambio que no sabemos leer.
+  const isRoleChangeable = detail?.role === 'student' || detail?.role === 'clinical_reviewer'
+  // Y solo sobre una cuenta activa: el backend responde 409 USER_DISABLED
+  // si no lo está, así que no se ofrece un botón que va a fallar seguro.
+  const canChangeRole = isRoleChangeable && !isDisabled
 
   function handleChanged() {
     onUserChanged?.()
     reload()
+  }
+
+  // El endpoint de rol devuelve la ficha ya actualizada: se pinta tal cual
+  // en vez de volver a pedirla. Un GET extra escribiría otra fila
+  // `view_user` en la bitácora por una consulta que nadie hizo.
+  function handleRoleChanged(updated: RawUserDetail) {
+    setData(updated)
+    onUserChanged?.()
   }
 
   if (!userId) return null
@@ -194,7 +228,11 @@ export default function UserDetailDrawer({
           inset: 0,
           background: 'rgba(26, 17, 16, 0.35)',
           zIndex: 50,
-          animation: 'fade-in var(--dur-fast) var(--ease-out)',
+          // `fadeIn`, no `fade-in`: lo segundo es una CLASE de utilidad
+          // (`.fade-in`), no un fotograma. CSS ignora en silencio una
+          // `animation` cuyo nombre no resuelve, así que este fondo llevaba
+          // desde su creación apareciendo de golpe sin que nadie lo notara.
+          animation: 'fadeIn var(--dur-fast) var(--ease-out)',
         }}
       />
       {/* Panel fijo a la derecha. */}
@@ -314,7 +352,7 @@ export default function UserDetailDrawer({
             <div className="flex flex-col gap-4">
               <Section title="Identidad">
                 <Row label="Email" value={detail.email_masked} mono />
-                <Row label="Rol" value={detail.role} />
+                <Row label="Rol" value={formatRole(detail.role)} />
                 <Row label="ID" value={detail.id.slice(0, 8) + '…'} mono />
                 <Row label="Registrado" value={formatDate(detail.created_at)} />
               </Section>
@@ -345,7 +383,7 @@ export default function UserDetailDrawer({
                   key={detail.id}
                   userId={detail.id}
                   currentCohort={detail.cohort}
-                  isAdminAccount={isAdminAccount}
+                  isStaffAccount={isStaffAccount}
                   onSaved={handleChanged}
                 />
               </Section>
@@ -419,38 +457,68 @@ export default function UserDetailDrawer({
             gap: 8,
           }}
         >
+          {/* Cada hueco del pie se explica en vez de dejarse mudo. Aquí hay
+              dos cuentas de personal distintas y la nota no las confunde:
+              la administrativa no se toca desde el panel; la de revisión
+              clínica sí tiene salida, retirarle el rol. */}
           {detail && isAdminAccount && (
             <p style={FOOTER_NOTE_STYLE}>
-              Las cuentas administrativas no se pueden deshabilitar ni eliminar.
+              Las cuentas administrativas no se pueden deshabilitar, eliminar ni cambiar de rol
+              desde el panel.
+            </p>
+          )}
+          {detail && isStaffAccount && !isAdminAccount && (
+            <p style={FOOTER_NOTE_STYLE}>
+              Las cuentas de revisión clínica no se deshabilitan ni se eliminan desde aquí: son
+              personal de la universidad, no estudiantes del piloto. Si la persona deja de revisar,
+              retírale el rol — la cuenta vuelve a ser de estudiante y se conserva el registro de lo
+              que atendió.
             </p>
           )}
           {/* La verja de dos pasos se explica en vez de dejar un hueco: el
               botón de eliminar no está porque la cuenta sigue activa. */}
-          {canManageLifecycle && !isDisabled && (
+          {canDisableOrDelete && !isDisabled && (
             <p style={FOOTER_NOTE_STYLE}>
               Para eliminar una cuenta hay que deshabilitarla primero.
             </p>
+          )}
+          {/* Mismo criterio para el rol: el botón desaparece en una cuenta
+              deshabilitada porque el backend la rechaza (409). */}
+          {isRoleChangeable && isDisabled && (
+            <p style={FOOTER_NOTE_STYLE}>Para cambiar el rol, la cuenta tiene que estar activa.</p>
           )}
 
           <ActionButton tone="ghost" onClick={onClose}>
             Cerrar
           </ActionButton>
 
-          {canManageLifecycle && !isDisabled && (
+          {detail && canChangeRole && (
+            <ActionButton
+              tone={detail.role === 'clinical_reviewer' ? 'danger-outline' : 'brand'}
+              onClick={() => setRoleOpen(true)}
+            >
+              {detail.role === 'clinical_reviewer'
+                ? 'Retirar revisión clínica'
+                : 'Conceder revisión clínica'}
+            </ActionButton>
+          )}
+
+          {canDisableOrDelete && !isDisabled && (
             <ActionButton tone="danger" onClick={() => setDisableOpen(true)}>
               Deshabilitar cuenta
             </ActionButton>
           )}
 
-          {canManageLifecycle && isDisabled && (
-            <>
-              <ActionButton tone="danger-outline" onClick={() => setDeleteOpen(true)}>
-                Eliminar permanentemente
-              </ActionButton>
-              <ActionButton tone="success" onClick={() => setEnableOpen(true)}>
-                Reactivar cuenta
-              </ActionButton>
-            </>
+          {canDisableOrDelete && isDisabled && (
+            <ActionButton tone="danger-outline" onClick={() => setDeleteOpen(true)}>
+              Eliminar permanentemente
+            </ActionButton>
+          )}
+
+          {canEnable && (
+            <ActionButton tone="success" onClick={() => setEnableOpen(true)}>
+              Reactivar cuenta
+            </ActionButton>
           )}
         </footer>
       </aside>
@@ -471,6 +539,16 @@ export default function UserDetailDrawer({
             // posible (eliminar) aparece aquí mismo.
             onDisabled={handleChanged}
           />
+          {roleOpen && (
+            <ChangeRoleModal
+              open={roleOpen}
+              userId={detail.id}
+              userLabel={detail.display_name?.trim() || detail.email_masked}
+              currentRole={detail.role}
+              onClose={() => setRoleOpen(false)}
+              onChanged={handleRoleChanged}
+            />
+          )}
           {enableOpen && (
             <EnableUserModal
               open={enableOpen}
@@ -533,12 +611,12 @@ const FOOTER_NOTE_STYLE: React.CSSProperties = {
 function CohortField({
   userId,
   currentCohort,
-  isAdminAccount,
+  isStaffAccount,
   onSaved,
 }: {
   userId: string
   currentCohort: string | null
-  isAdminAccount: boolean
+  isStaffAccount: boolean
   onSaved: () => void
 }) {
   const addToast = useToastStore((s) => s.addToast)
@@ -570,9 +648,10 @@ function CohortField({
 
   return (
     <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {isAdminAccount && (
+      {isStaffAccount && (
         <p style={{ margin: 0, fontSize: 11, color: 'var(--warn-700)' }}>
-          Los administradores normalmente no requieren cohorte asignada.
+          Las cuentas de personal de la universidad normalmente no requieren cohorte asignada: la
+          cohorte agrupa a los estudiantes del estudio.
         </p>
       )}
       <input

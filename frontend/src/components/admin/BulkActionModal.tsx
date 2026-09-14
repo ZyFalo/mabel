@@ -2,19 +2,25 @@ import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Trash2, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import Scrollable from '../ui/Scrollable'
+import { formatRole, isStaffRole } from '../../constants/roles'
 
 /**
  * BulkActionModal — confirms a multi-user lifecycle action.
  *
  * Drives three operations from the /admin/users bulk-action bar:
  *
- *   - disable: requires a reason (audited per-target). Skips admins and
- *     users already disabled.
- *   - enable:  reverses a previous disable. Skips admins and users already
- *     active.
+ *   - disable: requires a reason (audited per-target). Skips staff accounts
+ *     and users already disabled.
+ *   - enable:  reverses a previous disable. Skips staff accounts and users
+ *     already active.
  *   - delete:  permanently removes a user (hard DELETE with cascade). ONLY
  *     applies to disabled users; active users are reported back as
  *     `skipped_must_disable_first`. Requires typing "CONFIRMAR" verbatim.
+ *
+ * "Staff" means admin *and* clinical_reviewer: the reviewer is university
+ * wellbeing personnel, not a pilot student, and disabling or deleting one
+ * in a batch would take out the only role that can see who is behind a
+ * risk alert. The way out for a reviewer who leaves is revoking the role.
  *
  * The component computes a split preview client-side (eliminables vs.
  * skipped) so the admin sees, before submitting, how many of the selected
@@ -130,14 +136,19 @@ export default function BulkActionModal({
   // Client-side split so the admin sees the impact before submitting. The
   // backend recomputes everything authoritatively; this is purely UX.
   const split = useMemo(() => {
-    const admins: BulkActionUser[] = []
+    // Las cuentas de personal se agrupan POR ROL, no en un montón único:
+    // se omiten por motivos distintos y el de revisión clínica tiene una
+    // salida que el admin necesita conocer (retirarle el rol).
+    const staffByRole = new Map<string, BulkActionUser[]>()
     const eligible: BulkActionUser[] = []
     const alreadyState: BulkActionUser[] = []
     const mustDisableFirst: BulkActionUser[] = []
 
     for (const u of selected) {
-      if (u.role === 'admin') {
-        admins.push(u)
+      if (isStaffRole(u.role)) {
+        const bucket = staffByRole.get(u.role)
+        if (bucket) bucket.push(u)
+        else staffByRole.set(u.role, [u])
         continue
       }
       const isDisabled = u.disabled_at !== null
@@ -153,7 +164,7 @@ export default function BulkActionModal({
         else mustDisableFirst.push(u)
       }
     }
-    return { admins, eligible, alreadyState, mustDisableFirst }
+    return { staffByRole, eligible, alreadyState, mustDisableFirst }
   }, [selected, action])
 
   if (!open) return null
@@ -391,11 +402,22 @@ export default function BulkActionModal({
                   deshabilítalas (se omiten)
                 </li>
               )}
-              {split.admins.length > 0 && (
-                <li style={{ color: 'var(--ink-500)' }}>
-                  <strong>{split.admins.length}</strong> administrador(es): se omiten por protección
-                </li>
-              )}
+              {/* Una línea por rol de personal, diciendo por qué se omite
+                  cada grupo. «N cuentas se omitirán» a secas dejaba al
+                  admin adivinando cuáles y por qué. */}
+              {[...split.staffByRole.entries()].map(([role, users]) => {
+                const one = users.length === 1
+                return (
+                  <li key={role} style={{ color: 'var(--ink-500)' }}>
+                    <strong>{users.length}</strong> {one ? 'cuenta' : 'cuentas'} de{' '}
+                    {formatRole(role).toLowerCase()}: {one ? 'se omite' : 'se omiten'} por
+                    protección
+                    {role === 'clinical_reviewer'
+                      ? ' — para dar de baja a quien revisa hay que retirarle antes el rol desde su ficha'
+                      : ''}
+                  </li>
+                )
+              })}
             </ul>
           </div>
 

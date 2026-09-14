@@ -7,6 +7,11 @@ Privacy/audit rules:
 - `messages.content` is NEVER serialized in admin responses (D-03)
 - `view_user` and `disable_user` actions write an `audit_logs` row inside
   the same transaction as the action (D-12).
+- Fase 3 (2026-09-14): `get_user_detail` añade el correo SIN enmascarar
+  cuando quien consulta es `clinical_reviewer`. Es la única excepción a
+  D-04 y existe por una razón concreta: ese rol atiende a estudiantes en
+  riesgo y con `a***@dominio` no puede escribirle a nadie. El
+  administrador técnico sigue viendo solo la máscara.
 """
 
 from __future__ import annotations
@@ -28,6 +33,21 @@ from app.models.session import Session as SessionModel
 from app.models.user import User
 from app.schemas.admin import UserAdminDetail, UserAdminListItem
 from app.services.audit_service import audit_log_action
+
+# Cuentas de personal: no son participantes del estudio y no se gestionan
+# con el ciclo de vida pensado para estudiantes (deshabilitar, eliminar,
+# asignar cohorte). Hasta fase 3 la única era `admin` y la comprobación
+# estaba escrita a mano en cinco sitios; al nacer `clinical_reviewer` eso
+# dejó una cuenta de bienestar expuesta a que una acción masiva la
+# deshabilitara o la borrara igual que a un estudiante.
+#
+# Los nombres del contrato público (`skipped_admin`, `CANNOT_DISABLE_ADMIN`,
+# `CANNOT_DELETE_ADMIN`) se CONSERVAN a propósito pese a cubrir ahora más
+# roles: los lee el panel y están documentados en `docs/API_REFERENCE.md`.
+# Renombrarlos sería un cambio incompatible a cambio de estética. Lo que sí
+# se corrigió es el texto que ve la persona, que ya no habla solo de
+# administradores.
+_STAFF_ROLES = frozenset({"admin", "clinical_reviewer"})
 
 
 def mask_email(email: str | None) -> str:
@@ -215,8 +235,17 @@ class AdminUsersService:
         self,
         user_id: uuid.UUID,
         admin_id: uuid.UUID,
+        actor_role: str,
         ip: str | None = None,
     ) -> UserAdminDetail | None:
+        """Return the full user card, audited (D-12).
+
+        `actor_role` no es decorativo: decide si el correo viaja sin
+        enmascarar (solo `clinical_reviewer`) y es lo que queda escrito en
+        la fila de `audit_logs`. Hasta fase 3 esa fila decía siempre
+        "admin", así que la bitácora no habría podido distinguir quién
+        consultó una ficha.
+        """
         user_result = await self.db.execute(select(User).where(User.id == user_id))
         user = user_result.scalar_one_or_none()
         if user is None:
@@ -279,9 +308,15 @@ class AdminUsersService:
         )
         total_safety_events = int(safety_count_result.scalar_one() or 0)
 
+        # `email_masked` se conserva tal cual para todos: el panel lo sigue
+        # usando como etiqueta corta. `email` solo se rellena para el revisor
+        # clínico, que es quien tiene que poder contactar al estudiante.
+        reveals_identity = actor_role == "clinical_reviewer"
+
         detail = UserAdminDetail(
             id=user.id,
             email_masked=mask_email(user.email),
+            email=user.email if reveals_identity else None,
             display_name=user.display_name or "",
             role=user.role,
             created_at=user.created_at,
@@ -309,7 +344,7 @@ class AdminUsersService:
         await audit_log_action(
             self.db,
             actor_id=admin_id,
-            actor_role="admin",
+            actor_role=actor_role,
             action="view_user",
             target_type="user",
             target_id=user.id,
@@ -333,7 +368,7 @@ class AdminUsersService:
         user = result.scalar_one_or_none()
         if user is None:
             raise ValueError("USER_NOT_FOUND")
-        if user.role == "admin":
+        if user.role in _STAFF_ROLES:
             raise ValueError("CANNOT_DISABLE_ADMIN")
         if user.disabled_at is not None:
             raise ValueError("ALREADY_DISABLED")
@@ -399,6 +434,80 @@ class AdminUsersService:
         await self.db.refresh(user)
         return user
 
+    # ----- role -------------------------------------------------------------
+
+    async def change_user_role(
+        self,
+        user_id: uuid.UUID,
+        new_role: str,  # "student" | "clinical_reviewer"
+        reason: str,
+        admin_id: uuid.UUID,
+        ip: str | None = None,
+    ) -> User:
+        """Grant or revoke the clinical reviewer role. Commits atomically (D-12).
+
+        Este endpoint reparte el único privilegio del sistema que permite
+        ver la identidad de un estudiante en crisis, así que las guardas no
+        son burocracia:
+
+        - `CANNOT_CHANGE_OWN_ROLE` va ANTES que la guarda de administrador a
+          propósito. Solo un admin llega hasta aquí (`require_admin`), de
+          modo que si se comprobara primero el rol del objetivo, el caso
+          "me lo doy a mí mismo" saldría siempre con el mensaje de
+          administrador y la regla sería inalcanzable — y es la regla que
+          impide que alguien se auto-conceda acceso clínico.
+        - `CANNOT_CHANGE_ADMIN_ROLE`: una cuenta de administrador no se toca
+          por aquí. Degradar al último admin dejaría el panel sin dueño, y
+          el rol clínico no se apila sobre el técnico (por eso es un valor
+          de `users.role`, no un flag).
+        - `USER_DISABLED`: promover una cuenta deshabilitada crearía un
+          revisor que no puede ni iniciar sesión (el middleware corta en
+          403), y al rehabilitarla el privilegio aparecería de la nada.
+        - `ROLE_UNCHANGED`: sin esto, repetir la acción escribiría una
+          concesión falsa en la bitácora con una justificación nueva.
+        """
+        result = await self.db.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
+        if user is None:
+            raise ValueError("USER_NOT_FOUND")
+        if user.id == admin_id:
+            raise ValueError("CANNOT_CHANGE_OWN_ROLE")
+        if user.role == "admin":
+            raise ValueError("CANNOT_CHANGE_ADMIN_ROLE")
+        if user.disabled_at is not None:
+            raise ValueError("USER_DISABLED")
+        if user.role == new_role:
+            raise ValueError("ROLE_UNCHANGED")
+
+        previous_role = user.role
+        user.role = new_role
+
+        # Dos acciones distintas y no una sola `change_role`: en la bitácora
+        # lo que hay que poder buscar es "quién recibió acceso a identidades
+        # y por qué", y un filtro por acción debe responderlo sin leer el
+        # `details` de cada fila.
+        action = (
+            "grant_clinical_reviewer"
+            if new_role == "clinical_reviewer"
+            else "revoke_clinical_reviewer"
+        )
+        await audit_log_action(
+            self.db,
+            actor_id=admin_id,
+            actor_role="admin",
+            action=action,
+            target_type="user",
+            target_id=user.id,
+            details={"reason": reason, "previous_role": previous_role},
+            ip=ip,
+        )
+
+        # UPDATE + fila de auditoría en la misma transacción (D-12): o queda
+        # constancia del cambio o no hay cambio.
+        await self.db.commit()
+        await self.db.refresh(user)
+        return user
+
     # ----- delete -----------------------------------------------------------
 
     async def delete_user(
@@ -426,7 +535,7 @@ class AdminUsersService:
         user = result.scalar_one_or_none()
         if user is None:
             raise ValueError("USER_NOT_FOUND")
-        if user.role == "admin":
+        if user.role in _STAFF_ROLES:
             raise ValueError("CANNOT_DELETE_ADMIN")
         if user.disabled_at is None:
             raise ValueError("USER_NOT_DISABLED")
@@ -473,7 +582,9 @@ class AdminUsersService:
         All audit rows + state changes happen inside a single atomic commit:
         if anything raises mid-loop the whole batch is rolled back. Skips are
         bucketed per the API contract so the UI can render row-level reasons:
-        - `skipped_admin`: admin role (never touched, regardless of action).
+        - `skipped_admin`: staff accounts — `admin` y `clinical_reviewer`
+          (never touched, regardless of action). El nombre del bucket se
+          quedó en `skipped_admin` por compatibilidad; ver `_STAFF_ROLES`.
         - `skipped_already_state`: user already in the requested state
           (disable on already-disabled, enable on already-enabled). Empty
           for the `delete` action.
@@ -513,7 +624,7 @@ class AdminUsersService:
             user = found.get(uid)
             if user is None:
                 continue
-            if user.role == "admin":
+            if user.role in _STAFF_ROLES:
                 skipped_admin.append(uid)
                 continue
 
@@ -649,8 +760,9 @@ class AdminUsersService:
 
         Each user gets an individual `audit_logs` row (per D-12) so the
         change is traceable per-target. Missing users go into `not_found`;
-        admins are silently skipped (the UI hides them from selection but we
-        guard server-side too) and reported in `skipped_admin`.
+        staff accounts (`admin`, `clinical_reviewer`) are silently skipped
+        (the UI hides them from selection but we guard server-side too) and
+        reported in `skipped_admin`.
 
         Returns:
             {
@@ -680,9 +792,12 @@ class AdminUsersService:
             user = found.get(uid)
             if user is None:
                 continue
-            if user.role == "admin":
-                # The UI prevents this — never let an admin be tagged as a
-                # study participant. Server-side guard for robustness.
+            if user.role in _STAFF_ROLES:
+                # The UI prevents this — never let a staff account be tagged
+                # as a study participant. Server-side guard for robustness.
+                # Desde fase 3 cubre también al revisor clínico: una cuenta
+                # de bienestar con cohorte asignada entraría en las
+                # agregaciones de la tesis como si fuera participante.
                 skipped_admin.append(uid)
                 continue
             old_cohort = user.cohort

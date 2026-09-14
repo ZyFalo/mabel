@@ -6,9 +6,12 @@ Endpoints:
 - GET    /api/v1/admin/users/{user_id}
 - PATCH  /api/v1/admin/users/{user_id}/disable
 - PATCH  /api/v1/admin/users/{user_id}/enable
+- PATCH  /api/v1/admin/users/{user_id}/role
 - PATCH  /api/v1/admin/users/{user_id}/cohort
 
-All endpoints require admin role (`require_admin`).
+Todos requieren rol admin (`require_admin`), con una excepción:
+`GET /{user_id}` acepta además `clinical_reviewer`, porque es la ficha a la
+que llega desde un evento de seguridad para saber a quién tiene enfrente.
 """
 
 from __future__ import annotations
@@ -22,13 +25,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.middleware.auth import require_admin
+from app.middleware.auth import require_admin, require_admin_or_reviewer
 from app.models.user import User
 from app.schemas.admin import (
     BulkCohortRequest,
     BulkCohortResponse,
     BulkUserActionRequest,
     BulkUserActionResponse,
+    ChangeUserRoleRequest,
     DisableUserRequest,
     PaginatedResponse,
     SetCohortRequest,
@@ -132,13 +136,23 @@ async def bulk_user_action(
 async def get_admin_user_detail(
     user_id: uuid.UUID,
     request: Request,
-    current_user: User = Depends(require_admin),
+    current_user: User = Depends(require_admin_or_reviewer),
     db: AsyncSession = Depends(get_db),
 ) -> UserAdminDetail:
+    """Full user card. Abierta al revisor clínico además del admin.
+
+    Es el destino del enlace que sale de un evento de seguridad: sin esta
+    ficha, el revisor ve «ideación suicida, severidad 5» y no puede llegar
+    a la persona. Para ese rol la respuesta incluye `email` sin enmascarar;
+    para el administrador técnico sigue llegando solo `email_masked`. El
+    servicio deja la lectura en `audit_logs` con el rol real de quien
+    consulta.
+    """
     service = AdminUsersService(db)
     detail = await service.get_user_detail(
         user_id=user_id,
         admin_id=current_user.id,
+        actor_role=current_user.role,
         ip=_client_ip(request),
     )
     if detail is None:
@@ -175,9 +189,14 @@ async def delete_admin_user(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
             )
         if msg == "CANNOT_DELETE_ADMIN":
+            # El código conserva el nombre por compatibilidad, pero desde
+            # fase 3 cubre también al revisor clínico (ver `_STAFF_ROLES`).
+            # El texto que ve la persona sí nombra la categoría real: decir
+            # "administrador" al intentar borrar una cuenta de bienestar
+            # haría pensar que el sistema se equivocó de cuenta.
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="No se puede eliminar a un administrador",
+                detail="No se puede eliminar una cuenta de personal",
             )
         if msg == "USER_NOT_DISABLED":
             raise HTTPException(
@@ -212,9 +231,10 @@ async def disable_admin_user(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
             )
         if msg == "CANNOT_DISABLE_ADMIN":
+            # Ver la nota equivalente en el endpoint de eliminación.
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="No se puede deshabilitar a un administrador",
+                detail="No se puede deshabilitar una cuenta de personal",
             )
         if msg == "ALREADY_DISABLED":
             raise HTTPException(
@@ -255,6 +275,81 @@ async def enable_admin_user(
         raise
 
     return {"status": "enabled", "user_id": str(user_id)}
+
+
+@router.patch("/{user_id}/role", response_model=UserAdminDetail)
+async def change_admin_user_role(
+    user_id: uuid.UUID,
+    body: ChangeUserRoleRequest,
+    request: Request,
+    current_user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> UserAdminDetail:
+    """Grant or revoke `clinical_reviewer`. Admin-only (fase 3).
+
+    Reparte el único privilegio que deja ver la identidad de un estudiante
+    en crisis, así que lo concede el administrador y nunca el propio
+    revisor. `reason` es obligatorio (min. 10 caracteres, validado en el
+    esquema) y queda en la bitácora junto al rol anterior.
+
+    Devuelve la ficha completa ya actualizada para que el panel lateral de
+    `/admin/users` se refresque en sitio sin una segunda petición.
+    """
+    service = AdminUsersService(db)
+    try:
+        await service.change_user_role(
+            user_id=user_id,
+            new_role=body.role,
+            reason=body.reason,
+            admin_id=current_user.id,
+            ip=_client_ip(request),
+        )
+    except ValueError as e:
+        msg = str(e)
+        if msg == "USER_NOT_FOUND":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
+            )
+        if msg == "CANNOT_CHANGE_OWN_ROLE":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No puedes cambiar tu propio rol",
+            )
+        if msg == "CANNOT_CHANGE_ADMIN_ROLE":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No se puede cambiar el rol de un administrador",
+            )
+        if msg == "USER_DISABLED":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="No se puede cambiar el rol de una cuenta deshabilitada",
+            )
+        if msg == "ROLE_UNCHANGED":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="El usuario ya tiene ese rol",
+            )
+        raise
+
+    # Reutiliza `get_user_detail` en lugar de armar la ficha a mano: una
+    # sola definición de lo que es la ficha de un usuario. Escribe su propia
+    # fila `view_user` en la bitácora, lo cual es honesto — el administrador
+    # acaba de ver la ficha — aunque sume una fila al cambiar un rol.
+    detail = await service.get_user_detail(
+        user_id=user_id,
+        admin_id=current_user.id,
+        actor_role=current_user.role,
+        ip=_client_ip(request),
+    )
+    if detail is None:
+        # Inalcanzable en la práctica: `change_user_role` ya validó que
+        # existe y acaba de hacer commit. Se trata igual que un 404 en vez
+        # de devolver `null` contra un `response_model` que no lo admite.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
+        )
+    return detail
 
 
 @router.patch("/cohort/bulk", response_model=BulkCohortResponse)

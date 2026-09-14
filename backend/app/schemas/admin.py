@@ -66,6 +66,13 @@ class UserAdminDetail(BaseModel):
     # Identity
     id: uuid.UUID
     email_masked: str
+    # Correo sin enmascarar. El enmascarado no le sirve a quien tiene que
+    # *contactar* al estudiante tras un evento de riesgo, que es el punto
+    # entero del rol clínico. `email_masked` se conserva —el administrador
+    # técnico sigue viendo solo eso (D-04)— y este campo únicamente se
+    # rellena para el revisor clínico; para cualquier otro rol queda en
+    # `None`.
+    email: str | None = None
     display_name: str
     role: str
     created_at: datetime
@@ -144,8 +151,51 @@ class ReportAdminItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class SafetyEventStudent(BaseModel):
+    """Identidad del estudiante detrás de un evento de seguridad.
+
+    Bloque separado (y no campos sueltos en el item) porque su presencia
+    entera depende del rol de quien pregunta: solo el revisor clínico lo
+    recibe, y cada entrega queda auditada como `view_student_identity`.
+    """
+
+    status: Literal["available", "deleted"]
+    user_id: uuid.UUID | None = None
+    display_name: str | None = None
+    email: str | None = None
+    cohort: str | None = None
+
+
+class SafetyEventNote(BaseModel):
+    """Una entrada del historial de revisiones (vive en payload.admin_notes).
+
+    Los nombres reproducen tal cual las claves que escribe
+    `SafetyEventRepository.update_status`: `at` / `status` / `note` — en
+    singular la última, que es justamente el desajuste `note`/`notes` por el
+    que el historial nunca llegó a pintarse en el panel. Todo es opcional
+    porque las entradas ya escritas en producción no tienen `by_role`: se
+    añade con el rol clínico y los registros anteriores se quedan sin él.
+    """
+
+    at: str | None = None
+    status: str | None = None
+    note: str | None = None
+    by_role: str | None = None
+
+
 class SafetyEventAdminItem(BaseModel):
-    """Row used in #25 Safety events table. session_id is truncated, payload excludes content (D-03)."""
+    """Row used in #25 Safety events table. session_id is truncated, payload excludes content (D-03).
+
+    `student` llega en `None` para el administrador técnico POR DISEÑO
+    (decisión del PO, 2026-09-13): la identidad solo se expone al rol
+    clínico, que es quien tiene que contactar o derivar. Un `None` aquí no
+    es un fallo de carga ni un dato que falte en BD.
+
+    Cuando sí viene, `status="deleted"` significa que la cuenta ya no
+    existe: `safety_events.user_id` es `SET NULL` al eliminarla (D-14), así
+    que el evento sobrevive sin dueño — se conserva la señal de riesgo para
+    métricas, pero ya no hay a quién contactar.
+    """
 
     id: uuid.UUID
     event_type: str
@@ -154,6 +204,11 @@ class SafetyEventAdminItem(BaseModel):
     status: str
     created_at: datetime
     payload: dict | None = None
+    # El frontend ya pintaba este historial; el backend nunca lo enviaba,
+    # así que el trabajo del revisor solo se veía como JSON crudo dentro
+    # de `payload`.
+    notes_history: list[SafetyEventNote] = Field(default_factory=list)
+    student: SafetyEventStudent | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -186,6 +241,21 @@ class DisableUserRequest(BaseModel):
     """Payload for PATCH /admin/users/:id/disable. Reason mandatory (audited)."""
 
     reason: str = Field(min_length=10)
+
+
+class ChangeUserRoleRequest(BaseModel):
+    """Payload para PATCH /admin/users/:id/role. Motivo obligatorio (auditado).
+
+    `role` excluye 'admin' a propósito: crear administradores desde el panel
+    ampliaría la superficie de escalada de privilegios sin que el piloto lo
+    necesite — las cuentas admin se siguen provisionando fuera de banda.
+    El motivo sigue el mismo contrato que `DisableUserRequest`, y por la
+    misma razón: la acción queda en `audit_logs` y un motivo vacío deja el
+    registro sin valor explicativo cuando alguien lo audite meses después.
+    """
+
+    role: Literal["student", "clinical_reviewer"]
+    reason: str = Field(min_length=10, max_length=500)
 
 
 class BulkUserActionRequest(BaseModel):

@@ -15,6 +15,11 @@ Privacy/audit rules:
 Evolucion 007: `admin_id` filter renamed to `actor_id`; new optional
 `actor_role` filter (`admin|student|system`) exposed so the panel can scope
 to either admin activity or student-originated events.
+
+Migration 014: `clinical_reviewer` joins that filter vocabulary. It is the
+role whose trail matters most (`view_student_identity`), so leaving it out
+of the Literal returned 422 on exactly the query that answers "who looked
+up which student's identity".
 """
 
 from __future__ import annotations
@@ -40,7 +45,10 @@ from app.services.audit_service import audit_log_action
 
 router = APIRouter(prefix="/admin/logs", tags=["admin"])
 
-ActorRole = Literal["admin", "student", "system"]
+# Filter vocabulary — must track the `chk_audit_logs_actor_role` CHECK in
+# models/audit_log.py. A role that the DB accepts but this Literal rejects
+# is a role whose rows exist and cannot be queried from the panel.
+ActorRole = Literal["admin", "student", "system", "clinical_reviewer"]
 
 
 def _client_ip(request: Request) -> str | None:

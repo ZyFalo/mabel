@@ -54,23 +54,26 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 
 ---
 
-### 2.3 `audit_service` — módulo (no clase) (97 líneas)
+### 2.3 `audit_service` — módulo (no clase) (110 líneas)
 
 **Propósito**: writer del audit log + whitelist de acciones permitidas.
 
 **Constante pública**:
-- `ALLOWED_ACTIONS: frozenset[str]` — **vocabulario completo y canónico** de las 26 acciones permitidas (verificado 2026-09-13; antes eran 28 — se retiraron `empathy_rate` y `empathy_rate_updated` con el módulo de Calificación empatía):
+- `ALLOWED_ACTIONS: frozenset[str]` — **vocabulario completo y canónico** de las 29 acciones permitidas (verificado 2026-09-14; eran 26 antes de D-29):
   - **Admin (11)**: `login`, `view_user`, `disable_user`, `enable_user`, `delete_user`, `update_cohort`, `change_config`, `review_report`, `review_safety_event`, `export_data`, `update_system_config`.
   - **Student auth/consent/account (9)**: `user_register`, `user_login`, `user_login_failed`, `user_delete`, `consent_granted`, `consent_revoked`, `password_reset_requested`, `password_reset_completed`, `password_changed`.
   - **Student control de datos (5, mig 012)**: `history_toggle_off`, `history_toggle_on`, `session_hidden`, `session_deleted_hard`, `user_messages_hard_delete`.
   - **Student rating (1, mig 011)**: `session_rated`.
+  - **Revisor clínico (1, mig 014)**: `view_student_identity` — **la acción que hace defendible** exponer la identidad del estudiante detrás de un evento de seguridad. Sin este registro sería una fuga de datos de salud mental; con él es un acceso trazable. Se emite en **cada consulta** que revele identidad (una fila por consulta, no por evento), no una vez por sesión.
+  - **Admin: gestión del rol clínico (2, mig 014)**: `grant_clinical_reviewer`, `revoke_clinical_reviewer`. Dos acciones y no una sola `change_role`, para que un filtro por acción responda «quién le dio a esta persona permiso para ver quién está en crisis» sin leer el `details` de cada fila.
   - Validación de la coherencia `(actor_role, action)` se delega al CHECK constraint Postgres `audit_logs.actor_role`.
 
 **Función pública**:
-- `async audit_log_action(db, *, actor_id, actor_role: "admin"|"student"|"system", action, target_type=None, target_id=None, details=None, ip=None)` — Inserta un `audit_logs` dentro de la transacción del caller. **NO commitea** (D-12). Kwargs-only: el `*` fuerza pasar `actor_role` explícito; el cambio (Evo 008) eliminó el `="admin"` por default que enmascaraba sites nuevos student/system.
+- `async audit_log_action(db, *, actor_id, actor_role: "admin"|"student"|"system"|"clinical_reviewer", action, target_type=None, target_id=None, details=None, ip=None)` — Inserta un `audit_logs` dentro de la transacción del caller. **NO commitea** (D-12). Kwargs-only: el `*` fuerza pasar `actor_role` explícito; el cambio (Evo 008) eliminó el `="admin"` por default que enmascaraba sites nuevos student/system.
 
 **Notas no-evidentes**:
 - No hay validación application-side de `action ∈ ALLOWED_ACTIONS`: la constante existe como documentación viva del vocabulario, pero el gate real es el CHECK constraint de Postgres.
+- **`actor_role` ya no se escribe a mano en ningún sitio nuevo** (D-29): `review_safety_event`, `view_user` y el login pasaban `"admin"` fijo. Una nota de bienestar y una nota del administrador técnico no se leen igual, y la bitácora que existe para vigilar quién consulta identidades no puede firmar al revisor como estudiante. **Hueco conocido**: `/auth/forgot-password` y `/auth/reset-password` siguen fijando `actor_role="student"` porque `AuthService` devuelve solo el id; arreglarlo bien exige que el servicio devuelva también el rol, no un SELECT extra en el router (marcado como KNOWN GAP en `backend/app/routers/auth_router.py`).
 
 ---
 
@@ -159,14 +162,14 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
 
 ---
 
-### 2.6 `consent_eligibility` — módulo (150 líneas)
+### 2.6 `consent_eligibility` — módulo (160 líneas)
 
 **Propósito**: filtro **única fuente de verdad** de qué `user_ids` son research-eligible (consentimiento activo con `scope='uso_mejora_anon'`).
 
 **Constante**: `RESEARCH_SCOPE = "uso_mejora_anon"`.
 
 **Función pública única**:
-- `async get_research_eligible_user_ids(db) -> list[uuid.UUID]` — Window function `row_number() OVER (PARTITION BY user_id ORDER BY accepted_at DESC)` para tomar el "último consentimiento no revocado" por usuario. JOIN defensivo `User.role != 'admin'` (admins nunca son cohorte de estudio).
+- `async get_research_eligible_user_ids(db) -> list[uuid.UUID]` — Window function `row_number() OVER (PARTITION BY user_id ORDER BY accepted_at DESC)` para tomar el "último consentimiento no revocado" por usuario. JOIN defensivo `User.role == 'student'` — **lista de inclusión desde D-29**. Era `User.role != 'admin'`, correcto solo mientras `admin` fuera el único rol no estudiante: una cuenta de estudiante promovida a `clinical_reviewer` conserva sus consentimientos, deja de ser `"admin"` y habría entrado en las agregaciones de la tesis como si fuera participante. Afirmar lo que de verdad se exige (que el participante **sea** estudiante) no se puede quedar obsoleto igual — todo rol futuro queda excluido por defecto y admitirlo pasa a ser una edición deliberada.
 
 **Behavior across consent-version transitions** (intencional): NO exige que el último consent apunte a la versión activa actual. Si un usuario aceptó v1.0 con `uso_mejora_anon` y el admin publica v2.0, sigue siendo eligible hasta que re-acepte (o revoque). Razón operativa: publicar v2.0 no debe "blanquear" el dashboard de métricas.
 
@@ -389,37 +392,45 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 ---
 
-### 3.5 `safety_events_service.AdminSafetyEventsService` (207 líneas)
+### 3.5 `safety_events_service.AdminSafetyEventsService` (379 líneas)
 
 **Propósito**: backing admin de `safety_events`.
 
-**Reglas**: D-03 (sanitiza payload), D-07, D-08, D-12.
+**Reglas**: D-03 (sanitiza payload), D-07, D-08, D-12. Desde D-29 (2026-09-14): la identidad del estudiante se expone **solo** al rol `clinical_reviewer`, nunca al administrador técnico, y cada lectura deja rastro en `audit_logs`.
 
 **State machine**: `active → reviewed`, `reviewed → resolved`. Resto → `INVALID_TRANSITION`.
 
-**Constantes**: `_FORBIDDEN_PAYLOAD_KEYS = frozenset({"content","message","text","raw_message"})` — defensive en caso de que un caller buggy haya almacenado contenido.
+**Constantes**:
+- `_FORBIDDEN_PAYLOAD_KEYS = frozenset({"content","message","text","raw_message"})` — defensive en caso de que un caller buggy haya almacenado contenido.
+- `_PAYLOAD_KEYS_RENDERED_APART = frozenset({"admin_notes"})` (D-29) — no filtra nada, pero ahora se devuelve estructurado en `notes_history`; dejarlo también en el JSON crudo lo pintaría dos veces en la ficha del evento.
 
 **Constructor**: `AdminSafetyEventsService(db)`.
 
-**Helpers de módulo**: `_hash16`, `_truncate_id`, `_extract_severity(payload)`, `_sanitize_payload(payload)`, `_to_item`.
+**Helpers de módulo**: `_hash16`, `_truncate_id`, `_extract_severity(payload)`, `_sanitize_payload(payload)`, `_to_item(event, student=None)`, y dos nuevos (D-29):
+- `_extract_notes_history(payload) -> list[SafetyEventNote]` — reconstruye el historial de revisiones desde `payload.admin_notes`. Existe porque el panel lo pintaba desde hacía meses y el backend **nunca envió el campo**; encima el frontend leía la clave `notes` mientras el repositorio escribe `note`. Tolera ambas claves y descarta entradas que no sean `dict` (el `payload` es JSONB libre y una fila con basura no debe tumbar la ficha entera).
+- `_build_student(event, students_by_id) -> SafetyEventStudent` — resuelve la identidad o declara que la cuenta ya no está. Dos caminos llevan a `status="deleted"`: `user_id IS NULL` (hard DELETE con SET NULL, D-14) o un `user_id` que ya no resuelve.
 
 **Métodos**:
-- `async list_events(filtros..., page, page_size)` — Delega a `SafetyEventRepository.list_with_filters`.
-- `async update_event_status(event_id, new_status, notes, admin_id, ip)` — Valida transición + delega + audit `review_safety_event` + commit. Errores: `SAFETY_EVENT_NOT_FOUND`, `INVALID_TRANSITION`.
-- `async export_csv_rows(filtros..., admin_id, ip)` — Audit + commit antes de stream (mismo patrón que reports). CSV hashea `session_id` y `user_id`.
+- `async list_events(filtros..., page, page_size, reveal_identity, actor_id, actor_role, ip=None)` — Delega a `SafetyEventRepository.list_with_filters`. **Firma ampliada en D-29**: si `reveal_identity` es falso devuelve los items sin tocar; si es verdadero resuelve las identidades en **un solo batch** (`repo.get_students_for`) y emite **una** fila `view_student_identity` por consulta —con `event_ids`, `student_ids` sin repetidos, `count` y `filters`— seguida de `commit()`. Sí, es un `GET` que escribe: hay precedente en `export_csv_rows` y aquí es más necesario todavía. **No registra nada si no se reveló ninguna identidad**, para que la bitácora no entierre las lecturas reales bajo el ruido de páginas vacías y consultas del administrador técnico.
+- `async count_pending() -> int` (nuevo, D-29) — Delega a `repo.count_by_status("active")`. Alimenta el contador del menú lateral del revisor clínico, que no tiene acceso a `/admin/dashboard`.
+- `async update_event_status(event_id, new_status, notes, admin_id, actor_role, reveal_identity=False, ip=None)` — Valida transición + delega + audit `review_safety_event` + commit. **Firma ampliada en D-29**: `actor_role` sustituye al `"admin"` que antes iba escrito a mano, y `reveal_identity` hace que la respuesta del PATCH traiga la identidad igual que el listado — el panel fusiona la fila devuelta sobre la que ya tenía, así que un `student: null` le borraría al revisor el correo del estudiante justo después de marcar el evento. No se audita otra vez como `view_student_identity`. Errores: `SAFETY_EVENT_NOT_FOUND`, `INVALID_TRANSITION`.
+- `async export_csv_rows(filtros..., admin_id, ip)` — Audit + commit antes de stream (mismo patrón que reports). CSV hashea `session_id` y `user_id`. **Sigue siendo solo de administrador** — ver `docs/API_REFERENCE.md`.
 
-**Audit**: `review_safety_event`, `export_data`.
+**Audit**: `review_safety_event`, `export_data`, `view_student_identity`.
 
 ---
 
-### 3.6 `users_service.AdminUsersService` (711 líneas)
+### 3.6 `users_service.AdminUsersService` (826 líneas)
 
 **Propósito**: list/detail/disable/enable/delete/bulk/cohort sobre `users`.
 
-**Reglas**: D-04 (`mask_email`), D-03, D-12 (audit atómico para `view_user`, `disable_user`, `enable_user`, `delete_user`, `update_cohort`).
+**Reglas**: D-04 (`mask_email`), D-03, D-12 (audit atómico para `view_user`, `disable_user`, `enable_user`, `delete_user`, `update_cohort`, `change_user_role`). **Única excepción a D-04** desde D-29: `get_user_detail` añade el correo SIN enmascarar cuando quien consulta es `clinical_reviewer` — con `a***@dominio` ese rol no puede escribirle a nadie, que es el punto entero del rol. El administrador técnico sigue viendo solo la máscara.
 
 **Función de módulo**:
 - `mask_email(email) -> str` — `f"{local[0]}***@{domain}"`. Maneja `None`, sin `@`, local vacío.
+
+**Constante de módulo** (nueva, D-29):
+- `_STAFF_ROLES = frozenset({"admin", "clinical_reviewer"})` — cuentas de personal: fuera de deshabilitar, eliminar y asignación (individual o masiva) de cohorte. Hasta la fase 3 la comprobación era `user.role == "admin"` repetida a mano en cinco sitios; al nacer el rol clínico eso dejaba una cuenta de bienestar expuesta a que una acción masiva la deshabilitara o la borrara igual que a un estudiante. Los nombres del **contrato público** (`skipped_admin`, `CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`) se conservan a propósito pese a cubrir ahora más roles: los lee el panel y están documentados en `docs/API_REFERENCE.md`; renombrarlos sería un cambio incompatible a cambio de estética. Lo que sí cambió es el texto que ve la persona («una cuenta de personal»). Su espejo en el frontend es `STAFF_ROLES` / `isStaffRole` en `frontend/src/constants/roles.ts` — el mismo contrato escrito dos veces; si divergen, el panel ofrece un botón que el servidor rechaza.
 
 **Constructor**: `AdminUsersService(db)`.
 
@@ -428,15 +439,16 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 **Métodos públicos**:
 - `async list_users(q, status, consent_status, created_from/to, cohort, page, page_size) -> (items, total)` — Filtros SQL + (slow path) filtro `consent_status` aplicado en Python (TODO doc: optimizar via `DISTINCT ON`). Para pilot scale (30 users) es aceptable. Fast path: SQL-side count + pagination.
-- `async get_user_detail(user_id, admin_id, ip) -> UserAdminDetail | None` — Consent + Preference + stats (sessions, messages, reports filed, safety_events). Audit `view_user` + commit antes de devolver. None si el user no existe.
+- `async get_user_detail(user_id, admin_id, actor_role, ip) -> UserAdminDetail | None` — Consent + Preference + stats (sessions, messages, reports filed, safety_events). Audit `view_user` + commit antes de devolver. None si el user no existe. **`actor_role` es nuevo (D-29) y no es decorativo**: decide si `email` viaja sin enmascarar (solo `clinical_reviewer`) y es lo que queda escrito en la fila de auditoría — hasta la fase 3 esa fila decía siempre `"admin"`, así que la bitácora no podía distinguir quién consultó una ficha.
 - `async disable_user(user_id, reason, admin_id, ip)` — Setea `disabled_at=now()`, `disabled_reason`. Audit `disable_user` + commit. Errores: `USER_NOT_FOUND`, `CANNOT_DISABLE_ADMIN`, `ALREADY_DISABLED`.
 - `async enable_user(user_id, admin_id, ip)` — Limpia ambos campos. Audit `enable_user` con `details.previous_reason`. Errores: `USER_NOT_FOUND`, `ALREADY_ENABLED`.
-- `async delete_user(user_id, admin_id, ip)` — Hard DELETE gated en disable previo. Audit ANTES del DELETE (snapshot identity). Errores: `USER_NOT_FOUND`, `CANNOT_DELETE_ADMIN`, `USER_NOT_DISABLED`.
-- `async bulk_action(user_ids, action: "disable"|"enable"|"delete", reason, admin_id, ip) -> dict` — Aplica acción a muchos en UN solo commit. Buckets de skip: `skipped_admin`, `skipped_already_state`, `skipped_must_disable_first` (solo aplica a action='delete' — enforces el two-step), `not_found`. Para delete: two passes (audit+flush primero, deletes después).
+- `async change_user_role(user_id, new_role, reason, admin_id, ip) -> User` (nuevo, D-29) — Concede o retira `clinical_reviewer`. `UPDATE` + fila de auditoría en la misma transacción (D-12): o queda constancia del cambio o no hay cambio. Emite `grant_clinical_reviewer` o `revoke_clinical_reviewer` con `details={reason, previous_role}`. Errores en este orden, que **importa**: `USER_NOT_FOUND`; `CANNOT_CHANGE_OWN_ROLE` (va ANTES que la guarda de administrador a propósito — solo un admin llega aquí, así que comprobar primero el rol del objetivo haría inalcanzable justo la regla que impide auto-concederse acceso clínico); `CANNOT_CHANGE_ADMIN_ROLE`; `USER_DISABLED`; `ROLE_UNCHANGED` (sin él, repetir la acción escribiría una concesión falsa con una justificación nueva).
+- `async delete_user(user_id, admin_id, ip)` — Hard DELETE gated en disable previo. Audit ANTES del DELETE (snapshot identity). Errores: `USER_NOT_FOUND`, `CANNOT_DELETE_ADMIN` (desde D-29 cubre `_STAFF_ROLES`), `USER_NOT_DISABLED`.
+- `async bulk_action(user_ids, action: "disable"|"enable"|"delete", reason, admin_id, ip) -> dict` — Aplica acción a muchos en UN solo commit. Buckets de skip: `skipped_admin` (cuentas de `_STAFF_ROLES`, nunca tocadas sea cual sea la acción), `skipped_already_state`, `skipped_must_disable_first` (solo aplica a action='delete' — enforces el two-step), `not_found`. Para delete: two passes (audit+flush primero, deletes después).
 - `async set_cohort(user_id, cohort, admin_id, ip)` — Audit `change_config` target_type=`user_cohort` con `details={old, new}`.
-- `async set_cohort_bulk(user_ids, cohort, admin_id, ip) -> dict` — Cada user un audit row individual `update_cohort` con `bulk: True`. Skip admin server-side. Devuelve `{updated, unchanged, not_found, skipped_admin}`.
+- `async set_cohort_bulk(user_ids, cohort, admin_id, ip) -> dict` — Cada user un audit row individual `update_cohort` con `bulk: True`. Skip de `_STAFF_ROLES` server-side (la UI ya los oculta de la selección): una cuenta de bienestar con cohorte asignada entraría en las agregaciones de la tesis como si fuera participante. Devuelve `{updated, unchanged, not_found, skipped_admin}`.
 
-**Audit emitidas**: `view_user`, `disable_user`, `enable_user`, `delete_user`, `change_config`, `update_cohort`.
+**Audit emitidas**: `view_user`, `disable_user`, `enable_user`, `delete_user`, `change_config`, `update_cohort`, `grant_clinical_reviewer`, `revoke_clinical_reviewer`.
 
 ---
 
@@ -525,7 +537,7 @@ Tabla compacta de los **14** repos. Patrón D-12 aplicado en TODOS excepto los m
 | `message_repository.py` | `messages` | `create`, `list_by_session`, `get_by_id`, `get_recent_context(limit)`, `find_greeting` | `get_recent_context` hace `ORDER BY DESC LIMIT n` y luego `reverse()` en Python (más barato que window function para context windows pequeños). `find_greeting` usa el partial UNIQUE INDEX `uq_messages_session_greeting` (consulta por `meta->>'greeting' = 'true'`). |
 | `password_reset_repository.py` (commit) | `password_reset_tokens` | `create`, `get_by_token_hash`, `mark_used` | Sí commitea internamente (el flow de password reset es side-effect-y y no se bundlea con audit en la misma transacción). |
 | `preference_repository.py` (commit) | `preferences` | `get_by_user_id`, `create`, `update` | Commitea internamente — no hay audit asociado al toggle de prefs. |
-| `safety_event_repository.py` | `safety_events` | `create`, `get_by_id`, `list_with_filters`, `update_status` | `update_status` appendea entries a `payload.admin_notes` (necesita `flag_modified(event, 'payload')` para que SQLAlchemy detecte la mutación in-place sobre JSONB). |
+| `safety_event_repository.py` | `safety_events` | `create`, `get_by_id`, `list_with_filters`, `count_by_status`, `get_students_for`, `update_status` | `update_status(event_id, new_status, notes, actor_id=None, actor_role=None)` appendea entries a `payload.admin_notes` (necesita `flag_modified(event, 'payload')` para que SQLAlchemy detecte la mutación in-place sobre JSONB); desde D-29 la entrada lleva además `by_role` y `by_id`, y la clave sigue siendo `note` en singular porque es la que ya está escrita en producción. `list_with_filters` ordena como **cola de triaje** (estado pendiente → severidad DESC con `NULLS LAST` → `created_at DESC` → `id DESC`) en vez del `created_at DESC` anterior; el `id` final da orden **total** y evita filas duplicadas o perdidas al paginar con `OFFSET/LIMIT`. La severidad sale de un CAST defendido por regex POSIX `^\d+$` (`_SEVERITY_EXPR`): `payload` es JSONB libre y, al llevar la severidad al `ORDER BY`, el cast pasa a aplicarse a TODAS las filas del filtro — una sola con basura reventaría la consulta entera. `count_by_status` y `get_students_for` son nuevos (D-29); el segundo resuelve identidades en batch y va **aparte** de `list_with_filters` porque ese método lo usan también el chat y los reportes, y cargarle un JOIN a `users` sería pagar identidad en todas las llamadas para el único caso que la usa. |
 | `session_repository.py` | `sessions` | `create`, `get_by_id(include_hidden=False)`, `list_by_user`, `update`, `close_active(user_id)` | `get_by_id` filtra `hidden_at IS NULL` por default — solo `HistoryService` pasa `include_hidden=True` (necesario para des-ocultar o hard-delete). `list_by_user` usa el índice parcial `idx_sessions_user_visible`. |
 | `survey_response_repository.py` | `survey_responses` | `list_by_filters`, `get_sus_scores`, `get_empathy_scores`, `get_wellbeing_pairs` | Solo read. Métricas de tesis (SUS Brooke, empathy rubric, pre-post wellbeing). Wellbeing pairing por user_id, skip si falta `wellbeing_pre` o `wellbeing_post`. |
 | `system_config_repository.py` | `system_config` | `get_value`, `get_safety_keywords` (normaliza shape legacy `list[str]` → `[{keyword, critical:false}]`), `get_sos_threshold` (default 3), `get_guardrails_enabled` (default True), `get_sos_hotline_numbers`, `list_all`, `get_row`, `update_value`, `invalidate()` | **Cache por instancia** (`_cache: dict | None`) — invalidado por `update_value` y método público `invalidate()` (callers que UPSERTean fuera de `update_value` —`AdminConfigService._persist_last_test`— deben llamar `invalidate()` para no leer stale). |
@@ -535,14 +547,16 @@ Tabla compacta de los **14** repos. Patrón D-12 aplicado en TODOS excepto los m
 
 ## 6. Middleware (`backend/app/middleware/`)
 
-### `auth.py` (97 líneas)
+### `auth.py` (129 líneas)
 
 **Dependencias FastAPI** inyectables via `Depends`:
 
 - `get_current_user(credentials = Depends(bearer_scheme), db = Depends(get_db)) -> User` — Valida JWT (`jwt.decode` con `HS256` + `settings.JWT_SECRET`). Mapea: ausencia → 401 "No autenticado", `ExpiredSignatureError` → 401 "Token expirado", cualquier otro `InvalidTokenError` → 401 "Token invalido". Lee `users` por `payload.sub`. Rechaza `deleted_at != NULL` (401) Y `disabled_at != NULL` (403 "Cuenta deshabilitada" — gate en middleware porque no hay revocación de tokens en MVP; sin esto un disabled seguiría consumiendo recursos hasta expirar su token).
 - `require_role(role: str) -> Callable` — Factory de dependencia que verifica `current_user.role == role` (403 si no).
 - `require_admin = require_role("admin")` — Instancia singleton para rutas admin.
-- `require_consent(current_user, db) -> User` — Short-circuit `if current_user.role == "admin": return current_user`. Else instancia `ConsentService(consent_repo, version_repo, db=db)` y verifica `status == "ok"` (sin esto: 403 con detail `{message, consent_status}`).
+- `require_roles(*roles: str) -> Callable` (nuevo, D-29) — Variante multi-rol. Existe **aparte** y no como generalización de `require_role` porque esa tiene decenas de puntos de llamada en los routers y admitir varargs sería un refactor de superficie amplia a cambio de nada. El caso real es uno: endpoints que sirven al administrador técnico y al revisor clínico, cada uno viendo una porción distinta de la misma respuesta.
+- `require_admin_or_reviewer = require_roles("admin", "clinical_reviewer")` (nuevo, D-29) — Lo usan `GET /admin/users/{user_id}`, `GET|PATCH /admin/safety-events` y `GET /admin/safety-events/pending-count`. **Nada más**: el resto del panel sigue en `require_admin` y al revisor le responde 403.
+- `require_consent(current_user, db) -> User` — Short-circuit `if current_user.role in ("admin", "clinical_reviewer"): return current_user`. Las cuentas de personal no pasan por el flujo de consentimiento porque ese consentimiento es el del estudiante que entrega datos de salud mental. Nombrar aquí al revisor (D-29) es obligatorio, no cosmético: una cuenta de estudiante **promovida** conserva sus consentimientos viejos, y si el suyo quedó obsoleto o lo revocó se quedaría rebotada en `/consent-required` para siempre, sin salida — aceptar el consentimiento del estudiante ya no le corresponde. Else instancia `ConsentService(consent_repo, version_repo, db=db)` y verifica `status == "ok"` (sin esto: 403 con detail `{message, consent_status}`).
 
 **Uso** (en routers):
 ```python

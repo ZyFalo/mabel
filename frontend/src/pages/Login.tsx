@@ -4,6 +4,7 @@ import { Mail, Lock, ArrowRight, ArrowLeft } from 'lucide-react'
 import apiClient from '../api/client'
 import { useAuthStore } from '../stores/authStore'
 import { useIsPWA } from '../hooks/useIsPWA'
+import { homeForRole } from '../guards/RoleGuard'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
 import { INSTITUTIONAL_EMAIL_PLACEHOLDER } from '../constants/auth'
@@ -49,8 +50,13 @@ export default function Login() {
       const payload = isPWA ? { ...form, remember_me: true } : form
       const res = await apiClient.post('/auth/login', payload)
       login(res.data.access_token, res.data.user)
-      const target = res.data.user.role === 'admin' ? '/admin' : '/home'
-      navigate(target, { replace: true })
+      // El aterrizaje sale del MISMO mapa que usa RoleGuard para
+      // redirigir (`ROLE_HOME`). Con el ternario anterior —admin a
+      // /admin, todo lo demás a /home— el revisor clínico caía en la
+      // zona de estudiante y el guardia lo rebotaba acto seguido: un
+      // parpadeo justo después de teclear la contraseña. Dos listas de
+      // roles en dos archivos acaban divergiendo; una sola, no.
+      navigate(homeForRole(res.data.user.role), { replace: true })
     } catch (err: any) {
       const detail = err.response?.data?.detail
       if (

@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) and any other AI consuming this repository's documentation. It is the canonical entry point.
 
-> **Estado**: alineado al 2026-09-07 · rama `feat/avatar` (voz en navegador D-23; avatar por capas `LayeredMabelAvatar`; rediseño del chat «cuaderno de bienestar» D-25; dominio `@academia.umb.edu.co` D-24)
+> **Estado**: alineado al 2026-09-14 · rama `release/testing` (rol de revisión clínica D-29, fase 3 de la reforma del panel admin; voz en navegador D-23; avatar por capas `LayeredMabelAvatar`; rediseño del chat «cuaderno de bienestar» D-25; dominio `@academia.umb.edu.co` D-24)
 > **Para navegación de la documentación**: ver `docs/README.md`.
 
 ## Project Overview
@@ -62,17 +62,18 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 - **repositories/** — Data access layer.
 - **models/** — SQLAlchemy ORM models (15 tables — see `docs/DB_SCHEMA.md`).
 - **schemas/** — Pydantic DTOs.
-- **middleware/auth.py** — JWT auth + consent + disabled-user check.
+- **middleware/auth.py** — JWT auth + consent + disabled-user check. Guards: `require_admin` (default for `/admin/*`) and `require_admin_or_reviewer` (three endpoints only — see Roles below).
 - **core/config.py** — Pydantic Settings. `JWT_SECRET` is optional (default `""`) so cron service can import settings without crashing; web service validates it in its lifespan.
 - **core/database.py** — async SQLAlchemy engine + session factory.
 
 ### Frontend Structure (frontend/src/)
-- **pages/** — Route components. Student (17): Landing, Register, Login, ForgotPassword, ResetPassword, Consent, ConsentRejected, ConsentRequired, AccessDenied, Onboarding, Home, CheckIn, Chat, **Voice** (modo voz 2D), SessionEnd, SessionDetail, Settings. Admin (7): Dashboard, Users, Reports, SafetyEvents, Metrics, Config, AuditLogs. (Retired 2026-09-13: EmpathyRatings — UI and endpoints removed, table and model kept, see `docs/ADMIN_PANEL.md` §7; UserDetail — merged into the side panel of `/admin/users`, deep-linkable as `/admin/users?user=<uuid>`.)
+- **pages/** — Route components. Student (17): Landing, Register, Login, ForgotPassword, ResetPassword, Consent, ConsentRejected, ConsentRequired, AccessDenied, Onboarding, Home, CheckIn, Chat, **Voice** (modo voz 2D), SessionEnd, SessionDetail, Settings. Admin (7): Dashboard, Users, Reports, SafetyEvents, Metrics, Config, AuditLogs — all admin-only except **SafetyEvents**, shared with `clinical_reviewer` (see Roles below). (Retired 2026-09-13: EmpathyRatings — UI and endpoints removed, table and model kept, see `docs/ADMIN_PANEL.md` §7; UserDetail — merged into the side panel of `/admin/users`, deep-linkable as `/admin/users?user=<uuid>`.)
 - **stores/** — Zustand (authStore, chatStore, preferencesStore, toastStore, adminStore).
-- **guards/** — Route protection (ProtectedRoute, ConsentGuard, OnboardingGuard, PublicRoute, RoleGuard).
+- **guards/** — Route protection (ProtectedRoute, ConsentGuard, OnboardingGuard, PublicRoute, RoleGuard). `RoleGuard` takes a list of roles (`roles={['admin','clinical_reviewer']}`) and owns `ROLE_HOME`/`homeForRole`, the single map `PublicRoute` and `Login` also use.
 - **components/** — `layout/`, `sos/`, `chat/` (incl. `LlmStatusChip`, `StreamingIndicator`), `settings/`, `voice/` (`LayeredMabelAvatar`, `MabelPortrait`, `ReactiveRings`), `admin/`, `ui/`.
 - **hooks/** — `useSpeechRecognition` (Web Speech API ASR), `useTts` (`speechSynthesis`), `useSubtitles`, `useLlmPrewarm`, `useElapsedSeconds`, `useKeyboardShortcuts`, `useIsPWA`, `useMediaQuery`.
 - **utils/** — `streamingStatus.ts` (5-stage progressive wait text), `greetings.ts`.
+- **constants/roles.ts** — single source of the role vocabulary (`ROLE_LABEL`, `STAFF_ROLES`, `isStaffRole`, `formatRole`). Must stay in sync with `_STAFF_ROLES` in `backend/app/services/admin/users_service.py`.
 - **api/client.ts** — Axios with JWT interceptor.
 
 ### Key Patterns
@@ -100,7 +101,7 @@ Full detail: `docs/TECH_STACK.md`.
 
 ## Database
 
-**15 model tables** (+ `alembic_version`), **123 columns, 20 FK, 17 CHECK, 7 UNIQUE, 51 indexes** — measured against **production** on 2026-09-13, at migration `013_seed_llm_provider`. DDL declarative file `db/schema_postgresql.sql` has partial drift — **`backend/alembic/versions/*.py` is the operational truth**. Full catalog and the 2026-09-13 consistency audit: `docs/DB_SCHEMA.md` (§9). When inspecting the schema use `pg_catalog`, not `information_schema`: the latter filters by privilege and reports 0 foreign keys from a read-only role.
+**15 model tables** (+ `alembic_version`), **123 columns, 20 FK, 17 CHECK, 7 UNIQUE, 51 indexes** — measured against **production** on 2026-09-13, at migration `013_seed_llm_provider`. Migration `014_clinical_reviewer_role` (2026-09-14) is applied **locally only**; it changes no counts — it widens two existing CHECKs (`chk_users_role`, `chk_audit_logs_actor_role`). DDL declarative file `db/schema_postgresql.sql` has partial drift — **`backend/alembic/versions/*.py` is the operational truth**. Full catalog and the 2026-09-13 consistency audit: `docs/DB_SCHEMA.md` (§9). When inspecting the schema use `pg_catalog`, not `information_schema`: the latter filters by privilege and reports 0 foreign keys from a read-only role.
 
 UUIDs for all PKs (`gen_random_uuid()`), except `system_config` (TEXT PK). All temporal columns are `TIMESTAMPTZ` (Evo 007 conversion).
 
@@ -125,6 +126,16 @@ Optional with defaults in `config.py`: `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, `COR
 All prefixed with `/api/v1/`. Auth via `Authorization: Bearer <JWT>`. Full inventory in OpenAPI at `/docs` (uvicorn) and summarized in `docs/TECH_STACK.md`.
 
 Categories: auth, consent, users, preferences, sessions, messages (SSE), reports, safety-events, llm (health), admin/* (users, reports, safety-events, metrics, config, audit-logs), system-config, health.
+
+### Roles
+
+Three values in `users.role` (D-29, migration 014):
+
+- **`student`** — the study participant. Only role that can self-register, and only from `INSTITUTIONAL_EMAIL_DOMAINS` (D-24).
+- **`admin`** — technical operator. Full panel, but **never sees the student's identity behind a safety event** (`student` and `email` arrive as `null` by design).
+- **`clinical_reviewer`** — UMB wellbeing staff. The only role that sees that identity, and every read is audited as `view_student_identity`. Reaches `/admin/safety-events` and the student file (`GET /admin/users/{id}`) and **nothing else**; `export.csv` stays admin-only on purpose. Granted by an admin via `PATCH /admin/users/{id}/role` on an account that already exists. Full contract: `docs/ADMIN_PANEL.md` §4.bis.
+
+`admin` and `clinical_reviewer` are *staff*: excluded from disable/delete/cohort and from the research-eligibility filter (`consent_eligibility` asserts `role == "student"`).
 
 ## Design System
 

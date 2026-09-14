@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import apiClient from '../api/client'
+import { useAuthStore } from './authStore'
 
 interface AdminState {
   pendingReports: number
@@ -28,7 +29,39 @@ export const useAdminStore = create<AdminState>((set, get) => ({
   toggleMobileNav: () => set((s) => ({ mobileNavOpen: !s.mobileNavOpen })),
   closeMobileNav: () => set({ mobileNavOpen: false }),
 
+  /**
+   * Refresca los contadores del sidebar. Dos caminos, según el rol:
+   *
+   * `/admin/dashboard` es un endpoint de solo administrador. Al revisor
+   * clínico le devuelve 403, el `catch` de abajo lo silencia y el
+   * contador se queda clavado en cero para siempre — justo la única
+   * señal que ese usuario tiene de que hay trabajo esperando. Por eso
+   * el revisor pregunta por `/admin/safety-events/pending-count`, que
+   * devuelve `{"count": N}` y es lo único que necesita: no tiene módulo
+   * de reportes, así que `pendingReports` se fija en 0 en vez de
+   * conservar un valor que nunca podría actualizar.
+   *
+   * El rol se lee con `getState()` y no por hook porque esto no es un
+   * componente; el store de auth ya está hidratado desde localStorage
+   * antes del primer render, así que aquí siempre hay valor.
+   */
   fetchOnce: async () => {
+    const role = useAuthStore.getState().user?.role
+
+    if (role === 'clinical_reviewer') {
+      try {
+        const res = await apiClient.get('/admin/safety-events/pending-count')
+        const count = res.data?.count
+        set({
+          pendingReports: 0,
+          activeSafetyEvents: typeof count === 'number' ? count : get().activeSafetyEvents,
+        })
+      } catch {
+        // Silenciado — se conserva el contador anterior
+      }
+      return
+    }
+
     try {
       const res = await apiClient.get('/admin/dashboard')
       const data = res.data ?? {}
@@ -39,7 +72,8 @@ export const useAdminStore = create<AdminState>((set, get) => ({
       // provides `safety_events_active`; we fall back to the 24h count
       // only if the new field is missing (e.g. against an older backend).
       set({
-        pendingReports: typeof data.reports_pending === 'number' ? data.reports_pending : get().pendingReports,
+        pendingReports:
+          typeof data.reports_pending === 'number' ? data.reports_pending : get().pendingReports,
         activeSafetyEvents:
           typeof data.safety_events_active === 'number'
             ? data.safety_events_active

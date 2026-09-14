@@ -30,6 +30,8 @@
 --               (fix asyncpg can't-subtract offset-aware/naive; alinea backend a datetime.now(UTC))
 --   2026-05-22  Evolucion 007: audit_logs.admin_id → actor_id + nueva actor_role (admin|student|system)
 --               (extiende auditoría a acciones del propio usuario: register, login, delete, consent, password reset)
+--   2026-09-14  Evolucion 014: rol clinical_reviewer en users.role y audit_logs.actor_role (mig 014)
+--               (fase 3 de la reforma del panel admin: identidad del estudiante visible solo para el rol clínico)
 -- =============================================================
 
 -- Requisitos: PostgreSQL 16
@@ -45,8 +47,15 @@ CREATE TABLE users (
   email            TEXT NOT NULL UNIQUE,
   hashed_password  TEXT NOT NULL,
   display_name     TEXT,
+  -- [Evolucion 014] 'clinical_reviewer' (mig 014): personal de bienestar que
+  -- ve la identidad del estudiante detras de un evento de seguridad; el admin
+  -- tecnico no. El CHECK se nombra explicitamente para que coincida con
+  -- `chk_users_role` (migracion inicial + models/user.py); antes era inline y
+  -- sin nombre, asi que Postgres lo bautizaba `users_role_check` y las bases
+  -- provisionadas desde este archivo divergian de las provisionadas por Alembic.
   role             TEXT NOT NULL DEFAULT 'student'
-                   CHECK (role IN ('student', 'admin')),
+                   CONSTRAINT chk_users_role
+                   CHECK (role IN ('student', 'admin', 'clinical_reviewer')),
   disabled_at      TIMESTAMPTZ,
   disabled_reason  TEXT,
   created_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -274,7 +283,11 @@ CREATE TABLE audit_logs (
   -- SQLAlchemy. Fix DR-13 (2026-05-24).
   actor_role   TEXT NOT NULL DEFAULT 'admin'
                CONSTRAINT chk_audit_logs_actor_role
-               CHECK (actor_role IN ('admin', 'student', 'system')),
+               -- [Evolucion 014] +clinical_reviewer (mig 014): sin este valor
+               -- cada accion del revisor violaria el CHECK y, como el registro
+               -- de auditoria vive en la transaccion del caller (D-12), abortaria
+               -- la operacion entera en lugar de solo perder el log.
+               CHECK (actor_role IN ('admin', 'student', 'system', 'clinical_reviewer')),
   action       TEXT NOT NULL,
   target_type  TEXT,
   target_id    UUID,

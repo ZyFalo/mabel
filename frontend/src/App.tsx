@@ -96,12 +96,13 @@ export default function App() {
         </Route>
 
         {/* Protected + RoleGuard(student) + ConsentGuard: student routes.
-            The RoleGuard wraps the consent flow because admins should
-            never see /onboarding, /home, /session/* etc. — the new
-            RoleGuard sends an admin who lands here to /admin instead
-            of the dead-end /403 (better UX, see RoleGuard.tsx). */}
+            The RoleGuard wraps the consent flow because staff (admin
+            and clinical reviewer) should never see /onboarding, /home,
+            /session/* etc. — the RoleGuard sends any staff member who
+            lands here to their own home instead of the dead-end /403
+            (better UX, see RoleGuard.tsx). */}
         <Route element={<ProtectedRoute />}>
-          <Route element={<RoleGuard role="student" />}>
+          <Route element={<RoleGuard roles={['student']} />}>
             <Route element={<ConsentGuard />}>
               {/* Onboarding: ConsentGuard sí, pero SIN StudentLayout — el
                   flujo es full-screen guiado (3 pasos: brújula → voz →
@@ -139,14 +140,45 @@ export default function App() {
           </Route>
         </Route>
 
-        {/* Protected + RoleGuard: admin routes */}
+        {/* Zona de personal (`/admin/*`), partida en dos bloques hermanos
+            porque dentro de ella conviven dos oficios con permisos
+            distintos: el administrador técnico y el revisor clínico
+            (personal de bienestar). El revisor solo entra al módulo de
+            crisis; configuración, métricas, bitácora y acciones sobre
+            cuentas no son suyas, y el guardia le responde /403 si las
+            pide a mano.
+
+            La alternativa era un guardia único con un filtro por ruta
+            dentro, pero eso deja la política de acceso repartida entre
+            el router y un `if`; así cada bloque declara en su propia
+            cabecera quién pasa, y leer el router basta para saberlo.
+
+            Los dos bloques tienen a propósito la MISMA profundidad y los
+            mismos componentes (ProtectedRoute → RoleGuard → AdminLayout).
+            React reconcilia el árbol por posición y tipo — react-router
+            no pone `key` en las rutas renderizadas —, así que al saltar
+            de un bloque al otro solo cambia la página de dentro:
+            AdminLayout conserva su instancia y no reinicia el polling
+            del contador ni el estado del cajón móvil. Si alguien anida
+            un bloque un nivel más hondo que el otro, eso se rompe y el
+            síntoma es un parpadeo del panel al navegar. */}
+
+        {/* Compartido: admin + revisor clínico */}
         <Route element={<ProtectedRoute />}>
-          <Route element={<RoleGuard role="admin" />}>
+          <Route element={<RoleGuard roles={['admin', 'clinical_reviewer']} />}>
+            <Route element={<AdminLayout />}>
+              <Route path="/admin/safety-events" element={<AdminSafetyEvents />} />
+            </Route>
+          </Route>
+        </Route>
+
+        {/* Solo administrador */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<RoleGuard roles={['admin']} />}>
             <Route element={<AdminLayout />}>
               <Route path="/admin" element={<AdminDashboard />} />
               <Route path="/admin/users" element={<AdminUsers />} />
               <Route path="/admin/reports" element={<AdminReports />} />
-              <Route path="/admin/safety-events" element={<AdminSafetyEvents />} />
               <Route path="/admin/metrics" element={<AdminMetrics />} />
               <Route path="/admin/config" element={<AdminConfig />} />
               <Route path="/admin/logs" element={<AdminAuditLogs />} />

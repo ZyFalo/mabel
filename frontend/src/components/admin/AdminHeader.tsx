@@ -2,6 +2,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { LogOut, Menu } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore'
 import { useAdminStore } from '../../stores/adminStore'
+import { ROLE_LABEL_COMPACT, formatRole } from '../../constants/roles'
 
 const SECTION_LABELS: Record<string, string> = {
   '/admin': 'Dashboard',
@@ -39,16 +40,10 @@ function getBreadcrumb(pathname: string): Crumb[] {
   // detalle del usuario es un panel lateral sobre `/admin/users`, no una
   // ruta propia, así que la miga de pan no cambia al abrirlo.
   if (pathname.startsWith('/admin/safety-events/')) {
-    return [
-      { label: 'Safety events', to: '/admin/safety-events' },
-      { label: 'Detalle del evento' },
-    ]
+    return [{ label: 'Safety events', to: '/admin/safety-events' }, { label: 'Detalle del evento' }]
   }
   if (pathname.startsWith('/admin/reports/')) {
-    return [
-      { label: 'Reportes', to: '/admin/reports' },
-      { label: 'Detalle del reporte' },
-    ]
+    return [{ label: 'Reportes', to: '/admin/reports' }, { label: 'Detalle del reporte' }]
   }
 
   // Section-prefix fallbacks (e.g. /admin/metrics?tab=usage stays as
@@ -65,7 +60,10 @@ function getBreadcrumb(pathname: string): Crumb[] {
 function getInitials(name?: string | null, email?: string | null): string {
   const source = (name && name.trim()) || (email && email.split('@')[0]) || ''
   if (!source) return 'A'
-  const parts = source.trim().split(/[\s.]+/).slice(0, 2)
+  const parts = source
+    .trim()
+    .split(/[\s.]+/)
+    .slice(0, 2)
   return (parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'A').slice(0, 2)
 }
 
@@ -84,7 +82,8 @@ export default function AdminHeader() {
 
   const trail = getBreadcrumb(location.pathname)
   const initials = getInitials(user.display_name, user.email)
-  const displayName = user.display_name || (user.email ? user.email.split('@')[0] : 'Admin')
+  const displayName =
+    user.display_name || (user.email ? user.email.split('@')[0] : formatRole(user.role))
 
   return (
     <header
@@ -127,11 +126,7 @@ export default function AdminHeader() {
       </button>
 
       {/* Left: breadcrumb */}
-      <nav
-        aria-label="Ubicación"
-        className="flex items-center min-w-0"
-        style={{ gap: 6 }}
-      >
+      <nav aria-label="Ubicación" className="flex items-center min-w-0" style={{ gap: 6 }}>
         <button
           type="button"
           onClick={() => navigate('/admin')}
@@ -216,7 +211,8 @@ export default function AdminHeader() {
           background: 'var(--white)',
           border: '1px solid var(--ink-200)',
           borderRadius: 9999,
-          transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
+          transition:
+            'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
         }}
       >
         <span
@@ -237,13 +233,8 @@ export default function AdminHeader() {
         >
           {initials}
         </span>
-        <div
-          className="hidden sm:flex flex-col leading-none"
-          style={{ fontSize: 12 }}
-        >
-          <span style={{ color: 'var(--ink-900)', fontWeight: 600 }}>
-            {displayName}
-          </span>
+        <div className="hidden sm:flex flex-col leading-none" style={{ fontSize: 12 }}>
+          <span style={{ color: 'var(--ink-900)', fontWeight: 600 }}>{displayName}</span>
           <span
             style={{
               color: 'var(--mabel-700)',
@@ -254,7 +245,10 @@ export default function AdminHeader() {
               marginTop: 2,
             }}
           >
-            Admin
+            {/* El rol real, no un literal 'Admin'. Le decía «ADMIN» a la
+                psicóloga de bienestar en la única pantalla que usa: además
+                de ser falso, sugiere permisos que no tiene. */}
+            {ROLE_LABEL_COMPACT[user.role] ?? formatRole(user.role)}
           </span>
         </div>
         <button
@@ -270,7 +264,8 @@ export default function AdminHeader() {
             fontSize: 12,
             fontWeight: 600,
             color: 'var(--ink-600)',
-            transition: 'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
+            transition:
+              'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
           }}
           onMouseEnter={(e) => {
             e.currentTarget.style.background = 'var(--ink-100)'

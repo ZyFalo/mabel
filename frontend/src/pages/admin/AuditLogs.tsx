@@ -5,6 +5,7 @@ import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
+import { ROLE_LABEL } from '../../constants/roles'
 import { useToastStore } from '../../stores/toastStore'
 
 // ============================================================================
@@ -44,14 +45,23 @@ type StudentAction =
 
 type SystemAction = 'user_login_failed'
 
-type AuditAction = AdminAction | StudentAction | SystemAction
+// Rol clínico (mig 014). `view_student_identity` la escribe el revisor;
+// conceder y retirar el rol las escribe el admin, pero las tres cuentan la
+// misma historia —quién puede ver identidades y quién las vio— así que
+// viven juntas.
+type ClinicalAction =
+  | 'view_student_identity'
+  | 'grant_clinical_reviewer'
+  | 'revoke_clinical_reviewer'
+
+type AuditAction = AdminAction | StudentAction | ClinicalAction | SystemAction
 type ActionFilter = 'todos' | AuditAction
-type RoleFilter = 'todos' | 'admin' | 'student' | 'system'
+type RoleFilter = 'todos' | 'admin' | 'student' | 'clinical_reviewer' | 'system'
 
 interface AuditLogItem {
   id: string
   actor_id: string | null
-  actor_role: 'admin' | 'student' | 'system' | string
+  actor_role: 'admin' | 'student' | 'clinical_reviewer' | 'system' | string
   actor_email_masked: string | null
   action: AuditAction | string
   target_type: string | null
@@ -102,7 +112,10 @@ const ACTION_LABELS: Record<string, string> = {
   export_data: 'Exportar datos',
   // Student-originated actions
   user_register: 'Registro de cuenta',
-  user_login: 'Inicio de sesión (estudiante)',
+  // Sin sufijo de rol a propósito: desde la mig 014 esta acción la firman
+  // tanto el estudiante como el revisor clínico, y quién fue lo dice el
+  // chip de rol de la misma fila. Solo `login` sigue siendo de admin.
+  user_login: 'Inicio de sesión',
   user_delete: 'Eliminación de cuenta',
   consent_granted: 'Consentimiento aceptado',
   consent_revoked: 'Consentimiento revocado',
@@ -114,6 +127,10 @@ const ACTION_LABELS: Record<string, string> = {
   session_hidden: 'Ocultó conversación',
   session_deleted_hard: 'Eliminó conversación',
   user_messages_hard_delete: 'Eliminó todo el historial',
+  // Rol clínico (mig 014)
+  view_student_identity: 'Consultó identidad de estudiante',
+  grant_clinical_reviewer: 'Concedió rol de revisión clínica',
+  revoke_clinical_reviewer: 'Retiró rol de revisión clínica',
   // System events
   user_login_failed: 'Login fallido',
 }
@@ -145,19 +162,27 @@ const ACTION_CHIP_STYLES: Record<string, React.CSSProperties> = {
   session_hidden: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
   session_deleted_hard: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
   user_messages_hard_delete: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
+  // Rol clínico (mig 014). `view_student_identity` es el único chip
+  // relleno de toda la tabla: es un acceso a datos de salud mental
+  // identificados y tiene que saltar a la vista al recorrer la bitácora,
+  // no confundirse con el resto de pasteles. Conceder el rol abre ese
+  // acceso (warn, hecho a vigilar); retirarlo lo cierra y vuelve a la
+  // línea base (neutro).
+  view_student_identity: { background: 'var(--danger-600)', color: 'var(--ink-50)', borderColor: 'var(--danger-700)' },
+  grant_clinical_reviewer: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
+  revoke_clinical_reviewer: { background: 'var(--ink-100)', color: 'var(--ink-700)', borderColor: 'var(--ink-200)' },
   // System
   user_login_failed: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
 }
 
-const ROLE_LABEL: Record<string, string> = {
-  admin: 'Admin',
-  student: 'Estudiante',
-  system: 'Sistema',
-}
 
 const ROLE_CHIP_STYLES: Record<string, React.CSSProperties> = {
   admin: { background: 'var(--mabel-50)', color: 'var(--mabel-700)', borderColor: 'var(--mabel-200)' },
   student: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37,99,235,0.25)' },
+  // Ámbar: el cuarto color libre del sistema, y el que no se confunde con
+  // el rojo del admin ni con el azul del estudiante a la hora de barrer la
+  // columna de rol buscando quién es personal clínico.
+  clinical_reviewer: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
   system: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
 }
 
@@ -513,7 +538,7 @@ export default function AuditLogs() {
             >
               Registro de auditoría
             </h1>
-            <InfoHint text="Bitácora append-only de acciones con intencionalidad humana o eventos críticos: acciones de admin (gestión, exports), de estudiante (registro, consent, eliminación, reset contraseña, login) y de sistema (intentos fallidos). Los mensajes a Mabel y los safety_events viven en sus propias tablas, no aquí." />
+            <InfoHint text="Bitácora append-only de acciones con intencionalidad humana o eventos críticos: acciones de admin (gestión, exports), de estudiante (registro, consent, eliminación, reset contraseña, login), de revisión clínica (consultas de identidad) y de sistema (intentos fallidos). Los mensajes a Mabel y los safety_events viven en sus propias tablas, no aquí." />
           </div>
           <p
             style={{
@@ -523,8 +548,8 @@ export default function AuditLogs() {
               marginBottom: 0,
             }}
           >
-            Bitácora inmutable. Append-only por diseño. Incluye acciones de admin, estudiante y
-            sistema.
+            Bitácora inmutable. Append-only por diseño. Incluye acciones de admin, estudiante,
+            revisión clínica y sistema.
           </p>
         </div>
         <ExportCsvButton
@@ -577,6 +602,7 @@ export default function AuditLogs() {
             <option value="todos">Todos</option>
             <option value="admin">Admin</option>
             <option value="student">Estudiante</option>
+            <option value="clinical_reviewer">Revisión clínica</option>
             <option value="system">Sistema</option>
           </select>
         </div>
@@ -631,6 +657,17 @@ export default function AuditLogs() {
               <option value="session_deleted_hard">{ACTION_LABELS.session_deleted_hard}</option>
               <option value="user_messages_hard_delete">
                 {ACTION_LABELS.user_messages_hard_delete}
+              </option>
+            </optgroup>
+            <optgroup label="Revisión clínica">
+              <option value="view_student_identity">
+                {ACTION_LABELS.view_student_identity}
+              </option>
+              <option value="grant_clinical_reviewer">
+                {ACTION_LABELS.grant_clinical_reviewer}
+              </option>
+              <option value="revoke_clinical_reviewer">
+                {ACTION_LABELS.revoke_clinical_reviewer}
               </option>
             </optgroup>
             <optgroup label="Sistema">

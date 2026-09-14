@@ -12,7 +12,14 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
     __table_args__ = (
         CheckConstraint(
-            "actor_role IN ('admin', 'student', 'system')",
+            "actor_role IN ('admin', 'student', 'system', 'clinical_reviewer')",
+            # 'clinical_reviewer' lo añade la migración 014. Ampliar este
+            # CHECK no es cosmético: `audit_log_action` escribe dentro de la
+            # transacción del caller (D-12, sin commit propio), así que un
+            # actor_role no permitido no se descarta — aborta la operación
+            # entera. Sin este valor el revisor clínico no podría ni marcar
+            # un evento como revisado.
+            #
             # Alineado con el name que usa la migración 008
             # (chk_audit_logs_actor_role). Antes el modelo declaraba
             # 'audit_logs_actor_role_check' (autogenerate de SQLAlchemy)
