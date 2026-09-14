@@ -35,13 +35,9 @@ function getBreadcrumb(pathname: string): Crumb[] {
     return [{ label: SECTION_LABELS[pathname] }]
   }
 
-  // Detail / nested routes per section
-  if (pathname.startsWith('/admin/users/')) {
-    return [
-      { label: 'Usuarios', to: '/admin/users' },
-      { label: 'Detalle del usuario' },
-    ]
-  }
+  // Detail / nested routes per section. Usuarios no aparece aquí: el
+  // detalle del usuario es un panel lateral sobre `/admin/users`, no una
+  // ruta propia, así que la miga de pan no cambia al abrirlo.
   if (pathname.startsWith('/admin/safety-events/')) {
     return [
       { label: 'Safety events', to: '/admin/safety-events' },

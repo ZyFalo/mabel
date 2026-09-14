@@ -88,23 +88,39 @@ Then el backend SHALL crear un registro en `audit_logs` con `action: "safety_eve
 
 ---
 
-### Requirement: UserDetail con hero band brand
+### Requirement: Ficha de usuario en panel lateral
 
-La página `/admin/users/:id` SHALL renderizar una banda hero (no full-rojo) con `bg: var(--mabel-50)`, `border-bottom: 1px solid var(--ink-200)` y `padding: 24px`. Dentro mostrar: avatar circular 56px con iniciales del usuario sobre `bg: var(--mabel-100)`, email enmascarado en `text-2xl font-display text-ink-900`, role pill (`Estudiante` / `Admin` / `Investigador`) con paleta brand semántica, badge "Activo" / "Deshabilitado" y, a la derecha, botón "Deshabilitar" (variante destructive `bg: var(--danger-600) text-white hover: danger-700`) o "Reactivar" según estado. Bajo la banda hero, tabs internos: "Resumen", "Sesiones", "Safety events", "Reportes", "Auditoría". Cada tab carga datos del usuario respetando D-03 (sin `messages.content`).
+La ficha del usuario SHALL ser única y vivir en el panel lateral `UserDetailDrawer` sobre `/admin/users`; NO SHALL existir una ruta `/admin/users/:id` (la página se retiró el 2026-09-13 por duplicar el mismo endpoint). El panel SHALL abrirse al pulsar una fila de estudiante y SHALL reflejar su estado en la URL como `?user=<uuid>`, de modo que un enlace externo —el reportante en `/admin/reports`— o una URL pegada a mano abran esa misma ficha.
 
-#### Scenario: Email enmascarado en hero
+El panel SHALL mostrar, con el lenguaje brand: cabecera con el nombre, secciones Identidad / Estado / Cohorte de estudio / Consentimiento / Actividad / Preferencias, y en el pie las acciones del usuario. Todos los datos SHALL respetar D-03 (sin `messages.content`) y el email SHALL aparecer siempre enmascarado.
 
-Given que el admin abre `/admin/users/abc123` y el usuario es `juan.perez@academia.umb.edu.co`
-When la banda hero se renderiza
-Then el título de la banda SHALL ser `j***@academia.umb.edu.co`
-And el email completo NO SHALL aparecer en ningún nodo de la banda
+#### Scenario: Email enmascarado en la ficha
 
-#### Scenario: Tab Sesiones no muestra contenido
+Given que el admin abre la ficha de `juan.perez@academia.umb.edu.co`
+When el panel lateral se renderiza
+Then la fila "Email" SHALL mostrar `j***@academia.umb.edu.co`
+And el email completo NO SHALL aparecer en ningún nodo del panel
 
-Given que el admin selecciona el tab "Sesiones" en UserDetail
-When la lista de sesiones se renderiza
-Then cada fila SHALL mostrar fecha de inicio, número de mensajes y latencia mediana
-And NO SHALL existir ningún botón ni link que abra `messages.content`
+#### Scenario: Enlace desde Reportes abre la ficha
+
+Given que el admin pulsa el id del reportante en la tabla de `/admin/reports`
+When la navegación termina
+Then la URL SHALL ser `/admin/users?user=<uuid del reportante>`
+And el panel lateral SHALL abrirse con la ficha de ese estudiante
+
+#### Scenario: Verja de dos pasos para eliminar
+
+Given que el admin abre la ficha de una cuenta activa
+When el pie del panel se renderiza
+Then SHALL ofrecer "Deshabilitar cuenta" y NO SHALL ofrecer "Eliminar permanentemente"
+And tras deshabilitar, el panel SHALL permanecer abierto mostrando "Reactivar cuenta" y "Eliminar permanentemente"
+
+#### Scenario: Cuentas administrativas protegidas
+
+Given que el admin abre la ficha de una cuenta con `role = admin`
+When el pie del panel se renderiza
+Then NO SHALL ofrecer ninguna acción de ciclo de vida
+And SHALL explicar que las cuentas administrativas no se pueden deshabilitar ni eliminar
 
 ---
 

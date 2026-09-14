@@ -1,25 +1,25 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
 import apiClient from '../../api/client'
+import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
+import BulkActionModal from './BulkActionModal'
+import DisableUserModal from './DisableUserModal'
+import EnableUserModal from './EnableUserModal'
 import { formatConsentScope, formatConsentStatus, hasNoConsent } from './consentLabels'
 
 /**
- * UserDetailDrawer — side panel that shows a user's key info inline,
- * triggered by clicking a row in the admin users table.
+ * UserDetailDrawer — ficha única del usuario, en panel lateral.
  *
- * Design intent: click on a row should NOT take the admin out of the
- * table context (losing scroll position, filters, selection state). The
- * drawer shows enough info to triage in 80% of cases — for the deep
- * detail page (audit history, raw fields, individual disable/enable/
- * delete actions) the admin clicks "Ver ficha completa" which routes
- * to /admin/users/:id.
+ * Se abre al pulsar una fila del listado y es la única vista del usuario:
+ * hasta 2026-09-13 convivía con una página `/admin/users/:id` alimentada
+ * por el mismo endpoint, y mantener dos lecturas del mismo dato ya había
+ * producido dos fallos que se comportaban distinto en cada vista. Aquí
+ * caben la consulta y las tres acciones de ciclo de vida, así que la
+ * página se retiró.
  *
- * The shape mirrors `UserAdminDetail` in UserDetail.tsx (single API:
- * `GET /admin/users/:id`). We re-implement a lightweight adapter here
- * instead of importing it to avoid coupling the drawer to the page
- * component file — keeps the drawer reusable from other tables in
- * the future.
+ * El panel no saca al admin de la tabla: conserva scroll, filtros y
+ * selección, y tras deshabilitar se queda abierto porque el siguiente
+ * paso posible —eliminar— vive en esta misma vista.
  */
 
 interface RawUserDetail {
@@ -41,14 +41,20 @@ interface RawUserDetail {
   last_session_at: string | null
   total_reports_filed: number
   total_safety_events: number
-  save_history?: boolean
-  checkin_enabled?: boolean
-  tts_enabled?: boolean
+  save_history?: boolean | null
+  tts_enabled?: boolean | null
+  asr_enabled?: boolean | null
+  voice?: string | null
 }
 
 interface UserDetailDrawerProps {
   userId: string | null
   onClose: () => void
+  /**
+   * Avisa al listado de que la fila cambió (cohorte, estado o cuenta
+   * eliminada) para que refresque sin recargar la página.
+   */
+  onUserChanged?: () => void
 }
 
 function formatDateTime(iso: string | null | undefined): string {
@@ -83,28 +89,46 @@ function formatDate(iso: string | null | undefined): string {
   }
 }
 
-export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerProps) {
-  const navigate = useNavigate()
+export default function UserDetailDrawer({
+  userId,
+  onClose,
+  onUserChanged,
+}: UserDetailDrawerProps) {
+  const addToast = useToastStore((s) => s.addToast)
   const [data, setData] = useState<RawUserDetail | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Se incrementa para volver a pedir el detalle tras una acción, sin
+  // tocar `userId` (que es quien abre y cierra el panel).
+  const [reloadToken, setReloadToken] = useState(0)
+  const reload = useCallback(() => setReloadToken((t) => t + 1), [])
 
-  // Close on ESC. Captured at window level because the drawer is a
-  // floating overlay, not a focused form — we don't want to require
-  // the admin to click into it first to dismiss.
+  const [disableOpen, setDisableOpen] = useState(false)
+  const [enableOpen, setEnableOpen] = useState(false)
+  // La eliminación permanente reutiliza BulkActionModal con un único
+  // usuario: ya trae la verja de escribir "CONFIRMAR" y el resumen de
+  // impacto, así que el admin recorre el mismo camino que en lote.
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const modalOpen = disableOpen || enableOpen || deleteOpen
+
+  // Cierre con ESC. Se escucha en window porque el panel es una capa
+  // flotante, no un formulario con foco: exigir un click previo para
+  // poder cerrarlo sería un paso de más.
+  //
+  // Mientras hay un modal encima, ESC no cierra el panel: al desmontarse
+  // se llevaría por delante el modal y la razón a medio escribir.
   useEffect(() => {
-    if (!userId) return
+    if (!userId || modalOpen) return
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [userId, onClose])
+  }, [userId, modalOpen, onClose])
 
-  // Fetch detail when a userId arrives. Cleanup pattern: bump a local
-  // requestId so a stale response from a previously-clicked user doesn't
-  // overwrite the newer one. Without this, clicking quickly through
-  // rows could show the wrong user's data for a moment.
+  // Carga del detalle. El flag `cancelled` descarta la respuesta de un
+  // usuario que ya no es el abierto: sin él, pulsar rápido entre filas
+  // podía dejar en pantalla los datos del usuario equivocado.
   useEffect(() => {
     if (!userId) {
       setData(null)
@@ -115,7 +139,10 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
     setLoading(true)
     setError(null)
     apiClient
-      .get<RawUserDetail>(`/admin/users/${userId}`)
+      // `userId` llega del parámetro `?user=` de la URL, que cualquiera
+      // puede teclear: se codifica para que no pueda salirse del segmento
+      // de ruta y apuntar la petición a otro endpoint.
+      .get<RawUserDetail>(`/admin/users/${encodeURIComponent(userId)}`)
       .then((res) => {
         if (cancelled) return
         setData(res.data ?? null)
@@ -133,13 +160,32 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
     return () => {
       cancelled = true
     }
-  }, [userId])
+  }, [userId, reloadToken])
+
+  // Mientras llega la respuesta del usuario recién abierto, `data` todavía
+  // contiene el anterior: comparar el id evita pintar la ficha equivocada.
+  const detail = data && data.id === userId ? data : null
+  // Solo la primera carga muestra esqueleto; al recargar tras una acción
+  // el contenido se queda en pantalla y cambia cuando llega el dato.
+  const showSkeleton = loading && !detail
+
+  const isDisabled = !!detail?.disabled_at
+  // Las cuentas administrativas quedan fuera del ciclo de vida: es lo que
+  // impide que un admin se bloquee a sí mismo. El backend lo exige también
+  // (403 al deshabilitar un admin); aquí ni siquiera se ofrecen los botones.
+  const isAdminAccount = detail?.role === 'admin'
+  const canManageLifecycle = !!detail && !isAdminAccount
+
+  function handleChanged() {
+    onUserChanged?.()
+    reload()
+  }
 
   if (!userId) return null
 
   return (
     <>
-      {/* Backdrop — click anywhere outside the drawer closes it. */}
+      {/* Fondo — pulsar fuera del panel lo cierra. */}
       <div
         onClick={onClose}
         aria-hidden="true"
@@ -151,7 +197,7 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
           animation: 'fade-in var(--dur-fast) var(--ease-out)',
         }}
       />
-      {/* Drawer panel — fixed right, slide-in. */}
+      {/* Panel fijo a la derecha. */}
       <aside
         role="dialog"
         aria-label="Detalle de usuario"
@@ -204,7 +250,7 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
                 lineHeight: 1.2,
               }}
             >
-              {loading ? 'Cargando…' : (data?.display_name ?? 'Sin nombre')}
+              {showSkeleton ? 'Cargando…' : (detail?.display_name ?? 'Sin nombre')}
             </h2>
           </div>
           <button
@@ -236,7 +282,7 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
         </header>
 
         <Scrollable wrapperStyle={{ flex: 1 }} style={{ padding: '18px 22px' }}>
-          {loading ? (
+          {showSkeleton ? (
             <div className="flex flex-col gap-3">
               {[1, 2, 3, 4].map((i) => (
                 <div
@@ -264,33 +310,44 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
             >
               {error}
             </div>
-          ) : data ? (
+          ) : detail ? (
             <div className="flex flex-col gap-4">
               <Section title="Identidad">
-                <Row label="Email" value={data.email_masked} mono />
-                <Row label="Rol" value={data.role} />
-                <Row label="ID" value={data.id.slice(0, 8) + '…'} mono />
-                <Row label="Registrado" value={formatDate(data.created_at)} />
+                <Row label="Email" value={detail.email_masked} mono />
+                <Row label="Rol" value={detail.role} />
+                <Row label="ID" value={detail.id.slice(0, 8) + '…'} mono />
+                <Row label="Registrado" value={formatDate(detail.created_at)} />
               </Section>
 
               <Section title="Estado">
                 <Row
                   label="Estado de cuenta"
                   value={
-                    data.disabled_at ? (
+                    isDisabled ? (
                       <span style={{ color: 'var(--danger-700)' }}>Deshabilitada</span>
                     ) : (
                       <span style={{ color: 'var(--success-700)' }}>Activa</span>
                     )
                   }
                 />
-                {data.disabled_at && (
+                {isDisabled && (
                   <>
-                    <Row label="Deshabilitada" value={formatDateTime(data.disabled_at)} />
-                    {data.disabled_reason && <Row label="Motivo" value={data.disabled_reason} />}
+                    <Row label="Deshabilitada" value={formatDateTime(detail.disabled_at)} />
+                    {detail.disabled_reason && (
+                      <Row label="Motivo" value={detail.disabled_reason} />
+                    )}
                   </>
                 )}
-                <Row label="Cohorte" value={data.cohort ?? '—'} />
+              </Section>
+
+              <Section title="Cohorte de estudio">
+                <CohortField
+                  key={detail.id}
+                  userId={detail.id}
+                  currentCohort={detail.cohort}
+                  isAdminAccount={isAdminAccount}
+                  onSaved={handleChanged}
+                />
               </Section>
 
               <Section title="Consentimiento">
@@ -305,43 +362,48 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
                   legal (Ley 1581/2012). Hay que comparar el valor, nunca la
                   existencia del campo.
                 */}
-                {hasNoConsent(data.consent_status) ? (
+                {hasNoConsent(detail.consent_status) ? (
                   <Row label="Estado" value="Sin consentimiento" />
                 ) : (
                   <>
-                    <Row label="Estado" value={formatConsentStatus(data.consent_status)} />
-                    <Row label="Versión" value={data.consent_version ?? '—'} />
-                    <Row label="Alcance" value={formatConsentScope(data.consent_scope)} />
-                    <Row label="Aceptado" value={formatDateTime(data.consent_accepted_at)} />
-                    {data.consent_revoked_at && (
-                      <Row label="Revocado" value={formatDateTime(data.consent_revoked_at)} />
+                    <Row label="Estado" value={formatConsentStatus(detail.consent_status)} />
+                    <Row label="Versión" value={detail.consent_version ?? '—'} />
+                    <Row label="Alcance" value={formatConsentScope(detail.consent_scope)} />
+                    <Row label="Aceptado" value={formatDateTime(detail.consent_accepted_at)} />
+                    {detail.consent_revoked_at && (
+                      <Row label="Revocado" value={formatDateTime(detail.consent_revoked_at)} />
                     )}
                   </>
                 )}
               </Section>
 
               <Section title="Actividad">
-                <Row label="Sesiones totales" value={data.total_sessions} />
-                <Row label="Última sesión" value={formatDateTime(data.last_session_at)} />
+                <Row label="Sesiones totales" value={detail.total_sessions} />
+                <Row label="Última sesión" value={formatDateTime(detail.last_session_at)} />
                 <Row
                   label="Mensajes promedio/sesión"
                   value={
-                    data.total_sessions > 0
-                      ? (data.total_messages / data.total_sessions).toFixed(1)
+                    detail.total_sessions > 0
+                      ? (detail.total_messages / detail.total_sessions).toFixed(1)
                       : '—'
                   }
                 />
-                <Row label="Reportes presentados" value={data.total_reports_filed} />
-                <Row label="Eventos de seguridad" value={data.total_safety_events} />
+                <Row label="Reportes presentados" value={detail.total_reports_filed} />
+                <Row label="Eventos de seguridad" value={detail.total_safety_events} />
               </Section>
 
-              {(data.save_history !== undefined || data.checkin_enabled !== undefined) && (
-                <Section title="Preferencias">
-                  <Row label="Guarda historial" value={data.save_history ? 'Sí' : 'No'} />
-                  <Row label="Check-in habilitado" value={data.checkin_enabled ? 'Sí' : 'No'} />
-                  <Row label="Voz TTS configurada" value={data.tts_enabled ? 'Sí' : 'No'} />
-                </Section>
-              )}
+              {/*
+                Solo banderas, nunca contenido (D-03). `checkin_enabled` no
+                se muestra: el endpoint de detalle no lo devuelve, así que
+                las dos vistas anteriores lo inventaban —y con signo
+                contrario cada una.
+              */}
+              <Section title="Preferencias">
+                <Row label="Guarda historial" value={detail.save_history ? 'Sí' : 'No'} />
+                <Row label="Voz TTS configurada" value={detail.tts_enabled ? 'Sí' : 'No'} />
+                <Row label="Dictado por voz" value={detail.asr_enabled ? 'Sí' : 'No'} />
+                <Row label="Voz seleccionada" value={detail.voice || '—'} />
+              </Section>
             </div>
           ) : null}
         </Scrollable>
@@ -351,48 +413,318 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
             padding: '14px 22px',
             borderTop: '1px solid var(--ink-200)',
             display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
             justifyContent: 'flex-end',
-            gap: 10,
+            gap: 8,
           }}
         >
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              padding: '8px 14px',
-              borderRadius: 8,
-              border: 'none',
-              background: 'transparent',
-              color: 'var(--ink-600)',
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-            }}
-          >
+          {detail && isAdminAccount && (
+            <p style={FOOTER_NOTE_STYLE}>
+              Las cuentas administrativas no se pueden deshabilitar ni eliminar.
+            </p>
+          )}
+          {/* La verja de dos pasos se explica en vez de dejar un hueco: el
+              botón de eliminar no está porque la cuenta sigue activa. */}
+          {canManageLifecycle && !isDisabled && (
+            <p style={FOOTER_NOTE_STYLE}>
+              Para eliminar una cuenta hay que deshabilitarla primero.
+            </p>
+          )}
+
+          <ActionButton tone="ghost" onClick={onClose}>
             Cerrar
-          </button>
-          {data && (
-            <button
-              type="button"
-              onClick={() => navigate(`/admin/users/${data.id}`)}
-              style={{
-                padding: '8px 14px',
-                borderRadius: 8,
-                border: 'none',
-                background: 'var(--mabel-600)',
-                color: '#fff',
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-                boxShadow: 'var(--shadow-brand)',
-              }}
-            >
-              Ver ficha completa
-            </button>
+          </ActionButton>
+
+          {canManageLifecycle && !isDisabled && (
+            <ActionButton tone="danger" onClick={() => setDisableOpen(true)}>
+              Deshabilitar cuenta
+            </ActionButton>
+          )}
+
+          {canManageLifecycle && isDisabled && (
+            <>
+              <ActionButton tone="danger-outline" onClick={() => setDeleteOpen(true)}>
+                Eliminar permanentemente
+              </ActionButton>
+              <ActionButton tone="success" onClick={() => setEnableOpen(true)}>
+                Reactivar cuenta
+              </ActionButton>
+            </>
           )}
         </footer>
       </aside>
+
+      {/*
+        Los modales se apilan por encima del panel: comparten contexto de
+        apilamiento con él (z-index 51) y, con su z-50 propio, quedarían
+        justo debajo. El contenedor les levanta el nivel sin tocar el CSS
+        de cada modal, que también se usa fuera del panel.
+      */}
+      {detail && (
+        <div style={{ position: 'relative', zIndex: 60 }}>
+          <DisableUserModal
+            open={disableOpen}
+            userId={detail.id}
+            onClose={() => setDisableOpen(false)}
+            // El panel se queda abierto y se recarga: el siguiente paso
+            // posible (eliminar) aparece aquí mismo.
+            onDisabled={handleChanged}
+          />
+          {enableOpen && (
+            <EnableUserModal
+              open={enableOpen}
+              userId={detail.id}
+              userLabel={detail.display_name?.trim() || detail.email_masked}
+              previousReason={detail.disabled_reason}
+              onClose={() => setEnableOpen(false)}
+              onEnabled={handleChanged}
+            />
+          )}
+          {deleteOpen && (
+            <BulkActionModal
+              open={deleteOpen}
+              action="delete"
+              selected={[
+                {
+                  id: detail.id,
+                  email_masked: detail.email_masked,
+                  display_name: detail.display_name,
+                  role: detail.role,
+                  disabled_at: detail.disabled_at,
+                },
+              ]}
+              onClose={() => setDeleteOpen(false)}
+              onApplied={(res) => {
+                setDeleteOpen(false)
+                if (res.applied > 0) {
+                  addToast({ type: 'success', message: 'Cuenta eliminada permanentemente.' })
+                  onUserChanged?.()
+                  onClose()
+                  return
+                }
+                // El backend rechazó la eliminación (p. ej. la cuenta volvió
+                // a estar activa desde otra pestaña): el panel sigue abierto
+                // y recarga para mostrar el estado real.
+                addToast({
+                  type: 'warning',
+                  message: 'No se eliminó la cuenta. Revisa su estado actual.',
+                })
+                handleChanged()
+              }}
+            />
+          )}
+        </div>
+      )}
     </>
+  )
+}
+
+const FOOTER_NOTE_STYLE: React.CSSProperties = {
+  flexBasis: '100%',
+  margin: 0,
+  fontSize: 11,
+  color: 'var(--ink-500)',
+  lineHeight: 1.4,
+}
+
+// ---------- Cohorte ----------
+
+function CohortField({
+  userId,
+  currentCohort,
+  isAdminAccount,
+  onSaved,
+}: {
+  userId: string
+  currentCohort: string | null
+  isAdminAccount: boolean
+  onSaved: () => void
+}) {
+  const addToast = useToastStore((s) => s.addToast)
+  const [value, setValue] = useState(currentCohort ?? '')
+  const [saving, setSaving] = useState(false)
+
+  // Tras guardar, el panel recarga el detalle: el campo sigue al valor
+  // que confirmó el backend, no al que se tecleó.
+  useEffect(() => {
+    setValue(currentCohort ?? '')
+  }, [currentCohort])
+
+  const trimmed = value.trim()
+  const dirty = trimmed !== (currentCohort ?? '')
+
+  async function submit(cohort: string | null, okMessage: string, errorMessage: string) {
+    setSaving(true)
+    try {
+      await apiClient.patch(`/admin/users/${userId}/cohort`, { cohort })
+      addToast({ type: 'success', message: okMessage })
+      onSaved()
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { detail?: string } } }
+      addToast({ type: 'error', message: e?.response?.data?.detail ?? errorMessage })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {isAdminAccount && (
+        <p style={{ margin: 0, fontSize: 11, color: 'var(--warn-700)' }}>
+          Los administradores normalmente no requieren cohorte asignada.
+        </p>
+      )}
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="piloto-fase1"
+        disabled={saving}
+        aria-label="Cohorte de estudio"
+        style={{
+          width: '100%',
+          border: '1px solid var(--ink-200)',
+          borderRadius: 'var(--r-md)',
+          padding: '7px 10px',
+          fontSize: 12.5,
+          fontFamily: 'var(--font-mono, monospace)',
+          color: 'var(--ink-900)',
+          background: saving ? 'var(--ink-50)' : '#fff',
+          outline: 'none',
+        }}
+        onFocus={(e) => {
+          e.currentTarget.style.borderColor = 'var(--mabel-600)'
+          e.currentTarget.style.boxShadow = 'var(--ring-mabel)'
+        }}
+        onBlur={(e) => {
+          e.currentTarget.style.borderColor = 'var(--ink-200)'
+          e.currentTarget.style.boxShadow = 'none'
+        }}
+      />
+      <div className="flex items-center" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <ActionButton
+          tone="brand"
+          disabled={saving || !dirty}
+          onClick={() =>
+            submit(
+              trimmed.length > 0 ? trimmed : null,
+              'Cohorte actualizada.',
+              'No se pudo actualizar la cohorte.',
+            )
+          }
+        >
+          {saving ? 'Guardando…' : 'Guardar cohorte'}
+        </ActionButton>
+        {currentCohort && (
+          <ActionButton
+            tone="danger-outline"
+            disabled={saving}
+            onClick={() => submit(null, 'Cohorte eliminada.', 'No se pudo eliminar la cohorte.')}
+          >
+            Quitar cohorte
+          </ActionButton>
+        )}
+      </div>
+      <p style={{ margin: 0, fontSize: 11, color: 'var(--ink-500)', lineHeight: 1.4 }}>
+        Filtra las métricas del estudio cuasiexperimental.
+      </p>
+    </div>
+  )
+}
+
+// ---------- Átomos ----------
+
+type ActionTone = 'ghost' | 'brand' | 'danger' | 'danger-outline' | 'success'
+
+interface ToneStyle {
+  background: string
+  color: string
+  border: string
+  hoverBackground: string
+  hoverShadow?: string
+}
+
+const TONES: Record<ActionTone, ToneStyle> = {
+  ghost: {
+    background: 'transparent',
+    color: 'var(--ink-600)',
+    border: '1px solid transparent',
+    hoverBackground: 'var(--ink-100)',
+  },
+  brand: {
+    background: 'var(--mabel-600)',
+    color: '#fff',
+    border: '1px solid var(--mabel-600)',
+    hoverBackground: 'var(--mabel-700)',
+    hoverShadow: 'var(--shadow-brand)',
+  },
+  danger: {
+    background: 'var(--danger-600)',
+    color: '#fff',
+    border: '1px solid var(--danger-600)',
+    hoverBackground: 'var(--danger-700)',
+    hoverShadow: 'var(--ring-danger)',
+  },
+  'danger-outline': {
+    background: 'transparent',
+    color: 'var(--danger-700)',
+    border: '1px solid var(--danger-200)',
+    hoverBackground: 'var(--danger-50)',
+  },
+  success: {
+    background: 'var(--success-600)',
+    color: '#fff',
+    border: '1px solid var(--success-600)',
+    hoverBackground: 'var(--success-700)',
+    hoverShadow: '0 0 0 4px rgba(5, 150, 105, 0.18)',
+  },
+}
+
+function ActionButton({
+  tone,
+  onClick,
+  disabled = false,
+  children,
+}: {
+  tone: ActionTone
+  onClick: () => void
+  disabled?: boolean
+  children: React.ReactNode
+}) {
+  const palette = TONES[tone]
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      style={{
+        padding: '8px 14px',
+        borderRadius: 8,
+        border: palette.border,
+        background: palette.background,
+        color: palette.color,
+        fontSize: 12.5,
+        fontWeight: 600,
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        opacity: disabled ? 0.5 : 1,
+        transition:
+          'background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
+      }}
+      onMouseEnter={(e) => {
+        if (disabled) return
+        ;(e.currentTarget as HTMLElement).style.background = palette.hoverBackground
+        if (palette.hoverShadow) {
+          ;(e.currentTarget as HTMLElement).style.boxShadow = palette.hoverShadow
+        }
+      }}
+      onMouseLeave={(e) => {
+        ;(e.currentTarget as HTMLElement).style.background = palette.background
+        ;(e.currentTarget as HTMLElement).style.boxShadow = 'none'
+      }}
+    >
+      {children}
+    </button>
   )
 }
 

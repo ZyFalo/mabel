@@ -208,7 +208,7 @@ Cada reporte muestra:
 
 **Cohorte:**
 - Cargada vía `GET /api/v1/admin/users/cohorts` (devuelve `list[str]` con `SELECT DISTINCT cohort FROM users WHERE cohort IS NOT NULL ORDER BY cohort`).
-- Cuando el admin asigna cohortes nuevas en `/admin/users/:id` aparecen aquí automáticamente al recargar.
+- Cuando el admin asigna cohortes nuevas desde el panel lateral de `/admin/users` aparecen aquí automáticamente al recargar.
 - `cohortParam` actual se preserva en la lista aunque no exista en BD (protege bookmarks).
 
 **Persistencia en URL**: `tab`, `from`, `to`, `cohort` viajan en query string para que el admin pueda compartir/bookmarkear vistas concretas.
@@ -404,7 +404,13 @@ o export que lea `criteria`.
 
 > Documentación parcial — validación detallada pendiente.
 
-**Ruta:** `/admin/users` y `/admin/users/:id`
+**Ruta:** `/admin/users` (ruta única). El detalle del usuario es el panel
+lateral `UserDetailDrawer`, no una ruta propia: se abre al pulsar una fila y
+su estado vive en la URL como `?user=<uuid>`, de modo que el enlace al
+reportante desde Reportes —o una URL pegada a mano— abre esa ficha al
+montar la página. La página `/admin/users/:id` se retiró el 2026-09-13 (ver
+§ 8.3).
+
 **Endpoints:**
 - `GET /api/v1/admin/users` (paginado, filtros: `q`, `status`, `consent_status`, `cohort`, `created_from`/`to`)
 - `GET /api/v1/admin/users/cohorts` (lista distinct de cohortes — documentado en § 6.1)
@@ -412,6 +418,9 @@ o export que lea `criteria`.
 - `PATCH /api/v1/admin/users/{user_id}/disable` (con `reason` requerido)
 - `PATCH /api/v1/admin/users/{user_id}/enable` (reverso de disable, **agregado 2026-05-22**)
 - `PATCH /api/v1/admin/users/{user_id}/cohort` (asignar/limpiar cohorte)
+- `POST /api/v1/admin/users/bulk-action` (`disable` | `enable` | `delete`; el
+  panel lateral lo usa con un único usuario para la eliminación permanente)
+- `PATCH /api/v1/admin/users/cohort/bulk` (cohorte en lote desde el listado)
 
 ### 8.1 Estado de cuenta (lifecycle)
 
@@ -426,18 +435,31 @@ created ──→ active ──→ disabled ──→ active (re-enable)
 - **re-enable**: PATCH `/enable` limpia ambos campos atómicamente y registra entrada en `audit_logs` con `action='enable_user'` que conserva el `previous_reason` para preservar la trazabilidad del ciclo disable/enable.
 - **Admins protegidos**: la UI no expone los botones disable/enable para usuarios con `role='admin'`. El backend además rechaza disable de admins con HTTP 403 (`CANNOT_DISABLE_ADMIN`).
 
-### 8.2 Acciones de la columna "Acciones" (post-fix 2026-05-22)
+### 8.2 Acciones del panel lateral (unificado 2026-09-13)
 
-| Estado del usuario | Botón visible | Resultado |
+Las acciones sobre un usuario concreto viven en el pie de `UserDetailDrawer`.
+Sobre varios usuarios a la vez siguen en la barra de acciones en lote del
+listado (selección por checkbox), que no cambia.
+
+| Estado del usuario | Botones visibles | Resultado |
 |---|---|---|
-| Admin (cualquier estado) | `—` (sin acción) | Protección anti lock-out |
-| Activo + no admin | **Deshabilitar** (rojo) | Abre `DisableUserModal` que pide razón |
-| Deshabilitado + no admin | **Activar** (verde) | `confirm()` nativo → PATCH `/enable` → toast + refetch |
+| Admin (cualquier estado) | `Cerrar` + aviso «Las cuentas administrativas no se pueden deshabilitar ni eliminar» | Protección anti lock-out (el backend también responde 403) |
+| Activo + no admin | **Deshabilitar cuenta** (rojo) + nota «Para eliminar una cuenta hay que deshabilitarla primero» | Abre `DisableUserModal`, que exige una razón de ≥ 10 caracteres |
+| Deshabilitado + no admin | **Reactivar cuenta** (verde) + **Eliminar permanentemente** (contorno rojo) | `EnableUserModal` → PATCH `/enable`; `BulkActionModal` con un único usuario → verja «CONFIRMAR» → `POST /bulk-action {action:"delete"}` |
+
+Tras deshabilitar, el panel **se queda abierto** y recarga el detalle: el
+siguiente paso posible —eliminar— aparece ahí mismo. Antes se navegaba al
+listado justo cuando el botón de eliminar vivía en la vista abandonada.
+
+La cohorte del usuario se edita en el mismo panel (sección «Cohorte de
+estudio»); al guardarla el listado refresca también el desplegable de
+cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 
 ### 8.3 Historial de fixes
 
 | Fecha | Issue | Fix |
 |---|---|---|
+| 2026-09-13 | Dos vistas del mismo usuario alimentadas por el mismo endpoint: el panel lateral (`UserDetailDrawer`, 464 líneas) y la página `/admin/users/:id` (pages/admin/UserDetail.tsx, 930 líneas, borrada). Mostraban lo mismo con helpers de fecha duplicados, y esa duplicación ya había producido dos fallos que se comportaban distinto en cada vista (fila anterior de esta tabla). | **Ficha única en el panel lateral.** Se movieron al panel las dos cosas que solo tenía la página: el editor de cohorte y las tres acciones de ciclo de vida (deshabilitar, reactivar, eliminar permanentemente) con sus modales. Se conservan intactas las salvaguardas: verja de dos pasos (solo se elimina una cuenta ya deshabilitada, el backend responde 409), razón obligatoria de ≥ 10 caracteres y exclusión de las cuentas `admin`. La página, su ruta en `App.tsx`, la rama del breadcrumb en `AdminHeader` y el botón «Ver ficha completa» se retiraron. El enlace al reportante desde Reportes apunta ahora a `/admin/users?user=<uuid>`, que `Users.tsx` lee al montar para abrir el panel (funciona igual pegando la URL). Además: el aviso `ToastContainer` sube a `z-[100]` porque el panel cubre la esquina donde salen los avisos, y se dejó de mostrar «Check-in habilitado» —el endpoint de detalle no devuelve ese campo, así que cada vista lo inventaba con signo contrario. |
 | 2026-09-13 | Tanto el panel lateral (`UserDetailDrawer`) como la ficha completa (`/admin/users/:id`) mostraban mal el consentimiento de un usuario que nunca consintió: el drawer decía literalmente **«Vigente»** y la ficha pintaba los cuatro campos en «—». Causa común: `consent_status` es obligatorio y la ausencia de consentimiento viaja como la cadena `'no_consent'`, que en JS es *truthy*, así que `status ? … : …` entraba siempre por la rama con datos. Es el único dato del panel con consecuencia legal (Ley 1581/2012). | Se compara el valor (`hasNoConsent`) en vez de la existencia del campo, y los cuatro estados (`ok`, `no_consent`, `revoked`, `new_version_required`) se traducen desde un módulo único, `components/admin/consentLabels.ts`, que también unifica el alcance (`uso_mejora_anon` → «Uso + mejora anónima») entre listado, drawer y ficha. El listado (`ConsentChip`) ya era correcto y ahora consume las mismas etiquetas. |
 | 2026-05-22 | No había forma de reactivar una cuenta deshabilitada (`—` en celda Acciones) | Nuevo endpoint `PATCH /enable` + service `enable_user` + botón verde "Activar" con confirm. Audit log conserva `previous_reason`. |
 | 2026-05-22 | No había manera de eliminar definitivamente una cuenta deshabilitada ni de asignar cohorte / cambiar lifecycle de varios usuarios a la vez | **Multi-select + barra de acción contextual**. `<input type="checkbox">` por fila (admins excluidos), header tri-state, barra sticky con dropdowns "Asignar cohorte" (cohortes existentes + Nueva + Quitar) y "Acciones" (Deshabilitar / Reactivar / Eliminar permanentemente). Modal `BulkActionModal` con split preview (eliminables vs omitidos), input `CONFIRMAR` para delete y razón obligatoria para disable. Cuando hay selección activa, click sobre una fila TOGGLE su selección en vez de navegar al detalle (patrón Gmail) — un hint en la barra lo explica. Endpoints: `PATCH /admin/users/cohort/bulk` + `POST /admin/users/bulk-action {action: disable|enable|delete}` + `DELETE /admin/users/{id}` (solo si está disabled). El detalle `/admin/users/:id` ahora también expone "Reactivar cuenta" y "Eliminar permanentemente" cuando la cuenta está deshabilitada. Audit `delete_user` agregado a `ALLOWED_ACTIONS`. |
@@ -498,7 +520,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | Acción | Cuándo se registra | `details` típico |
 |---|---|---|
 | `login` | Admin inicia sesión exitosamente | `{role, remember_me}` |
-| `view_user` | Admin abre `/admin/users/:id` | — |
+| `view_user` | Admin abre la ficha de un usuario (panel lateral de `/admin/users`) | — |
 | `disable_user` | Admin deshabilita una cuenta | `{reason}` |
 | `enable_user` | Admin reactiva una cuenta | `{previous_reason}` |
 | `update_cohort` | Admin asigna/limpia cohorte | `{from, to}` |

@@ -67,7 +67,7 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 - **core/database.py** — async SQLAlchemy engine + session factory.
 
 ### Frontend Structure (frontend/src/)
-- **pages/** — Route components. Student (17): Landing, Register, Login, ForgotPassword, ResetPassword, Consent, ConsentRejected, ConsentRequired, AccessDenied, Onboarding, Home, CheckIn, Chat, **Voice** (modo voz 2D), SessionEnd, SessionDetail, Settings. Admin (8): Dashboard, Users, UserDetail, Reports, SafetyEvents, Metrics, Config, AuditLogs. (EmpathyRatings retired 2026-09-13 — UI and endpoints removed, table and model kept; see `docs/ADMIN_PANEL.md` §7.)
+- **pages/** — Route components. Student (17): Landing, Register, Login, ForgotPassword, ResetPassword, Consent, ConsentRejected, ConsentRequired, AccessDenied, Onboarding, Home, CheckIn, Chat, **Voice** (modo voz 2D), SessionEnd, SessionDetail, Settings. Admin (7): Dashboard, Users, Reports, SafetyEvents, Metrics, Config, AuditLogs. (Retired 2026-09-13: EmpathyRatings — UI and endpoints removed, table and model kept, see `docs/ADMIN_PANEL.md` §7; UserDetail — merged into the side panel of `/admin/users`, deep-linkable as `/admin/users?user=<uuid>`.)
 - **stores/** — Zustand (authStore, chatStore, preferencesStore, toastStore, adminStore).
 - **guards/** — Route protection (ProtectedRoute, ConsentGuard, OnboardingGuard, PublicRoute, RoleGuard).
 - **components/** — `layout/`, `sos/`, `chat/` (incl. `LlmStatusChip`, `StreamingIndicator`), `settings/`, `voice/` (`LayeredMabelAvatar`, `MabelPortrait`, `ReactiveRings`), `admin/`, `ui/`.

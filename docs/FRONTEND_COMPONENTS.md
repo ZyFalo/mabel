@@ -441,12 +441,21 @@ interface EnableUserModalProps {
 ```
 
 ##### `UserDetailDrawer.tsx`
-Side panel deslizable que carga `GET /admin/users/:id` y muestra info clave inline sin sacar al admin de la tabla (preserva scroll/filtros/selección). Botón "Ver ficha completa" navega a `/admin/users/:id`. Esc cierra. Pattern de cancelación: `cancelled` flag por requestId para que clicks rápidos no muestren el user equivocado.
+Ficha **única** del usuario (desde 2026-09-13; antes convivía con la página `/admin/users/:id`, retirada). Side panel deslizable que carga `GET /admin/users/:id` y no saca al admin de la tabla (preserva scroll/filtros/selección). Contiene:
+
+- Lectura: identidad, estado, consentimiento (`consentLabels`), actividad y banderas de preferencias.
+- Editor de **cohorte** (`PATCH /admin/users/:id/cohort`).
+- Las tres acciones de **ciclo de vida** en el pie: `DisableUserModal`, `EnableUserModal` y `BulkActionModal` en modo `delete` con un solo usuario. Eliminar solo aparece si la cuenta ya está deshabilitada (verja de dos pasos, también exigida por el backend con 409); las cuentas `admin` no exponen ninguna acción (anti lock-out).
+
+Tras deshabilitar el panel **no se cierra**: recarga y ofrece el siguiente paso. `onUserChanged` avisa al listado para refrescar tabla y cohortes.
+
+Esc cierra, salvo cuando hay un modal encima (desmontarlo se llevaría la razón a medio escribir). Los modales se envuelven en un contenedor `z-index: 60` porque el panel vive en `z-index: 51` y su `z-50` propio los dejaría debajo. Patrón de cancelación: flag `cancelled` por petición, más comparación `data.id === userId`, para que los clicks rápidos entre filas no muestren el usuario equivocado.
 
 ```ts
 interface UserDetailDrawerProps {
-  userId: string | null  // null = drawer cerrado
+  userId: string | null       // null = panel cerrado; lo aporta `?user=` de la URL
   onClose: () => void
+  onUserChanged?: () => void  // cohorte, estado o cuenta eliminada
 }
 ```
 

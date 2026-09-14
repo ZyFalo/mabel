@@ -645,8 +645,11 @@ export default function Reports() {
         header: 'Reportante',
         accessor: (row) =>
           row.reporter_id ? (
+            // El listado de usuarios lee `?user=` al montar y abre el panel
+            // lateral con esa ficha, que es donde vive el detalle desde que
+            // se retiró la página `/admin/users/:id`.
             <Link
-              to={`/admin/users/${row.reporter_id}`}
+              to={`/admin/users?user=${row.reporter_id}`}
               onClick={(e) => e.stopPropagation()}
               title={`Ver detalle del estudiante ${row.reporter_id_truncated}`}
               className="font-mono text-[11px] tracking-tight text-primary hover:underline focus:outline-none focus:underline"

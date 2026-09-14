@@ -89,7 +89,7 @@ Versiones reales según `frontend/package.json` (al 2026-05-24):
 | eslint | `^9.39.1` | Linter (flat config). |
 | prettier | `^3.8.1` | Formatter. |
 
-Páginas (`frontend/src/pages/`) — **17 archivos student** (`Landing`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Consent`, `ConsentRejected`, `ConsentRequired`, `Onboarding`, `Home`, `CheckIn`, `Chat`, `Voice`, `SessionDetail`, `SessionEnd`, `Settings`, `AccessDenied`) + subdirectorio `admin/` con **8 páginas** (`Dashboard`, `Users`, `UserDetail`, `Reports`, `SafetyEvents`, `Metrics`, `Config`, `AuditLogs`). `EmpathyRatings` se retiró el 2026-09-13 — ver `docs/ADMIN_PANEL.md` §7.
+Páginas (`frontend/src/pages/`) — **17 archivos student** (`Landing`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Consent`, `ConsentRejected`, `ConsentRequired`, `Onboarding`, `Home`, `CheckIn`, `Chat`, `Voice`, `SessionDetail`, `SessionEnd`, `Settings`, `AccessDenied`) + subdirectorio `admin/` con **7 páginas** (`Dashboard`, `Users`, `Reports`, `SafetyEvents`, `Metrics`, `Config`, `AuditLogs`). `EmpathyRatings` y `UserDetail` se retiraron el 2026-09-13 — ver `docs/ADMIN_PANEL.md` §7 y §8.3 (la ficha del usuario vive ahora en el panel lateral de `/admin/users`).
 
 Hooks personalizados (`frontend/src/hooks/`) — **7 hooks**: `useSpeechRecognition` (Web Speech API, ASR en navegador, `es-CO`), `useElapsedSeconds` (contador con gracia 600ms para Strict Mode + SSE blip), `useKeyboardShortcuts` (cmd-k, etc.), `useLlmPrewarm` (poll `/api/v1/llm/health` con Page Visibility guard), `useSubtitles` (highlight word-by-word proporcional), `useTts` (auto-play + mute global vía localStorage).
 

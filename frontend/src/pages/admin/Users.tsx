@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
@@ -179,13 +180,28 @@ export default function Users() {
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  // Drawer for inline user detail. The previous flow navigated to
-  // /admin/users/:id on row click (and toggled selection if there was
-  // an active multi-select). The new flow is uniform: clicking a row
-  // ALWAYS opens the side drawer with condensed info; selection is
-  // strictly the checkbox column. From the drawer there's a "Ver
-  // ficha completa" CTA that still routes to the full detail page.
-  const [drawerUserId, setDrawerUserId] = useState<string | null>(null)
+  // El panel lateral es la única ficha del usuario y vive en la URL
+  // (`?user=<id>`): así el enlace al reportante desde Reportes —o una URL
+  // pegada a mano— abre la ficha del estudiante al montar la página.
+  // Se reemplaza la entrada del historial en vez de apilarla: abrir y
+  // cerrar fichas no debería llenar el botón «atrás» del navegador.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const drawerUserId = searchParams.get('user')
+
+  const setDrawerUserId = useCallback(
+    (id: string | null) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          if (id) next.set('user', id)
+          else next.delete('user')
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setSearchParams],
+  )
 
   // Multi-select: rows currently checked by the admin (by user.id). Stored as
   // a Set for O(1) lookup. Admins are never selectable (the row's checkbox
@@ -200,30 +216,25 @@ export default function Users() {
   const [bulkActionMode, setBulkActionMode] =
     useState<'disable' | 'enable' | 'delete' | null>(null)
 
-  // Distinct cohorts loaded once for the cohort filter. Same source as the
-  // Métricas page — when an admin assigns a cohort to a user (via
-  // /admin/users/:id) it shows up here automatically on reload.
+  // Cohortes distintas para el filtro. Misma fuente que la página de
+  // Métricas. Se vuelve a pedir cuando el panel lateral asigna una cohorte
+  // nueva: si no, el desplegable no la ofrecería hasta recargar la página.
   const [cohorts, setCohorts] = useState<string[]>([])
   const [cohortsLoaded, setCohortsLoaded] = useState(false)
-  useEffect(() => {
-    let cancelled = false
-    apiClient
-      .get<string[]>('/admin/users/cohorts')
-      .then((res) => {
-        if (cancelled) return
-        setCohorts(Array.isArray(res.data) ? res.data : [])
-      })
-      .catch(() => {
-        if (cancelled) return
-        setCohorts([])
-      })
-      .finally(() => {
-        if (!cancelled) setCohortsLoaded(true)
-      })
-    return () => {
-      cancelled = true
+  const fetchCohorts = useCallback(async () => {
+    try {
+      const res = await apiClient.get<string[]>('/admin/users/cohorts')
+      setCohorts(Array.isArray(res.data) ? res.data : [])
+    } catch {
+      setCohorts([])
+    } finally {
+      setCohortsLoaded(true)
     }
   }, [])
+
+  useEffect(() => {
+    fetchCohorts()
+  }, [fetchCohorts])
 
   const cohortOptions = useMemo(() => {
     const set = new Set(cohorts)
@@ -1190,8 +1201,8 @@ export default function Users() {
         // se hace exclusivamente con la columna de checkbox — separar
         // ambos comportamientos (selección vs navegación) evita el
         // doble-rol que antes tenía el click de fila y que confundía
-        // a admins nuevos. Desde el drawer se puede saltar a la ficha
-        // completa con un CTA explícito.
+        // a admins nuevos. El panel es la ficha completa: incluye la
+        // cohorte y las acciones de ciclo de vida del usuario.
         //
         // Las filas de admin son no-clickeables: abrir el drawer para
         // un admin (a) escribe un audit_log `view_user` permanente
@@ -1222,15 +1233,18 @@ export default function Users() {
         }}
       />
 
-      {/* Inline detail drawer (replaces both the per-row navigation
-          to /admin/users/:id and the legacy "click row to toggle
-          selection" behavior). Selection is now strictly via the
-          checkbox column; clicking elsewhere on the row opens the
-          drawer. The full detail page is still reachable via the
-          "Ver ficha completa" CTA inside the drawer. */}
+      {/* Ficha del usuario. La selección múltiple es exclusiva de la
+          columna de checkbox; el click en el resto de la fila abre este
+          panel. Cuando cambia algo desde dentro (cohorte, estado o una
+          cuenta eliminada) refrescamos la tabla y las cohortes, porque
+          ambas muestran datos que la acción acaba de mover. */}
       <UserDetailDrawer
         userId={drawerUserId}
         onClose={() => setDrawerUserId(null)}
+        onUserChanged={() => {
+          fetchUsers()
+          fetchCohorts()
+        }}
       />
 
 

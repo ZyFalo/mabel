@@ -54,8 +54,7 @@
 | `/session/:id/end` | `SessionEnd` | mismos | Cierre empático de sesión. |
 | `/session/:id/detail` | `SessionDetail` | mismos | Vista de sólo lectura de sesión pasada. |
 | `/admin` | `AdminDashboard` | `ProtectedRoute` + `RoleGuard(admin)` + `AdminLayout` | KPIs + gráficas del estudio. |
-| `/admin/users` | `AdminUsers` | mismos | Tabla con bulk-actions, filtros y `UserDetailDrawer`. |
-| `/admin/users/:id` | `AdminUserDetail` | mismos | Detalle agregado (datos sin contenido de mensajes). |
+| `/admin/users` | `AdminUsers` | mismos | Tabla con bulk-actions, filtros y `UserDetailDrawer`. El detalle del usuario es el panel lateral (`?user=<uuid>`), no una ruta aparte — la página `/admin/users/:id` se retiró el 2026-09-13. |
 | `/admin/reports` | `AdminReports` | mismos | Triaje de reportes de mensajes. |
 | `/admin/safety-events` | `AdminSafetyEvents` | mismos | Ciclo de vida de safety events. |
 | `/admin/metrics` | `AdminMetrics` | mismos | Tabs A–E del estudio cuasiexperimental. |
@@ -239,16 +238,17 @@
   - `admin/BulkActionModal.tsx` — acciones masivas (deshabilitar/habilitar) sobre selección múltiple (commit ffe1211).
   - `admin/DisableUserModal.tsx` — justificación obligatoria, registra en `audit_logs`.
   - `admin/EnableUserModal.tsx` — re-habilitación con motivo.
-  - `admin/UserDetailDrawer.tsx` — preview lateral sin abandonar la tabla.
+  - `admin/UserDetailDrawer.tsx` — ficha única del usuario sin abandonar la tabla (lectura + cohorte + acciones de ciclo de vida).
   - `admin/FilterBar.tsx` — buscador + estado + consentimiento + rango registro (combinados).
   - `admin/ExportCsvButton.tsx` — exporta CSV anonimizado.
   - `admin/InfoHint.tsx` — tooltip aclaratorio sobre máscaras y campos.
 - **Cumple D-03/D-05**: email enmascarado `e***@academia.umb.edu.co`, sólo agregados, log de auditoría en cada mutación.
 
 ### #29 — Detalle de usuario (admin)
-- **Ruta**: `/admin/users/:id`
-- **Archivo**: `frontend/src/pages/admin/UserDetail.tsx`
-- **Propósito**: secciones General · Consentimiento · Preferencias (estado) · Estadísticas de uso. Sin contenido de mensajes.
+- **Ruta**: `/admin/users?user=<uuid>` (panel lateral sobre #28; **no** hay ruta propia desde el 2026-09-13).
+- **Archivo**: `frontend/src/components/admin/UserDetailDrawer.tsx`
+- **Propósito**: secciones Identidad · Estado · Cohorte de estudio · Consentimiento · Actividad · Preferencias, más las acciones de ciclo de vida en el pie. Sin contenido de mensajes.
+- **Por qué desapareció la página**: pages/admin/UserDetail.tsx (930 líneas, borrada) leía el mismo `GET /admin/users/{id}` que el panel y duplicaba helpers; esa duplicación ya había producido dos fallos con comportamiento distinto en cada vista.
 
 ### #30 — Configuración del sistema
 - **Ruta**: `/admin/config`
@@ -1012,35 +1012,35 @@ No existe ruta separada. Unificado con #03 (D-01). **Sin controles propios.**
 | Menú acciones > "Eliminar permanentemente…" (danger) | menuitem | `setBulkActionMode('delete')` → `BulkActionModal` | menú abierto |
 | Bulk bar > "Limpiar selección" | botón | `clearSelection` | `selectedIds.size > 0` |
 | `Pagination` | controles | `setPage` / `setPageSize` | siempre |
-| `UserDetailDrawer` | drawer lateral | ver #29 abajo | `drawerUserId !== null` |
+| `UserDetailDrawer` | panel lateral | ver #29 abajo | `?user=<uuid>` en la URL |
 | `BulkActionModal` | modal | confirma acción masiva → único endpoint `POST /admin/users/bulk-action` con `{action:"disable"\|"enable"\|"delete", user_ids:[...], reason?:"..."}` (NO son 3 rutas separadas — el `action` field discrimina) | `bulkActionMode !== null` |
 | "Reintentar" (banner error) | botón | `fetchUsers` | `errorMsg !== null` |
 
 ---
 
-### #29 — Admin UserDetail (+ Drawer)
+### #29 — Admin ficha de usuario (panel lateral)
 
 **Acciones / Botones / Opciones**:
 
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
-| "Volver a usuarios" (breadcrumb) | Link | `navigate('/admin/users')` | siempre |
-| "Deshabilitar cuenta" (hero) | botón danger | abre `DisableUserModal` | `canDisable` (user activo, no admin) |
-| "Reactivar cuenta" (hero) | botón success | abre `EnableUserModal` | usuario deshabilitado (no admin) |
-| "Eliminar permanentemente" (hero) | botón ghost danger | abre `BulkActionModal action="delete"` con `selected=[user]` | usuario deshabilitado (no admin) |
-| `CohortEditor` > Input texto cohorte | text | `setValue(value)` | siempre |
-| `CohortEditor` > "Guardar cohorte" | botón | `PATCH /admin/users/{id}/cohort` con `{cohort: trimmed||null}` | `dirty && !saving` |
-| `CohortEditor` > "Eliminar cohorte" | botón | `PATCH /admin/users/{id}/cohort` con `{cohort: null}` | `currentCohort !== null` |
-| "Reintentar" (banner error) | botón | `fetchUser` | `errorMsg !== null` |
-| `DisableUserModal`: Textarea "Razón" | textarea | obligatoria | abierto |
-| `DisableUserModal`: "Cancelar" / "Deshabilitar" | botón | `PATCH /admin/users/{id}/disable` con `{reason}` + `audit_log` → `navigate('/admin/users')` | abierto |
-| `EnableUserModal`: Textarea "Motivo" | textarea | obligatoria | abierto |
-| `EnableUserModal`: "Cancelar" / "Reactivar" | botón | `PATCH /admin/users/{id}/enable` con `{reason}` + `audit_log` | abierto |
-| `BulkActionModal` (delete con N=1): Input "CONFIRMAR" + "Eliminar permanentemente" | botón | `POST /admin/users/bulk/delete` (hard DELETE D-14) → `/admin/users` | abierto |
-| **`UserDetailDrawer`** (cuando se abre desde #28): backdrop click | div | `onClose()` | abierto |
-| **Drawer**: Botón X cerrar | botón | `onClose()` | siempre |
-| **Drawer**: "Ver ficha completa" | botón | `navigate('/admin/users/{id}')` | siempre |
-| **Drawer**: "Cerrar" (footer) | botón | `onClose()` | siempre |
+| Fondo oscuro | div | `onClose()` → quita `?user=` de la URL | abierto |
+| Botón X cerrar (cabecera) | botón | `onClose()` | siempre |
+| Tecla `Esc` | atajo | `onClose()` | abierto y **sin** modal encima |
+| "Cerrar" (pie) | botón | `onClose()` | siempre |
+| Input texto cohorte | text | `setValue(value)` | siempre |
+| "Guardar cohorte" | botón | `PATCH /admin/users/{id}/cohort` con `{cohort: trimmed\|\|null}` | `dirty && !saving` |
+| "Quitar cohorte" | botón | `PATCH /admin/users/{id}/cohort` con `{cohort: null}` | `currentCohort !== null` |
+| "Deshabilitar cuenta" (pie) | botón danger | abre `DisableUserModal` | cuenta activa, no admin |
+| "Reactivar cuenta" (pie) | botón success | abre `EnableUserModal` | cuenta deshabilitada, no admin |
+| "Eliminar permanentemente" (pie) | botón contorno danger | abre `BulkActionModal action="delete"` con `selected=[user]` | cuenta deshabilitada, no admin (verja de dos pasos) |
+| `DisableUserModal`: Textarea "Razón" | textarea | obligatoria, ≥ 10 caracteres | abierto |
+| `DisableUserModal`: "Cancelar" / "Deshabilitar" | botón | `PATCH /admin/users/{id}/disable` con `{reason}` + `audit_log` → el panel **se queda abierto** y recarga | abierto |
+| `EnableUserModal`: "Cancelar" / "Reactivar" | botón | `PATCH /admin/users/{id}/enable` + `audit_log` → recarga el panel | abierto |
+| `BulkActionModal` (delete con N=1): Input "CONFIRMAR" + "Eliminar permanentemente" | botón | `POST /admin/users/bulk-action {action:"delete"}` (hard DELETE D-14) → cierra el panel y refresca la tabla | abierto |
+
+Para una cuenta `admin` el pie no ofrece ninguna acción de ciclo de vida
+(protección anti lock-out) y lo explica con un aviso.
 
 ---
 
