@@ -24,8 +24,11 @@ export const CONSENT_STATUS_LABEL: Record<string, string> = {
 
 /** `consents.scope` está restringido por CHECK a estos dos valores. */
 export const CONSENT_SCOPE_LABEL: Record<string, string> = {
-  solo_uso: 'Solo uso',
-  uso_mejora_anon: 'Uso + mejora anónima',
+  // Versión corta de lo que el estudiante eligió en `pages/Consent.tsx`.
+  // Se acorta porque aquí va en una celda de tabla, pero conserva la palabra
+  // que de verdad distingue las dos opciones: si entra o no en el estudio.
+  solo_uso: 'Sin participar en el estudio',
+  uso_mejora_anon: 'Participa en el estudio',
 }
 
 /** true cuando el usuario no tiene consentimiento registrado. */
