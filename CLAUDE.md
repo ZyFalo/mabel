@@ -89,7 +89,7 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 |-------|-----------|
 | Backend | FastAPI, Python 3.11+, Pydantic, SQLAlchemy 2.0 (async), Alembic, Uvicorn, openai>=1.50 (OpenAI-compat client) |
 | Frontend | React 19, TypeScript, Vite 7, TailwindCSS v4, Zustand, React Router 7, Axios, Recharts, lucide-react |
-| Database | PostgreSQL 16 (single engine dev/prod, Docker Compose local + Railway prod) |
+| Database | PostgreSQL — **18.6 in production** (Railway), `postgres:16` via Docker Compose in dev. Verified 2026-09-13; the version gap has caused no issues so far but matters before using version-specific syntax. |
 | LLM (primary) | Mabel-Gemma4-E4B fine-tune (Q4_K_M GGUF ~3.5GB) hosted on Modal.com (NVIDIA T4) via OpenAI-compat |
 | LLM (fallback) | Google Gemini 2.5 Flash via google-generativeai SDK (legacy) |
 | Voice | Web Speech API in the browser — `SpeechRecognition` (ASR, `es-CO`) + `speechSynthesis` (TTS). No server component; Whisper/Piper retired 2026-09-06 |
@@ -100,7 +100,7 @@ Full detail: `docs/TECH_STACK.md`.
 
 ## Database
 
-**15 tables in PostgreSQL 16** (Evo 011 added `session_ratings`, Evo 012 added `sessions.hidden_at`). DDL declarative file `db/schema_postgresql.sql` has partial drift — **`backend/alembic/versions/*.py` is the operational truth**. Full catalog: `docs/DB_SCHEMA.md`.
+**15 model tables** (+ `alembic_version`), **123 columns, 20 FK, 17 CHECK, 7 UNIQUE, 51 indexes** — measured against **production** on 2026-09-13, at migration `013_seed_llm_provider`. DDL declarative file `db/schema_postgresql.sql` has partial drift — **`backend/alembic/versions/*.py` is the operational truth**. Full catalog and the 2026-09-13 consistency audit: `docs/DB_SCHEMA.md` (§9). When inspecting the schema use `pg_catalog`, not `information_schema`: the latter filters by privilege and reports 0 foreign keys from a read-only role.
 
 UUIDs for all PKs (`gen_random_uuid()`), except `system_config` (TEXT PK). All temporal columns are `TIMESTAMPTZ` (Evo 007 conversion).
 

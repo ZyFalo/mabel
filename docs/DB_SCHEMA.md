@@ -1,6 +1,6 @@
 # Esquema de Base de Datos — Mabel IA
 
-> **Estado**: alineado al 2026-05-24 · 15 tablas reales (Evo 012)
+> **Estado**: alineado al 2026-09-13 · **16 tablas** · cifras verificadas contra la base de **producción**, no contra el DDL
 > **Fuente de verdad operativa**: `backend/alembic/versions/*.py` (las migraciones aplicadas son la realidad)
 > **DDL declarativo**: `db/schema_postgresql.sql` (tiene drift parcial — falta `session_ratings` y `sessions.hidden_at`/`hidden_reason`)
 > **Reemplaza**: `DB_SCHEMA_REVIEW.md`, `DB_SCHEMA_EVOLUTION_002.md`, `DB_SCHEMA_EVOLUTION_004.md`, `REPORTE_VALIDACION_BD_INTERFACES.md`, Notion "Esquema Definitivo de BD"
@@ -9,17 +9,26 @@
 
 ## 1. Resumen ejecutivo
 
+Cifras **medidas sobre la base de producción** el 2026-09-13 (`pg_catalog`,
+no `information_schema`: esta última filtra por privilegios y desde un rol de
+solo lectura informa de 0 claves foráneas, que es falso).
+
 | Métrica | Valor |
 |---------|-------|
-| Tablas | **15** |
-| Columnas totales | ~110 |
-| Foreign keys | ~16 |
-| CHECK constraints | ~14 |
-| UNIQUE constraints (declarados + parciales) | ~9 |
-| Índices explícitos | ~26 |
-| Migraciones Alembic aplicadas | 10 archivos (1 initial + 2 seeds + 7 evolutivas: 006-012) |
+| Tablas | **16** (15 del modelo + `alembic_version`) |
+| Columnas totales | **123** |
+| PRIMARY KEY | **16** |
+| Foreign keys | **20** |
+| CHECK constraints | **17** |
+| UNIQUE constraints | **7** |
+| Índices (incluidos los de PK/UNIQUE) | **51** |
+| Migración aplicada en producción | `013_seed_llm_provider` |
 
-**Motor**: PostgreSQL 16 (único motor — Docker Compose en dev sobre puerto 5433, Railway/Postgres en producción).
+**Motor**: PostgreSQL — **18.6 en producción** (Railway actualizó el plugin;
+la documentación anterior decía 16) y Docker Compose `postgres:16` en
+desarrollo sobre el puerto 5433. La diferencia de versión mayor entre dev y
+prod no ha dado problemas hasta ahora, pero conviene saberla antes de usar
+sintaxis específica de una versión.
 **Tipos temporales**: todas las columnas son `TIMESTAMPTZ` desde la Evo 007 (2026-05-22).
 **Identificadores**: UUID (`gen_random_uuid()` vía `pgcrypto`) en todas las PKs salvo `system_config` (TEXT PK por decisión de arbitraje del Agente 02 — las keys son identificadores semánticos conocidos en código).
 **Extensiones**: `pgcrypto` (UUIDs server-side).
@@ -638,7 +647,7 @@ El archivo `db/schema_postgresql.sql` se mantuvo manualmente como DDL declarativ
 | **Falta tabla `session_ratings`** | Introducida en Evo 011 (2026-05-23). El SQL declarativo solo lista 14 tablas (faltaría la 15). |
 | **Faltan `sessions.hidden_at` y `sessions.hidden_reason`** | Introducidas en Evo 012 (2026-05-23). |
 | **Faltan CHECK `ck_sessions_hidden_reason` y `idx_sessions_user_visible`** | Consecuencia del anterior. |
-| **Comentarios desactualizados** | El encabezado del archivo dice "13 tablas (102 columnas)" — la realidad es 15 tablas / ~110 columnas. |
+| **Comentarios desactualizados** | El encabezado del archivo dice "13 tablas (102 columnas)". La realidad medida en producción el 2026-09-13 son **15 tablas del modelo y 123 columnas** (16 tablas contando `alembic_version`). |
 
 **Recomendación**: tratar las migraciones Alembic como única fuente de verdad. Regenerar el DDL declarativo cuando se necesite (ver §7) o eliminarlo si nadie lo consume directamente.
 
@@ -703,6 +712,53 @@ Inventariado al 2026-05-24:
 | `users.deleted_at` sin uso operativo | Reservada (D-14 hace hard DELETE) | Mantener para post-MVP o eliminar con migración explícita |
 | `Cron L2` (redacción >30d para `solo_uso`) | Pendiente | Implementar cuando se priorice retención automática |
 | `tts_voice` y toggles de avatar | Placeholders | Habilitar cuando se cierre el modelo 2D animado con TTS |
+
+---
+
+## 9. Auditoría de consistencia en producción (2026-09-13)
+
+Primera revisión de la base de producción con el rol de solo lectura. Volumen
+en ese momento: 8 usuarios, 23 sesiones, 88 mensajes, 11 consentimientos,
+12 eventos de seguridad y 134 entradas de auditoría.
+
+### Lo que salió limpio
+
+Catorce comprobaciones sin un solo hallazgo:
+
+- **Sin filas huérfanas** en ninguna relación (sesiones, mensajes,
+  consentimientos, preferencias, valoraciones, reportes). Era esperable: las
+  20 claves foráneas están activas y Postgres no lo permitiría.
+- **Coherencia temporal**: ninguna sesión termina antes de empezar, ningún
+  mensaje es anterior a su sesión ni posterior a su cierre, ningún
+  consentimiento se revocó antes de aceptarse.
+- **Dominios**: sin roles de mensaje fuera de `user`/`assistant`/`system`,
+  sin correos duplicados, exactamente una `consent_version` activa.
+
+### Lo que sí requiere acción
+
+**El cron de retención L2 no se está ejecutando.** Existe un `safety_event`
+del 2026-05-26 que todavía conserva `message_id` en su `payload`, **110 días
+después**. La política son 30 (`RETENTION_DAYS`), de modo que debió redactarse
+en junio. Es minimización de datos bajo la Ley 1581/2012 art. 4 (ver
+`docs/DATA_RETENTION_POLICY.md`), y con 30 estudiantes en el piloto el volumen
+dejará de ser anecdótico. Comprobar si el servicio cron llegó a crearse en
+Railway (`railway.cron.toml` como *Config Path*, §5 del runbook de deploy).
+
+### Lo que parece un problema y no lo es
+
+| Observación | Explicación |
+|---|---|
+| 1 usuario sin consentimiento ni preferencias | Es el **admin**, sembrado por variables de entorno. No pasa por onboarding ni por el filtro de consentimiento: es el comportamiento diseñado. |
+| 4 `safety_events` sin `session_id` | Fechados 23, 25 y 26 de mayo — **anteriores** a la corrección del 2026-09-08 (D-25). El del 27 de mayo ya lo trae. Residuo histórico, no un fallo vivo. |
+| 6 sesiones sin mensajes · 5 abiertas | De mayo y junio, salvo una del 10 de septiembre. Sesiones abandonadas durante las pruebas; la aplicación no las cierra sola y nada exige que lo haga. |
+
+### Nota de método
+
+Las estimaciones de `pg_stat_user_tables.n_live_tup` estaban **muy
+desfasadas** (informaban de 0 usuarios habiendo 8, porque no había corrido
+`ANALYZE`). Para inventariar hay que usar `count(*)`. Y para leer el esquema,
+`pg_catalog` en lugar de `information_schema`: esta última filtra por
+privilegios y desde un rol de solo lectura declara 0 claves foráneas.
 
 ---
 
