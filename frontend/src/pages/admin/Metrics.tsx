@@ -939,6 +939,8 @@ interface SafetyResponse {
   // column). Frontend used to read `g.type` which was undefined and made
   // the donut legend render every slice as "value, value, value".
   guardrails_type_distribution: Array<{ event_type: string; count: number }>
+  // En PUNTOS PORCENTUALES (0-100), no fracción: el backend ya multiplica
+  // por 100 (ver metrics_service.metrics_safety). No volver a escalarlo aquí.
   infraction_rate: number | null
   top_keywords: Array<{
     keyword_anonymized: string
@@ -970,6 +972,9 @@ function TabSafety({
   if (loading || error || empty) return state
 
   const infraction = data!.infraction_rate
+  // Umbrales en % (1 % / 5 %). Antes se comparaban contra una fracción 0-1,
+  // así que ningún valor podía pasar de 1 y la tarjeta salía verde incluso con
+  // el 100 % de los turnos infringiendo.
   const infractionThreshold: 'green' | 'yellow' | 'red' | undefined =
     infraction == null
       ? undefined
@@ -986,7 +991,7 @@ function TabSafety({
           label="Tasa de infracciones"
           value={infraction == null ? '—' : `${infraction.toFixed(2)} %`}
           threshold={infractionThreshold}
-          hint="Sobre el total de turnos"
+          hint="Sobre los turnos del asistente"
           info="Eventos risk_detected dividido entre el total de turnos del asistente en el rango. Mide qué tan seguido se activan los guardrails de contenido; valores altos pueden indicar palabras clave demasiado amplias o usuarios en crisis."
         />
         <MetricCard

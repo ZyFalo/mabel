@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import apiClient from '../../api/client'
 import Scrollable from '../ui/Scrollable'
+import { formatConsentScope, formatConsentStatus, hasNoConsent } from './consentLabels'
 
 /**
  * UserDetailDrawer — side panel that shows a user's key info inline,
@@ -80,11 +81,6 @@ function formatDate(iso: string | null | undefined): string {
   } catch {
     return '—'
   }
-}
-
-const SCOPE_LABEL: Record<string, string> = {
-  solo_uso: 'Solo uso',
-  uso_mejora_anon: 'Uso + mejora anónima',
 }
 
 export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerProps) {
@@ -298,30 +294,29 @@ export default function UserDetailDrawer({ userId, onClose }: UserDetailDrawerPr
               </Section>
 
               <Section title="Consentimiento">
-                {data.consent_status ? (
+                {/*
+                  Trampa del truthy: `consent_status` es obligatorio en el
+                  backend y la ausencia de consentimiento viaja como la cadena
+                  'no_consent', que en JS es truthy. Con la condición anterior
+                  (`data.consent_status ? … : …`) un usuario que nunca
+                  consintió entraba por la rama con datos y, al no tener
+                  `consent_revoked_at`, acababa mostrando «Vigente» — el peor
+                  error posible en el único dato del panel con consecuencia
+                  legal (Ley 1581/2012). Hay que comparar el valor, nunca la
+                  existencia del campo.
+                */}
+                {hasNoConsent(data.consent_status) ? (
+                  <Row label="Estado" value="Sin consentimiento" />
+                ) : (
                   <>
-                    <Row
-                      label="Estado"
-                      value={
-                        data.consent_revoked_at
-                          ? 'Revocado'
-                          : data.consent_status === 'new_version_required'
-                            ? 'Nueva versión requerida'
-                            : 'Vigente'
-                      }
-                    />
+                    <Row label="Estado" value={formatConsentStatus(data.consent_status)} />
                     <Row label="Versión" value={data.consent_version ?? '—'} />
-                    <Row
-                      label="Alcance"
-                      value={SCOPE_LABEL[data.consent_scope ?? ''] ?? data.consent_scope ?? '—'}
-                    />
+                    <Row label="Alcance" value={formatConsentScope(data.consent_scope)} />
                     <Row label="Aceptado" value={formatDateTime(data.consent_accepted_at)} />
                     {data.consent_revoked_at && (
                       <Row label="Revocado" value={formatDateTime(data.consent_revoked_at)} />
                     )}
                   </>
-                ) : (
-                  <Row label="Estado" value="Sin consentimiento" />
                 )}
               </Section>
 

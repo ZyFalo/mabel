@@ -4,6 +4,7 @@ import apiClient from '../../api/client'
 import BulkActionModal from '../../components/admin/BulkActionModal'
 import DisableUserModal from '../../components/admin/DisableUserModal'
 import EnableUserModal from '../../components/admin/EnableUserModal'
+import { formatConsentScope, hasNoConsent } from '../../components/admin/consentLabels'
 import { useToastStore } from '../../stores/toastStore'
 
 // Backend (UserAdminDetail) returns a FLAT shape. We adapt these into the
@@ -81,14 +82,19 @@ function adaptUserDetail(raw: UserAdminDetailRaw): UserAdminDetail {
     created_at: raw.created_at,
     disabled_at: raw.disabled_at,
     disabled_reason: raw.disabled_reason,
-    consent: raw.consent_status
-      ? {
+    // Trampa del truthy: `consent_status` siempre viene informado y la
+    // ausencia de consentimiento viaja como la cadena 'no_consent', que en
+    // JS es truthy. Con `raw.consent_status ? … : null` el objeto nunca era
+    // null, así que la tarjeta pintaba los cuatro campos en «—» en vez del
+    // estado vacío «Sin consentimiento registrado».
+    consent: hasNoConsent(raw.consent_status)
+      ? null
+      : {
           version: raw.consent_version,
           scope: raw.consent_scope ?? null,
           accepted_at: raw.consent_accepted_at,
           revoked_at: raw.consent_revoked_at,
-        }
-      : null,
+        },
     preferences: {
       save_history: raw.save_history ?? false,
       checkin_enabled: raw.checkin_enabled ?? true,
@@ -143,18 +149,6 @@ function formatNumber(n: number | null | undefined, decimals = 0): string {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   })
-}
-
-function formatScope(scope: string | null): string {
-  if (!scope) return '—'
-  // Accept either array, comma-separated, or single value
-  const items = scope
-    .replace(/^\[|\]$/g, '')
-    .split(/[,\s]+/)
-    .map((s) => s.trim().replace(/['"]/g, ''))
-    .filter(Boolean)
-  if (items.length === 0) return scope
-  return items.join(', ')
 }
 
 // ---------- Atoms ----------
@@ -777,7 +771,7 @@ export default function UserDetail() {
                 <Field label="Versión">
                   <span className="font-mono text-[13px]">{user.consent.version || '—'}</span>
                 </Field>
-                <Field label="Alcance">{formatScope(user.consent.scope)}</Field>
+                <Field label="Alcance">{formatConsentScope(user.consent.scope)}</Field>
                 <Field label="Aceptado el">{formatDateTime(user.consent.accepted_at)}</Field>
                 <Field label="Revocado el">
                   {user.consent.revoked_at ? (

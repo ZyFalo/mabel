@@ -27,9 +27,20 @@ interface DashboardKpis {
   rating_count_30d?: number
 }
 
-interface SeriesPoint {
+// Las series diarias llegan con las claves que produce el backend, no con
+// un `value` genérico: `_sessions_per_day` devuelve `count` y
+// `_latency_per_day` devuelve `avg_ms` (backend/app/services/admin/
+// metrics_service.py). Tipar la forma real evita volver a leer una
+// propiedad inexistente: Recharts no falla con eso, simplemente dibuja un
+// gráfico vacío con ejes y nadie se entera.
+interface SessionsSeriesPoint {
   date: string
-  value: number
+  count: number
+}
+
+interface LatencySeriesPoint {
+  date: string
+  avg_ms: number
 }
 
 interface MoodDistributionPoint {
@@ -151,11 +162,11 @@ interface DashboardResponse {
   rating_avg_30d?: number | null
   rating_count_30d?: number
   // Series
-  sessions_per_day_30d?: SeriesPoint[]
-  sessions_per_day?: SeriesPoint[]
+  sessions_per_day_30d?: SessionsSeriesPoint[]
+  sessions_per_day?: SessionsSeriesPoint[]
   mood_distribution_30d?: MoodDistribution
-  latency_per_day_30d?: SeriesPoint[]
-  latency_per_day?: SeriesPoint[]
+  latency_per_day_30d?: LatencySeriesPoint[]
+  latency_per_day?: LatencySeriesPoint[]
   safety_events_by_type_30d?: SafetyTypePoint[]
   guardrails_activations_14d?: GuardrailsPoint[]
   last_5_safety_events?: SafetyEventMini[]
@@ -643,7 +654,7 @@ export default function Dashboard() {
           info="Cuántas sesiones se iniciaron cada día en los últimos 30 días. Útil para detectar tendencias de adopción o caídas inusuales."
         >
           <LineChartWrapper
-            data={sessionsSeries.map((p) => ({ date: p.date, sesiones: p.value }))}
+            data={sessionsSeries.map((p) => ({ date: p.date, sesiones: p.count }))}
             lines={[{ key: 'sesiones', label: 'Sesiones', color: CHART_COLORS.primary }]}
             yLabel="Sesiones"
             height={240}
@@ -670,7 +681,7 @@ export default function Dashboard() {
           info="Latencia promedio diaria de los mensajes del asistente. La línea roja punteada marca el umbral operativo de 20 s; cruces sostenidos pueden indicar degradación del LLM o del backend."
         >
           <MetricLineWithReference
-            data={latencySeries.map((p) => ({ date: p.date, latencia: p.value }))}
+            data={latencySeries.map((p) => ({ date: p.date, latencia: p.avg_ms }))}
             lines={[{ key: 'latencia', label: 'Latencia (ms)', color: CHART_COLORS.accent }]}
             reference={20000}
             referenceLabel="20 s"

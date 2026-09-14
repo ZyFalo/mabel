@@ -7,6 +7,7 @@ import BulkActionModal, {
   type BulkActionUser,
 } from '../../components/admin/BulkActionModal'
 import UserDetailDrawer from '../../components/admin/UserDetailDrawer'
+import { formatConsentStatus } from '../../components/admin/consentLabels'
 import { useToastStore } from '../../stores/toastStore'
 
 type StatusFilter = 'todos' | 'active' | 'disabled'
@@ -48,13 +49,6 @@ const DEFAULT_FILTERS: FiltersState = {
   cohort: '',
   created_from: '',
   created_to: '',
-}
-
-const CONSENT_LABELS: Record<string, string> = {
-  ok: 'Vigente',
-  no_consent: 'Sin consentimiento',
-  revoked: 'Revocado',
-  new_version_required: 'Nueva versión requerida',
 }
 
 const CONSENT_CHIP_STYLES: Record<string, React.CSSProperties> = {
@@ -101,7 +95,7 @@ function truncateId(id: string): string {
 }
 
 function ConsentChip({ status }: { status: string }) {
-  const label = CONSENT_LABELS[status] ?? status
+  const label = formatConsentStatus(status)
   const style = CONSENT_CHIP_STYLES[status] ?? {
     background: 'var(--ink-100)',
     color: 'var(--ink-600)',

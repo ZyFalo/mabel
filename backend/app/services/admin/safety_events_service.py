@@ -196,11 +196,19 @@ class AdminSafetyEventsService:
         ]
         for e in events:
             sev = _extract_severity(e.payload)
+            # OJO: el orden de estos campos DEBE seguir el de la cabecera de
+            # arriba. Hasta 2026-09 las filas emitían session_hash / user_hash /
+            # event_type en las posiciones rotuladas event_type /
+            # session_id_hash / user_id_hash: como los tres son TEXT, ni el CSV
+            # ni el lector fallaban — el archivo salía "válido" pero con tres
+            # columnas intercambiadas, y todo análisis hecho sobre él (el de la
+            # tesis incluido) quedaba mal. Si añades una columna, tócala en
+            # ambos sitios a la vez.
             yield [
                 str(e.id),
+                e.event_type,
                 _hash16(e.session_id) if e.session_id is not None else "",
                 _hash16(e.user_id) if e.user_id is not None else "",
-                e.event_type,
                 "" if sev is None else str(sev),
                 e.status,
                 e.created_at.isoformat() if e.created_at else "",
