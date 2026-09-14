@@ -289,12 +289,12 @@ ninguna se arregla importando archivos:
    caracteres**. Publicar la v3.0 exige rellenar los cinco marcadores y volver
    a pedir la aceptación a quienes ya firmaron.
 
-Y un defecto menor, detectado al documentar: **`study_import` no tiene etiqueta
-en la bitácora.** Está en `ALLOWED_ACTIONS` del backend pero no en
-`ACTION_LABELS`, `ACTION_CHIP_STYLES` ni el `<select>` de acciones de
-`pages/admin/AuditLogs.tsx`, que están escritos a mano. La fila se pinta con el
-valor crudo en inglés y no se puede filtrar por ella. Detalle en
-`docs/ADMIN_PANEL.md` §8.bis.5.
+Un defecto menor detectado al documentar —`study_import` sin etiqueta en la
+bitácora, que la pintaba con el identificador crudo en inglés y sin filtro—
+**quedó resuelto en el mismo commit de la fase 5** (`d58ad18`): etiqueta,
+chip y `<option>` en `pages/admin/AuditLogs.tsx`. Lo que no cambia es la
+causa: esos tres mapas están escritos a mano, así que cada acción nueva del
+backend obliga a tocarlos. Detalle en `docs/ADMIN_PANEL.md` §8.bis.5.
 
 ## 5. Lo aprendido, para no repetirlo
 

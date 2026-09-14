@@ -647,7 +647,7 @@ La pantalla muestra, para el formato elegido, la cabecera copiable, un ejemplo d
 
 Al confirmar se escribe una fila con `action="study_import"`, `target_type="study_import"`, `target_id=NULL` y `details={filename, kind, total_rows, created, updated, rejected}`, en la misma transacción que las escrituras (D-12): la acción y su registro viven y mueren juntos. El nombre del archivo lo elige quien sube, así que no entra crudo en `details`: se recorta al nombre base (sin rutas) y a 160 caracteres.
 
-**Defecto conocido, pendiente.** `study_import` está en `ALLOWED_ACTIONS` del backend, pero **no** en `ACTION_LABELS` ni en `ACTION_CHIP_STYLES` ni en el `<select>` de acciones de `frontend/src/pages/admin/AuditLogs.tsx`. Consecuencia: en `/admin/logs` la fila se pinta con el valor crudo **en inglés** (`study_import`) y con el chip por defecto —el `ACTION_LABELS[action] ?? action` de la línea 257 evita que rompa— y **no se puede filtrar por esa acción** desde el desplegable, que está escrito a mano. Es justo lo contrario de lo que persiguió la fase 4 (§2). Arreglo: una entrada en `ACTION_LABELS`, otra en `ACTION_CHIP_STYLES` y un `<option>` en el `<optgroup>` «Admin».
+`study_import` está en `ALLOWED_ACTIONS` del backend y también en `ACTION_LABELS` («Importó datos del estudio»), `ACTION_CHIP_STYLES` (chip `--info-50`/`--info-600`) y el `<option>` del `<optgroup>` «Admin» de `frontend/src/pages/admin/AuditLogs.tsx`. Esos tres mapas están escritos a mano, así que una acción nueva en el backend no aparece sola: se pintaría con el identificador crudo en inglés —el `ACTION_LABELS[action] ?? action` evita que rompa— y no se podría filtrar por ella desde el desplegable. Quien añada una acción al backend tiene que tocar los tres.
 
 ### 8.bis.6 Límites y errores
 
