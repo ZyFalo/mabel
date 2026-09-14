@@ -201,8 +201,8 @@ export default function Users() {
     useState<'disable' | 'enable' | 'delete' | null>(null)
 
   // Distinct cohorts loaded once for the cohort filter. Same source as the
-  // Métricas + EmpathyRatings pages — when an admin assigns a cohort to a
-  // user (via /admin/users/:id) it shows up here automatically on reload.
+  // Métricas page — when an admin assigns a cohort to a user (via
+  // /admin/users/:id) it shows up here automatically on reload.
   const [cohorts, setCohorts] = useState<string[]>([])
   const [cohortsLoaded, setCohortsLoaded] = useState(false)
   useEffect(() => {

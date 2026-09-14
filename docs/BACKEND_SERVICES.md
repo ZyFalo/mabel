@@ -59,9 +59,9 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 **Propósito**: writer del audit log + whitelist de acciones permitidas.
 
 **Constante pública**:
-- `ALLOWED_ACTIONS: frozenset[str]` — **vocabulario completo y canónico** de las 27 acciones permitidas (`audit_service.py:19-50`):
-  - **Admin (13)**: `login`, `view_user`, `disable_user`, `enable_user`, `delete_user`, `update_cohort`, `change_config`, `review_report`, `review_safety_event`, `export_data`, `empathy_rate`, `empathy_rate_updated`, `update_system_config`.
-  - **Student auth/consent/account (8)**: `user_register`, `user_login`, `user_login_failed`, `user_delete`, `consent_granted`, `consent_revoked`, `password_reset_requested`, `password_reset_completed`.
+- `ALLOWED_ACTIONS: frozenset[str]` — **vocabulario completo y canónico** de las 26 acciones permitidas (verificado 2026-09-13; antes eran 28 — se retiraron `empathy_rate` y `empathy_rate_updated` con el módulo de Calificación empatía):
+  - **Admin (11)**: `login`, `view_user`, `disable_user`, `enable_user`, `delete_user`, `update_cohort`, `change_config`, `review_report`, `review_safety_event`, `export_data`, `update_system_config`.
+  - **Student auth/consent/account (9)**: `user_register`, `user_login`, `user_login_failed`, `user_delete`, `consent_granted`, `consent_revoked`, `password_reset_requested`, `password_reset_completed`, `password_changed`.
   - **Student control de datos (5, mig 012)**: `history_toggle_off`, `history_toggle_on`, `session_hidden`, `session_deleted_hard`, `user_messages_hard_delete`.
   - **Student rating (1, mig 011)**: `session_rated`.
   - Validación de la coherencia `(actor_role, action)` se delega al CHECK constraint Postgres `audit_logs.actor_role`.
@@ -170,7 +170,7 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
 
 **Behavior across consent-version transitions** (intencional): NO exige que el último consent apunte a la versión activa actual. Si un usuario aceptó v1.0 con `uso_mejora_anon` y el admin publica v2.0, sigue siendo eligible hasta que re-acepte (o revoque). Razón operativa: publicar v2.0 no debe "blanquear" el dashboard de métricas.
 
-**Surfaces filtradas** (documentado en docstring): `AdminMetricsService.metrics_usage/wellbeing/technical/study/safety`, `export_csv`, `dashboard_kpis` (parte agregada), `AdminEmpathyService.get_queue/list_rated`.
+**Surfaces filtradas** (documentado en docstring): `AdminMetricsService.metrics_usage/wellbeing/technical/study/safety`, `export_csv`, `dashboard_kpis` (parte agregada), `EmpathyRatingRepository.stats` (distribución de empatía de la pestaña «Estudio»).
 **Surfaces NO filtradas**: `audit_logs`, `safety_events` (D-14), `message_reports` admin queue, KPIs operacionales del dashboard.
 
 ---
@@ -314,25 +314,22 @@ LLM info / health:
 
 ---
 
-### 3.2 `empathy_service.AdminEmpathyService` (355 líneas)
+### 3.2 `empathy_service.AdminEmpathyService` — RETIRADO (2026-09-13)
 
-**Propósito**: backing del flow de Empathy Ratings — queue de pendientes, creación, listado de calificadas, stats.
+**Archivo borrado**: `backend/app/services/admin/empathy_service.py` (355 líneas),
+junto con `routers/admin/empathy_ratings_router.py` y los DTOs `Empathy*` de
+`schemas/admin.py`. Daba servicio a la página «Calificación de empatía» del
+panel admin, retirada porque nadie podía usarla (0 filas, 0 cohortes, 0
+consentimientos de investigación) y porque su paginación descartaba el trabajo
+del evaluador. Motivo completo y ruta de reactivación en `docs/ADMIN_PANEL.md` §7.
 
-**Constructor**: `AdminEmpathyService(db)`. Internamente instancia `EmpathyRatingRepository(db)`.
+**No se tocó** `repositories/empathy_rating_repository.py` ni la tabla
+`empathy_ratings`: `AdminMetricsService.metrics_study` (§3.3) llama directamente
+a `EmpathyRatingRepository.stats()` para `empathy_distribution` y
+`pct_empathy_4_or_above` (D-06), así que la pestaña «Estudio» sigue intacta.
 
-**RESEARCH SURFACE**: TODOS los métodos filtran por `get_research_eligible_user_ids(db)` (consent-eligibility).
-
-**Métodos**:
-- `async get_queue(rater_id, cohort=None, limit=20) -> dict` — Sample random (D-07) de assistant messages NO calificados por `rater_id`. Devuelve `{items, total_pending}` (el total honesto, no solo el batch loaded). Carga sesiones + preceding user message en queries batched.
-- `async create_rating(rater_id, message_id, score, criteria, ip)` — Insert + audit `empathy_rate` + commit atómico (D-12). Errores: `INVALID_SCORE`, `ALREADY_RATED` (UNIQUE `(message_id, rater_id)` → 409).
-- `async list_rated(rater_id, cohort=None) -> dict` — Ratings de TODOS los raters sobre mensajes de la cohorte (visibilidad cruzada — inter-rater reliability). Cada item lleva `rater_email_masked` y `is_mine`. **Trade-off documentado**: si un usuario revoca consent, el counter "Calificadas (N)" shrinkea visible-mente (purpose-limitation Ley 1581).
-- `async update_rating(rating_id, rater_id, score, criteria, ip)` — Ownership strict: solo el rater original puede editar. Setea `updated_at=now()`. Audit `empathy_rate_updated` con `details.previous`. Errores: `RATING_NOT_FOUND`, `FORBIDDEN`, `INVALID_SCORE`.
-- `async get_stats(cohort=None) -> dict` — Delega a `repo.stats(eligible_user_ids=..., cohort=...)`.
-
-**Helper de módulo**:
-- `_batch_preceding_user_messages(db, anchors) -> dict[anchor_id, prev_user_content]` — Postgres LATERAL join. Reemplaza loop N+1 que ralentizaba visiblemente la tab Calificadas en pilot scale (~15k ratings).
-
-**Audit emitidas**: `empathy_rate`, `empathy_rate_updated`.
+Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
+`ALLOWED_ACTIONS` porque ningún emisor quedó vivo.
 
 ---
 
@@ -344,10 +341,6 @@ LLM info / health:
 - Constantes: `BOGOTA_TZ = ZoneInfo("America/Bogota")`, `BOGOTA_TZ_NAME = "America/Bogota"`.
 - Helpers: `_bogota_today()`, `_date_range(from, to)` (default últimos 30 días), `_to_dt(date, end=False)` (combina con Bogotá-aware tzinfo), `_bogota_day_trunc(col)` / `_bogota_week_trunc(col)` (Postgres `date_trunc('day', col AT TIME ZONE 'America/Bogota')`).
 
-**Constantes de pricing** (informativas, surface en métricas técnicas):
-- `GEMINI_PRICE_INPUT_PER_M_USD = 0.075`
-- `GEMINI_PRICE_OUTPUT_PER_M_USD = 0.30`
-
 **Constructor**: `AdminMetricsService(db)`. Internamente: `SurveyResponseRepository(db)` + cache `_eligible_ids_cache` (resolved one-shot por request).
 
 **Helpers privados**:
@@ -358,7 +351,7 @@ LLM info / health:
 - `async dashboard_kpis(cohort=None) -> dict` — KPIs: `total_users`, `users_new_this_week`, `sessions_today`, `safety_events_24h`, `safety_events_active`, `reports_pending`, `latency_avg_ms`, `sessions_per_day_30d`, `mood_distribution_30d`, `latency_per_day_30d`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`, `sus_avg`.
 - `async metrics_usage(from_date, to_date, cohort)` — sesiones/día, mensajes/sesión, retention.
 - `async metrics_wellbeing(from_date, to_date, cohort)` — distribución mood/sleep/focus, pairs pre-post wellbeing con paired t-test o Wilcoxon según Shapiro-Wilk (Fase 8.1 D-05; skip si `n_paired < 10`).
-- `async metrics_technical(from_date, to_date, cohort)` — latencias percentiles, breakdown ASR/TTS/LLM, errores, costo USD (con pricing constants).
+- `async metrics_technical(from_date, to_date, cohort)` — percentiles de latencia por día, `pct_turns_under_20s` y tokens por día.
 - `async metrics_safety(from_date, to_date, cohort)` — infraction_rate, top_keywords.
 - `async metrics_study(cohort)` — Tab E "Estudio" — SUS avg (Brooke), empathy distribution (D-06 desde `empathy_ratings`), pct ≥4.
 - `async export_csv(tab, from_date, to_date, cohort) -> AsyncGenerator[list[str], None]` — Yieldea filas. Hash16 para `session_id`/`user_id`. Nunca incluye `messages.content`.
@@ -527,7 +520,7 @@ Tabla compacta de los **14** repos. Patrón D-12 aplicado en TODOS excepto los m
 | `audit_log_repository.py` | `audit_logs` | `create(actor_id, action, actor_role="admin", target_type, target_id, details, ip)`, `list_with_filters(...)` | Default `actor_role="admin"` aún presente aquí (el wrapper `audit_log_action` en `audit_service.py` lo fuerza kwargs-only sin default — capa correcta del gate). |
 | `consent_repository.py` | `consents` | `get_by_user_and_version`, `get_latest_by_user`, `create`, `update` | D-12: `create` y `update` solo flushean. |
 | `consent_version_repository.py` | `consent_versions` | `get_active`, `get_by_id`, `list_all` | Read-only; el lifecycle lo orquesta `AdminConfigService`. |
-| `empathy_rating_repository.py` | `empathy_ratings` | `create`, `list_unrated_messages`, `count_unrated_messages`, `list_by_filters`, `get_by_id`, `stats(eligible_user_ids, cohort)` | `eligible_user_ids` es **kwarg requerido** (fail-secure) en queue/stats — un default `=[]` reintroduciría el bug de "mostrar todos". `create` mapea `IntegrityError` → `ValueError("ALREADY_RATED")` (con `db.rollback()` interno — necesario para que la session quede usable y el caller pueda mapear a 409). |
+| `empathy_rating_repository.py` | `empathy_ratings` | `create`, `list_unrated_messages`, `count_unrated_messages`, `list_by_filters`, `get_by_id`, `stats(eligible_user_ids, cohort)` | Se conserva íntegro tras retirar el módulo de Calificación empatía (2026-09-13), pero su único consumidor vivo es `AdminMetricsService.metrics_study` vía `stats()`; `create`, `list_unrated_messages`, `count_unrated_messages`, `list_by_filters` y `get_by_id` quedan sin llamadores. `eligible_user_ids` es **kwarg requerido** (fail-secure) en queue/stats — un default `=[]` reintroduciría el bug de "mostrar todos". `create` mapea `IntegrityError` → `ValueError("ALREADY_RATED")` (con `db.rollback()` interno — necesario para que la session quede usable y el caller pueda mapear a 409). |
 | `message_report_repository.py` | `message_reports` | `create`, `check_exists`, `get_by_id`, `list_with_filters`, `update_status` | `update_status` setea `updated_at=now()` (actúa como `triaged_at` aproximado — la columna no existe) y appendea `[timestamp] status: notes` a `details` (el split lo hace `reports_service._split_details`). |
 | `message_repository.py` | `messages` | `create`, `list_by_session`, `get_by_id`, `get_recent_context(limit)`, `find_greeting` | `get_recent_context` hace `ORDER BY DESC LIMIT n` y luego `reverse()` en Python (más barato que window function para context windows pequeños). `find_greeting` usa el partial UNIQUE INDEX `uq_messages_session_greeting` (consulta por `meta->>'greeting' = 'true'`). |
 | `password_reset_repository.py` (commit) | `password_reset_tokens` | `create`, `get_by_token_hash`, `mark_used` | Sí commitea internamente (el flow de password reset es side-effect-y y no se bundlea con audit en la misma transacción). |
@@ -636,7 +629,7 @@ app.add_middleware(CORSMiddleware,
 
 **Públicos/student** (12): `asr`, `auth`, `consent`, `users`, `preference`, `session`, `report`, `safety_event`, `system_config`, `tts`, `data_control`, `llm_health`.
 
-**Admin** (7, agrupados al final): `admin_users`, `admin_reports`, `admin_safety_events`, `admin_metrics`, `admin_config`, `admin_audit_logs`, `admin_empathy_ratings`.
+**Admin** (6, agrupados al final): `admin_users`, `admin_reports`, `admin_safety_events`, `admin_metrics`, `admin_config`, `admin_audit_logs`. (`admin_empathy_ratings` retirado el 2026-09-13.)
 
 ### Health
 

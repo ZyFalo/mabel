@@ -4,17 +4,17 @@ Per the Consentimiento Informado v1.0 (Ley 1581/2012), users opt into one
 of two scopes when accepting consent:
 
 - ``solo_uso``: their data only powers the system they're using; it does
-  NOT enter aggregated analytics, dashboards, the empathy-rating queue,
-  or CSV exports tied to the research/thesis.
+  NOT enter aggregated analytics, dashboards, the empathy-rating
+  aggregates, or CSV exports tied to the research/thesis.
 - ``uso_mejora_anon``: in addition to operating the system, their
   *anonymized* data may be used to improve the service and inform the
   research (Fase 8.1).
 
 Until this helper landed, the scope choice was decorative — every admin
-metric and every empathy-rating queue pulled from the full user table
-regardless of scope, which means a user who explicitly chose
+metric and every empathy-rating aggregate pulled from the full user
+table regardless of scope, which means a user who explicitly chose
 ``solo_uso`` still saw their check-ins flow into ``metrics_wellbeing``,
-their messages flow into the empathy queue, etc. That breaks the
+their ratings flow into the empathy distribution, etc. That breaks the
 purpose-limitation principle of Ley 1581/2012.
 
 This module is the single source of truth for "who is research-eligible".
@@ -29,7 +29,9 @@ Filtered (research / thesis / dashboard aggregations):
 - ``AdminMetricsService.export_csv`` (all tabs)
 - ``AdminMetricsService.dashboard_kpis`` (sus_avg, sessions_per_day_30d,
   mood_distribution_30d, latency_per_day_30d)
-- ``AdminEmpathyService.get_queue / list_rated``
+- ``EmpathyRatingRepository.stats`` (distribución de empatía de la
+  pestaña «Estudio»; la cola de calificación que también usaba este
+  filtro se retiró del panel admin en 2026-09-13)
 
 NOT filtered (operational / legal safety surfaces that must include
 everyone regardless of consent scope):

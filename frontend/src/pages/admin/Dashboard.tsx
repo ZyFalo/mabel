@@ -564,7 +564,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* KPI grid — 7 cards in a fluid 2 / 3 / 4 grid */}
+      {/* Rejilla de KPIs — 7 tarjetas en grid fluido 2 / 3 / 4 / 7 */}
       <section
         aria-label="Indicadores clave"
         className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7"
@@ -634,12 +634,6 @@ export default function Dashboard() {
               : 'Sin calificaciones todavía'
           }
           info="Promedio de las calificaciones de corazones (1-5, más es mejor) que los estudiantes asignaron a sus conversaciones en los últimos 30 días. Es el indicador de satisfacción más directo desde el lado del usuario."
-        />
-        <MetricCard
-          label="Nuevos esta semana"
-          value={loading && !kpis ? '—' : (kpis?.users_new_this_week ?? 0).toLocaleString('es-CO')}
-          hint="Altas en los últimos 7 días"
-          info="Usuarios con created_at dentro de la última semana (7 días rolling). Indica el ritmo de adopción."
         />
       </section>
 

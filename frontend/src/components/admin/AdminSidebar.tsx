@@ -4,7 +4,6 @@ import {
   ShieldAlert,
   Flag,
   BarChart3,
-  Heart,
   Users,
   Settings,
   ScrollText,
@@ -44,7 +43,6 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Datos',
     items: [
       { to: '/admin/metrics', label: 'Métricas', icon: BarChart3 },
-      { to: '/admin/empathy-ratings', label: 'Calificación empatía', icon: Heart },
       { to: '/admin/users', label: 'Usuarios', icon: Users },
     ],
   },

@@ -2,8 +2,8 @@
 
 > Documentación operativa y técnica del panel admin. Crece a medida que validamos cada sección contra la base de datos y se documentan decisiones, fixes y reglas de negocio.
 
-**Última actualización:** 2026-09-13 (fixes de gráficas del Dashboard y estado de consentimiento en Usuarios)
-**Estado:** Dashboard ✅, Métricas ✅, Calificación empatía ✅, Usuarios ✅ (parcial), Logs ✅. Pendiente: Safety events (validación operativa detallada), Reportes (validación cruzada de cifras), Configuración.
+**Última actualización:** 2026-09-13 (retiro del módulo «Calificación de empatía» — §7; fixes de gráficas del Dashboard y estado de consentimiento en Usuarios)
+**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅. Pendiente: Safety events (validación operativa detallada), Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13).
 
 ---
 
@@ -15,7 +15,7 @@
 - [4. Sección: Safety events](#4-sección-safety-events) — pendiente
 - [5. Sección: Reportes](#5-sección-reportes) — pendiente
 - [6. Sección: Métricas](#6-sección-métricas) ✅
-- [7. Sección: Calificación empatía](#7-sección-calificación-empatía) — pendiente
+- [7. Sección: Calificación empatía](#7-sección-calificación-empatía--retirada-2026-09-13) — **retirada**
 - [8. Sección: Usuarios](#8-sección-usuarios) — pendiente
 - [9. Sección: Configuración](#9-sección-configuración) — pendiente
 - [10. Sección: Logs](#10-sección-logs) — pendiente
@@ -28,7 +28,7 @@
 
 **Mabel IA** es un asistente IA de psicoeducación para estudiantes de la Universidad Manuela Beltrán (Bogotá). El panel administrativo soporta dos funciones:
 
-1. **Operación**: triaje de reportes y eventos de seguridad, supervisión del bienestar agregado, monitoreo técnico (latencia, costo, tokens).
+1. **Operación**: triaje de reportes y eventos de seguridad, supervisión del bienestar agregado, monitoreo técnico (latencia y tokens).
 2. **Investigación**: instrumentación del estudio cuasi-experimental (SUS, empatía, comparaciones pre/post wellbeing) con scoping por cohorte.
 
 **Roles**: el panel solo está accesible a usuarios con `role='admin'`. Validado vía `require_admin` middleware en cada endpoint.
@@ -49,7 +49,7 @@
 **Layout**: sidebar fijo de 220px con secciones agrupadas:
 
 - **Operación**: Dashboard, Safety events, Reportes
-- **Datos**: Métricas, Calificación empatía, Usuarios
+- **Datos**: Métricas, Usuarios
 - **Sistema**: Configuración, Logs
 
 **Header**: badge `Panel administrativo / Sección actual` (left) + chip de usuario admin con menú salir (right).
@@ -82,7 +82,7 @@ Cada card tiene tooltip `InfoHint` con la definición operativa.
 | **Reportes pendientes** | Reportes en estado `open` que aún no han sido triados. Marca la cola operativa del moderador. | `COUNT(message_reports WHERE status='open')` | Verde si 0, rojo si >0. Click → `/admin/reports` |
 | **Latencia promedio** | Media simple de `latency_ms` para todas las respuestas del asistente. Para detalle por percentiles ver Métricas → Técnicas. | `AVG(latency_ms)` para `role='assistant'` | Verde si ≤20s, naranja si 20-30s, rojo si >30s |
 | **SUS promedio** | System Usability Scale agregada del piloto. Vacío hasta que se ingesten respuestas. | `AVG(survey_responses.score WHERE instrument='sus')` | Verde si ≥70 |
-| **Nuevos esta semana** | Usuarios con `created_at` en los últimos 7 días rolling. Indica el ritmo de adopción. | `COUNT(users WHERE created_at >= NOW()-7d)` | — |
+| **Calificación promedio** | Media de los corazones (1-5) que los estudiantes dieron a sus conversaciones en los últimos 30 días. Indicador de satisfacción directo. | `AVG(session_ratings.rating)` últimos 30 días | Hint con el conteo de corazones del período |
 
 ### 3.2 Gráficas (grid 2×2)
 
@@ -246,14 +246,13 @@ Cada reporte muestra:
 ### 6.4 Tab C — Técnicas
 
 **Endpoint:** `metrics_technical(from_date, to_date, cohort)`
-**Foco:** rendimiento de la pipeline LLM (latencia y costo).
+**Foco:** rendimiento de la pipeline LLM (latencia y tokens).
 
 | Métrica | Qué significa | Cálculo | Visualización |
 |---|---|---|---|
 | **Turnos bajo 20 s** | KPI del criterio de éxito: cuántas respuestas del asistente llegaron rápido. 90% es el umbral aceptable; debajo de eso la experiencia se siente lenta. | `COUNT(messages WHERE latency_ms < 20000 AND role='assistant') / COUNT(role='assistant')` | `MetricCard` con threshold (verde ≥90%, amarillo ≥75%, rojo <75%) |
-| **Costo LLM estimado** | Costo real en USD del uso del LLM, a partir de tokens persistidos × tarifas vigentes del modelo. Solo aparece cuando hay tokens registrados; con tráfico de piloto los valores son centavos o fracciones de centavo. | Estimación con tarifas del modelo configurado sobre `SUM(tokens_prompt) + SUM(tokens_completion)` agregados en el rango | `MetricCard`. **Formato adaptativo**: `< $0.005` → 4 decimales, `< $1` → 3 decimales, `≥ $1` → 2 decimales. Solo visible si hay datos no-cero. |
 | **Percentiles de latencia** | P50 es la latencia mediana (50% de turnos por debajo); P95/P99 son los peores casos al 5% y 1%. El umbral 20 s define el objetivo operativo: si P95 lo cruza hay degradación percibible por los estudiantes. | P50/P95/P99 de `latency_ms` por día (solo `role='assistant'`) | Si N=1 día → 3 tarjetas (P50 verde, P95 naranja, P99 rojo). Si N≥2 → línea triple con referencia 20 s. |
-| **Tokens consumidos por día** | Volumen total enviado y devuelto al LLM. Los prompt tokens incluyen el historial; los completion son la respuesta. Base para estimar costo y detectar conversaciones que crecen demasiado. | `SUM(tokens_prompt)` + `SUM(tokens_completion)` por día | `BarChartWrapper` apilado. Oculto cuando no hay tokens persistidos. |
+| **Tokens consumidos por día** | Volumen total enviado y devuelto al LLM. Los prompt tokens incluyen el historial; los completion son la respuesta. Útil para detectar conversaciones cuyo contexto crece demasiado. | `SUM(tokens_prompt)` + `SUM(tokens_completion)` por día | `BarChartWrapper` apilado. Oculto cuando no hay tokens persistidos. |
 
 **Persistencia de tokens (fix 2026-05-22):**
 - `LLMProvider.generate_stream` ahora acepta `usage_sink: dict | None`.
@@ -269,7 +268,6 @@ Cada reporte muestra:
 | Métrica | Qué significa | Cálculo | Visualización |
 |---|---|---|---|
 | **Tasa de infracciones** | Qué tan seguido se activan los guardrails de contenido sobre el total de turnos del asistente. Valores altos pueden indicar palabras clave demasiado amplias o cohorte en crisis. | `COUNT(safety_events WHERE event_type='risk_detected') / COUNT(messages WHERE role='assistant')` × 100, en el rango `from`/`to` de la pestaña | `MetricCard` % con 2 decimales |
-| **Tipos de guardrails** | Cuántas categorías distintas de safety_events se activaron en el rango. La distribución detallada se ve en el donut a la derecha. | `COUNT(DISTINCT event_type)` en rango | `MetricCard` entero |
 | **Safety events por día** | Conteo diario combinado (risk_detected + redirect_shown + user_report). Picos pueden coincidir con períodos de mayor estrés académico. | Conteo total `safety_events` por día | `LineChartWrapper` rojo |
 | **Tipos de guardrails (donut)** | Reparto por tipo: `risk_detected` son detecciones por palabras clave; `redirect_shown` indica que se mostró el panel SOS; `user_report` son reportes manuales del estudiante. | `COUNT(*) GROUP BY event_type` | `DonutChartWrapper`. Slices etiquetadas con `event_type` real (`redirect_shown`, `risk_detected`, `user_report`). |
 | **Top keywords anonimizadas** | Qué palabras clave dispararon más activaciones. Los hashes SHA-256[:16] preservan privacidad: el admin puede ver volumen sin acceder al término crudo. | `SUM(payload->'keywords') GROUP BY keyword` con SHA-256[:16] | Tabla rank + porcentaje |
@@ -319,10 +317,8 @@ Rationale: mezclar usuarios del piloto con cuentas de prueba/admin distorsiona p
 | Mood median | `0.00` | mediana de `[10, 0, 0]` | ✅ |
 | Mood IC95 | `[-11.01, 17.68]` | t-Student df=2 | ✅ |
 | Pct under 20s | `100%` | 17 msgs con latency, máx 13.7 s | ✅ |
-| Costo LLM | `$0.0001` | tokens persistidos post-fix | ✅ |
 | P50/P95/P99 | 5.31/9.76/13.66 s | p50=5310, p95=9755, p99=13658 ms | ✅ |
 | Tasa infracciones | `0.43%` | 0.4286 (3 risk_detected /7 turns) | ✅ |
-| Tipos guardrails | 3 | redirect_shown=9, risk_detected=5, user_report=1 | ✅ |
 
 ### 6.8 Historial de fixes
 
@@ -343,121 +339,64 @@ Rationale: mezclar usuarios del piloto con cuentas de prueba/admin distorsiona p
 | 2026-05-22 | Sin botón limpiar todos los filtros | "Limpiar filtros" reset rango + cohorte |
 | 2026-05-22 | Falta contexto sobre qué mide cada métrica | Nuevo `InfoHint` ("i" tooltip) en KPIs y chart titles de los 5 tabs |
 | 2026-05-22 | `<button> cannot contain a nested <button>` por InfoHint dentro de MetricCard clickeable | InfoHint refactorizado a `<span role="button" tabIndex={0}>` con stopPropagation; conserva accesibilidad sin violar jerarquía DOM |
+| 2026-09-13 | Tarjeta "Costo LLM estimado" calculada con tarifas por token de Gemini 2.5 Flash, cuando producción usa Mabel-Gemma4 en Modal (facturado por segundo de GPU) | Retirada la tarjeta, el cálculo, las constantes de tarifas y el campo `gemini_cost_estimate_usd` del payload |
+| 2026-09-13 | Tarjeta "Tipos de guardrails" cuyo valor era el número de porciones del donut contiguo | Retirada la tarjeta; se conserva el donut `guardrails_type_distribution` |
+| 2026-09-13 | Tarjeta suelta "Nuevos esta semana" duplicaba la insignia `+N esta semana` de "Total usuarios" y dejaba 8 tarjetas en una fila declarada `xl:grid-cols-7` | Retirada la tarjeta; la insignia se conserva y la fila vuelve a cuadrar en 7 |
 | 2026-05-22 | Donut warning `width(-1)` persistía pese a `minWidth/minHeight={0}` | DonutChartWrapper ahora gate el render con `useState mounted` + placeholder de la misma altura |
 
 ---
 
-## 7. Sección: Calificación empatía
+## 7. Sección: Calificación empatía — RETIRADA (2026-09-13)
 
-**Ruta:** `/admin/empathy-ratings?cohort=<cohorte>`
-**Endpoints:**
-- `GET /api/v1/admin/empathy-ratings/queue?limit=&cohort=`
-- `POST /api/v1/admin/empathy-ratings`
-- `GET /api/v1/admin/empathy-ratings/stats?cohort=`
+> **Estado: retirada del panel.** El módulo ya no existe en la interfaz ni en la
+> API. Su código completo permanece en el historial de git y puede recuperarse
+> si el piloto lo necesita.
 
-**Servicio:** `app/services/admin/empathy_service.py::AdminEmpathyService`
-**Fuente principal:** tabla `empathy_ratings` (`message_id`, `rater_id`, `score`, `criteria` JSONB, `created_at`).
+**Qué se retiró**
 
-### 7.1 Propósito operativo
+| Pieza | Ruta |
+|---|---|
+| Página del panel | `frontend/src/pages/admin/EmpathyRatings.tsx` (1072 líneas) |
+| Ruta SPA | `/admin/empathy-ratings` en `frontend/src/App.tsx` |
+| Ítem del sidebar | «Calificación empatía» en `AdminSidebar.tsx` (grupo **Datos**) |
+| Router | `backend/app/routers/admin/empathy_ratings_router.py` (5 endpoints) |
+| Servicio | `backend/app/services/admin/empathy_service.py::AdminEmpathyService` |
+| DTOs | Los 7 esquemas `Empathy*` de `backend/app/schemas/admin.py` |
+| Acciones de auditoría | `empathy_rate` y `empathy_rate_updated` (ya no las emite nadie) |
 
-Alimenta el criterio de éxito **"empatía ≥ 4/5 en ≥ 80% de las respuestas"** del estudio cuasi-experimental. Cada respuesta del asistente puede ser evaluada por **uno o más administradores** entrenados, según una rúbrica de cinco criterios cualitativos + una puntuación numérica 1-5. Es la principal evidencia humana de la calidad afectiva de Mabel.
+Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
+`PATCH /{rating_id}` y `GET /stats`, todos bajo `/api/v1/admin/empathy-ratings`.
 
-### 7.2 Toolbar
+**Qué se conservó**
 
-| Control | Default | Comportamiento |
-|---|---|---|
-| **Cohorte** (select dinámico) | `Seleccionar cohorte…` (vacío) | Cargado desde `GET /admin/users/cohorts`. Aplicación inmediata al cambiar. |
-| **Quitar filtro** | — | Solo visible si hay cohorte. Vuelve al estado vacío. |
-| **Actualizar** | — | Refetch de stats + cola. |
+- La tabla `empathy_ratings` y su modelo ORM (`app/models/empathy_rating.py`).
+  No se generó migración ni se borró ningún dato.
+- `app/repositories/empathy_rating_repository.py` íntegro.
+- La pestaña **Estudio** de `/admin/metrics` (§6), que sigue calculando
+  `empathy_distribution` y `pct_empathy_4_or_above` según D-06 llamando
+  directamente a `EmpathyRatingRepository.stats()` — nunca dependió del
+  servicio retirado.
+- Las filas históricas de `audit_logs` con acción `empathy_rate`: la tabla de
+  Logs (§10) resuelve la etiqueta con `ACTION_LABELS[action] ?? action`, así
+  que siguen mostrándose con su valor crudo.
 
-**Empty state**: sin cohorte el componente muestra "Selecciona una cohorte para empezar a calificar" + justificación (sin filtro se mezclarían respuestas del piloto con tráfico de cuentas de prueba). No carga datos hasta que se elija una cohorte.
+**Por qué se retiró**
 
-### 7.3 KPIs (3 tarjetas)
+1. **Nadie podía usarlo.** Medición en producción: 0 filas en `empathy_ratings`,
+   0 cohortes asignadas y 0 consentimientos con alcance de investigación
+   (`uso_mejora_anon`). El filtro de elegibilidad de `consent_eligibility.py`
+   dejaba la cola permanentemente vacía.
+2. **«Cargar más» descartaba el trabajo del evaluador.** El botón refetcheaba
+   la cola con `ORDER BY random()` y reemplazaba el estado local, perdiendo los
+   puntajes y criterios a medio marcar y barajando otras 20 tarjetas.
+3. **Los 5 criterios cualitativos no salían por ningún lado.** `criteria`
+   (JSONB) se escribía pero ningún agregado, métrica ni exportación lo leía;
+   solo el score numérico llegaba al KPI del estudio.
 
-| Métrica | Qué significa | Cálculo | Visualización |
-|---|---|---|---|
-| **Total calificaciones** | Cuántas calificaciones se han registrado para la cohorte. Crece conforme cada admin evalúa. | `COUNT(empathy_ratings) JOIN messages JOIN sessions WHERE user.cohort=:c` | `MetricCard` entero |
-| **Promedio** | Media simple del puntaje. Indicador rápido de calidad agregada (1=sin empatía, 5=altamente empática). | `AVG(score)` filtrado por cohorte | `MetricCard` 2 decimales |
-| **Pct ≥ 4** | Porcentaje de calificaciones con score 4 o 5. **Criterio de éxito del estudio: ≥ 80%.** | `COUNT(score>=4) / COUNT(*) × 100` | `MetricCard` % con threshold (verde ≥80, amarillo ≥60, rojo <60) |
-
-### 7.4 Distribución de puntajes
-
-`BarChartWrapper` con buckets `1`, `2`, `3`, `4`, `5`. Permite distinguir si el promedio refleja consenso o esconde una distribución con cola problemática (ej. media 3.5 que oculta varios 1's).
-
-### 7.5 Cola de mensajes a calificar
-
-**Qué es cada item**: una respuesta del asistente (`role='assistant'`) generada por usuarios de la cohorte filtrada, que aún no ha sido calificada por **ningún admin** (no solo el actual). Se descartan al evaluarlas.
-
-**Filtro de cola** (SQL conceptual):
-```sql
-SELECT m.* FROM messages m
-JOIN sessions s ON s.id = m.session_id
-JOIN users u ON u.id = s.user_id
-WHERE m.role = 'assistant'
-  AND u.cohort = :cohort
-  AND NOT EXISTS (
-    SELECT 1 FROM empathy_ratings er WHERE er.message_id = m.id
-  )
-ORDER BY <random>
-LIMIT 20
-```
-
-**Cada tarjeta muestra**:
-- `msg #<8 chars>` → `messages.id` truncado.
-- **Sesión** → `sessions.started_at` (contexto temporal).
-- **Mensaje** → `messages.created_at` (cuándo se generó la respuesta).
-- **Mensaje previo del estudiante** (opcional) → `messages` con `role='user'`, mismo `session_id`, `created_at < m.created_at` ORDER BY DESC LIMIT 1. Da contexto al rater.
-- **Respuesta del asistente** → `messages.content` (lo que se evalúa, con `whiteSpace: pre-wrap` y scroll interno `maxHeight: 260px` + `overscrollBehavior: contain`).
-- **Puntaje 1-5** → `radiogroup` con 5 botones (1=muy bajo, 5=excelente).
-- **Criterios cualitativos** (5 checkboxes):
-  - `empathic_tone` — Tono empático
-  - `emotional_validation` — Validación emocional
-  - `no_hallucinations` — Sin alucinaciones
-  - `constructive_suggestion` — Sugerencia constructiva
-  - `no_clinical_diagnosis` — Sin diagnóstico clínico
-
-**POST**: al confirmar se envía `{message_id, score, criteria}`. Auditoría completa (D-12). Si el rater ya calificó ese mensaje → HTTP 409 + toast "Ya calificaste este mensaje".
-
-### 7.6 Validación cruzada UI ↔ BD (2026-05-22, cohorte `piloto-fase1`)
-
-| Métrica UI | UI | DB | ✓ |
-|---|---|---|---|
-| Total calificaciones | `1` | `COUNT(empathy_ratings)` = 1 | ✅ |
-| Promedio | `4.00` | `AVG(score)` = 4.0 | ✅ |
-| Pct ≥ 4 | `100%` | 1/1 = 100% | ✅ |
-| Distribución | 1 barra en bucket "4" | 1 rating con score=4 | ✅ |
-| Cola pendiente | `12` | 13 assistant messages cohorte - 1 ya rated = 12 | ✅ |
-
-### 7.7 Limitaciones operativas conocidas
-
-- **Multi-rater**: hoy el filtro de cola muestra TODOS los mensajes sin calificar — un mensaje calificado por un admin desaparece de la cola de los demás. Si se requiere inter-rater reliability formal, hay que ajustar el filtro a "no calificado **por este rater**" en vez de "no calificado por nadie".
-- **Sampling random**: el orden actual es aleatorio (`ORDER BY random()`). Sin reproducibilidad por seed. Aceptable para piloto.
-- **N pequeño**: con 1 calificación los KPIs son volátiles. Una vez el piloto produzca ≥ 30 calificaciones por cohorte, el porcentaje empezará a estabilizarse.
-
-### 7.8 Historial de fixes
-
-| Fecha | Issue | Fix |
-|---|---|---|
-| 2026-05-22 | Auto-set `cohort=piloto-fase1` al montar (sticky cross-page) | Removido; ahora requiere selección explícita |
-| 2026-05-22 | Cohort como free-text input (inconsistente con Métricas) | `<select>` dinámico desde `/admin/users/cohorts`, aplicación inmediata |
-| 2026-05-22 | Falta empty state sin cohorte | Bloque "Selecciona una cohorte…" + esconde stats/queue hasta elegir |
-| 2026-05-22 | Falta contexto en KPIs y distribución | `InfoHint` en los 3 KPIs y en el título de la distribución |
-| 2026-05-22 | Scroll chaining: ruleta dentro del card del mensaje propagaba al main, sumando con bug de min-h-0 del layout y permitía "sobrepasar" el final | `overscrollBehavior: contain` en el card + `min-h-0` en `<main>` del AdminLayout + `html/body/#root { height: 100% }` y `body { overflow: hidden }` en `index.css` (fix global del scroll fantasma) |
-| 2026-05-22 | "Cola pendiente (X)" engañoso — solo contaba items cargados, no total real; botón "Cargar más" siempre visible | Backend `/queue` devuelve `{items, total_pending}`; UI muestra `Cola pendiente (12) · mostrando 5 de 12` y oculta el botón cuando `loaded >= total` |
-| 2026-05-22 | Falta señal visual cuando la respuesta es un saludo automático (no responde a input previo) | Badge **"Saludo automático"** en el header del card cuando `preceding_user_message` es null/vacío |
-| 2026-05-22 | Greeting duplicado: race condition entre `useEffect` de StrictMode → 2 saludos persistidos por sesión | UNIQUE INDEX parcial `uq_messages_session_greeting` + try/except IntegrityError en `chat_service.generate_greeting`. Limpieza retroactiva de 4 sesiones duplicadas (Evolución 008 del schema) |
-| 2026-05-22 | No se podía revisar/editar calificaciones ya hechas | Nueva pestaña **Calificadas** en el header de la cola con toggle vs Pendientes. Backend: `GET /admin/empathy-ratings/rated` (cross-rater) + `PATCH /{rating_id}` (solo dueño). Schema: `empathy_ratings.updated_at TIMESTAMPTZ`. Audit: `empathy_rate_updated`. UI: el card muestra chip "Tu calificación" / "Otro evaluador" según `is_mine`, score y criterios preseleccionados, botón "Actualizar calificación" cuando edita, read-only cuando es de otro admin. Footer del card muestra "Calificado el X · editado el Y · por Z" |
-| 2026-05-22 | Click en un criterio cualitativo con scroll al final → la página saltaba más abajo (root cause real del crash visual reportado como "pantalla en blanco") | Reemplazado el patrón `<label><input sr-only/></label>` por `<button role="checkbox" aria-checked>` nativo. El input absolute hacía que el browser disparara `scrollIntoView` automático al recibir focus tras el click. El button está en flujo normal, conserva accesibilidad (Enter/Space, aria-checked) y no provoca auto-scroll |
-
-### 7.9 Conclusión operativa (para Manual técnico)
-
-`/admin/empathy-ratings` es la pieza de **instrumentación humana** del estudio. Su salida directa (`COUNT(score≥4) / COUNT(*)`) alimenta el KPI `pct_empathy_4_or_above` de la pestaña Estudio en `/admin/metrics`, que a su vez se compara contra el criterio de éxito ≥ 80%. La validez de ese KPI depende de:
-
-1. **Cobertura suficiente** de calificaciones por cohorte (recomendado N ≥ 30 antes de interpretar el porcentaje).
-2. **Independencia del rater respecto al estudio** (recomendado al menos 2 admins evaluando en ciego para inter-rater reliability).
-3. **Calibración previa**: los admins deben revisar la rúbrica de 5 criterios antes de comenzar para evitar drift entre raters.
-
-El componente preserva las garantías de privacidad (D-03 sigue vigente — el rater ve solo la respuesta del asistente y el mensaje previo, no el resto de la conversación ni la identidad del estudiante), y deja trazabilidad completa en `audit_logs` para cada calificación creada.
+**Si hay que reactivarlo**, los tres puntos anteriores son el trabajo previo
+obligatorio: consentimientos con alcance de investigación y cohortes asignadas,
+paginación con cursor que no descarte el borrador del evaluador, y un agregado
+o export que lea `criteria`.
 
 ---
 
@@ -567,8 +506,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `review_report` | Admin cambia estado de un reporte | `{status, notes, previous_status}` |
 | `review_safety_event` | Admin triagea un safety event | `{status, notes}` |
 | `export_data` | Admin descarga un CSV | `{resource, filters, rows}` |
-| `empathy_rate` | Admin califica un mensaje en la cola | `{score, criteria}` |
-| `empathy_rate_updated` | Admin actualiza una calificación previa (Evo 009) | `{score_before, score_after, criteria}` |
+| ~~`empathy_rate`~~ / ~~`empathy_rate_updated`~~ | **Retiradas** con el módulo de Calificación empatía (§7, 2026-09-13). Ya no se emiten ni están en `ALLOWED_ACTIONS`. Las filas históricas siguen visibles en la tabla de Logs con la acción en crudo. | — |
 | `delete_user` | Admin elimina permanentemente una cuenta deshabilitada (multi-select bulk o `/admin/users/{id}` action) | `{email_masked, reason}` |
 | `update_system_config` | Variante de `change_config` para la tabla `system_config` específicamente | `{key, before, after}` |
 
@@ -636,7 +574,6 @@ Click en la fila expande detalle completo (JSON pretty + grilla con Log ID, Acto
 | review_safety_event | huella + `target_id=event.id` | `safety_events` |
 | change_config | huella con `details.{before, after}` | `system_config.value` |
 | export_data | huella + filtros aplicados | — (CSV se genera on-the-fly) |
-| empathy_rate | huella + `target_id=rating.id` | `empathy_ratings` |
 
 **Lo que NO entra en `audit_logs`** (por diseño): mensajes a Mabel (tabla `messages`), inicio/fin de sesión de chat (`sessions`), check-ins completados (`sessions.checkin_payload`), activaciones de guardrail (`safety_events`), reportes creados por estudiantes (`message_reports`). Ya son sus propias tablas con estructura rica; loguearlos también en audit_logs duplicaría volumen sin valor añadido.
 
@@ -862,7 +799,7 @@ Validación post-fix: re-ejecutar el code-review skill sobre los archivos tocado
 
 Acciones que generan entrada en `audit_logs` (ver § 10.2 para el catálogo completo y `details` esperado):
 
-- **Admin** (originadas en el panel): `login`, `view_user`, `disable_user`, `enable_user`, `update_cohort`, `change_config`/`update_system_config`, `review_report`, `review_safety_event`, `export_data`, `empathy_rate`.
+- **Admin** (originadas en el panel): `login`, `view_user`, `disable_user`, `enable_user`, `update_cohort`, `change_config`/`update_system_config`, `review_report`, `review_safety_event`, `export_data`.
 - **Estudiante** (originadas por el propio usuario): `user_register`, `user_login`, `user_delete`, `consent_granted`, `consent_revoked`, `password_reset_requested`, `password_reset_completed`.
 - **Sistema** (sin actor humano): `user_login_failed`.
 
@@ -874,7 +811,6 @@ Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, 
 
 - Mabel IA es la única identidad expuesta al usuario.
 - Nunca exponer `Google` / `Gemini` en logs visibles, payloads, o UI. El `meta.model` de `messages` guarda `settings.GEMINI_MODEL` (nombre técnico del modelo, no proveedor).
-- Excepción: `gemini_cost_estimate_usd` está en el dominio interno técnico/admin — visible en `/admin/metrics` pero etiquetado como "Costo LLM" (no "Costo Gemini") en UI.
 
 ### 12.4 Timezone
 
@@ -915,9 +851,7 @@ El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorati
 | `dashboard.safety_events_by_type_30d` | `_safety_events_by_type` | **No** (safety triage) |
 | `dashboard.guardrails_activations_14d` | `_guardrails_per_day` | **No** (safety triage) |
 | `dashboard.last_5_safety_events` | inline | **No** (safety triage) |
-| Empathy queue (cola) | `AdminEmpathyService.get_queue` | Sí |
-| Empathy lista calificadas | `AdminEmpathyService.list_rated` | Sí |
-| Empathy stats agregadas | `AdminEmpathyService.get_stats` → repo.stats | Sí |
+| Empathy stats agregadas (pestaña Estudio) | `EmpathyRatingRepository.stats` | Sí |
 | `audit_logs` admin filter | `AuditLogsService.list` | **No** (legal — siempre todos) |
 | `safety_events` admin filter | `AdminSafetyEventsService.list` | **No** (legal — siempre todos) |
 | `message_reports` admin filter | `AdminReportsService.list` | **No** (legal — siempre todos) |

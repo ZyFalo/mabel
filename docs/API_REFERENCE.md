@@ -20,7 +20,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **JWT**: emitido por `AuthService.login` y `register`. Firmado con HS256 y `JWT_SECRET`. `sub = user.id` (UUID string).
 - **CORS**: orígenes permitidos vía `settings.cors_origins_list` (env `CORS_ORIGINS`, default `http://localhost:5173`).
 - **Privacidad (D-03)**: ningún endpoint admin retorna `messages.content`. Emails se enmascaran a `{first_char}***@{domain}` (D-04). Las exportaciones CSV anonimizan IDs vía `sha256(value)[:16]` (D-08).
-- **Auditoría (D-12)**: cada mutación admin / acción sensible escribe una fila en `audit_logs` dentro de la MISMA transacción del cambio. **Patrón mixto** según el endpoint: (a) en endpoints de `admin/users_service.py`, `admin/reports_service.py`, `admin/safety_events_service.py`, `admin/empathy_service.py` — el SERVICIO emite `audit_log_action` y el router solo hace `db.commit()` al final. (b) en `admin/config_router.py` (`change_config`, `gemini_test`, `delete_consent_version_draft`) y en `data_control_router.py` (toggles + delete sessions) — el ROUTER emite tanto el audit como el commit. En ambos casos el resultado es atómico: el audit y la mutación se rollback juntas si algo falla. Para añadir una nueva acción auditada, seguir el patrón del archivo más cercano (no asumir uno único).
+- **Auditoría (D-12)**: cada mutación admin / acción sensible escribe una fila en `audit_logs` dentro de la MISMA transacción del cambio. **Patrón mixto** según el endpoint: (a) en endpoints de `admin/users_service.py`, `admin/reports_service.py`, `admin/safety_events_service.py` — el SERVICIO emite `audit_log_action` y el router solo hace `db.commit()` al final. (b) en `admin/config_router.py` (`change_config`, `gemini_test`, `delete_consent_version_draft`) y en `data_control_router.py` (toggles + delete sessions) — el ROUTER emite tanto el audit como el commit. En ambos casos el resultado es atómico: el audit y la mutación se rollback juntas si algo falla. Para añadir una nueva acción auditada, seguir el patrón del archivo más cercano (no asumir uno único).
 
 ---
 
@@ -45,9 +45,8 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | Admin · Metrics | `/admin/...` | `routers/admin/metrics_router.py` | 7 |
 | Admin · Config | `/admin/...` | `routers/admin/config_router.py` | 8 |
 | Admin · Audit Logs | `/admin/logs` | `routers/admin/audit_logs_router.py` | 2 |
-| Admin · Empathy Ratings | `/admin/empathy-ratings` | `routers/admin/empathy_ratings_router.py` | 5 |
 
-**Total**: **75 endpoints** (74 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py:95`).
+**Total**: **68 endpoints** (67 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`). Recuento verificado el 2026-09-13 tras retirar los 5 endpoints de `/admin/empathy-ratings`; el total anterior («75») ya estaba desfasado en 2.
 
 ---
 
@@ -619,7 +618,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### GET /admin/metrics/technical
 - **Query**: `from`, `to`, `cohort`.
-- **Response 200**: `dict` — latencias (p50/p95), errores, breakdown LLM/ASR/TTS.
+- **Response 200**: `dict` — `latency_percentiles_per_day` (p50/p95/p99), `pct_turns_under_20s`, `tokens_per_day`.
 - **Implementación**: `admin/metrics_router.py:77`
 
 #### GET /admin/metrics/safety
@@ -738,55 +737,26 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 ---
 
-### Admin · Empathy Ratings (`/admin/empathy-ratings`)
+### Admin · Empathy Ratings (`/admin/empathy-ratings`) — RETIRADO (2026-09-13)
 
-> Fase 8.1 Capability 3 (research-analytics-backend). Inter-rater scoring de respuestas del asistente.
-
-#### GET /admin/empathy-ratings/queue
-- **Query**: `limit` (1-100, default 20), `cohort` (str opcional).
-- **Response 200** (`EmpathyQueueResponse`):
-  ```json
-  {"items": [{"message_id": "uuid", "session_id": "uuid", "content": "string", "created_at": "iso", "session_started_at": "iso | null", "preceding_user_message": "string | null"}], "total_pending": int}
-  ```
-- **Notas**: muestra mensajes assistant que ESTE rater aún no calificó (samplig D-07). `total_pending` permite el "mostrando N de M" honesto.
-- **Implementación**: `admin/empathy_ratings_router.py:44`
-
-#### POST /admin/empathy-ratings
-- **Request body** (`EmpathyRatingCreate`):
-  ```json
-  {"message_id": "uuid", "score": 1-5, "criteria": {...} | null}
-  ```
-- **Response 201** (`EmpathyRatingItem`):
-  ```json
-  {"id": "uuid", "message_id": "uuid", "rater_id": "uuid | null", "score": int, "criteria": {...} | null, "created_at": "iso", "updated_at": "iso | null"}
-  ```
-- **Errores**: 409 `"Ya calificaste este mensaje"` (ALREADY_RATED); 422 `"Score fuera de rango (1-5)"` (INVALID_SCORE).
-- **Audit log**: `action="empathy_rate"`, `details={message_id, score, criteria}`.
-- **Implementación**: `admin/empathy_ratings_router.py:67`
-
-#### GET /admin/empathy-ratings/rated
-- **Query**: `cohort` opcional.
-- **Response 200** (`EmpathyRatedResponse`):
-  ```json
-  {"items": [{"rating_id": "uuid", "score": int, "criteria": {...} | null, "created_at": "iso", "updated_at": "iso | null", "rater_id": "uuid | null", "rater_email_masked": "string | null", "is_mine": bool, "message_id": "uuid", "session_id": "uuid", "content": "string", "message_created_at": "iso", "session_started_at": "iso | null", "preceding_user_message": "string | null"}], "total": int}
-  ```
-- **Notas**: cross-rater (incluye ratings de otros admins). El frontend usa `is_mine` para greyear edits ajenos.
-- **Implementación**: `admin/empathy_ratings_router.py:104`
-
-#### PATCH /admin/empathy-ratings/{rating_id}
-- **Request body** (`EmpathyRatingUpdate`):
-  ```json
-  {"score": 1-5 | null, "criteria": {...} | null}
-  ```
-- **Response 200** (`EmpathyRatingItem`)
-- **Errores**: 404 `"Calificación no encontrada"`; 403 `"Solo el autor de la calificación puede editarla"` (FORBIDDEN); 422 (INVALID_SCORE).
-- **Audit log**: `action="empathy_rate_updated"`, `details` con diff de valores previos.
-- **Implementación**: `admin/empathy_ratings_router.py:125`
-
-#### GET /admin/empathy-ratings/stats
-- **Query**: `cohort` opcional.
-- **Response 200**: `dict[str, Any]` — agregados para Tab E (mean score, distribución, inter-rater reliability, etc.).
-- **Implementación**: `admin/empathy_ratings_router.py:170`
+> **Los 5 endpoints de este grupo ya no existen.** El módulo «Calificación de
+> empatía» se retiró del panel administrativo el 2026-09-13 junto con su router
+> (`routers/admin/empathy_ratings_router.py`), su servicio
+> (`services/admin/empathy_service.py`) y sus DTOs `Empathy*` de
+> `schemas/admin.py`. Cualquier llamada a `/api/v1/admin/empathy-ratings/*`
+> responde **404**.
+>
+> Retirados: `GET /queue`, `POST /`, `GET /rated`, `PATCH /{rating_id}`,
+> `GET /stats`. Las acciones de auditoría `empathy_rate` y
+> `empathy_rate_updated` salieron de `ALLOWED_ACTIONS` porque ya no las emite
+> nadie.
+>
+> **Se conservan** la tabla `empathy_ratings` (sin migración ni borrado de
+> datos), su modelo ORM y `repositories/empathy_rating_repository.py`. La
+> pestaña «Estudio» de `GET /admin/metrics/study` sigue devolviendo
+> `empathy_distribution` y `pct_empathy_4_or_above` (D-06) leyendo la tabla vía
+> `EmpathyRatingRepository.stats()`. Motivo del retiro y ruta de reactivación:
+> `docs/ADMIN_PANEL.md` §7.
 
 ---
 
@@ -862,11 +832,6 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | POST | /api/v1/admin/config/gemini/test | admin | change_config (gemini_test) |
 | GET | /api/v1/admin/logs | admin | — |
 | GET | /api/v1/admin/logs/export.csv | admin | export_data |
-| GET | /api/v1/admin/empathy-ratings/queue | admin | — |
-| POST | /api/v1/admin/empathy-ratings | admin | empathy_rate |
-| GET | /api/v1/admin/empathy-ratings/rated | admin | — |
-| PATCH | /api/v1/admin/empathy-ratings/{id} | admin | empathy_rate_updated |
-| GET | /api/v1/admin/empathy-ratings/stats | admin | — |
 
 **Total: 75 endpoints** (1 health `@app.get` en `main.py:95` + 37 estudiante/sistema en 12 routers + 37 admin en 7 routers = 75).
 
@@ -1009,11 +974,10 @@ Hallazgos al hacer este catálogo (2026-05-24):
 3. **`PATCH /sessions/{session_id}`** — usa union type `UpdateSessionCheckin | UpdateSessionEnd`. FastAPI/Pydantic discrimina por shape, pero un body ambiguo (que tenga ambos `action="end"` y `checkin_payload`) caerá en la primera rama válida. La UI nunca manda esto, pero un cliente externo podría confundirse — considerar discriminated union explícito con tag (`type: "checkin" | "end"`).
 4. ~~`POST /asr/transcribe`~~ — endpoint retirado el 2026-09-06 (voz en navegador).
 5. **Endpoints admin metrics** — los responses son `dict[str, Any]` sin DTO formal. Documentado en el código como "shape Tab X" pero el contrato real vive en el frontend (`api/admin.ts`). Refactor sugerido: extraer DTOs `MetricsUsageResponse`, `MetricsWellbeingResponse`, etc. en `schemas/admin.py`.
-6. **`POST /admin/empathy-ratings`** — no hay endpoint para LISTAR ratings propios sin contexto (`/rated` siempre incluye el mensaje + preceding). Si una IA externa necesita solo el rating raw, debe usar `/rated` y descartar campos.
-7. **`GET /admin/empathy-ratings/stats`** — sin DTO formal (responde `dict[str, Any]`). Mismo issue que metrics: contrato real vive en el frontend.
-8. **`PATCH /admin/config/{key}`** — el `X-Study-Lock-Override` header es informal y solo respetado por este endpoint. No documentado en OpenAPI generado.
-9. **Estado `triaged`** — `triaged_at` aparece en `ReportAdminItem` pero la transición es manual vía PATCH y no se documenta en respuesta de éxito. La UI lo infiere del nuevo `status`.
-10. **Audit log actions** — la lista completa de `action` strings no está enumerada en ningún DTO ni constante; cada router/service emite el string literal. Considerar un enum compartido para evitar typos silenciosos.
+6. **`/admin/empathy-ratings/*`** — retirado el 2026-09-13. Ya no hay ninguna API para leer o escribir `empathy_ratings`; el único consumidor vivo de la tabla es `GET /admin/metrics/study`, que devuelve solo los agregados (`empathy_distribution`, `pct_empathy_4_or_above`). El campo `criteria` (JSONB) no se expone por ningún endpoint.
+7. **`PATCH /admin/config/{key}`** — el `X-Study-Lock-Override` header es informal y solo respetado por este endpoint. No documentado en OpenAPI generado.
+8. **Estado `triaged`** — `triaged_at` aparece en `ReportAdminItem` pero la transición es manual vía PATCH y no se documenta en respuesta de éxito. La UI lo infiere del nuevo `status`.
+9. **Audit log actions** — la lista completa de `action` strings no está enumerada en ningún DTO ni constante; cada router/service emite el string literal. Considerar un enum compartido para evitar typos silenciosos.
 
 ---
 

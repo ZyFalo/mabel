@@ -24,7 +24,6 @@ type AdminAction =
   | 'review_report'
   | 'review_safety_event'
   | 'export_data'
-  | 'empathy_rate'
 
 type StudentAction =
   | 'user_register'
@@ -101,7 +100,6 @@ const ACTION_LABELS: Record<string, string> = {
   review_report: 'Revisar reporte',
   review_safety_event: 'Revisar evento SOS',
   export_data: 'Exportar datos',
-  empathy_rate: 'Calificar empatía',
   // Student-originated actions
   user_register: 'Registro de cuenta',
   user_login: 'Inicio de sesión (estudiante)',
@@ -132,7 +130,6 @@ const ACTION_CHIP_STYLES: Record<string, React.CSSProperties> = {
   review_report: { background: 'var(--mabel-50)', color: 'var(--mabel-700)', borderColor: 'var(--mabel-200)' },
   review_safety_event: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
   export_data: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
-  empathy_rate: { background: 'var(--mabel-50)', color: 'var(--mabel-700)', borderColor: 'var(--mabel-200)' },
   // Student
   user_register: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
   user_login: { background: 'var(--ink-100)', color: 'var(--ink-700)', borderColor: 'var(--ink-200)' },
@@ -613,7 +610,6 @@ export default function AuditLogs() {
                 {ACTION_LABELS.review_safety_event}
               </option>
               <option value="export_data">{ACTION_LABELS.export_data}</option>
-              <option value="empathy_rate">{ACTION_LABELS.empathy_rate}</option>
             </optgroup>
             <optgroup label="Estudiante">
               <option value="user_register">{ACTION_LABELS.user_register}</option>

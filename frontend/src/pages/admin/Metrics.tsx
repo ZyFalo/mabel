@@ -740,7 +740,6 @@ interface TechnicalResponse {
     prompt_tokens: number
     completion_tokens: number
   }>
-  gemini_cost_estimate_usd: number | null
 }
 
 function TabTechnical({
@@ -775,21 +774,19 @@ function TabTechnical({
           ? 'yellow'
           : 'red'
 
-  // Tokens are persisted by the LLM adapter post-#4-fix. Until messages
-  // start arriving with tokens_*, the per-day chart and cost estimate
-  // would render as flat zero — misleading. Detect any non-zero usage in
-  // the range and only surface those visuals when real data exists.
+  // Los tokens los persiste el adaptador LLM. Mientras no lleguen mensajes
+  // con tokens_*, la gráfica por día se pintaría como una línea plana en
+  // cero — engañoso. Detectamos uso real en el rango y solo entonces la
+  // mostramos.
   const tokensHaveData = (data!.tokens_per_day ?? []).some(
     (p) => (p.prompt_tokens ?? 0) > 0 || (p.completion_tokens ?? 0) > 0,
   )
-  const costHasData =
-    tokensHaveData &&
-    data!.gemini_cost_estimate_usd != null &&
-    data!.gemini_cost_estimate_usd > 0
 
   return (
     <div className="flex flex-col gap-4">
-      <div className={`grid grid-cols-1 ${costHasData ? 'sm:grid-cols-2' : ''} gap-3`}>
+      {/* Una sola tarjeta: se conserva la rejilla de 2 columnas para que
+          mantenga el ancho habitual en vez de estirarse a todo el ancho. */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <MetricCard
           label="Turnos bajo 20 s"
           value={pctUnder20 == null ? '—' : `${pctUnder20.toFixed(1)} %`}
@@ -797,23 +794,6 @@ function TabTechnical({
           hint="Objetivo: >= 90 %"
           info="Porcentaje de respuestas del asistente cuya latencia total (envío→primer token) fue menor a 20 s. KPI del criterio de éxito: 90% bajo el umbral."
         />
-        {costHasData && (
-          <MetricCard
-            label="Costo LLM estimado"
-            info="Costo estimado en USD calculado a partir de los tokens prompt + completion persistidos en la BD, multiplicados por las tarifas vigentes del modelo. Solo aparece cuando hay tokens registrados; con tráfico de piloto los valores son centavos o fracciones de centavo."
-            value={(() => {
-              // Pilot traffic produces sub-cent totals (e.g. $0.0001 for a
-              // single short reply). `.toFixed(2)` rounds those down to
-              // "$0.00", which reads as "no cost recorded". Use a
-              // resolution that always renders a non-zero figure.
-              const v = data!.gemini_cost_estimate_usd!
-              if (v < 0.005) return `US$ ${v.toFixed(4)}`
-              if (v < 1) return `US$ ${v.toFixed(3)}`
-              return `US$ ${v.toFixed(2)}`
-            })()}
-            hint="Suma del rango"
-          />
-        )}
       </div>
 
       <ChartCard
@@ -898,7 +878,7 @@ function TabTechnical({
       <ChartCard
         title="Tokens consumidos por día"
         subtitle="Prompt + completion (apilado)"
-        info="Tokens enviados (prompt) y devueltos (completion) por el LLM, sumados por día. Los prompt tokens incluyen el historial de la conversación; los completion tokens son la respuesta de Mabel. Base para estimar el costo."
+        info="Tokens enviados (prompt) y devueltos (completion) por el LLM, sumados por día. Los prompt tokens incluyen el historial de la conversación; los completion tokens son la respuesta de Mabel. Útil para detectar conversaciones cuyo contexto crece demasiado."
       >
         <BarChartWrapper
           data={data!.tokens_per_day.map((p) => ({
@@ -986,6 +966,8 @@ function TabSafety({
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Una sola tarjeta: se conserva la rejilla de 2 columnas para que
+          mantenga el ancho habitual en vez de estirarse a todo el ancho. */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <MetricCard
           label="Tasa de infracciones"
@@ -993,12 +975,6 @@ function TabSafety({
           threshold={infractionThreshold}
           hint="Sobre los turnos del asistente"
           info="Eventos risk_detected dividido entre el total de turnos del asistente en el rango. Mide qué tan seguido se activan los guardrails de contenido; valores altos pueden indicar palabras clave demasiado amplias o usuarios en crisis."
-        />
-        <MetricCard
-          label="Tipos de guardrails"
-          value={(data!.guardrails_type_distribution ?? []).length.toString()}
-          hint="Categorías activadas en el rango"
-          info="Cuántas categorías distintas de safety_events ocurrieron en el rango (risk_detected, redirect_shown, user_report, etc.). La distribución se ve en el donut a la derecha."
         />
       </div>
 

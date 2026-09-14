@@ -56,7 +56,7 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 **Monorepo**: `backend/` (FastAPI) + `frontend/` (React SPA) + `db/` (DDL declarative, see drift note in `docs/DB_SCHEMA.md`).
 
 ### Backend Layers (backend/app/)
-- **routers/** — FastAPI endpoints organized by feature. Admin routers under `routers/admin/` (users, reports, safety-events, metrics, config, audit-logs, empathy-ratings).
+- **routers/** — FastAPI endpoints organized by feature. Admin routers under `routers/admin/` (users, reports, safety-events, metrics, config, audit-logs).
 - **services/** — Business logic (chat_service, auth_service, guardrails_service, consent_service, account_service, and admin services).
 - **services/llm/** — LLM abstraction: `LLMProvider(Protocol)` + adapters. **Default**: `OpenAICompatAdapter` (works with Modal-hosted Mabel-Gemma4, Gemini OpenAI-compat, vLLM, Ollama). **Legacy fallback**: `GeminiAdapter` (google-generativeai SDK).
 - **repositories/** — Data access layer.
@@ -67,7 +67,7 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 - **core/database.py** — async SQLAlchemy engine + session factory.
 
 ### Frontend Structure (frontend/src/)
-- **pages/** — Route components. Student (17): Landing, Register, Login, ForgotPassword, ResetPassword, Consent, ConsentRejected, ConsentRequired, AccessDenied, Onboarding, Home, CheckIn, Chat, **Voice** (modo voz 2D), SessionEnd, SessionDetail, Settings. Admin (9): Dashboard, Users, UserDetail, Reports, SafetyEvents, Metrics, Config, AuditLogs, EmpathyRatings.
+- **pages/** — Route components. Student (17): Landing, Register, Login, ForgotPassword, ResetPassword, Consent, ConsentRejected, ConsentRequired, AccessDenied, Onboarding, Home, CheckIn, Chat, **Voice** (modo voz 2D), SessionEnd, SessionDetail, Settings. Admin (8): Dashboard, Users, UserDetail, Reports, SafetyEvents, Metrics, Config, AuditLogs. (EmpathyRatings retired 2026-09-13 — UI and endpoints removed, table and model kept; see `docs/ADMIN_PANEL.md` §7.)
 - **stores/** — Zustand (authStore, chatStore, preferencesStore, toastStore, adminStore).
 - **guards/** — Route protection (ProtectedRoute, ConsentGuard, OnboardingGuard, PublicRoute, RoleGuard).
 - **components/** — `layout/`, `sos/`, `chat/` (incl. `LlmStatusChip`, `StreamingIndicator`), `settings/`, `voice/` (`LayeredMabelAvatar`, `MabelPortrait`, `ReactiveRings`), `admin/`, `ui/`.
@@ -124,7 +124,7 @@ Optional with defaults in `config.py`: `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, `COR
 
 All prefixed with `/api/v1/`. Auth via `Authorization: Bearer <JWT>`. Full inventory in OpenAPI at `/docs` (uvicorn) and summarized in `docs/TECH_STACK.md`.
 
-Categories: auth, consent, users, preferences, sessions, messages (SSE), reports, safety-events, llm (health), admin/* (users, reports, safety-events, metrics, config, audit-logs, empathy-ratings), system-config, health.
+Categories: auth, consent, users, preferences, sessions, messages (SSE), reports, safety-events, llm (health), admin/* (users, reports, safety-events, metrics, config, audit-logs), system-config, health.
 
 ## Design System
 

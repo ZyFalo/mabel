@@ -8,7 +8,6 @@ const SECTION_LABELS: Record<string, string> = {
   '/admin/safety-events': 'Safety events',
   '/admin/reports': 'Reportes',
   '/admin/metrics': 'Métricas',
-  '/admin/empathy-ratings': 'Calificación de empatía',
   '/admin/users': 'Usuarios',
   '/admin/config': 'Configuración',
   '/admin/logs': 'Logs',
@@ -61,9 +60,6 @@ function getBreadcrumb(pathname: string): Crumb[] {
   if (pathname.startsWith('/admin/safety-events')) return [{ label: 'Safety events' }]
   if (pathname.startsWith('/admin/reports')) return [{ label: 'Reportes' }]
   if (pathname.startsWith('/admin/metrics')) return [{ label: 'Métricas' }]
-  if (pathname.startsWith('/admin/empathy-ratings')) {
-    return [{ label: 'Calificación de empatía' }]
-  }
   if (pathname.startsWith('/admin/config')) return [{ label: 'Configuración' }]
   if (pathname.startsWith('/admin/logs')) return [{ label: 'Logs' }]
 

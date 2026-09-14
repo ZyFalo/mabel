@@ -288,7 +288,7 @@ Sidebar oscura `var(--ink-900)`, 220 px fija. 3 grupos:
 
 ```
 Operación: Dashboard · Safety events (badge) · Reportes (badge)
-Datos:     Métricas · Calificación empatía · Usuarios
+Datos:     Métricas · Usuarios
 Sistema:   Configuración · Logs
 ```
 
@@ -892,7 +892,7 @@ ProtectedRoute → RoleGuard("student") → ConsentGuard
                             /session/:id/{checkin,chat,voice,end,detail}
 ProtectedRoute → RoleGuard("admin") → AdminLayout
                     → /admin, /admin/{users[/:id],reports,safety-events,
-                                       metrics,empathy-ratings,config,logs}
+                                       metrics,config,logs}
 ```
 
 `ConsentGuard` y `OnboardingGuard` propagan el `parentContext` del Outlet con `<Outlet context={parentContext} />` — sin esto las pages que consumen `useOutletContext<StudentOutletContext>()` (e.g. `CheckinContextPopover` → `openSettings`) verían `undefined`.

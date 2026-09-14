@@ -221,8 +221,8 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 - **Archivada en**: `openspec/changes/archive/2026-05-20-fase-8-admin-panel/`
 - **HUs**: HU-15, HU-16, HU-17
 - **Entregables**:
-  - **Backend**: routers admin separados (`backend/app/routers/admin/`): users, reports, safety-events, metrics, config, audit-logs, empathy-ratings. Servicios admin (`backend/app/services/admin/`).
-  - **Frontend**: páginas admin completas (`frontend/src/pages/admin/`): Dashboard, Users, Reports, SafetyEvents, Metrics, Config, AuditLogs, EmpathyRatings. Componentes: BulkActionModal, DisableUserModal, EnableUserModal, UserDetailDrawer, ExportCsvButton, InfoHint, charts/.
+  - **Backend**: routers admin separados (`backend/app/routers/admin/`): users, reports, safety-events, metrics, config, audit-logs (`empathy-ratings` retirado el 2026-09-13). Servicios admin (`backend/app/services/admin/`).
+  - **Frontend**: páginas admin completas (`frontend/src/pages/admin/`): Dashboard, Users, Reports, SafetyEvents, Metrics, Config, AuditLogs (`EmpathyRatings` retirada el 2026-09-13). Componentes: BulkActionModal, DisableUserModal, EnableUserModal, UserDetailDrawer, ExportCsvButton, InfoHint, charts/.
   - **BD**:
     - Evo 006 (research instrumentation): `users.cohort`, `empathy_ratings`, latency-split en messages
     - Evo 008 (audit_logs actor): `audit_logs.admin_id` → `actor_id` + `actor_role` con CHECK
@@ -232,7 +232,7 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
     - Lifecycle completo: Deshabilitar / Rehabilitar / Eliminar / Audit log por usuario
     - Multi-select bulk actions
     - Configuración runtime de `system_config` desde panel
-    - Empathy ratings inter-rater
+    - ~~Empathy ratings inter-rater~~ — módulo retirado el 2026-09-13 (`docs/ADMIN_PANEL.md` §7)
     - Métricas: dashboard 24h, métricas tabs B-E (sessions/day, mood distribution, safety events, latency)
     - Audit log con triple actor_role
 - **Brand-skin aplicado** (D-16): paleta UMB consistente entre student y admin

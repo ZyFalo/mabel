@@ -49,12 +49,6 @@ from app.services.consent_eligibility import get_research_eligible_user_ids
 BOGOTA_TZ = ZoneInfo("America/Bogota")
 BOGOTA_TZ_NAME = "America/Bogota"
 
-# Gemini 2.5 Flash pricing snapshot (USD per 1M tokens).
-# Source: Google AI pricing page (as of 2026 — verified for gemini-2.5-flash).
-# Update here if the model or rate card changes.
-GEMINI_PRICE_INPUT_PER_M_USD = 0.075
-GEMINI_PRICE_OUTPUT_PER_M_USD = 0.30
-
 
 def _hash16(value: object) -> str:
     """Anonymize an id-like value via SHA-256 truncated to 16 hex chars (D-08)."""
@@ -1035,8 +1029,6 @@ class AdminMetricsService:
         tokens_stmt = _apply_msg_cohort(tokens_stmt)
         tokens_result = await self.db.execute(tokens_stmt)
         tokens_per_day = []
-        total_prompt = 0
-        total_completion = 0
         for d, p, c in tokens_result.all():
             tokens_per_day.append(
                 {
@@ -1045,19 +1037,11 @@ class AdminMetricsService:
                     "completion_tokens": int(c),
                 }
             )
-            total_prompt += int(p)
-            total_completion += int(c)
-
-        # Gemini cost estimation (Task 30)
-        cost_in = total_prompt * GEMINI_PRICE_INPUT_PER_M_USD / 1_000_000.0
-        cost_out = total_completion * GEMINI_PRICE_OUTPUT_PER_M_USD / 1_000_000.0
-        gemini_cost_estimate_usd = round(cost_in + cost_out, 4)
 
         return {
             "latency_percentiles_per_day": latency_percentiles_per_day,
             "pct_turns_under_20s": round(pct_turns_under_20s, 2),
             "tokens_per_day": tokens_per_day,
-            "gemini_cost_estimate_usd": gemini_cost_estimate_usd,
         }
 
     # -----------------------------------------------------------------------
