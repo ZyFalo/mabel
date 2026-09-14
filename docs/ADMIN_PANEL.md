@@ -693,7 +693,7 @@ Dos capas nuevas, ambas solo en el sentido peligroso (encender es volver al esta
 - `GET /api/v1/admin/logs` (paginado, filtros: `actor_id`, `actor_role`, `action`, `from`, `to`)
 - `GET /api/v1/admin/logs/export.csv`
 
-**Código:** `backend/app/routers/admin/audit_logs_router.py` + `backend/app/repositories/audit_log_repository.py`. Es el único módulo del panel **sin capa de servicio**: el router lleva sus propios helpers (`_mask_email`, `_sha16`, `_resolve_actor_filter`) en lugar de delegarlos. No hay `services/admin/audit_logs_service.py` — esta ficha lo citó hasta el 2026-09-14 y ese archivo nunca existió.
+**Código:** `backend/app/routers/admin/audit_logs_router.py` + `backend/app/repositories/audit_log_repository.py`. Es el único módulo del panel **sin capa de servicio**: el router lleva sus propios helpers (`_mask_email`, `_sha16`, `_resolve_actor_filter`) en lugar de delegarlos. No hay un servicio de bitácora bajo services/admin/ — esta ficha citó uno hasta el 2026-09-14 y ese archivo nunca existió.
 **Fuente:** tabla `audit_logs` (INMUTABLE, append-only).
 
 ### 10.1 Schema (post-Evolución 007, 2026-05-22)
