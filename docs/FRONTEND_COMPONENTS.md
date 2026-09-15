@@ -10,7 +10,7 @@ Este documento describe **todos** los componentes React del frontend de Mabel IA
 
 - **Stack**: TSX + TypeScript estricto, React 18, Vite, React Router v6, Zustand, TailwindCSS v4, Axios, lucide-react para iconografía, Recharts para charts admin.
 - **Estilo**: una mezcla de Tailwind atómicas + estilos inline con design tokens `var(--mabel-600)`, `var(--ink-900)`, `var(--success-600)`, etc. La paleta vive en CSS globals (no hay un archivo `tokens.ts`).
-- **Estado local**: `useState` / `useRef`. **Estado global**: 5 Zustand stores (sin persistencia salvo `mabel_token` / `mabel_user` / `mabel_sidebar_open` / `mabel_tts_muted` / `mabel_draft` en `localStorage`).
+- **Estado local**: `useState` / `useRef`. **Estado global**: 5 Zustand stores (sin persistencia salvo `mabel_token` / `mabel_user` / `mabel_sidebar_open` / `mabel_voice_muted` / `mabel_barge_in` / `mabel_draft` en `localStorage`).
 - **Side effects**: hooks personalizados encapsulan polling, recording, TTS y atajos; no llamar `useEffect` directo en páginas si existe un hook que ya lo hace.
 - **Accesibilidad**: ARIA `role`, `aria-label`, `aria-expanded`, navegación por teclado (Esc, ↑↓ Enter, Tab) y `aria-live="polite"` para regiones que cambian en tiempo real son obligatorios — varios componentes documentan el fix de a11y del audit 2026-05-24.
 - **Idioma**: todo string visible está en español (es-CO). Identificadores TS en inglés.
@@ -607,7 +607,7 @@ Modal de exportación ARCO (Ley 1581). `GET /users/me/export` formato JSON inlin
 - **`Input.tsx`** — input para overlay Settings (lo usan también Login, Register, ResetPassword y ForgotPassword). Border focused `mabel-500` + ring glow. Slots `prefix`/`suffix`. Toggle ojo en type `password`. Error message `danger-600` debajo. Desde el 2026-09-14 **acepta `autoComplete?: string`** y lo reenvía al `<input>` nativo, para poder decirle al gestor de contraseñas del navegador cuál es el campo de usuario y cuál el de contraseña. ⚠️ **Ningún llamador la pasa todavía**: la prop existe y funciona, pero el prefill cruzado del login que motivó el cambio sigue sin corregirse hasta que Login/Register/ResetPassword la usen.
 - **`PrimaryButton.tsx`** — CTA mabel-600 → mabel-700 hover. Icon slot left. 10×18 padding, radius 10, 13.5 px / 600.
 - **`SecondaryButton.tsx`** — outline `info-600`, blanco bg.
-- **`SaveBar.tsx`** — barra inferior con top border separador + un `PrimaryButton`. Label default "Guardar cambios". **Ya no se usa en Privacidad ni en Voz** (2026-09-15): esas dos secciones guardan al tocar, vía `useAutoguardado`, y en su lugar llevan la línea «Los cambios se guardan solos». Sigue en pie para `AccesibilidadSection`, que está latente.
+- **`SaveBar.tsx`** — barra inferior con top border separador + un `PrimaryButton`. Label default "Guardar cambios". **Ya no se usa en Privacidad ni en Voz** (2026-09-15): esas dos secciones guardan al tocar, vía `useAutoguardado`. Cada guardado lo confirma la viñeta «Preferencias guardadas»; no hay texto fijo explicándolo (retirado a petición del PO el 2026-09-15). Sigue en pie para `AccesibilidadSection`, que está latente.
 - **`SectionHeader.tsx`** — title 22 px bold + desc 14 px ink-500. Margin-bottom 28.
 - **`SettingsField.tsx`** — wrapper vertical label + control + hint opcional 12 px ink-500.
 - **`SettingsNavItem.tsx`** — row del sidebar Settings con icon chip 34×34 (`ink-100` inactive / `mabel-100` active), title + subtitle, hover ink-100, active mabel-50/mabel-700.
@@ -726,13 +726,13 @@ export default function useSpeechRecognition({ lang = 'es-CO', onFinalTranscript
   transcript: string          // final + interim combinados
   error: string | null        // mensajes en español por código de error
   isSupported: boolean        // window.SpeechRecognition || webkitSpeechRecognition
-  startListening: () => boolean
+  startListening: (opciones?: { silenciosoSiNoHayVoz?: boolean }) => boolean
   stopListening: () => void
   abortListening: () => void
 }
 ```
 
-Wrapper de la Web Speech API (`SpeechRecognition`). `continuous=false`, `interimResults=true`, `maxAlternatives=1`. Entrega **un solo** transcript final por pulsación vía `onFinalTranscript` (guard `deliveredRef`), cancela `speechSynthesis` al empezar a escuchar y aborta en unmount. Sustituyó a `useAudioRecorder` + `POST /asr/transcribe` el 2026-09-06.
+Wrapper de la Web Speech API (`SpeechRecognition`). `continuous=false`, `interimResults=true`, `maxAlternatives=1`. Entrega **un solo** transcript final por pulsación vía `onFinalTranscript` (guard `deliveredRef`), cancela `speechSynthesis` al empezar a escuchar y aborta en unmount. Sustituyó a `useAudioRecorder` + `POST /asr/transcribe` el 2026-09-06. Con `silenciosoSiNoHayVoz`, el error `no-speech` no se reporta: lo usa la escucha continua del modo voz al reabrir el micrófono por su cuenta, donde que el estudiante no hable no es un error sino no tener nada que decir (2026-09-15).
 
 Usado por `Voice.tsx`, `Chat.tsx` (mic del Composer) y `Home.tsx`. **Limitación**: en Firefox `isSupported=false`; en Chrome el reconocimiento es remoto (sin offline).
 
@@ -828,11 +828,17 @@ Resalta palabra-por-palabra sincronizado con audio TTS. Distribuye el `durationM
 ### `useTts`
 
 ```ts
-export default function useTts(): {
-  playTts: (text: string, voice?: string) => Promise<number>
+export default function useTts(opciones?: {
+  muted?: boolean      // controlado: el silencio lo decide quien llama
+  storageKey?: string  // propio: el silencio se recuerda en esa clave
+}): {
+  playTts: (text: string, voice?: string, onWord?: OnWordCallback) => Promise<number>
+  beginStream, pushStream, endStream  // lectura mientras el modelo escribe
   stopTts: () => void
   isMuted: boolean
-  toggleMute: () => void
+  isSpeaking: boolean
+  toggleMute: () => void  // sin efecto en modo controlado
+  unmute: () => void      // sin efecto en modo controlado
 }
 ```
 
@@ -840,7 +846,18 @@ Reproducción TTS con **`speechSynthesis`** del navegador (desde 2026-09-06). `s
 
 `playTts(text, voice?)` retorna **milisegundos de habla medidos con `performance.now()`** entre `onstart` y `onend` de cada frase — aproximación que `useSubtitles` usa para repartir el resaltado por palabra. Expone `isSpeaking` para el lip-sync del avatar.
 
-`sanitizeForTts` strippea markdown, emojis y saltos de línea. Mute persiste en `localStorage` (`mabel_tts_muted`); al mutar cancela la síntesis en curso. Cleanup en unmount: `speechSynthesis.cancel()`.
+`sanitizeForTts` strippea markdown, emojis y saltos de línea. Silenciar cancela la síntesis en curso. Cleanup en unmount: `speechSynthesis.cancel()`.
+
+**Quién decide el silencio (2026-09-15).** Hay dos modos, y cada pantalla usa uno:
+
+- **Controlado — Chat y Home**: `useTts({ muted: !tts_enabled })`. El botón «Voz activa / Voz silenciada» del composer y el interruptor «Mabel lee sus respuestas en chat texto» de Ajustes cambian **la misma preferencia**, `accessibility.tts_enabled`, guardada en el servidor; el chat abierto se entera en el acto. El botón la cambia primero en el store y la guarda después, y si el guardado falla vuelve atrás con un aviso.
+- **Propio — Voice**: `useTts({ storageKey: 'mabel_voice_muted' })`. En el modo voz hablar es la función principal, así que silenciar un momento allí no apaga la lectura del chat.
+
+Hasta esa fecha el botón guardaba su estado en `localStorage` (`mabel_tts_muted`) y, desde la primera pulsación, Ajustes dejaba de contar. Medido antes del arreglo: con Ajustes **apagado**, Mabel leía en voz alta si alguna vez se había activado el botón, y encender la lectura en Ajustes con el chat abierto no hacía nada hasta salir y volver. La clave legada ahora solo se borra.
+
+**Dictar ya no enciende la voz.** Antes, llegar al chat dictando desde Home la activaba («quien habla espera que le hablen»); el PO fijó el criterio contrario: con la voz silenciada todo funciona igual, solo que sin audio. Rige también en el modo voz, donde además se corrigió que con la voz silenciada la pantalla se quedara «pensando» indefinidamente tras recibir la respuesta.
+
+Pruebas: `src/hooks/__pruebas__/useTts.test.ts` (7) y `e2e/voz-y-silencio.spec.ts` (8), con voz y micrófono simulados.
 
 ## Stores Zustand (`stores/`)
 

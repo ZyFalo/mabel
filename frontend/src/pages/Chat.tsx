@@ -135,9 +135,33 @@ export default function Chat() {
   const voiceEnabled = acc?.voice_enabled !== false
   const voiceModeEnabled = voiceEnabled && acc?.voice_mode_enabled !== false
 
-  const { playTts, stopTts, isMuted, isSpeaking, toggleMute, unmute } = useTts({
-    defaultMuted: !ttsEnabled,
-  })
+  // La voz del chat ES la preferencia `tts_enabled`: el botón del composer
+  // y el interruptor de Ajustes la cambian por igual, y el chat abierto se
+  // entera en el acto. Ver `useTts` para el defecto que esto cierra.
+  const { playTts, stopTts, isMuted, isSpeaking } = useTts({ muted: !ttsEnabled })
+  const updatePreferences = usePreferencesStore((s) => s.updatePreferences)
+
+  /**
+   * El botón «Voz activa / Voz silenciada» del composer.
+   *
+   * Cambia la preferencia en el acto y la guarda después: esperar a la red
+   * para mover el botón se nota como un control que no responde. Si el
+   * guardado falla, se devuelve al valor anterior y se avisa, en lugar de
+   * dejar un botón que dice una cosa y un servidor que guardó otra.
+   */
+  async function cambiarVozDelChat() {
+    const antes = usePreferencesStore.getState().preferences
+    if (!antes) return
+    const accAntes = (antes.accessibility ?? {}) as Record<string, unknown>
+    const accDespues = { ...accAntes, tts_enabled: accAntes.tts_enabled !== true }
+    usePreferencesStore.setState({ preferences: { ...antes, accessibility: accDespues } })
+    try {
+      await updatePreferences({ accessibility: accDespues })
+    } catch {
+      usePreferencesStore.setState({ preferences: antes })
+      addToast({ type: 'error', message: 'No pudimos cambiar la voz. Revisa tu conexión.' })
+    }
+  }
   // Escritorio (≥ 768): header completo y panel del avatar; móvil: compacto.
   const isDesktop = useMediaQuery('(min-width: 768px)')
   const {
@@ -207,8 +231,8 @@ export default function Chat() {
     //
     // `voiceEnabled` es el interruptor general de Ajustes — apagado ahí,
     // Mabel no habla nunca, ni dictándole. Por debajo de eso, quien decide
-    // es `isMuted`, que arranca en el valor de `tts_enabled` y cambia
-    // cuando se pulsa el botón del composer.
+    // es `isMuted`, que ES la preferencia `tts_enabled`: la cambian por
+    // igual el botón del composer y el interruptor de Ajustes.
     //
     // Antes esta condición exigía `tts_enabled` para leer una respuesta
     // escrita, mientras el botón se dibujaba con otra condición distinta:
@@ -280,13 +304,10 @@ export default function Chat() {
 
     const pendingMessage = routeState?.pendingMessage?.trim() || ''
 
-    // Llegó dictando desde el inicio: quien habla espera que le hablen, así
-    // que la voz se enciende sola. Se enciende de verdad —el botón del
-    // composer pasa a «Voz activa»— en lugar de saltarse la condición por
-    // dentro, que es como nació el defecto que esto reemplaza.
-    if (routeState?.startedByVoice === true) {
-      unmute()
-    }
+    // Dictar ya no enciende la voz. Hasta el 2026-09-15 lo hacía («quien
+    // habla espera que le hablen»), pero el PO fijó el criterio contrario:
+    // con la voz silenciada todo funciona igual, solo que sin audio. El
+    // mismo criterio rige en el modo voz.
     // Clear router state so a back/forward navigation doesn't replay the
     // message. Use `navigate(..., { replace: true, state: null })` instead
     // of `window.history.replaceState({}, '')` — the latter wipes React
@@ -1279,7 +1300,7 @@ export default function Chat() {
                   // voz exigiendo `ttsEnabled`.
                   ttsEnabled={voiceEnabled}
                   isMuted={isMuted}
-                  onMuteToggle={toggleMute}
+                  onMuteToggle={cambiarVozDelChat}
                   avatarVisible={avatarVisible}
                   onAvatarToggle={
                     isDesktop ? () => setAvatarVisible((visible) => !visible) : undefined

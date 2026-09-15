@@ -99,7 +99,28 @@ export default function Home() {
     () => localStorage.getItem('mabel_avatar_visible') !== 'false',
   )
 
-  const { isMuted, toggleMute } = useTts()
+  // Mismo interruptor que el chat: la preferencia `tts_enabled`. Aquí se
+  // empieza la conversación, así que un botón con estado propio volvería a
+  // contradecir a Ajustes nada más entrar. Ver `useTts`.
+  const ttsEnabled = usePreferencesStore(
+    (s) => (s.preferences?.accessibility as Record<string, unknown> | undefined)?.tts_enabled === true,
+  )
+  const updatePreferences = usePreferencesStore((s) => s.updatePreferences)
+  const { isMuted } = useTts({ muted: !ttsEnabled })
+
+  async function cambiarVoz() {
+    const antes = usePreferencesStore.getState().preferences
+    if (!antes) return
+    const accAntes = (antes.accessibility ?? {}) as Record<string, unknown>
+    const accDespues = { ...accAntes, tts_enabled: accAntes.tts_enabled !== true }
+    usePreferencesStore.setState({ preferences: { ...antes, accessibility: accDespues } })
+    try {
+      await updatePreferences({ accessibility: accDespues })
+    } catch {
+      usePreferencesStore.setState({ preferences: antes })
+      addToast({ type: 'error', message: 'No pudimos cambiar la voz. Revisa tu conexión.' })
+    }
+  }
 
   const {
     isListening,
@@ -470,7 +491,7 @@ export default function Home() {
           isProcessingAudio={creating}
           ttsEnabled={voiceEnabled}
           isMuted={isMuted}
-          onMuteToggle={toggleMute}
+          onMuteToggle={cambiarVoz}
           avatarVisible={avatarVisible}
           onAvatarToggle={() => {
             setAvatarVisible((visible) => !visible)

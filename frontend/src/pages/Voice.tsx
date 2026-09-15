@@ -81,7 +81,12 @@ export default function Voice() {
   const sendMessage = useChatStore((s) => s.sendMessage)
   const currentSession = useChatStore((s) => s.currentSession)
 
-  const { playTts, beginStream, pushStream, endStream, stopTts, isMuted, toggleMute } = useTts()
+  // Silencio propio del modo voz, recordado aparte. Aquí hablar es la
+  // función principal: silenciar un momento no debe apagar la lectura del
+  // chat, que es otra preferencia (`tts_enabled`). Ver `useTts`.
+  const { playTts, beginStream, pushStream, endStream, stopTts, isMuted, toggleMute } = useTts({
+    storageKey: 'mabel_voice_muted',
+  })
   const {
     currentWordIndex,
     startSubtitles,
@@ -233,9 +238,31 @@ export default function Voice() {
     }
   }, [id, loadSession, loadMessages, addToast])
 
+  // ── Escucha continua ─────────────────────────────────────────────
+  // Tras cada respuesta el micrófono se reabre solo, si «Escucha continua»
+  // está activa. Hasta el 2026-09-15 ese interruptor solo permitía
+  // interrumpir a Mabel mientras hablaba; al terminar, el micrófono quedaba
+  // cerrado y había que tocar «Hablar» otra vez. El PO lo describió así:
+  // «la escucha continua no es tan continua».
+  //
+  // `reabrirRef` la conduce desde los puntos donde Mabel acaba. Va en un ref
+  // porque esos puntos son promesas que se resuelven renders después, y
+  // tienen que llamar a la versión vigente, con el interruptor actual.
+  const reabrirRef = useRef<() => void>(() => {})
+  // Alguien ya se hizo cargo del micrófono: la interrupción por voz o el
+  // botón «Hablar». Reabrir encima abortaría el reconocimiento que acaba de
+  // empezar y se perdería lo que el estudiante está diciendo.
+  const interrumpidaRef = useRef(false)
+  // Una respuesta puede terminar de sonar después de salir de la pantalla;
+  // reabrir ahí dejaría el micrófono escuchando en otra vista.
+  const montadoRef = useRef(true)
+
   // Sincroniza avatar con isStreaming.
   useEffect(() => {
-    if (isStreaming) setState('thinking')
+    if (isStreaming) {
+      interrumpidaRef.current = false
+      setState('thinking')
+    }
   }, [isStreaming])
 
   // ── Hablar mientras el modelo escribe ────────────────────────────
@@ -340,12 +367,34 @@ export default function Voice() {
   }, [messages])
 
   useEffect(() => {
-    if (isStreaming || isMuted) return
+    if (isStreaming) return
     const last = messages[messages.length - 1]
     if (!last || last.role !== 'assistant') return
     if (last.id.startsWith('temp-')) return
     if (ttsHandledRef.current.has(last.id)) return
     ttsHandledRef.current.add(last.id)
+
+    // Con la voz silenciada no hay nada que leer, pero la respuesta sí
+    // llegó, y la pantalla tiene que enterarse.
+    //
+    // Antes esta condición iba arriba, junto a `isStreaming`, y cortaba el
+    // efecto entero. Pero este efecto es el ÚNICO camino que devuelve el
+    // estado a 'idle' después de 'thinking': con la voz silenciada, la
+    // respuesta aparecía en la conversación mientras Mabel seguía
+    // «tomándose su tiempo para entenderte» indefinidamente, y el botón
+    // Hablar no volvía. Reportado por el PO el 2026-09-15: «mabel no
+    // responde, se queda callada. Lo que debería ocurrir es todo normal,
+    // solo que sin reproducir la voz».
+    //
+    // Se marca como atendida ANTES de salir para que, si luego se activa la
+    // voz, no se lea de golpe una respuesta que ya pasó.
+    if (isMuted) {
+      liveStreamRef.current.active = false
+      stopSubtitles()
+      setState('idle')
+      reabrirRef.current()
+      return
+    }
 
     // Si ya veníamos hablando en directo, solo hay que cerrar la emisión
     // con el texto definitivo: la mayor parte ya sonó. Volver a lanzar
@@ -360,7 +409,9 @@ export default function Voice() {
       endStream(last.content)
         .then(() => {
           finishSubtitles()
+          if (interrumpidaRef.current) return
           setState('idle')
+          reabrirRef.current()
         })
         .catch(() => {
           stopSubtitles()
@@ -379,7 +430,9 @@ export default function Voice() {
       .then((ms) => {
         if (ms > 0) finishSubtitles()
         else stopSubtitles()
+        if (interrumpidaRef.current) return
         setState('idle')
+        reabrirRef.current()
       })
       .catch(() => {
         stopSubtitles()
@@ -435,6 +488,7 @@ export default function Voice() {
   useVoiceActivity({
     enabled: bargeInEnabled && state === 'speaking',
     onSpeechStart: () => {
+      interrumpidaRef.current = true
       stopTts()
       stopSubtitles()
       setState('listening')
@@ -450,6 +504,7 @@ export default function Voice() {
       return
     }
 
+    interrumpidaRef.current = true
     stopTts()
     setState('listening')
 
@@ -459,6 +514,32 @@ export default function Voice() {
       setState('error')
     }
   }, [id, isProcessing, isStreaming, isListening, stopListening, stopTts, startListening])
+
+  const escuchandoRef = useRef(isListening)
+  useEffect(() => {
+    escuchandoRef.current = isListening
+  }, [isListening])
+
+  useEffect(() => {
+    montadoRef.current = true
+    return () => {
+      montadoRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    reabrirRef.current = () => {
+      if (!bargeInEnabled || !montadoRef.current) return
+      if (escuchandoRef.current || useChatStore.getState().isStreaming) return
+      // En otra pestaña no hay nadie mirando a quién hablarle, y en Chrome el
+      // audio del micrófono abierto viaja a Google.
+      if (document.visibilityState !== 'visible') return
+      setState('listening')
+      // Si no hablas, se cierra solo y en silencio. Si el navegador no deja
+      // abrirlo sin un toque (iOS), se vuelve a esperar al botón.
+      if (!startListening({ silenciosoSiNoHayVoz: true })) setState('idle')
+    }
+  })
 
   const handleExit = useCallback(() => {
     stopTts()

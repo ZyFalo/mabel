@@ -65,6 +65,10 @@ export default function useSpeechRecognition({ lang = 'es-CO', onFinalTranscript
   const currentTextRef = useRef('')
   const cancelledRef = useRef(false)
   const deliveredRef = useRef(false)
+  // Abierto sin que nadie lo pidiera: el modo voz reabre el micrófono solo
+  // tras cada respuesta. Ahí, que no hables no es un error —es que no tenías
+  // nada que decir— y no puede acabar en un aviso rojo cada vez.
+  const silenciosoRef = useRef(false)
   const callbackRef = useRef(onFinalTranscript)
 
   // En un efecto y no en el render: ver la nota de `useKeyboardShortcuts`.
@@ -107,8 +111,9 @@ export default function useSpeechRecognition({ lang = 'es-CO', onFinalTranscript
     cleanup()
   }, [cleanup])
   //función principal para iniciar el reconocimiento de voz, manejar los resultados y errores
-  const startListening = useCallback(() => {
+  const startListening = useCallback((opciones: { silenciosoSiNoHayVoz?: boolean } = {}) => {
     setError(null)
+    silenciosoRef.current = opciones.silenciosoSiNoHayVoz === true
 
     if (!RecognitionClass) {
       setError('Este navegador no admite reconocimiento de voz. Usa Chrome o Edge.')
@@ -172,6 +177,7 @@ export default function useSpeechRecognition({ lang = 'es-CO', onFinalTranscript
 
     recognition.onerror = (event) => {
       if (event.error === 'aborted' && cancelledRef.current) return
+      if (event.error === 'no-speech' && silenciosoRef.current) return
 
       setError(
         ERROR_MESSAGES[event.error] || event.message || `Error de reconocimiento: ${event.error}`,
