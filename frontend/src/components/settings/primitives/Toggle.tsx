@@ -1,3 +1,4 @@
+import Interruptor from './Interruptor'
 interface ToggleProps {
   checked: boolean
   onChange: (next: boolean) => void
@@ -59,42 +60,7 @@ export default function Toggle({
           </div>
         ) : null}
       </div>
-      <button
-        type="button"
-        onClick={() => !disabled && onChange(!checked)}
-        disabled={disabled}
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        style={{
-          width: 40,
-          height: 22,
-          borderRadius: 999,
-          background: checked ? 'var(--mabel-600)' : 'var(--ink-200)',
-          border: 'none',
-          cursor: disabled ? 'not-allowed' : 'pointer',
-          position: 'relative',
-          flexShrink: 0,
-          transition: 'background var(--dur-base) var(--ease-out)',
-          marginTop: 1,
-          padding: 0,
-        }}
-      >
-        <span
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            top: 2,
-            left: checked ? 20 : 2,
-            width: 18,
-            height: 18,
-            borderRadius: 999,
-            background: '#fff',
-            boxShadow: 'var(--shadow-sm)',
-            transition: 'left var(--dur-base) var(--ease-out)',
-          }}
-        />
-      </button>
+      <Interruptor checked={checked} onChange={onChange} etiqueta={label} disabled={disabled} />
     </div>
   )
 }

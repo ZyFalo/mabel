@@ -183,7 +183,7 @@ test.describe('Las preferencias se guardan solas', () => {
     // acepta los dos (`metaKey || ctrlKey`), así que esto ejercita el
     // mismo camino.
     await page.keyboard.press('Control+Comma')
-    // «Mis datos (ARCO)» solo existe dentro de Ajustes, así que verlo es
+    // «Mis datos» solo existe dentro de Ajustes, así que verlo es
     // ver el panel abierto — sin depender de en qué pestaña abre.
     await expect(page.getByText('Mis datos', { exact: true }).first()).toBeVisible({ timeout: 10000 })
   })

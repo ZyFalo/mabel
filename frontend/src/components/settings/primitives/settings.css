@@ -1,0 +1,188 @@
+/* Piezas comunes de los paneles de Ajustes.
+
+   Hasta el 2026-09-15 cada panel se resolvía a su manera —lista plana en
+   Privacidad y Voz, campos sueltos y una tarjeta roja en Cuenta, una tarjeta
+   amarilla en Mis datos— y nada usaba los tokens del sistema de diseño.
+   El PO lo describió así: «se ven algo puestos por poner». Tres niveles,
+   cada uno con un solo estilo: panel (`SectionHeader`), grupo
+   (`SettingsGroup`) y fila (`SettingsRow`). */
+
+/* ── Grupo ───────────────────────────────────────────────────────────── */
+.ajustes-grupo {
+  margin: var(--space-6) 0 0;
+}
+.ajustes-grupo:first-of-type {
+  margin-top: 0;
+}
+/* Lo irreversible va apartado del resto. */
+.ajustes-grupo--peligro {
+  margin-top: var(--space-8);
+}
+.ajustes-grupo-titulo {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--ink-600);
+}
+.ajustes-grupo--peligro .ajustes-grupo-titulo {
+  color: var(--danger-700);
+}
+.ajustes-grupo-tarjeta {
+  background: var(--white);
+  border: 1px solid var(--ink-200);
+  border-radius: var(--r-md);
+  padding: 0 var(--space-4);
+}
+.ajustes-grupo--peligro .ajustes-grupo-tarjeta {
+  border-color: var(--danger-200);
+}
+
+/* ── Fila ────────────────────────────────────────────────────────────── */
+.ajustes-fila {
+  padding: var(--space-3) 0;
+}
+.ajustes-fila + .ajustes-fila {
+  border-top: 1px solid var(--ink-100);
+}
+.ajustes-fila-cabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.ajustes-fila-texto {
+  flex: 1;
+  min-width: 0;
+}
+.ajustes-fila-etiqueta {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--ink-900);
+}
+.ajustes-fila-ayuda {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--ink-500);
+}
+.ajustes-fila-control {
+  flex-shrink: 0;
+}
+.ajustes-fila-debajo {
+  margin-top: var(--space-3);
+}
+/* Fila que depende de otra: dentro del mismo contenedor, con sangría y una
+   línea a la izquierda. Sustituye a la opacidad acumulada con la que Voz
+   expresaba la dependencia, que dejaba el texto en un contraste de 1,5:1. */
+.ajustes-fila--anidada {
+  margin-left: var(--space-2);
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--ink-200);
+}
+.ajustes-fila--anidada + .ajustes-fila--anidada {
+  border-top: none;
+}
+
+/* En móvil, un botón junto a una ayuda larga dejaba el texto en una columna
+   de ~170 px: «Consentimiento informado» partido en dos líneas y la ayuda en
+   seis. Ahí el botón baja bajo el texto. Los interruptores no: caben (40 px)
+   y a la derecha es donde se esperan. */
+@media (max-width: 479px) {
+  .ajustes-fila-cabeza:has(.ajustes-fila-ayuda):not(:has(.interruptor)) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+}
+
+/* ── Interruptor ─────────────────────────────────────────────────────── */
+.interruptor {
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-full);
+  background: var(--ink-200);
+  cursor: pointer;
+  transition: background var(--dur-base) var(--ease-out);
+}
+.interruptor[aria-checked='true'] {
+  background: var(--mabel-600);
+}
+.interruptor:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.interruptor:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-mabel);
+}
+.interruptor-perilla {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-full);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+  transition: left var(--dur-base) var(--ease-out);
+}
+.interruptor[aria-checked='true'] .interruptor-perilla {
+  left: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .interruptor,
+  .interruptor-perilla {
+    transition: none;
+  }
+}
+
+/* ── Botón de fila ───────────────────────────────────────────────────── */
+.ajustes-boton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ink-200);
+  border-radius: var(--r-sm);
+  background: var(--white);
+  color: var(--ink-800);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.ajustes-boton:hover:not(:disabled) {
+  background: var(--ink-50);
+  border-color: var(--ink-300);
+}
+.ajustes-boton:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-mabel);
+}
+.ajustes-boton:disabled {
+  cursor: not-allowed;
+  color: var(--ink-500);
+}
+.ajustes-boton--peligro {
+  border-color: var(--danger-200);
+  color: var(--danger-700);
+}
+.ajustes-boton--peligro:hover:not(:disabled) {
+  background: var(--danger-50);
+  border-color: var(--danger-600);
+}
+
+/* ── Pie legal ───────────────────────────────────────────────────────── */
+.ajustes-pie {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-500);
+}
