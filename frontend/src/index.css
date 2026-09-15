@@ -1060,7 +1060,16 @@ body.modo-voz main {
    Los tamaños viven en variables para que el botón no tenga que saber en
    qué pantalla está: se redefinen una vez aquí y todo lo demás las lee. */
 .voice-controls {
-  --vc-gap: 18px;
+  /* Dos separaciones distintas, y esa diferencia ES la agrupación: lo que
+     está más junto se lee como una misma cosa. Con 18 px fuera y 10
+     dentro no se percibía ninguna —la primera versión quedó en 34/39/37
+     px medidos entre botones— porque las etiquetas son más anchas que los
+     círculos y son ellas las que fijan el espacio real.
+
+     Se separan los grupos en lugar de apretar dentro: juntar más los
+     interruptores solaparía «Voz activa» con «Escucha continua». */
+  --vc-gap: 30px; /* entre grupos: interruptores · hablar · salir */
+  --vc-gap-in: 6px; /* dentro del grupo de interruptores */
   --vc-pad-x: 22px;
   --vc-btn: 44px;
   --vc-btn-lg: 60px;
@@ -1070,8 +1079,9 @@ body.modo-voz main {
 
 @media (max-width: 380px) {
   .voice-controls {
-    --vc-gap: 8px;
-    --vc-pad-x: 10px;
+    --vc-gap: 10px;
+    --vc-gap-in: 2px;
+    --vc-pad-x: 8px;
     --vc-btn: 40px;
     --vc-btn-lg: 52px;
   }

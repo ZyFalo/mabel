@@ -873,28 +873,41 @@ export default function Voice() {
               backdropFilter: 'blur(12px)',
             }}
           >
-            <ControlButton
-              icon={isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-              label={isMuted ? 'Activar voz' : 'Silenciar voz'}
-              onClick={toggleMute}
-              active={isMuted}
-            />
+            {/* GRUPO 1 — los dos interruptores de la conversación.
+                Van juntos y algo más apretados entre sí que con el resto:
+                son la misma clase de cosa, y agruparlos deja claro que
+                ninguno de los dos es la acción principal.
 
-            {/* El estudiante debe poder ver y decidir si se le escucha
-              mientras Mabel habla.
+                Sus etiquetas describen CÓMO ESTÁ, nunca qué pasará al
+                pulsar. Antes convivían las dos convenciones en la misma
+                barra —«Silenciar voz» decía la acción y «Habla cuando
+                quieras» decía el estado—, y por eso «Habla al tocar»
+                resultaba ambiguo: no se sabía si era lo que hace o lo que
+                es. El botón del chat ya usaba el criterio de estado
+                («Voz activa»), así que ahora coinciden. */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--vc-gap-in, 6px)' }}>
+              <ControlButton
+                icon={isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                label={isMuted ? 'Voz silenciada' : 'Voz activa'}
+                onClick={toggleMute}
+                active={isMuted}
+              />
 
-              La etiqueta habla de lo que él puede hacer, no de lo que le
-              hace a Mabel: «cortarla» describía una acción brusca contra
-              ella, justo el tono contrario al de un espacio de
-              acompañamiento. Y «no te escucha» sonaba a desatención
-              cuando solo significa que hay que tocar el micrófono. */}
-            <ControlButton
-              icon={bargeInEnabled ? <Ear size={18} /> : <EarOff size={18} />}
-              label={bargeInEnabled ? 'Habla cuando quieras' : 'Habla al tocar'}
-              onClick={toggleBargeIn}
-              active={!bargeInEnabled}
-            />
+              {/* El estudiante debe poder ver y decidir si se le escucha
+                mientras Mabel habla. La etiqueta habla de lo que él puede
+                hacer, no de lo que le hace a Mabel: «cortarla» describía
+                una acción brusca contra ella, el tono contrario al de un
+                espacio de acompañamiento. Y «no te escucha» sonaba a
+                desatención cuando solo significa tocar el micrófono. */}
+              <ControlButton
+                icon={bargeInEnabled ? <Ear size={18} /> : <EarOff size={18} />}
+                label={bargeInEnabled ? 'Escucha continua' : 'Escucha al tocar'}
+                onClick={toggleBargeIn}
+                active={!bargeInEnabled}
+              />
+            </div>
 
+            {/* GRUPO 2 — la acción. Es a lo que se viene a esta pantalla. */}
             <ControlButton
               icon={isListening ? <MicOff size={22} /> : <Mic size={22} />}
               label={isListening ? 'Enviar' : isProcessing ? 'Procesando…' : 'Hablar'}
@@ -905,6 +918,8 @@ export default function Voice() {
               onClick={handleMicToggle}
             />
 
+            {/* GRUPO 3 — la salida, apartada tras una línea. Terminar no
+                es un control de la conversación: es dejarla. */}
             <div
               style={{
                 width: 1,
@@ -1067,21 +1082,37 @@ function ControlButton({
   // Las medidas las pone `.voice-controls` en `index.css`, que las
   // encoge por debajo de 380 px. Aquí solo se elige cuál de las dos.
   const lado = size === 'lg' ? 'var(--vc-btn-lg, 60px)' : 'var(--vc-btn, 44px)'
+  // Un interruptor encendido se marca con rojo SUAVE, no con un sólido
+  // casi negro.
+  //
+  // `--ink-800` era el segundo tratamiento más fuerte de la barra después
+  // del rojo de «Hablar», y lo llevaba un control secundario: dos bloques
+  // oscuros competían por la atención con la única acción que importa.
+  // El rojo claro dice «esto está activo» sin gritar, y usa el acento de
+  // la marca donde el sistema lo reserva: lo que el estudiante decide.
   const bg = primary
     ? recording
       ? 'var(--danger-600)'
       : 'var(--mabel-600)'
     : danger
-      ? '#fff'
+      ? 'var(--white)'
       : active
-        ? 'var(--ink-800)'
+        ? 'var(--mabel-50)'
         : 'rgba(255,255,255,0.9)'
-  const color = primary ? '#fff' : danger ? 'var(--danger-600)' : active ? '#fff' : 'var(--ink-800)'
+  const color = primary
+    ? 'var(--white)'
+    : danger
+      ? 'var(--danger-600)'
+      : active
+        ? 'var(--mabel-700)'
+        : 'var(--ink-800)'
   const border = danger
     ? '1px solid var(--danger-200)'
     : primary
       ? 'none'
-      : '1px solid var(--ink-200)'
+      : active
+        ? '1px solid var(--mabel-200)'
+        : '1px solid var(--ink-200)'
 
   return (
     <div
