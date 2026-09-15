@@ -652,9 +652,9 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Toggle "Guardar historial de conversaciones" | toggle | `update('save_history', v)` | paso 1 (Privacidad) |
 | Toggle "Check-in emocional al inicio" | toggle | `update('checkin_enabled', v)` | paso 1 |
 | Toggle "Voz de Mabel" (master) | toggle | `update('voice_enabled', v)` | paso 2 (Voz y experiencia) |
-| Toggle "Modo voz 2D" | toggle | `update('voice_mode_enabled', v)` (gated por `voice_enabled`) | paso 2 |
-| Toggle "Mabel lee sus respuestas en chat texto" | toggle | `update('tts_enabled', v)` (gated) | paso 2 |
-| Toggle "Resaltar palabras mientras Mabel habla" | toggle | `update('subtitles', v)` (gated) | paso 2 |
+| Toggle "Modo voz" | toggle | `update('voice_mode_enabled', v)` (gated por `voice_enabled`) | paso 2 |
+| Toggle "Mabel lee sus respuestas en el chat" | toggle | `update('tts_enabled', v)` (gated) | paso 2 |
+| Toggle "Resaltar palabras en el chat" (en el modo voz el resaltado está siempre activo) | toggle | `update('subtitles', v)` (gated) | paso 2 |
 | Tooltips (i) por opción (`InfoHint`) | hover popover | copy largo explicativo | siempre |
 | "Anterior" | botón | `setStep(step-1)` | `step > 0` |
 | "Omitir" | botón | si no es último paso → avanza; si es último → `PUT /preferences` con defaults y navega a `/home` | siempre |
@@ -804,14 +804,14 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Backdrop click | div | `handleClose()` (con guard: no cierra si hay submodal) | sin submodal abierto |
 | Atajo `Esc` (`useKeyboardShortcuts`) | atajo teclado | `handleClose()` | `open && !anySubModalOpen` |
 | Botón X cerrar (header) | botón | `handleClose()` | siempre |
-| Nav sidebar — `SettingsNavItem` por tab (Privacidad / Voz / Cuenta / Mis datos) | botón | `setActiveTab(id)` | siempre |
+| Nav sidebar — `SettingsNavItem` por tab (Cuenta / Privacidad / Voz / Mis datos; la pestaña dejó de llamarse «Mis datos (ARCO)» el 2026-09-15) | botón | `setActiveTab(id)` | siempre |
 | **Tab Privacidad**: Toggle "Guardar historial" | toggle | si ON→OFF abre `ConfirmHideHistoryModal`; OFF→ON `POST /users/me/history/toggle-on` + re-hidrata store | tab activa |
 | **Tab Privacidad**: Toggle "Check-in emocional al inicio" | toggle | `cambiarCheckin` → guarda solo: `persistirPrivacidad` → `PUT /preferences { checkin_enabled }` | tab activa |
 | **Tab Voz**: Toggle "Voz de Mabel" (master) | toggle | `cambiarVozMaestro` → guarda solo, coercido | tab activa |
 | **Tab Voz**: "Probar voz" | botón | `previewVoice` → `speechSynthesis.speak(...)` con la voz seleccionada | `voiceEnabled` |
-| **Tab Voz**: Toggle "Modo voz 2D" | toggle | `cambiarModoVoz` → guarda solo (gated) | tab activa |
-| **Tab Voz**: Toggle "Mabel lee sus respuestas en chat texto" | toggle | `cambiarLecturaEnChat` → guarda solo (gated). Es **la misma preferencia** (`tts_enabled`) que el botón «Voz activa / Voz silenciada» del composer en Chat y Home: cambiar uno mueve el otro al instante (2026-09-15) | tab activa |
-| **Tab Voz**: Toggle "Resaltar palabras mientras Mabel habla" | toggle | `cambiarSubtitulos` → guarda solo (gated) | tab activa |
+| **Tab Voz**: Toggle "Modo voz" | toggle | `cambiarModoVoz` → guarda solo (gated) | tab activa |
+| **Tab Voz**: Toggle "Mabel lee sus respuestas en el chat" | toggle | `cambiarLecturaEnChat` → guarda solo (gated). Es **la misma preferencia** (`tts_enabled`) que el botón «Voz activa / Voz silenciada» del composer en Chat y Home: cambiar uno mueve el otro al instante (2026-09-15) | tab activa |
+| **Tab Voz**: Toggle "Resaltar palabras en el chat" (en el modo voz el resaltado está siempre activo) | toggle | `cambiarSubtitulos` → guarda solo (gated) | tab activa |
 | **Tab Voz**: (sin botón de guardar) | — | `persistirVoz` → `PUT /preferences {tts_voice, preferred_chat_mode, accessibility}`, **siempre coercido por el maestro** | tab activa |
 | **Tab Cuenta**: "Cambiar contrasena" | botón | abre `ChangePasswordModal` (#42) | tab activa |
 | **Tab Cuenta**: campo Email (read-only) | display | — | tab activa |

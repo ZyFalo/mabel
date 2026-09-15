@@ -32,7 +32,7 @@ test.describe('Ajustes se puede navegar en móvil', () => {
       })
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
       await page.keyboard.press('Control+Comma')
-      await expect(page.getByText('Mis datos (ARCO)').first()).toBeVisible({ timeout: 10000 })
+      await expect(page.getByText('Mis datos', { exact: true }).first()).toBeVisible({ timeout: 10000 })
 
       const medidas = await page.evaluate((secciones) => {
         const items = [...document.querySelectorAll('.settings-nav-list > *')].map((el) => {
@@ -81,7 +81,7 @@ test.describe('Ajustes se puede navegar en móvil', () => {
     })
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Control+Comma')
-    await expect(page.getByText('Mis datos (ARCO)').first()).toBeVisible({ timeout: 10000 })
+    await expect(page.getByText('Mis datos', { exact: true }).first()).toBeVisible({ timeout: 10000 })
 
     const izquierdas = await page.evaluate(() =>
       [...document.querySelectorAll('.settings-nav-list > *')].map((el) =>

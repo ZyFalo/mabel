@@ -166,9 +166,9 @@ export default function ConfirmHideHistoryModal({
             </li>
             {!willHardDelete && (
               <li>
-                Si quieres que tus datos se <strong>eliminen de verdad</strong>, usa la opción{' '}
-                <em>«Eliminar mis datos»</em> en Configuración → Privacidad. Ese es tu derecho bajo
-                la Ley 1581 de 2012.
+                Si quieres que se <strong>eliminen de verdad</strong>, puedes borrar cada
+                conversación desde su menú en la barra lateral, o eliminar tu cuenta y tus datos
+                personales en <em>Ajustes → Cuenta</em>. Ese es tu derecho bajo la Ley 1581 de 2012.
               </li>
             )}
           </ul>

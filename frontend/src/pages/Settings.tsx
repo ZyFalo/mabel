@@ -73,7 +73,7 @@ const SECTIONS: SectionDef[] = [
     id: 'privacy',
     icon: <Lock size={16} />,
     title: 'Privacidad',
-    subtitle: 'Datos y consentimiento',
+    subtitle: 'Historial y check-in',
   },
   // Tab "Accesibilidad" oculta del menu (audit 2026-05-23): sus 3
   // controles originales — contrast, font_size, subtitles — estaban
@@ -93,13 +93,13 @@ const SECTIONS: SectionDef[] = [
     id: 'voice',
     icon: <Volume2 size={16} />,
     title: 'Voz',
-    subtitle: 'Modo voz, TTS y subtítulos',
+    subtitle: 'Lectura en voz alta y modo voz',
   },
   {
     id: 'arco',
     icon: <Database size={16} />,
-    title: 'Mis datos (ARCO)',
-    subtitle: 'Tus datos personales',
+    title: 'Mis datos',
+    subtitle: 'Consultar o retirar tus datos',
   },
 ]
 
@@ -757,7 +757,7 @@ function CloseButton({ onClose }: { onClose: () => void }) {
     <button
       type="button"
       onClick={onClose}
-      title="Cerrar (Esc)"
+      title="Cerrar"
       aria-label="Cerrar ajustes"
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
@@ -806,12 +806,12 @@ function PrivacidadSection({
   const sectionTitle = 'Privacidad'
   return (
     <section aria-label={sectionTitle}>
-      <SectionHeader title={sectionTitle} desc="Controla que guarda Mabel y como lo usa." />
+      <SectionHeader title={sectionTitle} desc="Qué guarda Mabel de ti y cómo lo usa." />
       <Toggle
         checked={saveHistory}
         onChange={setSaveHistory}
         label="Guardar historial de conversaciones"
-        hint="Si esta activo, las conversaciones quedan en tu historial para revisitas y aporta al estudio."
+        hint="Tus conversaciones quedan en la barra lateral para volver a leerlas, y aportan al estudio. Si lo apagas, te preguntamos antes de ocultarlas o borrarlas."
       />
       <Toggle
         checked={checkinEnabled}
@@ -836,8 +836,8 @@ function PrivacidadSection({
           lineHeight: 1.5,
         }}
       >
-        Para exportar tus datos o revocar tu consentimiento, consulta la pestaña{' '}
-        <strong style={{ color: 'var(--ink-700)' }}>Mis datos (ARCO)</strong>.
+        Para descargar tus datos o revocar tu consentimiento, ve a{' '}
+        <strong style={{ color: 'var(--ink-700)' }}>Mis datos</strong>.
       </p>
 
     </section>
@@ -960,7 +960,7 @@ function VoiceSection({
         checked={voiceEnabled}
         onChange={setVoiceEnabled}
         label="Voz de Mabel"
-        hint="Permite que Mabel responda con voz sintetizada. Si lo desactivas, todas las respuestas serán solo texto y no podrás entrar al modo voz 2D."
+        hint="Mabel puede leerte sus respuestas en voz alta. Si la apagas, todo queda en texto y no podrás entrar al modo voz."
       />
 
       {/* Preview de la voz — útil para que la persona escuche un sample
@@ -991,8 +991,8 @@ function VoiceSection({
         <Toggle
           checked={voiceEnabled && voiceModeEnabled}
           onChange={setVoiceModeEnabled}
-          label="Modo voz 2D"
-          hint="Muestra el botón 'Modo voz' en la cabecera del chat para entrar al modo conversación por voz con avatar 2D animado de Mabel."
+          label="Modo voz"
+          hint="Muestra el botón «Modo voz» en la cabecera del chat, para conversar con Mabel hablando."
           disabled={!voiceEnabled}
         />
       </div>
@@ -1007,8 +1007,8 @@ function VoiceSection({
         <Toggle
           checked={voiceEnabled && ttsEnabled}
           onChange={setTtsEnabled}
-          label="Mabel lee sus respuestas en chat texto"
-          hint="Cuando Mabel responde en el chat de texto, su mensaje se reproduce automáticamente en voz alta sin que tengas que pedirlo."
+          label="Mabel lee sus respuestas en el chat"
+          hint="Cuando Mabel responde en el chat, lee su mensaje en voz alta sin que tengas que pedirlo. Es lo mismo que el botón «Voz activa» del chat."
           disabled={!voiceEnabled}
         />
       </div>
@@ -1023,8 +1023,8 @@ function VoiceSection({
         <Toggle
           checked={voiceEnabled && subtitles}
           onChange={setSubtitles}
-          label="Resaltar palabras mientras Mabel habla"
-          hint="En cualquier mensaje que se reproduzca por voz, resalta en su burbuja la palabra que está pronunciando ahora mismo — útil para seguir el ritmo y para baja audición."
+          label="Resaltar palabras en el chat"
+          hint="Mientras Mabel lee una respuesta en el chat, resalta la palabra que está diciendo. En el modo voz el resaltado está siempre activo."
           disabled={!voiceEnabled}
         />
       </div>
@@ -1105,7 +1105,7 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
 
   return (
     <section aria-label={sectionTitle}>
-      <SectionHeader title={sectionTitle} desc="Tu perfil y seguridad." />
+      <SectionHeader title={sectionTitle} desc="Tu nombre, tu correo y tu contraseña." />
 
       {/* El nombre es el único dato personal que el estudiante puede
           cambiar, y hasta 2026-09-15 no había forma de hacerlo: se fijaba
@@ -1264,12 +1264,12 @@ interface ArcoSectionProps {
 }
 
 function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
-  const sectionTitle = 'Mis datos (ARCO)'
+  const sectionTitle = 'Mis datos'
   return (
     <section aria-label={sectionTitle}>
       <SectionHeader
         title={sectionTitle}
-        desc="Ley 1581 de 2012 - derecho a Acceso, Rectificación, Cancelación y Oposición."
+        desc="Consulta o retira lo que Mabel guarda de ti."
       />
       <p
         style={{
@@ -1279,9 +1279,9 @@ function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
           marginBottom: 16,
         }}
       >
-        Según la Ley 1581 de 2012, tienes derecho a acceder, rectificar, cancelar y oponerte al
-        tratamiento de tus datos personales. Descarga tu información en formato JSON o CSV para
-        revisarla.
+        Puedes ver la información de tu cuenta que guarda Mabel —tu perfil, tu consentimiento,
+        tus preferencias y cuántas conversaciones y mensajes tienes— y descargarla en JSON o CSV.
+        Es tu derecho de acceso según la Ley 1581 de 2012.
       </p>
       <PrimaryButton onClick={onOpenExport}>Ver mis datos</PrimaryButton>
 
@@ -1318,8 +1318,8 @@ function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
               margin: '4px 0 14px',
             }}
           >
-            Puedes revocar tu consentimiento en cualquier momento. Esto eliminara tus datos y
-            finalizara tu acceso al servicio.
+            Puedes revocarlo cuando quieras. Mientras esté revocado no podrás usar Mabel, pero tus
+            datos no se borran, y puedes volver a aceptarlo en cualquier momento.
           </p>
           <button
             type="button"
