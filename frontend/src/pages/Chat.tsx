@@ -15,6 +15,7 @@ import ConfirmModal from '../components/ui/ConfirmModal'
 import ReportModal from '../components/chat/ReportModal'
 import Composer from '../components/chat/Composer'
 import Markdown from '../components/ui/Markdown'
+import { palabrasConFormato } from '../utils/palabrasConFormato'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
 import useTts, { sanitizeForTts } from '../hooks/useTts'
 import useSubtitles from '../hooks/useSubtitles'
@@ -1046,9 +1047,17 @@ export default function Chat() {
                             className={`chat-bubble chat-bubble--assistant${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
                           >
                             {subtitlesActive ? (
-                              /* Subtítulos palabra a palabra mientras Mabel habla */
+                              /* Subtítulos palabra a palabra mientras Mabel habla.
+                                 Se parte por palabras para poder resaltar, pero
+                                 CADA palabra se pinta con su formato en lugar de
+                                 con los símbolos crudos: antes, mientras Mabel
+                                 hablaba, el mismo mensaje enseñaba `**así**` y
+                                 `_así_` donde el resto del tiempo se veía negrita
+                                 y cursiva. `palabrasConFormato` conserva el
+                                 recuento exacto de palabras, del que depende que
+                                 el resaltado caiga donde debe. */
                               <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-                                {msg.content.split(/\s+/).map((word, i) => (
+                                {palabrasConFormato(msg.content).map((palabra, i) => (
                                   <span
                                     key={i}
                                     style={{
@@ -1056,11 +1065,14 @@ export default function Chat() {
                                         i === currentWordIndex ? 'var(--mabel-100)' : 'transparent',
                                       borderRadius: 4,
                                       padding: '0 2px',
+                                      fontWeight: palabra.negrita ? 700 : undefined,
+                                      fontStyle: palabra.cursiva ? 'italic' : undefined,
+                                      fontFamily: palabra.codigo ? 'monospace' : undefined,
                                       transition: 'background var(--dur-fast) var(--ease-out)',
                                     }}
                                   >
                                     {i > 0 ? ' ' : ''}
-                                    {word}
+                                    {palabra.texto}
                                   </span>
                                 ))}
                               </p>
