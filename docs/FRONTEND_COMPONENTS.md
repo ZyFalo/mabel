@@ -35,7 +35,7 @@ interface StudentOutletContext {
 Comportamiento no-evidente:
 - **Lazy session**: el botón "Nueva sesión" del sidebar **no crea sesión en backend** — solo navega a `/home`. La sesión nace al primer submit (Chat) o al check-in.
 - **Sidebar state** persistido en `localStorage` (`mabel_sidebar_open`) — el render inicial lee sync para no flickear collapse→open al recargar.
-- **Mobile drawer**: backdrop oscuro, drawer translateX, atajo `Cmd+B` toggle vía `useKeyboardShortcuts`.
+- **Mobile drawer**: backdrop oscuro, drawer translateX, atajo `Cmd+B` toggle vía `useKeyboardShortcuts`. Cerrado es `inert` (2026-09-15): no desaparece, se desplaza fuera de pantalla, y con solo `aria-hidden` el foco del teclado seguía entrando — medido en Home a 375 px, 39 de 40 pulsaciones de Tab caían en el cajón cerrado, entre más de 500 elementos enfocables. Prueba: `e2e/foco-cajon.spec.ts`.
 - **Hamburger flotante** solo aparece en mobile (`< 768 px`) cuando el drawer está cerrado.
 - `SosPanel` y `Settings` viven aquí (no en cada page) para que la página debajo no se desmonte cuando el modal se abre.
 
@@ -122,13 +122,20 @@ Carga inicial cancellation-safe (flag `cancelled` para descartar respuestas tard
 
 #### `LlmStatusChip.tsx`
 
-> **Rediseño D-25**: es la ÚNICA píldora de estado del header. Props nuevas `sessionEnded` (píldora gris «Finalizada», sin popover) y `compact` (móvil: omite el prefijo «Activa ·»). Etiquetas «Activa · Mabel lista / despertando / no disponible». Cifra única de cold start: «hasta 90 segundos». Tokens (`--text-xs`, `--r-full`, `--r-md`, `--white`).
+> **Rediseño D-25**: es la ÚNICA píldora de estado del header. Props nuevas `sessionEnded` (píldora gris «Finalizada», sin popover) y `compact` (móvil: desde 2026-09-15, solo un punto de 10 px con aro blanco sobre un área táctil de 24 px sin fondo, pensado para ir sobre la esquina del escudo en `SessionHeader`; mismo nombre accesible y mismo popover). Etiquetas «Activa · Mabel lista / despertando / no disponible». Cifra única de cold start: «hasta 90 segundos». Tokens (`--text-xs`, `--r-full`, `--r-md`, `--white`).
 
 Píldora que muestra `LlmStatus` ('warm' | 'cold' | 'down' | 'unknown'). **Es un `<button>` toggle con popover-on-click** (fix a11y audit 2026-05-24 — antes era `<span title>` invisible en móvil/AT). El popover tiene `role="dialog"` y se cierra con Esc o click fuera.
 
 ```ts
-interface LlmStatusChipProps { status: LlmStatus }
+interface LlmStatusChipProps {
+  status: LlmStatus
+  sessionEnded?: boolean
+  compact?: boolean
+  provider?: LlmProvider  // solo desde el panel de administración
+}
 ```
+
+El nombre del motor (`provider`) solo lo pasa `admin/Dashboard.tsx`; chat y check-in no, y el backend tampoco lo devuelve a quien no sea `admin` (2026-09-15).
 
 Animación `blink 1.6s` del dot solo en estados `cold` y `unknown`. Detail copy fija para cada estado en `PRESETS` (verde/amber/rojo/gris).
 
@@ -158,8 +165,33 @@ interface ReportModalProps {
 }
 ```
 
+#### `SessionHeader.tsx`
+
+La cabecera de una conversación, **la misma en el chat y en el modo voz** (2026-09-15). Hasta esa fecha eran dos: la del modo voz se había adelgazado a un título en otra tipografía y un botón «Chat», sin escudo, sin SOS, sin contexto inicial y sin «Finalizar sesión». El PO pidió que fueran iguales, «solo variando el modo Voz o modo Chat». Vive en un solo componente porque dos copias vuelven a separarse en cuanto alguien toca una.
+
+```ts
+interface SessionHeaderProps {
+  modo: 'chat' | 'voz'          // solo decide el botón que lleva a la otra pantalla
+  titulo: string
+  sesionTerminada: boolean
+  mostrarEstado: boolean        // chip del modelo (D-28: solo si Mabel no está en pantalla)
+  estadoLlm: LlmStatus
+  compacto: boolean             // móvil
+  vozDisponible: boolean        // chat: preferencias permiten el modo voz
+  onCambiarModo: () => void
+  checkin: ComponentProps<typeof CheckinContextPopover>
+  onFinalizar: () => void       // abre la confirmación; el modal lo pone la pantalla
+}
+```
+
+Escudo UMB + título en `--font-display` + chip de estado opcional a la izquierda —en escritorio, píldora con texto tras el título; en móvil, un punto sobre la esquina del escudo, como el indicador «en línea» de un avatar—; `SosButton` (abre el `SosPanel` del layout vía `openCrisis`), botón de modo, `CheckinContextPopover` y menú «···» con «Finalizar sesión» a la derecha. `<header>` con `position: relative; z-index: 20`: su `backdrop-filter` crea un contexto de apilamiento y sin elevar la barra la conversación se pintaba sobre sus popovers. Estilos en `SessionHeader.css`, junto al componente, porque el modo voz no carga `Chat.css`.
+
+**Única diferencia legítima entre pantallas además del botón de modo**: el chip de estado sigue a D-28 («Un solo estado de Mabel, junto a ella»). En voz Mabel está siempre visible y el chip no aparece; en el chat aparece cuando su panel no está (móvil, o panel oculto), como red de seguridad del arranque en frío. En móvil va sobre el escudo y no ocupa ancho: medido, a 320 px le faltaban 35 px a la cabecera del chat y la píldora —incluso reducida a un punto de 24 px junto al título— pisaba el botón SOS. Con el punto sobre el escudo, la barra del chat mide lo mismo que la del modo voz a cualquier ancho.
+
+Pruebas: `e2e/cabecera-comun.spec.ts` (mismos controles, tipografía, escudo y altura en 1280 y 375 px; SOS y «Finalizar sesión» operativos desde voz).
+
 #### `CheckinContextPopover.tsx`
-Botón "i" en la TopBar de chat que abre un popover 320 px con el snapshot del check-in inicial: mood (1–10), energy (1–4), stress (1–4), sleep (calidad + horas opcional), loneliness (1–4), focus (chips multi-select), focus_other libre, nota libre. Calcula "hace N min/h/día" desde `completedAt || startedAt`.
+Botón "i" de la cabecera `SessionHeader` (chat y modo voz) que abre un popover 320 px con el snapshot del check-in inicial: mood (1–10), energy (1–4), stress (1–4), sleep (calidad + horas opcional), loneliness (1–4), focus (chips multi-select), focus_other libre, nota libre. Calcula "hace N min/h/día" desde `completedAt || startedAt`.
 
 ```ts
 interface CheckinContextPopoverProps {
@@ -1157,7 +1189,7 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
             └── <Outlet /> OnboardingGuard                          ├── UserDetailDrawer
                   └── pages/*  (Home, Chat, Voice, CheckIn, …)      └── ExportCsvButton
                         ├── Composer  ──> useSpeechRecognition
-                        ├── TopBar + CheckinContextPopover
+                        ├── SessionHeader (SosButton + CheckinContextPopover + menú «···»)
                         ├── LlmStatusChip ──> useLlmPrewarm
                         ├── StreamingIndicator ──> useElapsedSeconds
                         ├── HeartRating

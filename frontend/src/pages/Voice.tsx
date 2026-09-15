@@ -17,7 +17,6 @@ import { useNavigate, useParams } from 'react-router-dom'
 import {
   Ear,
   EarOff,
-  MessageCircle,
   Mic,
   MicOff,
   Volume2,
@@ -39,6 +38,8 @@ import Scrollable from '../components/ui/Scrollable'
 import MabelStatus from '../components/voice/MabelStatus'
 import { getMabelState } from '../utils/mabelStatus'
 import useMediaQuery from '../hooks/useMediaQuery'
+import SessionHeader from '../components/chat/SessionHeader'
+import ConfirmModal from '../components/ui/ConfirmModal'
 
 /** Preferencia local: permitir interrumpir a Mabel hablándole encima. */
 const BARGE_IN_KEY = 'mabel_barge_in'
@@ -80,6 +81,7 @@ export default function Voice() {
   const loadMessages = useChatStore((s) => s.loadMessages)
   const sendMessage = useChatStore((s) => s.sendMessage)
   const currentSession = useChatStore((s) => s.currentSession)
+  const endSession = useChatStore((s) => s.endSession)
 
   // Silencio propio del modo voz, recordado aparte. Aquí hablar es la
   // función principal: silenciar un momento no debe apagar la lectura del
@@ -132,6 +134,7 @@ export default function Voice() {
   const [state, setState] = useState<AvatarState>('idle')
   const [lastUserText, setLastUserText] = useState<string | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
+  const [showEndModal, setShowEndModal] = useState(false)
   // Capa 1 — texto progresivo durante 'thinking'. Voice no lo tenía
   // (solo Chat), pero un wait de 60-90s mirando un avatar inerte es
   // objetivamente peor UX que en chat texto. Audit 2026-05-24.
@@ -279,6 +282,8 @@ export default function Voice() {
   const [wordTick, setWordTick] = useState(0)
   // El mismo corte que usa el CSS para pasar a dos columnas.
   const isTwoColumn = useMediaQuery('(min-width: 900px)')
+  // El mismo corte que usa la cabecera del chat para compactar sus botones.
+  const isDesktop = useMediaQuery('(min-width: 768px)')
 
   // El modo voz ocupa exactamente el alto disponible: aquí no se navega
   // hacia abajo, se conversa. El <main> del layout es `overflow-y: auto`,
@@ -541,6 +546,22 @@ export default function Voice() {
     }
   })
 
+  // «Finalizar sesión» no existía en el modo voz: había que volver al chat
+  // para terminar. Antes de cerrar se calla a Mabel y se suelta el micrófono,
+  // o la pantalla de cierre llegaría con la voz todavía sonando.
+  async function handleEndSession() {
+    if (!id) return
+    stopTts()
+    abortListening()
+    try {
+      await endSession(id)
+      setShowEndModal(false)
+      navigate(`/session/${id}/end`)
+    } catch {
+      addToast({ type: 'error', message: 'Error al finalizar sesión' })
+    }
+  }
+
   const handleExit = useCallback(() => {
     stopTts()
     navigate(`/session/${id}/chat`)
@@ -686,85 +707,35 @@ export default function Voice() {
             no informa: mete prisa. La duración sigue registrándose y se
             consulta después, en la ficha de la conversación.
 
-          `<header>` y no un div: es la cabecera de la pantalla, con su
-          título y la acción que lleva de vuelta al chat. Cuelga del
-          `<main>` del layout del estudiante, así que no se convierte en el
-          landmark `banner` de la página —ese le pertenece a la cabecera del
-          sitio, no a la de una vista. */}
-      <header
-        className="mobile-fab-safe-left"
-        style={{
-          padding: '14px 24px',
-          borderBottom: '1px solid var(--ink-200)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: 'rgba(255,255,255,0.72)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-          flexShrink: 0,
-          position: 'relative',
-          zIndex: 4,
-          gap: 12,
+          Desde el 2026-09-15 la cabecera es `SessionHeader`, la misma del
+          chat, a petición del PO: solo cambia el botón que lleva a la otra
+          pantalla. Con ella vuelven al modo voz el SOS, el contexto inicial y
+          «Finalizar sesión». */}
+      <SessionHeader
+        modo="voz"
+        titulo={currentSession?.topic_hint || 'Conversación'}
+        sesionTerminada={!!currentSession?.ended_at}
+        // El estado ya se cuenta bajo Mabel, que en esta pantalla siempre está.
+        mostrarEstado={false}
+        estadoLlm={llm.status}
+        compacto={!isDesktop}
+        vozDisponible
+        onCambiarModo={handleExit}
+        checkin={{
+          payload: currentSession?.checkin_payload ?? null,
+          completedAt: currentSession?.checkin_completed_at ?? null,
+          startedAt: currentSession?.started_at ?? null,
         }}
-      >
-        {/* `<h1>` y no un div: es el título de la pantalla. Sin él,
-            `axe-core` marca `page-has-heading-one` y quien navega con
-            lector de pantalla no tiene ningún punto de entrada al
-            contenido. Medido el 2026-09-15. */}
-        <h1
-          style={{
-            margin: 0,
-            fontSize: 'var(--text-lg)',
-            fontWeight: 600,
-            color: 'var(--ink-900)',
-            fontFamily: 'var(--font-sans)',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            minWidth: 0,
-            flex: '1 1 auto',
-          }}
-          title={currentSession?.topic_hint || 'Conversación'}
-        >
-          {currentSession?.topic_hint || 'Conversación'}
-        </h1>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <button
-            type="button"
-            onClick={handleExit}
-            title="Volver al chat de texto"
-            aria-label="Volver al chat de texto"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '6px 12px',
-              borderRadius: 999,
-              background: 'var(--mabel-50)',
-              border: '1px solid var(--mabel-200)',
-              color: 'var(--mabel-700)',
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              fontFamily: 'var(--font-sans)',
-              transition: 'all var(--dur-fast) var(--ease-out)',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'var(--mabel-100)'
-              e.currentTarget.style.borderColor = 'var(--mabel-300)'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'var(--mabel-50)'
-              e.currentTarget.style.borderColor = 'var(--mabel-200)'
-            }}
-          >
-            <MessageCircle size={13} strokeWidth={2.25} />
-            <span className="hidden-mobile">Chat</span>
-          </button>
-        </div>
-      </header>
+        onFinalizar={() => setShowEndModal(true)}
+      />
+      <ConfirmModal
+        open={showEndModal}
+        title="¿Finalizar sesión?"
+        message="Podrás ver esta conversación en tu historial."
+        confirmLabel="Finalizar"
+        onConfirm={handleEndSession}
+        onCancel={() => setShowEndModal(false)}
+      />
 
       {/* ───────── CUERPO ─────────
           En móvil se apila: Mabel, la conversación y los controles. A

@@ -162,7 +162,19 @@ export default function LlmStatusChip({
         className="llm-status-chip"
         style={{
           ...pillStyle,
-          background: p.bg,
+          // Compacto (móvil): un punto sin fondo sobre un área táctil de 24 px
+          // —el mínimo de WCAG 2.5.8—, con el mismo nombre accesible y el
+          // mismo popover. `SessionHeader` lo coloca sobre la esquina del
+          // escudo, así que no ocupa ancho propio.
+          //
+          // Con texto no cabía: a 375 px la píldora «Mabel lista» se pintaba
+          // ENCIMA del botón SOS (captura del 2026-09-15). Y un botón de 24 px
+          // al lado del título tampoco: medido, a 320 px le faltaban 35 px a
+          // la cabecera y el punto seguía pisando el SOS. El acceso a las
+          // líneas de crisis no puede quedar tapado por un indicador.
+          ...(compact
+            ? { padding: 0, width: 24, height: 24, justifyContent: 'center', background: 'transparent' }
+            : { background: p.bg }),
           color: p.color,
           cursor: 'pointer',
           transition:
@@ -172,9 +184,11 @@ export default function LlmStatusChip({
         <span
           aria-hidden
           style={{
-            width: 7,
-            height: 7,
+            width: compact ? 10 : 7,
+            height: compact ? 10 : 7,
             borderRadius: '50%',
+            // Sobre el escudo, el aro blanco lo separa del rojo de la imagen.
+            boxShadow: compact ? '0 0 0 2px var(--white)' : undefined,
             background: p.dot,
             animation:
               status === 'cold' || status === 'unknown'
@@ -182,7 +196,7 @@ export default function LlmStatusChip({
                 : 'none',
           }}
         />
-        {label}
+        {!compact && label}
       </button>
       {open && (
         <div

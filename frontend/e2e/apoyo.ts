@@ -104,8 +104,37 @@ export async function buscarSolapamientos(page: Page, minimoPx = 24): Promise<So
         return true
       })
 
-    // Con una capa modal abierta, solo cuenta lo que vive dentro de ella.
-    const capa = document.querySelector('[role="dialog"], [role="alertdialog"]')
+    // Con una capa modal ABIERTA, solo cuenta lo que vive dentro de ella.
+    //
+    // «Abierta» quiere decir a la vista, no presente en el árbol. Hasta el
+    // 2026-09-15 bastaba con que existiera cualquier `role="dialog"` para que
+    // el detector mirara solo dentro de él y dejara de ver la página entera.
+    // Y en móvil siempre existe uno: el cajón «Menú de navegación», que
+    // cerrado no se oculta sino que se desplaza a `left: -272px`. Todas las
+    // medidas de móvil de Home, chat y voz miraron dentro de ese cajón
+    // cerrado desde que se escribió esta función, y así pasó en verde una
+    // cabecera en la que el chip de estado tapaba 1188 px² del botón SOS.
+    //
+    // Por eso no basta con que la capa sea visible: el cajón cerrado lo es,
+    // y tiene ancho. Tiene que estar además dentro de la pantalla, con el
+    // mismo criterio que se aplica arriba a cada elemento. Se toma la última
+    // capa que cumpla, porque las que se abren encima se montan después.
+    const capas = [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')].filter(
+      (d) => {
+        const r = d.getBoundingClientRect()
+        const visible =
+          typeof d.checkVisibility === 'function'
+            ? d.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+            : getComputedStyle(d).display !== 'none'
+        const enPantalla =
+          r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight
+        // Un diálogo que se declara oculto para la tecnología de apoyo tampoco
+        // es una capa abierta, esté donde esté.
+        const declaradoOculto = !!d.closest('[aria-hidden="true"], [inert]')
+        return visible && enPantalla && !declaradoOculto && r.width > 0 && r.height > 0
+      },
+    )
+    const capa = capas.length > 0 ? capas[capas.length - 1] : null
     const enJuego = capa ? visibles.filter((el) => capa.contains(el)) : visibles
 
     const nombre = (el: HTMLElement) =>
@@ -171,10 +200,20 @@ export async function buscarDesbordes(page: Page) {
 
 
 /** Crea una conversación vacía y devuelve su id. */
+/**
+ * Crea una sesión lista para abrir el chat.
+ *
+ * Con el check-in HECHO, y no es un detalle: si la cuenta tiene el check-in
+ * activado y la sesión nace sin él, `Chat.tsx` desvía a `/checkin`. Hasta el
+ * 2026-09-15 esta función creaba la sesión vacía, así que los seis casos
+ * «Chat» de `responsive.spec.ts` medían en realidad el formulario de
+ * check-in y dieron por buena una cabecera móvil en la que el chip de estado
+ * tapaba el botón SOS.
+ */
 export async function crearSesion(page: Page, token: string): Promise<string> {
   const res = await page.request.post('http://localhost:8000/api/v1/sessions', {
     headers: { Authorization: `Bearer ${token}` },
-    data: {},
+    data: { checkin_payload: { mood: 6 } },
   })
   if (!res.ok()) throw new Error(`no se pudo crear la sesión: ${res.status()}`)
   return (await res.json()).id as string

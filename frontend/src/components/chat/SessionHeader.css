@@ -1,0 +1,82 @@
+/* Cabecera de la conversación (`SessionHeader`), compartida por el chat y el
+   modo voz. Vive junto al componente y no en `Chat.css`: el modo voz no
+   carga ese archivo, y quien entrara directo a `/voice` vería la barra sin
+   estilos. Los estados de hover y foco van aquí y no en manejadores de
+   ratón, así también se ven con teclado. */
+.session-header-modo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--r-full);
+  background: var(--mabel-50);
+  border: 1px solid var(--mabel-200);
+  color: var(--mabel-700);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.session-header-modo:hover {
+  background: var(--mabel-100);
+  border-color: var(--mabel-300);
+}
+.session-header-modo:focus-visible,
+.session-header-icono:focus-visible,
+.session-header-menu-item:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-mabel);
+}
+
+.session-header-icono {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-sm);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--ink-500);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.session-header-icono:hover,
+.session-header-icono[aria-expanded='true'] {
+  background: var(--ink-100);
+}
+
+.session-header-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 200px;
+  background: var(--white);
+  border: 1px solid var(--ink-200);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-lg);
+  padding: 6px;
+  z-index: 30;
+}
+.session-header-menu-item {
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--mabel-700);
+  background: transparent;
+  border: none;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+.session-header-menu-item:hover:not(:disabled) {
+  background: var(--mabel-50);
+}
+.session-header-menu-item:disabled {
+  color: var(--ink-400);
+  cursor: not-allowed;
+}

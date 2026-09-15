@@ -206,7 +206,15 @@ export default function StudentLayout() {
               }`}
               role="dialog"
               aria-label="Menú de navegación"
-              aria-hidden={!sidebarOpen}
+              // Cerrado, el cajón no desaparece: se desplaza fuera de la
+              // pantalla. `aria-hidden` lo ocultaba al lector de pantalla,
+              // pero no al teclado, y el foco seguía entrando en sus botones
+              // invisibles. Medido el 2026-09-15 en Home a 375 px: 39 de 40
+              // pulsaciones de Tab caían dentro del cajón cerrado, que tiene
+              // más de 500 elementos enfocables con un historial largo.
+              // `inert` saca el cajón del foco y de la tecnología de apoyo a
+              // la vez.
+              inert={!sidebarOpen}
             >
               <StudentSidebarV3
                 open

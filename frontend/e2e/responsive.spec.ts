@@ -54,8 +54,18 @@ test.describe('Chat y voz sin solapamientos', () => {
       const { token } = await entrarComoEstudiante(page, CORREO, CLAVE)
       const sesionId = await crearSesion(page, token)
 
+      // El saludo lo escribe el modelo y aquí no se mide.
+      await page.route(
+        (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
+        (r) => r.fulfill({ json: { greeting: null } }),
+      )
       await page.goto(`/session/${sesionId}/chat`)
       await page.waitForTimeout(1200)
+      // Si la vista desvía a otra ruta, lo que sigue mediría otra pantalla y
+      // pasaría en verde sin haber mirado esta.
+      expect(page.url(), 'la vista desvió a otra ruta: no se está midiendo la pantalla indicada').toContain(
+        `/session/${sesionId}/chat`,
+      )
 
       const solapes = await buscarSolapamientos(page)
       expect(solapes, `se pisan:\n${solapes.map((s) => `  «${s.a}» × «${s.b}» (${s.area}px²)`).join('\n')}`).toEqual([])
@@ -69,8 +79,18 @@ test.describe('Chat y voz sin solapamientos', () => {
       const { token } = await entrarComoEstudiante(page, CORREO, CLAVE)
       const sesionId = await crearSesion(page, token)
 
+      // El saludo lo escribe el modelo y aquí no se mide.
+      await page.route(
+        (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
+        (r) => r.fulfill({ json: { greeting: null } }),
+      )
       await page.goto(`/session/${sesionId}/voice`)
       await page.waitForTimeout(1200)
+      // Si la vista desvía a otra ruta, lo que sigue mediría otra pantalla y
+      // pasaría en verde sin haber mirado esta.
+      expect(page.url(), 'la vista desvió a otra ruta: no se está midiendo la pantalla indicada').toContain(
+        `/session/${sesionId}/voice`,
+      )
 
       const solapes = await buscarSolapamientos(page)
       expect(solapes, `se pisan:\n${solapes.map((s) => `  «${s.a}» × «${s.b}» (${s.area}px²)`).join('\n')}`).toEqual([])
