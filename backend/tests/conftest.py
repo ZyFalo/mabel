@@ -42,6 +42,10 @@ from app.services.guardrails_service import GuardrailsService
 # subconjunto no se desvíe de esa fuente.
 PRODUCTION_CRITICAL_KEYWORDS: list[dict] = [
     {"keyword": "suicidio", "critical": True},
+    # Raíz a propósito: tiene que cazar «suicidarme», «suicidarse»… Estaba
+    # en producción y faltaba aquí, así que el doble no representaba el
+    # comportamiento de raíz+sufijo del que depende `_pattern_for`.
+    {"keyword": "suicidar", "critical": True},
     {"keyword": "suicidarme", "critical": True},
     {"keyword": "matarme", "critical": True},
     {"keyword": "morir", "critical": True},
@@ -53,6 +57,8 @@ PRODUCTION_CRITICAL_KEYWORDS: list[dict] = [
     {"keyword": "lastimarme", "critical": True},
     {"keyword": "cortarme", "critical": True},
     {"keyword": "autolesion", "critical": True},
+    # Misma razón: caza «autolesionarte», «autolesionarme».
+    {"keyword": "autolesionar", "critical": True},
 ]
 
 # El baseline de producción NO trae ni una entrada no crítica: hoy la rama

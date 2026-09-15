@@ -145,6 +145,28 @@ async def _do_ping(provider: str) -> dict:
         }
 
 
+def _visible_para(user: User, payload: dict) -> dict:
+    """Quita el nombre del motor a quien no sea administrador.
+
+    `CLAUDE.md` es explícito: Mabel IA es la única identidad, y la del
+    proveedor no se expone. Este endpoint devolvía `"provider": "gemini"`
+    a cualquier estudiante autenticado, y la cabecera del chat lo pintaba
+    tal cual —«Motor activo: Gemini (Google)»— en el desplegable de estado.
+    Detectado probando producción el 2026-09-15.
+
+    Para el administrador sí es información operativa legítima: el panel
+    permite cambiar de motor en caliente y necesita ver cuál está activo.
+
+    Nota: esto no oculta nada que el estudiante no sepa —el consentimiento
+    v3.0 declara la transferencia a Google—; separa el dato legal, que se
+    firma una vez y por escrito, de la marca de un tercero asomando en la
+    superficie de conversación.
+    """
+    if user.role == "admin":
+        return payload
+    return {k: v for k, v in payload.items() if k != "provider"}
+
+
 @router.get("/health")
 async def llm_health(
     current_user: User = Depends(get_current_user),
@@ -177,9 +199,9 @@ async def llm_health(
     if cached is not None and (now - cached["fetched_at"]) < _CACHE_TTL_SECONDS:
         # Devolvemos COPIA para que callers que mutaran el dict no
         # contaminen la entrada del cache (defensa cheap).
-        return {**cached["payload"], "cached": True}
+        return _visible_para(current_user, {**cached["payload"], "cached": True})
 
     # PASO 3: cache miss — hacer ping real y poblar cache.
     payload = await _do_ping(provider)
     _health_cache[provider] = {"payload": payload, "fetched_at": now}
-    return payload
+    return _visible_para(current_user, payload)

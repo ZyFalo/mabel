@@ -54,10 +54,14 @@ describe('loadMessages con el historial desactivado', () => {
   it('SÍ vacía al cambiar de conversación', () => {
     // El caso opuesto, y es igual de importante: si se conservaran los
     // mensajes al cambiar de sesión, se mezclarían dos conversaciones.
+    //
+    // `currentSession` es ya la nueva y el hilo en memoria todavía el de
+    // antes, que es como llega aquí el flujo real: `Chat.tsx` llama a
+    // `loadSession` —que apunta `currentSession`— antes de pedir el hilo.
     vi.mocked(apiClient.get).mockResolvedValue({ data: [] } as never)
     useChatStore.setState({
       messages: [mensaje('m1')],
-      currentSession: { id: 's1' } as never,
+      currentSession: { id: 'OTRA-SESION' } as never,
       messagesSessionId: 's1',
     })
 
@@ -332,5 +336,73 @@ describe('una conversación nueva no arrastra el estado de la anterior', () => {
     expect(estado.riskDetected, 'el panel de crisis de otra conversación seguiría abierto').toBe(
       false,
     )
+  })
+})
+
+/**
+ * Cargar el hilo de una conversación no puede pintarlo sobre otra.
+ *
+ * El tercer camino al mismo síntoma, y el que se escapó a los dos arreglos
+ * anteriores. Al entrar en una conversación con check-in hecho, `Chat.tsx`
+ * pide el saludo a Mabel y, cuando llega, recarga el hilo con
+ * `loadMessages(id)`. Ese `id` es el de la conversación de la que se salió;
+ * si el estudiante ya abrió otra, la respuesta llega tarde y se escribe
+ * donde no debe.
+ *
+ * El guard de arriba solo miraba el caso de BORRAR —«no vacíes el hilo en
+ * curso»— y dejaba pasar el de ESCRIBIR. Reproducido contra producción el
+ * 2026-09-15: el saludo de la conversación anterior apareció como única
+ * burbuja dentro de la conversación recién creada.
+ *
+ * Aquí se compara contra `currentSession`, que es lo que se está MIRANDO,
+ * y no contra `messagesSessionId`, que es de quién es el hilo cargado: al
+ * abrir una conversación, `loadSession` ya apuntó `currentSession` a ella
+ * mientras el hilo en memoria sigue siendo el anterior, que es justo el
+ * caso en que sí hay que escribir.
+ */
+describe('cargar un hilo no puede pisar la conversación que se está viendo', () => {
+  beforeEach(() => {
+    useChatStore.setState({
+      messages: [],
+      currentSession: null,
+      messagesSessionId: null,
+      sessions: [],
+    })
+    vi.mocked(apiClient.get).mockReset()
+  })
+
+  it('un saludo que llega tarde no aparece en la conversación nueva', async () => {
+    useChatStore.setState({
+      currentSession: { id: 'nueva' } as never,
+      messagesSessionId: 'nueva',
+      messages: [{ ...mensaje('de-la-nueva'), role: 'user', content: 'quiero aprender piano' }],
+    })
+    // El saludo de la conversación ANTERIOR, que iba en camino.
+    vi.mocked(apiClient.get).mockResolvedValue({ data: [mensaje('saludo-viejo')] } as never)
+
+    await useChatStore.getState().loadMessages('vieja')
+
+    expect(
+      useChatStore.getState().messages.map((m) => m.id),
+      'el saludo de la conversación anterior se pintó en la nueva',
+    ).toEqual(['de-la-nueva'])
+    expect(useChatStore.getState().messagesSessionId).toBe('nueva')
+  })
+
+  it('abrir una conversación sí carga su hilo, claro', async () => {
+    // El contrapunto: al abrir una conversación, `currentSession` ya es
+    // ella y el hilo en memoria todavía es el de antes. Ese es el caso
+    // normal y tiene que seguir funcionando.
+    useChatStore.setState({
+      currentSession: { id: 'abierta' } as never,
+      messagesSessionId: 'otra-anterior',
+      messages: [mensaje('de-otra')],
+    })
+    vi.mocked(apiClient.get).mockResolvedValue({ data: [mensaje('suyo')] } as never)
+
+    await useChatStore.getState().loadMessages('abierta')
+
+    expect(useChatStore.getState().messages.map((m) => m.id)).toEqual(['suyo'])
+    expect(useChatStore.getState().messagesSessionId).toBe('abierta')
   })
 })

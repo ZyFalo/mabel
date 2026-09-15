@@ -748,7 +748,6 @@ export default function Chat() {
           {!avatarALaVista && (
             <LlmStatusChip
               status={llm.status}
-              provider={llm.provider}
               sessionEnded={sessionEnded}
               compact={!isDesktop}
             />

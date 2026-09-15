@@ -149,6 +149,23 @@ export const useChatStore = create<ChatState>((set) => ({
       // nueva: mirar ahí daba por buenos unos mensajes ajenos y los
       // arrastraba a la conversación recién abierta.
       const estado = useChatStore.getState()
+
+      // Esta carga puede llegar tarde. `Chat.tsx` pide el saludo a Mabel al
+      // entrar en una conversación con check-in hecho y recarga el hilo
+      // cuando llega; si para entonces el estudiante ya abrió otra, lo que
+      // vuelve es de una conversación que ya no está en pantalla, y
+      // escribirlo la pisa. Se vio en producción: el saludo de la anterior
+      // como única burbuja dentro de la recién creada.
+      //
+      // Se compara contra `currentSession` —lo que se está MIRANDO— y no
+      // contra `messagesSessionId` —de quién es el hilo cargado—: al abrir
+      // una conversación, `loadSession` ya apuntó `currentSession` a ella
+      // mientras el hilo en memoria sigue siendo el anterior, que es justo
+      // el caso en que sí hay que escribir.
+      if (estado.currentSession && estado.currentSession.id !== sessionId) {
+        return
+      }
+
       const sonDeEstaSesion = estado.messagesSessionId === sessionId
       if (remotos.length === 0 && sonDeEstaSesion && estado.messages.length > 0) {
         return

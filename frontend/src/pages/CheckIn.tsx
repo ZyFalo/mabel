@@ -229,7 +229,7 @@ export default function CheckIn() {
             <div
               style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}
             >
-              <LlmStatusChip status={llm.status} provider={llm.provider} />
+              <LlmStatusChip status={llm.status} />
             </div>
           )}
           <p

@@ -7,15 +7,25 @@
  * parte del LLM para no apretar el header.
  *
  * ACCESIBILIDAD (audit 2026-05-24): es un <button> con popover-on-click
- * (Enter/Space abre, Esc cierra, click fuera cierra). El aria-label incluye
- * el motor activo para consentimiento informado (Ley 1581 art. 4).
+ * (Enter/Space abre, Esc cierra, click fuera cierra).
+ *
+ * `provider` solo llega en el panel de administración. En las vistas del
+ * estudiante no se pasa, y el backend tampoco lo devuelve a quien no sea
+ * administrador: hasta el 2026-09-15 el desplegable decía «Motor activo:
+ * Gemini (Google)» a cualquiera que lo abriera, y el `aria-label` lo
+ * dictaba en voz alta. Choca con la identidad única que pide `CLAUDE.md`.
+ *
+ * El dato legal —que el texto viaja a un modelo operado por Google fuera
+ * de Colombia— no desaparece: vive donde corresponde, en el consentimiento
+ * que el estudiante firma, con su contexto y su base jurídica, en vez de
+ * asomar como una marca suelta en la cabecera del chat.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { LlmProvider, LlmStatus } from '../../hooks/useLlmPrewarm'
 
 interface LlmStatusChipProps {
   status: LlmStatus
-  /** Motor activo según backend (opcional): «via Modal» / «via Gemini». */
+  /** Motor activo. Solo se pasa desde el panel de administración. */
   provider?: LlmProvider
   /** Sesión terminada → píldora gris «Finalizada», sin popover. */
   sessionEnded?: boolean
