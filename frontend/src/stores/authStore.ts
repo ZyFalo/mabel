@@ -34,6 +34,19 @@ interface AuthState {
   user: User | null
   isAuthenticated: boolean
   login: (token: string, user: User) => void
+  /**
+   * Refresca los datos del usuario SIN tocar el token ni la sesión.
+   *
+   * Existe para cuando el propio estudiante cambia algo suyo —hoy su
+   * nombre, desde Ajustes—. Reusar `login` obligaría a pasar el token
+   * otra vez solo para actualizar un campo, y cualquier descuido ahí
+   * cierra la sesión.
+   *
+   * Persiste igual que `login`: el nombre se lee de `localStorage` al
+   * arrancar, así que sin escribirlo volvería al anterior en la siguiente
+   * recarga.
+   */
+  setUser: (user: User) => void
   logout: () => void
   initialize: () => void
 }
@@ -131,6 +144,11 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.setItem('mabel_token', token)
     localStorage.setItem('mabel_user', JSON.stringify(user))
     set({ token, user, isAuthenticated: true })
+  },
+
+  setUser: (user) => {
+    localStorage.setItem('mabel_user', JSON.stringify(user))
+    set({ user })
   },
 
   logout: () => {

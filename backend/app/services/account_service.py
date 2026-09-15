@@ -58,6 +58,52 @@ class AccountService:
         if not deleted:
             raise ValueError("USER_NOT_FOUND")
 
+    async def update_profile(
+        self,
+        user_id: uuid.UUID,
+        display_name: str,
+        ip: str | None = None,
+    ) -> User:
+        """Cambia el nombre visible del estudiante.
+
+        Es el único dato personal editable: el correo es la identidad
+        institucional y el resto de columnas de `users` las gobierna el
+        panel, no la persona.
+
+        Se audita porque la Ley 1581 art. 8.c reconoce el derecho de
+        rectificación, y la bitácora es la prueba de que se ejerció. Se
+        guarda el nombre anterior y el nuevo — sin eso, la fila diría que
+        algo cambió sin decir qué, que no sirve para nada.
+
+        La auditoría va en la MISMA transacción que el cambio (D-12): o se
+        guardan los dos, o ninguno. Un nombre cambiado sin rastro es
+        exactamente lo que la bitácora existe para impedir.
+        """
+        user = await self.user_repo.get_by_id(user_id)
+        if user is None:
+            raise ValueError("USER_NOT_FOUND")
+
+        anterior = user.display_name
+        if anterior == display_name:
+            return user
+
+        user.display_name = display_name
+        await self.db.flush()
+
+        await audit_log_action(
+            self.db,
+            actor_id=user_id,
+            actor_role="student",
+            action="profile_updated",
+            target_type="user",
+            target_id=user_id,
+            details={"field": "display_name", "from": anterior, "to": display_name},
+            ip=ip,
+        )
+        await self.db.commit()
+        await self.db.refresh(user)
+        return user
+
     async def change_password(
         self, user: User, current_password: str, new_password: str
     ) -> None:

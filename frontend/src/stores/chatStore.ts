@@ -106,7 +106,24 @@ export const useChatStore = create<ChatState>((set) => ({
     set({ isLoadingMessages: true })
     try {
       const res = await apiClient.get(`/sessions/${sessionId}/messages`)
-      set({ messages: res.data })
+      const remotos: Message[] = res.data ?? []
+
+      // Con el historial desactivado, el servidor NO guarda los mensajes
+      // (`chat_service.send_message` solo persiste si `save_history`), así
+      // que este endpoint devuelve siempre una lista vacía. Escribirla
+      // encima borraba la conversación en curso, que solo vive aquí en
+      // memoria: al pasar del chat al modo voz —o al revés— el hilo
+      // aparecía vacío aunque se acabara de hablar con Mabel.
+      //
+      // Se conserva lo que hay únicamente si es de ESTA misma sesión. Al
+      // cambiar de conversación sí hay que vaciar, o se mezclarían dos.
+      const estado = useChatStore.getState()
+      const esLaMisma = estado.currentSession?.id === sessionId
+      if (remotos.length === 0 && esLaMisma && estado.messages.length > 0) {
+        return
+      }
+
+      set({ messages: remotos })
     } finally {
       set({ isLoadingMessages: false })
     }
