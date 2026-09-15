@@ -105,11 +105,20 @@ export const useChatStore = create<ChatState>((set) => ({
     // El hilo se vacía aquí, no al cargarlo: entre crear la sesión y
     // pedir sus mensajes hay un render, y sin esto ese render enseña la
     // conversación anterior dentro de la nueva.
+    //
+    // Y con él se va todo lo que era de la conversación anterior. El
+    // indicador de «está escribiendo» sobre todo: si la respuesta previa
+    // seguía en vuelo, ya no apagará el indicador al llegar —es de otra
+    // conversación, y eso es justo lo que se acaba de arreglar—, así que
+    // se quedaría encendido para siempre sobre un hilo vacío.
     set((state) => ({
       sessions: [session, ...state.sessions],
       currentSession: session,
       messages: [],
       messagesSessionId: session.id,
+      isStreaming: false,
+      streamingText: '',
+      riskDetected: false,
     }))
     return session
   },
@@ -204,12 +213,28 @@ export const useChatStore = create<ChatState>((set) => ({
 
           try {
             const data = JSON.parse(jsonStr)
+
+            // ¿Sigue el estudiante mirando ESTA conversación?
+            //
+            // El modelo tarda segundos y la pantalla puede haber cambiado
+            // mientras tanto: abrir una conversación nueva sin cerrar la
+            // anterior deja la respuesta de la anterior viajando. Todo lo
+            // que se escribe aquí abajo es estado compartido por toda la
+            // aplicación, así que sin esta comprobación la respuesta vieja
+            // aterrizaba en la conversación nueva —bajo el mensaje que el
+            // estudiante acababa de escribir— y su nombre se colaba en la
+            // cabecera. Visto en producción el 2026-09-15.
+            const enPantalla = () => useChatStore.getState().messagesSessionId === sessionId
+
             if (data.risk_detected && !data.done) {
-              // Pre-filter risk detected — trigger SOS
-              set({ riskDetected: true })
+              // Riesgo detectado en el pre-filtro: abre el panel de crisis.
+              // Se comprueba la conversación porque abrirlo por algo que se
+              // escribió en otra, ya cerrada, es desconcertante justo en el
+              // momento en que menos hay que desconcertar a nadie.
+              if (enPantalla()) set({ riskDetected: true })
             } else if (data.token) {
               accumulated += data.token
-              set({ streamingText: accumulated })
+              if (enPantalla()) set({ streamingText: accumulated })
             } else if (data.done) {
               const assistantMsg: Message = {
                 id: data.message_id || `done-${Date.now()}`,
@@ -234,19 +259,32 @@ export const useChatStore = create<ChatState>((set) => ({
               const nombreNuevo =
                 typeof data.topic_hint === 'string' && data.topic_hint ? data.topic_hint : null
 
+              const suya = enPantalla()
+
               set((state) => ({
                 ...state,
-                messages: [...state.messages, assistantMsg],
-                ...updates,
+                // El mensaje y el indicador de «está escribiendo» solo si
+                // esta conversación sigue en pantalla. Si no, el servidor
+                // ya lo guardó (o no, porque el historial está apagado) y
+                // reaparecerá al volver a ella; lo que no puede es
+                // aparecer en otra.
+                ...(suya ? { messages: [...state.messages, assistantMsg], ...updates } : {}),
                 // Se escribe en los dos sitios que muestran el nombre. Con
                 // uno solo, la misma conversación se llamaría de dos formas
                 // distintas en la misma pantalla: la cabecera lee de
                 // `currentSession` y el historial lateral de `sessions`.
+                //
+                // El historial se actualiza siempre, porque va por id y el
+                // nombre es de esa conversación mire quien mire. La
+                // cabecera solo si es la que se está viendo: es lo que
+                // ponía el nombre de la conversación vieja encima de la
+                // nueva.
                 ...(nombreNuevo
                   ? {
-                      currentSession: state.currentSession
-                        ? { ...state.currentSession, topic_hint: nombreNuevo }
-                        : state.currentSession,
+                      currentSession:
+                        state.currentSession?.id === sessionId
+                          ? { ...state.currentSession, topic_hint: nombreNuevo }
+                          : state.currentSession,
                       sessions: state.sessions.map((s) =>
                         s.id === sessionId ? { ...s, topic_hint: nombreNuevo } : s,
                       ),
@@ -254,7 +292,7 @@ export const useChatStore = create<ChatState>((set) => ({
                   : {}),
               }))
             } else if (data.error) {
-              set({ streamingText: '', isStreaming: false })
+              if (enPantalla()) set({ streamingText: '', isStreaming: false })
               throw new Error(data.error)
             }
           } catch (e) {
@@ -264,7 +302,11 @@ export const useChatStore = create<ChatState>((set) => ({
         }
       }
     } catch (error) {
-      set({ isStreaming: false, streamingText: '' })
+      // Mismo motivo que arriba: apagar el indicador de una conversación
+      // que ya no se está mirando deja muda a la que sí.
+      if (useChatStore.getState().messagesSessionId === sessionId) {
+        set({ isStreaming: false, streamingText: '' })
+      }
       throw error
     }
   },

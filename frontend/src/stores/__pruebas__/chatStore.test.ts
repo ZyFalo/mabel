@@ -153,3 +153,184 @@ describe('una conversación nueva empieza vacía', () => {
     expect(useChatStore.getState().messagesSessionId).toBe('nueva')
   })
 })
+
+/**
+ * Lo que responde una conversación no puede aterrizar en otra.
+ *
+ * Segundo acto del fallo de arriba, y el que de verdad lo explica. Cuando
+ * se abre una conversación nueva sin cerrar la anterior, la respuesta de
+ * la anterior puede seguir viajando: el modelo tarda segundos, y la
+ * pantalla ya cambió. Al llegar, `sendMessage` escribía en el estado sin
+ * preguntar de quién era ese estado, y todo lo suyo caía en la
+ * conversación nueva: la respuesta bajo el mensaje recién escrito, el
+ * nombre de la conversación vieja en la cabecera, el indicador de «está
+ * escribiendo» apagándose antes de tiempo.
+ *
+ * Probado en producción el 2026-09-15: de tres intentos, uno mostró la
+ * respuesta de la conversación anterior bajo el mensaje nuevo y otro se
+ * quedó sin respuesta visible, aunque el servidor la había guardado bien
+ * en las dos. Por eso el escenario se reproduce aquí completo —stream en
+ * vuelo mientras se cambia de conversación— y no por partes.
+ */
+describe('una respuesta tardía no se cuela en otra conversación', () => {
+  beforeEach(() => {
+    useChatStore.setState({
+      messages: [],
+      currentSession: null,
+      messagesSessionId: null,
+      isStreaming: false,
+      streamingText: '',
+      riskDetected: false,
+      sessions: [],
+    })
+    vi.mocked(apiClient.get).mockReset()
+    vi.mocked(apiClient.post).mockReset()
+  })
+
+  /** Un stream SSE que emite cuando se le dice, no cuando quiere. */
+  function streamControlado() {
+    let mando!: ReadableStreamDefaultController<Uint8Array>
+    const stream = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        mando = controller
+      },
+    })
+    return {
+      stream,
+      emitir: (linea: string) => mando.enqueue(new TextEncoder().encode(`data: ${linea}\n\n`)),
+      cerrar: () => mando.close(),
+    }
+  }
+
+  it('la respuesta de la conversación vieja no aparece en la nueva', async () => {
+    const { stream, emitir, cerrar } = streamControlado()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, body: stream } as unknown as Response),
+    )
+
+    // El estudiante está hablando en `vieja` y Mabel empieza a contestar.
+    useChatStore.setState({
+      currentSession: { id: 'vieja' } as never,
+      messagesSessionId: 'vieja',
+      messages: [],
+    })
+    const enVuelo = useChatStore.getState().sendMessage('vieja', 'hola')
+    await Promise.resolve()
+
+    // Antes de que llegue la respuesta, abre una conversación nueva.
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { id: 'nueva', previous_session_closed: true },
+    } as never)
+    await useChatStore.getState().createSession()
+
+    // Ahora sí contesta Mabel… pero a la conversación que ya se dejó atrás.
+    emitir(JSON.stringify({ token: 'Sobre tu agotamiento…' }))
+    emitir(
+      JSON.stringify({ done: true, message_id: 'm-vieja', topic_hint: 'Agotamiento académico' }),
+    )
+    cerrar()
+    await enVuelo
+
+    const estado = useChatStore.getState()
+    expect(
+      estado.messages,
+      'la respuesta de la conversación anterior se coló en la nueva',
+    ).toEqual([])
+    expect(
+      estado.currentSession?.topic_hint,
+      'la cabecera acabó con el nombre de la conversación anterior',
+    ).toBeUndefined()
+  })
+
+  it('el texto que va llegando tampoco se pinta en la conversación nueva', async () => {
+    const { stream, emitir, cerrar } = streamControlado()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, body: stream } as unknown as Response),
+    )
+
+    useChatStore.setState({
+      currentSession: { id: 'vieja' } as never,
+      messagesSessionId: 'vieja',
+      messages: [],
+    })
+    const enVuelo = useChatStore.getState().sendMessage('vieja', 'hola')
+    await Promise.resolve()
+
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { id: 'nueva', previous_session_closed: true },
+    } as never)
+    await useChatStore.getState().createSession()
+
+    emitir(JSON.stringify({ token: 'texto de la vieja' }))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(
+      useChatStore.getState().streamingText,
+      'se está escribiendo la respuesta de otra conversación',
+    ).toBe('')
+
+    cerrar()
+    await enVuelo.catch(() => {})
+  })
+
+  it('en la MISMA conversación todo sigue llegando, claro', async () => {
+    // El contrapunto: sin esto, el arreglo podría ser «no escribir nunca».
+    const { stream, emitir, cerrar } = streamControlado()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, body: stream } as unknown as Response),
+    )
+
+    useChatStore.setState({
+      currentSession: { id: 's1' } as never,
+      messagesSessionId: 's1',
+      messages: [],
+      sessions: [{ id: 's1' } as never],
+    })
+    const enVuelo = useChatStore.getState().sendMessage('s1', 'hola')
+    await Promise.resolve()
+
+    emitir(JSON.stringify({ token: 'Hola, ' }))
+    emitir(JSON.stringify({ token: 'te escucho.' }))
+    emitir(JSON.stringify({ done: true, message_id: 'm1', topic_hint: 'Primer contacto' }))
+    cerrar()
+    await enVuelo
+
+    const estado = useChatStore.getState()
+    expect(estado.messages.map((m) => m.content)).toEqual(['hola', 'Hola, te escucho.'])
+    expect(estado.currentSession?.topic_hint).toBe('Primer contacto')
+  })
+})
+
+describe('una conversación nueva no arrastra el estado de la anterior', () => {
+  it('el indicador de «está escribiendo» no se queda encendido', async () => {
+    // La otra cara del arreglo de arriba. Como la respuesta tardía ya no
+    // toca el estado de una conversación que no es la suya, tampoco apaga
+    // el indicador: si no se apagara aquí, la conversación nueva nacería
+    // con Mabel «escribiendo» eternamente sobre un hilo vacío.
+    useChatStore.setState({
+      currentSession: { id: 'vieja' } as never,
+      messagesSessionId: 'vieja',
+      isStreaming: true,
+      streamingText: 'a medio escribir',
+      riskDetected: true,
+      messages: [],
+      sessions: [],
+    })
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { id: 'nueva', previous_session_closed: true },
+    } as never)
+
+    await useChatStore.getState().createSession()
+
+    const estado = useChatStore.getState()
+    expect(estado.isStreaming).toBe(false)
+    expect(estado.streamingText).toBe('')
+    expect(estado.riskDetected, 'el panel de crisis de otra conversación seguiría abierto').toBe(
+      false,
+    )
+  })
+})

@@ -907,9 +907,24 @@ body.modo-voz main {
     gap: 6px !important;
     scrollbar-width: thin;
   }
-  /* Cada item del nav en mobile se vuelve un pill compacto */
+  /* Cada item del nav en mobile se vuelve un pill compacto.
+     `width: auto` es lo que faltaba: `SettingsNavItem` lleva
+     `width: 100%` en línea —correcto en la columna del escritorio— y
+     dentro de esta fila eso pedía el ancho del panel ENTERO por ítem.
+     Resultado medido a 375 px: cuatro píldoras de 355 px a partir de
+     `left: 10, 371, 732, 1093`. Solo cabía «Cuenta»; Privacidad, Voz y
+     Mis datos quedaban fuera de la pantalla, y con ellas las dos
+     secciones que más se tocan. */
   .settings-nav-list > * {
     flex-shrink: 0 !important;
+    width: auto !important;
+    padding: 8px 12px !important;
+    gap: 8px !important;
+  }
+  /* Sin la descripción: en una píldora no cabe, y el título ya dice
+     lo mismo. */
+  .settings-nav-subtitle {
+    display: none !important;
   }
   .settings-content-area {
     flex: 1 1 auto !important;
