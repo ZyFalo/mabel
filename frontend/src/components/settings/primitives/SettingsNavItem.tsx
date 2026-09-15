@@ -71,6 +71,7 @@ export default function SettingsNavItem({
           {title}
         </div>
         <div
+          className="settings-nav-subtitle"
           style={{
             fontSize: 11.5,
             color: active ? 'var(--mabel-600)' : 'var(--ink-400)',
