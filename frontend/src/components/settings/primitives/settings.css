@@ -83,6 +83,18 @@
   border-top: none;
 }
 
+/* En móvil, un botón junto a una ayuda larga dejaba el texto en una columna
+   de ~170 px: «Consentimiento informado» partido en dos líneas y la ayuda en
+   seis. Ahí el botón baja bajo el texto. Los interruptores no: caben (40 px)
+   y a la derecha es donde se esperan. */
+@media (max-width: 479px) {
+  .ajustes-fila-cabeza:has(.ajustes-fila-ayuda):not(:has(.interruptor)) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-3);
+  }
+}
+
 /* ── Interruptor ─────────────────────────────────────────────────────── */
 .interruptor {
   position: relative;
@@ -165,4 +177,12 @@
 .ajustes-boton--peligro:hover:not(:disabled) {
   background: var(--danger-50);
   border-color: var(--danger-600);
+}
+
+/* ── Pie legal ───────────────────────────────────────────────────────── */
+.ajustes-pie {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-500);
 }

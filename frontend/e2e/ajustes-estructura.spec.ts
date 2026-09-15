@@ -31,7 +31,9 @@ test.beforeAll(async ({ playwright }) => {
   const req = await playwright.request.newContext()
   const r = await req.post(`${API}/auth/login`, { data: { email: CORREO, password: CLAVE } })
   token = (await r.json()).access_token
-  const p = await req.get(`${API}/preferences/me`, { headers: { Authorization: `Bearer ${token}` } })
+  const p = await req.get(`${API}/preferences/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
   original = (await p.json()).accessibility ?? {}
   await req.put(`${API}/preferences`, {
     headers: { Authorization: `Bearer ${token}` },
@@ -49,11 +51,25 @@ test.afterAll(async ({ playwright }) => {
   await req.dispose()
 })
 
+async function abrirSeccion(page: Page, seccion: RegExp) {
+  await entrarComoEstudiante(page, CORREO, CLAVE)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/home')
+  await expect(page.getByRole('button', { name: /crisis sos/i }).first()).toBeVisible({
+    timeout: 15000,
+  })
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+Comma')
+  await page.locator('.settings-nav-list > *').filter({ hasText: seccion }).click()
+}
+
 async function abrirVoz(page: Page) {
   await entrarComoEstudiante(page, CORREO, CLAVE)
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('/home')
-  await expect(page.getByRole('button', { name: /crisis sos/i }).first()).toBeVisible({ timeout: 15000 })
+  await expect(page.getByRole('button', { name: /crisis sos/i }).first()).toBeVisible({
+    timeout: 15000,
+  })
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('Control+Comma')
   await page.locator('.settings-nav-list > *').filter({ hasText: /^Voz/ }).click()
@@ -71,7 +87,10 @@ test('con la voz encendida, lo que depende de ella cuelga de ella', async ({ pag
   await abrirVoz(page)
   const etiquetas = await etiquetasAnidadas(page)
   for (const hijo of HIJOS) {
-    expect(etiquetas.some((e) => hijo.test(e)), `falta la fila anidada ${hijo}`).toBe(true)
+    expect(
+      etiquetas.some((e) => hijo.test(e)),
+      `falta la fila anidada ${hijo}`,
+    ).toBe(true)
   }
 
   // Nada del panel expresa dependencia con opacidad: era lo que dejaba el
@@ -103,4 +122,85 @@ test('con la voz apagada, lo que depende de ella no se muestra', async ({ page }
   // Volver a encenderla vuelve a mostrar las filas.
   await page.getByRole('switch', { name: /voz de mabel/i }).click()
   await expect(page.getByRole('switch', { name: /^modo voz$/i })).toBeVisible()
+})
+
+test('Cuenta: «Guardar» solo aparece cuando el nombre cambió', async ({ page }) => {
+  // Deshabilitado se pintaba en blanco sobre gris claro, con un contraste de
+  // 1,19:1: un botón que no se leía. Ahora no está hasta que hace falta.
+  await abrirSeccion(page, /^Cuenta/)
+  const campo = page.getByRole('textbox', { name: /tu nombre/i })
+  await expect(campo).toBeVisible({ timeout: 10000 })
+  const guardar = page.getByRole('button', { name: /^guardar$/i })
+  await expect(guardar, 'hay un «Guardar» sin nada que guardar').toHaveCount(0)
+
+  const original = await campo.inputValue()
+  await campo.fill(`${original} x`)
+  await expect(guardar).toBeVisible()
+  await campo.fill(original)
+  await expect(guardar).toHaveCount(0)
+})
+
+test('la zona de peligro solo está en Cuenta, y Mis datos no usa amarillo', async ({ page }) => {
+  await abrirSeccion(page, /^Cuenta/)
+  const peligro = page.locator('section[aria-label="Cuenta"] .ajustes-grupo--peligro')
+  await expect(peligro).toHaveCount(1)
+  await expect(peligro.locator('.ajustes-fila-etiqueta')).toHaveText(['Eliminar tu cuenta'])
+
+  await page
+    .locator('.settings-nav-list > *')
+    .filter({ hasText: /^Mis datos/ })
+    .click()
+  const misDatos = page.locator('section[aria-label="Mis datos"]')
+  await expect(misDatos).toBeVisible()
+  await expect(
+    misDatos.locator('.ajustes-grupo--peligro'),
+    'revocar es reversible: no va en zona de peligro',
+  ).toHaveCount(0)
+  const amarillos = await misDatos.evaluate((panel) => {
+    const sonda = document.createElement('div')
+    sonda.style.background = 'var(--warn-50)'
+    document.body.appendChild(sonda)
+    const amarillo = getComputedStyle(sonda).backgroundColor
+    sonda.remove()
+    return [...panel.querySelectorAll<HTMLElement>('*')].filter(
+      (el) => getComputedStyle(el).backgroundColor === amarillo,
+    ).length
+  })
+  expect(amarillos, 'Mis datos sigue usando el amarillo de aviso').toBe(0)
+})
+
+test('Privacidad lleva a Mis datos de verdad', async ({ page }) => {
+  // Era una nota con el nombre de la pestaña en negrita: parecía un enlace y
+  // no llevaba a ningún sitio.
+  await abrirSeccion(page, /^Privacidad/)
+  await page.getByRole('button', { name: /ir a mis datos/i }).click()
+  await expect(page.locator('section[aria-label="Mis datos"]')).toBeVisible()
+})
+
+test('en móvil, el texto de una fila no queda en una columna estrecha', async ({ page }) => {
+  await entrarComoEstudiante(page, CORREO, CLAVE)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/home')
+  await expect(page.getByRole('button', { name: /crisis sos/i }).first()).toBeVisible({
+    timeout: 15000,
+  })
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+Comma')
+  await page
+    .locator('.settings-nav-list > *')
+    .filter({ hasText: /^Mis datos/ })
+    .click()
+  const panel = page.locator('section[aria-label="Mis datos"]')
+  await expect(panel).toBeVisible()
+
+  const medidas = await panel.evaluate((p) =>
+    [...p.querySelectorAll<HTMLElement>('.ajustes-fila')].map((fila) => ({
+      etiqueta: fila.querySelector('.ajustes-fila-etiqueta')?.textContent ?? '',
+      texto: Math.round(fila.querySelector('.ajustes-fila-texto')!.getBoundingClientRect().width),
+      fila: Math.round(fila.getBoundingClientRect().width),
+      conAyuda: !!fila.querySelector('.ajustes-fila-ayuda'),
+    })),
+  )
+  const estrechas = medidas.filter((m) => m.conAyuda && m.texto < m.fila * 0.9)
+  expect(estrechas, `filas con ayuda y el texto encogido: ${JSON.stringify(estrechas)}`).toEqual([])
 })

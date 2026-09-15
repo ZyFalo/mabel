@@ -799,6 +799,9 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 
 **Acciones / Botones / Opciones**:
 
+> **Estructura de Ajustes (2026-09-15)**: los cuatro paneles comparten tres niveles —panel (`SectionHeader`), grupo (`SettingsGroup`) y fila (`SettingsRow`)—. La cabecera del panel tiene un solo nombre, «Ajustes» (antes «AJUSTES» sobre «Preferencias»).
+
+
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
 | Backdrop click | div | `handleClose()` (con guard: no cierra si hay submodal) | sin submodal abierto |
@@ -813,10 +816,13 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Tab Voz**: Toggle "Mabel lee sus respuestas en el chat" | toggle | `cambiarLecturaEnChat` → guarda solo (gated). Es **la misma preferencia** (`tts_enabled`) que el botón «Voz activa / Voz silenciada» del composer en Chat y Home: cambiar uno mueve el otro al instante (2026-09-15) | tab activa |
 | **Tab Voz**: Toggle "Resaltar palabras en el chat" (en el modo voz el resaltado está siempre activo) | toggle | `cambiarSubtitulos` → guarda solo (gated) | tab activa |
 | **Tab Voz**: (sin botón de guardar) | — | `persistirVoz` → `PUT /preferences {tts_voice, preferred_chat_mode, accessibility}`, **siempre coercido por el maestro** | tab activa |
-| **Tab Cuenta**: "Cambiar contrasena" | botón | abre `ChangePasswordModal` (#42) | tab activa |
-| **Tab Cuenta**: campo Email (read-only) | display | — | tab activa |
-| **Tab Cuenta**: "Eliminar cuenta" (danger zone) | botón | abre `DeleteAccountModal` (#16) | tab activa |
-| **Tab Mis datos (ARCO)**: "Ver mis datos" | botón | abre `ArcoExportModal` (#40) | tab activa |
+| **Tab Cuenta**, grupo «Seguridad»: «Cambiar contraseña» (botón de contorno) | botón | abre `ChangePasswordModal` (#42) | tab activa |
+| **Tab Cuenta**, grupo «Perfil»: «Nombre» (campo; «Guardar» solo aparece con cambios) y «Correo institucional» (texto, no editable) | campo · display | `PATCH /users/me` | tab activa |
+| **Tab Cuenta**, grupo «Zona de peligro» (única del panel, solo lo irreversible): «Eliminar cuenta» | botón | abre `DeleteAccountModal` (#16) | tab activa |
+| **Tab Mis datos**, grupo «Consultar»: «Ver mis datos» | botón | abre `ArcoExportModal` (#40) | tab activa |
+| **Tab Mis datos**, grupo «Consentimiento»: «Cambiar o revocar» (sin amarillo ni zona de peligro: es reversible) | botón | abre `RevokeConsentModal` | tab activa |
+| **Tab Mis datos**, grupo «Otros derechos»: «Corregir tu nombre» y «Eliminar tu cuenta y tus datos» | botón | `setActiveTab('account')` | tab activa |
+| **Tab Privacidad**, grupo «Tus datos»: «Ir a Mis datos» | botón | `setActiveTab('arco')` | tab activa |
 | **Tab Mis datos (ARCO)**: "Revocar consentimiento" | botón | abre `RevokeConsentModal` (#17) | tab activa |
 | `ConfirmHideHistoryModal` | modal | `POST /users/me/history/toggle-off` → muestra `soft_hide`/`hard_delete` según scope | toggle "Guardar historial" → OFF |
 

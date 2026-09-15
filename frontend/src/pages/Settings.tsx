@@ -577,18 +577,6 @@ export default function Settings({
           >
             <div style={{ flex: 1, minWidth: 0 }}>
               <div
-                style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: 'var(--ink-400)',
-                  letterSpacing: '0.08em',
-                  textTransform: 'uppercase',
-                  marginBottom: 6,
-                }}
-              >
-                Ajustes
-              </div>
-              <div
                 className="settings-sidebar-header-title"
                 style={{
                   fontSize: 18,
@@ -597,7 +585,7 @@ export default function Settings({
                   letterSpacing: '-0.015em',
                 }}
               >
-                Preferencias
+                Ajustes
               </div>
             </div>
             {/* Close × visible solo en mobile (CSS @media). El header
@@ -680,6 +668,7 @@ export default function Settings({
                   setSaveHistory={handleSaveHistoryChange}
                   checkinEnabled={checkinEnabled}
                   setCheckinEnabled={cambiarCheckin}
+                  onIrAMisDatos={() => setActiveTab('arco')}
                 />
               )}
 
@@ -722,6 +711,7 @@ export default function Settings({
                 <ArcoSection
                   onOpenExport={() => setShowArco(true)}
                   onRevokeConsent={() => setShowRevoke(true)}
+                  onIrACuenta={() => setActiveTab('account')}
                 />
               )}
             </div>
@@ -793,6 +783,7 @@ interface PrivacidadSectionProps {
   setSaveHistory: (v: boolean) => void
   checkinEnabled: boolean
   setCheckinEnabled: (v: boolean) => void
+  onIrAMisDatos: () => void
 }
 
 function PrivacidadSection({
@@ -800,6 +791,7 @@ function PrivacidadSection({
   setSaveHistory,
   checkinEnabled,
   setCheckinEnabled,
+  onIrAMisDatos,
 }: PrivacidadSectionProps) {
   // Una sola constante para el nombre de la región y para el encabezado que
   // se ve. `SectionHeader` ya pinta un `<h2>` con este mismo texto, pero no
@@ -811,39 +803,40 @@ function PrivacidadSection({
   return (
     <section aria-label={sectionTitle}>
       <SectionHeader title={sectionTitle} desc="Qué guarda Mabel de ti y cómo lo usa." />
-      <Toggle
-        checked={saveHistory}
-        onChange={setSaveHistory}
-        label="Guardar historial de conversaciones"
-        hint="Tus conversaciones quedan en la barra lateral para volver a leerlas, y aportan al estudio. Si lo apagas, te preguntamos antes de ocultarlas o borrarlas."
-      />
-      <Toggle
-        checked={checkinEnabled}
-        onChange={setCheckinEnabled}
-        label="Check-in emocional al inicio"
-        hint="Pregunta opcional sobre tu estado emocional cuando inicias sesión."
-      />
 
-      {/* Las cards de "Derechos ARCO" y "Consentimiento informado" se
-          movieron exclusivamente a la tab "Mis datos (ARCO)" para
-          eliminar duplicacion. Privacidad queda como el centro de los
-          toggles cotidianos; ARCO concentra los derechos legales Ley
-          1581. Auditoria UX 2026-05-23.
+      <SettingsGroup titulo="Qué guarda Mabel">
+        <SettingsRow
+          etiqueta="Guardar historial de conversaciones"
+          ayuda="Tus conversaciones quedan en la barra lateral para volver a leerlas, y aportan al estudio. Si lo apagas, te preguntamos antes de ocultarlas o borrarlas."
+          control={
+            <Interruptor
+              checked={saveHistory}
+              onChange={setSaveHistory}
+              etiqueta="Guardar historial de conversaciones"
+            />
+          }
+        />
+        <SettingsRow
+          etiqueta="Check-in emocional al inicio"
+          ayuda="Una pregunta breve sobre cómo te sientes al empezar una conversación."
+          control={
+            <Interruptor
+              checked={checkinEnabled}
+              onChange={setCheckinEnabled}
+              etiqueta="Check-in emocional al inicio"
+            />
+          }
+        />
+      </SettingsGroup>
 
-          Pista de discoverability: pequeño link debajo de los toggles
-          que apunta a la tab ARCO, sin re-introducir la duplicacion. */}
-      <p
-        style={{
-          marginTop: 16,
-          fontSize: 12.5,
-          color: 'var(--ink-500)',
-          lineHeight: 1.5,
-        }}
-      >
-        Para descargar tus datos o revocar tu consentimiento, ve a{' '}
-        <strong style={{ color: 'var(--ink-700)' }}>Mis datos</strong>.
-      </p>
-
+      {/* Antes, una nota de texto con el nombre de la pestaña en negrita: se
+          leía como un enlace y no llevaba a ningún sitio. */}
+      <SettingsGroup titulo="Tus datos">
+        <SettingsRow
+          etiqueta="Descargar tus datos o revocar tu consentimiento"
+          control={<SecondaryButton onClick={onIrAMisDatos}>Ir a Mis datos</SecondaryButton>}
+        />
+      </SettingsGroup>
     </section>
   )
 }
@@ -1109,148 +1102,70 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
       <SectionHeader title={sectionTitle} desc="Tu nombre, tu correo y tu contraseña." />
 
       {/* El nombre es el único dato personal que el estudiante puede
-          cambiar, y hasta 2026-09-15 no había forma de hacerlo: se fijaba
-          al registrarse y quedaba así. Es el que encabeza el saludo del
-          inicio y el que ve el revisor clínico, así que un error de
-          escritura acompañaba para siempre.
+          cambiar. Da soporte al derecho de rectificación (Ley 1581 art. 8.c),
+          y por eso el cambio queda en la bitácora con el valor anterior. */}
+      <SettingsGroup titulo="Perfil">
+        <SettingsRow
+          etiqueta="Nombre"
+          ayuda="Así te saluda Mabel."
+          debajo={
+            <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-start' }}>
+              <Input
+                value={nombre}
+                onChange={setNombre}
+                placeholder="Tu nombre"
+                ariaLabel="Tu nombre"
+                prefix={<User size={16} style={{ color: 'var(--ink-500)' }} />}
+                error={
+                  nombreLimpio.length > 0 && !nombreValido
+                    ? 'El nombre debe tener entre 2 y 100 caracteres.'
+                    : undefined
+                }
+              />
+              {/* Solo aparece cuando hay algo que guardar. Deshabilitado se
+                  pintaba en blanco sobre gris claro, con un contraste de
+                  1,19:1: un botón que no se leía. */}
+              {hayCambios && (
+                <PrimaryButton onClick={guardarNombre} disabled={!nombreValido || guardando}>
+                  {guardando ? 'Guardando…' : 'Guardar'}
+                </PrimaryButton>
+              )}
+            </div>
+          }
+        />
+        <SettingsRow
+          etiqueta="Correo institucional"
+          ayuda={
+            <>
+              {email || '—'} · No se puede cambiar.
+            </>
+          }
+        />
+      </SettingsGroup>
 
-          Da soporte al derecho de rectificación (Ley 1581 art. 8.c), y por
-          eso el cambio queda en la bitácora con el valor anterior. */}
-      <SettingsField
-        label="Nombre"
-        hint="Así te saluda Mabel. Puedes cambiarlo cuando quieras."
-      >
-        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-          <Input
-            value={nombre}
-            onChange={setNombre}
-            placeholder="Tu nombre"
-            ariaLabel="Tu nombre"
-            prefix={<User size={16} style={{ color: 'var(--ink-400)' }} />}
-            error={
-              nombreLimpio.length > 0 && !nombreValido
-                ? 'El nombre debe tener entre 2 y 100 caracteres.'
-                : undefined
-            }
-          />
-          <PrimaryButton
-            onClick={guardarNombre}
-            disabled={!nombreValido || !hayCambios || guardando}
-          >
-            {guardando ? 'Guardando…' : 'Guardar'}
-          </PrimaryButton>
-        </div>
-      </SettingsField>
+      <SettingsGroup titulo="Seguridad">
+        <SettingsRow
+          etiqueta="Contraseña"
+          control={
+            <SecondaryButton onClick={onChangePassword} icon={<Lock size={14} />}>
+              Cambiar contraseña
+            </SecondaryButton>
+          }
+        />
+      </SettingsGroup>
 
-      <div style={{ marginTop: 28 }} />
-
-      {/* Era un div que hacía de encabezado —texto corto, negrita, colgado
-          encima de lo que presenta—. `<h3>` porque el título de la sección
-          que pinta `SectionHeader` es un `<h2>`, y no se salta nivel.
-          `margin: 0` delante anula el margen propio del navegador; el
-          `marginBottom: 12` que ya había sigue mandando después. */}
-      <h3
-        style={{
-          margin: 0,
-          fontSize: 14,
-          fontWeight: 700,
-          color: 'var(--ink-900)',
-          marginBottom: 12,
-        }}
-      >
-        Cambiar contraseña
-      </h3>
-      <PrimaryButton onClick={onChangePassword} icon={<Lock size={15} />}>
-        Cambiar contraseña
-      </PrimaryButton>
-
-      <div style={{ marginTop: 28 }}>
-        <SettingsField label="Email" hint="No se puede cambiar el email asociado a tu cuenta.">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              padding: '10px 14px',
-              background: 'var(--ink-50)',
-              border: '1px solid var(--ink-200)',
-              borderRadius: 10,
-              color: 'var(--ink-700)',
-              fontSize: 14,
-            }}
-          >
-            <Mail size={16} style={{ color: 'var(--ink-400)' }} />
-            <span>{email || '-'}</span>
-          </div>
-        </SettingsField>
-      </div>
-
-      {/* Danger zone */}
-      {/* Bloque con encabezado propio → región con nombre, y el nombre lo
-          pone ese encabezado. Aquí sí se puede usar `aria-labelledby`: el
-          `<h3>` es de esta vista, no de un primitivo compartido. */}
-      <section
-        aria-labelledby="zona-de-peligro"
-        style={{
-          marginTop: 36,
-          padding: 20,
-          border: '1px solid var(--danger-200)',
-          borderRadius: 14,
-          background: 'var(--danger-50)',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            marginBottom: 6,
-          }}
-        >
-          <AlertTriangle size={16} style={{ color: 'var(--danger-600)' }} />
-          <h3
-            id="zona-de-peligro"
-            style={{
-              margin: 0,
-              fontSize: 14,
-              fontWeight: 700,
-              color: 'var(--danger-700)',
-            }}
-          >
-            Zona de peligro
-          </h3>
-        </div>
-        <p
-          style={{
-            fontSize: 13,
-            color: 'var(--ink-700)',
-            lineHeight: 1.5,
-            margin: '0 0 14px',
-          }}
-        >
-          Estas acciones son irreversibles. Procede con precaución.
-        </p>
-        <button
-          type="button"
-          onClick={onDeleteAccount}
-          style={{
-            padding: '9px 16px',
-            border: '1px solid var(--danger-600)',
-            color: 'var(--danger-600)',
-            background: '#fff',
-            borderRadius: 8,
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: 'pointer',
-            fontFamily: 'var(--font-sans)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-          }}
-        >
-          <Trash2 size={14} /> Eliminar cuenta
-        </button>
-      </section>
+      {/* Solo lo irreversible va aquí. */}
+      <SettingsGroup titulo="Zona de peligro" tono="peligro">
+        <SettingsRow
+          etiqueta="Eliminar tu cuenta"
+          ayuda="Se borran tu cuenta y tus datos personales. No se puede deshacer."
+          control={
+            <SecondaryButton tono="peligro" onClick={onDeleteAccount} icon={<Trash2 size={14} />}>
+              Eliminar cuenta
+            </SecondaryButton>
+          }
+        />
+      </SettingsGroup>
     </section>
   )
 }
@@ -1262,85 +1177,48 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
 interface ArcoSectionProps {
   onOpenExport: () => void
   onRevokeConsent: () => void
+  onIrACuenta: () => void
 }
 
-function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
+function ArcoSection({ onOpenExport, onRevokeConsent, onIrACuenta }: ArcoSectionProps) {
   const sectionTitle = 'Mis datos'
   return (
     <section aria-label={sectionTitle}>
-      <SectionHeader
-        title={sectionTitle}
-        desc="Consulta o retira lo que Mabel guarda de ti."
-      />
-      <p
-        style={{
-          fontSize: 14,
-          color: 'var(--ink-600)',
-          lineHeight: 1.5,
-          marginBottom: 16,
-        }}
-      >
-        Puedes ver la información de tu cuenta que guarda Mabel —tu perfil, tu consentimiento,
-        tus preferencias y cuántas conversaciones y mensajes tienes— y descargarla en JSON o CSV.
-        Es tu derecho de acceso según la Ley 1581 de 2012.
-      </p>
-      <PrimaryButton onClick={onOpenExport}>Ver mis datos</PrimaryButton>
+      <SectionHeader title={sectionTitle} desc="Consulta o retira lo que Mabel guarda de ti." />
 
-      <div style={{ marginTop: 36 }}>
-        <Card
-          style={{
-            background: 'var(--warn-50)',
-            borderColor: 'var(--warn-200)',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              marginBottom: 8,
-            }}
-          >
-            <Shield size={16} style={{ color: 'var(--warn-600)' }} />
-            {/* Otro div que hacía de encabezado. Se queda en `<h3>` —bajo el
-                `<h2>` de la sección— y no se envuelve en `<section>`: el
-                bloque lo dibuja `Card`, un primitivo compartido que no
-                acepta `aria-labelledby`, y este encargo no toca esos
-                ficheros. */}
-            <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700 }}>
-              Consentimiento informado
-            </h3>
-          </div>
-          <p
-            style={{
-              fontSize: 13,
-              color: 'var(--ink-700)',
-              lineHeight: 1.5,
-              margin: '4px 0 14px',
-            }}
-          >
-            Puedes revocarlo cuando quieras. Mientras esté revocado no podrás usar Mabel, pero tus
-            datos no se borran, y puedes volver a aceptarlo en cualquier momento.
-          </p>
-          <button
-            type="button"
-            onClick={onRevokeConsent}
-            style={{
-              padding: '8px 14px',
-              border: '1px solid var(--warn-600)',
-              color: 'var(--warn-700)',
-              background: 'transparent',
-              borderRadius: 8,
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-              fontFamily: 'var(--font-sans)',
-            }}
-          >
-            Revocar consentimiento
-          </button>
-        </Card>
-      </div>
+      <SettingsGroup titulo="Consultar">
+        <SettingsRow
+          etiqueta="Tus datos"
+          ayuda="Tu perfil, tu consentimiento, tus preferencias y cuántas conversaciones y mensajes tienes. Puedes descargarlos en JSON o CSV."
+          control={<SecondaryButton onClick={onOpenExport}>Ver mis datos</SecondaryButton>}
+        />
+      </SettingsGroup>
+
+      {/* Revocar es reversible: no va en zona de peligro ni en amarillo.
+          Hasta el 2026-09-15 era una tarjeta amarilla —el único amarillo de la
+          aplicación— que además decía que revocar borraba los datos. */}
+      <SettingsGroup titulo="Consentimiento">
+        <SettingsRow
+          etiqueta="Consentimiento informado"
+          ayuda="Puedes revocarlo cuando quieras. Mientras esté revocado no podrás usar Mabel, pero tus datos no se borran y puedes volver a aceptarlo."
+          control={<SecondaryButton onClick={onRevokeConsent}>Cambiar o revocar</SecondaryButton>}
+        />
+      </SettingsGroup>
+
+      <SettingsGroup titulo="Otros derechos">
+        <SettingsRow
+          etiqueta="Corregir tu nombre"
+          control={<SecondaryButton onClick={onIrACuenta}>Ir a Cuenta</SecondaryButton>}
+        />
+        <SettingsRow
+          etiqueta="Eliminar tu cuenta y tus datos"
+          control={<SecondaryButton onClick={onIrACuenta}>Ir a Cuenta</SecondaryButton>}
+        />
+      </SettingsGroup>
+
+      <p className="ajustes-pie">
+        Derechos de acceso, rectificación, cancelación y oposición · Ley 1581 de 2012
+      </p>
     </section>
   )
 }
