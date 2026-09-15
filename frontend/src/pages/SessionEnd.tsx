@@ -114,7 +114,12 @@ export default function SessionEnd() {
       }}
     >
       <SosButton variant="floating" onClick={openCrisis} />
-      <div style={{ width: '100%', maxWidth: 560 }}>
+      {/* La columna entera es una región con nombre, y el nombre lo pone el
+          encabezado que ya está dentro — no un texto paralelo que pueda
+          quedar desincronizado. <section> y no <article>: esto no es una
+          pieza autónoma que tenga sentido fuera de aquí, es el cierre de la
+          sesión que se acaba de tener. */}
+      <section aria-labelledby="titulo-fin-sesion" style={{ width: '100%', maxWidth: 560 }}>
         {/* Hero icon */}
         <div
           aria-hidden
@@ -136,6 +141,7 @@ export default function SessionEnd() {
         </div>
 
         <h1
+          id="titulo-fin-sesion"
           style={{
             fontSize: 26,
             fontWeight: 800,
@@ -164,7 +170,7 @@ export default function SessionEnd() {
         {/* Resumen — show only what's meaningful */}
         {(hadActivity || mood !== undefined) && (
           <section
-            aria-label="Resumen de la sesión"
+            aria-labelledby="resumen-sesion"
             style={{
               background: '#fff',
               border: '1px solid var(--ink-200)',
@@ -173,8 +179,13 @@ export default function SessionEnd() {
               marginBottom: 22,
             }}
           >
-            <div
+            {/* `margin: 0` delante del resto para anular el margen que el
+                navegador da a un <h2>; `marginBottom` sigue mandando después
+                y el espaciado no se mueve ni un píxel. */}
+            <h2
+              id="resumen-sesion"
               style={{
+                margin: 0,
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
@@ -188,9 +199,13 @@ export default function SessionEnd() {
             >
               <Sparkles size={12} color="var(--mabel-600)" />
               Resumen de la sesión
-            </div>
-            <div
+            </h2>
+            {/* Mensajes, duración y ánimo son pares término-descripción, que
+                es literalmente lo que un <dl> expresa — mismo criterio que
+                las tarjetas de datos del detalle de sesión. */}
+            <dl
               style={{
+                margin: 0,
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
                 gap: 14,
@@ -220,7 +235,7 @@ export default function SessionEnd() {
                   hint={moodMeta(mood).label}
                 />
               )}
-            </div>
+            </dl>
           </section>
         )}
 
@@ -241,8 +256,10 @@ export default function SessionEnd() {
           </p>
         )}
 
-        {/* Actions */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {/* Acciones al pie, mismo criterio que en el detalle de sesión:
+            lo que se puede hacer al terminar vive en un <footer>, no en un
+            div más de la pila. */}
+        <footer style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <button
             type="button"
             onClick={handleNewSession}
@@ -303,8 +320,8 @@ export default function SessionEnd() {
             <Home size={14} />
             Ir al inicio
           </button>
-        </div>
-      </div>
+        </footer>
+      </section>
     </Scrollable>
   )
 }
@@ -331,7 +348,7 @@ function SummaryStat({
         gap: 4,
       }}
     >
-      <div
+      <dt
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -345,9 +362,10 @@ function SummaryStat({
       >
         {icon}
         {label}
-      </div>
-      <div
+      </dt>
+      <dd
         style={{
+          margin: 0,
           display: 'flex',
           alignItems: 'baseline',
           gap: 8,
@@ -378,7 +396,7 @@ function SummaryStat({
             {hint}
           </span>
         )}
-      </div>
+      </dd>
     </div>
   )
 }
