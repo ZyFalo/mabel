@@ -358,6 +358,30 @@ textarea {
       transform: scale(1);
     }
   }
+  /* Cambio entre modo chat y modo voz. Las dos pantallas son rutas
+     distintas, así que sin esto el salto es un corte seco: una
+     desaparece y la otra aparece ya montada. El fade con un punto de
+     escala las encadena — la sensación es que Mabel cambia de sitio, no
+     que la aplicación se recarga.
+
+     Deliberadamente corta (--dur-slow, 360 ms) y sin desplazamiento
+     lateral: una transición que se nota es una transición que estorba a
+     partir de la segunda vez. Vive bajo `no-preference`, así que quien
+     pide menos movimiento ve el cambio instantáneo. */
+  @keyframes modeEnter {
+    from {
+      opacity: 0;
+      transform: scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  .mode-enter {
+    animation: modeEnter var(--dur-slow) var(--ease-out) both;
+  }
+
   @keyframes streamingPulse {
     0%,
     100% {

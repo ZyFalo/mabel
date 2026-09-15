@@ -299,7 +299,8 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - `{"risk_detected": true, "severity": <int>}` — pre-filter guardrail flag (puede aparecer antes del primer token).
   - `{"token": "<string>"}` — fragmento de respuesta del LLM (uno por chunk del stream).
   - `{"error": "<string>"}` — error legible al usuario; el stream termina.
-  - `{"done": true, "message_id": "<uuid | null>", "latency_ms": <int>, "risk_detected": true (opcional)}` — evento final.
+  - `{"done": true, "message_id": "<uuid | null>", "latency_ms": <int>, "risk_detected": true (opcional), "topic_hint": "<string>" (opcional)}` — evento de cierre.
+    `topic_hint` aparece **solo en el primer intercambio** de una conversación y solo cuando Mabel consiguió titularla: es el nombre que el cliente debe aplicar a la cabecera y al historial sin recargar (ver `chat_service._maybe_title_session`). No llega si el estudiante tiene `save_history=false`, si la conversación ya tenía nombre, o si el modelo devolvió algo que no parece un título.
 - **Errores HTTP** (antes de iniciar el stream): 404, 403, 409 `"Sesion finalizada"`.
 - **Audit log**: ninguno directo; los `safety_events` con `event_type="risk_detected"` los crea `GuardrailsService`.
 - **Notas**:

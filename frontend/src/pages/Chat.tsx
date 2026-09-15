@@ -134,7 +134,9 @@ export default function Chat() {
   const voiceEnabled = acc?.voice_enabled !== false
   const voiceModeEnabled = voiceEnabled && acc?.voice_mode_enabled !== false
 
-  const { playTts, stopTts, isMuted, isSpeaking, toggleMute } = useTts()
+  const { playTts, stopTts, isMuted, isSpeaking, toggleMute, unmute } = useTts({
+    defaultMuted: !ttsEnabled,
+  })
   // Escritorio (≥ 768): header completo y panel del avatar; móvil: compacto.
   const isDesktop = useMediaQuery('(min-width: 768px)')
   const {
@@ -166,7 +168,7 @@ export default function Chat() {
 
       try {
         await sendMessage(id, text)
-        await playLastAssistantTtsIfEnabled(true)
+        await playLastAssistantTtsIfEnabled()
       } catch (error) {
         addToast({
           type: 'error',
@@ -199,12 +201,20 @@ export default function Chat() {
    * pendingMessage branch). Centralising this avoids the bug where the
    * landing-composer flow used to render Mabel's first reply silently.
    */
-  function playLastAssistantTtsIfEnabled(forceVoice = false): Promise<void> {
-    // Reglas: mensaje tipeado → solo si `tts_enabled`. Preguntado por voz
-    // (forceVoice) → responde por voz solo si el master `voice_enabled`
-    // está activo; con la voz apagada en Ajustes nunca se lee en alto.
-    const allowed = ttsEnabled || (forceVoice && voiceEnabled)
-    if (!allowed || isMuted) {
+  function playLastAssistantTtsIfEnabled(): Promise<void> {
+    // Una sola regla: manda el botón que el estudiante tiene delante.
+    //
+    // `voiceEnabled` es el interruptor general de Ajustes — apagado ahí,
+    // Mabel no habla nunca, ni dictándole. Por debajo de eso, quien decide
+    // es `isMuted`, que arranca en el valor de `tts_enabled` y cambia
+    // cuando se pulsa el botón del composer.
+    //
+    // Antes esta condición exigía `tts_enabled` para leer una respuesta
+    // escrita, mientras el botón se dibujaba con otra condición distinta:
+    // decía «Voz activa» y Mabel no abría la boca. El parámetro
+    // `forceVoice` que distinguía «preguntado por voz» desapareció con
+    // ella: dictar ya no necesita un permiso aparte del que da el botón.
+    if (!voiceEnabled || isMuted) {
       return Promise.resolve()
     }
 
@@ -269,7 +279,13 @@ export default function Chat() {
 
     const pendingMessage = routeState?.pendingMessage?.trim() || ''
 
-    const startedByVoice = routeState?.startedByVoice === true
+    // Llegó dictando desde el inicio: quien habla espera que le hablen, así
+    // que la voz se enciende sola. Se enciende de verdad —el botón del
+    // composer pasa a «Voz activa»— en lugar de saltarse la condición por
+    // dentro, que es como nació el defecto que esto reemplaza.
+    if (routeState?.startedByVoice === true) {
+      unmute()
+    }
     // Clear router state so a back/forward navigation doesn't replay the
     // message. Use `navigate(..., { replace: true, state: null })` instead
     // of `window.history.replaceState({}, '')` — the latter wipes React
@@ -304,6 +320,23 @@ export default function Chat() {
         return
       }
 
+      // Conversación ya cerrada: su sitio es `/session/:id/detail`, que
+      // la presenta como lo que es —algo terminado sobre lo que volver,
+      // con cuándo fue, cuánto duró y cómo estaba el estudiante al
+      // empezar— en lugar de un chat apagado con el composer inerte.
+      //
+      // Hasta el 2026-09-14 se llegaba a una pantalla o a la otra según
+      // por dónde se hubiera entrado: el historial lateral mandaba a
+      // `/detail` y quedarse en el chat dejaba aquí. Dos diseños de dos
+      // épocas para la misma conversación. Ahora hay un solo destino.
+      //
+      // Va antes de `loadMessages` a propósito: no tiene sentido traer
+      // el hilo para una pantalla que vamos a abandonar.
+      if (session?.ended_at) {
+        navigate(`/session/${id}/detail`, { replace: true })
+        return
+      }
+
       // From here on, side effects must run regardless of cancelled —
       // they update the global chatStore which is consumed by the live
       // (post-remount) mount of this same Chat route.
@@ -333,7 +366,7 @@ export default function Chat() {
           // typed/voice paths. Without this the landing-composer flow
           // rendered Mabel's first reply silently for users with audio
           // enabled.
-          await playLastAssistantTtsIfEnabled(startedByVoice)
+          await playLastAssistantTtsIfEnabled()
         } catch (err) {
           // code-review #7 (2026-05-23): NO silenciar el error del
           // primer mensaje — es el momento de mayor expectativa
@@ -636,7 +669,10 @@ export default function Chat() {
   const avatarALaVista = isDesktop && avatarVisible
 
   return (
+    // `mode-enter`: encadena la vuelta desde el modo voz con el mismo
+    // fade con que se entró. Ir y volver se sienten como un solo gesto.
     <div
+      className="mode-enter"
       style={{
         flex: 1,
         display: 'flex',
@@ -1190,7 +1226,13 @@ export default function Chat() {
                   isRecording={isRecording}
                   onMicToggle={voiceEnabled ? handleMicToggle : undefined}
                   isProcessingAudio={isProcessingAudio}
-                  ttsEnabled={ttsEnabled || voiceEnabled}
+                  // Mismo interruptor que gobierna la voz en
+                  // `playLastAssistantTtsIfEnabled`. Cuando estas dos
+                  // condiciones difieren aparece un botón que promete algo
+                  // que luego no ocurre: era el caso hasta 2026-09-14, con
+                  // el botón dibujado por `ttsEnabled || voiceEnabled` y la
+                  // voz exigiendo `ttsEnabled`.
+                  ttsEnabled={voiceEnabled}
                   isMuted={isMuted}
                   onMuteToggle={toggleMute}
                   avatarVisible={avatarVisible}

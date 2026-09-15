@@ -185,10 +185,33 @@ export const useChatStore = create<ChatState>((set) => ({
               if (data.risk_detected) {
                 updates.riskDetected = true
               }
+              // Nombre de la conversación, puesto por Mabel tras el primer
+              // intercambio. Viaja en el cierre del stream porque el backend
+              // lo genera justo antes de emitirlo: sin esto la cabecera
+              // seguiría diciendo «Conversación» y el historial lateral
+              // mostrando la hora, hasta que el estudiante recargara la
+              // página — comprobado en el navegador el 2026-09-14.
+              const nombreNuevo =
+                typeof data.topic_hint === 'string' && data.topic_hint ? data.topic_hint : null
+
               set((state) => ({
                 ...state,
                 messages: [...state.messages, assistantMsg],
                 ...updates,
+                // Se escribe en los dos sitios que muestran el nombre. Con
+                // uno solo, la misma conversación se llamaría de dos formas
+                // distintas en la misma pantalla: la cabecera lee de
+                // `currentSession` y el historial lateral de `sessions`.
+                ...(nombreNuevo
+                  ? {
+                      currentSession: state.currentSession
+                        ? { ...state.currentSession, topic_hint: nombreNuevo }
+                        : state.currentSession,
+                      sessions: state.sessions.map((s) =>
+                        s.id === sessionId ? { ...s, topic_hint: nombreNuevo } : s,
+                      ),
+                    }
+                  : {}),
               }))
             } else if (data.error) {
               set({ streamingText: '', isStreaming: false })

@@ -87,6 +87,11 @@ function AssistantAvatar() {
 interface SessionData {
   started_at: string
   ended_at: string | null
+  /** Nombre de la conversación, puesto por Mabel tras el primer
+   *  intercambio (`chat_service._maybe_title_session`). Nulo en las
+   *  sesiones anteriores al 2026-09-14 y en las de quien no guarda
+   *  historial: ahí manda la fecha, como siempre. */
+  topic_hint?: string | null
   // El check-in evolucionó (2026-05-23) de 4 a 7 campos opcionales.
   // Mantenemos tipo amplio para soportar sesiones legacy (solo mood/
   // sleep/focus/note) y nuevas (con energy/stress/loneliness/
@@ -191,7 +196,7 @@ export default function SessionDetail() {
           display: 'flex',
           alignItems: 'center',
           gap: 6,
-          fontSize: 12.5,
+          fontSize: 'var(--text-sm)',
           color: 'var(--ink-500)',
           marginBottom: 12,
         }}
@@ -205,7 +210,7 @@ export default function SessionDetail() {
             cursor: 'pointer',
             color: 'var(--ink-500)',
             padding: 0,
-            fontSize: 12.5,
+            fontSize: 'var(--text-sm)',
             fontFamily: 'var(--font-sans)',
             transition: 'color var(--dur-fast) var(--ease-out)',
           }}
@@ -220,33 +225,44 @@ export default function SessionDetail() {
         </span>
       </nav>
 
-      {/* Eyebrow + title */}
-      <header style={{ marginBottom: 22 }}>
+      {/* Encabezado. El título es el NOMBRE de la conversación, no la
+          etiqueta genérica «Detalle de la conversación»: quien vuelve a
+          leer una conversación sabe qué pantalla es: quiere saber cuál
+          de sus conversaciones es. Cuando no hay nombre —sesiones
+          anteriores al titulado, o de quien no guarda historial— cae a
+          la fecha, que es lo que el historial lateral muestra también.
+
+          En `--font-display` (Fraunces) porque es el título de la
+          página, la misma familia que el saludo del inicio y el nombre
+          de Mabel: la voz de la marca aparece donde hay una persona
+          detrás, no en la interfaz de trabajo. */}
+      <header style={{ marginBottom: 'var(--space-5)' }}>
         <p
           style={{
-            fontSize: 10.5,
+            fontSize: 'var(--text-xs)',
             fontWeight: 700,
             textTransform: 'uppercase',
-            letterSpacing: '0.18em',
+            letterSpacing: '0.16em',
             color: 'var(--mabel-700)',
             opacity: 0.85,
             margin: 0,
           }}
         >
-          Sesión finalizada
+          Conversación finalizada
         </p>
         <h1
           style={{
-            fontSize: 26,
-            fontWeight: 800,
+            fontFamily: 'var(--font-display)',
+            fontSize: 'var(--text-3xl)',
+            fontWeight: 600,
             color: 'var(--ink-900)',
-            marginTop: 6,
+            marginTop: 'var(--space-1)',
             marginBottom: 0,
-            letterSpacing: '-0.02em',
-            lineHeight: 1.15,
+            letterSpacing: '-0.01em',
+            lineHeight: 1.2,
           }}
         >
-          Detalle de la conversación
+          {session.topic_hint?.trim() || `Sesión del ${formatDateTime(session.started_at)}`}
         </h1>
       </header>
 
@@ -288,7 +304,7 @@ export default function SessionDetail() {
           style={{
             background: 'var(--mabel-50)',
             border: '1px solid var(--mabel-200)',
-            borderRadius: 14,
+            borderRadius: 'var(--r-lg)',
             padding: '14px 16px',
             marginBottom: 22,
           }}
@@ -300,7 +316,7 @@ export default function SessionDetail() {
               gap: 8,
               marginBottom: 10,
               color: 'var(--mabel-800)',
-              fontSize: 13,
+              fontSize: 'var(--text-sm)',
               fontWeight: 700,
             }}
           >
@@ -387,10 +403,10 @@ export default function SessionDetail() {
               style={{
                 marginTop: 10,
                 padding: '10px 12px',
-                background: '#fff',
+                background: 'var(--white)',
                 border: '1px solid var(--mabel-100)',
-                borderRadius: 10,
-                fontSize: 12.5,
+                borderRadius: 'var(--r-md)',
+                fontSize: 'var(--text-sm)',
                 color: 'var(--ink-700)',
                 lineHeight: 1.5,
                 whiteSpace: 'pre-wrap',
@@ -417,7 +433,7 @@ export default function SessionDetail() {
             style={{
               background: 'var(--mabel-50, #FDF2F2)',
               border: '1px solid var(--mabel-100, #F8E0DE)',
-              borderRadius: 14,
+              borderRadius: 'var(--r-lg)',
               overflow: 'hidden',
             }}
           >
@@ -432,7 +448,7 @@ export default function SessionDetail() {
           display: 'flex',
           alignItems: 'center',
           gap: 8,
-          fontSize: 11,
+          fontSize: 'var(--text-xs)',
           fontWeight: 700,
           textTransform: 'uppercase',
           letterSpacing: '0.16em',
@@ -449,13 +465,13 @@ export default function SessionDetail() {
       ) : messages.length === 0 ? (
         <div
           style={{
-            background: '#fff',
+            background: 'var(--white)',
             border: '1px dashed var(--ink-200)',
-            borderRadius: 14,
+            borderRadius: 'var(--r-lg)',
             padding: '28px 24px',
             textAlign: 'center',
             color: 'var(--ink-500)',
-            fontSize: 13,
+            fontSize: 'var(--text-sm)',
             marginBottom: 24,
           }}
         >
@@ -485,10 +501,10 @@ export default function SessionDetail() {
                     <div
                       style={{
                         background: 'var(--mabel-600)',
-                        color: '#fff',
+                        color: 'var(--white)',
                         borderRadius: '18px 18px 4px 18px',
                         padding: '10px 14px',
-                        fontSize: 14,
+                        fontSize: 'var(--text-base)',
                         lineHeight: 1.5,
                         whiteSpace: 'pre-wrap',
                         wordBreak: 'break-word',
@@ -498,7 +514,7 @@ export default function SessionDetail() {
                     </div>
                     <div
                       style={{
-                        fontSize: 11,
+                        fontSize: 'var(--text-xs)',
                         color: 'var(--ink-400)',
                         marginTop: 4,
                         textAlign: 'right',
@@ -524,11 +540,11 @@ export default function SessionDetail() {
                 <div style={{ maxWidth: '78%' }}>
                   <div
                     style={{
-                      background: '#fff',
+                      background: 'var(--white)',
                       border: '1px solid var(--ink-200)',
                       borderRadius: '4px 18px 18px 18px',
                       padding: '10px 14px',
-                      fontSize: 14,
+                      fontSize: 'var(--text-base)',
                       lineHeight: 1.55,
                       color: 'var(--ink-900)',
                     }}
@@ -537,7 +553,7 @@ export default function SessionDetail() {
                   </div>
                   <div
                     style={{
-                      fontSize: 11,
+                      fontSize: 'var(--text-xs)',
                       color: 'var(--ink-400)',
                       marginTop: 4,
                     }}
@@ -569,11 +585,11 @@ export default function SessionDetail() {
             alignItems: 'center',
             gap: 6,
             padding: '9px 14px',
-            background: '#fff',
+            background: 'var(--white)',
             color: 'var(--ink-700)',
             border: '1px solid var(--ink-200)',
-            borderRadius: 10,
-            fontSize: 13,
+            borderRadius: 'var(--r-md)',
+            fontSize: 'var(--text-sm)',
             fontWeight: 600,
             cursor: 'pointer',
             fontFamily: 'var(--font-sans)',
@@ -584,7 +600,7 @@ export default function SessionDetail() {
             e.currentTarget.style.borderColor = 'var(--ink-300)'
           }}
           onMouseLeave={(e) => {
-            e.currentTarget.style.background = '#fff'
+            e.currentTarget.style.background = 'var(--white)'
             e.currentTarget.style.borderColor = 'var(--ink-200)'
           }}
         >
@@ -604,8 +620,8 @@ export default function SessionDetail() {
             background: 'transparent',
             color: 'var(--danger-700, #B91C1C)',
             border: '1px solid var(--danger-200, #FECACA)',
-            borderRadius: 10,
-            fontSize: 13,
+            borderRadius: 'var(--r-md)',
+            fontSize: 'var(--text-sm)',
             fontWeight: 500,
             cursor: 'pointer',
             fontFamily: 'var(--font-sans)',
@@ -626,7 +642,9 @@ export default function SessionDetail() {
 
       <ConfirmDeleteSessionModal
         open={deleteOpen}
-        sessionTitle={`Sesión del ${formatDateTime(session.started_at)}`}
+        sessionTitle={
+          session.topic_hint?.trim() || `Sesión del ${formatDateTime(session.started_at)}`
+        }
         onCancel={() => {
           if (!deleteSubmitting) setDeleteOpen(false)
         }}
@@ -649,9 +667,9 @@ function MetaCard({
   return (
     <div
       style={{
-        background: '#fff',
+        background: 'var(--white)',
         border: '1px solid var(--ink-200)',
-        borderRadius: 12,
+        borderRadius: 'var(--r-md)',
         padding: '12px 14px',
       }}
     >
@@ -661,7 +679,7 @@ function MetaCard({
           alignItems: 'center',
           gap: 6,
           color: 'var(--ink-500)',
-          fontSize: 11,
+          fontSize: 'var(--text-xs)',
           fontWeight: 600,
           textTransform: 'uppercase',
           letterSpacing: '0.06em',
@@ -673,7 +691,7 @@ function MetaCard({
       </div>
       <p
         style={{
-          fontSize: 13.5,
+          fontSize: 'var(--text-base)',
           fontWeight: 600,
           color: 'var(--ink-900)',
           margin: 0,
@@ -698,9 +716,9 @@ function CheckinChip({
   return (
     <div
       style={{
-        background: '#fff',
+        background: 'var(--white)',
         border: '1px solid var(--mabel-100)',
-        borderRadius: 10,
+        borderRadius: 'var(--r-md)',
         padding: '8px 12px',
         display: 'flex',
         flexDirection: 'column',
@@ -712,7 +730,7 @@ function CheckinChip({
           display: 'flex',
           alignItems: 'center',
           gap: 6,
-          fontSize: 11,
+          fontSize: 'var(--text-xs)',
           fontWeight: 600,
           color: 'var(--ink-500)',
           textTransform: 'uppercase',
@@ -724,7 +742,7 @@ function CheckinChip({
       </div>
       <p
         style={{
-          fontSize: 13.5,
+          fontSize: 'var(--text-base)',
           fontWeight: 700,
           color: 'var(--mabel-800)',
           margin: 0,

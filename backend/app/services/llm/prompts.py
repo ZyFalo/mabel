@@ -195,3 +195,81 @@ def build_system_prompt(checkin_payload: dict | None = None) -> str:
     # (se inyecta en el user turn). Suprimimos el unused-arg.
     _ = checkin_payload
     return MABEL_GEMMA4_SYSTEM_PROMPT
+
+
+# ─────────────────────────────────────────────────────────────────────
+# Titulado de conversaciones
+# ─────────────────────────────────────────────────────────────────────
+#
+# Prompt aparte, y deliberadamente NO el de Mabel. Titular no es
+# conversar: aquí no queremos escucha activa ni validación emocional,
+# queremos una etiqueta.
+#
+# El aviso que esto merece: `MABEL_GEMMA4_SYSTEM_PROMPT` le ordena a
+# Mabel NO hacer resúmenes («Tampoco resuelves tareas académicas,
+# código, traducciones, resúmenes...»), y el fine-tune está entrenado a
+# ese prompt exacto. Con Mabel-Gemma4 al otro lado, esta petición puede
+# devolver una respuesta empática en vez de un título. Por eso quien
+# llame DEBE validar lo que vuelve (`looks_like_title`) y descartarlo
+# sin ruido si no parece un título: la conversación se queda con su
+# fecha, que es como se llamaba antes de todo esto.
+SESSION_TITLE_SYSTEM_PROMPT = (
+    "Etiqueta conversaciones. Devuelve UN título de 2 a 5 palabras que "
+    "nombre el tema del que habla la persona. Español neutro, sin "
+    "comillas, sin punto final, sin emojis, sin la palabra "
+    "'conversación'. No saludes, no expliques, no hagas preguntas, no "
+    "des consejos: responde solo con el título."
+)
+
+
+def looks_like_title(raw: str) -> str | None:
+    """Convierte la respuesta del modelo en un título, o devuelve None.
+
+    Existe porque el modelo al otro lado puede ser el fine-tune, que
+    está entrenado para negarse a resumir y respondería con una frase
+    empática. Antes que guardar «Entiendo que te sientas así, cuéntame
+    más» como nombre de una conversación, preferimos no titularla.
+
+    Rechaza, en este orden: lo vacío, lo largo (un título no tiene 9
+    palabras), las preguntas, y lo que habla en primera persona — que es
+    la firma de Mabel respondiendo como Mabel en lugar de etiquetar.
+    """
+    if not raw:
+        return None
+
+    limpio = raw.strip().strip('"').strip("'").strip()
+    # Una respuesta de varias líneas es una explicación, no un título.
+    limpio = limpio.split("\n")[0].strip()
+    limpio = limpio.rstrip(".").strip()
+
+    if not limpio or len(limpio) > 60:
+        return None
+    palabras = limpio.split()
+    if not 1 <= len(palabras) <= 8:
+        return None
+    if "?" in limpio or "¿" in limpio:
+        return None
+
+    bajo = limpio.lower()
+    # Marcas de que el modelo está conversando, no etiquetando.
+    delatores = (
+        "hola",
+        "entiendo",
+        "lamento",
+        "siento mucho",
+        "gracias por",
+        "cuéntame",
+        "cuentame",
+        "estoy aquí",
+        "estoy aqui",
+        "soy mabel",
+        "título",
+        "titulo",
+    )
+    if any(d in bajo for d in delatores):
+        return None
+    # Primera persona: Mabel hablando de sí misma.
+    if bajo.startswith(("me ", "te ", "yo ", "mi ", "aquí ", "aqui ")):
+        return None
+
+    return limpio

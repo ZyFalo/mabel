@@ -55,7 +55,7 @@ interface StudentSidebarV3Props {
 
 Estructura: brand row (UmbAvatar 32 + "Mabel · UMB · Bienestar"), CTA "Nueva sesion", `SidebarItem` (Buscar, Conversaciones), lista de sesiones agrupada por `groupByDate` (Hoy, Ayer, Esta semana, Hace 30 dias, Anteriores), profile pill con `UserMenu` flotante hacia arriba, y un toggle flotante circular `right: -12px`.
 
-`SessionRow` (componente local): renderiza cada sesión con título derivado de `topic_hint || \`Sesión {hora}\``, menú 3-puntos con dos acciones aprobadas por el agente ético — **"Quitar de mi barra lateral"** (`PATCH /sessions/:id/hide`, soft hide) y **"Eliminar definitivamente"** (lanza `ConfirmDeleteSessionModal`).
+`SessionRow` (componente local): renderiza cada sesión con título derivado de `topic_hint || \`Sesión {hora}\`` — desde 2026-09-14 `topic_hint` lo escribe Mabel tras el primer intercambio (`chat_service._maybe_title_session`), así que la mayoría de conversaciones nuevas muestran su tema en lugar de la hora; las anteriores a esa fecha y las de quien tiene `save_history=false` siguen con la hora, que es el comportamiento correcto, menú 3-puntos con dos acciones aprobadas por el agente ético — **"Quitar de mi barra lateral"** (`PATCH /sessions/:id/hide`, soft hide) y **"Eliminar definitivamente"** (lanza `ConfirmDeleteSessionModal`).
 
 Consume `useChatStore` (`sessions`, `loadSessions`, `isLoadingSessions`, `saveHistoryEnabled`), `usePreferencesStore`, `useAuthStore`, `useToastStore`. Carga sesiones al mount.
 
