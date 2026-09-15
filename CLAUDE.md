@@ -62,7 +62,7 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 - **repositories/** — Data access layer.
 - **models/** — SQLAlchemy ORM models (15 tables — see `docs/DB_SCHEMA.md`).
 - **schemas/** — Pydantic DTOs.
-- **middleware/auth.py** — JWT auth + consent + disabled-user check. Guards: `require_admin` (default for `/admin/*`) and `require_admin_or_reviewer` (three endpoints only — see Roles below).
+- **middleware/auth.py** — JWT auth + consent + disabled-user check. Guards: `require_admin` (default for `/admin/*`) and `require_admin_or_reviewer` (**four routes**: `GET /admin/users/{id}`, `GET /admin/safety-events`, `GET /admin/safety-events/pending-count`, `PATCH /admin/safety-events/{id}` — see Roles below).
 - **core/config.py** — Pydantic Settings. `JWT_SECRET` is optional (default `""`) so cron service can import settings without crashing; web service validates it in its lifespan.
 - **core/database.py** — async SQLAlchemy engine + session factory.
 
