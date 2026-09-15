@@ -1,7 +1,7 @@
 import hashlib
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt
@@ -17,7 +17,6 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.services.audit_service import audit_log_action
-
 
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 24
@@ -45,9 +44,9 @@ class AuthService:
     @staticmethod
     def create_jwt(user_id: uuid.UUID, role: str, remember_me: bool = False) -> str:
         if remember_me:
-            expires = datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRY_REMEMBER_DAYS)
+            expires = datetime.now(UTC) + timedelta(days=JWT_EXPIRY_REMEMBER_DAYS)
         else:
-            expires = datetime.now(timezone.utc) + timedelta(hours=JWT_EXPIRY_HOURS)
+            expires = datetime.now(UTC) + timedelta(hours=JWT_EXPIRY_HOURS)
 
         payload = {
             "sub": str(user_id),
@@ -146,7 +145,7 @@ class AuthService:
 
         raw_token = os.urandom(32).hex()
         token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
-        expires_at = datetime.now(timezone.utc) + timedelta(hours=1)
+        expires_at = datetime.now(UTC) + timedelta(hours=1)
 
         await self.password_reset_repo.create(
             user_id=user.id, token_hash=token_hash, expires_at=expires_at
@@ -177,7 +176,7 @@ class AuthService:
         if not record:
             return TokenValidationResponse(valid=False, reason="invalid")
 
-        if record.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+        if record.expires_at.replace(tzinfo=UTC) < datetime.now(UTC):
             return TokenValidationResponse(valid=False, reason="expired")
 
         return TokenValidationResponse(valid=True)
@@ -194,7 +193,7 @@ class AuthService:
         if not record:
             raise ValueError("INVALID_TOKEN")
 
-        if record.expires_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+        if record.expires_at.replace(tzinfo=UTC) < datetime.now(UTC):
             raise ValueError("EXPIRED_TOKEN")
 
         hashed = self.hash_password(request.new_password)

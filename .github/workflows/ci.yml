@@ -1,0 +1,117 @@
+name: CI
+
+# Qué se verifica en cada cambio, para que dejar de depender de que
+# alguien se acuerde de ejecutarlo. Hasta 2026-09-15 el proyecto no tenía
+# ninguna comprobación automática: lo único que impedía una regresión era
+# que una persona mirara.
+on:
+  push:
+    branches: [master, 'release/**', 'feat/**']
+  pull_request:
+    branches: [master, 'release/**']
+  workflow_dispatch:
+
+# Un empujón nuevo sobre la misma rama cancela la ejecución anterior: no
+# tiene sentido gastar minutos validando un commit que ya quedó atrás.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 es la que corre en producción (ver el Dockerfile); 3.14 es
+        # la que tiene el equipo en local. Se prueban las dos porque una
+        # incompatibilidad que solo aparezca en una de ellas es
+        # exactamente la que nadie vería hasta el despliegue.
+        python: ['3.11', '3.14']
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Ruff (linter)
+        # Solo `app/` y `tests/`: `alembic/` y `scripts/` arrastran avisos
+        # previos a la adopción de ruff y bloquearlos aquí impediría
+        # integrar cualquier cosa hasta limpiarlos. Queda anotado como
+        # deuda, no como excusa permanente.
+        run: ruff check app tests
+
+      - name: Pruebas
+        run: python -m pytest tests/ -v --tb=short
+
+      - name: La aplicación arranca
+        # Comprueba que el árbol de importaciones está sano. Un error aquí
+        # significa un contenedor que muere al arrancar, que es la forma
+        # más cara de enterarse.
+        env:
+          JWT_SECRET: solo-para-ci-no-es-un-secreto-real
+          DATABASE_URL: postgresql+asyncpg://ci@localhost:5432/ci
+        run: python -c "from app.main import app; print(f'{len(app.routes)} rutas registradas')"
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Node 20, la misma del Dockerfile. Probar con otra sería
+          # validar algo que no es lo que se despliega.
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        # `npm ci` y no `npm install`: falla si el lock no concuerda con
+        # el package.json, que es justo el fallo que rompería el build de
+        # la imagen. Mejor enterarse aquí.
+        run: npm ci
+
+      - name: ESLint
+        run: npx eslint .
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: Pruebas
+        run: npm test
+
+      - name: Build de producción
+        run: npm run build
+
+  documentacion:
+    name: Documentación
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verificar referencias de docs/
+        # No bloquea: el verificador arrastra falsos positivos conocidos
+        # —rutas relativas que no resuelve, identificadores de revisión de
+        # Alembic que confunde con hashes de git, y citas deliberadas de
+        # archivos ya retirados—. Sirve como aviso, y por eso se ejecuta.
+        continue-on-error: true
+        run: python scripts/verify_docs.py

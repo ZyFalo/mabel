@@ -1,6 +1,5 @@
 from app.core.config import settings  # noqa: F401 — usado por callers que importan vía este módulo
 
-
 # ─────────────────────────────────────────────────────────────────────
 # System prompt unificado para Mabel
 # ─────────────────────────────────────────────────────────────────────
