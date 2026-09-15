@@ -255,6 +255,27 @@ class ChatService:
         await self.session_repo.db.commit()
         return session
 
+    async def validate_send(self, session_id: uuid.UUID, user_id: uuid.UUID):
+        """Comprueba que se puede escribir en esta sesión, y devuelve la sesión.
+
+        Existe porque `send_message` es un generador asíncrono: llamarlo no
+        ejecuta ni una línea de su cuerpo, solo construye el objeto. Sus
+        `raise ValueError(...)` salían entonces en el primer `__anext__()`,
+        ya dentro del `StreamingResponse`, cuando el 200 y las cabeceras
+        estaban enviados y el status ya no se podía corregir: el estudiante
+        recibía un stream mudo en vez de un 409/404/403.
+
+        El router llama a esto con `await` ANTES de construir la respuesta,
+        que es el único momento en que el código de estado todavía se puede
+        elegir. Las excepciones son las mismas de siempre (`SESSION_NOT_FOUND`,
+        `ACCESS_DENIED`, `SESSION_ENDED`) para que el mapeo del router no
+        cambie.
+        """
+        session = await self.get_session(session_id, user_id)
+        if session.ended_at is not None:
+            raise ValueError("SESSION_ENDED")
+        return session
+
     async def send_message(
         self,
         session_id: uuid.UUID,
@@ -262,9 +283,11 @@ class ChatService:
         content: str,
         voice_mode: bool = False,
     ) -> AsyncGenerator[str, None]:
-        session = await self.get_session(session_id, user_id)
-        if session.ended_at is not None:
-            raise ValueError("SESSION_ENDED")
+        # Se repite aquí a propósito, aunque el router ya haya llamado a
+        # `validate_send`: el servicio no puede dar por hecho que quien lo
+        # consume validó antes. Cuesta un SELECT por sesión por mensaje,
+        # insignificante al lado de los segundos que tarda el modelo.
+        session = await self.validate_send(session_id, user_id)
 
         prefs = await self.preference_repo.get_by_user_id(user_id)
         save_history = prefs.save_history if prefs else False
