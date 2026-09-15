@@ -109,8 +109,12 @@ export default function StudentLayout() {
     setSidebarOpen(false)
   }, [])
 
-  // Cmd+B / Ctrl+B toggles the sidebar.
-  useKeyboardShortcuts({ 'cmd+b': toggleSidebar })
+  // Cmd+B / Ctrl+B despliega el panel lateral.
+  //
+  // Cmd+, abre Ajustes. El menú de cuenta lleva anunciando ese atajo desde
+  // que existe —«Ajustes ⌘,»— pero nadie lo había enganchado: la tecla no
+  // hacía nada. Una pista de atajo que no funciona es peor que no ponerla.
+  useKeyboardShortcuts({ 'cmd+b': toggleSidebar, 'cmd+,': () => openSettings() })
 
   // Lazy-create — match ChatGPT/Claude/Gemini behavior: clicking "Nueva
   // sesión" does NOT create a session on the backend. It just sends the user

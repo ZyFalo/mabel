@@ -806,14 +806,13 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Botón X cerrar (header) | botón | `handleClose()` | siempre |
 | Nav sidebar — `SettingsNavItem` por tab (Privacidad / Voz / Cuenta / Mis datos) | botón | `setActiveTab(id)` | siempre |
 | **Tab Privacidad**: Toggle "Guardar historial" | toggle | si ON→OFF abre `ConfirmHideHistoryModal`; OFF→ON `POST /users/me/history/toggle-on` + re-hidrata store | tab activa |
-| **Tab Privacidad**: Toggle "Check-in emocional al inicio" | toggle | `setCheckinEnabled` | tab activa |
-| **Tab Privacidad**: `SaveBar` "Guardar" | botón | `savePrivacy` → `PUT /preferences { checkin_enabled }` | tab activa |
-| **Tab Voz**: Toggle "Voz de Mabel" (master) | toggle | `setVoiceEnabled` | tab activa |
+| **Tab Privacidad**: Toggle "Check-in emocional al inicio" | toggle | `cambiarCheckin` → guarda solo: `persistirPrivacidad` → `PUT /preferences { checkin_enabled }` | tab activa |
+| **Tab Voz**: Toggle "Voz de Mabel" (master) | toggle | `cambiarVozMaestro` → guarda solo, coercido | tab activa |
 | **Tab Voz**: "Probar voz" | botón | `previewVoice` → `speechSynthesis.speak(...)` con la voz seleccionada | `voiceEnabled` |
-| **Tab Voz**: Toggle "Modo voz 2D" | toggle | `setVoiceModeEnabled` (gated) | tab activa |
-| **Tab Voz**: Toggle "Mabel lee sus respuestas en chat texto" | toggle | `setTtsEnabled` (gated) | tab activa |
-| **Tab Voz**: Toggle "Resaltar palabras mientras Mabel habla" | toggle | `setSubtitles` (gated) | tab activa |
-| **Tab Voz**: `SaveBar` "Guardar" | botón | `saveVoice` → `PUT /preferences {tts_voice, preferred_chat_mode, accessibility}` con coerción si voice off | tab activa |
+| **Tab Voz**: Toggle "Modo voz 2D" | toggle | `cambiarModoVoz` → guarda solo (gated) | tab activa |
+| **Tab Voz**: Toggle "Mabel lee sus respuestas en chat texto" | toggle | `cambiarLecturaEnChat` → guarda solo (gated) | tab activa |
+| **Tab Voz**: Toggle "Resaltar palabras mientras Mabel habla" | toggle | `cambiarSubtitulos` → guarda solo (gated) | tab activa |
+| **Tab Voz**: (sin botón de guardar) | — | `persistirVoz` → `PUT /preferences {tts_voice, preferred_chat_mode, accessibility}`, **siempre coercido por el maestro** | tab activa |
 | **Tab Cuenta**: "Cambiar contrasena" | botón | abre `ChangePasswordModal` (#42) | tab activa |
 | **Tab Cuenta**: campo Email (read-only) | display | — | tab activa |
 | **Tab Cuenta**: "Eliminar cuenta" (danger zone) | botón | abre `DeleteAccountModal` (#16) | tab activa |

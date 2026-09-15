@@ -301,12 +301,14 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - `{"error": "<string>"}` — error legible al usuario; el stream termina.
   - `{"done": true, "message_id": "<uuid | null>", "latency_ms": <int>, "risk_detected": true (opcional), "topic_hint": "<string>" (opcional)}` — evento de cierre.
     `topic_hint` aparece **solo en el primer intercambio** de una conversación y solo cuando Mabel consiguió titularla: es el nombre que el cliente debe aplicar a la cabecera y al historial sin recargar (ver `chat_service._maybe_title_session`). No llega si el estudiante tiene `save_history=false`, si la conversación ya tenía nombre, o si el modelo devolvió algo que no parece un título.
-- **Errores HTTP** (antes de iniciar el stream): 404, 403, 409 `"Sesion finalizada"`.
+- **Errores HTTP** (antes de iniciar el stream): 404 `"Sesion no encontrada"`, 403 `"Acceso denegado"`, 409 `"Sesion finalizada"`.
+  Hasta el 2026-09-15 estos tres códigos estaban documentados pero **no se emitían**: el endpoint devolvía 200 con un stream vacío, sin una sola línea `data:`. `ChatService.send_message` es un generador asíncrono, así que llamarlo no ejecutaba su cuerpo y sus `ValueError` salían en el primer `__anext__()`, ya dentro del `StreamingResponse`, con el 200 y las cabeceras enviados. El router llama ahora a `ChatService.validate_send()` con `await` antes de construir la respuesta. Detectado probando producción (`tests/test_send_message_status.py`).
 - **Audit log**: ninguno directo; los `safety_events` con `event_type="risk_detected"` los crea `GuardrailsService`.
 - **Notas**:
   - Sin reconnect formal; si el cliente se desconecta a mitad del stream, la mutación del DB (`messages.create` para user + assistant) ya quedó comiteada si `save_history=true`.
   - `voice_mode=true` activa system-prompt extra para respuestas TTS-friendly (sin markdown ni emojis), excepto cuando el modelo activo es `mabel-gemma4` (ya entrenado así).
-- **Implementación**: `session_router.py:154` → `ChatService.send_message()` (chat_service.py:248)
+- **Implementación**: `session_router.py:190` → `ChatService.validate_send()` (validación, con el status aún elegible) → `ChatService.send_message()` (chat_service.py:279).
+  El generador SSE captura además cualquier `ValueError` que se le escape y emite `data: {"error": "..."}` en vez de cerrar la conexión en silencio — la ventana en que una sesión se cierra desde otra pestaña entre la validación y el primer token.
 
 #### GET /sessions/{session_id}/messages
 - **Auth**: JWT + consent OK

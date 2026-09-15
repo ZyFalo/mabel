@@ -1,4 +1,5 @@
 import asyncio
+import json
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -35,6 +36,26 @@ router = APIRouter(prefix="/sessions", tags=["sessions"])
 # bastante espaciado para no ensuciar el stream durante la generación normal:
 # mientras llegan tokens este temporizador no llega a vencer.
 SSE_KEEPALIVE_SECONDS = 15
+
+
+def _evento_error(e: ValueError) -> str:
+    """Traduce un `ValueError` del servicio al evento de error del stream.
+
+    Mismo contrato que ya emite `ChatService.send_message` cuando falla el
+    modelo, y el único que `chatStore.ts` sabe leer: `{"error": "..."}`.
+    Los textos coinciden con los `detail` de las HTTPException de arriba
+    para que el estudiante lea lo mismo venga por donde venga el fallo.
+    """
+    msg = str(e)
+    if "NOT_FOUND" in msg:
+        texto = "Sesion no encontrada"
+    elif "ACCESS_DENIED" in msg:
+        texto = "Acceso denegado"
+    elif "SESSION_ENDED" in msg:
+        texto = "Sesion finalizada"
+    else:
+        texto = "No pude enviar tu mensaje. Intenta de nuevo o avisa al administrador si persiste."
+    return json.dumps({"error": texto}, ensure_ascii=False)
 
 
 async def _get_chat_service(db=Depends(get_db)) -> ChatService:
@@ -169,6 +190,15 @@ async def send_message(
     service: ChatService = Depends(_get_chat_service),
 ):
     try:
+        # Validar ANTES de construir la StreamingResponse.
+        #
+        # `send_message` es un generador asíncrono: llamarlo no ejecuta nada
+        # de su cuerpo. Sus `ValueError` salían en el primer `__anext__()`,
+        # ya dentro del stream, con el 200 y las cabeceras enviados — y el
+        # estudiante veía una conexión que se cerraba sin una sola línea
+        # `data:`. Esta llamada con `await` sí ejecuta la comprobación
+        # mientras el código de estado todavía se puede elegir.
+        await service.validate_send(session_id, current_user.id)
         stream = service.send_message(
             session_id,
             current_user.id,
@@ -224,6 +254,16 @@ async def send_message(
                 try:
                     chunk = pending.result()
                 except StopAsyncIteration:
+                    break
+                except ValueError as e:
+                    # Red de seguridad. Con la validación de arriba no
+                    # debería llegar nada aquí, pero si llegara —una sesión
+                    # que se cierra entre la comprobación y el primer
+                    # token— el status ya está enviado y no hay forma de
+                    # corregirlo. Lo que NO puede pasar es que la conexión
+                    # se cierre en silencio otra vez: se emite el evento de
+                    # error que `chatStore` ya sabe leer (`data.error`).
+                    yield f"data: {_evento_error(e)}\n\n"
                     break
                 finally:
                     pending = None

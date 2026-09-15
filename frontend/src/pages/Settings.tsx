@@ -4,6 +4,7 @@ import { usePreferencesStore } from '../stores/preferencesStore'
 import { useAuthStore } from '../stores/authStore'
 import { useToastStore } from '../stores/toastStore'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
+import { useAutoguardado } from '../hooks/useAutoguardado'
 import apiClient from '../api/client'
 import { formatApiError } from '../utils/apiError'
 import Input from '../components/settings/primitives/Input'
@@ -38,6 +39,19 @@ interface SectionDef {
   icon: ReactNode
   title: string
   subtitle: string
+}
+
+/** Lo que Privacidad guarda sola. `save_history` no está aquí a propósito. */
+interface ParchePrivacidad {
+  checkinEnabled: boolean
+}
+
+/** Lo que Voz guarda solo. Se persiste coercido por el maestro. */
+interface ParcheVoz {
+  voiceEnabled: boolean
+  voiceModeEnabled: boolean
+  ttsEnabled: boolean
+  subtitles: boolean
 }
 
 const SECTIONS: SectionDef[] = [
@@ -109,6 +123,7 @@ export default function Settings({
 }: SettingsProps) {
   const preferences = usePreferencesStore((s) => s.preferences)
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences)
+  const loadPreferences = usePreferencesStore((s) => s.loadPreferences)
   const user = useAuthStore((s) => s.user)
   const addToast = useToastStore((s) => s.addToast)
 
@@ -162,9 +177,68 @@ export default function Settings({
   const [hideHistorySubmitting, setHideHistorySubmitting] = useState(false)
   const loadSessions = useChatStore((s) => s.loadSessions)
 
+  // ── Guardado automático ────────────────────────────────────────────────
+  // Privacidad y Voz ya no tienen botón: se guardan al tocarlos. El motivo
+  // es lo que pasaba sin él — se cambiaba un interruptor, se cerraba el
+  // panel, y el cambio no estaba guardado; quien lo vivía concluía que la
+  // opción no servía y no volvía a intentarlo.
+  //
+  // Toda la mecánica delicada (valores obsoletos, carreras entre
+  // peticiones, avisos apilados, cambios perdidos al cerrar) vive en
+  // `useAutoguardado`. Aquí solo se dice QUÉ se persiste y qué avisar.
+  //
+  // Si falla, no se revierte a mano: se vuelve a pedir la verdad al
+  // servidor y el efecto de hidratación de abajo devuelve los
+  // interruptores a su sitio. Un camino en vez de dos.
+  const alFallarGuardado = () => {
+    addToast({
+      type: 'error',
+      message: 'No pudimos guardar el cambio. Revisa tu conexión.',
+    })
+    void loadPreferences()
+  }
+
+  const autoPrivacidad = useAutoguardado<ParchePrivacidad>({
+    persistir: persistirPrivacidad,
+    alGuardar: () => addToast({ type: 'success', message: 'Preferencias guardadas' }),
+    alFallar: alFallarGuardado,
+  })
+  const autoVoz = useAutoguardado<ParcheVoz>({
+    persistir: persistirVoz,
+    alGuardar: () => addToast({ type: 'success', message: 'Preferencias guardadas' }),
+    alFallar: alFallarGuardado,
+  })
+
+  // Mientras algo espera o viaja, la hidratación de abajo se queda quieta:
+  // la respuesta de un guardado no trae los interruptores que se tocaron
+  // después de enviarlo, y re-hidratar con ella los devolvería un instante
+  // a su valor anterior, a la vista del estudiante.
+  const guardadoEnCurso = autoPrivacidad.estado !== 'quieto' || autoVoz.estado !== 'quieto'
+
+  function cambiarCheckin(v: boolean) {
+    setCheckinEnabled(v)
+    autoPrivacidad.programar({ checkinEnabled: v })
+  }
+  function cambiarVozMaestro(v: boolean) {
+    setVoiceEnabled(v)
+    autoVoz.programar({ voiceEnabled: v })
+  }
+  function cambiarModoVoz(v: boolean) {
+    setVoiceModeEnabled(v)
+    autoVoz.programar({ voiceModeEnabled: v })
+  }
+  function cambiarLecturaEnChat(v: boolean) {
+    setTtsEnabled(v)
+    autoVoz.programar({ ttsEnabled: v })
+  }
+  function cambiarSubtitulos(v: boolean) {
+    setSubtitles(v)
+    autoVoz.programar({ subtitles: v })
+  }
+
   // Hydrate from preferences
   useEffect(() => {
-    if (preferences) {
+    if (preferences && !guardadoEnCurso) {
       setSaveHistory(preferences.save_history)
       setCheckinEnabled(preferences.checkin_enabled)
       const acc = preferences.accessibility as Record<string, unknown> | null
@@ -181,7 +255,7 @@ export default function Settings({
       setVoiceModeEnabled(acc?.voice_mode_enabled !== false)
       setChatMode(preferences.preferred_chat_mode)
     }
-  }, [preferences])
+  }, [preferences, guardadoEnCurso])
 
   // Load consent scope (for RevokeConsentModal). Lazy: only fires the
   // first time the user actually opens Settings, not on every authenticated
@@ -215,8 +289,14 @@ export default function Settings({
     }
   }, [open])
 
-  // Close handler — delegates to parent.
-  const handleClose = onClose
+  // Cerrar Ajustes envía primero lo que estuviera esperando: entre tocar
+  // un interruptor y que venza la espera del guardado caben de sobra un
+  // clic en la X y una tecla Esc.
+  const handleClose = () => {
+    autoPrivacidad.vaciar()
+    autoVoz.vaciar()
+    onClose()
+  }
 
   // Click en el backdrop. Solo dispara si el click fue DIRECTO sobre el
   // backdrop (no bubbleado desde submodales/contenido). Sin esta guard,
@@ -239,21 +319,16 @@ export default function Settings({
   // Save handlers (PRESERVED EXACTLY from previous implementation)
   // -------------------------------------------------------------------------
 
-  async function savePrivacy() {
-    // NOTA (2026-05-23): `save_history` ya NO se persiste desde este
-    // SaveBar. El toggle del historial vive en su propio flow
-    // atomico (modal con CONFIRMAR + POST /users/me/history/toggle-
-    // off|on en data_control_router.py) que ramifica por scope de
-    // consentimiento. Aqui solo persistimos `checkin_enabled`, que
-    // sigue siendo un toggle sin efectos secundarios sobre data.
-    try {
-      await updatePreferences({
-        checkin_enabled: checkinEnabled,
-      })
-      addToast({ type: 'success', message: 'Cambios guardados' })
-    } catch {
-      addToast({ type: 'error', message: 'Error al guardar' })
-    }
+  // NOTA (2026-05-23): `save_history` NO se persiste por aquí. El
+  // interruptor del historial tiene su propio recorrido atómico (modal
+  // con CONFIRMAR + POST /users/me/history/toggle-off|on en
+  // data_control_router.py) que ramifica según el alcance del
+  // consentimiento, y sigue siendo así a propósito: apagarlo puede
+  // borrar conversaciones, y eso se pregunta antes de hacerlo. Aquí solo
+  // va `checkin_enabled`, que no arrastra datos consigo.
+  async function persistirPrivacidad(parche: Partial<ParchePrivacidad>) {
+    const v = { checkinEnabled, ...parche }
+    await updatePreferences({ checkin_enabled: v.checkinEnabled })
   }
 
   /**
@@ -403,32 +478,30 @@ export default function Settings({
     window.speechSynthesis.speak(utterance)
   }
 
-  async function saveVoice() {
-    try {
-      // COERCION CRITICA: si el master voice_enabled esta OFF, todos los
-      // sub-flags (voice_mode_enabled, tts_enabled, subtitles) deben
-      // ir a false en el payload. Sin esta coerción se persistia un
-      // estado inconsistente que Chat.tsx leia con `acc?.tts_enabled
-      // === true` y reproducia TTS sin permiso del usuario — la misma
-      // regresion que el opt-in fix buscaba evitar. Audit 2026-05-23.
-      const effectiveVoiceMode = voiceEnabled ? voiceModeEnabled : false
-      const effectiveTtsEnabled = voiceEnabled ? ttsEnabled : false
-      const effectiveSubtitles = voiceEnabled ? subtitles : false
-      await updatePreferences({
-        tts_voice: ttsVoice || null,
-        preferred_chat_mode: chatMode,
-        accessibility: {
-          ...((preferences?.accessibility as Record<string, unknown>) || {}),
-          voice_enabled: voiceEnabled,
-          voice_mode_enabled: effectiveVoiceMode,
-          tts_enabled: effectiveTtsEnabled,
-          subtitles: effectiveSubtitles,
-        },
-      })
-      addToast({ type: 'success', message: 'Cambios guardados' })
-    } catch {
-      addToast({ type: 'error', message: 'Error al guardar' })
-    }
+  async function persistirVoz(parche: Partial<ParcheVoz>) {
+    // El parche manda sobre el estado: al cerrar Ajustes se envía lo
+    // pendiente en el acto, y ahí React puede no haber re-renderizado
+    // todavía con el valor que se acaba de tocar.
+    const v = { voiceEnabled, voiceModeEnabled, ttsEnabled, subtitles, ...parche }
+
+    // COERCIÓN CRÍTICA: con el maestro `voice_enabled` apagado, los tres
+    // sub-interruptores se persisten en false. Sin esto quedaba guardado
+    // un estado incoherente que `Chat.tsx` leía como `acc?.tts_enabled
+    // === true` y usaba para hablar en voz alta sin permiso — la misma
+    // regresión que el arreglo de opt-in buscaba evitar. Auditoría
+    // 2026-05-23.
+    const maestro = v.voiceEnabled
+    await updatePreferences({
+      tts_voice: ttsVoice || null,
+      preferred_chat_mode: chatMode,
+      accessibility: {
+        ...((preferences?.accessibility as Record<string, unknown>) || {}),
+        voice_enabled: maestro,
+        voice_mode_enabled: maestro ? v.voiceModeEnabled : false,
+        tts_enabled: maestro ? v.ttsEnabled : false,
+        subtitles: maestro ? v.subtitles : false,
+      },
+    })
   }
 
   // -------------------------------------------------------------------------
@@ -602,8 +675,7 @@ export default function Settings({
                   saveHistory={saveHistory}
                   setSaveHistory={handleSaveHistoryChange}
                   checkinEnabled={checkinEnabled}
-                  setCheckinEnabled={setCheckinEnabled}
-                  onSave={savePrivacy}
+                  setCheckinEnabled={cambiarCheckin}
                 />
               )}
 
@@ -618,20 +690,19 @@ export default function Settings({
               {activeTab === 'voice' && (
                 <VoiceSection
                   voiceEnabled={voiceEnabled}
-                  setVoiceEnabled={setVoiceEnabled}
+                  setVoiceEnabled={cambiarVozMaestro}
                   voiceModeEnabled={voiceModeEnabled}
-                  setVoiceModeEnabled={setVoiceModeEnabled}
+                  setVoiceModeEnabled={cambiarModoVoz}
                   ttsEnabled={ttsEnabled}
-                  setTtsEnabled={setTtsEnabled}
+                  setTtsEnabled={cambiarLecturaEnChat}
                   subtitles={subtitles}
-                  setSubtitles={setSubtitles}
+                  setSubtitles={cambiarSubtitulos}
                   ttsVoice={ttsVoice}
                   setTtsVoice={setTtsVoice}
                   chatMode={chatMode}
                   setChatMode={setChatMode}
                   previewPlaying={previewPlaying}
                   previewVoice={previewVoice}
-                  onSave={saveVoice}
                 />
               )}
 
@@ -713,12 +784,35 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 // Privacidad
 // ---------------------------------------------------------------------------
 
+/**
+ * Sustituye al botón «Guardar cambios» en las secciones que se guardan
+ * solas. No es decoración: sin ninguna señal, la ausencia del botón se
+ * lee como que falta algo, y quien no lo encuentra se va sin creer que
+ * su cambio quedó hecho. El aviso emergente confirma cada guardado; esta
+ * línea explica, antes de tocar nada, por qué no hay que buscar el botón.
+ */
+function NotaGuardadoAutomatico() {
+  return (
+    <p
+      style={{
+        marginTop: 24,
+        paddingTop: 18,
+        borderTop: '1px solid var(--ink-100)',
+        margin: '24px 0 0',
+        fontSize: 'var(--text-sm)',
+        color: 'var(--ink-500)',
+      }}
+    >
+      Los cambios se guardan solos.
+    </p>
+  )
+}
+
 interface PrivacidadSectionProps {
   saveHistory: boolean
   setSaveHistory: (v: boolean) => void
   checkinEnabled: boolean
   setCheckinEnabled: (v: boolean) => void
-  onSave: () => void
 }
 
 function PrivacidadSection({
@@ -726,7 +820,6 @@ function PrivacidadSection({
   setSaveHistory,
   checkinEnabled,
   setCheckinEnabled,
-  onSave,
 }: PrivacidadSectionProps) {
   // Una sola constante para el nombre de la región y para el encabezado que
   // se ve. `SectionHeader` ya pinta un `<h2>` con este mismo texto, pero no
@@ -771,7 +864,7 @@ function PrivacidadSection({
         <strong style={{ color: 'var(--ink-700)' }}>Mis datos (ARCO)</strong>.
       </p>
 
-      <SaveBar onClick={onSave} />
+      <NotaGuardadoAutomatico />
     </section>
   )
 }
@@ -860,7 +953,6 @@ interface VoiceSectionProps {
   setChatMode: (v: 'chat' | 'avatar') => void
   previewPlaying: boolean
   previewVoice: () => void
-  onSave: () => void
 }
 
 function VoiceSection({
@@ -879,7 +971,6 @@ function VoiceSection({
   setChatMode: _setChatMode,
   previewPlaying,
   previewVoice,
-  onSave,
 }: VoiceSectionProps) {
   const sectionTitle = 'Voz'
   return (
@@ -993,7 +1084,7 @@ function VoiceSection({
         </SettingsField>
       */}
 
-      <SaveBar onClick={onSave} />
+      <NotaGuardadoAutomatico />
     </section>
   )
 }

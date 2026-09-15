@@ -35,6 +35,16 @@ interface ChatState {
   isLoadingMessages: boolean
   saveHistoryEnabled: boolean
   riskDetected: boolean
+  /**
+   * De qué conversación son los `messages` que hay ahora en memoria.
+   *
+   * No es lo mismo que `currentSession.id`: esa dice qué conversación se
+   * está mirando, y cambia en cuanto se abre otra. Esta dice de quién es
+   * el hilo cargado, y solo cambia cuando el hilo cambia. Confundir las
+   * dos hacía que una conversación recién creada heredara los mensajes de
+   * la anterior (reportado por el PO el 2026-09-15).
+   */
+  messagesSessionId: string | null
 
   loadSessions: () => Promise<void>
   createSession: (opts?: {
@@ -63,6 +73,7 @@ export const useChatStore = create<ChatState>((set) => ({
   isLoadingMessages: false,
   saveHistoryEnabled: false,
   riskDetected: false,
+  messagesSessionId: null,
 
   loadSessions: async () => {
     set({ isLoadingSessions: true })
@@ -91,7 +102,15 @@ export const useChatStore = create<ChatState>((set) => ({
     }
     const res = await apiClient.post('/sessions', body)
     const session: CreateSessionResponse = res.data
-    set((state) => ({ sessions: [session, ...state.sessions], currentSession: session }))
+    // El hilo se vacía aquí, no al cargarlo: entre crear la sesión y
+    // pedir sus mensajes hay un render, y sin esto ese render enseña la
+    // conversación anterior dentro de la nueva.
+    set((state) => ({
+      sessions: [session, ...state.sessions],
+      currentSession: session,
+      messages: [],
+      messagesSessionId: session.id,
+    }))
     return session
   },
 
@@ -115,15 +134,18 @@ export const useChatStore = create<ChatState>((set) => ({
       // memoria: al pasar del chat al modo voz —o al revés— el hilo
       // aparecía vacío aunque se acabara de hablar con Mabel.
       //
-      // Se conserva lo que hay únicamente si es de ESTA misma sesión. Al
-      // cambiar de conversación sí hay que vaciar, o se mezclarían dos.
+      // Se conserva lo que hay únicamente si el hilo en memoria es de
+      // ESTA misma sesión. Se compara contra `messagesSessionId` y no
+      // contra `currentSession`, que para entonces ya apunta a la sesión
+      // nueva: mirar ahí daba por buenos unos mensajes ajenos y los
+      // arrastraba a la conversación recién abierta.
       const estado = useChatStore.getState()
-      const esLaMisma = estado.currentSession?.id === sessionId
-      if (remotos.length === 0 && esLaMisma && estado.messages.length > 0) {
+      const sonDeEstaSesion = estado.messagesSessionId === sessionId
+      if (remotos.length === 0 && sonDeEstaSesion && estado.messages.length > 0) {
         return
       }
 
-      set({ messages: remotos })
+      set({ messages: remotos, messagesSessionId: sessionId })
     } finally {
       set({ isLoadingMessages: false })
     }
@@ -143,6 +165,7 @@ export const useChatStore = create<ChatState>((set) => ({
     }
     set((state) => ({
       messages: [...state.messages, userMsg],
+      messagesSessionId: sessionId,
       isStreaming: true,
       streamingText: '',
     }))
