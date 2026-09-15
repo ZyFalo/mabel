@@ -343,35 +343,11 @@ export default function SessionSearchModal({ open, onClose, sessions }: SessionS
             background: 'var(--ink-50)',
           }}
         >
-          <span>
-            <Kbd>↑</Kbd> <Kbd>↓</Kbd> navegar · <Kbd>↵</Kbd> abrir · <Kbd>Esc</Kbd> cerrar
-          </span>
           <span style={{ fontVariantNumeric: 'tabular-nums' }}>
             {results.length} {results.length === 1 ? 'resultado' : 'resultados'}
           </span>
         </div>
       </div>
     </div>
-  )
-}
-
-function Kbd({ children }: { children: React.ReactNode }) {
-  return (
-    <kbd
-      style={{
-        display: 'inline-block',
-        padding: '1px 5px',
-        margin: '0 1px',
-        background: '#fff',
-        border: '1px solid var(--ink-200)',
-        borderRadius: 4,
-        fontSize: 10.5,
-        fontFamily: 'var(--font-sans)',
-        color: 'var(--ink-700)',
-        lineHeight: 1.4,
-      }}
-    >
-      {children}
-    </kbd>
   )
 }
