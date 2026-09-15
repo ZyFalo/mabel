@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-const MUTE_KEY = 'mabel_tts_muted'
+// Clave donde el botón del chat guardaba su silencio hasta el 2026-09-15.
+// Desde entonces el chat obedece a la preferencia `tts_enabled` y esta
+// clave solo se borra: si quedara, nadie la leería, pero seguiría ahí
+// contando algo que ya no es verdad.
+const CLAVE_LEGADA = 'mabel_tts_muted'
 
 // Abreviaturas comunes en español que NO deben partirse como fin de
 // frase. Comparamos lowercased; el splitter protege el punto con `\x00`.
@@ -125,34 +129,46 @@ function wordsBefore(text: string, upto: number): number {
 export type OnWordCallback = (spokenWordIndex: number) => void
 
 /**
- * `defaultMuted` — qué hacer cuando el estudiante todavía no ha tocado el
- * botón de voz. Lo alimenta `accessibility.tts_enabled` de sus ajustes.
+ * Dos formas de decidir si Mabel calla, y cada pantalla usa una.
  *
- * Por qué hace falta: el botón guardaba su estado en `localStorage` y, sin
- * clave guardada, arrancaba en «Voz activa». Pero quien decidía si Mabel
- * hablaba de verdad era `tts_enabled`, que viene apagado. El resultado era
- * un botón que anunciaba «Voz activa» sobre una Mabel muda — la pantalla
- * prometía y otra condición, invisible, lo negaba.
+ * **Controlado** (`muted`) — el silencio lo decide quien llama y el hook solo
+ * obedece. Es el caso del chat y de Home: allí el botón «Voz activa» y el
+ * interruptor «Mabel lee sus respuestas» de Ajustes son la MISMA preferencia,
+ * `accessibility.tts_enabled`, guardada en el servidor.
  *
- * Con esto los dos hablan del mismo estado: los ajustes ponen el valor
- * inicial y el botón lo anula a partir de ahí, que es lo que se espera de
- * un control que está a la vista.
+ * Hasta el 2026-09-15 no lo eran. El botón guardaba su propio estado en
+ * `localStorage` y, desde la primera vez que se pulsaba, Ajustes dejaba de
+ * contar: se medía que con Ajustes APAGADO Mabel leía en voz alta si alguna
+ * vez se había activado el botón —la lectura sin permiso que el opt-in de
+ * mayo vino a evitar—, y que encender la lectura en Ajustes con el chat
+ * abierto no hacía nada hasta salir y volver.
+ *
+ * **No controlado** (`storageKey`) — el silencio es propio de la pantalla y
+ * se recuerda en esa clave. Es el modo voz: allí hablar es la función
+ * principal, y silenciar un momento no debe apagar la lectura del chat.
  */
 interface UseTtsOptions {
-  defaultMuted?: boolean
+  muted?: boolean
+  storageKey?: string
 }
 
-export default function useTts({ defaultMuted = false }: UseTtsOptions = {}) {
-  const [isMuted, setIsMuted] = useState(() => {
-    const guardado = localStorage.getItem(MUTE_KEY)
-    // `null` = nunca lo tocó → manda la preferencia de Ajustes.
-    // Cualquier otra cosa = decisión explícita suya → manda el botón.
-    if (guardado === null) return defaultMuted
-    return guardado === 'true'
+export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
+  const controlado = muted !== undefined
+  const [silencioPropio, setSilencioPropio] = useState(() => {
+    if (controlado || !storageKey) return false
+    try {
+      return localStorage.getItem(storageKey) === 'true'
+    } catch {
+      return false
+    }
   })
+  const isMuted = controlado ? (muted as boolean) : silencioPropio
   const [isSpeaking, setIsSpeaking] = useState(false)
 
   const mutedRef = useRef(isMuted)
+  useEffect(() => {
+    mutedRef.current = isMuted
+  }, [isMuted])
   // Token de generación: cada playTts/stopTts lo incrementa. Un bucle
   // cuya generación dejó de ser la vigente se detiene aunque el navegador
   // siga despachando sus utterances — evita que dos respuestas se
@@ -186,6 +202,23 @@ export default function useTts({ defaultMuted = false }: UseTtsOptions = {}) {
     streamRef.current = null
     setIsSpeaking(false)
   }, [])
+
+  // Silenciar desde fuera —el interruptor de Ajustes con el chat abierto,
+  // o el botón, que cambia la misma preferencia— tiene que cortar la frase
+  // que esté sonando, igual que lo hacía el botón cuando era suyo.
+  useEffect(() => {
+    if (controlado && muted) stopTts()
+  }, [controlado, muted, stopTts])
+
+  // La clave legada ya no manda nada; se retira para que no confunda.
+  useEffect(() => {
+    if (!controlado) return
+    try {
+      localStorage.removeItem(CLAVE_LEGADA)
+    } catch {
+      /* almacenamiento bloqueado: no hay nada que limpiar */
+    }
+  }, [controlado])
 
   const speakChunk = useCallback(
     (
@@ -413,19 +446,23 @@ export default function useTts({ defaultMuted = false }: UseTtsOptions = {}) {
    * Idempotente: si ya estaba activa, no toca nada ni provoca un render.
    */
   const unmute = useCallback(() => {
-    setIsMuted((previous) => {
+    // En modo controlado no hace nada: el silencio lo cambia quien lo posee.
+    if (controlado) return
+    setSilencioPropio((previous) => {
       if (!previous) return previous
       mutedRef.current = false
-      localStorage.setItem(MUTE_KEY, 'false')
+      if (storageKey) localStorage.setItem(storageKey, 'false')
       return false
     })
-  }, [])
+  }, [controlado, storageKey])
 
   const toggleMute = useCallback(() => {
-    setIsMuted((previous) => {
+    // En modo controlado no hace nada, por la misma razón que `unmute`.
+    if (controlado) return
+    setSilencioPropio((previous) => {
       const next = !previous
       mutedRef.current = next
-      localStorage.setItem(MUTE_KEY, String(next))
+      if (storageKey) localStorage.setItem(storageKey, String(next))
       if (next) {
         generationRef.current += 1
         window.speechSynthesis?.cancel()
@@ -433,7 +470,7 @@ export default function useTts({ defaultMuted = false }: UseTtsOptions = {}) {
       }
       return next
     })
-  }, [])
+  }, [controlado, storageKey])
 
   useEffect(() => stopTts, [stopTts])
 

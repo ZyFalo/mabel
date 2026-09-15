@@ -810,7 +810,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Tab Voz**: Toggle "Voz de Mabel" (master) | toggle | `cambiarVozMaestro` → guarda solo, coercido | tab activa |
 | **Tab Voz**: "Probar voz" | botón | `previewVoice` → `speechSynthesis.speak(...)` con la voz seleccionada | `voiceEnabled` |
 | **Tab Voz**: Toggle "Modo voz 2D" | toggle | `cambiarModoVoz` → guarda solo (gated) | tab activa |
-| **Tab Voz**: Toggle "Mabel lee sus respuestas en chat texto" | toggle | `cambiarLecturaEnChat` → guarda solo (gated) | tab activa |
+| **Tab Voz**: Toggle "Mabel lee sus respuestas en chat texto" | toggle | `cambiarLecturaEnChat` → guarda solo (gated). Es **la misma preferencia** (`tts_enabled`) que el botón «Voz activa / Voz silenciada» del composer en Chat y Home: cambiar uno mueve el otro al instante (2026-09-15) | tab activa |
 | **Tab Voz**: Toggle "Resaltar palabras mientras Mabel habla" | toggle | `cambiarSubtitulos` → guarda solo (gated) | tab activa |
 | **Tab Voz**: (sin botón de guardar) | — | `persistirVoz` → `PUT /preferences {tts_voice, preferred_chat_mode, accessibility}`, **siempre coercido por el maestro** | tab activa |
 | **Tab Cuenta**: "Cambiar contrasena" | botón | abre `ChangePasswordModal` (#42) | tab activa |
