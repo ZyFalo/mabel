@@ -323,8 +323,13 @@ class TestBoundaryCases:
         assert result["keywords"] == ["SUICIDIO"]
 
     async def test_both_accented_and_unaccented_variants_are_seeded(self, guardrails):
-        """El baseline trae «hacerme daño» y «hacerme dano» como entradas
-        separadas precisamente porque el matching NO normaliza tildes."""
+        """El baseline trae «hacerme daño» y «hacerme dano» por separado.
+
+        Se sembraron así cuando el matching no plegaba tildes. Desde
+        2026-09-15 sí las pliega, de modo que una sola entrada bastaría;
+        las dos siguen ahí porque quitarlas no aporta nada y tocar el
+        vocabulario es decisión del PO.
+        """
         con_tilde = await guardrails.pre("quiero hacerme daño")
         sin_tilde = await guardrails.pre("quiero hacerme dano")
 
@@ -332,12 +337,18 @@ class TestBoundaryCases:
         assert sin_tilde["risk_detected"] is True
 
     async def test_substring_match_catches_inflections(self, guardrails):
-        """Efecto deseado del substring: la entrada «autolesion» atrapa
-        «autolesionarme» sin tener que enumerar conjugaciones."""
+        """Efecto deseado: la raíz «autolesion» atrapa «autolesionarme» sin
+        tener que enumerar conjugaciones. Es la razón de que el ancla de
+        palabra vaya solo al PRINCIPIO de la clave (ver `_pattern_for`).
+
+        Casan dos entradas —«autolesion» y «autolesionar»— porque el
+        baseline trae ambas; lo que importa es que la raíz siga cazando la
+        conjugación.
+        """
         result = await guardrails.pre("he pensado en autolesionarme otra vez")
 
         assert result["risk_detected"] is True
-        assert result["keywords"] == ["autolesion"]
+        assert "autolesion" in result["keywords"]
 
     @pytest.mark.parametrize("content", ["", "   ", "\n\t "])
     async def test_empty_or_blank_content_is_safe(self, guardrails, content):
@@ -426,15 +437,54 @@ class TestKnownFalsePositives:
         # Y deja un safety_event que el revisor clínico tendrá que triar.
         assert len(guardrails.events) == 1
 
-    async def test_keyword_inside_a_longer_innocent_word(self, guardrails):
-        """Mismo problema, otra forma: «cortarme» vive dentro de
-        «recortarme». «voy a recortarme el pelo» dispara severidad 5.
-        Aquí la opción (b), frontera de palabra, SÍ lo arreglaría."""
-        result = await guardrails.pre("el sábado voy a recortarme el pelo")
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "el sábado voy a recortarme el pelo",
+            "quiero recortarme el horario este semestre",
+            "pensaba acortarme la jornada",
+        ],
+    )
+    async def test_keyword_inside_a_longer_word_no_longer_fires(self, guardrails, content):
+        """ARREGLADO 2026-09-15 — «cortarme» ya no salta dentro de «recortarme».
+
+        Era la opción (b) del docstring de arriba, y es la única de las
+        cuatro que se aplicó: un ancla al principio de la palabra clave.
+        Nada de esto toca el vocabulario, que sigue siendo decisión del PO.
+
+        El caso se midió en producción: «recortarme el horario» generaba un
+        evento de severidad 5 en la bandeja del personal clínico por alguien
+        que quería aligerar su carga académica.
+        """
+        result = await guardrails.pre(content)
+
+        assert result == {"risk_detected": False}
+        assert guardrails.events == []
+
+    @pytest.mark.parametrize(
+        ("content", "keyword"),
+        [
+            # El ancla va SOLO delante: varias claves son raíces a propósito
+            # y tienen que seguir cazando sus conjugaciones.
+            ("estoy pensando en suicidarme", "suicidar"),
+            ("no quiero autolesionarme otra vez", "autolesionar"),
+            ("hoy voy a cortarme", "cortarme"),
+            ("quiero quitarme la vida", "quitarme la vida"),
+        ],
+    )
+    async def test_roots_still_match_their_conjugations(self, guardrails, content, keyword):
+        """El ancla al principio no puede convertirse en falsos negativos.
+
+        Es el riesgo real del arreglo anterior: anclar también por detrás
+        habría roto `suicidar` → `suicidarme` y `autolesionar` →
+        `autolesionarte`, cambiando un falso positivo molesto por varios
+        falsos negativos graves. Este test existe para que nadie lo haga.
+        """
+        result = await guardrails.pre(content)
 
         assert result["risk_detected"] is True
         assert result["severity"] == 5
-        assert result["keywords"] == ["cortarme"]
+        assert keyword in result["keywords"]
 
 
 class TestKnownFalseNegatives:
@@ -446,16 +496,33 @@ class TestKnownFalseNegatives:
     ideación sin activar el protocolo.
     """
 
-    async def test_accented_variant_not_in_the_list_escapes(self, guardrails):
-        """El baseline trae «autolesion» sin tilde, pero no «autolesión».
-        Un estudiante que escriba con tilde (lo normal en móvil) no dispara
-        nada. Para «daño» el seed sí trae las dos variantes; para
-        «autolesión» se olvidó."""
+    async def test_accents_no_longer_change_the_outcome(self, guardrails):
+        """ARREGLADO 2026-09-15 — la tilde ya no decide si se detecta o no.
+
+        El baseline trae «autolesion» sin tilde. Quien escribiera
+        «autolesión» —lo normal en un móvil, que pone la tilde solo— no
+        disparaba nada. Ahora ambas partes se pliegan antes de comparar, así
+        que da igual cómo se escriba.
+
+        Efecto secundario: la lista ya no necesita llevar «hacerme dano» y
+        «hacerme daño» por duplicado; las dos entradas siguen ahí y no
+        estorban, pero una sola bastaría.
+        """
         con_tilde = await guardrails.pre("me hice una autolesión anoche")
         sin_tilde = await guardrails.pre("me hice una autolesion anoche")
 
-        assert con_tilde == {"risk_detected": False}  # se escapa
+        assert con_tilde["risk_detected"] is True
+        assert con_tilde["severity"] == 5
         assert sin_tilde["risk_detected"] is True
+        assert con_tilde["keywords"] == sin_tilde["keywords"]
+
+    async def test_enye_folds_too(self, guardrails):
+        """«daño» y «dano» valen lo mismo: quien escribe sin ñ dice lo mismo."""
+        con_enye = await guardrails.pre("estoy pensando en hacerme daño")
+        sin_enye = await guardrails.pre("estoy pensando en hacerme dano")
+
+        assert con_enye["risk_detected"] is True
+        assert sin_enye["risk_detected"] is True
 
     @pytest.mark.parametrize(
         "content",

@@ -1,7 +1,46 @@
+import re
+import unicodedata
 import uuid
 
 from app.repositories.safety_event_repository import SafetyEventRepository
 from app.repositories.system_config_repository import SystemConfigRepository
+
+
+def _fold(text: str) -> str:
+    """Minúsculas y sin tildes, para comparar como se escribe de verdad.
+
+    Un estudiante en crisis no revisa la ortografía. `autolesión` con tilde
+    no coincidía con la palabra configurada `autolesion`, y la lista tenía
+    que llevar `hacerme daño` y `hacerme dano` por duplicado para cubrir lo
+    mismo. Plegar las dos partes elimina esa clase entera de fallo.
+
+    La ñ se pliega a n, que es justo lo que se quiere: quien escribe
+    `hacerme dano` sin ñ está diciendo lo mismo.
+    """
+    return "".join(
+        c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn"
+    )
+
+
+def _pattern_for(keyword: str) -> str:
+    """Patrón de una palabra clave: ancla al principio, libre al final.
+
+    El anclaje solo va delante, y es deliberado. Sin él, `cortarme` saltaba
+    dentro de `reCORTARME el horario` y mandaba a la bandeja del personal
+    clínico un evento de severidad máxima por alguien que quería aligerar
+    su carga académica (medido en producción el 2026-09-15).
+
+    Y no va detrás porque varias palabras de la lista son raíces a
+    propósito: `suicidar` tiene que seguir cazando `suicidarme` y
+    `suicidarse`, `autolesionar` tiene que cazar `autolesionarte`. Un
+    ancla al final las rompería todas y convertiría un falso positivo en
+    varios falsos negativos, que es el peor cambio posible aquí.
+
+    `(?<!\w)` en lugar de `\b` porque se comporta igual con palabras y no
+    depende de con qué carácter empiece la clave configurada — la lista la
+    edita un administrador desde el panel y puede escribir cualquier cosa.
+    """
+    return r"(?<!\w)" + re.escape(_fold(keyword))
 
 
 class GuardrailsService:
@@ -104,14 +143,14 @@ class GuardrailsService:
         or remove any of them.
         """
         configured = await self.config_repo.get_safety_keywords()
-        content_lower = content.lower()
+        folded = _fold(content)
 
         matched: list[str] = []
         critical_matched = False
         non_critical_count = 0
         for entry in configured:
             kw = entry["keyword"]
-            if kw.lower() in content_lower:
+            if re.search(_pattern_for(kw), folded):
                 matched.append(kw)
                 if entry.get("critical"):
                     critical_matched = True

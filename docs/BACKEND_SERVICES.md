@@ -206,7 +206,12 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
 **Métodos**:
 - `async pre_filter(content, session_id, user_id) -> dict` — Si `guardrails_enabled=False`, return early. Si detecta, persiste `safety_events.event_type='risk_detected'` con `payload={keywords, severity, message_id=None, filter='pre'}`, commitea, y devuelve `{risk_detected, severity, keywords}` donde `risk_detected = severity >= threshold`.
 - `async post_filter(content, session_id, user_id, message_id=None) -> dict` — Idéntico al pre pero con `filter='post'` y opcionalmente `message_id`.
-- `async _analyze(content) -> dict` — Substring-match contra `safety_keywords` configuradas. **Severity policy**:
+- `async _analyze(content) -> dict` — Empareja el texto contra `safety_keywords`. Desde **2026-09-15** (medido en producción) hace dos cosas antes de comparar:
+  - **Pliega tildes y mayúsculas** (`_fold`, NFD sin diacríticos). «autolesión» con tilde no coincidía con la clave `autolesion` y se escapaba; la ñ también se pliega, así que `hacerme daño` y `hacerme dano` son lo mismo y la lista ya no necesita ambas.
+  - **Ancla al principio de palabra, nunca al final** (`_pattern_for`, `(?<!\w)`). Sin el ancla, `cortarme` saltaba dentro de «reCORTARME el horario» y mandaba severidad 5 a la bandeja clínica. Sin dejar libre el final se romperían las raíces del vocabulario: `suicidar` debe cazar «suicidarme», `autolesionar` debe cazar «autolesionarte» — anclar por detrás cambiaría un falso positivo molesto por varios falsos negativos graves.
+  - **No toca el vocabulario**: lo que la lista contiene sigue siendo decisión del PO. Los falsos negativos por eufemismo («quiero desaparecer», «ya no le veo sentido») y por separación de caracteres («s u i c i d i o») siguen documentados como pendientes en `tests/test_guardrails.py::TestKnownFalseNegatives`.
+
+  **Severity policy**:
   - Cualquier keyword con `critical=True` → severity = **5** (auto-SOS regardless de cuántos matcharon).
   - Keywords no-críticas acumulan +1, capped at **4** (deja headroom: 5 queda reservado al bucket crítico).
   - 100% data-driven: no hay lista hardcoded. Admins manejan vocabulario en `/admin/config` §02.
