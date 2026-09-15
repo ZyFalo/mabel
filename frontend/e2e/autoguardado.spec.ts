@@ -50,7 +50,9 @@ test.describe('Las preferencias se guardan solas', () => {
     await page.getByRole('button', { name: /menú de cuenta/i }).click()
     await page.getByRole('menuitem', { name: /^Privacidad$/i }).click()
 
-    await expect(page.getByText('Los cambios se guardan solos.')).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole('switch', { name: /check-in emocional/i })).toBeVisible({
+      timeout: 10000,
+    })
     await expect(page.getByRole('button', { name: /guardar cambios/i })).toHaveCount(0)
   })
 

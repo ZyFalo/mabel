@@ -784,30 +784,6 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 // Privacidad
 // ---------------------------------------------------------------------------
 
-/**
- * Sustituye al botón «Guardar cambios» en las secciones que se guardan
- * solas. No es decoración: sin ninguna señal, la ausencia del botón se
- * lee como que falta algo, y quien no lo encuentra se va sin creer que
- * su cambio quedó hecho. El aviso emergente confirma cada guardado; esta
- * línea explica, antes de tocar nada, por qué no hay que buscar el botón.
- */
-function NotaGuardadoAutomatico() {
-  return (
-    <p
-      style={{
-        marginTop: 24,
-        paddingTop: 18,
-        borderTop: '1px solid var(--ink-100)',
-        margin: '24px 0 0',
-        fontSize: 'var(--text-sm)',
-        color: 'var(--ink-500)',
-      }}
-    >
-      Los cambios se guardan solos.
-    </p>
-  )
-}
-
 interface PrivacidadSectionProps {
   saveHistory: boolean
   setSaveHistory: (v: boolean) => void
@@ -864,7 +840,6 @@ function PrivacidadSection({
         <strong style={{ color: 'var(--ink-700)' }}>Mis datos (ARCO)</strong>.
       </p>
 
-      <NotaGuardadoAutomatico />
     </section>
   )
 }
@@ -1084,7 +1059,6 @@ function VoiceSection({
         </SettingsField>
       */}
 
-      <NotaGuardadoAutomatico />
     </section>
   )
 }
