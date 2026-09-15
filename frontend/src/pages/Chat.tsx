@@ -702,6 +702,19 @@ export default function Chat() {
           backdropFilter: 'blur(8px)',
           WebkitBackdropFilter: 'blur(8px)',
           flexShrink: 0,
+          // El desenfoque de arriba crea un contexto de apilamiento, así
+          // que el `z-index` de lo que se abre desde esta barra —el
+          // popover de contexto inicial, el menú «···»— solo ordena
+          // dentro de ella. Sin elevar la barra entera, el hilo de
+          // mensajes, que va después en el documento, se pintaba encima:
+          // el PO mandó una captura el 2026-09-15 con una burbuja
+          // atravesando el popover.
+          //
+          // 20 deja la barra sobre el hilo y por debajo de todo lo que
+          // debe taparla: aviso de sin conexión (40), cajón lateral y
+          // panel SOS (50), modales (55-60).
+          position: 'relative',
+          zIndex: 20,
         }}
       >
         <div
