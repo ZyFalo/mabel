@@ -177,7 +177,7 @@ There is no teal accent in the code (the `#0F303A` of early drafts was never imp
 | 7 | Voice ASR/TTS | ✅ Done (migrated to browser Web Speech API 2026-09-06; server Whisper/Piper retired) |
 | 8 | Admin Panel | ✅ Done (commits `ffe1211`, `ca845f4`) |
 | 9 | 3D Avatar + Lip Sync | ⏳ Pending (MVP uses 2D layered-SVG avatar `LayeredMabelAvatar` in `/voice`, Chat and Home) |
-| 10 | Testing + QA + Deployment polish | ⏳ Pending |
+| 10 | Testing + CI + WCAG | 🟡 Partial — PWA ✅ and study-instrument import (D-13) ✅ (fase 5, `d58ad18`). **Zero automated tests, no `.github/workflows/`, WCAG unverified.** See `docs/FASES_IMPLEMENTACION.md` |
 
 Additionally completed but not in original 10-phase plan:
 - LLM swap to OpenAI-compat + Mabel-Gemma4 (commit `768b17d`, 2026-05-23)
@@ -185,6 +185,9 @@ Additionally completed but not in original 10-phase plan:
 - 3-layer UX wait communication for LLM cold start (commits `ee2d3ca` + `fd089b3`, 2026-05-24)
 - Manual audit + addenda for thesis manuals (commit `4d124e2`, 2026-05-24)
 - Voice moved to browser Web Speech API + `LayeredMabelAvatar` unified in Voice/Chat/Home (team contribution integrated, 2026-09-06)
+- Chat redesign «cuaderno de bienestar» (D-25, `feat/avatar`, 2026-09-07)
+- **Admin panel reform — six phases, 2026-09-13/14** (`364fb0d`, `b22be49`, `40e7fce`, `4ab2259`, `0c06600`, `d58ad18`): data defects fixed, dead surface removed, user file unified, `clinical_reviewer` role (D-29), non-technical polish, and study-instrument import. Closed the panel's core gap — crisis events recorded risk without ever revealing which student. Full account: `docs/REVISION_PANEL_ADMIN.md`
+- ESLint extended to the 128 `.ts`/`.tsx` files it had never linted (`4f57935`, 2026-09-14)
 
 Full historical detail: `docs/FASES_IMPLEMENTACION.md`.
 
