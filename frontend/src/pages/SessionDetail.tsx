@@ -189,8 +189,9 @@ export default function SessionDetail() {
     // `overflow: hidden` aquí neutraliza el `overflow-y-auto` del `<main>`;
     // es el mismo montaje que usa `Chat.tsx`. Sin él habría dos barras de
     // desplazamiento anidadas.
-    <div
+    <article
       className="fade-in mobile-fab-safe-left"
+      aria-labelledby="titulo-conversacion"
       style={{
         flex: 1,
         minHeight: 0,
@@ -202,8 +203,13 @@ export default function SessionDetail() {
     >
       <SosButton variant="floating" onClick={openCrisis} />
 
-      {/* ── Ficha: siempre a la vista ── */}
-      <div
+      {/* ── Ficha: siempre a la vista ──
+          Las tres zonas comparten UNA columna: `maxWidth: 880` con el
+          relleno por dentro, o sea 816 útiles. Cuando la zona desplazable
+          ponía su relleno fuera, su contenido salía 32 px más ancho por
+          cada lado y el check-in aparecía descuadrado respecto al título
+          justo encima. */}
+      <header
         style={{
           flexShrink: 0,
           width: '100%',
@@ -259,7 +265,7 @@ export default function SessionDetail() {
           página, la misma familia que el saludo del inicio y el nombre
           de Mabel: la voz de la marca aparece donde hay una persona
           detrás, no en la interfaz de trabajo. */}
-      <header style={{ marginBottom: 'var(--space-5)' }}>
+      <div style={{ marginBottom: 'var(--space-5)' }}>
         <p
           style={{
             fontSize: 'var(--text-xs)',
@@ -274,6 +280,7 @@ export default function SessionDetail() {
           Conversación finalizada
         </p>
         <h1
+          id="titulo-conversacion"
           style={{
             fontFamily: 'var(--font-display)',
             fontSize: 'var(--text-3xl)',
@@ -287,27 +294,32 @@ export default function SessionDetail() {
         >
           {session.topic_hint?.trim() || `Sesión del ${formatDateTime(session.started_at)}`}
         </h1>
-      </header>
+      </div>
 
-      {/* Metadata cards */}
-      <section
-        aria-label="Datos de la sesión"
+      {/* Datos de la conversación. `<dl>` y no `<section>` de divs: son
+          tres pares término-descripción, que es exactamente lo que `<dl>`
+          existe para expresar. */}
+      <dl
+        aria-label="Datos de la conversación"
         style={{
+          marginTop: 0,
+          marginBottom: 18,
           display: 'grid',
           gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
           gap: 12,
-          marginBottom: 18,
         }}
       >
         <MetaCard
           icon={<Calendar size={14} />}
           label="Inicio"
           value={formatDateTime(session.started_at)}
+          isoDateTime={session.started_at}
         />
         <MetaCard
           icon={<Clock size={14} />}
           label="Fin"
           value={session.ended_at ? formatDateTime(session.ended_at) : '—'}
+          isoDateTime={session.ended_at ?? undefined}
         />
         <MetaCard
           icon={<Hourglass size={14} />}
@@ -318,7 +330,7 @@ export default function SessionDetail() {
               : '—'
           }
         />
-      </section>
+      </dl>
 
       {/* Heart rating — solo en sesiones finalizadas (que es siempre
           el caso aqui, pero validamos defensivamente). Aparece arriba
@@ -328,51 +340,36 @@ export default function SessionDetail() {
           tambien — sino el rating no aparece al volver a sesiones
           cerradas (bug visible 2026-05-23 reportado por el usuario). */}
       {id && session.ended_at && (
-        <div style={{ marginBottom: 16, marginInline: -16 }}>
-          <div
-            style={{
-              background: 'var(--mabel-50, #FDF2F2)',
-              border: '1px solid var(--mabel-100, #F8E0DE)',
-              borderRadius: 'var(--r-lg)',
-              overflow: 'hidden',
-            }}
-          >
-            <HeartRating sessionId={id} />
-          </div>
-        </div>
+        <section
+          aria-label="Tu valoración de esta conversación"
+          style={{
+            marginBottom: 16,
+            background: 'var(--mabel-50)',
+            border: '1px solid var(--mabel-100)',
+            borderRadius: 'var(--r-lg)',
+            overflow: 'hidden',
+          }}
+        >
+          <HeartRating sessionId={id} />
+        </section>
       )}
 
-      {/* Conversation */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          fontSize: 'var(--text-xs)',
-          fontWeight: 700,
-          textTransform: 'uppercase',
-          letterSpacing: '0.16em',
-          color: 'var(--ink-500)',
-          marginBottom: 12,
-        }}
-      >
-        <MessageCircle size={12} />
-        Conversación
-      </div>
-
-      </div>
+      </header>
 
       {/* ── Conversación: la única zona que se desplaza ──
           `Scrollable` aporta la barra dibujada que usa el resto de la
           aplicación; `minHeight: 0` es lo que permite que un hijo flex
           encoja por debajo de su contenido y por tanto que aparezca el
           scroll interno en lugar de estirar la página. */}
-      <Scrollable
-        wrapperStyle={{ flex: 1, minHeight: 0 }}
-        style={{ padding: '0 32px' }}
-        role="log"
-      >
-        <div style={{ width: '100%', maxWidth: 880, margin: '0 auto' }}>
+      <Scrollable wrapperStyle={{ flex: 1, minHeight: 0 }}>
+        <div
+          style={{
+            width: '100%',
+            maxWidth: 880,
+            margin: '0 auto',
+            padding: '0 32px',
+          }}
+        >
           {/* El check-in viaja DENTRO del área desplazable, no en la ficha
               fija de arriba. Es contexto de lectura —cómo llegaba el
               estudiante— igual que los mensajes, y con sus siete campos
@@ -382,29 +379,35 @@ export default function SessionDetail() {
         {/* Check-in card */}
         {hasCheckin && (
           <section
-            aria-label="Check-in inicial"
+            aria-labelledby="ficha-contexto"
             style={{
-              background: 'var(--mabel-50)',
-              border: '1px solid var(--mabel-200)',
+              background: 'var(--white)',
+              border: '1px solid var(--ink-200)',
               borderRadius: 'var(--r-lg)',
               padding: '14px 16px',
               marginBottom: 22,
             }}
           >
-            <div
+            {/* En papel, no en rojo. El sistema (CLAUDE.md §Design System)
+                reserva el rojo UMB para lo que el estudiante HACE, y aquí
+                el único de esos es la valoración. Con el check-in también
+                en rojo había dos bloques grandes del mismo color seguidos
+                y el acento dejaba de señalar nada. */}
+            <h2
+              id="ficha-contexto"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 gap: 8,
-                marginBottom: 10,
-                color: 'var(--mabel-800)',
+                margin: '0 0 10px',
+                color: 'var(--ink-800)',
                 fontSize: 'var(--text-sm)',
                 fontWeight: 700,
               }}
             >
               <Sparkles size={14} color="var(--mabel-700)" />
               Contexto inicial
-            </div>
+            </h2>
             <div
               style={{
                 display: 'grid',
@@ -502,6 +505,27 @@ export default function SessionDetail() {
           </section>
         )}
 
+          {/* La etiqueta vive junto a lo que nombra. Hasta el 2026-09-15
+              estaba arriba, en la zona fija, y lo primero que aparecía
+              debajo al desplazar era el check-in: anunciaba «Conversación»
+              y mostraba una ficha de datos. */}
+          <h2
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              margin: '0 0 12px',
+              fontSize: 'var(--text-xs)',
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.16em',
+              color: 'var(--ink-500)',
+            }}
+          >
+            <MessageCircle size={12} />
+            Conversación
+          </h2>
+
           {isLoadingMessages ? (
             <SkeletonChat />
           ) : messages.length === 0 ? (
@@ -520,19 +544,27 @@ export default function SessionDetail() {
           No hubo mensajes en esta sesión.
         </div>
       ) : (
-        <div
+        /* Los mensajes son una secuencia ordenada: `<ol>` y no una pila de
+           divs. Un lector de pantalla anuncia entonces «lista de N
+           elementos» y permite saltar de uno a otro, que es como se relee
+           una conversación. `listStyle: none` quita las viñetas sin
+           quitar la semántica. */
+        <ol
           style={{
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
             marginBottom: 24,
+            listStyle: 'none',
+            padding: 0,
+            margin: '0 0 24px',
           }}
         >
           {messages.map((msg) => {
             const isUser = msg.role === 'user'
             if (isUser) {
               return (
-                <div
+                <li
                   key={msg.id}
                   style={{
                     display: 'flex',
@@ -562,14 +594,14 @@ export default function SessionDetail() {
                         textAlign: 'right',
                       }}
                     >
-                      {formatTime(msg.created_at)}
+                      <time dateTime={msg.created_at}>{formatTime(msg.created_at)}</time>
                     </div>
                   </div>
-                </div>
+                </li>
               )
             }
             return (
-              <div
+              <li
                 key={msg.id}
                 style={{
                   display: 'flex',
@@ -600,22 +632,22 @@ export default function SessionDetail() {
                       marginTop: 4,
                     }}
                   >
-                    {formatTime(msg.created_at)}
+                    <time dateTime={msg.created_at}>{formatTime(msg.created_at)}</time>
                   </div>
                 </div>
-              </div>
+              </li>
             )
           })}
-        </div>
+        </ol>
           )}
         </div>
       </Scrollable>
 
-      {/* ── Acciones: fijas al pie ──
+      {/* ── Acciones: fijas al pie (<footer> del artículo) ──
           Volver y Eliminar dejan de vivir al final de un documento largo.
           Eliminar es irreversible, así que conviene que esté siempre en el
           mismo sitio y no aparezca de golpe al llegar abajo del todo. */}
-      <div
+      <footer
         style={{
           flexShrink: 0,
           width: '100%',
@@ -690,7 +722,7 @@ export default function SessionDetail() {
         >
           Eliminar sesión
         </button>
-      </div>
+      </footer>
 
       <ConfirmDeleteSessionModal
         open={deleteOpen}
@@ -703,18 +735,33 @@ export default function SessionDetail() {
         onConfirm={handleConfirmDelete}
         submitting={deleteSubmitting}
       />
-    </div>
+    </article>
   )
 }
 
+/**
+ * Un dato de la conversación: inicio, fin o duración.
+ *
+ * Se envuelve en `<div>` dentro de un `<dl>` —permitido desde HTML 5.2—
+ * para poder conservar la rejilla de tres columnas sin renunciar a que
+ * `<dt>`/`<dd>` digan lo que son: cada tarjeta es literalmente un par
+ * término-descripción, y así un lector de pantalla anuncia «Inicio, 14
+ * de septiembre…» en vez de leer dos textos sueltos y contiguos.
+ *
+ * `isoDateTime` alimenta el atributo `datetime` de `<time>`, que es lo
+ * que hace la fecha legible por máquina. Se omite en la duración, que no
+ * es un instante.
+ */
 function MetaCard({
   icon,
   label,
   value,
+  isoDateTime,
 }: {
   icon: React.ReactNode
   label: string
   value: string
+  isoDateTime?: string
 }) {
   return (
     <div
@@ -725,7 +772,7 @@ function MetaCard({
         padding: '12px 14px',
       }}
     >
-      <div
+      <dt
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -740,8 +787,8 @@ function MetaCard({
       >
         {icon}
         {label}
-      </div>
-      <p
+      </dt>
+      <dd
         style={{
           fontSize: 'var(--text-base)',
           fontWeight: 600,
@@ -750,8 +797,8 @@ function MetaCard({
           lineHeight: 1.35,
         }}
       >
-        {value}
-      </p>
+        {isoDateTime ? <time dateTime={isoDateTime}>{value}</time> : value}
+      </dd>
     </div>
   )
 }
