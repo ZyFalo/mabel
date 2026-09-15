@@ -327,7 +327,7 @@
   - `frontend/src/components/voice/ReactiveRings.tsx` — anillos reactivos al volumen del TTS/ASR.
 - **Origen**: commit `e1db168` (2026-05-22).
 - **Propósito**: alternativa de baja-fricción al avatar 3D planeado en Notion (#10B/#18). Soporta TTS sólo-mute, ASR pulse rojo, subtítulos sincronizados.
-- **Diferencia vs Notion #10B**: NO usa Three.js/VRM/WebGL. Cero requisitos de hardware. Switch desde Chat (`TopBar`) que navega a `/session/:id/voice`.
+- **Diferencia vs Notion #10B**: NO usa Three.js/VRM/WebGL. Cero requisitos de hardware. Se entra y se sale con el único botón que cambia en `SessionHeader`, la cabecera compartida con el chat: «Modo voz» en el chat, «Chat» en voz. Desde el 2026-09-15 la cabecera es la misma en ambas pantallas —escudo, título, SOS, contexto inicial y menú con «Finalizar sesión»—; antes el modo voz solo tenía título y un botón «Chat».
 
 ### #44 — Empathy Ratings (admin)
 - **Ruta**: `/admin/empathy-ratings`

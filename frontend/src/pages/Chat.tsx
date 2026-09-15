@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { ArrowDown, Check, Copy, Flag, MoreVertical, Lock, Mic } from 'lucide-react'
-import CheckinContextPopover from '../components/chat/CheckinContextPopover'
+import SessionHeader from '../components/chat/SessionHeader'
 import HeartRating from '../components/chat/HeartRating'
 import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
@@ -72,7 +72,7 @@ export default function Chat() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const location = useLocation()
-  const { openCrisis, openCrisisAuto } = useOutletContext<StudentOutletContext>()
+  const { openCrisisAuto } = useOutletContext<StudentOutletContext>()
   // Initial-mount guard: prevents StrictMode (dev) or any remount from
   // firing the greeting / pending-message logic twice for the same session.
   const initRef = useRef<string | null>(null)
@@ -98,8 +98,6 @@ export default function Chat() {
     () => localStorage.getItem('mabel_avatar_visible') !== 'false',
   )
   const [subtitleMessageId, setSubtitleMessageId] = useState<string | null>(null)
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false)
-  const moreMenuRef = useRef<HTMLDivElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   // Estado del "primera respuesta de Mabel" — cubre el gap entre el
   // submit del check-in (o el envio del primer mensaje desde Home)
@@ -534,16 +532,6 @@ export default function Chat() {
   }, [riskDetected])
 
   // Close more-menu on outside click.
-  useEffect(() => {
-    if (!moreMenuOpen) return
-    function onClick(e: MouseEvent) {
-      if (!moreMenuRef.current?.contains(e.target as Node)) {
-        setMoreMenuOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
-  }, [moreMenuOpen])
 
   useEffect(() => {
     if (!speechRecognitionError) return
@@ -710,199 +698,27 @@ export default function Chat() {
           sesión en cualquier momento. */}
       {sessionEnded && id && <HeartRating sessionId={id} />}
 
-      {/* Session header bar */}
-      <div
-        className="mobile-fab-safe-left"
-        style={{
-          padding: '14px 24px',
-          borderBottom: '1px solid var(--ink-200)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: 'rgba(255,255,255,0.7)',
-          backdropFilter: 'blur(8px)',
-          WebkitBackdropFilter: 'blur(8px)',
-          flexShrink: 0,
-          // El desenfoque de arriba crea un contexto de apilamiento, así
-          // que el `z-index` de lo que se abre desde esta barra —el
-          // popover de contexto inicial, el menú «···»— solo ordena
-          // dentro de ella. Sin elevar la barra entera, el hilo de
-          // mensajes, que va después en el documento, se pintaba encima:
-          // el PO mandó una captura el 2026-09-15 con una burbuja
-          // atravesando el popover.
-          //
-          // 20 deja la barra sobre el hilo y por debajo de todo lo que
-          // debe taparla: aviso de sin conexión (40), cajón lateral y
-          // panel SOS (50), modales (55-60).
-          position: 'relative',
-          zIndex: 20,
+      {/* La misma cabecera que en el modo voz: solo cambia el botón que lleva
+          a la otra pantalla. Ver `SessionHeader`. */}
+      <SessionHeader
+        modo="chat"
+        titulo={sessionTitle}
+        sesionTerminada={sessionEnded}
+        // Red de seguridad: el estado vive bajo Mabel, pero el panel no existe
+        // en móvil ni cuando el estudiante lo oculta, y el arranque en frío de
+        // hasta 90 s hay que poder explicarlo igualmente.
+        mostrarEstado={!avatarALaVista}
+        estadoLlm={llm.status}
+        compacto={!isDesktop}
+        vozDisponible={!!id && voiceModeEnabled}
+        onCambiarModo={() => navigate(`/session/${id}/voice`)}
+        checkin={{
+          payload: currentSession?.checkin_payload ?? null,
+          completedAt: currentSession?.checkin_completed_at ?? null,
+          startedAt: currentSession?.started_at ?? null,
         }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-            minWidth: 0,
-          }}
-        >
-          <UmbAvatar size={26} alt="" />
-          <h1
-            className="font-display"
-            style={{
-              margin: 0,
-              fontSize: 'var(--text-lg)',
-              fontWeight: 600,
-              color: 'var(--ink-900)',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              maxWidth: 360,
-            }}
-            title={sessionTitle}
-          >
-            {sessionTitle}
-          </h1>
-          {/* Red de seguridad: el estado vive bajo Mabel, pero el panel no
-              existe en móvil ni cuando el estudiante lo oculta, y el arranque
-              en frío de hasta 90 s hay que poder explicarlo igualmente. */}
-          {!avatarALaVista && (
-            <LlmStatusChip
-              status={llm.status}
-              sessionEnded={sessionEnded}
-              compact={!isDesktop}
-            />
-          )}
-        </div>
-
-        {/* Right-side controls: SOS + voz + context + menú */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          {/* SOS — crisis access pill, always visible in header */}
-          <SosButton onClick={openCrisis} />
-
-          {/* Modo voz — abre la pantalla de avatar 2D animado. Solo
-              visible en sesiones activas (terminadas son read-only) Y
-              cuando el usuario tiene voz + modo voz habilitados en sus
-              preferencias. */}
-          {!sessionEnded && id && voiceModeEnabled && (
-            <button
-              type="button"
-              onClick={() => navigate(`/session/${id}/voice`)}
-              title="Hablar con Mabel (modo voz)"
-              aria-label="Abrir modo voz"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: isDesktop ? '6px 12px' : '6px 9px',
-                borderRadius: 999,
-                background: 'var(--mabel-50)',
-                border: '1px solid var(--mabel-200)',
-                color: 'var(--mabel-700)',
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: 'pointer',
-                fontFamily: 'var(--font-sans)',
-                transition: 'all var(--dur-fast) var(--ease-out)',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'var(--mabel-100)'
-                e.currentTarget.style.borderColor = 'var(--mabel-300)'
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'var(--mabel-50)'
-                e.currentTarget.style.borderColor = 'var(--mabel-200)'
-              }}
-            >
-              <Mic size={13} strokeWidth={2.25} />
-              {isDesktop && <span>Modo voz</span>}
-            </button>
-          )}
-
-          {/* Info / contexto inicial — muestra el checkin_payload de la sesión */}
-          <CheckinContextPopover
-            payload={currentSession?.checkin_payload ?? null}
-            completedAt={currentSession?.checkin_completed_at ?? null}
-            startedAt={currentSession?.started_at ?? null}
-          />
-
-          {/* More menu (Finalizar sesión lives here) */}
-          <div ref={moreMenuRef} style={{ position: 'relative' }}>
-            <button
-              type="button"
-              onClick={() => setMoreMenuOpen((v) => !v)}
-              title="Más opciones"
-              aria-label="Más opciones"
-              aria-expanded={moreMenuOpen}
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 8,
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                color: 'var(--ink-500)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                transition: 'background var(--dur-fast) var(--ease-out)',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
-              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-            >
-              <MoreVertical size={16} />
-            </button>
-
-            {moreMenuOpen && (
-              <div
-                role="menu"
-                style={{
-                  position: 'absolute',
-                  top: 'calc(100% + 6px)',
-                  right: 0,
-                  minWidth: 200,
-                  background: '#fff',
-                  border: '1px solid var(--ink-200)',
-                  borderRadius: 12,
-                  boxShadow: 'var(--shadow-lg)',
-                  padding: 6,
-                  zIndex: 30,
-                }}
-                className="scale-in"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreMenuOpen(false)
-                    setShowEndModal(true)
-                  }}
-                  disabled={sessionEnded}
-                  style={{
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '9px 12px',
-                    fontSize: 13.5,
-                    color: sessionEnded ? 'var(--ink-400)' : 'var(--mabel-700)',
-                    background: 'transparent',
-                    border: 'none',
-                    borderRadius: 8,
-                    cursor: sessionEnded ? 'not-allowed' : 'pointer',
-                    fontFamily: 'var(--font-sans)',
-                    fontWeight: 500,
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!sessionEnded) e.currentTarget.style.background = 'var(--mabel-50)'
-                  }}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                >
-                  Finalizar sesión
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+        onFinalizar={() => setShowEndModal(true)}
+      />
 
       <div
         style={{
