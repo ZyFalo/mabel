@@ -717,9 +717,16 @@ function PrivacidadSection({
   setCheckinEnabled,
   onSave,
 }: PrivacidadSectionProps) {
+  // Una sola constante para el nombre de la región y para el encabezado que
+  // se ve. `SectionHeader` ya pinta un `<h2>` con este mismo texto, pero no
+  // le pone `id`, así que desde aquí no hay nada a lo que apuntar con
+  // `aria-labelledby` sin tocar ese primitivo compartido —y este encargo se
+  // limita a las cuatro vistas—. Con la constante, el nombre anunciado y el
+  // encabezado visible no pueden separarse aunque uno cambie.
+  const sectionTitle = 'Privacidad'
   return (
-    <section>
-      <SectionHeader title="Privacidad" desc="Controla que guarda Mabel y como lo usa." />
+    <section aria-label={sectionTitle}>
+      <SectionHeader title={sectionTitle} desc="Controla que guarda Mabel y como lo usa." />
       <Toggle
         checked={saveHistory}
         onChange={setSaveHistory}
@@ -781,9 +788,10 @@ function AccesibilidadSection({
   setSubtitles,
   onSave,
 }: AccesibilidadSectionProps) {
+  const sectionTitle = 'Accesibilidad'
   return (
-    <section>
-      <SectionHeader title="Accesibilidad" desc="Ajusta la presentación visual y auditiva." />
+    <section aria-label={sectionTitle}>
+      <SectionHeader title={sectionTitle} desc="Ajusta la presentación visual y auditiva." />
       <Toggle
         checked={contrast}
         onChange={setContrast}
@@ -862,10 +870,11 @@ function VoiceSection({
   previewVoice,
   onSave,
 }: VoiceSectionProps) {
+  const sectionTitle = 'Voz'
   return (
-    <section>
+    <section aria-label={sectionTitle}>
       <SectionHeader
-        title="Voz"
+        title={sectionTitle}
         desc="Decide si quieres oír a Mabel y cómo prefieres interactuar."
       />
 
@@ -989,12 +998,19 @@ interface CuentaSectionProps {
 }
 
 function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSectionProps) {
+  const sectionTitle = 'Cuenta'
   return (
-    <section>
-      <SectionHeader title="Cuenta" desc="Seguridad y eliminación." />
+    <section aria-label={sectionTitle}>
+      <SectionHeader title={sectionTitle} desc="Seguridad y eliminación." />
 
-      <div
+      {/* Era un div que hacía de encabezado —texto corto, negrita, colgado
+          encima de lo que presenta—. `<h3>` porque el título de la sección
+          que pinta `SectionHeader` es un `<h2>`, y no se salta nivel.
+          `margin: 0` delante anula el margen propio del navegador; el
+          `marginBottom: 12` que ya había sigue mandando después. */}
+      <h3
         style={{
+          margin: 0,
           fontSize: 14,
           fontWeight: 700,
           color: 'var(--ink-900)',
@@ -1002,7 +1018,7 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
         }}
       >
         Cambiar contraseña
-      </div>
+      </h3>
       <PrimaryButton onClick={onChangePassword} icon={<Lock size={15} />}>
         Cambiar contraseña
       </PrimaryButton>
@@ -1029,7 +1045,11 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
       </div>
 
       {/* Danger zone */}
-      <div
+      {/* Bloque con encabezado propio → región con nombre, y el nombre lo
+          pone ese encabezado. Aquí sí se puede usar `aria-labelledby`: el
+          `<h3>` es de esta vista, no de un primitivo compartido. */}
+      <section
+        aria-labelledby="zona-de-peligro"
         style={{
           marginTop: 36,
           padding: 20,
@@ -1047,15 +1067,17 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
           }}
         >
           <AlertTriangle size={16} style={{ color: 'var(--danger-600)' }} />
-          <div
+          <h3
+            id="zona-de-peligro"
             style={{
+              margin: 0,
               fontSize: 14,
               fontWeight: 700,
               color: 'var(--danger-700)',
             }}
           >
             Zona de peligro
-          </div>
+          </h3>
         </div>
         <p
           style={{
@@ -1087,7 +1109,7 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
         >
           <Trash2 size={14} /> Eliminar cuenta
         </button>
-      </div>
+      </section>
     </section>
   )
 }
@@ -1102,10 +1124,11 @@ interface ArcoSectionProps {
 }
 
 function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
+  const sectionTitle = 'Mis datos (ARCO)'
   return (
-    <section>
+    <section aria-label={sectionTitle}>
       <SectionHeader
-        title="Mis datos (ARCO)"
+        title={sectionTitle}
         desc="Ley 1581 de 2012 - derecho a Acceso, Rectificación, Cancelación y Oposición."
       />
       <p
@@ -1138,7 +1161,14 @@ function ArcoSection({ onOpenExport, onRevokeConsent }: ArcoSectionProps) {
             }}
           >
             <Shield size={16} style={{ color: 'var(--warn-600)' }} />
-            <div style={{ fontSize: 14.5, fontWeight: 700 }}>Consentimiento informado</div>
+            {/* Otro div que hacía de encabezado. Se queda en `<h3>` —bajo el
+                `<h2>` de la sección— y no se envuelve en `<section>`: el
+                bloque lo dibuja `Card`, un primitivo compartido que no
+                acepta `aria-labelledby`, y este encargo no toca esos
+                ficheros. */}
+            <h3 style={{ margin: 0, fontSize: 14.5, fontWeight: 700 }}>
+              Consentimiento informado
+            </h3>
           </div>
           <p
             style={{
