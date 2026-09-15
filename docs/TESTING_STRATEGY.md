@@ -1,7 +1,7 @@
 # Estrategia de Testing — Mabel IA
 
 > **Estado**: alineado al 2026-05-24 · commit `899bd44`
-> **Realidad actual**: **NO existen tests automatizados en el repo**. Este documento describe (a) el estado actual honesto, (b) qué debe testearse, (c) el orden recomendado para introducir tests sin romper el flujo de desarrollo, (d) los criterios de calidad que el código ya cumple pre-tests (linters, types, code-review skill).
+> **Realidad actual — este aviso corrige lo que sigue**: desde septiembre de 2026 **sí hay pruebas automatizadas** —pytest en `backend/tests/`, vitest en `frontend/src/**/__pruebas__/` y Playwright en `frontend/e2e/`— y un CI (`.github/workflows/ci.yml`) que ejecuta las dos primeras. Las secciones 1–6 describen el plan de mayo y quedan como contexto hasta reescribirlas; lo vigente sobre e2e está en §4.4. Texto original: Este documento describe (a) el estado actual honesto, (b) qué debe testearse, (c) el orden recomendado para introducir tests sin romper el flujo de desarrollo, (d) los criterios de calidad que el código ya cumple pre-tests (linters, types, code-review skill).
 > **Owner**: Ag.10 (QA & Testing).
 
 ---
@@ -152,6 +152,29 @@ npx playwright install
 `playwright.config.ts` apuntando a `http://localhost:5173` (con backend corriendo en `:8000`).
 
 ---
+
+### 4.4 E2E en la práctica: lo que enseñaron las pruebas (2026-09-15)
+
+Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y `:8000`, cuenta `E2E_EMAIL` / `E2E_PASSWORD`). **El CI no la ejecuta**: necesita backend y base de datos arriba. Se lanza en serie (`--workers=1`) porque varias pruebas cambian las preferencias de la misma cuenta.
+
+| Archivo | Qué garantiza |
+|---|---|
+| `responsive.spec.ts` | Nada interactivo se pisa ni se sale de pantalla en Home, chat y voz, de 320 a 768 px |
+| `el-detector-funciona.spec.ts` | Que el detector de solapamientos detecta, y no marca falsos positivos |
+| `cabecera-comun.spec.ts` | Chat y voz comparten cabecera: mismos controles, tipografía, escudo y altura |
+| `voz-y-silencio.spec.ts` | Silencio y lectura en voz alta, escucha continua (voz y micrófono simulados) |
+| `autoguardado.spec.ts` | Ajustes guarda al tocar; el aviso no tapa el SOS |
+| `apilamiento.spec.ts` | Lo que se abre desde la cabecera se pinta sobre la conversación |
+| `ajustes-navegables.spec.ts` | Las cuatro secciones de Ajustes se alcanzan en móvil |
+| `foco-cajon.spec.ts` | El cajón de navegación cerrado no atrapa el foco del teclado |
+
+**Cinco trampas, y cada una escondió un defecto real:**
+
+1. **Una prueba en verde puede estar mirando otra pantalla.** Los casos «Chat» de `responsive.spec.ts` creaban la sesión sin check-in; con el check-in activado, el chat desvía a `/checkin`, así que midieron el formulario desde que existen. Ahora cada caso comprueba que sigue en la ruta que dice medir.
+2. **El detector de solapamientos estuvo ciego en móvil.** Si había cualquier `role="dialog"` en el DOM, solo miraba dentro de él, y en móvil siempre hay uno: el cajón de navegación, que cerrado se desplaza fuera de pantalla en lugar de ocultarse. Así pasó en verde una cabecera con el chip de estado tapando 1188 px² del botón SOS. Ahora una capa solo cuenta si está visible, dentro de la pantalla y no declarada oculta.
+3. **Solape geométrico no es elemento tapado.** Para afirmar que algo tapa otra cosa, `document.elementFromPoint`; que dos rectángulos se corten no basta. Un informe de QA reportó así un falso «botón tapado».
+4. **Interceptar rutas con comodines atrapa módulos del frontend.** `**/greeting*` capturaba también `src/utils/greetings.ts` y la aplicación no llegaba a arrancar. Se intercepta por `url.pathname` bajo `/api/v1/`.
+5. **Toda prueba nueva se muta.** Se revierte el arreglo que protege y se comprueba que falla con el mensaje esperado. Sin eso, las trampas 1 y 2 seguirían escondidas: el detector pasó en verde con el defecto presente hasta que se mutó.
 
 ## 5. CI/CD (cuando se introduzca)
 
