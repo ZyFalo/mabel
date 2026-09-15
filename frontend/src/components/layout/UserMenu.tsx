@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Database,
@@ -9,6 +9,7 @@ import {
   Volume2,
 } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore'
+import ConfirmModal from '../ui/ConfirmModal'
 import type { TabId } from '../../pages/Settings'
 
 interface UserMenuProps {
@@ -111,6 +112,7 @@ export default function UserMenu({ open, onClose, anchorRef, onOpenSettings }: U
   const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
+  const [confirmarSalida, setConfirmarSalida] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
 
   // Esc closes
@@ -140,20 +142,40 @@ export default function UserMenu({ open, onClose, anchorRef, onOpenSettings }: U
     }
   }, [open, onClose, anchorRef])
 
-  if (!open) return null
+  // `!open` ya no corta el render: la pregunta de cierre de sesión debe
+  // seguir en pie aunque el menú se haya cerrado detrás. Si se cortara
+  // aquí, pulsar «Cerrar sesión» cerraría el menú y con él el diálogo,
+  // y no habría nada que confirmar.
+  if (!open && !confirmarSalida) return null
 
   function handleSelectSettings(tab: TabId | null | undefined) {
     onClose()
     onOpenSettings?.(tab ?? undefined)
   }
 
+  /**
+   * Cerrar sesión pregunta antes.
+   *
+   * No es una acción destructiva —no se pierde nada— pero está a un clic
+   * de «Mis datos (ARCO)» en el mismo menú, y salir por error de una
+   * conversación en curso obliga a volver a entrar. Con el historial
+   * desactivado, además, esa conversación solo vive en memoria: cerrar
+   * sesión la borra de verdad, y eso le pasa a la mitad de los usuarios.
+   */
   function handleLogout() {
+    setConfirmarSalida(true)
+  }
+
+  function confirmarCierreDeSesion() {
+    setConfirmarSalida(false)
     onClose()
     logout()
     navigate('/login')
   }
 
   return (
+    <>
+      {open && (
     <div
       ref={menuRef}
       role="menu"
@@ -308,5 +330,16 @@ export default function UserMenu({ open, onClose, anchorRef, onOpenSettings }: U
         <span>Cerrar sesión</span>
       </button>
     </div>
+      )}
+
+      <ConfirmModal
+        open={confirmarSalida}
+        title="¿Cerrar sesión?"
+        message="Tendrás que volver a entrar con tu correo y tu contraseña."
+        confirmLabel="Cerrar sesión"
+        onConfirm={confirmarCierreDeSesion}
+        onCancel={() => setConfirmarSalida(false)}
+      />
+    </>
   )
 }
