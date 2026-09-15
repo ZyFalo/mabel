@@ -361,7 +361,11 @@ export default function SessionDetail() {
           aplicación; `minHeight: 0` es lo que permite que un hijo flex
           encoja por debajo de su contenido y por tanto que aparezca el
           scroll interno en lugar de estirar la página. */}
-      <Scrollable wrapperStyle={{ flex: 1, minHeight: 0 }}>
+      <Scrollable
+        wrapperStyle={{ flex: 1, minHeight: 0 }}
+        keyboardScrollable
+        ariaLabel="Mensajes de la conversación"
+      >
         <div
           style={{
             width: '100%',
@@ -589,7 +593,7 @@ export default function SessionDetail() {
                     <div
                       style={{
                         fontSize: 'var(--text-xs)',
-                        color: 'var(--ink-400)',
+                        color: 'var(--ink-500)',
                         marginTop: 4,
                         textAlign: 'right',
                       }}
@@ -628,7 +632,7 @@ export default function SessionDetail() {
                   <div
                     style={{
                       fontSize: 'var(--text-xs)',
-                      color: 'var(--ink-400)',
+                      color: 'var(--ink-500)',
                       marginTop: 4,
                     }}
                   >

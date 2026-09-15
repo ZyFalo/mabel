@@ -49,6 +49,20 @@ interface Props {
   hideIndicator?: boolean
   /** Atributos del elemento que desplaza, que es el que anuncia el rol. */
   role?: string
+  /**
+   * Hace la región alcanzable con el tabulador.
+   *
+   * Actívalo cuando dentro NO haya nada enfocable —un historial de solo
+   * lectura, por ejemplo—. Sin esto, quien navega con teclado no puede
+   * desplazar el contenido: lo detecta `axe-core` como
+   * `scrollable-region-focusable`, impacto «serious», y lo confirmó la
+   * medición del 2026-09-15 sobre la vista de conversación terminada.
+   *
+   * No se pone siempre a propósito: si dentro ya hay botones o enlaces,
+   * la región es alcanzable a través de ellos y un `tabIndex` extra solo
+   * añadiría una parada de tabulación que no lleva a ninguna acción.
+   */
+  keyboardScrollable?: boolean
   ariaLabel?: string
   ariaRelevant?: 'additions' | 'additions text' | 'all' | 'removals' | 'text'
 }
@@ -66,6 +80,7 @@ export default function Scrollable({
   onKeyDown,
   hideIndicator = false,
   role,
+  keyboardScrollable,
   ariaLabel,
   ariaRelevant,
 }: Props) {
@@ -103,6 +118,7 @@ export default function Scrollable({
       <div
         ref={ref}
         role={role}
+        tabIndex={keyboardScrollable ? 0 : undefined}
         aria-label={ariaLabel}
         aria-relevant={ariaRelevant}
         className={`scrollable__viewport ${className}`.trim()}

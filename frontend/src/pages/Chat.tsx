@@ -712,9 +712,10 @@ export default function Chat() {
           }}
         >
           <UmbAvatar size={26} alt="" />
-          <div
+          <h1
             className="font-display"
             style={{
+              margin: 0,
               fontSize: 'var(--text-lg)',
               fontWeight: 600,
               color: 'var(--ink-900)',
@@ -726,7 +727,7 @@ export default function Chat() {
             title={sessionTitle}
           >
             {sessionTitle}
-          </div>
+          </h1>
           {/* Red de seguridad: el estado vive bajo Mabel, pero el panel no
               existe en móvil ni cuando el estudiante lo oculta, y el arranque
               en frío de hasta 90 s hay que poder explicarlo igualmente. */}

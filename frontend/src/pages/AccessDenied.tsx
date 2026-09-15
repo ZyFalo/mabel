@@ -14,7 +14,11 @@ export default function AccessDenied() {
   const home = homeForRole(user?.role)
 
   return (
-    <div className="min-h-screen bg-bg-main flex items-center justify-center px-4">
+    // `<main>`: esta pantalla vive fuera de `StudentLayout` y de
+    // `AuthShell`, los dos sitios que aportan el landmark, así que sin
+    // esto su contenido queda entero fuera de región (`axe-core`:
+    // landmark-one-main + region ×3, medido el 2026-09-15).
+    <main className="min-h-screen bg-bg-main flex items-center justify-center px-4">
       <div className="text-center max-w-md">
         <div className="flex justify-center mb-6">
           <div
@@ -47,6 +51,6 @@ export default function AccessDenied() {
           Volver a mi inicio
         </Link>
       </div>
-    </div>
+    </main>
   )
 }

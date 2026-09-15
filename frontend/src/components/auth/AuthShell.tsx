@@ -53,7 +53,13 @@ export default function AuthShell({
           ~42% of the viewport (with a soft cap) instead of `flex: 1`,
           so the right column takes the lion's share on wide desktops
           where the hero would otherwise be 50% of empty space. */}
-      <div
+      {/* `<aside>` y no un div: es contenido complementario —marca, lema y
+          aviso legal— junto al formulario, que es la tarea principal. Sin
+          landmark, `axe-core` marca cada bloque de aquí dentro como
+          contenido fuera de región (`region`, moderate); eran 4 nodos en
+          la portada y 18 en el registro, medido el 2026-09-15. */}
+      <aside
+        aria-label="Mabel IA, Universidad Manuela Beltrán"
         className="hidden md:flex"
         style={{
           flex: compactHero ? '0 0 42%' : 1,
@@ -131,7 +137,7 @@ export default function AuthShell({
           <Lock size={13} />
           <span>Tus conversaciones son privadas y confidenciales.</span>
         </div>
-      </div>
+      </aside>
 
       {/* MOBILE top header (< md). NOTE: `display` must be controlled via the
           className (flex md:hidden), NOT inline — inline styles override
@@ -192,7 +198,11 @@ export default function AuthShell({
             the panel scrolling internally AND the root having `overflow:
             hidden`, mobile was double-clipping and the user couldn't reach
             the bottom of the form. */}
-      <div
+      {/* `<main>`: es la tarea de la pantalla —entrar, registrarse,
+          consentir—. Ninguna vista pública lo tenía, así que `axe-core`
+          marcaba `landmark-one-main` en las ocho. Se pone aquí, en el
+          armazón compartido, y no en cada página: las ocho lo heredan. */}
+      <main
         // `pt-[…]` mobile = 88px (to clear the fixed mobile header) +
         // `env(safe-area-inset-top)` for iOS standalone PWA.
         // `md:pt-12` desktop = 48px, restoring the pre-mobile-fix top
@@ -225,7 +235,7 @@ export default function AuthShell({
         >
           {children}
         </div>
-      </div>
+      </main>
     </div>
   )
 }

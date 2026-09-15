@@ -621,8 +621,13 @@ export default function Voice() {
           gap: 12,
         }}
       >
-        <div
+        {/* `<h1>` y no un div: es el título de la pantalla. Sin él,
+            `axe-core` marca `page-has-heading-one` y quien navega con
+            lector de pantalla no tiene ningún punto de entrada al
+            contenido. Medido el 2026-09-15. */}
+        <h1
           style={{
+            margin: 0,
             fontSize: 'var(--text-lg)',
             fontWeight: 600,
             color: 'var(--ink-900)',
@@ -636,7 +641,7 @@ export default function Voice() {
           title={currentSession?.topic_hint || 'Conversación'}
         >
           {currentSession?.topic_hint || 'Conversación'}
-        </div>
+        </h1>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <button
