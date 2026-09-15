@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import re
 import time
@@ -14,8 +15,10 @@ from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
 from app.services.llm.prompts import (
+    SESSION_TITLE_SYSTEM_PROMPT,
     build_checkin_context_block,
     build_system_prompt,
+    looks_like_title,
 )
 from app.services.llm.provider import LLMProvider
 
@@ -442,10 +445,109 @@ class ChatService:
             await self.message_repo.db.commit()
             assistant_message_id = str(assistant_msg.id)
 
+        # El título viaja DENTRO del evento de cierre.
+        #
+        # Se intentó primero pedirlo después del último yield, para no añadir
+        # ni un milisegundo de espera. El resultado: la conversación quedaba
+        # titulada en la base y la pantalla seguía diciendo «Conversación»
+        # hasta recargar, porque el cliente ya había cerrado el stream y
+        # nadie le contaba el nombre. Visto en el navegador el 2026-09-14.
+        #
+        # Lo que cuesta: el cierre espera al titulado. Ocurre una sola vez
+        # por conversación, el texto de la respuesta ya está entero en
+        # pantalla cuando pasa, y `_maybe_title_session` tiene tope propio.
+        nuevo_titulo = await self._maybe_title_session(
+            session=session,
+            save_history=save_history,
+            user_text=content,
+            assistant_text=full_response,
+        )
+
         done_payload = f'"done": true, "message_id": {_json_str(assistant_message_id)}, "latency_ms": {latency_ms}'
         if post_risk and post_risk.get("risk_detected"):
             done_payload += ', "risk_detected": true'
+        if nuevo_titulo:
+            done_payload += f', "topic_hint": {_json_str(nuevo_titulo)}'
         yield f"{{{done_payload}}}"
+
+    async def _maybe_title_session(
+        self,
+        session,
+        save_history: bool,
+        user_text: str,
+        assistant_text: str,
+    ) -> str | None:
+        """Pone nombre a la conversación tras el primer intercambio.
+
+        El nombre vive en `sessions.topic_hint`, una columna que existía
+        desde la Fase 3 cableada de punta a punta —modelo, schema, router,
+        servicio— y que nadie escribía nunca: 0 de 30 sesiones en
+        producción al 2026-09-14. El frontend ya la prefería sobre la
+        fecha, así que llenarla arregla a la vez el historial lateral y el
+        título de la cabecera del chat.
+
+        Tres condiciones, y las tres importan:
+
+        1. **Solo con `save_history`.** Un título es una síntesis del
+           contenido. Guardarlo en la conversación de quien pidió no
+           guardar historial sería quedarnos por la puerta de atrás con
+           aquello que decidió no dejar — y son 5 de cada 10 usuarios en
+           producción. Sin historial, la conversación se queda con su
+           fecha.
+        2. **Solo una vez**, en el primer intercambio. Retitular a mitad
+           haría que una conversación cambiara de nombre en el historial
+           mientras el estudiante la mira.
+        3. **Solo si parece un título.** Ver `looks_like_title`: el modelo
+           al otro lado puede ser el fine-tune, entrenado para NEGARSE a
+           resumir, y respondería con una frase empática.
+
+        Nada de esto puede tumbar el envío de un mensaje, así que todo
+        error se traga aquí.
+        """
+        if not save_history or not assistant_text:
+            return None
+        if getattr(session, "topic_hint", None):
+            return None
+        if not self.llm:
+            return None
+
+        async def _pedir_titulo() -> str:
+            partes: list[str] = []
+            async for token in self.llm.generate_stream(
+                messages=[
+                    {
+                        "role": "user",
+                        "content": (f"Persona: {user_text[:400]}\nRespuesta: {assistant_text[:400]}\n\nTítulo:"),
+                    }
+                ],
+                system_prompt=SESSION_TITLE_SYSTEM_PROMPT,
+            ):
+                partes.append(token)
+                # Un título no ocupa 200 caracteres. Si el modelo se puso a
+                # conversar, cortamos en vez de gastar la respuesta entera.
+                if sum(len(x) for x in partes) > 200:
+                    break
+            return "".join(partes)
+
+        try:
+            # Tope duro: el cierre del stream depende de esto y un modelo
+            # arrancando en frío puede tardar 90 s. Antes que hacer esperar
+            # al estudiante por un adorno, la conversación se queda con su
+            # fecha.
+            crudo = await asyncio.wait_for(_pedir_titulo(), timeout=6)
+            titulo = looks_like_title(crudo)
+            if not titulo:
+                return None
+
+            await self.session_repo.update(session, topic_hint=titulo)
+            await self.session_repo.db.commit()
+            return titulo
+        except Exception:
+            # Titular es un adorno. Que falle no puede costarle al
+            # estudiante el mensaje que acaba de enviar, ni dejarle el
+            # cierre del stream colgando.
+            return None
+
 
     async def generate_greeting(
         self,

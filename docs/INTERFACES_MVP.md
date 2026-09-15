@@ -52,7 +52,7 @@
 | `/session/:id/chat` | `Chat` | mismos | Chat principal SSE + reportes + SOS. |
 | `/session/:id/voice` | `Voice` | mismos | Modo voz 2D con `LayeredMabelAvatar` (sustituye plan #10B 3D). |
 | `/session/:id/end` | `SessionEnd` | mismos | Cierre empático de sesión. |
-| `/session/:id/detail` | `SessionDetail` | mismos | Vista de sólo lectura de sesión pasada. |
+| `/session/:id/detail` | `SessionDetail` | mismos | Vista de sólo lectura de una conversación terminada, y **el único destino** para ellas desde 2026-09-14: `/session/:id/chat` redirige aquí si la sesión tiene `ended_at`. Título = `topic_hint`. |
 | `/admin` | `AdminDashboard` | `ProtectedRoute` + `RoleGuard(admin)` + `AdminLayout` | KPIs + gráficas del estudio. |
 | `/admin/users` | `AdminUsers` | mismos | Tabla con bulk-actions, filtros y `UserDetailDrawer`. El detalle del usuario es el panel lateral (`?user=<uuid>`), no una ruta aparte — la página `/admin/users/:id` se retiró el 2026-09-13. |
 | `/admin/reports` | `AdminReports` | mismos | Triaje de reportes de mensajes. |

@@ -124,8 +124,32 @@ function wordsBefore(text: string, upto: number): number {
  */
 export type OnWordCallback = (spokenWordIndex: number) => void
 
-export default function useTts() {
-  const [isMuted, setIsMuted] = useState(() => localStorage.getItem(MUTE_KEY) === 'true')
+/**
+ * `defaultMuted` — qué hacer cuando el estudiante todavía no ha tocado el
+ * botón de voz. Lo alimenta `accessibility.tts_enabled` de sus ajustes.
+ *
+ * Por qué hace falta: el botón guardaba su estado en `localStorage` y, sin
+ * clave guardada, arrancaba en «Voz activa». Pero quien decidía si Mabel
+ * hablaba de verdad era `tts_enabled`, que viene apagado. El resultado era
+ * un botón que anunciaba «Voz activa» sobre una Mabel muda — la pantalla
+ * prometía y otra condición, invisible, lo negaba.
+ *
+ * Con esto los dos hablan del mismo estado: los ajustes ponen el valor
+ * inicial y el botón lo anula a partir de ahí, que es lo que se espera de
+ * un control que está a la vista.
+ */
+interface UseTtsOptions {
+  defaultMuted?: boolean
+}
+
+export default function useTts({ defaultMuted = false }: UseTtsOptions = {}) {
+  const [isMuted, setIsMuted] = useState(() => {
+    const guardado = localStorage.getItem(MUTE_KEY)
+    // `null` = nunca lo tocó → manda la preferencia de Ajustes.
+    // Cualquier otra cosa = decisión explícita suya → manda el botón.
+    if (guardado === null) return defaultMuted
+    return guardado === 'true'
+  })
   const [isSpeaking, setIsSpeaking] = useState(false)
 
   const mutedRef = useRef(isMuted)
@@ -377,6 +401,26 @@ export default function useTts() {
     [speakChunk],
   )
 
+  /**
+   * Quita el silencio sin depender de cómo estuviera antes.
+   *
+   * Existe para un caso concreto: el estudiante dicta desde el inicio. Quien
+   * habla espera que le hablen, así que ahí la voz se enciende sola. Se hace
+   * así, y no saltándose la condición en el punto de reproducción, para que
+   * el botón del composer siga reflejando lo que de verdad pasa — que es el
+   * defecto que se arregló el 2026-09-14.
+   *
+   * Idempotente: si ya estaba activa, no toca nada ni provoca un render.
+   */
+  const unmute = useCallback(() => {
+    setIsMuted((previous) => {
+      if (!previous) return previous
+      mutedRef.current = false
+      localStorage.setItem(MUTE_KEY, 'false')
+      return false
+    })
+  }, [])
+
   const toggleMute = useCallback(() => {
     setIsMuted((previous) => {
       const next = !previous
@@ -402,5 +446,6 @@ export default function useTts() {
     isMuted,
     isSpeaking,
     toggleMute,
+    unmute,
   }
 }

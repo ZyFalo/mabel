@@ -14,7 +14,17 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
+import {
+  Ear,
+  EarOff,
+  MessageCircle,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  X,
+  AlertCircle,
+} from 'lucide-react'
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
 import apiClient from '../api/client'
@@ -121,7 +131,6 @@ export default function Voice() {
   // (solo Chat), pero un wait de 60-90s mirando un avatar inerte es
   // objetivamente peor UX que en chat texto. Audit 2026-05-24.
   const thinkingElapsed = useElapsedSeconds(state === 'thinking')
-  const [elapsed, setElapsed] = useState(0)
   const handleRecognizedText = useCallback(
     async (recognizedText: string) => {
       if (!id) return
@@ -223,12 +232,6 @@ export default function Voice() {
       cancelled = true
     }
   }, [id, loadSession, loadMessages, addToast])
-
-  // Timer
-  useEffect(() => {
-    const t = setInterval(() => setElapsed((e) => e + 1), 1000)
-    return () => clearInterval(t)
-  }, [])
 
   // Sincroniza avatar con isStreaming.
   useEffect(() => {
@@ -464,9 +467,6 @@ export default function Voice() {
 
   // ── Derived ──────────────────────────────────────────────────────
 
-  const fmtTime = (s: number) =>
-    `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
-
   // Capa 1 — durante 'thinking', el texto escala con elapsed (pensando
   // → cuidadosa → tomándose su tiempo → despertando del descanso).
   // Misma escalación que el indicador del chat texto (consistencia).
@@ -565,6 +565,7 @@ export default function Voice() {
 
   return (
     <div
+      className="mode-enter"
       style={{
         flex: 1,
         position: 'relative',
@@ -588,12 +589,21 @@ export default function Voice() {
         }}
       />
 
-      {/* ───────── HEADER (replica el patron del chat) ─────────
-          Mismo padding, border-bottom, backdrop-filter y la clase
-          mobile-fab-safe-left para no quedar bajo el hamburger del
-          sidebar en mobile. Estructura:
-            Izquierda: [Volver] + Titulo + chip "Voz"
-            Derecha:   Timer */}
+      {/* ───────── CABECERA ─────────
+          Simétrica a la del chat: mismo alto, mismo hairline, mismo
+          cristal. A la izquierda el nombre de la conversación; a la
+          derecha la píldora que devuelve al chat, en el sitio exacto
+          donde el chat pone la que trae aquí. Ir y volver ocupan la
+          misma esquina.
+
+          Se fueron tres cosas el 2026-09-14:
+          · El botón «Volver» de la izquierda, que rompía la simetría.
+          · El chip «Voz», que etiquetaba la pantalla en la que ya estás
+            —el avatar a tamaño completo y el micrófono ya lo dicen.
+          · El temporizador, que contaba en alto cuánto llevabas hablando
+            de lo que te preocupa. En una conversación de bienestar eso
+            no informa: mete prisa. La duración sigue registrándose y se
+            consulta después, en la ficha de la conversación. */}
       <div
         className="mobile-fab-safe-left"
         style={{
@@ -613,14 +623,24 @@ export default function Voice() {
       >
         <div
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
+            fontSize: 'var(--text-lg)',
+            fontWeight: 600,
+            color: 'var(--ink-900)',
+            fontFamily: 'var(--font-sans)',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
             minWidth: 0,
             flex: '1 1 auto',
           }}
+          title={currentSession?.topic_hint || 'Conversación'}
         >
+          {currentSession?.topic_hint || 'Conversación'}
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <button
+            type="button"
             onClick={handleExit}
             title="Volver al chat de texto"
             aria-label="Volver al chat de texto"
@@ -628,81 +648,29 @@ export default function Voice() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: 6,
-              padding: '6px 12px 6px 10px',
+              padding: '6px 12px',
               borderRadius: 999,
-              background: 'var(--white)',
-              border: '1px solid var(--ink-200)',
+              background: 'var(--mabel-50)',
+              border: '1px solid var(--mabel-200)',
+              color: 'var(--mabel-700)',
               fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--ink-700)',
+              fontWeight: 700,
               cursor: 'pointer',
               fontFamily: 'var(--font-sans)',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
               transition: 'all var(--dur-fast) var(--ease-out)',
             }}
             onMouseEnter={(e) => {
-              e.currentTarget.style.color = 'var(--mabel-700)'
-              e.currentTarget.style.borderColor = 'var(--mabel-200)'
+              e.currentTarget.style.background = 'var(--mabel-100)'
+              e.currentTarget.style.borderColor = 'var(--mabel-300)'
             }}
             onMouseLeave={(e) => {
-              e.currentTarget.style.color = 'var(--ink-700)'
-              e.currentTarget.style.borderColor = 'var(--ink-200)'
+              e.currentTarget.style.background = 'var(--mabel-50)'
+              e.currentTarget.style.borderColor = 'var(--mabel-200)'
             }}
           >
-            <ArrowLeft size={13} strokeWidth={2.25} />
-            <span className="hidden-mobile">Volver</span>
+            <MessageCircle size={13} strokeWidth={2.25} />
+            <span className="hidden-mobile">Chat</span>
           </button>
-          <div
-            style={{
-              fontSize: 14.5,
-              fontWeight: 600,
-              color: 'var(--ink-900)',
-              fontFamily: 'var(--font-sans)',
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              maxWidth: 320,
-              minWidth: 0,
-            }}
-            title={currentSession?.topic_hint || 'Conversación por voz'}
-          >
-            {currentSession?.topic_hint || 'Conversación por voz'}
-          </div>
-          <span
-            style={{
-              fontSize: 10.5,
-              fontWeight: 600,
-              color: 'var(--mabel-700)',
-              background: 'var(--mabel-50)',
-              padding: '2px 8px',
-              borderRadius: 999,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              flexShrink: 0,
-            }}
-          >
-            <Mic size={10} strokeWidth={2.5} />
-            Voz
-          </span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <span
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--ink-600)',
-              padding: '5px 11px',
-              borderRadius: 999,
-              background: 'var(--white)',
-              border: '1px solid var(--ink-200)',
-              fontVariantNumeric: 'tabular-nums',
-              flexShrink: 0,
-            }}
-          >
-            {fmtTime(elapsed)}
-          </span>
         </div>
       </div>
 

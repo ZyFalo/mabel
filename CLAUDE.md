@@ -77,7 +77,7 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 - **api/client.ts** — Axios with JWT interceptor.
 
 ### Key Patterns
-- **SSE streaming**: Chat messages stream via Server-Sent Events.
+- **SSE streaming**: Chat messages stream via Server-Sent Events. The closing `done` event may carry `topic_hint` — the conversation name Mabel generates after the first exchange (`_maybe_title_session`), which the client applies to the header and sidebar without a reload. Never generated when `save_history=false`: a title is a summary of content the student asked not to keep.
 - **Guardrails pipeline**: pre-filter (user input) → LLM → post-filter (assistant output). Keywords + severity threshold from `system_config`.
 - **Two-layer config**: `.env` for infrastructure (DATABASE_URL, JWT_SECRET, LLM_*) + `system_config` table for runtime params (sos_hotline_numbers, safety_keywords, sos_severity_threshold, guardrails_enabled).
 - **Privacy by design**: Optional history (save_history toggle); soft hide (`sessions.hidden_at`) for non `solo_uso` scopes; hard DELETE with CASCADE; `safety_events.user_id` SET NULL on user delete (D-14); cron L2 redacts `message_id` from old `safety_events.payload` (Ley 1581/2012 art. 4 minimización).
