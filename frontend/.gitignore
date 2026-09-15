@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Playwright: informes y trazas de cada ejecución, no código
+test-results/
+playwright-report/
+blob-report/
