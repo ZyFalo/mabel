@@ -478,9 +478,18 @@ export default function Home() {
         />
       </div>
 
-      {/* 4 suggestion chips */}
-      <div
+      {/* Cuatro atajos hermanos y equivalentes: eso es una lista, no cuatro
+          botones sueltos. Así se anuncia «lista de 4 elementos» y se puede
+          saltar de uno a otro en vez de tabular a ciegas. `listStyle`,
+          `padding` y `margin` a cero quitan viñeta y sangrado del navegador,
+          no la semántica; `marginTop` va DESPUÉS de `margin` para que siga
+          valiendo los 20 px de separación de antes. */}
+      <ul
+        aria-label="Sugerencias para empezar"
         style={{
+          listStyle: 'none',
+          padding: 0,
+          margin: 0,
           display: 'flex',
           flexWrap: 'wrap',
           gap: 8,
@@ -489,15 +498,22 @@ export default function Home() {
         }}
       >
         {SUGGESTIONS.map((s) => (
-          <SuggestionChip
-            key={s.label}
-            icon={s.icon}
-            label={s.label}
-            onClick={() => handleSuggestionClick(s)}
-            disabled={creating}
-          />
+          // `display: flex` no es decoración: sin él el <li> abre una caja de
+          // línea y el chip, que es `inline-flex`, se apoya en la línea base
+          // dejando debajo el hueco de los descendentes — la fila crecería
+          // unos píxeles y todo lo de abajo bajaría con ella. Así el <li>
+          // mide exactamente lo que el chip, como cuando el chip era el
+          // hijo directo del contenedor flex.
+          <li key={s.label} style={{ display: 'flex' }}>
+            <SuggestionChip
+              icon={s.icon}
+              label={s.label}
+              onClick={() => handleSuggestionClick(s)}
+              disabled={creating}
+            />
+          </li>
         ))}
-      </div>
+      </ul>
 
       {/* Lock disclaimer */}
       <div

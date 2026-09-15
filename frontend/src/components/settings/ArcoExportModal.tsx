@@ -3,6 +3,7 @@ import { X, Download } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
+import Cargando from '../ui/Cargando'
 
 interface ArcoExportModalProps {
   open: boolean
@@ -194,16 +195,7 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
 
           {loading ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: 36 }}>
-              <div
-                className="animate-spin"
-                style={{
-                  width: 28,
-                  height: 28,
-                  borderRadius: '50%',
-                  border: '3px solid var(--ink-200)',
-                  borderTopColor: 'var(--mabel-600)',
-                }}
-              />
+              <Cargando texto="Preparando tus datos…" tamano={28} />
             </div>
           ) : data ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>

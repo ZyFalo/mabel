@@ -397,6 +397,11 @@ async def set_user_cohort(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
             )
+        if str(e) == "CANNOT_SET_COHORT_ON_STAFF":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No se puede asignar cohorte a una cuenta de personal",
+            )
         raise
 
     return {"id": str(user.id), "cohort": user.cohort}

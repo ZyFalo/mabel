@@ -77,7 +77,14 @@ export default function Landing() {
           Tu acompañamiento psicoeducativo empieza aquí. Elige cómo continuar.
         </p>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {/* Las dos únicas salidas de esta pantalla van juntas y llevan a otra
+            página: eso es navegación, no una pila de enlaces sueltos. Con
+            nombre, porque un landmark sin nombre no ayuda a nadie a elegir
+            entre varios. */}
+        <nav
+          aria-label="Entrar o crear cuenta"
+          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+        >
           <Link
             to="/login"
             style={{
@@ -127,17 +134,26 @@ export default function Landing() {
           >
             Registrarme
           </Link>
-        </div>
+        </nav>
 
-        <div
+        {/* Bloque con encabezado propio → <section> nombrada por él. El
+            rótulo «Cómo funciona» era un <p> en mayúsculas: se veía como
+            encabezado y no lo era, así que quien navega por encabezados no
+            lo encontraba. `margin: 0` va delante de `marginBottom` para
+            anular el margen superior que el navegador da a un <h3> sin
+            tocar el inferior de 12 px que ya tenía. */}
+        <section
+          aria-labelledby="landing-como-funciona"
           style={{
             marginTop: 28,
             paddingTop: 22,
             borderTop: '1px solid var(--ink-100)',
           }}
         >
-          <p
+          <h3
+            id="landing-como-funciona"
             style={{
+              margin: 0,
               fontSize: 11,
               textTransform: 'uppercase',
               letterSpacing: '0.08em',
@@ -147,7 +163,7 @@ export default function Landing() {
             }}
           >
             Cómo funciona
-          </p>
+          </h3>
           <ol
             style={{
               listStyle: 'none',
@@ -205,7 +221,7 @@ export default function Landing() {
               </li>
             ))}
           </ol>
-        </div>
+        </section>
 
         <p
           style={{

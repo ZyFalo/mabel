@@ -6,6 +6,7 @@ import InfoHint from '../components/admin/InfoHint'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 import AuthShell from '../components/auth/AuthShell'
+import Cargando from '../components/ui/Cargando'
 // NOTE: imports retirados del UI activo pero conservados como referencia
 // para cuando reactivemos `contrast`, `font_size`, `tts_voice` selector
 // y `preferred_chat_mode` (avatar): Type, MonitorSmartphone, Bot,
@@ -95,7 +96,7 @@ export default function Onboarding() {
   if (prefsLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+        <Cargando texto="Cargando tus preferencias…" />
       </div>
     )
   }
@@ -272,8 +273,9 @@ export default function Onboarding() {
         >
           {/* Step 1: Privacidad */}
           {step === 0 && (
-            <div>
+            <section aria-labelledby="paso-privacidad">
               <h2
+                id="paso-privacidad"
                 style={{
                   fontSize: 22,
                   fontWeight: 700,
@@ -296,8 +298,25 @@ export default function Onboarding() {
                 Configura cómo Mabel IA maneja tu información.
               </p>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <div
+              {/* Cada fila es una opción del mismo rango: una lista, no una
+                  pila de divs. Las viñetas y el sangrado del navegador se
+                  quitan con `listStyle`/`padding`/`margin`; la semántica se
+                  queda, que es lo que hace que se anuncie cuántas opciones
+                  hay y por cuál se va. Las líneas separadoras pasan a ser
+                  <li> decorativos (`aria-hidden`) porque un <ul> solo admite
+                  <li> como hijo directo; al estar ocultas no cuentan como
+                  elementos de la lista. */}
+              <ul
+                style={{
+                  listStyle: 'none',
+                  padding: 0,
+                  margin: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 16,
+                }}
+              >
+                <li
                   style={{
                     display: 'flex',
                     alignItems: 'flex-start',
@@ -326,11 +345,11 @@ export default function Onboarding() {
                     onChange={(v) => update('save_history', v)}
                     label="Guardar historial"
                   />
-                </div>
+                </li>
 
-                <div style={{ height: 1, background: 'var(--ink-100)' }} aria-hidden />
+                <li style={{ height: 1, background: 'var(--ink-100)' }} aria-hidden />
 
-                <div
+                <li
                   style={{
                     display: 'flex',
                     alignItems: 'flex-start',
@@ -359,9 +378,9 @@ export default function Onboarding() {
                     onChange={(v) => update('checkin_enabled', v)}
                     label="Check-in"
                   />
-                </div>
-              </div>
-            </div>
+                </li>
+              </ul>
+            </section>
           )}
 
           {/* Step 2: Voz y experiencia.
@@ -369,8 +388,9 @@ export default function Onboarding() {
               otros 3 quedan visibles pero disabled si voice_enabled=off
               porque carecen de sentido sin TTS. */}
           {step === 1 && (
-            <div>
+            <section aria-labelledby="paso-voz">
               <h2
+                id="paso-voz"
                 style={{
                   fontSize: 22,
                   fontWeight: 700,
@@ -393,9 +413,26 @@ export default function Onboarding() {
                 Decide si quieres oír a Mabel y cómo prefieres interactuar.
               </p>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {/* Cada fila es una opción del mismo rango: una lista, no una
+                  pila de divs. Las viñetas y el sangrado del navegador se
+                  quitan con `listStyle`/`padding`/`margin`; la semántica se
+                  queda, que es lo que hace que se anuncie cuántas opciones
+                  hay y por cuál se va. Las líneas separadoras pasan a ser
+                  <li> decorativos (`aria-hidden`) porque un <ul> solo admite
+                  <li> como hijo directo; al estar ocultas no cuentan como
+                  elementos de la lista. */}
+              <ul
+                style={{
+                  listStyle: 'none',
+                  padding: 0,
+                  margin: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 16,
+                }}
+              >
                 {/* Master: voice_enabled */}
-                <div
+                <li
                   style={{
                     display: 'flex',
                     alignItems: 'flex-start',
@@ -424,12 +461,12 @@ export default function Onboarding() {
                     onChange={(v) => update('voice_enabled', v)}
                     label="Voz de Mabel"
                   />
-                </div>
+                </li>
 
-                <div style={{ height: 1, background: 'var(--ink-100)' }} aria-hidden />
+                <li style={{ height: 1, background: 'var(--ink-100)' }} aria-hidden />
 
                 {/* voice_mode_enabled — gated */}
-                <div
+                <li
                   style={{
                     display: 'flex',
                     alignItems: 'flex-start',
@@ -460,12 +497,12 @@ export default function Onboarding() {
                     label="Modo voz 2D"
                     disabled={!form.voice_enabled}
                   />
-                </div>
+                </li>
 
-                <div style={{ height: 1, background: 'var(--ink-100)' }} aria-hidden />
+                <li style={{ height: 1, background: 'var(--ink-100)' }} aria-hidden />
 
                 {/* tts_enabled (autoplay en chat texto) — gated */}
-                <div
+                <li
                   style={{
                     display: 'flex',
                     alignItems: 'flex-start',
@@ -496,12 +533,12 @@ export default function Onboarding() {
                     label="Autoplay TTS"
                     disabled={!form.voice_enabled}
                   />
-                </div>
+                </li>
 
-                <div style={{ height: 1, background: 'var(--ink-100)' }} aria-hidden />
+                <li style={{ height: 1, background: 'var(--ink-100)' }} aria-hidden />
 
                 {/* subtitles — gated */}
-                <div
+                <li
                   style={{
                     display: 'flex',
                     alignItems: 'flex-start',
@@ -532,14 +569,15 @@ export default function Onboarding() {
                     label="Subtitulos"
                     disabled={!form.voice_enabled}
                   />
-                </div>
-              </div>
-            </div>
+                </li>
+              </ul>
+            </section>
           )}
         </div>
 
-        {/* Navigation */}
-        <div
+        {/* Anterior · Omitir · Continuar son el pie de acciones del paso,
+            igual que en el detalle de sesión: <footer> y no un div más. */}
+        <footer
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -647,7 +685,7 @@ export default function Onboarding() {
               {!saving && <ArrowRight size={15} strokeWidth={2.25} />}
             </button>
           )}
-        </div>
+        </footer>
       </div>
     </AuthShell>
   )

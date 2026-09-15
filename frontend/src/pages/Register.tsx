@@ -139,6 +139,7 @@ export default function Register() {
           Volver al inicio
         </Link>
         <h2
+          id="titulo-registro"
           style={{
             fontSize: 26,
             fontWeight: 700,
@@ -170,7 +171,15 @@ export default function Register() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {/* Un <form> solo cuenta como landmark cuando tiene nombre; sin él
+            es un contenedor mudo que no aparece en la lista de regiones. Se
+            lo da el encabezado que ya estaba encima, sin texto nuevo que
+            pueda quedar desincronizado. */}
+        <form
+          onSubmit={handleSubmit}
+          aria-labelledby="titulo-registro"
+          style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+        >
           {/* Display name */}
           <div>
             <label

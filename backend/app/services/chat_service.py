@@ -22,7 +22,6 @@ from app.services.llm.prompts import (
 )
 from app.services.llm.provider import LLMProvider
 
-
 # ─────────────────────────────────────────────────────────────────────
 # Voice mode helpers (compartidos entre send_message y generate_greeting)
 # ─────────────────────────────────────────────────────────────────────

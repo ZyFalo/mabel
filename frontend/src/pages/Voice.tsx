@@ -603,8 +603,14 @@ export default function Voice() {
           · El temporizador, que contaba en alto cuánto llevabas hablando
             de lo que te preocupa. En una conversación de bienestar eso
             no informa: mete prisa. La duración sigue registrándose y se
-            consulta después, en la ficha de la conversación. */}
-      <div
+            consulta después, en la ficha de la conversación.
+
+          `<header>` y no un div: es la cabecera de la pantalla, con su
+          título y la acción que lleva de vuelta al chat. Cuelga del
+          `<main>` del layout del estudiante, así que no se convierte en el
+          landmark `banner` de la página —ese le pertenece a la cabecera del
+          sitio, no a la de una vista. */}
+      <header
         className="mobile-fab-safe-left"
         style={{
           padding: '14px 24px',
@@ -621,8 +627,13 @@ export default function Voice() {
           gap: 12,
         }}
       >
-        <div
+        {/* `<h1>` y no un div: es el título de la pantalla. Sin él,
+            `axe-core` marca `page-has-heading-one` y quien navega con
+            lector de pantalla no tiene ningún punto de entrada al
+            contenido. Medido el 2026-09-15. */}
+        <h1
           style={{
+            margin: 0,
             fontSize: 'var(--text-lg)',
             fontWeight: 600,
             color: 'var(--ink-900)',
@@ -636,7 +647,7 @@ export default function Voice() {
           title={currentSession?.topic_hint || 'Conversación'}
         >
           {currentSession?.topic_hint || 'Conversación'}
-        </div>
+        </h1>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
           <button
@@ -672,7 +683,7 @@ export default function Voice() {
             <span className="hidden-mobile">Chat</span>
           </button>
         </div>
-      </div>
+      </header>
 
       {/* ───────── CUERPO ─────────
           En móvil se apila: Mabel, la conversación y los controles. A
@@ -681,8 +692,12 @@ export default function Voice() {
           por áreas, sin reordenar el DOM: el orden de lectura para un
           lector de pantalla se mantiene igual en ambos casos. */}
       <div className="voice-layout">
-        {/* ───────── ZONA AVATAR ───────── */}
-        <div
+        {/* ───────── ZONA AVATAR ─────────
+            Región con nombre propio: dentro viven el retrato, el nombre y
+            el estado de Mabel. El nombre lo pone el encabezado que ya se
+            ve —«Mabel»—, no una etiqueta paralela. */}
+        <section
+          aria-labelledby="nombre-mabel"
           className="voice-area-avatar"
           style={{
             flex: 1,
@@ -736,19 +751,26 @@ export default function Voice() {
               flexShrink: 0,
             }}
           >
-            <div
+            {/* «Mabel» era un div que hacía de encabezado; ahora lo es.
+                `<h2>` porque cuelga del `<h1>` con el nombre de la
+                conversación, sin saltar nivel. `margin: 0` delante anula
+                el margen propio del navegador: el espaciado lo sigue
+                poniendo el `gap` del contenedor, igual que antes. */}
+            <h2
+              id="nombre-mabel"
               className="font-display"
               style={{
+                margin: 0,
                 fontSize: 'var(--text-lg)',
                 fontWeight: 600,
                 color: 'var(--ink-900)',
               }}
             >
               Mabel
-            </div>
+            </h2>
             <MabelStatus state={mabelState} />
           </div>
-        </div>
+        </section>
 
         {/* ───────── ZONA TRANSCRIPT (altura reservada, con scroll) ─────────
           `flex-shrink: 0` + `minHeight` garantizan que SIEMPRE tenga este
@@ -776,10 +798,30 @@ export default function Voice() {
             overscrollBehavior: 'contain',
           }}
         >
-          <div
+          {/* Los turnos son una secuencia ordenada, igual que el hilo del
+              chat: `<ol>` de `<li>`, y no una pila de divs. Un lector de
+              pantalla anuncia entonces «lista de N elementos» y deja saltar
+              de un turno al siguiente, que es como se relee una
+              conversación.
+
+              La lista NO tiene más hijos directos que los turnos: ni ancla
+              de desplazamiento ni indicador de escritura —el desplazamiento
+              lo conduce `transcriptRef` sobre el contenedor, y el estado de
+              Mabel vive arriba, junto al retrato—. Es la comprobación que
+              TypeScript no hace: un `<ol>` con hijos que no son `<li>` da
+              HTML inválido y compila igual.
+
+              `margin: 0` va DELANTE de `marginTop: 'auto'`: al revés, el
+              atajo borraría el `auto` y las burbujas dejarían de pegarse
+              abajo. */}
+          <ol
+            aria-label="Turnos de la conversación"
             style={{
               width: '100%',
               maxWidth: 560,
+              listStyle: 'none',
+              margin: 0,
+              padding: 0,
               marginTop: 'auto',
               display: 'flex',
               flexDirection: 'column',
@@ -804,7 +846,7 @@ export default function Voice() {
                 }
               />
             ))}
-          </div>
+          </ol>
         </Scrollable>
 
         {/* ───────── ZONA CONTROLES ───────── */}
@@ -922,7 +964,12 @@ function VoiceBubble({ role, text, fading, highlightIndex = -1 }: VoiceBubblePro
   // hay una palabra activa, para no llenar el DOM de spans en cada burbuja.
   const words = highlightIndex >= 0 ? text.split(/(\s+)/) : null
   return (
-    <div
+    // La raíz es un `<li>` porque esta burbuja SIEMPRE es un turno dentro
+    // del `<ol>` de la transcripción; si algún día se usara fuera de una
+    // lista, habría que devolverle el `<div>`. Sin estilos nuevos: el
+    // `list-style: none` del `<ol>` quita la viñeta y un elemento de lista
+    // sin marcador se maqueta exactamente como el bloque que era.
+    <li
       style={{
         width: '100%',
         opacity: fading ? 0.55 : 1,
@@ -991,7 +1038,7 @@ function VoiceBubble({ role, text, fading, highlightIndex = -1 }: VoiceBubblePro
             )
           : text}
       </div>
-    </div>
+    </li>
   )
 }
 

@@ -33,7 +33,7 @@
 1. **Operación**: triaje de reportes y eventos de seguridad, supervisión del bienestar agregado, monitoreo técnico (latencia y tokens).
 2. **Investigación**: instrumentación del estudio cuasi-experimental (SUS, empatía, comparaciones pre/post wellbeing) con scoping por cohorte.
 
-**Roles**: el panel es zona de **personal de la UMB**. Desde el 2026-09-14 (D-29) conviven dentro de `/admin/*` dos oficios con permisos distintos — el **administrador técnico** (`role='admin'`, panel completo) y el **revisor clínico** (`role='clinical_reviewer'`, solo el módulo de crisis y la ficha del estudiante). Ver §4.bis. Cada endpoint sigue validando en el middleware: `require_admin` por defecto, `require_admin_or_reviewer` en los tres endpoints compartidos.
+**Roles**: el panel es zona de **personal de la UMB**. Desde el 2026-09-14 (D-29) conviven dentro de `/admin/*` dos oficios con permisos distintos — el **administrador técnico** (`role='admin'`, panel completo) y el **revisor clínico** (`role='clinical_reviewer'`, solo el módulo de crisis y la ficha del estudiante). Ver §4.bis. Cada endpoint sigue validando en el middleware: `require_admin` por defecto, `require_admin_or_reviewer` en las **cuatro rutas** compartidas (`GET /admin/users/{id}`, `GET /admin/safety-events`, `GET /admin/safety-events/pending-count` y `PATCH /admin/safety-events/{id}`; se contaban tres porque la cola de crisis se leía como una sola superficie, y `pending-count` alimenta el contador del menú del revisor).
 
 **Stack**:
 - Backend: FastAPI + SQLAlchemy 2.0 async + PostgreSQL 16 (todas las columnas temporales son `TIMESTAMPTZ` desde la migración Alembic `007_timestamptz_conversion.py`, 2026-05-22 — ver `docs/DB_SCHEMA.md` §4 para detalle).

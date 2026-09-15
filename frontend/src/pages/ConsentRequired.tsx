@@ -4,6 +4,7 @@ import { FileText, Hand, Lock, ArrowRight } from 'lucide-react'
 import apiClient from '../api/client'
 import { useAuthStore } from '../stores/authStore'
 import AuthShell from '../components/auth/AuthShell'
+import Cargando from '../components/ui/Cargando'
 
 interface StatusData {
   status: string
@@ -44,16 +45,7 @@ export default function ConsentRequired() {
           justifyContent: 'center',
         }}
       >
-        <div
-          className="animate-spin"
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: '50%',
-            border: '4px solid var(--ink-200)',
-            borderTopColor: 'var(--mabel-600)',
-          }}
-        />
+        <Cargando texto="Cargando…" />
       </div>
     )
   }

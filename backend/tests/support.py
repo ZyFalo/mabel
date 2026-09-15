@@ -1,0 +1,189 @@
+"""Dobles en memoria del acceso a datos, compartidos por las baterías de
+privacidad y roles.
+
+Por qué viven aquí y no en `conftest.py`: `conftest.py` es el harness del
+servicio de guardrails —fixtures de pytest atadas a `GuardrailsService`—
+y esto es otra cosa: clases planas que cada test instancia a mano para
+sustituir a `AsyncSession`. Mezclarlas escondería que son dos dobles con
+contratos distintos.
+
+Decisión de diseño heredada de `conftest.py`: **sin base de datos**. Los
+servicios de administración que se prueban aquí (`AdminUsersService`)
+hablan con `AsyncSession` a través de una superficie pequeña y estable:
+
+    execute(stmt) -> Result   # siempre `select(User).where(User.id ...)`
+    add(obj)                  # filas de audit_logs
+    flush() / commit()
+    refresh(obj)
+    delete(obj)
+
+`FakeAsyncSession` replica esa superficie y, además, **guarda el rastro**:
+qué se añadió, qué se borró y cuántos commits hubo. Eso es lo que permite
+afirmar la regla que de verdad importa —«una cuenta de personal no se
+toca»— comprobando no solo la excepción sino que el objeto siguió intacto
+y que no se escribió ninguna fila de auditoría.
+
+Aviso de contrato: si `AdminUsersService` empieza a emitir consultas de
+otra forma (un `select` con JOIN, un `update()` masivo), este doble deja de
+representar a la sesión real y los tests mienten. El filtro por ids que
+implementa `execute` cubre exactamente las dos formas que hoy usa el
+servicio: `User.id == x` y `User.id.in_([...])`.
+
+Nota sobre el entorno: importar `app.models.*` arrastra `app.core.config`,
+que exige `DATABASE_URL`. Es el mismo `.env` de la raíz que ya necesitan
+`uvicorn` y `alembic`; no se abre ninguna conexión —SQLAlchemy crea el
+engine de forma perezosa— y ninguna prueba toca Postgres.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Any
+
+from app.models.audit_log import AuditLog
+from app.models.user import User
+
+
+def make_user(
+    role: str = "student",
+    *,
+    user_id: uuid.UUID | None = None,
+    email: str | None = None,
+    display_name: str = "Persona de prueba",
+    disabled_at: datetime | None = None,
+    disabled_reason: str | None = None,
+    cohort: str | None = None,
+) -> User:
+    """Construir un `User` real (el modelo ORM) sin sesión ni base de datos.
+
+    Se usa el modelo de verdad y no un stub propio a propósito: si alguien
+    renombra `users.role` o `users.disabled_at`, estos tests tienen que
+    romperse, que es justo lo que un stub paralelo impediría.
+
+    Los `server_default` de la tabla no se aplican fuera de un INSERT, así
+    que todo lo que el servicio lee se pasa explícito.
+    """
+    uid = user_id or uuid.uuid4()
+    return User(
+        id=uid,
+        email=email or f"{uid.hex[:8]}@academia.umb.edu.co",
+        hashed_password="$2b$12$no-es-un-hash-real",
+        display_name=display_name,
+        role=role,
+        disabled_at=disabled_at,
+        disabled_reason=disabled_reason,
+        cohort=cohort,
+    )
+
+
+def _bound_uuids(stmt: Any) -> list[uuid.UUID]:
+    """Sacar los UUID que el `select` lleva atados.
+
+    `select(User).where(User.id == x)` compila con `{'id_1': UUID(...)}` y
+    `select(User).where(User.id.in_([a, b]))` con `{'id_1': [UUID, UUID]}`.
+    Leer los parámetros compilados evita tener que interpretar el árbol de
+    la cláusula WHERE y funciona igual para las dos formas.
+    """
+    found: list[uuid.UUID] = []
+    for value in stmt.compile().params.values():
+        if isinstance(value, uuid.UUID):
+            found.append(value)
+        elif isinstance(value, list | tuple):
+            found.extend(v for v in value if isinstance(v, uuid.UUID))
+    return found
+
+
+class FakeResult:
+    """Doble de `Result` con lo justo que consume el servicio."""
+
+    def __init__(self, rows: list[Any]) -> None:
+        self._rows = list(rows)
+
+    def scalar_one_or_none(self) -> Any:
+        if not self._rows:
+            return None
+        if len(self._rows) > 1:
+            # La sesión real levantaría `MultipleResultsFound`. Que aquí
+            # salte un fallo ruidoso es mejor que devolver el primero y
+            # dejar pasar un test sobre una premisa falsa.
+            raise AssertionError(f"scalar_one_or_none() con {len(self._rows)} filas")
+        return self._rows[0]
+
+    def scalars(self) -> FakeResult:
+        return self
+
+    def all(self) -> list[Any]:
+        return list(self._rows)
+
+
+class FakeAsyncSession:
+    """Doble de `AsyncSession` que además registra el rastro de escritura.
+
+    `users` son las filas que «existen» en la tabla. Un id que no esté aquí
+    se comporta como inexistente, que es como se prueban los caminos
+    `USER_NOT_FOUND` y `not_found`.
+    """
+
+    def __init__(self, users: list[User] | None = None) -> None:
+        self.users: dict[uuid.UUID, User] = {u.id: u for u in (users or [])}
+        self.added: list[Any] = []
+        self.deleted: list[Any] = []
+        self.statements: list[Any] = []
+        self.commit_count = 0
+        self.flush_count = 0
+
+    async def execute(self, stmt: Any) -> FakeResult:
+        self.statements.append(stmt)
+        wanted = _bound_uuids(stmt)
+        if not wanted:
+            return FakeResult(list(self.users.values()))
+        return FakeResult([self.users[uid] for uid in wanted if uid in self.users])
+
+    def add(self, obj: Any) -> None:
+        self.added.append(obj)
+
+    async def flush(self) -> None:
+        self.flush_count += 1
+
+    async def commit(self) -> None:
+        self.commit_count += 1
+
+    async def refresh(self, obj: Any) -> None:
+        # La sesión real relee la fila; aquí el objeto ya es el que el test
+        # tiene en la mano, así que no hay nada que recargar.
+        return None
+
+    async def delete(self, obj: Any) -> None:
+        self.deleted.append(obj)
+
+    # ----- ayudas para afirmar sobre el rastro ---------------------------
+
+    @property
+    def audit_rows(self) -> list[AuditLog]:
+        return [obj for obj in self.added if isinstance(obj, AuditLog)]
+
+    @property
+    def audit_actions(self) -> list[str]:
+        return [row.action for row in self.audit_rows]
+
+    @property
+    def deleted_ids(self) -> list[uuid.UUID]:
+        return [obj.id for obj in self.deleted]
+
+
+class CapturingSession:
+    """Sesión que solo captura el `select` y devuelve filas preparadas.
+
+    Para `get_research_eligible_user_ids`, que no lee objetos ORM sino
+    tuplas: `result.all()` devuelve `[(uuid,), ...]`. Guardar la sentencia
+    permite compilarla y afirmar sobre el SQL que de verdad se emite.
+    """
+
+    def __init__(self, rows: list[tuple] | None = None) -> None:
+        self.rows = list(rows or [])
+        self.statement: Any = None
+
+    async def execute(self, stmt: Any) -> FakeResult:
+        self.statement = stmt
+        return FakeResult(self.rows)

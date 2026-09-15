@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react'
+import { useId, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { ArrowRight, Pencil } from 'lucide-react'
 import SosButton from '../components/ui/SosButton'
@@ -196,11 +196,17 @@ export default function CheckIn() {
     >
       <SosButton variant="floating" onClick={openCrisis} />
 
-      <div style={{ width: '100%', maxWidth: 580 }}>
+      {/* La columna entera es una región con nombre, y el nombre lo pone el
+          <h1> que ya está dentro — mismo criterio que el cierre de sesión.
+          Al ser sección, el <header> y el <footer> de dentro quedan
+          acotados a ella y NO se convierten en los landmarks `banner` /
+          `contentinfo` de la página. */}
+      <section aria-labelledby="titulo-checkin" style={{ width: '100%', maxWidth: 580 }}>
         {/* Hero header */}
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
+        <header style={{ textAlign: 'center', marginBottom: 24 }}>
           <UmbAvatar size={56} style={{ margin: '0 auto 14px' }} />
           <h1
+            id="titulo-checkin"
             style={{
               fontSize: 26,
               fontWeight: 700,
@@ -239,7 +245,7 @@ export default function CheckIn() {
             Siete preguntas suaves para que Mabel arranque entendiendo cómo
             estás. Ninguna es obligatoria.
           </p>
-        </div>
+        </header>
 
         {/* Card */}
         <div
@@ -422,48 +428,69 @@ export default function CheckIn() {
                 : `${focus.length} seleccionado${focus.length === 1 ? '' : 's'}`
             }
           >
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {/* Los focos son opciones de marcado múltiple, cada una con su
+                `aria-pressed`: una lista de hermanos equivalentes, no una
+                pila de botones sueltos. A diferencia de los grupos de
+                arriba, aquí el contenedor no lleva `role="radiogroup"`, así
+                que la lista no compite con ninguna semántica ARIA.
+
+                El `display: flex` del `<li>`: el botón es `inline-flex`, y
+                dentro de un `<li>` de bloque volvería a generar una línea
+                de texto, con el hueco de los descendentes debajo. Con el
+                `<li>` en flex no hay línea y la fila mide exactamente lo
+                mismo que antes. */}
+            <ul
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 8,
+                listStyle: 'none',
+                margin: 0,
+                padding: 0,
+              }}
+            >
               {FOCUS_OPTIONS.map((opt) => {
                 const selected = focus.includes(opt.value)
                 const Icon = opt.icon
                 return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggleFocus(opt.value)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '8px 14px',
-                      borderRadius: 999,
-                      border: `1.5px solid ${selected ? 'var(--mabel-600)' : 'var(--ink-200)'}`,
-                      background: selected ? 'var(--mabel-50, #FDF2F2)' : '#fff',
-                      color: selected ? 'var(--mabel-700)' : 'var(--ink-700)',
-                      fontSize: 13,
-                      fontWeight: selected ? 600 : 500,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      fontFamily: 'var(--font-sans)',
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!selected) e.currentTarget.style.borderColor = 'var(--mabel-600)'
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!selected) e.currentTarget.style.borderColor = 'var(--ink-200)'
-                    }}
-                  >
-                    <Icon
-                      size={14}
-                      style={{ color: selected ? 'var(--mabel-600)' : opt.color }}
-                      aria-hidden="true"
-                    />
-                    {opt.label}
-                  </button>
+                  <li key={opt.value} style={{ display: 'flex' }}>
+                    <button
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleFocus(opt.value)}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '8px 14px',
+                        borderRadius: 999,
+                        border: `1.5px solid ${selected ? 'var(--mabel-600)' : 'var(--ink-200)'}`,
+                        background: selected ? 'var(--mabel-50, #FDF2F2)' : '#fff',
+                        color: selected ? 'var(--mabel-700)' : 'var(--ink-700)',
+                        fontSize: 13,
+                        fontWeight: selected ? 600 : 500,
+                        cursor: 'pointer',
+                        transition: 'all 0.15s ease',
+                        fontFamily: 'var(--font-sans)',
+                      }}
+                      onMouseEnter={(e) => {
+                        if (!selected) e.currentTarget.style.borderColor = 'var(--mabel-600)'
+                      }}
+                      onMouseLeave={(e) => {
+                        if (!selected) e.currentTarget.style.borderColor = 'var(--ink-200)'
+                      }}
+                    >
+                      <Icon
+                        size={14}
+                        style={{ color: selected ? 'var(--mabel-600)' : opt.color }}
+                        aria-hidden="true"
+                      />
+                      {opt.label}
+                    </button>
+                  </li>
                 )
               })}
-            </div>
+            </ul>
             {/* Mini-input cuando "Otro" está activo */}
             {focus.includes('Otro') && (
               <div className="fade-in" style={{ marginTop: 10 }}>
@@ -543,8 +570,13 @@ export default function CheckIn() {
             y al hacer scroll el padding-bottom del child a veces no
             se materializa hasta el final del viewport. Margin en el
             último flex item siempre cuenta como contenido scrolleable.
-            Suma `env(safe-area-inset-bottom)` para iOS notch. */}
-        <div
+            Suma `env(safe-area-inset-bottom)` para iOS notch.
+
+            `<footer>` y no un div más: es el pie de acciones del
+            formulario, el mismo criterio que en el detalle y el cierre de
+            sesión. Como cuelga del `<section>` de arriba, no se convierte
+            en el landmark `contentinfo` de la página. */}
+        <footer
           style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -603,14 +635,31 @@ export default function CheckIn() {
             {submitting ? 'Guardando…' : 'Continuar'}
             {!submitting && <ArrowRight size={16} />}
           </button>
-        </div>
-      </div>
+        </footer>
+      </section>
     </div>
   )
 }
 
 // ---------- Helpers de presentación ----------
 
+/**
+ * Un bloque de pregunta del check-in.
+ *
+ * El enunciado era un `<label>` que no etiquetaba nada: no tiene `htmlFor`
+ * ni envuelve ningún control —debajo hay un grupo de botones, no un campo—,
+ * así que para un lector de pantalla era texto suelto. Ahora es el `<h2>`
+ * de la pregunta (el `<h1>` es el título de la pantalla), y con él las
+ * siete preguntas se recorren saltando de encabezado en encabezado.
+ *
+ * `margin: 0` delante: un `<h2>` trae margen propio del navegador y sin
+ * anularlo el bloque se separaría; los tamaños y pesos ya venían fijados a
+ * mano, así que se mantienen tal cual y no se mueve un píxel.
+ *
+ * El nombre de la región sale del mismo `label` que pinta el encabezado
+ * —una sola variable, imposible que se desincronicen—. Se usa `useId` y no
+ * un texto paralelo para que el vínculo sea con el encabezado visible.
+ */
 function Section({
   label,
   helper,
@@ -622,8 +671,10 @@ function Section({
   isLast?: boolean
   children: React.ReactNode
 }) {
+  const headingId = useId()
   return (
-    <div
+    <section
+      aria-labelledby={headingId}
       style={{
         marginBottom: isLast ? 0 : 22,
         paddingBottom: isLast ? 0 : 22,
@@ -639,8 +690,10 @@ function Section({
           gap: 8,
         }}
       >
-        <label
+        <h2
+          id={headingId}
           style={{
+            margin: 0,
             fontSize: 14,
             fontWeight: 600,
             color: 'var(--ink-900)',
@@ -648,7 +701,7 @@ function Section({
           }}
         >
           {label}
-        </label>
+        </h2>
         {helper && (
           <span
             style={{
@@ -664,7 +717,7 @@ function Section({
         )}
       </div>
       {children}
-    </div>
+    </section>
   )
 }
 

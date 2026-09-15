@@ -4,3 +4,12 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
+
+# UP042 propone cambiar `class X(str, Enum)` por `StrEnum`. No se acepta,
+# y no es pereza: `(str, Enum)` es el patrón que FastAPI y Pydantic
+# documentan para enumeraciones que viajan como texto en el JSON, y está
+# en tres esquemas que forman parte del contrato de la API
+# (`ScopeEnum`, `ConsentActionEnum`, `ExportFormatEnum`). `StrEnum`
+# cambia cómo se serializan en algunos caminos, así que el arreglo
+# «automático» tocaría el contrato con el frontend a cambio de nada.
+ignore = ["UP042"]

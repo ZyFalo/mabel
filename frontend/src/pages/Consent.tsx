@@ -7,6 +7,7 @@ import { useAuthStore } from '../stores/authStore'
 import AuthShell from '../components/auth/AuthShell'
 import InfoHint from '../components/admin/InfoHint'
 import Scrollable from '../components/ui/Scrollable'
+import Cargando from '../components/ui/Cargando'
 
 interface ConsentVersion {
   id: string
@@ -207,9 +208,19 @@ export default function Consent() {
       {/* Trust chips. Three concrete promises the user can verify on the
           right-hand panel (versioned, ARCO rights, scope explicit). Keeps
           the left column from feeling empty on wide desktops while
-          reinforcing the legal posture of the page. */}
-      <div
+          reinforcing the legal posture of the page.
+
+          Son tres garantías equivalentes, así que van en una lista de
+          verdad y no en tres divs apilados: quien usa lector de pantalla
+          oye «lista de 3 elementos» y sabe cuántas promesas hay antes de
+          empezar a leerlas. `margin: 0` va DELANTE de `marginTop` a
+          propósito: si fuera al revés, el atajo borraría el margen
+          superior y los chips subirían 28 px. */}
+      <ul
         style={{
+          listStyle: 'none',
+          margin: 0,
+          padding: 0,
           marginTop: 28,
           display: 'flex',
           flexDirection: 'column',
@@ -222,7 +233,7 @@ export default function Consent() {
           { Icon: RotateCcw, label: 'Puedes revocar tu consentimiento cuando quieras' },
           { Icon: Check, label: 'Tú decides si tus datos entran en el estudio' },
         ].map(({ Icon, label }) => (
-          <div
+          <li
             key={label}
             style={{
               display: 'inline-flex',
@@ -249,9 +260,9 @@ export default function Consent() {
               <Icon size={12} strokeWidth={2.25} />
             </span>
             <span>{label}</span>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   )
 
@@ -266,16 +277,7 @@ export default function Consent() {
           justifyContent: 'center',
         }}
       >
-        <div
-          className="animate-spin"
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: '50%',
-            border: '4px solid var(--ink-200)',
-            borderTopColor: 'var(--mabel-600)',
-          }}
-        />
+        <Cargando texto="Cargando el consentimiento…" />
       </div>
     )
   }
@@ -351,8 +353,13 @@ export default function Consent() {
 
   return (
     <AuthShell side={sideHero} wide compactHero>
-      <div>
-        <div
+      {/* La columna entera es una región con nombre y el nombre lo pone el
+          encabezado que ya está dentro (el título real del documento que se
+          va a aceptar). Al ser sección, el <header> y el <footer> de dentro
+          quedan acotados a ella; además cuelgan del <main> de AuthShell, así
+          que en ningún caso se convierten en `banner` / `contentinfo`. */}
+      <section aria-labelledby="titulo-consentimiento">
+        <header
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -361,6 +368,7 @@ export default function Consent() {
           }}
         >
           <h2
+            id="titulo-consentimiento"
             style={{
               fontSize: 26,
               fontWeight: 700,
@@ -400,7 +408,7 @@ export default function Consent() {
               v{version.version}
             </span>
           )}
-        </div>
+        </header>
 
         <p
           style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 20px', lineHeight: 1.55 }}
@@ -442,9 +450,24 @@ export default function Consent() {
                 background: 'var(--ink-50)',
               }}
             >
+              {/* `keyboardScrollable`: sin esto, quien navega solo con
+                  teclado NO PUEDE DAR EL CONSENTIMIENTO. La caja del texto
+                  legal es una región desplazable sin nada enfocable dentro,
+                  así que no entra en el orden de tabulación de Chrome ni de
+                  Safari; y «Acepto y continuar» permanece bloqueado hasta
+                  que `scrolledToEnd` sea cierto. Sin forma de desplazar, no
+                  hay forma de aceptar.
+
+                  Hoy no se nota porque el consentimiento activo en
+                  producción tiene 10 caracteres y cabe sin desplazarse. Se
+                  activaría el día que se publique la versión 3.0 —7 075
+                  caracteres—, es decir justo cuando empiece a importar.
+                  Detectado el 2026-09-15. */}
               <Scrollable
                 scrollerRef={scrollRef}
                 onScroll={handleScroll}
+                keyboardScrollable
+                ariaLabel="Texto del consentimiento informado"
                 wrapperStyle={{ height: 320 }}
                 style={{
                   padding: 16,
@@ -491,8 +514,15 @@ export default function Consent() {
           </div>
 
           {/* Scope */}
-          <div style={{ marginBottom: 20 }}>
-            <p
+          {/* «Alcance del consentimiento» ya era un encabezado a ojo —texto
+              corto, en negrita, presentando el bloque de debajo—; solo le
+              faltaba serlo para la máquina. `<h3>` porque cuelga del `<h2>`
+              con el título del documento, sin saltar niveles. El tamaño y
+              el peso ya venían fijados a mano y el margen también, así que
+              pasar de `<p>` a `<h3>` no mueve nada. */}
+          <section aria-labelledby="alcance-consentimiento" style={{ marginBottom: 20 }}>
+            <h3
+              id="alcance-consentimiento"
               style={{
                 fontSize: 13,
                 fontWeight: 600,
@@ -501,7 +531,7 @@ export default function Consent() {
               }}
             >
               Alcance del consentimiento
-            </p>
+            </h3>
             {/* Esta línea no estaba, y su ausencia sesgaba la elección: sin
                 ella alguien puede temer que elegir la primera opción le
                 recorte el servicio, y aceptar la segunda por si acaso. Un
@@ -518,7 +548,24 @@ export default function Consent() {
               Las dos opciones te dan exactamente el mismo acceso a Mabel. Puedes cambiar de idea
               más adelante desde Ajustes.
             </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {/* Las dos finalidades del tratamiento son una lista de verdad:
+                dos alternativas del mismo rango entre las que hay que
+                elegir una. Cada `<li>` va sin estilos propios —el `<label>`
+                de dentro ya es `display: flex`, o sea un bloque, así que el
+                `<li>` no genera línea de texto ni el hueco de los
+                descendentes que obligaría a ponerle `display: flex`. Los
+                radios nativos se agrupan por su atributo `name`, que el
+                `<li>` intermedio no toca. */}
+            <ul
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+                listStyle: 'none',
+                margin: 0,
+                padding: 0,
+              }}
+            >
               {[
                 // Las dos opciones se redactan en paralelo y con el mismo peso
                 // a propósito. Antes eran «Solo uso» y «Uso + mejora anónima»:
@@ -554,63 +601,64 @@ export default function Consent() {
               ].map((opt) => {
                 const on = scope === opt.value
                 return (
-                  <label
-                    key={opt.value}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: 12,
-                      padding: 14,
-                      borderRadius: 12,
-                      cursor: 'pointer',
-                      background: on ? 'var(--mabel-50)' : '#fff',
-                      border: `1px solid ${on ? 'var(--mabel-500)' : 'var(--ink-200)'}`,
-                      transition: 'all var(--dur-fast) var(--ease-out)',
-                    }}
-                  >
-                    <input
-                      type="radio"
-                      name="scope"
-                      value={opt.value}
-                      checked={on}
-                      onChange={(e) => setScope(e.target.value)}
-                      style={{ accentColor: 'var(--mabel-600)', marginTop: 2 }}
-                    />
-                    <div style={{ flex: 1 }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                        }}
-                      >
-                        <span
+                  <li key={opt.value}>
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 12,
+                        padding: 14,
+                        borderRadius: 12,
+                        cursor: 'pointer',
+                        background: on ? 'var(--mabel-50)' : '#fff',
+                        border: `1px solid ${on ? 'var(--mabel-500)' : 'var(--ink-200)'}`,
+                        transition: 'all var(--dur-fast) var(--ease-out)',
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="scope"
+                        value={opt.value}
+                        checked={on}
+                        onChange={(e) => setScope(e.target.value)}
+                        style={{ accentColor: 'var(--mabel-600)', marginTop: 2 }}
+                      />
+                      <div style={{ flex: 1 }}>
+                        <div
                           style={{
-                            fontSize: 13.5,
-                            fontWeight: 600,
-                            color: on ? 'var(--mabel-700)' : 'var(--ink-900)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 6,
                           }}
                         >
-                          {opt.title}
-                        </span>
-                        <InfoHint text={opt.hint} />
+                          <span
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: 600,
+                              color: on ? 'var(--mabel-700)' : 'var(--ink-900)',
+                            }}
+                          >
+                            {opt.title}
+                          </span>
+                          <InfoHint text={opt.hint} />
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12.5,
+                            color: 'var(--ink-500)',
+                            marginTop: 3,
+                            lineHeight: 1.5,
+                          }}
+                        >
+                          {opt.desc}
+                        </div>
                       </div>
-                      <div
-                        style={{
-                          fontSize: 12.5,
-                          color: 'var(--ink-500)',
-                          marginTop: 3,
-                          lineHeight: 1.5,
-                        }}
-                      >
-                        {opt.desc}
-                      </div>
-                    </div>
-                  </label>
+                    </label>
+                  </li>
                 )
               })}
-            </div>
-          </div>
+            </ul>
+          </section>
 
           {/* Checkbox */}
           <label
@@ -640,7 +688,11 @@ export default function Consent() {
           </label>
 
           {/* Buttons */}
-          <div
+          {/* Pie de acciones del formulario: aceptar, rechazar y el aviso de
+              lo que falta. Mismo criterio que en el cierre y el detalle de
+              sesión. Cuelga del <section> de arriba, así que no es el
+              landmark `contentinfo` de la página. */}
+          <footer
             style={{
               display: 'flex',
               gap: 12,
@@ -693,9 +745,9 @@ export default function Consent() {
               <Check size={15} strokeWidth={2.5} />
               {submitting ? 'Aceptando...' : 'Acepto y continuar'}
             </button>
-          </div>
+          </footer>
         </form>
-      </div>
+      </section>
     </AuthShell>
   )
 }
