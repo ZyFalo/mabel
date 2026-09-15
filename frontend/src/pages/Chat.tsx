@@ -956,8 +956,16 @@ export default function Chat() {
                   </p>
                 </div>
               ) : (
+                /* Una conversación es una secuencia ordenada, así que `<ol>`
+                   y no una pila de divs. Un lector de pantalla anuncia
+                   entonces «lista de N elementos» y permite saltar de un
+                   turno al siguiente, que es como se recorre lo dicho.
+                   `listStyle:none` quita las viñetas sin quitar el
+                   significado; los márgenes se anulan para no alterar el
+                   espaciado que ya tenía el hilo. */
                 <>
-                  {messages.map((msg, idx) => {
+                  <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+                    {messages.map((msg, idx) => {
                     const isUser = msg.role === 'user'
                     const isAssistant = msg.role === 'assistant'
                     const isReported = reportedIds.has(msg.id)
@@ -972,7 +980,7 @@ export default function Chat() {
                     if (isUser) {
                       // USER bubble — red, asymmetric corners "18 18 4 18", no avatar
                       return (
-                        <div
+                        <li
                           key={msg.id}
                           className="chat-group fade-up"
                           style={{
@@ -999,17 +1007,17 @@ export default function Chat() {
                             </div>
                             {!groupedWithNext && (
                               <div className="chat-meta" style={{ justifyContent: 'flex-end' }}>
-                                {formatTime(msg.created_at)}
+                                <time dateTime={msg.created_at}>{formatTime(msg.created_at)}</time>
                               </div>
                             )}
                           </div>
-                        </div>
+                        </li>
                       )
                     }
 
                     // ASSISTANT — white bubble, asymmetric corners "4 18 18 18", avatar LEFT
                     return (
-                      <div
+                      <li
                         key={msg.id}
                         className="chat-group fade-up"
                         style={{
@@ -1064,7 +1072,7 @@ export default function Chat() {
                           {/* Hora + «Ya reportado» + acciones (siempre visibles en táctil) */}
                           {msg.content && !groupedWithNext && (
                             <div className="chat-meta">
-                              <span>{formatTime(msg.created_at)}</span>
+                              <span><time dateTime={msg.created_at}>{formatTime(msg.created_at)}</time></span>
                               {isReported && (
                                 <span style={{ fontStyle: 'italic' }}>Ya reportado</span>
                               )}
@@ -1099,13 +1107,18 @@ export default function Chat() {
                             </div>
                           )}
                         </div>
-                      </div>
+                      </li>
                     )
                   })}
 
-                  {/* Streaming preview when tokens accumulating but no message added yet */}
+                  {/* La respuesta a medio escribir ES un turno más del hilo,
+                      así que va dentro de la lista. Lleva `aria-hidden`
+                      porque el texto todavía está creciendo: anunciarlo
+                      palabra a palabra interrumpiría a quien escucha en
+                      lugar de informarle. El turno definitivo, ya completo,
+                      sí se anuncia. */}
                   {isStreaming && streamingText && (
-                    <div
+                    <li
                       className="chat-group fade-up"
                       aria-hidden="true"
                       style={{
@@ -1136,12 +1149,13 @@ export default function Chat() {
                           }}
                         />
                       </div>
-                    </div>
+                    </li>
                   )}
 
-                  {/* Typing indicator — streaming started but no token yet */}
+                  {/* Mabel está respondiendo pero aún no llegó ningún token:
+                      también ocupa un turno en el hilo. */}
                   {isStreaming && !streamingText && (
-                    <div
+                    <li
                       className="fade-in"
                       style={{
                         display: 'flex',
@@ -1156,9 +1170,15 @@ export default function Chat() {
                         hasFirstToken={!!streamingText}
                         variant="inline"
                       />
-                    </div>
+                    </li>
                   )}
+                  </ol>
 
+                  {/* Fuera de la lista a propósito: un `<ol>` solo admite
+                      `<li>` como hijos directos, y ninguno de estos dos es
+                      un turno de la conversación. El primero es un punto de
+                      referencia para desplazarse; el segundo, un botón que
+                      flota sobre el hilo. */}
                   <div ref={messagesEndRef} />
                   {!isNearBottom && (
                     <div className="chat-scroll-anchor">
