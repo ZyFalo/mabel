@@ -69,6 +69,18 @@ def _mask_email(email: str | None) -> str | None:
     local, _, domain = email.partition("@")
     if not local:
         return f"***@{domain}"
+    # Una parte local de UN solo carácter no se enmascara: se muestra
+    # entera. Como `***` es literal y no proporcional a la longitud, quien
+    # lee `a***@dominio` sabe que la parte local es exactamente «a», y el
+    # correo queda reconstruido. Por eso, por debajo de dos caracteres se
+    # oculta del todo.
+    #
+    # Hoy la UMB no reparte cuentas de una letra, pero esta función escribe
+    # el rastro que queda PARA SIEMPRE en `audit_logs.detail` al eliminar
+    # una cuenta: lo que se enmascare mal aquí sobrevive al borrado.
+    # Detectado el 2026-09-15 al escribir las pruebas de D-04.
+    if len(local) < 2:
+        return f"***@{domain}"
     return f"{local[0]}***@{domain}"
 
 

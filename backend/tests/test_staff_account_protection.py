@@ -338,38 +338,37 @@ class TestCohorte:
         assert revisor.cohort is None
 
     @pytest.mark.parametrize("rol", ROLES_DE_PERSONAL)
-    async def test_la_asignacion_individual_NO_salta_al_personal(self, rol):
-        """DEFECTO REAL — comportamiento actual fijado tal cual, sin arreglar.
+    async def test_la_asignacion_individual_tampoco_alcanza_al_personal(self, rol):
+        """La regla vale igual de una en una que en lote.
 
-        `set_cohort` (PATCH /admin/users/{id}/cohort) no comprueba
-        `_STAFF_ROLES`, mientras que `set_cohort_bulk` (PATCH
-        /admin/users/cohort/bulk) sí. La misma regla se aplica al hacerlo en
-        lote y se salta al hacerlo de una en una.
+        Hasta el 2026-09-15 no era así: `set_cohort_bulk` comprobaba
+        `_STAFF_ROLES` y devolvía la cuenta en `skipped_admin`, mientras que
+        `set_cohort` respondía 200 y la etiquetaba como participante. La
+        misma regla se aplicaba al hacerlo en lote y se saltaba al hacerlo
+        individualmente — que es justo el camino que usa la interfaz.
 
-        Reproducción: con un `admin` o un `clinical_reviewer` existente,
-        `PATCH /api/v1/admin/users/<id_del_personal>/cohort` con
-        `{"cohort": "experimental"}` responde 200 y deja la cuenta de
-        personal etiquetada como participante del estudio.
+        Por qué importaba aunque no contaminara la tesis:
+        `get_research_eligible_user_ids` filtra además por `role ==
+        'student'`, así que la cuenta nunca entraba en las agregaciones del
+        estudio. Pero `dashboard_kpis(cohort=…)` cuenta por `User.cohort`
+        sin mirar el rol, así que un miembro del personal etiquetado inflaba
+        el total de esa cohorte en el panel.
 
-        Alcance: `get_research_eligible_user_ids` filtra además por
-        `role == 'student'`, así que la cuenta NO entra en las agregaciones
-        de la tesis por esa vía; el daño se queda en el panel —la cuenta
-        aparece en la lista filtrada por cohorte y en el desglose por
-        cohorte del dashboard, que filtra por `User.cohort` sin mirar el
-        rol— y en la incoherencia del contrato.
-
-        Arreglo mínimo (NO aplicado aquí): repetir en `set_cohort` la guarda
-        `if user.role in _STAFF_ROLES: raise ValueError("CANNOT_DISABLE_ADMIN")`
-        —o un código propio— y mapearla en el router.
+        Lo encontró la prueba, no una revisión: al escribir la batería de
+        protección de cuentas de personal quedó a la vista que las dos vías
+        no coincidían.
         """
         personal = make_user(role=rol)
         servicio, db = _servicio([personal])
 
-        await servicio.set_cohort(personal.id, "experimental", ID_DEL_ADMIN_QUE_ACTUA)
+        with pytest.raises(ValueError, match="CANNOT_SET_COHORT_ON_STAFF"):
+            await servicio.set_cohort(personal.id, "experimental", ID_DEL_ADMIN_QUE_ACTUA)
 
-        assert personal.cohort == "experimental"
-        assert db.commit_count == 1
-        assert db.audit_actions == ["change_config"]
+        # No basta con que lance: la cuenta debe quedar intacta y no puede
+        # haberse escrito nada, ni el cambio ni su fila de auditoría.
+        assert personal.cohort is None
+        assert db.commit_count == 0
+        assert db.audit_rows == [], "no debe quedar rastro de una acción que no ocurrió"
 
     async def test_la_asignacion_individual_a_un_estudiante_funciona_y_se_audita(self):
         estudiante = make_user(role="student", cohort="control")

@@ -205,26 +205,30 @@ class TestEntradasDegeneradas:
 
 
 class TestLocalDeUnSoloCaracter:
-    """RIESGO DE PRIVACIDAD (defecto real, comportamiento fijado tal cual).
+    """Una parte local de una sola letra se oculta entera.
 
-    Con `local` de un único carácter, la máscara contiene el correo entero:
-    `a@academia.umb.edu.co` → `a***@academia.umb.edu.co`, y quien lea eso
-    sabe que la parte local es exactamente «a», porque `***` es literal y no
-    depende de la longitud. La reconstrucción es inmediata.
+    Era un defecto y se corrigió el 2026-09-15: `a@academia.umb.edu.co`
+    devolvía `a***@academia.umb.edu.co`, y como `***` es literal —no
+    proporcional a la longitud— quien leyera esa máscara sabía que la parte
+    local era exactamente «a». El correo quedaba reconstruido.
 
-    Alcance real hoy: el dominio institucional de la UMB no reparte cuentas
-    de una letra, así que el piloto no lo sufre; pero `mask_email` también
-    se usa sobre correos ya guardados y sobre el snapshot que va a
-    `audit_logs.detail.email_masked` en `delete_user`, donde el dato queda
-    para siempre.
+    El dominio de la UMB no reparte cuentas de una letra, así que el piloto
+    no lo sufría. Pero estas funciones escriben el rastro que queda PARA
+    SIEMPRE en `audit_logs.detail.email_masked` al eliminar una cuenta: lo
+    que se enmascare mal aquí sobrevive al borrado del usuario.
 
-    NO se arregla desde los tests. El arreglo mínimo sería devolver
-    `***@dominio` (sin inicial) cuando `len(local) == 1`.
+    Lo encontró la prueba al plantear la irreversibilidad como propiedad
+    —«la parte local no debe sobrevivir»— en lugar de comprobar ejemplos
+    sueltos.
     """
 
-    def test_un_solo_caracter_deja_el_correo_reconstruible(self):
-        assert _mask_email("a@academia.umb.edu.co") == "a***@academia.umb.edu.co"
-        assert mask_email("a@academia.umb.edu.co") == "a***@academia.umb.edu.co"
+    def test_un_solo_caracter_se_oculta_entero(self):
+        assert _mask_email("a@academia.umb.edu.co") == "***@academia.umb.edu.co"
+        assert mask_email("a@academia.umb.edu.co") == "***@academia.umb.edu.co"
+
+    def test_dos_correos_de_una_letra_colapsan_en_la_misma_mascara(self):
+        """La prueba de que ya no se puede reconstruir: `a` y `z` se leen igual."""
+        assert _mask_email("a@umb.edu.co") == _mask_email("z@umb.edu.co")
 
     def test_dos_caracteres_ya_no_es_reconstruible(self):
         """A partir de dos, `***` sí esconde algo: `ab` y `az` colapsan."""
