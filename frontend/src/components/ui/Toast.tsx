@@ -23,7 +23,18 @@ export default function ToastContainer() {
     // Por encima de cualquier capa flotante: los avisos se disparan desde
     // paneles y modales que ocupan esa misma esquina —el panel lateral de
     // usuario cubre la derecha entera— y un aviso tapado no avisa de nada.
-    <div className="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm">
+    //
+    // Y por DEBAJO de la barra superior, que es donde vive el botón SOS.
+    // A 16 px del borde los avisos caían justo encima de él: al terminar
+    // el onboarding, «Preferencias guardadas» dejaba el acceso a las
+    // líneas de crisis oculto durante cuatro segundos. `SosButton` promete
+    // estar visible en todo momento y esa promesa no admite excepciones
+    // por un aviso de preferencias. Ahora los avisos empiezan donde acaba
+    // la barra (y bajo el notch, si lo hay).
+    <div
+      className="fixed right-4 z-[100] flex flex-col gap-2 max-w-sm"
+      style={{ top: 'calc(var(--header-height) + var(--safe-top) + 8px)' }}
+    >
       {toasts.map((toast) => (
         <div
           key={toast.id}

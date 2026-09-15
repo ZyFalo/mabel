@@ -607,7 +607,7 @@ Modal de exportación ARCO (Ley 1581). `GET /users/me/export` formato JSON inlin
 - **`Input.tsx`** — input para overlay Settings (lo usan también Login, Register, ResetPassword y ForgotPassword). Border focused `mabel-500` + ring glow. Slots `prefix`/`suffix`. Toggle ojo en type `password`. Error message `danger-600` debajo. Desde el 2026-09-14 **acepta `autoComplete?: string`** y lo reenvía al `<input>` nativo, para poder decirle al gestor de contraseñas del navegador cuál es el campo de usuario y cuál el de contraseña. ⚠️ **Ningún llamador la pasa todavía**: la prop existe y funciona, pero el prefill cruzado del login que motivó el cambio sigue sin corregirse hasta que Login/Register/ResetPassword la usen.
 - **`PrimaryButton.tsx`** — CTA mabel-600 → mabel-700 hover. Icon slot left. 10×18 padding, radius 10, 13.5 px / 600.
 - **`SecondaryButton.tsx`** — outline `info-600`, blanco bg.
-- **`SaveBar.tsx`** — barra inferior con top border separador + un `PrimaryButton`. Label default "Guardar cambios".
+- **`SaveBar.tsx`** — barra inferior con top border separador + un `PrimaryButton`. Label default "Guardar cambios". **Ya no se usa en Privacidad ni en Voz** (2026-09-15): esas dos secciones guardan al tocar, vía `useAutoguardado`, y en su lugar llevan la línea «Los cambios se guardan solos». Sigue en pie para `AccesibilidadSection`, que está latente.
 - **`SectionHeader.tsx`** — title 22 px bold + desc 14 px ink-500. Margin-bottom 28.
 - **`SettingsField.tsx`** — wrapper vertical label + control + hint opcional 12 px ink-500.
 - **`SettingsNavItem.tsx`** — row del sidebar Settings con icon chip 34×34 (`ink-100` inactive / `mabel-100` active), title + subtitle, hover ink-100, active mabel-50/mabel-700.
@@ -759,7 +759,35 @@ export default function useKeyboardShortcuts(
 
 Registra listeners `keydown` window-level. `metaKey || ctrlKey` cross-platform. Skip cuando el target es editable (`INPUT`, `TEXTAREA`, `SELECT`, `isContentEditable`), salvo `allowInInputs: true`. `e.preventDefault()` SOLO si la key está registrada. Re-bind cero: `mapRef` se actualiza por ref.
 
-Uso: `StudentLayout` lo monta con `{ 'cmd+b': toggleSidebar }`.
+Uso: `StudentLayout` lo monta con `{ 'cmd+b': toggleSidebar, 'cmd+,': openSettings }`. El `cmd+,` se enganchó el 2026-09-15: el menú de cuenta llevaba tiempo anunciando «Ajustes ⌘,» sin que nadie escuchara esa tecla.
+
+### `useAutoguardado`
+
+```ts
+export function useAutoguardado<P extends object>(opciones: {
+  persistir: (parche: P) => Promise<void>
+  alGuardar?: () => void
+  alFallar?: (error: unknown) => void
+  esperaMs?: number // 700 por defecto
+}): {
+  programar: (parche: Partial<P>) => void
+  vaciar: () => void
+  estado: 'quieto' | 'pendiente' | 'guardando'
+}
+```
+
+Guarda una preferencia en cuanto se toca, sin botón de por medio. Lo usan las secciones **Privacidad** y **Voz** de Ajustes (2026-09-15); nació de que se cambiaba un interruptor, se cerraba el panel y el cambio no estaba guardado.
+
+Resuelve las cuatro cosas que se rompen si se llama a guardar directamente desde el `onChange`:
+
+1. **Valores obsoletos** — guardar justo después de `setX(v)` envía el valor anterior, porque React aún no ha re-renderizado. Por eso se programa un *parche* con el valor nuevo explícito.
+2. **Carreras** — cuatro interruptores seguidos son cuatro peticiones que no vuelven en orden; la más lenta puede pisar a la más reciente. Solo hay una en vuelo: lo que llega mientras tanto se acumula y sale después, fusionado.
+3. **Avisos apilados** — la espera agrupa el lote en un solo aviso.
+4. **Cambios perdidos al cerrar** — `vaciar()` fuerza el envío inmediato; `Settings.handleClose` lo llama.
+
+Si el guardado falla no se revierte a mano: se vuelve a pedir `GET /preferences/me` y el efecto de hidratación devuelve los interruptores a la verdad del servidor. Mientras `estado !== 'quieto'`, esa hidratación se queda quieta para no pisar lo que el estudiante acaba de tocar.
+
+Pruebas: `src/hooks/__pruebas__/useAutoguardado.test.ts` (6, con temporizadores falsos) y `e2e/autoguardado.spec.ts` (5, incluida la coerción del maestro de voz y que el aviso no tape el SOS).
 
 ### `useLlmPrewarm`
 
