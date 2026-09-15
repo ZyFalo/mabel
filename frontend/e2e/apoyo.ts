@@ -1,0 +1,181 @@
+import type { Page } from '@playwright/test'
+
+/**
+ * Los anchos que de verdad importan para el piloto.
+ *
+ * El listado no es arbitrario: 320 es el iPhone SE de primera generación,
+ * el dispositivo más estrecho que sigue en uso y donde todo se rompe
+ * primero; 360 es el Android más común en Colombia; 390 y 430 son los
+ * iPhone actuales; 768 es la frontera donde la aplicación cambia de
+ * disposición y por tanto donde más fácil se cuela un fallo.
+ */
+export const TAMANOS = [
+  { nombre: 'iPhone SE (320)', width: 320, height: 568 },
+  { nombre: 'Android común (360)', width: 360, height: 800 },
+  { nombre: 'iPhone SE 2/3 (375)', width: 375, height: 667 },
+  { nombre: 'iPhone 14/15 (390)', width: 390, height: 844 },
+  { nombre: 'iPhone Pro Max (430)', width: 430, height: 932 },
+  { nombre: 'Frontera de diseño (768)', width: 768, height: 1024 },
+] as const
+
+/** Entra con una cuenta de estudiante sembrando el token, sin pasar por el formulario. */
+export async function entrarComoEstudiante(page: Page, email: string, password: string) {
+  const res = await page.request.post('http://localhost:8000/api/v1/auth/login', {
+    data: { email, password },
+  })
+  if (!res.ok()) throw new Error(`login falló: ${res.status()} ${await res.text()}`)
+  const { access_token: token, user } = await res.json()
+  await page.addInitScript(
+    ([t, u]) => {
+      localStorage.setItem('mabel_token', t as string)
+      localStorage.setItem('mabel_user', u as string)
+    },
+    [token, JSON.stringify(user)],
+  )
+  return { token, user }
+}
+
+export interface Solapamiento {
+  a: string
+  b: string
+  area: number
+}
+
+/**
+ * Busca elementos INTERACTIVOS que se pisan unos a otros.
+ *
+ * Solo interactivos —botones, enlaces, campos— porque un solapamiento
+ * decorativo es cuestión de gusto, pero uno que tapa un botón impide
+ * usar la aplicación. Y en esta, uno de esos botones es el SOS.
+ *
+ * Se ignoran los que se contienen legítimamente (un botón dentro de su
+ * contenedor) quedándose solo con parejas que NO son ancestro una de
+ * otra, y se exige un solape mínimo para no marcar bordes que se rozan
+ * por un píxel de redondeo.
+ */
+export async function buscarSolapamientos(page: Page, minimoPx = 24): Promise<Solapamiento[]> {
+  return page.evaluate((minimo) => {
+    const visibles = [...document.querySelectorAll<HTMLElement>('button, a[href], input, textarea, select, [role="button"]')]
+      .filter((el) => {
+        const r = el.getBoundingClientRect()
+        const cs = getComputedStyle(el)
+        // `checkVisibility` mira TODA la cadena de ancestros; leer
+        // `opacity` del propio elemento no sirve, porque un botón dentro de
+        // un panel con `opacity: 0` sigue declarando la suya en 1.
+        //
+        // Este detector dio tres falsos positivos antes de llegar aquí, y
+        // los tres eran lo mismo: contar como visible algo que el
+        // estudiante no ve. El panel lateral colapsado se esconde así, con
+        // opacidad heredada, no con `display: none`.
+        const visible =
+          typeof el.checkVisibility === 'function'
+            ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })
+            : cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05
+        if (!visible || r.width === 0 || r.height === 0) return false
+
+        // Y si algún ancestro lo apaga con opacidad o lo vuelve inerte,
+        // tampoco cuenta aunque él se declare visible.
+        for (let p: HTMLElement | null = el; p; p = p.parentElement) {
+          const pcs = getComputedStyle(p)
+          if (Number(pcs.opacity) <= 0.05 || pcs.pointerEvents === 'none') return false
+        }
+
+        // Dentro del viewport POR LOS CUATRO LADOS. Sin esto se cuelan los
+        // elementos del cajón lateral cerrado, que sigue en el árbol
+        // desplazado fuera de pantalla: la primera versión de este detector
+        // marcó la lista de sesiones pisando el menú de cuenta en las seis
+        // medidas, y en pantalla no había nada.
+        const dentro =
+          r.bottom > 0 && r.top < window.innerHeight &&
+          r.right > 0 && r.left < window.innerWidth
+        if (!dentro) return false
+
+        // Nada de `elementFromPoint` para descartar lo tapado: un botón
+        // tapado por OTRO BOTÓN es exactamente el defecto que se busca, y
+        // ese filtro lo hacía desaparecer. Lo detectó la prueba de
+        // mutación de este mismo detector, no una revisión.
+        //
+        // Lo que sí hay que excluir es lo que queda detrás de una capa
+        // deliberada —un diálogo abierto, un cajón desplegado—: ahí el
+        // fondo inerte no es un fallo de maquetación. Se resuelve por
+        // pertenencia, no por geometría.
+        if (!(el instanceof Element)) return false
+        if (el.closest('[aria-hidden="true"], [inert]')) return false
+        return true
+      })
+
+    // Con una capa modal abierta, solo cuenta lo que vive dentro de ella.
+    const capa = document.querySelector('[role="dialog"], [role="alertdialog"]')
+    const enJuego = capa ? visibles.filter((el) => capa.contains(el)) : visibles
+
+    const nombre = (el: HTMLElement) =>
+      (el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 28) || el.tagName).replace(/\s+/g, ' ')
+
+    const fuera: { a: string; b: string; area: number }[] = []
+    for (let i = 0; i < enJuego.length; i++) {
+      for (let j = i + 1; j < enJuego.length; j++) {
+        const [x, y] = [enJuego[i], enJuego[j]]
+        if (x.contains(y) || y.contains(x)) continue
+        const a = x.getBoundingClientRect()
+        const b = y.getBoundingClientRect()
+        const ancho = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+        const alto = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+        if (ancho > 0 && alto > 0 && ancho * alto >= minimo) {
+          fuera.push({ a: nombre(x), b: nombre(y), area: Math.round(ancho * alto) })
+        }
+      }
+    }
+    return fuera
+  }, minimoPx)
+}
+
+/**
+ * Elementos interactivos que se salen del viewport por los lados.
+ *
+ * Solo cuenta lo que está PARCIALMENTE dentro: un elemento entero fuera de
+ * pantalla no se ha desbordado, está guardado. Es el caso del cajón
+ * lateral cerrado, cuyos botones viven en `left: -260`, exactamente donde
+ * deben. La primera versión los marcaba como desbordes en las cinco
+ * medidas de móvil.
+ */
+export async function buscarDesbordes(page: Page) {
+  return page.evaluate(() => {
+    const fuera: { elemento: string; izq: number; der: number }[] = []
+    for (const el of document.querySelectorAll<HTMLElement>('button, a[href], input, textarea')) {
+      const r = el.getBoundingClientRect()
+      if (r.width === 0 || r.height === 0) continue
+      if (
+        typeof el.checkVisibility === 'function' &&
+        !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+      ) continue
+      let apagado = false
+      for (let p: HTMLElement | null = el; p; p = p.parentElement) {
+        const pcs = getComputedStyle(p)
+        if (Number(pcs.opacity) <= 0.05 || pcs.pointerEvents === 'none') { apagado = true; break }
+      }
+      if (apagado) continue
+      // Enteramente fuera por un lado: no es desborde, es que está guardado.
+      if (r.right <= 0 || r.left >= window.innerWidth) continue
+      if (r.bottom <= 0 || r.top >= window.innerHeight) continue
+      if (r.left < -1 || r.right > window.innerWidth + 1) {
+        fuera.push({
+          elemento: (el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 24) || el.tagName).replace(/\s+/g, ' '),
+          izq: Math.round(r.left),
+          der: Math.round(r.right),
+        })
+      }
+    }
+    return fuera
+  })
+}
+
+
+/** Crea una conversación vacía y devuelve su id. */
+export async function crearSesion(page: Page, token: string): Promise<string> {
+  const res = await page.request.post('http://localhost:8000/api/v1/sessions', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {},
+  })
+  if (!res.ok()) throw new Error(`no se pudo crear la sesión: ${res.status()}`)
+  return (await res.json()).id as string
+}

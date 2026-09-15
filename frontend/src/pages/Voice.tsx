@@ -862,11 +862,10 @@ export default function Voice() {
           }}
         >
           <div
+            className="voice-controls"
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: 18,
-              padding: '12px 22px',
               borderRadius: 999,
               background: 'var(--white)',
               border: '1px solid var(--ink-200)',
@@ -1065,7 +1064,9 @@ function ControlButton({
   recording,
   disabled,
 }: ControlButtonProps) {
-  const dims = size === 'lg' ? { w: 60, h: 60 } : { w: 44, h: 44 }
+  // Las medidas las pone `.voice-controls` en `index.css`, que las
+  // encoge por debajo de 380 px. Aquí solo se elige cuál de las dos.
+  const lado = size === 'lg' ? 'var(--vc-btn-lg, 60px)' : 'var(--vc-btn, 44px)'
   const bg = primary
     ? recording
       ? 'var(--danger-600)'
@@ -1097,8 +1098,8 @@ function ControlButton({
         title={label}
         aria-label={label}
         style={{
-          width: dims.w,
-          height: dims.h,
+          width: lado,
+          height: lado,
           borderRadius: 999,
           background: bg,
           color,
