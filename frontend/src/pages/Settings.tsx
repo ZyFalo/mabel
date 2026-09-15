@@ -24,6 +24,10 @@ import PrimaryButton from '../components/settings/primitives/PrimaryButton'
 import SaveBar from '../components/settings/primitives/SaveBar'
 import SettingsNavItem from '../components/settings/primitives/SettingsNavItem'
 import SectionHeader from '../components/settings/primitives/SectionHeader'
+import SettingsGroup from '../components/settings/primitives/SettingsGroup'
+import SettingsRow from '../components/settings/primitives/SettingsRow'
+import Interruptor from '../components/settings/primitives/Interruptor'
+import SecondaryButton from '../components/settings/primitives/SecondaryButton'
 import Scrollable from '../components/ui/Scrollable'
 
 export type TabId = 'privacy' | 'accessibility' | 'voice' | 'account' | 'arco'
@@ -950,84 +954,81 @@ function VoiceSection({
   const sectionTitle = 'Voz'
   return (
     <section aria-label={sectionTitle}>
-      <SectionHeader
-        title={sectionTitle}
-        desc="Decide si quieres oír a Mabel y cómo prefieres interactuar."
-      />
+      <SectionHeader title={sectionTitle} desc="Si Mabel te habla en voz alta, y cómo." />
 
-      {/* Master: voice_enabled */}
-      <Toggle
-        checked={voiceEnabled}
-        onChange={setVoiceEnabled}
-        label="Voz de Mabel"
-        hint="Mabel puede leerte sus respuestas en voz alta. Si la apagas, todo queda en texto y no podrás entrar al modo voz."
-      />
+      {/* Un solo grupo: la voz general arriba y, colgando de ella, lo que
+          depende de ella. Hasta el 2026-09-15 los cuatro controles iban en
+          una lista plana y la dependencia solo se expresaba bajando la
+          opacidad —0,5 del envoltorio por 0,55 del interruptor—, con el
+          texto en un contraste de 1,5:1 y «Probar voz» como el botón rojo
+          más llamativo del panel.
 
-      {/* Preview de la voz — útil para que la persona escuche un sample
-          antes de decidir si activa el TTS en chat texto. Funciona solo
-          si voice_enabled = true. */}
-      <div
-        style={{
-          marginTop: 10,
-          opacity: voiceEnabled ? 1 : 0.5,
-          pointerEvents: voiceEnabled ? 'auto' : 'none',
-        }}
-      >
-        <PrimaryButton onClick={previewVoice} disabled={previewPlaying || !voiceEnabled}>
-          {previewPlaying ? 'Reproduciendo...' : 'Probar voz'}
-        </PrimaryButton>
-      </div>
-
-      {/* voice_mode_enabled — gated.
-          A11y: pasamos `disabled={!voiceEnabled}` AL Toggle, no solo
-          pointerEvents al wrapper, sino keyboard users (Tab + Space)
-          pueden activarlo aunque visualmente parezca off. */}
-      <div
-        style={{
-          paddingTop: 22,
-          opacity: voiceEnabled ? 1 : 0.5,
-        }}
-      >
-        <Toggle
-          checked={voiceEnabled && voiceModeEnabled}
-          onChange={setVoiceModeEnabled}
-          label="Modo voz"
-          hint="Muestra el botón «Modo voz» en la cabecera del chat, para conversar con Mabel hablando."
-          disabled={!voiceEnabled}
+          Con la voz apagada los hijos no se muestran. No hay nada que
+          previsualizar: al apagarla se guardan en falso y no recuperan su
+          valor al volver a encenderla. */}
+      <SettingsGroup>
+        <SettingsRow
+          etiqueta="Voz de Mabel"
+          ayuda={
+            voiceEnabled
+              ? 'Mabel puede leerte sus respuestas en voz alta.'
+              : 'Actívala para que Mabel lea sus respuestas, resalte lo que dice y abra el modo voz.'
+          }
+          control={
+            <Interruptor checked={voiceEnabled} onChange={setVoiceEnabled} etiqueta="Voz de Mabel" />
+          }
         />
-      </div>
-
-      {/* tts_enabled — autoplay en chat texto, gated */}
-      <div
-        style={{
-          paddingTop: 22,
-          opacity: voiceEnabled ? 1 : 0.5,
-        }}
-      >
-        <Toggle
-          checked={voiceEnabled && ttsEnabled}
-          onChange={setTtsEnabled}
-          label="Mabel lee sus respuestas en el chat"
-          hint="Cuando Mabel responde en el chat, lee su mensaje en voz alta sin que tengas que pedirlo. Es lo mismo que el botón «Voz activa» del chat."
-          disabled={!voiceEnabled}
-        />
-      </div>
-
-      {/* subtitles — movido desde Accesibilidad, gated */}
-      <div
-        style={{
-          paddingTop: 22,
-          opacity: voiceEnabled ? 1 : 0.5,
-        }}
-      >
-        <Toggle
-          checked={voiceEnabled && subtitles}
-          onChange={setSubtitles}
-          label="Resaltar palabras en el chat"
-          hint="Mientras Mabel lee una respuesta en el chat, resalta la palabra que está diciendo. En el modo voz el resaltado está siempre activo."
-          disabled={!voiceEnabled}
-        />
-      </div>
+        {voiceEnabled && (
+          <>
+            <SettingsRow
+              anidada
+              etiqueta="Escuchar un ejemplo"
+              ayuda="Así suena Mabel en este dispositivo."
+              control={
+                <SecondaryButton
+                  onClick={previewVoice}
+                  disabled={previewPlaying}
+                  icon={<Volume2 size={14} />}
+                >
+                  {previewPlaying ? 'Sonando…' : 'Probar voz'}
+                </SecondaryButton>
+              }
+            />
+            <SettingsRow
+              anidada
+              etiqueta="Mabel lee sus respuestas en el chat"
+              ayuda="Lee en voz alta cada respuesta sin que se lo pidas. Es lo mismo que el botón «Voz activa» del chat."
+              control={
+                <Interruptor
+                  checked={ttsEnabled}
+                  onChange={setTtsEnabled}
+                  etiqueta="Mabel lee sus respuestas en el chat"
+                />
+              }
+            />
+            <SettingsRow
+              anidada
+              etiqueta="Resaltar palabras en el chat"
+              ayuda="Resalta la palabra que Mabel está diciendo. En el modo voz está siempre activo."
+              control={
+                <Interruptor
+                  checked={subtitles}
+                  onChange={setSubtitles}
+                  etiqueta="Resaltar palabras en el chat"
+                />
+              }
+            />
+            <SettingsRow
+              anidada
+              etiqueta="Modo voz"
+              ayuda="Muestra el botón «Modo voz» en la cabecera del chat, para conversar hablando."
+              control={
+                <Interruptor checked={voiceModeEnabled} onChange={setVoiceModeEnabled} etiqueta="Modo voz" />
+              }
+            />
+          </>
+        )}
+      </SettingsGroup>
 
       {/*
         CONTROLES LATENTES (audit 2026-05-23) — se descomentan cuando:

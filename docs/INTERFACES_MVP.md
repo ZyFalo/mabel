@@ -807,8 +807,8 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Nav sidebar — `SettingsNavItem` por tab (Cuenta / Privacidad / Voz / Mis datos; la pestaña dejó de llamarse «Mis datos (ARCO)» el 2026-09-15) | botón | `setActiveTab(id)` | siempre |
 | **Tab Privacidad**: Toggle "Guardar historial" | toggle | si ON→OFF abre `ConfirmHideHistoryModal`; OFF→ON `POST /users/me/history/toggle-on` + re-hidrata store | tab activa |
 | **Tab Privacidad**: Toggle "Check-in emocional al inicio" | toggle | `cambiarCheckin` → guarda solo: `persistirPrivacidad` → `PUT /preferences { checkin_enabled }` | tab activa |
-| **Tab Voz**: Toggle "Voz de Mabel" (master) | toggle | `cambiarVozMaestro` → guarda solo, coercido | tab activa |
-| **Tab Voz**: "Probar voz" | botón | `previewVoice` → `speechSynthesis.speak(...)` con la voz seleccionada | `voiceEnabled` |
+| **Tab Voz**: Toggle "Voz de Mabel" (master) | toggle | `cambiarVozMaestro` → guarda solo, coercido. **Desde 2026-09-15 encabeza un único grupo y sus cuatro dependientes cuelgan anidados debajo; con la voz apagada no se muestran** (antes quedaban grises con opacidad acumulada, contraste 1,5:1) y la ayuda explica qué desbloquea encenderla | tab activa |
+| **Tab Voz**: «Escuchar un ejemplo» → «Probar voz» (fila anidada, botón de contorno) | botón | `previewVoice` → `speechSynthesis.speak(...)` con la voz seleccionada | `voiceEnabled` |
 | **Tab Voz**: Toggle "Modo voz" | toggle | `cambiarModoVoz` → guarda solo (gated) | tab activa |
 | **Tab Voz**: Toggle "Mabel lee sus respuestas en el chat" | toggle | `cambiarLecturaEnChat` → guarda solo (gated). Es **la misma preferencia** (`tts_enabled`) que el botón «Voz activa / Voz silenciada» del composer en Chat y Home: cambiar uno mueve el otro al instante (2026-09-15) | tab activa |
 | **Tab Voz**: Toggle "Resaltar palabras en el chat" (en el modo voz el resaltado está siempre activo) | toggle | `cambiarSubtitulos` → guarda solo (gated) | tab activa |

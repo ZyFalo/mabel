@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
+import './settings.css'
 
 interface SecondaryButtonProps {
   children: ReactNode
   onClick?: () => void
   icon?: ReactNode
   disabled?: boolean
+  /** `peligro` solo en la zona de peligro. */
+  tono?: 'normal' | 'peligro'
 }
 
 /**
@@ -18,27 +21,14 @@ export default function SecondaryButton({
   onClick,
   icon,
   disabled,
+  tono = 'normal',
 }: SecondaryButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 8,
-        padding: '9px 16px',
-        background: '#fff',
-        color: 'var(--info-600)',
-        border: '1px solid var(--info-600)',
-        borderRadius: 10,
-        fontSize: 13,
-        fontWeight: 600,
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        fontFamily: 'var(--font-sans)',
-        opacity: disabled ? 0.6 : 1,
-      }}
+      className={`ajustes-boton${tono === 'peligro' ? ' ajustes-boton--peligro' : ''}`}
     >
       {icon}
       {children}
