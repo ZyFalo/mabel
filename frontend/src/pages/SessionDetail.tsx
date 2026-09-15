@@ -21,6 +21,7 @@ import {
 import { useChatStore } from '../stores/chatStore'
 import { SkeletonChat } from '../components/ui/Skeleton'
 import Markdown from '../components/ui/Markdown'
+import Scrollable from '../components/ui/Scrollable'
 import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
@@ -179,16 +180,38 @@ export default function SessionDetail() {
   const hasCheckin = checkin && Object.values(checkin).some((v) => v !== undefined && v !== null && v !== '')
 
   return (
+    // Tres zonas: la ficha arriba, la conversación con su propio scroll, y
+    // las acciones abajo. Antes la página entera scrolleaba dentro del
+    // `<main>` del layout, así que al leer una conversación larga se perdían
+    // de vista el nombre, la duración y la valoración — justo el contexto
+    // que distingue esta pantalla de un chat apagado.
+    //
+    // `overflow: hidden` aquí neutraliza el `overflow-y-auto` del `<main>`;
+    // es el mismo montaje que usa `Chat.tsx`. Sin él habría dos barras de
+    // desplazamiento anidadas.
     <div
       className="fade-in mobile-fab-safe-left"
       style={{
-        padding: 32,
-        maxWidth: 880,
-        margin: '0 auto',
+        flex: 1,
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
         fontFamily: 'var(--font-sans)',
       }}
     >
       <SosButton variant="floating" onClick={openCrisis} />
+
+      {/* ── Ficha: siempre a la vista ── */}
+      <div
+        style={{
+          flexShrink: 0,
+          width: '100%',
+          maxWidth: 880,
+          margin: '0 auto',
+          padding: '32px 32px 0',
+        }}
+      >
       {/* Breadcrumb */}
       <nav
         aria-label="Ruta"
@@ -297,129 +320,6 @@ export default function SessionDetail() {
         />
       </section>
 
-      {/* Check-in card */}
-      {hasCheckin && (
-        <section
-          aria-label="Check-in inicial"
-          style={{
-            background: 'var(--mabel-50)',
-            border: '1px solid var(--mabel-200)',
-            borderRadius: 'var(--r-lg)',
-            padding: '14px 16px',
-            marginBottom: 22,
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              marginBottom: 10,
-              color: 'var(--mabel-800)',
-              fontSize: 'var(--text-sm)',
-              fontWeight: 700,
-            }}
-          >
-            <Sparkles size={14} color="var(--mabel-700)" />
-            Contexto inicial
-          </div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-              gap: 10,
-            }}
-          >
-            {/* Ánimo (mood 0-10). Renderear incluso con 0 — antes la
-                comprobación `!== undefined` ya lo cubría correctamente,
-                pero validamos explícito con typeof number para no caer
-                en falsy en futuros refactors. */}
-            {typeof checkin?.mood === 'number' && (
-              <CheckinChip icon={<Smile size={14} />} label="Ánimo" value={`${checkin.mood}/10`} />
-            )}
-            {/* Energía (1-4) — campo nuevo 2026-05-23 */}
-            {typeof checkin?.energy === 'number' && (
-              <CheckinChip
-                icon={<Battery size={14} />}
-                label="Energía"
-                value={ENERGY_LABEL[checkin.energy] ?? `${checkin.energy}/4`}
-              />
-            )}
-            {/* Agobio (1-4) — campo nuevo 2026-05-23 */}
-            {typeof checkin?.stress === 'number' && (
-              <CheckinChip
-                icon={<Flame size={14} />}
-                label="Agobio"
-                value={STRESS_LABEL[checkin.stress] ?? `${checkin.stress}/4`}
-              />
-            )}
-            {/* Sueño: calidad subjetiva (nueva) + horas (legacy o
-                complementario). Si solo hay horas, formato antiguo. */}
-            {(typeof checkin?.sleep === 'number' || typeof checkin?.sleep_quality === 'string') && (
-              <CheckinChip
-                icon={<Moon size={14} />}
-                label="Sueño"
-                value={
-                  checkin?.sleep_quality
-                    ? `${SLEEP_QUALITY_LABEL[checkin.sleep_quality] ?? checkin.sleep_quality}${typeof checkin.sleep === 'number' ? ` · ${checkin.sleep} h` : ''}`
-                    : `${checkin?.sleep} h`
-                }
-              />
-            )}
-            {/* Compañía / soledad (1-4) — campo nuevo 2026-05-23 */}
-            {typeof checkin?.loneliness === 'number' && (
-              <CheckinChip
-                icon={<UserCheck size={14} />}
-                label="Compañía"
-                value={LONELINESS_LABEL[checkin.loneliness] ?? `${checkin.loneliness}/4`}
-              />
-            )}
-            {(() => {
-              const focusList = normalizeFocus(checkin?.focus)
-              if (focusList.length === 0) return null
-              const value = focusList
-                .map((f) => FOCUS_LABEL_MAP[f] ?? f)
-                .join(' · ')
-              return (
-                <CheckinChip
-                  icon={<Target size={14} />}
-                  label={focusList.length > 1 ? 'Enfoques' : 'Enfoque'}
-                  value={value}
-                />
-              )
-            })()}
-            {/* Texto libre "Otro foco" cuando se marcó la categoría
-                Otro + se llenó el mini-input. */}
-            {typeof checkin?.focus_other === 'string' && checkin.focus_other.trim() && (
-              <CheckinChip
-                icon={<Target size={14} />}
-                label="Otro foco"
-                value={checkin.focus_other.trim()}
-              />
-            )}
-          </div>
-          {checkin?.note && (
-            <div
-              style={{
-                marginTop: 10,
-                padding: '10px 12px',
-                background: 'var(--white)',
-                border: '1px solid var(--mabel-100)',
-                borderRadius: 'var(--r-md)',
-                fontSize: 'var(--text-sm)',
-                color: 'var(--ink-700)',
-                lineHeight: 1.5,
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-              }}
-            >
-              <strong style={{ fontWeight: 700, color: 'var(--ink-900)' }}>Nota:</strong>{' '}
-              {checkin.note}
-            </div>
-          )}
-        </section>
-      )}
-
       {/* Heart rating — solo en sesiones finalizadas (que es siempre
           el caso aqui, pero validamos defensivamente). Aparece arriba
           del header "Conversación", mismo patron que en Chat.tsx
@@ -460,9 +360,151 @@ export default function SessionDetail() {
         Conversación
       </div>
 
-      {isLoadingMessages ? (
-        <SkeletonChat />
-      ) : messages.length === 0 ? (
+      </div>
+
+      {/* ── Conversación: la única zona que se desplaza ──
+          `Scrollable` aporta la barra dibujada que usa el resto de la
+          aplicación; `minHeight: 0` es lo que permite que un hijo flex
+          encoja por debajo de su contenido y por tanto que aparezca el
+          scroll interno en lugar de estirar la página. */}
+      <Scrollable
+        wrapperStyle={{ flex: 1, minHeight: 0 }}
+        style={{ padding: '0 32px' }}
+        role="log"
+      >
+        <div style={{ width: '100%', maxWidth: 880, margin: '0 auto' }}>
+          {/* El check-in viaja DENTRO del área desplazable, no en la ficha
+              fija de arriba. Es contexto de lectura —cómo llegaba el
+              estudiante— igual que los mensajes, y con sus siete campos
+              desplegados empujaría la conversación hasta dejarla en una
+              rendija. Arriba se queda solo lo que identifica la
+              conversación: nombre, cuándo, cuánto y la valoración. */}
+        {/* Check-in card */}
+        {hasCheckin && (
+          <section
+            aria-label="Check-in inicial"
+            style={{
+              background: 'var(--mabel-50)',
+              border: '1px solid var(--mabel-200)',
+              borderRadius: 'var(--r-lg)',
+              padding: '14px 16px',
+              marginBottom: 22,
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                marginBottom: 10,
+                color: 'var(--mabel-800)',
+                fontSize: 'var(--text-sm)',
+                fontWeight: 700,
+              }}
+            >
+              <Sparkles size={14} color="var(--mabel-700)" />
+              Contexto inicial
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                gap: 10,
+              }}
+            >
+              {/* Ánimo (mood 0-10). Renderear incluso con 0 — antes la
+                  comprobación `!== undefined` ya lo cubría correctamente,
+                  pero validamos explícito con typeof number para no caer
+                  en falsy en futuros refactors. */}
+              {typeof checkin?.mood === 'number' && (
+                <CheckinChip icon={<Smile size={14} />} label="Ánimo" value={`${checkin.mood}/10`} />
+              )}
+              {/* Energía (1-4) — campo nuevo 2026-05-23 */}
+              {typeof checkin?.energy === 'number' && (
+                <CheckinChip
+                  icon={<Battery size={14} />}
+                  label="Energía"
+                  value={ENERGY_LABEL[checkin.energy] ?? `${checkin.energy}/4`}
+                />
+              )}
+              {/* Agobio (1-4) — campo nuevo 2026-05-23 */}
+              {typeof checkin?.stress === 'number' && (
+                <CheckinChip
+                  icon={<Flame size={14} />}
+                  label="Agobio"
+                  value={STRESS_LABEL[checkin.stress] ?? `${checkin.stress}/4`}
+                />
+              )}
+              {/* Sueño: calidad subjetiva (nueva) + horas (legacy o
+                  complementario). Si solo hay horas, formato antiguo. */}
+              {(typeof checkin?.sleep === 'number' || typeof checkin?.sleep_quality === 'string') && (
+                <CheckinChip
+                  icon={<Moon size={14} />}
+                  label="Sueño"
+                  value={
+                    checkin?.sleep_quality
+                      ? `${SLEEP_QUALITY_LABEL[checkin.sleep_quality] ?? checkin.sleep_quality}${typeof checkin.sleep === 'number' ? ` · ${checkin.sleep} h` : ''}`
+                      : `${checkin?.sleep} h`
+                  }
+                />
+              )}
+              {/* Compañía / soledad (1-4) — campo nuevo 2026-05-23 */}
+              {typeof checkin?.loneliness === 'number' && (
+                <CheckinChip
+                  icon={<UserCheck size={14} />}
+                  label="Compañía"
+                  value={LONELINESS_LABEL[checkin.loneliness] ?? `${checkin.loneliness}/4`}
+                />
+              )}
+              {(() => {
+                const focusList = normalizeFocus(checkin?.focus)
+                if (focusList.length === 0) return null
+                const value = focusList
+                  .map((f) => FOCUS_LABEL_MAP[f] ?? f)
+                  .join(' · ')
+                return (
+                  <CheckinChip
+                    icon={<Target size={14} />}
+                    label={focusList.length > 1 ? 'Enfoques' : 'Enfoque'}
+                    value={value}
+                  />
+                )
+              })()}
+              {/* Texto libre "Otro foco" cuando se marcó la categoría
+                  Otro + se llenó el mini-input. */}
+              {typeof checkin?.focus_other === 'string' && checkin.focus_other.trim() && (
+                <CheckinChip
+                  icon={<Target size={14} />}
+                  label="Otro foco"
+                  value={checkin.focus_other.trim()}
+                />
+              )}
+            </div>
+            {checkin?.note && (
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: '10px 12px',
+                  background: 'var(--white)',
+                  border: '1px solid var(--mabel-100)',
+                  borderRadius: 'var(--r-md)',
+                  fontSize: 'var(--text-sm)',
+                  color: 'var(--ink-700)',
+                  lineHeight: 1.5,
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}
+              >
+                <strong style={{ fontWeight: 700, color: 'var(--ink-900)' }}>Nota:</strong>{' '}
+                {checkin.note}
+              </div>
+            )}
+          </section>
+        )}
+
+          {isLoadingMessages ? (
+            <SkeletonChat />
+          ) : messages.length === 0 ? (
         <div
           style={{
             background: 'var(--white)',
@@ -565,16 +607,26 @@ export default function SessionDetail() {
             )
           })}
         </div>
-      )}
+          )}
+        </div>
+      </Scrollable>
 
-      {/* Actions */}
+      {/* ── Acciones: fijas al pie ──
+          Volver y Eliminar dejan de vivir al final de un documento largo.
+          Eliminar es irreversible, así que conviene que esté siempre en el
+          mismo sitio y no aparezca de golpe al llegar abajo del todo. */}
       <div
         style={{
+          flexShrink: 0,
+          width: '100%',
+          maxWidth: 880,
+          margin: '0 auto',
+          padding: '16px 32px 24px',
           display: 'flex',
           alignItems: 'center',
           gap: 10,
-          paddingTop: 18,
           borderTop: '1px solid var(--ink-100)',
+          background: 'var(--ink-50)',
         }}
       >
         <button
