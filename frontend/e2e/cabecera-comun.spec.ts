@@ -78,6 +78,10 @@ async function leerCabecera(page: Page) {
     escudo: !!el.querySelector('img'),
     controles: [...el.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || ''),
     alto: Math.round(el.getBoundingClientRect().height),
+    tituloCortado: (() => {
+      const h1 = el.querySelector('h1') as HTMLElement | null
+      return !!h1 && h1.scrollWidth > h1.clientWidth + 1
+    })(),
   }))
 }
 
@@ -123,6 +127,13 @@ for (const [ancho, alto] of [
     expect(voz.tipografiaTitulo, 'el título usa otra tipografía en voz').toBe(chat.tipografiaTitulo)
     expect(voz.escudo && chat.escudo, 'falta el escudo en alguna de las dos').toBe(true)
     expect(Math.abs(voz.alto - chat.alto), 'la barra cambia de alto al cambiar de modo').toBeLessThanOrEqual(1)
+
+    // En móvil el nombre de la conversación va en su propia fila: a 320 px,
+    // en una sola fila, quedaba en «Con…» (PO, 2026-09-15: dos filas).
+    if (ancho < 768) {
+      expect(chat.tituloCortado, 'en móvil el título del chat sigue cortado').toBe(false)
+      expect(voz.tituloCortado, 'en móvil el título de voz sigue cortado').toBe(false)
+    }
 
     // …y lo único que cambia, el botón que lleva a la otra pantalla.
     expect(chat.controles.some((n) => /abrir modo voz/i.test(n))).toBe(true)

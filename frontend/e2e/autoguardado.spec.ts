@@ -185,6 +185,6 @@ test.describe('Las preferencias se guardan solas', () => {
     await page.keyboard.press('Control+Comma')
     // «Mis datos (ARCO)» solo existe dentro de Ajustes, así que verlo es
     // ver el panel abierto — sin depender de en qué pestaña abre.
-    await expect(page.getByText('Mis datos (ARCO)').first()).toBeVisible({ timeout: 10000 })
+    await expect(page.getByText('Mis datos', { exact: true }).first()).toBeVisible({ timeout: 10000 })
   })
 })

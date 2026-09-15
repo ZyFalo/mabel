@@ -216,9 +216,16 @@ async function hablarEnModoVoz(page: Page) {
 
 async function enviarEnChat(page: Page) {
   const caja = page.locator('textarea:visible').first()
-  await expect(caja).toBeEnabled({ timeout: 15000 })
+  // Esperar a que el chat esté listo de verdad, no solo habilitado. En el
+  // primer render el composer aparece habilitado y, un instante después, el
+  // flujo del saludo lo deshabilita («Mabel está escribiendo…»). Esperar solo
+  // a «habilitado» dejaba escribir en ese hueco y la prueba se colgaba
+  // pulsando un «Enviar» deshabilitado.
+  await expect(caja).toHaveAttribute('placeholder', /cuéntame/i, { timeout: 15000 })
+  await expect(caja).toBeEnabled()
   await caja.fill('hola mabel')
-  await page.getByRole('button', { name: /enviar mensaje/i }).first().click()
+  await expect(caja, 'lo escrito no llegó al composer').toHaveValue('hola mabel')
+  await page.getByRole('button', { name: /enviar mensaje/i }).first().click({ timeout: 10000 })
   await page.waitForTimeout(2500)
 }
 
@@ -315,7 +322,7 @@ test.describe('Chat: el botón y Ajustes son la misma preferencia', () => {
     await expect(page.locator('textarea:visible').first()).toBeEnabled({ timeout: 15000 })
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     await page.keyboard.press('Control+Comma')
-    await page.locator('.settings-nav-list > *').filter({ hasText: 'Modo voz, TTS' }).click()
+    await page.locator('.settings-nav-list > *').filter({ hasText: /^Voz/ }).click()
     await page.getByRole('switch', { name: /lee sus respuestas/i }).click()
     await expect(page.getByText('Preferencias guardadas').first()).toBeVisible({ timeout: 10000 })
     await page.keyboard.press('Escape')

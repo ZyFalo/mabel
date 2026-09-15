@@ -86,9 +86,14 @@ export default function SessionHeader({
         padding: '14px 24px',
         borderBottom: '1px solid var(--ink-200)',
         display: 'flex',
-        alignItems: 'center',
+        // Móvil: dos filas. Arriba el nombre de la conversación, entero;
+        // abajo SOS, modo, contexto y menú. En una sola fila, a 320 px esos
+        // cuatro controles se llevaban 189 px y el título quedaba en «Con…».
+        // El PO eligió conservarlo todo a primera mano y pagarlo en alto.
+        flexDirection: compacto ? 'column' : 'row',
+        alignItems: compacto ? 'stretch' : 'center',
         justifyContent: 'space-between',
-        gap: 12,
+        gap: compacto ? 8 : 12,
         background: 'rgba(255,255,255,0.7)',
         backdropFilter: 'blur(8px)',
         WebkitBackdropFilter: 'blur(8px)',
@@ -127,7 +132,9 @@ export default function SessionHeader({
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
-            maxWidth: 360,
+            // En su propia fila, el título tiene todo el ancho.
+            maxWidth: compacto ? '100%' : 360,
+            minWidth: 0,
           }}
           title={titulo}
         >
@@ -138,7 +145,18 @@ export default function SessionHeader({
         )}
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+      {/* Alineada a la derecha también en móvil: el contexto inicial y el menú
+          se abren hacia la izquierda desde su botón, y pegados al borde
+          izquierdo se saldrían de la pantalla. */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
+          gap: 8,
+          flexShrink: 0,
+        }}
+      >
         <SosButton onClick={openCrisis} />
 
         {modo === 'chat'

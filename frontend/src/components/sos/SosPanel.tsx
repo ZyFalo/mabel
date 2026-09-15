@@ -114,6 +114,20 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
     // que correr cuando el panel se abre.
   }, [open, trigger, sessionId])
 
+  // Escape cierra el panel, como cualquier diálogo modal. Se declaraba
+  // `role="dialog"` con `aria-modal`, pero solo se cerraba con la X, con
+  // «Continuar con Mabel» o tocando el fondo: quien usa teclado quedaba
+  // dentro sin la salida que el patrón le promete. Se escucha solo
+  // mientras está abierto, para no competir con el Escape de otras capas.
+  useEffect(() => {
+    if (!open) return
+    const alPulsar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', alPulsar)
+    return () => document.removeEventListener('keydown', alPulsar)
+  }, [open, onClose])
+
   if (!open) return null
 
   return (

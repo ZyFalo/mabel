@@ -443,7 +443,7 @@ export default function Onboarding() {
                   <div style={{ flex: 1 }}>
                     <OptionLabel
                       title="Voz de Mabel"
-                      hint="Permite que Mabel responda con voz sintetizada. Si lo desactivas, todas las respuestas serán solo texto y no podrás entrar al modo voz 2D."
+                      hint="Mabel puede leerte sus respuestas en voz alta. Si la apagas, todo queda en texto y no podrás entrar al modo voz."
                     />
                     <p
                       style={{
@@ -477,8 +477,8 @@ export default function Onboarding() {
                 >
                   <div style={{ flex: 1 }}>
                     <OptionLabel
-                      title="Modo voz 2D"
-                      hint="Muestra el botón 'Modo voz' en la cabecera del chat para entrar al modo conversación por voz con avatar 2D animado de Mabel."
+                      title="Modo voz"
+                      hint="Muestra el botón «Modo voz» en la cabecera del chat, para conversar con Mabel hablando."
                     />
                     <p
                       style={{
@@ -488,13 +488,13 @@ export default function Onboarding() {
                         lineHeight: 1.5,
                       }}
                     >
-                      Habilita el modo conversación con avatar animado.
+                      Conversa con Mabel hablando, con su retrato animado.
                     </p>
                   </div>
                   <Toggle
                     checked={form.voice_enabled && form.voice_mode_enabled}
                     onChange={(v) => update('voice_mode_enabled', v)}
-                    label="Modo voz 2D"
+                    label="Modo voz"
                     disabled={!form.voice_enabled}
                   />
                 </li>
@@ -513,8 +513,8 @@ export default function Onboarding() {
                 >
                   <div style={{ flex: 1 }}>
                     <OptionLabel
-                      title="Mabel lee sus respuestas en chat texto"
-                      hint="Cuando Mabel responde en el chat de texto, su mensaje se reproduce automáticamente en voz alta sin que tengas que pedirlo."
+                      title="Mabel lee sus respuestas en el chat"
+                      hint="Cuando Mabel responde en el chat, lee su mensaje en voz alta sin que tengas que pedirlo. Luego puedes cambiarlo con el botón «Voz activa» del chat."
                     />
                     <p
                       style={{
@@ -524,13 +524,13 @@ export default function Onboarding() {
                         lineHeight: 1.5,
                       }}
                     >
-                      Autoplay TTS en el chat de texto (opcional).
+                      Mabel lee sus respuestas en voz alta. Opcional.
                     </p>
                   </div>
                   <Toggle
                     checked={form.voice_enabled && form.tts_enabled}
                     onChange={(v) => update('tts_enabled', v)}
-                    label="Autoplay TTS"
+                    label="Mabel lee sus respuestas en el chat"
                     disabled={!form.voice_enabled}
                   />
                 </li>
@@ -549,8 +549,8 @@ export default function Onboarding() {
                 >
                   <div style={{ flex: 1 }}>
                     <OptionLabel
-                      title="Resaltar palabras mientras Mabel habla"
-                      hint="En cualquier mensaje de Mabel que se reproduzca por voz, resalta en su burbuja la palabra que está pronunciando ahora mismo — útil para seguir el ritmo y para baja audición."
+                      title="Resaltar palabras en el chat"
+                      hint="Mientras Mabel lee una respuesta en el chat, resalta la palabra que está diciendo. En el modo voz el resaltado está siempre activo."
                     />
                     <p
                       style={{
@@ -560,13 +560,13 @@ export default function Onboarding() {
                         lineHeight: 1.5,
                       }}
                     >
-                      Subtitulos con highlight palabra por palabra.
+                      Resalta la palabra que Mabel está diciendo.
                     </p>
                   </div>
                   <Toggle
                     checked={form.voice_enabled && form.subtitles}
                     onChange={(v) => update('subtitles', v)}
-                    label="Subtitulos"
+                    label="Resaltar palabras en el chat"
                     disabled={!form.voice_enabled}
                   />
                 </li>

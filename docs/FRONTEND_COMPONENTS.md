@@ -184,7 +184,7 @@ interface SessionHeaderProps {
 }
 ```
 
-Escudo UMB + título en `--font-display` + chip de estado opcional a la izquierda —en escritorio, píldora con texto tras el título; en móvil, un punto sobre la esquina del escudo, como el indicador «en línea» de un avatar—; `SosButton` (abre el `SosPanel` del layout vía `openCrisis`), botón de modo, `CheckinContextPopover` y menú «···» con «Finalizar sesión» a la derecha. `<header>` con `position: relative; z-index: 20`: su `backdrop-filter` crea un contexto de apilamiento y sin elevar la barra la conversación se pintaba sobre sus popovers. Estilos en `SessionHeader.css`, junto al componente, porque el modo voz no carga `Chat.css`.
+**En móvil, dos filas** (decisión del PO, 2026-09-15): arriba escudo y nombre de la conversación, entero; abajo SOS, modo, contexto inicial y menú, alineados a la derecha porque el contexto y el menú se abren hacia la izquierda desde su botón. En una sola fila, a 320 px esos cuatro controles ocupaban 189 px y el título quedaba en «Con…»; la cabecera crece unos 40 px de alto a cambio. En escritorio, una sola fila. Escudo UMB + título en `--font-display` + chip de estado opcional a la izquierda —en escritorio, píldora con texto tras el título; en móvil, un punto sobre la esquina del escudo, como el indicador «en línea» de un avatar—; `SosButton` (abre el `SosPanel` del layout vía `openCrisis`), botón de modo, `CheckinContextPopover` y menú «···» con «Finalizar sesión» a la derecha. `<header>` con `position: relative; z-index: 20`: su `backdrop-filter` crea un contexto de apilamiento y sin elevar la barra la conversación se pintaba sobre sus popovers. Estilos en `SessionHeader.css`, junto al componente, porque el modo voz no carga `Chat.css`.
 
 **Única diferencia legítima entre pantallas además del botón de modo**: el chip de estado sigue a D-28 («Un solo estado de Mabel, junto a ella»). En voz Mabel está siempre visible y el chip no aparece; en el chat aparece cuando su panel no está (móvil, o panel oculto), como red de seguridad del arranque en frío. En móvil va sobre el escudo y no ocupa ancho: medido, a 320 px le faltaban 35 px a la cabecera del chat y la píldora —incluso reducida a un punto de 24 px junto al título— pisaba el botón SOS. Con el punto sobre el escudo, la barra del chat mide lo mismo que la del modo voz a cualquier ancho.
 
@@ -219,7 +219,7 @@ function ConfirmDeleteSessionModal({
 ```
 
 #### `SessionSearchModal.tsx`
-Spotlight estilo Claude. Atajos: ↑/↓ navegar, Enter abrir, Esc cerrar. Filtra sesiones por `topic_hint` o fecha formateada, normaliza diacritics (`día` ≈ `dia`). `MAX_RESULTS = 24`. Cada fila muestra título + bucket relativo (`Hoy`, `Ayer`, `Esta semana`, `Este mes`, fecha completa). Scroll into view de la fila activa.
+Spotlight estilo Claude. Teclado: ↑/↓ navegar, Enter abrir, Esc cerrar; desde el 2026-09-15 la leyenda de estas teclas ya no se muestra en el pie del modal (los atajos no se anuncian en la interfaz), pero siguen funcionando. Filtra sesiones por `topic_hint` o fecha formateada, normaliza diacritics (`día` ≈ `dia`). `MAX_RESULTS = 24`. Cada fila muestra título + bucket relativo (`Hoy`, `Ayer`, `Esta semana`, `Este mes`, fecha completa). Scroll into view de la fila activa.
 
 ```ts
 interface SessionSearchModalProps {
@@ -287,7 +287,7 @@ interface ReactiveRingsProps { state: AvatarState }
 ### SOS (`components/sos/`)
 
 #### `SosPanel.tsx` (alias `CrisisOverlay`)
-Modal overlay full-screen con líneas de crisis. Único modal SOS — disparado por `SosFab`, `SosButton` del header de cada page, y `Chat.tsx` cuando hay `riskDetected`.
+Modal overlay full-screen con líneas de crisis. Único modal SOS, montado en `StudentLayout` — lo abren el `SosButton` de la cabecera de cada página (`openCrisis`) y `Chat.tsx` cuando hay `riskDetected` (`openCrisisAuto`). Se cierra con la X, con «Continuar con Mabel», tocando el fondo y, desde el 2026-09-15, con **Escape**: se declaraba `role="dialog"` con `aria-modal` y quien usaba teclado no tenía la salida que ese patrón promete. Prueba: `e2e/sos-panel.spec.ts`.
 
 ```ts
 interface SosPanelProps {
@@ -791,7 +791,9 @@ export default function useKeyboardShortcuts(
 
 Registra listeners `keydown` window-level. `metaKey || ctrlKey` cross-platform. Skip cuando el target es editable (`INPUT`, `TEXTAREA`, `SELECT`, `isContentEditable`), salvo `allowInInputs: true`. `e.preventDefault()` SOLO si la key está registrada. Re-bind cero: `mapRef` se actualiza por ref.
 
-Uso: `StudentLayout` lo monta con `{ 'cmd+b': toggleSidebar, 'cmd+,': openSettings }`. El `cmd+,` se enganchó el 2026-09-15: el menú de cuenta llevaba tiempo anunciando «Ajustes ⌘,» sin que nadie escuchara esa tecla.
+Uso: `StudentLayout` lo monta con `{ 'cmd+b': toggleSidebar, 'cmd+,': openSettings }` (Cmd en Mac, Ctrl en el resto).
+
+**Los atajos no se anuncian en la interfaz** (decisión del PO, 2026-09-15): Mabel es para cualquier estudiante, no solo para quien usa Mac. Siguen funcionando y se documentan aquí y en el manual técnico. Se retiraron el «⌘,» del menú de cuenta, la leyenda de teclas del buscador de sesiones (`↑ ↓ navegar · ↵ abrir · Esc cerrar`, la navegación con teclado sigue) y el «(Esc)» del tooltip de cerrar Ajustes. Atajos vigentes: `Cmd/Ctrl + B` despliega el panel lateral; `Cmd/Ctrl + ,` abre Ajustes; `Esc` cierra Ajustes, el panel SOS, los popovers y los modales; en el buscador, `↑ ↓` recorren resultados y `↵` abre. «↵ para enviar» sí se muestra en el composer: describe cómo se envía un mensaje, no es un atajo de navegación.
 
 ### `useAutoguardado`
 

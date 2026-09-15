@@ -34,7 +34,6 @@ type MenuEntry =
       icon: typeof SettingsIcon
       /** When set, click opens the Settings modal (optional tab deeplink). */
       settingsTab?: TabId | null
-      shortcut?: string
       disabled?: boolean
     }
   | { kind: 'divider'; id: string }
@@ -67,7 +66,6 @@ const ENTRIES: MenuEntry[] = [
     label: 'Ajustes',
     icon: SettingsIcon,
     settingsTab: null, // null = abre por la sección inicial
-    shortcut: '⌘,',
   },
   { kind: 'divider', id: 'sep-secciones' },
   {
@@ -94,7 +92,7 @@ const ENTRIES: MenuEntry[] = [
   {
     kind: 'item',
     id: 'arco',
-    label: 'Mis datos (ARCO)',
+    label: 'Mis datos',
     icon: Database,
     settingsTab: 'arco',
   },
@@ -286,17 +284,6 @@ export default function UserMenu({ open, onClose, anchorRef, onOpenSettings }: U
           >
             <Icon size={16} style={{ color: 'var(--ink-500)' }} />
             <span style={{ flex: 1 }}>{entry.label}</span>
-            {entry.shortcut && (
-              <span
-                style={{
-                  fontSize: 11,
-                  color: 'var(--ink-400)',
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                {entry.shortcut}
-              </span>
-            )}
           </button>
         )
       })}
