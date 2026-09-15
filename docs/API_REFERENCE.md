@@ -239,7 +239,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```
 - **Response 200** (`PreferencesResponse`)
 - **Notas**: idempotente. El toggle `save_history` también afecta retención (lo orquestaba `data_control` para acciones de retroactivo).
-- **Implementación**: `preference_router.py:32`
+- **Coerción de voz (2026-09-15)**: si el payload trae `accessibility.voice_enabled = false`, el servidor fuerza a `false` los tres ajustes que cuelgan de él (`voice_mode_enabled`, `tts_enabled`, `subtitles`) **entre los que vengan en esa misma petición** — no inventa claves ausentes. Corrige en vez de rechazar: el cliente que manda esa combinación está desactualizado, no atacando.
+  `tts_enabled` es permiso para hablar en voz alta (`Chat.tsx` lo lee como `acc?.tts_enabled === true` y reproduce sin que nadie lo pida), así que guardar «voz apagada» con «lectura automática encendida» deja escrito un permiso que el estudiante no dio — la regresión que el opt-in de 2026-05-23 vino a evitar. Hasta esta fecha la coerción vivía **solo en el navegador**, dentro de la pantalla de Ajustes; se comprobó contra producción que cualquier otro camino dejaba el estado incoherente. Tests: `tests/test_voice_coercion.py`.
+- **Implementación**: `preference_router.py:32` → `PreferenceService.upsert_preferences` → `_coercer_voz`
 
 ---
 
@@ -452,13 +454,14 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 ### LLM Health (`/llm`)
 
 #### GET /llm/health
-- **Auth**: JWT (cualquier rol)
+- **Auth**: JWT (cualquier rol). **El campo `provider` solo se devuelve a `admin`** — ver nota abajo.
 - **Response 200**: uno de:
   - `{"status": "warm", "elapsed_ms": int}` — `/v1/models` upstream respondió 200.
   - `{"status": "cold", "elapsed_ms": int}` — upstream 503 (Modal calentando worker).
   - `{"status": "down", "elapsed_ms": int, "http_status": int}` — otro código.
   - `{"status": "down", "reason": "timeout"}` o `{"status": "down", "reason": "<ExceptionType>", "detail": "<str:200>"}`.
 - **Notas**: no consume tokens. Diseñado para pre-warming desde el frontend al montar Chat/Voice. Timeout 15s (no bajar de 12s — el cold start de Modal responde 503 dentro de 2-5s pero proxies pueden tardar).
+- **Identidad del motor (2026-09-15)**: el payload incluye `"provider"` **solo si el usuario es `admin`** (`_visible_para`). Hasta esa fecha lo devolvía a cualquier estudiante autenticado —`{"status":"warm","provider":"gemini"}`— y `LlmStatusChip` lo pintaba en la cabecera del chat como «Motor activo: Gemini (Google)», además de dictarlo en el `aria-label`. Contradice la convención de `CLAUDE.md` («Mabel IA es la única identidad»). No es una cuestión de transparencia: el consentimiento v3.0 declara por escrito la transferencia a un modelo operado por Google fuera de Colombia; lo que se evita es que una marca de tercero asome en la superficie de conversación. Para el `admin` es información operativa legítima —es quien cambia el motor en caliente desde el panel—. Tests: `tests/test_llm_provider_hidden.py`.
 - **Implementación**: `llm_health_router.py:30`
 
 ---
