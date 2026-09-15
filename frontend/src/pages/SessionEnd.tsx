@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { Sparkles, Clock, MessageCircle, Smile, ArrowRight, Home } from 'lucide-react'
 import { useChatStore } from '../stores/chatStore'
@@ -65,11 +65,17 @@ export default function SessionEnd() {
   // 0 even after a real conversation — so we treat the duration with care:
   // we still show it because the backend timestamps are authoritative, but
   // we label the "messages" card honestly.
-  const totalMinutes = useMemo(() => {
+  // Sin `useMemo`: es una resta de dos fechas, más barata que el propio
+  // coste de memoizarla. Además sus dependencias declaradas
+  // (`[session?.started_at, session?.ended_at]`) no coincidían con las que
+  // el compilador de React infiere, y ante esa discrepancia el compilador
+  // renuncia a optimizar el COMPONENTE ENTERO. Una memoización que no
+  // ahorra nada y que además desactiva el optimizador sale a perder.
+  const totalMinutes = (() => {
     if (!session?.started_at || !session?.ended_at) return null
     const ms = new Date(session.ended_at).getTime() - new Date(session.started_at).getTime()
     return Math.max(0, Math.round(ms / 60000))
-  }, [session?.started_at, session?.ended_at])
+  })()
 
   const messageCount = messages.length
   const mood = session?.checkin_payload?.mood

@@ -11,6 +11,16 @@ interface InputProps {
   error?: string
   readOnly?: boolean
   ariaLabel?: string
+  /**
+   * Pista para el gestor de contraseñas del navegador. Sin ella, en el
+   * inicio de sesión Chrome rellena cualquier cuenta que tenga guardada de
+   * este sitio: en el QA del 2026-09-14, una estudiante recién registrada
+   * llegó al login y se encontró el correo de OTRA cuenta prerrellenado,
+   * pulsó sin mirar y leyó «Credenciales inválidas» justo debajo del
+   * «Cuenta creada exitosamente» en verde. Un `autoComplete="username"`
+   * junto al correo es la señal que le dice al navegador cuál es cuál.
+   */
+  autoComplete?: string
 }
 
 /**
@@ -32,6 +42,7 @@ export default function Input({
   error,
   readOnly,
   ariaLabel,
+  autoComplete,
 }: InputProps) {
   const [focused, setFocused] = useState(false)
   const [shown, setShown] = useState(false)
@@ -74,6 +85,7 @@ export default function Input({
           placeholder={placeholder}
           readOnly={readOnly}
           aria-label={ariaLabel}
+          autoComplete={autoComplete}
           style={{
             flex: 1,
             minWidth: 0,

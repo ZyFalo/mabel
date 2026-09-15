@@ -32,7 +32,7 @@ from app.schemas.admin import (
     ServicesHealthResponse,
     SystemConfigItem,
 )
-from app.services.admin.config_service import AdminConfigService
+from app.services.admin.config_service import MIN_CONSENT_BODY_CHARS, AdminConfigService
 from app.services.audit_service import audit_log_action
 
 # Keys protected by the research study lock (Fase 8.1, D-04).
@@ -215,6 +215,19 @@ async def publish_admin_consent_version(
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="La version ya esta activa",
+            )
+        if msg == "BODY_TOO_SHORT":
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    "El texto del consentimiento es demasiado corto para "
+                    f"publicarse (mínimo {MIN_CONSENT_BODY_CHARS} caracteres). "
+                    "Un consentimiento informado debe nombrar al responsable "
+                    "del tratamiento, la finalidad, los derechos del titular, "
+                    "la retención de los datos y un contacto (Ley 1581/2012 y "
+                    "Resolución 8430/1993). Guárdalo como borrador mientras lo "
+                    "terminas: solo se bloquea la publicación."
+                ),
             )
         raise
 

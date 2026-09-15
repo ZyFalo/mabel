@@ -1,10 +1,32 @@
 import { create } from 'zustand'
 
-interface User {
+/**
+ * Los roles del sistema. Esta unión y el CHECK `chk_users_role` de la
+ * tabla `users` (backend, migración 014) son EL MISMO contrato escrito
+ * dos veces: el backend decide qué roles existen, este archivo decide
+ * cuáles reconoce el navegador.
+ *
+ * Si alguien añade un rol en el backend y no lo añade aquí, el usuario
+ * con ese rol NO ve un error: `isValidUser()` da su sesión por corrupta,
+ * borra el localStorage y lo expulsa al landing en cada recarga, sin
+ * mensaje, sin registro, sin pista de por qué. Es un fallo silencioso y
+ * caro de diagnosticar — por eso la lista vive en un solo sitio y todo
+ * lo demás (ROLE_HOME en RoleGuard, la navegación del panel) se teclea
+ * contra este tipo para que el compilador obligue a completarla.
+ *
+ * `clinical_reviewer` = personal de bienestar de la UMB (psicólogos y
+ * orientadores). Ve el módulo de crisis y la ficha del estudiante, nada
+ * más: no es un administrador con menos botones, es otro oficio.
+ */
+export type UserRole = 'student' | 'admin' | 'clinical_reviewer'
+
+const VALID_ROLES: readonly UserRole[] = ['student', 'admin', 'clinical_reviewer']
+
+export interface User {
   id: string
   email: string
   display_name: string | null
-  role: 'student' | 'admin'
+  role: UserRole
 }
 
 interface AuthState {
@@ -31,13 +53,19 @@ interface SnapshotFromStorage {
  * the app then crashes on the first call that reads `user.role` or
  * `user.id`, leaving the student in a half-logged-in state with no clear
  * recovery.
+ *
+ * Ojo con la asimetría: esto solo corre al hidratar desde localStorage,
+ * no en `login()`, que confía en la respuesta del backend. Un rol
+ * desconocido recién añadido en el servidor sobreviviría a la sesión en
+ * memoria y se caería en la siguiente recarga — comportamiento actual,
+ * no regresión, pero es la otra cara del contrato descrito en `UserRole`.
  */
 function isValidUser(value: unknown): value is User {
   if (typeof value !== 'object' || value === null) return false
   const v = value as Record<string, unknown>
   if (typeof v.id !== 'string' || v.id.length === 0) return false
   if (typeof v.email !== 'string' || v.email.length === 0) return false
-  if (v.role !== 'student' && v.role !== 'admin') return false
+  if (typeof v.role !== 'string' || !VALID_ROLES.includes(v.role as UserRole)) return false
   // display_name is nullable in the type, so we allow null or string
   if (v.display_name != null && typeof v.display_name !== 'string') return false
   return true

@@ -67,7 +67,12 @@ export default function useSpeechRecognition({ lang = 'es-CO', onFinalTranscript
   const deliveredRef = useRef(false)
   const callbackRef = useRef(onFinalTranscript)
 
-  callbackRef.current = onFinalTranscript
+  // En un efecto y no en el render: ver la nota de `useKeyboardShortcuts`.
+  // Aquí importa especialmente, porque el callback perdido sería el que
+  // entrega la transcripción final de lo que dictó el estudiante.
+  useEffect(() => {
+    callbackRef.current = onFinalTranscript
+  })
   //se selecciona automáticamente la implementación disponible para el reconocimiento de voz
   const RecognitionClass =
     typeof window !== 'undefined'

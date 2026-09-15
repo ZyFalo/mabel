@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
@@ -7,7 +8,10 @@ import BulkActionModal, {
   type BulkActionUser,
 } from '../../components/admin/BulkActionModal'
 import UserDetailDrawer from '../../components/admin/UserDetailDrawer'
+import { formatRole, isStaffRole } from '../../constants/roles'
+import { CONSENT_STATUS_LABEL, formatConsentStatus } from '../../components/admin/consentLabels'
 import { useToastStore } from '../../stores/toastStore'
+import { formatApiError } from '../../utils/apiError'
 
 type StatusFilter = 'todos' | 'active' | 'disabled'
 type ConsentFilter = 'todos' | 'ok' | 'no_consent' | 'revoked' | 'new_version_required'
@@ -50,18 +54,57 @@ const DEFAULT_FILTERS: FiltersState = {
   created_to: '',
 }
 
-const CONSENT_LABELS: Record<string, string> = {
-  ok: 'Vigente',
-  no_consent: 'Sin consentimiento',
-  revoked: 'Revocado',
-  new_version_required: 'Nueva versión requerida',
-}
-
 const CONSENT_CHIP_STYLES: Record<string, React.CSSProperties> = {
   ok: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
   no_consent: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
   revoked: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
   new_version_required: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
+}
+
+/**
+ * Distintivo de rol. Solo se dibuja en las cuentas que NO son de estudiante:
+ * el listado es de estudiantes y marcar cada fila con «Estudiante» sería
+ * ruido, mientras que una cuenta de personal que pasa por estudiante es
+ * justo lo que no puede ocurrir — hasta ahora el revisor clínico aparecía
+ * como una fila más.
+ */
+const ROLE_CHIP_STYLES: Record<string, React.CSSProperties> = {
+  clinical_reviewer: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  admin: {
+    background: 'var(--ink-100)',
+    color: 'var(--ink-700)',
+    borderColor: 'var(--ink-200)',
+  },
+}
+
+function RoleChip({ role }: { role: string }) {
+  const style = ROLE_CHIP_STYLES[role] ?? {
+    background: 'var(--ink-100)',
+    color: 'var(--ink-600)',
+    borderColor: 'var(--ink-200)',
+  }
+  return (
+    <span
+      className="inline-flex items-center self-start"
+      style={{
+        padding: '1px 7px',
+        borderRadius: 9999,
+        fontSize: 10,
+        fontWeight: 700,
+        textTransform: 'uppercase',
+        letterSpacing: '0.08em',
+        border: '1px solid',
+        whiteSpace: 'nowrap',
+        ...style,
+      }}
+    >
+      {formatRole(role)}
+    </span>
+  )
 }
 
 function formatDate(iso: string | null | undefined): string {
@@ -100,8 +143,20 @@ function truncateId(id: string): string {
   return id ? id.slice(0, 8) : '—'
 }
 
+/**
+ * «1 cuenta actualizada» / «3 cuentas actualizadas».
+ *
+ * Los resúmenes de las acciones en lote se escribían con la fórmula
+ * «N cuenta(s) omitida(s)». Eso es taquigrafía de informe técnico: quien lee
+ * el aviso está comprobando qué acaba de pasarle a un grupo de estudiantes
+ * reales y merece una frase, no un paréntesis que le deja elegir el número.
+ */
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
 function ConsentChip({ status }: { status: string }) {
-  const label = CONSENT_LABELS[status] ?? status
+  const label = formatConsentStatus(status)
   const style = CONSENT_CHIP_STYLES[status] ?? {
     background: 'var(--ink-100)',
     color: 'var(--ink-600)',
@@ -185,17 +240,33 @@ export default function Users() {
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  // Drawer for inline user detail. The previous flow navigated to
-  // /admin/users/:id on row click (and toggled selection if there was
-  // an active multi-select). The new flow is uniform: clicking a row
-  // ALWAYS opens the side drawer with condensed info; selection is
-  // strictly the checkbox column. From the drawer there's a "Ver
-  // ficha completa" CTA that still routes to the full detail page.
-  const [drawerUserId, setDrawerUserId] = useState<string | null>(null)
+  // El panel lateral es la única ficha del usuario y vive en la URL
+  // (`?user=<id>`): así el enlace al reportante desde Reportes —o una URL
+  // pegada a mano— abre la ficha del estudiante al montar la página.
+  // Se reemplaza la entrada del historial en vez de apilarla: abrir y
+  // cerrar fichas no debería llenar el botón «atrás» del navegador.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const drawerUserId = searchParams.get('user')
+
+  const setDrawerUserId = useCallback(
+    (id: string | null) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          if (id) next.set('user', id)
+          else next.delete('user')
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setSearchParams],
+  )
 
   // Multi-select: rows currently checked by the admin (by user.id). Stored as
-  // a Set for O(1) lookup. Admins are never selectable (the row's checkbox
-  // is hidden) so the set only contains student IDs.
+  // a Set for O(1) lookup. Las cuentas de personal (administración y revisión
+  // clínica) nunca son seleccionables —su casilla no se dibuja— así que el
+  // conjunto solo contiene ids de estudiantes.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   // Cohort dropdown open state for the action bar.
   const [cohortMenuOpen, setCohortMenuOpen] = useState(false)
@@ -206,30 +277,25 @@ export default function Users() {
   const [bulkActionMode, setBulkActionMode] =
     useState<'disable' | 'enable' | 'delete' | null>(null)
 
-  // Distinct cohorts loaded once for the cohort filter. Same source as the
-  // Métricas + EmpathyRatings pages — when an admin assigns a cohort to a
-  // user (via /admin/users/:id) it shows up here automatically on reload.
+  // Cohortes distintas para el filtro. Misma fuente que la página de
+  // Métricas. Se vuelve a pedir cuando el panel lateral asigna una cohorte
+  // nueva: si no, el desplegable no la ofrecería hasta recargar la página.
   const [cohorts, setCohorts] = useState<string[]>([])
   const [cohortsLoaded, setCohortsLoaded] = useState(false)
-  useEffect(() => {
-    let cancelled = false
-    apiClient
-      .get<string[]>('/admin/users/cohorts')
-      .then((res) => {
-        if (cancelled) return
-        setCohorts(Array.isArray(res.data) ? res.data : [])
-      })
-      .catch(() => {
-        if (cancelled) return
-        setCohorts([])
-      })
-      .finally(() => {
-        if (!cancelled) setCohortsLoaded(true)
-      })
-    return () => {
-      cancelled = true
+  const fetchCohorts = useCallback(async () => {
+    try {
+      const res = await apiClient.get<string[]>('/admin/users/cohorts')
+      setCohorts(Array.isArray(res.data) ? res.data : [])
+    } catch {
+      setCohorts([])
+    } finally {
+      setCohortsLoaded(true)
     }
   }, [])
+
+  useEffect(() => {
+    fetchCohorts()
+  }, [fetchCohorts])
 
   const cohortOptions = useMemo(() => {
     const set = new Set(cohorts)
@@ -256,8 +322,11 @@ export default function Users() {
       const res = await apiClient.get<UsersListResponse>('/admin/users', { params })
       setData(res.data)
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } } }
-      setErrorMsg(e?.response?.data?.detail ?? 'No se pudo cargar el listado de usuarios.')
+      // `formatApiError` y no `detail` en crudo: ante un 422 ese campo es un
+      // array de objetos, y meterlo tal cual en el `<span>` del aviso de
+      // error hace que React lance y —sin ErrorBoundary— deje la pantalla en
+      // blanco, barra lateral incluida.
+      setErrorMsg(formatApiError(err, 'No se pudo cargar la lista de usuarios.'))
       setData(null)
     } finally {
       setLoading(false)
@@ -275,9 +344,12 @@ export default function Users() {
 
   // -------------------- Multi-select helpers --------------------
 
-  // Rows the current page actually exposes a checkbox for (admins excluded).
+  // Rows the current page actually exposes a checkbox for: solo estudiantes.
+  // El revisor clínico queda fuera junto al admin — es personal de bienestar
+  // de la universidad, y deshabilitarlo de paso en un lote se llevaría por
+  // delante el único rol que puede ver quién hay detrás de una alerta.
   const selectableRows = useMemo(
-    () => (data?.items ?? []).filter((u) => u.role !== 'admin'),
+    () => (data?.items ?? []).filter((u) => !isStaffRole(u.role)),
     [data],
   )
 
@@ -333,23 +405,34 @@ export default function Users() {
       })
       const r = res.data
       const summary: string[] = []
-      if (r.updated > 0) summary.push(`${r.updated} actualizados`)
-      if (r.unchanged > 0) summary.push(`${r.unchanged} sin cambios`)
+      if (r.updated > 0)
+        summary.push(plural(r.updated, 'cuenta actualizada', 'cuentas actualizadas'))
+      if (r.unchanged > 0)
+        summary.push(plural(r.unchanged, 'ya tenía esa cohorte', 'ya tenían esa cohorte'))
+      // `skipped_admin` es el nombre del campo en el backend, pero desde
+      // que existe el revisor clínico ahí caben las dos clases de cuenta
+      // de personal: el resumen habla de «personal» para no afirmar que
+      // eran administradores cuando puede no serlo.
       if (r.skipped_admin.length > 0)
-        summary.push(`${r.skipped_admin.length} admin omitido(s)`)
+        summary.push(
+          plural(
+            r.skipped_admin.length,
+            'cuenta de personal, que no se toca',
+            'cuentas de personal, que no se tocan',
+          ),
+        )
       if (r.not_found.length > 0)
-        summary.push(`${r.not_found.length} no encontrado(s)`)
+        summary.push(plural(r.not_found.length, 'cuenta ya no existe', 'cuentas ya no existen'))
       addToast({
         type: 'success',
-        message: `Cohorte "${cohortLabel}": ${summary.join(' · ') || 'sin cambios'}.`,
+        message: `Cohorte «${cohortLabel}»: ${summary.join(' · ') || 'no cambió nada'}.`,
       })
       clearSelection()
       fetchUsers()
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } } }
       addToast({
         type: 'error',
-        message: e?.response?.data?.detail ?? 'No se pudo asignar la cohorte.',
+        message: formatApiError(err, 'No se pudo asignar la cohorte.'),
       })
     } finally {
       setBulkSubmitting(false)
@@ -378,24 +461,36 @@ export default function Users() {
     const parts: string[] = []
     const verbApplied =
       res.action === 'disable'
-        ? 'deshabilitada(s)'
+        ? (['cuenta deshabilitada', 'cuentas deshabilitadas'] as const)
         : res.action === 'enable'
-          ? 'reactivada(s)'
-          : 'eliminada(s)'
-    if (res.applied > 0) parts.push(`${res.applied} ${verbApplied}`)
+          ? (['cuenta reactivada', 'cuentas reactivadas'] as const)
+          : (['cuenta eliminada', 'cuentas eliminadas'] as const)
+    if (res.applied > 0) parts.push(plural(res.applied, verbApplied[0], verbApplied[1]))
     if (res.skipped_already_state.length > 0)
-      parts.push(`${res.skipped_already_state.length} ya estaban en ese estado`)
+      parts.push(plural(res.skipped_already_state.length, 'ya estaba así', 'ya estaban así'))
     if (res.skipped_must_disable_first.length > 0)
       parts.push(
-        `${res.skipped_must_disable_first.length} requerían deshabilitarse primero`,
+        plural(
+          res.skipped_must_disable_first.length,
+          'sigue activa: hay que deshabilitarla antes de eliminarla',
+          'siguen activas: hay que deshabilitarlas antes de eliminarlas',
+        ),
       )
+    // Mismo criterio que en `applyBulkCohort`: el campo se llama
+    // `skipped_admin` pero recoge toda cuenta de personal protegida.
     if (res.skipped_admin.length > 0)
-      parts.push(`${res.skipped_admin.length} admin omitido(s)`)
+      parts.push(
+        plural(
+          res.skipped_admin.length,
+          'cuenta de personal, que no se toca',
+          'cuentas de personal, que no se tocan',
+        ),
+      )
     if (res.not_found.length > 0)
-      parts.push(`${res.not_found.length} no encontrado(s)`)
+      parts.push(plural(res.not_found.length, 'cuenta ya no existe', 'cuentas ya no existen'))
     addToast({
       type: res.applied > 0 ? 'success' : 'warning',
-      message: parts.join(' · ') || 'Sin cambios.',
+      message: parts.join(' · ') || 'No cambió nada.',
     })
     clearSelection()
     fetchUsers()
@@ -410,11 +505,17 @@ export default function Users() {
     if (raw === null) return
     const cohort = raw.trim()
     if (!cohort) {
-      addToast({ type: 'warning', message: 'Nombre vacío, se cancela.' })
+      addToast({
+        type: 'warning',
+        message: 'No escribiste ningún nombre, así que no se cambió nada.',
+      })
       return
     }
     if (cohort.length > 64) {
-      addToast({ type: 'error', message: 'Máximo 64 caracteres.' })
+      addToast({
+        type: 'error',
+        message: 'El nombre de la cohorte no puede pasar de 64 caracteres.',
+      })
       return
     }
     applyBulkCohort(cohort, cohort)
@@ -432,8 +533,9 @@ export default function Users() {
         header: (
           // Header checkbox: "select all in current page". Three states:
           // unchecked (none selected), indeterminate (some), checked (all).
-          // Admins are silently excluded from "all" — they are never
-          // selectable, so the count only reflects students on the page.
+          // Las cuentas de personal quedan fuera de «todos» en silencio —
+          // nunca son seleccionables, así que la cuenta solo refleja a los
+          // estudiantes de la página.
           <input
             type="checkbox"
             aria-label="Seleccionar todos los estudiantes en la página"
@@ -451,12 +553,12 @@ export default function Users() {
           />
         ) as unknown as string,
         accessor: (row) => {
-          if (row.role === 'admin') {
+          if (isStaffRole(row.role)) {
             return (
               <span
                 aria-hidden
                 className="inline-block w-3.5 h-3.5"
-                title="Las cuentas administrativas no se pueden seleccionar"
+                title={`Las cuentas de ${formatRole(row.role).toLowerCase()} no se pueden seleccionar`}
               />
             )
           }
@@ -501,6 +603,7 @@ export default function Users() {
             {row.display_name && (
               <span className="text-[11px] text-text-primary/50 truncate">{row.display_name}</span>
             )}
+            {row.role !== 'student' && <RoleChip role={row.role} />}
           </div>
         ),
       },
@@ -664,7 +767,8 @@ export default function Users() {
               marginBottom: 0,
             }}
           >
-            Consulta y administra las cuentas de estudiantes registradas en Mabel IA.
+            Consulta y administra las cuentas registradas en Mabel IA: las de los estudiantes y las
+            del personal con acceso al panel.
           </p>
         </div>
         <div
@@ -699,7 +803,12 @@ export default function Users() {
               letterSpacing: '-0.02em',
             }}
           >
-            {loading ? '…' : total.toLocaleString('es-CO')}
+            {/* Si la carga falló, `data` es null y `total` vale 0: el
+                recuadro anunciaba «0» —o sea, «esta universidad no tiene ni
+                un usuario registrado»— cuando lo cierto es que no se pudo
+                preguntar. Un guion dice que no hay dato; un cero dice que se
+                midió y dio cero. */}
+            {loading ? '…' : data ? total.toLocaleString('es-CO') : '—'}
           </p>
         </div>
       </header>
@@ -762,11 +871,16 @@ export default function Users() {
             onChange={(e) => updateFilter('consent_status', e.target.value as ConsentFilter)}
             className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
           >
+            {/* Las etiquetas salen de `consentLabels.ts`, la misma fuente que
+                usa el distintivo de cada fila: escritas aquí a mano volvían a
+                ser cuatro cadenas sueltas que podían decir una cosa en el
+                filtro y otra en la tabla. */}
             <option value="todos">Todos</option>
-            <option value="ok">Vigente</option>
-            <option value="no_consent">Sin consentimiento</option>
-            <option value="revoked">Revocado</option>
-            <option value="new_version_required">Nueva versión requerida</option>
+            {(['ok', 'no_consent', 'revoked', 'new_version_required'] as const).map((value) => (
+              <option key={value} value={value}>
+                {CONSENT_STATUS_LABEL[value]}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -902,8 +1016,8 @@ export default function Users() {
                 lineHeight: 1.3,
               }}
             >
-              Marca filas con el checkbox para incluirlas en la acción.
-              Haz click en una fila para ver su detalle en el panel lateral.
+              Marca la casilla de cada fila para incluirla en la acción. Pulsa el resto de la fila
+              para abrir su ficha en el panel lateral.
             </span>
           </div>
 
@@ -1196,8 +1310,8 @@ export default function Users() {
         // se hace exclusivamente con la columna de checkbox — separar
         // ambos comportamientos (selección vs navegación) evita el
         // doble-rol que antes tenía el click de fila y que confundía
-        // a admins nuevos. Desde el drawer se puede saltar a la ficha
-        // completa con un CTA explícito.
+        // a admins nuevos. El panel es la ficha completa: incluye la
+        // cohorte y las acciones de ciclo de vida del usuario.
         //
         // Las filas de admin son no-clickeables: abrir el drawer para
         // un admin (a) escribe un audit_log `view_user` permanente
@@ -1205,14 +1319,21 @@ export default function Users() {
         // muestra "Sin consentimiento" porque admins no tienen filas
         // en `consents` (cleanup 2026-05-23) — UX confusa y contradice
         // el principio "admins no participan del flujo de consent".
+        //
+        // El revisor clínico SÍ abre el panel, aunque también sea
+        // personal: es el único sitio desde donde se le retira el rol,
+        // y ninguna de las dos razones de arriba le aplica —llegó al
+        // sistema como estudiante, así que tiene consentimiento, y la
+        // fila `view_user` la justifica la consulta que el admin acaba
+        // de hacer para decidir sobre su rol.
         onRowClick={(row) => {
           if (row.role === 'admin') return
           setDrawerUserId(row.id)
         }}
         emptyMessage={
           activeFilterCount > 0
-            ? 'No se encontraron usuarios con los filtros aplicados.'
-            : 'Aún no hay usuarios registrados.'
+            ? 'Ninguna cuenta coincide con los filtros. Revísalos arriba o pulsa «Limpiar filtros» para volver a ver todas.'
+            : 'Todavía no hay ninguna cuenta registrada en Mabel IA.'
         }
       />
 
@@ -1228,15 +1349,18 @@ export default function Users() {
         }}
       />
 
-      {/* Inline detail drawer (replaces both the per-row navigation
-          to /admin/users/:id and the legacy "click row to toggle
-          selection" behavior). Selection is now strictly via the
-          checkbox column; clicking elsewhere on the row opens the
-          drawer. The full detail page is still reachable via the
-          "Ver ficha completa" CTA inside the drawer. */}
+      {/* Ficha del usuario. La selección múltiple es exclusiva de la
+          columna de checkbox; el click en el resto de la fila abre este
+          panel. Cuando cambia algo desde dentro (cohorte, estado o una
+          cuenta eliminada) refrescamos la tabla y las cohortes, porque
+          ambas muestran datos que la acción acaba de mover. */}
       <UserDetailDrawer
         userId={drawerUserId}
         onClose={() => setDrawerUserId(null)}
+        onUserChanged={() => {
+          fetchUsers()
+          fetchCohorts()
+        }}
       />
 
 

@@ -62,6 +62,7 @@ Si eres una IA **read-only** y detectas que algo en `docs/` está desactualizado
 | `FRONTEND_COMPONENTS.md` | Catálogo de componentes React, 6 hooks, 5 stores, 5 guards, 4 utils, API client. |
 | `INTERFACES_MVP.md` | Catálogo funcional de las pantallas del MVP (44 interfaces). |
 | `ADMIN_PANEL.md` | Especificación detallada del panel administrativo (Fase 8): tabs, métricas, lifecycle de usuarios, audit logs, configuración. |
+| [`REVISION_PANEL_ADMIN.md`](REVISION_PANEL_ADMIN.md) | Reforma del panel en curso: fases, decisiones del PO y punto exacto donde se retoma. **Leer antes de continuar la revisión.** |
 | `AVATAR_3D_DECISION_TECNICA.md` | ADR del avatar 3D (Fase 9 — aprobado, diferido). El MVP usa avatar 2D animado en modo voz. |
 | `MODEL_TRAINING.md` | **Índice navegable** de los 23 docs del repo público externo [`Gemma4-Mabel`](https://github.com/ZyFalo/Gemma4-Mabel) — fine-tuning, evaluación, hosting Modal. NO duplica contenido; mapa con URLs raw directas. |
 

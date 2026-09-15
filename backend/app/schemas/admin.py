@@ -66,6 +66,13 @@ class UserAdminDetail(BaseModel):
     # Identity
     id: uuid.UUID
     email_masked: str
+    # Correo sin enmascarar. El enmascarado no le sirve a quien tiene que
+    # *contactar* al estudiante tras un evento de riesgo, que es el punto
+    # entero del rol clínico. `email_masked` se conserva —el administrador
+    # técnico sigue viendo solo eso (D-04)— y este campo únicamente se
+    # rellena para el revisor clínico; para cualquier otro rol queda en
+    # `None`.
+    email: str | None = None
     display_name: str
     role: str
     created_at: datetime
@@ -144,8 +151,51 @@ class ReportAdminItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class SafetyEventStudent(BaseModel):
+    """Identidad del estudiante detrás de un evento de seguridad.
+
+    Bloque separado (y no campos sueltos en el item) porque su presencia
+    entera depende del rol de quien pregunta: solo el revisor clínico lo
+    recibe, y cada entrega queda auditada como `view_student_identity`.
+    """
+
+    status: Literal["available", "deleted"]
+    user_id: uuid.UUID | None = None
+    display_name: str | None = None
+    email: str | None = None
+    cohort: str | None = None
+
+
+class SafetyEventNote(BaseModel):
+    """Una entrada del historial de revisiones (vive en payload.admin_notes).
+
+    Los nombres reproducen tal cual las claves que escribe
+    `SafetyEventRepository.update_status`: `at` / `status` / `note` — en
+    singular la última, que es justamente el desajuste `note`/`notes` por el
+    que el historial nunca llegó a pintarse en el panel. Todo es opcional
+    porque las entradas ya escritas en producción no tienen `by_role`: se
+    añade con el rol clínico y los registros anteriores se quedan sin él.
+    """
+
+    at: str | None = None
+    status: str | None = None
+    note: str | None = None
+    by_role: str | None = None
+
+
 class SafetyEventAdminItem(BaseModel):
-    """Row used in #25 Safety events table. session_id is truncated, payload excludes content (D-03)."""
+    """Row used in #25 Safety events table. session_id is truncated, payload excludes content (D-03).
+
+    `student` llega en `None` para el administrador técnico POR DISEÑO
+    (decisión del PO, 2026-09-13): la identidad solo se expone al rol
+    clínico, que es quien tiene que contactar o derivar. Un `None` aquí no
+    es un fallo de carga ni un dato que falte en BD.
+
+    Cuando sí viene, `status="deleted"` significa que la cuenta ya no
+    existe: `safety_events.user_id` es `SET NULL` al eliminarla (D-14), así
+    que el evento sobrevive sin dueño — se conserva la señal de riesgo para
+    métricas, pero ya no hay a quién contactar.
+    """
 
     id: uuid.UUID
     event_type: str
@@ -154,6 +204,11 @@ class SafetyEventAdminItem(BaseModel):
     status: str
     created_at: datetime
     payload: dict | None = None
+    # El frontend ya pintaba este historial; el backend nunca lo enviaba,
+    # así que el trabajo del revisor solo se veía como JSON crudo dentro
+    # de `payload`.
+    notes_history: list[SafetyEventNote] = Field(default_factory=list)
+    student: SafetyEventStudent | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -186,6 +241,21 @@ class DisableUserRequest(BaseModel):
     """Payload for PATCH /admin/users/:id/disable. Reason mandatory (audited)."""
 
     reason: str = Field(min_length=10)
+
+
+class ChangeUserRoleRequest(BaseModel):
+    """Payload para PATCH /admin/users/:id/role. Motivo obligatorio (auditado).
+
+    `role` excluye 'admin' a propósito: crear administradores desde el panel
+    ampliaría la superficie de escalada de privilegios sin que el piloto lo
+    necesite — las cuentas admin se siguen provisionando fuera de banda.
+    El motivo sigue el mismo contrato que `DisableUserRequest`, y por la
+    misma razón: la acción queda en `audit_logs` y un motivo vacío deja el
+    registro sin valor explicativo cuando alguien lo audite meses después.
+    """
+
+    role: Literal["student", "clinical_reviewer"]
+    reason: str = Field(min_length=10, max_length=500)
 
 
 class BulkUserActionRequest(BaseModel):
@@ -377,110 +447,47 @@ class LLMInfoResponse(BaseModel):
     last_test: LLMLastTestInfo | None = None
 
 
-# --- Capability 3 (Fase 8.1): research-analytics-backend ---
+# --- Fase 5: importación de los instrumentos del estudio ---
 
 
-class EmpathyRatingCreate(BaseModel):
-    """Payload for POST /admin/empathy-ratings.
+class StudyImportRowResult(BaseModel):
+    """Veredicto de UNA fila del archivo, en el orden en que venía.
 
-    `criteria` is a free-form checklist (e.g. `{empathic_tone: true, ...}`).
-    Score is constrained 1..5 by Pydantic (matches DB CHECK).
+    `line` es el número de línea física del archivo **contando la
+    cabecera**, no el índice de la fila: quien corrige el CSV lo abre en
+    una hoja de cálculo, donde la cabecera es la línea 1 y el primer dato
+    la 2. Devolver un índice de fila obligaría a sumar uno a mano en cada
+    corrección.
+
+    `reason` va siempre en español y dice qué arreglar. Cuando una fila
+    falla por varios motivos se devuelven todos unidos por «; » — quien
+    importa quiere ver los ocho problemas de una vez, no descubrirlos de
+    uno en uno subiendo el archivo ocho veces.
     """
 
-    message_id: uuid.UUID
-    score: int = Field(ge=1, le=5)
-    criteria: dict | None = None
+    line: int
+    status: Literal["create", "update", "rejected"]
+    reason: str | None = None
+    # Los valores tal y como venían en el archivo (sin normalizar), para
+    # que la pantalla pueda enseñar la fila junto al motivo del rechazo.
+    raw: dict[str, str]
 
 
-class EmpathyQueueItem(BaseModel):
-    """Item rendered by the Empathy Ratings rating queue UI."""
+class StudyImportReport(BaseModel):
+    """Informe de una importación, idéntico en previsualización y en firme.
 
-    message_id: uuid.UUID
-    session_id: uuid.UUID
-    content: str
-    created_at: datetime
-    session_started_at: datetime | None = None
-    # S-02: preceding user message for rater context (may be None for the
-    # very first turn or system messages).
-    preceding_user_message: str | None = None
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class EmpathyQueueResponse(BaseModel):
-    """Wrapper returned by GET /admin/empathy-ratings/queue.
-
-    `items` is bounded by `limit`; `total_pending` is the unbounded count of
-    assistant messages the active rater still has to evaluate. The UI uses
-    the gap between the two to render an honest "mostrando N de M" counter
-    and hide the "Cargar más" button when N >= M.
+    Los contadores conservan el nombre `will_*` en los dos modos a
+    propósito: el frontend sube el archivo dos veces (una con
+    `dry_run=true` para previsualizar y otra con `dry_run=false` para
+    confirmar) y así programa contra UN solo tipo. Con `dry_run=false`
+    léase «creadas» y «actualizadas» — son las que de verdad se
+    escribieron.
     """
 
-    items: list[EmpathyQueueItem]
-    total_pending: int
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class EmpathyRatingItem(BaseModel):
-    """Persisted rating returned by POST /admin/empathy-ratings."""
-
-    id: uuid.UUID
-    message_id: uuid.UUID
-    rater_id: uuid.UUID | None = None
-    score: int
-    criteria: dict | None = None
-    created_at: datetime
-    updated_at: datetime | None = None
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class EmpathyRatingUpdate(BaseModel):
-    """Payload for PATCH /admin/empathy-ratings/{rating_id}.
-
-    Both fields are optional — the rater can change score, criteria, or both.
-    """
-
-    score: int | None = Field(default=None, ge=1, le=5)
-    criteria: dict | None = None
-
-
-class EmpathyRatedItem(BaseModel):
-    """Item rendered by the 'Calificadas' tab of the empathy ratings UI.
-
-    Bundles the rating itself with the message + preceding context (same shape
-    as `EmpathyQueueItem`) plus the rater's identity and an `is_mine` flag so
-    the UI can grey-out edits on other raters' ratings.
-    """
-
-    # Rating
-    rating_id: uuid.UUID
-    score: int
-    criteria: dict | None = None
-    created_at: datetime
-    updated_at: datetime | None = None
-
-    # Rater
-    rater_id: uuid.UUID | None = None
-    rater_email_masked: str | None = None
-    is_mine: bool
-
-    # Message context (same as EmpathyQueueItem)
-    message_id: uuid.UUID
-    session_id: uuid.UUID
-    content: str
-    message_created_at: datetime
-    session_started_at: datetime | None = None
-    preceding_user_message: str | None = None
-
-    model_config = ConfigDict(from_attributes=True)
-
-
-class EmpathyRatedResponse(BaseModel):
-    """Wrapper for GET /admin/empathy-ratings/rated."""
-
-    items: list[EmpathyRatedItem]
-    total: int
-
-    model_config = ConfigDict(from_attributes=True)
+    kind: Literal["surveys", "empathy"]
+    dry_run: bool
+    total_rows: int
+    will_create: int
+    will_update: int
+    rejected: int
+    rows: list[StudyImportRowResult]

@@ -5,6 +5,8 @@ import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
+import { ROLE_LABEL } from '../../constants/roles'
+import { formatApiError } from '../../utils/apiError'
 import { useToastStore } from '../../stores/toastStore'
 
 // ============================================================================
@@ -24,7 +26,6 @@ type AdminAction =
   | 'review_report'
   | 'review_safety_event'
   | 'export_data'
-  | 'empathy_rate'
 
 type StudentAction =
   | 'user_register'
@@ -45,14 +46,26 @@ type StudentAction =
 
 type SystemAction = 'user_login_failed'
 
-type AuditAction = AdminAction | StudentAction | SystemAction
+// Rol clínico (mig 014). `view_student_identity` la escribe el revisor;
+// conceder y retirar el rol las escribe el admin, pero las tres cuentan la
+// misma historia —quién puede ver identidades y quién las vio— así que
+// viven juntas.
+type ClinicalAction =
+  | 'view_student_identity'
+  | 'grant_clinical_reviewer'
+  | 'revoke_clinical_reviewer'
+
+// Datos del estudio (fase 5).
+type StudyAction = 'study_import'
+
+type AuditAction = AdminAction | StudentAction | ClinicalAction | StudyAction | SystemAction
 type ActionFilter = 'todos' | AuditAction
-type RoleFilter = 'todos' | 'admin' | 'student' | 'system'
+type RoleFilter = 'todos' | 'admin' | 'student' | 'clinical_reviewer' | 'system'
 
 interface AuditLogItem {
   id: string
   actor_id: string | null
-  actor_role: 'admin' | 'student' | 'system' | string
+  actor_role: 'admin' | 'student' | 'clinical_reviewer' | 'system' | string
   actor_email_masked: string | null
   action: AuditAction | string
   target_type: string | null
@@ -101,10 +114,12 @@ const ACTION_LABELS: Record<string, string> = {
   review_report: 'Revisar reporte',
   review_safety_event: 'Revisar evento SOS',
   export_data: 'Exportar datos',
-  empathy_rate: 'Calificar empatía',
   // Student-originated actions
   user_register: 'Registro de cuenta',
-  user_login: 'Inicio de sesión (estudiante)',
+  // Sin sufijo de rol a propósito: desde la mig 014 esta acción la firman
+  // tanto el estudiante como el revisor clínico, y quién fue lo dice el
+  // chip de rol de la misma fila. Solo `login` sigue siendo de admin.
+  user_login: 'Inicio de sesión',
   user_delete: 'Eliminación de cuenta',
   consent_granted: 'Consentimiento aceptado',
   consent_revoked: 'Consentimiento revocado',
@@ -116,6 +131,16 @@ const ACTION_LABELS: Record<string, string> = {
   session_hidden: 'Ocultó conversación',
   session_deleted_hard: 'Eliminó conversación',
   user_messages_hard_delete: 'Eliminó todo el historial',
+  // Rol clínico (mig 014)
+  view_student_identity: 'Consultó identidad de estudiante',
+  grant_clinical_reviewer: 'Concedió rol de revisión clínica',
+  revoke_clinical_reviewer: 'Retiró rol de revisión clínica',
+  // Datos del estudio (fase 5). Sin esta entrada la fila se pintaba con el
+  // identificador crudo en inglés y la acción no aparecía en el desplegable,
+  // así que no se podía filtrar por ella — justo lo que la fase 4 vino a
+  // quitar. Cada vocabulario escrito a mano hay que recorrerlo entero al
+  // añadir una acción nueva: tipo, etiqueta, color y opción del filtro.
+  study_import: 'Importó datos del estudio',
   // System events
   user_login_failed: 'Login fallido',
 }
@@ -132,7 +157,6 @@ const ACTION_CHIP_STYLES: Record<string, React.CSSProperties> = {
   review_report: { background: 'var(--mabel-50)', color: 'var(--mabel-700)', borderColor: 'var(--mabel-200)' },
   review_safety_event: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
   export_data: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
-  empathy_rate: { background: 'var(--mabel-50)', color: 'var(--mabel-700)', borderColor: 'var(--mabel-200)' },
   // Student
   user_register: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
   user_login: { background: 'var(--ink-100)', color: 'var(--ink-700)', borderColor: 'var(--ink-200)' },
@@ -148,19 +172,28 @@ const ACTION_CHIP_STYLES: Record<string, React.CSSProperties> = {
   session_hidden: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
   session_deleted_hard: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
   user_messages_hard_delete: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
+  // Rol clínico (mig 014). `view_student_identity` es el único chip
+  // relleno de toda la tabla: es un acceso a datos de salud mental
+  // identificados y tiene que saltar a la vista al recorrer la bitácora,
+  // no confundirse con el resto de pasteles. Conceder el rol abre ese
+  // acceso (warn, hecho a vigilar); retirarlo lo cierra y vuelve a la
+  // línea base (neutro).
+  view_student_identity: { background: 'var(--danger-600)', color: 'var(--ink-50)', borderColor: 'var(--danger-700)' },
+  grant_clinical_reviewer: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
+  revoke_clinical_reviewer: { background: 'var(--ink-100)', color: 'var(--ink-700)', borderColor: 'var(--ink-200)' },
+  study_import: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37,99,235,0.25)' },
   // System
   user_login_failed: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
 }
 
-const ROLE_LABEL: Record<string, string> = {
-  admin: 'Admin',
-  student: 'Estudiante',
-  system: 'Sistema',
-}
 
 const ROLE_CHIP_STYLES: Record<string, React.CSSProperties> = {
   admin: { background: 'var(--mabel-50)', color: 'var(--mabel-700)', borderColor: 'var(--mabel-200)' },
   student: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37,99,235,0.25)' },
+  // Ámbar: el cuarto color libre del sistema, y el que no se confunde con
+  // el rojo del admin ni con el azul del estudiante a la hora de barrer la
+  // columna de rol buscando quién es personal clínico.
+  clinical_reviewer: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
   system: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
 }
 
@@ -341,9 +374,22 @@ export default function AuditLogs() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
+  // El campo «Actor» es el único de texto libre, y sin esto disparaba una
+  // petición por pulsación: escribir un correo de veinte caracteres son
+  // veinte consultas a la bitácora, cada una descartada por la siguiente.
+  // El resto de filtros son desplegables y fechas, donde cada cambio es una
+  // intención completa: esos no se retrasan.
+  const [actorDebounced, setActorDebounced] = useState(DEFAULT_FILTERS.actor)
+  useEffect(() => {
+    const t = window.setTimeout(() => setActorDebounced(filters.actor), 350)
+    return () => window.clearTimeout(t)
+  }, [filters.actor])
+
   const [data, setData] = useState<AuditLogsResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  const { actor_role: actorRole, action, from, to } = filters
 
   const buildParams = useCallback(
     (extra?: Record<string, string | number>) => {
@@ -352,14 +398,18 @@ export default function AuditLogs() {
         page_size: pageSize,
         ...(extra ?? {}),
       }
-      if (filters.actor.trim()) params.actor_id = filters.actor.trim()
-      if (filters.actor_role !== 'todos') params.actor_role = filters.actor_role
-      if (filters.action !== 'todos') params.action = filters.action
-      if (filters.from) params.from = filters.from
-      if (filters.to) params.to = filters.to
+      if (actorDebounced.trim()) params.actor_id = actorDebounced.trim()
+      if (actorRole !== 'todos') params.actor_role = actorRole
+      if (action !== 'todos') params.action = action
+      if (from) params.from = from
+      if (to) params.to = to
       return params
     },
-    [filters, page, pageSize],
+    // Dependencias campo a campo, NO el objeto `filters` entero. Con el
+    // objeto, cada pulsación en «Actor» le cambia la identidad y volvía a
+    // disparar la petición pese al retraso: se retrasaba el VALOR, no el
+    // disparo. Medido: 9 teclas producían 10 consultas.
+    [actorDebounced, actorRole, action, from, to, page, pageSize],
   )
 
   const fetchLogs = useCallback(async () => {
@@ -371,8 +421,11 @@ export default function AuditLogs() {
       })
       setData(res.data)
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } } }
-      setErrorMsg(e?.response?.data?.detail ?? 'No se pudo cargar el registro de auditoría.')
+      // `formatApiError` y no `data.detail` a secas: un 422 de FastAPI trae
+      // `detail` como array de objetos, y meterlo en un nodo de texto de
+      // React tumbaba la aplicación entera a blanco. Fue exactamente lo que
+      // pasaba aquí con una sola tecla en el campo «Actor».
+      setErrorMsg(formatApiError(err, 'No se pudo cargar el registro de auditoría.'))
       setData(null)
     } finally {
       setLoading(false)
@@ -514,9 +567,9 @@ export default function AuditLogs() {
                 lineHeight: 1.15,
               }}
             >
-              Registro de auditoría
+              Bitácora
             </h1>
-            <InfoHint text="Bitácora append-only de acciones con intencionalidad humana o eventos críticos: acciones de admin (gestión, exports), de estudiante (registro, consent, eliminación, reset contraseña, login) y de sistema (intentos fallidos). Los mensajes a Mabel y los safety_events viven en sus propias tablas, no aquí." />
+            <InfoHint text="Deja constancia de quién hizo qué y cuándo. Aquí quedan las acciones de administración (gestionar cuentas, exportar datos), las del propio estudiante (registrarse, aceptar o revocar el consentimiento, cambiar su contraseña, eliminar su cuenta), las de revisión clínica (cada vez que alguien consulta la identidad de un estudiante) y las del sistema (intentos de acceso fallidos). No se puede editar ni borrar: solo se añade. Las conversaciones con Mabel y los eventos de seguridad NO están aquí, tienen su propia pantalla." />
           </div>
           <p
             style={{
@@ -526,8 +579,8 @@ export default function AuditLogs() {
               marginBottom: 0,
             }}
           >
-            Bitácora inmutable. Append-only por diseño. Incluye acciones de admin, estudiante y
-            sistema.
+            Quién hizo qué y cuándo. Solo se añade: nada de lo registrado aquí se puede
+            modificar ni borrar.
           </p>
         </div>
         <ExportCsvButton
@@ -580,6 +633,7 @@ export default function AuditLogs() {
             <option value="todos">Todos</option>
             <option value="admin">Admin</option>
             <option value="student">Estudiante</option>
+            <option value="clinical_reviewer">Revisión clínica</option>
             <option value="system">Sistema</option>
           </select>
         </div>
@@ -613,7 +667,6 @@ export default function AuditLogs() {
                 {ACTION_LABELS.review_safety_event}
               </option>
               <option value="export_data">{ACTION_LABELS.export_data}</option>
-              <option value="empathy_rate">{ACTION_LABELS.empathy_rate}</option>
             </optgroup>
             <optgroup label="Estudiante">
               <option value="user_register">{ACTION_LABELS.user_register}</option>
@@ -636,6 +689,20 @@ export default function AuditLogs() {
               <option value="user_messages_hard_delete">
                 {ACTION_LABELS.user_messages_hard_delete}
               </option>
+            </optgroup>
+            <optgroup label="Revisión clínica">
+              <option value="view_student_identity">
+                {ACTION_LABELS.view_student_identity}
+              </option>
+              <option value="grant_clinical_reviewer">
+                {ACTION_LABELS.grant_clinical_reviewer}
+              </option>
+              <option value="revoke_clinical_reviewer">
+                {ACTION_LABELS.revoke_clinical_reviewer}
+              </option>
+            </optgroup>
+            <optgroup label="Datos del estudio">
+              <option value="study_import">{ACTION_LABELS.study_import}</option>
             </optgroup>
             <optgroup label="Sistema">
               <option value="user_login_failed">{ACTION_LABELS.user_login_failed}</option>

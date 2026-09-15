@@ -189,18 +189,23 @@ class ConsentService:
         # intentional and safe because callers already gate on role:
         #
         # - `middleware.auth.require_consent` short-circuits with
-        #   `if current_user.role == "admin": return current_user`
-        #   BEFORE calling this function, so admins never reach here in
-        #   the request-scoped auth path.
-        # - Admin routes (`/admin/*`) live outside `<ConsentGuard />`
+        #   `if current_user.role in ("admin", "clinical_reviewer"):
+        #   return current_user` BEFORE calling this function, so staff
+        #   never reach here in the request-scoped auth path.
+        # - Staff routes (`/admin/*`) live outside `<ConsentGuard />`
         #   in the React router (see frontend/src/App.tsx), so the
         #   admin UI never calls `/users/me/consent-status` either.
         #
-        # If a future caller invokes this directly for an admin user,
+        # If a future caller invokes this directly for a staff user,
         # behavior is "evaluate normally" — they'd get whatever
         # consent state is stored. Operationally admins should have NO
         # consent rows (cleaned 2026-05-23), so an admin would get
         # `status='no_consent'`. That is correct fail-safe behavior.
+        # A `clinical_reviewer` is the one staff role that CAN have
+        # consent rows (mig 014 promotes existing student accounts and
+        # their consents survive the promotion), so it would get its
+        # old student answer — harmless, because nothing gates on it:
+        # `require_consent` already returned before reaching here.
         active_version = await self.version_repo.get_active()
         if not active_version:
             return ConsentStatusResponse(status="no_consent")

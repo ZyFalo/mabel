@@ -20,7 +20,7 @@ interface PreferencesState {
   clear: () => void
 }
 
-export const usePreferencesStore = create<PreferencesState>((set, get) => ({
+export const usePreferencesStore = create<PreferencesState>((set) => ({
   preferences: null,
   loading: true,
   hasPreferences: false,

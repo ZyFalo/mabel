@@ -2,25 +2,16 @@ import { FormEvent, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { User, Mail, Lock, ArrowRight, ArrowLeft } from 'lucide-react'
 import apiClient from '../api/client'
+import { formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
+import PasswordRules from '../components/auth/PasswordRules'
+import { passwordMeetsRules } from '../utils/passwordRules'
 import {
   INSTITUTIONAL_EMAIL_DOMAIN,
   INSTITUTIONAL_EMAIL_PLACEHOLDER,
   INSTITUTIONAL_EMAIL_RE,
 } from '../constants/auth'
-
-function getPasswordStrength(pw: string): { label: string; varName: string; pct: number } {
-  let score = 0
-  if (pw.length >= 8) score++
-  if (/[A-Z]/.test(pw)) score++
-  if (/[0-9]/.test(pw)) score++
-  if (/[^a-zA-Z0-9]/.test(pw)) score++
-  if (score <= 1) return { label: 'Débil', varName: 'var(--danger-600)', pct: 25 }
-  if (score === 2) return { label: 'Regular', varName: 'var(--warn-600)', pct: 50 }
-  if (score === 3) return { label: 'Buena', varName: 'var(--warn-600)', pct: 75 }
-  return { label: 'Fuerte', varName: 'var(--success-600)', pct: 100 }
-}
 
 export default function Register() {
   const navigate = useNavigate()
@@ -28,41 +19,89 @@ export default function Register() {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
   const [toast, setToast] = useState('')
+  // Solo tras un envío fallido pintamos de rojo los requisitos que
+  // faltan. Antes, la lista es informativa: nadie merece cuatro avisos
+  // rojos por haber abierto el formulario.
+  const [triedSubmit, setTriedSubmit] = useState(false)
 
-  const strength = getPasswordStrength(form.password)
+  /**
+   * Escribir en un campo retira SU error. Sin esto, el aviso rojo del
+   * último intento se queda puesto mientras la lista de requisitos ya va
+   * marcando verde: dos señales opuestas sobre el mismo campo, que es
+   * justo lo que veníamos a quitar de estas pantallas. Tocar la
+   * contraseña retira además el de «no coinciden», porque ese error
+   * habla de la pareja de campos, no de uno solo.
+   */
+  function update(field: keyof typeof form, value: string) {
+    setForm((f) => ({ ...f, [field]: value }))
+    setErrors((prev) => {
+      const clears = field === 'password' ? ['password', 'confirm'] : [field]
+      if (!clears.some((k) => prev[k])) return prev
+      const next = { ...prev }
+      clears.forEach((k) => delete next[k])
+      return next
+    })
+  }
 
   function validate(): Record<string, string> {
     const e: Record<string, string> = {}
     if (form.display_name.trim().length < 2) e.display_name = 'Mínimo 2 caracteres'
+    else if (form.display_name.trim().length > 100) e.display_name = 'Máximo 100 caracteres'
     if (!INSTITUTIONAL_EMAIL_RE.test(form.email))
-      e.email = `Debe ser un email @${INSTITUTIONAL_EMAIL_DOMAIN}`
-    if (form.password.length < 8) e.password = 'Mínimo 8 caracteres'
-    else if (!/[A-Z]/.test(form.password)) e.password = 'Debe tener al menos 1 mayúscula'
-    else if (!/[0-9]/.test(form.password)) e.password = 'Debe tener al menos 1 número'
-    else if (!/[^a-zA-Z0-9]/.test(form.password))
-      e.password = 'Debe tener al menos 1 carácter especial'
+      e.email = `Usa tu correo institucional @${INSTITUTIONAL_EMAIL_DOMAIN}`
+    // Un solo mensaje que apunta a la lista, en vez de revelar las
+    // reglas de una en una. La lista de abajo ya dice cuál falta.
+    if (!passwordMeetsRules(form.password))
+      e.password = 'Falta algún requisito — revisa la lista de abajo'
     if (form.password !== form.confirm) e.confirm = 'Las contraseñas no coinciden'
     return e
   }
 
   async function handleSubmit(ev: FormEvent) {
     ev.preventDefault()
+    setTriedSubmit(true)
     const e = validate()
     setErrors(e)
     if (Object.keys(e).length > 0) return
 
     setLoading(true)
     try {
+      // El backend normaliza a minúsculas (`validate_institutional_email`),
+      // así que enviamos y arrastramos al login la MISMA forma que queda
+      // guardada — si no, la pantalla siguiente mostraría un correo que
+      // no es literalmente el de la cuenta.
+      const email = form.email.trim().toLowerCase()
       await apiClient.post('/auth/register', {
-        email: form.email,
+        email,
         password: form.password,
         display_name: form.display_name.trim(),
       })
-      navigate('/login', { state: { toast: 'Cuenta creada exitosamente' } })
-    } catch (err: any) {
-      const detail = err.response?.data?.detail
-      if (err.response?.status === 409) setToast(detail || 'Este email ya está registrado')
-      else setToast(detail || 'Error al registrar')
+      // El correo viaja al login por el mismo canal que el aviso de
+      // éxito (el `state` de react-router). Sin él, el autorrelleno del
+      // navegador metía OTRA cuenta guardada, la estudiante pulsaba sin
+      // mirar y acababa con «Credenciales inválidas» en rojo justo
+      // debajo de «Cuenta creada» en verde: dos mensajes que se
+      // contradicen en la misma pantalla.
+      navigate('/login', {
+        state: {
+          toast: 'Cuenta creada. Inicia sesión con tu contraseña para continuar.',
+          email,
+        },
+      })
+    } catch (err: unknown) {
+      // `detail` crudo no: en un 422 de Pydantic llega como ARRAY de
+      // objetos, y meter eso en un nodo de texto rompe el render de
+      // React. Aquí la estudiante perdería la pantalla justo al crear la
+      // cuenta, sin saber si llegó a crearse.
+      const status = (err as { response?: { status?: number } })?.response?.status
+      setToast(
+        formatApiError(
+          err,
+          status === 409
+            ? 'Este correo ya está registrado. Inicia sesión o recupera tu contraseña.'
+            : 'No pudimos crear tu cuenta. Inténtalo de nuevo en un momento.',
+        ),
+      )
     } finally {
       setLoading(false)
     }
@@ -147,12 +186,13 @@ export default function Register() {
             </label>
             <Input
               value={form.display_name}
-              onChange={(v) => setForm({ ...form, display_name: v })}
+              onChange={(v) => update('display_name', v)}
               type="text"
               placeholder="Ej: María González"
               prefix={<User size={16} />}
               error={errors.display_name}
               ariaLabel="Nombre completo"
+              autoComplete="name"
             />
           </div>
 
@@ -171,13 +211,24 @@ export default function Register() {
             </label>
             <Input
               value={form.email}
-              onChange={(v) => setForm({ ...form, email: v })}
+              onChange={(v) => update('email', v)}
               type="email"
               placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
               prefix={<Mail size={16} />}
               error={errors.email}
               ariaLabel="Correo electrónico"
+              autoComplete="username"
             />
+            {/* La UMB tiene más de un dominio real y solo este sirve para
+                registrarse (D-24). Sin decirlo antes, se prueba con el
+                dominio general, el backend rechaza y no se entiende por
+                qué: el correo "es" institucional. */}
+            <p
+              style={{ fontSize: 12, color: 'var(--ink-500)', margin: '6px 0 0', lineHeight: 1.4 }}
+            >
+              Solo cuentas de estudiante <strong>@{INSTITUTIONAL_EMAIL_DOMAIN}</strong>. Otros
+              dominios de la universidad no permiten registrarse aquí.
+            </p>
           </div>
 
           {/* Password */}
@@ -195,37 +246,21 @@ export default function Register() {
             </label>
             <Input
               value={form.password}
-              onChange={(v) => setForm({ ...form, password: v })}
+              onChange={(v) => update('password', v)}
               type="password"
-              placeholder="Mínimo 8 caracteres"
+              placeholder="Crea tu contraseña"
               prefix={<Lock size={16} />}
               error={errors.password}
               ariaLabel="Contraseña"
+              // `new-password` y no `current-password`: le dice al navegador
+              // que NO rellene una contraseña guardada —en el QA el formulario
+              // de registro apareció con las credenciales de otra cuenta— y que
+              // ofrezca guardar esta cuando se cree.
+              autoComplete="new-password"
             />
-            {form.password && (
-              <div style={{ marginTop: 8 }}>
-                <div
-                  style={{
-                    height: 6,
-                    borderRadius: 999,
-                    overflow: 'hidden',
-                    background: 'var(--ink-100)',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${strength.pct}%`,
-                      height: '100%',
-                      background: strength.varName,
-                      transition: 'width var(--dur-base) var(--ease-out)',
-                    }}
-                  />
-                </div>
-                <p style={{ fontSize: 11, marginTop: 4, color: 'var(--ink-500)' }}>
-                  {strength.label}
-                </p>
-              </div>
-            )}
+            {/* Siempre visible, también con el campo vacío: las cuatro
+                reglas se conocen ANTES de escribir, no una por intento. */}
+            <PasswordRules password={form.password} showErrors={triedSubmit} />
           </div>
 
           {/* Confirm */}
@@ -243,12 +278,13 @@ export default function Register() {
             </label>
             <Input
               value={form.confirm}
-              onChange={(v) => setForm({ ...form, confirm: v })}
+              onChange={(v) => update('confirm', v)}
               type="password"
               placeholder="Repite tu contraseña"
               prefix={<Lock size={16} />}
               error={errors.confirm}
               ariaLabel="Confirmar contraseña"
+              autoComplete="new-password"
             />
           </div>
 

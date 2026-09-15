@@ -4,7 +4,7 @@
 > **Fuente de verdad**: este archivo + `git log` + `openspec/changes/archive/`
 > **Reemplaza**: Notion "Flujo de Implementación" (congelada en 2026-03-07, dice Fase 8-10 pendientes cuando 8 ya está hecha) + `FASE2_*.md` + `FASE3_*.md` (notas históricas fragmentadas)
 
-Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase 7 (2026-03-07). **Hito de producción mínima viable** alcanzado tras la Fase 8 (2026-05-22). Pendientes: Fase 9 (Avatar 3D) y Fase 10 (Testing + QA + Deployment polish).
+Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase 7 (2026-03-07). **Hito de producción mínima viable** alcanzado tras la Fase 8 (2026-05-22). Pendientes: Fase 9 (Avatar 3D) y Fase 10, de la que **ya está hecha la mayor parte del alcance original** — PWA y la importación de instrumentos (D-13) — y lo que queda es **testing automatizado, CI y validación WCAG**.
 
 ---
 
@@ -23,7 +23,7 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 | 8 | Panel Admin | HU-15, HU-16, HU-17 | ✅ Completada (2026-05-22) | Lifecycle completo, audit logs, multi-select bulk actions |
 | — | 🎯 **HITO: MVP Productivo** | — | ✅ 2026-05-22 | Admin operativo, branding completo, Railway-ready |
 | 9 | Avatar 3D + Lip Sync | HU-18 | ⏳ Pendiente | MVP usa avatar 2D por capas SVG (`LayeredMabelAvatar`) en `/voice`, Chat y Home |
-| 10 | PWA + Instrumentos + Polish | D-15, SUS, encuestas | ⏳ Pendiente | PWA instalada (mayo 2026, ~15 commits iOS); faltan tests automatizados, CI e instrumentos externos D-11 |
+| 10 | Testing + CI + WCAG (antes «PWA + Instrumentos + Polish») | D-15, SUS, encuestas | 🟡 Parcial | PWA ✅ (mayo 2026, ~15 commits iOS) · importación D-13 ✅ (fase 5 de la reforma del panel, `d58ad18`) · **faltan tests automatizados, CI y WCAG** |
 
 ### Trabajos completados fuera del plan canónico (2026-05)
 
@@ -221,8 +221,8 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 - **Archivada en**: `openspec/changes/archive/2026-05-20-fase-8-admin-panel/`
 - **HUs**: HU-15, HU-16, HU-17
 - **Entregables**:
-  - **Backend**: routers admin separados (`backend/app/routers/admin/`): users, reports, safety-events, metrics, config, audit-logs, empathy-ratings. Servicios admin (`backend/app/services/admin/`).
-  - **Frontend**: páginas admin completas (`frontend/src/pages/admin/`): Dashboard, Users, Reports, SafetyEvents, Metrics, Config, AuditLogs, EmpathyRatings. Componentes: BulkActionModal, DisableUserModal, EnableUserModal, UserDetailDrawer, ExportCsvButton, InfoHint, charts/.
+  - **Backend**: routers admin separados (`backend/app/routers/admin/`): users, reports, safety-events, metrics, config, audit-logs (`empathy-ratings` retirado el 2026-09-13). Servicios admin (`backend/app/services/admin/`).
+  - **Frontend**: páginas admin completas (`frontend/src/pages/admin/`): Dashboard, Users, Reports, SafetyEvents, Metrics, Config, AuditLogs (`EmpathyRatings` retirada el 2026-09-13). Componentes: BulkActionModal, DisableUserModal, EnableUserModal, UserDetailDrawer, ExportCsvButton, InfoHint, charts/.
   - **BD**:
     - Evo 006 (research instrumentation): `users.cohort`, `empathy_ratings`, latency-split en messages
     - Evo 008 (audit_logs actor): `audit_logs.admin_id` → `actor_id` + `actor_role` con CHECK
@@ -232,7 +232,7 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
     - Lifecycle completo: Deshabilitar / Rehabilitar / Eliminar / Audit log por usuario
     - Multi-select bulk actions
     - Configuración runtime de `system_config` desde panel
-    - Empathy ratings inter-rater
+    - ~~Empathy ratings inter-rater~~ — módulo retirado el 2026-09-13 (`docs/ADMIN_PANEL.md` §7)
     - Métricas: dashboard 24h, métricas tabs B-E (sessions/day, mood distribution, safety events, latency)
     - Audit log con triple actor_role
 - **Brand-skin aplicado** (D-16): paleta UMB consistente entre student y admin
@@ -251,17 +251,32 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 - **Decisión técnica completa**: `docs/AVATAR_3D_DECISION_TECNICA.md` (ADR aprobado pero no implementado al 100%).
 - **Riesgo**: si se implementa, el bundle crece ~255KB (three.js stack) + modelo VRM ~5MB. Beneficio: mayor sensación de presencia para el estudiante.
 
-### Fase 10 — PWA + Instrumentos + Polish ⏳
+### Fase 10 — Testing + CI + WCAG 🟡
 
-- **Estado**: Pendiente
-- **Decisión bloqueante**: D-15 (PWA via `vite-plugin-pwa`)
-- **Alcance previsto**:
-  - `vite-plugin-pwa` (service worker, manifest, instalable). **Estado actual**: NO instalado en `frontend/package.json`.
-  - Cache-first (assets) + network-first (API)
-  - Instrumentos: SUS, rúbrica empatía, bienestar pre/post (administrados externamente, D-11)
-  - Importación de `survey_responses` (D-13)
-  - Pulido final, accesibilidad WCAG validada, testing E2E
-- **Riesgo**: si no se implementa PWA, el estudiante depende del browser bookmark.
+Se llamó «PWA + Instrumentos + Polish». Dos de esos tres ya están, así que el
+nombre describía un trabajo que en su mayor parte estaba hecho.
+
+- **Estado**: **parcial** — verificado contra el código el 2026-09-14
+- **Decisión bloqueante**: D-15 (PWA via `vite-plugin-pwa`) — ya resuelta
+
+| Parte del alcance original | Estado | Evidencia |
+|---|---|---|
+| `vite-plugin-pwa` instalable | ✅ | `^1.3.0` en `frontend/package.json`, `VitePWA({…})` en `vite.config.ts`, y el build emite `sw.js`, `manifest.webmanifest`, `registerSW.js` y `workbox-*.js`. `backend/app/main.py` los sirve con `Cache-Control: no-cache` (CR-05) |
+| Cache-first assets + network-first API | ✅ | Configurado en `vite.config.ts` |
+| Importación de `survey_responses` (D-13) | ✅ | `POST /admin/study-imports`, fase 5 de la reforma del panel (`d58ad18`) |
+| Instrumentos SUS / empatía / pre-post (D-11) | 🟡 | La tubería existe y funciona de punta a punta; **faltan los datos**. Es un bloqueo del estudio, no de código — ver `docs/REVISION_PANEL_ADMIN.md` §4 |
+| **Testing automatizado** | ❌ | **Cero.** Sin `backend/tests/`, sin `*.test.ts(x)`, y ni pytest ni vitest ni Playwright declarados |
+| **CI** | ❌ | No existe `.github/workflows/` |
+| **WCAG validado** | ❌ | Hay trabajo de accesibilidad en el código (roles, `aria-live`, contraste de la rampa `ink`), pero nadie lo ha verificado con herramientas |
+
+- **Riesgo real, y es el que queda**: el proyecto va a un piloto con estudiantes
+  sobre salud mental y uno de sus cuatro criterios de éxito es «0 violaciones
+  críticas de guardrails» — sin una sola prueba que verifique que el pre-filtro
+  detecta ideación suicida. Lo único que ha protegido hasta ahora es la
+  validación manual en el navegador, fase por fase: no escala, no deja
+  evidencia para el jurado, y no sobrevive a que otra persona toque el código.
+  El historial lo respalda — los cuatro defectos de la fase 1 de la reforma
+  **compilaban perfectamente**.
 
 ---
 
@@ -275,7 +290,8 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 | 🎯 **Compliance L2** | 2026-05-24 | Cron L2 redaction implementado. Ley 1581/2012 Art. 4 cubierto. |
 | 🎯 **Documentación viva** | 2026-05-24 | Migración Notion → `docs/` (este doc entre ellos). |
 | ⏳ **Avatar 3D shipped** | (Fase 9) | Pendiente |
-| ⏳ **PWA + Polish final** | (Fase 10) | Pendiente |
+| ✅ **PWA instalable** | mayo 2026 | `vite-plugin-pwa` + service worker + manifest |
+| ⏳ **Testing + CI + WCAG** | (Fase 10) | Lo que de verdad queda de la fase 10 |
 | ⏳ **Estudio cuasiexperimental completo** | (post-Fase 10) | Recolección + análisis estadístico + tesis sustentada |
 
 ---
@@ -284,6 +300,7 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 
 | Fecha | Cambio |
 |---|---|
+| 2026-09-14 | Corregido el drift de la Fase 10: la ficha afirmaba que `vite-plugin-pwa` **no** estaba instalado (lo está desde mayo, y la propia tabla de arriba lo decía — el doc se contradecía consigo mismo) y daba por pendiente la importación D-13, hecha en la fase 5 de la reforma del panel. La fase se renombra a «Testing + CI + WCAG», que es lo que queda. |
 | 2026-05-24 | Doc creado consolidando Notion "Flujo de Implementación" (snapshot 2026-03-07) + `FASE2_*.md` + `FASE3_*.md` + commits 2026-05. Marca Fase 8 como ✅, añade trabajos fuera del plan canónico (LLM swap, cron L2, UX wait, brand-skins, manual audit). |
 
 ## Referencias

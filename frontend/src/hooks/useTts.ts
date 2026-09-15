@@ -48,7 +48,15 @@ export function sanitizeForTts(text: string): string {
       .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
       // Emojis: rango ampliado (skin-tone, banderas, variation selectors,
       // ZWJ, keycaps). Sin esto quedan restos que la voz lee como ruido.
+      //
+      // `no-misleading-character-class` avisa de que meter combinadores
+      // —tono de piel, ZWJ, selector de variación, keycap— dentro de una
+      // clase de caracteres parece un intento de casar SECUENCIAS cuando
+      // en realidad casa puntos de código sueltos. Aquí eso es justo lo que
+      // se quiere: de 👍🏽 hay que quitar el pulgar Y el tono, y de 👨‍👩‍👧 cada
+      // figura Y el ZWJ, porque cualquier resto acaba leído en voz alta.
       .replace(
+        // eslint-disable-next-line no-misleading-character-class
         /[\u{1F300}-\u{1FAFF}\u{1F600}-\u{1F64F}\u{1F900}-\u{1F9FF}\u{2600}-\u{27BF}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}\u{20E3}]/gu,
         '',
       )
@@ -85,10 +93,19 @@ function getSpanishVoice(preferredVoice?: string): SpeechSynthesisVoice | null {
 function splitText(text: string): string[] {
   const protectedText = text
     .replace(ABBR_RE, (match) => match.replace('.', '\x00'))
+    // `\x00` como marca temporal para que el troceo por frases de la línea
+    // siguiente no parta un decimal («3.14» no son dos oraciones). Se
+    // restituye más abajo, así que nunca llega al sintetizador. Un carácter
+    // de control es deliberado: no puede aparecer en un texto real y por eso
+    // no colisiona con nada.
     .replace(/(\d)\.(\d)/g, '$1\x00$2')
   const chunks = protectedText.match(/[^.!?]+[.!?]+|[^.!?]+$/g)
 
   return (chunks || [protectedText])
+    // Devuelve el punto decimal que se protegió arriba. El aviso de
+    // `no-control-regex` es correcto en general y deliberado aquí: la marca
+    // tiene que ser algo que jamás aparezca en el texto del usuario.
+    // eslint-disable-next-line no-control-regex
     .map((chunk) => chunk.replace(/\x00/g, '.').trim())
     .filter(Boolean)
 }

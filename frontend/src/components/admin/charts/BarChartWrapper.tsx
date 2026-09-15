@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { hasPlottableValues } from './chartData'
 import {
   AXIS_TICK_STYLE,
   CHART_AXIS_STROKE,
@@ -46,7 +47,11 @@ export default function BarChartWrapper({
   formatXAsDate = false,
   formatY,
 }: BarChartWrapperProps) {
-  if (!data || data.length === 0) {
+  // Mismo criterio que LineChartWrapper: si ninguna fila trae un valor
+  // numérico bajo las claves de `bars`, Recharts dibuja ejes y rejilla
+  // sin barras y el gráfico miente («sin actividad» en vez de «roto»).
+  const seriesKeys = bars.map((b) => b.key)
+  if (!hasPlottableValues(data, seriesKeys)) {
     return (
       <div
         style={{ height }}

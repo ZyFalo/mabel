@@ -2,16 +2,23 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { LogOut, Menu } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore'
 import { useAdminStore } from '../../stores/adminStore'
+import { ROLE_LABEL_COMPACT, formatRole } from '../../constants/roles'
 
+/**
+ * Cómo se llama cada sección en la miga de pan. Debe decir lo MISMO que
+ * el menú lateral: quien lee este panel es personal de bienestar sin
+ * formación técnica, y ver «Eventos de seguridad» a la izquierda y
+ * «Safety events» arriba le hace dudar de si está en la misma pantalla.
+ */
 const SECTION_LABELS: Record<string, string> = {
-  '/admin': 'Dashboard',
-  '/admin/safety-events': 'Safety events',
+  '/admin': 'Resumen',
+  '/admin/safety-events': 'Eventos de seguridad',
   '/admin/reports': 'Reportes',
   '/admin/metrics': 'Métricas',
-  '/admin/empathy-ratings': 'Calificación de empatía',
   '/admin/users': 'Usuarios',
+  '/admin/study-imports': 'Cargar datos del estudio',
   '/admin/config': 'Configuración',
-  '/admin/logs': 'Logs',
+  '/admin/logs': 'Bitácora',
 }
 
 interface Crumb {
@@ -36,44 +43,42 @@ function getBreadcrumb(pathname: string): Crumb[] {
     return [{ label: SECTION_LABELS[pathname] }]
   }
 
-  // Detail / nested routes per section
-  if (pathname.startsWith('/admin/users/')) {
-    return [
-      { label: 'Usuarios', to: '/admin/users' },
-      { label: 'Detalle del usuario' },
-    ]
-  }
+  // Detail / nested routes per section. Usuarios no aparece aquí: el
+  // detalle del usuario es un panel lateral sobre `/admin/users`, no una
+  // ruta propia, así que la miga de pan no cambia al abrirlo.
   if (pathname.startsWith('/admin/safety-events/')) {
     return [
-      { label: 'Safety events', to: '/admin/safety-events' },
+      { label: SECTION_LABELS['/admin/safety-events'], to: '/admin/safety-events' },
       { label: 'Detalle del evento' },
     ]
   }
   if (pathname.startsWith('/admin/reports/')) {
     return [
-      { label: 'Reportes', to: '/admin/reports' },
+      { label: SECTION_LABELS['/admin/reports'], to: '/admin/reports' },
       { label: 'Detalle del reporte' },
     ]
   }
 
-  // Section-prefix fallbacks (e.g. /admin/metrics?tab=usage stays as
-  // "Métricas"; tab is a query param, not a path segment).
-  if (pathname.startsWith('/admin/safety-events')) return [{ label: 'Safety events' }]
-  if (pathname.startsWith('/admin/reports')) return [{ label: 'Reportes' }]
-  if (pathname.startsWith('/admin/metrics')) return [{ label: 'Métricas' }]
-  if (pathname.startsWith('/admin/empathy-ratings')) {
-    return [{ label: 'Calificación de empatía' }]
-  }
-  if (pathname.startsWith('/admin/config')) return [{ label: 'Configuración' }]
-  if (pathname.startsWith('/admin/logs')) return [{ label: 'Logs' }]
+  // Fallback por prefijo (p. ej. /admin/metrics?tab=usage sigue siendo
+  // «Métricas»; la pestaña es un parámetro, no un segmento de ruta).
+  // Se resuelve contra SECTION_LABELS en vez de repetir los textos: la
+  // lista de arriba y estos fallbacks ya habían divergido una vez, y el
+  // síntoma era una miga de pan con un nombre que no existía en el menú.
+  const section = Object.keys(SECTION_LABELS).find(
+    (path) => path !== '/admin' && pathname.startsWith(path),
+  )
+  if (section) return [{ label: SECTION_LABELS[section] }]
 
-  return [{ label: 'Dashboard' }]
+  return [{ label: SECTION_LABELS['/admin'] }]
 }
 
 function getInitials(name?: string | null, email?: string | null): string {
   const source = (name && name.trim()) || (email && email.split('@')[0]) || ''
   if (!source) return 'A'
-  const parts = source.trim().split(/[\s.]+/).slice(0, 2)
+  const parts = source
+    .trim()
+    .split(/[\s.]+/)
+    .slice(0, 2)
   return (parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'A').slice(0, 2)
 }
 
@@ -92,7 +97,8 @@ export default function AdminHeader() {
 
   const trail = getBreadcrumb(location.pathname)
   const initials = getInitials(user.display_name, user.email)
-  const displayName = user.display_name || (user.email ? user.email.split('@')[0] : 'Admin')
+  const displayName =
+    user.display_name || (user.email ? user.email.split('@')[0] : formatRole(user.role))
 
   return (
     <header
@@ -119,7 +125,7 @@ export default function AdminHeader() {
         type="button"
         onClick={toggleMobileNav}
         className="admin-mobile-hamburger"
-        aria-label="Abrir menu lateral"
+        aria-label="Abrir menú lateral"
         style={{
           display: 'none', // CSS @media lo muestra en mobile
           background: 'transparent',
@@ -135,11 +141,7 @@ export default function AdminHeader() {
       </button>
 
       {/* Left: breadcrumb */}
-      <nav
-        aria-label="Ubicación"
-        className="flex items-center min-w-0"
-        style={{ gap: 6 }}
-      >
+      <nav aria-label="Ubicación" className="flex items-center min-w-0" style={{ gap: 6 }}>
         <button
           type="button"
           onClick={() => navigate('/admin')}
@@ -224,7 +226,8 @@ export default function AdminHeader() {
           background: 'var(--white)',
           border: '1px solid var(--ink-200)',
           borderRadius: 9999,
-          transition: 'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
+          transition:
+            'background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
         }}
       >
         <span
@@ -245,13 +248,8 @@ export default function AdminHeader() {
         >
           {initials}
         </span>
-        <div
-          className="hidden sm:flex flex-col leading-none"
-          style={{ fontSize: 12 }}
-        >
-          <span style={{ color: 'var(--ink-900)', fontWeight: 600 }}>
-            {displayName}
-          </span>
+        <div className="hidden sm:flex flex-col leading-none" style={{ fontSize: 12 }}>
+          <span style={{ color: 'var(--ink-900)', fontWeight: 600 }}>{displayName}</span>
           <span
             style={{
               color: 'var(--mabel-700)',
@@ -262,7 +260,10 @@ export default function AdminHeader() {
               marginTop: 2,
             }}
           >
-            Admin
+            {/* El rol real, no un literal 'Admin'. Le decía «ADMIN» a la
+                psicóloga de bienestar en la única pantalla que usa: además
+                de ser falso, sugiere permisos que no tiene. */}
+            {ROLE_LABEL_COMPACT[user.role] ?? formatRole(user.role)}
           </span>
         </div>
         <button
@@ -278,7 +279,8 @@ export default function AdminHeader() {
             fontSize: 12,
             fontWeight: 600,
             color: 'var(--ink-600)',
-            transition: 'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
+            transition:
+              'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
           }}
           onMouseEnter={(e) => {
             e.currentTarget.style.background = 'var(--ink-100)'

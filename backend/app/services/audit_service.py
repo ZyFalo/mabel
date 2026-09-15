@@ -29,8 +29,6 @@ ALLOWED_ACTIONS = frozenset(
         "review_report",
         "review_safety_event",
         "export_data",
-        "empathy_rate",
-        "empathy_rate_updated",
         "update_system_config",
         # --- student ---
         "user_register",
@@ -55,6 +53,29 @@ ALLOWED_ACTIONS = frozenset(
         # cambio su calificacion y cuando" sin tocar la tabla
         # session_ratings que solo guarda el valor final.
         "session_rated",
+        # --- clinical_reviewer (fase 3, mig 014) ---
+        # `view_student_identity` es LA accion que hace defendible exponer
+        # la identidad del estudiante detras de un evento de seguridad: sin
+        # este registro seria una fuga de datos de salud mental; con el, es
+        # un acceso trazable (quien miro, que evento, cuando). Se registra
+        # en cada consulta, no una vez por sesion.
+        "view_student_identity",
+        # --- admin: gestion del rol clinico ---
+        # Conceder o retirar el acceso a identidades es en si mismo un
+        # evento auditable: responde "quien le dio a esta persona permiso
+        # para ver quien esta en crisis" sin depender de la memoria de
+        # nadie.
+        "grant_clinical_reviewer",
+        "revoke_clinical_reviewer",
+        # --- admin: instrumentos del estudio (fase 5) ---
+        # Los tres criterios de éxito de la tesis se alimentan de datos que
+        # se recogen fuera de la aplicación y entran por archivo. Sin este
+        # registro nadie podría responder «quién metió estas puntuaciones y
+        # cuándo», que es exactamente la pregunta que un jurado hace sobre un
+        # dato que no generó el sistema. Solo se escribe cuando la
+        # importación se confirma (`dry_run=false`); la previsualización no
+        # toca nada y no deja rastro.
+        "study_import",
         # --- system ---
         # (reserved for future cronjobs / non-user-driven events)
     }
@@ -65,7 +86,7 @@ async def audit_log_action(
     db: AsyncSession,
     *,
     actor_id: uuid.UUID | None,
-    actor_role: Literal["admin", "student", "system"],
+    actor_role: Literal["admin", "student", "system", "clinical_reviewer"],
     action: str,
     target_type: str | None = None,
     target_id: uuid.UUID | None = None,

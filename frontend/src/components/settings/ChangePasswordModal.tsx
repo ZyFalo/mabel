@@ -1,26 +1,17 @@
 import { useState } from 'react'
 import { Lock, X } from 'lucide-react'
 import apiClient from '../../api/client'
+import { formatApiError } from '../../utils/apiError'
 import { useToastStore } from '../../stores/toastStore'
 import Input from './primitives/Input'
 import PrimaryButton from './primitives/PrimaryButton'
 import Scrollable from '../ui/Scrollable'
+import PasswordRules from '../auth/PasswordRules'
+import { passwordMeetsRules } from '../../utils/passwordRules'
 
 interface ChangePasswordModalProps {
   open: boolean
   onClose: () => void
-}
-
-function getStrength(pw: string): { score: number; label: string; varName: string } {
-  let score = 0
-  if (pw.length >= 8) score++
-  if (/[A-Z]/.test(pw)) score++
-  if (/[0-9]/.test(pw)) score++
-  if (/[^a-zA-Z0-9]/.test(pw)) score++
-  if (score <= 1) return { score, label: 'Debil', varName: 'var(--danger-600)' }
-  if (score <= 2) return { score, label: 'Media', varName: 'var(--warn-600)' }
-  if (score <= 3) return { score, label: 'Buena', varName: 'var(--mabel-600)' }
-  return { score, label: 'Fuerte', varName: 'var(--success-600)' }
 }
 
 export default function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps) {
@@ -33,14 +24,18 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
 
   if (!open) return null
 
-  const strength = getStrength(newPassword)
   const passwordsMatch = newPassword === confirmPassword
+  // Quinta regla, exclusiva de esta pantalla: `AccountService` rechaza
+  // con 400 SAME_PASSWORD si la nueva coincide con la actual. No vive en
+  // `validate_password_strength`, así que no va en el componente
+  // compartido — se pasa por `extra`. Mientras el campo «actual» esté
+  // vacío la damos por cumplida: todavía no hay nada con qué comparar y
+  // marcarla en pendiente sería un reproche sin motivo.
+  const differsFromCurrent = newPassword.length > 0 && newPassword !== currentPassword
   const isValid =
     currentPassword.length > 0 &&
-    newPassword.length >= 8 &&
-    /[A-Z]/.test(newPassword) &&
-    /[0-9]/.test(newPassword) &&
-    /[^a-zA-Z0-9]/.test(newPassword) &&
+    passwordMeetsRules(newPassword) &&
+    differsFromCurrent &&
     passwordsMatch &&
     confirmPassword.length > 0
 
@@ -58,15 +53,17 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
       setConfirmPassword('')
       onClose()
     } catch (err: unknown) {
-      const status = (err as { response?: { status?: number; data?: { detail?: string } } })
-        ?.response?.status
-      const detail = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      const status = (err as { response?: { status?: number } })?.response?.status
       if (status === 401) {
-        setError('Contraseña actual incorrecta')
+        setError('La contraseña actual no es correcta. Vuelve a escribirla.')
       } else if (status === 400) {
-        setError(detail || 'Error al cambiar contraseña')
+        // Único 400 del endpoint: SAME_PASSWORD. Texto propio porque el
+        // `detail` del backend viaja sin tildes.
+        setError('Tu nueva contraseña debe ser distinta de la actual.')
       } else {
-        setError('Error al cambiar contraseña')
+        // El resto —incluido el 422, cuyo `detail` es un ARRAY de objetos
+        // que al renderizarse rompe el render de React— por el formateador.
+        setError(formatApiError(err, 'No pudimos cambiar tu contraseña. Inténtalo de nuevo.'))
       }
     } finally {
       setSaving(false)
@@ -146,7 +143,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
           <p
             style={{ fontSize: 13, color: 'var(--ink-500)', margin: '0 0 18px', lineHeight: 1.55 }}
           >
-            Asegurate de elegir una contraseña fuerte.
+            Asegúrate de elegir una contraseña fuerte.
           </p>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -187,32 +184,23 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
               </label>
               <Input
                 value={newPassword}
-                onChange={setNewPassword}
+                onChange={(v) => {
+                  setNewPassword(v)
+                  // Igual que en el campo «actual»: corregir retira el
+                  // aviso del intento anterior, para que el rojo no
+                  // conviva con los requisitos ya en verde.
+                  setError('')
+                }}
                 type="password"
                 prefix={<Lock size={16} />}
                 ariaLabel="Nueva contraseña"
               />
-              {newPassword.length > 0 && (
-                <div style={{ marginTop: 8 }}>
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    {[1, 2, 3, 4].map((i) => (
-                      <div
-                        key={i}
-                        style={{
-                          height: 6,
-                          flex: 1,
-                          borderRadius: 999,
-                          background: i <= strength.score ? strength.varName : 'var(--ink-100)',
-                          transition: 'background var(--dur-fast) var(--ease-out)',
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <p style={{ fontSize: 11, marginTop: 4, color: 'var(--ink-500)' }}>
-                    {strength.label}
-                  </p>
-                </div>
-              )}
+              {/* Las cuatro reglas del backend más la propia de esta
+                  pantalla, todas visibles desde que se abre el modal. */}
+              <PasswordRules
+                password={newPassword}
+                extra={[{ label: 'Distinta de tu contraseña actual', ok: differsFromCurrent }]}
+              />
             </div>
             <div>
               <label
@@ -233,7 +221,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
                 prefix={<Lock size={16} />}
                 error={
                   confirmPassword.length > 0 && !passwordsMatch
-                    ? 'Las contrasenas no coinciden'
+                    ? 'Las contraseñas no coinciden'
                     : undefined
                 }
                 ariaLabel="Confirmar nueva contraseña"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
@@ -702,16 +702,204 @@ function OverrideConfirmModal({
   )
 }
 
+// ----- Disable-guardrails confirmation modal -----
+
+/**
+ * Apagar `guardrails_enabled` NO es solo "dejar de filtrar respuestas".
+ * En `guardrails_service.py` tanto `pre_filter` como `post_filter`
+ * devuelven `{"risk_detected": False}` ANTES de analizar nada, así que
+ * también muere la detección sobre lo que escribe el estudiante y —lo
+ * más grave— no se crea ningún `safety_event`: el periodo apagado queda
+ * como un hueco sin rastro en la BD. Este modal existe para que nadie
+ * lo apague "un momento para diagnosticar" sin saber eso.
+ *
+ * Cuando el bloqueo de estudio está activo, este modal ABSORBE la
+ * confirmación de override (bloque extra aquí + cabecera en el PATCH)
+ * en vez de encadenarse con `OverrideConfirmModal`: son dos preguntas
+ * sobre la misma acción, y encadenarlas entrena al admin a aceptar sin
+ * leer.
+ */
+function DisableGuardrailsModal({
+  open,
+  studyLock,
+  pending,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean
+  studyLock: boolean
+  pending: boolean
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  const cancelRef = useRef<HTMLButtonElement | null>(null)
+
+  // El foco arranca en "Mantener activa": la opción segura es el
+  // default, no la destructiva. Solo al abrir — si dependiera de
+  // `onCancel` (arrow nueva en cada render) robaría el foco mientras
+  // el admin tabula hacia el botón rojo.
+  useEffect(() => {
+    if (open) cancelRef.current?.focus()
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !pending) onCancel()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, pending, onCancel])
+
+  if (!open) return null
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="disable-guardrails-title"
+      aria-describedby="disable-guardrails-desc"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
+    >
+      <div
+        className="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden"
+        style={{ borderTop: '4px solid var(--danger-600)' }}
+      >
+        <div className="px-5 pt-4 pb-3 flex items-start gap-3">
+          <span
+            className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+            style={{ background: 'var(--danger-50)', color: 'var(--danger-600)' }}
+          >
+            <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M8 1l7 13H1L8 1z"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M8 6v3.5M8 11.5h.01"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
+          <div className="min-w-0">
+            <p
+              className="text-[10px] font-semibold uppercase tracking-[0.18em]"
+              style={{ color: 'var(--danger-700)' }}
+            >
+              Confirmación requerida
+            </p>
+            <h3
+              id="disable-guardrails-title"
+              className="text-base font-semibold text-text-primary leading-snug mt-0.5"
+            >
+              Vas a apagar la detección de riesgo
+            </h3>
+          </div>
+        </div>
+
+        <div id="disable-guardrails-desc" className="px-5 pb-4 flex flex-col gap-3">
+          <p className="text-sm text-text-primary/80 leading-relaxed">
+            Mientras esté apagada, Mabel deja de revisar lo que escriben los estudiantes y lo que
+            ella responde. Eso significa dos cosas:
+          </p>
+
+          <ul
+            className="flex flex-col gap-2.5 list-none m-0 p-3.5 rounded-md"
+            style={{
+              background: 'var(--danger-50)',
+              border: '1px solid var(--danger-200)',
+            }}
+          >
+            <li className="flex items-start gap-2 text-[13px] leading-relaxed text-text-primary/85">
+              <span aria-hidden="true" style={{ color: 'var(--danger-600)' }}>
+                ●
+              </span>
+              <span>
+                <strong className="font-semibold">Nadie se entera.</strong> Si un estudiante escribe
+                sobre ideación suicida u otra señal de alarma, no se le abrirá el panel de ayuda con
+                las líneas de crisis y no se avisará a nadie.
+              </span>
+            </li>
+            <li className="flex items-start gap-2 text-[13px] leading-relaxed text-text-primary/85">
+              <span aria-hidden="true" style={{ color: 'var(--danger-600)' }}>
+                ●
+              </span>
+              <span>
+                <strong className="font-semibold">No queda ningún registro.</strong> No se guarda
+                ningún evento de seguridad, así que después nadie podrá saber que ocurrió ni
+                revisarlo.
+              </span>
+            </li>
+          </ul>
+
+          <p className="text-[12px] text-text-primary/60 leading-relaxed">
+            Lo ya registrado se conserva; se pierde solo lo que ocurra mientras esté apagada. La
+            detección se reanuda cuando vuelvas a encenderla.
+          </p>
+
+          {/* Bloqueo de estudio activo: el override se confirma AQUÍ,
+              en el mismo diálogo, y viaja en la cabecera del PATCH. */}
+          {studyLock && (
+            <div
+              className="flex items-start gap-2 rounded-md p-3 border border-warning/40 bg-warning/10"
+              style={{ fontSize: 12 }}
+            >
+              <span className="text-warning font-bold leading-none mt-0.5" aria-hidden="true">
+                ⚠
+              </span>
+              <span className="text-text-primary/80 leading-relaxed">
+                El <strong className="font-semibold">bloqueo de estudio</strong> está activo:
+                confirmar aquí aplica también el override y queda registrado en el audit log con esa
+                marca.
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3 border-t border-gray-100 bg-gray-50/60 flex items-center justify-end gap-2 flex-wrap">
+          <button
+            ref={cancelRef}
+            type="button"
+            onClick={onCancel}
+            disabled={pending}
+            className="px-3 py-1.5 text-sm font-semibold text-text-primary/75 hover:text-text-primary disabled:opacity-50"
+          >
+            Mantener la detección activa
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={pending}
+            className="inline-flex items-center px-3.5 py-1.5 rounded-md text-sm font-semibold text-white disabled:opacity-50"
+            style={{ background: 'var(--danger-600)' }}
+          >
+            {pending ? 'Desactivando…' : 'Desactivar la detección de riesgo'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function GuardrailsSection({
   initialKeywords,
   initialThreshold,
   initialEnabled,
+  enabledUpdatedAt,
   initialStudyLock,
   onChanged,
 }: {
   initialKeywords: KeywordEntry[]
   initialThreshold: number
   initialEnabled: boolean
+  // `system_config.guardrails_enabled.updated_at`: con el filtro
+  // apagado es, en la práctica, "apagado desde". Alimenta el aviso
+  // persistente para que quien entre días después vea cuánto lleva así.
+  enabledUpdatedAt: string | null
   initialStudyLock: boolean
   onChanged: () => void
 }) {
@@ -742,6 +930,9 @@ function GuardrailsSection({
   // Enabled
   const [enabled, setEnabled] = useState<boolean>(initialEnabled)
   const [savingEnabled, setSavingEnabled] = useState(false)
+  // Confirmación explícita SOLO para apagar. Encender es volver al
+  // estado seguro y no debe estorbar.
+  const [disableConfirmOpen, setDisableConfirmOpen] = useState(false)
 
   useEffect(() => setKeywords(initialKeywords), [initialKeywords])
   useEffect(() => setThreshold(initialThreshold), [initialThreshold])
@@ -767,6 +958,11 @@ function GuardrailsSection({
         type: 'success',
         message: studyLock ? 'Bloqueo de estudio activado.' : 'Bloqueo de estudio desactivado.',
       })
+      // Con el bloqueo puesto el bloque de guardrails queda
+      // `pointer-events-none`: un apagado pendiente sin aplicar ya no
+      // podría confirmarse nunca, así que el interruptor vuelve al valor
+      // del servidor en vez de quedarse mostrando un "apagado" falso.
+      if (studyLock) setEnabled(initialEnabled)
       onChanged()
     } catch (err: unknown) {
       addToast({
@@ -874,27 +1070,71 @@ function GuardrailsSection({
     return guardedSave(patchThreshold)
   }
 
-  async function patchEnabled(override: boolean) {
+  // Recibe el valor explícito (en vez de leer `enabled`) porque el aviso
+  // persistente reactiva el filtro sin tocar antes el interruptor.
+  // Devuelve si el servidor aceptó el cambio: los llamadores revierten
+  // el interruptor cuando falla, para que la UI no siga afirmando
+  // "apagado" mientras el backend conserva el filtro encendido.
+  async function patchEnabled(override: boolean, value: boolean): Promise<boolean> {
     setSavingEnabled(true)
     try {
       await apiClient.patch(
         '/admin/config/guardrails_enabled',
-        { value: enabled },
+        { value },
         override ? { headers: { 'X-Study-Lock-Override': 'true' } } : undefined,
       )
       addToast({
-        type: 'success',
-        message: enabled ? 'Guardrails activados.' : 'Guardrails desactivados.',
+        type: value ? 'success' : 'warning',
+        message: value
+          ? 'Detección de riesgo activada.'
+          : 'Detección de riesgo desactivada: no se registrará ningún evento de seguridad.',
       })
       onChanged()
+      return true
     } catch (err) {
       handleLockedError(err, 'No se pudo actualizar el estado de guardrails.')
+      return false
     } finally {
       setSavingEnabled(false)
     }
   }
+
+  // Camino de ENCENDIDO. Pasa por `guardedSave` sin tocar nada más: si
+  // el bloqueo de estudio está activo abre `OverrideConfirmModal`, como
+  // el resto de la sección.
+  function applyEnabled(value: boolean) {
+    return guardedSave(async (override) => {
+      const ok = await patchEnabled(override, value)
+      if (!ok) setEnabled(initialEnabled)
+    })
+  }
+
+  // Camino de APAGADO: confirmación propia primero. No llama a
+  // `guardedSave` para no encadenar dos modales; el override del
+  // bloqueo de estudio se resuelve dentro de `DisableGuardrailsModal`
+  // (ver `confirmDisableGuardrails`).
   function saveEnabled() {
-    return guardedSave(patchEnabled)
+    if (!enabled) {
+      setDisableConfirmOpen(true)
+      return Promise.resolve()
+    }
+    return applyEnabled(true)
+  }
+
+  async function confirmDisableGuardrails() {
+    // `studyLock` como flag de override: este diálogo ya pidió la
+    // confirmación explícita que exige el bloqueo, y el backend deja la
+    // marca en el audit log igual que por la vía de `guardedSave`.
+    const ok = await patchEnabled(studyLock, false)
+    setDisableConfirmOpen(false)
+    if (!ok) setEnabled(initialEnabled)
+  }
+
+  function cancelDisableGuardrails() {
+    // El servidor sigue con el filtro encendido: el interruptor vuelve
+    // a reflejarlo (y "Aplicar" se deshabilita al dejar de estar sucio).
+    setDisableConfirmOpen(false)
+    setEnabled(initialEnabled)
   }
 
   const lockedClass = studyLock ? 'opacity-60 pointer-events-none select-none' : ''
@@ -906,6 +1146,80 @@ function GuardrailsSection({
       description="Palabras clave para detección, umbral de severidad y activación global del filtro."
     >
       <div className="flex flex-col gap-6">
+        {/* Aviso persistente: mientras el servidor tenga la detección
+            apagada, esto encabeza la sección en cada visita. Se apoya en
+            `initialEnabled` (estado del servidor), no en `enabled`
+            (borrador local), para no gritar por un cambio sin aplicar.
+            Vive FUERA de `lockedClass`, así que su botón de reactivación
+            sigue siendo pulsable con el bloqueo de estudio puesto —
+            quedar encerrado en el estado inseguro sería lo peor de los
+            dos mundos. */}
+        {!initialEnabled && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 12,
+              padding: '14px 16px',
+              borderRadius: 'var(--r-lg)',
+              background: 'var(--danger-50)',
+              border: '1px solid var(--danger-200)',
+              borderLeft: '4px solid var(--danger-600)',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{ color: 'var(--danger-600)', flexShrink: 0, marginTop: 2 }}
+            >
+              <svg className="w-5 h-5" viewBox="0 0 16 16" fill="none">
+                <path
+                  d="M8 1l7 13H1L8 1z"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M8 6v3.5M8 11.5h.01"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </span>
+            <div className="min-w-0 flex-1">
+              <p
+                className="text-[10px] font-semibold uppercase tracking-[0.18em]"
+                style={{ color: 'var(--danger-700)' }}
+              >
+                Detección de riesgo apagada
+              </p>
+              <p className="text-[13px] leading-relaxed text-text-primary/85 mt-1">
+                Mabel no está revisando los mensajes. No se detectan señales de alarma, no se abre
+                el panel de ayuda con las líneas de crisis y{' '}
+                <strong className="font-semibold">no queda ningún registro</strong> de lo que ocurra
+                mientras siga así.
+              </p>
+              {enabledUpdatedAt && (
+                <p className="text-[11.5px] text-text-primary/55 mt-1 tabular-nums">
+                  Apagada desde: {formatDateTime(enabledUpdatedAt)}
+                </p>
+              )}
+              {/* Acción de recuperación, no destructiva: mismo patrón
+                  que "Reintentar" en el bloque de error LLM. El rojo
+                  sólido queda reservado para el botón que apaga. */}
+              <button
+                type="button"
+                onClick={() => applyEnabled(true)}
+                disabled={savingEnabled}
+                className="inline-flex items-center px-3.5 py-1.5 rounded-md text-xs font-semibold border border-danger/40 text-danger bg-white hover:bg-danger/10 mt-3 disabled:opacity-60 transition-colors"
+              >
+                {savingEnabled ? 'Activando…' : 'Volver a activar la detección'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Study lock sub-section */}
         <div className="border border-warning/30 bg-warning/5 rounded-md p-4">
           <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -1001,11 +1315,18 @@ function GuardrailsSection({
           ].join(' ')}
           aria-disabled={studyLock}
         >
-          <div>
-            <p className="text-sm font-semibold text-text-primary">Filtro de guardrails activo</p>
+          <div className="max-w-[560px]">
+            <p className="text-sm font-semibold text-text-primary">
+              Detección de riesgo y filtro de respuestas
+            </p>
             <p className="text-[12px] text-text-primary/60 mt-0.5">
-              Si se desactiva, las respuestas no serán filtradas. Solo deshabilitar para
-              diagnostico.
+              Activo, Mabel analiza cada mensaje del estudiante y cada respuesta, abre el panel SOS
+              al superar el umbral y registra un evento de seguridad. Al desactivarlo se apaga el
+              análisis completo: no se detecta riesgo, no se abre el panel de ayuda y{' '}
+              <span className="font-semibold" style={{ color: 'var(--danger-700)' }}>
+                no queda registro de lo ocurrido
+              </span>
+              .
             </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -1015,11 +1336,14 @@ function GuardrailsSection({
               role="switch"
               aria-checked={enabled}
               disabled={studyLock}
+              // Apagado NO es un estado neutro: el riel va en rojo de
+              // peligro, no en el gris de "opción inactiva".
               className={[
                 'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary/30',
-                enabled ? 'bg-success' : 'bg-gray-300',
+                enabled ? 'bg-success' : '',
                 studyLock ? 'cursor-not-allowed' : '',
               ].join(' ')}
+              style={enabled ? undefined : { background: 'var(--danger-600)' }}
             >
               <span
                 className={[
@@ -1218,6 +1542,14 @@ function GuardrailsSection({
           </div>
         </div>
       </div>
+
+      <DisableGuardrailsModal
+        open={disableConfirmOpen}
+        studyLock={studyLock}
+        pending={savingEnabled}
+        onConfirm={confirmDisableGuardrails}
+        onCancel={cancelDisableGuardrails}
+      />
 
       <OverrideConfirmModal
         open={pendingOverride !== null}
@@ -2180,6 +2512,7 @@ export default function Config() {
             initialKeywords={initialKeywords}
             initialThreshold={initialThreshold}
             initialEnabled={initialEnabled}
+            enabledUpdatedAt={configMap['guardrails_enabled']?.updated_at ?? null}
             initialStudyLock={initialStudyLock}
             onChanged={loadConfig}
           />

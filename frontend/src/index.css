@@ -396,6 +396,24 @@ textarea {
     }
   }
 
+  /* Entrada de los paneles laterales del panel admin (ficha de usuario,
+     ficha del estudiante). Se añade en la fase 3 porque se descubrió que
+     `UserDetailDrawer` llevaba desde su creación pidiendo `slide-in-right`,
+     un fotograma que no existía en ninguna parte: CSS ignora en silencio
+     una `animation` cuyo nombre no resuelve, así que el panel aparecía de
+     golpe y nadie se enteró. Mismo caso que `fade-in`, que es una CLASE y
+     no un fotograma — el de verdad se llama `fadeIn`. */
+  @keyframes slide-in-right {
+    from {
+      opacity: 0;
+      transform: translateX(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
   .fade-up {
     animation: fadeUp 0.4s var(--ease-out) backwards;
   }

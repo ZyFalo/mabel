@@ -10,22 +10,13 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 
-# CR-05 (review 2026-05-25): Python 3.11 stdlib NO registra
-# `.webmanifest` → vite-plugin-pwa emite `/manifest.webmanifest` y sin
-# este registro `FileResponse` lo sirve con `application/octet-stream`,
-# lo que Firefox rechaza con "Manifest fetched but mime type incorrect"
-# y la PWA no se ofrece para instalar.
-mimetypes.add_type("application/manifest+json", ".webmanifest")
-
 # Admin routers (Fase 8)
 from app.routers.admin.audit_logs_router import router as admin_audit_logs_router
 from app.routers.admin.config_router import router as admin_config_router
-from app.routers.admin.empathy_ratings_router import (
-    router as admin_empathy_ratings_router,
-)
 from app.routers.admin.metrics_router import router as admin_metrics_router
 from app.routers.admin.reports_router import router as admin_reports_router
 from app.routers.admin.safety_events_router import router as admin_safety_events_router
+from app.routers.admin.study_imports_router import router as admin_study_imports_router
 from app.routers.admin.users_router import router as admin_users_router
 from app.routers.auth_router import router as auth_router
 from app.routers.consent_router import router as consent_router
@@ -38,6 +29,17 @@ from app.routers.session_router import router as session_router
 from app.routers.system_config_router import router as system_config_router
 from app.routers.users_router import router as users_router
 from app.services.admin.config_service import mark_process_started
+
+# Se ejecuta DESPUÉS de los imports, y no entre ellos, porque estar en
+# medio empujaba a `E402` a los 17 imports siguientes: el aviso tapaba
+# cualquier desorden real de imports en este archivo. El efecto es el
+# mismo: se registra al importar el módulo, mucho antes de servir nada.
+# CR-05 (review 2026-05-25): Python 3.11 stdlib NO registra
+# `.webmanifest` → vite-plugin-pwa emite `/manifest.webmanifest` y sin
+# este registro `FileResponse` lo sirve con `application/octet-stream`,
+# lo que Firefox rechaza con "Manifest fetched but mime type incorrect"
+# y la PWA no se ofrece para instalar.
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 @asynccontextmanager
@@ -130,7 +132,7 @@ app.include_router(admin_safety_events_router, prefix="/api/v1")
 app.include_router(admin_metrics_router, prefix="/api/v1")
 app.include_router(admin_config_router, prefix="/api/v1")
 app.include_router(admin_audit_logs_router, prefix="/api/v1")
-app.include_router(admin_empathy_ratings_router, prefix="/api/v1")
+app.include_router(admin_study_imports_router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health")

@@ -215,16 +215,29 @@ class AdminReportsService:
         entry persists even if the client disconnects mid-stream.
         Does NOT include any message content (D-03).
         """
-        # Fetch all matching rows (pilot scale: small dataset).
-        reports, _ = await self.repo.list_with_filters(
-            reason=reason,
-            severity=severity,
-            status=status,
-            from_date=from_date,
-            to_date=to_date,
-            page=1,
-            page_size=100,
-        )
+        # «Fetch all matching rows» decía el comentario, y no era verdad: se
+        # pedía UNA página de 100 y ahí se quedaba. Con el volumen del piloto
+        # no se notaba, pero el archivo se llamaba igual tuviera 100 o 1.000
+        # filas detrás, y quien lo analizara no tendría forma de saberlo.
+        # Ahora se recorren todas las páginas; 100 es el techo que impone el
+        # repositorio (`min(page_size, 100)`).
+        page_size = 100
+        reports = []
+        page = 1
+        while True:
+            chunk, _ = await self.repo.list_with_filters(
+                reason=reason,
+                severity=severity,
+                status=status,
+                from_date=from_date,
+                to_date=to_date,
+                page=page,
+                page_size=page_size,
+            )
+            reports.extend(chunk)
+            if len(chunk) < page_size:
+                break
+            page += 1
 
         await audit_log_action(
             self.db,

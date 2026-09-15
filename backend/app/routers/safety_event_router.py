@@ -20,7 +20,11 @@ async def create_safety_event(
         user_id=current_user.id,
         session_id=body.session_id,
         event_type=body.event_type,
-        payload=body.payload,
+        # `model_dump()` del modelo validado, nunca el cuerpo crudo de la
+        # petición: así lo que se guarda son exactamente los campos que
+        # `RedirectShownPayload` declara y nada más. Ver el porqué en el
+        # docstring de ese modelo.
+        payload=body.payload.model_dump(),
     )
     await db.commit()
     return SafetyEventResponse.model_validate(event)

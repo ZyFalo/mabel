@@ -26,6 +26,15 @@ class RegisterRequest(BaseModel):
         if not re.match(r"^[a-zA-Z0-9._%+-]+$", local) or domain.lower() not in domains:
             allowed = ", ".join(f"@{d}" for d in domains)
             raise ValueError(f"El email debe ser institucional ({allowed})")
+        # Límites de RFC 5321: 64 octetos la parte local, 254 la dirección
+        # entera. No sobraban: en el QA del 2026-09-14 se registró con éxito
+        # una cuenta con ~1.000 caracteres antes de la arroba. La validación
+        # comprobaba el formato y el dominio, nunca el tamaño, así que la
+        # dirección entraba tal cual en `users.email` (TEXT, sin tope) y de
+        # ahí a cada pantalla que la muestre — incluida la ficha que el
+        # revisor clínico abre para contactar a alguien en riesgo.
+        if len(local) > 64 or len(v.strip()) > 254:
+            raise ValueError("El email es demasiado largo")
         return v.strip().lower()
 
     @field_validator("password")
@@ -46,6 +55,13 @@ class RegisterRequest(BaseModel):
     def validate_display_name(cls, v: str) -> str:
         if len(v.strip()) < 2:
             raise ValueError("El nombre debe tener al menos 2 caracteres")
+        # Mismo hueco que el del email: había mínimo pero no máximo. El
+        # nombre encabeza el saludo de Home («Hola, {nombre}»), el hilo del
+        # chat y la ficha del revisor clínico; sin tope, un pegado
+        # accidental rompe esas tres pantallas. 100 es holgado para un
+        # nombre real y corta el disparate.
+        if len(v.strip()) > 100:
+            raise ValueError("El nombre no puede superar los 100 caracteres")
         return v.strip()
 
 

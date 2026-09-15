@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Lock, Shield, Check, RotateCcw, FileText } from 'lucide-react'
 import apiClient from '../api/client'
+import { formatApiError } from '../utils/apiError'
 import { useAuthStore } from '../stores/authStore'
 import AuthShell from '../components/auth/AuthShell'
 import InfoHint from '../components/admin/InfoHint'
@@ -135,8 +136,12 @@ export default function Consent() {
       } catch {
         navigate('/home', { replace: true })
       }
-    } catch (err: any) {
-      setError(err.response?.data?.detail || 'Error al aceptar el consentimiento')
+    } catch (err: unknown) {
+      // `detail` crudo no: en un 422 de Pydantic llega como ARRAY de
+      // objetos, y meterlo en un nodo de texto rompe el render de React.
+      // Aquí duele especialmente: el usuario perdería la pantalla justo
+      // al aceptar el consentimiento y no sabría si quedó registrado.
+      setError(formatApiError(err, 'No pudimos registrar tu consentimiento. Inténtalo de nuevo.'))
     } finally {
       setSubmitting(false)
     }
@@ -215,7 +220,7 @@ export default function Consent() {
         {[
           { Icon: FileText, label: 'Documento versionado y auditable' },
           { Icon: RotateCcw, label: 'Puedes revocar tu consentimiento cuando quieras' },
-          { Icon: Check, label: 'Tú decides el alcance: solo uso o mejora anónima' },
+          { Icon: Check, label: 'Tú decides si tus datos entran en el estudio' },
         ].map(({ Icon, label }) => (
           <div
             key={label}
@@ -497,21 +502,54 @@ export default function Consent() {
             >
               Alcance del consentimiento
             </p>
+            {/* Esta línea no estaba, y su ausencia sesgaba la elección: sin
+                ella alguien puede temer que elegir la primera opción le
+                recorte el servicio, y aceptar la segunda por si acaso. Un
+                consentimiento que se firma por miedo a perder algo no es
+                libre. */}
+            <p
+              style={{
+                fontSize: 12.5,
+                color: 'var(--ink-600)',
+                margin: '0 0 12px',
+                lineHeight: 1.5,
+              }}
+            >
+              Las dos opciones te dan exactamente el mismo acceso a Mabel. Puedes cambiar de idea
+              más adelante desde Ajustes.
+            </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {[
+                // Las dos opciones se redactan en paralelo y con el mismo peso
+                // a propósito. Antes eran «Solo uso» y «Uso + mejora anónima»:
+                // la primera sonaba a renuncia y la segunda prometía un «+»,
+                // una «mejora» y algo «anónimo». Cuando una alternativa suena
+                // mejor que la otra, la elección deja de ser libre, y en un
+                // consentimiento informado eso no es un problema de estilo.
+                //
+                // Ninguna de las dos nombraba además el estudio: quien leía
+                // «mejora anónima» entendía telemetría de producto, no que
+                // autorizaba participar en una investigación con seres
+                // humanos. Ahora las dos dicen «el estudio de la universidad».
+                //
+                // El texto largo de la segunda afirmaba que los datos van
+                // «cifrados»: NO ES CIERTO y se retiró. `pgcrypto` está en el
+                // esquema solo para generar identificadores; no hay cifrado de
+                // contenido en ninguna parte. También prometía que los datos
+                // alimentarían «la cola de calificación de empatía», retirada
+                // en la fase 2a. Un consentimiento que promete garantías que
+                // no existen es peor que uno escueto.
                 {
                   value: 'solo_uso',
-                  title: 'Solo uso',
-                  // Short copy under the title — what's visible always.
-                  desc: 'Tus datos solo se usan para que Mabel funcione contigo. Nada se incluye en análisis del estudio ni en métricas agregadas.',
-                  // Long copy revealed by the (i) tooltip — full transparency.
-                  hint: 'Elegir "Solo uso" significa: tus mensajes, check-ins y respuestas a encuestas NO entran al panel del admin de métricas, NO se exportan a CSV de investigación, NO aparecen en la cola de calificación de empatía. Sí se procesan en runtime para responderte (eso es lo que da vida al chat) y sí quedan en los logs de seguridad y auditoría (requeridos por ley). Puedes cambiar a "Uso + mejora anónima" más adelante desde Ajustes.',
+                  title: 'Solo para acompañarte',
+                  desc: 'Tus datos se usan únicamente para que Mabel converse contigo. No entran en el estudio de la universidad ni en la tesis.',
+                  hint: 'Tus mensajes y tus check-ins no se incluyen en ningún análisis del estudio, ni en las métricas que ve el equipo, ni en los archivos que se usan para la tesis. Sí se procesan mientras conversas —es lo que permite que Mabel te responda— y sí queda constancia de las acciones de seguridad y de acceso, que la ley obliga a registrar. Puedes cambiar de opción más adelante desde Ajustes.',
                 },
                 {
                   value: 'uso_mejora_anon',
-                  title: 'Uso + mejora anónima',
-                  desc: 'Además de hacer funcionar a Mabel, autorizas que tus datos anonimizados nutran las métricas del estudio y la mejora del servicio.',
-                  hint: 'Elegir "Uso + mejora anónima" añade tus datos (cifrados y sin identificarte por nombre/correo) al análisis de la investigación: métricas agregadas de uso, evolución de bienestar pre/post, calificación de la calidad empática de las respuestas y exportes CSV para la tesis. Tu nombre y correo nunca aparecen en estos análisis — los identificadores se enmascaran con un hash de 16 caracteres. Puedes revocar este permiso en cualquier momento desde Ajustes.',
+                  title: 'También para el estudio de la universidad',
+                  desc: 'Además de acompañarte, autorizas que tus datos —sin tu nombre ni tu correo— se incluyan en los análisis del estudio y en los resultados de la tesis.',
+                  hint: 'Tus datos entran en los análisis agregados de la investigación: cuánto se usa Mabel, cómo evoluciona el bienestar entre el principio y el final, y la calidad de las respuestas. Tu nombre y tu correo nunca aparecen en esos análisis ni en nada que se publique. Puedes retirar este permiso cuando quieras desde Ajustes, y hacerlo no afecta a tu acceso a Mabel.',
                 },
               ].map((opt) => {
                 const on = scope === opt.value

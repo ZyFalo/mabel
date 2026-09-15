@@ -4,16 +4,19 @@ import {
   ShieldAlert,
   Flag,
   BarChart3,
-  Heart,
   Users,
   Settings,
   ScrollText,
+  FileUp,
   LogOut,
+  Stethoscope,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAdminStore } from '../../stores/adminStore'
 import { useAuthStore } from '../../stores/authStore'
+import type { UserRole } from '../../stores/authStore'
 import Scrollable from '../ui/Scrollable'
+import { ROLE_LABEL, ROLE_LABEL_COMPACT } from '../../constants/roles'
 
 interface NavItem {
   to: string
@@ -21,7 +24,16 @@ interface NavItem {
   icon: LucideIcon
   end?: boolean
   badge?: 'reports' | 'safety'
+  /**
+   * Quién ve este elemento. Por omisión, solo el administrador: si
+   * mañana se añade un módulo y nadie piensa en el revisor clínico, el
+   * fallo seguro es que NO le aparezca, no que le aparezca una sección
+   * que el backend le va a negar con un 403.
+   */
+  roles?: readonly UserRole[]
 }
+
+const ADMIN_ONLY: readonly UserRole[] = ['admin']
 
 interface NavGroup {
   id: string
@@ -29,13 +41,34 @@ interface NavGroup {
   items: NavItem[]
 }
 
+/**
+ * Menú del panel, en español y sin identificadores. Quien lo usa es
+ * personal de bienestar de la UMB: nada aquí puede exigir saber cómo se
+ * llama una tabla, un evento o una pantalla por dentro. Cada etiqueta
+ * debe coincidir con la que muestra la miga de pan (`AdminHeader`) y,
+ * en lo posible, con el título de la propia página.
+ */
 const NAV_GROUPS: NavGroup[] = [
   {
     id: 'op',
-    label: 'Operación',
+    // «Operación» describía el panel desde el lado de quien lo construyó.
+    // Para quien atiende, el criterio que agrupa estas tres pantallas es
+    // otro: son las que se miran cada día.
+    label: 'Atención diaria',
     items: [
-      { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
-      { to: '/admin/safety-events', label: 'Safety events', icon: ShieldAlert, badge: 'safety' },
+      // «Dashboard» era la única palabra en inglés que veía alguien que
+      // acaba de entrar, y además nombraba un formato, no un contenido.
+      { to: '/admin', label: 'Resumen', icon: LayoutDashboard, end: true },
+      {
+        to: '/admin/safety-events',
+        // En español y completo: para el revisor clínico esta es su
+        // navegación ENTERA. «Safety events» le pediría traducir una
+        // etiqueta técnica para encontrar lo único que puede hacer.
+        label: 'Eventos de seguridad',
+        icon: ShieldAlert,
+        badge: 'safety',
+        roles: ['admin', 'clinical_reviewer'],
+      },
       { to: '/admin/reports', label: 'Reportes', icon: Flag, badge: 'reports' },
     ],
   },
@@ -44,8 +77,11 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Datos',
     items: [
       { to: '/admin/metrics', label: 'Métricas', icon: BarChart3 },
-      { to: '/admin/empathy-ratings', label: 'Calificación empatía', icon: Heart },
       { to: '/admin/users', label: 'Usuarios', icon: Users },
+      // Se nombra por el verbo y no por el tema («Datos del estudio»)
+      // para que no se confunda con la pestaña «Estudio» de Métricas,
+      // que es donde se MIRAN estos mismos datos. Aquí solo se meten.
+      { to: '/admin/study-imports', label: 'Cargar datos del estudio', icon: FileUp },
     ],
   },
   {
@@ -53,7 +89,10 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Sistema',
     items: [
       { to: '/admin/config', label: 'Configuración', icon: Settings },
-      { to: '/admin/logs', label: 'Logs', icon: ScrollText },
+      // «Logs» es la palabra de quien lee servidores. La propia pantalla
+      // se describe como una bitácora inmutable; ese es el nombre que
+      // entiende alguien que busca «qué se hizo y quién lo hizo».
+      { to: '/admin/logs', label: 'Bitácora', icon: ScrollText },
     ],
   },
 ]
@@ -75,16 +114,56 @@ function getInitials(name?: string | null, email?: string | null): string {
   return (parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'A').slice(0, 2)
 }
 
+/**
+ * Cómo se nombra cada rol en la píldora de perfil del pie. Antes decía
+ * «Admin» a secas y estaba escrito a mano, así que a un psicólogo le
+ * habría dicho que es administrador. `student` no llega nunca hasta
+ * aquí (el RoleGuard no deja entrar a `/admin/*`), pero el Record es
+ * exhaustivo para que añadir un rol obligue a decidir cómo se llama.
+ */
+
 export default function AdminSidebar() {
   const navigate = useNavigate()
   const pendingReports = useAdminStore((s) => s.pendingReports)
   const activeSafetyEvents = useAdminStore((s) => s.activeSafetyEvents)
   const { user, logout } = useAuthStore()
 
+  // Sin usuario no se renderiza este sidebar (RoleGuard va antes), pero
+  // el fallback existe para no arrastrar `undefined` por los Record.
+  const role: UserRole = user?.role ?? 'student'
+  const isClinicalReviewer = role === 'clinical_reviewer'
+
+  // Navegación según el rol. Los grupos que se quedan sin elementos
+  // desaparecen enteros: un encabezado «Datos» o «Sistema» sin nada
+  // debajo se lee como un panel roto al que le faltan secciones.
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => (item.roles ?? ADMIN_ONLY).includes(role)),
+  })).filter((group) => group.items.length > 0)
+
+  // Los encabezados de grupo solo tienen sentido si hay más de un grupo
+  // que separar. Al revisor clínico le queda un único elemento, y
+  // coronarlo con «Operación» sería etiquetar una lista de uno.
+  const showGroupHeadings = visibleGroups.length > 1
+
   function getBadgeCount(item: NavItem): number {
     if (item.badge === 'reports') return pendingReports
     if (item.badge === 'safety') return activeSafetyEvents
     return 0
+  }
+
+  /**
+   * Qué significa el número rojo. Decía «N pendientes» en los dos casos,
+   * y no son lo mismo: en eventos cuenta lo que nadie ha revisado
+   * todavía (sin importar cuándo ocurrió) y en reportes, los que siguen
+   * abiertos. Se dice completo para que el número no haya que
+   * interpretarlo, ni con el ratón ni con un lector de pantalla.
+   */
+  function getBadgeDescription(item: NavItem, count: number): string {
+    if (item.badge === 'safety') {
+      return count === 1 ? '1 evento sin revisar' : `${count} eventos sin revisar`
+    }
+    return count === 1 ? '1 reporte sin atender' : `${count} reportes sin atender`
   }
 
   function handleLogout() {
@@ -135,6 +214,34 @@ export default function AdminSidebar() {
         >
           Mabel IA
         </p>
+
+        {/* Indicación de rol para el revisor clínico. Sin esto, un
+            psicólogo ve un «Panel administrativo» con un solo enlace y
+            la lectura natural es que algo se rompió o que le faltan
+            permisos por error. Nombrar la vista la convierte en lo que
+            es: acotada a propósito. Al administrador no se le pone —
+            para él el panel completo ya es la norma y la píldora sería
+            ruido. */}
+        {isClinicalReviewer && (
+          <span
+            className="inline-flex items-center"
+            style={{
+              gap: 5,
+              marginTop: 8,
+              padding: '3px 8px',
+              borderRadius: 999,
+              background: 'var(--ink-800)',
+              border: '1px solid var(--ink-700)',
+              color: 'var(--ink-200)',
+              fontSize: 10.5,
+              fontWeight: 600,
+              lineHeight: 1.4,
+            }}
+          >
+            <Stethoscope size={11} style={{ flexShrink: 0 }} aria-hidden />
+            {ROLE_LABEL.clinical_reviewer}
+          </span>
+        )}
       </div>
 
       {/* Nav groups */}
@@ -144,21 +251,23 @@ export default function AdminSidebar() {
         wrapperStyle={{ flex: 1 }}
         style={{ padding: '12px 10px' }}
       >
-        {NAV_GROUPS.map((group, gIdx) => (
+        {visibleGroups.map((group, gIdx) => (
           <div key={group.id} style={{ marginTop: gIdx === 0 ? 0 : 16 }}>
-            <p
-              style={{
-                color: 'var(--ink-400)',
-                fontSize: 10,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.16em',
-                padding: '6px 10px 8px',
-                margin: 0,
-              }}
-            >
-              {group.label}
-            </p>
+            {showGroupHeadings && (
+              <p
+                style={{
+                  color: 'var(--ink-400)',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.16em',
+                  padding: '6px 10px 8px',
+                  margin: 0,
+                }}
+              >
+                {group.label}
+              </p>
+            )}
             <ul className="flex flex-col" style={{ gap: 2 }}>
               {group.items.map((item) => {
                 const Icon = item.icon
@@ -199,10 +308,23 @@ export default function AdminSidebar() {
                           }}
                         >
                           <Icon size={16} style={{ flexShrink: 0 }} />
-                          <span className="flex-1 truncate">{item.label}</span>
+                          {/* Las etiquetas en español no caben en una
+                              línea de 220 px: «Eventos de seguridad» se
+                              pasa justo cuando aparece la píldora de
+                              pendientes, es decir cuando más importa
+                              leerla. Antes se recortaba con puntos
+                              suspensivos y solo se veía entera al pasar
+                              el ratón — inservible en una tableta, y al
+                              revisor clínico ese es su único enlace. Se
+                              deja envolver a dos líneas: ocupa más alto,
+                              pero nunca miente sobre su nombre. */}
+                          <span className="flex-1" style={{ lineHeight: 1.25, minWidth: 0 }}>
+                            {item.label}
+                          </span>
                           {badgeCount > 0 && (
                             <span
-                              aria-label={`${badgeCount} pendientes`}
+                              aria-label={getBadgeDescription(item, badgeCount)}
+                              title={getBadgeDescription(item, badgeCount)}
                               style={{
                                 background:
                                   item.badge === 'safety' ? 'var(--danger-600)' : 'var(--warn-600)',
@@ -216,7 +338,12 @@ export default function AdminSidebar() {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                tabSize: 'tabular-nums',
+                                flexShrink: 0,
+                                // Era `tabSize: 'tabular-nums'`, que no es
+                                // una propiedad válida y por tanto no
+                                // hacía nada: los dígitos bailaban de
+                                // ancho al cambiar el número.
+                                fontVariantNumeric: 'tabular-nums',
                               }}
                             >
                               {badgeCount > 99 ? '99+' : badgeCount}
@@ -291,7 +418,13 @@ export default function AdminSidebar() {
                   fontWeight: 600,
                 }}
               >
-                Admin · v1.0 MVP
+                {/* «Revisión clínica · v1.0 MVP» no entra en una línea
+                    a 10px con mayúsculas y letterspacing, y partirlo en
+                    dos afea la píldora. De los dos datos, la versión es
+                    trivia de desarrollo y el rol no: quien sobra es la
+                    versión. Del resto se cae «MVP», que es jerga de
+                    proyecto y no significa nada para quien atiende. */}
+                {isClinicalReviewer ? ROLE_LABEL[role] : `${ROLE_LABEL_COMPACT[role]} · v1.0`}
               </p>
             </div>
           </div>

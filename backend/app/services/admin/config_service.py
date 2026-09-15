@@ -31,6 +31,11 @@ from app.repositories.system_config_repository import SystemConfigRepository
 
 _PHONE_RE = re.compile(r"^\d{7,12}$")
 
+# Longitud mínima del cuerpo de un consentimiento para poder PUBLICARLO.
+# El porqué, con el caso real que lo motivó, está en
+# `publish_consent_version`.
+MIN_CONSENT_BODY_CHARS = 500
+
 
 def _invalid(reason: str) -> None:
     raise ValueError(f"INVALID_VALUE: {reason}")
@@ -249,6 +254,7 @@ class AdminConfigService:
         Raises:
           ValueError("VERSION_NOT_FOUND") if the id does not exist.
           ValueError("ALREADY_ACTIVE") if the row is already active.
+          ValueError("BODY_TOO_SHORT") if the body cannot be a real consent.
         """
         target_result = await self.db.execute(
             select(ConsentVersion).where(ConsentVersion.id == version_id)
@@ -258,6 +264,25 @@ class AdminConfigService:
             raise ValueError("VERSION_NOT_FOUND")
         if target.status == "active":
             raise ValueError("ALREADY_ACTIVE")
+        # Publicar es el acto que convierte un borrador en el instrumento
+        # legal que firman los estudiantes. No es teoría: el 2026-09-14 se
+        # descubrió que la versión ACTIVA en producción era `v2.0`, cuyo
+        # cuerpo entero decía «bla bl bla» — diez caracteres —, mientras el
+        # documento real de 1.678 caracteres estaba archivado. Seis personas
+        # lo habían firmado, la última ese mismo día, y diez de los doce
+        # consentimientos vigentes autorizaban uso investigativo.
+        #
+        # Un consentimiento informado bajo Ley 1581/2012 y Resolución
+        # 8430/1993 tiene que nombrar al responsable, la finalidad, los
+        # derechos del titular, la retención y un contacto. Eso no cabe en
+        # menos de 500 caracteres, así que por debajo de ese umbral lo que
+        # hay es un marcador de posición, no un consentimiento.
+        #
+        # Los borradores siguen siendo libres: esto solo cierra la puerta de
+        # publicar. Si alguna vez hace falta publicar algo más corto, que
+        # sea una decisión consciente que pase por cambiar esta constante.
+        if len((target.body or "").strip()) < MIN_CONSENT_BODY_CHARS:
+            raise ValueError("BODY_TOO_SHORT")
 
         now = datetime.now(UTC)
         # Archive any currently active row(s) — there should be at most one.

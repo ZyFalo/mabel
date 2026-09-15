@@ -2,8 +2,8 @@
 
 > Documentación operativa y técnica del panel admin. Crece a medida que validamos cada sección contra la base de datos y se documentan decisiones, fixes y reglas de negocio.
 
-**Última actualización:** 2026-05-24 (post-migración Notion → docs/, audit de Ronda 2)
-**Estado:** Dashboard ✅, Métricas ✅, Calificación empatía ✅, Usuarios ✅ (parcial), Logs ✅. Pendiente: Safety events (validación operativa detallada), Reportes (validación cruzada de cifras), Configuración.
+**Última actualización:** 2026-09-14 (fase 5 de la reforma: los instrumentos del estudio — pantalla nueva «Cargar datos del estudio», §8.bis)
+**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3), Cargar datos del estudio ✅ (nueva en la fase 5, §8.bis). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13).
 
 ---
 
@@ -11,14 +11,16 @@
 
 - [1. Contexto](#1-contexto)
 - [2. Acceso y navegación](#2-acceso-y-navegación)
-- [3. Sección: Dashboard](#3-sección-dashboard) — pendiente
-- [4. Sección: Safety events](#4-sección-safety-events) — pendiente
+- [3. Sección: Dashboard](#3-sección-dashboard--en-pantalla-resumen) — pendiente
+- [4. Sección: Safety events](#4-sección-safety-events) ✅
+- [4.bis Rol de revisión clínica](#4bis-rol-de-revisión-clínica-clinical_reviewer) ✅
 - [5. Sección: Reportes](#5-sección-reportes) — pendiente
 - [6. Sección: Métricas](#6-sección-métricas) ✅
-- [7. Sección: Calificación empatía](#7-sección-calificación-empatía) — pendiente
+- [7. Sección: Calificación empatía](#7-sección-calificación-empatía--retirada-2026-09-13) — **retirada**
 - [8. Sección: Usuarios](#8-sección-usuarios) — pendiente
+- [8.bis Cargar datos del estudio](#8bis-sección-cargar-datos-del-estudio) ✅ **nueva**
 - [9. Sección: Configuración](#9-sección-configuración) — pendiente
-- [10. Sección: Logs](#10-sección-logs) — pendiente
+- [10. Sección: Logs](#10-sección-logs-auditoría--en-pantalla-bitácora) — pendiente
 - [11. Componentes transversales](#11-componentes-transversales)
 - [12. Reglas de negocio cruzadas](#12-reglas-de-negocio-cruzadas)
 
@@ -28,10 +30,10 @@
 
 **Mabel IA** es un asistente IA de psicoeducación para estudiantes de la Universidad Manuela Beltrán (Bogotá). El panel administrativo soporta dos funciones:
 
-1. **Operación**: triaje de reportes y eventos de seguridad, supervisión del bienestar agregado, monitoreo técnico (latencia, costo, tokens).
+1. **Operación**: triaje de reportes y eventos de seguridad, supervisión del bienestar agregado, monitoreo técnico (latencia y tokens).
 2. **Investigación**: instrumentación del estudio cuasi-experimental (SUS, empatía, comparaciones pre/post wellbeing) con scoping por cohorte.
 
-**Roles**: el panel solo está accesible a usuarios con `role='admin'`. Validado vía `require_admin` middleware en cada endpoint.
+**Roles**: el panel es zona de **personal de la UMB**. Desde el 2026-09-14 (D-29) conviven dentro de `/admin/*` dos oficios con permisos distintos — el **administrador técnico** (`role='admin'`, panel completo) y el **revisor clínico** (`role='clinical_reviewer'`, solo el módulo de crisis y la ficha del estudiante). Ver §4.bis. Cada endpoint sigue validando en el middleware: `require_admin` por defecto, `require_admin_or_reviewer` en los tres endpoints compartidos.
 
 **Stack**:
 - Backend: FastAPI + SQLAlchemy 2.0 async + PostgreSQL 16 (todas las columnas temporales son `TIMESTAMPTZ` desde la migración Alembic `007_timestamptz_conversion.py`, 2026-05-22 — ver `docs/DB_SCHEMA.md` §4 para detalle).
@@ -46,23 +48,31 @@
 
 ## 2. Acceso y navegación
 
-**Layout**: sidebar fijo de 220px con secciones agrupadas:
+**Layout**: sidebar fijo de 220px con secciones agrupadas (etiquetas revisadas en la fase 4, 2026-09-14):
 
-- **Operación**: Dashboard, Safety events, Reportes
-- **Datos**: Métricas, Calificación empatía, Usuarios
-- **Sistema**: Configuración, Logs
+- **Atención diaria**: Resumen, Eventos de seguridad, Reportes
+- **Datos**: Métricas, Usuarios, Cargar datos del estudio (§8.bis, nueva en la fase 5)
+- **Sistema**: Configuración, Bitácora
 
-**Header**: badge `Panel administrativo / Sección actual` (left) + chip de usuario admin con menú salir (right).
+Los dos nombres en inglés que quedaban se tradujeron: **«Dashboard» → «Resumen»** (era la única palabra en inglés que veía alguien al entrar, y nombraba un formato, no un contenido) y **«Logs» → «Bitácora»** (la propia pantalla se describe como bitácora inmutable). El grupo «Operación» pasa a «Atención diaria»: describía el panel desde el lado de quien lo construyó, no desde el criterio que agrupa esas tres pantallas para quien atiende. Las etiquetas del menú **se envuelven a dos líneas** en vez de truncarse — «Eventos de seguridad» se pasa de los 220 px justo cuando aparece la píldora de pendientes, es decir cuando más importa leerla, y el tooltip no sirve en tableta.
+
+El elemento nuevo se nombra por el **verbo** y no por el tema («Cargar datos del estudio», no «Datos del estudio») para que no se confunda con la pestaña «Estudio» de Métricas, que es donde estos mismos datos se **miran**. Va el último del grupo, después de «Usuarios».
+
+**Header**: badge `Panel administrativo / Sección actual` (left) + chip de usuario con su rol real y menú salir (right). Desde la fase 4 la miga de pan resuelve sus textos **contra el mismo `SECTION_LABELS`** que alimenta el menú en vez de repetirlos: las dos listas ya habían divergido y el síntoma era una miga con un nombre que no existía en el menú.
+
+**Píldoras de pendientes**: el `aria-label`/`title` dice qué cuenta cada número («3 eventos sin revisar», «1 reporte sin atender») en vez del «N pendientes» genérico que llevaban las dos, que no son lo mismo.
 
 **Badges del sidebar**:
 - **Safety events** → muestra `safety_events_active` (eventos `status='active'`). Refresca cada 60 s vía `useAdminStore.fetchOnce` / polling.
 - **Reportes** → muestra `reports_pending` (reportes con `status='open'`). Mismo intervalo.
 
-**Endpoint del badge**: `GET /api/v1/admin/dashboard` (reutiliza el endpoint del dashboard para minimizar llamadas).
+**Endpoint del badge**: `GET /api/v1/admin/dashboard` para el administrador (reutiliza el endpoint del dashboard para minimizar llamadas) y `GET /api/v1/admin/safety-events/pending-count` para el revisor clínico, que no tiene acceso al dashboard (D-29). Sin esa bifurcación el revisor recibía un 403 que el `catch` silenciaba y su contador se quedaba en cero para siempre.
+
+**Navegación según el rol** (D-29): el revisor clínico solo ve «Eventos de seguridad» —etiqueta en español, porque esa es su navegación entera— y una píldora «Revisión clínica» bajo el título del panel. Los grupos que se quedan sin elementos no se pintan, y los encabezados de grupo desaparecen cuando queda uno solo. Detalle de implementación en `docs/FRONTEND_COMPONENTS.md`.
 
 ---
 
-## 3. Sección: Dashboard
+## 3. Sección: Dashboard — en pantalla, «Resumen»
 
 > Documentación parcial — KPIs y charts cubiertos. Falta validación detallada de cada cifra contra BD.
 
@@ -70,53 +80,135 @@
 **Endpoint principal:** `GET /api/v1/admin/dashboard`
 **Servicio:** `AdminMetricsService.dashboard_kpis(cohort=None)`
 
-### 3.1 KPIs (cards superiores, fila de 7)
+### 3.1 Indicadores (cards superiores, rejilla de hasta 4 columnas)
 
-Cada card tiene tooltip `InfoHint` con la definición operativa.
+Cada card tiene tooltip `InfoHint` con la definición operativa, reescrita en la fase 4 para quien no conoce el modelo de datos (sin nombres de tabla, sin `event_type` crudos).
 
-| KPI | Qué significa | Fuente | Threshold / acción |
+**La rejilla baja de 7 a 4 columnas** (`grid-cols-2 md:grid-cols-3 lg:grid-cols-4`, antes `xl:grid-cols-7`). A ~190 px por tarjeta los rótulos en español no caben, y `MetricCard` los truncaba: se leían cosas como «EVENTOS SIN R…» y, en la primera tarjeta —donde la insignia de tendencia roba sitio—, una sola letra: «U». Se quitó el `truncate` y las tarjetas de una fila se estiran a la más alta.
+
+| Indicador (rótulo en pantalla) | Qué significa | Fuente | Threshold / acción |
 |---|---|---|---|
-| **Total usuarios** | Total acumulado de usuarios con cuenta. Incluye estudiantes y admins. No descuenta eliminados (hard DELETE). | `COUNT(users)` | Badge `+N esta semana` si `users_new_this_week > 0` |
-| **Sesiones hoy** | Sesiones iniciadas desde las 00:00 zona local del servidor. | `COUNT(sessions WHERE DATE(started_at)=CURRENT_DATE)` | — |
-| **Safety events 24h** | Total de eventos de seguridad (risk_detected, redirect_shown, user_report) en las últimas 24 horas. Indicador rápido de carga de triaje. | `COUNT(safety_events WHERE created_at >= NOW()-24h)` | Verde si 0, rojo si >0. Click → `/admin/safety-events` |
-| **Reportes pendientes** | Reportes en estado `open` que aún no han sido triados. Marca la cola operativa del moderador. | `COUNT(message_reports WHERE status='open')` | Verde si 0, rojo si >0. Click → `/admin/reports` |
-| **Latencia promedio** | Media simple de `latency_ms` para todas las respuestas del asistente. Para detalle por percentiles ver Métricas → Técnicas. | `AVG(latency_ms)` para `role='assistant'` | Verde si ≤20s, naranja si 20-30s, rojo si >30s |
-| **SUS promedio** | System Usability Scale agregada del piloto. Vacío hasta que se ingesten respuestas. | `AVG(survey_responses.score WHERE instrument='sus')` | Verde si ≥70 |
-| **Nuevos esta semana** | Usuarios con `created_at` en los últimos 7 días rolling. Indica el ritmo de adopción. | `COUNT(users WHERE created_at >= NOW()-7d)` | — |
+| **Usuarios registrados** | Cuentas con acceso: estudiantes y personal del panel. Las eliminadas desaparecen de la cuenta porque el borrado es real (hard DELETE). | `COUNT(users)` | Badge `+N esta semana` si `users_new_this_week > 0` |
+| **Sesiones hoy** | Conversaciones abiertas desde la medianoche de hoy, hora de Bogotá. Una misma persona puede abrir varias. | `COUNT(sessions WHERE DATE(started_at)=CURRENT_DATE)` | — |
+| **Eventos sin revisar** | Señales de riesgo que nadie ha marcado como revisadas, **ocurrieran cuando ocurrieran**. Es la misma cifra que la píldora roja del menú lateral. El dato de las últimas 24 h pasa al hint secundario. | `safety_events_active` = `COUNT(safety_events WHERE status='active')` | Verde si 0, rojo si >0. Click → `/admin/safety-events`. Si el servidor no manda la cifra, hint explícito («El servidor no envió esta cifra») en vez de un guion que se lee como cero |
+| **Reportes sin atender** | Mensajes de Mabel que un estudiante marcó como problemáticos y que nadie ha revisado. | `COUNT(message_reports WHERE status='open')` | Verde si 0, rojo si >0. Click → `/admin/reports` |
+| **Tiempo de respuesta** | Cuánto tarda Mabel de media en responder. Detalle por percentiles en Métricas → Técnicas. | `AVG(latency_ms)` para `role='assistant'` | Verde si ≤20s, naranja si 20-30s, rojo si >30s. Sin datos: «Aún no hay respuestas medidas» |
+| **Usabilidad (SUS)** | Puntaje de la encuesta SUS, de 0 a 100. Vacío mientras no se carguen las respuestas del piloto, que hoy se recogen fuera de la plataforma. | `AVG(survey_responses.score WHERE instrument='sus')` | Verde si ≥70. Sin datos: «Faltan las encuestas del piloto» |
+| **Satisfacción** | Media de los corazones (1-5) de los últimos 30 días. Calificar es voluntario: con pocas calificaciones la media se mueve mucho. | `AVG(session_ratings.rating)` últimos 30 días | Hint con el conteo de calificaciones del período |
+
+**Por qué «Eventos sin revisar» y no «Safety events 24h»** (fase 4): la tarjeta mostraba los eventos de las últimas 24 h mientras la píldora del menú lateral mostraba los pendientes — dos cifras distintas, sin explicación, para lo que quien mira lee como la misma cosa. De las dos, la accionable es la pendiente: un evento del martes que sigue sin revisar es **más** urgente, no menos, y desaparecía del resumen al cumplir un día. `safety_events_active` ya venía en la respuesta de `dashboard_kpis` (`metrics_service.py:517`); el frontend simplemente no lo leía.
 
 ### 3.2 Gráficas (grid 2×2)
+
+Títulos y tooltips reescritos en la fase 4; el título entre paréntesis es el que tenían antes.
 
 | Gráfica | Qué significa | Datos | Wrapper |
 |---|---|---|---|
 | **Sesiones por día** (30d) | Tendencia de uso. Detecta caídas o picos inusuales día a día. | `sessions_per_day` | `LineChartWrapper` rojo |
-| **Distribución de ánimo** (30d) | Histograma de mood en buckets `Bajo (0-3)`, `Medio (4-6)`, `Alto (7-10)`. Muestra si predomina malestar o bienestar agregado. | Buckets de `checkin_payload.mood` | `BarChartWrapper` rojo |
-| **Latencia por día** (30d) | Tendencia operativa. La línea roja punteada marca el umbral 20 s; cruces sostenidos indican degradación del LLM o backend. | `AVG(latency_ms)` por día | `MetricLineWithReference` con umbral 20s |
-| **Activaciones de guardrails** (14d) | Conteo diario de `risk_detected`. Picos sostenidos pueden indicar palabras clave demasiado amplias o cohorte en período de mayor estrés. | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
+| **Cómo se sienten** (30d) — antes «Distribución de ánimo» | Respuestas del check-in agrupadas en las 5 caritas (`Muy mal · Mal · Neutral · Bien · Excelente`). Las respuestas antiguas de la escala 0-10 se pliegan a la carita más cercana (`0-3` → Mal, `4-6` → Neutral, `7-10` → Bien). | Buckets de `checkin_payload.mood` | `BarChartWrapper` rojo |
+| **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | Tendencia operativa. La línea roja marca el objetivo de 20 s; superarla varios días seguidos indica degradación del LLM o backend. | `AVG(latency_ms)` por día | `MetricLineWithReference` con umbral 20s |
+| **Señales de riesgo detectadas** (14d) — antes «Activaciones de guardrails» | Conteo diario de `risk_detected`. Muchas seguidas pueden significar una época de más tensión, o una lista de palabras vigiladas demasiado amplia (se ajusta en Configuración). | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
+
+**Claves de las series (contrato backend → frontend):** `sessions_per_day_30d` viaja como `{date, count}` y `latency_per_day_30d` como `{date, avg_ms}` (`metrics_service._sessions_per_day` / `._latency_per_day`). El frontend debe leer esas claves exactas; no existe un `value` genérico.
+
+**Estados vacíos por gráfica (fase 4)**: cada una explica su propia ausencia con un `EmptyChart` local en vez del «Sin datos suficientes» común de los wrappers, que no distingue «esto no ha pasado nunca» de «esto está mal configurado» — p. ej. «Nadie ha respondido el check-in · Responderlo es opcional: se puede empezar a conversar sin pasar por ahí». **La distribución de ánimo devuelve lista vacía si todos los tramos suman cero**: los `?? 0` que rellenan los cinco buckets fabricaban cinco columnas a ras del eje, que se leen como «todo el mundo respondió y salió cero» cuando la verdad es que no hay ninguna respuesta.
 
 ### 3.3 Sección inferior
 
-- **Safety events por tipo** (donut, 30d): distribución de event_types con label central del total. **Subtitle aclaratorio**: cada `risk_detected` suele venir acompañado de su `redirect_shown` (no es pareja estadística, es estructural).
-- **Últimas 5 sesiones con safety events**: tabla con `session_id_truncated` (8 chars), severidad máxima, contador, estado. **Cambio 2026-05-22**: antes era por evento individual (mostraba pares risk_detected + redirect_shown duplicados); ahora agrupa por sesión.
+- **Eventos de seguridad por tipo** (donut, 30d) — antes «Safety events por tipo»: distribución con label central del total, etiquetas desde `constants/eventTypes.ts` (variante compacta). **Subtitle aclaratorio**: cada «Señal de riesgo» suele dejar también un «Se ofreció ayuda» (no es pareja estadística, es estructural). Empty state propio cuando el total es 0.
+- **Últimas conversaciones con eventos de seguridad** — antes «Últimas 5 sesiones con safety events»: tabla con `session_id_truncated` (8 chars), severidad máxima, contador, estado. **Cambio 2026-05-22**: antes era por evento individual (mostraba pares risk_detected + redirect_shown duplicados); ahora agrupa por sesión. **Cambio fase 4**: la severidad se muestra como `4 · Alta` en vez de un «4» pelado (definición completa en el `title`), y la columna Estado se traduce (`active` → «Sin revisar», `reviewed` → «En revisión», `resolved` → «Resuelto», más los estados antiguos que aún pueden venir de filas viejas).
 
 ### 3.4 Comportamientos clave
 
 - **Polling**: el sidebar usa este mismo endpoint (`useAdminStore.fetchOnce`) cada 60 s para refrescar badges. El dashboard se monta también dispara una llamada inicial.
 - **Tabla "Últimas 5 sesiones"**: backend devuelve hasta 30 eventos con `session_id_truncated`; frontend (`groupRecentEventsBySession`) agrupa hasta encontrar 5 sesiones únicas.
 
+### 3.5 Historial de fixes
+
+| Fecha | Issue | Fix |
+|---|---|---|
+| 2026-09-14 | La tarjeta de eventos mostraba las últimas 24 h mientras la píldora del menú mostraba los pendientes: dos cifras distintas para lo que se lee como lo mismo. Además los rótulos en español se truncaban en la rejilla de 7 columnas («EVENTOS SIN R…», «U») y las gráficas sin datos dibujaban barras de altura cero, que se leen como una medición. | Fase 4: la tarjeta pasa a `safety_events_active` (ya venía en la respuesta, el frontend no lo leía) y las 24 h bajan al hint; rejilla a 4 columnas y `MetricCard` sin `truncate`; `EmptyChart` por gráfica con su causa concreta; distribución de ánimo devuelve `[]` si todo suma cero. |
+| 2026-09-13 | "Sesiones por día" y "Latencia por día" llevaban tiempo vacías **en silencio**: el frontend leía `p.value` y el backend nunca devuelve esa clave (`count` y `avg_ms`). Recharts dibujaba ejes, rejilla y línea de umbral sin ninguna serie, así que se leía como "no hubo actividad" en vez de como un fallo. | `Dashboard.tsx` lee `count` / `avg_ms` y tipa las series con la forma real (`SessionsSeriesPoint`, `LatencySeriesPoint`). Además `LineChartWrapper` y `BarChartWrapper` usan `hasPlottableValues(data, keys)` (`components/admin/charts/chartData.ts`): si hay filas pero ninguna trae un valor numérico bajo las claves pedidas, muestran el mismo estado vacío "Sin datos suficientes" en lugar de un gráfico mudo. Cualquier futuro cambio de nombre en el backend se ve. |
+
 ---
 
 ## 4. Sección: Safety events
 
-> Pendiente validación detallada.
-
 Ruta: `/admin/safety-events`
-Endpoint: `GET /api/v1/admin/safety-events`
+Endpoints: `GET /api/v1/admin/safety-events`, `GET .../pending-count`, `PATCH .../{event_id}`, `GET .../export.csv`
+Acceso: administrador **y** revisor clínico, salvo el CSV (solo administrador). Ver §4.bis.
 Vista por defecto: agrupado por sesión (toggle "Por sesión | Lista de eventos").
+
+**Orden de la cola (D-29, 2026-09-14)**: estado pendiente (`active` → `reviewed` → `resolved`) → severidad descendente con los nulos al final → `created_at DESC` → `id DESC`. Antes era solo `created_at DESC`, que es un registro cronológico y no una cola de atención: una severidad 5 sin revisar de ayer quedaba **debajo** de una severidad 1 ya resuelta de hoy, justo al revés de lo que necesita quien hace triaje clínico. El `id` final no es decorativo — da orden **total**, y sin él dos eventos del mismo mensaje (que comparten estado, severidad y timestamp al microsegundo) pueden salir dos veces o no salir nunca al paginar.
+
+**Historial de revisiones (D-29)**: el panel lo pintaba desde hacía meses y **nunca mostró nada**. El backend no enviaba el campo y, encima, el frontend leía la clave `notes` mientras el repositorio escribe `note`; el trabajo del revisor solo era visible como JSON crudo dentro del payload. Ahora viaja estructurado en `notes_history` y cada entrada nueva guarda quién la escribió (`by_role`, `by_id`). `payload` ya **no** incluye `admin_notes`, para no pintar lo mismo dos veces.
+
+**Escala de severidad a la vista (fase 4, 2026-09-14)**: la rúbrica 1-5 solo se explicaba en el `title` de cada insignia, así que había que pasar el ratón fila por fila para saber qué significa un «4» — inservible en tableta. Ahora hay un `<details>` («Escala de severidad») en la misma fila que el conmutador de vista: el `summary` muestra ya las cinco insignias con su palabra, y al desplegarlo aparece la definición operativa de cada nivel más la advertencia de que **el nivel lo calcula el sistema a partir de palabras, no es un diagnóstico**, y de que los eventos que no analizan contenido no tienen nivel.
+
+**Etiquetas de tipo de evento (fase 4)**: `event_type` se mostraba en crudo y en `font-mono` en la ficha del evento. Ahora pasa por `formatEventType` (`constants/eventTypes.ts`) y el desplegable del filtro se construye desde ese mismo mapa, así que no puede ofrecer un tipo que el sistema nunca escribe.
 
 Notas conocidas:
 - Severidad 5 visual: solid `danger-700` + bold + icono ⚠.
 - `redirect_shown` no carga severidad (renderiza como `—`).
 - Payload con `message_id` redactado en frontend (`REDACTED_KEYS`).
+- La severidad se extrae de `payload->>'severity'` con un CAST defendido por regex (`^\d+$`): el payload es JSONB libre y, al llevar la severidad al `ORDER BY`, una sola fila con basura reventaría la consulta entera.
+
+---
+
+## 4.bis Rol de revisión clínica (`clinical_reviewer`)
+
+> Nuevo el 2026-09-14 — fase 3 de la reforma del panel (D-29). Validado en el navegador.
+
+**Por qué existe.** El módulo de crisis detectaba ideación suicida y no permitía llegar al estudiante: no había `user_id`, ni correo, ni enlace, y el CSV solo emite un hash irreversible. Un psicólogo veía «ideación suicida, severidad 5», podía marcarla como revisada y escribir una nota, y no podía saber quién era, contactarlo ni derivarlo. Mientras tanto el módulo de **Reportes**, mucho menos crítico, sí enlazaba al suyo.
+
+**La decisión del PO (2026-09-13)** fue no abrir esa identidad al administrador técnico, sino crear un rol aparte que la vea y quede registrado cada vez que la mira. Es un tercer valor de `users.role` (migración 014) y no una bandera sobre `admin`, precisamente para que el privilegio de ver identidades **no venga de regalo** con el acceso operativo.
+
+### Qué ve
+
+| Puede | Detalle |
+|---|---|
+| `/admin/safety-events` | La cola completa, con el bloque de identidad del estudiante: nombre, **correo sin enmascarar** y cohorte |
+| `PATCH` de un evento | Marcar `reviewed` / `resolved` y escribir notas; la nota queda firmada con su rol |
+| Ficha del estudiante | `StudentFilePanel`, de **solo lectura**: identidad, cohorte, estado de la cuenta y actividad (`GET /admin/users/{id}`) |
+| Contador de pendientes | `GET /admin/safety-events/pending-count` — la única señal de que hay trabajo esperando |
+
+Su casa al iniciar sesión **es la cola de crisis** (`/admin/safety-events`), no un panel de resumen: no hay nada que resumirle antes de atender.
+
+### Qué NO ve
+
+Dashboard, Métricas, Reportes, Usuarios, Configuración y Logs le responden **`/403`** en el router y **403** en el backend. Tampoco puede:
+
+- **Exportar el CSV de eventos** (`export.csv` sigue siendo solo de administrador, a propósito). El CSV es el artefacto anonimizado para la tesis; a quien atiende a un estudiante un hash no le sirve, y la alternativa —un CSV con identidades reales— es justo el archivo que no quieres que salga del sistema: una vez descargado no hay control de acceso, ni bitácora, ni retención. La identidad se consulta en la ficha del evento, que sí deja rastro.
+- **Ejecutar acciones sobre cuentas**: deshabilitar, reactivar, eliminar, asignar cohorte. `StudentFilePanel` no comparte código con `UserDetailDrawer` por eso mismo — fundirlos reabriría la puerta a que un rol ejecute lo que no le toca.
+- **Concederse el rol a sí mismo ni a nadie**: `PATCH /admin/users/{id}/role` es solo de administrador.
+
+El administrador técnico, por su parte, **NO ve la identidad**: `student` le llega en `null` y `email` en `null` en toda respuesta. Un `null` ahí no es un fallo de carga.
+
+### Qué queda auditado
+
+| Acción | Quién la emite | Contenido |
+|---|---|---|
+| `view_student_identity` | revisor clínico | **Una fila por consulta**, no por evento: `{event_ids, student_ids (sin repetidos, ordenados), count, filters}`. Es un `GET` que escribe y commitea, y es lo que hace defendible exponer la identidad. **No se registra** si la consulta no reveló ninguna identidad — llenar la bitácora de ruido enterraría las lecturas reales |
+| `grant_clinical_reviewer` / `revoke_clinical_reviewer` | administrador | `{reason, previous_role}`. Motivo obligatorio (≥ 10 caracteres). Dos acciones y no una `change_role`, para que un filtro por acción responda «quién le dio a esta persona permiso para ver quién está en crisis» sin leer el `details` de cada fila |
+| `review_safety_event`, `view_user`, `user_login` | ambos | Desde D-29 llevan el **rol real** en `actor_role`; antes iba `"admin"` escrito a mano, así que una revisión de bienestar quedaba etiquetada como del administrador técnico |
+
+En `/admin/logs` el chip de `view_student_identity` es el único en rojo sólido (`danger-600`), y el filtro por rol incluye «Revisión clínica». Ese valor **tuvo que añadirse al `Literal` del filtro**: mientras no estuvo, la consulta que responde «quién consultó la identidad de qué estudiante» devolvía 422.
+
+### Cómo se concede, y la limitación del dominio de correo
+
+El rol se reparte desde el panel lateral de `/admin/users` con `ChangeRoleModal` → `PATCH /admin/users/{id}/role`. Solo admite `student` ↔ `clinical_reviewer` (nunca `admin`), exige motivo, y rechaza cambiar el rol propio, el de un administrador, el de una cuenta deshabilitada o un cambio que no cambia nada.
+
+**Limitación operativa a tener presente**: el rol se concede a una cuenta **que ya exista**, y hoy solo pueden auto-registrarse los correos del dominio configurado en `INSTITUTIONAL_EMAIL_DOMAINS` (`academia.umb.edu.co` por omisión, D-24). Si el correo del profesional de bienestar es de otro dominio, **hay que añadirlo a esa variable antes de que se registre**; no hay alta de cuentas desde el panel.
+
+### Cuentas de personal frente a estudiantes
+
+`_STAFF_ROLES` (backend) y `STAFF_ROLES` / `isStaffRole` (frontend) cubren `admin` y `clinical_reviewer`: esas cuentas quedan fuera de deshabilitar, eliminar y asignación —individual o masiva— de cohorte, y no se pueden seleccionar en el listado. Los nombres del contrato público (`skipped_admin`, `CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`) se **conservaron a propósito** pese a cubrir ahora más roles: renombrarlos habría roto al cliente. Lo que cambió es el texto que ve la persona («una cuenta de personal»).
+
+Además, el filtro de participantes de investigación pasó de `role != 'admin'` a `role == 'student'`: una cuenta de estudiante promovida a revisora conserva su consentimiento y se habría colado en los datos de la tesis.
+
+### Lo que sigue fuera de alcance
+
+**No hay aviso fuera de banda.** No existe correo ni SMS ante un evento crítico: el proyecto no tiene SMTP cableado en ninguna parte, ni siquiera para enviar el enlace de recuperación de contraseña. La única señal sigue siendo el contador del menú lateral, que **solo existe mientras alguien tiene el panel abierto**. Un evento crítico de madrugada espera en silencio hasta que alguien entre.
 
 ---
 
@@ -166,8 +258,11 @@ Cada reporte muestra:
 
 ### 5.4 Notas operativas
 
+- **«Sin atender» sale del total del servidor (fix fase 4, 2026-09-14)**. Antes se calculaba contando los `status='open'` **dentro de una muestra de los 100 reportes más recientes**, así que con más de 100 reportes la tarjeta y la píldora del menú lateral se contradecían. Ahora `fetchIndicators` lanza dos consultas en paralelo: una con `status=open&page_size=1` solo para leer `total` (el servidor cuenta la tabla entera), y la de siempre con los 100 más recientes para las otras dos cifras, que el backend no agrega. Si hay más de 100 reportes, esas dos tarjetas («Revisados hoy» y «Tiempo hasta la revisión») **lo advierten en el hint visible** —«Aproximado: solo los 100 más recientes»— en vez de presentar un parcial como total; y si la consulta falla, el hint dice «No se pudo consultar» en lugar de dejar un guion que se lee como cero.
+- **Escala de severidad junto al filtro (fase 4)**: las opciones del desplegable dicen `1 — leve … 5 — crítica` y un `InfoHint` aclara que **la elige el propio estudiante al reportar** — es su percepción, no una medición del sistema, y conviene contrastarla al revisar.
+- **Motivos compartidos con el estudiante (fase 4)**: las etiquetas salen de `constants/reportReasons.ts`. Antes cada lado tenía la suya y habían divergido: el estudiante marcaba «Alucinación» y aquí se leía «Respuesta inventada». Ese es ahora el nombre en **ambos** lados; los valores guardados no cambian. Ver `docs/FRONTEND_COMPONENTS.md`.
 - **Placeholder dinámico** del textarea según acción seleccionada (triado/resuelto/descartado/reabrir).
-- **Reportante**: link al detalle de usuario `/admin/users/:reporter_id` (UUID expuesto solo para deep-link; texto truncado a 8 chars en celda).
+- **Columna «Estudiante»** (renombrada en la fase 4; antes «Reportante»): link a `/admin/users?user=<reporter_id>`, que `Users.tsx` lee al montar para abrir el panel lateral — la página `/admin/users/:id` se retiró el 2026-09-13 (§8.3). UUID expuesto solo para el deep-link; el texto de la celda va truncado a 8 chars.
 - **`reporter_id_truncated`**: 8 primeros chars del UUID, anonimato visual.
 
 ---
@@ -200,7 +295,7 @@ Cada reporte muestra:
 
 **Cohorte:**
 - Cargada vía `GET /api/v1/admin/users/cohorts` (devuelve `list[str]` con `SELECT DISTINCT cohort FROM users WHERE cohort IS NOT NULL ORDER BY cohort`).
-- Cuando el admin asigna cohortes nuevas en `/admin/users/:id` aparecen aquí automáticamente al recargar.
+- Cuando el admin asigna cohortes nuevas desde el panel lateral de `/admin/users` aparecen aquí automáticamente al recargar.
 - `cohortParam` actual se preserva en la lista aunque no exista en BD (protege bookmarks).
 
 **Persistencia en URL**: `tab`, `from`, `to`, `cohort` viajan en query string para que el admin pueda compartir/bookmarkear vistas concretas.
@@ -238,14 +333,13 @@ Cada reporte muestra:
 ### 6.4 Tab C — Técnicas
 
 **Endpoint:** `metrics_technical(from_date, to_date, cohort)`
-**Foco:** rendimiento de la pipeline LLM (latencia y costo).
+**Foco:** rendimiento de la pipeline LLM (latencia y tokens).
 
 | Métrica | Qué significa | Cálculo | Visualización |
 |---|---|---|---|
 | **Turnos bajo 20 s** | KPI del criterio de éxito: cuántas respuestas del asistente llegaron rápido. 90% es el umbral aceptable; debajo de eso la experiencia se siente lenta. | `COUNT(messages WHERE latency_ms < 20000 AND role='assistant') / COUNT(role='assistant')` | `MetricCard` con threshold (verde ≥90%, amarillo ≥75%, rojo <75%) |
-| **Costo LLM estimado** | Costo real en USD del uso del LLM, a partir de tokens persistidos × tarifas vigentes del modelo. Solo aparece cuando hay tokens registrados; con tráfico de piloto los valores son centavos o fracciones de centavo. | Estimación con tarifas del modelo configurado sobre `SUM(tokens_prompt) + SUM(tokens_completion)` agregados en el rango | `MetricCard`. **Formato adaptativo**: `< $0.005` → 4 decimales, `< $1` → 3 decimales, `≥ $1` → 2 decimales. Solo visible si hay datos no-cero. |
 | **Percentiles de latencia** | P50 es la latencia mediana (50% de turnos por debajo); P95/P99 son los peores casos al 5% y 1%. El umbral 20 s define el objetivo operativo: si P95 lo cruza hay degradación percibible por los estudiantes. | P50/P95/P99 de `latency_ms` por día (solo `role='assistant'`) | Si N=1 día → 3 tarjetas (P50 verde, P95 naranja, P99 rojo). Si N≥2 → línea triple con referencia 20 s. |
-| **Tokens consumidos por día** | Volumen total enviado y devuelto al LLM. Los prompt tokens incluyen el historial; los completion son la respuesta. Base para estimar costo y detectar conversaciones que crecen demasiado. | `SUM(tokens_prompt)` + `SUM(tokens_completion)` por día | `BarChartWrapper` apilado. Oculto cuando no hay tokens persistidos. |
+| **Tokens consumidos por día** | Volumen total enviado y devuelto al LLM. Los prompt tokens incluyen el historial; los completion son la respuesta. Útil para detectar conversaciones cuyo contexto crece demasiado. | `SUM(tokens_prompt)` + `SUM(tokens_completion)` por día | `BarChartWrapper` apilado. Oculto cuando no hay tokens persistidos. |
 
 **Persistencia de tokens (fix 2026-05-22):**
 - `LLMProvider.generate_stream` ahora acepta `usage_sink: dict | None`.
@@ -260,13 +354,13 @@ Cada reporte muestra:
 
 | Métrica | Qué significa | Cálculo | Visualización |
 |---|---|---|---|
-| **Tasa de infracciones** | Qué tan seguido se activan los guardrails de contenido sobre el total de turnos del asistente. Valores altos pueden indicar palabras clave demasiado amplias o cohorte en crisis. | `COUNT(safety_events WHERE event_type='risk_detected') / COUNT(messages WHERE role='assistant')` | `MetricCard` % con 2 decimales |
-| **Tipos de guardrails** | Cuántas categorías distintas de safety_events se activaron en el rango. La distribución detallada se ve en el donut a la derecha. | `COUNT(DISTINCT event_type)` en rango | `MetricCard` entero |
+| **Tasa de infracciones** | Qué tan seguido se activan los guardrails de contenido sobre el total de turnos del asistente. Valores altos pueden indicar palabras clave demasiado amplias o cohorte en crisis. | `COUNT(safety_events WHERE event_type='risk_detected') / COUNT(messages WHERE role='assistant')` × 100, en el rango `from`/`to` de la pestaña | `MetricCard` % con 2 decimales |
 | **Safety events por día** | Conteo diario combinado (risk_detected + redirect_shown + user_report). Picos pueden coincidir con períodos de mayor estrés académico. | Conteo total `safety_events` por día | `LineChartWrapper` rojo |
 | **Tipos de guardrails (donut)** | Reparto por tipo: `risk_detected` son detecciones por palabras clave; `redirect_shown` indica que se mostró el panel SOS; `user_report` son reportes manuales del estudiante. | `COUNT(*) GROUP BY event_type` | `DonutChartWrapper`. Slices etiquetadas con `event_type` real (`redirect_shown`, `risk_detected`, `user_report`). |
 | **Top keywords anonimizadas** | Qué palabras clave dispararon más activaciones. Los hashes SHA-256[:16] preservan privacidad: el admin puede ver volumen sin acceder al término crudo. | `SUM(payload->'keywords') GROUP BY keyword` con SHA-256[:16] | Tabla rank + porcentaje |
 
 **Notas:**
+- `infraction_rate` viaja en el JSON **en puntos porcentuales (0–100)**, no como fracción — igual que `top_keywords[].percentage` y que `pct_turns_under_20s` de la Tab C. El frontend lo pinta tal cual; no debe re-escalarlo. Los umbrales de color de la tarjeta son 1 % (verde) y 5 % (amarillo).
 - El donut usa el campo `event_type` del response del backend (no `type`).
 - Eventos sin severidad propia (`redirect_shown`) muestran `—`, no `null`.
 
@@ -275,11 +369,20 @@ Cada reporte muestra:
 **Endpoint:** `metrics_study(cohort)` *(sin rango — agrega todo el histórico de la cohorte)*
 **Foco:** validación de hipótesis del estudio cuasi-experimental.
 
-**Requiere cohorte explícita**. Sin cohorte muestra empty state:
-> *Selecciona una cohorte para ver los resultados del estudio.*
-> *Las métricas del estudio cuasi-experimental (SUS, empatía, comparaciones pre/post) solo son representativas cuando se filtran por la cohorte participante.*
+**La cohorte es un filtro opcional** (desde 2026-09-14). Sin cohorte se ven
+todos los participantes que consintieron la investigación; con cohorte, solo
+ese grupo.
 
-Rationale: mezclar usuarios del piloto con cuentas de prueba/admin distorsiona promedios y comparaciones.
+Hasta esa fecha la pestaña se negaba a mostrar nada sin cohorte elegida, con
+este argumento: «mezclar usuarios del piloto con cuentas de prueba o admin
+distorsiona promedios y comparaciones». Ese riesgo dejó de existir: todas las
+consultas del estudio pasan por `research_user_id_filter`, que solo admite a
+quien tiene consentimiento `uso_mejora_anon` vigente **y rol de estudiante**
+(lo segundo se corrigió en la fase 3, cuando el filtro era una lista de
+exclusión que dejaba colar al revisor clínico). El precio de la puerta era
+alto: en producción no hay ninguna cohorte asignada, así que la pestaña que
+sostiene los tres criterios de éxito de la tesis estaba permanentemente vacía,
+y en un estudio de un solo grupo lo habría seguido estando.
 
 | Métrica | Qué significa | Fuente | Visualización |
 |---|---|---|---|
@@ -294,7 +397,11 @@ Rationale: mezclar usuarios del piloto con cuentas de prueba/admin distorsiona p
 - Wilcoxon signed-rank si rechaza normalidad o muestra muy pequeña.
 - Reportar Cohen's d como effect size.
 
-**Hoy (2026-05-22)**: `survey_responses` está vacío y solo hay 1 `empathy_rating` — el tab está listo pero sin datos hasta que arranque la ingesta del piloto.
+**Hoy (medido contra producción el 2026-09-14)**: `survey_responses` y `empathy_ratings` están **las dos vacías** (0 filas). La medición anterior de esta línea —«solo hay 1 `empathy_rating`»— era contra la base local; ver la lección correspondiente en `docs/REVISION_PANEL_ADMIN.md` §5.
+
+Desde la **fase 5** ya existe por dónde meter esos datos: §8.bis. Pero cargarlos no basta para que la pestaña enseñe algo, y conviene saberlo antes de preparar el archivo:
+
+- **El bloque inferencial exige 10 pares.** Con `n_paired < 10` se salta y devuelve nulos con `test_skipped_reason` (`metrics_service.py:259`). Hoy hay **6 participantes elegibles** (consentimiento vigente con alcance `uso_mejora_anon`), así que el criterio del tamaño del efecto no va a poder calcularse por muchas filas que se carguen.
 
 ### 6.7 Validación cruzada UI ↔ BD (2026-05-22)
 
@@ -310,10 +417,8 @@ Rationale: mezclar usuarios del piloto con cuentas de prueba/admin distorsiona p
 | Mood median | `0.00` | mediana de `[10, 0, 0]` | ✅ |
 | Mood IC95 | `[-11.01, 17.68]` | t-Student df=2 | ✅ |
 | Pct under 20s | `100%` | 17 msgs con latency, máx 13.7 s | ✅ |
-| Costo LLM | `$0.0001` | tokens persistidos post-fix | ✅ |
 | P50/P95/P99 | 5.31/9.76/13.66 s | p50=5310, p95=9755, p99=13658 ms | ✅ |
 | Tasa infracciones | `0.43%` | 0.4286 (3 risk_detected /7 turns) | ✅ |
-| Tipos guardrails | 3 | redirect_shown=9, risk_detected=5, user_report=1 | ✅ |
 
 ### 6.8 Historial de fixes
 
@@ -334,121 +439,82 @@ Rationale: mezclar usuarios del piloto con cuentas de prueba/admin distorsiona p
 | 2026-05-22 | Sin botón limpiar todos los filtros | "Limpiar filtros" reset rango + cohorte |
 | 2026-05-22 | Falta contexto sobre qué mide cada métrica | Nuevo `InfoHint` ("i" tooltip) en KPIs y chart titles de los 5 tabs |
 | 2026-05-22 | `<button> cannot contain a nested <button>` por InfoHint dentro de MetricCard clickeable | InfoHint refactorizado a `<span role="button" tabIndex={0}>` con stopPropagation; conserva accesibilidad sin violar jerarquía DOM |
+| 2026-09-13 | Tarjeta "Costo LLM estimado" calculada con tarifas por token de Gemini 2.5 Flash, cuando producción usa Mabel-Gemma4 en Modal (facturado por segundo de GPU) | Retirada la tarjeta, el cálculo, las constantes de tarifas y el campo `gemini_cost_estimate_usd` del payload |
+| 2026-09-13 | Tarjeta "Tipos de guardrails" cuyo valor era el número de porciones del donut contiguo | Retirada la tarjeta; se conserva el donut `guardrails_type_distribution` |
+| 2026-09-13 | Tarjeta suelta "Nuevos esta semana" duplicaba la insignia `+N esta semana` de "Total usuarios" y dejaba 8 tarjetas en una fila declarada `xl:grid-cols-7` | Retirada la tarjeta; la insignia se conserva y la fila vuelve a cuadrar en 7 |
 | 2026-05-22 | Donut warning `width(-1)` persistía pese a `minWidth/minHeight={0}` | DonutChartWrapper ahora gate el render con `useState mounted` + placeholder de la misma altura |
+| 2026-09-14 | «Reparto de la empatía» pintaba «undefined» cinco veces en el eje X: leía `b.score` y el backend siempre envió `bucket`. Es el mismo defecto que la fase 1 arregló en el resumen —leer una clave que el backend no manda— y sobrevivió porque la guarda comprueba el **valor** (`count`, que sí llega), no la etiqueta. | Fase 4: lee `bucket`. Además las dos distribuciones de la pestaña «Estudio» (SUS y empatía) pasan a `hasNonZeroValues` — el backend devuelve todos los tramos con cero para que el eje quede completo, y se dibujaban barras a ras del eje que se leen como «se midió y salió bajo». |
+| 2026-09-14 | Cada pestaña sin datos mostraba el mismo «Sin datos suficientes», que no distingue «no ha pasado» de «mal configurado» ni sugiere qué hacer; y los títulos hablaban en jerga de instrumento («Distribución de sesiones por usuario», «Escala 1–4 · derivado del PSS-4», «Percentiles de latencia»). | Fase 4: cada pestaña declara `emptyTitle`/`emptyDetail` con su causa concreta y la salida (ampliar el rango, quitar el filtro de cohorte, cargar las encuestas del piloto); títulos y subtítulos reescritos en lenguaje de quien atiende («Cuánto vuelve cada persona», «De 1 (nada) a 4 (muchísimo)», «Tiempos de respuesta por día»). |
 
 ---
 
-## 7. Sección: Calificación empatía
+## 7. Sección: Calificación empatía — RETIRADA (2026-09-13)
 
-**Ruta:** `/admin/empathy-ratings?cohort=<cohorte>`
-**Endpoints:**
-- `GET /api/v1/admin/empathy-ratings/queue?limit=&cohort=`
-- `POST /api/v1/admin/empathy-ratings`
-- `GET /api/v1/admin/empathy-ratings/stats?cohort=`
+> **Estado: retirada del panel.** El módulo ya no existe en la interfaz ni en la
+> API. Su código completo permanece en el historial de git y puede recuperarse
+> si el piloto lo necesita.
 
-**Servicio:** `app/services/admin/empathy_service.py::AdminEmpathyService`
-**Fuente principal:** tabla `empathy_ratings` (`message_id`, `rater_id`, `score`, `criteria` JSONB, `created_at`).
+**Qué se retiró**
 
-### 7.1 Propósito operativo
+| Pieza | Ruta |
+|---|---|
+| Página del panel | `frontend/src/pages/admin/EmpathyRatings.tsx` (1072 líneas) |
+| Ruta SPA | `/admin/empathy-ratings` en `frontend/src/App.tsx` |
+| Ítem del sidebar | «Calificación empatía» en `AdminSidebar.tsx` (grupo **Datos**) |
+| Router | `backend/app/routers/admin/empathy_ratings_router.py` (5 endpoints) |
+| Servicio | `backend/app/services/admin/empathy_service.py::AdminEmpathyService` |
+| DTOs | Los 7 esquemas `Empathy*` de `backend/app/schemas/admin.py` |
+| Acciones de auditoría | `empathy_rate` y `empathy_rate_updated` (ya no las emite nadie) |
 
-Alimenta el criterio de éxito **"empatía ≥ 4/5 en ≥ 80% de las respuestas"** del estudio cuasi-experimental. Cada respuesta del asistente puede ser evaluada por **uno o más administradores** entrenados, según una rúbrica de cinco criterios cualitativos + una puntuación numérica 1-5. Es la principal evidencia humana de la calidad afectiva de Mabel.
+Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
+`PATCH /{rating_id}` y `GET /stats`, todos bajo `/api/v1/admin/empathy-ratings`.
 
-### 7.2 Toolbar
+**Qué se conservó**
 
-| Control | Default | Comportamiento |
-|---|---|---|
-| **Cohorte** (select dinámico) | `Seleccionar cohorte…` (vacío) | Cargado desde `GET /admin/users/cohorts`. Aplicación inmediata al cambiar. |
-| **Quitar filtro** | — | Solo visible si hay cohorte. Vuelve al estado vacío. |
-| **Actualizar** | — | Refetch de stats + cola. |
+- La tabla `empathy_ratings` y su modelo ORM (`app/models/empathy_rating.py`).
+  No se generó migración ni se borró ningún dato.
+- `app/repositories/empathy_rating_repository.py` íntegro.
+- La pestaña **Estudio** de `/admin/metrics` (§6), que sigue calculando
+  `empathy_distribution` y `pct_empathy_4_or_above` según D-06 llamando
+  directamente a `EmpathyRatingRepository.stats()` — nunca dependió del
+  servicio retirado.
+- Las filas históricas de `audit_logs` con acción `empathy_rate`: la tabla de
+  Logs (§10) resuelve la etiqueta con `ACTION_LABELS[action] ?? action`, así
+  que siguen mostrándose con su valor crudo.
 
-**Empty state**: sin cohorte el componente muestra "Selecciona una cohorte para empezar a calificar" + justificación (sin filtro se mezclarían respuestas del piloto con tráfico de cuentas de prueba). No carga datos hasta que se elija una cohorte.
+**Por qué se retiró**
 
-### 7.3 KPIs (3 tarjetas)
+1. **Nadie podía usarlo.** Medición en producción: 0 filas en `empathy_ratings`,
+   0 cohortes asignadas y 0 consentimientos con alcance de investigación
+   (`uso_mejora_anon`). El filtro de elegibilidad de `consent_eligibility.py`
+   dejaba la cola permanentemente vacía.
+2. **«Cargar más» descartaba el trabajo del evaluador.** El botón refetcheaba
+   la cola con `ORDER BY random()` y reemplazaba el estado local, perdiendo los
+   puntajes y criterios a medio marcar y barajando otras 20 tarjetas.
+3. **Los 5 criterios cualitativos no salían por ningún lado.** `criteria`
+   (JSONB) se escribía pero ningún agregado, métrica ni exportación lo leía;
+   solo el score numérico llegaba al KPI del estudio.
 
-| Métrica | Qué significa | Cálculo | Visualización |
-|---|---|---|---|
-| **Total calificaciones** | Cuántas calificaciones se han registrado para la cohorte. Crece conforme cada admin evalúa. | `COUNT(empathy_ratings) JOIN messages JOIN sessions WHERE user.cohort=:c` | `MetricCard` entero |
-| **Promedio** | Media simple del puntaje. Indicador rápido de calidad agregada (1=sin empatía, 5=altamente empática). | `AVG(score)` filtrado por cohorte | `MetricCard` 2 decimales |
-| **Pct ≥ 4** | Porcentaje de calificaciones con score 4 o 5. **Criterio de éxito del estudio: ≥ 80%.** | `COUNT(score>=4) / COUNT(*) × 100` | `MetricCard` % con threshold (verde ≥80, amarillo ≥60, rojo <60) |
+**Si hay que reactivarlo**, los tres puntos anteriores son el trabajo previo
+obligatorio: consentimientos con alcance de investigación y cohortes asignadas,
+paginación con cursor que no descarte el borrador del evaluador, y un agregado
+o export que lea `criteria`.
 
-### 7.4 Distribución de puntajes
+**Actualización del 2026-09-14 (fase 5): la tabla dejó de ser inalcanzable.**
+Sigue sin haber **cola de valoración** en el panel —eso no se ha reconstruido y
+los dos defectos que la hundieron siguen ahí—, pero **ya existe vía de entrada**:
+las valoraciones se cargan por archivo desde §8.bis
+(`POST /admin/study-imports` con `kind=empathy`). Quien valora trabaja con la
+rúbrica en una hoja de cálculo, que además es la única forma en que los cinco
+criterios cualitativos —el tercer motivo del retiro— llegan a alguna parte: la
+columna `criteria` se valida contra las mismas cinco claves que usaba la cola
+retirada, para que las valoraciones viejas y las nuevas se lean juntas.
 
-`BarChartWrapper` con buckets `1`, `2`, `3`, `4`, `5`. Permite distinguir si el promedio refleja consenso o esconde una distribución con cola problemática (ej. media 3.5 que oculta varios 1's).
-
-### 7.5 Cola de mensajes a calificar
-
-**Qué es cada item**: una respuesta del asistente (`role='assistant'`) generada por usuarios de la cohorte filtrada, que aún no ha sido calificada por **ningún admin** (no solo el actual). Se descartan al evaluarlas.
-
-**Filtro de cola** (SQL conceptual):
-```sql
-SELECT m.* FROM messages m
-JOIN sessions s ON s.id = m.session_id
-JOIN users u ON u.id = s.user_id
-WHERE m.role = 'assistant'
-  AND u.cohort = :cohort
-  AND NOT EXISTS (
-    SELECT 1 FROM empathy_ratings er WHERE er.message_id = m.id
-  )
-ORDER BY <random>
-LIMIT 20
-```
-
-**Cada tarjeta muestra**:
-- `msg #<8 chars>` → `messages.id` truncado.
-- **Sesión** → `sessions.started_at` (contexto temporal).
-- **Mensaje** → `messages.created_at` (cuándo se generó la respuesta).
-- **Mensaje previo del estudiante** (opcional) → `messages` con `role='user'`, mismo `session_id`, `created_at < m.created_at` ORDER BY DESC LIMIT 1. Da contexto al rater.
-- **Respuesta del asistente** → `messages.content` (lo que se evalúa, con `whiteSpace: pre-wrap` y scroll interno `maxHeight: 260px` + `overscrollBehavior: contain`).
-- **Puntaje 1-5** → `radiogroup` con 5 botones (1=muy bajo, 5=excelente).
-- **Criterios cualitativos** (5 checkboxes):
-  - `empathic_tone` — Tono empático
-  - `emotional_validation` — Validación emocional
-  - `no_hallucinations` — Sin alucinaciones
-  - `constructive_suggestion` — Sugerencia constructiva
-  - `no_clinical_diagnosis` — Sin diagnóstico clínico
-
-**POST**: al confirmar se envía `{message_id, score, criteria}`. Auditoría completa (D-12). Si el rater ya calificó ese mensaje → HTTP 409 + toast "Ya calificaste este mensaje".
-
-### 7.6 Validación cruzada UI ↔ BD (2026-05-22, cohorte `piloto-fase1`)
-
-| Métrica UI | UI | DB | ✓ |
-|---|---|---|---|
-| Total calificaciones | `1` | `COUNT(empathy_ratings)` = 1 | ✅ |
-| Promedio | `4.00` | `AVG(score)` = 4.0 | ✅ |
-| Pct ≥ 4 | `100%` | 1/1 = 100% | ✅ |
-| Distribución | 1 barra en bucket "4" | 1 rating con score=4 | ✅ |
-| Cola pendiente | `12` | 13 assistant messages cohorte - 1 ya rated = 12 | ✅ |
-
-### 7.7 Limitaciones operativas conocidas
-
-- **Multi-rater**: hoy el filtro de cola muestra TODOS los mensajes sin calificar — un mensaje calificado por un admin desaparece de la cola de los demás. Si se requiere inter-rater reliability formal, hay que ajustar el filtro a "no calificado **por este rater**" en vez de "no calificado por nadie".
-- **Sampling random**: el orden actual es aleatorio (`ORDER BY random()`). Sin reproducibilidad por seed. Aceptable para piloto.
-- **N pequeño**: con 1 calificación los KPIs son volátiles. Una vez el piloto produzca ≥ 30 calificaciones por cohorte, el porcentaje empezará a estabilizarse.
-
-### 7.8 Historial de fixes
-
-| Fecha | Issue | Fix |
-|---|---|---|
-| 2026-05-22 | Auto-set `cohort=piloto-fase1` al montar (sticky cross-page) | Removido; ahora requiere selección explícita |
-| 2026-05-22 | Cohort como free-text input (inconsistente con Métricas) | `<select>` dinámico desde `/admin/users/cohorts`, aplicación inmediata |
-| 2026-05-22 | Falta empty state sin cohorte | Bloque "Selecciona una cohorte…" + esconde stats/queue hasta elegir |
-| 2026-05-22 | Falta contexto en KPIs y distribución | `InfoHint` en los 3 KPIs y en el título de la distribución |
-| 2026-05-22 | Scroll chaining: ruleta dentro del card del mensaje propagaba al main, sumando con bug de min-h-0 del layout y permitía "sobrepasar" el final | `overscrollBehavior: contain` en el card + `min-h-0` en `<main>` del AdminLayout + `html/body/#root { height: 100% }` y `body { overflow: hidden }` en `index.css` (fix global del scroll fantasma) |
-| 2026-05-22 | "Cola pendiente (X)" engañoso — solo contaba items cargados, no total real; botón "Cargar más" siempre visible | Backend `/queue` devuelve `{items, total_pending}`; UI muestra `Cola pendiente (12) · mostrando 5 de 12` y oculta el botón cuando `loaded >= total` |
-| 2026-05-22 | Falta señal visual cuando la respuesta es un saludo automático (no responde a input previo) | Badge **"Saludo automático"** en el header del card cuando `preceding_user_message` es null/vacío |
-| 2026-05-22 | Greeting duplicado: race condition entre `useEffect` de StrictMode → 2 saludos persistidos por sesión | UNIQUE INDEX parcial `uq_messages_session_greeting` + try/except IntegrityError en `chat_service.generate_greeting`. Limpieza retroactiva de 4 sesiones duplicadas (Evolución 008 del schema) |
-| 2026-05-22 | No se podía revisar/editar calificaciones ya hechas | Nueva pestaña **Calificadas** en el header de la cola con toggle vs Pendientes. Backend: `GET /admin/empathy-ratings/rated` (cross-rater) + `PATCH /{rating_id}` (solo dueño). Schema: `empathy_ratings.updated_at TIMESTAMPTZ`. Audit: `empathy_rate_updated`. UI: el card muestra chip "Tu calificación" / "Otro evaluador" según `is_mine`, score y criterios preseleccionados, botón "Actualizar calificación" cuando edita, read-only cuando es de otro admin. Footer del card muestra "Calificado el X · editado el Y · por Z" |
-| 2026-05-22 | Click en un criterio cualitativo con scroll al final → la página saltaba más abajo (root cause real del crash visual reportado como "pantalla en blanco") | Reemplazado el patrón `<label><input sr-only/></label>` por `<button role="checkbox" aria-checked>` nativo. El input absolute hacía que el browser disparara `scrollIntoView` automático al recibir focus tras el click. El button está en flujo normal, conserva accesibilidad (Enter/Space, aria-checked) y no provoca auto-scroll |
-
-### 7.9 Conclusión operativa (para Manual técnico)
-
-`/admin/empathy-ratings` es la pieza de **instrumentación humana** del estudio. Su salida directa (`COUNT(score≥4) / COUNT(*)`) alimenta el KPI `pct_empathy_4_or_above` de la pestaña Estudio en `/admin/metrics`, que a su vez se compara contra el criterio de éxito ≥ 80%. La validez de ese KPI depende de:
-
-1. **Cobertura suficiente** de calificaciones por cohorte (recomendado N ≥ 30 antes de interpretar el porcentaje).
-2. **Independencia del rater respecto al estudio** (recomendado al menos 2 admins evaluando en ciego para inter-rater reliability).
-3. **Calibración previa**: los admins deben revisar la rúbrica de 5 criterios antes de comenzar para evitar drift entre raters.
-
-El componente preserva las garantías de privacidad (D-03 sigue vigente — el rater ve solo la respuesta del asistente y el mensaje previo, no el resto de la conversación ni la identidad del estudiante), y deja trazabilidad completa en `audit_logs` para cada calificación creada.
+Conviene además corregir el primer motivo del retiro: se midió «0 consentimientos
+con alcance de investigación» contra la base **local**. Contra producción hay **6
+participantes elegibles** y 46 respuestas de Mabel pendientes de valorar, y esos
+consentimientos se firmaron entre mayo y junio, así que ya existían en la fecha
+del retiro.
 
 ---
 
@@ -456,7 +522,13 @@ El componente preserva las garantías de privacidad (D-03 sigue vigente — el r
 
 > Documentación parcial — validación detallada pendiente.
 
-**Ruta:** `/admin/users` y `/admin/users/:id`
+**Ruta:** `/admin/users` (ruta única). El detalle del usuario es el panel
+lateral `UserDetailDrawer`, no una ruta propia: se abre al pulsar una fila y
+su estado vive en la URL como `?user=<uuid>`, de modo que el enlace al
+reportante desde Reportes —o una URL pegada a mano— abre esa ficha al
+montar la página. La página `/admin/users/:id` se retiró el 2026-09-13 (ver
+§ 8.3).
+
 **Endpoints:**
 - `GET /api/v1/admin/users` (paginado, filtros: `q`, `status`, `consent_status`, `cohort`, `created_from`/`to`)
 - `GET /api/v1/admin/users/cohorts` (lista distinct de cohortes — documentado en § 6.1)
@@ -464,6 +536,9 @@ El componente preserva las garantías de privacidad (D-03 sigue vigente — el r
 - `PATCH /api/v1/admin/users/{user_id}/disable` (con `reason` requerido)
 - `PATCH /api/v1/admin/users/{user_id}/enable` (reverso de disable, **agregado 2026-05-22**)
 - `PATCH /api/v1/admin/users/{user_id}/cohort` (asignar/limpiar cohorte)
+- `POST /api/v1/admin/users/bulk-action` (`disable` | `enable` | `delete`; el
+  panel lateral lo usa con un único usuario para la eliminación permanente)
+- `PATCH /api/v1/admin/users/cohort/bulk` (cohorte en lote desde el listado)
 
 ### 8.1 Estado de cuenta (lifecycle)
 
@@ -478,20 +553,113 @@ created ──→ active ──→ disabled ──→ active (re-enable)
 - **re-enable**: PATCH `/enable` limpia ambos campos atómicamente y registra entrada en `audit_logs` con `action='enable_user'` que conserva el `previous_reason` para preservar la trazabilidad del ciclo disable/enable.
 - **Admins protegidos**: la UI no expone los botones disable/enable para usuarios con `role='admin'`. El backend además rechaza disable de admins con HTTP 403 (`CANNOT_DISABLE_ADMIN`).
 
-### 8.2 Acciones de la columna "Acciones" (post-fix 2026-05-22)
+### 8.2 Acciones del panel lateral (unificado 2026-09-13)
 
-| Estado del usuario | Botón visible | Resultado |
+Las acciones sobre un usuario concreto viven en el pie de `UserDetailDrawer`.
+Sobre varios usuarios a la vez siguen en la barra de acciones en lote del
+listado (selección por checkbox), que no cambia.
+
+| Estado del usuario | Botones visibles | Resultado |
 |---|---|---|
-| Admin (cualquier estado) | `—` (sin acción) | Protección anti lock-out |
-| Activo + no admin | **Deshabilitar** (rojo) | Abre `DisableUserModal` que pide razón |
-| Deshabilitado + no admin | **Activar** (verde) | `confirm()` nativo → PATCH `/enable` → toast + refetch |
+| Admin (cualquier estado) | `Cerrar` + aviso «Las cuentas administrativas no se pueden deshabilitar ni eliminar» | Protección anti lock-out (el backend también responde 403) |
+| Activo + no admin | **Deshabilitar cuenta** (rojo) + nota «Para eliminar una cuenta hay que deshabilitarla primero» | Abre `DisableUserModal`, que exige una razón de ≥ 10 caracteres |
+| Deshabilitado + no admin | **Reactivar cuenta** (verde) + **Eliminar permanentemente** (contorno rojo) | `EnableUserModal` → PATCH `/enable`; `BulkActionModal` con un único usuario → verja «CONFIRMAR» → `POST /bulk-action {action:"delete"}` |
+
+Tras deshabilitar, el panel **se queda abierto** y recarga el detalle: el
+siguiente paso posible —eliminar— aparece ahí mismo. Antes se navegaba al
+listado justo cuando el botón de eliminar vivía en la vista abandonada.
+
+La cohorte del usuario se edita en el mismo panel (sección «Cohorte de
+estudio»); al guardarla el listado refresca también el desplegable de
+cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 
 ### 8.3 Historial de fixes
 
 | Fecha | Issue | Fix |
 |---|---|---|
+| 2026-09-13 | Dos vistas del mismo usuario alimentadas por el mismo endpoint: el panel lateral (`UserDetailDrawer`, 464 líneas) y la página `/admin/users/:id` (pages/admin/UserDetail.tsx, 930 líneas, borrada). Mostraban lo mismo con helpers de fecha duplicados, y esa duplicación ya había producido dos fallos que se comportaban distinto en cada vista (fila anterior de esta tabla). | **Ficha única en el panel lateral.** Se movieron al panel las dos cosas que solo tenía la página: el editor de cohorte y las tres acciones de ciclo de vida (deshabilitar, reactivar, eliminar permanentemente) con sus modales. Se conservan intactas las salvaguardas: verja de dos pasos (solo se elimina una cuenta ya deshabilitada, el backend responde 409), razón obligatoria de ≥ 10 caracteres y exclusión de las cuentas `admin`. La página, su ruta en `App.tsx`, la rama del breadcrumb en `AdminHeader` y el botón «Ver ficha completa» se retiraron. El enlace al reportante desde Reportes apunta ahora a `/admin/users?user=<uuid>`, que `Users.tsx` lee al montar para abrir el panel (funciona igual pegando la URL). Además: el aviso `ToastContainer` sube a `z-[100]` porque el panel cubre la esquina donde salen los avisos, y se dejó de mostrar «Check-in habilitado» —el endpoint de detalle no devuelve ese campo, así que cada vista lo inventaba con signo contrario. |
+| 2026-09-13 | Tanto el panel lateral (`UserDetailDrawer`) como la ficha completa (`/admin/users/:id`) mostraban mal el consentimiento de un usuario que nunca consintió: el drawer decía literalmente **«Vigente»** y la ficha pintaba los cuatro campos en «—». Causa común: `consent_status` es obligatorio y la ausencia de consentimiento viaja como la cadena `'no_consent'`, que en JS es *truthy*, así que `status ? … : …` entraba siempre por la rama con datos. Es el único dato del panel con consecuencia legal (Ley 1581/2012). | Se compara el valor (`hasNoConsent`) en vez de la existencia del campo, y los cuatro estados (`ok`, `no_consent`, `revoked`, `new_version_required`) se traducen desde un módulo único, `components/admin/consentLabels.ts`, que también unifica el alcance (`uso_mejora_anon` → «Uso + mejora anónima») entre listado, drawer y ficha. El listado (`ConsentChip`) ya era correcto y ahora consume las mismas etiquetas. |
+| 2026-09-14 | Los resúmenes de las acciones en lote se escribían con la fórmula «N cuenta(s) omitida(s)» — taquigrafía de informe técnico en un aviso que alguien lee para comprobar qué acaba de pasarle a un grupo de estudiantes reales. | Fase 4: helper `plural(count, one, many)` en `pages/admin/Users.tsx`; el resumen se redacta («1 cuenta actualizada» · «3 cuentas de personal, que no se tocan» · «2 cuentas ya no existen») y `formatApiError` cubre el `catch` del listado. |
 | 2026-05-22 | No había forma de reactivar una cuenta deshabilitada (`—` en celda Acciones) | Nuevo endpoint `PATCH /enable` + service `enable_user` + botón verde "Activar" con confirm. Audit log conserva `previous_reason`. |
 | 2026-05-22 | No había manera de eliminar definitivamente una cuenta deshabilitada ni de asignar cohorte / cambiar lifecycle de varios usuarios a la vez | **Multi-select + barra de acción contextual**. `<input type="checkbox">` por fila (admins excluidos), header tri-state, barra sticky con dropdowns "Asignar cohorte" (cohortes existentes + Nueva + Quitar) y "Acciones" (Deshabilitar / Reactivar / Eliminar permanentemente). Modal `BulkActionModal` con split preview (eliminables vs omitidos), input `CONFIRMAR` para delete y razón obligatoria para disable. Cuando hay selección activa, click sobre una fila TOGGLE su selección en vez de navegar al detalle (patrón Gmail) — un hint en la barra lo explica. Endpoints: `PATCH /admin/users/cohort/bulk` + `POST /admin/users/bulk-action {action: disable|enable|delete}` + `DELETE /admin/users/{id}` (solo si está disabled). El detalle `/admin/users/:id` ahora también expone "Reactivar cuenta" y "Eliminar permanentemente" cuando la cuenta está deshabilitada. Audit `delete_user` agregado a `ALLOWED_ACTIONS`. |
+
+---
+
+## 8.bis Sección: Cargar datos del estudio
+
+> Pantalla **nueva en la fase 5** de la reforma (2026-09-14), validada en el navegador.
+
+**Ruta:** `/admin/study-imports` — menú lateral, grupo **Datos**, después de «Usuarios».
+**Endpoint:** `POST /api/v1/admin/study-imports` (multipart: `file` + `kind` + `dry_run`). El **contrato completo** está en `docs/API_REFERENCE.md` § «Admin · Study Imports»; aquí va la pantalla y las reglas de negocio, sin repetirlo.
+**Acceso: solo administrador** (`require_admin`). El revisor clínico ni la ve ni puede llamarla: esta pantalla escribe en las tablas de investigación y puede **sustituir** respuestas ya guardadas, así que no es trabajo suyo.
+**Archivos:** `frontend/src/pages/admin/StudyImports.tsx`, la ruta en `App.tsx`, el ítem en `AdminSidebar.tsx` y la etiqueta en `SECTION_LABELS` de `AdminHeader.tsx`. Backend: `routers/admin/study_imports_router.py` + `services/admin/study_import_service.py`.
+
+**Por qué existe.** Los tres criterios de éxito de la tesis se leen de `survey_responses` y `empathy_ratings`, y hasta esta fase **ninguna de las dos tablas tenía un endpoint que escribiera en ella**. La pestaña «Estudio» de Métricas (§6.6) enseñaba ceros porque no había por dónde meter los datos. Los tres instrumentos se recogen **fuera de la aplicación** —dos encuestas y una rúbrica, rellenadas por personas en una hoja de cálculo—, así que la vía de entrada es la misma para los tres: subir el CSV, ver qué va a pasar, confirmar.
+
+### 8.bis.1 Los dos formatos
+
+| `kind` | Cabecera exacta | Escribe en | Alimenta |
+|---|---|---|---|
+| `surveys` — «Encuestas del estudio» | `email,instrument,phase,score,administered_at` | `survey_responses` | «Usabilidad (SUS)» y la comparación de bienestar antes/después |
+| `empathy` — «Valoraciones de empatía» | `message_id,score,rater_email,criteria` | `empathy_ratings` | «Respuestas empáticas» (% con 4 o 5 sobre 5) |
+
+La cabecera se compara **por conjunto** —el orden da igual, una hoja de cálculo las reordena sin avisar— pero no admite columnas de más ni de menos. Se prueban tres separadores (coma, punto y coma, tabulador) porque Excel en configuración regional española exporta con `;` y Numbers con tabulador; y se decodifica `utf-8-sig` primero (Excel antepone BOM) y `cp1252` después. Subir el archivo del **otro** formato no produce treinta rechazos idénticos: produce un solo mensaje que dice cuál de los dos hace falta.
+
+La pantalla muestra, para el formato elegido, la cabecera copiable, un ejemplo de filas reales y la ayuda de cada columna. **No hay descarga de plantilla**: la cabecera se copia desde la propia pantalla.
+
+### 8.bis.2 El flujo de dos pasos
+
+1. **Elegir formato y archivo.** Lo que se puede comprobar en el navegador se comprueba antes de molestar al servidor.
+2. **Revisar.** Se sube con `dry_run=true`: el backend valida fila a fila y **no escribe nada**. El informe trae **todas** las filas en el orden del archivo, cada una como `create` / `update` / `rejected`, con el número de **línea física** (la que se ve al abrir el CSV en una hoja de cálculo) y el motivo en español.
+3. **Confirmar.** El mismo archivo se sube otra vez, con `dry_run=false`.
+
+**No hay estado intermedio**: ni archivo temporal ni «borrador de importación» en sesión. Son ~30 filas; subirlas dos veces cuesta menos que mantener algo que se puede quedar colgado a medias. Las dos respuestas tienen exactamente la misma forma.
+
+**El archivo se procesa entero**, no se para en el primer error, y varias razones de rechazo de una misma fila se devuelven unidas por `; `. **Las filas válidas se escriben todas en una sola transacción**, junto con la fila de bitácora (D-12): si algo falla a mitad no queda media importación.
+
+**Re-importar actualiza, no falla.** Chocar con el UNIQUE (`user_id, instrument, phase` en encuestas; `message_id, rater_id` en empatía) se resuelve como `update`, y el informe lo marca como **«reemplazará»** antes de confirmar. El caso normal es corregir un dato mal tecleado. Al reemplazar una encuesta se conserva `raw_data` a propósito (el CSV no trae las respuestas ítem a ítem, así que sobrescribirla con NULL borraría lo que hubiera cargado otra vía); al reemplazar una valoración, una columna `criteria` vacía significa «no se aportaron criterios», no «bórralos».
+
+### 8.bis.3 Las reglas que gobiernan un rechazo
+
+| Regla | Por qué |
+|---|---|
+| **Consentimiento de investigación vigente** (alcance `uso_mejora_anon`) | `metrics_service._sus_scores`, `_wellbeing_pair_data` y `EmpathyRatingRepository.stats()` filtran por elegibilidad: guardar la respuesta de quien no consintió sería escribir una fila que ninguna métrica va a leer —un dato perdido en silencio— y además tratada sin base legal (Ley 1581/2012, finalidad). En empatía **el consentimiento que decide es el del estudiante dueño de la conversación**, no el del evaluador |
+| **La encuesta es de un estudiante** | Una cuenta de personal con respuestas del estudio entraría en las agregaciones de la tesis como si fuera participante (misma razón por la que §8 excluye al personal de la asignación de cohorte) |
+| **Quien aplica la rúbrica es `admin` o `clinical_reviewer`, nunca un estudiante** | La rúbrica es una valoración **externa**: si un estudiante puntuara las respuestas que recibió, dejaría de serlo. La cola retirada imponía lo mismo de facto (`rater_id = current_user.id` bajo `require_admin`) |
+| **Coherencia instrumento/fase**: `sus`→`post`, `wellbeing_pre`→`pre`, `wellbeing_post`→`post` | Los dos CHECK de la tabla (`chk_survey_responses_instrument` y `chk_survey_responses_phase`) **no se hablan entre sí**, así que la BD admite la combinación. Y lo del SUS no es solo conceptual: `_sus_scores` promedia **todas** las filas `instrument='sus'` sin mirar la fase, así que un `sus/pre` metería dos puntuaciones de la misma persona en la media del criterio «SUS ≥ 70» — y el UNIQUE no lo impide, porque la fase es distinta |
+| **`empathy_rubric` se rechaza en el formato de encuestas** | Lo admite el CHECK de `survey_responses`, pero desde **D-06** la empatía se lee exclusivamente de `empathy_ratings`: esa fila iría a una tabla que nadie consulta. El mensaje remite al formato correcto |
+| **Rangos de `score`**: `sus` 0–100 · `wellbeing_*` **0–100 normalizado** · empatía entero 1–5 | `survey_responses.score` **no tiene ningún CHECK**, así que esta validación es la única puerta (el 1–5 de empatía sí lo respalda `chk_empathy_ratings_score`; validarlo aquí convierte un error de BD que abortaría el archivo entero en el rechazo de una sola fila). Lo de bienestar es una **convención adoptada en la fase 5 y dicha en la pantalla**: no hay instrumento de bienestar documentado en ninguna parte del repositorio, y 0–100 cubre normalizada cualquier escala candidata (WEMWBS 14–70, WHO-5 0–100, GHQ-12 0–36); el tamaño del efecto se calcula sobre **diferencias emparejadas**, así que la escala concreta no cambia el resultado mientras el pre y el post usen la misma. Vive en un único diccionario, `_SCORE_RANGES`: si el PO fija otra escala, ese es el sitio que cambia |
+| **`administered_at` solo admite `AAAA-MM-DD` o ISO completo** | `14/09/2026` se rechaza a propósito: es ambiguo con `09/14/2026`, y leerlo mal no da error, da un dato falso. Sin zona horaria se ancla a la medianoche de `America/Bogota`, como el resto del panel (§12.4). Una fecha futura también se rechaza |
+| **`criteria` solo admite las cinco claves de la rúbrica** | `empathic_tone`, `emotional_validation`, `no_hallucinations`, `constructive_suggestion`, `no_clinical_diagnosis` — idénticas a las de la cola retirada en la fase 2a, para que las valoraciones viejas y las nuevas se lean juntas. Admitir claves libres devolvería al defecto que motivó esta fase: criterios guardados que nadie puede leer después porque cada evaluador los nombró a su manera. La columna puede ir vacía |
+| **Duplicados dentro del propio archivo** | La clave la ocupa solo la fila que se va a **escribir**: si una fila anterior se rechazó por otro motivo, la corregida que venga después **no** es duplicado de nada. Lo contrario obligaría a borrar el intento fallido antes de reimportar |
+
+### 8.bis.4 Qué NO hace
+
+- **No crea cuentas.** Un correo sin cuenta en Mabel se rechaza; no se da de alta a nadie.
+- **No cambia consentimientos.** Los lee para decidir elegibilidad, y nada más.
+- **No asigna cohortes.** No hace falta para ver los datos —desde 2026-09-14 la pestaña «Estudio» no exige cohorte—, pero si quieres comparar grupos, se asignan en §8.
+- **No recalcula nada retroactivamente.** Métricas se calcula al consultar: no hay materializaciones que refrescar ni trabajos que lanzar después de importar.
+- **No expone `messages.content`** (D-03). El informe enseña la fila del CSV que subió la propia persona, nunca el mensaje valorado; la consulta de mensajes solo trae `role` y el `user_id` del dueño de la conversación. El `message_id` viene en la hoja que se le entrega al evaluador: **no se saca de ninguna pantalla del panel**.
+- **No reconstruye la cola de valoración de empatía.** Sigue sin existir (§7); lo que hay es la vía de entrada por archivo.
+- **La previsualización no deja rastro.** Solo la confirmación escribe en `audit_logs`.
+
+### 8.bis.5 Bitácora
+
+Al confirmar se escribe una fila con `action="study_import"`, `target_type="study_import"`, `target_id=NULL` y `details={filename, kind, total_rows, created, updated, rejected}`, en la misma transacción que las escrituras (D-12): la acción y su registro viven y mueren juntos. El nombre del archivo lo elige quien sube, así que no entra crudo en `details`: se recorta al nombre base (sin rutas) y a 160 caracteres.
+
+`study_import` está en `ALLOWED_ACTIONS` del backend y también en `ACTION_LABELS` («Importó datos del estudio»), `ACTION_CHIP_STYLES` (chip `--info-50`/`--info-600`) y el `<option>` del `<optgroup>` «Admin» de `frontend/src/pages/admin/AuditLogs.tsx`. Esos tres mapas están escritos a mano, así que una acción nueva en el backend no aparece sola: se pintaría con el identificador crudo en inglés —el `ACTION_LABELS[action] ?? action` evita que rompa— y no se podría filtrar por ella desde el desplegable. Quien añada una acción al backend tiene que tocar los tres.
+
+### 8.bis.6 Límites y errores
+
+| Tope / caso | Valor | Respuesta |
+|---|---|---|
+| Tamaño del archivo | 1 MiB (`MAX_UPLOAD_BYTES`) | `413` |
+| Filas de datos | 2 000 (`MAX_DATA_ROWS`) | `422` |
+| Archivo vacío, solo cabecera, no-texto (un `.xlsx` renombrado) o con la cabecera del otro formato | — | `422`, **un solo** mensaje que dice qué archivo hace falta |
+| Otra importación escribió las mismas respuestas mientras se validaba | — | `409`; no se guardó nada, basta con volver a previsualizar y confirmar |
+| No es administrador | — | `403` |
+
+Los topes existen para que un archivo equivocado (un volcado, un `.xlsx` renombrado) falle rápido y con un mensaje claro en vez de consumir memoria construyendo un informe inmenso. El estudio son 30 participantes.
 
 ---
 
@@ -507,16 +675,25 @@ Llaves conocidas (`system_config` table):
 - `sos_severity_threshold` (int, default 4)
 - `guardrails_enabled` (bool)
 
+### 9.1 Apagar la detección de riesgo (D-29, 2026-09-14)
+
+El texto anterior decía que «si se desactiva, las respuestas no serán filtradas». Es **falso por omisión**: en `guardrails_service.py` tanto `pre_filter` como `post_filter` devuelven `{"risk_detected": False}` **antes de analizar nada**, así que al apagarlo muere también la detección sobre lo que escribe el estudiante y —lo más grave— **no se crea ningún `safety_event`**. El periodo apagado queda como un hueco sin rastro en la base: un estudiante en crisis no generaría ni intervención ni registro.
+
+Dos capas nuevas, ambas solo en el sentido peligroso (encender es volver al estado seguro y no debe estorbar):
+
+- **`DisableGuardrailsModal`** — confirmación explícita que nombra las dos consecuencias («Nadie se entera» / «No queda ningún registro»). El foco arranca en «Mantener la detección activa»: la opción segura es el default, no la destructiva. Cuando el **bloqueo de estudio** está activo, este modal **absorbe** la confirmación de override (bloque extra + cabecera en el `PATCH`) en vez de encadenarse con `OverrideConfirmModal`: son dos preguntas sobre la misma acción, y encadenarlas entrena al admin a aceptar sin leer.
+- **Aviso persistente** — mientras el servidor tenga la detección apagada, encabeza la sección en cada visita, con **«Apagada desde:»** leído de `system_config.guardrails_enabled.updated_at`. Se apoya en el estado del servidor y no en el borrador local, para no gritar por un cambio sin aplicar, y vive **fuera** del bloqueo de estudio: su botón de reactivación sigue siendo pulsable con el bloqueo puesto, porque quedar encerrado en el estado inseguro sería lo peor de los dos mundos.
+
 ---
 
-## 10. Sección: Logs (auditoría)
+## 10. Sección: Logs (auditoría) — en pantalla, «Bitácora»
 
 **Ruta:** `/admin/logs`
 **Endpoints:**
 - `GET /api/v1/admin/logs` (paginado, filtros: `actor_id`, `actor_role`, `action`, `from`, `to`)
 - `GET /api/v1/admin/logs/export.csv`
 
-**Servicio:** `app/services/admin/audit_logs_service.py`
+**Código:** `backend/app/routers/admin/audit_logs_router.py` + `backend/app/repositories/audit_log_repository.py`. Es el único módulo del panel **sin capa de servicio**: el router lleva sus propios helpers (`_mask_email`, `_sha16`, `_resolve_actor_filter`) en lugar de delegarlos. No hay un servicio de bitácora bajo services/admin/ — esta ficha citó uno hasta el 2026-09-14 y ese archivo nunca existió.
 **Fuente:** tabla `audit_logs` (INMUTABLE, append-only).
 
 ### 10.1 Schema (post-Evolución 007, 2026-05-22)
@@ -526,7 +703,8 @@ CREATE TABLE audit_logs (
   id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   actor_id     UUID REFERENCES users(id) ON DELETE SET NULL,
   actor_role   TEXT NOT NULL DEFAULT 'admin'
-               CHECK (actor_role IN ('admin', 'student', 'system')),
+               -- +'clinical_reviewer' desde la migración 014 (D-29)
+               CHECK (actor_role IN ('admin', 'student', 'system', 'clinical_reviewer')),
   action       TEXT NOT NULL,
   target_type  TEXT,
   target_id    UUID,
@@ -549,7 +727,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | Acción | Cuándo se registra | `details` típico |
 |---|---|---|
 | `login` | Admin inicia sesión exitosamente | `{role, remember_me}` |
-| `view_user` | Admin abre `/admin/users/:id` | — |
+| `view_user` | Admin abre la ficha de un usuario (panel lateral de `/admin/users`) | — |
 | `disable_user` | Admin deshabilita una cuenta | `{reason}` |
 | `enable_user` | Admin reactiva una cuenta | `{previous_reason}` |
 | `update_cohort` | Admin asigna/limpia cohorte | `{from, to}` |
@@ -557,10 +735,12 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `review_report` | Admin cambia estado de un reporte | `{status, notes, previous_status}` |
 | `review_safety_event` | Admin triagea un safety event | `{status, notes}` |
 | `export_data` | Admin descarga un CSV | `{resource, filters, rows}` |
-| `empathy_rate` | Admin califica un mensaje en la cola | `{score, criteria}` |
-| `empathy_rate_updated` | Admin actualiza una calificación previa (Evo 009) | `{score_before, score_after, criteria}` |
+| ~~`empathy_rate`~~ / ~~`empathy_rate_updated`~~ | **Retiradas** con el módulo de Calificación empatía (§7, 2026-09-13). Ya no se emiten ni están en `ALLOWED_ACTIONS`. Las filas históricas siguen visibles en la tabla de Logs con la acción en crudo. | — |
 | `delete_user` | Admin elimina permanentemente una cuenta deshabilitada (multi-select bulk o `/admin/users/{id}` action) | `{email_masked, reason}` |
 | `update_system_config` | Variante de `change_config` para la tabla `system_config` específicamente | `{key, before, after}` |
+| `grant_clinical_reviewer` | Admin concede el rol de revisión clínica (`PATCH /admin/users/{id}/role`) | `{reason, previous_role}` |
+| `revoke_clinical_reviewer` | Admin retira el rol y la cuenta vuelve a `student` | `{reason, previous_role}` |
+| `study_import` | Admin **confirma** una importación de los instrumentos del estudio (`dry_run=false`, §8.bis). La previsualización no se registra: no toca nada | `{filename, kind, total_rows, created, updated, rejected}` |
 
 #### Acciones de **estudiante** (originadas por el propio usuario)
 
@@ -580,6 +760,15 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `user_messages_hard_delete` | Estudiante elimina TODAS sus conversaciones (preserva cuenta) desde Settings | `{sessions_deleted, messages_deleted}` |
 | `session_rated` | Estudiante califica una sesión cerrada con HeartRating (upsert en `session_ratings`, Evo 011) | `{session_id, rating}` |
 
+#### Acciones del **revisor clínico** (D-29, mig 014)
+
+| Acción | Cuándo se registra | `details` típico |
+|---|---|---|
+| `view_student_identity` | El revisor abre la cola de eventos y la respuesta revela al menos una identidad. **Una fila por consulta**, no por evento. No se registra si no se reveló ninguna | `{event_ids, student_ids, count, filters}` |
+| `review_safety_event` | El revisor triagea un evento — misma acción que el admin, distinguida por `actor_role` | `{status, notes}` |
+| `view_user` | El revisor abre la ficha del estudiante desde un evento | — |
+| `user_login` | El revisor inicia sesión. Se queda en `user_login` y no en `login` a propósito: para el filtro heredado `action=login` significa «sesión de administrador», y mezclarlas ampliaría en silencio lo que ese filtro responde. **El rol, no la acción, es el discriminador** | `{role, remember_me}` |
+
 #### Eventos de **sistema** (sin actor humano identificable)
 
 | Acción | Cuándo se registra | `details` típico |
@@ -590,9 +779,9 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 
 | Filtro | Tipo | Notas |
 |---|---|---|
-| **Actor (email o ID)** | input texto | Busca por `actor_id` exacto (UUID) o email (próxima iteración). |
-| **Rol** | select | `Todos / Admin / Estudiante / Sistema`. Mapea a `actor_role`. |
-| **Acción** | select agrupado | Tres `<optgroup>`: Admin / Estudiante / Sistema, con etiquetas legibles. |
+| **Actor (correo o ID)** | input texto | **Desde el 2026-09-14 busca de verdad por correo** (fase 4). Un texto que parsee como UUID filtra por ese id exacto; cualquier otra cosa se resuelve contra `users.email` por `ILIKE '%texto%'`, así que un fragmento vale. Antes el parámetro estaba tipado `uuid.UUID` en el backend mientras el campo se anunciaba como «admin@umb o uuid»: **teclear una letra devolvía 422**, y ese 422 (con `detail` como array de objetos) llegaba a un nodo de texto de React y dejaba el panel entero en blanco. Una búsqueda sin coincidencias devuelve **cero** filas, no la bitácora entera. El campo se retrasa 350 ms antes de consultar — es el único de texto libre, y sin eso escribía una consulta por pulsación. |
+| **Rol** | select | `Todos / Admin / Estudiante / Revisión clínica / Sistema`. Mapea a `actor_role`. `clinical_reviewer` **tuvo que añadirse también al `Literal` del backend** (D-29): mientras no estuvo, el filtro devolvía 422 justo en la consulta que responde «quién consultó la identidad de qué estudiante». |
+| **Acción** | select agrupado | `<optgroup>` por origen: Admin / Estudiante / Revisión clínica / Sistema, con etiquetas legibles («Consultó identidad de estudiante», «Concedió rol de revisión clínica»…). El chip de `view_student_identity` es el único en rojo sólido (`danger-600`). **Las opciones están escritas a mano en el JSX**, no derivadas de `ALLOWED_ACTIONS`: una acción nueva en el backend no aparece aquí sola. Es lo que le pasa hoy a `study_import` — ver el defecto conocido en §8.bis. |
 | **Desde / Hasta** | date range | Acotación temporal (TIMESTAMPTZ). |
 
 Botón **Exportar CSV** respeta los filtros activos (los IDs se anonimizan con SHA-256[:16] per D-08).
@@ -626,7 +815,6 @@ Click en la fila expande detalle completo (JSON pretty + grilla con Log ID, Acto
 | review_safety_event | huella + `target_id=event.id` | `safety_events` |
 | change_config | huella con `details.{before, after}` | `system_config.value` |
 | export_data | huella + filtros aplicados | — (CSV se genera on-the-fly) |
-| empathy_rate | huella + `target_id=rating.id` | `empathy_ratings` |
 
 **Lo que NO entra en `audit_logs`** (por diseño): mensajes a Mabel (tabla `messages`), inicio/fin de sesión de chat (`sessions`), check-ins completados (`sessions.checkin_payload`), activaciones de guardrail (`safety_events`), reportes creados por estudiantes (`message_reports`). Ya son sus propias tablas con estructura rica; loguearlos también en audit_logs duplicaría volumen sin valor añadido.
 
@@ -645,12 +833,13 @@ Click en la fila expande detalle completo (JSON pretty + grilla con Log ID, Acto
 | 2026-05-22 | Solo se loguean acciones de admin; faltan eventos del estudiante (register, login, delete, consent, password reset) y del sistema (login fallido) | Evolución 007: `admin_id` → `actor_id`, agregado `actor_role`, 7 acciones nuevas en `auth_service`, `account_service`, `consent_service` |
 | 2026-05-22 | Frontend `/admin/logs` mostraba "—" en actor + filtros rotos por mismatch admin_id↔actor_id | Rewrite de `AuditLogs.tsx`: columnas `actor_id/actor_role/actor_email_masked`, nuevo filtro Rol, optgroup por familia de acciones, chips con etiquetas legibles |
 | 2026-05-22 | `enable_user` aparecía sin label legible | Mapeo agregado en `ACTION_LABELS` (`Reactivar usuario`) |
+| 2026-09-14 | El filtro «Actor» prometía buscar por correo y el backend solo aceptaba UUID: una tecla → 422 → pantalla en blanco. Además disparaba una consulta por pulsación, y la exportación CSV entregaba en silencio solo 100 filas. | Fase 4: `actor_id` pasa a texto y `_resolve_actor_filter` lo traduce a `actor_ids: list[uuid.UUID] \| None` (lista vacía ≠ `None`); retraso de 350 ms con dependencias campo a campo (con el objeto `filters` entero, 9 teclas producían 10 consultas pese al retraso); `formatApiError` en el `catch`; `page_size` del export a 100 para que el bucle no rompa en la primera página — la bitácora pasó de 100 a **570** filas. |
 
 ### 10.8 Conclusión operativa (para Manual técnico)
 
 `/admin/logs` es la **bitácora primaria** del sistema. Soporta tres clases de actores (admin, estudiante, sistema) y cubre el lifecycle completo de una cuenta (registro → consent → login(s) → uso → posibles incidentes → eliminación) más todas las intervenciones administrativas (deshabilitación/reactivación, triaje de reportes, exports). Tres garantías de integridad lo hacen válido como evidencia: (a) append-only sin UPDATE/DELETE, (b) FK ON DELETE SET NULL preserva el log post-eliminación, (c) no contiene secretos (passwords, tokens, API keys). Cuando se requiera reconstruir un evento completo (qué hizo X usuario el día Y), `audit_logs` da el **cuándo y desde dónde**; las tablas naturales aportan el **qué quedó persistido** vía `target_id`.
 
-Limitación conocida: el filtro "Actor" hoy solo matchea por UUID exacto, no por email. Para una búsqueda por email se requeriría un JOIN backend o un endpoint de resolución. Aceptable para el piloto.
+El filtro «Actor» acepta desde el 2026-09-14 tanto el UUID exacto como un correo o fragmento de correo (resolución `ILIKE` contra `users.email` en `_resolve_actor_filter`, ver §10.3). Limitación restante: la resolución lee la tabla `users`, así que un actor **eliminado** —cuya fila ya no existe y cuyo `actor_id` quedó en NULL por la FK SET NULL— solo es localizable por acción o por rango de fechas, nunca por su correo.
 
 ---
 
@@ -665,6 +854,9 @@ Limitación conocida: el filtro "Actor" hoy solo matchea por UUID exacto, no por
 | `DonutChartWrapper` | Distribuciones categóricas | "Sin datos suficientes" cuando total=0. `Legend formatter` recupera `payload.name`. |
 | `MetricCard` | KPI numérico | `value="—"` cuando es null. Acepta `info` opcional para tooltip. |
 | `chartTheme.ts` | Tokens compartidos | `formatDateTick` parsea `YYYY-MM-DD` como local para evitar off-by-one timezone. |
+| `chartData.ts` | Guardas de «¿hay algo que dibujar?» | `hasPlottableValues(data, keys)` — hay al menos un valor numérico bajo esas claves. `hasNonZeroValues(data, keys)` (nuevo, fase 4) — además exige que alguno sea **distinto de cero**. |
+
+**`hasPlottableValues` vs `hasNonZeroValues`**: en las distribuciones (tramos de SUS, empatía 1-5) el backend devuelve **todos** los tramos, con cero donde no hay nada, para que el eje quede completo. `hasPlottableValues` da luz verde —el cero es perfectamente plottable— y se dibujaban barras de altura cero, que se leen como «se midió y salió cero» cuando lo cierto es «no se ha medido nada». En una **serie temporal** no se debe usar `hasNonZeroValues`: ahí un cero sí es un dato (ese día no hubo conversaciones). Hoy lo usan las dos distribuciones de la pestaña «Estudio» (`pages/admin/Metrics.tsx`).
 
 ### 11.1.bis `InfoHint` (`frontend/src/components/admin/InfoHint.tsx`)
 
@@ -687,9 +879,10 @@ Uso típico:
 
 ### 11.2 Severity utility (`frontend/src/utils/severity.ts`)
 
-Single source of truth para rúbrica 1-5: `SEVERITY_LABELS`, `SEVERITY_DESCRIPTIONS`, `severityShort()`, `severityLong()`. Usado en:
-- `/admin/reports` (filtro + badge)
-- `/admin/safety-events` (filtro + badge)
+Single source of truth para rúbrica 1-5: `SEVERITY_LABELS`, `SEVERITY_DESCRIPTIONS`, `severityShort()`, `severityLong()`. Desde la fase 4 (2026-09-14) la escala es **visible**, no solo un `title`: leyenda desplegable en la cola de crisis, opciones `1 — leve … 5 — crítica` en los dos filtros, y la palabra junto al número (`4 · Alta`) en la tabla del resumen. Usado en:
+- `/admin/reports` (filtro + badge + `InfoHint` que aclara que ahí la severidad **la elige el estudiante**)
+- `/admin/safety-events` (filtro + badge + leyenda `<details>` «Escala de severidad»)
+- `/admin` (columna Severidad de la tabla de conversaciones con eventos)
 - `/admin/config` (slider de threshold)
 - `ReportModal` (botones del estudiante al reportar)
 
@@ -846,13 +1039,15 @@ Validación post-fix: re-ejecutar el code-review skill sobre los archivos tocado
 | **D-03**: nunca exponer `messages.content` | Endpoints admin omiten `content`. Reportes solo muestran metadata + `details` libre del estudiante. |
 | **L2**: ocultar `message_id` en frontend | Donde se muestre payload, `REDACTED_KEYS = ['message_id']` lo enmascara. BD lo conserva 30 días para forensics, después un cron lo redacta del payload (`backend/scripts/redact_old_message_ids.py`, ver `docs/DATA_RETENTION_POLICY.md` §10). |
 | **D-08**: anonimizar IDs en CSV | Toda exportación CSV pasa por `sha256(value)[:16]` en columnas id-like. |
-| **D-14**: hard DELETE de usuarios | `safety_events.user_id` con `ON DELETE SET NULL` preserva eventos anónimos. |
+| **D-14**: hard DELETE de usuarios | `safety_events.user_id` con `ON DELETE SET NULL` preserva eventos anónimos. En la cola de eventos eso se muestra como `student.status = "deleted"`. |
+| **D-29**: identidad solo para el rol clínico | `student` y `email` llegan en `null` para el administrador técnico. Única excepción al enmascarado de correos; `email_masked` intacto. Cada lectura se audita como `view_student_identity`. |
 
 ### 12.2 Auditoría
 
 Acciones que generan entrada en `audit_logs` (ver § 10.2 para el catálogo completo y `details` esperado):
 
-- **Admin** (originadas en el panel): `login`, `view_user`, `disable_user`, `enable_user`, `update_cohort`, `change_config`/`update_system_config`, `review_report`, `review_safety_event`, `export_data`, `empathy_rate`.
+- **Admin** (originadas en el panel): `login`, `view_user`, `disable_user`, `enable_user`, `update_cohort`, `change_config`/`update_system_config`, `review_report`, `review_safety_event`, `export_data`, `grant_clinical_reviewer`, `revoke_clinical_reviewer`.
+- **Revisor clínico** (D-29): `view_student_identity`, además de `review_safety_event`, `view_user` y `user_login` firmadas con su propio `actor_role`.
 - **Estudiante** (originadas por el propio usuario): `user_register`, `user_login`, `user_delete`, `consent_granted`, `consent_revoked`, `password_reset_requested`, `password_reset_completed`.
 - **Sistema** (sin actor humano): `user_login_failed`.
 
@@ -864,7 +1059,6 @@ Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, 
 
 - Mabel IA es la única identidad expuesta al usuario.
 - Nunca exponer `Google` / `Gemini` en logs visibles, payloads, o UI. El `meta.model` de `messages` guarda `settings.GEMINI_MODEL` (nombre técnico del modelo, no proveedor).
-- Excepción: `gemini_cost_estimate_usd` está en el dominio interno técnico/admin — visible en `/admin/metrics` pero etiquetado como "Costo LLM" (no "Costo Gemini") en UI.
 
 ### 12.4 Timezone
 
@@ -905,9 +1099,7 @@ El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorati
 | `dashboard.safety_events_by_type_30d` | `_safety_events_by_type` | **No** (safety triage) |
 | `dashboard.guardrails_activations_14d` | `_guardrails_per_day` | **No** (safety triage) |
 | `dashboard.last_5_safety_events` | inline | **No** (safety triage) |
-| Empathy queue (cola) | `AdminEmpathyService.get_queue` | Sí |
-| Empathy lista calificadas | `AdminEmpathyService.list_rated` | Sí |
-| Empathy stats agregadas | `AdminEmpathyService.get_stats` → repo.stats | Sí |
+| Empathy stats agregadas (pestaña Estudio) | `EmpathyRatingRepository.stats` | Sí |
 | `audit_logs` admin filter | `AuditLogsService.list` | **No** (legal — siempre todos) |
 | `safety_events` admin filter | `AdminSafetyEventsService.list` | **No** (legal — siempre todos) |
 | `message_reports` admin filter | `AdminReportsService.list` | **No** (legal — siempre todos) |

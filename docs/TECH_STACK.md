@@ -58,7 +58,7 @@ Capas (`backend/app/`)
 
 | Capa | Carpeta | Responsabilidad |
 |---|---|---|
-| routers | `routers/` (+ `routers/admin/`) | Endpoints FastAPI. 19 routers registrados en `main.py` (12 estudiante/sistema + 7 admin: users, reports, safety-events, metrics, config, audit-logs, empathy-ratings). |
+| routers | `routers/` (+ `routers/admin/`) | Endpoints FastAPI. 18 routers registrados en `main.py` (12 estudiante/sistema + 6 admin: users, reports, safety-events, metrics, config, audit-logs). El router `empathy-ratings` se retiró el 2026-09-13. |
 | services | `services/` | Lógica de negocio (`chat_service`, `auth_service`, `guardrails_service`, `consent_service`, `admin/*`). |
 | services/llm | `services/llm/` | `provider.py` (Protocol), `openai_adapter.py`, `gemini_adapter.py`, `prompts.py`, `__init__.py` (factory `get_llm_provider`). |
 | repositories | `repositories/` | Data access (uno por tabla activa). |
@@ -89,7 +89,7 @@ Versiones reales según `frontend/package.json` (al 2026-05-24):
 | eslint | `^9.39.1` | Linter (flat config). |
 | prettier | `^3.8.1` | Formatter. |
 
-Páginas (`frontend/src/pages/`) — **17 archivos student** (`Landing`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Consent`, `ConsentRejected`, `ConsentRequired`, `Onboarding`, `Home`, `CheckIn`, `Chat`, `Voice`, `SessionDetail`, `SessionEnd`, `Settings`, `AccessDenied`) + subdirectorio `admin/` con **9 páginas** (`Dashboard`, `Users`, `UserDetail`, `Reports`, `SafetyEvents`, `Metrics`, `Config`, `AuditLogs`, `EmpathyRatings`).
+Páginas (`frontend/src/pages/`) — **17 archivos student** (`Landing`, `Login`, `Register`, `ForgotPassword`, `ResetPassword`, `Consent`, `ConsentRejected`, `ConsentRequired`, `Onboarding`, `Home`, `CheckIn`, `Chat`, `Voice`, `SessionDetail`, `SessionEnd`, `Settings`, `AccessDenied`) + subdirectorio `admin/` con **7 páginas** (`Dashboard`, `Users`, `Reports`, `SafetyEvents`, `Metrics`, `Config`, `AuditLogs`). `EmpathyRatings` y `UserDetail` se retiraron el 2026-09-13 — ver `docs/ADMIN_PANEL.md` §7 y §8.3 (la ficha del usuario vive ahora en el panel lateral de `/admin/users`).
 
 Hooks personalizados (`frontend/src/hooks/`) — **7 hooks**: `useSpeechRecognition` (Web Speech API, ASR en navegador, `es-CO`), `useElapsedSeconds` (contador con gracia 600ms para Strict Mode + SSE blip), `useKeyboardShortcuts` (cmd-k, etc.), `useLlmPrewarm` (poll `/api/v1/llm/health` con Page Visibility guard), `useSubtitles` (highlight word-by-word proporcional), `useTts` (auto-play + mute global vía localStorage).
 

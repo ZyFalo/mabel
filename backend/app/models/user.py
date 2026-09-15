@@ -11,7 +11,16 @@ from app.models.base import Base
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
-        CheckConstraint("role IN ('student', 'admin')", name="chk_users_role"),
+        # 'clinical_reviewer' (mig 014) es personal de bienestar de la UMB:
+        # ve la identidad del estudiante detrás de un evento de seguridad
+        # para poder contactarlo o derivarlo, cosa que el admin técnico NO
+        # puede hacer por decisión del PO (2026-09-13). Es un rol aparte y
+        # no un flag sobre 'admin' precisamente para que el privilegio de
+        # ver identidades no venga de regalo con el acceso operativo.
+        CheckConstraint(
+            "role IN ('student', 'admin', 'clinical_reviewer')",
+            name="chk_users_role",
+        ),
         CheckConstraint(
             "disabled_at IS NULL OR disabled_reason IS NOT NULL",
             name="chk_users_disabled_reason",

@@ -55,7 +55,6 @@ function stripMarkdown(text: string): string {
 }
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useElapsedSeconds from '../hooks/useElapsedSeconds'
-import { streamingStatusText } from '../utils/streamingStatus'
 import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
 import ReactiveRings from '../components/voice/ReactiveRings'
 

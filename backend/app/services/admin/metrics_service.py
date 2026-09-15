@@ -49,12 +49,6 @@ from app.services.consent_eligibility import get_research_eligible_user_ids
 BOGOTA_TZ = ZoneInfo("America/Bogota")
 BOGOTA_TZ_NAME = "America/Bogota"
 
-# Gemini 2.5 Flash pricing snapshot (USD per 1M tokens).
-# Source: Google AI pricing page (as of 2026 — verified for gemini-2.5-flash).
-# Update here if the model or rate card changes.
-GEMINI_PRICE_INPUT_PER_M_USD = 0.075
-GEMINI_PRICE_OUTPUT_PER_M_USD = 0.30
-
 
 def _hash16(value: object) -> str:
     """Anonymize an id-like value via SHA-256 truncated to 16 hex chars (D-08)."""
@@ -1035,8 +1029,6 @@ class AdminMetricsService:
         tokens_stmt = _apply_msg_cohort(tokens_stmt)
         tokens_result = await self.db.execute(tokens_stmt)
         tokens_per_day = []
-        total_prompt = 0
-        total_completion = 0
         for d, p, c in tokens_result.all():
             tokens_per_day.append(
                 {
@@ -1045,19 +1037,11 @@ class AdminMetricsService:
                     "completion_tokens": int(c),
                 }
             )
-            total_prompt += int(p)
-            total_completion += int(c)
-
-        # Gemini cost estimation (Task 30)
-        cost_in = total_prompt * GEMINI_PRICE_INPUT_PER_M_USD / 1_000_000.0
-        cost_out = total_completion * GEMINI_PRICE_OUTPUT_PER_M_USD / 1_000_000.0
-        gemini_cost_estimate_usd = round(cost_in + cost_out, 4)
 
         return {
             "latency_percentiles_per_day": latency_percentiles_per_day,
             "pct_turns_under_20s": round(pct_turns_under_20s, 2),
             "tokens_per_day": tokens_per_day,
-            "gemini_cost_estimate_usd": gemini_cost_estimate_usd,
         }
 
     # -----------------------------------------------------------------------
@@ -1101,7 +1085,25 @@ class AdminMetricsService:
         type_result = await self.db.execute(type_stmt)
         guardrails_type_distribution = [{"event_type": t, "count": int(c)} for t, c in type_result.all()]
 
-        # Infraction rate (events / messages) — last 30 days, regardless of window.
+        # Infraction rate — risk_detected events / assistant turns, within the
+        # SAME from/to window as the rest of the tab.
+        #
+        # UNIDAD: se devuelve en PUNTOS PORCENTUALES (0-100), no como fracción.
+        # Se corrige aquí y no en el frontend porque los demás campos de este
+        # mismo payload (`top_keywords[].percentage`) y de las otras pestañas
+        # (`pct_turns_under_20s`) ya son 0-100: dejar este solo en fracción es
+        # lo que produjo el bug de x100 (la tarjeta mostraba "0,14 %" cuando lo
+        # real era 13,64 %) y lo que engañaría a cualquier consumidor futuro del
+        # JSON — el análisis de la tesis, sin ir más lejos. La clave conserva el
+        # nombre `infraction_rate` por compatibilidad del contrato; la unidad
+        # vive en este comentario y en docs/ADMIN_PANEL.md §6.5.
+        #
+        # FILTROS: el numerador se restringe a `event_type='risk_detected'` y el
+        # denominador a `role='assistant'` para que la cifra coincida con lo que
+        # promete el texto de ayuda de la tarjeta. Sin el filtro de tipo, cada
+        # `redirect_shown` —que acompaña estructuralmente a su `risk_detected`—
+        # contaba como una infracción más e inflaba la tasa.
+        #
         # RESEARCH SURFACE — used in the thesis "guardrail effectiveness"
         # section, so we restrict both numerator and denominator to
         # research-eligible users. The per_day / type_distribution above
@@ -1115,7 +1117,7 @@ class AdminMetricsService:
         # which would silently drop those rows and under-report the rate.
         # We use `IN(eligible_ids) OR user_id IS NULL` so anonymized /
         # system events still count toward "how many infractions did the
-        # guardrail catch this month" — semantically correct since the
+        # guardrail catch in this window" — semantically correct since the
         # numerator measures the guardrail's behavior, not the user's
         # opt-in (and the message that triggered it was processed
         # regardless of consent scope).
@@ -1125,28 +1127,40 @@ class AdminMetricsService:
         )
         eligible_msg_session_filter = await self.research_user_id_filter(SessionModel.user_id)
 
-        thirty_days_ago = _utc_now() - timedelta(days=30)
-        events_30d_stmt = (
+        risk_events_stmt = (
             select(func.count())
             .select_from(SafetyEvent)
-            .where(SafetyEvent.created_at >= thirty_days_ago, eligible_safety_filter)
+            .where(
+                SafetyEvent.created_at >= from_dt,
+                SafetyEvent.created_at <= to_dt,
+                SafetyEvent.event_type == "risk_detected",
+                eligible_safety_filter,
+            )
         )
         if cohort is not None:
-            events_30d_stmt = events_30d_stmt.join(User, SafetyEvent.user_id == User.id).where(User.cohort == cohort)
-        messages_30d_stmt = (
+            risk_events_stmt = risk_events_stmt.join(User, SafetyEvent.user_id == User.id).where(User.cohort == cohort)
+        assistant_turns_stmt = (
             select(func.count())
             .select_from(Message)
             .join(SessionModel, Message.session_id == SessionModel.id)
-            .where(Message.created_at >= thirty_days_ago, eligible_msg_session_filter)
+            .where(
+                Message.created_at >= from_dt,
+                Message.created_at <= to_dt,
+                Message.role == "assistant",
+                eligible_msg_session_filter,
+            )
         )
         if cohort is not None:
-            messages_30d_stmt = (
-                messages_30d_stmt.join(User, SessionModel.user_id == User.id)
-                .where(User.cohort == cohort)
+            assistant_turns_stmt = assistant_turns_stmt.join(User, SessionModel.user_id == User.id).where(
+                User.cohort == cohort
             )
-        events_30d = int((await self.db.execute(events_30d_stmt)).scalar_one())
-        messages_30d = int((await self.db.execute(messages_30d_stmt)).scalar_one())
-        infraction_rate = (events_30d / messages_30d) if messages_30d > 0 else 0.0
+        risk_events = int((await self.db.execute(risk_events_stmt)).scalar_one())
+        assistant_turns = int((await self.db.execute(assistant_turns_stmt)).scalar_one())
+        # Sin turnos que medir la tasa no es 0 %: es desconocida. Devolver 0.0
+        # pintaba «0,00 %» con punto verde —«los guardrails casi no se activan»—
+        # cuando en realidad no hubo ni una respuesta en el rango. El frontend
+        # ya tiene la rama `== null ? '—'`; esto es lo que la hace alcanzable.
+        infraction_rate = (risk_events / assistant_turns * 100.0) if assistant_turns > 0 else None
 
         # Top keywords (anonymized) — extract from safety_events.payload->>'keywords' (array).
         # RESEARCH SURFACE — feeds thesis "what triggers safety filters"
@@ -1187,7 +1201,10 @@ class AdminMetricsService:
         return {
             "safety_events_per_day": safety_events_per_day,
             "guardrails_type_distribution": guardrails_type_distribution,
-            "infraction_rate": round(infraction_rate, 6),
+            # 2 decimales: misma resolución que `top_keywords[].percentage`
+            # y que el `toFixed(2)` de la tarjeta en Metrics.tsx. `None` cuando
+            # no hubo turnos: la tarjeta lo pinta como «—».
+            "infraction_rate": None if infraction_rate is None else round(infraction_rate, 2),
             "top_keywords": top_keywords,
         }
 

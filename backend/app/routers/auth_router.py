@@ -88,31 +88,28 @@ async def login(
 
     # D-09 + Evolucion 007: audit successful logins.
     # `login` (admin role) is preserved verbatim for admin sessions to keep
-    # the legacy admin panel filter `action=login` working; for students we
-    # use the explicit `user_login` action and `actor_role='student'` so the
-    # /admin/logs panel can scope by role.
-    if response.user.role == "admin":
-        await audit_log_action(
-            db,
-            actor_id=response.user.id,
-            actor_role="admin",
-            action="login",
-            target_type="user",
-            target_id=response.user.id,
-            details={"role": response.user.role, "remember_me": body.remember_me},
-            ip=ip,
-        )
-    else:
-        await audit_log_action(
-            db,
-            actor_id=response.user.id,
-            actor_role="student",
-            action="user_login",
-            target_type="user",
-            target_id=response.user.id,
-            details={"role": response.user.role, "remember_me": body.remember_me},
-            ip=ip,
-        )
+    # the legacy admin panel filter `action=login` working; every other role
+    # uses the explicit `user_login` action, and `actor_role` carries who it
+    # actually was so the /admin/logs panel can scope by role.
+    #
+    # Migration 014: the clinical reviewer used to fall through to the
+    # student branch and sign its session `actor_role='student'` — in the
+    # very ledger that exists to watch whoever looks up student identities.
+    # It is staff, so it signs as `clinical_reviewer`. It stays on
+    # `user_login` rather than `login` on purpose: `action=login` means
+    # "administrator session" to the legacy filter, and mixing reviewer
+    # sessions into it would silently widen what that filter answers. The
+    # role, not the action, is the discriminator of the current scheme.
+    await audit_log_action(
+        db,
+        actor_id=response.user.id,
+        actor_role=response.user.role,
+        action="login" if response.user.role == "admin" else "user_login",
+        target_type="user",
+        target_id=response.user.id,
+        details={"role": response.user.role, "remember_me": body.remember_me},
+        ip=ip,
+    )
     await db.commit()
 
     return response
@@ -133,6 +130,12 @@ async def forgot_password(
     response, real_user_id = await service.forgot_password(request.email)
     ip = http_request.client.host if http_request.client else None
     if real_user_id is not None:
+        # KNOWN GAP (mig 014): `actor_role` is hardcoded because the service
+        # returns only the id — deliberately, "without an extra lookup". A
+        # student account promoted to `clinical_reviewer` therefore files its
+        # password-reset rows as a student. Fixing it honestly means having
+        # `AuthService.forgot_password` / `reset_password` return the role
+        # alongside the id (auth_service.py), not a second SELECT here.
         await audit_log_action(
             db,
             actor_id=real_user_id,
@@ -172,6 +175,7 @@ async def reset_password(
             )
         raise
 
+    # Same `actor_role` gap as /forgot-password above — see the note there.
     await audit_log_action(
         db,
         actor_id=user_id,

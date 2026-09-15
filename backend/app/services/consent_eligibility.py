@@ -4,17 +4,17 @@ Per the Consentimiento Informado v1.0 (Ley 1581/2012), users opt into one
 of two scopes when accepting consent:
 
 - ``solo_uso``: their data only powers the system they're using; it does
-  NOT enter aggregated analytics, dashboards, the empathy-rating queue,
-  or CSV exports tied to the research/thesis.
+  NOT enter aggregated analytics, dashboards, the empathy-rating
+  aggregates, or CSV exports tied to the research/thesis.
 - ``uso_mejora_anon``: in addition to operating the system, their
   *anonymized* data may be used to improve the service and inform the
   research (Fase 8.1).
 
 Until this helper landed, the scope choice was decorative — every admin
-metric and every empathy-rating queue pulled from the full user table
-regardless of scope, which means a user who explicitly chose
+metric and every empathy-rating aggregate pulled from the full user
+table regardless of scope, which means a user who explicitly chose
 ``solo_uso`` still saw their check-ins flow into ``metrics_wellbeing``,
-their messages flow into the empathy queue, etc. That breaks the
+their ratings flow into the empathy distribution, etc. That breaks the
 purpose-limitation principle of Ley 1581/2012.
 
 This module is the single source of truth for "who is research-eligible".
@@ -29,7 +29,9 @@ Filtered (research / thesis / dashboard aggregations):
 - ``AdminMetricsService.export_csv`` (all tabs)
 - ``AdminMetricsService.dashboard_kpis`` (sus_avg, sessions_per_day_30d,
   mood_distribution_30d, latency_per_day_30d)
-- ``AdminEmpathyService.get_queue / list_rated``
+- ``EmpathyRatingRepository.stats`` (distribución de empatía de la
+  pestaña «Estudio»; la cola de calificación que también usaba este
+  filtro se retiró del panel admin en 2026-09-13)
 
 NOT filtered (operational / legal safety surfaces that must include
 everyone regardless of consent scope):
@@ -129,21 +131,29 @@ async def get_research_eligible_user_ids(db: AsyncSession) -> list[uuid.UUID]:
     )
 
     # Defensive role guard: even if a row in `consents` accidentally
-    # belongs to an admin (e.g. a historic registration when an admin
-    # went through the normal student flow, or a future SQL edit), we
-    # exclude them from research datasets. Admins are NEVER part of the
-    # study cohort by definition — they're operators of the system, not
-    # participants. Without this JOIN+filter, an admin who at some point
-    # had a non-revoked `uso_mejora_anon` row would leak into thesis
-    # aggregations. Belt-and-suspenders on top of the operational rule
-    # that admins shouldn't have consent rows in the first place.
+    # belongs to staff (e.g. a historic registration through the normal
+    # student flow, or a future SQL edit), we keep them out of research
+    # datasets. Operators of the system are NEVER part of the study
+    # cohort by definition. Belt-and-suspenders on top of the operational
+    # rule that staff shouldn't have consent rows in the first place.
+    #
+    # Why an inclusion list (`role == "student"`) and not an exclusion
+    # one: this was `role != "admin"`, which was only correct while
+    # `admin` was the ONLY non-student role. Migration 014 broke that
+    # premise — a student account promoted to `clinical_reviewer` keeps
+    # its consent rows, is no longer `"admin"`, and would have sailed
+    # through the exclusion filter straight into the thesis aggregations
+    # as if it were a participant. Asserting what we actually require
+    # (the participant IS a student) cannot be outgrown the same way:
+    # every role created from here on is excluded by default, and
+    # admitting one becomes a deliberate edit instead of a forgotten one.
     stmt = (
         select(latest_consent_sq.c.user_id)
         .join(User, User.id == latest_consent_sq.c.user_id)
         .where(
             latest_consent_sq.c.rn == 1,
             latest_consent_sq.c.scope == RESEARCH_SCOPE,
-            User.role != "admin",
+            User.role == "student",
         )
     )
     result = await db.execute(stmt)

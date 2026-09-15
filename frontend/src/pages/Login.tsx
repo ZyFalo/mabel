@@ -2,8 +2,10 @@ import { FormEvent, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Mail, Lock, ArrowRight, ArrowLeft } from 'lucide-react'
 import apiClient from '../api/client'
+import { formatApiError } from '../utils/apiError'
 import { useAuthStore } from '../stores/authStore'
 import { useIsPWA } from '../hooks/useIsPWA'
+import { homeForRole } from '../constants/roles'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
 import { INSTITUTIONAL_EMAIL_PLACEHOLDER } from '../constants/auth'
@@ -19,22 +21,34 @@ export default function Login() {
   const [successToast, setSuccessToast] = useState('')
 
   useEffect(() => {
-    const state = location.state as { toast?: string } | null
-    if (state?.toast) {
-      setSuccessToast(state.toast)
-      // Avoid `window.history.replaceState({}, '')` — that wipes React
-      // Router's internal `{key, usr}` history entry. Use navigate(...)
-      // with replace+null state instead.
-      navigate(location.pathname + location.search, {
-        replace: true,
-        state: null,
-      })
-    }
+    const state = location.state as { toast?: string; email?: string } | null
+    if (!state?.toast && !state?.email) return
+
+    if (state.toast) setSuccessToast(state.toast)
+    // El correo recién registrado viaja por el mismo canal que el aviso
+    // de éxito. Sin prerrellenarlo, el autorrelleno del navegador metía
+    // aquí OTRA cuenta guardada y el primer intento fallaba: rojo de
+    // «credenciales inválidas» bajo el verde de «cuenta creada», sin
+    // pista de que el correo era el problema.
+    const prefill = state.email
+    if (prefill) setForm((f) => ({ ...f, email: prefill }))
+
+    // Avoid `window.history.replaceState({}, '')` — that wipes React
+    // Router's internal `{key, usr}` history entry. Use navigate(...)
+    // with replace+null state instead.
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: null,
+    })
   }, [location, navigate])
 
   async function handleSubmit(ev: FormEvent) {
     ev.preventDefault()
     setError('')
+    // El verde de «cuenta creada» se retira al intentar entrar: ya hizo
+    // su trabajo. Si el intento falla, la pantalla dice UNA cosa —lo que
+    // pasó ahora— y no dos que se contradicen.
+    setSuccessToast('')
     setLoading(true)
 
     try {
@@ -49,17 +63,36 @@ export default function Login() {
       const payload = isPWA ? { ...form, remember_me: true } : form
       const res = await apiClient.post('/auth/login', payload)
       login(res.data.access_token, res.data.user)
-      const target = res.data.user.role === 'admin' ? '/admin' : '/home'
-      navigate(target, { replace: true })
-    } catch (err: any) {
-      const detail = err.response?.data?.detail
+      // El aterrizaje sale del MISMO mapa que usa RoleGuard para
+      // redirigir (`ROLE_HOME`). Con el ternario anterior —admin a
+      // /admin, todo lo demás a /home— el revisor clínico caía en la
+      // zona de estudiante y el guardia lo rebotaba acto seguido: un
+      // parpadeo justo después de teclear la contraseña. Dos listas de
+      // roles en dos archivos acaban divergiendo; una sola, no.
+      navigate(homeForRole(res.data.user.role), { replace: true })
+    } catch (err: unknown) {
+      const response = (err as { response?: { status?: number; data?: { detail?: unknown } } })
+        ?.response
+      const detail = response?.data?.detail
       if (
-        err.response?.status === 403 &&
+        response?.status === 403 &&
         typeof detail === 'string' &&
         detail.startsWith('Cuenta deshabilitada')
-      )
+      ) {
         setError(detail)
-      else setError('Credenciales inválidas')
+      } else if (response?.status === 401) {
+        // Mensaje propio, no el `detail` del backend: allí viaja sin
+        // tildes («Credenciales invalidas») y no dice qué hacer. El
+        // enlace de recuperar contraseña está a la vista, justo encima.
+        setError('Correo o contraseña incorrectos. Revísalos e inténtalo de nuevo.')
+      } else {
+        // Resto de formas —incluido el 422, cuyo `detail` es un ARRAY de
+        // objetos que al meterse en un nodo de texto rompe el render de
+        // React— por el formateador.
+        setError(
+          formatApiError(err, 'No pudimos iniciar sesión. Inténtalo de nuevo en un momento.'),
+        )
+      }
     } finally {
       setLoading(false)
     }
@@ -162,6 +195,14 @@ export default function Login() {
               placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
               prefix={<Mail size={16} />}
               ariaLabel="Correo electrónico"
+              // Sin esta pista, el gestor del navegador rellena CUALQUIER
+              // cuenta que tenga guardada de este sitio. En el QA, una
+              // estudiante recién registrada llegó aquí y se encontró el
+              // correo de otra cuenta: pulsó sin mirar y leyó «credenciales
+              // inválidas» bajo el «cuenta creada» en verde. El prerrelleno
+              // por estado ya lo evita; esto se lo dice también al navegador,
+              // que es quien compite por rellenar el campo.
+              autoComplete="username"
             />
           </div>
           <div>
@@ -195,6 +236,7 @@ export default function Login() {
               placeholder="Tu contraseña"
               prefix={<Lock size={16} />}
               ariaLabel="Contraseña"
+              autoComplete="current-password"
             />
           </div>
 

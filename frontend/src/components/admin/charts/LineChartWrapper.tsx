@@ -9,6 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { hasPlottableValues } from './chartData'
 import {
   AXIS_TICK_STYLE,
   CHART_AXIS_STROKE,
@@ -27,7 +28,7 @@ export interface LineSpec {
 }
 
 interface LineChartWrapperProps {
-  data: Array<{ date: string; value?: number; [k: string]: unknown }>
+  data: Array<{ date: string; [k: string]: unknown }>
   lines: LineSpec[]
   yLabel?: string
   referenceLine?: number
@@ -48,7 +49,13 @@ export default function LineChartWrapper({
   xKey = 'date',
   formatY,
 }: LineChartWrapperProps) {
-  if (!data || data.length === 0) {
+  // Ojo: no basta con `data.length === 0`. Si las filas existen pero
+  // ninguna trae un valor numérico bajo las claves de `lines` (típico
+  // desalineamiento de nombres con el backend), Recharts pinta ejes y
+  // rejilla sin ninguna serie: el gráfico se lee como «sin actividad»
+  // cuando en realidad está roto. Ver `hasPlottableValues`.
+  const seriesKeys = lines.map((l) => l.key)
+  if (!hasPlottableValues(data, seriesKeys)) {
     return (
       <div
         style={{ height }}
