@@ -7,6 +7,7 @@ import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
 import PasswordRules from '../components/auth/PasswordRules'
 import { passwordMeetsRules } from '../utils/passwordRules'
+import Cargando from '../components/ui/Cargando'
 
 export default function ResetPassword() {
   const { token } = useParams<{ token: string }>()
@@ -70,16 +71,7 @@ export default function ResetPassword() {
           justifyContent: 'center',
         }}
       >
-        <div
-          className="animate-spin"
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: '50%',
-            border: '4px solid var(--ink-200)',
-            borderTopColor: 'var(--mabel-600)',
-          }}
-        />
+        <Cargando texto="Comprobando el enlace…" />
       </div>
     )
   }

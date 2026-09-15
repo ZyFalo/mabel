@@ -7,6 +7,7 @@ import { useAuthStore } from '../stores/authStore'
 import AuthShell from '../components/auth/AuthShell'
 import InfoHint from '../components/admin/InfoHint'
 import Scrollable from '../components/ui/Scrollable'
+import Cargando from '../components/ui/Cargando'
 
 interface ConsentVersion {
   id: string
@@ -266,16 +267,7 @@ export default function Consent() {
           justifyContent: 'center',
         }}
       >
-        <div
-          className="animate-spin"
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: '50%',
-            border: '4px solid var(--ink-200)',
-            borderTopColor: 'var(--mabel-600)',
-          }}
-        />
+        <Cargando texto="Cargando el consentimiento…" />
       </div>
     )
   }

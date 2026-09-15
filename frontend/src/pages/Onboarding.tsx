@@ -6,6 +6,7 @@ import InfoHint from '../components/admin/InfoHint'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 import AuthShell from '../components/auth/AuthShell'
+import Cargando from '../components/ui/Cargando'
 // NOTE: imports retirados del UI activo pero conservados como referencia
 // para cuando reactivemos `contrast`, `font_size`, `tts_voice` selector
 // y `preferred_chat_mode` (avatar): Type, MonitorSmartphone, Bot,
@@ -95,7 +96,7 @@ export default function Onboarding() {
   if (prefsLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+        <Cargando texto="Cargando tus preferencias…" />
       </div>
     )
   }
