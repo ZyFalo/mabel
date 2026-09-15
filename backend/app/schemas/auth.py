@@ -7,6 +7,25 @@ from pydantic import BaseModel, field_validator
 from app.core.config import settings
 
 
+def validar_nombre_visible(v: str) -> str:
+    """Reglas del nombre que el estudiante muestra. Fuente única.
+
+    La usan el registro y la edición del perfil: si cada uno tuviera las
+    suyas, se podría crear una cuenta con un nombre que luego no se puede
+    volver a guardar, o al revés.
+    """
+    if len(v.strip()) < 2:
+        raise ValueError("El nombre debe tener al menos 2 caracteres")
+    # Mismo hueco que el del email: había mínimo pero no máximo. El
+    # nombre encabeza el saludo de Home («Hola, {nombre}»), el hilo del
+    # chat y la ficha del revisor clínico; sin tope, un pegado
+    # accidental rompe esas tres pantallas. 100 es holgado para un
+    # nombre real y corta el disparate.
+    if len(v.strip()) > 100:
+        raise ValueError("El nombre no puede superar los 100 caracteres")
+    return v.strip()
+
+
 class RegisterRequest(BaseModel):
     email: str
     password: str
@@ -53,16 +72,7 @@ class RegisterRequest(BaseModel):
     @field_validator("display_name")
     @classmethod
     def validate_display_name(cls, v: str) -> str:
-        if len(v.strip()) < 2:
-            raise ValueError("El nombre debe tener al menos 2 caracteres")
-        # Mismo hueco que el del email: había mínimo pero no máximo. El
-        # nombre encabeza el saludo de Home («Hola, {nombre}»), el hilo del
-        # chat y la ficha del revisor clínico; sin tope, un pegado
-        # accidental rompe esas tres pantallas. 100 es holgado para un
-        # nombre real y corta el disparate.
-        if len(v.strip()) > 100:
-            raise ValueError("El nombre no puede superar los 100 caracteres")
-        return v.strip()
+        return validar_nombre_visible(v)
 
 
 class LoginRequest(BaseModel):
@@ -135,3 +145,20 @@ class UserResponse(BaseModel):
     created_at: datetime
 
     model_config = {"from_attributes": True}
+
+
+class UpdateProfileRequest(BaseModel):
+    """Lo que el estudiante puede cambiar de su propia cuenta.
+
+    Solo el nombre. El correo es la identidad institucional y no se
+    edita —la interfaz ya lo dice—, y el resto de columnas de `users`
+    (rol, cohorte, estado) son operativas: las gobierna el panel, no la
+    persona.
+    """
+
+    display_name: str
+
+    @field_validator("display_name")
+    @classmethod
+    def validate_display_name(cls, v: str) -> str:
+        return validar_nombre_visible(v)

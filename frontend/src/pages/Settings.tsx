@@ -5,6 +5,8 @@ import { useAuthStore } from '../stores/authStore'
 import { useToastStore } from '../stores/toastStore'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
 import apiClient from '../api/client'
+import { formatApiError } from '../utils/apiError'
+import Input from '../components/settings/primitives/Input'
 import Segmented from '../components/ui/Segmented'
 import DeleteAccountModal from '../components/settings/DeleteAccountModal'
 import RevokeConsentModal from '../components/settings/RevokeConsentModal'
@@ -27,7 +29,8 @@ export type TabId = 'privacy' | 'accessibility' | 'voice' | 'account' | 'arco'
 
 // 'accessibility' queda en el TYPE para no romper tipos en callers
 // viejos, pero NO en VALID_TABS — cualquier intento de deeplink a esa
-// tab cae al fallback en useState y abre 'privacy'. Audit 2026-05-23.
+// tab cae al fallback en useState y abre la primera sección. Audit
+// 2026-05-23; desde 2026-09-15 la primera es 'account'.
 const VALID_TABS: ReadonlySet<TabId> = new Set(['privacy', 'voice', 'account', 'arco'])
 
 interface SectionDef {
@@ -38,6 +41,20 @@ interface SectionDef {
 }
 
 const SECTIONS: SectionDef[] = [
+  // «Cuenta» va primera desde 2026-09-15: es donde el estudiante gestiona
+  // lo suyo —su nombre, su contraseña, su cuenta— y es lo que espera
+  // encontrar al abrir Ajustes. Privacidad y datos vienen después porque
+  // se consultan de vez en cuando, no cada vez.
+  //
+  // El orden importa más de lo que parece: la primera sección es también
+  // la que abre el atajo genérico «Ajustes» del menú de la cuenta y la
+  // que recibe cualquier enlace profundo con pestaña inválida.
+  {
+    id: 'account',
+    icon: <User size={16} />,
+    title: 'Cuenta',
+    subtitle: 'Tu perfil y seguridad',
+  },
   {
     id: 'privacy',
     icon: <Lock size={16} />,
@@ -65,12 +82,6 @@ const SECTIONS: SectionDef[] = [
     subtitle: 'Modo voz, TTS y subtítulos',
   },
   {
-    id: 'account',
-    icon: <User size={16} />,
-    title: 'Cuenta',
-    subtitle: 'Seguridad y eliminación',
-  },
-  {
     id: 'arco',
     icon: <Database size={16} />,
     title: 'Mis datos (ARCO)',
@@ -87,14 +98,14 @@ interface SettingsProps {
   open: boolean
   /** Called when the user dismisses the modal (backdrop, Esc, or close button). */
   onClose: () => void
-  /** Tab to open on first render. Defaults to 'privacy'. */
+  /** Pestaña inicial. Por defecto 'account', la primera de la lista. */
   initialTab?: TabId
 }
 
 export default function Settings({
   open,
   onClose,
-  initialTab: initialTabProp = 'privacy',
+  initialTab: initialTabProp = 'account',
 }: SettingsProps) {
   const preferences = usePreferencesStore((s) => s.preferences)
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences)
@@ -999,9 +1010,73 @@ interface CuentaSectionProps {
 
 function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSectionProps) {
   const sectionTitle = 'Cuenta'
+  const usuario = useAuthStore((s) => s.user)
+  const setUser = useAuthStore((s) => s.setUser)
+  const addToast = useToastStore((s) => s.addToast)
+  const [nombre, setNombre] = useState(usuario?.display_name ?? '')
+  const [guardando, setGuardando] = useState(false)
+
+  const nombreGuardado = usuario?.display_name ?? ''
+  const nombreLimpio = nombre.trim()
+  // Mismas reglas que el registro y que `validar_nombre_visible` en el
+  // backend. Si divergen, el campo deja guardar algo que el servidor
+  // rechaza y el estudiante ve un error que la pantalla juraba imposible.
+  const nombreValido = nombreLimpio.length >= 2 && nombreLimpio.length <= 100
+  const hayCambios = nombreLimpio !== nombreGuardado
+
+  async function guardarNombre() {
+    if (!nombreValido || !hayCambios || guardando) return
+    setGuardando(true)
+    try {
+      const { data } = await apiClient.patch('/users/me', { display_name: nombreLimpio })
+      setUser(data)
+      addToast({ type: 'success', message: 'Nombre actualizado' })
+    } catch (e) {
+      addToast({ type: 'error', message: formatApiError(e, 'No pudimos guardar tu nombre') })
+    } finally {
+      setGuardando(false)
+    }
+  }
+
   return (
     <section aria-label={sectionTitle}>
-      <SectionHeader title={sectionTitle} desc="Seguridad y eliminación." />
+      <SectionHeader title={sectionTitle} desc="Tu perfil y seguridad." />
+
+      {/* El nombre es el único dato personal que el estudiante puede
+          cambiar, y hasta 2026-09-15 no había forma de hacerlo: se fijaba
+          al registrarse y quedaba así. Es el que encabeza el saludo del
+          inicio y el que ve el revisor clínico, así que un error de
+          escritura acompañaba para siempre.
+
+          Da soporte al derecho de rectificación (Ley 1581 art. 8.c), y por
+          eso el cambio queda en la bitácora con el valor anterior. */}
+      <SettingsField
+        label="Nombre"
+        hint="Así te saluda Mabel. Puedes cambiarlo cuando quieras."
+      >
+        <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+          <Input
+            value={nombre}
+            onChange={setNombre}
+            placeholder="Tu nombre"
+            ariaLabel="Tu nombre"
+            prefix={<User size={16} style={{ color: 'var(--ink-400)' }} />}
+            error={
+              nombreLimpio.length > 0 && !nombreValido
+                ? 'El nombre debe tener entre 2 y 100 caracteres.'
+                : undefined
+            }
+          />
+          <PrimaryButton
+            onClick={guardarNombre}
+            disabled={!nombreValido || !hayCambios || guardando}
+          >
+            {guardando ? 'Guardando…' : 'Guardar'}
+          </PrimaryButton>
+        </div>
+      </SettingsField>
+
+      <div style={{ marginTop: 28 }} />
 
       {/* Era un div que hacía de encabezado —texto corto, negrita, colgado
           encima de lo que presenta—. `<h3>` porque el título de la sección
