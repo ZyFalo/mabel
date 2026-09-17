@@ -670,7 +670,7 @@ Los topes existen para que un archivo equivocado (un volcado, un `.xlsx` renombr
 Ruta: `/admin/config`
 Endpoint: `GET/PUT /api/v1/admin/system-config`
 Llaves conocidas (`system_config` table):
-- `sos_hotline_numbers` (JSON array)
+- `sos_hotline_numbers` (JSON array de `{name, number}`; `number` con formato `^(\d{3}|\d{7,12})$` — ver §9.2)
 - `safety_keywords` (JSON array)
 - `sos_severity_threshold` (int, default 4)
 - `guardrails_enabled` (bool)
@@ -683,6 +683,28 @@ Dos capas nuevas, ambas solo en el sentido peligroso (encender es volver al esta
 
 - **`DisableGuardrailsModal`** — confirmación explícita que nombra las dos consecuencias («Nadie se entera» / «No queda ningún registro»). El foco arranca en «Mantener la detección activa»: la opción segura es el default, no la destructiva. Cuando el **bloqueo de estudio** está activo, este modal **absorbe** la confirmación de override (bloque extra + cabecera en el `PATCH`) en vez de encadenarse con `OverrideConfirmModal`: son dos preguntas sobre la misma acción, y encadenarlas entrena al admin a aceptar sin leer.
 - **Aviso persistente** — mientras el servidor tenga la detección apagada, encabeza la sección en cada visita, con **«Apagada desde:»** leído de `system_config.guardrails_enabled.updated_at`. Se apoya en el estado del servidor y no en el borrador local, para no gritar por un cambio sin aplicar, y vive **fuera** del bloqueo de estudio: su botón de reactivación sigue siendo pulsable con el bloqueo puesto, porque quedar encerrado en el estado inseguro sería lo peor de los dos mundos.
+
+### 9.2 Las líneas de crisis son lo que Mabel dice en voz alta (2026-09-17)
+
+Había dos listas de teléfonos que nadie mantenía a la vez: la de esta sección, que alimenta el panel SOS del estudiante, y la que Mabel nombraba, escrita dentro del system prompt del modelo («Línea 123, Línea 106, Línea 155»). Un estudiante al que Mabel le decía «llama a la 123» abría el panel SOS y esa línea no estaba.
+
+Desde 2026-09-17 el panel es la **única** fuente: lo que se escriba en `sos_hotline_numbers` es lo que el modelo recibe y, por tanto, lo que Mabel puede nombrar ante una crisis. Dos consecuencias para quien edita aquí:
+
+- **Lo que se escribe se dice en voz alta.** Un nombre mal escrito o un número desactualizado no se queda en la pantalla del panel SOS: viaja al prompt.
+- **El formato admite líneas cortas.** `^(\d{3}|\d{7,12})$`: tres dígitos (123, 106, 141, 155) o de siete a doce. Antes el mínimo era siete, así que ninguna línea corta se podía guardar. El tramo de 4 a 6 dígitos se sigue rechazando a propósito — en Colombia no hay números de esa longitud, ahí solo caen erratas.
+
+Las entradas que no se puedan marcar se descartan antes de llegar al modelo (la línea de Bienestar UMB lleva `POR_DEFINIR` desde la migración semilla). Si no queda ninguna usable, o la lectura falla, se usa un respaldo nacional fijo —Línea 106 ICBF y Línea 141 Línea de la Vida—, el mismo que el panel SOS del frontend ya tenía escrito: una pantalla de crisis nunca se queda sin líneas, y el prompt tampoco.
+
+El system prompt del fine-tune **no se toca** (está entrenado a ese string exacto); los números se le añaden por el turno del usuario. Detalle: `docs/BACKEND_SERVICES.md` §2.5 y `docs/MODEL_TRAINING.md`.
+
+### 9.3 Publicar un consentimiento: dos guardas (2026-09-17)
+
+`POST /admin/consent-versions/{id}/publish` rechaza con **422** en dos casos:
+
+- **Cuerpo de menos de 500 caracteres** (`BODY_TOO_SHORT`). Viene del hallazgo del 2026-09-14: la versión activa en producción era `v2.0` y su cuerpo entero decía «bla bl bla», con seis personas ya firmándolo.
+- **Marcadores sin rellenar** (`HAS_PLACEHOLDERS`, nuevo). Un texto con `[NOMBRE DEL INVESTIGADOR]` o `[ACTA N.º Y FECHA]` pasa de sobra los 500 caracteres, así que el mínimo de longitud no lo ve: el defecto que llega a producción no es un consentimiento corto sino uno largo con huecos. El mensaje **nombra los marcadores encontrados**. «[sic]» y «[1]» no cuentan — el patrón exige mayúsculas y cuatro caracteres.
+
+Ninguna de las dos afecta al **borrador**: se sigue pudiendo guardar un documento a medio escribir (mínimo 10 caracteres), porque subir ese suelo empujaría a redactarlo fuera de la herramienta. Lo que se bloquea es publicar. Y si la publicación se rechaza, la versión activa anterior **no se toca**: un rechazo nunca deja a los estudiantes sin consentimiento vigente que aceptar.
 
 ---
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { EyeOff, X } from 'lucide-react'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
 
 /**
@@ -39,14 +40,15 @@ export default function ConfirmHideHistoryModal({
     }
   }, [open])
 
-  useEffect(() => {
-    if (!open) return
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !submitting) onCancel()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [open, submitting, onCancel])
+  // Escape, foco dentro y devolución al cerrar. El propio Escape estaba
+  // escrito aquí; ahora lo pone el hook, que además atrapa el tabulador —lo
+  // que faltaba— y devuelve el foco a quien abrió el modal.
+  //
+  // `!submitting` conserva lo que ya hacía: mientras el borrado viaja, Escape
+  // no cierra. Cerrar a media petición deja al estudiante sin saber si sus
+  // conversaciones se borraron o no.
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useDialogoModal(open && !submitting, panelRef, onCancel)
 
   if (!open) return null
 
@@ -78,6 +80,8 @@ export default function ConfirmHideHistoryModal({
       }}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className="scale-in"
         style={{
           background: '#fff',

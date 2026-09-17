@@ -17,7 +17,7 @@ from app.core.config import settings  # noqa: F401 — usado por callers que imp
 #
 # El check-in del estudiante NO se concatena al system prompt — se
 # inyecta como prefijo del primer user turn en `chat_service.send_message`
-# para ambos motores (`_inject_checkin_into_first_user_turn`).
+# para ambos motores (`_inject_context_into_first_user_turn`).
 
 # DECISIÓN DELIBERADA — NO añadir aquí reglas de identidad tipo "Nunca
 # digas que eres Gemini/Google". El modelo fue fine-tuneado con este
@@ -127,6 +127,12 @@ def build_checkin_context_block(checkin_payload: dict | None) -> str:
     `chat_service.send_message` para AMBOS motores (Mabel-Gemma4 y
     Gemini). Evita tocar el system prompt fijo del fine-tuning.
 
+    Esta afirmación fue FALSA entre mayo y el 2026-09-17: la inyección
+    vivía dentro de la rama del fine-tune, así que con el motor genérico
+    —el que corre en producción— el check-in solo llegaba al saludo y se
+    perdía en el resto de la conversación. Si vuelves a ver esta frase
+    junto a una rama que no la cumpla, es el mismo defecto otra vez.
+
     Misma serialización de los 7 campos del check-in actual:
       - mood (0-10), energy (1-4), stress (1-4), sleep_quality (str),
         sleep (float, opcional), loneliness (1-4), focus (str|list),
@@ -183,7 +189,7 @@ def build_system_prompt(checkin_payload: dict | None = None) -> str:
 
     Consecuencia: el `checkin_payload` NO se concatena aquí; se inyecta
     como prefijo del primer user turn en `chat_service.send_message`
-    via `_inject_checkin_into_first_user_turn` para ambos motores. El
+    via `_inject_context_into_first_user_turn` para ambos motores. El
     `checkin_payload` queda en la firma por compatibilidad (callers
     legacy lo pasan posicional) — se ignora intencionalmente. La rama
     "prompt rico" (`MABEL_SYSTEM_PROMPT` + `_build_system_prompt_generic`)

@@ -87,3 +87,39 @@ export default defineConfig([
     },
   },
 ])
+
+// ─────────────────────────────────────────────────────────────────────
+// Accesibilidad: medido el 2026-09-17, NO activado. Y el porqué.
+//
+// `eslint-plugin-jsx-a11y` se instaló, se midió sobre `src/**/*.tsx` con
+// las 39 reglas en `warn`, y se desinstaló. El criterio de activarlo o no
+// —por encima de 60 avisos, no entra— se fijó ANTES de ver el número,
+// justo para no racionalizarlo después. Salieron 194:
+//
+//     63  label-has-for                  (regla obsoleta en el propio plugin)
+//     45  prefer-tag-over-role           (estilo: <button> en vez de role)
+//     43  control-has-associated-label
+//     14  no-onchange                    (regla obsoleta)
+//      6  click-events-have-key-events
+//      6  no-noninteractive-element-interactions
+//      5  no-static-element-interactions
+//      4  label-has-associated-control
+//      1  interactive-supports-focus
+//      1  no-noninteractive-tabindex
+//      1  no-noninteractive-element-to-interactive-role
+//      1  alt-text
+//
+// Dos lecturas que el total esconde: 104 de los 194 son del panel de
+// administración, que no es pantalla de estudiante; y las dos reglas más
+// ruidosas suman 108 entre las dos, una obsoleta y otra de estilo.
+//
+// Lo que de verdad importaba ya se arregló a mano en esta misma tanda
+// —etiquetas atadas a sus campos, diálogos con foco, regiones con nombre,
+// anillo de foco global— y se comprueba con `axe-core` sobre las siete
+// pantallas del estudiante más las ocho públicas, que es una medida de lo
+// que ocurre en el navegador y no de cómo está escrito el código.
+//
+// Para activarlo haría falta: desactivar las dos reglas obsoletas, decidir
+// si `prefer-tag-over-role` se adopta como estilo de la casa, y bajar los
+// ~50 restantes por zonas. Es trabajo propio, no un arreglo de paso.
+// ─────────────────────────────────────────────────────────────────────

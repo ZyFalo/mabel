@@ -470,6 +470,70 @@ textarea {
 }
 
 /* ============================================================
+   Anillo de foco por defecto (WCAG 2.4.7)
+
+   No había regla global: solo `.auth-back-link`, `.interruptor`,
+   `.ajustes-boton` y tres de `Chat.css` dibujaban el foco. Todo lo demás
+   —el botón SOS, los ánimos del check-in, los controles del modo voz— se
+   quedaba con lo que diera el navegador, y en más de sesenta sitios se
+   apaga con `outline: none`. Quien navega con teclado no sabía dónde
+   estaba.
+
+   `:where()` es lo que hace esto seguro: da especificidad cero, así que
+   cualquier regla existente sigue ganando y nada de lo ya afinado cambia.
+
+   Lo que esta regla NO puede arreglar: un `style={{ outline: 'none' }}`
+   escrito en línea gana a cualquier hoja de estilos. Esos van uno a uno.
+   ============================================================ */
+:where(
+  button,
+  a[href],
+  [role='button'],
+  [role='switch'],
+  input,
+  select,
+  textarea,
+  [tabindex]:not([tabindex='-1'])
+):focus-visible {
+  outline: 2px solid var(--mabel-600);
+  outline-offset: 2px;
+}
+
+/* ============================================================
+   Zona pulsable de 24×24 sin agrandar el dibujo (WCAG 2.5.8)
+
+   Mismo recurso que `.interruptor::before` en
+   `components/settings/primitives/settings.css`: una capa invisible que
+   agranda el área que responde al dedo dejando el icono como está. Los
+   tres controles de aquí se midieron en producción el 2026-09-15 con un
+   agente de QA: 16×16 el ojo de la contraseña, 13×13 el icono de ayuda y
+   9×23 la × de los avisos.
+
+   `position: relative` es requisito del recurso; si el elemento ya lo
+   trae en línea, esto no cambia nada.
+   ============================================================ */
+.ojo-contrasena,
+.pista-info,
+.aviso-cerrar {
+  position: relative;
+}
+.ojo-contrasena::before,
+.pista-info::before,
+.aviso-cerrar::before {
+  content: '';
+  position: absolute;
+}
+.ojo-contrasena::before {
+  inset: -4px;
+}
+.pista-info::before {
+  inset: -6px -5.5px;
+}
+.aviso-cerrar::before {
+  inset: -7px -8px;
+}
+
+/* ============================================================
    Auth back link — shared style for "← Volver" link in Landing/
    Login/Register/ForgotPassword. CSS class porque `:focus-visible`
    no es posible via inline styles (WCAG 2.4.7 Focus Visible).
@@ -484,8 +548,11 @@ textarea {
   margin-bottom: 18px;
   font-weight: 500;
   border-radius: 6px;
-  padding: 2px 4px;
-  margin-left: -4px;
+  /* 6 px arriba y abajo para llegar a los 24 de alto que pide WCAG 2.5.8:
+     con 2 px se quedaba en ~20. El margen negativo compensa el relleno
+     para que el texto siga alineado con el resto de la columna. */
+  padding: 6px 8px;
+  margin-left: -8px;
   transition: color var(--dur-fast) var(--ease-out);
 }
 .auth-back-link:hover {

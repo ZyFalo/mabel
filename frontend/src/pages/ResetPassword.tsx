@@ -82,7 +82,12 @@ export default function ResetPassword() {
         compactHero
         side={
           <div>
-            <h1
+            {/* Lema de marca, no el título de la página: por debajo de 768 px
+            esta columna no se pinta (`hidden md:flex`), así que un `<h1>`
+            aquí dejaba la pantalla sin encabezado de primer nivel justo en
+            el móvil, que es donde se usa. El título de la página es el del
+            formulario. Medido el 2026-09-17. */}
+            <p
               style={{
                 fontSize: 40,
                 fontWeight: 700,
@@ -93,7 +98,7 @@ export default function ResetPassword() {
               }}
             >
               Enlace no válido.
-            </h1>
+            </p>
             <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
               Solicita un nuevo enlace y te enviaremos las instrucciones a tu correo.
             </p>
@@ -117,7 +122,7 @@ export default function ResetPassword() {
               <AlertTriangle size={26} />
             </div>
           </div>
-          <h2
+          <h1
             style={{
               fontSize: 24,
               fontWeight: 700,
@@ -128,7 +133,7 @@ export default function ResetPassword() {
             }}
           >
             Enlace inválido
-          </h2>
+          </h1>
           <p
             style={{
               fontSize: 14,
@@ -170,7 +175,12 @@ export default function ResetPassword() {
       compactHero
       side={
         <div>
-          <h1
+          {/* Lema de marca, no el título de la página: por debajo de 768 px
+            esta columna no se pinta (`hidden md:flex`), así que un `<h1>`
+            aquí dejaba la pantalla sin encabezado de primer nivel justo en
+            el móvil, que es donde se usa. El título de la página es el del
+            formulario. Medido el 2026-09-17. */}
+          <p
             style={{
               fontSize: 40,
               fontWeight: 700,
@@ -180,8 +190,10 @@ export default function ResetPassword() {
               fontFamily: 'var(--font-sans)',
             }}
           >
-            Crea una nueva<br />contraseña.
-          </h1>
+            Crea una nueva
+            <br />
+            contraseña.
+          </p>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
             Elige una contraseña fuerte para mantener tu cuenta segura.
           </p>
@@ -189,7 +201,7 @@ export default function ResetPassword() {
       }
     >
       <div>
-        <h2
+        <h1
           style={{
             fontSize: 26,
             fontWeight: 700,
@@ -200,7 +212,7 @@ export default function ResetPassword() {
           }}
         >
           Nueva contraseña
-        </h2>
+        </h1>
         <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 24px' }}>
           Elige una contraseña fuerte para tu cuenta.
         </p>
@@ -224,6 +236,7 @@ export default function ResetPassword() {
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
             <label
+              htmlFor="nueva-contrasena"
               style={{
                 display: 'block',
                 fontSize: 13,
@@ -245,13 +258,14 @@ export default function ResetPassword() {
               type="password"
               placeholder="Crea tu nueva contraseña"
               prefix={<Lock size={16} />}
-              ariaLabel="Nueva contraseña"
+              id="nueva-contrasena"
             />
             {/* Las cuatro reglas, visibles desde el principio. */}
             <PasswordRules password={form.password} showErrors={triedSubmit} />
           </div>
           <div>
             <label
+              htmlFor="nueva-confirmar"
               style={{
                 display: 'block',
                 fontSize: 13,
@@ -271,7 +285,7 @@ export default function ResetPassword() {
               type="password"
               placeholder="Repite la nueva contraseña"
               prefix={<Lock size={16} />}
-              ariaLabel="Confirmar contraseña"
+              id="nueva-confirmar"
             />
           </div>
           <button

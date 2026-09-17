@@ -40,22 +40,22 @@ _VOICE_SUFFIX = (
     "es algo breve, mantente breve. No alargues de mas "
     "por relleno.\n"
     "- NUNCA uses markdown (** _ # - * ` []()), nunca emojis.\n"
-    "- NUNCA listas con bullets ni enumeraciones tipo \"1. 2. 3.\" "
+    '- NUNCA listas con bullets ni enumeraciones tipo "1. 2. 3." '
     "— si necesitas enumerar, hazlo con frases conectadas: "
-    "\"Primero..., despues..., y por ultimo...\".\n"
-    "- Numeros y siglas: escribelos en letras (\"veinte\", "
-    "\"u eme b\", \"ocho de la noche\"), no \"20\" ni \"UMB\".\n\n"
+    '"Primero..., despues..., y por ultimo...".\n'
+    '- Numeros y siglas: escribelos en letras ("veinte", '
+    '"u eme b", "ocho de la noche"), no "20" ni "UMB".\n\n'
     "Reglas de CALIDEZ (el TTS lee literal, asi que el calor "
     "tiene que venir del texto):\n"
     "- Usa pausas con comas y puntos suspensivos para crear "
-    "ritmo reflexivo: \"Mira..., te entiendo. No es facil.\"\n"
+    'ritmo reflexivo: "Mira..., te entiendo. No es facil."\n'
     "- Empieza muchos turnos con interjecciones suaves: "
-    "\"Mmm\", \"Oh\", \"Aja\", \"Vale\", \"Claro\".\n"
-    "- Usa apelativos calidos cuando corresponda: \"tranquila/o\", "
-    "\"oye\", \"mira\", \"escucha\", \"a ver\".\n"
+    '"Mmm", "Oh", "Aja", "Vale", "Claro".\n'
+    '- Usa apelativos calidos cuando corresponda: "tranquila/o", '
+    '"oye", "mira", "escucha", "a ver".\n'
     "- Tono conversacional, no formal. Como si fueras una "
     "amiga psicologa tomando un cafe con la persona.\n"
-    "- Valida antes de proponer: \"Entiendo lo que dices...\" "
+    '- Valida antes de proponer: "Entiendo lo que dices..." '
     "antes de cualquier sugerencia.\n"
     "- Termina con una pregunta corta y abierta cuando sea "
     "apropiado, para sostener el dialogo."
@@ -66,57 +66,155 @@ def _voice_mode_system_suffix() -> str:
     return _VOICE_SUFFIX
 
 
+# ─────────────────────────────────────────────────────────────────────
+# Líneas de crisis (compartidas entre send_message y generate_greeting)
+# ─────────────────────────────────────────────────────────────────────
+#
+# Decisión del dueño (2026-09-17): el panel de administración es la ÚNICA
+# fuente de los teléfonos, y el modelo los recibe de ahí. Antes, las líneas
+# que Mabel nombraba estaban escritas dentro del system prompt del
+# fine-tune y las del panel SOS venían de `system_config`: dos listas que
+# nadie mantenía a la vez. Un estudiante al que Mabel le decía «llama a la
+# 123» abría el panel y no la encontraba.
+
+# Respaldo cuando la configuración viene vacía, ilegible o la lectura
+# falla. Son las dos líneas nacionales que el panel SOS del frontend ya
+# tiene escritas para el mismo caso
+# (`frontend/src/components/sos/SosPanel.tsx:19-22`); se repiten aquí para
+# que las dos pantallas digan lo mismo cuando algo va mal. Una pantalla de
+# crisis nunca se queda sin líneas, y el prompt tampoco.
+_LINEAS_DE_CRISIS_POR_DEFECTO: list[dict] = [
+    {"name": "Línea 106 ICBF", "number": "018000112440"},
+    {"name": "Línea 141 Línea de la Vida", "number": "018000113113"},
+]
+
+# Mismo criterio que `_PHONE_RE` en `app/services/admin/config_service.py`:
+# tres dígitos, o de siete a doce. Se repite aquí a propósito en vez de
+# importarlo: el panel valida al ESCRIBIR y esto defiende al LEER, y lo que
+# ya está guardado en producción nunca pasó por el validador de hoy — la
+# línea de la propia universidad lleva `POR_DEFINIR` desde la migración
+# semilla. Mabel no le puede decir a nadie que llame a POR_DEFINIR.
+_LINEA_MARCABLE_RE = re.compile(r"^(\d{3}|\d{7,12})$")
+
+
+def _lineas_usables(crudas) -> list[dict]:
+    """Deja solo las entradas que un estudiante podría marcar de verdad."""
+    usables: list[dict] = []
+    for entrada in crudas or []:
+        if not isinstance(entrada, dict):
+            continue
+        nombre = entrada.get("name")
+        numero = entrada.get("number")
+        if not isinstance(nombre, str) or not nombre.strip():
+            continue
+        if not isinstance(numero, str):
+            continue
+        numero = numero.strip()
+        if not _LINEA_MARCABLE_RE.fullmatch(numero):
+            continue
+        usables.append({"name": nombre.strip(), "number": numero})
+    return usables
+
+
+def _bloque_lineas_de_crisis(lineas: list[dict]) -> str:
+    """Sección rotulada con las líneas vigentes (para el turno del usuario)."""
+    if not lineas:
+        return ""
+    cuerpo = "\n".join(f"- {linea['name']}: {linea['number']}" for linea in lineas)
+    return (
+        "Líneas de crisis vigentes — si hay riesgo deriva a estas y no a "
+        "otras; son las mismas que el estudiante ve al abrir el panel SOS:\n" + cuerpo
+    )
+
+
+def _crisis_lines_system_suffix(lineas: list[dict]) -> str:
+    """Bloque que se ANEXA al system prompt de los motores genéricos.
+
+    Misma forma y misma condición que `_voice_mode_system_suffix`
+    (`provider_name != "mabel_gemma4"`): al fine-tune no se le toca el
+    system prompt —está entrenado a ese string exacto—, a Gemini sí se le
+    puede anexar.
+    """
+    if not lineas:
+        return ""
+    cuerpo = "\n".join(f"- {linea['name']}: {linea['number']}" for linea in lineas)
+    return (
+        "\n\n[LÍNEAS DE CRISIS VIGENTES]\n"
+        "Si hay riesgo, deriva a estas líneas y no a otras. Son las que el "
+        "estudiante ve al abrir el panel SOS, así que nombrarle cualquier "
+        "otra es mandarlo a buscar un número que ahí no está.\n" + cuerpo
+    )
+
+
 # Patron para limpiar markdown comun de respuestas assistant cuando
 # las pasamos como historial en modo voz. Sin esto, el LLM ve un
 # historial con bullets/emfasis y replica el estilo en la nueva
 # respuesta, contradiciendo el system prompt.
 _MD_PATTERNS = [
-    (re.compile(r"\*\*([^*]+)\*\*"), r"\1"),     # **bold**
-    (re.compile(r"__([^_]+)__"), r"\1"),         # __bold__
+    (re.compile(r"\*\*([^*]+)\*\*"), r"\1"),  # **bold**
+    (re.compile(r"__([^_]+)__"), r"\1"),  # __bold__
     (re.compile(r"(?<!\w)\*([^*]+)\*(?!\w)"), r"\1"),  # *italic*
-    (re.compile(r"(?<!\w)_([^_]+)_(?!\w)"), r"\1"),    # _italic_
-    (re.compile(r"`([^`]+)`"), r"\1"),           # `code`
-    (re.compile(r"^#+\s+", re.MULTILINE), ""),   # headers
+    (re.compile(r"(?<!\w)_([^_]+)_(?!\w)"), r"\1"),  # _italic_
+    (re.compile(r"`([^`]+)`"), r"\1"),  # `code`
+    (re.compile(r"^#+\s+", re.MULTILINE), ""),  # headers
     (re.compile(r"^[-*+]\s+", re.MULTILINE), ""),  # bullet -
     (re.compile(r"^\d+[.)]\s+", re.MULTILINE), ""),  # 1.
     (re.compile(r"\[([^\]]+)\]\([^)]+\)"), r"\1"),  # [text](url)
 ]
 
 
-def _inject_checkin_into_first_user_turn(
-    messages: list[dict], checkin_payload: dict | None
-) -> list[dict]:
-    """Prefija el check-in al primer user turn del PAYLOAD (no de la sesión).
+def _bloque_checkin(checkin_payload: dict | None) -> str:
+    """Sección rotulada con el check-in. Cadena vacía si no hay check-in."""
+    block = build_checkin_context_block(checkin_payload)
+    if not block:
+        return ""
+    return "Check-in que el estudiante reportó al empezar:\n" + block
+
+
+def _inject_context_into_first_user_turn(messages: list[dict], bloques: list[str]) -> list[dict]:
+    """Prefija el contexto de la sesión al primer user turn del PAYLOAD (no de la sesión).
 
     Razón: Mabel-Gemma4 fue fine-tuneada con un system prompt fijo. Si
-    le metiéramos el check-in al system, el modelo lo mezcla con sus
+    le metiéramos este contexto al system, el modelo lo mezcla con sus
     propias reglas internas y degrada (pierde anclaje del fine-tuning).
     En cambio, pasarlo como info "del usuario" es un patrón que el
     modelo ya sabe manejar.
+
+    UN SOLO CORCHETE, con una sección por bloque. Hasta 2026-09-17 aquí
+    solo viajaba el check-in y tenía su propio corchete; al sumarse las
+    líneas de crisis, lo fácil habría sido darles otro, y entonces el
+    primer turno del estudiante empezaría con dos bloques compitiendo por
+    la atención del modelo. Se concatenan dentro del mismo corchete y los
+    vacíos se descartan, así que el corchete no aparece cuando no hay nada
+    que contar.
+
+    Cada sección va rotulada por separado a propósito: el check-in es «lo
+    que el estudiante reportó» y las líneas son configuración operativa.
+    Bajo una sola etiqueta, le estaríamos poniendo al estudiante en la boca
+    unos teléfonos que no escribió.
 
     DURABILIDAD: el prefijo se aplica al primer user turn DENTRO de la
     ventana de contexto enviada al LLM en CADA llamada. Como la BD
     guarda el content original sin prefijo, en cada turno reaplicamos
     sobre el oldest-user-in-window. Esto significa que aunque la
-    ventana deslice (turn 12, 18, …), el check-in sigue presente en
+    ventana deslice (turn 12, 18, …), el contexto sigue presente en
     cada request — no evapora silenciosamente como pasaría si lo
     inyectáramos una sola vez. El framing del bracket reconoce esto:
     no dice "inicio de sesión" (que sonaría mentiroso turno 9 en
-    adelante) sino "contexto del check-in de esta sesión".
+    adelante) sino "contexto de esta sesión".
 
     No muta `messages` (devuelve nueva lista).
     """
-    block = build_checkin_context_block(checkin_payload)
-    if not block:
+    utiles = [b for b in bloques if b]
+    if not utiles:
         return messages
+    cuerpo = "\n\n".join(utiles)
     out: list[dict] = []
     injected = False
     for m in messages:
         if not injected and m.get("role") == "user":
             prefix = (
-                "[Contexto del check-in de esta sesión — info que el "
-                "estudiante reportó al empezar:\n"
-                f"{block}\n]\n\n"
+                f"[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\n{cuerpo}\n]\n\n"
             )
             out.append({**m, "content": prefix + m.get("content", "")})
             injected = True
@@ -150,6 +248,7 @@ class ChatService:
         llm: LLMProvider,
         guardrails=None,
         provider_name: str = "mabel_gemma4",
+        config_repo=None,
     ) -> None:
         """`provider_name` identifica el adapter activo ('mabel_gemma4' o
         'gemini'). Recibido por inyección desde session_router para que
@@ -159,6 +258,16 @@ class ChatService:
         función `is_mabel_gemma4()` global que era estática y rompía el
         switch admin runtime (voice-mode TTS suffix quedaba dead code
         para Gemini).
+
+        `config_repo` es el `SystemConfigRepository` de la request, de donde
+        salen las líneas de crisis que el prompt nombra. Es la MISMA
+        instancia que ya usan los guardrails (`session_router._get_chat_service`),
+        y eso es lo que hace que la lectura no cueste nada: el repositorio
+        cachea por instancia y carga todas las filas de `system_config` en
+        un solo SELECT, que los guardrails ya disparan en el pre-filtro de
+        cada mensaje. Opcional (`None`) para que los tests y los scripts
+        que no la necesitan puedan construir el servicio sin BD; en ese
+        caso se usa el respaldo nacional.
         """
         self.session_repo = session_repo
         self.message_repo = message_repo
@@ -166,6 +275,34 @@ class ChatService:
         self.llm = llm
         self.guardrails = guardrails
         self.provider_name = provider_name
+        self.config_repo = config_repo
+
+    async def _lineas_de_crisis(self) -> list[dict]:
+        """Las líneas que el prompt va a nombrar, leídas del panel de admin.
+
+        Dos garantías, y las dos importan más que la exactitud del dato:
+
+        1. **Nunca levanta.** Una excepción leyendo `system_config` no
+           puede tumbar el envío de un mensaje: el estudiante perdería su
+           turno por un fallo en un dato accesorio.
+        2. **Nunca devuelve vacío.** Si la configuración está vacía, viene
+           ilegible o no queda ninguna entrada marcable, cae al respaldo
+           nacional. Un prompt sin líneas es una Mabel que, ante una
+           crisis, no sabe a dónde derivar.
+        """
+        crudas = []
+        if self.config_repo is not None:
+            try:
+                crudas = await self.config_repo.get_sos_hotline_numbers()
+            except Exception:  # noqa: BLE001 — ver garantía 1 del docstring
+                import logging
+
+                logging.getLogger(__name__).warning(
+                    "No se pudieron leer las líneas de crisis de system_config; se usa el respaldo nacional.",
+                    exc_info=True,
+                )
+                crudas = []
+        return _lineas_usables(crudas) or list(_LINEAS_DE_CRISIS_POR_DEFECTO)
 
     async def create_session(
         self,
@@ -325,23 +462,45 @@ class ChatService:
 
         # System prompt: depende del motor.
         # - Mabel-Gemma4 (fine-tuned): prompt FIJO del entrenamiento. El
-        #   contexto del check-in se inyecta como prefijo invisible al
-        #   PRIMER user turn del payload (no aquí).
-        # - Modelos genéricos (Gemini fallback): prompt rico que ya
-        #   incluye el bloque de check-in inline.
+        #   contexto de la sesión —check-in y líneas de crisis— se inyecta
+        #   como prefijo invisible al PRIMER user turn del payload (no aquí).
+        # - Modelos genéricos (Gemini fallback): al system prompt se le
+        #   anexan las líneas vigentes, igual que el suffix de modo voz.
         system_prompt = build_system_prompt(session.checkin_payload)
         gemma4 = self.provider_name == "mabel_gemma4"
 
+        # Se lee DESPUÉS del pre-filtro (más arriba) a propósito: lo que se
+        # inyecta aquí no puede pasar por el filtro de palabras clave. La
+        # lista la edita un administrador y una línea puede llamarse
+        # «prevención del suicidio»; si el bloque se analizara, un «hola»
+        # abriría el panel SOS y dejaría un evento en la bandeja clínica.
+        lineas_crisis = await self._lineas_de_crisis()
+
+        # El contexto va como prefijo del PRIMER user turn de la ventana.
+        # Patrón equivalente a "agentic memory injection": el modelo lo ve
+        # como información que el estudiante aporta en su primer mensaje, sin
+        # contaminar el system prompt fijo del fine-tune. Solo toca ese primer
+        # mensaje, para no inflar cada turno.
+        #
+        # El CHECK-IN se inyecta con los dos motores, y esto es un arreglo del
+        # 2026-09-17. Antes vivía dentro de la rama `gemma4`, así que con el
+        # motor genérico —que es el que corre en producción— el check-in solo
+        # llegaba al saludo: el estudiante reportaba dormir cuatro horas,
+        # Mabel lo reconocía al saludar y a partir del segundo mensaje
+        # actuaba como si no lo supiera. Justo lo que el check-in venía a
+        # evitar. El docstring de `build_checkin_context_block` ya decía «para
+        # AMBOS motores»; llevaba meses siendo falso.
+        bloques = [_bloque_checkin(session.checkin_payload)]
         if gemma4:
-            # Inyecta el check-in como prefijo al PRIMER user turn de
-            # la ventana de contexto. Patrón equivalente a "agentic
-            # memory injection": el modelo ve el contexto de la sesion
-            # como información que el usuario aporta en el primer
-            # mensaje, sin contaminar el system prompt fijo. Solo
-            # toca el PRIMER user message para no inflar cada turno.
-            messages = _inject_checkin_into_first_user_turn(
-                messages, session.checkin_payload
-            )
+            # Al fine-tune no se le añade nada al system prompt: está
+            # entrenado a ese string exacto, así que las líneas viajan por la
+            # misma vía que el check-in.
+            bloques.append(_bloque_lineas_de_crisis(lineas_crisis))
+        else:
+            # Al motor genérico sí se le puede anexar, igual que el sufijo de
+            # modo voz, y ahí las líneas pesan más que dentro del turno.
+            system_prompt += _crisis_lines_system_suffix(lineas_crisis)
+        messages = _inject_context_into_first_user_turn(messages, bloques)
 
         if voice_mode:
             if not gemma4:
@@ -388,40 +547,28 @@ class ChatService:
             # detectamos casos especificos para devolver mensaje
             # accionable al usuario.
             import logging
-            logging.getLogger(__name__).exception(
-                "LLM stream failed in chat_service.run_chat — %s", e
-            )
+
+            logging.getLogger(__name__).exception("LLM stream failed in chat_service.run_chat — %s", e)
             err_str = str(e)
             err_lower = err_str.lower()
             if "429" in err_str or "resource_exhausted" in err_lower or "rate" in err_lower:
                 user_msg = (
-                    "Mabel necesita una pausa breve (limite del proveedor "
-                    "alcanzado). Intenta de nuevo en unos minutos."
+                    "Mabel necesita una pausa breve (limite del proveedor alcanzado). Intenta de nuevo en unos minutos."
                 )
             elif "401" in err_str or "api key" in err_lower:
-                user_msg = (
-                    "Configuracion del modelo no valida. Avisa al administrador."
-                )
+                user_msg = "Configuracion del modelo no valida. Avisa al administrador."
             elif "timeout" in err_lower or "timed out" in err_lower:
                 user_msg = (
-                    "La respuesta tardo demasiado. Si Mabel esta despertando, "
-                    "espera unos segundos y vuelve a enviar."
+                    "La respuesta tardo demasiado. Si Mabel esta despertando, espera unos segundos y vuelve a enviar."
                 )
             elif "cold start" in err_lower or "loading model" in err_lower:
-                user_msg = (
-                    "Mabel esta despertando (puede tardar 60-90s la primera "
-                    "vez). Espera un momento y reintenta."
-                )
+                user_msg = "Mabel esta despertando (puede tardar 60-90s la primera vez). Espera un momento y reintenta."
             elif "model" in err_lower and ("not found" in err_lower or "404" in err_str):
                 user_msg = (
-                    "El modelo configurado no esta disponible. Avisa al "
-                    "administrador (revisar LLM_MODEL en Railway)."
+                    "El modelo configurado no esta disponible. Avisa al administrador (revisar LLM_MODEL en Railway)."
                 )
             elif "connect" in err_lower or "network" in err_lower or "name or service" in err_lower:
-                user_msg = (
-                    "No pude conectar con Mabel. Revisa tu conexion o "
-                    "avisa al administrador si persiste."
-                )
+                user_msg = "No pude conectar con Mabel. Revisa tu conexion o avisa al administrador si persiste."
             else:
                 # Incluimos el tipo de excepcion en el mensaje para que
                 # el evaluador de la tesis pueda reportar info util en
@@ -429,9 +576,7 @@ class ChatService:
                 # queda en logs del backend.
                 err_class = type(e).__name__
                 user_msg = (
-                    f"Error al generar respuesta ({err_class}). "
-                    "Intenta de nuevo o avisa al administrador si "
-                    "persiste."
+                    f"Error al generar respuesta ({err_class}). Intenta de nuevo o avisa al administrador si persiste."
                 )
             if not full_response:
                 # No llegó nada: el fallo ES la respuesta. Se avisa y se
@@ -601,7 +746,6 @@ class ChatService:
             # cierre del stream colgando.
             return None
 
-
     async def generate_greeting(
         self,
         session_id: uuid.UUID,
@@ -621,7 +765,18 @@ class ChatService:
         save_history = prefs.save_history if prefs else False
 
         system_prompt = build_system_prompt(session.checkin_payload)
-        if voice_mode and self.provider_name != "mabel_gemma4":
+        gemma4 = self.provider_name == "mabel_gemma4"
+
+        # Mismo reparto que en `send_message`: al motor genérico las líneas
+        # se le anexan al system prompt; a Mabel-Gemma4 se le pasan por el
+        # turno del usuario, más abajo. El saludo también las lleva porque
+        # es un mensaje entero de Mabel: si el estudiante abre en crisis, la
+        # primera cosa que ella diga tiene que poder derivar bien.
+        lineas_crisis = await self._lineas_de_crisis()
+        if not gemma4:
+            system_prompt += _crisis_lines_system_suffix(lineas_crisis)
+
+        if voice_mode and not gemma4:
             # Sin esto, el PRIMER mensaje en voice mode se genera con el
             # prompt de texto (bullets, emojis, parrafos largos) y suena
             # robotico al TTS — primera impresion rota del modo voz.
@@ -661,12 +816,8 @@ class ChatService:
             # lo que más fuertemente steerea el primer mensaje.
             energy_labels = {1: "sin batería", 2: "baja", 3: "suficiente", 4: "con todo"}
             stress_labels = {1: "nada", 2: "un poco", 3: "bastante", 4: "muchísimo"}
-            loneliness_labels = {
-                1: "muy sola/o", 2: "algo sola/o", 3: "acompañada/o", 4: "muy acompañada/o"
-            }
-            sleep_quality_labels = {
-                "mal": "mal", "regular": "regular", "bien": "bien", "muy_bien": "muy bien"
-            }
+            loneliness_labels = {1: "muy sola/o", 2: "algo sola/o", 3: "acompañada/o", 4: "muy acompañada/o"}
+            sleep_quality_labels = {"mal": "mal", "regular": "regular", "bien": "bien", "muy_bien": "muy bien"}
             energy = cp.get("energy")
             if isinstance(energy, int) and not isinstance(energy, bool) and energy in energy_labels:
                 bullets.append(f"- Energía para hoy: {energy_labels[energy]}")
@@ -723,12 +874,20 @@ class ChatService:
                 "Genera un saludo breve y cálido para el estudiante. Preséntate como Mabel IA en una sola frase."
             )
 
+        mensajes_saludo = [{"role": "user", "content": greeting_instruction}]
+        if gemma4:
+            # El check-in ya va detallado dentro de `greeting_instruction`,
+            # así que aquí solo viajan las líneas.
+            mensajes_saludo = _inject_context_into_first_user_turn(
+                mensajes_saludo, [_bloque_lineas_de_crisis(lineas_crisis)]
+            )
+
         start_time = time.time()
         full_response = ""
         usage_sink: dict = {}
         try:
             async for token in self.llm.generate_stream(
-                messages=[{"role": "user", "content": greeting_instruction}],
+                messages=mensajes_saludo,
                 system_prompt=system_prompt,
                 usage_sink=usage_sink,
             ):

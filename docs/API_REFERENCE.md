@@ -728,8 +728,12 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### POST /admin/consent-versions/{version_id}/publish
 - **Response 200** (`ConsentVersionItem`) con `status="active"` y `published_at` seteado.
-- **Errores**: 404 `"Version de consentimiento no encontrada"` (VERSION_NOT_FOUND); 409 `"La version ya esta activa"` (ALREADY_ACTIVE).
-- **Notas**: publicar archiva la versión activa anterior.
+- **Errores**:
+  - 404 `"Version de consentimiento no encontrada"` (VERSION_NOT_FOUND).
+  - 409 `"La version ya esta activa"` (ALREADY_ACTIVE).
+  - 422 (BODY_TOO_SHORT) si el cuerpo tiene menos de `MIN_CONSENT_BODY_CHARS` (500) caracteres. Un consentimiento informado tiene que nombrar responsable, finalidad, derechos, retención y contacto; eso no cabe en menos.
+  - 422 (HAS_PLACEHOLDERS, 2026-09-17) si el cuerpo conserva marcadores sin rellenar tipo `[NOMBRE DEL INVESTIGADOR]`, `[ACTA N.º Y FECHA]` o `[CORREO DEL COMITÉ DE ÉTICA]`. **El mensaje nombra los marcadores encontrados** para que el admin sepa cuáles faltan. Se detectan con `\[[A-ZÁÉÍÓÚÑ0-9 º.,·-]{4,}\]`: exigir mayúsculas y un mínimo de cuatro caracteres deja pasar «[sic]» o «[1]», que aparecen en documentos legales legítimos. Existe porque un texto con huecos pasa de sobra los 500 caracteres — el defecto que llega a producción no es un consentimiento corto sino uno largo sin terminar, y uno que no nombra al responsable del tratamiento incumple la Ley 1581/2012 igual que uno de diez caracteres.
+- **Notas**: publicar archiva la versión activa anterior. Si la publicación se rechaza (422), la versión activa anterior **no se toca** — el rechazo nunca deja a los estudiantes sin consentimiento vigente que aceptar. El suelo de 500 caracteres y la guarda de marcadores aplican solo al **publicar**: `POST /admin/consent-versions` sigue aceptando un `body` de 10 caracteres a propósito, porque el borrador es donde se redacta.
 - **Audit log**: `action="change_config"`, `details={operation: "publish", version, new_status: "active"}`.
 - **Implementación**: `admin/config_router.py:189`
 

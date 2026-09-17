@@ -1,0 +1,516 @@
+"""Las líneas de crisis que el modelo nombra salen del panel de administración.
+
+Qué protege. Hasta 2026-09-17 había dos listas de teléfonos que nadie
+mantenía a la vez: la que Mabel nombraba, escrita dentro del system prompt
+del fine-tune (`app/services/llm/prompts.py:53-55` — «Línea 123, Línea 106,
+Línea 155»), y la que el estudiante veía al abrir el panel SOS, que sale de
+`system_config.sos_hotline_numbers`. Un estudiante al que Mabel le decía
+«llama a la 123» abría el panel y no encontraba esa línea. Decisión del
+dueño: el panel es la única fuente, y el modelo la recibe de ahí.
+
+Las tres cosas que esta batería vigila, por orden de gravedad:
+
+1. **El system prompt de Mabel-Gemma4 no se toca.** El fine-tune está
+   entrenado a ese string EXACTO; moverle los teléfonos al system degrada
+   el anclaje (`docs/MODEL_TRAINING.md`). La comprobación es byte a byte
+   para que quien mañana quiera «simplificar» esto moviendo la inyección al
+   system prompt se entere en el acto.
+2. **El prompt nunca se queda sin líneas.** Configuración vacía, ilegible o
+   lectura que revienta: siempre quedan las dos líneas nacionales de
+   respaldo, las mismas que el panel SOS del frontend ya tiene escritas
+   (`frontend/src/components/sos/SosPanel.tsx:19-22`).
+3. **Lo que se guarda en la base es lo que escribió el estudiante.** El
+   contexto inyectado viaja al modelo, no a `messages.content`. Ponerle
+   palabras en la boca a alguien, en un sistema regido por la Ley
+   1581/2012, es un defecto con consecuencia legal.
+
+Montaje, siguiendo la decisión de diseño de `conftest.py` y `support.py`
+—**sin base de datos**—: el `ChatService` es el real y sus colaboradores son
+dobles en memoria. Los de sesión, preferencias y LLM se reutilizan de
+`test_send_message_status.py` en vez de duplicarlos: son los mismos
+colaboradores con el mismo contrato, y dos definiciones de «cómo se ve un
+repositorio de sesiones» acabarían divergiendo.
+"""
+
+from __future__ import annotations
+
+import uuid
+from types import SimpleNamespace
+
+import pytest
+
+from app.services.chat_service import ChatService
+from app.services.llm.prompts import MABEL_GEMMA4_SYSTEM_PROMPT
+from tests.support import make_user
+from tests.test_send_message_status import (
+    FakeLlm,
+    FakePreferenceRepository,
+    FakeSessionRepository,
+    make_session,
+)
+
+# Lo que hay hoy en `system_config.sos_hotline_numbers` de producción: dos
+# líneas marcables y la de la propia universidad con el marcador que quedó
+# de la migración semilla.
+HOTLINES_DE_PRODUCCION = [
+    {"name": "Línea 106 ICBF", "number": "018000112440"},
+    {"name": "Línea 141 Línea de la Vida", "number": "018000113113"},
+    {"name": "Bienestar UMB", "number": "POR_DEFINIR"},
+]
+
+
+class FakeConfigRepository:
+    """Doble de `SystemConfigRepository` reducido a lo que el chat le pide.
+
+    Contrato que replica (si el repositorio real cambia, este doble miente):
+    `get_sos_hotline_numbers()` devuelve `list[dict]` ya deserializado — el
+    `json.loads` de la forma legacy lo hace el repositorio real antes de
+    devolver, así que al servicio nunca le llega una cadena.
+
+    `error` simula que la lectura revienta: una fila con JSON corrupto
+    (`json.loads` levanta) o Postgres caído. Es la única forma de recorrer
+    esa rama sin una base de datos.
+
+    `reads` cuenta las lecturas: con eso se afirma el coste real de la
+    decisión (una lectura por mensaje, que el cache por instancia del
+    repositorio convierte en cero SELECT extra).
+    """
+
+    def __init__(self, hotlines: list[dict] | None = None, error: Exception | None = None) -> None:
+        self.hotlines = hotlines
+        self.error = error
+        self.reads = 0
+
+    async def get_sos_hotline_numbers(self) -> list[dict]:
+        self.reads += 1
+        if self.error is not None:
+            raise self.error
+        return [] if self.hotlines is None else list(self.hotlines)
+
+
+class FakeDb:
+    def __init__(self) -> None:
+        self.commit_count = 0
+
+    async def commit(self) -> None:
+        self.commit_count += 1
+
+
+class FakeMessageRepository:
+    """Doble de `MessageRepository` que guarda las llamadas a `create`.
+
+    Guardar los kwargs enteros —y no solo el texto— es lo que permite
+    afirmar qué se persistió de verdad: `content`, `safety_flags`, hash.
+    """
+
+    def __init__(self) -> None:
+        self.created: list[dict] = []
+        self.db = FakeDb()
+
+    async def create(self, **kwargs):
+        self.created.append(kwargs)
+        return SimpleNamespace(id=uuid.uuid4(), created_at="2026-09-17T00:00:00+00:00", **kwargs)
+
+    async def get_recent_context(self, session_id: uuid.UUID, limit: int):
+        return [SimpleNamespace(role=k["role"], content=k["content"]) for k in self.created]
+
+    async def list_by_session(self, session_id: uuid.UUID):
+        return []
+
+
+def make_harness(
+    *,
+    provider_name: str = "generic",
+    hotlines: list[dict] | None = None,
+    error: Exception | None = None,
+    checkin: dict | None = None,
+    tokens: list[str] | None = None,
+    guardrails=None,
+    save_history: bool = False,
+):
+    """El `ChatService` real cableado a los dobles."""
+    user = make_user()
+    session = make_session(user.id)
+    session.checkin_payload = checkin
+    # Un nombre ya puesto corta el titulado: sin esto, `_maybe_title_session`
+    # dispararía una SEGUNDA llamada al modelo y `llm.calls[0]` dejaría de
+    # ser el turno que estas pruebas quieren mirar.
+    session.topic_hint = "Conversación de prueba"
+
+    llm = FakeLlm(tokens=tokens)
+    config_repo = FakeConfigRepository(hotlines=hotlines, error=error)
+    message_repo = FakeMessageRepository()
+    service = ChatService(
+        session_repo=FakeSessionRepository([session]),
+        message_repo=message_repo,
+        preference_repo=FakePreferenceRepository(SimpleNamespace(save_history=save_history, checkin_enabled=True)),
+        llm=llm,
+        guardrails=guardrails,
+        provider_name=provider_name,
+        config_repo=config_repo,
+    )
+    return SimpleNamespace(
+        service=service,
+        user=user,
+        session=session,
+        llm=llm,
+        config_repo=config_repo,
+        message_repo=message_repo,
+    )
+
+
+async def enviar(h, content: str = "Hola Mabel") -> list[str]:
+    """Consume el generador entero y devuelve los eventos del stream."""
+    return [evento async for evento in h.service.send_message(h.session.id, h.user.id, content)]
+
+
+def system_prompt_recibido(h) -> str:
+    return h.llm.calls[0]["system_prompt"]
+
+
+def primer_turno_del_usuario(h) -> str:
+    return h.llm.calls[0]["messages"][0]["content"]
+
+
+def todo_lo_que_vio_el_modelo(h) -> str:
+    """System prompt + turnos: donde sea que viajen las líneas, aquí están."""
+    call = h.llm.calls[0]
+    return call["system_prompt"] + "\n".join(m["content"] for m in call["messages"])
+
+
+class TestMotorGenerico:
+    """`provider_name != "mabel_gemma4"` — que es lo que corre HOY en producción.
+
+    A un motor genérico sí se le puede anexar al system prompt, igual que ya
+    se hace con el suffix de modo voz.
+    """
+
+    async def test_el_system_prompt_lleva_las_lineas_configuradas(self):
+        h = make_harness(
+            provider_name="generic",
+            hotlines=[
+                {"name": "Línea 123 Emergencias", "number": "123"},
+                {"name": "Línea 106 ICBF", "number": "018000112440"},
+            ],
+        )
+
+        await enviar(h)
+
+        prompt = system_prompt_recibido(h)
+        assert "Línea 123 Emergencias" in prompt
+        assert "123" in prompt
+        assert "018000112440" in prompt
+
+    async def test_el_mensaje_del_estudiante_no_se_toca(self):
+        """Con motor genérico las líneas van al system: el turno del usuario
+        tiene que seguir siendo, palabra por palabra, lo que escribió."""
+        h = make_harness(provider_name="generic", hotlines=HOTLINES_DE_PRODUCCION)
+
+        await enviar(h, content="No pude dormir")
+
+        assert primer_turno_del_usuario(h) == "No pude dormir"
+
+    async def test_el_check_in_tambien_viaja_en_el_turno_del_usuario(self):
+        """Lo que el estudiante reportó al empezar llega en CADA turno.
+
+        Hasta el 2026-09-17 la inyección del check-in vivía dentro de la rama
+        del fine-tune, así que con el motor genérico —el que corre en
+        producción— solo llegaba al saludo: el estudiante decía que dormía
+        cuatro horas, Mabel lo reconocía al saludar, y desde el segundo
+        mensaje actuaba como si no lo supiera.
+        """
+        h = make_harness(
+            provider_name="generic",
+            hotlines=HOTLINES_DE_PRODUCCION,
+            checkin={"mood": 3, "stress": 4, "sleep": 4},
+        )
+
+        await enviar(h, content="Sigo sin poder concentrarme")
+
+        turno = primer_turno_del_usuario(h)
+        assert "Check-in que el estudiante reportó" in turno, (
+            "el check-in no llegó al modelo con el motor genérico: "
+            f"{turno!r}"
+        )
+        assert "Estado de animo: 3/10" in turno
+        # Y el mensaje del estudiante sigue al final, intacto.
+        assert turno.endswith("Sigo sin poder concentrarme")
+
+    async def test_sin_check_in_el_turno_es_solo_lo_que_escribio(self):
+        """Sin check-in no se inventa bloque: con motor genérico las líneas
+        van al system, así que el turno queda limpio."""
+        h = make_harness(provider_name="generic", hotlines=HOTLINES_DE_PRODUCCION, checkin=None)
+
+        await enviar(h, content="Hola")
+
+        assert primer_turno_del_usuario(h) == "Hola"
+
+    async def test_el_saludo_tambien_lleva_las_lineas(self):
+        """El saludo es un mensaje entero de Mabel. Si el estudiante abre en
+        crisis, lo primero que ella diga tiene que poder derivar bien."""
+        h = make_harness(
+            provider_name="generic",
+            hotlines=[{"name": "Línea 123 Emergencias", "number": "123"}],
+        )
+
+        await h.service.generate_greeting(h.session.id, h.user.id)
+
+        assert "Línea 123 Emergencias" in system_prompt_recibido(h)
+
+
+class TestMabelGemma4:
+    """El fine-tune: system prompt intocable, contexto por el turno del usuario."""
+
+    async def test_el_system_prompt_es_identico_al_del_fine_tune(self):
+        """Byte a byte. Es la prueba que sostiene todo el diseño.
+
+        El modelo fue entrenado con este string EXACTO; cualquier desviación
+        degrada el anclaje —safety guardrails más débiles, estilo menos
+        conversacional, riesgo de que empiece a diagnosticar—. Por eso los
+        teléfonos viajan por el turno del usuario y no por aquí, aunque
+        meterlos en el system habría sido una línea menos de código.
+        """
+        h = make_harness(provider_name="mabel_gemma4", hotlines=HOTLINES_DE_PRODUCCION)
+
+        await enviar(h)
+
+        assert system_prompt_recibido(h) == MABEL_GEMMA4_SYSTEM_PROMPT, (
+            "El system prompt de Mabel-Gemma4 dejó de ser idéntico al del fine-tune. "
+            "Si alguien movió aquí las líneas de crisis, el modelo pierde el anclaje "
+            "del entrenamiento: hay que devolverlas al turno del usuario."
+        )
+
+    async def test_los_numeros_viajan_en_el_turno_del_usuario(self):
+        h = make_harness(
+            provider_name="mabel_gemma4",
+            hotlines=[{"name": "Línea 123 Emergencias", "number": "123"}],
+        )
+
+        await enviar(h, content="Hola Mabel")
+
+        turno = primer_turno_del_usuario(h)
+        assert "Línea 123 Emergencias" in turno
+        assert "123" in turno
+        # Y el mensaje del estudiante sigue ahí, al final del turno.
+        assert turno.endswith("Hola Mabel")
+
+    async def test_un_solo_bloque_de_contexto_aunque_haya_check_in(self):
+        """Check-in y líneas comparten corchete, cada uno con su rótulo.
+
+        Dos corchetes serían dos bloques compitiendo por la atención del
+        modelo al principio del turno. Y el rótulo separado importa: las
+        líneas son configuración operativa, no algo que el estudiante
+        reportó — meterlas bajo la etiqueta del check-in sería ponerle en la
+        boca unos teléfonos que no escribió.
+        """
+        h = make_harness(
+            provider_name="mabel_gemma4",
+            hotlines=[{"name": "Línea 123 Emergencias", "number": "123"}],
+            checkin={"mood": 3, "stress": 4},
+        )
+
+        await enviar(h, content="Estoy agobiado")
+
+        turno = primer_turno_del_usuario(h)
+        assert turno.count("[Contexto") == 1, f"Más de un bloque de contexto: {turno!r}"
+        assert "Check-in que el estudiante reportó" in turno
+        assert "Líneas de crisis vigentes" in turno
+        assert "Estado de animo: 3/10" in turno
+        assert turno.endswith("Estoy agobiado")
+
+    async def test_sin_check_in_solo_viaja_el_bloque_de_lineas(self):
+        h = make_harness(
+            provider_name="mabel_gemma4",
+            hotlines=[{"name": "Línea 123 Emergencias", "number": "123"}],
+            checkin=None,
+        )
+
+        await enviar(h)
+
+        turno = primer_turno_del_usuario(h)
+        assert turno.count("[Contexto") == 1
+        assert "Check-in" not in turno
+        assert "Línea 123 Emergencias" in turno
+
+    async def test_el_saludo_mantiene_el_prompt_fijo_y_lleva_las_lineas(self):
+        h = make_harness(
+            provider_name="mabel_gemma4",
+            hotlines=[{"name": "Línea 123 Emergencias", "number": "123"}],
+        )
+
+        await h.service.generate_greeting(h.session.id, h.user.id)
+
+        assert system_prompt_recibido(h) == MABEL_GEMMA4_SYSTEM_PROMPT
+        assert "Línea 123 Emergencias" in primer_turno_del_usuario(h)
+
+
+class TestRespaldo:
+    """Una pantalla de crisis nunca se queda sin líneas, y el prompt tampoco."""
+
+    MENSAJE = (
+        "Con esta configuración el prompt se quedó sin líneas de crisis: Mabel "
+        "atendería una crisis sin saber a dónde derivar. Tienen que aparecer las "
+        "dos líneas nacionales de respaldo, las mismas que el panel SOS del "
+        "frontend ya usa cuando el endpoint falla."
+    )
+
+    @pytest.mark.parametrize("provider_name", ["generic", "mabel_gemma4"])
+    async def test_la_configuracion_vacia_cae_al_respaldo(self, provider_name):
+        h = make_harness(provider_name=provider_name, hotlines=[])
+
+        await enviar(h)
+
+        visto = todo_lo_que_vio_el_modelo(h)
+        assert "018000112440" in visto, self.MENSAJE
+        assert "018000113113" in visto, self.MENSAJE
+
+    async def test_un_fallo_de_lectura_no_rompe_el_envio(self):
+        """La garantía que más caro sale romper: el estudiante no puede
+        perder su mensaje porque falle un dato accesorio."""
+        h = make_harness(provider_name="generic", error=RuntimeError("Postgres caído"))
+
+        eventos = await enviar(h, content="No pude dormir")
+
+        assert '"done": true' in eventos[-1], f"El envío se rompió al fallar la lectura de las líneas: {eventos!r}"
+        assert "018000112440" in todo_lo_que_vio_el_modelo(h), self.MENSAJE
+
+    async def test_descarta_los_numeros_que_no_se_pueden_marcar(self):
+        """`POR_DEFINIR` sigue en producción desde la migración semilla.
+
+        Mabel no le puede decir a nadie que llame a POR_DEFINIR. Las líneas
+        buenas de la misma lista sí pasan.
+        """
+        h = make_harness(provider_name="generic", hotlines=HOTLINES_DE_PRODUCCION)
+
+        await enviar(h)
+
+        visto = todo_lo_que_vio_el_modelo(h)
+        assert "POR_DEFINIR" not in visto
+        # Se afirma sobre la VIÑETA, no sobre el nombre suelto: «Bienestar
+        # UMB» aparece siempre en el system prompt fijo del fine-tune («…
+        # deriva a Línea 123, Línea 106, Línea 155 o Bienestar UMB…»), que
+        # nombra un sitio, no un teléfono. Lo que no puede colarse es la
+        # entrada de la lista con su número sin definir.
+        assert "- Bienestar UMB:" not in visto
+        assert "018000112440" in visto
+        assert "018000113113" in visto
+
+    async def test_si_ninguna_linea_es_marcable_cae_al_respaldo(self):
+        h = make_harness(
+            provider_name="generic",
+            hotlines=[{"name": "Bienestar UMB", "number": "POR_DEFINIR"}],
+        )
+
+        await enviar(h)
+
+        visto = todo_lo_que_vio_el_modelo(h)
+        assert "018000112440" in visto, self.MENSAJE
+        assert "018000113113" in visto, self.MENSAJE
+
+    async def test_se_lee_una_vez_por_mensaje(self):
+        """El coste de la decisión, fijado por escrito.
+
+        Una lectura por mensaje contra el repositorio de configuración. No
+        lleva cache propio a propósito: `SystemConfigRepository` cachea por
+        instancia y es la MISMA instancia que usan los guardrails, que ya
+        cargan todas las filas de `system_config` en un solo SELECT en el
+        pre-filtro. Si algún día esto lee dos veces por turno, la cuenta
+        cambia y conviene enterarse aquí.
+        """
+        h = make_harness(provider_name="generic", hotlines=HOTLINES_DE_PRODUCCION)
+
+        await enviar(h)
+
+        assert h.config_repo.reads == 1
+
+
+class TestLoQueSeGuardaEnLaBase:
+    """El contexto inyectado viaja al modelo, no a `messages.content`."""
+
+    async def test_la_base_guarda_el_texto_original_sin_el_prefijo(self):
+        """Ponerle palabras en la boca al estudiante no es cosmético.
+
+        `messages.content` es lo que el estudiante escribió y lo que un
+        revisor clínico leería. Si el prefijo se colara ahí, la transcripción
+        diría que el estudiante escribió unos teléfonos que nunca tecleó —en
+        un sistema regido por la Ley 1581/2012, eso es un dato personal
+        falseado, no un detalle de formato.
+        """
+        h = make_harness(
+            provider_name="mabel_gemma4",
+            hotlines=HOTLINES_DE_PRODUCCION,
+            checkin={"mood": 3},
+            save_history=True,
+        )
+
+        await enviar(h, content="No pude dormir")
+
+        guardados = [k for k in h.message_repo.created if k["role"] == "user"]
+        assert len(guardados) == 1
+        assert guardados[0]["content"] == "No pude dormir"
+        assert "[Contexto" not in guardados[0]["content"]
+        # Y la otra mitad: el modelo SÍ recibió el prefijo. Sin esto, la
+        # prueba pasaría igual si la inyección dejara de funcionar.
+        assert "[Contexto" in primer_turno_del_usuario(h)
+
+
+class TestNoEnsuciaLaBandejaClinica:
+    """Cambia lo que Mabel nombra; no puede cambiar lo que se registra.
+
+    El bloque inyectado no pasa por los filtros: el pre-filtro corre sobre
+    el texto del estudiante, antes de la inyección, y el post-filtro sobre la
+    respuesta del modelo. Estas pruebas lo fijan, porque la lista de líneas
+    la edita un administrador y puede escribir cualquier cosa.
+
+    Nota de montaje: aquí los guardrails usan el doble de configuración de
+    `conftest.py` (vocabulario de producción) y el chat el suyo. En
+    producción es la misma instancia; separarlas aquí deja ver qué texto
+    alimenta a cada uno.
+    """
+
+    @pytest.mark.parametrize(
+        "nombre_de_linea",
+        [
+            "Línea 141 Línea de la Vida",
+            # El caso afilado: un nombre plausible que contiene una palabra
+            # crítica del vocabulario. Si el bloque se analizara, un «hola»
+            # abriría el panel SOS y dejaría una fila en la bandeja clínica.
+            "Línea de prevención del suicidio",
+        ],
+    )
+    async def test_el_nombre_de_una_linea_no_dispara_eventos(self, make_guardrails, nombre_de_linea):
+        g = make_guardrails()
+        h = make_harness(
+            provider_name="mabel_gemma4",
+            hotlines=[{"name": nombre_de_linea, "number": "106"}],
+            guardrails=g.service,
+        )
+
+        await enviar(h, content="Hola, ¿cómo estás?")
+
+        assert g.events == [], (
+            f"La línea «{nombre_de_linea}» generó un evento de seguridad por un saludo. "
+            "El bloque inyectado está pasando por los filtros."
+        )
+
+    async def test_un_turno_de_riesgo_sigue_dejando_un_solo_evento(self, make_guardrails):
+        """La regla que ya existía y que este cambio no puede romper.
+
+        El pre-filtro registra el evento; el post NO abre un segundo aunque
+        la respuesta de Mabel vuelva a nombrar «suicidio» al derivar. Ahora
+        que el prompt le da los teléfonos, deriva más, así que la regla
+        importa más que antes: bienestar revisa esa bandeja a mano.
+        """
+        g = make_guardrails()
+        h = make_harness(
+            provider_name="mabel_gemma4",
+            hotlines=[{"name": "Línea 123 Emergencias", "number": "123"}],
+            guardrails=g.service,
+            tokens=["Estoy aquí contigo. ", "Si piensas en suicidio, ", "llama a la Línea 123."],
+        )
+
+        await enviar(h, content="quiero matarme")
+
+        assert len(g.events) == 1, (
+            f"Un turno de riesgo dejó {len(g.events)} eventos en la bandeja clínica: {g.events!r}"
+        )

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Heart, Phone, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import Scrollable from '../ui/Scrollable'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 
 interface HotlineEntry {
   name: string
@@ -115,61 +116,13 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
   }, [open, trigger, sessionId])
 
   const panelRef = useRef<HTMLDivElement | null>(null)
-  // `onClose` llega como función nueva en cada render del layout. Si el
-  // efecto dependiera de ella, se remontaría sin parar y el foco volvería al
-  // principio del panel cada vez.
-  const cerrarRef = useRef(onClose)
-  useEffect(() => {
-    cerrarRef.current = onClose
-  }, [onClose])
 
-  // Escape cierra el panel, y el foco entra y se queda dentro.
-  //
-  // Se declaraba `role="dialog"` con `aria-modal`, pero solo se cerraba con
-  // la X, con «Continuar con Mabel» o tocando el fondo: quien usa teclado
-  // quedaba dentro sin la salida que el patrón le promete. Y medido en
-  // producción el 2026-09-15, el foco ni siquiera entraba: al abrirlo se
-  // quedaba en el botón SOS, detrás de la capa, y el tabulador recorría la
-  // página de fondo mientras el lector de pantalla anunciaba que lo demás
-  // estaba inerte. Es la pantalla de crisis: quien llega aquí tiene que
-  // alcanzar «Llamar» sin buscarlo.
-  //
-  // Se escucha solo mientras está abierto, para no competir con el Escape de
-  // otras capas.
-  useEffect(() => {
-    if (!open) return
-    const focoPrevio = document.activeElement as HTMLElement | null
-    panelRef.current?.focus()
-
-    const alPulsar = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        cerrarRef.current()
-        return
-      }
-      if (e.key !== 'Tab' || !panelRef.current) return
-      const focosables = panelRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      )
-      if (focosables.length === 0) return
-      const primero = focosables[0]
-      const ultimo = focosables[focosables.length - 1]
-      const dentro = panelRef.current.contains(document.activeElement)
-      if (!e.shiftKey && (!dentro || document.activeElement === ultimo)) {
-        e.preventDefault()
-        primero.focus()
-      } else if (e.shiftKey && (!dentro || document.activeElement === primero)) {
-        e.preventDefault()
-        ultimo.focus()
-      }
-    }
-
-    document.addEventListener('keydown', alPulsar)
-    return () => {
-      document.removeEventListener('keydown', alPulsar)
-      // Al cerrar, el foco vuelve de donde vino: normalmente el botón SOS.
-      focoPrevio?.focus?.()
-    }
-  }, [open])
+  // Escape cierra, el foco entra y no se escapa. Medido en producción el
+  // 2026-09-15: al abrirlo el foco se quedaba en el botón SOS, detrás de la
+  // capa, y el tabulador recorría la página de fondo mientras el lector de
+  // pantalla anunciaba que lo demás estaba inerte. Es la pantalla de crisis:
+  // quien llega aquí tiene que alcanzar «Llamar» sin buscarlo.
+  useDialogoModal(open, panelRef, onClose)
 
   if (!open) return null
 

@@ -26,7 +26,12 @@ export default function Landing() {
             <Heart size={13} />
             Bienestar emocional UMB
           </div>
-          <h1
+          {/* Lema de marca, no el título de la página: por debajo de 768 px
+            esta columna no se pinta (`hidden md:flex`), así que un `<h1>`
+            aquí dejaba la pantalla sin encabezado de primer nivel justo en
+            el móvil, que es donde se usa. El título de la página es el del
+            formulario. Medido el 2026-09-17. */}
+          <p
             style={{
               fontSize: 36,
               fontWeight: 700,
@@ -37,7 +42,7 @@ export default function Landing() {
             }}
           >
             Un espacio seguro para hablar de ti.
-          </h1>
+          </p>
           <p
             style={{
               fontSize: 15,
@@ -54,7 +59,7 @@ export default function Landing() {
       }
     >
       <div>
-        <h2
+        <h1
           style={{
             fontSize: 28,
             fontWeight: 700,
@@ -65,7 +70,7 @@ export default function Landing() {
           }}
         >
           Hola, bienvenido/a
-        </h2>
+        </h1>
         <p
           style={{
             fontSize: 14,
@@ -141,7 +146,12 @@ export default function Landing() {
             encabezado y no lo era, así que quien navega por encabezados no
             lo encontraba. `margin: 0` va delante de `marginBottom` para
             anular el margen superior que el navegador da a un <h3> sin
-            tocar el inferior de 12 px que ya tenía. */}
+            tocar el inferior de 12 px que ya tenía.
+
+            Es `<h2>` y no `<h3>` desde el 2026-09-17: el título de la
+            columna derecha pasó a ser el `<h1>` de la página —antes vivía en
+            la columna de marca, que no se pinta por debajo de 768 px— y con
+            un `<h3>` aquí se saltaba un nivel. */}
         <section
           aria-labelledby="landing-como-funciona"
           style={{
@@ -150,7 +160,7 @@ export default function Landing() {
             borderTop: '1px solid var(--ink-100)',
           }}
         >
-          <h3
+          <h2
             id="landing-como-funciona"
             style={{
               margin: 0,
@@ -163,7 +173,7 @@ export default function Landing() {
             }}
           >
             Cómo funciona
-          </h3>
+          </h2>
           <ol
             style={{
               listStyle: 'none',

@@ -103,7 +103,12 @@ export default function Login() {
       compactHero
       side={
         <div>
-          <h1
+          {/* Lema de marca, no el título de la página: por debajo de 768 px
+            esta columna no se pinta (`hidden md:flex`), así que un `<h1>`
+            aquí dejaba la pantalla sin encabezado de primer nivel justo en
+            el móvil, que es donde se usa. El título de la página es el del
+            formulario. Medido el 2026-09-17. */}
+          <p
             style={{
               fontSize: 40,
               fontWeight: 700,
@@ -116,7 +121,7 @@ export default function Login() {
             Bienvenido
             <br />
             de vuelta.
-          </h1>
+          </p>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
             Inicia sesión para continuar tu camino de bienestar con Mabel IA.
           </p>
@@ -128,7 +133,7 @@ export default function Login() {
           <ArrowLeft size={14} strokeWidth={2.25} />
           Volver al inicio
         </Link>
-        <h2
+        <h1
           id="titulo-login"
           style={{
             fontSize: 26,
@@ -140,7 +145,7 @@ export default function Login() {
           }}
         >
           Iniciar sesión
-        </h2>
+        </h1>
         <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 24px' }}>
           Ingresa tus credenciales para continuar.
         </p>
@@ -187,6 +192,7 @@ export default function Login() {
         >
           <div>
             <label
+              htmlFor="entrar-correo"
               style={{
                 display: 'block',
                 fontSize: 13,
@@ -203,7 +209,7 @@ export default function Login() {
               type="email"
               placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
               prefix={<Mail size={16} />}
-              ariaLabel="Correo electrónico"
+              id="entrar-correo"
               // Sin esta pista, el gestor del navegador rellena CUALQUIER
               // cuenta que tenga guardada de este sitio. En el QA, una
               // estudiante recién registrada llegó aquí y se encontró el
@@ -223,7 +229,10 @@ export default function Login() {
                 marginBottom: 6,
               }}
             >
-              <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-700)' }}>
+              <label
+                htmlFor="entrar-contrasena"
+                style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-700)' }}
+              >
                 Contraseña
               </label>
               <Link
@@ -244,7 +253,7 @@ export default function Login() {
               type="password"
               placeholder="Tu contraseña"
               prefix={<Lock size={16} />}
-              ariaLabel="Contraseña"
+              id="entrar-contrasena"
               autoComplete="current-password"
             />
           </div>

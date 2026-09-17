@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Trash2, X } from 'lucide-react'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 
 /**
  * Modal de confirmacion de hard-delete de una sesion. Patron del
@@ -34,15 +35,11 @@ export default function ConfirmDeleteSessionModal({
     }
   }, [open])
 
-  // Cerrar con Escape.
-  useEffect(() => {
-    if (!open) return
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !submitting) onCancel()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [open, submitting, onCancel])
+  // Escape, foco dentro y devolución al cerrar. El Escape ya estaba; lo que
+  // faltaba era la trampa del tabulador y devolver el foco. `!submitting`
+  // conserva el comportamiento anterior: a media petición no se cierra.
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  useDialogoModal(open && !submitting, panelRef, onCancel)
 
   if (!open) return null
 
@@ -70,6 +67,8 @@ export default function ConfirmDeleteSessionModal({
       }}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className="scale-in"
         style={{
           background: '#fff',
@@ -150,10 +149,10 @@ export default function ConfirmDeleteSessionModal({
               lineHeight: 1.6,
             }}
           >
-            <strong>Esta acción es irreversible.</strong> Los mensajes de esta
-            conversación se eliminarán de nuestra base de datos. Las métricas
-            anónimas (latencia, conteo de turnos, eventos de seguridad) podrán
-            conservarse de forma disociada, según los términos que aceptaste.
+            <strong>Esta acción es irreversible.</strong> Los mensajes de esta conversación se
+            eliminarán de nuestra base de datos. Las métricas anónimas (latencia, conteo de turnos,
+            eventos de seguridad) podrán conservarse de forma disociada, según los términos que
+            aceptaste.
           </p>
           <label
             htmlFor="delete-confirm-input"
@@ -225,9 +224,7 @@ export default function ConfirmDeleteSessionModal({
               padding: '10px 18px',
               borderRadius: 10,
               border: 'none',
-              background: canSubmit
-                ? 'var(--danger-600, #DC2626)'
-                : 'var(--ink-200)',
+              background: canSubmit ? 'var(--danger-600, #DC2626)' : 'var(--ink-200)',
               color: canSubmit ? '#fff' : 'var(--ink-400)',
               fontSize: 13,
               fontWeight: 600,

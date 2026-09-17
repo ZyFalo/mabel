@@ -37,7 +37,10 @@ vi.mock('react-router-dom', async () => {
   }
 })
 
-const esperar = () => act(async () => { await Promise.resolve() })
+const esperar = () =>
+  act(async () => {
+    await Promise.resolve()
+  })
 
 describe('Vistas de sesión', () => {
   beforeEach(() => {
@@ -82,5 +85,67 @@ describe('Vistas de sesión', () => {
         'un <ul>/<ol> solo admite <li> como hijo directo',
       ).toEqual([])
     }
+  })
+
+  /**
+   * Las cinco pantallas que quedaban sin comprobación automática.
+   *
+   * El flujo del estudiante son siete pantallas y axe solo miraba dos de
+   * ellas. Estas cinco —consentimiento, check-in, chat, modo voz y el panel
+   * de Ajustes— son justo donde vive lo que se acaba de tocar: etiquetas de
+   * formulario, diálogos con foco y regiones vivas.
+   *
+   * `esperar()` corre dos veces porque estas vistas encadenan dos efectos:
+   * el que pide datos y el que pinta con lo que llegó.
+   */
+  it('Consentimiento no tiene violaciones de accesibilidad', async () => {
+    const { default: Consent } = await import('../Consent')
+    const { container } = renderEnRuta(<Consent />, { ruta: '/consent' })
+    await esperar()
+    await esperar()
+    const v = await violacionesDeAccesibilidad(container)
+    expect(v, `\n${v.join('\n')}\n`).toEqual([])
+  })
+
+  it('Check-in no tiene violaciones de accesibilidad', async () => {
+    const { default: CheckIn } = await import('../CheckIn')
+    const { container } = renderEnRuta(<CheckIn />, { ruta: '/checkin/new' })
+    await esperar()
+    await esperar()
+    const v = await violacionesDeAccesibilidad(container)
+    expect(v, `\n${v.join('\n')}\n`).toEqual([])
+  })
+
+  it('Chat no tiene violaciones de accesibilidad', async () => {
+    const { default: Chat } = await import('../Chat')
+    const { container } = renderEnRuta(<Chat />, {
+      ruta: '/session/s1/chat',
+      patron: '/session/:id/chat',
+    })
+    await esperar()
+    await esperar()
+    const v = await violacionesDeAccesibilidad(container)
+    expect(v, `\n${v.join('\n')}\n`).toEqual([])
+  })
+
+  it('Modo voz no tiene violaciones de accesibilidad', async () => {
+    const { default: Voice } = await import('../Voice')
+    const { container } = renderEnRuta(<Voice />, {
+      ruta: '/session/s1/voice',
+      patron: '/session/:id/voice',
+    })
+    await esperar()
+    await esperar()
+    const v = await violacionesDeAccesibilidad(container)
+    expect(v, `\n${v.join('\n')}\n`).toEqual([])
+  })
+
+  it('Ajustes no tiene violaciones de accesibilidad', async () => {
+    const { default: Settings } = await import('../Settings')
+    const { container } = renderEnRuta(<Settings open onClose={vi.fn()} />, { ruta: '/home' })
+    await esperar()
+    await esperar()
+    const v = await violacionesDeAccesibilidad(container)
+    expect(v, `\n${v.join('\n')}\n`).toEqual([])
   })
 })

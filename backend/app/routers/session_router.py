@@ -75,6 +75,11 @@ async def _get_chat_service(db=Depends(get_db)) -> ChatService:
         llm=llm,
         guardrails=guardrails,
         provider_name=provider_name,
+        # La MISMA instancia que los guardrails: `SystemConfigRepository`
+        # cachea por instancia, así que las líneas de crisis que el prompt
+        # nombra salen del SELECT que el pre-filtro ya hace. Cero consultas
+        # extra por mensaje.
+        config_repo=config_repo,
     )
 
 

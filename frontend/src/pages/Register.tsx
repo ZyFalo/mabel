@@ -112,7 +112,12 @@ export default function Register() {
       compactHero
       side={
         <div>
-          <h1
+          {/* Lema de marca, no el título de la página: por debajo de 768 px
+            esta columna no se pinta (`hidden md:flex`), así que un `<h1>`
+            aquí dejaba la pantalla sin encabezado de primer nivel justo en
+            el móvil, que es donde se usa. El título de la página es el del
+            formulario. Medido el 2026-09-17. */}
+          <p
             style={{
               fontSize: 40,
               fontWeight: 700,
@@ -125,7 +130,7 @@ export default function Register() {
             Empieza tu
             <br />
             camino con Mabel.
-          </h1>
+          </p>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
             Regístrate y comienza tu experiencia con tu compañera de apoyo psicoeducativo disponible
             24/7.
@@ -138,7 +143,7 @@ export default function Register() {
           <ArrowLeft size={14} strokeWidth={2.25} />
           Volver al inicio
         </Link>
-        <h2
+        <h1
           id="titulo-registro"
           style={{
             fontSize: 26,
@@ -150,7 +155,7 @@ export default function Register() {
           }}
         >
           Crear cuenta
-        </h2>
+        </h1>
         <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 24px' }}>
           Únete a Mabel y empieza tu camino de bienestar.
         </p>
@@ -183,6 +188,7 @@ export default function Register() {
           {/* Display name */}
           <div>
             <label
+              htmlFor="alta-nombre"
               style={{
                 display: 'block',
                 fontSize: 13,
@@ -200,7 +206,7 @@ export default function Register() {
               placeholder="Ej: María González"
               prefix={<User size={16} />}
               error={errors.display_name}
-              ariaLabel="Nombre completo"
+              id="alta-nombre"
               autoComplete="name"
             />
           </div>
@@ -208,6 +214,7 @@ export default function Register() {
           {/* Email */}
           <div>
             <label
+              htmlFor="alta-correo"
               style={{
                 display: 'block',
                 fontSize: 13,
@@ -225,7 +232,7 @@ export default function Register() {
               placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
               prefix={<Mail size={16} />}
               error={errors.email}
-              ariaLabel="Correo electrónico"
+              id="alta-correo"
               autoComplete="username"
             />
             {/* La UMB tiene más de un dominio real y solo este sirve para
@@ -243,6 +250,7 @@ export default function Register() {
           {/* Password */}
           <div>
             <label
+              htmlFor="alta-contrasena"
               style={{
                 display: 'block',
                 fontSize: 13,
@@ -260,7 +268,7 @@ export default function Register() {
               placeholder="Crea tu contraseña"
               prefix={<Lock size={16} />}
               error={errors.password}
-              ariaLabel="Contraseña"
+              id="alta-contrasena"
               // `new-password` y no `current-password`: le dice al navegador
               // que NO rellene una contraseña guardada —en el QA el formulario
               // de registro apareció con las credenciales de otra cuenta— y que
@@ -275,6 +283,7 @@ export default function Register() {
           {/* Confirm */}
           <div>
             <label
+              htmlFor="alta-confirmar"
               style={{
                 display: 'block',
                 fontSize: 13,
@@ -292,7 +301,7 @@ export default function Register() {
               placeholder="Repite tu contraseña"
               prefix={<Lock size={16} />}
               error={errors.confirm}
-              ariaLabel="Confirmar contraseña"
+              id="alta-confirmar"
               autoComplete="new-password"
             />
           </div>

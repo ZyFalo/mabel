@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /**
  * Los anchos que de verdad importan para el piloto.
@@ -55,54 +55,60 @@ export interface Solapamiento {
  */
 export async function buscarSolapamientos(page: Page, minimoPx = 24): Promise<Solapamiento[]> {
   return page.evaluate((minimo) => {
-    const visibles = [...document.querySelectorAll<HTMLElement>('button, a[href], input, textarea, select, [role="button"]')]
-      .filter((el) => {
-        const r = el.getBoundingClientRect()
-        const cs = getComputedStyle(el)
-        // `checkVisibility` mira TODA la cadena de ancestros; leer
-        // `opacity` del propio elemento no sirve, porque un botón dentro de
-        // un panel con `opacity: 0` sigue declarando la suya en 1.
-        //
-        // Este detector dio tres falsos positivos antes de llegar aquí, y
-        // los tres eran lo mismo: contar como visible algo que el
-        // estudiante no ve. El panel lateral colapsado se esconde así, con
-        // opacidad heredada, no con `display: none`.
-        const visible =
-          typeof el.checkVisibility === 'function'
-            ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })
-            : cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05
-        if (!visible || r.width === 0 || r.height === 0) return false
+    const visibles = [
+      ...document.querySelectorAll<HTMLElement>(
+        'button, a[href], input, textarea, select, [role="button"]',
+      ),
+    ].filter((el) => {
+      const r = el.getBoundingClientRect()
+      const cs = getComputedStyle(el)
+      // `checkVisibility` mira TODA la cadena de ancestros; leer
+      // `opacity` del propio elemento no sirve, porque un botón dentro de
+      // un panel con `opacity: 0` sigue declarando la suya en 1.
+      //
+      // Este detector dio tres falsos positivos antes de llegar aquí, y
+      // los tres eran lo mismo: contar como visible algo que el
+      // estudiante no ve. El panel lateral colapsado se esconde así, con
+      // opacidad heredada, no con `display: none`.
+      const visible =
+        typeof el.checkVisibility === 'function'
+          ? el.checkVisibility({
+              opacityProperty: true,
+              visibilityProperty: true,
+              contentVisibilityAuto: true,
+            })
+          : cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05
+      if (!visible || r.width === 0 || r.height === 0) return false
 
-        // Y si algún ancestro lo apaga con opacidad o lo vuelve inerte,
-        // tampoco cuenta aunque él se declare visible.
-        for (let p: HTMLElement | null = el; p; p = p.parentElement) {
-          const pcs = getComputedStyle(p)
-          if (Number(pcs.opacity) <= 0.05 || pcs.pointerEvents === 'none') return false
-        }
+      // Y si algún ancestro lo apaga con opacidad o lo vuelve inerte,
+      // tampoco cuenta aunque él se declare visible.
+      for (let p: HTMLElement | null = el; p; p = p.parentElement) {
+        const pcs = getComputedStyle(p)
+        if (Number(pcs.opacity) <= 0.05 || pcs.pointerEvents === 'none') return false
+      }
 
-        // Dentro del viewport POR LOS CUATRO LADOS. Sin esto se cuelan los
-        // elementos del cajón lateral cerrado, que sigue en el árbol
-        // desplazado fuera de pantalla: la primera versión de este detector
-        // marcó la lista de sesiones pisando el menú de cuenta en las seis
-        // medidas, y en pantalla no había nada.
-        const dentro =
-          r.bottom > 0 && r.top < window.innerHeight &&
-          r.right > 0 && r.left < window.innerWidth
-        if (!dentro) return false
+      // Dentro del viewport POR LOS CUATRO LADOS. Sin esto se cuelan los
+      // elementos del cajón lateral cerrado, que sigue en el árbol
+      // desplazado fuera de pantalla: la primera versión de este detector
+      // marcó la lista de sesiones pisando el menú de cuenta en las seis
+      // medidas, y en pantalla no había nada.
+      const dentro =
+        r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
+      if (!dentro) return false
 
-        // Nada de `elementFromPoint` para descartar lo tapado: un botón
-        // tapado por OTRO BOTÓN es exactamente el defecto que se busca, y
-        // ese filtro lo hacía desaparecer. Lo detectó la prueba de
-        // mutación de este mismo detector, no una revisión.
-        //
-        // Lo que sí hay que excluir es lo que queda detrás de una capa
-        // deliberada —un diálogo abierto, un cajón desplegado—: ahí el
-        // fondo inerte no es un fallo de maquetación. Se resuelve por
-        // pertenencia, no por geometría.
-        if (!(el instanceof Element)) return false
-        if (el.closest('[aria-hidden="true"], [inert]')) return false
-        return true
-      })
+      // Nada de `elementFromPoint` para descartar lo tapado: un botón
+      // tapado por OTRO BOTÓN es exactamente el defecto que se busca, y
+      // ese filtro lo hacía desaparecer. Lo detectó la prueba de
+      // mutación de este mismo detector, no una revisión.
+      //
+      // Lo que sí hay que excluir es lo que queda detrás de una capa
+      // deliberada —un diálogo abierto, un cajón desplegado—: ahí el
+      // fondo inerte no es un fallo de maquetación. Se resuelve por
+      // pertenencia, no por geometría.
+      if (!(el instanceof Element)) return false
+      if (el.closest('[aria-hidden="true"], [inert]')) return false
+      return true
+    })
 
     // Con una capa modal ABIERTA, solo cuenta lo que vive dentro de ella.
     //
@@ -119,26 +125,29 @@ export async function buscarSolapamientos(page: Page, minimoPx = 24): Promise<So
     // y tiene ancho. Tiene que estar además dentro de la pantalla, con el
     // mismo criterio que se aplica arriba a cada elemento. Se toma la última
     // capa que cumpla, porque las que se abren encima se montan después.
-    const capas = [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')].filter(
-      (d) => {
-        const r = d.getBoundingClientRect()
-        const visible =
-          typeof d.checkVisibility === 'function'
-            ? d.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-            : getComputedStyle(d).display !== 'none'
-        const enPantalla =
-          r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight
-        // Un diálogo que se declara oculto para la tecnología de apoyo tampoco
-        // es una capa abierta, esté donde esté.
-        const declaradoOculto = !!d.closest('[aria-hidden="true"], [inert]')
-        return visible && enPantalla && !declaradoOculto && r.width > 0 && r.height > 0
-      },
-    )
+    const capas = [
+      ...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]'),
+    ].filter((d) => {
+      const r = d.getBoundingClientRect()
+      const visible =
+        typeof d.checkVisibility === 'function'
+          ? d.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+          : getComputedStyle(d).display !== 'none'
+      const enPantalla =
+        r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight
+      // Un diálogo que se declara oculto para la tecnología de apoyo tampoco
+      // es una capa abierta, esté donde esté.
+      const declaradoOculto = !!d.closest('[aria-hidden="true"], [inert]')
+      return visible && enPantalla && !declaradoOculto && r.width > 0 && r.height > 0
+    })
     const capa = capas.length > 0 ? capas[capas.length - 1] : null
     const enJuego = capa ? visibles.filter((el) => capa.contains(el)) : visibles
 
     const nombre = (el: HTMLElement) =>
-      (el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 28) || el.tagName).replace(/\s+/g, ' ')
+      (el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 28) || el.tagName).replace(
+        /\s+/g,
+        ' ',
+      )
 
     const fuera: { a: string; b: string; area: number }[] = []
     for (let i = 0; i < enJuego.length; i++) {
@@ -176,11 +185,15 @@ export async function buscarDesbordes(page: Page) {
       if (
         typeof el.checkVisibility === 'function' &&
         !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
-      ) continue
+      )
+        continue
       let apagado = false
       for (let p: HTMLElement | null = el; p; p = p.parentElement) {
         const pcs = getComputedStyle(p)
-        if (Number(pcs.opacity) <= 0.05 || pcs.pointerEvents === 'none') { apagado = true; break }
+        if (Number(pcs.opacity) <= 0.05 || pcs.pointerEvents === 'none') {
+          apagado = true
+          break
+        }
       }
       if (apagado) continue
       // Enteramente fuera por un lado: no es desborde, es que está guardado.
@@ -188,7 +201,11 @@ export async function buscarDesbordes(page: Page) {
       if (r.bottom <= 0 || r.top >= window.innerHeight) continue
       if (r.left < -1 || r.right > window.innerWidth + 1) {
         fuera.push({
-          elemento: (el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 24) || el.tagName).replace(/\s+/g, ' '),
+          elemento: (
+            el.getAttribute('aria-label') ||
+            el.textContent?.trim().slice(0, 24) ||
+            el.tagName
+          ).replace(/\s+/g, ' '),
           izq: Math.round(r.left),
           der: Math.round(r.right),
         })
@@ -197,7 +214,6 @@ export async function buscarDesbordes(page: Page) {
     return fuera
   })
 }
-
 
 /** Crea una conversación vacía y devuelve su id. */
 /**
@@ -217,4 +233,26 @@ export async function crearSesion(page: Page, token: string): Promise<string> {
   })
   if (!res.ok()) throw new Error(`no se pudo crear la sesión: ${res.status()}`)
   return (await res.json()).id as string
+}
+
+/**
+ * Mide la zona que de verdad responde al dedo, no el rectángulo del dibujo.
+ *
+ * WCAG 2.5.8 pide 24×24 px. Varios controles de la aplicación son iconos
+ * pequeños que se agrandan con una capa invisible (`::before` con `inset`
+ * negativo), así que medir `getBoundingClientRect()` a secas los daría por
+ * demasiado pequeños aunque se puedan pulsar. Mismo método que estrenó
+ * `ajustes-estructura.spec.ts` con los interruptores.
+ */
+export async function medirZonaPulsable(locator: Locator) {
+  return locator.evaluate((el) => {
+    const propio = el.getBoundingClientRect()
+    const capa = getComputedStyle(el, '::before')
+    const recorte = (v: string) => (v === 'auto' || v === '' ? 0 : parseFloat(v) || 0)
+    const tieneCapa = capa.content !== 'none' && capa.position === 'absolute'
+    return {
+      alto: propio.height - (tieneCapa ? recorte(capa.top) + recorte(capa.bottom) : 0),
+      ancho: propio.width - (tieneCapa ? recorte(capa.left) + recorte(capa.right) : 0),
+    }
+  })
 }

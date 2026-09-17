@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
 
 interface RevokeConsentModalProps {
@@ -16,6 +17,13 @@ export default function RevokeConsentModal({
   onClose,
   currentScope,
 }: RevokeConsentModalProps) {
+  // Diálogo de verdad: el foco entra, no se escapa con el tabulador y
+  // vuelve a su sitio al cerrar. Declaraba una capa modal sin nada de
+  // esto, así que con el teclado se recorría la página de detrás.
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const tituloId = useId()
+  useDialogoModal(open, panelRef, onClose)
+
   const navigate = useNavigate()
   const addToast = useToastStore((s) => s.addToast)
   const [loading, setLoading] = useState(false)
@@ -75,7 +83,12 @@ export default function RevokeConsentModal({
     >
       <div style={{ position: 'absolute', inset: 0 }} onClick={onClose} aria-hidden />
       <div
+        ref={panelRef}
         className="scale-in"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={tituloId}
+        tabIndex={-1}
         style={{
           position: 'relative',
           background: '#fff',
@@ -116,6 +129,7 @@ export default function RevokeConsentModal({
         </button>
         <Scrollable style={{ padding: '24px 26px' }}>
           <h2
+            id={tituloId}
             style={{
               fontSize: 20,
               fontWeight: 700,

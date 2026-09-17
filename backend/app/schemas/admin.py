@@ -278,9 +278,7 @@ class BulkUserActionRequest(BaseModel):
         # an empty reason here would let an admin bypass the same constraint
         # the single-user `/disable` endpoint enforces (DisableUserRequest).
         if self.action == "disable" and (self.reason is None or not self.reason.strip()):
-            raise ValueError(
-                "reason es requerido para action='disable' (min 10 caracteres)"
-            )
+            raise ValueError("reason es requerido para action='disable' (min 10 caracteres)")
         return self
 
 
@@ -335,7 +333,17 @@ class ConfigUpdateRequest(BaseModel):
 
 
 class ConsentVersionCreate(BaseModel):
-    """Payload for POST /admin/consent-versions. New row starts as `draft`."""
+    """Payload for POST /admin/consent-versions. New row starts as `draft`.
+
+    `body` mantiene su suelo de 10 caracteres a propósito, muy por debajo de
+    los 500 que exige publicar. El borrador es donde se redacta: subirle el
+    mínimo impediría guardar un documento a medio escribir y empujaría a
+    redactarlo fuera de la herramienta, que es justo como se acaba pegando
+    un texto sin revisar. Lo que se bloquea es publicar, no guardar — ver
+    `config_service.MIN_CONSENT_BODY_CHARS` y la guarda de marcadores sin
+    rellenar (`_PLACEHOLDER_RE`), que viven las dos en
+    `publish_consent_version`.
+    """
 
     version: str = Field(min_length=1)
     title: str = Field(min_length=1)

@@ -52,8 +52,7 @@ export default function CheckIn() {
   const isDraft = !id
   // Forward the pendingMessage (if any) so Chat.tsx can send it as the
   // user's first message after the check-in is recorded.
-  const forwardState = (location.state as { pendingMessage?: string } | null)
-    ?.pendingMessage
+  const forwardState = (location.state as { pendingMessage?: string } | null)?.pendingMessage
     ? { pendingMessage: (location.state as { pendingMessage: string }).pendingMessage }
     : undefined
 
@@ -89,9 +88,7 @@ export default function CheckIn() {
     setLoneliness((prev) => (prev?.value === lvl.value ? null : lvl))
   }
   function toggleFocus(value: string) {
-    setFocus((prev) =>
-      prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value],
-    )
+    setFocus((prev) => (prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value]))
     // Si quitan "Otro", limpiar también el texto libre.
     if (value === 'Otro' && focus.includes('Otro')) {
       setFocusOther('')
@@ -226,9 +223,7 @@ export default function CheckIn() {
               para evitar CLS y "Verificando..." flicker al primer
               mount mientras el health check inicial está en vuelo. */}
           {llm.status !== 'warm' && llm.status !== 'unknown' && (
-            <div
-              style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}
-            >
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
               <LlmStatusChip status={llm.status} />
             </div>
           )}
@@ -242,8 +237,8 @@ export default function CheckIn() {
               marginInline: 'auto',
             }}
           >
-            Siete preguntas suaves para que Mabel arranque entendiendo cómo
-            estás. Ninguna es obligatoria.
+            Siete preguntas suaves para que Mabel arranque entendiendo cómo estás. Ninguna es
+            obligatoria.
           </p>
         </header>
 
@@ -389,7 +384,13 @@ export default function CheckIn() {
                     value={sleepHours}
                     onChange={(e) => setSleepHours(e.target.value)}
                     placeholder="Ej: 6.5"
-                    autoFocus
+                    // El texto de ejemplo desaparece al escribir, así que no
+                    // puede ser el nombre del campo: quien no ve la pantalla
+                    // se quedaría con un campo sin nombre a media frase.
+                    aria-label="Horas que dormiste"
+                    // Sin `autoFocus`: movía el foco sin que nadie lo pidiera
+                    // y en el móvil levantaba el teclado tapando el
+                    // formulario nada más abrir las horas.
                     style={{
                       width: 120,
                       padding: '8px 12px',
@@ -400,10 +401,20 @@ export default function CheckIn() {
                       fontFamily: 'var(--font-sans)',
                       outline: 'none',
                     }}
-                    onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--mabel-600)')}
-                    onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--ink-300)')}
+                    // Anillo además del borde: el contorno está apagado y un
+                    // cambio de color no basta como indicador de foco.
+                    onFocus={(e) => {
+                      e.currentTarget.style.borderColor = 'var(--mabel-600)'
+                      e.currentTarget.style.boxShadow = 'var(--ring-mabel)'
+                    }}
+                    onBlur={(e) => {
+                      e.currentTarget.style.borderColor = 'var(--ink-300)'
+                      e.currentTarget.style.boxShadow = 'none'
+                    }}
                   />
-                  <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--ink-500)' }}>horas</span>
+                  <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--ink-500)' }}>
+                    horas
+                  </span>
                 </div>
               )}
             </div>
@@ -499,6 +510,7 @@ export default function CheckIn() {
                   value={focusOther}
                   onChange={(e) => setFocusOther(e.target.value.slice(0, FOCUS_OTHER_MAX))}
                   placeholder="¿Quieres contarme brevemente?"
+                  aria-label="Cuéntame brevemente en qué quieres centrarte"
                   maxLength={FOCUS_OTHER_MAX}
                   style={{
                     width: '100%',
@@ -510,8 +522,14 @@ export default function CheckIn() {
                     fontFamily: 'var(--font-sans)',
                     outline: 'none',
                   }}
-                  onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--mabel-600)')}
-                  onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--ink-300)')}
+                  onFocus={(e) => {
+                    e.currentTarget.style.borderColor = 'var(--mabel-600)'
+                    e.currentTarget.style.boxShadow = 'var(--ring-mabel)'
+                  }}
+                  onBlur={(e) => {
+                    e.currentTarget.style.borderColor = 'var(--ink-300)'
+                    e.currentTarget.style.boxShadow = 'none'
+                  }}
                 />
                 <p
                   style={{
@@ -535,6 +553,7 @@ export default function CheckIn() {
               maxLength={500}
               rows={3}
               placeholder="Lo que tengas en mente, sin filtros…"
+              aria-label="Algo más que quieras compartir"
               style={{
                 width: '100%',
                 padding: '10px 12px',
@@ -548,8 +567,14 @@ export default function CheckIn() {
                 lineHeight: 1.5,
                 transition: 'border-color 0.15s ease',
               }}
-              onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--mabel-600)')}
-              onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--ink-300)')}
+              onFocus={(e) => {
+                e.currentTarget.style.borderColor = 'var(--mabel-600)'
+                e.currentTarget.style.boxShadow = 'var(--ring-mabel)'
+              }}
+              onBlur={(e) => {
+                e.currentTarget.style.borderColor = 'var(--ink-300)'
+                e.currentTarget.style.boxShadow = 'none'
+              }}
             />
             <p
               style={{

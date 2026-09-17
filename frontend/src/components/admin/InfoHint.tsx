@@ -74,9 +74,7 @@ export default function InfoHint({ text, large = false, className }: InfoHintPro
   }
 
   return (
-    <span
-      className={['relative inline-flex items-center', className ?? ''].join(' ')}
-    >
+    <span className={['relative inline-flex items-center', className ?? ''].join(' ')}>
       <span
         ref={triggerRef}
         role="button"
@@ -90,6 +88,10 @@ export default function InfoHint({ text, large = false, className }: InfoHintPro
         onBlur={() => setOpen(false)}
         onClick={handleClick}
         onKeyDown={handleKeyDown}
+        // 13 px de dibujo, 24 de zona pulsable: la capa invisible de la
+        // clase. Aparece seis veces en el onboarding y una en el
+        // consentimiento, donde se toca con el dedo.
+        className="pista-info"
         style={{
           width: size,
           height: size,

@@ -1,4 +1,6 @@
+import { useId, useRef } from 'react'
 import { Clock, ArrowRight } from 'lucide-react'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from './Scrollable'
 
 interface SessionExpiredModalProps {
@@ -7,6 +9,16 @@ interface SessionExpiredModalProps {
 }
 
 export default function SessionExpiredModal({ open, onLogin }: SessionExpiredModalProps) {
+  // Diálogo de verdad: el foco entra, no se escapa con el tabulador y
+  // vuelve a su sitio al cerrar. Declaraba una capa modal sin nada de
+  // esto, así que con el teclado se recorría la página de detrás.
+  //
+  // Escape NO cierra: de este diálogo solo se sale volviendo a entrar.
+  // Cerrarlo dejaría al estudiante en una pantalla que ya no responde.
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const tituloId = useId()
+  useDialogoModal(open, panelRef, () => {})
+
   if (!open) return null
 
   return (
@@ -26,7 +38,12 @@ export default function SessionExpiredModal({ open, onLogin }: SessionExpiredMod
       }}
     >
       <div
+        ref={panelRef}
         className="scale-in"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={tituloId}
+        tabIndex={-1}
         style={{
           position: 'relative',
           background: '#fff',
@@ -58,6 +75,7 @@ export default function SessionExpiredModal({ open, onLogin }: SessionExpiredMod
             </div>
           </div>
           <h2
+            id={tituloId}
             style={{
               fontSize: 20,
               fontWeight: 700,
