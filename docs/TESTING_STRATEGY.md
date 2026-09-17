@@ -155,7 +155,7 @@ npx playwright install
 
 ### 4.4 E2E en la práctica: lo que enseñaron las pruebas (2026-09-15)
 
-Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y `:8000`, cuenta `E2E_EMAIL` / `E2E_PASSWORD`). **El CI no la ejecuta**: necesita backend y base de datos arriba. Se lanza en serie (`--workers=1`) porque varias pruebas cambian las preferencias de la misma cuenta.
+Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y `:8000`, cuenta `E2E_EMAIL` / `E2E_PASSWORD`). **Conteo al 2026-09-17: 343 pruebas de backend (pytest), 105 de frontend (vitest) y 58 de extremo a extremo.** **El CI no la ejecuta**: necesita backend y base de datos arriba. Se lanza en serie (`--workers=1`) porque varias pruebas cambian las preferencias de la misma cuenta.
 
 | Archivo | Qué garantiza |
 |---|---|
@@ -167,6 +167,8 @@ Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y 
 | `apilamiento.spec.ts` | Lo que se abre desde la cabecera se pinta sobre la conversación |
 | `ajustes-navegables.spec.ts` | Las cuatro secciones de Ajustes se alcanzan en móvil |
 | `foco-cajon.spec.ts` | El cajón de navegación cerrado no atrapa el foco del teclado |
+| `sos-panel.spec.ts` | El panel de crisis se cierra con Escape, el foco entra en él y no se escapa |
+| `ajustes-estructura.spec.ts` | Los cuatro paneles de Ajustes comparten grupo y fila; zona de peligro solo en Cuenta; en móvil el botón baja bajo el texto; los interruptores llegan a 24 px pulsables |
 
 **Cinco trampas, y cada una escondió un defecto real:**
 

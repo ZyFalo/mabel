@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import Scrollable from './Scrollable'
 
 interface ConfirmModalProps {
@@ -23,6 +23,56 @@ export default function ConfirmModal({
   onCancel,
 }: ConfirmModalProps) {
   const [input, setInput] = useState('')
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const tituloId = useId()
+  // `onCancel` suele llegar como función nueva en cada render. Si el efecto
+  // dependiera de ella, se volvería a montar sin parar y robaría el foco.
+  const cancelarRef = useRef(onCancel)
+  useEffect(() => {
+    cancelarRef.current = onCancel
+  }, [onCancel])
+
+  // Un diálogo de verdad, no una capa que lo parece.
+  //
+  // Hasta el 2026-09-17 esta confirmación —la de finalizar la sesión, entre
+  // otras— no se anunciaba como diálogo, no se cerraba con Escape y dejaba el
+  // foco en el documento: con el teclado se recorría la página de detrás y el
+  // cajón lateral llegaba a abrirse encima. Medido en producción el
+  // 2026-09-15, junto al panel SOS, que sí se cierra con Escape desde
+  // `f81ccb1`; la diferencia entre los dos se notaba.
+  useEffect(() => {
+    if (!open) return
+    const focoPrevio = document.activeElement as HTMLElement | null
+    panelRef.current?.focus()
+
+    const alPulsar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        cancelarRef.current()
+        return
+      }
+      if (e.key !== 'Tab' || !panelRef.current) return
+      const focosables = panelRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      )
+      if (focosables.length === 0) return
+      const primero = focosables[0]
+      const ultimo = focosables[focosables.length - 1]
+      const dentro = panelRef.current.contains(document.activeElement)
+      if (!e.shiftKey && (!dentro || document.activeElement === ultimo)) {
+        e.preventDefault()
+        primero.focus()
+      } else if (e.shiftKey && (!dentro || document.activeElement === primero)) {
+        e.preventDefault()
+        ultimo.focus()
+      }
+    }
+
+    document.addEventListener('keydown', alPulsar)
+    return () => {
+      document.removeEventListener('keydown', alPulsar)
+      focoPrevio?.focus?.()
+    }
+  }, [open])
 
   if (!open) return null
 
@@ -45,7 +95,9 @@ export default function ConfirmModal({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 50,
+        // Por encima del cajón lateral, que también vive en la capa 50: con
+        // la misma, abrir el menú dibujaba el cajón sobre esta confirmación.
+        zIndex: 60,
         background: 'rgba(26,17,16,0.32)',
         backdropFilter: 'blur(4px)',
         WebkitBackdropFilter: 'blur(4px)',
@@ -57,7 +109,12 @@ export default function ConfirmModal({
     >
       <div style={{ position: 'absolute', inset: 0 }} onClick={handleCancel} aria-hidden />
       <div
+        ref={panelRef}
         className="scale-in"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={tituloId}
+        tabIndex={-1}
         style={{
           position: 'relative',
           background: '#fff',
@@ -72,6 +129,7 @@ export default function ConfirmModal({
       >
         <Scrollable style={{ padding: '24px 26px' }}>
           <h2
+            id={tituloId}
             style={{
               fontSize: 20,
               fontWeight: 700,

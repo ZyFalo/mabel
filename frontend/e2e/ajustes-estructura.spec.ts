@@ -204,3 +204,25 @@ test('en móvil, el texto de una fila no queda en una columna estrecha', async (
   const estrechas = medidas.filter((m) => m.conAyuda && m.texto < m.fila * 0.9)
   expect(estrechas, `filas con ayuda y el texto encogido: ${JSON.stringify(estrechas)}`).toEqual([])
 })
+
+test('los interruptores se pueden pulsar con el dedo', async ({ page }) => {
+  // WCAG 2.5.8 pide 24×24 px de zona pulsable. El interruptor mide 40×22 y
+  // se quedaba 2 px corto; lo midió un agente de QA en producción, junto con
+  // los del onboarding. Se amplía con una capa invisible, sin agrandar el
+  // dibujo, así que hay que medir el área real y no el rectángulo del botón.
+  await abrirSeccion(page, /^Privacidad/)
+  const medidas = await page
+    .locator('.interruptor')
+    .first()
+    .evaluate((el) => {
+      const propio = el.getBoundingClientRect()
+      const capa = getComputedStyle(el, '::before')
+      const recorte = (v: string) => (v === 'auto' ? 0 : parseFloat(v) || 0)
+      return {
+        alto: propio.height - recorte(capa.top) - recorte(capa.bottom),
+        ancho: propio.width - recorte(capa.left) - recorte(capa.right),
+      }
+    })
+  expect(medidas.alto, `alto pulsable ${medidas.alto} px`).toBeGreaterThanOrEqual(24)
+  expect(medidas.ancho, `ancho pulsable ${medidas.ancho} px`).toBeGreaterThanOrEqual(24)
+})

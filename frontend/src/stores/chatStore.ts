@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import apiClient from '../api/client'
+import { useToastStore } from './toastStore'
 
 interface Session {
   id: string
@@ -53,11 +54,7 @@ interface ChatState {
   }) => Promise<CreateSessionResponse>
   loadSession: (sessionId: string) => Promise<Session>
   loadMessages: (sessionId: string) => Promise<void>
-  sendMessage: (
-    sessionId: string,
-    content: string,
-    opts?: { voiceMode?: boolean },
-  ) => Promise<void>
+  sendMessage: (sessionId: string, content: string, opts?: { voiceMode?: boolean }) => Promise<void>
   endSession: (sessionId: string) => Promise<void>
   loadPreferences: () => Promise<void>
   clearRisk: () => void
@@ -111,8 +108,23 @@ export const useChatStore = create<ChatState>((set) => ({
     // seguía en vuelo, ya no apagará el indicador al llegar —es de otra
     // conversación, y eso es justo lo que se acaba de arreglar—, así que
     // se quedaría encendido para siempre sobre un hilo vacío.
+    // Al crear esta, el servidor cerró la anterior —lo dice en
+    // `previous_session_closed`—, pero la lista seguía pintándola «en curso»
+    // hasta recargar: dos conversaciones activas a la vez. Visto en
+    // producción el 2026-09-15.
+    const anterior = useChatStore.getState().currentSession
+    const cerroAnterior =
+      (session as { previous_session_closed?: boolean }).previous_session_closed === true
+    const ahora = new Date().toISOString()
     set((state) => ({
-      sessions: [session, ...state.sessions],
+      sessions: [
+        session,
+        ...state.sessions.map((s) =>
+          cerroAnterior && anterior && s.id === anterior.id && !s.ended_at
+            ? { ...s, ended_at: ahora }
+            : s,
+        ),
+      ],
       currentSession: session,
       messages: [],
       messagesSessionId: session.id,
@@ -177,11 +189,7 @@ export const useChatStore = create<ChatState>((set) => ({
     }
   },
 
-  sendMessage: async (
-    sessionId: string,
-    content: string,
-    opts?: { voiceMode?: boolean },
-  ) => {
+  sendMessage: async (sessionId: string, content: string, opts?: { voiceMode?: boolean }) => {
     // Optimistically add user message
     const userMsg: Message = {
       id: `temp-${Date.now()}`,
@@ -263,6 +271,15 @@ export const useChatStore = create<ChatState>((set) => ({
                 streamingText: '',
                 isStreaming: false,
               }
+              // El proveedor puede fallar DESPUÉS de haber mandado la
+              // respuesta. El servidor conserva lo que llegó y lo cuenta en
+              // `aviso`, dentro del cierre; antes viajaba como `error`, y al
+              // verlo esta misma función borraba de la pantalla una respuesta
+              // que el estudiante ya estaba leyendo. Medido en producción el
+              // 2026-09-15 con un límite del proveedor alcanzado.
+              if (typeof data.aviso === 'string' && data.aviso && enPantalla()) {
+                useToastStore.getState().addToast({ type: 'info', message: data.aviso })
+              }
               // Post-filter risk detected
               if (data.risk_detected) {
                 updates.riskDetected = true
@@ -335,7 +352,7 @@ export const useChatStore = create<ChatState>((set) => ({
         ? { ...state.currentSession, ended_at: new Date().toISOString() }
         : null,
       sessions: state.sessions.map((s) =>
-        s.id === sessionId ? { ...s, ended_at: new Date().toISOString() } : s
+        s.id === sessionId ? { ...s, ended_at: new Date().toISOString() } : s,
       ),
     }))
   },

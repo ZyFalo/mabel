@@ -26,7 +26,9 @@ test.beforeAll(async ({ playwright }) => {
   const req = await playwright.request.newContext()
   const r = await req.post(`${API}/auth/login`, { data: { email: CORREO, password: CLAVE } })
   token = (await r.json()).access_token
-  const p = await req.get(`${API}/preferences/me`, { headers: { Authorization: `Bearer ${token}` } })
+  const p = await req.get(`${API}/preferences/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
   original = (await p.json()).accessibility ?? {}
   // El botón «Modo voz» solo aparece con el modo voz permitido.
   await req.put(`${API}/preferences`, {
@@ -46,7 +48,9 @@ test.afterAll(async ({ playwright }) => {
 })
 
 async function entrar(page: Page) {
-  const login = await page.request.post(`${API}/auth/login`, { data: { email: CORREO, password: CLAVE } })
+  const login = await page.request.post(`${API}/auth/login`, {
+    data: { email: CORREO, password: CLAVE },
+  })
   const { access_token, user } = await login.json()
   await page.addInitScript(
     ([t, u]) => {
@@ -67,7 +71,11 @@ async function entrar(page: Page) {
 }
 
 /** La cabecera de la vista: el `<header>` que contiene el título de la conversación. */
-const cabecera = (page: Page) => page.locator('header').filter({ has: page.locator('h1') }).first()
+const cabecera = (page: Page) =>
+  page
+    .locator('header')
+    .filter({ has: page.locator('h1') })
+    .first()
 
 async function leerCabecera(page: Page) {
   const h = cabecera(page)
@@ -106,7 +114,8 @@ for (const [ancho, alto] of [
 
     await page.goto(`/session/${id}/chat`)
     const chat = await leerCabecera(page)
-    if (CAPTURAS) await cabecera(page).screenshot({ path: `${CAPTURAS}/cabecera-chat-${ancho}.png` })
+    if (CAPTURAS)
+      await cabecera(page).screenshot({ path: `${CAPTURAS}/cabecera-chat-${ancho}.png` })
     const transicionEnChat = await page.locator('.mode-enter').count()
 
     await page.goto(`/session/${id}/voice`)
@@ -126,7 +135,10 @@ for (const [ancho, alto] of [
     expect(voz.titulo).toBe(chat.titulo)
     expect(voz.tipografiaTitulo, 'el título usa otra tipografía en voz').toBe(chat.tipografiaTitulo)
     expect(voz.escudo && chat.escudo, 'falta el escudo en alguna de las dos').toBe(true)
-    expect(Math.abs(voz.alto - chat.alto), 'la barra cambia de alto al cambiar de modo').toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(voz.alto - chat.alto),
+      'la barra cambia de alto al cambiar de modo',
+    ).toBeLessThanOrEqual(1)
 
     // En móvil el nombre de la conversación va en su propia fila: a 320 px,
     // en una sola fila, quedaba en «Con…» (PO, 2026-09-15: dos filas).
@@ -138,7 +150,10 @@ for (const [ancho, alto] of [
     // …y lo único que cambia, el botón que lleva a la otra pantalla.
     expect(chat.controles.some((n) => /abrir modo voz/i.test(n))).toBe(true)
     expect(voz.controles.some((n) => /volver al chat de texto/i.test(n))).toBe(true)
-    expect(voz.controles.some((n) => /crisis sos/i.test(n)), 'sin SOS en el modo voz').toBe(true)
+    expect(
+      voz.controles.some((n) => /crisis sos/i.test(n)),
+      'sin SOS en el modo voz',
+    ).toBe(true)
     expect(
       voz.controles.some((n) => CHIP_DE_ESTADO.test(n)),
       'el modo voz duplica en la cabecera el estado que ya muestra bajo Mabel',
@@ -156,17 +171,51 @@ test('desde el modo voz se abre el SOS y se puede finalizar la sesión', async (
   await page.goto(`/session/${id}/voice`)
   await expect(cabecera(page)).toBeVisible({ timeout: 15000 })
 
-  await cabecera(page).getByRole('button', { name: /crisis sos/i }).click()
+  await cabecera(page)
+    .getByRole('button', { name: /crisis sos/i })
+    .click()
   await expect(page.getByRole('dialog').first(), 'el SOS no abrió su panel').toBeVisible()
   // Se cierra como lo haría el estudiante, volviendo a la conversación.
   await page.getByRole('button', { name: /continuar con mabel/i }).click()
   await expect(page.getByRole('button', { name: /continuar con mabel/i })).toHaveCount(0)
 
-  await cabecera(page).getByRole('button', { name: /más opciones/i }).click()
+  await cabecera(page)
+    .getByRole('button', { name: /más opciones/i })
+    .click()
   await page.getByRole('menuitem', { name: /finalizar sesión/i }).click()
   await expect(page.getByText('¿Finalizar sesión?'), 'no apareció la confirmación').toBeVisible()
   // Se cancela: la prueba no termina conversaciones.
   await page.getByRole('button', { name: /cancelar/i }).click()
   await expect(page.getByText('¿Finalizar sesión?')).toHaveCount(0)
   expect(page.url()).toContain('/voice')
+})
+
+/**
+ * El botón SOS ocupa el mismo sitio en el chat y en el modo voz.
+ *
+ * El PO pidió que entre las dos pantallas solo cambiara el botón de modo.
+ * Cambiaba también la posición de todo lo demás: «Modo voz» mide 94 px y
+ * «Chat» 69, y como el grupo va alineado a la derecha, el botón de crisis
+ * saltaba 24,7 px en cada cambio. Medido en producción el 2026-09-15 a 1280
+ * y a 768.
+ */
+test('el botón SOS no salta al cambiar de modo', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const id = await entrar(page)
+
+  const sos = () => cabecera(page).getByRole('button', { name: /crisis sos/i })
+
+  await page.goto(`/session/${id}/chat`)
+  await expect(sos()).toBeVisible({ timeout: 15000 })
+  const enChat = await sos().boundingBox()
+
+  await page.goto(`/session/${id}/voice`)
+  await expect(sos()).toBeVisible({ timeout: 15000 })
+  const enVoz = await sos().boundingBox()
+
+  const salto = Math.abs((enVoz?.x ?? 0) - (enChat?.x ?? 0))
+  expect(
+    salto,
+    `el botón de crisis se desplaza ${salto.toFixed(1)} px al cambiar de modo`,
+  ).toBeLessThanOrEqual(2)
 })

@@ -102,9 +102,13 @@ export default function Home() {
   // Mismo interruptor que el chat: la preferencia `tts_enabled`. Aquí se
   // empieza la conversación, así que un botón con estado propio volvería a
   // contradecir a Ajustes nada más entrar. Ver `useTts`.
-  const ttsEnabled = usePreferencesStore(
-    (s) => (s.preferences?.accessibility as Record<string, unknown> | undefined)?.tts_enabled === true,
+  const ttsPreferido = usePreferencesStore(
+    (s) =>
+      (s.preferences?.accessibility as Record<string, unknown> | undefined)?.tts_enabled === true,
   )
+  // Con el maestro apagado no se habla, aunque siga guardado que sí. Ver el
+  // mismo cálculo en `Chat.tsx`.
+  const ttsEnabled = voiceEnabled && ttsPreferido
   const updatePreferences = usePreferencesStore((s) => s.updatePreferences)
   const { isMuted } = useTts({ muted: !ttsEnabled })
 
