@@ -651,7 +651,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 |---|---|---|---|
 | Toggle "Guardar historial de conversaciones" | toggle | `update('save_history', v)` | paso 1 (Privacidad) |
 | Toggle "Check-in emocional al inicio" | toggle | `update('checkin_enabled', v)` | paso 1 |
-| Toggle "Voz de Mabel" (master) | toggle | `update('voice_enabled', v)` | paso 2 (Voz y experiencia) |
+| Toggle "Voz de Mabel" (master) | toggle | `update('voice_enabled', v)` — **no borra** lo que depende de él: apagarlo silencia y al encenderlo vuelven modo voz, lectura y resaltado tal como estaban (2026-09-17) | paso 2 (Voz y experiencia) |
 | Toggle "Modo voz" | toggle | `update('voice_mode_enabled', v)` (gated por `voice_enabled`) | paso 2 |
 | Toggle "Mabel lee sus respuestas en el chat" | toggle | `update('tts_enabled', v)` (gated) | paso 2 |
 | Toggle "Resaltar palabras en el chat" (en el modo voz el resaltado está siempre activo) | toggle | `update('subtitles', v)` (gated) | paso 2 |
@@ -722,6 +722,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Banner "Mabel está despertando" | indicador pasivo | — | `llm.status === 'cold'` |
 | FAB SOS (StudentLayout) | botón | abre `SosPanel` | siempre |
 | `ConfirmModal` "¿Finalizar sesión?" | modal | `handleEndSession` (PATCH endSession) | `showEndModal` |
+| Texto del modal de finalizar | display | «Podrás ver esta conversación en tu historial» solo si `save_history`; con el historial apagado avisa de que no se guardará | `showEndModal` |
 | `ReportModal` | modal | ver #11 | `reportMessageId !== null` |
 | `SosPanel` | overlay | auto al `riskDetected` o manual desde SOS button | `showSos` |
 

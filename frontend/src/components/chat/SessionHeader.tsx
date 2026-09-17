@@ -159,26 +159,26 @@ export default function SessionHeader({
       >
         <SosButton onClick={openCrisis} />
 
-        {modo === 'chat'
-          ? !sesionTerminada &&
-            vozDisponible && (
-              <BotonDeModo
-                icono={<Mic size={13} strokeWidth={2.25} />}
-                etiqueta="Modo voz"
-                descripcion="Abrir modo voz"
-                compacto={compacto}
-                onClick={onCambiarModo}
-              />
-            )
-          : (
-              <BotonDeModo
-                icono={<MessageCircle size={13} strokeWidth={2.25} />}
-                etiqueta="Chat"
-                descripcion="Volver al chat de texto"
-                compacto={compacto}
-                onClick={onCambiarModo}
-              />
-            )}
+        {modo === 'chat' ? (
+          !sesionTerminada &&
+          vozDisponible && (
+            <BotonDeModo
+              icono={<Mic size={13} strokeWidth={2.25} />}
+              etiqueta="Modo voz"
+              descripcion="Abrir modo voz"
+              compacto={compacto}
+              onClick={onCambiarModo}
+            />
+          )
+        ) : (
+          <BotonDeModo
+            icono={<MessageCircle size={13} strokeWidth={2.25} />}
+            etiqueta="Chat"
+            descripcion="Volver al chat de texto"
+            compacto={compacto}
+            onClick={onCambiarModo}
+          />
+        )}
 
         <CheckinContextPopover {...checkin} />
 
@@ -237,7 +237,18 @@ function BotonDeModo({
       title={descripcion}
       aria-label={descripcion}
       className="session-header-modo"
-      style={{ padding: compacto ? '6px 9px' : '6px 12px' }}
+      style={{
+        padding: compacto ? '6px 9px' : '6px 12px',
+        // «Modo voz» mide 94 px y «Chat» 69: sin un ancho mínimo, el grupo
+        // alineado a la derecha se corría entero y el botón SOS saltaba
+        // 24,7 px en cada cambio de modo. Medido en producción.
+        //
+        // Solo en escritorio: en móvil el botón es un icono sin etiqueta, así
+        // que ya mide lo mismo en los dos modos, y forzarlo a 78 px ensanchaba
+        // la fila hasta que el punto de estado rozaba el botón SOS a 320 px.
+        minWidth: compacto ? undefined : 96,
+        justifyContent: 'center',
+      }}
     >
       {icono}
       {!compacto && <span>{etiqueta}</span>}

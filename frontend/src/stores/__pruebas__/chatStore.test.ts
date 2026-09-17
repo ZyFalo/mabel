@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { useChatStore } from '../chatStore'
 import apiClient from '../../api/client'
+import { useToastStore } from '../toastStore'
 
 vi.mock('../../api/client', () => ({
   default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -237,10 +238,9 @@ describe('una respuesta tardía no se cuela en otra conversación', () => {
     await enVuelo
 
     const estado = useChatStore.getState()
-    expect(
-      estado.messages,
-      'la respuesta de la conversación anterior se coló en la nueva',
-    ).toEqual([])
+    expect(estado.messages, 'la respuesta de la conversación anterior se coló en la nueva').toEqual(
+      [],
+    )
     expect(
       estado.currentSession?.topic_hint,
       'la cabecera acabó con el nombre de la conversación anterior',
@@ -404,5 +404,138 @@ describe('cargar un hilo no puede pisar la conversación que se está viendo', (
 
     expect(useChatStore.getState().messages.map((m) => m.id)).toEqual(['suyo'])
     expect(useChatStore.getState().messagesSessionId).toBe('abierta')
+  })
+})
+
+/**
+ * Dos conversaciones «en curso» a la vez.
+ *
+ * Al crear una conversación, el servidor cierra la anterior y lo anuncia en
+ * `previous_session_closed`. La lista lateral no se enteraba: seguía pintando
+ * la anterior como activa hasta recargar la página. Medido en producción el
+ * 2026-09-15, en escritorio y en tableta.
+ */
+describe('crear una conversación cierra la anterior en la lista', () => {
+  const sesion = (id: string, ended: string | null) =>
+    ({
+      id,
+      started_at: '2026-09-17T10:00:00Z',
+      ended_at: ended,
+      topic_hint: null,
+    }) as never
+
+  beforeEach(() => {
+    useChatStore.setState({
+      sessions: [],
+      currentSession: null,
+      messages: [],
+      messagesSessionId: null,
+    })
+    vi.mocked(apiClient.post).mockReset()
+  })
+
+  it('la anterior deja de estar en curso en cuanto nace la nueva', async () => {
+    const anterior = sesion('vieja', null)
+    useChatStore.setState({ sessions: [anterior], currentSession: anterior })
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: {
+        id: 'nueva',
+        started_at: '2026-09-17T10:05:00Z',
+        ended_at: null,
+        topic_hint: null,
+        previous_session_closed: true,
+      },
+    } as never)
+
+    await useChatStore.getState().createSession()
+
+    const lista = useChatStore.getState().sessions
+    expect(lista[0].id).toBe('nueva')
+    const vieja = lista.find((s) => s.id === 'vieja')
+    expect(vieja?.ended_at, 'la anterior seguía apareciendo en curso').not.toBeNull()
+  })
+
+  it('si el servidor no cerró nada, no se inventa un cierre', async () => {
+    const anterior = sesion('vieja', null)
+    useChatStore.setState({ sessions: [anterior], currentSession: anterior })
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: {
+        id: 'nueva',
+        started_at: '2026-09-17T10:05:00Z',
+        ended_at: null,
+        topic_hint: null,
+        previous_session_closed: false,
+      },
+    } as never)
+
+    await useChatStore.getState().createSession()
+
+    const vieja = useChatStore.getState().sessions.find((s) => s.id === 'vieja')
+    expect(vieja?.ended_at, 'se cerró una conversación que el servidor no cerró').toBeNull()
+  })
+})
+
+/**
+ * El proveedor falla DESPUÉS de mandar la respuesta.
+ *
+ * Medido en producción el 2026-09-15: llegó una respuesta completa y justo
+ * detrás un `{"error": "...limite del proveedor alcanzado..."}`. Esta misma
+ * función borraba `streamingText` al ver el error, así que el estudiante veía
+ * la respuesta entera, la veía desaparecer, y se quedaba con su mensaje sin
+ * contestar. Ahora el servidor conserva lo que llegó y cuenta el fallo como
+ * `aviso` dentro del cierre.
+ */
+describe('un cierre con aviso conserva la respuesta', () => {
+  function streamDeRespuesta() {
+    let mando!: ReadableStreamDefaultController<Uint8Array>
+    const stream = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        mando = controller
+      },
+    })
+    return {
+      stream,
+      emitir: (linea: string) => mando.enqueue(new TextEncoder().encode(`data: ${linea}\n\n`)),
+      cerrar: () => mando.close(),
+    }
+  }
+
+  beforeEach(() => {
+    useChatStore.setState({
+      messages: [],
+      currentSession: { id: 's1' } as never,
+      messagesSessionId: 's1',
+      isStreaming: false,
+      streamingText: '',
+    })
+  })
+
+  it('el texto se queda en el hilo y el fallo se cuenta en una viñeta', async () => {
+    const aviso = vi.spyOn(useToastStore.getState(), 'addToast')
+    const { stream, emitir, cerrar } = streamDeRespuesta()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, body: stream } as unknown as Response),
+    )
+
+    const enVuelo = useChatStore.getState().sendMessage('s1', 'hola')
+    await Promise.resolve()
+    emitir('{"token": "Te escucho."}')
+    emitir('{"done": true, "message_id": null, "aviso": "Mabel necesita una pausa breve."}')
+    cerrar()
+    await enVuelo
+
+    const hilo = useChatStore.getState().messages
+    const ultimo = hilo[hilo.length - 1]
+    expect(ultimo?.role, 'la respuesta no llegó al hilo').toBe('assistant')
+    expect(ultimo?.content, 'se perdió la respuesta que el estudiante ya estaba leyendo').toBe(
+      'Te escucho.',
+    )
+    expect(aviso).toHaveBeenCalledWith({
+      type: 'info',
+      message: 'Mabel necesita una pausa breve.',
+    })
+    expect(useChatStore.getState().isStreaming).toBe(false)
+    aviso.mockRestore()
   })
 })

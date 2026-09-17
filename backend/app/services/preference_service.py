@@ -1,35 +1,38 @@
+"""Preferencias del estudiante: se guardan tal y como las eligió.
+
+El 2026-09-17 se retiró de aquí la coerción de voz que, al recibir
+`voice_enabled: false`, forzaba también a `false` los tres ajustes que
+cuelgan del maestro (`voice_mode_enabled`, `tts_enabled`, `subtitles`).
+Quien llegue ahora verá que se quitó una protección. No lo es, y conviene
+entender por qué antes de volver a ponerla.
+
+Lo que la coerción hacía de verdad era **destruir la elección del
+estudiante**. Apagar «Voz de Mabel» borraba de la base el modo voz que
+tenía configurado, así que al volver a encenderla no recuperaba nada: el
+botón había desaparecido de la cabecera y `/session/:id/voice` lo
+expulsaba. Medido en producción, sin aviso y sin que él hubiera tocado ese
+ajuste. Un maestro que apaga debería silenciar lo que hay debajo, no
+borrarlo.
+
+Lo que la coerción protegía —que nadie hable en voz alta sin permiso—
+sigue protegido, pero en quien consume la preferencia, que es donde
+corresponde: el cliente decide si reproduce con
+`voice_enabled !== false && tts_enabled === true`. Una preferencia
+guardada es una intención, no un permiso en ejercicio; quien la ejecuta es
+quien tiene que mirar el maestro. Resolverlo aquí obligaba a elegir entre
+respetar la intención y respetar el permiso, y se eligió mal.
+
+Consecuencia directa: `voice_enabled: false` junto a `tts_enabled: true`
+es un estado válido y se guarda intacto. No es una incoherencia — dice
+«tengo la lectura automática puesta y ahora mismo la voz apagada», que es
+exactamente lo que el estudiante quiso decir.
+"""
+
 import uuid
 
 from app.models.preference import Preference
 from app.repositories.preference_repository import PreferenceRepository
 from app.schemas.preferences import UpdatePreferencesRequest
-
-# Ajustes de voz que dependen del maestro `voice_enabled`.
-_SUB_AJUSTES_DE_VOZ = ("voice_mode_enabled", "tts_enabled", "subtitles")
-
-
-def _coercer_voz(accessibility: dict) -> dict:
-    """Con la voz apagada, apaga lo que cuelga de ella.
-
-    `tts_enabled` es permiso para hablar en voz alta: `Chat.tsx` lo lee como
-    `acc?.tts_enabled === true` y reproduce la respuesta sin que nadie se lo
-    pida. Guardar «voz apagada» junto con «lectura automática encendida»
-    deja escrito un permiso que el estudiante no dio — es la regresión que
-    el opt-in de 2026-05-23 vino a evitar.
-
-    Hasta el 2026-09-15 esta coerción solo existía en el navegador, dentro
-    de la pantalla de Ajustes. Bastaba con escribir preferencias por
-    cualquier otro camino para dejar el estado incoherente; se comprobó
-    contra producción mandando el par contradictorio, y el servidor lo
-    guardaba tal cual. Ahora el permiso se decide donde se guarda.
-
-    Corrige en lugar de rechazar a propósito: el cliente que manda esa
-    combinación no está atacando, está desactualizado, y la respuesta
-    correcta es guardar lo seguro, no romperle la pantalla al estudiante.
-    """
-    if accessibility.get("voice_enabled") is False:
-        return {**accessibility, **{k: False for k in _SUB_AJUSTES_DE_VOZ if k in accessibility}}
-    return accessibility
 
 
 class PreferenceService:
@@ -43,8 +46,6 @@ class PreferenceService:
         self, user_id: uuid.UUID, data: UpdatePreferencesRequest
     ) -> Preference:
         fields = {k: v for k, v in data.model_dump().items() if v is not None}
-        if isinstance(fields.get("accessibility"), dict):
-            fields["accessibility"] = _coercer_voz(fields["accessibility"])
 
         existing = await self.repo.get_by_user_id(user_id)
         if existing:

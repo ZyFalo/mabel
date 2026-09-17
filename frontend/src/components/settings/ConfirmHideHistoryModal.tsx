@@ -112,7 +112,9 @@ export default function ConfirmHideHistoryModal({
                 letterSpacing: '-0.01em',
               }}
             >
-              Ocultar tu historial de conversaciones
+              {willHardDelete
+                ? 'Eliminar tu historial de conversaciones'
+                : 'Ocultar tu historial de conversaciones'}
             </h2>
           </div>
           <button

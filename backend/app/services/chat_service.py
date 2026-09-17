@@ -363,6 +363,9 @@ class ChatService:
         # Stream from LLM
         start_time = time.time()
         full_response = ""
+        # Mensaje para el estudiante cuando el proveedor falla DESPUÉS de
+        # haber emitido texto. Viaja en el evento de cierre, no como error.
+        aviso: str | None = None
         # `usage_sink` is populated by the adapter from the terminal stream
         # chunk (OpenAI `include_usage`, Gemini `usage_metadata`). Keys:
         # `prompt_tokens`, `completion_tokens`. May remain empty if the
@@ -430,15 +433,41 @@ class ChatService:
                     "Intenta de nuevo o avisa al administrador si "
                     "persiste."
                 )
-            yield f'{{"error": {_json_str(user_msg)}}}'
-            return
+            if not full_response:
+                # No llegó nada: el fallo ES la respuesta. Se avisa y se
+                # termina, igual que siempre.
+                yield f'{{"error": {_json_str(user_msg)}}}'
+                return
+
+            # Ya había texto en pantalla. Emitir un error aquí lo borraba:
+            # el cliente limpia `streamingText` al ver un `error`, así que
+            # el estudiante veía la respuesta entera, la veía desaparecer, y
+            # se quedaba con su mensaje sin contestar (medido en producción
+            # con un 429 que llegó tras la respuesta completa). Lo que ya
+            # llegó se conserva y sigue el camino normal —post-filtro,
+            # guardado, titulado—; el fallo se cuenta como `aviso` dentro
+            # del evento de cierre.
+            aviso = user_msg
 
         latency_ms = int((time.time() - start_time) * 1000)
 
         # Post-filter guardrails
+        #
+        # Si el pre-filtro ya registró riesgo para este mensaje, el post NO
+        # abre un segundo evento: el prompt fijo le pide a Mabel derivar a
+        # las líneas nombrando «suicidio» y «autolesión», así que su
+        # respuesta a una crisis vuelve a disparar el filtro. La bandeja que
+        # revisa bienestar a mano recibía dos filas por el mismo turno.
+        # Sigue analizando —de ahí salen las `safety_flags` del mensaje del
+        # asistente— pero un turno deja como mucho un evento.
         post_risk = None
         if self.guardrails and full_response:
-            post_risk = await self.guardrails.post_filter(content=full_response, session_id=session_id, user_id=user_id)
+            post_risk = await self.guardrails.post_filter(
+                content=full_response,
+                session_id=session_id,
+                user_id=user_id,
+                record_event=not (pre_risk and pre_risk.get("event_recorded")),
+            )
 
         assistant_safety_flags = (
             {"risk_detected": True, "keywords": post_risk["keywords"], "severity": post_risk["severity"]}
@@ -490,6 +519,8 @@ class ChatService:
             done_payload += ', "risk_detected": true'
         if nuevo_titulo:
             done_payload += f', "topic_hint": {_json_str(nuevo_titulo)}'
+        if aviso:
+            done_payload += f', "aviso": {_json_str(aviso)}'
         yield f"{{{done_payload}}}"
 
     async def _maybe_title_session(

@@ -151,7 +151,8 @@ export default function DeleteAccountModal({ open, onClose }: DeleteAccountModal
             <li>Tus reportes de mensajes</li>
           </ul>
           <p style={{ fontSize: 11.5, color: 'var(--ink-400)', margin: '0 0 16px' }}>
-            Los registros de seguridad se conservan de forma anonima.
+            Los registros de seguridad y la bitácora se conservan sin tus datos personales: queda
+            qué pasó y cuándo, no quién.
           </p>
 
           <input

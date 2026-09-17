@@ -51,13 +51,14 @@ async def update_me(
 @router.delete("/me")
 async def delete_account(
     request: DeleteAccountRequest,
-    http_request: Request,
     current_user: User = Depends(require_role("student")),
     service: AccountService = Depends(_get_account_service),
 ):
-    ip = http_request.client.host if http_request.client else None
+    # Sin `ip`: al eliminar la cuenta, la bitácora deja de guardar quién
+    # —incluida la IP— y quedarse con ella solo en esta fila la conservaría
+    # justo en la acción que promete borrarla. Ver `delete_account`.
     try:
-        await service.delete_account(current_user.id, request.confirmation, ip=ip)
+        await service.delete_account(current_user.id, request.confirmation)
     except ValueError as e:
         msg = str(e)
         if msg == "INVALID_CONFIRMATION":

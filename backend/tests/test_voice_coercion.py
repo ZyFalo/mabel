@@ -1,20 +1,30 @@
-"""Con la voz apagada, nada de lo que cuelga de ella puede quedar encendido.
+"""Apagar la voz silencia; no borra lo que el estudiante había elegido.
 
-`tts_enabled` no es una preferencia estética: es permiso para hablar en voz
-alta. `Chat.tsx` lo lee como `acc?.tts_enabled === true` y reproduce la
-respuesta de Mabel sin que nadie se lo pida. Guardar «voz apagada» junto con
-«lectura automática encendida» deja escrito un permiso que el estudiante no
-dio, que es exactamente la regresión que el opt-in de 2026-05-23 vino a
-evitar.
+Hasta el 2026-09-17 el servidor hacía lo contrario: al recibir
+`voice_enabled: false` forzaba a `false` los tres ajustes que cuelgan del
+maestro (`voice_mode_enabled`, `tts_enabled`, `subtitles`). Este mismo
+archivo afirmaba que eso era correcto.
 
-Esa coerción vivía solo en el navegador, dentro de la pantalla de Ajustes.
-Se comprobó contra producción el 2026-09-15 mandando el par contradictorio
-por la API: el servidor lo guardaba tal cual. Bastaba con escribir
-preferencias por cualquier otro camino para dejar el permiso puesto.
+Lo que se midió en producción: el estudiante apaga «Voz de Mabel» y, al
+volver a encenderla, ha perdido el modo voz. El botón ya no está en la
+cabecera y `/session/:id/voice` lo expulsa. Nunca tocó ese ajuste y nadie
+le avisó — su configuración se borró por usar el interruptor de al lado.
 
-Sin base de datos, como el resto de la suite: `PreferenceService` solo habla
-con `PreferenceRepository`, y aquí se sustituye por un doble que recuerda lo
-que le mandaron escribir.
+La protección que motivó aquella coerción —que nadie hable en voz alta sin
+permiso— no desaparece: se resuelve en quien consume la preferencia, que
+es quien de verdad puede decidirlo. El cliente reproduce solo con
+`voice_enabled !== false && tts_enabled === true`, así que el maestro
+apagado sigue silenciando la voz aunque debajo quede un `tts_enabled:
+true` guardado. Una preferencia es una intención; el permiso lo evalúa
+quien la ejecuta.
+
+Por eso aquí se comprueba justo lo contrario que antes: que el par
+«contradictorio» se guarda intacto, y que apagar y encender el maestro
+devuelve exactamente lo que había.
+
+Sin base de datos, como el resto de la suite: `PreferenceService` solo
+habla con `PreferenceRepository`, y aquí se sustituye por un doble que
+recuerda lo que le mandaron escribir.
 """
 
 import uuid
@@ -28,21 +38,31 @@ pytestmark = pytest.mark.asyncio
 
 
 class FakePreferenceRepository:
-    """Doble de `PreferenceRepository`: guarda lo último que le pidieron."""
+    """Doble de `PreferenceRepository`: guarda lo último que le pidieron.
+
+    `estado` acumula lo escrito entre llamadas, para poder representar una
+    fila que sobrevive a varias peticiones — es lo que hace falta para
+    probar el ciclo apagar/encender.
+    """
 
     def __init__(self, existing=None):
         self.existing = existing
         self.escrito: dict | None = None
+        self.estado: dict = {}
 
     async def get_by_user_id(self, user_id):
         return self.existing
 
     async def update(self, existing, **fields):
         self.escrito = fields
+        if isinstance(fields.get("accessibility"), dict):
+            self.estado.update(fields["accessibility"])
         return existing
 
     async def create(self, user_id, **fields):
         self.escrito = fields
+        if isinstance(fields.get("accessibility"), dict):
+            self.estado.update(fields["accessibility"])
         return object()
 
 
@@ -58,7 +78,14 @@ def service(repo):
     return PreferenceService(repo)
 
 
-async def test_master_off_forces_every_sub_setting_off(service, repo):
+async def test_el_par_contradictorio_se_guarda_intacto(service, repo):
+    """`voice_enabled: false` + `tts_enabled: true` se escribe tal cual.
+
+    Es el caso que la coerción destruía. No es un estado incoherente: dice
+    «tengo la lectura automática puesta y ahora mismo la voz apagada». Que
+    no se hable en voz alta lo garantiza el cliente al leer el maestro, no
+    el borrado del ajuste de debajo.
+    """
     await service.upsert_preferences(
         uuid.uuid4(),
         UpdatePreferencesRequest(
@@ -73,15 +100,46 @@ async def test_master_off_forces_every_sub_setting_off(service, repo):
 
     guardado = repo.escrito["accessibility"]
     assert guardado["voice_enabled"] is False
-    assert guardado["tts_enabled"] is False, "quedó permiso para hablar en voz alta"
-    assert guardado["voice_mode_enabled"] is False
-    assert guardado["subtitles"] is False
+    assert guardado["tts_enabled"] is True, "se volvió a borrar la elección del estudiante"
+    assert guardado["voice_mode_enabled"] is True
+    assert guardado["subtitles"] is True
 
 
-async def test_master_on_respects_what_the_student_chose(service, repo):
-    """El contrapunto: con la voz encendida no se toca nada.
+async def test_apagar_y_encender_el_maestro_devuelve_lo_que_habia(service, repo):
+    """El caso que reportó el PO, escrito como ocurrió.
 
-    Sin esta prueba, «apagarlo todo siempre» pasaría la de arriba.
+    El estudiante tenía el modo voz y los subtítulos puestos. Apaga «Voz de
+    Mabel», la vuelve a encender, y lo que había tiene que seguir ahí. Con
+    la coerción puesta volvía con los tres ajustes en `false` y el botón de
+    voz desaparecido de la cabecera.
+    """
+    user_id = uuid.uuid4()
+    elegido = {
+        "voice_enabled": True,
+        "tts_enabled": True,
+        "voice_mode_enabled": True,
+        "subtitles": True,
+    }
+
+    # 1. Lo que el estudiante había configurado.
+    await service.upsert_preferences(user_id, UpdatePreferencesRequest(accessibility=elegido))
+
+    # 2. Apaga el maestro — y solo el maestro.
+    await service.upsert_preferences(user_id, UpdatePreferencesRequest(accessibility={"voice_enabled": False}))
+    assert repo.estado["tts_enabled"] is True, "apagar el maestro borró lo que colgaba de él"
+    assert repo.estado["voice_mode_enabled"] is True
+    assert repo.estado["subtitles"] is True
+
+    # 3. Lo vuelve a encender: recupera exactamente lo de antes.
+    await service.upsert_preferences(user_id, UpdatePreferencesRequest(accessibility={"voice_enabled": True}))
+    assert repo.estado == elegido
+
+
+async def test_el_maestro_encendido_respeta_lo_que_el_estudiante_eligio(service, repo):
+    """Contrapunto: con la voz encendida tampoco se toca nada.
+
+    Sin esta prueba, «no tocar nunca nada» y «apagarlo todo siempre» serían
+    indistinguibles en la de arriba.
     """
     await service.upsert_preferences(
         uuid.uuid4(),
@@ -101,8 +159,8 @@ async def test_master_on_respects_what_the_student_chose(service, repo):
     assert guardado["subtitles"] is True
 
 
-async def test_unrelated_accessibility_keys_survive(service, repo):
-    """La coerción toca los tres ajustes de voz y nada más."""
+async def test_los_ajustes_ajenos_a_la_voz_siguen_pasando_intactos(service, repo):
+    """El servicio no reinterpreta ninguna clave de `accessibility`."""
     await service.upsert_preferences(
         uuid.uuid4(),
         UpdatePreferencesRequest(
@@ -116,16 +174,17 @@ async def test_unrelated_accessibility_keys_survive(service, repo):
     )
 
     guardado = repo.escrito["accessibility"]
-    assert guardado["tts_enabled"] is False
+    assert guardado["tts_enabled"] is True
     assert guardado["high_contrast"] is True
     assert guardado["font_size"] == "large"
 
 
-async def test_absent_sub_settings_are_not_invented(service, repo):
-    """Si el cliente no mandó un sub-ajuste, no se añade.
+async def test_no_se_inventan_claves_que_el_cliente_no_mando(service, repo):
+    """Un payload con solo el maestro escribe solo el maestro.
 
-    Escribir `tts_enabled: False` en un payload que no lo traía pisaría un
-    valor que el estudiante no está cambiando en esta petición.
+    Añadir `tts_enabled: False` a una petición que no lo traía pisaría un
+    valor que el estudiante no está cambiando — que es, en una sola línea,
+    el defecto que se corrigió.
     """
     await service.upsert_preferences(
         uuid.uuid4(),
@@ -135,8 +194,7 @@ async def test_absent_sub_settings_are_not_invented(service, repo):
     assert repo.escrito["accessibility"] == {"voice_enabled": False}
 
 
-async def test_accessibility_without_the_master_is_left_alone(service, repo):
-    """Sin `voice_enabled` en el payload no hay nada que coercer."""
+async def test_accessibility_sin_el_maestro_se_guarda_tal_cual(service, repo):
     await service.upsert_preferences(
         uuid.uuid4(),
         UpdatePreferencesRequest(accessibility={"tts_enabled": True, "subtitles": True}),
@@ -145,8 +203,8 @@ async def test_accessibility_without_the_master_is_left_alone(service, repo):
     assert repo.escrito["accessibility"] == {"tts_enabled": True, "subtitles": True}
 
 
-async def test_other_preferences_are_untouched(service, repo):
-    """Un payload sin `accessibility` no se rompe por el camino nuevo."""
+async def test_las_demas_preferencias_no_se_ven_afectadas(service, repo):
+    """Un payload sin `accessibility` sigue funcionando igual."""
     await service.upsert_preferences(
         uuid.uuid4(),
         UpdatePreferencesRequest(save_history=True, checkin_enabled=False),

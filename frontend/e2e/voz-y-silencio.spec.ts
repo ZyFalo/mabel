@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { entrarComoEstudiante } from './apoyo'
 
 /**
  * Quién decide si Mabel habla, y que la conversación siga cuando no habla.
@@ -39,7 +40,9 @@ test.beforeAll(async ({ playwright }) => {
   const req = await playwright.request.newContext()
   const r = await req.post(`${API}/auth/login`, { data: { email: CORREO, password: CLAVE } })
   token = (await r.json()).access_token
-  const p = await req.get(`${API}/preferences/me`, { headers: { Authorization: `Bearer ${token}` } })
+  const p = await req.get(`${API}/preferences/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
   original = (await p.json()).accessibility ?? {}
   await req.dispose()
 })
@@ -225,7 +228,10 @@ async function enviarEnChat(page: Page) {
   await expect(caja).toBeEnabled()
   await caja.fill('hola mabel')
   await expect(caja, 'lo escrito no llegó al composer').toHaveValue('hola mabel')
-  await page.getByRole('button', { name: /enviar mensaje/i }).first().click({ timeout: 10000 })
+  await page
+    .getByRole('button', { name: /enviar mensaje/i })
+    .first()
+    .click({ timeout: 10000 })
   await page.waitForTimeout(2500)
 }
 
@@ -248,7 +254,9 @@ test.describe('Modo voz', () => {
     expect(r.arranques, 'con escucha al tocar no se reabre solo').toBe(1)
   })
 
-  test('escucha continua: tras la respuesta silenciada, el micrófono se reabre sin avisos', async ({ page }) => {
+  test('escucha continua: tras la respuesta silenciada, el micrófono se reabre sin avisos', async ({
+    page,
+  }) => {
     await preparar(page, {
       lectura: false,
       ruta: 'voice',
@@ -265,7 +273,9 @@ test.describe('Modo voz', () => {
     expect(r.pensando).toBe(false)
   })
 
-  test('escucha continua: el micrófono se reabre cuando Mabel termina de hablar', async ({ page }) => {
+  test('escucha continua: el micrófono se reabre cuando Mabel termina de hablar', async ({
+    page,
+  }) => {
     await preparar(page, {
       lectura: false,
       ruta: 'voice',
@@ -281,7 +291,9 @@ test.describe('Modo voz', () => {
     expect(r.avisoSinVoz).toBe(false)
   })
 
-  test('escucha al tocar: al terminar de hablar, el micrófono se queda cerrado', async ({ page }) => {
+  test('escucha al tocar: al terminar de hablar, el micrófono se queda cerrado', async ({
+    page,
+  }) => {
     await preparar(page, {
       lectura: false,
       ruta: 'voice',
@@ -330,7 +342,9 @@ test.describe('Chat: el botón y Ajustes son la misma preferencia', () => {
 
     await expect(page.getByRole('button', { name: /silenciar voz de mabel/i })).toBeVisible()
     await enviarEnChat(page)
-    expect((await medir(page)).habladas, 'el chat abierto no se enteró del cambio').toBeGreaterThan(0)
+    expect((await medir(page)).habladas, 'el chat abierto no se enteró del cambio').toBeGreaterThan(
+      0,
+    )
   })
 
   test('dictar desde Home con la voz apagada no la enciende', async ({ page }) => {
@@ -349,4 +363,56 @@ test.describe('Chat: el botón y Ajustes son la misma preferencia', () => {
     expect((await medir(page)).habladas, 'dictar encendió la voz').toBe(0)
     expect(await lecturaGuardada(page), 'dictar cambió la preferencia').toBe(false)
   })
+})
+
+/**
+ * Apagar «Voz de Mabel» y volver a encenderla no borra lo que había.
+ *
+ * Lo encontró un agente de QA en producción el 2026-09-15: apagaba el maestro
+ * por curiosear, lo volvía a encender y el modo voz se quedaba apagado. El
+ * botón «Modo voz» desaparecía de la cabecera y `/session/:id/voice` lo
+ * expulsaba al chat, sin aviso y sin haberlo tocado. Se guardaba `false` en
+ * las dependientes, así que su elección ya no existía en ninguna parte.
+ */
+test('el maestro de voz silencia, pero no borra lo elegido', async ({ page }) => {
+  await entrarComoEstudiante(page, CORREO, CLAVE)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/home')
+  await expect(page.getByRole('button', { name: /crisis sos/i }).first()).toBeVisible({
+    timeout: 15000,
+  })
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+Comma')
+  await page.locator('.settings-nav-list > *').filter({ hasText: /^Voz/ }).click()
+
+  const maestro = page.getByRole('switch', { name: /voz de mabel/i })
+  const modoVoz = page.getByRole('switch', { name: /modo voz/i })
+  await expect(maestro).toBeVisible({ timeout: 10000 })
+  if ((await maestro.getAttribute('aria-checked')) !== 'true') await maestro.click()
+  await expect(modoVoz).toBeVisible()
+  if ((await modoVoz.getAttribute('aria-checked')) !== 'true') await modoVoz.click()
+  await expect(modoVoz).toHaveAttribute('aria-checked', 'true')
+
+  // Apagar el maestro esconde lo que depende de él…
+  await maestro.click()
+  await expect(modoVoz).toHaveCount(0)
+  // …y encenderlo lo devuelve tal como estaba.
+  await maestro.click()
+  await expect(modoVoz, 'el modo voz volvió apagado: se perdió lo elegido').toHaveAttribute(
+    'aria-checked',
+    'true',
+  )
+
+  // También tras recargar: lo que importa es lo que quedó guardado.
+  await page.reload()
+  await expect(page.getByRole('button', { name: /crisis sos/i }).first()).toBeVisible({
+    timeout: 15000,
+  })
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Control+Comma')
+  await page.locator('.settings-nav-list > *').filter({ hasText: /^Voz/ }).click()
+  await expect(
+    page.getByRole('switch', { name: /modo voz/i }),
+    'el servidor guardó la voz apagada encima de lo elegido',
+  ).toHaveAttribute('aria-checked', 'true')
 })

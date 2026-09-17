@@ -27,7 +27,7 @@
 | **"Quitar de mi barra lateral"** (menú 3-puntos por sesión) | `sessions.hidden_at = NOW()` solo en esa sesión. `hidden_reason = 'user_per_session'` | Sin efecto | NO desde UI (admin podría reverter via DB) | Cualquiera |
 | **"Eliminar definitivamente esta conversación"** (modal con CONFIRMAR) | Hard DELETE de la sesión + CASCADE messages + safety_events.session_id → NULL | Conteos pre-existentes se conservan; nuevos cálculos excluyen | **NO** (irreversible) | Cualquiera |
 | **"Eliminar TODAS mis conversaciones"** (Privacidad → "Eliminar mis datos") | Hard DELETE de TODAS las sesiones del usuario (preserva user, preferences, consents) | Conteos pre-existentes se conservan | **NO** | Cualquiera |
-| **`DELETE /users/me`** (eliminar cuenta entera) | Hard DELETE CASCADE de TODO. `safety_events.user_id` queda NULL. `audit_logs.actor_id` queda NULL (preserva `details.email` como identificador anónimo del registro) | Conteos pre-existentes se conservan | **NO** | D-14: hard delete inmediato, sin periodo de gracia |
+| **`DELETE /users/me`** (eliminar cuenta entera) | Hard DELETE CASCADE de TODO. `safety_events.user_id` queda NULL. `audit_logs.actor_id` queda NULL y, además, **las filas de esa persona pierden sus datos personales** (correo, nombres, IP) — ver §3.1 | Conteos pre-existentes se conservan | **NO** | D-14: hard delete inmediato, sin periodo de gracia |
 
 ---
 
@@ -42,6 +42,25 @@ Toda acción de §2 emite una fila en `audit_logs` con `actor_role='student'`. A
 - `user_messages_hard_delete` — `details: { sessions_deleted: N, messages_deleted: N }`
 
 El usuario puede consultar su audit trail vía `GET /users/me/export` (ya implementado).
+
+### 3.1 Anonimización de la bitácora al eliminar la cuenta (2026-09-17)
+
+`audit_logs.actor_id` es `ON DELETE SET NULL`, así que las filas **sobreviven** al borrado de la cuenta. Hasta esta fecha sobrevivían con los datos personales dentro: el correo del estudiante en texto plano (escrito por el propio `delete_account` justo antes de borrar), el nombre visible anterior y el nuevo de cada `profile_updated`, y la IP de cada acción. La interfaz promete «se borran tu cuenta y tus datos personales» y este documento llamaba a ese correo «identificador anónimo» — un correo institucional (`nombre.apellido@academia.umb.edu.co`) identifica a una persona de forma directa, así que la afirmación era falsa y con ella la promesa.
+
+**Regla actual**: la bitácora conserva **qué pasó y cuándo**, y deja de conservar **quién**.
+
+| Se conserva | Se elimina |
+|---|---|
+| `action`, `target_type`, `target_id`, `created_at`, `actor_role` | `detail.email`, `detail.from` / `detail.to` (nombres de `profile_updated`), `ip_address` (→ NULL), `actor_id` (→ NULL por el FK) |
+
+- La fila `user_delete` se escribe ya sin `details` y sin IP: el correo era su único contenido.
+- La limpieza cubre **dos** criterios, no uno: `actor_id = <uuid>` y `detail->>'email' = <correo>`. El segundo existe porque `user_login_failed` se escribe con `actor_id = NULL` (en un intento fallido no hay identidad de confianza) y lleva el correo tecleado; sin él, el correo de quien borró su cuenta seguiría en la bitácora una vez por cada intento fallido de contraseña.
+- Ocurre **antes** del DELETE y en la **misma transacción**: después, `actor_id` ya es NULL y no habría forma de encontrar las filas. No puede quedar una cuenta borrada con la bitácora a medio limpiar ni al revés.
+- La lista de claves consideradas identificadoras vive en `account_service._CLAVES_IDENTIFICADORAS`. **Todo `details` nuevo que lleve un dato personal tiene que añadir su clave ahí**, o ese dato sobrevivirá al borrado.
+- Base legal: la trazabilidad exigible (Ley 1581 art. 25) se sostiene con la acción y la marca de tiempo; conservar la identidad tras la supresión contradice el derecho del art. 8 lit. e y el principio de minimización del art. 4.
+- Tests: `backend/tests/test_bitacora_tras_eliminar_cuenta.py`.
+
+> **Límite conocido**: `audit_logs.target_id` conserva el UUID de la cuenta borrada. No es re-identificable —no queda ninguna tabla que resuelva ese UUID a una persona: `users` se borró, `safety_events.user_id` es SET NULL y las sesiones caen por CASCADE— pero sí permite agrupar las acciones de un mismo titular ya anónimo.
 
 ---
 
@@ -107,7 +126,7 @@ Operación distinta a las del titular (no implementada hoy). Si se implementa, d
 | `PATCH` | `/api/v1/consents/current` action=`re-accept` | Re-acepta consentimiento previo. No toca data. | `consent_granted` | `consent_router.py` |
 | `PATCH` | `/api/v1/consents/current` action=`reduce-scope` | Cambia scope a `solo_uso`. No borra retroactivamente. | `consent_revoked` (parcial) | `consent_router.py` |
 | `PATCH` | `/api/v1/consents/current` action=`revoke` | Revoca total: `revoked_at = NOW()`. Pierde acceso hasta re-aceptar. Tus datos NO se eliminan. | `consent_revoked` | `consent_router.py` |
-| `DELETE` | `/api/v1/users/me` | Hard delete cuenta entera (D-14). CASCADE sobre sessions/messages/preferences/consents. `safety_events.user_id` y `session_id` quedan NULL. Audit emitido ANTES del DELETE con `details={email_snapshot}`. | `user_delete` | `account_service.py:38` |
+| `DELETE` | `/api/v1/users/me` | Hard delete cuenta entera (D-14). CASCADE sobre sessions/messages/preferences/consents. `safety_events.user_id` y `session_id` quedan NULL. Audit emitido ANTES del DELETE **sin `details` y sin IP**, y a continuación se anonimiza la bitácora previa de esa persona (§3.1). | `user_delete` | `account_service.py` |
 
 ---
 

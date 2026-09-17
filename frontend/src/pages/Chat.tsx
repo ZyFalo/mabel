@@ -38,10 +38,16 @@ function formatTime(dateStr: string) {
   })
 }
 
+const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 async function loadReportedIds(
   messages: { id: string; role: string }[],
 ): Promise<{ reported: Set<string>; failed: Set<string> }> {
-  const assistantMsgs = messages.filter((m) => m.role === 'assistant')
+  // Un mensaje recién llegado lleva un id temporal del cliente
+  // (`done-<marca de tiempo>`) cuando el servidor no guarda historial.
+  // Preguntar por él devolvía 422 tras cada respuesta. Solo se consulta lo
+  // que el servidor conoce.
+  const assistantMsgs = messages.filter((m) => m.role === 'assistant' && ES_UUID.test(m.id))
   if (assistantMsgs.length === 0) return { reported: new Set(), failed: new Set() }
 
   const results = await Promise.allSettled(
@@ -119,7 +125,12 @@ export default function Chat() {
   // `tts_enabled = true` en Settings → Accesibilidad. El modo voz
   // tiene su propio TTS independiente de esta preferencia.
   // (Bug reportado 2026-05-23: chat texto leía mensajes sin permiso.)
-  const ttsEnabled = acc?.tts_enabled === true
+  //
+  // Exige además el maestro. Desde el 2026-09-17 el servidor guarda lo que el
+  // estudiante eligió aunque la voz esté apagada, así que el permiso para
+  // hablar se decide aquí, al leerlo, en vez de borrando su elección.
+  const voiceEnabled = acc?.voice_enabled !== false
+  const ttsEnabled = voiceEnabled && acc?.tts_enabled === true
   // Subtitulos NO cambian aqui: el bug original era solo sobre TTS
   // autoplay. Subtitulos son un feature de accesibilidad
   // independiente — mantener el default opt-out (TRUE por defecto)
@@ -130,7 +141,6 @@ export default function Chat() {
   // (`voice_mode_enabled`) controla la visibilidad del botón "Hablar"
   // y el acceso a la ruta /voice. Defaults a TRUE para no romper
   // usuarios pre-existentes que aun no pasaron por el nuevo onboarding.
-  const voiceEnabled = acc?.voice_enabled !== false
   const voiceModeEnabled = voiceEnabled && acc?.voice_mode_enabled !== false
 
   // La voz del chat ES la preferencia `tts_enabled`: el botón del composer
@@ -816,19 +826,58 @@ export default function Chat() {
                 <>
                   <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                     {messages.map((msg, idx) => {
-                    const isUser = msg.role === 'user'
-                    const isAssistant = msg.role === 'assistant'
-                    const isReported = reportedIds.has(msg.id)
-                    // Agrupación por emisor consecutivo: retrato solo en la primera
-                    // burbuja del grupo; hora y acciones solo en la última.
-                    const groupedWithPrev = idx > 0 && messages[idx - 1].role === msg.role
-                    const groupedWithNext =
-                      idx < messages.length - 1 && messages[idx + 1].role === msg.role
-                    const subtitlesActive =
-                      isAssistant && subtitleMessageId === msg.id && currentWordIndex >= 0
+                      const isUser = msg.role === 'user'
+                      const isAssistant = msg.role === 'assistant'
+                      const isReported = reportedIds.has(msg.id)
+                      // Agrupación por emisor consecutivo: retrato solo en la primera
+                      // burbuja del grupo; hora y acciones solo en la última.
+                      const groupedWithPrev = idx > 0 && messages[idx - 1].role === msg.role
+                      const groupedWithNext =
+                        idx < messages.length - 1 && messages[idx + 1].role === msg.role
+                      const subtitlesActive =
+                        isAssistant && subtitleMessageId === msg.id && currentWordIndex >= 0
 
-                    if (isUser) {
-                      // USER bubble — red, asymmetric corners "18 18 4 18", no avatar
+                      if (isUser) {
+                        // USER bubble — red, asymmetric corners "18 18 4 18", no avatar
+                        return (
+                          <li
+                            key={msg.id}
+                            className="chat-group fade-up"
+                            style={{
+                              display: 'flex',
+                              gap: 12,
+                              marginBottom: groupedWithNext ? 6 : 22,
+                              flexDirection: 'row-reverse',
+                              alignItems: 'flex-start',
+                              animationDelay: `${Math.min(idx * 30, 600)}ms`,
+                            }}
+                          >
+                            <div
+                              style={{
+                                maxWidth: 'min(560px, 75%)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'flex-end',
+                              }}
+                            >
+                              <div
+                                className={`chat-bubble chat-bubble--user${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
+                              >
+                                {msg.content}
+                              </div>
+                              {!groupedWithNext && (
+                                <div className="chat-meta" style={{ justifyContent: 'flex-end' }}>
+                                  <time dateTime={msg.created_at}>
+                                    {formatTime(msg.created_at)}
+                                  </time>
+                                </div>
+                              )}
+                            </div>
+                          </li>
+                        )
+                      }
+
+                      // ASSISTANT — white bubble, asymmetric corners "4 18 18 18", avatar LEFT
                       return (
                         <li
                           key={msg.id}
@@ -837,66 +886,29 @@ export default function Chat() {
                             display: 'flex',
                             gap: 12,
                             marginBottom: groupedWithNext ? 6 : 22,
-                            flexDirection: 'row-reverse',
                             alignItems: 'flex-start',
                             animationDelay: `${Math.min(idx * 30, 600)}ms`,
                           }}
                         >
+                          {groupedWithPrev ? (
+                            <span style={{ width: 32, flexShrink: 0 }} aria-hidden="true" />
+                          ) : (
+                            <AssistantAvatar />
+                          )}
                           <div
                             style={{
                               maxWidth: 'min(560px, 75%)',
                               display: 'flex',
                               flexDirection: 'column',
-                              alignItems: 'flex-end',
+                              alignItems: 'flex-start',
+                              minWidth: 0,
                             }}
                           >
                             <div
-                              className={`chat-bubble chat-bubble--user${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
+                              className={`chat-bubble chat-bubble--assistant${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
                             >
-                              {msg.content}
-                            </div>
-                            {!groupedWithNext && (
-                              <div className="chat-meta" style={{ justifyContent: 'flex-end' }}>
-                                <time dateTime={msg.created_at}>{formatTime(msg.created_at)}</time>
-                              </div>
-                            )}
-                          </div>
-                        </li>
-                      )
-                    }
-
-                    // ASSISTANT — white bubble, asymmetric corners "4 18 18 18", avatar LEFT
-                    return (
-                      <li
-                        key={msg.id}
-                        className="chat-group fade-up"
-                        style={{
-                          display: 'flex',
-                          gap: 12,
-                          marginBottom: groupedWithNext ? 6 : 22,
-                          alignItems: 'flex-start',
-                          animationDelay: `${Math.min(idx * 30, 600)}ms`,
-                        }}
-                      >
-                        {groupedWithPrev ? (
-                          <span style={{ width: 32, flexShrink: 0 }} aria-hidden="true" />
-                        ) : (
-                          <AssistantAvatar />
-                        )}
-                        <div
-                          style={{
-                            maxWidth: 'min(560px, 75%)',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'flex-start',
-                            minWidth: 0,
-                          }}
-                        >
-                          <div
-                            className={`chat-bubble chat-bubble--assistant${groupedWithPrev ? ' chat-bubble--grouped' : ''}`}
-                          >
-                            {subtitlesActive ? (
-                              /* Subtítulos palabra a palabra mientras Mabel habla.
+                              {subtitlesActive ? (
+                                /* Subtítulos palabra a palabra mientras Mabel habla.
                                  Se parte por palabras para poder resaltar, pero
                                  CADA palabra se pinta con su formato en lugar de
                                  con los símbolos crudos: antes, mientras Mabel
@@ -905,134 +917,140 @@ export default function Chat() {
                                  y cursiva. `palabrasConFormato` conserva el
                                  recuento exacto de palabras, del que depende que
                                  el resaltado caiga donde debe. */
-                              <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-                                {palabrasConFormato(msg.content).map((palabra, i) => (
-                                  <span
-                                    key={i}
-                                    style={{
-                                      background:
-                                        i === currentWordIndex ? 'var(--mabel-100)' : 'transparent',
-                                      borderRadius: 4,
-                                      padding: '0 2px',
-                                      fontWeight: palabra.negrita ? 700 : undefined,
-                                      fontStyle: palabra.cursiva ? 'italic' : undefined,
-                                      fontFamily: palabra.codigo ? 'monospace' : undefined,
-                                      transition: 'background var(--dur-fast) var(--ease-out)',
-                                    }}
-                                  >
-                                    {i > 0 ? ' ' : ''}
-                                    {palabra.texto}
-                                  </span>
-                                ))}
-                              </p>
-                            ) : (
-                              <Markdown text={msg.content} />
-                            )}
-                          </div>
-
-                          {/* Hora + «Ya reportado» + acciones (siempre visibles en táctil) */}
-                          {msg.content && !groupedWithNext && (
-                            <div className="chat-meta">
-                              <span><time dateTime={msg.created_at}>{formatTime(msg.created_at)}</time></span>
-                              {isReported && (
-                                <span style={{ fontStyle: 'italic' }}>Ya reportado</span>
+                                <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+                                  {palabrasConFormato(msg.content).map((palabra, i) => (
+                                    <span
+                                      key={i}
+                                      style={{
+                                        background:
+                                          i === currentWordIndex
+                                            ? 'var(--mabel-100)'
+                                            : 'transparent',
+                                        borderRadius: 4,
+                                        padding: '0 2px',
+                                        fontWeight: palabra.negrita ? 700 : undefined,
+                                        fontStyle: palabra.cursiva ? 'italic' : undefined,
+                                        fontFamily: palabra.codigo ? 'monospace' : undefined,
+                                        transition: 'background var(--dur-fast) var(--ease-out)',
+                                      }}
+                                    >
+                                      {i > 0 ? ' ' : ''}
+                                      {palabra.texto}
+                                    </span>
+                                  ))}
+                                </p>
+                              ) : (
+                                <Markdown text={msg.content} />
                               )}
-                              <div className="chat-actions">
-                                <button
-                                  type="button"
-                                  className="chat-icon-btn"
-                                  onClick={() => handleCopy(msg.id, msg.content)}
-                                  title={copiedId === msg.id ? 'Copiado' : 'Copiar'}
-                                  aria-label={
-                                    copiedId === msg.id ? 'Mensaje copiado' : 'Copiar mensaje'
-                                  }
-                                >
-                                  {copiedId === msg.id ? (
-                                    <Check size={13} style={{ color: 'var(--success-600)' }} />
-                                  ) : (
-                                    <Copy size={13} />
-                                  )}
-                                </button>
-                                {!isReported && (
+                            </div>
+
+                            {/* Hora + «Ya reportado» + acciones (siempre visibles en táctil) */}
+                            {msg.content && !groupedWithNext && (
+                              <div className="chat-meta">
+                                <span>
+                                  <time dateTime={msg.created_at}>
+                                    {formatTime(msg.created_at)}
+                                  </time>
+                                </span>
+                                {isReported && (
+                                  <span style={{ fontStyle: 'italic' }}>Ya reportado</span>
+                                )}
+                                <div className="chat-actions">
                                   <button
                                     type="button"
-                                    className="chat-icon-btn chat-icon-btn--danger"
-                                    onClick={() => setReportMessageId(msg.id)}
-                                    title="Reportar mensaje"
-                                    aria-label="Reportar mensaje"
+                                    className="chat-icon-btn"
+                                    onClick={() => handleCopy(msg.id, msg.content)}
+                                    title={copiedId === msg.id ? 'Copiado' : 'Copiar'}
+                                    aria-label={
+                                      copiedId === msg.id ? 'Mensaje copiado' : 'Copiar mensaje'
+                                    }
                                   >
-                                    <Flag size={13} />
+                                    {copiedId === msg.id ? (
+                                      <Check size={13} style={{ color: 'var(--success-600)' }} />
+                                    ) : (
+                                      <Copy size={13} />
+                                    )}
                                   </button>
-                                )}
+                                  {!isReported && (
+                                    <button
+                                      type="button"
+                                      className="chat-icon-btn chat-icon-btn--danger"
+                                      onClick={() => setReportMessageId(msg.id)}
+                                      title="Reportar mensaje"
+                                      aria-label="Reportar mensaje"
+                                    >
+                                      <Flag size={13} />
+                                    </button>
+                                  )}
+                                </div>
                               </div>
-                            </div>
-                          )}
-                        </div>
-                      </li>
-                    )
-                  })}
+                            )}
+                          </div>
+                        </li>
+                      )
+                    })}
 
-                  {/* La respuesta a medio escribir ES un turno más del hilo,
+                    {/* La respuesta a medio escribir ES un turno más del hilo,
                       así que va dentro de la lista. Lleva `aria-hidden`
                       porque el texto todavía está creciendo: anunciarlo
                       palabra a palabra interrumpiría a quien escucha en
                       lugar de informarle. El turno definitivo, ya completo,
                       sí se anuncia. */}
-                  {isStreaming && streamingText && (
-                    <li
-                      className="chat-group fade-up"
-                      aria-hidden="true"
-                      style={{
-                        display: 'flex',
-                        gap: 12,
-                        marginBottom: 22,
-                        alignItems: 'flex-start',
-                      }}
-                    >
-                      <AssistantAvatar />
-                      <div
-                        className="chat-bubble chat-bubble--assistant"
-                        style={{ maxWidth: 'min(560px, 75%)' }}
+                    {isStreaming && streamingText && (
+                      <li
+                        className="chat-group fade-up"
+                        aria-hidden="true"
+                        style={{
+                          display: 'flex',
+                          gap: 12,
+                          marginBottom: 22,
+                          alignItems: 'flex-start',
+                        }}
                       >
-                        {/* Markdown progresivo: mismo renderer que el mensaje final, sin salto */}
-                        <Markdown text={streamingText} />
-                        <span
-                          aria-hidden="true"
-                          className="animate-pulse"
-                          style={{
-                            display: 'inline-block',
-                            width: 7,
-                            height: 15,
-                            background: 'var(--mabel-600)',
-                            marginLeft: 4,
-                            marginBottom: -2,
-                            verticalAlign: 'middle',
-                          }}
-                        />
-                      </div>
-                    </li>
-                  )}
+                        <AssistantAvatar />
+                        <div
+                          className="chat-bubble chat-bubble--assistant"
+                          style={{ maxWidth: 'min(560px, 75%)' }}
+                        >
+                          {/* Markdown progresivo: mismo renderer que el mensaje final, sin salto */}
+                          <Markdown text={streamingText} />
+                          <span
+                            aria-hidden="true"
+                            className="animate-pulse"
+                            style={{
+                              display: 'inline-block',
+                              width: 7,
+                              height: 15,
+                              background: 'var(--mabel-600)',
+                              marginLeft: 4,
+                              marginBottom: -2,
+                              verticalAlign: 'middle',
+                            }}
+                          />
+                        </div>
+                      </li>
+                    )}
 
-                  {/* Mabel está respondiendo pero aún no llegó ningún token:
+                    {/* Mabel está respondiendo pero aún no llegó ningún token:
                       también ocupa un turno en el hilo. */}
-                  {isStreaming && !streamingText && (
-                    <li
-                      className="fade-in"
-                      style={{
-                        display: 'flex',
-                        gap: 12,
-                        marginBottom: 22,
-                        alignItems: 'flex-start',
-                      }}
-                    >
-                      <AssistantAvatar />
-                      <StreamingIndicator
-                        elapsedSeconds={streamingElapsed}
-                        hasFirstToken={!!streamingText}
-                        variant="inline"
-                      />
-                    </li>
-                  )}
+                    {isStreaming && !streamingText && (
+                      <li
+                        className="fade-in"
+                        style={{
+                          display: 'flex',
+                          gap: 12,
+                          marginBottom: 22,
+                          alignItems: 'flex-start',
+                        }}
+                      >
+                        <AssistantAvatar />
+                        <StreamingIndicator
+                          elapsedSeconds={streamingElapsed}
+                          hasFirstToken={!!streamingText}
+                          variant="inline"
+                        />
+                      </li>
+                    )}
                   </ol>
 
                   {/* Fuera de la lista a propósito: un `<ol>` solo admite
@@ -1207,7 +1225,11 @@ export default function Chat() {
       <ConfirmModal
         open={showEndModal}
         title="¿Finalizar sesión?"
-        message="Podrás ver esta conversación en tu historial."
+        message={
+          preferences?.save_history
+            ? 'Podrás ver esta conversación en tu historial.'
+            : 'Tienes el historial apagado, así que esta conversación no se guardará.'
+        }
         confirmLabel="Finalizar"
         onConfirm={handleEndSession}
         onCancel={() => setShowEndModal(false)}

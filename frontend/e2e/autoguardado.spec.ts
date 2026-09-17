@@ -102,16 +102,22 @@ test.describe('Las preferencias se guardan solas', () => {
   })
 
   /**
-   * Apagar «Voz de Mabel» tiene que apagar de verdad lo que cuelga de ella.
+   * Apagar «Voz de Mabel» silencia; no borra lo que cuelga de ella.
    *
-   * La sección de Voz no guarda interruptor por interruptor: guarda un
-   * bloque coherente donde el maestro manda. Si se persistiera cada uno
-   * por su cuenta quedaría un estado imposible —voz apagada pero lectura
-   * automática encendida— que `Chat.tsx` lee como permiso para hablar en
-   * voz alta. Es la regresión que el opt-in de 2026-05-23 vino a evitar,
-   * y el guardado automático la reabriría si se hiciera campo a campo.
+   * Hasta el 2026-09-17 esta prueba exigía lo contrario: que el maestro
+   * escribiera `false` en las tres dependientes. Eso protegía de un estado
+   * que `Chat.tsx` leía como permiso para hablar —voz apagada con lectura
+   * automática encendida—, pero lo hacía destruyendo la elección del
+   * estudiante: quien apagaba la voz y volvía a encenderla se quedaba sin
+   * modo voz, sin el botón en la cabecera y con `/voice` expulsándolo.
+   * Medido en producción el 2026-09-15.
+   *
+   * El permiso se decide ahora donde se consume la preferencia —Chat y Home
+   * exigen `voice_enabled` además de `tts_enabled`—, así que aquí se guarda
+   * la intención tal cual. La prueba que cuida el otro lado, que con la voz
+   * apagada nadie hable, vive en `voz-y-silencio.spec.ts`.
    */
-  test('apagar la voz apaga y persiste lo que depende de ella', async ({ page }) => {
+  test('apagar la voz silencia, sin borrar lo que depende de ella', async ({ page }) => {
     const { token } = await entrarComoEstudiante(page, CORREO, CLAVE)
     await page.setViewportSize({ width: 1280, height: 900 })
 
@@ -144,9 +150,23 @@ test.describe('Las preferencias se guardan solas', () => {
     })
     const acc = (await guardado.json()).accessibility
     expect(acc.voice_enabled, 'el maestro no se guardó apagado').toBe(false)
-    expect(acc.tts_enabled, 'quedó leyendo en voz alta con la voz apagada').toBe(false)
-    expect(acc.voice_mode_enabled, 'quedó el modo voz con la voz apagada').toBe(false)
-    expect(acc.subtitles, 'quedaron los subtítulos con la voz apagada').toBe(false)
+    expect(acc.tts_enabled, 'apagar la voz borró la lectura en el chat').toBe(true)
+    expect(acc.voice_mode_enabled, 'apagar la voz borró el modo voz').toBe(true)
+    expect(acc.subtitles, 'apagar la voz borró el resaltado').toBe(true)
+
+    // Y al volver a encenderla, el estudiante recupera lo que tenía.
+    await maestro.click()
+    await expect
+      .poll(
+        async () => {
+          const r = await page.request.get('http://localhost:8000/api/v1/preferences/me', {
+            headers: { Authorization: `Bearer ${token}` },
+          })
+          return (await r.json()).accessibility
+        },
+        { message: 'encender la voz no devolvió lo que había', timeout: 10000 },
+      )
+      .toMatchObject({ voice_enabled: true, voice_mode_enabled: true, tts_enabled: true })
 
     // Devolver la cuenta a como estaba.
     await page.request.put('http://localhost:8000/api/v1/preferences', {
@@ -185,6 +205,8 @@ test.describe('Las preferencias se guardan solas', () => {
     await page.keyboard.press('Control+Comma')
     // «Mis datos» solo existe dentro de Ajustes, así que verlo es
     // ver el panel abierto — sin depender de en qué pestaña abre.
-    await expect(page.getByText('Mis datos', { exact: true }).first()).toBeVisible({ timeout: 10000 })
+    await expect(page.getByText('Mis datos', { exact: true }).first()).toBeVisible({
+      timeout: 10000,
+    })
   })
 })

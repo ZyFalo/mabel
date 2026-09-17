@@ -488,22 +488,25 @@ export default function Settings({
     // todavía con el valor que se acaba de tocar.
     const v = { voiceEnabled, voiceModeEnabled, ttsEnabled, subtitles, ...parche }
 
-    // COERCIÓN CRÍTICA: con el maestro `voice_enabled` apagado, los tres
-    // sub-interruptores se persisten en false. Sin esto quedaba guardado
-    // un estado incoherente que `Chat.tsx` leía como `acc?.tts_enabled
-    // === true` y usaba para hablar en voz alta sin permiso — la misma
-    // regresión que el arreglo de opt-in buscaba evitar. Auditoría
-    // 2026-05-23.
-    const maestro = v.voiceEnabled
+    // Se guarda lo que el estudiante eligió, también con la voz apagada.
+    // Hasta el 2026-09-17 aquí se escribía `false` en las tres dependientes:
+    // apagar «Voz de Mabel» y volver a encenderla borraba el modo voz —el
+    // botón desaparecía de la cabecera y `/voice` expulsaba al chat—, sin
+    // aviso y sin haberlo tocado. Medido en producción.
+    //
+    // Lo que aquella coerción protegía —que nadie hable en voz alta sin
+    // permiso— no se pierde: vive donde se consume la preferencia
+    // (`Chat.tsx`, `Home.tsx`), que exigen el maestro además de
+    // `tts_enabled`. Apagar la voz silencia; ya no borra lo elegido.
     await updatePreferences({
       tts_voice: ttsVoice || null,
       preferred_chat_mode: chatMode,
       accessibility: {
         ...((preferences?.accessibility as Record<string, unknown>) || {}),
-        voice_enabled: maestro,
-        voice_mode_enabled: maestro ? v.voiceModeEnabled : false,
-        tts_enabled: maestro ? v.ttsEnabled : false,
-        subtitles: maestro ? v.subtitles : false,
+        voice_enabled: v.voiceEnabled,
+        voice_mode_enabled: v.voiceModeEnabled,
+        tts_enabled: v.ttsEnabled,
+        subtitles: v.subtitles,
       },
     })
   }
@@ -968,7 +971,11 @@ function VoiceSection({
               : 'Actívala para que Mabel lea sus respuestas, resalte lo que dice y abra el modo voz.'
           }
           control={
-            <Interruptor checked={voiceEnabled} onChange={setVoiceEnabled} etiqueta="Voz de Mabel" />
+            <Interruptor
+              checked={voiceEnabled}
+              onChange={setVoiceEnabled}
+              etiqueta="Voz de Mabel"
+            />
           }
         />
         {voiceEnabled && (
@@ -1016,7 +1023,11 @@ function VoiceSection({
               etiqueta="Modo voz"
               ayuda="Muestra el botón «Modo voz» en la cabecera del chat, para conversar hablando."
               control={
-                <Interruptor checked={voiceModeEnabled} onChange={setVoiceModeEnabled} etiqueta="Modo voz" />
+                <Interruptor
+                  checked={voiceModeEnabled}
+                  onChange={setVoiceModeEnabled}
+                  etiqueta="Modo voz"
+                />
               }
             />
           </>
@@ -1052,7 +1063,6 @@ function VoiceSection({
           />
         </SettingsField>
       */}
-
     </section>
   )
 }
@@ -1135,11 +1145,7 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
         />
         <SettingsRow
           etiqueta="Correo institucional"
-          ayuda={
-            <>
-              {email || '—'} · No se puede cambiar.
-            </>
-          }
+          ayuda={<>{email || '—'} · No se puede cambiar.</>}
         />
       </SettingsGroup>
 
@@ -1189,7 +1195,7 @@ function ArcoSection({ onOpenExport, onRevokeConsent, onIrACuenta }: ArcoSection
       <SettingsGroup titulo="Consultar">
         <SettingsRow
           etiqueta="Tus datos"
-          ayuda="Tu perfil, tu consentimiento, tus preferencias y cuántas conversaciones y mensajes tienes. Puedes descargarlos en JSON o CSV."
+          ayuda="Tu perfil, tu consentimiento, tus preferencias y cuántas conversaciones, mensajes y reportes tienes. Puedes descargarlos en JSON o CSV."
           control={<SecondaryButton onClick={onOpenExport}>Ver mis datos</SecondaryButton>}
         />
       </SettingsGroup>

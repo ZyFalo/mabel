@@ -112,14 +112,15 @@ export default function Onboarding() {
   async function handleSave() {
     setSaving(true)
     try {
-      // COERCION: si el master voice_enabled está OFF, todos los
-      // sub-flags deben ir a false. El UI los gatea visualmente (`checked
-      // = form.voice_enabled && form.X`) pero el estado interno mantiene
-      // su valor anterior, así que sin esta coerción se persiste un
-      // estado inconsistente. Mismo patron que saveVoice en Settings.tsx.
-      const effectiveVoiceMode = form.voice_enabled ? form.voice_mode_enabled : false
-      const effectiveTtsEnabled = form.voice_enabled ? form.tts_enabled : false
-      const effectiveSubtitles = form.voice_enabled ? form.subtitles : false
+      // Se guarda lo que la persona eligió, también con la voz apagada.
+      // Antes se escribía `false` en las tres dependientes, igual que hacía
+      // Ajustes: quien apagaba la voz aquí y la encendía después no
+      // recuperaba el modo voz, y se quedaba sin él sin saber por qué.
+      // Que no se hable sin permiso lo garantiza quien lee la preferencia
+      // (`Chat.tsx`, `Home.tsx`), que exigen el maestro. 2026-09-17.
+      const effectiveVoiceMode = form.voice_mode_enabled
+      const effectiveTtsEnabled = form.tts_enabled
+      const effectiveSubtitles = form.subtitles
       await updatePreferences({
         save_history: form.save_history,
         checkin_enabled: form.checkin_enabled,

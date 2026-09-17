@@ -108,6 +108,13 @@
   cursor: pointer;
   transition: background var(--dur-base) var(--ease-out);
 }
+/* Mide 40×22 y WCAG 2.5.8 pide 24×24 de zona pulsable: se amplía con una
+   capa invisible, sin agrandar el dibujo. */
+.interruptor::before {
+  content: '';
+  position: absolute;
+  inset: -3px -2px;
+}
 .interruptor[aria-checked='true'] {
   background: var(--mabel-600);
 }
