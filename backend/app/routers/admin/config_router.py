@@ -36,9 +36,7 @@ from app.services.admin.config_service import MIN_CONSENT_BODY_CHARS, AdminConfi
 from app.services.audit_service import audit_log_action
 
 # Keys protected by the research study lock (Fase 8.1, D-04).
-STUDY_LOCKED_KEYS = frozenset(
-    {"safety_keywords", "sos_severity_threshold", "guardrails_enabled"}
-)
+STUDY_LOCKED_KEYS = frozenset({"safety_keywords", "sos_severity_threshold", "guardrails_enabled"})
 
 router = APIRouter(tags=["admin"])
 
@@ -56,9 +54,7 @@ async def list_admin_config(
 ) -> list[SystemConfigItem]:
     service = AdminConfigService(db)
     rows = await service.list_config()
-    return [
-        SystemConfigItem(key=r.key, value=r.value, updated_at=r.updated_at) for r in rows
-    ]
+    return [SystemConfigItem(key=r.key, value=r.value, updated_at=r.updated_at) for r in rows]
 
 
 @router.patch("/admin/config/{key}", response_model=SystemConfigItem)
@@ -227,6 +223,20 @@ async def publish_admin_consent_version(
                     "la retención de los datos y un contacto (Ley 1581/2012 y "
                     "Resolución 8430/1993). Guárdalo como borrador mientras lo "
                     "terminas: solo se bloquea la publicación."
+                ),
+            )
+        if msg.startswith("HAS_PLACEHOLDERS"):
+            encontrados = msg.split(":", 1)[1].strip() if ":" in msg else ""
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=(
+                    "El texto todavía tiene marcadores sin rellenar: "
+                    f"{encontrados}. Un consentimiento informado tiene que "
+                    "nombrar al responsable del tratamiento y dejar un contacto "
+                    "real; con un hueco en su lugar no cumple la Ley 1581/2012 "
+                    "aunque el resto del documento esté completo. Reemplázalos "
+                    "y vuelve a publicar: el borrador se guarda igual mientras "
+                    "tanto."
                 ),
             )
         raise

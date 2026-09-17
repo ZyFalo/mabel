@@ -29,12 +29,29 @@ from app.repositories.system_config_repository import SystemConfigRepository
 # --- Validation helpers (raise ValueError("INVALID_VALUE: <reason>")) ---
 
 
-_PHONE_RE = re.compile(r"^\d{7,12}$")
+# Teléfonos de las líneas de crisis: tres dígitos, o de siete a doce.
+#
+# Los tres dígitos existen porque el prompt del modelo nombra la «Línea
+# 123, Línea 106, Línea 155» (`app/services/llm/prompts.py:53-55`), y con
+# el mínimo de siete ninguna de las tres se podía guardar en
+# `sos_hotline_numbers`: Mabel le decía a un estudiante «llama a la 123» y
+# el panel SOS no tenía esa línea. El panel tiene que poder contener lo que
+# Mabel nombra; es la única forma de que las dos cosas no se contradigan.
+#
+# El hueco de 4 a 6 dígitos se rechaza a propósito: en Colombia no hay
+# números de esa longitud, así que ahí no cae ninguna línea real — cae la
+# errata (un dígito de más al teclear «123», uno de menos al pegar un fijo).
+_PHONE_RE = re.compile(r"^(\d{3}|\d{7,12})$")
 
 # Longitud mínima del cuerpo de un consentimiento para poder PUBLICARLO.
 # El porqué, con el caso real que lo motivó, está en
 # `publish_consent_version`.
 MIN_CONSENT_BODY_CHARS = 500
+
+# Marcadores sin rellenar del tipo `[NOMBRE DEL INVESTIGADOR]`. Exige
+# MAYÚSCULAS y cuatro caracteres como mínimo a propósito; el porqué, con el
+# caso real que lo motivó, está en `publish_consent_version`.
+_PLACEHOLDER_RE = re.compile(r"\[[A-ZÁÉÍÓÚÑ0-9 º.,·-]{4,}\]")
 
 
 def _invalid(reason: str) -> None:
@@ -52,7 +69,11 @@ def validate_sos_hotline_numbers(value: Any) -> None:
         if not isinstance(name, str) or not name.strip():
             _invalid(f"entry[{idx}].name must be a non-empty string")
         if not isinstance(number, str) or not _PHONE_RE.fullmatch(number):
-            _invalid(f"entry[{idx}].number must be 7-12 digits only")
+            _invalid(
+                f"entry[{idx}].number debe ser una línea corta de 3 dígitos "
+                "(123, 106, 141, 155) o un número de 7 a 12 dígitos, sin "
+                "espacios, signos ni prefijo internacional"
+            )
 
 
 def validate_safety_keywords(value: Any) -> None:
@@ -90,10 +111,7 @@ def validate_safety_keywords(value: Any) -> None:
     critical_count = 0
     for idx, entry in enumerate(value):
         if not isinstance(entry, dict):
-            _invalid(
-                f"keyword[{idx}] must be an object "
-                "{keyword: str, critical: bool}"
-            )
+            _invalid(f"keyword[{idx}] must be an object {{keyword: str, critical: bool}}")
         kw = entry.get("keyword")
         critical = entry.get("critical")
         if not isinstance(kw, str) or not kw:
@@ -218,9 +236,7 @@ class AdminConfigService:
             Postgres rejects the delete; we translate to a structured
             error the router maps to HTTP 409.
         """
-        target_result = await self.db.execute(
-            select(ConsentVersion).where(ConsentVersion.id == version_id)
-        )
+        target_result = await self.db.execute(select(ConsentVersion).where(ConsentVersion.id == version_id))
         target = target_result.scalar_one_or_none()
         if target is None:
             raise ValueError("VERSION_NOT_FOUND")
@@ -256,9 +272,7 @@ class AdminConfigService:
           ValueError("ALREADY_ACTIVE") if the row is already active.
           ValueError("BODY_TOO_SHORT") if the body cannot be a real consent.
         """
-        target_result = await self.db.execute(
-            select(ConsentVersion).where(ConsentVersion.id == version_id)
-        )
+        target_result = await self.db.execute(select(ConsentVersion).where(ConsentVersion.id == version_id))
         target = target_result.scalar_one_or_none()
         if target is None:
             raise ValueError("VERSION_NOT_FOUND")
@@ -284,13 +298,30 @@ class AdminConfigService:
         if len((target.body or "").strip()) < MIN_CONSENT_BODY_CHARS:
             raise ValueError("BODY_TOO_SHORT")
 
+        # Un consentimiento largo también puede estar sin terminar. El
+        # borrador v3.0 que hay HOY en producción dice «Investigador
+        # principal: [NOMBRE DEL INVESTIGADOR]», «aprobado mediante [ACTA
+        # N.º Y FECHA]» y «escriba a [CORREO DEL COMITÉ DE ÉTICA]». Mide
+        # más de 900 caracteres, así que `MIN_CONSENT_BODY_CHARS` lo deja
+        # pasar entero: el defecto que puede llegar a producción no es un
+        # consentimiento corto, es uno largo con huecos. Y uno que no
+        # nombra al responsable del tratamiento ni deja un contacto real
+        # incumple la Ley 1581/2012 igual que uno de diez caracteres.
+        #
+        # El patrón pide MAYÚSCULAS y un mínimo de cuatro caracteres a
+        # propósito: un texto legítimo puede llevar «[sic]» o una nota
+        # «[1]», y ninguna de las dos es un hueco sin rellenar.
+        marcadores = _PLACEHOLDER_RE.findall(target.body or "")
+        if marcadores:
+            # El error NOMBRA los marcadores encontrados: el admin tiene
+            # que poder ver cuáles le faltan sin releer a ojo mil
+            # caracteres buscando corchetes. `dict.fromkeys` quita
+            # repetidos conservando el orden de aparición.
+            raise ValueError("HAS_PLACEHOLDERS: " + ", ".join(dict.fromkeys(marcadores)))
+
         now = datetime.now(UTC)
         # Archive any currently active row(s) — there should be at most one.
-        await self.db.execute(
-            update(ConsentVersion)
-            .where(ConsentVersion.status == "active")
-            .values(status="archived")
-        )
+        await self.db.execute(update(ConsentVersion).where(ConsentVersion.status == "active").values(status="archived"))
         target.status = "active"
         target.published_at = now
         await self.db.flush()

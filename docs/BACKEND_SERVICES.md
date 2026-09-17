@@ -107,11 +107,14 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 
 ---
 
-### 2.5 `chat_service.ChatService` (655 líneas — núcleo del producto)
+### 2.5 `chat_service.ChatService` (995 líneas — núcleo del producto)
 
 **Propósito**: orquesta el ciclo completo de chat — creación de sesiones, check-in, contexto, llamadas al LLM (streaming), guardrails pre/post, persistencia de mensajes, manejo de greeting con race-protection, modo voz, y atribución de tokens.
 
-**Constructor**: `ChatService(session_repo, message_repo, preference_repo, llm: LLMProvider, guardrails=None)`.
+**Constructor**: `ChatService(session_repo, message_repo, preference_repo, llm: LLMProvider, guardrails=None, provider_name="mabel_gemma4", config_repo=None)`.
+
+- `provider_name` lo inyecta el factory (`get_llm_provider`) para condicionar comportamientos por motor sin re-leer BD.
+- `config_repo` es el `SystemConfigRepository` de la request, de donde salen las **líneas de crisis** que el prompt nombra (2026-09-17). `session_router._get_chat_service` pasa la **misma instancia** que ya usan los guardrails: el repositorio cachea por instancia y carga todas las filas de `system_config` en un solo SELECT, que el pre-filtro ya dispara en cada mensaje — la lectura no añade ninguna consulta. Es opcional (`None`) para tests y scripts sin BD, y en ese caso se usa el respaldo nacional.
 
 **Métodos públicos** (todos `async`):
 
@@ -130,9 +133,9 @@ Pipeline principal. Yields strings JSON parciales que el router envuelve en SSE.
 2. **Pre-filter guardrails**: si `self.guardrails`, llama `pre_filter(content, session_id, user_id)`. Si detecta riesgo, yieldea inmediatamente `{"risk_detected": true, "severity": N}` (el frontend puede abrir el panel SOS antes de esperar al LLM).
 3. **Persistencia user message** (solo si `prefs.save_history`): hash SHA-256 + safety_flags + commit.
 4. **Build context window**: si `save_history` → últimos `CONTEXT_WINDOW_SIZE=20` mensajes; si no → sólo el turno actual.
-5. **System prompt branching** (clave): `is_mabel_gemma4()` decide.
-   - Mabel-Gemma4: prompt fijo del fine-tuning + el check-in se inyecta como **prefijo del primer user turn de la ventana** via `_inject_checkin_into_first_user_turn` (durabilidad: aunque la ventana deslice, cada llamada re-aplica el prefijo sobre el `oldest-user-in-window`).
-   - Modelo genérico (Gemini/OpenAI): `MABEL_SYSTEM_PROMPT` + check-in inline en el system.
+5. **System prompt branching** (clave): lo decide `self.provider_name`, inyectado por el factory (`is_mabel_gemma4()` quedó deprecado — era estático y rompía el switch admin en caliente). El system prompt base es el mismo para ambos motores (`build_system_prompt` → `MABEL_GEMMA4_SYSTEM_PROMPT`, decisión 2026-05-25); lo que cambia es **por dónde viaja el contexto**:
+   - Mabel-Gemma4: el prompt fijo del fine-tuning **no se toca**. El contexto —check-in y líneas de crisis— se inyecta como **prefijo del primer user turn de la ventana** via `_inject_context_into_first_user_turn` (durabilidad: aunque la ventana deslice, cada llamada re-aplica el prefijo sobre el `oldest-user-in-window`). Un **solo** corchete con una sección rotulada por bloque: el check-in es «lo que el estudiante reportó» y las líneas son configuración operativa, y mezclarlos bajo una etiqueta le pondría al estudiante en la boca unos teléfonos que no escribió. Lo que se persiste en `messages.content` es el texto original, sin prefijo.
+   - Modelo genérico (Gemini/OpenAI): al system prompt se le anexan las líneas vigentes (`_crisis_lines_system_suffix`), igual que ya se hacía con el suffix de modo voz y bajo la misma condición.
 6. **Voice mode adjustments**: si `voice_mode` y NO es Gemma4, anexa `_voice_mode_system_suffix()` con reglas de prosodia TTS (sin markdown, sin emojis, interjecciones suaves, etc.). Siempre limpia markdown del historial assistant via `_strip_assistant_markdown()` para evitar que el modelo mirroree formato del pasado.
 7. **Stream LLM**: `await for token in self.llm.generate_stream(messages, system_prompt, usage_sink={})`. Yieldea cada token como `{"token": "..."}`.
 8. **Error mapping**: catch `ValueError` y mapea a mensajes accionables por código (`429`, `401`, `timeout`, `cold start`, `model not found`, `connect/network`). Loguea con `logging.exception`. Después **ramifica según si llegó algo** (2026-09-17):
@@ -298,7 +301,7 @@ La síntesis de voz corre en el navegador (`useTts` → `speechSynthesis`). `Tts
 **Propósito**: backing del `/admin/config` — validación de payloads, lifecycle de `consent_versions`, LLM ping/info, health de servicios, uptime.
 
 **Validators libres** (raise `ValueError("INVALID_VALUE: <razón>")`):
-- `validate_sos_hotline_numbers(value)` — lista de `{name, number}` con regex `^\d{7,12}$`.
+- `validate_sos_hotline_numbers(value)` — lista de `{name, number}` con regex `^(\d{3}|\d{7,12})$`: tres dígitos **o** de siete a doce. Los tres dígitos se admiten desde 2026-09-17 porque el prompt del modelo nombra la «Línea 123, Línea 106, Línea 155» (`app/services/llm/prompts.py:53-55`) y con el mínimo anterior de siete ninguna de las tres se podía guardar — Mabel derivaba a una línea que el panel SOS no tenía. El hueco de 4 a 6 dígitos se rechaza a propósito: en Colombia no hay números de esa longitud, así que ahí solo caen erratas.
 - `validate_safety_keywords(value)` — lista `[{keyword: str (lowercase, no-dupe), critical: bool}]`. **Safety floor crítico**: rechaza lista vacía Y rechaza lista sin ninguna entrada `critical=True` (sin eso, `_analyze` no puede producir severity=5 → SOS automático nunca dispara para ideación).
 - `validate_sos_severity_threshold(value)` — int 1..5. Rechazo explícito de bool (subclass de int en Python).
 - `validate_guardrails_enabled(value)`, `validate_study_lock_enabled(value)` — booleans.
@@ -312,7 +315,7 @@ System config:
 Consent versions:
 - `async create_consent_version(version, title, body)` — INSERT en `status='draft'`.
 - `async delete_consent_version_draft(version_id) -> SimpleNamespace` — Devuelve SNAPSHOT (NamedSpace, no ORM instance) para evitar identity-map collision al auditar después del DELETE. Errores: `VERSION_NOT_FOUND`, `NOT_DRAFT`, `HAS_REFERENCES` (FK RESTRICT desde `consents` — race con un publish concurrente).
-- `async publish_consent_version(version_id)` — Archive cualquier active + promote target a active. Errores: `VERSION_NOT_FOUND`, `ALREADY_ACTIVE`.
+- `async publish_consent_version(version_id)` — Archive cualquier active + promote target a active. Errores: `VERSION_NOT_FOUND`, `ALREADY_ACTIVE`, `BODY_TOO_SHORT` (cuerpo < `MIN_CONSENT_BODY_CHARS` = 500) y `HAS_PLACEHOLDERS` (el cuerpo conserva marcadores sin rellenar tipo `[NOMBRE DEL INVESTIGADOR]`; el error los nombra, el router los mapea a 422). Las dos guardas corren **antes** de archivar la versión vigente, así que un rechazo nunca deja el sistema sin consentimiento activo. Ninguna de las dos aplica al borrador: `ConsentVersionCreate.body` mantiene su mínimo de 10 caracteres a propósito, porque el borrador es donde se redacta.
 
 LLM info / health:
 - `_mask_api_key(raw) -> (masked, is_configured)` — Bullets + last 4 chars. Bullets-only si key < 12 chars (4 chars expuestos serían ≥33% del key).
