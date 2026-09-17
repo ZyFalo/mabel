@@ -139,6 +139,26 @@ describe.each(CASOS)('$nombre', ({ pintar, escapeCierra }) => {
     }
   })
 
+  it('Escape no llega a la pantalla de detrás', async () => {
+    // Una pulsación, una capa. El atajo global de Ajustes escucha en
+    // `window`, así que un Escape que siguiera subiendo cerraría también el
+    // panel que hospeda al sub-modal y dejaría el foco en el documento:
+    // medido en producción el 2026-09-17 en los cuatro sub-modales.
+    const usuario = userEvent.setup()
+    const deDetras = vi.fn()
+    window.addEventListener('keydown', deDetras)
+    try {
+      montar()
+      await usuario.keyboard('{Escape}')
+      expect(
+        deDetras,
+        'el Escape del diálogo siguió hasta la pantalla de detrás',
+      ).not.toHaveBeenCalled()
+    } finally {
+      window.removeEventListener('keydown', deDetras)
+    }
+  })
+
   it(escapeCierra ? 'Escape cierra' : 'Escape NO cierra, a propósito', async () => {
     const usuario = userEvent.setup()
     montar()

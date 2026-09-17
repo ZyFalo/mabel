@@ -56,6 +56,17 @@ export function useDialogoModal(
 
     const alPulsar = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // La tecla se consume aquí y no sigue subiendo.
+        //
+        // Sin esto, el mismo Escape cerraba DOS capas: este diálogo primero
+        // y, al terminar de subir hasta `window`, el atajo de la pantalla que
+        // lo hospeda —que para entonces ya se había reactivado, porque el
+        // sub-modal acababa de cerrarse—. Medido en producción el 2026-09-17
+        // en los cuatro sub-modales de Ajustes: se cerraba también el panel y
+        // el foco caía en el documento, así que el siguiente tabulador
+        // reempezaba desde arriba. Con la X del propio modal no pasaba: era
+        // exclusivo de Escape.
+        e.stopPropagation()
         cerrarRef.current()
         return
       }
