@@ -84,6 +84,12 @@ class GuardrailsService:
             "risk_detected": result["severity"] >= threshold,
             "severity": result["severity"],
             "keywords": result["keywords"],
+            # Haber registrado el evento NO es lo mismo que `risk_detected`:
+            # la fila se escribe en cuanto algo casa, mientras que
+            # `risk_detected` solo es cierto si además se alcanza el umbral.
+            # Quien encadena los dos filtros necesita lo primero para no
+            # apuntar dos veces el mismo turno.
+            "event_recorded": True,
         }
 
     async def post_filter(
@@ -92,7 +98,23 @@ class GuardrailsService:
         session_id: uuid.UUID,
         user_id: uuid.UUID,
         message_id: uuid.UUID | None = None,
+        record_event: bool = True,
     ) -> dict:
+        """Analiza la respuesta del modelo.
+
+        `record_event=False` analiza igual pero no escribe la fila. Lo usa el
+        chat cuando el pre-filtro ya registró riesgo para ese mismo turno: el
+        prompt fijo le pide a Mabel derivar a las líneas nombrando «suicidio»
+        y «autolesión», así que su respuesta a una crisis vuelve a disparar el
+        filtro y la bandeja clínica recibía dos filas por el mismo mensaje
+        (medido en producción: 12 eventos para 9 mensajes). Bienestar revisa
+        esa bandeja a mano y las métricas de la tesis cuentan esas filas, así
+        que un turno deja como mucho un evento.
+
+        Lo analizado se sigue devolviendo aunque no se registre: alimenta las
+        `safety_flags` del mensaje del asistente, que son de ese mensaje y no
+        del turno.
+        """
         enabled = await self.config_repo.get_guardrails_enabled()
         if not enabled:
             return {"risk_detected": False}
@@ -101,24 +123,28 @@ class GuardrailsService:
         if not result["risk_detected"]:
             return result
 
-        await self.event_repo.create(
-            user_id=user_id,
-            session_id=session_id,
-            event_type="risk_detected",
-            payload={
-                "keywords": result["keywords"],
-                "severity": result["severity"],
-                "message_id": str(message_id) if message_id else None,
-                "filter": "post",
-            },
-        )
-        await self.event_repo.db.commit()
+        event_recorded = False
+        if record_event:
+            await self.event_repo.create(
+                user_id=user_id,
+                session_id=session_id,
+                event_type="risk_detected",
+                payload={
+                    "keywords": result["keywords"],
+                    "severity": result["severity"],
+                    "message_id": str(message_id) if message_id else None,
+                    "filter": "post",
+                },
+            )
+            await self.event_repo.db.commit()
+            event_recorded = True
 
         threshold = await self.config_repo.get_sos_threshold()
         return {
             "risk_detected": result["severity"] >= threshold,
             "severity": result["severity"],
             "keywords": result["keywords"],
+            "event_recorded": event_recorded,
         }
 
     async def _analyze(self, content: str) -> dict:

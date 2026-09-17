@@ -32,7 +32,9 @@ Decisión rectora **D-12 (atomicidad)**: cada acción auditable + su `audit_logs
 
 **Métodos**:
 
-- `async delete_account(user_id, confirmation: str, ip)` — Hard DELETE de la cuenta. Exige `confirmation == "ELIMINAR"` (envuelto en el router con texto en UI). Snapshot del email **antes** del DELETE para preservarlo en `audit_logs.details`; escribe el audit **antes** del DELETE para que el FK `actor_id` siga siendo válido al hacer `INSERT` (CASCADE/SET NULL lo nulificará después por `Evo 005b`). Errores: `INVALID_CONFIRMATION`, `USER_NOT_FOUND`.
+- `async delete_account(user_id, confirmation: str)` — Hard DELETE de la cuenta. Exige `confirmation == "ELIMINAR"` (envuelto en el router con texto en UI). Escribe el audit **antes** del DELETE para que el FK `actor_id` siga siendo válido al hacer `INSERT` (SET NULL lo nulificará después por `Evo 005b`), **sin `details` y sin IP**, y a continuación llama a `_anonimizar_bitacora`. Errores: `INVALID_CONFIRMATION`, `USER_NOT_FOUND`.
+  **Ya no recibe `ip`** (2026-09-17): al eliminar la cuenta la bitácora deja de guardar quién, IP incluida, así que no habría dónde ponerla.
+- `async _anonimizar_bitacora(user_id, email)` (privado) — Quita de `audit_logs` los datos personales de quien se va: borra de `detail` las claves de `_CLAVES_IDENTIFICADORAS` (`email`, `from`, `to`) y pone `ip_address` a NULL, conservando `action`, `target_type`, `target_id` y `created_at`. Busca por **dos** criterios (`actor_id = :uid OR detail->>'email' = :correo`) porque `user_login_failed` se escribe con `actor_id = NULL` y lleva el correo tecleado. Política y base legal: `docs/DATA_RETENTION_POLICY.md` §3.1.
 - `async change_password(user, current_password, new_password)` — Verifica `current_password` con bcrypt (`bcrypt.checkpw`), rechaza si es igual al nuevo, hashea con `bcrypt.gensalt(rounds=12)` y delega a `user_repo.update_password`. Errores: `WRONG_PASSWORD`, `SAME_PASSWORD`.
 - `async export_data(user_id, fmt: "json"|"csv")` — Construye un dump de los datos del usuario: cuenta, consentimiento activo (con JOIN a `consent_versions.version`), preferencias, y **contadores** (no contenido) de sesiones/mensajes/reportes. Si `fmt=="csv"`, aplana via `_to_csv()` (helper estático interno, escritura a `io.StringIO`).
 
@@ -43,7 +45,8 @@ Decisión rectora **D-12 (atomicidad)**: cada acción auditable + su `audit_logs
 **Side effects**: ninguno fuera de BD.
 
 **Notas no-evidentes**:
-- En `delete_account`, el orden es **audit_log_action() → user_repo.delete()**. Invertirlo dejaría una ventana donde el `actor_id` ya no existe y el INSERT del audit fallaría por FK.
+- En `delete_account`, el orden es **audit_log_action() → _anonimizar_bitacora() → user_repo.delete()**, y los tres pasos son sensibles al orden. El audit va primero porque después el `actor_id` ya no existiría y el INSERT fallaría por FK. La anonimización va **antes** del DELETE porque después `actor_id` es NULL y no habría forma de encontrar las filas. El commit lo dispara `user_repo.delete()`, así que los tres viajan en la misma transacción: no puede quedar una cuenta borrada con la bitácora a medio limpiar ni al revés.
+- Hasta 2026-09-17 `delete_account` guardaba el correo del estudiante en `audit_logs.details` y nada lo limpiaba después: la fila sobrevivía con el correo en texto plano indefinidamente, mientras la interfaz prometía «se borran tu cuenta y tus datos personales». Tests: `tests/test_bitacora_tras_eliminar_cuenta.py`.
 - `_to_csv` aplana dicts anidados con prefijo `"section.key"`. Booleans y `None` se serializan como string.
 
 ---
@@ -132,10 +135,12 @@ Pipeline principal. Yields strings JSON parciales que el router envuelve en SSE.
    - Modelo genérico (Gemini/OpenAI): `MABEL_SYSTEM_PROMPT` + check-in inline en el system.
 6. **Voice mode adjustments**: si `voice_mode` y NO es Gemma4, anexa `_voice_mode_system_suffix()` con reglas de prosodia TTS (sin markdown, sin emojis, interjecciones suaves, etc.). Siempre limpia markdown del historial assistant via `_strip_assistant_markdown()` para evitar que el modelo mirroree formato del pasado.
 7. **Stream LLM**: `await for token in self.llm.generate_stream(messages, system_prompt, usage_sink={})`. Yieldea cada token como `{"token": "..."}`.
-8. **Error mapping**: catch `ValueError` y mapea a mensajes accionables por código (`429`, `401`, `timeout`, `cold start`, `model not found`, `connect/network`). Loguea con `logging.exception`. Yieldea `{"error": "..."}` y `return`.
-9. **Post-filter guardrails** sobre `full_response`.
+8. **Error mapping**: catch `ValueError` y mapea a mensajes accionables por código (`429`, `401`, `timeout`, `cold start`, `model not found`, `connect/network`). Loguea con `logging.exception`. Después **ramifica según si llegó algo** (2026-09-17):
+   - `full_response` vacío → yieldea `{"error": "..."}` y `return`, como siempre.
+   - Ya había texto → **no** emite `error`: guarda el mensaje en `aviso` y **sigue el camino normal** (post-filtro, persistencia, titulado, `done`). Antes hacía `return` aquí, así que nada de eso ocurría; y como el cliente borra `streamingText` al ver un `error`, el estudiante veía la respuesta entera, la veía desaparecer y se quedaba sin contestación (medido en producción con un 429 tras la respuesta completa). Tests: `tests/test_cierre_del_turno.py`.
+9. **Post-filter guardrails** sobre `full_response`, con `record_event=not pre_risk["event_recorded"]`: si el pre-filtro ya abrió un evento para este turno, el post analiza pero **no** crea un segundo. Ver §2.8.
 10. **Persistencia assistant** (si `save_history` y respuesta no vacía): incluye `latency_ms`, `llm_latency_ms` (igual al total para chat texto-only — Fase 8.1 D-03), `tokens_prompt/completion` desde `usage_sink`, `meta={"model": settings.LLM_MODEL}`, safety_flags.
-11. Yield `done` payload con `message_id`, `latency_ms`, y `risk_detected` si aplica.
+11. Yield `done` payload con `message_id`, `latency_ms`, `risk_detected` si aplica, `topic_hint` si se tituló, y **`aviso`** si el proveedor falló después de haber emitido tokens (contrato de API: `docs/API_REFERENCE.md`).
 
 #### `generate_greeting(session_id, user_id, voice_mode=False) -> dict | None`
 Genera el primer mensaje de Mabel al abrir una sesión con check-in completado.
@@ -204,8 +209,10 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
 **Constructor**: `GuardrailsService(config_repo, event_repo)`.
 
 **Métodos**:
-- `async pre_filter(content, session_id, user_id) -> dict` — Si `guardrails_enabled=False`, return early. Si detecta, persiste `safety_events.event_type='risk_detected'` con `payload={keywords, severity, message_id=None, filter='pre'}`, commitea, y devuelve `{risk_detected, severity, keywords}` donde `risk_detected = severity >= threshold`.
-- `async post_filter(content, session_id, user_id, message_id=None) -> dict` — Idéntico al pre pero con `filter='post'` y opcionalmente `message_id`.
+- `async pre_filter(content, session_id, user_id) -> dict` — Si `guardrails_enabled=False`, return early. Si detecta, persiste `safety_events.event_type='risk_detected'` con `payload={keywords, severity, message_id=None, filter='pre'}`, commitea, y devuelve `{risk_detected, severity, keywords, event_recorded}` donde `risk_detected = severity >= threshold`.
+  **`event_recorded` no es lo mismo que `risk_detected`** (2026-09-17): la fila se escribe en cuanto algo casa, mientras que `risk_detected` solo es cierto si además se alcanza el umbral. Quien encadena los dos filtros necesita lo primero, no lo segundo.
+- `async post_filter(content, session_id, user_id, message_id=None, record_event=True) -> dict` — Idéntico al pre pero con `filter='post'` y opcionalmente `message_id`. Con `record_event=False` **analiza pero no escribe la fila**, y devuelve `event_recorded=False`.
+  **Por qué existe el parámetro (2026-09-17)**: el prompt fijo le pide a Mabel derivar a las líneas nombrando «suicidio» y «autolesión», así que su respuesta a una crisis vuelve a disparar el filtro y la bandeja clínica recibía dos filas por el mismo turno — medido en producción, **12 eventos para 9 mensajes** (7 `pre` + 5 `post`), tres mensajes con dos filas cada uno. Bienestar revisa esa bandeja a mano y las métricas de la tesis cuentan esas filas. Un turno deja ahora como mucho un evento. **Lo que NO se perdió**: cuando el pre-filtro no ve nada y la señal aparece solo en la respuesta de Mabel (caso medido: «s u i c i d i o» escrito con espacios, que no casa con ninguna clave), el evento del post **sigue creándose** — es la única red que queda ahí. Lo analizado se devuelve siempre, registre o no: alimenta las `safety_flags` del mensaje del asistente, que son de ese mensaje y no del turno. Tests: `tests/test_cierre_del_turno.py`.
 - `async _analyze(content) -> dict` — Empareja el texto contra `safety_keywords`. Desde **2026-09-15** (medido en producción) hace dos cosas antes de comparar:
   - **Pliega tildes y mayúsculas** (`_fold`, NFD sin diacríticos). «autolesión» con tilde no coincidía con la clave `autolesion` y se escapaba; la ñ también se pliega, así que `hacerme daño` y `hacerme dano` son lo mismo y la lista ya no necesita ambas.
   - **Ancla al principio de palabra, nunca al final** (`_pattern_for`, `(?<!\w)`). Sin el ancla, `cortarme` saltaba dentro de «reCORTARME el horario» y mandaba severidad 5 a la bandeja clínica. Sin dejar libre el final se romperían las raíces del vocabulario: `suicidar` debe cazar «suicidarme», `autolesionar` debe cazar «autolesionarte» — anclar por detrás cambiaría un falso positivo molesto por varios falsos negativos graves.
@@ -256,7 +263,9 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
 
 **Métodos**:
 - `async get_preferences(user_id) -> Preference | None`
-- `async upsert_preferences(user_id, data: UpdatePreferencesRequest)` — Filtra campos `None` del DTO, hace UPDATE o INSERT.
+- `async upsert_preferences(user_id, data: UpdatePreferencesRequest)` — Filtra campos `None` del DTO, hace UPDATE o INSERT. **No reinterpreta ninguna clave de `accessibility`**: lo que el estudiante eligió se guarda tal cual.
+
+**Nota (2026-09-17) — se retiró la coerción de voz**: entre el 2026-09-15 y el 2026-09-17 el servicio forzaba a `false` los tres ajustes que cuelgan del maestro (`voice_mode_enabled`, `tts_enabled`, `subtitles`) cuando llegaba `voice_enabled: false`. Parece una protección; lo que hacía era **destruir la elección del estudiante**: apagar «Voz de Mabel» borraba el modo voz configurado, así que al reencenderla no recuperaba nada —el botón desaparecía de la cabecera y `/session/:id/voice` lo expulsaba—, sin aviso y sin haber tocado ese ajuste. La protección real (que nadie hable en voz alta sin permiso) **vive ahora en el consumidor**, que reproduce solo con `voice_enabled !== false && tts_enabled === true`. Una preferencia guardada es una intención, no un permiso en ejercicio; quien la ejecuta es quien tiene que mirar el maestro. Consecuencia: `voice_enabled: false` + `tts_enabled: true` es un estado válido. Tests: `tests/test_voice_coercion.py`.
 
 **Notas**: `PreferenceRepository` SÍ commitea internamente (no D-12 estricto aquí — es una operación atómica simple sin audit log asociado).
 

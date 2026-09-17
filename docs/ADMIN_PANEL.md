@@ -748,7 +748,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 |---|---|---|
 | `user_register` | Estudiante crea su cuenta | `{email_masked}` |
 | `user_login` | Estudiante inicia sesión exitosamente | `{remember_me}` |
-| `user_delete` | Estudiante elimina su cuenta (`DELETE /users/me`). El audit se emite ANTES del hard DELETE; tras el DELETE, `actor_id` queda NULL por el FK SET NULL, y `details.email` preserva el identificador anónimo | `{email}` |
+| `user_delete` | Estudiante elimina su cuenta (`DELETE /users/me`). El audit se emite ANTES del hard DELETE; tras el DELETE, `actor_id` queda NULL por el FK SET NULL. Desde 2026-09-17 la fila se escribe **sin `details` y sin IP**, y en la misma transacción se anonimizan las filas anteriores de esa persona (correo, nombres e IP) — ver `docs/DATA_RETENTION_POLICY.md` §3.1 | — |
 | `consent_granted` | Estudiante acepta el consentimiento informado | `{scope, version_id}` |
 | `consent_revoked` | Estudiante revoca su consentimiento | `{scope}` |
 | `password_reset_requested` | Estudiante solicita reset (fail-soft anti-enumeration: si el email no existe, NO se loguea para no filtrar existencia) | `{email}` |

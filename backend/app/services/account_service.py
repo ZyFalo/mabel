@@ -3,9 +3,10 @@ import io
 import uuid
 
 import bcrypt
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.audit_log import AuditLog
 from app.models.consent import Consent
 from app.models.consent_version import ConsentVersion
 from app.models.message import Message
@@ -15,6 +16,21 @@ from app.models.session import Session
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 from app.services.audit_service import audit_log_action
+
+# Claves de `audit_logs.detail` que dicen QUIÉN, y que por tanto se borran
+# cuando la persona elimina su cuenta. De dónde sale cada una, leyendo los
+# sitios que llaman a `audit_log_action`:
+#
+#   - `email`     → `user_register`, `user_delete`, `user_login_failed`,
+#                   `password_reset_requested`.
+#   - `from`/`to` → `profile_updated`: el nombre visible anterior y el nuevo.
+#                   Se conserva `field`, que dice qué se rectificó sin decir
+#                   a qué.
+#
+# Quien añada un `details` con un dato personal nuevo tiene que añadir su
+# clave aquí. Si no lo hace, ese dato sobrevivirá al borrado de la cuenta —
+# que es exactamente el defecto que esta lista vino a cerrar.
+_CLAVES_IDENTIFICADORAS = ("email", "from", "to")
 
 
 class AccountService:
@@ -26,23 +42,40 @@ class AccountService:
         self,
         user_id: uuid.UUID,
         confirmation: str,
-        ip: str | None = None,
     ) -> None:
+        """Elimina la cuenta y los datos personales que deja por detrás.
+
+        La interfaz promete «se borran tu cuenta y tus datos personales».
+        Hasta el 2026-09-17 no era cierto: el correo del estudiante se
+        guardaba en `audit_logs.details` justo antes del borrado y nada lo
+        limpiaba después, así que la fila sobrevivía —`actor_id` es ON
+        DELETE SET NULL— con el correo en texto plano, indefinidamente.
+        Con él quedaban el nombre anterior y el nuevo de cada rectificación
+        y la IP de cada acción.
+
+        Ahora la bitácora conserva **qué pasó y cuándo**, y deja de
+        conservar **quién**: se guardan `action`, `target_type` y las marcas
+        de tiempo, que es lo que sostiene la trazabilidad (Ley 1581 art. 25)
+        sin identificar a nadie una vez que la cuenta ya no está.
+
+        La fila `user_delete` se escribe por eso sin `details` y sin IP: el
+        correo era el único contenido que llevaba, y escribirlo para
+        borrarlo dos líneas después sería teatro. Por eso este método ya no
+        recibe `ip` — no habría dónde ponerla.
+
+        Todo ocurre en la misma transacción. El commit lo dispara
+        `user_repo.delete()`, así que no puede quedar una cuenta borrada con
+        la bitácora a medio limpiar ni al revés.
+        """
         if confirmation != "ELIMINAR":
             raise ValueError("INVALID_CONFIRMATION")
 
-        # Snapshot the email BEFORE the row disappears so the audit log
-        # preserves enough context for the admin panel timeline. The FK
-        # `audit_logs.actor_id` is ON DELETE SET NULL, so the log survives
-        # the user's hard deletion (Evo 005b pattern).
         user = await self.user_repo.get_by_id(user_id)
         if user is None:
             raise ValueError("USER_NOT_FOUND")
-        email_snapshot = user.email
 
-        # Write the audit log BEFORE the delete so actor_id is still a valid
-        # FK at insert time; once we commit, the user_repo.delete cascade
-        # nulls the audit_logs.actor_id automatically.
+        # El audit se escribe ANTES del DELETE porque `actor_id` todavía
+        # tiene que ser un FK válido en el INSERT.
         await audit_log_action(
             self.db,
             actor_id=user_id,
@@ -50,13 +83,47 @@ class AccountService:
             action="user_delete",
             target_type="user",
             target_id=user_id,
-            details={"email": email_snapshot},
-            ip=ip,
+            details=None,
+            ip=None,
         )
+
+        await self._anonimizar_bitacora(user_id, user.email)
 
         deleted = await self.user_repo.delete(user_id)
         if not deleted:
             raise ValueError("USER_NOT_FOUND")
+
+    async def _anonimizar_bitacora(self, user_id: uuid.UUID, email: str) -> None:
+        """Quita de `audit_logs` los datos personales de quien se va.
+
+        Dos criterios de búsqueda, y los dos hacen falta. `actor_id`
+        encuentra lo que la persona hizo estando autenticada. El correo
+        dentro de `detail` encuentra las filas que nunca tuvieron actor:
+        `user_login_failed` se escribe con `actor_id=None` a propósito —en
+        un intento fallido no hay identidad de confianza— y lleva el correo
+        tecleado. Sin el segundo criterio, el correo de quien borró su
+        cuenta seguiría en la bitácora una vez por cada vez que se equivocó
+        de contraseña.
+
+        Va antes del DELETE por obligación, no por gusto: después,
+        `actor_id` ya es NULL y no habría forma de encontrar esas filas.
+        """
+        resultado = await self.db.execute(
+            select(AuditLog).where(
+                or_(
+                    AuditLog.actor_id == user_id,
+                    AuditLog.detail["email"].astext == email,
+                )
+            )
+        )
+        for fila in resultado.scalars().all():
+            if fila.detail:
+                limpio = {k: v for k, v in fila.detail.items() if k not in _CLAVES_IDENTIFICADORAS}
+                # Se reasigna en vez de mutar en el sitio: SQLAlchemy no
+                # detecta los cambios hechos dentro de un JSONB.
+                fila.detail = limpio or None
+            fila.ip_address = None
+        await self.db.flush()
 
     async def update_profile(
         self,

@@ -205,7 +205,8 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   Pydantic valida que `confirmation == "ELIMINAR"`.
 - **Response 200**: `{"message": "Cuenta eliminada exitosamente"}`
 - **Errores**: 400 `"Debes escribir ELIMINAR para confirmar"` (INVALID_CONFIRMATION); 422 validación Pydantic.
-- **Audit log**: `action="user_delete"`, `actor_role="student"` (emitido por `AccountService.delete_account`, `account_service.py:50`). El audit se emite ANTES del DELETE; tras el CASCADE, `actor_id` queda NULL por FK SET NULL, y `details.email` preserva el identificador anónimo.
+- **Audit log**: `action="user_delete"`, `actor_role="student"` (emitido por `AccountService.delete_account`). El audit se emite ANTES del DELETE; tras el CASCADE, `actor_id` queda NULL por FK SET NULL.
+- **Anonimización de la bitácora (2026-09-17)**: la fila `user_delete` se escribe **sin `details` y sin IP**, y en la misma transacción se limpian las filas anteriores de esa persona — se borra `detail.email`, `detail.from`/`detail.to` (nombres de `profile_updated`) y se pone `ip_address` a NULL, conservando `action`, `target_type` y las marcas de tiempo. Antes el correo quedaba en texto plano indefinidamente mientras la interfaz prometía «se borran tu cuenta y tus datos personales». La limpieza busca por `actor_id` **y** por `detail->>'email'`, porque `user_login_failed` se escribe con `actor_id = NULL` y lleva el correo tecleado. Detalle y base legal: `docs/DATA_RETENTION_POLICY.md` §3.1.
 - **Notas**: Hard DELETE con CASCADE sobre sessions/messages/preferences/consents. `safety_events.user_id` → SET NULL (Evo 005b — preserva eventos anónimos). Decisión D-14: Hard DELETE directo en MVP.
 - **Implementación**: `users_router.py:25`
 
@@ -239,9 +240,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```
 - **Response 200** (`PreferencesResponse`)
 - **Notas**: idempotente. El toggle `save_history` también afecta retención (lo orquestaba `data_control` para acciones de retroactivo).
-- **Coerción de voz (2026-09-15)**: si el payload trae `accessibility.voice_enabled = false`, el servidor fuerza a `false` los tres ajustes que cuelgan de él (`voice_mode_enabled`, `tts_enabled`, `subtitles`) **entre los que vengan en esa misma petición** — no inventa claves ausentes. Corrige en vez de rechazar: el cliente que manda esa combinación está desactualizado, no atacando.
-  `tts_enabled` es permiso para hablar en voz alta (`Chat.tsx` lo lee como `acc?.tts_enabled === true` y reproduce sin que nadie lo pida), así que guardar «voz apagada» con «lectura automática encendida» deja escrito un permiso que el estudiante no dio — la regresión que el opt-in de 2026-05-23 vino a evitar. Hasta esta fecha la coerción vivía **solo en el navegador**, dentro de la pantalla de Ajustes; se comprobó contra producción que cualquier otro camino dejaba el estado incoherente. Tests: `tests/test_voice_coercion.py`.
-- **Implementación**: `preference_router.py:32` → `PreferenceService.upsert_preferences` → `_coercer_voz`
+- **Los ajustes de voz se guardan tal cual (2026-09-17)**: `accessibility` se persiste sin reinterpretar ninguna clave. En particular, `voice_enabled: false` junto a `tts_enabled: true` es un estado **válido** y se guarda intacto: dice «tengo la lectura automática puesta y ahora mismo la voz apagada».
+  Entre el 2026-09-15 y el 2026-09-17 el servidor forzaba aquí a `false` los tres ajustes que cuelgan del maestro (`voice_mode_enabled`, `tts_enabled`, `subtitles`). Se retiró porque destruía la elección del estudiante: apagar «Voz de Mabel» borraba el modo voz configurado, así que al reencenderla no recuperaba nada —el botón desaparecía de la cabecera y `/session/:id/voice` lo expulsaba—, sin aviso y sin haber tocado ese ajuste. La protección que motivaba la coerción (que nadie hable en voz alta sin permiso) **no desaparece: se evalúa en el consumidor**, que reproduce solo con `voice_enabled !== false && tts_enabled === true`. Una preferencia guardada es una intención, no un permiso en ejercicio. Tests: `tests/test_voice_coercion.py`.
+- **Implementación**: `preference_router.py:32` → `PreferenceService.upsert_preferences`
 
 ---
 
@@ -300,8 +301,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200**: `text/event-stream`. Cada evento tiene la forma `data: <json>\n\n` donde `<json>` es uno de:
   - `{"risk_detected": true, "severity": <int>}` — pre-filter guardrail flag (puede aparecer antes del primer token).
   - `{"token": "<string>"}` — fragmento de respuesta del LLM (uno por chunk del stream).
-  - `{"error": "<string>"}` — error legible al usuario; el stream termina.
-  - `{"done": true, "message_id": "<uuid | null>", "latency_ms": <int>, "risk_detected": true (opcional), "topic_hint": "<string>" (opcional)}` — evento de cierre.
+  - `{"error": "<string>"}` — error legible al usuario; el stream termina. **Solo se emite si no llegó ni un token**: si el proveedor falla cuando ya había texto, el turno cierra con `done` + `aviso` (ver abajo).
+  - `{"done": true, "message_id": "<uuid | null>", "latency_ms": <int>, "risk_detected": true (opcional), "topic_hint": "<string>" (opcional), "aviso": "<string>" (opcional)}` — evento de cierre.
+    `aviso` (2026-09-17) aparece cuando el proveedor falló **después** de haber emitido tokens. Lleva el mismo texto que habría ido en `error`, y significa «la respuesta que tienes es válida pero está incompleta»; el cliente debe mostrarlo como nota junto al mensaje, **nunca** descartando el texto recibido. Antes ese caso emitía `error` y hacía `return`: el cliente borra el texto acumulado al ver un `error`, así que el estudiante veía la respuesta entera, la veía desaparecer, y se quedaba con su mensaje sin contestar (medido en producción con un 429). Con `aviso`, el turno sigue el camino normal — post-filtro, guardado si `save_history`, titulado — y el mensaje del asistente se persiste.
     `topic_hint` aparece **solo en el primer intercambio** de una conversación y solo cuando Mabel consiguió titularla: es el nombre que el cliente debe aplicar a la cabecera y al historial sin recargar (ver `chat_service._maybe_title_session`). No llega si el estudiante tiene `save_history=false`, si la conversación ya tenía nombre, o si el modelo devolvió algo que no parece un título.
 - **Errores HTTP** (antes de iniciar el stream): 404 `"Sesion no encontrada"`, 403 `"Acceso denegado"`, 409 `"Sesion finalizada"`.
   Hasta el 2026-09-15 estos tres códigos estaban documentados pero **no se emitían**: el endpoint devolvía 200 con un stream vacío, sin una sola línea `data:`. `ChatService.send_message` es un generador asíncrono, así que llamarlo no ejecutaba su cuerpo y sus `ValueError` salían en el primer `__anext__()`, ya dentro del `StreamingResponse`, con el 200 y las cabeceras enviados. El router llama ahora a `ChatService.validate_send()` con `await` antes de construir la respuesta. Detectado probando producción (`tests/test_send_message_status.py`).
@@ -981,18 +983,20 @@ Cada event es una línea `data: <json>\n\n`. El JSON no está bajo una key envol
    data: {"token": "¿cómo"}
 
    ```
-3. **Error** (terminal, opcional — si el stream falla):
+3. **Error** (terminal — solo si el stream falla **sin haber emitido un solo token**):
    ```
    data: {"error": "Mabel necesita una pausa breve (limite del proveedor alcanzado). Intenta de nuevo en unos minutos."}
 
    ```
    Casos detectados: 429/rate-limit, 401/api-key, timeout, cold-start, model-not-found, connect/network. Default: `"Error al generar respuesta (<ExceptionType>). Intenta de nuevo o avisa al administrador si persiste."`
-4. **Done** (terminal, siempre que no haya error):
+
+   Si el fallo llega **después** de haber emitido tokens, NO se emite `error`: el texto recibido se conserva y el mismo mensaje viaja como `aviso` dentro del `done`.
+4. **Done** (terminal, siempre que se haya emitido al menos un token):
    ```
-   data: {"done": true, "message_id": "<uuid | null>", "latency_ms": 1234, "risk_detected": true (opcional)}
+   data: {"done": true, "message_id": "<uuid | null>", "latency_ms": 1234, "risk_detected": true (opcional), "aviso": "<string>" (opcional)}
 
    ```
-   `message_id` es null si `save_history=false`.
+   `message_id` es null si `save_history=false`. `aviso` significa «respuesta válida pero incompleta»: se muestra como nota junto al mensaje y **no** debe descartar el texto ya recibido.
 
 ### Reconnect
 
@@ -1022,8 +1026,12 @@ while (true) {
     if (!line.startsWith('data: ')) continue;
     const evt = JSON.parse(line.slice(6));
     if (evt.token) append(evt.token);
-    else if (evt.error) showError(evt.error);
-    else if (evt.done) finalize(evt);
+    else if (evt.error) showError(evt.error);   // solo llega si no hubo ni un token
+    else if (evt.done) {
+      // `evt.aviso`, si viene, NO invalida el texto acumulado: la respuesta
+      // llegó y quedó incompleta. Mostrarlo como nota, nunca como error.
+      finalize(evt);
+    }
   }
 }
 ```
