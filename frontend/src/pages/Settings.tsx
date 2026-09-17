@@ -4,6 +4,7 @@ import { usePreferencesStore } from '../stores/preferencesStore'
 import { useAuthStore } from '../stores/authStore'
 import { useToastStore } from '../stores/toastStore'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
+import { useDialogoModal } from '../hooks/useDialogoModal'
 import { useAutoguardado } from '../hooks/useAutoguardado'
 import apiClient from '../api/client'
 import { formatApiError } from '../utils/apiError'
@@ -240,6 +241,48 @@ export default function Settings({
     autoVoz.programar({ subtitles: v })
   }
 
+  // Mientras Ajustes está abierto, los avisos se apartan de sus pestañas.
+  //
+  // El contenedor de avisos se coloca a `--header-height + 8px` del borde, y
+  // en móvil esa cabecera de 64 px no existe: `StudentLayout` solo pinta la
+  // banda del notch y el botón flotante del menú. El aviso caía justo encima
+  // de la tira de pestañas y tapaba tres de las cuatro —Cuenta, Voz y Mis
+  // datos—, medido con `elementFromPoint` el 2026-09-17.
+  //
+  // Se publica la posición en una variable del documento porque el
+  // contenedor de avisos vive en `App.tsx`, fuera de este árbol, así que no
+  // hay manera de pasárselo por props. Mismo recurso que `OfflineBanner` con
+  // `--offline-banner-h`. En escritorio la tira es una columna dentro del
+  // modal centrado y el valor sale negativo: se normaliza a cero y nada se
+  // mueve.
+  //
+  // El `removeProperty` al cerrar NO es opcional: sin él, todos los avisos de
+  // la aplicación quedarían desplazados para siempre.
+  const navRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const raiz = document.documentElement
+    const limpiar = () => raiz.style.removeProperty('--desplazamiento-aviso')
+    if (!open) {
+      limpiar()
+      return
+    }
+    const medir = () => {
+      const nav = navRef.current
+      if (!nav) return
+      const alto = document.documentElement.clientHeight
+      const cabecera = 64 // `--header-height`, que es de donde parte el aviso
+      const desplazamiento = Math.max(0, Math.round(nav.getBoundingClientRect().bottom - cabecera))
+      // Nunca empujar el aviso fuera de la pantalla.
+      raiz.style.setProperty('--desplazamiento-aviso', `${Math.min(desplazamiento, alto / 2)}px`)
+    }
+    medir()
+    window.addEventListener('resize', medir)
+    return () => {
+      window.removeEventListener('resize', medir)
+      limpiar()
+    }
+  }, [open, activeTab])
+
   // Hydrate from preferences
   useEffect(() => {
     if (preferences && !guardadoEnCurso) {
@@ -318,6 +361,13 @@ export default function Settings({
   // ArcoExport, ConfirmHideHistory) handle their own Esc keypresses.
   const anySubModalOpen = showDelete || showRevoke || showArco || showPassword || showHideHistory
   useKeyboardShortcuts(open && !anySubModalOpen ? { esc: handleClose } : {})
+  // La trampa de foco CEDE cuando hay un sub-modal abierto, con el mismo
+  // predicado que el Escape de arriba. Si no cediera, el foco se quedaría
+  // preso en el panel de Ajustes y nadie podría confirmar la eliminación de
+  // su cuenta ni la revocación del consentimiento, que es justo lo que estos
+  // sub-modales piden confirmar.
+  const panelAjustesRef = useRef<HTMLDivElement>(null)
+  useDialogoModal(open && !anySubModalOpen, panelAjustesRef, handleClose)
 
   // -------------------------------------------------------------------------
   // Save handlers (PRESERVED EXACTLY from previous implementation)
@@ -539,11 +589,16 @@ export default function Settings({
       role="presentation"
     >
       <div
+        ref={panelAjustesRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className="scale-in settings-modal-shell"
         role="dialog"
         aria-modal="true"
-        aria-label="Ajustes"
+        // El nombre lo pone el título que ya está en pantalla, en vez de una
+        // etiqueta aparte: dos fuentes para lo mismo acaban divergiendo, y
+        // quien usa lector de pantalla oiría algo distinto de lo que se lee.
+        aria-labelledby="ajustes-titulo"
         style={{
           background: '#fff',
           width: 'min(100%, 1100px)',
@@ -580,6 +635,7 @@ export default function Settings({
           >
             <div style={{ flex: 1, minWidth: 0 }}>
               <div
+                id="ajustes-titulo"
                 className="settings-sidebar-header-title"
                 style={{
                   fontSize: 18,
@@ -601,6 +657,7 @@ export default function Settings({
             </div>
           </div>
           <nav
+            ref={navRef}
             aria-label="Secciones de configuración"
             className="settings-nav-list"
             style={{
