@@ -155,7 +155,7 @@ npx playwright install
 
 ### 4.4 E2E en la práctica: lo que enseñaron las pruebas (2026-09-15)
 
-Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y `:8000`, cuenta `E2E_EMAIL` / `E2E_PASSWORD`). **Conteo al 2026-09-17: 403 pruebas de backend (pytest), 154 de frontend (vitest) y 67 de extremo a extremo.** **El CI no la ejecuta**: necesita backend y base de datos arriba. Se lanza en serie (`--workers=1`) porque varias pruebas cambian las preferencias de la misma cuenta.
+Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y `:8000`, cuenta `E2E_EMAIL` / `E2E_PASSWORD`). **Conteo al 2026-09-17: 403 pruebas de backend (pytest), 161 de frontend (vitest) y 68 de extremo a extremo.** **El CI no la ejecuta**: necesita backend y base de datos arriba. Se lanza en serie (`--workers=1`) porque varias pruebas cambian las preferencias de la misma cuenta.
 
 | Archivo | Qué garantiza |
 |---|---|
@@ -171,6 +171,7 @@ Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y 
 | `confirmacion-finalizar.spec.ts` | La confirmación de finalizar cubre la pantalla entera: con ella abierta la barra lateral no responde, y al cerrarla el foco vuelve al botón del menú |
 | `objetivos-tactiles.spec.ts` | Todo lo pulsable llega a 24×24 px (WCAG 2.5.8), midiendo el área real con la capa invisible descontada. Registra su propia cuenta para poder medir los seis iconos de ayuda del onboarding |
 | `aviso-sobre-ajustes.spec.ts` | En móvil el aviso no tapa las pestañas de Ajustes ni su X, medido con `elementFromPoint` sobre el centro de la parte visible de cada una |
+| `ajustes-estructura.spec.ts` (Escape en sub-modal) | Una pulsación cierra una capa: Escape en un sub-modal de Ajustes no cierra también el panel ni deja el foco en el documento. El diálogo consume la tecla; sin eso, el atajo global de Ajustes —que escucha en `window`— atendía el mismo evento después de que el sub-modal se cerrara y lo reactivara |
 | `anillo-de-foco.spec.ts` | Cada parada del tabulador se ve, en Inicio y en el chat. Va aquí y no en vitest porque **jsdom no implementa `:focus-visible`** y allí daría verde sin medir nada |
 | `ajustes-estructura.spec.ts` | Los cuatro paneles de Ajustes comparten grupo y fila; zona de peligro solo en Cuenta; en móvil el botón baja bajo el texto; los interruptores llegan a 24 px pulsables |
 

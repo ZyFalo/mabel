@@ -226,3 +226,35 @@ test('los interruptores se pueden pulsar con el dedo', async ({ page }) => {
   expect(medidas.alto, `alto pulsable ${medidas.alto} px`).toBeGreaterThanOrEqual(24)
   expect(medidas.ancho, `ancho pulsable ${medidas.ancho} px`).toBeGreaterThanOrEqual(24)
 })
+
+test('Escape en un sub-modal no cierra también Ajustes', async ({ page }) => {
+  // Medido en producción el 2026-09-17, en los cuatro sub-modales: una sola
+  // pulsación cerraba las dos capas y dejaba el foco en el documento, así que
+  // el siguiente tabulador reempezaba desde arriba de la página. Con la X del
+  // modal no pasaba — era exclusivo de Escape, porque el atajo de Ajustes
+  // escucha en `window` y el evento seguía subiendo después de que el
+  // sub-modal se cerrara y reactivara ese atajo.
+  await abrirSeccion(page, /^Cuenta/)
+  const panelAjustes = page.locator('section[aria-label="Cuenta"]')
+  await expect(panelAjustes).toBeVisible({ timeout: 10000 })
+
+  await page.getByRole('button', { name: /cambiar contraseña/i }).click()
+  // Por nombre accesible y no por texto: el panel de Ajustes es también un
+  // diálogo y contiene el texto «Cambiar contraseña» en su botón, así que
+  // filtrar por contenido devuelve dos.
+  const subModal = page.getByRole('dialog', { name: /cambiar contraseña/i })
+  await expect(subModal).toBeVisible({ timeout: 10000 })
+
+  await page.keyboard.press('Escape')
+
+  await expect(subModal, 'Escape no cerró el sub-modal').toHaveCount(0)
+  await expect(panelAjustes, 'Escape cerró también el panel de Ajustes').toBeVisible()
+
+  const focoDentro = await page.evaluate(() => {
+    const ajustes = document.querySelector('[aria-labelledby="ajustes-titulo"]')
+    return !!ajustes && ajustes.contains(document.activeElement)
+  })
+  expect(focoDentro, 'el foco quedó fuera de Ajustes: el tabulador reempieza desde la página').toBe(
+    true,
+  )
+})
