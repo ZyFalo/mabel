@@ -107,6 +107,9 @@ const CHIP_DE_ESTADO = /^sesión activa|^sesión finalizada/i
 for (const [ancho, alto] of [
   [1280, 900],
   [375, 812],
+  // 320 es donde el nombre de la conversación se recortaba pese a tener fila
+  // propia: la cabecera gastaba 24 px de margen a cada lado y le faltaban 13.
+  [320, 568],
 ] as const) {
   test(`chat y voz tienen la misma cabecera a ${ancho}px`, async ({ page }) => {
     await page.setViewportSize({ width: ancho, height: alto })

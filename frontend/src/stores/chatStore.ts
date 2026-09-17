@@ -108,11 +108,18 @@ export const useChatStore = create<ChatState>((set) => ({
     // seguía en vuelo, ya no apagará el indicador al llegar —es de otra
     // conversación, y eso es justo lo que se acaba de arreglar—, así que
     // se quedaría encendido para siempre sobre un hilo vacío.
-    // Al crear esta, el servidor cerró la anterior —lo dice en
+    // Al crear esta, el servidor cerró la que estuviera abierta —lo dice en
     // `previous_session_closed`—, pero la lista seguía pintándola «en curso»
     // hasta recargar: dos conversaciones activas a la vez. Visto en
     // producción el 2026-09-15.
-    const anterior = useChatStore.getState().currentSession
+    //
+    // Se cierran TODAS las que la lista tenga abiertas, no solo la que se
+    // estaba viendo: el servidor admite una sola conversación abierta por
+    // estudiante, así que cualquier otra que la lista crea activa es una
+    // fila vieja. Parchear únicamente `currentSession` dejaba «en curso»
+    // una conversación que se había quedado abierta sin estar a la vista,
+    // y así siguió apareciendo toda la sesión de trabajo (medido en
+    // producción el 2026-09-17).
     const cerroAnterior =
       (session as { previous_session_closed?: boolean }).previous_session_closed === true
     const ahora = new Date().toISOString()
@@ -120,9 +127,7 @@ export const useChatStore = create<ChatState>((set) => ({
       sessions: [
         session,
         ...state.sessions.map((s) =>
-          cerroAnterior && anterior && s.id === anterior.id && !s.ended_at
-            ? { ...s, ended_at: ahora }
-            : s,
+          cerroAnterior && !s.ended_at && s.id !== session.id ? { ...s, ended_at: ahora } : s,
         ),
       ],
       currentSession: session,
