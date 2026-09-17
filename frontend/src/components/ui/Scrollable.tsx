@@ -117,7 +117,15 @@ export default function Scrollable({
     <div className={`scrollable ${wrapperClassName}`.trim()} style={wrapperStyle}>
       <div
         ref={ref}
-        role={role}
+        // Un `div` a secas no admite `aria-label`: sin rol, el nombre no
+        // tiene dónde colgarse y `axe-core` lo marca como atributo prohibido
+        // (`aria-prohibited-attr`, serio). Se detectó al poner axe sobre el
+        // consentimiento, que nombra su caja de texto legal.
+        //
+        // `region` es lo que de verdad es: un trozo de contenido con nombre
+        // propio, alcanzable y desplazable. Quien ya pasa su propio rol
+        // —el buscador con `listbox`, la navegación del panel admin— manda.
+        role={role ?? (ariaLabel ? 'region' : undefined)}
         tabIndex={keyboardScrollable ? 0 : undefined}
         aria-label={ariaLabel}
         aria-relevant={ariaRelevant}

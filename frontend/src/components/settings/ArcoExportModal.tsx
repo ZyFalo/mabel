@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { X, Download } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
 import Cargando from '../ui/Cargando'
 
@@ -18,6 +19,13 @@ interface ExportData {
 }
 
 export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps) {
+  // Diálogo de verdad: el foco entra, no se escapa con el tabulador y
+  // vuelve a su sitio al cerrar. Declaraba una capa modal sin nada de
+  // esto, así que con el teclado se recorría la página de detrás.
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const tituloId = useId()
+  useDialogoModal(open, panelRef, onClose)
+
   const addToast = useToastStore((s) => s.addToast)
   const [data, setData] = useState<ExportData | null>(null)
   const [loading, setLoading] = useState(false)
@@ -129,7 +137,12 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
     >
       <div style={{ position: 'absolute', inset: 0 }} onClick={onClose} aria-hidden />
       <div
+        ref={panelRef}
         className="scale-in"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={tituloId}
+        tabIndex={-1}
         style={{
           position: 'relative',
           background: '#fff',
@@ -170,6 +183,7 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
         </button>
         <Scrollable style={{ padding: '24px 26px' }}>
           <h2
+            id={tituloId}
             style={{
               fontSize: 20,
               fontWeight: 700,

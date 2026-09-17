@@ -678,6 +678,8 @@ Detalles: la barra de fuerza tiene **un segmento por regla** (no un porcentaje a
 
 ### UI primitivos (`components/ui/`)
 
+- **`Toast.tsx`** — los avisos. Desde el 2026-09-17 es una región viva (`role="status"`, `aria-live="polite"`) y **el contenedor se pinta siempre, también vacío**: una región que nace junto a su contenido no anuncia el primer mensaje, y todo el modelo de «los cambios se guardan solos» de Ajustes se comunica por aquí. Además `pointer-events: none` en el contenedor y `auto` en cada tarjeta —antes la caja entera se comía los toques aunque no tapara nada—, la × con nombre accesible y 24 px de zona pulsable, y un `--desplazamiento-aviso` que Ajustes publica mientras está abierto para no taparle las pestañas en móvil.
+- **`Scrollable.tsx`** — cuando recibe `ariaLabel` y no le pasan `role`, declara `role="region"`: un `div` a secas no admite nombre accesible, y axe lo marcaba como atributo prohibido en el consentimiento. Quien ya pasa su propio rol (el buscador con `listbox`, la navegación admin) manda.
 - **`ConfirmModal.tsx`** — modal genérico con variant `simple` o `verification` (requiere tipear `verificationText`, default `ELIMINAR`). **Es un diálogo de verdad desde el 2026-09-17**: `role="dialog"` + `aria-modal` + `aria-labelledby` al título, el foco entra al abrirse y vuelve a su origen al cerrarse, Escape cancela y el tabulador circula dentro. Se pinta con `createPortal` colgando de `document.body`, y esa es la parte que de verdad importa: el chat y el modo voz envuelven su contenido en `.mode-enter`, cuya animación deja aplicado un `transform`, y un ancestro con `transform` se convierte en el marco de referencia de los `position: fixed` que cuelgan de él. Medido en producción el 2026-09-17: la capa empezaba en x=268 —justo después de la barra lateral— en vez de cubrir la pantalla, así que la lateral quedaba pulsable con el modal abierto y en móvil el cajón se abría encima. Subir el `z-index` (60) no arreglaba nada de eso. El foco vuelve al botón «Más opciones», que `SessionHeader` enfoca antes de abrir la confirmación porque el ítem del menú que la dispara se desmonta con él. Antes no tenía nada de esto y con el teclado se recorría la página de detrás.
   ```ts
   interface ConfirmModalProps {
@@ -859,6 +861,18 @@ export default function useSubtitles(): {
 ```
 
 Resalta palabra-por-palabra sincronizado con audio TTS. Distribuye el `durationMs` proporcional al char-count de cada palabra (`totalChars` weight). `setInterval` 50 ms refresca el índice. Al terminar la última palabra: timeout 500 ms para mantener el highlight visible, luego clear → `-1`. `stopSubtitles` clear interval + reset.
+
+### `useDialogoModal`
+
+Lo que convierte una capa en un diálogo: guarda el foco previo, lo mete en el panel, atrapa el tabulador dentro, cierra con Escape y devuelve el foco al desmontarse. El marcado (`role="dialog"`, `aria-modal`, `aria-labelledby`, `tabIndex={-1}`) se queda en cada modal, porque es suyo.
+
+Nació el 2026-09-17 de un código que ya estaba escrito **dos veces, idéntico**, en `SosPanel` y `ConfirmModal`, y que había que llevar a otros nueve. Es un hook y no un componente que envuelva porque los doce modales difieren en ancho, en capa (de la 50 a la 1100) y en si se pintan con `createPortal`; unificarlos sería un cambio de ~2.000 líneas que toca eliminar cuenta y revocar consentimiento. Así son tres líneas por modal.
+
+**El caso que no es obvio**: en un modal que hospeda sub-modales hay que pasarle `abierto && !haySubModal` — `Settings.tsx` lo hace con el mismo predicado que ya usaba para su Escape. Sin eso, la trampa impide que el sub-modal reciba el foco y nadie puede confirmar la eliminación de su cuenta.
+
+Lo usan: `SosPanel`, `ConfirmModal`, `SessionExpiredModal`, `DeleteAccountModal`, `RevokeConsentModal`, `ChangePasswordModal`, `ArcoExportModal`, `ReportModal`, `ConfirmHideHistoryModal`, `ConfirmDeleteSessionModal`, `SessionSearchModal` y el modal de Ajustes. En los tres que ya traían Escape propio se conserva su matiz (`!submitting` en los de confirmación, el manejador completo en el buscador, que convive con flechas y Enter).
+
+Pruebas: `src/components/__pruebas__/modales-son-dialogos.test.tsx` (siete familias × cuatro casos) y `src/components/ui/__pruebas__/ConfirmModal.test.tsx`. Quitarle la trampa al hook hace caer seis pruebas de seis modales distintos a la vez: esa es la comprobación de que comparten un patrón y no son copias.
 
 ### `useTts`
 

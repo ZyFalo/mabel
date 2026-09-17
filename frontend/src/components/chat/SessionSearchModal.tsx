@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, X, MessageCircle, CornerDownLeft } from 'lucide-react'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
 
 interface Session {
@@ -67,6 +68,11 @@ export default function SessionSearchModal({ open, onClose, sessions }: SessionS
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Aquí el hook aporta la trampa del tabulador y la devolución del foco. El
+  // Escape se queda donde está: en este modal convive con las flechas y con
+  // Enter para abrir el resultado, y partir ese manejador en dos sitios
+  // acabaría con los dos desincronizados.
+  const panelRef = useRef<HTMLDivElement | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
   // Sorted + filtered list, memoised. Empty query = most-recent first.
@@ -139,6 +145,8 @@ export default function SessionSearchModal({ open, onClose, sessions }: SessionS
     if (row) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [activeIndex])
 
+  useDialogoModal(open, panelRef, onClose)
+
   if (!open) return null
 
   return (
@@ -164,6 +172,8 @@ export default function SessionSearchModal({ open, onClose, sessions }: SessionS
       }}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         className="scale-in"
         style={{

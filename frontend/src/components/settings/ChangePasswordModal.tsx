@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Lock, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { formatApiError } from '../../utils/apiError'
 import { useToastStore } from '../../stores/toastStore'
 import Input from './primitives/Input'
 import PrimaryButton from './primitives/PrimaryButton'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
 import PasswordRules from '../auth/PasswordRules'
 import { passwordMeetsRules } from '../../utils/passwordRules'
@@ -15,6 +16,13 @@ interface ChangePasswordModalProps {
 }
 
 export default function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps) {
+  // Diálogo de verdad: el foco entra, no se escapa con el tabulador y
+  // vuelve a su sitio al cerrar. Declaraba una capa modal sin nada de
+  // esto, así que con el teclado se recorría la página de detrás.
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const tituloId = useId()
+  useDialogoModal(open, panelRef, onClose)
+
   const addToast = useToastStore((s) => s.addToast)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
@@ -88,7 +96,12 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
     >
       <div style={{ position: 'absolute', inset: 0 }} onClick={onClose} aria-hidden />
       <div
+        ref={panelRef}
         className="scale-in"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={tituloId}
+        tabIndex={-1}
         style={{
           position: 'relative',
           background: '#fff',
@@ -129,6 +142,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
         </button>
         <Scrollable style={{ padding: '24px 26px' }}>
           <h2
+            id={tituloId}
             style={{
               fontSize: 20,
               fontWeight: 700,
@@ -149,6 +163,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label
+                htmlFor="clave-actual"
                 style={{
                   display: 'block',
                   fontSize: 13,
@@ -167,11 +182,12 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
                 }}
                 type="password"
                 prefix={<Lock size={16} />}
-                ariaLabel="Contraseña actual"
+                id="clave-actual"
               />
             </div>
             <div>
               <label
+                htmlFor="clave-nueva"
                 style={{
                   display: 'block',
                   fontSize: 13,
@@ -193,7 +209,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
                 }}
                 type="password"
                 prefix={<Lock size={16} />}
-                ariaLabel="Nueva contraseña"
+                id="clave-nueva"
               />
               {/* Las cuatro reglas del backend más la propia de esta
                   pantalla, todas visibles desde que se abre el modal. */}
@@ -204,6 +220,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
             </div>
             <div>
               <label
+                htmlFor="clave-confirmar"
                 style={{
                   display: 'block',
                   fontSize: 13,
@@ -224,7 +241,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
                     ? 'Las contraseñas no coinciden'
                     : undefined
                 }
-                ariaLabel="Confirmar nueva contraseña"
+                id="clave-confirmar"
               />
             </div>
           </div>

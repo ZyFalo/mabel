@@ -49,7 +49,10 @@ const VISTAS = [
 ]
 
 /** Deja que se resuelvan los efectos que piden datos al montar. */
-const esperarRender = () => act(async () => { await Promise.resolve() })
+const esperarRender = () =>
+  act(async () => {
+    await Promise.resolve()
+  })
 
 describe('Vistas públicas', () => {
   beforeEach(() => {
@@ -72,6 +75,24 @@ describe('Vistas públicas', () => {
         h1.length,
         `se esperaba 1 <h1>, hay ${h1.length}: ${[...h1].map((h) => h.textContent).join(' / ')}`,
       ).toBe(1)
+    })
+
+    it('el encabezado de primer nivel se ve también en móvil', async () => {
+      // Vivía en la columna de marca, que es `hidden md:flex`: por debajo de
+      // 768 px no se pinta y la pantalla se quedaba sin `<h1>`, empezando en
+      // `<h2>`. jsdom no aplica breakpoints, así que esta prueba no podía
+      // verlo midiendo visibilidad; lo que sí puede comprobar es DÓNDE está:
+      // dentro de `<main>`, que se pinta a cualquier ancho, y no dentro del
+      // `<aside>` que desaparece.
+      const { container } = renderEnRuta(<Componente />, { ruta, patron })
+      await esperarRender()
+      const h1 = container.querySelector('h1')
+      expect(h1, 'no hay encabezado de primer nivel').not.toBeNull()
+      expect(
+        h1!.closest('main'),
+        `el <h1> («${h1!.textContent?.trim()}») vive fuera de <main>: en móvil no se pinta`,
+      ).not.toBeNull()
+      expect(h1!.closest('aside'), 'el <h1> vive en la columna que se oculta en móvil').toBeNull()
     })
 
     it('no salta niveles de encabezado', async () => {

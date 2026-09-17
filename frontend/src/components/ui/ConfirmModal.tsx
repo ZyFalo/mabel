@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from './Scrollable'
 
 interface ConfirmModalProps {
@@ -26,54 +27,14 @@ export default function ConfirmModal({
   const [input, setInput] = useState('')
   const panelRef = useRef<HTMLDivElement | null>(null)
   const tituloId = useId()
-  // `onCancel` suele llegar como función nueva en cada render. Si el efecto
-  // dependiera de ella, se volvería a montar sin parar y robaría el foco.
-  const cancelarRef = useRef(onCancel)
-  useEffect(() => {
-    cancelarRef.current = onCancel
-  }, [onCancel])
 
-  // Un diálogo de verdad, no una capa que lo parece.
-  //
-  // Hasta el 2026-09-17 esta confirmación —la de finalizar la sesión, entre
-  // otras— no se anunciaba como diálogo, no se cerraba con Escape y dejaba el
-  // foco en el documento: con el teclado se recorría la página de detrás y el
-  // cajón lateral llegaba a abrirse encima. Medido en producción el
-  // 2026-09-15, junto al panel SOS, que sí se cierra con Escape desde
-  // `f81ccb1`; la diferencia entre los dos se notaba.
-  useEffect(() => {
-    if (!open) return
-    const focoPrevio = document.activeElement as HTMLElement | null
-    panelRef.current?.focus()
-
-    const alPulsar = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        cancelarRef.current()
-        return
-      }
-      if (e.key !== 'Tab' || !panelRef.current) return
-      const focosables = panelRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
-      )
-      if (focosables.length === 0) return
-      const primero = focosables[0]
-      const ultimo = focosables[focosables.length - 1]
-      const dentro = panelRef.current.contains(document.activeElement)
-      if (!e.shiftKey && (!dentro || document.activeElement === ultimo)) {
-        e.preventDefault()
-        primero.focus()
-      } else if (e.shiftKey && (!dentro || document.activeElement === primero)) {
-        e.preventDefault()
-        ultimo.focus()
-      }
-    }
-
-    document.addEventListener('keydown', alPulsar)
-    return () => {
-      document.removeEventListener('keydown', alPulsar)
-      focoPrevio?.focus?.()
-    }
-  }, [open])
+  // Diálogo de verdad: foco dentro, Escape y devolución al cerrar. Hasta el
+  // 2026-09-17 esta confirmación —la de finalizar la sesión, entre otras— no
+  // se anunciaba como diálogo, no se cerraba con Escape y dejaba el foco en
+  // el documento: con el teclado se recorría la página de detrás y el cajón
+  // lateral llegaba a abrirse encima. El cómo vive en el hook, que lo
+  // comparten los doce modales.
+  useDialogoModal(open, panelRef, onCancel)
 
   if (!open) return null
 
@@ -197,8 +158,17 @@ export default function ConfirmModal({
                   fontFamily: 'var(--font-sans)',
                   boxSizing: 'border-box',
                 }}
-                onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--mabel-600)')}
-                onBlur={(e) => (e.currentTarget.style.borderColor = 'var(--ink-200)')}
+                // El contorno del navegador está apagado arriba, y un borde
+                // que cambia de color no es indicador de foco suficiente: el
+                // anillo lo pone aquí, que es donde ya vive el estado.
+                onFocus={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--mabel-600)'
+                  e.currentTarget.style.boxShadow = 'var(--ring-mabel)'
+                }}
+                onBlur={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--ink-200)'
+                  e.currentTarget.style.boxShadow = 'none'
+                }}
               />
             </div>
           )}

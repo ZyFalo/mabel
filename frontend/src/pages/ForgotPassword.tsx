@@ -32,7 +32,12 @@ export default function ForgotPassword() {
       compactHero
       side={
         <div>
-          <h1
+          {/* Lema de marca, no el título de la página: por debajo de 768 px
+            esta columna no se pinta (`hidden md:flex`), así que un `<h1>`
+            aquí dejaba la pantalla sin encabezado de primer nivel justo en
+            el móvil, que es donde se usa. El título de la página es el del
+            formulario. Medido el 2026-09-17. */}
+          <p
             style={{
               fontSize: 40,
               fontWeight: 700,
@@ -45,7 +50,7 @@ export default function ForgotPassword() {
             Recupera tu
             <br />
             acceso.
-          </h1>
+          </p>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
             Te enviaremos un enlace seguro a tu correo institucional para restablecer tu contraseña.
           </p>
@@ -57,7 +62,7 @@ export default function ForgotPassword() {
           <ArrowLeft size={14} strokeWidth={2.25} />
           Volver al inicio de sesión
         </Link>
-        <h2
+        <h1
           style={{
             fontSize: 26,
             fontWeight: 700,
@@ -68,7 +73,7 @@ export default function ForgotPassword() {
           }}
         >
           Recuperar contraseña
-        </h2>
+        </h1>
         <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 18px' }}>
           Ingresa tu email institucional y te enviaremos instrucciones.
         </p>
@@ -128,6 +133,7 @@ export default function ForgotPassword() {
           >
             <div>
               <label
+                htmlFor="recuperar-correo"
                 style={{
                   display: 'block',
                   fontSize: 13,
@@ -144,7 +150,7 @@ export default function ForgotPassword() {
                 type="email"
                 placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
                 prefix={<Mail size={16} />}
-                ariaLabel="Correo electrónico"
+                id="recuperar-correo"
               />
             </div>
             <button
