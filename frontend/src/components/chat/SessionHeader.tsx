@@ -59,6 +59,7 @@ export default function SessionHeader({
   const { openCrisis } = useOutletContext<StudentOutletContext>()
   const [menuAbierto, setMenuAbierto] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const botonMenuRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!menuAbierto) return
@@ -83,7 +84,11 @@ export default function SessionHeader({
     <header
       className="mobile-fab-safe-left"
       style={{
-        padding: '14px 24px',
+        // En móvil, 16 px de margen en vez de 24: a 320 px el nombre de la
+        // conversación necesitaba 213 px y solo tenía 200 —el carril del menú
+        // se lleva 60—, así que se recortaba pese a tener fila propia. Medido
+        // en producción el 2026-09-17.
+        padding: compacto ? '14px 16px' : '14px 24px',
         borderBottom: '1px solid var(--ink-200)',
         display: 'flex',
         // Móvil: dos filas. Arriba el nombre de la conversación, entero;
@@ -186,6 +191,7 @@ export default function SessionHeader({
           <button
             type="button"
             onClick={() => setMenuAbierto((v) => !v)}
+            ref={botonMenuRef}
             title="Más opciones"
             aria-label="Más opciones"
             aria-expanded={menuAbierto}
@@ -203,6 +209,12 @@ export default function SessionHeader({
                 disabled={sesionTerminada}
                 onClick={() => {
                   setMenuAbierto(false)
+                  // El foco se devuelve al botón del menú ANTES de abrir la
+                  // confirmación: quien la abre es este ítem, que se desmonta
+                  // con el menú, así que al cerrar el modal el foco caía en el
+                  // documento y quien usa teclado volvía al principio de la
+                  // página. Medido en producción el 2026-09-17.
+                  botonMenuRef.current?.focus()
                   onFinalizar()
                 }}
                 className="session-header-menu-item"

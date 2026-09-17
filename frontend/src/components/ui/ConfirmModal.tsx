@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Scrollable from './Scrollable'
 
 interface ConfirmModalProps {
@@ -89,7 +90,21 @@ export default function ConfirmModal({
     onCancel()
   }
 
-  return (
+  // Se pinta colgando de `document.body`, no de donde se use.
+  //
+  // El chat y el modo voz envuelven su contenido en `.mode-enter`, que tiene
+  // una animación con `transform` y relleno `both`: el `transform` identidad
+  // se queda aplicado, y un ancestro con `transform` pasa a ser el marco de
+  // referencia de los `position: fixed` que cuelgan de él. Resultado medido en
+  // producción el 2026-09-17: la capa de esta confirmación empezaba en x=268
+  // —justo después de la barra lateral— en vez de cubrir la pantalla, así que
+  // la lateral quedaba nítida y pulsable con el modal abierto: se podía darle
+  // a «Nueva sesión» y la aplicación navegaba dejando atrás la confirmación.
+  // En móvil, el cajón se abría por encima.
+  //
+  // Subir el `z-index` no arregla nada de esto: el problema es el marco de
+  // referencia, no el orden de pintado.
+  return createPortal(
     <div
       className="fade-in"
       style={{
@@ -229,6 +244,7 @@ export default function ConfirmModal({
           </div>
         </Scrollable>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

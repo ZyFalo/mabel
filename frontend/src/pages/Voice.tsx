@@ -14,16 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import {
-  Ear,
-  EarOff,
-  Mic,
-  MicOff,
-  Volume2,
-  VolumeX,
-  X,
-  AlertCircle,
-} from 'lucide-react'
+import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
 import apiClient from '../api/client'
@@ -731,7 +722,11 @@ export default function Voice() {
       <ConfirmModal
         open={showEndModal}
         title="¿Finalizar sesión?"
-        message="Podrás ver esta conversación en tu historial."
+        message={
+          preferences?.save_history
+            ? 'Podrás ver esta conversación en tu historial.'
+            : 'Tienes el historial apagado, así que esta conversación no se guardará.'
+        }
         confirmLabel="Finalizar"
         onConfirm={handleEndSession}
         onCancel={() => setShowEndModal(false)}

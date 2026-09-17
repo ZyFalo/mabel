@@ -455,6 +455,30 @@ describe('crear una conversación cierra la anterior en la lista', () => {
     expect(vieja?.ended_at, 'la anterior seguía apareciendo en curso').not.toBeNull()
   })
 
+  it('cierra también una que estaba abierta sin estar a la vista', async () => {
+    // Medido en producción el 2026-09-17: la lista mostró dos «en curso»
+    // durante toda la sesión de trabajo porque la conversación abierta no era
+    // la que se estaba viendo, y el parche solo miraba a `currentSession`.
+    const vista = sesion('vista', null)
+    const olvidada = sesion('olvidada', null)
+    useChatStore.setState({ sessions: [vista, olvidada], currentSession: vista })
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: {
+        id: 'nueva',
+        started_at: '2026-09-17T10:05:00Z',
+        ended_at: null,
+        topic_hint: null,
+        previous_session_closed: true,
+      },
+    } as never)
+
+    await useChatStore.getState().createSession()
+
+    const lista = useChatStore.getState().sessions
+    const abiertas = lista.filter((s) => !s.ended_at).map((s) => s.id)
+    expect(abiertas, 'quedó más de una conversación en curso').toEqual(['nueva'])
+  })
+
   it('si el servidor no cerró nada, no se inventa un cierre', async () => {
     const anterior = sesion('vieja', null)
     useChatStore.setState({ sessions: [anterior], currentSession: anterior })

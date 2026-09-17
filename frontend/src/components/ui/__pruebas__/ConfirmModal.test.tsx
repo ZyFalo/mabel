@@ -64,6 +64,30 @@ describe('ConfirmModal', () => {
     expect(dialogo.contains(document.activeElement)).toBe(true)
   })
 
+  it('se pinta colgando del documento, no de donde se use', () => {
+    // El chat y el modo voz envuelven su contenido en `.mode-enter`, cuya
+    // animación deja un `transform` aplicado. Un ancestro con `transform` es
+    // el marco de referencia de los `position: fixed` que cuelgan de él, así
+    // que la capa no cubría la barra lateral y esta seguía pulsable con el
+    // modal abierto. Medido en producción el 2026-09-17.
+    const { container } = render(
+      <div style={{ transform: 'scale(1)' }}>
+        <ConfirmModal
+          open
+          title="¿Finalizar sesión?"
+          message="Podrás ver esta conversación en tu historial."
+          onConfirm={() => {}}
+          onCancel={() => {}}
+        />
+      </div>,
+    )
+    const dialogo = screen.getByRole('dialog')
+    expect(container.contains(dialogo), 'el modal quedó dentro del subárbol transformado').toBe(
+      false,
+    )
+    expect(dialogo.closest('.fade-in')?.parentElement).toBe(document.body)
+  })
+
   it('cerrado no pinta nada', () => {
     pintar({ open: false })
     expect(screen.queryByRole('dialog')).toBeNull()
