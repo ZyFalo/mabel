@@ -105,10 +105,10 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### POST /auth/forgot-password
 - **Auth**: pública
 - **Request body** (`ForgotPasswordRequest`): `{"email": "string"}`
-- **Response 200** (`ForgotPasswordResponse`): `{"message": "string", "reset_link": "url | null"}`
+- **Response 200** (`ForgotPasswordResponse`): `{"message": "string"}`
 - **Audit log** (solo si email existe): `action="password_reset_requested"`, `actor_role="student"`, `details={email}`.
 - **Implementación**: `auth_router.py:121`
-- **Notas**: anti-enumeration (D-03) — la respuesta es idéntica si el email existe o no. `reset_link` solo se incluye en dev (env `DEBUG=true`); en prod se enviaría por email.
+- **Notas**: anti-enumeration (D-03) — la respuesta es idéntica exista o no el correo, y **tampoco se envía correo** cuando la cuenta no existe, está eliminada o está deshabilitada: el envío sería el oráculo que la respuesta uniforme evita. Desde el **2026-09-19 el enlace viaja por correo** (`EmailService` → Resend); si el envío falla, la respuesta es la misma y el token sigue creado, así que el operador puede reenviar. El campo `reset_link` se eliminó del DTO.
 
 #### GET /auth/reset-password/{token}
 - **Auth**: pública
@@ -1087,7 +1087,7 @@ grep -rcE '^@router\.(get|post|put|patch|delete)' backend/app/routers/
 
 Hallazgos al hacer este catálogo (2026-05-24):
 
-1. **`/auth/forgot-password`** — `reset_link` en la respuesta solo aplica para dev. En prod debería ser `null` siempre (decisión: enviar por email). El campo se mantiene en el DTO porque facilita el testing local.
+1. ~~**`/auth/forgot-password`** — `reset_link` en la respuesta~~ → **resuelto el 2026-09-19**. El campo se eliminó del DTO y el enlace viaja por correo. Hasta esa fecha el token se creaba y no se lo entregaba nadie: la recuperación de contraseña no funcionaba en producción. Ver `BACKEND_SERVICES.md` §2.4 y §2.13.
 2. **`POST /sessions/{id}/messages` (SSE)** — no usa `EventSourceResponse` formalmente sino `StreamingResponse(media_type="text/event-stream")` con generator manual `f"data: {chunk}\n\n"`. Funciona pero no provee heartbeats (`: ping` cada N segundos). Si el cliente está detrás de un proxy con timeout corto, una respuesta muy larga + LLM lento podría romper el stream sin que el cliente sepa el por qué.
 3. **`PATCH /sessions/{session_id}`** — usa union type `UpdateSessionCheckin | UpdateSessionEnd`. FastAPI/Pydantic discrimina por shape, pero un body ambiguo (que tenga ambos `action="end"` y `checkin_payload`) caerá en la primera rama válida. La UI nunca manda esto, pero un cliente externo podría confundirse — considerar discriminated union explícito con tag (`type: "checkin" | "end"`).
 4. ~~`POST /asr/transcribe`~~ — endpoint retirado el 2026-09-06 (voz en navegador).

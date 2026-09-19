@@ -10,5 +10,9 @@ python-multipart>=0.0.20,<1
 python-dotenv>=1.0,<2
 google-generativeai>=0.8,<1
 openai>=1.50,<2
+# httpx ya llegaba de rebote con `openai`, pero el servicio de correo
+# habla con la API de Resend directamente: se fija aquí para que un
+# cambio de SDK del LLM no se lleve por delante el envío de correo.
+httpx>=0.27,<1
 scipy>=1.13,<2
 ruff>=0.8,<1

@@ -49,6 +49,12 @@ LLM_MODEL=gemini-2.5-flash
 LLM_FLAVOR=generic
 LLM_TIMEOUT_MS=30000
 
+# Correo saliente (opcional) — sin RESEND_API_KEY no se envía nada y el
+# flujo de recuperación funciona igual: crea el token y no lo entrega.
+# En local los enlaces apuntan a http://localhost:5173 (CANONICAL_HOST vacío).
+# RESEND_API_KEY=re_...
+# EMAIL_FROM=Mabel IA <no-reply@soymabel.com>
+
 # Admin seed opcional — si no se setean, el seed_admin.py hace skip silencioso
 ADMIN_EMAIL=admin@local.dev
 ADMIN_PASSWORD=Admin123!

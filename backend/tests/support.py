@@ -50,8 +50,9 @@ def make_user(
     *,
     user_id: uuid.UUID | None = None,
     email: str | None = None,
-    display_name: str = "Persona de prueba",
+    display_name: str | None = "Persona de prueba",
     disabled_at: datetime | None = None,
+    deleted_at: datetime | None = None,
     disabled_reason: str | None = None,
     cohort: str | None = None,
 ) -> User:
@@ -62,7 +63,12 @@ def make_user(
     romperse, que es justo lo que un stub paralelo impediría.
 
     Los `server_default` de la tabla no se aplican fuera de un INSERT, así
-    que todo lo que el servicio lee se pasa explícito.
+    que todo lo que el servicio lee se pasa explícito. `deleted_at` se
+    añadió el 2026-09-19 por eso mismo: `AuthService.forgot_password` lo
+    lee para tratar una cuenta eliminada como inexistente, y sin él esa
+    rama no se podía ejercitar. `display_name` admite `None` porque la
+    columna es nullable y un correo que salude «Hola, None» es un defecto
+    que hay que poder reproducir.
     """
     uid = user_id or uuid.uuid4()
     return User(
@@ -72,6 +78,7 @@ def make_user(
         display_name=display_name,
         role=role,
         disabled_at=disabled_at,
+        deleted_at=deleted_at,
         disabled_reason=disabled_reason,
         cohort=cohort,
     )

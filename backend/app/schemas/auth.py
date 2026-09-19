@@ -92,8 +92,11 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ForgotPasswordResponse(BaseModel):
+    # Sin `reset_link`: se eliminó el 2026-09-19. Nunca se rellenaba, y
+    # exponerlo permitía que cualquiera que conociese el correo de otra
+    # persona pidiese el endpoint y recibiera un token válido para
+    # tomarle la cuenta. El enlace viaja por correo y por ningún otro sitio.
     message: str
-    reset_link: str | None = None
 
 
 class ResetPasswordRequest(BaseModel):

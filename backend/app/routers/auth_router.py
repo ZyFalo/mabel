@@ -20,12 +20,17 @@ from app.schemas.auth import (
 from app.services.account_service import AccountService
 from app.services.audit_service import audit_log_action
 from app.services.auth_service import AuthService
+from app.services.email_service import EmailService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _get_auth_service(db: AsyncSession = Depends(get_db)) -> AuthService:
-    return AuthService(UserRepository(db), PasswordResetRepository(db))
+    # `EmailService` se construye por petición: el volumen del piloto son
+    # decenas de correos, así que un cliente compartido con su pool no
+    # compra nada y sí añade un ciclo de vida que mantener. Sin
+    # RESEND_API_KEY no envía y el flujo sigue igual que antes.
+    return AuthService(UserRepository(db), PasswordResetRepository(db), email_service=EmailService())
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
