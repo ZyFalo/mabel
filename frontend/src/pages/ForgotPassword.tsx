@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Mail, ArrowLeft, ArrowRight, Check, AlertTriangle } from 'lucide-react'
+import { Mail, ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import apiClient from '../api/client'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
@@ -78,34 +78,13 @@ export default function ForgotPassword() {
           Ingresa tu email institucional y te enviaremos instrucciones.
         </p>
 
-        {/* Aviso honesto: el envio de correo aun no esta cableado a un
-            proveedor SMTP. El usuario que pulsa este boton no recibira
-            nada en su bandeja — la unica via para recuperar acceso es
-            que el administrador resetee la clave manualmente. Lo
-            mostramos siempre (no solo en el estado `sent`) para que
-            nadie pierda 24h esperando un correo que no llegara. */}
-        <div
-          style={{
-            display: 'flex',
-            gap: 10,
-            padding: '12px 14px',
-            fontSize: 12.5,
-            lineHeight: 1.5,
-            borderRadius: 12,
-            background: 'var(--warn-50)',
-            color: 'var(--warn-700)',
-            border: '1px solid var(--warn-200)',
-            alignItems: 'flex-start',
-            marginBottom: 20,
-          }}
-        >
-          <AlertTriangle size={15} style={{ marginTop: 1, flexShrink: 0 }} />
-          <span>
-            <strong>Función en habilitación.</strong> El envío automático por correo aún no está
-            disponible en esta versión. Si necesitas recuperar tu acceso, escribe al administrador
-            del proyecto indicando tu correo institucional.
-          </span>
-        </div>
+        {/* Aquí vivía un aviso de que el envío por correo «aún no está
+            disponible en esta versión» y que había que escribirle al
+            administrador. Era cierto: el token se creaba y no se lo
+            entregaba nadie. Dejó de serlo el 2026-09-19, cuando se cableó
+            el envío (`EmailService` → Resend), y un aviso que contradice
+            al sistema es peor que no tener aviso: manda a la gente a pedir
+            ayuda por un canal que ya no hace falta. */}
 
         {sent ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -123,7 +102,10 @@ export default function ForgotPassword() {
               }}
             >
               <Check size={16} style={{ marginTop: 2, flexShrink: 0 }} />
-              <span>Si el email está registrado, recibirás instrucciones en breve.</span>
+              <span>
+                Si el correo está registrado, recibirás un enlace en breve. Si no lo ves en unos
+                minutos, revisa la carpeta de spam.
+              </span>
             </div>
           </div>
         ) : (
