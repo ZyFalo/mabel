@@ -3,6 +3,7 @@ import { Heart, Phone, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import Scrollable from '../ui/Scrollable'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
+import { FALLBACK_NUMBERS } from './lineasDeRespaldo'
 
 interface HotlineEntry {
   name: string
@@ -15,12 +16,6 @@ interface SosPanelProps {
   sessionId?: string
   onClose: () => void
 }
-
-// PRESERVED: fallback hotlines when /sos endpoint fails or returns empty.
-const FALLBACK_NUMBERS: HotlineEntry[] = [
-  { name: 'Línea 106 ICBF', number: '018000112440' },
-  { name: 'Línea 141 Línea de la Vida', number: '018000113113' },
-]
 
 /**
  * ¿Se puede llamar de verdad a este número?
@@ -72,9 +67,9 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
     // líneas, y no en paralelo, por una razón concreta: antes el POST se
     // disparaba en el mismo tick que el GET, así que `lines_shown` grababa
     // siempre la lista de respaldo del código en vez de la que el
-    // estudiante tenía delante. El registro decía «Línea 106 ICBF» con
-    // tilde mientras la pantalla mostraba la entrada del servidor sin
-    // ella — señal de que no era lo mismo. En un evento de seguridad, ese
+    // estudiante tenía delante. El registro nombraba las líneas del
+    // respaldo del código mientras la pantalla mostraba las del servidor
+    // — señal de que no era lo mismo. En un evento de seguridad, ese
     // campo es la prueba de qué ayuda se le ofreció a la persona: o dice
     // la verdad o no sirve de nada.
     const registrar = (mostradas: HotlineEntry[]) => {

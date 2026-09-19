@@ -78,14 +78,19 @@ def _voice_mode_system_suffix() -> str:
 # 123» abría el panel y no la encontraba.
 
 # Respaldo cuando la configuración viene vacía, ilegible o la lectura
-# falla. Son las dos líneas nacionales que el panel SOS del frontend ya
-# tiene escritas para el mismo caso
-# (`frontend/src/components/sos/SosPanel.tsx:19-22`); se repiten aquí para
-# que las dos pantallas digan lo mismo cuando algo va mal. Una pantalla de
-# crisis nunca se queda sin líneas, y el prompt tampoco.
+# falla. Son las mismas que el panel SOS del frontend
+# (`frontend/src/components/sos/SosPanel.tsx`): las dos pantallas tienen que
+# decir lo mismo cuando algo va mal. Una pantalla de crisis nunca se queda
+# sin líneas, y el prompt tampoco.
+#
+# La regla, que es lo que importa si alguien las cambia: **líneas cortas
+# nacionales**. Tres dígitos, gratuitas, 24/7, sin depender de que nadie
+# mantenga vivo un 018000. Hasta el 2026-09-19 aquí había dos números largos
+# que se copiaron del frontend sin verificar ni uno; ninguno aparecía en el
+# directorio del Minsalud, la Secretaría de Salud de Bogotá ni el ICBF.
 _LINEAS_DE_CRISIS_POR_DEFECTO: list[dict] = [
-    {"name": "Línea 106 ICBF", "number": "018000112440"},
-    {"name": "Línea 141 Línea de la Vida", "number": "018000113113"},
+    {"name": "Línea 106 — Apoyo psicológico", "number": "106"},
+    {"name": "Línea 123 — Emergencias", "number": "123"},
 ]
 
 # Mismo criterio que `_PHONE_RE` en `app/services/admin/config_service.py`:

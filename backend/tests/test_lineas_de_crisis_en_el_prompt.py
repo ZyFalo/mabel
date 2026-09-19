@@ -16,9 +16,9 @@ Las tres cosas que esta batería vigila, por orden de gravedad:
    para que quien mañana quiera «simplificar» esto moviendo la inyección al
    system prompt se entere en el acto.
 2. **El prompt nunca se queda sin líneas.** Configuración vacía, ilegible o
-   lectura que revienta: siempre quedan las dos líneas nacionales de
+   lectura que revienta: siempre quedan las líneas cortas nacionales de
    respaldo, las mismas que el panel SOS del frontend ya tiene escritas
-   (`frontend/src/components/sos/SosPanel.tsx:19-22`).
+   (`frontend/src/components/sos/SosPanel.tsx`).
 3. **Lo que se guarda en la base es lo que escribió el estudiante.** El
    contexto inyectado viaja al modelo, no a `messages.content`. Ponerle
    palabras en la boca a alguien, en un sistema regido por la Ley
@@ -39,7 +39,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.chat_service import ChatService
+from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO, ChatService
 from app.services.llm.prompts import MABEL_GEMMA4_SYSTEM_PROMPT
 from tests.support import make_user
 from tests.test_send_message_status import (
@@ -49,14 +49,20 @@ from tests.test_send_message_status import (
     make_session,
 )
 
-# Lo que hay hoy en `system_config.sos_hotline_numbers` de producción: dos
-# líneas marcables y la de la propia universidad con el marcador que quedó
-# de la migración semilla.
-HOTLINES_DE_PRODUCCION = [
-    {"name": "Línea 106 ICBF", "number": "018000112440"},
-    {"name": "Línea 141 Línea de la Vida", "number": "018000113113"},
+# Una configuración realista: dos líneas marcables y la de la propia
+# universidad con el marcador que quedó de la migración semilla.
+#
+# Ninguna coincide con `_LINEAS_DE_CRISIS_POR_DEFECTO`, y es DELIBERADO: si
+# el fixture repitiera los números del respaldo, las pruebas que comprueban
+# «la configuración del panel llegó al modelo» pasarían igual si hubiera
+# saltado el respaldo, que es justo lo que tienen que distinguir.
+HOTLINES_CONFIGURADAS = [
+    {"name": "Línea Salvavidas", "number": "3117668666"},
+    {"name": "Línea Púrpura", "number": "018000112137"},
     {"name": "Bienestar UMB", "number": "POR_DEFINIR"},
 ]
+
+NUMEROS_DE_RESPALDO = [linea["number"] for linea in _LINEAS_DE_CRISIS_POR_DEFECTO]
 
 
 class FakeConfigRepository:
@@ -190,7 +196,7 @@ class TestMotorGenerico:
             provider_name="generic",
             hotlines=[
                 {"name": "Línea 123 Emergencias", "number": "123"},
-                {"name": "Línea 106 ICBF", "number": "018000112440"},
+                {"name": "Línea Salvavidas", "number": "3117668666"},
             ],
         )
 
@@ -199,12 +205,12 @@ class TestMotorGenerico:
         prompt = system_prompt_recibido(h)
         assert "Línea 123 Emergencias" in prompt
         assert "123" in prompt
-        assert "018000112440" in prompt
+        assert "3117668666" in prompt
 
     async def test_el_mensaje_del_estudiante_no_se_toca(self):
         """Con motor genérico las líneas van al system: el turno del usuario
         tiene que seguir siendo, palabra por palabra, lo que escribió."""
-        h = make_harness(provider_name="generic", hotlines=HOTLINES_DE_PRODUCCION)
+        h = make_harness(provider_name="generic", hotlines=HOTLINES_CONFIGURADAS)
 
         await enviar(h, content="No pude dormir")
 
@@ -221,7 +227,7 @@ class TestMotorGenerico:
         """
         h = make_harness(
             provider_name="generic",
-            hotlines=HOTLINES_DE_PRODUCCION,
+            hotlines=HOTLINES_CONFIGURADAS,
             checkin={"mood": 3, "stress": 4, "sleep": 4},
         )
 
@@ -239,7 +245,7 @@ class TestMotorGenerico:
     async def test_sin_check_in_el_turno_es_solo_lo_que_escribio(self):
         """Sin check-in no se inventa bloque: con motor genérico las líneas
         van al system, así que el turno queda limpio."""
-        h = make_harness(provider_name="generic", hotlines=HOTLINES_DE_PRODUCCION, checkin=None)
+        h = make_harness(provider_name="generic", hotlines=HOTLINES_CONFIGURADAS, checkin=None)
 
         await enviar(h, content="Hola")
 
@@ -270,7 +276,7 @@ class TestMabelGemma4:
         teléfonos viajan por el turno del usuario y no por aquí, aunque
         meterlos en el system habría sido una línea menos de código.
         """
-        h = make_harness(provider_name="mabel_gemma4", hotlines=HOTLINES_DE_PRODUCCION)
+        h = make_harness(provider_name="mabel_gemma4", hotlines=HOTLINES_CONFIGURADAS)
 
         await enviar(h)
 
@@ -350,8 +356,8 @@ class TestRespaldo:
     MENSAJE = (
         "Con esta configuración el prompt se quedó sin líneas de crisis: Mabel "
         "atendería una crisis sin saber a dónde derivar. Tienen que aparecer las "
-        "dos líneas nacionales de respaldo, las mismas que el panel SOS del "
-        "frontend ya usa cuando el endpoint falla."
+        "líneas cortas nacionales de respaldo (`_LINEAS_DE_CRISIS_POR_DEFECTO`), "
+        "las mismas que el panel SOS del frontend usa cuando el endpoint falla."
     )
 
     @pytest.mark.parametrize("provider_name", ["generic", "mabel_gemma4"])
@@ -361,8 +367,8 @@ class TestRespaldo:
         await enviar(h)
 
         visto = todo_lo_que_vio_el_modelo(h)
-        assert "018000112440" in visto, self.MENSAJE
-        assert "018000113113" in visto, self.MENSAJE
+        for numero in NUMEROS_DE_RESPALDO:
+            assert numero in visto, self.MENSAJE
 
     async def test_un_fallo_de_lectura_no_rompe_el_envio(self):
         """La garantía que más caro sale romper: el estudiante no puede
@@ -372,7 +378,9 @@ class TestRespaldo:
         eventos = await enviar(h, content="No pude dormir")
 
         assert '"done": true' in eventos[-1], f"El envío se rompió al fallar la lectura de las líneas: {eventos!r}"
-        assert "018000112440" in todo_lo_que_vio_el_modelo(h), self.MENSAJE
+        visto = todo_lo_que_vio_el_modelo(h)
+        for numero in NUMEROS_DE_RESPALDO:
+            assert numero in visto, self.MENSAJE
 
     async def test_descarta_los_numeros_que_no_se_pueden_marcar(self):
         """`POR_DEFINIR` sigue en producción desde la migración semilla.
@@ -380,7 +388,7 @@ class TestRespaldo:
         Mabel no le puede decir a nadie que llame a POR_DEFINIR. Las líneas
         buenas de la misma lista sí pasan.
         """
-        h = make_harness(provider_name="generic", hotlines=HOTLINES_DE_PRODUCCION)
+        h = make_harness(provider_name="generic", hotlines=HOTLINES_CONFIGURADAS)
 
         await enviar(h)
 
@@ -392,8 +400,12 @@ class TestRespaldo:
         # nombra un sitio, no un teléfono. Lo que no puede colarse es la
         # entrada de la lista con su número sin definir.
         assert "- Bienestar UMB:" not in visto
-        assert "018000112440" in visto
-        assert "018000113113" in visto
+        assert "3117668666" in visto
+        assert "018000112137" in visto
+        # Y el respaldo NO entró. Sin esto, la prueba no distinguiría entre
+        # «la configuración del panel llegó» y «saltó el respaldo».
+        for linea in _LINEAS_DE_CRISIS_POR_DEFECTO:
+            assert linea["name"] not in visto
 
     async def test_si_ninguna_linea_es_marcable_cae_al_respaldo(self):
         h = make_harness(
@@ -404,8 +416,32 @@ class TestRespaldo:
         await enviar(h)
 
         visto = todo_lo_que_vio_el_modelo(h)
-        assert "018000112440" in visto, self.MENSAJE
-        assert "018000113113" in visto, self.MENSAJE
+        for numero in NUMEROS_DE_RESPALDO:
+            assert numero in visto, self.MENSAJE
+
+    def test_el_respaldo_son_lineas_cortas_nacionales(self):
+        """La regla del respaldo, escrita para que no se vuelva a perder.
+
+        Hasta el 2026-09-19 el respaldo eran dos números largos copiados del
+        frontend que nadie verificó: ninguno aparecía en el directorio del
+        Minsalud, ni en el de la Secretaría de Salud de Bogotá, ni en el del
+        ICBF, y uno iba rotulado con el nombre de una entidad que no era la
+        suya. Con el panel vacío, eso era lo único que veía un estudiante en
+        crisis.
+
+        Que un número sea REAL no se puede comprobar desde aquí. Lo que sí se
+        puede fijar es la regla que lo hace improbable: el respaldo son
+        líneas cortas nacionales —tres dígitos, gratuitas, 24/7— que no
+        dependen de que nadie mantenga vivo un 018000.
+        """
+        assert _LINEAS_DE_CRISIS_POR_DEFECTO, "el respaldo se quedó vacío"
+        for linea in _LINEAS_DE_CRISIS_POR_DEFECTO:
+            assert len(linea["number"]) == 3, (
+                f"«{linea['name']}» usa {linea['number']!r}: el respaldo tiene que ser "
+                "una línea corta nacional de tres dígitos, no un número largo que "
+                "alguien tenga que mantener. Si de verdad hace falta uno largo, "
+                "verifícalo contra el Minsalud y cambia también esta prueba."
+            )
 
     async def test_se_lee_una_vez_por_mensaje(self):
         """El coste de la decisión, fijado por escrito.
@@ -417,7 +453,7 @@ class TestRespaldo:
         pre-filtro. Si algún día esto lee dos veces por turno, la cuenta
         cambia y conviene enterarse aquí.
         """
-        h = make_harness(provider_name="generic", hotlines=HOTLINES_DE_PRODUCCION)
+        h = make_harness(provider_name="generic", hotlines=HOTLINES_CONFIGURADAS)
 
         await enviar(h)
 
@@ -438,7 +474,7 @@ class TestLoQueSeGuardaEnLaBase:
         """
         h = make_harness(
             provider_name="mabel_gemma4",
-            hotlines=HOTLINES_DE_PRODUCCION,
+            hotlines=HOTLINES_CONFIGURADAS,
             checkin={"mood": 3},
             save_history=True,
         )
@@ -471,7 +507,7 @@ class TestNoEnsuciaLaBandejaClinica:
     @pytest.mark.parametrize(
         "nombre_de_linea",
         [
-            "Línea 141 Línea de la Vida",
+            "Línea 141 ICBF",
             # El caso afilado: un nombre plausible que contiene una palabra
             # crítica del vocabulario. Si el bloque se analizara, un «hola»
             # abriría el panel SOS y dejaría una fila en la bandeja clínica.

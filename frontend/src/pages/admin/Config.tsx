@@ -1681,7 +1681,7 @@ function HotlinesSection({
                       type="text"
                       value={entry.number}
                       onChange={(e) => updateRow(idx, 'number', e.target.value)}
-                      placeholder="018000113113"
+                      placeholder="106"
                       inputMode="numeric"
                       className={[
                         'border rounded-md px-2.5 py-1.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-primary/30',
