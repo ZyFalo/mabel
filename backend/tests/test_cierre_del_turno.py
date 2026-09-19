@@ -388,3 +388,51 @@ class TestUnTurnoUnEvento:
         await eventos_de(servicio, sesion, "Hoy me fue bien en el parcial")
 
         assert guardrails.events == []
+
+class TestLosDos429NoSonLoMismo:
+    """Un tope de gasto no se pasa esperando, y el mensaje no puede decir que sí.
+
+    Qué protege. El 2026-09-19 el proyecto de la API agotó su tope mensual y
+    el chat estuvo horas contestando «intenta de nuevo en unos minutos». Era
+    falso: un tope de gasto solo lo levanta una persona entrando en la
+    consola. Un estudiante que escribe desde un mal momento se queda
+    reintentando contra una pared en lugar de buscar ayuda de verdad.
+
+    Por eso el caso permanente remite al SOS: sus líneas salen de
+    `system_config`, no del proveedor, así que siguen funcionando cuando el
+    modelo no responde.
+    """
+
+    TOPE = (
+        "Error code: 429 - {'error': {'code': 429, 'message': 'Your project has "
+        "exceeded its monthly spending cap.', 'status': 'RESOURCE_EXHAUSTED'}}"
+    )
+
+    async def test_el_tope_de_gasto_no_promete_una_espera_inutil(self):
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmQueFalla([], error=self.TOPE))
+
+        eventos = await eventos_de(servicio, sesion, "Hola")
+
+        msg = eventos[-1]["error"]
+        assert "unos minutos" not in msg, (
+            "un 429 por tope de gasto siguió prometiendo que bastaba con esperar. "
+            f"Esa espera no sirve hasta que alguien suba el tope. Mensaje: {msg!r}"
+        )
+        assert "SOS" in msg, (
+            "el mensaje del tope de gasto no remite al SOS, que es la única vía "
+            f"que sigue viva cuando el modelo no responde. Mensaje: {msg!r}"
+        )
+
+    async def test_un_limite_transitorio_sigue_invitando_a_reintentar(self):
+        """La otra mitad: con un 429 por ritmo, esperar SÍ sirve, y el texto
+        tiene que seguir siendo exactamente el de siempre."""
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmQueFalla([], error="429 rate limit"))
+
+        eventos = await eventos_de(servicio, sesion, "Hola")
+
+        assert eventos[-1]["error"] == MENSAJE_429, (
+            "un límite transitorio dejó de dar el mensaje de siempre; ahí "
+            "esperar sí funciona y el texto está fijado por cuatro pruebas más"
+        )

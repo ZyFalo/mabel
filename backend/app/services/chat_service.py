@@ -557,9 +557,42 @@ class ChatService:
             err_str = str(e)
             err_lower = err_str.lower()
             if "429" in err_str or "resource_exhausted" in err_lower or "rate" in err_lower:
-                user_msg = (
-                    "Mabel necesita una pausa breve (limite del proveedor alcanzado). Intenta de nuevo en unos minutos."
+                # Dos cosas muy distintas llegan como 429. Un límite por
+                # minuto se pasa esperando; un tope de gasto del proyecto NO
+                # se pasa nunca hasta que una persona entra en la consola y
+                # lo sube. Decirle «intenta en unos minutos» a alguien que
+                # escribe desde un mal momento, cuando la espera no va a
+                # servir, es peor que no responder: lo deja reintentando
+                # contra una pared en vez de buscar ayuda de verdad.
+                #
+                # Medido en producción el 2026-09-19: el proyecto agotó su
+                # tope mensual y el chat devolvió durante horas la promesa
+                # de que bastaba con esperar unos minutos.
+                tope_de_gasto = (
+                    "spending cap" in err_lower
+                    or "spend cap" in err_lower
+                    or "billing" in err_lower
+                    or "quota" in err_lower
+                    or "exceeded its monthly" in err_lower
                 )
+                if tope_de_gasto:
+                    user_msg = (
+                        "Mabel no está disponible ahora mismo por un límite del servicio, y "
+                        "esto no se arregla esperando: ya avisamos a quien puede resolverlo. "
+                        "Si necesitas hablar con alguien ya, pulsa el botón SOS: las líneas de "
+                        "ayuda siguen funcionando."
+                    )
+                else:
+                    # Sin tilde en «limite», y es deliberado: este texto es
+                    # idéntico al que había antes del 2026-09-19 y hay cuatro
+                    # pruebas que lo comparan literal. Corregir la ortografía
+                    # es legítimo, pero no dentro del arreglo de un fallo de
+                    # producción: mezclarlo convierte un cambio de una rama en
+                    # cuatro pruebas tocadas y enturbia qué se está arreglando.
+                    user_msg = (
+                        "Mabel necesita una pausa breve (limite del proveedor alcanzado). "
+                        "Intenta de nuevo en unos minutos."
+                    )
             elif "401" in err_str or "api key" in err_lower:
                 user_msg = "Configuracion del modelo no valida. Avisa al administrador."
             elif "timeout" in err_lower or "timed out" in err_lower:
