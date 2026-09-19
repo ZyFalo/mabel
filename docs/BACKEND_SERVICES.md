@@ -84,9 +84,9 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 
 **Propósito**: registro, login, reset de contraseña, emisión y verificación de JWTs.
 
-**Constantes de módulo**: `JWT_ALGORITHM="HS256"`, `JWT_EXPIRY_HOURS=24`, `JWT_EXPIRY_REMEMBER_DAYS=7`.
+**Constantes de módulo**: `JWT_ALGORITHM="HS256"`, `JWT_EXPIRY_HOURS=24`, `JWT_EXPIRY_REMEMBER_DAYS=7`, `RESET_TOKEN_EXPIRY_HOURS=1` (una sola constante: el correo tiene que anunciar exactamente lo que el token dura).
 
-**Constructor**: `AuthService(user_repo: UserRepository, password_reset_repo: PasswordResetRepository)`.
+**Constructor**: `AuthService(user_repo, password_reset_repo, email_service: EmailService | None = None)`. Sin `email_service` se comporta como antes del 2026-09-19: crea el token y no lo entrega.
 
 **Métodos estáticos** (utilidades crypto):
 - `hash_password(password) -> str` — bcrypt 12 rounds
@@ -97,13 +97,13 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 **Métodos async**:
 - `register(email, password, display_name, ip) -> UserResponse` — Crea usuario + emite `user_register` audit en una sola transacción (D-12 estricto: `user_repo.create()` sólo flushea, `auth_service.register` commitea una vez después del audit). Error: `DUPLICATE_EMAIL`.
 - `login(email, password, remember_me=False) -> LoginResponse` — Rechaza `deleted_at != NULL` y `disabled_at != NULL` (esta última con `DISABLED:{reason}`). Error: `INVALID_CREDENTIALS`. **No** emite audit log aquí — el router emite `user_login` o `user_login_failed`.
-- `forgot_password(email) -> (ForgotPasswordResponse, user_id|None)` — Anti-enumeración D-03: la response es idéntica exista o no el email. Tokens disabled/deleted se tratan como inexistentes. Devuelve el `user_id` real al router sólo para que pueda escribir un `password_reset_requested` audit. **NO devuelve `reset_link` en la response** — comentario explícito: ese leak permitía takeover de cuentas en el flujo MVP. El token raw se persiste hasheado SHA-256 en `password_reset_tokens`; el plaintext debe viajar por correo (cuando se cablee SMTP) o consultarse en BD manualmente.
+- `forgot_password(email) -> (ForgotPasswordResponse, user_id|None)` — Anti-enumeración D-03: la response es idéntica exista o no el email. Tokens disabled/deleted se tratan como inexistentes. Devuelve el `user_id` real al router sólo para que pueda escribir un `password_reset_requested` audit. **NO devuelve `reset_link` en la response** — comentario explícito: ese leak permitía takeover de cuentas en el flujo MVP. El token raw se persiste hasheado SHA-256 en `password_reset_tokens` y el plaintext viaja **por correo** desde el 2026-09-19 (`_enviar_enlace_de_recuperacion` → §2.13). Antes de esa fecha no se entregaba por ningún canal: la recuperación de contraseña no funcionaba en producción.
 - `validate_reset_token(raw_token) -> TokenValidationResponse` — Hashea SHA-256, busca; reporta `invalid` o `expired` sin distinguirlos en HTTP (también anti-enumeración).
 - `reset_password(request) -> uuid.UUID` — Devuelve `user_id` para que el router emita `password_reset_completed` sin lookup extra. Errores: `INVALID_TOKEN`, `EXPIRED_TOKEN`.
 
 **Audit emitidos por el router (no por el service)**: `user_login`, `user_login_failed`, `password_reset_requested`, `password_reset_completed`. Emitido por el service: `user_register`.
 
-**Side effects**: ninguno fuera de BD + entropía (`os.urandom(32).hex()` para tokens).
+**Side effects**: BD, entropía (`os.urandom(32).hex()`) y **un correo saliente** en `forgot_password` cuando la cuenta existe y está activa. El envío no puede romper el flujo: `EmailService.send` absorbe cualquier fallo.
 
 ---
 
@@ -291,6 +291,22 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
 ### 2.12 `tts_service` — retirado (2026-09-06)
 
 La síntesis de voz corre en el navegador (`useTts` → `speechSynthesis`). `TtsService`, los helpers `piper_model_path`/`piper_model_files` y `GET /tts/synthesize` fueron eliminados; el health check del admin ya no depende de ellos. Ver D-23.
+
+---
+
+### 2.13 `email_service.EmailService` + `email_templates` (2026-09-19)
+
+**Propósito**: entregar por correo lo que hasta ahora no se entregaba. Habla con la API REST de Resend (`POST https://api.resend.com/emails`).
+
+**Por qué `httpx` y no el SDK oficial**: el `send_async` del SDK está construido sobre httpx y exige el extra `resend[async]`, así que httpx entra igual. Lo que decide es que el SDK guarda la clave en un **global de módulo** (`resend.api_key`), lo que obliga a parchear estado global en cada prueba y pelea con la inyección de dependencias del resto del backend. Con httpx el cliente se inyecta y la suite usa `httpx.MockTransport`: se ejercita el servicio real, incluidos cuerpo y manejo de errores, **sin red**.
+
+**Garantía de diseño**: `send()` **nunca levanta**. Devuelve el id del correo o `None`. Un fallo de correo no puede costarle a un estudiante su petición de recuperación ni convertir un registro en un 5xx.
+
+**Seguridad**: el cuerpo lleva el token en claro, así que **no se registra jamás** el HTML, el texto ni la URL; la dirección se enmascara (`an…@academia.umb.edu.co`). Probado en `test_correo_de_recuperacion.py::TestElTokenNoSeRegistra`.
+
+**Configuración**: `RESEND_API_KEY` (vacío = no envía y el flujo sigue igual que antes), `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_TIMEOUT_MS`. Los enlaces se construyen con `settings.public_base_url`, derivado de `CANONICAL_HOST` — **si esa variable falta en producción, los enlaces apuntan a `localhost` y el correo es inservible**.
+
+**`email_templates`**: HTML para clientes de correo (tablas, estilos en línea, sin imágenes, fuentes del sistema, dark mode por `prefers-color-scheme`, botón VML para Outlook). Cada plantilla devuelve `(asunto, html, texto)`; el texto plano no es adorno —los filtros antispam penalizan el HTML sin alternativa—. El pie lleva las líneas de crisis 106 y 123: es un servicio de salud mental y alguien puede abrir el correo en un mal momento. Única excepción `E501` del proyecto (`pyproject.toml`), justificada: partir una línea dentro de un `<a>` introduce espacio que algunos clientes pintan como subrayado.
 
 ---
 

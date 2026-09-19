@@ -1,0 +1,244 @@
+"""Plantillas HTML del correo saliente.
+
+Restricciones del medio, que explican por qué esto no se parece a nada del
+frontend:
+
+- **Tablas, no flexbox ni grid.** Outlook renderiza con el motor de Word.
+- **Estilos en línea.** Gmail descarta gran parte de `<style>` y ningún
+  cliente carga CSS externo.
+- **Sin imágenes.** La mayoría de clientes las bloquean por defecto, así
+  que un logotipo en `<img>` se ve como un hueco roto justo en el primer
+  correo que alguien recibe de nosotros. La marca se dibuja con texto.
+- **Fuentes del sistema.** `Nunito` y `Fraunces` no cargan de forma fiable
+  por correo; se declaran primero y detrás va la pila de respaldo, que es
+  lo que casi todo el mundo verá.
+- **Dark mode** con `prefers-color-scheme`, que soportan Apple Mail y
+  Outlook moderno. Los que no, ven la versión clara, que es legible igual.
+
+Los colores salen del sistema de diseño (`frontend/src/index.css`), copiados
+en literal porque un correo no puede leer variables CSS.
+
+Cada plantilla devuelve `(asunto, html, texto)`. El texto plano no es un
+adorno: los filtros antispam penalizan el HTML sin alternativa, y hay gente
+que lee el correo en modo texto.
+"""
+
+from __future__ import annotations
+
+# Sistema de diseño, en literal (ver docstring).
+ROJO = "#a51916"
+ROJO_OSCURO = "#8a1413"
+PAPEL = "#faf8f7"
+TINTA_900 = "#1a1110"
+TINTA_600 = "#574c48"
+TINTA_500 = "#6f6461"
+TINTA_200 = "#e7e3e1"
+TINTA_100 = "#f1ecea"
+BLANCO = "#ffffff"
+AVISO_FONDO = "#fffbeb"
+AVISO_BORDE = "#fde68a"
+AVISO_TEXTO = "#b45309"
+
+_SANS = "'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+_DISPLAY = "'Fraunces', Georgia, 'Times New Roman', serif"
+
+
+def _envoltorio(*, preheader: str, titulo: str, cuerpo: str) -> str:
+    """Cabecera, marco y pie compartidos por todos los correos.
+
+    El `preheader` es el texto que la bandeja de entrada enseña junto al
+    asunto antes de abrir. Si no se define, los clientes cogen las primeras
+    palabras del HTML, que suelen ser basura de maquetación.
+
+    El pie lleva las líneas de crisis a propósito. Este es un servicio de
+    salud mental: alguien puede abrir este correo en un mal momento, y las
+    mismas líneas que ve en la aplicación tienen que estar aquí.
+    """
+    return f"""<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="es">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="x-apple-disable-message-reformatting" />
+<meta name="color-scheme" content="light dark" />
+<meta name="supported-color-schemes" content="light dark" />
+<title>{titulo}</title>
+<style>
+  @media (max-width: 620px) {{
+    .marco {{ width: 100% !important; }}
+    .relleno {{ padding-left: 24px !important; padding-right: 24px !important; }}
+    .boton a {{ display: block !important; }}
+  }}
+  @media (prefers-color-scheme: dark) {{
+    .fondo {{ background-color: #17110f !important; }}
+    .tarjeta {{ background-color: #211917 !important; border-color: #3d332f !important; }}
+    .t-titulo, .t-fuerte {{ color: #faf8f7 !important; }}
+    .t-cuerpo {{ color: #d6cecb !important; }}
+    .t-tenue {{ color: #a29793 !important; }}
+    .separador {{ border-color: #3d332f !important; }}
+    .caja-url {{ background-color: #2b2220 !important; border-color: #3d332f !important; }}
+    .t-url {{ color: #d6cecb !important; }}
+    .marca {{ color: #e27470 !important; }}
+    .aviso {{ background-color: #2e2413 !important; border-color: #6b5518 !important; }}
+    .t-aviso {{ color: #f3c969 !important; }}
+  }}
+</style>
+</head>
+<body class="fondo" style="margin:0; padding:0; background-color:{PAPEL}; -webkit-font-smoothing:antialiased;">
+
+<div style="display:none; font-size:1px; color:{PAPEL}; line-height:1px; max-height:0; max-width:0; opacity:0; overflow:hidden;">{preheader}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="fondo" style="background-color:{PAPEL};">
+  <tr>
+    <td align="center" style="padding:32px 12px 48px 12px;">
+
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" class="marco" style="width:600px; max-width:600px;">
+
+        <!-- Marca -->
+        <tr>
+          <td align="center" style="padding:0 0 24px 0;">
+            <span class="marca" style="font-family:{_DISPLAY}; font-size:26px; font-weight:700; color:{ROJO}; letter-spacing:-0.01em;">Mabel</span>
+            <div class="t-tenue" style="font-family:{_SANS}; font-size:11px; color:{TINTA_500}; letter-spacing:0.08em; text-transform:uppercase; padding-top:4px;">Universidad Manuela Beltr&aacute;n</div>
+          </td>
+        </tr>
+
+        <!-- Tarjeta -->
+        <tr>
+          <td class="tarjeta" style="background-color:{BLANCO}; border:1px solid {TINTA_200}; border-radius:16px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+              <tr><td style="height:4px; background-color:{ROJO}; border-radius:16px 16px 0 0; font-size:0; line-height:0;">&nbsp;</td></tr>
+              <tr>
+                <td class="relleno" style="padding:36px 40px 36px 40px;">
+{cuerpo}
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Pie -->
+        <tr>
+          <td class="relleno" style="padding:28px 40px 0 40px;">
+            <p class="t-tenue" style="margin:0 0 14px 0; font-family:{_SANS}; font-size:12px; line-height:1.6; color:{TINTA_500};">
+              Mabel es un asistente de apoyo psicoeducativo. <strong class="t-fuerte" style="color:{TINTA_600};">No es un servicio de urgencias ni reemplaza la atenci&oacute;n de un profesional.</strong>
+            </p>
+            <p class="t-tenue" style="margin:0 0 14px 0; font-family:{_SANS}; font-size:12px; line-height:1.6; color:{TINTA_500};">
+              Si est&aacute;s pasando por un momento dif&iacute;cil: marca la <strong class="t-fuerte" style="color:{TINTA_600};">L&iacute;nea 106</strong> para apoyo psicol&oacute;gico, o la <strong class="t-fuerte" style="color:{TINTA_600};">123</strong> si es una emergencia. Son gratuitas y atienden las 24 horas.
+            </p>
+            <p class="t-tenue" style="margin:0; font-family:{_SANS}; font-size:11px; line-height:1.6; color:{TINTA_500};">
+              Este es un mensaje autom&aacute;tico; no hace falta que respondas. Lo recibes porque tienes una cuenta en Mabel con este correo.
+            </p>
+          </td>
+        </tr>
+
+      </table>
+
+    </td>
+  </tr>
+</table>
+</body>
+</html>"""
+
+
+def _boton(*, enlace: str, etiqueta: str) -> str:
+    """Botón que sobrevive a Outlook.
+
+    El bloque `<!--[if mso]>` dibuja el mismo botón en VML porque el motor
+    de Word ignora `border-radius` y el `padding` de un `<a>`: sin esto, en
+    Outlook de escritorio el botón aparece como un enlace suelto.
+    """
+    return f"""<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="boton">
+  <tr>
+    <td align="center" style="padding:4px 0 8px 0;">
+      <!--[if mso]>
+      <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="{enlace}" style="height:48px;v-text-anchor:middle;width:280px;" arcsize="23%" stroke="f" fillcolor="{ROJO}">
+        <w:anchorlock/>
+        <center style="color:#ffffff;font-family:sans-serif;font-size:15px;font-weight:bold;">{etiqueta}</center>
+      </v:roundrect>
+      <![endif]-->
+      <!--[if !mso]><!-- -->
+      <a href="{enlace}" style="display:inline-block; background-color:{ROJO}; color:{BLANCO}; font-family:{_SANS}; font-size:15px; font-weight:700; line-height:48px; text-align:center; text-decoration:none; width:280px; border-radius:11px;">{etiqueta}</a>
+      <!--<![endif]-->
+    </td>
+  </tr>
+</table>"""
+
+
+def recuperacion_de_contrasena(
+    *,
+    nombre: str | None,
+    enlace: str,
+    caduca_en_horas: int = 1,
+) -> tuple[str, str, str]:
+    """Correo de restablecimiento de contraseña.
+
+    Devuelve `(asunto, html, texto)`.
+
+    Dos decisiones de contenido que no son cosméticas:
+
+    1. **Se dice cuánto dura el enlace.** Un enlace caducado sin aviso
+       previo parece una aplicación rota; avisado, es una medida de
+       seguridad que se entiende.
+    2. **Se dice qué hacer si no fuiste tú**, y que no hace falta hacer
+       nada. Un correo de recuperación que nadie pidió asusta, y la
+       reacción natural —«me han entrado»— es peor que la realidad.
+    """
+    saludo = f"Hola, {nombre}" if nombre else "Hola"
+    asunto = "Restablece tu contraseña de Mabel"
+    preheader = f"El enlace caduca en {caduca_en_horas} hora. Si no lo pediste, puedes ignorar este mensaje."
+
+    cuerpo = f"""<h1 class="t-titulo" style="margin:0 0 6px 0; font-family:{_DISPLAY}; font-size:26px; line-height:1.25; font-weight:700; color:{TINTA_900}; letter-spacing:-0.015em;">Restablece tu contrase&ntilde;a</h1>
+<p class="t-cuerpo" style="margin:0 0 24px 0; font-family:{_SANS}; font-size:15px; line-height:1.65; color:{TINTA_600};">
+  {saludo}: recibimos una solicitud para cambiar la contrase&ntilde;a de tu cuenta en Mabel. Pulsa el bot&oacute;n y elige una nueva.
+</p>
+
+{_boton(enlace=enlace, etiqueta="Elegir contrase&ntilde;a nueva")}
+
+<p class="t-tenue" style="margin:18px 0 8px 0; font-family:{_SANS}; font-size:12px; line-height:1.6; color:{TINTA_500};">
+  &iquest;El bot&oacute;n no funciona? Copia esta direcci&oacute;n en tu navegador:
+</p>
+<div class="caja-url" style="background-color:{TINTA_100}; border:1px solid {TINTA_200}; border-radius:8px; padding:12px 14px; margin:0 0 26px 0;">
+  <span class="t-url" style="font-family:'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size:12px; line-height:1.5; color:{TINTA_600}; word-break:break-all;">{enlace}</span>
+</div>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="aviso" style="background-color:{AVISO_FONDO}; border:1px solid {AVISO_BORDE}; border-radius:10px; margin:0 0 22px 0;">
+  <tr>
+    <td style="padding:14px 16px;">
+      <p class="t-aviso" style="margin:0; font-family:{_SANS}; font-size:13px; line-height:1.55; color:{AVISO_TEXTO};">
+        <strong>El enlace caduca en {caduca_en_horas} hora.</strong> Despu&eacute;s tendr&aacute;s que pedir uno nuevo desde la pantalla de inicio de sesi&oacute;n.
+      </p>
+    </td>
+  </tr>
+</table>
+
+<hr class="separador" style="border:0; border-top:1px solid {TINTA_200}; margin:0 0 18px 0;" />
+
+<p class="t-tenue" style="margin:0; font-family:{_SANS}; font-size:13px; line-height:1.6; color:{TINTA_500};">
+  <strong class="t-fuerte" style="color:{TINTA_600};">&iquest;No fuiste t&uacute;?</strong> No tienes que hacer nada. Tu contrase&ntilde;a actual sigue funcionando y nadie puede cambiarla sin abrir este enlace.
+</p>"""
+
+    texto = f"""{saludo}:
+
+Recibimos una solicitud para cambiar la contraseña de tu cuenta en Mabel.
+
+Abre esta dirección para elegir una nueva:
+{enlace}
+
+El enlace caduca en {caduca_en_horas} hora. Después tendrás que pedir uno
+nuevo desde la pantalla de inicio de sesión.
+
+¿No fuiste tú? No tienes que hacer nada. Tu contraseña actual sigue
+funcionando y nadie puede cambiarla sin abrir ese enlace.
+
+---
+Mabel es un asistente de apoyo psicoeducativo de la Universidad Manuela
+Beltrán. No es un servicio de urgencias ni reemplaza la atención de un
+profesional.
+
+Si estás pasando por un momento difícil: marca la Línea 106 para apoyo
+psicológico, o la 123 si es una emergencia. Son gratuitas y atienden las
+24 horas.
+
+Este es un mensaje automático; no hace falta que respondas."""
+
+    return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto

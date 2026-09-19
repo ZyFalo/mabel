@@ -121,6 +121,8 @@ LLM (defaults work but should be overridden in production):
 
 Optional with defaults in `config.py`: `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS`, `CORS_ORIGINS`, `CONTEXT_WINDOW_SIZE`, `INSTITUTIONAL_EMAIL_DOMAINS` (default `academia.umb.edu.co`; only students self-register, D-24).
 
+Outgoing email (2026-09-19): `RESEND_API_KEY` (empty = nothing is sent and the flow still works), `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_TIMEOUT_MS`. Links in emails are built from `CANONICAL_HOST` via `settings.public_base_url` — **if that is missing in production the reset link points at `localhost`**. Domain `soymabel.com` verified in Resend (DKIM + two return-path CNAMEs, region sa-east-1).
+
 ## API Endpoints
 
 All prefixed with `/api/v1/`. Auth via `Authorization: Bearer <JWT>`. Full inventory in OpenAPI at `/docs` (uvicorn) and summarized in `docs/TECH_STACK.md`.

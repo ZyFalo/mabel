@@ -57,6 +57,22 @@ class Settings(BaseSettings):
     # env vars y no pasa por este filtro.
     INSTITUTIONAL_EMAIL_DOMAINS: str = "academia.umb.edu.co"
 
+    # --- Correo saliente (Resend) ----------------------------------------
+    # Vacío = no se envía nada y el flujo NO se rompe: los tokens de
+    # recuperación se siguen creando, simplemente no los recibe nadie, que
+    # es exactamente lo que pasaba antes de cablear esto. Opcional a
+    # propósito para que el entorno local, el cron y la suite no necesiten
+    # una clave real.
+    RESEND_API_KEY: str = ""
+    # Remitente. El dominio tiene que estar verificado en Resend
+    # (soymabel.com lo está desde 2026-09-19); si no, la API responde 403 y
+    # el correo no sale.
+    EMAIL_FROM: str = "Mabel IA <no-reply@soymabel.com>"
+    # A dónde va la respuesta si un estudiante le da a «Responder». Vacío =
+    # sin Reply-To, que hoy es lo correcto: nadie recibe en @soymabel.com.
+    EMAIL_REPLY_TO: str = ""
+    EMAIL_TIMEOUT_MS: int = 10000
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.CORS_ORIGINS.split(",")]
@@ -69,6 +85,23 @@ class Settings(BaseSettings):
     @property
     def institutional_email_domains_list(self) -> list[str]:
         return [d.strip().lower() for d in self.INSTITUTIONAL_EMAIL_DOMAINS.split(",") if d.strip()]
+
+    @property
+    def public_base_url(self) -> str:
+        """Base de las URL que viajan por correo.
+
+        `CANONICAL_HOST` es el host pelado (`soymabel.com`), sin esquema ni
+        barra. Vacío significa que no hay dominio canónico configurado —el
+        caso de local y de la suite—, y ahí los enlaces apuntan al servidor
+        de Vite, que es donde vive el front.
+
+        Importa que esto sea una sola fuente: un enlace de recuperación
+        apuntando al host equivocado es un enlace que el estudiante no
+        puede usar, y no hay forma de que se entere de por qué.
+        """
+        if self.CANONICAL_HOST:
+            return "https://" + self.CANONICAL_HOST.strip().strip("/")
+        return "http://localhost:5173"
 
     @property
     def effective_llm_api_key(self) -> str:

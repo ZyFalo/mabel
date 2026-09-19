@@ -138,7 +138,10 @@ Pegar en Railway → `web` → Variables (Add Reference para `DATABASE_URL`, el 
 | `ADMIN_PASSWORD` | (contraseña fuerte, ≥8 chars, 1 mayús, 1 número, 1 especial) | Pol. de password validada por `seed_admin.py:_PASSWORD_RULES`. |
 | `ADMIN_DISPLAY_NAME` | `Administrador` (opcional) | Default si se omite. |
 | `CORS_ORIGINS` | `https://soymabel.com` | URL(s) públicas del web. **Sin trailing slash, sin path**. CSV si hay más de un origen. Antes de configurar el dominio propio (§3.8), el subdominio `https://<app-name>.up.railway.app`. |
-| `CANONICAL_HOST` | `soymabel.com` | Host público definitivo, **sin esquema ni puerto**. Vacío desactiva la redirección (lo correcto en local). Ver §3.8. |
+| `CANONICAL_HOST` | `soymabel.com` | Host público definitivo, **sin esquema ni puerto**. Vacío desactiva la redirección (lo correcto en local). Ver §3.8. **Además construye los enlaces que viajan por correo**: si falta, el correo de recuperación apunta a `localhost` y es inservible. |
+| `RESEND_API_KEY` | (clave de Resend) | Envío de correo saliente. **Vacío = no se envía nada** y el flujo sigue funcionando (crea el token, no lo entrega). El dominio `soymabel.com` está verificado en Resend desde 2026-09-19. |
+| `EMAIL_FROM` | `Mabel IA <no-reply@soymabel.com>` | Remitente. El dominio tiene que estar verificado o Resend responde 403. |
+| `EMAIL_REPLY_TO` | (vacío) | A dónde va una respuesta del estudiante. Hoy vacío a propósito: nadie recibe correo en `@soymabel.com`. |
 | `REDIRECT_HOSTS` | `mabel-umb-production.up.railway.app` | Hosts antiguos que deben redirigir al canónico (CSV). Ver §3.8. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Número de mensajes recientes que el chat_service pasa al LLM. |
 | `INSTITUTIONAL_EMAIL_DOMAINS` | `academia.umb.edu.co` | Dominios (CSV) admitidos en `/register` como estudiantes (D-24). El admin seed no pasa por este filtro. |

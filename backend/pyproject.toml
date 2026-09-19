@@ -13,3 +13,13 @@ select = ["E", "F", "I", "UP"]
 # cambia cómo se serializan en algunos caminos, así que el arreglo
 # «automático» tocaría el contrato con el frontend a cambio de nada.
 ignore = ["UP042"]
+
+[tool.ruff.lint.per-file-ignores]
+# E501 (línea > 120) en la plantilla de correo. No es pereza: el fichero es
+# HTML para clientes de correo, donde cada etiqueta lleva sus estilos en
+# línea porque Gmail descarta gran parte de `<style>` y nadie carga CSS
+# externo. Partir esas líneas no solo se lee peor: un salto dentro de un
+# `<a>` introduce espacio en blanco que algunos clientes pintan como un
+# subrayado suelto, así que el "arreglo" cambiaría cómo se ve el correo.
+# El límite sigue vigente para todo el código Python del proyecto.
+"app/services/email_templates.py" = ["E501"]

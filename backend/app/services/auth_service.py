@@ -17,10 +17,18 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.services.audit_service import audit_log_action
+from app.services.email_service import EmailService
+from app.services.email_templates import recuperacion_de_contrasena
 
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRY_HOURS = 24
 JWT_EXPIRY_REMEMBER_DAYS = 7
+# Cuánto vale un enlace de recuperación. Es UNA constante y no dos
+# porque el correo tiene que anunciar exactamente lo que el token dura:
+# antes el `timedelta(hours=1)` vivía aquí y el texto «1 hora» habría
+# vivido en la plantilla, libres de divergir en cuanto alguien tocara
+# uno. `test_correo_de_recuperacion.py` lo vigila.
+RESET_TOKEN_EXPIRY_HOURS = 1
 
 
 class AuthService:
@@ -28,9 +36,14 @@ class AuthService:
         self,
         user_repo: UserRepository,
         password_reset_repo: PasswordResetRepository,
+        email_service: EmailService | None = None,
     ):
         self.user_repo = user_repo
         self.password_reset_repo = password_reset_repo
+        # Opcional: sin él, `forgot_password` se comporta como antes de
+        # 2026-09-19 —crea el token y no lo entrega—. Los tests que no van
+        # sobre el correo no tienen que construirlo.
+        self.email_service = email_service
 
     @staticmethod
     def hash_password(password: str) -> str:
@@ -145,22 +158,26 @@ class AuthService:
 
         raw_token = os.urandom(32).hex()
         token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
-        expires_at = datetime.now(UTC) + timedelta(hours=1)
+        expires_at = datetime.now(UTC) + timedelta(hours=RESET_TOKEN_EXPIRY_HOURS)
 
         await self.password_reset_repo.create(
             user_id=user.id, token_hash=token_hash, expires_at=expires_at
         )
 
-        # SEGURIDAD: NO devolvemos `reset_link` en la response. Antes lo
-        # haciamos para acelerar el dev local, pero en produccion eso
-        # significa que cualquiera que conozca el email de otra persona
-        # puede pedir el endpoint y recibir un token valido para
-        # tomarle la cuenta. Los emails @academia.umb.edu.co son enumerables
-        # (nombre.apellido@academia.umb.edu.co), asi que el riesgo es real.
-        # El reset_link solo debe viajar via correo (cuando se cablee
-        # SMTP). Mientras tanto, el operador puede consultar la tabla
-        # `password_reset_tokens` para asistir al usuario manualmente.
-        _ = raw_token  # token creado y persistido; no expuesto via API.
+        # SEGURIDAD: el enlace NO viaja en la response. Antes sí, para
+        # acelerar el dev local, pero en producción eso significa que
+        # cualquiera que conozca el correo de otra persona puede pedir el
+        # endpoint y recibir un token válido para tomarle la cuenta. Los
+        # correos institucionales son enumerables
+        # (nombre.apellido@academia.umb.edu.co), así que el riesgo es real.
+        #
+        # Desde 2026-09-19 viaja por correo, que es el único canal que
+        # prueba que quien lo pide controla ese buzón. Hasta esa fecha el
+        # token se creaba y no se lo entregaba nadie: la recuperación de
+        # contraseña llevaba meses sin funcionar en producción, y el
+        # comentario que había aquí decía que el operador consultara la
+        # tabla a mano.
+        await self._enviar_enlace_de_recuperacion(user, raw_token)
 
         return (
             ForgotPasswordResponse(
@@ -168,6 +185,26 @@ class AuthService:
             ),
             user.id,
         )
+
+    async def _enviar_enlace_de_recuperacion(self, user, raw_token: str) -> None:
+        """Entrega el enlace por correo. Nunca levanta.
+
+        Un fallo de correo no puede costarle al estudiante su petición: el
+        token ya está creado y persistido cuando se llega aquí, así que si
+        el envío falla la respuesta sigue siendo la misma y el operador
+        puede reenviar. `EmailService.send` ya absorbe cualquier excepción;
+        esto solo decide qué se manda.
+        """
+        if self.email_service is None:
+            return
+
+        enlace = f"{settings.public_base_url}/reset-password/{raw_token}"
+        asunto, html, texto = recuperacion_de_contrasena(
+            nombre=user.display_name,
+            enlace=enlace,
+            caduca_en_horas=RESET_TOKEN_EXPIRY_HOURS,
+        )
+        await self.email_service.send(to=user.email, subject=asunto, html=html, text=texto)
 
     async def validate_reset_token(self, raw_token: str) -> TokenValidationResponse:
         token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
