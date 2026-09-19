@@ -197,8 +197,13 @@ def recuperacion_de_contrasena(
 <p class="t-tenue" style="margin:18px 0 8px 0; font-family:{_SANS}; font-size:12px; line-height:1.6; color:{TINTA_500};">
   &iquest;El bot&oacute;n no funciona? Copia esta direcci&oacute;n en tu navegador:
 </p>
+<!-- Enlace explícito, no texto suelto: Outlook detecta las URL en texto
+     plano y las convierte en enlace con SU color por defecto —azul—, que
+     pisa el de aquí y sobre fondo oscuro se lee mal. Siendo ya un <a> no
+     hay nada que autodetectar, y de paso se puede pulsar. Visto en
+     Outlook web el 2026-09-19. -->
 <div class="caja-url" style="background-color:{TINTA_100}; border:1px solid {TINTA_200}; border-radius:8px; padding:12px 14px; margin:0 0 26px 0;">
-  <span class="t-url" style="font-family:'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size:12px; line-height:1.5; color:{TINTA_600}; word-break:break-all;">{enlace}</span>
+  <a href="{enlace}" class="t-url" style="font-family:'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size:12px; line-height:1.5; color:{TINTA_600}; text-decoration:none; word-break:break-all;">{enlace}</a>
 </div>
 
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="aviso" style="background-color:{AVISO_FONDO}; border:1px solid {AVISO_BORDE}; border-radius:10px; margin:0 0 22px 0;">
