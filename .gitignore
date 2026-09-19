@@ -57,3 +57,8 @@ backend/output.wav
 # fuente de Figma (binarios pesados, ej. bata.zip ~550KB) que no aportan
 # al runtime y se regeneran desde el archivo Figma original.
 frontend/public/avatar/**/*.zip
+
+# Transcripciones del banco de prompts (`scripts/banco_de_prompts.py`).
+# Son conversaciones sintéticas generadas en cada corrida, no datos de
+# estudiantes: artefactos de ejecución que se regeneran y no se versionan.
+backend/scripts/_banco_salidas/
