@@ -274,7 +274,7 @@ class TestTelefonosDeCrisis:
         [
             "0000000",  # 7 dígitos, el mínimo
             "3001234567",  # celular colombiano
-            "018000112440",  # 12 dígitos, el máximo — Línea 106 ICBF
+            "018000918080",  # 12 dígitos, el máximo — línea gratuita nacional del ICBF
         ],
     )
     def test_acepta_de_siete_a_doce_digitos(self, numero):
@@ -302,11 +302,11 @@ class TestTelefonosDeCrisis:
     def test_rechaza_un_espacio_al_final(self):
         """El error de dedo que más fácil se cuela al pegar desde un correo."""
         with pytest.raises(ValueError, match="INVALID_VALUE"):
-            validar_numero("018000112440 ")
+            validar_numero("018000918080 ")
 
     @pytest.mark.parametrize(
         "numero",
-        ["123", "106", "141", "155", "018000112440", "018000113113"],
+        ["123", "106", "141", "155", "018000918080", "3117668666"],
     )
     def test_acepta_las_lineas_que_mabel_nombra(self, numero):
         """El panel tiene que poder contener lo que el modelo dice en voz alta.
