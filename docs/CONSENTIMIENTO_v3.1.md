@@ -1,6 +1,6 @@
 # Consentimiento informado v3.1 — borrador para publicar
 
-**Estado**: redactado el 2026-09-17, pendiente de cinco datos que solo tiene el equipo. No publicado.
+**Estado**: redactado el 2026-09-17, **valores provisionales quemados el 2026-09-18** para dejar una base cargable. Sin marcadores: el servidor lo acepta. **No es el texto definitivo** — cinco valores son de relleno y están listados abajo. No publicado.
 
 ## Por qué existe este documento
 
@@ -8,15 +8,30 @@ La v3.0 está **activa en producción** desde el 2026-09-15 con cinco marcadores
 
 No existe forma de editar una versión en sitio: el camino es crear la 3.1 en `/admin/config` §01, publicarla (eso archiva la 3.0 sola) y listo. Desde el 2026-09-17 el servidor **rechaza publicar** un texto que conserve marcadores en mayúsculas entre corchetes, así que si se te olvida rellenar uno, no se publica: te lo dice y lo nombra.
 
-## Los cinco datos que faltan
+## Qué es real y qué sigue siendo de relleno
 
-| Marcador | Qué poner | Quién lo tiene |
+Actualizado el 2026-09-18 con los documentos radicados ante el comité de ética el 28/11/2025 (`CCVI-GU-003-FM-001` y `FM-007`).
+
+**Ya es real y verificable:**
+
+| Dato | Valor | De dónde sale |
 |---|---|---|
-| `[NOMBRE DEL INVESTIGADOR]` | Nombre y apellidos del investigador responsable | Equipo |
-| `[ACTA N.º Y FECHA]` | Número y fecha del acta del comité de ética que avala el estudio | Comité |
-| `[CORREO DE CONTACTO DEL PROYECTO]` | Correo donde se ejercen los derechos del punto 9 | Equipo |
-| `[CORREO DEL COMITÉ DE ÉTICA]` | Correo del comité, que es la vía independiente del equipo | Comité |
-| `[PLAZO]` | Cuánto se conservan los datos agregados del estudio (p. ej. «cinco años tras la publicación de la tesis») | Equipo / comité |
+| Título del protocolo | «Implementación en la Nube de una IA con Tecnología NLP…» | Formato de aval y compromiso de confidencialidad |
+| Radicado | `IS25103` | Ambos formatos |
+| Investigadores | Peña Vargas, Amézquita Gómez, Amariles Nieto (estudiantes) | Compromiso de confidencialidad, firmado |
+| Asesor | Hans Walter Acero De La Parra | Compromiso de confidencialidad |
+
+**Sigue siendo de relleno — sustituir antes de que un estudiante lo lea:**
+
+| Dónde | Lo que hay | Lo que debe decir |
+|---|---|---|
+| Puntos 8, 10 y 12 | `mabel.ia@umb.edu.co` | Un buzón real que alguien lea: por ahí se piden copias y borrados |
+| Punto 12 | `comite.etica@umb.edu.co` | El correo real del comité, que **no** puede ser el del equipo |
+| Punto 11 | `cinco años tras la publicación de la tesis` | El plazo que fije el comité |
+
+**El acta de aval no existe todavía.** El PDF descargado es el **formato en blanco**: sin número de acta, sin fecha de sesión, sin firma del coordinador y sin marcar si el estudio es «sin riesgo» o «con riesgo mínimo» —el punto 9 de este texto ya afirma riesgo mínimo, y esa casilla la marca el comité, no nosotros—. Por eso la cabecera dice «radicado… acta pendiente», que es exactamente lo que se puede sostener hoy.
+
+**Conflicto por resolver**: el compromiso de confidencialidad nombra asesor a Hans Walter Acero De La Parra; la portada de la tesis nombra a Jader Jesús Jácome Solano. En la cabecera puse el del documento firmado ante el comité. Confirmar cuál corresponde.
 
 ## Qué cambia respecto de la v3.0
 
@@ -28,6 +43,8 @@ No existe forma de editar una versión en sitio: el camino es crear la 3.1 en `/
 
 **Y tres añadidos de forma**: fecha de entrada en vigor, retención de los eventos de riesgo, y una nota sobre qué ocurre si cambia el proveedor del modelo.
 
+**Y un punto nuevo, el 8: lo ya recogido.** Medido en producción el 2026-09-17: **nueve de los diez estudiantes reales tienen como consentimiento vigente un texto que no menciona ni el envío a Google ni la detección de riesgo** —siete firmaron la v2.0, que son diez caracteres de relleno, y dos la v1.0—. Volver a firmar autoriza de ahí en adelante, no lo que ya se recogió, y el sistema no tiene una casilla aparte para preguntarlo. El punto 8 lo resuelve sin código: lo cuenta en claro y ata la salida a un control que ya existe —elegir «Solo uso» excluye del estudio todo el historial del estudiante, incluido el anterior, porque la elegibilidad mira el último alcance elegido y no la versión firmada—.
+
 ---
 
 ## Texto para pegar en el panel
@@ -38,10 +55,15 @@ No existe forma de editar una versión en sitio: el camino es crear la 3.1 en `/
 ```
 CONSENTIMIENTO INFORMADO
 
-Proyecto: Mabel IA — Asistente virtual de apoyo psicoeducativo en salud mental
+Proyecto: Implementación en la Nube de una IA con Tecnología NLP, Entrenada
+Internamente para el apoyo de Salud Mental Estudiantil en la UMB (Mabel IA)
 Institución: Universidad Manuela Beltrán (UMB), Bogotá, Colombia
-Investigador responsable: [NOMBRE DEL INVESTIGADOR]
-Aval del comité de ética: [ACTA N.º Y FECHA]
+Radicado del protocolo: IS25103
+Investigadores: William Andrés Peña Vargas, Santiago Enrique Amézquita Gómez
+y Samith Shekina Amariles Nieto — estudiantes de Ingeniería de Software
+Asesor académico: Hans Walter Acero De La Parra
+Aval del comité de ética: protocolo radicado ante el Comité de Ética de la
+Unidad Académica; acta de aval pendiente de emisión
 Versión 3.1 — en vigor desde el día de su publicación
 
 
@@ -64,8 +86,10 @@ que necesita atención profesional, búscala: en la universidad, en tu EPS, o
 llamando a las líneas que aparecen en la aplicación.
 
 Si en algún momento estás en peligro, abre el botón SOS de la aplicación: ahí
-están siempre las líneas de ayuda vigentes. Hoy son la Línea 106 del ICBF
-(018000112440) y la Línea 141 — Línea de la Vida (018000113113).
+están siempre las líneas de ayuda vigentes. Si la aplicación no pudiera
+mostrártelas, marca la Línea 106, de apoyo psicológico, o la 123 si es una
+emergencia: son gratuitas, atienden las 24 horas y funcionan desde cualquier
+teléfono.
 
 
 3. QUÉ DATOS SE RECOGEN
@@ -154,7 +178,37 @@ podrán ser evaluadas por personas del equipo con una rúbrica de calidad. Esas
 evaluaciones miran la respuesta de Mabel, no a ti.
 
 
-8. RIESGOS Y BENEFICIOS
+8. LO QUE YA RECOGIMOS ANTES DE ESTA VERSIÓN
+
+Si empezaste a usar Mabel con una versión anterior de este consentimiento,
+hay algo que tienes que saber: aquel texto no te explicaba todo lo que te
+explica este. No decía que tus conversaciones se procesan en servidores de
+Google fuera de Colombia, ni que un detector automático las revisa buscando
+señales de riesgo, ni que ante una señal grave el equipo de Bienestar puede
+conocer tu identidad para contactarte. Todo eso ya funcionaba así desde el
+principio. Te lo decimos ahora porque tienes derecho a saberlo y a decidir
+con esa información delante.
+
+Lo que ya conversaste sigue guardado. Si aceptas este documento, lo que dice
+vale también para eso. Y si prefieres que no, tienes tres salidas, ninguna
+con consecuencias:
+
+  QUE NO ENTRE EN EL ESTUDIO
+  Elige «Solo uso» en el punto 7. Tu historial deja de contar para la
+  investigación, también lo anterior a esta versión.
+
+  QUE DESAPAREZCA
+  Desde Ajustes puedes borrar conversaciones concretas o todo tu historial,
+  cuando quieras y sin pedirle permiso a nadie.
+
+  QUE TE EXPLIQUEMOS QUÉ HAY
+  Escribe a mabel.ia@umb.edu.co y te contamos qué se guardó de
+  ti y qué se hizo con ello.
+
+Si empiezas a usar Mabel ahora, este punto no te afecta.
+
+
+9. RIESGOS Y BENEFICIOS
 
 Esta investigación es de RIESGO MÍNIMO según la Resolución 8430 de 1993.
 
@@ -167,7 +221,7 @@ tener un espacio de acompañamiento disponible, y contribuir a que la
 universidad entienda mejor cómo apoyar la salud mental de sus estudiantes.
 
 
-9. TUS DERECHOS
+10. TUS DERECHOS
 
 Conforme a la Ley 1581 de 2012 y al Decreto 1377 de 2013, puedes en cualquier
 momento y de forma gratuita:
@@ -176,7 +230,7 @@ momento y de forma gratuita:
   datos puedes descargar, en JSON o CSV, tu perfil, tu consentimiento, tus
   preferencias y cuántas conversaciones, mensajes y reportes tienes. Si
   quieres además una copia del contenido de tus conversaciones, pídela al
-  correo del punto 11 y se te entregará.
+  correo del punto 12 y se te entregará.
 - Corregirlos si están equivocados o incompletos.
 - Revocar esta autorización o pedir que tus datos se eliminen.
 - Presentar quejas ante la Superintendencia de Industria y Comercio.
@@ -195,27 +249,27 @@ Retirarte del estudio o eliminar tu cuenta NO tiene ninguna consecuencia
 académica ni afecta tu relación con la universidad.
 
 
-10. CUÁNTO TIEMPO SE CONSERVAN TUS DATOS
+11. CUÁNTO TIEMPO SE CONSERVAN TUS DATOS
 
 - Tus conversaciones: mientras tengas la cuenta activa y mantengas activado el
   guardado de historial. Si lo desactivas o borras tu cuenta, desaparecen.
 - Los eventos de riesgo del punto 5: se conservan para que Bienestar pueda
   hacer seguimiento, y a los 30 días pierden la referencia al mensaje que los
   originó. Si eliminas tu cuenta, dejan de estar asociados a ti.
-- Los datos del estudio, ya agregados y sin identificarte: [PLAZO], con fines
-  de verificación académica.
+- Los datos del estudio, ya agregados y sin identificarte: cinco años tras
+  la publicación de la tesis, con fines de verificación académica.
 
 
-11. A QUIÉN PREGUNTAR
+12. A QUIÉN PREGUNTAR
 
 Para cualquier duda sobre el proyecto, o para ejercer los derechos del punto
-9, escribe a [CORREO DE CONTACTO DEL PROYECTO].
+10, escribe a mabel.ia@umb.edu.co.
 
 Para dudas sobre tus derechos como participante, escribe al comité de ética:
-[CORREO DEL COMITÉ DE ÉTICA].
+comite.etica@umb.edu.co.
 
 
-12. DECLARACIÓN
+13. DECLARACIÓN
 
 Al marcar la casilla de aceptación declaro que:
 
@@ -246,12 +300,15 @@ Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que
 | 5 | Cada consulta de identidad queda registrada | `view_student_identity` en `audit_logs` |
 | 6 | Ningún panel muestra el contenido | `tests/test_admin_no_message_content.py` lo impide en los esquemas |
 | 7 | «Solo uso» no limita el acceso | `consent_eligibility.py`: el scope decide el estudio, no el acceso |
-| 9 | La exportación entrega perfil, consentimiento, preferencias y conteos | `account_service.export_data` |
-| 9 | Al eliminar, se conserva qué pasó y cuándo, no quién | `account_service._anonimizar_bitacora` (2026-09-17) |
-| 10 | Las conversaciones desaparecen al borrar la cuenta | `DELETE /users/me`, CASCADE sobre sesiones y mensajes |
+| 10 | La exportación entrega perfil, consentimiento, preferencias y conteos | `account_service.export_data` |
+| 10 | Al eliminar, se conserva qué pasó y cuándo, no quién | `account_service._anonimizar_bitacora` (2026-09-17) |
+| 11 | Las conversaciones desaparecen al borrar la cuenta | `DELETE /users/me`, CASCADE sobre sesiones y mensajes |
 
 ## Antes de publicar
 
-1. Rellenar los cinco datos. El panel avisa mientras escribes y el servidor lo rechaza si se olvida alguno.
-2. Publicar **fuera del horario de uso**: es un cambio de estado global. Los 14 estudiantes que firmaron v1.0 o v2.0 —y el que firmó la 3.0— pasarán por la pantalla de nueva versión la próxima vez que entren, y tendrán que volver a aceptar. No pierden acceso ni elegibilidad para el estudio.
-3. Después de publicar, comprobar en `/admin/metrics` que el número de participantes elegibles no cambió.
+1. **Sustituir los tres valores que siguen de relleno** por los reales (tabla de arriba). El servidor ya no te protege aquí: no hay marcadores que detectar, así que un valor de relleno se publica sin una sola queja.
+2. Publicar **fuera del horario de uso**: es un cambio de estado global, y nadie recibe aviso —se enteran porque la aplicación les corta a media conversación—. Medido el 2026-09-17, pasarán por la pantalla de nueva versión **los diez** estudiantes reales: dos vienen de la v1.0, siete de la v2.0 y uno de la v3.0, que también queda archivada. No pierden acceso, ni historial, ni elegibilidad. Con diez personas, avisarles antes cuesta un mensaje.
+3. Después de publicar, comprobar en `/admin/metrics` que los participantes elegibles siguen siendo **siete**. Publicar no los mueve: el cálculo mira el último alcance elegido, no la versión firmada. Lo que sí puede moverlos es que alguien elija «Solo uso» al volver a firmar.
+4. **Radicar la enmienda ante el comité** (`CCVI-GU-003-FM-006`). El formato de aval es explícito: «cualquier cambio de fondo en el protocolo y/o consentimientos … se considera una enmienda» y debe someterse a aprobación. El formato tiene una casilla literal: «Requiere nuevo consentimiento informado: SÍ/NO — relacione la versión anterior y fecha del nuevo». Esta enmienda es un SÍ de manual.
+5. **Pero no hace falta esperar al comité para publicarla.** El mismo formato dice: «cuando la enmienda involucre la seguridad del sujeto de investigación, esta debe ser aplicada inmediatamente, de acuerdo al concepto y previa aprobación del asesor o investigador principal». Informar a diez estudiantes de que sus conversaciones viajan a Google y de que un detector las revisa es seguridad del sujeto. El camino limpio es: visto bueno del asesor por escrito → publicar → radicar la enmienda en paralelo.
+6. **No hay marcha atrás desde el panel**: no existe forma de reactivar una versión archivada. Una errata en la 3.1 se corrige con una 3.2, y los diez vuelven a firmar.
