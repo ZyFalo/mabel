@@ -102,9 +102,16 @@ export default function ForgotPassword() {
               }}
             >
               <Check size={16} style={{ marginTop: 2, flexShrink: 0 }} />
+              {/* «Puede tardar unos minutos» no es una excusa preventiva: medido
+                  el 2026-09-19 con un envío real, Resend entregó en menos de un
+                  minuto y el correo apareció en la bandeja 3 minutos después. Ese
+                  hueco ocurre dentro del proveedor del destinatario —Microsoft 365
+                  en el caso de la UMB— escaneando el mensaje, y no lo podemos
+                  acelerar. Sin este aviso, quien no lo ve en 30 segundos da por
+                  fallado el envío y vuelve a pedirlo. */}
               <span>
-                Si el correo está registrado, recibirás un enlace en breve. Si no lo ves en unos
-                minutos, revisa la carpeta de spam.
+                Si el correo está registrado, recibirás un enlace en breve. Puede tardar unos
+                minutos; si no lo ves, revisa la carpeta de spam.
               </span>
             </div>
           </div>
