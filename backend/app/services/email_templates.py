@@ -247,3 +247,109 @@ psicológico, o la 123 si es una emergencia. Son gratuitas y atienden las
 Este es un mensaje automático; no hace falta que respondas."""
 
     return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto
+
+
+def aviso_de_cambio_de_correo(
+    *,
+    nombre: str | None,
+    correo_nuevo: str,
+    correo_anterior: str,
+    para: str,
+) -> tuple[str, str, str]:
+    """Aviso de que un administrador cambió el correo de la cuenta.
+
+    `para` vale `"nuevo"` o `"anterior"`: son dos mensajes distintos y por
+    eso no se manda el mismo a los dos buzones. Al nuevo se le dice que a
+    partir de ahora entra con esa dirección; al antiguo, que su cuenta ya
+    no la usa —que es la señal que permite detectar un cambio no pedido—.
+
+    Decisión del PO (2026-09-19): se avisa a los DOS. El antiguo rebotará a
+    menudo, porque el motivo habitual del cambio es justamente que ese
+    buzón ya no funciona; por eso los dos envíos van por separado y un
+    fallo en uno no impide el otro.
+
+    Ninguno de los dos correos lleva enlaces de acceso ni permite deshacer
+    nada: si el cambio no fue pedido, la vía es escribir a la universidad.
+    Un enlace de «revertir» en un correo sería una puerta trasera.
+    """
+    saludo = f"Hola, {nombre}" if nombre else "Hola"
+
+    if para == "nuevo":
+        asunto = "Tu cuenta de Mabel ahora usa este correo"
+        preheader = "A partir de ahora inicias sesión con esta dirección."
+        titulo = "Tu correo cambió"
+        cuerpo_txt = (
+            f"{saludo}:\n\n"
+            "Un administrador de la Universidad Manuela Beltrán actualizó el correo "
+            "de tu cuenta en Mabel.\n\n"
+            f"A partir de ahora inicias sesión con: {correo_nuevo}\n"
+            f"Antes usabas: {correo_anterior}\n\n"
+            "Tu contraseña no cambió, y tus conversaciones, tu check-in y tu "
+            "consentimiento siguen igual.\n\n"
+            "Si no pediste este cambio, escribe a la universidad cuanto antes."
+        )
+        parrafo = (
+            "Un administrador de la Universidad Manuela Beltr&aacute;n actualiz&oacute; el "
+            "correo de tu cuenta en Mabel. A partir de ahora inicias sesi&oacute;n con esta "
+            "direcci&oacute;n."
+        )
+    else:
+        asunto = "Tu cuenta de Mabel ya no usa este correo"
+        preheader = "Si no pediste este cambio, avisa a la universidad."
+        titulo = "Tu correo cambió"
+        cuerpo_txt = (
+            f"{saludo}:\n\n"
+            "Un administrador de la Universidad Manuela Beltrán cambió el correo de tu "
+            "cuenta en Mabel. Esta dirección ya no sirve para iniciar sesión.\n\n"
+            f"Esta dirección: {correo_anterior}\n"
+            f"Se cambió por: {correo_nuevo}\n\n"
+            "Tu contraseña no cambió, y tus conversaciones siguen intactas.\n\n"
+            "Si NO pediste este cambio, escribe a la universidad cuanto antes: "
+            "alguien más podría estar usando tu cuenta."
+        )
+        parrafo = (
+            "Un administrador de la Universidad Manuela Beltr&aacute;n cambi&oacute; el correo "
+            "de tu cuenta en Mabel. <strong>Esta direcci&oacute;n ya no sirve para iniciar "
+            "sesi&oacute;n.</strong>"
+        )
+
+    cuerpo = f"""<h1 class="t-titulo" style="margin:0 0 6px 0; font-family:{_DISPLAY}; font-size:26px; line-height:1.25; font-weight:700; color:{TINTA_900}; letter-spacing:-0.015em;">{titulo}</h1>
+<p class="t-cuerpo" style="margin:0 0 22px 0; font-family:{_SANS}; font-size:15px; line-height:1.65; color:{TINTA_600};">
+  {saludo}: {parrafo}
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="caja-url" style="background-color:{TINTA_100}; border:1px solid {TINTA_200}; border-radius:10px; margin:0 0 22px 0;">
+  <tr><td style="padding:14px 16px;">
+    <p class="t-tenue" style="margin:0 0 6px 0; font-family:{_SANS}; font-size:12px; color:{TINTA_500};">Correo anterior</p>
+    <p class="t-url" style="margin:0 0 14px 0; font-family:'SFMono-Regular', Consolas, Menlo, monospace; font-size:13px; color:{TINTA_600}; word-break:break-all;">{correo_anterior}</p>
+    <p class="t-tenue" style="margin:0 0 6px 0; font-family:{_SANS}; font-size:12px; color:{TINTA_500};">Correo nuevo</p>
+    <p class="t-url" style="margin:0; font-family:'SFMono-Regular', Consolas, Menlo, monospace; font-size:13px; color:{TINTA_600}; word-break:break-all;">{correo_nuevo}</p>
+  </td></tr>
+</table>
+
+<p class="t-cuerpo" style="margin:0 0 18px 0; font-family:{_SANS}; font-size:14px; line-height:1.6; color:{TINTA_600};">
+  Tu contrase&ntilde;a no cambi&oacute;, y tus conversaciones, tu check-in y tu consentimiento siguen igual.
+</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="aviso" style="background-color:{AVISO_FONDO}; border:1px solid {AVISO_BORDE}; border-radius:10px;">
+  <tr><td style="padding:14px 16px;">
+    <p class="t-aviso" style="margin:0; font-family:{_SANS}; font-size:13px; line-height:1.55; color:{AVISO_TEXTO};">
+      <strong>&iquest;No pediste este cambio?</strong> Escribe a la universidad cuanto antes.
+    </p>
+  </td></tr>
+</table>"""
+
+    texto = cuerpo_txt + """
+
+---
+Mabel es un asistente de apoyo psicoeducativo de la Universidad Manuela
+Beltrán. No es un servicio de urgencias ni reemplaza la atención de un
+profesional.
+
+Si estás pasando por un momento difícil: marca la Línea 106 para apoyo
+psicológico, o la 123 si es una emergencia. Son gratuitas y atienden las
+24 horas.
+
+Este es un mensaje automático; no hace falta que respondas."""
+
+    return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto

@@ -26,6 +26,59 @@ def validar_nombre_visible(v: str) -> str:
     return v.strip()
 
 
+def es_dominio_institucional(email: str) -> bool:
+    """¿La dirección pertenece a un dominio de la universidad?
+
+    Se separa de la validación porque desde el 2026-09-19 el panel de
+    administración PUEDE poner un correo externo —decisión del PO— pero
+    tiene que avisar de ello. La regla de qué es institucional vive aquí
+    y en ningún otro sitio: dos copias acabarían divergiendo el día que
+    la universidad cambie de dominio.
+    """
+    _, _, dominio = email.strip().partition("@")
+    return dominio.lower() in settings.institutional_email_domains_list
+
+
+def validar_correo_institucional(v: str) -> str:
+    """Formato + dominio + límites de RFC 5321. Devuelve normalizado.
+
+    Extraída de `RegisterRequest` el 2026-09-19 para que el cambio de
+    correo del panel aplique EXACTAMENTE la misma regla. Tener dos
+    validadores de correo institucional que puedan divergir es el tipo de
+    defecto que solo aparece meses después, cuando uno de los dos se
+    actualiza y el otro no.
+    """
+    dominios = settings.institutional_email_domains_list
+    local, _, dominio = v.strip().partition("@")
+    if not re.match(r"^[a-zA-Z0-9._%+-]+$", local) or dominio.lower() not in dominios:
+        permitidos = ", ".join(f"@{d}" for d in dominios)
+        raise ValueError(f"El email debe ser institucional ({permitidos})")
+    # Límites de RFC 5321: 64 octetos la parte local, 254 la dirección
+    # entera. No sobraban: en el QA del 2026-09-14 se registró con éxito
+    # una cuenta con ~1.000 caracteres antes de la arroba.
+    if len(local) > 64 or len(v.strip()) > 254:
+        raise ValueError("El email es demasiado largo")
+    return v.strip().lower()
+
+
+def validar_correo(v: str) -> str:
+    """Formato y tamaño, SIN exigir dominio institucional.
+
+    La usa el panel de administración: el PO decidió que un administrador
+    pueda poner un correo externo cuando haga falta, con una advertencia
+    en pantalla. Lo que no se relaja es el resto —formato de la parte
+    local y los topes de RFC 5321—, porque eso sí produjo un defecto real.
+    """
+    local, _, dominio = v.strip().partition("@")
+    if not local or not dominio or "." not in dominio:
+        raise ValueError("El email no tiene un formato válido")
+    if not re.match(r"^[a-zA-Z0-9._%+-]+$", local):
+        raise ValueError("El email no tiene un formato válido")
+    if len(local) > 64 or len(v.strip()) > 254:
+        raise ValueError("El email es demasiado largo")
+    return v.strip().lower()
+
+
 class RegisterRequest(BaseModel):
     email: str
     password: str
@@ -34,27 +87,7 @@ class RegisterRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def validate_institutional_email(cls, v: str) -> str:
-        # Solo correos de estudiante (`@academia.umb.edu.co`, D-24) pueden
-        # registrarse via /register; caen con role='student'. El admin se
-        # siembra via env vars (scripts/seed_admin.py) y bypassa este
-        # validador. Los dominios permitidos son configurables
-        # (INSTITUTIONAL_EMAIL_DOMAINS, CSV) para no tocar código si la
-        # universidad cambia de dominio.
-        domains = settings.institutional_email_domains_list
-        local, _, domain = v.strip().partition("@")
-        if not re.match(r"^[a-zA-Z0-9._%+-]+$", local) or domain.lower() not in domains:
-            allowed = ", ".join(f"@{d}" for d in domains)
-            raise ValueError(f"El email debe ser institucional ({allowed})")
-        # Límites de RFC 5321: 64 octetos la parte local, 254 la dirección
-        # entera. No sobraban: en el QA del 2026-09-14 se registró con éxito
-        # una cuenta con ~1.000 caracteres antes de la arroba. La validación
-        # comprobaba el formato y el dominio, nunca el tamaño, así que la
-        # dirección entraba tal cual en `users.email` (TEXT, sin tope) y de
-        # ahí a cada pantalla que la muestre — incluida la ficha que el
-        # revisor clínico abre para contactar a alguien en riesgo.
-        if len(local) > 64 or len(v.strip()) > 254:
-            raise ValueError("El email es demasiado largo")
-        return v.strip().lower()
+        return validar_correo_institucional(v)
 
     @field_validator("password")
     @classmethod

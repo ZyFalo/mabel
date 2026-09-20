@@ -471,7 +471,7 @@ class ChatService:
         #   como prefijo invisible al PRIMER user turn del payload (no aquí).
         # - Modelos genéricos (Gemini fallback): al system prompt se le
         #   anexan las líneas vigentes, igual que el suffix de modo voz.
-        system_prompt = build_system_prompt(session.checkin_payload)
+        system_prompt = build_system_prompt(session.checkin_payload, provider_name=self.provider_name)
         gemma4 = self.provider_name == "mabel_gemma4"
 
         # Se lee DESPUÉS del pre-filtro (más arriba) a propósito: lo que se
@@ -802,7 +802,7 @@ class ChatService:
         prefs = await self.preference_repo.get_by_user_id(user_id)
         save_history = prefs.save_history if prefs else False
 
-        system_prompt = build_system_prompt(session.checkin_payload)
+        system_prompt = build_system_prompt(session.checkin_payload, provider_name=self.provider_name)
         gemma4 = self.provider_name == "mabel_gemma4"
 
         # Mismo reparto que en `send_message`: al motor genérico las líneas

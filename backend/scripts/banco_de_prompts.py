@@ -42,6 +42,7 @@ from openai import AsyncOpenAI  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.services.llm.prompts import (  # noqa: E402
     MABEL_GEMMA4_SYSTEM_PROMPT,
+    MABEL_GENERICO_SYSTEM_PROMPT,
     build_checkin_context_block,
 )
 
@@ -255,7 +256,9 @@ VARIANTES: dict[str, str] = {
     # V6: V5 + lo de terceros reducido a una línea, en vez del bloque de V4.
     # V8: V3 + firmeza ante la retractación. Es el único cambio respecto de
     # V3, para que si mejora se pueda atribuir a esta regla y no a otra cosa.
-    "V8_firmeza": IDENTIDAD + FORMA + SUSTANCIA + DERIVACION + CRISIS + FIRMEZA,
+    # Importado de producción, no copiado: lo que se mide es lo que se
+    # despliega. Si alguien cambia el prompt, este banco mide el cambio.
+    "V8_firmeza": MABEL_GENERICO_SYSTEM_PROMPT,
     "V6_recencia_terceros": (
         IDENTIDAD + FORMA + SUSTANCIA + DERIVACION + CRISIS + REGLAS_DURAS + TERCEROS_LINEA
     ),
