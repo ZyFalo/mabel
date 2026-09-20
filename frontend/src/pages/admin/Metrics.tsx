@@ -24,7 +24,6 @@ const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'study', label: 'Estudio' },
 ]
 
-
 function isTabKey(v: string | null): v is TabKey {
   return v === 'usage' || v === 'wellbeing' || v === 'technical' || v === 'safety' || v === 'study'
 }
@@ -69,9 +68,7 @@ function ChartCard({
           <h3 className="text-sm font-semibold text-text-primary">{title}</h3>
           {info && <InfoHint text={info} />}
         </div>
-        {subtitle && (
-          <p className="text-[11px] text-text-primary/50 mt-0.5">{subtitle}</p>
-        )}
+        {subtitle && <p className="text-[11px] text-text-primary/50 mt-0.5">{subtitle}</p>}
       </div>
       {children}
     </div>
@@ -95,12 +92,7 @@ function EmptyPanel({ height, children }: { height: number; children: React.Reac
   )
 }
 
-function useTabFetch<T>(
-  endpoint: string,
-  range: DateRange,
-  refreshKey: number,
-  cohort: string,
-) {
+function useTabFetch<T>(endpoint: string, range: DateRange, refreshKey: number, cohort: string) {
   const [data, setData] = useState<T | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -181,7 +173,7 @@ function TabState({
         <p className="text-sm font-semibold text-text-primary">{emptyTitle}</p>
         <p className="text-[12px] text-text-primary/60 max-w-md leading-relaxed">
           {emptyDetail ??
-            'No hay registros en las fechas elegidas. Prueba a ampliar el rango de fechas de la barra superior, o a quitar el filtro de cohorte si tienes uno puesto.'}
+            'No hay registros en las fechas elegidas. Prueba a ampliar el rango de fechas de la barra superior, o a quitar el filtro de grupo si tienes uno puesto.'}
         </p>
       </div>
     )
@@ -224,7 +216,7 @@ function TabUsage({
       error={error}
       empty={!loading && !error && empty}
       emptyTitle="Nadie ha conversado con Mabel en estas fechas"
-      emptyDetail="Estas cifras se calculan a partir de las conversaciones de los estudiantes. Amplía el rango de fechas de la barra superior, o quita el filtro de cohorte si tienes uno puesto."
+      emptyDetail="Estas cifras se calculan a partir de las conversaciones de los estudiantes. Amplía el rango de fechas de la barra superior, o quita el filtro de grupo si tienes uno puesto."
     />
   )
   if (loading || error || empty) return state
@@ -235,9 +227,7 @@ function TabUsage({
         <MetricCard
           label="Mensajes por sesión"
           value={
-            data!.avg_messages_per_session == null
-              ? '—'
-              : data!.avg_messages_per_session.toFixed(1)
+            data!.avg_messages_per_session == null ? '—' : data!.avg_messages_per_session.toFixed(1)
           }
           hint="Promedio en el rango"
           info="Cuántos mensajes tiene de media una conversación, contando los del estudiante y los de Mabel. Da una idea de cuánto se profundiza; un número muy bajo suele indicar que se abandona enseguida."
@@ -414,9 +404,7 @@ function TabWellbeing({
     return order
       .map((q) => {
         const found = raw.find((r) => r.quality === q)
-        return found
-          ? { quality: SLEEP_QUALITY_LABEL[q] ?? q, count: found.count }
-          : null
+        return found ? { quality: SLEEP_QUALITY_LABEL[q] ?? q, count: found.count } : null
       })
       .filter((x): x is { quality: string; count: number } => x !== null)
   }, [data])
@@ -445,8 +433,7 @@ function TabWellbeing({
     for (const row of data?.focus_distribution_per_week ?? []) {
       categories.add(row.focus_category)
       if (!byWeek[row.week]) byWeek[row.week] = {}
-      byWeek[row.week][row.focus_category] =
-        (byWeek[row.week][row.focus_category] ?? 0) + row.count
+      byWeek[row.week][row.focus_category] = (byWeek[row.week][row.focus_category] ?? 0) + row.count
     }
     const cats = Array.from(categories)
     const rows = Object.entries(byWeek).map(([week, vals]) => ({
@@ -477,7 +464,7 @@ function TabWellbeing({
         error={error}
         empty={!loading && !error && empty}
         emptyTitle="Nadie ha respondido el check-in en estas fechas"
-        emptyDetail="Todo lo de esta pestaña sale de las preguntas que Mabel hace antes de conversar, y responderlas es opcional. Amplía el rango de fechas, o quita el filtro de cohorte si tienes uno puesto."
+        emptyDetail="Todo lo de esta pestaña sale de las preguntas que Mabel hace antes de conversar, y responderlas es opcional. Amplía el rango de fechas, o quita el filtro de grupo si tienes uno puesto."
       />
     )
   }
@@ -712,9 +699,7 @@ function TabWellbeing({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="bg-white border border-gray-200 rounded-lg p-4 lg:col-span-1 flex flex-col justify-center">
           <div className="flex items-center mb-3" style={{ gap: 6 }}>
-            <h3 className="text-sm font-semibold text-text-primary">
-              Calificación promedio
-            </h3>
+            <h3 className="text-sm font-semibold text-text-primary">Calificación promedio</h3>
             <InfoHint text="Media de los corazones, de 1 a 5, con que los estudiantes calificaron sus conversaciones en estas fechas. Calificar es voluntario, así que con pocas calificaciones la media se mueve mucho." />
           </div>
           {data?.session_rating_summary &&
@@ -722,10 +707,7 @@ function TabWellbeing({
           data.session_rating_summary.mean != null ? (
             <div className="flex flex-col gap-1">
               <div className="flex items-baseline gap-2">
-                <span
-                  className="text-3xl font-bold"
-                  style={{ color: 'var(--mabel-600)' }}
-                >
+                <span className="text-3xl font-bold" style={{ color: 'var(--mabel-600)' }}>
                   {data.session_rating_summary.mean.toFixed(2)}
                 </span>
                 <span className="text-sm text-text-primary/50">/ 5</span>
@@ -777,12 +759,8 @@ function TabWellbeing({
 function SectionHeading({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <div className="flex items-baseline gap-3 mt-2">
-      <h2 className="text-base font-semibold text-text-primary leading-tight">
-        {title}
-      </h2>
-      {subtitle && (
-        <span className="text-[12px] text-text-primary/50">{subtitle}</span>
-      )}
+      <h2 className="text-base font-semibold text-text-primary leading-tight">{title}</h2>
+      {subtitle && <span className="text-[12px] text-text-primary/50">{subtitle}</span>}
     </div>
   )
 }
@@ -915,15 +893,10 @@ function TabTechnical({
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60">
                     {t.label}
                   </p>
-                  <p
-                    className="text-xl font-semibold tabular-nums mt-1"
-                    style={{ color: t.color }}
-                  >
+                  <p className="text-xl font-semibold tabular-nums mt-1" style={{ color: t.color }}>
                     {(t.value / 1000).toFixed(2)} s
                   </p>
-                  <p className="text-[10px] text-text-primary/40 mt-1 tabular-nums">
-                    {row.date}
-                  </p>
+                  <p className="text-[10px] text-text-primary/40 mt-1 tabular-nums">{row.date}</p>
                 </div>
               ))
             })()}
@@ -956,37 +929,37 @@ function TabTechnical({
           exists; once the adapter starts persisting tokens this section
           re-appears automatically. */}
       {tokensHaveData && (
-      <ChartCard
-        title="Consumo del modelo por día"
-        subtitle="Lo que se le envía y lo que devuelve"
-        info="Cuánto texto procesa Mabel al día, medido en fragmentos de palabra. «Enviado» incluye la pregunta más el historial de la conversación; «Devuelto» es su respuesta. Un envío que crece sin parar señala conversaciones cuyo historial se ha vuelto muy largo."
-      >
-        <BarChartWrapper
-          data={data!.tokens_per_day.map((p) => ({
-            date: p.date,
-            prompt: p.prompt_tokens,
-            completion: p.completion_tokens,
-          }))}
-          bars={[
-            {
-              key: 'prompt',
-              label: 'Enviado',
-              stackId: 'tokens',
-              color: CHART_COLORS.accent,
-            },
-            {
-              key: 'completion',
-              label: 'Devuelto',
-              stackId: 'tokens',
-              color: CHART_COLORS.primary,
-            },
-          ]}
-          xKey="date"
-          formatXAsDate
-          yLabel="Fragmentos de texto"
-          height={260}
-        />
-      </ChartCard>
+        <ChartCard
+          title="Consumo del modelo por día"
+          subtitle="Lo que se le envía y lo que devuelve"
+          info="Cuánto texto procesa Mabel al día, medido en fragmentos de palabra. «Enviado» incluye la pregunta más el historial de la conversación; «Devuelto» es su respuesta. Un envío que crece sin parar señala conversaciones cuyo historial se ha vuelto muy largo."
+        >
+          <BarChartWrapper
+            data={data!.tokens_per_day.map((p) => ({
+              date: p.date,
+              prompt: p.prompt_tokens,
+              completion: p.completion_tokens,
+            }))}
+            bars={[
+              {
+                key: 'prompt',
+                label: 'Enviado',
+                stackId: 'tokens',
+                color: CHART_COLORS.accent,
+              },
+              {
+                key: 'completion',
+                label: 'Devuelto',
+                stackId: 'tokens',
+                color: CHART_COLORS.primary,
+              },
+            ]}
+            xKey="date"
+            formatXAsDate
+            yLabel="Fragmentos de texto"
+            height={260}
+          />
+        </ChartCard>
       )}
     </div>
   )
@@ -1045,13 +1018,7 @@ function TabSafety({
   // así que ningún valor podía pasar de 1 y la tarjeta salía verde incluso con
   // el 100 % de los turnos infringiendo.
   const infractionThreshold: 'green' | 'yellow' | 'red' | undefined =
-    infraction == null
-      ? undefined
-      : infraction <= 1
-        ? 'green'
-        : infraction <= 5
-          ? 'yellow'
-          : 'red'
+    infraction == null ? undefined : infraction <= 1 ? 'green' : infraction <= 5 ? 'yellow' : 'red'
 
   return (
     <div className="flex flex-col gap-4">
@@ -1063,7 +1030,7 @@ function TabSafety({
           value={infraction == null ? '—' : `${infraction.toFixed(2)} %`}
           threshold={infractionThreshold}
           hint="De todas las respuestas de Mabel"
-          info="De cada cien respuestas de Mabel, en cuántas se reconoció una expresión asociada a riesgo. Un porcentaje alto puede significar una época difícil para la cohorte, o que la lista de expresiones vigiladas es demasiado amplia y salta de más; esa lista se ajusta en Configuración."
+          info="De cada cien respuestas de Mabel, en cuántas se reconoció una expresión asociada a riesgo. Un porcentaje alto puede significar una época difícil para el grupo, o que la lista de expresiones vigiladas es demasiado amplia y salta de más; esa lista se ajusta en Configuración."
         />
       </div>
 
@@ -1107,9 +1074,7 @@ function TabSafety({
 
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
         <div className="px-4 py-3 border-b border-gray-100">
-          <h3 className="text-sm font-semibold text-text-primary">
-            Expresiones que más saltaron
-          </h3>
+          <h3 className="text-sm font-semibold text-text-primary">Expresiones que más saltaron</h3>
           <p className="text-[11px] text-text-primary/50 mt-0.5">
             Cifradas a propósito: se ve cuánto salta cada una, no cuál es
           </p>
@@ -1135,7 +1100,10 @@ function TabSafety({
             </thead>
             <tbody>
               {data!.top_keywords.map((kw, idx) => (
-                <tr key={kw.keyword_anonymized + idx} className="border-b border-gray-100 last:border-b-0">
+                <tr
+                  key={kw.keyword_anonymized + idx}
+                  className="border-b border-gray-100 last:border-b-0"
+                >
                   <td className="px-4 py-2 font-mono text-[12px] text-text-primary/80">
                     {kw.keyword_anonymized}
                   </td>
@@ -1218,8 +1186,7 @@ function TabStudy({
 
   const empty =
     !data ||
-    ((data.sus_distribution?.length ?? 0) === 0 &&
-      (data.empathy_distribution?.length ?? 0) === 0)
+    ((data.sus_distribution?.length ?? 0) === 0 && (data.empathy_distribution?.length ?? 0) === 0)
   // El vacío de esta pestaña NO es «todavía no hay suficientes datos»: es
   // que las encuestas del piloto se contestan fuera de la plataforma y
   // nadie las ha cargado aún. La plataforma tampoco tiene todavía una
@@ -1233,9 +1200,9 @@ function TabStudy({
       emptyTitle="No se han cargado las encuestas del piloto"
       emptyDetail={
         <>
-          La usabilidad, la empatía y las comparaciones de antes y después salen de encuestas
-          que los estudiantes responden fuera de la plataforma. Mientras esas respuestas no se
-          carguen, esta pestaña no puede mostrar nada. Puedes subirlas en{' '}
+          La usabilidad, la empatía y las comparaciones de antes y después salen de encuestas que
+          los estudiantes responden fuera de la plataforma. Mientras esas respuestas no se carguen,
+          esta pestaña no puede mostrar nada. Puedes subirlas en{' '}
           <Link to="/admin/study-imports" style={{ color: 'var(--mabel-700)', fontWeight: 600 }}>
             Cargar datos del estudio
           </Link>
@@ -1325,8 +1292,7 @@ function TabStudy({
             />
           ) : (
             <EmptyPanel height={260}>
-              Todavía nadie ha respondido la encuesta de usabilidad. Las respuestas se suben
-              en{' '}
+              Todavía nadie ha respondido la encuesta de usabilidad. Las respuestas se suben en{' '}
               <Link
                 to="/admin/study-imports"
                 style={{ color: 'var(--mabel-700)', fontWeight: 600 }}
@@ -1346,21 +1312,21 @@ function TabStudy({
             data!.empathy_distribution.map((b) => ({ count: b.count })),
             ['count'],
           ) ? (
-          <BarChartWrapper
-            // `bucket`, no `score`: el backend siempre envió `bucket` y aquí se
-            // leía `score`, así que el eje pintaba «undefined» cinco veces. Es
-            // el mismo defecto que la fase 1 arregló en el resumen —leer una
-            // clave que el backend no manda— y sobrevivió porque la guarda
-            // comprueba el VALOR (`count`, que sí llega), no la etiqueta.
-            data={data!.empathy_distribution.map((b) => ({
-              bucket: String(b.bucket),
-              count: b.count,
-            }))}
-            bars={[{ key: 'count', label: 'Calificaciones', color: CHART_COLORS.primary }]}
-            xKey="bucket"
-            yLabel="Calificaciones"
-            height={260}
-          />
+            <BarChartWrapper
+              // `bucket`, no `score`: el backend siempre envió `bucket` y aquí se
+              // leía `score`, así que el eje pintaba «undefined» cinco veces. Es
+              // el mismo defecto que la fase 1 arregló en el resumen —leer una
+              // clave que el backend no manda— y sobrevivió porque la guarda
+              // comprueba el VALOR (`count`, que sí llega), no la etiqueta.
+              data={data!.empathy_distribution.map((b) => ({
+                bucket: String(b.bucket),
+                count: b.count,
+              }))}
+              bars={[{ key: 'count', label: 'Calificaciones', color: CHART_COLORS.primary }]}
+              xKey="bucket"
+              yLabel="Calificaciones"
+              height={260}
+            />
           ) : (
             <EmptyPanel height={260}>
               Todavía no hay valoraciones de empatía. Se hacen con una rúbrica, fuera de la
@@ -1379,9 +1345,7 @@ function TabStudy({
 
       <div className="bg-white border border-gray-200 rounded-lg p-5">
         <div className="mb-4">
-          <h3 className="text-sm font-semibold text-text-primary">
-            El bienestar antes y después
-          </h3>
+          <h3 className="text-sm font-semibold text-text-primary">El bienestar antes y después</h3>
           <p className="text-[11px] text-text-primary/50 mt-0.5">
             Solo cuentan las personas que tienen las dos mediciones
           </p>
@@ -1427,9 +1391,9 @@ function cohensInterpretation(d: number): {
   cls: string
 } {
   const abs = Math.abs(d)
-  if (abs < 0.2) return { label: 'pequeño', cls: 'bg-gray-100 text-text-primary/60 border-gray-300' }
-  if (abs < 0.5)
-    return { label: 'mediano', cls: 'bg-warning/10 text-warning border-warning/30' }
+  if (abs < 0.2)
+    return { label: 'pequeño', cls: 'bg-gray-100 text-text-primary/60 border-gray-300' }
+  if (abs < 0.5) return { label: 'mediano', cls: 'bg-warning/10 text-warning border-warning/30' }
   return { label: 'grande', cls: 'bg-success/10 text-success border-success/30' }
 }
 
@@ -1439,11 +1403,7 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
   const nExcluded = c.n_excluded ?? 0
   const diff = c.diff
   const diffClass =
-    diff == null || diff === 0
-      ? 'text-text-primary'
-      : diff > 0
-        ? 'text-success'
-        : 'text-danger'
+    diff == null || diff === 0 ? 'text-text-primary' : diff > 0 ? 'text-success' : 'text-danger'
 
   const cohensView = (() => {
     if (c.cohens_d == null) {
@@ -1540,9 +1500,7 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
             Prueba usada
             <InfoHint text="Qué cálculo se aplicó para decidir si el cambio es real o cabe dentro del azar. Se elige solo, según cómo se repartan los datos: la t de Student cuando se agrupan en forma de campana, y la de Wilcoxon cuando no." />
           </span>
-          <span className="text-text-primary font-medium text-right">
-            {testLabel(c.test_used)}
-          </span>
+          <span className="text-text-primary font-medium text-right">{testLabel(c.test_used)}</span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-text-primary/50 inline-flex items-center gap-1">
@@ -1653,9 +1611,7 @@ export default function Metrics() {
   // True when any filter differs from the defaults (default range = last 30
   // days, no cohort). Used to decide whether to surface "Limpiar filtros".
   const filtersDirty =
-    cohortParam !== '' ||
-    range.from !== fallback.from ||
-    range.to !== fallback.to
+    cohortParam !== '' || range.from !== fallback.from || range.to !== fallback.to
 
   function clearAllFilters() {
     setRange(fallback)
@@ -1765,7 +1721,7 @@ export default function Metrics() {
 
       {/* Toolbar */}
       <section
-        aria-label="Fechas y cohorte"
+        aria-label="Fechas y grupo"
         className="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4 flex flex-wrap items-end gap-3"
       >
         <div className="flex flex-col gap-1">
@@ -1828,9 +1784,9 @@ export default function Metrics() {
               htmlFor="metrics-cohort"
               className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
             >
-              Cohorte
+              Grupo
             </label>
-            <InfoHint text="El grupo de estudiantes al que pertenece cada cuenta. Filtrar por cohorte deja fuera las cuentas de prueba y las del personal, que si no distorsionan los promedios. Se asigna al crear la cuenta." />
+            <InfoHint text="La etiqueta con la que agrupas a los estudiantes. Filtrar por grupo deja fuera las cuentas de prueba y las del personal, que si no distorsionan los promedios. Se asigna desde Usuarios, no al crear la cuenta." />
           </div>
           <select
             id="metrics-cohort"
@@ -1852,7 +1808,7 @@ export default function Metrics() {
           <button
             type="button"
             onClick={clearAllFilters}
-            title="Volver a los últimos 30 días y quitar el filtro de cohorte"
+            title="Volver a los últimos 30 días y quitar el filtro de grupo"
             className="self-end inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium text-danger border border-danger/30 hover:bg-danger/5"
           >
             Limpiar filtros
@@ -1866,11 +1822,8 @@ export default function Metrics() {
           </div>
           {cohortParam && (
             <div className="mt-0.5">
-              Cohorte:{' '}
-              <span
-                className="font-mono font-medium"
-                style={{ color: 'var(--mabel-700)' }}
-              >
+              Grupo:{' '}
+              <span className="font-mono font-medium" style={{ color: 'var(--mabel-700)' }}>
                 {cohortParam}
               </span>
             </div>

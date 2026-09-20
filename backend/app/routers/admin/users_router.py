@@ -494,7 +494,7 @@ async def set_user_cohort(
         if str(e) == "CANNOT_SET_COHORT_ON_STAFF":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="No se puede asignar cohorte a una cuenta de personal",
+                detail="No se puede asignar un grupo a una cuenta de personal",
             )
         raise
 

@@ -571,7 +571,7 @@ function StudentIdentityBlock({
           {name}
         </span>
         <span style={{ fontSize: 12, color: 'var(--ink-600)' }}>
-          {cohort ? `Cohorte ${cohort}` : 'Sin cohorte asignada'}
+          {cohort ? `Grupo ${cohort}` : 'Sin grupo asignado'}
         </span>
       </div>
 

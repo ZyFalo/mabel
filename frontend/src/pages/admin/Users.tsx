@@ -4,9 +4,7 @@ import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
-import BulkActionModal, {
-  type BulkActionUser,
-} from '../../components/admin/BulkActionModal'
+import BulkActionModal, { type BulkActionUser } from '../../components/admin/BulkActionModal'
 import UserDetailDrawer from '../../components/admin/UserDetailDrawer'
 import { formatRole, isStaffRole } from '../../constants/roles'
 import { CONSENT_STATUS_LABEL, formatConsentStatus } from '../../components/admin/consentLabels'
@@ -55,10 +53,26 @@ const DEFAULT_FILTERS: FiltersState = {
 }
 
 const CONSENT_CHIP_STYLES: Record<string, React.CSSProperties> = {
-  ok: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
-  no_consent: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
-  revoked: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
-  new_version_required: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
+  ok: {
+    background: 'var(--success-50)',
+    color: 'var(--success-700)',
+    borderColor: 'var(--success-200)',
+  },
+  no_consent: {
+    background: 'var(--ink-100)',
+    color: 'var(--ink-600)',
+    borderColor: 'var(--ink-200)',
+  },
+  revoked: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
+  new_version_required: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
 }
 
 /**
@@ -274,8 +288,7 @@ export default function Users() {
   // Action picker (disable/enable/delete) for the bulk bar.
   const [actionMenuOpen, setActionMenuOpen] = useState(false)
   // Open BulkActionModal in one of the three lifecycle modes when not null.
-  const [bulkActionMode, setBulkActionMode] =
-    useState<'disable' | 'enable' | 'delete' | null>(null)
+  const [bulkActionMode, setBulkActionMode] = useState<'disable' | 'enable' | 'delete' | null>(null)
 
   // Cohortes distintas para el filtro. Misma fuente que la página de
   // Métricas. Se vuelve a pedir cuando el panel lateral asigna una cohorte
@@ -354,10 +367,8 @@ export default function Users() {
   )
 
   const allSelectedInPage =
-    selectableRows.length > 0 &&
-    selectableRows.every((u) => selectedIds.has(u.id))
-  const someSelectedInPage =
-    !allSelectedInPage && selectableRows.some((u) => selectedIds.has(u.id))
+    selectableRows.length > 0 && selectableRows.every((u) => selectedIds.has(u.id))
+  const someSelectedInPage = !allSelectedInPage && selectableRows.some((u) => selectedIds.has(u.id))
 
   function toggleRow(id: string) {
     setSelectedIds((prev) => {
@@ -408,7 +419,7 @@ export default function Users() {
       if (r.updated > 0)
         summary.push(plural(r.updated, 'cuenta actualizada', 'cuentas actualizadas'))
       if (r.unchanged > 0)
-        summary.push(plural(r.unchanged, 'ya tenía esa cohorte', 'ya tenían esa cohorte'))
+        summary.push(plural(r.unchanged, 'ya tenía ese grupo', 'ya tenían ese grupo'))
       // `skipped_admin` es el nombre del campo en el backend, pero desde
       // que existe el revisor clínico ahí caben las dos clases de cuenta
       // de personal: el resumen habla de «personal» para no afirmar que
@@ -425,14 +436,14 @@ export default function Users() {
         summary.push(plural(r.not_found.length, 'cuenta ya no existe', 'cuentas ya no existen'))
       addToast({
         type: 'success',
-        message: `Cohorte «${cohortLabel}»: ${summary.join(' · ') || 'no cambió nada'}.`,
+        message: `Grupo «${cohortLabel}»: ${summary.join(' · ') || 'no cambió nada'}.`,
       })
       clearSelection()
       fetchUsers()
     } catch (err: unknown) {
       addToast({
         type: 'error',
-        message: formatApiError(err, 'No se pudo asignar la cohorte.'),
+        message: formatApiError(err, 'No se pudo asignar el grupo.'),
       })
     } finally {
       setBulkSubmitting(false)
@@ -499,7 +510,7 @@ export default function Users() {
   function promptNewCohortAndApply() {
     setCohortMenuOpen(false)
     const raw = window.prompt(
-      'Nombre de la nueva cohorte (ej. piloto-fase2, control). Usa minúsculas y guiones.',
+      'Nombre del nuevo grupo (ej. piloto-fase2, control). Usa minúsculas y guiones.',
       '',
     )
     if (raw === null) return
@@ -514,7 +525,7 @@ export default function Users() {
     if (cohort.length > 64) {
       addToast({
         type: 'error',
-        message: 'El nombre de la cohorte no puede pasar de 64 caracteres.',
+        message: 'El nombre del grupo no puede pasar de 64 caracteres.',
       })
       return
     }
@@ -609,7 +620,7 @@ export default function Users() {
       },
       {
         key: 'cohort',
-        header: 'Cohorte',
+        header: 'Grupo',
         sortable: true,
         sortValue: (row) => row.cohort ?? '',
         accessor: (row) =>
@@ -889,7 +900,7 @@ export default function Users() {
             htmlFor="filter-cohort"
             className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
           >
-            Cohorte
+            Grupo
           </label>
           <select
             id="filter-cohort"
@@ -978,8 +989,8 @@ export default function Users() {
       )}
 
       {/* Bulk action bar — sticky above the table when any row is selected.
-          Surfaces "N seleccionados" + an "Asignar cohorte ▾" dropdown with
-          existing cohorts plus "Nueva cohorte…" and "Quitar cohorte". Other
+          Surfaces "N seleccionados" + an "Asignar grupo ▾" dropdown with
+          existing cohorts plus "Nuevo grupo…" and "Quitar grupo". Other
           bulk actions (disable/enable/delete) will plug into this same bar
           in the next task — keeping the bar in place now avoids a layout
           shift when those actions land. */}
@@ -1003,10 +1014,7 @@ export default function Users() {
           }}
         >
           <div className="flex flex-col" style={{ gap: 2 }}>
-            <span
-              className="font-semibold text-text-primary"
-              style={{ fontSize: 13 }}
-            >
+            <span className="font-semibold text-text-primary" style={{ fontSize: 13 }}>
               {selectedIds.size} seleccionado{selectedIds.size === 1 ? '' : 's'}
             </span>
             <span
@@ -1021,7 +1029,7 @@ export default function Users() {
             </span>
           </div>
 
-          {/* Cohorte dropdown */}
+          {/* Desplegable de grupo (columna `cohort`) */}
           <div style={{ position: 'relative' }}>
             <button
               type="button"
@@ -1031,8 +1039,10 @@ export default function Users() {
               aria-expanded={cohortMenuOpen}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50 disabled:opacity-60"
             >
-              {bulkSubmitting ? 'Aplicando…' : 'Asignar cohorte'}
-              <span aria-hidden style={{ fontSize: 10, marginLeft: 2 }}>▾</span>
+              {bulkSubmitting ? 'Aplicando…' : 'Asignar grupo'}
+              <span aria-hidden style={{ fontSize: 10, marginLeft: 2 }}>
+                ▾
+              </span>
             </button>
             {cohortMenuOpen && (
               <div
@@ -1061,7 +1071,7 @@ export default function Users() {
                       fontStyle: 'italic',
                     }}
                   >
-                    Aún no hay cohortes creadas.
+                    Aún no hay grupos creados.
                   </div>
                 )}
                 {cohortOptions.map((c) => (
@@ -1083,12 +1093,10 @@ export default function Users() {
                       fontFamily: 'var(--font-mono, monospace)',
                     }}
                     onMouseEnter={(e) =>
-                      ((e.currentTarget as HTMLElement).style.background =
-                        'var(--ink-50)')
+                      ((e.currentTarget as HTMLElement).style.background = 'var(--ink-50)')
                     }
                     onMouseLeave={(e) =>
-                      ((e.currentTarget as HTMLElement).style.background =
-                        'transparent')
+                      ((e.currentTarget as HTMLElement).style.background = 'transparent')
                     }
                   >
                     {c}
@@ -1117,20 +1125,18 @@ export default function Users() {
                     fontWeight: 600,
                   }}
                   onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      'var(--mabel-50)')
+                    ((e.currentTarget as HTMLElement).style.background = 'var(--mabel-50)')
                   }
                   onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      'transparent')
+                    ((e.currentTarget as HTMLElement).style.background = 'transparent')
                   }
                 >
-                  + Nueva cohorte…
+                  + Nuevo grupo…
                 </button>
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => applyBulkCohort(null, 'sin cohorte')}
+                  onClick={() => applyBulkCohort(null, 'sin grupo')}
                   style={{
                     display: 'block',
                     width: '100%',
@@ -1143,15 +1149,13 @@ export default function Users() {
                     color: 'var(--danger-700)',
                   }}
                   onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      'var(--danger-50)')
+                    ((e.currentTarget as HTMLElement).style.background = 'var(--danger-50)')
                   }
                   onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      'transparent')
+                    ((e.currentTarget as HTMLElement).style.background = 'transparent')
                   }
                 >
-                  Quitar cohorte
+                  Quitar grupo
                 </button>
               </div>
             )}
@@ -1168,7 +1172,9 @@ export default function Users() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50 disabled:opacity-60"
             >
               Acciones
-              <span aria-hidden style={{ fontSize: 10, marginLeft: 2 }}>▾</span>
+              <span aria-hidden style={{ fontSize: 10, marginLeft: 2 }}>
+                ▾
+              </span>
             </button>
             {actionMenuOpen && (
               <div
@@ -1208,12 +1214,10 @@ export default function Users() {
                     fontWeight: 500,
                   }}
                   onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      'var(--danger-50)')
+                    ((e.currentTarget as HTMLElement).style.background = 'var(--danger-50)')
                   }
                   onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      'transparent')
+                    ((e.currentTarget as HTMLElement).style.background = 'transparent')
                   }
                 >
                   Deshabilitar seleccionados…
@@ -1238,12 +1242,10 @@ export default function Users() {
                     fontWeight: 500,
                   }}
                   onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      'var(--success-50)')
+                    ((e.currentTarget as HTMLElement).style.background = 'var(--success-50)')
                   }
                   onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      'transparent')
+                    ((e.currentTarget as HTMLElement).style.background = 'transparent')
                   }
                 >
                   Reactivar seleccionados
@@ -1274,12 +1276,10 @@ export default function Users() {
                     fontWeight: 600,
                   }}
                   onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      'var(--danger-50)')
+                    ((e.currentTarget as HTMLElement).style.background = 'var(--danger-50)')
                   }
                   onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background =
-                      'transparent')
+                    ((e.currentTarget as HTMLElement).style.background = 'transparent')
                   }
                 >
                   Eliminar permanentemente…
@@ -1362,7 +1362,6 @@ export default function Users() {
           fetchCohorts()
         }}
       />
-
 
       {/* Bulk lifecycle action modal */}
       {bulkActionMode && (

@@ -338,7 +338,7 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
                     </span>
                   )}
                 </div>
-                <Row label="Cohorte" value={detail.cohort?.trim() || 'Sin cohorte asignada'} />
+                <Row label="Grupo" value={detail.cohort?.trim() || 'Sin grupo asignado'} />
               </Section>
 
               <Section title="Estado de la cuenta">

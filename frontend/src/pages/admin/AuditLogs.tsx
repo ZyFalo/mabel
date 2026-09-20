@@ -108,7 +108,7 @@ const ACTION_LABELS: Record<string, string> = {
   view_user: 'Ver usuario',
   disable_user: 'Deshabilitar usuario',
   enable_user: 'Reactivar usuario',
-  update_cohort: 'Asignar cohorte',
+  update_cohort: 'Asignar grupo',
   change_config: 'Cambio de config',
   update_system_config: 'Actualizar config',
   review_report: 'Revisar reporte',
@@ -148,52 +148,167 @@ const ACTION_LABELS: Record<string, string> = {
 const ACTION_CHIP_STYLES: Record<string, React.CSSProperties> = {
   // Admin
   login: { background: 'var(--ink-100)', color: 'var(--ink-700)', borderColor: 'var(--ink-200)' },
-  view_user: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37,99,235,0.25)' },
-  disable_user: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
-  enable_user: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
-  update_cohort: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37,99,235,0.25)' },
-  change_config: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  update_system_config: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  review_report: { background: 'var(--mabel-50)', color: 'var(--mabel-700)', borderColor: 'var(--mabel-200)' },
-  review_safety_event: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
-  export_data: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
+  view_user: {
+    background: 'var(--info-50)',
+    color: 'var(--info-600)',
+    borderColor: 'rgba(37,99,235,0.25)',
+  },
+  disable_user: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
+  enable_user: {
+    background: 'var(--success-50)',
+    color: 'var(--success-700)',
+    borderColor: 'var(--success-200)',
+  },
+  update_cohort: {
+    background: 'var(--info-50)',
+    color: 'var(--info-600)',
+    borderColor: 'rgba(37,99,235,0.25)',
+  },
+  change_config: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  update_system_config: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  review_report: {
+    background: 'var(--mabel-50)',
+    color: 'var(--mabel-700)',
+    borderColor: 'var(--mabel-200)',
+  },
+  review_safety_event: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
+  export_data: {
+    background: 'var(--success-50)',
+    color: 'var(--success-700)',
+    borderColor: 'var(--success-200)',
+  },
   // Student
-  user_register: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
-  user_login: { background: 'var(--ink-100)', color: 'var(--ink-700)', borderColor: 'var(--ink-200)' },
-  user_delete: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
-  consent_granted: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
-  consent_revoked: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  password_reset_requested: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37,99,235,0.25)' },
-  password_reset_completed: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37,99,235,0.25)' },
+  user_register: {
+    background: 'var(--success-50)',
+    color: 'var(--success-700)',
+    borderColor: 'var(--success-200)',
+  },
+  user_login: {
+    background: 'var(--ink-100)',
+    color: 'var(--ink-700)',
+    borderColor: 'var(--ink-200)',
+  },
+  user_delete: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
+  consent_granted: {
+    background: 'var(--success-50)',
+    color: 'var(--success-700)',
+    borderColor: 'var(--success-200)',
+  },
+  consent_revoked: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  password_reset_requested: {
+    background: 'var(--info-50)',
+    color: 'var(--info-600)',
+    borderColor: 'rgba(37,99,235,0.25)',
+  },
+  password_reset_completed: {
+    background: 'var(--info-50)',
+    color: 'var(--info-600)',
+    borderColor: 'rgba(37,99,235,0.25)',
+  },
   // Student — control de datos (mig 012). Color warning para los
   // "ocultar/desactivar" y danger para los "eliminar".
-  history_toggle_off: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  history_toggle_on: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
-  session_hidden: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  session_deleted_hard: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
-  user_messages_hard_delete: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
+  history_toggle_off: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  history_toggle_on: {
+    background: 'var(--success-50)',
+    color: 'var(--success-700)',
+    borderColor: 'var(--success-200)',
+  },
+  session_hidden: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  session_deleted_hard: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
+  user_messages_hard_delete: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
   // Rol clínico (mig 014). `view_student_identity` es el único chip
   // relleno de toda la tabla: es un acceso a datos de salud mental
   // identificados y tiene que saltar a la vista al recorrer la bitácora,
   // no confundirse con el resto de pasteles. Conceder el rol abre ese
   // acceso (warn, hecho a vigilar); retirarlo lo cierra y vuelve a la
   // línea base (neutro).
-  view_student_identity: { background: 'var(--danger-600)', color: 'var(--ink-50)', borderColor: 'var(--danger-700)' },
-  grant_clinical_reviewer: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  revoke_clinical_reviewer: { background: 'var(--ink-100)', color: 'var(--ink-700)', borderColor: 'var(--ink-200)' },
-  study_import: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37,99,235,0.25)' },
+  view_student_identity: {
+    background: 'var(--danger-600)',
+    color: 'var(--ink-50)',
+    borderColor: 'var(--danger-700)',
+  },
+  grant_clinical_reviewer: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  revoke_clinical_reviewer: {
+    background: 'var(--ink-100)',
+    color: 'var(--ink-700)',
+    borderColor: 'var(--ink-200)',
+  },
+  study_import: {
+    background: 'var(--info-50)',
+    color: 'var(--info-600)',
+    borderColor: 'rgba(37,99,235,0.25)',
+  },
   // System
-  user_login_failed: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
+  user_login_failed: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
 }
 
-
 const ROLE_CHIP_STYLES: Record<string, React.CSSProperties> = {
-  admin: { background: 'var(--mabel-50)', color: 'var(--mabel-700)', borderColor: 'var(--mabel-200)' },
-  student: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37,99,235,0.25)' },
+  admin: {
+    background: 'var(--mabel-50)',
+    color: 'var(--mabel-700)',
+    borderColor: 'var(--mabel-200)',
+  },
+  student: {
+    background: 'var(--info-50)',
+    color: 'var(--info-600)',
+    borderColor: 'rgba(37,99,235,0.25)',
+  },
   // Ámbar: el cuarto color libre del sistema, y el que no se confunde con
   // el rojo del admin ni con el azul del estudiante a la hora de barrer la
   // columna de rol buscando quién es personal clínico.
-  clinical_reviewer: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
+  clinical_reviewer: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
   system: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
 }
 
@@ -355,8 +470,8 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
       </div>
 
       <p className="text-[11px] text-text-primary/40 italic border-t border-gray-200 pt-2">
-        Los registros de auditoría son append-only. No es posible editar ni eliminar entradas. La
-        FK <code>actor_id ON DELETE SET NULL</code> preserva el log incluso si el usuario fue
+        Los registros de auditoría son append-only. No es posible editar ni eliminar entradas. La FK{' '}
+        <code>actor_id ON DELETE SET NULL</code> preserva el log incluso si el usuario fue
         eliminado.
       </p>
     </div>
@@ -490,9 +605,7 @@ export default function AuditLogs() {
         key: 'detail',
         header: 'Detalle',
         accessor: (row) => (
-          <span className="text-[12px] text-text-primary/70 font-mono">
-            {truncateDetails(row)}
-          </span>
+          <span className="text-[12px] text-text-primary/70 font-mono">{truncateDetails(row)}</span>
         ),
       },
       {
@@ -579,8 +692,8 @@ export default function AuditLogs() {
               marginBottom: 0,
             }}
           >
-            Quién hizo qué y cuándo. Solo se añade: nada de lo registrado aquí se puede
-            modificar ni borrar.
+            Quién hizo qué y cuándo. Solo se añade: nada de lo registrado aquí se puede modificar ni
+            borrar.
           </p>
         </div>
         <ExportCsvButton
@@ -659,13 +772,9 @@ export default function AuditLogs() {
               <option value="enable_user">{ACTION_LABELS.enable_user}</option>
               <option value="update_cohort">{ACTION_LABELS.update_cohort}</option>
               <option value="change_config">{ACTION_LABELS.change_config}</option>
-              <option value="update_system_config">
-                {ACTION_LABELS.update_system_config}
-              </option>
+              <option value="update_system_config">{ACTION_LABELS.update_system_config}</option>
               <option value="review_report">{ACTION_LABELS.review_report}</option>
-              <option value="review_safety_event">
-                {ACTION_LABELS.review_safety_event}
-              </option>
+              <option value="review_safety_event">{ACTION_LABELS.review_safety_event}</option>
               <option value="export_data">{ACTION_LABELS.export_data}</option>
             </optgroup>
             <optgroup label="Estudiante">
@@ -691,9 +800,7 @@ export default function AuditLogs() {
               </option>
             </optgroup>
             <optgroup label="Revisión clínica">
-              <option value="view_student_identity">
-                {ACTION_LABELS.view_student_identity}
-              </option>
+              <option value="view_student_identity">{ACTION_LABELS.view_student_identity}</option>
               <option value="grant_clinical_reviewer">
                 {ACTION_LABELS.grant_clinical_reviewer}
               </option>
