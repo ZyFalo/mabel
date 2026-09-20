@@ -17,6 +17,20 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // 20 s, contra los 5 s por defecto. Lo que fallaba el 2026-09-19 no
+    // era ninguna afirmación: era el reloj. Las nueve pruebas de
+    // accesibilidad tardan de 1,6 a 2,7 s cada una en condiciones
+    // normales —axe recorre el árbol entero de la pantalla— y la suite
+    // levanta dieciséis entornos jsdom en paralelo, así que ES SU PROPIA
+    // FUENTE DE CARGA: medido, el entorno pasa de 1,8 s con una prueba
+    // suelta a 106 s con la suite completa. Con el límite en 5 s, todas
+    // estaban a un factor de dos de caer en cuanto la máquina se cargara.
+    //
+    // Subirlo no tapa nada: estas pruebas afirman accesibilidad, no
+    // velocidad, y un fallo por tiempo no dice nada sobre accesibilidad.
+    // Lo único que hacía era gastar confianza en la suite. Si alguna vez
+    // una prueba tarda de verdad 20 s, eso sí merecerá mirarse.
+    testTimeout: 20000,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     // `css: true` hace que Vite procese los `import './x.css'` en lugar
