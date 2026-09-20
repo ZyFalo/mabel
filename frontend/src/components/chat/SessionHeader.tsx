@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { useOutletContext } from 'react-router-dom'
-import { MessageCircle, Mic, MoreVertical } from 'lucide-react'
+import { Check, MessageCircle, Mic, MoreVertical, Pencil, X } from 'lucide-react'
 import UmbAvatar from '../ui/UmbAvatar'
 import SosButton from '../ui/SosButton'
 import CheckinContextPopover from './CheckinContextPopover'
@@ -28,6 +28,11 @@ interface SessionHeaderProps {
   checkin: ComponentProps<typeof CheckinContextPopover>
   /** Abre la confirmación de «Finalizar sesión»; el modal lo pone la pantalla. */
   onFinalizar: () => void
+  /**
+   * Guarda el nombre nuevo de la conversación. Si no se pasa, el título
+   * no se puede editar — es lo que ocurre mientras no hay sesión cargada.
+   */
+  onRenombrar?: (titulo: string) => Promise<void>
 }
 
 /**
@@ -55,8 +60,46 @@ export default function SessionHeader({
   onCambiarModo,
   checkin,
   onFinalizar,
+  onRenombrar,
 }: SessionHeaderProps) {
   const { openCrisis } = useOutletContext<StudentOutletContext>()
+  // Renombrado en línea. `borrador` es null cuando no se está editando:
+  // así se distingue «no estoy editando» de «estoy editando y lo dejé
+  // vacío», que con una cadena sola serían el mismo estado.
+  const [borrador, setBorrador] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+  const campoRef = useRef<HTMLInputElement | null>(null)
+
+  // Se selecciona el texto AL ABRIR la edición, no cada vez que cambia el
+  // borrador. Con `[borrador]` como dependencia, cada tecla volvía a
+  // seleccionarlo todo y la letra siguiente lo reemplazaba: solo
+  // sobrevivía la última, así que escribir un nombre era imposible. Lo
+  // cazó su propia prueba, que esperaba «Parciales» y recibió «s».
+  //
+  // Por eso la dependencia es si HAY edición abierta, no su contenido.
+  const editando = borrador !== null
+  useEffect(() => {
+    if (editando) campoRef.current?.select()
+  }, [editando])
+
+  async function guardarNombre() {
+    if (borrador === null || !onRenombrar) return
+    const limpio = borrador.trim()
+    // Sin cambios o vacío: se sale sin llamar al servidor. Un nombre
+    // vacío lo rechaza el backend, pero el estudiante no tiene por qué
+    // enterarse por un error de algo que aquí se resuelve cerrando.
+    if (!limpio || limpio === titulo) {
+      setBorrador(null)
+      return
+    }
+    setGuardando(true)
+    try {
+      await onRenombrar(limpio)
+      setBorrador(null)
+    } finally {
+      setGuardando(false)
+    }
+  }
   const [menuAbierto, setMenuAbierto] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const botonMenuRef = useRef<HTMLButtonElement>(null)
@@ -113,7 +156,10 @@ export default function SessionHeader({
         zIndex: 20,
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+      <div
+        className="session-header-titulo"
+        style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}
+      >
         {/* En móvil el estado viaja sobre la esquina del escudo, como el
             indicador de «en línea» de un avatar: al lado del título, el
             botón sumaba 34 px a una cabecera a la que ya le faltaban, y a
@@ -127,24 +173,104 @@ export default function SessionHeader({
             </span>
           )}
         </span>
-        <h1
-          className="font-display"
-          style={{
-            margin: 0,
-            fontSize: 'var(--text-lg)',
-            fontWeight: 600,
-            color: 'var(--ink-900)',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            // En su propia fila, el título tiene todo el ancho.
-            maxWidth: compacto ? '100%' : 360,
-            minWidth: 0,
-          }}
-          title={titulo}
-        >
-          {titulo}
-        </h1>
+        {borrador !== null ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void guardarNombre()
+            }}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}
+          >
+            <input
+              ref={campoRef}
+              value={borrador}
+              onChange={(e) => setBorrador(e.target.value.slice(0, 80))}
+              onKeyDown={(e) => {
+                // Escape sale sin guardar, y se detiene aquí: más arriba
+                // hay quien escucha Escape para cerrar paneles, y cancelar
+                // un nombre no debería cerrarle la pantalla a nadie.
+                if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  setBorrador(null)
+                }
+              }}
+              // Se guarda también al salir del campo: quien hace clic
+              // fuera espera que lo escrito quede, no que se pierda.
+              onBlur={() => void guardarNombre()}
+              disabled={guardando}
+              aria-label="Nombre de la conversación"
+              maxLength={80}
+              className="font-display"
+              style={{
+                fontSize: 'var(--text-lg)',
+                fontWeight: 600,
+                color: 'var(--ink-900)',
+                border: '1px solid var(--ink-200)',
+                borderRadius: 'var(--r-sm)',
+                padding: '2px 8px',
+                maxWidth: compacto ? 180 : 320,
+                minWidth: 0,
+                background: 'var(--white)',
+                fontFamily: 'inherit',
+              }}
+            />
+            <button type="submit" className="session-header-icono" aria-label="Guardar el nombre">
+              <Check size={16} />
+            </button>
+            <button
+              type="button"
+              className="session-header-icono"
+              aria-label="Cancelar"
+              // `onMouseDown` y no `onClick`: el `onBlur` del campo se
+              // dispara antes que el clic y guardaría justo lo que este
+              // botón sirve para descartar.
+              onMouseDown={(e) => {
+                e.preventDefault()
+                setBorrador(null)
+              }}
+            >
+              <X size={16} />
+            </button>
+          </form>
+        ) : (
+          <>
+            <h1
+              className="font-display"
+              style={{
+                margin: 0,
+                fontSize: 'var(--text-lg)',
+                fontWeight: 600,
+                color: 'var(--ink-900)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                // En su propia fila, el título tiene todo el ancho.
+                maxWidth: compacto ? '100%' : 360,
+                minWidth: 0,
+              }}
+              title={titulo}
+            >
+              {titulo}
+            </h1>
+            {onRenombrar && (
+              // El lápiz aparece al acercarse en escritorio y está SIEMPRE
+              // visible en compacto: en una pantalla táctil no existe el
+              // «pasar por encima», y un control que solo aparece con el
+              // ratón no existe para quien usa el móvil. El foco lo revela
+              // igualmente, así que también se llega con el tabulador.
+              <button
+                type="button"
+                className="session-header-icono session-header-lapiz"
+                onClick={() => setBorrador(titulo)}
+                aria-label="Cambiar el nombre de la conversación"
+                title="Cambiar el nombre"
+                style={{ width: 28, height: 28, flexShrink: 0 }}
+              >
+                <Pencil size={14} />
+              </button>
+            )}
+          </>
+        )}
         {mostrarEstado && !compacto && (
           <LlmStatusChip status={estadoLlm} sessionEnded={sesionTerminada} />
         )}

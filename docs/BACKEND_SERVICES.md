@@ -128,6 +128,11 @@ Operaciones de ciclo de vida. Validación de propiedad (`session.user_id != user
 
 **Ajuste del check-in (2026-09-20)**: `update_checkin` ya NO rechaza reescribir uno completado — antes devolvía `CHECKIN_ALREADY_COMPLETED` y el estudiante que se equivocaba al marcar su ánimo se quedaba con el dato equivocado toda la conversación. Ahora lo permite **dejando rastro** en `sessions.meta` (`checkin_original` + `checkin_ediciones`, tope `MAX_EDICIONES_DE_CHECKIN = 20`), porque el `checkin_payload` es instrumento de medida del estudio: sin rastro, una edición convertiría «cómo llegué» en «cómo lo recuerdo ahora» sin que el análisis pudiera distinguirlas. `checkin_completed_at` conserva el momento de la primera respuesta — actualizarlo movería la sesión de fecha en las curvas de `metrics_service`. `meta` se **reasigna** en lugar de mutarse: es JSONB sin `MutableDict`, y mutarlo en sitio no marca la fila como sucia, así que el rastro se perdería en silencio. Cubierto por `tests/test_ajuste_del_checkin.py`.
 
+**Check-in tardío (2026-09-20)**: si al responderlo por primera vez la sesión ya tiene mensajes del estudiante (`message_repo.count_user_messages(...) > 0`, solo `role='user'` — el saludo lo genera el sistema y no significa que nadie haya hablado), se escribe `meta["checkin_tardio"] = True`. Sirve igual para la conversación, porque `build_system_prompt` se reconstruye en **cada** mensaje y Mabel lo usa de ahí en adelante; pero el dato deja de ser basal.
+
+#### `rename_session(session_id, user_id, titulo)`
+Cambia `topic_hint`. **Se permite sobre una conversación terminada**, al revés que `update_checkin`, y la asimetría es deliberada: el nombre es una etiqueta para encontrar la conversación en la lista, no una medida del estudio. Recorta espacios y rechaza `TITLE_EMPTY` si no queda nada — el `min_length=1` del esquema cuenta caracteres antes de recortar, así que tres espacios lo pasarían. El titulado automático no compite: `_maybe_title_session` se retira en cuanto la sesión tiene título. Cubierto por `tests/test_renombrar_conversacion.py`.
+
 #### `send_message(session_id, user_id, content, voice_mode=False) -> AsyncGenerator[str, None]`
 Pipeline principal. Yields strings JSON parciales que el router envuelve en SSE.
 

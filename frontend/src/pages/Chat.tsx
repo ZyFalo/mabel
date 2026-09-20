@@ -92,6 +92,7 @@ export default function Chat() {
     loadMessages,
     sendMessage,
     endSession,
+    renameSession,
   } = useChatStore()
   const addToast = useToastStore((s) => s.addToast)
 
@@ -729,6 +730,22 @@ export default function Chat() {
           sessionId: id ?? null,
         }}
         onFinalizar={() => setShowEndModal(true)}
+        // Sin `id` no hay conversación que renombrar, y entonces el lápiz
+        // no se dibuja: es preferible que no exista a que exista y falle.
+        onRenombrar={
+          id
+            ? async (nombre) => {
+                try {
+                  await renameSession(id, nombre)
+                } catch {
+                  addToast({
+                    type: 'error',
+                    message: 'No pudimos cambiar el nombre. Inténtalo de nuevo.',
+                  })
+                }
+              }
+            : undefined
+        }
       />
 
       <div

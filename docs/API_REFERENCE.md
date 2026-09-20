@@ -277,11 +277,12 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### PATCH /sessions/{session_id}
 - **Auth**: JWT + consent OK
-- **Request body** (union): `UpdateSessionCheckin` o `UpdateSessionEnd`.
+- **Request body** (union de **tres** formas desde 2026-09-20): `UpdateSessionCheckin`, `UpdateSessionEnd` o `UpdateSessionTitle`. Discriminan por campos que no se solapan (`checkin_payload`, `action`, `topic_hint`).
+  - `{"topic_hint": "string"}` — **renombra la conversación** (1-80 caracteres). A diferencia del check-in, SÍ se permite sobre una sesión terminada: el nombre es una etiqueta para encontrarla en la lista, no un dato del estudio. El titulado automático (`_maybe_title_session`) no pisa un nombre puesto a mano.
   - `{"checkin_payload": {CheckinPayload}}` — completa el check-in, o **ajusta uno ya respondido** (2026-09-20). Al ajustar, lo anterior queda guardado en `sessions.meta`: `checkin_original` (se escribe una sola vez) y `checkin_ediciones` (histórico con tope de 20, cada entrada con `editado_en` y `anterior`). `checkin_completed_at` **no** se actualiza — conserva el momento de la primera respuesta, que es por donde `metrics_service` agrupa días y semanas.
   - `{"action": "end"}` — finaliza la sesión (idempotente: 409 si ya terminó).
 - **Response 200** (`SessionDetailResponse`)
-- **Errores**: 404 (NOT_FOUND); 403 (ACCESS_DENIED); 409 `"Sesion finalizada"`. El 409 `"Check-in ya completado"` se retiró el 2026-09-20: ajustar un check-in respondido dejó de ser un error y pasó a ser el caso normal. Una conversación terminada sigue sin poder reescribirse.
+- **Errores**: 404 (NOT_FOUND); 403 (ACCESS_DENIED); 409 `"Sesion finalizada"` (solo para check-in y `action: end`, no para renombrar); 422 `"El nombre no puede quedar vacío"` cuando `topic_hint` es solo espacios — el esquema exige `min_length=1`, pero eso cuenta caracteres **antes** de recortar. El 409 `"Check-in ya completado"` se retiró el 2026-09-20: ajustar un check-in respondido dejó de ser un error y pasó a ser el caso normal. Una conversación terminada sigue sin poder reescribirse.
 - **Implementación**: `session_router.py:102`
 
 #### POST /sessions/{session_id}/greeting

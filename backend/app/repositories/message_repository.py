@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.message import Message
@@ -22,6 +22,26 @@ class MessageRepository:
             select(Message).where(Message.session_id == session_id).order_by(Message.created_at.asc())
         )
         return list(result.scalars().all())
+
+    async def count_user_messages(self, session_id: uuid.UUID) -> int:
+        """Cuántas veces ha escrito el ESTUDIANTE en esta sesión.
+
+        Solo `role='user'`, y eso es lo importante: el saludo de Mabel lo
+        genera el sistema al abrir la conversación, así que contarlo daría
+        por «ya conversada» una sesión en la que nadie ha dicho nada
+        todavía.
+
+        Se usa para saber si un check-in llega tarde —respondido después
+        de empezar a hablar—, y por eso es un COUNT y no un
+        `len(list_by_session(...))`: la respuesta es un número, y traerse
+        el hilo entero para medirlo crecería con cada mensaje.
+        """
+        result = await self.db.execute(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.session_id == session_id, Message.role == "user")
+        )
+        return int(result.scalar_one() or 0)
 
     async def get_by_id(self, message_id: uuid.UUID) -> Message | None:
         result = await self.db.execute(select(Message).where(Message.id == message_id))

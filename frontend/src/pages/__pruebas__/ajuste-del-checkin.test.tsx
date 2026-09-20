@@ -126,6 +126,26 @@ describe('Ajustar el check-in', () => {
       expect(screen.queryByRole('button', { name: 'Ajustar' })).not.toBeInTheDocument()
       expect(screen.getByRole('button', { name: /activar check-in/i })).toBeInTheDocument()
     })
+
+    it('una sesión que empezó sin check-in puede responderlo ahora', async () => {
+      // Hasta el 2026-09-20 esta rama solo ofrecía «Activar check-in en
+      // Ajustes», que arregla las PRÓXIMAS conversaciones y no la que el
+      // estudiante tiene delante. Quedaba sin salida justo quien más la
+      // necesitaba: el 36 % que no llega a responderlo.
+      const usuario = await montarPanel({ payload: null, completedAt: null, sessionId: 's1' })
+
+      await usuario.click(screen.getByRole('button', { name: 'Responder ahora' }))
+
+      expect(navegar).toHaveBeenCalledWith('/session/s1/checkin')
+    })
+
+    it('sin sesión tampoco se ofrece responder ahora', async () => {
+      await montarPanel({ payload: null, completedAt: null, sessionId: null })
+
+      expect(screen.queryByRole('button', { name: 'Responder ahora' })).not.toBeInTheDocument()
+      // El enlace a Ajustes sí sigue: no depende de qué conversación sea.
+      expect(screen.getByRole('button', { name: /activar check-in/i })).toBeInTheDocument()
+    })
   })
 
   describe('El formulario, cuando se llega a corregir', () => {

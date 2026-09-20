@@ -91,6 +91,21 @@ class UpdateSessionCheckin(BaseModel):
     checkin_payload: CheckinPayload
 
 
+class UpdateSessionTitle(BaseModel):
+    """Renombrar la conversación (2026-09-20).
+
+    `topic_hint` es el nombre que se ve en la cabecera del chat y en la
+    barra lateral. Lo pone Mabel sola tras el primer intercambio; esto
+    permite al estudiante cambiarlo.
+
+    El campo es obligatorio y no admite vacío: borrar el nombre dejaría
+    la conversación como «Conversación» en la lista y sin forma de
+    distinguirla de las demás. Para eso ya está el título automático.
+    """
+
+    topic_hint: str = Field(min_length=1, max_length=80)
+
+
 class UpdateSessionEnd(BaseModel):
     action: Literal["end"]
 

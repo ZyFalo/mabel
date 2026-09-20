@@ -8,6 +8,7 @@ import {
   EyeOff,
   MessageCircle,
   MoreVertical,
+  Pencil,
   Plus,
   Search,
   Trash2,
@@ -232,8 +233,22 @@ interface SessionRowProps {
   onClick: () => void
   onHide: (s: SessionItem) => void
   onRequestDelete: (s: SessionItem) => void
+  onRequestRename: (s: SessionItem) => void
+  /** Esta fila está en edición. */
+  renombrando: boolean
+  /** Guarda el nombre nuevo, o cierra la edición si no cambió nada. */
+  onRename: (sessionId: string, nombre: string) => void
 }
-function SessionRow({ session, active, onClick, onHide, onRequestDelete }: SessionRowProps) {
+function SessionRow({
+  session,
+  active,
+  onClick,
+  onHide,
+  onRequestDelete,
+  onRequestRename,
+  renombrando,
+  onRename,
+}: SessionRowProps) {
   const title = session.topic_hint || `Sesión ${formatRelative(session.started_at)}`
   const [hovered, setHovered] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -262,6 +277,52 @@ function SessionRow({ session, active, onClick, onHide, onRequestDelete }: Sessi
   // menú está abierto (para que no desaparezca al mover el mouse hacia
   // las opciones).
   const showMenuButton = hovered || menuOpen
+
+  // Mientras se renombra, la fila entera se sustituye por un campo. No se
+  // puede meter un `input` dentro del `<button>` que envuelve el título:
+  // HTML no lo admite, y el clic del botón se tragaría el del campo.
+  if (renombrando) {
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          const campo = e.currentTarget.elements.namedItem('nombre') as HTMLInputElement
+          onRename(session.id, campo.value)
+        }}
+        style={{ padding: '4px 2px' }}
+      >
+        <input
+          name="nombre"
+          defaultValue={session.topic_hint ?? ''}
+          autoFocus
+          maxLength={80}
+          aria-label={`Nombre de la conversación «${title}»`}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation()
+              onRename(session.id, session.topic_hint ?? '')
+            }
+          }}
+          // Al salir del campo se guarda, igual que en la cabecera: quien
+          // hace clic fuera espera que lo escrito quede.
+          onBlur={(e) => onRename(session.id, e.target.value)}
+          style={{
+            width: '100%',
+            padding: '7px 9px',
+            fontSize: 13,
+            fontWeight: 600,
+            fontFamily: 'var(--font-sans)',
+            color: 'var(--ink-900)',
+            background: 'var(--white)',
+            border: '1px solid var(--mabel-300)',
+            borderRadius: 8,
+            outline: 'none',
+            boxShadow: 'var(--ring-mabel)',
+          }}
+        />
+      </form>
+    )
+  }
 
   return (
     <div
@@ -383,6 +444,24 @@ function SessionRow({ session, active, onClick, onHide, onRequestDelete }: Sessi
             fontFamily: 'var(--font-sans)',
           }}
         >
+          {/* Renombrar va aquí además del lápiz de la cabecera: en la
+              cabecera solo se puede renombrar la conversación abierta, y
+              es en la lista donde uno mira varias y quiere distinguirlas.
+              Además, el lápiz no existe para quien nunca entra al chat. */}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenuOpen(false)
+              onRequestRename(session)
+            }}
+            style={menuItemStyle()}
+            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-50)')}
+            onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+          >
+            <Pencil size={14} />
+            Cambiar el nombre
+          </button>
           <button
             type="button"
             role="menuitem"
@@ -451,7 +530,8 @@ export default function StudentSidebarV3({
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const profileButtonRef = useRef<HTMLButtonElement | null>(null)
-  const { sessions, loadSessions, isLoadingSessions, saveHistoryEnabled } = useChatStore()
+  const { sessions, loadSessions, isLoadingSessions, saveHistoryEnabled, renameSession } =
+    useChatStore()
   const preferences = usePreferencesStore((s) => s.preferences)
   const addToast = useToastStore((s) => s.addToast)
 
@@ -461,6 +541,8 @@ export default function StudentSidebarV3({
   // el botón mientras el DELETE está en vuelo.
   const [pendingDelete, setPendingDelete] = useState<SessionItem | null>(null)
   const [submittingDelete, setSubmittingDelete] = useState(false)
+  // Qué fila se está renombrando, por id. Null = ninguna.
+  const [pendingRename, setPendingRename] = useState<string | null>(null)
 
   async function handleHideSession(s: SessionItem) {
     // Soft hide: la sesión deja de aparecer en el sidebar pero queda
@@ -486,6 +568,31 @@ export default function StudentSidebarV3({
 
   function handleRequestDelete(s: SessionItem) {
     setPendingDelete(s)
+  }
+
+  // Renombrar desde la lista. Se edita SOBRE la propia fila y no en un
+  // modal: ya hay doce en la aplicación, y para cambiar tres palabras no
+  // hace falta tapar la pantalla. Tampoco `window.prompt`, que ignora el
+  // diseño y deja fuera a quien usa lector de pantalla.
+  function handleRequestRename(s: SessionItem) {
+    setPendingRename(s.id)
+  }
+
+  async function handleRename(sessionId: string, nombre: string) {
+    const limpio = nombre.trim()
+    setPendingRename(null)
+    // Sin cambios no se llama al servidor: renombrar a lo mismo gastaría
+    // una petición y escribiría una fila igual a la que ya estaba.
+    const actual = sessions.find((s) => s.id === sessionId)?.topic_hint ?? ''
+    if (!limpio || limpio === actual) return
+    try {
+      await renameSession(sessionId, limpio)
+    } catch {
+      addToast({
+        type: 'error',
+        message: 'No pudimos cambiar el nombre. Intenta de nuevo.',
+      })
+    }
   }
 
   async function handleConfirmDelete() {
@@ -810,6 +917,9 @@ export default function StudentSidebarV3({
                       onClick={() => handleSessionClick(s)}
                       onHide={handleHideSession}
                       onRequestDelete={handleRequestDelete}
+                      onRequestRename={handleRequestRename}
+                      renombrando={pendingRename === s.id}
+                      onRename={handleRename}
                     />
                   ))}
                 </div>
