@@ -3,6 +3,7 @@ import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { Sparkles, Clock, MessageCircle, Smile, ArrowRight, Home } from 'lucide-react'
 import { useChatStore } from '../stores/chatStore'
 import { SkeletonCard } from '../components/ui/Skeleton'
+import HeartRating from '../components/chat/HeartRating'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import Scrollable from '../components/ui/Scrollable'
@@ -254,6 +255,35 @@ export default function SessionEnd() {
           >
             Esta sesión se cerró sin mensajes intercambiados.
           </p>
+        )}
+
+        {/* Valoración — la misma cinta de corazones del detalle de sesión,
+            traída al momento en que la conversación acaba de cerrarse, que
+            es cuando el estudiante todavía la tiene fresca. `HeartRating`
+            se basta solo: pide su propia calificación y la guarda. Como
+            esta sesión aún no tiene ninguna, el texto que sale es «¿Cómo
+            fue esta conversación?» y no el de cambiarla.
+
+            Va después del resumen y ANTES de los botones: quien pulsa
+            «Comenzar una nueva conversación» ya no vuelve aquí, así que una
+            valoración colocada debajo se la llevaría por delante.
+
+            Solo si hubo mensajes. Preguntar «¿cómo fue?» por una sesión que
+            se cerró vacía no tiene respuesta posible, y la que llegara
+            sería un dato inventado dentro de la medida de la tesis. */}
+        {id && hadActivity && (
+          <section
+            aria-label="Tu valoración de esta conversación"
+            style={{
+              marginBottom: 22,
+              background: 'var(--mabel-50)',
+              border: '1px solid var(--mabel-100)',
+              borderRadius: 'var(--r-lg)',
+              overflow: 'hidden',
+            }}
+          >
+            <HeartRating sessionId={id} />
+          </section>
         )}
 
         {/* Acciones al pie, mismo criterio que en el detalle de sesión:
