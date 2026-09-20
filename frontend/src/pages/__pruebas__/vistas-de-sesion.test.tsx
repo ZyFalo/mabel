@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { renderEnRuta, violacionesDeAccesibilidad } from '../../test/render'
+import apiClient from '../../api/client'
+import { useChatStore } from '../../stores/chatStore'
 
 /**
  * Home, fin de sesión y onboarding: las tres vistas que quedaban sin red.
@@ -147,5 +149,94 @@ describe('Vistas de sesión', () => {
     await esperar()
     const v = await violacionesDeAccesibilidad(container)
     expect(v, `\n${v.join('\n')}\n`).toEqual([])
+  })
+
+  /**
+   * La despedida, que esta batería decía cubrir desde el principio y no
+   * cubría: hasta hoy no había ni una prueba de `SessionEnd`.
+   *
+   * Lo que se comprueba es que los corazones —los mismos del detalle de
+   * sesión— aparecen en el momento en que la conversación termina, que es
+   * cuando el estudiante todavía la recuerda. Y que NO aparecen si la
+   * sesión se cerró sin mensajes: preguntar «¿cómo fue?» por algo que no
+   * ocurrió no tiene respuesta posible, y la que llegara entraría como
+   * dato en la medida de la tesis.
+   */
+  describe('Fin de sesión', () => {
+    const SESION = {
+      // El `id` es imprescindible y no es decorativo: `loadMessages` trae
+      // una guarda contra respuestas que llegan tarde y descarta el hilo
+      // si `currentSession.id` no coincide con la sesión pedida. Sin esta
+      // línea los mensajes nunca se escriben, la vista cree que no hubo
+      // actividad y la prueba mediría la pantalla equivocada.
+      id: 's1',
+      started_at: '2026-09-19T10:48:00Z',
+      ended_at: '2026-09-19T11:30:00Z',
+      checkin_payload: null,
+    }
+    const MENSAJES = [
+      { id: 'm1', role: 'user', content: 'Hola', created_at: '2026-09-19T10:48:30Z' },
+      {
+        id: 'm2',
+        role: 'assistant',
+        content: 'Hola, soy Mabel',
+        created_at: '2026-09-19T10:49:00Z',
+      },
+    ]
+
+    beforeEach(() => {
+      // El almacén es un singleton y sobrevive entre pruebas. Sin este
+      // reinicio, el caso de la sesión vacía heredaría los dos mensajes
+      // del anterior: `loadMessages` conserva a propósito el hilo que ya
+      // tiene cuando el servidor devuelve una lista vacía, así que la
+      // prueba pasaría sin llegar a comprobar nada.
+      useChatStore.setState({ messages: [], messagesSessionId: null, currentSession: null })
+    })
+
+    async function montar(mensajes: unknown[]) {
+      vi.mocked(apiClient.get).mockImplementation(((url: string) => {
+        if (url === '/sessions/s1') return Promise.resolve({ data: SESION })
+        if (url === '/sessions/s1/messages') return Promise.resolve({ data: mensajes })
+        // `null` = nunca calificada, que es el estado real de una sesión
+        // que se acaba de cerrar.
+        if (url === '/sessions/s1/rating') return Promise.resolve({ data: null })
+        return Promise.resolve({ data: {} })
+      }) as never)
+      const { default: SessionEnd } = await import('../SessionEnd')
+      const r = renderEnRuta(<SessionEnd />, {
+        ruta: '/session/s1/end',
+        patron: '/session/:id/end',
+      })
+      await esperar()
+      await esperar()
+      return r
+    }
+
+    it('ofrece calificar la conversación que acaba de terminar', async () => {
+      await montar(MENSAJES)
+
+      expect(
+        screen.getByRole('radiogroup', { name: /calificar conversación/i }),
+      ).toBeInTheDocument()
+      expect(screen.getAllByRole('radio'), 'son cinco corazones').toHaveLength(5)
+      // El texto de estrenar, no el de rectificar: esta sesión no tiene
+      // calificación previa.
+      expect(screen.getByText('¿Cómo fue esta conversación?')).toBeInTheDocument()
+    })
+
+    it('no pregunta por una conversación que se cerró vacía', async () => {
+      await montar([])
+
+      expect(
+        screen.queryByRole('radiogroup'),
+        'se pidió calificar una sesión sin un solo mensaje',
+      ).not.toBeInTheDocument()
+    })
+
+    it('no tiene violaciones de accesibilidad', async () => {
+      const { container } = await montar(MENSAJES)
+      const v = await violacionesDeAccesibilidad(container)
+      expect(v, `\n${v.join('\n')}\n`).toEqual([])
+    })
   })
 })
