@@ -73,6 +73,7 @@ export default function Voice() {
   const sendMessage = useChatStore((s) => s.sendMessage)
   const currentSession = useChatStore((s) => s.currentSession)
   const endSession = useChatStore((s) => s.endSession)
+  const renameSession = useChatStore((s) => s.renameSession)
 
   // Silencio propio del modo voz, recordado aparte. Aquí hablar es la
   // función principal: silenciar un momento no debe apagar la lectura del
@@ -719,6 +720,23 @@ export default function Voice() {
           sessionId: id ?? null,
         }}
         onFinalizar={() => setShowEndModal(true)}
+        // La cabecera es la misma que la del chat desde el 2026-09-15, así
+        // que el renombrado también: cambiarlo aquí y verlo allí es lo que
+        // el estudiante espera de una sola conversación en dos pantallas.
+        onRenombrar={
+          id
+            ? async (nombre) => {
+                try {
+                  await renameSession(id, nombre)
+                } catch {
+                  addToast({
+                    type: 'error',
+                    message: 'No pudimos cambiar el nombre. Inténtalo de nuevo.',
+                  })
+                }
+              }
+            : undefined
+        }
       />
       <ConfirmModal
         open={showEndModal}

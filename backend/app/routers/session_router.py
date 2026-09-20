@@ -24,6 +24,7 @@ from app.schemas.chat import (
     SessionResponse,
     UpdateSessionCheckin,
     UpdateSessionEnd,
+    UpdateSessionTitle,
 )
 from app.services.chat_service import ChatService
 from app.services.guardrails_service import GuardrailsService
@@ -142,13 +143,19 @@ async def get_session(
 @router.patch("/{session_id}", response_model=SessionDetailResponse)
 async def update_session(
     session_id: uuid.UUID,
-    body: UpdateSessionCheckin | UpdateSessionEnd,
+    body: UpdateSessionCheckin | UpdateSessionEnd | UpdateSessionTitle,
     current_user: User = Depends(require_consent),
     service: ChatService = Depends(_get_chat_service),
 ):
+    # La unión discrimina por los campos de cada forma, que no se solapan:
+    # `action` literal para terminar, `topic_hint` para renombrar y
+    # `checkin_payload` para el check-in. Las ramas van de la más
+    # específica a la más general por el mismo motivo.
     try:
         if isinstance(body, UpdateSessionEnd):
             session = await service.end_session(session_id, current_user.id)
+        elif isinstance(body, UpdateSessionTitle):
+            session = await service.rename_session(session_id, current_user.id, body.topic_hint)
         else:
             session = await service.update_checkin(session_id, current_user.id, body.checkin_payload.model_dump())
     except ValueError as e:
@@ -159,6 +166,8 @@ async def update_session(
             raise HTTPException(status_code=403, detail="Acceso denegado")
         if "SESSION_ENDED" in msg:
             raise HTTPException(status_code=409, detail="Sesion finalizada")
+        if "TITLE_EMPTY" in msg:
+            raise HTTPException(status_code=422, detail="El nombre no puede quedar vacío")
         # El 409 «Check-in ya completado» se retiró el 2026-09-20: ajustar
         # un check-in respondido dejó de ser un error y pasó a ser el caso
         # normal, con el valor anterior guardado en `sessions.meta`.

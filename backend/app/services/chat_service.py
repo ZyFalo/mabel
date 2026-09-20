@@ -417,6 +417,19 @@ class ChatService:
             # una entrada vacía haría contar como editadas sesiones que
             # nadie tocó.
             campos["checkin_completed_at"] = datetime.now(UTC)
+
+            # ¿Llega tarde? Si el estudiante ya escribió, esto deja de
+            # medir «cómo llegué» y pasa a medir «cómo estoy después de
+            # hablar un rato con Mabel»: un pretest tomado durante el
+            # tratamiento. Sigue siendo útil —el prompt se reconstruye en
+            # cada mensaje, así que Mabel lo usará de aquí en adelante—,
+            # pero mezclado sin marcar contaminaría la línea base del
+            # estudio. Se cuenta solo `role='user'`: el saludo de Mabel lo
+            # genera el sistema y no significa que nadie haya hablado.
+            if await self.message_repo.count_user_messages(session_id) > 0:
+                meta = dict(session.meta or {})
+                meta["checkin_tardio"] = True
+                campos["meta"] = meta
         else:
             # `meta` es JSONB declarado SIN `MutableDict`, así que mutar
             # el diccionario en sitio no lo marca como sucio y el UPDATE
@@ -437,6 +450,31 @@ class ChatService:
             campos["meta"] = meta
 
         session = await self.session_repo.update(session, **campos)
+        await self.session_repo.db.commit()
+        return session
+
+    async def rename_session(self, session_id: uuid.UUID, user_id: uuid.UUID, titulo: str):
+        """Cambia el nombre de la conversación.
+
+        A diferencia del check-in, esto SÍ se permite en una conversación
+        terminada: el nombre es una etiqueta para encontrarla en la lista,
+        no un dato del estudio. Poner orden en lo que uno ya vivió es
+        justamente cuando hace falta.
+
+        El nombre lo escribe también `_maybe_title_session` tras el primer
+        intercambio, pero solo cuando la sesión no tiene ninguno, así que
+        un título puesto a mano no lo pisa nadie.
+        """
+        session = await self.get_session(session_id, user_id)
+
+        limpio = titulo.strip()
+        if not limpio:
+            # El esquema ya exige `min_length=1`, pero eso cuenta
+            # caracteres antes de recortar: una cadena de espacios lo
+            # pasaría y dejaría la conversación sin nombre visible.
+            raise ValueError("TITLE_EMPTY")
+
+        session = await self.session_repo.update(session, topic_hint=limpio)
         await self.session_repo.db.commit()
         return session
 

@@ -86,6 +86,11 @@ export default function CheckIn() {
   // que nunca llegó a cargar es justo la forma de destruir el check-in
   // original.
   const [cargando, setCargando] = useState(!isDraft)
+  // ¿Venía ya respondido? Distingue «ajustar lo que dije» de «responderlo
+  // ahora, con la conversación empezada», que son dos pantallas distintas
+  // aunque sea el mismo formulario: en el segundo caso hablar de «cómo
+  // llegaste» sería mentir sobre un momento que ya pasó.
+  const [yaHabiaCheckin, setYaHabiaCheckin] = useState(false)
 
   useEffect(() => {
     if (isDraft || !id) return
@@ -94,6 +99,11 @@ export default function CheckIn() {
       .get(`/sessions/${encodeURIComponent(id)}`)
       .then((res) => {
         if (cancelado) return
+        // Se mira `checkin_completed_at` y no si el payload trae algo: un
+        // check-in respondido dejando todo en blanco existe igual, y
+        // tratarlo como inexistente le diría al estudiante que está
+        // respondiendo por primera vez algo que ya respondió.
+        setYaHabiaCheckin(!!res.data?.checkin_completed_at)
         const p = (res.data?.checkin_payload ?? {}) as Record<string, unknown>
         // `moodLevelFromValue` redondea al nivel más cercano: los
         // check-ins antiguos se hicieron con un deslizador de 0 a 10 y
@@ -311,7 +321,16 @@ export default function CheckIn() {
               fontFamily: 'var(--font-sans)',
             }}
           >
-            {isDraft ? '¿Cómo estás llegando hoy?' : 'Ajusta cómo llegaste'}
+            {/* Tres casos, no dos. Se llega aquí de tres maneras y el
+                título no puede prometer un momento que ya pasó: desde el
+                inicio (todavía no empieza), a corregir uno respondido, o
+                a responderlo con la conversación ya empezada — y entonces
+                «cómo llegaste» sería falso. */}
+            {isDraft
+              ? '¿Cómo estás llegando hoy?'
+              : yaHabiaCheckin
+                ? 'Ajusta cómo llegaste'
+                : '¿Cómo estás ahora?'}
           </h1>
           {/* Chip discreto solo cuando hay algo accionable que avisar
               (cold/down). El estudiante puede aprovechar el tiempo del
@@ -334,8 +353,11 @@ export default function CheckIn() {
               marginInline: 'auto',
             }}
           >
-            Siete preguntas suaves para que Mabel arranque entendiendo cómo estás. Ninguna es
-            obligatoria.
+            {isDraft
+              ? 'Siete preguntas suaves para que Mabel arranque entendiendo cómo estás. Ninguna es obligatoria.'
+              : yaHabiaCheckin
+                ? 'Cambia lo que quieras. Se guarda lo que respondas ahora, y queda anotado que lo ajustaste.'
+                : 'Esta conversación empezó sin estas respuestas. Mabel las tendrá en cuenta a partir de ahora. Ninguna es obligatoria.'}
           </p>
         </header>
 

@@ -48,6 +48,27 @@
   background: var(--ink-100);
 }
 
+/* El lápiz de renombrar. Oculto hasta que el ratón se acerca al título,
+   para que la cabecera no se llene de controles mientras se conversa —
+   pero visible SIEMPRE en compacto, porque en una pantalla táctil no hay
+   «pasar por encima» y un control que solo responde al ratón no existe
+   para quien usa el móvil. `:focus-visible` lo revela también con
+   teclado; sin esa regla, tabular hasta él dejaría el foco en un botón
+   invisible. */
+.session-header-lapiz {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.session-header-titulo:hover .session-header-lapiz,
+.session-header-lapiz:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .session-header-lapiz {
+    opacity: 1;
+  }
+}
+
 .session-header-menu {
   position: absolute;
   top: calc(100% + 6px);

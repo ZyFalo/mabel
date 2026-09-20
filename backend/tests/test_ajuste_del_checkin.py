@@ -95,14 +95,30 @@ def hacer_sesion(
     )
 
 
-def montar(sesion: Session) -> tuple[ChatService, RepoDeSesiones]:
+class RepoDeMensajes:
+    """Solo sabe cuántas veces escribió el estudiante.
+
+    Entró aquí el 2026-09-20 y su llegada la anunció una prueba: hasta
+    entonces `message_repo` iba en `None` con un comentario que decía que
+    si algún día esta ruta lo tocaba, la batería reventaría señalando la
+    línea nueva. Es exactamente lo que pasó al detectar los check-in
+    tardíos. Se deja escrito porque es la prueba de que ese `None` no era
+    dejadez sino un detector."""
+
+    def __init__(self, mensajes_del_estudiante: int = 0) -> None:
+        self.mensajes_del_estudiante = mensajes_del_estudiante
+
+    async def count_user_messages(self, session_id) -> int:
+        return self.mensajes_del_estudiante
+
+
+def montar(sesion: Session, mensajes_del_estudiante: int = 0) -> tuple[ChatService, RepoDeSesiones]:
     repo = RepoDeSesiones([sesion])
-    # `message_repo`, `preference_repo` y `llm` en None: `update_checkin`
-    # no los toca. Si algún día los tocara, estas pruebas reventarían con
-    # un AttributeError que señala exactamente la línea nueva.
+    # `preference_repo` y `llm` siguen en None: esta ruta no los toca, y
+    # pasar dobles de mentira sugeriría que sí.
     servicio = ChatService(
         session_repo=repo,
-        message_repo=None,
+        message_repo=RepoDeMensajes(mensajes_del_estudiante),
         preference_repo=None,
         llm=None,
         provider_name="generic",
@@ -131,6 +147,50 @@ class TestElCaminoDeSiempre:
         actualizada = await servicio.update_checkin(s.id, DUENO, PAYLOAD_INICIAL)
 
         assert not (actualizada.meta or {}).get("checkin_ediciones")
+
+
+class TestElCheckinQueLlegaTarde:
+    """Responder el check-in con la conversación ya empezada.
+
+    El caso existe desde que una sesión puede nacer escribiendo: se crea
+    con el primer mensaje, sin check-in, y el estudiante puede querer
+    responderlo después. Funciona —el prompt se reconstruye en cada
+    mensaje, así que Mabel lo usa de ahí en adelante— pero el dato deja
+    de medir «cómo llegué» y pasa a medir «cómo estoy después de hablar
+    un rato»: un pretest tomado durante el tratamiento. Por eso se marca.
+    """
+
+    async def test_se_marca_cuando_el_estudiante_ya_habia_escrito(self):
+        s = hacer_sesion()
+        servicio, _ = montar(s, mensajes_del_estudiante=3)
+
+        actualizada = await servicio.update_checkin(s.id, DUENO, PAYLOAD_INICIAL)
+
+        assert actualizada.meta["checkin_tardio"] is True
+        assert actualizada.checkin_payload == PAYLOAD_INICIAL
+
+    async def test_no_se_marca_si_nadie_habia_escrito(self):
+        """El saludo de Mabel no cuenta: lo genera el sistema al abrir la
+        conversación, y marcar por él daría por tardías todas las sesiones
+        que empiezan por el formulario. Por eso se cuenta `role='user'`."""
+        s = hacer_sesion()
+        servicio, _ = montar(s, mensajes_del_estudiante=0)
+
+        actualizada = await servicio.update_checkin(s.id, DUENO, PAYLOAD_INICIAL)
+
+        assert not (actualizada.meta or {}).get("checkin_tardio")
+
+    async def test_ajustar_uno_ya_respondido_no_lo_marca_como_tardio(self):
+        """Son dos cosas distintas y no deben confundirse en el análisis:
+        «lo respondí tarde» habla de CUÁNDO se respondió por primera vez;
+        «lo ajusté» habla de que había uno y se cambió."""
+        s = hacer_sesion(payload=PAYLOAD_INICIAL, completado_hace=timedelta(minutes=20))
+        servicio, _ = montar(s, mensajes_del_estudiante=5)
+
+        actualizada = await servicio.update_checkin(s.id, DUENO, PAYLOAD_CORREGIDO)
+
+        assert not actualizada.meta.get("checkin_tardio")
+        assert len(actualizada.meta["checkin_ediciones"]) == 1
 
 
 class TestLasGuardasQueSeQuedan:

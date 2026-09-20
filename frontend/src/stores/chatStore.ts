@@ -55,6 +55,7 @@ interface ChatState {
   loadSession: (sessionId: string) => Promise<Session>
   loadMessages: (sessionId: string) => Promise<void>
   sendMessage: (sessionId: string, content: string, opts?: { voiceMode?: boolean }) => Promise<void>
+  renameSession: (sessionId: string, titulo: string) => Promise<void>
   endSession: (sessionId: string) => Promise<void>
   loadPreferences: () => Promise<void>
   clearRisk: () => void
@@ -348,6 +349,24 @@ export const useChatStore = create<ChatState>((set) => ({
       }
       throw error
     }
+  },
+
+  renameSession: async (sessionId: string, titulo: string) => {
+    const limpio = titulo.trim()
+    await apiClient.patch(`/sessions/${sessionId}`, { topic_hint: limpio })
+    // Mismo reparto que el título que Mabel genera sola al cerrar el
+    // primer turno: el listado se actualiza siempre porque va por id y el
+    // nombre es de esa conversación la mire quien la mire; la cabecera,
+    // solo si es la que se está viendo. Si se actualizara a ciegas,
+    // renombrar desde la barra lateral pondría ese nombre encima de la
+    // conversación abierta, que es otra.
+    set((state) => ({
+      currentSession:
+        state.currentSession?.id === sessionId
+          ? { ...state.currentSession, topic_hint: limpio }
+          : state.currentSession,
+      sessions: state.sessions.map((s) => (s.id === sessionId ? { ...s, topic_hint: limpio } : s)),
+    }))
   },
 
   endSession: async (sessionId: string) => {

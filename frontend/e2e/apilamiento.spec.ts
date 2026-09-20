@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test'
 import { entrarComoEstudiante } from './apoyo'
 
 const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante123!'
+const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 
 /**
  * Lo que se abre desde la barra del chat tiene que quedar POR ENCIMA de la
@@ -40,7 +40,7 @@ test.describe('Lo que flota sobre el chat no lo tapa la conversación', () => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto(`/session/${id}/chat`)
 
-    const boton = page.getByRole('button', { name: /contexto inicial/i })
+    const boton = page.getByRole('button', { name: /cómo llegaste/i })
     await expect(boton, 'no apareció el botón de contexto en la barra').toBeVisible({
       timeout: 15000,
     })
@@ -59,11 +59,11 @@ test.describe('Lo que flota sobre el chat no lo tapa la conversación', () => {
     })
 
     await boton.click()
-    const popover = page.getByRole('dialog', { name: /contexto inicial/i })
+    const popover = page.getByRole('dialog', { name: /cómo llegaste/i })
     await expect(popover).toBeVisible()
 
     const tapados = await page.evaluate(() => {
-      const pop = document.querySelector('[role="dialog"][aria-label*="Contexto"]')
+      const pop = document.querySelector('[role="dialog"][aria-label*="llegaste"]')
       if (!pop) return ['no se encontró el popover']
       const r = pop.getBoundingClientRect()
       const fallos: string[] = []

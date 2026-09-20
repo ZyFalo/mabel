@@ -181,7 +181,12 @@ export default function CheckinContextPopover({
       {open && (
         <div
           role="dialog"
-          aria-label="Contexto inicial de la sesión"
+          // Mismo vocabulario que el botón que lo abre. Estuvieron
+          // desparejados unas horas el 2026-09-20 —el disparador decía
+          // «cómo llegaste» y el panel «contexto inicial»— y quien lo
+          // recorre con lector de pantalla oía dos nombres para la misma
+          // cosa. Lo cazó una prueba de extremo a extremo, no el tipado.
+          aria-label="Cómo llegaste a esta conversación"
           className="scale-in"
           style={{
             position: 'absolute',
@@ -218,7 +223,7 @@ export default function CheckinContextPopover({
               }}
             >
               <Sparkles size={14} color="var(--mabel-600)" />
-              Contexto inicial
+              Cómo llegaste
             </div>
             <button
               type="button"
@@ -524,6 +529,46 @@ export default function CheckinContextPopover({
                 Esta sesión inició sin check-in. Mabel responde sin contexto previo de ánimo, sueño
                 o enfoque.
               </p>
+
+              {/* Responder ahora. Va ANTES del enlace a Ajustes y no en su
+                  lugar, porque arreglan cosas distintas: esto arregla esta
+                  conversación, aquello activa el check-in para las
+                  próximas. Ofrecer solo lo segundo, como hasta el
+                  2026-09-20, dejaba al estudiante sin salida para la
+                  conversación que tiene delante.
+
+                  Sirve de algo: el prompt se reconstruye en cada mensaje,
+                  así que Mabel usa lo respondido de aquí en adelante. Pero
+                  el dato se marca como tardío en el servidor — respondido
+                  después de empezar a hablar ya no dice «cómo llegué». */}
+              {sessionId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false)
+                    navigate(`/session/${sessionId}/checkin`)
+                  }}
+                  style={{
+                    marginTop: 12,
+                    width: '100%',
+                    padding: '9px 12px',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: '#fff',
+                    background: 'var(--mabel-600)',
+                    border: '1px solid var(--mabel-600)',
+                    borderRadius: 10,
+                    cursor: 'pointer',
+                    fontFamily: 'var(--font-sans)',
+                    transition: 'background var(--dur-fast) var(--ease-out)',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--mabel-700)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--mabel-600)')}
+                >
+                  Responder ahora
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
