@@ -461,7 +461,7 @@ export default function BulkActionModal({
                 id="bulk-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value.slice(0, MAX_REASON_LENGTH))}
-                placeholder="Ej.: Cierre de período académico — cohorte piloto-fase1."
+                placeholder="Ej.: Cierre de período académico — grupo piloto-fase1."
                 rows={3}
                 disabled={submitting}
                 style={{

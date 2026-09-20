@@ -382,7 +382,7 @@ export default function UserDetailDrawer({
                 )}
               </Section>
 
-              <Section title="Cohorte de estudio">
+              <Section title="Grupo">
                 <CohortField
                   key={detail.id}
                   userId={detail.id}
@@ -652,7 +652,12 @@ const FOOTER_NOTE_STYLE: React.CSSProperties = {
   lineHeight: 1.4,
 }
 
-// ---------- Cohorte ----------
+// ---------- Grupo ----------
+//
+// En pantalla se lee «Grupo»; la columna se llama `cohort` y asi se queda.
+// El termino metodologico es el de la base y el de la tesis; la etiqueta es
+// la palabra que usa quien mira el panel sin haber escrito la tesis. No es
+// una incoherencia que haya que «arreglar» igualandolas.
 
 function CohortField({
   userId,
@@ -695,8 +700,8 @@ function CohortField({
     <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
       {isStaffAccount && (
         <p style={{ margin: 0, fontSize: 11, color: 'var(--warn-700)' }}>
-          Las cuentas de personal de la universidad normalmente no requieren cohorte asignada: la
-          cohorte agrupa a los estudiantes del estudio.
+          Las cuentas de personal normalmente no llevan grupo: los grupos existen para comparar
+          entre estudiantes del estudio.
         </p>
       )}
       <input
@@ -705,7 +710,7 @@ function CohortField({
         onChange={(e) => setValue(e.target.value)}
         placeholder="piloto-fase1"
         disabled={saving}
-        aria-label="Cohorte de estudio"
+        aria-label="Grupo"
         style={{
           width: '100%',
           border: '1px solid var(--ink-200)',
@@ -733,20 +738,20 @@ function CohortField({
           onClick={() =>
             submit(
               trimmed.length > 0 ? trimmed : null,
-              'Cohorte actualizada.',
-              'No se pudo actualizar la cohorte.',
+              'Grupo actualizado.',
+              'No se pudo actualizar el grupo.',
             )
           }
         >
-          {saving ? 'Guardando…' : 'Guardar cohorte'}
+          {saving ? 'Guardando…' : 'Guardar grupo'}
         </ActionButton>
         {currentCohort && (
           <ActionButton
             tone="danger-outline"
             disabled={saving}
-            onClick={() => submit(null, 'Cohorte eliminada.', 'No se pudo eliminar la cohorte.')}
+            onClick={() => submit(null, 'Grupo quitado.', 'No se pudo quitar el grupo.')}
           >
-            Quitar cohorte
+            Quitar grupo
           </ActionButton>
         )}
       </div>

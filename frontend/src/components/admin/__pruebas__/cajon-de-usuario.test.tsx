@@ -95,6 +95,19 @@ describe('Cajón de detalle de usuario', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('el campo de grupo tiene nombre accesible, y es «Grupo»', async () => {
+    // Dos cosas de una. Que el campo TENGA nombre: es un `<input>` sin
+    // `<label>`, así que sin el `aria-label` un lector de pantalla solo
+    // diría «cuadro de texto». Y cuál es: la columna se llama `cohort` y
+    // en pantalla se lee «Grupo» a propósito (2026-09-20), porque el
+    // término metodológico es el de la tesis y no el de quien mira el
+    // panel. Si alguien «unifica» las dos palabras, esto cae.
+    await abrirElCajon()
+
+    expect(screen.getByLabelText('Grupo')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/cohorte/i)).not.toBeInTheDocument()
+  })
+
   it('sin pulsar nada, el cajón es el único diálogo en pantalla', async () => {
     await abrirElCajon()
 

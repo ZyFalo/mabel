@@ -1949,8 +1949,8 @@ function ResultPanel({
         </button>
       </div>
       <p style={{ margin: '10px 0 0', fontSize: 12, lineHeight: 1.6, color: 'var(--ink-500)' }}>
-        En Métricas hay que abrir la pestaña «Estudio» y elegir arriba la cohorte del piloto. Sin
-        cohorte, esa pestaña se queda pidiéndola y parece que no llegó nada.
+        En Métricas hay que abrir la pestaña «Estudio» y elegir arriba el grupo del piloto. Sin
+        grupo, esa pestaña se queda pidiéndolo y parece que no llegó nada.
       </p>
     </Panel>
   )
