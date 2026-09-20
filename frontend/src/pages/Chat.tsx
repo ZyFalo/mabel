@@ -726,6 +726,7 @@ export default function Chat() {
           payload: currentSession?.checkin_payload ?? null,
           completedAt: currentSession?.checkin_completed_at ?? null,
           startedAt: currentSession?.started_at ?? null,
+          sessionId: id ?? null,
         }}
         onFinalizar={() => setShowEndModal(true)}
       />
