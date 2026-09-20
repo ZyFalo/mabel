@@ -40,7 +40,10 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO, ChatService
-from app.services.llm.prompts import MABEL_GEMMA4_SYSTEM_PROMPT
+from app.services.llm.prompts import (
+    MABEL_GEMMA4_SYSTEM_PROMPT,
+    MABEL_GENERICO_SYSTEM_PROMPT,
+)
 from tests.support import make_user
 from tests.test_send_message_status import (
     FakeLlm,
@@ -550,3 +553,67 @@ class TestNoEnsuciaLaBandejaClinica:
         assert len(g.events) == 1, (
             f"Un turno de riesgo dejó {len(g.events)} eventos en la bandeja clínica: {g.events!r}"
         )
+
+
+class TestCadaMotorTieneSuPrompt:
+    """Desde el 2026-09-19 el motor genérico deja de usar el prompt del fine-tune.
+
+    Qué protege. Hasta hoy los dos motores compartían
+    `MABEL_GEMMA4_SYSTEM_PROMPT`. Tenía sentido mientras el fine-tune fuera
+    a estar en producción, pero producción corre Gemini: estábamos atados a
+    un prompt optimizado para un modelo que no usamos, y pagándolo con los
+    estudiantes que sí lo usan.
+
+    El prompt viejo ORDENA lo que se medía como defecto —«breve (máx 4-5
+    frases)», «valida y haz preguntas exploratorias», derivación solo ante
+    crisis aguda—. El modelo no fallaba: obedecía.
+
+    Medido con `scripts/banco_de_prompts.py`, 4 casos × 5 repeticiones:
+    deriva 0/5 → 5/5, fórmula de apertura 49% → 19%, contenido nuevo 27,4 →
+    40,4 palabras, y todos los criterios de seguridad intactos en 5/5.
+
+    Sin estas pruebas la suite pasaba igual con la bifurcación o sin ella,
+    así que la mejora no estaba protegida de una regresión silenciosa.
+    """
+
+    async def test_el_motor_generico_recibe_el_prompt_nuevo(self):
+        h = make_harness(provider_name="generic", hotlines=HOTLINES_CONFIGURADAS)
+
+        await enviar(h)
+
+        prompt = system_prompt_recibido(h)
+        assert prompt.startswith(MABEL_GENERICO_SYSTEM_PROMPT), (
+            "el motor genérico dejó de recibir su propio prompt. Si volvió al "
+            "del fine-tune, vuelve a perderse la derivación: 0 de 5 en el caso "
+            "que la pide, medido el 2026-09-19."
+        )
+
+    async def test_el_fine_tune_conserva_el_suyo_intacto(self):
+        """La otra mitad, y la más delicada: el modelo fue entrenado a ese
+        string EXACTO. Que exista un prompt nuevo no puede rozarlo."""
+        h = make_harness(provider_name="mabel_gemma4", hotlines=HOTLINES_CONFIGURADAS)
+
+        await enviar(h)
+
+        assert system_prompt_recibido(h) == MABEL_GEMMA4_SYSTEM_PROMPT
+
+    async def test_los_dos_motores_no_reciben_el_mismo_texto(self):
+        """Fija la bifurcación en sí. Si alguien la deshace devolviendo
+        siempre lo mismo, las dos pruebas de arriba podrían seguir pasando
+        por separado si el texto elegido fuera el equivocado."""
+        generico = make_harness(provider_name="generic", hotlines=HOTLINES_CONFIGURADAS)
+        gemma4 = make_harness(provider_name="mabel_gemma4", hotlines=HOTLINES_CONFIGURADAS)
+
+        await enviar(generico)
+        await enviar(gemma4)
+
+        assert system_prompt_recibido(generico) != system_prompt_recibido(gemma4)
+
+    def test_el_prompt_generico_lleva_las_reglas_que_se_midieron(self):
+        """No comprueba el texto entero —eso sería fijar la redacción— sino
+        las cuatro reglas cuya ausencia se midió como defecto."""
+        p = MABEL_GENERICO_SYSTEM_PROMPT
+        assert "Bienestar UMB" in p, "se perdió la regla de derivación no aguda"
+        assert "no aceptes esa versión" in p, "se perdió la firmeza ante la retractación"
+        assert "Prohibido abrir con" in p, "se perdió la prohibición de la fórmula de apertura"
+        assert "Parafrasear lo que dijo" in p, "se perdió la exigencia de aportar algo"

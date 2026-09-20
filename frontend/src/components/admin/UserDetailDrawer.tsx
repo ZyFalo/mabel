@@ -3,6 +3,7 @@ import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
 import BulkActionModal from './BulkActionModal'
+import ChangeEmailModal from './ChangeEmailModal'
 import ChangeRoleModal from './ChangeRoleModal'
 import { formatRole, isStaffRole } from '../../constants/roles'
 import DisableUserModal from './DisableUserModal'
@@ -119,7 +120,8 @@ export default function UserDetailDrawer({
   // impacto, así que el admin recorre el mismo camino que en lote.
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [roleOpen, setRoleOpen] = useState(false)
-  const modalOpen = disableOpen || enableOpen || deleteOpen || roleOpen
+  const [emailOpen, setEmailOpen] = useState(false)
+  const modalOpen = disableOpen || enableOpen || deleteOpen || roleOpen || emailOpen
 
   // Cierre con ESC. Se escucha en window porque el panel es una capa
   // flotante, no un formulario con foco: exigir un click previo para
@@ -531,6 +533,12 @@ export default function UserDetailDrawer({
             </ActionButton>
           )}
 
+          {detail && !isStaffAccount && (
+            <ActionButton tone="ghost" onClick={() => setEmailOpen(true)}>
+              Cambiar correo
+            </ActionButton>
+          )}
+
           {canDisableOrDelete && !isDisabled && (
             <ActionButton tone="danger" onClick={() => setDisableOpen(true)}>
               Deshabilitar cuenta
@@ -568,6 +576,16 @@ export default function UserDetailDrawer({
             onDisabled={handleChanged}
           />
           {roleOpen && (
+            <ChangeEmailModal
+              open={emailOpen}
+              userId={detail.id}
+              userLabel={detail.display_name?.trim() || detail.email_masked}
+              currentEmailMasked={detail.email_masked}
+              onClose={() => setEmailOpen(false)}
+              onChanged={handleRoleChanged}
+            />
+          )}
+          {detail && (
             <ChangeRoleModal
               open={roleOpen}
               userId={detail.id}

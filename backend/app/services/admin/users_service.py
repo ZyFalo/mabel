@@ -32,6 +32,7 @@ from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
 from app.models.user import User
 from app.schemas.admin import UserAdminDetail, UserAdminListItem
+from app.schemas.auth import es_dominio_institucional
 from app.services.audit_service import audit_log_action
 
 # Cuentas de personal: no son participantes del estudio y no se gestionan
@@ -366,6 +367,88 @@ class AdminUsersService:
         await self.db.commit()
 
         return detail
+
+    # ----- cambio de correo -------------------------------------------------
+
+    async def change_user_email(
+        self,
+        user_id: uuid.UUID,
+        nuevo_email: str,
+        reason: str,
+        admin_id: uuid.UUID,
+        ip: str | None = None,
+    ) -> tuple[User, str]:
+        """Cambia `users.email`. Devuelve (usuario, correo_anterior).
+
+        Existe para que el correo de un participante se corrija desde el
+        panel y no con SQL a mano: hasta el 2026-09-19 cada corrección exigía
+        una sentencia escrita para la ocasión, sin validación previa y sin
+        rastro salvo el que se añadiera a mano.
+
+        Devuelve el correo anterior porque el router lo necesita para avisar
+        a los DOS buzones, y a esa altura ya no se puede leer: el objeto
+        `user` viene modificado.
+
+        Cinco guardas, y ninguna es decorativa:
+          - la cuenta existe y no está eliminada;
+          - no es de personal (`_STAFF_ROLES`): el admin se siembra por
+            variables de entorno y cambiarle el correo desde aquí lo dejaría
+            fuera de su propia siembra;
+          - el correo nuevo no es el que ya tiene, para no escribir una fila
+            de auditoría que no corresponde a ningún cambio;
+          - nadie más lo usa — `users.email` es UNIQUE y sin esto el fallo
+            saldría como un 500 de integridad en vez de un mensaje claro;
+          - la comparación de duplicados va en minúsculas porque el validador
+            normaliza, pero lo ya guardado en producción no pasó por él.
+        """
+        result = await self.db.execute(select(User).where(User.id == user_id))
+        user = result.scalar_one_or_none()
+        if user is None or user.deleted_at is not None:
+            raise ValueError("USER_NOT_FOUND")
+        if user.role in _STAFF_ROLES:
+            raise ValueError("CANNOT_CHANGE_EMAIL_ON_STAFF")
+
+        nuevo = nuevo_email.strip().lower()
+        if (user.email or "").lower() == nuevo:
+            raise ValueError("EMAIL_UNCHANGED")
+
+        ocupado = await self.db.execute(
+            select(User).where(func.lower(User.email) == nuevo, User.id != user_id)
+        )
+        if ocupado.scalar_one_or_none() is not None:
+            raise ValueError("EMAIL_ALREADY_EXISTS")
+
+        anterior = user.email
+        user.email = nuevo
+        await self.db.flush()
+
+        # `profile_updated` y no una acción nueva: su comentario en
+        # ALLOWED_ACTIONS dice que existe para rectificar datos personales
+        # (Ley 1581 art. 8.c), que es exactamente esto.
+        #
+        # Los dos correos van ENMASCARADOS. `audit_logs` sobrevive al
+        # borrado de la cuenta, así que lo que se escriba aquí es lo que
+        # queda para siempre; `delete_user` ya guarda `email_masked` por el
+        # mismo motivo.
+        await audit_log_action(
+            self.db,
+            actor_id=admin_id,
+            actor_role="admin",
+            action="profile_updated",
+            target_type="user_email",
+            target_id=user.id,
+            details={
+                "reason": reason,
+                "anterior_masked": mask_email(anterior),
+                "nuevo_masked": mask_email(nuevo),
+                "institucional": es_dominio_institucional(nuevo),
+            },
+            ip=ip,
+        )
+
+        await self.db.commit()
+        await self.db.refresh(user)
+        return user, anterior
 
     # ----- disable ----------------------------------------------------------
 

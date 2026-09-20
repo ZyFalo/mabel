@@ -1,0 +1,322 @@
+import { useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, Mail, X } from 'lucide-react'
+import apiClient from '../../api/client'
+import { useToastStore } from '../../stores/toastStore'
+// Tipo, no valor: `import type` se borra al compilar, así que este módulo
+// no arrastra en tiempo de ejecución al panel que lo renderiza.
+import type { RawUserDetail } from './UserDetailDrawer'
+import { formatApiError } from '../../utils/apiError'
+import { INSTITUTIONAL_EMAIL_DOMAIN } from '../../constants/auth'
+
+/**
+ * ChangeEmailModal — corrige el correo de una cuenta.
+ *
+ * Hermano de `ChangeRoleModal` y `DisableUserModal`: misma estructura,
+ * mismo mínimo de motivo y el mismo tratamiento de errores por código de
+ * estado, porque las tres son acciones administrativas sobre una persona
+ * que quedan escritas en la bitácora.
+ *
+ * Existe para que esto deje de hacerse con SQL a mano. Hasta el 2026-09-19
+ * cada corrección era una sentencia escrita para la ocasión: sin validar
+ * el formato, sin comprobar si otra cuenta ya usaba ese correo, y sin más
+ * rastro que el que se añadiera aparte.
+ *
+ * Dos avisos que el cuerpo da en voz alta, porque el administrador no
+ * puede adivinarlos:
+ *  - el correo es la forma de entrar al sistema, así que cambiarlo cambia
+ *    con qué dirección inicia sesión esa persona;
+ *  - se avisa a los DOS buzones (decisión del PO). El antiguo rebotará a
+ *    menudo —el motivo habitual del cambio es que ya no funciona— y eso
+ *    no impide nada: los envíos van por separado.
+ */
+
+interface ChangeEmailModalProps {
+  open: boolean
+  userId: string
+  /** Nombre o email enmascarado — para nombrar a la persona en el cuerpo. */
+  userLabel: string
+  /** Correo actual, ya enmascarado por el backend. */
+  currentEmailMasked: string
+  onClose: () => void
+  /** Recibe la ficha ya actualizada que devuelve el endpoint. */
+  onChanged: (detail: RawUserDetail) => void
+}
+
+const MIN_REASON_LENGTH = 10
+const MAX_REASON_LENGTH = 500
+
+export default function ChangeEmailModal({
+  open,
+  userId,
+  userLabel,
+  currentEmailMasked,
+  onClose,
+  onChanged,
+}: ChangeEmailModalProps) {
+  const [email, setEmail] = useState('')
+  const [reason, setReason] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const addToast = useToastStore((s) => s.addToast)
+
+  useEffect(() => {
+    if (open) {
+      setEmail('')
+      setReason('')
+      setError(null)
+      setSubmitting(false)
+    }
+  }, [open, userId])
+
+  // El PO decidió que un correo externo se PERMITE, avisando. Así que esto
+  // no bloquea el envío: solo advierte. La comprobación se hace sobre lo
+  // que hay escrito, en vivo, para que el aviso aparezca antes de pulsar y
+  // no después de un error del servidor.
+  const dominioExterno = useMemo(() => {
+    const limpio = email.trim().toLowerCase()
+    if (!limpio.includes('@')) return false
+    return !limpio.endsWith(`@${INSTITUTIONAL_EMAIL_DOMAIN.toLowerCase()}`)
+  }, [email])
+
+  const motivoCorto = reason.trim().length < MIN_REASON_LENGTH
+  const sinCorreo = !email.trim().includes('@')
+  const puedeEnviar = !submitting && !motivoCorto && !sinCorreo
+
+  async function handleSubmit() {
+    if (!puedeEnviar) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      const res = await apiClient.patch<RawUserDetail>(`/admin/users/${userId}/email`, {
+        email: email.trim(),
+        reason: reason.trim(),
+      })
+      addToast({
+        type: 'success',
+        message: 'Correo actualizado. Se avisó a las dos direcciones.',
+      })
+      onChanged(res.data)
+      onClose()
+    } catch (err: unknown) {
+      // `formatApiError`: el `detail` de un 422 es un array de objetos y
+      // renderizarlo tal cual rompe la pantalla. El servidor ya devuelve
+      // mensajes legibles para 403 y 409, así que se usan tal cual.
+      const status = (err as { response?: { status?: number } })?.response?.status
+      if (status === 404) {
+        setError(formatApiError(err, 'La cuenta ya no existe. Actualiza el listado.'))
+      } else if (status === 403) {
+        setError(formatApiError(err, 'No se puede cambiar el correo de esta cuenta.'))
+      } else if (status === 409) {
+        setError(formatApiError(err, 'Ese correo no se puede usar.'))
+      } else {
+        setError(formatApiError(err, 'No se pudo cambiar el correo. Inténtalo de nuevo.'))
+      }
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (!open) return null
+
+  return (
+    <div
+      role="presentation"
+      onClick={onClose}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 60,
+        background: 'rgba(26,17,16,0.38)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cambiar-correo-titulo"
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: 'var(--white)',
+          borderRadius: 16,
+          border: '1px solid var(--ink-200)',
+          width: '100%',
+          maxWidth: 460,
+          padding: 24,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
+          <Mail size={18} style={{ marginTop: 2, color: 'var(--mabel-600)', flexShrink: 0 }} />
+          <div style={{ flex: 1 }}>
+            <h2
+              id="cambiar-correo-titulo"
+              style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--ink-900)' }}
+            >
+              Cambiar el correo de {userLabel}
+            </h2>
+            <p
+              style={{
+                margin: '6px 0 0',
+                fontSize: 12.5,
+                color: 'var(--ink-500)',
+                lineHeight: 1.5,
+              }}
+            >
+              Correo actual: <strong>{currentEmailMasked}</strong>. Es la dirección con la que
+              inicia sesión, así que a partir del cambio entrará con la nueva. Su contraseña no
+              cambia.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            style={{
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              color: 'var(--ink-500)',
+            }}
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <label
+          htmlFor="cambiar-correo-nuevo"
+          style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}
+        >
+          Correo nuevo
+        </label>
+        <input
+          id="cambiar-correo-nuevo"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder={`nombre.apellido@${INSTITUTIONAL_EMAIL_DOMAIN}`}
+          style={{
+            width: '100%',
+            padding: '9px 11px',
+            fontSize: 13.5,
+            borderRadius: 9,
+            border: '1px solid var(--ink-200)',
+            marginBottom: dominioExterno ? 8 : 14,
+          }}
+        />
+
+        {dominioExterno && (
+          <div
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'flex-start',
+              padding: '10px 12px',
+              marginBottom: 14,
+              borderRadius: 9,
+              background: 'var(--warn-50)',
+              border: '1px solid var(--warn-200)',
+              color: 'var(--warn-700)',
+              fontSize: 12,
+              lineHeight: 1.5,
+            }}
+          >
+            <AlertTriangle size={14} style={{ marginTop: 1, flexShrink: 0 }} />
+            <span>
+              No es un correo <strong>@{INSTITUTIONAL_EMAIL_DOMAIN}</strong>. Se permite, pero la
+              cuenta quedará fuera del dominio institucional y así se registrará en la bitácora.
+            </span>
+          </div>
+        )}
+
+        <label
+          htmlFor="cambiar-correo-motivo"
+          style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}
+        >
+          Motivo
+        </label>
+        <textarea
+          id="cambiar-correo-motivo"
+          value={reason}
+          onChange={(e) => setReason(e.target.value.slice(0, MAX_REASON_LENGTH))}
+          rows={3}
+          placeholder="Por qué se corrige. Queda en la bitácora."
+          style={{
+            width: '100%',
+            padding: '9px 11px',
+            fontSize: 13.5,
+            borderRadius: 9,
+            border: '1px solid var(--ink-200)',
+            resize: 'vertical',
+            fontFamily: 'inherit',
+          }}
+        />
+        <p style={{ margin: '5px 0 14px', fontSize: 11.5, color: 'var(--ink-500)' }}>
+          {motivoCorto
+            ? `Mínimo ${MIN_REASON_LENGTH} caracteres.`
+            : `${reason.trim().length} / ${MAX_REASON_LENGTH}`}
+        </p>
+
+        <p style={{ margin: '0 0 14px', fontSize: 11.5, color: 'var(--ink-500)', lineHeight: 1.5 }}>
+          Se enviará un aviso a las <strong>dos</strong> direcciones. Si el correo antiguo ya no
+          existe, ese aviso rebotará y no pasa nada: el cambio queda hecho igual.
+        </p>
+
+        {error && (
+          <p
+            role="alert"
+            style={{
+              margin: '0 0 12px',
+              fontSize: 12.5,
+              color: 'var(--danger-700)',
+              background: 'var(--danger-50)',
+              border: '1px solid var(--danger-200)',
+              borderRadius: 9,
+              padding: '9px 11px',
+            }}
+          >
+            {error}
+          </p>
+        )}
+
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 8,
+              border: '1px solid var(--ink-200)',
+              background: 'transparent',
+              color: 'var(--ink-600)',
+              fontSize: 12.5,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={!puedeEnviar}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 8,
+              border: '1px solid var(--mabel-600)',
+              background: 'var(--mabel-600)',
+              color: '#fff',
+              fontSize: 12.5,
+              fontWeight: 600,
+              cursor: puedeEnviar ? 'pointer' : 'not-allowed',
+              opacity: puedeEnviar ? 1 : 0.5,
+            }}
+          >
+            {submitting ? 'Cambiando…' : 'Cambiar correo'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -101,6 +101,20 @@ def _bound_uuids(stmt: Any) -> list[uuid.UUID]:
     return found
 
 
+def _bound_emails(stmt: Any) -> set[str]:
+    """Correos que el `select` lleva atados, en minúsculas.
+
+    Compañera de `_bound_uuids`. Se reconoce un correo por la arroba: es
+    burdo, pero este doble solo sirve a consultas sobre `users` y evita
+    tener que interpretar el árbol del WHERE.
+    """
+    encontrados: set[str] = set()
+    for value in stmt.compile().params.values():
+        if isinstance(value, str) and "@" in value:
+            encontrados.add(value.lower())
+    return encontrados
+
+
 class FakeResult:
     """Doble de `Result` con lo justo que consume el servicio."""
 
@@ -143,9 +157,31 @@ class FakeAsyncSession:
     async def execute(self, stmt: Any) -> FakeResult:
         self.statements.append(stmt)
         wanted = _bound_uuids(stmt)
-        if not wanted:
-            return FakeResult(list(self.users.values()))
-        return FakeResult([self.users[uid] for uid in wanted if uid in self.users])
+        correos = _bound_emails(stmt)
+
+        # El CORREO manda cuando está presente, y el orden importa. La
+        # consulta de duplicados de `change_user_email` es
+        # `where(func.lower(User.email) == x, User.id != user_id)` y compila
+        # con DOS parámetros: el correo y el UUID del `!=`. Mirando primero
+        # los UUID, este doble entraba por la rama de ids y devolvía al
+        # propio usuario, que el servicio leía como «ese correo ya lo tiene
+        # otro»: cinco pruebas rojas por un defecto del instrumento, no del
+        # código. El UUID de esa consulta sirve para EXCLUIR, no para
+        # seleccionar, así que aquí se usa como filtro negativo.
+        if correos:
+            filas = [u for u in self.users.values() if (u.email or "").lower() in correos]
+            if wanted:
+                filas = [u for u in filas if u.id not in set(wanted)]
+            return FakeResult(filas)
+
+        if wanted:
+            return FakeResult([self.users[uid] for uid in wanted if uid in self.users])
+
+        # Sin nada atado se devuelve la tabla entera, que es lo que esperan
+        # los listados. Ojo: es también la rama que hace que una consulta
+        # filtrada por algo que este doble no sepa leer parezca devolver
+        # todo. Si añades una consulta nueva, comprueba que cae donde crees.
+        return FakeResult(list(self.users.values()))
 
     def add(self, obj: Any) -> None:
         self.added.append(obj)

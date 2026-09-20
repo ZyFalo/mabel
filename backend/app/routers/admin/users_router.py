@@ -8,6 +8,7 @@ Endpoints:
 - PATCH  /api/v1/admin/users/{user_id}/enable
 - PATCH  /api/v1/admin/users/{user_id}/role
 - PATCH  /api/v1/admin/users/{user_id}/cohort
+- PATCH  /api/v1/admin/users/{user_id}/email
 
 Todos requieren rol admin (`require_admin`), con una excepción:
 `GET /{user_id}` acepta además `clinical_reviewer`, porque es la ficha a la
@@ -32,6 +33,7 @@ from app.schemas.admin import (
     BulkCohortResponse,
     BulkUserActionRequest,
     BulkUserActionResponse,
+    ChangeUserEmailRequest,
     ChangeUserRoleRequest,
     DisableUserRequest,
     PaginatedResponse,
@@ -40,6 +42,8 @@ from app.schemas.admin import (
     UserAdminListItem,
 )
 from app.services.admin.users_service import AdminUsersService
+from app.services.email_service import EmailService
+from app.services.email_templates import aviso_de_cambio_de_correo
 
 router = APIRouter(prefix="/admin/users", tags=["admin"])
 
@@ -346,6 +350,96 @@ async def change_admin_user_role(
         # Inalcanzable en la práctica: `change_user_role` ya validó que
         # existe y acaba de hacer commit. Se trata igual que un 404 en vez
         # de devolver `null` contra un `response_model` que no lo admite.
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
+        )
+    return detail
+
+
+@router.patch("/{user_id}/email", response_model=UserAdminDetail)
+async def change_admin_user_email(
+    user_id: uuid.UUID,
+    body: ChangeUserEmailRequest,
+    request: Request,
+    current_user: User = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+) -> UserAdminDetail:
+    """Corrige el correo de una cuenta. Admin-only (2026-09-19).
+
+    Existe para que esto deje de hacerse con SQL a mano. Hasta hoy cada
+    corrección era una sentencia escrita para la ocasión: sin validación,
+    sin comprobar duplicados y sin más rastro que el que se añadiera
+    aparte.
+
+    `reason` es obligatorio (min. 10 caracteres) y queda en la bitácora
+    junto a los dos correos **enmascarados**: `audit_logs` sobrevive al
+    borrado de la cuenta, así que ahí no se guarda una dirección legible.
+    """
+    service = AdminUsersService(db)
+    try:
+        _, anterior = await service.change_user_email(
+            user_id=user_id,
+            nuevo_email=body.email,
+            reason=body.reason,
+            admin_id=current_user.id,
+            ip=_client_ip(request),
+        )
+    except ValueError as e:
+        msg = str(e)
+        if msg == "USER_NOT_FOUND":
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
+            )
+        if msg == "CANNOT_CHANGE_EMAIL_ON_STAFF":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="No se puede cambiar el correo de una cuenta de personal",
+            )
+        if msg == "EMAIL_UNCHANGED":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="La cuenta ya usa ese correo",
+            )
+        if msg == "EMAIL_ALREADY_EXISTS":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Ese correo ya pertenece a otra cuenta",
+            )
+        raise
+
+    # Los avisos van DESPUÉS del commit y por separado, nunca dentro de la
+    # transacción: una llamada de red la alargaría, y un rebote del buzón
+    # antiguo —que es lo normal, porque el motivo habitual del cambio es
+    # que ya no funciona— no puede tumbar un cambio ya validado.
+    #
+    # `EmailService.send` nunca levanta: devuelve el id o None. Aquí solo
+    # se registra el resultado de cada envío.
+    import logging
+
+    correo = EmailService()
+    log = logging.getLogger(__name__)
+    for destinatario, para in ((body.email, "nuevo"), (anterior, "anterior")):
+        asunto, html, texto = aviso_de_cambio_de_correo(
+            nombre=None,
+            correo_nuevo=body.email,
+            correo_anterior=anterior,
+            para=para,
+        )
+        enviado = await correo.send(to=destinatario, subject=asunto, html=html, text=texto)
+        log.info(
+            "aviso de cambio de correo (%s) para usuario %s: %s",
+            para,
+            user_id,
+            "enviado" if enviado else "no enviado",
+        )
+
+    detail = await service.get_user_detail(
+        user_id=user_id,
+        admin_id=current_user.id,
+        actor_role=current_user.role,
+        ip=_client_ip(request),
+    )
+    if detail is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado"
         )
