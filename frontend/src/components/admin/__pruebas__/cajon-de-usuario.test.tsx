@@ -1,0 +1,105 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+
+import UserDetailDrawer from '../UserDetailDrawer'
+import type { RawUserDetail } from '../UserDetailDrawer'
+
+/**
+ * Cada botón del cajón abre SU modal.
+ *
+ * Qué protege. El 2026-09-19 «Cambiar correo» no hacía nada: el botón
+ * ponía `emailOpen` en verdadero, pero el modal estaba montado bajo
+ * `{roleOpen && …}` —la bandera del modal de al lado—, así que solo
+ * aparecía si antes se abría «Conceder revisión clínica», y entonces
+ * salía encima de él. Una palabra equivocada en la condición.
+ *
+ * Por qué no lo vio nadie: el endpoint tiene doce pruebas y el modal se
+ * había probado suelto, pasándole `open`. Ninguna de las dos capas podía
+ * ver el cable que las une, porque el defecto no estaba en ninguna de
+ * las dos. Esta prueba monta el cajón entero y pulsa, que es lo único
+ * que reproduce lo que hace el administrador.
+ *
+ * Las dos direcciones importan. Comprobar solo que el de correo abre
+ * dejaría pasar el arreglo perezoso —montar los dos modales siempre—,
+ * que devuelve el mismo síntoma al revés: el de correo asomando encima
+ * del de rol.
+ */
+
+const FICHA: RawUserDetail = {
+  id: '11111111-1111-4111-8111-111111111111',
+  email_masked: 'w***@academia.umb.edu.co',
+  display_name: 'William Peña',
+  role: 'student',
+  cohort: null,
+  created_at: '2026-05-23T10:00:00Z',
+  disabled_at: null,
+  disabled_reason: null,
+  consent_status: 'active',
+  consent_version: '3.1',
+  consent_scope: 'investigacion',
+  consent_accepted_at: '2026-05-23T10:05:00Z',
+  consent_revoked_at: null,
+  total_sessions: 4,
+  total_messages: 37,
+  last_session_at: '2026-09-18T15:00:00Z',
+  total_reports_filed: 0,
+  total_safety_events: 0,
+}
+
+vi.mock('../../../api/client', () => ({
+  default: {
+    get: vi.fn(() => Promise.resolve({ data: FICHA })),
+    post: vi.fn(() => Promise.resolve({ data: {} })),
+    patch: vi.fn(() => Promise.resolve({ data: FICHA })),
+    delete: vi.fn(() => Promise.resolve({ data: {} })),
+  },
+}))
+
+const CORREO = /cambiar el correo de/i
+
+async function abrirElCajon() {
+  const usuario = userEvent.setup()
+  render(<UserDetailDrawer userId={FICHA.id} onClose={vi.fn()} />)
+  // El detalle llega por una promesa: sin esperarlo, el pie todavía no
+  // tiene botones y el `click` fallaría por una razón que no es la que
+  // se está probando.
+  await screen.findByRole('button', { name: /cambiar correo/i })
+  return usuario
+}
+
+describe('Cajón de detalle de usuario', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('«Cambiar correo» abre el modal de correo', async () => {
+    const usuario = await abrirElCajon()
+
+    await usuario.click(screen.getByRole('button', { name: /cambiar correo/i }))
+
+    const modal = await screen.findByRole('dialog', { name: CORREO })
+    expect(modal).toHaveAttribute('aria-modal', 'true')
+    expect(
+      screen.getByLabelText(/correo nuevo/i),
+      'el modal abrió sin el campo donde se escribe el correo',
+    ).toBeInTheDocument()
+  })
+
+  it('«Conceder revisión clínica» NO arrastra el modal de correo', async () => {
+    const usuario = await abrirElCajon()
+
+    await usuario.click(screen.getByRole('button', { name: /conceder revisión clínica/i }))
+
+    expect(
+      screen.queryByRole('dialog', { name: CORREO }),
+      'el modal de correo salió encima del de rol',
+    ).not.toBeInTheDocument()
+  })
+
+  it('sin pulsar nada, el cajón es el único diálogo en pantalla', async () => {
+    await abrirElCajon()
+
+    const dialogos = screen.getAllByRole('dialog')
+    expect(dialogos).toHaveLength(1)
+    expect(dialogos[0]).toHaveAccessibleName('Detalle de usuario')
+  })
+})
