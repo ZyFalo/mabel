@@ -278,10 +278,10 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### PATCH /sessions/{session_id}
 - **Auth**: JWT + consent OK
 - **Request body** (union): `UpdateSessionCheckin` o `UpdateSessionEnd`.
-  - `{"checkin_payload": {CheckinPayload}}` — completa el check-in.
+  - `{"checkin_payload": {CheckinPayload}}` — completa el check-in, o **ajusta uno ya respondido** (2026-09-20). Al ajustar, lo anterior queda guardado en `sessions.meta`: `checkin_original` (se escribe una sola vez) y `checkin_ediciones` (histórico con tope de 20, cada entrada con `editado_en` y `anterior`). `checkin_completed_at` **no** se actualiza — conserva el momento de la primera respuesta, que es por donde `metrics_service` agrupa días y semanas.
   - `{"action": "end"}` — finaliza la sesión (idempotente: 409 si ya terminó).
 - **Response 200** (`SessionDetailResponse`)
-- **Errores**: 404 (NOT_FOUND); 403 (ACCESS_DENIED); 409 `"Sesion finalizada"` o `"Check-in ya completado"`.
+- **Errores**: 404 (NOT_FOUND); 403 (ACCESS_DENIED); 409 `"Sesion finalizada"`. El 409 `"Check-in ya completado"` se retiró el 2026-09-20: ajustar un check-in respondido dejó de ser un error y pasó a ser el caso normal. Una conversación terminada sigue sin poder reescribirse.
 - **Implementación**: `session_router.py:102`
 
 #### POST /sessions/{session_id}/greeting

@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { ArrowRight, Pencil } from 'lucide-react'
 import SosButton from '../components/ui/SosButton'
@@ -19,6 +19,8 @@ import {
   type MoodLevel,
   type SegmentedLevel,
   type SleepQualityLevel,
+  moodLevelFromValue,
+  normalizeFocus,
 } from '../constants/checkin'
 
 /**
@@ -70,6 +72,75 @@ export default function CheckIn() {
   const [focusOther, setFocusOther] = useState('')
   const [note, setNote] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  // ---------- Precarga en modo ajuste ----------
+  // Cuando se llega con una sesión (`/session/:id/checkin`) el estudiante
+  // viene a CORREGIR, no a responder de cero, así que el formulario tiene
+  // que abrirse con lo que ya dijo.
+  //
+  // No es cosmético: `buildPayload` escribe solo lo que hay en el estado.
+  // Con el formulario vacío, corregir únicamente el ánimo borraría sueño,
+  // enfoque y nota — el estudiante perdería respuestas sin tocarlas.
+  //
+  // Y si la carga falla no se deja editar: guardar encima de un formulario
+  // que nunca llegó a cargar es justo la forma de destruir el check-in
+  // original.
+  const [cargando, setCargando] = useState(!isDraft)
+
+  useEffect(() => {
+    if (isDraft || !id) return
+    let cancelado = false
+    apiClient
+      .get(`/sessions/${encodeURIComponent(id)}`)
+      .then((res) => {
+        if (cancelado) return
+        const p = (res.data?.checkin_payload ?? {}) as Record<string, unknown>
+        // `moodLevelFromValue` redondea al nivel más cercano: los
+        // check-ins antiguos se hicieron con un deslizador de 0 a 10 y
+        // pueden traer un 7 que hoy no corresponde a ninguna carita.
+        if (typeof p.mood === 'number') setMood(moodLevelFromValue(p.mood))
+        if (typeof p.energy === 'number') {
+          setEnergy(ENERGY_LEVELS.find((l) => l.value === p.energy) ?? null)
+        }
+        if (typeof p.stress === 'number') {
+          setStress(STRESS_LEVELS.find((l) => l.value === p.stress) ?? null)
+        }
+        if (typeof p.loneliness === 'number') {
+          setLoneliness(LONELINESS_LEVELS.find((l) => l.value === p.loneliness) ?? null)
+        }
+        if (typeof p.sleep_quality === 'string') {
+          setSleepQuality(SLEEP_QUALITY_LEVELS.find((l) => l.value === p.sleep_quality) ?? null)
+        }
+        if (typeof p.sleep === 'number') {
+          // El campo de horas está plegado por defecto; si había horas
+          // guardadas hay que desplegarlo o el dato quedaría invisible y
+          // se perdería al guardar.
+          setSleepHoursOpen(true)
+          setSleepHours(String(p.sleep))
+        }
+        setFocus(normalizeFocus(p.focus))
+        if (typeof p.focus_other === 'string') setFocusOther(p.focus_other)
+        if (typeof p.note === 'string') setNote(p.note)
+        setCargando(false)
+      })
+      .catch(() => {
+        if (cancelado) return
+        addToast({
+          type: 'error',
+          message: 'No pudimos cargar tu check-in. Vuelve a intentarlo desde la conversación.',
+        })
+        navigate(`/session/${id}/chat`, { replace: true })
+        // `cargando` se queda en verdadero A PROPÓSITO, y por eso esto no
+        // es un `finally`. Bajarlo aquí pintaría el formulario vacío
+        // durante la ventana que tarda el router en llevarse la pantalla,
+        // y en esa ventana se puede empezar a marcar encima: al guardar,
+        // `buildPayload` enviaría solo lo recién marcado y borraría el
+        // resto del check-in.
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [id, isDraft, addToast, navigate])
 
   // ---------- Toggle helpers (deselect on click-when-selected) ----------
   function toggleMood(lvl: MoodLevel) {
@@ -179,6 +250,32 @@ export default function CheckIn() {
   }
 
   // ---------- Render ----------
+  // Mientras llega lo ya respondido no se pinta el formulario. Verlo
+  // vacío medio segundo invita a empezar a marcar encima, y lo que se
+  // marque se perdería al llegar la respuesta.
+  if (cargando) {
+    return (
+      <div
+        className="fade-in"
+        style={{
+          minHeight: '100%',
+          background: 'var(--ink-50)',
+          padding: '40px 24px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontFamily: 'var(--font-sans)',
+          fontSize: 14,
+          color: 'var(--ink-500)',
+        }}
+      >
+        <p role="status" style={{ margin: 0 }}>
+          Cargando tu check-in…
+        </p>
+      </div>
+    )
+  }
+
   return (
     <div
       className="fade-in"
@@ -214,7 +311,7 @@ export default function CheckIn() {
               fontFamily: 'var(--font-sans)',
             }}
           >
-            ¿Cómo estás llegando hoy?
+            {isDraft ? '¿Cómo estás llegando hoy?' : 'Ajusta cómo llegaste'}
           </h1>
           {/* Chip discreto solo cuando hay algo accionable que avisar
               (cold/down). El estudiante puede aprovechar el tiempo del
@@ -628,7 +725,11 @@ export default function CheckIn() {
               fontFamily: 'var(--font-sans)',
             }}
           >
-            Saltar todo
+            {/* Antes decía «Saltar todo», y nombraba dos destinos
+                contrarios con la misma palabra: sin sesión vuelve al
+                inicio, con sesión entra al chat. Cada camino dice ahora a
+                dónde lleva. */}
+            {isDraft ? 'Volver al inicio' : 'Volver a la conversación'}
           </button>
           <button
             type="button"
@@ -657,7 +758,7 @@ export default function CheckIn() {
               if (!submitting) e.currentTarget.style.background = 'var(--mabel-600)'
             }}
           >
-            {submitting ? 'Guardando…' : 'Continuar'}
+            {submitting ? 'Guardando…' : isDraft ? 'Continuar' : 'Guardar cambios'}
             {!submitting && <ArrowRight size={16} />}
           </button>
         </footer>

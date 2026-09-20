@@ -244,6 +244,14 @@ def _strip_assistant_markdown(messages: list[dict]) -> list[dict]:
     return out
 
 
+# Tope del histórico de ediciones del check-in guardado en `sessions.meta`.
+# El valor ORIGINAL no entra en este tope: vive aparte en
+# `meta["checkin_original"]`, que se escribe una sola vez y nunca se pisa,
+# porque es el dato que la tesis necesita —«cómo llegó»— y truncarlo por
+# antigüedad sería justo perder el único que no se puede reconstruir.
+MAX_EDICIONES_DE_CHECKIN = 20
+
+
 class ChatService:
     def __init__(
         self,
@@ -374,17 +382,61 @@ class ChatService:
         return session
 
     async def update_checkin(self, session_id: uuid.UUID, user_id: uuid.UUID, checkin_payload: dict):
+        """Completa el check-in que falta, o ajusta uno ya respondido.
+
+        Hasta el 2026-09-20 la segunda mitad no existía: reescribir
+        devolvía 409 y el estudiante que se equivocaba al marcar su
+        estado de ánimo no tenía ninguna salida. Ahora puede volver
+        sobre él desde el chat.
+
+        Se permite DEJANDO RASTRO, y eso no es burocracia: el
+        `checkin_payload` es un instrumento de medida del estudio
+        —`metrics_service` lo consulta en ocho sitios para las curvas de
+        bienestar—, así que una edición silenciosa convertiría «cómo
+        llegué» en «cómo lo recuerdo ahora» sin que el análisis pudiera
+        distinguir un caso del otro. Con el rastro, quien analice puede
+        excluir o marcar esas sesiones; sin él, no puede ni saber
+        cuáles son.
+
+        Lo que NO cambia al editar es `checkin_completed_at`. Conserva el
+        momento de la primera respuesta porque es por donde
+        `metrics_service` agrupa los días y las semanas: actualizarlo
+        movería la sesión de fecha en los datos de la tesis.
+
+        Una conversación terminada sigue sin poder reescribirse: lo que
+        se cerró ya produjo su dato.
+        """
         session = await self.get_session(session_id, user_id)
         if session.ended_at is not None:
             raise ValueError("SESSION_ENDED")
-        if session.checkin_completed_at is not None:
-            raise ValueError("CHECKIN_ALREADY_COMPLETED")
 
-        session = await self.session_repo.update(
-            session,
-            checkin_payload=checkin_payload,
-            checkin_completed_at=datetime.now(UTC),
-        )
+        campos: dict = {"checkin_payload": checkin_payload}
+
+        if session.checkin_completed_at is None:
+            # Primera vez. No hay nada anterior que guardar, y escribir
+            # una entrada vacía haría contar como editadas sesiones que
+            # nadie tocó.
+            campos["checkin_completed_at"] = datetime.now(UTC)
+        else:
+            # `meta` es JSONB declarado SIN `MutableDict`, así que mutar
+            # el diccionario en sitio no lo marca como sucio y el UPDATE
+            # saldría sin esta columna —el rastro se perdería en
+            # silencio, que es el peor fallo posible aquí—. Por eso se
+            # construye uno nuevo y se reasigna.
+            meta = dict(session.meta or {})
+            if "checkin_original" not in meta:
+                meta["checkin_original"] = session.checkin_payload
+            ediciones = list(meta.get("checkin_ediciones") or [])
+            ediciones.append(
+                {
+                    "editado_en": datetime.now(UTC).isoformat(),
+                    "anterior": session.checkin_payload,
+                }
+            )
+            meta["checkin_ediciones"] = ediciones[-MAX_EDICIONES_DE_CHECKIN:]
+            campos["meta"] = meta
+
+        session = await self.session_repo.update(session, **campos)
         await self.session_repo.db.commit()
         return session
 

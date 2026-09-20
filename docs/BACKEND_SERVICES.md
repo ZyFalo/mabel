@@ -124,7 +124,9 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 Maneja el `IntegrityError` por violación del UNIQUE constraint `uq_sessions_user_active`: rollback → `close_active()` → retry → setea `previous_closed=True`. Único commit al final.
 
 #### `list_sessions(user_id)`, `get_session(session_id, user_id)`, `update_checkin(...)`, `end_session(...)`
-Operaciones de ciclo de vida. Validación de propiedad (`session.user_id != user_id → ACCESS_DENIED`). `update_checkin` rechaza `SESSION_ENDED` y `CHECKIN_ALREADY_COMPLETED`.
+Operaciones de ciclo de vida. Validación de propiedad (`session.user_id != user_id → ACCESS_DENIED`). `update_checkin` rechaza `SESSION_ENDED`.
+
+**Ajuste del check-in (2026-09-20)**: `update_checkin` ya NO rechaza reescribir uno completado — antes devolvía `CHECKIN_ALREADY_COMPLETED` y el estudiante que se equivocaba al marcar su ánimo se quedaba con el dato equivocado toda la conversación. Ahora lo permite **dejando rastro** en `sessions.meta` (`checkin_original` + `checkin_ediciones`, tope `MAX_EDICIONES_DE_CHECKIN = 20`), porque el `checkin_payload` es instrumento de medida del estudio: sin rastro, una edición convertiría «cómo llegué» en «cómo lo recuerdo ahora» sin que el análisis pudiera distinguirlas. `checkin_completed_at` conserva el momento de la primera respuesta — actualizarlo movería la sesión de fecha en las curvas de `metrics_service`. `meta` se **reasigna** en lugar de mutarse: es JSONB sin `MutableDict`, y mutarlo en sitio no marca la fila como sucia, así que el rastro se perdería en silencio. Cubierto por `tests/test_ajuste_del_checkin.py`.
 
 #### `send_message(session_id, user_id, content, voice_mode=False) -> AsyncGenerator[str, None]`
 Pipeline principal. Yields strings JSON parciales que el router envuelve en SSE.

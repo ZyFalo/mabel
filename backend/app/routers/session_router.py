@@ -159,8 +159,9 @@ async def update_session(
             raise HTTPException(status_code=403, detail="Acceso denegado")
         if "SESSION_ENDED" in msg:
             raise HTTPException(status_code=409, detail="Sesion finalizada")
-        if "CHECKIN_ALREADY" in msg:
-            raise HTTPException(status_code=409, detail="Check-in ya completado")
+        # El 409 «Check-in ya completado» se retiró el 2026-09-20: ajustar
+        # un check-in respondido dejó de ser un error y pasó a ser el caso
+        # normal, con el valor anterior guardado en `sessions.meta`.
         raise
     return SessionDetailResponse.model_validate(session)
 

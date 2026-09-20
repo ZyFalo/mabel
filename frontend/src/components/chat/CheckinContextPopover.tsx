@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 import type { StudentOutletContext } from '../../types/studentOutlet'
 import {
   Battery,
   Flame,
-  Info,
+  HeartPulse,
   MessageSquare,
   Moon,
   Smile,
@@ -55,6 +55,12 @@ interface CheckinContextPopoverProps {
   completedAt?: string | null
   /** Session start time, used as fallback for "since" calculation. */
   startedAt?: string | null
+  /**
+   * La sesión a la que pertenece este check-in. Sin ella no se ofrece
+   * ajustarlo: el formulario vive en `/session/:id/checkin` y no hay a
+   * dónde ir.
+   */
+  sessionId?: string | null
 }
 
 // Mapas movidos a `constants/checkin.ts` — single source of truth
@@ -86,8 +92,10 @@ export default function CheckinContextPopover({
   payload,
   completedAt,
   startedAt,
+  sessionId,
 }: CheckinContextPopoverProps) {
   const { openSettings } = useOutletContext<StudentOutletContext>()
+  const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
 
@@ -138,8 +146,8 @@ export default function CheckinContextPopover({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title="Contexto inicial de la sesión"
-        aria-label="Ver contexto inicial de la sesión"
+        title="Cómo llegaste a esta conversación"
+        aria-label="Ver cómo llegaste a esta conversación"
         aria-expanded={open}
         style={{
           width: 32,
@@ -162,7 +170,12 @@ export default function CheckinContextPopover({
           if (!open) e.currentTarget.style.background = 'transparent'
         }}
       >
-        <Info size={16} />
+        {/* `HeartPulse` y no `Info`: la «i» servía para cualquier cosa y
+            no decía que detrás hay un estado de ánimo. Tampoco repite
+            ninguno de los siete íconos que el propio panel usa por
+            dimensión —Smile, Battery, Flame, Moon, UserCheck, Target,
+            Sparkles—, que habría sugerido que solo muestra ese campo. */}
+        <HeartPulse size={16} />
       </button>
 
       {open && (
@@ -447,6 +460,41 @@ export default function CheckinContextPopover({
                   </div>
                 )}
               </div>
+
+              {/* Ajustar. Hasta el 2026-09-20 el check-in era definitivo:
+                  quien se equivocaba al marcar su ánimo se quedaba con el
+                  dato equivocado toda la conversación. El formulario ya
+                  existía en `/session/:id/checkin`; lo que faltaba era una
+                  puerta y que el servidor dejara reescribir. El valor
+                  anterior queda guardado, porque este dato lo consume el
+                  estudio. */}
+              {sessionId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false)
+                    navigate(`/session/${sessionId}/checkin`)
+                  }}
+                  style={{
+                    marginTop: 12,
+                    width: '100%',
+                    padding: '9px 12px',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--mabel-700)',
+                    background: 'var(--mabel-50)',
+                    border: '1px solid var(--mabel-200)',
+                    borderRadius: 10,
+                    cursor: 'pointer',
+                    fontFamily: 'var(--font-sans)',
+                    transition: 'background var(--dur-fast) var(--ease-out)',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--mabel-100)')}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--mabel-50)')}
+                >
+                  Ajustar
+                </button>
+              )}
 
               {since && (
                 <p
