@@ -575,7 +575,7 @@ export default function UserDetailDrawer({
             // posible (eliminar) aparece aquí mismo.
             onDisabled={handleChanged}
           />
-          {roleOpen && (
+          {emailOpen && (
             <ChangeEmailModal
               open={emailOpen}
               userId={detail.id}
