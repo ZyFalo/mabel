@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import apiClient from '../../api/client'
 import InfoHint from '../../components/admin/InfoHint'
 import MetricCard from '../../components/admin/MetricCard'
+import { plural } from '../../utils/plural'
 import BarChartWrapper from '../../components/admin/charts/BarChartWrapper'
 import DonutChartWrapper from '../../components/admin/charts/DonutChartWrapper'
 import LineChartWrapper from '../../components/admin/charts/LineChartWrapper'
@@ -127,8 +128,7 @@ function groupRecentEventsBySession(
   const groups: SafetyEventSessionGroup[] = []
   for (const [key, evts] of map.entries()) {
     const sorted = [...evts].sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     )
     const severities = sorted.map((e) => {
       const s = typeof e.severity === 'number' ? e.severity : Number(e.severity)
@@ -231,10 +231,22 @@ function pickKpis(d: DashboardResponse): DashboardKpis {
 // + white text + bold so it can't be mistaken for the lighter "Activo"
 // status pill in the next column. Mirrors the SafetyEvents page convention.
 const SEVERITY_CHIP: Record<string, React.CSSProperties> = {
-  '1': { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
-  '2': { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37, 99, 235, 0.25)' },
+  '1': {
+    background: 'var(--success-50)',
+    color: 'var(--success-700)',
+    borderColor: 'var(--success-200)',
+  },
+  '2': {
+    background: 'var(--info-50)',
+    color: 'var(--info-600)',
+    borderColor: 'rgba(37, 99, 235, 0.25)',
+  },
   '3': { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  '4': { background: 'rgba(234, 88, 12, 0.10)', color: '#C2410C', borderColor: 'rgba(234, 88, 12, 0.30)' },
+  '4': {
+    background: 'rgba(234, 88, 12, 0.10)',
+    color: '#C2410C',
+    borderColor: 'rgba(234, 88, 12, 0.30)',
+  },
   '5': {
     background: 'var(--danger-700)',
     color: '#fff',
@@ -244,17 +256,44 @@ const SEVERITY_CHIP: Record<string, React.CSSProperties> = {
 }
 
 const STATUS_CHIP: Record<string, React.CSSProperties> = {
-  active: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
-  reviewed: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  resolved: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
+  active: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
+  reviewed: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  resolved: {
+    background: 'var(--success-50)',
+    color: 'var(--success-700)',
+    borderColor: 'var(--success-200)',
+  },
   // Legacy keys kept for backward-compat with older event statuses
-  open: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
-  reviewing: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  triaged: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
+  open: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
+  reviewing: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  triaged: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
   closed: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
-  dismissed: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
+  dismissed: {
+    background: 'var(--ink-100)',
+    color: 'var(--ink-600)',
+    borderColor: 'var(--ink-200)',
+  },
 }
-
 
 /**
  * Cómo se llama cada estado de revisión. Sin esto la columna «Estado»
@@ -447,10 +486,7 @@ export default function Dashboard() {
   const lastEvents = data?.last_5_safety_events ?? []
   // Group the recent flat events into sessions so the widget reflects
   // distinct incidents rather than the noisy 1:1 pre/post-filter pair.
-  const recentSessions = useMemo(
-    () => groupRecentEventsBySession(lastEvents, 5),
-    [lastEvents],
-  )
+  const recentSessions = useMemo(() => groupRecentEventsBySession(lastEvents, 5), [lastEvents])
 
   return (
     <div
@@ -543,7 +579,8 @@ export default function Dashboard() {
               border: '1px solid var(--ink-200)',
               color: 'var(--ink-700)',
               cursor: 'pointer',
-              transition: 'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
+              transition:
+                'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
             }}
             onMouseEnter={(e) => {
               ;(e.currentTarget as HTMLElement).style.background = 'var(--ink-50)'
@@ -680,9 +717,7 @@ export default function Dashboard() {
         <MetricCard
           label="Tiempo de respuesta"
           value={
-            kpis?.latency_avg_ms == null
-              ? '—'
-              : `${(kpis.latency_avg_ms / 1000).toFixed(1)} s`
+            kpis?.latency_avg_ms == null ? '—' : `${(kpis.latency_avg_ms / 1000).toFixed(1)} s`
           }
           threshold={latencyThreshold(kpis?.latency_avg_ms)}
           hint={
@@ -701,14 +736,14 @@ export default function Dashboard() {
         />
         <MetricCard
           label="Satisfacción"
-          value={
-            kpis?.rating_avg_30d == null
-              ? '—'
-              : `${kpis.rating_avg_30d.toFixed(2)} / 5`
-          }
+          value={kpis?.rating_avg_30d == null ? '—' : `${kpis.rating_avg_30d.toFixed(2)} / 5`}
           hint={
             kpis?.rating_count_30d && kpis.rating_count_30d > 0
-              ? `${kpis.rating_count_30d} calificaciones en 30 días`
+              ? plural(
+                  kpis.rating_count_30d,
+                  'calificación en 30 días',
+                  'calificaciones en 30 días',
+                )
               : 'Nadie ha calificado todavía'
           }
           info="Media de los corazones (de 1 a 5) con que los estudiantes calificaron sus conversaciones en los últimos 30 días. Calificar es voluntario, así que con pocas calificaciones la media se mueve mucho."
@@ -716,10 +751,7 @@ export default function Dashboard() {
       </section>
 
       {/* Charts grid 2x2 */}
-      <section
-        className="grid grid-cols-1 lg:grid-cols-2"
-        style={{ gap: 16, marginBottom: 16 }}
-      >
+      <section className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: 16, marginBottom: 16 }}>
         <ChartCard
           title="Sesiones por día"
           subtitle="Últimos 30 días"
@@ -820,10 +852,7 @@ export default function Dashboard() {
       </section>
 
       {/* Donut + last events row */}
-      <section
-        className="grid grid-cols-1 lg:grid-cols-5"
-        style={{ gap: 16 }}
-      >
+      <section className="grid grid-cols-1 lg:grid-cols-5" style={{ gap: 16 }}>
         <div className="lg:col-span-2">
           <ChartCard
             title="Eventos de seguridad por tipo"
@@ -1014,7 +1043,9 @@ export default function Dashboard() {
                         >
                           {s.sessionIdTruncated}
                         </td>
-                        <td style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}>
+                        <td
+                          style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}
+                        >
                           <Chip
                             label={sevLabel}
                             title={sevTitle}
@@ -1031,7 +1062,9 @@ export default function Dashboard() {
                         >
                           {s.eventCount}
                         </td>
-                        <td style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}>
+                        <td
+                          style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}
+                        >
                           {/* En español: la columna mostraba `active`,
                               `reviewed` o `resolved` tal como los guarda
                               el sistema. */}

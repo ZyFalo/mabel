@@ -4,6 +4,7 @@ import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
 import Scrollable from '../../components/ui/Scrollable'
+import InfoHint from '../../components/admin/InfoHint'
 
 // ============================================================================
 // Types
@@ -158,11 +159,19 @@ function SectionCard({
   index,
   title,
   description,
+  info,
   children,
 }: {
   index: string
   title: string
   description?: string
+  /**
+   * Ayuda que se despliega al pasar por encima o al enfocar con el
+   * teclado. Para lo que el subtítulo no puede explicar sin alargarse:
+   * qué consecuencia tiene tocar esta sección. Lo lee personal de
+   * bienestar que no construyó el sistema.
+   */
+  info?: string
   children: React.ReactNode
 }) {
   return (
@@ -173,7 +182,10 @@ function SectionCard({
             {index}
           </span>
           <div>
-            <h2 className="text-base font-semibold text-text-primary leading-tight">{title}</h2>
+            <div className="flex items-center" style={{ gap: 6 }}>
+              <h2 className="text-base font-semibold text-text-primary leading-tight">{title}</h2>
+              {info && <InfoHint text={info} />}
+            </div>
             {description && (
               <p className="text-[12px] text-text-primary/60 mt-0.5">{description}</p>
             )}
@@ -393,6 +405,7 @@ function ConsentSection() {
       index="01"
       title="Consentimiento informado"
       description="Gestiona la versión activa del documento legal y publica nuevas versiones."
+      info="El texto que cada estudiante acepta antes de usar Mabel. Publicar una versión nueva obliga a todos a aceptarla otra vez antes de poder conversar, así que no es un cambio menor: quien no la acepte se queda fuera hasta que lo haga."
     >
       {loading ? (
         <p className="text-sm text-text-primary/50">Cargando...</p>
@@ -1142,8 +1155,9 @@ function GuardrailsSection({
   return (
     <SectionCard
       index="02"
-      title="Guardrails de seguridad"
-      description="Palabras clave para detección, umbral de severidad y activación global del filtro."
+      title="Detección de riesgo"
+      description="Palabras que activan una alerta, a partir de qué nivel se abre el panel de ayuda, y el interruptor general."
+      info="Es lo que hace que Mabel reconozca cuándo un estudiante está en riesgo y le muestre las líneas de ayuda. Apagarlo no solo deja de avisar: deja de registrar lo ocurrido, así que después no hay forma de saber qué pasó."
     >
       <div className="flex flex-col gap-6">
         {/* Aviso persistente: mientras el servidor tenga la detección
@@ -1260,6 +1274,10 @@ function GuardrailsSection({
                 onClick={() => setStudyLock((v) => !v)}
                 role="switch"
                 aria-checked={studyLock}
+                // Sin esto, un lector de pantalla anuncia «interruptor,
+                // activado» y nada más: el título que hay al lado no está
+                // asociado al control, así que no se sabe QUÉ se activa.
+                aria-label="Bloqueo de configuración para estudio"
                 className={[
                   'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-warning/30',
                   studyLock ? 'bg-warning' : 'bg-gray-300',
@@ -1335,6 +1353,9 @@ function GuardrailsSection({
               onClick={() => setEnabled((v) => !v)}
               role="switch"
               aria-checked={enabled}
+              // Este apaga la detección de riesgo entera. Que se anuncie
+              // como «interruptor» a secas es justo lo que no puede pasar.
+              aria-label="Detección de riesgo y filtro de respuestas"
               disabled={studyLock}
               // Apagado NO es un estado neutro: el riel va en rojo de
               // peligro, no en el gris de "opción inactiva".
@@ -1428,6 +1449,10 @@ function GuardrailsSection({
               }}
               disabled={studyLock}
               placeholder="Agregar palabra clave"
+              // El `placeholder` NO es un nombre accesible: desaparece en
+              // cuanto se escribe, y varios lectores no lo anuncian. Sin
+              // esto, el campo se presenta como «cuadro de texto» a secas.
+              aria-label="Agregar palabra clave de seguridad"
               className={[
                 'flex-1 min-w-[200px] border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary',
                 studyLock ? 'bg-gray-100 cursor-not-allowed' : '',
@@ -1636,8 +1661,9 @@ function HotlinesSection({
   return (
     <SectionCard
       index="03"
-      title="Lineas de crisis SOS"
-      description="Números telefónicos que se muestran al estudiante al activar el panel SOS."
+      title="Líneas de crisis"
+      description="Los teléfonos que se le muestran al estudiante cuando se abre el panel de ayuda."
+      info="Estos números son lo que un estudiante en crisis ve y marca. Compruébalos antes de guardar: un número equivocado aquí es peor que no tener ninguno, porque quien llama cree que va a encontrar ayuda."
     >
       <div className="flex flex-col gap-3">
         {entries.length === 0 ? (
@@ -1888,8 +1914,9 @@ function GeminiSection({
   return (
     <SectionCard
       index="04"
-      title="Proveedor LLM"
-      description="Snapshot de la configuración del modelo de lenguaje. Solo lectura — para cambiar cualquier parámetro edita .env y reinicia el backend."
+      title="Modelo de lenguaje"
+      description="Qué modelo responde hoy y con qué ajustes. Solo lectura: para cambiar algo hay que editar la configuración del servidor y reiniciarlo."
+      info="El modelo que escribe las respuestas de Mabel. Se muestra aquí para poder comprobarlo, pero no se cambia desde el panel a propósito: un cambio en caliente dejaría conversaciones a medias respondidas por dos modelos distintos."
     >
       {loadingInfo ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -2279,7 +2306,8 @@ function SystemStatusSection() {
     <SectionCard
       index="05"
       title="Estado del sistema"
-      description="Diagnóstico en tiempo real de servicios y versión desplegada."
+      description="Si los servicios responden ahora mismo, y qué versión está publicada."
+      info="Una comprobación en vivo de que las piezas responden. Si algo aparece caído, los estudiantes lo están notando en este momento."
     >
       {loading && !data ? (
         <div className="flex flex-col gap-2">

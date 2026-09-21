@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import apiClient from '../../api/client'
 import { formatApiError } from '../../utils/apiError'
+import { plural as pluralCompartido } from '../../utils/plural'
 import { useToastStore } from '../../stores/toastStore'
 
 /**
@@ -1172,9 +1173,15 @@ const tdStyle: React.CSSProperties = {
   color: 'var(--ink-900)',
 }
 
-/** «1 respuesta» / «3 respuestas», sin el «(s)» de los formularios feos. */
+/**
+ * «1 respuesta» / «3 respuestas», sin el «(s)» de los formularios feos.
+ *
+ * Envoltura del helper compartido: aquí la unidad llega como `{one, many}`
+ * dentro de la especificación de cada formato (`spec.unit`), así que
+ * desempaquetarla en cada llamada sería ruido en catorce sitios.
+ */
 function plural(n: number, unit: { one: string; many: string }): string {
-  return `${n} ${n === 1 ? unit.one : unit.many}`
+  return pluralCompartido(n, unit.one, unit.many)
 }
 
 function capitalize(text: string): string {
