@@ -12,6 +12,10 @@ Privacy/audit rules:
   D-04 y existe por una razón concreta: ese rol atiende a estudiantes en
   riesgo y con `a***@dominio` no puede escribirle a nadie. El
   administrador técnico sigue viendo solo la máscara.
+- 2026-09-21 (R-2): `total_safety_events` pasa por la MISMA puerta que el
+  correo. Estaba fuera: el recuento de eventos de riesgo se devolvía a
+  todo el mundo junto al nombre completo, que es el vínculo que el rol
+  clínico existe para no regalar (D-29). Ahora es `None` para `admin`.
 """
 
 from __future__ import annotations
@@ -315,16 +319,34 @@ class AdminUsersService:
         )
         total_reports_filed = int(reports_count_result.scalar_one() or 0)
 
-        # Safety events linked to this user.
-        safety_count_result = await self.db.execute(
-            select(func.count(SafetyEvent.id)).where(SafetyEvent.user_id == user.id)
-        )
-        total_safety_events = int(safety_count_result.scalar_one() or 0)
-
         # `email_masked` se conserva tal cual para todos: el panel lo sigue
         # usando como etiqueta corta. `email` solo se rellena para el revisor
         # clínico, que es quien tiene que poder contactar al estudiante.
         reveals_identity = actor_role == "clinical_reviewer"
+
+        # Safety events linked to this user — solo para quien ya ve la
+        # identidad.
+        #
+        # El recuento parecía un dato inocuo de actividad, al lado de
+        # «conversaciones» y «mensajes», y no lo es: la ficha lo pinta dos
+        # paneles debajo del nombre completo, así que devolvérselo al
+        # administrador técnico le deja leer «Juan Pérez — Eventos de
+        # seguridad: 3» sin salir de una pantalla que tiene permitida. Unir
+        # «persona con nombre» y «episodio de crisis» es exactamente lo que
+        # el rol `clinical_reviewer` existe para NO regalar (D-29), y el PO
+        # confirmó que administración y revisión clínica serán personas
+        # distintas: no hay mitigación organizativa que lo cubra.
+        #
+        # Para el administrador la consulta no se hace siquiera: lo que no
+        # se lee no se puede filtrar por descuido más adelante. Si alguna
+        # vez hace falta señal de volumen para operar, va agregada en
+        # Métricas, nunca por persona.
+        total_safety_events: int | None = None
+        if reveals_identity:
+            safety_count_result = await self.db.execute(
+                select(func.count(SafetyEvent.id)).where(SafetyEvent.user_id == user.id)
+            )
+            total_safety_events = int(safety_count_result.scalar_one() or 0)
 
         detail = UserAdminDetail(
             id=user.id,

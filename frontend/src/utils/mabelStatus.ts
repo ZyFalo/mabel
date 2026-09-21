@@ -1,5 +1,6 @@
 import type { LlmStatus } from '../hooks/useLlmPrewarm'
 import type { AvatarState } from '../components/voice/LayeredMabelAvatar'
+import { WAIT_STAGE_SECONDS } from '../constants/llmWait'
 
 /**
  * Un solo estado de Mabel, contado en su propio lenguaje.
@@ -13,8 +14,16 @@ import type { AvatarState } from '../components/voice/LayeredMabelAvatar'
  * El orden de las reglas es deliberado: lo que bloquea la conversación pesa
  * más que lo que la describe. Una sesión terminada o un modelo caído mandan
  * sobre cualquier estado del avatar, porque explican por qué no va a pasar
- * nada; y dentro de la espera, el arranque en frío manda sobre «pensando»,
- * porque noventa segundos sin explicación se leen como una aplicación rota.
+ * nada; y dentro de la espera, una tardanza anómala manda sobre el arranque
+ * en frío, porque una espera larga sin explicación se lee como una
+ * aplicación rota.
+ *
+ * LOS CORTES Y LAS CIFRAS vienen de `constants/llmWait.ts`, medidos sobre
+ * producción (149 respuestas, 2026-09-21: mediana 4,1 s, p90 7,4 s). Hasta
+ * ese día esta píldora prometía «puede tardar hasta 90 segundos», cifra
+ * heredada de cuando el modelo vivía en una GPU que se apagaba por
+ * inactividad. Ninguno de los textos de espera nombra ya una cifra: la
+ * cuenta atrás de `StreamingIndicator` la deriva del tiempo real.
  */
 
 export type StatusTone = 'ready' | 'waiting' | 'alert' | 'neutral'
@@ -69,13 +78,22 @@ export function getMabelState({
   if (avatarState === 'speaking') return { text: 'Mabel está hablando…', tone: 'ready' }
 
   if (avatarState === 'thinking' || processing) {
-    // El arranque en frío se anuncia con su duración: sin cifra, una espera
-    // larga no se distingue de un fallo.
-    if (llmStatus === 'cold' || waitSeconds >= 25) {
-      return { text: 'Mabel está despertando, puede tardar hasta 90 segundos', tone: 'waiting' }
+    // De más raro a más normal. Lo anómalo manda sobre el arranque en frío:
+    // si se pasó de `stalled`, lo que le importa al estudiante es que algo
+    // va mal, no por qué el modelo estaba dormido.
+    if (waitSeconds >= WAIT_STAGE_SECONDS.stalled) {
+      return { text: 'La respuesta está tardando demasiado', tone: 'waiting' }
     }
-    if (waitSeconds >= 10) {
-      return { text: 'Mabel se está tomando su tiempo para entenderte mejor…', tone: 'waiting' }
+    if (waitSeconds >= WAIT_STAGE_SECONDS.unusual) {
+      return { text: 'Mabel se está tomando más tiempo del habitual…', tone: 'waiting' }
+    }
+    // Un modelo que despertaba de un apagado por inactividad era la causa
+    // dominante de las esperas largas; ya no lo es (producción corre un
+    // modelo sin arranque en frío), pero el estado sigue existiendo y se
+    // explica sin prometer una duración.
+    if (llmStatus === 'cold') return { text: 'Mabel está despertando…', tone: 'waiting' }
+    if (waitSeconds >= WAIT_STAGE_SECONDS.careful) {
+      return { text: 'Mabel está pensando una respuesta cuidadosa…', tone: 'waiting' }
     }
     return { text: 'Mabel está pensando…', tone: 'waiting' }
   }

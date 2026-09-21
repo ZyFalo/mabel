@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ChevronLeft,
   ChevronRight,
@@ -709,14 +709,50 @@ export default function StudentSidebarV3({
         )}
         {/* Brand header — Avatar M anchored left, label fades.
           En mobileDrawer NO añadimos safe-top al padding porque la
-          mini-banda de arriba ya empuja el header debajo del notch. */}
-        <div
+          mini-banda de arriba ya empuja el header debajo del notch.
+
+          Es un `<Link>` y no un `div` con `onClick`: el logo lleva al
+          inicio —donde se empieza una conversación—, que es lo que la
+          gente intenta al pulsarlo, y como enlace de verdad se alcanza con
+          el tabulador y se anuncia como enlace. El aro de foco lo pone la
+          regla global de `index.css` para `a[href]`, así que aquí no hay
+          nada que estilar; lo único que se quita es el subrayado.
+
+          El `aria-label` fija el nombre accesible en los dos estados:
+          plegado, el rótulo va con `aria-hidden` y el enlace se quedaría
+          llamándose «Escudo Universidad Manuela Beltrán» (el `alt` de la
+          imagen), que no dice a dónde lleva. */}
+        <Link
+          to="/home"
+          aria-label="Mabel — ir al inicio"
+          title={isOpen ? undefined : 'Inicio'}
           style={{
             padding: isOpen ? '14px 16px' : '14px 0',
             display: 'flex',
             alignItems: 'center',
             gap: isOpen ? 10 : 0,
             justifyContent: isOpen ? 'flex-start' : 'center',
+            textDecoration: 'none',
+            color: 'inherit',
+            // El enlace se ajusta a su contenido en vez de ocupar la franja
+            // entera, y `alignSelf` lo coloca (el `<aside>` es una columna
+            // flexible, así que aquí sí manda).
+            //
+            // Por qué: el botón flotante de plegar vive en `right: -12` con
+            // 24 px de lado, así que invade 12 px de la barra —plegada
+            // ocupa de x48 a x72 sobre 60 de ancho; abierta, de x256 a x280
+            // sobre 268—. Con el enlace a todo lo ancho, esos 12 px caían
+            // DENTRO de su área pulsable: 288 px² en los que el estudiante
+            // cree pulsar el logo y pulsa el botón de plegar, o al revés.
+            //
+            // El cruce venía del rediseño de la barra y nadie lo veía
+            // porque la marca era un `div`, y el detector de solapamientos
+            // solo mide elementos interactivos. Al volverla enlace apareció.
+            // Medido a 768 px: 12 × 24 px antes, 0 después. No se mueve
+            // nada de lo que se ve; solo deja de ser pulsable lo que no es
+            // el logo.
+            width: 'fit-content',
+            alignSelf: isOpen ? 'flex-start' : 'center',
             transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out), gap ${COLLAPSE_DURATION}ms var(--ease-out)`,
           }}
         >
@@ -752,7 +788,7 @@ export default function StudentSidebarV3({
               </span>
             </span>
           </Label>
-        </div>
+        </Link>
 
         {/* Nueva sesión — primary CTA */}
         <div

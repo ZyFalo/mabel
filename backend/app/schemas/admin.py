@@ -106,7 +106,12 @@ class UserAdminDetail(BaseModel):
     total_messages: int = 0
     last_session_at: datetime | None = None
     total_reports_filed: int = 0
-    total_safety_events: int = 0
+    # Cuántos eventos de riesgo tiene esa persona. Admite `None`, y `None`
+    # es lo que recibe todo rol que no sea `clinical_reviewer`: el recuento
+    # viaja atado a la identidad, no al panel (D-29). Se devuelve nulo y no
+    # 0 a propósito —un 0 se lee como «no tiene ninguno», y lo cierto es
+    # que quien pregunta no puede saberlo—. El motivo, en `get_user_detail`.
+    total_safety_events: int | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

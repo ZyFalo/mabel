@@ -50,7 +50,13 @@ export interface RawUserDetail {
   total_messages: number
   last_session_at: string | null
   total_reports_filed: number
-  total_safety_events: number
+  /**
+   * `null` para todo rol que no sea `clinical_reviewer`: el recuento de
+   * eventos de riesgo no viaja junto al nombre completo (D-29). Cuando
+   * llega nulo la fila NO se pinta —ni como «0» ni como «—»—, porque las
+   * dos cosas se leen como un dato medido y aquí no hay ninguno.
+   */
+  total_safety_events: number | null
   save_history?: boolean | null
   tts_enabled?: boolean | null
   asr_enabled?: boolean | null
@@ -451,7 +457,19 @@ export default function UserDetailDrawer({
                   }
                 />
                 <Row label="Respuestas que reportó" value={detail.total_reports_filed} />
-                <Row label="Eventos de seguridad" value={detail.total_safety_events} />
+                {/*
+                  La fila existe solo si el número llegó. Al administrador
+                  técnico el backend le manda `null` a propósito: el nombre
+                  completo está dos paneles más arriba, y leer «Juan Pérez —
+                  Eventos de seguridad: 3» es justo el vínculo que el rol de
+                  revisión clínica existe para no regalar (D-29). Pintarla
+                  como «0» o como «—» sería peor que no pintarla: las dos se
+                  leen como una medición, y una diría además que no hay
+                  ningún evento.
+                */}
+                {typeof detail.total_safety_events === 'number' && (
+                  <Row label="Eventos de seguridad" value={detail.total_safety_events} />
+                )}
               </Section>
 
               {/*

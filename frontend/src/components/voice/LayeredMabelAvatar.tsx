@@ -23,11 +23,18 @@ interface Props {
   /** Los ojos siguen al puntero. Solo tiene sentido a tamaño grande. */
   followPointer?: boolean
   /**
-   * Cuánto lleva Mabel pensando, en etapas (0-3), alineadas con los cortes
-   * de `streamingStatusText`. La espera del arranque en frío puede llegar a
-   * 90 s: sin esto Mabel sostiene la misma cara todo el rato y parece
-   * colgada. Con las etapas levanta la mirada, junta las cejas y parpadea
-   * más, que es lo que hace alguien que lleva un rato pensando.
+   * Cuánto lleva Mabel pensando, en etapas (0-3). Las calcula
+   * `thinkingStage()` de `constants/llmWait.ts`, que es también de donde
+   * salen los textos de espera: así cara y texto cuentan lo mismo. Los
+   * cortes son 5 s, 10 s y 20 s.
+   *
+   * Sin esto Mabel sostiene la misma cara todo el rato y parece colgada.
+   * Con las etapas levanta la mirada, junta las cejas y parpadea más, que
+   * es lo que hace alguien que lleva un rato pensando.
+   *
+   * La mayoría de las esperas (mediana medida: 4,1 s) no pasan de la etapa
+   * 0, y la 1 es la única que ve mucha gente. Quien ajuste el gesto debería
+   * ajustarlo pensando en esa, no en las altas.
    */
   thinkingStage?: number
 }
@@ -64,6 +71,31 @@ const OPEN_MOUTHS = 5
 const RESTING_MOUTH = MOUTHS.length - 1
 /** Sin otra palabra en este tiempo, la frase acabó: la boca se cierra. */
 const MOUTH_CLOSE_MS = 360
+
+/**
+ * Cuánto permanecen cerrados los ojos en cada parpadeo.
+ *
+ * Tiene que ser MAYOR que `--blink-fade`, el fundido de opacidad que se
+ * declara en el CSS. Hasta el 2026-09-21 el cierre y el fundido duraban
+ * los dos 120 ms, así que la opacidad empezaba a volver en el mismo
+ * instante en que llegaba a 0: no había ni un momento con los ojos
+ * cerrados y el gesto se leía como un desvanecido, no como un parpadeo.
+ */
+export const BLINK_CLOSED_MS = 130
+
+/**
+ * Tope de desplazamiento del iris, en píxeles de pantalla.
+ *
+ * El ojo no lleva máscara que lo recorte, así que un desplazamiento
+ * mayor hace asomar el iris fuera del párpado. Son los valores medidos
+ * en Chrome al calibrar el seguimiento del puntero (`badb910`).
+ *
+ * `IRIS_SHIFT_MAX_Y` está repetido en el CSS como `--iris-shift-max`
+ * —la mirada de espera se declara allí y no puede leer esta constante—,
+ * y hay una prueba que vigila que los dos no se separen.
+ */
+const IRIS_SHIFT_MAX_X = 1.6
+export const IRIS_SHIFT_MAX_Y = 1.1
 
 /** El usuario pidió menos movimiento a nivel de sistema: sin parpadeo ni lip-sync JS. */
 function prefersReducedMotion() {
@@ -116,7 +148,7 @@ export default function LayeredMabelAvatar({
           // Una de cada cinco veces, parpadeo doble: el ojo humano rara vez
           // parpadea a intervalos limpios y el patrón regular se nota.
           scheduleBlink(Math.random() < 0.2 ? 180 : undefined)
-        }, 120)
+        }, BLINK_CLOSED_MS)
       }, delay)
     }
 
@@ -124,6 +156,15 @@ export default function LayeredMabelAvatar({
     return () => {
       window.clearTimeout(blinkTimer)
       window.clearTimeout(reopenTimer)
+      // Cancelar los temporizadores NO reabre los ojos. Si este efecto se
+      // rehace mientras el parpadeo está a medias, el `setBlinking(false)`
+      // pendiente se va con el temporizador y las cuatro capas del ojo se
+      // quedan en `opacity: 0` hasta el ciclo siguiente: entre 1,2 y 5,6 s
+      // de cara sin ojos. No es hipotético —`state` y `thinkingStage` son
+      // dependencias de este efecto, y durante una espera la etapa puede
+      // cambiar tres veces (5 s, 10 s y 20 s)—, y es lo que reportó el PO
+      // como «los ojos desaparecen» durante la espera.
+      setBlinking(false)
     }
   }, [state, thinkingStage])
 
@@ -193,9 +234,10 @@ export default function LayeredMabelAvatar({
         // Los ojos están en el tercio superior del lienzo, no en el centro.
         const dy = clamp((event.clientY - (box.top + box.height * 0.42)) / (box.height * 1.4))
         // Amplitud contenida: sin máscara que recorte, un desplazamiento
-        // mayor haría asomar el iris fuera del párpado.
-        el.style.setProperty('--eye-x', `${(dx * 1.6).toFixed(2)}px`)
-        el.style.setProperty('--eye-y', `${(dy * 1.1).toFixed(2)}px`)
+        // mayor haría asomar el iris fuera del párpado. El CSS vuelve a
+        // acotar la suma de esto y de la mirada de espera.
+        el.style.setProperty('--eye-x', `${(dx * IRIS_SHIFT_MAX_X).toFixed(2)}px`)
+        el.style.setProperty('--eye-y', `${(dy * IRIS_SHIFT_MAX_Y).toFixed(2)}px`)
       })
     }
     window.addEventListener('pointermove', onMove, { passive: true })
