@@ -4,6 +4,7 @@ import apiClient from '../../api/client'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
 import MetricCard from '../../components/admin/MetricCard'
+import PanelVacio from '../../components/admin/PanelVacio'
 import BarChartWrapper from '../../components/admin/charts/BarChartWrapper'
 import DonutChartWrapper from '../../components/admin/charts/DonutChartWrapper'
 import LineChartWrapper from '../../components/admin/charts/LineChartWrapper'
@@ -81,17 +82,6 @@ function ChartCard({
  * dato existe pero no llega al mínimo. Casi siempre la causa real es que
  * esa pregunta es opcional y nadie la respondió, y eso hay que decirlo.
  */
-function EmptyPanel({ height, children }: { height: number; children: React.ReactNode }) {
-  return (
-    <div
-      className="flex items-center justify-center text-center text-[12px] text-text-primary/55 leading-relaxed"
-      style={{ height, padding: '0 16px' }}
-    >
-      <span style={{ maxWidth: 320 }}>{children}</span>
-    </div>
-  )
-}
-
 function useTabFetch<T>(endpoint: string, range: DateRange, refreshKey: number, cohort: string) {
   const [data, setData] = useState<T | null>(null)
   const [loading, setLoading] = useState(false)
@@ -492,7 +482,7 @@ function TabWellbeing({
             info="Cómo dijeron sentirse, de media, cada día: 1 es «Muy mal» y 5 «Excelente». Las respuestas antiguas, que usaban una escala de 0 a 10, se traducen a esta misma escala."
           >
             {moodSeries.length === 0 ? (
-              <EmptyPanel height={170}>Nadie indicó cómo se sentía en estas fechas.</EmptyPanel>
+              <PanelVacio altura={170}>Nadie indicó cómo se sentía en estas fechas.</PanelVacio>
             ) : (
               <LineChartWrapper
                 data={moodSeries}
@@ -508,10 +498,10 @@ function TabWellbeing({
             info="Cuánta energía dijeron tener, de media, cada día: 1 es «sin batería» y 4 «con todo». Junto al ánimo cambia la lectura: ánimo bajo con poca energía apunta a agotamiento; ánimo bajo con energía normal, a otra cosa."
           >
             {energySeries.length === 0 ? (
-              <EmptyPanel height={170}>
+              <PanelVacio altura={170}>
                 Nadie respondió por su energía. La pregunta es reciente: las conversaciones
                 anteriores no la incluían.
-              </EmptyPanel>
+              </PanelVacio>
             ) : (
               <LineChartWrapper
                 data={energySeries}
@@ -527,10 +517,10 @@ function TabWellbeing({
             info="Cuánto agobio dijeron sentir, de media, cada día: 1 es «nada» y 4 «muchísimo». La pregunta está tomada de la Escala de Estrés Percibido (PSS-4), validada en universitarios colombianos. Varios días altos seguidos suelen coincidir con épocas de parciales o entregas."
           >
             {stressSeries.length === 0 ? (
-              <EmptyPanel height={170}>
+              <PanelVacio altura={170}>
                 Nadie respondió por su agobio. La pregunta es reciente: las conversaciones
                 anteriores no la incluían.
-              </EmptyPanel>
+              </PanelVacio>
             ) : (
               <LineChartWrapper
                 data={stressSeries}
@@ -546,10 +536,10 @@ function TabWellbeing({
             info="Cuán acompañados dijeron sentirse, de media, cada día: 1 es «muy solo/a» y 4 «muy acompañado/a». La pregunta está adaptada de la Escala de Soledad UCLA. Sentirse solo predice síntomas depresivos en universitarios por sí mismo, aparte del ánimo."
           >
             {lonelinessSeries.length === 0 ? (
-              <EmptyPanel height={170}>
+              <PanelVacio altura={170}>
                 Nadie respondió por su compañía. La pregunta es reciente: las conversaciones
                 anteriores no la incluían.
-              </EmptyPanel>
+              </PanelVacio>
             ) : (
               <LineChartWrapper
                 data={lonelinessSeries}
@@ -611,7 +601,7 @@ function TabWellbeing({
           info="Cuántas veces se respondió cada nivel al preguntar qué tal se durmió. Es la medida principal de sueño: la literatura (SHAWQ, Frontiers in Sleep 2023) muestra que cómo se percibe el descanso predice el bienestar mejor que el número de horas."
         >
           {!hasPlottableValues(sleepQualityData, ['count']) ? (
-            <EmptyPanel height={220}>Nadie dijo qué tal durmió en estas fechas.</EmptyPanel>
+            <PanelVacio altura={220}>Nadie dijo qué tal durmió en estas fechas.</PanelVacio>
           ) : (
             <BarChartWrapper
               data={sleepQualityData}
@@ -628,10 +618,10 @@ function TabWellbeing({
           info="Cuántas horas se durmió de media cada día. Decir las horas exactas es opcional y está plegado en el formulario, así que la mayoría no lo rellena; cuando hay respuestas, completan la medida de calidad con una cifra."
         >
           {sleepSeries.length === 0 ? (
-            <EmptyPanel height={220}>
+            <PanelVacio altura={220}>
               Nadie anotó las horas exactas. Es un campo opcional y plegado en el formulario, así
               que casi nunca se rellena: la calidad del sueño, al lado, sí suele responderse.
-            </EmptyPanel>
+            </PanelVacio>
           ) : (
             <LineChartWrapper
               data={sleepSeries}
@@ -659,9 +649,9 @@ function TabWellbeing({
             ninguna barra y el panel se lee como «esa semana nadie estaba
             preocupado» en vez de «no hay respuestas». */}
         {!hasPlottableValues(focusData.rows, focusData.cats) ? (
-          <EmptyPanel height={260}>
+          <PanelVacio altura={260}>
             Nadie marcó preocupaciones en estas fechas. Marcarlas es opcional.
-          </EmptyPanel>
+          </PanelVacio>
         ) : (
           <BarChartWrapper
             data={focusData.rows}
@@ -731,9 +721,9 @@ function TabWellbeing({
             info="Cuántas veces se eligió cada número de corazones. Permite ver lo que la media esconde: si hay muchos cinco y muchos unos a la vez, o si casi todo se concentra en cinco y la escala apenas se usa."
           >
             {(data?.session_rating_summary?.count ?? 0) === 0 ? (
-              <EmptyPanel height={200}>
+              <PanelVacio altura={200}>
                 Nadie ha calificado su conversación en estas fechas.
-              </EmptyPanel>
+              </PanelVacio>
             ) : (
               <BarChartWrapper
                 data={ratingDistData}
@@ -1291,7 +1281,7 @@ function TabStudy({
               height={260}
             />
           ) : (
-            <EmptyPanel height={260}>
+            <PanelVacio altura={260}>
               Todavía nadie ha respondido la encuesta de usabilidad. Las respuestas se suben en{' '}
               <Link
                 to="/admin/study-imports"
@@ -1300,7 +1290,7 @@ function TabStudy({
                 Cargar datos del estudio
               </Link>
               .
-            </EmptyPanel>
+            </PanelVacio>
           )}
         </ChartCard>
         <ChartCard
@@ -1328,7 +1318,7 @@ function TabStudy({
               height={260}
             />
           ) : (
-            <EmptyPanel height={260}>
+            <PanelVacio altura={260}>
               Todavía no hay valoraciones de empatía. Se hacen con una rúbrica, fuera de la
               plataforma, y se suben en{' '}
               <Link
@@ -1338,7 +1328,7 @@ function TabStudy({
                 Cargar datos del estudio
               </Link>
               .
-            </EmptyPanel>
+            </PanelVacio>
           )}
         </ChartCard>
       </div>
