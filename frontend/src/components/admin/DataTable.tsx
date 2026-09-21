@@ -1,4 +1,29 @@
-import { Fragment, ReactNode, useMemo, useState } from 'react'
+/**
+ * La tabla del panel.
+ *
+ * Tres cosas que le faltaban hasta el 2026-09-21, y ninguna se ve mirando:
+ *
+ * 1. **Ordenar era imposible sin ratón.** El `<th>` llevaba `onClick` y
+ *    `aria-sort` pero ni `tabIndex`, ni `role`, ni teclado. Quien navega con
+ *    tabulador veía la flechita y no podía pulsarla. Ahora el encabezado
+ *    ordenable es un `<button>` de verdad dentro de la celda: se alcanza, se
+ *    activa con Enter y Espacio, y dice en voz alta qué hará al pulsarlo.
+ *
+ * 2. **Ninguna tabla tenía `<caption>` ni `scope`.** Sin `scope`, un lector
+ *    de pantalla no sabe qué encabezado gobierna cada celda y lee la fila
+ *    como una ristra de valores sueltos. Sin `caption`, la tabla no tiene
+ *    nombre: en una página con varias, «tabla» es todo lo que se anuncia.
+ *    El `caption` se oculta a la vista (no al lector) porque el título ya
+ *    está en el encabezado de la página y repetirlo sería ruido visual.
+ *
+ * 3. **«Falló» y «no hay nada» eran el mismo estado.** Las cuatro páginas
+ *    pasan `rows={data?.items ?? []}`, así que tras un error la tabla pintaba
+ *    su mensaje de vacío debajo del banner rojo: se leía «Todavía no hay
+ *    ninguna cuenta registrada» cuando lo cierto era que no se pudo
+ *    preguntar. Con `error`, la tabla calla en vez de afirmar algo falso.
+ */
+import { Fragment, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import AvisoDeDesplazamiento from './AvisoDeDesplazamiento'
 
 export interface DataTableColumn<T> {
   key: string
@@ -20,6 +45,16 @@ interface DataTableProps<T> {
   emptyMessage?: string
   /** Optional toolbar rendered above the table inside the same wrapper. */
   toolbar?: ReactNode
+  /**
+   * Cómo se llama esta tabla. Va en un `<caption>` que se oye pero no se ve.
+   * Ejemplo: «Cuentas registradas en Mabel IA».
+   */
+  titulo?: string
+  /**
+   * Hubo un error al cargar. La tabla NO pinta el mensaje —de eso se encarga
+   * `BannerDeError` arriba—, pero deja de afirmar que no hay datos.
+   */
+  error?: boolean
 }
 
 type SortDir = 'asc' | 'desc'
@@ -38,6 +73,8 @@ export default function DataTable<T>({
   loading,
   emptyMessage = 'Sin resultados',
   toolbar,
+  titulo,
+  error = false,
 }: DataTableProps<T>) {
   const [sort, setSort] = useState<SortState | null>(null)
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set())
@@ -91,6 +128,37 @@ export default function DataTable<T>({
 
   const colCount = columns.length + (renderExpanded ? 1 : 0)
 
+  // Cuánto de la tabla queda fuera por la derecha, para avisarlo.
+  //
+  // A 768 px Usuarios esconde 349 px y Bitácora 113. Se alcanzan
+  // desplazando, pero nada lo dice: quien mira ve una tabla que parece
+  // completa y se pierde las últimas columnas. Se mide aquí y no en cada
+  // página porque el contenedor que desplaza es de este componente.
+  const desplazadorRef = useRef<HTMLDivElement>(null)
+  const [oculto, setOculto] = useState({ ocultos: 0, alFinal: false })
+
+  const medirDesborde = useCallback(() => {
+    const el = desplazadorRef.current
+    if (!el) return
+    const restante = el.scrollWidth - el.clientWidth - el.scrollLeft
+    setOculto({
+      ocultos: el.scrollWidth - el.clientWidth,
+      // Un píxel de margen: los navegadores redondean `scrollLeft` y sin
+      // holgura el aviso se quedaría puesto al llegar al final.
+      alFinal: restante <= 1,
+    })
+  }, [])
+
+  useEffect(() => {
+    medirDesborde()
+    // Al cambiar el ancho de la ventana cambia lo que cabe, y el aviso
+    // tiene que aparecer o irse con ello.
+    window.addEventListener('resize', medirDesborde)
+    return () => window.removeEventListener('resize', medirDesborde)
+    // `sortedRows` y `columns` entran a propósito: una página nueva o una
+    // columna distinta cambian el ancho de la tabla.
+  }, [medirDesborde, sortedRows, columns, loading])
+
   return (
     <div
       style={{
@@ -117,41 +185,92 @@ export default function DataTable<T>({
           {toolbar}
         </div>
       )}
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" ref={desplazadorRef} onScroll={medirDesborde}>
         <table className="w-full" style={{ fontSize: 13, borderCollapse: 'collapse' }}>
+          {titulo && (
+            // Se oye, no se ve: el título ya está en el encabezado de la
+            // página, así que repetirlo a la vista sería ruido. Pero sin él
+            // la tabla no tiene nombre para quien no ve la página.
+            <caption
+              style={{
+                position: 'absolute',
+                width: 1,
+                height: 1,
+                padding: 0,
+                margin: -1,
+                overflow: 'hidden',
+                clip: 'rect(0 0 0 0)',
+                whiteSpace: 'nowrap',
+                border: 0,
+              }}
+            >
+              {titulo}
+            </caption>
+          )}
           <thead style={{ background: 'var(--ink-50)' }}>
             <tr>
-              {renderExpanded && <th style={{ width: 36 }} aria-label="Expandir" />}
+              {renderExpanded && <th scope="col" style={{ width: 36 }} aria-label="Expandir" />}
               {columns.map((col) => {
                 const isSorted = sort?.key === col.key
+                const estiloCelda = {
+                  textAlign: 'left' as const,
+                  fontSize: 10,
+                  fontWeight: 700,
+                  color: 'var(--ink-500)',
+                  textTransform: 'uppercase' as const,
+                  letterSpacing: '0.14em',
+                  padding: '10px 16px',
+                  userSelect: 'none' as const,
+                  borderBottom: '1px solid var(--ink-200)',
+                  whiteSpace: 'nowrap' as const,
+                }
                 return (
                   <th
                     key={col.key}
-                    onClick={() => toggleSort(col)}
-                    aria-sort={isSorted ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                    scope="col"
+                    aria-sort={
+                      isSorted ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined
+                    }
                     className={col.className ?? ''}
-                    style={{
-                      textAlign: 'left',
-                      fontSize: 10,
-                      fontWeight: 700,
-                      color: 'var(--ink-500)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.14em',
-                      padding: '10px 16px',
-                      cursor: col.sortable ? 'pointer' : 'default',
-                      userSelect: 'none',
-                      borderBottom: '1px solid var(--ink-200)',
-                      whiteSpace: 'nowrap',
-                    }}
+                    style={estiloCelda}
                   >
-                    <span className="inline-flex items-center" style={{ gap: 4 }}>
-                      {col.header}
-                      {col.sortable && (
-                        <span style={{ color: 'var(--ink-400)', fontSize: 9, lineHeight: 1 }}>
+                    {col.sortable ? (
+                      // Un `<button>` de verdad, no un `<th>` con `onClick`.
+                      // Hereda la tipografía de la celda para que no se note
+                      // que cambió el elemento: lo que cambia es que ahora se
+                      // puede alcanzar con el tabulador y pulsar con el
+                      // teclado, que es lo que no se podía hacer.
+                      <button
+                        type="button"
+                        onClick={() => toggleSort(col)}
+                        aria-label={`${col.header}: ordenar`}
+                        className="inline-flex items-center"
+                        style={{
+                          gap: 4,
+                          background: 'transparent',
+                          border: 'none',
+                          padding: 0,
+                          margin: 0,
+                          font: 'inherit',
+                          color: 'inherit',
+                          letterSpacing: 'inherit',
+                          textTransform: 'inherit',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {col.header}
+                        <span
+                          aria-hidden
+                          style={{ color: 'var(--ink-400)', fontSize: 9, lineHeight: 1 }}
+                        >
                           {isSorted ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
                         </span>
-                      )}
-                    </span>
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center" style={{ gap: 4 }}>
+                        {col.header}
+                      </span>
+                    )}
                   </th>
                 )
               })}
@@ -171,6 +290,14 @@ export default function DataTable<T>({
                 >
                   Cargando…
                 </td>
+              </tr>
+            ) : error ? (
+              // Con un error, la tabla CALLA. El mensaje lo da el banner de
+              // arriba, que además ofrece reintentar. Lo que no puede hacer
+              // es decir «no hay cuentas registradas» cuando lo único cierto
+              // es que el servidor no contestó.
+              <tr>
+                <td colSpan={colCount} style={{ padding: 0, border: 'none' }} />
               </tr>
             ) : sortedRows.length === 0 ? (
               <tr>
@@ -199,7 +326,8 @@ export default function DataTable<T>({
                         transition: 'background var(--dur-fast) var(--ease-out)',
                       }}
                       onMouseEnter={(e) => {
-                        ;(e.currentTarget as HTMLElement).style.background = 'rgba(244, 237, 236, 0.55)'
+                        ;(e.currentTarget as HTMLElement).style.background =
+                          'rgba(244, 237, 236, 0.55)'
                       }}
                       onMouseLeave={(e) => {
                         ;(e.currentTarget as HTMLElement).style.background = 'transparent'
@@ -286,6 +414,9 @@ export default function DataTable<T>({
           </tbody>
         </table>
       </div>
+      {/* Hermano del contenedor que desplaza, no hijo: dentro se iría con
+          el contenido y el aviso desaparecería justo al desplazar. */}
+      <AvisoDeDesplazamiento ocultos={oculto.ocultos} alFinal={oculto.alFinal} />
     </div>
   )
 }
