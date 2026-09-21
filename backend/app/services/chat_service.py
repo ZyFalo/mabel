@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import logging
 import re
 import time
 import uuid
@@ -14,6 +15,7 @@ from app.models.message import Message
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
+from app.services.guardrails_service import fold
 from app.services.llm.prompts import (
     SESSION_TITLE_SYSTEM_PROMPT,
     build_checkin_context_block,
@@ -252,6 +254,52 @@ def _strip_assistant_markdown(messages: list[dict]) -> list[dict]:
 MAX_EDICIONES_DE_CHECKIN = 20
 
 
+# Degeneración: cuántas veces tiene que repetirse un fragmento para dar
+# por perdida la respuesta, y a partir de cuántos caracteres se empieza a
+# mirar. Tres repeticiones y no dos porque una respuesta legítima puede
+# insistir dos veces en «la Línea 106» —es justo lo que el prompt le pide
+# en una crisis—; a la tercera ya no está insistiendo, está atascada.
+_REPETICIONES_PARA_CORTAR = 3
+_MINIMO_PARA_MIRAR = 240
+
+# Tope del rastro de turnos sin respuesta en `sessions.meta`. Una sesión
+# con el proveedor caído podría acumular decenas; lo que hace falta saber
+# es que pasó y cuándo, no tener las cien veces.
+_MAX_TURNOS_FALLIDOS = 20
+
+
+def _se_esta_repitiendo(texto: str) -> bool:
+    """¿El modelo se quedó atascado repitiendo lo mismo?
+
+    Mide sobre la COLA del texto, no sobre el total: una respuesta larga y
+    buena que al final se atasca tiene que cortarse igual, y mirar el
+    conjunto diluiría la repetición entre todo lo bueno que vino antes.
+
+    Se comparan fragmentos separados por signos de interrogación, punto o
+    salto de línea, normalizados sin acentos ni signos: el bucle real del
+    2026-09-20 alternaba «¿Estás en crisis???» con «¿Estás en crisis??» y
+    una comparación literal los habría tomado por distintos.
+    """
+    if len(texto) < _MINIMO_PARA_MIRAR:
+        return False
+
+    cola = texto[-1200:]
+    fragmentos = [
+        re.sub(r"[^a-z0-9 ]", "", fold(f)).strip() for f in re.split(r"[?.!\n]+", cola)
+    ]
+    # Fragmentos muy cortos («si», «ya») se repiten sin que pase nada raro.
+    fragmentos = [f for f in fragmentos if len(f) >= 8]
+    if len(fragmentos) < _REPETICIONES_PARA_CORTAR:
+        return False
+
+    vistos: dict[str, int] = {}
+    for f in fragmentos:
+        vistos[f] = vistos.get(f, 0) + 1
+        if vistos[f] >= _REPETICIONES_PARA_CORTAR:
+            return True
+    return False
+
+
 class ChatService:
     def __init__(
         self,
@@ -453,6 +501,32 @@ class ChatService:
         await self.session_repo.db.commit()
         return session
 
+    async def _anotar_turno_fallido(self, session, err_class: str) -> None:
+        """Deja constancia de que un turno se quedó sin respuesta.
+
+        Va en `sessions.meta` y no en `messages` ni en `safety_events`: es
+        la única superficie que no consume nadie más, así que no altera el
+        contexto del modelo, ni las métricas del estudio, ni la bandeja
+        clínica. Se guarda la CLASE del error, no su texto: el mensaje
+        puede llevar detalles del proveedor y esta columna sobrevive.
+
+        Nada de esto puede costarle al estudiante el aviso que espera, así
+        que cualquier fallo al anotar se traga.
+        """
+        try:
+            # `meta` es JSONB sin `MutableDict`: mutarlo en sitio no marca
+            # la fila como sucia y el rastro se perdería en silencio.
+            meta = dict(getattr(session, "meta", None) or {})
+            fallidos = list(meta.get("turnos_sin_respuesta") or [])
+            fallidos.append({"cuando": datetime.now(UTC).isoformat(), "error": err_class})
+            meta["turnos_sin_respuesta"] = fallidos[-_MAX_TURNOS_FALLIDOS:]
+            await self.session_repo.update(session, meta=meta)
+            await self.session_repo.db.commit()
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception(
+                "No se pudo anotar el turno fallido de la sesión %s", getattr(session, "id", "?")
+            )
+
     async def rename_session(self, session_id: uuid.UUID, user_id: uuid.UUID, titulo: str):
         """Cambia el nombre de la conversación.
 
@@ -635,14 +709,44 @@ class ChatService:
                 full_response += token
                 yield f'{{"token": {_json_str(token)}}}'
 
+                # Freno de degeneración. El 2026-09-20 a las 02:47 una
+                # respuesta se atascó repitiendo «¿Estás en crisis?? ¿Línea
+                # 106?? ¿Línea 123??» decenas de veces, y el estudiante lo
+                # vio crecer en pantalla hasta que se agotó el tope de
+                # longitud. Ocurrió justo en el vocabulario de crisis, que
+                # es el peor sitio posible: quien lo lea desde un mal
+                # momento no ve un fallo técnico, ve a Mabel entrando en
+                # pánico.
+                #
+                # Se corta AQUÍ y no al terminar porque al terminar el muro
+                # ya está en pantalla. Y vive en el servicio, no en el
+                # adaptador, a propósito: las penalizaciones de repetición
+                # dependen de que el proveedor las acepte, y esta red
+                # protege con cualquiera.
+                if _se_esta_repitiendo(full_response):
+                    logging.getLogger(__name__).warning(
+                        "Respuesta cortada por degeneración tras %d caracteres (sesión %s)",
+                        len(full_response),
+                        session_id,
+                    )
+                    aviso = (
+                        "Mabel se quedó repitiéndose y corté la respuesta ahí. "
+                        "Vuelve a escribirle cuando quieras."
+                    )
+                    break
+
         except ValueError as e:
             # Antes el except tragaba `e` y el frontend recibia un
             # mensaje generico — imposible saber si era timeout, 401,
             # rate limit, modelo invalido, etc. Logueamos en server y
             # detectamos casos especificos para devolver mensaje
             # accionable al usuario.
-            import logging
-
+            #
+            # `logging` se importa a nivel de módulo desde el 2026-09-20.
+            # Estaba importado AQUÍ dentro, y eso convertía `logging` en
+            # variable local de toda la función: el freno de degeneración,
+            # que loguea antes de llegar a este punto, habría reventado con
+            # UnboundLocalError justo al cortar una respuesta atascada.
             logging.getLogger(__name__).exception("LLM stream failed in chat_service.run_chat — %s", e)
             err_str = str(e)
             err_lower = err_str.lower()
@@ -707,8 +811,24 @@ class ChatService:
                     f"Error al generar respuesta ({err_class}). Intenta de nuevo o avisa al administrador si persiste."
                 )
             if not full_response:
-                # No llegó nada: el fallo ES la respuesta. Se avisa y se
-                # termina, igual que siempre.
+                # No llegó nada: el fallo ES la respuesta. Eso no cambia.
+                #
+                # Lo que sí cambia (2026-09-20) es que ahora queda RASTRO.
+                # Medido en producción: 7 de 235 turnos (3,0 %) en los que
+                # el estudiante escribió y no hubo respuesta guardada — y el
+                # peor de todos, la respuesta que degeneró en un bucle de
+                # preguntas de crisis, es justo uno de ellos. El fallo más
+                # grave del sistema era el único invisible.
+                #
+                # El rastro NO es un mensaje del asistente, y esa decisión
+                # la defiende `test_no_se_guarda_ningun_mensaje_del_asistente`
+                # desde antes que yo: un `role='assistant'` fabricado
+                # volvería al modelo en el turno siguiente como si Mabel lo
+                # hubiera dicho (el contexto se arma sin mirar `meta`) y
+                # entraría en las cinco consultas de métricas que cuentan
+                # turnos y promedian latencia. Se guarda en `sessions.meta`,
+                # que no lee ni el contexto ni las métricas.
+                await self._anotar_turno_fallido(session, err_class=type(e).__name__)
                 yield f'{{"error": {_json_str(user_msg)}}}'
                 return
 
