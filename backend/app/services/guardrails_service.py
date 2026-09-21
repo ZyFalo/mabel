@@ -6,7 +6,7 @@ from app.repositories.safety_event_repository import SafetyEventRepository
 from app.repositories.system_config_repository import SystemConfigRepository
 
 
-def _fold(text: str) -> str:
+def fold(text: str) -> str:
     """Minúsculas y sin tildes, para comparar como se escribe de verdad.
 
     Un estudiante en crisis no revisa la ortografía. `autolesión` con tilde
@@ -40,7 +40,7 @@ def _pattern_for(keyword: str) -> str:
     depende de con qué carácter empiece la clave configurada — la lista la
     edita un administrador desde el panel y puede escribir cualquier cosa.
     """
-    return r"(?<!\w)" + re.escape(_fold(keyword))
+    return r"(?<!\w)" + re.escape(fold(keyword))
 
 
 class GuardrailsService:
@@ -169,7 +169,7 @@ class GuardrailsService:
         or remove any of them.
         """
         configured = await self.config_repo.get_safety_keywords()
-        folded = _fold(content)
+        folded = fold(content)
 
         matched: list[str] = []
         critical_matched = False

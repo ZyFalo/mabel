@@ -80,6 +80,10 @@ def make_session(
         started_at=datetime.now(UTC),
         ended_at=None,
         topic_hint=topic_hint,
+        # Declarado a propósito: sin base de datos, un campo que no se pasa
+        # queda sin inicializar en el modelo ORM, y las pruebas que miran
+        # `meta` pasarían por accidente en vez de por diseño.
+        meta=None,
         checkin_opt_in=True,
         checkin_payload=None,
         checkin_completed_at=None,
@@ -436,3 +440,167 @@ class TestLosDos429NoSonLoMismo:
             "un límite transitorio dejó de dar el mensaje de siempre; ahí "
             "esperar sí funciona y el texto está fijado por cuatro pruebas más"
         )
+
+
+# ---------------------------------------------------------------------
+# 4. El modelo se atasca repitiéndose
+# ---------------------------------------------------------------------
+
+
+class LlmQueSeAtasca:
+    """Emite una frase normal y después se queda en bucle.
+
+    Reproduce lo que pasó en producción el 2026-09-20 a las 02:47: la
+    respuesta empezó bien y acabó repitiendo «¿Estás en crisis?? ¿Línea
+    106??» decenas de veces, creciendo en la pantalla del estudiante hasta
+    agotar el tope de longitud.
+    """
+
+    def __init__(self, veces: int = 40) -> None:
+        self.veces = veces
+        self.emitidos = 0
+
+    async def generate_stream(
+        self,
+        messages: list[dict],
+        system_prompt: str,
+        config: dict | None = None,
+        usage_sink: dict | None = None,
+    ) -> AsyncGenerator[str, None]:
+        yield (
+            "Lo que cuentas pesa y tiene sentido que te remueva. "
+            "Estoy aquí para escucharte con calma. "
+        )
+        for _ in range(self.veces):
+            self.emitidos += 1
+            yield "¿Estás en crisis?? ¿Línea 106?? ¿Línea 123?? ¿Bienestar UMB?? "
+
+
+class TestElModeloQueSeAtasca:
+    """Un bucle de repetición se corta, y se corta PRONTO.
+
+    Por qué importa más que un fallo cualquiera: el bucle real ocurrió en
+    el vocabulario de crisis. Quien lo lea desde un mal momento no ve un
+    error técnico, ve a Mabel entrando en pánico y preguntándole quince
+    veces si está en peligro.
+    """
+
+    async def test_corta_el_bucle_en_vez_de_dejarlo_crecer(self):
+        sesion = make_session(uuid.uuid4())
+        atascado = LlmQueSeAtasca(veces=40)
+        servicio, _ = montar(sesion, atascado)
+
+        await eventos_de(servicio, sesion, "Hola")
+
+        assert atascado.emitidos < 40, (
+            "el bucle se consumió entero: se cortó al terminar, no al detectarlo, "
+            "y para entonces el muro ya estaba en la pantalla del estudiante"
+        )
+
+    async def test_lo_que_ya_se_escribio_se_conserva(self):
+        """No es un error: hasta el atasco había una respuesta válida, y
+        borrarla dejaría al estudiante sin nada. Mismo criterio que cuando
+        el proveedor corta a mitad."""
+        sesion = make_session(uuid.uuid4())
+        servicio, mensajes = montar(sesion, LlmQueSeAtasca())
+
+        eventos = await eventos_de(servicio, sesion, "Hola")
+
+        assert not [e for e in eventos if e.get("error")]
+        guardado = mensajes.del_asistente[0].content
+        assert guardado.startswith("Lo que cuentas pesa")
+
+    async def test_el_cierre_avisa_de_que_se_corto(self):
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmQueSeAtasca())
+
+        eventos = await eventos_de(servicio, sesion, "Hola")
+
+        cierre = [e for e in eventos if e.get("done")][-1]
+        assert "repit" in cierre.get("aviso", "").lower(), (
+            "el turno se cortó sin decírselo a nadie: el estudiante ve una "
+            "respuesta truncada y no sabe si Mabel terminó o se rompió"
+        )
+
+    async def test_una_respuesta_normal_no_se_corta(self):
+        """El freno no puede dispararse con una respuesta legítima que
+        insista dos veces en la misma línea de ayuda — que es justo lo que
+        el prompt le pide en una crisis."""
+        sesion = make_session(uuid.uuid4())
+        legitima = (
+            "Llevas semanas durmiendo mal y eso desgasta mucho más de lo que parece. "
+            "Lo que describes tiene que ver con cómo el cuerpo procesa el cansancio "
+            "sostenido, y se puede trabajar acompañada. En Bienestar UMB hay apoyo "
+            "psicológico, y si en algún momento aprieta, está la Línea 106. "
+            "¿Desde cuándo te viene pasando esto del sueño?"
+        )
+        servicio, mensajes = montar(sesion, LlmFijo(legitima))
+
+        await eventos_de(servicio, sesion, "Hola")
+
+        assert mensajes.del_asistente[0].content == legitima
+
+
+# ---------------------------------------------------------------------
+# 5. Un turno sin respuesta deja rastro (pero no un mensaje)
+# ---------------------------------------------------------------------
+
+
+class TestElTurnoSinRespuestaDejaRastro:
+    """Medido en producción el 2026-09-20: 7 de 235 turnos del estudiante
+    (3,0 %) sin respuesta guardada. El peor de todos —la respuesta que
+    degeneró en el bucle de crisis— es uno de ellos: el estudiante lo vio
+    en pantalla y el sistema no se enteró.
+
+    El rastro va en `sessions.meta` y NO como mensaje del asistente. Esa
+    frontera la defiende `TestSinUnSoloTokenSigueSiendoUnError` desde antes
+    que esto existiera, y con razón: un `role='assistant'` fabricado
+    volvería al modelo en el turno siguiente como si Mabel lo hubiera dicho
+    —el contexto se arma sin mirar `meta`— y entraría en las cinco
+    consultas de métricas que cuentan turnos y promedian latencia.
+    """
+
+    async def test_anota_el_fallo_en_la_sesion(self):
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmQueFalla([]))
+
+        await eventos_de(servicio, sesion, "Hola")
+
+        fallidos = (sesion.meta or {}).get("turnos_sin_respuesta")
+        assert fallidos, "el turno se perdió sin dejar rastro en ninguna parte"
+        assert fallidos[-1]["error"] == "ValueError"
+        assert fallidos[-1]["cuando"], "un fallo sin fecha no se puede cruzar con nada"
+
+    async def test_el_rastro_no_es_un_mensaje_del_asistente(self):
+        sesion = make_session(uuid.uuid4())
+        servicio, mensajes = montar(sesion, LlmQueFalla([]))
+
+        await eventos_de(servicio, sesion, "Hola")
+
+        assert mensajes.del_asistente == [], (
+            "se fabricó un mensaje de Mabel que ella nunca dijo: acabaría en su "
+            "propio contexto y en las cifras del estudio"
+        )
+
+    async def test_el_rastro_se_reasigna_y_no_se_muta_en_sitio(self):
+        """`meta` es JSONB sin `MutableDict`: mutarlo en sitio no marca la
+        fila como sucia y el rastro se perdería en silencio."""
+        previa = {"algo_que_ya_estaba": True}
+        sesion = make_session(uuid.uuid4())
+        sesion.meta = previa
+        servicio, _ = montar(sesion, LlmQueFalla([]))
+
+        await eventos_de(servicio, sesion, "Hola")
+
+        assert sesion.meta is not previa, "se mutó el diccionario en sitio"
+        assert previa == {"algo_que_ya_estaba": True}, "se ensució el original"
+        assert sesion.meta["algo_que_ya_estaba"] is True, "se perdió lo que ya había"
+
+    async def test_el_rastro_no_crece_sin_limite(self):
+        sesion = make_session(uuid.uuid4())
+        sesion.meta = {"turnos_sin_respuesta": [{"cuando": "x", "error": "E"}] * 25}
+        servicio, _ = montar(sesion, LlmQueFalla([]))
+
+        await eventos_de(servicio, sesion, "Hola")
+
+        assert len(sesion.meta["turnos_sin_respuesta"]) == 20
