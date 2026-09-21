@@ -57,16 +57,8 @@ export default function DonutChartWrapper({
   }
 
   return (
-    <div
-      className="relative w-full"
-      style={{ height, minWidth: 0, minHeight: 0 }}
-    >
-      <ResponsiveContainer
-        width="100%"
-        height="100%"
-        minWidth={0}
-        minHeight={0}
-      >
+    <div className="relative w-full" style={{ height, minWidth: 0, minHeight: 0 }}>
+      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
         <PieChart margin={{ top: 8, right: 8, left: 8, bottom: 8 }}>
           <Pie
             data={data}

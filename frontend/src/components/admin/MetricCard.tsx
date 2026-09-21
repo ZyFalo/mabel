@@ -31,24 +31,45 @@ const THRESHOLD_VALUE_COLOR: Record<NonNullable<MetricCardProps['threshold']>, s
 function TrendIcon({ trend }: { trend: NonNullable<MetricCardProps['trend']> }) {
   if (trend === 'up') {
     return (
-      <span aria-label="Tendencia al alza" style={{ color: 'var(--success-600)', display: 'inline-flex' }}>
+      <span
+        aria-label="Tendencia al alza"
+        style={{ color: 'var(--success-600)', display: 'inline-flex' }}
+      >
         <svg width={12} height={12} viewBox="0 0 12 12" fill="none">
-          <path d="M2 8L6 4L10 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M2 8L6 4L10 8"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       </span>
     )
   }
   if (trend === 'down') {
     return (
-      <span aria-label="Tendencia a la baja" style={{ color: 'var(--danger-600)', display: 'inline-flex' }}>
+      <span
+        aria-label="Tendencia a la baja"
+        style={{ color: 'var(--danger-600)', display: 'inline-flex' }}
+      >
         <svg width={12} height={12} viewBox="0 0 12 12" fill="none">
-          <path d="M2 4L6 8L10 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M2 4L6 8L10 4"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       </span>
     )
   }
   return (
-    <span aria-label="Tendencia estable" style={{ color: 'var(--ink-400)', display: 'inline-flex' }}>
+    <span
+      aria-label="Tendencia estable"
+      style={{ color: 'var(--ink-400)', display: 'inline-flex' }}
+    >
       <svg width={12} height={12} viewBox="0 0 12 12" fill="none">
         <path d="M2 6H10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
       </svg>

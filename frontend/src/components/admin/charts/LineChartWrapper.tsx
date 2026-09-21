@@ -68,10 +68,7 @@ export default function LineChartWrapper({
 
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <LineChart
-        data={data}
-        margin={{ top: 8, right: 16, left: yLabel ? 8 : 0, bottom: 4 }}
-      >
+      <LineChart data={data} margin={{ top: 8, right: 16, left: yLabel ? 8 : 0, bottom: 4 }}>
         <CartesianGrid stroke={CHART_GRID_STROKE} strokeDasharray="3 4" vertical={false} />
         <XAxis
           dataKey={xKey}
@@ -111,11 +108,7 @@ export default function LineChartWrapper({
           }
         />
         {lines.length > 1 && (
-          <Legend
-            wrapperStyle={{ fontSize: 11, paddingTop: 8 }}
-            iconType="circle"
-            iconSize={8}
-          />
+          <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} iconType="circle" iconSize={8} />
         )}
         {referenceLine !== undefined && (
           <ReferenceLine

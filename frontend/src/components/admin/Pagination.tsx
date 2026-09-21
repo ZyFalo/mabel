@@ -56,8 +56,7 @@ export default function Pagination({
     >
       <div className="flex items-center" style={{ gap: 16 }}>
         <span>
-          Mostrando{' '}
-          <span style={{ fontWeight: 600, color: 'var(--ink-900)' }}>{start}</span>
+          Mostrando <span style={{ fontWeight: 600, color: 'var(--ink-900)' }}>{start}</span>
           {' – '}
           <span style={{ fontWeight: 600, color: 'var(--ink-900)' }}>{end}</span>
           {' de '}
@@ -103,7 +102,9 @@ export default function Pagination({
           }}
           onMouseLeave={(e) => {
             ;(e.currentTarget as HTMLElement).style.background = 'var(--white)'
-            ;(e.currentTarget as HTMLElement).style.color = canPrev ? 'var(--ink-700)' : 'var(--ink-400)'
+            ;(e.currentTarget as HTMLElement).style.color = canPrev
+              ? 'var(--ink-700)'
+              : 'var(--ink-400)'
             ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--ink-200)'
           }}
         >
@@ -129,7 +130,9 @@ export default function Pagination({
           }}
           onMouseLeave={(e) => {
             ;(e.currentTarget as HTMLElement).style.background = 'var(--white)'
-            ;(e.currentTarget as HTMLElement).style.color = canNext ? 'var(--ink-700)' : 'var(--ink-400)'
+            ;(e.currentTarget as HTMLElement).style.color = canNext
+              ? 'var(--ink-700)'
+              : 'var(--ink-400)'
             ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--ink-200)'
           }}
         >
