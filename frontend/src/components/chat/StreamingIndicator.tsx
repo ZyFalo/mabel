@@ -11,13 +11,25 @@
  *   'inline'  — solo los dots + texto, para usar dentro de otra burbuja
  *
  * ACCESIBILIDAD (audit 2026-05-24):
- * El texto cambia en thresholds (3s, 10s, 25s, 60s). Cada cambio se
- * anuncia vía aria-live="polite" en el <span> de texto. El contenedor
- * NO lleva aria-label dinámico (eso causaba double-speak en algunos
- * AT y silencio total en otros — la conducta de label-changes en
- * regiones live no es estándar).
+ * El texto cambia en los cortes de `WAIT_STAGE_SECONDS` (5, 10, 20, 45 s
+ * desde el 2026-09-21; antes 3/10/25/60, calibrados para una espera de
+ * noventa segundos que ya no ocurre). Cada cambio se anuncia vía
+ * aria-live="polite" en el <span> de texto. El contenedor NO lleva
+ * aria-label dinámico (eso causaba double-speak en algunos AT y silencio
+ * total en otros — la conducta de label-changes en regiones live no es
+ * estándar).
+ *
+ * LA CUENTA ATRÁS VA FUERA DE LA REGIÓN VIVA, y esto es lo único
+ * delicado del componente: es una cifra que cambia cada segundo, así que
+ * dentro del aria-live serían decenas de anuncios seguidos. Se pinta como
+ * HERMANA del <span> que se anuncia, y además con aria-hidden. Lo vigila
+ * `utils/__pruebas__/cuenta-atras-de-espera.test.tsx`.
+ *
+ * La clase `.streaming-countdown` no tiene estilo en ninguna hoja —el
+ * componente se pinta en línea— y existe solo como asidero para esas
+ * pruebas. No la busques en el CSS.
  */
-import { streamingStatusText } from '../../utils/streamingStatus'
+import { streamingStatusText, waitCountdownLabel } from '../../utils/streamingStatus'
 
 interface StreamingIndicatorProps {
   elapsedSeconds: number
@@ -31,6 +43,24 @@ export default function StreamingIndicator({
   variant = 'card',
 }: StreamingIndicatorProps) {
   const text = streamingStatusText(elapsedSeconds, hasFirstToken)
+  const cuentaAtras = waitCountdownLabel(elapsedSeconds, hasFirstToken)
+
+  // Misma cifra en las dos variantes. `tabular-nums` para que el texto de
+  // al lado no se mueva cuando el número cambia de ancho.
+  const cifra = cuentaAtras && (
+    <span
+      className="streaming-countdown"
+      aria-hidden="true"
+      style={{
+        marginLeft: 8,
+        fontSize: 12,
+        color: 'var(--ink-400)',
+        fontVariantNumeric: 'tabular-nums',
+      }}
+    >
+      {cuentaAtras}
+    </span>
+  )
 
   if (variant === 'card') {
     return (
@@ -73,6 +103,7 @@ export default function StreamingIndicator({
         >
           {text}
         </span>
+        {cifra}
       </div>
     )
   }
@@ -113,6 +144,7 @@ export default function StreamingIndicator({
       >
         {text}
       </span>
+      {cifra}
     </div>
   )
 }

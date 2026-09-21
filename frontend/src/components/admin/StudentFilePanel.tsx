@@ -40,7 +40,10 @@ interface StudentFileDetail {
   disabled_reason: string | null
   total_sessions: number
   last_session_at: string | null
-  total_safety_events: number
+  // `null` para quien no ve la identidad (R-2, 2026-09-21): el servidor ni
+  // siquiera emite la consulta. No es `number` con cero por defecto — un
+  // cero afirmaría «no tiene ninguno», que es justo lo que no se sabe.
+  total_safety_events: number | null
 }
 
 interface StudentFilePanelProps {
@@ -374,7 +377,13 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
               <Section title="Uso de Mabel">
                 <Row label="Conversaciones" value={detail.total_sessions} />
                 <Row label="Última vez que la usó" value={formatDateTime(detail.last_session_at)} />
-                <Row label="Eventos de seguridad" value={detail.total_safety_events} />
+                {/* Solo si llega. Desde el 2026-09-21 el servidor devuelve
+                    `null` a quien no ve la identidad (R-2), y `Row` pinta el
+                    valor crudo: sin esta condición la fila quedaría con su
+                    etiqueta y un hueco al lado. */}
+                {typeof detail.total_safety_events === 'number' && (
+                  <Row label="Eventos de seguridad" value={detail.total_safety_events} />
+                )}
                 <p style={HINT_STYLE}>
                   Son los recuentos acumulados de esta persona. El contenido de las conversaciones
                   no se muestra aquí ni en ninguna otra pantalla del panel.

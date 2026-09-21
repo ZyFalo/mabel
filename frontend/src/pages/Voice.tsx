@@ -18,6 +18,9 @@ import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'luci
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
 import apiClient from '../api/client'
+// Con alias, por el mismo motivo que en `Chat.tsx`: `thinkingStage` es ya
+// el nombre de lo que se le pasa al avatar.
+import { thinkingStage as calcularEtapaDeEspera } from '../constants/llmWait'
 import { useChatStore } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
 import { usePreferencesStore } from '../stores/preferencesStore'
@@ -315,8 +318,12 @@ export default function Voice() {
   // Etapas de la espera, con los mismos cortes que en el chat: mientras el
   // modelo despierta, Mabel levanta la mirada en vez de quedarse fija.
   // Reutiliza `thinkingElapsed`, que ya se calcula más abajo para el texto.
-  const thinkingStage = (elapsed: number) =>
-    elapsed < 3 ? 0 : elapsed < 10 ? 1 : elapsed < 25 ? 2 : 3
+  //
+  // Era un ternario duplicado del de `Chat.tsx`, con los mismos cortes
+  // escritos otra vez a mano. Los dos leen ahora la misma función: duplicar
+  // la regla es lo que permitió que el 2026-09-21 se descalibrara sin que
+  // nadie lo notara.
+  const thinkingStage = calcularEtapaDeEspera
 
   useEffect(() => {
     if (!isStreaming || isMuted || !streamingText) return

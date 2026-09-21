@@ -10,6 +10,9 @@ import apiClient from '../api/client'
 import { useChatStore } from '../stores/chatStore'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
+// Con alias: aquí `thinkingStage` ya es la variable que viaja al avatar
+// como prop, así que importarla con su nombre real chocaría.
+import { thinkingStage as calcularEtapaDeEspera } from '../constants/llmWait'
 import { SkeletonChat } from '../components/ui/Skeleton'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import ReportModal from '../components/chat/ReportModal'
@@ -632,10 +635,14 @@ export default function Chat() {
   const endedLabel = currentSession?.ended_at
     ? ` el ${new Date(currentSession.ended_at).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}`
     : ''
-  // Etapas de la espera, con los mismos cortes que `streamingStatusText`:
-  // cara y texto tienen que contar lo mismo mientras el modelo despierta.
-  const thinkingStage =
-    streamingElapsed < 3 ? 0 : streamingElapsed < 10 ? 1 : streamingElapsed < 25 ? 2 : 3
+  // Etapas de la espera, con los mismos cortes que el texto: cara y texto
+  // tienen que contar lo mismo mientras el modelo despierta.
+  //
+  // Esto era un ternario con los cortes escritos a mano, y el 2026-09-21
+  // se rompió justo esa invariante: al recalibrar los textos con la
+  // medición real de producción, el texto pasó a cambiar a los 5 s y la
+  // cara se quedó cambiando a los 3. Ahora los dos leen la misma función.
+  const thinkingStage = calcularEtapaDeEspera(streamingElapsed)
 
   // El estudiante acaba de decir algo que disparó los guardrails. Mabel se
   // queda preocupada un rato: la crisis no se despacha en el instante en que

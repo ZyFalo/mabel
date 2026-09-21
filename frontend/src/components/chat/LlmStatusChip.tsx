@@ -19,9 +19,16 @@
  * de Colombia— no desaparece: vive donde corresponde, en el consentimiento
  * que el estudiante firma, con su contexto y su base jurídica, en vez de
  * asomar como una marca suelta en la cabecera del chat.
+ *
+ * LAS DURACIONES del desplegable salen de `constants/llmWait.ts` y no de
+ * un número escrito aquí. Hasta el 2026-09-21 el estado `cold` prometía
+ * «hasta 90 segundos»: cierto cuando el modelo vivía en una GPU que se
+ * apagaba por inactividad, falso desde que producción corre un modelo sin
+ * arranque en frío, donde lo medido es una mediana de 4,1 s.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { LlmProvider, LlmStatus } from '../../hooks/useLlmPrewarm'
+import { TYPICAL_WAIT_SECONDS } from '../../constants/llmWait'
 
 interface LlmStatusChipProps {
   status: LlmStatus
@@ -47,7 +54,7 @@ const PRESETS: Record<
     bg: 'var(--success-50)',
     color: 'var(--success-700)',
     dot: 'var(--success-600)',
-    detail: 'El modelo está listo: responderá en pocos segundos.',
+    detail: `El modelo está listo: casi todas las respuestas llegan en menos de ${TYPICAL_WAIT_SECONDS} segundos.`,
   },
   cold: {
     label: 'Mabel despertando',
@@ -55,7 +62,7 @@ const PRESETS: Record<
     color: 'var(--warn-700)',
     dot: 'var(--warn-600)',
     detail:
-      'El modelo estaba en pausa por inactividad. La primera respuesta puede tardar hasta 90 segundos; las siguientes serán rápidas.',
+      'El modelo estaba en pausa por inactividad. La primera respuesta puede tardar algo más de lo normal; las siguientes serán rápidas.',
   },
   down: {
     label: 'Mabel no disponible',
@@ -173,7 +180,13 @@ export default function LlmStatusChip({
           // la cabecera y el punto seguía pisando el SOS. El acceso a las
           // líneas de crisis no puede quedar tapado por un indicador.
           ...(compact
-            ? { padding: 0, width: 24, height: 24, justifyContent: 'center', background: 'transparent' }
+            ? {
+                padding: 0,
+                width: 24,
+                height: 24,
+                justifyContent: 'center',
+                background: 'transparent',
+              }
             : { background: p.bg }),
           color: p.color,
           cursor: 'pointer',

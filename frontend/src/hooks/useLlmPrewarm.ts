@@ -1,8 +1,15 @@
 /**
  * useLlmPrewarm — Health check al provider LLM en cada mount.
  *
- * Mabel-Gemma4 vive en Modal.com con scale-to-zero (5 min idle → worker
- * apagado). El primer request tras un apagón paga 60-90s de cold start.
+ * Nació para Mabel-Gemma4 en Modal.com con scale-to-zero (5 min idle →
+ * worker apagado), donde el primer request tras un apagón pagaba de 60 a
+ * 90 s de cold start. Producción corre Gemini desde hace meses y NO tiene
+ * arranque en frío: medido el 2026-09-21, la peor condición (primera
+ * respuesta de la sesión) da mediana 4,1 s y p90 7,4 s. El prewarm sigue
+ * valiendo —informa el chip de estado y cubre una vuelta a un servidor con
+ * apagado por inactividad—, pero la espera que la interfaz anuncia ya no
+ * se calibra contra esos 90 s: las cifras vivas están en
+ * `constants/llmWait.ts`.
  *
  * Esto pega `GET /api/v1/llm/health` cuando el usuario abre el chat, el
  * modo voz o el home: si el worker está dormido, el ping empieza a

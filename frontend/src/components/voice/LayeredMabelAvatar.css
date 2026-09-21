@@ -6,6 +6,29 @@
   /* Si el contenedor limita la altura (modo voz, donde el espacio libre
      manda), la figura se ajusta a ella en vez de desbordarse. */
   max-height: 100%;
+
+  /* Tope de desplazamiento del iris, en píxeles de PANTALLA. El ojo no
+     lleva máscara que lo recorte, así que pasado este tope el iris asoma
+     por fuera del párpado. El valor sale de la medición de `badb910`:
+     «el iris se desplaza 1,6 × 1,08 px con el cursor en la esquina» sin
+     llegar a asomar. Debe coincidir con `IRIS_SHIFT_MAX_Y` del
+     componente; hay una prueba que lo comprueba.
+
+     Cuidado con la unidad, que es donde está la trampa: la figura se
+     dibuja sobre un lienzo de 912×1173 pero se renderiza a 190-327 px de
+     ancho (21-36 % de su tamaño). Un píxel de pantalla vale ahí entre 2,8
+     y 4,8 unidades del lienzo, y el iris solo mide 26 unidades de alto
+     (y≈270 a 296). Un número que «parece pequeño» en píxeles puede mover
+     el iris media altura de ojo. */
+  --iris-shift-max: 1.1px;
+
+  /* Duración del fundido del párpado al parpadear. Es MÁS CORTA que
+     `BLINK_CLOSED_MS` (130 ms, en el componente) a propósito: si el
+     fundido durase lo mismo que el cierre, la opacidad empezaría a
+     volver justo al llegar a 0 y el parpadeo se leería como un
+     desvanecido en vez de como un parpadeo. Con 40 ms de cierre y 80 ms
+     de apertura los ojos pasan ~90 ms de verdad cerrados. */
+  --blink-fade: 80ms;
 }
 
 /* Todas las capas apiladas */
@@ -45,7 +68,7 @@
    pisarlos. Las variables las escribe el componente desde rAF. */
 .layered-mabel__eye {
   transition:
-    opacity 120ms ease,
+    opacity var(--blink-fade) ease,
     transform 250ms ease;
   transform-origin: 50% 30%;
 }
@@ -57,14 +80,31 @@
 .layered-mabel__iris {
   transform-origin: 50% 30%;
   transition:
-    opacity 120ms ease,
+    opacity var(--blink-fade) ease,
     transform 250ms ease,
     translate 220ms ease-out;
-  translate: var(--eye-x, 0px) calc(var(--eye-y, 0px) + var(--gaze-y, 0px));
+  /* Dos mandos escriben en el eje vertical: el puntero (`--eye-y`) y la
+     mirada de espera (`--gaze-y`). Se suman en vez de sustituirse, así
+     que el `clamp` es lo que garantiza que la suma no pueda superar el
+     tope aunque ambos apunten hacia arriba a la vez. Sin él, cualquier
+     valor de `--gaze-y` mayor que cero rompe el tope en cuanto el
+     puntero llega al extremo. */
+  translate: var(--eye-x, 0px)
+    clamp(
+      calc(-1 * var(--iris-shift-max)),
+      calc(var(--eye-y, 0px) + var(--gaze-y, 0px)),
+      var(--iris-shift-max)
+    );
 }
 
 .layered-mabel__eye--closed {
   opacity: 0;
+  /* El párpado cierra más rápido de lo que abre, como uno de verdad. La
+     transición toma su duración del estilo posterior al cambio, así que
+     este valor rige el CIERRE y el de `.layered-mabel` la apertura. Si
+     algún motor leyera el anterior (80 ms) seguiría siendo menor que los
+     130 ms cerrados, o sea que la opacidad llega a 0 en cualquier caso. */
+  --blink-fade: 40ms;
 }
 
 /* ── Cejas ── */
@@ -198,20 +238,60 @@
 }
 
 /* ── Espera larga: Mabel piensa por etapas ──────────────────
-   El arranque en frío del modelo puede tardar hasta 90 s. Sostener la
-   misma expresión todo ese rato la hace parecer congelada, así que la
-   mirada sube y las cejas se juntan a medida que pasa el tiempo. Los
-   cortes coinciden con los de `streamingStatusText` (3 s, 10 s, 25 s)
-   para que cara y texto cuenten lo mismo.
+   Mientras Mabel tarda, la mirada sube y las cejas se juntan: sostener
+   la misma expresión hace parecer que se colgó. Los cortes los decide
+   `thinkingStage()` de `constants/llmWait.ts` —etapa 1 a los 5 s, 2 a los
+   10 s, 3 a los 20 s— para que cara y texto cuenten lo mismo.
+
+   CUÁNTO SE VE CADA ETAPA (medición de producción del 2026-09-21, 149
+   respuestas en frío: mediana 4,1 s, p90 7,4 s, 3 % por encima de 15 s):
+
+     etapa 0  (< 5 s)     56 % de las esperas — no hay gesto que ver
+     etapa 1  (5-10 s)    ~40 % — es LA etapa que ve la gente
+     etapa 2  (10-20 s)   unas pocas de cada cien
+     etapa 3  (≥ 20 s)    menos del 3 %
+
+   Eso cambia el diseño del gesto: la progresión no puede guardarse lo
+   bueno para la etapa 3, porque casi nadie llega. La etapa 1 lleva más de
+   la mitad del recorrido y las otras dos lo rematan.
+
+   El «hasta 90 s» que decía este comentario hasta el 2026-09-21 era cierto
+   cuando el modelo vivía en Modal.com sobre una GPU que se apagaba sola;
+   producción corre Gemini desde hace meses y no tiene arranque en frío.
 
    La mirada va en `--gaze-y`, que se SUMA a la del puntero en lugar de
-   sustituirla. */
+   sustituirla.
+
+   ── Recalibrado el 2026-09-21 ──────────────────────────────
+   Estos valores eran −1,5 / −3 / −4 px y sacaban el iris del párpado.
+
+   No nacieron mal. `33ea6a5` los escribió cuando el `translate` que los
+   consume vivía en `.layered-mabel__eye`, es decir cuando se movía el OJO
+   ENTERO —párpado, contorno e iris juntos— y por tanto nada podía asomar
+   de ningún sitio: el ojo completo se desplazaba. Tres horas después,
+   `badb910` partió el ojo en dos capas (`ojo*SinIris.svg` quieto +
+   `iris*.svg` móvil) y llevó el `translate` a `.layered-mabel__iris` sin
+   recalibrar estos números. Desde entonces el iris subía SOLO, por detrás
+   de un párpado inmóvil.
+
+   Cuánto es −4 px ahí: el iris mide 26 unidades del lienzo de alto y la
+   figura se renderiza al 21-36 %, así que −4 px equivalen a entre 11 y 17
+   unidades, o sea entre el 43 % y el 67 % de la altura del propio iris, y
+   más de lo que hay entre el iris y el borde superior del párpado (unas
+   12 unidades). De ahí los «ojos en blanco» que se ven en producción.
+
+   Los nuevos caben enteros en `--iris-shift-max`: el tope pasa de 3,6
+   veces el límite medido a 0,8 veces. Y no reparten el recorrido en
+   tercios iguales sino cargados al principio (56 %, 83 %, 100 % del
+   tope), porque con los cortes de arriba la etapa 1 es la única que la
+   mayoría llega a ver: repartir en tercios dejaba el gesto visible en un
+   tercio de un movimiento que ya es de menos de un píxel. */
 .layered-mabel--thinking[data-thinking-stage='1'] {
-  --gaze-y: -1.5px;
+  --gaze-y: -0.5px;
 }
 
 .layered-mabel--thinking[data-thinking-stage='2'] {
-  --gaze-y: -3px;
+  --gaze-y: -0.75px;
 }
 
 .layered-mabel--thinking[data-thinking-stage='2'] .layered-mabel__brow--left {
@@ -222,10 +302,12 @@
   transform: translateY(-0.6%) rotate(6deg);
 }
 
-/* Etapa 3: «despertando del descanso». La respiración se alarga —cuesta
-   arrancar— y las cejas quedan claramente asimétricas. */
+/* Etapa 3: la espera ya no es normal (≥ 20 s: menos del 3 % de lo medido,
+   y el texto a estas alturas admite que algo va lento). La respiración se
+   alarga y las cejas quedan claramente asimétricas. Se llamaba
+   «despertando del descanso» cuando el modelo tenía arranque en frío. */
 .layered-mabel--thinking[data-thinking-stage='3'] {
-  --gaze-y: -4px;
+  --gaze-y: -0.9px;
 }
 
 .layered-mabel--thinking[data-thinking-stage='3'] .layered-mabel__bata {
