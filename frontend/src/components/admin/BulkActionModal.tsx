@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Trash2, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import Scrollable from '../ui/Scrollable'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { formatRole, isStaffRole } from '../../constants/roles'
 import { formatApiError } from '../../utils/apiError'
 
@@ -124,6 +125,7 @@ export default function BulkActionModal({
   const [confirmWord, setConfirmWord] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (open) {
@@ -167,6 +169,15 @@ export default function BulkActionModal({
     }
     return { staffByRole, eligible, alreadyState, mustDisableFirst }
   }, [selected, action])
+
+  // Foco dentro, Escape y devolución al cerrar, antes del return condicional.
+  // La guarda de `submitting` va en línea y no llamando a `handleClose`, que
+  // se declara más abajo: `react-hooks` rechaza el acceso anticipado aunque la
+  // declaración esté izada.
+  useDialogoModal(open, panelRef, () => {
+    if (submitting) return
+    onClose()
+  })
 
   if (!open) return null
 
@@ -235,6 +246,8 @@ export default function BulkActionModal({
       />
 
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="bulk-action-title"

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { formatApiError } from '../../utils/apiError'
 
 interface EnableUserModalProps {
@@ -34,6 +35,7 @@ export default function EnableUserModal({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const addToast = useToastStore((s) => s.addToast)
+  const panelRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (open) {
@@ -41,6 +43,15 @@ export default function EnableUserModal({
       setSubmitting(false)
     }
   }, [open, userId])
+
+  // Foco dentro, Escape y devolución al cerrar, antes del return condicional.
+  // La guarda de `submitting` va en línea y no llamando a `handleClose`, que
+  // se declara más abajo: `react-hooks` rechaza el acceso anticipado aunque la
+  // declaración esté izada.
+  useDialogoModal(open, panelRef, () => {
+    if (submitting) return
+    onClose()
+  })
 
   if (!open) return null
 
@@ -94,6 +105,8 @@ export default function EnableUserModal({
 
       {/* Modal card */}
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="enable-user-title"

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Mail, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 // Tipo, no valor: `import type` se borra al compilar, así que este módulo
 // no arrastra en tiempo de ejecución al panel que lo renderiza.
 import type { RawUserDetail } from './UserDetailDrawer'
@@ -58,6 +59,7 @@ export default function ChangeEmailModal({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const addToast = useToastStore((s) => s.addToast)
+  const panelRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (open) {
@@ -116,6 +118,15 @@ export default function ChangeEmailModal({
     }
   }
 
+  // Foco dentro, Escape y devolución al cerrar. Este es el único de los cinco
+  // que no tiene `handleClose` propio —cierra con `onClose` desde el fondo—,
+  // así que la guarda de `submitting` se pone aquí, para que Escape no
+  // abandone un cambio de correo a medio enviar como sí protegen los otros.
+  useDialogoModal(open, panelRef, () => {
+    if (submitting) return
+    onClose()
+  })
+
   if (!open) return null
 
   return (
@@ -134,6 +145,8 @@ export default function ChangeEmailModal({
       }}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="cambiar-correo-titulo"

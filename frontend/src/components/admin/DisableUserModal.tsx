@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { formatApiError } from '../../utils/apiError'
 
 interface DisableUserModalProps {
@@ -24,6 +25,7 @@ export default function DisableUserModal({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const addToast = useToastStore((s) => s.addToast)
+  const panelRef = useRef<HTMLDivElement | null>(null)
 
   // Reset state every time the modal opens for a new user
   useEffect(() => {
@@ -33,6 +35,19 @@ export default function DisableUserModal({
       setSubmitting(false)
     }
   }, [open, userId])
+
+  // Foco dentro, Escape y devolución al cerrar.
+  //
+  // El hook va ANTES del `return` condicional de abajo, porque las reglas de
+  // hooks no admiten llamadas después de un `return`. Y la guarda de
+  // `submitting` se escribe aquí en lugar de llamar a `handleClose`, que está
+  // declarada más abajo: aunque la declaración esté izada, `react-hooks`
+  // rechaza el acceso anticipado, y con razón — lo que se capturaría no se
+  // actualizaría al cambiar. Los cinco modales del panel lo hacen así.
+  useDialogoModal(open, panelRef, () => {
+    if (submitting) return
+    onClose()
+  })
 
   if (!open) return null
 
@@ -97,6 +112,8 @@ export default function DisableUserModal({
 
       {/* Modal card */}
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="disable-user-title"
@@ -186,7 +203,8 @@ export default function DisableUserModal({
               cursor: submitting ? 'not-allowed' : 'pointer',
               opacity: submitting ? 0.4 : 0.8,
               flexShrink: 0,
-              transition: 'background var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out)',
+              transition:
+                'background var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out)',
             }}
             onMouseEnter={(e) => {
               if (submitting) return
@@ -248,7 +266,8 @@ export default function DisableUserModal({
                 resize: 'none',
                 fontFamily: 'var(--font-sans)',
                 outline: 'none',
-                transition: 'border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
+                transition:
+                  'border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
               }}
               onFocus={(e) => {
                 e.currentTarget.style.borderColor = 'var(--mabel-600)'
@@ -334,7 +353,8 @@ export default function DisableUserModal({
               border: 'none',
               cursor: submitting ? 'not-allowed' : 'pointer',
               opacity: submitting ? 0.5 : 1,
-              transition: 'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
+              transition:
+                'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
             }}
             onMouseEnter={(e) => {
               if (submitting) return
@@ -364,7 +384,8 @@ export default function DisableUserModal({
               border: '1px solid var(--danger-600)',
               cursor: canSubmit ? 'pointer' : 'not-allowed',
               opacity: canSubmit ? 1 : 0.5,
-              transition: 'background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
+              transition:
+                'background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
             }}
             onMouseEnter={(e) => {
               if (!canSubmit) return
