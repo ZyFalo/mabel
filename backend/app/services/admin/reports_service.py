@@ -3,7 +3,10 @@
 Business rules:
 - D-03: NEVER serialize `messages.content`. Items only carry metadata.
 - D-07: paginated responses `{items, total, page, page_size}`.
-- D-08: CSV exports anonymize id-like columns via `sha256(value)[:16]`.
+- D-08: CSV exports anonymize id-like columns. Desde el 2026-09-21 con HMAC
+  y clave del despliegue, no con `sha256(value)[:16]`: ese hash sin clave era
+  precalculable por quien tuviera la lista de identificadores —y el admin la
+  tiene, por `GET /admin/users`—. Ver `app/core/anonimizacion.py`.
 - D-12: action + audit log committed atomically; on error nothing persists.
 - State machine for reports:
     open      -> triaged | dismissed
@@ -18,13 +21,13 @@ Business rules:
 
 from __future__ import annotations
 
-import hashlib
 import re
 import uuid
 from datetime import date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.anonimizacion import seudonimo
 from app.models.message_report import MessageReport
 from app.repositories.message_report_repository import MessageReportRepository
 from app.schemas.admin import ReportAdminItem, ReportNoteEntry
@@ -96,6 +99,7 @@ def _derive_triaged_at(report: MessageReport) -> datetime | None:
         return report.updated_at
     return None
 
+
 _ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "open": {"triaged", "dismissed"},
     "triaged": {"resolved", "dismissed"},
@@ -104,8 +108,8 @@ _ALLOWED_TRANSITIONS: dict[str, set[str]] = {
 }
 
 
-def _hash16(value: object) -> str:
-    return hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:16]
+# Ver `app/core/anonimizacion.py`: era un sha256 sin clave y precalculable.
+_hash16 = seudonimo
 
 
 def _truncate_id(value: uuid.UUID | None, length: int = 8) -> str:

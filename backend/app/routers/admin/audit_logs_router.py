@@ -8,7 +8,9 @@ Append-only by design — no PATCH or DELETE.
 
 Privacy/audit rules:
 - Actor emails are masked to `{first_char}***@{domain}` (D-04) in the API.
-- CSV anonymizes `actor_id` and `target_id` via `sha256(value)[:16]` (D-08).
+- CSV anonymizes `actor_id` and `target_id` (D-08). Desde el 2026-09-21 con
+  HMAC y clave del despliegue: el `sha256(value)[:16]` anterior era
+  precalculable. Ver `app/core/anonimizacion.py`.
 - The CSV export action is itself audited (`action="export_data"`,
   `details.resource="logs"`).
 
@@ -25,7 +27,6 @@ up which student's identity".
 from __future__ import annotations
 
 import csv
-import hashlib
 import io
 import uuid
 from datetime import UTC, date, datetime, time
@@ -36,6 +37,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.anonimizacion import seudonimo
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
@@ -57,10 +59,9 @@ def _client_ip(request: Request) -> str | None:
     return request.client.host
 
 
-def _sha16(value) -> str:
-    if value is None:
-        return ""
-    return hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:16]
+# Ver `app/core/anonimizacion.py`: era un sha256 sin clave y precalculable.
+# El trato de `None` —cadena vacía— se conserva, y ahora vive allí.
+_sha16 = seudonimo
 
 
 def _mask_email(email: str | None) -> str | None:

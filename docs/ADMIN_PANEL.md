@@ -42,7 +42,7 @@
 **Privacidad**:
 - **D-03**: el admin nunca ve `messages.content`.
 - **L2**: identificadores potencialmente sensibles (ej. `message_id`) ocultos en payloads visibles.
-- **D-08**: IDs en CSV anonimizadas con `sha256(value)[:16]`.
+- **D-08**: IDs en CSV anonimizadas con HMAC-SHA256 y clave del despliegue, truncado a 16 hex (desde 2026-09-21). Antes era `sha256(value)[:16]` a secas, que resultaba **precalculable**: el admin obtiene los UUID reales por `GET /admin/users` y con ellos reconstruía la tabla inversa. Ver `backend/app/core/anonimizacion.py`.
 
 ---
 
@@ -357,7 +357,7 @@ Cada reporte muestra:
 | **Tasa de infracciones** | Qué tan seguido se activan los guardrails de contenido sobre el total de turnos del asistente. Valores altos pueden indicar palabras clave demasiado amplias o cohorte en crisis. | `COUNT(safety_events WHERE event_type='risk_detected') / COUNT(messages WHERE role='assistant')` × 100, en el rango `from`/`to` de la pestaña | `MetricCard` % con 2 decimales |
 | **Safety events por día** | Conteo diario combinado (risk_detected + redirect_shown + user_report). Picos pueden coincidir con períodos de mayor estrés académico. | Conteo total `safety_events` por día | `LineChartWrapper` rojo |
 | **Tipos de guardrails (donut)** | Reparto por tipo: `risk_detected` son detecciones por palabras clave; `redirect_shown` indica que se mostró el panel SOS; `user_report` son reportes manuales del estudiante. | `COUNT(*) GROUP BY event_type` | `DonutChartWrapper`. Slices etiquetadas con `event_type` real (`redirect_shown`, `risk_detected`, `user_report`). |
-| **Top keywords anonimizadas** | Qué palabras clave dispararon más activaciones. Los hashes SHA-256[:16] preservan privacidad: el admin puede ver volumen sin acceder al término crudo. | `SUM(payload->'keywords') GROUP BY keyword` con SHA-256[:16] | Tabla rank + porcentaje |
+| **Top keywords anonimizadas** | Qué palabras clave dispararon más activaciones. El seudónimo preserva la privacidad: el admin ve volumen sin acceder al término crudo. Desde el 2026-09-21 es HMAC con clave del despliegue; con el `SHA-256[:16]` anterior, un diccionario de palabras candidatas bastaba para revelar el término. | `SUM(payload->'keywords') GROUP BY keyword` con `seudonimo()` | Tabla rank + porcentaje |
 
 **Notas:**
 - `infraction_rate` viaja en el JSON **en puntos porcentuales (0–100)**, no como fracción — igual que `top_keywords[].percentage` y que `pct_turns_under_20s` de la Tab C. El frontend lo pinta tal cual; no debe re-escalarlo. Los umbrales de color de la tarjeta son 1 % (verde) y 5 % (amarillo).
@@ -806,7 +806,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | **Acción** | select agrupado | `<optgroup>` por origen: Admin / Estudiante / Revisión clínica / Sistema, con etiquetas legibles («Consultó identidad de estudiante», «Concedió rol de revisión clínica»…). El chip de `view_student_identity` es el único en rojo sólido (`danger-600`). **Las opciones están escritas a mano en el JSX**, no derivadas de `ALLOWED_ACTIONS`: una acción nueva en el backend no aparece aquí sola. Es lo que le pasa hoy a `study_import` — ver el defecto conocido en §8.bis. |
 | **Desde / Hasta** | date range | Acotación temporal (TIMESTAMPTZ). |
 
-Botón **Exportar CSV** respeta los filtros activos (los IDs se anonimizan con SHA-256[:16] per D-08).
+Botón **Exportar CSV** respeta los filtros activos (los IDs se anonimizan con HMAC-SHA256[:16] y clave del despliegue, per D-08).
 
 ### 10.4 Renderizado de cada fila
 
@@ -1060,7 +1060,7 @@ Validación post-fix: re-ejecutar el code-review skill sobre los archivos tocado
 |---|---|
 | **D-03**: nunca exponer `messages.content` | Endpoints admin omiten `content`. Reportes solo muestran metadata + `details` libre del estudiante. |
 | **L2**: ocultar `message_id` en frontend | Donde se muestre payload, `REDACTED_KEYS = ['message_id']` lo enmascara. BD lo conserva 30 días para forensics, después un cron lo redacta del payload (`backend/scripts/redact_old_message_ids.py`, ver `docs/DATA_RETENTION_POLICY.md` §10). |
-| **D-08**: anonimizar IDs en CSV | Toda exportación CSV pasa por `sha256(value)[:16]` en columnas id-like. |
+| **D-08**: anonimizar IDs en CSV | Toda exportación CSV pasa por `seudonimo()` (HMAC-SHA256 con clave del despliegue, 16 hex) en columnas id-like. El `sha256(value)[:16]` anterior era precalculable y se retiró el 2026-09-21. |
 | **D-14**: hard DELETE de usuarios | `safety_events.user_id` con `ON DELETE SET NULL` preserva eventos anónimos. En la cola de eventos eso se muestra como `student.status = "deleted"`. |
 | **D-29**: identidad solo para el rol clínico | `student` y `email` llegan en `null` para el administrador técnico. Única excepción al enmascarado de correos; `email_masked` intacto. Cada lectura se audita como `view_student_identity`. |
 

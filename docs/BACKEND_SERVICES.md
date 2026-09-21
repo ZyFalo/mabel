@@ -378,7 +378,7 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 ### 3.3 `metrics_service.AdminMetricsService` (1720 líneas — el más grande)
 
-**Propósito**: agregaciones para dashboard KPIs + 5 tabs de métricas (Uso, Bienestar, Técnicas, Seguridad, Estudio) + export CSV. Implementa D-11 (raw SQL agregaciones, sin caching), D-03 (nunca serializa `messages.content`), D-08 (CSV anonymization sha256[:16]).
+**Propósito**: agregaciones para dashboard KPIs + 5 tabs de métricas (Uso, Bienestar, Técnicas, Seguridad, Estudio) + export CSV. Implementa D-11 (raw SQL agregaciones, sin caching), D-03 (nunca serializa `messages.content`), D-08 (CSV anonymization con HMAC-SHA256 y clave del despliegue; antes `sha256[:16]` sin clave, precalculable).
 
 **Convenciones de tiempo** (críticas — Bogotá-anchored para no perder 5h de actividad nocturna):
 - Constantes: `BOGOTA_TZ = ZoneInfo("America/Bogota")`, `BOGOTA_TZ_NAME = "America/Bogota"`.
@@ -412,7 +412,7 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 **Reglas**:
 - D-03: nunca serializa `messages.content`.
 - D-07: paginación `{items, total, page, page_size}`.
-- D-08: CSV anonymiza ids con `sha256[:16]`.
+- D-08: CSV anonimiza ids con `seudonimo()` — HMAC-SHA256 con clave del despliegue, 16 hex. Antes `sha256[:16]` sin clave, que era precalculable por quien tuviera la lista de identificadores.
 - D-12: action + audit atómico.
 - **State machine**: `open → triaged|dismissed`, `triaged → resolved|dismissed`. Resto raise `INVALID_TRANSITION` (409). Documentación de por qué `open→dismissed` está permitido directo (reports triviales).
 

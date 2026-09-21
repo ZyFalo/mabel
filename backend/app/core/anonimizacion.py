@@ -1,0 +1,102 @@
+"""Los seudónimos de las exportaciones, en un solo sitio y con clave.
+
+Qué arregla, y por qué no era un detalle
+----------------------------------------
+Hasta el 2026-09-21 esto era `sha256(str(valor))[:16]`, escrito cuatro veces
+idénticas (`metrics_service`, `safety_events_service`, `reports_service` y
+`audit_logs_router`). La intención era D-08: que los CSV no lleven
+identificadores reales.
+
+No lo conseguía. Un hash sin clave es **precalculable**, y el administrador
+tiene por otro lado exactamente lo que hace falta para precalcularlo:
+`GET /admin/users` le devuelve los UUID REALES de las cuentas junto al
+`display_name` sin enmascarar, y está protegido por `require_admin`, la misma
+guarda que las tres exportaciones. Así que no hay que romper el hash: basta
+con hashear hacia delante los treinta identificadores que uno ya tiene y
+construir la tabla inversa.
+
+Medido contra la base de desarrollo el 2026-09-21: doce cuentas, doce hashes,
+seis de seis eventos reidentificados en milisegundos. Y las cuatro
+implementaciones producían el MISMO valor, así que la misma tabla cruzaba los
+tres ficheros entre sí.
+
+Lo que eso anulaba es D-29 entero. El administrador es operador técnico y no
+debe ver quién está detrás de un evento de riesgo; el rol clínico sí, y cada
+lectura suya queda auditada como `view_student_identity`. Con el hash viejo,
+un administrador reconstruía persona ↔ evento de crisis, tipo y fecha sin
+tocar ninguna ruta del rol clínico y sin dejar una sola línea en la bitácora.
+
+Cómo se arregla
+---------------
+HMAC-SHA256 con una clave que solo vive en el despliegue. El seudónimo deja
+de ser precalculable: quien tenga los UUID ya no puede generar la tabla,
+porque le falta la clave. Y sigue siendo estable dentro de un mismo
+despliegue, que es lo que el propósito legítimo necesitaba —poder cruzar
+`user_id_hash` entre el CSV de métricas y el de eventos para analizar el
+estudio sin nombres—.
+
+CONSECUENCIA QUE HAY QUE SABER: los CSV exportados ANTES de este cambio no se
+cruzan con los de después. Son dos espacios de seudónimos distintos. Si el
+análisis de la tesis ya usa exportaciones viejas, hay que volver a
+descargarlas.
+
+Sobre la clave
+--------------
+Se reutiliza `JWT_SECRET` en lugar de pedir una variable nueva. No es pereza:
+una variable más es una variable que puede faltar en producción, y aquí
+faltar en silencio sería lo peor que podría pasar —se volvería al hash
+precalculable sin que nadie lo note—. `JWT_SECRET` ya es obligatoria en el
+servicio web, que es el único que exporta: `app/main.py` aborta el arranque
+si está vacía.
+
+Aun así esto no confía en eso y comprueba la clave EN CADA LLAMADA, no al
+importar: el cron de retención importa `settings` sin necesitar JWT, y hacer
+que el import explote le rompería el arranque por algo que no usa.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+
+from app.core.config import settings
+
+# 16 caracteres hexadecimales, como antes: el formato de los CSV no cambia,
+# solo deja de poder adivinarse. Con ~30 participantes, 64 bits de espacio
+# sobran para que no haya colisiones.
+_LONGITUD = 16
+
+
+class ClaveDeAnonimizacionAusente(RuntimeError):
+    """No hay clave con la que firmar los seudónimos.
+
+    Se lanza en vez de degradar a un hash sin clave. Degradar en silencio
+    devolvería exactamente el defecto que este módulo existe para cerrar, y
+    nadie se enteraría hasta que alguien reidentificara a un estudiante.
+    """
+
+
+def seudonimo(valor: object) -> str:
+    """Identificador estable y NO precalculable para una exportación.
+
+    `None` devuelve cadena vacía, que es lo que los llamadores ya hacían con
+    sus propias guardas (`_hash16(x) if x is not None else ""`). Antes,
+    pasarle `None` sin guarda producía el hash del texto «None», un valor
+    idéntico para todas las filas sin identificador: no era un seudónimo,
+    era un grupo.
+    """
+    if valor is None:
+        return ""
+    clave = settings.JWT_SECRET
+    if not clave:
+        raise ClaveDeAnonimizacionAusente(
+            "JWT_SECRET está vacío, así que no se pueden firmar los seudónimos "
+            "de la exportación. Sin clave, el seudónimo sería precalculable por "
+            "cualquiera que tenga la lista de identificadores, que es justo lo "
+            "que este módulo impide. Configura JWT_SECRET antes de exportar."
+        )
+    return hmac.new(
+        clave.encode("utf-8"),
+        str(valor).encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()[:_LONGITUD]

@@ -10,7 +10,8 @@ Endpoints:
 - GET /api/v1/admin/metrics/export.csv?tab=...
 
 All endpoints require admin role (D-13). NEVER returns messages.content (D-03).
-CSV exports anonymize id-like columns via SHA-256 truncated (D-08) and emit an
+CSV exports anonymize id-like columns con HMAC y clave del despliegue (D-08;
+antes SHA-256 a secas, que era precalculable) y emit an
 `export_data` audit log (per spec).
 """
 
@@ -139,9 +140,7 @@ async def export_metrics_csv(
     await db.commit()
 
     async def row_generator():
-        async for row in service.export_csv(
-            tab=tab, from_date=from_date, to_date=to_date, cohort=cohort
-        ):
+        async for row in service.export_csv(tab=tab, from_date=from_date, to_date=to_date, cohort=cohort):
             buf = io.StringIO()
             csv.writer(buf).writerow(row)
             yield buf.getvalue()

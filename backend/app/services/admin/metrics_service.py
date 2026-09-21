@@ -15,7 +15,6 @@ Per D-06, empathy_distribution and pct_empathy_4_or_above are sourced from
 
 from __future__ import annotations
 
-import hashlib
 import math
 import uuid
 from collections.abc import AsyncGenerator
@@ -29,6 +28,7 @@ import scipy.stats as scipy_stats
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.anonimizacion import seudonimo
 from app.models.message import Message
 from app.models.message_report import MessageReport
 from app.models.safety_event import SafetyEvent
@@ -50,9 +50,12 @@ BOGOTA_TZ = ZoneInfo("America/Bogota")
 BOGOTA_TZ_NAME = "America/Bogota"
 
 
-def _hash16(value: object) -> str:
-    """Anonymize an id-like value via SHA-256 truncated to 16 hex chars (D-08)."""
-    return hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:16]
+# El seudónimo de las exportaciones vive en `app/core/anonimizacion.py`.
+# Era `sha256(valor)[:16]` sin clave, escrito aquí y en otros tres sitios, y
+# resultaba precalculable: el admin obtiene los UUID reales por
+# `GET /admin/users` y con ellos reconstruía la tabla inversa. Ver el porqué
+# completo en la cabecera de ese módulo.
+_hash16 = seudonimo
 
 
 def _utc_now() -> datetime:
@@ -1270,7 +1273,8 @@ class AdminMetricsService:
     ) -> AsyncGenerator[list[str], None]:
         """Yield CSV rows (lists of str) for the chosen tab.
 
-        Anonymizes id-like columns via SHA-256 truncated to 16 hex chars.
+        Anonymizes id-like columns con HMAC-SHA256 y clave del despliegue,
+        truncado a 16 hex. Ver `app/core/anonimizacion.py`.
         Never includes messages.content (D-03).
         """
         # RESEARCH SURFACE — every CSV tab is for thesis analysis / pilot
