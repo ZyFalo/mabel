@@ -4,35 +4,27 @@ import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
+import BannerDeError from '../../components/admin/BannerDeError'
+import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import BulkActionModal, { type BulkActionUser } from '../../components/admin/BulkActionModal'
 import UserDetailDrawer from '../../components/admin/UserDetailDrawer'
 import { formatRole, isStaffRole } from '../../constants/roles'
 import { CONSENT_STATUS_LABEL, formatConsentStatus } from '../../components/admin/consentLabels'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
+import { plural } from '../../utils/plural'
+import { useListadoAdmin, useValorRetrasado } from '../../hooks/useListadoAdmin'
+import { fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
+import type { ListadoDeUsuarios, UsuarioEnListado } from '../../types/admin'
 
 type StatusFilter = 'todos' | 'active' | 'disabled'
 type ConsentFilter = 'todos' | 'ok' | 'no_consent' | 'revoked' | 'new_version_required'
 
-interface UserAdminListItem {
-  id: string
-  email_masked: string
-  display_name: string | null
-  role: string
-  cohort: string | null
-  created_at: string
-  last_session_at: string | null
-  consent_status: 'ok' | 'no_consent' | 'revoked' | 'new_version_required' | string
-  total_sessions: number
-  disabled_at: string | null
-}
-
-interface UsersListResponse {
-  items: UserAdminListItem[]
-  total: number
-  page: number
-  page_size: number
-}
+// El tipo de la fila vive en `types/admin.ts`, copiado del backend una sola
+// vez. La versión que había aquí declaraba `display_name` anulable cuando el
+// backend lo emite NO anulable, y eso obligaba a comprobaciones que nunca se
+// cumplen.
+type UserAdminListItem = UsuarioEnListado
 
 interface FiltersState {
   q: string
@@ -121,52 +113,13 @@ function RoleChip({ role }: { role: string }) {
   )
 }
 
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleDateString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
-
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+// Los formateadores viven en `utils/formatoDeFechas`: había once copias de
+// esto repartidas por el panel, y ya habían empezado a divergir.
+const formatDate = soloFecha
+const formatDateTime = fechaYHora
 
 function truncateId(id: string): string {
   return id ? id.slice(0, 8) : '—'
-}
-
-/**
- * «1 cuenta actualizada» / «3 cuentas actualizadas».
- *
- * Los resúmenes de las acciones en lote se escribían con la fórmula
- * «N cuenta(s) omitida(s)». Eso es taquigrafía de informe técnico: quien lee
- * el aviso está comprobando qué acaba de pasarle a un grupo de estudiantes
- * reales y merece una frase, no un paréntesis que le deja elegir el número.
- */
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`
 }
 
 function ConsentChip({ status }: { status: string }) {
@@ -250,10 +203,6 @@ export default function Users() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
-  const [data, setData] = useState<UsersListResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-
   // El panel lateral es la única ficha del usuario y vive en la URL
   // (`?user=<id>`): así el enlace al reportante desde Reportes —o una URL
   // pegada a mano— abre la ficha del estudiante al montar la página.
@@ -317,38 +266,46 @@ export default function Users() {
   }, [cohorts, filters.cohort])
   const addToast = useToastStore((s) => s.addToast)
 
-  const fetchUsers = useCallback(async () => {
-    setLoading(true)
-    setErrorMsg(null)
-    try {
-      const params: Record<string, string | number> = {
-        page,
-        page_size: pageSize,
-      }
-      if (filters.q.trim()) params.q = filters.q.trim()
-      if (filters.status !== 'todos') params.status = filters.status
-      if (filters.consent_status !== 'todos') params.consent_status = filters.consent_status
-      if (filters.cohort.trim()) params.cohort = filters.cohort.trim()
-      if (filters.created_from) params.created_from = filters.created_from
-      if (filters.created_to) params.created_to = filters.created_to
+  // El buscador es el único campo de texto libre de esta pantalla, y hasta
+  // ahora disparaba una consulta por pulsación: escribir un correo son veinte
+  // consultas, diecinueve de ellas descartadas por la siguiente. El resto de
+  // filtros son desplegables y fechas, donde cada cambio es una intención
+  // completa; esos no se retrasan.
+  const qRetrasado = useValorRetrasado(filters.q)
 
-      const res = await apiClient.get<UsersListResponse>('/admin/users', { params })
-      setData(res.data)
-    } catch (err: unknown) {
-      // `formatApiError` y no `detail` en crudo: ante un 422 ese campo es un
-      // array de objetos, y meterlo tal cual en el `<span>` del aviso de
-      // error hace que React lance y —sin ErrorBoundary— deje la pantalla en
-      // blanco, barra lateral incluida.
-      setErrorMsg(formatApiError(err, 'No se pudo cargar la lista de usuarios.'))
-      setData(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [filters, page, pageSize])
+  const {
+    status: filtroEstado,
+    consent_status: filtroConsentimiento,
+    cohort: filtroGrupo,
+    created_from: desde,
+    created_to: hasta,
+  } = filters
 
-  useEffect(() => {
-    fetchUsers()
-  }, [fetchUsers])
+  // Dependencias campo a campo y NO el objeto `filters` entero. Con el
+  // objeto, cada pulsación en el buscador le cambia la identidad y volvería a
+  // disparar la consulta pese al retraso: se retrasaría el VALOR, no el
+  // disparo. Es la trampa que midió la bitácora antes de arreglarlo allí.
+  const construirParametros = useCallback(() => {
+    const params: Record<string, string | number> = { page, page_size: pageSize }
+    if (qRetrasado.trim()) params.q = qRetrasado.trim()
+    if (filtroEstado !== 'todos') params.status = filtroEstado
+    if (filtroConsentimiento !== 'todos') params.consent_status = filtroConsentimiento
+    if (filtroGrupo.trim()) params.cohort = filtroGrupo.trim()
+    if (desde) params.created_from = desde
+    if (hasta) params.created_to = hasta
+    return params
+  }, [qRetrasado, filtroEstado, filtroConsentimiento, filtroGrupo, desde, hasta, page, pageSize])
+
+  const {
+    datos: data,
+    cargando: loading,
+    error: errorMsg,
+    recargar: fetchUsers,
+  } = useListadoAdmin<ListadoDeUsuarios>({
+    ruta: '/admin/users',
+    construirParametros,
+    mensajeDeError: 'No se pudo cargar la lista de usuarios.',
+  })
 
   const handleResetFilters = useCallback(() => {
     setFilters(DEFAULT_FILTERS)
@@ -918,74 +875,23 @@ export default function Users() {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <label
-            htmlFor="filter-from"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Registro desde
-          </label>
-          <input
-            id="filter-from"
-            type="date"
-            value={filters.created_from}
-            onChange={(e) => updateFilter('created_from', e.target.value)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <label
-            htmlFor="filter-to"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Registro hasta
-          </label>
-          <input
-            id="filter-to"
-            type="date"
-            value={filters.created_to}
-            onChange={(e) => updateFilter('created_to', e.target.value)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
+        <RangoDeFechas
+          desde={filters.created_from}
+          hasta={filters.created_to}
+          etiquetaDesde="Registro desde"
+          etiquetaHasta="Registro hasta"
+          onCambiar={(extremo, valor) =>
+            updateFilter(extremo === 'desde' ? 'created_from' : 'created_to', valor)
+          }
+        />
       </FilterBar>
 
-      {/* Error */}
       {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            marginBottom: 16,
-            border: '1px solid var(--danger-200)',
-            background: 'var(--danger-50)',
-            borderRadius: 'var(--r-lg)',
-            padding: '12px 16px',
-            fontSize: 13,
-            color: 'var(--danger-700)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={fetchUsers}
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--danger-700)',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              textDecoration: 'underline',
-            }}
-          >
-            Reintentar
-          </button>
-        </div>
+        <BannerDeError
+          mensaje={errorMsg}
+          onReintentar={fetchUsers}
+          queSeReintenta="la lista de cuentas"
+        />
       )}
 
       {/* Bulk action bar — sticky above the table when any row is selected.
@@ -1304,6 +1210,13 @@ export default function Users() {
         columns={columns}
         rows={data?.items ?? []}
         loading={loading}
+        // Con un error, la tabla calla: el banner de arriba ya lo explica y
+        // ofrece reintentar. Sin esto se leía «Todavía no hay ninguna cuenta
+        // registrada en Mabel IA» debajo del aviso rojo, y quien mira concluye
+        // que la plataforma está vacía cuando lo cierto es que no se pudo
+        // preguntar.
+        error={!!errorMsg}
+        titulo="Cuentas registradas en Mabel IA"
         rowKey={(row) => row.id}
         // UX: click sobre una fila de ESTUDIANTE abre el drawer lateral
         // con el detalle resumido del usuario. La selección multi-row

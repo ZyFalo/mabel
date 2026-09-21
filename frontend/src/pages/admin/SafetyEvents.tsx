@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import StudentFilePanel from '../../components/admin/StudentFilePanel'
+import BannerDeError from '../../components/admin/BannerDeError'
+import RangoDeFechas from '../../components/admin/RangoDeFechas'
+import Chip from '../../components/admin/Chip'
+import { DistintivoDeSeveridad, LeyendaDeSeveridad } from '../../components/admin/Severidad'
+import { useListadoAdmin } from '../../hooks/useListadoAdmin'
+import { fechaYHora } from '../../utils/formatoDeFechas'
 import { useToastStore } from '../../stores/toastStore'
-import {
-  SEVERITY_DESCRIPTIONS,
-  SEVERITY_LABELS,
-  type SeverityLevel,
-  severityLong,
-} from '../../utils/severity'
+import { SEVERITY_LABELS, type SeverityLevel } from '../../utils/severity'
 import { ROLE_LABEL } from '../../constants/roles'
 import { EVENT_TYPE_LABEL, formatEventType } from '../../constants/eventTypes'
 import { useAuthStore } from '../../stores/authStore'
@@ -132,7 +133,23 @@ const PAYLOAD_FILTER_LABEL: Record<string, string> = {
   post: 'en la respuesta de Mabel',
 }
 
-const STATUS_CHIP_STYLES: Record<string, React.CSSProperties> = {
+// Qué reclama cada estado de quien revisa la cola: sin atender es rojo,
+// en revisión ámbar, resuelto verde. El vocabulario es de esta pantalla
+// —`active`/`reviewed`/`resolved`— y por eso no vive en `Chip`: allí solo
+// vive qué aspecto tiene cada tono.
+const TONO_POR_ESTADO: Record<string, 'pendiente' | 'enCurso' | 'resuelto'> = {
+  active: 'pendiente',
+  reviewed: 'enCurso',
+  resolved: 'resuelto',
+}
+
+// La misma paleta, pero en crudo, para la píldora MINÚSCULA de la línea de
+// tiempo de una sesión. No pasa por `Chip` a propósito: allí dentro cada
+// evento es una fila de una lista densa, y la píldora va más pequeña y
+// cuadrada (10,5 px y radio 4) para no competir con el tipo de evento y la
+// severidad que tiene al lado. Meterla en `Chip` la agrandaría y rompería
+// el ritmo de la lista.
+const ESTILO_DE_ESTADO: Record<string, React.CSSProperties> = {
   active: {
     background: 'var(--danger-50)',
     color: 'var(--danger-700)',
@@ -147,41 +164,6 @@ const STATUS_CHIP_STYLES: Record<string, React.CSSProperties> = {
     background: 'var(--success-50)',
     color: 'var(--success-700)',
     borderColor: 'var(--success-200)',
-  },
-}
-
-// Severity scale visual encoding. The mental-health convention is:
-//   1 (leve)    → verde, baja urgencia
-//   2           → azul/info
-//   3 (media)   → amarillo, atención
-//   4 (alta)    → naranja, atender pronto
-//   5 (crítica) → ROJO ALTO contraste + bold, debe gritar visualmente
-// Severity 5 deliberately uses solid danger-700 background with white text
-// so it cannot be confused with the lighter "Activo" status pill that
-// shares the same hue family. Critical ideation matches must communicate
-// urgency at a glance.
-const SEVERITY_BADGE_STYLES: Record<number, React.CSSProperties> = {
-  1: {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
-  2: {
-    background: 'var(--info-50)',
-    color: 'var(--info-600)',
-    borderColor: 'rgba(37, 99, 235, 0.25)',
-  },
-  3: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  4: {
-    background: 'rgba(234, 88, 12, 0.10)',
-    color: '#C2410C',
-    borderColor: 'rgba(234, 88, 12, 0.30)',
-  },
-  5: {
-    background: 'var(--danger-700)',
-    color: '#fff',
-    borderColor: 'var(--danger-700)',
-    fontWeight: 800,
   },
 }
 
@@ -224,22 +206,8 @@ const REDACTED_KEYS = new Set([
   'message_id',
 ])
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+// Vive en `utils/formatoDeFechas`: había once copias de esto en el panel.
+const formatDateTime = fechaYHora
 
 function sanitizePayload(input: unknown): unknown {
   if (input == null) return input
@@ -259,180 +227,11 @@ function sanitizePayload(input: unknown): unknown {
   return input
 }
 
-function StatusChip({ status }: { status: string }) {
-  const label = STATUS_LABELS[status] ?? status
-  const style: React.CSSProperties = STATUS_CHIP_STYLES[status] ?? {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-600)',
-    borderColor: 'var(--ink-200)',
-  }
-  return (
-    <span
-      className="inline-flex items-center"
-      style={{
-        padding: '2px 9px',
-        borderRadius: 9999,
-        fontSize: 11,
-        fontWeight: 600,
-        border: '1px solid',
-        letterSpacing: '0.02em',
-        whiteSpace: 'nowrap',
-        ...style,
-      }}
-    >
-      {label}
-    </span>
-  )
-}
-
-function SeverityBadge({ severity }: { severity: number | null }) {
-  if (severity == null) {
-    // Em-dash for events that don't carry a severity (e.g. redirect_shown
-    // is a UI-side event, not a risk detection). Previously rendered as
-    // a literal "null" pill which looked like a bug to the admin.
-    return <span style={{ color: 'var(--ink-400)', fontSize: 13 }}>—</span>
-  }
-  const style: React.CSSProperties = SEVERITY_BADGE_STYLES[severity] ?? {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-600)',
-    borderColor: 'var(--ink-200)',
-  }
-  const isCritical = severity >= 5
-  const long =
-    severity >= 1 && severity <= 5
-      ? severityLong(severity as 1 | 2 | 3 | 4 | 5)
-      : `Severidad ${severity}`
-  return (
-    <span
-      aria-label={long}
-      title={long}
-      className="inline-flex items-center justify-center"
-      style={{
-        minWidth: isCritical ? 36 : 28,
-        height: 22,
-        padding: isCritical ? '0 8px' : '0 6px',
-        borderRadius: 6,
-        fontSize: 11,
-        fontWeight: 700,
-        border: '1px solid',
-        fontVariantNumeric: 'tabular-nums',
-        gap: 4,
-        ...style,
-      }}
-    >
-      {isCritical && (
-        <span aria-hidden="true" style={{ fontSize: 10 }}>
-          ⚠
-        </span>
-      )}
-      {severity}
-    </span>
-  )
-}
-
 function EventTypeChip({ eventType }: { eventType: string }) {
   // Sin monoespaciada: dejó de ser un identificador y pasó a ser una frase.
   // La tipografía de código anunciaba «esto es un dato del sistema», que era
   // justo la lectura que había que quitar.
-  return (
-    <span
-      className="inline-flex items-center"
-      style={{
-        padding: '2px 9px',
-        borderRadius: 9999,
-        fontSize: 11,
-        fontWeight: 600,
-        border: '1px solid var(--ink-200)',
-        background: 'var(--ink-50)',
-        color: 'var(--ink-700)',
-        letterSpacing: '0.01em',
-        whiteSpace: 'nowrap',
-      }}
-    >
-      {formatEventType(eventType)}
-    </span>
-  )
-}
-
-const SEVERITY_LEVELS: SeverityLevel[] = [1, 2, 3, 4, 5]
-
-/**
- * Leyenda de la escala de severidad, a la vista.
- *
- * Hasta ahora la escala 1-5 solo se explicaba en el `title` de cada
- * distintivo: había que saber que ahí había algo y dejar el cursor quieto
- * encima. Quien llega nueva a esta pantalla ve números de colores y no tiene
- * forma de saber si 4 es mucho o poco — y es la columna con la que decide a
- * quién atiende primero.
- *
- * Va plegada y en la misma línea que el selector de vista para no empujar la
- * cola hacia abajo: la fila de distintivos se ve siempre y las definiciones
- * operativas se despliegan cuando hacen falta.
- */
-function SeverityLegend() {
-  return (
-    <details
-      style={{
-        fontFamily: 'var(--font-sans)',
-        border: '1px solid var(--ink-200)',
-        borderRadius: 10,
-        background: '#fff',
-        padding: '6px 12px',
-      }}
-    >
-      <summary
-        style={{
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          flexWrap: 'wrap',
-          fontSize: 12,
-          color: 'var(--ink-600)',
-          listStyle: 'none',
-        }}
-      >
-        <span style={{ fontWeight: 600, color: 'var(--ink-700)' }}>Escala de severidad</span>
-        {SEVERITY_LEVELS.map((n) => (
-          <span key={n} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <SeverityBadge severity={n} />
-            <span style={{ fontSize: 11.5 }}>{SEVERITY_LABELS[n]}</span>
-          </span>
-        ))}
-        <span style={{ fontSize: 11.5, color: 'var(--ink-500)', textDecoration: 'underline' }}>
-          Qué significa cada nivel
-        </span>
-      </summary>
-      <ul
-        style={{
-          listStyle: 'none',
-          margin: '10px 0 4px',
-          padding: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 6,
-        }}
-      >
-        {SEVERITY_LEVELS.map((n) => (
-          <li key={n} style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: 12 }}>
-            <span style={{ flexShrink: 0 }}>
-              <SeverityBadge severity={n} />
-            </span>
-            <span style={{ color: 'var(--ink-700)' }}>
-              <strong style={{ color: 'var(--ink-900)' }}>{SEVERITY_LABELS[n]}.</strong>{' '}
-              {SEVERITY_DESCRIPTIONS[n]}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p style={{ margin: '0 0 4px', fontSize: 11.5, color: 'var(--ink-500)', lineHeight: 1.5 }}>
-        El nivel lo calcula el sistema a partir de las palabras que encuentra en la conversación. No
-        es un diagnóstico: es una señal para decidir a quién mirar primero. Los eventos que no
-        analizan contenido —como mostrar las líneas de ayuda— no tienen nivel y aparecen con un
-        guion.
-      </p>
-    </details>
-  )
+  return <Chip tono="neutro">{formatEventType(eventType)}</Chip>
 }
 
 /**
@@ -1072,7 +871,6 @@ function SessionGroupCard({
   // The reviewer expands only the sessions they want to act on.
   const [expanded, setExpanded] = useState(false)
 
-  const statusStyle = STATUS_CHIP_STYLES[group.overallStatus]
   const statusLabel = STATUS_LABELS[group.overallStatus]
   const isCritical = group.maxSeverity >= 5
 
@@ -1140,7 +938,7 @@ function SessionGroupCard({
             justifyContent: 'center',
           }}
         >
-          <SeverityBadge severity={group.maxSeverity > 0 ? group.maxSeverity : null} />
+          <DistintivoDeSeveridad severidad={group.maxSeverity > 0 ? group.maxSeverity : null} />
         </span>
 
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -1196,20 +994,7 @@ function SessionGroupCard({
           </div>
         </div>
 
-        <span
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            padding: '3px 10px',
-            borderRadius: 999,
-            fontSize: 11,
-            fontWeight: 600,
-            border: '1px solid',
-            ...statusStyle,
-          }}
-        >
-          {statusLabel}
-        </span>
+        <Chip tono={TONO_POR_ESTADO[group.overallStatus] ?? 'neutro'}>{statusLabel}</Chip>
       </button>
 
       {expanded && (
@@ -1278,7 +1063,7 @@ function SessionGroupCard({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <EventTypeChip eventType={ev.event_type} />
-                    <SeverityBadge severity={ev.severity} />
+                    <DistintivoDeSeveridad severidad={ev.severity} />
                     <span
                       style={{
                         fontSize: 10.5,
@@ -1286,7 +1071,7 @@ function SessionGroupCard({
                         padding: '2px 6px',
                         borderRadius: 4,
                         border: '1px solid',
-                        ...STATUS_CHIP_STYLES[ev.status as EventStatus],
+                        ...ESTILO_DE_ESTADO[ev.status as EventStatus],
                       }}
                     >
                       {STATUS_LABELS[ev.status] ?? ev.status}
@@ -1394,10 +1179,6 @@ export default function SafetyEvents() {
   // cambiar a "Lista de eventos" para auditoría forensic detallada.
   const [viewMode, setViewMode] = useState<ViewMode>('sessions')
 
-  const [data, setData] = useState<SafetyEventsListResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-
   // La ficha del estudiante vive al nivel de la página, no dentro de la
   // fila o la tarjeta desde la que se abre: el contenedor de `DataTable`
   // recorta con `overflow: hidden` y allí dentro el panel quedaría cortado
@@ -1409,42 +1190,42 @@ export default function SafetyEvents() {
   // In event view we honour the user's pageSize selection.
   const effectivePageSize = viewMode === 'sessions' ? 100 : pageSize
 
-  const buildParams = useCallback(() => {
-    const params: Record<string, string | number> = {
-      page,
-      page_size: effectivePageSize,
-    }
-    if (filters.event_type.trim()) params.event_type = filters.event_type.trim()
-    if (filters.severity !== 'todos') params.severity = filters.severity
-    if (filters.status !== 'todos') params.status = filters.status
-    if (filters.from) params.from = filters.from
-    if (filters.to) params.to = filters.to
+  const {
+    event_type: filtroTipo,
+    severity: filtroSeveridad,
+    status: filtroEstado,
+    from: desde,
+    to: hasta,
+  } = filters
+
+  // Dependencias campo a campo y no el objeto `filters` entero: con el objeto,
+  // cualquier cambio le da identidad nueva y vuelve a disparar la consulta.
+  //
+  // `effectivePageSize` entra aquí y no en el hook porque esta pantalla pide
+  // 100 en la vista por sesión —agrupar la cronología de una sesión partida
+  // entre dos páginas daría un resumen falso— y respeta la elección de la
+  // persona en la otra vista.
+  const construirParametros = useCallback(() => {
+    const params: Record<string, string | number> = { page, page_size: effectivePageSize }
+    if (filtroTipo.trim()) params.event_type = filtroTipo.trim()
+    if (filtroSeveridad !== 'todos') params.severity = filtroSeveridad
+    if (filtroEstado !== 'todos') params.status = filtroEstado
+    if (desde) params.from = desde
+    if (hasta) params.to = hasta
     return params
-  }, [filters, page, effectivePageSize])
+  }, [filtroTipo, filtroSeveridad, filtroEstado, desde, hasta, page, effectivePageSize])
 
-  const fetchEvents = useCallback(async () => {
-    setLoading(true)
-    setErrorMsg(null)
-    try {
-      const res = await apiClient.get<SafetyEventsListResponse>('/admin/safety-events', {
-        params: buildParams(),
-      })
-      setData(res.data)
-    } catch (err: unknown) {
-      // Este mensaje se pinta como texto dentro de un `<span>`: si llegara el
-      // array de un 422 sin pasar por `formatApiError`, React no lo
-      // renderizaría, lanzaría, y al no haber ErrorBoundary la pantalla
-      // entera se quedaría en blanco.
-      setErrorMsg(formatApiError(err, 'No se pudo cargar la lista de eventos de seguridad.'))
-      setData(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [buildParams])
-
-  useEffect(() => {
-    fetchEvents()
-  }, [fetchEvents])
+  const {
+    datos: data,
+    cargando: loading,
+    error: errorMsg,
+    recargar: fetchEvents,
+    fusionar: fusionarEventos,
+  } = useListadoAdmin<SafetyEventsListResponse>({
+    ruta: '/admin/safety-events',
+    construirParametros,
+    mensajeDeError: 'No se pudo cargar la lista de eventos de seguridad.',
+  })
 
   const handleResetFilters = useCallback(() => {
     setFilters(DEFAULT_FILTERS)
@@ -1457,15 +1238,15 @@ export default function SafetyEvents() {
   }
 
   function handleRowUpdated(updated: SafetyEventAdminItem | null) {
+    // Las dos cosas. La recarga trae el resto de la cola; la fusión pinta AHORA
+    // el evento que el servidor acaba de confirmar, que es justo la fila que
+    // quien revisa acaba de marcar.
     fetchEvents()
     if (updated) {
-      setData((prev) => {
-        if (!prev) return prev
-        return {
-          ...prev,
-          items: prev.items.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)),
-        }
-      })
+      fusionarEventos((anterior) => ({
+        ...anterior,
+        items: anterior.items.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)),
+      }))
     }
   }
 
@@ -1498,7 +1279,7 @@ export default function SafetyEvents() {
         header: 'Severidad',
         sortable: true,
         sortValue: (row) => row.severity ?? -1,
-        accessor: (row) => <SeverityBadge severity={row.severity} />,
+        accessor: (row) => <DistintivoDeSeveridad severidad={row.severity} />,
         className: 'w-[110px]',
       },
       {
@@ -1523,7 +1304,11 @@ export default function SafetyEvents() {
         header: 'Estado',
         sortable: true,
         sortValue: (row) => row.status,
-        accessor: (row) => <StatusChip status={row.status} />,
+        accessor: (row) => (
+          <Chip tono={TONO_POR_ESTADO[row.status] ?? 'neutro'}>
+            {STATUS_LABELS[row.status] ?? row.status}
+          </Chip>
+        ),
         className: 'w-[130px]',
       },
     ],
@@ -1715,74 +1500,20 @@ export default function SafetyEvents() {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <label
-            htmlFor="filter-from"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Desde
-          </label>
-          <input
-            id="filter-from"
-            type="date"
-            value={filters.from}
-            onChange={(e) => updateFilter('from', e.target.value)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <label
-            htmlFor="filter-to"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Hasta
-          </label>
-          <input
-            id="filter-to"
-            type="date"
-            value={filters.to}
-            onChange={(e) => updateFilter('to', e.target.value)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
+        <RangoDeFechas
+          desde={filters.from}
+          hasta={filters.to}
+          onCambiar={(extremo, valor) => updateFilter(extremo === 'desde' ? 'from' : 'to', valor)}
+        />
       </FilterBar>
 
       {/* Error */}
       {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            marginBottom: 16,
-            border: '1px solid var(--danger-200)',
-            background: 'var(--danger-50)',
-            borderRadius: 'var(--r-lg)',
-            padding: '12px 16px',
-            fontSize: 13,
-            color: 'var(--danger-700)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={fetchEvents}
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--danger-700)',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              textDecoration: 'underline',
-            }}
-          >
-            Reintentar
-          </button>
-        </div>
+        <BannerDeError
+          mensaje={errorMsg}
+          onReintentar={fetchEvents}
+          queSeReintenta="la cola de eventos de riesgo"
+        />
       )}
 
       {/* View-mode toggle + leyenda de severidad, en la misma fila: la
@@ -1840,7 +1571,7 @@ export default function SafetyEvents() {
           })}
         </div>
 
-        <SeverityLegend />
+        <LeyendaDeSeveridad />
       </div>
 
       {viewMode === 'sessions' ? (
@@ -1969,6 +1700,11 @@ export default function SafetyEvents() {
             columns={columns}
             rows={data?.items ?? []}
             loading={loading}
+            // Tras un fallo la tabla calla. Aquí es lo más delicado del panel:
+            // «no hay eventos» bajo un banner rojo se lee como que no hay
+            // nadie en riesgo, y quien revisa la cola cierra la pestaña.
+            error={!!errorMsg}
+            titulo="Eventos de riesgo detectados en las conversaciones"
             rowKey={(row) => row.id}
             renderExpanded={(row) => (
               <ExpandedDetail

@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import apiClient from '../../api/client'
+import { useCallback, useMemo, useState } from 'react'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
+import BannerDeError from '../../components/admin/BannerDeError'
+import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import { ROLE_LABEL } from '../../constants/roles'
-import { formatApiError } from '../../utils/apiError'
+import { useListadoAdmin, useValorRetrasado } from '../../hooks/useListadoAdmin'
+import { fechaYHoraConSegundos } from '../../utils/formatoDeFechas'
 import { useToastStore } from '../../stores/toastStore'
 
 // ============================================================================
@@ -316,23 +318,10 @@ const ROLE_CHIP_STYLES: Record<string, React.CSSProperties> = {
 // Helpers
 // ============================================================================
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+// Con segundos, y es la única pantalla que los lleva: aquí hay seis inicios
+// de sesión dentro del mismo minuto y sin ellos no se pueden ordenar de un
+// vistazo. Vive en `utils/formatoDeFechas` junto a las otras tres variantes.
+const formatDateTime = fechaYHoraConSegundos
 
 function truncateDetails(row: AuditLogItem): string {
   const parts: string[] = []
@@ -494,62 +483,38 @@ export default function AuditLogs() {
   // veinte consultas a la bitácora, cada una descartada por la siguiente.
   // El resto de filtros son desplegables y fechas, donde cada cambio es una
   // intención completa: esos no se retrasan.
-  const [actorDebounced, setActorDebounced] = useState(DEFAULT_FILTERS.actor)
-  useEffect(() => {
-    const t = window.setTimeout(() => setActorDebounced(filters.actor), 350)
-    return () => window.clearTimeout(t)
-  }, [filters.actor])
-
-  const [data, setData] = useState<AuditLogsResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  //
+  // El retraso vivía aquí escrito a mano y era el único del panel; ahora es
+  // `useValorRetrasado`, y las otras tres pantallas que lo necesitaban ya lo
+  // tienen.
+  const actorDebounced = useValorRetrasado(filters.actor)
 
   const { actor_role: actorRole, action, from, to } = filters
 
-  const buildParams = useCallback(
-    (extra?: Record<string, string | number>) => {
-      const params: Record<string, string | number> = {
-        page,
-        page_size: pageSize,
-        ...(extra ?? {}),
-      }
-      if (actorDebounced.trim()) params.actor_id = actorDebounced.trim()
-      if (actorRole !== 'todos') params.actor_role = actorRole
-      if (action !== 'todos') params.action = action
-      if (from) params.from = from
-      if (to) params.to = to
-      return params
-    },
-    // Dependencias campo a campo, NO el objeto `filters` entero. Con el
-    // objeto, cada pulsación en «Actor» le cambia la identidad y volvía a
-    // disparar la petición pese al retraso: se retrasaba el VALOR, no el
-    // disparo. Medido: 9 teclas producían 10 consultas.
-    [actorDebounced, actorRole, action, from, to, page, pageSize],
-  )
+  // Dependencias campo a campo, NO el objeto `filters` entero. Con el objeto,
+  // cada pulsación en «Actor» le cambia la identidad y volvía a disparar la
+  // petición pese al retraso: se retrasaba el VALOR, no el disparo. Medido:
+  // 9 teclas producían 10 consultas.
+  const construirParametros = useCallback(() => {
+    const params: Record<string, string | number> = { page, page_size: pageSize }
+    if (actorDebounced.trim()) params.actor_id = actorDebounced.trim()
+    if (actorRole !== 'todos') params.actor_role = actorRole
+    if (action !== 'todos') params.action = action
+    if (from) params.from = from
+    if (to) params.to = to
+    return params
+  }, [actorDebounced, actorRole, action, from, to, page, pageSize])
 
-  const fetchLogs = useCallback(async () => {
-    setLoading(true)
-    setErrorMsg(null)
-    try {
-      const res = await apiClient.get<AuditLogsResponse>('/admin/logs', {
-        params: buildParams(),
-      })
-      setData(res.data)
-    } catch (err: unknown) {
-      // `formatApiError` y no `data.detail` a secas: un 422 de FastAPI trae
-      // `detail` como array de objetos, y meterlo en un nodo de texto de
-      // React tumbaba la aplicación entera a blanco. Fue exactamente lo que
-      // pasaba aquí con una sola tecla en el campo «Actor».
-      setErrorMsg(formatApiError(err, 'No se pudo cargar el registro de auditoría.'))
-      setData(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [buildParams])
-
-  useEffect(() => {
-    fetchLogs()
-  }, [fetchLogs])
+  const {
+    datos: data,
+    cargando: loading,
+    error: errorMsg,
+    recargar: fetchLogs,
+  } = useListadoAdmin<AuditLogsResponse>({
+    ruta: '/admin/logs',
+    construirParametros,
+    mensajeDeError: 'No se pudo cargar el registro de auditoría.',
+  })
 
   const handleResetFilters = useCallback(() => {
     setFilters(DEFAULT_FILTERS)
@@ -817,74 +782,19 @@ export default function AuditLogs() {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <label
-            htmlFor="filter-from"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Desde
-          </label>
-          <input
-            id="filter-from"
-            type="date"
-            value={filters.from}
-            onChange={(e) => updateFilter('from', e.target.value)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <label
-            htmlFor="filter-to"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Hasta
-          </label>
-          <input
-            id="filter-to"
-            type="date"
-            value={filters.to}
-            onChange={(e) => updateFilter('to', e.target.value)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
+        <RangoDeFechas
+          desde={filters.from}
+          hasta={filters.to}
+          onCambiar={(extremo, valor) => updateFilter(extremo === 'desde' ? 'from' : 'to', valor)}
+        />
       </FilterBar>
 
-      {/* Error */}
       {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            marginBottom: 16,
-            border: '1px solid var(--danger-200)',
-            background: 'var(--danger-50)',
-            borderRadius: 'var(--r-lg)',
-            padding: '12px 16px',
-            fontSize: 13,
-            color: 'var(--danger-700)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={fetchLogs}
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--danger-700)',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              textDecoration: 'underline',
-            }}
-          >
-            Reintentar
-          </button>
-        </div>
+        <BannerDeError
+          mensaje={errorMsg}
+          onReintentar={fetchLogs}
+          queSeReintenta="el registro de auditoría"
+        />
       )}
 
       {/* Table */}
@@ -892,6 +802,12 @@ export default function AuditLogs() {
         columns={columns}
         rows={data?.items ?? []}
         loading={loading}
+        // Tras un fallo la tabla calla. En una bitácora esto importa más que
+        // en ningún otro sitio: «No hay registros de auditoría todavía» bajo
+        // un banner rojo se lee como que nadie ha hecho nada, cuando lo
+        // cierto es que no se pudo consultar.
+        error={!!errorMsg}
+        titulo="Registro de auditoría: quién hizo qué y cuándo"
         rowKey={(row) => row.id}
         renderExpanded={(row) => <ExpandedDetail row={row} />}
         emptyMessage={
