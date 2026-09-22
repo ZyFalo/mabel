@@ -1241,7 +1241,11 @@ export default function SafetyEvents() {
     // Las dos cosas. La recarga trae el resto de la cola; la fusión pinta AHORA
     // el evento que el servidor acaba de confirmar, que es justo la fila que
     // quien revisa acaba de marcar.
-    fetchEvents()
+    //
+    // `silencioso` es lo que hace que la fusión se vea: sin él, la recarga
+    // enciende el indicador de carga en el mismo lote de React y la fila
+    // recién revisada desaparece detrás de un «Cargando…».
+    fetchEvents({ silencioso: true })
     if (updated) {
       fusionarEventos((anterior) => ({
         ...anterior,
@@ -1576,6 +1580,27 @@ export default function SafetyEvents() {
 
       {viewMode === 'sessions' ? (
         <>
+          {/* Tres estados, y el del medio es el que más importa de todo el panel.
+
+              Con un error NO se dice nada sobre la cola. Esta vista es la de
+              por defecto y no usa `DataTable`, así que la prop `error` que
+              protege a las otras tablas no llega hasta aquí: el arreglo se
+              hizo en el componente de tabla y esta rama se quedó fuera. Sin
+              la guarda, `datos` es `null` tras un fallo, `sessionGroups`
+              queda vacío, y debajo del banner rojo se leía «Ninguna señal de
+              riesgo por ahora — Mabel no ha detectado nada preocupante en las
+              conversaciones».
+
+              Quien revisa esta cola es personal de bienestar. Durante una
+              caída del servidor leería que ningún estudiante está en riesgo,
+              y cerraría la pestaña. El banner de arriba ya explica qué pasó y
+              ofrece reintentar; lo que no puede hacer esta pantalla es
+              afirmar algo que no sabe.
+
+              El comentario vive aquí y no dentro del ternario a propósito: en
+              la posición de `? `, prettier lo reordena —en `DataTable` llegó a
+              dejar un texto ininteligible, y aquí empujó el `?` al otro lado
+              del bloque. */}
           {loading && (data?.items ?? []).length === 0 ? (
             <div
               style={{
@@ -1587,7 +1612,7 @@ export default function SafetyEvents() {
             >
               Cargando…
             </div>
-          ) : sessionGroups.length === 0 ? (
+          ) : errorMsg ? null : sessionGroups.length === 0 ? (
             /* Un «no hay datos» seco deja a quien mira sin saber si el módulo
                está roto, si aún no ha pasado nada o si son sus propios filtros
                los que esconden la cola. Aquí se dice cuál de las tres. */

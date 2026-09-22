@@ -637,10 +637,18 @@ export default function Reports() {
     }
   }, [])
 
-  useEffect(() => {
-    fetchReports()
-  }, [fetchReports])
-
+  // OJO: aquí NO va un `useEffect(() => fetchReports())`. `useListadoAdmin`
+  // ya dispara esa consulta por dentro, y tenerlo también aquí hacía que cada
+  // montaje y cada cambio de filtro pidieran el listado DOS veces: dos
+  // respuestas compitiendo por el mismo `setDatos`, el «Cargando…»
+  // parpadeando dos veces y el doble de trabajo en la base.
+  //
+  // Se quedó al migrar esta página; las otras tres ni siquiera importan ya
+  // `useEffect`. Lo encontró el review del 2026-09-21 —y eslint lo señalaba
+  // desde antes, con `react-hooks/set-state-in-effect`—.
+  //
+  // Los indicadores de la cabecera sí necesitan el suyo: son dos consultas
+  // aparte que no pasan por el hook.
   useEffect(() => {
     fetchIndicators()
   }, [fetchIndicators])
@@ -659,7 +667,12 @@ export default function Reports() {
     // Las dos cosas, y en este orden. La recarga trae los totales y el resto
     // de la página; la fusión pinta AHORA la fila que el servidor acaba de
     // confirmar, que es justo donde está mirando quien pulsó.
-    fetchReports()
+    //
+    // `silencioso` es lo que hace que la fusión se vea: sin él, la recarga
+    // enciende el indicador de carga en el mismo lote de React y la tabla
+    // sustituye todas las filas por «Cargando…», incluida la que se acaba de
+    // fusionar y el panel desplegado con su formulario.
+    fetchReports({ silencioso: true })
     fetchIndicators()
     if (updated) {
       fusionarReportes((anterior) => ({
