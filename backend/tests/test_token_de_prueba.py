@@ -1,0 +1,58 @@
+"""El script de tokens para los e2e del panel solo trabaja en local.
+
+`scripts/token_de_prueba.py` firma tokens de ADMINISTRADOR sin contraseña.
+Es aceptable porque se niega a trabajar fuera de un entorno local: una base
+que no está en esta máquina, o un entorno que sirve un dominio público. Esas
+dos guardas son lo que hay que vigilar aquí. No son una frontera de
+seguridad —quien tiene el `JWT_SECRET` ya puede firmar lo que quiera—, sino
+una red contra descuidos.
+"""
+
+import pytest
+
+from scripts.token_de_prueba import exigir_base_local, exigir_entorno_sin_dominio_publico, main
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql+asyncpg://mabel:clave@localhost:5432/mabel_ia",
+        "postgresql+asyncpg://mabel:clave@127.0.0.1/mabel_ia",
+        "postgresql://mabel@[::1]:5432/mabel_ia",
+    ],
+)
+def test_acepta_una_base_local(url):
+    exigir_base_local(url)  # no lanza
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql+asyncpg://postgres:x@containers-us-west-1.railway.app:6543/railway",
+        "postgresql://mabel:x@db.soymabel.com/mabel",
+        # Un host que EMPIEZA por «localhost» no es localhost.
+        "postgresql://mabel:x@localhost.atacante.com/mabel",
+    ],
+)
+def test_se_niega_fuera_de_la_maquina(url):
+    with pytest.raises(SystemExit, match="solo trabaja contra una base local"):
+        exigir_base_local(url)
+
+
+@pytest.mark.parametrize("argv", [[], ["student"], ["admin", "sobra"]])
+def test_solo_acepta_roles_de_personal(argv):
+    # Un token de estudiante no se fabrica aquí: esas pruebas entran por el
+    # inicio de sesión normal.
+    with pytest.raises(SystemExit, match="Uso:"):
+        main(argv)
+
+
+def test_un_entorno_sin_dominio_publico_pasa():
+    exigir_entorno_sin_dominio_publico("")  # no lanza
+
+
+def test_se_niega_si_el_entorno_sirve_un_dominio_publico():
+    # El túnel: una base de producción que escucha en localhost pasa la
+    # comprobación del host. Lo que la delata es la configuración del entorno.
+    with pytest.raises(SystemExit, match="dominio público"):
+        exigir_entorno_sin_dominio_publico("soymabel.com")
