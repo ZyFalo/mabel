@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import apiClient from '../../api/client'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
+import { tamanoDelEfecto, type TamanoDelEfecto } from '../../utils/tamanoDelEfecto'
 import MetricCard from '../../components/admin/MetricCard'
 import PanelVacio from '../../components/admin/PanelVacio'
 import BarChartWrapper from '../../components/admin/charts/BarChartWrapper'
@@ -1392,15 +1393,22 @@ function testLabel(t: StudyComparison['test_used']): string {
   return '—'
 }
 
+// El nombre del tamaño lo decide `tamanoDelEfecto` (convención de Cohen, con
+// sus pruebas); aquí solo vive su aspecto. Hasta el 2026-09-22 esta función
+// etiquetaba un escalón por encima: «mediano» desde 0,2 y «grande» desde 0,5.
+const ESTILO_DEL_EFECTO: Record<TamanoDelEfecto, string> = {
+  insignificante: 'bg-gray-100 text-text-primary/60 border-gray-300',
+  pequeño: 'bg-gray-100 text-text-primary/60 border-gray-300',
+  mediano: 'bg-warning/10 text-warn-700 border-warning/30',
+  grande: 'bg-success/10 text-success-700 border-success/30',
+}
+
 function cohensInterpretation(d: number): {
   label: string
   cls: string
 } {
-  const abs = Math.abs(d)
-  if (abs < 0.2)
-    return { label: 'pequeño', cls: 'bg-gray-100 text-text-primary/60 border-gray-300' }
-  if (abs < 0.5) return { label: 'mediano', cls: 'bg-warning/10 text-warn-700 border-warning/30' }
-  return { label: 'grande', cls: 'bg-success/10 text-success-700 border-success/30' }
+  const tamano = tamanoDelEfecto(d)
+  return { label: tamano, cls: ESTILO_DEL_EFECTO[tamano] }
 }
 
 function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
@@ -1523,7 +1531,7 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
       <div className="mt-4 pt-3 border-t border-gray-100">
         <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500 mb-1.5 inline-flex items-center gap-1">
           Tamaño del cambio
-          <InfoHint text="Cuánto cambió el bienestar, en una medida comparable entre aspectos distintos (la d de Cohen). Por debajo de 0,2 el cambio es pequeño; a partir de 0,5, grande. El estudio se fijó como objetivo 0,3." />
+          <InfoHint text="Cuánto cambió el bienestar, en una medida comparable entre aspectos distintos (la d de Cohen). Con la convención de Cohen: por debajo de 0,2 el cambio es insignificante; desde 0,2, pequeño; desde 0,5, mediano, y desde 0,8, grande. El estudio se fijó como objetivo 0,3, un efecto pequeño." />
         </p>
         {cohensView}
       </div>
