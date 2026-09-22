@@ -31,7 +31,7 @@
  *    registrada» cuando lo cierto es que no se pudo preguntar. Quien consuma
  *    esto debe mirar `error` ANTES que `datos`.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import apiClient from '../api/client'
 import { formatApiError } from '../utils/apiError'
 
@@ -41,8 +41,16 @@ export interface ListadoAdmin<T> {
   cargando: boolean
   /** Mensaje ya legible. Si no es `null`, NO mires `datos`: no se pudo preguntar. */
   error: string | null
-  /** Vuelve a pedir con los mismos parámetros. Para después de una acción. */
-  recargar: () => Promise<void>
+  /**
+   * Vuelve a pedir con los mismos parámetros. Para después de una acción.
+   *
+   * `silencioso` pide sin encender el indicador de carga. Es lo que hace
+   * falta junto a `fusionar`: sin ello, la recarga pone `cargando` en cierto
+   * en el mismo lote de React, la tabla sustituye TODAS las filas por
+   * «Cargando…» y la fusión optimista nunca llega a verse —que era justo lo
+   * que venía a resolver—.
+   */
+  recargar: (opciones?: { silencioso?: boolean }) => Promise<void>
   /**
    * Cambia lo que hay en pantalla sin esperar al servidor.
    *
@@ -83,25 +91,57 @@ export function useListadoAdmin<T>({
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const recargar = useCallback(async () => {
-    if (!activo) return
-    setCargando(true)
-    setError(null)
-    try {
-      const res = await apiClient.get<T>(ruta, { params: construirParametros() })
-      setDatos(res.data)
-    } catch (err: unknown) {
-      // `formatApiError` y no el `detail` en crudo. Las cuatro páginas
-      // documentan el mismo incidente: el `detail` de un 422 de FastAPI es un
-      // array de objetos, y meterlo en un nodo de texto hace que React lance;
-      // como no hay ErrorBoundary, lo que se cae no es el aviso, es la
-      // aplicación entera, barra lateral incluida.
-      setError(formatApiError(err, mensajeDeError))
-      setDatos(null)
-    } finally {
-      setCargando(false)
+  // Qué petición es la buena.
+  //
+  // Sin esto, dos consultas en vuelo se pisan según el orden en que
+  // respondan: escribir en el buscador y cambiar un desplegable acto seguido
+  // deja dos peticiones vivas, y si la PRIMERA llega la última, su respuesta
+  // sobrescribe a la fresca — la tabla enseña filas que no corresponden a los
+  // filtros que se ven, sin ningún error. Peor aún cuando la que llega tarde
+  // es un fallo: borraría una lista que se había cargado bien.
+  //
+  // El patrón ya estaba en el panel (`Metrics.tsx`, con su `let cancelled`);
+  // este hook es el único sitio donde ponerlo arregla las cuatro páginas.
+  const generacionRef = useRef(0)
+  const montadoRef = useRef(true)
+  useEffect(() => {
+    montadoRef.current = true
+    return () => {
+      montadoRef.current = false
     }
-  }, [ruta, construirParametros, mensajeDeError, activo])
+  }, [])
+
+  const recargar = useCallback(
+    async (opciones?: { silencioso?: boolean }) => {
+      if (!activo) return
+      // `recargar` se pasa tal cual a `onReintentar`, así que puede llegar un
+      // evento de click como primer argumento. Se comprueba el valor exacto.
+      const silencioso = opciones?.silencioso === true
+      const miGeneracion = ++generacionRef.current
+
+      if (!silencioso) setCargando(true)
+      setError(null)
+      try {
+        const res = await apiClient.get<T>(ruta, { params: construirParametros() })
+        if (miGeneracion !== generacionRef.current || !montadoRef.current) return
+        setDatos(res.data)
+      } catch (err: unknown) {
+        if (miGeneracion !== generacionRef.current || !montadoRef.current) return
+        // `formatApiError` y no el `detail` en crudo. Las cuatro páginas
+        // documentan el mismo incidente: el `detail` de un 422 de FastAPI es
+        // un array de objetos, y meterlo en un nodo de texto hace que React
+        // lance; como no hay ErrorBoundary, lo que se cae no es el aviso, es
+        // la aplicación entera, barra lateral incluida.
+        setError(formatApiError(err, mensajeDeError))
+        setDatos(null)
+      } finally {
+        if (!silencioso && miGeneracion === generacionRef.current && montadoRef.current) {
+          setCargando(false)
+        }
+      }
+    },
+    [ruta, construirParametros, mensajeDeError, activo],
+  )
 
   useEffect(() => {
     recargar()

@@ -12,8 +12,12 @@
  * rompió. Quien mira está comprobando qué acaba de pasarle a un grupo de
  * estudiantes reales y merece una frase bien escrita.
  *
- * Se acepta la firma de `Users` —dos cadenas— porque es la que usan los
- * catorce sitios del panel; la variante con objeto se adapta en su llamada.
+ * Se acepta la firma de `Users` —dos cadenas— porque es la de sus nueve
+ * llamadas, que son la mayoría; `StudyImports` conserva una envoltura porque
+ * las suyas pasan `spec.unit`, un `{one, many}` que viene de la
+ * especificación de cada formato.
+ *
+ * Lo usan hoy tres ficheros: Users, StudyImports y Dashboard.
  */
 export function plural(cantidad: number, singular: string, pluralForma: string): string {
   return `${cantidad} ${cantidad === 1 ? singular : pluralForma}`

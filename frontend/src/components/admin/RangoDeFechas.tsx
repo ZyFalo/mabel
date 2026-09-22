@@ -1,9 +1,15 @@
 /**
  * El par «desde / hasta» de los filtros, una sola vez.
  *
- * Estaba escrito CINCO veces —Users:930, Reports:994, SafetyEvents:1727,
- * AuditLogs:829, Metrics:1736—, diez `<input type="date">` con exactamente
- * las mismas clases. Solo cambiaban los `id`, las etiquetas y el ancho.
+ * Estaba escrito cinco veces —Users, Reports, SafetyEvents, AuditLogs y
+ * Metrics—, diez `<input type="date">` con exactamente las mismas clases.
+ * Solo cambiaban los `id`, las etiquetas y el ancho.
+ *
+ * ADOPTADO HOY en los cuatro listados. `Metrics.tsx` SIGUE con el suyo, con
+ * los `id` fijos `metrics-from`/`metrics-to` que esta cabecera cita justo
+ * debajo como el defecto a corregir: su rango no es un filtro de listado sino
+ * un borrador que se aplica con un botón, así que la migración no era
+ * mecánica y quedó fuera.
  *
  * Tres cosas que este componente arregla y las cinco copias tenían mal:
  *

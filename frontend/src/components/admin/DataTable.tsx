@@ -140,21 +140,48 @@ export default function DataTable<T>({
   const medirDesborde = useCallback(() => {
     const el = desplazadorRef.current
     if (!el) return
-    const restante = el.scrollWidth - el.clientWidth - el.scrollLeft
-    setOculto({
-      ocultos: el.scrollWidth - el.clientWidth,
-      // Un píxel de margen: los navegadores redondean `scrollLeft` y sin
-      // holgura el aviso se quedaría puesto al llegar al final.
-      alFinal: restante <= 1,
-    })
+    const ocultos = el.scrollWidth - el.clientWidth
+    // Un píxel de margen: los navegadores redondean `scrollLeft` y sin
+    // holgura el aviso se quedaría puesto al llegar al final.
+    const alFinal = ocultos - el.scrollLeft <= 1
+    // Solo se escribe el estado si cambió de verdad. `onScroll` dispara una
+    // vez por fotograma al arrastrar, y asignar un objeto nuevo cada vez
+    // obliga a React a repintar las cien filas que pide la cola de crisis,
+    // recalculando cada celda y cada distintivo, aunque los dos valores sean
+    // los mismos.
+    setOculto((anterior) =>
+      anterior.ocultos === ocultos && anterior.alFinal === alFinal
+        ? anterior
+        : { ocultos, alFinal },
+    )
   }, [])
 
   useEffect(() => {
     medirDesborde()
-    // Al cambiar el ancho de la ventana cambia lo que cabe, y el aviso
-    // tiene que aparecer o irse con ello.
+
+    // Se observa el CONTENEDOR, no la ventana.
+    //
+    // El ancho de la tabla cambia sin que la ventana se entere, y entonces el
+    // aviso se queda puesto aunque ya quepa todo —o al revés, escondido
+    // mientras unas columnas acaban de salirse—, que es exactamente el fallo
+    // que este aviso existe para evitar. Pasa al desplegar una fila, al
+    // cargar tarde las tipografías, y con el cajón de navegación en móvil.
+    //
+    // (Escribí aquí que lo provocaba plegar la barra lateral, y es falso: la
+    // del panel es de 220 px fijos y no se pliega. La que tiene 268/60 es la
+    // del estudiante, que es otra. Lo dejo dicho porque el motivo equivocado
+    // invita a quitar esto pensando que ya no aplica.)
+    const el = desplazadorRef.current
+    const observador =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => medirDesborde()) : null
+    if (el && observador) observador.observe(el)
+    // La ventana se conserva para los navegadores sin `ResizeObserver`.
     window.addEventListener('resize', medirDesborde)
-    return () => window.removeEventListener('resize', medirDesborde)
+
+    return () => {
+      observador?.disconnect()
+      window.removeEventListener('resize', medirDesborde)
+    }
     // `sortedRows` y `columns` entran a propósito: una página nueva o una
     // columna distinta cambian el ancho de la tabla.
   }, [medirDesborde, sortedRows, columns, loading])
@@ -277,6 +304,23 @@ export default function DataTable<T>({
             </tr>
           </thead>
           <tbody>
+            {/* Tres estados, no dos: cargando, falló y vacío.
+
+                Con un error la tabla CALLA. El mensaje lo da `BannerDeError`
+                arriba, que además ofrece reintentar. Lo que esta tabla no
+                puede hacer es decir «todavía no hay ninguna cuenta
+                registrada» cuando lo único cierto es que no se pudo
+                preguntar.
+
+                La rama de error devuelve `null` y no una fila vacía: un
+                `<tr>` invisible sigue siendo una fila real en el árbol de
+                accesibilidad —un lector anuncia «fila 2, en blanco»— y
+                cuenta en `getAllByRole('row')`. Un `<tbody>` sin hijos es
+                HTML válido y se ve igual.
+
+                El comentario vive aquí y no dentro del ternario a propósito:
+                en la posición de `? `, prettier reordena las líneas `//` de
+                forma inestable y llegó a dejar este texto ininteligible. */}
             {loading ? (
               <tr>
                 <td
@@ -291,15 +335,7 @@ export default function DataTable<T>({
                   Cargando…
                 </td>
               </tr>
-            ) : error ? (
-              // Con un error, la tabla CALLA. El mensaje lo da el banner de
-              // arriba, que además ofrece reintentar. Lo que no puede hacer
-              // es decir «no hay cuentas registradas» cuando lo único cierto
-              // es que el servidor no contestó.
-              <tr>
-                <td colSpan={colCount} style={{ padding: 0, border: 'none' }} />
-              </tr>
-            ) : sortedRows.length === 0 ? (
+            ) : error ? null : sortedRows.length === 0 ? (
               <tr>
                 <td
                   colSpan={colCount}

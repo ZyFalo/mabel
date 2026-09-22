@@ -1,10 +1,17 @@
 /**
  * El aviso de que algo no se pudo cargar, una sola vez.
  *
- * Estaba copiado SEIS veces, byte a byte —Dashboard, Reportes, Usuarios,
- * Eventos de seguridad, Bitácora y Configuración—, y lo único que cambiaba
- * entre las seis era a qué función llamaba «Reintentar». Treinta líneas de
- * estilos en línea, idénticas, repetidas media docena de veces.
+ * Estaba copiado, byte a byte, en seis sitios: Dashboard, Reportes, Usuarios,
+ * Eventos de seguridad, Bitácora y Configuración. Lo único que cambiaba entre
+ * ellos era a qué función llamaba «Reintentar». Treinta líneas de estilos en
+ * línea, idénticas, repetidas media docena de veces.
+ *
+ * ADOPTADO HOY en los cuatro listados —Usuarios, Reportes, Eventos de
+ * seguridad y Bitácora—. SIGUEN con su copia en línea: `Dashboard.tsx:611`,
+ * `Config.tsx:1173` y `:2492`, y `Metrics.tsx:149`. No son un descuido de
+ * esta migración: esas tres páginas no pasaron por ella porque no son
+ * listados, y migrarlas es trabajo pendiente. Se dice aquí para que nadie
+ * lea esta cabecera, dé la duplicación por resuelta y deje de mirar.
  *
  * Dos cosas que este componente hace y las seis copias no hacían:
  *

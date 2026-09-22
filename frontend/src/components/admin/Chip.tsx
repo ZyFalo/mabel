@@ -61,6 +61,11 @@ interface ChipProps {
    * Explicación larga para quien no puede deducirla del color. El color es
    * la mitad del mensaje de una píldora, y esa mitad no llega a un lector de
    * pantalla ni a quien no distingue rojo de verde.
+   *
+   * Al pasarla, la píldora se anuncia como imagen con ese texto por nombre,
+   * y ese nombre SUSTITUYE al contenido visible. Escríbela incluyendo lo que
+   * se lee —«Sin atender: nadie ha revisado este reporte»—, no solo la
+   * explicación suelta.
    */
   descripcion?: string
 }
@@ -70,6 +75,12 @@ export default function Chip({ children, tono = 'neutro', descripcion }: ChipPro
     <span
       className="inline-flex items-center"
       title={descripcion}
+      // Con descripción hace falta un rol: ARIA prohíbe nombrar un elemento
+      // `generic` —que es lo que es un `<span>` pelado— y los lectores de
+      // pantalla descartan ahí el `aria-label`. Sin rol, la descripción no
+      // llegaba a nadie; con `role="img"` sí, y sustituye al texto visible,
+      // que es lo correcto porque la descripción ya lo incluye.
+      role={descripcion ? 'img' : undefined}
       aria-label={descripcion}
       style={{
         padding: '2px 9px',

@@ -88,6 +88,12 @@ export function DistintivoDeSeveridad({ severidad }: { severidad: number | null 
 
   return (
     <span
+      // `role="img"` no es decorativo: ARIA prohíbe nombrar un elemento sin
+      // rol —un `<span>` es `generic`— y la mayoría de lectores de pantalla
+      // descartan ahí el `aria-label`. Sin el rol, quien revisa la cola con
+      // un lector oía «4» a secas, que es justo lo que este distintivo dice
+      // resolver: ver números de colores sin saber si 4 es mucho o poco.
+      role="img"
       aria-label={nombre}
       title={nombre}
       className="inline-flex items-center justify-center"
