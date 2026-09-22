@@ -42,16 +42,28 @@ descargarlas.
 
 Sobre la clave
 --------------
-Se reutiliza `JWT_SECRET` en lugar de pedir una variable nueva. No es pereza:
-una variable más es una variable que puede faltar en producción, y aquí
-faltar en silencio sería lo peor que podría pasar —se volvería al hash
-precalculable sin que nadie lo note—. `JWT_SECRET` ya es obligatoria en el
-servicio web, que es el único que exporta: `app/main.py` aborta el arranque
-si está vacía.
+`EXPORT_PSEUDONYM_KEY` si está puesta; si no, `JWT_SECRET`.
 
-Aun así esto no confía en eso y comprueba la clave EN CADA LLAMADA, no al
-importar: el cron de retención importa `settings` sin necesitar JWT, y hacer
-que el import explote le rompería el arranque por algo que no usa.
+El respaldo existe para que nada se rompa hoy —ningún despliegue tiene aún la
+variable nueva— pero la clave propia es la que hay que configurar, y por una
+razón concreta: `JWT_SECRET` es un secreto de AUTENTICACIÓN con su propio
+ciclo de rotación, y este proyecto tiene una rotación pendiente. El día que se
+rote, TODOS los seudónimos cambian sin error, sin aviso y sin ninguna columna
+que lo indique: el cruce entre el CSV de métricas y el de eventos deja de
+casar en silencio, y nada distingue «este estudiante no tuvo eventos» de
+«estos dos ficheros se exportaron con claves distintas». Lo mismo pasa entre
+producción y pruebas, o en cualquier redespliegue que regenere el secreto.
+
+Y hay una segunda razón: usar una misma clave para firmar sesiones y para
+seudonimizar mezcla dos propósitos criptográficos, así que una debilidad
+encontrada en cualquiera de los dos implicaría al otro.
+
+La clave se comprueba EN CADA LLAMADA y no al importar: el cron de retención
+importa `settings` sin necesitar JWT, y hacer que el import explote le
+rompería el arranque por algo que no usa. Las exportaciones, además, la
+validan ANTES de abrir el flujo de respuesta —ver `exigir_clave()`—, porque
+fallar a mitad de un CSV ya enviado produce un fichero truncado con HTTP 200,
+que es justo el silencio que este módulo quiere evitar.
 """
 
 from __future__ import annotations
@@ -76,6 +88,29 @@ class ClaveDeAnonimizacionAusente(RuntimeError):
     """
 
 
+def _clave() -> str:
+    """La clave del despliegue, con el respaldo documentado arriba."""
+    return settings.EXPORT_PSEUDONYM_KEY or settings.JWT_SECRET
+
+
+def exigir_clave() -> None:
+    """Falla AHORA si no hay clave, antes de empezar a enviar nada.
+
+    Las cuatro exportaciones la llaman antes de construir su
+    `StreamingResponse`. Sin esto, la comprobación saltaría dentro del
+    generador de filas —con las cabeceras ya enviadas y la fila de auditoría
+    ya comprometida—, y el resultado sería un CSV que se corta a media
+    descarga bajo un HTTP 200, con la bitácora registrando una exportación
+    correcta. Un fichero truncado que parece bueno es peor que un error.
+    """
+    if not _clave():
+        raise ClaveDeAnonimizacionAusente(
+            "No hay clave con la que firmar los seudónimos de la exportación. "
+            "Configura EXPORT_PSEUDONYM_KEY (o, en su defecto, JWT_SECRET) "
+            "antes de exportar."
+        )
+
+
 def seudonimo(valor: object) -> str:
     """Identificador estable y NO precalculable para una exportación.
 
@@ -87,13 +122,13 @@ def seudonimo(valor: object) -> str:
     """
     if valor is None:
         return ""
-    clave = settings.JWT_SECRET
+    clave = _clave()
     if not clave:
         raise ClaveDeAnonimizacionAusente(
-            "JWT_SECRET está vacío, así que no se pueden firmar los seudónimos "
-            "de la exportación. Sin clave, el seudónimo sería precalculable por "
-            "cualquiera que tenga la lista de identificadores, que es justo lo "
-            "que este módulo impide. Configura JWT_SECRET antes de exportar."
+            "No hay clave de seudonimización. Sin ella el seudónimo sería "
+            "precalculable por cualquiera que tenga la lista de identificadores, "
+            "que es justo lo que este módulo impide. Configura "
+            "EXPORT_PSEUDONYM_KEY (o JWT_SECRET) antes de exportar."
         )
     return hmac.new(
         clave.encode("utf-8"),

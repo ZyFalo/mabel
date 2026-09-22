@@ -37,7 +37,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import seudonimo
+from app.core.anonimizacion import exigir_clave, seudonimo
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
@@ -59,9 +59,6 @@ def _client_ip(request: Request) -> str | None:
     return request.client.host
 
 
-# Ver `app/core/anonimizacion.py`: era un sha256 sin clave y precalculable.
-# El trato de `None` —cadena vacía— se conserva, y ahora vive allí.
-_sha16 = seudonimo
 
 
 def _mask_email(email: str | None) -> str | None:
@@ -201,6 +198,10 @@ async def export_admin_logs_csv(
     # criterios distintos.
     actor_filter = await _resolve_actor_filter(db, actor_id)
 
+    # La clave, ANTES de escribir la fila de auditoría. Al revés quedaría
+    # registrada una exportación que nunca llegó a producirse.
+    exigir_clave()
+
     await audit_log_action(
         db,
         actor_id=current_user.id,
@@ -270,11 +271,11 @@ async def export_admin_logs_csv(
                 csv.writer(buf).writerow(
                     [
                         str(row.id),
-                        _sha16(row.actor_id),
+                        seudonimo(row.actor_id),
                         row.actor_role,
                         row.action,
                         row.target_type or "",
-                        _sha16(row.target_id),
+                        seudonimo(row.target_id),
                         row.created_at.isoformat(),
                         row.ip_address or "",
                     ]

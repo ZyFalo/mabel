@@ -23,6 +23,7 @@ import pytest
 
 from app.core.anonimizacion import (
     ClaveDeAnonimizacionAusente,
+    exigir_clave,
     seudonimo,
 )
 from app.core.config import settings
@@ -31,7 +32,48 @@ from app.core.config import settings
 @pytest.fixture(autouse=True)
 def _con_clave(monkeypatch):
     """Una clave de despliegue cualquiera, distinta de la de producción."""
-    monkeypatch.setattr(settings, "JWT_SECRET", "clave-de-pruebas-no-real")
+    monkeypatch.setattr(settings, "EXPORT_PSEUDONYM_KEY", "clave-de-pruebas-no-real")
+    monkeypatch.setattr(settings, "JWT_SECRET", "otro-secreto-de-pruebas")
+
+
+class TestLaClaveYSuRespaldo:
+    """`EXPORT_PSEUDONYM_KEY` manda; `JWT_SECRET` es el respaldo."""
+
+    def test_usa_la_clave_propia_cuando_la_hay(self, monkeypatch):
+        valor = uuid.uuid4()
+        con_propia = seudonimo(valor)
+        # Cambiar solo el respaldo no altera nada mientras haya clave propia.
+        monkeypatch.setattr(settings, "JWT_SECRET", "un-secreto-completamente-distinto")
+        assert seudonimo(valor) == con_propia
+
+    def test_cae_al_respaldo_si_no_hay_clave_propia(self, monkeypatch):
+        # Es lo que ocurre hoy en todos los despliegues: nadie tiene aún la
+        # variable nueva, y las exportaciones tienen que seguir funcionando.
+        monkeypatch.setattr(settings, "EXPORT_PSEUDONYM_KEY", "")
+        assert len(seudonimo(uuid.uuid4())) == 16
+
+    def test_sin_ninguna_de_las_dos_falla(self, monkeypatch):
+        monkeypatch.setattr(settings, "EXPORT_PSEUDONYM_KEY", "")
+        monkeypatch.setattr(settings, "JWT_SECRET", "")
+        with pytest.raises(ClaveDeAnonimizacionAusente):
+            seudonimo(uuid.uuid4())
+
+
+class TestSeAvisaAntesDeEmpezarAEnviar:
+    """`exigir_clave` existe para no dejar un CSV truncado bajo un HTTP 200."""
+
+    def test_con_clave_no_protesta(self):
+        exigir_clave()  # no lanza
+
+    def test_sin_clave_lanza_antes_de_abrir_el_flujo(self, monkeypatch):
+        # Las cuatro exportaciones la llaman ANTES de construir su
+        # `StreamingResponse`. Si la comprobación viviera solo dentro del
+        # generador, el cliente recibiría un fichero a medias que parece
+        # correcto, y la bitácora diría que la exportación salió bien.
+        monkeypatch.setattr(settings, "EXPORT_PSEUDONYM_KEY", "")
+        monkeypatch.setattr(settings, "JWT_SECRET", "")
+        with pytest.raises(ClaveDeAnonimizacionAusente):
+            exigir_clave()
 
 
 class TestNoSePuedePrecalcular:
@@ -50,12 +92,14 @@ class TestNoSePuedePrecalcular:
             "precalculables: el CSV vuelve a reidentificar estudiantes"
         )
 
-    def test_sin_la_clave_no_se_puede_reproducir(self):
+    def test_sin_la_clave_no_se_puede_reproducir(self, monkeypatch):
         valor = uuid.uuid4()
         con_una = seudonimo(valor)
         # La misma entrada con OTRA clave da otra cosa: la clave es lo que
-        # separa los dos espacios de seudónimos.
-        settings.JWT_SECRET = "otra-clave-distinta"
+        # separa los dos espacios de seudónimos. Se cambia la que MANDA
+        # (`EXPORT_PSEUDONYM_KEY`); tocar el respaldo no haría nada mientras
+        # la propia esté puesta, y eso lo fija `TestLaClaveYSuRespaldo`.
+        monkeypatch.setattr(settings, "EXPORT_PSEUDONYM_KEY", "otra-clave-distinta")
         assert seudonimo(valor) != con_una
 
 
@@ -89,7 +133,10 @@ class TestCasosLimite:
 
     def test_sin_clave_falla_ruidosamente_en_vez_de_degradar(self, monkeypatch):
         # Degradar en silencio a un hash sin clave devolvería el defecto
-        # entero sin que nadie se entere.
+        # entero sin que nadie se entere. Hay que vaciar LAS DOS: con el
+        # respaldo puesto sigue habiendo clave, que es justo lo que quiere
+        # `TestLaClaveYSuRespaldo`.
+        monkeypatch.setattr(settings, "EXPORT_PSEUDONYM_KEY", "")
         monkeypatch.setattr(settings, "JWT_SECRET", "")
         with pytest.raises(ClaveDeAnonimizacionAusente):
             seudonimo(uuid.uuid4())
@@ -97,5 +144,6 @@ class TestCasosLimite:
     def test_sin_clave_y_sin_valor_no_falla(self, monkeypatch):
         # `None` se resuelve antes de mirar la clave: una fila sin
         # identificador no debe tumbar una exportación entera.
+        monkeypatch.setattr(settings, "EXPORT_PSEUDONYM_KEY", "")
         monkeypatch.setattr(settings, "JWT_SECRET", "")
         assert seudonimo(None) == ""

@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.anonimizacion import exigir_clave
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
@@ -120,6 +121,14 @@ async def export_metrics_csv(
     db: AsyncSession = Depends(get_db),
 ):
     service = AdminMetricsService(db)
+
+    # La clave de seudonimización, ANTES de nada. Si falta, esto lanza y el
+    # cliente recibe un 500 limpio. Comprobarlo dentro del generador —donde
+    # está la llamada real— llegaría tarde: las cabeceras ya irían enviadas y
+    # la fila de auditoría comprometida, así que el resultado sería un CSV
+    # truncado con HTTP 200 y una bitácora diciendo que la exportación salió
+    # bien. Un fichero a medias que parece bueno es peor que un error.
+    exigir_clave()
 
     # Audit log BEFORE streaming (so it persists even if client disconnects mid-stream).
     await audit_log_action(

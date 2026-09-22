@@ -46,10 +46,6 @@ _FORBIDDEN_PAYLOAD_KEYS = frozenset({"content", "message", "text", "raw_message"
 _PAYLOAD_KEYS_RENDERED_APART = frozenset({"admin_notes"})
 
 
-# Ver `app/core/anonimizacion.py`: era un sha256 sin clave, y por tanto
-# precalculable por quien tuviera la lista de identificadores. Aquí importaba
-# especialmente, porque este CSV asocia una persona con un evento de crisis.
-_hash16 = seudonimo
 
 
 def _truncate_id(value: uuid.UUID | None, length: int = 8) -> str | None:
@@ -390,8 +386,8 @@ class AdminSafetyEventsService:
             yield [
                 str(e.id),
                 e.event_type,
-                _hash16(e.session_id) if e.session_id is not None else "",
-                _hash16(e.user_id) if e.user_id is not None else "",
+                seudonimo(e.session_id) if e.session_id is not None else "",
+                seudonimo(e.user_id) if e.user_id is not None else "",
                 "" if sev is None else str(sev),
                 e.status,
                 e.created_at.isoformat() if e.created_at else "",

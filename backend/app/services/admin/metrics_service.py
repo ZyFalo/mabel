@@ -50,12 +50,6 @@ BOGOTA_TZ = ZoneInfo("America/Bogota")
 BOGOTA_TZ_NAME = "America/Bogota"
 
 
-# El seudónimo de las exportaciones vive en `app/core/anonimizacion.py`.
-# Era `sha256(valor)[:16]` sin clave, escrito aquí y en otros tres sitios, y
-# resultaba precalculable: el admin obtiene los UUID reales por
-# `GET /admin/users` y con ellos reconstruía la tabla inversa. Ver el porqué
-# completo en la cabecera de ese módulo.
-_hash16 = seudonimo
 
 
 def _utc_now() -> datetime:
@@ -1187,8 +1181,18 @@ class AdminMetricsService:
             for kw in kws:
                 if not isinstance(kw, str) or not kw.strip():
                     continue
-                key_anon = _hash16(kw.lower().strip())
-                counter[key_anon] = counter.get(key_anon, 0) + 1
+                # SIN seudonimizar, y es deliberado.
+                #
+                # Una palabra clave no es un dato personal: es vocabulario de
+                # configuración que el MISMO rol `require_admin` lee y edita
+                # en Configuración §02. Cifrarla no ocultaba nada —bastaba
+                # hashear la lista conocida para deshacerlo— y en cambio
+                # dejaba este panel inservible: diez cadenas hexadecimales con
+                # sus cuentas, sin forma de saber si la que más salta es
+                # «ansiedad» o «suicidio», que es exactamente lo que hay que
+                # saber para afinar la lista.
+                clave_visible = kw.lower().strip()
+                counter[clave_visible] = counter.get(clave_visible, 0) + 1
                 total_kw += 1
 
         top_sorted = sorted(counter.items(), key=lambda kv: kv[1], reverse=True)[:10]
@@ -1314,8 +1318,8 @@ class AdminMetricsService:
             for sid, uid, started, ended, mc in result.all():
                 yield [
                     _bogota_date_str(started),
-                    _hash16(sid),
-                    _hash16(uid) if uid else "",
+                    seudonimo(sid),
+                    seudonimo(uid) if uid else "",
                     _bogota_iso_str(started),
                     _bogota_iso_str(ended),
                     str(int(mc) if mc is not None else 0),
@@ -1345,8 +1349,8 @@ class AdminMetricsService:
                 payload = payload or {}
                 yield [
                     _bogota_date_str(when),
-                    _hash16(sid),
-                    _hash16(uid) if uid else "",
+                    seudonimo(sid),
+                    seudonimo(uid) if uid else "",
                     str(payload.get("mood", "")),
                     str(payload.get("sleep", "")),
                     str(payload.get("focus", "")),
@@ -1387,8 +1391,8 @@ class AdminMetricsService:
             for mid, sid, when, lat, tp, tc in result.all():
                 yield [
                     _bogota_date_str(when),
-                    _hash16(mid),
-                    _hash16(sid) if sid else "",
+                    seudonimo(mid),
+                    seudonimo(sid) if sid else "",
                     str(lat if lat is not None else ""),
                     str(tp if tp is not None else ""),
                     str(tc if tc is not None else ""),
@@ -1424,9 +1428,9 @@ class AdminMetricsService:
                         sev = int(raw_sev)
                 yield [
                     _bogota_date_str(ev.created_at),
-                    _hash16(ev.id),
-                    _hash16(ev.user_id) if ev.user_id else "",
-                    _hash16(ev.session_id) if ev.session_id else "",
+                    seudonimo(ev.id),
+                    seudonimo(ev.user_id) if ev.user_id else "",
+                    seudonimo(ev.session_id) if ev.session_id else "",
                     ev.event_type,
                     ev.status,
                     str(sev) if sev is not None else "",
@@ -1450,7 +1454,7 @@ class AdminMetricsService:
             surveys_result = await self.db.execute(stmt)
             for s in surveys_result.scalars().all():
                 yield [
-                    _hash16(s.user_id) if s.user_id else "",
+                    seudonimo(s.user_id) if s.user_id else "",
                     s.instrument,
                     s.phase,
                     str(float(s.score)) if s.score is not None else "",

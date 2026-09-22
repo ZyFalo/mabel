@@ -108,8 +108,6 @@ _ALLOWED_TRANSITIONS: dict[str, set[str]] = {
 }
 
 
-# Ver `app/core/anonimizacion.py`: era un sha256 sin clave y precalculable.
-_hash16 = seudonimo
 
 
 def _truncate_id(value: uuid.UUID | None, length: int = 8) -> str:
@@ -280,7 +278,7 @@ class AdminReportsService:
             triaged_at = _derive_triaged_at(r)
             yield [
                 str(r.id),
-                _hash16(r.reporter_id),
+                seudonimo(r.reporter_id),
                 str(r.message_id),
                 r.reason,
                 "" if r.severity is None else str(r.severity),

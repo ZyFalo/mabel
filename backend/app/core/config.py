@@ -15,6 +15,13 @@ class Settings(BaseSettings):
     # Antes era `str` sin default → cron crasheaba al import con
     # ValidationError aunque no usa JWT. Audit 2026-05-24.
     JWT_SECRET: str = ""
+    # Clave con la que se firman los seudónimos de las exportaciones CSV.
+    # Vacía = se usa `JWT_SECRET` como respaldo, que es lo que hay hoy en
+    # todos los despliegues. Conviene darle valor propio: `JWT_SECRET` es un
+    # secreto de autenticación con su propia rotación, y rotarlo cambiaría en
+    # silencio todos los seudónimos ya exportados. Ver
+    # `app/core/anonimizacion.py`.
+    EXPORT_PSEUDONYM_KEY: str = ""
     # --- LLM provider selection (OpenAI-compatible by default) -----------
     # `openai_compat` works for: Gemini OpenAI-compat endpoint, OpenAI,
     # vLLM/Ollama, OpenRouter, or any service exposing /v1/chat/completions.
