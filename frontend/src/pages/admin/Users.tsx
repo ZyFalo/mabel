@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
@@ -236,6 +236,46 @@ export default function Users() {
   const [bulkSubmitting, setBulkSubmitting] = useState(false)
   // Action picker (disable/enable/delete) for the bulk bar.
   const [actionMenuOpen, setActionMenuOpen] = useState(false)
+
+  // Los dos desplegables de la barra de selección («Asignar grupo» y
+  // «Acciones») siguen el patrón «disclosure» de WAI: un botón con
+  // `aria-expanded` que muestra botones normales, que se recorren con Tab.
+  //
+  // Hasta el 2026-09-22 declaraban `role="menu"` y `menuitem`, que le
+  // prometen al lector de pantalla navegación con flechas, y no había
+  // ninguna: quien probaba las flechas no llegaba a nada. Tampoco se cerraban
+  // al pulsar fuera, y podían quedar los dos abiertos, uno encima del otro.
+  // Ahora Escape cierra y devuelve el foco al botón; pulsar fuera, cierra.
+  const idPanelGrupo = useId()
+  const idPanelAcciones = useId()
+  const botonGrupoRef = useRef<HTMLButtonElement>(null)
+  const panelGrupoRef = useRef<HTMLDivElement>(null)
+  const botonAccionesRef = useRef<HTMLButtonElement>(null)
+  const panelAccionesRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!cohortMenuOpen && !actionMenuOpen) return
+    const cerrar = (devolverFoco: boolean) => {
+      const boton = cohortMenuOpen ? botonGrupoRef.current : botonAccionesRef.current
+      setCohortMenuOpen(false)
+      setActionMenuOpen(false)
+      if (devolverFoco) boton?.focus()
+    }
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cerrar(true)
+    }
+    const alPulsar = (e: MouseEvent) => {
+      const dentro = [botonGrupoRef, panelGrupoRef, botonAccionesRef, panelAccionesRef].some((r) =>
+        r.current?.contains(e.target as Node),
+      )
+      if (!dentro) cerrar(false)
+    }
+    window.addEventListener('keydown', alTeclear)
+    window.addEventListener('mousedown', alPulsar)
+    return () => {
+      window.removeEventListener('keydown', alTeclear)
+      window.removeEventListener('mousedown', alPulsar)
+    }
+  }, [cohortMenuOpen, actionMenuOpen])
   // Open BulkActionModal in one of the three lifecycle modes when not null.
   const [bulkActionMode, setBulkActionMode] = useState<'disable' | 'enable' | 'delete' | null>(null)
 
@@ -360,6 +400,8 @@ export default function Users() {
   async function applyBulkCohort(cohort: string | null, cohortLabel: string) {
     if (selectedIds.size === 0 || bulkSubmitting) return
     setBulkSubmitting(true)
+    // El botón pulsado desaparece con el desplegable: el foco, a su botón.
+    botonGrupoRef.current?.focus()
     setCohortMenuOpen(false)
     try {
       const res = await apiClient.patch<{
@@ -465,6 +507,9 @@ export default function Users() {
   }
 
   function promptNewCohortAndApply() {
+    // Antes del `prompt`: al cerrarlo, el navegador devuelve el foco a donde
+    // estaba, y el ítem del desplegable ya no existe.
+    botonGrupoRef.current?.focus()
     setCohortMenuOpen(false)
     const raw = window.prompt(
       'Nombre del nuevo grupo (ej. piloto-fase2, control). Usa minúsculas y guiones.',
@@ -567,9 +612,27 @@ export default function Users() {
         sortValue: (row) => row.email_masked,
         accessor: (row) => (
           <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="text-sm text-text-primary truncate">{row.email_masked}</span>
+            {row.role === 'admin' ? (
+              <span className="text-sm text-text-primary truncate">{row.email_masked}</span>
+            ) : (
+              // La fila entera abre la ficha con el ratón, pero una fila no
+              // recibe el foco: sin este botón, quien usa teclado no tenía
+              // NINGUNA forma de abrir la ficha de un estudiante (WCAG 2.1.1,
+              // nivel A). `stopPropagation` evita que el clic la abra dos veces.
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setDrawerUserId(row.id)
+                }}
+                className="text-sm text-text-primary truncate text-left hover:underline"
+              >
+                {row.email_masked}
+                <span className="sr-only"> — abrir la ficha</span>
+              </button>
+            )}
             {row.display_name && (
-              <span className="text-[11px] text-text-primary/50 truncate">{row.display_name}</span>
+              <span className="text-[11px] text-ink-500 truncate">{row.display_name}</span>
             )}
             {row.role !== 'student' && <RoleChip role={row.role} />}
           </div>
@@ -930,8 +993,8 @@ export default function Users() {
                 lineHeight: 1.3,
               }}
             >
-              Marca la casilla de cada fila para incluirla en la acción. Pulsa el resto de la fila
-              para abrir su ficha en el panel lateral.
+              Marca la casilla de cada fila para incluirla en la acción. Pulsa el correo —o
+              cualquier otra parte de la fila— para abrir su ficha en el panel lateral.
             </span>
           </div>
 
@@ -939,10 +1002,14 @@ export default function Users() {
           <div style={{ position: 'relative' }}>
             <button
               type="button"
-              onClick={() => setCohortMenuOpen((v) => !v)}
+              ref={botonGrupoRef}
+              onClick={() => {
+                setActionMenuOpen(false)
+                setCohortMenuOpen((v) => !v)
+              }}
               disabled={bulkSubmitting}
-              aria-haspopup="menu"
               aria-expanded={cohortMenuOpen}
+              aria-controls={idPanelGrupo}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50 disabled:opacity-60"
             >
               {bulkSubmitting ? 'Aplicando…' : 'Asignar grupo'}
@@ -952,7 +1019,8 @@ export default function Users() {
             </button>
             {cohortMenuOpen && (
               <div
-                role="menu"
+                id={idPanelGrupo}
+                ref={panelGrupoRef}
                 style={{
                   position: 'absolute',
                   top: '100%',
@@ -984,7 +1052,6 @@ export default function Users() {
                   <button
                     key={c}
                     type="button"
-                    role="menuitem"
                     onClick={() => applyBulkCohort(c, c)}
                     style={{
                       display: 'block',
@@ -1016,7 +1083,6 @@ export default function Users() {
                 />
                 <button
                   type="button"
-                  role="menuitem"
                   onClick={promptNewCohortAndApply}
                   style={{
                     display: 'block',
@@ -1041,7 +1107,6 @@ export default function Users() {
                 </button>
                 <button
                   type="button"
-                  role="menuitem"
                   onClick={() => applyBulkCohort(null, 'sin grupo')}
                   style={{
                     display: 'block',
@@ -1071,10 +1136,14 @@ export default function Users() {
           <div style={{ position: 'relative' }}>
             <button
               type="button"
-              onClick={() => setActionMenuOpen((v) => !v)}
+              ref={botonAccionesRef}
+              onClick={() => {
+                setCohortMenuOpen(false)
+                setActionMenuOpen((v) => !v)
+              }}
               disabled={bulkSubmitting}
-              aria-haspopup="menu"
               aria-expanded={actionMenuOpen}
+              aria-controls={idPanelAcciones}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50 disabled:opacity-60"
             >
               Acciones
@@ -1084,7 +1153,8 @@ export default function Users() {
             </button>
             {actionMenuOpen && (
               <div
-                role="menu"
+                id={idPanelAcciones}
+                ref={panelAccionesRef}
                 style={{
                   position: 'absolute',
                   top: '100%',
@@ -1102,8 +1172,11 @@ export default function Users() {
               >
                 <button
                   type="button"
-                  role="menuitem"
                   onClick={() => {
+                    // Antes de cerrar: el botón pulsado desaparece con el
+                    // desplegable, y el diálogo que se abre apuntaría al
+                    // <body> como origen del foco.
+                    botonAccionesRef.current?.focus()
                     setActionMenuOpen(false)
                     setBulkActionMode('disable')
                   }}
@@ -1130,8 +1203,11 @@ export default function Users() {
                 </button>
                 <button
                   type="button"
-                  role="menuitem"
                   onClick={() => {
+                    // Antes de cerrar: el botón pulsado desaparece con el
+                    // desplegable, y el diálogo que se abre apuntaría al
+                    // <body> como origen del foco.
+                    botonAccionesRef.current?.focus()
                     setActionMenuOpen(false)
                     setBulkActionMode('enable')
                   }}
@@ -1164,8 +1240,11 @@ export default function Users() {
                 />
                 <button
                   type="button"
-                  role="menuitem"
                   onClick={() => {
+                    // Antes de cerrar: el botón pulsado desaparece con el
+                    // desplegable, y el diálogo que se abre apuntaría al
+                    // <body> como origen del foco.
+                    botonAccionesRef.current?.focus()
                     setActionMenuOpen(false)
                     setBulkActionMode('delete')
                   }}

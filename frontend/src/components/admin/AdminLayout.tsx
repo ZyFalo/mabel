@@ -44,6 +44,21 @@ export default function AdminLayout() {
       }}
       data-admin-nav-open={mobileNavOpen ? 'true' : 'false'}
     >
+      {/* Primera parada del tabulador: salta el menú y la cabecera. Ver
+          `.saltar-al-contenido` en index.css. */}
+      <a
+        href="#contenido-principal"
+        className="saltar-al-contenido"
+        onClick={(e) => {
+          // El foco se mueve a mano en vez de dejar navegar al ancla: un `#`
+          // en la URL ensuciaría el historial y los parámetros de la página
+          // (`/admin/users?user=…`).
+          e.preventDefault()
+          document.getElementById('contenido-principal')?.focus()
+        }}
+      >
+        Saltar al contenido principal
+      </a>
       <AdminSidebar />
       {/* Backdrop cuando el drawer mobile esta abierto. Solo aparece
           en <768px via CSS. Click cierra el drawer. */}
@@ -58,7 +73,14 @@ export default function AdminLayout() {
             its parent past h-screen, the document body becomes scrollable,
             and the sidebar appears to "slide up" past the viewport bottom
             when the user scrolls past the end of the main content. */}
-        <main className="flex-1 min-h-0 overflow-y-auto" style={{ background: 'var(--ink-50)' }}>
+        <main
+          id="contenido-principal"
+          // -1: recibe el foco del enlace de salto, pero no es una parada
+          // del tabulador. Sin anillo: es un contenedor, no un control.
+          tabIndex={-1}
+          className="flex-1 min-h-0 overflow-y-auto"
+          style={{ background: 'var(--ink-50)', outline: 'none' }}
+        >
           <Outlet />
         </main>
       </div>

@@ -1,4 +1,5 @@
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { LogOut, Menu } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore'
 import { useAdminStore } from '../../stores/adminStore'
@@ -88,6 +89,23 @@ export default function AdminHeader() {
   const toggleMobileNav = useAdminStore((s) => s.toggleMobileNav)
   const { user, logout } = useAuthStore()
 
+  // El título de la pestaña dice dónde se está (WCAG 2.4.2). Era «Mabel» en
+  // las ocho páginas: ni el historial, ni las pestañas, ni un lector de
+  // pantalla distinguían Usuarios de la Bitácora. Sale de la misma miga de
+  // pan, así que no puede decir otra cosa que lo que dice la cabecera.
+  //
+  // Va ANTES del `return null` de abajo: un hook después de una salida
+  // condicional cambiaría el orden de los hooks entre renders.
+  const trail = getBreadcrumb(location.pathname)
+  const paginaActual = trail[trail.length - 1]?.label ?? SECTION_LABELS['/admin']
+  useEffect(() => {
+    const anterior = document.title
+    document.title = `${paginaActual} · Panel administrativo · Mabel IA`
+    return () => {
+      document.title = anterior
+    }
+  }, [paginaActual])
+
   function handleLogout() {
     logout()
     navigate('/login')
@@ -95,7 +113,6 @@ export default function AdminHeader() {
 
   if (!user) return null
 
-  const trail = getBreadcrumb(location.pathname)
   const initials = getInitials(user.display_name, user.email)
   const displayName =
     user.display_name || (user.email ? user.email.split('@')[0] : formatRole(user.role))
@@ -140,81 +157,82 @@ export default function AdminHeader() {
         <Menu size={20} />
       </button>
 
-      {/* Left: breadcrumb */}
-      <nav aria-label="Ubicación" className="flex items-center min-w-0" style={{ gap: 6 }}>
-        <button
-          type="button"
-          onClick={() => navigate('/admin')}
-          className="truncate"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: 12,
-            color: 'var(--ink-500)',
-            fontWeight: 500,
-            letterSpacing: '0.01em',
-            padding: '4px 0',
-          }}
-        >
-          Panel administrativo
-        </button>
-        {trail.map((crumb, idx) => {
-          const isLast = idx === trail.length - 1
-          return (
-            <span key={`${crumb.label}-${idx}`} className="flex items-center">
-              <span
-                aria-hidden
-                style={{
-                  color: 'var(--ink-400)',
-                  fontSize: 14,
-                  lineHeight: 1,
-                  margin: '0 4px',
-                }}
-              >
-                ›
-              </span>
-              {isLast || !crumb.to ? (
+      {/* Miga de pan: lista ordenada dentro del `<nav>`, que es el patrón
+          WAI-ARIA —el lector anuncia «lista, 2 elementos» y la posición de
+          cada tramo—, y enlaces en vez de botones: navegan, así que se
+          anuncian como lo que son y se pueden abrir en otra pestaña. */}
+      <nav aria-label="Ubicación" className="min-w-0">
+        <ol className="flex items-center min-w-0" style={{ gap: 6 }}>
+          <li className="flex items-center min-w-0">
+            <Link
+              to="/admin"
+              className="truncate"
+              style={{
+                fontSize: 12,
+                color: 'var(--ink-500)',
+                fontWeight: 500,
+                letterSpacing: '0.01em',
+                padding: '4px 0',
+                textDecoration: 'none',
+              }}
+            >
+              Panel administrativo
+            </Link>
+          </li>
+          {trail.map((crumb, idx) => {
+            const isLast = idx === trail.length - 1
+            return (
+              <li key={`${crumb.label}-${idx}`} className="flex items-center min-w-0">
                 <span
-                  aria-current={isLast ? 'page' : undefined}
+                  aria-hidden
                   style={{
+                    color: 'var(--ink-400)',
                     fontSize: 14,
-                    color: 'var(--ink-900)',
-                    fontWeight: 600,
-                    fontFamily: 'var(--font-sans)',
+                    lineHeight: 1,
+                    margin: '0 4px',
                   }}
-                  className="truncate"
                 >
-                  {crumb.label}
+                  ›
                 </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => navigate(crumb.to!)}
-                  className="truncate"
-                  style={{
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: 12,
-                    color: 'var(--ink-500)',
-                    fontWeight: 500,
-                    letterSpacing: '0.01em',
-                    padding: '4px 0',
-                  }}
-                  onMouseEnter={(e) => {
-                    ;(e.currentTarget as HTMLElement).style.color = 'var(--mabel-700)'
-                  }}
-                  onMouseLeave={(e) => {
-                    ;(e.currentTarget as HTMLElement).style.color = 'var(--ink-500)'
-                  }}
-                >
-                  {crumb.label}
-                </button>
-              )}
-            </span>
-          )
-        })}
+                {isLast || !crumb.to ? (
+                  <span
+                    aria-current={isLast ? 'page' : undefined}
+                    style={{
+                      fontSize: 14,
+                      color: 'var(--ink-900)',
+                      fontWeight: 600,
+                      fontFamily: 'var(--font-sans)',
+                    }}
+                    className="truncate"
+                  >
+                    {crumb.label}
+                  </span>
+                ) : (
+                  <Link
+                    to={crumb.to}
+                    className="truncate"
+                    style={{
+                      fontSize: 12,
+                      color: 'var(--ink-500)',
+                      fontWeight: 500,
+                      letterSpacing: '0.01em',
+                      padding: '4px 0',
+                      textDecoration: 'none',
+                    }}
+                    onMouseEnter={(e) => {
+                      ;(e.currentTarget as HTMLElement).style.color = 'var(--mabel-700)'
+                    }}
+                    onMouseLeave={(e) => {
+                      ;(e.currentTarget as HTMLElement).style.color = 'var(--ink-500)'
+                    }}
+                  >
+                    {crumb.label}
+                  </Link>
+                )}
+              </li>
+            )
+          })}
+        </ol>
       </nav>
 
       {/* Right: user pill */}

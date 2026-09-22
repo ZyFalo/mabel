@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import apiClient from '../../api/client'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
 
@@ -90,16 +91,14 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  // Cierre con ESC: el panel es una capa flotante, no un formulario con
-  // foco, así que se escucha en window para no exigir un clic previo.
-  useEffect(() => {
-    if (!userId) return
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [userId, onClose])
+  // Un diálogo de verdad (`useDialogoModal`): el foco entra al abrir, el
+  // tabulador no se escapa a la página de detrás, Escape cierra y el foco
+  // vuelve a quien abrió la ficha. Hasta el 2026-09-22 solo se cerraba con
+  // Escape: declaraba `aria-modal` y dejaba recorrer con el tabulador la
+  // cola de detrás, que ese atributo promete inerte.
+  const panelRef = useRef<HTMLDivElement>(null)
+  const idTitulo = useId()
+  useDialogoModal(!!userId, panelRef, onClose)
 
   // `cancelled` descarta la respuesta de una ficha que ya no es la
   // abierta: sin él, abrir dos eventos seguidos podía dejar en pantalla
@@ -180,11 +179,17 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
           zIndex: 50,
         }}
       />
-      <aside
+      {/* `div` y no `aside`: ARIA no admite `role="dialog"` en un `<aside>`
+          (axe: `aria-allowed-role`). Es un diálogo, no contenido complementario. */}
+      <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Ficha del estudiante"
+        aria-labelledby={idTitulo}
+        // -1: recibe el foco al abrirse sin ser una parada del tabulador.
+        tabIndex={-1}
         style={{
+          outline: 'none',
           position: 'fixed',
           top: 0,
           right: 0,
@@ -210,6 +215,11 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
         >
           <div style={{ minWidth: 0 }}>
             <p
+              // El diálogo se nombra con el antetítulo, que no cambia. El título
+              // con el nombre de la persona se pinta «Cargando…» cuando el foco
+              // entra, y el nombre de un diálogo se anuncia justo entonces: se oía
+              // «Cargando…» y no se corregía.
+              id={idTitulo}
               style={{
                 fontSize: 10.5,
                 fontWeight: 700,
@@ -427,7 +437,7 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
             Cerrar
           </button>
         </footer>
-      </aside>
+      </div>
     </>
   )
 }

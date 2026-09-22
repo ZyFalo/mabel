@@ -16,6 +16,9 @@ import EnableUserModal from '../admin/EnableUserModal'
 import ChangeEmailModal from '../admin/ChangeEmailModal'
 import ChangeRoleModal from '../admin/ChangeRoleModal'
 import BulkActionModal, { type BulkActionUser } from '../admin/BulkActionModal'
+import UserDetailDrawer from '../admin/UserDetailDrawer'
+import StudentFilePanel from '../admin/StudentFilePanel'
+import apiClient from '../../api/client'
 
 vi.mock('../../api/client', () => ({
   default: {
@@ -64,6 +67,18 @@ interface Caso {
 }
 
 const CASOS: Caso[] = [
+  // Las dos fichas laterales del panel. Se declaraban diálogo y no lo eran:
+  // hasta el 2026-09-22 el tabulador recorría la tabla de detrás.
+  {
+    nombre: 'Ficha de usuario (panel)',
+    pintar: () => <UserDetailDrawer userId={ID_FALSO} onClose={cerrar} />,
+    escapeCierra: true,
+  },
+  {
+    nombre: 'Ficha del estudiante (revisión clínica)',
+    pintar: () => <StudentFilePanel userId={ID_FALSO} onClose={cerrar} />,
+    escapeCierra: true,
+  },
   {
     nombre: 'Sesión expirada',
     pintar: () => <SessionExpiredModal open onLogin={vi.fn()} />,
@@ -134,9 +149,7 @@ const CASOS: Caso[] = [
   // cuentas de estudiantes del piloto.
   {
     nombre: 'Admin · Deshabilitar cuenta',
-    pintar: () => (
-      <DisableUserModal open userId={ID_FALSO} onClose={cerrar} onDisabled={vi.fn()} />
-    ),
+    pintar: () => <DisableUserModal open userId={ID_FALSO} onClose={cerrar} onDisabled={vi.fn()} />,
     escapeCierra: true,
   },
   {
@@ -197,7 +210,14 @@ const CASOS: Caso[] = [
 ]
 
 describe.each(CASOS)('$nombre', ({ pintar, escapeCierra }) => {
-  beforeEach(() => cerrar.mockClear())
+  beforeEach(() => {
+    cerrar.mockClear()
+    // `restoreMocks` (vitest.config.ts) borra antes de cada prueba la
+    // respuesta de la API simulada. Las fichas laterales piden datos al
+    // abrirse, así que hay que devolvérsela aquí; los modales solo llaman a
+    // la API al confirmar y nunca lo notaron.
+    vi.mocked(apiClient.get).mockResolvedValue({ data: {} } as never)
+  })
   afterEach(() => cleanup())
 
   function montar() {
