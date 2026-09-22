@@ -46,8 +46,6 @@ _FORBIDDEN_PAYLOAD_KEYS = frozenset({"content", "message", "text", "raw_message"
 _PAYLOAD_KEYS_RENDERED_APART = frozenset({"admin_notes"})
 
 
-
-
 def _truncate_id(value: uuid.UUID | None, length: int = 8) -> str | None:
     if value is None:
         return None

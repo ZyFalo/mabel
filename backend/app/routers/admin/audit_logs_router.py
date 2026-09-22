@@ -59,8 +59,6 @@ def _client_ip(request: Request) -> str | None:
     return request.client.host
 
 
-
-
 def _mask_email(email: str | None) -> str | None:
     if not email or "@" not in email:
         return None
