@@ -43,7 +43,7 @@
 **Privacidad**:
 - **D-03**: el admin nunca ve `messages.content`.
 - **L2**: identificadores potencialmente sensibles (ej. `message_id`) ocultos en payloads visibles.
-- **D-08**: IDs en CSV anonimizadas con HMAC-SHA256 y clave del despliegue (`EXPORT_PSEUDONYM_KEY`, con `JWT_SECRET` de respaldo), truncado a 16 hex (desde 2026-09-21). Antes era `sha256(value)[:16]` a secas, que resultaba **precalculable**: el admin obtiene los UUID reales por `GET /admin/users` y con ellos reconstruía la tabla inversa. Ver `backend/app/core/anonimizacion.py`.
+- **D-08**: IDs en CSV anonimizadas con HMAC-SHA256 y clave del despliegue (`EXPORT_PSEUDONYM_KEY`, con `JWT_SECRET` de respaldo), truncado a 16 hex (desde 2026-09-21). Antes era `sha256(value)[:16]` a secas, que resultaba **precalculable**: el admin obtiene los UUID reales por `GET /admin/users` y con ellos reconstruía la tabla inversa. Ver `backend/app/core/anonimizacion.py`. Desde el 2026-09-22 (R-1), en **espacios separados** (`seudonimo(v, ambito=...)`), porque el administrador podía construir tablas seudónimo ↔ identidad con lo que ya tiene —la bitácora y los reportes cruzando por `id` con sus listados, la pestaña Estudio con el CSV que él mismo importa, la de Uso con el `last_session_at` del listado de usuarios— y, con un espacio único, cualquiera de ellas reidentificaba los eventos de seguridad. Ahora la bitácora y los reportes tienen cada uno el suyo, las pestañas de métricas se cruzan entre sí en `INVESTIGACION`, y los eventos —en la cola de crisis y en Métricas → Seguridad— firman en `EVENTOS`, que ninguna otra exportación comparte. Lo que se pierde, por decisión del PO, es cruzar los eventos de un participante con sus puntuaciones o sus sesiones.
 
 ---
 
@@ -191,7 +191,7 @@ El administrador técnico, por su parte, **NO ve la identidad**: `student` le ll
 
 | Acción | Quién la emite | Contenido |
 |---|---|---|
-| `view_student_identity` | revisor clínico | **Una fila por consulta**, no por evento: `{event_ids, student_ids (sin repetidos, ordenados), count, filters}`. Es un `GET` que escribe y commitea, y es lo que hace defendible exponer la identidad. **No se registra** si la consulta no reveló ninguna identidad — llenar la bitácora de ruido enterraría las lecturas reales |
+| `view_student_identity` | revisor clínico | **Una fila por consulta**, no por evento: `{event_ids, student_ids (sin repetidos, ordenados), count, filters}`. Es un `GET` que escribe y commitea, y es lo que hace defendible exponer la identidad. **No se registra** si la consulta no reveló ninguna identidad — llenar la bitácora de ruido enterraría las lecturas reales. Al administrador le llega **sin `event_ids` ni `student_ids`** —`student_count` en su lugar— desde el 2026-09-22 (R-1, §10.4.bis): con ellos reconstruía quién está en la cola de crisis |
 | `grant_clinical_reviewer` / `revoke_clinical_reviewer` | administrador | `{reason, previous_role}`. Motivo obligatorio (≥ 10 caracteres). Dos acciones y no una `change_role`, para que un filtro por acción responda «quién le dio a esta persona permiso para ver quién está en crisis» sin leer el `details` de cada fila |
 | `review_safety_event`, `view_user`, `user_login` | ambos | Desde D-29 llevan el **rol real** en `actor_role`; antes iba `"admin"` escrito a mano, así que una revisión de bienestar quedaba etiquetada como del administrador técnico |
 
@@ -223,7 +223,7 @@ Ruta: `/admin/reports`
 Endpoints:
 - `GET /api/v1/admin/reports` (lista paginada)
 - `PATCH /api/v1/admin/reports/{report_id}` (transición de estado)
-- `GET /api/v1/admin/reports/export.csv` (D-08)
+- `GET /api/v1/admin/reports/export.csv` (D-08; `reporter_id_hash` en su propio espacio de seudónimos desde el 2026-09-22, porque este listado devuelve el `reporter_id` real)
 
 ### 5.1 Máquina de estados (post-fix)
 
@@ -720,8 +720,8 @@ Ninguna de las dos afecta al **borrador**: se sigue pudiendo guardar un document
 - `GET /api/v1/admin/logs` (paginado, filtros: `actor_id`, `actor_role`, `action`, `from`, `to`)
 - `GET /api/v1/admin/logs/export.csv`
 
-**Código:** `backend/app/routers/admin/audit_logs_router.py` + `backend/app/repositories/audit_log_repository.py`. Es el único módulo del panel **sin capa de servicio**: el router lleva sus propios helpers (`_mask_email`, `_sha16`, `_resolve_actor_filter`) en lugar de delegarlos. No hay un servicio de bitácora bajo services/admin/ — esta ficha citó uno hasta el 2026-09-14 y ese archivo nunca existió.
-**Fuente:** tabla `audit_logs` (INMUTABLE, append-only).
+**Código:** `backend/app/routers/admin/audit_logs_router.py` + `backend/app/repositories/audit_log_repository.py`. El router lleva sus propios helpers (`_mask_email`, `_resolve_actor_filter`, `_resolve_actor_emails`) y los seudónimos del CSV salen de `app/core/anonimizacion.py`. Lo único que delega es **qué puede ver el administrador de cada fila**: `services/admin/bitacora_para_el_administrador.py` (R-1, 2026-09-22, §10.4.bis). No hay otro servicio de bitácora — esta ficha citó uno hasta el 2026-09-14 que nunca existió, y un helper `_sha16` que se retiró con el paso a HMAC el 2026-09-21.
+**Fuente:** tabla `audit_logs`. Sin edición ni borrado desde la aplicación, pero **no inmutable**: dos reescrituras deliberadas, ver §10.6.
 
 ### 10.1 Schema (post-Evolución 007, 2026-05-22)
 
@@ -761,9 +761,9 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `change_config` / `update_system_config` | Admin modifica `system_config` | `{key, before, after}` |
 | `review_report` | Admin cambia estado de un reporte | `{status, notes, previous_status}` |
 | `review_safety_event` | Admin triagea un safety event | `{status, notes}` |
-| `export_data` | Admin descarga un CSV | `{resource, filters, rows}` |
+| `export_data` | Admin descarga un CSV | `{resource, filters, rows}`. En la exportación de la bitácora, `filters.actor_count` dice a cuántas cuentas resolvió el filtro «Actor» (`null` = sin filtro, `0` = no encajó nadie) y `filters.actor_ids` cuáles, **solo si son 10 o menos** —con una letra encajan casi todas—; nunca lo tecleado, que hasta el 2026-09-22 se guardaba tal cual, casi siempre un correo (R-1) |
 | ~~`empathy_rate`~~ / ~~`empathy_rate_updated`~~ | **Retiradas** con el módulo de Calificación empatía (§7, 2026-09-13). Ya no se emiten ni están en `ALLOWED_ACTIONS`. Las filas históricas siguen visibles en la tabla de Logs con la acción en crudo. | — |
-| `delete_user` | Admin elimina permanentemente una cuenta deshabilitada (multi-select bulk o `/admin/users/{id}` action) | `{email_masked, reason}` |
+| `delete_user` | Admin elimina permanentemente una cuenta deshabilitada (multi-select bulk o `/admin/users/{id}` action). Desde el 2026-09-22 el borrado limpia además la bitácora del estudiante, igual que cuando la persona borra su cuenta (§10.6); esta fila no la toca | `{email_masked, reason}` |
 | `update_system_config` | Variante de `change_config` para la tabla `system_config` específicamente | `{key, before, after}` |
 | `grant_clinical_reviewer` | Admin concede el rol de revisión clínica (`PATCH /admin/users/{id}/role`) | `{reason, previous_role}` |
 | `revoke_clinical_reviewer` | Admin retira el rol y la cuenta vuelve a `student` | `{reason, previous_role}` |
@@ -778,7 +778,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `user_delete` | Estudiante elimina su cuenta (`DELETE /users/me`). El audit se emite ANTES del hard DELETE; tras el DELETE, `actor_id` queda NULL por el FK SET NULL. Desde 2026-09-17 la fila se escribe **sin `details` y sin IP**, y en la misma transacción se anonimizan las filas anteriores de esa persona (correo, nombres e IP) — ver `docs/DATA_RETENTION_POLICY.md` §3.1 | — |
 | `consent_granted` | Estudiante acepta el consentimiento informado | `{scope, version_id}` |
 | `consent_revoked` | Estudiante revoca su consentimiento | `{scope}` |
-| `password_reset_requested` | Estudiante solicita reset (fail-soft anti-enumeration: si el email no existe, NO se loguea para no filtrar existencia) | `{email}` |
+| `password_reset_requested` | Estudiante solicita reset (fail-soft anti-enumeration: si el email no existe, NO se loguea para no filtrar existencia) | `{email_masked}` (en claro, `{email}`, hasta el 2026-09-22 — R-1) |
 | `password_reset_completed` | Estudiante completa el reset con token válido | — |
 | `history_toggle_off` | Estudiante apaga `save_history`. El service ramifica por scope: si `solo_uso` → hard delete; si `uso_mejora_anon` → soft hide masivo de sesiones existentes. | `{affected_sessions, scope, behavior}` |
 | `history_toggle_on` | Estudiante enciende `save_history` (sesiones nuevas nacen visibles; las soft-hidden previas NO se re-exponen) | `{}` |
@@ -800,7 +800,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 
 | Acción | Cuándo se registra | `details` típico |
 |---|---|---|
-| `user_login_failed` | Login con credenciales inválidas. `actor_id = NULL`. NO incluye password ni hash. | `{email}` |
+| `user_login_failed` | Login con credenciales inválidas. `actor_id = NULL`. NO incluye password ni hash. Desde el 2026-09-22, `target_id` = **la cuenta a la que se intentó entrar**, si existe: es lo que permite limpiar la fila si esa cuenta se borra, porque ya no hay correo en claro por el que encontrarla. El correo se busca normalizado —minúsculas, sin espacios— desde el mismo día, así que «Ana.Perez@…» también queda anotado. La cuenta la dice `AuthService.login` al fallar (`CredencialesInvalidas`), que ya la tenía cargada. Un intento hecho **antes de registrarse** no tiene cuenta que anotar: si esa cuenta se borra después, su IP y su inicial enmascarada se quedan | `{email_masked}` (en claro, `{email}`, hasta el 2026-09-22 — R-1) |
 
 ### 10.3 Filtros disponibles en `/admin/logs`
 
@@ -811,7 +811,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | **Acción** | select agrupado | `<optgroup>` por origen: Admin / Estudiante / Revisión clínica / Sistema, con etiquetas legibles («Consultó identidad de estudiante», «Concedió rol de revisión clínica»…). El chip de `view_student_identity` es el único en rojo sólido (`danger-600`). **Las opciones están escritas a mano en el JSX**, no derivadas de `ALLOWED_ACTIONS`: una acción nueva en el backend no aparece aquí sola. Es lo que le pasa hoy a `study_import` — ver el defecto conocido en §8.bis. |
 | **Desde / Hasta** | date range | Acotación temporal (TIMESTAMPTZ). |
 
-Botón **Exportar CSV** respeta los filtros activos (los IDs se anonimizan con HMAC-SHA256[:16] y clave del despliegue, per D-08).
+Botón **Exportar CSV** respeta los filtros activos (los IDs se seudonimizan con HMAC-SHA256[:16] y clave del despliegue, per D-08; desde el 2026-09-22 en el espacio propio de la bitácora, y con `oculto` en el destino de las fichas que abre el revisor — §10.4.bis).
 
 ### 10.4 Renderizado de cada fila
 
@@ -825,6 +825,28 @@ Botón **Exportar CSV** respeta los filtros activos (los IDs se anonimizan con H
 | **IP** | `ip_address` o `—` |
 
 Click en la fila expande detalle completo (JSON pretty + grilla con Log ID, Actor, Rol, Target, IP).
+
+### 10.4.bis Lo que el administrador NO ve de cada fila (R-1, 2026-09-22)
+
+`GET /admin/logs` devolvía `details` y `target_id` tal como se escribieron. Por ahí el administrador técnico recuperaba lo que D-29 le niega en todas las demás pantallas: la lectura de la cola que hace la revisión clínica guarda `student_ids` y `event_ids`, y cada ficha que abre el revisor tiene al estudiante como destino. Con los UUID que `GET /admin/users` le da, eso reconstruía «esta persona ↔ este evento de riesgo» sin tocar una ruta del rol clínico y sin dejar rastro. Además llegaban correos en claro (D-04).
+
+Desde el 2026-09-22 cada fila pasa por `fila_para_el_administrador` (`services/admin/bitacora_para_el_administrador.py`) antes de serializarse:
+
+| En la base | Lo que llega al panel |
+|---|---|
+| `view_student_identity` con `{event_ids, student_ids, count, filters}` | `{count, student_count, filters}`: cuántos eventos y cuántas personas vio, y con qué filtros; no cuáles |
+| Ficha abierta por un `clinical_reviewer` (`target_type = user`, destino ≠ él mismo) | `target_id: null` y `target_hidden: true`, un campo propio de `AuditLogItem` —no una clave de `details`, que podía chocar con una real—. La columna Detalle y el detalle expandido pintan `user:oculto`, no `user` a secas, que parecería una fila sin destino |
+| Lo que el revisor hace sobre **su propia** cuenta (iniciar sesión, pedir una contraseña) | sin ocultar: su destino es él mismo, no un estudiante. Ocultarlo pintaría `user:oculto` en cada inicio de sesión |
+| Una sesión que un estudiante valora, oculta o borra (`session_rated`, `session_hidden`, `session_deleted_hard`) | `target_id: null` y `target_hidden: true` (`session:oculto`). La cola de crisis enseña al administrador los ocho primeros caracteres de la sesión de cada evento, y con la sesión de destino de estas filas casaba estudiante ↔ evento sin exportar nada. Se ve qué hizo y cuándo; qué sesión, no (decisión del PO del 2026-09-22) |
+| Un valor que es, entero, un correo, a cualquier profundidad | enmascarado, `a***@dominio` |
+| Cualquier valor bajo la clave `email`, tenga forma de correo o no | enmascarado: 3 de los 41 logins fallidos antiguos de producción guardaban ahí algo que no lo era (medido el 2026-09-22) |
+| Un texto que **menciona** un correo —una nota de revisión— | sin tocar: lo escribió una persona, y enmascararlo a medias sería peor |
+
+El administrador conserva lo que necesita para supervisar el privilegio clínico: cuántas lecturas, cuándo, con qué filtros y cuántas fichas. Las filas de las fichas que abre **el propio administrador** conservan su destino — ya ve esas cuentas.
+
+**El CSV** no exporta `details`, pero sí el destino y los seudónimos, y los dos filtraban. La misma regla de destino (`destino_para_el_administrador`) pone `oculto` en las fichas del revisor. Y los seudónimos van en el espacio propio de la bitácora: el CSV lleva el `id` de cada fila en claro, cruzarlo con este listado daba la tabla seudónimo ↔ UUID de todo el que aparece en él y, con un único espacio para todas las exportaciones, esa tabla invertía el `user_id_hash` del CSV de eventos de seguridad: persona ↔ evento de crisis. Lo encontró la revisión de R-1 el 2026-09-22, junto con la misma vía en el CSV de reportes (§12.1, D-08). La segunda revisión encontró dos tablas más, en las pestañas Estudio y Uso de Métricas; por eso los eventos firman ahora en un espacio propio.
+
+Se filtra **al leer**, así que cubre también las filas antiguas. Desde el mismo día nada nuevo se escribe con el correo en claro (§10.2), y las filas antiguas de producción se enmascaran en la base con `backend/scripts/enmascarar_correos_de_la_bitacora.sql` (§10.6).
 
 ### 10.5 Qué guarda audit_logs vs tablas naturales
 
@@ -847,9 +869,11 @@ Click en la fila expande detalle completo (JSON pretty + grilla con Log ID, Acto
 
 ### 10.6 Garantías legales/forenses
 
-- **Append-only**: no hay UPDATE/DELETE de audit_logs en código de producción. El frontend lo declara explícitamente en el detalle expandido.
+- **Sin edición ni borrado desde la aplicación, pero no inmutable.** Ningún endpoint edita ni borra filas. Hasta el 2026-09-22 esta ficha decía «no hay UPDATE/DELETE de audit_logs en código de producción», y desde el 2026-09-17 no era cierto. Hay dos reescrituras, las dos deliberadas y las dos de **quién**, nunca de **qué ni cuándo** (`action`, `target_type` y `created_at` no se tocan):
+  1. **Al eliminar una cuenta** —la persona desde Ajustes (2026-09-17) o un administrador desde el panel (2026-09-22)—, `audit_service.anonimizar_bitacora` quita de sus filas el correo —en claro o enmascarado—, los nombres de sus rectificaciones y la IP. Encuentra las filas por tres criterios: `actor_id`, el correo en claro de las filas antiguas (transitorio, hasta que el script de enmascarado corra en todos los entornos) y `target_id` en los `user_login_failed`. La fila `delete_user` del administrador no la alcanza ninguno: es el rastro deliberado del borrado. Ver `docs/DATA_RETENTION_POLICY.md` §3.1.
+  2. **El enmascarado de los correos antiguos** (R-1, 2026-09-22): `backend/scripts/enmascarar_correos_de_la_bitacora.sql`, que ejecuta el PO en producción **después** del despliegue. Medido ese día con el usuario de solo lectura: 64 filas con `email` en claro (41 logins fallidos, 15 registros, 6 recuperaciones y las 2 correcciones de dominio del 2026-09-19, que se insertaron a mano con los correos en claro también en `anterior` y `nuevo`). Es idempotente, da a los logins fallidos antiguos su cuenta de destino antes de enmascararlos, y aborta sin guardar nada si al final queda un solo correo en claro.
 - **FK SET NULL**: la fila sobrevive a la eliminación del usuario. Útil para investigar fraudes / abusos post-mortem.
-- **Ningún campo expone secretos**: `password_reset_completed` no guarda el token; `user_login_failed` solo guarda el email (no la contraseña intentada); `change_config` evita `gemini_api_key` (sería filtrar la credencial — el campo se enmascara antes de loguear).
+- **Ningún campo expone secretos**: `password_reset_completed` no guarda el token; `user_login_failed` solo guarda el correo enmascarado (nunca la contraseña intentada); `change_config` evita `gemini_api_key` (sería filtrar la credencial — el campo se enmascara antes de loguear).
 - **Identidad LLM oculta**: ningún `details` menciona `Google` / `Gemini` directamente. Solo `model` con el nombre técnico configurado.
 - **Cumplimiento Ley 1581/2012**: la bitácora soporta solicitudes de "registro de acceso a mis datos" del titular.
 
@@ -861,10 +885,11 @@ Click en la fila expande detalle completo (JSON pretty + grilla con Log ID, Acto
 | 2026-05-22 | Frontend `/admin/logs` mostraba "—" en actor + filtros rotos por mismatch admin_id↔actor_id | Rewrite de `AuditLogs.tsx`: columnas `actor_id/actor_role/actor_email_masked`, nuevo filtro Rol, optgroup por familia de acciones, chips con etiquetas legibles |
 | 2026-05-22 | `enable_user` aparecía sin label legible | Mapeo agregado en `ACTION_LABELS` (`Reactivar usuario`) |
 | 2026-09-14 | El filtro «Actor» prometía buscar por correo y el backend solo aceptaba UUID: una tecla → 422 → pantalla en blanco. Además disparaba una consulta por pulsación, y la exportación CSV entregaba en silencio solo 100 filas. | Fase 4: `actor_id` pasa a texto y `_resolve_actor_filter` lo traduce a `actor_ids: list[uuid.UUID] \| None` (lista vacía ≠ `None`); retraso de 350 ms con dependencias campo a campo (con el objeto `filters` entero, 9 teclas producían 10 consultas pese al retraso); `formatApiError` en el `catch`; `page_size` del export a 100 para que el bucle no rompa en la primera página — la bitácora pasó de 100 a **570** filas. |
+| 2026-09-22 | **R-1 de la auditoría del 2026-09-20.** La bitácora le devolvía al administrador técnico lo que D-29 le niega: `student_ids`/`event_ids` de las lecturas de la cola y el destino de cada ficha que abre el revisor. Y correos en claro: el registro, el login fallido y la recuperación los escribían tal cual, y el filtro «Actor» de la exportación guardaba lo tecleado. | Filtro al leer (§10.4.bis); `email_masked` al escribir, y el login fallido con la cuenta intentada como destino; la exportación guarda `actor_ids`; la limpieza del borrado de cuenta gana un tercer criterio; enmascarado de las filas antiguas en la base con un script que ejecuta el PO (§10.6). `mask_email` pasa a `app/core/enmascarado.py`: tres dominios lo usaban desde un servicio del panel. **Tras la revisión del mismo día**: el CSV oculta las fichas del revisor y firma en su propio espacio de seudónimos, igual que el de reportes (los dos daban la tabla inversa del CSV de eventos); los borrados desde el panel limpian la bitácora como el de la persona; lo propio del revisor no se oculta; `target_hidden` pasa a campo; la exportación guarda como mucho 10 cuentas. **Tras la segunda**: los eventos firman en su propio espacio (Estudio y Uso también daban tabla inversa), las sesiones de los estudiantes se ocultan en la bitácora, y el login y la recuperación buscan el correo normalizado. |
 
 ### 10.8 Conclusión operativa (para Manual técnico)
 
-`/admin/logs` es la **bitácora primaria** del sistema. Soporta tres clases de actores (admin, estudiante, sistema) y cubre el lifecycle completo de una cuenta (registro → consent → login(s) → uso → posibles incidentes → eliminación) más todas las intervenciones administrativas (deshabilitación/reactivación, triaje de reportes, exports). Tres garantías de integridad lo hacen válido como evidencia: (a) append-only sin UPDATE/DELETE, (b) FK ON DELETE SET NULL preserva el log post-eliminación, (c) no contiene secretos (passwords, tokens, API keys). Cuando se requiera reconstruir un evento completo (qué hizo X usuario el día Y), `audit_logs` da el **cuándo y desde dónde**; las tablas naturales aportan el **qué quedó persistido** vía `target_id`.
+`/admin/logs` es la **bitácora primaria** del sistema. Soporta tres clases de actores (admin, estudiante, sistema) y cubre el lifecycle completo de una cuenta (registro → consent → login(s) → uso → posibles incidentes → eliminación) más todas las intervenciones administrativas (deshabilitación/reactivación, triaje de reportes, exports). Tres garantías de integridad lo hacen válido como evidencia: (a) ninguna edición ni borrado desde la aplicación —las dos reescrituras deliberadas de §10.6 cambian **quién**, nunca **qué ni cuándo**—, (b) FK ON DELETE SET NULL preserva el log post-eliminación, (c) no contiene secretos (passwords, tokens, API keys). Cuando se requiera reconstruir un evento completo (qué hizo X usuario el día Y), `audit_logs` da el **cuándo y desde dónde**; las tablas naturales aportan el **qué quedó persistido** vía `target_id`.
 
 El filtro «Actor» acepta desde el 2026-09-14 tanto el UUID exacto como un correo o fragmento de correo (resolución `ILIKE` contra `users.email` en `_resolve_actor_filter`, ver §10.3). Limitación restante: la resolución lee la tabla `users`, así que un actor **eliminado** —cuya fila ya no existe y cuyo `actor_id` quedó en NULL por la FK SET NULL— solo es localizable por acción o por rango de fechas, nunca por su correo.
 
@@ -1065,9 +1090,9 @@ Validación post-fix: re-ejecutar el code-review skill sobre los archivos tocado
 |---|---|
 | **D-03**: nunca exponer `messages.content` | Endpoints admin omiten `content`. Reportes solo muestran metadata + `details` libre del estudiante. |
 | **L2**: ocultar `message_id` en frontend | Donde se muestre payload, `REDACTED_KEYS = ['message_id']` lo enmascara. BD lo conserva 30 días para forensics, después un cron lo redacta del payload (`backend/scripts/redact_old_message_ids.py`, ver `docs/DATA_RETENTION_POLICY.md` §10). |
-| **D-08**: anonimizar IDs en CSV | Toda exportación CSV pasa por `seudonimo()` (HMAC-SHA256 con clave del despliegue, 16 hex) en columnas id-like. Clave: `EXPORT_PSEUDONYM_KEY`, con `JWT_SECRET` de respaldo; cambiarla separa los seudónimos de todo lo exportado antes. El `sha256(value)[:16]` anterior era precalculable y se retiró el 2026-09-21. |
+| **D-08**: anonimizar IDs en CSV | Toda exportación CSV pasa por `seudonimo()` (HMAC-SHA256 con clave del despliegue, 16 hex) en columnas id-like. Clave: `EXPORT_PSEUDONYM_KEY`, con `JWT_SECRET` de respaldo; cambiarla separa los seudónimos de todo lo exportado antes. El `sha256(value)[:16]` anterior era precalculable y se retiró el 2026-09-21. Desde el 2026-09-22 (R-1), en **espacios separados** (`seudonimo(v, ambito=...)`), porque el administrador podía construir tablas seudónimo ↔ identidad con lo que ya tiene —la bitácora y los reportes cruzando por `id` con sus listados, la pestaña Estudio con el CSV que él mismo importa, la de Uso con el `last_session_at` del listado de usuarios— y, con un espacio único, cualquiera de ellas reidentificaba los eventos de seguridad. Ahora la bitácora y los reportes tienen cada uno el suyo, las pestañas de métricas se cruzan entre sí en `INVESTIGACION`, y los eventos —en la cola de crisis y en Métricas → Seguridad— firman en `EVENTOS`, que ninguna otra exportación comparte. Lo que se pierde, por decisión del PO, es cruzar los eventos de un participante con sus puntuaciones o sus sesiones. |
 | **D-14**: hard DELETE de usuarios | `safety_events.user_id` con `ON DELETE SET NULL` preserva eventos anónimos. En la cola de eventos eso se muestra como `student.status = "deleted"`. |
-| **D-29**: identidad solo para el rol clínico | `student` y `email` llegan en `null` para el administrador técnico. Única excepción al enmascarado de correos; `email_masked` intacto. Cada lectura se audita como `view_student_identity`. |
+| **D-29**: identidad solo para el rol clínico | `student` y `email` llegan en `null` para el administrador técnico. Única excepción al enmascarado de correos; `email_masked` intacto. Cada lectura se audita como `view_student_identity`. La bitácora tampoco lo revela: desde el 2026-09-22 las filas del revisor llegan al administrador sin `student_ids`, sin `event_ids` y sin el destino de las fichas que abre, y las sesiones que valora, oculta o borra un estudiante tampoco dicen cuál, en el listado y en el CSV; y los eventos firman en un espacio de seudónimos que ninguna exportación invertible comparte (R-1, §10.4.bis, D-08). Queda lo que ninguna clave cierra: la correlación aproximada por marcas de tiempo. |
 
 ### 12.2 Auditoría
 

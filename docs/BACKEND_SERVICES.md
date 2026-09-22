@@ -32,9 +32,9 @@ Decisión rectora **D-12 (atomicidad)**: cada acción auditable + su `audit_logs
 
 **Métodos**:
 
-- `async delete_account(user_id, confirmation: str)` — Hard DELETE de la cuenta. Exige `confirmation == "ELIMINAR"` (envuelto en el router con texto en UI). Escribe el audit **antes** del DELETE para que el FK `actor_id` siga siendo válido al hacer `INSERT` (SET NULL lo nulificará después por `Evo 005b`), **sin `details` y sin IP**, y a continuación llama a `_anonimizar_bitacora`. Errores: `INVALID_CONFIRMATION`, `USER_NOT_FOUND`.
+- `async delete_account(user_id, confirmation: str)` — Hard DELETE de la cuenta. Exige `confirmation == "ELIMINAR"` (envuelto en el router con texto en UI). Escribe el audit **antes** del DELETE para que el FK `actor_id` siga siendo válido al hacer `INSERT` (SET NULL lo nulificará después por `Evo 005b`), **sin `details` y sin IP**, y a continuación llama a `audit_service.anonimizar_bitacora` (§2.3), que desde el 2026-09-22 comparte con el borrado desde el panel. Errores: `INVALID_CONFIRMATION`, `USER_NOT_FOUND`.
   **Ya no recibe `ip`** (2026-09-17): al eliminar la cuenta la bitácora deja de guardar quién, IP incluida, así que no habría dónde ponerla.
-- `async _anonimizar_bitacora(user_id, email)` (privado) — Quita de `audit_logs` los datos personales de quien se va: borra de `detail` las claves de `_CLAVES_IDENTIFICADORAS` (`email`, `from`, `to`) y pone `ip_address` a NULL, conservando `action`, `target_type`, `target_id` y `created_at`. Busca por **dos** criterios (`actor_id = :uid OR detail->>'email' = :correo`) porque `user_login_failed` se escribe con `actor_id = NULL` y lleva el correo tecleado. Política y base legal: `docs/DATA_RETENTION_POLICY.md` §3.1.
+- La limpieza de la bitácora al borrar ya no vive aquí: desde el 2026-09-22 es `audit_service.anonimizar_bitacora` (§2.3), compartida con el borrado desde el panel.
 - `async change_password(user, current_password, new_password)` — Verifica `current_password` con bcrypt (`bcrypt.checkpw`), rechaza si es igual al nuevo, hashea con `bcrypt.gensalt(rounds=12)` y delega a `user_repo.update_password`. Errores: `WRONG_PASSWORD`, `SAME_PASSWORD`.
 - `async export_data(user_id, fmt: "json"|"csv")` — Construye un dump de los datos del usuario: cuenta, consentimiento activo (con JOIN a `consent_versions.version`), preferencias, y **contadores** (no contenido) de sesiones/mensajes/reportes. Si `fmt=="csv"`, aplana via `_to_csv()` (helper estático interno, escritura a `io.StringIO`).
 
@@ -45,7 +45,7 @@ Decisión rectora **D-12 (atomicidad)**: cada acción auditable + su `audit_logs
 **Side effects**: ninguno fuera de BD.
 
 **Notas no-evidentes**:
-- En `delete_account`, el orden es **audit_log_action() → _anonimizar_bitacora() → user_repo.delete()**, y los tres pasos son sensibles al orden. El audit va primero porque después el `actor_id` ya no existiría y el INSERT fallaría por FK. La anonimización va **antes** del DELETE porque después `actor_id` es NULL y no habría forma de encontrar las filas. El commit lo dispara `user_repo.delete()`, así que los tres viajan en la misma transacción: no puede quedar una cuenta borrada con la bitácora a medio limpiar ni al revés.
+- En `delete_account`, el orden es **audit_log_action() → anonimizar_bitacora() → user_repo.delete()**, y los tres pasos son sensibles al orden. El audit va primero porque después el `actor_id` ya no existiría y el INSERT fallaría por FK. La anonimización va **antes** del DELETE porque después `actor_id` es NULL y no habría forma de encontrar las filas. El commit lo dispara `user_repo.delete()`, así que los tres viajan en la misma transacción: no puede quedar una cuenta borrada con la bitácora a medio limpiar ni al revés.
 - Hasta 2026-09-17 `delete_account` guardaba el correo del estudiante en `audit_logs.details` y nada lo limpiaba después: la fila sobrevivía con el correo en texto plano indefinidamente, mientras la interfaz prometía «se borran tu cuenta y tus datos personales». Tests: `tests/test_bitacora_tras_eliminar_cuenta.py`.
 - `_to_csv` aplana dicts anidados con prefijo `"section.key"`. Booleans y `None` se serializan como string.
 
@@ -59,7 +59,9 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 
 ### 2.3 `audit_service` — módulo (no clase) (110 líneas)
 
-**Propósito**: writer del audit log + whitelist de acciones permitidas.
+**Propósito**: writer del audit log + whitelist de acciones permitidas + la limpieza de la bitácora al borrar una cuenta.
+
+**`async anonimizar_bitacora(db, *, user_id, email)`** (movida aquí desde `account_service` el 2026-09-22, R-1) — Quita de `audit_logs` los datos personales de una cuenta que se borra: las claves de `_CLAVES_IDENTIFICADORAS` (`email`, `email_masked`, `from`, `to`) y la IP, conservando `action`, `target_type`, `target_id` y las fechas. La llaman los dos caminos de borrado —`AccountService.delete_account` y `AdminUsersService.delete_user`/`bulk_action`—, siempre **antes** del DELETE (después, `actor_id` ya es NULL). Tres criterios: `actor_id`; el correo en claro de los `user_login_failed` antiguos (**transitorio**: cuando el script de enmascarado haya corrido en todos los entornos no encuentra nada); y `action = 'user_login_failed' AND target_id`, acotado a esa acción porque las del administrador también tienen la cuenta de destino y su IP es la suya. La fila `delete_user` del panel no la alcanza. No hace commit (D-12). Tests: `tests/test_bitacora_tras_eliminar_cuenta.py`.
 
 **Constante pública**:
 - `ALLOWED_ACTIONS: frozenset[str]` — **vocabulario completo y canónico** de las 29 acciones permitidas (verificado 2026-09-14; eran 26 antes de D-29):
@@ -96,7 +98,7 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 
 **Métodos async**:
 - `register(email, password, display_name, ip) -> UserResponse` — Crea usuario + emite `user_register` audit en una sola transacción (D-12 estricto: `user_repo.create()` sólo flushea, `auth_service.register` commitea una vez después del audit). Error: `DUPLICATE_EMAIL`.
-- `login(email, password, remember_me=False) -> LoginResponse` — Rechaza `deleted_at != NULL` y `disabled_at != NULL` (esta última con `DISABLED:{reason}`). Error: `INVALID_CREDENTIALS`. **No** emite audit log aquí — el router emite `user_login` o `user_login_failed`.
+- `login(email, password, remember_me=False) -> LoginResponse` — Rechaza `deleted_at != NULL` y `disabled_at != NULL` (esta última con `DISABLED:{reason}`). El correo llega ya normalizado —minúsculas, sin espacios— por `LoginRequest` (`schemas/auth.py::normalizar_correo`, 2026-09-22; también `ForgotPasswordRequest`). Error: `INVALID_CREDENTIALS`, como `CredencialesInvalidas(ValueError)` desde el 2026-09-22: lleva `cuenta_id`, la cuenta cuyo correo se tecleó si existe, para que el router la anote como destino del `user_login_failed` sin volver a buscarla. **No** emite audit log aquí — el router emite `user_login` o `user_login_failed`.
 - `forgot_password(email) -> (ForgotPasswordResponse, user_id|None)` — Anti-enumeración D-03: la response es idéntica exista o no el email. Tokens disabled/deleted se tratan como inexistentes. Devuelve el `user_id` real al router sólo para que pueda escribir un `password_reset_requested` audit. **NO devuelve `reset_link` en la response** — comentario explícito: ese leak permitía takeover de cuentas en el flujo MVP. El token raw se persiste hasheado SHA-256 en `password_reset_tokens` y el plaintext viaja **por correo** desde el 2026-09-19 (`_enviar_enlace_de_recuperacion` → §2.13). Antes de esa fecha no se entregaba por ningún canal: la recuperación de contraseña no funcionaba en producción.
 - `validate_reset_token(raw_token) -> TokenValidationResponse` — Hashea SHA-256, busca; reporta `invalid` o `expired` sin distinguirlos en HTTP (también anti-enumeración).
 - `reset_password(request) -> uuid.UUID` — Devuelve `user_id` para que el router emita `password_reset_completed` sin lookup extra. Errores: `INVALID_TOKEN`, `EXPIRED_TOKEN`.
@@ -412,7 +414,7 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 **Reglas**:
 - D-03: nunca serializa `messages.content`.
 - D-07: paginación `{items, total, page, page_size}`.
-- D-08: CSV anonimiza ids con `seudonimo()` — HMAC-SHA256 con clave del despliegue, 16 hex. Antes `sha256[:16]` sin clave, que era precalculable por quien tuviera la lista de identificadores.
+- D-08: CSV anonimiza ids con `seudonimo(..., ambito=INVESTIGACION)` — HMAC-SHA256 con clave del despliegue, 16 hex. Antes `sha256[:16]` sin clave, que era precalculable por quien tuviera la lista de identificadores. `INVESTIGACION` en las pestañas, que se cruzan entre sí; la de Seguridad firma en `EVENTOS` (2026-09-22): Estudio y Uso las puede invertir el administrador con lo que ya tiene, y un evento en su espacio quedaría reidentificado.
 - D-12: action + audit atómico.
 - **State machine**: `open → triaged|dismissed`, `triaged → resolved|dismissed`. Resto raise `INVALID_TRANSITION` (409). Documentación de por qué `open→dismissed` está permitido directo (reports triviales).
 
@@ -454,7 +456,7 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 - `async list_events(filtros..., page, page_size, reveal_identity, actor_id, actor_role, ip=None)` — Delega a `SafetyEventRepository.list_with_filters`. **Firma ampliada en D-29**: si `reveal_identity` es falso devuelve los items sin tocar; si es verdadero resuelve las identidades en **un solo batch** (`repo.get_students_for`) y emite **una** fila `view_student_identity` por consulta —con `event_ids`, `student_ids` sin repetidos, `count` y `filters`— seguida de `commit()`. Sí, es un `GET` que escribe: hay precedente en `export_csv_rows` y aquí es más necesario todavía. **No registra nada si no se reveló ninguna identidad**, para que la bitácora no entierre las lecturas reales bajo el ruido de páginas vacías y consultas del administrador técnico.
 - `async count_pending() -> int` (nuevo, D-29) — Delega a `repo.count_by_status("active")`. Alimenta el contador del menú lateral del revisor clínico, que no tiene acceso a `/admin/dashboard`.
 - `async update_event_status(event_id, new_status, notes, admin_id, actor_role, reveal_identity=False, ip=None)` — Valida transición + delega + audit `review_safety_event` + commit. **Firma ampliada en D-29**: `actor_role` sustituye al `"admin"` que antes iba escrito a mano, y `reveal_identity` hace que la respuesta del PATCH traiga la identidad igual que el listado — el panel fusiona la fila devuelta sobre la que ya tenía, así que un `student: null` le borraría al revisor el correo del estudiante justo después de marcar el evento. No se audita otra vez como `view_student_identity`. Errores: `SAFETY_EVENT_NOT_FOUND`, `INVALID_TRANSITION`.
-- `async export_csv_rows(filtros..., admin_id, ip)` — Audit + commit antes de stream (mismo patrón que reports). CSV hashea `session_id` y `user_id`. **Sigue siendo solo de administrador** — ver `docs/API_REFERENCE.md`. **Pagina hasta agotar** (fase 4, 2026-09-14): mismo defecto y mismo arreglo que en reportes — una sola página de 100 y parada silenciosa.
+- `async export_csv_rows(filtros..., admin_id, ip)` — Audit + commit antes de stream (mismo patrón que reports). CSV seudonimiza `session_id` y `user_id` en el espacio `EVENTOS` (2026-09-22), que ninguna exportación invertible comparte. **Sigue siendo solo de administrador** — ver `docs/API_REFERENCE.md`. **Pagina hasta agotar** (fase 4, 2026-09-14): mismo defecto y mismo arreglo que en reportes — una sola página de 100 y parada silenciosa.
 
 **Audit**: `review_safety_event`, `export_data`, `view_student_identity`.
 
@@ -495,10 +497,10 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 **Propósito**: list/detail/disable/enable/delete/bulk/cohort sobre `users`.
 
-**Reglas**: D-04 (`mask_email`), D-03, D-12 (audit atómico para `view_user`, `disable_user`, `enable_user`, `delete_user`, `update_cohort`, `change_user_role`). **Única excepción a D-04** desde D-29: `get_user_detail` añade el correo SIN enmascarar cuando quien consulta es `clinical_reviewer` — con `a***@dominio` ese rol no puede escribirle a nadie, que es el punto entero del rol. El administrador técnico sigue viendo solo la máscara.
+**Reglas**: D-04 (`mask_email`, que vive en `app/core/enmascarado.py` desde el 2026-09-22 y se sigue importando desde aquí), D-03, D-12 (audit atómico para `view_user`, `disable_user`, `enable_user`, `delete_user`, `update_cohort`, `change_user_role`). **Única excepción a D-04** desde D-29: `get_user_detail` añade el correo SIN enmascarar cuando quien consulta es `clinical_reviewer` — con `a***@dominio` ese rol no puede escribirle a nadie, que es el punto entero del rol. El administrador técnico sigue viendo solo la máscara.
 
 **Función de módulo**:
-- `mask_email(email) -> str` — `f"{local[0]}***@{domain}"`. Maneja `None`, sin `@`, local vacío.
+- `mask_email(email) -> str` — reexportado desde `app/core/enmascarado.py` (ver §7).
 
 **Constante de módulo** (nueva, D-29):
 - `_STAFF_ROLES = frozenset({"admin", "clinical_reviewer"})` — cuentas de personal: fuera de deshabilitar, eliminar y asignación (individual o masiva) de cohorte. Hasta la fase 3 la comprobación era `user.role == "admin"` repetida a mano en cinco sitios; al nacer el rol clínico eso dejaba una cuenta de bienestar expuesta a que una acción masiva la deshabilitara o la borrara igual que a un estudiante. Los nombres del **contrato público** (`skipped_admin`, `CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`) se conservan a propósito pese a cubrir ahora más roles: los lee el panel y están documentados en `docs/API_REFERENCE.md`; renombrarlos sería un cambio incompatible a cambio de estética. Lo que sí cambió es el texto que ve la persona («una cuenta de personal»). Su espejo en el frontend es `STAFF_ROLES` / `isStaffRole` en `frontend/src/constants/roles.ts` — el mismo contrato escrito dos veces; si divergen, el panel ofrece un botón que el servidor rechaza.
@@ -514,12 +516,19 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 - `async disable_user(user_id, reason, admin_id, ip)` — Setea `disabled_at=now()`, `disabled_reason`. Audit `disable_user` + commit. Errores: `USER_NOT_FOUND`, `CANNOT_DISABLE_ADMIN`, `ALREADY_DISABLED`.
 - `async enable_user(user_id, admin_id, ip)` — Limpia ambos campos. Audit `enable_user` con `details.previous_reason`. Errores: `USER_NOT_FOUND`, `ALREADY_ENABLED`.
 - `async change_user_role(user_id, new_role, reason, admin_id, ip) -> User` (nuevo, D-29) — Concede o retira `clinical_reviewer`. `UPDATE` + fila de auditoría en la misma transacción (D-12): o queda constancia del cambio o no hay cambio. Emite `grant_clinical_reviewer` o `revoke_clinical_reviewer` con `details={reason, previous_role}`. Errores en este orden, que **importa**: `USER_NOT_FOUND`; `CANNOT_CHANGE_OWN_ROLE` (va ANTES que la guarda de administrador a propósito — solo un admin llega aquí, así que comprobar primero el rol del objetivo haría inalcanzable justo la regla que impide auto-concederse acceso clínico); `CANNOT_CHANGE_ADMIN_ROLE`; `USER_DISABLED`; `ROLE_UNCHANGED` (sin él, repetir la acción escribiría una concesión falsa con una justificación nueva).
-- `async delete_user(user_id, admin_id, ip)` — Hard DELETE gated en disable previo. Audit ANTES del DELETE (snapshot identity). Errores: `USER_NOT_FOUND`, `CANNOT_DELETE_ADMIN` (desde D-29 cubre `_STAFF_ROLES`), `USER_NOT_DISABLED`.
-- `async bulk_action(user_ids, action: "disable"|"enable"|"delete", reason, admin_id, ip) -> dict` — Aplica acción a muchos en UN solo commit. Buckets de skip: `skipped_admin` (cuentas de `_STAFF_ROLES`, nunca tocadas sea cual sea la acción), `skipped_already_state`, `skipped_must_disable_first` (solo aplica a action='delete' — enforces el two-step), `not_found`. Para delete: two passes (audit+flush primero, deletes después).
+- `async delete_user(user_id, admin_id, ip)` — Hard DELETE gated en disable previo. Audit ANTES del DELETE (snapshot identity). Desde el 2026-09-22 limpia la bitácora del estudiante (`audit_service.anonimizar_bitacora`) entre el audit y el DELETE, como el borrado de la propia persona. Errores: `USER_NOT_FOUND`, `CANNOT_DELETE_ADMIN` (desde D-29 cubre `_STAFF_ROLES`), `USER_NOT_DISABLED`.
+- `async bulk_action(user_ids, action: "disable"|"enable"|"delete", reason, admin_id, ip) -> dict` — Aplica acción a muchos en UN solo commit. Buckets de skip: `skipped_admin` (cuentas de `_STAFF_ROLES`, nunca tocadas sea cual sea la acción), `skipped_already_state`, `skipped_must_disable_first` (solo aplica a action='delete' — enforces el two-step), `not_found`. Para delete: two passes (audit+flush primero, deletes después), con la limpieza de la bitácora de cada cuenta entre las dos (2026-09-22).
 - `async set_cohort(user_id, cohort, admin_id, ip)` — Audit `change_config` target_type=`user_cohort` con `details={old, new}`.
 - `async set_cohort_bulk(user_ids, cohort, admin_id, ip) -> dict` — Cada user un audit row individual `update_cohort` con `bulk: True`. Skip de `_STAFF_ROLES` server-side (la UI ya los oculta de la selección): una cuenta de bienestar con cohorte asignada entraría en las agregaciones de la tesis como si fuera participante. Devuelve `{updated, unchanged, not_found, skipped_admin}`.
 
 **Audit emitidas**: `view_user`, `disable_user`, `enable_user`, `delete_user`, `change_config`, `update_cohort`, `grant_clinical_reviewer`, `revoke_clinical_reviewer`.
+
+### 3.8 `bitacora_para_el_administrador` — módulo (R-1, 2026-09-22)
+
+- `fila_para_el_administrador(*, actor_role, actor_id, target_type, target_id, detail) -> FilaParaElAdministrador(target_id, details, target_hidden)` — Lo que el administrador técnico puede ver de una fila de `audit_logs`.
+- `destino_para_el_administrador(*, actor_role, actor_id, target_type, target_id) -> (target_id, oculto)` — La regla del destino, aparte porque la usan el listado y el CSV: se oculta cuando un `clinical_reviewer` actúa sobre un `user` que no es él mismo, y cuando un estudiante valora, oculta o borra una sesión —la cola de crisis enseña el prefijo de la sesión de cada evento—. Lo que el revisor hace sobre su propia cuenta —iniciar sesión— conserva su destino. La llama `list_admin_logs` por cada fila antes de serializar. Si la fila es de un `clinical_reviewer` sobre un `user`, quita el destino y marca `target_hidden: True`; sustituye `student_ids` por `student_count` y quita `event_ids`; enmascara, a cualquier profundidad, todo valor que sea entero un correo y todo valor bajo la clave `email`. No muta la fila: `detail` es el JSONB de un objeto del ORM, y mutarlo lo marcaría como sucio.
+- **Por qué existe**: con `student_ids` y los destinos del revisor, el administrador reconstruía quién está en la cola de crisis (D-29) sin tocar una ruta del rol clínico. Contexto completo: `docs/ADMIN_PANEL.md` §10.4.bis.
+- Tests: `backend/tests/test_bitacora_para_el_administrador.py`.
 
 ---
 
@@ -681,6 +690,14 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 ```
 
 `expire_on_commit=False` para que los modelos ORM sigan siendo usables tras commit (necesario para serializar a Pydantic en routers).
+
+### `anonimizacion.py` (2026-09-21)
+
+`seudonimo(valor, *, ambito) -> str` — HMAC-SHA256 con `EXPORT_PSEUDONYM_KEY` (respaldo: `JWT_SECRET`), 16 hex; `exigir_clave()` falla antes de abrir un CSV si no hay clave. **Espacios** (R-1, 2026-09-22): `BITACORA`, `REPORTES`, `INVESTIGACION` y `EVENTOS` dan seudónimos distintos para el mismo valor. La regla: ninguna exportación que el administrador pueda invertir comparte espacio con los eventos de seguridad. Puede invertir la bitácora y los reportes (cruzando por `id` con sus listados) y las pestañas de métricas (Estudio casa con lo que él importa; Uso, con `last_session_at`). Por eso los eventos —cola de crisis y Métricas → Seguridad— firman en `EVENTOS`. `ambito` es obligatorio para que una exportación nueva no caiga por defecto en el de investigación; `tests/test_espacios_de_seudonimos.py` falla si una no declara el suyo.
+
+### `enmascarado.py` (2026-09-22)
+
+`mask_email(email) -> str` — `ana.perez@dominio` → `a***@dominio` (D-04). Sin `@` → `***@***`; una parte local de 0 o 1 caracteres se oculta entera (con una letra, la inicial ES el correo). Estaba escrita dos veces —en `users_service` y en el router de la bitácora— y desde R-1 la usan también el registro, el login fallido y la recuperación de contraseña, que escriben el correo ya enmascarado. La réplica en SQL de la misma regla está en `backend/scripts/enmascarar_correos_de_la_bitacora.sql`; si una cambia, cambia la otra. `email_service._enmascarar` **no** es una copia: sirve a los logs de envío, con otro formato.
 
 ---
 
