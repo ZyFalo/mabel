@@ -128,6 +128,7 @@ Pegar en Railway → `web` → Variables (Add Reference para `DATABASE_URL`, el 
 |---|---|---|
 | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (Reference) | Conexión a Postgres. Se normaliza a asyncpg en config.py. |
 | `JWT_SECRET` | (el hex del paso 3.3) | HS256 sign/verify. Web aborta boot si vacío (lifespan en `app/main.py`). |
+| `EXPORT_PSEUDONYM_KEY` | (otro hex, generado aparte como en §3.3) | Clave HMAC de los seudónimos de las exportaciones CSV (D-08). **Vacía = usa `JWT_SECRET` de respaldo**: funciona, pero ata los seudónimos a un secreto de autenticación, y rotarlo los cambia todos en silencio, rompiendo el cruce con lo exportado antes. Ponle un valor propio, **distinto** de `JWT_SECRET`, y hazlo **antes** de descargar las exportaciones definitivas del estudio. Ver `backend/app/core/anonimizacion.py`. |
 | `LLM_PROVIDER` | `openai_compat` | Default del factory. Activa `OpenAICompatAdapter`. |
 | `LLM_FLAVOR` | `mabel_gemma4` | Selecciona el system prompt fijo del fine-tune. NO usar `generic` en prod. |
 | `LLM_BASE_URL` | `https://<workspace>--<app>-serve.modal.run/v1` | Endpoint OpenAI-compat de Modal (paso 4.2). |
@@ -612,7 +613,7 @@ Lo que sabemos que falta para que el deploy sea production-grade al 100% pero no
 2. **Alertas de deploy fallido** — sin webhook configurado. Recomendado: crear webhook Railway → Discord channel del equipo, evento `deployment.failed`.
 3. **Health probe externo** — no hay UptimeRobot / Better Uptime apuntando al `/api/v1/health`. Si Railway tiene un incidente prolongado, nadie se entera hasta que un estudiante reporta. Recomendado para el piloto.
 4. **Modal GPU monitoring** — no hay alerta cuando la GPU pool no logra crear instances (e.g. T4 sold out en la región). Documentado en backlog del repo `Gemma4-Mabel`.
-5. **Rotation policy del `JWT_SECRET`** — no hay calendario. Decisión pendiente: rotar al final del piloto invalidando todas las sesiones, o no rotar hasta post-mortem.
+5. **Rotation policy del `JWT_SECRET`** — no hay calendario. Decisión pendiente: rotar al final del piloto invalidando todas las sesiones, o no rotar hasta post-mortem. Con `EXPORT_PSEUDONYM_KEY` configurada, rotarlo ya no toca los seudónimos de las exportaciones; sin ella, sí (ver la tabla de variables del servicio web).
 6. **Multi-región** — todo está en una sola región Railway. Si Railway US-East cae, Mabel cae. Aceptable para piloto de 30 estudiantes en Bogotá; revisar para escala.
 7. ~~Volume mount para `UPLOAD_DIR`~~ — ya no aplica: desde 2026-09-06 no hay uploads de audio (voz en navegador).
 8. **CSP / security headers** — FastAPI no aplica Content-Security-Policy. El SPA es simple (sin iframes externos) pero un audit pen-test lo marcará. Backlog Fase 10.

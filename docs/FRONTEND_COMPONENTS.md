@@ -328,9 +328,62 @@ Badges leen `pendingReports` y `activeSafetyEvents` del `useAdminStore`. Active 
 
 **Filtrado por rol (D-29)**: cada `NavItem` lleva `roles?: readonly UserRole[]`, con `ADMIN_ONLY` por defecto — si mañana se añade un módulo y nadie piensa en el revisor clínico, el fallo seguro es que **no** le aparezca, no que le aparezca una sección que el backend le va a negar con un 403. Al revisor solo le queda «Eventos de seguridad» (renombrado del `Safety events` inglés: para él esa es su navegación **entera**, y una etiqueta técnica le pediría traducir para encontrar lo único que puede hacer). Los grupos que se quedan sin elementos desaparecen enteros —un encabezado «Datos» vacío se lee como un panel roto— y los encabezados de grupo solo se pintan si queda más de un grupo: coronar una lista de uno con «Operación» es etiquetar por etiquetar. Además, al revisor se le muestra una píldora «Revisión clínica» bajo el título: sin ella, un psicólogo ve un «Panel administrativo» con un solo enlace y la lectura natural es que algo se rompió. Al administrador no se le pone — para él el panel completo ya es la norma.
 
+#### Capa compartida (2026-09-21)
+
+Hasta esta fecha el panel tenía el mismo código escrito una vez por página. Lo que sigue lo reúne; cada pieza dice en su cabecera **a cuántas copias sustituye y cuáles siguen vivas**, porque la adopción está a medias a propósito: se migraron los cuatro listados (Usuarios, Reportes, Eventos de seguridad, Bitácora) y no Dashboard, Métricas ni Configuración, que no son listados.
+
+##### `hooks/useListadoAdmin.ts`
+La máquina de «listado paginado con filtros», que estaba cuatro veces. Expone `datos`, `cargando`, `error`, `recargar` y `fusionar`.
+
+Tres cosas no son gusto, son requisitos que impusieron los consumidores:
+- **`construirParametros` lo envuelve quien llama**, con dependencias campo a campo. Con el objeto `filters` entero, cada pulsación en un buscador le cambia la identidad y vuelve a disparar la consulta pese al retraso: se retrasaría el valor, no el disparo. La bitácora lo tenía medido —nueve teclas, diez consultas—.
+- **El tamaño de página se calcula fuera**: Eventos pide 100 en vista por sesión para no partir la cronología de una sesión entre dos páginas.
+- **`error` y «vacío» son estados DISTINTOS.** Quien consuma esto mira `error` ANTES que `datos`.
+
+`recargar({ silencioso: true })` recarga sin encender el indicador de carga. Es obligatorio junto a `fusionar`: sin ello la recarga pone `cargando` en cierto en el mismo lote de React, la tabla sustituye todas las filas por «Cargando…» y la fusión optimista nunca llega a verse.
+
+Lleva guarda de generación y de montaje: dos consultas en vuelo no se pisan según el orden en que respondan, y una respuesta tardía no escribe sobre un componente ya desmontado.
+
+`useValorRetrasado(valor, ms)` acompaña al hook para los campos de texto libre. **Lo que hay que meter en las dependencias es el valor RETRASADO, no el inmediato**; poner el inmediato deja el retraso decorativo.
+
+##### `components/admin/BannerDeError.tsx`
+El aviso de que algo no cargó, que estaba copiado byte a byte en seis sitios. El botón dice **qué** reintenta vía `aria-label` sin cambiar lo que se ve, y el reintento es opcional: un 403 no se arregla repitiendo. `role="alert"` se conserva —el aviso aparece tras una acción y hay que interrumpir—.
+
+##### `components/admin/Chip.tsx`
+Los siete estilos base de la píldora de estado, repetidos en tres sitios, más cuatro **tonos semánticos**: `pendiente`, `enCurso`, `resuelto`, `neutro`.
+
+**No unifica el vocabulario, y es deliberado.** Reportes habla de `open/triaged/resolved/dismissed`, Eventos de `active/reviewed/resolved` y Usuarios de `ok/no_consent/revoked/new_version_required`: son tres dominios distintos que coincidían en el nombre de la constante. Aquí solo vive qué aspecto tiene cada tono; qué estado es de qué tono lo decide cada página.
+
+`descripcion` añade `role="img"` y nombre accesible — **y ese nombre SUSTITUYE al contenido visible**, así que hay que escribirla incluyendo lo que se lee.
+
+##### `components/admin/RangoDeFechas.tsx`
+El par Desde/Hasta, que estaba cinco veces con identificadores fijos. Ahora los genera `useId`, y detecta el rango invertido: antes devolvía cero resultados sin decir por qué. El navegador además los acota entre sí con `min`/`max`.
+
+El formato que muestra el campo (`dd/mm/aaaa`) lo dibuja el navegador según SU idioma, no según el `lang` del documento ni nada que se pueda poner aquí.
+
+##### `components/admin/Severidad.tsx`
+`DistintivoDeSeveridad` y `LeyendaDeSeveridad`, salidos de `SafetyEvents`. Salen juntos porque la leyenda usa el distintivo.
+
+**No son un `Chip`**: es un cuadrado con número tabular, `role="img"` con nombre accesible, y variante crítica con aviso. **El nivel 5 va en rojo SÓLIDO con texto blanco**, no en el rojo claro de los demás: la píldora «Activo» comparte familia de color y un 5 clarito se confunde con ella de un vistazo. Reportes usa el rojo claro para su 5 y eso está bien — allí la severidad la elige el estudiante, no la calcula el detector.
+
+##### `components/admin/PanelVacio.tsx`
+El hueco donde iría una gráfica sin datos. Diez usos en Métricas. `altura` no es opcional: el hueco ocupa lo mismo que la gráfica que sustituye, o la página da un salto cuando los datos aparecen.
+
+##### `components/admin/AvisoDeDesplazamiento.tsx`
+«Hay más columnas a la derecha», dentro de `DataTable`. A 768 px Usuarios esconde 349 px y Bitácora 113: se alcanzan desplazando, pero nada lo decía. **Sin `aria-live`**: quien usa un lector navega la tabla por celdas y el `<caption>` y los `scope` ya le dicen qué columnas hay.
+
+##### `utils/formatoDeFechas.ts` · `utils/plural.ts` · `types/admin.ts`
+Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFecha`), concordancia de número, y los tipos compartidos. Los tres declaran en su cabecera qué copias siguen vivas.
+
 #### Primitivos de tabla / filtros / paginación
 
 ##### `DataTable.tsx`
+
+> **Cambios del 2026-09-21.** Cuatro defectos que no se veían mirando la pantalla:
+> - **Ordenar era imposible sin ratón.** El `<th>` llevaba `onClick` y `aria-sort` pero ni `tabIndex`, ni `role`, ni teclado. Ahora el encabezado ordenable es un `<button>` que hereda la tipografía de la celda, así que no cambia nada de lo que se ve.
+> - **Ninguna tabla tenía `<caption>` ni `scope`.** La prop `titulo` pone un caption que se oye pero no se ve —el título ya está en el encabezado de la página—.
+> - **Nueva prop `error`**: con ella la tabla CALLA en vez de pintar su mensaje de vacío. Las cuatro páginas hacen `rows={data?.items ?? []}`, así que tras un fallo se leía «Todavía no hay ninguna cuenta registrada» debajo del banner rojo.
+> - **Aviso de desplazamiento horizontal**, medido con `ResizeObserver` sobre el contenedor y no con `window.resize`: el ancho de la tabla cambia sin que la ventana se entere al desplegar una fila, al cargar tarde las tipografías o con el cajón de navegación en móvil. (La barra lateral del panel es de 220 px **fijos** y no se pliega — la que sí lo hace, 268/60, es la del estudiante.)
 Tabla genérica con sort por columna (click header) y filas expandibles.
 
 ```ts

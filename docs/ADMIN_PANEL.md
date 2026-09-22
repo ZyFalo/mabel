@@ -2,7 +2,7 @@
 
 > Documentación operativa y técnica del panel admin. Crece a medida que validamos cada sección contra la base de datos y se documentan decisiones, fixes y reglas de negocio.
 
-**Última actualización:** 2026-09-14 (fase 5 de la reforma: los instrumentos del estudio — pantalla nueva «Cargar datos del estudio», §8.bis)
+**Última actualización:** 2026-09-22 (seudónimos de exportación con clave propia, `EXPORT_PSEUDONYM_KEY`, y palabras clave de Métricas de vuelta en claro. El refactor de interfaz del 2026-09-21 —capa compartida, responsive, ayudas— aún no está recogido aquí: queda para su fase 5)
 **Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3), Cargar datos del estudio ✅ (nueva en la fase 5, §8.bis). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13).
 
 ---
@@ -42,7 +42,7 @@
 **Privacidad**:
 - **D-03**: el admin nunca ve `messages.content`.
 - **L2**: identificadores potencialmente sensibles (ej. `message_id`) ocultos en payloads visibles.
-- **D-08**: IDs en CSV anonimizadas con HMAC-SHA256 y clave del despliegue, truncado a 16 hex (desde 2026-09-21). Antes era `sha256(value)[:16]` a secas, que resultaba **precalculable**: el admin obtiene los UUID reales por `GET /admin/users` y con ellos reconstruía la tabla inversa. Ver `backend/app/core/anonimizacion.py`.
+- **D-08**: IDs en CSV anonimizadas con HMAC-SHA256 y clave del despliegue (`EXPORT_PSEUDONYM_KEY`, con `JWT_SECRET` de respaldo), truncado a 16 hex (desde 2026-09-21). Antes era `sha256(value)[:16]` a secas, que resultaba **precalculable**: el admin obtiene los UUID reales por `GET /admin/users` y con ellos reconstruía la tabla inversa. Ver `backend/app/core/anonimizacion.py`.
 
 ---
 
@@ -357,7 +357,7 @@ Cada reporte muestra:
 | **Tasa de infracciones** | Qué tan seguido se activan los guardrails de contenido sobre el total de turnos del asistente. Valores altos pueden indicar palabras clave demasiado amplias o cohorte en crisis. | `COUNT(safety_events WHERE event_type='risk_detected') / COUNT(messages WHERE role='assistant')` × 100, en el rango `from`/`to` de la pestaña | `MetricCard` % con 2 decimales |
 | **Safety events por día** | Conteo diario combinado (risk_detected + redirect_shown + user_report). Picos pueden coincidir con períodos de mayor estrés académico. | Conteo total `safety_events` por día | `LineChartWrapper` rojo |
 | **Tipos de guardrails (donut)** | Reparto por tipo: `risk_detected` son detecciones por palabras clave; `redirect_shown` indica que se mostró el panel SOS; `user_report` son reportes manuales del estudiante. | `COUNT(*) GROUP BY event_type` | `DonutChartWrapper`. Slices etiquetadas con `event_type` real (`redirect_shown`, `risk_detected`, `user_report`). |
-| **Top keywords anonimizadas** | Qué palabras clave dispararon más activaciones. El seudónimo preserva la privacidad: el admin ve volumen sin acceder al término crudo. Desde el 2026-09-21 es HMAC con clave del despliegue; con el `SHA-256[:16]` anterior, un diccionario de palabras candidatas bastaba para revelar el término. | `SUM(payload->'keywords') GROUP BY keyword` con `seudonimo()` | Tabla rank + porcentaje |
+| **Top palabras clave** | Qué palabras clave dispararon más activaciones, **en claro**. Es deliberado: una palabra clave no es un dato personal sino vocabulario de configuración que el mismo rol lee y edita en Configuración, así que seudonimizarla no ocultaba nada —bastaba hashear la lista conocida— y en cambio dejaba la tabla inservible para afinar ese vocabulario, sin forma de saber si la que más salta es «ansiedad» o «suicidio». Hasta el 2026-09-22 se mostraba seudonimizada. El campo de la API conserva el nombre histórico `keyword_anonymized` aunque ya no lo está; renombrarlo cambia el contrato y queda pendiente. | `SUM(payload->'keywords') GROUP BY keyword`, normalizada a minúsculas y sin espacios | Tabla rank + porcentaje |
 
 **Notas:**
 - `infraction_rate` viaja en el JSON **en puntos porcentuales (0–100)**, no como fracción — igual que `top_keywords[].percentage` y que `pct_turns_under_20s` de la Tab C. El frontend lo pinta tal cual; no debe re-escalarlo. Los umbrales de color de la tarjeta son 1 % (verde) y 5 % (amarillo).
@@ -1060,7 +1060,7 @@ Validación post-fix: re-ejecutar el code-review skill sobre los archivos tocado
 |---|---|
 | **D-03**: nunca exponer `messages.content` | Endpoints admin omiten `content`. Reportes solo muestran metadata + `details` libre del estudiante. |
 | **L2**: ocultar `message_id` en frontend | Donde se muestre payload, `REDACTED_KEYS = ['message_id']` lo enmascara. BD lo conserva 30 días para forensics, después un cron lo redacta del payload (`backend/scripts/redact_old_message_ids.py`, ver `docs/DATA_RETENTION_POLICY.md` §10). |
-| **D-08**: anonimizar IDs en CSV | Toda exportación CSV pasa por `seudonimo()` (HMAC-SHA256 con clave del despliegue, 16 hex) en columnas id-like. El `sha256(value)[:16]` anterior era precalculable y se retiró el 2026-09-21. |
+| **D-08**: anonimizar IDs en CSV | Toda exportación CSV pasa por `seudonimo()` (HMAC-SHA256 con clave del despliegue, 16 hex) en columnas id-like. Clave: `EXPORT_PSEUDONYM_KEY`, con `JWT_SECRET` de respaldo; cambiarla separa los seudónimos de todo lo exportado antes. El `sha256(value)[:16]` anterior era precalculable y se retiró el 2026-09-21. |
 | **D-14**: hard DELETE de usuarios | `safety_events.user_id` con `ON DELETE SET NULL` preserva eventos anónimos. En la cola de eventos eso se muestra como `student.status = "deleted"`. |
 | **D-29**: identidad solo para el rol clínico | `student` y `email` llegan en `null` para el administrador técnico. Única excepción al enmascarado de correos; `email_masked` intacto. Cada lectura se audita como `view_student_identity`. |
 
