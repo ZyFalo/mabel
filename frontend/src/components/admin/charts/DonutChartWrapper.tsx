@@ -45,7 +45,7 @@ export default function DonutChartWrapper({
     return (
       <div
         style={{ height }}
-        className="flex items-center justify-center text-sm text-text-primary/40 italic"
+        className="flex items-center justify-center text-sm text-ink-500 italic"
       >
         Sin datos suficientes
       </div>
@@ -119,7 +119,7 @@ export default function DonutChartWrapper({
             </span>
           )}
           {centerSubLabel && (
-            <span className="text-[10px] uppercase tracking-wider text-text-primary/50 mt-1">
+            <span className="text-[10px] uppercase tracking-wider text-ink-500 mt-1">
               {centerSubLabel}
             </span>
           )}

@@ -72,7 +72,7 @@ export function DistintivoDeSeveridad({ severidad }: { severidad: number | null 
     // Un guion para los eventos que no analizan contenido —mostrar las
     // líneas de ayuda, por ejemplo— y por tanto no tienen nivel. Antes se
     // pintaba el texto «null», que parecía un fallo del panel.
-    return <span style={{ color: 'var(--ink-400)', fontSize: 13 }}>—</span>
+    return <span style={{ color: 'var(--ink-500)', fontSize: 13 }}>—</span>
   }
 
   const estilo = ESTILOS[severidad] ?? {

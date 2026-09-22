@@ -23,6 +23,10 @@ interface InfoHintProps {
   className?: string
 }
 
+// Lo que mide la caja que responde al puntero (WCAG 2.5.8). El dibujo es
+// más pequeño y va centrado dentro.
+const ZONA_PULSABLE = 24
+
 export default function InfoHint({ text, large = false, className }: InfoHintProps) {
   const [open, setOpen] = useState(false)
   const [alignRight, setAlignRight] = useState(false)
@@ -50,12 +54,15 @@ export default function InfoHint({ text, large = false, className }: InfoHintPro
 
   const size = large ? 16 : 13
 
-  // Implemented as <span role="button"> instead of <button> on purpose:
-  // InfoHint is often placed inside <MetricCard> which can itself render
-  // as a <button> (when it has an onClick). HTML forbids nesting buttons,
-  // and React emits a hydration error. A span with role/tabIndex/keyboard
-  // handlers preserves accessibility (Tab focus, Enter/Space activation,
-  // aria-describedby, Esc to close) without violating DOM nesting rules.
+  // `<span role="button">` y no `<button>`, a propósito.
+  //
+  // Nació para poder vivir dentro de `MetricCard`, que con `onClick` era un
+  // `<button>`; eso ya no es así desde el 2026-09-22. La razón que sigue en
+  // pie es otra: `Consent.tsx` lo pone DENTRO de un `<label>`, y un `<button>`
+  // es un elemento etiquetable. El HTML no admite uno dentro de una etiqueta
+  // ajena, y una etiqueta sin `for` se asocia al primer etiquetable que
+  // contiene: la ayuda le robaría la etiqueta a su casilla. El span cumple el
+  // mismo contrato de teclado (Tab, Enter y Espacio, Escape) sin ese riesgo.
   function handleKeyDown(e: KeyboardEvent<HTMLSpanElement>) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -88,40 +95,48 @@ export default function InfoHint({ text, large = false, className }: InfoHintPro
         onBlur={() => setOpen(false)}
         onClick={handleClick}
         onKeyDown={handleKeyDown}
-        // 13 px de dibujo, 24 de zona pulsable: la capa invisible de la
-        // clase. Aparece seis veces en el onboarding y una en el
-        // consentimiento, donde se toca con el dedo.
+        // La caja mide 24×24 DE VERDAD (WCAG 2.5.8) y el dibujo sigue en 13.
+        //
+        // Hasta el 2026-09-22 la caja era de 13 y una capa `::before`
+        // agrandaba la zona pulsable. Con el dedo funcionaba, pero axe no ve
+        // pseudoelementos: medía 13×13 y lo marcaba como serio junto a sus
+        // vecinos. El margen negativo devuelve lo que la caja crece, así que
+        // en la maquetación ocupa lo mismo que el dibujo. Aparece seis veces
+        // en el onboarding y una en el consentimiento, además del panel.
         className="pista-info"
         style={{
-          width: size,
-          height: size,
+          width: ZONA_PULSABLE,
+          height: ZONA_PULSABLE,
+          margin: -(ZONA_PULSABLE - size) / 2,
+          flexShrink: 0,
           borderRadius: '50%',
-          background: 'transparent',
-          border: '1px solid var(--ink-300)',
-          color: 'var(--ink-400)',
-          padding: 0,
-          fontSize: Math.max(8, size - 5),
-          lineHeight: 1,
-          fontWeight: 700,
-          fontFamily: 'serif',
           cursor: 'help',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
           userSelect: 'none',
-          transition:
-            'border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
-        }}
-        onMouseOver={(e) => {
-          ;(e.currentTarget as HTMLSpanElement).style.borderColor = 'var(--ink-500)'
-          ;(e.currentTarget as HTMLSpanElement).style.color = 'var(--ink-700)'
-        }}
-        onMouseOut={(e) => {
-          ;(e.currentTarget as HTMLSpanElement).style.borderColor = 'var(--ink-300)'
-          ;(e.currentTarget as HTMLSpanElement).style.color = 'var(--ink-400)'
         }}
       >
-        i
+        {/* Los colores y su reacción al ratón y al foco viven en
+            `.pista-info__circulo` (index.css). */}
+        <span
+          aria-hidden="true"
+          className="pista-info__circulo"
+          style={{
+            width: size,
+            height: size,
+            borderRadius: '50%',
+            fontSize: Math.max(8, size - 5),
+            lineHeight: 1,
+            fontWeight: 700,
+            fontFamily: 'serif',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          i
+        </span>
       </span>
       {open && (
         <span

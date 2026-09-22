@@ -412,29 +412,21 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-[12px]">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Log ID
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Log ID</p>
           <p className="font-mono text-text-primary/80">{row.id.slice(0, 8)}</p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Actor
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Actor</p>
           <p className="font-mono text-text-primary/80">
             {row.actor_email_masked ?? row.actor_id?.slice(0, 8) ?? '— (sistema)'}
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Rol
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Rol</p>
           <RoleChip role={row.actor_role} />
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Target
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Target</p>
           <p className="font-mono text-text-primary/80">
             {row.target_type
               ? `${row.target_type}${row.target_id ? `:${row.target_id.slice(0, 8)}` : ''}`
@@ -442,9 +434,7 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            IP
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">IP</p>
           <p className="font-mono text-text-primary/80">{row.ip ?? '—'}</p>
         </div>
       </div>
@@ -458,7 +448,7 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
         </pre>
       </div>
 
-      <p className="text-[11px] text-text-primary/40 italic border-t border-gray-200 pt-2">
+      <p className="text-[11px] text-ink-500 italic border-t border-gray-200 pt-2">
         Los registros de auditoría son append-only. No es posible editar ni eliminar entradas. La FK{' '}
         <code>actor_id ON DELETE SET NULL</code> preserva el log incluso si el usuario fue
         eliminado.

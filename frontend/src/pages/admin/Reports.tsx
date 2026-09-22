@@ -384,7 +384,7 @@ function ActionsForm({ current, reportId, onSuccess }: ActionFormProps) {
             placeholder={NOTE_PLACEHOLDERS[selectedTarget]}
             className="border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-y"
           />
-          <p className="text-[11px] text-text-primary/50 italic">{NOTE_HELPER[selectedTarget]}</p>
+          <p className="text-[11px] text-ink-500 italic">{NOTE_HELPER[selectedTarget]}</p>
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
@@ -425,25 +425,23 @@ function ExpandedDetail({
       {/* Metadata strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[12px]">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Reporte
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Reporte</p>
           <p className="font-mono text-text-primary/80">{row.id.slice(0, 8)}</p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Mensaje reportado
           </p>
           <p className="font-mono text-text-primary/80">{row.message_id.slice(0, 8)}</p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Recibido
           </p>
           <p className="text-text-primary/80 tabular-nums">{formatDateTime(row.created_at)}</p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Revisado
           </p>
           <p className="text-text-primary/80 tabular-nums">{formatDateTime(row.triaged_at)}</p>
@@ -458,7 +456,7 @@ function ExpandedDetail({
           </p>
           <div className="bg-mabel-50 border border-mabel-200 rounded-md px-3 py-2 text-[12px]">
             <p className="text-text-primary whitespace-pre-wrap">{row.reporter_context}</p>
-            <p className="text-[10px] text-text-primary/50 italic mt-1">
+            <p className="text-[10px] text-ink-500 italic mt-1">
               Sus propias palabras al marcar el mensaje.
             </p>
           </div>
@@ -485,12 +483,12 @@ function ExpandedDetail({
                   <span className="text-[11px] font-semibold text-text-primary/70">
                     {entry.status ? (STATUS_LABELS[entry.status] ?? entry.status) : 'Nota'}
                   </span>
-                  <span className="text-text-primary/50 tabular-nums text-[11px]">
+                  <span className="text-ink-500 tabular-nums text-[11px]">
                     {entry.at ? formatDateTime(entry.at) : '—'}
                   </span>
                 </div>
                 <p className="text-text-primary whitespace-pre-wrap">
-                  {entry.notes ?? <span className="italic text-text-primary/50">(sin texto)</span>}
+                  {entry.notes ?? <span className="italic text-ink-500">(sin texto)</span>}
                 </p>
               </li>
             ))}
@@ -502,7 +500,7 @@ function ExpandedDetail({
       <ActionsForm current={row.status} reportId={row.id} onSuccess={onUpdated} />
 
       {/* Privacy disclaimer */}
-      <p className="text-[11px] text-text-primary/50 border-t border-gray-200 pt-2 leading-relaxed">
+      <p className="text-[11px] text-ink-500 border-t border-gray-200 pt-2 leading-relaxed">
         Por privacidad, el contenido del mensaje reportado no se muestra en el panel. Es una
         decisión del diseño de la plataforma, no un fallo ni un permiso que falte.
       </p>

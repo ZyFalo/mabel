@@ -165,7 +165,6 @@ export default function DisableUserModal({
                   textTransform: 'uppercase',
                   letterSpacing: '0.16em',
                   margin: 0,
-                  opacity: 0.85,
                 }}
               >
                 Acción administrativa
@@ -285,7 +284,7 @@ export default function DisableUserModal({
                   margin: 0,
                   color:
                     trimmed.length === 0
-                      ? 'var(--ink-400)'
+                      ? 'var(--ink-500)'
                       : trimmed.length < MIN_REASON_LENGTH
                         ? 'var(--warn-700)'
                         : 'var(--success-700)',
@@ -301,7 +300,7 @@ export default function DisableUserModal({
                 style={{
                   fontSize: 11,
                   margin: 0,
-                  color: 'var(--ink-400)',
+                  color: 'var(--ink-500)',
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >

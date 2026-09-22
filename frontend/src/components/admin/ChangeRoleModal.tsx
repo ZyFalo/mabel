@@ -220,7 +220,8 @@ export default function ChangeRoleModal({
                   textTransform: 'uppercase',
                   letterSpacing: '0.16em',
                   margin: 0,
-                  opacity: 0.85,
+                  // Sin `opacity`: con el ámbar 700 sobre el fondo 50, el 85 %
+                  // bajaba el antetítulo a 3,75:1.
                 }}
               >
                 Acción administrativa
@@ -425,7 +426,7 @@ export default function ChangeRoleModal({
                   margin: 0,
                   color:
                     trimmed.length === 0
-                      ? 'var(--ink-400)'
+                      ? 'var(--ink-500)'
                       : trimmed.length < MIN_REASON_LENGTH
                         ? 'var(--warn-700)'
                         : 'var(--success-700)',
@@ -441,7 +442,7 @@ export default function ChangeRoleModal({
                 style={{
                   fontSize: 11,
                   margin: 0,
-                  color: 'var(--ink-400)',
+                  color: 'var(--ink-500)',
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >

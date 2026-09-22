@@ -1198,7 +1198,7 @@ class AdminMetricsService:
         top_sorted = sorted(counter.items(), key=lambda kv: kv[1], reverse=True)[:10]
         top_keywords = [
             {
-                "keyword_anonymized": k,
+                "keyword": k,
                 "count": v,
                 "percentage": round((v / total_kw * 100.0) if total_kw > 0 else 0.0, 2),
             }

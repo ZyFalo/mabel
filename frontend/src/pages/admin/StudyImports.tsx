@@ -346,7 +346,7 @@ function StepRail({ step }: { step: 1 | 2 | 3 }) {
                     : active
                       ? 'var(--mabel-600)'
                       : 'var(--white)',
-                  color: done || active ? 'var(--white)' : 'var(--ink-400)',
+                  color: done || active ? 'var(--white)' : 'var(--ink-500)',
                   border: done || active ? '1px solid transparent' : '1px solid var(--ink-300)',
                   transition: 'background var(--dur-base) var(--ease-out)',
                 }}
@@ -357,7 +357,7 @@ function StepRail({ step }: { step: 1 | 2 | 3 }) {
                 style={{
                   fontSize: 12.5,
                   fontWeight: active ? 700 : 600,
-                  color: done || active ? 'var(--ink-900)' : 'var(--ink-400)',
+                  color: done || active ? 'var(--ink-900)' : 'var(--ink-500)',
                 }}
               >
                 {s.label}
@@ -884,7 +884,9 @@ function Tally({
             fontWeight: 700,
             textTransform: 'uppercase',
             letterSpacing: '0.1em',
-            color: muted ? 'var(--ink-400)' : color,
+            // Apagado en cero, pero legible: `--ink-500` pasa 4,5:1; el 400
+            // de antes se quedaba en 4,06.
+            color: muted ? 'var(--ink-500)' : color,
           }}
         >
           {label}
@@ -898,7 +900,9 @@ function Tally({
           lineHeight: 1,
           letterSpacing: '-0.02em',
           fontVariantNumeric: 'tabular-nums',
-          color: muted ? 'var(--ink-300)' : 'var(--ink-900)',
+          // Texto grande (30 px, 800): le basta 3:1, y `--ink-400` da 4,06.
+          // El 300 de antes daba 1,7: el cero no se leía.
+          color: muted ? 'var(--ink-400)' : 'var(--ink-900)',
         }}
       >
         {value}

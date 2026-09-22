@@ -594,25 +594,25 @@ function ExpandedDetail({
           de evento ya no: eso es una frase. */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[12px]">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Código del evento
           </p>
           <p className="font-mono text-text-primary/80">{row.id.slice(0, 8)}</p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Código de la conversación
           </p>
           <p className="font-mono text-text-primary/80">{row.session_id_truncated ?? '—'}</p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Tipo de evento
           </p>
           <p className="text-text-primary/80">{formatEventType(row.event_type)}</p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Registrado
           </p>
           <p className="text-text-primary/80 tabular-nums">{formatDateTime(row.created_at)}</p>
@@ -645,7 +645,7 @@ function ExpandedDetail({
           Historial de revisiones
         </p>
         {history.length === 0 ? (
-          <p className="text-[12px] text-text-primary/50 italic">
+          <p className="text-[12px] text-ink-500 italic">
             Aún no hay revisiones registradas para este evento.
           </p>
         ) : (
@@ -685,7 +685,7 @@ function ExpandedDetail({
                       {ROLE_LABEL[entry.by_role]}
                     </span>
                   )}
-                  <span className="ml-auto text-text-primary/50 tabular-nums text-[11px]">
+                  <span className="ml-auto text-ink-500 tabular-nums text-[11px]">
                     {entry.at ? formatDateTime(entry.at) : '—'}
                   </span>
                 </div>
@@ -693,9 +693,7 @@ function ExpandedDetail({
                   {entry.note?.trim() ? (
                     entry.note
                   ) : (
-                    <span className="italic text-text-primary/50">
-                      Se cambió el estado sin dejar nota.
-                    </span>
+                    <span className="italic text-ink-500">Se cambió el estado sin dejar nota.</span>
                   )}
                 </p>
               </li>
@@ -1686,7 +1684,7 @@ export default function SafetyEvents() {
             style={{
               marginTop: 14,
               fontSize: 11.5,
-              color: 'var(--ink-400)',
+              color: 'var(--ink-500)',
               fontStyle: 'italic',
             }}
           >

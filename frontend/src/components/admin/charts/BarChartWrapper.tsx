@@ -55,7 +55,7 @@ export default function BarChartWrapper({
     return (
       <div
         style={{ height }}
-        className="flex items-center justify-center text-sm text-text-primary/40 italic"
+        className="flex items-center justify-center text-sm text-ink-500 italic"
       >
         Sin datos suficientes
       </div>

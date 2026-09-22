@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import InfoHint from './InfoHint'
 
 interface MetricCardProps {
@@ -89,13 +90,16 @@ export default function MetricCard({
 }: MetricCardProps) {
   const dotColor = threshold ? THRESHOLD_DOT[threshold] : null
   const valueColor = threshold ? THRESHOLD_VALUE_COLOR[threshold] : 'var(--ink-900)'
-  const Container = onClick ? 'button' : 'div'
+  const idValor = useId()
+  const idPista = useId()
 
+  // Con `onClick` la tarjeta NO es un `<button>`: lo es solo su título, y su
+  // capa `::after` cubre la tarjeta entera. Así la ayuda (`InfoHint`, que
+  // también es un control) deja de vivir dentro de otro control. El porqué
+  // completo está en `.tarjeta-metrica`, en index.css.
   return (
-    <Container
-      type={onClick ? 'button' : undefined}
-      onClick={onClick}
-      className="text-left w-full fade-in"
+    <div
+      className={onClick ? 'text-left w-full fade-in tarjeta-metrica' : 'text-left w-full fade-in'}
       style={{
         background: 'var(--white)',
         border: '1px solid var(--ink-200)',
@@ -145,7 +149,20 @@ export default function MetricCard({
                 letra: «U». Un título recortado no informa de nada; que ocupe
                 dos líneas sí. Las tarjetas de una fila se estiran a la más
                 alta, así que la rejilla no se descuadra. */}
-            {label}
+            {onClick ? (
+              <button
+                type="button"
+                onClick={onClick}
+                className="tarjeta-metrica__accion"
+                // El nombre del botón es el título; la cifra y la explicación
+                // llegan como descripción, que es lo que se oye a continuación.
+                aria-describedby={hint ? `${idValor} ${idPista}` : idValor}
+              >
+                {label}
+              </button>
+            ) : (
+              label
+            )}
           </p>
           {info && <InfoHint text={info} />}
         </div>
@@ -185,6 +202,7 @@ export default function MetricCard({
           />
         )}
         <span
+          id={idValor}
           style={{
             fontSize: 28,
             lineHeight: 1.05,
@@ -202,6 +220,7 @@ export default function MetricCard({
 
       {hint && (
         <p
+          id={idPista}
           style={{
             fontSize: 11.5,
             color: 'var(--ink-500)',
@@ -212,6 +231,6 @@ export default function MetricCard({
           {hint}
         </p>
       )}
-    </Container>
+    </div>
   )
 }

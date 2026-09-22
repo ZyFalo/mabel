@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import apiClient from '../../api/client'
 import InfoHint from '../../components/admin/InfoHint'
 import MetricCard from '../../components/admin/MetricCard'
@@ -552,7 +552,7 @@ export default function Dashboard() {
             <p
               style={{
                 fontSize: 11.5,
-                color: 'var(--ink-400)',
+                color: 'var(--ink-500)',
                 margin: 0,
                 fontVariantNumeric: 'tabular-nums',
               }}
@@ -915,7 +915,7 @@ export default function Dashboard() {
                 >
                   Seguimiento
                 </p>
-                <h3
+                <h2
                   style={{
                     fontSize: 14,
                     fontWeight: 700,
@@ -925,18 +925,18 @@ export default function Dashboard() {
                   }}
                 >
                   Últimas conversaciones con eventos de seguridad
-                </h3>
+                </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate('/admin/safety-events')}
+              {/* Enlace y no botón: navega. Es además el camino de teclado a la
+                  cola: las filas de abajo llevan al mismo sitio, pero solo con
+                  el ratón. */}
+              <Link
+                to="/admin/safety-events"
                 style={{
                   fontSize: 12,
                   fontWeight: 700,
                   color: 'var(--mabel-700)',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
+                  textDecoration: 'none',
                 }}
                 onMouseEnter={(e) => {
                   ;(e.currentTarget as HTMLElement).style.textDecoration = 'underline'
@@ -945,8 +945,8 @@ export default function Dashboard() {
                   ;(e.currentTarget as HTMLElement).style.textDecoration = 'none'
                 }}
               >
-                Ver todos →
-              </button>
+                Ver todos <span aria-hidden="true">→</span>
+              </Link>
             </div>
             {recentSessions.length === 0 ? (
               <div
@@ -960,7 +960,7 @@ export default function Dashboard() {
               >
                 Ninguna conversación ha generado eventos de seguridad.
                 <br />
-                <span style={{ color: 'var(--ink-400)' }}>
+                <span style={{ color: 'var(--ink-500)' }}>
                   Cuando ocurra, aparecerá aquí y en el menú lateral.
                 </span>
               </div>
@@ -988,7 +988,13 @@ export default function Dashboard() {
                         </th>
                       ),
                     )}
-                    <th style={{ width: 48, borderBottom: '1px solid var(--ink-200)' }} />
+                    {/* La columna solo lleva el «›» que anuncia que la fila se
+                        pulsa: es decoración, así que se oculta al lector en vez
+                        de inventarle una cabecera (axe: `empty-table-header`). */}
+                    <td
+                      aria-hidden="true"
+                      style={{ width: 48, borderBottom: '1px solid var(--ink-200)' }}
+                    />
                   </tr>
                 </thead>
                 <tbody>
@@ -1074,6 +1080,7 @@ export default function Dashboard() {
                           />
                         </td>
                         <td
+                          aria-hidden="true"
                           style={{
                             padding: '10px 16px',
                             color: 'var(--ink-300)',
@@ -1157,7 +1164,7 @@ function ChartCard({
     >
       <div style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <h3
+          <h2
             style={{
               fontSize: 14,
               fontWeight: 700,
@@ -1167,7 +1174,7 @@ function ChartCard({
             }}
           >
             {title}
-          </h3>
+          </h2>
           {info && <InfoHint text={info} />}
         </div>
         {subtitle && (

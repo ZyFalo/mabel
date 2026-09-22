@@ -54,22 +54,30 @@ function ChartCard({
   title,
   subtitle,
   info,
+  nivel = 3,
   children,
 }: {
   title: string
   subtitle?: string
   /** Optional contextual help surfaced as a hover tooltip next to the title. */
   info?: string
+  /**
+   * Nivel del título. 3 bajo una sección con su propio h2 (Bienestar); 2 en
+   * las pestañas que cuelgan las tarjetas directamente del h1 de la página.
+   * Antes era siempre h3, y cuatro de las cinco pestañas saltaban un nivel.
+   */
+  nivel?: 2 | 3
   children: React.ReactNode
 }) {
+  const Titulo = nivel === 2 ? 'h2' : 'h3'
   return (
     <div className="bg-white border border-gray-200 rounded-lg p-4">
       <div className="mb-3">
         <div className="flex items-center" style={{ gap: 6 }}>
-          <h3 className="text-sm font-semibold text-text-primary">{title}</h3>
+          <Titulo className="text-sm font-semibold text-text-primary">{title}</Titulo>
           {info && <InfoHint text={info} />}
         </div>
-        {subtitle && <p className="text-[11px] text-text-primary/50 mt-0.5">{subtitle}</p>}
+        {subtitle && <p className="text-[11px] text-ink-500 mt-0.5">{subtitle}</p>}
       </div>
       {children}
     </div>
@@ -138,7 +146,7 @@ function TabState({
 }) {
   if (loading) {
     return (
-      <div className="bg-white border border-gray-200 rounded-lg px-4 py-10 text-center text-sm text-text-primary/50">
+      <div className="bg-white border border-gray-200 rounded-lg px-4 py-10 text-center text-sm text-ink-500">
         Cargando métricas...
       </div>
     )
@@ -147,7 +155,7 @@ function TabState({
     return (
       <div
         role="alert"
-        className="border border-danger/30 bg-danger/5 rounded-lg px-4 py-3 text-sm text-danger"
+        className="border border-danger/30 bg-danger/5 rounded-lg px-4 py-3 text-sm text-danger-700"
       >
         {error}
       </div>
@@ -236,6 +244,7 @@ function TabUsage({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ChartCard
+          nivel={2}
           title="Usuarios activos por día"
           subtitle="Conteo único diario"
           info="Cuántas personas distintas abrieron al menos una conversación cada día. Si alguien conversó tres veces el mismo día, cuenta una."
@@ -251,6 +260,7 @@ function TabUsage({
           />
         </ChartCard>
         <ChartCard
+          nivel={2}
           title="Cuánto vuelve cada persona"
           subtitle="Estudiantes agrupados por número de conversaciones"
           info="Cuántas personas conversaron una o dos veces, cuántas entre tres y cinco, y así. Sirve para distinguir a quien probó Mabel una vez de quien la usa con regularidad."
@@ -574,11 +584,11 @@ function TabWellbeing({
               <SummaryRow label="Máximo" value={fmtNum(summary.max)} />
             </dl>
           ) : (
-            <p className="text-[12px] text-text-primary/55 leading-relaxed">
+            <p className="text-[12px] text-ink-500 leading-relaxed">
               Nadie indicó cómo se sentía en estas fechas, así que no hay nada que resumir.
             </p>
           )}
-          <p className="text-[11px] text-text-primary/40 italic mt-3 leading-relaxed">
+          <p className="text-[11px] text-ink-500 italic mt-3 leading-relaxed">
             Escala de 1 a 5 · 1 = Muy mal, 3 = Neutral, 5 = Excelente
           </p>
         </div>
@@ -700,15 +710,15 @@ function TabWellbeing({
                 <span className="text-3xl font-bold" style={{ color: 'var(--mabel-600)' }}>
                   {data.session_rating_summary.mean.toFixed(2)}
                 </span>
-                <span className="text-sm text-text-primary/50">/ 5</span>
+                <span className="text-sm text-ink-500">/ 5</span>
               </div>
-              <span className="text-xs text-text-primary/50">
+              <span className="text-xs text-ink-500">
                 {data.session_rating_summary.count} calificación
                 {data.session_rating_summary.count === 1 ? '' : 'es'} en el rango
               </span>
             </div>
           ) : (
-            <p className="text-[12px] text-text-primary/55 leading-relaxed">
+            <p className="text-[12px] text-ink-500 leading-relaxed">
               Nadie ha calificado su conversación en estas fechas. Poner corazones es voluntario y
               se hace desde la cabecera del chat.
             </p>
@@ -750,7 +760,7 @@ function SectionHeading({ title, subtitle }: { title: string; subtitle?: string 
   return (
     <div className="flex items-baseline gap-3 mt-2">
       <h2 className="text-base font-semibold text-text-primary leading-tight">{title}</h2>
-      {subtitle && <span className="text-[12px] text-text-primary/50">{subtitle}</span>}
+      {subtitle && <span className="text-[12px] text-ink-500">{subtitle}</span>}
     </div>
   )
 }
@@ -758,7 +768,7 @@ function SectionHeading({ title, subtitle }: { title: string; subtitle?: string 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
     <>
-      <dt className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/50 self-center">
+      <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-500 self-center">
         {label}
       </dt>
       <dd className="text-text-primary tabular-nums">{value}</dd>
@@ -846,6 +856,7 @@ function TabTechnical({
       </div>
 
       <ChartCard
+        nivel={2}
         title="Tiempos de respuesta por día"
         subtitle={
           data!.latency_percentiles_per_day.length === 1
@@ -855,7 +866,7 @@ function TabTechnical({
         info="Tres medidas del mismo día. P50 es la respuesta típica: la mitad de las veces se tardó menos. P95 y P99 son los peores casos, lo que esperó el 5 % y el 1 % con más mala suerte. Si P95 pasa de veinte segundos, la lentitud ya se nota al usarla."
       >
         {data!.latency_percentiles_per_day.length === 0 ? (
-          <div className="h-[200px] flex items-center justify-center text-sm text-text-primary/40 italic">
+          <div className="h-[200px] flex items-center justify-center text-sm text-ink-500 italic">
             Sin tiempos medidos en estas fechas.
           </div>
         ) : data!.latency_percentiles_per_day.length === 1 ? (
@@ -886,7 +897,7 @@ function TabTechnical({
                   <p className="text-xl font-semibold tabular-nums mt-1" style={{ color: t.color }}>
                     {(t.value / 1000).toFixed(2)} s
                   </p>
-                  <p className="text-[10px] text-text-primary/40 mt-1 tabular-nums">{row.date}</p>
+                  <p className="text-[10px] text-ink-500 mt-1 tabular-nums">{row.date}</p>
                 </div>
               ))
             })()}
@@ -920,6 +931,7 @@ function TabTechnical({
           re-appears automatically. */}
       {tokensHaveData && (
         <ChartCard
+          nivel={2}
           title="Consumo del modelo por día"
           subtitle="Lo que se le envía y lo que devuelve"
           info="Cuánto texto procesa Mabel al día, medido en fragmentos de palabra. «Enviado» incluye la pregunta más el historial de la conversación; «Devuelto» es su respuesta. Un envío que crece sin parar señala conversaciones cuyo historial se ha vuelto muy largo."
@@ -967,7 +979,7 @@ interface SafetyResponse {
   // por 100 (ver metrics_service.metrics_safety). No volver a escalarlo aquí.
   infraction_rate: number | null
   top_keywords: Array<{
-    keyword_anonymized: string
+    keyword: string
     count: number
     percentage: number
   }>
@@ -1027,6 +1039,7 @@ function TabSafety({
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <div className="lg:col-span-3">
           <ChartCard
+            nivel={2}
             title="Eventos de seguridad por día"
             subtitle="Todos los tipos juntos"
             info="Cuántos eventos de seguridad se registraron cada día, sumando señales de riesgo, veces que se ofreció ayuda y reportes de estudiantes. Los picos suelen coincidir con épocas de más presión académica."
@@ -1044,6 +1057,7 @@ function TabSafety({
         </div>
         <div className="lg:col-span-2">
           <ChartCard
+            nivel={2}
             title="Eventos por tipo"
             subtitle="Cómo se reparten"
             info="«Señal de riesgo» es una expresión preocupante reconocida en la conversación; «Se ofreció ayuda» es el panel con las líneas de atención que aparece justo después, casi siempre a la vez; «Reporte del estudiante» es cuando alguien marca a mano una respuesta de Mabel como problemática."
@@ -1064,13 +1078,13 @@ function TabSafety({
 
       <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
         <div className="px-4 py-3 border-b border-gray-100">
-          <h3 className="text-sm font-semibold text-text-primary">Expresiones que más saltaron</h3>
-          <p className="text-[11px] text-text-primary/50 mt-0.5">
-            Cifradas a propósito: se ve cuánto salta cada una, no cuál es
+          <h2 className="text-sm font-semibold text-text-primary">Expresiones que más saltaron</h2>
+          <p className="text-[11px] text-ink-500 mt-0.5">
+            Las palabras de la lista de detección que más se activaron en estas fechas
           </p>
         </div>
         {data!.top_keywords.length === 0 ? (
-          <div className="px-4 py-8 text-center text-sm text-text-primary/40 italic">
+          <div className="px-4 py-8 text-center text-sm text-ink-500 italic">
             Ninguna expresión saltó en estas fechas.
           </div>
         ) : (
@@ -1078,7 +1092,7 @@ function TabSafety({
             <thead className="bg-gray-50/70 border-b border-gray-100">
               <tr>
                 <th className="text-left text-[10px] font-semibold uppercase tracking-wider text-text-primary/60 px-4 py-2">
-                  Expresión (cifrada)
+                  Expresión
                 </th>
                 <th className="text-right text-[10px] font-semibold uppercase tracking-wider text-text-primary/60 px-4 py-2">
                   Conteo
@@ -1089,14 +1103,14 @@ function TabSafety({
               </tr>
             </thead>
             <tbody>
-              {data!.top_keywords.map((kw, idx) => (
-                <tr
-                  key={kw.keyword_anonymized + idx}
-                  className="border-b border-gray-100 last:border-b-0"
-                >
-                  <td className="px-4 py-2 font-mono text-[12px] text-text-primary/80">
-                    {kw.keyword_anonymized}
-                  </td>
+              {data!.top_keywords.map((kw) => (
+                <tr key={kw.keyword} className="border-b border-gray-100 last:border-b-0">
+                  {/* Hasta el 2026-09-22 aquí se leía un hash hexadecimal —de ahí
+                      la letra monoespaciada— bajo «Expresión (cifrada)». Desde
+                      `7841014` llega la palabra en claro: es vocabulario de
+                      configuración, no un dato personal, y cifrada la tabla
+                      no servía para afinar la lista. */}
+                  <td className="px-4 py-2 text-[13px] text-text-primary/80">{kw.keyword}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{kw.count}</td>
                   <td className="px-4 py-2 text-right tabular-nums">
                     {kw.percentage.toFixed(1)} %
@@ -1261,6 +1275,7 @@ function TabStudy({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ChartCard
+          nivel={2}
           title="Reparto de la usabilidad"
           subtitle="Respuestas agrupadas por tramo de puntaje"
           info="Cuántas respuestas cayeron en cada tramo de puntaje. Sirve para ver si el promedio refleja un acuerdo general o esconde dos grupos: gente muy contenta y gente que no."
@@ -1294,6 +1309,7 @@ function TabStudy({
           )}
         </ChartCard>
         <ChartCard
+          nivel={2}
           title="Reparto de la empatía"
           subtitle="Valoraciones de 1 a 5"
           info="Cuántas valoraciones recibió cada nivel: 1 es una respuesta sin empatía y 5, muy empática. Deja ver si el promedio esconde un grupo de respuestas claramente malas."
@@ -1335,8 +1351,8 @@ function TabStudy({
 
       <div className="bg-white border border-gray-200 rounded-lg p-5">
         <div className="mb-4">
-          <h3 className="text-sm font-semibold text-text-primary">El bienestar antes y después</h3>
-          <p className="text-[11px] text-text-primary/50 mt-0.5">
+          <h2 className="text-sm font-semibold text-text-primary">El bienestar antes y después</h2>
+          <p className="text-[11px] text-ink-500 mt-0.5">
             Solo cuentan las personas que tienen las dos mediciones
           </p>
         </div>
@@ -1383,8 +1399,8 @@ function cohensInterpretation(d: number): {
   const abs = Math.abs(d)
   if (abs < 0.2)
     return { label: 'pequeño', cls: 'bg-gray-100 text-text-primary/60 border-gray-300' }
-  if (abs < 0.5) return { label: 'mediano', cls: 'bg-warning/10 text-warning border-warning/30' }
-  return { label: 'grande', cls: 'bg-success/10 text-success border-success/30' }
+  if (abs < 0.5) return { label: 'mediano', cls: 'bg-warning/10 text-warn-700 border-warning/30' }
+  return { label: 'grande', cls: 'bg-success/10 text-success-700 border-success/30' }
 }
 
 function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
@@ -1393,15 +1409,19 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
   const nExcluded = c.n_excluded ?? 0
   const diff = c.diff
   const diffClass =
-    diff == null || diff === 0 ? 'text-text-primary' : diff > 0 ? 'text-success' : 'text-danger'
+    diff == null || diff === 0
+      ? 'text-text-primary'
+      : diff > 0
+        ? 'text-success-700'
+        : 'text-danger-700'
 
   const cohensView = (() => {
     if (c.cohens_d == null) {
       return (
         <div>
-          <p className="text-base font-semibold text-text-primary/50">No se puede calcular</p>
+          <p className="text-base font-semibold text-ink-500">No se puede calcular</p>
           {c.test_skipped_reason && (
-            <p className="text-[11px] text-text-primary/50 mt-1">{c.test_skipped_reason}</p>
+            <p className="text-[11px] text-ink-500 mt-1">{c.test_skipped_reason}</p>
           )}
         </div>
       )
@@ -1426,12 +1446,12 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
 
   const pView =
     c.test_skipped_reason || c.p_value == null ? (
-      <span className="text-text-primary/50">—</span>
+      <span className="text-ink-500">—</span>
     ) : (
       <span
         className={[
           'tabular-nums font-semibold',
-          c.p_value < 0.05 ? 'text-success' : 'text-text-primary/70',
+          c.p_value < 0.05 ? 'text-success-700' : 'text-text-primary/70',
         ].join(' ')}
       >
         {c.p_value < 0.001 ? '< 0.001' : fmt3(c.p_value)}
@@ -1441,43 +1461,35 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
   return (
     <div className="border border-gray-200 rounded-lg p-4 bg-white">
       <div className="flex items-start justify-between gap-3 mb-3">
-        <h4 className="text-sm font-semibold text-text-primary capitalize">{c.group}</h4>
+        <h3 className="text-sm font-semibold text-text-primary capitalize">{c.group}</h3>
         <div className="text-right shrink-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Personas
           </p>
           <p className="text-2xl font-semibold text-text-primary tabular-nums leading-none">
             {nPaired ?? '—'}
           </p>
           {nExcluded > 0 && (
-            <p className="text-[11px] text-text-primary/45 mt-1">
-              {nExcluded} sin la segunda medición
-            </p>
+            <p className="text-[11px] text-ink-500 mt-1">{nExcluded} sin la segunda medición</p>
           )}
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2 border-y border-gray-100 py-3 my-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45">
-            Antes
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Antes</p>
           <p className="text-base font-semibold tabular-nums text-text-primary">
             {fmt2(c.mean_pre)}
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45">
-            Después
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Después</p>
           <p className="text-base font-semibold tabular-nums text-text-primary">
             {fmt2(c.mean_post)}
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45">
-            Cambio
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Cambio</p>
           <p className={['text-base font-semibold tabular-nums', diffClass].join(' ')}>
             {diff == null ? '—' : `${diff > 0 ? '+' : ''}${diff.toFixed(2)}`}
           </p>
@@ -1486,21 +1498,21 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
 
       <div className="space-y-2.5 text-[12px]">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-text-primary/50 inline-flex items-center gap-1">
+          <span className="text-ink-500 inline-flex items-center gap-1">
             Prueba usada
             <InfoHint text="Qué cálculo se aplicó para decidir si el cambio es real o cabe dentro del azar. Se elige solo, según cómo se repartan los datos: la t de Student cuando se agrupan en forma de campana, y la de Wilcoxon cuando no." />
           </span>
           <span className="text-text-primary font-medium text-right">{testLabel(c.test_used)}</span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-text-primary/50 inline-flex items-center gap-1">
+          <span className="text-ink-500 inline-flex items-center gap-1">
             Forma de los datos
             <InfoHint text="Resultado de la prueba de Shapiro-Wilk, que comprueba si los datos se reparten en forma de campana. Por debajo de 0,05 no lo hacen, y por eso se recurre a la prueba de Wilcoxon." />
           </span>
           <span className="tabular-nums text-text-primary">{fmt3(c.shapiro_p)}</span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-text-primary/50 inline-flex items-center gap-1">
+          <span className="text-ink-500 inline-flex items-center gap-1">
             Valor p
             <InfoHint text="Qué probabilidad había de ver un cambio así de grande si en realidad no hubiera cambiado nada. Por debajo de 0,05 se considera que el cambio no es casualidad. Con pocas personas es difícil bajar de ahí aunque el cambio sea real." />
           </span>
@@ -1509,7 +1521,7 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
       </div>
 
       <div className="mt-4 pt-3 border-t border-gray-100">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/45 mb-1.5 inline-flex items-center gap-1">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500 mb-1.5 inline-flex items-center gap-1">
           Tamaño del cambio
           <InfoHint text="Cuánto cambió el bienestar, en una medida comparable entre aspectos distintos (la d de Cohen). Por debajo de 0,2 el cambio es pequeño; a partir de 0,5, grande. El estudio se fijó como objetivo 0,3." />
         </p>
@@ -1799,13 +1811,13 @@ export default function Metrics() {
             type="button"
             onClick={clearAllFilters}
             title="Volver a los últimos 30 días y quitar el filtro de grupo"
-            className="self-end inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium text-danger border border-danger/30 hover:bg-danger/5"
+            className="self-end inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium text-danger-700 border border-danger/30 hover:bg-danger/5"
           >
             Limpiar filtros
           </button>
         )}
 
-        <div className="ml-auto text-[11px] text-text-primary/50 tabular-nums text-right">
+        <div className="ml-auto text-[11px] text-ink-500 tabular-nums text-right">
           <div>
             Rango: <span className="font-medium text-text-primary/70">{range.from}</span> →{' '}
             <span className="font-medium text-text-primary/70">{range.to}</span>

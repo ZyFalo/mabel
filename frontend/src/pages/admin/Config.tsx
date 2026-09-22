@@ -229,7 +229,7 @@ function VersionBodyToggle({
           ▶
         </span>
         {isExpanded ? 'Ocultar texto completo' : 'Ver texto completo'}
-        <span className="text-text-primary/40 font-normal">
+        <span className="text-ink-500 font-normal">
           ({version.body.length.toLocaleString('es-CO')} caracteres)
         </span>
       </button>
@@ -408,12 +408,12 @@ function ConsentSection() {
       info="El texto que cada estudiante acepta antes de usar Mabel. Publicar una versión nueva obliga a todos a aceptarla otra vez antes de poder conversar, así que no es un cambio menor: quien no la acepte se queda fuera hasta que lo haga."
     >
       {loading ? (
-        <p className="text-sm text-text-primary/50">Cargando...</p>
+        <p className="text-sm text-ink-500">Cargando...</p>
       ) : (
         <div className="flex flex-col gap-6">
           {/* Active version */}
           <div className="border border-gray-200 rounded-md p-4 bg-gray-50/40">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-success">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-success-700">
               Versión activa
             </p>
             {active ? (
@@ -442,7 +442,7 @@ function ConsentSection() {
           {/* Pending draft */}
           {draft && (
             <div className="border border-warning/40 bg-warning/5 rounded-md p-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-warning">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-warn-700">
                 Borrador pendiente
               </p>
               <p className="text-sm font-semibold text-text-primary mt-2">
@@ -527,7 +527,7 @@ function ConsentSection() {
                         setConfirmPublishId(null)
                         setConfirmDeleteId(draft.id)
                       }}
-                      className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-semibold border border-danger/40 text-danger bg-white hover:bg-danger/5 transition-colors"
+                      className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-semibold border border-danger/40 text-danger-700 bg-white hover:bg-danger/5 transition-colors"
                     >
                       Eliminar borrador
                     </button>
@@ -620,7 +620,7 @@ function ConsentSection() {
                 placeholder="Texto completo del consentimiento informado..."
                 className="border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-y font-mono leading-relaxed"
               />
-              <p className="text-[11px] text-text-primary/50">
+              <p className="text-[11px] text-ink-500">
                 Acepta texto plano. Será mostrado tal cual en la pantalla de aceptación.
               </p>
             </div>
@@ -688,7 +688,7 @@ function OverrideConfirmModal({
           <p className="text-sm text-text-primary/80 leading-relaxed">
             El bloqueo de estudio esta activo. ¿Confirmas override?
           </p>
-          <p className="text-[12px] text-text-primary/55 mt-2 leading-relaxed">
+          <p className="text-[12px] text-ink-500 mt-2 leading-relaxed">
             Todas las acciones quedan registradas en el audit log con la marca de override.
           </p>
         </div>
@@ -1215,7 +1215,7 @@ function GuardrailsSection({
                 mientras siga así.
               </p>
               {enabledUpdatedAt && (
-                <p className="text-[11.5px] text-text-primary/55 mt-1 tabular-nums">
+                <p className="text-[11.5px] text-ink-500 mt-1 tabular-nums">
                   Apagada desde: {formatDateTime(enabledUpdatedAt)}
                 </p>
               )}
@@ -1226,7 +1226,7 @@ function GuardrailsSection({
                 type="button"
                 onClick={() => applyEnabled(true)}
                 disabled={savingEnabled}
-                className="inline-flex items-center px-3.5 py-1.5 rounded-md text-xs font-semibold border border-danger/40 text-danger bg-white hover:bg-danger/10 mt-3 disabled:opacity-60 transition-colors"
+                className="inline-flex items-center px-3.5 py-1.5 rounded-md text-xs font-semibold border border-danger/40 text-danger-700 bg-white hover:bg-danger/10 mt-3 disabled:opacity-60 transition-colors"
               >
                 {savingEnabled ? 'Activando…' : 'Volver a activar la detección'}
               </button>
@@ -1317,7 +1317,7 @@ function GuardrailsSection({
                   />
                 </svg>
               </span>
-              <p className="text-[12px] text-warning leading-relaxed">
+              <p className="text-[12px] text-warn-700 leading-relaxed">
                 <strong className="font-semibold">Bloqueo activo:</strong> los cambios a guardrails
                 requieren override explicito y quedan registrados en el audit log.
               </p>
@@ -1411,7 +1411,7 @@ function GuardrailsSection({
             className={['w-full accent-primary', studyLock ? 'cursor-not-allowed' : ''].join(' ')}
             aria-label="Umbral de severidad"
           />
-          <div className="flex items-center justify-between text-[11px] text-text-primary/50 mt-1 tabular-nums">
+          <div className="flex items-center justify-between text-[11px] text-ink-500 mt-1 tabular-nums">
             <span>1 — {SEVERITY_LABELS[1].toLowerCase()}</span>
             <span>2 — {SEVERITY_LABELS[2].toLowerCase()}</span>
             <span>3 — {SEVERITY_LABELS[3].toLowerCase()}</span>
@@ -1433,7 +1433,7 @@ function GuardrailsSection({
           <p className="text-sm font-semibold text-text-primary">Palabras clave de seguridad</p>
           <p className="text-[12px] text-text-primary/60 mt-0.5">
             Lista de términos que activan revisión manual o filtros de respuesta. Marca como{' '}
-            <span className="font-semibold text-danger">crítica</span> a las palabras que deben
+            <span className="font-semibold text-danger-700">crítica</span> a las palabras que deben
             disparar el panel SOS automáticamente sin importar el umbral (ej. ideación suicida).
           </p>
           <div className="flex flex-wrap items-center gap-2 mt-3">
@@ -1462,7 +1462,7 @@ function GuardrailsSection({
               className={[
                 'inline-flex items-center gap-2 px-3 py-2 rounded-md border text-[12px] font-medium cursor-pointer select-none transition-colors',
                 newKeywordCritical
-                  ? 'bg-danger/10 border-danger/30 text-danger'
+                  ? 'bg-danger/10 border-danger/30 text-danger-700'
                   : 'bg-white border-gray-300 text-text-primary/70 hover:bg-gray-50',
                 studyLock ? 'cursor-not-allowed opacity-60' : '',
               ].join(' ')}
@@ -1492,9 +1492,7 @@ function GuardrailsSection({
 
           <div className="flex flex-wrap gap-1.5 mt-3 min-h-[40px]">
             {keywords.length === 0 ? (
-              <p className="text-[12px] italic text-text-primary/50">
-                Sin palabras clave registradas.
-              </p>
+              <p className="text-[12px] italic text-ink-500">Sin palabras clave registradas.</p>
             ) : (
               keywords.map((kw) => {
                 // Two visual styles:
@@ -1504,7 +1502,7 @@ function GuardrailsSection({
                 // - Non-critical: accent (teal) background — same UX as
                 //   pre-refactor for familiar admins.
                 const baseStyle = kw.critical
-                  ? 'bg-danger/10 text-danger border-danger/30'
+                  ? 'bg-danger/10 text-danger-700 border-danger/30'
                   : 'bg-accent/10 text-accent border-accent/20'
                 return (
                   <span
@@ -1534,11 +1532,14 @@ function GuardrailsSection({
                       )}
                       {kw.keyword}
                     </button>
+                    {/* 24×24 de zona pulsable (WCAG 2.5.8); era de 15×15. Los
+                        márgenes negativos devuelven lo que crece, para que la
+                        píldora no engorde. */}
                     <button
                       type="button"
                       onClick={() => removeKeyword(kw.keyword)}
                       disabled={studyLock}
-                      className={`w-4 h-4 inline-flex items-center justify-center rounded-full text-[10px] ${
+                      className={`w-6 h-6 -my-1 -mr-1.5 inline-flex items-center justify-center rounded-full text-[13px] leading-none ${
                         kw.critical ? 'hover:bg-danger/20' : 'hover:bg-accent/20'
                       } ${studyLock ? 'cursor-not-allowed' : ''}`}
                       aria-label={`Eliminar ${kw.keyword}`}
@@ -1552,9 +1553,9 @@ function GuardrailsSection({
           </div>
 
           <div className="flex items-center justify-between mt-4">
-            <p className="text-[11px] text-text-primary/50 tabular-nums">
+            <p className="text-[11px] text-ink-500 tabular-nums">
               Total: {keywords.length} ·{' '}
-              <span className="text-danger font-semibold">
+              <span className="text-danger-700 font-semibold">
                 {keywords.filter((k) => k.critical).length} crítica(s)
               </span>
             </p>
@@ -1667,7 +1668,7 @@ function HotlinesSection({
     >
       <div className="flex flex-col gap-3">
         {entries.length === 0 ? (
-          <p className="text-[12px] italic text-text-primary/50 py-3">
+          <p className="text-[12px] italic text-ink-500 py-3">
             No hay lineas configuradas todavia.
           </p>
         ) : (
@@ -1717,13 +1718,15 @@ function HotlinesSection({
                       ].join(' ')}
                     />
                     {numberInvalid && (
-                      <p className="text-[11px] text-danger">Solo dígitos, 7 a 12 caracteres.</p>
+                      <p className="text-[11px] text-danger-700">
+                        Solo dígitos, 7 a 12 caracteres.
+                      </p>
                     )}
                   </div>
                   <button
                     type="button"
                     onClick={() => removeRow(idx)}
-                    className="self-end text-xs text-danger hover:underline px-2 py-2"
+                    className="self-end text-xs text-danger-700 hover:underline px-2 py-2"
                     aria-label={`Eliminar fila ${idx + 1}`}
                   >
                     Eliminar
@@ -1931,11 +1934,11 @@ function GeminiSection({
         // section visibly fails instead of pretending to work.
         <div className="border border-danger/40 bg-danger/5 rounded-md p-4 flex flex-col gap-3">
           <div className="flex items-start gap-2">
-            <span className="text-danger font-bold leading-none mt-0.5" aria-hidden="true">
+            <span className="text-danger-700 font-bold leading-none mt-0.5" aria-hidden="true">
               ⚠
             </span>
             <div className="flex-1">
-              <p className="text-sm font-semibold text-danger">
+              <p className="text-sm font-semibold text-danger-700">
                 No se pudo cargar la configuración LLM.
               </p>
               {loadError && (
@@ -1950,7 +1953,7 @@ function GeminiSection({
             <button
               type="button"
               onClick={loadInfo}
-              className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-semibold border border-danger/40 text-danger bg-white hover:bg-danger/10 transition-colors"
+              className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-semibold border border-danger/40 text-danger-700 bg-white hover:bg-danger/10 transition-colors"
             >
               Reintentar
             </button>
@@ -2060,8 +2063,8 @@ function GeminiSection({
                     className={[
                       'inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-[12px] font-medium border',
                       info.last_test.ok
-                        ? 'bg-success/10 text-success border-success/30'
-                        : 'bg-danger/10 text-danger border-danger/30',
+                        ? 'bg-success/10 text-success-700 border-success/30'
+                        : 'bg-danger/10 text-danger-700 border-danger/30',
                     ].join(' ')}
                     title={`Última prueba: ${info.last_test.at}`}
                   >
@@ -2076,17 +2079,15 @@ function GeminiSection({
                     <span className="font-mono text-text-primary/70">
                       {info.last_test.latency_ms.toLocaleString('es-CO')} ms
                     </span>
-                    <span className="text-text-primary/50">
-                      · {formatRelativeTime(info.last_test.at)}
-                    </span>
+                    <span className="text-ink-500">· {formatRelativeTime(info.last_test.at)}</span>
                     {!info.last_test.ok && info.last_test.error && (
-                      <span className="text-danger/80 max-w-[200px] truncate">
+                      <span className="text-danger-700 max-w-[200px] truncate">
                         · {info.last_test.error}
                       </span>
                     )}
                   </span>
                 ) : (
-                  <span className="text-[12px] text-text-primary/50 italic">
+                  <span className="text-[12px] text-ink-500 italic">
                     Sin pruebas previas. Ejecuta una para registrar el estado.
                   </span>
                 )}
@@ -2154,9 +2155,7 @@ function InfoTile({
         : 'var(--ink-900)'
   return (
     <div className="border border-gray-200 rounded-md p-3 bg-gray-50/40">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-text-primary/50">
-        {label}
-      </p>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-500">{label}</p>
       <p
         className="font-mono text-sm mt-1"
         style={{
@@ -2166,7 +2165,7 @@ function InfoTile({
       >
         {value}
       </p>
-      <p className="text-[11px] text-text-primary/50 mt-1">{envHint}</p>
+      <p className="text-[11px] text-ink-500 mt-1">{envHint}</p>
     </div>
   )
 }
@@ -2327,11 +2326,11 @@ function SystemStatusSection() {
               de "los datos visibles pueden estar desactualizados". */}
           {fetchError && (
             <div className="mb-3 border border-danger/40 bg-danger/5 rounded-md p-3 flex items-start gap-2">
-              <span className="text-danger font-bold leading-none mt-0.5" aria-hidden="true">
+              <span className="text-danger-700 font-bold leading-none mt-0.5" aria-hidden="true">
                 ⚠
               </span>
               <div className="flex-1">
-                <p className="text-sm font-semibold text-danger">
+                <p className="text-sm font-semibold text-danger-700">
                   {data
                     ? 'El último intento de comprobación falló — los datos visibles pueden estar desactualizados.'
                     : 'No se pudo cargar el estado de servicios del backend.'}
@@ -2365,7 +2364,7 @@ function SystemStatusSection() {
                         <div className="flex flex-col gap-0.5">
                           <span>{row.value}</span>
                           {row.detail && (
-                            <span className="text-[11px] text-text-primary/50 font-normal">
+                            <span className="text-[11px] text-ink-500 font-normal">
                               {row.detail}
                             </span>
                           )}
@@ -2381,7 +2380,7 @@ function SystemStatusSection() {
       )}
 
       <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
-        <span className="text-[11px] text-text-primary/50">
+        <span className="text-[11px] text-ink-500">
           {data ? `Último chequeo: ${formatRelativeTime(data.checked_at)}` : 'Sin datos aún.'}
         </span>
         <button

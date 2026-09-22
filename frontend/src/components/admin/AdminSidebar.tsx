@@ -410,7 +410,9 @@ export default function AdminSidebar() {
               <p
                 style={{
                   fontSize: 10,
-                  color: 'var(--ink-400)',
+                  // `--ink-300` y no `--ink-400`: este pie tiene fondo
+                  // `--ink-800`, y ahí el 400 se quedaba en 4,06:1.
+                  color: 'var(--ink-300)',
                   margin: 0,
                   marginTop: 2,
                   textTransform: 'uppercase',

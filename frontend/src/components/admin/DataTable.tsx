@@ -236,7 +236,14 @@ export default function DataTable<T>({
           )}
           <thead style={{ background: 'var(--ink-50)' }}>
             <tr>
-              {renderExpanded && <th scope="col" style={{ width: 36 }} aria-label="Expandir" />}
+              {renderExpanded && (
+                // Texto para el lector y no `aria-label`: axe exige que una
+                // cabecera tenga texto propio (`empty-table-header`), y
+                // `sr-only` lo da sin cambiar nada a la vista.
+                <th scope="col" style={{ width: 36 }}>
+                  <span className="sr-only">Detalle</span>
+                </th>
+              )}
               {columns.map((col) => {
                 const isSorted = sort?.key === col.key
                 const estiloCelda = {
@@ -328,7 +335,7 @@ export default function DataTable<T>({
                   style={{
                     padding: '40px 16px',
                     textAlign: 'center',
-                    color: 'var(--ink-400)',
+                    color: 'var(--ink-500)',
                     fontSize: 13,
                   }}
                 >
@@ -342,7 +349,7 @@ export default function DataTable<T>({
                   style={{
                     padding: '40px 16px',
                     textAlign: 'center',
-                    color: 'var(--ink-400)',
+                    color: 'var(--ink-500)',
                     fontSize: 13,
                   }}
                 >

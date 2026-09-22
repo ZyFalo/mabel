@@ -27,7 +27,7 @@ interface PanelVacioProps {
 export default function PanelVacio({ altura, children }: PanelVacioProps) {
   return (
     <div
-      className="flex items-center justify-center text-center text-[12px] text-text-primary/55 leading-relaxed"
+      className="flex items-center justify-center text-center text-[12px] text-ink-500 leading-relaxed"
       style={{ height: altura, padding: '0 16px' }}
     >
       <span style={{ maxWidth: 320 }}>{children}</span>
