@@ -72,6 +72,9 @@ interface AuditLogItem {
   action: AuditAction | string
   target_type: string | null
   target_id: string | null
+  // R-1 (2026-09-22): la fila tiene destino, pero no se enseña —la ficha de
+  // un estudiante abierta por la revisión clínica—. `target_id` llega en null.
+  target_hidden: boolean
   details: Record<string, unknown> | null
   ip: string | null
   created_at: string
@@ -323,12 +326,24 @@ const ROLE_CHIP_STYLES: Record<string, React.CSSProperties> = {
 // vistazo. Vive en `utils/formatoDeFechas` junto a las otras tres variantes.
 const formatDateTime = fechaYHoraConSegundos
 
+/**
+ * El destino de una fila, como se pinta en el resumen y en el detalle.
+ *
+ * Desde el 2026-09-22 (R-1) el servidor no manda qué ficha abrió la revisión
+ * clínica: D-29 le niega al administrador saber quién está en la cola de
+ * crisis, y el destino de esa fila lo decía. Llega sin `target_id` y con
+ * `target_hidden`. Sin esto se leería «user», sin más, que parece una fila
+ * sin destino — y no lo es: lo tiene, pero no se enseña.
+ */
+function destino(row: AuditLogItem): string {
+  if (!row.target_type) return ''
+  if (row.target_hidden) return `${row.target_type}:oculto`
+  return `${row.target_type}${row.target_id ? `:${row.target_id.slice(0, 8)}` : ''}`
+}
+
 function truncateDetails(row: AuditLogItem): string {
   const parts: string[] = []
-  if (row.target_type) {
-    const tid = row.target_id ? `:${row.target_id.slice(0, 8)}` : ''
-    parts.push(`${row.target_type}${tid}`)
-  }
+  if (row.target_type) parts.push(destino(row))
   if (row.details && typeof row.details === 'object') {
     const keys = Object.keys(row.details)
     if (keys.length > 0) {
@@ -397,6 +412,7 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
       actor_email_masked: row.actor_email_masked,
       target_type: row.target_type,
       target_id: row.target_id,
+      target_hidden: row.target_hidden,
       ip: row.ip,
       created_at: row.created_at,
       details: row.details ?? null,
@@ -427,11 +443,7 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Target</p>
-          <p className="font-mono text-text-primary/80">
-            {row.target_type
-              ? `${row.target_type}${row.target_id ? `:${row.target_id.slice(0, 8)}` : ''}`
-              : '—'}
-          </p>
+          <p className="font-mono text-text-primary/80">{destino(row) || '—'}</p>
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">IP</p>

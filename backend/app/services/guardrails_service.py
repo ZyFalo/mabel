@@ -23,7 +23,7 @@ def fold(text: str) -> str:
 
 
 def _pattern_for(keyword: str) -> str:
-    """Patrón de una palabra clave: ancla al principio, libre al final.
+    r"""Patrón de una palabra clave: ancla al principio, libre al final.
 
     El anclaje solo va delante, y es deliberado. Sin él, `cortarme` saltaba
     dentro de `reCORTARME el horario` y mandaba a la bandeja del personal

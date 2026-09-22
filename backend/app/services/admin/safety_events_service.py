@@ -23,7 +23,7 @@ from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import seudonimo
+from app.core.anonimizacion import EVENTOS, seudonimo
 from app.models.safety_event import SafetyEvent
 from app.models.user import User
 from app.repositories.safety_event_repository import SafetyEventRepository
@@ -384,8 +384,11 @@ class AdminSafetyEventsService:
             yield [
                 str(e.id),
                 e.event_type,
-                seudonimo(e.session_id) if e.session_id is not None else "",
-                seudonimo(e.user_id) if e.user_id is not None else "",
+                # Espacio propio (R-1, 2026-09-22): las exportaciones de investigación
+                # las puede invertir el administrador con lo que ya tiene, así que un
+                # evento no puede compartir espacio con ellas. Ver `anonimizacion.py`.
+                seudonimo(e.session_id, ambito=EVENTOS) if e.session_id is not None else "",
+                seudonimo(e.user_id, ambito=EVENTOS) if e.user_id is not None else "",
                 "" if sev is None else str(sev),
                 e.status,
                 e.created_at.isoformat() if e.created_at else "",

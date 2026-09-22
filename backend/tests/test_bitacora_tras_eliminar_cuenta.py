@@ -12,16 +12,15 @@ anónimo», que es precisamente lo que un correo institucional no es.
 Lo que se fija aquí: la bitácora conserva **qué pasó y cuándo**, y deja de
 conservar **quién**.
 
-Sin base de datos, como el resto de la suite. El doble de sesión extiende
-`FakeAsyncSession` para servir también filas de `audit_logs`, porque el
-servicio ahora emite dos formas de `select`: una por entidad `User` y otra
-por entidad `AuditLog`.
+Sin base de datos, como el resto de la suite. `FakeAsyncSession` sirve las
+filas de `audit_logs` y EVALÚA el WHERE real de la limpieza contra cada una
+(`tests/support.py::cumple_el_where`). Se filtra en vez de devolver todas las
+filas a propósito: sin filtrar, una limpieza que arrasara la bitácora de
+otras personas pasaría estos tests en verde.
 
-Aviso de contrato — el doble reproduce a mano el WHERE del servicio
-(`actor_id = :uid OR detail->>'email' = :correo`). Si ese WHERE cambia, el
-doble miente y hay que actualizarlo. Se reproduce en vez de devolver todas
-las filas a propósito: sin filtrar, una limpieza que arrasara la bitácora
-de otras personas pasaría estos tests en verde.
+Desde el 2026-09-22 la limpieza vive en `audit_service.anonimizar_bitacora`
+y la usan los dos caminos de borrado: el de la persona (`AccountService`) y
+el del panel (`AdminUsersService`). Las dos clases del final lo prueban.
 """
 
 from __future__ import annotations
@@ -34,7 +33,8 @@ import pytest
 
 from app.models.audit_log import AuditLog
 from app.services.account_service import AccountService
-from tests.support import FakeAsyncSession, FakeResult, make_user
+from app.services.admin.users_service import AdminUsersService, mask_email
+from tests.support import FakeAsyncSession, make_user
 
 CUANDO = datetime(2026, 9, 1, 12, 30, tzinfo=UTC)
 
@@ -65,35 +65,6 @@ def fila_de_bitacora(
     )
 
 
-class SesionConBitacora(FakeAsyncSession):
-    """`FakeAsyncSession` que además sirve filas de `audit_logs`."""
-
-    def __init__(self, users=None, bitacora=None) -> None:
-        super().__init__(users)
-        self.bitacora: list[AuditLog] = list(bitacora or [])
-
-    async def execute(self, stmt):
-        if stmt.column_descriptions[0]["entity"] is not AuditLog:
-            return await super().execute(stmt)
-
-        self.statements.append(stmt)
-        ids: set[uuid.UUID] = set()
-        correos: set[str] = set()
-        for value in stmt.compile().params.values():
-            if isinstance(value, uuid.UUID):
-                ids.add(value)
-            elif isinstance(value, str):
-                correos.add(value)
-
-        return FakeResult(
-            [
-                f
-                for f in self.bitacora
-                if (f.actor_id is not None and f.actor_id in ids) or (f.detail or {}).get("email") in correos
-            ]
-        )
-
-
 class RepoDeUsuarios:
     """Doble de `UserRepository` con el `ON DELETE SET NULL` de verdad.
 
@@ -104,7 +75,7 @@ class RepoDeUsuarios:
     ni una sola fila que limpiar.
     """
 
-    def __init__(self, db: SesionConBitacora, usuarios) -> None:
+    def __init__(self, db: FakeAsyncSession, usuarios) -> None:
         self.db = db
         self._por_id = {u.id: u for u in usuarios}
 
@@ -112,17 +83,16 @@ class RepoDeUsuarios:
         return self._por_id.get(user_id)
 
     async def delete(self, user_id) -> bool:
-        if self._por_id.pop(user_id, None) is None:
+        usuario = self._por_id.pop(user_id, None)
+        if usuario is None:
             return False
-        for f in self.db.bitacora:
-            if f.actor_id == user_id:
-                f.actor_id = None
+        await self.db.delete(usuario)  # emula el SET NULL de `actor_id`
         await self.db.commit()
         return True
 
 
-def montar(usuario, bitacora) -> tuple[AccountService, SesionConBitacora]:
-    db = SesionConBitacora([usuario], bitacora)
+def montar(usuario, bitacora) -> tuple[AccountService, FakeAsyncSession]:
+    db = FakeAsyncSession([usuario], bitacora)
     return AccountService(RepoDeUsuarios(db, [usuario]), db), db
 
 
@@ -229,8 +199,65 @@ class TestLaBitacoraDejaDeDecirQuien:
         assert fallido.ip_address is None
         assert fallido.action == "user_login_failed"
 
+    async def test_el_login_fallido_nuevo_tambien_se_limpia(self, estudiante):
+        """Desde el 2026-09-22 el login fallido ya no guarda el correo en claro.
+
+        Guarda el correo enmascarado y la cuenta intentada como destino. La
+        limpieza lo encontraba por el correo en claro; sin el criterio del
+        destino, la IP de esos intentos sobreviviría al borrado.
+        """
+        fallido = fila_de_bitacora(
+            "user_login_failed", actor_id=None, detail={"email_masked": "a***@academia.umb.edu.co"}
+        )
+        fallido.target_id = estudiante.id
+        servicio, _ = montar(estudiante, [fallido])
+
+        await servicio.delete_account(estudiante.id, "ELIMINAR")
+
+        assert fallido.ip_address is None, "la IP del intento sobrevivió al borrado"
+        assert fallido.detail is None
+        assert fallido.action == "user_login_failed"
+
+    @pytest.mark.parametrize("claves", [("anterior", "nuevo"), ("anterior_masked", "nuevo_masked")])
+    async def test_las_correcciones_de_dominio_pierden_los_correos(self, estudiante, claves):
+        """Las dos del 2026-09-19 (D-24) se insertaron a mano con la persona como actor.
+
+        Llevan los correos en claro hasta que corre el script de enmascarado, y
+        enmascarados después. En los dos casos son suyos y se van con la cuenta.
+        """
+        anterior, nuevo = claves
+        correccion = fila_de_bitacora(
+            "profile_updated",
+            actor_id=estudiante.id,
+            detail={
+                "campo": "email",
+                anterior: "ana.perez@umb.edu.co",
+                nuevo: estudiante.email,
+                "motivo": "Correccion al dominio institucional de estudiantes (D-24)",
+                "via": "SQL directo sobre la base, fuera de la aplicacion",
+            },
+        )
+        servicio, _ = montar(estudiante, [correccion])
+
+        await servicio.delete_account(estudiante.id, "ELIMINAR")
+
+        assert set(correccion.detail) == {"campo", "motivo", "via"}
+
 
 class TestLoQueNoSeDebeTocar:
+    async def test_las_acciones_del_administrador_sobre_la_cuenta_conservan_su_ip(self, estudiante):
+        # También tienen la cuenta como destino, pero la IP es la del
+        # administrador, no la de quien se va.
+        admin = uuid.uuid4()
+        vista = fila_de_bitacora("view_user", actor_id=admin, detail=None, ip="10.0.0.1")
+        vista.target_id = estudiante.id
+        servicio, _ = montar(estudiante, [vista])
+
+        await servicio.delete_account(estudiante.id, "ELIMINAR")
+
+        assert vista.ip_address == "10.0.0.1"
+        assert vista.actor_id == admin
+
     async def test_la_bitacora_de_otra_persona_queda_intacta(self, estudiante):
         otra = make_user(email="luis.gomez@academia.umb.edu.co", display_name="Luis Gómez")
         suya = fila_de_bitacora("user_register", actor_id=otra.id, detail={"email": otra.email})
@@ -254,7 +281,7 @@ class TestLoQueNoSeDebeTocar:
         assert db.commit_count == 0
 
     async def test_usuario_inexistente(self):
-        db = SesionConBitacora([], [])
+        db = FakeAsyncSession([], [])
         servicio = AccountService(RepoDeUsuarios(db, []), db)
 
         with pytest.raises(ValueError, match="USER_NOT_FOUND"):
@@ -291,3 +318,84 @@ class TestAtomicidad:
 
         assert previa.actor_id is None, "el doble no llegó a emular el SET NULL"
         assert previa.detail is None, "la limpieza corrió después del DELETE y no vio la fila"
+
+
+class TestBorradoDesdeElPanel:
+    """Borrar desde el panel limpia lo mismo que borrar la propia cuenta.
+
+    Hasta el 2026-09-22 no lo hacía: `AdminUsersService.delete_user` y el
+    borrado masivo escribían su `delete_user` y borraban la cuenta, y la IP,
+    los nombres y el correo de quien se iba se quedaban en la bitácora. El PO
+    decidió ese día que los dos caminos limpien igual.
+    """
+
+    ADMIN = uuid.uuid4()
+
+    @staticmethod
+    def previas(estudiante) -> list[AuditLog]:
+        fallido = fila_de_bitacora(
+            "user_login_failed", actor_id=None, detail={"email_masked": "a***@academia.umb.edu.co"}
+        )
+        fallido.target_id = estudiante.id
+        return [
+            fila_de_bitacora(
+                "user_register", actor_id=estudiante.id, detail={"email_masked": "a***@academia.umb.edu.co"}
+            ),
+            fila_de_bitacora(
+                "profile_updated",
+                actor_id=estudiante.id,
+                detail={"field": "display_name", "from": "Ana Pérez", "to": "Ana P."},
+            ),
+            fallido,
+        ]
+
+    @staticmethod
+    def deshabilitada(estudiante):
+        # El panel solo borra cuentas ya deshabilitadas (dos pasos).
+        estudiante.disabled_at = CUANDO
+        estudiante.disabled_reason = "Fin del estudio"
+        return estudiante
+
+    async def test_el_borrado_individual_limpia_la_bitacora_del_estudiante(self, estudiante):
+        previas = self.previas(estudiante)
+        db = FakeAsyncSession([self.deshabilitada(estudiante)], previas)
+
+        await AdminUsersService(db).delete_user(estudiante.id, self.ADMIN, ip="10.0.0.1")
+
+        texto = rastro(previas)
+        assert "a***@" not in texto, "el correo enmascarado sobrevivió al borrado desde el panel"
+        assert "Ana P" not in texto
+        assert all(f.ip_address is None for f in previas), "la IP del estudiante sobrevivió al borrado desde el panel"
+        assert [f.action for f in previas] == ["user_register", "profile_updated", "user_login_failed"]
+
+    async def test_el_rastro_del_administrador_se_conserva(self, estudiante):
+        # La fila `delete_user` es el rastro deliberado de que un
+        # administrador borró una cuenta: su `email_masked` y su IP se quedan.
+        db = FakeAsyncSession([self.deshabilitada(estudiante)], self.previas(estudiante))
+
+        await AdminUsersService(db).delete_user(estudiante.id, self.ADMIN, ip="10.0.0.1")
+
+        (borrado,) = [f for f in db.audit_rows if f.action == "delete_user"]
+        assert borrado.detail["email_masked"] == mask_email(estudiante.email)
+        assert borrado.ip_address == "10.0.0.1"
+        assert borrado.actor_id == self.ADMIN
+
+    async def test_el_borrado_masivo_limpia_igual(self, estudiante):
+        previas = self.previas(estudiante)
+        db = FakeAsyncSession([self.deshabilitada(estudiante)], previas)
+
+        await AdminUsersService(db).bulk_action([estudiante.id], "delete", None, self.ADMIN, ip="10.0.0.1")
+
+        assert "a***@" not in rastro(previas)
+        assert all(f.ip_address is None for f in previas)
+
+    async def test_la_limpieza_va_antes_del_delete(self, estudiante):
+        # El doble emula el SET NULL: si la limpieza fuera después del
+        # DELETE, `actor_id` ya sería NULL y el registro quedaría intacto.
+        previas = self.previas(estudiante)
+        db = FakeAsyncSession([self.deshabilitada(estudiante)], previas)
+
+        await AdminUsersService(db).delete_user(estudiante.id, self.ADMIN)
+
+        assert previas[0].actor_id is None, "el doble no llegó a emular el SET NULL"
+        assert previas[0].detail is None, "la limpieza corrió después del DELETE y no vio la fila"

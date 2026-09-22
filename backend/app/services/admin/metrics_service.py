@@ -28,7 +28,7 @@ import scipy.stats as scipy_stats
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import seudonimo
+from app.core.anonimizacion import EVENTOS, INVESTIGACION, seudonimo
 from app.models.message import Message
 from app.models.message_report import MessageReport
 from app.models.safety_event import SafetyEvent
@@ -1318,8 +1318,8 @@ class AdminMetricsService:
             for sid, uid, started, ended, mc in result.all():
                 yield [
                     _bogota_date_str(started),
-                    seudonimo(sid),
-                    seudonimo(uid) if uid else "",
+                    seudonimo(sid, ambito=INVESTIGACION),
+                    seudonimo(uid, ambito=INVESTIGACION) if uid else "",
                     _bogota_iso_str(started),
                     _bogota_iso_str(ended),
                     str(int(mc) if mc is not None else 0),
@@ -1349,8 +1349,8 @@ class AdminMetricsService:
                 payload = payload or {}
                 yield [
                     _bogota_date_str(when),
-                    seudonimo(sid),
-                    seudonimo(uid) if uid else "",
+                    seudonimo(sid, ambito=INVESTIGACION),
+                    seudonimo(uid, ambito=INVESTIGACION) if uid else "",
                     str(payload.get("mood", "")),
                     str(payload.get("sleep", "")),
                     str(payload.get("focus", "")),
@@ -1391,8 +1391,8 @@ class AdminMetricsService:
             for mid, sid, when, lat, tp, tc in result.all():
                 yield [
                     _bogota_date_str(when),
-                    seudonimo(mid),
-                    seudonimo(sid) if sid else "",
+                    seudonimo(mid, ambito=INVESTIGACION),
+                    seudonimo(sid, ambito=INVESTIGACION) if sid else "",
                     str(lat if lat is not None else ""),
                     str(tp if tp is not None else ""),
                     str(tc if tc is not None else ""),
@@ -1426,11 +1426,14 @@ class AdminMetricsService:
                     raw_sev = ev.payload.get("severity")
                     if isinstance(raw_sev, (int, float)):
                         sev = int(raw_sev)
+                # En `EVENTOS`, no en `INVESTIGACION` (R-1, 2026-09-22): Estudio y Uso
+                # los puede invertir el administrador con lo que ya tiene, y un
+                # evento en su espacio quedaría reidentificado. Ver `anonimizacion.py`.
                 yield [
                     _bogota_date_str(ev.created_at),
-                    seudonimo(ev.id),
-                    seudonimo(ev.user_id) if ev.user_id else "",
-                    seudonimo(ev.session_id) if ev.session_id else "",
+                    seudonimo(ev.id, ambito=EVENTOS),
+                    seudonimo(ev.user_id, ambito=EVENTOS) if ev.user_id else "",
+                    seudonimo(ev.session_id, ambito=EVENTOS) if ev.session_id else "",
                     ev.event_type,
                     ev.status,
                     str(sev) if sev is not None else "",
@@ -1454,7 +1457,7 @@ class AdminMetricsService:
             surveys_result = await self.db.execute(stmt)
             for s in surveys_result.scalars().all():
                 yield [
-                    seudonimo(s.user_id) if s.user_id else "",
+                    seudonimo(s.user_id, ambito=INVESTIGACION) if s.user_id else "",
                     s.instrument,
                     s.phase,
                     str(float(s.score)) if s.score is not None else "",

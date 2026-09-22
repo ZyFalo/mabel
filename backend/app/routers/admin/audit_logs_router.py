@@ -8,9 +8,13 @@ Append-only by design — no PATCH or DELETE.
 
 Privacy/audit rules:
 - Actor emails are masked to `{first_char}***@{domain}` (D-04) in the API.
+- `details` y `target_id` pasan por `fila_para_el_administrador` (R-1,
+  2026-09-22): sin a quién miró la revisión clínica y sin correos en claro.
 - CSV anonymizes `actor_id` and `target_id` (D-08). Desde el 2026-09-21 con
   HMAC y clave del despliegue: el `sha256(value)[:16]` anterior era
-  precalculable. Ver `app/core/anonimizacion.py`.
+  precalculable. Ver `app/core/anonimizacion.py`. Y desde el 2026-09-22 en
+  su propio espacio (`BITACORA`) y con el destino de las fichas del revisor
+  como «oculto», igual que el listado (R-1).
 - The CSV export action is itself audited (`action="export_data"`,
   `details.resource="logs"`).
 
@@ -37,15 +41,24 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import exigir_clave, seudonimo
+from app.core.anonimizacion import BITACORA, exigir_clave, seudonimo
 from app.core.database import get_db
+from app.core.enmascarado import mask_email
 from app.middleware.auth import require_admin
 from app.models.user import User
 from app.repositories.audit_log_repository import AuditLogRepository
 from app.schemas.admin import AuditLogItem, PaginatedResponse
+from app.services.admin.bitacora_para_el_administrador import (
+    destino_para_el_administrador,
+    fila_para_el_administrador,
+)
 from app.services.audit_service import audit_log_action
 
 router = APIRouter(prefix="/admin/logs", tags=["admin"])
+
+# Cuántas cuentas, como mucho, guarda por nombre la fila que audita una
+# exportación filtrada por «Actor». Por encima solo queda el número.
+_CUENTAS_EN_EL_REGISTRO = 10
 
 # Filter vocabulary — must track the `chk_audit_logs_actor_role` CHECK in
 # models/audit_log.py. A role that the DB accepts but this Literal rejects
@@ -60,24 +73,15 @@ def _client_ip(request: Request) -> str | None:
 
 
 def _mask_email(email: str | None) -> str | None:
+    """El correo del actor, enmascarado (D-04); `None` si no hay correo.
+
+    La regla vive en `app/core/enmascarado.py`. Aquí solo se adapta el
+    contrato: la pantalla pinta «—» cuando no hay correo, y `mask_email`
+    devolvería `***@***`.
+    """
     if not email or "@" not in email:
         return None
-    local, _, domain = email.partition("@")
-    if not local:
-        return f"***@{domain}"
-    # Una parte local de UN solo carácter no se enmascara: se muestra
-    # entera. Como `***` es literal y no proporcional a la longitud, quien
-    # lee `a***@dominio` sabe que la parte local es exactamente «a», y el
-    # correo queda reconstruido. Por eso, por debajo de dos caracteres se
-    # oculta del todo.
-    #
-    # Hoy la UMB no reparte cuentas de una letra, pero esta función escribe
-    # el rastro que queda PARA SIEMPRE en `audit_logs.detail` al eliminar
-    # una cuenta: lo que se enmascare mal aquí sobrevive al borrado.
-    # Detectado el 2026-09-15 al escribir las pruebas de D-04.
-    if len(local) < 2:
-        return f"***@{domain}"
-    return f"{local[0]}***@{domain}"
+    return mask_email(email)
 
 
 def _to_datetime_start(value: date | None) -> datetime | None:
@@ -159,6 +163,13 @@ async def list_admin_logs(
     out: list[AuditLogItem] = []
     for row in items:
         email = email_map.get(row.actor_id) if row.actor_id else None
+        visible = fila_para_el_administrador(
+            actor_role=row.actor_role,
+            actor_id=row.actor_id,
+            target_type=row.target_type,
+            target_id=row.target_id,
+            detail=row.detail,
+        )
         out.append(
             AuditLogItem(
                 id=row.id,
@@ -167,8 +178,9 @@ async def list_admin_logs(
                 actor_email_masked=_mask_email(email),
                 action=row.action,
                 target_type=row.target_type,
-                target_id=str(row.target_id) if row.target_id else None,
-                details=row.detail,
+                target_id=str(visible.target_id) if visible.target_id else None,
+                target_hidden=visible.target_hidden,
+                details=visible.details,
                 ip=row.ip_address,
                 created_at=row.created_at,
             )
@@ -210,7 +222,16 @@ async def export_admin_logs_csv(
         details={
             "resource": "logs",
             "filters": {
-                "actor_id": str(actor_id) if actor_id else None,
+                # Lo tecleado en «Actor» NO se guarda: casi siempre es un
+                # correo, o un trozo de uno, y quedaba en claro en la bitácora
+                # (R-1, 2026-09-22). Se guarda a cuántas cuentas resolvió
+                # (`None` = sin filtro; `0` = no encajó nadie) y, si son pocas,
+                # cuáles: con una letra encajan casi todas, y la lista entera
+                # acabaría en una sola fila.
+                "actor_count": len(actor_filter) if actor_filter is not None else None,
+                "actor_ids": [str(i) for i in actor_filter]
+                if actor_filter is not None and len(actor_filter) <= _CUENTAS_EN_EL_REGISTRO
+                else None,
                 "actor_role": actor_role,
                 "action": action,
                 "from": from_.isoformat() if from_ else None,
@@ -265,15 +286,25 @@ async def export_admin_logs_csv(
             if not items:
                 break
             for row in items:
+                # El mismo destino que ve el listado (R-1): la ficha que abre
+                # la revisión clínica sale como «oculto». Y los seudónimos, en
+                # el espacio propio de la bitácora: este CSV lleva el `id` en
+                # claro, y cruzarlo con el listado da seudónimo ↔ UUID.
+                destino, oculto = destino_para_el_administrador(
+                    actor_role=row.actor_role,
+                    actor_id=row.actor_id,
+                    target_type=row.target_type,
+                    target_id=row.target_id,
+                )
                 buf = io.StringIO()
                 csv.writer(buf).writerow(
                     [
                         str(row.id),
-                        seudonimo(row.actor_id),
+                        seudonimo(row.actor_id, ambito=BITACORA),
                         row.actor_role,
                         row.action,
                         row.target_type or "",
-                        seudonimo(row.target_id),
+                        "oculto" if oculto else seudonimo(destino, ambito=BITACORA),
                         row.created_at.isoformat(),
                         row.ip_address or "",
                     ]

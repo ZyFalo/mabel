@@ -108,10 +108,29 @@ class RegisterRequest(BaseModel):
         return validar_nombre_visible(v)
 
 
+def normalizar_correo(v: str) -> str:
+    """Sin espacios y en minúsculas, SIN validar el dominio.
+
+    El registro guarda el correo así (`validar_correo_institucional`), pero
+    el inicio de sesión y la recuperación lo buscaban tal cual se tecleó:
+    «Ana.Perez@…» no encontraba la cuenta, ni para entrar ni para anotar el
+    intento fallido en la bitácora (R-1, 2026-09-22). Sin anotar la cuenta,
+    la IP de ese intento sobrevivía al borrado. Aquí no se exige el dominio
+    institucional: el personal puede tener otro, y un 422 en el login
+    delataría qué correos admite el sistema.
+    """
+    return v.strip().lower()
+
+
 class LoginRequest(BaseModel):
     email: str
     password: str
     remember_me: bool = False
+
+    @field_validator("email")
+    @classmethod
+    def _normalizar(cls, v: str) -> str:
+        return normalizar_correo(v)
 
 
 class LoginResponse(BaseModel):
@@ -122,6 +141,11 @@ class LoginResponse(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     email: str
+
+    @field_validator("email")
+    @classmethod
+    def _normalizar(cls, v: str) -> str:
+        return normalizar_correo(v)
 
 
 class ForgotPasswordResponse(BaseModel):

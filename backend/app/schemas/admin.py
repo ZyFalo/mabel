@@ -237,6 +237,10 @@ class AuditLogItem(BaseModel):
     action: str
     target_type: str | None = None
     target_id: str | None = None
+    # R-1 (2026-09-22): la fila tiene destino, pero no se enseña. Es la ficha
+    # de un estudiante abierta por la revisión clínica (D-29); `target_id`
+    # llega entonces en `None`. Ver `bitacora_para_el_administrador`.
+    target_hidden: bool = False
     details: dict | None = None
     ip: str | None = None
     created_at: datetime

@@ -32,13 +32,43 @@ HMAC-SHA256 con una clave que solo vive en el despliegue. El seudónimo deja
 de ser precalculable: quien tenga los UUID ya no puede generar la tabla,
 porque le falta la clave. Y sigue siendo estable dentro de un mismo
 despliegue, que es lo que el propósito legítimo necesitaba —poder cruzar
-`user_id_hash` entre el CSV de métricas y el de eventos para analizar el
-estudio sin nombres—.
+`user_id_hash` entre las pestañas de métricas para analizar el estudio sin
+nombres—. Hasta el 2026-09-22 también con el CSV de eventos de seguridad; ya
+no, ver «Espacios separados».
 
 CONSECUENCIA QUE HAY QUE SABER: los CSV exportados ANTES de este cambio no se
 cruzan con los de después. Son dos espacios de seudónimos distintos. Si el
 análisis de la tesis ya usa exportaciones viejas, hay que volver a
 descargarlas.
+
+Espacios separados (R-1, 2026-09-22)
+------------------------------------
+La clave no bastaba. El CSV de la bitácora lleva el `id` de cada fila en
+claro junto al seudónimo del actor, y `GET /admin/logs` devuelve esa misma
+fila con el `actor_id` REAL: cruzando por `id`, el administrador obtenía la
+tabla seudónimo ↔ UUID de todo estudiante que hubiera hecho algo. El CSV de
+reportes hacía lo mismo, porque `GET /admin/reports` devuelve el
+`reporter_id` completo. Y como todas las exportaciones compartían un único
+espacio de seudónimos, esa tabla invertía también el `user_id_hash` del CSV
+de eventos de seguridad: persona ↔ evento de crisis, otra vez.
+
+La revisión de ese mismo día encontró dos tablas más, en las exportaciones
+de investigación: la pestaña Estudio casa exacta con el CSV que el propio
+administrador importa (correo, instrumento, fase, puntuación, fecha), y la
+de Uso con el `last_session_at` que el listado de usuarios da de cada UUID.
+
+La regla que lo cierra: **ninguna exportación que el administrador pueda
+invertir comparte espacio con los eventos de seguridad**. La bitácora y los
+reportes tienen cada uno el suyo; las pestañas de métricas se cruzan entre sí
+en `INVESTIGACION`; y los eventos firman en `EVENTOS` —participante, sesión y
+evento— en las dos exportaciones que los sacan: la de la cola de crisis y
+Métricas → Seguridad. Lo que se pierde, por decisión del PO del 2026-09-22,
+es cruzar los eventos de un participante con sus puntuaciones o sus
+sesiones: es el precio de D-29.
+
+`ambito` es obligatorio a propósito. El defecto consistía justo en que una
+exportación nueva caía por defecto en el espacio de investigación; ahora
+quien añada una tiene que decidir en cuál escribe.
 
 Sobre la clave
 --------------
@@ -78,6 +108,15 @@ from app.core.config import settings
 # sobran para que no haya colisiones.
 _LONGITUD = 16
 
+# Los espacios de seudónimos (ver «Espacios separados» arriba).
+# `INVESTIGACION` es la cadena vacía a propósito: conserva el formato de
+# antes, `HMAC(clave, valor)`, así que lo exportado para la tesis sigue
+# cruzando con lo que se exporte después.
+INVESTIGACION = ""
+BITACORA = "bitacora"
+REPORTES = "reportes"
+EVENTOS = "eventos"
+
 
 class ClaveDeAnonimizacionAusente(RuntimeError):
     """No hay clave con la que firmar los seudónimos.
@@ -111,8 +150,12 @@ def exigir_clave() -> None:
         )
 
 
-def seudonimo(valor: object) -> str:
+def seudonimo(valor: object, *, ambito: str) -> str:
     """Identificador estable y NO precalculable para una exportación.
+
+    `ambito` elige el espacio: el mismo valor da seudónimos distintos en
+    `BITACORA`, `REPORTES`, `EVENTOS` e `INVESTIGACION`, y solo cruzan dentro
+    del mismo.
 
     `None` devuelve cadena vacía, que es lo que los llamadores ya hacían con
     sus propias guardas (`_hash16(x) if x is not None else ""`). Antes,
@@ -130,8 +173,9 @@ def seudonimo(valor: object) -> str:
             "que es justo lo que este módulo impide. Configura "
             "EXPORT_PSEUDONYM_KEY (o JWT_SECRET) antes de exportar."
         )
+    mensaje = f"{ambito}:{valor}" if ambito else str(valor)
     return hmac.new(
         clave.encode("utf-8"),
-        str(valor).encode("utf-8"),
+        mensaje.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()[:_LONGITUD]

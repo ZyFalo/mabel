@@ -29,6 +29,15 @@ representar a la sesión real y los tests mienten. El filtro por ids que
 implementa `execute` cubre exactamente las dos formas que hoy usa el
 servicio: `User.id == x` y `User.id.in_([...])`.
 
+Las consultas sobre `audit_logs` son otra cosa (2026-09-22): desde que los
+dos caminos de borrado limpian la bitácora (`audit_service.anonimizar_bitacora`),
+este doble sirve también esas filas —las de `bitacora` y las añadidas en la
+sesión— y EVALÚA el WHERE real contra cada una con `cumple_el_where`. Si el
+WHERE usa algo que el evaluador no conoce, falla con `NotImplementedError` en
+vez de mentir. Y `delete` de un `User` emula el `ON DELETE SET NULL` de
+`audit_logs.actor_id`, para que una limpieza escrita después del DELETE no
+encuentre nada, igual que en Postgres.
+
 Nota sobre el entorno: importar `app.models.*` arrastra `app.core.config`,
 que exige `DATABASE_URL`. Es el mismo `.env` de la raíz que ya necesitan
 `uvicorn` y `alembic`; no se abre ninguna conexión —SQLAlchemy crea el
@@ -40,6 +49,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 from typing import Any
+
+from sqlalchemy.sql import operators
+from sqlalchemy.sql.elements import BinaryExpression, BindParameter, BooleanClauseList, Grouping
 
 from app.models.audit_log import AuditLog
 from app.models.user import User
@@ -115,6 +127,46 @@ def _bound_emails(stmt: Any) -> set[str]:
     return encontrados
 
 
+def _valor_en_la_fila(expr: Any, fila: Any) -> Any:
+    """El valor de un lado de una comparación, para esta fila."""
+    if isinstance(expr, BindParameter):
+        return expr.value
+    if isinstance(expr, BinaryExpression) and getattr(expr.operator, "opstring", None) == "->>":
+        contenido = _valor_en_la_fila(expr.left, fila)
+        valor = contenido.get(_valor_en_la_fila(expr.right, fila)) if isinstance(contenido, dict) else None
+        return None if valor is None else str(valor)  # `->>` devuelve texto
+    if isinstance(getattr(expr, "table", None), type(AuditLog.__table__)):
+        return getattr(fila, expr.key)
+    raise NotImplementedError(f"el doble no sabe evaluar {type(expr).__name__}: actualízalo")
+
+
+def cumple_el_where(expr: Any, fila: Any) -> bool:
+    """¿Cumple esta fila el WHERE? Resuelve `=`, `AND`, `OR` y el `->>` de JSONB.
+
+    Con la semántica de SQL: `NULL = x` no es verdadero. Hasta el
+    2026-09-22 el doble de la bitácora adivinaba el WHERE por sus
+    parámetros, y eso dejaba pasar un criterio aflojado —«cualquier fila
+    cuyo destino sea la cuenta»— que borraría la IP de los administradores.
+    """
+    if expr is None:
+        return True
+    if isinstance(expr, Grouping):
+        return cumple_el_where(expr.element, fila)
+    if isinstance(expr, BooleanClauseList) and expr.operator in (operators.or_, operators.and_):
+        resultados = [cumple_el_where(c, fila) for c in expr.clauses]
+        return any(resultados) if expr.operator is operators.or_ else all(resultados)
+    if isinstance(expr, BinaryExpression) and expr.operator is operators.eq:
+        izquierda, derecha = _valor_en_la_fila(expr.left, fila), _valor_en_la_fila(expr.right, fila)
+        return izquierda is not None and derecha is not None and izquierda == derecha
+    raise NotImplementedError(f"el doble no sabe evaluar {type(expr).__name__}: actualízalo")
+
+
+def _entidad(stmt: Any) -> Any:
+    """La entidad de un `select`, o `None` si la sentencia no la declara."""
+    descripciones = getattr(stmt, "column_descriptions", None)
+    return descripciones[0]["entity"] if descripciones else None
+
+
 class FakeResult:
     """Doble de `Result` con lo justo que consume el servicio."""
 
@@ -146,8 +198,10 @@ class FakeAsyncSession:
     `USER_NOT_FOUND` y `not_found`.
     """
 
-    def __init__(self, users: list[User] | None = None) -> None:
+    def __init__(self, users: list[User] | None = None, bitacora: list[AuditLog] | None = None) -> None:
         self.users: dict[uuid.UUID, User] = {u.id: u for u in (users or [])}
+        # Filas de `audit_logs` que «ya existían» antes de la prueba.
+        self.bitacora: list[AuditLog] = list(bitacora or [])
         self.added: list[Any] = []
         self.deleted: list[Any] = []
         self.statements: list[Any] = []
@@ -156,6 +210,11 @@ class FakeAsyncSession:
 
     async def execute(self, stmt: Any) -> FakeResult:
         self.statements.append(stmt)
+        if _entidad(stmt) is AuditLog:
+            # Las que ya había y las añadidas en esta sesión: la real hace
+            # autoflush antes de consultar, así que también las ve.
+            filas = self.bitacora + self.audit_rows
+            return FakeResult([f for f in filas if cumple_el_where(stmt.whereclause, f)])
         wanted = _bound_uuids(stmt)
         correos = _bound_emails(stmt)
 
@@ -199,6 +258,13 @@ class FakeAsyncSession:
 
     async def delete(self, obj: Any) -> None:
         self.deleted.append(obj)
+        # `audit_logs.actor_id` es ON DELETE SET NULL. Sin emularlo, una
+        # limpieza escrita DESPUÉS del DELETE pasaría aquí y en producción no
+        # encontraría ni una fila que limpiar.
+        if isinstance(obj, User):
+            for fila in self.bitacora + self.audit_rows:
+                if fila.actor_id == obj.id:
+                    fila.actor_id = None
 
     # ----- ayudas para afirmar sobre el rastro ---------------------------
 

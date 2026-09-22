@@ -27,7 +27,7 @@ from datetime import date, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import seudonimo
+from app.core.anonimizacion import REPORTES, seudonimo
 from app.models.message_report import MessageReport
 from app.repositories.message_report_repository import MessageReportRepository
 from app.schemas.admin import ReportAdminItem, ReportNoteEntry
@@ -278,7 +278,10 @@ class AdminReportsService:
             triaged_at = _derive_triaged_at(r)
             yield [
                 str(r.id),
-                seudonimo(r.reporter_id),
+                # Espacio propio (R-1): `GET /admin/reports` devuelve el `reporter_id`
+                # real de cada reporte, así que en el espacio de investigación este CSV
+                # servía de tabla inversa para el de eventos de seguridad.
+                seudonimo(r.reporter_id, ambito=REPORTES),
                 str(r.message_id),
                 r.reason,
                 "" if r.severity is None else str(r.severity),
