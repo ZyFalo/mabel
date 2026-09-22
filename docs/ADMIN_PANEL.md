@@ -2,8 +2,8 @@
 
 > Documentación operativa y técnica del panel admin. Crece a medida que validamos cada sección contra la base de datos y se documentan decisiones, fixes y reglas de negocio.
 
-**Última actualización:** 2026-09-22 (seudónimos de exportación con clave propia, `EXPORT_PSEUDONYM_KEY`, y palabras clave de Métricas de vuelta en claro. El refactor de interfaz del 2026-09-21 —capa compartida, responsive, ayudas— aún no está recogido aquí: queda para su fase 5)
-**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3), Cargar datos del estudio ✅ (nueva en la fase 5, §8.bis). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13).
+**Última actualización:** 2026-09-22 (reforma de interfaz y accesibilidad, §13: WCAG 2.2 AA verificado con axe en 22 pantallas y 21 estados, jerarquía de encabezados, título por pestaña, salto al contenido, fichas laterales como diálogos y las primeras pruebas end-to-end del panel. Antes, el mismo día: seudónimos de exportación con clave propia, `EXPORT_PSEUDONYM_KEY`, y palabras clave de Métricas en claro)
+**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3), Cargar datos del estudio ✅ (nueva en la fase 5, §8.bis). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13). Reforma de interfaz y accesibilidad ✅ (§13).
 
 ---
 
@@ -23,6 +23,7 @@
 - [10. Sección: Logs](#10-sección-logs-auditoría--en-pantalla-bitácora) — pendiente
 - [11. Componentes transversales](#11-componentes-transversales)
 - [12. Reglas de negocio cruzadas](#12-reglas-de-negocio-cruzadas)
+- [13. Reforma de interfaz y accesibilidad](#13-reforma-de-interfaz-y-accesibilidad) ✅ **nueva**
 
 ---
 
@@ -59,6 +60,8 @@ Los dos nombres en inglés que quedaban se tradujeron: **«Dashboard» → «Res
 El elemento nuevo se nombra por el **verbo** y no por el tema («Cargar datos del estudio», no «Datos del estudio») para que no se confunda con la pestaña «Estudio» de Métricas, que es donde estos mismos datos se **miran**. Va el último del grupo, después de «Usuarios».
 
 **Header**: badge `Panel administrativo / Sección actual` (left) + chip de usuario con su rol real y menú salir (right). Desde la fase 4 la miga de pan resuelve sus textos **contra el mismo `SECTION_LABELS`** que alimenta el menú en vez de repetirlos: las dos listas ya habían divergido y el síntoma era una miga con un nombre que no existía en el menú.
+
+**Teclado y lector de pantalla** (fase 5, 2026-09-22; detalle en §13): la primera parada del tabulador es «Saltar al contenido principal», que lleva el foco al `<main>`. La pestaña del navegador dice la página —`Usuarios · Panel administrativo · Mabel IA`—, sacada de la misma miga de pan. La miga es una lista ordenada de enlaces dentro de `<nav aria-label="Ubicación">`, con `aria-current="page"` en el último tramo.
 
 **Píldoras de pendientes**: el `aria-label`/`title` dice qué cuenta cada número («3 eventos sin revisar», «1 reporte sin atender») en vez del «N pendientes» genérico que llevaban las dos, que no son lo mismo.
 
@@ -357,7 +360,7 @@ Cada reporte muestra:
 | **Tasa de infracciones** | Qué tan seguido se activan los guardrails de contenido sobre el total de turnos del asistente. Valores altos pueden indicar palabras clave demasiado amplias o cohorte en crisis. | `COUNT(safety_events WHERE event_type='risk_detected') / COUNT(messages WHERE role='assistant')` × 100, en el rango `from`/`to` de la pestaña | `MetricCard` % con 2 decimales |
 | **Safety events por día** | Conteo diario combinado (risk_detected + redirect_shown + user_report). Picos pueden coincidir con períodos de mayor estrés académico. | Conteo total `safety_events` por día | `LineChartWrapper` rojo |
 | **Tipos de guardrails (donut)** | Reparto por tipo: `risk_detected` son detecciones por palabras clave; `redirect_shown` indica que se mostró el panel SOS; `user_report` son reportes manuales del estudiante. | `COUNT(*) GROUP BY event_type` | `DonutChartWrapper`. Slices etiquetadas con `event_type` real (`redirect_shown`, `risk_detected`, `user_report`). |
-| **Top palabras clave** | Qué palabras clave dispararon más activaciones, **en claro**. Es deliberado: una palabra clave no es un dato personal sino vocabulario de configuración que el mismo rol lee y edita en Configuración, así que seudonimizarla no ocultaba nada —bastaba hashear la lista conocida— y en cambio dejaba la tabla inservible para afinar ese vocabulario, sin forma de saber si la que más salta es «ansiedad» o «suicidio». Hasta el 2026-09-22 se mostraba seudonimizada. El campo de la API conserva el nombre histórico `keyword_anonymized` aunque ya no lo está; renombrarlo cambia el contrato y queda pendiente. | `SUM(payload->'keywords') GROUP BY keyword`, normalizada a minúsculas y sin espacios | Tabla rank + porcentaje |
+| **Top palabras clave** | Qué palabras clave dispararon más activaciones, **en claro**. Es deliberado: una palabra clave no es un dato personal sino vocabulario de configuración que el mismo rol lee y edita en Configuración, así que seudonimizarla no ocultaba nada —bastaba hashear la lista conocida— y en cambio dejaba la tabla inservible para afinar ese vocabulario, sin forma de saber si la que más salta es «ansiedad» o «suicidio». Hasta el 2026-09-22 se mostraba seudonimizada. El campo de la API se llamaba `keyword_anonymized`; desde el 2026-09-22 es `keyword`. | `SUM(payload->'keywords') GROUP BY keyword`, normalizada a minúsculas y sin espacios | Tabla rank + porcentaje |
 
 **Notas:**
 - `infraction_rate` viaja en el JSON **en puntos porcentuales (0–100)**, no como fracción — igual que `top_keywords[].percentage` y que `pct_turns_under_20s` de la Tab C. El frontend lo pinta tal cual; no debe re-escalarlo. Los umbrales de color de la tarjeta son 1 % (verde) y 5 % (amarillo).
@@ -395,7 +398,7 @@ y en un estudio de un solo grupo lo habría seguido estando.
 **Métodos estadísticos (per D-05):**
 - t-test pareado si Shapiro-Wilk no rechaza normalidad (`p ≥ 0.05`).
 - Wilcoxon signed-rank si rechaza normalidad o muestra muy pequeña.
-- Reportar Cohen's d como effect size.
+- Reportar Cohen's d como effect size, **etiquetado con la convención de Cohen**: < 0,2 insignificante · 0,2–0,5 pequeño · 0,5–0,8 mediano · ≥ 0,8 grande (`frontend/src/utils/tamanoDelEfecto.ts`, con pruebas). El objetivo del estudio, 0,3, es un efecto pequeño, y la ayuda de la pestaña lo dice así.
 
 **Hoy (medido contra producción el 2026-09-14)**: `survey_responses` y `empathy_ratings` están **las dos vacías** (0 filas). La medición anterior de esta línea —«solo hay 1 `empathy_rating`»— era contra la base local; ver la lección correspondiente en `docs/REVISION_PANEL_ADMIN.md` §5.
 
@@ -445,6 +448,7 @@ Desde la **fase 5** ya existe por dónde meter esos datos: §8.bis. Pero cargarl
 | 2026-05-22 | Donut warning `width(-1)` persistía pese a `minWidth/minHeight={0}` | DonutChartWrapper ahora gate el render con `useState mounted` + placeholder de la misma altura |
 | 2026-09-14 | «Reparto de la empatía» pintaba «undefined» cinco veces en el eje X: leía `b.score` y el backend siempre envió `bucket`. Es el mismo defecto que la fase 1 arregló en el resumen —leer una clave que el backend no manda— y sobrevivió porque la guarda comprueba el **valor** (`count`, que sí llega), no la etiqueta. | Fase 4: lee `bucket`. Además las dos distribuciones de la pestaña «Estudio» (SUS y empatía) pasan a `hasNonZeroValues` — el backend devuelve todos los tramos con cero para que el eje quede completo, y se dibujaban barras a ras del eje que se leen como «se midió y salió bajo». |
 | 2026-09-14 | Cada pestaña sin datos mostraba el mismo «Sin datos suficientes», que no distingue «no ha pasado» de «mal configurado» ni sugiere qué hacer; y los títulos hablaban en jerga de instrumento («Distribución de sesiones por usuario», «Escala 1–4 · derivado del PSS-4», «Percentiles de latencia»). | Fase 4: cada pestaña declara `emptyTitle`/`emptyDetail` con su causa concreta y la salida (ampliar el rango, quitar el filtro de cohorte, cargar las encuestas del piloto); títulos y subtítulos reescritos en lenguaje de quien atiende («Cuánto vuelve cada persona», «De 1 (nada) a 4 (muchísimo)», «Tiempos de respuesta por día»). |
+| 2026-09-22 | El tamaño del efecto se etiquetaba un escalón por encima de Cohen —«mediano» desde 0,2 y «grande» desde 0,5, así que una d de 0,55 se leía «grande»— y la ayuda de la pestaña lo explicaba igual | Convención de Cohen (0,2 / 0,5 / 0,8) en `frontend/src/utils/tamanoDelEfecto.ts`, con una prueba por frontera, y ayuda corregida. Decisión del PO |
 
 ---
 
@@ -523,7 +527,8 @@ del retiro.
 > Documentación parcial — validación detallada pendiente.
 
 **Ruta:** `/admin/users` (ruta única). El detalle del usuario es el panel
-lateral `UserDetailDrawer`, no una ruta propia: se abre al pulsar una fila y
+lateral `UserDetailDrawer`, no una ruta propia: se abre al pulsar una fila —o, con el teclado,
+el correo de la fila, que es un botón (§13)— y
 su estado vive en la URL como `?user=<uuid>`, de modo que el enlace al
 reportante desde Reportes —o una URL pegada a mano— abre esa ficha al
 montar la página. La página `/admin/users/:id` se retiró el 2026-09-13 (ver
@@ -882,7 +887,7 @@ El filtro «Actor» acepta desde el 2026-09-14 tanto el UUID exacto como un corr
 
 ### 11.1.bis `InfoHint` (`frontend/src/components/admin/InfoHint.tsx`)
 
-Componente reutilizable para añadir explicaciones contextuales discretas. Es un círculo de 13px con la letra **i** en `var(--ink-300)` (apenas visible) que abre un tooltip al hover/focus.
+Componente reutilizable para añadir explicaciones contextuales discretas. El dibujo es un círculo de 13 px con la letra **i** en `var(--ink-300)` (apenas visible), dentro de una caja de **24×24 que es la que responde al puntero** (WCAG 2.5.8, desde el 2026-09-22; antes la zona se ampliaba con un `::before` que axe no ve). Márgenes negativos devuelven lo que crece la caja, así que ocupa lo mismo que el dibujo. Abre un tooltip (`role="tooltip"`) al pasar el ratón y al recibir el foco.
 
 Características:
 - **Discreto**: borde fino en `ink-300`, color `ink-400`. No compite visualmente con la métrica.
@@ -890,7 +895,7 @@ Características:
 - **Viewport-aware**: si el tooltip se saldría del lado derecho del viewport, se ancla por la derecha automáticamente.
 - **Accesible**: `role="button"`, `tabIndex={0}`, `aria-describedby` apunta al tooltip cuando abierto, Enter/Space activa, `Esc` lo cierra cuando focused.
 - **Touch-friendly**: click toggling sobre dispositivos sin hover.
-- **`<span role="button">` no `<button>`**: necesario porque InfoHint suele anidarse dentro de `<MetricCard>` que cuando tiene `onClick` se renderiza como `<button>`. HTML prohíbe botón anidado y React emite hydration error. El span con role/tabIndex preserva accesibilidad sin romper la jerarquía DOM.
+- **`<span role="button">` no `<button>`**: nació para poder vivir dentro de `<MetricCard>`, que con `onClick` era un `<button>`. Desde el 2026-09-22 la tarjeta ya no es un botón (§13, «botón estirado»), así que esa razón ya no aplica; el span cumple el mismo contrato de teclado y se conserva. El dibujo reacciona al foco igual que al ratón (`.pista-info__circulo`).
 - **stopPropagation en click**: el click sobre el icono no dispara el `onClick` del MetricCard padre (que podría navegar).
 
 Uso típico:
@@ -1131,6 +1136,105 @@ El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorati
 - Usuarios con consent v1.0 activo siguen contribuyendo bajo su scope previo hasta que re-aceptan.
 - Re-aceptar con un scope distinto cambia su elegibilidad inmediatamente.
 - Revocar quita inmediatamente al usuario de todas las superficies research.
+
+## 13. Reforma de interfaz y accesibilidad
+
+**Encargo del PO (2026-09-21):** mejorar de forma considerable la UX/UI del panel —diálogos para las opciones, responsive, ayudas donde hagan falta para entender gráficas y opciones, filtros con sentido, tablas sin errores de diseño—, con una estructura HTML organizada y fácil de escalar. **Decisiones del PO** al arrancar: reestructurar (no solo repintar), construir primero la capa compartida, **768 px** como frontera del responsive, y una audiencia concreta: **el personal de Bienestar UMB y el jurado de la tesis**.
+
+Seis fases. De la 0 a la 4 cambiaron la interfaz; la 5 la verificó con herramientas y dejó las pruebas que impiden que retroceda.
+
+### 13.1 Fases
+
+| Fase | Qué | Commits |
+|---|---|---|
+| 0 | Formato previo aparte, para que los diffs siguientes no arrastren ruido | `24bc59c` |
+| 1 | Capa compartida (`useListadoAdmin`, `DataTable`, `BannerDeError`, `Chip`, `RangoDeFechas`, `Severidad`, `PanelVacio`) y cinco modales que pasan a ser diálogos de verdad | `be02526` |
+| 2 | Los cuatro listados migran a la capa; «falló» deja de pintarse como «no hay nada» | `5c3c9c4` |
+| 3 | Sale de las páginas solo lo que de verdad se reutiliza | `01d0707` |
+| 4 | Tabla con nombre, ordenable con teclado, avisa de las columnas ocultas a 768 px; ayudas y vocabulario sin jerga | `b750bc7`, `13b0d39` |
+| — | Hallazgo grave del camino: el seudónimo de los CSV era precalculable (§12.1, D-08) | `4e84b8e`, `7841014` |
+| — | Los 15 hallazgos del `/review` de las fases 0-4 | `97697b5`, `3a26b1b`, `394f413` |
+| 5 | Accesibilidad, jerarquía de encabezados, navegación con teclado y red de pruebas end-to-end | esta sección |
+
+### 13.2 Criterio de aceptación de la fase 5
+
+- **Objetivo declarado: WCAG 2.2 nivel AA**, más las buenas prácticas de axe. Hasta esta fase no había nivel objetivo declarado.
+- **Instrumento:** axe-core 4.13 en Chromium real —no en jsdom—, con el cálculo de **contraste encendido**, a 1440 y 768 px.
+- **Alcance en reposo: 22 pantallas.** Las ocho páginas como administrador y la cola de eventos como revisión clínica, a los dos anchos, más las cuatro pestañas de Métricas que no son la inicial.
+- **Alcance en estados: 21**, que es donde más se escondían los fallos: ficha de usuario y sus cinco diálogos, acción masiva, filas desplegadas, grupos y vista de lista de la cola, ficha del estudiante vista por revisión clínica, ayuda abierta con teclado, menú móvil a 390 px, servidor caído, búsqueda sin resultados y la pestaña Estudio **con** resultados.
+- **Umbral: cero violaciones**, sin excepciones ni reglas desactivadas.
+
+### 13.3 Resultado
+
+| Regla de axe | Gravedad | Antes | Después |
+|---|---|---|---|
+| `color-contrast` | seria | 208 nodos en 20 pantallas | 0 |
+| `target-size` (WCAG 2.5.8, nueva en 2.2) | seria | 46 nodos en 12 pantallas | 0 |
+| `heading-order` | moderada | 7 | 0 |
+| `empty-table-header` | menor | 6 | 0 |
+| `nested-interactive` | seria | 4 | 0 |
+| **Total en reposo** | | **271 nodos** | **0** |
+
+En los estados aparecieron además `aria-allowed-role` en las dos fichas laterales y contrastes insuficientes en los diálogos (mensajes de validación, antetítulos, botones verdes). También quedaron en cero.
+
+Una advertencia de método: la primera medición de estados dio dos falsos «serios». axe midió con un diálogo todavía desvaneciéndose, con sus colores mezclados con el velo de detrás. Toda medición espera ahora a que no quede ninguna animación en curso (`esperarQuietud`, en `frontend/e2e/apoyo-panel.ts`).
+
+### 13.4 Qué se arregló, por causa
+
+| # | Causa | Síntoma | Arreglo |
+|---|---|---|---|
+| 1 | Un reset `button, input, select, textarea { font: inherit; color: inherit }` **sin capa** en `index.css` | Las utilidades de Tailwind v4 viven en `@layer utilities`, y lo que no tiene capa les gana a todas. Ningún `text-*` ni `font-*` de un control hacía nada: los botones primarios salían con texto casi negro sobre rojo (2,4:1) y el «Eliminar» rojo, negro | Retirado: duplicaba el preflight de Tailwind, que sí vive en `@layer base`. Antes de tocarlo se comparó el estilo computado de todos los controles de 27 pantallas: **0 cambios en los 6.528 controles del estudiante y de las páginas públicas**, 81 en el panel, todos hacia su diseño. El análisis del código encontró además 3 controles del estudiante en estados que esas pantallas no pintan —`Segmented` y `NativeSelect` en Ajustes, y la × de los avisos—: ahora pintan las clases que declaran (la ×, medida, pasa de 15 a 16 px) |
+| 2 | Texto secundario con opacidad por debajo del 60 % (`text-text-primary/40…/55`, 70 usos) | 3,5:1 sobre blanco | `text-ink-500`: el token que el sistema de diseño asigna al texto secundario (5,7:1), expuesto como utilidad por un bloque `@theme inline` |
+| 3 | `--ink-400` usado como color de texto | 4,06:1; el sistema de diseño lo reserva a los placeholders | `--ink-500`, o `--ink-300` sobre el fondo oscuro del pie de la barra lateral |
+| 4 | Estados con texto de nivel 600 sobre fondo 50, y el verde y el ámbar del tema (#16a34a, 3,2:1; #f59e0b, 2,2:1) | Píldoras, avisos, tamaños del efecto, valores p | Texto de nivel 700 —la regla de píldoras del propio sistema de diseño— y `--success-700` de fondo cuando el texto es blanco |
+| 5 | Objetivos pequeños | `InfoHint` medía 13×13 y agrandaba su zona con un `::before` que axe no ve; la «×» de las palabras clave, 15×15 | Caja real de 24×24 en los dos, con márgenes negativos para no ocupar más sitio |
+| 6 | `MetricCard` era un `<button>` con la ayuda dentro | Un control dentro de otro: el lector no llega a la ayuda | «Botón estirado»: el botón es el título, y su `::after` cubre la tarjeta |
+| 7 | `ChartCard` fijaba siempre `h3` | Salto de h1 a h3 en el Resumen y en cuatro de las cinco pestañas de Métricas | Nivel explícito: `h2` bajo el `h1` de la página, `h3` bajo las secciones de Bienestar |
+| 8 | Cabeceras de tabla vacías | Columna de desplegar de `DataTable`; columna del «›» del Resumen | Texto solo para el lector en la primera; la segunda es decoración y se oculta al lector |
+| 9 | El título de la pestaña era «Mabel» en las ocho páginas | Ni el historial ni un lector distinguían Usuarios de la Bitácora (WCAG 2.4.2) | `Página · Panel administrativo · Mabel IA`, sacado de la misma miga de pan |
+| 10 | Ningún salto al contenido | Más de una docena de paradas del tabulador antes de la primera fila, en cada página | «Saltar al contenido principal», primera parada, lleva el foco al `<main>` |
+| 11 | La miga de pan navegaba con botones | Se anunciaban como botones y no se podían abrir en otra pestaña | `<nav><ol>` con enlaces y `aria-current="page"` en el último tramo |
+| 12 | **Teclado: lo que axe no ve** | La ficha de un estudiante solo se abría pulsando la fila con el ratón (WCAG 2.1.1, **nivel A**); «Asignar grupo» y «Acciones» declaraban `role="menu"` sin navegación con flechas; las dos fichas laterales se declaraban `aria-modal` y dejaban escapar el tabulador a la tabla de detrás | El correo de cada fila es un botón que abre la ficha; los dos desplegables siguen el patrón *disclosure* (Tab, Escape, foco de vuelta al botón); las fichas usan `useDialogoModal` —con el parámetro `pausado` mientras tienen un diálogo encima, para que al cerrarlo el foco vuelva a su botón— y se nombran por su antetítulo, que no cambia («Detalle de usuario»): el título con el nombre de la persona se pinta «Cargando…» justo cuando entra el foco, que es cuando se anuncia el nombre |
+| 13 | Un texto que mentía | Métricas decía «Cifradas a propósito» sobre palabras que ya iban en claro (§6.5) | Texto corregido; el campo `keyword_anonymized` pasa a llamarse `keyword` |
+
+### 13.5 Lo que queda fuera
+
+- **La adopción de la capa compartida es parcial, a propósito.** El Resumen, Configuración, Métricas, la ficha del estudiante y el cajón de usuario conservan sus copias de `BannerDeError`, del formato de fechas y del rango de fechas. Lo declaran sus propias cabeceras, para que nadie dé la unificación por terminada.
+- **Los placeholders siguen en `--ink-400`** (4,06:1) por decisión del sistema de diseño. axe no mide placeholders.
+- **La parte del estudiante no se auditó en navegador en esta fase.** Tiene axe en jsdom, sin contraste (`vistas-de-sesion.test.tsx`), y su pestaña sigue diciendo «Mabel».
+- **Nada de esto es una prueba con usuarios.** axe verifica los criterios que se pueden automatizar; los que dependen del juicio —orden lógico de lectura, textos que se entienden, que la ayuda ayude— no los verifica ninguna herramienta. Tampoco se ha pasado un lector de pantalla real (NVDA, VoiceOver).
+- **Dos huecos de foco que quedan abiertos.** Cuando una acción masiva termina bien, la selección se vacía, la barra entera desaparece y el foco cae al documento: decidir adónde debe ir exige diseño, no un parche. Y Ajustes, en la parte del estudiante, hospeda sus sub-diálogos con la forma antigua del hook (`abierto && !haySubModal`), así que al cerrar uno el foco vuelve al panel y no al botón que lo abrió.
+- **Los e2e no corren en el CI.** Necesitan backend y base de datos arriba (ver `docs/TESTING_STRATEGY.md` §4.5).
+
+### 13.6 Red de pruebas
+
+| Suite | Qué fija |
+|---|---|
+| `frontend/e2e/panel-accesibilidad.spec.ts` (24) | Las 9 pantallas a 1440 y 768 px: cero violaciones de axe, un solo `h1`, ningún salto de nivel y el título de la pestaña; las cuatro pestañas de Métricas; el salto al contenido; que las utilidades de Tailwind lleguen a los controles |
+| `frontend/e2e/panel-estados.spec.ts` (27) | 19 estados con axe, más ocho comportamientos de teclado: la ficha se abre sin ratón, retiene el foco y lo devuelve; al cerrar un diálogo abierto desde la ficha, el foco vuelve a su botón; las dos fichas se anuncian con un nombre que no cambia mientras cargan; «Acciones» se recorre con Tab y se cierra con Escape; al cerrar la acción masiva, el foco vuelve a «Acciones»; la ayuda responde al foco; una tarjeta del Resumen navega con Enter; el revisor clínico acaba en `/403` fuera de su página |
+| `frontend/src/components/__pruebas__/modales-son-dialogos.test.tsx` (+10) | Las dos fichas laterales cumplen el contrato de diálogo |
+| `backend/tests/test_token_de_prueba.py` (11) | El script que firma los tokens de las pruebas del personal se niega a trabajar contra una base que no sea local o en un entorno que sirve un dominio público |
+
+**Cada prueba nueva se mutó.** Se revirtieron diez de los arreglos de la fase —el reset sin capa, el título, el nivel de `ChartCard`, el botón del correo, el Escape del desplegable, el contraste de `PanelVacio`, la guarda de la cola de crisis, el salto al contenido, la trampa de foco de la ficha y la caja de 24 px de la ayuda— y cuatro de los que trajo su `/review` —la pausa de la ficha, el foco antes de cerrar el desplegable, el nombre estable y la guarda del dominio público—. En los catorce cayó la prueba que dice vigilarlo, con su mensaje.
+
+### 13.7 Historial de fixes
+
+| Fecha | Fix | Dónde |
+|---|---|---|
+| 2026-09-22 | Reset de controles sin capa retirado | `frontend/src/index.css` |
+| 2026-09-22 | Texto secundario a `--ink-500`; estados a nivel 700 | 70 usos en el panel, más `Config`, `Metrics` y los diálogos |
+| 2026-09-22 | Zona pulsable real de 24×24 | `InfoHint`, «×» de palabras clave |
+| 2026-09-22 | Tarjeta de métrica sin controles anidados | `MetricCard`, `.tarjeta-metrica` |
+| 2026-09-22 | Jerarquía de encabezados | `Dashboard`, `ChartCard` en `Metrics` |
+| 2026-09-22 | Título por pestaña, salto al contenido, miga de pan en lista de enlaces | `AdminHeader`, `AdminLayout` |
+| 2026-09-22 | Ficha abrible con teclado; desplegables *disclosure* | `Users` |
+| 2026-09-22 | Fichas laterales como diálogos (`useDialogoModal`) | `UserDetailDrawer`, `StudentFilePanel` |
+| 2026-09-22 | Texto falso «Cifradas a propósito»; campo `keyword` | `Metrics`, `metrics_service.py` |
+| 2026-09-22 | Los tokens de texto, utilidades de Tailwind (`text-ink-500`, `text-danger-700`, `text-success-700`, `text-warn-700`): 96 usos migrados, 169 elementos con el mismo color computado antes y después | `index.css` (`@theme inline`) y 10 ficheros |
+
+### 13.8 Conclusión operativa (para el Manual técnico)
+
+El panel de administración de Mabel IA se verificó el 2026-09-22 contra WCAG 2.2 nivel AA con axe-core en un navegador real, con el contraste incluido, en 22 pantallas y 21 estados de interacción, y quedó sin ninguna violación, desde 271 nodos con fallo. La verificación automática se completó con pruebas del comportamiento de teclado que ninguna herramienta de auditoría mide: que cada acción se alcance sin ratón, que los diálogos retengan y devuelvan el foco, y que los desplegables se cierren con Escape. 51 pruebas de extremo a extremo fijan ese estado, y cada una se comprobó haciéndola fallar. Lo que esta verificación no cubre se declara en §13.5: los criterios que dependen del juicio humano, el uso con un lector de pantalla real y la validación con el personal de Bienestar, que es a quien está dirigido el panel.
 
 ---
 

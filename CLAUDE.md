@@ -143,7 +143,7 @@ Three values in `users.role` (D-29, migration 014):
 
 ## Design System
 
-Concept (D-25, 2026-09-07): «cuaderno de bienestar» — warm paper, pencil-gray Mabel illustration (intentional), UMB red as the **only** accent (what the student does + the halo of Mabel's portrait while she speaks). Tokens live in `frontend/src/index.css`; the real system is the CSS variables, not the Tailwind `@theme` (only 7 colors there).
+Concept (D-25, 2026-09-07): «cuaderno de bienestar» — warm paper, pencil-gray Mabel illustration (intentional), UMB red as the **only** accent (what the student does + the halo of Mabel's portrait while she speaks). Tokens live in `frontend/src/index.css`; the real system is the CSS variables. The Tailwind `@theme` holds 7 legacy colors, and an `@theme inline` block (2026-09-22) exposes four text tokens as utilities — `text-ink-500`, `text-danger-700`, `text-success-700`, `text-warn-700` — that resolve straight to those variables.
 
 | Token | Value | Usage |
 |-------|-------|-------|
@@ -181,7 +181,7 @@ There is no teal accent in the code (the `#0F303A` of early drafts was never imp
 | 7 | Voice ASR/TTS | ✅ Done (migrated to browser Web Speech API 2026-09-06; server Whisper/Piper retired) |
 | 8 | Admin Panel | ✅ Done (commits `ffe1211`, `ca845f4`) |
 | 9 | 3D Avatar + Lip Sync | ⏳ Pending (MVP uses 2D layered-SVG avatar `LayeredMabelAvatar` in `/voice`, Chat and Home) |
-| 10 | Testing + CI + WCAG | 🟡 Partial — PWA ✅ and study-instrument import (D-13) ✅ (fase 5, `d58ad18`). **Zero automated tests, no `.github/workflows/`, WCAG unverified.** See `docs/FASES_IMPLEMENTACION.md` |
+| 10 | Testing + CI + WCAG | 🟡 Partial — PWA ✅ and study-instrument import (D-13) ✅ (fase 5, `d58ad18`). Tests (2026-09-22): **504 pytest, 358 vitest, 121 e2e** (51 of them on the admin panel). CI (`.github/workflows/ci.yml`) runs ruff + pytest and eslint + tsc + vitest + build; **e2e are local-only** (they need backend and DB). WCAG: **admin panel verified WCAG 2.2 AA with axe in a real browser** (22 screens + 21 states, `docs/ADMIN_PANEL.md` §13); student side checked with axe in jsdom only (no contrast). See `docs/TESTING_STRATEGY.md` §4.5 |
 
 Additionally completed but not in original 10-phase plan:
 - LLM swap to OpenAI-compat + Mabel-Gemma4 (commit `768b17d`, 2026-05-23)

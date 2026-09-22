@@ -375,6 +375,20 @@ El hueco donde iría una gráfica sin datos. Diez usos en Métricas. `altura` no
 ##### `utils/formatoDeFechas.ts` · `utils/plural.ts` · `types/admin.ts`
 Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFecha`), concordancia de número, y los tipos compartidos. Los tres declaran en su cabecera qué copias siguen vivas.
 
+#### Accesibilidad del panel (fase 5, 2026-09-22)
+
+Lo que la fase 5 cambió en las piezas de arriba y en el marco del panel. El porqué completo, con las cifras de axe, está en `docs/ADMIN_PANEL.md` §13.
+
+- **Colores de texto.** El texto secundario usa el token, no una opacidad: `text-ink-500`. Los estados llevan texto de nivel 700 —`text-danger-700`, `text-success-700`, `text-warn-700`—, que es la regla de píldoras del sistema de diseño. Las cuatro utilidades salen de un bloque `@theme inline` de `index.css` que apunta a las variables del sistema (`var(--ink-500)`…); el valor sigue viviendo en `:root`. Antes se escribían `text-(color:--ink-500)`, con 96 usos; la migración se verificó comparando el color computado de los 169 elementos afectados, sin una sola diferencia. Un fondo verde con texto blanco va en `--success-700`. `--ink-400` queda para placeholders, iconos y separadores.
+- **`InfoHint`** tiene una caja real de 24×24 con el dibujo de 13 px centrado, y márgenes negativos para ocupar lo mismo que el dibujo. Los colores y su reacción al ratón **y al foco** viven en `.pista-info__circulo` (`index.css`).
+- **`MetricCard`** con `onClick` ya no es un `<button>`. El botón es el título, y su `::after` cubre la tarjeta (`.tarjeta-metrica`, «botón estirado»): la ayuda deja de ser un control dentro de otro, el foco se dibuja en la tarjeta entera y la cifra y la explicación llegan como `aria-describedby`.
+- **`DataTable`**: la cabecera de la columna de desplegar lleva texto solo para el lector (`sr-only`), no `aria-label`, porque axe exige texto propio en un `<th>`.
+- **`AdminLayout`**: la primera parada del tabulador es `.saltar-al-contenido`, que lleva el foco a `<main id="contenido-principal" tabIndex={-1}>`.
+- **`AdminHeader`** pone el título de la pestaña (`Página · Panel administrativo · Mabel IA`) a partir de la misma miga de pan, y la miga es `<nav><ol>` con enlaces. El efecto va antes del `return null` del componente, para no cambiar el orden de los hooks.
+- **`UserDetailDrawer` y `StudentFilePanel`** son diálogos de verdad con `useDialogoModal`. La ficha de usuario se PAUSA mientras tiene un diálogo encima (cuarto parámetro, `pausado`): se apagan su Escape y su trampa, pero el foco no se toca, y al cerrar el de encima vuelve a su botón. Desactivarla, que era la forma anterior, devolvía el foco a la tabla de detrás. Las dos se nombran con su antetítulo (`aria-labelledby`), que no cambia; el título con el nombre de la persona se pinta «Cargando…» justo cuando entra el foco. Son `<div>`, no `<aside>`, porque ARIA no admite `role="dialog"` en un `<aside>`.
+- **`Users`**: el correo de cada fila es un botón que abre la ficha, porque la fila no recibe el foco. «Asignar grupo» y «Acciones» son desplegables *disclosure*: sin `role="menu"`, que prometía navegación con flechas, y con Escape, que cierra y devuelve el foco al botón. Al elegir una opción, el foco pasa al botón del desplegable ANTES de cerrarlo: la opción pulsada desaparece, y el diálogo que se abre apuntaría si no al `<body>` como origen.
+- **`index.css`** ya no tiene un reset de controles sin capa. Anulaba todas las utilidades de Tailwind puestas en botones y campos. No debe volver, y lo vigila `e2e/panel-accesibilidad.spec.ts`.
+
 #### Primitivos de tabla / filtros / paginación
 
 ##### `DataTable.tsx`
