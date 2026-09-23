@@ -21,7 +21,7 @@ import apiClient from '../api/client'
 // Con alias, por el mismo motivo que en `Chat.tsx`: `thinkingStage` es ya
 // el nombre de lo que se le pasa al avatar.
 import { thinkingStage as calcularEtapaDeEspera } from '../constants/llmWait'
-import { useChatStore } from '../stores/chatStore'
+import { MensajeNoEnviado, useChatStore } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
@@ -161,9 +161,14 @@ export default function Voice() {
 
         addToast({
           type: 'error',
-          message: `No pude enviar el mensaje: ${
-            error instanceof Error ? error.message : 'error desconocido'
-          }`,
+          // El aviso del servidor ya es una frase completa (un 429 dice
+          // cuánto esperar); no se le antepone nada.
+          message:
+            error instanceof MensajeNoEnviado
+              ? error.message
+              : `No pude enviar el mensaje: ${
+                  error instanceof Error ? error.message : 'error desconocido'
+                }`,
         })
 
         setState('idle')

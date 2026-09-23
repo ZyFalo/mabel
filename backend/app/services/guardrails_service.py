@@ -92,6 +92,19 @@ class GuardrailsService:
             "event_recorded": True,
         }
 
+    async def hay_riesgo(self, content: str) -> bool:
+        """¿Casa alguna palabra de riesgo? Sin registrar nada.
+
+        Existe para R-4 (2026-09-23): un mensaje con señales de riesgo pasa
+        siempre, aunque el estudiante haya llegado a su límite de mensajes,
+        y no cuenta en el cupo. Quien más escribe seguido puede ser quien
+        está en crisis. Basta con que case algo, igual que para registrar el
+        evento en `pre_filter`; el umbral solo decide si se abre el SOS.
+        """
+        if not await self.config_repo.get_guardrails_enabled():
+            return False
+        return bool((await self._analyze(content))["risk_detected"])
+
     async def post_filter(
         self,
         content: str,

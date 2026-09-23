@@ -670,6 +670,8 @@ Constantes compartidas (`CHART_PALETTE`, `CHART_AXIS_STROKE`, `CHART_GRID_STROKE
 #### `ChangePasswordModal.tsx`
 Modal con campos current/new/confirm + indicador de fuerza `getStrength` (4 reglas: 8+ chars, mayúscula, dígito, símbolo). Toast + `useAuthStore` no se desloguea (cambio in-place).
 
+**«¿No la recuerdas?»** (2026-09-23, pedido del PO): junto a «Contraseña actual». Tres vistas en el mismo diálogo —`formulario`, `enlace` (a qué correo irá, con el de la sesión de `useAuthStore`) y `enviado` (revisa el correo, spam, la sesión sigue abierta)—. Usa `POST /auth/forgot-password`, el mismo envío que la pantalla del inicio de sesión; un 429 (R-4) enseña cuánto esperar. El foco va al título de cada vista y, al pulsar «Volver», regresa al enlace. Si la contraseña actual es incorrecta, el aviso señala esta salida. Tests: `settings/__pruebas__/contrasena-olvidada-desde-ajustes.test.tsx`.
+
 #### `ConfirmHideHistoryModal.tsx`
 Modal del toggle "Guardar historial" → OFF. Copy verbatim del agente ético (Ley 1581 art. 4 lit. g + Decreto 1377 art. 5). Cuando `scope='solo_uso'` el backend hace **hard DELETE** en lugar de soft-hide y el copy lo refleja dinámicamente. Requiere tipear "OCULTAR" (o similar — ver source). Esc cierra.
 
@@ -1032,7 +1034,7 @@ interface ChatState {
 }
 ```
 
-`sendMessage` hace fetch nativo (no axios) porque consume SSE: parsea `data: {token|done|risk_detected|error}` y `set({ streamingText })` por token. Optimistic add del user message. `riskDetected` se setea ante pre-filter o post-filter risk para que la UI levante el SOS automático.
+`sendMessage` hace fetch nativo (no axios) porque consume SSE: parsea `data: {token|done|risk_detected|error}` y `set({ streamingText })` por token. Optimistic add del user message. Si el servidor lo rechaza antes de responder (un 429 de R-4, un 404…), desde el 2026-09-23 **quita ese mensaje de la lista** —no llegó— y lanza `MensajeNoEnviado` con el `detail` del servidor; antes lanzaba «Stream failed», en inglés, ante cualquier error. `Chat` devuelve entonces el texto al cuadro para reenviarlo. `riskDetected` se setea ante pre-filter o post-filter risk para que la UI levante el SOS automático.
 
 `createSession` acepta `checkinPayload` (lazy-create 2026-05-23): si hay payload nace con check-in en una transacción atómica; si no, nace limpia para que el primer `POST /messages` la pueble. Cuando la respuesta trae `previous_session_closed`, marca también la conversación anterior con su `ended_at` en la lista: el servidor ya la había cerrado, pero la barra lateral seguía pintándola «en curso» hasta recargar, y se veían dos conversaciones activas a la vez (medido en producción el 2026-09-15).
 

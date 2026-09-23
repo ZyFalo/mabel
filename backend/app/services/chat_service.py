@@ -4,7 +4,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from datetime import UTC, datetime
 
 from sqlalchemy import func, update
@@ -994,11 +994,21 @@ class ChatService:
             # cierre del stream colgando.
             return None
 
+    async def es_de_riesgo(self, content: str) -> bool:
+        """Si el mensaje trae señales de riesgo; ver `GuardrailsService.hay_riesgo`.
+
+        Con los filtros apagados (`guardrails=None`) no hay nada que detectar.
+        """
+        if self.guardrails is None:
+            return False
+        return await self.guardrails.hay_riesgo(content)
+
     async def generate_greeting(
         self,
         session_id: uuid.UUID,
         user_id: uuid.UUID,
         voice_mode: bool = False,
+        antes_del_modelo: Callable[[], None] | None = None,
     ) -> dict | None:
         session = await self.get_session(session_id, user_id)
         if session.ended_at is not None:
@@ -1130,6 +1140,11 @@ class ChatService:
                 mensajes_saludo, [_bloque_lineas_de_crisis(lineas_crisis)]
             )
 
+        # R-4: el límite de llamadas al modelo se comprueba AQUÍ, justo antes
+        # de llamarlo, y no en el router: un saludo que ya existe, de una
+        # sesión terminada o ajena, no llega hasta aquí y no gasta cupo.
+        if antes_del_modelo is not None:
+            antes_del_modelo()
         start_time = time.time()
         full_response = ""
         usage_sink: dict = {}

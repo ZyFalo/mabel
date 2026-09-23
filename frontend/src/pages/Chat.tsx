@@ -7,7 +7,8 @@ import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import apiClient from '../api/client'
-import { useChatStore } from '../stores/chatStore'
+import { MensajeNoEnviado, useChatStore } from '../stores/chatStore'
+import { estadoDeError, formatApiError } from '../utils/apiError'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 // Con alias: aquí `thinkingStage` ya es la variable que viaja al avatar
@@ -409,10 +410,16 @@ export default function Chat() {
           // pasó. Toast + composer re-habilitado para que pueda
           // re-intentar manualmente.
           console.error('[Chat] sendMessage(pending) failed', err)
-          addToast({
-            type: 'error',
-            message: 'No pudimos enviar tu mensaje. Intenta escribirlo de nuevo abajo.',
-          })
+          if (err instanceof MensajeNoEnviado) {
+            // No llegó: se devuelve al cuadro y se dice por qué.
+            setInput(pendingMessage)
+            addToast({ type: 'error', message: err.message })
+          } else {
+            addToast({
+              type: 'error',
+              message: 'No pudimos enviar tu mensaje. Intenta escribirlo de nuevo abajo.',
+            })
+          }
         } finally {
           setAwaitingFirstResponse(false)
         }
@@ -437,9 +444,12 @@ export default function Chat() {
           // composer habilitado para que el estudiante pueda iniciar
           // la conversación manualmente si Mabel falló al saludar.
           console.error('[Chat] greeting failed', err)
+          // Con un 429 (R-4), «escríbele un mensaje» sería falso: el mensaje
+          // también se frenaría. Ahí se dice cuánto esperar.
+          const fallback = 'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.'
           addToast({
             type: 'error',
-            message: 'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.',
+            message: estadoDeError(err) === 429 ? formatApiError(err, fallback) : fallback,
           })
         } finally {
           setAwaitingFirstResponse(false)
@@ -572,6 +582,9 @@ export default function Chat() {
       await sendMessage(id, text)
       await playLastAssistantTtsIfEnabled()
     } catch (e) {
+      // Si no llegó al servidor —un 429, por ejemplo—, el texto vuelve al
+      // cuadro para reenviarlo sin escribirlo otra vez.
+      if (e instanceof MensajeNoEnviado) setInput(text)
       const msg = e instanceof Error ? e.message : 'Error al enviar mensaje'
       addToast({ type: 'error', message: msg })
     }

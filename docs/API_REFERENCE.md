@@ -101,12 +101,15 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - Falla credenciales: `action="user_login_failed"`, `actor_role="system"`, `actor_id=None`, `target_id` = la cuenta a la que se intentó entrar si existe (si no, `None`), `details={email_masked}`. Hasta el 2026-09-22, `details={email}` en claro y sin `target_id` (R-1): el destino es lo que permite limpiar la fila si esa cuenta se borra. El correo se normaliza (minúsculas, sin espacios, sin exigir dominio) antes de buscarlo, desde el mismo día.
 - **Implementación**: `auth_router.py:55`
 - **Notas**: nunca persistir password/hash en details (D-03). Brute-force se observa en `/admin/logs` filtrando por action.
+- **Límite (R-4, 2026-09-23)**: 10 fallos por cuenta cada 15 minutos → **429** con `Retry-After` y un mensaje que dice cuánto esperar y remite a «¿Olvidaste tu contraseña?». Se comprueba **antes** de mirar la contraseña, y un inicio correcto pone la cuenta a cero. La clave es el correo normalizado, exista la cuenta o no, así que el 429 no revela qué correos están registrados. Por cuenta y no por IP: el backend ve la del proxy. El intento se anota **antes** de mirar la contraseña, sin un `await` de por medio: si se anotara al volver el fallo, peticiones en paralelo pasarían todas la comprobación. Restablecer la contraseña (`POST /auth/reset-password`) desbloquea la cuenta, y `PUT /auth/change-password` comparte este mismo límite. Ver `app/core/limites.py`.
 
 #### POST /auth/forgot-password
 - **Auth**: pública
 - **Request body** (`ForgotPasswordRequest`): `{"email": "string"}` — normalizado (minúsculas, sin espacios) antes de buscarlo, desde el 2026-09-22
 - **Response 200** (`ForgotPasswordResponse`): `{"message": "string"}`
 - **Audit log** (solo si email existe): `action="password_reset_requested"`, `actor_role="student"`, `details={email_masked}` (en claro hasta el 2026-09-22, R-1).
+- **Límite (R-4, 2026-09-23)**: 5 por cuenta cada hora → **429** con `Retry-After`. Cuenta igual exista el correo o no, así que el 429 no rompe la anti-enumeración, y por eso la pantalla sí lo enseña en vez de fingir el envío.
+- **También desde Ajustes** (2026-09-23): Cambiar contraseña → «¿No la recuerdas?» llama a este mismo endpoint con el correo de la sesión, sin que la persona lo teclee ni cierre sesión.
 - **Implementación**: `auth_router.py:121`
 - **Notas**: anti-enumeration (D-03) — la respuesta es idéntica exista o no el correo, y **tampoco se envía correo** cuando la cuenta no existe, está eliminada o está deshabilitada: el envío sería el oráculo que la respuesta uniforme evita. Desde el **2026-09-19 el enlace viaja por correo** (`EmailService` → Resend); si el envío falla, la respuesta es la misma y el token sigue creado, así que el operador puede reenviar. El campo `reset_link` se eliminó del DTO.
 
@@ -124,6 +127,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```
   `new_password` debe cumplir reglas de fortaleza (igual que `RegisterRequest`).
 - **Response 200**: `{"message": "Contrasena actualizada exitosamente"}`
+- **Desbloquea la cuenta** (R-4, 2026-09-23): borra sus fallos de inicio de sesión. El 429 del inicio de sesión manda a recuperar la contraseña, y hacerlo tiene que servir.
 - **Errores**: 400 `"Token invalido"` o `"Este enlace ha expirado. Solicita uno nuevo."`.
 - **Audit log**: `action="password_reset_completed"`, `actor_role="student"`.
 - **Implementación**: `auth_router.py:155`
@@ -135,7 +139,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"current_password": "string", "new_password": "string"}
   ```
 - **Response 200**: `{"message": "Contrasena actualizada exitosamente"}`
-- **Errores**: 401 `"Contrasena actual incorrecta"` (WRONG_PASSWORD); 400 `"La nueva contrasena debe ser diferente a la actual"` (SAME_PASSWORD); 422 validación.
+- **Errores**: 401 `"Contrasena actual incorrecta"` (WRONG_PASSWORD); 400 `"La nueva contrasena debe ser diferente a la actual"` (SAME_PASSWORD); 422 validación; **429** desde el 2026-09-23 (R-4): la contraseña actual se adivina aquí igual que en el inicio de sesión, así que comparte su límite —10 fallos por cuenta cada 15 minutos—. SAME_PASSWORD no cuenta como fallo: quien lo recibe sabía la contraseña actual..
 - **Audit log**: `action="password_changed"`, `actor_role=current_user.role`, `target_type="user"`, `target_id=current_user.id`. Emitido por `auth_router.py` antes del commit (atomicidad D-12). Cubre Ley 1581/2012 art. 25 (registro de operaciones sobre data personal). Fix DR-fix Ley1581 (2026-05-24).
 - **Implementación**: `auth_router.py:188` → `AccountService.change_password()`
 
@@ -291,6 +295,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200**: `{"greeting": "string | null"}`. `null` si la sesión ya terminó o no procede.
 - **Errores**: 404, 403.
 - **Notas**: genera + persiste el saludo asistente al iniciar la conversación. Lazy — solo se llama una vez por sesión.
+- **Límite (R-4, 2026-09-23)**: cuenta como una llamada al modelo, en el mismo cupo que los mensajes (20 por minuto y 300 al día) → **429**. Abrir conversaciones nuevas en bucle era la otra forma de gastar el presupuesto. Solo cuenta cuando de verdad se llama al modelo —el servicio lo comprueba justo antes—, así que un saludo que ya existe, de una sesión terminada o ajena, no gasta cupo.
 - **Implementación**: `session_router.py:130`
 
 #### POST /sessions/{session_id}/messages (SSE)
@@ -306,7 +311,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - `{"done": true, "message_id": "<uuid | null>", "latency_ms": <int>, "risk_detected": true (opcional), "topic_hint": "<string>" (opcional), "aviso": "<string>" (opcional)}` — evento de cierre.
     `aviso` (2026-09-17) aparece cuando el proveedor falló **después** de haber emitido tokens. Lleva el mismo texto que habría ido en `error`, y significa «la respuesta que tienes es válida pero está incompleta»; el cliente debe mostrarlo como nota junto al mensaje, **nunca** descartando el texto recibido. Antes ese caso emitía `error` y hacía `return`: el cliente borra el texto acumulado al ver un `error`, así que el estudiante veía la respuesta entera, la veía desaparecer, y se quedaba con su mensaje sin contestar (medido en producción con un 429). Con `aviso`, el turno sigue el camino normal — post-filtro, guardado si `save_history`, titulado — y el mensaje del asistente se persiste.
     `topic_hint` aparece **solo en el primer intercambio** de una conversación y solo cuando Mabel consiguió titularla: es el nombre que el cliente debe aplicar a la cabecera y al historial sin recargar (ver `chat_service._maybe_title_session`). No llega si el estudiante tiene `save_history=false`, si la conversación ya tenía nombre, o si el modelo devolvió algo que no parece un título.
-- **Errores HTTP** (antes de iniciar el stream): 404 `"Sesion no encontrada"`, 403 `"Acceso denegado"`, 409 `"Sesion finalizada"`.
+- **Errores HTTP** (antes de iniciar el stream): 404 `"Sesion no encontrada"`, 403 `"Acceso denegado"`, 409 `"Sesion finalizada"`, y **429** desde el 2026-09-23 (R-4): 20 llamadas al modelo por minuto y 300 al día por estudiante, contando mensajes y saludos. El 429 se comprueba **después** de validar la sesión, así que un 404 o un 403 no gastan cupo, y su mensaje dice cuánto esperar y recuerda el botón SOS. **Un mensaje con señales de riesgo pasa siempre y no cuenta** (decisión del PO, 2026-09-23): frenado, nunca llegaba al filtro de riesgo —ni evento para la revisión clínica, ni SOS, ni respuesta—, y quien más escribe seguido puede ser quien está en crisis.
   Hasta el 2026-09-15 estos tres códigos estaban documentados pero **no se emitían**: el endpoint devolvía 200 con un stream vacío, sin una sola línea `data:`. `ChatService.send_message` es un generador asíncrono, así que llamarlo no ejecutaba su cuerpo y sus `ValueError` salían en el primer `__anext__()`, ya dentro del `StreamingResponse`, con el 200 y las cabeceras enviados. El router llama ahora a `ChatService.validate_send()` con `await` antes de construir la respuesta. Detectado probando producción (`tests/test_send_message_status.py`).
 - **Audit log**: ninguno directo; los `safety_events` con `event_type="risk_detected"` los crea `GuardrailsService`.
 - **Notas**:
@@ -1058,7 +1063,7 @@ while (true) {
 
 1. **Backend**: cada endpoint admin usa `Depends(require_admin)` = `require_role("admin")`. La dependency lee el JWT, valida usuario activo (no eliminado, no deshabilitado), y verifica `user.role == "admin"`. Falla con 401 (no auth) o 403 (no admin).
 2. **Frontend**: `RoleGuard` (`frontend/src/guards/RoleGuard.tsx`) redirige a `/` si el usuario autenticado no tiene rol admin. Es defensa en profundidad — el backend es la fuente real.
-3. **No hay rate-limit por rol** en el MVP (CHECK constraints de DB + invariantes de servicio actúan como salvaguardas).
+3. **No hay rate-limit por rol** en el MVP (CHECK constraints de DB + invariantes de servicio actúan como salvaguardas). Sí hay, desde el 2026-09-23, límites **por cuenta** en el inicio de sesión, la recuperación y las llamadas al modelo (R-4, `app/core/limites.py`).
 4. **Admins NO firman consent**: `require_consent` retorna inmediatamente para `role=admin` (middleware/auth.py:76). Esto permite que un admin opere sin tener un `consent` activo.
 5. **Audit chains**: cada mutación admin produce un `audit_logs` row con `actor_id=admin.id`, `actor_role="admin"`, `ip`, `details`. Esto cubre Ley 1581 art. 25 (registro de operaciones).
 

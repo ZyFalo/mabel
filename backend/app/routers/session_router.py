@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 
 from app.core.database import get_db
+from app.core.limites import comprobar_llamada_al_modelo
 from app.middleware.auth import require_consent
 from app.models.user import User
 from app.repositories.message_repository import MessageRepository
@@ -182,8 +183,17 @@ async def generate_greeting(
     current_user: User = Depends(require_consent),
     service: ChatService = Depends(_get_chat_service),
 ):
+    # R-4: el saludo también llama al modelo, y abrir conversaciones nuevas
+    # en bucle era la otra forma de gastar el presupuesto sin escribir nada.
+    # Se cuenta dentro, justo antes de llamarlo: un saludo que ya existe o
+    # de una sesión ajena no gasta cupo.
     try:
-        result = await service.generate_greeting(session_id, current_user.id, voice_mode=voice_mode)
+        result = await service.generate_greeting(
+            session_id,
+            current_user.id,
+            voice_mode=voice_mode,
+            antes_del_modelo=lambda: comprobar_llamada_al_modelo(current_user.id),
+        )
     except ValueError as e:
         msg = str(e)
         if "NOT_FOUND" in msg:
@@ -214,6 +224,14 @@ async def send_message(
         # `data:`. Esta llamada con `await` sí ejecuta la comprobación
         # mientras el código de estado todavía se puede elegir.
         await service.validate_send(session_id, current_user.id)
+        # R-4: 20 por minuto y 300 al día (`app/core/limites.py`). Después de
+        # validar: un 404 o un 403 no gastan cupo. Y un mensaje con señales
+        # de riesgo pasa SIEMPRE y no cuenta (decisión del PO, 2026-09-23):
+        # frenado, nunca llegaba al filtro de riesgo —ni evento para la
+        # revisión clínica, ni SOS, ni respuesta—, y quien más escribe
+        # seguido puede ser justo quien está en crisis.
+        if not await service.es_de_riesgo(body.content):
+            comprobar_llamada_al_modelo(current_user.id)
         stream = service.send_message(
             session_id,
             current_user.id,

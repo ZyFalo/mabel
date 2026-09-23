@@ -313,7 +313,7 @@
 
 ### #42 — Modal cambio de contraseña
 - **Archivo**: `frontend/src/components/settings/ChangePasswordModal.tsx`
-- **Propósito**: contraseña actual + nueva + confirmación; PUT `/auth/change-password`.
+- **Propósito**: contraseña actual + nueva + confirmación; PUT `/auth/change-password`. Desde el 2026-09-23, «¿No la recuerdas?» junto a la contraseña actual envía el enlace de recuperación al correo de la sesión, sin salir de Ajustes.
 
 ---
 

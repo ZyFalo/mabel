@@ -32,7 +32,23 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from app.core.limites import TODOS as LIMITES
 from app.services.guardrails_service import GuardrailsService
+
+
+@pytest.fixture(autouse=True)
+def _limites_limpios():
+    """Los límites de R-4 viven en la memoria del proceso (`app/core/limites.py`).
+
+    Sin esto durarían de una prueba a otra: la que falla diez inicios de
+    sesión dejaría bloqueada a la siguiente que use el mismo correo.
+    """
+    for limite in LIMITES:
+        limite.vaciar()
+    yield
+    for limite in LIMITES:
+        limite.vaciar()
+
 
 # Subconjunto representativo del baseline de producción. La lista completa
 # (17 entradas, todas críticas) está en

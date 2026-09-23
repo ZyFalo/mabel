@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.enmascarado import mask_email
+from app.core.limites import FALLOS_DE_INICIO, RECUPERACIONES, cuanto, demasiados
 from app.middleware.auth import get_current_user
 from app.models.user import User
 from app.repositories.password_reset_repository import PasswordResetRepository
@@ -17,6 +18,7 @@ from app.schemas.auth import (
     ResetPasswordRequest,
     TokenValidationResponse,
     UserResponse,
+    normalizar_correo,
 )
 from app.services.account_service import AccountService
 from app.services.audit_service import audit_log_action
@@ -66,6 +68,21 @@ async def login(
     db: AsyncSession = Depends(get_db),
 ):
     ip = request.client.host if request.client else None
+    # R-4: 10 fallos por cuenta cada 15 minutos (`app/core/limites.py`). Se
+    # comprueba ANTES de mirar la contraseña: con la cuenta frenada no se
+    # prueba ninguna más. La clave es el correo ya normalizado, exista la
+    # cuenta o no, así que la respuesta no dice qué correos están registrados.
+    if (segundos := FALLOS_DE_INICIO.espera(body.email)) is not None:
+        raise demasiados(
+            f"Demasiados intentos fallidos con este correo. Espera {cuanto(segundos)} "
+            "o usa «¿Olvidaste tu contraseña?».",
+            segundos,
+        )
+    # El intento se anota ANTES de esperar al servicio, sin un `await` de por
+    # medio: si se anotara al volver el fallo, cien peticiones en paralelo
+    # pasarían todas la comprobación con el contador aún a cero. Entrar bien
+    # lo borra más abajo.
+    FALLOS_DE_INICIO.anotar(body.email)
     try:
         response = await service.login(body.email, body.password, body.remember_me)
     except CredencialesInvalidas as e:
@@ -130,6 +147,8 @@ async def login(
         ip=ip,
     )
     await db.commit()
+    # Quien entra con su contraseña deja de arrastrar los fallos de antes.
+    FALLOS_DE_INICIO.olvidar(body.email)
 
     return response
 
@@ -146,6 +165,16 @@ async def forgot_password(
     # is used here only to attribute the audit log to the right actor when
     # we have one. No log is written when the email is unknown so we don't
     # store noise for typos/probes.
+    #
+    # R-4: 5 por cuenta cada hora (`app/core/limites.py`); cada una envía un
+    # correo real. Cuenta igual exista la cuenta o no: el 429 no revela nada.
+    if (segundos := RECUPERACIONES.espera(request.email)) is not None:
+        raise demasiados(
+            f"Ya pediste varios enlaces para este correo. Espera {cuanto(segundos)} antes de pedir "
+            "otro; revisa también la carpeta de spam.",
+            segundos,
+        )
+    RECUPERACIONES.anotar(request.email)
     response, real_user_id = await service.forgot_password(request.email)
     ip = http_request.client.host if http_request.client else None
     if real_user_id is not None:
@@ -183,7 +212,7 @@ async def reset_password(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        user_id = await service.reset_password(request)
+        user_id, correo = await service.reset_password(request)
     except ValueError as e:
         msg = str(e)
         if msg == "INVALID_TOKEN":
@@ -206,6 +235,10 @@ async def reset_password(
         ip=http_request.client.host if http_request.client else None,
     )
     await db.commit()
+    # R-4: el aviso de «demasiados intentos» manda a recuperar la contraseña;
+    # recuperarla tiene que desbloquear la cuenta.
+    if correo:
+        FALLOS_DE_INICIO.olvidar(normalizar_correo(correo))
     return {"message": "Contrasena actualizada exitosamente"}
 
 
@@ -217,8 +250,19 @@ async def change_password(
     db: AsyncSession = Depends(get_db),
 ):
     service = AccountService(UserRepository(db), db)
+    # R-4: la contraseña actual se adivina aquí igual que en el inicio de
+    # sesión (un 401 por cada intento), así que comparte su límite. Mismo
+    # patrón: comprobar, anotar sin `await` de por medio, borrar si acierta.
+    clave = normalizar_correo(current_user.email)
+    if (segundos := FALLOS_DE_INICIO.espera(clave)) is not None:
+        raise demasiados(
+            f"Demasiados intentos con tu contraseña actual. Espera {cuanto(segundos)} o pulsa «¿No la recuerdas?».",
+            segundos,
+        )
+    FALLOS_DE_INICIO.anotar(clave)
     try:
         await service.change_password(current_user, request.current_password, request.new_password)
+        FALLOS_DE_INICIO.olvidar(clave)
         # Audit trail Ley 1581 art. 25 (registro de operaciones sobre data
         # personal). El servicio NO emite — se hace aquí para mantener D-12
         # atomicidad: el commit del audit va junto al UPDATE del password.
@@ -235,6 +279,9 @@ async def change_password(
         return {"message": "Contrasena actualizada exitosamente"}
     except ValueError as e:
         msg = str(e)
+        if msg != "WRONG_PASSWORD":
+            # Conocía la contraseña actual (p. ej. SAME_PASSWORD): no es un fallo.
+            FALLOS_DE_INICIO.olvidar(clave)
         if msg == "WRONG_PASSWORD":
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,

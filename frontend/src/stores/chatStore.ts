@@ -61,6 +61,20 @@ interface ChatState {
   clearRisk: () => void
 }
 
+/**
+ * El mensaje no llegó al servidor: lo rechazó antes de empezar a responder.
+ * No se guardó, así que quien lo escribió puede reenviarlo tal cual.
+ */
+export class MensajeNoEnviado extends Error {
+  status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'MensajeNoEnviado'
+    this.status = status
+  }
+}
+
 export const useChatStore = create<ChatState>((set) => ({
   sessions: [],
   currentSession: null,
@@ -223,7 +237,22 @@ export const useChatStore = create<ChatState>((set) => ({
       })
 
       if (!response.ok || !response.body) {
-        throw new Error('Stream failed')
+        // El servidor lo rechazó antes de responder, así que no se guardó:
+        // se quita de la lista para no aparentar que se envió. Y el aviso
+        // lleva lo que dijo el servidor —un 429 dice cuánto esperar (R-4)—.
+        // Hasta el 2026-09-23 salía «Stream failed», en inglés, ante
+        // cualquier error.
+        const detalle: unknown = await response
+          .json()
+          .then((cuerpo) => cuerpo?.detail)
+          .catch(() => undefined)
+        set((state) => ({ messages: state.messages.filter((m) => m.id !== userMsg.id) }))
+        throw new MensajeNoEnviado(
+          typeof detalle === 'string'
+            ? detalle
+            : 'No pudimos enviar tu mensaje. Inténtalo de nuevo.',
+          response.status,
+        )
       }
 
       const reader = response.body.getReader()

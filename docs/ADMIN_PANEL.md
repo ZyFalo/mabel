@@ -822,7 +822,7 @@ Botón **Exportar CSV** respeta los filtros activos (los IDs se seudonimizan con
 | **Rol** | Chip de color: `Admin` (mabel), `Estudiante` (info), `Sistema` (ink) |
 | **Acción** | Chip con etiqueta legible; color según la familia (rojo destructivo, verde positivo, amarillo cambio, etc.) |
 | **Detalle** | `target_type:target_id_truncado` + primera key/value de `details` (truncado a 80 chars) |
-| **IP** | `ip_address` o `—` |
+| **IP** | `ip_address` o `—`. Es la del proxy, no la del estudiante: Cloudflare y Railway van delante, y todas las IP de producción caen en 100.64.0.0/10 (medido el 2026-09-23) |
 
 Click en la fila expande detalle completo (JSON pretty + grilla con Log ID, Actor, Rol, Target, IP).
 
