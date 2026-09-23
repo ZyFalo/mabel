@@ -44,7 +44,7 @@ La disciplina de dependencias de este repositorio es **real y poco común**: cer
 Estos cuatro no son deuda técnica. Son datos de salud mental de treinta personas identificables.
 
 ### R-1 · La bitácora devuelve al administrador la identidad que D-29 le niega
-**✅ RESUELTO el 2026-09-22** en código; falta que el PO ejecute en producción `backend/scripts/enmascarar_correos_de_la_bitacora.sql` **después** del despliegue. Cada fila pasa por `fila_para_el_administrador` antes de salir: sin `student_ids` ni `event_ids` (`student_count` en su lugar), y todo correo enmascarado. Nada nuevo se escribe con el correo en claro. Al arreglarlo aparecieron cuatro cosas que esta auditoría no vio:
+**✅ RESUELTO el 2026-09-22** en código, y **cerrado en producción el 2026-09-23**: desplegado, el PO ejecutó `backend/scripts/enmascarar_correos_de_la_bitacora.sql` y el usuario de solo lectura lo verificó (0 correos en claro, 64 filas enmascaradas). Cada fila pasa por `fila_para_el_administrador` antes de salir: sin `student_ids` ni `event_ids` (`student_count` en su lugar), y todo correo enmascarado. Nada nuevo se escribe con el correo en claro. Al arreglarlo aparecieron cuatro cosas que esta auditoría no vio:
 - **El destino de las fichas que abre el revisor** también lo delataba: `view_user` con `target_id` = el estudiante de la cola de crisis. Ahora llega `target_id: null` con `target_hidden: true`, y el panel pinta `user:oculto`.
 - **Un tercer escritor de correos**: la exportación de la bitácora guardaba lo tecleado en «Actor». Ahora guarda las cuentas a las que resolvió.
 - **Enmascarar al escribir rompía el borrado de cuenta.** La limpieza encontraba los logins fallidos por el correo en claro; enmascarado, ya no. El login fallido guarda ahora la cuenta intentada como destino, la limpieza gana un tercer criterio acotado a esa acción —si no, borraría la IP de los administradores— y el script da ese destino a los 29 logins fallidos antiguos que corresponden a una cuenta.
@@ -86,6 +86,8 @@ No es el detalle del evento, pero sí es dato de salud: «esta persona identific
 **Qué hacer**: condicionar `total_safety_events` a `reveals_identity` y devolver `None` para `admin`, igual que ya se hizo con `email`. Si el administrador necesita señal de volumen, dársela agregada en Métricas, nunca por persona.
 
 ### R-3 · El consentimiento vigente no cubre dos tratamientos que ya están ocurriendo
+**⏸ APARCADO por el PO el 2026-09-23**: por ahora el consentimiento vigente le basta. El hallazgo no cambia; queda anotado para retomarlo.
+
 **ALTA · Coste M · `alembic/versions/3c6f5125803d_seed_consent_version_active.py:22-48`**
 
 La única versión de consentimiento del repositorio enumera correo, nombre, preferencias, historial e instrumentos de evaluación. No menciona **audio transferido a un tercero** —en Chrome el motor de reconocimiento es del lado del servidor, así que el audio de una conversación sobre salud mental sale del navegador— ni **acceso de personal de bienestar a la identidad** tras un evento de riesgo, que existe desde el 2026-09-14. El propio `docs/DATA_RETENTION_POLICY.md:266` ya lo reconoce como pendiente.
@@ -401,9 +403,9 @@ Esta sección vale tanto como las anteriores. En todos estos casos se midió y *
 ## 10. Plan de trabajo sugerido
 
 ### Antes de admitir un estudiante más
-1. **R-2** (S) — quitar `total_safety_events` de la respuesta que recibe `admin`.
-2. **R-1** (M) — filtrar `details` por rol en `/admin/logs` y enmascarar el correo en origen.
-3. **R-3** (M) — publicar la versión de consentimiento que declare voz, detección de riesgo y acceso clínico.
+1. **R-2** (S) — quitar `total_safety_events` de la respuesta que recibe `admin`. ✅ 2026-09-21.
+2. **R-1** (M) — filtrar `details` por rol en `/admin/logs` y enmascarar el correo en origen. ✅ 2026-09-22; en producción, el 23.
+3. **R-3** (M) — publicar la versión de consentimiento que declare voz, detección de riesgo y acceso clínico. ⏸ Aparcado por el PO el 2026-09-23.
 4. **R-4** (M) — límite de intentos en login y recuperación. ✅ 2026-09-23, por cuenta.
 
 ### La tanda de coste S que más compra
