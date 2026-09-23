@@ -237,11 +237,13 @@ class AuthService:
 
         return TokenValidationResponse(valid=True)
 
-    async def reset_password(self, request: ResetPasswordRequest) -> uuid.UUID:
-        """Reset password and return the user_id whose password was changed.
+    async def reset_password(self, request: ResetPasswordRequest) -> tuple[uuid.UUID, str | None]:
+        """Reset password and return the user_id and email whose password was changed.
 
-        Returning the id lets the router emit a `password_reset_completed`
-        audit log entry without an extra lookup.
+        The id lets the router emit a `password_reset_completed` audit log
+        entry. The email, since 2026-09-23 (R-4), lets it clear that account's
+        failed-login lock: the 429 tells the person to recover the password,
+        and doing so must unlock them.
         """
         token_hash = hashlib.sha256(request.token.encode()).hexdigest()
         record = await self.password_reset_repo.get_by_token_hash(token_hash)
@@ -255,4 +257,5 @@ class AuthService:
         hashed = self.hash_password(request.new_password)
         await self.user_repo.update_password(record.user_id, hashed)
         await self.password_reset_repo.mark_used(record.id)
-        return record.user_id
+        usuario = await self.user_repo.get_by_id(record.user_id)
+        return record.user_id, usuario.email if usuario else None

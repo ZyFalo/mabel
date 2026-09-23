@@ -185,7 +185,7 @@ Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y 
 
 ### 4.5 E2E del panel de administración (2026-09-22)
 
-Hasta esta fecha el panel no tenía **ninguna** prueba de extremo a extremo: lo que se había validado de él se validó con guiones de un solo uso que se borraban al terminar. **Conteo al 2026-09-22, tras R-1: 554 pruebas de backend (pytest), 359 de frontend (vitest) y 121 de extremo a extremo, 51 de ellas del panel.**
+Hasta esta fecha el panel no tenía **ninguna** prueba de extremo a extremo: lo que se había validado de él se validó con guiones de un solo uso que se borraban al terminar. **Conteo al 2026-09-23, tras R-1 y R-4: 595 pruebas de backend (pytest), 371 de frontend (vitest) y 121 de extremo a extremo, 51 de ellas del panel.**
 
 | Archivo | Qué garantiza |
 |---|---|

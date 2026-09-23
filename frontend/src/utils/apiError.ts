@@ -20,8 +20,7 @@
  * before piping to a toast, alert, or any React text node.
  */
 export function formatApiError(err: unknown, fallback: string): string {
-  const detail = (err as { response?: { data?: { detail?: unknown } } })
-    ?.response?.data?.detail
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
 
   if (detail == null) return fallback
 
@@ -51,4 +50,15 @@ export function formatApiError(err: unknown, fallback: string): string {
   // serializing because the user-facing message should not leak random
   // internal field names.
   return fallback
+}
+
+/**
+ * El código HTTP de un error de axios, o `undefined` si no hubo respuesta.
+ *
+ * Hay unas quince copias de `(err as { response?: { status?: number } })
+ * ?.response?.status` repartidas por las páginas. El código nuevo usa esto;
+ * las copias viejas se irán cambiando cuando se toquen.
+ */
+export function estadoDeError(err: unknown): number | undefined {
+  return (err as { response?: { status?: number } })?.response?.status
 }

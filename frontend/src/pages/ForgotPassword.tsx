@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Mail, ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import apiClient from '../api/client'
+import { estadoDeError, formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
 import { INSTITUTIONAL_EMAIL_PLACEHOLDER } from '../constants/auth'
@@ -10,18 +11,26 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
+  const [error, setError] = useState('')
 
   async function handleSubmit(ev: FormEvent) {
     ev.preventDefault()
     setLoading(true)
+    setError('')
     try {
       await apiClient.post('/auth/forgot-password', { email })
       setSent(true)
-    } catch {
-      // Mismo path success que el OK por anti-enumeracion (D-03): el
-      // usuario nunca debe poder distinguir "email existe" de "email no
-      // existe" desde el resultado de este endpoint.
-      setSent(true)
+    } catch (err) {
+      // El 429 (R-4) sí se enseña: el límite cuenta igual exista el correo
+      // o no, así que no revela nada, y decir «te lo enviamos» sería falso.
+      if (estadoDeError(err) === 429) {
+        setError(formatApiError(err, 'Espera un poco antes de pedir otro enlace.'))
+      } else {
+        // Mismo path success que el OK por anti-enumeracion (D-03): el
+        // usuario nunca debe poder distinguir "email existe" de "email no
+        // existe" desde el resultado de este endpoint.
+        setSent(true)
+      }
     } finally {
       setLoading(false)
     }
@@ -142,6 +151,11 @@ export default function ForgotPassword() {
                 id="recuperar-correo"
               />
             </div>
+            {error && (
+              <p role="alert" style={{ fontSize: 13, margin: 0, color: 'var(--danger-600)' }}>
+                {error}
+              </p>
+            )}
             <button
               type="submit"
               disabled={loading}

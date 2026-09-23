@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { useChatStore } from '../chatStore'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { useChatStore, MensajeNoEnviado } from '../chatStore'
 import apiClient from '../../api/client'
 import { useToastStore } from '../toastStore'
 
@@ -561,5 +561,61 @@ describe('un cierre con aviso conserva la respuesta', () => {
     })
     expect(useChatStore.getState().isStreaming).toBe(false)
     aviso.mockRestore()
+  })
+})
+
+describe('un mensaje que el servidor rechaza antes de responder (R-4)', () => {
+  const DETALLE =
+    'Estás escribiendo muy seguido. Espera 30 segundos y vuelve a intentarlo. Si necesitas ayuda ahora mismo, pulsa el botón SOS.'
+
+  beforeEach(() => {
+    useChatStore.setState({
+      messages: [],
+      currentSession: null,
+      messagesSessionId: 's1',
+      isStreaming: false,
+      streamingText: '',
+      riskDetected: false,
+      sessions: [],
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  function responde(json: () => Promise<unknown>) {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue({ ok: false, status: 429, body: null, json } as unknown as Response),
+    )
+  }
+
+  it('dice lo que dijo el servidor, y no «Stream failed»', async () => {
+    responde(() => Promise.resolve({ detail: DETALLE }))
+
+    const envio = useChatStore.getState().sendMessage('s1', 'hola')
+
+    await expect(envio).rejects.toBeInstanceOf(MensajeNoEnviado)
+    await expect(envio).rejects.toThrow(DETALLE)
+  })
+
+  it('quita el mensaje de la lista: no llegó, y no puede aparentar que sí', async () => {
+    responde(() => Promise.resolve({ detail: DETALLE }))
+
+    await useChatStore
+      .getState()
+      .sendMessage('s1', 'hola')
+      .catch(() => undefined)
+
+    expect(useChatStore.getState().messages).toEqual([])
+    expect(useChatStore.getState().isStreaming).toBe(false)
+  })
+
+  it('sin un detalle legible, un aviso en español', async () => {
+    responde(() => Promise.reject(new Error('no es JSON')))
+
+    await expect(useChatStore.getState().sendMessage('s1', 'hola')).rejects.toThrow(
+      'No pudimos enviar tu mensaje. Inténtalo de nuevo.',
+    )
   })
 })

@@ -101,7 +101,7 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 - `login(email, password, remember_me=False) -> LoginResponse` — Rechaza `deleted_at != NULL` y `disabled_at != NULL` (esta última con `DISABLED:{reason}`). El correo llega ya normalizado —minúsculas, sin espacios— por `LoginRequest` (`schemas/auth.py::normalizar_correo`, 2026-09-22; también `ForgotPasswordRequest`). Error: `INVALID_CREDENTIALS`, como `CredencialesInvalidas(ValueError)` desde el 2026-09-22: lleva `cuenta_id`, la cuenta cuyo correo se tecleó si existe, para que el router la anote como destino del `user_login_failed` sin volver a buscarla. **No** emite audit log aquí — el router emite `user_login` o `user_login_failed`.
 - `forgot_password(email) -> (ForgotPasswordResponse, user_id|None)` — Anti-enumeración D-03: la response es idéntica exista o no el email. Tokens disabled/deleted se tratan como inexistentes. Devuelve el `user_id` real al router sólo para que pueda escribir un `password_reset_requested` audit. **NO devuelve `reset_link` en la response** — comentario explícito: ese leak permitía takeover de cuentas en el flujo MVP. El token raw se persiste hasheado SHA-256 en `password_reset_tokens` y el plaintext viaja **por correo** desde el 2026-09-19 (`_enviar_enlace_de_recuperacion` → §2.13). Antes de esa fecha no se entregaba por ningún canal: la recuperación de contraseña no funcionaba en producción.
 - `validate_reset_token(raw_token) -> TokenValidationResponse` — Hashea SHA-256, busca; reporta `invalid` o `expired` sin distinguirlos en HTTP (también anti-enumeración).
-- `reset_password(request) -> uuid.UUID` — Devuelve `user_id` para que el router emita `password_reset_completed` sin lookup extra. Errores: `INVALID_TOKEN`, `EXPIRED_TOKEN`.
+- `reset_password(request) -> (uuid.UUID, str | None)` — Devuelve `user_id` para que el router emita `password_reset_completed` y, desde el 2026-09-23, el correo, para que desbloquee la cuenta (R-4). Errores: `INVALID_TOKEN`, `EXPIRED_TOKEN`.
 
 **Audit emitidos por el router (no por el service)**: `user_login`, `user_login_failed`, `password_reset_requested`, `password_reset_completed`. Emitido por el service: `user_register`.
 
@@ -154,7 +154,13 @@ Pipeline principal. Yields strings JSON parciales que el router envuelve en SSE.
 10. **Persistencia assistant** (si `save_history` y respuesta no vacía): incluye `latency_ms`, `llm_latency_ms` (igual al total para chat texto-only — Fase 8.1 D-03), `tokens_prompt/completion` desde `usage_sink`, `meta={"model": settings.LLM_MODEL}`, safety_flags.
 11. Yield `done` payload con `message_id`, `latency_ms`, `risk_detected` si aplica, `topic_hint` si se tituló, y **`aviso`** si el proveedor falló después de haber emitido tokens (contrato de API: `docs/API_REFERENCE.md`).
 
-#### `generate_greeting(session_id, user_id, voice_mode=False) -> dict | None`
+#### `es_de_riesgo(content) -> bool` (2026-09-23)
+
+Si el mensaje trae señales de riesgo, sin registrar nada (delega en `GuardrailsService.hay_riesgo`; con `guardrails=None`, `False`). El router lo consulta antes del límite de R-4: un mensaje de riesgo pasa siempre y no cuenta.
+
+#### `generate_greeting(session_id, user_id, voice_mode=False, antes_del_modelo=None) -> dict | None`
+
+`antes_del_modelo` (2026-09-23): se llama justo antes de llamar al modelo, y solo si se va a llamar. El router pasa ahí el límite de R-4, para que un saludo que ya existe o de una sesión ajena no gaste cupo.
 Genera el primer mensaje de Mabel al abrir una sesión con check-in completado.
 
 **Race protection** (clave): el frontend (React StrictMode) puede disparar el endpoint dos veces. El `if existing: return None` al inicio NO es atómico. La protección real es el partial UNIQUE INDEX `uq_messages_session_greeting` (`role='assistant' AND meta->>'greeting' = 'true'`) — el segundo INSERT raise `IntegrityError`, se rollbackea y se devuelve `None`.
@@ -221,6 +227,7 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
 **Constructor**: `GuardrailsService(config_repo, event_repo)`.
 
 **Métodos**:
+- `async hay_riesgo(content) -> bool` (2026-09-23) — ¿Casa alguna palabra de riesgo? **Sin registrar nada**: decide si un mensaje se salta el límite de R-4; el registro lo hace `pre_filter` cuando el mensaje pasa. Con `guardrails_enabled=False`, `False`.
 - `async pre_filter(content, session_id, user_id) -> dict` — Si `guardrails_enabled=False`, return early. Si detecta, persiste `safety_events.event_type='risk_detected'` con `payload={keywords, severity, message_id=None, filter='pre'}`, commitea, y devuelve `{risk_detected, severity, keywords, event_recorded}` donde `risk_detected = severity >= threshold`.
   **`event_recorded` no es lo mismo que `risk_detected`** (2026-09-17): la fila se escribe en cuanto algo casa, mientras que `risk_detected` solo es cierto si además se alcanza el umbral. Quien encadena los dos filtros necesita lo primero, no lo segundo.
 - `async post_filter(content, session_id, user_id, message_id=None, record_event=True) -> dict` — Idéntico al pre pero con `filter='post'` y opcionalmente `message_id`. Con `record_event=False` **analiza pero no escribe la fila**, y devuelve `event_recorded=False`.
@@ -691,6 +698,18 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 `expire_on_commit=False` para que los modelos ORM sigan siendo usables tras commit (necesario para serializar a Pydantic en routers).
 
+### `limites.py` (2026-09-23, R-4)
+
+`Limite(maximo, ventana)` — ventana deslizante en memoria, por clave: `espera(clave)` devuelve los segundos hasta poder volver a intentarlo (o `None`), `anotar`, `olvidar`. Cuatro instancias: `FALLOS_DE_INICIO` (10 cada 15 min, por correo normalizado), `RECUPERACIONES` (5 por hora, por correo), `LLAMADAS_POR_MINUTO` (20) y `LLAMADAS_POR_DIA` (300), por estudiante, sumando mensajes y saludos (`comprobar_llamada_al_modelo`). `demasiados()` construye el 429 con `Retry-After`; `cuanto()` pone la espera en palabras, siempre hacia arriba.
+- **Por cuenta, no por IP**: el backend ve la IP del proxy (Cloudflare → Railway, 100.64.0.0/10), no la del estudiante; el PO decidió no cambiarlo.
+- **En memoria**: producción corre un solo proceso de uvicorn. Con más procesos o réplicas, cada uno contaría por su lado y el límite real se multiplicaría.
+- La clave del correo vale exista la cuenta o no: el 429 no revela qué correos están registrados.
+- **Regla para quien lo usa**: comprobar y anotar sin un `await` de por medio; el inicio de sesión y el cambio de contraseña anotan antes de mirar la contraseña y borran la cuenta si acierta. Anotar al volver el fallo dejaba pasar peticiones en paralelo.
+- Barrido de lo caducado como mucho una vez por minuto, y solo con 10.000 claves vivas o más; tope de 50.000 claves (olvida la más antigua). Barrer en cada anotación bloqueaba el único proceso.
+- Los mensajes con señales de riesgo no pasan por aquí (`ChatService.es_de_riesgo`): pasan siempre y no cuentan.
+- **Riesgo que queda**: bloquear a propósito una cuenta ajena tecleando mal su contraseña; es el precio de limitar por cuenta sin ver la IP. Lo mitigan que recuperar la contraseña desbloquee y que un redespliegue vacíe los contadores.
+- Tests: `tests/test_limites_de_intentos.py`. `tests/conftest.py` vacía los contadores entre pruebas.
+
 ### `anonimizacion.py` (2026-09-21)
 
 `seudonimo(valor, *, ambito) -> str` — HMAC-SHA256 con `EXPORT_PSEUDONYM_KEY` (respaldo: `JWT_SECRET`), 16 hex; `exigir_clave()` falla antes de abrir un CSV si no hay clave. **Espacios** (R-1, 2026-09-22): `BITACORA`, `REPORTES`, `INVESTIGACION` y `EVENTOS` dan seudónimos distintos para el mismo valor. La regla: ninguna exportación que el administrador pueda invertir comparte espacio con los eventos de seguridad. Puede invertir la bitácora y los reportes (cruzando por `id` con sus listados) y las pestañas de métricas (Estudio casa con lo que él importa; Uso, con `last_session_at`). Por eso los eventos —cola de crisis y Métricas → Seguridad— firman en `EVENTOS`. `ambito` es obligatorio para que una exportación nueva no caiga por defecto en el de investigación; `tests/test_espacios_de_seudonimos.py` falla si una no declara el suyo.
@@ -800,7 +819,7 @@ Todo el stack es async desde el router hasta la DB. (La única excepción histó
 3. **`AdminUsersService.list_users` slow path** (filtro `consent_status`): TODO documentado in-code — pilot scale (30 users) es aceptable, pero requiere `DISTINCT ON (user_id) ... ORDER BY user_id, accepted_at DESC` para producción.
 4. **`PreferenceRepository`, `PasswordResetRepository`, `UserRepository.update_password/.delete` aún commitean internamente** — pre-D-12 hold-overs. Safe hoy porque sus callers no bundlean audit, pero rompen el patrón uniforme y harían fácil que un futuro caller los rompa por accidente. Migrar a flush-only y empujar el commit al service caller correspondiente.
 5. **`GeminiAdapter` legacy mantenido** — usable vía `LLM_PROVIDER=gemini_native`. Decidir si retirar tras migración completa a OpenAI-compat.
-6. **No hay rate limiting** en ningún middleware. El cold-start retry de Modal puede gastar 80s por request — un cliente malicioso puede correr esto en paralelo. Pendiente para hardening pre-deploy.
+6. ~~**No hay rate limiting**~~ — desde el 2026-09-23 hay límites por cuenta en el inicio de sesión, la recuperación y las llamadas al modelo (R-4, `app/core/limites.py`, §7). Siguen sin tope global el cold-start retry de Modal y las llamadas en paralelo de cuentas distintas.
 
 ---
 

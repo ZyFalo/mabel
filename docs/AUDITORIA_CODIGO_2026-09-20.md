@@ -44,7 +44,7 @@ La disciplina de dependencias de este repositorio es **real y poco común**: cer
 Estos cuatro no son deuda técnica. Son datos de salud mental de treinta personas identificables.
 
 ### R-1 · La bitácora devuelve al administrador la identidad que D-29 le niega
-**✅ RESUELTO el 2026-09-22** en código; falta que el PO ejecute en producción `backend/scripts/enmascarar_correos_de_la_bitacora.sql` **después** del despliegue. Cada fila pasa por `fila_para_el_administrador` antes de salir: sin `student_ids` ni `event_ids` (`student_count` en su lugar), y todo correo enmascarado. Nada nuevo se escribe con el correo en claro. Al arreglarlo aparecieron cuatro cosas que esta auditoría no vio:
+**✅ RESUELTO el 2026-09-22** en código, y **cerrado en producción el 2026-09-23**: desplegado, el PO ejecutó `backend/scripts/enmascarar_correos_de_la_bitacora.sql` y el usuario de solo lectura lo verificó (0 correos en claro, 64 filas enmascaradas). Cada fila pasa por `fila_para_el_administrador` antes de salir: sin `student_ids` ni `event_ids` (`student_count` en su lugar), y todo correo enmascarado. Nada nuevo se escribe con el correo en claro. Al arreglarlo aparecieron cuatro cosas que esta auditoría no vio:
 - **El destino de las fichas que abre el revisor** también lo delataba: `view_user` con `target_id` = el estudiante de la cola de crisis. Ahora llega `target_id: null` con `target_hidden: true`, y el panel pinta `user:oculto`.
 - **Un tercer escritor de correos**: la exportación de la bitácora guardaba lo tecleado en «Actor». Ahora guarda las cuentas a las que resolvió.
 - **Enmascarar al escribir rompía el borrado de cuenta.** La limpieza encontraba los logins fallidos por el correo en claro; enmascarado, ya no. El login fallido guarda ahora la cuenta intentada como destino, la limpieza gana un tercer criterio acotado a esa acción —si no, borraría la IP de los administradores— y el script da ese destino a los 29 logins fallidos antiguos que corresponden a una cuenta.
@@ -86,6 +86,8 @@ No es el detalle del evento, pero sí es dato de salud: «esta persona identific
 **Qué hacer**: condicionar `total_safety_events` a `reveals_identity` y devolver `None` para `admin`, igual que ya se hizo con `email`. Si el administrador necesita señal de volumen, dársela agregada en Métricas, nunca por persona.
 
 ### R-3 · El consentimiento vigente no cubre dos tratamientos que ya están ocurriendo
+**⏸ APARCADO por el PO el 2026-09-23**: por ahora el consentimiento vigente le basta. El hallazgo no cambia; queda anotado para retomarlo.
+
 **ALTA · Coste M · `alembic/versions/3c6f5125803d_seed_consent_version_active.py:22-48`**
 
 La única versión de consentimiento del repositorio enumera correo, nombre, preferencias, historial e instrumentos de evaluación. No menciona **audio transferido a un tercero** —en Chrome el motor de reconocimiento es del lado del servidor, así que el audio de una conversación sobre salud mental sale del navegador— ni **acceso de personal de bienestar a la identidad** tras un evento de riesgo, que existe desde el 2026-09-14. El propio `docs/DATA_RETENTION_POLICY.md:266` ya lo reconoce como pendiente.
@@ -93,6 +95,8 @@ La única versión de consentimiento del repositorio enumera correo, nombre, pre
 **Qué hacer**: publicar una nueva fila en `consent_versions` declarando los tres tratamientos (voz con posible envío a terceros, detección automática de riesgo, acceso clínico a la identidad con su registro de auditoría). El panel ya tiene el flujo de publicación, y publicar dispara `new_version_required`, que obliga a re-aceptar — el arreglo se aplica solo sobre los participantes actuales y sobre quien entre después.
 
 ### R-4 · Cero límite de intentos en login, recuperación y envío de mensajes
+**✅ RESUELTO el 2026-09-23 en código** (`app/core/limites.py`), con umbrales que el PO eligió sobre el uso real de producción (el máximo de una persona: 15 mensajes en un minuto, 51 en un día, 9 fallos seguidos contra una cuenta, 3 recuperaciones en una hora): **10 fallos de inicio de sesión por cuenta cada 15 minutos**, **5 recuperaciones por cuenta cada hora** y **20 llamadas al modelo por minuto y 300 al día por estudiante**, sumando mensajes y saludos. El 429 dice cuánto esperar, y el de los mensajes recuerda el botón SOS. **Por cuenta y no por IP**, que es lo que proponía esta auditoría: al medirlo resultó que el backend no ve la IP del estudiante sino la del proxy (Cloudflare → Railway; las 23 IP distintas de la bitácora están en 100.64.0.0/10), y el PO decidió no cambiarlo. En memoria del proceso, porque producción corre uno solo. `/auth/reset-password` no se limita: su token no se puede adivinar. De paso, el chat dejó de responder «Stream failed» a cualquier error y ya no deja en pantalla un mensaje que el servidor rechazó. **La revisión previa al commit encontró, y se arregló**: un mensaje de crisis frenado no llegaba al filtro de riesgo —ahora pasa siempre y no cuenta, por decisión del PO—; la comprobación y la anotación del inicio de sesión estaban separadas por un `await`, así que en paralelo no frenaba nada; recuperar la contraseña no desbloqueaba la cuenta; el cambio de contraseña no tenía límite; el saludo gastaba cupo aunque no llamara al modelo; y el barrido de memoria podía bloquear el proceso. **Queda** el bloqueo deliberado de una cuenta ajena, precio de no ver la IP, mitigado porque recuperar la contraseña desbloquea. Pruebas: `test_limites_de_intentos.py` (41); 22 mutaciones de backend y 6 de frontend, todas mueren.
+
 **ALTA · Coste M · `auth_router.py:60,123`, `session_router.py:190`**
 
 No hay ninguna librería de limitación en `requirements.txt` ni nada equivalente en el código. Los correos institucionales son predecibles por construcción (`nombre.apellido@academia.umb.edu.co`), así que la lista de objetivos no hay que adivinarla. Dos agravantes: cada intento fallido escribía una fila con el correo en claro (R-1, resuelto el 2026-09-22: ya se escribe enmascarado), de modo que la ausencia de límite alimentaba la tabla que filtraba correos; y `POST /sessions/{id}/messages` sin tope permite que una sola cuenta consuma el presupuesto del LLM y deje sin servicio a los demás.
@@ -399,10 +403,10 @@ Esta sección vale tanto como las anteriores. En todos estos casos se midió y *
 ## 10. Plan de trabajo sugerido
 
 ### Antes de admitir un estudiante más
-1. **R-2** (S) — quitar `total_safety_events` de la respuesta que recibe `admin`.
-2. **R-1** (M) — filtrar `details` por rol en `/admin/logs` y enmascarar el correo en origen.
-3. **R-3** (M) — publicar la versión de consentimiento que declare voz, detección de riesgo y acceso clínico.
-4. **R-4** (M) — límite de intentos en login y recuperación.
+1. **R-2** (S) — quitar `total_safety_events` de la respuesta que recibe `admin`. ✅ 2026-09-21.
+2. **R-1** (M) — filtrar `details` por rol en `/admin/logs` y enmascarar el correo en origen. ✅ 2026-09-22; en producción, el 23.
+3. **R-3** (M) — publicar la versión de consentimiento que declare voz, detección de riesgo y acceso clínico. ⏸ Aparcado por el PO el 2026-09-23.
+4. **R-4** (M) — límite de intentos en login y recuperación. ✅ 2026-09-23, por cuenta.
 
 ### La tanda de coste S que más compra
 5. **E-1** (S) — un `commit()` antes de llamar al modelo. Quita el techo de 45 mensajes/minuto del sistema entero.
