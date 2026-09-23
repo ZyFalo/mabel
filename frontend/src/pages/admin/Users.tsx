@@ -1,38 +1,30 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
+import BannerDeError from '../../components/admin/BannerDeError'
+import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import BulkActionModal, { type BulkActionUser } from '../../components/admin/BulkActionModal'
 import UserDetailDrawer from '../../components/admin/UserDetailDrawer'
 import { formatRole, isStaffRole } from '../../constants/roles'
 import { CONSENT_STATUS_LABEL, formatConsentStatus } from '../../components/admin/consentLabels'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
+import { plural } from '../../utils/plural'
+import { useListadoAdmin, useValorRetrasado } from '../../hooks/useListadoAdmin'
+import { fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
+import type { ListadoDeUsuarios, UsuarioEnListado } from '../../types/admin'
 
 type StatusFilter = 'todos' | 'active' | 'disabled'
 type ConsentFilter = 'todos' | 'ok' | 'no_consent' | 'revoked' | 'new_version_required'
 
-interface UserAdminListItem {
-  id: string
-  email_masked: string
-  display_name: string | null
-  role: string
-  cohort: string | null
-  created_at: string
-  last_session_at: string | null
-  consent_status: 'ok' | 'no_consent' | 'revoked' | 'new_version_required' | string
-  total_sessions: number
-  disabled_at: string | null
-}
-
-interface UsersListResponse {
-  items: UserAdminListItem[]
-  total: number
-  page: number
-  page_size: number
-}
+// El tipo de la fila vive en `types/admin.ts`, copiado del backend una sola
+// vez. La versión que había aquí declaraba `display_name` anulable cuando el
+// backend lo emite NO anulable, y eso obligaba a comprobaciones que nunca se
+// cumplen.
+type UserAdminListItem = UsuarioEnListado
 
 interface FiltersState {
   q: string
@@ -121,52 +113,13 @@ function RoleChip({ role }: { role: string }) {
   )
 }
 
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleDateString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
-
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+// Los formateadores viven en `utils/formatoDeFechas`: había once copias de
+// esto repartidas por el panel, y ya habían empezado a divergir.
+const formatDate = soloFecha
+const formatDateTime = fechaYHora
 
 function truncateId(id: string): string {
   return id ? id.slice(0, 8) : '—'
-}
-
-/**
- * «1 cuenta actualizada» / «3 cuentas actualizadas».
- *
- * Los resúmenes de las acciones en lote se escribían con la fórmula
- * «N cuenta(s) omitida(s)». Eso es taquigrafía de informe técnico: quien lee
- * el aviso está comprobando qué acaba de pasarle a un grupo de estudiantes
- * reales y merece una frase, no un paréntesis que le deja elegir el número.
- */
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`
 }
 
 function ConsentChip({ status }: { status: string }) {
@@ -250,10 +203,6 @@ export default function Users() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
-  const [data, setData] = useState<UsersListResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-
   // El panel lateral es la única ficha del usuario y vive en la URL
   // (`?user=<id>`): así el enlace al reportante desde Reportes —o una URL
   // pegada a mano— abre la ficha del estudiante al montar la página.
@@ -287,6 +236,46 @@ export default function Users() {
   const [bulkSubmitting, setBulkSubmitting] = useState(false)
   // Action picker (disable/enable/delete) for the bulk bar.
   const [actionMenuOpen, setActionMenuOpen] = useState(false)
+
+  // Los dos desplegables de la barra de selección («Asignar grupo» y
+  // «Acciones») siguen el patrón «disclosure» de WAI: un botón con
+  // `aria-expanded` que muestra botones normales, que se recorren con Tab.
+  //
+  // Hasta el 2026-09-22 declaraban `role="menu"` y `menuitem`, que le
+  // prometen al lector de pantalla navegación con flechas, y no había
+  // ninguna: quien probaba las flechas no llegaba a nada. Tampoco se cerraban
+  // al pulsar fuera, y podían quedar los dos abiertos, uno encima del otro.
+  // Ahora Escape cierra y devuelve el foco al botón; pulsar fuera, cierra.
+  const idPanelGrupo = useId()
+  const idPanelAcciones = useId()
+  const botonGrupoRef = useRef<HTMLButtonElement>(null)
+  const panelGrupoRef = useRef<HTMLDivElement>(null)
+  const botonAccionesRef = useRef<HTMLButtonElement>(null)
+  const panelAccionesRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!cohortMenuOpen && !actionMenuOpen) return
+    const cerrar = (devolverFoco: boolean) => {
+      const boton = cohortMenuOpen ? botonGrupoRef.current : botonAccionesRef.current
+      setCohortMenuOpen(false)
+      setActionMenuOpen(false)
+      if (devolverFoco) boton?.focus()
+    }
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') cerrar(true)
+    }
+    const alPulsar = (e: MouseEvent) => {
+      const dentro = [botonGrupoRef, panelGrupoRef, botonAccionesRef, panelAccionesRef].some((r) =>
+        r.current?.contains(e.target as Node),
+      )
+      if (!dentro) cerrar(false)
+    }
+    window.addEventListener('keydown', alTeclear)
+    window.addEventListener('mousedown', alPulsar)
+    return () => {
+      window.removeEventListener('keydown', alTeclear)
+      window.removeEventListener('mousedown', alPulsar)
+    }
+  }, [cohortMenuOpen, actionMenuOpen])
   // Open BulkActionModal in one of the three lifecycle modes when not null.
   const [bulkActionMode, setBulkActionMode] = useState<'disable' | 'enable' | 'delete' | null>(null)
 
@@ -317,38 +306,46 @@ export default function Users() {
   }, [cohorts, filters.cohort])
   const addToast = useToastStore((s) => s.addToast)
 
-  const fetchUsers = useCallback(async () => {
-    setLoading(true)
-    setErrorMsg(null)
-    try {
-      const params: Record<string, string | number> = {
-        page,
-        page_size: pageSize,
-      }
-      if (filters.q.trim()) params.q = filters.q.trim()
-      if (filters.status !== 'todos') params.status = filters.status
-      if (filters.consent_status !== 'todos') params.consent_status = filters.consent_status
-      if (filters.cohort.trim()) params.cohort = filters.cohort.trim()
-      if (filters.created_from) params.created_from = filters.created_from
-      if (filters.created_to) params.created_to = filters.created_to
+  // El buscador es el único campo de texto libre de esta pantalla, y hasta
+  // ahora disparaba una consulta por pulsación: escribir un correo son veinte
+  // consultas, diecinueve de ellas descartadas por la siguiente. El resto de
+  // filtros son desplegables y fechas, donde cada cambio es una intención
+  // completa; esos no se retrasan.
+  const qRetrasado = useValorRetrasado(filters.q)
 
-      const res = await apiClient.get<UsersListResponse>('/admin/users', { params })
-      setData(res.data)
-    } catch (err: unknown) {
-      // `formatApiError` y no `detail` en crudo: ante un 422 ese campo es un
-      // array de objetos, y meterlo tal cual en el `<span>` del aviso de
-      // error hace que React lance y —sin ErrorBoundary— deje la pantalla en
-      // blanco, barra lateral incluida.
-      setErrorMsg(formatApiError(err, 'No se pudo cargar la lista de usuarios.'))
-      setData(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [filters, page, pageSize])
+  const {
+    status: filtroEstado,
+    consent_status: filtroConsentimiento,
+    cohort: filtroGrupo,
+    created_from: desde,
+    created_to: hasta,
+  } = filters
 
-  useEffect(() => {
-    fetchUsers()
-  }, [fetchUsers])
+  // Dependencias campo a campo y NO el objeto `filters` entero. Con el
+  // objeto, cada pulsación en el buscador le cambia la identidad y volvería a
+  // disparar la consulta pese al retraso: se retrasaría el VALOR, no el
+  // disparo. Es la trampa que midió la bitácora antes de arreglarlo allí.
+  const construirParametros = useCallback(() => {
+    const params: Record<string, string | number> = { page, page_size: pageSize }
+    if (qRetrasado.trim()) params.q = qRetrasado.trim()
+    if (filtroEstado !== 'todos') params.status = filtroEstado
+    if (filtroConsentimiento !== 'todos') params.consent_status = filtroConsentimiento
+    if (filtroGrupo.trim()) params.cohort = filtroGrupo.trim()
+    if (desde) params.created_from = desde
+    if (hasta) params.created_to = hasta
+    return params
+  }, [qRetrasado, filtroEstado, filtroConsentimiento, filtroGrupo, desde, hasta, page, pageSize])
+
+  const {
+    datos: data,
+    cargando: loading,
+    error: errorMsg,
+    recargar: fetchUsers,
+  } = useListadoAdmin<ListadoDeUsuarios>({
+    ruta: '/admin/users',
+    construirParametros,
+    mensajeDeError: 'No se pudo cargar la lista de usuarios.',
+  })
 
   const handleResetFilters = useCallback(() => {
     setFilters(DEFAULT_FILTERS)
@@ -403,6 +400,8 @@ export default function Users() {
   async function applyBulkCohort(cohort: string | null, cohortLabel: string) {
     if (selectedIds.size === 0 || bulkSubmitting) return
     setBulkSubmitting(true)
+    // El botón pulsado desaparece con el desplegable: el foco, a su botón.
+    botonGrupoRef.current?.focus()
     setCohortMenuOpen(false)
     try {
       const res = await apiClient.patch<{
@@ -508,6 +507,9 @@ export default function Users() {
   }
 
   function promptNewCohortAndApply() {
+    // Antes del `prompt`: al cerrarlo, el navegador devuelve el foco a donde
+    // estaba, y el ítem del desplegable ya no existe.
+    botonGrupoRef.current?.focus()
     setCohortMenuOpen(false)
     const raw = window.prompt(
       'Nombre del nuevo grupo (ej. piloto-fase2, control). Usa minúsculas y guiones.',
@@ -610,9 +612,27 @@ export default function Users() {
         sortValue: (row) => row.email_masked,
         accessor: (row) => (
           <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="text-sm text-text-primary truncate">{row.email_masked}</span>
+            {row.role === 'admin' ? (
+              <span className="text-sm text-text-primary truncate">{row.email_masked}</span>
+            ) : (
+              // La fila entera abre la ficha con el ratón, pero una fila no
+              // recibe el foco: sin este botón, quien usa teclado no tenía
+              // NINGUNA forma de abrir la ficha de un estudiante (WCAG 2.1.1,
+              // nivel A). `stopPropagation` evita que el clic la abra dos veces.
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setDrawerUserId(row.id)
+                }}
+                className="text-sm text-text-primary truncate text-left hover:underline"
+              >
+                {row.email_masked}
+                <span className="sr-only"> — abrir la ficha</span>
+              </button>
+            )}
             {row.display_name && (
-              <span className="text-[11px] text-text-primary/50 truncate">{row.display_name}</span>
+              <span className="text-[11px] text-ink-500 truncate">{row.display_name}</span>
             )}
             {row.role !== 'student' && <RoleChip role={row.role} />}
           </div>
@@ -918,74 +938,23 @@ export default function Users() {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <label
-            htmlFor="filter-from"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Registro desde
-          </label>
-          <input
-            id="filter-from"
-            type="date"
-            value={filters.created_from}
-            onChange={(e) => updateFilter('created_from', e.target.value)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <label
-            htmlFor="filter-to"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Registro hasta
-          </label>
-          <input
-            id="filter-to"
-            type="date"
-            value={filters.created_to}
-            onChange={(e) => updateFilter('created_to', e.target.value)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
+        <RangoDeFechas
+          desde={filters.created_from}
+          hasta={filters.created_to}
+          etiquetaDesde="Registro desde"
+          etiquetaHasta="Registro hasta"
+          onCambiar={(extremo, valor) =>
+            updateFilter(extremo === 'desde' ? 'created_from' : 'created_to', valor)
+          }
+        />
       </FilterBar>
 
-      {/* Error */}
       {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            marginBottom: 16,
-            border: '1px solid var(--danger-200)',
-            background: 'var(--danger-50)',
-            borderRadius: 'var(--r-lg)',
-            padding: '12px 16px',
-            fontSize: 13,
-            color: 'var(--danger-700)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={fetchUsers}
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--danger-700)',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              textDecoration: 'underline',
-            }}
-          >
-            Reintentar
-          </button>
-        </div>
+        <BannerDeError
+          mensaje={errorMsg}
+          onReintentar={fetchUsers}
+          queSeReintenta="la lista de cuentas"
+        />
       )}
 
       {/* Bulk action bar — sticky above the table when any row is selected.
@@ -1024,8 +993,8 @@ export default function Users() {
                 lineHeight: 1.3,
               }}
             >
-              Marca la casilla de cada fila para incluirla en la acción. Pulsa el resto de la fila
-              para abrir su ficha en el panel lateral.
+              Marca la casilla de cada fila para incluirla en la acción. Pulsa el correo —o
+              cualquier otra parte de la fila— para abrir su ficha en el panel lateral.
             </span>
           </div>
 
@@ -1033,10 +1002,14 @@ export default function Users() {
           <div style={{ position: 'relative' }}>
             <button
               type="button"
-              onClick={() => setCohortMenuOpen((v) => !v)}
+              ref={botonGrupoRef}
+              onClick={() => {
+                setActionMenuOpen(false)
+                setCohortMenuOpen((v) => !v)
+              }}
               disabled={bulkSubmitting}
-              aria-haspopup="menu"
               aria-expanded={cohortMenuOpen}
+              aria-controls={idPanelGrupo}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50 disabled:opacity-60"
             >
               {bulkSubmitting ? 'Aplicando…' : 'Asignar grupo'}
@@ -1046,7 +1019,8 @@ export default function Users() {
             </button>
             {cohortMenuOpen && (
               <div
-                role="menu"
+                id={idPanelGrupo}
+                ref={panelGrupoRef}
                 style={{
                   position: 'absolute',
                   top: '100%',
@@ -1078,7 +1052,6 @@ export default function Users() {
                   <button
                     key={c}
                     type="button"
-                    role="menuitem"
                     onClick={() => applyBulkCohort(c, c)}
                     style={{
                       display: 'block',
@@ -1110,7 +1083,6 @@ export default function Users() {
                 />
                 <button
                   type="button"
-                  role="menuitem"
                   onClick={promptNewCohortAndApply}
                   style={{
                     display: 'block',
@@ -1135,7 +1107,6 @@ export default function Users() {
                 </button>
                 <button
                   type="button"
-                  role="menuitem"
                   onClick={() => applyBulkCohort(null, 'sin grupo')}
                   style={{
                     display: 'block',
@@ -1165,10 +1136,14 @@ export default function Users() {
           <div style={{ position: 'relative' }}>
             <button
               type="button"
-              onClick={() => setActionMenuOpen((v) => !v)}
+              ref={botonAccionesRef}
+              onClick={() => {
+                setCohortMenuOpen(false)
+                setActionMenuOpen((v) => !v)
+              }}
               disabled={bulkSubmitting}
-              aria-haspopup="menu"
               aria-expanded={actionMenuOpen}
+              aria-controls={idPanelAcciones}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50 disabled:opacity-60"
             >
               Acciones
@@ -1178,7 +1153,8 @@ export default function Users() {
             </button>
             {actionMenuOpen && (
               <div
-                role="menu"
+                id={idPanelAcciones}
+                ref={panelAccionesRef}
                 style={{
                   position: 'absolute',
                   top: '100%',
@@ -1196,8 +1172,11 @@ export default function Users() {
               >
                 <button
                   type="button"
-                  role="menuitem"
                   onClick={() => {
+                    // Antes de cerrar: el botón pulsado desaparece con el
+                    // desplegable, y el diálogo que se abre apuntaría al
+                    // <body> como origen del foco.
+                    botonAccionesRef.current?.focus()
                     setActionMenuOpen(false)
                     setBulkActionMode('disable')
                   }}
@@ -1224,8 +1203,11 @@ export default function Users() {
                 </button>
                 <button
                   type="button"
-                  role="menuitem"
                   onClick={() => {
+                    // Antes de cerrar: el botón pulsado desaparece con el
+                    // desplegable, y el diálogo que se abre apuntaría al
+                    // <body> como origen del foco.
+                    botonAccionesRef.current?.focus()
                     setActionMenuOpen(false)
                     setBulkActionMode('enable')
                   }}
@@ -1258,8 +1240,11 @@ export default function Users() {
                 />
                 <button
                   type="button"
-                  role="menuitem"
                   onClick={() => {
+                    // Antes de cerrar: el botón pulsado desaparece con el
+                    // desplegable, y el diálogo que se abre apuntaría al
+                    // <body> como origen del foco.
+                    botonAccionesRef.current?.focus()
                     setActionMenuOpen(false)
                     setBulkActionMode('delete')
                   }}
@@ -1304,6 +1289,13 @@ export default function Users() {
         columns={columns}
         rows={data?.items ?? []}
         loading={loading}
+        // Con un error, la tabla calla: el banner de arriba ya lo explica y
+        // ofrece reintentar. Sin esto se leía «Todavía no hay ninguna cuenta
+        // registrada en Mabel IA» debajo del aviso rojo, y quien mira concluye
+        // que la plataforma está vacía cuando lo cierto es que no se pudo
+        // preguntar.
+        error={!!errorMsg}
+        titulo="Cuentas registradas en Mabel IA"
         rowKey={(row) => row.id}
         // UX: click sobre una fila de ESTUDIANTE abre el drawer lateral
         // con el detalle resumido del usuario. La selección multi-row

@@ -7,6 +7,7 @@ import bcrypt
 import jwt
 
 from app.core.config import settings
+from app.core.enmascarado import mask_email
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import (
@@ -29,6 +30,22 @@ JWT_EXPIRY_REMEMBER_DAYS = 7
 # vivido en la plantilla, libres de divergir en cuanto alguien tocara
 # uno. `test_correo_de_recuperacion.py` lo vigila.
 RESET_TOKEN_EXPIRY_HOURS = 1
+
+
+class CredencialesInvalidas(ValueError):
+    """El inicio de sesión falló, y a qué cuenta se intentó entrar.
+
+    Sigue siendo un `ValueError` con el mensaje `INVALID_CREDENTIALS`, así
+    que quien ya lo capturaba no cambia. Lleva además `cuenta_id` —la cuenta
+    cuyo correo se tecleó, si existe— para que el router la anote como
+    destino del `user_login_failed` (R-1, 2026-09-22). `login` ya la tenía
+    cargada; antes el router volvía a buscarla por su cuenta, con una segunda
+    consulta y metiendo la mano en el repositorio del servicio.
+    """
+
+    def __init__(self, cuenta_id: uuid.UUID | None) -> None:
+        super().__init__("INVALID_CREDENTIALS")
+        self.cuenta_id = cuenta_id
 
 
 class AuthService:
@@ -104,7 +121,9 @@ class AuthService:
             action="user_register",
             target_type="user",
             target_id=user.id,
-            details={"email": email},
+            # Enmascarado (R-1, 2026-09-22): el actor ya identifica la cuenta, y el
+            # correo en claro llegaba íntegro al administrador por la bitácora.
+            details={"email_masked": mask_email(email)},
             ip=ip,
         )
         await self.user_repo.db.commit()
@@ -117,13 +136,13 @@ class AuthService:
         user = await self.user_repo.get_by_email(email)
 
         if not user or user.deleted_at is not None:
-            raise ValueError("INVALID_CREDENTIALS")
+            raise CredencialesInvalidas(user.id if user else None)
 
         if user.disabled_at is not None:
             raise ValueError(f"DISABLED:{user.disabled_reason}")
 
         if not self.verify_password(password, user.hashed_password):
-            raise ValueError("INVALID_CREDENTIALS")
+            raise CredencialesInvalidas(user.id)
 
         token = self.create_jwt(user.id, user.role, remember_me)
         return LoginResponse(

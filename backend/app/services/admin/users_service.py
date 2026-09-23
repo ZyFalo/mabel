@@ -27,6 +27,7 @@ from datetime import UTC, date, datetime, time, timezone
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.enmascarado import mask_email  # vive en core desde 2026-09-22; se sigue exportando desde aquí
 from app.models.consent import Consent
 from app.models.consent_version import ConsentVersion
 from app.models.message import Message
@@ -37,7 +38,7 @@ from app.models.session import Session as SessionModel
 from app.models.user import User
 from app.schemas.admin import UserAdminDetail, UserAdminListItem
 from app.schemas.auth import es_dominio_institucional
-from app.services.audit_service import audit_log_action
+from app.services.audit_service import anonimizar_bitacora, audit_log_action
 
 # Cuentas de personal: no son participantes del estudio y no se gestionan
 # con el ciclo de vida pensado para estudiantes (deshabilitar, eliminar,
@@ -53,28 +54,6 @@ from app.services.audit_service import audit_log_action
 # se corrigió es el texto que ve la persona, que ya no habla solo de
 # administradores.
 _STAFF_ROLES = frozenset({"admin", "clinical_reviewer"})
-
-
-def mask_email(email: str | None) -> str:
-    """Mask an email to `{first_char}***@{domain}` (D-04)."""
-    if not email or "@" not in email:
-        return "***@***"
-    local, _, domain = email.partition("@")
-    if not local:
-        return f"***@{domain}"
-    # Una parte local de UN solo carácter no se enmascara: se muestra
-    # entera. Como `***` es literal y no proporcional a la longitud, quien
-    # lee `a***@dominio` sabe que la parte local es exactamente «a», y el
-    # correo queda reconstruido. Por eso, por debajo de dos caracteres se
-    # oculta del todo.
-    #
-    # Hoy la UMB no reparte cuentas de una letra, pero esta función escribe
-    # el rastro que queda PARA SIEMPRE en `audit_logs.detail` al eliminar
-    # una cuenta: lo que se enmascare mal aquí sobrevive al borrado.
-    # Detectado el 2026-09-15 al escribir las pruebas de D-04.
-    if len(local) < 2:
-        return f"***@{domain}"
-    return f"{local[0]}***@{domain}"
 
 
 class AdminUsersService:
@@ -681,6 +660,11 @@ class AdminUsersService:
             ip=ip,
         )
         await self.db.flush()
+        # La misma limpieza que cuando la persona borra su cuenta (desde el
+        # 2026-09-22): antes, borrar desde el panel dejaba su IP, sus nombres
+        # y su correo en la bitácora. La fila `delete_user` de arriba no la
+        # alcanza. Antes del DELETE, que pone `actor_id` a NULL.
+        await anonimizar_bitacora(self.db, user_id=user.id, email=user.email)
         await self.db.delete(user)
         await self.db.commit()
 
@@ -818,6 +802,9 @@ class AdminUsersService:
         # Flush audit rows + state changes, THEN issue deletes so the audit
         # rows are guaranteed to be in the same atomic commit as the deletes.
         await self.db.flush()
+        # La misma limpieza que en el borrado individual, y antes del DELETE.
+        for u in users_to_delete:
+            await anonimizar_bitacora(self.db, user_id=u.id, email=u.email)
         for u in users_to_delete:
             await self.db.delete(u)
 

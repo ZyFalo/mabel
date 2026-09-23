@@ -1,7 +1,7 @@
 # Estrategia de Testing — Mabel IA
 
 > **Estado**: alineado al 2026-05-24 · commit `899bd44`
-> **Realidad actual — este aviso corrige lo que sigue**: desde septiembre de 2026 **sí hay pruebas automatizadas** —pytest en `backend/tests/`, vitest en `frontend/src/**/__pruebas__/` y Playwright en `frontend/e2e/`— y un CI (`.github/workflows/ci.yml`) que ejecuta las dos primeras. Las secciones 1–6 describen el plan de mayo y quedan como contexto hasta reescribirlas; lo vigente sobre e2e está en §4.4. Texto original: Este documento describe (a) el estado actual honesto, (b) qué debe testearse, (c) el orden recomendado para introducir tests sin romper el flujo de desarrollo, (d) los criterios de calidad que el código ya cumple pre-tests (linters, types, code-review skill).
+> **Realidad actual — este aviso corrige lo que sigue**: desde septiembre de 2026 **sí hay pruebas automatizadas** —pytest en `backend/tests/`, vitest en `frontend/src/**/__pruebas__/` y Playwright en `frontend/e2e/`— y un CI (`.github/workflows/ci.yml`) que ejecuta las dos primeras. Las secciones 1–6 describen el plan de mayo y quedan como contexto hasta reescribirlas; lo vigente sobre e2e está en §4.4 y, para el panel de administración, en §4.5. Texto original: Este documento describe (a) el estado actual honesto, (b) qué debe testearse, (c) el orden recomendado para introducir tests sin romper el flujo de desarrollo, (d) los criterios de calidad que el código ya cumple pre-tests (linters, types, code-review skill).
 > **Owner**: Ag.10 (QA & Testing).
 
 ---
@@ -182,6 +182,27 @@ Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y 
 3. **Solape geométrico no es elemento tapado.** Para afirmar que algo tapa otra cosa, `document.elementFromPoint`; que dos rectángulos se corten no basta. Un informe de QA reportó así un falso «botón tapado».
 4. **Interceptar rutas con comodines atrapa módulos del frontend.** `**/greeting*` capturaba también `src/utils/greetings.ts` y la aplicación no llegaba a arrancar. Se intercepta por `url.pathname` bajo `/api/v1/`.
 5. **Toda prueba nueva se muta.** Se revierte el arreglo que protege y se comprueba que falla con el mensaje esperado. Sin eso, las trampas 1 y 2 seguirían escondidas: el detector pasó en verde con el defecto presente hasta que se mutó.
+
+### 4.5 E2E del panel de administración (2026-09-22)
+
+Hasta esta fecha el panel no tenía **ninguna** prueba de extremo a extremo: lo que se había validado de él se validó con guiones de un solo uso que se borraban al terminar. **Conteo al 2026-09-22, tras R-1: 554 pruebas de backend (pytest), 359 de frontend (vitest) y 121 de extremo a extremo, 51 de ellas del panel.**
+
+| Archivo | Qué garantiza |
+|---|---|
+| `panel-accesibilidad.spec.ts` | Las 9 pantallas del panel —las ocho del administrador y la cola del revisor clínico— a 1440 y 768 px: cero violaciones de axe (WCAG 2.2 AA + buenas prácticas, **contraste incluido**), un solo `h1`, ningún salto de nivel y el título de la pestaña. Además las cuatro pestañas de Métricas, el enlace de salto al contenido y que las utilidades de Tailwind lleguen a los controles |
+| `panel-estados.spec.ts` | 19 estados con axe —ficha de usuario y sus diálogos, acción masiva, filas desplegadas, cola por grupos y en lista, ficha del estudiante para revisión clínica, servidor caído, búsqueda vacía, Estudio con resultados, menú móvil— y ocho comportamientos de teclado que axe no ve |
+| `apoyo-panel.ts` | Entrar como personal, esperar a que la página deje de moverse, axe y el árbol de encabezados |
+
+**Cómo entran las pruebas del personal.** Las del estudiante inician sesión con una contraseña de pruebas escrita en el repositorio; la de un administrador no se escribe en el código. `backend/scripts/token_de_prueba.py` firma el token con el `JWT_SECRET` local —con `AuthService.create_jwt`, el mismo del inicio de sesión— para la primera cuenta activa del rol, y **se niega a trabajar contra una base que no sea local**. Requisitos: el entorno virtual del backend (`backend/.venv`, o `E2E_PYTHON` apuntando a otro intérprete) y una cuenta activa de `admin` y otra de `clinical_reviewer` en la base local.
+
+**Nada escribe en la base.** Los estados que necesitan datos que la base local no tiene —una cuenta desactivada, resultados del estudio, un servidor caído— se simulan en el navegador respondiendo en lugar del backend (`page.route`), y la ficha desactivada se construye a partir de la respuesta real, a la que solo se le añade `disabled_at`.
+
+**Dos trampas nuevas:**
+
+6. **Medir con una animación en curso da falsos positivos de contraste.** Un diálogo que aún se desvanece mezcla sus colores con el velo, y axe dio dos «serios» que nadie llega a ver. `violacionesAxe` espera antes a que `document.getAnimations()` quede quieto. `prefers-reduced-motion` no basta: apaga las animaciones con fotogramas clave, pero no las transiciones escritas en línea, como el deslizamiento de las fichas.
+7. **Un gemelo mal colocado acusa lo que se hereda.** Para saber si las utilidades de Tailwind llegan a un control se le compara con un `<span>` que lleva sus mismas clases. Colgado del `<body>`, el `<span>` heredaba el color del `<body>` y denunciaba como anulado lo que el control hereda a propósito de su contenedor. Los dos gemelos —con clases y sin ellas— se cuelgan ahora del mismo padre que el control, y solo se exige lo que las clases piden.
+
+**Mutación.** Se revirtieron catorce de los arreglos que estas pruebas vigilan —diez de la fase y cuatro de su `/review`—, y en los catorce cayó la prueba correspondiente con su mensaje. El detalle está en `docs/ADMIN_PANEL.md` §13.6.
 
 ## 5. CI/CD (cuando se introduzca)
 

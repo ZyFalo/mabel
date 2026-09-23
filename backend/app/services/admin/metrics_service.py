@@ -15,7 +15,6 @@ Per D-06, empathy_distribution and pct_empathy_4_or_above are sourced from
 
 from __future__ import annotations
 
-import hashlib
 import math
 import uuid
 from collections.abc import AsyncGenerator
@@ -29,6 +28,7 @@ import scipy.stats as scipy_stats
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.anonimizacion import EVENTOS, INVESTIGACION, seudonimo
 from app.models.message import Message
 from app.models.message_report import MessageReport
 from app.models.safety_event import SafetyEvent
@@ -50,9 +50,6 @@ BOGOTA_TZ = ZoneInfo("America/Bogota")
 BOGOTA_TZ_NAME = "America/Bogota"
 
 
-def _hash16(value: object) -> str:
-    """Anonymize an id-like value via SHA-256 truncated to 16 hex chars (D-08)."""
-    return hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:16]
 
 
 def _utc_now() -> datetime:
@@ -1184,14 +1181,24 @@ class AdminMetricsService:
             for kw in kws:
                 if not isinstance(kw, str) or not kw.strip():
                     continue
-                key_anon = _hash16(kw.lower().strip())
-                counter[key_anon] = counter.get(key_anon, 0) + 1
+                # SIN seudonimizar, y es deliberado.
+                #
+                # Una palabra clave no es un dato personal: es vocabulario de
+                # configuración que el MISMO rol `require_admin` lee y edita
+                # en Configuración §02. Cifrarla no ocultaba nada —bastaba
+                # hashear la lista conocida para deshacerlo— y en cambio
+                # dejaba este panel inservible: diez cadenas hexadecimales con
+                # sus cuentas, sin forma de saber si la que más salta es
+                # «ansiedad» o «suicidio», que es exactamente lo que hay que
+                # saber para afinar la lista.
+                clave_visible = kw.lower().strip()
+                counter[clave_visible] = counter.get(clave_visible, 0) + 1
                 total_kw += 1
 
         top_sorted = sorted(counter.items(), key=lambda kv: kv[1], reverse=True)[:10]
         top_keywords = [
             {
-                "keyword_anonymized": k,
+                "keyword": k,
                 "count": v,
                 "percentage": round((v / total_kw * 100.0) if total_kw > 0 else 0.0, 2),
             }
@@ -1270,7 +1277,8 @@ class AdminMetricsService:
     ) -> AsyncGenerator[list[str], None]:
         """Yield CSV rows (lists of str) for the chosen tab.
 
-        Anonymizes id-like columns via SHA-256 truncated to 16 hex chars.
+        Anonymizes id-like columns con HMAC-SHA256 y clave del despliegue,
+        truncado a 16 hex. Ver `app/core/anonimizacion.py`.
         Never includes messages.content (D-03).
         """
         # RESEARCH SURFACE — every CSV tab is for thesis analysis / pilot
@@ -1310,8 +1318,8 @@ class AdminMetricsService:
             for sid, uid, started, ended, mc in result.all():
                 yield [
                     _bogota_date_str(started),
-                    _hash16(sid),
-                    _hash16(uid) if uid else "",
+                    seudonimo(sid, ambito=INVESTIGACION),
+                    seudonimo(uid, ambito=INVESTIGACION) if uid else "",
                     _bogota_iso_str(started),
                     _bogota_iso_str(ended),
                     str(int(mc) if mc is not None else 0),
@@ -1341,8 +1349,8 @@ class AdminMetricsService:
                 payload = payload or {}
                 yield [
                     _bogota_date_str(when),
-                    _hash16(sid),
-                    _hash16(uid) if uid else "",
+                    seudonimo(sid, ambito=INVESTIGACION),
+                    seudonimo(uid, ambito=INVESTIGACION) if uid else "",
                     str(payload.get("mood", "")),
                     str(payload.get("sleep", "")),
                     str(payload.get("focus", "")),
@@ -1383,8 +1391,8 @@ class AdminMetricsService:
             for mid, sid, when, lat, tp, tc in result.all():
                 yield [
                     _bogota_date_str(when),
-                    _hash16(mid),
-                    _hash16(sid) if sid else "",
+                    seudonimo(mid, ambito=INVESTIGACION),
+                    seudonimo(sid, ambito=INVESTIGACION) if sid else "",
                     str(lat if lat is not None else ""),
                     str(tp if tp is not None else ""),
                     str(tc if tc is not None else ""),
@@ -1418,11 +1426,14 @@ class AdminMetricsService:
                     raw_sev = ev.payload.get("severity")
                     if isinstance(raw_sev, (int, float)):
                         sev = int(raw_sev)
+                # En `EVENTOS`, no en `INVESTIGACION` (R-1, 2026-09-22): Estudio y Uso
+                # los puede invertir el administrador con lo que ya tiene, y un
+                # evento en su espacio quedaría reidentificado. Ver `anonimizacion.py`.
                 yield [
                     _bogota_date_str(ev.created_at),
-                    _hash16(ev.id),
-                    _hash16(ev.user_id) if ev.user_id else "",
-                    _hash16(ev.session_id) if ev.session_id else "",
+                    seudonimo(ev.id, ambito=EVENTOS),
+                    seudonimo(ev.user_id, ambito=EVENTOS) if ev.user_id else "",
+                    seudonimo(ev.session_id, ambito=EVENTOS) if ev.session_id else "",
                     ev.event_type,
                     ev.status,
                     str(sev) if sev is not None else "",
@@ -1446,7 +1457,7 @@ class AdminMetricsService:
             surveys_result = await self.db.execute(stmt)
             for s in surveys_result.scalars().all():
                 yield [
-                    _hash16(s.user_id) if s.user_id else "",
+                    seudonimo(s.user_id, ambito=INVESTIGACION) if s.user_id else "",
                     s.instrument,
                     s.phase,
                     str(float(s.score)) if s.score is not None else "",

@@ -1,8 +1,10 @@
 import uuid
 from typing import Literal
 
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.audit_log import AuditLog
 from app.repositories.audit_log_repository import AuditLogRepository
 
 # Allowed actions across all actor roles.
@@ -122,3 +124,100 @@ async def audit_log_action(
         details=details,
         ip=ip,
     )
+
+
+# Claves de `audit_logs.detail` que dicen QUIÉN, y que por tanto se borran
+# cuando se elimina la cuenta de esa persona. De dónde sale cada una, leyendo
+# los sitios que llaman a `audit_log_action`:
+#
+#   - `email`        → filas ANTERIORES al 2026-09-22 de `user_register`,
+#                      `user_login_failed` y `password_reset_requested` (y de
+#                      `user_delete` antes del 2026-09-17). Desde R-1 nada se
+#                      escribe con el correo en claro, y
+#                      `backend/scripts/enmascarar_correos_de_la_bitacora.sql`
+#                      renombra las antiguas.
+#   - `email_masked` → esas tres acciones desde el 2026-09-22. La inicial y el
+#                      dominio siguen diciendo quién.
+#   - `from`/`to`    → `profile_updated`: el nombre visible anterior y el
+#                      nuevo. Se conserva `field`, que dice qué se rectificó
+#                      sin decir a qué.
+#   - `anterior`/`nuevo`, y sus `_masked` → las dos correcciones de dominio del
+#                      2026-09-19 (D-24), que se insertaron a mano con la
+#                      persona como actor: primero en claro y, tras
+#                      `enmascarar_correos_de_la_bitacora.sql`, enmascarados.
+#                      La rectificación de correo que hace un ADMINISTRADOR
+#                      usa las mismas claves `_masked`, pero esa fila no la
+#                      alcanza la limpieza —su actor es el administrador— y
+#                      se conserva a propósito, como `delete_user`.
+#
+# Quien añada un `details` con un dato personal nuevo tiene que añadir su
+# clave aquí. Si no lo hace, ese dato sobrevivirá al borrado de la cuenta —
+# que es exactamente el defecto que esta lista vino a cerrar.
+_CLAVES_IDENTIFICADORAS = (
+    "email",
+    "email_masked",
+    "from",
+    "to",
+    "anterior",
+    "nuevo",
+    "anterior_masked",
+    "nuevo_masked",
+)
+
+
+async def anonimizar_bitacora(db: AsyncSession, *, user_id: uuid.UUID, email: str) -> None:
+    """Quita de `audit_logs` los datos personales de una cuenta que se borra.
+
+    La llaman los dos caminos de borrado: el de la propia persona
+    (`AccountService.delete_account`, desde el 2026-09-17) y el del panel
+    (`AdminUsersService.delete_user` y el borrado masivo, desde el
+    2026-09-22). Hasta esa fecha el panel no limpiaba nada: borrar una cuenta
+    desde allí dejaba en la bitácora la IP, los nombres y el correo de quien
+    se iba.
+
+    Conserva `action`, `target_type`, `target_id` y las fechas —qué pasó y
+    cuándo— y quita quién: las claves de `_CLAVES_IDENTIFICADORAS` y la IP.
+
+    Encuentra las filas por tres criterios, y cada uno cubre algo que los
+    otros no:
+
+    - `actor_id`: lo que la persona hizo estando autenticada.
+    - El correo en claro dentro de `detail`: los `user_login_failed`
+      antiguos, que se escribían sin actor —en un intento fallido no hay
+      identidad de confianza— y con el correo tecleado. TRANSITORIO: desde
+      R-1 no se escribe ninguno y el script de enmascarado renombra los que
+      hay; cuando haya corrido en todos los entornos, este criterio ya no
+      encuentra nada y puede retirarse.
+    - `target_id` en los `user_login_failed`: los nuevos llevan la cuenta
+      intentada como destino, porque ya no llevan el correo en claro. Se
+      acota a esa acción a propósito: las acciones de un administrador sobre
+      la cuenta también la tienen de destino, y su IP es la del
+      administrador, no la de quien se va.
+
+    La fila `delete_user` que escribe el panel —con su `email_masked`— no la
+    alcanza ninguno de los tres: es el rastro deliberado de que un
+    administrador borró una cuenta.
+
+    Va ANTES del DELETE por obligación: después, `actor_id` ya es NULL y no
+    habría forma de encontrar esas filas. No hace commit (D-12).
+    """
+    resultado = await db.execute(
+        select(AuditLog).where(
+            or_(
+                AuditLog.actor_id == user_id,
+                AuditLog.detail["email"].astext == email,
+                and_(
+                    AuditLog.action == "user_login_failed",
+                    AuditLog.target_id == user_id,
+                ),
+            )
+        )
+    )
+    for fila in resultado.scalars().all():
+        if fila.detail:
+            limpio = {k: v for k, v in fila.detail.items() if k not in _CLAVES_IDENTIFICADORAS}
+            # Se reasigna en vez de mutar en el sitio: SQLAlchemy no detecta
+            # los cambios hechos dentro de un JSONB.
+            fila.detail = limpio or None
+        fila.ip_address = None
+    await db.flush()

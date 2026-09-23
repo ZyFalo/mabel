@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import apiClient from '../../api/client'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
 import BulkActionModal from './BulkActionModal'
@@ -129,20 +130,19 @@ export default function UserDetailDrawer({
   const [emailOpen, setEmailOpen] = useState(false)
   const modalOpen = disableOpen || enableOpen || deleteOpen || roleOpen || emailOpen
 
-  // Cierre con ESC. Se escucha en window porque el panel es una capa
-  // flotante, no un formulario con foco: exigir un click previo para
-  // poder cerrarlo sería un paso de más.
+  // Un diálogo de verdad (`useDialogoModal`): el foco entra al abrir, el
+  // tabulador no se escapa a la página de detrás, Escape cierra y el foco
+  // vuelve a quien abrió la ficha. Hasta el 2026-09-22 solo se cerraba con
+  // Escape: declaraba `aria-modal` y dejaba recorrer con el tabulador la
+  // tabla de detrás, que ese atributo promete inerte.
   //
-  // Mientras hay un modal encima, ESC no cierra el panel: al desmontarse
-  // se llevaría por delante el modal y la razón a medio escribir.
-  useEffect(() => {
-    if (!userId || modalOpen) return
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [userId, modalOpen, onClose])
+  // Mientras hay un modal encima, la ficha se PAUSA (`modalOpen`): se apagan
+  // su Escape y su trampa, que le robarían el foco al modal, pero el foco no
+  // se toca, y al cerrar el modal vuelve a su botón. Desactivarla, como se
+  // hizo primero, devolvía el foco a la tabla de detrás.
+  const panelRef = useRef<HTMLDivElement>(null)
+  const idTitulo = useId()
+  useDialogoModal(!!userId, panelRef, onClose, modalOpen)
 
   // Carga del detalle. El flag `cancelled` descarta la respuesta de un
   // usuario que ya no es el abierto: sin él, pulsar rápido entre filas
@@ -246,11 +246,17 @@ export default function UserDetailDrawer({
         }}
       />
       {/* Panel fijo a la derecha. */}
-      <aside
+      {/* `div` y no `aside`: ARIA no admite `role="dialog"` en un `<aside>`
+          (axe: `aria-allowed-role`). Es un diálogo, no contenido complementario. */}
+      <div
+        ref={panelRef}
         role="dialog"
-        aria-label="Detalle de usuario"
+        aria-labelledby={idTitulo}
         aria-modal="true"
+        // -1: recibe el foco al abrirse sin ser una parada del tabulador.
+        tabIndex={-1}
         style={{
+          outline: 'none',
           position: 'fixed',
           top: 0,
           right: 0,
@@ -277,6 +283,11 @@ export default function UserDetailDrawer({
         >
           <div>
             <p
+              // El diálogo se nombra con el antetítulo, que no cambia. El título
+              // con el nombre de la persona se pinta «Cargando…» cuando el foco
+              // entra, y el nombre de un diálogo se anuncia justo entonces: se oía
+              // «Cargando…» y no se corregía.
+              id={idTitulo}
               style={{
                 fontSize: 10.5,
                 fontWeight: 700,
@@ -575,7 +586,7 @@ export default function UserDetailDrawer({
             </ActionButton>
           )}
         </footer>
-      </aside>
+      </div>
 
       {/*
         Los modales se apilan por encima del panel: comparten contexto de
@@ -821,10 +832,12 @@ const TONES: Record<ActionTone, ToneStyle> = {
     hoverBackground: 'var(--danger-50)',
   },
   success: {
-    background: 'var(--success-600)',
+    // 700 y no 600: el blanco sobre el 600 se quedaba en 3,76:1.
+    background: 'var(--success-700)',
     color: '#fff',
-    border: '1px solid var(--success-600)',
-    hoverBackground: 'var(--success-700)',
+    border: '1px solid var(--success-700)',
+    // El reposo ya es el 700; al pasar el ratón se oscurece un poco más.
+    hoverBackground: 'color-mix(in srgb, var(--success-700) 85%, black)',
     hoverShadow: '0 0 0 4px rgba(5, 150, 105, 0.18)',
   },
 }

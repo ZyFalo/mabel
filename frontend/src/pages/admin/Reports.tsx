@@ -7,7 +7,12 @@ import Pagination from '../../components/admin/Pagination'
 import MetricCard from '../../components/admin/MetricCard'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
+import BannerDeError from '../../components/admin/BannerDeError'
+import RangoDeFechas from '../../components/admin/RangoDeFechas'
+import Chip from '../../components/admin/Chip'
 import { useToastStore } from '../../stores/toastStore'
+import { useListadoAdmin } from '../../hooks/useListadoAdmin'
+import { fechaYHora } from '../../utils/formatoDeFechas'
 import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS, severityLong } from '../../utils/severity'
 import { REPORT_REASON_LABEL } from '../../constants/reportReasons'
@@ -86,10 +91,26 @@ const DEFAULT_FILTERS: FiltersState = {
 const REASON_LABELS = REPORT_REASON_LABEL
 
 const REASON_CHIP_STYLES: Record<string, React.CSSProperties> = {
-  hallucination: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  harmful: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
-  privacy: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37, 99, 235, 0.25)' },
-  low_empathy: { background: 'var(--mabel-50)', color: 'var(--mabel-700)', borderColor: 'var(--mabel-200)' },
+  hallucination: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
+  },
+  harmful: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
+  privacy: {
+    background: 'var(--info-50)',
+    color: 'var(--info-600)',
+    borderColor: 'rgba(37, 99, 235, 0.25)',
+  },
+  low_empathy: {
+    background: 'var(--mabel-50)',
+    color: 'var(--mabel-700)',
+    borderColor: 'var(--mabel-200)',
+  },
   other: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
 }
 
@@ -100,19 +121,43 @@ const STATUS_LABELS: Record<string, string> = {
   dismissed: 'Descartado',
 }
 
-const STATUS_CHIP_STYLES: Record<string, React.CSSProperties> = {
-  open: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
-  triaged: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  resolved: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
-  dismissed: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
+// Qué reclama cada estado de quien atiende la bandeja: sin atender es rojo,
+// en revisión ámbar, resuelto verde, descartado gris. El vocabulario es de
+// esta pantalla y por eso no vive en `Chip`: allí solo vive qué aspecto
+// tiene cada tono.
+//
+// Los MOTIVOS (`ReasonChip`) NO pasan por `Chip` a propósito: usan cinco
+// colores —incluidos un azul de información y el rojo de marca— que no son
+// los cuatro tonos semánticos. Forzarlos perdería color y significado.
+const TONO_POR_ESTADO: Record<string, 'pendiente' | 'enCurso' | 'resuelto' | 'neutro'> = {
+  open: 'pendiente',
+  triaged: 'enCurso',
+  resolved: 'resuelto',
+  dismissed: 'neutro',
 }
 
 const SEVERITY_BADGE_STYLES: Record<number, React.CSSProperties> = {
-  1: { background: 'var(--success-50)', color: 'var(--success-700)', borderColor: 'var(--success-200)' },
-  2: { background: 'var(--info-50)', color: 'var(--info-600)', borderColor: 'rgba(37, 99, 235, 0.25)' },
+  1: {
+    background: 'var(--success-50)',
+    color: 'var(--success-700)',
+    borderColor: 'var(--success-200)',
+  },
+  2: {
+    background: 'var(--info-50)',
+    color: 'var(--info-600)',
+    borderColor: 'rgba(37, 99, 235, 0.25)',
+  },
   3: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  4: { background: 'rgba(234, 88, 12, 0.10)', color: '#C2410C', borderColor: 'rgba(234, 88, 12, 0.30)' },
-  5: { background: 'var(--danger-50)', color: 'var(--danger-700)', borderColor: 'var(--danger-200)' },
+  4: {
+    background: 'rgba(234, 88, 12, 0.10)',
+    color: '#C2410C',
+    borderColor: 'rgba(234, 88, 12, 0.30)',
+  },
+  5: {
+    background: 'var(--danger-50)',
+    color: 'var(--danger-700)',
+    borderColor: 'var(--danger-200)',
+  },
 }
 
 // Mirror of backend `_ALLOWED_TRANSITIONS` in `reports_service.py`. Keep in
@@ -155,22 +200,8 @@ const NOTE_HELPER: Record<ReportStatus, string> = {
   open: 'La nota explica por qué el reporte vuelve a abrirse.',
 }
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+// Vive en `utils/formatoDeFechas`: había once copias de esto en el panel.
+const formatDateTime = fechaYHora
 
 function isSameDay(iso: string, ref: Date): boolean {
   try {
@@ -215,20 +246,6 @@ function chipBaseStyle(extra: React.CSSProperties): React.CSSProperties {
 function ReasonChip({ reason }: { reason: string }) {
   const label = REASON_LABELS[reason] ?? reason
   const style = REASON_CHIP_STYLES[reason] ?? {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-600)',
-    borderColor: 'var(--ink-200)',
-  }
-  return (
-    <span className="inline-flex items-center" style={chipBaseStyle(style)}>
-      {label}
-    </span>
-  )
-}
-
-function StatusChip({ status }: { status: string }) {
-  const label = STATUS_LABELS[status] ?? status
-  const style = STATUS_CHIP_STYLES[status] ?? {
     background: 'var(--ink-100)',
     color: 'var(--ink-600)',
     borderColor: 'var(--ink-200)',
@@ -367,9 +384,7 @@ function ActionsForm({ current, reportId, onSuccess }: ActionFormProps) {
             placeholder={NOTE_PLACEHOLDERS[selectedTarget]}
             className="border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-y"
           />
-          <p className="text-[11px] text-text-primary/50 italic">
-            {NOTE_HELPER[selectedTarget]}
-          </p>
+          <p className="text-[11px] text-ink-500 italic">{NOTE_HELPER[selectedTarget]}</p>
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
@@ -410,25 +425,23 @@ function ExpandedDetail({
       {/* Metadata strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[12px]">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
-            Reporte
-          </p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Reporte</p>
           <p className="font-mono text-text-primary/80">{row.id.slice(0, 8)}</p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Mensaje reportado
           </p>
           <p className="font-mono text-text-primary/80">{row.message_id.slice(0, 8)}</p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Recibido
           </p>
           <p className="text-text-primary/80 tabular-nums">{formatDateTime(row.created_at)}</p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/50">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Revisado
           </p>
           <p className="text-text-primary/80 tabular-nums">{formatDateTime(row.triaged_at)}</p>
@@ -442,10 +455,8 @@ function ExpandedDetail({
             Lo que escribió el estudiante
           </p>
           <div className="bg-mabel-50 border border-mabel-200 rounded-md px-3 py-2 text-[12px]">
-            <p className="text-text-primary whitespace-pre-wrap">
-              {row.reporter_context}
-            </p>
-            <p className="text-[10px] text-text-primary/50 italic mt-1">
+            <p className="text-text-primary whitespace-pre-wrap">{row.reporter_context}</p>
+            <p className="text-[10px] text-ink-500 italic mt-1">
               Sus propias palabras al marcar el mensaje.
             </p>
           </div>
@@ -470,16 +481,14 @@ function ExpandedDetail({
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <span className="text-[11px] font-semibold text-text-primary/70">
-                    {entry.status
-                      ? STATUS_LABELS[entry.status] ?? entry.status
-                      : 'Nota'}
+                    {entry.status ? (STATUS_LABELS[entry.status] ?? entry.status) : 'Nota'}
                   </span>
-                  <span className="text-text-primary/50 tabular-nums text-[11px]">
+                  <span className="text-ink-500 tabular-nums text-[11px]">
                     {entry.at ? formatDateTime(entry.at) : '—'}
                   </span>
                 </div>
                 <p className="text-text-primary whitespace-pre-wrap">
-                  {entry.notes ?? <span className="italic text-text-primary/50">(sin texto)</span>}
+                  {entry.notes ?? <span className="italic text-ink-500">(sin texto)</span>}
                 </p>
               </li>
             ))}
@@ -491,7 +500,7 @@ function ExpandedDetail({
       <ActionsForm current={row.status} reportId={row.id} onSuccess={onUpdated} />
 
       {/* Privacy disclaimer */}
-      <p className="text-[11px] text-text-primary/50 border-t border-gray-200 pt-2 leading-relaxed">
+      <p className="text-[11px] text-ink-500 border-t border-gray-200 pt-2 leading-relaxed">
         Por privacidad, el contenido del mensaje reportado no se muestra en el panel. Es una
         decisión del diseño de la plataforma, no un fallo ni un permiso que falte.
       </p>
@@ -505,10 +514,6 @@ export default function Reports() {
   const [filters, setFilters] = useState<FiltersState>(DEFAULT_FILTERS)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
-
-  const [data, setData] = useState<ReportsListResponse | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   // Indicadores de la cabecera.
   const [indicators, setIndicators] = useState<{
@@ -535,41 +540,41 @@ export default function Reports() {
     partial: false,
   })
 
-  const buildParams = useCallback(
-    (extra?: Record<string, string | number>) => {
-      const params: Record<string, string | number> = {
-        page,
-        page_size: pageSize,
-        ...(extra ?? {}),
-      }
-      if (filters.reason !== 'todos') params.reason = filters.reason
-      if (filters.severity !== 'todos') params.severity = filters.severity
-      if (filters.status !== 'todos') params.status = filters.status
-      if (filters.from) params.from = filters.from
-      if (filters.to) params.to = filters.to
-      return params
-    },
-    [filters, page, pageSize],
-  )
+  const {
+    reason: filtroMotivo,
+    severity: filtroSeveridad,
+    status: filtroEstado,
+    from: desde,
+    to: hasta,
+  } = filters
 
-  const fetchReports = useCallback(async () => {
-    setLoading(true)
-    setErrorMsg(null)
-    try {
-      const res = await apiClient.get<ReportsListResponse>('/admin/reports', {
-        params: buildParams(),
-      })
-      setData(res.data)
-    } catch (err: unknown) {
-      // Mismo motivo que en `ActionsForm`: un rango de fechas imposible
-      // devuelve una lista de objetos en `detail`, y meterla en el JSX
-      // deja el panel entero en blanco en vez de enseñar el error.
-      setErrorMsg(formatApiError(err, 'No se pudo cargar el listado de reportes.'))
-      setData(null)
-    } finally {
-      setLoading(false)
-    }
-  }, [buildParams])
+  // Dependencias campo a campo y no el objeto `filters` entero: con el objeto,
+  // cualquier cambio le da identidad nueva y vuelve a disparar la consulta.
+  //
+  // El parámetro `extra` que tenía esta función se quitó: nadie lo pasaba
+  // nunca. El único sitio que la llamaba lo hacía con `buildParams()` a
+  // secas, así que era una puerta abierta que no daba a ninguna parte.
+  const construirParametros = useCallback(() => {
+    const params: Record<string, string | number> = { page, page_size: pageSize }
+    if (filtroMotivo !== 'todos') params.reason = filtroMotivo
+    if (filtroSeveridad !== 'todos') params.severity = filtroSeveridad
+    if (filtroEstado !== 'todos') params.status = filtroEstado
+    if (desde) params.from = desde
+    if (hasta) params.to = hasta
+    return params
+  }, [filtroMotivo, filtroSeveridad, filtroEstado, desde, hasta, page, pageSize])
+
+  const {
+    datos: data,
+    cargando: loading,
+    error: errorMsg,
+    recargar: fetchReports,
+    fusionar: fusionarReportes,
+  } = useListadoAdmin<ReportsListResponse>({
+    ruta: '/admin/reports',
+    construirParametros,
+    mensajeDeError: 'No se pudo cargar el listado de reportes.',
+  })
 
   /**
    * Calcula los tres indicadores de la cabecera con dos consultas.
@@ -630,10 +635,18 @@ export default function Reports() {
     }
   }, [])
 
-  useEffect(() => {
-    fetchReports()
-  }, [fetchReports])
-
+  // OJO: aquí NO va un `useEffect(() => fetchReports())`. `useListadoAdmin`
+  // ya dispara esa consulta por dentro, y tenerlo también aquí hacía que cada
+  // montaje y cada cambio de filtro pidieran el listado DOS veces: dos
+  // respuestas compitiendo por el mismo `setDatos`, el «Cargando…»
+  // parpadeando dos veces y el doble de trabajo en la base.
+  //
+  // Se quedó al migrar esta página; las otras tres ni siquiera importan ya
+  // `useEffect`. Lo encontró el review del 2026-09-21 —y eslint lo señalaba
+  // desde antes, con `react-hooks/set-state-in-effect`—.
+  //
+  // Los indicadores de la cabecera sí necesitan el suyo: son dos consultas
+  // aparte que no pasan por el hook.
   useEffect(() => {
     fetchIndicators()
   }, [fetchIndicators])
@@ -649,18 +662,21 @@ export default function Reports() {
   }
 
   function handleRowUpdated(updated: ReportAdminItem | null) {
-    // Refresh both list and indicators after a successful PATCH
-    fetchReports()
+    // Las dos cosas, y en este orden. La recarga trae los totales y el resto
+    // de la página; la fusión pinta AHORA la fila que el servidor acaba de
+    // confirmar, que es justo donde está mirando quien pulsó.
+    //
+    // `silencioso` es lo que hace que la fusión se vea: sin él, la recarga
+    // enciende el indicador de carga en el mismo lote de React y la tabla
+    // sustituye todas las filas por «Cargando…», incluida la que se acaba de
+    // fusionar y el panel desplegado con su formulario.
+    fetchReports({ silencioso: true })
     fetchIndicators()
     if (updated) {
-      // Optimistic in-place merge if the row is in the current page
-      setData((prev) => {
-        if (!prev) return prev
-        return {
-          ...prev,
-          items: prev.items.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)),
-        }
-      })
+      fusionarReportes((anterior) => ({
+        ...anterior,
+        items: anterior.items.map((r) => (r.id === updated.id ? { ...r, ...updated } : r)),
+      }))
     }
   }
 
@@ -699,7 +715,11 @@ export default function Reports() {
         header: 'Estado',
         sortable: true,
         sortValue: (row) => row.status,
-        accessor: (row) => <StatusChip status={row.status} />,
+        accessor: (row) => (
+          <Chip tono={TONO_POR_ESTADO[row.status] ?? 'neutro'}>
+            {STATUS_LABELS[row.status] ?? row.status}
+          </Chip>
+        ),
         className: 'w-[130px]',
       },
       {
@@ -816,11 +836,7 @@ export default function Reports() {
           label="Sin atender"
           value={indicators.pending == null ? '—' : indicators.pending.toLocaleString('es-CO')}
           threshold={
-            indicators.pending == null
-              ? undefined
-              : indicators.pending > 0
-                ? 'red'
-                : 'green'
+            indicators.pending == null ? undefined : indicators.pending > 0 ? 'red' : 'green'
           }
           hint={
             indicators.failed
@@ -944,74 +960,20 @@ export default function Reports() {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <label
-            htmlFor="filter-from"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Desde
-          </label>
-          <input
-            id="filter-from"
-            type="date"
-            value={filters.from}
-            onChange={(e) => updateFilter('from', e.target.value)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1 min-w-[150px]">
-          <label
-            htmlFor="filter-to"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Hasta
-          </label>
-          <input
-            id="filter-to"
-            type="date"
-            value={filters.to}
-            onChange={(e) => updateFilter('to', e.target.value)}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
+        <RangoDeFechas
+          desde={filters.from}
+          hasta={filters.to}
+          onCambiar={(extremo, valor) => updateFilter(extremo === 'desde' ? 'from' : 'to', valor)}
+        />
       </FilterBar>
 
       {/* Error */}
       {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            marginBottom: 16,
-            border: '1px solid var(--danger-200)',
-            background: 'var(--danger-50)',
-            borderRadius: 'var(--r-lg)',
-            padding: '12px 16px',
-            fontSize: 13,
-            color: 'var(--danger-700)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={fetchReports}
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--danger-700)',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              textDecoration: 'underline',
-            }}
-          >
-            Reintentar
-          </button>
-        </div>
+        <BannerDeError
+          mensaje={errorMsg}
+          onReintentar={fetchReports}
+          queSeReintenta="el listado de reportes"
+        />
       )}
 
       {/* Table */}
@@ -1019,10 +981,13 @@ export default function Reports() {
         columns={columns}
         rows={data?.items ?? []}
         loading={loading}
+        // Tras un fallo la tabla calla: el banner de arriba ya lo explica.
+        // Sin esto se leía «Todavía no hay reportes» debajo del aviso rojo,
+        // y quien revisa la bandeja concluye que no tiene trabajo pendiente.
+        error={!!errorMsg}
+        titulo="Reportes de estudiantes sobre respuestas de Mabel"
         rowKey={(row) => row.id}
-        renderExpanded={(row) => (
-          <ExpandedDetail row={row} onUpdated={handleRowUpdated} />
-        )}
+        renderExpanded={(row) => <ExpandedDetail row={row} onUpdated={handleRowUpdated} />}
         emptyMessage={
           activeFilterCount > 0
             ? 'Ningún reporte coincide con los filtros. Prueba a quitar alguno.'

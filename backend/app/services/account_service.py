@@ -3,10 +3,9 @@ import io
 import uuid
 
 import bcrypt
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.audit_log import AuditLog
 from app.models.consent import Consent
 from app.models.consent_version import ConsentVersion
 from app.models.message import Message
@@ -15,22 +14,7 @@ from app.models.preference import Preference
 from app.models.session import Session
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
-from app.services.audit_service import audit_log_action
-
-# Claves de `audit_logs.detail` que dicen QUIÉN, y que por tanto se borran
-# cuando la persona elimina su cuenta. De dónde sale cada una, leyendo los
-# sitios que llaman a `audit_log_action`:
-#
-#   - `email`     → `user_register`, `user_delete`, `user_login_failed`,
-#                   `password_reset_requested`.
-#   - `from`/`to` → `profile_updated`: el nombre visible anterior y el nuevo.
-#                   Se conserva `field`, que dice qué se rectificó sin decir
-#                   a qué.
-#
-# Quien añada un `details` con un dato personal nuevo tiene que añadir su
-# clave aquí. Si no lo hace, ese dato sobrevivirá al borrado de la cuenta —
-# que es exactamente el defecto que esta lista vino a cerrar.
-_CLAVES_IDENTIFICADORAS = ("email", "from", "to")
+from app.services.audit_service import anonimizar_bitacora, audit_log_action
 
 
 class AccountService:
@@ -87,43 +71,13 @@ class AccountService:
             ip=None,
         )
 
-        await self._anonimizar_bitacora(user_id, user.email)
+        # Qué quita y cómo encuentra las filas: `audit_service.anonimizar_bitacora`,
+        # que desde el 2026-09-22 comparte con el borrado desde el panel.
+        await anonimizar_bitacora(self.db, user_id=user_id, email=user.email)
 
         deleted = await self.user_repo.delete(user_id)
         if not deleted:
             raise ValueError("USER_NOT_FOUND")
-
-    async def _anonimizar_bitacora(self, user_id: uuid.UUID, email: str) -> None:
-        """Quita de `audit_logs` los datos personales de quien se va.
-
-        Dos criterios de búsqueda, y los dos hacen falta. `actor_id`
-        encuentra lo que la persona hizo estando autenticada. El correo
-        dentro de `detail` encuentra las filas que nunca tuvieron actor:
-        `user_login_failed` se escribe con `actor_id=None` a propósito —en
-        un intento fallido no hay identidad de confianza— y lleva el correo
-        tecleado. Sin el segundo criterio, el correo de quien borró su
-        cuenta seguiría en la bitácora una vez por cada vez que se equivocó
-        de contraseña.
-
-        Va antes del DELETE por obligación, no por gusto: después,
-        `actor_id` ya es NULL y no habría forma de encontrar esas filas.
-        """
-        resultado = await self.db.execute(
-            select(AuditLog).where(
-                or_(
-                    AuditLog.actor_id == user_id,
-                    AuditLog.detail["email"].astext == email,
-                )
-            )
-        )
-        for fila in resultado.scalars().all():
-            if fila.detail:
-                limpio = {k: v for k, v in fila.detail.items() if k not in _CLAVES_IDENTIFICADORAS}
-                # Se reasigna en vez de mutar en el sitio: SQLAlchemy no
-                # detecta los cambios hechos dentro de un JSONB.
-                fila.detail = limpio or None
-            fila.ip_address = None
-        await self.db.flush()
 
     async def update_profile(
         self,

@@ -55,7 +55,7 @@ export default function BarChartWrapper({
     return (
       <div
         style={{ height }}
-        className="flex items-center justify-center text-sm text-text-primary/40 italic"
+        className="flex items-center justify-center text-sm text-ink-500 italic"
       >
         Sin datos suficientes
       </div>
@@ -103,18 +103,12 @@ export default function BarChartWrapper({
           labelStyle={TOOLTIP_LABEL_STYLE}
           itemStyle={TOOLTIP_ITEM_STYLE}
           labelFormatter={
-            formatXAsDate
-              ? (label: unknown) => formatDateTick(label as string | number)
-              : undefined
+            formatXAsDate ? (label: unknown) => formatDateTick(label as string | number) : undefined
           }
           cursor={{ fill: 'rgba(15, 48, 58, 0.05)' }}
         />
         {bars.length > 1 && (
-          <Legend
-            wrapperStyle={{ fontSize: 11, paddingTop: 8 }}
-            iconType="circle"
-            iconSize={8}
-          />
+          <Legend wrapperStyle={{ fontSize: 11, paddingTop: 8 }} iconType="circle" iconSize={8} />
         )}
         {bars.map((bar, idx) => (
           <Bar

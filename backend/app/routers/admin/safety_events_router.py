@@ -25,6 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.anonimizacion import exigir_clave
 from app.core.database import get_db
 from app.middleware.auth import require_admin, require_admin_or_reviewer
 from app.models.user import User
@@ -130,6 +131,10 @@ async def export_safety_events_csv(
     identidad se consulta en la ficha del evento, que sí deja rastro.
     """
     service = AdminSafetyEventsService(db)
+
+    # Antes de abrir el flujo: sin clave, un 500 limpio en vez de un CSV que
+    # se corta a media descarga bajo un HTTP 200. Ver `exigir_clave`.
+    exigir_clave()
 
     async def row_generator():
         async for row in service.export_csv_rows(

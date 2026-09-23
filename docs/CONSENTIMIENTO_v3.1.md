@@ -301,7 +301,7 @@ Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que
 | 6 | Ningún panel muestra el contenido | `tests/test_admin_no_message_content.py` lo impide en los esquemas |
 | 7 | «Solo uso» no limita el acceso | `consent_eligibility.py`: el scope decide el estudio, no el acceso |
 | 10 | La exportación entrega perfil, consentimiento, preferencias y conteos | `account_service.export_data` |
-| 10 | Al eliminar, se conserva qué pasó y cuándo, no quién | `account_service._anonimizar_bitacora` (2026-09-17) |
+| 10 | Al eliminar, se conserva qué pasó y cuándo, no quién | `audit_service.anonimizar_bitacora` (2026-09-17; desde el 2026-09-22 también cuando borra un administrador) |
 | 11 | Las conversaciones desaparecen al borrar la cuenta | `DELETE /users/me`, CASCADE sobre sesiones y mensajes |
 
 ## Antes de publicar

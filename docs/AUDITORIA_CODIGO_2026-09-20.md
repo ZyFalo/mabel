@@ -44,6 +44,22 @@ La disciplina de dependencias de este repositorio es **real y poco común**: cer
 Estos cuatro no son deuda técnica. Son datos de salud mental de treinta personas identificables.
 
 ### R-1 · La bitácora devuelve al administrador la identidad que D-29 le niega
+**✅ RESUELTO el 2026-09-22** en código; falta que el PO ejecute en producción `backend/scripts/enmascarar_correos_de_la_bitacora.sql` **después** del despliegue. Cada fila pasa por `fila_para_el_administrador` antes de salir: sin `student_ids` ni `event_ids` (`student_count` en su lugar), y todo correo enmascarado. Nada nuevo se escribe con el correo en claro. Al arreglarlo aparecieron cuatro cosas que esta auditoría no vio:
+- **El destino de las fichas que abre el revisor** también lo delataba: `view_user` con `target_id` = el estudiante de la cola de crisis. Ahora llega `target_id: null` con `target_hidden: true`, y el panel pinta `user:oculto`.
+- **Un tercer escritor de correos**: la exportación de la bitácora guardaba lo tecleado en «Actor». Ahora guarda las cuentas a las que resolvió.
+- **Enmascarar al escribir rompía el borrado de cuenta.** La limpieza encontraba los logins fallidos por el correo en claro; enmascarado, ya no. El login fallido guarda ahora la cuenta intentada como destino, la limpieza gana un tercer criterio acotado a esa acción —si no, borraría la IP de los administradores— y el script da ese destino a los 29 logins fallidos antiguos que corresponden a una cuenta.
+- **Las dos correcciones de dominio del 2026-09-19** se insertaron a mano con los correos en claro también en `anterior` y `nuevo`. Y 3 de los 41 logins fallidos guardan en `email` algo sin forma de correo, así que el filtro enmascara por clave además de por patrón.
+
+**La revisión de R-1 (el mismo día) encontró más**, y se arregló antes del commit: el CSV de la bitácora seguía dando el destino de las fichas del revisor y, con el `id` en claro, la tabla seudónimo ↔ UUID que invertía el CSV de eventos de seguridad; el de reportes hacía lo mismo con `reporter_id` —el residuo de T-4—. Ahora cada exportación que el administrador ve en claro firma en su propio espacio de seudónimos. Además, los borrados desde el panel limpian la bitácora como el de la persona (decisión del PO: hasta entonces no limpiaban nada), lo que hace el revisor sobre su propia cuenta ya no se oculta, y `target_hidden` es un campo, no una clave de `details`.
+
+**Una segunda revisión** encontró tres rutas más hacia la misma identidad, abiertas en producción desde antes de R-1, y el PO decidió cerrarlas:
+- **La cola de crisis y la bitácora, sin exportar nada.** La cola enseña al administrador los ocho primeros caracteres de la sesión de cada evento, y la bitácora ataba cada sesión valorada, oculta o borrada a su estudiante. Medido en producción: **13 de los 91 eventos con estudiante, de 4 estudiantes**, se reidentificaban así. Ahora la bitácora oculta esas sesiones.
+- **Las pestañas Estudio y Uso de Métricas.** Estudio casa exacta con el CSV que el propio administrador importa (correo, instrumento, fase, puntuación, fecha); Uso, con el `last_session_at` del listado de usuarios, que alcanza a todo participante con sesiones —en producción, **hasta 90 eventos de 8 estudiantes**—. Compartían espacio con los eventos. Ahora los eventos firman en `EVENTOS`, y la tesis pierde cruzar los eventos de un participante con sus puntuaciones.
+
+Y de paso: el login y la recuperación buscan el correo normalizado —«Ana.Perez@…» no encontraba la cuenta—, las correcciones de dominio pierden sus correos al borrar la cuenta, y el filtro al leer enmascara también los trozos de correo del filtro «Actor» antiguo.
+
+Pruebas: `test_bitacora_para_el_administrador.py` (19), `test_bitacora_sin_correos_al_escribir.py` (12), `test_espacios_de_seudonimos.py` (6), cuatro pruebas de espacios en `test_seudonimos_de_exportacion.py`, ocho casos nuevos en `test_bitacora_tras_eliminar_cuenta.py` —cuyo doble ahora **evalúa** el WHERE real en vez de adivinarlo por sus parámetros, que dejaba pasar un criterio aflojado— y `bitacora-sin-identidades.test.tsx`. 31 mutaciones de backend y 1 de frontend, todas mueren con su mensaje. Contra el backend local, con el ataque de verdad —tablas construidas cruzando los CSV con los listados—: 0 de 102 eventos reidentificados, 0 correos en claro y las 579 filas de sesiones de estudiantes ocultas en el listado y en el CSV. El script se ensayó en local con ROLLBACK: 15 formas antiguas de fila comparadas con `mask_email`, idempotente, y aborta si queda un correo en una clave desconocida.
+
 **CRÍTICA · Coste M · `audit_logs_router.py:175`, `safety_events_service.py:210-234`, `auth_router.py:84,151`**
 
 Cuando el revisor clínico abre la cola de crisis, el sistema registra la acción con este contenido:
@@ -79,7 +95,7 @@ La única versión de consentimiento del repositorio enumera correo, nombre, pre
 ### R-4 · Cero límite de intentos en login, recuperación y envío de mensajes
 **ALTA · Coste M · `auth_router.py:60,123`, `session_router.py:190`**
 
-No hay ninguna librería de limitación en `requirements.txt` ni nada equivalente en el código. Los correos institucionales son predecibles por construcción (`nombre.apellido@academia.umb.edu.co`), así que la lista de objetivos no hay que adivinarla. Dos agravantes: cada intento fallido escribe una fila con el correo en claro (R-1), de modo que la ausencia de límite alimenta la tabla que filtra correos; y `POST /sessions/{id}/messages` sin tope permite que una sola cuenta consuma el presupuesto del LLM y deje sin servicio a los demás.
+No hay ninguna librería de limitación en `requirements.txt` ni nada equivalente en el código. Los correos institucionales son predecibles por construcción (`nombre.apellido@academia.umb.edu.co`), así que la lista de objetivos no hay que adivinarla. Dos agravantes: cada intento fallido escribía una fila con el correo en claro (R-1, resuelto el 2026-09-22: ya se escribe enmascarado), de modo que la ausencia de límite alimentaba la tabla que filtraba correos; y `POST /sessions/{id}/messages` sin tope permite que una sola cuenta consuma el presupuesto del LLM y deje sin servicio a los demás.
 
 **Qué hacer**: limitador por IP y por cuenta en `/auth/login`, `/auth/forgot-password` y `/auth/reset-password` (5 intentos / 15 min con retroceso), y un tope por usuario y minuto en el envío. Para 30 usuarios basta un contador en memoria por proceso; no hace falta Redis.
 
@@ -121,6 +137,8 @@ Ningún test importa este archivo. Dentro viven `_paired_stats` (d de Cohen y es
 **Qué hacer**: es el código más fácil de probar del repositorio —entrada numérica, salida numérica, cero dependencias—. Pasar conjuntos con resultado publicado y comparar. Añadir el caso de zona horaria: el CI corre en UTC y Bogotá es UTC−5.
 
 ### T-4 · El CSV «anonimizado» de la tesis es seudonimizado
+**✅ RESUELTO el 2026-09-21** (`4e84b8e`): HMAC-SHA256 con clave del despliegue en `app/core/anonimizacion.py`. **El residuo, el 2026-09-22 (R-1)**: la clave no bastaba. El administrador podía construir tablas seudónimo ↔ identidad con lo que ya tiene —la bitácora y los reportes cruzando por `id` con sus listados, la pestaña Estudio con el CSV que él mismo importa, la de Uso con el `last_session_at` del listado de usuarios— y, con un único espacio de seudónimos, cualquiera de ellas reidentificaba los eventos de seguridad. Ahora los eventos firman en `EVENTOS`, que ninguna exportación invertible comparte, y bitácora y reportes tienen además su propio espacio. Queda lo que ninguna clave cierra: correlacionar por marcas de tiempo aproximadas.
+
 **ALTA · Coste S/M · `safety_events_service.py:47-48`**
 
 ```python
@@ -429,7 +447,7 @@ Tres documentos afirman cosas que dejaron de ser ciertas. No es cosmético: esto
 | `docs/BACKEND_SERVICES.md:12` | «Patrón **estricto** de capas» | 85 `select(` en servicios. Hay que corregir la regla, no el código. |
 | `CLAUDE.md`, sección Roles | «every read is audited as `view_student_identity`» | La ficha del estudiante se audita como `view_user` para los dos roles por igual (`users_service.py:357`). |
 | `CLAUDE.md:76` | `constants/roles.ts` es «single source of the role vocabulary (`STAFF_ROLES`…)» | `STAFF_ROLES` no la lee nadie: `isStaffRole()` tiene el literal duplicado dentro. Arreglo de una línea que además cumple lo que el comentario promete. |
-| `docs/DATA_RETENTION_POLICY.md:110` | El borrado por administrador «no implementada hoy» | `DELETE /admin/users/{user_id}` existe y funciona. |
+| `docs/DATA_RETENTION_POLICY.md:110` | El borrado por administrador «no implementada hoy» | `DELETE /admin/users/{user_id}` existe y funciona. **Corregido el 2026-09-22** (§6.4), junto con la limpieza de la bitácora que ese borrado no hacía. |
 | `docs/TESTING_STRATEGY.md` | Secciones 1-6 con «❌» en tabla | Se le antepuso un aviso en vez de reescribirlas. |
 
 **Propuesta transversal**: cada arreglo de esta auditoría que toque una de estas afirmaciones debe corregirla en el mismo commit. La convención del proyecto ya lo exige; lo que falta es que el verificador deje de ser `continue-on-error` una vez se depuren sus falsos positivos conocidos.

@@ -1,0 +1,107 @@
+import { describe, it, expect } from 'vitest'
+import {
+  fechaYHora,
+  fechaYHoraConSegundos,
+  fechaCorta,
+  soloFecha,
+  SIN_FECHA,
+} from '../formatoDeFechas'
+
+/**
+ * El formateador de fechas del panel.
+ *
+ * Qué protege. Esto sustituye a once copias que ya habían divergido: el
+ * Resumen se había dejado el año y la Bitácora se había añadido los
+ * segundos, sin que nada dijera si eran decisiones o descuidos. Ahora son
+ * decisiones, y estas pruebas son lo que impide que alguien las «unifique»
+ * por parecerle inconsistentes.
+ *
+ * Nada de comparar cadenas exactas. `toLocaleString` depende de los datos
+ * ICU de quien ejecute las pruebas, y entre versiones de Node cambian el
+ * separador, el espacio antes de «a. m.» y hasta el orden. Una prueba que
+ * fije la cadena entera es una prueba que se rompe sola en la máquina de al
+ * lado. Se comprueban PROPIEDADES: que el año esté o no esté, que haya
+ * segundos o no los haya.
+ */
+
+// Un instante con todos los campos distintos entre sí, para que ninguna
+// coincidencia sea casual: día 07, mes 03, hora 14, minuto 05, segundo 09.
+const INSTANTE = '2026-03-07T19:05:09.000Z'
+
+describe('formato de fechas del panel', () => {
+  describe('cuando no hay fecha', () => {
+    const vacios = [null, undefined, '', 'no soy una fecha', '2026-13-45']
+
+    it.each(vacios)('%j se pinta como el guion', (valor) => {
+      expect(fechaYHora(valor as string | null | undefined)).toBe(SIN_FECHA)
+      expect(fechaYHoraConSegundos(valor as string | null | undefined)).toBe(SIN_FECHA)
+      expect(fechaCorta(valor as string | null | undefined)).toBe(SIN_FECHA)
+      expect(soloFecha(valor as string | null | undefined)).toBe(SIN_FECHA)
+    })
+  })
+
+  describe('fechaYHora — el formato por defecto', () => {
+    it('lleva el año', () => {
+      expect(fechaYHora(INSTANTE)).toContain('2026')
+    })
+
+    it('lleva hora, y por tanto los dos puntos', () => {
+      expect(fechaYHora(INSTANTE)).toMatch(/\d{1,2}:\d{2}/)
+    })
+
+    it('NO lleva segundos: dos grupos de dos puntos serían tres números', () => {
+      expect(fechaYHora(INSTANTE)).not.toMatch(/\d{1,2}:\d{2}:\d{2}/)
+    })
+  })
+
+  describe('fechaYHoraConSegundos — solo la bitácora', () => {
+    it('lleva segundos, que es toda su razón de existir', () => {
+      // En la bitácora hay seis inicios de sesión en el mismo minuto: sin
+      // esto no se pueden ordenar de un vistazo.
+      expect(fechaYHoraConSegundos(INSTANTE)).toMatch(/\d{1,2}:\d{2}:\d{2}/)
+    })
+
+    it('sigue llevando el año', () => {
+      expect(fechaYHoraConSegundos(INSTANTE)).toContain('2026')
+    })
+  })
+
+  describe('fechaCorta — tarjetas que ya dicen «últimos 30 días»', () => {
+    it('NO lleva el año, a propósito', () => {
+      // Si alguien «arregla» esta omisión creyéndola un descuido, esto cae.
+      expect(fechaCorta(INSTANTE)).not.toContain('2026')
+    })
+
+    it('sí lleva hora', () => {
+      expect(fechaCorta(INSTANTE)).toMatch(/\d{1,2}:\d{2}/)
+    })
+  })
+
+  describe('soloFecha — registro, consentimiento, alta', () => {
+    it('lleva el año', () => {
+      expect(soloFecha(INSTANTE)).toContain('2026')
+    })
+
+    it('NO lleva hora', () => {
+      expect(soloFecha(INSTANTE)).not.toMatch(/\d{1,2}:\d{2}/)
+    })
+  })
+
+  it('las cuatro hablan en español de Colombia, no en inglés', () => {
+    // El panel entero está en español y las fechas no pueden ser la
+    // excepción. Un `toLocaleString()` sin locale —el fallo fácil al
+    // refactorizar— daría formato del sistema, que en estas máquinas es
+    // estadounidense: mes primero y «AM».
+    const todas = [
+      fechaYHora(INSTANTE),
+      fechaYHoraConSegundos(INSTANTE),
+      fechaCorta(INSTANTE),
+      soloFecha(INSTANTE),
+    ]
+    for (const texto of todas) {
+      expect(texto, `«${texto}» trae AM/PM en inglés`).not.toMatch(/\b[AP]M\b/)
+    }
+    // En es-CO el día va delante del mes: 07/03, nunca 03/07.
+    expect(soloFecha(INSTANTE)).toMatch(/^07\D03\D2026$/)
+  })
+})

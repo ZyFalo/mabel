@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.enmascarado import mask_email
 from app.middleware.auth import get_current_user
 from app.models.user import User
 from app.repositories.password_reset_repository import PasswordResetRepository
@@ -19,7 +20,7 @@ from app.schemas.auth import (
 )
 from app.services.account_service import AccountService
 from app.services.audit_service import audit_log_action
-from app.services.auth_service import AuthService
+from app.services.auth_service import AuthService, CredencialesInvalidas
 from app.services.email_service import EmailService
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -67,25 +68,38 @@ async def login(
     ip = request.client.host if request.client else None
     try:
         response = await service.login(body.email, body.password, body.remember_me)
+    except CredencialesInvalidas as e:
+        # Evolucion 007: audit failed credential attempts so the admin
+        # panel surfaces brute-force patterns. actor_id is None (no
+        # trusted identity); actor_role='system' indicates the event was
+        # not driven by an authenticated user. NEVER include password
+        # or hash in details (D-03).
+        #
+        # R-1 (2026-09-22): el correo, ya enmascarado; en claro llegaba
+        # íntegro al administrador por la bitácora. Y la cuenta a la que se
+        # intentó entrar, si existe, como destino: al borrar esa cuenta,
+        # `anonimizar_bitacora` encuentra esta fila por ahí, porque ya no
+        # puede buscarla por el correo en claro. La cuenta la dice el
+        # propio servicio (`CredencialesInvalidas`), que ya la tenía.
+        #
+        # Un intento hecho ANTES de registrarse no tiene cuenta que anotar,
+        # y si esa cuenta se borra después, la IP de ese intento se queda.
+        # Es el precio de no guardar el correo en claro; está documentado
+        # en `docs/DATA_RETENTION_POLICY.md` §3.1.
+        await audit_log_action(
+            db,
+            actor_id=None,
+            actor_role="system",
+            action="user_login_failed",
+            target_type="user",
+            target_id=e.cuenta_id,
+            details={"email_masked": mask_email(body.email)},
+            ip=ip,
+        )
+        await db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales invalidas")
     except ValueError as e:
         msg = str(e)
-        if msg == "INVALID_CREDENTIALS":
-            # Evolucion 007: audit failed credential attempts so the admin
-            # panel surfaces brute-force patterns. actor_id is None (no
-            # trusted identity); actor_role='system' indicates the event was
-            # not driven by an authenticated user. NEVER include password
-            # or hash in details (D-03).
-            await audit_log_action(
-                db,
-                actor_id=None,
-                actor_role="system",
-                action="user_login_failed",
-                target_type="user",
-                details={"email": body.email},
-                ip=ip,
-            )
-            await db.commit()
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales invalidas")
         if msg.startswith("DISABLED:"):
             reason = msg.split(":", 1)[1]
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=f"Cuenta deshabilitada: {reason}")
@@ -148,7 +162,8 @@ async def forgot_password(
             action="password_reset_requested",
             target_type="user",
             target_id=real_user_id,
-            details={"email": request.email},
+            # Enmascarado (R-1, 2026-09-22): el actor ya identifica la cuenta.
+            details={"email_masked": mask_email(request.email)},
             ip=ip,
         )
         await db.commit()

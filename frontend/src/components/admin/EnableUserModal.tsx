@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { formatApiError } from '../../utils/apiError'
 
 interface EnableUserModalProps {
@@ -34,6 +35,7 @@ export default function EnableUserModal({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const addToast = useToastStore((s) => s.addToast)
+  const panelRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (open) {
@@ -41,6 +43,15 @@ export default function EnableUserModal({
       setSubmitting(false)
     }
   }, [open, userId])
+
+  // Foco dentro, Escape y devolución al cerrar, antes del return condicional.
+  // La guarda de `submitting` va en línea y no llamando a `handleClose`, que
+  // se declara más abajo: `react-hooks` rechaza el acceso anticipado aunque la
+  // declaración esté izada.
+  useDialogoModal(open, panelRef, () => {
+    if (submitting) return
+    onClose()
+  })
 
   if (!open) return null
 
@@ -94,6 +105,8 @@ export default function EnableUserModal({
 
       {/* Modal card */}
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="enable-user-title"
@@ -145,7 +158,6 @@ export default function EnableUserModal({
                   textTransform: 'uppercase',
                   letterSpacing: '0.16em',
                   margin: 0,
-                  opacity: 0.85,
                 }}
               >
                 Acción administrativa
@@ -322,24 +334,29 @@ export default function EnableUserModal({
               fontSize: 13,
               fontWeight: 600,
               color: 'var(--white)',
-              background: 'var(--success-600)',
+              // 700 y no 600: el blanco sobre el 600 se quedaba en 3,76:1.
+              // El paso del ratón se distingue por el anillo, no por el fondo.
+              background: 'var(--success-700)',
               borderRadius: 9999,
-              border: '1px solid var(--success-600)',
+              border: '1px solid var(--success-700)',
               cursor: submitting ? 'not-allowed' : 'pointer',
               opacity: submitting ? 0.5 : 1,
               transition:
                 'background var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out)',
             }}
             onMouseEnter={(e) => {
-              if (submitting) return
-              ;(e.currentTarget as HTMLElement).style.background = 'var(--success-700)'
-              ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--success-700)'
+              if (submitting)
+                return // El reposo ya es el 700; al pasar el ratón se oscurece un poco más.
+              ;(e.currentTarget as HTMLElement).style.background =
+                'color-mix(in srgb, var(--success-700) 85%, black)'
+              ;(e.currentTarget as HTMLElement).style.borderColor =
+                'color-mix(in srgb, var(--success-700) 85%, black)'
               ;(e.currentTarget as HTMLElement).style.boxShadow =
                 '0 0 0 4px rgba(5, 150, 105, 0.18)'
             }}
             onMouseLeave={(e) => {
-              ;(e.currentTarget as HTMLElement).style.background = 'var(--success-600)'
-              ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--success-600)'
+              ;(e.currentTarget as HTMLElement).style.background = 'var(--success-700)'
+              ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--success-700)'
               ;(e.currentTarget as HTMLElement).style.boxShadow = 'none'
             }}
           >

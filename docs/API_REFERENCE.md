@@ -20,7 +20,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Errores estándar**: `{"detail": "string"}` con el status code apropiado.
 - **JWT**: emitido por `AuthService.login` y `register`. Firmado con HS256 y `JWT_SECRET`. `sub = user.id` (UUID string).
 - **CORS**: orígenes permitidos vía `settings.cors_origins_list` (env `CORS_ORIGINS`, default `http://localhost:5173`).
-- **Privacidad (D-03)**: ningún endpoint admin retorna `messages.content`. Emails se enmascaran a `{first_char}***@{domain}` (D-04). Las exportaciones CSV anonimizan IDs vía `sha256(value)[:16]` (D-08).
+- **Privacidad (D-03)**: ningún endpoint admin retorna `messages.content`. Emails se enmascaran a `{first_char}***@{domain}` (D-04). Las exportaciones CSV anonimizan IDs vía `seudonimo()` — HMAC-SHA256 con clave del despliegue, 16 hex (D-08). Antes `sha256(value)[:16]` sin clave, que resultaba precalculable por quien tuviera la lista de identificadores. Desde el 2026-09-22 (R-1), en **espacios separados** (`seudonimo(v, ambito=...)`), porque el administrador podía construir tablas seudónimo ↔ identidad con lo que ya tiene —la bitácora y los reportes cruzando por `id` con sus listados, la pestaña Estudio con el CSV que él mismo importa, la de Uso con el `last_session_at` del listado de usuarios— y, con un espacio único, cualquiera de ellas reidentificaba los eventos de seguridad. Ahora la bitácora y los reportes tienen cada uno el suyo, las pestañas de métricas se cruzan entre sí en `INVESTIGACION`, y los eventos —en la cola de crisis y en Métricas → Seguridad— firman en `EVENTOS`, que ninguna otra exportación comparte. Lo que se pierde, por decisión del PO, es cruzar los eventos de un participante con sus puntuaciones o sus sesiones.
 - **Excepción única al enmascarado (D-29, 2026-09-14)**: el rol `clinical_reviewer` recibe el correo **sin enmascarar** en dos sitios y solo en dos — `UserAdminDetail.email` y el bloque `SafetyEventAdminItem.student`. Para cualquier otro rol ambos llegan en `null` **por diseño**, no por un fallo de carga; `email_masked` se conserva intacto para todos. Cada entrega de identidad se audita como `view_student_identity`.
 - **Auditoría (D-12)**: cada mutación admin / acción sensible escribe una fila en `audit_logs` dentro de la MISMA transacción del cambio. **Patrón mixto** según el endpoint: (a) en endpoints de `admin/users_service.py`, `admin/reports_service.py`, `admin/safety_events_service.py` — el SERVICIO emite `audit_log_action` y el router solo hace `db.commit()` al final. (b) en `admin/config_router.py` (`change_config`, `gemini_test`, `delete_consent_version_draft`) y en `data_control_router.py` (toggles + delete sessions) — el ROUTER emite tanto el audit como el commit. En ambos casos el resultado es atómico: el audit y la mutación se rollback juntas si algo falla. Para añadir una nueva acción auditada, seguir el patrón del archivo más cercano (no asumir uno único).
 
@@ -80,7 +80,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"id": "uuid", "email": "string", "display_name": "string", "role": "student", "created_at": "iso8601"}
   ```
 - **Errores**: 409 `"Este email ya esta registrado"` (DUPLICATE_EMAIL); 422 validación.
-- **Audit log**: `action="user_register"` (lo emite `AuthService.register` en la misma transacción — D-12 atómico).
+- **Audit log**: `action="user_register"`, `details={email_masked}` (lo emite `AuthService.register` en la misma transacción — D-12 atómico). Hasta el 2026-09-22 llevaba el correo en claro (R-1).
 - **Implementación**: `auth_router.py:31` → `AuthService.register()`
 - **Notas**: solo emails `@academia.umb.edu.co` (configurable vía `INSTITUTIONAL_EMAIL_DOMAINS`). El admin no se registra por aquí (seed vía `scripts/seed_admin.py`).
 
@@ -98,15 +98,15 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Audit log**:
   - Éxito (admin): `action="login"`, `actor_role="admin"`, `details={role, remember_me}`.
   - Éxito (student): `action="user_login"`, `actor_role="student"`.
-  - Falla credenciales: `action="user_login_failed"`, `actor_role="system"`, `actor_id=None`, `details={email}`.
+  - Falla credenciales: `action="user_login_failed"`, `actor_role="system"`, `actor_id=None`, `target_id` = la cuenta a la que se intentó entrar si existe (si no, `None`), `details={email_masked}`. Hasta el 2026-09-22, `details={email}` en claro y sin `target_id` (R-1): el destino es lo que permite limpiar la fila si esa cuenta se borra. El correo se normaliza (minúsculas, sin espacios, sin exigir dominio) antes de buscarlo, desde el mismo día.
 - **Implementación**: `auth_router.py:55`
 - **Notas**: nunca persistir password/hash en details (D-03). Brute-force se observa en `/admin/logs` filtrando por action.
 
 #### POST /auth/forgot-password
 - **Auth**: pública
-- **Request body** (`ForgotPasswordRequest`): `{"email": "string"}`
+- **Request body** (`ForgotPasswordRequest`): `{"email": "string"}` — normalizado (minúsculas, sin espacios) antes de buscarlo, desde el 2026-09-22
 - **Response 200** (`ForgotPasswordResponse`): `{"message": "string"}`
-- **Audit log** (solo si email existe): `action="password_reset_requested"`, `actor_role="student"`, `details={email}`.
+- **Audit log** (solo si email existe): `action="password_reset_requested"`, `actor_role="student"`, `details={email_masked}` (en claro hasta el 2026-09-22, R-1).
 - **Implementación**: `auth_router.py:121`
 - **Notas**: anti-enumeration (D-03) — la respuesta es idéntica exista o no el correo, y **tampoco se envía correo** cuando la cuenta no existe, está eliminada o está deshabilitada: el envío sería el oráculo que la respuesta uniforme evita. Desde el **2026-09-19 el enlace viaja por correo** (`EmailService` → Resend); si el envío falla, la respuesta es la misma y el token sigue creado, así que el operador puede reenviar. El campo `reset_link` se eliminó del DTO.
 
@@ -500,7 +500,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"action": "string", "applied": int, "skipped_admin": ["uuid"], "skipped_already_state": ["uuid"], "skipped_must_disable_first": ["uuid"], "not_found": ["uuid"]}
   ```
-- **Audit log**: una fila por usuario afectado (la emite `AdminUsersService.bulk_action`).
+- **Audit log**: una fila por usuario afectado (la emite `AdminUsersService.bulk_action`). En `delete`, además, limpia la bitácora de cada estudiante antes del DELETE (`audit_service.anonimizar_bitacora`, desde el 2026-09-22).
 - **Notas**: invariantes (protección de cuentas de personal, must-disable-before-delete) se aplican en el servicio y se reportan en los `skipped_*` lists. **`skipped_admin` conserva el nombre pero cubre `_STAFF_ROLES`** desde D-29 — `admin` y `clinical_reviewer` —; renombrarlo habría roto al cliente.
 - **Implementación**: `backend/app/routers/admin/users_router.py:108`
 
@@ -516,7 +516,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### DELETE /admin/users/{user_id}
 - **Response 200**: `{"status": "deleted", "user_id": "uuid"}`
 - **Errores**: 404 (USER_NOT_FOUND); 403 `"No se puede eliminar una cuenta de personal"` (CANNOT_DELETE_ADMIN — el **código conserva el nombre** por compatibilidad, pero desde D-29 cubre `admin` y `clinical_reviewer`; lo que cambió es el texto que ve la persona); 409 `"El usuario debe estar deshabilitado antes de eliminarlo"` (USER_NOT_DISABLED).
-- **Audit log**: `action="delete_user"`.
+- **Audit log**: `action="delete_user"`. Desde el 2026-09-22 el borrado limpia además la bitácora del estudiante —correo, nombres e IP de sus filas— igual que `DELETE /users/me` (`audit_service.anonimizar_bitacora`); la fila `delete_user` se conserva.
 - **Notas**: gated en `disabled_at IS NOT NULL` — la UI fuerza el flow "Deshabilitar → Eliminar".
 - **Implementación**: `backend/app/routers/admin/users_router.py:165`
 
@@ -591,6 +591,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200**: `text/csv` streaming (`Content-Disposition: attachment; filename="reports.csv"`).
 - **Entrega TODAS las filas (fix 2026-09-14, fase 4)**: `export_csv_rows` pedía **una** página de 100 (`page=1, page_size=100`) bajo un comentario que decía «fetch all matching rows». Ahora recorre páginas hasta agotar, con `page_size=100` (el techo que impone el repositorio).
 - **Audit log**: `action="export_data"`, `details={resource: "reports", filters: {...}}` emitido por el servicio antes del stream.
+- **`reporter_id_hash` en su propio espacio de seudónimos** (2026-09-22): `GET /admin/reports` devuelve el `reporter_id` real de cada reporte, así que cruzar por `id` daba seudónimo ↔ UUID; en el espacio de investigación, esa tabla invertía el CSV de eventos de seguridad.
 - **Implementación**: `admin/reports_router.py:68`
 
 #### PATCH /admin/reports/{report_id}
@@ -638,6 +639,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200**: `text/csv` streaming.
 - **Entrega TODAS las filas (fix 2026-09-14, fase 4)**: igual que en reportes, pedía una sola página de 100 y se detenía ahí. Ahora pagina hasta agotar. Es el mismo defecto de integridad que las columnas rotadas de la fase 1 —un archivo que parece válido y no lo es— y pesa igual, porque estos CSV son la evidencia de cumplimiento del piloto.
 - **Audit log**: `action="export_data"`, `details={resource: "safety_events", filters: {...}}`.
+- **`user_id_hash` y `session_id_hash` en el espacio `EVENTOS`** (2026-09-22): ninguna exportación que el administrador pueda invertir lo comparte. Las pestañas de Métricas sí se pueden invertir (Estudio casa con lo que el administrador importa; Uso, con `last_session_at`), así que estos seudónimos ya no cruzan con ellas (decisión del PO).
 - **Implementación**: `backend/app/routers/admin/safety_events_router.py:111`
 
 #### PATCH /admin/safety-events/{event_id}
@@ -691,6 +693,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Query**: `tab` (`usage|wellbeing|technical|safety|study`, requerido), `from`, `to`, `cohort`.
 - **Response 200**: `text/csv` streaming (`filename="metrics_<tab>.csv"`).
 - **Audit log**: `action="export_data"`, `target_type="metrics"`, `details={tab, from, to, cohort}`. Se emite ANTES del stream para no perderse si el cliente desconecta.
+- **Espacios de seudónimos** (2026-09-22): `usage`, `wellbeing`, `technical` y `study` firman en `INVESTIGACION` y se cruzan entre sí; `safety`, en `EVENTOS`, como la cola de crisis.
 - **Implementación**: `admin/metrics_router.py:111`
 
 ---
@@ -778,7 +781,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 ### Admin · Audit Logs (`/admin/logs`)
 
-> Append-only por diseño (no hay PATCH ni DELETE). Emails de actors enmascarados (D-04). CSV anonimiza IDs (D-08).
+> Append-only por diseño (no hay PATCH ni DELETE). Emails de actors enmascarados (D-04). CSV anonimiza IDs (D-08). **`details` y `target_id` pasan por `fila_para_el_administrador` antes de salir (R-1, 2026-09-22)**: las filas del revisor clínico llegan sin `student_ids`, sin `event_ids` (`student_count` en su lugar) y sin el destino de las fichas que abre (`target_id: null` y el campo `target_hidden: true`; lo que hace sobre su propia cuenta no se oculta); las sesiones que un estudiante valora, oculta o borra salen igual, ocultas, porque la cola de crisis enseña el prefijo de la sesión de cada evento; cualquier valor que sea un correo, o que esté bajo la clave `email`, llega enmascarado. Detalle: `docs/ADMIN_PANEL.md` §10.4.bis.
 
 #### GET /admin/logs
 - **Query**: `actor_id` (**texto**, no UUID — ver abajo), `actor_role` (`admin|student|system|clinical_reviewer`), `action` (str), `from`, `to` (dates), `page`, `page_size`.
@@ -786,14 +789,15 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Nota (D-29)**: `clinical_reviewer` se añadió al `Literal` del filtro junto con la migración 014. Sin él, el filtro devolvía **422** justo en la consulta que responde «quién consultó la identidad de qué estudiante» — un rol cuyas filas existen en BD y no se pueden consultar desde el panel.
 - **Response 200** (`PaginatedResponse[AuditLogItem]`):
   ```json
-  {"items": [{"id": "uuid", "actor_id": "uuid | null", "actor_role": "admin|student|system|clinical_reviewer", "actor_email_masked": "j***@academia.umb.edu.co | null", "action": "string", "target_type": "string | null", "target_id": "string | null", "details": {...} | null, "ip": "string | null", "created_at": "iso"}], "total": int, "page": int, "page_size": int}
+  {"items": [{"id": "uuid", "actor_id": "uuid | null", "actor_role": "admin|student|system|clinical_reviewer", "actor_email_masked": "j***@academia.umb.edu.co | null", "action": "string", "target_type": "string | null", "target_id": "string | null", "target_hidden": false, "details": {...} | null, "ip": "string | null", "created_at": "iso"}], "total": int, "page": int, "page_size": int}
   ```
 - **Notas**: emails se resuelven en batch (single SELECT) para evitar N+1.
 - **Implementación**: `admin/audit_logs_router.py:87`
 
 #### GET /admin/logs/export.csv
 - **Query**: mismos filtros, `actor_id` incluido (mismo contrato texto/UUID de arriba). El filtro por actor se resuelve **una sola vez**, antes de abrir el stream: dentro del bucle repetiría la consulta por página y un cambio de datos a media exportación daría páginas con criterios distintos.
-- **Response 200**: `text/csv` streaming (`filename="audit_logs.csv"`). Columnas: `id, actor_id_hash, actor_role, action, target_type, target_id_hash, created_at, ip`. IDs hash = `sha256(value)[:16]`.
+- **Audit log**: `export_data` con `details={resource: "logs", filters}`. En `filters`, `actor_count` es a cuántas cuentas resolvió el filtro «Actor» (`null` sin filtro, `0` si no encajó nadie) y `actor_ids` cuáles, solo si son 10 o menos; **nunca lo tecleado**, que hasta el 2026-09-22 se guardaba tal cual, casi siempre un correo (R-1).
+- **Response 200**: `text/csv` streaming (`filename="audit_logs.csv"`). Columnas: `id, actor_id_hash, actor_role, action, target_type, target_id_hash, created_at, ip`. IDs hash = `seudonimo(..., ambito=BITACORA)`, HMAC-SHA256 con clave del despliegue truncado a 16 hex, **en el espacio propio de la bitácora** desde el 2026-09-22: con el `id` en claro, cruzar este CSV con el listado da seudónimo ↔ UUID, y en el espacio de investigación esa tabla invertía el CSV de eventos de seguridad. `target_id_hash` vale `oculto` en las fichas que abre el revisor clínico, igual que el listado (R-1).
 - **Entrega TODAS las filas (fix 2026-09-14, fase 4)**: el bucle pedía páginas de `page_size=200` mientras `AuditLogRepository.list_with_filters` recorta a `min(page_size, 100)`, así que la condición de corte `len(items) < page_size` se cumplía (`100 < 200`) y rompía tras la **primera** página. El CSV traía los 100 registros más recientes y nada más, sin aviso. `page_size` pasa a `100` (el techo real del repositorio) y el bucle recorre hasta agotar. Verificado en el QA: la bitácora pasó de 100 a 570 filas.
 - **Audit log**: `action="export_data"`, `target_type="audit_logs"`, `details={resource: "logs", filters: {...}}` emitido ANTES del stream.
 - **Implementación**: `admin/audit_logs_router.py:172`

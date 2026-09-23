@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Trash2, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import Scrollable from '../ui/Scrollable'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { formatRole, isStaffRole } from '../../constants/roles'
 import { formatApiError } from '../../utils/apiError'
 
@@ -85,8 +86,10 @@ const PALETTES: Record<BulkActionModalProps['action'], Palette> = {
     textHeader: 'var(--success-700)',
     iconBg: 'var(--success-200)',
     iconColor: 'var(--success-700)',
-    cta: 'var(--success-600)',
-    ctaHover: 'var(--success-700)',
+    // 700 y no 600: el blanco sobre el 600 se quedaba en 3,76:1.
+    cta: 'var(--success-700)',
+    // El reposo ya es el 700; al pasar el ratón se oscurece un poco más.
+    ctaHover: 'color-mix(in srgb, var(--success-700) 85%, black)',
     ctaRing: '0 0 0 4px rgba(5, 150, 105, 0.18)',
   },
   delete: {
@@ -124,6 +127,7 @@ export default function BulkActionModal({
   const [confirmWord, setConfirmWord] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (open) {
@@ -167,6 +171,15 @@ export default function BulkActionModal({
     }
     return { staffByRole, eligible, alreadyState, mustDisableFirst }
   }, [selected, action])
+
+  // Foco dentro, Escape y devolución al cerrar, antes del return condicional.
+  // La guarda de `submitting` va en línea y no llamando a `handleClose`, que
+  // se declara más abajo: `react-hooks` rechaza el acceso anticipado aunque la
+  // declaración esté izada.
+  useDialogoModal(open, panelRef, () => {
+    if (submitting) return
+    onClose()
+  })
 
   if (!open) return null
 
@@ -235,6 +248,8 @@ export default function BulkActionModal({
       />
 
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="bulk-action-title"
@@ -286,7 +301,6 @@ export default function BulkActionModal({
                   textTransform: 'uppercase',
                   letterSpacing: '0.16em',
                   margin: 0,
-                  opacity: 0.85,
                 }}
               >
                 Acción administrativa
@@ -484,7 +498,7 @@ export default function BulkActionModal({
                     margin: 0,
                     color:
                       trimmedReason.length === 0
-                        ? 'var(--ink-400)'
+                        ? 'var(--ink-500)'
                         : trimmedReason.length < MIN_REASON_LENGTH
                           ? 'var(--warn-700)'
                           : 'var(--success-700)',
@@ -500,7 +514,7 @@ export default function BulkActionModal({
                   style={{
                     fontSize: 11,
                     margin: 0,
-                    color: 'var(--ink-400)',
+                    color: 'var(--ink-500)',
                     fontVariantNumeric: 'tabular-nums',
                   }}
                 >

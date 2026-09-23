@@ -113,6 +113,9 @@ describe('Cajón de detalle de usuario', () => {
 
     const dialogos = screen.getAllByRole('dialog')
     expect(dialogos).toHaveLength(1)
+    // Con el antetítulo, que no cambia: el foco entra antes de que lleguen los
+    // datos, y un nombre que incluyera el título cargado se anunciaría como
+    // «Detalle de usuario, Cargando…». Lo encontró la revisión del 2026-09-22.
     expect(dialogos[0]).toHaveAccessibleName('Detalle de usuario')
   })
 })

@@ -51,12 +51,16 @@ El usuario puede consultar su audit trail vía `GET /users/me/export` (ya implem
 
 | Se conserva | Se elimina |
 |---|---|
-| `action`, `target_type`, `target_id`, `created_at`, `actor_role` | `detail.email`, `detail.from` / `detail.to` (nombres de `profile_updated`), `ip_address` (→ NULL), `actor_id` (→ NULL por el FK) |
+| `action`, `target_type`, `target_id`, `created_at`, `actor_role` | `detail.email`, `detail.email_masked`, `detail.from` / `detail.to` (nombres de `profile_updated`), `ip_address` (→ NULL), `actor_id` (→ NULL por el FK) |
 
 - La fila `user_delete` se escribe ya sin `details` y sin IP: el correo era su único contenido.
-- La limpieza cubre **dos** criterios, no uno: `actor_id = <uuid>` y `detail->>'email' = <correo>`. El segundo existe porque `user_login_failed` se escribe con `actor_id = NULL` (en un intento fallido no hay identidad de confianza) y lleva el correo tecleado; sin él, el correo de quien borró su cuenta seguiría en la bitácora una vez por cada intento fallido de contraseña.
+- La limpieza cubre **tres** criterios: `actor_id = <uuid>`; `detail->>'email' = <correo>`, porque `user_login_failed` se escribe con `actor_id = NULL` (en un intento fallido no hay identidad de confianza) y los antiguos llevan el correo tecleado; y, desde el 2026-09-22, `action = 'user_login_failed' AND target_id = <uuid>`. El tercero existe porque desde ese día (R-1) nada se escribe con el correo en claro: el login fallido guarda el correo enmascarado —que no identifica una cuenta: `a***@dominio` es de todas las que empiezan por «a»— y la cuenta intentada como destino. Sin él, la IP de esos intentos sobreviviría al borrado. Se acota a esa acción porque las acciones de un administrador sobre la cuenta también la tienen de destino, y su IP es la del administrador, no la de quien se va.
+- **Los correos enmascarados también se borran** (`email_masked`). La inicial y el dominio son poco, pero siguen diciendo quién, y la regla es que tras la supresión la bitácora no lo diga. La fila `delete_user` que escribe un **administrador** al borrar una cuenta desde el panel conserva el suyo: es otra vía, y ese rastro es deliberado (`docs/ADMIN_PANEL.md` §10.6). Lo mismo la rectificación de correo que hace un administrador (`anterior_masked`/`nuevo_masked`): la limpieza no la alcanza porque su actor es él.
+- **Correos antiguos en claro**: las filas escritas antes del 2026-09-22 se enmascaran en la base con `backend/scripts/enmascarar_correos_de_la_bitacora.sql`, que el PO ejecuta en producción tras el despliegue. El script da primero a los logins fallidos antiguos su cuenta como destino, para que este tercer criterio los siga encontrando.
 - Ocurre **antes** del DELETE y en la **misma transacción**: después, `actor_id` ya es NULL y no habría forma de encontrar las filas. No puede quedar una cuenta borrada con la bitácora a medio limpiar ni al revés.
-- La lista de claves consideradas identificadoras vive en `account_service._CLAVES_IDENTIFICADORAS`. **Todo `details` nuevo que lleve un dato personal tiene que añadir su clave ahí**, o ese dato sobrevivirá al borrado.
+- **Los dos caminos de borrado limpian igual** desde el 2026-09-22: el de la persona (`DELETE /users/me`) y el del panel (`DELETE /admin/users/{id}` y el borrado masivo). La limpieza vive en `audit_service.anonimizar_bitacora`. Hasta esa fecha el panel no limpiaba nada.
+- **Lo que no alcanza**: un login fallido hecho **antes de registrarse** no tiene cuenta que anotar como destino, así que si esa cuenta se borra después, la IP y la inicial enmascarada de ese intento se quedan. Es el precio de no guardar el correo en claro. Un intento con mayúsculas o espacios sí queda anotado: el login busca el correo normalizado desde el mismo día.
+- La lista de claves consideradas identificadoras vive en `audit_service._CLAVES_IDENTIFICADORAS`. **Todo `details` nuevo que lleve un dato personal tiene que añadir su clave ahí**, o ese dato sobrevivirá al borrado.
 - Base legal: la trazabilidad exigible (Ley 1581 art. 25) se sostiene con la acción y la marca de tiempo; conservar la identidad tras la supresión contradice el derecho del art. 8 lit. e y el principio de minimización del art. 4.
 - Tests: `backend/tests/test_bitacora_tras_eliminar_cuenta.py`.
 
@@ -107,7 +111,9 @@ Si quiere **eliminación efectiva** (no solo revocación temporal), debe usar `D
 
 ### 6.4 Admin elimina cuenta de usuario
 
-Operación distinta a las del titular (no implementada hoy). Si se implementa, debe seguir el patrón D-14: hard delete CASCADE + audit_log con `actor_role='admin'` + razón obligatoria mínima 10 chars.
+Existe desde la fase 8 (`DELETE /admin/users/{user_id}` y la acción masiva `delete`); hasta el 2026-09-22 esta sección decía que no estaba implementada. Solo borra cuentas **ya deshabilitadas** (dos pasos) y nunca cuentas de personal. Sigue D-14 —hard delete con CASCADE— y deja una fila `delete_user` con `actor_role='admin'`, el correo enmascarado y el motivo de la deshabilitación: es el rastro deliberado de que un administrador borró una cuenta.
+
+Desde el 2026-09-22 limpia además la bitácora del estudiante exactamente como el borrado de la propia persona (§3.1): antes, borrar desde el panel conservaba su IP, sus nombres y su correo. Decisión del PO de ese día.
 
 ---
 

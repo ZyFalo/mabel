@@ -3,7 +3,9 @@
 Business rules:
 - D-03: NEVER include `messages.content`. Items carry metadata + sanitized payload.
 - D-07: paginated `{items, total, page, page_size}`.
-- D-08: CSV anonymizes id-like columns via `sha256(value)[:16]`.
+- D-08: CSV anonymizes id-like columns. Desde el 2026-09-21 con HMAC y clave
+  del despliegue; el `sha256(value)[:16]` anterior era precalculable y aquí
+  permitía asociar una persona con su evento de crisis.
 - D-12: action + audit log committed atomically.
 - State machine for safety events:
     active   -> reviewed
@@ -16,12 +18,12 @@ Business rules:
 
 from __future__ import annotations
 
-import hashlib
 import uuid
 from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.anonimizacion import EVENTOS, seudonimo
 from app.models.safety_event import SafetyEvent
 from app.models.user import User
 from app.repositories.safety_event_repository import SafetyEventRepository
@@ -42,10 +44,6 @@ _FORBIDDEN_PAYLOAD_KEYS = frozenset({"content", "message", "text", "raw_message"
 # pintaría dos veces en la ficha del evento: una como historial legible y otra
 # como ruido dentro del bloque de payload.
 _PAYLOAD_KEYS_RENDERED_APART = frozenset({"admin_notes"})
-
-
-def _hash16(value: object) -> str:
-    return hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:16]
 
 
 def _truncate_id(value: uuid.UUID | None, length: int = 8) -> str | None:
@@ -386,8 +384,11 @@ class AdminSafetyEventsService:
             yield [
                 str(e.id),
                 e.event_type,
-                _hash16(e.session_id) if e.session_id is not None else "",
-                _hash16(e.user_id) if e.user_id is not None else "",
+                # Espacio propio (R-1, 2026-09-22): las exportaciones de investigación
+                # las puede invertir el administrador con lo que ya tiene, así que un
+                # evento no puede compartir espacio con ellas. Ver `anonimizacion.py`.
+                seudonimo(e.session_id, ambito=EVENTOS) if e.session_id is not None else "",
+                seudonimo(e.user_id, ambito=EVENTOS) if e.user_id is not None else "",
                 "" if sev is None else str(sev),
                 e.status,
                 e.created_at.isoformat() if e.created_at else "",

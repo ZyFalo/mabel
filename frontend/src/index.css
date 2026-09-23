@@ -10,6 +10,25 @@
   --color-text-primary: #1a1110;
 }
 
+/* Los cuatro tokens de texto del sistema de diseño que usa el panel, como
+   utilidades de Tailwind: `text-ink-500`, `text-danger-700`,
+   `text-success-700`, `text-warn-700`.
+
+   `inline` es lo que manda la documentación de Tailwind v4 cuando un color
+   del tema apunta a otra variable: la utilidad escribe `var(--ink-500)`
+   directamente, sin una variable intermedia que se resolvería en otro punto
+   del árbol. El valor sigue viviendo en `:root`, más abajo; esto solo le pone
+   nombre de utilidad.
+
+   Sustituye a la sintaxis `text-(color:--ink-500)`, que llegó a tener 96
+   usos en el panel (fase 5, 2026-09-22). */
+@theme inline {
+  --color-ink-500: var(--ink-500);
+  --color-danger-700: var(--danger-700);
+  --color-success-700: var(--success-700);
+  --color-warn-700: var(--warn-700);
+}
+
 /* ============================================================
    MABEL IA · DESIGN TOKENS
    Universidad Manuela Beltrán · Bienestar Estudiantil
@@ -306,13 +325,17 @@ body {
   }
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
+/* Aquí había un `button, input, select, textarea { font: inherit; color:
+   inherit }` SIN capa, y no debe volver.
+
+   Tailwind v4 ya trae ese mismo reset en su preflight, dentro de
+   `@layer base`. Escrito suelto, en cambio, ganaba a TODAS las utilidades
+   —que viven en `@layer utilities`—, porque en la cascada lo que no tiene
+   capa vence a lo que la tiene, sea cual sea la especificidad. Así,
+   `text-white`, `text-sm` o `font-semibold` puestos en un botón no hacían
+   nada: los botones primarios del panel se pintaban con texto casi negro
+   sobre rojo (2,4:1) y el «Eliminar» rojo salía negro. Lo encontró axe el
+   2026-09-22; lo vigila `e2e/panel-accesibilidad.spec.ts`. */
 
 /* ============================================================
    Typography utilities
@@ -504,21 +527,25 @@ textarea {
 
    Mismo recurso que `.interruptor::before` en
    `components/settings/primitives/settings.css`: una capa invisible que
-   agranda el área que responde al dedo dejando el icono como está. Los
-   tres controles de aquí se midieron en producción el 2026-09-15 con un
-   agente de QA: 16×16 el ojo de la contraseña, 13×13 el icono de ayuda y
-   9×23 la × de los avisos.
+   agranda el área que responde al dedo dejando el icono como está. Se
+   midieron en producción el 2026-09-15 con un agente de QA: 16×16 el ojo
+   de la contraseña y 9×23 la × de los avisos.
+
+   El icono de ayuda (`.pista-info`, 13×13) usó este mismo recurso hasta
+   el 2026-09-22. Ahora su caja mide 24×24 de verdad, con márgenes
+   negativos para no ocupar más sitio (ver `InfoHint.tsx`). La capa
+   invisible funcionaba con el dedo, pero axe no ve los pseudoelementos:
+   medía 13×13 y lo marcaba como serio junto a sus vecinos, y una prueba
+   de accesibilidad que necesita excepciones deja de servir de oráculo.
 
    `position: relative` es requisito del recurso; si el elemento ya lo
    trae en línea, esto no cambia nada.
    ============================================================ */
 .ojo-contrasena,
-.pista-info,
 .aviso-cerrar {
   position: relative;
 }
 .ojo-contrasena::before,
-.pista-info::before,
 .aviso-cerrar::before {
   content: '';
   position: absolute;
@@ -526,11 +553,87 @@ textarea {
 .ojo-contrasena::before {
   inset: -4px;
 }
-.pista-info::before {
-  inset: -6px -5.5px;
-}
 .aviso-cerrar::before {
   inset: -7px -8px;
+}
+
+/* El dibujo del icono de ayuda reacciona al ratón Y al foco de su caja.
+   Antes lo hacían `onMouseOver`/`onMouseOut` en línea, que no se enteran
+   del teclado. */
+.pista-info__circulo {
+  border: 1px solid var(--ink-300);
+  color: var(--ink-400);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+.pista-info:hover > .pista-info__circulo,
+.pista-info:focus-visible > .pista-info__circulo {
+  border-color: var(--ink-500);
+  color: var(--ink-700);
+}
+
+/* ============================================================
+   Saltar al contenido (WCAG 2.4.1) — panel de administración
+
+   Antes de llegar a la primera fila de una tabla, el tabulador pasaba
+   por el menú entero, la miga de pan y el botón de salir: más de una
+   docena de paradas en cada página. Este enlace es la primera parada y
+   lleva directo al `<main>`. Invisible hasta que recibe el foco, porque
+   solo lo necesita quien navega con teclado.
+   ============================================================ */
+.saltar-al-contenido {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: var(--r-md);
+  background: var(--ink-900);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(calc(-100% - 16px));
+}
+.saltar-al-contenido:focus-visible {
+  transform: none;
+}
+
+/* ============================================================
+   Tarjeta de métrica pulsable, sin controles anidados
+
+   La tarjeta entera era un `<button>` y dentro vivía el icono de ayuda,
+   que también es un control: axe lo marca como `nested-interactive`
+   (serio), y un lector de pantalla no llega a la ayuda porque el botón
+   de fuera se la traga. Ahora el botón es solo el título, y su `::after`
+   se estira sobre toda la tarjeta: se pulsa en cualquier punto, igual
+   que antes, y la ayuda queda por encima como hermana, no como hija.
+   ============================================================ */
+.tarjeta-metrica {
+  position: relative;
+}
+.tarjeta-metrica__accion {
+  text-align: left;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.tarjeta-metrica__accion::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+/* El foco se dibuja en la tarjeta, que es lo que se pulsa, no en el título. */
+.tarjeta-metrica__accion:focus-visible {
+  outline: none;
+}
+.tarjeta-metrica:has(.tarjeta-metrica__accion:focus-visible) {
+  outline: 2px solid var(--mabel-600);
+  outline-offset: 2px;
+}
+.tarjeta-metrica .pista-info {
+  position: relative;
+  z-index: 1;
 }
 
 /* ============================================================

@@ -11,6 +11,14 @@ import ChangePasswordModal from '../settings/ChangePasswordModal'
 import ReportModal from '../chat/ReportModal'
 import ConfirmHideHistoryModal from '../settings/ConfirmHideHistoryModal'
 import ConfirmDeleteSessionModal from '../chat/ConfirmDeleteSessionModal'
+import DisableUserModal from '../admin/DisableUserModal'
+import EnableUserModal from '../admin/EnableUserModal'
+import ChangeEmailModal from '../admin/ChangeEmailModal'
+import ChangeRoleModal from '../admin/ChangeRoleModal'
+import BulkActionModal, { type BulkActionUser } from '../admin/BulkActionModal'
+import UserDetailDrawer from '../admin/UserDetailDrawer'
+import StudentFilePanel from '../admin/StudentFilePanel'
+import apiClient from '../../api/client'
 
 vi.mock('../../api/client', () => ({
   default: {
@@ -38,6 +46,19 @@ vi.mock('../../api/client', () => ({
  */
 const cerrar = vi.fn()
 
+const ID_FALSO = '11111111-1111-4111-8111-111111111111'
+
+/** Una cuenta elegible: si no lo fuera, el modal masivo pintaría otra cosa. */
+const SELECCION_FALSA: BulkActionUser[] = [
+  {
+    id: ID_FALSO,
+    email_masked: 'a***@academia.umb.edu.co',
+    display_name: 'Andrea Estudiante',
+    role: 'student',
+    disabled_at: null,
+  },
+]
+
 interface Caso {
   nombre: string
   pintar: () => ReactElement
@@ -46,6 +67,18 @@ interface Caso {
 }
 
 const CASOS: Caso[] = [
+  // Las dos fichas laterales del panel. Se declaraban diálogo y no lo eran:
+  // hasta el 2026-09-22 el tabulador recorría la tabla de detrás.
+  {
+    nombre: 'Ficha de usuario (panel)',
+    pintar: () => <UserDetailDrawer userId={ID_FALSO} onClose={cerrar} />,
+    escapeCierra: true,
+  },
+  {
+    nombre: 'Ficha del estudiante (revisión clínica)',
+    pintar: () => <StudentFilePanel userId={ID_FALSO} onClose={cerrar} />,
+    escapeCierra: true,
+  },
   {
     nombre: 'Sesión expirada',
     pintar: () => <SessionExpiredModal open onLogin={vi.fn()} />,
@@ -102,10 +135,89 @@ const CASOS: Caso[] = [
     pintar: () => <ReportModal messageId="m1" onClose={cerrar} onReported={vi.fn()} />,
     escapeCierra: true,
   },
+
+  // ── Panel de administración ──────────────────────────────────────────
+  //
+  // Los cinco declaraban `role="dialog"` y `aria-modal="true"` sin nada
+  // detrás: ni `ref`, ni `tabIndex`, ni una línea de teclado. Con el
+  // tabulador se recorría la página de debajo y Escape no hacía nada. Entran
+  // aquí, y no en cinco pruebas sueltas, por la razón que explica la cabecera
+  // de este archivo: comparten `useDialogoModal`, así que una mutación del
+  // hook tiene que tumbarlos a la vez.
+  //
+  // Y no son modales decorativos: dos de ellos deshabilitan y ELIMINAN
+  // cuentas de estudiantes del piloto.
+  {
+    nombre: 'Admin · Deshabilitar cuenta',
+    pintar: () => <DisableUserModal open userId={ID_FALSO} onClose={cerrar} onDisabled={vi.fn()} />,
+    escapeCierra: true,
+  },
+  {
+    nombre: 'Admin · Rehabilitar cuenta',
+    pintar: () => (
+      <EnableUserModal
+        open
+        userId={ID_FALSO}
+        userLabel="Andrea Estudiante"
+        previousReason="Uso inapropiado del chat."
+        onClose={cerrar}
+        onEnabled={vi.fn()}
+      />
+    ),
+    escapeCierra: true,
+  },
+  {
+    nombre: 'Admin · Cambiar correo',
+    pintar: () => (
+      <ChangeEmailModal
+        open
+        userId={ID_FALSO}
+        userLabel="Andrea Estudiante"
+        currentEmailMasked="a***@academia.umb.edu.co"
+        onClose={cerrar}
+        onChanged={vi.fn()}
+      />
+    ),
+    escapeCierra: true,
+  },
+  {
+    nombre: 'Admin · Cambiar rol',
+    pintar: () => (
+      <ChangeRoleModal
+        open
+        userId={ID_FALSO}
+        userLabel="Andrea Estudiante"
+        currentRole="student"
+        onClose={cerrar}
+        onChanged={vi.fn()}
+      />
+    ),
+    escapeCierra: true,
+  },
+  {
+    nombre: 'Admin · Acción sobre varias cuentas',
+    pintar: () => (
+      <BulkActionModal
+        open
+        action="disable"
+        selected={SELECCION_FALSA}
+        onClose={cerrar}
+        onApplied={vi.fn()}
+      />
+    ),
+    escapeCierra: true,
+  },
 ]
 
 describe.each(CASOS)('$nombre', ({ pintar, escapeCierra }) => {
-  beforeEach(() => cerrar.mockClear())
+  beforeEach(() => {
+    cerrar.mockClear()
+    // `restoreMocks` (vitest.config.ts) borra antes de cada prueba la
+    // respuesta de la API simulada. Las fichas laterales piden datos al
+    // abrirse, así que hay que devolvérsela aquí; los modales solo llaman a
+    // la API al confirmar y nunca lo notaron.
+    vi.mocked(apiClient.get).mockResolvedValue({ data: {} } as never)
+  })
   afterEach(() => cleanup())
 
   function montar() {

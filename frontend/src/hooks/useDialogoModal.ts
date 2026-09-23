@@ -28,17 +28,28 @@ import { useEffect, useRef, type RefObject } from 'react'
  * `tabIndex={-1}` en el panel para que pueda recibir el foco.
  *
  * @param activo  Si el diálogo está a la vista. Con `false` no escucha nada.
- *                En un modal que hospeda sub-modales hay que pasarle
- *                `abierto && !haySubModal`: si no, la trampa impide que el
- *                sub-modal reciba el foco y deja al estudiante sin poder
- *                confirmar lo que acaba de pulsar.
  * @param panelRef  El elemento con `role="dialog"`.
  * @param alCerrar  Qué hacer con Escape.
+ * @param pausado  Hay otro diálogo encima de este. Se apagan Escape y la
+ *                 trampa del tabulador —si no, la trampa le robaría el foco
+ *                 al de encima y un solo Escape cerraría las dos capas—, pero
+ *                 el foco NO se toca: al cerrarse el de encima, vuelve al
+ *                 botón que lo abrió, dentro de este.
+ *
+ *                 Antes del 2026-09-22 la forma de hospedar un sub-modal era
+ *                 pasar `abierto && !haySubModal` como `activo`. Funciona,
+ *                 pero desactivar devuelve el foco a quien abrió ESTE
+ *                 diálogo: en la ficha de usuario, la tabla de detrás. El
+ *                 sub-modal apuntaba ese sitio como su origen y, al cerrarse,
+ *                 mandaba el foco allí, con la ficha aún abierta. Lo encontró
+ *                 la revisión del panel. `Settings.tsx` conserva la forma
+ *                 antigua, y con ella ese comportamiento.
  */
 export function useDialogoModal(
   activo: boolean,
   panelRef: RefObject<HTMLElement | null>,
   alCerrar: () => void,
+  pausado = false,
 ) {
   // `alCerrar` suele llegar como función nueva en cada render del padre. Si
   // el efecto dependiera de ella se volvería a montar sin parar, y cada
@@ -49,11 +60,24 @@ export function useDialogoModal(
     cerrarRef.current = alCerrar
   }, [alCerrar])
 
+  // El foco: entra al abrir y vuelve al cerrar. Depende SOLO de `activo`; un
+  // diálogo encima (`pausado`) no lo mueve.
   useEffect(() => {
     if (!activo) return
     const focoPrevio = document.activeElement as HTMLElement | null
     panelRef.current?.focus()
+    return () => {
+      // El foco vuelve de donde vino. Si quien abrió el diálogo se desmontó
+      // —un ítem de menú, por ejemplo—, el padre debe enfocar antes algo que
+      // siga en pantalla; `SessionHeader` lo hace con «Más opciones».
+      focoPrevio?.focus?.()
+    }
+  }, [activo, panelRef])
 
+  // El teclado: Escape y la trampa del tabulador, que se apagan mientras hay
+  // otro diálogo encima.
+  useEffect(() => {
+    if (!activo || pausado) return
     const alPulsar = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         // La tecla se consume aquí y no sigue subiendo.
@@ -88,14 +112,8 @@ export function useDialogoModal(
     }
 
     document.addEventListener('keydown', alPulsar)
-    return () => {
-      document.removeEventListener('keydown', alPulsar)
-      // El foco vuelve de donde vino. Si quien abrió el diálogo se desmontó
-      // —un ítem de menú, por ejemplo—, el padre debe enfocar antes algo que
-      // siga en pantalla; `SessionHeader` lo hace con «Más opciones».
-      focoPrevio?.focus?.()
-    }
-  }, [activo, panelRef])
+    return () => document.removeEventListener('keydown', alPulsar)
+  }, [activo, pausado, panelRef])
 }
 
 export default useDialogoModal

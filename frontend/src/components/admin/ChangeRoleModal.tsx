@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Info, ShieldCheck, ShieldOff, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import { useDialogoModal } from '../../hooks/useDialogoModal'
 // Tipo, no valor: `import type` se borra al compilar, así que este módulo
 // no arrastra en tiempo de ejecución al panel que lo renderiza. No lo
 // conviertas en un import normal — ahí sí habría ciclo.
@@ -49,6 +50,7 @@ export default function ChangeRoleModal({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const addToast = useToastStore((s) => s.addToast)
+  const panelRef = useRef<HTMLDivElement | null>(null)
 
   // Reset state every time the modal opens for a new user
   useEffect(() => {
@@ -58,6 +60,15 @@ export default function ChangeRoleModal({
       setSubmitting(false)
     }
   }, [open, userId])
+
+  // Foco dentro, Escape y devolución al cerrar, antes del return condicional.
+  // La guarda de `submitting` va en línea y no llamando a `handleClose`, que
+  // se declara más abajo: `react-hooks` rechaza el acceso anticipado aunque la
+  // declaración esté izada.
+  useDialogoModal(open, panelRef, () => {
+    if (submitting) return
+    onClose()
+  })
 
   if (!open) return null
 
@@ -156,6 +167,8 @@ export default function ChangeRoleModal({
 
       {/* Modal card */}
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="change-role-title"
@@ -207,7 +220,8 @@ export default function ChangeRoleModal({
                   textTransform: 'uppercase',
                   letterSpacing: '0.16em',
                   margin: 0,
-                  opacity: 0.85,
+                  // Sin `opacity`: con el ámbar 700 sobre el fondo 50, el 85 %
+                  // bajaba el antetítulo a 3,75:1.
                 }}
               >
                 Acción administrativa
@@ -412,7 +426,7 @@ export default function ChangeRoleModal({
                   margin: 0,
                   color:
                     trimmed.length === 0
-                      ? 'var(--ink-400)'
+                      ? 'var(--ink-500)'
                       : trimmed.length < MIN_REASON_LENGTH
                         ? 'var(--warn-700)'
                         : 'var(--success-700)',
@@ -428,7 +442,7 @@ export default function ChangeRoleModal({
                 style={{
                   fontSize: 11,
                   margin: 0,
-                  color: 'var(--ink-400)',
+                  color: 'var(--ink-500)',
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
