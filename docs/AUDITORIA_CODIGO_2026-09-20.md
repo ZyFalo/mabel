@@ -1,5 +1,7 @@
 # Auditoría de código — 2026-09-20
 
+> **Estado vigente en [`AUDITORIA_CODIGO_2026-09-24.md`](AUDITORIA_CODIGO_2026-09-24.md)** (segunda ronda, §4). Este documento conserva el detalle de cada hallazgo de la ronda 1; sus marcas ✅/⏸ quedan como registro histórico y dejan de actualizarse aquí.
+
 > **Para**: el agente desarrollador del proyecto.
 > **De**: revisión estructural coordinada por el rol de arquitectura.
 > **Alcance**: monorepo completo — `backend/app` (90 archivos `.py`, 15 648 LOC), `frontend/src` (158 archivos `.ts`/`.tsx`, 44 574 LOC), `backend/scripts`, `backend/alembic`, `db/`, `.github/`.
