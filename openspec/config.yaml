@@ -1,20 +1,68 @@
 schema: spec-driven
 
-# Project context (optional)
-# This is shown to AI when creating artifacts.
-# Add your tech stack, conventions, style guides, domain knowledge, etc.
-# Example:
-#   context: |
-#     Tech stack: TypeScript, React, Node.js
-#     We use conventional commits
-#     Domain: e-commerce platform
+# Contexto del proyecto: se muestra a la IA al crear cada artefacto.
+# Acordado con el PO el 2026-09-25 al formalizar la mitigación de las
+# auditorías del 20 y del 24 de septiembre.
+context: |
+  Mabel-IA: asistente de apoyo psicoeducativo en salud mental para
+  estudiantes de la Universidad Manuela Beltrán (Bogotá). Proyecto de
+  tesis con un estudio cuasi-experimental: 30 estudiantes entran hacia el
+  2026-10-08, y el estudio corre con Mabel-Gemma4 (fine-tune servido en
+  Modal) por decisión del PO del 2026-09-24.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+  Stack: FastAPI + SQLAlchemy async + Alembic + PostgreSQL (18.6 en
+  producción, 16 en desarrollo); React 19 + Vite + TypeScript + Zustand +
+  Tailwind v4. Pruebas: pytest con dobles en memoria
+  (backend/tests/support.py, sin base de datos), vitest, y Playwright e2e
+  que solo corren en local. Despliegue: Railway (web + cron) y Modal.
+
+  Fuentes de verdad: el código y docs/*.md. openspec/specs/ está
+  incompleto (10 capacidades, varias desfasadas; 38 capacidades de
+  cambios archivados nunca se sincronizaron). Por decisión del PO, los
+  cambios AÑADEN requisitos en capacidades con nombre propio y no
+  reconstruyen specs viejos.
+
+  Referencias de este ciclo: docs/AUDITORIA_CODIGO_2026-09-24.md (estado
+  vigente de cada hallazgo), docs/AUDITORIA_CODIGO_2026-09-20.md
+  (detalle de la ronda 1) y docs/PLAN_DE_MITIGACION_2026-09-24.md
+  (horas, riesgo, validación y decisiones del PO del 2026-09-25).
+
+  Calendario: ventana A hasta el 2026-10-01 (se admiten cambios de
+  comportamiento); ventana B del 2026-10-01 al 2026-10-08 (congelación:
+  solo pruebas, documentación, arreglos pequeños y QA); ventana C después
+  de la recogida de datos.
+
+  Idioma: todo el texto en español, con SHALL/MUST en los requisitos y
+  escenarios Given/When/Then, como los specs existentes. Identificadores
+  de código: siguen el idioma del módulo donde viven.
+
+  Reglas firmes: las decisiones del PO no se re-discuten (entre ellas
+  D-29, R-3 aparcado, límites por cuenta y no por IP, no rotar
+  JWT_SECRET). La base de producción es de solo lectura para el agente:
+  toda escritura va en un SQL de un solo bloque con ensayo que ejecuta el
+  PO. Commits en release/testing; master solo por merge que pida el PO;
+  cada cambio se despliega por separado.
+
+# Reglas por artefacto: restricciones para quien los escribe.
+rules:
+  proposal:
+    - Citar los IDs de hallazgo que cubre (R2-1, T-1, …) y enlazar la auditoría y el plan de mitigación.
+    - Decir la ventana (A, B o C) y el orden respecto de los demás cambios.
+    - Incluir una sección «Qué NO se hace», con lo que la auditoría desaconseja tocar.
+    - Registrar las decisiones del PO que el cambio aplica, con su fecha.
+  specs:
+    - Solo requisitos ADDED en capacidades con nombre propio, en español y kebab-case; MODIFIED únicamente si un spec existente describe lo que el cambio altera.
+    - Cada requisito usa SHALL o MUST y tiene al menos un escenario Given/When/Then.
+    - Cada escenario termina con «Verificado por» y la prueba que lo demuestra (ruta y nombre, existente o por crear).
+    - Todo requisito de seguridad o privacidad incluye el escenario de la guarda invertida, es decir, qué prueba falla si alguien la rompe.
+  design:
+    - Cada decisión con las alternativas descartadas y por qué.
+    - Riesgos de regresión y cómo se mitigan.
+    - Un plan de validación concreto, con qué mutaciones, qué medición y qué comprobación en producción.
+    - Si hay escritura en producción, el SQL va en un solo bloque con ensayo y lo ejecuta el PO.
+  tasks:
+    - El primer grupo verifica el hallazgo contra el código actual (ruta:línea) antes de tocar nada.
+    - Cada tarea de código sigue el protocolo - prueba que fija el comportamiento, arreglo, suites completas (pytest, vitest, tsc, ESLint, build y e2e si toca interfaz), mutación del arreglo (revertir, ver caer la prueba con el mensaje esperado, restaurar y comprobar con cmp) y documentación en el mismo commit.
+    - La última tarea es la revisión de código de alto esfuerzo sobre lo preparado, el commit en release/testing y, cuando el PO pida el merge, la comprobación en producción.
+    - Tareas de 2-3 horas como máximo.
+    - Marcar las tareas que dependen de una decisión o de una acción del PO.

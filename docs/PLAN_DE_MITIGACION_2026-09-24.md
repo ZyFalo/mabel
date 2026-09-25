@@ -189,4 +189,31 @@ Ninguna de las dos auditorías evalúa la seguridad del estudiante como eje prop
 | — | MUE2-05 (`update_system_config`) | Resuelta con datos: 0 filas en producción el 24. |
 | — | Pendientes | La precedencia de la regla de idioma (CON2-02), SEG-07 y el botón del derecho de supresión: no bloquean el estudio. |
 
-Además, el PO decidió **formalizar este plan en OpenSpec**: 8 cambios completos antes del estudio y 8 con solo la propuesta para después. Cuando existan, el estado de cada hallazgo vivirá en el `tasks.md` de su cambio y este documento pasará a ser el índice hallazgo → cambio.
+Además, el PO decidió **formalizar este plan en OpenSpec**: 8 cambios completos antes del estudio y 8 con solo la propuesta para después. El estado de cada hallazgo vive ahora en el `tasks.md` de su cambio, y este documento es el índice hallazgo → cambio (§10).
+
+---
+
+## 10. Índice hallazgo → cambio de OpenSpec
+
+Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambio (`openspec/changes/<cambio>/`). Esta tabla solo dice dónde está cada uno.
+
+| # | Cambio | Ventana | Hallazgos |
+|---|---|---|---|
+| ① | `red-de-pruebas-y-ci` | A | R2-2 · R2-3 · CAL2-05 · SEG2-03 · PER2-06 |
+| ② | `privacidad-y-auditoria` | A | R2-1 · SEG-10 · PER2-03 · CON2-01a · A-9 · SEG-09a |
+| ③ | `capacidad-bajo-carga` | A | R2-5 / E-1 · E-2 · PER2-04 · ARQ2-04a |
+| ④ | `costura-del-proveedor` | A | T-1 / R2-4 · T-1b · ARQ2-03a · R2-6 |
+| ⑤ | `espera-en-frio` | A | R2-4b |
+| ⑥ | `flujo-del-estudiante` | A | ARQ2-01 · ARQ2-02 · A-6 · C-3a · Q-5 · E-3a |
+| ⑦ | `seguridad-del-estudiante` | A-B | Líneas del SOS · Vocabulario de riesgo · Capacidad de Modal · Q-7 |
+| ⑧ | `limpieza-previa` | B | Muerto-1 · Muerto-2 · Muerto-3 · T-3 · ARQ2-06 / §10 · MUE2-03 · MUE2-05 · MUE2-07 y restos |
+| ⑨ | `contratos-en-las-fronteras` | C | ARQ2-05 · T-2 · A-1 · A-5 |
+| ⑩ | `capas-y-transacciones` | C (A-2a adelantable a B) | A-2a · A-2b · A-3 · A-4 · ARQ2-04b |
+| ⑪ | `archivos-grandes` | C | A-7 · ARQ2-03b · A-10 · MUE2-06 · Duplicación · MUE2-02 |
+| ⑫ | `ci-completo` | C | Q-3 + Q-2 · CAL2-04 + Q-4 · verify_docs · Q-6 |
+| ⑬ | `coherencia-del-panel` | C (P2 adelantables) | CON2-01b · CAL2-03 · C-4 · C-1 · C-3b · CON2-04 |
+| ⑭ | `sesion-y-cabeceras` | C (P2 adelantables) | SEG-07 · SEG-08a · SEG-08b · SEG-09b · R-1 residual · Supresión · SEG-11 y SEG-13 |
+| ⑮ | `rendimiento` | C (P2 adelantables) | E-3b · E-5 · E-4 · PER2-05 |
+| ⑯ | `convenciones-y-herramientas` | C (P2 a la B) | C-2 + CON-05 · C-5 · C-6 · CON2-02 · CON2-03 · MUE2-04 · A-8 · Muerto-4 |
+
+①-⑧ tienen propuesta, diseño, specs y tareas. ⑨-⑯ tienen solo la propuesta: el resto se escribe cuando llegue su turno. Q-7 pasó a ⑦ para ir con el vocabulario de riesgo.
