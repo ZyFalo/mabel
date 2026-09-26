@@ -199,7 +199,7 @@ Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambi
 
 | # | Cambio | Ventana | Hallazgos |
 |---|---|---|---|
-| ① | `red-de-pruebas-y-ci` | A | R2-2 · R2-3 · CAL2-05 · SEG2-03 · PER2-06 — **implementado el 2026-09-25**, pendiente de que el PO confirme el CI en verde |
+| ① | `red-de-pruebas-y-ci` | A | R2-2 · R2-3 · CAL2-05 · SEG2-03 · PER2-06 — **desplegado el 2026-09-26** (`f129867`): el CI de `master` vuelve a verde |
 | ② | `privacidad-y-auditoria` | A | R2-1 · SEG-10 · PER2-03 · CON2-01a · A-9 · SEG-09a |
 | ③ | `capacidad-bajo-carga` | A | R2-5 / E-1 · E-2 · PER2-04 · ARQ2-04a |
 | ④ | `costura-del-proveedor` | A | T-1 / R2-4 · T-1b · ARQ2-03a · R2-6 |
