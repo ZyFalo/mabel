@@ -12,7 +12,7 @@
 ## 2. Contrato del saludo y saludo sin historial (ARQ2-01)
 
 - [ ] 2.1 Escribir `backend/tests/test_contrato_del_saludo.py` (guardado, sin guardar, sin saludo) y ver fallar la del formato; declarar `GreetingResponse` en `schemas/chat.py` como `response_model` y devolver `created_at` como fecha; suites completas; mutación M3; restaurar y `cmp`
-- [ ] 2.2 **(depende de la pregunta 1 del PO)** Escribir `frontend/src/pages/__pruebas__/saludo-sin-historial.test.tsx` (chat, voz, no volver a pedir) y verlo fallar; añadir `anadirSaludoEnMemoria` al store y usarla en `Chat.tsx` y `Voice.tsx` cuando `greeting.id` sea nulo; vitest, tsc y ESLint; mutaciones M1 y M2; restaurar y `cmp`
+- [ ] 2.2 Escribir `frontend/src/pages/__pruebas__/saludo-sin-historial.test.tsx` (chat, voz, no volver a pedir) y verlo fallar; añadir `anadirSaludoEnMemoria` al store y usarla en `Chat.tsx` y `Voice.tsx` cuando `greeting.id` sea nulo; vitest, tsc y ESLint; mutaciones M1 y M2; restaurar y `cmp`
 - [ ] 2.3 Escribir `frontend/e2e/modelo-falso.mjs` (servidor compatible con OpenAI, streaming determinista con trozo final de `usage`) y una prueba de backend que compruebe que el adaptador OpenAI-compat lee su stream
 - [ ] 2.4 Escribir `frontend/e2e/saludo-sin-historial.spec.ts` sin interceptar `/greeting`, con una cuenta con `save_history=false`, contando las peticiones al volver a entrar; documentar cómo arrancar el backend contra el modelo falso
 
@@ -47,11 +47,19 @@
 - [ ] 7.2 `React.lazy` y `Suspense` para `AdminLayout` y las 8 páginas; `build.manifest: true`; trozos `panel-` para las páginas y `recharts`; `workbox.globIgnores: ['**/panel-*']`. Build, comprobación y medición del JS inicial antes y después
 - [ ] 7.3 Las 51 e2e del panel y el resto de las e2e; mutaciones M12 y M13; restaurar y `cmp`
 
-## 8. Cierre
+## 8. Memoria, saludo único y aviso sin historial (hallazgo y flujo aprobados el 2026-09-26)
 
-- [ ] 8.1 Suites completas: pytest, la prueba de PostgreSQL, vitest, tsc, ESLint con techo, build con `comprobar-carga-inicial.mjs`, y todas las e2e
-- [ ] 8.2 Documentación en el mismo commit: `API_REFERENCE.md` (contrato del saludo), `BACKEND_SERVICES.md` (`fusionar_meta` y el título condicionado), `FRONTEND_COMPONENTS.md` (saludo en memoria, `atenderErrorDeSesion`, formateador, carga diferida del panel), `TESTING_STRATEGY.md` (marca `postgres`, modelo falso, recuentos) y el estado en `PLAN_DE_MITIGACION_2026-09-24.md`
-- [ ] 8.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos
-- [ ] 8.4 Commit en `release/testing` y push
-- [ ] 8.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar en producción que el JS de entrada no contiene el panel y que `sw.js` no precachea trozos `panel-`
-- [ ] 8.6 **(PO)** Entrar con una cuenta de estudiante con el historial apagado y un check-in hecho, y ver el saludo una sola vez al volver a entrar
+- [ ] 8.1 Escribir `backend/tests/test_memoria_sin_historial.py` (los turnos anteriores llegan al modelo; no se guarda ningún mensaje; un turno con la firma alterada, sin firma o de otra sesión se descarta; el contexto tiene tope) y verla fallar; implementar la firma HMAC en `app/core/` con su propio ámbito, `SendMessageRequest.contexto` con topes, su uso en `send_message` sin historial y las firmas en el evento `done`; suites completas; mutaciones M14, M15 y M16; restaurar y `cmp`
+- [ ] 8.2 Después del grupo 3: anotar `saludo_generado_at` en `sessions.meta` con `fusionar_meta` y hacer que un segundo `POST /greeting` sin historial no llame al modelo; `backend/tests/test_saludo_sin_historial.py::test_tras_recargar_no_se_vuelve_a_generar`; mutación M17; restaurar y `cmp`
+- [ ] 8.3 `chatStore`: guardar en memoria (nunca en `localStorage` ni `sessionStorage`) los turnos firmados del hilo y enviarlos como `contexto` con cada mensaje, en el chat y en el modo voz; vitest del store
+- [ ] 8.4 Con el skill `frontend-design`: el aviso permanente de conversación sin guardar en `Chat.tsx` y `Voice.tsx` (`aviso-sin-historial.test.tsx`); e2e con el modelo falso registrando lo que recibe: el tercer mensaje llega con contexto, y tras recargar no hay segundo saludo y se ve el aviso
+- [ ] 8.5 Documentación en el mismo commit: `API_REFERENCE.md` (el `contexto` y las firmas), `BACKEND_SERVICES.md`, `FRONTEND_COMPONENTS.md`, `DATA_RETENTION_POLICY.md` (qué viaja y qué no se guarda sin historial) y `CLAUDE.md` (el patrón del historial opcional)
+
+## 9. Cierre
+
+- [ ] 9.1 Suites completas: pytest, la prueba de PostgreSQL, vitest, tsc, ESLint con techo, build con `comprobar-carga-inicial.mjs`, y todas las e2e
+- [ ] 9.2 Documentación en el mismo commit: `API_REFERENCE.md` (contrato del saludo), `BACKEND_SERVICES.md` (`fusionar_meta` y el título condicionado), `FRONTEND_COMPONENTS.md` (saludo en memoria, `atenderErrorDeSesion`, formateador, carga diferida del panel), `TESTING_STRATEGY.md` (marca `postgres`, modelo falso, recuentos) y el estado en `PLAN_DE_MITIGACION_2026-09-24.md`
+- [ ] 9.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos
+- [ ] 9.4 Commit en `release/testing` y push
+- [ ] 9.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar en producción que el JS de entrada no contiene el panel y que `sw.js` no precachea trozos `panel-`
+- [ ] 9.6 **(PO)** Entrar con una cuenta de estudiante con el historial apagado y un check-in hecho, y ver el saludo una sola vez al volver a entrar

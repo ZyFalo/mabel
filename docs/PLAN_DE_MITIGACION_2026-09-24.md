@@ -204,7 +204,7 @@ Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambi
 | ③ | `capacidad-bajo-carga` | A | R2-5 / E-1 · E-2 · PER2-04 · ARQ2-04a |
 | ④ | `costura-del-proveedor` | A | T-1 / R2-4 · T-1b · ARQ2-03a · R2-6 |
 | ⑤ | `espera-en-frio` | A | R2-4b |
-| ⑥ | `flujo-del-estudiante` | A | ARQ2-01 · ARQ2-02 · A-6 · C-3a · Q-5 · E-3a |
+| ⑥ | `flujo-del-estudiante` | A | ARQ2-01 · ARQ2-02 · A-6 · C-3a · Q-5 · E-3a · **memoria sin historial** (hallazgo del 2026-09-26: sin historial, Mabel no recordaba nada de la conversación abierta; flujo aprobado por el PO) |
 | ⑦ | `seguridad-del-estudiante` | A-B | Líneas del SOS · Vocabulario de riesgo · Capacidad de Modal · Q-7 |
 | ⑧ | `limpieza-previa` | B | Muerto-1 · Muerto-2 · Muerto-3 · T-3 · ARQ2-06 / §10 · MUE2-03 · MUE2-05 · MUE2-07 y restos |
 | ⑨ | `contratos-en-las-fronteras` | C | ARQ2-05 · T-2 · A-1 · A-5 |

@@ -101,3 +101,10 @@ Además:
 - El valor real de `LLM_TIMEOUT_MS` en Railway (180 s según `CLAUDE.md`).
 - Si el PO autoriza la medición controlada contra Modal. Tiene un coste pequeño y va fuera del horario del estudio.
 - Si en Voz conviene impedir que el estudiante hable mientras llega el saludo. Aquí solo se muestra la espera.
+
+## Decisiones del PO del 2026-09-26
+
+- Horario del estudio **aún sin definir**: la estimación se da por hora encendida, para aplicarla cuando se sepa.
+- `LLM_TIMEOUT_MS` en producción: **180000** (3 minutos).
+- **Autorizada una medición corta contra Modal** (arranques en frío y en caliente), fuera de las horas de uso. La corre la sesión de desarrollo con el `.env` local, tras comprobar sin mostrar valores que apunta a Modal.
+- En el modo voz, **el micrófono espera al saludo**, con el aviso de espera visible.

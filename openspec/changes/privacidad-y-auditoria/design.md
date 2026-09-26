@@ -89,3 +89,9 @@ Además:
 - ¿Se aplica el mismo tope a `ReportStatusUpdate.notes`, que tiene la misma carencia? Es una línea, pero está fuera de los hallazgos de este cambio.
 - ¿Se cierra A-9 sin cambio de código, con la prueba existente como evidencia?
 - ¿Se registra en la bitácora el intento rechazado de exportar Seguridad por grupo? La propuesta es no, porque no se exportó nada.
+
+## Decisiones del PO del 2026-09-26
+
+- Tope de **2 000 caracteres** en las notas de un evento de seguridad **y** en las de los reportes (`ReportStatusUpdate.notes`).
+- A-9: **usar las guardas igualmente**. La ruta `/llm/health` sigue abierta a los estudiantes, que la usan para despertar el modelo, así que no puede llevar `require_admin`; lo que cambia es que la decisión de mostrar el motor use la definición de rol compartida en vez de la cadena `"admin"` escrita a mano, con su prueba.
+- No se registran en la bitácora los intentos rechazados de exportar Seguridad por grupo (recomendación del diseño; el PO no la objetó).

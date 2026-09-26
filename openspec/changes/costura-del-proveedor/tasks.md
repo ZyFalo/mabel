@@ -36,11 +36,7 @@
 
 ## 6. Reetiquetado de las respuestas ya escritas (T-1b)
 
-- [ ] 6.1 Escribir `backend/scripts/reetiquetar_modelo_de_las_respuestas.sql` como un único bloque `DO` con `ensayo`, `modelo_gemini` y `esperado`; `jsonb_set` solo sobre `model`; sin funciones en `pg_temp` ni el operador `?`
-- [ ] 6.2 Ensayo y ejecución contra el Postgres de desarrollo con filas sintéticas en periodos `gemini`, `mabel_gemma4` y anteriores al primer cambio, más un saludo; comprobar que `greeting` sigue intacta y que un `esperado` falso aborta sin escribir
-- [ ] 6.3 **(PO)** Confirmar el valor de `GEMINI_MODEL` en Railway durante los periodos `gemini`, y fijarlo en `modelo_gemini`
-- [ ] 6.4 **(PO)** Con el arreglo de código ya desplegado, ejecutar el ensayo en producción y revisar los recuentos por periodo (referencia: 255) y la mediana de latencia de cada uno
-- [ ] 6.5 **(PO)** Ejecutarlo con `ensayo = false` y el `esperado` del ensayo. Después, consulta de solo lectura: ninguna respuesta de un periodo `gemini` con el modelo del fine-tune, y el número de saludos sin cambios
+- [x] 6.1 **Descartado por el PO el 2026-09-26**: todos los datos de la base de producción son de prueba; no se corrigen datos históricos. Basta con que las respuestas nuevas registren el modelo real (grupo de T-1).
 
 ## 7. Documentación
 

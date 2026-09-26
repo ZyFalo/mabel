@@ -14,7 +14,9 @@ Hallazgos: ARQ2-01 y ARQ2-02 (`docs/AUDITORIA_CODIGO_2026-09-24.md` §3.bis), A-
 ## What Changes
 
 - **El saludo tiene un contrato declarado**: `POST /sessions/{id}/greeting` pasa a tener `response_model`, con `id` anulable y `created_at` como fecha, en un solo formato con y sin historial (ARQ2-01).
-- **Sin historial, el saludo se muestra y no se vuelve a pedir**: el cliente añade al hilo en memoria el saludo que devuelve el servidor cuando no se guardó, y no vuelve a pedirlo mientras ese hilo siga en memoria. Aplica a `Chat.tsx` y también a `Voice.tsx`, que repite el patrón y la auditoría no cita (ARQ2-01).
+- **Sin historial, Mabel saluda una sola vez por conversación** (flujo aprobado por el PO el 2026-09-26): el cliente añade al hilo en memoria el saludo que no se guardó y no lo vuelve a pedir; el servidor anota solo la hora del saludo, así que al recargar no lo genera otra vez. Aplica a `Chat.tsx` y a `Voice.tsx`, que repite el patrón y la auditoría no cita (ARQ2-01).
+- **Sin historial, la conversación abierta tiene memoria** (hallazgo del 2026-09-26, fuera de las auditorías): hoy el servidor manda al modelo solo el último mensaje y Mabel no recuerda nada de lo anterior. El cliente enviará los turnos del hilo en memoria, firmados por el servidor con HMAC para que no se puedan falsificar, y el servidor no los guarda.
+- **Un aviso permanente** en las conversaciones sin historial: no se guardan y empezarán de cero al recargar o salir.
 - **Escrituras de la sesión sin foto vieja**:
   - el título automático se escribe con un `UPDATE` condicionado a que la sesión no tenga nombre;
   - toda escritura de `sessions.meta` (rastro de turnos fallidos, ajustes del check-in, check-in tardío) se fusiona sobre el valor vigente en la base, bajo bloqueo de fila (ARQ2-02).

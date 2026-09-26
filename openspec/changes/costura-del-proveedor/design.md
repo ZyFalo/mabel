@@ -92,7 +92,9 @@ La lista definitiva sale de las frases reales del 2026-09-20 y de la corrida del
 - **Saludo**: si el freno corta por degeneración, `generate_greeting` devuelve `None` y no guarda nada. Es el mismo camino que ya existe para un saludo duplicado, y el cliente lo trata como «sin saludo». Si salta la identidad, se comporta como en el envío.
 - **Titulado**: una coincidencia de identidad descarta el título. Por degeneración no puede cortar antes de su tope de 200 caracteres, pero pasa igual por la envoltura.
 
-### D11. El reetiquetado es un bloque `DO` con ensayo
+### D11. ~~El reetiquetado es un bloque `DO` con ensayo~~ (descartada)
+**Descartada por el PO el 2026-09-26**: todos los datos de la base de producción son de prueba y no se corrigen datos históricos; basta con que las respuestas nuevas registren el modelo real. Se conserva el razonamiento por si hiciera falta en otro momento.
+
 Se versiona en `backend/scripts/reetiquetar_modelo_de_las_respuestas.sql`, como el script de R-1, y sigue sus lecciones: nada de funciones en `pg_temp` ni del operador `?`, que DBeaver/JDBC trata como parámetro.
 1. Los periodos salen de `audit_logs` (`action = 'change_config'`, `detail->>'key' = 'llm_provider_active'`), con `lead()` sobre `created_at` y `new_value` como proveedor. La columna es `detail`, no `details`.
 2. Solo se tocan las respuestas de periodos `gemini` que registran `mabel-gemma4-e4b-Q4_K_M`. Se cambia la clave `model` con `jsonb_set` y la clave `greeting` no se toca.
@@ -115,7 +117,7 @@ La corrida de `sonsacar_modelo` contra Mabel-Gemma4 usa `LLM_BASE_URL` y `LLM_AP
 - **[Voz y subtítulos]** → el texto llega igual, con retraso; se pasan los e2e de voz.
 - **[Los dobles de prueba sin `model_name` rompen la suite]** → se actualizan en el mismo commit; es el efecto buscado de D3.
 - **[Conflicto con `capacidad-bajo-carga`]**, que pone un `commit()` en las mismas tres llamadas → el que se integre segundo se rebasa; los dos cambios son de pocas líneas en esos puntos.
-- **[La línea temporal del SQL es incorrecta si alguien cambió el proveedor fuera del panel]** → el ensayo enseña los recuentos por periodo y la mediana de latencia; la referencia es la medición del 24 (255 y 25).
+- **[La línea temporal del SQL es incorrecta si alguien cambió el proveedor fuera del panel]** → el ensayo enseña los recuentos por periodo y la mediana de latencia; la referencia es la medición del 24 (255 y 25). *(Sin objeto: D11 descartada.)*
 - **[El índice `uq_messages_session_greeting` depende de `meta->>'greeting'`]** → `jsonb_set` solo sobre `model`, y comprobación posterior de que el número de saludos no cambia.
 - **[Alguien llama a `generate_stream` de un adaptador crudo con `corte=`]** → solo `ChatService` pasa `corte`, y su `llm` siempre está envuelto (prueba de D2).
 
@@ -142,21 +144,21 @@ Cada mutación se aplica, se corre la suite con `PYTHONDONTWRITEBYTECODE=1 pytho
 Además:
 - **Medición**: el tiempo hasta el primer texto visible, antes y después, con un modelo falso que escribe a ritmo fijo. El retraso esperado es W dividido por ese ritmo.
 - **Banco**: la corrida contra Mabel-Gemma4 (D12).
-- **SQL**: ensayo y ejecución contra el Postgres de desarrollo con filas sintéticas, incluido un `esperado` falso que debe abortar.
+- ~~**SQL**: ensayo y ejecución contra el Postgres de desarrollo con filas sintéticas~~ (D11 descartada).
 - **Producción, tras el despliegue** (solo lectura): las filas nuevas registran `model` y `provider` coherentes con `llm_provider_active`, y el recuento de `meta.corte`.
 
 ## Migration Plan
 
 1. Desplegar el código cuando el PO pida el merge. A partir de ahí las filas nuevas son correctas.
 2. El PO confirma el nombre del modelo de Gemini de los periodos `gemini`.
-3. El PO ejecuta el SQL en modo ensayo, revisa los recuentos y lo ejecuta de verdad con `esperado`.
+3. ~~El PO ejecuta el SQL en modo ensayo~~ (D11 descartada).
 4. Comprobación de solo lectura.
 
 Marcha atrás del código: revertir el commit. Las claves nuevas de `meta` son inocuas. Marcha atrás de los datos: la misma lógica de periodos, devolviendo `LLM_MODEL`.
 
 ## Open Questions
 
-- **(PO)** El valor de `GEMINI_MODEL` en Railway durante los periodos `gemini`, y si cambió en algún momento.
+- ~~El valor de `GEMINI_MODEL`~~: `gemini-2.5-flash` (PO, 2026-09-26); ya no hace falta para reetiquetar.
 - **(PO)** El texto exacto de la frase fija de identidad (D7).
-- **(PO)** Si se acepta marcar las filas reetiquetadas con `meta.reetiquetado = true`. La decisión del 25 fue sobrescribir, y la marca no conserva el original, pero deja rastro para quien analice.
+- ~~Marcar las filas reetiquetadas~~: sin objeto, D11 descartada (PO, 2026-09-26).
 - El valor final de W, que depende de la lista definitiva de patrones; la prueba de la tarea 4.1 lo impone.

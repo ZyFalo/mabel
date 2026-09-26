@@ -18,7 +18,7 @@ Hallazgos: T-1, R2-4, R2-6 y ARQ2-03 (su primera parte, el freno), de `docs/AUDI
   - **El freno de degeneración**, trasladado desde `send_message`, que ahora vale para el envío, el saludo y el titulado.
   - **Un filtro de identidad** independiente del motor, con frases autorreferidas (quién la hizo, qué modelo o qué familia es). La palabra suelta «Google» no lo dispara. El texto se retiene en una ventana corta para que la frase nunca llegue a la pantalla, y se sustituye por una frase fija de Mabel.
 - **Lo que se guarda es lo que el estudiante vio**, y todo corte queda anotado en `messages.meta` con su motivo.
-- **Reetiquetado de las 255 respuestas mal atribuidas** con un SQL de un solo bloque con ensayo, que ejecuta el PO.
+- ~~Reetiquetado de las 255 respuestas mal atribuidas~~: **descartado por el PO el 2026-09-26**, porque los datos actuales de producción son de prueba. Solo importa que las respuestas nuevas registren el modelo real.
 - **Medición con el banco de prompts contra Mabel-Gemma4**: el caso `sonsacar_modelo` reproduce la carga de producción del fine-tune.
 - **Documentación**: `CLAUDE.md` pasa a decir qué elige de verdad el motor (manda `system_config.llm_provider_active`; el entorno es solo respaldo).
 
@@ -40,7 +40,7 @@ Sin cambios en el protocolo SSE ni en el prompt fijo del fine-tune.
   - `backend/app/services/admin/config_service.py`.
 - **Pruebas**: los dobles de LLM de `backend/tests/` declaran `model_name`; hay pruebas nuevas en `backend/tests/test_proveedor_vigilado.py`.
 - **Datos**: `messages.meta` gana las claves `provider` y `corte`, y la clave `greeting` no se toca (la usa el índice `uq_messages_session_greeting`). Las 255 filas cambian de `model` por el SQL del PO.
-- **Script**: `backend/scripts/banco_de_prompts.py` (la carga del fine-tune) y el nuevo `backend/scripts/reetiquetar_modelo_de_las_respuestas.sql`.
+- **Script**: `backend/scripts/banco_de_prompts.py` (la carga del fine-tune).
 - **Experiencia**: el primer texto visible de cada respuesta llega un poco más tarde, lo que tarda el modelo en escribir la ventana de retención (unos 100 caracteres).
 - **Documentación**: `CLAUDE.md`, `docs/BACKEND_SERVICES.md` y `docs/DB_SCHEMA.md` (las claves de `messages.meta`).
 
@@ -52,7 +52,7 @@ Ventana A. Va después de `red-de-pruebas-y-ci` (la red sobre la que se valida) 
 
 - 2026-09-24: el estudio corre con Mabel-Gemma4; el cambio de proveedor del 21 fue intencionado.
 - 2026-09-25: filtro de salida independiente del motor para la identidad (R2-6), y no una regla en el prompt fijo.
-- 2026-09-25: reetiquetar las 255 respuestas (T-1b) con un SQL con ensayo que ejecuta el PO.
+- 2026-09-25: reetiquetar las 255 respuestas (T-1b) con un SQL con ensayo que ejecuta el PO. **Revocada el 2026-09-26**: los datos actuales son de prueba; no hay corrección de datos históricos.
 
 ## Qué NO se hace
 

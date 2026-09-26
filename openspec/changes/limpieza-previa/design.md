@@ -114,3 +114,8 @@ Además, antes de cada retirada va la prueba de ausencia de uso, y después, sui
 - **`VITE_APP_VERSION`** (`Config.tsx:2239`) nunca se define, así que el panel muestra siempre `0.1.0`. ¿Se retira la fila o se le da un valor real, como el commit desplegado? Decide el PO. Hoy también `/api/v1/health` devuelve `0.1.0` fijo.
 - **La auditoría del 20 contó cinco funciones muertas en `constants/` y `utils/`; hoy hay cuatro.** `STAFF_ROLES` deja de estar muerta con la decisión 4, y `MAX_GREETING_LENGTH` se queda porque la usa una prueba de diseño.
 - **Si la nota de `DECISIONES.md:195` basta** o el PO prefiere no tocar el registro de decisiones.
+
+## Decisiones del PO del 2026-09-26
+
+- `VITE_APP_VERSION`: **valor real**, el hash corto del commit inyectado en el build, para que el panel diga qué versión está desplegada.
+- La contraseña de `create_db.py` es **solo de la base local**: basta con retirar el guion.

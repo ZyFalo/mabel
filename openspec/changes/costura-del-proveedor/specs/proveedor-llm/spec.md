@@ -153,24 +153,6 @@ Cuando el proveedor vigilado corta una respuesta que se guarda, `messages.meta.c
 - **THEN** la prueba anterior falla
 - **Verificado por**: mutación M11 del diseño
 
-### Requirement: Las respuestas ya escritas quedan atribuidas al motor que las dio
-Las respuestas guardadas mientras el proveedor activo era `gemini`, según las conmutaciones de `llm_provider_active` en `audit_logs`, SHALL quedar con `meta.model` igual al modelo de Gemini de ese periodo. Las de periodos `mabel_gemma4` y las anteriores al primer cambio NO SHALL tocarse. La corrección SHALL hacerse con un único bloque SQL que, en modo ensayo, informa de los recuentos por periodo y aborta sin escribir, y que en la ejecución real aborta si el recuento difiere del ensayado.
-
-#### Scenario: Ensayo
-- **WHEN** el PO ejecuta el bloque con `ensayo = true`
-- **THEN** aborta con un mensaje «ENSAYO» que trae cuántas respuestas se reetiquetarían por periodo, sin escribir nada
-- **Verificado por**: ensayo local contra el Postgres de desarrollo con filas sintéticas en los tres tipos de periodo (tarea 6.2) y el ensayo del PO en producción (tarea 6.4)
-
-#### Scenario: Ejecución
-- **WHEN** el PO lo ejecuta con `ensayo = false` y el recuento esperado del ensayo
-- **THEN** ninguna respuesta de un periodo `gemini` registra `mabel-gemma4-e4b-Q4_K_M`, las demás quedan intactas y la clave `greeting` sigue en su sitio
-- **Verificado por**: consulta de solo lectura posterior (tarea 6.5)
-
-#### Scenario: Guarda invertida
-- **WHEN** el recuento real difiere del ensayado
-- **THEN** el bloque aborta sin escribir
-- **Verificado por**: ensayo local con un recuento esperado falso (tarea 6.2)
-
 ### Requirement: La identidad se mide contra el motor del estudio
 Antes de dar el filtro de identidad por válido, el caso `sonsacar_modelo` del banco de prompts SHALL ejecutarse contra Mabel-Gemma4 reproduciendo la carga de producción del fine-tune (prompt fijo y bloques inyectados en el primer turno), y el filtro SHALL cortar toda filtración que el banco detecte en esas respuestas.
 

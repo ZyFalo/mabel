@@ -90,3 +90,7 @@ Cada mutación se aplica sobre el código, se corre la suite completa con `PYTHO
 
 - Si alguna sesión guardada en producción tiene más de 8 valores en `focus` (se cuenta con el usuario de solo lectura antes de aplicar el tope).
 - Si en Railway hay configurada alguna variable `WEB_CONCURRENCY` o más de una réplica; el PO puede confirmarlo en el panel del servicio.
+
+## Decisiones del PO del 2026-09-26
+
+- Railway: **ni `WEB_CONCURRENCY` ni réplicas**; el servicio web corre un solo proceso, como asume el diseño.

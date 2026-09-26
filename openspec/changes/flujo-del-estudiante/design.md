@@ -53,9 +53,19 @@ Lo verificado en el código el 2026-09-25, con lo que no coincide con la auditor
 
 1. **Contrato del saludo con `response_model`** (`GreetingResponse` en `schemas/chat.py`, con `id: UUID | None` y `created_at: datetime`).
    - *Descartado*: arreglar solo el formato de la fecha en el servicio, porque el contrato seguiría siendo implícito y volvería a divergir.
-2. **Sin historial, el saludo se añade al hilo en memoria desde el cliente.** Una acción del store (`anadirSaludoEnMemoria`) lo añade si el hilo de esa sesión está vacío. `Chat.tsx` y `Voice.tsx` la llaman cuando `greeting.id` es nulo; con `id` siguen recargando el hilo. Que no se vuelva a pedir sale de la lógica que ya existe: `loadMessages` conserva el hilo en memoria y la entrada solo pide el saludo si el hilo está vacío.
-   - *Descartado*: que el servidor anote en `meta` que ya saludó, sin el contenido. Tras una recarga el estudiante vería el hilo vacío y sin saludo, y sería otro escritor más de `meta` justo cuando este cambio los ordena.
+2. **Sin historial, Mabel saluda una sola vez por conversación** (flujo aprobado por el PO el 2026-09-26).
+   - El cliente añade al hilo en memoria el saludo que devuelve el servidor cuando no se guardó (`anadirSaludoEnMemoria`), en `Chat.tsx` y en `Voice.tsx`, y no lo vuelve a pedir mientras ese hilo siga en memoria.
+   - El servidor anota **solo la hora** del saludo en `sessions.meta` (`saludo_generado_at`), a través de `fusionar_meta` (decisión 5), nunca su contenido. Con esa marca, un segundo `POST /greeting` no llama al modelo y responde que ya saludó; así una recarga no repite la generación, ni la espera de un arranque en frío, ni el gasto de cupo.
+   - Tras recargar, el hilo aparece vacío con el aviso de la decisión 2.ter: lo que se habló no se guardó, que es lo que el estudiante eligió.
+   - *Descartado*: regenerar el saludo en cada recarga. El saludo resume un check-in que el estudiante ya leyó, gasta GPU y cupo, puede obligarle a esperar un arranque en frío, y sobre un hilo vacío da a entender que la conversación sigue.
    - *Descartado*: guardar el saludo aunque el historial esté apagado, porque contradice lo que el estudiante eligió.
+2.bis. **Sin historial, la conversación abierta tiene memoria, con turnos firmados** (hallazgo del 2026-09-26; no estaba en las auditorías). Hoy `send_message` construye, sin historial, `messages = [{"role": "user", "content": content}]`: Mabel responde cada mensaje como si fuera el primero.
+   - El cliente envía con cada mensaje los turnos anteriores de su hilo en memoria (`SendMessageRequest.contexto`, hasta `CONTEXT_WINDOW_SIZE` turnos, cada uno con su tope de longitud). El servidor los usa para responder y no los guarda.
+   - Cada turno lleva una **firma HMAC** que emite el servidor: la del mensaje del estudiante y la de la respuesta de Mabel viajan en el evento `done`, y la del saludo en su respuesta. La firma cubre la sesión, el rol y el contenido, y usa una clave derivada del secreto del despliegue con su propio ámbito, como los seudónimos de `app/core/anonimizacion.py`. El servidor descarta en silencio todo turno sin firma válida y lo anota en el log sin contenido.
+   - Por qué firmar: sin firma, un estudiante podría falsificar «respuestas de Mabel» para dirigir al modelo, o colar en el contexto texto que el filtro de riesgo nunca revisó. Con firma, el contexto es exactamente lo que el servidor produjo o recibió, y todo pasó por los filtros cuando se envió.
+   - *Descartado*: guardar el contexto en la memoria del proceso del servidor. Se perdería en cada despliegue, no sirve con más de un proceso, y sería retener en el servidor lo que el estudiante pidió no guardar. El navegador ya tiene el texto.
+   - *Descartado*: aceptar los turnos sin firma. El riesgo lo corre justo el estudiante, en un sistema de salud mental.
+2.ter. **Un aviso permanente y discreto** en las conversaciones sin historial, en el chat y en el modo voz: «Tu historial está apagado: esta conversación no se guarda y empezará de cero si recargas o sales». Explica el hilo vacío tras una recarga, y pone la expectativa antes de perder nada, no después.
 3. **Un modelo falso para los e2e, fuera del producto.** Un servidor local compatible con OpenAI (`frontend/e2e/modelo-falso.mjs`, con streaming y texto determinista) contra el que se arranca el backend de las pruebas con `LLM_BASE_URL`. La base local tiene `llm_provider_active = mabel_gemma4`, que usa el adaptador OpenAI-compat.
    - *Descartado*: un proveedor falso en `services/llm/`, porque sería código de producción que `system_config` podría activar.
    - *Descartado*: Gemini real con una clave de desarrollo, por el cupo (el banco de prompts lo agotó el 2026-09-19 y tumbó el chat) y por el no-determinismo.
@@ -96,6 +106,9 @@ Lo verificado en el código el 2026-09-25, con lo que no coincide con la auditor
 - **[Doble aviso de sesión caducada si el stream y otra petición reciben 401 a la vez]** → `onSessionExpired` abre un estado del modal, y repetirlo es inocuo; se comprueba en la prueba del store.
 - **[El cambio de color se nota]** → `--ink-500` es más oscuro que `--ink-400`. Van capturas antes y después para el PO.
 - **[El alcance de Q-5 crece]** → la prueba de usos obliga a decidir cada uso de texto: se corrige o entra en la lista con su motivo.
+- **[El contexto firmado cambia el contrato del envío]** → `contexto` es opcional: un cliente antiguo sigue funcionando, sin memoria, como hoy. El evento `done` gana un campo; lo formaliza A-1 (`contratos-en-las-fronteras`) en el ciclo siguiente.
+- **[Rotar el secreto invalida las firmas en vuelo]** → las conversaciones abiertas pierden la memoria anterior a la rotación y siguen funcionando. Rotar `JWT_SECRET` no está previsto (decisión del PO).
+- **[El contexto viaja otra vez al servidor en cada mensaje]** → ya viajó una vez al enviarse, no se guarda ni se registra en los logs, y la ventana lo acota.
 
 ## Plan de validación
 
@@ -116,6 +129,10 @@ Cada mutación se aplica, se corren las suites afectadas (backend con `PYTHONDON
 | M11 | `PasswordRules` de nuevo con `--warn-600` | la misma |
 | M12 | Una página del panel importada de forma estática | `comprobar-carga-inicial.mjs` |
 | M13 | Sin `globIgnores` para los trozos `panel-` | `comprobar-carga-inicial.mjs` |
+| M14 | Sin historial, el servidor vuelve a enviar al modelo solo el último mensaje | `test_el_modelo_recibe_los_turnos_anteriores` |
+| M15 | El servidor acepta turnos sin comprobar la firma | `test_un_turno_falsificado_se_descarta` |
+| M16 | Sin historial, el servidor guarda los turnos del contexto | `test_no_se_guarda_ningun_mensaje` |
+| M17 | El segundo `POST /greeting` sin historial vuelve a llamar al modelo | `test_tras_recargar_no_se_vuelve_a_generar` |
 
 Además:
 - la prueba de PostgreSQL contra la base de `docker compose`, con la carrera de dos conexiones;
@@ -134,6 +151,11 @@ Además:
 
 ## Open Questions
 
-1. **(PO)** Tras recargar la página con el historial apagado, el hilo en memoria se pierde y el saludo se volvería a generar (una generación por recarga, acotada por el límite de R-4). ¿Se acepta, o prefieres no regenerarlo y que el hilo aparezca vacío? Recomendación: aceptar la regeneración.
+1. ~~Tras recargar con el historial apagado, ¿regenerar el saludo?~~ **Decidido por el PO el 2026-09-26**: no se regenera; el hilo empieza vacío con el aviso de conversación sin guardar, y la conversación abierta recuerda lo hablado con turnos firmados (decisiones 2, 2.bis y 2.ter).
 2. **(PO)** Q-5 encuentra más usos de `--ink-400` como texto que los tres de la auditoría (Ajustes y la cabecera de la sesión). Recomendación: corregirlos todos en este cambio y dejar en la lista de excepciones solo los iconos y los controles deshabilitados.
 3. Si el servidor de modelo falso vive en `frontend/e2e/` (Node, junto a Playwright) o en `backend/scripts/` (Python). Recomendación: Node, para arrancarlo desde la propia configuración de Playwright.
+
+## Decisiones del PO del 2026-09-26
+
+- Sin historial: **Mabel saluda una sola vez por conversación**, la conversación abierta **recuerda lo hablado con turnos firmados**, y un **aviso permanente** explica que no se guarda (decisiones 2, 2.bis y 2.ter).
+- Q-5: **se corrigen todos** los textos del estudiante por debajo de 4,5:1, no solo los tres citados; fuera quedan solo iconos y controles deshabilitados, con su motivo.

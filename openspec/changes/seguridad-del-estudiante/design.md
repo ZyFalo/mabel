@@ -127,3 +127,12 @@ Marcha atrás:
 - ¿Conserva alguien la lista original de las 18 frases de la ronda 4? Si no, el banco se reconstruye con lo documentado y el PO lo revisa.
 - ¿Se fija la versión de la imagen de llama.cpp en `Gemma4-Mabel`?
 - Quién ejecuta la corrida y la medición contra Modal, y con qué credenciales del endpoint.
+
+## Decisiones del PO del 2026-09-26
+
+- Líneas del SOS: **el número de Bienestar UMB y la fuente de la 155 aún no están**. Se prepara todo con 123, 106 y 155, y Bienestar se añade cuando llegue.
+- Las líneas se guardan **desde el panel** (Configuración) una vez unificada la regla de número marcable, no con SQL.
+- Umbrales del vocabulario: **100 % del banco de trabajo, al menos 80 % de las frases reservadas y como mucho 1 falso positivo de cada 9**.
+- La lista de 18 frases de la ronda 4 no existe: **se reconstruye** desde las rondas de QA y la memoria, y se muestra al PO antes de usarla.
+- **Se fija la versión de la imagen de llama.cpp** en Modal antes del estudio.
+- Las mediciones contra Modal **las corre la sesión de desarrollo con el `.env` local**, tras comprobar sin mostrar valores que apunta a Modal; ninguna salida con texto de conversaciones sale del equipo.
