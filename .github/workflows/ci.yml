@@ -50,11 +50,15 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: |
-            backend/requirements.txt
-            backend/requirements-dev.txt
+            backend/requirements.lock
+            backend/requirements-dev.lock
 
       - name: Instalar dependencias
-        run: pip install -r requirements.txt -r requirements-dev.txt
+        # Desde el bloqueo de desarrollo: las mismas versiones que instala
+        # la imagen (`requirements.lock`) más pytest, y con hashes. Instalar
+        # desde los rangos validaría lo último publicado ese día, que no es
+        # lo que se despliega (cambio `fijar-dependencias`).
+        run: pip install --require-hashes -r requirements-dev.lock
 
       - name: Ruff (linter)
         # `scripts/` ya pasa limpio y entra (2026-09-25). `alembic/` sigue
@@ -67,10 +71,13 @@ jobs:
         run: python -m pytest tests/ -v --tb=short
 
       - name: La aplicación arranca
-        # Comprueba que el árbol de importaciones está sano. Un error aquí
-        # significa un contenedor que muere al arrancar, que es la forma
-        # más cara de enterarse. Las variables vienen del `env:` del job.
-        run: python -c "from app.main import app; print(f'{len(app.routes)} rutas registradas')"
+        # Comprueba que el árbol de importaciones está sano y que la API se
+        # describe entera. Un error aquí significa un contenedor que muere
+        # al arrancar, que es la forma más cara de enterarse. Las variables
+        # vienen del `env:` del job. Cuenta desde OpenAPI y no con
+        # `len(app.routes)`: desde FastAPI 0.141 `app.routes` ya no aplana
+        # los routers incluidos y daba 22 en vez de las rutas reales.
+        run: python -c "from app.main import app; rutas = app.openapi()['paths']; print(f'{sum(len(m) for m in rutas.values())} operaciones en {len(rutas)} rutas de la API')"
 
   frontend:
     name: Frontend

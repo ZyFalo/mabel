@@ -45,7 +45,7 @@ cd mabel
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install --require-hashes -r requirements-dev.lock   # versiones exactas (docs/LOCAL_DEV_SETUP.md §4.1)
 cd ..
 
 # 3. Variables de entorno
@@ -127,7 +127,8 @@ Mabel-IA/
 │   │   │   └── llm/        # LLM abstraction (adapter pattern)
 │   │   └── main.py
 │   ├── alembic/            # Migraciones
-│   └── requirements.txt
+│   ├── requirements.txt    # Lo que se pide (rangos)
+│   └── requirements.lock   # Lo que se instala (versiones exactas y hashes)
 ├── frontend/
 │   ├── src/
 │   │   ├── api/            # Axios client

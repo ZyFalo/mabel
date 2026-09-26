@@ -52,6 +52,6 @@
     8. `CLAUDE.md`: el comando de lint del backend a `ruff check app tests scripts`, y el formato solo sobre los archivos tocados.
     9. `--max-warnings=20` es un techo, no un trinquete: precisar el comentario del CI, `TESTING_STRATEGY.md` y el spec (quien arregle avisos baja el techo en el mismo commit).
     10. `peticion()` copiada cuatro veces y ya divergente: una sola en `tests/support.py`, usada por las cuatro baterías.
-- [ ] 7.4 Commit en `release/testing` y push
-- [ ] 7.5 **(PO)** Confirmar en GitHub Actions que los jobs `backend` (3.11 y 3.14) y `frontend` están en verde
-- [ ] 7.6 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar que la aplicación arranca y responde en `/api/v1/health`
+- [x] 7.4 Commit en `release/testing` y push. **2026-09-26**: `1261273`, empujado a las 06:08; `6943faa` (solo documentos) después
+- [x] 7.5 **(PO)** Confirmar en GitHub Actions que los jobs `backend` (3.11 y 3.14) y `frontend` están en verde. **2026-09-26**: la ejecución #82 (`1261273`) y la de `6943faa`, en verde los cuatro jobs; leído en Actions desde el navegador del PO. El rojo que vio el PO era `master` (`cf1f612`, #81: «collected 94 items / 22 errors», el propio R2-2)
+- [x] 7.6 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar que la aplicación arranca y responde en `/api/v1/health`. **2026-09-26**: merge `f129867` (acordado: «integrar ① cuando el CI esté en verde»); el CI de `master` vuelve a verde por primera vez desde el 15 de septiembre; Railway lo marca «Active» en `mabel-app / production`; `/api/v1/health` 200 `ok`, la SPA y su JS 200. Como el `CMD` encadena `alembic upgrade head` y `seed_admin.py` antes de uvicorn, que arranque confirma también que la lista de permitidos deja pasar lo que ejecuta

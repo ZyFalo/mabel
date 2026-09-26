@@ -185,7 +185,7 @@ Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y 
 
 ### 4.5 E2E del panel de administración (2026-09-22)
 
-Hasta esta fecha el panel no tenía **ninguna** prueba de extremo a extremo: lo que se había validado de él se validó con guiones de un solo uso que se borraban al terminar. **Conteo al 2026-09-23, tras R-1 y R-4: 595 pruebas de backend (pytest), 371 de frontend (vitest) y 121 de extremo a extremo, 51 de ellas del panel.** Al 2026-09-26, tras el cambio `red-de-pruebas-y-ci`: **639 de pytest y 372 de vitest**. Las 44 de backend nuevas vigilan en su cableado las guardas que se podían invertir sin que nada fallara: la identidad en la cola de crisis, la puerta de consentimiento, la revocación y el borrado real con `solo_uso`, todas las exportaciones CSV sin clave, la detección de riesgo antes del límite, el título sin historial y qué guiones viajan en la imagen; cada una se validó por mutación (M1-M16 y D1-D4 del diseño del cambio).
+Hasta esta fecha el panel no tenía **ninguna** prueba de extremo a extremo: lo que se había validado de él se validó con guiones de un solo uso que se borraban al terminar. **Conteo al 2026-09-23, tras R-1 y R-4: 595 pruebas de backend (pytest), 371 de frontend (vitest) y 121 de extremo a extremo, 51 de ellas del panel.** Al 2026-09-26, tras el cambio `red-de-pruebas-y-ci`: **639 de pytest y 372 de vitest**; tras `fijar-dependencias`, **648 de pytest**, y las 121 e2e en verde contra un backend en Python 3.11 con las versiones de `requirements.lock` (FastAPI 0.141.1, Starlette 1.7.0, SQLAlchemy 2.1.1), arrancado con la cadena del `CMD` de la imagen. Las 44 de backend nuevas vigilan en su cableado las guardas que se podían invertir sin que nada fallara: la identidad en la cola de crisis, la puerta de consentimiento, la revocación y el borrado real con `solo_uso`, todas las exportaciones CSV sin clave, la detección de riesgo antes del límite, el título sin historial y qué guiones viajan en la imagen; cada una se validó por mutación (M1-M16 y D1-D4 del diseño del cambio).
 
 | Archivo | Qué garantiza |
 |---|---|
@@ -210,7 +210,7 @@ Existe desde el 2026-09-15. Se ejecuta en cada push a `master`, `release/**` y `
 
 | Job | Qué hace |
 |---|---|
-| `backend` (Python 3.11 y 3.14) | `ruff check app tests scripts`, `pytest tests/` y comprobar que la aplicación se importa. `DATABASE_URL` y `JWT_SECRET` van a nivel de job, con valores ficticios: ninguna prueba abre una conexión |
+| `backend` (Python 3.11 y 3.14) | Instala desde `requirements-dev.lock` con `pip install --require-hashes`; después `ruff check app tests scripts`, `pytest tests/` y comprobar que la aplicación se importa. `DATABASE_URL` y `JWT_SECRET` van a nivel de job, con valores ficticios: ninguna prueba abre una conexión |
 | `frontend` (Node 20) | `npm ci`, ESLint con techo de 20 avisos (`--max-warnings=20`: un techo, no un trinquete; quien arregle avisos baja el número en el mismo commit), `tsc --noEmit`, vitest y el build de producción |
 | `documentacion` | `scripts/verify_docs.py`, sin bloquear (`continue-on-error`) |
 
@@ -220,11 +220,15 @@ Existe desde el 2026-09-15. Se ejecuta en cada push a `master`, `release/**` y `
 
 **Qué viaja en la imagen.** `backend/tests/test_despliegue.py` vigila el `.dockerignore`, que trata `backend/scripts/` como lista de permitidos (solo `__init__.py`, `seed_admin.py` y el cron). Evalúa el archivo con la semántica de Docker —la última regla que casa gana, `*` no cruza directorios, `**` sí—, porque en la máquina de desarrollo el daemon de Docker no suele estar en marcha. El comparador se contrastó el 2026-09-25 con `docker.utils.build.exclude_paths` sobre los 52 937 archivos del repositorio, sin ninguna discrepancia; para repetirlo, instalar `docker` en un entorno aparte y comparar ambos sobre el árbol.
 
-**El estado del CI no se ve desde la máquina de desarrollo**: el repositorio es privado y no hay `gh`. Tras cada push, el PO lo confirma en GitHub Actions. Para reproducir el job de backend en local, sin depender del `.env`:
+**Versiones fijadas** (desde el 2026-09-26, cambio `fijar-dependencias`). El CI instala las mismas versiones que la imagen: `requirements-dev.lock` fija lo compartido igual que `requirements.lock`, y añade pytest. Antes instalaba lo último dentro de los rangos, así que validaba lo publicado ese día y no necesariamente lo que estaba desplegado. `backend/tests/test_dependencias_fijadas.py` falla si un bloqueo pierde un `==` o un hash; si la imagen o el CI instalan algo desde los rangos o sin `--require-hashes`; si un bloqueo no corresponde a lo que pide su `requirements*.txt` en cualquiera de los dos sentidos (paquetes, rangos y extras: por eso los bloqueos conservan los extras con `--no-strip-extras`); o si los dos bloqueos divergen en versión, marcador o hashes. `test_despliegue.py` comprueba además que el `.dockerignore` no deje fuera nada que el `Dockerfile` copie por su nombre. Se validó con las mutaciones M1-M9 del diseño del cambio.
+
+**El estado del CI no se ve desde la terminal de la máquina de desarrollo** (repositorio privado y sin `gh`): se mira en GitHub Actions desde un navegador con sesión en GitHub. Para reproducir el job de backend en local, sin depender del `.env` ni del `.venv`:
 
 ```bash
 mkdir /tmp/ci-limpio && git archive HEAD | tar -x -C /tmp/ci-limpio
 cd /tmp/ci-limpio/backend
+python3.11 -m venv .venv-ci && . .venv-ci/bin/activate
+pip install --require-hashes -r requirements-dev.lock
 export JWT_SECRET=solo-para-ci-no-es-un-secreto-real DATABASE_URL=postgresql+asyncpg://ci@localhost:5432/ci
 ruff check app tests scripts && python -m pytest tests/
 ```

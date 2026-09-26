@@ -121,3 +121,25 @@ def test_lo_que_ejecuta_produccion_esta_permitido():
         assert not _excluido(f"backend/scripts/{modulo}.py"), (
             f"producción ejecuta scripts/{modulo}.py y el .dockerignore lo deja fuera: el contenedor no arrancaría"
         )
+
+
+def test_lo_que_copia_el_dockerfile_viaja():
+    """Un archivo que el Dockerfile copia por su nombre y el `.dockerignore` excluye rompe la construcción.
+
+    El CI no construye la imagen: un `*.lock` añadido al `.dockerignore` dejaría
+    fuera el bloqueo de dependencias (cambio `fijar-dependencias`) y solo se
+    vería al desplegar.
+    """
+    copiados = [
+        origen
+        for linea in (RAIZ / "Dockerfile").read_text(encoding="utf-8").splitlines()
+        if linea.split("#", 1)[0].strip().startswith("COPY ") and "--from=" not in linea
+        for origen in linea.split()[1:-1]
+        if (RAIZ / origen).is_file()
+    ]
+
+    assert copiados, "no se encontró ningún COPY de un archivo en el Dockerfile: el patrón de búsqueda está roto"
+    for origen in copiados:
+        assert not _excluido(origen), (
+            f"el Dockerfile copia {origen} y el .dockerignore lo deja fuera: la imagen no se construiría"
+        )

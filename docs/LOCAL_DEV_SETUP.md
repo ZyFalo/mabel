@@ -17,6 +17,7 @@
 | Git | cualquier reciente | `git --version` |
 | Docker + Docker Compose | cualquier reciente (para Postgres local) | `docker --version && docker compose version` |
 | (opcional) Modal CLI | última | `modal --version` — solo si tocas el repo del modelo |
+| (opcional) uv | 0.11 o posterior | `uv --version` — solo para regenerar los bloqueos de dependencias (§4.1.bis) |
 
 **Por qué Python 3.11 y no 3.12+**: el `Dockerfile` usa `python:3.11-slim`; mantener la misma versión en local evita divergencias con producción.
 
@@ -86,8 +87,34 @@ cd backend
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-pip install -r requirements.txt
+pip install --require-hashes -r requirements-dev.lock
 ```
+
+Desde el 2026-09-26 (cambio `fijar-dependencias`) se instala desde el **bloqueo** y no desde `requirements.txt`: versiones exactas, también las transitivas, con sus hashes, las mismas que instalan el CI y la imagen de producción. `requirements.txt` y `requirements-dev.txt` siguen diciendo **lo que se pide** (rangos); los bloqueos, **lo que se instala**:
+
+| Archivo | Lo instala | Contiene |
+|---|---|---|
+| `requirements.lock` | la imagen (`Dockerfile`) | lo que pide `requirements.txt` |
+| `requirements-dev.lock` | el CI y este entorno | lo mismo, en las mismas versiones, más pytest |
+
+`pip install` no quita del `.venv` lo que ya hubiera y no esté en el bloqueo. Para dejarlo idéntico al bloqueo: `uv pip sync requirements-dev.lock`.
+
+### 4.1.bis Cambiar una dependencia a propósito
+
+Los bloqueos no se editan a mano: se regeneran los dos, en este orden y desde `backend/`, con [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv pip compile requirements.txt --universal --python-version 3.11 --generate-hashes --no-strip-extras -o requirements.lock
+uv pip compile requirements-dev.txt --constraint requirements.lock --universal --python-version 3.11 --generate-hashes --no-strip-extras -o requirements-dev.lock
+```
+
+- `--universal --python-version 3.11`: un solo bloqueo válido desde 3.11 (producción) en adelante (3.14 en el equipo y en el CI). Donde no hay una versión que sirva para todas, el bloqueo lleva dos, cada una con su marcador de Python. Hoy son tres paquetes: numpy y scipy, cuyas versiones nuevas ya no admiten 3.11, y `google-api-core`, al revés: en 3.14 baja a 2.25.2 (en 3.11, 2.33.0) porque desde la 2.26 pide allí un `grpcio-status` que exige `protobuf` ≥ 6, y el SDK heredado de Gemini lo limita a < 6. Así que el job de 3.14 del CI no prueba exactamente esos tres paquetes como los corre producción.
+- `--generate-hashes`: los hashes de todas las ruedas publicadas de cada versión, no solo de las de esta máquina; por eso instala igual en el Linux del CI y de Railway.
+- `--no-strip-extras`: el bloqueo conserva `uvicorn[standard]` o `sqlalchemy[asyncio]` tal cual. Sin esto, uv los reduce a `uvicorn` y la prueba no podría ver un extra pedido sin regenerar el bloqueo, que pip dejaría sin instalar.
+- `--constraint requirements.lock`: el bloqueo de desarrollo fija lo compartido igual que el de producción, hashes incluidos. `tests/test_dependencias_fijadas.py` falla si no, y también si un bloqueo no corresponde a lo que pide su `requirements*.txt` en cualquiera de los dos sentidos.
+- `uv` conserva las versiones del bloqueo que ya existe y solo cambia lo que el rango nuevo obliga a cambiar. Para subir un paquete concreto se añade `--upgrade-package <paquete>` al primer comando; `--upgrade` lo sube todo.
+
+Después: `pip install --require-hashes -r requirements-dev.lock`, la suite de backend y las e2e (`docs/TESTING_STRATEGY.md` §4.4), porque las pruebas de backend no abren una base de datos real. Los bloqueos regenerados van en el mismo commit que el cambio de `requirements*.txt`.
 
 ### 4.2 Aplicar migraciones
 

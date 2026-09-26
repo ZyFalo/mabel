@@ -1,7 +1,7 @@
 # Stack Tecnológico — Mabel IA
 
 > **Estado**: alineado al 2026-05-24 · commit `4d124e2`
-> **Fuente de verdad**: este archivo + `Dockerfile` + `backend/requirements.txt` + `frontend/package.json`
+> **Fuente de verdad**: este archivo + `Dockerfile` + `backend/requirements.txt` (rangos pedidos) + `backend/requirements.lock` (versiones instaladas) + `frontend/package.json`
 > **Reemplaza**: `TECHSTACK.md` (raíz, deprecated) y Notion "Tech Stack Definitivo — Mabel IA (MVP)" (obsoleta desde 2026-03-01, última revisión #4 — 2026-02-24)
 
 ---
@@ -26,15 +26,17 @@ Lo único que sobrevive intacto del plan original: PostgreSQL como motor único,
 
 Runtime y framework
 
+**Rangos y versiones instaladas.** Las tablas de esta sección dan el rango que pide `backend/requirements.txt`. Desde el 2026-09-26 (cambio `fijar-dependencias`) la imagen, el CI y el entorno local instalan desde `backend/requirements.lock` y `requirements-dev.lock`: versiones exactas, también las transitivas, con hashes. Las congeladas ese día, que son las de una instalación limpia de entonces: FastAPI 0.141.1, Starlette 1.7.0, Uvicorn 0.54.0, SQLAlchemy 2.1.1, asyncpg 0.31.0, Alembic 1.20.0, Pydantic 2.13.5, pydantic-settings 2.15.0, openai 1.109.1, y en Python 3.11 numpy 2.4.6, scipy 1.17.1 y google-api-core 2.33.0 (en 3.14, 2.5.3, 1.18.1 y 2.25.2: el SDK heredado de Gemini limita `protobuf` a < 6, y las versiones nuevas de google-api-core piden más en 3.14). Cómo se cambian: `docs/LOCAL_DEV_SETUP.md` §4.1.bis.
+
 | Componente | Versión (real) | Origen | Notas |
 |---|---|---|---|
 | Python | **3.11-slim** | `Dockerfile:28` | Runtime de producción. Antes se documentó 3.12; la imagen final corre 3.11 (estabilidad de wheels en faster-whisper). |
-| FastAPI | `>=0.115,<1` | `backend/requirements.txt:1` | ASGI app principal. Lifespan hook valida `JWT_SECRET` no vacío al boot (`app/main.py:52-58`). |
-| Uvicorn (`[standard]`) | `>=0.32,<1` | `requirements.txt:2` | Servidor ASGI; `exec uvicorn ...` como PID 1 en Docker para SIGTERM graceful (`Dockerfile:82-87`). |
-| Pydantic Settings | `>=2.6,<3` | `requirements.txt:6` | Carga de `.env` desde la raíz del repo (`app/core/config.py:6`). |
-| SQLAlchemy `[asyncio]` | `>=2.0,<3` | `requirements.txt:3` | ORM async. Repository pattern. |
-| asyncpg | `>=0.30,<1` | `requirements.txt:4` | Driver async para Postgres. URL se coerce a `postgresql+asyncpg://` (`config.py:73-83`). |
-| Alembic | `>=1.14,<2` | `requirements.txt:5` | Migraciones. Boot del container corre `alembic upgrade head` antes de uvicorn (`Dockerfile:85`). 10 archivos en `backend/alembic/versions/` al 2026-05-24 (1 initial + 2 seeds + 7 evolutivas 006-012). |
+| FastAPI | `>=0.115,<1` | `backend/requirements.txt:7` | ASGI app principal. Lifespan hook valida `JWT_SECRET` no vacío al boot (`app/main.py:52-58`). |
+| Uvicorn (`[standard]`) | `>=0.32,<1` | `requirements.txt:8` | Servidor ASGI; `exec uvicorn ...` como PID 1 en Docker para SIGTERM graceful (`Dockerfile:77-79`). |
+| Pydantic Settings | `>=2.6,<3` | `requirements.txt:12` | Carga de `.env` desde la raíz del repo (`app/core/config.py:6`). |
+| SQLAlchemy `[asyncio]` | `>=2.0,<3` | `requirements.txt:9` | ORM async. Repository pattern. |
+| asyncpg | `>=0.30,<1` | `requirements.txt:10` | Driver async para Postgres. URL se coerce a `postgresql+asyncpg://` (`config.py:73-83`). |
+| Alembic | `>=1.14,<2` | `requirements.txt:11` | Migraciones. Boot del container corre `alembic upgrade head` antes de uvicorn (`Dockerfile:77`). 10 archivos en `backend/alembic/versions/` al 2026-05-24 (1 initial + 2 seeds + 7 evolutivas 006-012). |
 
 Auth y seguridad
 

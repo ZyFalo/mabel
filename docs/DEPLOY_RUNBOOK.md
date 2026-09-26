@@ -174,7 +174,7 @@ Una vez todas las vars están seteadas:
 
 ### 3.6 Boot sequence — qué pasa cuando Railway arranca el container
 
-El `CMD` del Dockerfile (líneas 85-87) ejecuta tres pasos en orden, encadenados con `&&`:
+El `CMD` del Dockerfile (líneas 77-79) ejecuta tres pasos en orden, encadenados con `&&`:
 
 ```
 alembic upgrade head \
@@ -193,6 +193,8 @@ alembic upgrade head \
 3. **`exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}`** — Reemplaza al shell como PID 1. Importante para que SIGTERM de Railway llegue directo a uvicorn y dispare graceful shutdown (lifespan corre, SSE se cierran limpias, sin SIGKILL después de 30s).
 
 Si **cualquiera de los pasos 1-2 falla**, el container muere antes de arrancar uvicorn. Railway lo marca como `CRASHED` y muestra los logs del intento.
+
+**Qué instala la imagen** (desde el 2026-09-26, cambio `fijar-dependencias`). Al construirse, la imagen instala `backend/requirements.lock` con `pip install --require-hashes`, no los rangos de `requirements.txt`. Cada construcción trae exactamente los paquetes de Python que validaron el CI y las e2e, y pip rechaza un paquete que no coincida con su hash o una dependencia que no esté fijada. Lo que el bloqueo no fija es la imagen base: `python:3.11-slim` sigue flotante, así que el parche de 3.11 y el pip con que se instala pueden cambiar entre construcciones (fijarla por digest es otra decisión, fuera de este cambio). Antes, cada despliegue instalaba lo último publicado ese día. Cambiar una versión es un commit que regenera los bloqueos (`docs/LOCAL_DEV_SETUP.md` §4.1.bis), no algo que pase solo al desplegar. Tras el primer despliegue con un bloqueo nuevo: `/api/v1/health`, la SPA y una conversación de prueba.
 
 ### 3.7 Health check post-deploy
 
@@ -474,6 +476,7 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 | `sqlalchemy.exc.IntegrityError: duplicate key value violates unique constraint` durante `alembic upgrade head` | Migration `009_greeting_unique_empathy_updated` o `011_session_ratings` chocó con data sucia | Conectar `psql` a Railway Postgres, limpiar duplicados manualmente, re-deploy. |
 | `[seed_admin] ADMIN_PASSWORD no cumple politica — al menos 1 caracter especial. Aborto el seed para no introducir credenciales debiles.` | Password de admin débil. | Subir entropía (≥8 chars + 1 mayús + 1 número + 1 símbolo) y re-deploy. |
 | `ModuleNotFoundError: No module named 'app'` durante `seed_admin.py` | `PYTHONPATH=/app` no se está respetando. | Verificar que el Dockerfile no fue modificado; la línea `ENV ... PYTHONPATH=/app` debe estar presente. |
+| La construcción falla en `pip install` con `THESE PACKAGES DO NOT MATCH THE HASHES FROM THE REQUIREMENTS FILE` o `Hashes are required in --require-hashes mode` | El bloqueo se editó a mano, se regeneró sin `--generate-hashes`, o le falta una dependencia. | Regenerar los dos bloqueos con los comandos de `docs/LOCAL_DEV_SETUP.md` §4.1.bis, pasar las pruebas y volver a desplegar. No quitar `--require-hashes` del Dockerfile para salir del paso. |
 
 ### 6.2 El chat no responde
 
