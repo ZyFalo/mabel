@@ -1,4 +1,6 @@
+import logging
 import mimetypes
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlunsplit
@@ -41,6 +43,40 @@ from app.services.admin.config_service import mark_process_started
 # y la PWA no se ofrece para instalar.
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
+logger = logging.getLogger(__name__)
+
+
+def _avisar_si_hay_varios_procesos() -> None:
+    """Avisa si `WEB_CONCURRENCY` pide más de un proceso (ARQ2-04a, 2026-09-26).
+
+    Los límites de R-4 y el desbloqueo al recuperar la contraseña viven en la
+    memoria del proceso (`app/core/limites.py`). El `Dockerfile` arranca
+    uvicorn sin `--workers`, y en ese caso uvicorn toma `WEB_CONCURRENCY` como
+    número de workers: basta definir la variable en Railway para multiplicar
+    los límites sin que nada falle. Es un aviso y no un error porque un cambio
+    de variable no puede tumbar el servicio durante el estudio.
+
+    No ve lo que no pasa por la variable: un `--workers` explícito ni las
+    réplicas de Railway. Por eso `docs/DEPLOY_RUNBOOK.md` §3.4 lo dice también.
+    """
+    try:
+        procesos = int(os.environ.get("WEB_CONCURRENCY", "1"))
+    except ValueError:
+        # Con un valor que no es un número, uvicorn no arranca, salvo que le
+        # pasen `--workers`, y entonces lo ignora: nada que avisar.
+        return
+    if procesos > 1:
+        logger.warning(
+            "WEB_CONCURRENCY=%d: uvicorn arranca %d procesos. Los límites de intentos (R-4) y el desbloqueo al "
+            "recuperar la contraseña viven en la memoria de cada proceso: cada uno cuenta por su lado, el "
+            "límite real se multiplica por %d y recuperar la contraseña solo desbloquea en el proceso que "
+            "atendió esa petición. Producción debe correr un solo proceso: quita la variable "
+            "(docs/DEPLOY_RUNBOOK.md §3.4).",
+            procesos,
+            procesos,
+            procesos,
+        )
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -64,6 +100,7 @@ async def lifespan(app: FastAPI):
             "arrancar sin el secreto de firma de JWTs. Configúralo en "
             ".env (local) o en las variables del servicio en Railway."
         )
+    _avisar_si_hay_varios_procesos()
     mark_process_started()
     yield
 

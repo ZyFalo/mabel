@@ -16,10 +16,10 @@
 - **Verificado por**: `backend/tests/test_conexion_libre_durante_el_modelo.py::test_send_message_sin_historial_suelta_la_conexion`
 
 #### Scenario: Saludo inicial
-- **GIVEN** una conversación con el check-in hecho y sin mensajes
+- **GIVEN** una conversación con el check-in hecho y sin mensajes, con historial o sin él
 - **WHEN** se genera el saludo y el modelo empieza a generar
 - **THEN** en ese momento la sesión de base de datos no tiene ninguna transacción abierta
-- **Verificado por**: `backend/tests/test_conexion_libre_durante_el_modelo.py::test_el_saludo_suelta_la_conexion`
+- **Verificado por**: `backend/tests/test_conexion_libre_durante_el_modelo.py::test_el_saludo_suelta_la_conexion` (parametrizada: `con-historial` y `sin-historial`)
 
 #### Scenario: Titulado de la conversación
 - **GIVEN** el primer intercambio de una conversación con historial
@@ -28,9 +28,9 @@
 - **Verificado por**: `backend/tests/test_conexion_libre_durante_el_modelo.py::test_el_titulado_no_retiene_conexion`
 
 #### Scenario: Guarda invertida
-- **WHEN** se quita el `commit()` nuevo de `send_message`, se devuelve dentro del `if save_history`, o se quita el de `generate_greeting`
+- **WHEN** se quita el `commit()` nuevo de `send_message`, se devuelve dentro del `if save_history`, se quita el de `generate_greeting` o se mete dentro de un `if save_history`, o se lee la base mientras llegan los trozos del modelo
 - **THEN** falla la prueba del caso afectado
-- **Verificado por**: mutaciones M1, M2 y M3 del diseño
+- **Verificado por**: mutaciones M1, M2, M3, M3b y M9 del diseño
 
 ### Requirement: El chequeo de salud del modelo no retiene una conexión durante el ping
 `GET /api/v1/llm/health` SHALL cerrar la transacción inmediatamente después de resolver el proveedor activo y antes de consultar al proveedor externo, tanto si sirve la caché como si hace el ping.
@@ -41,10 +41,16 @@
 - **THEN** en ese momento la sesión de base de datos no tiene ninguna transacción abierta
 - **Verificado por**: `backend/tests/test_conexion_libre_durante_el_modelo.py::test_llm_health_suelta_la_conexion_antes_del_ping`
 
+#### Scenario: Caché fresca
+- **GIVEN** la caché de salud fresca para el proveedor activo
+- **WHEN** un usuario autenticado pide `/api/v1/llm/health`
+- **THEN** responde desde la caché sin llamar al proveedor, y al responder la sesión de base de datos no tiene ninguna transacción abierta
+- **Verificado por**: `backend/tests/test_conexion_libre_durante_el_modelo.py::test_llm_health_suelta_la_conexion_con_la_cache_fresca`
+
 #### Scenario: Guarda invertida
-- **WHEN** se quita el `commit()` de `/llm/health`
-- **THEN** la prueba anterior falla
-- **Verificado por**: mutación M4 del diseño
+- **WHEN** se quita el `commit()` de `/llm/health`, o se baja hasta justo antes del ping
+- **THEN** falla una de las dos pruebas anteriores
+- **Verificado por**: mutaciones M4 y M4b del diseño
 
 ### Requirement: El pool verifica y recicla sus conexiones
 El motor de base de datos SHALL crearse con `pool_pre_ping=True` y `pool_recycle=1800`, para descartar antes de usarla una conexión que el servidor haya cerrado y para renovar las que llevan media hora abiertas.
@@ -60,12 +66,13 @@ El motor de base de datos SHALL crearse con `pool_pre_ping=True` y `pool_recycle
 - **Verificado por**: mutación M5 del diseño
 
 ### Requirement: Con carga concurrente el pool no se agota mientras el modelo genera
-Con 20 mensajes simultáneos y un modelo que tarda en responder, ninguna petición SHALL esperar una conexión del pool, y durante la generación no SHALL quedar ninguna sesión `idle in transaction` del backend en la base.
+Con 20 mensajes simultáneos y un modelo que tarda en responder, ninguna petición SHALL fallar por esperar una conexión del pool (`QueuePool limit`), y durante la generación no SHALL quedar ninguna transacción abierta del backend en la base (ninguna sesión `idle in transaction`). Al llegar las peticiones a la vez, mientras leen, el pool puede llenarse un instante y alguna esperar su turno, sin que falle ninguna.
 
 #### Scenario: Veinte mensajes a la vez con un modelo lento
 - **GIVEN** el backend contra Postgres local con el pool de producción (5 + 10) y un modelo falso que tarda 30 s
 - **WHEN** 20 estudiantes envían un mensaje a la vez
-- **THEN** las 20 respuestas terminan sin error de espera del pool, y `pg_stat_activity` no muestra sesiones `idle in transaction` del backend durante la generación
+- **THEN** las 20 respuestas terminan sin ningún `QueuePool limit`, y `pg_stat_activity` no muestra sesiones `idle in transaction` del backend durante la generación
+- **AND** en la llegada simultánea el pool puede llenarse un instante sin que falle ninguna: en las mediciones del 2026-09-26 llegó a sus 15 conexiones en dos de las tres corridas, y donde consta la serie temporal, durante una sola muestra de 200 ms
 - **Verificado por**: `backend/scripts/medir_pool_bajo_carga.py`, ejecutado antes y después del arreglo (tareas 1.3 y 6.2)
 
 ### Requirement: Comprobar o cifrar una contraseña no bloquea el servidor

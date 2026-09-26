@@ -62,7 +62,7 @@ from app.middleware.auth import require_consent
 from app.models.session import Session
 from app.routers import session_router
 from app.services.chat_service import ChatService
-from tests.support import make_user
+from tests.support import FakeAsyncSession, make_user
 
 # ---------------------------------------------------------------------
 # Dobles en memoria
@@ -104,10 +104,14 @@ class FakeSessionRepository:
     prueba. Replica el filtro de ocultas del repositorio real: sin
     `include_hidden`, una sesión con `hidden_at` se comporta como si no
     existiera.
+
+    `db` es la sesión de base de datos de la petición: el servicio la
+    confirma antes de llamar al modelo para soltar la conexión (R2-5).
     """
 
     def __init__(self, sessions: list[Session] | None = None) -> None:
         self.sessions: dict[uuid.UUID, Session] = {s.id: s for s in (sessions or [])}
+        self.db = FakeAsyncSession()
 
     async def get_by_id(self, session_id: uuid.UUID, include_hidden: bool = False) -> Session | None:
         session = self.sessions.get(session_id)

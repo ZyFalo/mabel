@@ -214,7 +214,7 @@ Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambi
 | ① | `red-de-pruebas-y-ci` | A | R2-2 · R2-3 · CAL2-05 · SEG2-03 · PER2-06 — **desplegado el 2026-09-26** (`f129867`): el CI de `master` vuelve a verde |
 | ①b | `fijar-dependencias` | A | **Versiones del backend sin fijar** (hallazgo del 2026-09-25 al validar ①; el PO decidió el 26 hacerlo ya, antes de ②, con las versiones de una instalación limpia) — **implementado el 2026-09-26**, pendiente del CI y del merge |
 | ② | `privacidad-y-auditoria` | A | R2-1 · SEG-10 · PER2-03 · CON2-01a · A-9 · SEG-09a, más la parte 1 de la tarea pendiente #46 (la ficha de personal no revela su correo al revisor) — **implementado el 2026-09-26**, pendiente de la revisión, el CI y el merge |
-| ③ | `capacidad-bajo-carga` | A | R2-5 / E-1 · E-2 · PER2-04 · ARQ2-04a |
+| ③ | `capacidad-bajo-carga` | A | R2-5 / E-1 · E-2 · PER2-04 · ARQ2-04a — **implementado el 2026-09-26**, pendiente de la revisión, el CI y el merge. Medido en local con un modelo falso de 30 s y 20 mensajes a la vez: antes fallaban 5 de 20 a los 30 s y las 15 conexiones del pool seguían `idle in transaction` durante la generación; después, 20 de 20 y ninguna |
 | ④ | `costura-del-proveedor` | A | T-1 / R2-4 · T-1b · ARQ2-03a · R2-6 |
 | ⑤ | `espera-en-frio` | A | R2-4b |
 | ⑥ | `flujo-del-estudiante` | A | ARQ2-01 · ARQ2-02 · A-6 · C-3a · Q-5 · E-3a · **memoria sin historial** (hallazgo del 2026-09-26: sin historial, Mabel no recordaba nada de la conversación abierta; flujo aprobado por el PO) |

@@ -13,7 +13,7 @@ hablan con `AsyncSession` a través de una superficie pequeña y estable:
 
     execute(stmt) -> Result   # siempre `select(User).where(User.id ...)`
     add(obj)                  # filas de audit_logs
-    flush() / commit()
+    flush() / commit() / rollback()
     refresh(obj)
     delete(obj)
 
@@ -37,6 +37,13 @@ WHERE usa algo que el evaluador no conoce, falla con `NotImplementedError` en
 vez de mentir. Y `delete` de un `User` emula el `ON DELETE SET NULL` de
 `audit_logs.actor_id`, para que una limpieza escrita después del DELETE no
 encuentre nada, igual que en Postgres.
+
+Desde el 2026-09-26 (R2-5) sabe además si tiene una **transacción abierta**,
+que en la sesión real es una conexión del pool retenida hasta el siguiente
+`commit()` o `rollback()`. La abren las lecturas y las escrituras (`execute`,
+`flush` y `refresh`, que en la real es un SELECT) y la cierran `commit()` y
+`rollback()`. Con eso se comprueba que el chat no retiene una conexión mientras
+el modelo genera (`tests/test_conexion_libre_durante_el_modelo.py`).
 
 Nota sobre el entorno: importar `app.models.*` arrastra `app.core.config`,
 que exige `DATABASE_URL`. Es el mismo `.env` de la raíz que ya necesitan
@@ -220,9 +227,11 @@ class FakeAsyncSession:
         self.statements: list[Any] = []
         self.commit_count = 0
         self.flush_count = 0
+        self.transaccion_abierta = False
 
     async def execute(self, stmt: Any) -> FakeResult:
         self.statements.append(stmt)
+        self.transaccion_abierta = True
         if _entidad(stmt) is AuditLog:
             # Las que ya había y las añadidas en esta sesión: la real hace
             # autoflush antes de consultar, así que también las ve.
@@ -260,13 +269,20 @@ class FakeAsyncSession:
 
     async def flush(self) -> None:
         self.flush_count += 1
+        self.transaccion_abierta = True
 
     async def commit(self) -> None:
         self.commit_count += 1
+        self.transaccion_abierta = False
+
+    async def rollback(self) -> None:
+        self.transaccion_abierta = False
 
     async def refresh(self, obj: Any) -> None:
         # La sesión real relee la fila; aquí el objeto ya es el que el test
-        # tiene en la mano, así que no hay nada que recargar.
+        # tiene en la mano, así que no hay nada que recargar. Pero releer es un
+        # SELECT: abre la transacción igual que `execute`.
+        self.transaccion_abierta = True
         return None
 
     async def delete(self, obj: Any) -> None:

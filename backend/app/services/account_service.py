@@ -1,8 +1,8 @@
+import asyncio
 import csv
 import io
 import uuid
 
-import bcrypt
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,6 +15,7 @@ from app.models.session import Session
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 from app.services.audit_service import anonimizar_bitacora, audit_log_action
+from app.services.auth_service import AuthService
 
 
 class AccountService:
@@ -128,11 +129,14 @@ class AccountService:
     async def change_password(
         self, user: User, current_password: str, new_password: str
     ) -> None:
-        if not bcrypt.checkpw(current_password.encode(), user.hashed_password.encode()):
+        # bcrypt fuera del event loop y con los helpers de `AuthService` (E-2):
+        # hasta el 2026-09-26 esto repetía las dos llamadas a mano, con su
+        # propio `rounds=12`, y las dos corrían en el bucle.
+        if not await asyncio.to_thread(AuthService.verify_password, current_password, user.hashed_password):
             raise ValueError("WRONG_PASSWORD")
         if current_password == new_password:
             raise ValueError("SAME_PASSWORD")
-        hashed = bcrypt.hashpw(new_password.encode(), bcrypt.gensalt(rounds=12)).decode()
+        hashed = await asyncio.to_thread(AuthService.hash_password, new_password)
         await self.user_repo.update_password(user.id, hashed)
 
     async def export_data(self, user_id: uuid.UUID, fmt: str) -> dict | str:
