@@ -83,6 +83,37 @@ describe('useListadoAdmin', () => {
     expect(typeof result.current.error, 'el error no es una cadena de texto').toBe('string')
   })
 
+  it('descarta una respuesta que llega después de otra más nueva', async () => {
+    // Escribir en un filtro y cambiar otro acto seguido deja dos peticiones
+    // en vuelo. Si la PRIMERA responde la última, su respuesta no puede
+    // pisar a la fresca: la tabla enseñaría filas de filtros que ya no se
+    // ven. Lo vigila `generacionRef` (PER2-06, auditoría del 2026-09-24).
+    let resolverPrimera: (valor: unknown) => void = () => {}
+    let resolverSegunda: (valor: unknown) => void = () => {}
+    pedir
+      .mockImplementationOnce(() => new Promise((r) => (resolverPrimera = r)) as never)
+      .mockImplementationOnce(() => new Promise((r) => (resolverSegunda = r)) as never)
+
+    const { result } = renderHook(() => {
+      const [filtro, setFiltro] = useState('a')
+      const construirParametros = useCallback(() => ({ q: filtro }), [filtro])
+      const listado = useListadoAdmin<{ items: string[] }>({
+        ruta: '/admin/users',
+        construirParametros,
+        mensajeDeError: 'No se pudo cargar la lista.',
+      })
+      return { ...listado, setFiltro }
+    })
+
+    act(() => result.current.setFiltro('b'))
+    await waitFor(() => expect(pedir).toHaveBeenCalledTimes(2))
+
+    await act(async () => resolverSegunda({ data: { items: ['de b'] } }))
+    await act(async () => resolverPrimera({ data: { items: ['de a'] } }))
+
+    expect(result.current.datos, 'la respuesta vieja pisó a la nueva').toEqual({ items: ['de b'] })
+  })
+
   it('recargar vuelve a pedir, para después de una acción', async () => {
     pedir.mockResolvedValue({ data: { items: [] } })
     const { result } = montar()

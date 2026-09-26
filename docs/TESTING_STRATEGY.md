@@ -185,7 +185,7 @@ Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y 
 
 ### 4.5 E2E del panel de administración (2026-09-22)
 
-Hasta esta fecha el panel no tenía **ninguna** prueba de extremo a extremo: lo que se había validado de él se validó con guiones de un solo uso que se borraban al terminar. **Conteo al 2026-09-23, tras R-1 y R-4: 595 pruebas de backend (pytest), 371 de frontend (vitest) y 121 de extremo a extremo, 51 de ellas del panel.**
+Hasta esta fecha el panel no tenía **ninguna** prueba de extremo a extremo: lo que se había validado de él se validó con guiones de un solo uso que se borraban al terminar. **Conteo al 2026-09-23, tras R-1 y R-4: 595 pruebas de backend (pytest), 371 de frontend (vitest) y 121 de extremo a extremo, 51 de ellas del panel.** Al 2026-09-26, tras el cambio `red-de-pruebas-y-ci`: **639 de pytest y 372 de vitest**. Las 44 de backend nuevas vigilan en su cableado las guardas que se podían invertir sin que nada fallara: la identidad en la cola de crisis, la puerta de consentimiento, la revocación y el borrado real con `solo_uso`, todas las exportaciones CSV sin clave, la detección de riesgo antes del límite, el título sin historial y qué guiones viajan en la imagen; cada una se validó por mutación (M1-M16 y D1-D4 del diseño del cambio).
 
 | Archivo | Qué garantiza |
 |---|---|
@@ -204,37 +204,29 @@ Hasta esta fecha el panel no tenía **ninguna** prueba de extremo a extremo: lo 
 
 **Mutación.** Se revirtieron catorce de los arreglos que estas pruebas vigilan —diez de la fase y cuatro de su `/review`—, y en los catorce cayó la prueba correspondiente con su mensaje. El detalle está en `docs/ADMIN_PANEL.md` §13.6.
 
-## 5. CI/CD (cuando se introduzca)
+## 5. CI (`.github/workflows/ci.yml`)
 
-GitHub Actions workflow `.github/workflows/test.yml` propuesto (no commiteado todavía):
-```yaml
-name: tests
-on: [push, pull_request]
-jobs:
-  backend:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env: { POSTGRES_PASSWORD: postgres }
-        ports: ['5432:5432']
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }
-      - run: pip install -r backend/requirements.txt
-      - run: cd backend && alembic upgrade head
-      - run: cd backend && pytest --cov=app --cov-report=term-missing
-  frontend:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '20' }
-      - run: cd frontend && npm ci
-      - run: cd frontend && npx tsc --noEmit
-      - run: cd frontend && npx eslint .
-      - run: cd frontend && npx vitest run
+Existe desde el 2026-09-15. Se ejecuta en cada push a `master`, `release/**` y `feat/**`, en los pull request y a mano (`workflow_dispatch`). Tres jobs:
+
+| Job | Qué hace |
+|---|---|
+| `backend` (Python 3.11 y 3.14) | `ruff check app tests scripts`, `pytest tests/` y comprobar que la aplicación se importa. `DATABASE_URL` y `JWT_SECRET` van a nivel de job, con valores ficticios: ninguna prueba abre una conexión |
+| `frontend` (Node 20) | `npm ci`, ESLint con techo de 20 avisos (`--max-warnings=20`: un techo, no un trinquete; quien arregle avisos baja el número en el mismo commit), `tsc --noEmit`, vitest y el build de producción |
+| `documentacion` | `scripts/verify_docs.py`, sin bloquear (`continue-on-error`) |
+
+**Lo que no hace**: no levanta Postgres, así que ni las migraciones ni el SQL de los repositorios se validan aquí (Q-3), y no corre los e2e (Q-4). Los dos son del cambio de OpenSpec `ci-completo`.
+
+**El job de backend no pudo pasar entre el 2026-09-15 y el 2026-09-25** (R2-2). Las variables solo estaban en el paso «La aplicación arranca», y en una copia limpia sin `.env` pytest no recolectaba 22 de los 25 archivos y salía con código 2; en local pasaba porque existe `.env`. Se arregló llevándolas al nivel del job (cambio `red-de-pruebas-y-ci`), comprobado reproduciendo el job en una copia limpia con Python 3.14 y 3.11.
+
+**Qué viaja en la imagen.** `backend/tests/test_despliegue.py` vigila el `.dockerignore`, que trata `backend/scripts/` como lista de permitidos (solo `__init__.py`, `seed_admin.py` y el cron). Evalúa el archivo con la semántica de Docker —la última regla que casa gana, `*` no cruza directorios, `**` sí—, porque en la máquina de desarrollo el daemon de Docker no suele estar en marcha. El comparador se contrastó el 2026-09-25 con `docker.utils.build.exclude_paths` sobre los 52 937 archivos del repositorio, sin ninguna discrepancia; para repetirlo, instalar `docker` en un entorno aparte y comparar ambos sobre el árbol.
+
+**El estado del CI no se ve desde la máquina de desarrollo**: el repositorio es privado y no hay `gh`. Tras cada push, el PO lo confirma en GitHub Actions. Para reproducir el job de backend en local, sin depender del `.env`:
+
+```bash
+mkdir /tmp/ci-limpio && git archive HEAD | tar -x -C /tmp/ci-limpio
+cd /tmp/ci-limpio/backend
+export JWT_SECRET=solo-para-ci-no-es-un-secreto-real DATABASE_URL=postgresql+asyncpg://ci@localhost:5432/ci
+ruff check app tests scripts && python -m pytest tests/
 ```
 
 ---
@@ -306,7 +298,7 @@ Estado: **no implementado**. Es un blocker formal para abrir el piloto.
 - `pytest` NO instalado (ni el directorio `tests/`)
 - `vitest`, `playwright`, `pytest-cov`, `pytest-asyncio`, `@testing-library/react` NO instalados
 - Sin `.env.test` template
-- Sin GitHub Actions workflow
+- ~~Sin GitHub Actions workflow~~: hay CI desde el 2026-09-15 (§5)
 - Sin fixtures de seed data reutilizable
 - Smoke tests existentes (`backend/scripts/smoke_*.py`) NO se invocan en CI ni tienen aserciones formales — son scripts manuales
 - Step 0 (Ag.10) sin implementar — bloqueante para piloto

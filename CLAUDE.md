@@ -37,8 +37,9 @@ cd backend && alembic upgrade head
 cd backend && alembic revision --autogenerate -m "description"
 
 # Linting
-cd backend && ruff check . && ruff format .
-cd frontend && npx eslint . && npx prettier --check .   # eslint cubre .ts/.tsx desde 2026-09-14
+cd backend && ruff check app tests scripts          # como el CI; alembic/ queda fuera hasta C-5
+cd backend && ruff format <archivos que tocaste>     # nunca sobre carpetas: ~50 archivos siguen sin formato (C-5)
+cd frontend && npx eslint . --max-warnings=20 && npx prettier --check .   # eslint cubre .ts/.tsx desde 2026-09-14; techo de 20 avisos, como el CI
 
 # Frontend build (production)
 cd frontend && npm run build
@@ -182,7 +183,7 @@ There is no teal accent in the code (the `#0F303A` of early drafts was never imp
 | 7 | Voice ASR/TTS | ✅ Done (migrated to browser Web Speech API 2026-09-06; server Whisper/Piper retired) |
 | 8 | Admin Panel | ✅ Done (commits `ffe1211`, `ca845f4`) |
 | 9 | 3D Avatar + Lip Sync | ⏳ Pending (MVP uses 2D layered-SVG avatar `LayeredMabelAvatar` in `/voice`, Chat and Home) |
-| 10 | Testing + CI + WCAG | 🟡 Partial — PWA ✅ and study-instrument import (D-13) ✅ (fase 5, `d58ad18`). Tests (2026-09-23): **595 pytest, 371 vitest, 121 e2e** (51 of them on the admin panel). CI (`.github/workflows/ci.yml`) runs ruff + pytest and eslint + tsc + vitest + build; **e2e are local-only** (they need backend and DB). WCAG: **admin panel verified WCAG 2.2 AA with axe in a real browser** (22 screens + 21 states, `docs/ADMIN_PANEL.md` §13); student side checked with axe in jsdom only (no contrast). See `docs/TESTING_STRATEGY.md` §4.5 |
+| 10 | Testing + CI + WCAG | 🟡 Partial — PWA ✅ and study-instrument import (D-13) ✅ (fase 5, `d58ad18`). Tests (2026-09-26): **639 pytest, 372 vitest, 121 e2e** (51 of them on the admin panel). CI (`.github/workflows/ci.yml`) runs ruff (`app tests scripts`) + pytest and eslint (at most 20 warnings) + tsc + vitest + build; **its backend job could not pass from 2026-09-15 to 2026-09-25** (R2-2: the variables lived in one step; fixed by moving them to job level), and the dev machine can't see its status (private repo, no `gh`): the PO checks Actions. **e2e are local-only** (they need backend and DB). WCAG: **admin panel verified WCAG 2.2 AA with axe in a real browser** (22 screens + 21 states, `docs/ADMIN_PANEL.md` §13); student side checked with axe in jsdom only (no contrast). See `docs/TESTING_STRATEGY.md` §4.5 |
 
 Additionally completed but not in original 10-phase plan:
 - LLM swap to OpenAI-compat + Mabel-Gemma4 (commit `768b17d`, 2026-05-23)

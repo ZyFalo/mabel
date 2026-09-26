@@ -10,6 +10,8 @@ una red contra descuidos.
 
 import pytest
 
+from app.core.config import settings
+from scripts import token_de_prueba
 from scripts.token_de_prueba import exigir_base_local, exigir_entorno_sin_dominio_publico, main
 
 
@@ -56,3 +58,33 @@ def test_se_niega_si_el_entorno_sirve_un_dominio_publico():
     # comprobación del host. Lo que la delata es la configuración del entorno.
     with pytest.raises(SystemExit, match="dominio público"):
         exigir_entorno_sin_dominio_publico("soymabel.com")
+
+
+# `main()` tiene que LLAMAR a las dos guardas: probarlas sueltas no basta,
+# porque quitar una llamada de `main()` pasaba la suite en verde (SEG2-03 de
+# la auditoría del 2026-09-24). Si una guarda falta, `main()` llegaría a
+# fabricar el token; aquí eso se convierte en un fallo con nombre.
+
+
+@pytest.fixture
+def sin_emitir(monkeypatch):
+    async def no_debe_emitirse(rol):
+        raise AssertionError("se llegó a emitir un token")
+
+    monkeypatch.setattr(token_de_prueba, "_token_para", no_debe_emitirse)
+
+
+def test_main_se_niega_con_dominio_publico(monkeypatch, sin_emitir):
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+asyncpg://mabel:x@localhost:5433/mabel_ia")
+    monkeypatch.setattr(settings, "CANONICAL_HOST", "soymabel.com")
+
+    with pytest.raises(SystemExit, match="dominio público"):
+        main(["admin"])
+
+
+def test_main_se_niega_con_base_remota(monkeypatch, sin_emitir):
+    monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+asyncpg://postgres:x@db.railway.internal:5432/railway")
+    monkeypatch.setattr(settings, "CANONICAL_HOST", "")
+
+    with pytest.raises(SystemExit, match="solo trabaja contra una base local"):
+        main(["admin"])

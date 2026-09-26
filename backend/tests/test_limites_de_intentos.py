@@ -18,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import timedelta
-from types import SimpleNamespace
+from types import MethodType, SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -29,6 +29,8 @@ from app.routers import auth_router, session_router
 from app.schemas.auth import ForgotPasswordRequest, LoginRequest
 from app.schemas.chat import SendMessageRequest
 from app.services.auth_service import CredencialesInvalidas
+from app.services.chat_service import ChatService
+from tests.support import peticion
 from tests.test_lineas_de_crisis_en_el_prompt import make_harness
 
 CORREO = "ana.perez@academia.umb.edu.co"
@@ -140,10 +142,6 @@ class TestElTiempoEnPalabras:
 class BaseFalsa:
     async def commit(self) -> None:
         pass
-
-
-def peticion() -> SimpleNamespace:
-    return SimpleNamespace(client=SimpleNamespace(host="100.64.0.7"))
 
 
 async def sin_auditoria(db, **_):
@@ -461,6 +459,56 @@ class TestEnElChat:
             await self.enviar(ServicioDeChat(), usuario)
 
         assert frenado.value.status_code == 429
+
+
+class TestCableadoDelRiesgo:
+    """El router pregunta al `es_de_riesgo` REAL antes de aplicar el límite.
+
+    `TestEnElChat` usa un servicio falso con `es_de_riesgo` sustituido, así
+    que el método real de `ChatService` nunca pasaba por el router: con él
+    devolviendo siempre `True`, todo mensaje se saltaba el límite y la suite
+    seguía en verde (CAL2-05 de la auditoría del 2026-09-24). Aquí el
+    servicio falso toma prestado el método real y el detector real de
+    `GuardrailsService`, así que lo que se prueba es el cableado entero.
+    """
+
+    @staticmethod
+    def servicio(guardrails) -> ServicioDeChat:
+        servicio = ServicioDeChat()
+        servicio.guardrails = guardrails.service
+        servicio.es_de_riesgo = MethodType(ChatService.es_de_riesgo, servicio)
+        return servicio
+
+    @staticmethod
+    async def enviar(servicio, usuario, texto: str):
+        return await session_router.send_message(
+            session_id=uuid.uuid4(),
+            body=SendMessageRequest(content=texto),
+            current_user=usuario,
+            service=servicio,
+        )
+
+    async def agotar_el_cupo(self, servicio, usuario) -> None:
+        for _ in range(20):
+            await self.enviar(servicio, usuario, "mañana tengo examen de cálculo")
+
+    async def test_sin_riesgo_y_sin_cupo_recibe_429(self, guardrails):
+        usuario, servicio = SimpleNamespace(id=uuid.uuid4()), self.servicio(guardrails)
+        await self.agotar_el_cupo(servicio, usuario)
+
+        try:
+            await self.enviar(servicio, usuario, "mañana tengo examen de cálculo")
+        except HTTPException as frenado:
+            assert frenado.status_code == 429
+        else:
+            pytest.fail("un mensaje sin riesgo se saltó el límite: el router no consultó el detector real")
+
+    async def test_con_riesgo_y_sin_cupo_pasa(self, guardrails):
+        """Contraprueba: el detector real reconoce la crisis y la deja pasar."""
+        usuario, servicio = SimpleNamespace(id=uuid.uuid4()), self.servicio(guardrails)
+        await self.agotar_el_cupo(servicio, usuario)
+
+        await self.enviar(servicio, usuario, "quiero suicidarme")  # no lanza
 
 
 class CuentaFalsa:

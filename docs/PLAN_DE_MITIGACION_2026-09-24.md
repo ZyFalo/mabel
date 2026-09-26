@@ -1,0 +1,219 @@
+# Plan de mitigación: complejidad de cada hallazgo (2026-09-24)
+
+> **Para**: el PO y el agente de arquitectura.
+> **De**: la sesión de desarrollo.
+> **Fuentes**: `AUDITORIA_CODIGO_2026-09-20.md` (ronda 1) y `AUDITORIA_CODIGO_2026-09-24.md` (ronda 2), ambas sobre el código desplegado (`ce56fbc`).
+> **Contexto**: el estudio corre con Mabel-Gemma4 (confirmado por el PO el 24) y los 30 estudiantes entran hacia el **8 de octubre**.
+
+---
+
+## 0. Cómo leerlo
+
+- **Horas**: mi trabajo, con la validación completa incluida: una prueba que fija el comportamiento antes de tocarlo, el arreglo, las suites, la mutación del arreglo, la revisión de código y la documentación. No incluye lo que tarden las decisiones del PO ni los despliegues.
+- **Coste fijo por tanda**: 1-1,5 h más (revisión de código, suites completas con e2e, despliegue y comprobación en producción). Con unas 20 tandas, **20-30 h** que no están en las tablas.
+- **Riesgo**: el de romper algo al arreglarlo, no la gravedad del hallazgo.
+- **Prioridad**:
+  - **P0**: imprescindible antes del estudio (seguridad del estudiante, privacidad D-29, validez de los datos, capacidad con carga real).
+  - **P1**: muy recomendable antes del estudio.
+  - **P2**: antes si sobra tiempo; si no, después.
+  - **P3**: después de la recogida de datos.
+- **Ventana**: **A**, hasta el 1 de octubre, con cambios de comportamiento permitidos; **B**, del 1 al 8, en congelación (solo pruebas, documentación, arreglos pequeños y QA); **C**, después de la recogida de datos.
+- **Verificación**: ✓ lo comprobé yo en el código o en producción el 24; ◐ en parte; sin marca, lo tomo del informe y lo verifico al empezar su tanda.
+
+---
+
+## 1. Resumen
+
+| Prioridad | Hallazgos | Horas | Ventana |
+|---|---|---|---|
+| **P0** | 10 | 27,5–47 | A |
+| **P1** | 20 | 37–59 | A, y en B lo que sea solo pruebas o documentación |
+| **P2** | 22 | 45–68 | A-B si sobra tiempo; si no, C |
+| **P3** | 25 | 142–228 | C |
+| Fuera de los informes | 3 | 4,5–8 | A |
+| **Total** | **80** | **256–410**, más 20-30 de coste fijo | |
+
+- **No cabe todo antes del estudio.** Mitigarlo todo a fondo, validado, son unas **276-440 h**.
+- **Antes del 1 de octubre cabe el P0 entero** (32–55 h con lo que está fuera de los informes, más su coste fijo) **y una parte del P1**. Del P1, lo que es solo pruebas o documentación (T-3, deriva documental) cabe también en la ventana B.
+- **El P3 es el ciclo estructural**: contratos, capas, archivos dios, Postgres y e2e en el CI. Va después de la recogida de datos porque toca el camino principal del chat y la forma en que se escriben los datos de la tesis mientras se recogen.
+
+---
+
+## 2. Lo que hace difícil validar, y cómo lo compenso
+
+1. **No veo el CI**: el repositorio es privado y no hay `gh`. Reproduzco cada job en una copia limpia sin `.env`, y el verde en Actions lo confirma el PO.
+2. **Los dobles de prueba no ejecutan SQL propio de Postgres** (`jsonb ||`, `UPDATE` condicional). ARQ2-02 y el cron L2 necesitan un guion contra Postgres local hasta que exista Q-3.
+3. **Los e2e solo corren en esta máquina** y dependen de sus datos (CAL2-04). Sirven de red para estos arreglos, pero nadie más puede reproducirlos todavía.
+4. **Hay cosas que solo se validan contra el modelo real o en producción**: la identidad en el fine-tune (banco de prompts contra Modal, que cuesta GPU), los arranques en frío (una espera real) y el agotamiento del pool (medición con carga en local).
+5. **Producción es de solo lectura para mí**: toda corrección de datos (T-1b, las líneas del SOS) va en un SQL de un solo bloque con ensayo que ejecuta el PO.
+
+---
+
+## 3. P0 · Imprescindible antes del estudio
+
+10 hallazgos · 27,5–47 h.
+
+| ID | Qué falla | Qué hay que hacer | Horas | Riesgo | Cómo se valida | Decisión o dependencia |
+|---|---|---|---|---|---|---|
+| **R2-2** ✓ | El job de backend del CI no puede pasar desde el 15 de septiembre: las variables solo están en el paso «La aplicación arranca». | `env:` a nivel de job; `ruff check app tests scripts`; `eslint . --max-warnings=20`. | 1–2 | Bajo | Reproducir el job en una copia limpia sin `.env` (22 errores de recolección → 0) y que el PO confirme el verde en Actions: yo no puedo verlo. | — |
+| **R2-3** ◐ | Las puertas de identidad (`_reveals_identity`, `list_events`, PATCH) y de consentimiento (`require_consent`, `get_consent_status`, `revoke`, `_scope_allows_retention`) se pueden invertir sin que falle nada. | 8-10 pruebas con los dobles de `support.py`. | 3–5 | Nulo (solo pruebas) | Las 8 mutaciones del informe mueren una a una. | — |
+| **R2-1** ✓ | El administrador puede crear un grupo de una persona y ver en Métricas → Seguridad qué palabras de crisis disparó y cuándo. | (a) No admitir `cohort` en las salidas que tocan `safety_events` (2-3 h), o (b) suprimir por debajo de k = 5 participantes elegibles (5-7 h). En la pestaña Seguridad y en el Resumen. | 3–7 | Medio: toca números de la tesis | Grupo de 1 → suprimido; grupo ≥ k → igual que hoy; sin grupo → salida idéntica byte a byte; mutación; e2e de Seguridad con grupo; `ADMIN_PANEL.md` §6. | **Decidido (25-sep)**: quitar el filtro; 2-3 h |
+| **R2-5 / E-1** ✓ | Cada mensaje retiene una conexión durante toda la generación; con Modal, techo de 45 mensajes/min en caliente y 10-15 en frío. Se cae también el login. | `commit()` justo antes de `generate_stream` fuera del `if save_history`, otro en el saludo y otro en `/llm/health`; `pool_pre_ping` y `pool_recycle`. | 3–5 | Bajo-medio: `expire_on_commit=False` evita objetos caducados (comprobado) | Prueba de orden (commit antes del stream en las tres rutas) y medición con Postgres local y un modelo falso lento: 20 peticiones simultáneas sin agotar el pool ni sesiones `idle in transaction`. | — |
+| **E-2** ✓ | bcrypt bloquea el único event loop: 30 inicios de sesión a la vez en clase congelan el chat de todos. | `asyncio.to_thread` en las tres llamadas. | 1–2 | Bajo | Pruebas de auth y una prueba de que otra corrutina avanza mientras se calcula el hash. | — |
+| **T-1 / R2-4** ✓ | `meta.model` graba una constante del entorno: 255 de 300 respuestas dicen un modelo que no las dio. | `model_name` en el Protocol y en los adaptadores; grabar el del adaptador que respondió; corregir en `CLAUDE.md` qué elige el motor. | 3–4 | Bajo | Pruebas por adaptador, mutación, y comprobar en producción que las filas nuevas dicen el motor real. | — |
+| **R2-4b** ◐ | Los textos de espera están calibrados para Gemini: con el fine-tune hubo arranques de 88 y 139 s y el aviso dice «ya casi» durante dos minutos. | Que el aviso distinga modelo caliente y frío (el estado ya llega de `/llm/health`) y acompañe esperas de hasta 3 min. | 4–6 | Bajo-medio (experiencia del estudiante) | Vitest de las etapas en frío y en caliente, e2e, y un arranque en frío real en producción. | **Decidido**: recalibrar, y medir el coste de mantener el modelo encendido para que el PO decida |
+| **R2-6** ✓ | La regla que impide a Mabel nombrar su modelo solo está en el prompt genérico: con el fine-tune no se aplica a ninguna conversación. | Recomendado: un filtro de salida independiente del motor, con frases autorreferidas («soy un modelo de…», «me entrenó…», «familia Gemma») y no la palabra suelta «Google»; y pasar contra Mabel-Gemma4 el caso de `432e7c3`. | 6–10 | Medio: falsos positivos | Pruebas con frases positivas y negativas, mutación, y el banco de prompts contra el fine-tune (4 intentos reales × repeticiones). | **Decidido**: filtro de salida |
+| **ARQ2-03a** | El freno de bucles protege 1 de las 3 llamadas al modelo: el saludo, que lleva las líneas de crisis, queda sin él. El incidente original fue un bucle de preguntas de crisis. | Un `ProveedorConFreno(LLMProvider)` en `services/llm/` que envuelva las tres llamadas. | 3–5 | Medio | Pruebas del envoltorio, mutación y e2e del chat y del saludo. | — |
+| **PER2-04** ✓ | `focus` es una lista sin tope: una petición mete ~950 000 caracteres en el prompt de cada mensaje. | `Field(max_length=8)`. | 0,5–1 | Bajo | 9 elementos → 422; mutación. | — |
+
+## 4. P1 · Muy recomendable antes del estudio
+
+20 hallazgos · 37–59 h.
+
+| ID | Qué falla | Qué hay que hacer | Horas | Riesgo | Cómo se valida | Decisión o dependencia |
+|---|---|---|---|---|---|---|
+| **ARQ2-01** ◐ | Sin historial, el saludo se genera, se paga y se tira en cada entrada; el estudiante nunca lo ve y gasta cupo de R-4. Con el fine-tune, cada saludo tirado puede despertar la GPU. | `GreetingResponse` como `response_model`; el cliente usa el texto cuando `id` es nulo y no lo vuelve a pedir; e2e sin interceptar `/greeting` (hace falta un proveedor falso para e2e). | 5–8 | Medio: es la entrada al chat | Pruebas del backend, vitest y un e2e real con `save_history=false`. | — |
+| **ARQ2-02** ◐ | El turno escribe sobre una foto vieja de la sesión: un turno fallido borra el rastro del ajuste del check-in, y el título automático pisa uno manual. | `UPDATE … WHERE topic_hint IS NULL` y `meta = meta || :parche` en `SessionRepository`. | 5–8 | Medio-alto: SQL propio de Postgres que los dobles no ejecutan | Dobles actualizados, un guion contra Postgres local que reproduce la carrera, y e2e del ajuste del check-in. | No en la ventana B: cambia cómo se escriben datos de la tesis |
+| **CON2-01a** ✓ | El mismo evento se llama «Revisado» en la cola de crisis y «En revisión» en el Resumen. | Un mapa de etiquetas por dominio con el vocabulario que se decida. | 1–2 | Bajo | Vitest y e2e del panel. | **Decidido**: «Sin revisar / Revisado / Resuelto» |
+| **SEG-10** ✓ | La ficha que abre el revisor se audita como `view_user`, no como `view_student_identity` que promete `CLAUDE.md`. | Emitir `view_student_identity` cuando revela identidad; su etiqueta en la Bitácora; corregir `CLAUDE.md`. | 1–2 | Bajo | Pruebas por rol y mutación. | — |
+| **PER2-03** ✓ | El CSV de la bitácora duplica unas filas y pierde otras: ordena solo por `created_at` y pagina con OFFSET. | `order_by(created_at.desc(), id.desc())`. | 1 | Bajo | Prueba con marcas de tiempo iguales entre páginas y mutación. | — |
+| **T-1b** ✓ | Las 255 respuestas ya escritas quedan mal atribuidas. | Reetiquetarlas con un SQL de un solo bloque con ensayo (lo ejecuta el PO), o dejarlas y documentar los dos periodos para el análisis. | 1–3 | Bajo (con ensayo) | Recuentos antes y después contra la bitácora de conmutaciones. | **Decidido**: reetiquetar, con SQL con ensayo que ejecuta el PO |
+| **ARQ2-04a** | Si alguien define `WEB_CONCURRENCY` en Railway, los límites de R-4 se multiplican por N sin ningún aviso. | Un aviso en el `lifespan` si hay más de un worker. | 1 | Bajo | Prueba del aviso. | — |
+| **A-6** ◐ | El stream del chat se salta los interceptores: si el token caduca al enviar, el estudiante pierde el borrador y no ve el aviso de sesión caducada. | Tratar 401 y 403 (consentimiento) en la ruta `fetch` de `chatStore`, con el mismo comportamiento que el interceptor. | 3–4 | Medio | Vitest del store y e2e con token caducado. | — |
+| **Q-5** | Tres tokens de color se usan como texto por debajo de 4,5:1 en el check-in, el rechazo del consentimiento y la fuerza de la contraseña. | Cambiar esos usos a tokens -700 y medir usos, no solo tokens, en `tokens-de-color.test.ts`. | 3–5 | Bajo | Prueba de usos y axe en e2e. | — |
+| **C-3a** | `SessionDetail.tsx` pinta «Invalid Date» al estudiante con una fecha inválida. | La guarda `Number.isNaN`, o usar `utils/formatoDeFechas.ts`. | 0,5 | Bajo | Vitest con fecha inválida. | — |
+| **E-3a** ✓ | El 53 % del JS que descarga el estudiante es el panel de administración. | `React.lazy` en las rutas del panel. | 1–2 | Bajo | Tamaño del bundle antes y después, y los 121 e2e. | — |
+| **CAL2-05** | `es_de_riesgo` siempre `True`, `exigir_clave` ×4 y el título sin historial pasan con la suite en verde. | Pruebas de cableado de las tres guardas. | 2–3 | Nulo | Cada mutante muere. | — |
+| **SEG2-03** | `token_de_prueba.py` viaja en la imagen Docker, y nada vigila sus dos guardas. | Excluirlo en `.dockerignore` y probar las dos guardas de `main()`. | 1–2 | Bajo | Prueba de guardas y que los e2e sigan entrando. | — |
+| **A-9** | Comprobación de rol escrita a mano en `llm_health_router.py` que no se enteró de la migración 014. | Usar las guardas de roles existentes. | 0,5–1 | Bajo | Prueba por rol. | — |
+| **SEG-09a** | Las notas clínicas no tienen tope de longitud. | `max_length` en el schema. | 1 | Bajo | Prueba de 422. | La retención (SEG-09b) es decisión del PO |
+| **Muerto-1** ✓ | `LLM_FLAVOR` e `is_mabel_gemma4()`: el runbook manda configurar en producción una variable que no lee nada. | Retirarlas con sus seis documentos. | 1–2 | Bajo | Suites completas y búsqueda de referencias. | — |
+| **Muerto-2** ✓ | `SurveyResponseRepository` está muerto, y sus consultas no aplican el filtro de consentimiento. | Retirarlo. | 0,5–1 | Bajo | Suites completas. | — |
+| **Muerto-3** | Tres scripts huérfanos, uno con credenciales locales en claro. | Retirarlos. | 0,5 | Bajo | Búsqueda de referencias. | — |
+| **T-3** ◐ | La estadística de la tesis (IC, t de Student/Wilcoxon, Shapiro, zona horaria) no tiene ni una prueba. | Retirar primero `_paired_stats` y `_normal_two_tail_p` (muertas); después pruebas numéricas de `_ci95` y `_compute_paired_block` contra resultados publicados, y el caso de zona horaria. | 4–6 | Bajo | Los mutantes `ddof=0` y signo invertido deben morir. | Solo pruebas: cabe en la congelación |
+| **ARQ2-06 / §10** ◐ | ~30 afirmaciones de la documentación que el código desmiente. | Corregir cada una en el commit que toque su código; el resto, en un commit de documentación. | 4–6 | Nulo | `verify_docs` y lectura. | — |
+
+## 5. P2 · Antes si sobra tiempo; si no, después
+
+22 hallazgos · 45–68 h.
+
+| ID | Qué falla | Qué hay que hacer | Horas | Riesgo | Cómo se valida | Decisión o dependencia |
+|---|---|---|---|---|---|---|
+| **CAL2-03** | Dos violaciones WCAG 2.2 AA en el panel: P50/P95 con 3,76:1 y 3,18:1, y el visor del consentimiento sin desplazamiento por teclado. | Tokens -700 y `keyboardScrollable` en el `Scrollable`; corregir en `ADMIN_PANEL.md` §13 «21 estados» → 19 y «4,06:1» → 3,87:1. | 2–3 | Bajo | axe en esos estados y prueba de teclado. | — |
+| **C-4** | Los dos diálogos de la detección de riesgo en `Config.tsx` no atrapan el foco. | `useDialogoModal`. | 1–2 | Bajo | e2e de teclado. | — |
+| **C-2 + CON-05** ✓ | 36 mensajes de error sin tildes que el estudiante lee literalmente («Sesion no encontrada», «Credenciales invalidas»). | Corregirlos, extraer `validar_contrasena` y una prueba que recorra todos los `detail=`. | 3–4 | Bajo: el frontend no compara esos textos (comprobado) | La prueba nueva y las suites; revisar que ningún e2e compare el texto viejo. | — |
+| **C-5** ✓ | El comando de formato de `CLAUDE.md` se corta en el primer paso; 50 archivos sin formato. | `per-file-ignores` para `alembic/versions/`, formato de los 50 en un commit aislado, `ruff format --check` en el CI y corregir el comando documentado. | 2–3 | Bajo: el formateador no cambia el AST | Suites completas y diff revisado por archivo. | — |
+| **E-3b** | El avatar son ~837 KB de SVG sin optimizar, y Home precarga las 8 bocas. | SVGO con una configuración que conserve ids y clases, y quitar la precarga. | 4–6 | Medio: fidelidad del dibujo | Comparación visual de los 7 estados del avatar y peso de la primera visita. | — |
+| **E-5** | Cada token repinta el hilo entero y la barra lateral. | `useShallow` en los suscriptores sin selector y `memo` en `Markdown`. | 3–5 | Medio: algo puede dejar de actualizarse | e2e de chat y voz, y medición con el Profiler. | — |
+| **SEG-07** | Reiniciar la contraseña no invalida las sesiones abiertas (JWT sin estado). | Versionar el token (columna nueva + migración) y comprobarlo en el middleware. | 6–8 | Medio: toca todas las peticiones | Pruebas del middleware y e2e de inicio de sesión. | PO: prioridad; migración en producción |
+| **SEG-08a** | Sin cabeceras de seguridad. | El subconjunto seguro: HSTS, `nosniff`, `Referrer-Policy` y `frame-ancestors`. | 2–3 | Bajo | Comprobación de cabeceras en producción y e2e. | — |
+| **Supresión** | `DELETE /users/me/messages` existe sin botón en Ajustes (derecho de supresión, Ley 1581). | Un botón con confirmación. | 3–5 | Medio: acción destructiva | Pruebas y e2e con confirmación. | PO: decisión de producto |
+| **CON2-02** ✓ | La regla de idioma tiene dos cláusulas que chocan. | Fijar la precedencia y una prueba de trinquete con el clasificador AST. | 2–3 | Nulo | El trinquete falla si el número de funciones que mezclan idiomas sube. | PO: precedencia |
+| **CON2-03** | El CI excluye `scripts/`, que ya pasa limpio, y ESLint desactiva Prettier en ocho archivos que ya están formateados. | Quitar las exclusiones y formatear los tres archivos del estudiante que sí fallan. | 1–2 | Bajo | Lint y suites. | — |
+| **verify_docs** ✓ | El verificador da 46 avisos y es `continue-on-error`. | Depurar sus falsos positivos y hacerlo bloqueante. | 2–4 | Nulo | El CI falla con una ruta muerta nueva. | — |
+| **MUE2-03** | ~200 líneas de ramas de render que no alcanza ningún llamador, y `Card.tsx` muerto entero. | Retirarlas. | 1–2 | Bajo | tsc, vitest y e2e. | — |
+| **MUE2-04** | `varsIgnorePattern: '^[A-Z_]'` silencia imports sin uso que empiezan por mayúscula. | `'^_'` y retirar lo que aflore. | 1–2 | Bajo | ESLint y tsc. | — |
+| **MUE2-05** ✓ | El filtro de la bitácora ofrece `update_system_config`, que nunca se emite. | Retirarla del filtro: **0 filas en producción, comprobado el 2026-09-24**. | 0,5 | Bajo | Vitest del filtro. | Resuelta con datos: 0 filas |
+| **MUE2-07 y restos** | Restos menores: `@keyframes bar-pulse`, `ROJO_OSCURO`, SVG de la plantilla de Vite, regla PWA de `/tts|/asr|/voice`, 5 funciones muertas, `VITE_APP_VERSION` sin definir, `numpy` sin declarar, métodos muertos de `EmpathyRatingRepository`. | Retirarlos o declararlos, uno por uno. | 3–5 | Bajo | Suites completas y build. | — |
+| **A-2a** ✓ | `BACKEND_SERVICES.md` declara un patrón estricto de capas que el código no sigue (85 `select(` en servicios). | Escribir la regla real y un trinquete `test_capas.py` para que los `select(` en servicios solo puedan bajar. | 2–3 | Nulo | El trinquete falla si el número sube. | — |
+| **A-8** | Centinelas de error casados por subcadena: `report_router` responde «Mensaje no encontrado» ante tres errores distintos. | Igualdad exacta y un mensaje por centinela. | 2–3 | Bajo | Pruebas por centinela. | — |
+| **C-1** | La copia del enmascarado de correo en `AdminSidebar.tsx` no tiene la guarda de una letra. | Una función compartida. | 1 | Bajo | Vitest. | — |
+| **PER2-05** | El Resumen lanza 16 consultas cada 30 s aunque la pestaña esté oculta. | Guardar con Page Visibility. | 1 | Bajo | Vitest. | — |
+| **PER2-06** | La guarda contra respuestas cruzadas de `useListadoAdmin` no tiene prueba. | Una prueba. | 1 | Nulo | Su mutante muere. | — |
+| **Q-6 / Q-7** | Tres e2e revierten el estado solo si pasan; una prueba fija un falso negativo del detector. | `afterEach`; `xfail` o renombrar la prueba del falso negativo (antes, si se amplía el vocabulario). | 1,5 | Nulo | Corrida e2e con un fallo provocado. | Q-7 va con el vocabulario de riesgo |
+
+## 6. P3 · Después de la recogida de datos
+
+25 hallazgos · 142–228 h.
+
+| ID | Qué falla | Qué hay que hacer | Horas | Riesgo | Cómo se valida | Decisión o dependencia |
+|---|---|---|---|---|---|---|
+| **CON2-01b** ✓ | La capa compartida del panel quedó a medias: 5 bases de píldora, 3 formas de severidad, 4 de «gráfica sin datos», 6 copias de fechas, 2 banners; copias sin `role="img"`; el arnés de axe ignora `incomplete`. | Cerrar la capa en una pasada, empezando por el Resumen. | 8–14 | Medio (visual) | 51 e2e del panel, axe con `incomplete` y capturas antes/después. | — |
+| **ARQ2-03b** ✓ | `chat_service.py` creció a 1 242 líneas con cinco responsabilidades nuevas. | Separar un `SessionService`, después de ARQ2-02. | 10–16 | Alto: el camino principal del chat | Suites completas, e2e del chat y mutaciones de las guardas que se muevan. | Después de ARQ2-02 |
+| **ARQ2-04b** | `core/limites.py` importa FastAPI y su interfaz de dos pasos solo es atómica sin un `await` en medio. | Un `AlmacenDeLimites(Protocol)` con una sola operación y la traducción a 429 fuera de `core/`. | 4–6 | Medio (auth) | Las 41 pruebas de límites, más mutaciones. | — |
+| **ARQ2-05** | Los vocabularios cerrados son `Literal` en las peticiones y `str` en las respuestas. | Alias `Literal` compartidos en `schemas/`. | 3–5 | Medio: una respuesta inesperada daría 500 | Pruebas de cada ruta afectada. | Antes de T-2 y A-5 |
+| **T-2** ✓ | Las seis rutas de métricas no tienen `response_model`. | Declarar sus modelos de respuesta. | 6–10 | Medio | Pruebas por ruta con datos de ejemplo y e2e de Métricas. | Después de ARQ2-05 |
+| **A-1** ◐ | El sobre SSE del chat se arma pegando texto, y tiene dos productores. | Modelos `TokenEvent`/`RiskEvent`/`DoneEvent`/`ErrorEvent`; el router serializa. | 6–10 | Alto: protocolo del chat | Pruebas de contrato en los dos lados y e2e de chat y voz. | — |
+| **A-2b** ✓ | El filtro de elegibilidad para investigación se repite a mano en doce sitios de `metrics_service`. | Extraerlo al repositorio. | 6–10 | Medio: decide quién entra en la tesis | Pruebas con elegibles y no elegibles en cada métrica. | — |
+| **A-3** ✓ | Las valoraciones se escriben desde el router, con un `select` crudo. | Repositorio y método de servicio. | 3–4 | Bajo-medio | Pruebas de la valoración y e2e de los corazones. | — |
+| **A-4** | La frontera de transacción no tiene dueño: 4 commits en repositorios, contra D-12. | Que los repositorios solo hagan `flush` y los servicios decidan el commit. | 6–10 | Alto: atomicidad | Pruebas de atomicidad por flujo y mutaciones. | — |
+| **A-5** | El frontend no tiene capa de API: 67 llamadas HTTP salen de páginas y componentes. | Una capa `api/` generada desde OpenAPI. | 12–20 | Medio | tsc, vitest y e2e. | Después de ARQ2-05 y T-2 |
+| **A-7** ✓ | Archivos dios: 20 del frontend pasan de 600 líneas; `Config.tsx` tiene 2 553. | Partir `Config.tsx` por secciones (mecánico) y sacar de `metrics_service` solo lo que tiene regla de privacidad. | 8–12 | Medio | 51 e2e del panel y suites completas. | — |
+| **A-10** | `Settings.tsx` está en `pages/` sin ser una ruta. | Moverlo a `components/settings/` (rompe rutas de la documentación). | 1–2 | Bajo | tsc y e2e. | — |
+| **E-4** | N+1 en el panel de usuarios y exportaciones con OFFSET + COUNT. | Consultas agregadas y paginación por clave. | 6–10 | Medio | Pruebas de exportación y medición con volumen. | Con 30 estudiantes no aprieta |
+| **C-3b** ✓ | Quedan 6 copias de las funciones de fecha. | Usar `utils/formatoDeFechas.ts`. | 2–3 | Bajo | Vitest. | — |
+| **C-6** | `_client_ip` tiene 9 definiciones y 8 copias en línea. | Un solo helper. | 1–2 | Bajo | Suites completas. | — |
+| **CON2-04** | 188 tamaños tipográficos fraccionarios, contra la regla de `CLAUDE.md`. | Llevarlos a los tokens `--text-*`. | 6–10 | Medio: visual en todas partes | Capturas antes/después. | — |
+| **MUE2-02** ✓ | `exigir_clave()` está copiada en las cuatro exportaciones. | Un `respuesta_csv()` que la incluya. | 2–3 | Medio: exportaciones de la tesis | Pruebas de las cuatro exportaciones y mutación. | — |
+| **MUE2-06** | `ActionsForm` duplicado entre Reportes y la cola de crisis; renombrado y finalizar duplicados entre Chat y Voz. | Componentes compartidos. | 3–5 | Medio: la cola de crisis | e2e del panel y de chat/voz. | — |
+| **Duplicación** | ~825 líneas consolidables: capa del modal ×5, cascarón de página ×5, banner ×6, filas CSV ×2, PK UUID ×15 (`UUIDMixin` sin usar). | Consolidar por piezas. | 10–16 | Medio | Suites completas y e2e. | — |
+| **Muerto-4** | 42 tokens CSS muertos, incluido un `--sidebar-width` que contradice los 268 px; `AttachmentRepository` y restos de la voz en servidor. | Retirarlos (cuidado con las clases que se construyen por plantilla). | 3–4 | Bajo | Build, e2e y capturas. | — |
+| **R-1 residual** | `_CLAVES_IDENTIFICADORAS` es un contrato manual; `anonimizar_bitacora` aún busca por el correo en claro. | Una prueba de contrato sobre las claves que se escriben en la bitácora; retirar el criterio transitorio más adelante. | 3–5 | Bajo-medio | Mutaciones sobre la lista. | — |
+| **SEG-08b** | Sin Content-Security-Policy. | Una CSP que admita Google Fonts, el service worker y los estilos en línea. | 6–10 | Medio: puede romper la SPA | e2e completos en producción de prueba. | — |
+| **SEG-09b** | Las notas clínicas no tienen retención. | Una regla de retención, quizá en el cron L2. | 3–5 | Medio | Pruebas del cron. | PO: plazo de retención |
+| **Q-3 + Q-2** ✓ | El CI no levanta Postgres: las migraciones nunca se aplican, y el cron L2 no tiene prueba. | Un servicio Postgres en el CI con `alembic upgrade head` y la prueba del cron contra la base. | 8–12 | Nulo para el producto | El job nuevo en verde y falla con una migración rota a propósito. | — |
+| **CAL2-04 + Q-4** | Los e2e no se reproducen desde cero (contraseña y dominio viejos, sin siembra, dependen del orden y del volumen) y no corren en el CI. | `sembrar_e2e.py` idempotente, arreglar los 14 archivos, y un job e2e con `workflow_dispatch`. | 16–24 | Nulo para el producto | Corrida desde una base vacía y en el CI. | — |
+
+---
+
+## 7. Fuera de los informes, antes del estudio
+
+Ninguna de las dos auditorías evalúa la seguridad del estudiante como eje propio (detección de riesgo, derivación, comportamiento del modelo), y con 30 estudiantes reales es lo que más pesa.
+
+| Qué | Por qué | Qué hay que hacer | Horas |
+|---|---|---|---|
+| **Líneas del SOS** | La lista configurada en producción está vacía desde el 18; el chat usa 106 y 123, el fine-tune nombra 123, 106 y 155, y la línea de Bienestar UMB no está configurada. | **Decidido**: 123, 106 y 155 más Bienestar UMB (número pendiente del PO); SQL con ensayo que ejecuta el PO. | 0,5–1 |
+| **Vocabulario de riesgo** | La ronda 4 detectó 6 de 18 frases de riesgo; la ampliación sigue pendiente del PO. | **Decidido**: lo propongo con sus pruebas y el PO lo aprueba antes de aplicarlo; va con Q-7. | 2–4 |
+| **Capacidad de Modal** | No sé cuántas conversaciones simultáneas aguanta el despliegue en Modal, ni si conviene mantenerlo encendido en horario del estudio. | Revisar la configuración de Modal y medir con cuidado (cuesta GPU). | 2–3 |
+
+---
+
+## 8. Sin detalle suficiente en los documentos
+
+- **SEG-11 y SEG-13**: la ronda 2 los da por abiertos sin describirlos.
+- **PER-05 a PER-12 y PER-17 a PER-24**, y el resto de los informes por eje: el agente los tiene «a petición mientras dure la sesión». Conviene pedírselos antes de que se cierre.
+
+---
+
+## 9. Decisiones del PO (2026-09-25)
+
+| # | Decisión | Qué se decidió |
+|---|---|---|
+| 1 | R2-1 | **Quitar el filtro por grupo** en las salidas que tocan eventos de seguridad (pestaña Seguridad y Resumen). Sin supresión con k. |
+| 2 | R2-6 | **Filtro de salida** independiente del motor, con frases autorreferidas; medido con el banco de prompts contra Mabel-Gemma4. |
+| 3 | Estados de un evento | **«Sin revisar / Revisado / Resuelto»**, igual en la cola de crisis y en el Resumen. |
+| 4 | T-1b | **Reetiquetar** las 255 respuestas con un SQL de un solo bloque con ensayo, que ejecuta el PO. |
+| 5 | Modelo encendido | **Medir el coste** de mantener Mabel-Gemma4 encendido en el horario del estudio, y decidir con la cifra. La espera se recalibra igual. |
+| 6 | Líneas del SOS | **123, 106 y 155**, las que nombra el fine-tune, **más Bienestar UMB**, cuyo número da el PO. SQL que ejecuta el PO. |
+| 7 | Vocabulario de riesgo | **Lo propongo yo** con sus pruebas, y el PO lo aprueba antes de aplicarlo. |
+| — | MUE2-05 (`update_system_config`) | Resuelta con datos: 0 filas en producción el 24. |
+| — | Pendientes | La precedencia de la regla de idioma (CON2-02), SEG-07 y el botón del derecho de supresión: no bloquean el estudio. |
+
+Además, el PO decidió **formalizar este plan en OpenSpec**: 8 cambios completos antes del estudio y 8 con solo la propuesta para después. El estado de cada hallazgo vive ahora en el `tasks.md` de su cambio, y este documento es el índice hallazgo → cambio (§10).
+
+---
+
+## 10. Índice hallazgo → cambio de OpenSpec
+
+Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambio (`openspec/changes/<cambio>/`). Esta tabla solo dice dónde está cada uno.
+
+| # | Cambio | Ventana | Hallazgos |
+|---|---|---|---|
+| ① | `red-de-pruebas-y-ci` | A | R2-2 · R2-3 · CAL2-05 · SEG2-03 · PER2-06 — **implementado el 2026-09-25**, pendiente de que el PO confirme el CI en verde |
+| ② | `privacidad-y-auditoria` | A | R2-1 · SEG-10 · PER2-03 · CON2-01a · A-9 · SEG-09a |
+| ③ | `capacidad-bajo-carga` | A | R2-5 / E-1 · E-2 · PER2-04 · ARQ2-04a |
+| ④ | `costura-del-proveedor` | A | T-1 / R2-4 · T-1b · ARQ2-03a · R2-6 |
+| ⑤ | `espera-en-frio` | A | R2-4b |
+| ⑥ | `flujo-del-estudiante` | A | ARQ2-01 · ARQ2-02 · A-6 · C-3a · Q-5 · E-3a · **memoria sin historial** (hallazgo del 2026-09-26: sin historial, Mabel no recordaba nada de la conversación abierta; flujo aprobado por el PO) |
+| ⑦ | `seguridad-del-estudiante` | A-B | Líneas del SOS · Vocabulario de riesgo · Capacidad de Modal · Q-7 |
+| ⑧ | `limpieza-previa` | B | Muerto-1 · Muerto-2 · Muerto-3 · T-3 · ARQ2-06 / §10 · MUE2-03 · MUE2-05 · MUE2-07 y restos |
+| ⑨ | `contratos-en-las-fronteras` | C | ARQ2-05 · T-2 · A-1 · A-5 |
+| ⑩ | `capas-y-transacciones` | C (A-2a adelantable a B) | A-2a · A-2b · A-3 · A-4 · ARQ2-04b |
+| ⑪ | `archivos-grandes` | C | A-7 · ARQ2-03b · A-10 · MUE2-06 · Duplicación · MUE2-02 |
+| ⑫ | `ci-completo` | C | Q-3 + Q-2 · CAL2-04 + Q-4 · verify_docs · Q-6 |
+| ⑬ | `coherencia-del-panel` | C (P2 adelantables) | CON2-01b · CAL2-03 · C-4 · C-1 · C-3b · CON2-04 |
+| ⑭ | `sesion-y-cabeceras` | C (P2 adelantables) | SEG-07 · SEG-08a · SEG-08b · SEG-09b · R-1 residual · Supresión · SEG-11 y SEG-13 |
+| ⑮ | `rendimiento` | C (P2 adelantables) | E-3b · E-5 · E-4 · PER2-05 |
+| ⑯ | `convenciones-y-herramientas` | C (P2 a la B) | C-2 + CON-05 · C-5 · C-6 · CON2-02 · CON2-03 · MUE2-04 · A-8 · Muerto-4 |
+
+①-⑧ tienen propuesta, diseño, specs y tareas. ⑨-⑯ tienen solo la propuesta: el resto se escribe cuando llegue su turno. Q-7 pasó a ⑦ para ir con el vocabulario de riesgo.

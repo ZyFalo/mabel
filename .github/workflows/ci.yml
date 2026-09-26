@@ -29,6 +29,16 @@ jobs:
         # incompatibilidad que solo aparezca en una de ellas es
         # exactamente la que nadie vería hasta el despliegue.
         python: ['3.11', '3.14']
+    # A nivel de job, no de paso: `app/core/config.py` exige `DATABASE_URL`
+    # para importarse, y las pruebas importan la aplicación. Desde
+    # `74b3bc2` (2026-09-15) estas variables vivían solo en el paso «La
+    # aplicación arranca», y en una copia limpia —sin `.env`, como la del
+    # CI— pytest no recolectaba 22 de los 25 archivos y salía con código
+    # 2: ninguna prueba protegía un merge (R2-2). Son valores ficticios;
+    # ninguna prueba abre una conexión.
+    env:
+      JWT_SECRET: solo-para-ci-no-es-un-secreto-real
+      DATABASE_URL: postgresql+asyncpg://ci@localhost:5432/ci
     defaults:
       run:
         working-directory: backend
@@ -47,11 +57,11 @@ jobs:
         run: pip install -r requirements.txt -r requirements-dev.txt
 
       - name: Ruff (linter)
-        # Solo `app/` y `tests/`: `alembic/` y `scripts/` arrastran avisos
-        # previos a la adopción de ruff y bloquearlos aquí impediría
-        # integrar cualquier cosa hasta limpiarlos. Queda anotado como
-        # deuda, no como excusa permanente.
-        run: ruff check app tests
+        # `scripts/` ya pasa limpio y entra (2026-09-25). `alembic/` sigue
+        # fuera: sus migraciones generadas arrastran avisos y no se
+        # reescriben; su sitio es un `per-file-ignores` (cambio
+        # `convenciones-y-herramientas`), no esta lista.
+        run: ruff check app tests scripts
 
       - name: Pruebas
         run: python -m pytest tests/ -v --tb=short
@@ -59,10 +69,7 @@ jobs:
       - name: La aplicación arranca
         # Comprueba que el árbol de importaciones está sano. Un error aquí
         # significa un contenedor que muere al arrancar, que es la forma
-        # más cara de enterarse.
-        env:
-          JWT_SECRET: solo-para-ci-no-es-un-secreto-real
-          DATABASE_URL: postgresql+asyncpg://ci@localhost:5432/ci
+        # más cara de enterarse. Las variables vienen del `env:` del job.
         run: python -c "from app.main import app; print(f'{len(app.routes)} rutas registradas')"
 
   frontend:
@@ -89,7 +96,13 @@ jobs:
         run: npm ci
 
       - name: ESLint
-        run: npx eslint .
+        # Techo de 20 avisos, la línea base del 2026-09-25. Es un techo, no
+        # un trinquete: falla cuando los avisos pasan de 20, pero si alguien
+        # arregla tres, caben tres nuevos sin que nada falle. Por eso quien
+        # arregle avisos baja este número en el mismo commit, y quien lo
+        # suba dice por qué. El trinquete automático es del cambio
+        # `convenciones-y-herramientas`.
+        run: npx eslint . --max-warnings=20
 
       - name: TypeScript
         run: npx tsc --noEmit

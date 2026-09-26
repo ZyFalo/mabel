@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy.sql import operators
@@ -94,6 +95,18 @@ def make_user(
         disabled_reason=disabled_reason,
         cohort=cohort,
     )
+
+
+def peticion(host: str = "100.64.0.7") -> SimpleNamespace:
+    """Lo que las rutas leen de `Request`: la IP del cliente y las cabeceras.
+
+    Una sola definición para todas las baterías. Estaba copiada cuatro veces
+    y las copias ya divergían (una con `headers`, las otras sin él): el día
+    que una ruta lea `request.headers`, unas baterías fallarían con
+    `AttributeError` y otras no. La IP por defecto es de la red del proxy
+    (100.64.0.0/10), que es lo único que ve el backend en producción.
+    """
+    return SimpleNamespace(client=SimpleNamespace(host=host), headers={})
 
 
 def _bound_uuids(stmt: Any) -> list[uuid.UUID]:
