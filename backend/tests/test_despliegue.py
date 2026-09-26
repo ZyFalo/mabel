@@ -1,0 +1,123 @@
+"""La imagen de producción solo lleva los guiones que producción ejecuta.
+
+Qué protege. `backend/scripts/` mezcla dos cosas: lo que producción ejecuta
+(`seed_admin.py` en el CMD del `Dockerfile`, `redact_old_message_ids.py` en
+el cron de `railway.cron.toml`) y herramientas de desarrollo que no deben
+poder lanzarse desde una shell de producción: el emisor de tokens de
+administrador sin contraseña (`token_de_prueba.py`), smoke tests que crean
+y borran cuentas, el banco de prompts. El `Dockerfile` copia `backend/`
+entero, así que la frontera es el `.dockerignore` de la raíz, escrito como
+lista de permitidos (SEG2-03, ampliado en la revisión del 2026-09-25).
+
+Por qué un comparador y no buscar la línea en el archivo. `.dockerignore`
+aplica la ÚLTIMA regla que coincide, `*` no cruza directorios, `**` sí, y
+excluir un directorio excluye lo que contiene. Una comparación de cadenas no
+ve un `!backend/scripts/*.py` añadido al final (reincluye el emisor) ni un
+`backend/scripts/**` (saca el cron). `_excluido` reproduce esas reglas; se
+contrastó con `docker.utils.build.exclude_paths` sobre todos los archivos
+del repositorio al escribirse (ver `docs/TESTING_STRATEGY.md` §5).
+
+Y al revés: si el CMD o el cron empiezan a usar un guion que la lista no
+permite, el contenedor no arrancaría en el despliegue. La última prueba lo
+detecta antes.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[2]
+DOCKERIGNORE = RAIZ / ".dockerignore"
+SCRIPTS = RAIZ / "backend" / "scripts"
+PERMITIDOS = {"__init__.py", "seed_admin.py", "redact_old_message_ids.py"}
+
+# Dentro de la imagen (`/app/tests`) no hay repositorio alrededor.
+pytestmark = pytest.mark.skipif(
+    not DOCKERIGNORE.exists(), reason="sin .dockerignore: no es un checkout del repositorio"
+)
+
+
+def _regex(patron: str) -> re.Pattern[str]:
+    """Traduce un patrón de `.dockerignore` a una expresión regular.
+
+    `**/` casa cero o más directorios; `**` solo, cualquier cosa; `*` y `?`
+    no cruzan `/`. Es la semántica de `filepath.Match` de Go más `**`, que es
+    la que usa Docker.
+    """
+    salida, i = "", 0
+    while i < len(patron):
+        if patron.startswith("**/", i):
+            salida, i = salida + "(?:.*/)?", i + 3
+        elif patron.startswith("**", i):
+            salida, i = salida + ".*", i + 2
+        elif patron[i] == "*":
+            salida, i = salida + "[^/]*", i + 1
+        elif patron[i] == "?":
+            salida, i = salida + "[^/]", i + 1
+        else:
+            salida, i = salida + re.escape(patron[i]), i + 1
+    return re.compile(f"^{salida}$")
+
+
+def _reglas() -> list[tuple[re.Pattern[str], bool]]:
+    reglas = []
+    for linea in DOCKERIGNORE.read_text(encoding="utf-8").splitlines():
+        linea = linea.strip()
+        if not linea or linea.startswith("#"):
+            continue
+        negada = linea.startswith("!")
+        patron = os.path.normpath(linea.lstrip("!").strip().lstrip("/"))
+        reglas.append((_regex(patron), negada))
+    return reglas
+
+
+def _excluido(ruta: str) -> bool:
+    """Si Docker dejaría `ruta` (relativa a la raíz) fuera del contexto.
+
+    Gana la última regla que casa con la ruta o con cualquiera de sus
+    directorios padre.
+    """
+    partes = ruta.split("/")
+    candidatas = ["/".join(partes[:n]) for n in range(1, len(partes) + 1)]
+    excluido = False
+    for regex, negada in _reglas():
+        if any(regex.match(c) for c in candidatas):
+            excluido = not negada
+    return excluido
+
+
+def _archivos_de_scripts() -> list[str]:
+    return sorted(str(p.relative_to(RAIZ)) for p in SCRIPTS.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+
+
+def test_el_emisor_de_tokens_no_viaja():
+    assert _excluido("backend/scripts/token_de_prueba.py"), "el emisor de tokens de prueba viajaría en la imagen"
+
+
+def test_solo_viajan_los_guiones_que_ejecuta_produccion():
+    viajan = [r for r in _archivos_de_scripts() if not _excluido(r)]
+    esperados = sorted(f"backend/scripts/{n}" for n in PERMITIDOS if (SCRIPTS / n).exists())
+
+    assert viajan == esperados, f"a la imagen van {viajan}; solo deberían ir {esperados}"
+
+
+def test_lo_que_ejecuta_produccion_esta_permitido():
+    """Un guion que el CMD o el cron usan y la lista no permite tumbaría el despliegue."""
+    # Sin comentarios: `railway.cron.toml` explica la forma `python -m scripts.x`
+    # con una `x` literal, que no es ningún guion.
+    textos = "\n".join(
+        linea.split("#", 1)[0]
+        for archivo in ("Dockerfile", "railway.cron.toml")
+        for linea in (RAIZ / archivo).read_text(encoding="utf-8").splitlines()
+    )
+    usados = set(re.findall(r"scripts/([a-z_]+)\.py", textos)) | set(re.findall(r"scripts\.([a-z_]+)", textos))
+
+    assert usados, "no se encontró ningún guion en el Dockerfile ni en el cron: el patrón de búsqueda está roto"
+    for modulo in sorted(usados):
+        assert not _excluido(f"backend/scripts/{modulo}.py"), (
+            f"producción ejecuta scripts/{modulo}.py y el .dockerignore lo deja fuera: el contenedor no arrancaría"
+        )

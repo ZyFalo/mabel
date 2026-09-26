@@ -16,7 +16,7 @@ El job de backend del CI SHALL recolectar y ejecutar toda la suite de pytest par
 - **Verificado por**: la misma reproducción con el `env:` movido de vuelta (tarea 2.3)
 
 ### Requirement: El lint del CI cubre todo el código Python mantenido y tiene techo en el frontend
-El CI SHALL ejecutar `ruff check app tests scripts` en el backend. En el frontend SHALL ejecutar ESLint con `--max-warnings=20`, de modo que un aviso nuevo por encima de la línea base haga fallar el job.
+El CI SHALL ejecutar `ruff check app tests scripts` en el backend. En el frontend SHALL ejecutar ESLint con `--max-warnings=20`, de modo que superar la línea base haga fallar el job. Es un techo y no un trinquete: quien arregle avisos MUST bajar el número en el mismo commit, para que el hueco no lo ocupe un aviso nuevo.
 
 #### Scenario: Un aviso de ESLint más que la línea base
 - **GIVEN** la línea base de 20 avisos de ESLint

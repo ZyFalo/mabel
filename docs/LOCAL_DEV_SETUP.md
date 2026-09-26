@@ -168,10 +168,11 @@ Para probar con data: seed 6 safety_events sembrados (4 viejos + 2 recientes) â€
 
 ```bash
 # Backend lint + format
-cd backend && ruff check . && ruff format .
+cd backend && ruff check app tests scripts          # como el CI; alembic/ queda fuera hasta C-5
+cd backend && ruff format <archivos que tocaste>     # nunca sobre carpetas: ~50 archivos siguen sin formato (C-5)
 
 # Frontend lint + format
-cd frontend && npx eslint . && npx prettier --check .
+cd frontend && npx eslint . --max-warnings=20 && npx prettier --check .   # techo de 20 avisos, como el CI
 
 # TypeScript check (sin build)
 cd frontend && npx tsc --noEmit

@@ -23,6 +23,7 @@ from app.routers.admin import audit_logs_router
 from app.schemas.auth import ForgotPasswordRequest, LoginRequest
 from app.services import auth_service as modulo_auth
 from app.services.auth_service import AuthService, CredencialesInvalidas
+from tests.support import peticion
 
 CORREO = "ana.perez@academia.umb.edu.co"
 ENMASCARADO = "a***@academia.umb.edu.co"
@@ -44,10 +45,6 @@ class BaseFalsa:
 
     async def refresh(self, _objeto) -> None:
         pass
-
-
-def peticion() -> SimpleNamespace:
-    return SimpleNamespace(client=SimpleNamespace(host="190.0.0.7"))
 
 
 class TestLoginFallido:

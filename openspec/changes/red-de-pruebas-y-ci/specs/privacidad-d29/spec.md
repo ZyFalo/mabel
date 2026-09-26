@@ -18,6 +18,11 @@ La cola de eventos de seguridad SHALL entregar la identidad del estudiante (nomb
 - **THEN** la respuesta no trae la identidad del estudiante
 - **Verificado por**: `backend/tests/test_identidad_en_la_cola_de_crisis.py::test_el_patch_del_administrador_no_revela`
 
+#### Scenario: El revisor clínico cambia el estado de un evento
+- **WHEN** un `clinical_reviewer` hace PATCH sobre un evento
+- **THEN** la respuesta trae la identidad del estudiante, porque el panel fusiona la respuesta sobre la fila que ya tenía
+- **Verificado por**: `backend/tests/test_identidad_en_la_cola_de_crisis.py::test_el_patch_del_revisor_trae_la_identidad`
+
 #### Scenario: Guarda invertida
 - **WHEN** `_reveals_identity` devuelve `True` para `admin`, o `list_events` revela sin la bandera
 - **THEN** fallan las pruebas del administrador de este requisito
@@ -30,6 +35,12 @@ Cada vez que la cola entrega la identidad de uno o más estudiantes al revisor c
 - **WHEN** el revisor clínico lista una página con eventos de estudiantes
 - **THEN** se escribe una sola fila `view_student_identity`
 - **Verificado por**: `backend/tests/test_identidad_en_la_cola_de_crisis.py::test_cada_revelacion_escribe_una_fila`
+
+#### Scenario: Nada que revelar
+- **GIVEN** una página cuyos eventos son todos de cuentas eliminadas
+- **WHEN** el revisor clínico la lista
+- **THEN** no se escribe ninguna fila `view_student_identity`
+- **Verificado por**: `backend/tests/test_identidad_en_la_cola_de_crisis.py::test_sin_nadie_que_revelar_no_se_escribe_nada`
 
 #### Scenario: Guarda invertida
 - **WHEN** el servicio revela sin escribir la fila

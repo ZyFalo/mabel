@@ -11,7 +11,7 @@ Hallazgos: R2-2, R2-3 (incluye Q-1 y CAL2-02), CAL2-05, SEG2-03 y PER2-06, de `d
 - **Pruebas que fallan si se invierte una guarda de identidad**: `_reveals_identity`, la revelación en `list_events`, la fila `view_student_identity` por cada revelación, y el PATCH por rol (R2-3 / Q-1).
 - **Pruebas que fallan si se invierte una guarda de consentimiento**: `require_consent` rechaza todo estado distinto de `ok`; `get_consent_status` no da por vigente un consentimiento revocado; `revoke` escribe `revoked_at`; `_scope_allows_retention` no retiene con `solo_uso` (R2-3 / CAL2-02).
 - **Pruebas del cableado de tres guardas**: `exigir_clave()` en las cuatro exportaciones, `es_de_riesgo` en el envío de mensajes, y que sin historial no se genere título (CAL2-05).
-- **El emisor de tokens de prueba sale de la imagen Docker**, sin borrarlo del repositorio, y sus dos guardas en `main()` quedan vigiladas (SEG2-03).
+- **A la imagen Docker solo van los guiones que producción ejecuta** (`seed_admin.py` y el cron): `.dockerignore` pasa a lista de permitidos, de modo que el emisor de tokens sin contraseña, los smoke tests y el banco de prompts dejan de viajar, sin borrarlos del repositorio; las dos guardas de `main()` del emisor quedan vigiladas (SEG2-03, ampliado por la revisión del 2026-09-25).
 - **Una prueba para la guarda contra respuestas cruzadas de `useListadoAdmin`** (PER2-06).
 
 Ningún comportamiento del producto cambia: son pruebas, configuración del CI y un archivo excluido de la imagen.
@@ -24,7 +24,7 @@ Ningún comportamiento del producto cambia: son pruebas, configuración del CI y
 - `exportaciones-csv`: las garantías comunes a toda exportación CSV del panel.
 - `limites-de-intentos`: las garantías de los límites por cuenta de R-4.
 - `historial-opcional`: lo que el sistema no genera ni guarda cuando el estudiante apaga el historial.
-- `despliegue`: qué contiene y qué no la imagen que se despliega.
+- `despliegue`: qué guiones viajan en la imagen que se despliega y cuáles no.
 
 ### Modified Capabilities
 - `consent-backend`: se añade un requisito que fija, con pruebas, las garantías de la puerta de consentimiento y de la revocación. Ningún requisito existente cambia.

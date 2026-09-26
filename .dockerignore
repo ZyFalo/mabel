@@ -21,3 +21,17 @@ openspec
 *.docx
 *.md
 !backend/scripts/*.md
+
+# Guiones: a la imagen solo va lo que producción ejecuta. Es una lista de
+# permitidos (SEG2-03, ampliado en la revisión del 2026-09-25): el resto de
+# `scripts/` son herramientas de desarrollo —el emisor de tokens sin
+# contraseña, los smoke tests que crean y borran cuentas, el banco de prompts
+# y sus salidas— que no deben poder lanzarse desde una shell de producción.
+# Un guion nuevo queda fuera por defecto; si el CMD del Dockerfile o
+# `railway.cron.toml` empiezan a usarlo, hay que permitirlo aquí, y
+# `backend/tests/test_despliegue.py` falla hasta que se haga.
+backend/scripts/*
+!backend/scripts/__init__.py
+!backend/scripts/seed_admin.py
+!backend/scripts/redact_old_message_ids.py
+!backend/scripts/*.md

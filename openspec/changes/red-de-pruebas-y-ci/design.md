@@ -24,7 +24,7 @@
 1. **`env:` a nivel de job en vez de un `.env` de CI o valores por defecto en `config.py`.** Un `.env` generado ocultaría el problema. Un valor por defecto de `DATABASE_URL` en `config.py` haría que producción arrancara en silencio sin base, que es peor que fallar. Dos variables ficticias al nivel del job son lo mínimo y ya existen en el paso siguiente.
 2. **`--max-warnings=20` como techo, no 0.** Llevar ESLint a cero es C-5/CON2-03, otro cambio. Aquí solo se impide que crezca.
 3. **Pruebas con los dobles de `tests/support.py` y la app real vía `TestClient`/`httpx`, no con funciones sueltas.** La ronda 2 mostró que probar la función sin su cableado deja pasar mutantes (CAL2-05). Cada prueba atraviesa la ruta real hasta el servicio real con los dobles de datos.
-4. **Excluir el emisor de tokens en `.dockerignore`, no moverlo.** Moverlo rompería los e2e y la documentación que lo cita. La exclusión se vigila con una prueba que lee `.dockerignore`, porque no hay garantía de tener Docker en local.
+4. **`.dockerignore` como lista de permitidos para `backend/scripts/`, no mover nada.** Moverlo rompería los e2e y la documentación que lo cita. La primera versión excluía solo el emisor; la revisión del 2026-09-25 mostró que los smoke tests, `create_db.py` y el banco de prompts viajaban igual. Ahora solo viajan `__init__.py`, `seed_admin.py` y `redact_old_message_ids.py`. La prueba evalúa el archivo con la semántica de Docker (la última regla gana; `*`, `**` y directorios), contrastada con `docker.utils.build.exclude_paths` sobre todo el repositorio, porque el daemon de Docker no está en marcha en esta máquina. Además comprueba que todo guion que usan el CMD y el cron está permitido: una lista de permitidos mal mantenida tumbaría el arranque.
 5. **La reproducción del CI en una copia limpia es parte de la validación.** Como no se ve el CI, se clona `HEAD` en el scratchpad, se retira `.env`, se ejecutan los pasos del job con su entorno, y después el PO confirma el verde en Actions.
 
 ## Risks / Trade-offs
@@ -53,6 +53,10 @@ Cada mutación se aplica sobre el código, se corre la suite completa con `PYTHO
 | M11 | `main()` no comprueba el dominio | `test_main_se_niega_con_dominio_publico` |
 | M12 | `main()` no comprueba la base | `test_main_se_niega_con_base_remota` |
 | M13 | `useListadoAdmin` sin la comprobación de petición vigente | el caso «descarta una respuesta que llega después de otra más nueva» |
+| M14 | La rama `hard_delete` oculta en vez de borrar | `test_apagar_el_historial_borra_u_oculta_segun_el_alcance[solo_uso]` y `[None]` |
+| M15 | La rama de ocultar borra | los casos de `uso_mejora_anon` y `uso_investigacion` |
+| M16 | Una exportación CSV nueva sin la prueba de la clave | `test_todas_las_exportaciones_csv_estan_cubiertas` |
+| D1-D4 | `.dockerignore`: sin lista de permitidos; negación amplia al final; sin el permiso del cron; `backend/scripts/**` al final | las pruebas de `test_despliegue.py` |
 
 Además: la copia limpia del CI con y sin el `env:` de job, y `npx eslint . --max-warnings=20` y `ruff check app tests scripts` con un error a propósito.
 
