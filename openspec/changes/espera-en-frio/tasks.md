@@ -7,7 +7,7 @@
 
 ## 2. Calibración con el motor activo
 
-- [ ] 2.1 **(PO)** Autorizar la medición controlada contra Modal fuera del horario del estudio: al menos 5 arranques en frío (cada uno tras más de 5 min sin tráfico) y 20 respuestas en caliente, a través del backend local
+- [x] 2.1 **(PO)** Autorizar la medición controlada contra Modal fuera del horario del estudio: al menos 5 arranques en frío (cada uno tras más de 5 min sin tráfico) y 20 respuestas en caliente, a través del backend local. **Autorizada por el PO el 2026-09-26**: medición corta, fuera de las horas de uso; la corre la sesión de desarrollo con el acceso de `~/.mabel/modal.env`
 - [ ] 2.2 Ejecutar la medición autorizada y registrar la distribución caliente y fría
 - [ ] 2.3 Fijar en `llmWait.ts` los dos perfiles (cortes, objetivo de la cuenta atrás del caliente, tope del frío alineado con `LLM_TIMEOUT_MS`), con la medición, su fecha y su N en la cabecera; las cifras de Gemini quedan como historia
 
@@ -38,7 +38,7 @@
 ## 6. Coste de mantener el modelo encendido
 
 - [ ] 6.1 **(PO)** Confirmar en el panel de Modal que la configuración desplegada es la de `~/Desktop/Gemma4-Mabel/modal/mabel_app.py:74-82` (T4, `scaledown_window=300`, `min_containers=0`, `max_containers=2`, `max_inputs=10`), la tarifa vigente de la T4 y los créditos de la cuenta
-- [ ] 6.2 **(PO)** Dar el horario del estudio: días y horas de las sesiones
+- [x] 6.2 **(PO)** Dar el horario del estudio: días y horas de las sesiones. **Respondido el 2026-09-26**: aún sin definir; la estimación se da por hora encendida, para aplicarla cuando se sepa
 - [ ] 6.3 Calcular el coste de las cuatro opciones del diseño con esas cifras, señalar la línea errónea de `docs/29-hosting-modal.md:267` del repositorio externo («$0.50/mes»), y entregar la tabla al PO
 - [ ] 6.4 **(PO)** Decidir la opción. Si es (a) o (b), el mecanismo se implementa en el repositorio de Modal fuera de este cambio y aquí solo se registra el resultado
 

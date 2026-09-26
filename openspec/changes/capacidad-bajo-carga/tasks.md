@@ -46,5 +46,5 @@
 - [ ] 7.2 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos
 - [ ] 7.3 Commit en `release/testing` y push
 - [ ] 7.4 **(PO)** Confirmar en GitHub Actions que los jobs están en verde
-- [ ] 7.5 **(PO)** Confirmar en el panel de Railway que no hay `WEB_CONCURRENCY` ni más de una réplica
+- [x] 7.5 **(PO)** Confirmar en el panel de Railway que no hay `WEB_CONCURRENCY` ni más de una réplica. **Confirmado por el PO el 2026-09-26**: un solo proceso, sin `WEB_CONCURRENCY` ni réplicas
 - [ ] 7.6 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, muestrear `pg_stat_activity` con el usuario de solo lectura mientras se envía un mensaje de prueba, y confirmar que ninguna conexión del backend queda `idle in transaction` durante la respuesta

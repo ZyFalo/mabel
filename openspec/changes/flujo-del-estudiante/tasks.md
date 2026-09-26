@@ -37,7 +37,7 @@
 ## 6. Contraste del lado del estudiante (Q-5)
 
 - [ ] 6.1 Ampliar `test/tokens-de-color.test.ts` para medir usos en el código del estudiante, con la lista de excepciones y su motivo, y verla fallar con los usos de hoy
-- [ ] 6.2 **(depende de la pregunta 2 del PO)** Corregir los usos de texto: `CheckIn.tsx` (incluido el `onMouseLeave`), `PasswordRules.tsx`, `ConsentRejected.tsx`, y los de Ajustes y la cabecera de la sesión según la respuesta
+- [ ] 6.2 **(pregunta 2 del PO, respondida el 2026-09-26: se corrigen todos los textos del estudiante por debajo de 4,5:1; fuera quedan solo iconos y controles deshabilitados, con su motivo)** Corregir los usos de texto: `CheckIn.tsx` (incluido el `onMouseLeave`), `PasswordRules.tsx`, `ConsentRejected.tsx`, y los de Ajustes y la cabecera de la sesión según la respuesta
 - [ ] 6.3 Escribir `frontend/e2e/contraste-del-estudiante.spec.ts` (axe con `color-contrast` en Chromium, esperando a que no haya animaciones) sobre el check-in, el registro y la pantalla de rechazo
 - [ ] 6.4 Capturas antes y después de las pantallas con cambio de color; mutaciones M10 y M11; restaurar y `cmp`
 

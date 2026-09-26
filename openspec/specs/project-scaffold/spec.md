@@ -1,4 +1,9 @@
-## ADDED Requirements
+# project-scaffold Specification
+
+## Purpose
+Creada al archivar fase-1-infraestructura-bd (marzo-mayo de 2026). El 2026-09-26 se le dio el formato de especificación (seguía escrita como delta y OpenSpec no podía fusionar en ella los cambios que la amplían), sin revisar sus requisitos: lo viejo no se reconstruye (decisión del PO del 2026-09-25).
+
+## Requirements
 
 ### Requirement: Monorepo Git structure
 The repository SHALL be organized as a monorepo with `backend/` and `frontend/` directories at the root level, alongside the existing documentation files.

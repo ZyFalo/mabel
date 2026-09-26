@@ -1,4 +1,9 @@
-## ADDED Requirements
+# database-models Specification
+
+## Purpose
+Creada al archivar fase-1-infraestructura-bd (marzo-mayo de 2026). El 2026-09-26 se le dio el formato de especificación (seguía escrita como delta y OpenSpec no podía fusionar en ella los cambios que la amplían), sin revisar sus requisitos: lo viejo no se reconstruye (decisión del PO del 2026-09-25).
+
+## Requirements
 
 ### Requirement: SQLAlchemy base configuration
 The project SHALL use SQLAlchemy 2.0+ with async mode and a declarative base class. All tables use UUID PKs via pgcrypto `gen_random_uuid()` except `system_config` which uses TEXT PK, and `preferences` which uses `user_id` UUID as PK (1:1 with users).
