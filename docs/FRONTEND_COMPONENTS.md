@@ -122,7 +122,7 @@ Carga inicial cancellation-safe (flag `cancelled` para descartar respuestas tard
 
 #### `LlmStatusChip.tsx`
 
-> **Rediseño D-25**: es la ÚNICA píldora de estado del header. Props nuevas `sessionEnded` (píldora gris «Finalizada», sin popover) y `compact` (móvil: desde 2026-09-15, solo un punto de 10 px con aro blanco sobre un área táctil de 24 px sin fondo, pensado para ir sobre la esquina del escudo en `SessionHeader`; mismo nombre accesible y mismo popover). Etiquetas «Activa · Mabel lista / despertando / no disponible». Cifra única de cold start: «hasta 90 segundos». Tokens (`--text-xs`, `--r-full`, `--r-md`, `--white`).
+> **Rediseño D-25**: es la ÚNICA píldora de estado del header. Props nuevas `sessionEnded` (píldora gris «Finalizada», sin popover) y `compact` (móvil: desde 2026-09-15, solo un punto de 10 px con aro blanco sobre un área táctil de 24 px sin fondo, pensado para ir sobre la esquina del escudo en `SessionHeader`; mismo nombre accesible y mismo popover). Etiquetas «Activa · Mabel lista / despertando / no disponible». El desplegable de `cold` no lleva cifra: dice que la primera respuesta tarda más y que las siguientes serán rápidas, sin dar la espera por fallida (el «hasta 90 segundos» se retiró el 2026-09-21). La única cifra que se dice en voz alta es la del estado listo, interpolada de `TYPICAL_WAIT_SECONDS` (`constants/llmWait.ts`). Tokens (`--text-xs`, `--r-full`, `--r-md`, `--white`).
 
 Píldora que muestra `LlmStatus` ('warm' | 'cold' | 'down' | 'unknown'). **Es un `<button>` toggle con popover-on-click** (fix a11y audit 2026-05-24 — antes era `<span title>` invisible en móvil/AT). El popover tiene `role="dialog"` y se cierra con Esc o click fuera.
 
@@ -140,19 +140,26 @@ El nombre del motor (`provider`) solo lo pasa `admin/Dashboard.tsx`; chat y chec
 Animación `blink 1.6s` del dot solo en estados `cold` y `unknown`. Detail copy fija para cada estado en `PRESETS` (verde/amber/rojo/gris).
 
 #### `StreamingIndicator.tsx`
-Indicador "Mabel está pensando" con texto progresivo. Variants:
-- `card` — burbuja completa con dots animados + texto (welcome view).
+Indicador "Mabel está pensando" con texto progresivo por etapa de la espera. Variants:
+- `card` — burbuja completa con dots animados + texto (saludo y primera respuesta).
 - `inline` — solo dots + texto, para usar dentro de otra burbuja.
 
 ```ts
 interface StreamingIndicatorProps {
-  elapsedSeconds: number
+  elapsedSeconds: number   // segundos de la espera (useEsperaDelModelo)
   hasFirstToken?: boolean
   variant?: 'card' | 'inline'
+  stage?: WaitStage        // etapa que se muestra; sin ella, la del perfil caliente
 }
 ```
 
-El texto viene de `streamingStatusText(elapsedSeconds, hasFirstToken)` (utils/streamingStatus.ts). El `<span>` lleva `aria-live="polite" aria-atomic="true"` para anunciar el cambio de threshold sin double-speak.
+El texto viene de `streamingStatusText(elapsedSeconds, hasFirstToken, stage)` y la indicación de tiempo de `waitCountdownLabel(elapsedSeconds, hasFirstToken, stage)` (`utils/streamingStatus.ts`). El `<span>` del texto lleva `aria-live="polite" aria-atomic="true"` para anunciar el cambio de etapa sin double-speak.
+
+**Dos perfiles de espera (2026-09-26, cambio `espera-en-frio`).** Chat pasa `stage` y `elapsedSeconds` desde `useEsperaDelModelo`:
+- **Perfil caliente**: la escalera de siempre y una cuenta atrás por segundos (`.streaming-countdown`) hacia `TYPICAL_WAIT_SECONDS`, con «ya casi» al agotarse y silencio pasada la anomalía.
+- **Perfil de arranque en frío** (`/llm/health` = `cold`): «Mabel está despertando…», que dice una sola vez, en palabras, cuánto suele tardar un arranque (`COLD_WAIT_IN_WORDS`, hoy «entre dos y tres minutos»), y pasado el minuto «Mabel sigue despertando…»; ninguna invitación a reintentar antes del tope (`COLD_WAIT_SECONDS.cap`). En lugar de cuenta atrás, en el mismo hueco, **cuánto suele durar** un arranque, rotulado como tal (`COLD_WAIT_HINT`, hoy «suele tardar 2–3 min»): no cuenta, no llega a cero y no dice «ya casi». Solo se ve mientras es cierto: no durante «despertando», cuyo texto ya lo dice; no pasado `COLD_WAIT_SECONDS.usualMax`, lo más lento medido; y no con el modelo ya listo (`profile` caliente). Los tres puntos respiran a la mitad de ritmo mientras Mabel despierta, la señal sin números de que sigue ahí.
+
+La indicación de tiempo, en los dos perfiles, va **fuera** de la región viva y con `aria-hidden` (nunca se anuncia una cifra), en `--ink-500` para que se lea (`--ink-400` es solo para marcadores de posición). Pruebas: `utils/__pruebas__/espera-en-frio.test.tsx` y `cuenta-atras-de-espera.test.tsx`.
 
 #### `ReportModal.tsx`
 Modal full-screen para reportar un mensaje. Motivos: `hallucination | harmful | privacy | low_empathy | other`. Severidad opcional 1–5 con etiquetas/descripciones de `utils/severity.ts`. Details opcional 1000 chars. POST `/messages/:id/reports` — 409 = ya reportado, `onReported(messageId)` igualmente.
@@ -260,6 +267,7 @@ Mecanismos:
 - **Lip-sync**: mientras `state==='speaking'` cicla `BocaA/E/I/O/U/boca` cada 130 ms. El estado lo mantiene `Voice.tsx`/`Chat.tsx` a partir de `isSpeaking` de `useTts` (`speechSynthesis`).
 - **Boca por estado**: `error`/`worried` → `triste.svg` (no existe `Preocupada.svg` en el export), `surprised` → `Sorpresa.svg`, `calm` → `SonrisaBase.svg`, `listening` → `sonrisa.svg`, resto `boca.svg`.
 - **Cejas/ojos** por estado vía clases `layered-mabel--<state>` (transform en %, escala con el contenedor).
+- **Espera por etapas**: con `state==='thinking'`, `thinkingStage` (0-3) sube la mirada, junta las cejas y alarga la respiración. La calcula `useEsperaDelModelo` con los dos perfiles de `constants/llmWait.ts`: en caliente sigue los cortes de `WAIT_STAGE_SECONDS`; en un arranque en frío Mabel despierta en la 2 y pasa a la 3 si tarda. Dentro de una espera la cara no se relaja aunque el modelo cambie de estado a mitad (2026-09-26), salvo en un caso: si el fallo del perfil caliente resulta ser un arranque en frío, la cara sigue a la etapa corregida.
 - **Accesibilidad**: `prefers-reduced-motion` (en `index.css`) apaga la respiración de la bata; parpadeo y lip-sync son timers JS y siguen activos.
 
 Montado en `Voice.tsx` (figura principal), `Chat.tsx` (panel lateral con toggle `PanelRightOpen/Close` en el Composer, persistido en `localStorage.mabel_avatar_visible`) y `Home.tsx` (junto al micrófono que lanza una sesión por voz).
@@ -850,6 +858,39 @@ Cuenta segundos desde que `active` se vuelve `true`. Granularidad 500 ms interva
 
 Limpieza: clear interval + marca `lastDeactivateRef` en `performance.now()`.
 
+Desde el 2026-09-26 Chat y Voz no lo llaman directamente: lo usa `useEsperaDelModelo`, que le añade el perfil de espera y la etapa que no retrocede.
+
+### `useEsperaDelModelo`
+
+```ts
+export default function useEsperaDelModelo(opciones: {
+  activa: boolean              // hay una espera en curso
+  estadoDelModelo: LlmStatus   // useLlmPrewarm().status
+  sinPrimeraPalabra: boolean   // aún no llegó nada que leer
+  recheck: () => void          // useLlmPrewarm().recheck
+}): {
+  segundos: number
+  perfil: 'warm' | 'cold'
+  etapa: WaitStage             // la más tardía alcanzada en esta espera
+  cara: ThinkingStage          // 0-3 para LayeredMabelAvatar
+}
+```
+
+La espera de una respuesta de Mabel en un solo sitio (cambio `espera-en-frio`, 2026-09-26). Junta lo que Chat y Voz calculaban cada uno por su lado:
+
+- **Cuánto va**: `useElapsedSeconds(activa)`.
+- **Con qué perfil**: `cold` → arranque en frío; cualquier otro estado → caliente. Se reevalúa en cada sondeo de `useLlmPrewarm`.
+- **Qué etapa y qué cara**: las calcula `advanceWait` (`constants/llmWait.ts`), pura y probada sin montar nada. La etapa no retrocede dentro de una espera: el orden de `WAIT_STAGE_ORDER` pone las del frío detrás de las del caliente, salvo el fallo. **Una excepción**: si `/llm/health` dice `cold` después del corte de fallo del caliente (el sondeo puede tardar, y con el modelo cargando dar `down` o `unknown`), ese fallo era un diagnóstico equivocado y cede ante la etapa del frío que toca por el tiempo transcurrido; texto, píldora y cara siguen a la etapa corregida. Si el modelo termina de arrancar a mitad, el reloj del caliente empieza en ese momento (`warmSince`): leído contra toda la espera, diría «vuelve a intentarlo» justo cuando la respuesta está por llegar.
+- **Una comprobación puntual**: al cruzar `WAIT_STAGE_SECONDS.unusual` en caliente sin primera palabra llama una vez a `recheck()`. El estado en pantalla puede ir hasta ~45 s por detrás (sondeo de 30 s + caché de 15 s del servidor); así se descubre a tiempo un arranque en frío que empezó con el chip en «lista». No cambia los intervalos del sondeo.
+
+La etapa se ajusta **durante el render** (patrón de React para recordar algo de renders anteriores) y no en un efecto: con un efecto habría un render con la etapa vieja y la región viva lo anunciaría.
+
+Consumido por:
+- `Chat.tsx`, con `activa: isStreaming || awaitingFirstResponse`: **el saludo cuenta** (hasta el 2026-09-26 el contador solo corría con `isStreaming`, que el saludo nunca activa, y la espera más probable en frío se quedaba en 0 s).
+- `Voice.tsx`, con `activa: state === 'thinking'`. **El micrófono espera al saludo** (decisión del PO del 2026-09-26) desde que se abre la pantalla: mientras se carga la conversación para saber si habrá saludo (`comprobandoSaludo`), «Hablar» está deshabilitado y la píldora ya muestra una espera; y mientras se pide el saludo, Voz pasa a `thinking`, así que la píldora cuenta la espera y «Hablar» sigue sin habilitarse. El `finally` del saludo solo devuelve a reposo la espera que él mismo marcó (`saludoEnCurso`), no la de un mensaje. Si el saludo falla —en producción, uno en frío lo corta Cloudflare a los 125 s—, la espera termina y se avisa como en el chat; antes ese fallo era silencioso en Voz.
+
+Pruebas: `utils/__pruebas__/espera-en-frio.test.tsx` (con reloj falso, segundo a segundo) y `e2e/espera-en-frio.spec.ts`.
+
 ### `useKeyboardShortcuts`
 
 ```ts
@@ -918,6 +959,8 @@ Semántica:
 - `unknown` — 401/403, network error, sin token
 
 Polling **solo cuando la tab está visible** (`document.visibilityState === 'visible'`). Al volver a visible dispara un `checkOnce({ silent: true })` y reanuda el interval. `checking` flag toggle SOLO en el primer check o `recheck()` manual — no en cada poll silencioso para no flickear spinners.
+
+Desde el 2026-09-26 `status` no solo pinta el chip: elige el perfil de la espera en `useEsperaDelModelo`, que además llama a `recheck()` una vez al cruzar el corte anómalo del perfil caliente.
 
 ### `useSubtitles`
 
@@ -1159,9 +1202,14 @@ Los dos bloques de `/admin/*` tienen **a propósito la misma profundidad y los m
 
 ### `streamingStatus.ts`
 ```ts
-function streamingStatusText(elapsedSeconds: number, hasFirstToken?: boolean): string
+function streamingStatusText(elapsedSeconds: number, hasFirstToken?: boolean, stage?: WaitStage): string
+function waitCountdownLabel(elapsedSeconds: number, hasFirstToken?: boolean, stage?: WaitStage): string | null
 ```
-5 stages pre-token (0–3 / 3–10 / 10–25 / 25–60 / 60+ s) + 1 stage post-token ("Mabel está escribiendo…"). Sin la distinción `hasFirstToken`, en cold start el elapsed acumulado quedaba mostrando "despertando del descanso" mientras palabras ya aparecían en pantalla — contradicción visual (audit 2026-05-24).
+El texto de la espera por **etapa** (`WaitStage`, de `constants/llmWait.ts`) + «Mabel está escribiendo…» en cuanto llega la primera palabra. Sin `stage`, la etapa del perfil caliente a esos segundos. Perfil caliente: pensando → respuesta cuidadosa → más tiempo del habitual → está tardando → reintentar, con los cortes de `WAIT_STAGE_SECONDS`. Perfil de arranque en frío: despertando (con la duración típica en palabras) → sigue despertando, y el aviso de fallo solo pasado `COLD_WAIT_SECONDS.cap`. Ningún texto nombra una cifra. `waitCountdownLabel(elapsed, hasFirstToken, stage, profile)` da la cuenta atrás por segundos del caliente, cuánto suele durar un arranque en frío (`COLD_WAIT_HINT`, «suele tardar…», solo mientras es cierto) o nada; nunca un «0 s». Sin la distinción `hasFirstToken`, en cold start el elapsed acumulado quedaba mostrando "despertando del descanso" mientras palabras ya aparecían en pantalla — contradicción visual (audit 2026-05-24).
+
+La píldora bajo el avatar (`utils/mabelStatus.ts`, `getMabelState`) usa la misma etapa (`waitStage`) con textos más cortos. Hasta el 2026-09-26 una tardanza anómala mandaba ahí sobre el arranque en frío, y a los 45 s decía «La respuesta está tardando demasiado» en mitad de un arranque normal.
+
+**Las cifras** viven solo en `constants/llmWait.ts`, en un bloque con su medición en la cabecera (2026-09-26, Mabel-Gemma4 en Modal: caliente N = 19, primera palabra con p90 13,0 s y máximo 15,1 s; frío N = 5, de 139 a 201 s). Recalibrar es cambiar ese bloque: los textos, las etapas y las pruebas leen de ahí.
 
 ### `greetings.ts`
 ```ts
@@ -1277,7 +1325,7 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
                         ├── Composer  ──> useSpeechRecognition
                         ├── SessionHeader (SosButton + CheckinContextPopover + menú «···»)
                         ├── LlmStatusChip ──> useLlmPrewarm
-                        ├── StreamingIndicator ──> useElapsedSeconds
+                        ├── StreamingIndicator ──> useEsperaDelModelo (useElapsedSeconds + useLlmPrewarm)
                         ├── HeartRating
                         ├── LayeredMabelAvatar + ReactiveRings (Voice, Chat, Home)
                         ├── ReportModal
@@ -1297,9 +1345,10 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
 
 - **Rediseño del chat «cuaderno de bienestar» (D-25, 2026-09-07)**: `MabelPortrait` sustituye al escudo en el hilo; agrupación de mensajes; acciones visibles en táctil; streaming con Markdown progresivo; «Ir al final»; estado «Finalizada»; header con una sola píldora de estado (`LlmStatusChip` + `sessionEnded`); composer con clases (`Composer.css`), dictado en vivo y solo iconos en móvil; panel del avatar desmontado en móvil; `SosPanel` único en el layout (`openCrisis`/`openCrisisAuto`); `OfflineBanner` abajo. Estilos del hilo en `Chat.css`. Fuentes Nunito + Fraunces por `<link>`; rampa `--ink` cálida; keyframes bajo `prefers-reduced-motion`.
 
+- **Espera en frío (cambio `espera-en-frio`, 2026-09-26)**: dos perfiles de espera, caliente y de arranque en frío, elegidos por `/llm/health` y calibrados con una medición de Mabel-Gemma4 en Modal (`constants/llmWait.ts`); en frío ningún aviso invita a reintentar antes del tope y no hay cuenta atrás por segundos: la duración típica se dice una vez en palabras y queda a la vista, rotulada («suele tardar…»), mientras es cierta; la etapa no retrocede si el modelo cambia de estado a mitad, salvo cuando un fallo del caliente resulta ser un arranque en frío; el saludo cuenta y escala en Chat y en Voz, y en Voz el micrófono espera al saludo desde que se abre la pantalla (decisión del PO). Todo pasa por el gancho nuevo `useEsperaDelModelo`.
 - **LLM wait UX en 3 capas** (audit 2026-05-24):
   - `LlmStatusChip` (button con popover, no `<span title>` legacy).
-  - `StreamingIndicator` (5 stages pre-token + 1 post-token).
+  - `StreamingIndicator` (entonces 5 stages pre-token + 1 post-token; desde 2026-09-26, por etapa y perfil).
   - `useElapsedSeconds` con grace period 600 ms anti-flicker.
 - **`LayeredMabelAvatar` + `ReactiveRings`** — avatar 2D por capas SVG (Figma) en Voice, Chat y Home; voz en navegador (Web Speech API). Sustituyó a `MabelAvatar` el 2026-09-06 al integrar el trabajo del equipo.
 - **Admin lifecycle**: `BulkActionModal`, `UserDetailDrawer`, `DisableUserModal`, `EnableUserModal`, `ExportCsvButton`, `InfoHint`, `FilterBar`, `DataTable`, `MetricCard`, `Pagination`, `AdminHeader`, `AdminLayout`, `AdminSidebar`. Mobile drawer responsive en `<768px`.

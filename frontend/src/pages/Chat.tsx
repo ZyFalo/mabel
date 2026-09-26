@@ -11,9 +11,6 @@ import { MensajeNoEnviado, useChatStore } from '../stores/chatStore'
 import { estadoDeError, formatApiError } from '../utils/apiError'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
-// Con alias: aquí `thinkingStage` ya es la variable que viaja al avatar
-// como prop, así que importarla con su nombre real chocaría.
-import { thinkingStage as calcularEtapaDeEspera } from '../constants/llmWait'
 import { SkeletonChat } from '../components/ui/Skeleton'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import ReportModal from '../components/chat/ReportModal'
@@ -28,7 +25,7 @@ import MabelStatus from '../components/voice/MabelStatus'
 import { getMabelState } from '../utils/mabelStatus'
 import Scrollable from '../components/ui/Scrollable'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
-import useElapsedSeconds from '../hooks/useElapsedSeconds'
+import useEsperaDelModelo from '../hooks/useEsperaDelModelo'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
 import StreamingIndicator from '../components/chat/StreamingIndicator'
 import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
@@ -115,7 +112,8 @@ export default function Chat() {
   // y el primer chunk del LLM. Mientras esto sea true:
   //   - El landing "Estoy aquí, escuchándote" no se renderea; en su
   //     lugar se muestra una burbuja con typing indicator (puntos)
-  //     que comunica "Mabel está pensando".
+  //     que comunica "Mabel está pensando" y, desde el 2026-09-26,
+  //     escala como cualquier otra espera (`useEsperaDelModelo`).
   //   - El composer queda deshabilitado para evitar que el estudiante
   //     mande un mensaje encima del greeting que aun se procesa.
   // Sin este flag, el usuario veia el landing vacio durante 1-3s
@@ -222,9 +220,17 @@ export default function Chat() {
   // que el chip de estado del header siempre refleje warm/cold/down
   // sin esperar al próximo SEND.
   const llm = useLlmPrewarm({ pollIntervalMs: 30000 })
-  // Capa 1 — texto progresivo "Mabel está pensando…" → "despertando…"
-  // según los segundos transcurridos desde que arrancó el streaming.
-  const streamingElapsed = useElapsedSeconds(isStreaming)
+  // Capa 1 — la espera de la respuesta: segundos, perfil (caliente o de
+  // arranque en frío, según `llm.status`) y la etapa, que no retrocede.
+  // Cuenta también mientras llega el saludo (`awaitingFirstResponse`): es
+  // la primera llamada al modelo de la sesión, la que más probablemente
+  // cae en frío, y hasta el 2026-09-26 se quedaba en 0 s todo el rato.
+  const espera = useEsperaDelModelo({
+    activa: isStreaming || awaitingFirstResponse,
+    estadoDelModelo: llm.status,
+    sinPrimeraPalabra: !streamingText && (isStreaming || messages.length === 0),
+    recheck: llm.recheck,
+  })
   const { currentWordIndex, startSubtitles, syncWord, finishSubtitles, stopSubtitles } =
     useSubtitles()
   // Avanza una unidad por palabra pronunciada. Mueve la boca del avatar al
@@ -654,8 +660,8 @@ export default function Chat() {
   // Esto era un ternario con los cortes escritos a mano, y el 2026-09-21
   // se rompió justo esa invariante: al recalibrar los textos con la
   // medición real de producción, el texto pasó a cambiar a los 5 s y la
-  // cara se quedó cambiando a los 3. Ahora los dos leen la misma función.
-  const thinkingStage = calcularEtapaDeEspera(streamingElapsed)
+  // cara se quedó cambiando a los 3. Ahora los dos salen de la misma espera.
+  const thinkingStage = espera.cara
 
   // El estudiante acaba de decir algo que disparó los guardrails. Mabel se
   // queda preocupada un rato: la crisis no se despacha en el instante en que
@@ -702,7 +708,7 @@ export default function Chat() {
     avatarState,
     llmStatus: llm.status,
     sessionEnded,
-    waitSeconds: streamingElapsed,
+    waitStage: espera.etapa,
   })
 
   // El panel se desmonta en móvil y el estudiante puede ocultarlo; solo
@@ -736,8 +742,8 @@ export default function Chat() {
         titulo={sessionTitle}
         sesionTerminada={sessionEnded}
         // Red de seguridad: el estado vive bajo Mabel, pero el panel no existe
-        // en móvil ni cuando el estudiante lo oculta, y el arranque en frío de
-        // hasta 90 s hay que poder explicarlo igualmente.
+        // en móvil ni cuando el estudiante lo oculta, y un arranque en frío
+        // de dos o tres minutos hay que poder explicarlo igualmente.
         mostrarEstado={!avatarALaVista}
         estadoLlm={llm.status}
         compacto={!isDesktop}
@@ -819,7 +825,9 @@ export default function Chat() {
                 >
                   <AssistantAvatar />
                   <StreamingIndicator
-                    elapsedSeconds={streamingElapsed}
+                    elapsedSeconds={espera.segundos}
+                    stage={espera.etapa}
+                    profile={espera.perfil}
                     hasFirstToken={!!streamingText}
                     variant="card"
                   />
@@ -1083,7 +1091,9 @@ export default function Chat() {
                       >
                         <AssistantAvatar />
                         <StreamingIndicator
-                          elapsedSeconds={streamingElapsed}
+                          elapsedSeconds={espera.segundos}
+                          stage={espera.etapa}
+                          profile={espera.perfil}
                           hasFirstToken={!!streamingText}
                           variant="inline"
                         />

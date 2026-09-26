@@ -24,17 +24,21 @@ interface Props {
   followPointer?: boolean
   /**
    * Cuánto lleva Mabel pensando, en etapas (0-3). Las calcula
-   * `thinkingStage()` de `constants/llmWait.ts`, que es también de donde
-   * salen los textos de espera: así cara y texto cuentan lo mismo. Los
-   * cortes son 5 s, 10 s y 20 s.
+   * `useEsperaDelModelo` con los perfiles de `constants/llmWait.ts`, que es
+   * también de donde salen los textos de espera: así cara y texto cuentan
+   * lo mismo. En el perfil caliente sube por los cortes de
+   * `WAIT_STAGE_SECONDS`; en el de arranque en frío, Mabel despierta en la
+   * 2 y pasa a la 3 si tarda. Dentro de una espera la etapa no baja, salvo
+   * cuando un fallo del caliente resulta ser un arranque en frío.
    *
    * Sin esto Mabel sostiene la misma cara todo el rato y parece colgada.
    * Con las etapas levanta la mirada, junta las cejas y parpadea más, que
    * es lo que hace alguien que lleva un rato pensando.
    *
-   * La mayoría de las esperas (mediana medida: 4,1 s) no pasan de la etapa
-   * 0, y la 1 es la única que ve mucha gente. Quien ajuste el gesto debería
-   * ajustarlo pensando en esa, no en las altas.
+   * En caliente, casi la mitad de las esperas no pasan de la etapa 0 y la 1
+   * es la que ve casi todo el mundo; en frío se ven las dos altas, y durante
+   * minutos. Quien ajuste el gesto tiene que pensar en las dos cosas. Las
+   * cifras, en `constants/llmWait.ts`.
    */
   thinkingStage?: number
 }
@@ -162,7 +166,8 @@ export default function LayeredMabelAvatar({
       // quedan en `opacity: 0` hasta el ciclo siguiente: entre 1,2 y 5,6 s
       // de cara sin ojos. No es hipotético —`state` y `thinkingStage` son
       // dependencias de este efecto, y durante una espera la etapa puede
-      // cambiar tres veces (5 s, 10 s y 20 s)—, y es lo que reportó el PO
+      // cambiar hasta tres veces (los cortes de `constants/llmWait.ts`)—, y
+      // es lo que reportó el PO
       // como «los ojos desaparecen» durante la espera.
       setBlinking(false)
     }

@@ -12,7 +12,7 @@ Mabel IA es un asistente virtual de psicoeducación en salud mental para estudia
 
 - **Web service** (FastAPI + SPA empaquetada en un único container) desplegado en **Railway**.
 - **Servicio cron** independiente en Railway (`railway.cron.toml`) para retención de datos (L2 redaction).
-- **LLM serverless** (Mabel-Gemma4-E4B fine-tuneado) en **Modal.com**, expuesto vía OpenAI-compat. Scale-to-zero con cold start 60–90 s mitigado por UX en 3 capas.
+- **LLM serverless** (Mabel-Gemma4-E4B fine-tuneado) en **Modal.com**, expuesto vía OpenAI-compat. Scale-to-zero con arranque en frío de dos a tres minutos (cinco medidos el 2026-09-26: de 139 a 201 s), acompañado por la UX de espera de §9.
 - **PostgreSQL 16** (Docker local en `:5433`, Railway Managed Postgres en prod).
 - **Voz**: Web Speech API en el navegador — `SpeechRecognition` (ASR) + `speechSynthesis` (TTS). Sin componente de servidor desde 2026-09-06 (Whisper/Piper retirados, ADR #15 / D-23).
 
@@ -163,7 +163,7 @@ Dos implementaciones activas:
 - Fine-tune sobre Gemma 4 E4B.
 - Cuantización GGUF Q4_K_M (~3.5 GB de pesos).
 - Hosting: **Modal.com**, NVIDIA T4 16 GB, scale-to-zero **5 min idle**.
-- Cold start: **60–90 s** (carga del modelo + warm-up). Documentado en `openai_adapter.py:18-22` y `useLlmPrewarm.ts:4-7`.
+- Cold start: **de dos a tres minutos** hasta la primera palabra (medición controlada del 2026-09-26, N = 5: de 139 a 201 s). La cifra de «60–90 s» de `openai_adapter.py:18-22` es anterior y se queda corta: en esa medición el adaptador agotó sus reintentos a los 86 s en uno de los cinco arranques. Las cifras vigentes, con su medición, están en `frontend/src/constants/llmWait.ts`.
 - Repo separado: [`github.com/ZyFalo/Gemma4-Mabel`](https://github.com/ZyFalo/Gemma4-Mabel) (fuera de este monorepo). Para detalles de training/eval/hosting Modal ver `docs/MODEL_TRAINING.md` (índice navegable a los 23 docs del otro repo).
 - Identidad por entrenamiento: el modelo NO necesita instrucciones de "no digas Gemini/Google" en el system prompt.
 
@@ -299,7 +299,7 @@ Flujo:
 
 - Endpoint OpenAI-compat (URL en `LLM_BASE_URL` de prod).
 - T4 16 GB, scale-to-zero 5 min idle.
-- Cold start 60–90 s, mitigado por UX en 3 capas (§9).
+- Cold start de dos a tres minutos (medido el 2026-09-26), acompañado por la UX de espera (§9).
 - Auth: `LLM_API_KEY` enviado como Bearer.
 
 ---
@@ -308,20 +308,18 @@ Flujo:
 
 La latencia de cold start es la externalidad más visible del scale-to-zero de Modal. Tres capas atacan distintos momentos del journey:
 
-### 9.1 Capa 1 — `streamingStatusText` (mensajería progresiva)
+### 9.1 Capa 1 — `streamingStatusText` (mensajería progresiva, dos perfiles)
 
-`frontend/src/utils/streamingStatus.ts`. Recibe `(elapsedSeconds, hasFirstToken)`.
+`frontend/src/utils/streamingStatus.ts`. Firma: `streamingStatusText(elapsedSeconds, hasFirstToken?, stage?)`, más `waitCountdownLabel(elapsedSeconds, hasFirstToken?, stage?, profile?)` para la indicación de tiempo. La etapa y el perfil los calcula `hooks/useEsperaDelModelo.ts` (cambio `espera-en-frio`, 2026-09-26):
 
-| Elapsed | Mensaje |
-|---|---|
-| 0–3 s | "Mabel está pensando…" |
-| 3–10 s | "Mabel está pensando una respuesta cuidadosa…" |
-| 10–25 s | "Mabel se está tomando su tiempo para entenderte mejor…" |
-| 25–60 s | "Mabel está despertando del descanso (esto puede tardar ~1 minuto la primera vez)…" |
-| 60+ s | "Sigue procesando — el servidor de IA está cargando, dale unos segundos más." |
-| (cualquiera con `hasFirstToken=true`) | "Mabel está escribiendo…" |
+- **Perfil caliente** (`/llm/health` distinto de `cold`): «pensando» → «respuesta cuidadosa» → «más tiempo del habitual» → «está tardando» → aviso de fallo con invitación a reintentar, y una cuenta atrás por segundos fuera de la región viva.
+- **Perfil de arranque en frío** (`cold`): «Mabel está despertando», que dice una vez, en palabras, cuánto suele tardar; «Mabel sigue despertando» pasado el minuto, con la indicación «suele tardar 2–3 min» mientras sea cierta; y el aviso de fallo solo al llegar al tope.
+- La etapa no retrocede dentro de una espera, salvo cuando un fallo del perfil caliente resulta ser un arranque en frío.
+- Con `hasFirstToken=true`, en cualquier etapa: «Mabel está escribiendo…».
 
-`hasFirstToken` evita la contradicción visual: si el elapsed acumulado durante el wait pre-tokens persistiera cuando llegan tokens, el indicador mostraría "despertando del descanso" mientras palabras aparecen en pantalla.
+Los cortes, los textos exactos y la medición de la que salen **no se copian aquí**: viven en `frontend/src/constants/llmWait.ts` (cifras y medición), `utils/streamingStatus.ts` y `utils/mabelStatus.ts` (textos), y se describen en `docs/FRONTEND_COMPONENTS.md`. La tabla de cortes 0–3/3–10/10–25/25–60 s que había aquí era la de mayo y ya no existía en el código.
+
+`hasFirstToken` evita la contradicción visual: si el tiempo acumulado antes de la primera palabra persistiera cuando llegan tokens, el indicador seguiría diciendo que Mabel despierta mientras las palabras aparecen en pantalla.
 
 ### 9.2 Capa 2 — Toast de cold start
 

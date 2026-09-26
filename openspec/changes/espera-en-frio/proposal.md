@@ -12,7 +12,7 @@ Hallazgo: R2-4b, la «consecuencia en la interfaz» de R2-4 en `docs/AUDITORIA_C
 
 - **Dos perfiles de espera**, el del modelo caliente y el del arranque en frío, elegidos por el estado vivo del modelo que ya llega de `/api/v1/llm/health` (`warm`/`cold`) y calibrados con una medición del motor activo, no con la de Gemini.
 - **En el arranque en frío, ningún aviso da la espera por fallida antes del tope**: el texto explica que Mabel está despertando y que esta primera respuesta puede tardar, sin «vuelve a intentarlo» antes de que el servidor responda con error o se alcance el tope.
-- **Sin cuenta atrás por segundos en frío**: como mucho, una indicación gruesa del tiempo restante que nunca queda fija en «ya casi» ni en un cero.
+- **Sin cuenta atrás por segundos en frío**: como mucho, una indicación gruesa de cuánto suele durar un arranque, rotulada como tal («suele tardar…»), que nunca queda fija en «ya casi» ni en un cero y que se calla cuando deja de ser cierta. La misma duración se dice una vez, en palabras, en el texto que se anuncia. (Corregido tras la validación del 2026-09-26: la primera versión decía «del tiempo restante», que un «2–3 min» fijo no es.)
 - **La espera del saludo cuenta y escala** igual que la de un mensaje, en Chat y en Voz.
 - **El lector de pantalla recibe solo los cambios de etapa**, pocos en toda la espera; ninguna cifra dentro de una región viva.
 - **Una estimación del coste** de mantener el modelo encendido en el horario del estudio, con sus alternativas, para que el PO decida.

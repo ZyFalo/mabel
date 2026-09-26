@@ -568,7 +568,7 @@ Función (no singleton) porque cada request construye su propio adapter — matc
 **Funciona contra cualquier endpoint OpenAI-compat**: Gemini OpenAI-compat, OpenAI, Mabel-Gemma4 (Modal serverless), vLLM/Ollama, OpenRouter. Switching de provider sólo cambia 3 env vars.
 
 **Constantes**:
-- `COLD_START_MAX_RETRIES = 8`, `COLD_START_BACKOFF_SECONDS = 10` (Modal cold start tarda 60-90s).
+- `COLD_START_MAX_RETRIES = 8`, `COLD_START_BACKOFF_SECONDS = 10`. Se pensaron para un arranque de 60-90 s; el 2026-09-26 se midieron cinco de 139 a 201 s hasta la primera palabra, y en uno el adaptador se rindió a los 86 s. Cambiar este presupuesto lo decide el PO (fuera del cambio `espera-en-frio`, que solo ajusta la interfaz).
 - `TRANSIENT_MAX_RETRIES = 3`, `TRANSIENT_BASE_BACKOFF_SECONDS = 1.0` (compensa `max_retries=0` del SDK).
 
 **Constructor**: `AsyncOpenAI(api_key=settings.effective_llm_api_key, base_url=settings.LLM_BASE_URL, timeout=settings.LLM_TIMEOUT_MS/1000, max_retries=0)`.

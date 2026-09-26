@@ -14,23 +14,34 @@ import type { LlmStatus } from '../../hooks/useLlmPrewarm'
  * Los tres avisos de espera —el texto del hilo del chat, la píldora bajo
  * el avatar y el desplegable del chip del modelo— decían «puede tardar
  * hasta 90 segundos». Era verdad cuando el modelo vivía en Modal.com sobre
- * una GPU con apagado por inactividad. Producción corre Gemini desde hace
- * meses y no tiene arranque en frío: medido sobre 149 respuestas en la
- * base de producción el 2026-09-21, en la peor condición (primera
- * respuesta de la sesión, o tras cinco minutos de silencio), la mediana es
- * 4,1 s y el p90 7,4 s. Solo cinco mensajes de 149 pasaron de 15 s.
+ * una GPU con apagado por inactividad, y dejó de serlo mientras producción
+ * corrió Gemini, que no tiene arranque en frío: medido sobre 149
+ * respuestas en la base de producción el 2026-09-21, en la peor condición
+ * (primera respuesta de la sesión, o tras cinco minutos de silencio), la
+ * mediana fue 4,1 s y el p90 7,4 s. Solo cinco mensajes de 149 pasaron de
+ * 15 s.
  *
  * Anunciar noventa segundos a quien va a esperar cuatro no es prudencia:
  * enseña al estudiante a no creerse los avisos de la aplicación, y el día
  * que uno importe de verdad —el panel de líneas de crisis— tampoco se lo
  * va a creer. De ahí estas pruebas.
  *
+ * Desde el 2026-09-21 producción vuelve a servir el modelo en Modal
+ * (Mabel-Gemma4), con arranque en frío. La respuesta no fue devolver el
+ * «90» a los textos, sino un segundo perfil de espera, el de arranque en
+ * frío, que vigila `espera-en-frio.test.tsx`. Estas pruebas siguen
+ * cubriendo el perfil caliente y la invariante común a los dos: ninguna
+ * frase nombra una cifra.
+ *
  * La invariante que vigilan es más fuerte que «no diga 90»: ningún texto
- * de espera nombra NINGUNA cifra. La única cifra de la interfaz es la
- * cuenta atrás, que se deriva del tiempo transcurrido de verdad, más la
- * del desplegable, que se interpola desde `constants/llmWait.ts`. Un
- * número escrito a mano en una frase es precisamente lo que envejeció mal
- * cuatro veces seguidas.
+ * de espera nombra NINGUNA cifra. Las cifras de la interfaz son tres, y
+ * ninguna está escrita a mano: la cuenta atrás del caliente, que se deriva
+ * del tiempo transcurrido de verdad; la del desplegable del chip; y la
+ * indicación de cuánto suele durar un arranque en frío (`COLD_WAIT_HINT`),
+ * fuera de la región viva. Las dos últimas se interpolan desde
+ * `constants/llmWait.ts`, igual que la duración del arranque que el texto
+ * de «despertando» dice una vez en palabras. Un número escrito a mano en
+ * una frase es precisamente lo que envejeció mal cuatro veces seguidas.
  */
 
 const ESTADOS: LlmStatus[] = ['unknown', 'warm', 'cold', 'down']
@@ -100,8 +111,9 @@ describe('Los avisos escalan por los cortes medidos', () => {
   })
 
   it('a partir del corte anómalo el texto admite que está tardando', () => {
-    // Lo contrario de tranquilizar a ciegas: pasado el 97 % de lo medido,
-    // seguir diciendo «pensando…» es indistinguible de una pantalla colgada.
+    // Lo contrario de tranquilizar a ciegas: pasado todo lo medido con el
+    // modelo caliente, seguir diciendo «pensando…» es indistinguible de una
+    // pantalla colgada.
     expect(streamingStatusText(WAIT_STAGE_SECONDS.unusual)).toMatch(/tard/i)
     expect(streamingStatusText(WAIT_STAGE_SECONDS.stalled)).toMatch(/tard/i)
     // Y ofrece una salida, en vez de dejar al estudiante mirando.
@@ -119,16 +131,34 @@ describe('Los avisos escalan por los cortes medidos', () => {
     expect(conEspera(stalled)).not.toBe(conEspera(stalled - 1))
   })
 
-  it('una tardanza anómala manda sobre el arranque en frío', () => {
-    // Si se pasó del corte, lo que le importa al estudiante es que algo va
-    // lento, no por qué el modelo estaba dormido.
-    const { text } = getMabelState({
+  it('una tardanza anómala se dice como tal, pero solo con el modelo caliente', () => {
+    // CAMBIO INTENCIONADO del 2026-09-26 (cambio `espera-en-frio`). Hasta
+    // ese día este caso se llamaba «una tardanza anómala manda sobre el
+    // arranque en frío» y fijaba que, con el modelo `cold` y 45 s de
+    // espera, la píldora dijera «La respuesta está tardando demasiado».
+    // Era cierto con Gemini, que no tenía arranque en frío. Con Mabel-Gemma4
+    // en Modal, un arranque de dos a tres minutos es NORMAL (cinco medidos
+    // el 2026-09-26, de 139 a 201 s), y decirle a los 45 s al estudiante que
+    // algo va mal lo empujaba a abandonar una espera que iba a terminar bien.
+    //
+    // La regla sigue valiendo donde tiene sentido: con el modelo caliente,
+    // pasado el corte, lo que le importa al estudiante es que algo va
+    // lento. En frío manda la explicación hasta el tope; eso lo vigila
+    // `espera-en-frio.test.tsx`.
+    const caliente = getMabelState({
+      avatarState: 'thinking',
+      llmStatus: 'warm',
+      waitSeconds: WAIT_STAGE_SECONDS.stalled,
+    })
+    expect(caliente.text).toMatch(/tard/i)
+
+    const enFrio = getMabelState({
       avatarState: 'thinking',
       llmStatus: 'cold',
       waitSeconds: WAIT_STAGE_SECONDS.stalled,
     })
-    expect(text).toMatch(/tard/i)
-    expect(text, 'el arranque en frío tapa una tardanza anómala').not.toMatch(/despertando/i)
+    expect(enFrio.text, 'un arranque en frío normal se anuncia como fallo').toMatch(/despertando/i)
+    expect(enFrio.text).not.toMatch(/demasiado/i)
   })
 
   it('lo que bloquea la conversación sigue mandando sobre la espera', () => {

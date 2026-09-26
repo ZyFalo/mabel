@@ -18,9 +18,7 @@ import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'luci
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
 import apiClient from '../api/client'
-// Con alias, por el mismo motivo que en `Chat.tsx`: `thinkingStage` es ya
-// el nombre de lo que se le pasa al avatar.
-import { thinkingStage as calcularEtapaDeEspera } from '../constants/llmWait'
+import { estadoDeError, formatApiError } from '../utils/apiError'
 import { MensajeNoEnviado, useChatStore } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
 import { usePreferencesStore } from '../stores/preferencesStore'
@@ -59,7 +57,7 @@ function stripMarkdown(text: string): string {
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
 }
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
-import useElapsedSeconds from '../hooks/useElapsedSeconds'
+import useEsperaDelModelo from '../hooks/useEsperaDelModelo'
 import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
 import ReactiveRings from '../components/voice/ReactiveRings'
 
@@ -130,10 +128,23 @@ export default function Voice() {
   const [lastUserText, setLastUserText] = useState<string | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
   const [showEndModal, setShowEndModal] = useState(false)
-  // Capa 1 — texto progresivo durante 'thinking'. Voice no lo tenía
-  // (solo Chat), pero un wait de 60-90s mirando un avatar inerte es
-  // objetivamente peor UX que en chat texto. Audit 2026-05-24.
-  const thinkingElapsed = useElapsedSeconds(state === 'thinking')
+  // Hasta saber si habrá saludo, el micrófono espera (decisión del PO del
+  // 2026-09-26). Voz tiene que cargar la conversación para saberlo, y en
+  // ese hueco se podía empezar a hablar y el saludo llegaba encima.
+  const [comprobandoSaludo, setComprobandoSaludo] = useState(true)
+  // Quién marcó 'thinking': el saludo o un mensaje. La espera del saludo
+  // solo devuelve a reposo la que ella misma marcó.
+  const saludoEnCurso = useRef(false)
+  // Capa 1 — la espera durante 'thinking', con el perfil que toque al
+  // modelo (caliente o de arranque en frío). Voice no la tenía (solo
+  // Chat), pero una espera larga mirando un avatar inerte es peor aún que
+  // en el chat de texto. Audit 2026-05-24; los dos perfiles, 2026-09-26.
+  const espera = useEsperaDelModelo({
+    activa: state === 'thinking',
+    estadoDelModelo: llm.status,
+    sinPrimeraPalabra: !streamingText,
+    recheck: llm.recheck,
+  })
   const handleRecognizedText = useCallback(
     async (recognizedText: string) => {
       if (!id) return
@@ -152,6 +163,7 @@ export default function Voice() {
 
       setIsProcessing(true)
       setLastUserText(text)
+      saludoEnCurso.current = false
       setState('thinking')
 
       try {
@@ -223,17 +235,50 @@ export default function Voice() {
         if (cancelled) return
         const msgs = useChatStore.getState().messages
         if (msgs.length === 0 && session.checkin_completed_at) {
+          // Mientras llega el saludo, Mabel está pensando (2026-09-26). Es
+          // la primera llamada al modelo de la sesión, la que más
+          // probablemente cae en un arranque en frío, y antes la píldora
+          // decía «Toca el micrófono para hablar». Ahora cuenta la espera,
+          // y el micrófono espera al saludo (decisión del PO): el botón
+          // «Hablar» no se habilita con Mabel pensando.
+          saludoEnCurso.current = true
+          setState('thinking')
+          setComprobandoSaludo(false)
           try {
             await apiClient.post(`/sessions/${id}/greeting?voice_mode=true`)
             if (!cancelled) await loadMessages(id)
-          } catch {
-            // greeting es best-effort; si falla, la sesion sigue abierta
+          } catch (err) {
+            // El saludo es best-effort: si falla, la sesión sigue abierta.
+            // Pero ya no en silencio. En producción un saludo en frío no
+            // llega: viaja como JSON, sin latido, y Cloudflare corta a los
+            // 125 s una respuesta que no ha empezado, antes de que el modelo
+            // termine de arrancar (medido el 2026-09-26). Se avisa como en el
+            // chat, y con un 429 (R-4) se dice cuánto esperar.
+            if (!cancelled) {
+              const fallback = 'Mabel no pudo iniciar el saludo. Toca «Hablar» para comenzar.'
+              addToast({
+                type: 'error',
+                message: estadoDeError(err) === 429 ? formatApiError(err, fallback) : fallback,
+              })
+            }
+          } finally {
+            // Solo la espera que marcó el saludo: si entre tanto la tomó un
+            // mensaje, o un error del micrófono cambió el estado, se queda.
+            if (saludoEnCurso.current) {
+              saludoEnCurso.current = false
+              setState((actual) => (actual === 'thinking' ? 'idle' : actual))
+            }
           }
+        } else {
+          setComprobandoSaludo(false)
         }
       } catch {
         if (!cancelled) {
           addToast({ type: 'error', message: 'No se pudo cargar la sesión' })
         }
+        // Sin conversación no hay saludo que esperar: el micrófono no se
+        // queda bloqueado.
+        setComprobandoSaludo(false)
       }
     })()
     return () => {
@@ -264,6 +309,7 @@ export default function Voice() {
   useEffect(() => {
     if (isStreaming) {
       interrumpidaRef.current = false
+      saludoEnCurso.current = false
       setState('thinking')
     }
   }, [isStreaming])
@@ -322,13 +368,12 @@ export default function Voice() {
   }, [currentWordIndex])
   // Etapas de la espera, con los mismos cortes que en el chat: mientras el
   // modelo despierta, Mabel levanta la mirada en vez de quedarse fija.
-  // Reutiliza `thinkingElapsed`, que ya se calcula más abajo para el texto.
   //
   // Era un ternario duplicado del de `Chat.tsx`, con los mismos cortes
-  // escritos otra vez a mano. Los dos leen ahora la misma función: duplicar
+  // escritos otra vez a mano. Los dos leen ahora la misma espera: duplicar
   // la regla es lo que permitió que el 2026-09-21 se descalibrara sin que
   // nadie lo notara.
-  const thinkingStage = calcularEtapaDeEspera
+  const thinkingStage = espera.cara
 
   useEffect(() => {
     if (!isStreaming || isMuted || !streamingText) return
@@ -506,7 +551,7 @@ export default function Voice() {
   })
 
   const handleMicToggle = useCallback(() => {
-    if (!id || isProcessing || isStreaming) return
+    if (!id || isProcessing || isStreaming || comprobandoSaludo) return
 
     if (isListening) {
       stopListening()
@@ -522,7 +567,16 @@ export default function Voice() {
     if (!started) {
       setState('error')
     }
-  }, [id, isProcessing, isStreaming, isListening, stopListening, stopTts, startListening])
+  }, [
+    id,
+    isProcessing,
+    isStreaming,
+    comprobandoSaludo,
+    isListening,
+    stopListening,
+    stopTts,
+    startListening,
+  ])
 
   const escuchandoRef = useRef(isListening)
   useEffect(() => {
@@ -573,18 +627,20 @@ export default function Voice() {
 
   // ── Derived ──────────────────────────────────────────────────────
 
-  // Capa 1 — durante 'thinking', el texto escala con elapsed (pensando
-  // → cuidadosa → tomándose su tiempo → despertando del descanso).
-  // Misma escalación que el indicador del chat texto (consistencia).
-  // En 'idle', el texto se queda en "Toca el micrófono" salvo cold
-  // pre-detectado (ahí avisamos antes del primer mensaje).
+  // Capa 1 — durante 'thinking', el texto escala por la etapa de la espera
+  // (la misma que el indicador del chat texto), con el perfil caliente o
+  // el de arranque en frío. En 'idle', el texto se queda en "Toca el
+  // micrófono" salvo cold pre-detectado (ahí avisamos antes del primer
+  // mensaje).
   // Un único estado, contado en lenguaje de Mabel (ver `utils/mabelStatus`).
   const mabelState = getMabelState({
     avatarState: state,
     llmStatus: llm.status,
-    waitSeconds: thinkingElapsed,
+    waitStage: espera.etapa,
     micUnsupported: !speechRecognitionSupported,
-    processing: isProcessing,
+    // Mientras se comprueba si habrá saludo, la píldora espera con el
+    // micrófono, en vez de invitar a tocarlo.
+    processing: isProcessing || comprobandoSaludo,
     awaitingGesture: state === 'idle',
   })
 
@@ -813,7 +869,7 @@ export default function Voice() {
                   state={state}
                   wordTick={wordTick}
                   followPointer
-                  thinkingStage={thinkingStage(thinkingElapsed)}
+                  thinkingStage={thinkingStage}
                 />
               </div>
             </div>
@@ -992,7 +1048,9 @@ export default function Voice() {
               primary
               size="lg"
               recording={isListening}
-              disabled={isProcessing || state === 'thinking' || state === 'speaking'}
+              disabled={
+                isProcessing || comprobandoSaludo || state === 'thinking' || state === 'speaking'
+              }
               onClick={handleMicToggle}
             />
 

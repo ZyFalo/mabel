@@ -35,7 +35,10 @@
    - *Descartado: una heurística solo por tiempo.* Pasados 20 s no distingue un arranque en frío de un atasco.
 2. **Un `recheck()` al cruzar el corte anómalo del perfil caliente sin primera palabra.** El estado puede ir hasta unos 45 s por detrás (sondeo de 30 s más caché de 15 s). Pedir una comprobación puntual lo refresca justo cuando importa, sin tocar los intervalos. Mientras tanto, los textos del perfil caliente de los primeros 20 s son ciertos también en frío.
 3. **La etapa no retrocede dentro de una espera.** Los dos perfiles comparten una escala de etapas (pensando, respuesta cuidadosa, despertando o tardando, a punto de fallar). Al cambiar de perfil a mitad, se muestra el máximo alcanzado.
-4. **Sin cuenta atrás por segundos en frío.** Si la hay, es una indicación gruesa del tiempo restante, fuera de la región viva y con `aria-hidden`, como hoy la cifra de `StreamingIndicator.tsx:50-63`. Su forma exacta se decide con la skill `frontend-design`, que el proyecto exige antes de tocar interfaz.
+   - **Excepción** (decisión del orquestador tras la validación del 2026-09-26, hallazgo C2): «no retroceder» vale dentro de un mismo perfil. Si el estado pasa a `cold` después de que el perfil caliente diera la espera por fallida, ese fallo cede ante la etapa del frío que toca por el tiempo transcurrido, y el texto, la píldora y la cara la siguen.
+   - Por qué: `/llm/health` puede decir `cold` tarde. Con el modelo cargando, el sondeo puede expirar y dar `down`, o no llegar y dar `unknown`. Si se sostuviera el máximo, el perfil frío mostraría «vuelve a intentarlo» antes del tope, contra el requisito 2, y es ese requisito el que manda: el fallo era un diagnóstico equivocado.
+   - *Descartado: sostener el fallo porque «no retroceder» manda.* Deja a quien espera un arranque normal ante un «vuelve a intentarlo» durante minutos.
+4. **Sin cuenta atrás por segundos en frío.** Como mucho, una indicación gruesa de **cuánto suele durar** un arranque, rotulada como tal («suele tardar…»), fuera de la región viva y con `aria-hidden`, como la cifra de `StreamingIndicator`. No es el tiempo restante. Solo se ve mientras es cierta: no pasado el arranque más lento medido, ni con el modelo ya listo. Su forma exacta se decide con la skill `frontend-design`, que el proyecto exige antes de tocar interfaz. La misma duración se anuncia una vez, en palabras, en el texto de «despertando». (Corregida tras la validación del 2026-09-26: esta decisión decía «indicación gruesa del tiempo restante», que un «2–3 min» fijo no es.)
 5. **El saludo cuenta.** En Chat, el contador pasa a `useElapsedSeconds(isStreaming || awaitingFirstResponse)`, y de él beben el indicador, la etapa del avatar y la píldora. En Voz, la petición del saludo marca un estado de espera que ven el avatar y la píldora. El comportamiento del micrófono no cambia (pregunta abierta).
 6. **La calibración sale de medir.**
    - Primero, un agregado de solo lectura de producción: latencias del fine-tune por condición (primera de la sesión, tras más de 5 min sin tráfico, dentro de una conversación).
@@ -108,3 +111,60 @@ Además:
 - `LLM_TIMEOUT_MS` en producción: **180000** (3 minutos).
 - **Autorizada una medición corta contra Modal** (arranques en frío y en caliente), fuera de las horas de uso. La corre la sesión de desarrollo con el `.env` local, tras comprobar sin mostrar valores que apunta a Modal.
 - En el modo voz, **el micrófono espera al saludo**, con el aviso de espera visible.
+
+## La medición y lo que cambió al implementar (2026-09-26)
+
+**Medición** (la hizo el orquestador; tareas 1.4 y 2.2):
+- Contra Modal, a través de un backend local con `LLM_TIMEOUT_MS=180000`, entre las 11:00 y las 11:46 hora de Bogotá, con mensajes de chat por SSE:
+  - caliente, N = 19: primera palabra con mínimo 0,47 s, mediana 7,71 s, p90 13,02 s y máximo 15,12 s. La distribución es bimodal: 9 de 19 por debajo de 1 s y 10 entre 7,7 y 15,1 s. Respuesta completa: mediana 9,11 s, p90 17,24 s y máximo 37,35 s;
+  - frío, N = 5, cada uno tras más de 7 min sin tráfico: 139,4 · 141,1 · 146,0 · 155,6 · 201,2 s hasta la primera palabra desde el primer envío. En uno, el backend cortó a los 86 s con el error del adaptador y hubo que reenviar.
+- En producción, 8 respuestas del fine-tune (respuesta completa): la primera de la sesión, n = 1, 138,9 s; tras más de 5 min sin tráfico, n = 2, 33,6 y 66,4 s; dentro de la conversación, n = 5, mediana 0,8 s.
+
+**Dos correcciones al diseño que trae la medición:**
+- **El tope del perfil frío no es `LLM_TIMEOUT_MS`.** Ese plazo es por intento, no total, y un arranque medido llegó a los 201 s. El tope pasa a ser el arranque más lento medido con margen, 210 s (`COLD_WAIT_SECONDS.cap`), por indicación del orquestador. Lo que corta antes la espera es un error del servidor, que ya viaja con su aviso.
+- **El saludo en frío no llega en producción.** Viaja como JSON, sin latido, y Cloudflare corta a los 125 s una respuesta que no ha empezado (error 524), por debajo de todos los arranques medidos. El orquestador pidió que la espera del saludo termine entonces limpia y con aviso. En Chat ya era así. En Voz el fallo era silencioso, y ahora avisa como en el chat. Lo que haga el backend al respecto lo decide el PO.
+
+**Cifras fijadas** en `frontend/src/constants/llmWait.ts`, con la medición en su cabecera:
+
+| Perfil | Constante | Valor | Por qué |
+|---|---|---|---|
+| Caliente | `careful` | 5 s | Entre los dos modos: el rápido acaba antes de 1 s y el lento empieza a los 7,7 s |
+| Caliente | `slow` = objetivo de la cuenta atrás | 14 s | El p90 (13,0 s) redondeado hacia arriba |
+| Caliente | `unusual` (y `recheck()`) | 20 s | Por encima de todo lo medido (15,1 s) |
+| Caliente | `stalled` | 45 s | Por encima incluso de la respuesta completa más lenta (37,4 s), que es la que cuenta en el saludo |
+| Frío | `stillWaking` | 60 s | Menos de la mitad del arranque más rápido: ahí empieza a dudar quien mira una pantalla quieta |
+| Frío | `usualMin` / `usualMax` → «suele tardar 2–3 min» y «entre dos y tres minutos» | 139 / 201 s | El tramo de los arranques medidos; la indicación se calla pasado `usualMax` |
+| Frío | `cap` | 210 s | El arranque más lento medido con margen |
+
+**Decisiones de implementación**, con lo que se descartó:
+1. **El reloj del perfil caliente empieza cuando el modelo está listo** (`warmSince` en `advanceWait`).
+   - *Descartado: leer los cortes del caliente contra toda la espera.* Un arranque que termina a los 150 s diría «vuelve a intentarlo» justo cuando la respuesta está a punto de llegar.
+   - *Descartado: un perfil frío «pegajoso» durante toda la espera.* Contradice el spec: el perfil cambia con el estado.
+2. **Las etapas del frío van detrás de las del caliente en el orden, salvo el fallo** (`WAIT_STAGE_ORDER`).
+   - *Descartado: ponerlas delante de «está tardando».* Si el `recheck()` descubre el arranque a los 22 s, el texto seguiría en «La respuesta está tardando» hasta el minuto, sin explicar por qué.
+3. **La cara lleva su propio máximo**, salvo en la excepción de la decisión 3 de arriba, donde sigue a la etapa corregida.
+   - *Descartado: derivarla de la etapa que se muestra.* Bajaría de 3 a 2 al descubrir el arranque tras el `recheck()`, y la cara no debe relajarse mientras la espera crece.
+4. **La indicación dice cuánto suele durar un arranque, y solo mientras es cierto** (`COLD_WAIT_HINT`, «suele tardar 2–3 min»). Va en el mismo hueco que la cuenta atrás del caliente, con `aria-hidden` y fuera de la región viva. La forma se decidió con la skill `frontend-design` (3.1) y se corrigió tras la validación (decisión 1 del orquestador, hallazgos C1, P3 e I1). Queda así:
+   - Lleva delante «suele tardar»: una cifra sin rótulo, en el hueco donde el caliente cuenta los segundos que faltan, se leería como lo que falta.
+   - Se calla pasado `COLD_WAIT_SECONDS.usualMax` (el arranque más lento medido) y con el modelo ya listo, aunque la etapa, que no retrocede, siga diciendo que despertaba.
+   - La misma duración se dice una vez en palabras, sin cifras, en el texto de «despertando» (`COLD_WAIT_IN_WORDS`, «entre dos y tres minutos»), para que llegue también a quien usa lector de pantalla (hallazgo I2). Mientras ese texto está en pantalla la indicación no se muestra: repetir lo mismo al lado, con cifras, sobra. Aparece con «sigue despertando», donde el texto ya no lo dice.
+   - *Descartado: una cuenta atrás en minutos.* Con N = 5 no se sostiene, y acabaría en «ya casi».
+   - *Descartado: tramos que bajan* («2–3 min» → «1–2 min» → nada). Con cinco arranques medidos seguiría siendo una promesa inventada.
+   - *Descartado: una barra de progreso asintótica.* Es la mentira del 99 %.
+   - *Descartado: nada.* El spec lo permitía, pero entonces «más de lo habitual» no dice cuánto.
+5. **En frío, los tres puntos respiran a la mitad de ritmo.** Es la única señal visual nueva y no lleva números. La indicación de tiempo pasa a `--ink-500` en los dos perfiles (`--ink-400` es solo para marcadores de posición).
+6. **La etapa se ajusta durante el render**, con el patrón de React para recordar renders anteriores, y no en un efecto.
+   - *Descartado: un efecto.* Habría un render con la etapa vieja y la región viva lo anunciaría.
+   - El `recheck()` sí va en un efecto, una vez por tramo caliente.
+7. **Voz marca la espera del saludo con el estado `thinking` del avatar.** Así el micrófono espera, por decisión del PO, porque «Hablar» ya se deshabilita pensando.
+   - Tras la validación (hallazgo I3), el micrófono espera **desde que se abre la pantalla**: mientras se carga la conversación para saber si habrá saludo (`comprobandoSaludo`), «Hablar» está deshabilitado y la píldora muestra una espera. Antes, en ese hueco se podía empezar a hablar y el saludo llegaba encima.
+   - El `finally` del saludo solo devuelve a reposo la espera que él mismo marcó (ref `saludoEnCurso`), no la de un mensaje.
+   - *Descartado: un estado aparte para toda la espera del saludo.* Obligaba a tocar más líneas de `Voice.tsx`, que el cambio ⑥ también toca.
+8. **Las pruebas se escriben contra las constantes.** `cuenta-atras-de-espera.test.tsx` pasó sus segundos literales a constantes, con las mismas afirmaciones a los valores de entonces, para que recalibrar no obligue a tocar pruebas.
+
+9. **Cuántas veces se anuncia la espera se cuenta antes del tope.** Con la excepción de la decisión 3, una espera que empieza caliente y descubre el frío pasado el fallo muestra seis textos antes del tope, y el aviso de fallo del tope sería el séptimo. Ese aviso termina la espera, así que no cuenta para el máximo de seis del requisito 5.
+
+**Riesgos que quedan** (fuera de este cambio):
+- El saludo en frío fallará siempre en producción mientras siga siendo JSON sin latido detrás de Cloudflare (125 s < 139 s).
+- El error del servidor en un arranque fallido todavía dice «puede tardar 60-90s» (`chat_service.py`). Llega en el aviso, que es una región viva, y con cifras.
+- La espera del saludo es a la respuesta completa, no a la primera palabra. Sus cortes del caliente son los de la primera palabra, aunque `stalled` queda por encima de la respuesta completa más lenta.
