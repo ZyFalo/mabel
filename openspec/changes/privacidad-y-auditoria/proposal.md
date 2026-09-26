@@ -12,16 +12,18 @@ Hallazgos: R2-1, SEG-10, PER2-03, CON2-01a, SEG-09a y A-9, de `docs/AUDITORIA_CO
   - En el panel, la pestaña Seguridad no envía el grupo, lo explica en pantalla, y su CSV sale sin grupo.
   - La exportación CSV de la pestaña Seguridad es una quinta superficie que la auditoría no listaba.
 - **La ficha del estudiante que abre el revisor clínico se registra como `view_student_identity`**, no como `view_user`. El administrador sigue registrando `view_user` (SEG-10).
+- **La ficha de una cuenta de personal no revela su correo al revisor** (tarea pendiente #46, parte 1, incorporada al implementar el 2026-09-26): la identidad que D-29 le reserva es la del estudiante. Sin esto, SEG-10 habría registrado como «identidad de estudiante» la lectura de la ficha de un administrador.
 - **El listado y el CSV de la bitácora ordenan por `created_at` y desempatan por `id`**, así que la paginación deja de duplicar y perder filas (PER2-03).
 - **Un solo vocabulario para los estados de un evento de seguridad**: «Sin revisar / Revisado / Resuelto», el mismo en la cola de crisis y en el Resumen, declarado en un único sitio (CON2-01a).
-- **Las notas de revisión de un evento tienen un tope de longitud** en el schema y en el formulario (SEG-09a).
-- **A-9 se verifica y se cierra**: la conducta que señalaba ya está fijada por una prueba (ver el diseño).
+- **Las notas de revisión tienen un tope de 2 000 caracteres**, en eventos y en reportes, en el schema y en el formulario (SEG-09a; decisión del PO del 2026-09-26).
+- **A-9: la decisión de mostrar el motor en `/llm/health` usa la definición de administrador de la guarda** (`is_admin`), con una prueba de equivalencia por rol (decisión del PO del 2026-09-26: «usar las guardas igualmente»).
 
 ## Capabilities
 
 ### New Capabilities
 - `bitacora-de-auditoria`: las garantías de la bitácora como registro de cumplimiento (orden, completitud de su CSV).
 - `eventos-de-seguridad`: cómo se nombran y se anotan los eventos de seguridad en el panel.
+- `proveedor-llm`: quién ve el nombre del motor. La capacidad la crea también `costura-del-proveedor`; cada cambio añade sus propios requisitos.
 
 ### Modified Capabilities
 - `privacidad-d29`: la crea el cambio `red-de-pruebas-y-ci`. Este cambio le añade dos requisitos, las salidas de seguridad sin filtro por grupo y el registro de la ficha que abre el revisor. No modifica los que añade aquel cambio.

@@ -512,10 +512,10 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### GET /admin/users/{user_id}
 - **Guard**: `require_admin_or_reviewer` — admin **o** `clinical_reviewer` (D-29). Es el destino del enlace que sale de un evento de seguridad; sin esta ficha el revisor ve «ideación suicida, severidad 5» y no puede llegar a la persona.
 - **Response 200** (`UserAdminDetail`): identidad enmascarada + consent (`consent_status`, `consent_version`, `consent_scope`, `consent_granted_at`, `consent_revoked_at`) + preferences flags + statistics (`total_sessions`, `total_messages`, `last_session_at`, `total_reports_filed`, `total_safety_events`).
-- **Campo `email: str | null`** (nuevo, D-29): correo SIN enmascarar. Se rellena **solo** cuando `current_user.role == "clinical_reviewer"`; para el administrador técnico llega en `null` y queda `email_masked`, que se conserva intacto para ambos.
+- **Campo `email: str | null`** (nuevo, D-29): correo SIN enmascarar. Se rellena **solo** cuando `current_user.role == "clinical_reviewer"` **y la cuenta es de un estudiante** (esto último desde el 2026-09-26, tarea #46: antes el revisor recibía también el correo de una cuenta de personal); en cualquier otro caso llega en `null` y queda `email_masked`, que se conserva intacto para todos.
 - **Campo `total_safety_events: int | null`** (2026-09-21, R-2): pasa por la **misma puerta** que `email`. Llega en `null` para el administrador técnico, y para ese rol la consulta **ni siquiera se emite** — lo que no se lee no se puede publicar por descuido más adelante. Es `null` y no `0` a propósito: un cero afirmaría «no tiene ninguno», que es justo lo que ese rol no puede saber. Motivo: la ficha pinta ese recuento dos paneles por debajo del nombre completo, así que devolverlo dejaba leer «Juan Pérez — Eventos de seguridad: 3» sin salir de una pantalla permitida, que es el vínculo que `clinical_reviewer` existe para no regalar. `display_name` sigue sin enmascarar para todos: el administrador necesita saber a quién administra; lo que no puede es ver el nombre **y** el recuento de crisis a la vez.
 - **Errores**: 404 `"Usuario no encontrado"`.
-- **Audit log**: `action="view_user"` (emitido por el servicio). Desde D-29 la fila lleva el **rol real** de quien consulta en `actor_role`; antes escribía `"admin"` fijo, así que la bitácora no distinguía quién había mirado una ficha.
+- **Audit log** (emitido por el servicio): si la ficha entregó la identidad, `action="view_student_identity"`, destino el estudiante, `details={"source": "user_detail"}` (SEG-10, 2026-09-26; antes era `view_user` también en ese caso, y filtrar por la acción que D-29 designa no veía estas lecturas). Si no, `action="view_user"`. Desde D-29 la fila lleva el **rol real** de quien consulta en `actor_role`; antes escribía `"admin"` fijo.
 - **Implementación**: `backend/app/routers/admin/users_router.py:135`
 
 #### DELETE /admin/users/{user_id}
@@ -604,6 +604,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"status": "triaged | resolved | dismissed", "notes": "string | null"}
   ```
+  `notes`: como mucho **2 000 caracteres** (SEG-09a, 2026-09-26); por encima, **422** y el reporte no cambia.
 - **Response 200** (`ReportAdminItem`)
 - **Errores**: 404 `"Reporte no encontrado"`; 409 `"Transicion de estado invalida"` (INVALID_TRANSITION — `open → triaged → resolved` o `open → dismissed`).
 - **Audit log**: `action="review_report"`, `details={old_status, new_status, notes_appended}`.
@@ -653,6 +654,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"status": "reviewed | resolved", "notes": "string | null"}
   ```
+  `notes`: como mucho **2 000 caracteres** (SEG-09a, 2026-09-26); por encima, **422** y el evento no cambia.
 - **Response 200** (`SafetyEventAdminItem`) — incluye `student` con las mismas reglas que el listado. **Tiene que incluirlo**: el panel fusiona esta fila sobre la que ya tenía (`{...row, ...updated}`), así que devolver `student: null` le borraría al revisor el correo del estudiante justo después de marcar el evento. No se audita otra vez como `view_student_identity`: el `review_safety_event` ya registra quién tocó este evento y la lectura previa del listado ya quedó registrada.
 - **Errores**: 404 `"Evento de seguridad no encontrado"`; 409 `"Transicion de estado invalida"`.
 - **Audit log**: `action="review_safety_event"`, con el **rol real** en `actor_role` (antes iba `"admin"` fijo, lo que etiquetaba como administrador técnico cualquier revisión hecha por bienestar). La nota se anexa a `payload.admin_notes` junto con `by_role` y `by_id`.
@@ -662,11 +664,12 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 ### Admin · Metrics (`/admin/...`)
 
-> Todos los endpoints aceptan `cohort` (str) como filtro opcional. Los que tienen rango aceptan `from`/`to` (date ISO).
+> Todos los endpoints aceptan `cohort` (str) como filtro opcional, **salvo la pestaña Seguridad y su exportación**, que lo rechazan con 400 (R2-1, 2026-09-26: con un grupo de una persona decían qué eventos de riesgo tuvo). Los que tienen rango aceptan `from`/`to` (date ISO).
 
 #### GET /admin/dashboard
 - **Query**: `cohort` opcional.
 - **Response 200**: `dict[str, Any]` — KPIs globales del dashboard #27.
+- **Con `cohort`** (R2-1, 2026-09-26): las cifras que no son de seguridad se filtran por el grupo; las cinco de seguridad (`safety_events_24h`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`) **no se calculan** y llegan en `null`, con `safety_hidden_for_cohort: true`. Sin `cohort`, la respuesta no trae esa clave y las cinco llegan calculadas.
 - **Implementación**: `admin/metrics_router.py:43`
 
 #### GET /admin/metrics/usage
@@ -685,7 +688,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Implementación**: `admin/metrics_router.py:77`
 
 #### GET /admin/metrics/safety
-- **Query**: `from`, `to`, `cohort`.
+- **Query**: `from`, `to`. **`cohort` → 400** con un mensaje en español que explica por qué (R2-1, 2026-09-26); se rechaza antes de consultar nada. En OpenAPI el parámetro sale como obsoleto (`deprecated`) y con el 400 descrito. Un `cohort` vacío o de solo espacios cuenta como «sin grupo» en todas las rutas de métricas. Se rechaza en vez de ignorarlo porque una URL guardada con el grupo recibiría datos globales creyendo que eran del grupo.
 - **Response 200**: `dict` — agregados de safety_events + reports.
 - **Implementación**: `admin/metrics_router.py:89`
 
@@ -695,7 +698,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Implementación**: `admin/metrics_router.py:101`
 
 #### GET /admin/metrics/export.csv
-- **Query**: `tab` (`usage|wellbeing|technical|safety|study`, requerido), `from`, `to`, `cohort`.
+- **Query**: `tab` (`usage|wellbeing|technical|safety|study`, requerido), `from`, `to`, `cohort`. Con `tab=safety`, **`cohort` → 400** (R2-1), antes de exigir la clave de seudónimos y antes de la fila `export_data`: no se exportó nada, así que no queda nada en la bitácora.
 - **Response 200**: `text/csv` streaming (`filename="metrics_<tab>.csv"`).
 - **Audit log**: `action="export_data"`, `target_type="metrics"`, `details={tab, from, to, cohort}`. Se emite ANTES del stream para no perderse si el cliente desconecta.
 - **Espacios de seudónimos** (2026-09-22): `usage`, `wellbeing`, `technical` y `study` firman en `INVESTIGACION` y se cruzan entre sí; `safety`, en `EVENTOS`, como la cola de crisis.
@@ -796,11 +799,12 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"items": [{"id": "uuid", "actor_id": "uuid | null", "actor_role": "admin|student|system|clinical_reviewer", "actor_email_masked": "j***@academia.umb.edu.co | null", "action": "string", "target_type": "string | null", "target_id": "string | null", "target_hidden": false, "details": {...} | null, "ip": "string | null", "created_at": "iso"}], "total": int, "page": int, "page_size": int}
   ```
+- **Orden**: `created_at DESC, id DESC` (PER2-03, 2026-09-26). `GET /admin/reports` y `GET /admin/users` desempatan igual por `id` desde el mismo día. El `id` da orden total: sin él, las filas con la misma marca de tiempo —las de una acción en bloque— se repetían o se perdían entre páginas, y el CSV, que recorre la bitácora de 100 en 100, llegó a perder 116 de 250 en la reproducción.
 - **Notas**: emails se resuelven en batch (single SELECT) para evitar N+1.
 - **Implementación**: `admin/audit_logs_router.py:87`
 
 #### GET /admin/logs/export.csv
-- **Query**: mismos filtros, `actor_id` incluido (mismo contrato texto/UUID de arriba). El filtro por actor se resuelve **una sola vez**, antes de abrir el stream: dentro del bucle repetiría la consulta por página y un cambio de datos a media exportación daría páginas con criterios distintos.
+- **Query**: mismos filtros, `actor_id` incluido (mismo contrato texto/UUID de arriba). **Corte fijo** (2026-09-26): la exportación toma la hora al empezar y la usa como límite superior en todas las páginas (o el `to` pedido, si es anterior), así que lo que se escribe durante la exportación no desplaza las páginas. El filtro por actor se resuelve **una sola vez**, antes de abrir el stream: dentro del bucle repetiría la consulta por página y un cambio de datos a media exportación daría páginas con criterios distintos.
 - **Audit log**: `export_data` con `details={resource: "logs", filters}`. En `filters`, `actor_count` es a cuántas cuentas resolvió el filtro «Actor» (`null` sin filtro, `0` si no encajó nadie) y `actor_ids` cuáles, solo si son 10 o menos; **nunca lo tecleado**, que hasta el 2026-09-22 se guardaba tal cual, casi siempre un correo (R-1).
 - **Response 200**: `text/csv` streaming (`filename="audit_logs.csv"`). Columnas: `id, actor_id_hash, actor_role, action, target_type, target_id_hash, created_at, ip`. IDs hash = `seudonimo(..., ambito=BITACORA)`, HMAC-SHA256 con clave del despliegue truncado a 16 hex, **en el espacio propio de la bitácora** desde el 2026-09-22: con el `id` en claro, cruzar este CSV con el listado da seudónimo ↔ UUID, y en el espacio de investigación esa tabla invertía el CSV de eventos de seguridad. `target_id_hash` vale `oculto` en las fichas que abre el revisor clínico, igual que el listado (R-1).
 - **Entrega TODAS las filas (fix 2026-09-14, fase 4)**: el bucle pedía páginas de `page_size=200` mientras `AuditLogRepository.list_with_filters` recorta a `min(page_size, 100)`, así que la condición de corte `len(items) < page_size` se cumplía (`100 < 200`) y rompía tras la **primera** página. El CSV traía los 100 registros más recientes y nada más, sin aviso. `page_size` pasa a `100` (el techo real del repositorio) y el bucle recorre hasta agotar. Verificado en el QA: la bitácora pasó de 100 a 570 filas.

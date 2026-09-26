@@ -83,6 +83,8 @@ El elemento nuevo se nombra por el **verbo** y no por el tema («Cargar datos de
 **Endpoint principal:** `GET /api/v1/admin/dashboard`
 **Servicio:** `AdminMetricsService.dashboard_kpis(cohort=None)`
 
+**Con `cohort` (R2-1, 2026-09-26).** El panel no envía grupo al Resumen, pero la API lo acepta. Con grupo, las cifras que no son de seguridad se filtran por él, y las cinco de seguridad (`safety_events_24h`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d` y `last_5_safety_events`) **no se calculan**: llegan en `null`, con `safety_hidden_for_cohort: true`. El grupo es texto libre que el administrador asigna de uno en uno, y con un grupo de una persona esas cifras decían qué eventos de riesgo tuvo ese estudiante, la identidad que D-29 reserva a la revisión clínica. Sin grupo, la respuesta es la de siempre. Pruebas: `backend/tests/test_seguridad_sin_filtro_de_grupo.py`.
+
 ### 3.1 Indicadores (cards superiores, rejilla de hasta 4 columnas)
 
 Cada card tiene tooltip `InfoHint` con la definición operativa, reescrita en la fase 4 para quien no conoce el modelo de datos (sin nombres de tabla, sin `event_type` crudos).
@@ -119,7 +121,7 @@ Títulos y tooltips reescritos en la fase 4; el título entre paréntesis es el 
 ### 3.3 Sección inferior
 
 - **Eventos de seguridad por tipo** (donut, 30d) — antes «Safety events por tipo»: distribución con label central del total, etiquetas desde `constants/eventTypes.ts` (variante compacta). **Subtitle aclaratorio**: cada «Señal de riesgo» suele dejar también un «Se ofreció ayuda» (no es pareja estadística, es estructural). Empty state propio cuando el total es 0.
-- **Últimas conversaciones con eventos de seguridad** — antes «Últimas 5 sesiones con safety events»: tabla con `session_id_truncated` (8 chars), severidad máxima, contador, estado. **Cambio 2026-05-22**: antes era por evento individual (mostraba pares risk_detected + redirect_shown duplicados); ahora agrupa por sesión. **Cambio fase 4**: la severidad se muestra como `4 · Alta` en vez de un «4» pelado (definición completa en el `title`), y la columna Estado se traduce (`active` → «Sin revisar», `reviewed` → «En revisión», `resolved` → «Resuelto», más los estados antiguos que aún pueden venir de filas viejas).
+- **Últimas conversaciones con eventos de seguridad** — antes «Últimas 5 sesiones con safety events»: tabla con `session_id_truncated` (8 chars), severidad máxima, contador, estado. **Cambio 2026-05-22**: antes era por evento individual (mostraba pares risk_detected + redirect_shown duplicados); ahora agrupa por sesión. **Cambio fase 4**: la severidad se muestra como `4 · Alta` en vez de un «4» pelado (definición completa en el `title`), y la columna Estado se traduce. **Desde el 2026-09-26 (CON2-01a)** usa el mismo vocabulario que la cola de crisis, desde `constants/estadosDeEventos.ts`: `active` → «Sin revisar», `reviewed` → «Revisado», `resolved` → «Resuelto». Antes decía «En revisión» para `reviewed`, mientras la cola decía «Revisado», y mezclaba cinco estados de Reportes (`open`, `triaged`…) que un evento no puede tener (`chk_safety_events_status`).
 
 ### 3.4 Comportamientos clave
 
@@ -130,6 +132,7 @@ Títulos y tooltips reescritos en la fase 4; el título entre paréntesis es el 
 
 | Fecha | Issue | Fix |
 |---|---|---|
+| 2026-09-26 | Con `cohort`, la API del Resumen entregaba las cifras de seguridad de ese grupo, y con un grupo de una persona decían qué eventos tuvo (R2-1). El widget de últimas conversaciones decía «En revisión» donde la cola decía «Revisado» (CON2-01a). | Con grupo, las cinco cifras de seguridad no se calculan y llegan nulas con `safety_hidden_for_cohort`. El widget usa `constants/estadosDeEventos.ts`, sin los estados de Reportes. |
 | 2026-09-14 | La tarjeta de eventos mostraba las últimas 24 h mientras la píldora del menú mostraba los pendientes: dos cifras distintas para lo que se lee como lo mismo. Además los rótulos en español se truncaban en la rejilla de 7 columnas («EVENTOS SIN R…», «U») y las gráficas sin datos dibujaban barras de altura cero, que se leen como una medición. | Fase 4: la tarjeta pasa a `safety_events_active` (ya venía en la respuesta, el frontend no lo leía) y las 24 h bajan al hint; rejilla a 4 columnas y `MetricCard` sin `truncate`; `EmptyChart` por gráfica con su causa concreta; distribución de ánimo devuelve `[]` si todo suma cero. |
 | 2026-09-13 | "Sesiones por día" y "Latencia por día" llevaban tiempo vacías **en silencio**: el frontend leía `p.value` y el backend nunca devuelve esa clave (`count` y `avg_ms`). Recharts dibujaba ejes, rejilla y línea de umbral sin ninguna serie, así que se leía como "no hubo actividad" en vez de como un fallo. | `Dashboard.tsx` lee `count` / `avg_ms` y tipa las series con la forma real (`SessionsSeriesPoint`, `LatencySeriesPoint`). Además `LineChartWrapper` y `BarChartWrapper` usan `hasPlottableValues(data, keys)` (`components/admin/charts/chartData.ts`): si hay filas pero ninguna trae un valor numérico bajo las claves pedidas, muestran el mismo estado vacío "Sin datos suficientes" en lugar de un gráfico mudo. Cualquier futuro cambio de nombre en el backend se ve. |
 
@@ -147,6 +150,10 @@ Vista por defecto: agrupado por sesión (toggle "Por sesión | Lista de eventos"
 **Historial de revisiones (D-29)**: el panel lo pintaba desde hacía meses y **nunca mostró nada**. El backend no enviaba el campo y, encima, el frontend leía la clave `notes` mientras el repositorio escribe `note`; el trabajo del revisor solo era visible como JSON crudo dentro del payload. Ahora viaja estructurado en `notes_history` y cada entrada nueva guarda quién la escribió (`by_role`, `by_id`). `payload` ya **no** incluye `admin_notes`, para no pintar lo mismo dos veces.
 
 **Escala de severidad a la vista (fase 4, 2026-09-14)**: la rúbrica 1-5 solo se explicaba en el `title` de cada insignia, así que había que pasar el ratón fila por fila para saber qué significa un «4» — inservible en tableta. Ahora hay un `<details>` («Escala de severidad») en la misma fila que el conmutador de vista: el `summary` muestra ya las cinco insignias con su palabra, y al desplegarlo aparece la definición operativa de cada nivel más la advertencia de que **el nivel lo calcula el sistema a partir de palabras, no es un diagnóstico**, y de que los eventos que no analizan contenido no tienen nivel.
+
+**Un solo vocabulario de estados (CON2-01a, 2026-09-26)**: «Sin revisar / Revisado / Resuelto», el mismo en la cola, su filtro, la línea de tiempo y el Resumen, declarado una sola vez en `frontend/src/constants/estadosDeEventos.ts`. La cola decía «Activo» para `active`, que se confundía con «cuenta activa». Reportes conserva su vocabulario propio: allí `triaged` sí es «En revisión».
+
+**Tope de las notas de revisión (SEG-09a, 2026-09-26)**: 2 000 caracteres, en el schema (`SafetyEventStatusUpdate.notes`, 422 por encima) y en el campo (`maxLength`). Las notas se acumulan en `safety_events.payload.admin_notes` y no tenían tope. Reportes tiene el mismo (§5.4).
 
 **Etiquetas de tipo de evento (fase 4)**: `event_type` se mostraba en crudo y en `font-mono` en la ficha del evento. Ahora pasa por `formatEventType` (`constants/eventTypes.ts`) y el desplegable del filtro se construye desde ese mismo mapa, así que no puede ofrecer un tipo que el sistema nunca escribe.
 
@@ -193,7 +200,8 @@ El administrador técnico, por su parte, **NO ve la identidad**: `student` le ll
 |---|---|---|
 | `view_student_identity` | revisor clínico | **Una fila por consulta**, no por evento: `{event_ids, student_ids (sin repetidos, ordenados), count, filters}`. Es un `GET` que escribe y commitea, y es lo que hace defendible exponer la identidad. **No se registra** si la consulta no reveló ninguna identidad — llenar la bitácora de ruido enterraría las lecturas reales. Al administrador le llega **sin `event_ids` ni `student_ids`** —`student_count` en su lugar— desde el 2026-09-22 (R-1, §10.4.bis): con ellos reconstruía quién está en la cola de crisis |
 | `grant_clinical_reviewer` / `revoke_clinical_reviewer` | administrador | `{reason, previous_role}`. Motivo obligatorio (≥ 10 caracteres). Dos acciones y no una `change_role`, para que un filtro por acción responda «quién le dio a esta persona permiso para ver quién está en crisis» sin leer el `details` de cada fila |
-| `review_safety_event`, `view_user`, `user_login` | ambos | Desde D-29 llevan el **rol real** en `actor_role`; antes iba `"admin"` escrito a mano, así que una revisión de bienestar quedaba etiquetada como del administrador técnico |
+| `view_student_identity` con `{"source": "user_detail"}` | revisor clínico | **Cada ficha de estudiante que abre** (`GET /admin/users/{id}`), desde el 2026-09-26 (SEG-10). Antes esa lectura se registraba como `view_user` aunque entregaba el correo sin enmascarar, y filtrar la bitácora por la acción que D-29 designa no la veía. `source` la distingue de la lectura de la cola. Al administrador le llega sin destino (§10.4.bis). **Las filas anteriores no se reetiquetaron** (los datos de producción son de prueba, decisión del PO): para esas fechas, las fichas que abrió el revisor son las `view_user` con `actor_role='clinical_reviewer'` sobre una cuenta de estudiante |
+| `review_safety_event`, `view_user`, `user_login` | ambos | Desde D-29 llevan el **rol real** en `actor_role`; antes iba `"admin"` escrito a mano, así que una revisión de bienestar quedaba etiquetada como del administrador técnico. `view_user` es la ficha que abre el administrador, o la de una cuenta de personal que abra el revisor |
 
 En `/admin/logs` el chip de `view_student_identity` es el único en rojo sólido (`danger-600`), y el filtro por rol incluye «Revisión clínica». Ese valor **tuvo que añadirse al `Literal` del filtro**: mientras no estuvo, la consulta que responde «quién consultó la identidad de qué estudiante» devolvía 422.
 
@@ -208,6 +216,8 @@ El rol se reparte desde el panel lateral de `/admin/users` con `ChangeRoleModal`
 `_STAFF_ROLES` (backend) y `STAFF_ROLES` / `isStaffRole` (frontend) cubren `admin` y `clinical_reviewer`: esas cuentas quedan fuera de deshabilitar, eliminar y asignación —individual o masiva— de cohorte, y no se pueden seleccionar en el listado. Los nombres del contrato público (`skipped_admin`, `CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`) se **conservaron a propósito** pese a cubrir ahora más roles: renombrarlos habría roto al cliente. Lo que cambió es el texto que ve la persona («una cuenta de personal»).
 
 Además, el filtro de participantes de investigación pasó de `role != 'admin'` a `role == 'student'`: una cuenta de estudiante promovida a revisora conserva su consentimiento y se habría colado en los datos de la tesis.
+
+**La ficha de una cuenta de personal no revela su identidad al revisor** (2026-09-26, tarea pendiente #46): la identidad que D-29 le reserva es la del estudiante detrás de un evento. `get_user_detail` revela el correo solo si quien pide es `clinical_reviewer` **y** la cuenta es de un estudiante. Antes, un revisor que pidiera a mano la ficha de un administrador recibía su correo sin enmascarar.
 
 ### Lo que sigue fuera de alcance
 
@@ -265,6 +275,7 @@ Cada reporte muestra:
 - **Escala de severidad junto al filtro (fase 4)**: las opciones del desplegable dicen `1 — leve … 5 — crítica` y un `InfoHint` aclara que **la elige el propio estudiante al reportar** — es su percepción, no una medición del sistema, y conviene contrastarla al revisar.
 - **Motivos compartidos con el estudiante (fase 4)**: las etiquetas salen de `constants/reportReasons.ts`. Antes cada lado tenía la suya y habían divergido: el estudiante marcaba «Alucinación» y aquí se leía «Respuesta inventada». Ese es ahora el nombre en **ambos** lados; los valores guardados no cambian. Ver `docs/FRONTEND_COMPONENTS.md`.
 - **Placeholder dinámico** del textarea según acción seleccionada (triado/resuelto/descartado/reabrir).
+- **Tope de 2 000 caracteres por nota** (SEG-09a, decisión del PO del 2026-09-26), en `ReportStatusUpdate.notes` (422 por encima) y en el campo, con la constante `NOTA_DE_REVISION_MAX` (`constants/notasDeRevision.ts`), la misma de la cola de crisis.
 - **Columna «Estudiante»** (renombrada en la fase 4; antes «Reportante»): link a `/admin/users?user=<reporter_id>`, que `Users.tsx` lee al montar para abrir el panel lateral — la página `/admin/users/:id` se retiró el 2026-09-13 (§8.3). UUID expuesto solo para el deep-link; el texto de la celda va truncado a 8 chars.
 - **`reporter_id_truncated`**: 8 primeros chars del UUID, anonimato visual.
 
@@ -300,6 +311,7 @@ Cada reporte muestra:
 - Cargada vía `GET /api/v1/admin/users/cohorts` (devuelve `list[str]` con `SELECT DISTINCT cohort FROM users WHERE cohort IS NOT NULL ORDER BY cohort`).
 - Cuando el admin asigna cohortes nuevas desde el panel lateral de `/admin/users` aparecen aquí automáticamente al recargar.
 - `cohortParam` actual se preserva en la lista aunque no exista en BD (protege bookmarks).
+- **No se aplica a Seguridad** (R2-1, 2026-09-26). Con la pestaña Seguridad abierta, el selector conserva su valor para las demás pestañas y la URL, la barra añade «· no aplica a Seguridad», la pestaña no envía el grupo y lo explica con un aviso, y **Exportar CSV** sale sin `cohort` y sin el sufijo de grupo en el nombre del archivo. Ver §6.5.
 
 **Persistencia en URL**: `tab`, `from`, `to`, `cohort` viajan en query string para que el admin pueda compartir/bookmarkear vistas concretas.
 
@@ -352,8 +364,17 @@ Cada reporte muestra:
 
 ### 6.5 Tab D — Seguridad
 
-**Endpoint:** `metrics_safety(from_date, to_date, cohort)`
+**Endpoint:** `metrics_safety(from_date, to_date)`, **sin grupo**
 **Foco:** activaciones de guardrails y palabras clave.
+
+**No se filtra por grupo (R2-1, auditoría del 2026-09-24; decisión del PO del 2026-09-25).** El grupo es texto libre que el administrador asigna de uno en uno: con un grupo de una persona, esta pestaña y su CSV decían qué expresiones de riesgo disparó ese estudiante y qué días. El PO eligió quitar el filtro, sin supresión por umbral.
+
+- `GET /admin/metrics/safety?cohort=…` y `GET /admin/metrics/export.csv?tab=safety&cohort=…` responden **400** con un mensaje que lo explica, antes de consultar nada. En la exportación, el rechazo va antes de exigir la clave de seudónimos y antes de la fila `export_data`: no se exportó nada. Se rechaza en vez de ignorarlo porque una URL guardada con el grupo recibiría datos globales creyendo que eran del grupo.
+- El servicio no acepta grupo en esta pestaña, y `export_csv` lo rechaza también (`SAFETY_WITHOUT_COHORT`) por si otro llamador lo intentara.
+- En el panel, con un grupo elegido, la pestaña muestra un aviso (`role="note"`): «Seguridad no se filtra por grupo. Estas cifras son de todos los participantes…».
+- Pruebas: `backend/tests/test_seguridad_sin_filtro_de_grupo.py`, `frontend/src/pages/admin/__pruebas__/metricas-seguridad-sin-grupo.test.tsx` y el caso «Métricas · Seguridad con un grupo elegido muestra el aviso» de `frontend/e2e/panel-estados.spec.ts`, que también pasa axe sobre ese estado.
+- `?cohort=` vacío, o solo espacios, cuenta como «sin grupo» en todas las rutas de Métricas y del Resumen: no provoca el 400 ni oculta las cifras.
+- **Lo que esto no cierra** (revisión del 2026-09-26, decisión pendiente del PO): la correlación por horas. Con un grupo de una persona, el CSV de **Uso** filtrado por ese grupo da el inicio y el fin exactos de cada una de sus sesiones, y la cola de crisis y el Resumen dan la hora exacta de cada evento. Un evento que cae dentro de una de esas ventanas es de ese estudiante. Con 30 participantes, la atribución puede ser exacta. Ver `docs/PLAN_DE_MITIGACION_2026-09-24.md` §9.bis.
 
 | Métrica | Qué significa | Cálculo | Visualización |
 |---|---|---|---|
@@ -793,7 +814,8 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 |---|---|---|
 | `view_student_identity` | El revisor abre la cola de eventos y la respuesta revela al menos una identidad. **Una fila por consulta**, no por evento. No se registra si no se reveló ninguna | `{event_ids, student_ids, count, filters}` |
 | `review_safety_event` | El revisor triagea un evento — misma acción que el admin, distinguida por `actor_role` | `{status, notes}` |
-| `view_user` | El revisor abre la ficha del estudiante desde un evento | — |
+| `view_student_identity` | El revisor abre la ficha de un estudiante (`GET /admin/users/{id}`), desde el 2026-09-26 (SEG-10). Hasta entonces esta lectura quedaba como `view_user` | `{source: "user_detail"}` |
+| `view_user` | El revisor abre la ficha de una cuenta de personal, que no le revela el correo | — |
 | `user_login` | El revisor inicia sesión. Se queda en `user_login` y no en `login` a propósito: para el filtro heredado `action=login` significa «sesión de administrador», y mezclarlas ampliaría en silencio lo que ese filtro responde. **El rol, no la acción, es el discriminador** | `{role, remember_me}` |
 
 #### Eventos de **sistema** (sin actor humano identificable)
@@ -810,6 +832,8 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | **Rol** | select | `Todos / Admin / Estudiante / Revisión clínica / Sistema`. Mapea a `actor_role`. `clinical_reviewer` **tuvo que añadirse también al `Literal` del backend** (D-29): mientras no estuvo, el filtro devolvía 422 justo en la consulta que responde «quién consultó la identidad de qué estudiante». |
 | **Acción** | select agrupado | `<optgroup>` por origen: Admin / Estudiante / Revisión clínica / Sistema, con etiquetas legibles («Consultó identidad de estudiante», «Concedió rol de revisión clínica»…). El chip de `view_student_identity` es el único en rojo sólido (`danger-600`). **Las opciones están escritas a mano en el JSX**, no derivadas de `ALLOWED_ACTIONS`: una acción nueva en el backend no aparece aquí sola. Es lo que le pasa hoy a `study_import` — ver el defecto conocido en §8.bis. |
 | **Desde / Hasta** | date range | Acotación temporal (TIMESTAMPTZ). |
+
+**Orden total (PER2-03, 2026-09-26)**: el listado y el CSV ordenan por `created_at DESC, id DESC`. Antes solo por `created_at`, y las filas con la misma marca de tiempo —todas las de una acción en bloque, porque `now()` en PostgreSQL es la hora de inicio de la transacción— no tenían un orden estable entre páginas. El CSV, que recorre la bitácora de 100 en 100, repetía unas y perdía otras: en la reproducción contra el Postgres local, 250 filas con la misma hora dieron 134 distintas, 116 repetidas y 116 ausentes. Con el desempate salen las 250, una vez cada una. Además, **la exportación fija un corte al empezar** (revisión del 2026-09-26), el mismo en todas las páginas: sin él, cada fila que se escribía mientras se exportaba entraba arriba y desplazaba las páginas siguientes, repitiendo una fila en cada frontera. Solo se escapa una transacción que empezó antes del corte y confirma durante la exportación; la solución de fondo, paginar por clave, es E-4. Pruebas: `backend/tests/test_orden_de_la_bitacora.py`. El mismo desempate por `id` tienen desde ese día los listados de Reportes y Usuarios (`test_orden_total_de_los_listados.py`); la cola de crisis ya lo tenía.
 
 Botón **Exportar CSV** respeta los filtros activos (los IDs se seudonimizan con HMAC-SHA256[:16] y clave del despliegue, per D-08; desde el 2026-09-22 en el espacio propio de la bitácora, y con `oculto` en el destino de las fichas que abre el revisor — §10.4.bis).
 

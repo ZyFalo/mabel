@@ -70,6 +70,14 @@ Cada mutación se aplica, se corre la suite que la cubre (pytest con `PYTHONDONT
 | M8 | Se quita el desempate por `id` | `test_el_listado_desempata_por_id` y la reproducción contra Postgres |
 | M9 | El Resumen vuelve a su mapa propio con «En revisión» | `estados-de-eventos-en-el-panel.test.tsx` |
 | M10 | Se quita `max_length` de `SafetyEventStatusUpdate.notes` | `test_una_nota_de_mas_de_2000_caracteres_se_rechaza` |
+| M11 | La ficha vuelve a revelar sin mirar el rol de la cuenta (`and user.role == "student"` fuera) | `test_el_revisor_no_recibe_el_correo_del_personal` |
+| M12 | Se quita `max_length` de `ReportStatusUpdate.notes`, o `maxLength` de uno de los dos campos | el caso `[reporte]` de las pruebas de notas, y el caso del campo en `estados-de-eventos-en-el-panel.test.tsx` |
+| M13 | `_visible_para` decide con su propia condición y deja ver el motor a `clinical_reviewer` | `test_ve_el_motor_quien_pasa_la_guarda_de_administrador[clinical_reviewer]` |
+| M14 | La exportación de la bitácora pagina sin el corte fijo | `test_la_exportacion_no_ve_lo_que_se_escribe_mientras_tanto` |
+| M15 | El listado de reportes pierde el desempate por `id` | `test_los_reportes_desempatan_por_id` |
+| M16a/b | El listado de usuarios lo pierde, en el camino SQL o en el de Python | `test_los_usuarios_desempatan_por_id[paginado en SQL]` / `[paginado en Python]` |
+| M17/b | Seguridad o el Resumen tratan `?cohort=` vacío como un grupo | `test_un_grupo_vacio_es_sin_grupo` |
+| M18 | OpenAPI deja de marcar `cohort` de Seguridad como obsoleto | `test_openapi_dice_que_seguridad_no_admite_grupo` |
 
 Además:
 - **La reproducción de PER2-03 contra Postgres local** (`docker compose up -d`): 250 filas con la misma `created_at`, recorridas en páginas de 100, antes y después del arreglo.
@@ -91,6 +99,12 @@ Además:
 - ¿Se registra en la bitácora el intento rechazado de exportar Seguridad por grupo? La propuesta es no, porque no se exportó nada.
 
 ## Decisiones del PO del 2026-09-26
+
+Y lo que se decidió al implementar, el mismo día:
+
+- **La tarea pendiente #46, parte 1, entra en este cambio.** `reveals_identity` miraba solo el rol de quien consulta; con SEG-10 tal cual, un revisor que abriera la ficha de un administrador habría quedado registrado como lector de «identidad de estudiante» sobre una cuenta de personal. Una condición más (`and user.role == "student"`). Las partes 3 y 4 de #46 (vocabulario de acciones de la bitácora y rastros que faltan) siguen fuera. La 2b tampoco entra: que el PATCH de un evento devuelva la identidad sin una fila `view_student_identity` es una decisión documentada del servicio («no se audita otra vez»), no un defecto.
+- **El servicio tampoco acepta grupo en Seguridad**: `metrics_safety` pierde el parámetro, los dos helpers de seguridad del Resumen también, y `export_csv` rechaza `tab="safety"` con grupo (`SAFETY_WITHOUT_COHORT`). El 400 de la ruta sigue siendo la puerta; esto cierra el camino a cualquier otro llamador.
+- **El aviso de la pestaña Seguridad es neutro, no de advertencia**: papel (`--ink-50`), borde `--ink-200`, texto `--ink-600`, con `role="note"`. Explica una regla, no un error.
 
 - Tope de **2 000 caracteres** en las notas de un evento de seguridad **y** en las de los reportes (`ReportStatusUpdate.notes`).
 - A-9: **usar las guardas igualmente**. La ruta `/llm/health` sigue abierta a los estudiantes, que la usan para despertar el modelo, así que no puede llevar `require_admin`; lo que cambia es que la decisión de mostrar el motor use la definición de rol compartida en vez de la cadena `"admin"` escrita a mano, con su prueba.

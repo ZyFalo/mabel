@@ -16,6 +16,7 @@ import { fechaYHora } from '../../utils/formatoDeFechas'
 import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS, severityLong } from '../../utils/severity'
 import { REPORT_REASON_LABEL } from '../../constants/reportReasons'
+import { NOTA_DE_REVISION_MAX } from '../../constants/notasDeRevision'
 
 type ReportStatus = 'open' | 'triaged' | 'resolved' | 'dismissed'
 type ReportReason = 'hallucination' | 'harmful' | 'privacy' | 'low_empathy' | 'other'
@@ -381,6 +382,7 @@ function ActionsForm({ current, reportId, onSuccess }: ActionFormProps) {
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
+            maxLength={NOTA_DE_REVISION_MAX}
             placeholder={NOTE_PLACEHOLDERS[selectedTarget]}
             className="border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-y"
           />

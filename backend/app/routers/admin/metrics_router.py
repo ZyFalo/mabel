@@ -22,7 +22,7 @@ import io
 from datetime import date
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,14 +42,55 @@ def _client_ip(request: Request) -> str | None:
     return request.client.host
 
 
+# R2-1 (auditoría del 2026-09-24; decisión del PO del 2026-09-25). El grupo es
+# texto libre que el administrador asigna de uno en uno: con un grupo de una
+# persona, la pestaña Seguridad y su CSV decían qué expresiones de riesgo
+# disparó ese estudiante y qué días. Se rechaza con un 400 en vez de ignorarlo:
+# una URL guardada con el grupo recibiría datos globales creyendo que eran del
+# grupo. El panel ya no lo envía; este mensaje lo verá, como mucho, una versión
+# vieja en la caché del navegador o quien llame a la API a mano.
+SAFETY_WITHOUT_COHORT_DETAIL = (
+    "Seguridad no se filtra por grupo: con un grupo pequeño, sus cifras dirían qué "
+    "estudiante tuvo cada evento. Recarga la página o pide los datos sin grupo."
+)
+
+
+def _reject_cohort_for_safety(cohort: str | None) -> None:
+    if cohort is not None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=SAFETY_WITHOUT_COHORT_DETAIL)
+
+
+def _cohort(cohort: str | None) -> str | None:
+    """`?cohort=` vacío, o solo espacios, es «sin grupo», no el grupo "".
+
+    FastAPI lo entrega como "" y no como None. Sin esto, Seguridad respondía
+    400 sin que hubiera grupo, el Resumen ocultaba sus cifras de seguridad, y
+    las demás pestañas filtraban por un grupo vacío que no tiene a nadie.
+    """
+    return cohort if cohort is not None and cohort.strip() else None
+
+
+_COHORT_SAFETY_REJECTED = Query(
+    default=None,
+    description="No se admite: Seguridad no se filtra por grupo (R2-1). Si se envía, la respuesta es 400.",
+    deprecated=True,
+)
+_SAFETY_400 = {400: {"description": "Se pidió con `cohort`: Seguridad no se filtra por grupo (R2-1)."}}
+
+
 @router.get("/admin/dashboard")
 async def get_dashboard(
-    cohort: str | None = Query(default=None),
+    cohort: str | None = Query(
+        default=None,
+        description=(
+            "Grupo. Con él, las cinco cifras de seguridad llegan nulas y `safety_hidden_for_cohort` es true (R2-1)."
+        ),
+    ),
     current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     service = AdminMetricsService(db)
-    return await service.dashboard_kpis(cohort=cohort)
+    return await service.dashboard_kpis(cohort=_cohort(cohort))
 
 
 @router.get("/admin/metrics/usage")
@@ -61,7 +102,7 @@ async def get_metrics_usage(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     service = AdminMetricsService(db)
-    return await service.metrics_usage(from_date, to_date, cohort=cohort)
+    return await service.metrics_usage(from_date, to_date, cohort=_cohort(cohort))
 
 
 @router.get("/admin/metrics/wellbeing")
@@ -73,7 +114,7 @@ async def get_metrics_wellbeing(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     service = AdminMetricsService(db)
-    return await service.metrics_wellbeing(from_date, to_date, cohort=cohort)
+    return await service.metrics_wellbeing(from_date, to_date, cohort=_cohort(cohort))
 
 
 @router.get("/admin/metrics/technical")
@@ -85,19 +126,21 @@ async def get_metrics_technical(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     service = AdminMetricsService(db)
-    return await service.metrics_technical(from_date, to_date, cohort=cohort)
+    return await service.metrics_technical(from_date, to_date, cohort=_cohort(cohort))
 
 
-@router.get("/admin/metrics/safety")
+@router.get("/admin/metrics/safety", responses=_SAFETY_400)
 async def get_metrics_safety(
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
-    cohort: str | None = Query(default=None),
+    # Se declara para poder rechazarlo: si no, FastAPI lo ignoraría en silencio.
+    cohort: str | None = _COHORT_SAFETY_REJECTED,
     current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
+    _reject_cohort_for_safety(_cohort(cohort))
     service = AdminMetricsService(db)
-    return await service.metrics_safety(from_date, to_date, cohort=cohort)
+    return await service.metrics_safety(from_date, to_date)
 
 
 @router.get("/admin/metrics/study")
@@ -107,20 +150,26 @@ async def get_metrics_study(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     service = AdminMetricsService(db)
-    return await service.metrics_study(cohort=cohort)
+    return await service.metrics_study(cohort=_cohort(cohort))
 
 
-@router.get("/admin/metrics/export.csv")
+@router.get("/admin/metrics/export.csv", responses=_SAFETY_400)
 async def export_metrics_csv(
     request: Request,
     tab: Literal["usage", "wellbeing", "technical", "safety", "study"] = Query(...),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
-    cohort: str | None = Query(default=None),
+    cohort: str | None = Query(default=None, description="Grupo. No se admite con `tab=safety` (400, R2-1)."),
     current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     service = AdminMetricsService(db)
+    cohort = _cohort(cohort)
+
+    # Seguridad no se exporta por grupo (R2-1). Antes de la clave y de la fila
+    # `export_data`: no se exporta nada, así que no hay nada que registrar.
+    if tab == "safety":
+        _reject_cohort_for_safety(cohort)
 
     # La clave de seudonimización, ANTES de nada. Si falta, esto lanza y el
     # cliente recibe un 500 limpio. Comprobarlo dentro del generador —donde

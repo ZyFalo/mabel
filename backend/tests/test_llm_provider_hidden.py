@@ -16,8 +16,13 @@ Para el administrador sigue siendo información operativa legítima: es quien
 cambia el motor en caliente desde el panel y necesita ver cuál está activo.
 """
 
-import pytest
+import re
 
+import pytest
+from fastapi import HTTPException
+
+from app.middleware.auth import require_admin
+from app.models.user import User
 from app.routers.llm_health_router import _visible_para
 from tests.support import make_user
 
@@ -62,3 +67,37 @@ def test_a_down_payload_keeps_its_reason():
     )
 
     assert visible == {"status": "down", "reason": "timeout"}
+
+
+def _roles_del_esquema() -> list[str]:
+    """Los roles que admite `users.role`, leídos del CHECK del modelo."""
+    for restriccion in User.__table__.constraints:
+        if getattr(restriccion, "name", None) == "chk_users_role":
+            return re.findall(r"'([a-z_]+)'", str(restriccion.sqltext))
+    raise AssertionError("no se encontró chk_users_role en el modelo")
+
+
+@pytest.mark.parametrize("role", _roles_del_esquema())
+async def test_ve_el_motor_quien_pasa_la_guarda_de_administrador(role):
+    """A-9, con la decisión del PO del 2026-09-26: «usar las guardas igualmente».
+
+    `/llm/health` sigue abierta a los estudiantes, que la usan para despertar
+    el modelo, así que no puede llevar `require_admin`. Pero decidir quién ve
+    el motor es decidir quién es administrador, y esa definición tiene que ser
+    la misma que la de la guarda: si mañana `require_admin` admite otro rol,
+    o deja de admitir uno, este filtro no puede quedarse con su propia copia.
+    Los roles salen del CHECK del modelo, así que uno nuevo entra solo.
+    """
+    usuario = make_user(role=role)
+    try:
+        await require_admin(current_user=usuario)
+        pasa_la_guarda = True
+    except HTTPException:
+        pasa_la_guarda = False
+
+    ve_el_motor = "provider" in _visible_para(usuario, PAYLOAD)
+
+    assert ve_el_motor == pasa_la_guarda, (
+        f"el rol «{role}» {'ve' if ve_el_motor else 'no ve'} el motor pero "
+        f"{'pasa' if pasa_la_guarda else 'no pasa'} require_admin: las dos decisiones se separaron"
+    )

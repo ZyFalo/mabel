@@ -15,6 +15,8 @@ import { useToastStore } from '../../stores/toastStore'
 import { SEVERITY_LABELS, type SeverityLevel } from '../../utils/severity'
 import { ROLE_LABEL } from '../../constants/roles'
 import { EVENT_TYPE_LABEL, formatEventType } from '../../constants/eventTypes'
+import { ESTADOS_DE_EVENTO, nombreDelEstado } from '../../constants/estadosDeEventos'
+import { NOTA_DE_REVISION_MAX } from '../../constants/notasDeRevision'
 import { useAuthStore } from '../../stores/authStore'
 import { formatApiError } from '../../utils/apiError'
 
@@ -92,12 +94,6 @@ const DEFAULT_FILTERS: FiltersState = {
   status: 'todos',
   from: '',
   to: '',
-}
-
-const STATUS_LABELS: Record<string, string> = {
-  active: 'Activo',
-  reviewed: 'Revisado',
-  resolved: 'Resuelto',
 }
 
 /**
@@ -461,7 +457,7 @@ function ActionsForm({ current, eventId, onSuccess }: ActionFormProps) {
       })
       addToast({
         type: 'success',
-        message: `Evento marcado como «${STATUS_LABELS[selectedTarget] ?? selectedTarget}».`,
+        message: `Evento marcado como «${nombreDelEstado(selectedTarget)}».`,
       })
       onSuccess(res.data ?? null)
     } catch (err: unknown) {
@@ -534,6 +530,7 @@ function ActionsForm({ current, eventId, onSuccess }: ActionFormProps) {
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
+            maxLength={NOTA_DE_REVISION_MAX}
             placeholder="Contexto interno sobre la revisión realizada"
             className="border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-y"
           />
@@ -662,7 +659,7 @@ function ExpandedDetail({
                     (action='review_safety_event'). */}
                 <div className="flex items-center mb-1" style={{ gap: 8 }}>
                   <span className="text-[11px] font-semibold text-text-primary/70">
-                    {entry.status ? (STATUS_LABELS[entry.status] ?? entry.status) : 'Nota'}
+                    {entry.status ? nombreDelEstado(entry.status) : 'Nota'}
                   </span>
                   {/* Quién firmó la revisión, en palabras: el backend manda
                       el identificador del rol y a una psicóloga eso no le
@@ -869,7 +866,7 @@ function SessionGroupCard({
   // The reviewer expands only the sessions they want to act on.
   const [expanded, setExpanded] = useState(false)
 
-  const statusLabel = STATUS_LABELS[group.overallStatus]
+  const statusLabel = nombreDelEstado(group.overallStatus)
   const isCritical = group.maxSeverity >= 5
 
   // Nombre en la cabecera: poder barrer la lista y ver a quién le está
@@ -1072,7 +1069,7 @@ function SessionGroupCard({
                         ...ESTILO_DE_ESTADO[ev.status as EventStatus],
                       }}
                     >
-                      {STATUS_LABELS[ev.status] ?? ev.status}
+                      {nombreDelEstado(ev.status)}
                     </span>
                   </div>
                   {ev.payload && <SanitizedPayloadInline payload={ev.payload} />}
@@ -1307,9 +1304,7 @@ export default function SafetyEvents() {
         sortable: true,
         sortValue: (row) => row.status,
         accessor: (row) => (
-          <Chip tono={TONO_POR_ESTADO[row.status] ?? 'neutro'}>
-            {STATUS_LABELS[row.status] ?? row.status}
-          </Chip>
+          <Chip tono={TONO_POR_ESTADO[row.status] ?? 'neutro'}>{nombreDelEstado(row.status)}</Chip>
         ),
         className: 'w-[130px]',
       },
@@ -1496,9 +1491,11 @@ export default function SafetyEvents() {
             className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
           >
             <option value="todos">Todos</option>
-            <option value="active">Activo</option>
-            <option value="reviewed">Revisado</option>
-            <option value="resolved">Resuelto</option>
+            {ESTADOS_DE_EVENTO.map((estado) => (
+              <option key={estado} value={estado}>
+                {nombreDelEstado(estado)}
+              </option>
+            ))}
           </select>
         </div>
 

@@ -36,7 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.middleware.auth import get_current_user
+from app.middleware.auth import get_current_user, is_admin
 from app.models.user import User
 from app.services.llm import resolve_active_provider
 
@@ -162,7 +162,7 @@ def _visible_para(user: User, payload: dict) -> dict:
     firma una vez y por escrito, de la marca de un tercero asomando en la
     superficie de conversación.
     """
-    if user.role == "admin":
+    if is_admin(user):
         return payload
     return {k: v for k, v in payload.items() if k != "provider"}
 

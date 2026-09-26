@@ -244,7 +244,15 @@ async def export_admin_logs_csv(
 
     repo = AuditLogRepository(db)
     from_dt = _to_datetime_start(from_)
+    # Un corte fijo al empezar (PER2-03): la bitácora sigue recibiendo filas
+    # mientras se exporta, y con OFFSET cada fila nueva, que entra arriba en
+    # orden DESC, desplazaba las páginas siguientes y repetía una fila en cada
+    # frontera. Con el corte, lo que se escribe después de empezar no entra.
+    # Solo se escapa una transacción que empezó antes del corte y confirma
+    # durante la exportación; la solución de fondo es paginar por clave (E-4).
+    corte = datetime.now(UTC)
     to_dt = _to_datetime_end(to)
+    to_dt = corte if to_dt is None else min(to_dt, corte)
 
     async def row_generator():
         # Header row.

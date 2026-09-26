@@ -33,7 +33,7 @@ El panel NO SHALL enviar el grupo a la pestaña Seguridad ni a su exportación C
 - **GIVEN** la página Métricas con el grupo «grupo-a» elegido
 - **WHEN** el administrador abre la pestaña Seguridad y pulsa «Exportar CSV»
 - **THEN** ni la petición de la pestaña ni la de la exportación llevan `cohort`, y la pestaña muestra el aviso de que no se filtra por grupo
-- **Verificado por**: `frontend/src/pages/admin/__pruebas__/metricas-seguridad-sin-grupo.test.tsx` y el caso «Seguridad con un grupo elegido muestra el aviso» en `frontend/e2e/panel-estados.spec.ts`
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/metricas-seguridad-sin-grupo.test.tsx` y el caso «Métricas · Seguridad con un grupo elegido muestra el aviso» en `frontend/e2e/panel-estados.spec.ts`, que además pasa axe sobre ese estado
 
 #### Scenario: Guarda invertida
 - **WHEN** la ruta de Seguridad o la exportación vuelven a aceptar `cohort`, el Resumen vuelve a filtrar por grupo una cifra de seguridad, o el panel vuelve a enviar el grupo a Seguridad
@@ -41,7 +41,7 @@ El panel NO SHALL enviar el grupo a la pestaña Seguridad ni a su exportación C
 - **Verificado por**: mutaciones M1 a M5 del diseño
 
 ### Requirement: La ficha del estudiante que abre el revisor clínico se registra como consulta de identidad
-Cuando `get_user_detail` entrega la identidad de un estudiante, es decir, cuando quien la pide es `clinical_reviewer`, el sistema SHALL escribir una fila `view_student_identity` con el estudiante como destino, y NO SHALL escribir `view_user`. Para `admin`, que no recibe el correo, SHALL seguir escribiendo `view_user`. La bitácora que lee el administrador SHALL seguir ocultando el destino de esa fila, como hace con toda consulta del revisor sobre otra persona (R-1).
+`get_user_detail` SHALL entregar la identidad (el correo sin enmascarar y el recuento de eventos) solo cuando quien la pide es `clinical_reviewer` **y la cuenta es de un estudiante**: la identidad que D-29 reserva al revisor es la del estudiante detrás de un evento, no la del personal. Cuando la entrega, SHALL escribir una fila `view_student_identity` con el estudiante como destino y `{"source": "user_detail"}`, y NO SHALL escribir `view_user`. En cualquier otro caso —`admin`, o el revisor sobre una cuenta de personal— SHALL seguir escribiendo `view_user`. La bitácora que lee el administrador SHALL seguir ocultando el destino de esa fila, como hace con toda consulta del revisor sobre otra persona (R-1).
 
 #### Scenario: El revisor abre la ficha
 - **WHEN** un `clinical_reviewer` pide `GET /admin/users/{id}` de un estudiante
@@ -53,12 +53,17 @@ Cuando `get_user_detail` entrega la identidad de un estudiante, es decir, cuando
 - **THEN** se escribe una sola fila `view_user`, como hoy
 - **Verificado por**: `backend/tests/test_ficha_del_estudiante.py::test_la_ficha_que_abre_el_administrador_sigue_siendo_view_user`
 
+#### Scenario: El revisor abre la ficha de una cuenta de personal
+- **WHEN** un `clinical_reviewer` pide `GET /admin/users/{id}` de una cuenta `admin` o `clinical_reviewer`
+- **THEN** el correo llega en `null`, no se consulta `safety_events` y se escribe una sola fila `view_user`
+- **Verificado por**: `backend/tests/test_ficha_del_estudiante.py::TestLasCuentasDelPersonal::test_el_revisor_no_recibe_el_correo_del_personal`
+
 #### Scenario: El administrador lee esa fila en la bitácora
 - **WHEN** el administrador lista la bitácora y aparece la fila `view_student_identity` que escribió el revisor al abrir la ficha
 - **THEN** la fila llega sin destino, con `target_hidden`
 - **Verificado por**: `backend/tests/test_bitacora_para_el_administrador.py::test_la_ficha_que_abre_el_revisor_no_revela_su_destino`
 
 #### Scenario: Guarda invertida
-- **WHEN** la ficha vuelve a registrar `view_user` para el revisor, o registra `view_student_identity` para el administrador
+- **WHEN** la ficha vuelve a registrar `view_user` para el revisor, registra `view_student_identity` para el administrador, o vuelve a revelar la identidad sin mirar el rol de la cuenta
 - **THEN** falla la prueba del rol correspondiente
-- **Verificado por**: mutaciones M6 y M7 del diseño
+- **Verificado por**: mutaciones M6, M7 y M11 del diseño

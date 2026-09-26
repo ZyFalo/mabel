@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Info } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import apiClient from '../../api/client'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
@@ -986,21 +987,55 @@ interface SafetyResponse {
   }>
 }
 
+/**
+ * Por qué Seguridad no se filtra por grupo (R2-1). Aparece solo cuando hay un
+ * grupo elegido, que es cuando la pestaña hace algo distinto de lo que dice la
+ * barra: el selector se queda como está porque las demás pestañas sí lo usan.
+ */
+function SafetyWithoutCohortNotice({ cohort }: { cohort: string }) {
+  return (
+    <div
+      role="note"
+      aria-label="Seguridad no se filtra por grupo"
+      className="flex items-start gap-2.5 rounded-lg px-4 py-3 text-[13px] leading-relaxed"
+      style={{
+        background: 'var(--ink-50)',
+        border: '1px solid var(--ink-200)',
+        color: 'var(--ink-600)',
+      }}
+    >
+      <Info
+        className="w-4 h-4 mt-0.5 shrink-0"
+        style={{ color: 'var(--ink-500)' }}
+        aria-hidden="true"
+      />
+      <p className="m-0">
+        <strong style={{ color: 'var(--ink-700)' }}>Seguridad no se filtra por grupo.</strong> Estas
+        cifras son de todos los participantes, aunque tengas elegido el grupo «{cohort}». Con un
+        grupo pequeño dirían qué estudiante tuvo cada evento, y esa identidad solo la conoce la
+        revisión clínica.
+      </p>
+    </div>
+  )
+}
+
 function TabSafety({
   range,
   refreshKey,
-  cohort,
+  selectedCohort,
 }: {
   range: DateRange
   refreshKey: number
-  cohort: string
+  /** Solo para el aviso: la petición va siempre sin grupo (R2-1). */
+  selectedCohort: string
 }) {
   const { data, loading, error } = useTabFetch<SafetyResponse>(
     '/admin/metrics/safety',
     range,
     refreshKey,
-    cohort,
+    '',
   )
+  const cohortNotice = selectedCohort ? <SafetyWithoutCohortNotice cohort={selectedCohort} /> : null
   const empty =
     !data ||
     ((data.safety_events_per_day?.length ?? 0) === 0 &&
@@ -1014,7 +1049,13 @@ function TabSafety({
       emptyDetail="No se detectó ninguna señal de riesgo ni se recibió ningún reporte. Amplía el rango de fechas de la barra superior si esperabas ver algo."
     />
   )
-  if (loading || error || empty) return state
+  if (loading || error || empty)
+    return (
+      <div className="flex flex-col gap-4">
+        {cohortNotice}
+        {state}
+      </div>
+    )
 
   const infraction = data!.infraction_rate
   // Umbrales en % (1 % / 5 %). Antes se comparaban contra una fracción 0-1,
@@ -1025,6 +1066,7 @@ function TabSafety({
 
   return (
     <div className="flex flex-col gap-4">
+      {cohortNotice}
       {/* Una sola tarjeta: se conserva la rejilla de 2 columnas para que
           mantenga el ancho habitual en vez de estirarse a todo el ancho. */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1662,6 +1704,11 @@ export default function Metrics() {
     setRefreshKey((k) => k + 1)
   }
 
+  // Seguridad no se filtra ni se exporta por grupo (R2-1): el servidor lo
+  // rechaza con un 400. El selector conserva su valor para las demás pestañas.
+  const cohortApplies = activeTab !== 'safety'
+  const tabCohort = cohortApplies ? cohortParam : ''
+
   return (
     <div
       className="fade-in"
@@ -1722,9 +1769,9 @@ export default function Metrics() {
             tab: activeTab,
             from: range.from,
             to: range.to,
-            ...(cohortParam ? { cohort: cohortParam } : {}),
+            ...(tabCohort ? { cohort: tabCohort } : {}),
           }}
-          filename={`metricas-${activeTab}-${range.from}_${range.to}${cohortParam ? `_${cohortParam}` : ''}.csv`}
+          filename={`metricas-${activeTab}-${range.from}_${range.to}${tabCohort ? `_${tabCohort}` : ''}.csv`}
           onError={(msg) => addToast({ type: 'error', message: msg })}
         />
       </header>
@@ -1836,6 +1883,7 @@ export default function Metrics() {
               <span className="font-mono font-medium" style={{ color: 'var(--mabel-700)' }}>
                 {cohortParam}
               </span>
+              {!cohortApplies && <span> · no aplica a Seguridad</span>}
             </div>
           )}
         </div>
@@ -1880,7 +1928,7 @@ export default function Metrics() {
         <TabTechnical range={range} refreshKey={refreshKey} cohort={cohortParam} />
       )}
       {activeTab === 'safety' && (
-        <TabSafety range={range} refreshKey={refreshKey} cohort={cohortParam} />
+        <TabSafety range={range} refreshKey={refreshKey} selectedCohort={cohortParam} />
       )}
       {activeTab === 'study' && (
         <TabStudy range={range} refreshKey={refreshKey} cohort={cohortParam} />

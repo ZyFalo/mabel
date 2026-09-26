@@ -66,7 +66,14 @@ class MessageReportRepository:
             stmt = stmt.where(MessageReport.created_at <= to_dt)
             count_stmt = count_stmt.where(MessageReport.created_at <= to_dt)
 
-        stmt = stmt.order_by(MessageReport.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        # Desempate por `id`: sin un orden total, OFFSET repite o pierde filas
+        # con la misma `created_at` entre páginas (el defecto PER2-03 de la
+        # bitácora, que aquí era el mismo).
+        stmt = (
+            stmt.order_by(MessageReport.created_at.desc(), MessageReport.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
 
         items_result = await self.db.execute(stmt)
         items = list(items_result.scalars().all())
