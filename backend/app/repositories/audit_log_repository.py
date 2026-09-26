@@ -74,7 +74,17 @@ class AuditLogRepository:
             stmt = stmt.where(AuditLog.created_at <= to_date)
             count_stmt = count_stmt.where(AuditLog.created_at <= to_date)
 
-        stmt = stmt.order_by(AuditLog.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        # Desempate por `id` (PER2-03): muchas filas comparten `created_at`
+        # —todas las de una acción en bloque, porque `now()` en PostgreSQL es
+        # la hora de inicio de la transacción— y sin un orden total OFFSET
+        # repetía unas y perdía otras entre páginas. La exportación CSV, que
+        # recorre la bitácora de 100 en 100, llegó a perder 116 de 250 filas
+        # en la reproducción del 2026-09-26.
+        stmt = (
+            stmt.order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
 
         items_result = await self.db.execute(stmt)
         items = list(items_result.scalars().all())

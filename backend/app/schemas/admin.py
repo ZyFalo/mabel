@@ -335,18 +335,26 @@ class BulkUserActionResponse(BaseModel):
     not_found: list[uuid.UUID] = []
 
 
+# Tope de una nota de revisión (SEG-09a, decisión del PO del 2026-09-26). Las
+# notas se acumulan en la fila del evento o del reporte y no tenían límite: una
+# petición hecha a mano podía hacerla crecer sin fin. 2 000 caracteres son
+# varias veces una nota profesional larga. El panel pone el mismo tope en el
+# campo (`NOTA_DE_REVISION_MAX` en `frontend/src/constants/notasDeRevision.ts`).
+REVIEW_NOTE_MAX_LENGTH = 2000
+
+
 class ReportStatusUpdate(BaseModel):
     """Payload for PATCH /admin/reports/:id. Enforced transitions in service layer."""
 
     status: Literal["triaged", "resolved", "dismissed"]
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=REVIEW_NOTE_MAX_LENGTH)
 
 
 class SafetyEventStatusUpdate(BaseModel):
     """Payload for PATCH /admin/safety-events/:id. Enforced transitions in service layer."""
 
     status: Literal["reviewed", "resolved"]
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=REVIEW_NOTE_MAX_LENGTH)
 
 
 # --- Capability 5: admin-config-audit ---

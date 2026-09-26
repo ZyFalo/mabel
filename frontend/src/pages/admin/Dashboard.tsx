@@ -15,6 +15,7 @@ import useLlmPrewarm from '../../hooks/useLlmPrewarm'
 import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS, severityLong, type SeverityLevel } from '../../utils/severity'
 import { EVENT_TYPE_LABEL_COMPACT } from '../../constants/eventTypes'
+import { nombreDelEstado } from '../../constants/estadosDeEventos'
 
 const POLL_INTERVAL_MS = 30000
 
@@ -162,8 +163,12 @@ interface DashboardResponse {
   total_users?: number
   users_new_this_week?: number
   sessions_today?: number
-  safety_events_24h?: number
-  safety_events_active?: number
+  // Nulas si se pidió con `cohort` (R2-1): con grupo, el servidor no calcula
+  // las cifras de seguridad y lo dice con `safety_hidden_for_cohort`. Este
+  // panel no envía grupo al Resumen, así que aquí no llegan nulas.
+  safety_events_24h?: number | null
+  safety_events_active?: number | null
+  safety_hidden_for_cohort?: boolean
   reports_pending?: number
   latency_avg_ms?: number | null
   sus_avg?: number | null
@@ -177,9 +182,9 @@ interface DashboardResponse {
   mood_distribution_30d?: MoodDistribution
   latency_per_day_30d?: LatencySeriesPoint[]
   latency_per_day?: LatencySeriesPoint[]
-  safety_events_by_type_30d?: SafetyTypePoint[]
-  guardrails_activations_14d?: GuardrailsPoint[]
-  last_5_safety_events?: SafetyEventMini[]
+  safety_events_by_type_30d?: SafetyTypePoint[] | null
+  guardrails_activations_14d?: GuardrailsPoint[] | null
+  last_5_safety_events?: SafetyEventMini[] | null
 }
 
 function formatDateTime(iso: string | null | undefined): string {
@@ -217,7 +222,7 @@ function pickKpis(d: DashboardResponse): DashboardKpis {
     users_new_this_week: d.users_new_this_week ?? 0,
     sessions_today: d.sessions_today ?? 0,
     safety_events_24h: d.safety_events_24h ?? 0,
-    safety_events_active: d.safety_events_active,
+    safety_events_active: d.safety_events_active ?? undefined,
     reports_pending: d.reports_pending ?? 0,
     latency_avg_ms: d.latency_avg_ms ?? null,
     sus_avg: d.sus_avg ?? null,
@@ -271,45 +276,9 @@ const STATUS_CHIP: Record<string, React.CSSProperties> = {
     color: 'var(--success-700)',
     borderColor: 'var(--success-200)',
   },
-  // Legacy keys kept for backward-compat with older event statuses
-  open: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
-  reviewing: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  triaged: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  closed: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
-  dismissed: {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-600)',
-    borderColor: 'var(--ink-200)',
-  },
-}
-
-/**
- * Cómo se llama cada estado de revisión. Sin esto la columna «Estado»
- * mostraba `active` / `reviewed` / `resolved` en inglés y en minúscula,
- * justo al lado de una severidad que sí está traducida.
- */
-const STATUS_LABEL: Record<string, string> = {
-  active: 'Sin revisar',
-  reviewed: 'En revisión',
-  resolved: 'Resuelto',
-  // Estados antiguos que aún pueden venir de filas viejas.
-  open: 'Sin revisar',
-  reviewing: 'En revisión',
-  triaged: 'En revisión',
-  closed: 'Cerrado',
-  dismissed: 'Descartado',
+  // Los estados de Reportes (`open`, `triaged`, `dismissed`…) que había aquí
+  // se quitaron el 2026-09-26 (CON2-01a): un evento de seguridad no puede
+  // tenerlos, lo impide `chk_safety_events_status`.
 }
 
 function Chip({
@@ -1074,10 +1043,7 @@ export default function Dashboard() {
                           {/* En español: la columna mostraba `active`,
                               `reviewed` o `resolved` tal como los guarda
                               el sistema. */}
-                          <Chip
-                            label={STATUS_LABEL[statusKey] ?? s.overallStatus}
-                            style={STATUS_CHIP[statusKey]}
-                          />
+                          <Chip label={nombreDelEstado(statusKey)} style={STATUS_CHIP[statusKey]} />
                         </td>
                         <td
                           aria-hidden="true"

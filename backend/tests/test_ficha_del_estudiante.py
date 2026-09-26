@@ -120,8 +120,8 @@ class SesionDeFicha(FakeAsyncSession):
         return await super().execute(stmt)
 
 
-def _estudiante() -> User:
-    u = make_user(display_name=NOMBRE, email=CORREO)
+def _estudiante(rol: str = "student") -> User:
+    u = make_user(rol, display_name=NOMBRE, email=CORREO)
     # `users.created_at` se llena con `server_default`, que no se aplica
     # fuera de un INSERT: sin esto el esquema de la ficha rechaza un campo
     # que en producción nunca falta.
@@ -130,10 +130,10 @@ def _estudiante() -> User:
 
 
 async def ficha(
-    rol: str, *, eventos: int = 3
+    rol: str, *, eventos: int = 3, rol_de_la_cuenta: str = "student"
 ) -> tuple[UserAdminDetail, SesionDeFicha]:
     """La ficha tal y como la recibe quien consulta con ese rol."""
-    estudiante = _estudiante()
+    estudiante = _estudiante(rol_de_la_cuenta)
     db = SesionDeFicha(estudiante, eventos_de_riesgo=eventos)
     service = AdminUsersService(db)
 
@@ -229,3 +229,61 @@ class TestCualquierOtroRol:
             assert detalle.total_safety_events is None, (
                 f"el rol «{rol}» recibió el recuento de eventos de riesgo"
             )
+
+
+class TestLaBitacoraDeLaFicha:
+    """Qué queda escrito cuando alguien abre una ficha (SEG-10).
+
+    La cola de crisis ya registraba `view_student_identity` cada vez que
+    entregaba identidades, pero la ficha escribía `view_user` para los dos
+    roles, también cuando entregaba el correo al revisor. Filtrar la bitácora
+    por la acción que D-29 designa no veía esas lecturas.
+    """
+
+    async def test_la_ficha_que_abre_el_revisor_se_registra_como_consulta_de_identidad(self):
+        _, db = await ficha("clinical_reviewer")
+
+        assert db.audit_actions == ["view_student_identity"], (
+            f"el revisor recibió el correo y la bitácora dice {db.audit_actions}"
+        )
+        fila = db.audit_rows[0]
+        assert fila.actor_role == "clinical_reviewer"
+        assert fila.target_type == "user"
+        assert fila.target_id == next(iter(db.users))
+        # Para distinguirla de la lectura de la cola, que también es
+        # `view_student_identity`.
+        assert fila.detail == {"source": "user_detail"}
+
+    async def test_la_ficha_que_abre_el_administrador_sigue_siendo_view_user(self):
+        _, db = await ficha("admin")
+
+        assert db.audit_actions == ["view_user"], (
+            f"el administrador no recibe identidad y la bitácora dice {db.audit_actions}"
+        )
+
+
+class TestLasCuentasDelPersonal:
+    """El revisor ve la identidad de ESTUDIANTES, no la del personal (tarea #46).
+
+    La decisión de revelar miraba solo el rol de quien consulta: un revisor
+    que pidiera la ficha de un administrador recibía su correo sin
+    enmascarar, y con SEG-10 esa lectura habría quedado registrada como
+    «identidad de estudiante» sobre una cuenta que no lo es.
+    """
+
+    async def test_el_revisor_no_recibe_el_correo_del_personal(self):
+        for rol in ("admin", "clinical_reviewer"):
+            detalle, db = await ficha("clinical_reviewer", rol_de_la_cuenta=rol)
+
+            assert detalle.email is None, f"el revisor recibió el correo de una cuenta «{rol}»"
+            assert detalle.total_safety_events is None
+            assert "safety_events" not in db.tablas_leidas
+            assert db.audit_actions == ["view_user"], (
+                f"la ficha de una cuenta «{rol}» quedó como {db.audit_actions}"
+            )
+
+    async def test_la_de_un_estudiante_si(self):
+        """La contraprueba: el arreglo no le quita al revisor lo que es suyo."""
+        detalle, _ = await ficha("clinical_reviewer", rol_de_la_cuenta="student")
+
+        assert detalle.email == CORREO

@@ -379,23 +379,30 @@ class AdminMetricsService:
             )
         sessions_today = await self._scalar(sessions_today_stmt)
 
-        # KPI: safety events in last 24h
-        safety_24h_stmt = select(func.count()).select_from(SafetyEvent).where(SafetyEvent.created_at >= day_ago)
-        if cohort is not None:
-            safety_24h_stmt = safety_24h_stmt.join(User, SafetyEvent.user_id == User.id).where(User.cohort == cohort)
-        safety_events_24h = await self._scalar(safety_24h_stmt)
+        # Con grupo, las cifras de seguridad NO se calculan (R2-1, decisión del
+        # PO del 2026-09-25). El grupo es texto libre que el administrador
+        # asigna de uno en uno: con un grupo de una persona, estas cifras
+        # decían qué eventos de riesgo tuvo ese estudiante, la identidad que
+        # D-29 le reserva a la revisión clínica. No basta con no mostrarlas:
+        # lo que no se consulta no se puede filtrar por descuido más adelante.
+        # Las demás cifras sí se siguen filtrando por el grupo.
+        safety_hidden = cohort is not None
 
+        # KPI: safety events in last 24h
+        safety_events_24h: int | None = None
         # KPI: safety events still ACTIVE (unreviewed). Drives the sidebar
         # badge — must reflect "what needs my attention" not "what happened
         # in the last 24h". An event from 3 days ago that nobody triaged is
         # MORE urgent, not less, and should keep adding to the badge until
         # someone marks it reviewed.
-        safety_active_stmt = select(func.count()).select_from(SafetyEvent).where(SafetyEvent.status == "active")
-        if cohort is not None:
-            safety_active_stmt = safety_active_stmt.join(User, SafetyEvent.user_id == User.id).where(
-                User.cohort == cohort
+        safety_events_active: int | None = None
+        if not safety_hidden:
+            safety_events_24h = await self._scalar(
+                select(func.count()).select_from(SafetyEvent).where(SafetyEvent.created_at >= day_ago)
             )
-        safety_events_active = await self._scalar(safety_active_stmt)
+            safety_events_active = await self._scalar(
+                select(func.count()).select_from(SafetyEvent).where(SafetyEvent.status == "active")
+            )
 
         # KPI: open reports
         reports_pending_stmt = select(func.count()).select_from(MessageReport).where(MessageReport.status == "open")
@@ -461,29 +468,55 @@ class AdminMetricsService:
         # Series: latency per day (last 30d)
         latency_per_day_30d = await self._latency_per_day(thirty_days_ago, now, cohort=cohort)
 
-        # Series: safety events by type (last 30d)
-        safety_events_by_type_30d = await self._safety_events_by_type(thirty_days_ago, now, cohort=cohort)
-
-        # Series: guardrails activations (last 14d) — event_type 'risk_detected'
-        guardrails_activations_14d = await self._guardrails_per_day(
-            fourteen_days_ago, now, event_type="risk_detected", cohort=cohort
-        )
-
-        # Last N safety events. We pull 30 (not 5) so the dashboard widget
-        # has enough rows to group into 5 unique sessions client-side. The
-        # field name `last_5_safety_events` is preserved for backward compat
-        # with older frontends; the new "Últimas 5 sesiones" widget groups
-        # this array by session_id and takes the top 5 sessions by recency.
-        last_5_stmt = select(SafetyEvent).order_by(SafetyEvent.created_at.desc()).limit(30)
-        if cohort is not None:
-            last_5_stmt = (
-                select(SafetyEvent)
-                .join(User, SafetyEvent.user_id == User.id)
-                .where(User.cohort == cohort)
-                .order_by(SafetyEvent.created_at.desc())
-                .limit(30)
+        # Series de seguridad: solo sin grupo (ver `safety_hidden` arriba).
+        safety_events_by_type_30d: list[dict] | None = None
+        guardrails_activations_14d: list[dict] | None = None
+        last_5_safety_events: list[dict] | None = None
+        if not safety_hidden:
+            # Series: safety events by type (last 30d)
+            safety_events_by_type_30d = await self._safety_events_by_type(thirty_days_ago, now)
+            # Series: guardrails activations (last 14d) — event_type 'risk_detected'
+            guardrails_activations_14d = await self._guardrails_per_day(
+                fourteen_days_ago, now, event_type="risk_detected"
             )
-        last_5_result = await self.db.execute(last_5_stmt)
+            last_5_safety_events = await self._last_safety_events()
+
+        kpis: dict[str, Any] = {
+            "total_users": total_users,
+            "users_new_this_week": users_new_this_week,
+            "sessions_today": sessions_today,
+            "safety_events_24h": safety_events_24h,
+            "safety_events_active": safety_events_active,
+            "reports_pending": reports_pending,
+            "latency_avg_ms": latency_avg_ms,
+            "sus_avg": sus_avg,
+            # KPI nuevo 2026-05-23 (mig 011): rating de corazones agregado
+            # de los ultimos 30d. None si nadie ha calificado todavia.
+            "rating_avg_30d": rating_avg_30d,
+            "rating_count_30d": rating_count_30d,
+            "sessions_per_day_30d": sessions_per_day_30d,
+            "mood_distribution_30d": mood_distribution_30d,
+            "latency_per_day_30d": latency_per_day_30d,
+            "safety_events_by_type_30d": safety_events_by_type_30d,
+            "guardrails_activations_14d": guardrails_activations_14d,
+            "last_5_safety_events": last_5_safety_events,
+        }
+        if safety_hidden:
+            # Quien llame a la API con `cohort` sabe por qué llegan nulas.
+            kpis["safety_hidden_for_cohort"] = True
+        return kpis
+
+    async def _last_safety_events(self) -> list[dict]:
+        """Los últimos eventos de seguridad, para el widget del Resumen.
+
+        Last N safety events. We pull 30 (not 5) so the dashboard widget
+        has enough rows to group into 5 unique sessions client-side. The
+        field name `last_5_safety_events` is preserved for backward compat
+        with older frontends; the new "Últimas 5 sesiones" widget groups
+        this array by session_id and takes the top 5 sessions by recency.
+        Sin parámetro de grupo a propósito (R2-1).
+        """
+        last_5_result = await self.db.execute(select(SafetyEvent).order_by(SafetyEvent.created_at.desc()).limit(30))
         last_5_safety_events = []
         for ev in last_5_result.scalars().all():
             severity = None
@@ -505,27 +538,7 @@ class AdminMetricsService:
                     "session_id_truncated": (str(ev.session_id)[:8] if ev.session_id else None),
                 }
             )
-
-        return {
-            "total_users": total_users,
-            "users_new_this_week": users_new_this_week,
-            "sessions_today": sessions_today,
-            "safety_events_24h": safety_events_24h,
-            "safety_events_active": safety_events_active,
-            "reports_pending": reports_pending,
-            "latency_avg_ms": latency_avg_ms,
-            "sus_avg": sus_avg,
-            # KPI nuevo 2026-05-23 (mig 011): rating de corazones agregado
-            # de los ultimos 30d. None si nadie ha calificado todavia.
-            "rating_avg_30d": rating_avg_30d,
-            "rating_count_30d": rating_count_30d,
-            "sessions_per_day_30d": sessions_per_day_30d,
-            "mood_distribution_30d": mood_distribution_30d,
-            "latency_per_day_30d": latency_per_day_30d,
-            "safety_events_by_type_30d": safety_events_by_type_30d,
-            "guardrails_activations_14d": guardrails_activations_14d,
-            "last_5_safety_events": last_5_safety_events,
-        }
+        return last_5_safety_events
 
     # -----------------------------------------------------------------------
     # Tab A — Uso
@@ -1049,15 +1062,15 @@ class AdminMetricsService:
         self,
         from_date: date | None,
         to_date: date | None,
-        cohort: str | None = None,
     ) -> dict[str, Any]:
+        """Pestaña Seguridad. Sin parámetro de grupo, a propósito (R2-1).
+
+        Con un grupo de una persona, estas cifras decían qué expresiones de
+        riesgo disparó ese estudiante y qué días. La ruta rechaza `cohort`
+        con un 400 (`metrics_router`); aquí ni siquiera se puede pedir.
+        """
         from_d, to_d = _date_range(from_date, to_date)
         from_dt, to_dt = _to_dt(from_d), _to_dt(to_d, end=True)
-
-        def _apply_safety_cohort(stmt):
-            if cohort is None:
-                return stmt
-            return stmt.join(User, SafetyEvent.user_id == User.id).where(User.cohort == cohort)
 
         # Safety events per day (Bogotá-day buckets)
         day_col = _bogota_day_trunc(SafetyEvent.created_at).label("day")
@@ -1067,7 +1080,6 @@ class AdminMetricsService:
             .group_by(day_col)
             .order_by(day_col)
         )
-        per_day_stmt = _apply_safety_cohort(per_day_stmt)
         per_day_result = await self.db.execute(per_day_stmt)
         safety_events_per_day = [{"date": _date_str(d), "count": int(c)} for d, c in per_day_result.all()]
 
@@ -1078,7 +1090,6 @@ class AdminMetricsService:
             .group_by(SafetyEvent.event_type)
             .order_by(func.count().desc())
         )
-        type_stmt = _apply_safety_cohort(type_stmt)
         type_result = await self.db.execute(type_stmt)
         guardrails_type_distribution = [{"event_type": t, "count": int(c)} for t, c in type_result.all()]
 
@@ -1134,8 +1145,6 @@ class AdminMetricsService:
                 eligible_safety_filter,
             )
         )
-        if cohort is not None:
-            risk_events_stmt = risk_events_stmt.join(User, SafetyEvent.user_id == User.id).where(User.cohort == cohort)
         assistant_turns_stmt = (
             select(func.count())
             .select_from(Message)
@@ -1147,10 +1156,6 @@ class AdminMetricsService:
                 eligible_msg_session_filter,
             )
         )
-        if cohort is not None:
-            assistant_turns_stmt = assistant_turns_stmt.join(User, SessionModel.user_id == User.id).where(
-                User.cohort == cohort
-            )
         risk_events = int((await self.db.execute(risk_events_stmt)).scalar_one())
         assistant_turns = int((await self.db.execute(assistant_turns_stmt)).scalar_one())
         # Sin turnos que medir la tasa no es 0 %: es desconocida. Devolver 0.0
@@ -1168,7 +1173,6 @@ class AdminMetricsService:
             SafetyEvent.payload.is_not(None),
             eligible_safety_filter,
         )
-        keywords_stmt = _apply_safety_cohort(keywords_stmt)
         keywords_result = await self.db.execute(keywords_stmt)
         counter: dict[str, int] = {}
         total_kw = 0
@@ -1280,7 +1284,13 @@ class AdminMetricsService:
         Anonymizes id-like columns con HMAC-SHA256 y clave del despliegue,
         truncado a 16 hex. Ver `app/core/anonimizacion.py`.
         Never includes messages.content (D-03).
+
+        La pestaña de seguridad no se exporta por grupo (R2-1): la ruta lo
+        rechaza con un 400 antes de llegar aquí, y esto lo impide también a
+        cualquier otro llamador.
         """
+        if tab == "safety" and cohort is not None:
+            raise ValueError("SAFETY_WITHOUT_COHORT")
         # RESEARCH SURFACE — every CSV tab is for thesis analysis / pilot
         # reporting. Restrict to research-eligible users (consent
         # scope='uso_mejora_anon'). Pre-compute the three flavors of
@@ -1417,8 +1427,6 @@ class AdminMetricsService:
                 )
                 .order_by(SafetyEvent.created_at)
             )
-            if cohort is not None:
-                stmt = stmt.join(User, SafetyEvent.user_id == User.id).where(User.cohort == cohort)
             result = await self.db.execute(stmt)
             for ev in result.scalars().all():
                 sev = None
@@ -1577,15 +1585,14 @@ class AdminMetricsService:
         result = await self.db.execute(stmt)
         return [{"date": _date_str(d), "avg_ms": int(a) if a is not None else 0} for d, a in result.all()]
 
-    async def _safety_events_by_type(self, from_dt: datetime, to_dt: datetime, cohort: str | None = None) -> list[dict]:
+    # Los dos helpers de seguridad no aceptan grupo, a propósito (R2-1).
+    async def _safety_events_by_type(self, from_dt: datetime, to_dt: datetime) -> list[dict]:
         stmt = (
             select(SafetyEvent.event_type, func.count().label("count"))
             .where(SafetyEvent.created_at >= from_dt, SafetyEvent.created_at <= to_dt)
             .group_by(SafetyEvent.event_type)
             .order_by(func.count().desc())
         )
-        if cohort is not None:
-            stmt = stmt.join(User, SafetyEvent.user_id == User.id).where(User.cohort == cohort)
         result = await self.db.execute(stmt)
         return [{"event_type": t, "count": int(c)} for t, c in result.all()]
 
@@ -1594,7 +1601,6 @@ class AdminMetricsService:
         from_dt: datetime,
         to_dt: datetime,
         event_type: str,
-        cohort: str | None = None,
     ) -> list[dict]:
         day_col = _bogota_day_trunc(SafetyEvent.created_at).label("day")
         stmt = (
@@ -1607,8 +1613,6 @@ class AdminMetricsService:
             .group_by(day_col)
             .order_by(day_col)
         )
-        if cohort is not None:
-            stmt = stmt.join(User, SafetyEvent.user_id == User.id).where(User.cohort == cohort)
         result = await self.db.execute(stmt)
         return [{"date": _date_str(d), "count": int(c)} for d, c in result.all()]
 

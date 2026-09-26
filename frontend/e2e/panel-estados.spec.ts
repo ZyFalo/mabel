@@ -291,6 +291,33 @@ test.describe('Otras capas', () => {
     await sinViolaciones(page)
   })
 
+  test('Métricas · Seguridad con un grupo elegido muestra el aviso', async ({ page }) => {
+    // R2-1: con un grupo pequeño, la pestaña diría qué estudiante tuvo cada
+    // evento. No se filtra, y lo dice. El grupo va en la URL: no hace falta
+    // que exista en la base local.
+    await entrarComoPersonal(page, 'admin')
+    const pedidas: string[] = []
+    page.on('request', (r) => {
+      if (r.url().includes('/api/v1/admin/metrics/safety')) pedidas.push(r.url())
+    })
+    await page.goto('/admin/metrics?tab=safety&cohort=grupo-e2e')
+    const aviso = page.getByRole('note', { name: 'Seguridad no se filtra por grupo' })
+    await expect(aviso).toBeVisible()
+    await expect(aviso).toContainText('grupo-e2e')
+    await expect(page.getByText('no aplica a Seguridad')).toBeVisible()
+    // El aviso se pinta ya mientras carga, antes de que salga la petición:
+    // se espera a que salga en vez de mirarlo una sola vez.
+    await expect
+      .poll(() => pedidas.length, { message: 'la pestaña no pidió sus datos' })
+      .toBeGreaterThan(0)
+    for (const url of pedidas) {
+      expect(new URL(url).searchParams.has('cohort'), `pidió Seguridad con grupo: ${url}`).toBe(
+        false,
+      )
+    }
+    await sinViolaciones(page)
+  })
+
   test('Configuración · el texto completo desplegado', async ({ page }) => {
     await entrarComoPersonal(page, 'admin')
     await page.goto('/admin/config')

@@ -193,6 +193,18 @@ Además, el PO decidió **formalizar este plan en OpenSpec**: 8 cambios completo
 
 ---
 
+## 9.bis Decisión pendiente del PO: la correlación por horas (revisión de ② del 2026-09-26)
+
+R2-1 cierra las salidas de seguridad por grupo, pero queda otra vía, por tiempo. Con un grupo de una persona, el CSV de **Uso** filtrado por ese grupo da el inicio y el fin exactos de cada una de sus sesiones, y la cola de crisis y el Resumen dan la hora exacta de cada evento, además del prefijo de su sesión. Un evento cuya hora cae dentro de una de esas ventanas es de ese estudiante. Con 30 participantes y poca actividad simultánea, la atribución puede ser exacta, no la «correlación aproximada» que la documentación daba por aceptada.
+
+Opciones, de menos a más cambio:
+1. **Aceptarlo y documentarlo**, confiando en que administración y revisión clínica son personas distintas y en que la bitácora registra cada exportación.
+2. **Horas gruesas en las exportaciones por sesión** (Uso, Bienestar, Técnicas): solo la fecha, sin hora, cuando se filtra por grupo.
+3. **Quitar el filtro por grupo también en Uso**, o no permitir grupos de menos de *k* personas en las exportaciones. El PO ya descartó la supresión por umbral para Seguridad.
+4. **Quitar la hora exacta de los eventos** en las vistas del administrador (la cola sin revisión clínica y el Resumen), dejando solo la fecha.
+
+No se implementa nada hasta que el PO elija.
+
 ## 10. Índice hallazgo → cambio de OpenSpec
 
 Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambio (`openspec/changes/<cambio>/`). Esta tabla solo dice dónde está cada uno.
@@ -201,7 +213,7 @@ Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambi
 |---|---|---|---|
 | ① | `red-de-pruebas-y-ci` | A | R2-2 · R2-3 · CAL2-05 · SEG2-03 · PER2-06 — **desplegado el 2026-09-26** (`f129867`): el CI de `master` vuelve a verde |
 | ①b | `fijar-dependencias` | A | **Versiones del backend sin fijar** (hallazgo del 2026-09-25 al validar ①; el PO decidió el 26 hacerlo ya, antes de ②, con las versiones de una instalación limpia) — **implementado el 2026-09-26**, pendiente del CI y del merge |
-| ② | `privacidad-y-auditoria` | A | R2-1 · SEG-10 · PER2-03 · CON2-01a · A-9 · SEG-09a |
+| ② | `privacidad-y-auditoria` | A | R2-1 · SEG-10 · PER2-03 · CON2-01a · A-9 · SEG-09a, más la parte 1 de la tarea pendiente #46 (la ficha de personal no revela su correo al revisor) — **implementado el 2026-09-26**, pendiente de la revisión, el CI y el merge |
 | ③ | `capacidad-bajo-carga` | A | R2-5 / E-1 · E-2 · PER2-04 · ARQ2-04a |
 | ④ | `costura-del-proveedor` | A | T-1 / R2-4 · T-1b · ARQ2-03a · R2-6 |
 | ⑤ | `espera-en-frio` | A | R2-4b |

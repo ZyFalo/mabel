@@ -92,6 +92,23 @@ class TestLaLecturaDeLaRevisionClinica:
         )
         assert visible == FilaParaElAdministrador(target_id=None, details=None, target_hidden=True)
 
+    def test_la_ficha_que_abre_el_revisor_no_revela_su_destino(self):
+        # SEG-10 (2026-09-26): esa lectura se registra ahora como
+        # `view_student_identity`, con `{"source": "user_detail"}`. El destino
+        # sigue sin viajar al administrador; el origen, sí, porque no dice de
+        # quién es.
+        visible = ver(
+            actor_role="clinical_reviewer",
+            actor_id=REVISOR,
+            target_type="user",
+            target_id=ESTUDIANTE,
+            detail={"source": "user_detail"},
+        )
+        assert visible.target_id is None
+        assert visible.target_hidden is True
+        assert str(ESTUDIANTE) not in repr(visible)
+        assert visible.details == {"source": "user_detail"}
+
     def test_lo_que_hace_sobre_su_propia_cuenta_no_se_oculta(self):
         # Su inicio de sesión tiene de destino su propia cuenta, que no es un
         # estudiante. Ocultarlo pintaría «user:oculto» en cada login, como si

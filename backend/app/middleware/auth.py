@@ -66,7 +66,23 @@ def require_role(role: str) -> Callable:
     return role_dependency
 
 
-require_admin = require_role("admin")
+ADMIN_ROLE = "admin"
+
+
+def is_admin(user: User) -> bool:
+    """La definición de «administrador» de `require_admin`, para decidirlo
+    fuera de una dependencia.
+
+    A-9 (decisión del PO del 2026-09-26): `/llm/health` sigue abierta a los
+    estudiantes, que la usan para despertar el modelo, así que no puede llevar
+    `require_admin`; pero decide con esta misma definición si enseña el motor,
+    en vez de comparar con una copia del literal. Si la guarda cambia, el
+    filtro cambia con ella (`tests/test_llm_provider_hidden.py`).
+    """
+    return user.role == ADMIN_ROLE
+
+
+require_admin = require_role(ADMIN_ROLE)
 
 
 def require_roles(*roles: str) -> Callable:

@@ -171,8 +171,11 @@ class AdminUsersService:
             if where_clause is not None:
                 count_stmt = count_stmt.where(where_clause)
                 list_stmt = list_stmt.where(where_clause)
+            # Desempate por `id` en los dos caminos: sin un orden total, las
+            # cuentas con la misma `created_at` se repiten o se pierden entre
+            # páginas (el defecto PER2-03 de la bitácora).
             list_stmt = (
-                list_stmt.order_by(User.created_at.desc())
+                list_stmt.order_by(User.created_at.desc(), User.id.desc())
                 .offset((page - 1) * page_size)
                 .limit(page_size)
             )
@@ -185,7 +188,7 @@ class AdminUsersService:
             list_stmt = select(User)
             if where_clause is not None:
                 list_stmt = list_stmt.where(where_clause)
-            list_stmt = list_stmt.order_by(User.created_at.desc())
+            list_stmt = list_stmt.order_by(User.created_at.desc(), User.id.desc())
             users_result = await self.db.execute(list_stmt)
             all_users = list(users_result.scalars().all())
 
@@ -301,7 +304,12 @@ class AdminUsersService:
         # `email_masked` se conserva tal cual para todos: el panel lo sigue
         # usando como etiqueta corta. `email` solo se rellena para el revisor
         # clínico, que es quien tiene que poder contactar al estudiante.
-        reveals_identity = actor_role == "clinical_reviewer"
+        #
+        # Y solo si la ficha es de un ESTUDIANTE (tarea #46, 2026-09-26): la
+        # identidad que D-29 reserva al revisor es la del estudiante detrás
+        # de un evento, no la del personal. Antes, un revisor que pidiera la
+        # ficha de un administrador recibía su correo sin enmascarar.
+        reveals_identity = actor_role == "clinical_reviewer" and user.role == "student"
 
         # Safety events linked to this user — solo para quien ya ve la
         # identidad.
@@ -355,14 +363,19 @@ class AdminUsersService:
         )
 
         # Audit log + commit so the access is recorded atomically (D-12).
+        #
+        # Si la ficha entregó la identidad, la fila lo dice (SEG-10): es la
+        # acción que D-29 designa para toda lectura de identidad, la misma que
+        # escribe la cola de crisis, y filtrar la bitácora por ella tiene que
+        # ver también estas lecturas. `source` la distingue de la de la cola.
         await audit_log_action(
             self.db,
             actor_id=admin_id,
             actor_role=actor_role,
-            action="view_user",
+            action="view_student_identity" if reveals_identity else "view_user",
             target_type="user",
             target_id=user.id,
-            details=None,
+            details={"source": "user_detail"} if reveals_identity else None,
             ip=ip,
         )
         await self.db.commit()
