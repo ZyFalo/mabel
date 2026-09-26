@@ -7,7 +7,7 @@ import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import apiClient from '../api/client'
-import { MensajeNoEnviado, useChatStore } from '../stores/chatStore'
+import { MensajeNoEnviado, esSaludoSinGuardar, useChatStore } from '../stores/chatStore'
 import { estadoDeError, formatApiError } from '../utils/apiError'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
@@ -15,6 +15,7 @@ import { SkeletonChat } from '../components/ui/Skeleton'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import ReportModal from '../components/chat/ReportModal'
 import Composer from '../components/chat/Composer'
+import AvisoSinHistorial from '../components/chat/AvisoSinHistorial'
 import Markdown from '../components/ui/Markdown'
 import { palabrasConFormato } from '../utils/palabrasConFormato'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
@@ -91,6 +92,7 @@ export default function Chat() {
     currentSession,
     loadSession,
     loadMessages,
+    anadirSaludoEnMemoria,
     sendMessage,
     endSession,
     renameSession,
@@ -122,6 +124,9 @@ export default function Chat() {
   const [awaitingFirstResponse, setAwaitingFirstResponse] = useState(false)
 
   const preferences = usePreferencesStore((s) => s.preferences)
+  // Lo que el estudiante eligió en Ajustes. `OnboardingGuard` no deja llegar
+  // aquí sin las preferencias cargadas, así que no hay un «todavía no se sabe».
+  const sinHistorial = preferences?.save_history === false
   const acc = preferences?.accessibility as Record<string, unknown> | null
   // OPT-IN, no opt-out: el chat de texto NO debe leer en voz alta
   // automáticamente. Solo si la usuaria activó explícitamente
@@ -441,7 +446,14 @@ export default function Chat() {
         setAwaitingFirstResponse(true)
         try {
           const res = await apiClient.post(`/sessions/${id}/greeting`)
-          if (res.data.greeting) {
+          const saludo = res.data?.greeting
+          if (esSaludoSinGuardar(saludo)) {
+            // Historial apagado: el servidor no lo guardó y recargar el hilo
+            // lo perdería. Va al hilo en memoria, y con él ahí esta
+            // conversación no lo vuelve a pedir (ARQ2-01).
+            anadirSaludoEnMemoria(id, saludo)
+            await playLastAssistantTtsIfEnabled()
+          } else if (saludo) {
             await loadMessages(id)
             await playLastAssistantTtsIfEnabled()
           }
@@ -478,7 +490,16 @@ export default function Chat() {
     return () => {
       cancelled = true
     }
-  }, [id, loadSession, loadMessages, sendMessage, navigate, addToast, location.state])
+  }, [
+    id,
+    loadSession,
+    loadMessages,
+    anadirSaludoEnMemoria,
+    sendMessage,
+    navigate,
+    addToast,
+    location.state,
+  ])
 
   // Solo consulta los mensajes que aún no verificamos. Antes se relanzaba un
   // GET por CADA mensaje del asistente en cada turno (N+1 por respuesta); el
@@ -1146,6 +1167,11 @@ export default function Chat() {
             }}
           >
             <div style={{ maxWidth: 760, margin: '0 auto' }}>
+              {/* Sin historial, al lado de donde se escribe: lo que se diga
+                  aquí no se guarda (2.ter del diseño). */}
+              {sinHistorial && !sessionEnded && (
+                <AvisoSinHistorial style={{ marginBottom: 'var(--space-2)' }} />
+              )}
               {sessionEnded ? (
                 <div className="chat-ended-card" role="status">
                   <span>

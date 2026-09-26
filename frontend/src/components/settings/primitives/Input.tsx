@@ -140,7 +140,7 @@ export default function Input({
             {shown ? <EyeOff size={16} /> : <Eye size={16} />}
           </button>
         ) : null}
-        {suffix ? <div style={{ color: 'var(--ink-400)' }}>{suffix}</div> : null}
+        {suffix ? <div style={{ color: 'var(--ink-500)' }}>{suffix}</div> : null}
       </div>
       {error ? (
         <div

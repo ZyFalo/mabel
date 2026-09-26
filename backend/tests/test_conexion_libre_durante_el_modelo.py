@@ -38,6 +38,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from sqlalchemy.sql import Update
 
 from app.models.message import Message
 from app.models.preference import Preference
@@ -100,6 +101,14 @@ class BaseDeLaPeticion(FakeAsyncSession):
 
     async def execute(self, stmt: Any) -> FakeResult:
         await super().execute(stmt)  # abre la transacción y guarda la sentencia, como la real
+        if isinstance(stmt, Update):
+            # El título automático es un UPDATE condicionado
+            # (`titular_si_no_tiene_nombre`, 2026-09-26): basta con decir que
+            # tocó una fila. Antes de que el doble lo supiera, el titulado
+            # fallaba aquí y el servicio se lo tragaba sin que nadie lo viera.
+            resultado = FakeResult([])
+            resultado.rowcount = 1
+            return resultado
         entidad = stmt.column_descriptions[0]["entity"]
         if entidad is Session:
             return FakeResult([self.sesion] if self.sesion is not None else [])
@@ -303,6 +312,32 @@ async def test_el_saludo_suelta_la_conexion(save_history):
     assert [m.role for m in mensajes_guardados(h)] == (["assistant"] if save_history else [])
     assert len(h.modelo.llamadas) == 1
     sin_transaccion_mientras_genera(h.modelo.llamadas[0])
+
+
+async def test_el_saludo_sin_historial_anota_su_marca_sin_retener_la_conexion():
+    """La marca de «ya saludó» sin historial se escribe con el stream ya terminado (2026-09-26).
+
+    `saludo_generado_at` va en `sessions.meta` con `fusionar_meta`, que relee la
+    fila con `SELECT … FOR UPDATE`. Si esa escritura quedara entre el `commit()`
+    y el modelo, retendría la conexión Y el bloqueo de la fila toda la
+    generación: hasta tres minutos en un arranque en frío. Por eso se mira las
+    dos cosas: que la marca se escribe —si no, la prueba no mediría nada— y que
+    la transacción sigue cerrada mientras el modelo genera.
+    """
+    h = montar(save_history=False, checkin=CHECKIN)
+
+    resultado = await session_router.generate_greeting(
+        session_id=h.sesion.id,
+        voice_mode=False,
+        current_user=h.usuario,
+        service=h.servicio,
+    )
+
+    assert resultado["greeting"] is not None, "no se generó el saludo"
+    assert (h.sesion.meta or {}).get("saludo_generado_at"), "no se escribió la marca: la prueba no midió la escritura"
+    assert len(h.modelo.llamadas) == 1
+    sin_transaccion_mientras_genera(h.modelo.llamadas[0])
+    assert h.base.transaccion_abierta is False, "la marca dejó la transacción abierta al terminar"
 
 
 async def test_el_titulado_no_retiene_conexion():

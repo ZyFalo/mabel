@@ -105,6 +105,16 @@ class RepoDeSesiones:
             setattr(session, clave, valor)
         return session
 
+    async def fusionar_meta(self, session_id, aplicar):
+        """Como `SessionRepository.fusionar_meta`: `aplicar` recibe una copia del `meta` vigente y la fila.
+
+        Aquí no hay otra petición que escriba en medio: eso lo prueba
+        `test_escrituras_de_la_sesion.py`, con el repositorio real.
+        """
+        session = self.sessions[session_id]
+        session.meta = aplicar(dict(session.meta or {}), session)
+        return session
+
 
 class MensajeGuardado:
     """Lo que `MessageRepository.create` devolvería, con lo que se le pidió."""

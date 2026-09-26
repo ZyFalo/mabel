@@ -302,8 +302,18 @@ CANONICAL_HOST=soymabel.com
 REDIRECT_HOSTS=mabel-umb-production.up.railway.app
 ```
 
-Lo implementa el middleware `redirect_to_canonical_host` en
-`backend/app/main.py`. Detalles que conviene conocer antes de tocarlo:
+Lo implementa `CanonicalHostMiddleware` (con la función
+`redirect_to_canonical_host`) en `backend/app/main.py`. Detalles que conviene
+conocer antes de tocarlo:
+
+- **Es un middleware ASGI puro, no un `@app.middleware("http")`** (desde el
+  2026-09-26). En Starlette, `@app.middleware("http")` es un
+  `BaseHTTPMiddleware`, que envuelve el `receive` de la petición: bajo él,
+  `request.is_disconnected()` devolvía siempre `False`, y el saludo sin
+  historial marcaba como dado el que el proxy había cortado. Cualquier
+  middleware nuevo, también ASGI puro: `tests/test_saludo_con_la_pila_real.py`
+  falla si alguno vuelve a ocultar la desconexión, y
+  `tests/test_redireccion_canonica.py` fija las redirecciones de abajo.
 
 - **`REDIRECT_HOSTS` es una lista explícita**, no un «todo lo que no sea el
   canónico». Railway sondea el contenedor por su host interno; una regla

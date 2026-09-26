@@ -801,6 +801,9 @@ body {
   aspect-ratio: 912 / 1173;
   width: auto;
   max-width: 100%;
+  /* Y si aun así falta alto, se encoge con su envoltorio (`flex: 0 1 auto`
+     en `Voice.tsx`) en vez de desbordar por arriba y por abajo. */
+  max-height: 100%;
   position: relative;
   display: flex;
   align-items: center;
@@ -857,6 +860,21 @@ body.modo-voz main {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.voice-area-avatar {
+  gap: 18px;
+  padding: 12px 24px;
+}
+
+/* En un móvil bajo, cada píxel de aire entre la figura, su nombre y su
+   píldora es un píxel menos de Mabel, que se encoge para caber
+   (validación de `flujo-del-estudiante`, I1). */
+@media (max-width: 899.98px) and (max-height: 700px) {
+  .voice-area-avatar {
+    gap: 8px;
+    padding: 4px 24px;
+  }
 }
 
 @media (min-width: 900px) {
@@ -1207,13 +1225,44 @@ body.modo-voz main {
   display: none;
 }
 
-/* El del modo voz reserva franja: apilado necesita altura propia, y en
-   dos columnas el media query la suelta para ocupar la columna entera. */
-.voice-scroll-wrap {
+/* La franja de la conversación del modo voz. Apilada necesita altura
+   propia, y en dos columnas el media query de `.voice-layout` la suelta
+   para ocupar la columna entera. Dentro van el desplazamiento de los
+   turnos (`.voice-scroll-wrap`, que se queda con lo que sobre) y, sin
+   historial, el aviso al pie (`.voice-aviso`).
+
+   El tope es `min(240px, 32vh)` y no 240 a secas: en un móvil de menos de
+   750 px de alto, 240 px de conversación dejaban a Mabel sin sitio y su
+   cara pasaba bajo la cabecera, con el historial encendido o apagado
+   (validación de `flujo-del-estudiante`, I1). La conversación se desplaza
+   sola al ritmo de la voz, así que lo que pierde se sigue leyendo. */
+.voice-area-transcript {
   flex-shrink: 0;
   min-height: 140px;
-  max-height: 240px;
+  max-height: min(240px, 32vh);
+  display: flex;
+  flex-direction: column;
+  position: relative;
   z-index: 2;
+}
+
+.voice-scroll-wrap {
+  flex: 1;
+  min-height: 0;
+}
+
+/* El aviso sin historial, al pie de la conversación y alineado con sus
+   turnos (mismo ancho máximo y el mismo margen que la lista). */
+.voice-aviso {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2) 24px 6px;
+}
+
+.voice-aviso > * {
+  width: 100%;
+  max-width: 560px;
 }
 
 .scroll-indicator {

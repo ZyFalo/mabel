@@ -319,7 +319,7 @@ export default function SessionSearchModal({ open, onClose, sessions }: SessionS
                   <span
                     style={{
                       fontSize: 12,
-                      color: active ? 'var(--mabel-700)' : 'var(--ink-400)',
+                      color: active ? 'var(--mabel-700)' : 'var(--ink-500)',
                       fontWeight: 500,
                       flexShrink: 0,
                     }}
@@ -349,7 +349,7 @@ export default function SessionSearchModal({ open, onClose, sessions }: SessionS
             padding: '8px 14px',
             borderTop: '1px solid var(--ink-100)',
             fontSize: 11,
-            color: 'var(--ink-400)',
+            color: 'var(--ink-500)',
             background: 'var(--ink-50)',
           }}
         >

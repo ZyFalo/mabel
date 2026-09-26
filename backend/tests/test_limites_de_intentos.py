@@ -372,7 +372,9 @@ class ServicioDeChat:
     async def send_message(self, *args, **kwargs):
         yield {"done": True}
 
-    async def generate_greeting(self, session_id, user_id, voice_mode=False, antes_del_modelo=None):
+    async def generate_greeting(
+        self, session_id, user_id, voice_mode=False, antes_del_modelo=None, cliente_se_fue=None
+    ):
         if self.error:
             raise ValueError(self.error)
         if not self.saludo_nuevo:

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import ConsentGuard from './guards/ConsentGuard'
 import OnboardingGuard from './guards/OnboardingGuard'
@@ -6,15 +6,6 @@ import ProtectedRoute from './guards/ProtectedRoute'
 import PublicRoute from './guards/PublicRoute'
 import RoleGuard from './guards/RoleGuard'
 import ErrorBoundary from './components/ui/ErrorBoundary'
-import AdminLayout from './components/admin/AdminLayout'
-import AdminDashboard from './pages/admin/Dashboard'
-import AdminMetrics from './pages/admin/Metrics'
-import AdminUsers from './pages/admin/Users'
-import AdminReports from './pages/admin/Reports'
-import AdminSafetyEvents from './pages/admin/SafetyEvents'
-import AdminConfig from './pages/admin/Config'
-import AdminStudyImports from './pages/admin/StudyImports'
-import AdminAuditLogs from './pages/admin/AuditLogs'
 import StudentLayout from './components/layout/StudentLayout'
 import OfflineBanner from './components/layout/OfflineBanner'
 import SessionExpiredModal from './components/ui/SessionExpiredModal'
@@ -37,6 +28,78 @@ import SessionDetail from './pages/SessionDetail'
 import SessionEnd from './pages/SessionEnd'
 import Voice from './pages/Voice'
 import { useAuthStore } from './stores/authStore'
+import { conRecargaSiFaltaElTrozo } from './utils/cargaDiferida'
+
+/**
+ * El panel de administración se carga aparte (E-3a, 2026-09-26).
+ *
+ * Hasta esa fecha se importaba de forma estática y viajaba, con `recharts`,
+ * en el único trozo del build: cada estudiante descargaba 1,3 MB de panel al
+ * entrar, desde su móvil. Ahora llega solo a quien lo abre, y sus trozos
+ * quedan fuera del precache del service worker (`vite.config.js`).
+ *
+ * Las rutas del estudiante NO se difieren, a propósito: pesan entre 7 y
+ * 16 KB, las recorre todo el mundo, y diferirlas solo añadiría parpadeos.
+ * `scripts/comprobar-carga-inicial.mjs` vigila, tras cada build, que el panel
+ * siga fuera de la carga inicial.
+ *
+ * Cada trozo va envuelto en `conRecargaSiFaltaElTrozo`: tras un despliegue,
+ * una pestaña abierta desde antes pide trozos que ya no existen, y sin la
+ * envoltura el panel no abría hasta recargar a mano (`utils/cargaDiferida.ts`).
+ * Cada uno con su nombre, distinto: la guarda contra los bucles es de cada
+ * trozo, y si la compartieran, el marco la borraría al cargar antes que su
+ * página.
+ */
+const AdminLayout = lazy(
+  conRecargaSiFaltaElTrozo('AdminLayout', () => import('./components/admin/AdminLayout')),
+)
+const AdminDashboard = lazy(
+  conRecargaSiFaltaElTrozo('Dashboard', () => import('./pages/admin/Dashboard')),
+)
+const AdminMetrics = lazy(
+  conRecargaSiFaltaElTrozo('Metrics', () => import('./pages/admin/Metrics')),
+)
+const AdminUsers = lazy(conRecargaSiFaltaElTrozo('Users', () => import('./pages/admin/Users')))
+const AdminReports = lazy(
+  conRecargaSiFaltaElTrozo('Reports', () => import('./pages/admin/Reports')),
+)
+const AdminSafetyEvents = lazy(
+  conRecargaSiFaltaElTrozo('SafetyEvents', () => import('./pages/admin/SafetyEvents')),
+)
+const AdminConfig = lazy(conRecargaSiFaltaElTrozo('Config', () => import('./pages/admin/Config')))
+const AdminStudyImports = lazy(
+  conRecargaSiFaltaElTrozo('StudyImports', () => import('./pages/admin/StudyImports')),
+)
+const AdminAuditLogs = lazy(
+  conRecargaSiFaltaElTrozo('AuditLogs', () => import('./pages/admin/AuditLogs')),
+)
+
+/**
+ * Mientras llega un trozo del panel. Uno alrededor del marco y otro por
+ * página: así, al cambiar de página, el marco se queda y solo espera el
+ * contenido. En red local tarda milisegundos.
+ */
+function Panel({ children }: { children: ReactNode }) {
+  return (
+    <Suspense
+      fallback={
+        <div
+          role="status"
+          style={{
+            padding: 32,
+            fontSize: 'var(--text-sm)',
+            color: 'var(--ink-500)',
+            fontFamily: 'var(--font-sans)',
+          }}
+        >
+          Cargando el panel…
+        </div>
+      }
+    >
+      {children}
+    </Suspense>
+  )
+}
 
 /**
  * Barrera de errores atada a la ruta.
@@ -171,7 +234,8 @@ export default function App() {
             cabecera quién pasa, y leer el router basta para saberlo.
 
             Los dos bloques tienen a propósito la MISMA profundidad y los
-            mismos componentes (ProtectedRoute → RoleGuard → AdminLayout).
+            mismos componentes (ProtectedRoute → RoleGuard → Panel →
+            AdminLayout).
             React reconcilia el árbol por posición y tipo — react-router
             no pone `key` en las rutas renderizadas —, así que al saltar
             de un bloque al otro solo cambia la página de dentro:
@@ -183,8 +247,21 @@ export default function App() {
           {/* Compartido: admin + revisor clínico */}
           <Route element={<ProtectedRoute />}>
             <Route element={<RoleGuard roles={['admin', 'clinical_reviewer']} />}>
-              <Route element={<AdminLayout />}>
-                <Route path="/admin/safety-events" element={<AdminSafetyEvents />} />
+              <Route
+                element={
+                  <Panel>
+                    <AdminLayout />
+                  </Panel>
+                }
+              >
+                <Route
+                  path="/admin/safety-events"
+                  element={
+                    <Panel>
+                      <AdminSafetyEvents />
+                    </Panel>
+                  }
+                />
               </Route>
             </Route>
           </Route>
@@ -192,19 +269,74 @@ export default function App() {
           {/* Solo administrador */}
           <Route element={<ProtectedRoute />}>
             <Route element={<RoleGuard roles={['admin']} />}>
-              <Route element={<AdminLayout />}>
-                <Route path="/admin" element={<AdminDashboard />} />
-                <Route path="/admin/users" element={<AdminUsers />} />
-                <Route path="/admin/reports" element={<AdminReports />} />
-                <Route path="/admin/metrics" element={<AdminMetrics />} />
+              <Route
+                element={
+                  <Panel>
+                    <AdminLayout />
+                  </Panel>
+                }
+              >
+                <Route
+                  path="/admin"
+                  element={
+                    <Panel>
+                      <AdminDashboard />
+                    </Panel>
+                  }
+                />
+                <Route
+                  path="/admin/users"
+                  element={
+                    <Panel>
+                      <AdminUsers />
+                    </Panel>
+                  }
+                />
+                <Route
+                  path="/admin/reports"
+                  element={
+                    <Panel>
+                      <AdminReports />
+                    </Panel>
+                  }
+                />
+                <Route
+                  path="/admin/metrics"
+                  element={
+                    <Panel>
+                      <AdminMetrics />
+                    </Panel>
+                  }
+                />
                 {/* Carga de los instrumentos del estudio (SUS, bienestar
                   antes/después y la rúbrica de empatía). Va en el bloque
                   de solo administrador a propósito: escribe en las tablas
                   de investigación y puede SUSTITUIR respuestas ya
                   guardadas, así que no es trabajo del revisor clínico. */}
-                <Route path="/admin/study-imports" element={<AdminStudyImports />} />
-                <Route path="/admin/config" element={<AdminConfig />} />
-                <Route path="/admin/logs" element={<AdminAuditLogs />} />
+                <Route
+                  path="/admin/study-imports"
+                  element={
+                    <Panel>
+                      <AdminStudyImports />
+                    </Panel>
+                  }
+                />
+                <Route
+                  path="/admin/config"
+                  element={
+                    <Panel>
+                      <AdminConfig />
+                    </Panel>
+                  }
+                />
+                <Route
+                  path="/admin/logs"
+                  element={
+                    <Panel>
+                      <AdminAuditLogs />
+                    </Panel>
+                  }
+                />
               </Route>
             </Route>
           </Route>

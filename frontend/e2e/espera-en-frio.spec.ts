@@ -451,6 +451,14 @@ test('un saludo que el proxy corta termina la espera en Voz con aviso', async ({
   const hablar = page.getByRole('button', { name: /^hablar$/i })
 
   await expect(hablar).toBeDisabled({ timeout: 15000 })
+  // Antes de adelantar el reloj, el saludo tiene que estar en vuelo, con la
+  // espera contando. «Hablar» está deshabilitado desde el montaje, así que
+  // no basta: bajo carga el reloj saltaba antes de que la espera empezara, y
+  // la píldora seguía en «está despertando» (validación de
+  // `flujo-del-estudiante`; lo mismo que hace «el saludo en Voz se muestra
+  // como espera»).
+  await expect(pildora).toHaveText('Mabel está despertando…', { timeout: 15000 })
+  await expect(page.locator('section.voice-area-avatar [data-thinking-stage]')).toHaveCount(1)
   await pasan(page, CORTE_DEL_PROXY)
   await expect(pildora).toHaveText('Mabel sigue despertando…')
   await sinCifrasEnRegionesVivas(page)

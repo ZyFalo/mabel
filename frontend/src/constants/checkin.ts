@@ -37,9 +37,9 @@ export interface FocusOption {
 export const FOCUS_OPTIONS: FocusOption[] = [
   { value: 'Academico', label: 'Académico', icon: BookOpen, color: 'var(--info-600)' },
   { value: 'Social', label: 'Social', icon: Users, color: 'var(--mabel-600)' },
-  { value: 'Familiar', label: 'Familiar', icon: Heart, color: 'var(--warn-600)' },
+  { value: 'Familiar', label: 'Familiar', icon: Heart, color: 'var(--warn-700)' },
   { value: 'Pareja', label: 'Pareja', icon: HeartHandshake, color: 'var(--mabel-700)' },
-  { value: 'Salud', label: 'Salud', icon: HeartPulse, color: 'var(--success-600)' },
+  { value: 'Salud', label: 'Salud', icon: HeartPulse, color: 'var(--success-700)' },
   { value: 'Economico', label: 'Económico', icon: Wallet, color: 'var(--ink-700)' },
   { value: 'Futuro', label: 'Futuro', icon: Compass, color: 'var(--info-700)' },
   { value: 'Otro', label: 'Otro', icon: CircleEllipsis, color: 'var(--ink-500)' },
@@ -81,7 +81,7 @@ export const MOOD_LEVELS: MoodLevel[] = [
   { value: 0, icon: Frown, label: 'Muy mal', color: 'var(--danger-700)' },
   { value: 2, icon: Annoyed, label: 'Mal', color: 'rgb(194,65,12)' },
   { value: 5, icon: Meh, label: 'Neutral', color: 'var(--warn-700)' },
-  { value: 8, icon: Smile, label: 'Bien', color: 'var(--success-600)' },
+  { value: 8, icon: Smile, label: 'Bien', color: 'var(--success-700)' },
   { value: 10, icon: Laugh, label: 'Excelente', color: 'var(--success-700)' },
 ]
 

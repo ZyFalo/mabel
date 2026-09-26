@@ -196,7 +196,7 @@ export default function ConsentRejected() {
           style={{
             marginTop: 18,
             fontSize: 11.5,
-            color: 'var(--ink-400)',
+            color: 'var(--ink-500)',
             textAlign: 'center',
             lineHeight: 1.5,
           }}

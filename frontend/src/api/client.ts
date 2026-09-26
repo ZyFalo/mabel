@@ -64,69 +64,95 @@ function isAuthPathWithoutToken(url: string | undefined): boolean {
 // que el navigate ya programado complete.
 let consentRedirecting = false
 
+/**
+ * Lo que la aplicación hace ante un error de sesión, venga de donde venga (A-6).
+ *
+ * La comparten el interceptor de abajo y la ruta `fetch` del chat
+ * (`chatStore.sendMessage`), que no pasa por axios porque consume el stream.
+ * Hasta el 2026-09-26 la lógica vivía solo en el interceptor: si el token
+ * caducaba justo al enviar, el estudiante perdía lo que había escrito y no
+ * veía el aviso de sesión caducada, y un 403 de consentimiento no lo mandaba a
+ * re-aceptar.
+ *
+ * - **401**: `borrador`, si lo hay, queda en `mabel_draft` (el chat lo
+ *   devuelve al cuadro al volver); se limpian el token y el usuario y se abre
+ *   el aviso de sesión caducada.
+ * - **403 con `consent_status`**: se manda a re-aceptar, una sola vez aunque
+ *   lleguen varios a la vez, y sin limpiar el token.
+ * - Cualquier otro error no lo toca: sigue su camino.
+ */
+export function atenderErrorDeSesion(
+  estado: number | undefined,
+  detalle: unknown,
+  borrador?: string | null,
+): void {
+  if (estado === 401) {
+    if (borrador) {
+      localStorage.setItem('mabel_draft', borrador)
+    }
+    localStorage.removeItem('mabel_token')
+    localStorage.removeItem('mabel_user')
+    if (onSessionExpired) {
+      onSessionExpired()
+    } else {
+      window.location.href = '/login'
+    }
+  } else if (estado === 403) {
+    // Consent desactualizado: el backend (middleware/auth.py
+    // `require_consent`) responde 403 con detail = {message,
+    // consent_status} cuando el usuario tiene una version aceptada
+    // distinta de la activa, o no tiene consent. Redirigir a
+    // /consent-required para que re-acepte. NO limpiamos el token
+    // (la sesion sigue valida, solo falta re-aceptar).
+    // Otros 403 (role insuficiente "Acceso denegado", cuenta
+    // deshabilitada — detail string en vez de objeto) se propagan
+    // tal cual; el chequeo `typeof === 'object'` los descarta.
+    const consentStatus =
+      typeof detalle === 'object' && detalle !== null
+        ? (detalle as { consent_status?: unknown }).consent_status
+        : undefined
+    if (consentStatus && !consentRedirecting && window.location.pathname !== '/consent-required') {
+      consentRedirecting = true
+      // setTimeout(_, 0): deja que el handler actual termine de
+      // resolver/rechazar el Promise (lo que permite cleanup de
+      // SSE readers en chat_service y guarda drafts) antes de
+      // hard-navigate.
+      setTimeout(() => {
+        window.location.href = '/consent-required'
+      }, 0)
+      // CR-A4 (review 2026-05-26): timer de seguridad para resetear
+      // el flag si la navegación nunca se completa (offline, page
+      // freeze, navigation cancelada por el usuario). Sin esto, un
+      // navigate fallido dejaría el flag en true para toda la vida
+      // de la página y futuros 403 quedarían silenciados — el
+      // usuario seguiría operando con consent stale sin ser
+      // redirigido. 5s es suficiente para cualquier navigate real
+      // y no enmascara cascadas legítimas (ya tenemos guard de
+      // pathname para los casos donde sí se completó).
+      setTimeout(() => {
+        consentRedirecting = false
+      }, 5000)
+    }
+  }
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
-      // No marcar sesion como expirada en endpoints pre-auth. Ahi un
-      // 401 = credenciales malas, no token vencido.
-      if (isAuthPathWithoutToken(error.config?.url)) {
-        return Promise.reject(error)
-      }
-      // Preserve chat draft before clearing auth
-      const chatInput = document.querySelector<HTMLTextAreaElement>('textarea[placeholder*="mensaje"]')
-      if (chatInput?.value) {
-        localStorage.setItem('mabel_draft', chatInput.value)
-      }
-      localStorage.removeItem('mabel_token')
-      localStorage.removeItem('mabel_user')
-      if (onSessionExpired) {
-        onSessionExpired()
-      } else {
-        window.location.href = '/login'
-      }
-    } else if (error.response?.status === 403) {
-      // Consent desactualizado: el backend (middleware/auth.py
-      // `require_consent`) responde 403 con detail = {message,
-      // consent_status} cuando el usuario tiene una version aceptada
-      // distinta de la activa, o no tiene consent. Redirigir a
-      // /consent-required para que re-acepte. NO limpiamos el token
-      // (la sesion sigue valida, solo falta re-aceptar).
-      // Otros 403 (role insuficiente "Acceso denegado", cuenta
-      // deshabilitada — detail string en vez de objeto) se propagan
-      // tal cual; el chequeo `typeof === 'object'` los descarta.
-      const detail = error.response?.data?.detail
-      const consentStatus =
-        typeof detail === 'object' && detail !== null ? detail.consent_status : undefined
-      if (
-        consentStatus &&
-        !consentRedirecting &&
-        window.location.pathname !== '/consent-required'
-      ) {
-        consentRedirecting = true
-        // setTimeout(_, 0): deja que el handler actual termine de
-        // resolver/rechazar el Promise (lo que permite cleanup de
-        // SSE readers en chat_service y guarda drafts) antes de
-        // hard-navigate.
-        setTimeout(() => {
-          window.location.href = '/consent-required'
-        }, 0)
-        // CR-A4 (review 2026-05-26): timer de seguridad para resetear
-        // el flag si la navegación nunca se completa (offline, page
-        // freeze, navigation cancelada por el usuario). Sin esto, un
-        // navigate fallido dejaría el flag en true para toda la vida
-        // de la página y futuros 403 quedarían silenciados — el
-        // usuario seguiría operando con consent stale sin ser
-        // redirigido. 5s es suficiente para cualquier navigate real
-        // y no enmascara cascadas legítimas (ya tenemos guard de
-        // pathname para los casos donde sí se completó).
-        setTimeout(() => {
-          consentRedirecting = false
-        }, 5000)
-      }
+    const estado = error.response?.status
+    // No marcar sesion como expirada en endpoints pre-auth. Ahi un
+    // 401 = credenciales malas, no token vencido.
+    if (estado === 401 && isAuthPathWithoutToken(error.config?.url)) {
+      return Promise.reject(error)
     }
+    // El borrador, si lo hay, está en el cuadro del chat.
+    const chatInput =
+      estado === 401
+        ? document.querySelector<HTMLTextAreaElement>('textarea[placeholder*="mensaje"]')
+        : null
+    atenderErrorDeSesion(estado, error.response?.data?.detail, chatInput?.value)
     return Promise.reject(error)
-  }
+  },
 )
 
 export default apiClient

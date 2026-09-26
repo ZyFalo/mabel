@@ -1,11 +1,23 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { useChatStore, MensajeNoEnviado } from '../chatStore'
-import apiClient from '../../api/client'
+import {
+  useChatStore,
+  MensajeNoEnviado,
+  MAX_CARACTERES_POR_TURNO,
+  MAX_TURNOS_DE_CONTEXTO,
+} from '../chatStore'
+import apiClient, { atenderErrorDeSesion, setOnSessionExpired } from '../../api/client'
 import { useToastStore } from '../toastStore'
 
-vi.mock('../../api/client', () => ({
-  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
-}))
+// El cliente HTTP se sustituye, pero las demás exportaciones del módulo son
+// las reales: `atenderErrorDeSesion` y `setOnSessionExpired` son justo lo que
+// la ruta `fetch` del chat comparte con el interceptor (A-6).
+vi.mock('../../api/client', async () => {
+  const real = await vi.importActual<typeof import('../../api/client')>('../../api/client')
+  return {
+    ...real,
+    default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+  }
+})
 
 /**
  * Con el historial desactivado, la conversación en curso solo existe en
@@ -23,6 +35,12 @@ vi.mock('../../api/client', () => ({
  *
  * Los dos los reportó el PO el 2026-09-15 y los dos son este mismo fallo.
  */
+// Los saludos que esperan a su conversación viven en el mismo almacén que el
+// resto: que no pasen de una prueba a otra.
+beforeEach(() => {
+  useChatStore.setState({ saludosPendientes: {} })
+})
+
 const mensaje = (id: string) => ({
   id,
   role: 'assistant' as const,
@@ -617,5 +635,463 @@ describe('un mensaje que el servidor rechaza antes de responder (R-4)', () => {
     await expect(useChatStore.getState().sendMessage('s1', 'hola')).rejects.toThrow(
       'No pudimos enviar tu mensaje. Inténtalo de nuevo.',
     )
+  })
+})
+
+/**
+ * El token caduca justo al enviar (A-6).
+ *
+ * El envío del chat va por `fetch` y no por axios —consume el stream—, así que
+ * el interceptor de `api/client.ts` no lo veía: con un 401 el estudiante
+ * perdía lo que había escrito y no se enteraba de que la sesión había caducado,
+ * y con un 403 de consentimiento no se le mandaba a re-aceptar. Ahora las dos
+ * rutas comparten `atenderErrorDeSesion`.
+ */
+describe('un error de sesión al enviar se atiende como en el resto de la aplicación', () => {
+  const aviso = vi.fn()
+
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('mabel_token', 'token-caducado')
+    localStorage.setItem('mabel_user', '{"id":"u1"}')
+    aviso.mockReset()
+    setOnSessionExpired(aviso)
+    useChatStore.setState({
+      messages: [],
+      currentSession: { id: 's1' } as never,
+      messagesSessionId: 's1',
+      isStreaming: false,
+      streamingText: '',
+      riskDetected: false,
+      sessions: [],
+    })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  function responde(status: number, detail: unknown) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status,
+        body: null,
+        json: () => Promise.resolve({ detail }),
+      } as unknown as Response),
+    )
+  }
+
+  async function caducaAlEnviar(opts?: { voiceMode?: boolean }) {
+    responde(401, 'Token expirado')
+    const envio = useChatStore.getState().sendMessage('s1', 'lo que estaba escribiendo', opts)
+    await expect(envio).rejects.toBeInstanceOf(MensajeNoEnviado)
+
+    expect(
+      localStorage.getItem('mabel_draft'),
+      'con 401 el texto que se intentaba enviar no quedó como borrador',
+    ).toBe('lo que estaba escribiendo')
+    expect(localStorage.getItem('mabel_token'), 'el token caducado sigue guardado').toBeNull()
+    expect(localStorage.getItem('mabel_user')).toBeNull()
+    expect(aviso, 'no se abrió el aviso de sesión caducada').toHaveBeenCalledTimes(1)
+    expect(useChatStore.getState().messages, 'el mensaje aparece como enviado').toEqual([])
+  }
+
+  it('con 401 guarda el borrador y avisa de la sesión caducada', async () => {
+    await caducaAlEnviar()
+  })
+
+  it('con 401 en modo voz también', async () => {
+    await caducaAlEnviar({ voiceMode: true })
+  })
+
+  it('con 403 de consentimiento manda a re-aceptar', async () => {
+    vi.useFakeTimers()
+    const destino = { pathname: '/session/s1/chat', href: '/session/s1/chat' }
+    vi.stubGlobal('location', destino)
+    responde(403, { message: 'Consentimiento requerido', consent_status: 'outdated' })
+
+    const envio = useChatStore.getState().sendMessage('s1', 'hola')
+    await expect(envio).rejects.toBeInstanceOf(MensajeNoEnviado)
+    vi.advanceTimersByTime(0)
+
+    expect(destino.href, 'no se mandó a re-aceptar el consentimiento').toBe('/consent-required')
+    expect(
+      localStorage.getItem('mabel_token'),
+      'un 403 de consentimiento no caduca la sesión',
+    ).toBe('token-caducado')
+    expect(aviso).not.toHaveBeenCalled()
+    // La redirección se rearma a los 5 s: se deja rearmada para la siguiente.
+    vi.advanceTimersByTime(5000)
+  })
+
+  // El diseño lo daba por comprobado aquí y no lo estaba (validación, D7): el
+  // envío y otra petición de la aplicación caducan a la vez. La otra pasa por
+  // el interceptor de axios, que llama a la misma función sin texto que
+  // guardar; da igual cuál llegue antes.
+  it.each([
+    ['la otra petición llega antes', 'antes'],
+    ['la otra petición llega después', 'despues'],
+  ] as const)('dos 401 a la vez no se pisan: %s', async (_d, orden) => {
+    const destino = { pathname: '/session/s1/chat', href: '/session/s1/chat' }
+    vi.stubGlobal('location', destino)
+    responde(401, 'Token expirado')
+
+    if (orden === 'antes') atenderErrorDeSesion(401, 'Token expirado')
+    const envio = useChatStore.getState().sendMessage('s1', 'lo que estaba escribiendo')
+    await expect(envio).rejects.toBeInstanceOf(MensajeNoEnviado)
+    if (orden === 'despues') atenderErrorDeSesion(401, 'Token expirado')
+
+    expect(
+      localStorage.getItem('mabel_draft'),
+      'el otro 401 se llevó el borrador del mensaje que se estaba enviando',
+    ).toBe('lo que estaba escribiendo')
+    expect(localStorage.getItem('mabel_token')).toBeNull()
+    // El mismo aviso, abierto dos veces: `App.tsx` pone un estado a `true`,
+    // así que sigue siendo un solo modal, y nadie salta a /login por detrás.
+    expect(aviso).toHaveBeenCalledTimes(2)
+    expect(destino.href, 'un 401 se saltó el aviso y mandó a /login').toBe('/session/s1/chat')
+  })
+
+  it('un 403 que no es de consentimiento no redirige ni caduca nada', async () => {
+    const destino = { pathname: '/session/s1/chat', href: '/session/s1/chat' }
+    vi.stubGlobal('location', destino)
+    responde(403, 'Acceso denegado')
+
+    await expect(useChatStore.getState().sendMessage('s1', 'hola')).rejects.toThrow(
+      'Acceso denegado',
+    )
+
+    expect(destino.href).toBe('/session/s1/chat')
+    expect(localStorage.getItem('mabel_token')).toBe('token-caducado')
+    expect(localStorage.getItem('mabel_draft')).toBeNull()
+  })
+})
+
+/**
+ * Sin historial, la conversación abierta tiene memoria (2.bis del diseño).
+ *
+ * El servidor no guarda nada, así que lo hablado solo existe en el hilo en
+ * memoria. Cada turno llega firmado por el servidor —el del estudiante y la
+ * respuesta en el cierre del stream, el saludo en su respuesta— y el cliente
+ * los devuelve como `contexto` con el siguiente mensaje. Las firmas viven
+ * solo en memoria: nunca en `localStorage` ni en `sessionStorage`.
+ */
+describe('sin historial, los turnos firmados viajan como contexto', () => {
+  function streamControlado() {
+    let mando!: ReadableStreamDefaultController<Uint8Array>
+    const stream = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        mando = controller
+      },
+    })
+    const codificar = (texto: string) => new TextEncoder().encode(texto)
+    return {
+      stream,
+      emitir: (linea: string) => mando.enqueue(codificar(`data: ${linea}\n\n`)),
+      emitirCrudo: (texto: string) => mando.enqueue(codificar(texto)),
+      cerrar: () => mando.close(),
+    }
+  }
+
+  /** Cada `fetch` responde con su propio stream; guarda los cuerpos enviados. */
+  function servidor() {
+    const cuerpos: Record<string, unknown>[] = []
+    const streams: ReturnType<typeof streamControlado>[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((_url: string, init: RequestInit) => {
+        cuerpos.push(JSON.parse(String(init.body)))
+        const s = streamControlado()
+        streams.push(s)
+        return Promise.resolve({ ok: true, body: s.stream } as unknown as Response)
+      }),
+    )
+    return { cuerpos, streams }
+  }
+
+  const firmado = (id: string, role: string, content: string, firma: string) => ({
+    id,
+    role,
+    content,
+    firma,
+    created_at: new Date().toISOString(),
+  })
+
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    useChatStore.setState({
+      messages: [],
+      currentSession: { id: 's1' } as never,
+      messagesSessionId: 's1',
+      isStreaming: false,
+      streamingText: '',
+      riskDetected: false,
+      sessions: [],
+    })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('guarda en memoria las firmas del cierre', async () => {
+    const { streams } = servidor()
+
+    const envio = useChatStore.getState().sendMessage('s1', 'Dormí poco')
+    await Promise.resolve()
+    streams[0].emitir(JSON.stringify({ token: 'Te escucho.' }))
+    streams[0].emitir(
+      JSON.stringify({
+        done: true,
+        message_id: null,
+        firma_usuario: 'v1.u',
+        firma_respuesta: 'v1.a',
+      }),
+    )
+    streams[0].cerrar()
+    await envio
+
+    const hilo = useChatStore.getState().messages
+    expect(
+      hilo.map((m) => [m.role, m.content, m.firma]),
+      'las firmas del cierre no quedaron en el hilo en memoria',
+    ).toEqual([
+      ['user', 'Dormí poco', 'v1.u'],
+      ['assistant', 'Te escucho.', 'v1.a'],
+    ])
+  })
+
+  it.each([
+    ['en el chat', undefined],
+    ['en el modo voz', { voiceMode: true }],
+  ])('envía los turnos firmados como contexto con el siguiente mensaje, %s', async (_d, opts) => {
+    const { cuerpos, streams } = servidor()
+    useChatStore.setState({
+      messages: [
+        firmado('saludo-s1', 'assistant', 'Hola, ¿cómo llegas?', 'v1.s'),
+        firmado('temp-1', 'user', 'Dormí poco', 'v1.u'),
+        // Sin firma: de un turno que falló. No se manda.
+        { id: 'temp-2', role: 'user', content: 'sin respuesta', created_at: '' },
+        firmado('done-3', 'assistant', 'Te escucho.', 'v1.a'),
+      ],
+    })
+
+    const envio = useChatStore.getState().sendMessage('s1', 'Y tengo parcial', opts)
+    await Promise.resolve()
+    streams[0].cerrar()
+    await envio.catch(() => undefined)
+
+    expect(cuerpos[0].contexto, 'el mensaje salió sin los turnos anteriores').toEqual([
+      { role: 'assistant', content: 'Hola, ¿cómo llegas?', firma: 'v1.s' },
+      { role: 'user', content: 'Dormí poco', firma: 'v1.u' },
+      { role: 'assistant', content: 'Te escucho.', firma: 'v1.a' },
+    ])
+    expect(cuerpos[0].content).toBe('Y tengo parcial')
+    expect(cuerpos[0].voice_mode).toBe(opts?.voiceMode ?? false)
+  })
+
+  it('un mensaje sin respuesta guarda la firma del error y vuelve como contexto', async () => {
+    // Con historial ese mensaje ya estaba guardado y el modelo lo recibe en el
+    // turno siguiente; sin historial, vuelve con la firma que trae el error
+    // (validación, C5). El hilo ya tiene turnos firmados, cada uno con la
+    // suya: la del error es solo del mensaje que falló, y ponérsela a otro
+    // turno —otro mensaje del estudiante— haría que el servidor lo
+    // descartara, y Mabel olvidaría lo dicho antes (segunda validación, P3).
+    const { cuerpos, streams } = servidor()
+    const previos = [
+      firmado('saludo-s1', 'assistant', 'Hola, ¿cómo llegas?', 'v1.s'),
+      firmado('temp-1', 'user', 'Dormí poco', 'v1.u'),
+      firmado('done-2', 'assistant', 'Te escucho.', 'v1.a'),
+    ]
+    useChatStore.setState({ messages: previos })
+
+    const primero = useChatStore.getState().sendMessage('s1', '¿Me escuchas?')
+    await Promise.resolve()
+    streams[0].emitir(
+      JSON.stringify({ error: 'La respuesta tardó demasiado.', firma_usuario: 'v1.e' }),
+    )
+    streams[0].cerrar()
+    await primero.catch(() => undefined)
+
+    expect(
+      useChatStore.getState().messages.map((m) => [m.content, m.firma]),
+      'el error tocó la firma de un turno que no era el suyo',
+    ).toEqual([
+      ['Hola, ¿cómo llegas?', 'v1.s'],
+      ['Dormí poco', 'v1.u'],
+      ['Te escucho.', 'v1.a'],
+      ['¿Me escuchas?', 'v1.e'],
+    ])
+
+    const segundo = useChatStore.getState().sendMessage('s1', '¿Sigues ahí?')
+    await Promise.resolve()
+    streams[1].cerrar()
+    await segundo.catch(() => undefined)
+
+    expect(cuerpos[1].contexto, 'el mensaje sin respuesta no volvió como contexto').toEqual([
+      { role: 'assistant', content: 'Hola, ¿cómo llegas?', firma: 'v1.s' },
+      { role: 'user', content: 'Dormí poco', firma: 'v1.u' },
+      { role: 'assistant', content: 'Te escucho.', firma: 'v1.a' },
+      { role: 'user', content: '¿Me escuchas?', firma: 'v1.e' },
+    ])
+  })
+
+  it('el saludo que llega con otra conversación abierta espera en memoria a la suya', async () => {
+    // Sin historial, el servidor da el saludo por dado al entregarlo. Si el
+    // estudiante abrió otra conversación mientras llegaba, tirarlo dejaba la
+    // primera sin saludo para siempre (segunda validación, C3).
+    const deB = [firmado('temp-1', 'user', 'Hola desde B', 'v1.b')]
+    useChatStore.setState({
+      currentSession: { id: 's2' } as never,
+      messagesSessionId: 's2',
+      messages: deB,
+    })
+
+    useChatStore.getState().anadirSaludoEnMemoria('s1', {
+      id: null,
+      role: 'assistant',
+      content: 'Hola, soy Mabel (de A)',
+      created_at: '2026-09-26T18:00:00Z',
+      firma: 'v1.s',
+    })
+    expect(useChatStore.getState().messages, 'el saludo de A pisó el hilo de B').toEqual(deB)
+    expect(
+      JSON.stringify([Object.values(localStorage), Object.values(sessionStorage)]),
+      'el saludo pendiente salió de la memoria',
+    ).not.toContain('Hola, soy Mabel (de A)')
+
+    // Vuelve a A: el servidor no guardó nada y su hilo llega vacío.
+    useChatStore.setState({ currentSession: { id: 's1' } as never })
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: [] })
+    await useChatStore.getState().loadMessages('s1')
+
+    const estado = useChatStore.getState()
+    expect(estado.messagesSessionId).toBe('s1')
+    expect(
+      estado.messages.map((m) => [m.content, m.firma]),
+      'el saludo de A se perdió al abrir otra conversación',
+    ).toEqual([['Hola, soy Mabel (de A)', 'v1.s']])
+    expect(estado.saludosPendientes).toEqual({})
+  })
+
+  it('un saludo de otra conversación no pisa el hilo que se está viendo', () => {
+    // El chat lo añade aunque se haya desmontado, y Voz también (C2): el
+    // saludo de A puede llegar con B ya abierta (validación, P6).
+    const deB = [firmado('temp-1', 'user', 'Hola desde B', 'v1.b')]
+    useChatStore.setState({
+      currentSession: { id: 's2' } as never,
+      messagesSessionId: 's2',
+      messages: deB,
+    })
+
+    useChatStore.getState().anadirSaludoEnMemoria('s1', {
+      id: null,
+      role: 'assistant',
+      content: 'Hola, soy Mabel (de A)',
+      created_at: '2026-09-26T18:00:00Z',
+      firma: 'v1.s',
+    })
+
+    expect(
+      useChatStore.getState().messagesSessionId,
+      'el saludo de otra conversación cambió la conversación a la vista',
+    ).toBe('s2')
+    expect(
+      useChatStore.getState().messages,
+      'el saludo de otra conversación pisó el hilo que se está viendo',
+    ).toEqual(deB)
+  })
+
+  it('no manda los turnos de otra conversación', async () => {
+    const { cuerpos, streams } = servidor()
+    useChatStore.setState({
+      messages: [firmado('done-1', 'assistant', 'De la otra', 'v1.x')],
+      messagesSessionId: 'otra',
+    })
+
+    const envio = useChatStore.getState().sendMessage('s1', 'hola')
+    await Promise.resolve()
+    streams[0].cerrar()
+    await envio.catch(() => undefined)
+
+    expect(cuerpos[0].contexto, 'viajaron turnos de otra conversación').toBeUndefined()
+  })
+
+  it('respeta los topes del servidor: ni más turnos ni turnos más largos', async () => {
+    const { cuerpos, streams } = servidor()
+    const largo = firmado('largo', 'assistant', 'x'.repeat(MAX_CARACTERES_POR_TURNO + 1), 'v1.l')
+    const muchos = Array.from({ length: MAX_TURNOS_DE_CONTEXTO + 10 }, (_, i) =>
+      firmado(`m${i}`, i % 2 ? 'user' : 'assistant', `turno ${i}`, `v1.${i}`),
+    )
+    useChatStore.setState({ messages: [largo, ...muchos] })
+
+    const envio = useChatStore.getState().sendMessage('s1', 'hola')
+    await Promise.resolve()
+    streams[0].cerrar()
+    await envio.catch(() => undefined)
+
+    const contexto = cuerpos[0].contexto as { content: string }[]
+    expect(contexto, 'se mandaron más turnos que el tope').toHaveLength(MAX_TURNOS_DE_CONTEXTO)
+    expect(contexto[contexto.length - 1]?.content, 'no son los más recientes').toBe(
+      `turno ${MAX_TURNOS_DE_CONTEXTO + 9}`,
+    )
+    expect(contexto.some((t) => t.content.length > MAX_CARACTERES_POR_TURNO)).toBe(false)
+  })
+
+  it('el saludo sin guardar entra al contexto con su firma', () => {
+    useChatStore.getState().anadirSaludoEnMemoria('s1', {
+      id: null,
+      role: 'assistant',
+      content: 'Hola, ¿cómo llegas?',
+      created_at: '2026-09-26T18:00:00Z',
+      firma: 'v1.saludo',
+    })
+
+    expect(useChatStore.getState().messages[0]?.firma).toBe('v1.saludo')
+  })
+
+  it('las firmas no salen de la memoria', async () => {
+    const { streams } = servidor()
+
+    const envio = useChatStore.getState().sendMessage('s1', 'algo personal')
+    await Promise.resolve()
+    streams[0].emitir(JSON.stringify({ token: 'Te escucho.' }))
+    streams[0].emitir(
+      JSON.stringify({
+        done: true,
+        message_id: null,
+        firma_usuario: 'v1.u',
+        firma_respuesta: 'v1.a',
+      }),
+    )
+    streams[0].cerrar()
+    await envio
+
+    const guardado = JSON.stringify([Object.values(localStorage), Object.values(sessionStorage)])
+    expect(guardado).not.toContain('v1.u')
+    expect(guardado).not.toContain('algo personal')
+  })
+
+  it('un evento partido entre dos lecturas no se pierde', async () => {
+    // Un proxy puede cortar la respuesta en cualquier byte. Si el lector
+    // partiera cada lectura por su cuenta, perdería el trozo cortado: un
+    // pedazo de la respuesta, o una firma que ya no cuadra con el texto.
+    const { streams } = servidor()
+
+    const envio = useChatStore.getState().sendMessage('s1', 'hola')
+    await Promise.resolve()
+    streams[0].emitirCrudo('data: {"token": "Hola, "}\n\ndata: {"tok')
+    streams[0].emitirCrudo(
+      'en": "te escucho."}\n\ndata: {"done": true, "message_id": null, "firma_res',
+    )
+    streams[0].emitirCrudo('puesta": "v1.a"}\n\n')
+    streams[0].cerrar()
+    await envio
+
+    const { messages } = useChatStore.getState()
+    const ultimo = messages[messages.length - 1]
+    expect(ultimo?.content, 'se perdió el trozo que llegó partido').toBe('Hola, te escucho.')
+    expect(ultimo?.firma).toBe('v1.a')
+    expect(useChatStore.getState().isStreaming).toBe(false)
   })
 })

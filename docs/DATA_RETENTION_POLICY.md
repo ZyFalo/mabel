@@ -116,6 +116,19 @@ Existe desde la fase 8 (`DELETE /admin/users/{user_id}` y la acción masiva `del
 
 Desde el 2026-09-22 limpia además la bitácora del estudiante exactamente como el borrado de la propia persona (§3.1): antes, borrar desde el panel conservaba su IP, sus nombres y su correo. Decisión del PO de ese día.
 
+### 6.5 Una conversación sin historial: qué viaja y qué se guarda (2026-09-26)
+
+Con `save_history` apagado, la conversación abierta **recuerda lo hablado sin que el servidor lo guarde** (flujo aprobado por el PO el 2026-09-26, cambio `flujo-del-estudiante`). Hasta esa fecha el servidor mandaba al modelo solo el último mensaje y Mabel respondía cada uno como si fuera el primero.
+
+- **Lo que no se guarda, igual que antes**: ni los mensajes del estudiante ni las respuestas ni el saludo van a `messages`, y la conversación no recibe título automático (un título resume lo que se pidió no guardar).
+- **Lo único nuevo que se escribe**: la **hora** del saludo, en `sessions.meta["saludo_generado_at"]`, nunca su contenido. Sirve para que una recarga no vuelva a generar el saludo.
+- **Lo que viaja**: con cada mensaje, el navegador devuelve los turnos anteriores de esa conversación —su texto, con una firma HMAC que emitió el servidor— y el servidor los usa para armar la ventana del modelo y los descarta. No se escriben en la base, ni en la bitácora, ni en los logs: el log solo cuenta cuántos turnos se descartaron por firma no válida, sin su contenido. La firma impide que el navegador haga pasar por dicho algo que el servidor no produjo o no recibió, en esa conversación y con ese rol. Lo que **no** impide (riesgo residual aceptado en la validación del 2026-09-26): que quien manipule las peticiones a mano reordene, repita u omita sus propios turnos firmados; se limita a su propia conversación, y el check-in y las líneas de crisis se vuelven a inyectar en cada turno. Y no todo turno firmado pasó por el filtro de riesgo: los mensajes del estudiante pasaron por el de entrada y las respuestas de Mabel por el de salida, pero el saludo no pasa por ninguno, con historial o sin él.
+- **El proveedor del modelo** recibe lo mismo que con el historial encendido: la ventana de la conversación (hasta `CONTEXT_WINDOW_SIZE` turnos). Cada uno de esos turnos ya le había llegado una vez; lo que cambia es que ahora vuelve como contexto.
+- **En el navegador**, los turnos y sus firmas viven solo en memoria: nada en `localStorage` ni en `sessionStorage`. También el saludo que llega cuando el estudiante ya abrió otra conversación: espera en memoria (`saludosPendientes`) a que vuelva a la suya. Al recargar o salir se pierden, y un aviso permanente en el chat y en el modo voz lo dice antes de que pase: «Tu historial está apagado: esta conversación no se guarda y empezará de cero si recargas o sales».
+- **Los eventos de seguridad no cambian**: el filtro de riesgo registra igual que antes el mensaje nuevo; el contexto no se vuelve a analizar.
+
+La clave de las firmas se deriva de `JWT_SECRET` y no se guarda en ningún sitio nuevo; rotarla solo hace que las conversaciones abiertas olviden lo anterior (`docs/BACKEND_SERVICES.md` §7, `firma_de_turnos.py`).
+
 ---
 
 ## 7. Endpoints

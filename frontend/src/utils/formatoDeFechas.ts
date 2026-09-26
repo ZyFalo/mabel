@@ -99,3 +99,23 @@ export function soloFecha(iso: string | null | undefined): string {
     day: '2-digit',
   })
 }
+
+/**
+ * Día, mes abreviado, año y hora: el formato que ve el ESTUDIANTE en la ficha
+ * de una conversación terminada («19 sept 2026, 10:48 a. m.»).
+ *
+ * El único formateador de este archivo que usa el lado del estudiante.
+ * `SessionDetail` tenía su propia copia, sin guarda, y una fecha que no se
+ * pudiera interpretar llegaba a la pantalla como «Invalid Date» (C-3a,
+ * 2026-09-26). `fechaYHora` no servía: sus cifras de dos dígitos habrían
+ * cambiado lo que el estudiante ya conocía.
+ */
+export function fechaDelEstudiante(iso: string | null | undefined): string {
+  return formatear(iso, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}

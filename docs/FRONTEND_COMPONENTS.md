@@ -10,6 +10,7 @@ Este documento describe **todos** los componentes React del frontend de Mabel IA
 
 - **Stack**: TSX + TypeScript estricto, React 18, Vite, React Router v6, Zustand, TailwindCSS v4, Axios, lucide-react para iconografía, Recharts para charts admin.
 - **Estilo**: una mezcla de Tailwind atómicas + estilos inline con design tokens `var(--mabel-600)`, `var(--ink-900)`, `var(--success-600)`, etc. La paleta vive en CSS globals (no hay un archivo `tokens.ts`).
+- **Contraste del texto del estudiante (Q-5, 2026-09-26)**: ningún `color` del código del estudiante usa un token por debajo de 4,5:1 sobre blanco o sobre papel. El texto secundario va en `--ink-500` y los estados en `--warn-700` / `--success-700`; `--ink-400`, `--warn-600` y `--success-600` quedan para iconos (que piden 3:1), separadores y controles deshabilitados. Se corrigieron 27 usos (el check-in, la fuerza de la contraseña, el contacto tras rechazar el consentimiento, el contexto del check-in, la búsqueda de sesiones, Ajustes, la exportación de datos, la despedida…), los focos «Familiar» y «Salud» de `constants/checkin.ts` —el contexto del check-in los pinta como texto— y el aviso sin conexión, texto blanco que pasa de `--warn-600` (3,2:1) a `--warn-700` (5,0:1). `src/test/tokens-de-color.test.ts` mide los **usos**, no solo los valores: recorre el código del estudiante y falla ante un `color` bajo el umbral fuera de su lista de excepciones, cada una con tipo, motivo y número de apariciones; `e2e/contraste-del-estudiante.spec.ts` lo mide con axe en Chromium. Desde la validación del 2026-09-26 (D2) el detector lee la **expresión** y no la línea: ve un color partido en varias líneas —como prettier parte un ternario largo, con el operador al principio de la línea siguiente, o una condición larga o un color de respaldo, con `&&`, `||` o `??` al final de la que acaba (segunda validación, C2/P2)—, con el valor en la línea siguiente a `color:`, o guardado en la clave `text` de los tonos de `utils/mabelStatus.ts`; un comentario dentro de la expresión no la corta, y ya no toma por color el atributo que va detrás en la misma línea (`fill=`).
 - **Estado local**: `useState` / `useRef`. **Estado global**: 5 Zustand stores (sin persistencia salvo `mabel_token` / `mabel_user` / `mabel_sidebar_open` / `mabel_voice_muted` / `mabel_barge_in` / `mabel_draft` en `localStorage`).
 - **Side effects**: hooks personalizados encapsulan polling, recording, TTS y atajos; no llamar `useEffect` directo en páginas si existe un hook que ya lo hace.
 - **Accesibilidad**: ARIA `role`, `aria-label`, `aria-expanded`, navegación por teclado (Esc, ↑↓ Enter, Tab) y `aria-live="polite"` para regiones que cambian en tiempo real son obligatorios — varios componentes documentan el fix de a11y del audit 2026-05-24.
@@ -110,6 +111,18 @@ Detalles preservados verbatim:
 - Auto-grow del textarea hasta `MAX_TEXTAREA_HEIGHT = 200`.
 - Char-counter inline solo cuando `value.length > maxLength - 100`.
 - Variant `compact`: single-row con textarea + send circular pegado al borde derecho — el card crece vertical si el textarea wrappa.
+
+#### `AvisoSinHistorial.tsx` (2026-09-26)
+
+El aviso permanente de una conversación sin historial (2.ter del diseño de `flujo-del-estudiante`, flujo aprobado por el PO): «Tu historial está apagado: esta conversación no se guarda y empezará de cero si recargas o sales». Con `save_history` apagado lo hablado solo vive en la pantalla, y quien volvía a una conversación vacía tras recargar no sabía por qué; el aviso pone la expectativa antes de perder nada. Nota al margen del cuaderno: sin caja ni rojo —el rojo es de lo que hace el estudiante y del SOS—, línea discontinua `--ink-300` a la izquierda, icono de goma de borrar (`Eraser`, decorativo) y texto `--ink-600` en `--text-sm` (7,8:1 sobre papel). `role="note"` y **no** una región viva: es permanente, se encuentra al recorrer la pantalla y no interrumpe al lector de pantalla.
+
+```ts
+function AvisoSinHistorial({ style }: { style?: CSSProperties })
+```
+
+- **Chat**: encima del compositor, dentro del mismo contenedor de 760 px, con `preferences.save_history === false` y la conversación abierta (terminada, el compositor ya no está y el modal de finalizar ya lo dijo).
+- **Voz**: al pie de la franja de la conversación (`.voice-area-transcript`, dentro de `.voice-aviso`), entre los turnos y la barra, alineado con ellos; en escritorio, al pie de la columna de la conversación. Vive dentro de la altura reservada de la conversación, así que no se la quita a Mabel. Primero fue bajo la barra de controles, y en un móvil corriente su altura se la comía la zona de Mabel: la cara pasaba bajo la cabecera y la conversación tapaba su nombre y su píldora (validación del 2026-09-26, I1). Con el mismo arreglo, la figura se encoge si falta alto (`flex: 0 1 auto` en su envoltorio y `max-height: 100%` en `.voice-avatar-frame`) y la franja se limita a `min(240px, 32vh)`.
+- Tests: `pages/__pruebas__/aviso-sin-historial.test.tsx` (chat y voz, encendido y apagado, y que no es región viva) y, en un navegador, `e2e/saludo-sin-historial.spec.ts`: tras recargar se ve; en el chat, a 320 × 568, cabe sobre la caja de texto; y en Voz, con dos turnos de verdad (entrando desde el chat, sin recargar) a 320 × 568, 360 × 640, 375 × 667, 390 × 844 y 1280 × 800, la cara de Mabel no pasa bajo la cabecera, su nombre, su píldora y el aviso se ven (`elementFromPoint`) y nada se pisa ni se sale.
 
 #### `HeartRating.tsx`
 Banner sobre el chat de una sesión cerrada con 1–5 corazones. Idempotente: `PUT /sessions/:id/rating` UPSERT vía UNIQUE(session_id, user_id). El estudiante puede cambiar la calificación cuantas veces quiera. Optimistic update con rollback si falla.
@@ -381,7 +394,7 @@ El hueco donde iría una gráfica sin datos. Diez usos en Métricas. `altura` no
 «Hay más columnas a la derecha», dentro de `DataTable`. A 768 px Usuarios esconde 349 px y Bitácora 113: se alcanzan desplazando, pero nada lo decía. **Sin `aria-live`**: quien usa un lector navega la tabla por celdas y el `<caption>` y los `scope` ya le dicen qué columnas hay.
 
 ##### `utils/formatoDeFechas.ts` · `utils/plural.ts` · `types/admin.ts`
-Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFecha`), concordancia de número, y los tipos compartidos. Los tres declaran en su cabecera qué copias siguen vivas.
+Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFecha` y, desde el 2026-09-26, `fechaDelEstudiante`), concordancia de número, y los tipos compartidos. Los tres declaran en su cabecera qué copias siguen vivas. `fechaDelEstudiante` es la única que usa el lado del estudiante: día, mes abreviado, año y hora, el formato de siempre de la ficha de una conversación terminada (`SessionDetail`), que tenía su propia copia sin guarda y pintaba «Sesión del Invalid Date» ante una fecha que no se pudiera interpretar (C-3a). Ahora pinta «—», y la duración también, en vez de «NaN h NaN min». Test: `src/pages/__pruebas__/vistas-de-sesion.test.tsx`.
 
 #### Accesibilidad del panel (fase 5, 2026-09-22)
 
@@ -1070,6 +1083,7 @@ interface ChatState {
   createSession: (opts?: { topicHint?; checkinPayload? }) => Promise<CreateSessionResponse>
   loadSession: (sessionId: string) => Promise<Session>
   loadMessages: (sessionId: string) => Promise<void>
+  anadirSaludoEnMemoria: (sessionId: string, saludo: SaludoSinGuardar) => void
   sendMessage: (sessionId: string, content: string, opts?: { voiceMode?: boolean }) => Promise<void>
   endSession: (sessionId: string) => Promise<void>
   loadPreferences: () => Promise<void>
@@ -1077,7 +1091,11 @@ interface ChatState {
 }
 ```
 
-`sendMessage` hace fetch nativo (no axios) porque consume SSE: parsea `data: {token|done|risk_detected|error}` y `set({ streamingText })` por token. Optimistic add del user message. Si el servidor lo rechaza antes de responder (un 429 de R-4, un 404…), desde el 2026-09-23 **quita ese mensaje de la lista** —no llegó— y lanza `MensajeNoEnviado` con el `detail` del servidor; antes lanzaba «Stream failed», en inglés, ante cualquier error. `Chat` devuelve entonces el texto al cuadro para reenviarlo. `riskDetected` se setea ante pre-filter o post-filter risk para que la UI levante el SOS automático.
+**El saludo sin historial** (ARQ2-01, 2026-09-26). Con `save_history` apagado, `POST /sessions/{id}/greeting` devuelve el saludo con `id: null`: no se guardó, y `loadMessages` no lo va a traer. `Chat.tsx` y `Voice.tsx` lo reconocen con `esSaludoSinGuardar` —exige `id === null` explícito; cualquier otra forma sigue por el camino de siempre, recargar el hilo— y lo añaden al hilo en memoria con `anadirSaludoEnMemoria`, delante y con un id por conversación (`saludo-<sesión>`), para que no se duplique. Con el saludo ahí, volver a la conversación sin recargar no lo pide otra vez: `loadMessages` conserva el hilo en memoria de la misma sesión y el chat solo saluda a un hilo vacío. Hasta esa fecha el cliente recargaba el hilo tras el saludo y, sin historial, lo perdía: se generaba —una llamada al modelo, que puede despertar Modal y gasta cupo de R-4— y se tiraba en cada entrada. No se guarda en `localStorage` ni en `sessionStorage`. **Se añade aunque la pantalla que lo pidió ya se haya cerrado**, en el chat y, desde la validación del 2026-09-26, también en Voz (C2): el servidor ya lo dio por dado y no lo vuelve a generar. Si la conversación a la vista es otra (`currentSession`), `anadirSaludoEnMemoria` no toca su hilo: lo deja en `saludosPendientes`, un mapa en memoria por conversación (nunca en `localStorage` ni `sessionStorage`), y `loadMessages` lo pone en el hilo de la suya cuando se carga vacío (segunda validación, C3: antes se tiraba, y esa conversación se quedaba sin saludo). Tests: `pages/__pruebas__/saludo-sin-historial.test.tsx` (incluidos «en modo voz, si se sale con el saludo en vuelo, está en el hilo al volver» y «si se abre otra conversación mientras llega el saludo, está en el hilo al volver»), `chatStore.test.ts` («un saludo de otra conversación no pisa el hilo que se está viendo» y «el saludo que llega con otra conversación abierta espera en memoria a la suya») y `e2e/saludo-sin-historial.spec.ts`.
+
+**La memoria sin historial** (2.bis del diseño de `flujo-del-estudiante`, 2026-09-26). Sin historial el servidor no guarda nada, así que Mabel solo puede recordar lo que el cliente le devuelve. Cada turno del hilo en memoria lleva su `firma` (campo opcional de `Message`): la del saludo llega en su respuesta, y las del mensaje del estudiante y la respuesta de Mabel en el evento `done` (`firma_usuario`, `firma_respuesta`). Con cada envío, `sendMessage` manda en `contexto` los turnos firmados de **esa** conversación (`contextoFirmado`: solo los que tienen firma, sin los que pasan de `MAX_CARACTERES_POR_TURNO = 8000` y los `MAX_TURNOS_DE_CONTEXTO = 40` más recientes, por debajo de los topes del servidor para que nunca cueste un 422). Se calcula **antes** de añadir el mensaje nuevo al hilo, y solo si `messagesSessionId` es la sesión a la que se envía: los turnos de otra conversación no viajan. Con el historial encendido no hay firmas y no se manda nada. Ni las firmas ni los turnos salen de la memoria: nada en `localStorage` ni `sessionStorage`. Tests: `src/stores/__pruebas__/chatStore.test.ts` («memoria sin historial») y, contra el backend y el modelo falso, `e2e/saludo-sin-historial.spec.ts` («el tercer mensaje llega con contexto»).
+
+`sendMessage` hace fetch nativo (no axios) porque consume SSE: parsea `data: {token|done|risk_detected|error}` y `set({ streamingText })` por token. **Guarda la línea incompleta entre lecturas** (2026-09-26): un evento puede llegar partido en dos trozos del stream —un proxy corta donde quiere—, y antes cada lectura se partía por su cuenta, así que el trozo cortado se perdía, y con él un pedazo de la respuesta o una firma que ya no casaba con el texto. Optimistic add del user message. Si el servidor lo rechaza antes de responder (un 429 de R-4, un 404…), desde el 2026-09-23 **quita ese mensaje de la lista** —no llegó— y lanza `MensajeNoEnviado` con el `detail` del servidor; antes lanzaba «Stream failed», en inglés, ante cualquier error. `Chat` devuelve entonces el texto al cuadro para reenviarlo. Antes de lanzarlo, un 401 o un 403 de consentimiento pasan por `atenderErrorDeSesion` (A-6, 2026-09-26), igual que en el interceptor de axios: con 401 el texto queda en `mabel_draft` y se abre el aviso de sesión caducada, en el chat y en el modo voz. Si el stream y otra petición caducan a la vez, el aviso se abre dos veces sobre el mismo estado (un solo modal) y el borrador sobrevive: el interceptor no escribe borrador vacío. Un `error` dentro del stream (el modelo no respondió) deja el mensaje en el hilo; sin historial trae `firma_usuario` y el store se la pone, así que vuelve como contexto en el siguiente, como con historial (validación, C5). `riskDetected` se setea ante pre-filter o post-filter risk para que la UI levante el SOS automático.
 
 `createSession` acepta `checkinPayload` (lazy-create 2026-05-23): si hay payload nace con check-in en una transacción atómica; si no, nace limpia para que el primer `POST /messages` la pueble. Cuando la respuesta trae `previous_session_closed`, marca también la conversación anterior con su `ended_at` en la lista: el servidor ya la había cerrado, pero la barra lateral seguía pintándola «en curso» hasta recargar, y se veían dos conversaciones activas a la vez (medido en producción el 2026-09-15).
 
@@ -1163,11 +1181,13 @@ ProtectedRoute → RoleGuard(['student']) → ConsentGuard
                     → StudentLayout → OnboardingGuard
                           → /home, /settings (redirect a /home), /checkin/new,
                             /session/:id/{checkin,chat,voice,end,detail}
-ProtectedRoute → RoleGuard(['admin','clinical_reviewer']) → AdminLayout
+ProtectedRoute → RoleGuard(['admin','clinical_reviewer']) → Panel → AdminLayout
                     → /admin/safety-events
-ProtectedRoute → RoleGuard(['admin']) → AdminLayout
-                    → /admin, /admin/{users,reports,metrics,config,logs}
+ProtectedRoute → RoleGuard(['admin']) → Panel → AdminLayout
+                    → /admin, /admin/{users,reports,metrics,study-imports,config,logs}
 ```
+
+**El panel se carga aparte (E-3a, 2026-09-26).** `AdminLayout` y las ocho páginas del panel van con `React.lazy`, cada una dentro de un `Panel` (un `Suspense` con «Cargando el panel…»): uno alrededor del marco y otro por página, así que al cambiar de página el marco se queda. Hasta esa fecha se importaban de forma estática y viajaban, con `recharts`, en el único trozo del build: cada estudiante descargaba 1,3 MB de panel al entrar. En `vite.config.js`, `build.manifest: true`, `chunkFileNames: 'assets/panel-[name]-[hash].js'` —todo trozo que no es la entrada es del panel: es la única importación dinámica del proyecto— y `workbox.globIgnores: ['**/node_modules/**/*', '**/panel-*']`, para que el service worker no los precachee y el móvil del estudiante no los descargue en segundo plano. Sin `manualChunks` para `recharts`, a propósito: arrastraba React a su trozo y la entrada lo importaba de ahí. `scripts/comprobar-carga-inicial.mjs`, encadenado al script `build` (lo corren el CI y la imagen), falla si una página del panel vuelve a ser estática, si algo del panel o `recharts` entra en la carga inicial, si el precache lleva JavaScript que la carga inicial no usa, o si aparece otra importación dinámica que no sea del panel. **Medido**: la carga inicial pasa de 1.275,1 KiB (357,3 KiB con gzip) a 572,3 KiB (167,7 KiB), y el precache, de 1.342 KiB a 640 KiB, con las mismas 12 entradas. Las rutas del estudiante **no** se difieren: pesan entre 7 y 16 KB y las recorre todo el mundo. `InfoHint` sigue en `components/admin/` y en la entrada, porque lo importa el onboarding.
 
 ### `RoleGuard` multi-rol (D-29, 2026-09-14)
 
@@ -1210,6 +1230,16 @@ El texto de la espera por **etapa** (`WaitStage`, de `constants/llmWait.ts`) + �
 La píldora bajo el avatar (`utils/mabelStatus.ts`, `getMabelState`) usa la misma etapa (`waitStage`) con textos más cortos. Hasta el 2026-09-26 una tardanza anómala mandaba ahí sobre el arranque en frío, y a los 45 s decía «La respuesta está tardando demasiado» en mitad de un arranque normal.
 
 **Las cifras** viven solo en `constants/llmWait.ts`, en un bloque con su medición en la cabecera (2026-09-26, Mabel-Gemma4 en Modal: caliente N = 19, primera palabra con p90 13,0 s y máximo 15,1 s; frío N = 5, de 139 a 201 s). Recalibrar es cambiar ese bloque: los textos, las etapas y las pruebas leen de ahí.
+
+### `cargaDiferida.ts` (2026-09-26)
+
+`conRecargaSiFaltaElTrozo(nombre, importar)`: envuelve cada `React.lazy` del panel en `App.tsx`, cada uno con su nombre. Tras un despliegue, una pestaña abierta desde antes pide trozos `panel-` con el hash viejo, que el servidor ya no tiene (404) y el service worker no guarda (`globIgnores`); `React.lazy` recuerda el fallo y la página no abría hasta recargar a mano (validación de `flujo-del-estudiante`, C8). Qué hace ahora, y por qué así (segunda validación, C1 y P1):
+
+- **Solo ante un fallo de carga** del trozo (`esFalloDeCarga`: los mensajes de Chrome, Firefox, Safari y del precargador de Vite). Un error al ejecutar su código va directo a la barrera de errores: recargar no lo arreglaría.
+- **Pide la versión nueva antes de recargar**: `navigator.serviceWorker.getRegistration()`, `registration.update()` y espera a `controllerchange`, como mucho `ESPERA_DEL_SW_MS` (4 s); sin service worker, recarga directamente. Sin esto la recarga la atendía el service worker viejo (`NavigationRoute` con el `index.html` de su precache), el trozo viejo volvía a dar 404 y se acababa en la barrera. El nuevo toma el control solo porque Workbox genera `skipWaiting` y `clientsClaim` (`registerType: 'autoUpdate'`).
+- **Una vez por trozo y por minuto**: la guarda vive en `sessionStorage` (un mapa por nombre de trozo) y solo la borra ese mismo trozo al cargar bien. Cuando la borraba cualquiera, `AdminLayout` —que siempre carga antes que su página— la borraba en cada recarga, y una página que seguía fallando recargaba en bucle. Sin almacenamiento no hay guarda, y entonces tampoco recarga sola.
+
+Tests: `utils/__pruebas__/carga-diferida.test.ts`, con un service worker simulado y tres cargas seguidas de la pestaña con el marco cargando y la página fallando; comprueba también que todas las páginas diferidas de `App.tsx` van envueltas, con nombres distintos. Un despliegue real con dos builds no se ha reproducido en un navegador.
 
 ### `greetings.ts`
 ```ts
@@ -1279,13 +1309,16 @@ const apiClient = axios.create({
 
 **Request interceptor**: inyecta `Authorization: Bearer <mabel_token>` desde `localStorage` si existe.
 
-**Response interceptor** (401):
+**Response interceptor** (401 y 403):
 - Si la URL está en `AUTH_PATHS_WITHOUT_TOKEN = ['/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password']` con match por boundary (exact, `?`, o `/:token`), **propaga el 401 tal cual** — ahí significa "credenciales inválidas", no "sesión expirada". Sin esta guard, login con password mala mostraba "tu sesión venció" (bug 2026-05-23).
-- En otro caso: preserva el draft del chat (textarea con placeholder match `*mensaje*`) en `localStorage.mabel_draft`, limpia `mabel_token`/`mabel_user`, dispara `onSessionExpired()` (si está seteado por `App.tsx`) o redirige duro a `/login`.
+- En otro caso llama a `atenderErrorDeSesion` con el borrador del chat (textarea con placeholder match `*mensaje*`).
 
 ```ts
+export function atenderErrorDeSesion(estado: number | undefined, detalle: unknown, borrador?: string | null): void
 export function setOnSessionExpired(cb: () => void): void
 ```
+
+**`atenderErrorDeSesion`** (A-6, 2026-09-26): lo que la aplicación hace ante un error de sesión, venga de donde venga. Con **401** guarda `borrador` en `localStorage.mabel_draft`, limpia `mabel_token`/`mabel_user` y dispara `onSessionExpired()` (si está seteado por `App.tsx`) o redirige duro a `/login`. Con **403 y `consent_status`** manda a `/consent-required`, una sola vez aunque lleguen varios (`consentRedirecting`, que se rearma a los 5 s), sin limpiar el token. Lo demás no lo toca. La comparten el interceptor y la ruta `fetch` del chat (`chatStore.sendMessage`, que no pasa por axios porque consume el stream), que le pasa el texto que intentaba enviar y después sigue lanzando `MensajeNoEnviado` para que la pantalla lo devuelva al cuadro. Hasta esa fecha la lógica vivía solo en el interceptor: si el token caducaba justo al enviar, el estudiante perdía lo escrito y no veía el aviso. Tests: `src/stores/__pruebas__/chatStore.test.ts` (401 en chat y en voz, 403 de consentimiento y de otro tipo) y `src/api/__pruebas__/errores-de-sesion.test.ts` (el interceptor, por axios). **Pendiente, fuera de este cambio**: el selector del borrador del interceptor (`placeholder*="mensaje"`) no casa con el marcador habitual del chat («Cuéntame qué necesitas hoy…»), solo con el del saludo en curso.
 
 Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redirect duro.
 
@@ -1338,6 +1371,8 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
 ```
 
 ## Cambios recientes notables (post-2026-03-01)
+
+- **Flujo del estudiante (cambio `flujo-del-estudiante`, 2026-09-26)**: sin historial, el saludo se queda en el hilo en memoria (`anadirSaludoEnMemoria`) y no se vuelve a pedir, la conversación abierta recuerda lo hablado devolviendo sus turnos firmados como `contexto`, y `AvisoSinHistorial` avisa en el chat y en voz de que no se guarda; el lector del stream ya no pierde un evento partido entre dos lecturas; el envío por `fetch` atiende 401 y 403 como el interceptor (`atenderErrorDeSesion`); `SessionDetail` usa `fechaDelEstudiante` y no pinta «Invalid Date»; ningún texto del estudiante queda por debajo de 4,5:1 y `tokens-de-color.test.ts` mide los usos —tampoco el turno anterior del modo voz, que en móvil se atenuaba con `opacity: 0.55` (blanco sobre rojo a 3:1) y ahora se atenúa con colores (`ATENUADO` en `Voice.tsx`: blanco sobre `--mabel-500`, `--ink-500` sobre blanco), que axe mide igual que lo pinta el navegador—; y el panel de administración sale de la carga inicial y del precache (`React.lazy`, trozos `panel-`, `comprobar-carga-inicial.mjs`), con cada trozo envuelto en `conRecargaSiFaltaElTrozo` para que una pestaña abierta antes de un despliegue se recupere sola. En la validación, el aviso de Voz pasó al pie de la conversación para no quitarle alto a Mabel, y Voz conserva el saludo que llega con la pantalla cerrada.
 
 - **Pulido para quien no es técnico (fase 4 de la reforma del panel, 2026-09-14)**: `ui/ErrorBoundary` (la primera de la aplicación) cableada en `App.tsx` con `resetKey` = ruta; `auth/PasswordRules` compartido por Register/ResetPassword/ChangePasswordModal; `constants/eventTypes.ts` y `constants/reportReasons.ts` como fuentes únicas (tres y dos mapas duplicados, respectivamente, que ya divergían); `hasNonZeroValues` en `admin/charts/chartData.ts`; `settings/primitives/Input` acepta `autoComplete`; `formatApiError` adoptado en 16 archivos más; `MetricCard` deja de truncar el rótulo; el filtro «Actor» de la bitácora se retrasa 350 ms y depende campo a campo (con el objeto `filters` entero, 9 teclas producían 10 consultas pese al retraso); etiquetas del panel traducidas y alineadas entre menú, miga de pan y título de página. Ver `docs/ADMIN_PANEL.md`.
 

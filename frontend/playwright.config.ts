@@ -29,4 +29,15 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
   ],
+  // El modelo falso sí se arranca solo: no depende de ninguna base ni de
+  // secretos, y sin él `saludo-sin-historial.spec.ts` no tiene contra qué
+  // generar. El backend tiene que estar conectado a él (`LLM_BASE_URL`); cómo,
+  // en `docs/TESTING_STRATEGY.md`. Se sondea `/registro` y no `/v1/models`
+  // porque cada sondeo a los modelos queda anotado en el registro.
+  webServer: {
+    command: 'node e2e/modelo-falso.mjs 8031',
+    url: 'http://127.0.0.1:8031/registro',
+    reuseExistingServer: true,
+    stdout: 'ignore',
+  },
 })

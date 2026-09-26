@@ -19,7 +19,7 @@ import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'luci
 // control bar. No quitar el import aunque parezca redundante.
 import apiClient from '../api/client'
 import { estadoDeError, formatApiError } from '../utils/apiError'
-import { MensajeNoEnviado, useChatStore } from '../stores/chatStore'
+import { MensajeNoEnviado, esSaludoSinGuardar, useChatStore } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
@@ -31,6 +31,7 @@ import MabelStatus from '../components/voice/MabelStatus'
 import { getMabelState } from '../utils/mabelStatus'
 import useMediaQuery from '../hooks/useMediaQuery'
 import SessionHeader from '../components/chat/SessionHeader'
+import AvisoSinHistorial from '../components/chat/AvisoSinHistorial'
 import ConfirmModal from '../components/ui/ConfirmModal'
 
 /** Preferencia local: permitir interrumpir a Mabel hablándole encima. */
@@ -71,6 +72,7 @@ export default function Voice() {
   const streamingText = useChatStore((s) => s.streamingText)
   const loadSession = useChatStore((s) => s.loadSession)
   const loadMessages = useChatStore((s) => s.loadMessages)
+  const anadirSaludoEnMemoria = useChatStore((s) => s.anadirSaludoEnMemoria)
   const sendMessage = useChatStore((s) => s.sendMessage)
   const currentSession = useChatStore((s) => s.currentSession)
   const endSession = useChatStore((s) => s.endSession)
@@ -245,8 +247,17 @@ export default function Voice() {
           setState('thinking')
           setComprobandoSaludo(false)
           try {
-            await apiClient.post(`/sessions/${id}/greeting?voice_mode=true`)
-            if (!cancelled) await loadMessages(id)
+            const res = await apiClient.post(`/sessions/${id}/greeting?voice_mode=true`)
+            const saludo = res.data?.greeting
+            // Como en el chat: sin historial el saludo no se guardó, y
+            // recargar el hilo lo perdería (ARQ2-01). Va al hilo en memoria
+            // aunque el estudiante ya haya salido de Voz: el servidor ya lo
+            // dio por dado y no lo vuelve a generar, así que tirarlo aquí lo
+            // perdía para siempre. El store no lo pinta en otra conversación
+            // (validación de `flujo-del-estudiante`, C2). `cancelled` queda
+            // para lo que es de esta pantalla: recargar el hilo y los avisos.
+            if (esSaludoSinGuardar(saludo)) anadirSaludoEnMemoria(id, saludo)
+            else if (!cancelled) await loadMessages(id)
           } catch (err) {
             // El saludo es best-effort: si falla, la sesión sigue abierta.
             // Pero ya no en silencio. En producción un saludo en frío no
@@ -284,7 +295,7 @@ export default function Voice() {
     return () => {
       cancelled = true
     }
-  }, [id, loadSession, loadMessages, addToast])
+  }, [id, loadSession, loadMessages, anadirSaludoEnMemoria, addToast])
 
   // ── Escucha continua ─────────────────────────────────────────────
   // Tras cada respuesta el micrófono se reabre solo, si «Escucha continua»
@@ -842,8 +853,8 @@ export default function Voice() {
             position: 'relative',
             zIndex: 1,
             minHeight: 0,
-            gap: 18,
-            padding: '12px 24px',
+            // `gap` y `padding` van en `.voice-area-avatar` (index.css): en un
+            // móvil bajo se aprietan para dejarle a Mabel ese alto.
           }}
         >
           {/* Avatar + marco oscuro + rings reactivos */}
@@ -853,7 +864,12 @@ export default function Voice() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              flexShrink: 0,
+              // Si falta alto, Mabel se encoge en vez de salirse: la cara no
+              // pasa bajo la cabecera ni la conversación tapa su nombre y su
+              // píldora (validación de `flujo-del-estudiante`, I1). El marco
+              // se ajusta con `max-height: 100%` (`.voice-avatar-frame`).
+              flex: '0 1 auto',
+              minHeight: 0,
             }}
           >
             <ReactiveRings state={state} />
@@ -917,22 +933,30 @@ export default function Voice() {
 
           Las burbujas se pegan abajo con `margin-top: auto` en el hijo y no
           con `align-items: flex-end`: en un contenedor con scroll, flex-end
-          recorta el contenido por arriba e impide llegar a él. */}
-        <Scrollable
-          scrollerRef={transcriptRef}
-          wrapperClassName="voice-area-transcript voice-scroll-wrap"
-          className="voice-transcript"
-          // La altura la define el envoltorio, que es quien ocupa el
-          // hueco del layout; aquí solo se desplaza.
-          style={{
-            padding: '18px 24px 12px',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            overscrollBehavior: 'contain',
-          }}
-        >
-          {/* Los turnos son una secuencia ordenada, igual que el hilo del
+          recorta el contenido por arriba e impide llegar a él.
+
+          Sin historial, el aviso va al pie de esta franja, entre la
+          conversación y la barra: como en el chat, junto a donde se habla.
+          Vive DENTRO de la altura reservada de la conversación, así que no se
+          la quita a Mabel. Hasta la validación del 2026-09-26 iba bajo la
+          barra, y en un móvil corriente su altura empujaba la cara de Mabel
+          bajo la cabecera y tapaba su nombre y su píldora (I1). */}
+        <div className="voice-area-transcript">
+          <Scrollable
+            scrollerRef={transcriptRef}
+            wrapperClassName="voice-scroll-wrap"
+            className="voice-transcript"
+            // La altura la define el envoltorio, que es quien ocupa el
+            // hueco del layout; aquí solo se desplaza.
+            style={{
+              padding: '18px 24px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              overscrollBehavior: 'contain',
+            }}
+          >
+            {/* Los turnos son una secuencia ordenada, igual que el hilo del
               chat: `<ol>` de `<li>`, y no una pila de divs. Un lector de
               pantalla anuncia entonces «lista de N elementos» y deja saltar
               de un turno al siguiente, que es como se relee una
@@ -948,40 +972,46 @@ export default function Voice() {
               `margin: 0` va DELANTE de `marginTop: 'auto'`: al revés, el
               atajo borraría el `auto` y las burbujas dejarían de pegarse
               abajo. */}
-          <ol
-            aria-label="Turnos de la conversación"
-            style={{
-              width: '100%',
-              maxWidth: 560,
-              listStyle: 'none',
-              margin: 0,
-              padding: 0,
-              marginTop: 'auto',
-              display: 'flex',
-              flexDirection: 'column',
-              // Ritmo entre turnos: con 6 px las burbujas se amontonaban y
-              // no se veía dónde acababa una intervención y empezaba otra.
-              gap: 22,
-            }}
-          >
-            {liveBubbles.map((m, i, arr) => (
-              <VoiceBubble
-                key={m.id}
-                role={m.role}
-                text={m.text}
-                // Atenuar el turno anterior solo tiene sentido cuando se ven
-                // dos: con la conversación entera delante, dejar el primero
-                // apagado no significa nada.
-                fading={!isTwoColumn && i === 0 && arr.length > 1}
-                highlightIndex={
-                  m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
-                    ? currentWordIndex
-                    : -1
-                }
-              />
-            ))}
-          </ol>
-        </Scrollable>
+            <ol
+              aria-label="Turnos de la conversación"
+              style={{
+                width: '100%',
+                maxWidth: 560,
+                listStyle: 'none',
+                margin: 0,
+                padding: 0,
+                marginTop: 'auto',
+                display: 'flex',
+                flexDirection: 'column',
+                // Ritmo entre turnos: con 6 px las burbujas se amontonaban y
+                // no se veía dónde acababa una intervención y empezaba otra.
+                gap: 22,
+              }}
+            >
+              {liveBubbles.map((m, i, arr) => (
+                <VoiceBubble
+                  key={m.id}
+                  role={m.role}
+                  text={m.text}
+                  // Atenuar el turno anterior solo tiene sentido cuando se ven
+                  // dos: con la conversación entera delante, dejar el primero
+                  // apagado no significa nada.
+                  fading={!isTwoColumn && i === 0 && arr.length > 1}
+                  highlightIndex={
+                    m.role === 'assistant' && (m.id === subtitleFor || m.id === 'streaming')
+                      ? currentWordIndex
+                      : -1
+                  }
+                />
+              ))}
+            </ol>
+          </Scrollable>
+          {preferences?.save_history === false && (
+            <div className="voice-aviso">
+              <AvisoSinHistorial />
+            </div>
+          )}
+        </div>
 
         {/* ───────── ZONA CONTROLES ───────── */}
         <div
@@ -1100,6 +1130,23 @@ export default function Voice() {
 
 // ── Sub-componentes ────────────────────────────────────────────────
 
+/**
+ * El turno anterior, atenuado. En móvil se ven los dos últimos turnos y el
+ * anterior pasa a segundo plano, pero se tiene que seguir leyendo (Q-5,
+ * decisión del PO del 2026-09-26: ningún texto del estudiante bajo 4,5:1).
+ * Hasta esa fecha se atenuaba con `opacity: 0.55` sobre la burbuja entera: el
+ * blanco sobre el rojo quedaba en 3:1 y la tinta de Mabel en 4,2:1. Con
+ * colores en vez de opacidad, el contraste no depende del fondo de la página
+ * y axe lo mide igual que lo pinta el navegador (con `opacity` no: mezcla el
+ * texto dos veces y da de menos). Blanco sobre `--mabel-500`, 4,8:1;
+ * `--ink-500` sobre blanco, 5,6:1, el mismo gris de las palabras ya leídas.
+ * Lo vigilan `tokens-de-color.test.ts` y `e2e/contraste-del-estudiante.spec.ts`.
+ */
+const ATENUADO = {
+  fondoDelEstudiante: 'var(--mabel-500)',
+  tintaDeMabel: 'var(--ink-500)',
+} as const
+
 interface VoiceBubbleProps {
   role: string
   text: string
@@ -1122,8 +1169,6 @@ function VoiceBubble({ role, text, fading, highlightIndex = -1 }: VoiceBubblePro
     <li
       style={{
         width: '100%',
-        opacity: fading ? 0.55 : 1,
-        transition: 'opacity var(--dur-slow) var(--ease-out)',
         textAlign: isUser ? 'right' : 'left',
       }}
     >
@@ -1135,8 +1180,14 @@ function VoiceBubble({ role, text, fading, highlightIndex = -1 }: VoiceBubblePro
           display: 'inline-block',
           maxWidth: '82%',
           padding: '11px 15px',
-          background: isUser ? 'var(--mabel-600)' : 'var(--white)',
-          color: isUser ? 'var(--white)' : 'var(--ink-900)',
+          background: isUser
+            ? fading
+              ? ATENUADO.fondoDelEstudiante
+              : 'var(--mabel-600)'
+            : 'var(--white)',
+          color: isUser ? 'var(--white)' : fading ? ATENUADO.tintaDeMabel : 'var(--ink-900)',
+          transition:
+            'background-color var(--dur-slow) var(--ease-out), color var(--dur-slow) var(--ease-out)',
           borderRadius: isUser
             ? 'var(--r-xl) var(--r-xl) var(--r-xs) var(--r-xl)'
             : 'var(--r-xs) var(--r-xl) var(--r-xl) var(--r-xl)',

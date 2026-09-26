@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import apiClient from '../api/client'
+import apiClient, { atenderErrorDeSesion } from '../api/client'
 import { useToastStore } from './toastStore'
 
 interface Session {
@@ -24,6 +24,70 @@ interface Message {
   content: string
   created_at: string
   safety_flags?: Record<string, unknown> | null
+  /**
+   * Sin historial, la firma que el servidor le puso a este turno. Con ella el
+   * turno vuelve como `contexto` en el siguiente mensaje, y así Mabel recuerda
+   * lo hablado sin que se guarde nada (`app/core/firma_de_turnos.py`). Vive
+   * solo en memoria, nunca en `localStorage` ni en `sessionStorage`.
+   */
+  firma?: string | null
+}
+
+/**
+ * Topes del contexto que se manda sin historial, por debajo de los del
+ * servidor (`MAX_TURNOS_DE_CONTEXTO = 50` y `MAX_CARACTERES_POR_TURNO = 8000`
+ * en `schemas/chat.py`): pasarse sería un 422 y costaría el mensaje. Los
+ * turnos se mandan más recientes primero en importancia —se recortan los
+ * viejos— y el servidor ajusta después a su ventana (`CONTEXT_WINDOW_SIZE`).
+ */
+export const MAX_TURNOS_DE_CONTEXTO = 40
+export const MAX_CARACTERES_POR_TURNO = 8000
+
+interface TurnoFirmado {
+  role: string
+  content: string
+  firma: string
+}
+
+/** Los turnos firmados del hilo, dentro de los topes, para mandarlos como contexto. */
+function contextoFirmado(hilo: Message[]): TurnoFirmado[] {
+  return hilo
+    .filter(
+      (m): m is Message & { firma: string } =>
+        typeof m.firma === 'string' &&
+        m.firma.length > 0 &&
+        (m.role === 'user' || m.role === 'assistant') &&
+        m.content.length > 0 &&
+        m.content.length <= MAX_CARACTERES_POR_TURNO,
+    )
+    .map((m) => ({ role: m.role, content: m.content, firma: m.firma }))
+    .slice(-MAX_TURNOS_DE_CONTEXTO)
+}
+
+/**
+ * El saludo que el servidor no guardó: `POST /sessions/{id}/greeting` con el
+ * historial apagado responde con `id: null` (ver `GreetingResponse` en el
+ * backend). Solo existe en la respuesta, así que recargar el hilo lo pierde.
+ */
+export interface SaludoSinGuardar {
+  id: null
+  role: string
+  content: string
+  created_at: string
+  firma?: string | null
+}
+
+/**
+ * ¿Es un saludo que solo existe en esta respuesta?
+ *
+ * Exige `id === null` explícito, no «sin id»: con historial el saludo trae su
+ * id y se lee del hilo del servidor. Cualquier otra forma sigue por ese
+ * camino, que es el de siempre.
+ */
+export function esSaludoSinGuardar(saludo: unknown): saludo is SaludoSinGuardar {
+  if (typeof saludo !== 'object' || saludo === null) return false
+  const s = saludo as Record<string, unknown>
+  return s.id === null && typeof s.content === 'string' && s.content.length > 0
 }
 
 interface ChatState {
@@ -46,6 +110,14 @@ interface ChatState {
    * la anterior (reportado por el PO el 2026-09-15).
    */
   messagesSessionId: string | null
+  /**
+   * Saludos sin guardar que llegaron cuando ya se miraba otra conversación,
+   * por conversación. El servidor los dio por dados y no los volverá a
+   * generar, así que esperan aquí a que se cargue el hilo de la suya
+   * (segunda validación de `flujo-del-estudiante`, C3). Solo en memoria:
+   * nunca en `localStorage` ni en `sessionStorage`.
+   */
+  saludosPendientes: Record<string, Message>
 
   loadSessions: () => Promise<void>
   createSession: (opts?: {
@@ -54,6 +126,14 @@ interface ChatState {
   }) => Promise<CreateSessionResponse>
   loadSession: (sessionId: string) => Promise<Session>
   loadMessages: (sessionId: string) => Promise<void>
+  /**
+   * Añade al hilo en memoria el saludo que el servidor no guardó.
+   *
+   * Sin historial, `loadMessages` devuelve siempre una lista vacía: recargar
+   * el hilo tras el saludo lo tiraba sin que nadie lo viera, y la siguiente
+   * entrada lo volvía a pedir —una generación en GPU cada vez— (ARQ2-01).
+   */
+  anadirSaludoEnMemoria: (sessionId: string, saludo: SaludoSinGuardar) => void
   sendMessage: (sessionId: string, content: string, opts?: { voiceMode?: boolean }) => Promise<void>
   renameSession: (sessionId: string, titulo: string) => Promise<void>
   endSession: (sessionId: string) => Promise<void>
@@ -86,6 +166,7 @@ export const useChatStore = create<ChatState>((set) => ({
   saveHistoryEnabled: false,
   riskDetected: false,
   messagesSessionId: null,
+  saludosPendientes: {},
 
   loadSessions: async () => {
     set({ isLoadingSessions: true })
@@ -199,8 +280,21 @@ export const useChatStore = create<ChatState>((set) => ({
       }
 
       const sonDeEstaSesion = estado.messagesSessionId === sessionId
-      if (remotos.length === 0 && sonDeEstaSesion && estado.messages.length > 0) {
-        return
+
+      // El saludo sin guardar que llegó cuando se miraba otra conversación
+      // (`anadirSaludoEnMemoria`): el servidor ya no lo volverá a dar, así
+      // que va al hilo de la suya ahora que se carga. Se retira del mapa
+      // siempre que se carga su hilo.
+      const { [sessionId]: pendiente, ...otrosPendientes } = estado.saludosPendientes
+      if (pendiente) set({ saludosPendientes: otrosPendientes })
+
+      if (remotos.length === 0) {
+        const enMemoria = sonDeEstaSesion ? estado.messages : []
+        if (pendiente && !enMemoria.some((m) => m.id === pendiente.id)) {
+          set({ messages: [pendiente, ...enMemoria], messagesSessionId: sessionId })
+          return
+        }
+        if (enMemoria.length > 0) return
       }
 
       set({ messages: remotos, messagesSessionId: sessionId })
@@ -209,7 +303,49 @@ export const useChatStore = create<ChatState>((set) => ({
     }
   },
 
+  anadirSaludoEnMemoria: (sessionId: string, saludo: SaludoSinGuardar) => {
+    // Un id por conversación: si llegara dos veces, no se duplica.
+    const mensaje: Message = {
+      id: `saludo-${sessionId}`,
+      role: 'assistant',
+      content: saludo.content,
+      created_at: saludo.created_at,
+      // Con su firma vuelve como contexto en el primer mensaje: Mabel recuerda
+      // cómo abrió la conversación.
+      firma: typeof saludo.firma === 'string' ? saludo.firma : null,
+    }
+
+    // Mismo cuidado que `loadMessages`: el saludo tarda, y si para entonces el
+    // estudiante ya abrió otra conversación, este no es de la que está mirando
+    // y no puede pisar su hilo. Pero tampoco se tira: el servidor ya lo dio
+    // por dado y no lo volverá a generar. Espera en memoria a que se cargue el
+    // hilo de su conversación (segunda validación, C3).
+    const { currentSession } = useChatStore.getState()
+    if (currentSession && currentSession.id !== sessionId) {
+      set((state) => ({
+        saludosPendientes: { ...state.saludosPendientes, [sessionId]: mensaje },
+      }))
+      return
+    }
+
+    set((state) => {
+      const previos = state.messagesSessionId === sessionId ? state.messages : []
+      if (previos.some((m) => m.id === mensaje.id)) return {}
+      // Delante: es el primer mensaje de la conversación, y el orden del hilo
+      // es también el del contexto que el modelo recibe después.
+      return { messages: [mensaje, ...previos], messagesSessionId: sessionId }
+    })
+  },
+
   sendMessage: async (sessionId: string, content: string, opts?: { voiceMode?: boolean }) => {
+    // Sin historial, lo hablado solo existe aquí: los turnos firmados del
+    // hilo viajan como `contexto` para que Mabel lo recuerde (2.bis del
+    // diseño). Con historial no hay firmas y no se manda nada: la memoria es
+    // la base. Se toma antes de añadir el mensaje nuevo, que aún no tiene
+    // firma.
+    const estado = useChatStore.getState()
+    const contexto = estado.messagesSessionId === sessionId ? contextoFirmado(estado.messages) : []
+
     // Optimistically add user message
     const userMsg: Message = {
       id: `temp-${Date.now()}`,
@@ -233,7 +369,11 @@ export const useChatStore = create<ChatState>((set) => ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ content, voice_mode: opts?.voiceMode ?? false }),
+        body: JSON.stringify({
+          content,
+          voice_mode: opts?.voiceMode ?? false,
+          ...(contexto.length > 0 ? { contexto } : {}),
+        }),
       })
 
       if (!response.ok || !response.body) {
@@ -247,6 +387,13 @@ export const useChatStore = create<ChatState>((set) => ({
           .then((cuerpo) => cuerpo?.detail)
           .catch(() => undefined)
         set((state) => ({ messages: state.messages.filter((m) => m.id !== userMsg.id) }))
+        // Un error de sesión se atiende igual que en el resto de la
+        // aplicación, que va por axios y su interceptor: con 401 lo que se
+        // intentaba enviar queda como borrador y se avisa de la sesión
+        // caducada; con 403 de consentimiento, a re-aceptar (A-6). Después
+        // sigue el camino de siempre, para que la pantalla devuelva el texto
+        // al cuadro.
+        atenderErrorDeSesion(response.status, detalle, content)
         throw new MensajeNoEnviado(
           typeof detalle === 'string'
             ? detalle
@@ -258,13 +405,21 @@ export const useChatStore = create<ChatState>((set) => ({
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
       let accumulated = ''
+      let pendiente = ''
 
       while (true) {
         const { done, value } = await reader.read()
         if (done) break
 
-        const text = decoder.decode(value, { stream: true })
-        const lines = text.split('\n')
+        // Una lectura puede cortar una línea por la mitad: la última,
+        // incompleta, espera a la siguiente. Partir cada lectura por su cuenta
+        // perdía el trozo cortado —un pedazo de la respuesta, o el cierre
+        // entero, con el indicador de «está escribiendo» encendido para
+        // siempre—, y sin historial dejaba una firma que ya no cuadraba con el
+        // texto (2026-09-26).
+        pendiente += decoder.decode(value, { stream: true })
+        const lines = pendiente.split('\n')
+        pendiente = lines.pop() ?? ''
 
         for (const line of lines) {
           if (!line.startsWith('data: ')) continue
@@ -296,11 +451,17 @@ export const useChatStore = create<ChatState>((set) => ({
               accumulated += data.token
               if (enPantalla()) set({ streamingText: accumulated })
             } else if (data.done) {
+              // Sin historial, el cierre trae las firmas del turno: el mensaje
+              // del estudiante y la respuesta vuelven con ellas como contexto
+              // en el siguiente mensaje.
+              const firmaUsuario =
+                typeof data.firma_usuario === 'string' ? data.firma_usuario : null
               const assistantMsg: Message = {
                 id: data.message_id || `done-${Date.now()}`,
                 role: 'assistant',
                 content: accumulated,
                 created_at: new Date().toISOString(),
+                firma: typeof data.firma_respuesta === 'string' ? data.firma_respuesta : null,
               }
               const updates: Partial<ChatState> = {
                 streamingText: '',
@@ -337,7 +498,17 @@ export const useChatStore = create<ChatState>((set) => ({
                 // ya lo guardó (o no, porque el historial está apagado) y
                 // reaparecerá al volver a ella; lo que no puede es
                 // aparecer en otra.
-                ...(suya ? { messages: [...state.messages, assistantMsg], ...updates } : {}),
+                ...(suya
+                  ? {
+                      messages: [
+                        ...state.messages.map((m) =>
+                          m.id === userMsg.id && firmaUsuario ? { ...m, firma: firmaUsuario } : m,
+                        ),
+                        assistantMsg,
+                      ],
+                      ...updates,
+                    }
+                  : {}),
                 // Se escribe en los dos sitios que muestran el nombre. Con
                 // uno solo, la misma conversación se llamaría de dos formas
                 // distintas en la misma pantalla: la cabecera lee de
@@ -361,6 +532,19 @@ export const useChatStore = create<ChatState>((set) => ({
                   : {}),
               }))
             } else if (data.error) {
+              // Sin historial, el error de un turno sin respuesta trae la firma
+              // del mensaje: el servidor lo recibió y lo filtró, y así vuelve
+              // como contexto en el siguiente, como con historial, donde ya
+              // estaba guardado (validación de `flujo-del-estudiante`, C5).
+              const firmaUsuario =
+                typeof data.firma_usuario === 'string' ? data.firma_usuario : null
+              if (firmaUsuario) {
+                set((state) => ({
+                  messages: state.messages.map((m) =>
+                    m.id === userMsg.id ? { ...m, firma: firmaUsuario } : m,
+                  ),
+                }))
+              }
               if (enPantalla()) set({ streamingText: '', isStreaming: false })
               throw new Error(data.error)
             }

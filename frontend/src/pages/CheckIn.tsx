@@ -410,7 +410,10 @@ export default function CheckIn() {
                         'transform 0.15s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease',
                       transform: selected ? 'translateY(-2px)' : 'translateY(0)',
                       fontFamily: 'var(--font-sans)',
-                      color: selected ? 'var(--mabel-600)' : 'var(--ink-400)',
+                      // Pinta la carita. Con `--ink-400` las opciones sin
+                      // elegir se veían desvaídas (3,7:1); `--ink-500` es el
+                      // mismo tono que su etiqueta (Q-5, 2026-09-26).
+                      color: selected ? 'var(--mabel-600)' : 'var(--ink-500)',
                     }}
                     onMouseEnter={(e) => {
                       if (selected) return
@@ -420,7 +423,7 @@ export default function CheckIn() {
                     onMouseLeave={(e) => {
                       if (selected) return
                       e.currentTarget.style.borderColor = 'var(--ink-200)'
-                      e.currentTarget.style.color = 'var(--ink-400)'
+                      e.currentTarget.style.color = 'var(--ink-500)'
                     }}
                   >
                     <Icon size={28} strokeWidth={selected ? 2.2 : 1.8} aria-hidden="true" />
@@ -653,7 +656,7 @@ export default function CheckIn() {
                 <p
                   style={{
                     fontSize: 11,
-                    color: 'var(--ink-400)',
+                    color: 'var(--ink-500)',
                     textAlign: 'right',
                     margin: '2px 2px 0',
                   }}
@@ -698,7 +701,7 @@ export default function CheckIn() {
             <p
               style={{
                 fontSize: 11,
-                color: 'var(--ink-400)',
+                color: 'var(--ink-500)',
                 textAlign: 'right',
                 margin: '4px 2px 0',
               }}
@@ -854,7 +857,7 @@ function Section({
           <span
             style={{
               fontSize: 11,
-              color: 'var(--ink-400)',
+              color: 'var(--ink-500)',
               fontWeight: 500,
               flexShrink: 0,
               textAlign: 'right',

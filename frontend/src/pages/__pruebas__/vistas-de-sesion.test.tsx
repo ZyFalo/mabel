@@ -239,4 +239,72 @@ describe('Vistas de sesión', () => {
       expect(v, `\n${v.join('\n')}\n`).toEqual([])
     })
   })
+
+  /**
+   * La ficha de una conversación terminada no pinta «Invalid Date» (C-3a).
+   *
+   * `SessionDetail` formateaba las fechas con su propia función, sin guarda:
+   * una fecha que no se pudiera interpretar llegaba a la pantalla como
+   * «Sesión del Invalid Date», y la duración como «NaN h NaN min». Ahora usa
+   * el formateador compartido de `utils/formatoDeFechas.ts`, con el mismo
+   * formato que veía el estudiante.
+   */
+  describe('Detalle de una conversación terminada', () => {
+    beforeEach(() => {
+      useChatStore.setState({ messages: [], messagesSessionId: null, currentSession: null })
+    })
+
+    async function montar(sesion: Record<string, unknown>) {
+      vi.mocked(apiClient.get).mockImplementation(((url: string) => {
+        if (url === '/sessions/s1') return Promise.resolve({ data: { id: 's1', ...sesion } })
+        if (url === '/sessions/s1/messages') return Promise.resolve({ data: [] })
+        if (url === '/sessions/s1/rating') return Promise.resolve({ data: null })
+        return Promise.resolve({ data: {} })
+      }) as never)
+      const { default: SessionDetail } = await import('../SessionDetail')
+      const r = renderEnRuta(<SessionDetail />, {
+        ruta: '/session/s1/detail',
+        patron: '/session/:id/detail',
+      })
+      await esperar()
+      await esperar()
+      return r
+    }
+
+    it('una fecha inválida se muestra como —', async () => {
+      const { container } = await montar({
+        started_at: 'no-es-una-fecha',
+        ended_at: 'tampoco-es-una-fecha',
+        checkin_payload: null,
+      })
+
+      const texto = container.textContent ?? ''
+      expect(texto, 'la ficha llegó a montarse').toContain('Duración')
+      expect(texto, 'se pintó «Invalid Date» en la ficha').not.toContain('Invalid Date')
+      expect(texto, 'se pintó una duración con NaN').not.toContain('NaN')
+      expect(texto).toContain('Sesión del —')
+    })
+
+    it('el formato de una fecha válida no cambia', async () => {
+      const inicio = '2026-09-19T15:48:00Z'
+      const { container } = await montar({
+        started_at: inicio,
+        ended_at: '2026-09-19T16:30:00Z',
+        checkin_payload: null,
+      })
+
+      // Día, mes abreviado, año y hora: el que veía el estudiante antes del
+      // arreglo, calculado aquí igual que entonces para no depender de la
+      // zona horaria de la máquina que corre la prueba.
+      const esperado = new Date(inicio).toLocaleString('es-CO', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+      expect(container.textContent).toContain(`Sesión del ${esperado}`)
+      expect(container.textContent).toContain('42 min')
+    })
+  })
 })
