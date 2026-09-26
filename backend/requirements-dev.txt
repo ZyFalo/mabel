@@ -1,18 +1,24 @@
 # Dependencias que solo hacen falta para desarrollar y probar.
 #
-# Separadas de `requirements.txt` a propósito: ese archivo es el que
-# instala el Dockerfile, así que todo lo que entre ahí viaja dentro de la
-# imagen que sirve a los estudiantes. Un corredor de pruebas no tiene por
-# qué estar en producción — ni ocupando espacio, ni ampliando la
-# superficie de lo que se ejecuta en el contenedor.
+# Separadas de `requirements.txt` a propósito: de ese archivo sale
+# `requirements.lock`, que es lo que instala el Dockerfile, así que todo lo
+# que entre ahí viaja dentro de la imagen que sirve a los estudiantes. Un
+# corredor de pruebas no tiene por qué estar en producción — ni ocupando
+# espacio, ni ampliando la superficie de lo que se ejecuta en el
+# contenedor.
 #
-# Instalación local:
-#     pip install -r requirements.txt -r requirements-dev.txt
+# Instalación local, desde el bloqueo (las mismas versiones que el CI):
+#     pip install --require-hashes -r requirements-dev.lock
+# Si cambias este archivo, regenera los bloqueos: `docs/LOCAL_DEV_SETUP.md`.
 
 -r requirements.txt
 
 pytest>=8.4,<10
 pytest-asyncio>=1.0,<2
+# `tests/test_dependencias_fijadas.py` lo importa: se declara en vez de
+# contar con que llegue de rebote con pytest (el mismo riesgo que numpy
+# con scipy, DR-13).
+packaging>=24,<27
 
 # `ruff` NO se repite aquí: ya está en `requirements.txt`, y por tanto
 # dentro de la imagen. Sacarlo de allí es lo correcto —un formateador

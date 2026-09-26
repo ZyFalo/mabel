@@ -1,3 +1,9 @@
+# Lo que el backend PIDE, con rangos. Lo que se INSTALA está en
+# `requirements.lock` (la imagen) y `requirements-dev.lock` (el CI y el
+# entorno local): versiones exactas, también las transitivas, con hashes.
+# Si cambias este archivo, regenera los dos bloqueos con los comandos de
+# `docs/LOCAL_DEV_SETUP.md`; `tests/test_dependencias_fijadas.py` falla
+# mientras no se correspondan.
 fastapi>=0.115,<1
 uvicorn[standard]>=0.32,<1
 sqlalchemy[asyncio]>=2.0,<3

@@ -46,9 +46,13 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq5 curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Deps Python — capa cacheada por requirements.txt
-COPY backend/requirements.txt ./
-RUN pip install -r requirements.txt
+# Deps Python — desde el bloqueo, no desde los rangos de requirements.txt:
+# versiones exactas, también las transitivas, con hashes. Cada construcción
+# instala los paquetes que validaron el CI y las pruebas (la imagen base de
+# arriba sigue flotante) y pip rechaza lo que no coincida con su hash.
+# Cómo se regenera: docs/LOCAL_DEV_SETUP.md (cambio `fijar-dependencias`).
+COPY backend/requirements.lock ./
+RUN pip install --require-hashes -r requirements.lock
 
 # Código del backend
 COPY backend/ ./

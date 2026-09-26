@@ -22,6 +22,10 @@ This file provides guidance to Claude Code (claude.ai/code) and any other AI con
 ## Development Commands
 
 ```bash
+# Backend — dependencies: exact versions with hashes from the lock (same as CI and the image).
+# requirements.txt only states ranges; to change a version, regenerate both locks: docs/LOCAL_DEV_SETUP.md §4.1.bis
+cd backend && source .venv/bin/activate && pip install --require-hashes -r requirements-dev.lock
+
 # Backend — start dev server
 cd backend && source .venv/bin/activate
 uvicorn app.main:app --reload --port 8000
@@ -183,7 +187,7 @@ There is no teal accent in the code (the `#0F303A` of early drafts was never imp
 | 7 | Voice ASR/TTS | ✅ Done (migrated to browser Web Speech API 2026-09-06; server Whisper/Piper retired) |
 | 8 | Admin Panel | ✅ Done (commits `ffe1211`, `ca845f4`) |
 | 9 | 3D Avatar + Lip Sync | ⏳ Pending (MVP uses 2D layered-SVG avatar `LayeredMabelAvatar` in `/voice`, Chat and Home) |
-| 10 | Testing + CI + WCAG | 🟡 Partial — PWA ✅ and study-instrument import (D-13) ✅ (fase 5, `d58ad18`). Tests (2026-09-26): **639 pytest, 372 vitest, 121 e2e** (51 of them on the admin panel). CI (`.github/workflows/ci.yml`) runs ruff (`app tests scripts`) + pytest and eslint (at most 20 warnings) + tsc + vitest + build; **its backend job could not pass from 2026-09-15 to 2026-09-25** (R2-2: the variables lived in one step; fixed by moving them to job level), and the dev machine can't see its status (private repo, no `gh`): the PO checks Actions. **e2e are local-only** (they need backend and DB). WCAG: **admin panel verified WCAG 2.2 AA with axe in a real browser** (22 screens + 21 states, `docs/ADMIN_PANEL.md` §13); student side checked with axe in jsdom only (no contrast). See `docs/TESTING_STRATEGY.md` §4.5 |
+| 10 | Testing + CI + WCAG | 🟡 Partial — PWA ✅ and study-instrument import (D-13) ✅ (fase 5, `d58ad18`). Tests (2026-09-26): **648 pytest, 372 vitest, 121 e2e** (51 of them on the admin panel). CI (`.github/workflows/ci.yml`) installs the backend from `requirements-dev.lock` (pinned with hashes since 2026-09-26, change `fijar-dependencias`; the image installs `requirements.lock`) and runs ruff (`app tests scripts`) + pytest and eslint (at most 20 warnings) + tsc + vitest + build; **its backend job could not pass from 2026-09-15 to 2026-09-25** (R2-2: the variables lived in one step; fixed by moving them to job level, green again on `master` since `f129867`). The dev machine's terminal can't see its status (private repo, no `gh`): it is read in GitHub Actions from a browser session. **e2e are local-only** (they need backend and DB). WCAG: **admin panel verified WCAG 2.2 AA with axe in a real browser** (22 screens + 21 states, `docs/ADMIN_PANEL.md` §13); student side checked with axe in jsdom only (no contrast). See `docs/TESTING_STRATEGY.md` §4.5 |
 
 Additionally completed but not in original 10-phase plan:
 - LLM swap to OpenAI-compat + Mabel-Gemma4 (commit `768b17d`, 2026-05-23)
