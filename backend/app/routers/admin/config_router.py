@@ -349,12 +349,13 @@ async def get_admin_llm_info(
     _: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> LLMInfoResponse:
-    """Read-only snapshot of the LLM configuration for /admin/config #04.
+    """Instantánea de solo lectura de la configuración del modelo (/admin/config #04).
 
-    Returns provider / endpoint / model / api_key (masked) / timeout +
-    last_test info. Every field except last_test is sourced from process
-    settings (`.env`) — to change them, edit `.env` and restart the
-    backend. The API key is NEVER returned raw, only masked.
+    Devuelve proveedor, endpoint, modelo, clave (enmascarada), timeout y la
+    última prueba. `model` es el del adaptador del proveedor activo, que decide
+    `system_config.llm_provider_active` y cambia sin reiniciar (T-1,
+    2026-09-26). El resto, salvo la última prueba, sale del `.env`: cambiarlo
+    exige editarlo y reiniciar el backend. La clave NUNCA sale en claro.
 
     No audit log: this is a pure read of non-sensitive metadata (the
     one sensitive field, the API key, is masked at the service layer).

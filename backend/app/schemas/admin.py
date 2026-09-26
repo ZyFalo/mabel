@@ -440,7 +440,10 @@ class GeminiTestResponse(BaseModel):
 
     ok: bool
     latency_ms: int
-    model: str
+    # El del adaptador probado (T-1, 2026-09-26). Nulo solo si ni siquiera se
+    # pudo construir el adaptador: entonces no hay modelo al que atribuirle
+    # el fallo, y un nombre sacado del entorno sería plausible y falso.
+    model: str | None = None
     error: str | None = None
     last_test: LLMLastTestInfo | None = None
 
@@ -475,15 +478,15 @@ class ServicesHealthResponse(BaseModel):
 
 
 class LLMInfoResponse(BaseModel):
-    """Read-only snapshot of LLM configuration shown in /admin/config #04.
+    """Instantánea de solo lectura de la configuración del modelo (/admin/config #04).
 
-    Every field except `last_test` comes from process-level settings
-    (`.env`) and requires a backend restart to change. The panel is
-    diagnostic only: API keys, base URLs, and provider/model selection
-    are infrastructure secrets / boot-time bindings, not operational
-    knobs. The `last_test` block is updated by `POST /admin/config/
-    gemini/test` and persisted in `system_config` so it survives
-    backend restarts.
+    `model` sigue al proveedor activo de `system_config.llm_provider_active`,
+    que el panel cambia sin reiniciar: es el `model_name` de su adaptador (T-1,
+    2026-09-26). Los demás campos, salvo `last_test`, salen del `.env` y
+    cambiarlos exige reiniciar: claves, endpoints y timeouts son secretos y
+    parámetros de arranque, no mandos de operación. `last_test` lo actualiza
+    `POST /admin/config/gemini/test` y se guarda en `system_config`, así que
+    sobrevive a los reinicios.
     """
 
     provider: str

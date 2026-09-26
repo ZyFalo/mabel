@@ -146,6 +146,10 @@ class FakeLlm:
     stream devolvió un 200.
     """
 
+    # El contrato `LLMProvider` lo exige sin valor por defecto (T-1): es lo que
+    # el chat graba en `messages.meta.model`.
+    model_name = "modelo-de-prueba"
+
     def __init__(self, tokens: list[str] | None = None) -> None:
         self.tokens = tokens if tokens is not None else ["Hola", ", ", "cuéntame."]
         self.calls: list[dict] = []

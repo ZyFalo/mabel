@@ -772,15 +772,19 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"provider": "string", "base_url": "string", "model": "string", "api_key_masked": "●●●●●●a8f7", "api_key_configured": bool, "timeout_ms": int, "last_test": {LLMLastTestInfo} | null}
   ```
-- **Notas**: la API key NUNCA se retorna raw — solo masked. Cambiar provider/model/base_url requiere editar `.env` y restart.
+- **Notas**:
+  - La API key NUNCA se retorna raw — solo masked.
+  - `model` es el `model_name` del adaptador del **proveedor activo**, y ese lo decide `system_config.llm_provider_active`, que el panel cambia sin reiniciar (2026-09-26, T-1): con `gemini` es `GEMINI_MODEL`; con `mabel_gemma4`, `LLM_MODEL`.
+  - `provider`, `base_url`, `timeout_ms` y la clave siguen saliendo del `.env`, y cambiarlos exige editarlo y reiniciar.
 - **Implementación**: `admin/config_router.py:319`
 
 #### POST /admin/config/gemini/test
 - **Request body**: vacío.
 - **Response 200** (`GeminiTestResponse`):
   ```json
-  {"ok": bool, "latency_ms": int, "model": "string", "error": "string | null", "last_test": {LLMLastTestInfo} | null}
+  {"ok": bool, "latency_ms": int, "model": "string | null", "error": "string | null", "last_test": {LLMLastTestInfo} | null}
   ```
+- **`model`** (2026-09-26, T-1): el `model_name` del mismo adaptador que se prueba, el del proveedor activo en `system_config`. Es `null` solo si ni siquiera se pudo construir el adaptador: entonces no hay modelo al que atribuir el fallo, y un nombre sacado del entorno sería plausible y falso. Lo mismo vale para `details.model` de la bitácora.
 - **Audit log**: `action="change_config"`, `target_type="gemini_test"`, `details={ok, latency_ms, model, error}`. NUNCA loguea prompt/response (D-03).
 - **Notas — D-12 compliance**: el servicio (`gemini_ping`) flushea el UPSERT en `llm_last_test` dentro de un SAVEPOINT pero NO commitea; el router emite el ÚNICO commit que persiste UPSERT + audit_log atómicamente. Fix de F1 (2026-05-23).
 - **Implementación**: `admin/config_router.py:339`

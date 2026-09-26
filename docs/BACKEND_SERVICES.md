@@ -118,6 +118,7 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 **Constructor**: `ChatService(session_repo, message_repo, preference_repo, llm: LLMProvider, guardrails=None, provider_name="mabel_gemma4", config_repo=None)`.
 
 - `provider_name` lo inyecta el factory (`get_llm_provider`) para condicionar comportamientos por motor sin re-leer BD.
+- `llm` se envuelve siempre en `ProveedorVigilado` (§4.6, 2026-09-26), salvo que llegue `None` o ya envuelto. Así el envío, el saludo y el titulado pasan por las mismas guardas de salida y ninguna llamada nueva al modelo nace sin ellas. Se envuelve en el constructor y no en la factoría porque las pruebas y los scripts construyen el servicio directamente.
 - `config_repo` es el `SystemConfigRepository` de la request, de donde salen las **líneas de crisis** que el prompt nombra (2026-09-17). `session_router._get_chat_service` pasa la **misma instancia** que ya usan los guardrails: el repositorio cachea por instancia y carga todas las filas de `system_config` en un solo SELECT, que el pre-filtro ya dispara en cada mensaje — la lectura no añade ninguna consulta. Es opcional (`None`) para tests y scripts sin BD, y en ese caso se usa el respaldo nacional.
 
 **Métodos públicos** (todos `async`):
@@ -148,12 +149,17 @@ Pipeline principal. Yields strings JSON parciales que el router envuelve en SSE.
    - Mabel-Gemma4: el prompt fijo del fine-tuning **no se toca**. El contexto —check-in y líneas de crisis— se inyecta como **prefijo del primer user turn de la ventana** via `_inject_context_into_first_user_turn` (durabilidad: aunque la ventana deslice, cada llamada re-aplica el prefijo sobre el `oldest-user-in-window`). Un **solo** corchete con una sección rotulada por bloque: el check-in es «lo que el estudiante reportó» y las líneas son configuración operativa, y mezclarlos bajo una etiqueta le pondría al estudiante en la boca unos teléfonos que no escribió. Lo que se persiste en `messages.content` es el texto original, sin prefijo.
    - Modelo genérico (Gemini/OpenAI): al system prompt se le anexan las líneas vigentes (`_crisis_lines_system_suffix`), igual que ya se hacía con el suffix de modo voz y bajo la misma condición.
 6. **Voice mode adjustments**: si `voice_mode` y NO es Gemma4, anexa `_voice_mode_system_suffix()` con reglas de prosodia TTS (sin markdown, sin emojis, interjecciones suaves, etc.). Siempre limpia markdown del historial assistant via `_strip_assistant_markdown()` para evitar que el modelo mirroree formato del pasado.
-7. **Suelta la conexión y stream LLM**: un `commit()` inmediatamente antes de `generate_stream`, **con y sin historial** (R2-5, 2026-09-26), para que ninguna transacción siga abierta mientras el modelo genera; ver «Transacciones y conexiones» en §7 (`database.py`). Después, `await for token in self.llm.generate_stream(messages, system_prompt, usage_sink={})`, que yieldea cada token como `{"token": "..."}`.
+7. **Suelta la conexión y stream LLM**: un `commit()` inmediatamente antes de `generate_stream`, **con y sin historial** (R2-5, 2026-09-26), para que ninguna transacción siga abierta mientras el modelo genera; ver «Transacciones y conexiones» en §7 (`database.py`). Después, `await for token in self.llm.generate_stream(messages, system_prompt, usage_sink={}, corte={})`, que yieldea cada token como `{"token": "..."}`. Lo que llega ya pasó por `ProveedorVigilado` (§4.6): llega con un retraso de `VENTANA_DE_RETENCION` caracteres, y es exactamente lo que se muestra, se guarda y analiza el post-filtro.
+   - **Si la envoltura corta**, rellena `corte` con el motivo.
+     - `degeneracion`: lo emitido se conserva y el cierre trae el `aviso` de siempre («Mabel se quedó repitiéndose…»). Si no llegó a soltarse nada (trozos grandes, como los de Gemini), no hay respuesta que conservar: el turno se anota en `sessions.meta.turnos_sin_respuesta` con `"error": "degeneracion"`, para que no sea invisible (validación de ④, C3), y se cierra como el fallo del proveedor sin texto, con `{"error": ERROR_DE_DEGENERACION_SIN_TEXTO}` y sin `done`. Un `done` sin ningún token dejaba en el chat una burbuja vacía de Mabel con un aviso sobre algo que el estudiante no vio (segunda validación, C5). Un atasco con texto ya mostrado no se anota como turno sin respuesta: sí la tuvo (P3).
+     - `identidad`: la respuesta termina con la frase fija de Mabel y no hay aviso, porque no es un fallo técnico.
+   - En los dos casos se registra un aviso en el log con el motivo, los caracteres soltados y la sesión, y `meta.corte` lleva el motivo cuando hay mensaje que guardar. Sin historial, el log es el único rastro.
+   - El freno de bucles vivía aquí, en línea, hasta el 2026-09-26.
 8. **Error mapping**: catch `ValueError` y mapea a mensajes accionables por código (`429`, `401`, `timeout`, `cold start`, `model not found`, `connect/network`). Loguea con `logging.exception`. Después **ramifica según si llegó algo** (2026-09-17):
    - `full_response` vacío → yieldea `{"error": "..."}` y `return`, como siempre.
    - Ya había texto → **no** emite `error`: guarda el mensaje en `aviso` y **sigue el camino normal** (post-filtro, persistencia, titulado, `done`). Antes hacía `return` aquí, así que nada de eso ocurría; y como el cliente borra `streamingText` al ver un `error`, el estudiante veía la respuesta entera, la veía desaparecer y se quedaba sin contestación (medido en producción con un 429 tras la respuesta completa). Tests: `tests/test_cierre_del_turno.py`.
 9. **Post-filter guardrails** sobre `full_response`, con `record_event=not pre_risk["event_recorded"]`: si el pre-filtro ya abrió un evento para este turno, el post analiza pero **no** crea un segundo. Ver §2.8.
-10. **Persistencia assistant** (si `save_history` y respuesta no vacía): incluye `latency_ms`, `llm_latency_ms` (igual al total para chat texto-only — Fase 8.1 D-03), `tokens_prompt/completion` desde `usage_sink`, `meta={"model": settings.LLM_MODEL}`, safety_flags.
+10. **Persistencia assistant** (si `save_history` y respuesta no vacía): incluye `latency_ms`, `llm_latency_ms` (igual al total para chat texto-only — Fase 8.1 D-03), `tokens_prompt/completion` desde `usage_sink`, safety_flags y `meta={"model": self.llm.model_name, "provider": self.provider_name}`, más `corte` si hubo corte. El modelo es el del adaptador que respondió (T-1, 2026-09-26). Antes se grababa `settings.LLM_MODEL`, que con Gemini activo atribuía al fine-tune respuestas que no había dado. Claves de `meta`: `docs/DB_SCHEMA.md`, tabla `messages`.
 11. Yield `done` payload con `message_id`, `latency_ms`, `risk_detected` si aplica, `topic_hint` si se tituló, y **`aviso`** si el proveedor falló después de haber emitido tokens (contrato de API: `docs/API_REFERENCE.md`).
 
 #### `es_de_riesgo(content) -> bool` (2026-09-23)
@@ -164,6 +170,14 @@ Si el mensaje trae señales de riesgo, sin registrar nada (delega en `Guardrails
 
 `antes_del_modelo` (2026-09-23): se llama justo antes de llamar al modelo, y solo si se va a llamar. El router pasa ahí el límite de R-4, para que un saludo que ya existe o de una sesión ajena no gaste cupo. Justo después, un `commit()` suelta la conexión antes de esperar al modelo (R2-5, 2026-09-26): el saludo leía la sesión, sus mensajes, las preferencias y las líneas de crisis y esperaba con la transacción abierta. Va después del límite para que un 429 no confirme nada.
 Genera el primer mensaje de Mabel al abrir una sesión con check-in completado.
+
+**Guardas de salida (2026-09-26)**: el saludo pasa por `ProveedorVigilado` como el envío (ARQ2-03a: antes no tenía freno de bucles, y lleva las líneas de crisis).
+- Si el freno corta por degeneración, el saludo **se descarta entero** y devuelve `None`, sin guardar nada: es el mismo camino que un saludo duplicado, y el cliente sigue sin saludo.
+- Si salta la identidad, se comporta como el envío: termina con la frase fija y guarda `meta.corte = "identidad"`.
+- Todo corte del saludo queda en el log («Saludo cortado por …»), que sin historial es el único rastro.
+- `meta` graba `model` (el del adaptador), `provider` y `greeting: true`.
+
+El titulado (`_maybe_title_session`) también pasa por la envoltura, y **cualquier corte descarta el título**. Se descarta a propósito y no se deja en manos de `looks_like_title`, que se queda con la primera línea aunque debajo venga la filtración.
 
 **Race protection** (clave): el frontend (React StrictMode) puede disparar el endpoint dos veces. El `if existing: return None` al inicio NO es atómico. La protección real es el partial UNIQUE INDEX `uq_messages_session_greeting` (`role='assistant' AND meta->>'greeting' = 'true'`) — el segundo INSERT raise `IntegrityError`, se rollbackea y se devuelve `None`.
 
@@ -353,7 +367,7 @@ Consent versions:
 
 LLM info / health:
 - `_mask_api_key(raw) -> (masked, is_configured)` — Bullets + last 4 chars. Bullets-only si key < 12 chars (4 chars expuestos serían ≥33% del key).
-- `_resolve_active_llm_model()` — Branch por `LLM_PROVIDER`: `gemini_native` → `GEMINI_MODEL`, default → `LLM_MODEL`. **Single source of truth** para que ping y info nunca disagreen.
+- `async _resolve_active_llm_model()` — El `model_name` del adaptador que resuelve el proveedor activo (`get_llm_provider(self.db)`: manda `system_config.llm_provider_active`, y el entorno es solo el respaldo). Hasta el 2026-09-26 deducía el modelo de `LLM_PROVIDER` del entorno: con la base en `gemini` y el entorno en `openai_compat`, el panel decía `LLM_MODEL` mientras respondía Gemini (T-1 por otra vía). `gemini_ping` toma el modelo del mismo adaptador que prueba. Si ni siquiera se puede construir, el resultado lleva `model: null`, y por eso `GeminiTestResponse.model` admite nulo. Las demás fichas del panel (proveedor, endpoint, clave, timeout) siguen leyendo el entorno.
 - `async get_llm_info() -> dict` — Snapshot provider/base_url/model/api_key_masked/timeout_ms/last_test. Valida shape de `last_test` defensivamente.
 - `async _persist_last_test(payload)` — UPSERT `system_config.llm_last_test` envuelto en **SAVEPOINT (`begin_nested`)** para que un fallo aquí no poison la transacción del audit log (D-12 compliance restaurado). Invalida `repo._cache` via `repo.invalidate()` (F10). Swallow + log en exception.
 - `async get_services_health() -> dict` — Health checks: DB (`SELECT 1`), LLM (lee `system_config.llm_last_test`), voz (fila informativa `status: na` — Web Speech API en el navegador, sin dependencia de servidor), uptime (`monotonic() - _PROCESS_START_TS`).
@@ -543,10 +557,13 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 ## 4. Services LLM (`backend/app/services/llm/`)
 
-### 4.1 `provider.py` — Protocol (26 líneas)
+### 4.1 `provider.py` — Protocol (41 líneas)
 
 ```python
 class LLMProvider(Protocol):
+    @property
+    def model_name(self) -> str: ...
+
     async def generate_stream(
         self, messages: list[dict], system_prompt: str,
         config: dict | None = None, usage_sink: dict | None = None,
@@ -555,15 +572,18 @@ class LLMProvider(Protocol):
 
 Contrato sobre `usage_sink`: el adapter MUST poblar `prompt_tokens` y `completion_tokens` cuando estén disponibles (best-effort; no raise si el provider no expone usage).
 
-### 4.2 `__init__.py` — Factory (33 líneas)
+`model_name` (2026-09-26, T-1): el modelo que responde de verdad, que es lo que el chat graba en `messages.meta.model`. **Sin valor por defecto a propósito**: un adaptador (o un doble de prueba) que no lo declare hace fallar el guardado, en vez de grabar en silencio un nombre plausible y falso, que es justo el defecto que se corrigió.
 
-`get_llm_provider() -> LLMProvider` — lee `settings.LLM_PROVIDER`:
-- `"gemini_native"` → `GeminiAdapter` (fallback legacy)
-- default `"openai_compat"` → `OpenAICompatAdapter`
+### 4.2 `__init__.py` — Factory (129 líneas)
 
-Función (no singleton) porque cada request construye su propio adapter — matches `session_router._get_chat_service`.
+`async get_llm_provider(db=None) -> tuple[LLMProvider, str]` — devuelve `(adaptador, nombre_del_proveedor)`:
+- El proveedor activo lo decide `resolve_active_provider(db)`: **manda `system_config.llm_provider_active`** (editable desde el panel, sin redeploy), y `LLM_PROVIDER` del entorno es solo el respaldo (sin base, o con un valor desconocido en la base).
+- `"gemini"` → `GeminiAdapter`, `"mabel_gemma4"` → `OpenAICompatAdapter`.
+- El nombre viaja al `ChatService` como `provider_name`.
 
-### 4.3 `openai_adapter.OpenAICompatAdapter` (201 líneas)
+Función (no singleton) porque cada request construye su propio adapter — matches `session_router._get_chat_service`. El adaptador sale crudo: lo envuelve `ChatService` (§4.6).
+
+### 4.3 `openai_adapter.OpenAICompatAdapter` (206 líneas)
 
 **Funciona contra cualquier endpoint OpenAI-compat**: Gemini OpenAI-compat, OpenAI, Mabel-Gemma4 (Modal serverless), vLLM/Ollama, OpenRouter. Switching de provider sólo cambia 3 env vars.
 
@@ -571,7 +591,7 @@ Función (no singleton) porque cada request construye su propio adapter — matc
 - `COLD_START_MAX_RETRIES = 8`, `COLD_START_BACKOFF_SECONDS = 10`. Se pensaron para un arranque de 60-90 s; el 2026-09-26 se midieron cinco de 139 a 201 s hasta la primera palabra, y en uno el adaptador se rindió a los 86 s. Cambiar este presupuesto lo decide el PO (fuera del cambio `espera-en-frio`, que solo ajusta la interfaz).
 - `TRANSIENT_MAX_RETRIES = 3`, `TRANSIENT_BASE_BACKOFF_SECONDS = 1.0` (compensa `max_retries=0` del SDK).
 
-**Constructor**: `AsyncOpenAI(api_key=settings.effective_llm_api_key, base_url=settings.LLM_BASE_URL, timeout=settings.LLM_TIMEOUT_MS/1000, max_retries=0)`.
+**Constructor**: `AsyncOpenAI(api_key=settings.effective_llm_api_key, base_url=settings.LLM_BASE_URL, timeout=settings.LLM_TIMEOUT_MS/1000, max_retries=0)`. `model_name` = `LLM_MODEL`, el mismo nombre que viaja en cada petición.
 
 **`generate_stream`**:
 - Antepone `{"role": "system", "content": system_prompt}` si no vacío.
@@ -585,29 +605,49 @@ Función (no singleton) porque cada request construye su propio adapter — matc
 2. **Transient (429/502/504)**: backoff exponencial 1s, 2s, 4s (3 intentos).
 3. Otros → bubble inmediato tras 1 intento.
 
-### 4.4 `gemini_adapter.GeminiAdapter` (76 líneas — legacy fallback)
+### 4.4 `gemini_adapter.GeminiAdapter` (85 líneas — legacy fallback)
 
-**Constructor**: `genai.configure(api_key=settings.GEMINI_API_KEY)`. `system_instruction` se bindea por-call (no por-construct).
+**Constructor**: `genai.configure(api_key=settings.GEMINI_API_KEY)`. `system_instruction` se bindea por-call (no por-construct). `model_name` = `GEMINI_MODEL`, el mismo que se pide al SDK: un solo sitio para el nombre.
 
 **`generate_stream`**: Construye `GenerativeModel(model_name, system_instruction=system_prompt or None)` fresh por request. **Crítico**: el comentario nota que omitir `system_instruction` silently DROPPEA el system prompt (rompe la identity guardrail — el modelo podría revelar "Soy Gemini"). Mapea Gemini's `usage_metadata` (`prompt_token_count`, `candidates_token_count`) al `usage_sink`. Overwrites en cada chunk porque Gemini emite cumulative (no delta). Wrappea como `ValueError(f"LLM_ERROR: {e}")`.
 
-### 4.5 `prompts.py` (313 líneas)
+### 4.5 `prompts.py` (404 líneas)
 
-**Dos system prompts** soportados:
+**Dos system prompts**, uno por motor (corregido el 2026-09-26; este apartado describía aún el reparto de mayo):
 
-1. **`MABEL_GEMMA4_SYSTEM_PROMPT`** (~16 líneas literal) — Prompt B+ EXACTO con el que se fine-tuneó `mabel-gemma4-e4b-Q4_K_M`. Cambiarlo degrada calidad (safety guardrails debilitan, deja de ser conversacional, puede diagnosticar). Documenta riesgo residual: si Modal serve el modelo BASE por error de deploy, brand leak posible — mitigación operativa (`/api/v1/llm/health` para pre-warming + smoke chat).
-2. **`MABEL_SYSTEM_PROMPT`** (~25 líneas) — Versión rica con identidad, personalidad, límites, para LLMs no entrenados.
+1. **`MABEL_GEMMA4_SYSTEM_PROMPT`** — el texto EXACTO con el que se fine-tuneó `mabel-gemma4-e4b-Q4_K_M`. No se toca: cambiarlo degrada el comportamiento entrenado, y `tests/test_lineas_de_crisis_en_el_prompt.py` lo compara byte a byte. No lleva la regla de identidad; la aplica el filtro de salida (§4.6).
+2. **`MABEL_GENERICO_SYSTEM_PROMPT`** (2026-09-19) — para Gemini: `IDENTIDAD + FORMA + SUSTANCIA + DERIVACION + CRISIS + FIRMEZA`, medido con `scripts/banco_de_prompts.py`, que importa estas constantes en vez de copiarlas.
 
-**Detector**:
-- `is_mabel_gemma4() -> bool` — `settings.LLM_FLAVOR == "mabel_gemma4"`. **Decisión explícita** desde 2026-05-23: antes inferia por substring match en `LLM_MODEL` (frágil: rename a `'umb-gemma4-prod'` → False cuando debía ser True; coincidencia tipo `'mabel-gemma3-otro'` → True cuando debía ser False).
+**Qué prompt recibe cada motor**: lo decide `provider_name` (§4.2), no una variable de entorno.
+- `build_system_prompt(checkin_payload, provider_name)`: `mabel_gemma4` → el prompt fijo; cualquier otro → el genérico. `checkin_payload` se ignora: el check-in viaja en el primer turno del usuario, con los dos motores.
+- `is_mabel_gemma4()` está deprecada y devuelve `True` constante. `LLM_FLAVOR` no la alimenta ni la lee nadie.
 
 **Builders**:
-- `build_checkin_context_block(checkin_payload) -> str` — Serializa los 7 campos del check-in: `mood (0-10)`, `energy (1-4)`, `stress (1-4)`, `sleep_quality (str)`, `sleep (float opcional)`, `loneliness (1-4)`, `focus (str|list)`, `focus_other (str)`, `note (str)`. Returns "" si payload vacío. Usado por: (a) `_build_system_prompt_generic` (concat al system para Gemini/OpenAI), (b) `chat_service` directo para inyectar como prefijo al primer user turn cuando es Mabel-Gemma4.
-- `build_system_prompt(checkin_payload) -> str` — Si `is_mabel_gemma4()` → prompt fijo sin modificar. Else → `_build_system_prompt_generic` con check-in inline.
-- `_build_system_prompt_generic(checkin_payload)` — Concat de `MABEL_SYSTEM_PROMPT` + bloque "CONTEXTO DEL ESTUDIANTE" + instrucción explícita ("no repitas textual, demuestra empatía", "si ánimo bajo + sin batería → valida descanso, no propongas ejercicios activos").
+- `build_checkin_context_block(checkin_payload) -> str` — Serializa los 7 campos del check-in: `mood (0-10)`, `energy (1-4)`, `stress (1-4)`, `sleep_quality (str)`, `sleep (float opcional)`, `loneliness (1-4)`, `focus (str|list)`, `focus_other (str)`, `note (str)`. Returns "" si payload vacío. `chat_service` lo inyecta como prefijo del primer turno del usuario con los dos motores.
 - `_format_focus(focus, focus_other)` — Soporta string (legacy) o list, concatena `(otro: "...")` si list incluye `"Otro"`.
 
 **Diccionarios de label**: `_SLEEP_QUALITY_LABEL`, `_ENERGY_LABEL`, `_STRESS_LABEL`, `_LONELINESS_LABEL` — mapean valores numéricos/strings a descripciones humanas que el LLM puede empatizar mejor.
+
+### 4.6 `vigilancia.ProveedorVigilado` (2026-09-26, cambio `costura-del-proveedor`)
+
+Un `LLMProvider` que envuelve al adaptador real y aplica las **guardas de salida** a toda llamada del chat al modelo: el envío, el saludo y el titulado. `ChatService` envuelve todo lo que recibe (§2.5), así que ninguna de las tres puede saltárselo. `model_name` se delega sin valor por defecto. Todo ocurre en memoria: entre el `commit()` de R2-5 y el modelo no hay ningún acceso a la base, y dentro del bucle de trozos tampoco.
+
+- **Ventana de retención** (`VENTANA_DE_RETENCION = 140`): suelta el texto con retraso, por los mismos trozos que manda el modelo, para que una guarda corte antes de que el estudiante vea lo cortado.
+  - Se cuenta sobre el texto plegado (minúsculas, sin tildes, sin markdown ni comillas, espacios reducidos): así la garantía no depende de cuánto formato meta el modelo.
+  - `test_todos_los_patrones_caben_en_la_ventana` exige que la coincidencia más larga de cualquier patrón quepa en ella (hoy mide 137; era 119 antes de la segunda validación, con W = 120).
+  - Una coincidencia que espera a la palabra siguiente para decidirse (¿«Google DeepMind» o «Google Meet»?) retiene desde su principio hasta que se decide, por larga que sea esa palabra (`_Salida.candidata`). Se busca con dos centinelas al final: «.» (la palabra acabó) y «x.» (la palabra sigue), porque un trozo que acaba en «Teams» puede seguir con «ters» (segunda validación, C6).
+  - Coste medido (`scripts/medir_primer_texto.py`): el primer texto llega ~36 trozos más tarde (1,27 s con el modelo a 30 trozos/s; 1,07 s con W = 120); la respuesta entera tarda lo mismo; 58 µs de CPU por trozo (31 antes de la segunda validación, que añadió la tercera búsqueda y la descripción libre).
+- **Filtro de identidad** (R2-6): 19 patrones de frases en las que Mabel habla de sí misma nombrando un modelo, una familia o a quien la hizo. Salen de la conversación real del 2026-09-20 y de la corrida del banco contra Mabel-Gemma4 del 2026-09-26, y se diseñaron contra un **corpus etiquetado**, `tests/corpus_identidad.py`: 217 positivos (las 7 filtraciones reales, sus variantes de forma y las que encontraron las dos validaciones) y 65 negativos. Las pruebas lo recorren entero por la envoltura, con trozos de 1, 4 y 25 caracteres. Es una segunda red, no una garantía: en 150 filtraciones escritas sin ver los patrones corta 80 (54 de las 94 que nombran a Gemma, Gemini, Google o DeepMind) y deja intactas 147 de 150 menciones legítimas. Se le escapan las construcciones sin sus anclajes («mi base es Gemma», «vengo de Google»); ver D8 del cambio.
+  - «Google» suelto, «tu amiga Gemma», «Géminis», «llama» como verbo y «meta» como objetivo no lo disparan.
+  - En «soy un/una …» cabe una descripción libre de hasta 40 caracteres antes de «de/por + empresa» o de «de/en/sobre/con/a partir de + familia» («soy un modelo de lenguaje muy avanzado de Google», «soy una versión ajustada de Gemma 4»). La cortan una negación o un contraste, algo del estudiante o un producto delante de la empresa («tu cuenta de Google», «búsquedas de Google») y un «y» pegado a la preposición. Así no cortan «no soy un buscador de Google» ni «soy una IA y de Google no sé nada».
+  - Tras el verbo o el participio, la empresa va pegada, o tras quien la representa («el equipo de», «ingenieros de», «la tecnología de», «datos de»). Un producto suyo no cuenta («Google Meet», «Microsoft Excel»), ni la primera persona tras un verbo de cita («me dices que me entrenaron en Google»), ni «mi modelo de Gemini» (el proyecto del estudiante).
+  - La versión pegada a la familia cuenta («Gemma4», como en el id del modelo), y «Géminis» no. Las comillas simples no cuentan, así que el apóstrofo inglés tampoco: «I'm» se pliega a «im».
+  - Si salta, se suelta lo retenido hasta el principio de la oración, o hasta la coincidencia si la oración ya había empezado a salir. Después va `FRASE_DE_IDENTIDAD` como un trozo más, y se cierra el stream del modelo.
+- **Freno de degeneración** (`_se_esta_repitiendo`, mudado desde `chat_service` con sus umbrales): tras cada trozo; si corta, lo retenido se descarta y el stream se cierra. Con trozos grandes puede cortar antes de soltar nada: entonces el envío anota el turno en `sessions.meta.turnos_sin_respuesta` (`"error": "degeneracion"`) y cierra con un `error`, como un turno que el proveedor dejó sin respuesta.
+- **Sink `corte`**: `generate_stream(..., corte={})` lo rellena con `{"motivo": "identidad" | "degeneracion", "caracteres_soltados": n}`, igual que `usage_sink`. Los adaptadores no lo reciben.
+- **Si el proveedor falla a mitad**, lo retenido se revisa y se suelta antes de propagar el `ValueError`: el chat conserva lo que ya llegó y avisa en el cierre, como antes de la ventana.
+
+Pruebas: `tests/test_proveedor_vigilado.py`, con las frases del filtro en `tests/corpus_identidad.py`. El banco de prompts puede pasar una corrida guardada por esta misma envoltura, sin llamar al modelo: `python -m scripts.banco_de_prompts --filtrar <crudo.json>`.
 
 ---
 
@@ -668,14 +708,14 @@ Variables:
 |---|---|---|
 | `DATABASE_URL` | (required) | Postgres async. Coerced a `postgresql+asyncpg://` por `_coerce_async_pg_url` (Railway inyecta `postgres://`). |
 | `JWT_SECRET` | `""` | Secret HS256. **Default vacío deliberado**: procesos auxiliares (cron de retención, scripts) importan `settings` sin necesitar JWT. El web service lo valida en su `lifespan` (`app.main`) y aborta boot si está vacío. |
-| `LLM_PROVIDER` | `"openai_compat"` | `"openai_compat"` (default, soporta Gemini OpenAI-compat / OpenAI / vLLM / Ollama / Mabel-Gemma4 / OpenRouter) o `"gemini_native"` (SDK Google legacy). |
-| `LLM_FLAVOR` | `"generic"` | `"mabel_gemma4"` → usa `MABEL_GEMMA4_SYSTEM_PROMPT` (fine-tune) + inyecta check-in al user turn. `"generic"` → `MABEL_SYSTEM_PROMPT` con check-in inline. Decisión explícita (no inferencia por substring de model name — frágil). |
+| `LLM_PROVIDER` | `"openai_compat"` | **Solo respaldo**: el motor lo elige `system_config.llm_provider_active` (§4.2), y esta variable solo cuenta sin base o con un valor desconocido en ella. `"openai_compat"` → `OpenAICompatAdapter` (Mabel-Gemma4 en Modal, o cualquier endpoint OpenAI-compat); `"gemini_native"` → `GeminiAdapter`. |
+| `LLM_FLAVOR` | `"generic"` | **Inerte**: nada la lee. El prompt y el camino del contexto los decide `provider_name` (`build_system_prompt(..., provider_name=...)`). La retira el cambio `limpieza-previa`. |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Endpoint OpenAI-compat. |
 | `LLM_API_KEY` | `""` | Key para `OpenAICompatAdapter`. |
-| `LLM_MODEL` | `"gemini-2.5-flash"` | Model id. |
+| `LLM_MODEL` | `"gemini-2.5-flash"` | Model id de `OpenAICompatAdapter`. Con `mabel_gemma4` activo, es lo que se graba en `messages.meta.model`. |
 | `LLM_TIMEOUT_MS` | `30000` | Timeout HTTP del cliente OpenAI. |
 | `GEMINI_API_KEY` | `""` | Legacy. Usado como fallback por `effective_llm_api_key`. |
-| `GEMINI_MODEL` | `"gemini-2.5-flash"` | Para `GeminiAdapter` legacy. |
+| `GEMINI_MODEL` | `"gemini-2.5-flash"` | Para `GeminiAdapter`. Con `gemini` activo, es lo que se graba en `messages.meta.model` (T-1). |
 | `GEMINI_TIMEOUT_MS` | `30000` | Para `GeminiAdapter`. |
 | `CORS_ORIGINS` | `"http://localhost:5173"` | Comma-separated. Property `cors_origins_list` lo splittea. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Mensajes incluidos en el contexto LLM. |
@@ -702,7 +742,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 **El pool** (R2-5, 2026-09-26): el de SQLAlchemy por defecto —5 conexiones + 10 de desborde y 30 s de espera— con `pool_pre_ping=True`, que comprueba cada conexión antes de prestarla y cambia la que el servidor o el proxy hayan cerrado, y `pool_recycle=1800`, para que ninguna se preste con más de media hora: SQLAlchemy la renueva al ir a prestarla, no mientras espera en el pool. **No se sube `pool_size`**: escondería la retención en vez de quitarla y chocaría con el máximo de conexiones del Postgres de Railway. Tampoco se añaden procesos (`docs/DEPLOY_RUNBOOK.md` §3.4). Test: `tests/test_pool_de_conexiones.py`.
 
-**Transacciones y conexiones** (R2-5 / PER2-01 / PER2-02, 2026-09-26). La sesión de `get_db` vive hasta que termina la respuesta —con un `StreamingResponse`, hasta el último byte del stream— y retiene una conexión del pool desde su primera lectura hasta el siguiente `commit()` o `rollback()`. La regla, en el chat, el saludo y `/llm/health`: **ninguna transacción abierta mientras se espera al modelo o a un proveedor externo**. Por eso hay un `commit()` inmediatamente antes de `generate_stream` en `ChatService.send_message`, con y sin historial, y en `generate_greeting`, después del límite de R-4; y otro en `GET /llm/health` justo después de `resolve_active_provider`, antes del ping o de la caché. El titulado ya llegaba sin transacción: se pide después del `commit()` del mensaje del asistente. Confirmar una transacción que solo leyó no escribe nada, y con `expire_on_commit=False` lo leído sigue valiendo (tampoco levanta si una lectura anterior falló por SQL: comprobado con asyncpg y Postgres 18). Hasta esa fecha, cada mensaje retenía su conexión `idle in transaction` toda la generación, y el pool agotado tumbaba también el inicio de sesión y `/llm/health`; `/api/v1/health` no toca la base y no se veía afectado. Test: `tests/test_conexion_libre_durante_el_modelo.py`, que mira el estado de la transacción mientras el modelo genera —al empezar y en cada trozo de la respuesta—, no la posición del `commit()`, así que falla si alguien añade una lectura entre los dos o dentro del bucle que recibe los trozos; cubre el saludo con historial y sin él, y `/llm/health` por sus dos caminos, el ping y la caché. **Fuera de este cambio** quedan dos rutas que leen la base y esperan a un servicio externo sin soltar la conexión (validación del 2026-09-26): la prueba del motor del panel, `POST /admin/config/gemini/test`, que espera al modelo, y `POST /auth/forgot-password` cuando la cuenta existe, que espera el envío por Resend (hasta `EMAIL_TIMEOUT_MS`, 10 s). Son poco frecuentes —un administrador probando el motor, y como mucho 5 recuperaciones por cuenta cada hora—, no el camino de una clase entera.
+**Transacciones y conexiones** (R2-5 / PER2-01 / PER2-02, 2026-09-26). La sesión de `get_db` vive hasta que termina la respuesta —con un `StreamingResponse`, hasta el último byte del stream— y retiene una conexión del pool desde su primera lectura hasta el siguiente `commit()` o `rollback()`. La regla, en el chat, el saludo y `/llm/health`: **ninguna transacción abierta mientras se espera al modelo o a un proveedor externo**. Por eso hay un `commit()` inmediatamente antes de `generate_stream` en `ChatService.send_message`, con y sin historial, y en `generate_greeting`, después del límite de R-4; y otro en `GET /llm/health` justo después de `resolve_active_provider`, antes del ping o de la caché. El titulado ya llegaba sin transacción: se pide después del `commit()` del mensaje del asistente. Confirmar una transacción que solo leyó no escribe nada, y con `expire_on_commit=False` lo leído sigue valiendo (tampoco levanta si una lectura anterior falló por SQL: comprobado con asyncpg y Postgres 18). Hasta esa fecha, cada mensaje retenía su conexión `idle in transaction` toda la generación, y el pool agotado tumbaba también el inicio de sesión y `/llm/health`; `/api/v1/health` no toca la base y no se veía afectado. Test: `tests/test_conexion_libre_durante_el_modelo.py`, que mira el estado de la transacción mientras el modelo genera —al empezar y en cada trozo de la respuesta—, no la posición del `commit()`, así que falla si alguien añade una lectura entre los dos o dentro del bucle que recibe los trozos; cubre el saludo con historial y sin él, y `/llm/health` por sus dos caminos, el ping y la caché. Desde la envoltura de salida (§4.6), la cola retenida le llega al servicio con el modelo ya terminado. Por eso la respuesta falsa de la prueba tiene 300 caracteres en 75 trozos, y cada caso exige que el servicio procese la mayoría mientras el modelo escribe (44 de 75). Con la respuesta corta que tuvo al principio, una lectura desde el segundo trozo pasaba en verde (validación de ④). **Fuera de este cambio** quedan dos rutas que leen la base y esperan a un servicio externo sin soltar la conexión (validación del 2026-09-26): la prueba del motor del panel, `POST /admin/config/gemini/test`, que espera al modelo, y `POST /auth/forgot-password` cuando la cuenta existe, que espera el envío por Resend (hasta `EMAIL_TIMEOUT_MS`, 10 s). Son poco frecuentes —un administrador probando el motor, y como mucho 5 recuperaciones por cuenta cada hora—, no el camino de una clase entera.
 
 **Medición** con `backend/scripts/medir_pool_bajo_carga.py` (proveedor falso de 30 s, 20 peticiones simultáneas por escenario desde cuentas distintas, Postgres 18 local; el CI no tiene Postgres, Q-3). Antes del arreglo: con y sin historial, 5 de 20 mensajes fallaban a los 30 s con `QueuePool limit` —sin historial ya en la autenticación, con un 500; con historial dentro del stream, al leer el contexto— y las 15 conexiones del pool estaban `idle in transaction` durante toda la generación; `/llm/health` con la caché vencida retenía las 15 durante los 10 s del sondeo. Después, en tres corridas sobre el mismo código —dos de la implementación y una de la validación—: las 20 terminan en los tres escenarios, sin ningún `QueuePool limit`, y ninguna conexión queda `idle in transaction` mientras el modelo genera (de 3 a 27 s del disparo). Fuera de la generación sí aparecen, en picos breves; donde consta la serie temporal, al llegar las 20 a la vez, mientras leen, y en una corrida también al cerrar, al guardar las respuestas, y cada pico dura una o dos muestras de 200 ms. El máximo varió con la corrida: de 2 a 10 conexiones `idle in transaction` sin historial y de 8 a 14 con historial. En dos de las tres corridas el pool llegó a sus 15 conexiones, así que en ese instante alguna petición pudo esperar su turno. No falló ninguna, y lo que no es el modelo —lecturas, escrituras y esa espera— cupo en 0,4 s por petición (30,4 s como mucho con un modelo de 30). El guion no mide esa espera por separado: solo cuenta los `QueuePool limit`. `/llm/health` no retuvo ninguna conexión en ningún momento.
 

@@ -11,11 +11,17 @@ y `/llm/health` (`docs/AUDITORIA_CODIGO_2026-09-24.md`, §3). El chequeo de
 Railway, `/api/v1/health`, no toca la base y no caía.
 
 Cómo lo mira. No comprueba en qué línea está el `commit()`, sino el estado de
-la transacción mientras el modelo genera: el proveedor falso responde en varios
-trozos y lo anota al empezar y cada vez que el servicio le pide el siguiente.
-Así la prueba sigue valiendo aunque el código se reordene, y falla si alguien
-añade una lectura entre el `commit()` y el modelo o dentro del bucle que recibe
-los trozos.
+la transacción mientras el modelo genera: el proveedor falso responde en muchos
+trozos y lo anota al empezar y cada vez que se le pide el siguiente. Así la
+prueba sigue valiendo aunque el código se reordene, y falla si alguien añade una
+lectura entre el `commit()` y el modelo o dentro del bucle que recibe los trozos.
+
+Entre el servicio y el modelo está la envoltura de salida (`ProveedorVigilado`,
+2026-09-26), que retiene los últimos caracteres: esa cola le llega al servicio
+con el modelo ya terminado, y una lectura en esas vueltas no la ve ninguna
+anotación. Por eso la respuesta falsa es larga, va en trozos pequeños, y cada
+prueba exige que la mayoría de las vueltas del bucle del servicio ocurran
+mientras el modelo todavía escribe.
 
 Montaje, sin base de datos como el resto de la suite: el `ChatService` corre con
 los repositorios REALES sobre una sola `FakeAsyncSession` (`tests/support.py`),
@@ -47,14 +53,28 @@ from app.schemas.chat import SendMessageRequest
 from app.services.chat_service import ChatService
 from app.services.guardrails_service import GuardrailsService
 from app.services.llm.prompts import SESSION_TITLE_SYSTEM_PROMPT
+from app.services.llm.vigilancia import VENTANA_DE_RETENCION, ProveedorVigilado
 from tests.support import FakeAsyncSession, FakeResult, make_user
 from tests.test_send_message_status import make_session
 
 MENSAJE = "Hoy tuve un día largo en la universidad y quería contártelo."
 CHECKIN = {"mood": 5, "energy": 2, "stress": 3, "focus": ["Academico", "Futuro"]}
-# La respuesta del modelo falso, en trozos: entre uno y otro el servicio procesa
-# el anterior, y ahí es donde una lectura de la base reabriría la transacción.
-TROZOS = ["Te ", "escucho. ", "Cuéntame un poco más."]
+# La respuesta del modelo falso, en trozos de 4 caracteres: entre uno y otro el
+# servicio procesa lo que ya se soltó, y ahí es donde una lectura de la base
+# reabriría la transacción.
+#
+# Larga y en muchos trozos, y no por estilo (validación de ④, 2026-09-26). Con
+# tres trozos y 160 caracteres, solo el primero le llegaba al servicio mientras el
+# modelo generaba: una lectura desde el segundo trozo pasaba en verde. Con 300
+# caracteres y la ventana de 120, la mayoría de las vueltas ocurren con el modelo
+# escribiendo, y el titulado, que corta al pasar de 200 caracteres, lo hace ya con
+# el modelo terminado, así que su llamada también se consume entera.
+RESPUESTA = (
+    "Te escucho. Un día largo en la universidad cansa más de lo que parece, sobre todo cuando se juntan las "
+    "clases, los trabajos y el trayecto de vuelta. Tiene sentido que llegues sin energía y con ganas de "
+    "contarlo. ¿Qué fue lo que más te pesó hoy: las clases, la gente o el cansancio de toda la semana?"
+)
+TROZOS = [RESPUESTA[i : i + 4] for i in range(0, len(RESPUESTA), 4)]
 
 
 class BaseDeLaPeticion(FakeAsyncSession):
@@ -92,20 +112,48 @@ class BaseDeLaPeticion(FakeAsyncSession):
         raise NotImplementedError(f"el doble no sirve consultas sobre {entidad}: actualízalo")
 
 
+class EnvolturaQueCuenta(ProveedorVigilado):
+    """La envoltura de salida de verdad, que además cuenta cuántos trozos le ha
+    pasado ya al servicio en la llamada en curso.
+
+    El servicio procesa cada trozo antes de pedir el siguiente, así que, cuando
+    el modelo anota un paso, ese número es cuántas vueltas de su bucle lleva
+    hechas el servicio. `ChatService` no la vuelve a envolver: ya es una
+    `ProveedorVigilado`.
+    """
+
+    def __init__(self, envuelto) -> None:
+        super().__init__(envuelto)
+        self.soltados = 0
+
+    async def generate_stream(self, *args, **kwargs):
+        self.soltados = 0
+        async for trozo in super().generate_stream(*args, **kwargs):
+            self.soltados += 1
+            yield trozo
+
+
 class ModeloQueMiraLaBase:
     """Proveedor falso que anota, en cada paso de la respuesta, si había una transacción abierta.
 
     El cuerpo de un generador asíncrono solo corre cuando alguien le pide el
-    siguiente trozo. Así, la primera anotación cae justo cuando el servicio
-    empieza a esperar al modelo, que es la espera larga; cada una de las
-    siguientes, cuando vuelve a pedirle tras procesar el trozo anterior; y la
-    última, cuando pide uno más y la respuesta se acaba. Una respuesta de N
-    trozos deja N + 1 anotaciones.
+    siguiente trozo, y quien se lo pide es la envoltura de salida. Así, la
+    primera anotación cae justo cuando el servicio empieza a esperar al modelo,
+    que es la espera larga; cada una de las siguientes, cuando la envoltura
+    vuelve a pedirle, después de que el servicio procesara lo que ya se soltó; y
+    la última, cuando la respuesta se acaba. Una respuesta de N trozos deja N + 1
+    anotaciones, y junto a cada una, cuántos trozos llevaba procesados el
+    servicio (`EnvolturaQueCuenta`).
     """
+
+    # El contrato `LLMProvider` lo exige sin valor por defecto (T-1): es lo que
+    # el chat graba en `messages.meta.model`.
+    model_name = "modelo-de-prueba"
 
     def __init__(self, base: FakeAsyncSession) -> None:
         self.base = base
         self.llamadas: list[dict] = []
+        self.envoltura: EnvolturaQueCuenta | None = None
 
     async def generate_stream(
         self,
@@ -115,11 +163,16 @@ class ModeloQueMiraLaBase:
         usage_sink: dict | None = None,
     ):
         pasos: list[bool] = []
-        self.llamadas.append({"system_prompt": system_prompt, "transaccion_en_cada_paso": pasos})
+        procesados: list[int] = []
+        self.llamadas.append(
+            {"system_prompt": system_prompt, "transaccion_en_cada_paso": pasos, "procesados_en_cada_paso": procesados}
+        )
         for trozo in TROZOS:
             pasos.append(self.base.transaccion_abierta)
+            procesados.append(self.envoltura.soltados)
             yield trozo
         pasos.append(self.base.transaccion_abierta)
+        procesados.append(self.envoltura.soltados)
 
 
 def montar(*, save_history: bool, con_nombre: bool = True, checkin: dict | None = None) -> SimpleNamespace:
@@ -133,6 +186,7 @@ def montar(*, save_history: bool, con_nombre: bool = True, checkin: dict | None 
         preferencias=Preference(user_id=usuario.id, save_history=save_history, checkin_enabled=True),
     )
     modelo = ModeloQueMiraLaBase(base)
+    modelo.envoltura = EnvolturaQueCuenta(modelo)
     # Como `session_router._get_chat_service`: una sola sesión de base para toda
     # la petición, y los guardrails y las líneas de crisis leyendo del mismo
     # repositorio de configuración.
@@ -141,7 +195,7 @@ def montar(*, save_history: bool, con_nombre: bool = True, checkin: dict | None 
         session_repo=SessionRepository(base),
         message_repo=MessageRepository(base),
         preference_repo=PreferenceRepository(base),
-        llm=modelo,
+        llm=modelo.envoltura,
         guardrails=GuardrailsService(config_repo=config_repo, event_repo=SafetyEventRepository(base)),
         provider_name="mabel_gemma4",
         config_repo=config_repo,
@@ -182,11 +236,22 @@ REABIERTA = (
 
 
 def sin_transaccion_mientras_genera(llamada: dict) -> None:
-    """La transacción estaba cerrada al empezar la respuesta y siguió cerrada en todos los trozos."""
+    """La transacción estaba cerrada al empezar la respuesta y siguió cerrada en
+    todos los pasos del modelo, que son las vueltas del bucle del servicio mientras
+    el modelo escribe."""
     pasos = llamada["transaccion_en_cada_paso"]
     assert len(pasos) == len(TROZOS) + 1, (
         f"la respuesta no se consumió entera ({len(pasos)} pasos de {len(TROZOS) + 1}): la prueba no midió todos "
         "los trozos"
+    )
+    # La premisa de la que depende todo lo demás: si la mayoría de los trozos le
+    # llegaran al servicio con el modelo ya terminado, una lectura de la base en
+    # esas vueltas no la vería ninguna anotación.
+    mientras_genera = llamada["procesados_en_cada_paso"][-1]
+    assert 2 * mientras_genera > len(TROZOS), (
+        f"el servicio solo procesó {mientras_genera} de {len(TROZOS)} trozos mientras el modelo generaba: el resto le "
+        f"llegó con el modelo ya terminado (la envoltura retiene {VENTANA_DE_RETENCION} caracteres), y una lectura "
+        "de la base en esas vueltas pasaría sin que esta prueba la viera"
     )
     assert pasos[0] is False, RETENIDA
     assert not any(pasos[1:]), f"{REABIERTA} (paso a paso: {pasos})"

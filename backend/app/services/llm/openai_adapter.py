@@ -58,6 +58,11 @@ class OpenAICompatAdapter:
         )
         self._model = settings.LLM_MODEL
 
+    @property
+    def model_name(self) -> str:
+        """`LLM_MODEL`: el mismo nombre que viaja en cada petición (T-1)."""
+        return self._model
+
     async def generate_stream(
         self,
         messages: list[dict],

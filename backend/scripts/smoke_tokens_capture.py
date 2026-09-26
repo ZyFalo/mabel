@@ -45,12 +45,17 @@ async def main() -> int:
             return 2
         user_id = uuid.UUID(str(row[0]))
 
+        # El proveedor viaja con el adaptador: `ChatService` lo graba en
+        # `messages.meta.provider`, y su valor por defecto (`mabel_gemma4`) sería
+        # falso con Gemini activo.
+        adaptador, proveedor = await get_llm_provider(db)
         chat = ChatService(
             session_repo=SessionRepository(db),
             message_repo=MessageRepository(db),
             preference_repo=PreferenceRepository(db),
-            llm=(await get_llm_provider(db))[0],
+            llm=adaptador,
             guardrails=None,
+            provider_name=proveedor,
         )
 
         session, _ = await chat.create_session(user_id, topic_hint="smoke-tokens")

@@ -41,7 +41,7 @@ Sin cambios en el protocolo SSE ni en el prompt fijo del fine-tune.
 - **Pruebas**: los dobles de LLM de `backend/tests/` declaran `model_name`; hay pruebas nuevas en `backend/tests/test_proveedor_vigilado.py`.
 - **Datos**: `messages.meta` gana las claves `provider` y `corte`, y la clave `greeting` no se toca (la usa el índice `uq_messages_session_greeting`). Las 255 filas cambian de `model` por el SQL del PO.
 - **Script**: `backend/scripts/banco_de_prompts.py` (la carga del fine-tune).
-- **Experiencia**: el primer texto visible de cada respuesta llega un poco más tarde, lo que tarda el modelo en escribir la ventana de retención (unos 100 caracteres).
+- **Experiencia**: el primer texto visible de cada respuesta llega un poco más tarde, lo que tarda el modelo en escribir la ventana de retención (unos 100 caracteres en la propuesta; 140 tras las dos validaciones, medido en `design.md`, D6).
 - **Documentación**: `CLAUDE.md`, `docs/BACKEND_SERVICES.md` y `docs/DB_SCHEMA.md` (las claves de `messages.meta`).
 
 ## Ventana y orden

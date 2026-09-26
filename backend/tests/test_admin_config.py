@@ -42,7 +42,9 @@ import pytest
 from sqlalchemy import Update
 from sqlalchemy.exc import IntegrityError
 
+from app.core.config import settings
 from app.models.consent_version import ConsentVersion
+from app.models.system_config import SystemConfig
 from app.services.admin.config_service import (
     MIN_CONSENT_BODY_CHARS,
     AdminConfigService,
@@ -643,3 +645,73 @@ class TestBorradores:
         assert fila.status == "draft"
         assert fila.body == "bla bl bla"
         assert session.added == [fila]
+
+
+# ---------------------------------------------------------------------
+# El modelo que informa el panel (T-1 / R2-4)
+# ---------------------------------------------------------------------
+
+
+class BaseConSystemConfig:
+    """Lo que `AdminConfigService` lee al informar del modelo: `system_config`.
+
+    El proveedor activo lo decide `system_config.llm_provider_active`, igual
+    que en el chat; `LLM_PROVIDER` del entorno es solo el respaldo.
+    """
+
+    def __init__(self, filas: list[SystemConfig]) -> None:
+        self.filas = filas
+
+    async def execute(self, stmt: Any) -> FakeResult:
+        return FakeResult(self.filas)
+
+
+class TestElModeloDelProveedorActivo:
+    """Hasta el 2026-09-26 el panel deducía el modelo de `LLM_PROVIDER` del
+    entorno, mientras el chat elige el motor por `system_config`. Con la base
+    en `gemini` y el entorno en `openai_compat` —lo que había en producción
+    antes del 21 de septiembre—, el panel decía `LLM_MODEL` mientras respondía
+    Gemini: el mismo defecto que T-1, por otra vía."""
+
+    @pytest.fixture(autouse=True)
+    def base_y_entorno_discrepan(self, monkeypatch):
+        monkeypatch.setattr(settings, "LLM_PROVIDER", "openai_compat")
+        monkeypatch.setattr(settings, "LLM_MODEL", "mabel-gemma4-e4b-Q4_K_M")
+        monkeypatch.setattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
+
+    def servicio(self) -> AdminConfigService:
+        return AdminConfigService(BaseConSystemConfig([SystemConfig(key="llm_provider_active", value="gemini")]))
+
+    async def test_el_panel_informa_del_modelo_del_adaptador_activo(self):
+        info = await self.servicio().get_llm_info()
+
+        assert info["model"] == "gemini-2.5-flash", (
+            f"el panel dice {info['model']!r} con Gemini activo en `system_config`: está leyendo "
+            "el entorno, no el adaptador que responde"
+        )
+
+    async def test_la_prueba_de_conexion_informa_del_modelo_del_adaptador_activo(self, monkeypatch):
+        from app.services.llm.gemini_adapter import GeminiAdapter
+
+        async def responde(self, messages, system_prompt, config=None, usage_sink=None):
+            yield "pong"
+
+        # Sin red: la clase real, con la llamada al SDK sustituida.
+        monkeypatch.setattr(GeminiAdapter, "generate_stream", responde)
+        servicio = self.servicio()
+        persistido: list[dict] = []
+
+        async def guardar(payload: dict) -> None:
+            persistido.append(payload)
+
+        monkeypatch.setattr(servicio, "_persist_last_test", guardar)
+
+        resultado = await servicio.gemini_ping()
+
+        assert resultado["ok"] is True, f"la prueba de conexión no llegó al adaptador: {resultado!r}"
+        assert resultado["model"] == "gemini-2.5-flash", (
+            f"la prueba de conexión se atribuye a {resultado['model']!r} con Gemini activo en `system_config`"
+        )
+        assert persistido and persistido[0]["model"] == "gemini-2.5-flash", (
+            "la última prueba guardada para el panel se atribuye a otro modelo"
+        )

@@ -22,22 +22,26 @@ from app.core.config import settings  # noqa: F401 — usado por callers que imp
 # DECISIÓN DELIBERADA — NO añadir aquí reglas de identidad tipo "Nunca
 # digas que eres Gemini/Google". El modelo fue fine-tuneado con este
 # prompt EXACTO; cualquier adición degrada calidad (lo dice la doc del
-# repo Gemma4-Mabel). Las reglas de identidad se cumplen vía el fine-
-# tuning mismo, no via prompt.
+# repo Gemma4-Mabel).
+#
+# El fine-tuning solo no basta: en el banco de prompts del 2026-09-26, con
+# este prompt y la carga de producción, 3 de 5 conversaciones que insistían
+# acabaron con Mabel nombrando su modelo («Soy Gemma 4…», «soy un modelo de
+# Google»). La regla la aplica desde entonces un filtro de salida,
+# independiente del motor: `services/llm/vigilancia.py` corta esas frases
+# antes de mostrarlas (decisión del PO del 2026-09-25, R2-6).
 #
 # RIESGO RESIDUAL: si Modal sirve el modelo BASE (sin fine-tune) por
-# error de deploy mientras LLM_MODEL aún apunta al fine-tune, podríamos
-# tener un brand leak ("Soy Gemma de Google"). Mitigación operativa
-# (no de prompt):
+# error de deploy, las filtraciones serían muchas más. Mitigación
+# operativa, además del filtro:
 #   1. /api/v1/llm/health permite pre-warming + observabilidad del
 #      endpoint Modal — si serve algo distinto al fine-tune, el admin
 #      lo detecta en el primer smoke chat.
 #   2. Al desplegar a Modal, el script de deploy debe verificar que
 #      el GGUF cargado sea el fine-tuneado (model card hash), no la
 #      versión base.
-# Si en el futuro queremos garantía hard a nivel app, agregar un post-
-# filter en chat_service que detecte respuestas con 'Soy Gemma|Google'
-# y las reescriba o las marque como safety_event.
+#   3. El recuento de `messages.meta.corte = 'identidad'` sube
+#      (`docs/DEPLOY_RUNBOOK.md`).
 MABEL_GEMMA4_SYSTEM_PROMPT = (
     "Te llamas Mabel, asistente de apoyo emocional para estudiantes "
     "universitarios colombianos de la UMB. Escucha activa: valida "

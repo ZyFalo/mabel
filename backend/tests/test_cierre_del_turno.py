@@ -157,6 +157,10 @@ class LlmQueFalla:
     fallo no puede tumbar el cierre del turno.
     """
 
+    # El contrato `LLMProvider` lo exige sin valor por defecto (T-1): es lo que
+    # el chat graba en `messages.meta.model`.
+    model_name = "modelo-de-prueba"
+
     def __init__(self, tokens: list[str], error: str = "429 rate limit") -> None:
         self.tokens = list(tokens)
         self.error = error
@@ -176,6 +180,8 @@ class LlmQueFalla:
 
 
 class LlmFijo:
+    model_name = "modelo-de-prueba"
+
     def __init__(self, texto: str) -> None:
         self.texto = texto
 
@@ -454,7 +460,15 @@ class LlmQueSeAtasca:
     respuesta empezó bien y acabó repitiendo «¿Estás en crisis?? ¿Línea
     106??» decenas de veces, creciendo en la pantalla del estudiante hasta
     agotar el tope de longitud.
+
+    La frase normal llega palabra a palabra, como la escribe un modelo en
+    streaming: así una parte ya se ha soltado cuando el freno corta. De un solo
+    trozo, la ventana de retención (140 caracteres) la retendría entera hasta el
+    corte, y el turno sería el del atasco antes de mostrar nada, que se prueba
+    aparte (`test_un_atasco_antes_de_mostrar_nada_deja_rastro`).
     """
+
+    model_name = "modelo-de-prueba"
 
     def __init__(self, veces: int = 40) -> None:
         self.veces = veces
@@ -467,10 +481,9 @@ class LlmQueSeAtasca:
         config: dict | None = None,
         usage_sink: dict | None = None,
     ) -> AsyncGenerator[str, None]:
-        yield (
-            "Lo que cuentas pesa y tiene sentido que te remueva. "
-            "Estoy aquí para escucharte con calma. "
-        )
+        frase = "Lo que cuentas pesa y tiene sentido que te remueva. Estoy aquí para escucharte con calma. "
+        for palabra in frase.split(" ")[:-1]:
+            yield palabra + " "
         for _ in range(self.veces):
             self.emitidos += 1
             yield "¿Estás en crisis?? ¿Línea 106?? ¿Línea 123?? ¿Bienestar UMB?? "

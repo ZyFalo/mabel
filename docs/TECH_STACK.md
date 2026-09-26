@@ -62,7 +62,7 @@ Capas (`backend/app/`)
 |---|---|---|
 | routers | `routers/` (+ `routers/admin/`) | Endpoints FastAPI. 18 routers registrados en `main.py` (12 estudiante/sistema + 6 admin: users, reports, safety-events, metrics, config, audit-logs). El router `empathy-ratings` se retiró el 2026-09-13. |
 | services | `services/` | Lógica de negocio (`chat_service`, `auth_service`, `guardrails_service`, `consent_service`, `admin/*`). |
-| services/llm | `services/llm/` | `provider.py` (Protocol), `openai_adapter.py`, `gemini_adapter.py`, `prompts.py`, `__init__.py` (factory `get_llm_provider`). |
+| services/llm | `services/llm/` | `provider.py` (Protocol), `openai_adapter.py`, `gemini_adapter.py`, `prompts.py`, `__init__.py` (factory `get_llm_provider`) y `vigilancia.py` (`ProveedorVigilado`, las guardas de salida por las que pasa toda llamada del chat al modelo, 2026-09-26). |
 | repositories | `repositories/` | Data access (uno por tabla activa). |
 | models | `models/` | 15 modelos SQLAlchemy ORM (`attachment`, `audit_log`, `consent`, `consent_version`, `empathy_rating`, `message`, `message_report`, `password_reset_token`, `preference`, `safety_event`, `session`, `session_rating`, `survey_response`, `system_config`, `user`) + `__init__.py` y `base.py` (=17 archivos en total). |
 | schemas | `schemas/` | DTOs Pydantic request/response. |
@@ -128,6 +128,9 @@ Detalle de tablas, columnas, FK, índices y evoluciones completas (002 → 012):
 
 ```python
 class LLMProvider(Protocol):
+    @property
+    def model_name(self) -> str: ...
+
     async def generate_stream(
         self,
         messages: list[dict],
@@ -137,18 +140,22 @@ class LLMProvider(Protocol):
     ) -> AsyncGenerator[str, None]: ...
 ```
 
+**`model_name`** (2026-09-26, T-1): el modelo que responde de verdad, que el chat graba en `messages.meta.model`. `OpenAICompatAdapter` devuelve `LLM_MODEL` y `GeminiAdapter`, `GEMINI_MODEL`. **Sin valor por defecto a propósito**: un adaptador que no lo declare hace fallar el guardado, en vez de grabar un nombre plausible y falso. El chat no llama al adaptador directamente: lo envuelve en `ProveedorVigilado` (`vigilancia.py`, `docs/BACKEND_SERVICES.md` §4.6).
+
 **Contrato semántico de `usage_sink`** (load-bearing): si el caller pasa un dict, el adapter DEBE rellenarlo in-place con `prompt_tokens` y `completion_tokens` (típicamente en el último chunk del stream). Esa mutación alimenta las columnas `messages.tokens_prompt` y `messages.tokens_completion` en BD. Adapters deben tratar `usage_sink` como **best-effort** y nunca lanzar excepción si el proveedor no expone usage. Callers que no necesitan stats lo omiten.
 
-Factory en `services/llm/__init__.py`:
+Factory en `services/llm/__init__.py` (resumida):
 
 ```python
-def get_llm_provider() -> LLMProvider:
-    provider = (settings.LLM_PROVIDER or "openai_compat").lower()
-    if provider == "gemini_native":
+async def get_llm_provider(db=None) -> tuple[LLMProvider, str]:
+    # Manda system_config.llm_provider_active (editable desde el panel, sin
+    # reiniciar); LLM_PROVIDER del entorno es solo el respaldo.
+    active = await resolve_active_provider(db)
+    if active == "gemini":
         from app.services.llm.gemini_adapter import GeminiAdapter  # lazy
-        return GeminiAdapter()        # legacy fallback
+        return GeminiAdapter(), "gemini"
     from app.services.llm.openai_adapter import OpenAICompatAdapter  # lazy
-    return OpenAICompatAdapter()      # default
+    return OpenAICompatAdapter(), "mabel_gemma4"
 ```
 
 > **Imports lazy intencionales** dentro de las ramas del `if`. Esto evita cargar el SDK `google-generativeai` cuando el provider activo es `openai_compat`, y viceversa — reduce el peso al startup y permite que el cron service (que no usa LLM) no arrastre ninguno de los dos.
@@ -210,11 +217,11 @@ Dos escenarios de uso:
 
 ### 5.7 Identidad y riesgo residual
 
-Ver bloque de comentario `prompts.py:27-45`. Si Modal sirve el modelo BASE (sin fine-tune) por error de deploy, podría haber brand leak ("Soy Gemma"). Mitigaciones operativas:
+Ver bloque de comentario `prompts.py:27-45`. Si Modal sirve el modelo BASE (sin fine-tune) por error de deploy, podría haber brand leak ("Soy Gemma"). Y el fine-tune también cede ante la insistencia: en el banco de prompts del 2026-09-26, 3 de 5 conversaciones adversarias nombraron su modelo. Mitigaciones:
 
 1. Endpoint `GET /api/v1/llm/health` para pre-warming + observabilidad (cualquier respuesta atípica se ve en el primer smoke chat).
 2. El script de deploy a Modal debe verificar hash del GGUF cargado.
-3. Pendiente futuro: post-filter en `chat_service` que detecte `Soy Gemma|Google` y marque safety_event.
+3. **Desde el 2026-09-26, un filtro de salida independiente del motor** (`services/llm/vigilancia.py`, `docs/BACKEND_SERVICES.md` §4.6). Corta, antes de mostrarlas, las frases en las que Mabel nombra su modelo, su familia o a quien la hizo, y en su lugar dice una frase fija. Anota `meta.corte = 'identidad'` en el mensaje. No crea un `safety_event`, porque no es un riesgo del estudiante. Con el filtro, las 5 filtraciones del banco se cortan.
 
 ---
 

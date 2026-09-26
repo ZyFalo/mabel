@@ -1134,7 +1134,16 @@ Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, 
 ### 12.3 Identidad del LLM
 
 - Mabel IA es la única identidad expuesta al usuario.
-- Nunca exponer `Google` / `Gemini` en logs visibles, payloads, o UI. El `meta.model` de `messages` guarda `settings.GEMINI_MODEL` (nombre técnico del modelo, no proveedor).
+- Nunca exponer `Google` / `Gemini` en logs visibles, payloads, o UI.
+- Desde el 2026-09-26 lo hace cumplir, con cualquier motor, el **filtro de identidad** de `services/llm/vigilancia.py`.
+  - Corta antes de mostrarlas las frases en las que Mabel nombra su modelo, su familia o a quien la hizo, y en su lugar dice una frase fija. Detalle en `docs/BACKEND_SERVICES.md` §4.6.
+  - La respuesta cortada lleva `meta.corte = 'identidad'`.
+- Claves de `messages.meta` en las respuestas de Mabel (cambio `costura-del-proveedor`, detalle en `docs/DB_SCHEMA.md`, tabla `messages`):
+  - `model`: el `model_name` del adaptador que respondió, `LLM_MODEL` con Mabel-Gemma4 y `GEMINI_MODEL` con Gemini. Antes del 2026-09-26 se grababa `settings.LLM_MODEL` fuera cual fuera el adaptador (T-1).
+  - `provider`: `mabel_gemma4` o `gemini`.
+  - `corte`: `identidad` o `degeneracion`, solo si la respuesta se cortó.
+  - `greeting`: en el saludo.
+- `messages.meta` no sale por ninguna API del panel ni del estudiante: `MessageResponse` no la incluye. El `meta` de `SessionDetailResponse` es otro, el de `sessions`.
 
 ### 12.4 Timezone
 

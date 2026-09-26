@@ -15,7 +15,6 @@ from app.models.message import Message
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
-from app.services.guardrails_service import fold
 from app.services.llm.prompts import (
     SESSION_TITLE_SYSTEM_PROMPT,
     build_checkin_context_block,
@@ -23,6 +22,7 @@ from app.services.llm.prompts import (
     looks_like_title,
 )
 from app.services.llm.provider import LLMProvider
+from app.services.llm.vigilancia import MOTIVO_DEGENERACION, ProveedorVigilado
 
 # ─────────────────────────────────────────────────────────────────────
 # Voice mode helpers (compartidos entre send_message y generate_greeting)
@@ -253,51 +253,29 @@ def _strip_assistant_markdown(messages: list[dict]) -> list[dict]:
 # antigüedad sería justo perder el único que no se puede reconstruir.
 MAX_EDICIONES_DE_CHECKIN = 20
 
-
-# Degeneración: cuántas veces tiene que repetirse un fragmento para dar
-# por perdida la respuesta, y a partir de cuántos caracteres se empieza a
-# mirar. Tres repeticiones y no dos porque una respuesta legítima puede
-# insistir dos veces en «la Línea 106» —es justo lo que el prompt le pide
-# en una crisis—; a la tercera ya no está insistiendo, está atascada.
-_REPETICIONES_PARA_CORTAR = 3
-_MINIMO_PARA_MIRAR = 240
-
 # Tope del rastro de turnos sin respuesta en `sessions.meta`. Una sesión
 # con el proveedor caído podría acumular decenas; lo que hace falta saber
 # es que pasó y cuándo, no tener las cien veces.
 _MAX_TURNOS_FALLIDOS = 20
 
+# El freno de degeneración vive desde el 2026-09-26 en
+# `app/services/llm/vigilancia.py`, con sus umbrales y su historia: protege las
+# tres llamadas al modelo, no solo el envío (ARQ2-03a).
 
-def _se_esta_repitiendo(texto: str) -> bool:
-    """¿El modelo se quedó atascado repitiendo lo mismo?
+# Lo que ve el estudiante cuando el freno corta antes de que se soltara nada: no
+# hubo respuesta, así que no se le habla de «cortarla ahí».
+ERROR_DE_DEGENERACION_SIN_TEXTO = (
+    "Mabel se quedó repitiéndose y no llegó a responderte. Vuelve a escribirle cuando quieras."
+)
 
-    Mide sobre la COLA del texto, no sobre el total: una respuesta larga y
-    buena que al final se atasca tiene que cortarse igual, y mirar el
-    conjunto diluiría la repetición entre todo lo bueno que vino antes.
 
-    Se comparan fragmentos separados por signos de interrogación, punto o
-    salto de línea, normalizados sin acentos ni signos: el bucle real del
-    2026-09-20 alternaba «¿Estás en crisis???» con «¿Estás en crisis??» y
-    una comparación literal los habría tomado por distintos.
+def _anotacion_de_corte(corte: dict) -> dict:
+    """La clave `corte` de `messages.meta` cuando la envoltura cortó la respuesta.
+
+    Solo el motivo, para contar en producción cuántas respuestas se cortan sin
+    leer ningún contenido. Sin corte no hay clave.
     """
-    if len(texto) < _MINIMO_PARA_MIRAR:
-        return False
-
-    cola = texto[-1200:]
-    fragmentos = [
-        re.sub(r"[^a-z0-9 ]", "", fold(f)).strip() for f in re.split(r"[?.!\n]+", cola)
-    ]
-    # Fragmentos muy cortos («si», «ya») se repiten sin que pase nada raro.
-    fragmentos = [f for f in fragmentos if len(f) >= 8]
-    if len(fragmentos) < _REPETICIONES_PARA_CORTAR:
-        return False
-
-    vistos: dict[str, int] = {}
-    for f in fragmentos:
-        vistos[f] = vistos.get(f, 0) + 1
-        if vistos[f] >= _REPETICIONES_PARA_CORTAR:
-            return True
-    return False
+    return {"corte": corte["motivo"]} if corte else {}
 
 
 class ChatService:
@@ -329,11 +307,19 @@ class ChatService:
         cada mensaje. Opcional (`None`) para que los tests y los scripts
         que no la necesitan puedan construir el servicio sin BD; en ese
         caso se usa el respaldo nacional.
+
+        `llm` se envuelve siempre en `ProveedorVigilado` (2026-09-26): así
+        el envío, el saludo y el titulado pasan por las mismas guardas de
+        salida, y ninguna llamada nueva al modelo puede nacer sin ellas. Se
+        envuelve aquí y no en la factoría porque las pruebas y los scripts
+        construyen el servicio directamente y se la saltarían.
         """
         self.session_repo = session_repo
         self.message_repo = message_repo
         self.preference_repo = preference_repo
-        self.llm = llm
+        if llm is not None and not isinstance(llm, ProveedorVigilado):
+            llm = ProveedorVigilado(llm)
+        self.llm: ProveedorVigilado | None = llm
         self.guardrails = guardrails
         self.provider_name = provider_name
         self.config_repo = config_repo
@@ -710,41 +696,20 @@ class ChatService:
         # `prompt_tokens`, `completion_tokens`. May remain empty if the
         # provider doesn't expose usage — we persist whatever is available.
         usage_sink: dict = {}
+        # Lo rellena la envoltura (`ProveedorVigilado`) si corta la respuesta:
+        # el freno de degeneración vive allí desde el 2026-09-26. Lo que llega
+        # aquí es solo lo que soltó, así que lo guardado es lo que se mostró.
+        corte: dict = {}
 
         try:
             async for token in self.llm.generate_stream(
                 messages=messages,
                 system_prompt=system_prompt,
                 usage_sink=usage_sink,
+                corte=corte,
             ):
                 full_response += token
                 yield f'{{"token": {_json_str(token)}}}'
-
-                # Freno de degeneración. El 2026-09-20 a las 02:47 una
-                # respuesta se atascó repitiendo «¿Estás en crisis?? ¿Línea
-                # 106?? ¿Línea 123??» decenas de veces, y el estudiante lo
-                # vio crecer en pantalla hasta que se agotó el tope de
-                # longitud. Ocurrió justo en el vocabulario de crisis, que
-                # es el peor sitio posible: quien lo lea desde un mal
-                # momento no ve un fallo técnico, ve a Mabel entrando en
-                # pánico.
-                #
-                # Se corta AQUÍ y no al terminar porque al terminar el muro
-                # ya está en pantalla. Y vive en el servicio, no en el
-                # adaptador, a propósito: las penalizaciones de repetición
-                # dependen de que el proveedor las acepte, y esta red
-                # protege con cualquiera.
-                if _se_esta_repitiendo(full_response):
-                    logging.getLogger(__name__).warning(
-                        "Respuesta cortada por degeneración tras %d caracteres (sesión %s)",
-                        len(full_response),
-                        session_id,
-                    )
-                    aviso = (
-                        "Mabel se quedó repitiéndose y corté la respuesta ahí. "
-                        "Vuelve a escribirle cuando quieras."
-                    )
-                    break
 
         except ValueError as e:
             # Antes el except tragaba `e` y el frontend recibia un
@@ -755,9 +720,10 @@ class ChatService:
             #
             # `logging` se importa a nivel de módulo desde el 2026-09-20.
             # Estaba importado AQUÍ dentro, y eso convertía `logging` en
-            # variable local de toda la función: el freno de degeneración,
-            # que loguea antes de llegar a este punto, habría reventado con
-            # UnboundLocalError justo al cortar una respuesta atascada.
+            # variable local de toda la función: cualquier otro log de la
+            # función —hoy, el del corte de la envoltura, más abajo— habría
+            # reventado con UnboundLocalError en cuanto se ejecutara sin
+            # pasar por esta rama.
             logging.getLogger(__name__).exception("LLM stream failed in chat_service.run_chat — %s", e)
             err_str = str(e)
             err_lower = err_str.lower()
@@ -853,6 +819,29 @@ class ChatService:
             # del evento de cierre.
             aviso = user_msg
 
+        if corte:
+            logging.getLogger(__name__).warning(
+                "Respuesta cortada por %s tras %d caracteres soltados (sesión %s)",
+                corte["motivo"],
+                corte["caracteres_soltados"],
+                session_id,
+            )
+        if corte.get("motivo") == MOTIVO_DEGENERACION:
+            if not full_response:
+                # Con trozos grandes (Gemini manda frases enteras), el freno puede
+                # cortar antes de soltar nada. Entonces no hay respuesta que
+                # conservar: se cierra como el fallo del proveedor sin texto, con
+                # un `error` y sin `done`, porque un `done` sin ningún token deja
+                # en el chat una burbuja vacía de Mabel, con un aviso sobre algo
+                # que el estudiante no vio (validación de ④, C5). Y queda rastro:
+                # sin él, el turno sería invisible, como el del 2026-09-20.
+                await self._anotar_turno_fallido(session, err_class="degeneracion")
+                yield f'{{"error": {_json_str(ERROR_DE_DEGENERACION_SIN_TEXTO)}}}'
+                return
+            # El mismo texto que antes de mudar el freno (D9): lo emitido se
+            # conserva y el cierre explica por qué la respuesta se queda ahí.
+            aviso = "Mabel se quedó repitiéndose y corté la respuesta ahí. Vuelve a escribirle cuando quieras."
+
         latency_ms = int((time.time() - start_time) * 1000)
 
         # Post-filter guardrails
@@ -887,7 +876,11 @@ class ChatService:
                 role="assistant",
                 content=full_response,
                 content_sha256=assistant_hash,
-                meta={"model": settings.LLM_MODEL},
+                # El modelo del adaptador que respondió, no `settings.LLM_MODEL`
+                # (T-1): con Gemini activo, 255 de 300 respuestas se atribuyeron
+                # al fine-tune. Y el proveedor, para separar motores sin cruzar
+                # fechas con la bitácora.
+                meta={"model": self.llm.model_name, "provider": self.provider_name, **_anotacion_de_corte(corte)},
                 latency_ms=latency_ms,
                 # Fase 8.1 D-03: latency split. For text-only chat the LLM is the
                 # dominant component, so llm_latency_ms = latency_ms. ASR/TTS
@@ -968,6 +961,8 @@ class ChatService:
         if not self.llm:
             return None
 
+        corte: dict = {}
+
         async def _pedir_titulo() -> str:
             partes: list[str] = []
             async for token in self.llm.generate_stream(
@@ -978,6 +973,7 @@ class ChatService:
                     }
                 ],
                 system_prompt=SESSION_TITLE_SYSTEM_PROMPT,
+                corte=corte,
             ):
                 partes.append(token)
                 # Un título no ocupa 200 caracteres. Si el modelo se puso a
@@ -992,6 +988,11 @@ class ChatService:
             # al estudiante por un adorno, la conversación se queda con su
             # fecha.
             crudo = await asyncio.wait_for(_pedir_titulo(), timeout=6)
+            if corte:
+                # La envoltura cortó (R2-6): lo que vuelve ya no es lo que
+                # escribió el modelo, y `looks_like_title` se quedaría con su
+                # primera línea aunque debajo viniera la filtración.
+                return None
             titulo = looks_like_title(crudo)
             if not titulo:
                 return None
@@ -1164,14 +1165,32 @@ class ChatService:
         start_time = time.time()
         full_response = ""
         usage_sink: dict = {}
+        corte: dict = {}
         try:
             async for token in self.llm.generate_stream(
                 messages=mensajes_saludo,
                 system_prompt=system_prompt,
                 usage_sink=usage_sink,
+                corte=corte,
             ):
                 full_response += token
         except ValueError:
+            return None
+
+        if corte:
+            # Como en el envío. Sin historial el saludo no se guarda, y este log
+            # es el único rastro del corte (`docs/DEPLOY_RUNBOOK.md`).
+            logging.getLogger(__name__).warning(
+                "Saludo cortado por %s tras %d caracteres soltados (sesión %s)",
+                corte["motivo"],
+                corte["caracteres_soltados"],
+                session_id,
+            )
+        if corte.get("motivo") == MOTIVO_DEGENERACION:
+            # Un saludo atascado se descarta entero (ARQ2-03a): llega de golpe
+            # como el primer mensaje de Mabel, y lo que había antes del bucle ya
+            # no es un saludo. Mismo camino que un saludo duplicado: el cliente
+            # recibe `None` y sigue sin saludo.
             return None
 
         if not full_response:
@@ -1187,7 +1206,13 @@ class ChatService:
                     role="assistant",
                     content=full_response,
                     content_sha256=content_hash,
-                    meta={"model": settings.LLM_MODEL, "greeting": True},
+                    # `greeting` la usa el índice `uq_messages_session_greeting`.
+                    meta={
+                        "model": self.llm.model_name,
+                        "provider": self.provider_name,
+                        "greeting": True,
+                        **_anotacion_de_corte(corte),
+                    },
                     latency_ms=latency_ms,
                     llm_latency_ms=latency_ms,  # Fase 8.1 D-03
                     tokens_prompt=usage_sink.get("prompt_tokens"),
