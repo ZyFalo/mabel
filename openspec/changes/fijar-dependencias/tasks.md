@@ -29,6 +29,6 @@
     10. Una opción de pip en un `requirements*.txt` daba una traza de `packaging` sin contexto: ahora un fallo que nombra el archivo y la línea (M9).
   - Además, por iniciativa propia: `test_despliegue.py::test_lo_que_copia_el_dockerfile_viaja`, porque el CI no construye la imagen y un `*.lock` en el `.dockerignore` solo se habría visto al desplegar (M5, M5b).
   - **Revalidación tras los arreglos**: las 19 mutaciones (M1-M9 con sus variantes) caen con su prueba y su mensaje y los archivos quedan idénticos; ver 2.4 para los entornos limpios.
-- [ ] 3.3 Commit en `release/testing` y push
-- [ ] 3.4 **(PO)** Confirmar el CI en verde en GitHub Actions
+- [x] 3.3 Commit en `release/testing` y push. **2026-09-26**: `8838b2a`, por indicación del PO («cuando termine la revisión commitea y push»)
+- [x] 3.4 **(PO)** Confirmar el CI en verde en GitHub Actions. **2026-09-26**: ejecución #85, «Success» en los cuatro jobs, leída en Actions desde el navegador del PO. En Linux, con Python 3.11.16, el job instala desde el bloqueo con hashes, recoge 648 pruebas que pasan, y el paso de arranque da «73 operaciones en 64 rutas de la API»
 - [ ] 3.5 **(PO)** Pedir el merge a `master`; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que una conversación de prueba funciona
