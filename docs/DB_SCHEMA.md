@@ -823,7 +823,7 @@ privilegios y desde un rol de solo lectura declara 0 claves foráneas.
 
 ## Apéndice C — Mapa Repositorio ↔ Tabla + comportamientos no-evidentes
 
-Los repositorios viven en `backend/app/repositories/`. Hay **14 archivos** para 15 tablas — `session_ratings` no tiene repo dedicado; su acceso se hace desde `session_repository.py`.
+Los repositorios viven en `backend/app/repositories/`. Hay **13 archivos** para 15 tablas — `session_ratings` y `survey_responses` no tienen repo dedicado (abajo). `SurveyResponseRepository` se retiró el 2026-09-26 (cambio `limpieza-previa`): no lo usaba nadie y sus consultas no aplicaban el filtro de consentimiento de investigación.
 
 | Repositorio | Tabla principal | Notas / comportamientos no-evidentes |
 |---|---|---|
@@ -838,8 +838,8 @@ Los repositorios viven en `backend/app/repositories/`. Hay **14 archivos** para 
 | `message_report_repository.py` | `message_reports` | `exists_for_message_user` para badge "Ya reportado" (idempotencia UI). |
 | `attachment_repository.py` | `attachments` | `create_audio` setea `kind='audio'` automáticamente. |
 | `safety_event_repository.py` | `safety_events` | `count_active_for_user` para badge sidebar. NO filtra por `user_id IS NULL` (los anónimos cuentan para métricas globales). |
-| `survey_response_repository.py` | `survey_responses` | Import-only API; sin métodos UI-facing. |
-| `empathy_rating_repository.py` | `empathy_ratings` | `list_queue` devuelve mensajes sin calificar; `list_rated` muestra todos los ratings (cross-rater). |
+| (sin repo dedicado) | `survey_responses` | La leen `metrics_service.py` (`_sus_scores`, `_wellbeing_pair_data`, la pestaña Estudio de `export_csv`), siempre con `research_user_id_filter`, y la escribe `study_import_service.py`. `tests/test_datos_de_investigacion.py` falla si una lectura no aplica el filtro. |
+| `empathy_rating_repository.py` | `empathy_ratings` | Solo `stats(eligible_user_ids, cohort)`, los agregados de la pestaña Estudio, con la lista de elegibles obligatoria. La cola de valoración salió de la interfaz el 2026-09-13 y sus cinco métodos del repositorio el 2026-09-26. |
 | `audit_log_repository.py` | `audit_logs` | `create` valida `actor_role` ∈ ALLOWED_ROLES en código (no confiar solo en CHECK). |
 | `system_config_repository.py` | `system_config` | Cache en memoria con TTL — refresh al restart. `set_value` invalida el cache. |
 

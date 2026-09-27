@@ -1,6 +1,6 @@
 # Catálogo Backend — Services / Repositories / Middleware — Mabel IA
 
-> **Estado**: alineado al 2026-09-14 (fase 5 de la reforma del panel: §3.6 `AdminStudyImportService`)
+> **Estado**: actualizado el 2026-09-26. Ese día, los cambios ③ a ⑥ corrigieron sus secciones, y `limpieza-previa`, la regla de capas (§1), las métricas del estudio (§3.3), los repositorios (§5) y `config.py` (§7). La revisión anterior de conjunto es del 2026-09-14 (fase 5 de la reforma del panel: §3.6 `AdminStudyImportService`)
 > **Fuente de verdad**: este archivo + `backend/app/services/*` + `backend/app/repositories/*`
 > **API endpoints**: `docs/API_REFERENCE.md`
 > **Schema BD**: `docs/DB_SCHEMA.md`
@@ -9,13 +9,21 @@
 
 ## 1. Arquitectura (resumen)
 
-Patrón estricto de capas: **router → service → repository → modelo SQLAlchemy → BD**.
+Capas: **router → service → repository → modelo SQLAlchemy → BD**. La regla, **escrita como el proyecto la sostiene** (2026-09-26; hasta entonces decía «patrón estricto», y el código no lo seguía: A-2 de `docs/AUDITORIA_CODIGO_2026-09-20.md`):
+
+- **Repositorio obligatorio para escribir, y para toda lectura con una regla de privacidad.** Los agregados analíticos pueden vivir en el servicio.
+- **Dónde no se cumple todavía** (medido el 2026-09-26):
+  - Hay 84 `select(` en `services/`: 42 en `metrics_service`, 21 en `users_service` y el resto repartido.
+  - Hay 7 en `routers/`, 4 de ellos en `session_router`, que escribe las valoraciones en el propio handler (A-3).
+  - `study_import_service` escribe `survey_responses` y `empathy_ratings` con el modelo.
+  - El filtro de elegibilidad de investigación se aplica a mano en `metrics_service` (A-2b, después del estudio). Que ninguna lectura de los datos del estudio lo esquive lo vigila `tests/test_datos_de_investigacion.py`.
+- Está pendiente el trinquete que impedirá que suban los `select(` en servicios, `tests/test_capas.py`: es del cambio `capas-y-transacciones`.
 
 | Capa | Responsabilidad | Lo que NO hace |
 |---|---|---|
 | **Router** (`backend/app/routers/*`) | Deserializa request, llama servicio, serializa respuesta. Mapea `ValueError("CODE")` a `HTTPException(status_code=...)`. | Lógica de negocio, queries SQL, validación cruzada de invariantes. |
-| **Service** (`backend/app/services/*`) | Lógica de negocio. Orquesta repositorios, emite `audit_log_action`, llama LLM/voice subprocess, valida invariantes que requieren BD (UNIQUE consents, propiedad de sesiones, etc.). Decide cuándo commitear (D-12). | Inyectar/leer headers HTTP, formatear JSON. |
-| **Repository** (`backend/app/repositories/*`) | Data access puro: `SELECT`, `INSERT`, `UPDATE`, `DELETE`. Devuelve modelos ORM. **Nunca** commitea por sí solo (D-12 desde 2026-05-23); sólo flushea. | Lógica de negocio. Audit log. Cross-table business rules. |
+| **Service** (`backend/app/services/*`) | Lógica de negocio. Orquesta repositorios, emite `audit_log_action`, llama al LLM, valida invariantes que requieren BD (UNIQUE consents, propiedad de sesiones, etc.). Decide cuándo commitear (D-12). | Inyectar/leer headers HTTP, formatear JSON. |
+| **Repository** (`backend/app/repositories/*`) | Data access puro: `SELECT`, `INSERT`, `UPDATE`, `DELETE`. Devuelve modelos ORM. No debería commitear por sí solo (D-12, desde el 2026-05-23): solo flushea. Cuatro `commit()` lo incumplen todavía: `PreferenceRepository.create` y `.update`, `PasswordResetRepository.create` y `UserRepository.delete` (§5, §9, §10). | Lógica de negocio. Audit log. Cross-table business rules. |
 | **Modelo** (`backend/app/models/*`) | SQLAlchemy 2.0 declarativo. Refleja DDL de `db/schema_postgresql.sql`. | Métodos de negocio. |
 
 Decisión rectora **D-12 (atomicidad)**: cada acción auditable + su `audit_logs` row deben persistirse en una sola transacción. Por eso casi todos los repos terminan con `await db.flush()` (no `commit()`) y el servicio cierra con un único `await db.commit()` después del audit. Excepciones documentadas abajo (sección 9).
@@ -147,7 +155,7 @@ Pipeline principal. Yields strings JSON parciales que el router envuelve en SSE.
 2. **Pre-filter guardrails**: si `self.guardrails`, llama `pre_filter(content, session_id, user_id)`. Si detecta riesgo, yieldea inmediatamente `{"risk_detected": true, "severity": N}` (el frontend puede abrir el panel SOS antes de esperar al LLM).
 3. **Persistencia user message** (solo si `prefs.save_history`): hash SHA-256 + safety_flags + commit.
 4. **Build context window**: si `save_history` → últimos `CONTEXT_WINDOW_SIZE=20` mensajes de la base; si no → los turnos firmados que trae el cliente en `contexto` (`_contexto_firmado`, abajo) más el turno actual. Hasta el 2026-09-26, sin historial iba solo el turno actual: Mabel respondía cada mensaje como si fuera el primero.
-5. **System prompt branching** (clave): lo decide `self.provider_name`, inyectado por el factory (`is_mabel_gemma4()` quedó deprecado — era estático y rompía el switch admin en caliente). El system prompt base es el mismo para ambos motores (`build_system_prompt` → `MABEL_GEMMA4_SYSTEM_PROMPT`, decisión 2026-05-25); lo que cambia es **por dónde viaja el contexto**:
+5. **System prompt branching** (clave): lo decide `self.provider_name`, inyectado por el factory. La función estática que lo decidía antes, `is_mabel_gemma4()`, rompía el switch admin en caliente y se retiró el 2026-09-26. Desde el 2026-09-19 cada motor tiene su system prompt (`build_system_prompt`, §4.5): el fijo del fine-tune para Mabel-Gemma4 y `MABEL_GENERICO_SYSTEM_PROMPT` para el resto. Además cambia **por dónde viaja el contexto**:
    - Mabel-Gemma4: el prompt fijo del fine-tuning **no se toca**. El contexto —check-in y líneas de crisis— se inyecta como **prefijo del primer user turn de la ventana** via `_inject_context_into_first_user_turn` (durabilidad: aunque la ventana deslice, cada llamada re-aplica el prefijo sobre el `oldest-user-in-window`). Un **solo** corchete con una sección rotulada por bloque: el check-in es «lo que el estudiante reportó» y las líneas son configuración operativa, y mezclarlos bajo una etiqueta le pondría al estudiante en la boca unos teléfonos que no escribió. Lo que se persiste en `messages.content` es el texto original, sin prefijo.
    - Modelo genérico (Gemini/OpenAI): al system prompt se le anexan las líneas vigentes (`_crisis_lines_system_suffix`), igual que ya se hacía con el suffix de modo voz y bajo la misma condición.
 6. **Voice mode adjustments**: si `voice_mode` y NO es Gemma4, anexa `_voice_mode_system_suffix()` con reglas de prosodia TTS (sin markdown, sin emojis, interjecciones suaves, etc.). Siempre limpia markdown del historial assistant via `_strip_assistant_markdown()` para evitar que el modelo mirroree formato del pasado.
@@ -405,21 +413,23 @@ del evaluador. Motivo completo y ruta de reactivación en `docs/ADMIN_PANEL.md` 
 `empathy_ratings`: `AdminMetricsService.metrics_study` (§3.3) llama directamente
 a `EmpathyRatingRepository.stats()` para `empathy_distribution` y
 `pct_empathy_4_or_above` (D-06), así que la pestaña «Estudio» sigue intacta.
+Los cinco métodos del repositorio que solo servían a la cola se retiraron
+después, el 2026-09-26 (cambio `limpieza-previa`, §5).
 
 Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 `ALLOWED_ACTIONS` porque ningún emisor quedó vivo.
 
 ---
 
-### 3.3 `metrics_service.AdminMetricsService` (1720 líneas — el más grande)
+### 3.3 `metrics_service.AdminMetricsService` (1719 líneas — el más grande)
 
 **Propósito**: agregaciones para dashboard KPIs + 5 tabs de métricas (Uso, Bienestar, Técnicas, Seguridad, Estudio) + export CSV. Implementa D-11 (raw SQL agregaciones, sin caching), D-03 (nunca serializa `messages.content`), D-08 (CSV anonymization con HMAC-SHA256 y clave del despliegue; antes `sha256[:16]` sin clave, precalculable).
 
 **Convenciones de tiempo** (críticas — Bogotá-anchored para no perder 5h de actividad nocturna):
 - Constantes: `BOGOTA_TZ = ZoneInfo("America/Bogota")`, `BOGOTA_TZ_NAME = "America/Bogota"`.
-- Helpers: `_bogota_today()`, `_date_range(from, to)` (default últimos 30 días), `_to_dt(date, end=False)` (combina con Bogotá-aware tzinfo), `_bogota_day_trunc(col)` / `_bogota_week_trunc(col)` (Postgres `date_trunc('day', col AT TIME ZONE 'America/Bogota')`).
+- Helpers: `_bogota_today()` (fijado por `tests/test_estadistica_de_la_tesis.py` con el reloj a las 03:00 UTC, que en Bogotá es aún el día anterior), `_date_range(from, to)` (default últimos 30 días), `_to_dt(date, end=False)` (combina con Bogotá-aware tzinfo), `_bogota_day_trunc(col)` / `_bogota_week_trunc(col)` (Postgres `date_trunc('day', col AT TIME ZONE 'America/Bogota')`).
 
-**Constructor**: `AdminMetricsService(db)`. Internamente: `SurveyResponseRepository(db)` + cache `_eligible_ids_cache` (resolved one-shot por request).
+**Constructor**: `AdminMetricsService(db)`. Internamente, solo la caché `_eligible_ids_cache`, que se resuelve una vez por petición. Hasta el 2026-09-26 creaba además un `SurveyResponseRepository` que no usaba nadie (retirado en `limpieza-previa`, §5).
 
 **Helpers privados**:
 - `_research_eligible_ids()` — lazy load + cache. `None` = no cargado; `[]` = no hay eligibles (distinción intencional para short-circuit).
@@ -428,11 +438,11 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 **Métodos públicos**:
 - `async dashboard_kpis(cohort=None) -> dict` — KPIs: `total_users`, `users_new_this_week`, `sessions_today`, `safety_events_24h`, `safety_events_active`, `reports_pending`, `latency_avg_ms`, `sessions_per_day_30d`, `mood_distribution_30d`, `latency_per_day_30d`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`, `sus_avg`.
 - `async metrics_usage(from_date, to_date, cohort)` — sesiones/día, mensajes/sesión, retention.
-- `async metrics_wellbeing(from_date, to_date, cohort)` — distribución mood/sleep/focus, pairs pre-post wellbeing con paired t-test o Wilcoxon según Shapiro-Wilk (Fase 8.1 D-05; skip si `n_paired < 10`).
+- `async metrics_wellbeing(from_date, to_date, cohort)` — ánimo, sueño, foco, energía, estrés y soledad por día o semana, y el resumen del ánimo en la escala 1-5: media, mediana, DE e IC 95 % con t de Student (`_ci95`). La comparación pre/post no está aquí, sino en `metrics_study`.
 - `async metrics_technical(from_date, to_date, cohort)` — percentiles de latencia por día, `pct_turns_under_20s` y tokens por día.
 - `async metrics_safety(from_date, to_date, cohort)` — infraction_rate, top_keywords.
-- `async metrics_study(cohort)` — Tab E "Estudio" — SUS avg (Brooke), empathy distribution (D-06 desde `empathy_ratings`), pct ≥4.
-- `async export_csv(tab, from_date, to_date, cohort) -> AsyncGenerator[list[str], None]` — Yieldea filas. Hash16 para `session_id`/`user_id`. Nunca incluye `messages.content`.
+- `async metrics_study(cohort)` — Tab E "Estudio": SUS (Brooke; media frente al objetivo de 70 y distribución), empatía (D-06, desde `empathy_ratings`, con el % ≥ 4) y la comparación pre/post de bienestar, `_compute_paired_block` (D-05). Esta calcula la d_z con la DE muestral de las diferencias post − pre, usa t pareada o Wilcoxon según Shapiro-Wilk (p < 0,05), y no hace ninguna prueba con menos de 10 pares o sin varianza. `tests/test_estadistica_de_la_tesis.py` la contrasta con el conjunto `sleep` de Student (1908), con un caso de t calculado aparte y con el IC 95 % de tabla. Desde el 2026-09-26 ya no quedan `_paired_stats` ni `_normal_two_tail_p`: eran muertas y daban el p con una aproximación normal.
+- `async export_csv(tab, from_date, to_date, cohort) -> AsyncGenerator[list[str], None]` — Yieldea filas. Los identificadores van seudonimizados con `seudonimo()` (HMAC-SHA256 con la clave del despliegue, `app/core/anonimizacion.py`): en el espacio `INVESTIGACION` en Uso, Bienestar, Técnica y Estudio, y en `EVENTOS` en Seguridad. Nunca incluye `messages.content`.
 
 **Helpers privados de cálculo** (~13): `_scalar`, `_sessions_per_day`, `_mood_distribution`, `_latency_per_day`, `_safety_events_by_type`, `_guardrails_per_day`, `_sus_scores`, `_wellbeing_pairs`, `_wellbeing_pair_data`, `_session_rating_summary`, `_avg_per_day`.
 
@@ -456,7 +466,7 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 **Helpers de módulo**:
 - `_split_details(details)` — Parsea el blob `details` distinguiendo contexto del reporter (sin prefijo) vs admin notes con el patrón `[ISO] status: text` (regex `_NOTE_ENTRY_RE`). Sin este split, la UI mis-atribuía las palabras del estudiante como nota admin.
 - `_derive_triaged_at(report) -> datetime | None` — Aproxima `triaged_at` desde `updated_at` SOLO si el report fue por triage (`status in ('triaged','resolved')`). Reports `open→dismissed` directos NO reportan `triaged_at` para no inflar la métrica "tiempo promedio hasta triaje".
-- `_hash16`, `_truncate_id`, `_to_item`.
+- `_truncate_id`, `_to_item`. El CSV seudonimiza con `seudonimo()` de `app/core/anonimizacion.py`; el `_hash16` de antes, un `sha256[:16]` sin clave, se retiró en `4e84b8e`.
 
 **Métodos**:
 - `async list_reports(reason, severity, status, from_date, to_date, page, page_size)` — Delega a `MessageReportRepository.list_with_filters`.
@@ -481,7 +491,7 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 **Constructor**: `AdminSafetyEventsService(db)`.
 
-**Helpers de módulo**: `_hash16`, `_truncate_id`, `_extract_severity(payload)`, `_sanitize_payload(payload)`, `_to_item(event, student=None)`, y dos nuevos (D-29):
+**Helpers de módulo** (el `_hash16` de antes se retiró en `4e84b8e`; el CSV usa `seudonimo()`): `_truncate_id`, `_extract_severity(payload)`, `_sanitize_payload(payload)`, `_to_item(event, student=None)`, y dos nuevos (D-29):
 - `_extract_notes_history(payload) -> list[SafetyEventNote]` — reconstruye el historial de revisiones desde `payload.admin_notes`. Existe porque el panel lo pintaba desde hacía meses y el backend **nunca envió el campo**; encima el frontend leía la clave `notes` mientras el repositorio escribe `note`. Tolera ambas claves y descarta entradas que no sean `dict` (el `payload` es JSONB libre y una fila con basura no debe tumbar la ficha entera).
 - `_build_student(event, students_by_id) -> SafetyEventStudent` — resuelve la identidad o declara que la cuenta ya no está. Dos caminos llevan a `status="deleted"`: `user_id IS NULL` (hard DELETE con SET NULL, D-14) o un `user_id` que ya no resuelve.
 
@@ -621,7 +631,7 @@ Función (no singleton) porque cada request construye su propio adapter — matc
 
 **`generate_stream`**: Construye `GenerativeModel(model_name, system_instruction=system_prompt or None)` fresh por request. **Crítico**: el comentario nota que omitir `system_instruction` silently DROPPEA el system prompt (rompe la identity guardrail — el modelo podría revelar "Soy Gemini"). Mapea Gemini's `usage_metadata` (`prompt_token_count`, `candidates_token_count`) al `usage_sink`. Overwrites en cada chunk porque Gemini emite cumulative (no delta). Wrappea como `ValueError(f"LLM_ERROR: {e}")`.
 
-### 4.5 `prompts.py` (404 líneas)
+### 4.5 `prompts.py` (386 líneas)
 
 **Dos system prompts**, uno por motor (corregido el 2026-09-26; este apartado describía aún el reparto de mayo):
 
@@ -630,7 +640,7 @@ Función (no singleton) porque cada request construye su propio adapter — matc
 
 **Qué prompt recibe cada motor**: lo decide `provider_name` (§4.2), no una variable de entorno.
 - `build_system_prompt(checkin_payload, provider_name)`: `mabel_gemma4` → el prompt fijo; cualquier otro → el genérico. `checkin_payload` se ignora: el check-in viaja en el primer turno del usuario, con los dos motores.
-- `is_mabel_gemma4()` está deprecada y devuelve `True` constante. `LLM_FLAVOR` no la alimenta ni la lee nadie.
+- `is_mabel_gemma4()` y `LLM_FLAVOR` se retiraron el 2026-09-26 (cambio `limpieza-previa`): la función devolvía `True` constante y la variable no la leía nadie. `tests/test_configuracion.py` falla si `Settings` vuelve a declarar un campo que nada lee.
 
 **Builders**:
 - `build_checkin_context_block(checkin_payload) -> str` — Serializa los 7 campos del check-in: `mood (0-10)`, `energy (1-4)`, `stress (1-4)`, `sleep_quality (str)`, `sleep (float opcional)`, `loneliness (1-4)`, `focus (str|list)`, `focus_other (str)`, `note (str)`. Returns "" si payload vacío. `chat_service` lo inyecta como prefijo del primer turno del usuario con los dos motores.
@@ -663,7 +673,7 @@ Pruebas: `tests/test_proveedor_vigilado.py`, con las frases del filtro en `tests
 
 ## 5. Repositories (`backend/app/repositories/`)
 
-Tabla compacta de los **14** repos. Patrón D-12 aplicado en TODOS excepto los marcados con (commit).
+Tabla compacta de los **13** repos. Patrón D-12 aplicado en TODOS excepto los marcados con (commit).
 
 | Archivo | Tabla | Métodos públicos | Notas |
 |---|---|---|---|
@@ -671,16 +681,22 @@ Tabla compacta de los **14** repos. Patrón D-12 aplicado en TODOS excepto los m
 | `audit_log_repository.py` | `audit_logs` | `create(actor_id, action, actor_role="admin", target_type, target_id, details, ip)`, `list_with_filters(actor_ids, actor_role, action, from_date, to_date, page, page_size)` | Default `actor_role="admin"` aún presente aquí (el wrapper `audit_log_action` en `audit_service.py` lo fuerza kwargs-only sin default — capa correcta del gate). **`actor_id: uuid.UUID \| None` → `actor_ids: list[uuid.UUID] \| None`** (fase 4, 2026-09-14) porque el filtro del panel acepta también un correo y un fragmento puede casar con varias personas; el WHERE pasa de `== actor_id` a `.in_(actor_ids)`. La lista **vacía** es significativa: quiere decir «se buscó y no encaja nadie», distinto de `None` («no se filtró por actor»). Sin esa distinción, buscar un correo inexistente devolvía la bitácora entera. La traducción texto → ids vive en `_resolve_actor_filter` (`backend/app/routers/admin/audit_logs_router.py:87`), no en el repositorio: el repositorio no debe saber qué es un correo. |
 | `consent_repository.py` | `consents` | `get_by_user_and_version`, `get_latest_by_user`, `create`, `update` | D-12: `create` y `update` solo flushean. |
 | `consent_version_repository.py` | `consent_versions` | `get_active`, `get_by_id`, `list_all` | Read-only; el lifecycle lo orquesta `AdminConfigService`. |
-| `empathy_rating_repository.py` | `empathy_ratings` | `create`, `list_unrated_messages`, `count_unrated_messages`, `list_by_filters`, `get_by_id`, `stats(eligible_user_ids, cohort)` | Se conserva íntegro tras retirar el módulo de Calificación empatía (2026-09-13), pero su único consumidor vivo es `AdminMetricsService.metrics_study` vía `stats()`; `create`, `list_unrated_messages`, `count_unrated_messages`, `list_by_filters` y `get_by_id` quedan sin llamadores. `eligible_user_ids` es **kwarg requerido** (fail-secure) en queue/stats — un default `=[]` reintroduciría el bug de "mostrar todos". `create` mapea `IntegrityError` → `ValueError("ALREADY_RATED")` (con `db.rollback()` interno — necesario para que la session quede usable y el caller pueda mapear a 409). |
+| `empathy_rating_repository.py` | `empathy_ratings` | `stats(eligible_user_ids, cohort)` | Solo queda `stats()`, que usa `AdminMetricsService.metrics_study`. `eligible_user_ids` es **kwarg requerido** (fail-secure): un default `=[]` reintroduciría el bug de «mostrar todos». Los cinco métodos de la cola de valoración (`create`, `list_unrated_messages`, `count_unrated_messages`, `list_by_filters`, `get_by_id`) se retiraron el 2026-09-26 (cambio `limpieza-previa`): no los llamaba nadie desde que se retiró la cola (2026-09-13), y dos consultaban sin el filtro de elegibilidad. |
 | `message_report_repository.py` | `message_reports` | `create`, `check_exists`, `get_by_id`, `list_with_filters`, `update_status` | `update_status` setea `updated_at=now()` (actúa como `triaged_at` aproximado — la columna no existe) y appendea `[timestamp] status: notes` a `details` (el split lo hace `reports_service._split_details`). |
 | `message_repository.py` | `messages` | `create`, `list_by_session`, `get_by_id`, `get_recent_context(limit)`, `find_greeting` | `get_recent_context` hace `ORDER BY DESC LIMIT n` y luego `reverse()` en Python (más barato que window function para context windows pequeños). `find_greeting` usa el partial UNIQUE INDEX `uq_messages_session_greeting` (consulta por `meta->>'greeting' = 'true'`). |
-| `password_reset_repository.py` (commit) | `password_reset_tokens` | `create`, `get_by_token_hash`, `mark_used` | Sí commitea internamente (el flow de password reset es side-effect-y y no se bundlea con audit en la misma transacción). |
+| `password_reset_repository.py` (commit en `create`) | `password_reset_tokens` | `create`, `get_by_token_hash`, `mark_used` | `create` commitea internamente: la solicitud de recuperación no se bundlea con audit en la misma transacción. `mark_used` solo flushea desde el 2026-05-24 (D-12): `auth_router.reset_password` escribe el audit y hace el commit único, con el `used_at` y la contraseña nueva. |
 | `preference_repository.py` (commit) | `preferences` | `get_by_user_id`, `create`, `update` | Commitea internamente — no hay audit asociado al toggle de prefs. |
 | `safety_event_repository.py` | `safety_events` | `create`, `get_by_id`, `list_with_filters`, `count_by_status`, `get_students_for`, `update_status` | `update_status(event_id, new_status, notes, actor_id=None, actor_role=None)` appendea entries a `payload.admin_notes` (necesita `flag_modified(event, 'payload')` para que SQLAlchemy detecte la mutación in-place sobre JSONB); desde D-29 la entrada lleva además `by_role` y `by_id`, y la clave sigue siendo `note` en singular porque es la que ya está escrita en producción. `list_with_filters` ordena como **cola de triaje** (estado pendiente → severidad DESC con `NULLS LAST` → `created_at DESC` → `id DESC`) en vez del `created_at DESC` anterior; el `id` final da orden **total** y evita filas duplicadas o perdidas al paginar con `OFFSET/LIMIT`. La severidad sale de un CAST defendido por regex POSIX `^\d+$` (`_SEVERITY_EXPR`): `payload` es JSONB libre y, al llevar la severidad al `ORDER BY`, el cast pasa a aplicarse a TODAS las filas del filtro — una sola con basura reventaría la consulta entera. `count_by_status` y `get_students_for` son nuevos (D-29); el segundo resuelve identidades en batch y va **aparte** de `list_with_filters` porque ese método lo usan también el chat y los reportes, y cargarle un JOIN a `users` sería pagar identidad en todas las llamadas para el único caso que la usa. |
 | `session_repository.py` | `sessions` | `create`, `get_by_id(include_hidden=False)`, `list_by_user`, `update`, `close_active(user_id)`, `fusionar_meta(session_id, aplicar)`, `titular_si_no_tiene_nombre(session_id, titulo)` | `get_by_id` filtra `hidden_at IS NULL` por default — solo `HistoryService` pasa `include_hidden=True` (necesario para des-ocultar o hard-delete). `list_by_user` usa el índice parcial `idx_sessions_user_visible`. `fusionar_meta` relee la fila con `FOR UPDATE` y `populate_existing` y escribe `meta` sobre el valor vigente; `titular_si_no_tiene_nombre` es un `UPDATE` condicionado a `topic_hint IS NULL` que devuelve si puso el título. Ninguna de las dos confirma (D-12): lo hace el servicio justo después (ARQ2-02). |
-| `survey_response_repository.py` | `survey_responses` | `list_by_filters`, `get_sus_scores`, `get_empathy_scores`, `get_wellbeing_pairs` | Solo read. Métricas de tesis (SUS Brooke, empathy rubric, pre-post wellbeing). Wellbeing pairing por user_id, skip si falta `wellbeing_pre` o `wellbeing_post`. |
 | `system_config_repository.py` | `system_config` | `get_value`, `get_safety_keywords` (normaliza shape legacy `list[str]` → `[{keyword, critical:false}]`), `get_sos_threshold` (default 3), `get_guardrails_enabled` (default True), `get_sos_hotline_numbers`, `list_all`, `get_row`, `update_value`, `invalidate()` | **Cache por instancia** (`_cache: dict | None`) — invalidado por `update_value` y método público `invalidate()` (callers que UPSERTean fuera de `update_value` —`AdminConfigService._persist_last_test`— deben llamar `invalidate()` para no leer stale). |
-| `user_repository.py` (commit en algunos) | `users` | `get_by_id`, `get_by_email`, `create` (flush), `update_password` (commit), `delete` (commit) | `create` D-12: solo flushea (caller `AuthService.register` commitea con audit). `update_password` y `delete` aún commitean internamente — pre-D-12 hold-overs; `update_password` sólo se llama desde flows que no bundlean audit; `delete` se llama desde `AccountService.delete_account` que ya escribió el audit y se beneficia del commit interno. |
+| `user_repository.py` (commit en `delete`) | `users` | `get_by_id`, `get_by_email`, `create` (flush), `update_password` (flush), `delete` (commit) | `create` D-12: solo flushea (caller `AuthService.register` commitea con audit). `update_password` solo flushea desde el 2026-05-24: los routers que llegan a él (`auth_router.change_password` y `auth_router.reset_password`) escriben el audit y hacen el commit único. `delete` sí commitea internamente — pre-D-12 hold-over; lo llama `AccountService.delete_account`, que ya escribió el audit y se beneficia del commit interno. |
+
+`survey_responses` no tiene repositorio desde el 2026-09-26: `SurveyResponseRepository` no lo usaba nadie, y sus cuatro consultas no aplicaban el filtro de consentimiento de investigación (cambio `limpieza-previa`). La leen `AdminMetricsService._sus_scores`, `_wellbeing_pair_data` y `export_csv`, con `research_user_id_filter`, y la escribe `AdminStudyImportService` (§3.6). `tests/test_datos_de_investigacion.py` recorre el AST de todo `app/` y exige a cada consulta de `survey_responses` o `empathy_ratings` tres cosas:
+- el filtro **sin condición**: en la sentencia que la crea, o en `x = x.where(...)` o `x = ayudante(x)` del mismo bloque, fuera de todo `if` y antes de ejecutarla;
+- como **término conjuntivo** del `where`, no dentro de un `or_`, un `|`, un `not_` ni un `~`;
+- sobre la **columna de la persona**: `SurveyResponse.user_id`, o `SessionModel.user_id` con la cadena `messages → sessions` en la empatía.
+
+Así lo exige desde la validación del 2026-09-26, que encontró un filtro aplicado solo en una rama, sobre otra tabla o dentro de un `or_` que la versión anterior daba por bueno. 29 formas sintéticas fijan qué acepta y qué no. La importación queda eximida, porque solo lee para no duplicar filas.
 
 ---
 
@@ -708,9 +724,15 @@ async def list_sessions(user: User = Depends(require_consent), ...):
 
 ## 7. Core (`backend/app/core/`)
 
-### `config.py` (87 líneas)
+### `config.py` (143 líneas)
 
-**`Settings(BaseSettings)`** (Pydantic): lee `.env` desde la raíz del repo (`Path(__file__).parents[3] / '.env'`).
+**`Settings(BaseSettings)`** (pydantic-settings) lee el archivo `.env` de la raíz del repo (`Path(__file__).resolve().parents[3] / ".env"`) y el entorno del proceso; si una variable está en los dos, gana el entorno.
+
+**Qué se rechaza** (comprobado el 2026-09-26, cambio `limpieza-previa`):
+- Una clave del **archivo** `.env` que `Settings` no declara impide arrancar: falla con `extra_forbidden` y la nombra en minúsculas, porque `extra='forbid'` es el valor por defecto y `model_config` no lo cambia.
+- Una variable del **entorno del proceso** que no declara se ignora.
+- Por eso una variable retirada rompe un `.env` local y no Railway. Pasó con `LLM_FLAVOR`, que se retiró porque nada la leía. Por lo mismo, las `ADMIN_*` del seed van en el entorno y no en el archivo.
+- `tests/test_configuracion.py` falla en tres casos: si un campo no se lee fuera de `config.py` (ni directamente ni por una propiedad), si `.env.example` trae una clave que `Settings` no declara, o si se pasa a `extra="ignore"`, que dejaría pasar en silencio una errata.
 
 Variables:
 
@@ -718,8 +740,8 @@ Variables:
 |---|---|---|
 | `DATABASE_URL` | (required) | Postgres async. Coerced a `postgresql+asyncpg://` por `_coerce_async_pg_url` (Railway inyecta `postgres://`). |
 | `JWT_SECRET` | `""` | Secret HS256. **Default vacío deliberado**: procesos auxiliares (cron de retención, scripts) importan `settings` sin necesitar JWT. El web service lo valida en su `lifespan` (`app.main`) y aborta boot si está vacío. |
+| `EXPORT_PSEUDONYM_KEY` | `""` | Clave HMAC de los seudónimos de las exportaciones CSV (D-08). Vacía = `JWT_SECRET` de respaldo, que ata los seudónimos a un secreto de autenticación. Ver `app/core/anonimizacion.py`. |
 | `LLM_PROVIDER` | `"openai_compat"` | **Solo respaldo**: el motor lo elige `system_config.llm_provider_active` (§4.2), y esta variable solo cuenta sin base o con un valor desconocido en ella. `"openai_compat"` → `OpenAICompatAdapter` (Mabel-Gemma4 en Modal, o cualquier endpoint OpenAI-compat); `"gemini_native"` → `GeminiAdapter`. |
-| `LLM_FLAVOR` | `"generic"` | **Inerte**: nada la lee. El prompt y el camino del contexto los decide `provider_name` (`build_system_prompt(..., provider_name=...)`). La retira el cambio `limpieza-previa`. |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Endpoint OpenAI-compat. |
 | `LLM_API_KEY` | `""` | Key para `OpenAICompatAdapter`. |
 | `LLM_MODEL` | `"gemini-2.5-flash"` | Model id de `OpenAICompatAdapter`. Con `mabel_gemma4` activo, es lo que se graba en `messages.meta.model`. |
@@ -728,11 +750,20 @@ Variables:
 | `GEMINI_MODEL` | `"gemini-2.5-flash"` | Para `GeminiAdapter`. Con `gemini` activo, es lo que se graba en `messages.meta.model` (T-1). |
 | `GEMINI_TIMEOUT_MS` | `30000` | Para `GeminiAdapter`. |
 | `CORS_ORIGINS` | `"http://localhost:5173"` | Comma-separated. Property `cors_origins_list` lo splittea. |
+| `CANONICAL_HOST` | `""` | Host público definitivo, sin esquema ni puerto (`soymabel.com`). Vacío = sin redirección, lo correcto en local y en la suite. Construye además los enlaces de los correos (`public_base_url`): si falta en producción, el de recuperación apunta a `localhost`. |
+| `REDIRECT_HOSTS` | `""` | Hosts (CSV) que redirigen al canónico, como el subdominio de Railway. Lista explícita a propósito: el sondeo de Railway entra por su host interno y no debe recibir un 301. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Mensajes incluidos en el contexto LLM. |
 | `INSTITUTIONAL_EMAIL_DOMAINS` | `academia.umb.edu.co` | Dominios (CSV) admitidos en `/register` como estudiantes (D-24). El admin seed no pasa por este filtro. |
+| `RESEND_API_KEY` | `""` | Correo saliente vía Resend. Vacío = no se envía nada, y el flujo de recuperación sigue funcionando: crea el token y no lo entrega. |
+| `EMAIL_FROM` | `"Mabel IA <no-reply@soymabel.com>"` | Remitente; el dominio tiene que estar verificado en Resend o la API responde 403. Es el único sitio del código que escribe el dominio. |
+| `EMAIL_REPLY_TO` | `""` | A dónde va la respuesta de un estudiante. Vacío = sin Reply-To. |
+| `EMAIL_TIMEOUT_MS` | `10000` | Tiempo máximo de la llamada a Resend. |
 
 **Properties**:
 - `cors_origins_list` — `[o.strip() for o in CORS_ORIGINS.split(",")]`.
+- `redirect_hosts_list` — los hosts de `REDIRECT_HOSTS` sin espacios, sin puerto y en minúsculas.
+- `institutional_email_domains_list` — los dominios de `INSTITUTIONAL_EMAIL_DOMAINS` en minúsculas.
+- `public_base_url` — `https://` + `CANONICAL_HOST`, o `http://localhost:5173` si está vacío: la base de los enlaces que viajan por correo.
 - `effective_llm_api_key` — `LLM_API_KEY or GEMINI_API_KEY or ""`. **Existe para back-compat**: `.env` legacy solo definía `GEMINI_API_KEY`; sin este fallback, pull del branch nuevo sin actualizar `.env` bootea `AsyncOpenAI(api_key='')` y todo chat falla con 401. Consumers DEBEN leer esta property, NUNCA `LLM_API_KEY` directo.
 
 **`_coerce_async_pg_url(url)`** — Railway inyecta `postgres://` o `postgresql://`; SQLAlchemy + asyncpg necesitan el driver explícito `postgresql+asyncpg://`. Sin esta coerción el engine bootea con psycopg2 sync y las sesiones async fallan al arranque.
@@ -856,8 +887,8 @@ Sin esta validación, `GET /../config.py` permitiría leer cualquier archivo del
 
 - **Patrón estándar**: repo solo `flush()`, service ejecuta `audit_log_action(db, ...)` (también solo flushea), service hace `await db.commit()` único.
 - **Excepciones documentadas** (commits en repo):
-  - `UserRepository.update_password` / `.delete` — pre-D-12; safe porque los callers (`AccountService`) escriben el audit ANTES y dependen del commit interno de `delete`.
-  - `PasswordResetRepository.create` / `.mark_used` — Flow standalone sin audit bundling.
+  - `UserRepository.delete` — pre-D-12; safe porque el caller (`AccountService.delete_account`) escribe el audit ANTES y depende del commit interno. `update_password` ya solo flushea (2026-05-24).
+  - `PasswordResetRepository.create` — Flow standalone sin audit bundling. `mark_used` ya solo flushea (2026-05-24).
   - `PreferenceRepository.create` / `.update` — Sin audit log asociado al toggle de prefs.
   - `SafetyEventRepository.create` es llamado desde `GuardrailsService.pre_filter` / `post_filter` que commitean inmediatamente — el "audit" es el safety_event mismo, no hay row de `audit_logs` que bundlear.
 - **SAVEPOINT** (`begin_nested`): único uso documentado en `AdminConfigService._persist_last_test` — aísla un INSERT/UPSERT flaky de telemetry para no poison la transacción del audit log de la operación principal.
@@ -869,7 +900,7 @@ Todo el stack es async desde el router hasta la DB. (La única excepción histó
 ### Error handling
 
 - **Business errors**: `raise ValueError("CODE")` o `ValueError("CODE: detail")` en services. Routers mapean a `HTTPException(status_code=...)` con códigos específicos.
-- **Códigos canónicos** observados: `INVALID_CONFIRMATION`, `USER_NOT_FOUND`, `WRONG_PASSWORD`, `SAME_PASSWORD`, `DUPLICATE_EMAIL`, `INVALID_CREDENTIALS`, `DISABLED:{reason}`, `INVALID_TOKEN`, `EXPIRED_TOKEN`, `SESSION_NOT_FOUND`, `ACCESS_DENIED`, `SESSION_ENDED`, `CHECKIN_ALREADY_COMPLETED`, `INVALID_VERSION`, `DUPLICATE_CONSENT`, `NO_ACTIVE_VERSION`, `NO_CONSENT_FOR_VERSION`, `ALREADY_ACTIVE`, `ALREADY_REVOKED`, `SCOPE_REQUIRED`, `CONSENT_REVOKED`, `ALREADY_SOLO_USO`, `UNSUPPORTED_ACTION`, `MESSAGE_NOT_FOUND`, `CANNOT_REPORT_OWN_MESSAGE`, `DUPLICATE_REPORT`, `INVALID_VALUE: ...`, `KEY_NOT_FOUND`, `VERSION_NOT_FOUND`, `NOT_DRAFT`, `HAS_REFERENCES`, `INVALID_TRANSITION`, `REPORT_NOT_FOUND`, `SAFETY_EVENT_NOT_FOUND`, `INVALID_SCORE`, `ALREADY_RATED`, `RATING_NOT_FOUND`, `FORBIDDEN`, `CANNOT_DISABLE_ADMIN`, `ALREADY_DISABLED`, `ALREADY_ENABLED`, `CANNOT_DELETE_ADMIN`, `USER_NOT_DISABLED`.
+- **Códigos canónicos** observados: `INVALID_CONFIRMATION`, `USER_NOT_FOUND`, `WRONG_PASSWORD`, `SAME_PASSWORD`, `DUPLICATE_EMAIL`, `INVALID_CREDENTIALS`, `DISABLED:{reason}`, `INVALID_TOKEN`, `EXPIRED_TOKEN`, `SESSION_NOT_FOUND`, `ACCESS_DENIED`, `SESSION_ENDED`, `CHECKIN_ALREADY_COMPLETED`, `INVALID_VERSION`, `DUPLICATE_CONSENT`, `NO_ACTIVE_VERSION`, `NO_CONSENT_FOR_VERSION`, `ALREADY_ACTIVE`, `ALREADY_REVOKED`, `SCOPE_REQUIRED`, `CONSENT_REVOKED`, `ALREADY_SOLO_USO`, `UNSUPPORTED_ACTION`, `MESSAGE_NOT_FOUND`, `CANNOT_REPORT_OWN_MESSAGE`, `DUPLICATE_REPORT`, `INVALID_VALUE: ...`, `KEY_NOT_FOUND`, `VERSION_NOT_FOUND`, `NOT_DRAFT`, `HAS_REFERENCES`, `INVALID_TRANSITION`, `REPORT_NOT_FOUND`, `SAFETY_EVENT_NOT_FOUND`, `FORBIDDEN`, `CANNOT_DISABLE_ADMIN`, `ALREADY_DISABLED`, `ALREADY_ENABLED`, `CANNOT_DELETE_ADMIN`, `USER_NOT_DISABLED`. `INVALID_SCORE`, `ALREADY_RATED` y `RATING_NOT_FOUND` eran de la cola de valoración de empatía y ya no los emite nada (2026-09-26).
 - **LLM errors**: `OpenAICompatAdapter` y `GeminiAdapter` wrapean todo upstream como `ValueError(f"LLM_ERROR: {e}")`; `ChatService.send_message` los re-clasifica a mensajes user-friendly por substring (429/401/timeout/cold start/model not found/network).
 
 ### Logging
@@ -889,9 +920,9 @@ Todo el stack es async desde el router hasta la DB. (La única excepción histó
 ## 10. Drift / pendientes detectados
 
 1. **`AuditLogRepository.create` aún tiene default `actor_role="admin"`** (línea 18). El wrapper `audit_service.audit_log_action` lo fuerza kwargs-only sin default, así que no hay riesgo en práctica — pero el doble contrato es confuso. Recomendación: alinear el repo a kwargs-only sin default.
-2. **`AsrService.transcribe` es síncrono** dentro de handlers async — bloquea el event loop bajo carga. Wrappear con `fastapi.concurrency.run_in_threadpool` o equivalente.
+2. ~~**`AsrService.transcribe` es síncrono** dentro de handlers async~~: el servicio ya no existe. El ASR se hace en el navegador desde el 2026-09-06 (D-23), y con él desapareció la única llamada síncrona (§9).
 3. **`AdminUsersService.list_users` slow path** (filtro `consent_status`): TODO documentado in-code — pilot scale (30 users) es aceptable, pero requiere `DISTINCT ON (user_id) ... ORDER BY user_id, accepted_at DESC` para producción.
-4. **`PreferenceRepository`, `PasswordResetRepository`, `UserRepository.update_password/.delete` aún commitean internamente** — pre-D-12 hold-overs. Safe hoy porque sus callers no bundlean audit, pero rompen el patrón uniforme y harían fácil que un futuro caller los rompa por accidente. Migrar a flush-only y empujar el commit al service caller correspondiente.
+4. **`PreferenceRepository.create` y `.update`, `PasswordResetRepository.create` y `UserRepository.delete` aún commitean internamente** (cuatro `commit()`, contados el 2026-09-26; `update_password` y `mark_used` ya solo flushean desde el 2026-05-24) — pre-D-12 hold-overs. Safe hoy porque sus callers no bundlean audit, pero rompen el patrón uniforme y harían fácil que un futuro caller los rompa por accidente. Migrar a flush-only y empujar el commit al service caller correspondiente.
 5. **`GeminiAdapter` legacy mantenido** — usable vía `LLM_PROVIDER=gemini_native`. Decidir si retirar tras migración completa a OpenAI-compat.
 6. ~~**No hay rate limiting**~~ — desde el 2026-09-23 hay límites por cuenta en el inicio de sesión, la recuperación y las llamadas al modelo (R-4, `app/core/limites.py`, §7). Siguen sin tope global el cold-start retry de Modal y las llamadas en paralelo de cuentas distintas.
 

@@ -23,10 +23,20 @@
 - **THEN** `test_skipped_reason` es `n_paired < 10` o `zero_variance`, y `p_value` y `cohens_d` quedan nulos
 - **Verificado por**: `backend/tests/test_estadistica_de_la_tesis.py::test_sin_prueba_con_menos_de_diez_pares_o_sin_varianza`
 
+#### Scenario: El umbral de Shapiro-Wilk es 0,05
+- **GIVEN** unas diferencias cuyo Shapiro-Wilk devuelve exactamente p = 0,05, y otras con p = 0,0499
+- **WHEN** se calcula la comparación
+- **THEN** con p = 0,05 usa `paired_t`, y con p = 0,0499, `wilcoxon`
+- **Verificado por**: `backend/tests/test_estadistica_de_la_tesis.py::test_el_umbral_de_shapiro_es_0_05`, que sustituye Shapiro por uno que devuelve ese p (añadido tras la validación del 2026-09-26, P4)
+
 #### Scenario: Guarda invertida
-- **WHEN** la desviación usa `ddof=0`, las diferencias se calculan pre − post, el umbral de Shapiro se invierte o el mínimo de pares baja a 2
+- **WHEN** alguien cambia una de estas cosas:
+  - la desviación usa `ddof=0`;
+  - las diferencias se calculan pre − post;
+  - el umbral de Shapiro se invierte, se mueve (0,1 o 0,5) o incluye el 0,05;
+  - el mínimo de pares baja a 2.
 - **THEN** falla al menos una de las pruebas anteriores por cada mutación
-- **Verificado por**: mutaciones M3, M4, M5 y M8 del diseño
+- **Verificado por**: mutaciones M3, M4, M5 y M8 del diseño, y V-P4-0.1, V-P4-0.5 y M5b (`<= 0.05`)
 
 ### Requirement: El intervalo de confianza del 95 % de la media usa t de Student
 `_ci95` SHALL devolver media ± t(0,975; n − 1)·s/√n, con `s` la desviación estándar muestral (`ddof=1`), y `(None, None)` con menos de 2 valores.
@@ -62,4 +72,4 @@
 #### Scenario: Funciones retiradas
 - **WHEN** se inspecciona el módulo
 - **THEN** ninguna de las dos existe
-- **Verificado por**: `backend/tests/test_estadistica_de_la_tesis.py::test_no_quedan_estadisticas_muertas`
+- **Verificado por**: `backend/tests/test_estadistica_de_la_tesis.py::test_no_quedan_estadisticas_muertas`; su guarda invertida son las mutaciones M11a y M11b, que vuelven a poner cada una de las dos funciones
