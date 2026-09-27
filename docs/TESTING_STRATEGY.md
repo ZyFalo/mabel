@@ -212,12 +212,12 @@ Hasta esta fecha el panel no tenía **ninguna** prueba de extremo a extremo: lo 
 | Archivo | Qué garantiza |
 |---|---|
 | `panel-accesibilidad.spec.ts` | Las 9 pantallas del panel —las ocho del administrador y la cola del revisor clínico— a 1440 y 768 px: cero violaciones de axe (WCAG 2.2 AA + buenas prácticas, **contraste incluido**), un solo `h1`, ningún salto de nivel y el título de la pestaña. Además las cuatro pestañas de Métricas, el enlace de salto al contenido y que las utilidades de Tailwind lleguen a los controles |
-| `panel-estados.spec.ts` | 19 estados con axe —ficha de usuario y sus diálogos, acción masiva, filas desplegadas, cola por grupos y en lista, ficha del estudiante para revisión clínica, servidor caído, búsqueda vacía, Estudio con resultados, menú móvil— y ocho comportamientos de teclado que axe no ve |
+| `panel-estados.spec.ts` | 20 estados con axe —ficha de usuario y sus diálogos, acción masiva, filas desplegadas, cola por grupos y en lista, ficha del estudiante para revisión clínica, servidor caído, búsqueda vacía, Estudio con resultados, Seguridad con un grupo elegido (desde el 2026-09-26), el texto del consentimiento desplegado, menú móvil— y ocho comportamientos de teclado que axe no ve. No los pinta todos: las dos violaciones de CAL2-03 están en estados que no mide (`docs/ADMIN_PANEL.md` §13.5) |
 | `apoyo-panel.ts` | Entrar como personal, esperar a que la página deje de moverse, axe y el árbol de encabezados |
 
 **Cómo entran las pruebas del personal.** Las del estudiante inician sesión con una contraseña de pruebas escrita en el repositorio; la de un administrador no se escribe en el código. `backend/scripts/token_de_prueba.py` firma el token con el `JWT_SECRET` local —con `AuthService.create_jwt`, el mismo del inicio de sesión— para la primera cuenta activa del rol, y **se niega a trabajar contra una base que no sea local**. Requisitos: el entorno virtual del backend (`backend/.venv`, o `E2E_PYTHON` apuntando a otro intérprete) y una cuenta activa de `admin` y otra de `clinical_reviewer` en la base local.
 
-**Nada escribe en la base.** Los estados que necesitan datos que la base local no tiene —una cuenta desactivada, resultados del estudio, un servidor caído— se simulan en el navegador respondiendo en lugar del backend (`page.route`), y la ficha desactivada se construye a partir de la respuesta real, a la que solo se le añade `disabled_at`.
+**No crean ni cambian datos del panel, pero sí escriben en la bitácora.** Los estados que necesitan datos que la base local no tiene —una cuenta desactivada, resultados del estudio, un servidor caído— se simulan en el navegador respondiendo en lugar del backend (`page.route`), y la ficha desactivada se construye a partir de la respuesta real, a la que solo se le añade `disabled_at`. Las lecturas reales dejan rastro, igual que en producción: cada ficha que se abre escribe una fila `view_user` (administrador) o `view_student_identity` (revisión clínica), y la cola del revisor otra `view_student_identity` cuando revela alguna identidad. Con cada corrida crece la bitácora local. Hasta el 2026-09-26 este párrafo decía «Nada escribe en la base».
 
 **Dos trampas nuevas:**
 
@@ -321,8 +321,8 @@ Estado: **no implementado**. Es un blocker formal para abrir el piloto.
 
 ## 9. Drift / pendientes
 
-- `pytest` NO instalado (ni el directorio `tests/`)
-- `vitest`, `playwright`, `pytest-cov`, `pytest-asyncio`, `@testing-library/react` NO instalados
+- ~~`pytest` NO instalado (ni el directorio `tests/`)~~: pytest y pytest-asyncio van en `backend/requirements-dev.txt`, fijados en `requirements-dev.lock`, y las pruebas viven en `backend/tests/` (§5)
+- ~~`vitest`, `playwright`, `pytest-asyncio`, `@testing-library/react` NO instalados~~: están declarados en `frontend/package.json` y `backend/requirements-dev.txt`. Sigue sin `pytest-cov`: no se mide cobertura
 - Sin `.env.test` template
 - ~~Sin GitHub Actions workflow~~: hay CI desde el 2026-09-15 (§5)
 - Sin fixtures de seed data reutilizable

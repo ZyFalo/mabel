@@ -59,7 +59,7 @@ export const ROLE_LABEL_COMPACT: Record<string, string> = {
 export const STAFF_ROLES = ['admin', 'clinical_reviewer'] as const
 
 export function isStaffRole(role: string | null | undefined): boolean {
-  return role === 'admin' || role === 'clinical_reviewer'
+  return role != null && (STAFF_ROLES as readonly string[]).includes(role)
 }
 
 /**

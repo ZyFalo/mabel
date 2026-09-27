@@ -256,27 +256,28 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 Se llamó «PWA + Instrumentos + Polish». Dos de esos tres ya están, así que el
 nombre describía un trabajo que en su mayor parte estaba hecho.
 
-- **Estado**: **parcial** — verificado contra el código el 2026-09-14
+- **Estado**: **parcial** — verificado contra el código el 2026-09-14; la tabla, puesta al día el 2026-09-26 (cambio `limpieza-previa`)
 - **Decisión bloqueante**: D-15 (PWA via `vite-plugin-pwa`) — ya resuelta
 
 | Parte del alcance original | Estado | Evidencia |
 |---|---|---|
-| `vite-plugin-pwa` instalable | ✅ | `^1.3.0` en `frontend/package.json`, `VitePWA({…})` en `vite.config.ts`, y el build emite `sw.js`, `manifest.webmanifest`, `registerSW.js` y `workbox-*.js`. `backend/app/main.py` los sirve con `Cache-Control: no-cache` (CR-05) |
-| Cache-first assets + network-first API | ✅ | Configurado en `vite.config.ts` |
+| `vite-plugin-pwa` instalable | ✅ | `^1.3.0` en `frontend/package.json`, `VitePWA({…})` en `vite.config.js`, y el build emite `sw.js`, `manifest.webmanifest`, `registerSW.js` y `workbox-*.js`. `backend/app/main.py` los sirve con `Cache-Control: no-cache` (CR-05) |
+| Cache-first assets + network-first API | ✅ | Configurado en `vite.config.js` |
 | Importación de `survey_responses` (D-13) | ✅ | `POST /admin/study-imports`, fase 5 de la reforma del panel (`d58ad18`) |
 | Instrumentos SUS / empatía / pre-post (D-11) | 🟡 | La tubería existe y funciona de punta a punta; **faltan los datos**. Es un bloqueo del estudio, no de código — ver `docs/REVISION_PANEL_ADMIN.md` §4 |
-| **Testing automatizado** | ❌ | **Cero.** Sin `backend/tests/`, sin `*.test.ts(x)`, y ni pytest ni vitest ni Playwright declarados |
-| **CI** | ❌ | No existe `.github/workflows/` |
-| **WCAG validado** | ❌ | Hay trabajo de accesibilidad en el código (roles, `aria-live`, contraste de la rampa `ink`), pero nadie lo ha verificado con herramientas |
+| **Testing automatizado** | ✅ | Desde el 2026-09-15: pytest en `backend/tests/`, vitest en `frontend/src/**/__pruebas__/` y Playwright en `frontend/e2e/`. El recuento vigente está en `docs/TESTING_STRATEGY.md` §4.5. Hasta esa fecha: cero pruebas, y ni pytest ni vitest ni Playwright declarados |
+| **CI** | ✅ | `.github/workflows/ci.yml` desde el 2026-09-15, con tres jobs: backend (ruff y pytest en Python 3.11 y 3.14), frontend (ESLint, tsc, vitest y build) y documentación (`verify_docs`, sin bloquear). Los e2e no corren en el CI: necesitan backend y base de datos (`docs/TESTING_STRATEGY.md` §5) |
+| **WCAG validado** | 🟡 | El panel de administración, con axe en un navegador real en 22 pantallas y 20 estados, con dos violaciones conocidas en estados que la red no pinta (CAL2-03, `docs/ADMIN_PANEL.md` §13). El lado del estudiante, con axe en jsdom sin contraste, más `color-contrast` en Chromium en cuatro pantallas y una prueba de los tokens de color (`docs/TESTING_STRATEGY.md` §4.4). Sin lector de pantalla real ni pruebas con usuarios |
 
-- **Riesgo real, y es el que queda**: el proyecto va a un piloto con estudiantes
+- **Riesgo real el 2026-09-14**: el proyecto va a un piloto con estudiantes
   sobre salud mental y uno de sus cuatro criterios de éxito es «0 violaciones
   críticas de guardrails» — sin una sola prueba que verifique que el pre-filtro
   detecta ideación suicida. Lo único que ha protegido hasta ahora es la
   validación manual en el navegador, fase por fase: no escala, no deja
   evidencia para el jurado, y no sobrevive a que otra persona toque el código.
   El historial lo respalda — los cuatro defectos de la fase 1 de la reforma
-  **compilaban perfectamente**.
+  **compilaban perfectamente**. Desde el 2026-09-15 esas pruebas existen
+  (`backend/tests/test_guardrails.py`) y corren en el CI.
 
 ---
 

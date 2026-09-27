@@ -1,6 +1,6 @@
 # Catálogo de Componentes Frontend — Mabel IA
 
-> **Estado**: alineado al 2026-05-24 · commit `899bd44`
+> **Estado**: la última revisión de conjunto es del 2026-05-24 (commit `899bd44`). Desde entonces cada cambio ha actualizado sus secciones, la última el 2026-09-26 (`flujo-del-estudiante`, y `limpieza-previa` en las convenciones y el cliente API). Si una sección no dice su fecha, contrástala con el código.
 > **Fuente de verdad**: este archivo + `frontend/src/components/*` + `frontend/src/hooks/*`
 > **Para qué interfaz usa qué componente**: ver `docs/INTERFACES_MVP.md`.
 
@@ -8,13 +8,13 @@ Este documento describe **todos** los componentes React del frontend de Mabel IA
 
 ## Convenciones
 
-- **Stack**: TSX + TypeScript estricto, React 18, Vite, React Router v6, Zustand, TailwindCSS v4, Axios, lucide-react para iconografía, Recharts para charts admin.
+- **Stack**: TSX + TypeScript estricto, React 19, Vite 7, React Router 7, Zustand 5, TailwindCSS v4, Axios, lucide-react para iconografía, Recharts para charts admin.
 - **Estilo**: una mezcla de Tailwind atómicas + estilos inline con design tokens `var(--mabel-600)`, `var(--ink-900)`, `var(--success-600)`, etc. La paleta vive en CSS globals (no hay un archivo `tokens.ts`).
 - **Contraste del texto del estudiante (Q-5, 2026-09-26)**: ningún `color` del código del estudiante usa un token por debajo de 4,5:1 sobre blanco o sobre papel. El texto secundario va en `--ink-500` y los estados en `--warn-700` / `--success-700`; `--ink-400`, `--warn-600` y `--success-600` quedan para iconos (que piden 3:1), separadores y controles deshabilitados. Se corrigieron 27 usos (el check-in, la fuerza de la contraseña, el contacto tras rechazar el consentimiento, el contexto del check-in, la búsqueda de sesiones, Ajustes, la exportación de datos, la despedida…), los focos «Familiar» y «Salud» de `constants/checkin.ts` —el contexto del check-in los pinta como texto— y el aviso sin conexión, texto blanco que pasa de `--warn-600` (3,2:1) a `--warn-700` (5,0:1). `src/test/tokens-de-color.test.ts` mide los **usos**, no solo los valores: recorre el código del estudiante y falla ante un `color` bajo el umbral fuera de su lista de excepciones, cada una con tipo, motivo y número de apariciones; `e2e/contraste-del-estudiante.spec.ts` lo mide con axe en Chromium. Desde la validación del 2026-09-26 (D2) el detector lee la **expresión** y no la línea: ve un color partido en varias líneas —como prettier parte un ternario largo, con el operador al principio de la línea siguiente, o una condición larga o un color de respaldo, con `&&`, `||` o `??` al final de la que acaba (segunda validación, C2/P2)—, con el valor en la línea siguiente a `color:`, o guardado en la clave `text` de los tonos de `utils/mabelStatus.ts`; un comentario dentro de la expresión no la corta, y ya no toma por color el atributo que va detrás en la misma línea (`fill=`).
 - **Estado local**: `useState` / `useRef`. **Estado global**: 5 Zustand stores (sin persistencia salvo `mabel_token` / `mabel_user` / `mabel_sidebar_open` / `mabel_voice_muted` / `mabel_barge_in` / `mabel_draft` en `localStorage`).
 - **Side effects**: hooks personalizados encapsulan polling, recording, TTS y atajos; no llamar `useEffect` directo en páginas si existe un hook que ya lo hace.
 - **Accesibilidad**: ARIA `role`, `aria-label`, `aria-expanded`, navegación por teclado (Esc, ↑↓ Enter, Tab) y `aria-live="polite"` para regiones que cambian en tiempo real son obligatorios — varios componentes documentan el fix de a11y del audit 2026-05-24.
-- **Idioma**: todo string visible está en español (es-CO). Identificadores TS en inglés.
+- **Idioma**: todo string visible está en español (es-CO). Los identificadores mezclan los dos idiomas, y esa es la convención (decisión del PO del 2026-09-22; `CLAUDE.md`, «Language»). Los módulos antiguos y los nombres que mira el framework van en inglés (`useChatStore`, `formatRole`), y el código de dominio escrito desde mediados de 2026, en español (`useDialogoModal`, `atenderErrorDeSesion`, `conRecargaSiFaltaElTrozo`). Se sigue el idioma del módulo, no se mezclan dentro de una función y no se renombra lo existente solo por cambiar de idioma.
 - **Iconografía**: `lucide-react`. Tamaño habitual 14–18 px, `strokeWidth` por defecto.
 
 ## Inventario por categoría
@@ -1275,7 +1275,7 @@ Vocabulario de roles del panel — **una sola fuente** (nuevo el 2026-09-14, D-2
 
 Por qué existe: al nacer `clinical_reviewer` aparecieron cuatro mapas de etiquetas casi iguales en cuatro archivos, y ya diferían entre sí — «Admin» en el menú lateral y en la bitácora, «Administración» en la ficha de usuario. La misma cuenta se llamaba de dos formas en dos pantallas contiguas. Vive en `constants/` y no en `components/admin/` porque `guards/` también necesita saber qué es una cuenta de personal, y un guardia de rutas no debe importar de un modal.
 
-Dos criterios heredados de `consentLabels.ts`: un rol **desconocido** se muestra en crudo en lugar de disfrazarse de «Estudiante» (mejor un identificador raro en pantalla que una etiqueta bonita que miente sobre el privilegio de una cuenta), e `ROLE_LABEL` incluye `system`, que **no** es un valor de `users.role` sino de `audit_logs.actor_role`, para que la bitácora no necesite su propio mapa. `STAFF_ROLES` debe coincidir con `_STAFF_ROLES` en `backend/app/services/admin/users_service.py`: son el mismo contrato escrito dos veces y, si divergen, el panel ofrece un botón que el servidor rechaza.
+Dos criterios heredados de `consentLabels.ts`: un rol **desconocido** se muestra en crudo en lugar de disfrazarse de «Estudiante» (mejor un identificador raro en pantalla que una etiqueta bonita que miente sobre el privilegio de una cuenta), e `ROLE_LABEL` incluye `system`, que **no** es un valor de `users.role` sino de `audit_logs.actor_role`, para que la bitácora no necesite su propio mapa. `STAFF_ROLES` debe coincidir con `_STAFF_ROLES` en `backend/app/services/admin/users_service.py`: son el mismo contrato escrito dos veces y, si divergen, el panel ofrece un botón que el servidor rechaza. `src/constants/__pruebas__/roles.test.ts` lee ese archivo y falla si divergen. Desde el 2026-09-26 `isStaffRole` sale de `STAFF_ROLES` (antes repetía el literal, y la lista no la importaba nadie): un rol de personal nuevo se añade en un solo sitio.
 
 ### `constants/eventTypes.ts`
 Vocabulario de los tipos de evento de seguridad — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `EVENT_TYPE_LABEL`, `EVENT_TYPE_LABEL_COMPACT` (para leyendas de gráficos y celdas estrechas, donde «Se mostraron líneas de ayuda» no cabe) y los helpers `formatEventType` / `formatEventTypeCompact`.
@@ -1367,7 +1367,9 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
                   useChatStore, useAuthStore, usePreferencesStore,
                   useToastStore, useTts, useSubtitles
                         ↓
-                  api/client (Axios + JWT interceptor + SSE)
+                  api/client (Axios + JWT interceptor)
+                  + fetch en chatStore para el SSE del chat: va fuera de axios
+                    y comparte atenderErrorDeSesion con el interceptor
 ```
 
 ## Cambios recientes notables (post-2026-03-01)

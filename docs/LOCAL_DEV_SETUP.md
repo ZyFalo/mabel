@@ -206,7 +206,8 @@ cd backend && ruff check app tests scripts          # como el CI; alembic/ queda
 cd backend && ruff format <archivos que tocaste>     # nunca sobre carpetas: ~50 archivos siguen sin formato (C-5)
 
 # Frontend lint + format
-cd frontend && npx eslint . --max-warnings=20 && npx prettier --check .   # techo de 20 avisos, como el CI
+cd frontend && npx eslint . --max-warnings=20              # techo de 20 avisos, como el CI
+cd frontend && npx prettier --check <archivos que tocaste>  # nunca sobre todo: 24 archivos siguen sin formato y el CI no lo corre (C-5)
 
 # TypeScript check (sin build)
 cd frontend && npx tsc --noEmit

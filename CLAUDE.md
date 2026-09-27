@@ -17,7 +17,11 @@ This file provides guidance to Claude Code (claude.ai/code) and any other AI con
 - Backend (FastAPI), Frontend (built SPA), Postgres → Railway (container PaaS).
 - LLM Mabel-Gemma4-E4B (fine-tuned Gemma 4 E4B, Q4_K_M GGUF ~3.5GB) → Modal.com (serverless GPU T4).
 - Cron L2 retention service → Railway (separate service, daily 03:00 UTC).
-- **Public domain: `soymabel.com`** (2026-09-10). Railway's `*.up.railway.app` subdomain is retired once the custom domain resolves. Nothing in the code hardcodes the domain: `VITE_API_URL=/api/v1` is relative and FastAPI serves both SPA and API from the same origin, so a domain change needs no rebuild — only `CORS_ORIGINS` and two DNS records. Procedure: `docs/DEPLOY_RUNBOOK.md` §3.8.
+- **Public domain: `soymabel.com`** (2026-09-10). Railway's `*.up.railway.app` subdomain is retired once the custom domain resolves. `VITE_API_URL=/api/v1` is relative and FastAPI serves both SPA and API from the same origin, so a domain change needs no rebuild. It does need more than `CORS_ORIGINS` and the DNS records, though:
+  - `CANONICAL_HOST`, which also builds the password-reset link sent by email;
+  - `REDIRECT_HOSTS`, with the old host, so it redirects;
+  - `EMAIL_FROM`, whose default is the only place the code writes the domain (`no-reply@soymabel.com`), with the new domain verified in Resend.
+  Procedure: `docs/DEPLOY_RUNBOOK.md` §3.4 and §3.8.
 
 ## Development Commands
 
@@ -43,7 +47,8 @@ cd backend && alembic revision --autogenerate -m "description"
 # Linting
 cd backend && ruff check app tests scripts          # como el CI; alembic/ queda fuera hasta C-5
 cd backend && ruff format <archivos que tocaste>     # nunca sobre carpetas: ~50 archivos siguen sin formato (C-5)
-cd frontend && npx eslint . --max-warnings=20 && npx prettier --check .   # eslint cubre .ts/.tsx desde 2026-09-14; techo de 20 avisos, como el CI
+cd frontend && npx eslint . --max-warnings=20              # como el CI: cubre .ts/.tsx desde 2026-09-14, techo de 20 avisos
+cd frontend && npx prettier --check <archivos que tocaste>  # nunca sobre todo: 24 archivos siguen sin formato y el CI no lo corre (C-5)
 
 # Frontend build (production)
 cd frontend && npm run build
@@ -72,14 +77,14 @@ cd backend && source .venv/bin/activate && python -m scripts.redact_old_message_
 - **core/database.py** — async SQLAlchemy engine + session factory.
 
 ### Frontend Structure (frontend/src/)
-- **pages/** — Route components. Student (17): Landing, Register, Login, ForgotPassword, ResetPassword, Consent, ConsentRejected, ConsentRequired, AccessDenied, Onboarding, Home, CheckIn, Chat, **Voice** (modo voz 2D), SessionEnd, SessionDetail, Settings. Admin (8): Dashboard, Users, Reports, SafetyEvents, Metrics, **StudyImports** (`/admin/study-imports`, CSV upload of the study instruments — see `docs/ADMIN_PANEL.md` §8.bis), Config, AuditLogs — all admin-only except **SafetyEvents**, shared with `clinical_reviewer` (see Roles below). (Retired 2026-09-13: EmpathyRatings — UI and endpoints removed, table and model kept, see `docs/ADMIN_PANEL.md` §7; UserDetail — merged into the side panel of `/admin/users`, deep-linkable as `/admin/users?user=<uuid>`.)
+- **pages/** — Route components, plus `Settings`. Student (16 routes): Landing, Register, Login, ForgotPassword, ResetPassword, Consent, ConsentRejected, ConsentRequired, AccessDenied, Onboarding, Home, CheckIn, Chat, **Voice** (modo voz 2D), SessionEnd, SessionDetail. **Settings** lives here but is not a route: it is the global modal that `StudentLayout` opens (`openSettings(tab?)` in the Outlet context), and `/settings` redirects to `/home`. Moving it out of `pages/` is A-10. Admin (8): Dashboard, Users, Reports, SafetyEvents, Metrics, **StudyImports** (`/admin/study-imports`, CSV upload of the study instruments — see `docs/ADMIN_PANEL.md` §8.bis), Config, AuditLogs — all admin-only except **SafetyEvents**, shared with `clinical_reviewer` (see Roles below). (Retired 2026-09-13: EmpathyRatings — UI and endpoints removed, table and model kept, see `docs/ADMIN_PANEL.md` §7; UserDetail — merged into the side panel of `/admin/users`, deep-linkable as `/admin/users?user=<uuid>`.)
 - **stores/** — Zustand (authStore, chatStore, preferencesStore, toastStore, adminStore).
 - **guards/** — Route protection (ProtectedRoute, ConsentGuard, OnboardingGuard, PublicRoute, RoleGuard). `RoleGuard` takes a list of roles (`roles={['admin','clinical_reviewer']}`) and owns `ROLE_HOME`/`homeForRole`, the single map `PublicRoute` and `Login` also use.
 - **components/** — `layout/`, `sos/`, `chat/` (incl. `LlmStatusChip`, `StreamingIndicator`), `settings/`, `voice/` (`LayeredMabelAvatar`, `MabelPortrait`, `ReactiveRings`), `admin/`, `ui/`.
 - **hooks/** — `useSpeechRecognition` (Web Speech API ASR), `useTts` (`speechSynthesis`), `useSubtitles`, `useLlmPrewarm`, `useElapsedSeconds`, `useEsperaDelModelo` (the wait for Mabel's reply: profile, stage, face), `useKeyboardShortcuts`, `useIsPWA`, `useMediaQuery`.
 - **utils/** — `streamingStatus.ts` (wait text per stage, warm and cold-start profiles), `greetings.ts`.
 - **constants/llmWait.ts** — single source of the wait numbers (both profiles), with their measurement in the header.
-- **constants/roles.ts** — single source of the role vocabulary (`ROLE_LABEL`, `STAFF_ROLES`, `isStaffRole`, `formatRole`). Must stay in sync with `_STAFF_ROLES` in `backend/app/services/admin/users_service.py`.
+- **constants/roles.ts** — single source of the role vocabulary (`ROLE_LABEL`, `STAFF_ROLES`, `isStaffRole`, `formatRole`). `isStaffRole` reads `STAFF_ROLES` since 2026-09-26; before, it repeated the list. Must stay in sync with `_STAFF_ROLES` in `backend/app/services/admin/users_service.py`: `constants/__pruebas__/roles.test.ts` reads that file and fails if they diverge.
 - **api/client.ts** — Axios with JWT interceptor.
 
 ### Key Patterns
@@ -199,7 +204,7 @@ There is no teal accent in the code (the `#0F303A` of early drafts was never imp
 | 7 | Voice ASR/TTS | ✅ Done (migrated to browser Web Speech API 2026-09-06; server Whisper/Piper retired) |
 | 8 | Admin Panel | ✅ Done (commits `ffe1211`, `ca845f4`) |
 | 9 | 3D Avatar + Lip Sync | ⏳ Pending (MVP uses 2D layered-SVG avatar `LayeredMabelAvatar` in `/voice`, Chat and Home) |
-| 10 | Testing + CI + WCAG | 🟡 Partial — PWA ✅ and study-instrument import (D-13) ✅ (fase 5, `d58ad18`). Tests (2026-09-26): **1741 pytest** (927 of them the identity corpus in three chunkings; 3 against PostgreSQL, skipped without `PRUEBAS_POSTGRES_URL`), **487 vitest, 138 e2e** (52 of them on the admin panel). CI (`.github/workflows/ci.yml`) installs the backend from `requirements-dev.lock` (pinned with hashes since 2026-09-26, change `fijar-dependencias`; the image installs `requirements.lock`) and runs ruff (`app tests scripts`) + pytest and eslint (at most 20 warnings) + tsc + vitest + build; **its backend job could not pass from 2026-09-15 to 2026-09-25** (R2-2: the variables lived in one step; fixed by moving them to job level, green again on `master` since `f129867`). The dev machine's terminal can't see its status (private repo, no `gh`): it is read in GitHub Actions from a browser session. **e2e are local-only** (they need backend and DB). WCAG: **admin panel verified WCAG 2.2 AA with axe in a real browser** (22 screens + 21 states, `docs/ADMIN_PANEL.md` §13); student side checked with axe in jsdom (no contrast there), plus `color-contrast` with axe in Chromium on check-in, register, consent-rejected and the faded previous turn of Voice mode, and a vitest that measures every `color` use of a token below 4.5:1 in student code (2026-09-26, change `flujo-del-estudiante`). See `docs/TESTING_STRATEGY.md` §4.4–4.5 |
+| 10 | Testing + CI + WCAG | 🟡 Partial — PWA ✅ and study-instrument import (D-13) ✅ (fase 5, `d58ad18`). Tests (2026-09-26): **1741 pytest** (927 of them the identity corpus in three chunkings; 3 against PostgreSQL, skipped without `PRUEBAS_POSTGRES_URL`), **487 vitest, 138 e2e** (52 of them on the admin panel). CI (`.github/workflows/ci.yml`) installs the backend from `requirements-dev.lock` (pinned with hashes since 2026-09-26, change `fijar-dependencias`; the image installs `requirements.lock`) and runs ruff (`app tests scripts`) + pytest and eslint (at most 20 warnings) + tsc + vitest + build; **its backend job could not pass from 2026-09-15 to 2026-09-25** (R2-2: the variables lived in one step; fixed by moving them to job level, green again on `master` since `f129867`). The dev machine's terminal can't see its status (private repo, no `gh`): it is read in GitHub Actions from a browser session. **e2e are local-only** (they need backend and DB). WCAG: **admin panel checked against WCAG 2.2 AA with axe in a real browser**, on 22 screens and 20 states (`docs/ADMIN_PANEL.md` §13). It is not free of violations: CAL2-03 leaves two known ones in reachable states that the e2e don't paint, pending the `coherencia-del-panel` change. One is the P50/P95 tiles of Metrics → Performance with a single day of data (chart colors as text, 3.76:1 and 3.18:1). The other is the consent-text viewer in Config, which can't be scrolled with the keyboard; student side checked with axe in jsdom (no contrast there), plus `color-contrast` with axe in Chromium on check-in, register, consent-rejected and the faded previous turn of Voice mode, and a vitest that measures every `color` use of a token below 4.5:1 in student code (2026-09-26, change `flujo-del-estudiante`). See `docs/TESTING_STRATEGY.md` §4.4–4.5 |
 
 Additionally completed but not in original 10-phase plan:
 - LLM swap to OpenAI-compat + Mabel-Gemma4 (commit `768b17d`, 2026-05-23)

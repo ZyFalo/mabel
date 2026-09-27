@@ -134,12 +134,56 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 
 ## 6. Deriva documental (ARQ2-06)
 
-- [ ] 6.1 `CLAUDE.md:20` (lo que depende del dominio), `:40` y `docs/LOCAL_DEV_SETUP.md:171` (un comando de lint y formato que funcione hoy), `:70` (`Settings` es el modal global) y `:185` (19 estados, con las dos violaciones conocidas de CAL2-03)
-- [ ] 6.2 `isStaffRole` a partir de `STAFF_ROLES` (`frontend/src/constants/roles.ts:61-63`), con un caso de vitest que recorra `STAFF_ROLES` y un rol que no es de personal; tsc, ESLint y vitest en verde; mutación M10; restaurar y `cmp`
-- [ ] 6.3 `docs/BACKEND_SERVICES.md`: la regla de capas real (`:12`, `:16`, `:18`), `_hash16` (`:433`, `:458`), `AsrService` (`:818`), la sección de `config.py` (`:659` en adelante) y la fecha de cabecera
-- [ ] 6.4 `docs/FRONTEND_COMPONENTS.md`: `:3` (fecha), `:11` (React 19, Router 7), `:16` (regla de idioma vigente) y `:1289` (SSE por `fetch`, fuera del interceptor)
-- [ ] 6.5 `docs/FASES_IMPLEMENTACION.md:268-270` y `README.md:28` (pruebas y CI existen); `docs/TESTING_STRATEGY.md:306-307` y `:198`; `docs/ADMIN_PANEL.md` §13 (`:1213`, `:1228`, `:1262`)
-- [ ] 6.6 `python scripts/verify_docs.py` antes y después: el número de avisos no sube
+- [x] 6.1 `CLAUDE.md:20` (lo que depende del dominio), `:40` y `docs/LOCAL_DEV_SETUP.md:171` (un comando de lint y formato que funcione hoy), `:70` (`Settings` es el modal global) y `:185` (19 estados, con las dos violaciones conocidas de CAL2-03). **Hecho**, con las líneas de hoy:
+  - **`:20`, el dominio**: además de `CORS_ORIGINS` y el DNS, dependen de él `CANONICAL_HOST` (enlace de recuperación), `REDIRECT_HOSTS` y `EMAIL_FROM`, cuyo valor por defecto es el único sitio del código que lo escribe (comprobado con `git grep`). Remite al runbook §3.4 y §3.8.
+  - **`:46-47`, el formato**: ESLint como el CI, y prettier solo sobre los archivos tocados. `npx prettier --check .` falla hoy en 24 archivos y el CI no lo corre. El comando de ruff ya lo había corregido `red-de-pruebas-y-ci`; «~50 archivos» sigue siendo cierto (49 en `backend/`). Lo mismo en `LOCAL_DEV_SETUP.md:209`.
+  - **`:75`, `Settings`**: 16 rutas más `Settings`, el modal global que abre `StudentLayout`; `/settings` redirige a `/home`.
+  - **`:82`, `roles.ts`**: con 6.2.
+  - **La fila de la fase 10, WCAG**: 22 pantallas y **20** estados (no 19: ② añadió uno), y dejó de decir «verified»; las dos violaciones de CAL2-03, con sus contrastes según axe (medidos aquí aparte: 3,77:1 y 3,19:1).
+- [x] 6.2 `isStaffRole` a partir de `STAFF_ROLES` (`frontend/src/constants/roles.ts:61-63`), con un caso de vitest que recorra `STAFF_ROLES` y un rol que no es de personal; tsc, ESLint y vitest en verde; mutación M10; restaurar y `cmp`. **Hecho**:
+  - `return role != null && (STAFF_ROLES as readonly string[]).includes(role)`.
+  - `src/constants/__pruebas__/roles.test.ts` tiene cuatro casos:
+    - cada rol de `STAFF_ROLES` es de personal;
+    - `student`, `system`, `administrador`, `ADMIN`, `''`, `null` y `undefined` no lo son;
+    - un rol añadido a la lista queda reconocido sin tocar nada más: la propiedad «fuente única», que antes del cambio fallaba;
+    - la lista coincide con `_STAFF_ROLES` del backend, leyendo `users_service.py` con `?raw`, como `tokens-de-color.test.ts`.
+  - vitest: 491 (487 + 4). tsc limpio. ESLint en 20 avisos, los mismos 20 que en la línea base (comparados línea a línea). prettier bien en los dos archivos. Build bien.
+  - Mutaciones (`casos-grupo-6.json`, vitest), las tres con el archivo restaurado idéntico:
+    - M10 (`role === 'admin'`) hace caer «reconoce como personal…» con «clinical_reviewer: expected false to be true»;
+    - M10b (el literal repetido) hace caer «sale de la lista»;
+    - M10c (`STAFF_ROLES` sin `clinical_reviewer`) hace caer «coincide con `_STAFF_ROLES` del backend».
+  - No es interfaz: la skill `frontend-design` no aplica, y no hacen falta e2e.
+- [x] 6.3 `docs/BACKEND_SERVICES.md`: la regla de capas real (`:12`, `:16`, `:18`), `_hash16` (`:433`, `:458`), `AsrService` (`:818`), la sección de `config.py` (`:659` en adelante) y la fecha de cabecera. **Hecho**:
+  - **§1**: la regla que se sostiene, según el punto 2 de A-2: repositorio para escribir y para toda lectura con regla de privacidad. Además, dónde no se cumple, medido: 84 `select(` en servicios (42 en métricas, 21 en usuarios), 7 en routers, la importación que escribe con el modelo y el filtro de elegibilidad a mano. El repositorio «nunca commitea» pasa a los 4 `commit()` que lo incumplen, y «voice subprocess» sale.
+  - **`_hash16`**: sale de los helpers de reportes y eventos, y la línea de `export_csv` dice qué espacio de seudónimos usa cada pestaña (comprobado en el código).
+  - **`AsrService`**: tachado en «Drift / pendientes».
+  - **§7 `config.py`**:
+    - 143 líneas;
+    - qué rechaza el archivo `.env` y qué ignora el entorno;
+    - las siete variables que faltaban (`EXPORT_PSEUDONYM_KEY`, `CANONICAL_HOST`, `REDIRECT_HOSTS` y las cuatro del correo) y las tres propiedades.
+  - **Cabecera**: dice qué se revisó el 2026-09-26, sin afirmar que todo el documento esté al día.
+- [x] 6.4 `docs/FRONTEND_COMPONENTS.md`: `:3` (fecha), `:11` (React 19, Router 7), `:16` (regla de idioma vigente) y `:1289` (SSE por `fetch`, fuera del interceptor). **Hecho**:
+  - `:3`: la cabecera dice cuándo fue la última revisión de conjunto y cuándo la última sección.
+  - `:11`: React 19, Vite 7, Router 7 y Zustand 5, según `package.json`.
+  - `:17`: la regla de idioma del PO del 2026-09-22, con ejemplos que existen en el código.
+  - El diagrama (`:1370`): el SSE va por `fetch` en `chatStore`, fuera de axios, y comparte `atenderErrorDeSesion`.
+  - La sección de `roles.ts` recoge 6.2.
+- [x] 6.5 `docs/FASES_IMPLEMENTACION.md:268-270` y `README.md:28` (pruebas y CI existen); `docs/TESTING_STRATEGY.md:306-307` y `:198`; `docs/ADMIN_PANEL.md` §13 (`:1213`, `:1228`, `:1262`). **Hecho**:
+  - **`FASES_IMPLEMENTACION.md`**: pruebas ✅, CI ✅ y WCAG 🟡, con remisión al recuento vigente. En la misma tabla, `vite.config.ts` pasa a `.js`. El párrafo del riesgo se fecha, y se anota que esas pruebas ya existen.
+  - **`README.md:28`**: el CI y sus tres jobs; los e2e, en local; Railway despliega cada push a `master`. **Además**, `README.md:12`: PostgreSQL 18.6 en producción, no «16 dev/prod».
+  - **`TESTING_STRATEGY.md`**:
+    - `:324-325`: pytest, vitest y compañía sí están; falta `pytest-cov`;
+    - `:220`: las e2e del panel sí escriben en la bitácora (`view_user` y `view_student_identity` en cada ficha, comprobado en `users_service.py:375`);
+    - la tabla de `:215`: 20 estados.
+  - **`ADMIN_PANEL.md` §13**:
+    - la cabecera;
+    - §13.2: los 20 estados enumerados;
+    - §13.4 y §13.5: `--ink-400` a 3,87:1;
+    - §13.5: CAL2-03, con sus dos causas en el código y su arreglo;
+    - §13.6: 28 pruebas y 20 estados;
+    - §13.8: la conclusión ya no dice «sin ninguna violación», y el total pasa a 52 pruebas.
+  - **No tocado**: el comentario «Nada de esto escribe en la base» de `frontend/e2e/panel-estados.spec.ts:17`, que dice lo mismo que se corrigió en `TESTING_STRATEGY.md`. No es documentación de `docs/`, y tocar una e2e no lo pide el diseño.
+- [x] 6.6 `python scripts/verify_docs.py` antes y después: el número de avisos no sube. **Hecho**: 48 antes (`verify-docs-antes.log`) y 48 después, con **las mismas** violaciones, comparadas una a una. Una cita nueva de `tests/test_capas.py`, que aún no existe, subió el recuento a 49 hasta que se escribió como pendiente, que es lo que es.
 
 ## 7. Opcionales P2 (solo si caben en la ventana B)
 
