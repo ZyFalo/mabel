@@ -137,7 +137,7 @@ ADMIN_EMAIL=admin@local.dev ADMIN_PASSWORD='Admin123!' python -m scripts.seed_ad
 # imprime: [seed_admin] created admin admin@local.dev
 ```
 
-`seed_admin.py` lee `ADMIN_EMAIL`, `ADMIN_PASSWORD` y `ADMIN_DISPLAY_NAME` del entorno del proceso, no del `.env`; sin ellas hace skip silencioso.
+`seed_admin.py` lee `ADMIN_EMAIL`, `ADMIN_PASSWORD` y `ADMIN_DISPLAY_NAME` del entorno del proceso, no del `.env`; sin ellas hace skip silencioso. Si la cuenta ya existe, no le toca la contraseña; para restablecerla, añade `ADMIN_RESET_PASSWORD=1` a esa orden.
 
 ### 4.4 Arrancar servidor
 

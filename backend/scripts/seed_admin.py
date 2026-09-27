@@ -6,9 +6,13 @@ on every boot:
 
 - If ADMIN_EMAIL/PASSWORD are not set → no-op (logs a warning, exits 0).
 - If the user does not exist → creates it with role='admin'.
-- If it exists with a different password → updates the hash so rotating
-  ADMIN_PASSWORD in Railway propagates on next deploy.
-- If it exists with the same password → no-op.
+- If it exists, its password is NOT touched: the one the admin set from the
+  panel («Cambiar contraseña» or the recovery link) survives every deploy.
+  Until 2026-09-26 a different ADMIN_PASSWORD overwrote it on each boot,
+  silently; the PO decided to stop that.
+- To reset it to ADMIN_PASSWORD (e.g. locked out), set
+  ADMIN_RESET_PASSWORD=1 for ONE deploy and remove it afterwards. The reset
+  writes a `password_changed` row to `audit_logs` as `system`.
 
 Runs OUTSIDE the FastAPI app to avoid coupling boot to a request loop —
 this script owns its own engine/session and disposes them cleanly.
@@ -34,6 +38,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app import models  # noqa: F401
 from app.core.config import settings
 from app.models.user import User
+from app.services.audit_service import audit_log_action
 
 # Mismas reglas que `RegisterRequest.validate_password_strength`. Sin esto,
 # el admin (la cuenta de mayor privilegio) podria tener un password mas
@@ -59,6 +64,15 @@ def _verify(password: str, hashed: str) -> bool:
         return bcrypt.checkpw(password.encode(), hashed.encode())
     except ValueError:
         return False
+
+
+def _reset_requested() -> bool:
+    """¿Se pidió restablecer la contraseña en este despliegue?
+
+    Solo un «sí» explícito: `1` o `true`. Cualquier otro valor, o la variable
+    ausente, deja la contraseña como esté.
+    """
+    return os.environ.get("ADMIN_RESET_PASSWORD", "").strip().lower() in {"1", "true"}
 
 
 async def seed_admin() -> int:
@@ -117,8 +131,22 @@ async def seed_admin() -> int:
             if user.role != "admin":
                 user.role = "admin"
                 changed = True
-            if not _verify(password, user.hashed_password):
+
+            reset = _reset_requested()
+            password_matches = _verify(password, user.hashed_password)
+            if not password_matches and reset:
                 user.hashed_password = _hash(password)
+                # Un cambio de credenciales sin nadie delante: queda en la
+                # bitácora como `system`, sin el correo (va en el target).
+                await audit_log_action(
+                    db,
+                    actor_id=None,
+                    actor_role="system",
+                    action="password_changed",
+                    target_type="user",
+                    target_id=user.id,
+                    details={"source": "seed_admin"},
+                )
                 changed = True
 
             if changed:
@@ -126,6 +154,19 @@ async def seed_admin() -> int:
                 print(f"[seed_admin] updated admin {email}")
             else:
                 print(f"[seed_admin] admin {email} already up-to-date")
+
+            if not password_matches and not reset:
+                print(
+                    "[seed_admin] la cuenta ya existe y su contraseña no se toca (puede haberse "
+                    "cambiado desde el panel). Para restablecerla a ADMIN_PASSWORD, define "
+                    "ADMIN_RESET_PASSWORD=1 durante un despliegue y quítala después."
+                )
+            elif reset:
+                estado = "restablecida" if not password_matches else "ya coincidía; no se cambió nada"
+                print(
+                    f"[seed_admin] contraseña del admin {estado}. Quita ADMIN_RESET_PASSWORD de las "
+                    "variables: mientras esté, cada despliegue vuelve a restablecerla."
+                )
             return 0
     finally:
         await engine.dispose()

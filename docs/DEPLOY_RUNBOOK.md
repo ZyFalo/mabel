@@ -135,7 +135,8 @@ Pegar en Railway → `web` → Variables (Add Reference para `DATABASE_URL`, el 
 | `LLM_MODEL` | `mabel-gemma4-e4b-Q4_K_M` | ID del modelo configurado en la app de Modal. Con `mabel_gemma4` activo, es lo que se graba en `messages.meta.model`. **Tiene que empezar por `mabel-gemma4`**: de ese prefijo depende que el adaptador apague el razonamiento oculto del fine-tune, le ponga su tope de 1000 fichas por respuesta y que el chat recorte el contexto a su ranura (2026-09-26, `docs/BACKEND_SERVICES.md` §4.3.bis). No hay variable aparte: con otro id, las tres cosas se apagan sin que nada falle. |
 | `LLM_TIMEOUT_MS` | `180000` | 180 s **por petición**, y es también el de cada lectura del stream. Cubre cold start + warm-up + primer stream. El 503 «Loading model» se reintenta hasta un plazo total de 225 s, que acota también los reintentos por 429, 502 y 504: cada petición espera su respuesta como mucho lo que quede de él, y ninguna sale con el plazo agotado (2026-09-26). NO bajar a 30000 (default) en prod. |
 | `ADMIN_EMAIL` | `admin@umb.edu.co` (ejemplo) | Email del admin seed. Lower-case forzado por el script. |
-| `ADMIN_PASSWORD` | (contraseña fuerte, ≥8 chars, 1 mayús, 1 número, 1 especial) | Pol. de password validada por `seed_admin.py:_PASSWORD_RULES`. |
+| `ADMIN_PASSWORD` | (contraseña fuerte, ≥8 chars, 1 mayús, 1 número, 1 especial) | Pol. de password validada por `seed_admin.py:_PASSWORD_RULES`. Solo se usa al **crear** la cuenta: desde el 2026-09-26 no pisa la que el administrador cambie desde el panel. |
+| `ADMIN_RESET_PASSWORD` | **no definirla** (solo `1` o `true` durante un despliegue) | Restablece la contraseña del admin a `ADMIN_PASSWORD` en el siguiente arranque, y deja una fila `password_changed` en la bitácora como `system`. **Quitarla después**: mientras esté, cada despliegue vuelve a restablecerla. Es la salida si nadie recuerda la contraseña y el correo del admin no recibe el enlace de recuperación. |
 | `ADMIN_DISPLAY_NAME` | `Administrador` (opcional) | Default si se omite. |
 | `CORS_ORIGINS` | `https://soymabel.com` | URL(s) públicas del web. **Sin trailing slash, sin path**. CSV si hay más de un origen. Antes de configurar el dominio propio (§3.8), el subdominio `https://<app-name>.up.railway.app`. |
 | `CANONICAL_HOST` | `soymabel.com` | Host público definitivo, **sin esquema ni puerto**. Vacío desactiva la redirección (lo correcto en local). Ver §3.8. **Además construye los enlaces que viajan por correo**: si falta, el correo de recuperación apunta a `localhost` y es inservible. |
@@ -194,8 +195,8 @@ alembic upgrade head \
 2. **`python scripts/seed_admin.py`** — Idempotente. Lee `ADMIN_EMAIL`/`ADMIN_PASSWORD`/`ADMIN_DISPLAY_NAME` del entorno y:
    - Si no están seteadas → log warning, exit 0 (no rompe deploy).
    - Si el usuario no existe → lo crea con `role='admin'`.
-   - Si existe con la misma password → no-op.
-   - Si la password cambió en Railway → actualiza el hash en BD (rotación pasiva).
+   - Si existe → **no toca su contraseña** (decisión del PO del 2026-09-26). Hasta ese día, una `ADMIN_PASSWORD` distinta la sobrescribía en cada arranque, sin dejar rastro: lo que el administrador cambiaba desde el panel duraba hasta el siguiente despliegue. Si no coincide, el log lo dice y explica cómo restablecerla.
+   - Solo con `ADMIN_RESET_PASSWORD=1` (o `true`) → pone el hash de `ADMIN_PASSWORD`, escribe `password_changed` en la bitácora como `system` (sin el correo) y recuerda quitar la variable. Cualquier otro valor no hace nada. Pruebas: `tests/test_seed_admin.py`.
    - Si la cuenta fue **deshabilitada manualmente** (`disabled_at IS NOT NULL`) → NO la re-activa (compliance D-03/D-05; el operador debe limpiar `disabled_at` vía panel admin).
    - Si `ADMIN_PASSWORD` no cumple política (8+ chars, mayús, número, especial) → exit 1, container muere. Mensaje exacto en logs.
 3. **`exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}`** — Reemplaza al shell como PID 1. Importante para que SIGTERM de Railway llegue directo a uvicorn y dispare graceful shutdown (lifespan corre, SSE se cierran limpias, sin SIGKILL después de 30s). Sin `--workers`: un solo proceso, salvo que alguien defina `WEB_CONCURRENCY` (ver §3.4, la variable que no hay que definir).
@@ -216,7 +217,7 @@ curl https://<app-name>.up.railway.app/api/v1/health
 Verificar admin login:
 
 1. Abrir `https://<app-name>.up.railway.app/login` en el navegador.
-2. Login con `ADMIN_EMAIL` + `ADMIN_PASSWORD`.
+2. Login con `ADMIN_EMAIL` + `ADMIN_PASSWORD` (en el primer despliegue; después, con la que el administrador haya puesto desde el panel).
 3. Si redirige a `/admin/dashboard` → seed funcionó.
 4. Si redirige a `/consent` o `/access-denied` → el seed no marcó el `role='admin'` (revisar logs del seed).
 
@@ -525,7 +526,7 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 
 | Síntoma | Causa | Fix |
 |---|---|---|
-| Login con `ADMIN_EMAIL` falla con "credenciales incorrectas" | `ADMIN_PASSWORD` no llegó al seed (probable: env vars añadidas DESPUÉS del primer deploy). | Forzar Redeploy del web. El seed corre en cada boot y actualiza el hash. |
+| Login con `ADMIN_EMAIL` falla con "credenciales incorrectas" | La contraseña se cambió desde el panel y nadie la recuerda, o `ADMIN_PASSWORD` no llegó al seed al crear la cuenta. Desde el 2026-09-26 el seed ya no pisa la contraseña de una cuenta existente. | Primero, el enlace de «¿Olvidaste tu contraseña?», si el correo del admin recibe correo. Si no: definir `ADMIN_RESET_PASSWORD=1`, redesplegar, entrar con `ADMIN_PASSWORD` y **quitar la variable**. El log dice `contraseña del admin restablecida`. |
 | Login OK pero redirige a `/access-denied` | `role` no quedó `admin` (raro). | Verificar en logs `[seed_admin] created admin ...` o `[seed_admin] updated admin ...`. Si dice `already up-to-date` pero el role no es admin → bug; conectar a Postgres y `UPDATE users SET role='admin' WHERE email='...'`. |
 | Logs muestran `[seed_admin] admin xxx esta deshabilitada` | La cuenta fue deshabilitada manualmente desde el panel admin. El seed NO la re-activa (compliance D-03/D-05). | Vía panel admin (con otra cuenta admin) → reactivar. Si NO hay otra cuenta admin → conectar a Postgres y `UPDATE users SET disabled_at=NULL, disabled_reason=NULL WHERE email='...'`. |
 | `[seed_admin] ADMIN_EMAIL/ADMIN_PASSWORD not set — skipping.` | Las vars no llegaron al container. | Verificar Variables → Plain Variable (no Reference). Casing exacto: `ADMIN_EMAIL`. |
