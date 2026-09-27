@@ -413,13 +413,13 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 ---
 
-### 3.3 `metrics_service.AdminMetricsService` (1750 líneas — el más grande)
+### 3.3 `metrics_service.AdminMetricsService` (1719 líneas — el más grande)
 
 **Propósito**: agregaciones para dashboard KPIs + 5 tabs de métricas (Uso, Bienestar, Técnicas, Seguridad, Estudio) + export CSV. Implementa D-11 (raw SQL agregaciones, sin caching), D-03 (nunca serializa `messages.content`), D-08 (CSV anonymization con HMAC-SHA256 y clave del despliegue; antes `sha256[:16]` sin clave, precalculable).
 
 **Convenciones de tiempo** (críticas — Bogotá-anchored para no perder 5h de actividad nocturna):
 - Constantes: `BOGOTA_TZ = ZoneInfo("America/Bogota")`, `BOGOTA_TZ_NAME = "America/Bogota"`.
-- Helpers: `_bogota_today()`, `_date_range(from, to)` (default últimos 30 días), `_to_dt(date, end=False)` (combina con Bogotá-aware tzinfo), `_bogota_day_trunc(col)` / `_bogota_week_trunc(col)` (Postgres `date_trunc('day', col AT TIME ZONE 'America/Bogota')`).
+- Helpers: `_bogota_today()` (fijado por `tests/test_estadistica_de_la_tesis.py` con el reloj a las 03:00 UTC, que en Bogotá es aún el día anterior), `_date_range(from, to)` (default últimos 30 días), `_to_dt(date, end=False)` (combina con Bogotá-aware tzinfo), `_bogota_day_trunc(col)` / `_bogota_week_trunc(col)` (Postgres `date_trunc('day', col AT TIME ZONE 'America/Bogota')`).
 
 **Constructor**: `AdminMetricsService(db)`. Internamente, solo la caché `_eligible_ids_cache`, que se resuelve una vez por petición. Hasta el 2026-09-26 creaba además un `SurveyResponseRepository` que no usaba nadie (retirado en `limpieza-previa`, §5).
 
@@ -430,10 +430,10 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 **Métodos públicos**:
 - `async dashboard_kpis(cohort=None) -> dict` — KPIs: `total_users`, `users_new_this_week`, `sessions_today`, `safety_events_24h`, `safety_events_active`, `reports_pending`, `latency_avg_ms`, `sessions_per_day_30d`, `mood_distribution_30d`, `latency_per_day_30d`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`, `sus_avg`.
 - `async metrics_usage(from_date, to_date, cohort)` — sesiones/día, mensajes/sesión, retention.
-- `async metrics_wellbeing(from_date, to_date, cohort)` — distribución mood/sleep/focus, pairs pre-post wellbeing con paired t-test o Wilcoxon según Shapiro-Wilk (Fase 8.1 D-05; skip si `n_paired < 10`).
+- `async metrics_wellbeing(from_date, to_date, cohort)` — ánimo, sueño, foco, energía, estrés y soledad por día o semana, y el resumen del ánimo en la escala 1-5: media, mediana, DE e IC 95 % con t de Student (`_ci95`). La comparación pre/post no está aquí, sino en `metrics_study`.
 - `async metrics_technical(from_date, to_date, cohort)` — percentiles de latencia por día, `pct_turns_under_20s` y tokens por día.
 - `async metrics_safety(from_date, to_date, cohort)` — infraction_rate, top_keywords.
-- `async metrics_study(cohort)` — Tab E "Estudio" — SUS avg (Brooke), empathy distribution (D-06 desde `empathy_ratings`), pct ≥4.
+- `async metrics_study(cohort)` — Tab E "Estudio": SUS (Brooke; media frente al objetivo de 70 y distribución), empatía (D-06, desde `empathy_ratings`, con el % ≥ 4) y la comparación pre/post de bienestar, `_compute_paired_block` (D-05). Esta calcula la d_z con la DE muestral de las diferencias post − pre, usa t pareada o Wilcoxon según Shapiro-Wilk (p < 0,05), y no hace ninguna prueba con menos de 10 pares o sin varianza. `tests/test_estadistica_de_la_tesis.py` la contrasta con el conjunto `sleep` de Student (1908), con un caso de t calculado aparte y con el IC 95 % de tabla. Desde el 2026-09-26 ya no quedan `_paired_stats` ni `_normal_two_tail_p`: eran muertas y daban el p con una aproximación normal.
 - `async export_csv(tab, from_date, to_date, cohort) -> AsyncGenerator[list[str], None]` — Yieldea filas. Hash16 para `session_id`/`user_id`. Nunca incluye `messages.content`.
 
 **Helpers privados de cálculo** (~13): `_scalar`, `_sessions_per_day`, `_mood_distribution`, `_latency_per_day`, `_safety_events_by_type`, `_guardrails_per_day`, `_sus_scores`, `_wellbeing_pairs`, `_wellbeing_pair_data`, `_session_rating_summary`, `_avg_per_day`.

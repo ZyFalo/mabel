@@ -99,6 +99,7 @@ Cada mutación se aplica, se corre la suite completa (`PYTHONDONTWRITEBYTECODE=1
 | M5 | Umbral de Shapiro invertido | `test_conjunto_sleep_…` y `test_diferencias_normales_usan_t_pareada` |
 | M6 | `_ci95` con z = 1,96 | `test_el_ic95_usa_t_de_student` |
 | M7 | `_bogota_today` con la fecha UTC | `test_hoy_es_el_dia_de_bogota_a_las_tres_utc` |
+| M7b | `_bogota_today` con `date.today()`, el reloj del servidor (añadida en la implementación: la prueba simula un servidor en UTC, como Railway) | `test_hoy_es_el_dia_de_bogota_a_las_tres_utc` |
 | M8 | Mínimo de pares de 10 a 2 | `test_sin_prueba_con_menos_de_diez_pares_o_sin_varianza` |
 | M9 | Restaurar `SurveyResponseRepository` o un método retirado de `EmpathyRatingRepository` | `test_toda_lectura_analitica_aplica_el_filtro` |
 | M9a-e | Variantes hechas en la implementación, porque la prueba compara consulta a consulta y no solo función a función: restaurar `list_by_filters` (a) o el repositorio entero (b, a mano); quitar `.where(eligible_survey_filter)` de la pestaña Estudio de `export_csv`, que la comprobación por función no vería porque las otras pestañas filtran (c); quitar el filtro de `_attach_chain` en `stats()` (d) y de `_sus_scores` (e) | `test_toda_lectura_analitica_aplica_el_filtro`, nombrando cada consulta |

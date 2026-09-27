@@ -108,9 +108,29 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 
 ## 5. Estadística de la tesis (T-3)
 
-- [ ] 5.1 Retirar `_paired_stats` y `_normal_two_tail_p` de `metrics_service.py`
-- [ ] 5.2 Escribir `backend/tests/test_estadistica_de_la_tesis.py` con los casos del spec `estadistica-de-la-tesis`: conjunto `sleep`, diferencias normales, muestra pequeña y sin varianza, `_ci95`, el día de Bogotá y la ausencia de las funciones retiradas. Anotar en la prueba las versiones de scipy y numpy de los valores de referencia
-- [ ] 5.3 Suites completas en verde; mutaciones M3 a M8 con `PYTHONDONTWRITEBYTECODE=1 python -B`; restaurar y `cmp`
+- [x] 5.1 Retirar `_paired_stats` y `_normal_two_tail_p` de `metrics_service.py`. **Hecho**, después de escribir la prueba (5.2), que antes caía solo en `test_no_quedan_estadisticas_muertas`: las otras cinco fijan un comportamiento que ya era correcto.
+  - `metrics_service.py` pasa de 1750 a 1719 líneas.
+  - En la misma zona se corrigen dos comentarios que el código desmentía: el encabezado «numpy only — no scipy», que usa scipy, y la frase del docstring de `_ci95` que prometía pasar a z con n ≥ 30, cosa que no hace.
+  - Mis tramos salen igual al formatear (`formato_de_mis_tramos.py`); el archivo ya estaba sin formato en HEAD.
+- [x] 5.2 Escribir `backend/tests/test_estadistica_de_la_tesis.py` con los casos del spec `estadistica-de-la-tesis`: conjunto `sleep`, diferencias normales, muestra pequeña y sin varianza, `_ci95`, el día de Bogotá y la ausencia de las funciones retiradas. Anotar en la prueba las versiones de scipy y numpy de los valores de referencia. **Hecho**, con seis pruebas:
+  - **`sleep`**: da `wilcoxon`, Shapiro 0,0333, d_z 1,2846 y p 0,00390625 (con tolerancia de 1e-9).
+  - **Rama t**: 12 pares con Shapiro 0,997 y d_z 0,687; el p se compara con `2·t.sf(|t|, n−1)` calculado aparte (0,0364), no con `ttest_rel`.
+  - **Muestras sin prueba**: 9 pares, y 12 con diferencias enteras iguales.
+  - **IC 95 %**: con t(0,975; 4) = 2,7764 de tabla, y `(None, None)` con menos de 2 valores.
+  - **Día de Bogotá**: el reloj se para a las 03:00 UTC del 2026-10-02 y el servidor está en UTC, así que también `date.today()` da el día 2. `_date_range` sin fechas acaba el 2026-10-01.
+  - **Funciones retiradas**: ninguna de las dos existe.
+  - Versiones, anotadas en la prueba: se calculó con scipy 1.17.1 y numpy 2.4.6 (Python 3.11), y **también con scipy 1.18.1 y numpy 2.5.3 (Python 3.14, el otro Python del CI)**, en el `venv3.14` que ya existía, usado solo para leer. Dan lo mismo: Shapiro solo cambia en la décima cifra decimal y Wilcoxon da exactamente 2/2⁹, porque con ceros o empates y n ≤ 13 scipy ≥ 1.15 hace una permutación exacta (comprobado en su código con Context7).
+  - Las once pruebas nuevas de este cambio pasan en 3.14.
+  - **Observación**: con scipy 1.18.1, Shapiro sobre diferencias constantes da `NaN` en vez de 1,0. La API lo sirve como `null` (comprobado con FastAPI: 200, sin error), y en ese caso no hay prueba (`zero_variance`). Producción usa Python 3.11.
+- [x] 5.3 Suites completas en verde; mutaciones M3 a M8 con `PYTHONDONTWRITEBYTECODE=1 python -B`; restaurar y `cmp`. **Hecho**:
+  - pytest: 1749 pasan y 3 se saltan (1752). ruff limpio.
+  - Mutaciones (`casos-grupo-5.json`), todas con su mensaje y el archivo restaurado idéntico:
+    - M3 (`ddof=0`, d_z 1,3540) y M4 (pre − post, d_z −1,2846) hacen caer las pruebas de `sleep` y de la rama t;
+    - M5 (umbral de Shapiro invertido) hace caer las mismas dos;
+    - M6 (z = 1,96) hace caer la del IC;
+    - M7 (fecha UTC) y **M7b** (`date.today()`, añadida) hacen caer la del día de Bogotá;
+    - M8 (mínimo de 2 pares) hace caer la de las muestras sin prueba.
+  - Documentación en el mismo commit (`BACKEND_SERVICES.md` §3.3): la comparación pre/post estaba atribuida a `metrics_wellbeing`, y la calcula `metrics_study`. Se describen las dos, se enlazan las pruebas y se actualiza el recuento de líneas.
 
 ## 6. Deriva documental (ARQ2-06)
 
