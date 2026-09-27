@@ -31,4 +31,7 @@
   - **Revalidación tras los arreglos**: las 19 mutaciones (M1-M9 con sus variantes) caen con su prueba y su mensaje y los archivos quedan idénticos; ver 2.4 para los entornos limpios.
 - [x] 3.3 Commit en `release/testing` y push. **2026-09-26**: `8838b2a`, por indicación del PO («cuando termine la revisión commitea y push»)
 - [x] 3.4 **(PO)** Confirmar el CI en verde en GitHub Actions. **2026-09-26**: ejecución #85, «Success» en los cuatro jobs, leída en Actions desde el navegador del PO. En Linux, con Python 3.11.16, el job instala desde el bloqueo con hashes, recoge 648 pruebas que pasan, y el paso de arranque da «73 operaciones en 64 rutas de la API»
-- [ ] 3.5 **(PO)** Pedir el merge a `master`; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que una conversación de prueba funciona
+- [x] 3.5 **(PO)** Pedir el merge a `master`; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que una conversación de prueba funciona
+  - **Comprobado el 2026-09-26.** El merge es `3e1444f`. La aplicación arrancó y `/api/v1/health` dio 200 en cada despliegue posterior (②, las cuatro olas de ③ a ⑧ y el arreglo del seed).
+  - La conversación de prueba del PO, a las 22:34 (hora de Bogotá) y con este cambio ya desplegado, funcionó: saludo en 126 s (arranque en frío) y respuestas guardadas.
+  - La segunda respuesta degeneró, pero fue un problema del modelo, no de las dependencias; lo resolvió el grupo 9 de `seguridad-del-estudiante`.

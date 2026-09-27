@@ -230,3 +230,29 @@ Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambi
 | ⑯ | `convenciones-y-herramientas` | C (P2 a la B) | C-2 + CON-05 · C-5 · C-6 · CON2-02 · CON2-03 · MUE2-04 · A-8 · Muerto-4 |
 
 ①-⑧ tienen propuesta, diseño, specs y tareas. ⑨-⑯ tienen solo la propuesta: el resto se escribe cuando llegue su turno. Q-7 pasó a ⑦ para ir con el vocabulario de riesgo.
+
+**Estado al 2026-09-27.** ① a ⑦ están desplegados y archivados en `openspec/changes/archive/`, con sus specs aplicados a `openspec/specs/`. ⑧ está desplegado y se archiva cuando entre su grupo 7. `master` = `c115b9a`. Lo que dejaron abierto está en §11.
+
+## 11. Lo que queda abierto tras archivar ①b a ⑦ (2026-09-27)
+
+El código de ③ a ⑧ está en producción desde la noche del 2026-09-26: cuatro merges por olas (`2a0ef0f`, `556c1b9`, `c25ce57` y `711891f`) y el arreglo del seed (`c115b9a`), con los CI en verde. Al archivar, lo que seguía sin hacer se trae aquí para que no se pierda. Cada fila cita su tarea, que en el `tasks.md` archivado lleva una nota que apunta a esta sección.
+
+| Qué | Tarea | Quién | Cuándo |
+|---|---|---|---|
+| Con un grupo elegido, Métricas → Seguridad muestra el aviso y su CSV sale sin sufijo de grupo | ② 9.5 | PO | antes del estudio |
+| Cuando el revisor clínico abra una ficha en producción, la fila nueva de la bitácora es `view_student_identity` (consulta de solo lectura: acciones y fechas) | ② 9.6 | orquestador | cuando ocurra |
+| Mientras se envía un mensaje, ninguna conexión del backend queda dentro de una transacción. Se mide con `backend/scripts/muestrear_transacciones.py`, validado el 2026-09-26 | ③ 7.6 | PO envía, orquestador mide | antes del estudio |
+| Validar el texto de la frase fija del filtro de identidad | ④ 4.2 | PO | antes del estudio |
+| Las respuestas nuevas registran `model` y `provider` coherentes con `llm_provider_active`, más el recuento de `meta.corte` | ④ 8.4 | orquestador (solo lectura) | tras la primera conversación después del despliegue |
+| Un arranque en frío real: textos vistos y latencia | ⑤ 7.5 | PO | antes del estudio |
+| Volver a medir las latencias del fine-tune con la primera semana del estudio, y ajustar los cortes de `llmWait.ts` si la muestra lo pide | ⑤ 7.6 | orquestador | hacia el 2026-10-15 |
+| Sin historial y con check-in, el saludo sale una sola vez al volver a entrar | ⑥ 9.6 | PO | antes del estudio |
+| Confirmar con Bienestar la Línea 155 (ya rotulada «Mujeres víctimas de violencia») y los rótulos de la 106 y la 123 | ⑦ 3.1 | PO con Bienestar | antes del estudio |
+| El número de la línea de Bienestar UMB | ⑦ 4.1 | PO | antes del estudio |
+| Guardar las líneas desde Configuración (o con el bloque SQL con ensayo) y verificarlas con solo lectura | ⑦ 4.3 y 4.4 | PO; orquestador verifica | cuando llegue el número de Bienestar |
+| Aplicar el vocabulario aprobado (160 claves) y verificarlo clave por clave. El panel añade las claves de una en una: el orquestador prepara un bloque SQL con ensayo | ⑦ 5.7 | PO; orquestador prepara y verifica | antes del estudio |
+| Métricas → Bienestar se ve igual | ⑧ 8.5 | PO | antes del estudio |
+| Borrar `LLM_FLAVOR` de los `.env` locales, o el backend no arranca | ⑧ 2.5 | PO avisa al equipo | ya |
+
+**La prueba del PO del 2026-09-27.** El PO la dio por buena, pero en la base de producción no dejó rastro. La última conversación es de las 22:34 del 26 y el último mensaje, de las 23:34, antes de desplegar ⑦. A las 23:40 hubo dos inicios de sesión fallidos. Por eso las comprobaciones que dependen de mensajes reales (③ 7.6, ④ 8.4, ⑤ 7.5 y ⑥ 9.6) siguen abiertas aquí.
+

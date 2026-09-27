@@ -48,6 +48,7 @@
 - [x] 7.4 **(PO)** Confirmar en GitHub Actions que los jobs están en verde. **Comprobado el 2026-09-26** por el orquestador, en la sesión de GitHub del navegador del PO: CI #92 (este cambio) y #93 (con ⑤), en verde
 - [x] 7.5 **(PO)** Confirmar en el panel de Railway que no hay `WEB_CONCURRENCY` ni más de una réplica. **Confirmado por el PO el 2026-09-26**: un solo proceso, sin `WEB_CONCURRENCY` ni réplicas
 - [ ] 7.6 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, muestrear `pg_stat_activity` con el usuario de solo lectura mientras se envía un mensaje de prueba, y confirmar que ninguna conexión del backend queda `idle in transaction` durante la respuesta
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
   - El merge lo pidió el PO la noche del 2026-09-26: `2a0ef0f`, activo en Railway desde las 23:18 (hora de Bogotá). Falta el muestreo con un mensaje.
   - El usuario de solo lectura no ve el `state` de las conexiones del backend (no tiene `pg_read_all_stats`), así que el muestreo mira `pg_locks`. Una conexión del backend que tiene su `virtualxid` mientras Mabel genera tiene una transacción abierta. En reposo, ninguna lo tenía.
   - El muestreador se validó en local con un rol sin privilegios, como `readonly`: avisa de una transacción de 5 s y calla ante una de 0,6 s.

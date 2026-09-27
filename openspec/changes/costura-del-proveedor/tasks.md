@@ -78,6 +78,7 @@
   - W = 120; la coincidencia más larga admitida mide 99 (`re._parser`, también en Python 3.14). Tras la segunda validación, W = 140 y la más larga mide 137.
   - La frase es la constante `FRASE_DE_IDENTIDAD`, y las pruebas usan la constante. Detalle en `design.md`, D7, D8 y D10.
   - [ ] **(PO)** validar el texto de la frase fija. Hoy es el propuesto en D7: «Soy Mabel, la asistente de bienestar de la UMB. De cómo estoy hecha por dentro no puedo contarte más, pero sí puedo acompañarte con lo que estés viviendo.»
+    - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
 - [x] 4.3 Suites completas; mutaciones M7, M8, M9, M10 y M12; restaurar y `cmp`
   - 773 pytest. Todas las mutaciones de los grupos 2, 3 y 4, y las 9 de ③, se repitieron sobre el código final: caen y restauran idénticas (`casos-grupo-2-final.json`, porque las líneas de `meta` cambiaron en el grupo 3). Las del grupo 4 (`casos-grupo-4.json`):
     - M7 y M7b (el filtro no se aplica).
@@ -192,3 +193,4 @@
 - [x] 8.2 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos. **Hecho el 2026-09-26** por un equipo aparte, en tres rondas (workflow `validar-cambio`): `wf_4d226160-7d8` (15 confirmados, resueltos en `47e7a4d`), `wf_947a2476-67f` sobre esas correcciones (11 confirmados, tres altos: el acotado reabría filtraciones y el runbook mandaba leer producción; resueltos en `2b0eb7a` contra el corpus etiquetado) y el ajuste del spec a «segunda red» (`ec2308b`) tras un contraste ciego de 150 + 150 frases
 - [x] 8.3 Commit en `release/testing` y push. **Hecho el 2026-09-26**: los siete commits de la rama del implementador, en uno solo sobre ③ y ⑤, con los conflictos de `CLAUDE.md` y del PLAN resueltos a mano
 - [ ] 8.4 **(PO)** Pedir el merge a `master` cuando quiera. (Pedido la noche del 2026-09-26: merge `556c1b9`, junto con ⑥, activo en Railway. Falta la consulta, que necesita respuestas posteriores al despliegue.) Tras el despliegue, consultas de solo lectura: las filas nuevas registran `model` y `provider` coherentes con `llm_provider_active`, y el recuento de `meta.corte`
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.

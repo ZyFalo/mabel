@@ -57,6 +57,7 @@
 ## 3. Respaldos coherentes con lo que nombra Mabel
 
 - [ ] 3.1 **(PO)** Confirmar con Bienestar el nombre y la fuente oficial de la Línea 155, y los rótulos de la 106 y la 123. Al 2026-09-26 la fuente aún no está: el código se prepara con 123, 106 y 155 y solo la escritura final espera
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
   - **2026-09-26, noche.** La fuente oficial ya está: la Policía Nacional (policia.gov.co). La 155 es la línea nacional de orientación a mujeres víctimas de violencia de género, no una línea de crisis de salud mental. Los casos urgentes los pasa a la 123.
   - El PO decidió **rotularla con su nombre** en vez de quitarla: «Línea 155 — Mujeres víctimas de violencia».
   - Va así en los dos respaldos (`chat_service.py` y `lineasDeRespaldo.ts`) y en el bloque SQL de la 4.2.
@@ -79,6 +80,7 @@
 ## 4. Las líneas decididas en producción
 
 - [ ] 4.1 **(PO)** Dar el número de la línea de Bienestar UMB. Al 2026-09-26 aún no está; no frena el código
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
 - [x] 4.2 Preparar el bloque `DO $$` con constante `ensayo`: valida cada número con la regla común, aborta con el número de Bienestar como marcador, escribe `value`, `updated_by` y `updated_at`, e inserta la fila `change_config` con la forma del panel y sin correos; probarlo contra la base local en ensayo, de verdad y con el marcador
   - `backend/scripts/lineas_de_crisis_de_produccion.sql`, al estilo de `enmascarar_correos_de_la_bitacora.sql`: un solo bloque, sin el operador de interrogación de JSONB ni clases entre dos puntos. Es el respaldo del panel, que es la vía que decidió el PO.
   - Dos marcadores:
@@ -91,7 +93,9 @@
     - de verdad deja `value` = 106, 123, 155 y el número de prueba, `updated_by` = el administrador y `updated_at` nuevo, y una fila `change_config` (rol `admin`, `target_type` `system_config`, `detail` con `key`, `old_value` y `new_value`, sin «@»);
     - repetirlo no añade otra fila.
 - [ ] 4.3 **(PO)** Después de desplegar los grupos 2 y 3, escribir las líneas: el bloque en ensayo, revisar la salida, y de verdad (o el editor del panel, que ya las acepta)
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
 - [ ] 4.4 Verificar con solo lectura las cuatro entradas marcables y la fila `change_config`, sin correos en claro. No abrir el panel SOS en producción
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
 
 ## 5. Vocabulario de riesgo
 
@@ -223,6 +227,7 @@
   - Repetidas sobre el estado final las de la primera validación que siguen vigentes (M4, M4c, M4d, C2, D2 y P1): 6 de 6 caen. M4b, C1 y C1b ya no se pueden aplicar: su fragmento era la retirada de «morir». La de retirar solo «morirme» sería equivalente mientras esté «morir», que la contiene.
   - Tercera validación de ⑦ (`casos-validacion3.json`), restauradas idénticas: V3a, sin las frases de «quitarme la vida», cae `test_cada_clave_tiene_su_uso_corriente` con `['quitarme la vida']`, y la lista exacta; V3b, sin la frase de «autolesion», cae la misma con `['autolesion', 'autolesionar']`: «autolesionar» deja de estar cubierta porque la clave que la contiene ya no tiene frase.
 - [ ] 5.7 **(PO)** Aplicar en producción el vocabulario aprobado (Configuración, sección 02, o SQL con ensayo) y verificar con solo lectura que coincide clave por clave
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
 
 ## 6. Aceptación con el motor del estudio (tras desplegar `costura-del-proveedor`)
 
@@ -303,7 +308,8 @@
 - [x] 7.2 Leer `/props` de `llama-server`: ranuras, contexto por ranura y versión; anotar la etiqueta de la imagen desplegada. **Hecho el 2026-09-26** por el orquestador: 4 ranuras (`total_slots`) de 8192 fichas, llama.cpp `b9294-0f3cb3fc8`, modelo `/models/gemma-4-E4B-mabel-Q4_K_M.gguf`, temperatura 1.0, top_p 0.95, top_k 64 y `repeat_penalty` 1.0. En `docs/CAPACIDAD_MODAL_2026-09-26.md`
 - [x] 7.3 Medir la latencia al primer token y total con 1, 5, 10 y 15 peticiones simultáneas en caliente; guardar el informe en `docs/`. **Hecho el 2026-09-26** por el orquestador (directo al endpoint, prompt fijo, tope de 400): con 10 simultáneas, primera palabra de 1,9 s de mediana (p95 6,4 s); con 15, dos 503 «Loading model», porque más de 10 en vuelo (`max_inputs=10`) abren un segundo contenedor en frío. El informe, en `docs/CAPACIDAD_MODAL_2026-09-26.md`. Las peticiones vacías de esa medición eran el razonamiento oculto comiéndose el tope, que el grupo 9 apagó
   - Medido por el orquestador; el informe, con sus datos, está en `docs/CAPACIDAD_MODAL_2026-09-26.md`, escrito por el implementador a petición suya. Incluye el hallazgo del razonamiento oculto, anotado también en los riesgos del diseño.
-- [ ] 7.4 **(PO)** Si la mediana supera 20 s o la p95 se acerca a 180 s con la concurrencia de una sesión, decidir el ajuste (ranuras, contenedores o mantenerlo encendido, cuyo coste está en `espera-en-frio`) y registrarlo en el plan de mitigación
+- [x] 7.4 **(PO)** Si la mediana supera 20 s o la p95 se acerca a 180 s con la concurrencia de una sesión, decidir el ajuste (ranuras, contenedores o mantenerlo encendido, cuyo coste está en `espera-en-frio`) y registrarlo en el plan de mitigación
+  - **No aplica** (2026-09-27). Con 10 peticiones simultáneas, la primera palabra tardó 1,9 s de mediana y 6,4 s de p95 (7.3), lejos de los 20 s y los 180 s de la condición: no hay nada que decidir.
 
 ## 8. Cierre
 

@@ -100,6 +100,7 @@
   - `sw.js` precachea `index.html`, `registerSW.js`, el JS y el CSS de entrada y los iconos: ningún trozo `panel-`.
   - La redirección de `www` al dominio canónico, que pasó a middleware ASGI, sigue dando 301.
 - [ ] 9.6 **(PO)** Entrar con una cuenta de estudiante con el historial apagado y un check-in hecho, y ver el saludo una sola vez al volver a entrar
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
 
 ## 10. Correcciones de la validación (2026-09-26)
 

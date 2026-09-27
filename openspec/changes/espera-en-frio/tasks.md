@@ -91,7 +91,9 @@
 - [x] 7.3 Commit en `release/testing` y push. **Hecho el 2026-09-26**: los dos commits de la rama del implementador (`485e7e4`, `24c58f6`), en uno solo sobre ③, con los recuentos combinados en `CLAUDE.md` y `TESTING_STRATEGY.md`. En el checkout principal, con ③ y ⑤ juntos: 705 pytest (Python 3.11), 415 vitest, tsc, ESLint (20 avisos, el techo), build y las 128 e2e en verde, sin ningún 5xx en el backend
 - [x] 7.4 **(PO)** Pedir el merge a `master` cuando quiera. **Pedido la noche del 2026-09-26**: merge `2a0ef0f`, junto con ③. Activo en Railway, `/health` en 200 y el JS servido trae los textos del perfil frío («sigue despertando»)
 - [ ] 7.5 **(PO)** Tras el despliegue, un arranque en frío real en producción: abrir el chat con una cuenta de estudiante tras más de 5 min sin tráfico, y anotar los textos vistos y la latencia
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
 - [ ] 7.6 Seguimiento: re-medir las latencias del fine-tune tras la primera semana del estudio y ajustar los cortes si la muestra lo pide
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
 
 ## 8. Correcciones de la validación (2026-09-26)
 

@@ -72,6 +72,8 @@
     9. OpenAPI ofrecía `cohort` en Seguridad como un filtro más: ahora sale `deprecated`, con el 400 descrito (M18).
     10. **No se cambia**: las comparaciones con literales de rol en `get_user_detail` (`"clinical_reviewer"`, `"student"`) fallan hacia el lado seguro —un rol nuevo no revela nada— y centralizar el vocabulario de roles del backend es del cambio `convenciones-y-herramientas`, no de este.
   - **Revalidación**: M14-M18 caen con su prueba y su mensaje, y M4, M5 y M5b se repitieron sobre el código renombrado. En una primera pasada M16a/M16b salieron «no cayeron» por un defecto del instrumento (el parser de ids cortaba en el primer espacio, `paginado en SQL`); corregido, caen. 684 pytest.
-- [ ] 9.4 Commit en `release/testing` y push
+- [x] 9.4 Commit en `release/testing` y push. **Hecho el 2026-09-26**: `aa653b3`, CI #88 en verde; merge `ea33456` en `master`, activo en Railway
 - [ ] 9.5 **(PO)** Pedir el merge a `master`. Tras el despliegue, elegir un grupo en Métricas y abrir Seguridad: debe verse el aviso, y el CSV debe salir sin sufijo de grupo
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
 - [ ] 9.6 Cuando el revisor clínico abra una ficha en producción, comprobar con el usuario de solo lectura que la fila nueva es `view_student_identity`, contando solo acciones y fechas
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
