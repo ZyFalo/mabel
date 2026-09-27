@@ -498,7 +498,11 @@ Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
 
 - La tabla `empathy_ratings` y su modelo ORM (`app/models/empathy_rating.py`).
   No se generó migración ni se borró ningún dato.
-- `app/repositories/empathy_rating_repository.py` íntegro.
+- `app/repositories/empathy_rating_repository.py` íntegro, hasta el 2026-09-26. Ese día (cambio
+  `limpieza-previa`) salieron los cinco métodos que solo servían a la cola: `create`,
+  `list_unrated_messages`, `count_unrated_messages`, `list_by_filters` y `get_by_id`. Queda
+  `stats()`. Nadie los llamaba, y dos consultaban sin el filtro de elegibilidad. Se
+  recuperan del historial del repositorio (`796df15`).
 - La pestaña **Estudio** de `/admin/metrics` (§6), que sigue calculando
   `empathy_distribution` y `pct_empathy_4_or_above` según D-06 llamando
   directamente a `EmpathyRatingRepository.stats()` — nunca dependió del
@@ -523,7 +527,11 @@ Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
 **Si hay que reactivarlo**, los tres puntos anteriores son el trabajo previo
 obligatorio: consentimientos con alcance de investigación y cohortes asignadas,
 paginación con cursor que no descarte el borrador del evaluador, y un agregado
-o export que lea `criteria`.
+o export que lea `criteria`. Además, los métodos del repositorio que se
+recuperen tienen que filtrar por elegibilidad como lo hace `stats()`:
+`tests/test_datos_de_investigacion.py` rechaza cualquier lectura de
+`empathy_ratings` sin el filtro sin condición, y `list_by_filters` y `get_by_id`,
+tal como estaban, no pasarían.
 
 **Actualización del 2026-09-14 (fase 5): la tabla dejó de ser inalcanzable.**
 Sigue sin haber **cola de valoración** en el panel —eso no se ha reconstruido y

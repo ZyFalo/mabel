@@ -103,6 +103,10 @@ Cada mutación se aplica, se corre la suite completa (`PYTHONDONTWRITEBYTECODE=1
 | M8 | Mínimo de pares de 10 a 2 | `test_sin_prueba_con_menos_de_diez_pares_o_sin_varianza` |
 | M9 | Restaurar `SurveyResponseRepository` o un método retirado de `EmpathyRatingRepository` | `test_toda_lectura_analitica_aplica_el_filtro` |
 | M9a-e | Variantes hechas en la implementación, porque la prueba compara consulta a consulta y no solo función a función: restaurar `list_by_filters` (a) o el repositorio entero (b, a mano); quitar `.where(eligible_survey_filter)` de la pestaña Estudio de `export_csv`, que la comprobación por función no vería porque las otras pestañas filtran (c); quitar el filtro de `_attach_chain` en `stats()` (d) y de `_sus_scores` (e) | `test_toda_lectura_analitica_aplica_el_filtro`, nombrando cada consulta |
+| M-B1 a M-B4 | Tras la validación (C1): el filtro solo en el `else` de `if cohort is not None:`, en `_sus_scores` (1), la pestaña Estudio (2), `_attach_chain` (3) y `_wellbeing_pair_data` (4). Con grupo, pasaría el grupo entero | `test_toda_lectura_analitica_aplica_el_filtro` |
+| V-P1-sangria, V-P1-orden | Del validador (P1): el filtro solo en la rama con grupo; la consulta ejecutada antes de filtrarla | la misma |
+| V-P2-variable, -columna, -or, -not, -sin-uniones | Del validador (P2) y vecinas: el filtro de sesiones en vez del de encuestas; `research_user_id_filter(SessionModel.user_id)` en `_sus_scores`; el filtro bajo `\|`; negado con `~`; la empatía sin la cadena de uniones | la misma |
+| DT1 a DT8 | El detector mismo, cada regla invertida: `\|` como conjuntivo, cualquier columna, las ramas transparentes, la reasignación permitida, el uso antes del filtro, la empatía sin uniones, cualquier lista y el ayudante que devuelve otra cosa | `test_el_detector_rechaza_las_formas_que_no_filtran`, en la forma de cada regla |
 | M10 | `isStaffRole` sin `clinical_reviewer` | el caso de `isStaffRole` en vitest |
 
 Además, antes de cada retirada va la prueba de ausencia de uso, y después, suites completas y build. Los e2e se corren si entra un opcional de interfaz. `python scripts/verify_docs.py` se corre antes y después: el número de avisos no puede subir.
@@ -162,3 +166,18 @@ Releído contra `796df15`, la punta de `release/testing` con ③ `capacidad-bajo
   - `EmpathyRatingRepository` se usa en `metrics_service.py:1243-1245`.
   - Las lecturas vivas de `survey_responses` están en `:1304` con `:1459`, `:1625` y `:1650-1659`.
   - `_ci95` se usa en `:829` y `_compute_paired_block` en `:1254`.
+
+## Correcciones tras la validación (2026-09-26)
+
+La validación confirmó 11 hallazgos y refutó 8. Qué se decidió en cada uno:
+
+- **C1, P1 y P2: la guarda de elegibilidad.** Se aplica la alternativa simple que propuso el validador, y que el código de hoy ya cumple. Cada consulta tiene que llevar el filtro:
+  - **sin condición**: en la sentencia que la crea, o en `x = x.where(<filtro>)` o `x = ayudante(x)` del mismo bloque, fuera de cualquier `if`, `try` o bucle y antes de cualquier otro uso de `x`;
+  - **como término conjuntivo**, nunca bajo `or_`, `|`, `not_` ni `~`;
+  - **sobre la columna de la persona**: `SurveyResponse.user_id`, o `SessionModel.user_id` con la cadena `empathy_ratings → messages → sessions`.
+
+  Un ayudante anidado cuenta solo si filtra sin condición y devuelve la consulta, y una variable del filtro solo si se asigna una vez en el cuerpo. La guarda es más estricta que SQL a propósito: rechaza formas que filtrarían bien, a cambio de no aceptar ninguna que no filtre.
+
+  **Descartada**, por ahora, la prueba semántica que ejecuta las consultas y busca el `IN` en el SQL compilado. Reabre la decisión 2, y encaja en A-2b, que extrae el filtro al repositorio después del estudio.
+
+  Se añaden 21 formas sintéticas que no filtran y 8 que sí. El detector anterior daba por filtradas 17 de las 21 (`detector-viejo-contra-formas.log`).

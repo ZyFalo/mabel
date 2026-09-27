@@ -228,3 +228,13 @@ La validación del 2026-09-26 confirmó 11 hallazgos y refutó 8 (`.../equipo/li
   - El 2026-05-25 (`4180838`) el prompt se **unificó**: los dos motores recibían el del fine-tune, también Gemini, que sirvió producción hasta el 2026-09-20. `provider_name` solo decidía el camino del contexto y el sufijo del modo voz.
   - El prompt propio del motor genérico llegó el 2026-09-19 (`5210d0e`). Comprobado con `git show 5210d0e^:backend/app/services/llm/prompts.py`: `build_system_prompt` no recibía el motor y devolvía siempre `MABEL_GEMMA4_SYSTEM_PROMPT`.
   - Corregido en `TECH_STACK.md` §5.3, en el ADR #15 y en la nota de D-18 de `DECISIONES.md`. P7, que el validador refutó, también pedía la nota de D-18; se alinea igual, para que los tres sitios digan lo mismo.
+- [x] 9.2 **C1, P1 y P2** (grupo 3): la guarda de elegibilidad sigue el flujo y la columna. `test_datos_de_investigacion.py` exige el filtro sin condición, como término conjuntivo y sobre la columna de la persona (reglas en su docstring y en «Correcciones tras la validación» del diseño).
+  - **Antes**, se escapaban: el filtro solo en el `else` o solo en la rama con grupo (M-B1 a M-B4, V-P1-sangria), la consulta ejecutada antes de filtrarla (V-P1-orden), el filtro de otra tabla por la variable o por la columna (V-P2-variable, V-P2-columna) y el filtro bajo `|` (V-P2-or).
+  - **Formas sintéticas**: 21 que no filtran y 8 que sí. El detector de HEAD daba por filtradas 17 de las 21 (`detector-viejo-contra-formas.log`); el nuevo rechaza las 21 y acepta las 8.
+  - **Mutaciones** (`casos-correcciones-3.json`, `salida-correcciones-3.log`), todas con su mensaje y el archivo restaurado idéntico:
+    - M-B1 a M-B4, V-P1-sangria, V-P1-orden, V-P2-variable, V-P2-columna, V-P2-or, V-P2-not y V-P2-sin-uniones hacen caer la guarda, nombrando la consulta;
+    - DT1 a DT8 invierten cada regla del detector, y cada una deja pasar su forma sintética.
+  - **Repetidas con la guarda nueva**: M9a, M9c, M9d y M9e caen (`salida-grupo-3-repetido.log`), y M9b, a mano, cae nombrando las cuatro consultas del repositorio, con `git status` idéntico al restaurar.
+  - pytest: 1778 pasan y 3 se saltan (+29). ruff limpio, y el archivo con formato.
+  - Documentación: el spec `datos-de-investigacion` (requisito, detector y guarda invertida), `BACKEND_SERVICES.md` §5 y la fila de Muerto-2 del plan.
+- [x] 9.3 **D4** (grupo 3): `ADMIN_PANEL.md` §7 decía que `empathy_rating_repository.py` se conservó «íntegro». Ahora dice que salieron los cinco métodos de la cola el 2026-09-26, recuperables del historial. Además, la ruta de reactivación avisa de que la guarda rechazaría `list_by_filters` y `get_by_id` tal como estaban.
