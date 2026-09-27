@@ -101,6 +101,8 @@ Cada mutación se aplica, se corre la suite completa (`PYTHONDONTWRITEBYTECODE=1
 | M7 | `_bogota_today` con la fecha UTC | `test_hoy_es_el_dia_de_bogota_a_las_tres_utc` |
 | M7b | `_bogota_today` con `date.today()`, el reloj del servidor (añadida en la implementación: la prueba simula un servidor en UTC, como Railway) | `test_hoy_es_el_dia_de_bogota_a_las_tres_utc` |
 | M8 | Mínimo de pares de 10 a 2 | `test_sin_prueba_con_menos_de_diez_pares_o_sin_varianza` |
+| V-P4-0.5, V-P4-0.1, M5b, M5c | Tras la validación (P4): el umbral de Shapiro en 0,5, en 0,1, con `<=` y en 0,049 | `test_el_umbral_de_shapiro_es_0_05`, en el caso del borde que cruza |
+| M11a, M11b | Vuelve `_paired_stats` / vuelve `_normal_two_tail_p` (la guarda invertida que faltaba, C3 y D3) | `test_no_quedan_estadisticas_muertas` |
 | M9 | Restaurar `SurveyResponseRepository` o un método retirado de `EmpathyRatingRepository` | `test_toda_lectura_analitica_aplica_el_filtro` |
 | M9a-e | Variantes hechas en la implementación, porque la prueba compara consulta a consulta y no solo función a función: restaurar `list_by_filters` (a) o el repositorio entero (b, a mano); quitar `.where(eligible_survey_filter)` de la pestaña Estudio de `export_csv`, que la comprobación por función no vería porque las otras pestañas filtran (c); quitar el filtro de `_attach_chain` en `stats()` (d) y de `_sus_scores` (e) | `test_toda_lectura_analitica_aplica_el_filtro`, nombrando cada consulta |
 | M-B1 a M-B4 | Tras la validación (C1): el filtro solo en el `else` de `if cohort is not None:`, en `_sus_scores` (1), la pestaña Estudio (2), `_attach_chain` (3) y `_wellbeing_pair_data` (4). Con grupo, pasaría el grupo entero | `test_toda_lectura_analitica_aplica_el_filtro` |
@@ -181,3 +183,4 @@ La validación confirmó 11 hallazgos y refutó 8. Qué se decidió en cada uno:
   **Descartada**, por ahora, la prueba semántica que ejecuta las consultas y busca el `IN` en el SQL compilado. Reabre la decisión 2, y encaja en A-2b, que extrae el filtro al repositorio después del estudio.
 
   Se añaden 21 formas sintéticas que no filtran y 8 que sí. El detector anterior daba por filtradas 17 de las 21 (`detector-viejo-contra-formas.log`).
+- **P4: el umbral de Shapiro-Wilk.** Las dos muestras de la prueba dan p = 0,033 y 0,997, así que cualquier umbral entre esos valores pasaba. Se fija con un Shapiro sustituido que devuelve el borde: p = 0,05 tiene que dar `paired_t`, y p = 0,0499, `wilcoxon`. Descartado buscar datos reales con p justo a cada lado: dependerían de la versión de scipy.

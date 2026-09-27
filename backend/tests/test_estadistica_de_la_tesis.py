@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import math
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 
 import pytest
 import scipy.stats
@@ -93,6 +94,38 @@ def test_diferencias_normales_usan_t_pareada():
     assert bloque["p_value"] == pytest.approx(p_esperado, abs=1e-9)
     assert bloque["p_value"] == pytest.approx(0.0364, abs=1e-4)
     assert bloque["cohens_d"] == pytest.approx(media / de, abs=1e-9)
+
+
+class _ScipyConShapiroFijo:
+    """`scipy.stats` de verdad, salvo Shapiro-Wilk, que devuelve el p que se le pide."""
+
+    def __init__(self, p: float) -> None:
+        self._p = p
+
+    def shapiro(self, _diferencias):
+        return SimpleNamespace(statistic=0.9, pvalue=self._p)
+
+    def __getattr__(self, nombre):
+        return getattr(scipy.stats, nombre)
+
+
+@pytest.mark.parametrize(
+    ("shapiro_p", "prueba"), [(0.05, "paired_t"), (0.0499, "wilcoxon")], ids=["p=0.05", "p=0.0499"]
+)
+def test_el_umbral_de_shapiro_es_0_05(monkeypatch, shapiro_p, prueba):
+    """D-05: Wilcoxon cuando Shapiro-Wilk da p < 0,05, y t pareada en otro caso.
+
+    Con las muestras de las otras pruebas (p = 0,033 y 0,997) pasaría cualquier
+    umbral entre esos dos valores, también 0,1 o 0,5 (P4 de la validación). Aquí
+    Shapiro devuelve justo el borde.
+    """
+    monkeypatch.setattr(metrics_service, "scipy_stats", _ScipyConShapiroFijo(shapiro_p))
+    post = [round(a + b, 2) for a, b in zip(NORMALES_PRE, NORMALES_DIF, strict=True)]
+
+    bloque = _compute_paired_block(_pares(NORMALES_PRE, post), n_excluded=0)
+
+    assert bloque["shapiro_p"] == shapiro_p
+    assert bloque["test_used"] == prueba, "el umbral de Shapiro-Wilk ya no es p < 0,05"
 
 
 # Shapiro sobre diferencias constantes avisa: scipy 1.17 con un UserWarning
@@ -161,5 +194,5 @@ def test_hoy_es_el_dia_de_bogota_a_las_tres_utc(monkeypatch):
 def test_no_quedan_estadisticas_muertas():
     # Calculaban el valor p con una aproximación normal que no vale para
     # muestras pequeñas, y nadie las llamaba.
-    assert not hasattr(metrics_service, "_paired_stats")
-    assert not hasattr(metrics_service, "_normal_two_tail_p")
+    assert not hasattr(metrics_service, "_paired_stats"), "volvió `_paired_stats`"
+    assert not hasattr(metrics_service, "_normal_two_tail_p"), "volvió `_normal_two_tail_p`"

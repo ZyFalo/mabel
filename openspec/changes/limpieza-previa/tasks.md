@@ -238,3 +238,11 @@ La validación del 2026-09-26 confirmó 11 hallazgos y refutó 8 (`.../equipo/li
   - pytest: 1778 pasan y 3 se saltan (+29). ruff limpio, y el archivo con formato.
   - Documentación: el spec `datos-de-investigacion` (requisito, detector y guarda invertida), `BACKEND_SERVICES.md` §5 y la fila de Muerto-2 del plan.
 - [x] 9.3 **D4** (grupo 3): `ADMIN_PANEL.md` §7 decía que `empathy_rating_repository.py` se conservó «íntegro». Ahora dice que salieron los cinco métodos de la cola el 2026-09-26, recuperables del historial. Además, la ruta de reactivación avisa de que la guarda rechazaría `list_by_filters` y `get_by_id` tal como estaban.
+- [x] 9.4 **P4** (grupo 5): el umbral 0,05 de Shapiro-Wilk queda fijado. `test_el_umbral_de_shapiro_es_0_05` sustituye Shapiro en `metrics_service` por uno que devuelve el p que se le pide, y el resto de `scipy.stats` es el de verdad.
+  - Con p = 0,05 tiene que salir `paired_t`, y con p = 0,0499, `wilcoxon`.
+  - **Mutaciones** (`casos-correcciones-5.json`), cada una restaurada idéntica:
+    - V-P4-0.5, V-P4-0.1 y M5b (`<= 0.05`) hacen caer el caso `p=0.05`;
+    - M5c (`< 0.049`) hace caer el caso `p=0.0499`.
+  - **Además (C3 y D3)**: `test_no_quedan_estadisticas_muertas` no tenía mutación. Ahora la tienen M11a y M11b (vuelven `_paired_stats` y `_normal_two_tail_p`), y la prueba lleva mensajes que las nombran.
+  - **Repetidas con el archivo nuevo**: M3 a M8 y M7b caen (`salida-grupo-5-repetido.log`); M5 tumba ahora también los dos casos del umbral.
+  - pytest: 1780 pasan y 3 se saltan. En Python 3.14 (scipy 1.18.1) pasan las 42 de las tres pruebas nuevas del cambio.
