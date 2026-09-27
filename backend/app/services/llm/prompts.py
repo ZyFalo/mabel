@@ -1,5 +1,3 @@
-from app.core.config import settings  # noqa: F401 — usado por callers que importan vía este módulo
-
 # ─────────────────────────────────────────────────────────────────────
 # System prompt unificado para Mabel
 # ─────────────────────────────────────────────────────────────────────
@@ -169,22 +167,6 @@ FIRMEZA = (
 )
 
 MABEL_GENERICO_SYSTEM_PROMPT = IDENTIDAD + FORMA + SUSTANCIA + DERIVACION + CRISIS + FIRMEZA
-
-
-def is_mabel_gemma4() -> bool:
-    """DEPRECADO — no usar en código nuevo.
-
-    El system prompt unificado (decisión 2026-05-25) ya no depende de
-    este flag. Las decisiones por-motor (TTS suffix, inyección del
-    check-in al primer user turn) ahora viajan en `ChatService.provider_name`,
-    poblado por el factory `get_llm_provider()` desde `system_config`.
-
-    Esta función queda solo por compatibilidad con tests / scripts
-    externos que la pudieran importar; devuelve `True` constante para
-    no romper esos callers (todos asumían el deploy productivo de
-    Mabel-Gemma4).
-    """
-    return True
 
 
 # --- Mapeos para serializar el check-in al primer user turn ---

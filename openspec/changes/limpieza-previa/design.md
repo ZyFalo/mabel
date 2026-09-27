@@ -93,6 +93,7 @@ Cada mutación se aplica, se corre la suite completa (`PYTHONDONTWRITEBYTECODE=1
 |---|---|---|
 | M1 | Volver a declarar `LLM_FLAVOR: str = "generic"` en `Settings` | `test_cada_variable_declarada_se_lee` |
 | M2 | Dejar `LLM_FLAVOR=mabel_gemma4` activa en `.env.example` | `test_la_plantilla_de_entorno_solo_declara_variables_existentes` |
+| M2b | `"extra": "ignore"` en `model_config` (añadida en la implementación: fija la decisión 1) | `test_una_clave_desconocida_en_el_archivo_env_impide_arrancar_nombrandola` |
 | M3 | `ddof=0` en la desviación de `_compute_paired_block` | `test_conjunto_sleep_elige_wilcoxon_y_calcula_d_z` (1,3540 frente a 1,2846) |
 | M4 | Diferencias pre − post | `test_conjunto_sleep_elige_wilcoxon_y_calcula_d_z` (signo) |
 | M5 | Umbral de Shapiro invertido | `test_conjunto_sleep_…` y `test_diferencias_normales_usan_t_pareada` |

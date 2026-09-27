@@ -34,10 +34,36 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 
 ## 2. Configuración sin variables inertes (Muerto-1)
 
-- [ ] 2.1 Escribir `backend/tests/test_configuracion.py` con los tres casos del spec `configuracion`; comprobar que `test_cada_variable_declarada_se_lee` falla hoy nombrando `LLM_FLAVOR`
-- [ ] 2.2 Retirar `LLM_FLAVOR` y su comentario de `Settings`, `is_mabel_gemma4()` de `prompts.py`, su mención en el docstring de `chat_service.py:319`, y las líneas de `LLM_FLAVOR` de `.env.example`
-- [ ] 2.3 Suites completas en verde; mutaciones M1 y M2; restaurar y `cmp`
-- [ ] 2.4 Documentación en el mismo commit: `CLAUDE.md:117`, `docs/DEPLOY_RUNBOOK.md:133` y la mención de `:488`, `docs/BACKEND_SERVICES.md:600`, `:604` y `:670`, `docs/TECH_STACK.md` §5.3-5.4 y `:367`, `docs/LOCAL_DEV_SETUP.md:49` y `:63`, `docs/MODEL_TRAINING.md:115`, y una nota en `docs/DECISIONES.md:195`
+- [x] 2.1 Escribir `backend/tests/test_configuracion.py` con los tres casos del spec `configuracion`; comprobar que `test_cada_variable_declarada_se_lee` falla hoy nombrando `LLM_FLAVOR`. **Hecho**: antes del arreglo cae con «propiedad: ['LLM_FLAVOR']» y las demás pasan.
+  - El recorrido usa el AST de `app/`, `scripts/` y `alembic/`, sin `config.py`. Cuenta las lecturas (`settings.X` y `getattr`) y las que llegan por una `@property` de `Settings`, hasta el punto fijo. Una cadena no cuenta: `{"LLM_FLAVOR": …}` en el entorno de otro proceso no es una lectura.
+  - **Añadida** una cuarta prueba, `test_una_clave_desconocida_en_el_archivo_env_impide_arrancar_nombrandola`, que fija la decisión 1 (nada de `extra="ignore"`). Tiene su escenario en el spec.
+  - Comprobado con Context7 y en el entorno: `pydantic-settings` 2.15.0 (el diseño decía 2.13.1) rechaza una clave del archivo con `extra_forbidden` y la nombra en minúsculas; una variable del entorno que no declara, la ignora.
+- [x] 2.2 Retirar `LLM_FLAVOR` y su comentario de `Settings`, `is_mabel_gemma4()` de `prompts.py`, su mención en el docstring de `chat_service.py:319`, y las líneas de `LLM_FLAVOR` de `.env.example`. **Hecho**:
+  - `config.py` deja en su lugar un comentario de tres líneas: qué se retiró y qué hacer si un `.env` la conserva.
+  - `prompts.py` pierde la función y el `from app.core.config import settings  # noqa: F401` de la línea 1, que nadie importaba desde ahí.
+  - El docstring de `chat_service.py:298` cambia sin nombrar la función; es una edición de cuatro líneas, lejos del respaldo de las líneas de crisis que toca ⑦.
+  - `.env.example` pierde sus dos líneas de `LLM_FLAVOR`.
+  - **Además**:
+    - la «Opción 2» de `.env.example`, que activaba Gemini de una forma que no cambia el motor, se reescribe para decir que se elige en el panel;
+    - el arranque en frío de `.env.example` pasa de «~60-90s» a lo medido;
+    - el bloque del seed de `.env.example` avisa que las `ADMIN_*` no van en el archivo;
+    - se quita la cadena de `medir_pool_bajo_carga.py:245`.
+- [x] 2.3 Suites completas en verde; mutaciones M1 y M2; restaurar y `cmp`. **Hecho**:
+  - pytest: 1742 pasan y 3 se saltan (1745 = 1741 + 4). ruff limpio, y los cinco `.py` tocados con formato (ninguno lo tenía roto en HEAD). La aplicación se importa: 73 operaciones en 64 rutas.
+  - Mutaciones (`casos-grupo-2.json`), cada una con su mensaje y el archivo restaurado idéntico:
+    - M1 hace caer `test_cada_variable_declarada_se_lee`;
+    - M2 hace caer `test_la_plantilla_de_entorno_solo_declara_variables_existentes`;
+    - M2b (`"extra": "ignore"`) hace caer `test_una_clave_desconocida_en_el_archivo_env_impide_arrancar_nombrandola`.
+  - `test_una_variable_retirada_en_el_entorno_no_rompe_el_arranque` no tiene mutación en el diseño: fija un comportamiento de la librería del que depende el despliegue.
+- [x] 2.4 Documentación en el mismo commit: `CLAUDE.md:117`, `docs/DEPLOY_RUNBOOK.md:133` y la mención de `:488`, `docs/BACKEND_SERVICES.md:600`, `:604` y `:670`, `docs/TECH_STACK.md` §5.3-5.4 y `:367`, `docs/LOCAL_DEV_SETUP.md:49` y `:63`, `docs/MODEL_TRAINING.md:115`, y una nota en `docs/DECISIONES.md:195`. **Hecho**, con las líneas de hoy:
+  - `CLAUDE.md:134`.
+  - `DEPLOY_RUNBOOK.md`: la fila pasa a la tabla de variables que no hay que definir, y sale la mención de `:510`.
+  - `BACKEND_SERVICES.md:150`, que decía además que el prompt base era el mismo para los dos motores; `:633`; la fila de `:722`; y «404 líneas» de `prompts.py` pasa a 386.
+  - `TECH_STACK.md` §5.3-5.4, reescritas; la fila de §10 y el ADR #15.
+  - `LOCAL_DEV_SETUP.md`: `LLM_FLAVOR` y la receta de Modal. **Además**, las `ADMIN_*` salen del `.env` de ejemplo, porque con ellas tampoco arranca (`extra_forbidden`, comprobado), y el seed las recibe en la línea de órdenes.
+  - `MODEL_TRAINING.md:115`, y su cita de `prompts.py` pasa a `:43-58`.
+  - La nota en `DECISIONES.md:195`.
+  - `verify_docs.py`: 48, las mismas violaciones que antes.
 - [ ] 2.5 **(PO)** Avisar al equipo de que borre `LLM_FLAVOR` de su `.env` local; si quiere, borrarla también de las variables de Railway tras el despliegue
 
 ## 3. Datos del estudio sin accesos sin filtro (Muerto-2)

@@ -131,7 +131,7 @@ Required in `.env` (root) for the web service:
 
 LLM (defaults work but should be overridden in production). **The active engine is not chosen here**: `system_config.llm_provider_active` decides it per request, and these variables configure each adapter.
 - `LLM_PROVIDER` (default `openai_compat`; alt: `gemini_native`) — **fallback only**, used when there is no database or the stored value is unknown.
-- `LLM_FLAVOR` — **inert**: nothing reads it; the prompt follows `provider_name`. Removed by the `limpieza-previa` change.
+- `LLM_FLAVOR` — **removed** on 2026-09-26 (change `limpieza-previa`): nothing read it, the prompt follows `provider_name`. A local `.env` that still sets it doesn't start (`extra_forbidden` naming `llm_flavor`): delete the line. In Railway it is ignored, because undeclared process variables don't reach `Settings`. `tests/test_configuracion.py` fails if `Settings` declares a field nothing reads, or if `.env.example` sets one it doesn't declare.
 - `LLM_BASE_URL` (default Gemini OpenAI-compat URL; **prod points to `https://<modal-app>.modal.run/v1`**)
 - `LLM_API_KEY` (preferred; falls back to `GEMINI_API_KEY`)
 - `LLM_MODEL` (default `gemini-2.5-flash`; prod `mabel-gemma4-e4b-Q4_K_M`) — the `OpenAICompatAdapter` model, recorded in `messages.meta.model` while `mabel_gemma4` is active.

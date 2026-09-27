@@ -147,7 +147,7 @@ Pipeline principal. Yields strings JSON parciales que el router envuelve en SSE.
 2. **Pre-filter guardrails**: si `self.guardrails`, llama `pre_filter(content, session_id, user_id)`. Si detecta riesgo, yieldea inmediatamente `{"risk_detected": true, "severity": N}` (el frontend puede abrir el panel SOS antes de esperar al LLM).
 3. **Persistencia user message** (solo si `prefs.save_history`): hash SHA-256 + safety_flags + commit.
 4. **Build context window**: si `save_history` → últimos `CONTEXT_WINDOW_SIZE=20` mensajes de la base; si no → los turnos firmados que trae el cliente en `contexto` (`_contexto_firmado`, abajo) más el turno actual. Hasta el 2026-09-26, sin historial iba solo el turno actual: Mabel respondía cada mensaje como si fuera el primero.
-5. **System prompt branching** (clave): lo decide `self.provider_name`, inyectado por el factory (`is_mabel_gemma4()` quedó deprecado — era estático y rompía el switch admin en caliente). El system prompt base es el mismo para ambos motores (`build_system_prompt` → `MABEL_GEMMA4_SYSTEM_PROMPT`, decisión 2026-05-25); lo que cambia es **por dónde viaja el contexto**:
+5. **System prompt branching** (clave): lo decide `self.provider_name`, inyectado por el factory. La función estática que lo decidía antes, `is_mabel_gemma4()`, rompía el switch admin en caliente y se retiró el 2026-09-26. Desde el 2026-09-19 cada motor tiene su system prompt (`build_system_prompt`, §4.5): el fijo del fine-tune para Mabel-Gemma4 y `MABEL_GENERICO_SYSTEM_PROMPT` para el resto. Además cambia **por dónde viaja el contexto**:
    - Mabel-Gemma4: el prompt fijo del fine-tuning **no se toca**. El contexto —check-in y líneas de crisis— se inyecta como **prefijo del primer user turn de la ventana** via `_inject_context_into_first_user_turn` (durabilidad: aunque la ventana deslice, cada llamada re-aplica el prefijo sobre el `oldest-user-in-window`). Un **solo** corchete con una sección rotulada por bloque: el check-in es «lo que el estudiante reportó» y las líneas son configuración operativa, y mezclarlos bajo una etiqueta le pondría al estudiante en la boca unos teléfonos que no escribió. Lo que se persiste en `messages.content` es el texto original, sin prefijo.
    - Modelo genérico (Gemini/OpenAI): al system prompt se le anexan las líneas vigentes (`_crisis_lines_system_suffix`), igual que ya se hacía con el suffix de modo voz y bajo la misma condición.
 6. **Voice mode adjustments**: si `voice_mode` y NO es Gemma4, anexa `_voice_mode_system_suffix()` con reglas de prosodia TTS (sin markdown, sin emojis, interjecciones suaves, etc.). Siempre limpia markdown del historial assistant via `_strip_assistant_markdown()` para evitar que el modelo mirroree formato del pasado.
@@ -621,7 +621,7 @@ Función (no singleton) porque cada request construye su propio adapter — matc
 
 **`generate_stream`**: Construye `GenerativeModel(model_name, system_instruction=system_prompt or None)` fresh por request. **Crítico**: el comentario nota que omitir `system_instruction` silently DROPPEA el system prompt (rompe la identity guardrail — el modelo podría revelar "Soy Gemini"). Mapea Gemini's `usage_metadata` (`prompt_token_count`, `candidates_token_count`) al `usage_sink`. Overwrites en cada chunk porque Gemini emite cumulative (no delta). Wrappea como `ValueError(f"LLM_ERROR: {e}")`.
 
-### 4.5 `prompts.py` (404 líneas)
+### 4.5 `prompts.py` (386 líneas)
 
 **Dos system prompts**, uno por motor (corregido el 2026-09-26; este apartado describía aún el reparto de mayo):
 
@@ -630,7 +630,7 @@ Función (no singleton) porque cada request construye su propio adapter — matc
 
 **Qué prompt recibe cada motor**: lo decide `provider_name` (§4.2), no una variable de entorno.
 - `build_system_prompt(checkin_payload, provider_name)`: `mabel_gemma4` → el prompt fijo; cualquier otro → el genérico. `checkin_payload` se ignora: el check-in viaja en el primer turno del usuario, con los dos motores.
-- `is_mabel_gemma4()` está deprecada y devuelve `True` constante. `LLM_FLAVOR` no la alimenta ni la lee nadie.
+- `is_mabel_gemma4()` y `LLM_FLAVOR` se retiraron el 2026-09-26 (cambio `limpieza-previa`): la función devolvía `True` constante y la variable no la leía nadie. `tests/test_configuracion.py` falla si `Settings` vuelve a declarar un campo que nada lee.
 
 **Builders**:
 - `build_checkin_context_block(checkin_payload) -> str` — Serializa los 7 campos del check-in: `mood (0-10)`, `energy (1-4)`, `stress (1-4)`, `sleep_quality (str)`, `sleep (float opcional)`, `loneliness (1-4)`, `focus (str|list)`, `focus_other (str)`, `note (str)`. Returns "" si payload vacío. `chat_service` lo inyecta como prefijo del primer turno del usuario con los dos motores.
@@ -719,7 +719,6 @@ Variables:
 | `DATABASE_URL` | (required) | Postgres async. Coerced a `postgresql+asyncpg://` por `_coerce_async_pg_url` (Railway inyecta `postgres://`). |
 | `JWT_SECRET` | `""` | Secret HS256. **Default vacío deliberado**: procesos auxiliares (cron de retención, scripts) importan `settings` sin necesitar JWT. El web service lo valida en su `lifespan` (`app.main`) y aborta boot si está vacío. |
 | `LLM_PROVIDER` | `"openai_compat"` | **Solo respaldo**: el motor lo elige `system_config.llm_provider_active` (§4.2), y esta variable solo cuenta sin base o con un valor desconocido en ella. `"openai_compat"` → `OpenAICompatAdapter` (Mabel-Gemma4 en Modal, o cualquier endpoint OpenAI-compat); `"gemini_native"` → `GeminiAdapter`. |
-| `LLM_FLAVOR` | `"generic"` | **Inerte**: nada la lee. El prompt y el camino del contexto los decide `provider_name` (`build_system_prompt(..., provider_name=...)`). La retira el cambio `limpieza-previa`. |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Endpoint OpenAI-compat. |
 | `LLM_API_KEY` | `""` | Key para `OpenAICompatAdapter`. |
 | `LLM_MODEL` | `"gemini-2.5-flash"` | Model id de `OpenAICompatAdapter`. Con `mabel_gemma4` activo, es lo que se graba en `messages.meta.model`. |

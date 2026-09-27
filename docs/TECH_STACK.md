@@ -174,30 +174,26 @@ Dos implementaciones activas:
 - Repo separado: [`github.com/ZyFalo/Gemma4-Mabel`](https://github.com/ZyFalo/Gemma4-Mabel) (fuera de este monorepo). Para detalles de training/eval/hosting Modal ver `docs/MODEL_TRAINING.md` (índice navegable a los 23 docs del otro repo).
 - Identidad por entrenamiento: el modelo NO necesita instrucciones de "no digas Gemini/Google" en el system prompt.
 
-### 5.3 Selección de prompt — `LLM_FLAVOR`
+### 5.3 Selección de prompt — `provider_name`
 
-`prompts.py` mantiene dos system prompts:
+`prompts.py` mantiene dos system prompts, uno por motor:
 
-- **`MABEL_GEMMA4_SYSTEM_PROMPT`** (`prompts.py:46-62`) — prompt B+ EXACTO con el que se fine-tuneó. NUNCA editar a la ligera (degrada safety, estilo y guardrails según la doc del repo `Gemma4-Mabel`).
-- **`MABEL_SYSTEM_PROMPT`** (`prompts.py:84-109`) — prompt rico para LLMs no entrenados (Gemini, OpenAI). Incluye identidad, personalidad, límites.
+- **`MABEL_GEMMA4_SYSTEM_PROMPT`** (`prompts.py:43-58`) — el prompt B+ EXACTO con el que se fine-tuneó. NUNCA editar a la ligera: degrada safety, estilo y guardrails, según la doc del repo `Gemma4-Mabel`. `tests/test_lineas_de_crisis_en_el_prompt.py` lo compara byte a byte.
+- **`MABEL_GENERICO_SYSTEM_PROMPT`** (2026-09-19) — para los motores no entrenados (Gemini): `IDENTIDAD + FORMA + SUSTANCIA + DERIVACION + CRISIS + FIRMEZA`, medido con `scripts/banco_de_prompts.py`.
 
-La selección la decide `is_mabel_gemma4()` (`prompts.py:64-82`) leyendo `settings.LLM_FLAVOR`:
+La selección la hace `build_system_prompt(checkin_payload, provider_name)`: con `provider_name == "mabel_gemma4"` devuelve el prompt fijo del fine-tune, y con cualquier otro, el genérico. `provider_name` lo pone el factory (§5.1) a partir de `system_config.llm_provider_active`, así que el prompt sigue al motor que se elija en el panel, sin reiniciar.
 
-- `LLM_FLAVOR=mabel_gemma4` → devuelve el prompt fijo del fine-tune **sin** inyectar check-in al system.
-- `LLM_FLAVOR=generic` (default) → devuelve `MABEL_SYSTEM_PROMPT` con check-in concatenado.
+> **Historia.** Hasta el 2026-05-23 el prompt se infería por substring en `LLM_MODEL` (`"mabel-gemma" in model`), y fallaba al renombrar el modelo. Se pasó a una variable explícita, `LLM_FLAVOR`, leída por `is_mabel_gemma4()`. El 2026-05-25, con el cambio de motor en caliente desde el panel, la decisión pasó a `provider_name`, y desde entonces `LLM_FLAVOR` no la leía nada. Se retiraron las dos el 2026-09-26 (cambio `limpieza-previa`).
 
-> **Audit 2026-05-23**: la selección antes se inferia por substring match en `LLM_MODEL` (`"mabel-gemma" in model`). Se cambió a env var explícita por bugs: rename a `umb-gemma4-prod` daba False cuando debía ser True; modelos `mabel-gemma3-otro-proyecto` daban True cuando debían ser False.
+### 5.4 Check-in y líneas de crisis: en el primer turno del usuario
 
-### 5.4 Check-in: inyección al user turn (no system) cuando `LLM_FLAVOR=mabel_gemma4`
-
-`build_checkin_context_block(checkin_payload)` (`prompts.py:159-211`) serializa los 7 campos del check-in actual:
+`build_checkin_context_block(checkin_payload)` (`prompts.py:219`) serializa los campos del check-in:
 
 - `mood` (0–10), `energy` (1–4), `stress` (1–4), `sleep_quality` (str), `sleep` (float opcional), `loneliness` (1–4), `focus` (str|list), `focus_other` (str), `note` (str).
 
-Dos escenarios de uso:
+El check-in **no** se concatena al system prompt con ningún motor. `chat_service.send_message` lo prefija al **primer turno del usuario** de la ventana (`_inject_context_into_first_user_turn`), y lo que se guarda en `messages.content` es el texto original. Hasta el 2026-09-17 esa inyección vivía solo en la rama del fine-tune, así que con el motor genérico el check-in llegaba al saludo y se perdía en el resto de la conversación.
 
-1. `LLM_FLAVOR=generic` → se concatena al `MABEL_SYSTEM_PROMPT` (lo hace `build_system_prompt()` internamente).
-2. `LLM_FLAVOR=mabel_gemma4` → `chat_service.send_message` lo prefija al **primer turno del usuario**. El system prompt del fine-tune queda intacto.
+Las líneas de crisis (`system_config.sos_hotline_numbers`) sí dependen del motor. Con Mabel-Gemma4 viajan en ese mismo prefijo, para no tocar el prompt fijo. Con el motor genérico se anexan al system prompt, igual que el sufijo del modo voz.
 
 ### 5.5 Cold-start retry y transient retry
 
@@ -371,7 +367,6 @@ Fuente: `backend/app/core/config.py` (al 2026-05-24).
 | `DATABASE_URL` | (required) | Conexión Postgres. Acepta `postgres://`, `postgresql://` o `postgresql+asyncpg://`; se normaliza. |
 | `JWT_SECRET` | `""` (validado en lifespan) | Secreto HS256 para JWTs. El web aborta boot si vacío; cron lo ignora. |
 | `LLM_PROVIDER` | `openai_compat` | Selecciona adapter en factory. Alt: `gemini_native`. |
-| `LLM_FLAVOR` | `generic` | Selecciona system prompt. Alt: `mabel_gemma4`. |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Endpoint OpenAI-compat. En prod: URL de Modal. |
 | `LLM_API_KEY` | `""` | Bearer key. Fallback automático a `GEMINI_API_KEY` via `settings.effective_llm_api_key`. |
 | `LLM_MODEL` | `gemini-2.5-flash` | Identificador del modelo a invocar. En prod: el ID del fine-tune. |
@@ -442,7 +437,7 @@ Vigente. `db/schema_postgresql.sql` único DDL; SQLite eliminado de cualquier pa
 **Revisado 2026-05-23.** No hay `@react-three/fiber`, `@react-three/drei`, `three`, ni `@pixiv/three-vrm` en `frontend/package.json`. El modo voz usa `pages/Voice.tsx` + `components/voice/LayeredMabelAvatar.tsx` (2D ilustrado). La decisión técnica original en `docs/AVATAR_3D_DECISION_TECNICA.md` se preserva para Fase 9.
 
 ### ADR #15 (nuevo) — Adapter pattern LLM con OpenAI-compat por defecto
-**2026-05-21.** `LLM_PROVIDER=openai_compat` es default. Cambiar a cualquier proveedor que exponga `/v1/chat/completions` requiere solo 3 env vars (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`). Detalle en §5. Selección de prompt vía `LLM_FLAVOR` explícito, no por substring match en model name (audit 2026-05-23).
+**2026-05-21.** `LLM_PROVIDER=openai_compat` es default. Cambiar a cualquier proveedor que exponga `/v1/chat/completions` requiere solo 3 env vars (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`). Detalle en §5. Selección de prompt: primero por substring en el nombre del modelo; desde el audit del 2026-05-23, por `LLM_FLAVOR`; desde el 2026-05-25, por el proveedor activo (`provider_name`). `LLM_FLAVOR` quedó sin lectores y se retiró el 2026-09-26 (§5.3).
 
 ### ADR #16 (nuevo) — Deploy en Railway con web + cron service separados
 **2026-05-22.** Web service usa `Dockerfile` por defecto sin `railway.toml`. Cron service usa `railway.cron.toml` apuntando al mismo `Dockerfile` con `startCommand` distinto y `restartPolicyType = "NEVER"`. Justificación operativa en comentarios de `railway.cron.toml:1-27`.

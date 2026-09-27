@@ -193,6 +193,7 @@ Estas decisiones se tomaron durante implementación (2026-05) pero la página No
 - **Decisión**: El modelo fine-tuneado Mabel-Gemma4-E4B (Q4_K_M GGUF ~3.5GB) se hospeda en Modal.com como endpoint serverless (NVIDIA T4 16GB) con scale-to-zero tras 5min de inactividad. El backend de Mabel-IA en Railway consume vía OpenAI-compat (HTTPS).
 - **Motivación**: Modal ofrece GPU bajo demanda sin costo fijo. El proyecto no puede mantener una GPU 24/7. Scale-to-zero introduce cold start de 60-90s que se cubre con UX wait layers (D-20).
 - **Impacto**: env var `LLM_BASE_URL` en producción apunta a Modal. Repo separado [`github.com/ZyFalo/Gemma4-Mabel`](https://github.com/ZyFalo/Gemma4-Mabel) para el modelo (ver `docs/MODEL_TRAINING.md` para índice de sus 23 docs). Check-in inyectado en user-turn (no system) cuando `LLM_FLAVOR=mabel_gemma4` porque el system prompt está fijo en el fine-tune.
+  - *Nota del 2026-09-26*: desde el 2026-05-25 el motor, y con él el prompt, lo decide `system_config.llm_provider_active` (`provider_name`), y desde el 2026-09-17 el check-in va al primer turno del usuario con los dos motores. `LLM_FLAVOR` dejó de leerse entonces y se retiró en el cambio `limpieza-previa`.
 - **Estado**: ✅ implementado.
 
 ### D-19 (propuesta) — Lazy session create
