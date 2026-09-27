@@ -111,10 +111,10 @@
 | **CON2-02** ✓ | La regla de idioma tiene dos cláusulas que chocan. | Fijar la precedencia y una prueba de trinquete con el clasificador AST. | 2–3 | Nulo | El trinquete falla si el número de funciones que mezclan idiomas sube. | PO: precedencia |
 | **CON2-03** | El CI excluye `scripts/`, que ya pasa limpio, y ESLint desactiva Prettier en ocho archivos que ya están formateados. | Quitar las exclusiones y formatear los tres archivos del estudiante que sí fallan. | 1–2 | Bajo | Lint y suites. | — |
 | **verify_docs** ✓ | El verificador da 46 avisos y es `continue-on-error`. | Depurar sus falsos positivos y hacerlo bloqueante. | 2–4 | Nulo | El CI falla con una ruta muerta nueva. | — |
-| **MUE2-03** | ~200 líneas de ramas de render que no alcanza ningún llamador, y `Card.tsx` muerto entero. | Retirarlas. | 1–2 | Bajo | tsc, vitest y e2e. | — |
+| **MUE2-03** | ~200 líneas de ramas de render que no alcanza ningún llamador, y `Card.tsx` muerto entero. | Retirarlas. | 1–2 | Bajo | tsc, vitest y e2e. | **Implementado el 2026-09-27 en `limpieza-previa`** (⑧, 7.1): el modo compacto de `Composer`, `TrendIcon` y la prop `trend` de `MetricCard`, la variante `verification` de `ConfirmModal`, y `settings/primitives/Card.tsx`, borrado entero: 250 líneas. Ningún llamador los usaba (búsqueda con `git grep`); tsc, vitest y las 138 e2e en verde |
 | **MUE2-04** | `varsIgnorePattern: '^[A-Z_]'` silencia imports sin uso que empiezan por mayúscula. | `'^_'` y retirar lo que aflore. | 1–2 | Bajo | ESLint y tsc. | — |
-| **MUE2-05** ✓ | El filtro de la bitácora ofrece `update_system_config`, que nunca se emite. | Retirarla del filtro: **0 filas en producción, comprobado el 2026-09-24**. | 0,5 | Bajo | Vitest del filtro. | Resuelta con datos: 0 filas |
-| **MUE2-07 y restos** | Restos menores: `@keyframes bar-pulse`, `ROJO_OSCURO`, SVG de la plantilla de Vite, regla PWA de `/tts|/asr|/voice`, 5 funciones muertas, `VITE_APP_VERSION` sin definir, `numpy` sin declarar, métodos muertos de `EmpathyRatingRepository`. | Retirarlos o declararlos, uno por uno. | 3–5 | Bajo | Suites completas y build. | — |
+| **MUE2-05** ✓ | El filtro de la bitácora ofrece `update_system_config`, que nunca se emite. | Retirarla del filtro: **0 filas en producción, comprobado el 2026-09-24**. | 0,5 | Bajo | Vitest del filtro. | Resuelta con datos: 0 filas. **Implementado el 2026-09-27 en `limpieza-previa`** (⑧, 7.2): fuera de `ALLOWED_ACTIONS` y de la Bitácora (tipo, rótulo, color y opción); 0 filas también ese día. `tests/test_vocabulario_de_la_bitacora.py` falla si una acción del vocabulario no tiene quien la escriba, y la prueba de vitest del filtro, si ofrece una que no está en el vocabulario |
+| **MUE2-07 y restos** | Restos menores: `@keyframes bar-pulse`, `ROJO_OSCURO`, SVG de la plantilla de Vite, regla PWA de `/tts|/asr|/voice`, 5 funciones muertas, `VITE_APP_VERSION` sin definir, `numpy` sin declarar, métodos muertos de `EmpathyRatingRepository`. | Retirarlos o declararlos, uno por uno. | 3–5 | Bajo | Suites completas y build. | **Implementado el 2026-09-27 en `limpieza-previa`** (⑧, 7.3): fuera `bar-pulse`, `ROJO_OSCURO`, la regla PWA de audio y cuatro funciones muertas; los dos SVG de la plantilla, borrados. La quinta función de la auditoría, `STAFF_ROLES`, se usa desde el grupo 6, y `MAX_GREETING_LENGTH` se queda porque la vigila una prueba. `numpy` queda declarado, con los dos bloqueos regenerados sin cambiar ninguna versión. Los métodos muertos de `EmpathyRatingRepository` salieron en el grupo 3. `VITE_APP_VERSION` recibe el hash corto del commit en el build (7.4) |
 | **A-2a** ✓ | `BACKEND_SERVICES.md` declara un patrón estricto de capas que el código no sigue (85 `select(` en servicios). | Escribir la regla real y un trinquete `test_capas.py` para que los `select(` en servicios solo puedan bajar. | 2–3 | Nulo | El trinquete falla si el número sube. | — |
 | **A-8** | Centinelas de error casados por subcadena: `report_router` responde «Mensaje no encontrado» ante tres errores distintos. | Igualdad exacta y un mensaje por centinela. | 2–3 | Bajo | Pruebas por centinela. | — |
 | **C-1** | La copia del enmascarado de correo en `AdminSidebar.tsx` no tiene la guarda de una letra. | Una función compartida. | 1 | Bajo | Vitest. | — |
@@ -230,3 +230,33 @@ Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambi
 | ⑯ | `convenciones-y-herramientas` | C (P2 a la B) | C-2 + CON-05 · C-5 · C-6 · CON2-02 · CON2-03 · MUE2-04 · A-8 · Muerto-4 |
 
 ①-⑧ tienen propuesta, diseño, specs y tareas. ⑨-⑯ tienen solo la propuesta: el resto se escribe cuando llegue su turno. Q-7 pasó a ⑦ para ir con el vocabulario de riesgo.
+
+**Estado al 2026-09-27.** ① a ⑦ están desplegados y archivados en `openspec/changes/archive/`, con sus specs aplicados a `openspec/specs/`. ⑧ está desplegado y se archiva cuando entre su grupo 7. `master` = `c115b9a`. Lo que dejaron abierto está en §11.
+
+## 11. Lo que queda abierto tras archivar ①b a ⑦ (2026-09-27)
+
+El código de ③ a ⑧ está en producción desde la noche del 2026-09-26: cuatro merges por olas (`2a0ef0f`, `556c1b9`, `c25ce57` y `711891f`) y el arreglo del seed (`c115b9a`), con los CI en verde. Al archivar, lo que seguía sin hacer se trae aquí para que no se pierda. Cada fila cita su tarea, que en el `tasks.md` archivado lleva una nota que apunta a esta sección.
+
+| Qué | Tarea | Quién | Cuándo |
+|---|---|---|---|
+| Con un grupo elegido, Métricas → Seguridad muestra el aviso y su CSV sale sin sufijo de grupo | ② 9.5 | PO | antes del estudio |
+| Cuando el revisor clínico abra una ficha en producción, la fila nueva de la bitácora es `view_student_identity` (consulta de solo lectura: acciones y fechas) | ② 9.6 | orquestador | cuando ocurra |
+| Mientras se envía un mensaje, ninguna conexión del backend queda dentro de una transacción. Se mide con `backend/scripts/muestrear_transacciones.py`, validado el 2026-09-26 | ③ 7.6 | PO envía, orquestador mide | antes del estudio |
+| Validar el texto de la frase fija del filtro de identidad | ④ 4.2 | PO | antes del estudio |
+| Las respuestas nuevas registran `model` y `provider` coherentes con `llm_provider_active`, más el recuento de `meta.corte` | ④ 8.4 | orquestador (solo lectura) | tras la primera conversación después del despliegue |
+| Un arranque en frío real: textos vistos y latencia | ⑤ 7.5 | PO | antes del estudio |
+| Volver a medir las latencias del fine-tune con la primera semana del estudio, y ajustar los cortes de `llmWait.ts` si la muestra lo pide. Guion listo: `backend/scripts/medir_latencias_del_estudio.py --desde 2026-10-08 --hasta 2026-10-15` (solo lectura). Mide el turno entero, que acota la primera palabra, porque nada guarda la primera palabra. Base, del 21 al 27 de septiembre, con Mabel-Gemma4 activo y todavía con el razonamiento del servidor (23 respuestas): en caliente, mediana 1,2 s y p90 6,6 s (n = 16); 7 arranques en frío probables, con mediana de 67 s y máximo de 171 s. Del 20 conviene no usar las respuestas anteriores a las 07:39 UTC, porque las dio Gemini (T-1) | ⑤ 7.6 | orquestador | hacia el 2026-10-15 |
+| Sin historial y con check-in, el saludo sale una sola vez al volver a entrar | ⑥ 9.6 | PO | antes del estudio |
+| Confirmar con Bienestar la Línea 155 (ya rotulada «Mujeres víctimas de violencia») y los rótulos de la 106 y la 123 | ⑦ 3.1 | PO con Bienestar | antes del estudio |
+| El número de la línea de Bienestar UMB | ⑦ 4.1 | PO | antes del estudio |
+| Guardar las líneas desde Configuración (o con el bloque SQL con ensayo) y verificarlas con solo lectura | ⑦ 4.3 y 4.4 | PO; orquestador verifica | cuando llegue el número de Bienestar |
+| Aplicar el vocabulario aprobado (160 claves) y verificarlo clave por clave. El panel añade las claves de una en una: el orquestador prepara un bloque SQL con ensayo | ⑦ 5.7 | PO; orquestador prepara y verifica | antes del estudio |
+| Métricas → Bienestar se ve igual | ⑧ 8.5 | PO | antes del estudio |
+| Borrar `LLM_FLAVOR` de los `.env` locales, o el backend no arranca | ⑧ 2.5 | PO avisa al equipo | ya |
+| La asignación de grupo desde la ficha escribe `change_config` (`target_type=user_cohort`) y no `update_cohort`: el filtro «Asignar grupo» no la encuentra. Decidir si se cambia (las filas viejas seguirían como están) | revisión de ⑧ 7.5 | PO | después del estudio |
+| Los catálogos de acciones de `docs/ADMIN_PANEL.md` §10.2 y §12.2 están incompletos, y cuatro acciones que se escriben no están en el filtro ni tienen rótulo | revisión de ⑧ 7.5, con la tarea #46 | orquestador | después del estudio |
+| Otras versiones inventadas: «ADMIN · V1.0» en la barra del panel y «0.1.0» en `/api/v1/health`, que exige el spec `backend-scaffold` | revisión de ⑧ 7.5 | PO decide | después del estudio |
+| La e2e `anillo-de-foco.spec.ts:41` («Inicio») cae una de cada cinco veces, con o sin ⑧. El cuadro de mensaje lleva `outline: none` y marca el foco en la tarjeta; la prueba solo mira el elemento enfocado, y lo alcanza o no según lo que haya cargado la barra lateral | medido el 2026-09-27 | orquestador | después del estudio |
+
+**La prueba del PO del 2026-09-27.** El PO la dio por buena, pero en la base de producción no dejó rastro. La última conversación es de las 22:34 del 26 y el último mensaje, de las 23:34, antes de desplegar ⑦. A las 23:40 hubo dos inicios de sesión fallidos. Por eso las comprobaciones que dependen de mensajes reales (③ 7.6, ④ 8.4, ⑤ 7.5 y ⑥ 9.6) siguen abiertas aquí.
+

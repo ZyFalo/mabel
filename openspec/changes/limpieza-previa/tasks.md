@@ -195,14 +195,91 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 
 ## 7. Opcionales P2 (solo si caben en la ventana B)
 
-- [ ] 7.1 MUE2-03: retirar el modo compacto de `Composer`, `TrendIcon` y la prop `trend` de `MetricCard`, la variante `verification` de `ConfirmModal`, y `components/settings/primitives/Card.tsx` con su import en `Settings.tsx:23`; tsc, vitest y e2e en verde
-- [ ] 7.2 MUE2-05: retirar `update_system_config` de `AuditLogs.tsx` (`:27`, `:118`, `:181`, `:742`) y de `audit_service.py:34`, con la documentación (`BACKEND_SERVICES.md:68` y `:365`, `ADMIN_PANEL.md:761`, `:767` y `:1101`); vitest y e2e de la Bitácora
-- [ ] 7.3 MUE2-07:
+- [x] 7.1 MUE2-03: retirar el modo compacto de `Composer`, `TrendIcon` y la prop `trend` de `MetricCard`, la variante `verification` de `ConfirmModal`, y `components/settings/primitives/Card.tsx` con su import en `Settings.tsx:23`; tsc, vitest y e2e en verde. **Hecho el 2026-09-27**, sobre `c115b9a` (el árbol de `cfec8e7`):
+  - **Prueba de ausencia antes de tocar nada** (`git grep`):
+    - `Composer` tiene dos llamadores, `Home.tsx:480` y `Chat.tsx:1190`, y ninguno pasa `compact`;
+    - `MetricCard` tiene 17 usos, en `Dashboard`, `Metrics` y `Reports`, y ninguno pasa `trend`;
+    - los tres llamadores de `ConfirmModal` (`UserMenu`, `Chat` y `Voice`) no pasan `variant` ni `verificationText`, y su prueba no cubre la variante;
+    - `Card` solo aparecía en su import de `Settings.tsx:23`. ESLint no lo señalaba porque `varsIgnorePattern: '^[A-Z_]'` exime los nombres con mayúscula (MUE2-04).
+  - **Retirado**: 256 líneas quitadas y 6 añadidas en cinco archivos.
+    - `Composer.tsx`: la prop y la rama compacta entera (104 líneas).
+    - `MetricCard.tsx`: la prop `trend` y `TrendIcon` (52 líneas).
+    - `ConfirmModal.tsx`: la variante con su estado y su campo. El botón de confirmar ya no puede estar deshabilitado, y sus dos clics siguen sin pasar el evento a quien llama.
+    - `Card.tsx` entero.
+  - **Después**, la misma búsqueda no encuentra nada. En `HEAD` encuentra 4, 6, 7 y 1: el instrumento mide.
+  - tsc limpio. vitest: 538, las mismas. ESLint: 20 avisos, los mismos 20, comparados uno a uno. prettier bien en los cuatro archivos. Build bien: carga inicial de 573,7 KiB (168,8 con gzip).
+  - e2e: las 138 pasan (6,8 min), con el backend conectado al modelo falso.
+  - **Documentación**, en `FRONTEND_COMPONENTS.md`:
+    - `Composer`, `MetricCard`, `Card.tsx` y `ConfirmModal`;
+    - la frase de `MetricCard` decía además que con `onClick` la tarjeta era un `<button>`, y el botón es solo su título: se corrige en la misma frase;
+    - la fila de MUE2-03 del plan de mitigación.
+
+    `verify_docs.py`: 48, las mismas.
+  - Sin mutación: es código muerto. La evidencia es la búsqueda más las suites.
+- [x] 7.2 MUE2-05: retirar `update_system_config` de `AuditLogs.tsx` (`:27`, `:118`, `:181`, `:742`) y de `audit_service.py:34`, con la documentación (`BACKEND_SERVICES.md:68` y `:365`, `ADMIN_PANEL.md:761`, `:767` y `:1101`); vitest y e2e de la Bitácora. **Hecho el 2026-09-27**:
+  - **Dato de producción**, del orquestador con el usuario de solo lectura ese día: 0 filas de `audit_logs` con esa acción, como el 2026-09-24. Retirarla no deja filas sin rótulo.
+  - **Prueba primero**. `backend/tests/test_vocabulario_de_la_bitacora.py` lee el AST de `app/` y `scripts/`, y exige que cada acción de `ALLOWED_ACTIONS` llegue como `action=` a `audit_log_action`. Cuenta tres vías: una cadena, una rama de un `if` en línea, o un nombre asignado así. Si el valor es un parámetro, la función es un ayudante y cuentan sus llamadores (los consentimientos). Una lectura (`filter_by(action=…)`, `AuditLog.action == …`) no cuenta.
+    - Antes del arreglo caía con «que nada escribe: ['update_system_config']».
+    - Con el mismo detector, ninguna acción se escribe fuera del vocabulario.
+  - **La de vitest**, `pages/admin/__pruebas__/filtro-de-acciones-de-la-bitacora.test.tsx`: pinta la Bitácora y exige que cada opción del filtro «Acción» esté en `ALLOWED_ACTIONS`, leído de `audit_service.py` con `?raw` como `roles.test.ts`. No podía caer antes del arreglo, porque el filtro y el vocabulario coincidían y el defecto estaba en el vocabulario. Se valida por mutación. Juntas, las dos dicen que ninguna opción del filtro sale siempre vacía.
+  - **Arreglo**: fuera de `ALLOWED_ACTIONS`, y de `AuditLogs.tsx` en sus cuatro sitios (tipo, rótulo, color y opción). Después, `git grep` no la encuentra en `backend/` ni en `frontend/`.
+  - pytest: 2278 pasan y 3 se saltan, más 15 fallos esperados (2281 = 2280 + 1). vitest: 539 (538 + 1). ruff limpio y los dos `.py` con formato; tsc limpio; ESLint en los mismos 20 avisos; prettier bien; build bien.
+  - e2e: las 138 pasan, con el backend conectado al modelo falso. La Bitácora la recorren `panel-accesibilidad` y `panel-estados`.
+  - **Mutaciones** (`grupo-7/casos-7.2.json` y `salida-7.2.log`), las seis con su mensaje y el archivo restaurado idéntico:
+    - M-7.2a devuelve la acción al vocabulario;
+    - M-7.2b-lectura la devuelve junto con una lectura suya, `filter_by(action="update_system_config")`, que no la salva;
+    - M-7.2c-filtro la devuelve al filtro y cae la de vitest;
+    - DV1 a DV3 quitan al detector sus tres vías (el `if` en línea, el nombre asignado y el ayudante), y cae nombrando `login`, las dos del rol clínico y `consent_revoked`.
+  - **Documentación**:
+    - `BACKEND_SERVICES.md` §2.3: 30 acciones, no 29, con `profile_updated` y `study_import`, que faltaban en la lista. La nota que decía que el CHECK de Postgres valida la acción pasa a decir la verdad: el CHECK es sobre `actor_role`, y lo que vigila el vocabulario son las dos pruebas. También §3.1 y la cabecera.
+    - `ADMIN_PANEL.md` §10.2, §10.3 y §12.2, y la cabecera. §10.3 anota además un **defecto conocido** que midió el detector: `delete_user`, `password_changed`, `profile_updated` y `session_rated` se escriben, pero no están en el filtro ni en `ACTION_LABELS`.
+    - El plan de mitigación, y los recuentos de `CLAUDE.md` y `TESTING_STRATEGY.md` §4.5.
+
+    `verify_docs.py`: 48, las mismas.
+- [x] 7.3 MUE2-07:
   - retirar `@keyframes bar-pulse` (`index.css:698`), `ROJO_OSCURO` (`email_templates.py:30`), `public/vite.svg`, `src/assets/react.svg` y la regla PWA de `vite.config.js:80-88`;
   - retirar `formatReportReason`, `formatEventTypeCompact`, `formatRoleCompact` y `severityShort`, con sus menciones en `FRONTEND_COMPONENTS.md` y `ADMIN_PANEL.md`;
   - declarar `numpy` en `backend/requirements.txt`, compatible con la 2.4.2 instalada;
   - build, suites y e2e en verde
+  - **Hecho el 2026-09-27.** Lo empezó el implementador del grupo 7, que se atascó antes de las e2e. Lo cerró el orquestador sobre `release/testing`:
+    - **Ausencia**: `git grep` no encuentra `ROJO_OSCURO`, `bar-pulse`, `vite.svg`, `react.svg`, `formatReportReason`, `formatEventTypeCompact`, `formatRoleCompact` ni `severityShort` en `backend/app`, `backend/scripts`, `frontend/src`, `frontend/index.html`, `frontend/public` ni `frontend/e2e`.
+      - `EVENT_TYPE_LABEL_COMPACT` y `ROLE_LABEL_COMPACT` se quedan: los usan directamente `AdminHeader`, `AdminSidebar`, el Resumen y Métricas. Solo sobraban sus funciones envoltorio.
+      - La API no tiene ninguna ruta `/tts`, `/asr` ni `/voice`, así que la regla PWA de audio no protegía nada.
+    - **`numpy`**: `numpy>=2.0,<3` en `requirements.txt`, con su motivo (`metrics_service.py` lo importa directamente). En los dos bloqueos solo cambia la anotación de origen (`-r requirements.txt`); las versiones siguen siendo 2.4.6 para Python < 3.12 y 2.5.3 para ≥ 3.12. `test_dependencias_fijadas.py` pasa.
+    - **Suites**: pytest 2281 y 15 fallos esperados, con PostgreSQL; ruff limpio; vitest 539; tsc limpio; ESLint en 19 avisos (uno menos); build bien.
+      - `vite.config.js` y `email_templates.py` ya estaban sin formato antes del cambio (C-5), y el cambio solo borra líneas: no se formatean enteros.
+    - `verify_docs.py`: 48, las mismas. Sin mutación: es código muerto, y la evidencia es la búsqueda más las suites.
+    - e2e: las 138, con todo el grupo y la revisión (ver la 7.5).
 - [x] 7.4 **(PO)** Decidir si la fila «Versión de la app» (`Config.tsx:2239`, `VITE_APP_VERSION`) se retira o recibe un valor real. **Decidido el 2026-09-26**: recibe el hash corto del commit en el build
+  - **Implementado el 2026-09-27** por el orquestador (la decisión estaba marcada, pero nada la hacía: el panel enseñaba siempre «0.1.0»).
+    - `frontend/src/utils/versionDeLaApp.ts`: el hash corto (7 caracteres) si llega un SHA; «compilación local» si no llega nada (en español desde la 7.5); el valor tal cual en otro caso. Configuración lo usa en la fila de siempre, sin cambiar la interfaz.
+    - El `Dockerfile` declara `ARG RAILWAY_GIT_COMMIT_SHA` en la etapa del frontend y construye con `VITE_APP_VERSION` = sus 7 primeros caracteres. Railway solo pasa sus variables a un build con Dockerfile si la etapa las declara con `ARG` (docs.railway.com/guides/dockerfiles, consultado ese día).
+    - **Prueba primero**:
+      - `frontend/src/utils/__pruebas__/version-de-la-app.test.ts` (6 casos): caía porque el módulo no existía;
+      - `backend/tests/test_despliegue.py::test_el_build_del_frontend_recibe_el_hash_del_commit`: caía con «no declara ARG RAILWAY_GIT_COMMIT_SHA».
+    - **Comprobado a mano**: la línea del Dockerfile en `sh` da `d0beb8f` con el SHA y queda vacía sin él. Un build con `VITE_APP_VERSION=d0beb8f` lo mete en el trozo `panel-Config-*.js`, y ya no aparece «0.1.0».
+    - **Mutaciones** (`grupo-7/casos-7.4.json`), 4 de 4, que caen y quedan restauradas idénticas: vuelve «0.1.0» en el ayudante; Configuración sin el ayudante; sin `ARG`; y el build sin la versión.
+    - **Documentación**: `DEPLOY_RUNBOOK.md` §3.7 (el hash sirve para confirmar qué versión corre), `TECH_STACK.md` (etapa 1), `ADMIN_PANEL.md` (sección 05) y la fila MUE2-07 del plan.
+    - pytest 2282 y 15 fallos esperados; vitest 545 (con la 7.5, 2283 y 546).
+- [x] 7.5 Revisión del grupo 7 por un agente aparte, sin editar nada (2026-09-27)
+  - Sin gravedad alta: lo que se da por muerto está muerto, en los bloqueos solo cambian anotaciones, y la línea del Dockerfile es correcta en sh, dash y bash.
+  - **Aplicado en el mismo cambio**:
+    - la prueba del Dockerfile exige el `ARG` antes del build y la variable pegada a npm, sin `;` ni `&&` (hallazgo 3);
+    - Configuración se prueba pintándola con `vi.stubEnv` (`version-en-configuracion.test.tsx`), en vez de buscar texto en el código (hallazgo 4);
+    - la prueba inversa `test_nada_escribe_una_accion_fuera_del_vocabulario`, y el detector ya no entra en funciones anidadas (hallazgo 10);
+    - textos del panel en español: «compilación local» y «Hash del commit, puesto al compilar» (hallazgo 12);
+    - documentación: los grupos en la bitácora y la API (hallazgo 1), la frase de la 7.4 en `TESTING_STRATEGY.md` (2), el runbook sobre `RAILWAY_GIT_COMMIT_SHA` y el coste de fijar el hash en el build (5 y 6), qué valida de verdad la acción (8), lo retirado que seguía citado (9), y detalles: el Dockerfile tiene 84 líneas, la fila en §9 de `ADMIN_PANEL.md` y `versionDeLaApp.ts` en el catálogo;
+    - dos requisitos añadidos a los specs de este cambio: `bitacora-de-auditoria` y `despliegue`.
+  - **Mutaciones de la revisión**, que caen todas y quedan restauradas idénticas: R-3a a R-3c, en `test_despliegue`; R-4a y R-4b, en la prueba de render; y R-10, en la inversa.
+  - **Suites con todo el grupo y la revisión**:
+    - pytest 2283 y 15 fallos esperados, con PostgreSQL; ruff limpio; vitest 546; tsc limpio; ESLint en 19 avisos; prettier bien en lo tocado; build bien; `verify_docs.py`, 48.
+    - **e2e: 138 de 138** (6,9 min), con el backend conectado al modelo falso y sin ningún 5xx.
+    - En una corrida anterior había caído `anillo-de-foco.spec.ts:41` («Inicio»). Es inestable y ya existía: cayó 1 de 5 repeticiones con el grupo y 1 de 5 sin él, sobre `release/testing`.
+  - **Pasa a `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11**:
+    - la asignación de grupo desde la ficha escribe `change_config` y no `update_cohort` (hallazgo 1; cambiar el código es decisión del PO);
+    - los catálogos de acciones de `ADMIN_PANEL.md` §10.2 y §12.2, incompletos (hallazgo 7, con #46);
+    - otras versiones inventadas: «ADMIN · V1.0» en la barra del panel y «0.1.0» en `/api/v1/health` (hallazgo 13);
+    - la e2e inestable `anillo-de-foco.spec.ts:41`, «Inicio», que cae una de cada cinco veces también sin el grupo 7.
 
 ## 8. Cierre
 
@@ -218,7 +295,7 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
   - Los recuentos son los de esta rama sobre `796df15`. Al integrarla después de ⑦ hay que sumarle las pruebas de ⑦.
 - [x] 8.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos. **Hecho el 2026-09-26** por un equipo aparte (workflow `validar-cambio`, run `wf_bb8a8725-b0f`: corrección y alcance, pruebas y mutaciones, convenciones y OpenSpec, con un verificador escéptico por dimensión): 11 hallazgos confirmados, resueltos en `f5d07c5`-`da6c2d4` (la guarda de elegibilidad exige ahora el filtro sin condición y como término conjuntivo; el umbral de Shapiro, fijado; la documentación, corregida); 8 refutados
 - [x] 8.4 Un commit por grupo en `release/testing`, para que cada uno se pueda revertir solo, y push. **Hecho el 2026-09-26**: los 13 commits de la rama (uno por grupo y uno por corrección de grupo) entran con un merge sin aplanar, así que cada uno se puede revertir por separado
-- [ ] 8.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que Métricas → Bienestar se pinta igual
+- [ ] 8.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que Métricas → Bienestar se pinta igual. Desde el grupo 7, también que Configuración → Estado del sistema enseña en «Versión de la app» el hash corto del commit desplegado
   - El merge lo pidió el PO la noche del 2026-09-26: `c25ce57`, activo en Railway. La aplicación arrancó sin errores, sin ninguna queja de `llm_flavor`. `/api/v1/health` responde 200 y `www` sigue redirigiendo.
   - Falta que el PO mire Métricas → Bienestar con su cuenta de administrador.
 

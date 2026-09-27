@@ -578,7 +578,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Request body** (`SetCohortRequest`): `{"cohort": "string (≤64) | null"}` (null limpia el cohort).
 - **Response 200**: `{"id": "uuid", "cohort": "string | null"}`
 - **Errores**: 404.
-- **Audit log**: `action="update_cohort"`, `details={cohort_old, cohort_new}`.
+- **Audit log**: `action="change_config"`, `target_type="user_cohort"`, `details={old, new}`. Solo la asignación en bloque escribe `update_cohort` (`{old, new, bulk: true}`); es un defecto conocido, anotado en `docs/ADMIN_PANEL.md` §10.3.
 - **Implementación**: `backend/app/routers/admin/users_router.py:378`
 
 ---
@@ -940,7 +940,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | PATCH | /api/v1/admin/users/{id}/disable | admin | disable_user |
 | PATCH | /api/v1/admin/users/{id}/enable | admin | enable_user |
 | PATCH | /api/v1/admin/users/cohort/bulk | admin | update_cohort (bulk) |
-| PATCH | /api/v1/admin/users/{id}/cohort | admin | update_cohort |
+| PATCH | /api/v1/admin/users/{id}/cohort | admin | change_config (`target_type=user_cohort`) |
 | GET | /api/v1/admin/reports | admin | — |
 | GET | /api/v1/admin/reports/export.csv | admin | export_data |
 | PATCH | /api/v1/admin/reports/{id} | admin | review_report |

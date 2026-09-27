@@ -1,0 +1,152 @@
+## 1. Verificar los hallazgos contra el código actual
+
+- [ ] 1.1 Confirmar las rutas y líneas del diseño sobre el código del día, y anotar lo que haya cambiado desde el 2026-09-27:
+  - CI: `ci.yml:21-80`, `:39-41`, `:123-137` y `:136`;
+  - PostgreSQL: `tests/postgres/conftest.py:28-50` y `:60-62`;
+  - cron: `redact_old_message_ids.py:80-87` y `:115-117`, `guardrails_service.py:76` y `:148`, `railway.cron.toml:63`;
+  - registro: `schemas/auth.py:51-55` y `:93-102`;
+  - e2e: los 17 archivos con la cuenta vieja; `panel-estados.spec.ts:28-35`, `:150-174`, `:211`, `:225` y `:270`; `anillo-de-foco.spec.ts:50` y `:64`; `objetivos-tactiles.spec.ts:53-58`; `apoyo.ts:229-236`; las cinco reversiones de Q-6; `playwright.config.ts:21-22` y `:37-42`;
+  - verificador: `verify_docs.py:65`, `:143-160`, `:168-193` y `:350-354`;
+  - límites: `core/limites.py:164`.
+- [ ] 1.2 Comprobar que el grupo 7 de `limpieza-previa` está integrado; si no lo está, esperar. Después, volver a medir `python3 scripts/verify_docs.py` con PyYAML y en un entorno sin él, y reclasificar las violaciones por tipo. El 2026-09-27 salieron 50 y 65: 25 rutas relativas, 6 ids de Alembic, 7 citas deliberadas, 7 archivos planeados y 5 rutas muertas de verdad.
+- [ ] 1.3 Reproducir contra una base desechable local los pasos del futuro job `postgres` (`upgrade head`, `check`, `downgrade base`, `upgrade head`, `check`) y `pytest tests/postgres` con `PRUEBAS_POSTGRES_URL`, anotando versiones y tiempos. Se hizo al escribir el diseño, el 2026-09-27 (0,68 s, sin diferencias, 3 pasan); hay que repetirlo con el código del momento.
+- [ ] 1.4 Leer, solo leer, la cuenta local de las e2e: alcance del consentimiento, preferencias, onboarding y número de conversaciones. Leer también qué otras filas usan las pruebas del panel: cuentas de personal, eventos con estudiante, reportes, grupos y bitácora. De ahí sale la lista de datos mínimos de la siembra.
+- [ ] 1.5 Correr la suite e2e completa como hoy, contra la base local de desarrollo, para tener la línea base. Correrla después contra una base desechable migrada y sin sembrar, anotando qué falla y qué se salta. Identificar los «cuatro fallos por orden» de la auditoría.
+
+## 2. El verificador de documentación bloquea (adelantable a la ventana B)
+
+- [ ] 2.1 Escribir `backend/tests/test_verificador_de_documentacion.py`, con seis casos: ruta muerta, ruta relativa que existe, id de Alembic, cita declarada, excepción que ya no aplica y salida 2 sin PyYAML. Escribir también `backend/tests/test_integracion_continua.py::test_el_job_de_documentacion_bloquea`. Comprobar que hoy caen todas, salvo la de la ruta muerta, que es el control.
+- [ ] 2.2 Cambiar `scripts/verify_docs.py`:
+  - resolver las rutas por sufijo único sobre `git ls-files`;
+  - leer los ids de revisión de `backend/alembic/versions/`;
+  - leer el archivo `scripts/verify_docs_excepciones.txt` (documento, ruta y motivo), con la caducidad de cada entrada;
+  - salir con 2 cuando falte PyYAML.
+- [ ] 2.3 Declarar en el archivo de excepciones, cada una con su motivo, las citas deliberadas y los archivos planeados que queden tras la tarea 1.2. Corregir las rutas muertas de verdad:
+  - `CLAUDE.md:97` y `docs/BACKEND_SERVICES.md:649`, a su ruta en `openspec/changes/archive/`;
+  - `docs/API_REFERENCE.md:1118`, a `frontend/src/types/admin.ts`;
+  - `docs/INTERFACES_MVP.md:332-338`, marcada como retirada el 2026-09-13, igual que las demás entradas retiradas del catálogo.
+- [ ] 2.4 En `ci.yml`, el job `documentacion` instala `backend/requirements-dev.lock` con `--require-hashes` y deja de llevar `continue-on-error`. Ejecutar el verificador en local: 0 violaciones con PyYAML y salida 2 sin él. Suites completas en verde, incluida `test_dependencias_fijadas.py`, que exige instalar desde el bloqueo.
+- [ ] 2.5 Mutaciones MV1 a MV6; restaurar y comprobar con `cmp`.
+- [ ] 2.6 Documentación, en el mismo commit que el código:
+  - `docs/README.md`: el verificador bloquea en el CI, qué es el archivo de excepciones y cómo se declara una cita;
+  - `docs/TESTING_STRATEGY.md` §5: el job `documentacion`, y que archivar un cambio de OpenSpec obliga a corregir las citas a `openspec/changes/<cambio>/`;
+  - `README.md:28` y `docs/FASES_IMPLEMENTACION.md:269`.
+
+## 3. Las migraciones contra PostgreSQL en cada push (Q-3)
+
+- [ ] 3.1 Escribir tres pruebas y comprobar que hoy caen las de la variable obligatoria y las dos del job:
+  - `backend/tests/test_pruebas_postgres_obligatorias.py`, con dos casos: si son obligatorias y no hay base, la recolección falla; sin la variable, se saltan como hoy (este es el control);
+  - `test_integracion_continua.py::test_el_job_postgres_migra_revierte_y_compara`;
+  - `test_integracion_continua.py::test_el_job_postgres_exige_sus_pruebas`.
+- [ ] 3.2 Añadir `PRUEBAS_POSTGRES_OBLIGATORIAS` a `backend/tests/postgres/conftest.py` y el job `postgres` a `ci.yml`:
+  - servicio `postgres:18` con `pg_isready` y reintentos, y la base `mabel_ci_prueba`;
+  - variables ficticias a nivel de job y Python 3.11, instalado desde el bloqueo con hashes;
+  - los cinco pasos de migración y, después, `pytest tests/postgres`.
+- [ ] 3.3 Reproducir el job en local contra una base desechable, con las mismas órdenes y variables, y medir cuánto tarda cada paso. Suites completas en verde.
+- [ ] 3.4 Mutaciones MQ1 a MQ5; restaurar y comprobar con `cmp`. Las de base de datos se deshacen borrando la base y migrándola otra vez.
+- [ ] 3.5 Documentación, en el mismo commit que el código:
+  - `docs/TESTING_STRATEGY.md` §4.4 (la marca `postgres` ya corre en el CI y no se salta) y §5 (el job, y corregir «lo que no hace»);
+  - `docs/DB_SCHEMA.md` §7 y `docs/LOCAL_DEV_SETUP.md`: la receta local del job;
+  - `CLAUDE.md`, fila de la fase 10: las pruebas de PostgreSQL corren en el CI.
+
+## 4. El cron L2 contra PostgreSQL (Q-2)
+
+- [ ] 4.1 Escribir las pruebas del cron:
+  - `backend/tests/postgres/test_cron_l2_en_postgres.py`: qué redacta y qué no, con el límite de 30 días; la segunda pasada; y el evento de la detección real, buscando el id en todo el `payload`;
+  - `backend/tests/test_cron_l2.py`: con la base inalcanzable, sale con 1 y lo dice.
+
+  Hoy pasan, porque el cron funciona. Antes de seguir, comprobar que cada una cae con su mutación (MC1 a MC5); restaurar y comprobar con `cmp`.
+- [ ] 4.2 **(PO)** Si alguna prueba destapa un defecto del cron, parar. Arreglarlo cambia qué se conserva de los eventos de seguridad, y lo decide el PO.
+- [ ] 4.3 Documentación, en el mismo commit que el código, en `docs/DATA_RETENTION_POLICY.md` §10: las pruebas sustituyen al smoke test manual, que además usaba una base y un puerto que ya no son los de desarrollo; un fallo sale con 1 y Railway lo registra.
+
+## 5. Lo que los dobles emulan y `alembic check` no ve (Q-3)
+
+- [ ] 5.1 Escribir `backend/tests/postgres/test_restricciones_en_postgres.py`: borrar un estudiante, y los tres roles y ninguno más. Hoy pasan: comprobar que caen con MB1, MB2 y MB3 aplicadas en la base desechable, y después borrarla y volver a migrarla.
+- [ ] 5.2 Documentación, en el mismo commit que el código: el docstring de `backend/tests/support.py` apunta a la prueba que mantiene honesta su emulación del `ON DELETE SET NULL`, y `docs/TESTING_STRATEGY.md` §4.4 la cita.
+
+## 6. La retención de conexiones contra PostgreSQL (compromiso de `capacidad-bajo-carga`)
+
+- [ ] 6.1 Escribir `backend/tests/postgres/test_conexiones_en_postgres.py`, parametrizada con historial y sin él:
+  - la app real a nivel ASGI, con el motor real y `dispose()` al empezar y al terminar;
+  - cinco estudiantes y un proveedor que espera un evento;
+  - la consulta a `pg_stat_activity` cuando los cinco están generando.
+
+  Hoy pasa: comprobar que cae con MR1 en los dos casos y con MR2 solo sin historial; restaurar y comprobar con `cmp`.
+- [ ] 6.2 Documentación, en el mismo commit que el código:
+  - `docs/BACKEND_SERVICES.md` §7, en `database.py`: la retención se vigila en el CI, y la medición con volumen sigue siendo manual;
+  - `docs/TESTING_STRATEGY.md`: qué rol hace falta para ver el estado de las sesiones ajenas.
+
+## 7. La siembra de las e2e (CAL2-04)
+
+- [ ] 7.1 Escribir las pruebas de la siembra y comprobar que hoy caen, porque la siembra no existe:
+  - `backend/tests/test_sembrar_e2e.py`: las tres guardas de `main()`, y que la cuenta del JSON cumple la política vigente;
+  - `backend/tests/postgres/test_sembrar_e2e_en_postgres.py`: idempotencia, que borra lo que deja la suite, y que el personal no tiene contraseña conocida.
+- [ ] 7.2 Escribir `frontend/e2e/cuenta-de-pruebas.json` (dominio `academia.umb.edu.co` y una contraseña que cumple la política) y `backend/scripts/sembrar_e2e.py`:
+  - las tres guardas y la migración;
+  - recrear las cuentas y los datos mínimos de la tarea 1.4;
+  - borrar lo que deja la suite;
+  - la opción `--relleno N`.
+- [ ] 7.3 Suites completas en verde, incluida `test_despliegue.py`, que comprueba que la siembra queda fuera de la imagen. Mutaciones ME1 a ME4, ME6 y ME7; restaurar y comprobar con `cmp`.
+- [ ] 7.4 Documentación, en el mismo commit que el código:
+  - `docs/TESTING_STRATEGY.md` §4.4 y §4.5: la base de las e2e, la siembra, sus guardas y el relleno;
+  - `docs/LOCAL_DEV_SETUP.md`: crear una vez `mabel_e2e_prueba`;
+  - quitar de `scripts/verify_docs_excepciones.txt` la entrada de `sembrar_e2e.py`, que caduca al crear el archivo.
+
+## 8. Una sola cuenta y la base preparada antes de empezar (CAL2-04)
+
+- [ ] 8.1 Escribir `test_sembrar_e2e.py::test_ningun_e2e_declara_su_propia_cuenta` y comprobar que hoy cae, por los 17 archivos.
+- [ ] 8.2 Cambiar la cuenta y la configuración de Playwright:
+  - `frontend/e2e/apoyo.ts` lee la cuenta del JSON, con `E2E_EMAIL` y `E2E_PASSWORD` por encima, y los 17 archivos la importan;
+  - en `frontend/playwright.config.ts`, `webServer` levanta el modelo falso, el backend conectado a él y Vite, con `reuseExistingServer` salvo en el CI;
+  - el `globalSetup`, en `e2e/preparar-la-base.ts`, siembra con `E2E_PYTHON` y comprueba que el backend acepta la cuenta;
+  - `timezoneId: 'America/Bogota'`, `locale: 'es-CO'` y `retries: 0`; en el CI, `forbidOnly` e informe HTML.
+- [ ] 8.3 Correr la suite completa contra una base desechable recién creada. Lanzarla también con el backend de desarrollo levantado contra `mabel_ia`: tiene que detenerse antes de la primera prueba, con el mensaje. Anotar lo que falle, para el grupo 10.
+- [ ] 8.4 tsc, ESLint con techo, vitest y pytest en verde. Mutaciones ME4 y ME5; restaurar y comprobar con `cmp`.
+- [ ] 8.5 Documentación, en el mismo commit que el código: `docs/TESTING_STRATEGY.md` §4.4 (la cuenta, la base y la orden) y §7.1 (la cuenta de la lista de comprobación visual), y el comentario de `playwright.config.ts`.
+
+## 9. Las preferencias vuelven aunque la prueba falle (Q-6; adelantable a la ventana B)
+
+- [ ] 9.1 Añadir a `apoyo.ts` un ayudante que lee las preferencias por la API en `beforeEach` y las devuelve en `afterEach`. Lo usan `autoguardado.spec.ts`, `aviso-sobre-ajustes.spec.ts` y `objetivos-tactiles.spec.ts`, que pierden las cinco reversiones del final del cuerpo.
+- [ ] 9.2 Provocar un fallo justo después del cambio en cada uno de los cinco sitios. Comprobar que las preferencias, leídas por la API, son las de antes y que la prueba siguiente pasa. Repetirlo quitando el `afterEach` (MQ6) y ver que no vuelven; restaurar y comprobar con `cmp`.
+- [ ] 9.3 Documentación, en el mismo commit que el código, en `docs/TESTING_STRATEGY.md` §4.4: la suite va en serie porque varias pruebas cambian las preferencias de la misma cuenta, y ahora las devuelven en `afterEach`.
+
+## 10. Sin saltos, sin orden y sin volumen (CAL2-04)
+
+- [ ] 10.1 Escribir `test_sembrar_e2e.py::test_ningun_e2e_se_salta_por_falta_de_datos` y comprobar que hoy cae, por los tres `test.skip` de `panel-estados.spec.ts`.
+- [ ] 10.2 Cambiar las pruebas, incluido lo que anotó la tarea 8.3:
+  - en `panel-estados.spec.ts`, los saltos pasan a ser aserciones que dicen qué dato falta, y la ficha y el evento se eligen por lo que fija la siembra;
+  - en `anillo-de-foco.spec.ts`, tabular hasta el campo del mensaje con un tope, aceptar la marca del contenedor del campo y exigir haber llegado.
+- [ ] 10.3 Correr la suite completa tres veces: dos sobre la siembra y una sobre la siembra con relleno (`--relleno 40`). En las tres, todas en verde y ninguna saltada.
+- [ ] 10.4 Mutaciones ME8, ME9 y ME10, las dos últimas con relleno; restaurar y comprobar con `cmp`.
+- [ ] 10.5 Documentación, en el mismo commit que el código: `docs/TESTING_STRATEGY.md` §4.4 y §4.5 (ningún salto por datos, y el relleno como prueba de que el veredicto no depende del orden ni del volumen), y `docs/ADMIN_PANEL.md` §13 si cita los saltos de `panel-estados`.
+
+## 11. El job e2e a demanda (Q-4)
+
+- [ ] 11.1 Escribir en `test_integracion_continua.py` tres pruebas y comprobar que hoy caen: `test_el_job_e2e_solo_corre_a_demanda`, `test_un_push_no_cancela_una_corrida_manual` y `test_el_job_e2e_no_usa_secretos_ni_un_modelo_real`.
+- [ ] 11.2 Añadir el job `e2e` a `ci.yml`, y el evento al grupo de concurrencia:
+  - solo con `workflow_dispatch`;
+  - servicio `postgres:18` con `mabel_e2e_prueba`;
+  - Python 3.11 desde el bloqueo con hashes, Node 20, `npm ci` y `npx playwright install --with-deps chromium`;
+  - variables ficticias y las del modelo falso;
+  - si falla, el informe y las trazas como artefacto, durante 7 días.
+- [ ] 11.3 Suites completas en verde. Mutaciones MCI1 a MCI3; restaurar y comprobar con `cmp`.
+- [ ] 11.4 **(PO)** Tras el push a `release/testing`, lanzar a mano el workflow `CI` sobre esa rama y confirmar el job `e2e` en verde: cuántas pruebas pasan, que no se salta ninguna y cuánto tarda. Si aparece un 429 del límite de R-4, repartir cuentas en la siembra y repetir.
+- [ ] 11.5 Documentación, en el mismo commit que el código:
+  - `docs/TESTING_STRATEGY.md` §5: el job, cómo se lanza y qué sube si falla;
+  - `docs/DEPLOY_RUNBOOK.md`: el pendiente 9;
+  - `CLAUDE.md`, fila de la fase 10: las e2e corren en el CI a demanda;
+  - `README.md:28` y `docs/FASES_IMPLEMENTACION.md:269`.
+
+## 12. Cierre
+
+- [ ] 12.1 Suites completas:
+  - pytest sin `PRUEBAS_POSTGRES_URL`, con ella y con `PRUEBAS_POSTGRES_OBLIGATORIAS=1`, y ruff sobre `app tests scripts`;
+  - vitest, tsc, ESLint con techo y build;
+  - la suite e2e completa sobre la siembra;
+  - `verify_docs.py`, con 0 violaciones.
+- [ ] 12.2 Actualizar los recuentos en `docs/TESTING_STRATEGY.md` §4.5 y en `CLAUDE.md`, y la fila ⑫ de `docs/PLAN_DE_MITIGACION_2026-09-24.md` §10; en §11, lo que quede abierto.
+- [ ] 12.3 Revisión de código de alto esfuerzo sobre lo preparado, hecha por un equipo aparte. Cubre corrección y alcance, pruebas y mutaciones, y convenciones y OpenSpec, con un verificador escéptico por dimensión. Resolver sus hallazgos y repetir las suites afectadas.
+- [ ] 12.4 Commit en `release/testing` y push; los hace el orquestador.
+- [ ] 12.5 **(PO)** Confirmar en GitHub Actions, sobre `release/testing`, que están en verde `backend` (3.11 y 3.14), `frontend`, `documentacion` y `postgres`, y una corrida manual de `e2e`.
+- [ ] 12.6 **(PO)** Decidir si pasa a ser regla lanzar el job `e2e` antes de pedir cada merge que toque `frontend/` o `backend/app/`. Recomendación: sí.
+- [ ] 12.7 **(PO)** Pedir el merge a `master` cuando quiera. Tras el despliegue, comprobar que `/api/v1/health` responde 200, que los jobs están en verde en `master` y, al día siguiente, que el cron deja en Railway su línea de siempre.

@@ -1,7 +1,7 @@
 # admin-ui Specification
 
 ## Purpose
-TBD - created by archiving change admin-brand-skin. Update Purpose after archive.
+Cómo se ve y se comporta el panel de administración: el layout con su barra lateral y su cabecera, el Resumen, las tablas operativas, la ficha de usuario en panel lateral, Métricas, Configuración, la bitácora de solo lectura y los diálogos destructivos, con la piel de la marca. Nació en el cambio `admin-brand-skin` (2026-05-22) y se amplió con la reforma del panel de septiembre.
 ## Requirements
 ### Requirement: Admin layout con sidebar brand y header limpio
 

@@ -27,7 +27,6 @@ from __future__ import annotations
 
 # Sistema de diseño, en literal (ver docstring).
 ROJO = "#a51916"
-ROJO_OSCURO = "#8a1413"
 PAPEL = "#faf8f7"
 TINTA_900 = "#1a1110"
 TINTA_600 = "#574c48"

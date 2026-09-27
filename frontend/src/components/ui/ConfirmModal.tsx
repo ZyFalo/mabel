@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from './Scrollable'
@@ -8,8 +8,6 @@ interface ConfirmModalProps {
   title: string
   message: string
   confirmLabel?: string
-  variant?: 'simple' | 'verification'
-  verificationText?: string
   onConfirm: () => void
   onCancel: () => void
 }
@@ -19,12 +17,9 @@ export default function ConfirmModal({
   title,
   message,
   confirmLabel = 'Confirmar',
-  variant = 'simple',
-  verificationText = 'ELIMINAR',
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
-  const [input, setInput] = useState('')
   const panelRef = useRef<HTMLDivElement | null>(null)
   const tituloId = useId()
 
@@ -37,19 +32,6 @@ export default function ConfirmModal({
   useDialogoModal(open, panelRef, onCancel)
 
   if (!open) return null
-
-  const canConfirm = variant === 'simple' || input === verificationText
-
-  function handleConfirm() {
-    if (!canConfirm) return
-    setInput('')
-    onConfirm()
-  }
-
-  function handleCancel() {
-    setInput('')
-    onCancel()
-  }
 
   // Se pinta colgando de `document.body`, no de donde se use.
   //
@@ -83,7 +65,7 @@ export default function ConfirmModal({
         padding: 24,
       }}
     >
-      <div style={{ position: 'absolute', inset: 0 }} onClick={handleCancel} aria-hidden />
+      <div style={{ position: 'absolute', inset: 0 }} onClick={() => onCancel()} aria-hidden />
       <div
         ref={panelRef}
         className="scale-in"
@@ -128,54 +110,9 @@ export default function ConfirmModal({
             {message}
           </p>
 
-          {variant === 'verification' && (
-            <div style={{ marginBottom: 18 }}>
-              <label
-                style={{
-                  fontSize: 13,
-                  color: 'var(--ink-600)',
-                  display: 'block',
-                  marginBottom: 6,
-                }}
-              >
-                Escribe <strong style={{ color: 'var(--ink-900)' }}>{verificationText}</strong> para
-                confirmar
-              </label>
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder={verificationText}
-                style={{
-                  width: '100%',
-                  padding: '11px 14px',
-                  background: '#fff',
-                  border: '1px solid var(--ink-200)',
-                  borderRadius: 10,
-                  fontSize: 14,
-                  color: 'var(--ink-900)',
-                  outline: 'none',
-                  fontFamily: 'var(--font-sans)',
-                  boxSizing: 'border-box',
-                }}
-                // El contorno del navegador está apagado arriba, y un borde
-                // que cambia de color no es indicador de foco suficiente: el
-                // anillo lo pone aquí, que es donde ya vive el estado.
-                onFocus={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--mabel-600)'
-                  e.currentTarget.style.boxShadow = 'var(--ring-mabel)'
-                }}
-                onBlur={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--ink-200)'
-                  e.currentTarget.style.boxShadow = 'none'
-                }}
-              />
-            </div>
-          )}
-
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
             <button
-              onClick={handleCancel}
+              onClick={() => onCancel()}
               style={{
                 padding: '11px 18px',
                 background: 'transparent',
@@ -193,8 +130,7 @@ export default function ConfirmModal({
               Cancelar
             </button>
             <button
-              onClick={handleConfirm}
-              disabled={!canConfirm}
+              onClick={() => onConfirm()}
               style={{
                 padding: '11px 18px',
                 background: 'var(--danger-600)',
@@ -203,10 +139,9 @@ export default function ConfirmModal({
                 borderRadius: 10,
                 fontSize: 13.5,
                 fontWeight: 600,
-                cursor: !canConfirm ? 'not-allowed' : 'pointer',
-                opacity: !canConfirm ? 0.5 : 1,
+                cursor: 'pointer',
                 fontFamily: 'var(--font-sans)',
-                boxShadow: !canConfirm ? 'none' : '0 4px 12px -3px rgba(220,38,38,0.35)',
+                boxShadow: '0 4px 12px -3px rgba(220,38,38,0.35)',
               }}
             >
               {confirmLabel}

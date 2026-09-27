@@ -31,7 +31,6 @@ ALLOWED_ACTIONS = frozenset(
         "review_report",
         "review_safety_event",
         "export_data",
-        "update_system_config",
         # --- student ---
         "user_register",
         "user_login",

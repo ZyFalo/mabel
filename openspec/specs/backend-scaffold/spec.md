@@ -2,9 +2,7 @@
 
 ## Purpose
 Creada al archivar fase-1-infraestructura-bd, ampliada por las fases 2 a 5, 7 y 8 (marzo-mayo de 2026). El 2026-09-26 se le dio el formato de especificación (seguía escrita como delta y OpenSpec no podía fusionar en ella los cambios que la amplían), sin revisar sus requisitos: lo viejo no se reconstruye (decisión del PO del 2026-09-25).
-
 ## Requirements
-
 ### Requirement: FastAPI application entry point
 The backend SHALL have a FastAPI application at `backend/app/main.py` that can be started with Uvicorn. The application SHALL include CORS middleware configured from `CORS_ORIGINS` environment variable. The application SHALL register the following routers with prefix `/api/v1`:
 - `auth_router` from `app.routers.auth_router` (prefix: `/auth`, tags: `["auth"]`)
@@ -59,11 +57,12 @@ The backend SHALL configure an async SQLAlchemy engine and session factory.
 - **THEN** a `get_db` dependency SHALL provide async sessions to endpoints
 
 ### Requirement: Python dependencies
-The backend SHALL use a `requirements.txt` with pinned major versions.
+El backend SHALL declarar lo que pide en `requirements.txt` (producción) y `requirements-dev.txt` (desarrollo), con rangos que topan la versión mayor, y SHALL instalarse desde los bloqueos que se generan a partir de ellos, `requirements.lock` y `requirements-dev.lock`, con versiones exactas y hashes. Instalar desde los rangos no es el flujo de desarrollo: daría lo último publicado ese día, no lo que prueban el CI y la imagen.
 
 #### Scenario: Dependencies installable
-- **WHEN** a developer runs `pip install -r requirements.txt` in `backend/`
-- **THEN** all required packages SHALL install: fastapi, uvicorn[standard], sqlalchemy[asyncio], asyncpg, alembic, pydantic-settings, pyjwt, bcrypt, python-dotenv
+- **WHEN** un desarrollador ejecuta `pip install --require-hashes -r requirements-dev.lock` en `backend/`
+- **THEN** se instalan todos los paquetes necesarios, en las mismas versiones que instalan el CI y la imagen: fastapi, uvicorn[standard], sqlalchemy[asyncio], asyncpg, alembic, pydantic-settings, pyjwt, bcrypt y python-dotenv, entre otros, además de pytest
+- **Verificado por**: el paso «Instalar dependencias» del job `backend` del CI y `backend/tests/test_dependencias_fijadas.py`
 
 ### Requirement: Ruff configuration
 Ruff SHALL be configured in `backend/pyproject.toml` with project-specific rules.
@@ -71,3 +70,4 @@ Ruff SHALL be configured in `backend/pyproject.toml` with project-specific rules
 #### Scenario: Ruff config
 - **WHEN** `ruff check` runs
 - **THEN** it SHALL enforce line-length 120, target Python 3.11, and selected rule sets (E, F, I, UP)
+

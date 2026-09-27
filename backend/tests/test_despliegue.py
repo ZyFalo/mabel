@@ -143,3 +143,39 @@ def test_lo_que_copia_el_dockerfile_viaja():
         assert not _excluido(origen), (
             f"el Dockerfile copia {origen} y el .dockerignore lo deja fuera: la imagen no se construiría"
         )
+
+
+def _etapa_del_frontend() -> str:
+    """El texto de la etapa `frontend-build` del Dockerfile, hasta la siguiente."""
+    dockerfile = (RAIZ / "Dockerfile").read_text(encoding="utf-8")
+    inicio = dockerfile.index("AS frontend-build")
+    fin = dockerfile.index("\nFROM ", inicio)
+    return dockerfile[inicio:fin]
+
+
+def test_el_build_del_frontend_recibe_el_hash_del_commit():
+    """Configuración enseña con qué commit se construyó la app (tarea 7.4 de `limpieza-previa`).
+
+    Railway solo pasa sus variables a un build con Dockerfile si la etapa las
+    declara con `ARG` (docs.railway.com/guides/dockerfiles). Sin eso,
+    `VITE_APP_VERSION` llega vacía y la fila «Versión de la app» diría «build
+    local» en producción. Hasta el 2026-09-27 no se definía en ningún sitio y
+    el panel enseñaba siempre «0.1.0», que no era ninguna versión.
+    """
+    lineas = [linea.strip() for linea in _etapa_del_frontend().splitlines()]
+    declaracion = [i for i, linea in enumerate(lineas) if re.match(r"ARG RAILWAY_GIT_COMMIT_SHA\b", linea)]
+    assert declaracion, "la etapa del frontend no declara ARG RAILWAY_GIT_COMMIT_SHA: Railway no le pasa el SHA"
+    build = [i for i, linea in enumerate(lineas) if "npm run build" in linea]
+    assert build, "la etapa del frontend ya no ejecuta npm run build: revisa esta prueba"
+    assert declaracion[0] < build[0], "el ARG va después del build: el build no lo ve"
+    orden = lineas[build[0]]
+    # La variable va en la misma orden que el build, como prefijo: con `;` o
+    # `&&` en medio se asigna en el shell y npm no la recibe (revisión del
+    # grupo 7, hallazgo 3).
+    assert (
+        orden.startswith('RUN VITE_APP_VERSION="')
+        and orden.endswith('" npm run build')
+        and "RAILWAY_GIT_COMMIT_SHA" in orden
+        and ";" not in orden
+        and "&&" not in orden
+    ), f"el build no recibe el hash del commit como VITE_APP_VERSION: {orden!r}"

@@ -20,7 +20,6 @@ import { useChatStore } from '../stores/chatStore'
 // Settings overlay primitives (Cap 6.4)
 import SettingsField from '../components/settings/primitives/SettingsField'
 import Toggle from '../components/settings/primitives/Toggle'
-import Card from '../components/settings/primitives/Card'
 import PrimaryButton from '../components/settings/primitives/PrimaryButton'
 import SaveBar from '../components/settings/primitives/SaveBar'
 import SettingsNavItem from '../components/settings/primitives/SettingsNavItem'

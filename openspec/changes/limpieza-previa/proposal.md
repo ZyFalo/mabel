@@ -22,7 +22,8 @@ Hallazgos: Muerto-1 (`LLM_FLAVOR` e `is_mabel_gemma4()`), Muerto-2 (`SurveyRespo
 - `datos-de-investigacion`: cómo se leen los datos de los instrumentos del estudio.
 
 ### Modified Capabilities
-<!-- Ninguna: no cambia ningún requisito de los specs existentes. -->
+- `bitacora-de-auditoria`: se AÑADE un requisito, sin cambiar los existentes: el vocabulario de acciones es exactamente lo que se escribe (grupo 7, MUE2-05).
+- `despliegue`: se AÑADE un requisito, sin cambiar los existentes: el panel dice con qué commit se construyó la app (decisión 7.4, implementada el 2026-09-27).
 
 ## Impact
 
@@ -31,7 +32,7 @@ Hallazgos: Muerto-1 (`LLM_FLAVOR` e `is_mabel_gemma4()`), Muerto-2 (`SurveyRespo
 - **Configuración**: `.env.example`.
 - **Pruebas nuevas**: `test_configuracion.py`, `test_datos_de_investigacion.py`, `test_estadistica_de_la_tesis.py` y un caso de `isStaffRole`.
 - **Documentación**: la lista completa está en el diseño.
-- **Opcionales**: `MetricCard.tsx`, `Composer.tsx`, `ConfirmModal.tsx`, `Settings.tsx`, `components/settings/primitives/Card.tsx`, `AuditLogs.tsx`, `audit_service.py`, `vite.config.js`, `index.css`, `email_templates.py`, `public/vite.svg`, `src/assets/react.svg`, cuatro funciones de `constants/` y `utils/`, y `requirements.txt` (declarar `numpy`).
+- **Opcionales**: `MetricCard.tsx`, `Composer.tsx`, `ConfirmModal.tsx`, `Settings.tsx`, `components/settings/primitives/Card.tsx`, `AuditLogs.tsx`, `audit_service.py`, `vite.config.js`, `index.css`, `email_templates.py`, `public/vite.svg`, `src/assets/react.svg`, cuatro funciones de `constants/` y `utils/`, y `requirements.txt` (declarar `numpy`). Para la 7.4: `Dockerfile`, `pages/admin/Config.tsx` y `utils/versionDeLaApp.ts`, con sus pruebas (`test_despliegue.py`, `version-de-la-app.test.ts` y `version-en-configuracion.test.tsx`).
 
 ## Ventana y orden
 

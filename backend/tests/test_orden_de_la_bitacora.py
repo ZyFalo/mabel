@@ -11,7 +11,7 @@ sin filtro, dieron 134 distintas, 116 repetidas y 116 ausentes.
 Los dobles de sesión no ejecutan ORDER BY ni OFFSET, así que aquí no se
 puede reproducir el defecto: se comprueba la sentencia, compilada con el
 dialecto de PostgreSQL, con cada filtro del panel. La reproducción contra la
-base local está anotada en `openspec/changes/privacidad-y-auditoria/tasks.md`.
+base local está anotada en `openspec/changes/archive/2026-09-27-privacidad-y-auditoria/tasks.md`.
 
 La segunda causa del mismo síntoma, tras la revisión del 2026-09-26: las filas
 que se escriben MIENTRAS se exporta. La exportación fija un corte al empezar

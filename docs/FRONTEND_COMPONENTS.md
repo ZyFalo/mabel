@@ -1,6 +1,6 @@
 # Catálogo de Componentes Frontend — Mabel IA
 
-> **Estado**: la última revisión de conjunto es del 2026-05-24 (commit `899bd44`). Desde entonces cada cambio ha actualizado sus secciones, la última el 2026-09-26 (`flujo-del-estudiante`, y `limpieza-previa` en las convenciones y el cliente API). Si una sección no dice su fecha, contrástala con el código.
+> **Estado**: la última revisión de conjunto es del 2026-05-24 (commit `899bd44`). Desde entonces cada cambio ha actualizado sus secciones, la última el 2026-09-27 (`limpieza-previa`, grupo 7: código muerto retirado). Si una sección no dice su fecha, contrástala con el código.
 > **Fuente de verdad**: este archivo + `frontend/src/components/*` + `frontend/src/hooks/*`
 > **Para qué interfaz usa qué componente**: ver `docs/INTERFACES_MVP.md`.
 
@@ -100,7 +100,6 @@ interface ComposerProps {
   maxLength?: number      // default 2000
   showHint?: boolean
   autoFocus?: boolean
-  compact?: boolean       // single-row layout para landing/Home
 }
 ```
 
@@ -110,7 +109,7 @@ Detalles preservados verbatim:
 - **Enter envía, Shift+Enter nueva línea**.
 - Auto-grow del textarea hasta `MAX_TEXTAREA_HEIGHT = 200`.
 - Char-counter inline solo cuando `value.length > maxLength - 100`.
-- Variant `compact`: single-row con textarea + send circular pegado al borde derecho — el card crece vertical si el textarea wrappa.
+- El modo compacto (`compact`: una sola fila con el textarea y el botón de enviar) **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-03): ningún llamador lo pasaba, ni el chat ni el inicio.
 
 #### `AvisoSinHistorial.tsx` (2026-09-26)
 
@@ -408,6 +407,9 @@ El hueco donde iría una gráfica sin datos. Diez usos en Métricas. `altura` no
 ##### `utils/formatoDeFechas.ts` · `utils/plural.ts` · `types/admin.ts`
 Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFecha` y, desde el 2026-09-26, `fechaDelEstudiante`), concordancia de número, y los tipos compartidos. Los tres declaran en su cabecera qué copias siguen vivas. `fechaDelEstudiante` es la única que usa el lado del estudiante: día, mes abreviado, año y hora, el formato de siempre de la ficha de una conversación terminada (`SessionDetail`), que tenía su propia copia sin guarda y pintaba «Sesión del Invalid Date» ante una fecha que no se pudiera interpretar (C-3a). Ahora pinta «—», y la duración también, en vez de «NaN h NaN min». Test: `src/pages/__pruebas__/vistas-de-sesion.test.tsx`.
 
+##### `utils/versionDeLaApp.ts`
+Qué enseña la fila «Versión de la app» de Configuración: el hash corto del commit que el `Dockerfile` pasa al build como `VITE_APP_VERSION`, o «compilación local» sin hash (tarea 7.4 de `limpieza-previa`, 2026-09-27; antes, siempre «0.1.0»). Pruebas: `utils/__pruebas__/version-de-la-app.test.ts` y `pages/admin/__pruebas__/version-en-configuracion.test.tsx`.
+
 #### Accesibilidad del panel (fase 5, 2026-09-22)
 
 Lo que la fase 5 cambió en las piezas de arriba y en el marco del panel. El porqué completo, con las cifras de axe, está en `docs/ADMIN_PANEL.md` §13.
@@ -483,14 +485,13 @@ interface PaginationProps {
 ```
 
 ##### `MetricCard.tsx`
-KPI card 16 px padding, label uppercase 10 px + value grande. Soporta `threshold` (green/yellow/red, dot + value color), `trend` (up/down/neutral con SVG inline), `badge` y `hint`. `info` renderiza un `InfoHint` next to the label. Cuando `onClick` se pasa, el container es `<button>` con hover border `mabel-300` + shadow brand.
+KPI card 16 px padding, label uppercase 10 px + value grande. Soporta `threshold` (green/yellow/red, dot + value color), `badge` y `hint`. `info` renderiza un `InfoHint` next to the label. Con `onClick`, el botón es el título y no la tarjeta: su capa `::after` la cubre entera, con hover border `mabel-300` + shadow brand, y así el `InfoHint` no queda dentro de otro control. La flecha de tendencia (`trend` y `TrendIcon`) **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-03): ningún llamador la pasaba.
 
 ```ts
 interface MetricCardProps {
   label: string
   value: string | number
   threshold?: 'green' | 'yellow' | 'red'
-  trend?: 'up' | 'down' | 'neutral'
   badge?: string
   hint?: string
   info?: string
@@ -737,7 +738,7 @@ Modal de exportación ARCO (Ley 1581). `GET /users/me/export` formato JSON inlin
 
 #### Primitivos `primitives/`
 
-- **`Card.tsx`** — contenedor 18 px padding, border `ink-200`, radius 14, bg blanco. Acepta `style` override (e.g. callout warn-50).
+- ~~**`Card.tsx`**~~ — **retirado el 2026-09-27** (`limpieza-previa`, MUE2-03): `Settings.tsx` lo importaba y no lo pintaba en ningún sitio. Los grupos de los paneles son `SettingsGroup`.
 - **`Input.tsx`** — input para overlay Settings (lo usan también Login, Register, ResetPassword y ForgotPassword). Border focused `mabel-500` + ring glow. Slots `prefix`/`suffix`. Toggle ojo en type `password`. Error message `danger-600` debajo. Desde el 2026-09-14 **acepta `autoComplete?: string`** y lo reenvía al `<input>` nativo, para poder decirle al gestor de contraseñas del navegador cuál es el campo de usuario y cuál el de contraseña. ⚠️ **Ningún llamador la pasa todavía**: la prop existe y funciona, pero el prefill cruzado del login que motivó el cambio sigue sin corregirse hasta que Login/Register/ResetPassword la usen.
 - **`PrimaryButton.tsx`** — CTA mabel-600 → mabel-700 hover. Icon slot left. 10×18 padding, radius 10, 13.5 px / 600.
 - **`SecondaryButton.tsx`** — outline `info-600`, blanco bg.
@@ -782,15 +783,13 @@ Detalles: la barra de fuerza tiene **un segmento por regla** (no un porcentaje a
 
 - **`Toast.tsx`** — los avisos. Desde el 2026-09-17 es una región viva (`role="status"`, `aria-live="polite"`) y **el contenedor se pinta siempre, también vacío**: una región que nace junto a su contenido no anuncia el primer mensaje, y todo el modelo de «los cambios se guardan solos» de Ajustes se comunica por aquí. Además `pointer-events: none` en el contenedor y `auto` en cada tarjeta —antes la caja entera se comía los toques aunque no tapara nada—, la × con nombre accesible y 24 px de zona pulsable, y un `--desplazamiento-aviso` que Ajustes publica mientras está abierto para no taparle las pestañas en móvil.
 - **`Scrollable.tsx`** — cuando recibe `ariaLabel` y no le pasan `role`, declara `role="region"`: un `div` a secas no admite nombre accesible, y axe lo marcaba como atributo prohibido en el consentimiento. Quien ya pasa su propio rol (el buscador con `listbox`, la navegación admin) manda.
-- **`ConfirmModal.tsx`** — modal genérico con variant `simple` o `verification` (requiere tipear `verificationText`, default `ELIMINAR`). **Es un diálogo de verdad desde el 2026-09-17**: `role="dialog"` + `aria-modal` + `aria-labelledby` al título, el foco entra al abrirse y vuelve a su origen al cerrarse, Escape cancela y el tabulador circula dentro. Se pinta con `createPortal` colgando de `document.body`, y esa es la parte que de verdad importa: el chat y el modo voz envuelven su contenido en `.mode-enter`, cuya animación deja aplicado un `transform`, y un ancestro con `transform` se convierte en el marco de referencia de los `position: fixed` que cuelgan de él. Medido en producción el 2026-09-17: la capa empezaba en x=268 —justo después de la barra lateral— en vez de cubrir la pantalla, así que la lateral quedaba pulsable con el modal abierto y en móvil el cajón se abría encima. Subir el `z-index` (60) no arreglaba nada de eso. El foco vuelve al botón «Más opciones», que `SessionHeader` enfoca antes de abrir la confirmación porque el ítem del menú que la dispara se desmonta con él. Antes no tenía nada de esto y con el teclado se recorría la página de detrás.
+- **`ConfirmModal.tsx`** — modal genérico de confirmación: título, mensaje, «Cancelar» y el botón de confirmar en rojo. La variante `verification`, que pedía teclear `ELIMINAR` antes de confirmar, **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-03): ningún llamador la usaba. **Es un diálogo de verdad desde el 2026-09-17**: `role="dialog"` + `aria-modal` + `aria-labelledby` al título, el foco entra al abrirse y vuelve a su origen al cerrarse, Escape cancela y el tabulador circula dentro. Se pinta con `createPortal` colgando de `document.body`, y esa es la parte que de verdad importa: el chat y el modo voz envuelven su contenido en `.mode-enter`, cuya animación deja aplicado un `transform`, y un ancestro con `transform` se convierte en el marco de referencia de los `position: fixed` que cuelgan de él. Medido en producción el 2026-09-17: la capa empezaba en x=268 —justo después de la barra lateral— en vez de cubrir la pantalla, así que la lateral quedaba pulsable con el modal abierto y en móvil el cajón se abría encima. Subir el `z-index` (60) no arreglaba nada de eso. El foco vuelve al botón «Más opciones», que `SessionHeader` enfoca antes de abrir la confirmación porque el ítem del menú que la dispara se desmonta con él. Antes no tenía nada de esto y con el teclado se recorría la página de detrás.
   ```ts
   interface ConfirmModalProps {
     open: boolean
     title: string
     message: string
     confirmLabel?: string
-    variant?: 'simple' | 'verification'
-    verificationText?: string
     onConfirm: () => void
     onCancel: () => void
   }
@@ -1266,10 +1265,9 @@ function getTimedGreeting(name: string, date?: Date): string
 type SeverityLevel = 1 | 2 | 3 | 4 | 5
 const SEVERITY_LABELS: { 1:'Leve', 2:'Baja', 3:'Media', 4:'Alta', 5:'Crítica' }
 const SEVERITY_DESCRIPTIONS: Record<SeverityLevel, string>
-function severityShort(n): string   // "3 — media"
 function severityLong(n): string    // "3 — Media. Atención requerida. ..."
 ```
-Single source of truth para el rubric 1–5 compartido por `safety_events.severity` (auto-calculado por guardrails) y `message_reports.severity` (estudiante).
+Single source of truth para el rubric 1–5 compartido por `safety_events.severity` (auto-calculado por guardrails) y `message_reports.severity` (estudiante). `severityShort` («3 — media») **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-07): nada la llamaba. Los filtros de Reportes y de la cola de crisis y la escala del umbral en Configuración escriben ese mismo texto a mano con `SEVERITY_LABELS`.
 
 ### `apiError.ts`
 ```ts
@@ -1283,21 +1281,21 @@ Coerciona Axios errors a string. Maneja FastAPI 422 `detail: Array<{type,loc,msg
 Catálogos compartidos del check-in (no es en `utils/`, ver path real). Exporta `FOCUS_OPTIONS`, `FOCUS_LABEL_MAP`, `FOCUS_COLOR_MAP`, `MOOD_LEVELS` (5 niveles caritas → escala 0-10), `SLEEP_QUALITY_LEVELS` (4 niveles categóricos), `STRESS_LEVELS`, `LONELINESS_LEVELS`, `ENERGY_LEVELS` (3 escalas 1–4). Helpers: `moodLevelFromValue(v)` (mapea 0-10 al MoodLevel más cercano), `normalizeFocus(raw)` (string legacy o array → string[]).
 
 ### `constants/roles.ts`
-Vocabulario de roles del panel — **una sola fuente** (nuevo el 2026-09-14, D-29). Exporta `ROLE_LABEL` (etiqueta completa: `Estudiante` · `Administración` · `Revisión clínica` · `Sistema`), `ROLE_LABEL_COMPACT` (variante corta para el pie del menú lateral y las píldoras de tabla densa, donde «ADMINISTRACIÓN · V1.0 MVP» no cabe en una línea), `STAFF_ROLES` / `isStaffRole(role)`, y los helpers `formatRole` / `formatRoleCompact`.
+Vocabulario de roles del panel — **una sola fuente** (nuevo el 2026-09-14, D-29). Exporta `ROLE_LABEL` (etiqueta completa: `Estudiante` · `Administración` · `Revisión clínica` · `Sistema`), `ROLE_LABEL_COMPACT` (variante corta para el pie del menú lateral y las píldoras de tabla densa, donde «ADMINISTRACIÓN · V1.0 MVP» no cabe en una línea), `STAFF_ROLES` / `isStaffRole(role)`, y el helper `formatRole`. `formatRoleCompact` **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-07): nada la llamaba, y el menú lateral y la cabecera leen `ROLE_LABEL_COMPACT` directamente.
 
 Por qué existe: al nacer `clinical_reviewer` aparecieron cuatro mapas de etiquetas casi iguales en cuatro archivos, y ya diferían entre sí — «Admin» en el menú lateral y en la bitácora, «Administración» en la ficha de usuario. La misma cuenta se llamaba de dos formas en dos pantallas contiguas. Vive en `constants/` y no en `components/admin/` porque `guards/` también necesita saber qué es una cuenta de personal, y un guardia de rutas no debe importar de un modal.
 
 Dos criterios heredados de `consentLabels.ts`: un rol **desconocido** se muestra en crudo en lugar de disfrazarse de «Estudiante» (mejor un identificador raro en pantalla que una etiqueta bonita que miente sobre el privilegio de una cuenta), e `ROLE_LABEL` incluye `system`, que **no** es un valor de `users.role` sino de `audit_logs.actor_role`, para que la bitácora no necesite su propio mapa. `STAFF_ROLES` debe coincidir con `_STAFF_ROLES` en `backend/app/services/admin/users_service.py`: son el mismo contrato escrito dos veces y, si divergen, el panel ofrece un botón que el servidor rechaza. `src/constants/__pruebas__/roles.test.ts` lee ese archivo y falla si divergen. Desde el 2026-09-26 `isStaffRole` sale de `STAFF_ROLES` (antes repetía el literal, y la lista no la importaba nadie): un rol de personal nuevo se añade en un solo sitio.
 
 ### `constants/eventTypes.ts`
-Vocabulario de los tipos de evento de seguridad — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `EVENT_TYPE_LABEL`, `EVENT_TYPE_LABEL_COMPACT` (para leyendas de gráficos y celdas estrechas, donde «Se mostraron líneas de ayuda» no cabe) y los helpers `formatEventType` / `formatEventTypeCompact`.
+Vocabulario de los tipos de evento de seguridad — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `EVENT_TYPE_LABEL`, `EVENT_TYPE_LABEL_COMPACT` (para leyendas de gráficos y celdas estrechas, donde «Se mostraron líneas de ayuda» no cabe) y el helper `formatEventType`. `formatEventTypeCompact` **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-07): nada la llamaba, y las leyendas del Resumen y de Métricas leen `EVENT_TYPE_LABEL_COMPACT` directamente.
 
 Por qué existe: había **tres** mapas con estas mismas claves —cola de crisis, resumen y métricas— y ya divergían entre sí. Peor: el del resumen listaba siete tipos que **el sistema no escribe nunca** (`crisis`, `suicide_risk`, `self_harm`, `violence`, `abuse`, `guardrail_violation`, `other`), así que la leyenda del donut no casaba ninguno y mostraba los identificadores en crudo.
 
 Los tres valores reales, con su único autor en el backend: `risk_detected` (`guardrails_service`), `redirect_shown` (el navegador al mostrarse el panel de ayuda) y `user_report` (`report_service`). Están restringidos por `Literal` en `backend/app/schemas/guardrails.py`. «Señal de riesgo» y no «Riesgo detectado» a propósito: saltaron unas palabras clave, el sistema no diagnosticó nada. Mismo criterio que `roles.ts` y `consentLabels.ts` — un tipo desconocido se muestra **en crudo** en vez de disfrazarse de otro.
 
 ### `constants/reportReasons.ts`
-Motivos por los que un estudiante reporta una respuesta de Mabel — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `REPORT_REASON_LABEL`, `REPORT_REASONS` (el orden en que se ofrecen) y `formatReportReason`. Lo consumen `chat/ReportModal` (donde el estudiante elige) y `admin/Reports` (donde bienestar lee).
+Motivos por los que un estudiante reporta una respuesta de Mabel — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `REPORT_REASON_LABEL` y `REPORT_REASONS` (el orden en que se ofrecen); `formatReportReason` **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-07) porque nada la llamaba. Lo consumen `chat/ReportModal` (donde el estudiante elige) y `admin/Reports` (donde bienestar lee).
 
 Las dos pantallas tenían su propia lista y habían divergido: el estudiante marcaba «Alucinación» y quien revisaba leía «Respuesta inventada». El cambio a «Respuesta inventada» en ambos lados no es cosmético — en un producto de salud mental «alucinación» significa otra cosa, e invita a entender que el **estudiante** tiene alucinaciones cuando lo que dice es que Mabel se inventó un dato. Los valores guardados (`hallucination`, `harmful`, `privacy`, `low_empathy`, `other`) **no** cambian: son el contrato con `message_reports.reason` y con los datos ya recogidos.
 

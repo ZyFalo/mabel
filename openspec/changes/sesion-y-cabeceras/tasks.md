@@ -1,0 +1,225 @@
+Protocolo de cada tarea de código, que no se repite en cada línea:
+1. La prueba se escribe primero, y se comprueba que hoy cae con el mensaje esperado.
+2. Después, el arreglo.
+3. Las suites completas: pytest y ruff, vitest, tsc, ESLint con techo y build, más las e2e si la tarea toca interfaz.
+4. La mutación del arreglo: revertirlo, ver caer la prueba nombrada, restaurarlo y comprobar con `cmp` que el archivo es idéntico.
+5. La documentación en el mismo commit que el código.
+
+Antes de escribir código de una biblioteca se consulta Context7, y la interfaz se hace con el skill `frontend-design` (`CLAUDE.md`). Los grupos 2 a 5 se pueden adelantar si el PO lo decide en 1.9.
+
+## 1. Verificar los hallazgos contra el código actual
+
+- [ ] 1.1 Comprobar SEG-07 contra el código del día, con ruta y línea:
+  - el token sin versión (`auth_service.py:82-94`) y el restablecimiento (`:248-269`, que solo gasta su enlace en `:267`);
+  - `middleware/auth.py:21-57`, `user_repository.py:35-44` y `password_reset_repository.py:21-39`;
+  - el cambio de contraseña (`auth_router.py:245-295`, `account_service.py:129-140`) y el reinicio de `seed_admin.py:135-150`.
+
+  Comprobar también que no haya otra asignación a `hashed_password` (`git grep -n -E "hashed_password[[:space:]]*="`), y anotar las diferencias con el diseño antes de seguir.
+- [ ] 1.2 Comprobar los dos hallazgos nuevos:
+  - el 401 de `auth_router.py:285-289`, con `client.ts:29-34` y `:84-99` y `ChangePasswordModal.tsx:155-158`;
+  - la caché de `vite.config.js:137-149`, que `caches.` siga sin aparecer en `frontend/src`, el borrador de `client.ts:90-92` y `Chat.tsx:482-487`, y `DeleteAccountModal.tsx:31-43`.
+
+  Reproducirlos en local:
+  - equivocarse de contraseña actual en Ajustes abre el aviso de sesión caducada;
+  - con el build servido por FastAPI (como en 10.2) y la red limitada a más de 5 s, dos cuentas en el mismo navegador: la segunda ve el listado de la primera.
+
+  Si lo segundo no se reproduce, se anota y se sigue: la purga se justifica igual por la supresión y por el borrador.
+- [ ] 1.3 Comprobar SEG-08:
+  - repetir en producción `curl -sD -` sobre `/`, `/api/v1/health` y `/sw.js`;
+  - rehacer el inventario de lo que la CSP tiene que admitir en el build del día: scripts en línea, `<style>`, `blob:`, `data:`, orígenes externos y reglas del service worker.
+- [ ] 1.4 Comprobar SEG-09b y R-1:
+  - las dos copias de las notas (`safety_event_repository.py:173-216`, `safety_events_service.py:278-285`) y el cron (`redact_old_message_ids.py:80-87`);
+  - las listas y la limpieza (`audit_service.py:156-223`);
+  - rehacer el inventario AST de las claves de la bitácora (el 2026-09-27: 41 llamadas, 53 claves, 5 clasificadas).
+- [ ] 1.5 Comprobar la supresión:
+  - que `DELETE /users/me/messages` (`data_control_router.py:219-245`) sigue sin consumidor;
+  - la sección «Mis datos» (`Settings.tsx:1246-1287`, o su ruta nueva si ⑪ la movió);
+  - la deriva de `DATA_RETENTION_POLICY.md:29` y `:103`, `ADMIN_PANEL.md:837` y `data_control_router.py:215`.
+- [ ] 1.6 Comprobar SEG-11 (`safety_event_router.py:12-30`) y reproducir contra PostgreSQL local que un `session_id` inexistente da hoy 500 por la clave foránea.
+- [ ] 1.7 **(orquestador, solo lectura)** Con el usuario de solo lectura de producción:
+  - `SELECT version_num FROM alembic_version` (se espera `014_clinical_reviewer_role`);
+  - `SELECT count(*) FROM audit_logs WHERE detail ? 'email'`;
+  - el número de notas de revisión de cada copia por antigüedad.
+
+  Ninguna escritura.
+- [ ] 1.8 Comprobar qué cambios de ⑨ a ⑯ entraron antes, en especial el grupo 7 de ⑧, ⑪ y ⑫, y ajustar las rutas de este `tasks.md`.
+- [ ] 1.9 **(PO)** Decidir las preguntas abiertas de `design.md`:
+  - el plazo de retención de las notas y si se retiran al borrar la cuenta;
+  - el botón de supresión y su texto;
+  - si se adelanta alguno de los grupos 2 a 5.
+
+## 2. Una contraseña actual errónea no cierra la sesión (hallazgo nuevo)
+
+- [ ] 2.1 Escribir las pruebas:
+  - `backend/tests/test_sesiones_revocables.py::test_una_contrasena_actual_erronea_es_403`, y pasar a 403 los 401 de `TestCambioDeContrasena` en `test_limites_de_intentos.py`;
+  - `frontend/src/components/settings/__pruebas__/cambio-de-contrasena.test.tsx` con «una contraseña actual errónea no cierra la sesión y lo dice» y «un 401 al cambiar la contraseña sí cierra la sesión». Pasan por axios de verdad, con un adaptador como el de `api/__pruebas__/errores-de-sesion.test.ts`.
+
+  Comprobar que hoy fallan la del backend y la del 403.
+- [ ] 2.2 El arreglo:
+  - `auth_router.py` responde 403 a `WRONG_PASSWORD`, con el mensaje con tildes y el centinela comparado por igualdad;
+  - `ChangePasswordModal.tsx` trata el 403.
+
+  Luego, suites completas y mutaciones M1, M2 y M3. En el mismo commit, `docs/API_REFERENCE.md` (errores de `PUT /auth/change-password`).
+
+## 3. Lo que el navegador guarda de una sesión no pasa a otra cuenta (hallazgo nuevo)
+
+- [ ] 3.1 Escribir las vitest:
+  - `stores/__pruebas__/sesion-en-el-dispositivo.test.ts`: salir, entrar, sin `caches`, y «toda caché de la API está en la purga», que lee `vite.config.js`;
+  - el caso del 401 en `api/__pruebas__/errores-de-sesion.test.ts`;
+  - `components/settings/__pruebas__/eliminar-cuenta.test.tsx`;
+  - `pages/__pruebas__/borrador-de-otra-cuenta.test.tsx`.
+
+  Comprobar que hoy fallan todas salvo la que lee `vite.config.js`. Consultar Context7 (Cache Storage y Workbox) antes de escribir la purga.
+- [ ] 3.2 El arreglo:
+  - el módulo de purga en `utils/`, llamado desde `authStore.login()` y `logout()` y desde el 401 de `atenderErrorDeSesion`;
+  - el borrador se guarda con el id de su cuenta, `login()` lo borra si es de otra, y el chat solo lo restaura a la suya;
+  - `DeleteAccountModal` pasa por `logout()`.
+
+  Luego, suites completas y las e2e del chat, de los ajustes y del borrado, y mutaciones M4 a M9. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` (qué guarda el dispositivo y cuándo se borra) y `docs/FRONTEND_COMPONENTS.md`.
+
+## 4. Cabeceras básicas (SEG-08a)
+
+- [ ] 4.1 Escribir `backend/tests/test_cabeceras_de_seguridad.py` con los casos del spec: cada clase de respuesta, la redirección, HSTS con y sin dominio canónico, y el middleware ASGI puro. Comprobar que hoy fallan. Consultar Context7 (Starlette: middleware ASGI puro con `MutableHeaders`).
+- [ ] 4.2 El middleware en `app/middleware/`, registrado el último en `main.py`, con HSTS de un día. Luego, suites completas, incluida `test_saludo_con_la_pila_real.py`, las e2e, y mutaciones M10 a M13. En el mismo commit:
+  - `docs/BACKEND_SERVICES.md`;
+  - `docs/DEPLOY_RUNBOOK.md`: qué cabeceras, cómo comprobarlas y la marcha atrás de HSTS;
+  - la lista de middlewares de `CLAUDE.md`.
+
+## 5. Supresión del historial desde Ajustes
+
+- [ ] 5.1 **(PO)** Aprobar el texto del diálogo y la palabra de confirmación (propuesta en `design.md`, D11).
+- [ ] 5.2 El backend:
+  - escribir `backend/tests/test_supresion_del_historial.py` (sin confirmación, con confirmación y la fila de la bitácora), y comprobar que hoy falla la de la confirmación;
+  - exigir `{"confirmation": "CONFIRMAR"}` con un modelo junto a `DeleteAccountRequest` (`schemas/preferences.py`).
+
+  Luego, suites y mutaciones M14 y M17. En el mismo commit, `docs/API_REFERENCE.md`.
+- [ ] 5.3 La interfaz, con el skill `frontend-design`:
+  - escribir `pages/__pruebas__/supresion-del-historial.test.tsx` y comprobar que falla: el diálogo dice qué se borra y qué se conserva, no se borra sin la palabra, y tras borrar se purga, se avisa y se vuelve a Inicio;
+  - la fila en «Mis datos» y el diálogo con `useDialogoModal`.
+
+  Luego, vitest, tsc, ESLint y build, y mutaciones M15 y M16.
+- [ ] 5.4 `frontend/e2e/supresion-del-historial.spec.ts`, con una cuenta creada para la prueba (nunca la compartida) y axe sobre el diálogo; e2e completas. En el mismo commit:
+  - `docs/DATA_RETENTION_POLICY.md` §2, cuya fila pasa a ser cierta, y `:103`;
+  - `docs/INTERFACES_MVP.md` (Ajustes), `docs/ADMIN_PANEL.md:837` y `docs/FRONTEND_COMPONENTS.md`;
+  - los comentarios de `data_control_router.py` y `history_service.py`.
+
+## 6. El evento del panel SOS solo apunta a conversaciones propias (SEG-11)
+
+- [ ] 6.1 Escribir `backend/tests/test_evento_del_panel_sos.py` (conversación propia, visible y oculta; ajena; inexistente; sin sesión) y comprobar que hoy fallan la ajena y la inexistente. El arreglo:
+  - comprobar la propiedad con `SessionRepository.get_by_id(…, include_hidden=True)`;
+  - en los demás casos, registrar sin sesión y dejar un aviso sin identificadores.
+
+  Luego, suites y la e2e del panel SOS, y mutaciones M18, M19 y M20. En el mismo commit, `docs/API_REFERENCE.md` (`POST /safety-events`).
+
+## 7. Cambiar o restablecer la contraseña cierra las demás sesiones (SEG-07)
+
+- [ ] 7.1 Con el skill `database-schema-designer`:
+  - la migración `015_users_token_version`: `INTEGER NOT NULL DEFAULT 0`, `CHECK (token_version >= 0)`, y la bajada con `DROP COLUMN`;
+  - la columna en `models/user.py`, con `default` y `server_default`;
+  - `token_version=0` en `make_user` (`tests/support.py`).
+
+  Contra PostgreSQL 16 local (y 18 si está a mano): `alembic upgrade head`, `downgrade -1`, `upgrade head` y `alembic check` sin diferencias. En el mismo commit, `docs/DB_SCHEMA.md` (Evo 015, 124 columnas y 18 CHECK) y `db/schema_postgresql.sql`.
+- [ ] 7.2 El middleware:
+  - escribir en `test_sesiones_revocables.py` sus casos (con la versión de la cuenta pasa; versión anterior; sin `ver` en cero; sin `ver` tras un cambio; `ver` que no es un entero) y comprobar que fallan;
+  - `create_jwt` con `ver`, y la comparación en `get_current_user`, sin consultas nuevas.
+
+  Luego, suites y mutaciones M21 y M22. Consultar Context7 (PyJWT, claims propios).
+- [ ] 7.3 Cambiar y restablecer:
+  - escribir sus casos (cierran las demás sesiones; los enlaces pendientes se anulan) y `tests/postgres/test_version_de_sesion_en_postgres.py` (dos cambios a la vez), y comprobar que fallan;
+  - `update_password` como un único `UPDATE … RETURNING`, sin commit, con la anulación de enlaces en la misma transacción.
+
+  Luego, suites, las de `tests/postgres/` con `PRUEBAS_POSTGRES_URL`, y mutaciones M23, M24 y M27.
+- [ ] 7.4 El token nuevo:
+  - escribir sus casos (el dispositivo que cambia recibe uno; conserva el vencimiento) y la vitest «tras cambiarla, el dispositivo guarda el token nuevo», y comprobar que fallan;
+  - el modelo de respuesta del cambio, la dependencia hermana que da la vigencia y la acción del store que sustituye el token.
+
+  Luego, suites y mutaciones M25 y M26.
+- [ ] 7.5 El resto de caminos:
+  - `seed_admin.py` incrementa solo si cambia el hash;
+  - `token_de_prueba.py` lleva la versión de la cuenta;
+  - la prueba AST de las escrituras de `hashed_password`.
+
+  Comprobar antes que fallan. Luego, suites y mutaciones M28, M29 y M30.
+- [ ] 7.6 `frontend/e2e/cambio-de-contrasena.spec.ts`, con dos contextos de navegador y una cuenta creada para la prueba: el otro contexto ve el aviso de sesión caducada y este sigue dentro. Luego, e2e completas. En el mismo commit:
+  - `docs/API_REFERENCE.md`: la respuesta del cambio y el efecto del restablecimiento;
+  - `docs/BACKEND_SERVICES.md`;
+  - `docs/DEPLOY_RUNBOOK.md`: la migración en el despliegue, y no bajarla antes de 7 días;
+  - `CLAUDE.md`: los recuentos de la base y el patrón de sesión.
+
+## 8. Contrato de las claves de la bitácora (R-1 residual)
+
+- [ ] 8.1 Escribir `backend/tests/test_claves_de_la_bitacora.py` (toda clave escrita clasificada, ninguna en dos listas, las llamadas no literales revisadas) y comprobar que hoy falla con las 48 claves sin clasificar.
+- [ ] 8.2 Las dos listas nuevas en `audit_service.py`, con el motivo de cada clave en un comentario, y la lista de llamadas revisadas. Luego, suites y mutaciones M31, M32 y M33. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` §3.1: la regla de las tres listas.
+- [ ] 8.3 Escribir `test_la_limpieza_no_compara_correos` en `test_bitacora_tras_eliminar_cuenta.py` y comprobar que hoy falla.
+- [ ] 8.4 **(orquestador, solo lectura)** Repetir `SELECT count(*) FROM audit_logs WHERE detail ? 'email'` en producción y en las bases locales de desarrollo y de e2e. Si alguna no da 0, parar y decidir con el PO. En local basta con correr `enmascarar_correos_de_la_bitacora.sql`.
+- [ ] 8.5 Con 8.4 en 0, retirar el criterio del correo y el parámetro `email` de `anonimizar_bitacora` y de sus tres llamadas: `account_service.py`, y en `users_service.py` el borrado individual y el masivo. Luego, suites y mutación M34. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` §3.1 y `docs/DEPLOY_RUNBOOK.md` (qué hacer al restaurar una copia anterior al 2026-09-22).
+
+## 9. Retención de las notas de revisión (SEG-09b)
+
+- [ ] 9.1 **(PO)** Fijar el plazo (recomendación: 180 días desde cada nota) y decidir si las notas se retiran al borrar la cuenta (recomendación: sí).
+- [ ] 9.2 Escribir `backend/tests/postgres/test_retencion_de_notas.py` con los casos del spec y comprobar que fallan, con `PRUEBAS_POSTGRES_URL` o en el CI si ⑫ ya entró.
+- [ ] 9.3 Ampliar `redact_old_message_ids.py` con la retirada de las dos copias, en la misma transacción, con su constante de días y una línea de registro por copia. Luego, pruebas en verde, mutaciones M35 a M40, y la corrida completa del guion contra la base desechable. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` §10, el comentario de `railway.cron.toml` y `docs/BACKEND_SERVICES.md`.
+- [ ] 9.4 Escribir `backend/tests/test_notas_al_eliminar_la_cuenta.py` (los tres caminos) y comprobar que falla. Después, la retirada en los dos caminos de borrado, antes del `DELETE` y junto a `anonimizar_bitacora`. Luego, suites y mutación M41, una vez por camino.
+- [ ] 9.5 Con el skill `frontend-design`: la nota retirada en el historial de la cola y el aviso del campo de notas (`SafetyEvents.tsx`, `schemas/admin.py`, `safety_events_service.py`). Las vitest de las dos cosas se comprueban antes en rojo. Luego, e2e del panel y mutación M42. En el mismo commit, `docs/ADMIN_PANEL.md` (notas de revisión).
+- [ ] 9.6 **(orquestador, solo lectura; el PO aprueba)** Antes del merge, el ensayo en producción: cuántas notas retiraría la primera corrida en cada copia, de cuántos eventos, y la más antigua.
+  - El PO aprueba la cifra y confirma que Railway tiene una copia reciente de la base.
+  - Si la tesis va a usar el texto de las notas, se exporta antes.
+
+## 10. Política de contenido (SEG-08b)
+
+- [ ] 10.1 Escribir `hooks/__pruebas__/medidor-de-voz.test.ts` (el worklet se carga del propio origen) y comprobar que falla. Mover el worklet a un archivo estático en `public/`. Luego, vitest, tsc, ESLint, build y la e2e de voz, y mutación M45.
+- [ ] 10.2 El proyecto `build` en `playwright.config.ts`:
+  - `baseURL` en el 8000, con el build copiado a `backend/static`, que pasa a `.gitignore`;
+  - un detector que acumula los `securitypolicyviolation` de cada página y exige cero;
+  - `frontend/e2e/politica-de-contenido.spec.ts`, que recorre el estudiante (chat, voz, SOS, Ajustes) y el panel, con los modales que llevan `<style>`.
+
+  Correr la serie completa en ese proyecto, sin CSP, como línea base, y anotar qué e2e dependen del servidor de Vite. Consultar Context7 (Playwright).
+- [ ] 10.3 Escribir en `test_cabeceras_de_seguridad.py` los casos de la política (sin scripts en línea; el service worker puede descargar las fuentes) y comprobar que fallan. Después, la política completa de D9 en el middleware. Luego, suites, la serie e2e en los dos proyectos, y mutaciones M43, M44, M46 y M47. En el mismo commit, que se despliega solo:
+  - `docs/DEPLOY_RUNBOOK.md`: la política, cómo comprobarla y cómo revertirla;
+  - `docs/BACKEND_SERVICES.md`;
+  - `docs/TESTING_STRATEGY.md`: el proyecto `build`.
+
+## 11. El servidor del modelo exige una clave (SEG-13)
+
+- [ ] 11.1 Escribir en `test_configuracion.py` los casos de la plantilla y del adaptador, y comprobar que el de la plantilla falla hoy. Después:
+  - `.env.example` con marcadores;
+  - `docs/DEPLOY_RUNBOOK.md` §3.4 y §4.3 sin contradecirse, con el orden de D14.
+
+  Luego, suites y mutación M48.
+- [ ] 11.2 **(PO)** Generar una clave aleatoria y ponerla en `LLM_API_KEY` del servicio web de Railway. Esperar al redespliegue y comprobar que el chat sigue respondiendo.
+- [ ] 11.3 **(PO o dueño de `Gemma4-Mabel`)** Exigir esa clave en la función de Modal y desplegarla. Comprobar:
+  - un mensaje de prueba desde la aplicación recibe respuesta;
+  - una petición a `/v1/models` sin cabecera se rechaza.
+
+  Si el chat falla, quitar la exigencia en Modal.
+
+## 12. Cierre
+
+- [ ] 12.1 Suites completas sobre lo preparado:
+  - pytest, con las de `tests/postgres/` contra una base desechable, y ruff;
+  - vitest, tsc, ESLint con techo y build;
+  - las e2e en los dos proyectos: `chromium` contra Vite y `build` contra FastAPI.
+- [ ] 12.2 Documentación de cierre:
+  - `python scripts/verify_docs.py`: el número de avisos no sube;
+  - los recuentos en `docs/TESTING_STRATEGY.md` y `CLAUDE.md`;
+  - el estado de ⑭ en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §10.
+- [ ] 12.3 Revisión de código de alto esfuerzo por un equipo aparte: corrección y alcance, pruebas y mutaciones, convenciones y OpenSpec, con un verificador escéptico por dimensión. Cada hallazgo se resuelve en un commit nuevo de su grupo.
+- [ ] 12.4 Un commit por grupo en `release/testing`, sin aplanar, para poder revertir cada uno, y push.
+- [ ] 12.5 **(PO)** Confirmar en GitHub Actions que los jobs están en verde.
+- [ ] 12.6 **(PO)** Pedir el merge a `master` por bloques (D15):
+  - los grupos adelantados, si los hay;
+  - después, 6, 7, 8 y 9;
+  - después, 10, solo;
+  - y 11 cuando el PO haya hecho su parte.
+- [ ] 12.7 **(orquestador, solo lectura)** Tras cada despliegue:
+  - `curl -sD -` sobre `/`, `/api/v1/health` y `/sw.js`;
+  - `alembic_version` en `015_users_token_version`;
+  - que las filas nuevas de `redirect_shown` tengan una sesión del mismo estudiante o ninguna;
+  - la línea del cron de las 03:00 UTC, con sus dos recuentos;
+  - el ensayo de 9.6, que debe dar cero notas vencidas.
+- [ ] 12.8 **(PO)** Tras cada despliegue, lo que solo se ve con la aplicación en la mano:
+  - cambiar su contraseña con dos navegadores abiertos: el otro recibe el aviso de sesión caducada y el suyo sigue dentro;
+  - suprimir el historial de una cuenta de prueba;
+  - con la CSP puesta, abrir la aplicación instalada en un iPhone y en un Android: fuentes, avatar, voz, SOS y panel;
+  - con SEG-13, un chat.
+- [ ] 12.9 **(PO)** Una semana después del despliegue del grupo 4 sin incidencias, pedir el commit que sube HSTS a un año (`max-age=31536000`), con su prueba ajustada.

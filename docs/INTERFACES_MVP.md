@@ -291,7 +291,7 @@
 
 ### #37 — Modal genérico de confirmación
 - **Archivo**: `frontend/src/components/ui/ConfirmModal.tsx`
-- **Variantes**: simple y "type-to-confirm".
+- **Variantes**: simple. La de «escribir para confirmar» (`verification`) no la usaba nadie y se retiró el 2026-09-27 (MUE2-03).
 
 ### #38 — Skeleton loaders
 - **Archivo**: `frontend/src/components/ui/Skeleton.tsx`
@@ -671,7 +671,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 |---|---|---|---|
 | `SosButton variant="floating"` | botón flotante | abre `SosPanel` vía `openCrisis` | siempre |
 | Card "Empezar con un check-in breve" | botón | navega a `/checkin/new` (lazy: sin crear sesión) | `preferences.checkin_enabled === true` |
-| `Composer` compact | textarea + send | `Enter` envía, `Shift+Enter` salto de línea; submit → `createSession()` + `navigate('/session/{id}/chat', {state:{pendingMessage}})` | siempre |
+| `Composer` (el modo compacto se retiró el 2026-09-27, MUE2-03) | textarea + send | `Enter` envía, `Shift+Enter` salto de línea; submit → `createSession()` + `navigate('/session/{id}/chat', {state:{pendingMessage}})` | siempre |
 | 4 `SuggestionChip` ("Cómo me siento hoy", "Quiero hablar de algo", "Tengo estrés académico", "Necesito motivación") | botón | `createSession()` + navega a chat con `pendingMessage` del prompt | siempre (deshabilitados durante `creating`) |
 | FAB SOS (StudentLayout) | botón | abre `SosPanel` | siempre |
 

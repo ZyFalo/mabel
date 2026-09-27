@@ -4,6 +4,7 @@ import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
 import { esLineaMarcable, recortar } from '../../utils/lineasMarcables'
+import { versionDeLaApp } from '../../utils/versionDeLaApp'
 import Scrollable from '../../components/ui/Scrollable'
 import InfoHint from '../../components/admin/InfoHint'
 
@@ -2228,7 +2229,8 @@ interface ServicesHealth {
  * refleja la realidad del proceso.
  *
  * Además mostramos:
- *   - Versión de la app (env `VITE_APP_VERSION`).
+ *   - Versión de la app: el hash corto del commit (`VITE_APP_VERSION`, ver
+ *     `utils/versionDeLaApp.ts`).
  *   - Service Worker (PWA) — chequeo client-side (no requiere endpoint).
  *   - Timestamp del último chequeo + "hace X" relativo para que el
  *     admin sepa qué tan fresco es el dato.
@@ -2246,10 +2248,10 @@ function SystemStatusSection() {
   const [swActive, setSwActive] = useState<boolean>(false)
   const addToast = useToastStore((s) => s.addToast)
 
-  const appVersion = useMemo(() => {
-    const v = (import.meta.env.VITE_APP_VERSION as string | undefined) ?? '0.1.0'
-    return v
-  }, [])
+  const appVersion = useMemo(
+    () => versionDeLaApp(import.meta.env.VITE_APP_VERSION as string | undefined),
+    [],
+  )
 
   const fetchHealth = useCallback(async () => {
     setLoading(true)
@@ -2299,7 +2301,7 @@ function SystemStatusSection() {
       label: 'Versión de la app',
       status: 'na',
       value: appVersion,
-      detail: 'VITE_APP_VERSION (build-time)',
+      detail: 'Hash del commit, puesto al compilar (VITE_APP_VERSION)',
     },
     {
       label: 'Service Worker (PWA)',

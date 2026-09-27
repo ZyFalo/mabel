@@ -24,7 +24,6 @@ type AdminAction =
   | 'enable_user'
   | 'update_cohort'
   | 'change_config'
-  | 'update_system_config'
   | 'review_report'
   | 'review_safety_event'
   | 'export_data'
@@ -115,7 +114,6 @@ const ACTION_LABELS: Record<string, string> = {
   enable_user: 'Reactivar usuario',
   update_cohort: 'Asignar grupo',
   change_config: 'Cambio de config',
-  update_system_config: 'Actualizar config',
   review_report: 'Revisar reporte',
   review_safety_event: 'Revisar evento SOS',
   export_data: 'Exportar datos',
@@ -174,11 +172,6 @@ const ACTION_CHIP_STYLES: Record<string, React.CSSProperties> = {
     borderColor: 'rgba(37,99,235,0.25)',
   },
   change_config: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  update_system_config: {
     background: 'var(--warn-50)',
     color: 'var(--warn-700)',
     borderColor: 'var(--warn-200)',
@@ -739,7 +732,6 @@ export default function AuditLogs() {
               <option value="enable_user">{ACTION_LABELS.enable_user}</option>
               <option value="update_cohort">{ACTION_LABELS.update_cohort}</option>
               <option value="change_config">{ACTION_LABELS.change_config}</option>
-              <option value="update_system_config">{ACTION_LABELS.update_system_config}</option>
               <option value="review_report">{ACTION_LABELS.review_report}</option>
               <option value="review_safety_event">{ACTION_LABELS.review_safety_event}</option>
               <option value="export_data">{ACTION_LABELS.export_data}</option>

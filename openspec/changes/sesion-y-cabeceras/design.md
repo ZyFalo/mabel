@@ -1,0 +1,350 @@
+## Context
+
+Verificado el 2026-09-27 sobre `ef68825` (`release/testing`), con las versiones fijadas de hoy: FastAPI 0.141.1, Starlette 1.7.0, SQLAlchemy 2.1.1, PyJWT 2.15.0, Alembic 1.20.0, uvicorn 0.54.0, Workbox 7.4.1 (`vite-plugin-pwa` 1.3.0), axios 1.13.6, vitest 3.2.7 y Playwright 1.63.0. Las rutas y líneas son de ese día; la tarea 1 las vuelve a comprobar antes de tocar nada, porque el cambio va después del estudio.
+
+**Sesiones (SEG-07)**
+- `AuthService.create_jwt` (`auth_service.py:82-94`) firma `sub`, `role` y `exp`, y nada que cambie al cambiar la contraseña. La vigencia es de 24 h, o de 7 días con «recordarme» (`:26-27`).
+- `get_current_user` (`middleware/auth.py:21-57`) decodifica el token, carga la fila del usuario por clave primaria (`:39-40`) y corta la cuenta eliminada (401) o deshabilitada (403). No hay nada más que revocar.
+- Dos caminos cambian el hash después de crear la cuenta: `UserRepository.update_password` (`user_repository.py:35-44`, leer-modificar-escribir en Python, sin commit por D-12), que usan el cambio (`account_service.py:129-140`) y el restablecimiento (`auth_service.py:248-269`); y el reinicio del administrador en `seed_admin.py:135-150`.
+- Restablecer marca como usado solo el enlace que se usó (`:267`, `password_reset_repository.py:30-39`). Los demás enlaces pendientes siguen valiendo hasta su hora (`get_by_token_hash` filtra por `used_at IS NULL`, `:21-28`).
+- En el navegador, el token vive en `localStorage['mabel_token']`, y los tres clientes lo leen en cada petición (`api/client.ts:9`, `stores/chatStore.ts:364`, `hooks/useLlmPrewarm.ts:77`). Sustituirlo allí basta para todas las pestañas del dispositivo.
+- El emisor de tokens de las e2e usa `create_jwt` (`scripts/token_de_prueba.py:76`), y las pruebas del middleware firman tokens a mano (`tests/test_role_guards.py:324-367`).
+
+**El 401 del cambio de contraseña (hallazgo nuevo)**
+- `PUT /auth/change-password` responde 401 «Contrasena actual incorrecta» (`auth_router.py:285-289`).
+- El interceptor exime del tratamiento de sesión caducada solo cuatro rutas (`client.ts:29-34`). Cualquier otro 401 guarda el borrador, borra el token y el usuario, y abre el aviso «Tu sesión ha expirado» (`:84-99`, `App.tsx:118-145`).
+- Resultado: quien se equivoca al escribir su contraseña actual en Ajustes sale de la sesión. Las pruebas de R-4 fijan hoy ese 401 (`test_limites_de_intentos.py:531-585`, clase `TestCambioDeContrasena`). Ninguna e2e cambia la contraseña.
+
+**Lo que el navegador guarda de una sesión (hallazgo nuevo)**
+- El service worker guarda `GET /api/v1/sessions*` con `NetworkFirst`: si la red no responde en 5 s, sirve la caché. Guarda hasta 100 entradas durante 7 días (`vite.config.js:137-149`).
+- La caché casa por URL (`StrategyHandler.cacheMatch` pasa `matchOptions` a `caches.match`), y el listado `/api/v1/sessions` tiene la misma URL para todas las cuentas.
+- Nada la borra: `caches.` no aparece en `frontend/src`, y ni `authStore.login`/`logout` (`authStore.ts:143-158`) ni el borrado de cuenta la tocan.
+- El borrador que se guarda al caducar la sesión (`client.ts:90-92`) se restaura en el chat de quien entre después, sin mirar la cuenta (`Chat.tsx:482-487`).
+- `DeleteAccountModal` borra el almacenamiento, pero no cierra el store (`DeleteAccountModal.tsx:31-43`).
+- Lo que no aparece: ni `sessionStorage` ni IndexedDB propios. Los metadatos de caducidad de Workbox guardan URL y fecha, sin contenido.
+
+**Cabeceras (SEG-08)**
+- Medido en producción el 2026-09-27 a las 05:26 UTC con `curl`. El documento (`GET /`), la API (`/api/v1/health`) y `sw.js` no llevan `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` ni `Content-Security-Policy`. HTTP → HTTPS lo hace el borde con un 301. Las respuestas llevan `vary: Origin` (CORS).
+- `main.py` registra CORS (`:111-117`) y `CanonicalHostMiddleware` (`:152-188`), un middleware ASGI puro, porque `BaseHTTPMiddleware` oculta las desconexiones (regla de `CLAUDE.md` desde el 2026-09-26, vigilada por `tests/test_saludo_con_la_pila_real.py`).
+- Lo que el build necesita de una CSP:
+  - **Scripts**: `/assets/index-*.js` y `/registerSW.js`, ninguno en línea. El worklet del medidor de voz se crea desde `blob:` (`useVoiceActivity.ts:139-140`); si no carga, el `catch` mide con un analizador cada 60 ms (`:151-169`).
+  - **Estilos**: `/assets/*.css`, las fuentes de Google (`index.html:10-15`) y cuatro `<style>` en línea con un `@keyframes spin` en modales del panel (`BulkActionModal.tsx:678`, `ChangeRoleModal.tsx:580`, `DisableUserModal.tsx:419`, `EnableUserModal.tsx:381`). Los `style={}` de React van por CSSOM, que la CSP no limita.
+  - **Imágenes**: todas del propio origen, y ninguna URI `data:` en el CSS ni en el JS construidos. El avatar es `<img>` sobre SVG propios.
+  - **Service worker**: descarga las fuentes de Google con `fetch` (`CacheFirst`, `vite.config.js:151-166`), y lo que le deja hacer es la CSP de la respuesta de `sw.js`.
+  - **Descargas**: con `blob:` en un enlace (`ExportCsvButton.tsx:55`, `ArcoExportModal.tsx:48`), que no gobierna ninguna directiva.
+- Las e2e corren contra el servidor de Vite (`playwright.config.ts:25`), así que una CSP puesta por FastAPI no la ejercita ninguna. El backend sirve el build desde `backend/static` (`main.py:223-295`), que no existe en local.
+
+**Notas de revisión (SEG-09b)**
+- Cada nota se añade a `safety_events.payload.admin_notes` como `{at, status, note, by_role, by_id}` (`safety_event_repository.py:173-216`), con `at` en formato `%Y-%m-%dT%H:%M:%SZ`.
+- Se copia además en la fila `review_safety_event` de la bitácora: `details={"status", "notes", "previous_status"}` (`safety_events_service.py:278-285`). Sin nota, se escribe `"notes": null`.
+- El administrador lee las dos copias, en la cola y en la bitácora. El enmascarado de la bitácora deja el texto de las notas tal cual, a propósito (`bitacora_para_el_administrador.py:42-46`).
+- El cron L2 solo quita `message_id` (`redact_old_message_ids.py:80-87`). Es el único guion que el `.dockerignore` deja pasar además del seed, y lo lanza `railway.cron.toml` cada día a las 03:00 UTC y una vez en cada despliegue.
+- Al borrar una cuenta, `safety_events.user_id` pasa a `NULL` y las notas se quedan.
+
+**Bitácora (R-1 residual)**
+- Inventario AST del 2026-09-27: 41 llamadas a `audit_log_action` en `backend/app`, 38 con `details`, y 2 de ellas con un `details` no literal (`consent_service.py:175`, `config_router.py:121`). Escriben 53 claves distintas. `seed_admin.py` escribe además `source`.
+- `_CLAVES_IDENTIFICADORAS` (`audit_service.py:156-165`) tiene 8 claves y cubre 5 de las 53. El resto no está clasificado en ningún sitio.
+- La limpieza (`:168-223`) busca por actor, por el correo en claro (`:208`, criterio transitorio) y por los `user_login_failed` cuyo destino es la cuenta.
+
+**Supresión**
+- `DELETE /users/me/messages` (`data_control_router.py:219-245`) borra todas las sesiones de la cuenta. Con ellas caen en cascada los mensajes, las valoraciones, los reportes de mensajes y sus valoraciones de empatía; los eventos de seguridad pierden la sesión (`SET NULL`). La ruta no pide confirmación.
+- No tiene consumidor en `frontend/src`. «Mis datos» (`Settings.tsx:1246-1287`) ofrece ver los datos, revocar el consentimiento e ir a Cuenta.
+- Los diálogos destructivos ya usan `useDialogoModal` y una palabra: `ConfirmDeleteSessionModal` pide «CONFIRMAR» y `DeleteAccountModal`, «ELIMINAR», que el backend también exige (`schemas/preferences.py:29-35`).
+
+**Evento del panel SOS (SEG-11)**
+- `create_safety_event` guarda `session_id=body.session_id` sin mirar de quién es (`safety_event_router.py:21`).
+- El panel lee la sesión de la URL (`StudentLayout.tsx:44`), y el POST no espera respuesta: `.catch(() => {})` (`SosPanel.tsx:65-74`).
+- `SessionRepository.get_by_id` excluye por defecto las conversaciones ocultas (`session_repository.py:22-38`).
+
+**Servidor del modelo (SEG-13)**
+- `.env.example:32-33` publica la URL de Modal y `LLM_API_KEY=not-used`, mientras `DEPLOY_RUNBOOK.md:133-134` y §4.3 dicen que la clave es obligatoria.
+- `OpenAICompatAdapter` y `/llm/health` ya envían `settings.effective_llm_api_key` como `Authorization: Bearer`. Si `LLM_API_KEY` está vacía, envían `GEMINI_API_KEY` (`config.py:108-124`).
+- No está comprobado qué exige hoy la función de Modal ni qué valor tiene la variable en Railway.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Que cambiar o restablecer la contraseña deje fuera toda sesión anterior y todo enlace de recuperación pendiente, sin sacar al dispositivo que la cambió y sin expulsar a nadie al desplegar.
+- Que equivocarse de contraseña actual no parezca una sesión caducada.
+- Que lo que el navegador guarda de una sesión (el historial en caché y el borrador) no pase a la cuenta que entre después, y que salir o suprimir lo borre.
+- Que toda respuesta lleve las cabeceras básicas y una política de contenido que no rompa la SPA, el service worker, la voz ni el panel.
+- Que el estudiante pueda borrar todas sus conversaciones desde Ajustes, con confirmación y diciéndole la verdad sobre qué se borra.
+- Que el evento del panel SOS no se atribuya a una conversación ajena y no se pierda por una sesión que ya no existe.
+- Que una clave nueva en la bitácora no pueda escapar a la clasificación, y que la limpieza deje de buscar por el correo en claro cuando sea seguro.
+- Que el texto de las notas de revisión tenga plazo y desaparezca con la cuenta del estudiante, en sus dos copias.
+- Que el servidor del modelo exija una clave y el repositorio no publique su dirección.
+
+**Non-Goals:**
+- Rotar `JWT_SECRET` (SEG-12, riesgo aceptado), pasar R-4 a por IP, mover el token a una cookie `httpOnly` o acortar «recordarme».
+- Un botón de «cerrar todas mis sesiones», o revocar al deshabilitar una cuenta.
+- Retirar las notas de Reportes, cambiar qué ve el administrador (D-29) o tocar el consentimiento (R-3).
+- `Permissions-Policy`, COOP, COEP, HSTS `preload` o `includeSubDomains`, y una ruta de informes de CSP.
+- Tocar el repositorio `Gemma4-Mabel`. Lo hace su dueño, y este cambio documenta qué necesita.
+
+## Decisions
+
+### D1. Una versión de sesión por cuenta, no una fecha ni una lista de revocación
+
+Columna `users.token_version INTEGER NOT NULL DEFAULT 0`, con `CHECK (token_version >= 0)`. Claim `ver` en el JWT. El middleware rechaza con 401 si `ver` no coincide con la versión de la cuenta.
+- **Sin índice**: se lee con la fila que el middleware ya carga por clave primaria, así que no añade consultas.
+- **Migración `015_users_token_version`**, aditiva, sobre `014_clinical_reviewer_role`. En PostgreSQL ≥ 11, `ADD COLUMN … NOT NULL DEFAULT 0` con un valor constante no reescribe la tabla; toma un bloqueo breve. La bajada es `DROP COLUMN`. Se diseña con el skill `database-schema-designer`, como manda `CLAUDE.md`, y su nombre sigue el idioma del módulo: el modelo `User` y sus columnas están en inglés.
+- *Descartado*: `password_changed_at` comparado con `iat`. `iat` tiene resolución de segundos, así que el token emitido en el mismo segundo del cambio quedaría dentro o fuera según el redondeo. Además ata la revocación a la contraseña, y no serviría para un futuro «cerrar todas las sesiones».
+- *Descartado*: una lista de revocación por `jti`. Es una tabla nueva, una consulta más en cada petición y una limpieza de caducados.
+- *Descartado*: un sello aleatorio (UUID) en vez de un entero. Revoca igual, pero un token sin claim no se puede casar con «nunca rotado» sin otra marca, y el entero lo da gratis (D2). Su ventaja, que quien tenga `JWT_SECRET` no pueda adivinarlo, hoy no vale: la copia filtrada del `.env` también da la base de datos (SEG-12).
+- *Descartado*: tokens cortos con renovación. Cambia el flujo entero del cliente.
+
+### D2. Un token sin `ver` vale como versión 0
+
+Nadie sale al desplegar: todas las cuentas empiezan en 0, y los tokens emitidos antes siguen valiendo hasta su vencimiento, como hoy. Tras el primer cambio de una cuenta, sus tokens sin `ver` dejan de valer. Un `ver` que no sea un entero se rechaza como token inválido.
+- *Descartado*: exigir `ver` desde el primer despliegue. Expulsaría a todos, estudiantes incluidos si ocurre durante el estudio.
+
+### D3. La versión sube en el mismo `UPDATE` que escribe el hash
+
+`UserRepository.update_password` pasa a un único `UPDATE users SET hashed_password = :h, token_version = token_version + 1 WHERE id = :id RETURNING token_version`, sin commit (D-12), y devuelve la versión nueva. El reinicio de `seed_admin` hace lo mismo en su propia sesión, y solo cuando de verdad cambia el hash (`not password_matches and reset`).
+- *Descartado*: `user.token_version += 1` en Python. Con dos cambios simultáneos, los dos leerían la misma versión y el token nuevo del que pierde la carrera seguiría valiendo. El `UPDATE` bloquea la fila y los serializa.
+- Una prueba AST recorre `backend/app` y `backend/scripts`. Falla si aparece una asignación a `hashed_password` fuera de la creación de la cuenta y de estos dos caminos.
+
+### D4. El dispositivo que cambia la contraseña sigue dentro, con el mismo vencimiento
+
+`PUT /auth/change-password` devuelve un modelo declarado con `access_token` y `token_type`. El token nuevo lleva la versión nueva y el mismo `exp` que el token con el que se hizo la petición. Para leer ese `exp` hay una dependencia hermana de `get_current_user` que devuelve también la vigencia; `get_current_user` no cambia de firma, porque tiene decenas de puntos de llamada. El modal guarda el token con una acción del store que sustituye el token sin tocar el usuario.
+- Restablecer no emite token: quien restablece no tiene sesión y entra después con la contraseña nueva.
+- *Descartado*: un token nuevo de 24 h, que acortaría a quien entró con «recordarme», o de 7 días, que alargaría a quien no.
+- *Descartado*: cerrar también la sesión actual. Obligaría a entrar otra vez justo después de cambiar la contraseña, sin ninguna ganancia.
+
+### D5. Cambiar o restablecer anula todos los enlaces de recuperación pendientes
+
+Un `UPDATE password_reset_tokens SET used_at = now() WHERE user_id = :u AND used_at IS NULL`, sin commit, en la misma transacción que el hash, la versión y la bitácora.
+- *Descartado*: atar cada enlace a la versión de la cuenta. Sería otra columna para el mismo efecto.
+
+### D6. Una contraseña actual errónea responde 403, no 401
+
+`PUT /auth/change-password` responde **403** cuando la contraseña actual no coincide, y sigue contando para el límite de R-4 igual que hoy. El modal trata el 403 como hoy trata el 401. Un 401 en esa ruta vuelve a significar solo que la sesión no vale, que con D1 puede ocurrir de verdad. El interceptor no toca los 403 cuyo `detail` es texto: solo actúa con el objeto de `consent_status` (`client.ts:100-136`).
+- *Descartado*: eximir la ruta en `AUTH_PATHS_WITHOUT_TOKEN`. Con D1, un 401 ahí puede ser una sesión revocada de verdad, y el estudiante leería «contraseña incorrecta» con la sesión muerta.
+- *Descartado*: distinguir por el texto del `detail`. C-2 (⑯) va a cambiar esos textos, y A-8 retira justo los casamientos por texto.
+- *Descartado por ahora*: añadir `WWW-Authenticate: Bearer error="invalid_token"` a los 401 de sesión y que el interceptor solo actúe con ella. Es lo correcto según RFC 6750, pero obliga a tocar los dos caminos del cliente (axios y el `fetch` del chat) para arreglar una sola ruta. Queda anotado como mejora posible.
+
+### D7. Entrar, salir y suprimir borran lo que el navegador guarda del historial
+
+Un módulo de `utils/` expone la purga, que nunca lanza y no hace nada sin `caches` (jsdom, HTTP, navegadores sin service worker). Borra las cachés de la API (`mabel-sessions-history`). La llaman:
+- `authStore.login()`, porque cubre el dispositivo compartido aunque quien estaba antes no saliera;
+- `logout()`, que cubre a quien sale y, con él, al borrado de cuenta, que pasa a llamarlo;
+- el 401 de `atenderErrorDeSesion`;
+- la supresión (D11).
+
+El borrador va aparte, porque tiene que sobrevivir a la salida: se guarda con el id de su cuenta, `login()` lo borra si es de otra cuenta, y el chat solo lo restaura a la suya. Así sigue sirviendo para lo que existe: volver a entrar tras caducar la sesión sin perder lo escrito. Una prueba lee `vite.config.js` y falla si una regla guarda `/api/` con un `cacheName` que la purga no conoce.
+- *Descartado*: `Vary: Authorization` en las respuestas de la API. Workbox caduca las entradas borrando por URL y, con `Vary`, no las encuentra (lo avisa su propio `StrategyHandler.cachePut`), así que la caché crecería sin caducar.
+- *Descartado*: dejar de guardar el historial en caché. La lectura sin conexión forma parte de la PWA decidida en D-15, con el alcance que fijó la revisión CR-04 del 2026-05-25.
+- *Descartado*: purgar desde el service worker al activarse. El modo `generateSW` no admite código propio sin pasar a `injectManifest`.
+- *Descartado*: borrar el borrador al salir. Rompería justo el caso para el que existe: el aviso de sesión caducada pasa por `logout()` antes de volver a entrar.
+
+### D8. Las cabeceras básicas, en un middleware ASGI puro que envuelve todo
+
+`CabecerasDeSeguridadMiddleware` vive en `app/middleware/` y se registra el último, así que es el más externo. En `http.response.start` añade `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` y `Content-Security-Policy: frame-ancestors 'none'`. Solo con `CANONICAL_HOST` configurado añade también `Strict-Transport-Security`: `max-age=86400` en el primer despliegue y `max-age=31536000` tras una semana sin incidencias, en un commit aparte, sin `includeSubDomains` ni `preload`. Solo envuelve `send`: no toca `receive`, así que `request.is_disconnected()` sigue funcionando. Al ser el más externo de los propios, también las lleva la redirección canónica. Hay una excepción: el 500 de una excepción no controlada lo genera `ServerErrorMiddleware`, que Starlette pone por fuera de todo middleware propio, así que sale sin estas cabeceras. Es texto plano, sin datos, y se documenta en vez de envolver la aplicación entera, que cambiaría el objeto `app` que importan uvicorn y las pruebas.
+- *Descartado*: `@app.middleware("http")`. Es un `BaseHTTPMiddleware`, que oculta las desconexiones y ya rompió el saludo sin historial.
+- *Descartado*: ponerlas en Cloudflare (reglas de transformación o HSTS del panel). Quedan fuera del repositorio, sin pruebas ni historial. Es la alternativa si el PO la prefiere.
+- *Descartado*: `<meta http-equiv>`. No admite `frame-ancestors` ni HSTS.
+- *Descartado*: HSTS en toda respuesta. El backend no sabe si la petición llegó por HTTPS, porque detrás de Cloudflare y Railway ve la del proxy. Los navegadores ignoran HSTS recibido por HTTP, así que en producción basta con enviarlo siempre, y en local no aporta nada.
+- `same-origin` y no `strict-origin-when-cross-origin`: las rutas llevan el id de la conversación (`/session/<uuid>/chat`), las respuestas de Mabel pueden traer enlaces externos (`Markdown.tsx:53`), y lo único que se pide a otro origen son las fuentes.
+
+### D9. La política de contenido completa, sin scripts en línea
+
+La misma cabecera de D8 pasa a:
+
+```
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+font-src 'self' https://fonts.gstatic.com; img-src 'self';
+connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com;
+worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none';
+base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+- **`connect-src` lleva los orígenes de las fuentes** porque el service worker las descarga con `fetch`, y la política que le aplica es la de la respuesta de `sw.js`. Sin ellos, la PWA se quedaría sin sus fuentes.
+- **`'unsafe-inline'` solo en estilos**, por los cuatro `<style>` del panel. Quitarlo es mover ese `@keyframes spin` a `index.css`, y puede hacerlo ⑪ o ⑬ al consolidar los modales.
+- **`script-src 'self'` sin `blob:`**: el worklet del medidor pasa a un archivo estático del propio origen. Hoy el `catch` haría de red, pero sería una degradación en segundo plano, no un arreglo.
+- *Descartado*: `Content-Security-Policy-Report-Only` con una ruta de informes. Exige una ruta pública sin autenticación que recibiría URL con ids de conversación, y una semana de tráfico real que después del estudio no habrá. La validación es la serie e2e contra el build servido por FastAPI con un detector de violaciones; la marcha atrás, revertir un commit aislado.
+- *Descartado*: nonces o hashes. El HTML lo sirve `FileResponse` estático, y no hay scripts en línea que firmar.
+
+### D10. El evento del panel SOS guarda la sesión solo si es del estudiante
+
+Si la sesión es del propio estudiante, incluida una oculta, se guarda con ella (`get_by_id(…, include_hidden=True)`). Si es de otra persona o no existe, el evento se registra igual, pero sin sesión, y la respuesta sigue siendo 201. En ese caso queda un aviso en el registro, sin identificadores.
+- *Descartado*: 403 con una sesión ajena, como proponía la ronda 1. El panel sí se mostró, así que perder el evento perdería una señal de seguridad; el mismo estudiante puede registrar eventos sin sesión de todos modos. Lo único dañino era la atribución a la conversación de otra persona.
+- *Descartado*: 404 con una sesión inexistente. La produce, sin manipular nada, la URL de una conversación recién borrada, y hoy acaba en un 500 por la clave foránea.
+
+### D11. Supresión: botón en «Mis datos», confirmación en los dos lados
+
+En «Mis datos» hay una fila nueva, «Borrar todas tus conversaciones», que abre un diálogo con `useDialogoModal`.
+- **Qué dice**: qué se borra (todas las conversaciones, con sus mensajes, su check-in y su valoración) y qué se conserva (la cuenta, las preferencias, el consentimiento y los avisos de seguridad, sin la conversación). No se puede deshacer.
+- **Confirmación**: exige escribir «CONFIRMAR», como borrar una conversación. El backend pasa a exigir `{"confirmation": "CONFIRMAR"}` y responde 422 sin ella, como `DELETE /users/me` exige «ELIMINAR». La ruta no tiene consumidor, así que no rompe a nadie.
+- **Después**: purga (D7), vacía el store del chat, avisa con el número de conversaciones borradas y vuelve a Inicio.
+- La UI se hace con el skill `frontend-design`, y el texto final lo aprueba el PO.
+- *Descartado*: reutilizar `DeleteAccountModal`. Es otra acción, con otra palabra.
+- *Descartado*: ponerlo en «Privacidad», junto al interruptor del historial. Mezclaría ocultar y borrar, que la política distingue (`DATA_RETENTION_POLICY.md` §5).
+- *Descartado*: dejar la ruta sin confirmación. Un cliente con un fallo borraría todo el historial de una cuenta.
+
+### D12. Tres listas de claves, vigiladas por AST, y el correo en claro fuera cuando no quede ninguno
+
+`audit_service.py` suma a `_CLAVES_IDENTIFICADORAS` otras dos listas:
+- **`_CLAVES_IDENTIFICADORAS`** dice quién es el actor, y se borra con su cuenta.
+- **`_CLAVES_SIN_DATOS_PERSONALES`**: estados, recuentos, filtros, formatos, versiones.
+- **`_CLAVES_DE_TEXTO_LIBRE`**: lo que el personal escribe sobre otra persona (`notes`, `reason`, `disabled_reason`, `previous_reason`, los `old`/`new` de un grupo). Su regla es la retención (D13), no el borrado del actor.
+
+Una prueba recorre con AST las llamadas a `audit_log_action` en `backend/app` y `backend/scripts`, y falla, nombrando la clave y su `archivo:línea`, si una clave escrita no está en exactamente una lista. También falla si aparece un `details` no literal fuera de los dos revisados.
+- El criterio del correo en claro (`audit_service.py:208`) y el parámetro `email` se retiran solo si una lectura de producción, hecha por el orquestador con el usuario de solo lectura, da 0 filas con `detail ? 'email'`, y lo mismo en las bases locales. Si no da 0, se para y se decide con el PO.
+- El runbook añade que, al restaurar una copia anterior al 2026-09-22, hay que correr `enmascarar_correos_de_la_bitacora.sql` antes de reabrir el servicio.
+- *Descartado*: invertir la regla, con una lista blanca de lo que se conserva. Borraría más de lo que hoy se conserva a propósito, como el rastro del administrador.
+- *Descartado*: validar las claves en tiempo de ejecución dentro de `audit_log_action`. Una clave nueva daría un 500 en una acción del estudiante.
+
+### D13. Retención de las notas: cada una desde su fecha, en el cron L2 y al borrar la cuenta
+
+- **Qué se quita**: el texto, es decir, `note` en cada entrada de `admin_notes` y `notes` en la fila `review_safety_event`.
+- **Qué se conserva**: la fecha, el estado, el rol y el autor, más una marca `note_purged_at` para que el panel diga «nota retirada» y no «se cambió el estado sin dejar nota». Los nombres de clave siguen el idioma del payload, que está en inglés.
+- **Desde cuándo**: cada nota desde su propia fecha (`at`, y la fila de la bitácora desde su `created_at`), no desde el evento. Una nota escrita tarde sobre un evento viejo cumple su plazo entero. Una fecha ilegible no detiene la corrida: esa entrada se deja y se cuenta en el registro.
+- **Dónde**: el mismo guion `redact_old_message_ids.py`, en la misma transacción, con su propia constante de días y una línea de registro por cada copia.
+- **Al borrar la cuenta**: los dos caminos retiran las notas de los eventos del estudiante y sus copias en la bitácora, sin plazo, antes del `DELETE` y en la misma transacción que `anonimizar_bitacora`. Con pocos eventos por cuenta, basta el ORM, así que se prueba con los dobles.
+- **Aviso en el campo de notas de la cola**: la administración técnica también lee la nota (D-29), así que no hay que escribir el nombre ni datos que identifiquen al estudiante, y se borra a los N días.
+- *Descartado*: un guion y un servicio cron nuevos. Habría que permitirlo en `.dockerignore` y en `test_despliegue.py`, y crear otro servicio en Railway.
+- *Descartado*: borrar la entrada entera. Se perdería quién revisó y cuándo, que es el rastro de rendición de cuentas.
+- *Descartado*: un SQL de escritura manual para las notas antiguas. Lo hace el código desplegado, con un ensayo de solo lectura antes de la primera corrida.
+
+### D14. SEG-13: una clave propia, puesta en orden
+
+El orden es: primero la variable en Railway, que es inocua si Modal aún no la mira; después la clave en Modal; después un chat de comprobación; al final, la plantilla.
+- **En Modal**: la función de `Gemma4-Mabel` exige `Authorization: Bearer <clave>`, con la opción de clave del servidor de inferencia o una comprobación en la función. La clave se genera aleatoria y vive en un secreto de Modal y en `LLM_API_KEY` de Railway.
+- **El backend no cambia**: ya envía esa cabecera.
+- **En este repositorio**: `.env.example` pasa a marcadores (`https://<workspace>--<app>-serve.modal.run/v1` y una clave vacía), el runbook deja de contradecirse y una prueba vigila la plantilla.
+- *Descartado*: la autenticación por proxy de Modal (`Modal-Key`/`Modal-Secret`). El cliente OpenAI no envía esas cabeceras sin tocar el adaptador.
+- *Descartado*: cambiar el nombre del endpoint para sacar la URL del historial de git. El repositorio es privado y, con la clave exigida, la URL deja de ser el problema.
+
+### D15. Un commit por grupo, y la CSP en su propio merge
+
+Cada grupo se puede revertir solo. Los merges a `master` los pide el PO por bloques: los adelantables que decida, después SEG-11, SEG-07, R-1 y SEG-09b, después SEG-08b sola, y SEG-13 cuando el PO haya hecho su parte.
+
+## Risks / Trade-offs
+
+- **[El despliegue expulsa a todos]** → D2: sin `ver` vale 0, y lo fija una prueba.
+- **[El dispositivo que cambia la contraseña queda fuera por no guardar el token nuevo]** → Una vitest del modal y una e2e con dos contextos de navegador.
+- **[El reinicio de `seed_admin` cierra las sesiones del administrador en cada despliegue]** → Solo incrementa cuando cambia el hash. El runbook ya manda quitar `ADMIN_RESET_PASSWORD` tras un despliegue.
+- **[Carrera entre dos cambios]** → D3, probado contra PostgreSQL.
+- **[Bajar la migración resucita tokens revocados]** → Tras un `DROP COLUMN` todas las cuentas vuelven a 0. Revertir el código no obliga a bajar la migración: el código viejo ignora la columna y el claim. El runbook dice que no se baje antes de 7 días.
+- **[HSTS fija HTTPS si algún día falla el certificado]** → Primero un día y sin subdominios; los certificados los gestiona Cloudflare.
+- **[`nosniff` bloquea un recurso servido con un tipo erróneo]** → La serie e2e contra el build. `.webmanifest` ya está registrado (`main.py:45`).
+- **[La CSP rompe las fuentes, la voz, el service worker o el panel]** → Worklet estático, `connect-src` con las fuentes, `'unsafe-inline'` en estilos, e2e contra el build con detector, merge aislado y revertir. Tras el despliegue, el PO lo comprueba en un iPhone y en un Android.
+- **[El middleware nuevo vuelve a ocultar las desconexiones]** → ASGI puro, y `test_saludo_con_la_pila_real.py` en cada corrida.
+- **[La purga al entrar borra la lectura sin conexión del mismo estudiante]** → Aceptado: al entrar hay red, y la caché se vuelve a llenar.
+- **[SEG-11 esconde una manipulación]** → Un aviso en el registro, sin identificadores.
+- **[La supresión borra datos del estudio]** → Ventana C, después de la exportación definitiva, o decisión explícita del PO. La bitácora conserva `user_messages_hard_delete` con los recuentos.
+- **[La primera corrida del cron borra de golpe el texto de las notas antiguas]** → Antes del merge, un ensayo de solo lectura: cuántas notas, de cuántos eventos y cuál es la más vieja, en las dos copias. El PO lo aprueba y confirma que Railway tiene una copia de la base.
+- **[El contrato de claves se vuelve un trámite]** → La prueba nombra la clave y su `archivo:línea`, y clasificarla es una línea.
+- **[Se retira el criterio del correo y después se restaura una copia vieja]** → El guion de enmascarado no se retira, y el runbook dice cuándo correrlo.
+- **[SEG-13 deja el chat sin modelo si la clave no coincide]** → El orden de D14, un chat de comprobación y, como marcha atrás, quitar la exigencia en Modal.
+- **[Conflictos con ⑧ grupo 7, ⑪, ⑬ y ⑯]** → El orden de la propuesta, y la tarea 1 comprueba qué entró antes.
+- **[Ninguna e2e cambia la contraseña ni borra historial o cuenta]** → e2e nuevas con cuentas creadas para la prueba, nunca la compartida. Siguen siendo solo locales hasta que ⑫ dé las e2e sembradas.
+
+## Plan de validación
+
+Cada mutación se aplica sobre el código y se corre la suite completa (`PYTHONDONTWRITEBYTECODE=1 python -B -m pytest`, o `npx vitest run`, o la e2e nombrada). Se comprueba que falla la prueba nombrada con el mensaje esperado, se restaura y se comprueba con `cmp` que el archivo es idéntico al original. Las pruebas de `tests/postgres/` corren con `PRUEBAS_POSTGRES_URL` apuntando a una base desechable, y en el CI si ⑫ ya entró.
+
+| # | Mutación | Debe fallar |
+|---|---|---|
+| M1 | La contraseña actual errónea vuelve a responder 401 | `backend/tests/test_sesiones_revocables.py::test_una_contrasena_actual_erronea_es_403` y los 401 de `test_limites_de_intentos.py::TestCambioDeContrasena` |
+| M2 | El modal deja de tratar el 403 | vitest `components/settings/__pruebas__/cambio-de-contrasena.test.tsx` › «una contraseña actual errónea no cierra la sesión y lo dice» |
+| M3 | Se exime `/auth/change-password` en el interceptor | vitest `cambio-de-contrasena.test.tsx` › «un 401 al cambiar la contraseña sí cierra la sesión» |
+| M4 | `logout()` no purga | vitest `stores/__pruebas__/sesion-en-el-dispositivo.test.ts` › «salir borra las cachés de la API» |
+| M5 | `login()` no purga | ídem › «entrar borra las cachés de la API» |
+| M6 | El 401 no purga | vitest `api/__pruebas__/errores-de-sesion.test.ts` › «un 401 borra las cachés de la API» |
+| M7 | El borrado de cuenta no pasa por `logout()` | vitest `components/settings/__pruebas__/eliminar-cuenta.test.tsx` › «borrar la cuenta cierra el store y borra las cachés» |
+| M8 | Una regla nueva guarda `/api/` con un `cacheName` que la purga no conoce | vitest `sesion-en-el-dispositivo.test.ts` › «toda caché de la API está en la purga» |
+| M9 | El borrador se restaura sin mirar la cuenta, o `login()` deja el de otra cuenta | vitest `pages/__pruebas__/borrador-de-otra-cuenta.test.tsx` › «el borrador de otra cuenta no se restaura» |
+| M10 | Se quita el registro del middleware de cabeceras | `backend/tests/test_cabeceras_de_seguridad.py::test_toda_respuesta_lleva_las_cabeceras_basicas` |
+| M11 | HSTS sin la condición de `CANONICAL_HOST` | `::test_sin_dominio_canonico_no_hay_hsts` |
+| M12 | El middleware se registra antes que la redirección canónica | `::test_la_redireccion_tambien_las_lleva` |
+| M13 | El middleware se reescribe como `@app.middleware("http")` | `tests/test_saludo_con_la_pila_real.py` y `::test_el_middleware_es_asgi_puro` |
+| M14 | El backend borra el historial sin confirmación | `backend/tests/test_supresion_del_historial.py::test_sin_confirmacion_no_se_borra_nada` |
+| M15 | El botón se habilita sin la palabra | vitest `pages/__pruebas__/supresion-del-historial.test.tsx` › «no se puede borrar sin escribir CONFIRMAR» |
+| M16 | La supresión no purga | ídem › «tras borrar se vacía la caché de la API» |
+| M17 | La supresión no deja su fila en la bitácora | `test_supresion_del_historial.py::test_deja_su_fila_en_la_bitacora` |
+| M18 | Se quita la comprobación de la sesión del evento | `backend/tests/test_evento_del_panel_sos.py::test_una_sesion_ajena_se_registra_sin_sesion` y `::test_una_sesion_inexistente_se_registra_sin_sesion` |
+| M19 | Se comprueba sin `include_hidden` | `::test_una_sesion_propia_se_registra_con_su_sesion[oculta]` |
+| M20 | Se rechaza con 403 en vez de registrar sin sesión | `::test_una_sesion_ajena_se_registra_sin_sesion` |
+| M21 | El middleware no compara la versión | `test_sesiones_revocables.py::test_un_token_de_una_version_anterior_es_401` |
+| M22 | Un token sin `ver` vale siempre | `::test_un_token_sin_version_no_vale_tras_un_cambio` |
+| M23 | `update_password` no incrementa | `::test_cambiar_la_contrasena_cierra_las_demas_sesiones` y `::test_restablecer_la_contrasena_cierra_todas_las_sesiones` |
+| M24 | El incremento pasa a Python (leer, sumar, escribir) | `tests/postgres/test_version_de_sesion_en_postgres.py::test_dos_cambios_simultaneos_dejan_versiones_distintas` |
+| M25 | El cambio no devuelve token, o lo firma con la versión vieja | `::test_el_dispositivo_que_cambia_recibe_un_token_nuevo` y vitest › «tras cambiarla, el dispositivo guarda el token nuevo» |
+| M26 | El token nuevo con 24 h fijas | `::test_el_token_nuevo_conserva_el_vencimiento` |
+| M27 | No se anulan los enlaces pendientes | `::test_restablecer_anula_los_demas_enlaces` y `::test_cambiar_anula_los_enlaces_pendientes` |
+| M28 | `seed_admin` reinicia sin incrementar | `backend/tests/test_seed_admin.py::test_el_reinicio_cierra_las_sesiones_del_administrador` |
+| M29 | Una asignación nueva a `hashed_password` fuera de los caminos conocidos | `test_sesiones_revocables.py::test_toda_escritura_de_la_contrasena_sube_la_version` |
+| M30 | `token_de_prueba` sin versión | `backend/tests/test_token_de_prueba.py::test_el_token_lleva_la_version_de_la_cuenta` |
+| M31 | Una clave nueva sin clasificar en una llamada | `backend/tests/test_claves_de_la_bitacora.py::test_toda_clave_escrita_esta_clasificada`, que la nombra con su `archivo:línea` |
+| M32 | Una clave en dos listas | `::test_ninguna_clave_esta_en_dos_listas` |
+| M33 | Una llamada nueva con `details` no literal | `::test_las_llamadas_no_literales_son_las_revisadas` |
+| M34 | Tras retirar el criterio, la limpieza vuelve a comparar el correo | `test_bitacora_tras_eliminar_cuenta.py::test_la_limpieza_no_compara_correos` |
+| M35 | El cron no retira las notas | `tests/postgres/test_retencion_de_notas.py::test_las_notas_vencidas_pierden_su_texto` |
+| M36 | El cron retira también las que están en plazo | `::test_las_notas_dentro_del_plazo_se_conservan` |
+| M37 | Solo retira una de las dos copias (dos mutaciones) | `::test_las_notas_vencidas_pierden_su_texto` o `::test_la_copia_de_la_bitacora_tambien_pierde_el_texto` |
+| M38 | Borra la entrada entera | `::test_la_entrada_conserva_fecha_estado_y_rol` |
+| M39 | Cuenta el plazo desde el evento y no desde la nota | `::test_una_nota_reciente_de_un_evento_viejo_se_conserva` |
+| M40 | Una fecha ilegible detiene la corrida | `::test_una_fecha_ilegible_no_detiene_la_corrida` |
+| M41 | Un camino de borrado no retira las notas (una mutación por camino) | `backend/tests/test_notas_al_eliminar_la_cuenta.py::test_los_caminos_de_borrado_retiran_las_notas` |
+| M42 | El panel pinta «sin nota» para una nota retirada | vitest `estados-de-eventos-en-el-panel.test.tsx` › «una nota retirada se anuncia como retirada» |
+| M43 | `script-src` admite `'unsafe-inline'`, `'unsafe-eval'` o `blob:` | `test_cabeceras_de_seguridad.py::test_la_politica_no_admite_scripts_en_linea` |
+| M44 | Se quitan las fuentes de `connect-src` | `::test_el_service_worker_puede_descargar_las_fuentes` |
+| M45 | El worklet vuelve a `blob:` | vitest `hooks/__pruebas__/medidor-de-voz.test.ts` y la e2e de voz del proyecto `build` |
+| M46 | Se quita `'unsafe-inline'` de estilos sin mover los `<style>` | `frontend/e2e/politica-de-contenido.spec.ts`, que abre los modales del panel |
+| M47 | Se quita `https://fonts.googleapis.com` de `style-src` | ídem, en cualquier pantalla |
+| M48 | La plantilla vuelve a publicar la URL o `not-used` | `backend/tests/test_configuracion.py::test_la_plantilla_no_publica_el_servidor_del_modelo` |
+
+**Mediciones:**
+- Las cabeceras en producción con `curl`, antes y después (la de antes ya está tomada, en Context).
+- La serie e2e completa contra el build servido por FastAPI: un proyecto de Playwright con `baseURL` en el 8000 y un detector que acumula los eventos `securitypolicyviolation` de cada página y exige cero. Se corre sin CSP primero, como línea base, y después con ella.
+- El ensayo de solo lectura de la retención: notas por antigüedad en las dos copias.
+
+**En producción, tras cada despliegue que pida el PO:**
+- `curl -sD -` sobre `/`, `/api/v1/health` y `/sw.js`: las cabeceras están.
+- `alembic_version` en `015_users_token_version` (solo lectura).
+- El PO cambia su contraseña con dos navegadores abiertos: el otro recibe «sesión expirada» y el suyo sigue dentro.
+- La línea del cron de las 03:00 UTC con los dos recuentos, y el mismo ensayo de solo lectura, que tiene que dar cero notas vencidas.
+- Una cuenta de prueba suprime su historial: la bitácora gana `user_messages_hard_delete` y la cuenta sigue.
+- Las filas nuevas de `redirect_shown`: cada `session_id` pertenece a su `user_id` (solo lectura).
+- El PO abre la app en un iPhone y en un Android con la CSP puesta: fuentes, avatar, voz, SOS y panel.
+
+## Efecto sobre los datos del estudio
+
+- **No cambian cómo se recogen ni cómo se leen**:
+  - SEG-07: la columna nueva no entra en ninguna exportación, que enumeran sus columnas;
+  - SEG-08a y SEG-08b, R-1, SEG-13 y los dos hallazgos nuevos.
+- **SEG-11** solo cambia el `session_id` de los eventos `redirect_shown` que llegaban con una conversación ajena o inexistente. La métrica de conversaciones con el panel SOS mostrado deja de contar esas atribuciones falsas; su definición no cambia.
+- **La supresión sí los toca.** Si un participante la usa, desaparecen sus conversaciones, sus mensajes, las respuestas de su check-in y sus valoraciones. Quedan sus instrumentos pre y post (`survey_responses`), sus eventos de seguridad sin conversación y la fila de la bitácora con los recuentos.
+  - Hoy eso ya es posible conversación a conversación o borrando la cuenta; el botón solo lo hace fácil.
+  - Si entra durante el estudio, cambia la recogida.
+  - Si entra después, pero antes de la exportación definitiva, puede cambiar lo que se lee.
+  - Recomendación: después de la exportación definitiva.
+- **SEG-09b** retira el texto de las notas de revisión pasado el plazo. No es un dato de los criterios de éxito, y las cifras de eventos por tipo y estado no cambian. Si la tesis pensara analizar ese texto, habría que exportarlo antes de la primera corrida.
+
+## Migration Plan
+
+- **Grupos 2 a 6** (sin migración): cada uno es un commit; su marcha atrás es revertirlo.
+- **Grupo 7 (SEG-07)**:
+  - El `Dockerfile` aplica `alembic upgrade head` antes de arrancar uvicorn, y el cron también lo hace. La migración añade la columna sin reescribir la tabla.
+  - Mientras Railway cambia de contenedor, el viejo ignora la columna y el claim. El nuevo acepta los tokens emitidos antes (D2).
+  - Antes del merge, el orquestador comprueba con solo lectura que producción está en `014_clinical_reviewer_role`.
+  - **Marcha atrás**: revertir el commit. La columna puede quedarse; si se baja, no antes de 7 días (Risks).
+- **Grupo 9 (SEG-09b)**: ensayo de solo lectura y aprobación del PO antes del merge. La primera corrida ocurre en el despliegue mismo, porque `railway.cron.toml` lanza el guion una vez por despliegue. **Marcha atrás**: revertir el commit. Lo ya retirado no vuelve, por eso el PO confirma antes que hay una copia.
+- **Grupo 10 (SEG-08b)**: merge propio. **Marcha atrás**: revertir ese commit, sin tocar el resto.
+- **HSTS**: el primer despliegue con un día y, una semana después sin incidencias, un commit que lo sube a un año. **Marcha atrás**: `max-age=0` durante un día antes de retirar la cabecera, para deshacer lo que ya recordaron los navegadores.
+- **Grupo 11 (SEG-13)**: el orden de D14. **Marcha atrás**: quitar la exigencia de la clave en Modal. La variable de Railway puede quedarse.
+- **Ninguna escritura manual en producción.** Lo único de SQL es de solo lectura: `alembic_version`, el recuento de `detail ? 'email'`, el ensayo de la retención y la comprobación de los `redirect_shown`.
+
+## Open Questions
+
+Solo las que bloquean algo:
+
+1. **(PO) El plazo de retención del texto de las notas de revisión.** Bloquea el grupo 9. Recomendación: **180 días desde que se escribe cada nota**, un semestre académico de seguimiento; el registro oficial es de Bienestar. Alternativas: 30 días, como L2, o 90.
+2. **(PO) Retirar las notas al borrar la cuenta del estudiante.** Bloquea la parte del grupo 9 que va en los caminos de borrado. Recomendación: **sí**, en las dos copias, conservando la fecha, el estado y el rol. Es lo que pide la supresión efectiva (Ley 1581, art. 8 lit. e).
+3. **(PO) El botón de supresión.** Bloquea el grupo 5: si se hace, dónde y con qué texto. Recomendación: **sí**, en «Mis datos», con «CONFIRMAR» y el texto de D11, y después de la exportación definitiva del estudio.
+4. **(PO) Adelantar grupos.** No bloquea el diseño, pero hay que decidirlo antes del 2026-10-01 si se quiere algo en A o en B. Recomendación:
+   - los grupos 2 y 3 en la ventana B: son arreglos pequeños, y el 3 cierra una exposición en dispositivos compartidos durante el estudio;
+   - el 4, si el PO lo quiere, en B;
+   - el 5, en C.
+5. **(PO o dueño de `Gemma4-Mabel`) Dos datos que no se pueden ver desde aquí**: si la función de Modal exige hoy una clave, y qué valor tiene `LLM_API_KEY` en Railway. Bloquea el orden del grupo 11, no su diseño.

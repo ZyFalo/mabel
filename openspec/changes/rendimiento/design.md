@@ -1,0 +1,272 @@
+## Context
+
+Verificado el 2026-09-27 sobre `ef68825` (`release/testing`), leyendo el código y midiendo. Las mediciones se hicieron fuera del repositorio: SVGO en una carpeta temporal y PostgreSQL en una base desechable local, que se borró al terminar. No se tocó la base de producción.
+
+### E-3b: el avatar que pide Home
+
+- **Las capas.** `frontend/public/avatar/capasAvatar/` guarda 22 SVG (2 747,9 KiB crudos, 871,0 KiB con gzip).
+  - Son exportaciones en crudo: comandos absolutos con hasta 8 decimales (284 960 números con más de 2).
+  - No tienen ni un `id`, ni una `class`, ni un `<style>`, `<defs>` o `url(#…)`: solo `path` con su `fill`.
+  - Dos de ellas, `SonrisaBase.svg` y `Sorpresa.svg`, llevan un mapa de bits incrustado que SVGO no reduce.
+- **Cómo se pintan.** `LayeredMabelAvatar` las carga como `<img>` (`LayeredMabelAvatar.tsx:323-325`), apiladas con `position: absolute`, `object-fit: fill` y `aspect-ratio: 912/1173` (`LayeredMabelAvatar.css`).
+  - Un `<img>` aísla el SVG del CSS de la página, así que lo único que el CSS necesita de cada capa es su lienzo: `viewBox`, `width` y `height`.
+  - Todas miden 912×1173 salvo `bata.svg` (922×1174) y `pelo.svg` (912×1174), que se estiran al lienzo común desde que existen.
+- **Qué pide Home.**
+  - Home pinta el avatar sin `wordTick` y solo en `idle`, `listening` y `thinking` (`Home.tsx:229` y `:316`).
+  - El componente pinta 11 capas (las diez fijas y `boca.svg`) y además precarga, en cualquier pantalla, 10 bocas (`:122-132`). Son 20 archivos distintos, y 8 de ellos Home no los pinta nunca: las cinco bocas del habla, `triste`, `Sorpresa` y `SonrisaBase`.
+  - Chat y Voz sí pasan `wordTick`, que siempre es un número (`Chat.tsx:244` y `:1264-1269`; `Voice.tsx:339` y `:884-889`).
+- **La caché.** Las capas no están en el precache del service worker: el `sw.js` del build lleva solo JS, CSS, HTML y los iconos. Se guardan al pedirlas en `mabel-static-images`, con `CacheFirst` durante 30 días (`vite.config.js:167-183`), y se sirven sin hash, siempre con la misma ruta.
+- **`MabelPortrait`** (sin uso desde el 2026-09-07) es el único que pinta `ojoIzq.svg` y `ojoDer.svg`.
+
+Medido con SVGO 4.1.0 (`preset-default`, `multipass`), variando solo `floatPrecision`. Tamaños en KiB, crudo / gzip (nivel 6 de Node) / brotli:
+
+| Precisión | Las 22 capas | Lo que pide Home hoy (20) | Home sin la precarga (11) |
+|---|---|---|---|
+| original | 2 747,9 / 871,0 / 591,6 | 2 524,6 / 810,5 / 545,9 | 2 203,4 / 707,6 / 460,6 |
+| 3 decimales (valor por defecto) | 1 133,1 / 405,9 / 345,0 | 1 037,9 / 374,9 / 317,4 | 872,3 / 310,2 / 257,5 |
+| **2 decimales** | 886,6 / 308,2 / 263,5 | 813,6 / 284,8 / 242,7 | **680,5 / 232,9 / 194,9** |
+| 1 decimal | 638,3 / 212,2 / 185,3 | 587,8 / 196,5 / 171,5 | 486,7 / 156,7 / 134,4 |
+| enteros | 330,1 / 108,0 / 97,6 | 306,8 / 101,4 / 91,7 | 240,3 / 74,1 / 65,4 |
+
+Ninguna configuración cambió el `viewBox`, `width` o `height` de ninguna capa.
+
+Fidelidad, medida en Chromium 1243 (Playwright 1.63). Cada capa de antes y de después se pintó en un lienzo, y también la figura en reposo compuesta como la apila el componente. Se contó el porcentaje de píxeles cuya diferencia en algún canal pasa de 16 sobre 255, y la diferencia máxima:
+
+| Precisión | Figura en reposo, 190 px ×2 | Figura en reposo, 327 px ×3 | Peor capa |
+|---|---|---|---|
+| 3 | 0,0022 % · 22 | 0,0003 % · 34 | `pelo`, 0,0022 % |
+| **2** | **0,0027 % · 22** | **0,0027 % · 39** | `pelo`, 0,0027 % |
+| 1 | 0,0253 % · 44 | 0,0427 % · 52 | `pelo`, 0,0321 % |
+| enteros | 0,4488 % · 72 | 0,9094 % · 169 | `bata`, 0,4412 % |
+
+Lo que no se midió aquí:
+- La composición de cada uno de los ocho estados. Se midieron las 22 capas por separado y la figura en reposo; las composiciones de cada estado las mide la tarea 2.4.
+- El render en Safari.
+- La primera visita completa, con fuentes y API. Como referencia, el JS y el CSS de entrada del build local del 2026-09-26 son 182,4 KiB con gzip. Hoy, las capas son el 82 % de lo estático que baja la primera visita a Home.
+
+### E-5: el chat mientras llega la respuesta
+
+- **Cada token hace `set({ streamingText })`** en `chatStore.ts:450-452`.
+- **Cuatro componentes se suscriben al almacén entero**, sin selector, y se repintan con cualquier cambio: `StudentSidebarV3.tsx:533-534` (la barra lateral, montada durante toda la conversación), `Chat.tsx:87-99`, `SessionDetail.tsx:116` y `SessionEnd.tsx:45`. Voz ya usa un selector por campo (`Voice.tsx:70-79`). La auditoría midió 300 repintados de la barra lateral por cada 300 tokens, y 0 con `useShallow`. No se repitió la medición aquí.
+- **`Markdown`** (`components/ui/Markdown.tsx:81`) es una función sin `memo`. En cada token, `Chat` vuelve a pintar el hilo entero (`:895-1058`), y cada mensaje terminado de Mabel vuelve a pasar por el tokenizador de `Markdown` (`:1010`), además de la burbuja en curso (`:1083`).
+- **Queda otro coste por token que este cambio no quita.** `formatTime` (`Chat.tsx:36-41`) llama a `toLocaleTimeString('es-CO', {…})` por cada mensaje que muestra su hora. Medido en V8 (Node 24.10): 24,8 µs por llamada, frente a 1,0 µs con un `Intl.DateTimeFormat` reutilizado. Por qué no se toca: D6.
+- **El desplazamiento automático** también corre en cada token (`Chat.tsx:558-570`, con `matchMedia` y `scrollIntoView`). Se ajustó a raíz de incidentes y no se toca.
+
+### E-4: el panel y sus exportaciones
+
+- **`/admin/users`** (`users_service.py:120-229`):
+  - Sin filtro de consentimiento: la versión activa, un recuento, la página, y por cada usuario su último consentimiento (`_get_latest_consent`) y sus conversaciones (`_get_session_stats`). En total, 3 + 2N consultas; con páginas de 100, 203.
+  - Con filtro de consentimiento: lee todos los usuarios que pasan los demás filtros, pide el consentimiento de cada uno (M consultas), filtra en Python y después repite las dos consultas por usuario de la página: 2 + M + 2P.
+  - El estado se deriva en Python (`_derive_consent_status`, `:91-104`), con la misma semántica que `ConsentService.get_consent_status`.
+  - Los índices que servirían a consultas por lotes ya existen: `idx_consents_user_latest (user_id, accepted_at DESC)` e `idx_sessions_user_time (user_id, started_at)`.
+- **Exportaciones.** Las tres del panel que paginan pasan por `list_with_filters`, que hace OFFSET y además un `COUNT(*)` en cada página, que la exportación descarta.
+  - **Bitácora**: emite página a página mientras lee (`audit_logs_router.py:284-323`). ② le dio un orden total (`created_at DESC, id DESC`) y un corte fijo.
+  - **Reportes y cola de crisis**: reúnen todas las filas en memoria antes de escribir su fila `export_data`, que lleva `rows`, y de emitir (`reports_service.py:229-242`, `safety_events_service.py:328-341`). La cola ordena como cola de triaje: estado, severidad sacada del JSONB con `NULLS LAST`, fecha e `id` (`safety_event_repository.py:110-130`).
+  - **Métricas** no pagina: hace una consulta por pestaña (`metrics_service.py:1242`).
+  - **La conexión.** La transacción que abre la lectura de la bitácora sigue abierta mientras se emite el CSV, hasta que termina la respuesta.
+  - **Los índices de la bitácora**: solo tiene `(actor_id, created_at DESC)`, `(action, created_at DESC)` y `(actor_role, created_at DESC)`. Ninguno empieza por `created_at`.
+
+Medido en PostgreSQL 18.1 local (Homebrew, Apple Silicon), en una base desechable, con tablas de las mismas columnas e índices que los modelos. Las filas de la bitácora van en grupos de 50 con la misma `created_at`, como las acciones en bloque. Tiempo total de recorrer la tabla entera; entre paréntesis, el número de consultas. Todas las variantes entregaron cada fila exactamente una vez.
+
+| Bitácora | 10 000 filas | 50 000 | 100 000 |
+|---|---|---|---|
+| Hoy: OFFSET + COUNT, páginas de 100 | 0,41 s (202) | 9,25 s (1 002) | 42,08 s (2 002) |
+| OFFSET sin COUNT | 0,27 s | 8,78 s | 38,23 s |
+| Por clave, lotes de 100 | 0,13 s | 3,21 s | 13,27 s |
+| **Por clave, lotes de 500** | **0,03 s (21)** | **0,71 s (101)** | **2,59 s (201)** |
+| Una sola consulta | 0,01 s | 0,05 s | — |
+| Con índice `(created_at DESC, id DESC)`: hoy / por clave, 500 | 0,11 s / 0,01 s | 2,55 s / 0,05 s | 11,16 s / 0,10 s |
+
+| Cola de crisis (orden de triaje) | 10 000 filas | 50 000 |
+|---|---|---|
+| Hoy: OFFSET + COUNT, páginas de 100 | 1,71 s (202) | 48,45 s (1 002) |
+| **Una sola consulta con el mismo orden** | **0,02 s** | **0,18 s** |
+
+La cifra de la auditoría, «11,67 s frente a 0,15 s paginando por clave (×78)», coincide con la fila del índice: su base tenía un índice sobre `created_at` que los modelos no declaran. Sin él, la paginación por clave necesita lotes grandes para ir rápida y sigue creciendo de forma cuadrática: a 100 000 filas, 2,59 s.
+
+### PER2-05: lo que consulta el panel por su cuenta
+
+- **El Resumen** refresca `/admin/dashboard` cada 30 s con un `setInterval` que no mira la visibilidad (`Dashboard.tsx:20` y `:348-354`). Cada llamada son unas 16 consultas agregadas, según la auditoría (`metrics_service.py:313-476`).
+- **El contador del menú del panel** también pide `/admin/dashboard` entero, para leer solo dos números, cada 60 s y en todas las páginas del panel (`adminStore.ts:21`, `:65` y `:89-97`, arrancado por `AdminLayout.tsx:14-19`).
+- Con el Resumen abierto son 3 llamadas por minuto, visible o no.
+- `useLlmPrewarm` ya sondea solo con la pestaña visible (`useLlmPrewarm.ts:135-171`).
+- **`admin-ui`** («Dashboard ejecutivo brand-styled») dice «Auto-refresh cada 30 s SHALL preservarse».
+
+## Goals / Non-Goals
+
+**Goals:**
+- Que la primera visita a Home descargue solo las capas que pinta, optimizadas, sin que el dibujo cambie de forma apreciable.
+- Que un token de la respuesta no repinte la barra lateral ni vuelva a analizar los mensajes ya terminados.
+- Que el listado de usuarios haga un número de consultas que no dependa del tamaño de la página, con los mismos valores.
+- Que ninguna exportación use OFFSET ni cuente filas por página, que los CSV salgan idénticos byte a byte y que la bitácora no retenga una conexión mientras el navegador descarga.
+- Que el panel no consulte por su cuenta con la pestaña oculta.
+- Medir antes y después cada cosa, en vez de suponerla.
+
+**Non-Goals:**
+- Cambiar cómo se cargan las capas (`<img>` desde `public/`), sus rutas o sus lienzos, o retirar `MabelPortrait`.
+- Partir `Chat.tsx`, memoizar cada burbuja o tocar el desplazamiento automático (⑪).
+- Cambiar la paginación de los listados de la interfaz, el orden o el contenido de ningún CSV, o la exportación de Métricas y su filtro de elegibilidad (A-2b, en ⑩).
+- Crear índices, salvo que la bitácora de producción ya pase de 100 000 filas (D8).
+- Tocar `useLlmPrewarm` o añadir endpoints.
+
+## Decisions
+
+### E-3b: el avatar
+
+1. **SVGO 4.1.0 se pasa una vez sobre las 22 capas y se guardan optimizadas.** Queda como dependencia de desarrollo con versión exacta, con `frontend/svgo.config.mjs` (`multipass`, `floatPrecision: 2`, `preset-default`) y un script `optimizar-avatar` para cuando el equipo vuelva a exportar capas. Los originales quedan en el historial de git.
+   - *Descartado*: optimizar en cada build con un plugin de Vite. Vite copia `public/` tal cual. Habría que mover las capas a `src/assets` e importarlas, y eso cambia sus rutas (llevarían hash), la caché del service worker y los dos componentes que las pintan.
+   - *Descartado*: `npx svgo@4.1.0` sin dependencia. No queda fijado en el lock, y la próxima exportación dependería de que alguien recuerde la versión y la configuración.
+   - *Descartado*: convertir las capas en componentes (SVGR) o en un sprite en línea. El `<img>` aísla cada capa del CSS de la página y de las demás capas, y es la carga que ya funciona.
+2. **Precisión de 2 decimales.** Con la precarga fuera, lo que pide Home baja de 810,5 a 232,9 KiB con gzip (−71 %), y la figura difiere en el 0,0027 % de los píxeles.
+   - *Descartado*: 3 decimales, el valor por defecto. Da la misma fidelidad (0,0022 %) con 77 KiB más en Home.
+   - *Descartado*: 1 decimal. Ahorra 76 KiB más, pero multiplica por diez los píxeles distintos (0,025-0,043 %, con diferencia máxima de 44-52), casi todos en el pelo. Si el PO lo pide tras ver las capturas, es un cambio de una línea.
+   - *Descartado*: enteros. Se ve: hasta el 0,91 % de los píxeles, con diferencia máxima de 169.
+3. **El lienzo de cada capa se conserva exacto**, desiguales incluidos. SVGO 4 ya no quita el `viewBox` (`removeViewBox` salió de `preset-default` en la versión 4, según su guía de migración, consultada en Context7), y `removeDimensions` no está en el preset. Una prueba fija la tabla de lienzos de hoy.
+   - No hace falta configurar nada para los ids ni las clases, porque no hay ninguno. La preocupación de la propuesta del 2026-09-25 venía de las clases que el CSS de la página construye por plantilla, y esas no entran en un `<img>`.
+4. **La precarga, solo donde Mabel habla.** El efecto de `LayeredMabelAvatar.tsx:122-132` se condiciona a `wordTick !== undefined`, que el componente ya calcula como `hasWordSignal` (`:120`). Chat y Voz lo pasan siempre y siguen precargando las 10 bocas; Home no lo pasa y deja de pedir 9 archivos (44,4 KiB con gzip, y los 7,5 KiB de `sonrisa.svg`).
+   - Cuando Home pasa a `listening`, `sonrisa.svg` se pide en ese momento. Mientras llega, el `<img>` sigue mostrando la boca anterior: el estándar HTML guarda la petición nueva como pendiente hasta que se completa.
+   - *Descartado*: una prop nueva (`preloadMouths`) que pasen Chat y Voz. Son tres archivos, y una cosa más que olvidar en la próxima pantalla. El componente ya sabe si va a hablar por la señal de palabra.
+   - *Descartado*: diferir la precarga (`requestIdleCallback`). Home seguiría descargando lo que no pinta, solo que más tarde.
+   - *Descartado*: precargar al entrar en `thinking`. Son más estados que razonar para ahorrar 44 KiB.
+   - *Riesgo aceptado*: si algún día una pantalla hace hablar a Mabel sin `wordTick` (el ciclo fijo), cada boca se descargaría la primera vez que se usa. El comentario del efecto lo dice.
+5. **La guarda del peso es una prueba de vitest que pinta el componente**, no una comprobación del build. Recoge exactamente lo que pide (los `<img>` y los `new Image()` de la precarga) y suma esos archivos de `public/` con gzip. Así sigue al componente si cambian sus capas, sin copiar su lista en un script.
+   - *Descartado*: ampliar `comprobar-carga-inicial.mjs`. Tendría que copiar la lista de capas del componente y se desincronizaría.
+
+### E-5: el chat
+
+6. **`useShallow` (zustand 5, `zustand/react/shallow`, consultado en Context7) en los cuatro suscriptores**, con los mismos campos que hoy desestructuran. **`memo` en `Markdown`.** Y un trinquete que falla si reaparece `useChatStore()` sin argumentos en `src/`.
+   - Con esto, un token repinta `Chat`, que lo necesita, y solo la burbuja en curso vuelve a pasar por el tokenizador.
+   - `export default memo(Markdown)` rompe, en ese archivo, el patrón `export default function` de todos los componentes. Se acepta y se comenta en el propio archivo.
+   - *Descartado*: un selector por campo, como en Voz. Son once campos en `Chat` sin ninguna ganancia sobre `useShallow`.
+   - *Descartado por ahora*: memoizar cada burbuja del hilo. Quitaría también las llamadas a `formatTime` por token, pero obliga a estabilizar los manejadores de cada burbuja en un `Chat.tsx` de 1 322 líneas que ⑪ va a partir, y aumenta el riesgo de que algo deje de actualizarse.
+   - *Descartado por ahora*: un `Intl.DateTimeFormat` compartido para la hora. `format()` lanza una excepción con una fecha inválida donde `toLocaleTimeString` devuelve texto, así que necesitaría la guarda de `fechaDelEstudiante`.
+   - Estos dos últimos quedan anotados como siguiente paso si la medición de después (tarea 3.5) lo pide.
+   - *Descartado*: extender el trinquete a los demás almacenes. Hay seis usos sin selector de `useAuthStore`, `usePreferencesStore` y `useToastStore`, pero no cambian con cada token.
+
+### E-4: el panel
+
+7. **El listado de usuarios pide por lotes y deriva el estado en Python, como hoy.**
+   - Sin filtro son 5 consultas: la versión activa, el recuento, la página, el último consentimiento de los usuarios de la página en una sola consulta (`DISTINCT ON (user_id) … ORDER BY user_id, accepted_at DESC`, que usa `idx_consents_user_latest`) y sus conversaciones en otra (`GROUP BY user_id`, que usa `idx_sessions_user_time`).
+   - Con filtro de consentimiento son 4: la versión activa, los usuarios que pasan los filtros, sus últimos consentimientos en una sola consulta (con los mismos filtros como subconsulta, no como una lista de ids) y las conversaciones de la página.
+   - `_derive_consent_status` no cambia, y la ficha (`get_user_detail`) tampoco.
+   - Las consultas nuevas van donde ⑩ haya dejado las de `users`: en su repositorio, si ya existe, o en el servicio, y ⑩ las moverá.
+   - *Descartado*: una sola consulta con `LATERAL` y el estado en un `CASE` de SQL, filtrando y paginando en la base. Escala mejor, pero copia en SQL la regla del estado de consentimiento, mientras la de Python sigue viva para la ficha: serían dos copias que mantener iguales, y con 30 estudiantes no hace falta.
+8. **Cada exportación se arregla según su forma.**
+   - **Reportes y cola de crisis: una sola consulta** con los mismos filtros y el mismo orden que su listado, sin OFFSET ni recuento (`list_for_export`). Ya reunían todas las filas en memoria antes de emitir, así que la memoria es la misma que hoy. El filtro y el orden se comparten con `list_with_filters` en una función privada del repositorio, para que listado y exportación no puedan separarse.
+   - **Bitácora: por clave**, en lotes de 500 filas en el orden del listado, cada uno a partir de `(created_at, id) < (:c, :i)` de la última fila del anterior, y siempre con el corte fijo que ya tiene.
+   - **Lotes de 500 y no de 100.** El tope de 100 es del listado de la interfaz. Con 500, a 100 000 filas son 201 consultas en lugar de 1 001, y 2,59 s en lugar de 13,27.
+   - **Sin índice nuevo** mientras la bitácora de producción no pase de 100 000 filas. Por debajo, la exportación tarda como mucho 2,6 s en local. Si la tarea 1.2 encuentra más, el índice `(created_at DESC, id DESC)` entra en el grupo 5 con su migración, diseñada con el skill `database-schema-designer`.
+   - *Descartado para la cola*: paginar por clave con el orden de triaje. Mezcla direcciones, una expresión sobre JSONB y `NULLS LAST`: el predicado es difícil de verificar y ningún índice lo serviría.
+   - *Descartado para la bitácora*: una sola consulta. Subiría a memoria la bitácora entera en un contenedor pequeño, y es la tabla que más crece.
+   - *Descartado*: un cursor de servidor (`stream` con `yield_per`). Es una sola consulta con memoria acotada, pero mantiene la transacción abierta durante toda la descarga, justo lo que quita la decisión 9.
+   - *Descartado*: dejar OFFSET y quitar solo el recuento. Pasa de 42,1 a 38,2 s con 100 000 filas: sigue siendo cuadrático.
+9. **La bitácora confirma la transacción tras leer cada lote y antes de emitir sus filas.** Es el principio de `capacidad-bajo-carga`: ninguna transacción abierta mientras se espera algo de fuera, que aquí es el navegador descargando.
+   - Con `expire_on_commit=False` (`core/database.py`), las filas del lote se siguen pudiendo leer.
+   - El corte fijo se mantiene. Con la paginación por clave ninguna fila se repite. Una transacción que empezó antes del corte y confirma durante la exportación puede quedarse fuera si su clave ya quedó atrás; hoy, en cambio, con OFFSET esa fila podía salir repetida.
+   - *Descartado*: una sesión propia por lote. Son más piezas, y la de la petición basta con confirmar.
+10. **Los CSV salen idénticos byte a byte.** Se fija con pruebas contra PostgreSQL escritas antes del cambio, que pasan con el código de hoy y deben seguir pasando. Las pruebas de privacidad de las exportaciones (espacios de seudónimos, destinos ocultos de la bitácora) montan repositorios falsos con `list_with_filters`. Sus dobles pasan a ofrecer también el método nuevo antes del arreglo, y sus mutaciones de R-1 se repiten después (M18).
+
+### PER2-05: el sondeo
+
+11. **Un hook, `hooks/useSondeoVisible.ts`.**
+    - Recibe la consulta y el intervalo, y solo mantiene el intervalo con `document.visibilityState === 'visible'`. Al volver a la pestaña, consulta en el acto y reanuda.
+    - El Resumen lo usa para su refresco de 30 s, y su carga inicial al abrirse no cambia.
+    - `AdminLayout` lo usa con `fetchOnce` cada 60 s. `startPolling` y `stopPolling` salen de `adminStore`, porque solo los usaba `AdminLayout`.
+    - *Descartado*: copiar la guarda de `useLlmPrewarm` en cada sitio. Serían tres implementaciones del mismo patrón. `useLlmPrewarm` no se toca, por regla de la auditoría.
+    - *Descartado*: contadores ligeros para el menú. `/admin/safety-events/pending-count` ya existe, pero faltaría uno de reportes: sería un endpoint nuevo, un contrato nuevo que ⑨ tendría que tipar, para ahorrar unas 16 consultas por minuto por administrador con la pestaña visible.
+    - *Descartado*: pausar también con la ventana visible y sin foco. El administrador puede estar mirándola en otro monitor.
+    - **No se modifica `admin-ui`.** «Auto-refresh cada 30 s SHALL preservarse» sigue siendo cierto con la pestaña visible, y reescribir ese requisito obligaría a copiar entero un texto desfasado que ⑬ va a corregir. Cuando lo corrija, que diga «cada 30 s con la pestaña visible».
+
+### El despliegue
+
+12. **Dos tandas con su merge cada una**, y un commit por grupo, para que cada grupo se pueda revertir solo:
+    - la de frontend (grupos 2, 3 y 6), sin dependencias entre los cambios de arquitectura;
+    - la de backend (grupos 4 y 5), después de ⑩ y preferiblemente de ⑫.
+
+    El cambio se archiva tras la segunda.
+
+## Risks / Trade-offs
+
+- **[El dibujo cambia con la optimización]** → Lo mitigan cuatro cosas:
+  - la precisión elegida por medición (D2);
+  - una prueba del lienzo de cada capa;
+  - la comparación por píxeles de los ocho estados, con un umbral del 0,01 %;
+  - la aprobación a ojo del PO con capturas de antes y después.
+
+  La comparación automática es en Chromium. En Safari la hace el PO en su teléfono tras el despliegue.
+- **[Una capa nueva llega en crudo]** → Las pruebas de precisión y de peso fallan en el CI, y el script `optimizar-avatar` la arregla.
+- **[Un estudiante ya tiene en caché las capas viejas]** → `mabel-static-images` las sirve hasta 30 días. Se ven igual que las nuevas, así que no hace falta invalidar nada.
+- **[La boca de escuchar tarda en Home]** → Son 7,5 KiB. Mientras llega se ve la boca anterior, sin hueco.
+- **[Con `useShallow` o `memo`, algo deja de actualizarse]** → Tres protecciones:
+  - TypeScript rechaza desestructurar un campo que el selector no toma;
+  - dos controles positivos: el título nuevo llega a la barra lateral y la burbuja en curso muestra cada token;
+  - las e2e del chat, el renombrado y la voz.
+- **[El estado de consentimiento del listado cambia al pedirlo por lotes]** → Una sola regla, en Python. Una prueba contra PostgreSQL recorre los cuatro estados, un usuario con dos consentimientos, usuarios sin conversaciones y personal, con y sin filtro y en varias páginas. La ficha no cambia.
+- **[Una exportación cambia su orden o su contenido]** → Pruebas byte a byte contra PostgreSQL, con empates de fecha y de claves de triaje. Además, la fila `export_data` sigue registrando las mismas filas.
+- **[Una guarda de privacidad deja de estar vigilada al cambiar el método]** → Los dobles se adaptan antes del arreglo y se repiten las mutaciones de R-1 (M18). `exigir_clave()` sigue antes del flujo, y `test_exportaciones_sin_clave.py` sigue en verde.
+- **[Las pruebas contra PostgreSQL no corren en el CI]** → Hasta ⑫ (Q-3) se saltan allí. Cada grupo y el cierre las ejecutan a mano con `PRUEBAS_POSTGRES_URL`, y el orden recomendado pone E-4 después de ⑫.
+- **[El sondeo se queda viejo al volver a la pestaña]** → El hook consulta en el acto al volver. Si una pestaña se abre ya oculta, la carga inicial se hace igual.
+- **[Conflictos con los cambios que tocan los mismos archivos]** → El orden de la propuesta es este: ⑧ grupo 7 antes de la tanda de frontend; ⑩ y ⑫ antes de la de backend; y ⑪ después de ella. La tarea 1.1 relee lo que hayan dejado antes de tocar nada.
+
+## Plan de validación
+
+Cada mutación se aplica sobre el código y se corre la suite afectada completa: `PYTHONDONTWRITEBYTECODE=1 python -B -m pytest` (con `PRUEBAS_POSTGRES_URL` en las marcadas `postgres`) o `npx vitest run`. Después se comprueba que falla la prueba nombrada con el mensaje esperado, se restaura y se comprueba con `cmp` que el archivo es idéntico al original (las capas SVG, con `git diff --quiet`).
+
+| # | Mutación | Debe fallar |
+|---|---|---|
+| M1 | Devolver `pelo.svg` a su exportación original | `peso-del-avatar.test.tsx`: «lo que pide Home pesa como mucho 250 KiB con gzip» y «ninguna capa lleva coordenadas con más de dos decimales» |
+| M2 | Precargar sin condición, como hoy | «en Home el avatar pide solo las capas que pinta» |
+| M3 | No precargar nunca | «donde Mabel habla precarga las diez bocas» |
+| M4 | Optimizar una capa con `removeViewBox`, o cambiarle el `viewBox` | «cada capa conserva su lienzo» |
+| M5 | Optimizar con 3 decimales | «ninguna capa lleva coordenadas con más de dos decimales» y la de peso (310,2 KiB) |
+| M6 | `StudentSidebarV3` vuelve a `useChatStore()` | «300 tokens no repintan la barra lateral» y el trinquete, que nombra el archivo |
+| M7 | `SessionDetail` o `SessionEnd` vuelven a `useChatStore()` (dos mutaciones) | el trinquete, que nombra el archivo |
+| M8 | Quitar `memo` de `Markdown` | «los mensajes terminados no se vuelven a analizar mientras llega la respuesta» |
+| M9 | `memo` con una comparación que ignora `text` | «la burbuja en curso muestra cada token» |
+| M10 | Volver a pedir consentimiento y conversaciones por usuario dentro del bucle | `test_el_listado_hace_las_mismas_consultas_con_3_que_con_30[sin-filtro]` |
+| M11 | Lo mismo en el camino con filtro de consentimiento | `test_el_listado_hace_las_mismas_consultas_con_3_que_con_30[con-filtro]` |
+| M12 | Ordenar el `DISTINCT ON` por `accepted_at` ascendente (el consentimiento más antiguo) | `test_el_listado_da_los_mismos_estados_y_totales` (Postgres) |
+| M13 | Reportes o cola vuelven a `list_with_filters` por páginas (dos mutaciones) | `test_reportes_y_cola_leen_en_una_sola_consulta[…]` |
+| M14 | La bitácora vuelve a OFFSET | `test_la_bitacora_se_exporta_por_clave` |
+| M15 | El cursor de la bitácora sin `id`, solo `created_at` | `test_la_bitacora_se_exporta_por_clave` y `test_la_bitacora_se_exporta_entera_con_marcas_iguales` (Postgres) |
+| M16 | Quitar el `commit()` entre lotes | `test_la_bitacora_suelta_la_conexion_entre_lotes` |
+| M17 | La cola se exporta en orden cronológico | `test_las_exportaciones_salen_identicas_byte_a_byte[cola-de-crisis]` (Postgres) |
+| M18 | Con los dobles ya adaptados: la cola firma en el espacio de investigación; la bitácora deja de ocultar el destino | `test_espacios_de_seudonimos.py::TestLoQueSaleEnElCsv::test_la_cola_de_crisis_firma_en_eventos`; `test_bitacora_para_el_administrador.py::TestElCsv::test_la_ficha_que_abre_el_revisor_sale_oculta` |
+| M19 | El hook sin la guarda de visibilidad | `sondeo-visible.test.tsx`: «con la pestaña oculta no consulta» |
+| M20 | El hook no consulta al volver a la pestaña | «al volver refresca en el acto y reanuda» |
+| M21 | `AdminLayout` vuelve al intervalo propio del almacén | `resumen-con-la-pestana-oculta.test.tsx`: «los contadores del menú no consultan con la pestaña oculta» |
+| M22 | El Resumen vuelve a su `setInterval` | «el Resumen no consulta con la pestaña oculta» |
+
+**Mediciones, antes y después:**
+- **E-3b.**
+  - Tamaños y comparación por píxeles de los ocho estados, con las cinco bocas de `speaking`, a 190 px ×2 y 327 px ×3, con `frontend/scripts/comparar-capas-del-avatar.mjs`.
+  - La primera visita a `/home` con la caché vacía en Chromium (Playwright): peticiones, `transferSize` del avatar y total.
+- **E-5.**
+  - Repintados de la barra lateral por 300 tokens (se espera de 300 a 0).
+  - Veces que se analiza el Markdown por token en un hilo con 20 mensajes de Mabel (de 21 a 1).
+  - Para dejar constancia, sin umbral, el tiempo de commit de `Chat` por token con la CPU ×4 en Chromium.
+- **E-4.** `backend/scripts/medir_exportaciones.py`, contra una base local desechable (con «prueba» en el nombre, como las de `tests/postgres/`), con 10 000, 50 000 y 100 000 filas: el tiempo y las consultas de cada exportación, y del listado de usuarios con páginas de 20 y de 100.
+- **PER2-05.** Llamadas en cinco minutos con la pestaña oculta y con la visible, con temporizadores falsos.
+
+**En producción**, tras cada merge que pida el PO:
+- **Tanda de frontend.** El PO hace varias comprobaciones:
+  - abre `/home` en incógnito: 11 peticiones del avatar y del orden de 233 KiB con gzip (o menos, si Cloudflare sirve brotli);
+  - comprueba que el avatar se ve igual en Chrome y en el Safari de un teléfono;
+  - mantiene una conversación completa;
+  - deja el Resumen oculto dos minutos y comprueba que no hay peticiones a `/admin/dashboard` en la pestaña de red.
+- **Tanda de backend.**
+  - Antes del merge, el PO descarga la bitácora, los reportes y la cola de crisis con un «hasta» fijo en el pasado, para que las filas nuevas no entren. Tras el despliegue las repite con los mismos filtros, y deben ser idénticas (`cmp`).
+  - Abre `/admin/users` con y sin filtro de consentimiento.
+  - Si hace falta, el orquestador cuenta filas con el usuario de solo lectura.
+
+## Migration Plan
+
+- Sin migraciones de datos ni cambios de API. El índice de la bitácora solo entra si la tarea 1.2 lo pide. En ese caso va en una migración propia, reversible con `DROP INDEX`, y Railway la aplica al arrancar con `alembic upgrade head`.
+- Dos tandas, con un commit por grupo. Cada tanda se despliega sola, cuando el PO pida su merge.
+- Las capas se sustituyen en su sitio y con la misma ruta. No hay que invalidar cachés.
+- **Marcha atrás.** Se revierte el commit del grupo afectado. Las capas originales vuelven desde git y los CSV vuelven al camino por páginas, que da los mismos bytes. Ningún dato queda escrito en otra forma.
+
+## Open Questions
+
+- **Ninguna bloquea el diseño.** La única puerta del PO es la aprobación a ojo del avatar optimizado antes del merge de la tanda de frontend (tarea 2.5). Recomendación: aprobar 2 decimales, con el 0,0027 % de píxeles distintos. Si el PO ve alguna diferencia, subir a 3 (0,0022 %, 77 KiB más en Home).
+- No bloquea, y ya está decidido: la tanda de frontend podría adelantarse a la ventana A, pero el PO decidió el 2026-09-27 que ⑨ a ⑯ van después del estudio. No se adelanta salvo que lo pida.
