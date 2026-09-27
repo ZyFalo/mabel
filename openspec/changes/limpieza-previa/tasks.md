@@ -162,6 +162,14 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
     - qué rechaza el archivo `.env` y qué ignora el entorno;
     - las siete variables que faltaban (`EXPORT_PSEUDONYM_KEY`, `CANONICAL_HOST`, `REDIRECT_HOSTS` y las cuatro del correo) y las tres propiedades.
   - **Cabecera**: dice qué se revisó el 2026-09-26, sin afirmar que todo el documento esté al día.
+  - **Complemento, en un commit aparte**: la tabla gemela de `TECH_STACK.md` §10, que el ajuste del diseño asignaba a este grupo y se había quedado fuera. Cambian:
+    - la fecha de la fuente;
+    - qué rechaza el `.env`;
+    - `LLM_PROVIDER` como solo respaldo;
+    - las filas de `EXPORT_PSEUDONYM_KEY`, `CANONICAL_HOST` y `REDIRECT_HOSTS`;
+    - las dos citas `config.py:73-83`, que ya apuntaban mal, pasan a `:129-139`.
+
+    `verify_docs.py` sigue en 48, las mismas.
 - [x] 6.4 `docs/FRONTEND_COMPONENTS.md`: `:3` (fecha), `:11` (React 19, Router 7), `:16` (regla de idioma vigente) y `:1289` (SSE por `fetch`, fuera del interceptor). **Hecho**:
   - `:3`: la cabecera dice cuándo fue la última revisión de conjunto y cuándo la última sección.
   - `:11`: React 19, Vite 7, Router 7 y Zustand 5, según `package.json`.

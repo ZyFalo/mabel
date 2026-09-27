@@ -35,7 +35,7 @@ Runtime y framework
 | Uvicorn (`[standard]`) | `>=0.32,<1` | `requirements.txt:8` | Servidor ASGI; `exec uvicorn ...` como PID 1 en Docker para SIGTERM graceful (`Dockerfile:77-79`). |
 | Pydantic Settings | `>=2.6,<3` | `requirements.txt:12` | Carga de `.env` desde la raíz del repo (`app/core/config.py:6`). |
 | SQLAlchemy `[asyncio]` | `>=2.0,<3` | `requirements.txt:9` | ORM async. Repository pattern. |
-| asyncpg | `>=0.30,<1` | `requirements.txt:10` | Driver async para Postgres. URL se coerce a `postgresql+asyncpg://` (`config.py:73-83`). |
+| asyncpg | `>=0.30,<1` | `requirements.txt:10` | Driver async para Postgres. URL se coerce a `postgresql+asyncpg://` (`config.py:129-139`). |
 | Alembic | `>=1.14,<2` | `requirements.txt:11` | Migraciones. Boot del container corre `alembic upgrade head` antes de uvicorn (`Dockerfile:77`). 10 archivos en `backend/alembic/versions/` al 2026-05-24 (1 initial + 2 seeds + 7 evolutivas 006-012). |
 
 Auth y seguridad
@@ -111,7 +111,7 @@ PWA: NO activa al 2026-05-24 (D-15 en backlog; `vite-plugin-pwa` no instalado).
 |---|---|
 | Motor | PostgreSQL 16 (único, dev y prod). |
 | Local | `docker compose up -d` levanta el servicio en `localhost:5433`. |
-| Prod | Railway Managed Postgres; `DATABASE_URL` inyectado por el plugin. Se normaliza a `postgresql+asyncpg://` en `config.py:73-83`. |
+| Prod | Railway Managed Postgres; `DATABASE_URL` inyectado por el plugin. Se normaliza a `postgresql+asyncpg://` en `config.py:129-139`. |
 | Extensión | `pgcrypto` (UUIDs `gen_random_uuid()`). |
 | Migraciones | Alembic. **10 archivos** en `backend/alembic/versions/` al 2026-05-24 (`08b6189ffc35_initial_schema_13_tables` → `012_sessions_hidden`): 1 initial + 2 seeds + 7 evolutivas (006-012). Detalle: `docs/DB_SCHEMA.md` §4 y `docs/AGENTES.md` §9.4. |
 | DDL fuente | `db/schema_postgresql.sql` para referencia humana; los models SQLAlchemy son la fuente real al haber Alembic autogenerate. |
@@ -360,13 +360,14 @@ Se monta en `pages/Home.tsx`, `pages/Chat.tsx`, `pages/Voice.tsx`.
 
 ## 10. Variables de entorno
 
-Fuente: `backend/app/core/config.py` (al 2026-05-24).
+Fuente: `backend/app/core/config.py` (al 2026-09-26). Un archivo `.env` con una clave que `Settings` no declara no arranca (`extra_forbidden`); una variable del entorno del proceso que no declara se ignora. Detalle y pruebas en `docs/BACKEND_SERVICES.md` §7.
 
 | Variable | Default | Propósito |
 |---|---|---|
 | `DATABASE_URL` | (required) | Conexión Postgres. Acepta `postgres://`, `postgresql://` o `postgresql+asyncpg://`; se normaliza. |
 | `JWT_SECRET` | `""` (validado en lifespan) | Secreto HS256 para JWTs. El web aborta boot si vacío; cron lo ignora. |
-| `LLM_PROVIDER` | `openai_compat` | Selecciona adapter en factory. Alt: `gemini_native`. |
+| `EXPORT_PSEUDONYM_KEY` | `""` | Clave HMAC de los seudónimos de las exportaciones CSV (D-08). Vacía = `JWT_SECRET` de respaldo. |
+| `LLM_PROVIDER` | `openai_compat` | **Solo respaldo**: el motor lo elige `system_config.llm_provider_active` (§5.1), y esta variable solo cuenta sin base de datos o con un valor desconocido. Alt: `gemini_native`. |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Endpoint OpenAI-compat. En prod: URL de Modal. |
 | `LLM_API_KEY` | `""` | Bearer key. Fallback automático a `GEMINI_API_KEY` via `settings.effective_llm_api_key`. |
 | `LLM_MODEL` | `gemini-2.5-flash` | Identificador del modelo a invocar. En prod: el ID del fine-tune. |
@@ -375,6 +376,8 @@ Fuente: `backend/app/core/config.py` (al 2026-05-24).
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Legacy adapter only. |
 | `GEMINI_TIMEOUT_MS` | `30000` | Legacy adapter only. |
 | `CORS_ORIGINS` | `http://localhost:5173` | CSV. Parseado en `cors_origins_list` property. |
+| `CANONICAL_HOST` | `""` | Host público definitivo, sin esquema ni puerto. Vacío = sin redirección. Construye también los enlaces de los correos (`public_base_url`). |
+| `REDIRECT_HOSTS` | `""` | Hosts (CSV) que redirigen al canónico, como el subdominio de Railway. |
 | `CONTEXT_WINDOW_SIZE` | `20` | Número de mensajes recientes que `chat_service` pasa al LLM. |
 | `INSTITUTIONAL_EMAIL_DOMAINS` | `academia.umb.edu.co` | Dominios (CSV) admitidos en `/register` como estudiantes (D-24). El admin seed no pasa por este filtro. |
 | `RESEND_API_KEY` | `""` | Correo saliente vía Resend. Vacío = no se envía; el flujo no se rompe. |
