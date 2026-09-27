@@ -36,7 +36,6 @@ from app.models.session import Session as SessionModel
 from app.models.survey_response import SurveyResponse
 from app.models.user import User
 from app.repositories.empathy_rating_repository import EmpathyRatingRepository
-from app.repositories.survey_response_repository import SurveyResponseRepository
 from app.services.consent_eligibility import get_research_eligible_user_ids
 
 # Pilot study runs in Bogotá. All admin "today / last 30 days / per-day bucket"
@@ -313,7 +312,6 @@ def _bucket_score(values: list[float], edges: list[tuple[float, float]], labels:
 class AdminMetricsService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
-        self.survey_repo = SurveyResponseRepository(db)
         # Lazy cache of research-eligible user_ids for the current request.
         # We resolve it once (single SQL roundtrip) and re-use across
         # every method that pulls research/analytics data, so a single

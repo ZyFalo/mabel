@@ -68,10 +68,35 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 
 ## 3. Datos del estudio sin accesos sin filtro (Muerto-2)
 
-- [ ] 3.1 Escribir `backend/tests/test_datos_de_investigacion.py` (recorrido del AST de `metrics_service.py` y `app/repositories/`, con `study_import_service.py` eximido); comprobar que hoy falla en `SurveyResponseRepository` y en los métodos muertos de `EmpathyRatingRepository`
-- [ ] 3.2 Borrar `app/repositories/survey_response_repository.py`, su import (`metrics_service.py:39`) y `self.survey_repo` (`:316`); retirar `create`, `list_unrated_messages`, `count_unrated_messages`, `list_by_filters` y `get_by_id` de `EmpathyRatingRepository`, conservando `stats()`
-- [ ] 3.3 Suites completas en verde, incluida `test_research_eligibility.py`; mutación M9; restaurar y `cmp`
-- [ ] 3.4 Documentación en el mismo commit: `docs/BACKEND_SERVICES.md:396` y `:629`, `docs/DB_SCHEMA.md:841`, y la descripción de `EmpathyRatingRepository`
+- [x] 3.1 Escribir `backend/tests/test_datos_de_investigacion.py` (recorrido del AST de `metrics_service.py` y `app/repositories/`, con `study_import_service.py` eximido); comprobar que hoy falla en `SurveyResponseRepository` y en los métodos muertos de `EmpathyRatingRepository`. **Hecho**:
+  - Antes del arreglo cae nombrando las cuatro consultas de `SurveyResponseRepository` y `list_by_filters` y `get_by_id` de `EmpathyRatingRepository`.
+  - `list_unrated_messages` y `count_unrated_messages` pasan: sí filtran (ver 1.2).
+  - **Más estricta que el diseño, sin cambiar su alcance**:
+    - Recorre **todo `app/`**, no solo métricas y repositorios, con `study_import_service.py` eximido por nombre (y falla si la exención apunta a un archivo que ya no existe).
+    - Comprueba **consulta a consulta**: cada lectura tiene que acabar en un `.where(...)` con el filtro, en la misma sentencia, continuando una consulta filtrada o en una sentencia posterior que usa su variable con el filtro (así pasa `stats()` por `_attach_chain`).
+    - Con el criterio por función, quitar el filtro de la pestaña Estudio de `export_csv` pasaba sin fallar, porque sus otras cuatro pestañas filtran. `test_research_eligibility.py` prueba la consulta de elegibles, no que cada lectura la use.
+  - El spec `datos-de-investigacion` se ajustó a esto.
+  - Control de que el instrumento midió: exige alguna lectura en `metrics_service.py`. Antes del arreglo encuentra 12 funciones que leen, y después 4 (`stats()` y tres de métricas), con 9 consultas. Que las encuentra todas lo prueban M9c, M9d y M9e.
+- [x] 3.2 Borrar `app/repositories/survey_response_repository.py`, su import (`metrics_service.py:39`) y `self.survey_repo` (`:316`); retirar `create`, `list_unrated_messages`, `count_unrated_messages`, `list_by_filters` y `get_by_id` de `EmpathyRatingRepository`, conservando `stats()`. **Hecho**:
+  - `EmpathyRatingRepository` pasa de 250 a 116 líneas y pierde el import de `IntegrityError`; su docstring de módulo se reescribe en español con lo que queda y por qué.
+  - Prueba de ausencia (`git grep -F`, en `backend/` y `frontend/`): ninguna referencia viva; solo las menciones del docstring nuevo.
+  - Formato: los dos archivos ya estaban sin formato en HEAD. `formato_de_mis_tramos.py` (en la carpeta del equipo) confirma que lo que añado sale igual al formatear.
+- [x] 3.3 Suites completas en verde, incluida `test_research_eligibility.py`; mutación M9; restaurar y `cmp`. **Hecho**:
+  - pytest: 1743 pasan y 3 se saltan; `test_research_eligibility.py` y la nueva, 21 pasan. ruff limpio.
+  - Mutaciones (`casos-grupo-3.json`), todas con el archivo restaurado idéntico, y cada una nombra la consulta:
+    - M9a (restaurar `list_by_filters`) cae;
+    - M9c (pestaña Estudio de `export_csv` sin `.where(eligible_survey_filter)`) cae;
+    - M9d (`_attach_chain` sin el `.in_(eligible_user_ids)`) cae;
+    - M9e (`_sus_scores` sin `eligible_filter`) cae.
+  - M9b (restaurar `survey_response_repository.py` entero), a mano porque el archivo no existe: cae nombrando sus cuatro consultas. Se volvió a borrar, y `git status --porcelain` quedó idéntico (`cmp`).
+- [x] 3.4 Documentación en el mismo commit: `docs/BACKEND_SERVICES.md:396` y `:629`, `docs/DB_SCHEMA.md:841`, y la descripción de `EmpathyRatingRepository`. **Hecho**, con las líneas de hoy:
+  - `BACKEND_SERVICES.md`:
+    - el constructor de métricas (`:424`) y su recuento de líneas;
+    - la tabla de repositorios: 14 a 13, la fila de empatía reescrita, la de encuestas fuera y una nota con quién lee y escribe `survey_responses`;
+    - el párrafo histórico de la cola (`:404`);
+    - `INVALID_SCORE`, `ALREADY_RATED` y `RATING_NOT_FOUND` salen de la lista de códigos, porque ya no los emite nada.
+  - `DB_SCHEMA.md`: 14 archivos a 13, `survey_responses` sin repositorio, y `EmpathyRatingRepository` con lo que tiene de verdad (describía `list_queue` y `list_rated`, que nunca existieron).
+  - `verify_docs.py`: 48, las mismas.
 
 ## 4. Scripts huérfanos (Muerto-3)
 
