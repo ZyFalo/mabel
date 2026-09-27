@@ -335,7 +335,16 @@
   - Segunda validación de ⑦: el coste de «morir» corregido donde se enseñaba mal —el docstring de `vocabulario_aprobado.py`, el diseño (riesgos), `BACKEND_SERVICES.md` y el plan—, con la muestra nueva y la advertencia de que la prueba cubre los bancos y la muestra, no el idioma entero; `FRONTEND_COMPONENTS.md` (las respuestas de una apertura anterior); el diseño también en el saludo; y los recuentos.
 - [x] 8.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos. **Hecho el 2026-09-26** por un equipo aparte (workflow `validar-cambio`): primera pasada `wf_1bdfaa9b-38f` (16 confirmados), segunda `wf_403e05da-551` (9 confirmados; el más grave, que retirar «morir» perdía una clase de ideación, se resolvió conservándola) y tercera `wf_e7c676cc-6b1`, solo sobre la veracidad de la tabla (exacta; un arreglo de documentación). Todo resuelto hasta `224779d`
 - [x] 8.4 Commit en `release/testing` y push. **Hecho el 2026-09-26**: la rama del implementador, en un solo commit sobre `limpieza-previa`, con los conflictos de recuentos resueltos a mano
-- [ ] 8.5 **(PO)** Pedir el merge a `master`; tras el despliegue, comprobar con solo lectura la configuración y que `/api/v1/health` responde, sin abrir el panel SOS en producción
+- [x] 8.5 **(PO)** Pedir el merge a `master`; tras el despliegue, comprobar con solo lectura la configuración y que `/api/v1/health` responde, sin abrir el panel SOS en producción
+  - **Hecho la noche del 2026-09-26.** El PO pidió el merge tras ver una degeneración real en producción: `711891f`, activo en Railway, arrancó sin errores.
+    - La respuesta de las 23:34 salió con la ola 2 ya activa y quedó con `corte = degeneracion`, pero a los 2238 caracteres.
+    - Con el texto que pegó el PO, el segundo freno la habría cortado hacia el carácter 1000.
+  - `/api/v1/health` responde 200, y el JS de entrada lleva el rótulo de la 155.
+  - Configuración leída con el usuario de solo lectura, idéntica a la foto de la 1.3:
+    - `sos_hotline_numbers` = `[]`, así que se usan los respaldos;
+    - las 17 claves de siempre, umbral 4, guardarraíles activos y `mabel_gemma4`.
+  - No se abrió el panel SOS.
+  - Quedan del PO la 4.3 (las líneas) y la 5.7 (el vocabulario), y la 4.4 para verificarlas.
 
 ## 9. Comportamiento del modelo antes del estudio (decisiones del PO del 2026-09-26)
 
