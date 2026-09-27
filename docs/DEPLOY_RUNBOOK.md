@@ -220,6 +220,7 @@ Verificar admin login:
 2. Login con `ADMIN_EMAIL` + `ADMIN_PASSWORD` (en el primer despliegue; después, con la que el administrador haya puesto desde el panel).
 3. Si redirige a `/admin/dashboard` → seed funcionó.
 4. Si redirige a `/consent` o `/access-denied` → el seed no marcó el `role='admin'` (revisar logs del seed).
+5. En Configuración → Estado del sistema, «Versión de la app» enseña el hash corto del commit desplegado: sirve para confirmar qué versión está sirviendo. Lo pasa el `Dockerfile` al build del frontend, desde `RAILWAY_GIT_COMMIT_SHA` (declarada con `ARG`, porque Railway solo pasa sus variables a un build con Dockerfile si la etapa las declara). Si dice «build local», el build no recibió el SHA (desde el 2026-09-27; antes enseñaba siempre «0.1.0»).
 
 ### 3.8 Dominio propio — `soymabel.com`
 

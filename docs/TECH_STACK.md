@@ -273,7 +273,7 @@ Flujo:
 
 `Dockerfile` (87 líneas) — referencia exacta:
 
-- **Stage 1 (`node:20-alpine`)**: instala deps frontend, `VITE_API_URL=/api/v1`, `npm run build`. Esto baked la base URL relativa para que axios pegue al mismo host del backend en Railway → cero CORS, sin segundo dominio.
+- **Stage 1 (`node:20-alpine`)**: instala deps frontend, `VITE_API_URL=/api/v1`, `npm run build` con `VITE_APP_VERSION` = los 7 primeros caracteres de `RAILWAY_GIT_COMMIT_SHA` (declarada con `ARG`; es la «Versión de la app» de Configuración, y fuera de Railway queda «build local»). Esto baked la base URL relativa para que axios pegue al mismo host del backend en Railway → cero CORS, sin segundo dominio.
 - **Stage 2 (`python:3.11-slim`)**: instala `libpq5` y `curl`, copia `backend/`, copia `dist/` del Stage 1 a `/app/static/`.
 - ENV: `PYTHONDONTWRITEBYTECODE=1`, `PYTHONUNBUFFERED=1`, `PYTHONPATH=/app` (crítico para que `python scripts/seed_admin.py` resuelva `from app.core.config import settings`).
 - Boot:

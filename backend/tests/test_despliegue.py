@@ -143,3 +143,31 @@ def test_lo_que_copia_el_dockerfile_viaja():
         assert not _excluido(origen), (
             f"el Dockerfile copia {origen} y el .dockerignore lo deja fuera: la imagen no se construiría"
         )
+
+
+def _etapa_del_frontend() -> str:
+    """El texto de la etapa `frontend-build` del Dockerfile, hasta la siguiente."""
+    dockerfile = (RAIZ / "Dockerfile").read_text(encoding="utf-8")
+    inicio = dockerfile.index("AS frontend-build")
+    fin = dockerfile.index("\nFROM ", inicio)
+    return dockerfile[inicio:fin]
+
+
+def test_el_build_del_frontend_recibe_el_hash_del_commit():
+    """Configuración enseña con qué commit se construyó la app (tarea 7.4 de `limpieza-previa`).
+
+    Railway solo pasa sus variables a un build con Dockerfile si la etapa las
+    declara con `ARG` (docs.railway.com/guides/dockerfiles). Sin eso,
+    `VITE_APP_VERSION` llega vacía y la fila «Versión de la app» diría «build
+    local» en producción. Hasta el 2026-09-27 no se definía en ningún sitio y
+    el panel enseñaba siempre «0.1.0», que no era ninguna versión.
+    """
+    etapa = _etapa_del_frontend()
+    assert re.search(r"^ARG RAILWAY_GIT_COMMIT_SHA\b", etapa, re.MULTILINE), (
+        "la etapa del frontend no declara ARG RAILWAY_GIT_COMMIT_SHA: Railway no le pasa el SHA"
+    )
+    build = [linea for linea in etapa.splitlines() if "npm run build" in linea]
+    assert build, "la etapa del frontend ya no ejecuta npm run build: revisa esta prueba"
+    assert "VITE_APP_VERSION=" in build[0] and "RAILWAY_GIT_COMMIT_SHA" in build[0], (
+        f"el build no recibe el hash del commit como VITE_APP_VERSION: {build[0]!r}"
+    )

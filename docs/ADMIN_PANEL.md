@@ -1042,7 +1042,7 @@ Tabla original:
 
 Origen: code-review automático del commit que ingresó:
 - Sección 04 "Proveedor LLM" enriquecida (snapshot read-only + last_test persistido).
-- Sección 05 "Estado del sistema" con chequeo real backend (DB, LLM, Piper, faster-whisper, uptime — desde 2026-09-06 la voz es una fila informativa: Web Speech API en navegador) reemplazando el "Configurado" hardcoded.
+- Sección 05 "Estado del sistema" con chequeo real backend (DB, LLM, Piper, faster-whisper, uptime — desde 2026-09-06 la voz es una fila informativa: Web Speech API en navegador) reemplazando el "Configurado" hardcoded. Desde el 2026-09-27, la fila «Versión de la app» enseña el hash corto del commit con el que se construyó (`utils/versionDeLaApp.ts`, tarea 7.4 de `limpieza-previa`), o «build local» si el build no lo recibió; antes enseñaba siempre «0.1.0».
 - Botones "Probar conexión" + "Volver a comprobar" restilados a outline neutral.
 
 **Estado original:** 10 hallazgos detectados, **0 arreglados**, decisión deliberada de diferir todos para iterar contra el panel real antes de tocar arquitectura. Severidad ordenada de mayor a menor. **F1 era bloqueante para deploy** (compliance Ley 1581).

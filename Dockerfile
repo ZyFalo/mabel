@@ -19,8 +19,13 @@ RUN npm ci
 COPY frontend/ ./
 
 # Build de producción
+# La fila «Versión de la app» de Configuración enseña el hash corto del commit
+# (tarea 7.4 de `limpieza-previa`). Railway solo pasa sus variables al build si
+# la etapa las declara con ARG; fuera de Railway llega vacía y la fila dice
+# «build local».
+ARG RAILWAY_GIT_COMMIT_SHA=""
 ENV VITE_API_URL=/api/v1
-RUN npm run build
+RUN VITE_APP_VERSION="$(printf '%s' "$RAILWAY_GIT_COMMIT_SHA" | cut -c1-7)" npm run build
 
 # --------------------------------------------------------------------------
 # Stage 2 — Imagen final: Python + FastAPI sirviendo API y SPA

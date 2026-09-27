@@ -250,6 +250,16 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
       - `vite.config.js` y `email_templates.py` ya estaban sin formato antes del cambio (C-5), y el cambio solo borra líneas: no se formatean enteros.
     - `verify_docs.py`: 48, las mismas. Sin mutación: es código muerto, y la evidencia es la búsqueda más las suites.
 - [x] 7.4 **(PO)** Decidir si la fila «Versión de la app» (`Config.tsx:2239`, `VITE_APP_VERSION`) se retira o recibe un valor real. **Decidido el 2026-09-26**: recibe el hash corto del commit en el build
+  - **Implementado el 2026-09-27** por el orquestador (la decisión estaba marcada, pero nada la hacía: el panel enseñaba siempre «0.1.0»).
+    - `frontend/src/utils/versionDeLaApp.ts`: el hash corto (7 caracteres) si llega un SHA; «build local» si no llega nada; el valor tal cual en otro caso. Configuración lo usa en la fila de siempre, sin cambiar la interfaz.
+    - El `Dockerfile` declara `ARG RAILWAY_GIT_COMMIT_SHA` en la etapa del frontend y construye con `VITE_APP_VERSION` = sus 7 primeros caracteres. Railway solo pasa sus variables a un build con Dockerfile si la etapa las declara con `ARG` (docs.railway.com/guides/dockerfiles, consultado ese día).
+    - **Prueba primero**:
+      - `frontend/src/utils/__pruebas__/version-de-la-app.test.ts` (6 casos): caía porque el módulo no existía;
+      - `backend/tests/test_despliegue.py::test_el_build_del_frontend_recibe_el_hash_del_commit`: caía con «no declara ARG RAILWAY_GIT_COMMIT_SHA».
+    - **Comprobado a mano**: la línea del Dockerfile en `sh` da `d0beb8f` con el SHA y queda vacía sin él. Un build con `VITE_APP_VERSION=d0beb8f` lo mete en el trozo `panel-Config-*.js`, y ya no aparece «0.1.0».
+    - **Mutaciones** (`grupo-7/casos-7.4.json`), 4 de 4, que caen y quedan restauradas idénticas: vuelve «0.1.0» en el ayudante; Configuración sin el ayudante; sin `ARG`; y el build sin la versión.
+    - **Documentación**: `DEPLOY_RUNBOOK.md` §3.7 (el hash sirve para confirmar qué versión corre), `TECH_STACK.md` (etapa 1), `ADMIN_PANEL.md` (sección 05) y la fila MUE2-07 del plan.
+    - pytest 2282 y 15 fallos esperados; vitest 545.
 
 ## 8. Cierre
 
