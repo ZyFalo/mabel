@@ -1107,6 +1107,7 @@ numpy==2.4.6 ; python_full_version < '3.12' \
     --hash=sha256:f74a575920ab21fe304421a3fc28793d82e299cae9eccb37084e9fc7f3617c20
     # via
     #   -c requirements.lock
+    #   -r requirements.txt
     #   scipy
 numpy==2.5.3 ; python_full_version >= '3.12' \
     --hash=sha256:012e66aca395d795496446e52aeeb5866312a5d4d3f27da270e5a0b43f70dc5c \
@@ -1177,6 +1178,7 @@ numpy==2.5.3 ; python_full_version >= '3.12' \
     --hash=sha256:ffdc76bfcae6b255dff75202c5e7feaf95b40246bc0a17944facc1fecf9f79ab
     # via
     #   -c requirements.lock
+    #   -r requirements.txt
     #   scipy
 openai==1.109.1 \
     --hash=sha256:6bcaf57086cf59159b8e27447e4e7dd019db5d29a438072fbd49c290c7e65315 \

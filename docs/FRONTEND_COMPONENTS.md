@@ -1262,10 +1262,9 @@ function getTimedGreeting(name: string, date?: Date): string
 type SeverityLevel = 1 | 2 | 3 | 4 | 5
 const SEVERITY_LABELS: { 1:'Leve', 2:'Baja', 3:'Media', 4:'Alta', 5:'Crítica' }
 const SEVERITY_DESCRIPTIONS: Record<SeverityLevel, string>
-function severityShort(n): string   // "3 — media"
 function severityLong(n): string    // "3 — Media. Atención requerida. ..."
 ```
-Single source of truth para el rubric 1–5 compartido por `safety_events.severity` (auto-calculado por guardrails) y `message_reports.severity` (estudiante).
+Single source of truth para el rubric 1–5 compartido por `safety_events.severity` (auto-calculado por guardrails) y `message_reports.severity` (estudiante). `severityShort` («3 — media») **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-07): nada la llamaba. Los filtros de Reportes y de la cola de crisis y la escala del umbral en Configuración escriben ese mismo texto a mano con `SEVERITY_LABELS`.
 
 ### `apiError.ts`
 ```ts
@@ -1279,21 +1278,21 @@ Coerciona Axios errors a string. Maneja FastAPI 422 `detail: Array<{type,loc,msg
 Catálogos compartidos del check-in (no es en `utils/`, ver path real). Exporta `FOCUS_OPTIONS`, `FOCUS_LABEL_MAP`, `FOCUS_COLOR_MAP`, `MOOD_LEVELS` (5 niveles caritas → escala 0-10), `SLEEP_QUALITY_LEVELS` (4 niveles categóricos), `STRESS_LEVELS`, `LONELINESS_LEVELS`, `ENERGY_LEVELS` (3 escalas 1–4). Helpers: `moodLevelFromValue(v)` (mapea 0-10 al MoodLevel más cercano), `normalizeFocus(raw)` (string legacy o array → string[]).
 
 ### `constants/roles.ts`
-Vocabulario de roles del panel — **una sola fuente** (nuevo el 2026-09-14, D-29). Exporta `ROLE_LABEL` (etiqueta completa: `Estudiante` · `Administración` · `Revisión clínica` · `Sistema`), `ROLE_LABEL_COMPACT` (variante corta para el pie del menú lateral y las píldoras de tabla densa, donde «ADMINISTRACIÓN · V1.0 MVP» no cabe en una línea), `STAFF_ROLES` / `isStaffRole(role)`, y los helpers `formatRole` / `formatRoleCompact`.
+Vocabulario de roles del panel — **una sola fuente** (nuevo el 2026-09-14, D-29). Exporta `ROLE_LABEL` (etiqueta completa: `Estudiante` · `Administración` · `Revisión clínica` · `Sistema`), `ROLE_LABEL_COMPACT` (variante corta para el pie del menú lateral y las píldoras de tabla densa, donde «ADMINISTRACIÓN · V1.0 MVP» no cabe en una línea), `STAFF_ROLES` / `isStaffRole(role)`, y el helper `formatRole`. `formatRoleCompact` **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-07): nada la llamaba, y el menú lateral y la cabecera leen `ROLE_LABEL_COMPACT` directamente.
 
 Por qué existe: al nacer `clinical_reviewer` aparecieron cuatro mapas de etiquetas casi iguales en cuatro archivos, y ya diferían entre sí — «Admin» en el menú lateral y en la bitácora, «Administración» en la ficha de usuario. La misma cuenta se llamaba de dos formas en dos pantallas contiguas. Vive en `constants/` y no en `components/admin/` porque `guards/` también necesita saber qué es una cuenta de personal, y un guardia de rutas no debe importar de un modal.
 
 Dos criterios heredados de `consentLabels.ts`: un rol **desconocido** se muestra en crudo en lugar de disfrazarse de «Estudiante» (mejor un identificador raro en pantalla que una etiqueta bonita que miente sobre el privilegio de una cuenta), e `ROLE_LABEL` incluye `system`, que **no** es un valor de `users.role` sino de `audit_logs.actor_role`, para que la bitácora no necesite su propio mapa. `STAFF_ROLES` debe coincidir con `_STAFF_ROLES` en `backend/app/services/admin/users_service.py`: son el mismo contrato escrito dos veces y, si divergen, el panel ofrece un botón que el servidor rechaza. `src/constants/__pruebas__/roles.test.ts` lee ese archivo y falla si divergen. Desde el 2026-09-26 `isStaffRole` sale de `STAFF_ROLES` (antes repetía el literal, y la lista no la importaba nadie): un rol de personal nuevo se añade en un solo sitio.
 
 ### `constants/eventTypes.ts`
-Vocabulario de los tipos de evento de seguridad — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `EVENT_TYPE_LABEL`, `EVENT_TYPE_LABEL_COMPACT` (para leyendas de gráficos y celdas estrechas, donde «Se mostraron líneas de ayuda» no cabe) y los helpers `formatEventType` / `formatEventTypeCompact`.
+Vocabulario de los tipos de evento de seguridad — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `EVENT_TYPE_LABEL`, `EVENT_TYPE_LABEL_COMPACT` (para leyendas de gráficos y celdas estrechas, donde «Se mostraron líneas de ayuda» no cabe) y el helper `formatEventType`. `formatEventTypeCompact` **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-07): nada la llamaba, y las leyendas del Resumen y de Métricas leen `EVENT_TYPE_LABEL_COMPACT` directamente.
 
 Por qué existe: había **tres** mapas con estas mismas claves —cola de crisis, resumen y métricas— y ya divergían entre sí. Peor: el del resumen listaba siete tipos que **el sistema no escribe nunca** (`crisis`, `suicide_risk`, `self_harm`, `violence`, `abuse`, `guardrail_violation`, `other`), así que la leyenda del donut no casaba ninguno y mostraba los identificadores en crudo.
 
 Los tres valores reales, con su único autor en el backend: `risk_detected` (`guardrails_service`), `redirect_shown` (el navegador al mostrarse el panel de ayuda) y `user_report` (`report_service`). Están restringidos por `Literal` en `backend/app/schemas/guardrails.py`. «Señal de riesgo» y no «Riesgo detectado» a propósito: saltaron unas palabras clave, el sistema no diagnosticó nada. Mismo criterio que `roles.ts` y `consentLabels.ts` — un tipo desconocido se muestra **en crudo** en vez de disfrazarse de otro.
 
 ### `constants/reportReasons.ts`
-Motivos por los que un estudiante reporta una respuesta de Mabel — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `REPORT_REASON_LABEL`, `REPORT_REASONS` (el orden en que se ofrecen) y `formatReportReason`. Lo consumen `chat/ReportModal` (donde el estudiante elige) y `admin/Reports` (donde bienestar lee).
+Motivos por los que un estudiante reporta una respuesta de Mabel — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `REPORT_REASON_LABEL` y `REPORT_REASONS` (el orden en que se ofrecen); `formatReportReason` **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-07) porque nada la llamaba. Lo consumen `chat/ReportModal` (donde el estudiante elige) y `admin/Reports` (donde bienestar lee).
 
 Las dos pantallas tenían su propia lista y habían divergido: el estudiante marcaba «Alucinación» y quien revisaba leía «Respuesta inventada». El cambio a «Respuesta inventada» en ambos lados no es cosmético — en un producto de salud mental «alucinación» significa otra cosa, e invita a entender que el **estudiante** tiene alucinaciones cuando lo que dice es que Mabel se inventó un dato. Los valores guardados (`hallucination`, `harmful`, `privacy`, `low_empathy`, `other`) **no** cambian: son el contrato con `message_reports.reason` y con los datos ya recogidos.
 

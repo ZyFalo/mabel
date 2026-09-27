@@ -52,7 +52,8 @@ LLM / dependencias auxiliares
 |---|---|---|
 | openai | `>=1.50,<2` | Cliente del adapter por defecto (`OpenAICompatAdapter`). |
 | google-generativeai | `>=0.8,<1` | Solo para `GeminiAdapter` legacy (fallback cuando `LLM_PROVIDER=gemini_native`). |
-| scipy | `>=1.13,<2` | Estadística inferencial del panel admin: `ttest_rel`, `wilcoxon`, `shapiro`, `t.ppf` para IC, además de Cohen's d. Importado en `backend/app/services/admin/metrics_service.py:27`. **Carga `numpy` transitivamente** (numpy NO está declarado en `requirements.txt`; si scipy cambia su dep tree, el panel rompe — ver DR-13 en `AGENTES.md` §10). |
+| scipy | `>=1.13,<2` | Estadística inferencial del panel admin: `ttest_rel`, `wilcoxon`, `shapiro`, `t.ppf` para IC, además de Cohen's d. Importado en `backend/app/services/admin/metrics_service.py:27`. |
+| numpy | `>=2.0,<3` | Medias, desviaciones y medianas del panel y del estudio (`metrics_service.py:26`). Llegaba de rebote con scipy sin estar declarado (DR-13 en `AGENTES.md` §10); se declara desde el 2026-09-27 (`limpieza-previa`, MUE2-07) y el bloqueo no cambió de versión: 2.4.6 en Python 3.11 y 2.5.3 en 3.12 o más. |
 | python-dotenv | `>=1.0,<2` | Carga `.env` (en local; Railway inyecta directo). |
 | Ruff | `>=0.8,<1` | Linter + formatter Python. |
 

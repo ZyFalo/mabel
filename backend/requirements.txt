@@ -21,4 +21,9 @@ openai>=1.50,<2
 # cambio de SDK del LLM no se lleve por delante el envío de correo.
 httpx>=0.27,<1
 scipy>=1.13,<2
+# `metrics_service.py` importa numpy directamente (medias, desviaciones y
+# medianas del panel y del estudio). Llegaba de rebote con scipy; se declara
+# para que un cambio en las dependencias de scipy no se lo lleve (DR-13,
+# MUE2-07).
+numpy>=2.0,<3
 ruff>=0.8,<1

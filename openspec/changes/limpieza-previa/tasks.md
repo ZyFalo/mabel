@@ -236,11 +236,19 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
     - El plan de mitigación, y los recuentos de `CLAUDE.md` y `TESTING_STRATEGY.md` §4.5.
 
     `verify_docs.py`: 48, las mismas.
-- [ ] 7.3 MUE2-07:
+- [x] 7.3 MUE2-07:
   - retirar `@keyframes bar-pulse` (`index.css:698`), `ROJO_OSCURO` (`email_templates.py:30`), `public/vite.svg`, `src/assets/react.svg` y la regla PWA de `vite.config.js:80-88`;
   - retirar `formatReportReason`, `formatEventTypeCompact`, `formatRoleCompact` y `severityShort`, con sus menciones en `FRONTEND_COMPONENTS.md` y `ADMIN_PANEL.md`;
   - declarar `numpy` en `backend/requirements.txt`, compatible con la 2.4.2 instalada;
   - build, suites y e2e en verde
+  - **Hecho el 2026-09-27.** Lo empezó el implementador del grupo 7, que se atascó antes de las e2e. Lo cerró el orquestador sobre `release/testing`:
+    - **Ausencia**: `git grep` no encuentra `ROJO_OSCURO`, `bar-pulse`, `vite.svg`, `react.svg`, `formatReportReason`, `formatEventTypeCompact`, `formatRoleCompact` ni `severityShort` en `backend/app`, `backend/scripts`, `frontend/src`, `frontend/index.html`, `frontend/public` ni `frontend/e2e`.
+      - `EVENT_TYPE_LABEL_COMPACT` y `ROLE_LABEL_COMPACT` se quedan: los usan directamente `AdminHeader`, `AdminSidebar`, el Resumen y Métricas. Solo sobraban sus funciones envoltorio.
+      - La API no tiene ninguna ruta `/tts`, `/asr` ni `/voice`, así que la regla PWA de audio no protegía nada.
+    - **`numpy`**: `numpy>=2.0,<3` en `requirements.txt`, con su motivo (`metrics_service.py` lo importa directamente). En los dos bloqueos solo cambia la anotación de origen (`-r requirements.txt`); las versiones siguen siendo 2.4.6 para Python < 3.12 y 2.5.3 para ≥ 3.12. `test_dependencias_fijadas.py` pasa.
+    - **Suites**: pytest 2281 y 15 fallos esperados, con PostgreSQL; ruff limpio; vitest 539; tsc limpio; ESLint en 19 avisos (uno menos); build bien.
+      - `vite.config.js` y `email_templates.py` ya estaban sin formato antes del cambio (C-5), y el cambio solo borra líneas: no se formatean enteros.
+    - `verify_docs.py`: 48, las mismas. Sin mutación: es código muerto, y la evidencia es la búsqueda más las suites.
 - [x] 7.4 **(PO)** Decidir si la fila «Versión de la app» (`Config.tsx:2239`, `VITE_APP_VERSION`) se retira o recibe un valor real. **Decidido el 2026-09-26**: recibe el hash corto del commit en el build
 
 ## 8. Cierre

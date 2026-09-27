@@ -33,8 +33,3 @@ export const REPORT_REASONS = [
   'low_empathy',
   'other',
 ] as const
-
-export function formatReportReason(reason: string | null | undefined): string {
-  if (!reason) return '—'
-  return REPORT_REASON_LABEL[reason] ?? reason
-}

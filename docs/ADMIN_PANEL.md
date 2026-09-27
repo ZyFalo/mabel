@@ -984,7 +984,7 @@ Uso típico:
 
 ### 11.2 Severity utility (`frontend/src/utils/severity.ts`)
 
-Single source of truth para rúbrica 1-5: `SEVERITY_LABELS`, `SEVERITY_DESCRIPTIONS`, `severityShort()`, `severityLong()`. Desde la fase 4 (2026-09-14) la escala es **visible**, no solo un `title`: leyenda desplegable en la cola de crisis, opciones `1 — leve … 5 — crítica` en los dos filtros, y la palabra junto al número (`4 · Alta`) en la tabla del resumen. Usado en:
+Single source of truth para rúbrica 1-5: `SEVERITY_LABELS`, `SEVERITY_DESCRIPTIONS` y `severityLong()`. `severityShort()` se retiró el 2026-09-27 (`limpieza-previa`, MUE2-07): nada la llamaba, y los dos filtros y la escala del umbral componen «N — etiqueta» con `SEVERITY_LABELS`. Desde la fase 4 (2026-09-14) la escala es **visible**, no solo un `title`: leyenda desplegable en la cola de crisis, opciones `1 — leve … 5 — crítica` en los dos filtros, y la palabra junto al número (`4 · Alta`) en la tabla del resumen. Usado en:
 - `/admin/reports` (filtro + badge + `InfoHint` que aclara que ahí la severidad **la elige el estudiante**)
 - `/admin/safety-events` (filtro + badge + leyenda `<details>` «Escala de severidad»)
 - `/admin` (columna Severidad de la tabla de conversaciones con eventos)

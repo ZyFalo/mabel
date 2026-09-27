@@ -74,11 +74,6 @@ export function formatRole(role: string | null | undefined): string {
   return ROLE_LABEL[role] ?? role
 }
 
-export function formatRoleCompact(role: string | null | undefined): string {
-  if (!role) return '—'
-  return ROLE_LABEL_COMPACT[role] ?? ROLE_LABEL[role] ?? role
-}
-
 /**
  * Casa de cada rol — a dónde va alguien cuando aterriza donde no le
  * toca, y a dónde lo manda el login. Es `Record<UserRole, string>` a

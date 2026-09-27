@@ -695,16 +695,6 @@ body {
       transform: scale(1.55);
     }
   }
-  @keyframes bar-pulse {
-    from {
-      transform: scaleY(0.6);
-      opacity: 0.35;
-    }
-    to {
-      transform: scaleY(1.2);
-      opacity: 0.85;
-    }
-  }
   @keyframes rotate {
     from {
       transform: rotate(0deg);

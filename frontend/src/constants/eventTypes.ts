@@ -55,8 +55,3 @@ export function formatEventType(eventType: string | null | undefined): string {
   if (!eventType) return '—'
   return EVENT_TYPE_LABEL[eventType] ?? eventType
 }
-
-export function formatEventTypeCompact(eventType: string | null | undefined): string {
-  if (!eventType) return '—'
-  return EVENT_TYPE_LABEL_COMPACT[eventType] ?? EVENT_TYPE_LABEL[eventType] ?? eventType
-}

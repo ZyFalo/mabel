@@ -34,11 +34,6 @@ export const SEVERITY_DESCRIPTIONS: Record<SeverityLevel, string> = {
   5: 'Intervención inmediata. Ideación de daño explícita. Activa el panel SOS automáticamente.',
 }
 
-/** "N — Etiqueta" for compact lists (filters, slider markers). */
-export function severityShort(n: SeverityLevel): string {
-  return `${n} — ${SEVERITY_LABELS[n].toLowerCase()}`
-}
-
 /** "N — Etiqueta. Descripción operativa." for tooltips and accessible labels. */
 export function severityLong(n: SeverityLevel): string {
   return `${n} — ${SEVERITY_LABELS[n]}. ${SEVERITY_DESCRIPTIONS[n]}`
