@@ -307,7 +307,7 @@ export default function ReportModal({ messageId, onClose, onReported }: ReportMo
                 fontSize: 11,
                 textAlign: 'right',
                 marginTop: 4,
-                color: 'var(--ink-400)',
+                color: 'var(--ink-500)',
               }}
             >
               {details.length}/1000

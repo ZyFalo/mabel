@@ -69,7 +69,7 @@ interface CheckinContextPopoverProps {
 function moodLabel(score: number | null | undefined): { label: string; color: string } {
   if (score == null) return { label: '—', color: 'var(--ink-500)' }
   if (score >= 8) return { label: 'Muy bien', color: 'var(--success-700)' }
-  if (score >= 6) return { label: 'Bien', color: 'var(--success-600)' }
+  if (score >= 6) return { label: 'Bien', color: 'var(--success-700)' }
   if (score >= 4) return { label: 'Regular', color: 'var(--warn-700)' }
   if (score >= 2) return { label: 'Bajo', color: 'rgb(194,65,12)' }
   return { label: 'Muy bajo', color: 'var(--danger-700)' }
@@ -505,7 +505,7 @@ export default function CheckinContextPopover({
                 <p
                   style={{
                     fontSize: 11,
-                    color: 'var(--ink-400)',
+                    color: 'var(--ink-500)',
                     marginTop: 10,
                     marginBottom: 0,
                     textAlign: 'right',
@@ -598,7 +598,7 @@ export default function CheckinContextPopover({
                 <p
                   style={{
                     fontSize: 11,
-                    color: 'var(--ink-400)',
+                    color: 'var(--ink-500)',
                     marginTop: 10,
                     marginBottom: 0,
                     textAlign: 'right',

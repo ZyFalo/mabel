@@ -26,6 +26,7 @@ import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import { FOCUS_LABEL_MAP, normalizeFocus } from '../constants/checkin'
+import { SIN_FECHA, fechaDelEstudiante } from '../utils/formatoDeFechas'
 
 // Etiquetas humanas para las escalas 1-4 + sleep_quality. Duplicadas
 // localmente (no en constants/checkin.ts) porque el render de la
@@ -57,18 +58,15 @@ const SLEEP_QUALITY_LABEL: Record<string, string> = {
   muy_bien: 'Muy bien',
 }
 
-function formatDateTime(dateStr: string) {
-  return new Date(dateStr).toLocaleString('es-CO', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
+// Con guarda: una fecha que no se pueda interpretar se pinta «—», nunca
+// «Invalid Date» (C-3a). El formato es el de siempre, ahora compartido.
+const formatDateTime = fechaDelEstudiante
 
 function formatDuration(start: string, end: string) {
   const ms = new Date(end).getTime() - new Date(start).getTime()
+  // Con una de las dos fechas rota la resta da NaN, y la ficha decía
+  // «NaN h NaN min».
+  if (Number.isNaN(ms)) return SIN_FECHA
   const minutes = Math.round(ms / 60000)
   if (minutes < 1) return 'Menos de 1 min'
   if (minutes < 60) return `${minutes} min`
@@ -248,7 +246,7 @@ export default function SessionDetail() {
         >
           Inicio
         </button>
-        <span style={{ color: 'var(--ink-300)' }}>›</span>
+        <span style={{ color: 'var(--ink-400)' }}>›</span>
         <span style={{ color: 'var(--ink-700)' }}>
           Sesión del {formatDateTime(session.started_at)}
         </span>

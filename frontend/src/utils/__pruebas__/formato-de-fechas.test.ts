@@ -4,6 +4,7 @@ import {
   fechaYHoraConSegundos,
   fechaCorta,
   soloFecha,
+  fechaDelEstudiante,
   SIN_FECHA,
 } from '../formatoDeFechas'
 
@@ -37,6 +38,21 @@ describe('formato de fechas del panel', () => {
       expect(fechaYHoraConSegundos(valor as string | null | undefined)).toBe(SIN_FECHA)
       expect(fechaCorta(valor as string | null | undefined)).toBe(SIN_FECHA)
       expect(soloFecha(valor as string | null | undefined)).toBe(SIN_FECHA)
+      expect(fechaDelEstudiante(valor as string | null | undefined)).toBe(SIN_FECHA)
+    })
+  })
+
+  describe('fechaDelEstudiante — la ficha de una conversación terminada', () => {
+    it('lleva el mes en letras, no en cifras: es el formato que ya conocía el estudiante', () => {
+      // Distinto de `fechaYHora` a propósito (C-3a): usar aquel habría
+      // cambiado «7 mar 2026» por «07/03/2026» en su pantalla.
+      expect(fechaDelEstudiante(INSTANTE)).toMatch(/mar/i)
+      expect(fechaDelEstudiante(INSTANTE)).not.toMatch(/\b07\D03\b/)
+    })
+
+    it('lleva el año y la hora', () => {
+      expect(fechaDelEstudiante(INSTANTE)).toContain('2026')
+      expect(fechaDelEstudiante(INSTANTE)).toMatch(/\d{1,2}:\d{2}/)
     })
   })
 
@@ -87,7 +103,7 @@ describe('formato de fechas del panel', () => {
     })
   })
 
-  it('las cuatro hablan en español de Colombia, no en inglés', () => {
+  it('todas hablan en español de Colombia, no en inglés', () => {
     // El panel entero está en español y las fechas no pueden ser la
     // excepción. Un `toLocaleString()` sin locale —el fallo fácil al
     // refactorizar— daría formato del sistema, que en estas máquinas es
@@ -97,6 +113,7 @@ describe('formato de fechas del panel', () => {
       fechaYHoraConSegundos(INSTANTE),
       fechaCorta(INSTANTE),
       soloFecha(INSTANTE),
+      fechaDelEstudiante(INSTANTE),
     ]
     for (const texto of todas) {
       expect(texto, `«${texto}» trae AM/PM en inglés`).not.toMatch(/\b[AP]M\b/)

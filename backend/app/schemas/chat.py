@@ -123,12 +123,39 @@ class UpdateSessionEnd(BaseModel):
 # --- Message schemas ---
 
 
+# Topes del contexto que manda el cliente sin historial. Son defensas contra
+# peticiones abusivas, no la ventana: el servidor recorta después a
+# `CONTEXT_WINDOW_SIZE`. El cliente no manda nunca más turnos ni turnos más
+# largos que esto (`chatStore.ts`), así que un 422 aquí no le cuesta a nadie un
+# mensaje legítimo.
+MAX_TURNOS_DE_CONTEXTO = 50
+MAX_CARACTERES_POR_TURNO = 8000
+
+
+class TurnoFirmado(BaseModel):
+    """Un turno anterior de la conversación abierta, con la firma que le puso el servidor.
+
+    Sin historial, el cliente manda los turnos de su hilo en memoria para que
+    Mabel recuerde lo hablado; el servidor los usa y no los guarda. `firma` es
+    opcional en el esquema a propósito: un turno sin firma válida se descarta
+    en silencio, sin rechazar el mensaje (`app/core/firma_de_turnos.py`).
+    """
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=MAX_CARACTERES_POR_TURNO)
+    firma: str | None = Field(default=None, max_length=128)
+
+
 class SendMessageRequest(BaseModel):
     content: str = Field(min_length=1, max_length=2000)
     # Si el mensaje viene del modo voz, el backend ajusta el system
     # prompt para responder breve y conversacional — evita markdown,
     # emojis y respuestas largas que suenan robóticas en TTS.
     voice_mode: bool = Field(default=False)
+    # Sin historial, los turnos anteriores de la conversación abierta, en
+    # orden (2026-09-26). Con historial se ignora: la memoria es la base. Un
+    # cliente que no lo mande funciona como antes, sin memoria.
+    contexto: list[TurnoFirmado] = Field(default_factory=list, max_length=MAX_TURNOS_DE_CONTEXTO)
 
 
 class MessageResponse(BaseModel):
@@ -139,6 +166,35 @@ class MessageResponse(BaseModel):
     safety_flags: dict | None = None
 
     model_config = {"from_attributes": True}
+
+
+# --- Greeting schemas ---
+
+
+class GreetingMessage(BaseModel):
+    """El saludo de Mabel al abrir una conversación con el check-in hecho.
+
+    `id` es nulo cuando no se guardó: con el historial apagado el saludo solo
+    vive en la pantalla del estudiante. `created_at` es una fecha, y la
+    serializa este contrato, igual con historial que sin él. Hasta el
+    2026-09-26 el router devolvía un diccionario armado a mano y la fecha
+    salía en dos formatos distintos según el historial (ARQ2-01).
+    """
+
+    id: uuid.UUID | None
+    role: Literal["assistant"]
+    content: str
+    created_at: datetime
+    # Solo sin historial: la firma con la que el cliente lo devuelve como
+    # contexto para que Mabel recuerde cómo abrió la conversación
+    # (`app/core/firma_de_turnos.py`). Con historial va a `null`.
+    firma: str | None = None
+
+
+class GreetingResponse(BaseModel):
+    """Respuesta de `POST /sessions/{id}/greeting`: el saludo, o `null` si no hay saludo que dar."""
+
+    greeting: GreetingMessage | None
 
 
 # --- Report schemas ---

@@ -4,6 +4,30 @@ import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  build: {
+    // El manifiesto dice qué trozo importa a cuál. Lo lee
+    // `scripts/comprobar-carga-inicial.mjs` para asegurar que el panel de
+    // administración no viaja en la carga inicial del estudiante (E-3a).
+    manifest: true,
+    rollupOptions: {
+      output: {
+        // Todo trozo que no es la entrada es del panel de administración: su
+        // `React.lazy` (App.tsx) es la única importación dinámica del
+        // proyecto, y las rutas del estudiante no se difieren a propósito.
+        // Con el prefijo, `workbox.globIgnores` los deja fuera del precache y
+        // el móvil del estudiante no los descarga en segundo plano. Si algún
+        // día se difiere algo del estudiante, este nombre hay que afinarlo, o
+        // su trozo quedará fuera del precache: la comprobación del build avisa.
+        chunkFileNames: 'assets/panel-[name]-[hash].js',
+        // Sin `manualChunks` para `recharts`, a propósito: Rollup mete en un
+        // trozo manual las dependencias que no tienen otro, y el de `recharts`
+        // se llevaba React; la entrada lo importaba de ahí y el estudiante
+        // descargaba el trozo del panel igual (lo cazó la comprobación del
+        // build el 2026-09-26). Sin él, `recharts` queda en los trozos que
+        // comparten el Resumen y las Métricas, que también son `panel-`.
+      },
+    },
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -71,9 +95,15 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         // Workbox precachea por defecto todos los assets de build
         // (CSS/JS/imágenes con hash). Subimos el límite para que los
-        // chunks del frontend grandes (lucide-react, recharts) no
-        // queden fuera de la lista de precache.
+        // chunks del frontend grandes (lucide-react) no queden fuera de
+        // la lista de precache.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5 MB
+        // Los trozos del panel de administración, fuera del precache (E-3a,
+        // 2026-09-26): sin esto, cada estudiante los descargaría en segundo
+        // plano al instalarse el service worker. Llegan solo a quien abre el
+        // panel. `sw.js` y `workbox-*.js` los excluye workbox por su cuenta;
+        // `node_modules` es el valor por defecto que esta lista sustituye.
+        globIgnores: ['**/node_modules/**/*', '**/panel-*'],
         runtimeCaching: [
           {
             // Endpoints de audio: TTS (Piper synth → blob audio),

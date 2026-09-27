@@ -75,7 +75,10 @@ export default function OfflineBanner() {
         left: 0,
         right: 0,
         zIndex: 40,
-        background: 'var(--warn-600, #D97706)',
+        // Blanco sobre `--warn-700` da 5,0:1. Sobre `--warn-600`, que era el
+        // fondo hasta el 2026-09-26, daba 3,2:1: por debajo de AA para un
+        // aviso de 13 px que ve cualquiera que pierda la conexión (Q-5).
+        background: 'var(--warn-700, #B45309)',
         color: '#FFFFFF',
         // Rediseño 2026-09-07: el banner va ABAJO. Arriba tapaba el header
         // del chat (título, estado, SOS); abajo queda junto al composer, que

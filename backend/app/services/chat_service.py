@@ -4,18 +4,18 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from datetime import UTC, datetime
 
 from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
+from app.core.firma_de_turnos import firmar_turno, turno_es_valido
 from app.models.message import Message
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
-from app.services.guardrails_service import fold
 from app.services.llm.prompts import (
     SESSION_TITLE_SYSTEM_PROMPT,
     build_checkin_context_block,
@@ -23,6 +23,7 @@ from app.services.llm.prompts import (
     looks_like_title,
 )
 from app.services.llm.provider import LLMProvider
+from app.services.llm.vigilancia import MOTIVO_DEGENERACION, ProveedorVigilado
 
 # ─────────────────────────────────────────────────────────────────────
 # Voice mode helpers (compartidos entre send_message y generate_greeting)
@@ -253,51 +254,29 @@ def _strip_assistant_markdown(messages: list[dict]) -> list[dict]:
 # antigüedad sería justo perder el único que no se puede reconstruir.
 MAX_EDICIONES_DE_CHECKIN = 20
 
-
-# Degeneración: cuántas veces tiene que repetirse un fragmento para dar
-# por perdida la respuesta, y a partir de cuántos caracteres se empieza a
-# mirar. Tres repeticiones y no dos porque una respuesta legítima puede
-# insistir dos veces en «la Línea 106» —es justo lo que el prompt le pide
-# en una crisis—; a la tercera ya no está insistiendo, está atascada.
-_REPETICIONES_PARA_CORTAR = 3
-_MINIMO_PARA_MIRAR = 240
-
 # Tope del rastro de turnos sin respuesta en `sessions.meta`. Una sesión
 # con el proveedor caído podría acumular decenas; lo que hace falta saber
 # es que pasó y cuándo, no tener las cien veces.
 _MAX_TURNOS_FALLIDOS = 20
 
+# El freno de degeneración vive desde el 2026-09-26 en
+# `app/services/llm/vigilancia.py`, con sus umbrales y su historia: protege las
+# tres llamadas al modelo, no solo el envío (ARQ2-03a).
 
-def _se_esta_repitiendo(texto: str) -> bool:
-    """¿El modelo se quedó atascado repitiendo lo mismo?
+# Lo que ve el estudiante cuando el freno corta antes de que se soltara nada: no
+# hubo respuesta, así que no se le habla de «cortarla ahí».
+ERROR_DE_DEGENERACION_SIN_TEXTO = (
+    "Mabel se quedó repitiéndose y no llegó a responderte. Vuelve a escribirle cuando quieras."
+)
 
-    Mide sobre la COLA del texto, no sobre el total: una respuesta larga y
-    buena que al final se atasca tiene que cortarse igual, y mirar el
-    conjunto diluiría la repetición entre todo lo bueno que vino antes.
 
-    Se comparan fragmentos separados por signos de interrogación, punto o
-    salto de línea, normalizados sin acentos ni signos: el bucle real del
-    2026-09-20 alternaba «¿Estás en crisis???» con «¿Estás en crisis??» y
-    una comparación literal los habría tomado por distintos.
+def _anotacion_de_corte(corte: dict) -> dict:
+    """La clave `corte` de `messages.meta` cuando la envoltura cortó la respuesta.
+
+    Solo el motivo, para contar en producción cuántas respuestas se cortan sin
+    leer ningún contenido. Sin corte no hay clave.
     """
-    if len(texto) < _MINIMO_PARA_MIRAR:
-        return False
-
-    cola = texto[-1200:]
-    fragmentos = [
-        re.sub(r"[^a-z0-9 ]", "", fold(f)).strip() for f in re.split(r"[?.!\n]+", cola)
-    ]
-    # Fragmentos muy cortos («si», «ya») se repiten sin que pase nada raro.
-    fragmentos = [f for f in fragmentos if len(f) >= 8]
-    if len(fragmentos) < _REPETICIONES_PARA_CORTAR:
-        return False
-
-    vistos: dict[str, int] = {}
-    for f in fragmentos:
-        vistos[f] = vistos.get(f, 0) + 1
-        if vistos[f] >= _REPETICIONES_PARA_CORTAR:
-            return True
-    return False
+    return {"corte": corte["motivo"]} if corte else {}
 
 
 class ChatService:
@@ -329,11 +308,19 @@ class ChatService:
         cada mensaje. Opcional (`None`) para que los tests y los scripts
         que no la necesitan puedan construir el servicio sin BD; en ese
         caso se usa el respaldo nacional.
+
+        `llm` se envuelve siempre en `ProveedorVigilado` (2026-09-26): así
+        el envío, el saludo y el titulado pasan por las mismas guardas de
+        salida, y ninguna llamada nueva al modelo puede nacer sin ellas. Se
+        envuelve aquí y no en la factoría porque las pruebas y los scripts
+        construyen el servicio directamente y se la saltarían.
         """
         self.session_repo = session_repo
         self.message_repo = message_repo
         self.preference_repo = preference_repo
-        self.llm = llm
+        if llm is not None and not isinstance(llm, ProveedorVigilado):
+            llm = ProveedorVigilado(llm)
+        self.llm: ProveedorVigilado | None = llm
         self.guardrails = guardrails
         self.provider_name = provider_name
         self.config_repo = config_repo
@@ -460,6 +447,10 @@ class ChatService:
 
         campos: dict = {"checkin_payload": checkin_payload}
 
+        # `meta` se escribe con `fusionar_meta`: sobre el valor que hay en la
+        # base y bajo bloqueo de fila, nunca sobre la copia cargada arriba. Un
+        # turno del chat puede anotar un fallo mientras tanto, y escribir la
+        # copia lo borraba (ARQ2-02, 2026-09-26).
         if session.checkin_completed_at is None:
             # Primera vez. No hay nada anterior que guardar, y escribir
             # una entrada vacía haría contar como editadas sesiones que
@@ -475,27 +466,35 @@ class ChatService:
             # estudio. Se cuenta solo `role='user'`: el saludo de Mabel lo
             # genera el sistema y no significa que nadie haya hablado.
             if await self.message_repo.count_user_messages(session_id) > 0:
-                meta = dict(session.meta or {})
-                meta["checkin_tardio"] = True
-                campos["meta"] = meta
+
+                def marcar_tardio(meta: dict, fila) -> dict:
+                    meta["checkin_tardio"] = True
+                    return meta
+
+                session = await self.session_repo.fusionar_meta(session_id, marcar_tardio)
         else:
             # `meta` es JSONB declarado SIN `MutableDict`, así que mutar
             # el diccionario en sitio no lo marca como sucio y el UPDATE
             # saldría sin esta columna —el rastro se perdería en
-            # silencio, que es el peor fallo posible aquí—. Por eso se
-            # construye uno nuevo y se reasigna.
-            meta = dict(session.meta or {})
-            if "checkin_original" not in meta:
-                meta["checkin_original"] = session.checkin_payload
-            ediciones = list(meta.get("checkin_ediciones") or [])
-            ediciones.append(
-                {
-                    "editado_en": datetime.now(UTC).isoformat(),
-                    "anterior": session.checkin_payload,
-                }
-            )
-            meta["checkin_ediciones"] = ediciones[-MAX_EDICIONES_DE_CHECKIN:]
-            campos["meta"] = meta
+            # silencio, que es el peor fallo posible aquí—. `fusionar_meta`
+            # entrega una copia y reasigna lo que vuelve.
+            #
+            # `anterior` es el check-in que hay en la base al ajustar, leído
+            # bajo el bloqueo (`fila`), no el de la copia cargada arriba.
+            def anotar_ajuste(meta: dict, fila) -> dict:
+                if "checkin_original" not in meta:
+                    meta["checkin_original"] = fila.checkin_payload
+                ediciones = list(meta.get("checkin_ediciones") or [])
+                ediciones.append(
+                    {
+                        "editado_en": datetime.now(UTC).isoformat(),
+                        "anterior": fila.checkin_payload,
+                    }
+                )
+                meta["checkin_ediciones"] = ediciones[-MAX_EDICIONES_DE_CHECKIN:]
+                return meta
+
+            session = await self.session_repo.fusionar_meta(session_id, anotar_ajuste)
 
         session = await self.session_repo.update(session, **campos)
         await self.session_repo.db.commit()
@@ -514,18 +513,58 @@ class ChatService:
         que cualquier fallo al anotar se traga.
         """
         try:
-            # `meta` es JSONB sin `MutableDict`: mutarlo en sitio no marca
-            # la fila como sucia y el rastro se perdería en silencio.
-            meta = dict(getattr(session, "meta", None) or {})
-            fallidos = list(meta.get("turnos_sin_respuesta") or [])
-            fallidos.append({"cuando": datetime.now(UTC).isoformat(), "error": err_class})
-            meta["turnos_sin_respuesta"] = fallidos[-_MAX_TURNOS_FALLIDOS:]
-            await self.session_repo.update(session, meta=meta)
+
+            def anotar(meta: dict, fila) -> dict:
+                fallidos = list(meta.get("turnos_sin_respuesta") or [])
+                fallidos.append({"cuando": datetime.now(UTC).isoformat(), "error": err_class})
+                meta["turnos_sin_respuesta"] = fallidos[-_MAX_TURNOS_FALLIDOS:]
+                return meta
+
+            # Sobre el `meta` que hay en la base, no sobre la copia que el turno
+            # cargó al empezar: mientras el modelo pensaba, el estudiante pudo
+            # ajustar el check-in, y escribir la copia lo borraba (ARQ2-02). El
+            # stream ya terminó, así que el bloqueo no dura ninguna espera.
+            await self.session_repo.fusionar_meta(session.id, anotar)
             await self.session_repo.db.commit()
         except Exception:  # noqa: BLE001
             logging.getLogger(__name__).exception(
                 "No se pudo anotar el turno fallido de la sesión %s", getattr(session, "id", "?")
             )
+
+    async def _anotar_saludo(
+        self, session_id: uuid.UUID, cliente_se_fue: Callable[[], Awaitable[bool]] | None = None
+    ) -> None:
+        """Deja constancia de que Mabel ya saludó en esta conversación sin historial.
+
+        Solo la HORA, en `sessions.meta["saludo_generado_at"]`, nunca el
+        contenido: el estudiante pidió no guardar. Con la marca, una recarga
+        no vuelve a generar el saludo (flujo aprobado por el PO el
+        2026-09-26). Se escribe con el stream ya terminado, en una transacción
+        nueva: nada puede quedar entre el `commit()` de antes del modelo y el
+        modelo (R2-5).
+
+        Si quien lo pidió ya no está, no se marca. En producción el proxy
+        corta a los 125 s un saludo en frío que aún no ha empezado, y el
+        servidor lo termina igual: marcarlo dejaría sin saludo, para siempre,
+        a alguien que no lo vio. Así, una recarga lo vuelve a intentar, como
+        hasta ahora. Nada de esto puede costarle el saludo al estudiante:
+        cualquier fallo se traga.
+        """
+        try:
+            if cliente_se_fue is not None and await cliente_se_fue():
+                logging.getLogger(__name__).info(
+                    "Saludo sin historial sin marcar: quien lo pidió ya no está (sesión %s)", session_id
+                )
+                return
+
+            def marcar(meta: dict, fila) -> dict:
+                meta["saludo_generado_at"] = datetime.now(UTC).isoformat()
+                return meta
+
+            await self.session_repo.fusionar_meta(session_id, marcar)
+            await self.session_repo.db.commit()
+        except Exception:  # noqa: BLE001
+            logging.getLogger(__name__).exception("No se pudo marcar el saludo de la sesión %s", session_id)
 
     async def rename_session(self, session_id: uuid.UUID, user_id: uuid.UUID, titulo: str):
         """Cambia el nombre de la conversación.
@@ -582,12 +621,40 @@ class ChatService:
             raise ValueError("SESSION_ENDED")
         return session
 
+    def _contexto_firmado(self, session_id: uuid.UUID, contexto: list[dict] | None) -> list[dict]:
+        """Los turnos anteriores que manda el cliente sin historial, solo los que firmó este servidor.
+
+        Sin historial la memoria de la conversación abierta la trae el cliente
+        (2.bis del diseño de `flujo-del-estudiante`). Un turno cuya firma no
+        cuadre —retocado, sin firma, de otra conversación o con otro rol— se
+        descarta en silencio, y queda en el log sin su contenido. Se quedan los
+        más recientes, dejando sitio al mensaje nuevo dentro de la ventana,
+        como con historial. Nada de esto se guarda.
+        """
+        if not contexto:
+            return []
+        validos = [
+            {"role": t.get("role"), "content": t.get("content", "")}
+            for t in contexto
+            if turno_es_valido(session_id, t.get("role"), t.get("content", ""), t.get("firma"))
+        ]
+        if len(validos) < len(contexto):
+            logging.getLogger(__name__).info(
+                "Contexto sin historial: %d de %d turnos descartados por firma no válida (sesión %s)",
+                len(contexto) - len(validos),
+                len(contexto),
+                session_id,
+            )
+        cabida = max(settings.CONTEXT_WINDOW_SIZE - 1, 0)
+        return validos[-cabida:] if cabida else []
+
     async def send_message(
         self,
         session_id: uuid.UUID,
         user_id: uuid.UUID,
         content: str,
         voice_mode: bool = False,
+        contexto: list[dict] | None = None,
     ) -> AsyncGenerator[str, None]:
         # Se repite aquí a propósito, aunque el router ya haya llamado a
         # `validate_send`: el servicio no puede dar por hecho que quien lo
@@ -627,7 +694,10 @@ class ChatService:
             context_messages = await self.message_repo.get_recent_context(session_id, settings.CONTEXT_WINDOW_SIZE)
             messages = [{"role": m.role, "content": m.content} for m in context_messages]
         else:
-            messages = [{"role": "user", "content": content}]
+            # Sin historial, lo hablado lo trae el cliente, firmado. Hasta el
+            # 2026-09-26 aquí iba solo el último mensaje y Mabel respondía
+            # cada uno como si fuera el primero.
+            messages = [*self._contexto_firmado(session_id, contexto), {"role": "user", "content": content}]
 
         # System prompt: depende del motor.
         # - Mabel-Gemma4 (fine-tuned): prompt FIJO del entrenamiento. El
@@ -710,41 +780,20 @@ class ChatService:
         # `prompt_tokens`, `completion_tokens`. May remain empty if the
         # provider doesn't expose usage — we persist whatever is available.
         usage_sink: dict = {}
+        # Lo rellena la envoltura (`ProveedorVigilado`) si corta la respuesta:
+        # el freno de degeneración vive allí desde el 2026-09-26. Lo que llega
+        # aquí es solo lo que soltó, así que lo guardado es lo que se mostró.
+        corte: dict = {}
 
         try:
             async for token in self.llm.generate_stream(
                 messages=messages,
                 system_prompt=system_prompt,
                 usage_sink=usage_sink,
+                corte=corte,
             ):
                 full_response += token
                 yield f'{{"token": {_json_str(token)}}}'
-
-                # Freno de degeneración. El 2026-09-20 a las 02:47 una
-                # respuesta se atascó repitiendo «¿Estás en crisis?? ¿Línea
-                # 106?? ¿Línea 123??» decenas de veces, y el estudiante lo
-                # vio crecer en pantalla hasta que se agotó el tope de
-                # longitud. Ocurrió justo en el vocabulario de crisis, que
-                # es el peor sitio posible: quien lo lea desde un mal
-                # momento no ve un fallo técnico, ve a Mabel entrando en
-                # pánico.
-                #
-                # Se corta AQUÍ y no al terminar porque al terminar el muro
-                # ya está en pantalla. Y vive en el servicio, no en el
-                # adaptador, a propósito: las penalizaciones de repetición
-                # dependen de que el proveedor las acepte, y esta red
-                # protege con cualquiera.
-                if _se_esta_repitiendo(full_response):
-                    logging.getLogger(__name__).warning(
-                        "Respuesta cortada por degeneración tras %d caracteres (sesión %s)",
-                        len(full_response),
-                        session_id,
-                    )
-                    aviso = (
-                        "Mabel se quedó repitiéndose y corté la respuesta ahí. "
-                        "Vuelve a escribirle cuando quieras."
-                    )
-                    break
 
         except ValueError as e:
             # Antes el except tragaba `e` y el frontend recibia un
@@ -755,9 +804,10 @@ class ChatService:
             #
             # `logging` se importa a nivel de módulo desde el 2026-09-20.
             # Estaba importado AQUÍ dentro, y eso convertía `logging` en
-            # variable local de toda la función: el freno de degeneración,
-            # que loguea antes de llegar a este punto, habría reventado con
-            # UnboundLocalError justo al cortar una respuesta atascada.
+            # variable local de toda la función: cualquier otro log de la
+            # función —hoy, el del corte de la envoltura, más abajo— habría
+            # reventado con UnboundLocalError en cuanto se ejecutara sin
+            # pasar por esta rama.
             logging.getLogger(__name__).exception("LLM stream failed in chat_service.run_chat — %s", e)
             err_str = str(e)
             err_lower = err_str.lower()
@@ -840,7 +890,15 @@ class ChatService:
                 # turnos y promedian latencia. Se guarda en `sessions.meta`,
                 # que no lee ni el contexto ni las métricas.
                 await self._anotar_turno_fallido(session, err_class=type(e).__name__)
-                yield f'{{"error": {_json_str(user_msg)}}}'
+                error_payload = f'"error": {_json_str(user_msg)}'
+                if not save_history:
+                    # El mensaje se recibió y pasó el filtro aunque Mabel no
+                    # respondiera: con su firma vuelve como contexto en el
+                    # siguiente, igual que con historial, donde ya estaba
+                    # guardado (validación de `flujo-del-estudiante`, C5).
+                    firma_usuario = firmar_turno(session_id, "user", content)
+                    error_payload += f', "firma_usuario": {_json_str(firma_usuario)}'
+                yield f"{{{error_payload}}}"
                 return
 
             # Ya había texto en pantalla. Emitir un error aquí lo borraba:
@@ -852,6 +910,29 @@ class ChatService:
             # guardado, titulado—; el fallo se cuenta como `aviso` dentro
             # del evento de cierre.
             aviso = user_msg
+
+        if corte:
+            logging.getLogger(__name__).warning(
+                "Respuesta cortada por %s tras %d caracteres soltados (sesión %s)",
+                corte["motivo"],
+                corte["caracteres_soltados"],
+                session_id,
+            )
+        if corte.get("motivo") == MOTIVO_DEGENERACION:
+            if not full_response:
+                # Con trozos grandes (Gemini manda frases enteras), el freno puede
+                # cortar antes de soltar nada. Entonces no hay respuesta que
+                # conservar: se cierra como el fallo del proveedor sin texto, con
+                # un `error` y sin `done`, porque un `done` sin ningún token deja
+                # en el chat una burbuja vacía de Mabel, con un aviso sobre algo
+                # que el estudiante no vio (validación de ④, C5). Y queda rastro:
+                # sin él, el turno sería invisible, como el del 2026-09-20.
+                await self._anotar_turno_fallido(session, err_class="degeneracion")
+                yield f'{{"error": {_json_str(ERROR_DE_DEGENERACION_SIN_TEXTO)}}}'
+                return
+            # El mismo texto que antes de mudar el freno (D9): lo emitido se
+            # conserva y el cierre explica por qué la respuesta se queda ahí.
+            aviso = "Mabel se quedó repitiéndose y corté la respuesta ahí. Vuelve a escribirle cuando quieras."
 
         latency_ms = int((time.time() - start_time) * 1000)
 
@@ -887,7 +968,11 @@ class ChatService:
                 role="assistant",
                 content=full_response,
                 content_sha256=assistant_hash,
-                meta={"model": settings.LLM_MODEL},
+                # El modelo del adaptador que respondió, no `settings.LLM_MODEL`
+                # (T-1): con Gemini activo, 255 de 300 respuestas se atribuyeron
+                # al fine-tune. Y el proveedor, para separar motores sin cruzar
+                # fechas con la bitácora.
+                meta={"model": self.llm.model_name, "provider": self.provider_name, **_anotacion_de_corte(corte)},
                 latency_ms=latency_ms,
                 # Fase 8.1 D-03: latency split. For text-only chat the LLM is the
                 # dominant component, so llm_latency_ms = latency_ms. ASR/TTS
@@ -925,6 +1010,14 @@ class ChatService:
             done_payload += f', "topic_hint": {_json_str(nuevo_titulo)}'
         if aviso:
             done_payload += f', "aviso": {_json_str(aviso)}'
+        if not save_history:
+            # Las firmas de este turno, para que el cliente lo devuelva como
+            # contexto con el siguiente mensaje: sin historial es la única
+            # memoria de la conversación (2.bis del diseño).
+            done_payload += f', "firma_usuario": {_json_str(firmar_turno(session_id, "user", content))}'
+            if full_response:
+                firma = firmar_turno(session_id, "assistant", full_response)
+                done_payload += f', "firma_respuesta": {_json_str(firma)}'
         yield f"{{{done_payload}}}"
 
     async def _maybe_title_session(
@@ -968,6 +1061,8 @@ class ChatService:
         if not self.llm:
             return None
 
+        corte: dict = {}
+
         async def _pedir_titulo() -> str:
             partes: list[str] = []
             async for token in self.llm.generate_stream(
@@ -978,6 +1073,7 @@ class ChatService:
                     }
                 ],
                 system_prompt=SESSION_TITLE_SYSTEM_PROMPT,
+                corte=corte,
             ):
                 partes.append(token)
                 # Un título no ocupa 200 caracteres. Si el modelo se puso a
@@ -992,13 +1088,21 @@ class ChatService:
             # al estudiante por un adorno, la conversación se queda con su
             # fecha.
             crudo = await asyncio.wait_for(_pedir_titulo(), timeout=6)
+            if corte:
+                # La envoltura cortó (R2-6): lo que vuelve ya no es lo que
+                # escribió el modelo, y `looks_like_title` se quedaría con su
+                # primera línea aunque debajo viniera la filtración.
+                return None
             titulo = looks_like_title(crudo)
             if not titulo:
                 return None
 
-            await self.session_repo.update(session, topic_hint=titulo)
+            # Con condición: solo si la sesión sigue sin nombre EN LA BASE. El
+            # estudiante pudo renombrarla mientras llegaba la primera respuesta,
+            # y la copia cargada al empezar el turno no lo sabe (ARQ2-02).
+            puesto = await self.session_repo.titular_si_no_tiene_nombre(session.id, titulo)
             await self.session_repo.db.commit()
-            return titulo
+            return titulo if puesto else None
         except Exception:
             # Titular es un adorno. Que falle no puede costarle al
             # estudiante el mensaje que acaba de enviar, ni dejarle el
@@ -1020,6 +1124,7 @@ class ChatService:
         user_id: uuid.UUID,
         voice_mode: bool = False,
         antes_del_modelo: Callable[[], None] | None = None,
+        cliente_se_fue: Callable[[], Awaitable[bool]] | None = None,
     ) -> dict | None:
         session = await self.get_session(session_id, user_id)
         if session.ended_at is not None:
@@ -1028,6 +1133,11 @@ class ChatService:
         # Check if greeting already exists
         existing = await self.message_repo.list_by_session(session_id)
         if existing:
+            return None
+        # Sin historial no hay mensaje guardado que diga que ya saludó: lo dice
+        # la marca de `meta` (`_anotar_saludo`). Así una recarga no lo vuelve a
+        # generar, ni hace esperar otro arranque en frío, ni gasta cupo.
+        if (session.meta or {}).get("saludo_generado_at"):
             return None
 
         prefs = await self.preference_repo.get_by_user_id(user_id)
@@ -1164,14 +1274,32 @@ class ChatService:
         start_time = time.time()
         full_response = ""
         usage_sink: dict = {}
+        corte: dict = {}
         try:
             async for token in self.llm.generate_stream(
                 messages=mensajes_saludo,
                 system_prompt=system_prompt,
                 usage_sink=usage_sink,
+                corte=corte,
             ):
                 full_response += token
         except ValueError:
+            return None
+
+        if corte:
+            # Como en el envío. Sin historial el saludo no se guarda, y este log
+            # es el único rastro del corte (`docs/DEPLOY_RUNBOOK.md`).
+            logging.getLogger(__name__).warning(
+                "Saludo cortado por %s tras %d caracteres soltados (sesión %s)",
+                corte["motivo"],
+                corte["caracteres_soltados"],
+                session_id,
+            )
+        if corte.get("motivo") == MOTIVO_DEGENERACION:
+            # Un saludo atascado se descarta entero (ARQ2-03a): llega de golpe
+            # como el primer mensaje de Mabel, y lo que había antes del bucle ya
+            # no es un saludo. Mismo camino que un saludo duplicado: el cliente
+            # recibe `None` y sigue sin saludo.
             return None
 
         if not full_response:
@@ -1187,7 +1315,13 @@ class ChatService:
                     role="assistant",
                     content=full_response,
                     content_sha256=content_hash,
-                    meta={"model": settings.LLM_MODEL, "greeting": True},
+                    # `greeting` la usa el índice `uq_messages_session_greeting`.
+                    meta={
+                        "model": self.llm.model_name,
+                        "provider": self.provider_name,
+                        "greeting": True,
+                        **_anotacion_de_corte(corte),
+                    },
                     latency_ms=latency_ms,
                     llm_latency_ms=latency_ms,  # Fase 8.1 D-03
                     tokens_prompt=usage_sink.get("prompt_tokens"),
@@ -1241,9 +1375,20 @@ class ChatService:
                         )
                         await self.message_repo.db.commit()
                 return None
-            return {"id": str(msg.id), "role": "assistant", "content": full_response, "created_at": str(msg.created_at)}
+            # La fecha y el id viajan como lo que son: los serializa el contrato
+            # (`GreetingResponse`), igual con historial que sin él (ARQ2-01).
+            return {"id": msg.id, "role": "assistant", "content": full_response, "created_at": msg.created_at}
 
-        return {"id": None, "role": "assistant", "content": full_response, "created_at": datetime.now(UTC).isoformat()}
+        await self._anotar_saludo(session_id, cliente_se_fue)
+        # Sin historial, con su firma: el cliente lo devuelve como contexto con
+        # el primer mensaje, y así Mabel recuerda cómo abrió la conversación.
+        return {
+            "id": None,
+            "role": "assistant",
+            "content": full_response,
+            "created_at": datetime.now(UTC),
+            "firma": firmar_turno(session_id, "assistant", full_response),
+        }
 
     async def list_messages(self, session_id: uuid.UUID, user_id: uuid.UUID):
         await self.get_session(session_id, user_id)

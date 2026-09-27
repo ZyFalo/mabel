@@ -14,6 +14,15 @@ class GeminiAdapter:
         # per-call. Building a transient model is cheap (it's a config
         # object, not a connection).
         self._timeout = settings.GEMINI_TIMEOUT_MS / 1000  # convert to seconds
+        # Un solo sitio para el nombre: el que se pide al SDK es el que se
+        # registra (T-1). Antes el chat grababa `LLM_MODEL` mientras este
+        # adaptador pedía `GEMINI_MODEL`.
+        self._model = settings.GEMINI_MODEL
+
+    @property
+    def model_name(self) -> str:
+        """`GEMINI_MODEL`, no `LLM_MODEL`: es el que responde con este adaptador."""
+        return self._model
 
     async def generate_stream(
         self,
@@ -37,7 +46,7 @@ class GeminiAdapter:
         # "Never expose Google/Gemini identity. Mabel IA is the only
         # identity".
         model = genai.GenerativeModel(
-            model_name=settings.GEMINI_MODEL,
+            model_name=self._model,
             system_instruction=system_prompt if system_prompt else None,
         )
 

@@ -348,23 +348,27 @@ class AdminConfigService:
         tail = raw[-4:]
         return f"●●●●●●{tail}", True
 
-    def _resolve_active_llm_model(self) -> str:
-        """Single source of truth for the model name surfaced to admins.
+    async def _resolve_active_llm_model(self) -> str:
+        """El modelo del adaptador que resuelve el proveedor activo.
 
-        Mirrors the branch in `gemini_ping` so the LLM-info snapshot and
-        the ping result always report the SAME model string.
+        Lo decide `system_config.llm_provider_active`, igual que en el chat, y
+        el entorno es solo el respaldo. Hasta el 2026-09-26 esto leía
+        `LLM_PROVIDER` del entorno: con la base en `gemini` y el entorno en
+        `openai_compat`, el panel decía `LLM_MODEL` mientras respondía Gemini
+        (T-1 por otra vía). Construir el adaptador no abre ninguna conexión.
         """
-        provider_kind = (settings.LLM_PROVIDER or "openai_compat").lower()
-        if provider_kind == "gemini_native":
-            return settings.GEMINI_MODEL
-        return settings.LLM_MODEL
+        from app.services.llm import get_llm_provider
+
+        adapter, _ = await get_llm_provider(self.db)
+        return adapter.model_name
 
     async def get_llm_info(self) -> dict:
-        """Return a snapshot of LLM configuration + last_test info.
+        """Instantánea de la configuración del modelo y de la última prueba.
 
-        Backs the `GET /admin/llm-info` endpoint. Everything except
-        last_test is derived from process settings (read-only at runtime).
-        last_test is loaded from `system_config.llm_last_test` if present.
+        La sirve `GET /admin/llm-info`. `model` es el del adaptador del
+        proveedor activo (`system_config`, T-1); el resto, salvo la última
+        prueba, sale de la configuración del proceso, fija mientras corre. La
+        última prueba se lee de `system_config.llm_last_test`, si existe.
         """
         provider = (settings.LLM_PROVIDER or "openai_compat").lower()
         provider_kind = provider
@@ -389,7 +393,7 @@ class AdminConfigService:
         return {
             "provider": provider,
             "base_url": base_url,
-            "model": self._resolve_active_llm_model(),
+            "model": await self._resolve_active_llm_model(),
             "api_key_masked": masked,
             "api_key_configured": configured,
             "timeout_ms": timeout_ms,
@@ -587,10 +591,14 @@ class AdminConfigService:
         """
         from app.services.llm import get_llm_provider
 
-        model = self._resolve_active_llm_model()
+        # El modelo sale del mismo adaptador que se prueba (T-1), así que el
+        # resultado nunca se atribuye a otro. Si ni siquiera se puede construir,
+        # no hay modelo que atribuirle.
+        model: str | None = None
         start = _time.monotonic()
         try:
             adapter, _ = await get_llm_provider(self.db)
+            model = adapter.model_name
             collected_any = False
             # NOTE: gemini-2.5-* family burns ~50-200 reasoning tokens before
             # producing output. Cap at 256 so the ping reliably emits >=1 token

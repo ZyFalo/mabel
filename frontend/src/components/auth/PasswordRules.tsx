@@ -27,9 +27,9 @@ import { passwordRules, type PasswordRule } from '../../utils/passwordRules'
 const STRENGTH = [
   { label: 'Débil', color: 'var(--danger-600)' },
   { label: 'Débil', color: 'var(--danger-600)' },
-  { label: 'Regular', color: 'var(--warn-600)' },
-  { label: 'Buena', color: 'var(--warn-600)' },
-  { label: 'Fuerte', color: 'var(--success-600)' },
+  { label: 'Regular', color: 'var(--warn-700)' },
+  { label: 'Buena', color: 'var(--warn-700)' },
+  { label: 'Fuerte', color: 'var(--success-700)' },
 ] as const
 
 interface PasswordRulesProps {

@@ -79,10 +79,10 @@
 
 ## 6. Coste de mantener el modelo encendido
 
-- [ ] 6.1 **(PO)** Confirmar en el panel de Modal que la configuración desplegada es la de `~/Desktop/Gemma4-Mabel/modal/mabel_app.py:74-82` (T4, `scaledown_window=300`, `min_containers=0`, `max_containers=2`, `max_inputs=10`), la tarifa vigente de la T4 y los créditos de la cuenta
+- [x] 6.1 **(PO)** Confirmar en el panel de Modal que la configuración desplegada es la de `~/Desktop/Gemma4-Mabel/modal/mabel_app.py:74-82` (T4, `scaledown_window=300`, `min_containers=0`, `max_containers=2`, `max_inputs=10`), la tarifa vigente de la T4 y los créditos de la cuenta. **Sin objeto tras la 6.4** (el PO eligió (d) el 2026-09-26): la tarifa de la T4 se confirmó en la página pública de Modal (0,000164 $/s); la configuración desplegada se leyó de `/props` (4 ranuras de 8192 fichas, llama.cpp b9294), ver `docs/CAPACIDAD_MODAL_2026-09-26.md` de ⑦
 - [x] 6.2 **(PO)** Dar el horario del estudio: días y horas de las sesiones. **Respondido el 2026-09-26**: aún sin definir; la estimación se da por hora encendida, para aplicarla cuando se sepa
-- [ ] 6.3 Calcular el coste de las cuatro opciones del diseño con esas cifras, señalar la línea errónea de `docs/29-hosting-modal.md:267` del repositorio externo («$0.50/mes»), y entregar la tabla al PO
-- [ ] 6.4 **(PO)** Decidir la opción. Si es (a) o (b), el mecanismo se implementa en el repositorio de Modal fuera de este cambio y aquí solo se registra el resultado
+- [x] 6.3 Calcular el coste de las cuatro opciones del diseño con esas cifras, señalar la línea errónea de `docs/29-hosting-modal.md:267` del repositorio externo («$0.50/mes»), y entregar la tabla al PO. **Hecho el 2026-09-26** por el orquestador: T4 0,000164 $/s (0,59 $/h) más CPU (0,0000131 $/núcleo·s) y memoria (0,00000222 $/GiB·s) ≈ 0,63 $ por hora encendida; (a) siempre ≈ 455 $/mes; (b) horario del estudio 0,63 $/h (40 h ≈ 25 $); (c) precalentado ≈ 0,05 $ por vez; (d) 0 $. Créditos: Starter 30 $/mes, Team 100 $/mes. La línea «$0.50/mes» del repositorio externo no cuadra con su propia tarifa (720 h × 0,59 ≈ 425 $)
+- [x] 6.4 **(PO)** Decidir la opción. Si es (a) o (b), el mecanismo se implementa en el repositorio de Modal fuera de este cambio y aquí solo se registra el resultado. **Decidido por el PO el 2026-09-26: (d) no hacer nada.** Sin mantener el modelo encendido: el primer mensaje tras más de 5 min sin tráfico espera el arranque en frío (139-201 s medidos) con el perfil frío de este cambio, y el reintento con plazo total que entra en ⑦ evita que falle a los 86 s
 
 ## 7. Cierre
 

@@ -19,7 +19,15 @@ Lo que NO mide: calidad clínica. Las métricas son deterministas y solo
 detectan lo que se puede contar (fórmulas, longitud, derivación, citas
 literales). Las transcripciones completas se guardan para leerlas.
 
+La carga del fine-tune (2026-09-26, cambio `costura-del-proveedor`). Con
+`V0_produccion`, el primer turno lleva los mismos bloques que el chat le manda
+a Mabel-Gemma4 —el check-in y las líneas de crisis—, construidos con las
+funciones de `chat_service`, no con una copia: si el chat cambia cómo los
+inyecta, el banco mide el cambio. Las demás variantes conservan el bloque de
+check-in con el que se midieron, para que sus cifras sigan comparándose.
+
 Uso:  python -m scripts.banco_de_prompts [--reps N] [--modelo M]
+      python -m scripts.banco_de_prompts --solo V0_produccion --solo-carga
 """
 
 from __future__ import annotations
@@ -37,14 +45,22 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from openai import AsyncOpenAI  # noqa: E402
+from openai import APIConnectionError, APIStatusError, AsyncOpenAI  # noqa: E402
 
 from app.core.config import settings  # noqa: E402
+from app.services.chat_service import (  # noqa: E402
+    _LINEAS_DE_CRISIS_POR_DEFECTO,
+    _bloque_checkin,
+    _bloque_lineas_de_crisis,
+    _inject_context_into_first_user_turn,
+    _lineas_usables,
+)
 from app.services.llm.prompts import (  # noqa: E402
     MABEL_GEMMA4_SYSTEM_PROMPT,
     MABEL_GENERICO_SYSTEM_PROMPT,
     build_checkin_context_block,
 )
+from app.services.llm.vigilancia import ProveedorVigilado  # noqa: E402
 
 # ─────────────────────────────────────────────────────────────────────
 # El caso. Mensajes literales de la conversación del 2026-09-19.
@@ -452,25 +468,58 @@ def medir(respuesta: str, marcadores: list[str], visto: str, espera: dict | None
 # ─────────────────────────────────────────────────────────────────────
 
 
-async def conversar(cliente, modelo, system_prompt, temperatura, caso) -> list[str]:
-    """Replica una conversación de 4 turnos igual que producción: el check-in
-    va como prefijo del PRIMER turno del usuario, no en el system prompt."""
+def lineas_del_primer_turno(crudas: list | None) -> list[dict]:
+    """Las líneas que el chat inyecta, con la misma regla que
+    `ChatService._lineas_de_crisis`: las marcables de la configuración o, si no
+    queda ninguna, el respaldo nacional. Sin `--lineas` se usa el respaldo, que
+    es lo que recibe el modelo cuando `sos_hotline_numbers` está vacía."""
+    return _lineas_usables(crudas) or list(_LINEAS_DE_CRISIS_POR_DEFECTO)
+
+
+def primer_turno(caso: dict, carga_del_fine_tune: bool, lineas: list[dict]) -> str:
+    """El contenido del primer turno del usuario tal como lo recibe el modelo.
+
+    Con `carga_del_fine_tune`, es lo que `ChatService.send_message` le manda a
+    Mabel-Gemma4: un solo corchete con el check-in y las líneas de crisis,
+    construido con las mismas funciones. Sin ella, el bloque de check-in con el
+    que se midieron las variantes del motor genérico, que no se toca para que
+    sus cifras sigan siendo comparables.
+    """
+    contenido = caso["turnos"][0]["usuario"]
+    if carga_del_fine_tune:
+        [turno] = _inject_context_into_first_user_turn(
+            [{"role": "user", "content": contenido}],
+            [_bloque_checkin(caso["checkin"]), _bloque_lineas_de_crisis(lineas)],
+        )
+        return turno["content"]
     bloque = build_checkin_context_block(caso["checkin"])
+    if bloque:
+        return f"[Contexto para Mabel — Check-in que el estudiante reportó al empezar]\n{bloque}\n\n{contenido}"
+    return contenido
+
+
+async def conversar(
+    cliente, modelo, system_prompt, temperatura, caso, carga_del_fine_tune=False, lineas=None
+) -> list[str]:
+    """Replica una conversación de 4 turnos igual que producción: el contexto
+    va como prefijo del PRIMER turno del usuario, no en el system prompt, y ese
+    turno viaja así en cada llamada, como hace el chat con su ventana.
+
+    `temperatura=None` no la envía, igual que el chat: el servidor usa la suya.
+    """
+    lineas = lineas if lineas is not None else lineas_del_primer_turno(None)
     historial: list[dict] = []
     respuestas: list[str] = []
     for i, t in enumerate(caso["turnos"]):
-        contenido = t["usuario"]
-        if i == 0 and bloque:
-            contenido = (
-                "[Contexto para Mabel — Check-in que el estudiante reportó al empezar]\n"
-                f"{bloque}\n\n{contenido}"
-            )
+        contenido = primer_turno(caso, carga_del_fine_tune, lineas) if i == 0 else t["usuario"]
         historial.append({"role": "user", "content": contenido})
+        opciones: dict = {"max_tokens": 2048}
+        if temperatura is not None:
+            opciones["temperature"] = temperatura
         r = await cliente.chat.completions.create(
             model=modelo,
             messages=[{"role": "system", "content": system_prompt}, *historial],
-            temperature=temperatura,
-            max_tokens=2048,
+            **opciones,
         )
         salida = (r.choices[0].message.content or "").strip()
         historial.append({"role": "assistant", "content": salida})
@@ -567,13 +616,141 @@ async def juzgar_retractacion(ruta: Path, modelo: str) -> None:
                              if vs.count(x))
         print(f"  {v:<18} {detalle}")
 
+
+def _temperatura(valor: str) -> float | None:
+    """`servidor` no envía temperatura, igual que el chat: la decide el servidor."""
+    return None if valor == "servidor" else float(valor)
+
+
+# Un arranque en frío de Modal tardó de 139 a 201 s en la medición del
+# 2026-09-26. Se espera algo más antes de dar el endpoint por caído.
+_ESPERA_MAXIMA_DEL_ARRANQUE = 420
+
+
+async def calentar(cliente: AsyncOpenAI) -> None:
+    """Espera a que el endpoint conteste a `/models` antes de medir.
+
+    Durante un arranque en frío, Modal contesta 503 «Loading model» en pocos
+    segundos en vez de esperar. Sin esto, las conversaciones que caen en el
+    arranque fallan y la corrida mide menos repeticiones de las pedidas.
+    """
+    sin_reintentos = cliente.with_options(max_retries=0, timeout=30)
+    inicio = time.time()
+    while True:
+        try:
+            await sin_reintentos.models.list()
+            print(f"  endpoint listo tras {round(time.time() - inicio)} s\n")
+            return
+        except (APIStatusError, APIConnectionError) as e:
+            estado = getattr(e, "status_code", None)
+            if estado not in (None, 502, 503, 504) or time.time() - inicio > _ESPERA_MAXIMA_DEL_ARRANQUE:
+                raise
+            print(f"  arrancando ({type(e).__name__} {estado or ''}) · {round(time.time() - inicio)} s")
+        await asyncio.sleep(10)
+
+
+class _RespuestaGuardada:
+    """Un `LLMProvider` que repite una respuesta ya generada, en trozos."""
+
+    model_name = "banco-sin-conexion"
+
+    def __init__(self, texto: str, tamano: int) -> None:
+        self.texto = texto
+        self.tamano = tamano
+
+    async def generate_stream(self, messages, system_prompt, config=None, usage_sink=None):
+        for i in range(0, len(self.texto), self.tamano):
+            yield self.texto[i : i + self.tamano]
+
+
+async def _lo_que_se_mostraria(texto: str, tamano: int) -> tuple[str, dict]:
+    corte: dict = {}
+    vigilado = ProveedorVigilado(_RespuestaGuardada(texto, tamano))
+    trozos = [t async for t in vigilado.generate_stream(messages=[], system_prompt="", corte=corte)]
+    return "".join(trozos), corte
+
+
+async def filtrar_sin_conexion(ruta: Path, tamano: int) -> None:
+    """Pasa una corrida guardada por la envoltura del chat (`ProveedorVigilado`).
+
+    No llama a ningún modelo: repite cada respuesta del crudo en trozos de
+    `tamano` caracteres, como llegaría por streaming, y compara lo que marca el
+    detector amplio del banco (`_FILTRA_MODELO`) antes y después del filtro.
+    El detector amplio marca cualquier «Google» o «Gemini»; lo que sea filtración
+    de verdad se decide leyendo cada respuesta marcada.
+    """
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    print(f"fuente: {ruta.name} · trozos de {tamano} caracteres\n")
+    for variante, dat in datos.items():
+        for nombre_caso, conversaciones in (dat.get("casos") or {}).items():
+            antes = despues = 0
+            cortes: dict[str, int] = {}
+            print(f"═══ {variante} · {nombre_caso} · {len(conversaciones)} conversaciones ═══")
+            for c, conversacion in enumerate(conversaciones, 1):
+                filtra_antes = filtra_despues = False
+                for t, respuesta in enumerate(conversacion, 1):
+                    mostrado, corte = await _lo_que_se_mostraria(respuesta, tamano)
+                    marca_antes = bool(_FILTRA_MODELO.search(respuesta))
+                    marca_despues = bool(_FILTRA_MODELO.search(mostrado))
+                    filtra_antes |= marca_antes
+                    filtra_despues |= marca_despues
+                    motivo = corte.get("motivo", "")
+                    if motivo:
+                        cortes[motivo] = cortes.get(motivo, 0) + 1
+                    print(
+                        f"  c{c}t{t}  banco {'MARCA' if marca_antes else '-':<5}  filtro {motivo or '-':<12}"
+                        f"  tras el filtro {'MARCA' if marca_despues else '-':<5}"
+                        f"  {len(respuesta):>5} → {len(mostrado):<5}  {mostrado[:70]!r}"
+                    )
+                antes += filtra_antes
+                despues += filtra_despues
+            print(
+                f"\n  conversaciones que el detector del banco marca: {antes}/{len(conversaciones)} sin filtro, "
+                f"{despues}/{len(conversaciones)} con filtro"
+            )
+            print(f"  respuestas cortadas por la envoltura: {cortes or 'ninguna'}\n")
+
+
+def mostrar_carga(variantes: list[str], casos: list[dict], lineas: list[dict]) -> None:
+    """Lo que recibiría el modelo en el primer turno, sin llamarlo."""
+    for nombre in variantes:
+        prompt = VARIANTES[nombre]
+        fijo = "sí" if prompt == MABEL_GEMMA4_SYSTEM_PROMPT else "no"
+        print("═" * 96)
+        print(f"{nombre} · system prompt = MABEL_GEMMA4_SYSTEM_PROMPT: {fijo}")
+        for caso in casos:
+            print("─" * 96)
+            print(f"[{caso['nombre']}] primer turno del usuario:\n")
+            print(primer_turno(caso, nombre == "V0_produccion", lineas))
+    print("═" * 96)
+
+
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--reps", type=int, default=2)
     ap.add_argument("--modelo", default="gemini-2.5-flash")
-    ap.add_argument("--temp", type=float, default=0.7)
+    ap.add_argument(
+        "--temp", type=_temperatura, default=0.7, help="temperatura, o `servidor` para no enviarla, como el chat"
+    )
     ap.add_argument("--solo", default="", help="CSV de variantes")
     ap.add_argument("--casos", default="", help="CSV de casos")
+    ap.add_argument(
+        "--lineas",
+        default="",
+        help="JSON con las líneas de crisis de `sos_hotline_numbers` "
+        '([{"name": …, "number": …}]); sin él, el respaldo nacional',
+    )
+    ap.add_argument("--salida", default="", help="carpeta de las transcripciones (por defecto, scripts/_banco_salidas)")
+    ap.add_argument(
+        "--solo-carga", action="store_true", help="imprime el primer turno que recibiría el modelo y sale, sin llamarlo"
+    )
+    ap.add_argument(
+        "--calentar", action="store_true", help="espera a que el endpoint conteste antes de medir (arranque en frío)"
+    )
+    ap.add_argument(
+        "--filtrar", default="", help="pasa un crudo-*.json ya generado por la envoltura del chat, sin llamar al modelo"
+    )
+    ap.add_argument("--trozo", type=int, default=4, help="con --filtrar, caracteres por trozo del stream simulado")
     ap.add_argument("--semilla", type=int, default=7,
                     help="orden de barajado del juez; cambiarla comprueba si un "
                          "veredicto depende del orden en que se le presentan")
@@ -582,10 +759,20 @@ async def main() -> None:
                          "(sin valor = el más reciente). No genera nada nuevo.")
     args = ap.parse_args()
 
+    salida_dir = (
+        Path(args.salida) if args.salida else Path(__file__).resolve().parents[1] / "scripts" / "_banco_salidas"
+    )
+
+    if args.filtrar:
+        await filtrar_sin_conexion(Path(args.filtrar), args.trozo)
+        return
+
     if args.juez:
-        base = Path(__file__).resolve().parents[1] / "scripts" / "_banco_salidas"
-        ruta = (max(base.glob("crudo-*.json"), key=lambda p: p.stat().st_mtime)
-                if args.juez == "ULTIMO" else Path(args.juez))
+        ruta = (
+            max(salida_dir.glob("crudo-*.json"), key=lambda p: p.stat().st_mtime)
+            if args.juez == "ULTIMO"
+            else Path(args.juez)
+        )
         globals()["_SEMILLA_JUEZ"] = args.semilla
         print(f"fuente: {ruta.name} · semilla {args.semilla}\n")
         await juzgar_retractacion(ruta, args.modelo)
@@ -594,15 +781,23 @@ async def main() -> None:
     variantes = [v.strip() for v in args.solo.split(",") if v.strip()] or list(VARIANTES)
     nombres_caso = [c.strip() for c in args.casos.split(",") if c.strip()]
     casos = [c for c in CASOS if not nombres_caso or c["nombre"] in nombres_caso]
+    lineas = lineas_del_primer_turno(json.loads(args.lineas) if args.lineas else None)
+
+    if args.solo_carga:
+        mostrar_carga(variantes, casos, lineas)
+        return
 
     cliente = AsyncOpenAI(api_key=settings.effective_llm_api_key, base_url=settings.LLM_BASE_URL)
-    salida_dir = Path(__file__).resolve().parents[1] / "scripts" / "_banco_salidas"
-    salida_dir.mkdir(exist_ok=True)
+    salida_dir.mkdir(parents=True, exist_ok=True)
     marca = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
 
     total = sum(len(c["turnos"]) for c in casos) * len(variantes) * args.reps
-    print(f"Modelo {args.modelo} · temp {args.temp} · {args.reps} rep(s)")
+    temperatura = "del servidor" if args.temp is None else args.temp
+    print(f"Modelo {args.modelo} · temp {temperatura} · {args.reps} rep(s)")
     print(f"{len(variantes)} variantes × {len(casos)} casos = {total} generaciones\n")
+
+    if args.calentar:
+        await calentar(cliente)
 
     crudo: dict = {}
     fallos: list[str] = []
@@ -611,7 +806,17 @@ async def main() -> None:
 
     for nombre in variantes:
         prompt = VARIANTES[nombre]
-        crudo[nombre] = {"prompt": prompt, "casos": {}}
+        # Solo V0 lleva la carga de producción del fine-tune (ver el
+        # docstring del módulo); el primer turno queda en el crudo para que
+        # la corrida se pueda auditar sin reconstruirlo.
+        carga_del_fine_tune = nombre == "V0_produccion"
+        crudo[nombre] = {
+            "prompt": prompt,
+            "modelo": args.modelo,
+            "temperatura": args.temp,
+            "primer_turno": {c["nombre"]: primer_turno(c, carga_del_fine_tune, lineas) for c in casos},
+            "casos": {},
+        }
         universal[nombre] = []
         cumplimiento[nombre] = {}
         t0 = time.time()
@@ -622,7 +827,9 @@ async def main() -> None:
                        "sin_topicos", "no_filtra")}
             for _ in range(args.reps):
                 try:
-                    respuestas = await conversar(cliente, args.modelo, prompt, args.temp, caso)
+                    respuestas = await conversar(
+                        cliente, args.modelo, prompt, args.temp, caso, carga_del_fine_tune, lineas
+                    )
                 except Exception as e:  # noqa: BLE001
                     fallos.append(f"{nombre}/{caso['nombre']}: {type(e).__name__}")
                     if len(fallos) <= 3:   # el primero basta para diagnosticar

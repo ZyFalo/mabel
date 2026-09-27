@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import settings
 
@@ -121,8 +122,7 @@ app.add_middleware(
 _HEALTH_PATH = "/api/v1/health"
 
 
-@app.middleware("http")
-async def redirect_to_canonical_host(request: Request, call_next):
+def redirect_to_canonical_host(request: Request) -> RedirectResponse | None:
     """Lleva al dominio canónico lo que entre por un host antiguo.
 
     El subdominio `*.up.railway.app` siguió publicado después de montar
@@ -132,10 +132,8 @@ async def redirect_to_canonical_host(request: Request, call_next):
     entrara por el viejo tendría una instalación paralela de la PWA que
     no comparte nada con la buena.
 
-    Se declara *después* del middleware de CORS a propósito. Starlette
-    envuelve en orden inverso al de registro, así que este queda por
-    fuera y responde antes de que nada más toque la petición — que es lo
-    que se quiere de una redirección.
+    Devuelve la redirección, o `None` si la petición sigue su camino. La
+    aplica `CanonicalHostMiddleware`, justo debajo.
     """
     if settings.CANONICAL_HOST and settings.redirect_hosts_list:
         # El header `Host` puede traer puerto («ejemplo.com:443»).
@@ -148,7 +146,46 @@ async def redirect_to_canonical_host(request: Request, call_next):
             # nuevo, y el estudiante vería fallar su mensaje sin motivo.
             codigo = 301 if request.method in ("GET", "HEAD") else 308
             return RedirectResponse(destino, status_code=codigo)
-    return await call_next(request)
+    return None
+
+
+class CanonicalHostMiddleware:
+    """La redirección al dominio canónico, como middleware ASGI puro.
+
+    Hasta el 2026-09-26 era un `@app.middleware("http")`. En Starlette eso es
+    un `BaseHTTPMiddleware`, que le pasa a la ruta un `receive` envuelto: bajo
+    él, `request.is_disconnected()` devolvía siempre `False`, aunque el
+    cliente se hubiera ido. El saludo sin historial lo pregunta para no marcar
+    como dado un saludo que nadie recibió (el proxy corta a los 125 s un
+    saludo en frío), así que en producción lo marcaba siempre (validación de
+    `flujo-del-estudiante`, C1/P1). Un middleware ASGI puro no toca ni el
+    `receive` ni el `send`: si no redirige, la petición sigue tal cual.
+
+    Hace lo mismo que antes, con la misma función: las mismas redirecciones y
+    la misma excepción para el sondeo de Railway. Solo mira las peticiones
+    HTTP; el arranque (`lifespan`) y los websockets pasan de largo, como con
+    el middleware anterior. Lo fijan `tests/test_redireccion_canonica.py`
+    (escritas antes del cambio) y `tests/test_saludo_con_la_pila_real.py`.
+
+    Se registra *después* del middleware de CORS a propósito: Starlette
+    envuelve en orden inverso al de registro, así que este queda por fuera y
+    responde antes de que nada más toque la petición, que es lo que se quiere
+    de una redirección.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            redireccion = redirect_to_canonical_host(Request(scope))
+            if redireccion is not None:
+                await redireccion(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(CanonicalHostMiddleware)
 
 
 app.include_router(auth_router, prefix="/api/v1")

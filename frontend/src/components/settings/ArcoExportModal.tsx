@@ -72,7 +72,7 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
   }
 
   function renderSection(title: string, obj: Record<string, unknown> | null) {
-    if (!obj) return <p style={{ fontSize: 12, color: 'var(--ink-400)' }}>Sin datos</p>
+    if (!obj) return <p style={{ fontSize: 12, color: 'var(--ink-500)' }}>Sin datos</p>
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <p
@@ -81,7 +81,7 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
             fontWeight: 700,
             textTransform: 'uppercase',
             letterSpacing: '0.06em',
-            color: 'var(--ink-400)',
+            color: 'var(--ink-500)',
             margin: 0,
           }}
         >
@@ -199,7 +199,7 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
           <p
             style={{
               fontSize: 12,
-              color: 'var(--ink-400)',
+              color: 'var(--ink-500)',
               textAlign: 'center',
               margin: '0 0 20px',
             }}

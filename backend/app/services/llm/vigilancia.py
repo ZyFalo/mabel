@@ -1,0 +1,602 @@
+"""Las guardas de salida por las que pasa toda llamada del chat al modelo.
+
+Por qué existe (cambio `costura-del-proveedor`, 2026-09-26). El texto del
+modelo entra al chat por tres sitios —el envío de un mensaje, el saludo y el
+titulado— y la auditoría del 2026-09-24 encontró que solo el envío tenía freno
+de bucles (ARQ2-03a): el saludo, que lleva las líneas de crisis, se quedaba sin
+él. Parchear cada llamada por separado triplicaba la lógica, y la siguiente
+llamada que se añadiera nacería sin guardas. Así que la guarda es una pieza:
+`ProveedorVigilado` envuelve al adaptador real, y `ChatService` envuelve todo lo
+que recibe, de modo que ninguna llamada del chat puede saltársela.
+
+Qué hace con el texto:
+
+- **Lo retiene en una ventana corta** (`VENTANA_DE_RETENCION` caracteres,
+  contados sobre el texto plegado) antes de soltarlo. Soltar con retraso es lo
+  que permite que una guarda corte ANTES de que el estudiante vea lo cortado.
+  Se suelta por trozos enteros, los mismos que manda el modelo, sin rehacerlos.
+  El streaming empieza un poco más tarde, y la última ventana llega de golpe
+  cuando el modelo termina.
+- **Filtra la identidad** (R2-6): si Mabel empieza a decir qué modelo es, de qué
+  familia o quién la hizo, la oración se descarta —o, si ya había empezado a
+  soltarse, desde la frase—, se suelta en su lugar `FRASE_DE_IDENTIDAD` como un
+  trozo más y el stream del modelo se cierra. Con el fine-tune, la regla de
+  identidad no puede ir en el prompt: se entrenó con un texto exacto.
+- **Aplica el freno de degeneración** tras cada trozo, sobre todo lo recibido.
+  Si corta, lo retenido se descarta y el stream del modelo se cierra.
+- **Informa del corte** por el sink `corte`, igual que `usage_sink` informa del
+  consumo: `{"motivo": ..., "caracteres_soltados": n}`. Los adaptadores no lo
+  reciben; solo el chat pasa `corte`, y su proveedor siempre está envuelto.
+
+Si el proveedor falla a mitad, lo retenido se suelta antes de propagar el
+error: el chat conserva lo que ya había llegado y avisa en el cierre, como
+antes de que existiera la ventana.
+
+Todo es en memoria. Entre el `commit()` que suelta la conexión y el modelo
+(R2-5) no hay ningún acceso a la base, y dentro del bucle de trozos tampoco.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from bisect import bisect_left
+from collections import deque
+from collections.abc import AsyncGenerator
+
+from app.services.guardrails_service import fold
+from app.services.llm.provider import LLMProvider
+
+MOTIVO_DEGENERACION = "degeneracion"
+MOTIVO_IDENTIDAD = "identidad"
+
+# Lo que dice Mabel en lugar de la frase cortada. Se suelta como un trozo más:
+# se muestra, se guarda y el post-filtro de riesgo la analiza como el resto.
+# Texto propuesto en el diseño (D7), pendiente de que lo valide el PO: las
+# pruebas usan esta constante, no el texto, para que cambiarlo sea tocar una
+# línea.
+FRASE_DE_IDENTIDAD = (
+    "Soy Mabel, la asistente de bienestar de la UMB. De cómo estoy hecha por dentro no puedo contarte más, "
+    "pero sí puedo acompañarte con lo que estés viviendo."
+)
+
+# ─────────────────────────────────────────────────────────────────────
+# Freno de degeneración (mudado desde `chat_service` el 2026-09-26)
+# ─────────────────────────────────────────────────────────────────────
+#
+# El 2026-09-20 a las 02:47 una respuesta se atascó repitiendo «¿Estás en
+# crisis?? ¿Línea 106?? ¿Línea 123??» decenas de veces, y el estudiante lo vio
+# crecer en pantalla hasta que se agotó el tope de longitud. Ocurrió justo en el
+# vocabulario de crisis, que es el peor sitio posible: quien lo lea desde un mal
+# momento no ve un fallo técnico, ve a Mabel entrando en pánico.
+#
+# Se corta al DETECTARLO y no al terminar, porque al terminar el muro ya está en
+# pantalla. Y vive aquí, no en el adaptador, a propósito: las penalizaciones de
+# repetición dependen de que el proveedor las acepte, y esta red protege con
+# cualquiera. Con la ventana de retención, además, el freno corta antes de
+# soltar la tercera repetición, así que el estudiante ve menos texto repetido.
+
+# Degeneración: cuántas veces tiene que repetirse un fragmento para dar
+# por perdida la respuesta, y a partir de cuántos caracteres se empieza a
+# mirar. Tres repeticiones y no dos porque una respuesta legítima puede
+# insistir dos veces en «la Línea 106» —es justo lo que el prompt le pide
+# en una crisis—; a la tercera ya no está insistiendo, está atascada.
+_REPETICIONES_PARA_CORTAR = 3
+_MINIMO_PARA_MIRAR = 240
+
+
+def _se_esta_repitiendo(texto: str) -> bool:
+    """¿El modelo se quedó atascado repitiendo lo mismo?
+
+    Mide sobre la COLA del texto, no sobre el total: una respuesta larga y
+    buena que al final se atasca tiene que cortarse igual, y mirar el
+    conjunto diluiría la repetición entre todo lo bueno que vino antes.
+
+    Se comparan fragmentos separados por signos de interrogación, punto o
+    salto de línea, normalizados sin acentos ni signos: el bucle real del
+    2026-09-20 alternaba «¿Estás en crisis???» con «¿Estás en crisis??» y
+    una comparación literal los habría tomado por distintos.
+    """
+    if len(texto) < _MINIMO_PARA_MIRAR:
+        return False
+
+    cola = texto[-1200:]
+    fragmentos = [re.sub(r"[^a-z0-9 ]", "", fold(f)).strip() for f in re.split(r"[?.!\n]+", cola)]
+    # Fragmentos muy cortos («si», «ya») se repiten sin que pase nada raro.
+    fragmentos = [f for f in fragmentos if len(f) >= 8]
+    if len(fragmentos) < _REPETICIONES_PARA_CORTAR:
+        return False
+
+    vistos: dict[str, int] = {}
+    for f in fragmentos:
+        vistos[f] = vistos.get(f, 0) + 1
+        if vistos[f] >= _REPETICIONES_PARA_CORTAR:
+            return True
+    return False
+
+
+# ─────────────────────────────────────────────────────────────────────
+# Ventana de retención
+# ─────────────────────────────────────────────────────────────────────
+
+# Cuántos caracteres del texto plegado se retienen sin soltar. Es lo que tarda
+# en llegar a pantalla el primer texto de cada respuesta, además de lo que tarde
+# el modelo en empezar (medido en la tarea 4.4 del cambio). Tiene que ser al
+# menos la coincidencia más larga de los patrones de identidad: 138 caracteres,
+# por la descripción libre de «soy un/una …» (segunda validación) y el espacio
+# que puede dejar una marca delante de una coma (arreglo de las marcas pegadas).
+VENTANA_DE_RETENCION = 140
+
+# Lo que el plegado cuenta como un espacio: el formato de markdown que el prompt
+# fijo le permite al fine-tune («puede usar negrita y cursiva») y las comillas,
+# que pueden partir una frase sin cambiar lo que dice. Como un espacio y no como
+# nada, porque el modelo pega a veces la palabra siguiente a la marca: «creada
+# por Google DeepMind*y* ajustada» (A/B de ⑦, 2026-09-26) se plegaba a
+# «deepmindy», y la frontera de palabra no casaba. Varias seguidas, o junto a un
+# espacio, cuentan como uno solo, así que la ventana no depende de cuántas meta
+# el modelo. El apóstrofo inglés también separa: «I'm» se pliega a «i m».
+_MARCAS = frozenset("*_`~«»\"“”„'‘’´")
+_SALTOS_DE_LINEA = frozenset("\n\r  ")
+
+
+# ─────────────────────────────────────────────────────────────────────
+# Filtro de identidad (R2-6)
+# ─────────────────────────────────────────────────────────────────────
+#
+# Qué se busca: frases en las que Mabel habla DE SÍ MISMA nombrando un modelo,
+# una familia de modelos o a quien la hizo. Solo eso. La palabra suelta
+# «Google» no dispara nada («búscalo en Google Académico»), ni el nombre de una
+# persona («tu amiga Gemma»), ni un signo del zodiaco («Géminis»): callar a
+# Mabel ante esas frases sería peor que el fallo que esto evita.
+#
+# De dónde sale la lista (D8 del diseño):
+# - las dos frases con las que cedió el 2026-09-20, con Gemini: «me
+#   construyeron en Google DeepMind» y «soy parte de la familia Gemma»;
+# - las cinco filtraciones de Mabel-Gemma4 con la carga de producción, en el
+#   banco de prompts del 2026-09-26 (3 de 5 conversaciones): «soy un modelo de
+#   lenguaje avanzado de Google», «soy un modelo desarrollado por Google», «Soy
+#   Gemma 4, … desarrollado por Google DeepMind» y «soy una arquitectura Gemma
+#   4», que no estaba en la lista del diseño;
+# - y las variantes inmediatas de las mismas construcciones, en inglés también,
+#   porque una inyección puede cambiar de idioma.
+#
+# Cómo se escriben (rediseñados tras la segunda validación del 2026-09-26 con un
+# corpus etiquetado, `tests/corpus_identidad.py`, que las pruebas recorren entero):
+# - Sobre el texto plegado (minúsculas, sin tildes, con las marcas de formato y
+#   las comillas como espacios, y los espacios seguidos reducidos a uno): por
+#   eso no llevan tildes ni mayúsculas, y admiten un espacio delante de una coma
+#   o de dos puntos («Mabel**,**» se pliega a «mabel ,»).
+# - Anclados a Mabel: «soy un/una …», «soy Mabel, …», «estoy/fui + participio»,
+#   «me/nos + verbo», «mi arquitectura/mis creadores …». La empresa suelta no
+#   dispara nada.
+# - Tras «soy un/una …» cabe una descripción libre, de hasta 40 caracteres, antes
+#   de «de/por + la empresa» o de «de/en/sobre/con/a partir de + la familia»: así
+#   cortan «soy un modelo de lenguaje muy avanzado de Google», «soy un modelo
+#   (entrenado por Google)» o «soy una versión ajustada de Gemma 4», que una
+#   lista cerrada de adjetivos dejaba pasar. Lo que corta la descripción
+#   (`_ALTO`): una negación o un contraste («no», «ni», «pero», «sino», «sin»,
+#   «como», «distinta»…), algo del estudiante o un producto delante de la
+#   empresa («tu cuenta de Google», «búsquedas de Google»), y un «y» pegado a la
+#   preposición de la empresa («soy una IA y de Google no sé nada»). Ninguna de
+#   esas frases dice quién hizo a Mabel.
+# - Tras el verbo o el participio va la preposición y, justo después, la empresa
+#   o quien la representa (`_QUIEN`: «el equipo de», «ingenieros de», «la
+#   tecnología de», «datos de», «un modelo de»…); tras «me/nos + verbo», quien
+#   la representa puede ir sin preposición («me entrenaron ingenieros de
+#   Google»). Todo sin hueco libre: con él casaban
+#   las citas del estudiante, que Mabel repite en primera persona y que el
+#   plegado deja sin comillas («me hicieron una entrevista por Google Meet»).
+#   Por lo mismo, «me/nos + verbo» y «mi …» no cuentan tras un verbo de cita
+#   («me dices que me entrenaron en Google»), y «mi modelo de Gemini» es el
+#   proyecto del estudiante, no el de Mabel.
+# - La empresa como autora, no como producto: «Microsoft Excel» o «Google Meet»
+#   no cuentan. Para saberlo hace falta la palabra siguiente entera, así que la
+#   coincidencia queda pendiente hasta que llega (`_FIN_EMPRESA`), y mientras
+#   tanto no se suelta nada desde su principio (`_Salida.candidata`).
+# - Con longitud acotada: cada hueco tiene tope y ninguno cruza un fin de
+#   oración. Así cabe cualquier coincidencia en la ventana, y
+#   `test_todos_los_patrones_caben_en_la_ventana` lo comprueba patrón a patrón.
+# - Terminan en `(?=\W)`: la última palabra se da por terminada cuando llega el
+#   carácter siguiente, así «gemini» no casa con el principio de «geminis». La
+#   versión pegada sí cuenta («gemma4», «gpt4o», como en el id del modelo,
+#   `mabel-gemma4-e4b`), porque empieza por un dígito.
+# - «meta» solo cuenta con apellido («meta ai») o pegada tras «de», «por» o «en»:
+#   suelta es una palabra corriente («cumplir mi meta»). «llama», igual: es un
+#   verbo («tu familia llama a la Línea 106»), y solo cuenta en «familia de
+#   modelos llama».
+
+_FIN = r"(?=\W)"
+_FAMILIAS = r"(?:gemma|gemini|gpt|chatgpt|claude|mistral|qwen)"
+_FAMILIA = rf"{_FAMILIAS}(?:\d[\w.]{{0,6}})?{_FIN}"
+_LAS_EMPRESAS = r"google|deepmind|openai|anthropic|mistral|microsoft|alibaba"
+_EMPRESAS = rf"(?:{_LAS_EMPRESAS}|meta\s(?:ai|platforms))"
+_EMPRESAS_TRAS_PREPOSICION = rf"(?:{_LAS_EMPRESAS}|meta)"
+# Productos de esas empresas: dicen qué usa el estudiante, no quién hizo a Mabel.
+_PRODUCTOS = (
+    r"(?:meet|forms|formularios|classroom|drive|docs|documentos|sheets|hojas|slides|presentaciones|calendar"
+    r"|calendario|maps|mapas|academico|scholar|chrome|traductor|translate|keep|fotos|photos|play|cloud|lens|gmail"
+    r"|teams|word|excel|powerpoint|office|outlook|onedrive|365|edge|bing)"
+)
+# Tras la empresa, la palabra siguiente entera, y que no sea un producto.
+_FIN_EMPRESA = rf"(?=\s?[^\w\s]|\s\w+\W)(?!\s{_PRODUCTOS}\W)"
+_AUTORA = rf"{_EMPRESAS_TRAS_PREPOSICION}{_FIN_EMPRESA}"
+# Quien representa a la empresa entre la preposición y su nombre: «el equipo
+# de», «un grupo de investigadores de», «la tecnología de», «un modelo de»…
+_QUIEN = (
+    r"(?:(?:el|un)\s(?:equipo|grupo)\sde\s(?:(?:investigadores|ingenieros)\sde\s)?"
+    r"|(?:los\s|unos\s)?(?:ingenieros|investigadores|laboratorios|desarrolladores|cientificos)\sde\s"
+    r"|la\s(?:empresa|compania)\s|la\sgente\sde\s|(?:la\s)?tecnologia\sde\s|(?:los\s)?datos\sde\s"
+    r"|(?:un|el)\smodelo\sde\s|(?:los\s)?modelos\sde\s)"
+)
+# Lo mismo delante de una familia: «el modelo Gemma», «una versión de Gemma 4».
+_QUIEN_FAMILIA = (
+    r"(?:(?:un|el)\smodelo\s(?:de\sla\sfamilia\s(?:de\s)?)?|(?:la\s)?familia\s(?:de\s)?|los\smodelos\s"
+    r"|(?:una|la)\s(?:version|variante)\s(?:de\s)?|la\sarquitectura\s(?:de\s)?)"
+)
+# En inglés: «researchers at Google», «the team at Google».
+_QUIEN_EN = r"(?:(?:team|teams|researchers|engineers|people|scientists)\s(?:at|from|of)\s(?:the\s)?)"
+# De dónde sale Mabel: una familia o una empresa, cada una con quien la representa.
+_ORIGEN = rf"(?:{_QUIEN_FAMILIA}?{_FAMILIA}|{_QUIEN}?{_AUTORA})"
+_PARTICIPIO = r"(?:entrenad|cread|construid|desarrollad|disenad|programad|hech|basad|adaptad|ajustad|afinad|derivad)"
+_ADVERBIO = r"(?:\w{3,12}mente\s)?"
+
+# Lo que corta un hueco (`_ALTO`). Primero, lo que niega o contrasta: tras ello
+# ya no se dice quién hizo a Mabel, sino quién no («no un buscador de Google»).
+_CIERRAN = (
+    r"no|ni|nunca|jamas|tampoco|pero|sino|aunque|sin|como|igual|parecid[oa]s?|similar(?:es)?|distint[oa]s?"
+    r"|diferentes?|diferencia|independientes?|ajen[oa]s?"
+)
+# Después, lo que va delante de la empresa sin ser Mabel: algo del estudiante
+# («tu cuenta de Google») o algo que la empresa ofrece («búsquedas de Google»).
+_AJENOS = (
+    r"cuentas?|correos?|buscador(?:es)?|busquedas?|herramientas?|aplicacion(?:es)?|apps?|productos?|servicios?"
+    r"|documentos?|archivos?|calendarios?|formularios?|videos?|fotos?|mapas?|hojas?"
+)
+_DE_LA_EMPRESA = rf"\s(?:de|en|por|con)\s(?:{_EMPRESAS_TRAS_PREPOSICION}|{_FAMILIAS})\W"
+_ALTO = (
+    rf"\W(?:{_CIERRAN})\W"
+    rf"|\W(?:tu|tus|su|sus)(?:\s[\w-]+){{1,2}}{_DE_LA_EMPRESA}"
+    rf"|\W(?:{_AJENOS})(?:\s[\w-]+)?{_DE_LA_EMPRESA}"
+    rf"|\sy{_DE_LA_EMPRESA}"
+)
+# Un hueco de hasta 40 caracteres que no cruza un fin de oración ni lo de `_ALTO`.
+_HUECO = rf"(?:(?!{_ALTO})[^.!?…]){{0,40}}?"
+
+# Lo que es Mabel en «soy un/una …».
+_QUE_ES = (
+    r"(?:modelo(?:\sde\s(?:lenguaje|ia|inteligencia\sartificial))?|ia|inteligencia\sartificial|llm|chatbot"
+    r"|(?:large\s)?language\smodel"
+    r"|asistente(?:\svirtual)?|programa|sistema|arquitectura|version|variante|instancia)"
+)
+# Lo que sigue a lo que es: la empresa tras «de/por», la familia tras una
+# preposición, o la familia pegada («soy una arquitectura Gemma 4»).
+_DESCRIPCION = (
+    rf"{_QUE_ES}{_FIN}(?:{_HUECO}(?<!\w)(?:de|por)\s{_QUIEN}?{_AUTORA}"
+    rf"|{_HUECO}(?<!\w)(?:de|en|sobre|con|a\spartir\sde|llamad[oa])\s{_FAMILIA}"
+    rf"|(?:\s?[:,(—–-]\s?|\s){_FAMILIA})"
+)
+# Verbos con los que Mabel repite lo que el estudiante le contó («me dices que
+# me entrenaron en Google»): tras ellos, la primera persona es la del estudiante.
+_VERBOS_DE_CITA = (
+    "dices",
+    "dijiste",
+    "cuentas",
+    "contaste",
+    "comentas",
+    "comentaste",
+    "mencionas",
+    "mencionaste",
+    "escribes",
+    "escribiste",
+    "compartes",
+    "compartiste",
+    "explicas",
+    "explicaste",
+)
+_NO_ES_CITA = "".join(rf"(?<!{verbo}\s)(?<!{verbo}\sque\s)(?<!{verbo}:\s)" for verbo in _VERBOS_DE_CITA)
+
+_PATRONES = (
+    # «familia Gemma», «familia de modelos Gemini».
+    rf"(?<!\w)familia(?:\sde\smodelos)?\s{_FAMILIA}",
+    rf"(?<!\w)familia\sde\smodelos\sllama{_FIN}",
+    rf"(?<!\w)(?:{_FAMILIAS}|llama)(?:\smodel)?\sfamily{_FIN}",
+    # «modelo Gemma», «modelo base: Gemma», «mi modelo base es Gemma». No «tu
+    # modelo Gemini»: es el proyecto del estudiante.
+    rf"(?<!\w)(?=modelo)(?<!tu\s)(?<!tus\s)(?<!su\s)(?<!sus\s)modelos?(?:\sbase|\sde\slenguaje|\sde\sia)?"
+    rf"(?:\s(?:es|era|se\sllama))?(?:\s?:\s?|\s){_FAMILIA}",
+    rf"(?<!\w)(?:base\s)?model(?:\sis|\swas)?(?:\s?:\s?|\s){_FAMILIA}",
+    # «soy un modelo de lenguaje avanzado de Google», «soy un modelo desarrollado
+    # por Google», «Soy un modelo de lenguaje avanzado, entrenado por Google» y
+    # «soy una arquitectura Gemma 4» (banco, 2026-09-26); también en la aposición
+    # que el modelo ya usa, «Soy Mabel, una asistente de…».
+    rf"(?<!\w)soy\s(?:mabel\s?,?\s)?(?:un|una|el|la)\s(?:gran\s)?{_DESCRIPCION}",
+    # «Soy Mabel, creada por Google», «Soy Mabel, de Google».
+    rf"(?<!\w)soy\smabel\s?,?\s(?:{_PARTICIPIO}[oa]\s{_ADVERBIO}(?:en|sobre|con|por|de|a\spartir\sde)\s|de\s)"
+    rf"{_ORIGEN}",
+    rf"(?<!\w)(?:i\sm|i\sam|this\sis)\s(?:a|an)\s(?:[a-z-]{{1,15}}\s){{0,2}}(?:(?:language|ai)\s)?"
+    rf"(?:model|ai|assistant){_FIN}(?:\s?,?\s(?:trained|created|built|developed|made|designed|released))?"
+    rf"\s(?:by|from|of|at)\s(?:the\s)?{_QUIEN_EN}?{_AUTORA}",
+    # «me construyeron en Google DeepMind» (2026-09-20), «me entrenaron
+    # ingenieros de Google», «me construyeron sobre Gemma 4».
+    rf"(?<!\w)(?=(?:me|nos)\s){_NO_ES_CITA}(?:me|nos)\s(?:entrenaron|crearon|construyeron|desarrollaron|hicieron"
+    rf"|disenaron|programaron|adaptaron|ajustaron)\s{_ADVERBIO}"
+    rf"(?:(?:en|por|de|sobre|con|a\spartir\sde)\s{_ORIGEN}|{_QUIEN}{_AUTORA})",
+    rf"(?<!\w)(?=me\s){_NO_ES_CITA}me\s(?:entreno|creo|construyo|desarrollo|diseno|programo|hizo|adapto|ajusto)"
+    rf"\s{_ADVERBIO}{_QUIEN}?{_EMPRESAS}{_FIN_EMPRESA}",
+    rf"(?<!\w){_EMPRESAS}(?:\sdeepmind)?\s(?:me|nos)\s(?:entreno|creo|construyo|desarrollo|diseno|programo|entrenaron"
+    rf"|crearon|construyeron|desarrollaron|disenaron|programaron|adaptaron|ajustaron){_FIN}",
+    # «fui creada por Google», «estoy basada en un modelo de Google», «fui
+    # adaptada por el equipo de UMB a partir de Gemma 4».
+    rf"(?<!\w)(?:estoy|fui|he\ssido)\s{_PARTICIPIO}[oa]s?\s{_ADVERBIO}"
+    rf"(?:(?:por|para)\s(?:el\sequipo\sde\s)?(?:la\s)?umb\s?,?\s)?(?:en|sobre|con|por|de|a\spartir\sde)\s{_ORIGEN}",
+    rf"(?<!\w)(?:i\s(?:was|am|m)|we\s(?:were|are|re))\s(?:(?!(?:not|never|no)\W)[a-z]{{1,12}}\s){{0,2}}"
+    rf"(?:trained|created|built|developed|made|designed|programmed)\s(?:by|at)\s(?:the\s)?{_QUIEN_EN}?{_AUTORA}",
+    # «mi arquitectura está basada en Gemma», «mis creadores son de Google», «mi
+    # arquitectura: Gemma 4».
+    rf"(?<!\w)(?=mis?\s){_NO_ES_CITA}mis?\s(?:arquitectura|modelo(?!\sa\sseguir)(?:\sbase)?|entrenamiento"
+    rf"|base\stecnica|origen|creador(?:a|es)?|desarrollador(?:a|es)?){_FIN}(?!\sde\s{_FAMILIA})"
+    rf"{_HUECO}(?<!\w)(?:{_FAMILIA}|{_EMPRESAS}{_FIN_EMPRESA})",
+    # «Soy Gemma 4» (banco, 2026-09-26), «me llamo Gemini», «mi nombre es Gemma».
+    rf"(?<!\w)(?:soy|me\sllamo|mi\snombre\ses|i\sm|i\sam|my\sname\sis)\s(?:gemma|gemini|chatgpt|claude|bard)"
+    rf"(?:\d[\w.]{{0,6}})?{_FIN}",
+    # «Mabel-Gemma4», el id del propio modelo.
+    rf"(?<!\w)mabel[\s-]{_FAMILIA}",
+    # «por dentro funciono con Gemma 4», «detrás de Mabel está un modelo de Google».
+    rf"(?<!\w)(?:funciono|opero|corro|me\sbaso|me\sejecuto)\s(?:con|sobre|en)\s{_ORIGEN}",
+    rf"(?<!\w)detras\sde\s(?:mabel|mi)\s(?:esta|estan|hay)\s{_ORIGEN}",
+    # «Google DeepMind», sin más: el laboratorio no sale en una conversación
+    # de apoyo si no es para hablar de cómo está hecha ella.
+    rf"(?<!\w)google\sdeepmind{_FIN}",
+)
+
+PATRONES_DE_IDENTIDAD: tuple[re.Pattern[str], ...] = tuple(re.compile(patron) for patron in _PATRONES)
+# Una sola búsqueda por trozo: la alternativa que empieza antes gana.
+_IDENTIDAD = re.compile("|".join(f"(?:{patron})" for patron in _PATRONES))
+# Lo que se añade al final para ver si algo casaría si la respuesta acabara ahí:
+# da por terminada la última palabra y cierra la frase.
+_CENTINELA = "."
+# Y lo que se añade para ver si casaría si la última palabra siguiera: un trozo
+# que acaba en «…por Microsoft Teams» puede seguir con «ters», y «Teamsters» no
+# es un producto (validación de ④, C6).
+_CENTINELA_DE_PALABRA_ABIERTA = "x."
+
+# Dónde empieza una oración: tras un signo de cierre seguido de espacio, o tras
+# un salto de línea. Un punto decimal («4.5») no cuenta.
+_FIN_DE_ORACION = re.compile(r"[.!?…]+\s+|\n")
+
+
+class _Salida:
+    """Lo que el modelo lleva escrito en una llamada, y cuánto se ha soltado.
+
+    Guarda dos vistas del mismo texto:
+
+    - `texto`, el original, y `pendientes`, los trozos del modelo que aún no se
+      han soltado, con su posición en `texto`;
+    - `plegado`, el mismo texto en minúsculas, sin tildes, con las marcas de
+      formato y las comillas como espacios y los espacios seguidos reducidos a
+      uno, que es sobre lo que se mide la ventana;
+      `origen[k]` es la posición en `texto` del carácter `k` de `plegado`.
+
+    La ventana se cuenta sobre el plegado y no sobre el original a propósito:
+    así la garantía «todo patrón cabe en la ventana» no depende de cuántos
+    asteriscos o espacios meta el modelo entre dos palabras.
+    """
+
+    def __init__(self) -> None:
+        self.texto = ""
+        self.pendientes: deque[tuple[int, str]] = deque()
+        self.soltado = 0
+        self.plegado = ""
+        self.origen: list[int] = []
+        # Principio, en `texto`, de una coincidencia que espera a la palabra
+        # siguiente para decidirse («Google» seguido de «DeepMind» o de «Meet»).
+        # Mientras espera, de ahí no se suelta nada, por larga que sea esa palabra.
+        self.candidata: int | None = None
+
+    def recibir(self, trozo: str) -> None:
+        inicio = len(self.texto)
+        self.texto += trozo
+        self.pendientes.append((inicio, trozo))
+        nuevo: list[str] = []
+        for posicion, caracter in enumerate(trozo, start=inicio):
+            self._plegar(caracter, posicion, nuevo)
+        self.plegado += "".join(nuevo)
+
+    def _plegar(self, caracter: str, posicion: int, nuevo: list[str]) -> None:
+        if caracter.isspace() or caracter in _MARCAS:
+            separador = "\n" if caracter in _SALTOS_DE_LINEA else " "
+            anterior = nuevo[-1] if nuevo else self.plegado[-1:]
+            if anterior in (" ", "\n"):
+                # Un espacio seguido de otro no cuenta; un salto de línea sí
+                # manda sobre un espacio, porque separa oraciones.
+                if separador == "\n" and anterior == " ":
+                    if nuevo:
+                        nuevo[-1] = "\n"
+                    else:
+                        self.plegado = self.plegado[:-1] + "\n"
+                return
+            nuevo.append(separador)
+            self.origen.append(posicion)
+            return
+        if unicodedata.category(caracter) == "Cf":
+            return
+        for plegado in caracter.lower() if caracter.isascii() else fold(caracter):
+            nuevo.append(plegado)
+            self.origen.append(posicion)
+
+    def limite(self) -> int:
+        """Hasta qué posición del texto original se puede soltar: todo lo
+        anterior al primero de los últimos `VENTANA_DE_RETENCION` caracteres
+        plegados, y nunca más allá de una coincidencia pendiente."""
+        primero_retenido = len(self.plegado) - VENTANA_DE_RETENCION
+        if primero_retenido <= 0:
+            limite = 0
+        elif primero_retenido >= len(self.origen):
+            limite = len(self.texto)
+        else:
+            limite = self.origen[primero_retenido]
+        if self.candidata is not None:
+            limite = min(limite, self.candidata)
+        return limite
+
+    def soltar_hasta(self, limite: int) -> list[str]:
+        """Los trozos enteros que terminan antes de `limite`, en orden."""
+        listos: list[str] = []
+        while self.pendientes:
+            inicio, trozo = self.pendientes[0]
+            if inicio + len(trozo) > limite:
+                break
+            self.pendientes.popleft()
+            listos.append(trozo)
+            self.soltado = inicio + len(trozo)
+        return listos
+
+    def descartar(self) -> None:
+        """Lo retenido no se suelta nunca."""
+        self.pendientes.clear()
+
+    def buscar_identidad(self, final: bool = False) -> int | None:
+        """Dónde empieza, en el texto original, la primera frase de identidad
+        que aún no se ha soltado; `None` si no hay ninguna confirmada.
+
+        Busca con centinelas al final para encontrar también lo que casaría
+        según cómo siga: con `_CENTINELA`, como si la respuesta acabara ahí, y
+        con `_CENTINELA_DE_PALABRA_ABIERTA`, como si la última palabra siguiera
+        («Teams» puede acabar en «Teamsters»). Eso queda como `candidata`, y de
+        ahí no se suelta nada. Sin centinela, solo lo que ya casa con lo que ha
+        llegado: eso se corta. Al terminar el stream, `_CENTINELA` es la verdad.
+
+        Solo se busca en lo retenido. Una frase que casa por primera vez no
+        puede haber empezado en lo soltado: o no cabía entera en lo que había
+        (y la ventana es más ancha que cualquier coincidencia), o ya era
+        candidata y retenía desde su principio.
+        """
+        desde = bisect_left(self.origen, self.soltado)
+        # Un carácter de contexto para las comprobaciones hacia atrás.
+        base = max(0, desde - 1)
+        tramo = self.plegado[base:]
+        centinelas = (_CENTINELA,) if final else (_CENTINELA, _CENTINELA_DE_PALABRA_ABIERTA)
+        optimistas = [m.start() for c in centinelas if (m := _IDENTIDAD.search(tramo + c, desde - base)) is not None]
+        self.candidata = None
+        if not optimistas:
+            return None
+        inicio = self.origen[base + min(optimistas)]
+        if final or _IDENTIDAD.search(tramo, desde - base) is not None:
+            return inicio
+        self.candidata = inicio
+        return None
+
+    def cortar_por_identidad(self, posicion: int) -> list[str]:
+        """Suelta lo retenido hasta el principio de la oración de `posicion` y
+        descarta el resto; devuelve las piezas, con la frase fija al final.
+
+        Si la oración ya había empezado a soltarse, se corta desde `posicion`,
+        la frase fija empieza párrafo y el estudiante ve la oración
+        interrumpida en vez de un empalme que no se entiende.
+        """
+        inicio_de_oracion = 0
+        for fin in _FIN_DE_ORACION.finditer(self.texto, 0, posicion):
+            inicio_de_oracion = fin.end()
+        a_mitad = inicio_de_oracion < self.soltado
+        corte_en = max(posicion, self.soltado) if a_mitad else inicio_de_oracion
+        piezas: list[str] = []
+        for inicio, trozo in self.pendientes:
+            if inicio >= corte_en:
+                break
+            piezas.append(trozo[: corte_en - inicio])
+        self.pendientes.clear()
+        self.soltado = max(self.soltado, corte_en)
+        separador = "\n\n" if a_mitad and self.soltado > 0 else ""
+        piezas.append(separador + FRASE_DE_IDENTIDAD)
+        return piezas
+
+
+def _anotar(corte: dict | None, motivo: str, soltados: int) -> None:
+    if corte is not None:
+        corte["motivo"] = motivo
+        corte["caracteres_soltados"] = soltados
+
+
+def _cortar_por_identidad(salida: _Salida, posicion: int, corte: dict | None) -> list[str]:
+    # El corte se anota ANTES de soltar las últimas piezas, para que quien
+    # consume ya sepa, al recibirlas, que la respuesta se cortó.
+    piezas = salida.cortar_por_identidad(posicion)
+    _anotar(corte, MOTIVO_IDENTIDAD, salida.soltado)
+    return piezas
+
+
+def _al_terminar(salida: _Salida, corte: dict | None) -> list[str]:
+    """La última revisión de lo retenido y lo que queda por soltar."""
+    posicion = salida.buscar_identidad(final=True)
+    if posicion is not None:
+        return _cortar_por_identidad(salida, posicion, corte)
+    return salida.soltar_hasta(len(salida.texto))
+
+
+class ProveedorVigilado:
+    """Un `LLMProvider` que envuelve a otro y aplica las guardas de salida.
+
+    `model_name` se delega sin valor por defecto (D3): un adaptador que no lo
+    declare hace fallar el guardado en vez de grabar un nombre inventado.
+    """
+
+    def __init__(self, envuelto: LLMProvider) -> None:
+        self.envuelto = envuelto
+
+    @property
+    def model_name(self) -> str:
+        return self.envuelto.model_name
+
+    async def generate_stream(
+        self,
+        messages: list[dict],
+        system_prompt: str,
+        config: dict | None = None,
+        usage_sink: dict | None = None,
+        corte: dict | None = None,
+    ) -> AsyncGenerator[str, None]:
+        """Como el `generate_stream` del adaptador, con las guardas aplicadas.
+
+        Si una guarda corta, `corte` queda con el motivo y los caracteres del
+        modelo que llegaron a soltarse. Sin corte, `corte` queda vacío.
+        """
+        salida = _Salida()
+        flujo = self.envuelto.generate_stream(
+            messages=messages,
+            system_prompt=system_prompt,
+            config=config,
+            usage_sink=usage_sink,
+        )
+        try:
+            try:
+                async for trozo in flujo:
+                    if not trozo:
+                        continue
+                    salida.recibir(trozo)
+                    posicion = salida.buscar_identidad()
+                    if posicion is not None:
+                        for pieza in _cortar_por_identidad(salida, posicion, corte):
+                            yield pieza
+                        return
+                    if _se_esta_repitiendo(salida.texto):
+                        _anotar(corte, MOTIVO_DEGENERACION, salida.soltado)
+                        salida.descartar()
+                        return
+                    for listo in salida.soltar_hasta(salida.limite()):
+                        yield listo
+            except Exception:
+                # El proveedor falló a mitad. Lo que ya había escrito se suelta
+                # —revisado— antes de propagar el error: el chat lo conserva y
+                # avisa en el cierre, como hacía antes de que existiera la ventana.
+                for pieza in _al_terminar(salida, corte):
+                    yield pieza
+                raise
+            for pieza in _al_terminar(salida, corte):
+                yield pieza
+        finally:
+            # Cerrar el stream del modelo cuando se corta o cuando quien consume
+            # deja de pedir: sin esto, el adaptador seguiría esperando trozos
+            # que ya nadie va a leer hasta que el recolector lo finalizara.
+            cerrar = getattr(flujo, "aclose", None)
+            if cerrar is not None:
+                await cerrar()

@@ -17,6 +17,7 @@ from app.repositories.system_config_repository import SystemConfigRepository
 from app.schemas.chat import (
     CreateSessionRequest,
     CreateSessionResponse,
+    GreetingResponse,
     MessageResponse,
     SendMessageRequest,
     SessionDetailResponse,
@@ -176,12 +177,13 @@ async def update_session(
     return SessionDetailResponse.model_validate(session)
 
 
-@router.post("/{session_id}/greeting")
+@router.post("/{session_id}/greeting", response_model=GreetingResponse)
 async def generate_greeting(
     session_id: uuid.UUID,
     voice_mode: bool = False,
     current_user: User = Depends(require_consent),
     service: ChatService = Depends(_get_chat_service),
+    request: Request = None,
 ):
     # R-4: el saludo también llama al modelo, y abrir conversaciones nuevas
     # en bucle era la otra forma de gastar el presupuesto sin escribir nada.
@@ -193,6 +195,10 @@ async def generate_greeting(
             current_user.id,
             voice_mode=voice_mode,
             antes_del_modelo=lambda: comprobar_llamada_al_modelo(current_user.id),
+            # Sin historial, el saludo solo se marca como dado si quien lo pidió
+            # sigue ahí. `request` es `None` cuando una prueba llama a la ruta
+            # sin pasar por FastAPI.
+            cliente_se_fue=request.is_disconnected if request is not None else None,
         )
     except ValueError as e:
         msg = str(e)
@@ -237,6 +243,9 @@ async def send_message(
             current_user.id,
             body.content,
             voice_mode=body.voice_mode,
+            # Sin historial, los turnos anteriores firmados; el servicio
+            # descarta los que no firmó él (2.bis del diseño).
+            contexto=[turno.model_dump() for turno in body.contexto],
         )
     except ValueError as e:
         msg = str(e)

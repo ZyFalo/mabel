@@ -706,8 +706,8 @@ export default function Settings({
             }}
           >
             <div style={{ fontSize: 12.5, color: 'var(--ink-500)' }}>
-              <span style={{ color: 'var(--ink-400)' }}>Ajustes</span>
-              <span style={{ margin: '0 8px', color: 'var(--ink-300)' }}>/</span>
+              <span style={{ color: 'var(--ink-500)' }}>Ajustes</span>
+              <span style={{ margin: '0 8px', color: 'var(--ink-400)' }}>/</span>
               <span style={{ color: 'var(--ink-800)', fontWeight: 600 }}>
                 {currentSection.title}
               </span>

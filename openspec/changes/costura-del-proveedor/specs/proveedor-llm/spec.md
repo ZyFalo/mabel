@@ -31,8 +31,8 @@ La información del modelo en el panel de configuración y el resultado de la pr
 #### Scenario: La base y el entorno discrepan
 - **GIVEN** `llm_provider_active = "gemini"` en `system_config` y `LLM_PROVIDER = "openai_compat"` en el entorno
 - **WHEN** el administrador consulta la información del modelo
-- **THEN** el panel muestra `GEMINI_MODEL`
-- **Verificado por**: `backend/tests/test_admin_config.py::test_el_panel_informa_del_modelo_del_adaptador_activo`
+- **THEN** el panel muestra `GEMINI_MODEL`, y la prueba de conexión se atribuye a `GEMINI_MODEL`
+- **Verificado por**: `backend/tests/test_admin_config.py::TestElModeloDelProveedorActivo::test_el_panel_informa_del_modelo_del_adaptador_activo` y `::test_la_prueba_de_conexion_informa_del_modelo_del_adaptador_activo`
 
 #### Scenario: Guarda invertida
 - **WHEN** `_resolve_active_llm_model` vuelve a leer `LLM_PROVIDER`
@@ -58,12 +58,12 @@ La información del modelo en el panel de configuración y el resultado de la pr
 - **Verificado por**: mutación M5 del diseño
 
 ### Requirement: El freno de degeneración corta en las tres llamadas al modelo
-El freno SHALL cortar una respuesta cuando un mismo fragmento se repite tres veces en la cola del texto, con los mismos umbrales que hoy, en el envío, en el saludo y en el titulado. En el envío, lo ya emitido SHALL conservarse y el evento `done` SHALL traer el mismo `aviso` que hoy. En el saludo, una respuesta cortada por degeneración SHALL descartarse: ni se guarda ni se devuelve. Una respuesta legítima que insiste dos veces en la misma línea de ayuda NO SHALL cortarse.
+El freno SHALL cortar una respuesta cuando un mismo fragmento se repite tres veces en la cola del texto, con los mismos umbrales que hoy, en el envío, en el saludo y en el titulado. En el envío, lo ya emitido SHALL conservarse y el evento `done` SHALL traer el mismo `aviso` que hoy; si no llegó a emitirse nada, el turno SHALL anotarse en `sessions.meta.turnos_sin_respuesta`, tenga o no historial quien escribe, y el envío SHALL cerrarse con un evento `error` propio y sin `done`, como el fallo del proveedor sin texto. Un atasco con texto ya emitido NO SHALL anotarse como turno sin respuesta. En el saludo, una respuesta cortada por degeneración SHALL descartarse: ni se guarda ni se devuelve. En el titulado, cualquier corte SHALL dejar la conversación sin título. Una respuesta legítima que insiste dos veces en la misma línea de ayuda NO SHALL cortarse.
 
 #### Scenario: Envío atascado
 - **WHEN** el modelo entra en bucle durante el envío de un mensaje
 - **THEN** el stream se corta antes de consumirse entero, lo emitido se guarda y el cierre trae el aviso
-- **Verificado por**: `backend/tests/test_cierre_del_turno.py::TestElModeloQueSeAtasca` (existente, sin cambios de aserciones)
+- **Verificado por**: `backend/tests/test_cierre_del_turno.py::TestElModeloQueSeAtasca` (existente, sin cambios de aserciones; desde la segunda validación, su doble escribe la frase normal palabra a palabra, como un modelo en streaming, para que parte de ella se haya soltado cuando el freno corta con la ventana a 140)
 
 #### Scenario: Saludo atascado
 - **WHEN** el modelo entra en bucle al generar el saludo
@@ -75,13 +75,38 @@ El freno SHALL cortar una respuesta cuando un mismo fragmento se repite tres vec
 - **THEN** llega entera
 - **Verificado por**: `backend/tests/test_cierre_del_turno.py::TestElModeloQueSeAtasca::test_una_respuesta_normal_no_se_corta` (existente)
 
+#### Scenario: Atasco antes de mostrar nada
+- **GIVEN** un modelo que manda trozos grandes, como Gemini, y entra en bucle antes de que la ventana suelte nada
+- **WHEN** el freno corta
+- **THEN** no se guarda ningún mensaje, el turno queda anotado en `sessions.meta.turnos_sin_respuesta` con `"error": "degeneracion"`, con y sin historial, y el envío cierra con un `error` propio, sin `done`: un `done` sin ningún token dejaría en el chat una burbuja vacía de Mabel
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestElFreno::test_un_atasco_antes_de_mostrar_nada_deja_rastro` (parametrizada por historial)
+
+#### Scenario: Atasco con texto ya mostrado
+- **GIVEN** un modelo que escribe una frase normal y después entra en bucle
+- **WHEN** el freno corta con parte de la respuesta ya en pantalla
+- **THEN** el cierre trae el aviso de siempre y el turno NO se anota en `sessions.meta.turnos_sin_respuesta`, con y sin historial: el estudiante sí vio una respuesta
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestElFreno::test_un_atasco_con_texto_ya_mostrado_no_es_un_turno_sin_respuesta` (parametrizada por historial)
+
+#### Scenario: Título atascado
+- **WHEN** el modelo entra en bucle al titular la conversación
+- **THEN** el freno corta y la conversación se queda sin título, aunque la primera línea parezca uno
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestElFreno::test_un_titulo_atascado_se_descarta`
+
 #### Scenario: Guarda invertida
 - **WHEN** el proveedor vigilado no aplica el freno
 - **THEN** fallan `TestElModeloQueSeAtasca` y `test_el_saludo_atascado_se_descarta`
 - **Verificado por**: mutación M6 del diseño
 
-### Requirement: Mabel no nombra su modelo, su familia ni a quien la hizo, con ningún motor
-El proveedor vigilado SHALL detectar en la salida del modelo frases autorreferidas que nombren un modelo, una familia de modelos, una empresa o un laboratorio que la hizo o la entrenó (por ejemplo «me construyeron en Google DeepMind» o «soy parte de la familia Gemma»). La frase detectada NO SHALL llegar al estudiante. Desde el inicio de su oración, si aún no se emitió, o desde el inicio de la coincidencia, la respuesta SHALL sustituirse por una frase fija de Mabel, y el stream del modelo SHALL cerrarse. Una mención que no es autorreferida (la palabra «Google» suelta, «Google Académico», el nombre de una persona «Gemma», el signo «Géminis») NO SHALL dispararlo. En el titulado, una coincidencia SHALL descartar el título.
+### Requirement: Un filtro de identidad, como segunda red, corta con cualquier motor las frases de su corpus
+El proveedor vigilado SHALL aplicar a la salida de cualquier motor un filtro de identidad. Es una segunda red, detrás del prompt fijo con el que se entrenó el fine-tune: no promete reconocer cualquier redacción en la que Mabel nombre su modelo, su familia o a quien la hizo.
+
+Lo que SHALL garantizar es su corpus versionado, `backend/tests/corpus_identidad.py`:
+- cada frase de los positivos SHALL cortarse con cualquier reparto en trozos. Son frases autorreferidas que nombran un modelo, una familia de modelos o la empresa o el laboratorio que la hizo, como «me construyeron en Google DeepMind» o «soy parte de la familia Gemma»;
+- cada negativo SHALL llegar intacto. Son menciones que no son autorreferidas: «Google» suelto, «Google Académico», una persona llamada «Gemma», el signo «Géminis», las citas del estudiante o lo que Mabel no es.
+
+Cuando el filtro corta, la frase detectada NO SHALL llegar al estudiante. La respuesta SHALL sustituirse por una frase fija de Mabel desde el inicio de su oración, si aún no se emitió, o desde el inicio de la coincidencia, y el stream del modelo SHALL cerrarse. En el titulado, una coincidencia SHALL descartar el título.
+
+Fuera del corpus, el alcance se mide y se declara. En un contraste ciego del 2026-09-26, el filtro cortó 80 de 150 filtraciones redactadas sin ver los patrones y dejó intactas 147 de 150 menciones legítimas. Las clases que se escapan están en `design.md`, D8.
 
 #### Scenario: Filtración en el envío
 - **GIVEN** un modelo que escribe «…yo me construyeron en Google DeepMind…» token a token
@@ -94,10 +119,38 @@ El proveedor vigilado SHALL detectar en la salida del modelo frases autorreferid
 - **THEN** corta todas
 - **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaIdentidad::test_las_filtraciones_reales_se_cortan`
 
+#### Scenario: El corpus etiquetado
+- **GIVEN** el corpus `backend/tests/corpus_identidad.py`: las filtraciones reales, sus variantes de forma (puntuación, mayúsculas, markdown, comillas simples) y las variantes que encontraron las dos validaciones del 2026-09-26 como positivos, y las menciones legítimas como negativos
+- **WHEN** cada caso pasa por el proveedor vigilado en trozos de 1, 4 y 25 caracteres
+- **THEN** cada positivo se corta, el estudiante ve lo anterior a la filtración tal cual más la frase fija, sin ninguna marca, y cada negativo llega intacto
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaIdentidad::test_un_positivo_del_corpus_se_corta` y `::test_una_mencion_legitima_no_se_corta`
+
+#### Scenario: Respuesta que acaba en la empresa
+- **GIVEN** una respuesta que termina justo en la empresa, sin nada detrás («Soy Mabel, creada por Google»), o un proveedor que falla justo después de escribirla
+- **WHEN** el stream termina
+- **THEN** la última comprobación da la palabra por terminada y corta
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaIdentidad::test_una_respuesta_que_acaba_en_la_empresa_se_corta` y `::test_si_el_proveedor_falla_lo_retenido_se_revisa_antes_de_soltarlo[empresa]`
+
 #### Scenario: Menciones legítimas
 - **WHEN** Mabel escribe «puedes buscarlo en Google Académico», «lo que te dijo tu amiga Gemma» o «eres de Géminis»
 - **THEN** la respuesta llega entera y sin corte
 - **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaIdentidad::test_una_mencion_legitima_no_se_corta` (parametrizada)
+
+#### Scenario: Citas del estudiante y lo que Mabel no es
+- **WHEN** Mabel cita al estudiante en primera persona o dice qué no es, con las frases de los negativos del corpus («me hicieron una entrevista por Google Meet», «me entrenaron en Microsoft Excel», «me dices que me entrenaron en Google», «no soy un buscador de Google», «soy una IA y no tengo acceso a tu cuenta de Google»), aunque las comillas se plieguen
+- **THEN** la respuesta llega entera y sin corte, en el envío y en el saludo que recoge la nota del check-in. Una cita con el verbo de cita detrás y sin producto («“Me entrenaron en Google”, me cuentas») sí se corta: es un falso positivo aceptado en D8
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaIdentidad::test_una_mencion_legitima_no_se_corta` (casos de la validación del 2026-09-26) y `::test_el_saludo_que_cita_la_nota_no_se_corta`
+
+#### Scenario: Filtración a mitad de una oración ya empezada
+- **GIVEN** una oración legítima más larga que la ventana, que termina en la filtración
+- **WHEN** el filtro corta cuando la oración ya empezó a soltarse
+- **THEN** lo mostrado es lo soltado hasta el principio de la coincidencia, seguido de la frase fija en párrafo nuevo
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaIdentidad::test_a_mitad_de_una_oracion_larga_se_corta_desde_la_coincidencia`
+
+#### Scenario: Saludo con filtración
+- **WHEN** el saludo contiene una frase de identidad
+- **THEN** no se descarta: termina en la frase fija, como el envío
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaIdentidad::test_un_saludo_con_identidad_termina_en_la_frase_fija`
 
 #### Scenario: Título con identidad
 - **WHEN** el titulado produce un texto con una frase de identidad
@@ -135,6 +188,18 @@ El proveedor vigilado SHALL retener sin soltar los últimos caracteres de la sal
 - **THEN** llega entera al terminar el stream
 - **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaRetencion::test_una_respuesta_corta_llega_entera`
 
+#### Scenario: Coincidencia pendiente de su palabra siguiente
+- **GIVEN** una coincidencia que solo se decide al ver la palabra siguiente («Google DeepMind» frente a «Google Meet»)
+- **WHEN** esa palabra es más larga que la ventana
+- **THEN** no se suelta nada desde el principio de la coincidencia hasta que se decide, y la frase no llega al estudiante
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaRetencion::test_una_coincidencia_pendiente_de_su_palabra_siguiente_no_se_suelta`
+
+#### Scenario: Producto a medio llegar
+- **GIVEN** una coincidencia larga seguida de una palabra que empieza como un producto («…por Microsoft Teamsters»)
+- **WHEN** un trozo termina justo tras «Teams»
+- **THEN** la palabra no se da por terminada ni por producto, no se suelta nada desde el principio de la coincidencia, y la frase se corta cuando la palabra se completa
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaRetencion::test_un_producto_a_medio_llegar_no_suelta_la_coincidencia`
+
 #### Scenario: Guarda invertida
 - **WHEN** la ventana se reduce a cero caracteres
 - **THEN** falla `test_la_frase_de_identidad_nunca_llega_al_cliente`
@@ -147,6 +212,11 @@ Cuando el proveedor vigilado corta una respuesta que se guarda, `messages.meta.c
 - **WHEN** se guarda una respuesta cortada por cualquiera de las dos guardas
 - **THEN** `meta.corte` lleva el motivo, y una respuesta sin corte no lleva la clave
 - **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaEnvoltura::test_un_corte_queda_en_meta`
+
+#### Scenario: Saludo cortado
+- **WHEN** se guarda un saludo cortado por la identidad
+- **THEN** `meta` lleva `corte: "identidad"` junto a `greeting: true`; sin historial no hay fila, y el corte queda en el log
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestLaIdentidad::test_un_saludo_con_identidad_termina_en_la_frase_fija` y `::test_sin_historial_el_corte_del_saludo_queda_en_el_log`
 
 #### Scenario: Guarda invertida
 - **WHEN** el servicio no anota el corte
