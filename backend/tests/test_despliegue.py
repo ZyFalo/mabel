@@ -162,12 +162,20 @@ def test_el_build_del_frontend_recibe_el_hash_del_commit():
     local» en producción. Hasta el 2026-09-27 no se definía en ningún sitio y
     el panel enseñaba siempre «0.1.0», que no era ninguna versión.
     """
-    etapa = _etapa_del_frontend()
-    assert re.search(r"^ARG RAILWAY_GIT_COMMIT_SHA\b", etapa, re.MULTILINE), (
-        "la etapa del frontend no declara ARG RAILWAY_GIT_COMMIT_SHA: Railway no le pasa el SHA"
-    )
-    build = [linea for linea in etapa.splitlines() if "npm run build" in linea]
+    lineas = [linea.strip() for linea in _etapa_del_frontend().splitlines()]
+    declaracion = [i for i, linea in enumerate(lineas) if re.match(r"ARG RAILWAY_GIT_COMMIT_SHA\b", linea)]
+    assert declaracion, "la etapa del frontend no declara ARG RAILWAY_GIT_COMMIT_SHA: Railway no le pasa el SHA"
+    build = [i for i, linea in enumerate(lineas) if "npm run build" in linea]
     assert build, "la etapa del frontend ya no ejecuta npm run build: revisa esta prueba"
-    assert "VITE_APP_VERSION=" in build[0] and "RAILWAY_GIT_COMMIT_SHA" in build[0], (
-        f"el build no recibe el hash del commit como VITE_APP_VERSION: {build[0]!r}"
-    )
+    assert declaracion[0] < build[0], "el ARG va después del build: el build no lo ve"
+    orden = lineas[build[0]]
+    # La variable va en la misma orden que el build, como prefijo: con `;` o
+    # `&&` en medio se asigna en el shell y npm no la recibe (revisión del
+    # grupo 7, hallazgo 3).
+    assert (
+        orden.startswith('RUN VITE_APP_VERSION="')
+        and orden.endswith('" npm run build')
+        and "RAILWAY_GIT_COMMIT_SHA" in orden
+        and ";" not in orden
+        and "&&" not in orden
+    ), f"el build no recibe el hash del commit como VITE_APP_VERSION: {orden!r}"

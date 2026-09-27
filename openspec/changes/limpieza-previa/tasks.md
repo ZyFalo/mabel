@@ -249,9 +249,10 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
     - **Suites**: pytest 2281 y 15 fallos esperados, con PostgreSQL; ruff limpio; vitest 539; tsc limpio; ESLint en 19 avisos (uno menos); build bien.
       - `vite.config.js` y `email_templates.py` ya estaban sin formato antes del cambio (C-5), y el cambio solo borra líneas: no se formatean enteros.
     - `verify_docs.py`: 48, las mismas. Sin mutación: es código muerto, y la evidencia es la búsqueda más las suites.
+    - e2e: las 138, con todo el grupo y la revisión (ver la 7.5).
 - [x] 7.4 **(PO)** Decidir si la fila «Versión de la app» (`Config.tsx:2239`, `VITE_APP_VERSION`) se retira o recibe un valor real. **Decidido el 2026-09-26**: recibe el hash corto del commit en el build
   - **Implementado el 2026-09-27** por el orquestador (la decisión estaba marcada, pero nada la hacía: el panel enseñaba siempre «0.1.0»).
-    - `frontend/src/utils/versionDeLaApp.ts`: el hash corto (7 caracteres) si llega un SHA; «build local» si no llega nada; el valor tal cual en otro caso. Configuración lo usa en la fila de siempre, sin cambiar la interfaz.
+    - `frontend/src/utils/versionDeLaApp.ts`: el hash corto (7 caracteres) si llega un SHA; «compilación local» si no llega nada (en español desde la 7.5); el valor tal cual en otro caso. Configuración lo usa en la fila de siempre, sin cambiar la interfaz.
     - El `Dockerfile` declara `ARG RAILWAY_GIT_COMMIT_SHA` en la etapa del frontend y construye con `VITE_APP_VERSION` = sus 7 primeros caracteres. Railway solo pasa sus variables a un build con Dockerfile si la etapa las declara con `ARG` (docs.railway.com/guides/dockerfiles, consultado ese día).
     - **Prueba primero**:
       - `frontend/src/utils/__pruebas__/version-de-la-app.test.ts` (6 casos): caía porque el módulo no existía;
@@ -259,7 +260,26 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
     - **Comprobado a mano**: la línea del Dockerfile en `sh` da `d0beb8f` con el SHA y queda vacía sin él. Un build con `VITE_APP_VERSION=d0beb8f` lo mete en el trozo `panel-Config-*.js`, y ya no aparece «0.1.0».
     - **Mutaciones** (`grupo-7/casos-7.4.json`), 4 de 4, que caen y quedan restauradas idénticas: vuelve «0.1.0» en el ayudante; Configuración sin el ayudante; sin `ARG`; y el build sin la versión.
     - **Documentación**: `DEPLOY_RUNBOOK.md` §3.7 (el hash sirve para confirmar qué versión corre), `TECH_STACK.md` (etapa 1), `ADMIN_PANEL.md` (sección 05) y la fila MUE2-07 del plan.
-    - pytest 2282 y 15 fallos esperados; vitest 545.
+    - pytest 2282 y 15 fallos esperados; vitest 545 (con la 7.5, 2283 y 546).
+- [x] 7.5 Revisión del grupo 7 por un agente aparte, sin editar nada (2026-09-27)
+  - Sin gravedad alta: lo que se da por muerto está muerto, en los bloqueos solo cambian anotaciones, y la línea del Dockerfile es correcta en sh, dash y bash.
+  - **Aplicado en el mismo cambio**:
+    - la prueba del Dockerfile exige el `ARG` antes del build y la variable pegada a npm, sin `;` ni `&&` (hallazgo 3);
+    - Configuración se prueba pintándola con `vi.stubEnv` (`version-en-configuracion.test.tsx`), en vez de buscar texto en el código (hallazgo 4);
+    - la prueba inversa `test_nada_escribe_una_accion_fuera_del_vocabulario`, y el detector ya no entra en funciones anidadas (hallazgo 10);
+    - textos del panel en español: «compilación local» y «Hash del commit, puesto al compilar» (hallazgo 12);
+    - documentación: los grupos en la bitácora y la API (hallazgo 1), la frase de la 7.4 en `TESTING_STRATEGY.md` (2), el runbook sobre `RAILWAY_GIT_COMMIT_SHA` y el coste de fijar el hash en el build (5 y 6), qué valida de verdad la acción (8), lo retirado que seguía citado (9), y detalles: el Dockerfile tiene 84 líneas, la fila en §9 de `ADMIN_PANEL.md` y `versionDeLaApp.ts` en el catálogo;
+    - dos requisitos añadidos a los specs de este cambio: `bitacora-de-auditoria` y `despliegue`.
+  - **Mutaciones de la revisión**, que caen todas y quedan restauradas idénticas: R-3a a R-3c, en `test_despliegue`; R-4a y R-4b, en la prueba de render; y R-10, en la inversa.
+  - **Suites con todo el grupo y la revisión**:
+    - pytest 2283 y 15 fallos esperados, con PostgreSQL; ruff limpio; vitest 546; tsc limpio; ESLint en 19 avisos; prettier bien en lo tocado; build bien; `verify_docs.py`, 48.
+    - **e2e: 138 de 138** (6,9 min), con el backend conectado al modelo falso y sin ningún 5xx.
+    - En una corrida anterior había caído `anillo-de-foco.spec.ts:41` («Inicio»). Es inestable y ya existía: cayó 1 de 5 repeticiones con el grupo y 1 de 5 sin él, sobre `release/testing`.
+  - **Pasa a `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11**:
+    - la asignación de grupo desde la ficha escribe `change_config` y no `update_cohort` (hallazgo 1; cambiar el código es decisión del PO);
+    - los catálogos de acciones de `ADMIN_PANEL.md` §10.2 y §12.2, incompletos (hallazgo 7, con #46);
+    - otras versiones inventadas: «ADMIN · V1.0» en la barra del panel y «0.1.0» en `/api/v1/health` (hallazgo 13);
+    - la e2e inestable `anillo-de-foco.spec.ts:41`, «Inicio», que cae una de cada cinco veces también sin el grupo 7.
 
 ## 8. Cierre
 
@@ -275,7 +295,7 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
   - Los recuentos son los de esta rama sobre `796df15`. Al integrarla después de ⑦ hay que sumarle las pruebas de ⑦.
 - [x] 8.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos. **Hecho el 2026-09-26** por un equipo aparte (workflow `validar-cambio`, run `wf_bb8a8725-b0f`: corrección y alcance, pruebas y mutaciones, convenciones y OpenSpec, con un verificador escéptico por dimensión): 11 hallazgos confirmados, resueltos en `f5d07c5`-`da6c2d4` (la guarda de elegibilidad exige ahora el filtro sin condición y como término conjuntivo; el umbral de Shapiro, fijado; la documentación, corregida); 8 refutados
 - [x] 8.4 Un commit por grupo en `release/testing`, para que cada uno se pueda revertir solo, y push. **Hecho el 2026-09-26**: los 13 commits de la rama (uno por grupo y uno por corrección de grupo) entran con un merge sin aplanar, así que cada uno se puede revertir por separado
-- [ ] 8.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que Métricas → Bienestar se pinta igual
+- [ ] 8.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que Métricas → Bienestar se pinta igual. Desde el grupo 7, también que Configuración → Estado del sistema enseña en «Versión de la app» el hash corto del commit desplegado
   - El merge lo pidió el PO la noche del 2026-09-26: `c25ce57`, activo en Railway. La aplicación arrancó sin errores, sin ninguna queja de `llm_flavor`. `/api/v1/health` responde 200 y `www` sigue redirigiendo.
   - Falta que el PO mire Métricas → Bienestar con su cuenta de administrador.
 

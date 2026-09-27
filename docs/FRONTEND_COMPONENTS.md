@@ -407,6 +407,9 @@ El hueco donde iría una gráfica sin datos. Diez usos en Métricas. `altura` no
 ##### `utils/formatoDeFechas.ts` · `utils/plural.ts` · `types/admin.ts`
 Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFecha` y, desde el 2026-09-26, `fechaDelEstudiante`), concordancia de número, y los tipos compartidos. Los tres declaran en su cabecera qué copias siguen vivas. `fechaDelEstudiante` es la única que usa el lado del estudiante: día, mes abreviado, año y hora, el formato de siempre de la ficha de una conversación terminada (`SessionDetail`), que tenía su propia copia sin guarda y pintaba «Sesión del Invalid Date» ante una fecha que no se pudiera interpretar (C-3a). Ahora pinta «—», y la duración también, en vez de «NaN h NaN min». Test: `src/pages/__pruebas__/vistas-de-sesion.test.tsx`.
 
+##### `utils/versionDeLaApp.ts`
+Qué enseña la fila «Versión de la app» de Configuración: el hash corto del commit que el `Dockerfile` pasa al build como `VITE_APP_VERSION`, o «compilación local» sin hash (tarea 7.4 de `limpieza-previa`, 2026-09-27; antes, siempre «0.1.0»). Pruebas: `utils/__pruebas__/version-de-la-app.test.ts` y `pages/admin/__pruebas__/version-en-configuracion.test.tsx`.
+
 #### Accesibilidad del panel (fase 5, 2026-09-22)
 
 Lo que la fase 5 cambió en las piezas de arriba y en el marco del panel. El porqué completo, con las cifras de axe, está en `docs/ADMIN_PANEL.md` §13.

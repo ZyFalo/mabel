@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest'
-import configuracion from '../../pages/admin/Config.tsx?raw'
 import { VERSION_SIN_HASH, versionDeLaApp } from '../versionDeLaApp'
 
 /**
@@ -26,11 +25,6 @@ describe('Versión de la app', () => {
     },
   )
 
-  it('Configuración usa el ayudante y ya no inventa «0.1.0»', () => {
-    expect(configuracion).toContain('versionDeLaApp(')
-    expect(
-      configuracion,
-      'Configuración vuelve a caer en un número de versión inventado',
-    ).not.toContain("'0.1.0'")
-  })
+  // Que Configuración la pinte de verdad lo prueba
+  // `pages/admin/__pruebas__/version-en-configuracion.test.tsx`.
 })

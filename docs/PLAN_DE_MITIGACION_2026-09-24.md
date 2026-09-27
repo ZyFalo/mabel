@@ -253,6 +253,10 @@ El código de ③ a ⑧ está en producción desde la noche del 2026-09-26: cuat
 | Aplicar el vocabulario aprobado (160 claves) y verificarlo clave por clave. El panel añade las claves de una en una: el orquestador prepara un bloque SQL con ensayo | ⑦ 5.7 | PO; orquestador prepara y verifica | antes del estudio |
 | Métricas → Bienestar se ve igual | ⑧ 8.5 | PO | antes del estudio |
 | Borrar `LLM_FLAVOR` de los `.env` locales, o el backend no arranca | ⑧ 2.5 | PO avisa al equipo | ya |
+| La asignación de grupo desde la ficha escribe `change_config` (`target_type=user_cohort`) y no `update_cohort`: el filtro «Asignar grupo» no la encuentra. Decidir si se cambia (las filas viejas seguirían como están) | revisión de ⑧ 7.5 | PO | después del estudio |
+| Los catálogos de acciones de `docs/ADMIN_PANEL.md` §10.2 y §12.2 están incompletos, y cuatro acciones que se escriben no están en el filtro ni tienen rótulo | revisión de ⑧ 7.5, con la tarea #46 | orquestador | después del estudio |
+| Otras versiones inventadas: «ADMIN · V1.0» en la barra del panel y «0.1.0» en `/api/v1/health`, que exige el spec `backend-scaffold` | revisión de ⑧ 7.5 | PO decide | después del estudio |
+| La e2e `anillo-de-foco.spec.ts:41` («Inicio») cae una de cada cinco veces, con o sin ⑧. El cuadro de mensaje lleva `outline: none` y marca el foco en la tarjeta; la prueba solo mira el elemento enfocado, y lo alcanza o no según lo que haya cargado la barra lateral | medido el 2026-09-27 | orquestador | después del estudio |
 
 **La prueba del PO del 2026-09-27.** El PO la dio por buena, pero en la base de producción no dejó rastro. La última conversación es de las 22:34 del 26 y el último mensaje, de las 23:34, antes de desplegar ⑦. A las 23:40 hubo dos inicios de sesión fallidos. Por eso las comprobaciones que dependen de mensajes reales (③ 7.6, ④ 8.4, ⑤ 7.5 y ⑥ 9.6) siguen abiertas aquí.
 

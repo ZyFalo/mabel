@@ -2301,7 +2301,7 @@ function SystemStatusSection() {
       label: 'Versión de la app',
       status: 'na',
       value: appVersion,
-      detail: 'VITE_APP_VERSION (build-time)',
+      detail: 'Hash del commit, puesto al compilar (VITE_APP_VERSION)',
     },
     {
       label: 'Service Worker (PWA)',

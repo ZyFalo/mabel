@@ -81,7 +81,7 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
   - **Student rating (1, mig 011)**: `session_rated`.
   - **Revisor clínico (1, mig 014)**: `view_student_identity` — **la acción que hace defendible** exponer la identidad del estudiante detrás de un evento de seguridad. Sin este registro sería una fuga de datos de salud mental; con él es un acceso trazable. Se emite en **cada consulta** que revele identidad (una fila por consulta, no por evento), no una vez por sesión.
   - **Admin: gestión del rol clínico (2, mig 014)**: `grant_clinical_reviewer`, `revoke_clinical_reviewer`. Dos acciones y no una sola `change_role`, para que un filtro por acción responda «quién le dio a esta persona permiso para ver quién está en crisis» sin leer el `details` de cada fila.
-  - Validación de la coherencia `(actor_role, action)` se delega al CHECK constraint Postgres `audit_logs.actor_role`.
+  - Nada valida la coherencia `(actor_role, action)`: el CHECK de Postgres solo restringe `actor_role`, y `audit_log_action` no mira la acción. Lo que vigila el vocabulario son dos pruebas (`test_vocabulario_de_la_bitacora.py`).
 
 **Función pública**:
 - `async audit_log_action(db, *, actor_id, actor_role: "admin"|"student"|"system"|"clinical_reviewer", action, target_type=None, target_id=None, details=None, ip=None)` — Inserta un `audit_logs` dentro de la transacción del caller. **NO commitea** (D-12). Kwargs-only: el `*` fuerza pasar `actor_role` explícito; el cambio (Evo 008) eliminó el `="admin"` por default que enmascaraba sites nuevos student/system.

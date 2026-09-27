@@ -167,10 +167,10 @@ class ConsentService:
 
         Per D-12 the repo no longer commits by itself — its `update()` only
         flushes — so this single commit covers both the consent row change
-        and the audit_log row. If `audit_log_action` raises (constraint,
-        ALLOWED_ACTIONS regression, transient DB error), the commit never
-        runs and the whole transaction rolls back, preserving the invariant
-        that every consent change has its matching audit entry.
+        and the audit_log row. If `audit_log_action` raises (a constraint or a
+        transient DB error), the commit never runs and the whole transaction
+        rolls back, preserving the invariant that every consent change has
+        its matching audit entry.
         """
         await audit_log_action(
             self.db,

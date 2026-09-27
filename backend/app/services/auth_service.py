@@ -109,7 +109,7 @@ class AuthService:
         Per D-12 the user_repo.create() no longer commits — it only flushes
         so the new user_id is available for the audit row. We then emit
         `user_register` against `self.user_repo.db` and commit ONCE. If the
-        audit raises (e.g. ALLOWED_ACTIONS regression, transient DB error),
+        audit raises (a constraint or a transient DB error),
         the user creation rolls back too and the endpoint returns 5xx
         without orphaning a row in `users` without its matching audit
         trail in `audit_logs`.

@@ -56,8 +56,16 @@ def _argumento(llamada: ast.Call, nombre: str) -> ast.expr | None:
 
 
 def _nodos_propios(funcion: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[ast.AST]:
-    """Los nodos del cuerpo de `funcion`, sin entrar en funciones ni clases anidadas."""
-    pendientes: list[ast.AST] = list(funcion.body)
+    """Los nodos del cuerpo de `funcion`, sin entrar en funciones ni clases anidadas.
+
+    Las anidadas se analizan aparte, porque `ast.walk` también las recorre como
+    funciones propias. El filtro vale desde el primer nivel del cuerpo: hasta
+    la revisión del grupo 7 solo se aplicaba a los hijos, y una función
+    definida directamente en el cuerpo sí se recorría.
+    """
+    pendientes: list[ast.AST] = [
+        nodo for nodo in funcion.body if not isinstance(nodo, (*_FUNCIONES, ast.Lambda, ast.ClassDef))
+    ]
     while pendientes:
         nodo = pendientes.pop()
         yield nodo
@@ -122,3 +130,14 @@ def test_cada_accion_del_vocabulario_tiene_quien_la_escriba():
         f"Acciones de `ALLOWED_ACTIONS` que nada escribe: {sin_escritor}. El filtro de la Bitácora las "
         f"ofrecería y quien las eligiera vería cero filas: retíralas del vocabulario y del filtro, o escríbelas."
     )
+
+
+def test_nada_escribe_una_accion_fuera_del_vocabulario():
+    """Al revés: toda acción que se escribe está en `ALLOWED_ACTIONS` (revisión del grupo 7, hallazgo 10).
+
+    `audit_log_action` no valida la acción, así que una fuera del vocabulario
+    llegaría a la base igual, pero el filtro de la Bitácora no la ofrecería
+    nunca.
+    """
+    fuera = sorted(_acciones_escritas() - ALLOWED_ACTIONS)
+    assert not fuera, f"Acciones que se escriben y no están en `ALLOWED_ACTIONS`: {fuera}."
