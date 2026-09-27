@@ -8,8 +8,17 @@
   - Confirmado ejecutándolo: devuelve el prompt fijo (`is`). «NUNCA nombres» está en el genérico y no en el fijo, e `IDENTIDAD` es prefijo del genérico.
 - [x] 1.4 Confirmar que `conversar` del banco (`banco_de_prompts.py:455`) solo inyecta el check-in, frente a los dos bloques del chat con el fine-tune (`chat_service.py:662-672`)
   - Confirmado. Además, el encabezado del banco («[Contexto para Mabel — Check-in…]») no era el del chat («[Contexto de esta sesión — …]»).
-- [ ] 1.5 Consulta de solo lectura en producción: recuento de respuestas por periodo de proveedor y modelo registrado (referencia del 2026-09-24: 255 en periodos `gemini`)
+- [x] 1.5 Consulta de solo lectura en producción: recuento de respuestas por periodo de proveedor y modelo registrado (referencia del 2026-09-24: 255 en periodos `gemini`)
   - No es del implementador: es una consulta a producción, del orquestador. Además quedó sin objeto al descartar el PO T-1b (grupo 6).
+  - **Hecha el 2026-09-26** por el orquestador, con el usuario de solo lectura y solo agregados: horas de las respuestas y valores de `llm_provider_active` en la bitácora, sin contenido ni actores. Cada respuesta se clasifica por el proveedor activo a su hora.
+    - 301 respuestas guardadas.
+    - **255** son de periodos con `gemini` activo y registran `mabel-gemma4-e4b-Q4_K_M`: la misma cifra que el 2026-09-24, así que T-1 no ha crecido.
+    - 35 son de periodos con `mabel_gemma4` activo y lo registran bien.
+      - 26 son de desde el 2026-09-20.
+      - Las otras 9, del 24 y el 25 de mayo, se clasifican por el valor que tenía la clave antes de su primer cambio anotado.
+    - 11, del 2026-05-23, registran `gemini-2.5-flash`. Son anteriores al primer cambio anotado de la clave (2026-05-25), así que la bitácora no dice qué proveedor estaba activo entonces.
+    - Ninguna fila registra aún `provider`: lo anota este cambio, sin desplegar.
+    - La clave cambió 12 veces. Los periodos de `mabel_gemma4` son desde el 2026-09-20 a las 07:39 UTC, con 18 minutos de `gemini` el 2026-09-21 (de 20:19 a 20:37). Los cambios de mayo y del 2026-09-18 se deshicieron en el mismo minuto.
 
 ## 2. `model_name` en el contrato (T-1 / R2-4)
 
