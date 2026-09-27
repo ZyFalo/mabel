@@ -245,7 +245,7 @@ El código de ③ a ⑧ está en producción desde la noche del 2026-09-26: cuat
 | Validar el texto de la frase fija del filtro de identidad | ④ 4.2 | PO | antes del estudio |
 | Las respuestas nuevas registran `model` y `provider` coherentes con `llm_provider_active`, más el recuento de `meta.corte` | ④ 8.4 | orquestador (solo lectura) | tras la primera conversación después del despliegue |
 | Un arranque en frío real: textos vistos y latencia | ⑤ 7.5 | PO | antes del estudio |
-| Volver a medir las latencias del fine-tune con la primera semana del estudio, y ajustar los cortes de `llmWait.ts` si la muestra lo pide | ⑤ 7.6 | orquestador | hacia el 2026-10-15 |
+| Volver a medir las latencias del fine-tune con la primera semana del estudio, y ajustar los cortes de `llmWait.ts` si la muestra lo pide. Guion listo: `backend/scripts/medir_latencias_del_estudio.py --desde 2026-10-08 --hasta 2026-10-15` (solo lectura). Mide el turno entero, que acota la primera palabra, porque nada guarda la primera palabra. Base, del 21 al 27 de septiembre, con Mabel-Gemma4 activo y todavía con el razonamiento del servidor (23 respuestas): en caliente, mediana 1,2 s y p90 6,6 s (n = 16); 7 arranques en frío probables, con mediana de 67 s y máximo de 171 s. Del 20 conviene no usar las respuestas anteriores a las 07:39 UTC, porque las dio Gemini (T-1) | ⑤ 7.6 | orquestador | hacia el 2026-10-15 |
 | Sin historial y con check-in, el saludo sale una sola vez al volver a entrar | ⑥ 9.6 | PO | antes del estudio |
 | Confirmar con Bienestar la Línea 155 (ya rotulada «Mujeres víctimas de violencia») y los rótulos de la 106 y la 123 | ⑦ 3.1 | PO con Bienestar | antes del estudio |
 | El número de la línea de Bienestar UMB | ⑦ 4.1 | PO | antes del estudio |
