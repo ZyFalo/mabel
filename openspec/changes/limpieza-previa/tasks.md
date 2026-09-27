@@ -198,8 +198,16 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 
 ## 8. Cierre
 
-- [ ] 8.1 Suites completas: pytest, vitest, tsc, ESLint, build y e2e si entró algún opcional de interfaz
-- [ ] 8.2 Actualizar los recuentos de `docs/TESTING_STRATEGY.md` y el estado de los hallazgos en `docs/PLAN_DE_MITIGACION_2026-09-24.md`
+- [x] 8.1 Suites completas: pytest, vitest, tsc, ESLint, build y e2e si entró algún opcional de interfaz. **Hecho** sobre la punta de la rama (`6e89305`):
+  - pytest: 1749 pasan y 3 se saltan, en Python 3.11 y también en 3.14 (el `venv3.14` que ya existía, solo lectura). ruff limpio. La aplicación se importa (73 operaciones en 64 rutas).
+  - vitest: 491. tsc limpio. ESLint en 20 avisos, los mismos. Build bien, carga inicial de 575,5 KiB.
+  - e2e no, porque no entró ningún opcional (grupo 7). El único cambio de frontend, `roles.ts`, es lógica sin interfaz y lo cubre vitest.
+- [x] 8.2 Actualizar los recuentos de `docs/TESTING_STRATEGY.md` y el estado de los hallazgos en `docs/PLAN_DE_MITIGACION_2026-09-24.md`. **Hecho**:
+  - `TESTING_STRATEGY.md` §4.5 recoge el recuento integrado de ③ a ⑥, que faltaba (1741 de pytest: el documento terminaba en los 768 de la rama de ⑥), y el de este cambio: 1752 de pytest, 491 de vitest y 138 e2e.
+  - `CLAUDE.md`: 1752 y 491.
+  - `PLAN_DE_MITIGACION_2026-09-24.md`: Muerto-1, Muerto-2, Muerto-3, T-3 y ARQ2-06 quedan como implementados en `limpieza-previa`.
+  - `verify_docs.py`: 48, las mismas (`verify-docs-despues.log`).
+  - Los recuentos son los de esta rama sobre `796df15`. Al integrarla después de ⑦ hay que sumarle las pruebas de ⑦.
 - [ ] 8.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos
 - [ ] 8.4 Un commit por grupo en `release/testing`, para que cada uno se pueda revertir solo, y push
 - [ ] 8.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que Métricas → Bienestar se pinta igual
