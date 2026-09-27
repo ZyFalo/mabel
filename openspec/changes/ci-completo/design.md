@@ -1,0 +1,268 @@
+## Context
+
+Verificado el 2026-09-27 sobre `eb92db2` (`release/testing`), con las versiones fijadas del backend (SQLAlchemy 2.1.1, Alembic 1.20.0, asyncpg 0.31.0, FastAPI 0.141.1) y Playwright 1.63.
+
+**El CI** (`.github/workflows/ci.yml`) tiene tres jobs:
+- `backend` (`:21-80`, Python 3.11 y 3.14): no declara `services:`; su `DATABASE_URL` es ficticia (`:39-41`) y el comentario lo dice: «ninguna prueba abre una conexión».
+- `frontend` (`:82-121`).
+- `documentacion` (`:123-137`): corre `scripts/verify_docs.py` con `continue-on-error: true` (`:136`), sin instalar nada.
+
+El workflow ya admite `workflow_dispatch` (`:12`) y cancela la corrida anterior de la misma rama (`:16-18`). `backend/tests/test_dependencias_fijadas.py:139-151` exige que todo `pip install` del CI salga de `requirements-dev.lock` con `--require-hashes`.
+
+**Lo que ya hay para PostgreSQL**:
+- `backend/tests/postgres/`, de `flujo-del-estudiante`, con 3 pruebas marcadas `postgres`. Se saltan sin `PRUEBAS_POSTGRES_URL`, o si el nombre de la base no contiene «prueba» o «test» (`conftest.py:28-50`), y crean las tablas con `create_all` si faltan (`:60-62`).
+- `backend/scripts/medir_pool_bajo_carga.py`, que `capacidad-bajo-carga` dejó manual «hasta que llegue Q-3» (decisión 9 de su diseño).
+
+**Medido hoy** en una base desechable propia, `mabel_ci_completo_prueba`, creada y borrada en el PostgreSQL 18.1 local; la de desarrollo no se tocó:
+
+| Paso | Resultado |
+|---|---|
+| `alembic upgrade head` | las 12 migraciones, en 0,68 s |
+| `alembic check` | «No new upgrade operations detected» |
+| `alembic downgrade base` | limpio; solo queda `alembic_version` |
+| `upgrade head` y `check` otra vez | limpios |
+| `pytest tests/postgres` sobre el esquema migrado | 3 pasan en 0,74 s |
+
+La ronda 2 lo comprobó a mano el 24 con SQLAlchemy 2.0.48. Desde entonces no ha cambiado ningún modelo ni ninguna migración (`git log --since=2026-09-23` vacío en los dos directorios), pero sí la versión del comparador, así que había que repetirlo.
+
+**El cron L2** (`backend/scripts/redact_old_message_ids.py`, igual desde `8adbb54`) es un `UPDATE` que quita la clave `message_id` del `payload` de los eventos de más de 30 días (`:80-87`). Ninguna prueba lo ejecuta; `test_despliegue.py` solo lo nombra en la lista de permitidos. El escritor está en `backend/app/services/guardrails_service.py`: el prefiltro guarda `None` (`:76`) y el posfiltro, el id del mensaje (`:148`). Medido hoy contra la base desechable, con seis eventos sembrados:
+
+| Evento | Tras el cron |
+|---|---|
+| 31 días, con `message_id` | redactado |
+| 29 días, con `message_id` | intacto |
+| 40 días, sin la clave | intacto |
+| 31 días, `message_id: null` (como lo escribe el prefiltro) | redactado |
+| 45 días, `payload` nulo | intacto |
+| 35 días, con la clave renombrada a `mensaje_id` | **intacto, y el cron sale con 0** |
+
+- La primera pasada imprime «redacted message_id from 2» y sale con 0; la segunda, 0 y 0.
+- Con `payload` convertido a `json`, el operador `?` no existe y el cron sale con 1. Con la base inalcanzable, también.
+- **Corrección a la auditoría**: el `except Exception` (`:115-117`) no falla en silencio. Imprime el error y sale con 1, y Railway marca la corrida como fallida.
+- Lo silencioso es un `UPDATE` que no casa nada, como en la última fila de la tabla.
+
+**Los e2e** (`frontend/e2e/`) son 138 pruebas en 20 archivos (`npx playwright test --list`), no las 121 de la auditoría.
+- **La cuenta**: 17 archivos declaran su propio valor por defecto, `estudiante@est.umb.edu.co` / `Estudiante2026`. La auditoría contaba 14; `contraste-del-estudiante`, `espera-en-frio` y `saludo-sin-historial` nacieron el 26 con la misma cuenta. El registro de hoy rechaza las dos cosas, comprobado con `RegisterRequest`:
+  - el dominio (`backend/app/schemas/auth.py:51-55`);
+  - la contraseña, que no tiene carácter especial (`:93-102`).
+
+  Solo funcionan contra una cuenta local anterior a esas reglas.
+- **No hay siembra.** El personal entra con `backend/scripts/token_de_prueba.py`, que firma un token para «la primera cuenta activa del rol» (`:67-76`). Tiene dos guardas: base local y `CANONICAL_HOST` vacío.
+- **El veredicto depende de los datos**:
+  - Si la base no tiene reportes, filas de bitácora o eventos, se saltan 4 pruebas: `panel-estados.spec.ts:211` (dos, Reportes y Bitácora), `:225` y `:270`. Sin cuentas de personal, las del panel ni siquiera entran (`token_de_prueba.py:75`).
+  - `abrirFicha` abre la primera fila del listado (`:28-35`), de la que dependen los casos de la ficha (`:150-174`).
+  - Los «cuatro fallos por orden» de la auditoría no los reproduje: exigen correr la suite.
+- **Depende del volumen**: `anillo-de-foco.spec.ts` da 14 y 12 pasos de tabulador fijos (`:50`, `:64`). Con muchas conversaciones en la barra lateral, nunca llega al campo del mensaje y pasa sin medirlo.
+- **Escriben en la base**: una cuenta nueva por corrida (`objetivos-tactiles.spec.ts:53-58`), una conversación por prueba (`apoyo.ts:229-236`) y filas de bitácora. `TESTING_STRATEGY.md` lo dice desde el 26 (`:227`).
+- **Q-6**: cinco reversiones de preferencias van al final del cuerpo de la prueba, en tres archivos: `autoguardado.spec.ts:41`, `:100` y `:171`, `aviso-sobre-ajustes.spec.ts:92` y `objetivos-tactiles.spec.ts:135`. La suite corre en serie (`playwright.config.ts:21-22`). El patrón correcto ya existe en `ajustes-estructura.spec.ts:30-45` y `voz-y-silencio.spec.ts:39-50`.
+- **La pila**: Playwright solo arranca el modelo falso (`playwright.config.ts:37-42`); el backend y Vite se levantan a mano.
+- **El límite de R-4**: varias pruebas abren el chat sin interceptar el saludo, así que llaman al modelo falso y cuentan en el límite de llamadas. Ese límite va por id de usuario (`backend/app/core/limites.py:164`) y vive en la memoria del proceso.
+
+**El verificador** (`scripts/verify_docs.py`) da hoy 50 violaciones con PyYAML y **65 sin él**, que es como corre en el CI: cada uno de los 15 agentes suma un `yaml-skip` (`:350-354`). Las 50, por tipo:
+
+| Tipo | Cuántas | Por qué |
+|---|---|---|
+| Ruta relativa que existe (`admin/metrics_router.py`…) | 25 | El resolvedor prueba una lista fija de prefijos (`:143-160`), sin `backend/app/services/` ni `backend/app/routers/`. Todas están en `API_REFERENCE.md` |
+| Id de revisión de Alembic tomado por un commit (`08b6189ffc35`…) | 6 | `COMMIT_RE` (`:65`) solo los salta si les sigue `_` |
+| Cita deliberada de un archivo retirado o eliminado | 7 | Las marcas (`:168-193`) no incluyen «retirado», «eliminado» ni «deprecación» |
+| Archivo planeado (fase 9, fase 10, propuestas de la auditoría) | 7 | Una de ellas es `backend/scripts/sembrar_e2e.py`, de este cambio |
+| **Ruta muerta de verdad** | **5** | `CLAUDE.md:97` y `docs/BACKEND_SERVICES.md:649` apuntan a `openspec/changes/<cambio>/design.md`, que el archivado de esta mañana (`ef68825`) movió. `docs/API_REFERENCE.md:1118` cita `api/admin.ts`, que no existe (existe `types/admin.ts`). `docs/INTERFACES_MVP.md:332-335` presenta como vigente la página de empatía, retirada el 13 |
+
+Además, las marcas ocultan hoy 16 citas a archivos que no existen, porque su línea dice «pendiente», «propuesto» o algo parecido. La mayoría son deliberadas, pero el mecanismo no distingue unas de otras.
+
+**Restricciones de las herramientas**, consultadas con Context7:
+- `workflow_dispatch` solo dispara workflows que existen en la rama por defecto: un archivo nuevo no se podría lanzar sobre `release/testing` hasta el merge.
+- Playwright arranca los `webServer` antes del `globalSetup`.
+- El `.dockerignore` trata `backend/scripts/` como lista de permitidos: un guion nuevo queda fuera de la imagen sin tocar nada, y `test_despliegue.py` lo vigila recorriendo los archivos reales.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Que cada push compruebe contra PostgreSQL que las migraciones suben, bajan y coinciden con los modelos, y que corran, sin saltarse, las pruebas que solo PostgreSQL puede demostrar.
+- Que el cron L2 tenga prueba contra PostgreSQL, incluida la que caería si el escritor cambiara la clave.
+- Que las e2e se reproduzcan desde una base vacía, en cualquier máquina y en el CI. Su veredicto no debe depender del orden ni del volumen de los datos, ni de lo que dejó la prueba anterior.
+- Que el CI corra las e2e a demanda.
+- Que una referencia muerta en la documentación haga fallar el CI, sin falsos positivos que enseñen a ignorarlo.
+
+**Non-Goals:**
+- Cambiar el producto (`backend/app/`, `frontend/src/`). Si una prueba nueva destapa un defecto, se para y se decide con el PO.
+- Probar cada repositorio contra PostgreSQL, correr las e2e en cada push o en otros navegadores.
+- Optimizar el cron o la suite. El formato (C-5) y `openapi.json` (⑨) en el CI son de otros cambios.
+
+## Decisions
+
+1. **Un job `postgres` aparte, en cada push, con PostgreSQL 18 y Python 3.11.** 18 es la versión mayor de producción (18.6); 3.11, la de producción.
+   - *Descartado*: meter el servicio en el job `backend`. Sus dos patas cargarían una base cada una, y dejaría de cumplirse el requisito vigente de que ese job corre sin conexión, con variables ficticias.
+   - *Descartado*: una matriz 16 + 18, que duplica el job por una diferencia que `CLAUDE.md` ya registra entre desarrollo y producción.
+   - *Descartado*: PostgreSQL 16, el de la compose de desarrollo: probaría lo que no se despliega.
+2. **Las migraciones son pasos del job, antes de pytest**: `upgrade head` → `check` → `downgrade base` → `upgrade head` → `check`. La vuelta atrás es la que documentan `DB_SCHEMA.md` §7 y `LOCAL_DEV_SETUP.md` para deshacer una migración, y ⑭ traerá una (SEG-07).
+   - *Descartado*: una prueba de pytest que migre. Compartiría la base con las demás pruebas `postgres`, y un `downgrade base` a mitad de la corrida les borraría las tablas.
+   - *Limitación conocida*: `alembic check` no compara las CHECK ni el predicado de los índices parciales (`LOCAL_DEV_SETUP.md:230-233`). Además, migrar una base vacía no ejercita con filas las migraciones de datos (007, 010 y 013). Las CHECK que importan se prueban aparte (decisión 4).
+3. **En el job, una prueba `postgres` que se salta es un fallo.** Con `PRUEBAS_POSTGRES_OBLIGATORIAS=1`, el motivo de salto de `tests/postgres/conftest.py` se convierte en un error de recolección. Sin esto, quitar una variable del job lo dejaría en verde sin haber probado nada, que es R2-2 con otra forma. En local, sin la variable, se siguen saltando como hoy.
+   - *Descartado*: contar los saltos en la salida, que es frágil.
+   - *Descartado*: `-m postgres`, que no impide saltar.
+4. **Contra PostgreSQL, lo que los dobles emulan y lo que `alembic check` no ve**, en `tests/postgres/test_restricciones_en_postgres.py`:
+   - **Borrar un estudiante**: sus sesiones, mensajes, consentimientos y preferencias se van en cascada. Sus eventos de seguridad y sus filas de bitácora quedan con el usuario a `NULL`. Son D-14 y el `ON DELETE SET NULL` de `audit_logs.actor_id` que emula `support.py:288-296`, del que depende el orden de la limpieza de R-1.
+   - **Los roles**: la base admite `student`, `admin` y `clinical_reviewer` en `users.role` y `audit_logs.actor_role`, y rechaza cualquier otro. Son las dos CHECK que ensanchó la 014, el caso concreto de Q-3.
+   - *Descartado*: probar las 20 claves ajenas y las 17 CHECK. Solo se prueban las que sostienen una garantía de privacidad o un rol.
+5. **El cron se prueba por su orden real y por lo que importa, no por el nombre de la clave.**
+   - La prueba lanza `python -m scripts.redact_old_message_ids`, la orden de `railway.cron.toml:63`, como subproceso contra la base desechable, y comprueba la salida, el código y las filas.
+   - La prueba del escritor escribe el evento con `GuardrailsService.post_filter` y el repositorio real, lo envejece y exige que **el id del mensaje no aparezca en ninguna parte del `payload`** tras la pasada, con cualquier nombre de clave.
+   - *Descartado*: ejecutar solo la sentencia SQL, que no cubre `main()` ni el código de salida.
+   - *Descartado*: comprobar solo que desaparece `message_id`. Un renombrado pasaría, como la última fila de la medición.
+   - *Descartado*: una constante compartida entre el escritor y el cron. Toca dos módulos de producción y no cubre que alguien anide la clave.
+   - Cada prueba marca sus filas y solo mira esas: el cron actúa sobre toda la tabla y la base es compartida.
+   - El fallo ruidoso (sale con 1) se prueba sin base, con una URL inalcanzable, en el job `backend`.
+6. **El compromiso de ③, en versión corta y determinista**, en `tests/postgres/test_conexiones_en_postgres.py`:
+   - Monta la app real a nivel ASGI, como `test_saludo_con_la_pila_real.py`, con el motor y el pool reales de `app.core.database`.
+   - Sustituye el proveedor por uno que se queda esperando un evento, y lanza 5 mensajes a la vez de 5 estudiantes, con historial y sin él.
+   - Cuando los cinco están generando, mira `pg_stat_activity`: ninguna conexión del backend puede estar `idle in transaction`.
+   - Después suelta el evento y exige que los cinco terminen.
+   - *Descartado*: llevar al CI la medición de 20 peticiones con un modelo de 30 s. Pasa de 35 s por push y depende del reloj.
+   - *Descartado*: dejarlo manual. Una subida de FastAPI o de SQLAlchemy puede cambiar cuándo se cierra la sesión de la dependencia, que es el riesgo que ③ solo podía descartar midiendo.
+   - Exige que `DATABASE_URL` apunte a la misma base desechable, y en el job lo hace. El motor se crea al importar y pytest-asyncio da un bucle a cada prueba, así que la prueba hace `dispose()` al empezar y al terminar.
+7. **La siembra, `backend/scripts/sembrar_e2e.py`.**
+   - Antes de escribir nada comprueba tres guardas: base en esta máquina, `CANONICAL_HOST` vacío (las dos de `token_de_prueba.py`, reutilizadas) y nombre de base desechable, con «prueba» o «test», la regla de `tests/postgres/conftest.py`. Crea cuentas con contraseña conocida, así que no puede tocar la base de desarrollo ni, por descuido, ninguna otra.
+   - Migra la base (`alembic upgrade head`) y la deja en un estado conocido:
+     - borra y vuelve a crear sus cuentas, y con ellas, en cascada, todo lo que la suite les dejó;
+     - borra las cuentas que registra la suite (`e2e.tactil.*`).
+   - Lo que tiene regla (el consentimiento, la bitácora) lo crea con los servicios reales; lo demás, con el ORM.
+   - El personal (una cuenta `admin` y otra `clinical_reviewer`) recibe una contraseña aleatoria que se descarta. Sigue sin haber contraseña de administrador en el repositorio, y el personal entra con `token_de_prueba.py`.
+   - Datos mínimos:
+     - la cuenta de las e2e, con el consentimiento y las preferencias con que hoy pasan en local (se leen de la cuenta local en la tarea 1.4);
+     - unas pocas conversaciones;
+     - un segundo estudiante con un evento de seguridad;
+     - un reporte y un grupo;
+     - y lo que pida la primera corrida completa.
+   - `--relleno N` añade N estudiantes, cuentas de personal, conversaciones de la cuenta de pruebas, eventos y reportes, con fechas anteriores y posteriores a las sembradas. Solo sirve para validar que el veredicto no cambia.
+   - Recrear la cuenta le da un id nuevo, y con él un cupo nuevo en el límite de llamadas al modelo, que va por id. Varias corridas seguidas contra el mismo backend no lo agotan.
+   - *Descartado*: un volcado SQL. Se desfasa con cada migración y se salta bcrypt y los servicios.
+   - *Descartado*: sembrar por la API. No puede crear personal, y el registro y los límites la complican.
+   - *Descartado*: actualizar en vez de recrear. Habría que limpiar tabla por tabla, y cualquier olvido deja residuos entre corridas.
+   - *Descartado*: sembrar la base de desarrollo, que arrastra su historia y, con ella, el orden y el volumen.
+8. **Una sola cuenta de pruebas, en `frontend/e2e/cuenta-de-pruebas.json`**, que leen la siembra y `e2e/apoyo.ts`. `E2E_EMAIL` y `E2E_PASSWORD` todavía pueden sustituirla, pero ningún archivo de prueba declara la suya. Es el mismo recurso que la tabla de casos en JSON que recorren pytest y vitest (`TestReglaMarcable`).
+   - *Descartado*: una constante en cada lado y una prueba que las compare, porque son dos copias.
+   - *Descartado*: solo variables de entorno, porque los valores por defecto seguirían repartidos.
+9. **Playwright arranca la pila entera y prepara la base antes de la primera prueba.**
+   - `webServer` tiene tres entradas: el modelo falso, el backend conectado a él y Vite. Reutiliza lo que ya esté levantado, salvo en el CI.
+   - Un `globalSetup` (`e2e/preparar-la-base.ts`) corre la siembra con `E2E_PYTHON` y comprueba que el backend de `:8000` acepta la cuenta sembrada. Si no la acepta, porque la base no es la sembrada o porque el backend que ya corría usa otra, la corrida se detiene con un mensaje que dice qué hacer.
+   - El navegador usa la zona horaria y el idioma de los estudiantes (`America/Bogota`, `es-CO`), porque el CI está en UTC y esta máquina, en Bogotá.
+   - `retries: 0`, y `forbidOnly` en el CI: un reintento escondería justo la dependencia del orden.
+   - *Descartado*: levantar cada servidor en pasos del workflow. Serían dos recetas para lo mismo.
+   - *Descartado*: un proyecto de preparación en vez del `globalSetup`. Se informaría como una prueba más, y aquí no hace falta ninguna de sus ventajas.
+10. **Sin saltos, sin orden y sin volumen.**
+    - Los tres `test.skip` que dependen de los datos pasan a ser aserciones con mensaje: en una base sembrada, que falte un dato es un fallo.
+    - Las pruebas que abren una ficha o un evento eligen el sembrado por su correo o su texto, no por ser la primera fila.
+    - `anillo-de-foco` tabula hasta llegar al campo del mensaje, con un tope, y exige haber llegado. En el campo acepta la marca de su contenedor, que es donde el diseño la pone. La auditoría pide no arreglarlo poniéndole contorno al campo (§6).
+    - La prueba de todo esto es la suite completa sobre la siembra y sobre la siembra con relleno.
+11. **Q-6 con una instantánea de las preferencias**: un ayudante de `apoyo.ts` las lee por la API en `beforeEach` y las devuelve en `afterEach`, pase o falle la prueba.
+    - *Descartado*: devolverlas a los valores de la siembra, porque habría que copiarlos al TypeScript.
+    - *Descartado*: un `try/finally` en cada prueba, que son cinco sitios en vez de tres ganchos.
+12. **El job `e2e` va dentro de `ci.yml` y solo corre a demanda** (`if: github.event_name == 'workflow_dispatch'`).
+    - Va en `ci.yml` y no en un workflow nuevo porque `workflow_dispatch` solo dispara archivos que existen en `master`. Así se puede lanzar sobre `release/testing` antes del merge.
+    - El grupo de concurrencia incluye el evento. Hoy, un push a la misma rama cancelaría una corrida manual en curso.
+    - Usa su propia base (`mabel_e2e_prueba`, en el servicio), el modelo falso, una `LLM_API_KEY` ficticia y ningún `secrets.*`. Aunque algo se configure mal, no puede llegar a Modal ni a Gemini.
+    - Si falla, sube el informe y las trazas como artefacto, durante 7 días. Solo contienen datos sembrados.
+    - *Descartado*: correrlo en cada push. Son unos 12 minutos por corrida contra la cuota de un repositorio privado, y un rojo ajeno al código enseñaría a ignorar el CI, como advierte la auditoría.
+    - *Descartado*: programarlo cada noche. Nadie lo leería, porque el estado solo se ve desde el navegador del PO.
+13. **El verificador bloquea, y los falsos positivos se resuelven por mecanismo, no con más palabras.**
+    - Las rutas relativas se resuelven por sufijo único sobre `git ls-files`, sin lista de prefijos.
+    - Los ids de revisión se leen de `backend/alembic/versions/` y no se tratan como commits.
+    - Las citas deliberadas y los archivos planeados van en un archivo de excepciones, `scripts/verify_docs_excepciones.txt`, con el documento, la ruta y el motivo. Una excepción que ya no hace falta (el archivo existe, o la cita desapareció) es a su vez una violación, así que la lista no puede crecer en silencio. La de `sembrar_e2e.py` cae en el grupo que lo crea.
+    - Sin PyYAML, el verificador sale con 2, un error del entorno, en vez de sumar quince violaciones. El job instala `requirements-dev.lock` con hashes, como exige `test_dependencias_fijadas.py`.
+    - Se corrigen las 5 rutas muertas de verdad y se quita `continue-on-error`.
+    - Las marcas actuales se conservan: retirarlas destaparía 16 citas por revisar, y eso es otro trabajo (queda en «Qué NO se hace» de la propuesta). El gancho de pre-commit local sigue siendo informativo: el CI es la puerta.
+    - *Descartado*: añadir prefijos a la lista, que se rompería con la siguiente carpeta.
+    - *Descartado*: añadir palabras de marca, que ya ocultan 16 citas.
+    - *Descartado*: un umbral de avisos, que se convierte en cupo, como el techo de ESLint.
+14. **Pruebas estructurales del CI** (`backend/tests/test_integracion_continua.py`). Leen `ci.yml` y fallan en cualquiera de estos casos:
+    - el job `postgres` pierde un paso de migración o sus variables;
+    - el job `e2e` pasa a correr en cada push, usa un secreto o apunta a un modelo real;
+    - `documentacion` vuelve a `continue-on-error`.
+
+    Es el mismo recurso que `test_dependencias_fijadas.py`, que ya lee `ci.yml`.
+
+## Risks / Trade-offs
+
+- **[El servicio de PostgreSQL tarda en arrancar]** → `--health-cmd pg_isready` con reintentos, como indica la documentación de GitHub Actions.
+- **[Una versión nueva de Alembic o de SQLAlchemy cambia lo que compara `alembic check` y da una diferencia espuria]** → Es justo lo que ese paso tiene que avisar. Se ajusta la configuración del comparador o el modelo en el mismo commit que sube la versión.
+- **[El job de base de datos da falsos verdes]**: `alembic check` no ve las CHECK ni los predicados de los índices parciales, y migrar una base vacía no ejercita las migraciones de datos → Las CHECK de los roles se prueban aparte (decisión 4). `TESTING_STRATEGY.md` dirá que toda migración de datos futura trae su prueba con filas en `tests/postgres/`.
+- **[Las pruebas que comparten una base se pisan]** → Cada prueba crea lo suyo y lo borra, como ya hacen las de `flujo-del-estudiante`, y la del cron solo mira las filas que marca.
+- **[`pg_stat_activity` no deja ver el estado de las sesiones ajenas]** → El usuario del servicio del CI es superusuario, y el de esta máquina también. `TESTING_STRATEGY.md` lo dirá para quien lo corra con otro rol: es el mismo tropiezo que tuvo ③ en producción con el usuario `readonly`.
+- **[El límite de 20 llamadas al modelo por minuto y cuenta corta la suite en un CI más rápido que esta máquina]** → La primera corrida lo mide. Si aparece un 429, la siembra reparte cuentas por archivo de pruebas. Nunca un interruptor en el código de producción (decisión del PO del 2026-09-23).
+- **[La suite da otro resultado en el CI por la zona horaria, las fuentes o la velocidad]** → Zona e idioma fijados, y las trazas como artefacto. Lo que falle se arregla en la prueba, no con reintentos.
+- **[Exigir una base desechable estorba al desarrollador]** → Se crea una sola vez (`createdb mabel_e2e_prueba`) y el `globalSetup` hace el resto. Si el backend que ya corre usa otra base, la corrida se detiene y lo dice.
+- **[El archivo de excepciones se vuelve un cajón de sastre]** → Cada entrada lleva su motivo y caduca sola, y la revisión de código mira las nuevas.
+- **[Archivar un cambio de OpenSpec rompe las citas a `openspec/changes/<cambio>/`]**, como pasó esta mañana → Con el verificador bloqueante, el commit del archivado falla hasta corregirlas. `TESTING_STRATEGY.md` §5 lo anota.
+- **[Los minutos de Actions]** → El job `postgres` suma un par de minutos por push (se mide en la tarea 3.3). Las e2e solo corren a demanda.
+- **[Un push durante una corrida manual la cancela]** → El grupo de concurrencia incluye el evento (decisión 12).
+
+## Plan de validación
+
+**Protocolo.** Cada mutación se aplica y se comprueba que cae la prueba o el paso nombrado, con el mensaje esperado. Después se restaura y se comprueba con `cmp` que el archivo es idéntico al original.
+- Las del backend se prueban con la suite completa: `PYTHONDONTWRITEBYTECODE=1 python -B -m pytest`, con `PRUEBAS_POSTGRES_URL` apuntando a una base desechable.
+- Las de base de datos se aplican con `ALTER` en esa base, y se deshacen borrándola y migrándola de nuevo.
+- Las de `ci.yml` se comprueban con su prueba estructural y, cuando cambian un paso, reproduciendo el job en local.
+- Las de las e2e se prueban corriendo el archivo afectado contra una base sembrada.
+
+| # | Mutación | Debe fallar |
+|---|---|---|
+| MQ1 | Una columna nueva en un modelo, sin migración | el paso `alembic check` del job, reproducido en local |
+| MQ2 | El `downgrade()` de la 014 lanza una excepción | el paso `alembic downgrade base` |
+| MQ3 | Quitar o reordenar un paso de migración del job, o cambiar la imagen de PostgreSQL | `test_integracion_continua.py::test_el_job_postgres_migra_revierte_y_compara` |
+| MQ4 | Quitar de `tests/postgres/conftest.py` la comprobación de las pruebas obligatorias | `test_pruebas_postgres_obligatorias.py::test_obligatorias_y_sin_base_falla_la_recoleccion` |
+| MQ5 | Quitar del job `PRUEBAS_POSTGRES_OBLIGATORIAS` o `PRUEBAS_POSTGRES_URL` | `test_integracion_continua.py::test_el_job_postgres_exige_sus_pruebas` |
+| MB1 | La clave ajena de `safety_events.user_id` pasa a `CASCADE` | `test_restricciones_en_postgres.py::test_borrar_un_estudiante_hace_lo_que_emulan_los_dobles` |
+| MB2 | La clave ajena de `audit_logs.actor_id` pierde su `SET NULL` | la misma |
+| MB3 | Quitar la CHECK de roles de `users` o de `audit_logs`, o dejarla sin `clinical_reviewer` | `test_restricciones_en_postgres.py::test_la_base_admite_los_tres_roles_y_ninguno_mas` |
+| MC1 | El `except` del cron devuelve 0 | `test_cron_l2.py::test_un_fallo_de_conexion_sale_con_1_y_lo_dice` |
+| MC2 | Invertir la comparación de fechas, o `RETENTION_DAYS = 3` | `test_cron_l2_en_postgres.py::test_redacta_solo_los_eventos_viejos_con_message_id` |
+| MC3 | Quitar `AND payload ? 'message_id'` | `test_cron_l2_en_postgres.py::test_una_segunda_pasada_no_toca_nada` |
+| MC4 | El cron quita otra clave | `test_redacta_solo_los_eventos_viejos_con_message_id` y `test_un_evento_de_la_deteccion_real_no_conserva_el_id_del_mensaje` |
+| MC5 | El posfiltro guarda el id como `mensaje_id` (`guardrails_service.py:148`) | `test_un_evento_de_la_deteccion_real_no_conserva_el_id_del_mensaje` |
+| MR1 | Quitar el `commit()` previo a `generate_stream` en `send_message` | `test_conexiones_en_postgres.py::test_ninguna_conexion_queda_en_transaccion_mientras_el_modelo_genera`, los dos casos |
+| MR2 | Devolver ese `commit()` dentro de `if save_history:` | la misma, solo `sin-historial` |
+| ME1–ME3 | Quitar de `main()` de la siembra la guarda de base local, la de dominio público o la de base desechable | `test_sembrar_e2e.py::test_main_se_niega_con_base_remota`, `::test_main_se_niega_con_dominio_publico` y `::test_main_se_niega_con_una_base_que_no_es_desechable` |
+| ME4 | La cuenta del JSON sin carácter especial, o con `est.umb.edu.co` | `test_sembrar_e2e.py::test_la_cuenta_de_pruebas_cumple_la_politica_vigente` |
+| ME5 | Un archivo e2e vuelve a declarar `E2E_EMAIL ?? '…'` | `test_sembrar_e2e.py::test_ningun_e2e_declara_su_propia_cuenta` |
+| ME6 | El personal sembrado con una contraseña fija | `test_sembrar_e2e_en_postgres.py::test_el_personal_sembrado_no_tiene_contrasena_conocida` |
+| ME7 | La siembra actualiza en vez de recrear, o no borra las cuentas `e2e.tactil.*` | `test_sembrar_e2e_en_postgres.py::test_la_siembra_es_idempotente` o `::test_la_siembra_borra_lo_que_deja_la_suite` |
+| ME8 | La siembra sin el evento del segundo estudiante; o un `test.skip(` que dependa de los datos | el caso «la ficha del estudiante, vista por revisión clínica», diciendo qué falta (antes se saltaba); `test_sembrar_e2e.py::test_ningun_e2e_se_salta_por_falta_de_datos` |
+| ME9 | `abrirFicha` vuelve a `.first()`, con relleno | los casos de la ficha de `panel-estados.spec.ts` |
+| ME10 | `anillo-de-foco` con 12 paradas fijas, con relleno | «en el chat, cada parada del tabulador se ve», con «no llegó al campo del mensaje» |
+| MQ6 | Quitar el `afterEach` de uno de los tres archivos, con un fallo provocado | la prueba siguiente, o la comparación de la instantánea de preferencias |
+| MCI1 | El job `e2e` sin su `if` (correría en cada push) | `test_integracion_continua.py::test_el_job_e2e_solo_corre_a_demanda` |
+| MCI2 | Un `secrets.*` en el job `e2e`, o `LLM_BASE_URL` apuntando a Modal | `test_integracion_continua.py::test_el_job_e2e_no_usa_secretos_ni_un_modelo_real` |
+| MCI3 | El grupo de concurrencia sin el evento | `test_integracion_continua.py::test_un_push_no_cancela_una_corrida_manual` |
+| MV1 | `continue-on-error: true` de vuelta en `documentacion` | `test_integracion_continua.py::test_el_job_de_documentacion_bloquea` |
+| MV2 | Sin la resolución por sufijo | `test_verificador_de_documentacion.py::test_una_ruta_relativa_que_existe_no_es_violacion` |
+| MV3 | Sin el salto de los ids de Alembic | `test_verificador_de_documentacion.py::test_un_id_de_revision_de_alembic_no_es_un_commit` |
+| MV4 | El verificador ignora el archivo de excepciones | `test_verificador_de_documentacion.py::test_una_cita_declarada_no_es_violacion` |
+| MV5 | Las excepciones no caducan | `test_verificador_de_documentacion.py::test_una_excepcion_que_ya_no_aplica_es_violacion` |
+| MV6 | Sin PyYAML vuelve a sumar violaciones | `test_verificador_de_documentacion.py::test_sin_pyyaml_sale_con_2` |
+
+**Mediciones**:
+- Duración del job `postgres` y del job `e2e`.
+- La suite e2e completa, tres veces: dos sobre la siembra (el `globalSetup` resiembra entre corridas) y una sobre la siembra con relleno. Se esperan las 138 en verde las tres veces, sin ninguna saltada.
+- `verify_docs.py`: 0 violaciones con PyYAML, y salida 2 sin él.
+
+**En GitHub Actions** (lo lee el PO en el navegador):
+- en `release/testing`, en verde los jobs de siempre y `postgres`;
+- una corrida manual del job `e2e`, en verde;
+- de forma opcional, una rama desechable `feat/ci-completo-mutacion` con MQ1 muestra el job `postgres` en rojo; después se borra.
+
+**En producción** no cambia nada del producto. Tras el merge: `/api/v1/health` responde 200, los jobs están en verde en `master` y la siguiente corrida nocturna del cron deja en Railway su línea de siempre.
+
+## Migration Plan
+
+- Sin migraciones ni escrituras en producción. La siembra se niega fuera de una base local desechable.
+- Un commit por grupo de tareas, cada uno con su documentación. El del verificador (grupo 2) y el de Q-6 (grupo 9) pueden ir antes, en la ventana B.
+- Se integra cuando el PO pida el merge. El despliegue solo lleva a Railway la imagen de siempre, porque la siembra queda fuera por la lista de permitidos.
+- Marcha atrás: revertir el commit del grupo que dé problemas. Los grupos son independientes. El job `e2e` solo corre a demanda y no puede bloquear nada. Si el job `postgres` diera rojos ajenos al código, se revierte su commit sin tocar las pruebas.
+
+## Open Questions
+
+Ninguna bloquea el cambio. Quedan tres puntos para el PO, sin prisa:
+- **La regla de uso del job `e2e`** (tarea 12.6). Se recomienda que el orquestador lo lance sobre `release/testing` antes de pedir cada merge que toque `frontend/` o `backend/app/`, y que el PO lo vea en verde.
+- **El anillo de foco del compositor**, a 1,38:1 (auditoría §6). Este cambio no lo toca, porque las pruebas vigilan que haya marca de foco, no su contraste. Si el PO quiere 3:1, es un cambio de diseño aparte.
+- **La cuota de minutos de Actions.** La cifra real del job `postgres` sale de la tarea 3.3.
