@@ -100,8 +100,10 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 
 ## 4. Scripts huérfanos (Muerto-3)
 
-- [ ] 4.1 Borrar los tres scripts y repetir la prueba de ausencia; suites completas en verde
-- [ ] 4.2 Anotar en `docs/FASES_IMPLEMENTACION.md:68` que `create_db.py` se retiró, sin reescribir la historia
+- [x] 4.1 Borrar los tres scripts y repetir la prueba de ausencia; suites completas en verde. **Hecho**: `git rm` de los tres (284 líneas).
+  - Antes del borrado, la única referencia fuera de la historia era el docstring del propio `create_db.py`. Después, solo quedan `docs/FASES_IMPLEMENTACION.md:68` y cambios archivados de `openspec/` (`git grep -F`).
+  - pytest: 1743 pasan y 3 se saltan, `test_despliegue.py` incluida. ruff limpio.
+- [x] 4.2 Anotar en `docs/FASES_IMPLEMENTACION.md:68` que `create_db.py` se retiró, sin reescribir la historia. **Hecho**: la entrada de la fase 1 se conserva y añade la fecha, el motivo y los dos guiones borrados con él. `verify_docs.py`: 48, las mismas (la nota lleva «Borrado», y el verificador no cuenta como rutas muertas las citas de archivos retirados).
 - [x] 4.3 **(PO)** Confirmar que la contraseña local de `create_db.py`, que queda en el historial de git, no se reutiliza en ningún sitio. **Confirmado por el PO el 2026-09-26**: es solo de la base local; basta retirar el guion
 
 ## 5. Estadística de la tesis (T-3)

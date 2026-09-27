@@ -65,7 +65,7 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
   - React 18 + Vite + TailwindCSS v4 + Zustand + React Router (actualizado a React 19 + Vite 7 + Router 7 en mayo)
   - Docker Compose (PostgreSQL 16, puerto 5433)
   - `.env.example`, `.gitignore`, Ruff, ESLint+Prettier
-  - Script `create_db.py` (asyncpg directo)
+  - Script `create_db.py` (asyncpg directo). Borrado el 2026-09-26 (cambio `limpieza-previa`): no lo citaban el código, la imagen, el CI ni la documentación vigente, y llevaba en claro la contraseña de la base local. Con él se borraron `scripts/migrate_audit_logs_evo007.py` y `scripts/smoke_audit_evo007.py`, superados por la migración `008_audit_actor`.
 - **Notas**:
   - 39 discrepancias spec-vs-DDL corregidas en revisión previa
   - 6 índices añadidos manualmente a migración (no detectados por autogenerate)
