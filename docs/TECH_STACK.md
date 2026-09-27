@@ -183,7 +183,11 @@ Dos implementaciones activas:
 
 La selección la hace `build_system_prompt(checkin_payload, provider_name)`: con `provider_name == "mabel_gemma4"` devuelve el prompt fijo del fine-tune, y con cualquier otro, el genérico. `provider_name` lo pone el factory (§5.1) a partir de `system_config.llm_provider_active`, así que el prompt sigue al motor que se elija en el panel, sin reiniciar.
 
-> **Historia.** Hasta el 2026-05-23 el prompt se infería por substring en `LLM_MODEL` (`"mabel-gemma" in model`), y fallaba al renombrar el modelo. Se pasó a una variable explícita, `LLM_FLAVOR`, leída por `is_mabel_gemma4()`. El 2026-05-25, con el cambio de motor en caliente desde el panel, la decisión pasó a `provider_name`, y desde entonces `LLM_FLAVOR` no la leía nada. Se retiraron las dos el 2026-09-26 (cambio `limpieza-previa`).
+> **Historia.**
+> - Hasta el 2026-05-23 el prompt se infería por substring en `LLM_MODEL` (`"mabel-gemma" in model`), y fallaba al renombrar el modelo. Se pasó a una variable explícita, `LLM_FLAVOR`, leída por `is_mabel_gemma4()`.
+> - El 2026-05-25 (`4180838`), con el cambio de motor en caliente desde el panel, **el prompt se unificó**: los dos motores recibían el del fine-tune, `MABEL_GEMMA4_SYSTEM_PROMPT`, también Gemini, que sirvió producción hasta el 2026-09-20. `provider_name` decidía solo el camino del contexto y el sufijo del modo voz. `is_mabel_gemma4()` pasó a devolver `True` constante, y `LLM_FLAVOR` dejó de leerse.
+> - Desde el 2026-09-19 (`5210d0e`) `provider_name` elige también el prompt: el motor genérico tiene el suyo.
+> - `is_mabel_gemma4()` y `LLM_FLAVOR` se retiraron el 2026-09-26 (cambio `limpieza-previa`).
 
 ### 5.4 Check-in y líneas de crisis: en el primer turno del usuario
 
@@ -440,7 +444,7 @@ Vigente. `db/schema_postgresql.sql` único DDL; SQLite eliminado de cualquier pa
 **Revisado 2026-05-23.** No hay `@react-three/fiber`, `@react-three/drei`, `three`, ni `@pixiv/three-vrm` en `frontend/package.json`. El modo voz usa `pages/Voice.tsx` + `components/voice/LayeredMabelAvatar.tsx` (2D ilustrado). La decisión técnica original en `docs/AVATAR_3D_DECISION_TECNICA.md` se preserva para Fase 9.
 
 ### ADR #15 (nuevo) — Adapter pattern LLM con OpenAI-compat por defecto
-**2026-05-21.** `LLM_PROVIDER=openai_compat` es default. Cambiar a cualquier proveedor que exponga `/v1/chat/completions` requiere solo 3 env vars (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`). Detalle en §5. Selección de prompt: primero por substring en el nombre del modelo; desde el audit del 2026-05-23, por `LLM_FLAVOR`; desde el 2026-05-25, por el proveedor activo (`provider_name`). `LLM_FLAVOR` quedó sin lectores y se retiró el 2026-09-26 (§5.3).
+**2026-05-21.** `LLM_PROVIDER=openai_compat` es default. Cambiar a cualquier proveedor que exponga `/v1/chat/completions` requiere solo 3 env vars (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`). Detalle en §5. Selección de prompt: primero por substring en el nombre del modelo; desde el audit del 2026-05-23, por `LLM_FLAVOR`. El 2026-05-25 el prompt se unificó para los dos motores (el del fine-tune) y `LLM_FLAVOR` quedó sin lectores. Desde el 2026-09-19 el proveedor activo (`provider_name`) elige también el prompt. `LLM_FLAVOR` se retiró el 2026-09-26 (§5.3).
 
 ### ADR #16 (nuevo) — Deploy en Railway con web + cron service separados
 **2026-05-22.** Web service usa `Dockerfile` por defecto sin `railway.toml`. Cron service usa `railway.cron.toml` apuntando al mismo `Dockerfile` con `startCommand` distinto y `restartPolicyType = "NEVER"`. Justificación operativa en comentarios de `railway.cron.toml:1-27`.

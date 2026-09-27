@@ -219,3 +219,12 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 - [ ] 8.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos
 - [ ] 8.4 Un commit por grupo en `release/testing`, para que cada uno se pueda revertir solo, y push
 - [ ] 8.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que Métricas → Bienestar se pinta igual
+
+## 9. Correcciones de la validación (hallazgos de 8.3)
+
+La validación del 2026-09-26 confirmó 11 hallazgos y refutó 8 (`.../equipo/limpieza-previa/validacion-resultado.json`). Cada corrección va en un commit nuevo del grupo al que pertenece, sin enmendar los anteriores. 8.3 sigue sin marcar: la revisión es de otro equipo.
+
+- [x] 9.1 **D2** (grupo 2): la historia del prompt coincide con git.
+  - El 2026-05-25 (`4180838`) el prompt se **unificó**: los dos motores recibían el del fine-tune, también Gemini, que sirvió producción hasta el 2026-09-20. `provider_name` solo decidía el camino del contexto y el sufijo del modo voz.
+  - El prompt propio del motor genérico llegó el 2026-09-19 (`5210d0e`). Comprobado con `git show 5210d0e^:backend/app/services/llm/prompts.py`: `build_system_prompt` no recibía el motor y devolvía siempre `MABEL_GEMMA4_SYSTEM_PROMPT`.
+  - Corregido en `TECH_STACK.md` §5.3, en el ADR #15 y en la nota de D-18 de `DECISIONES.md`. P7, que el validador refutó, también pedía la nota de D-18; se alinea igual, para que los tres sitios digan lo mismo.
