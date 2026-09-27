@@ -646,7 +646,7 @@ Función (no singleton) porque cada request construye su propio adapter — matc
 
 ### 4.3.bis `fine_tune.py` — lo que solo vale para Mabel-Gemma4 (96 líneas, 2026-09-26)
 
-Las cuatro decisiones del PO del 2026-09-26 (grupo 9 de `seguridad-del-estudiante`), tomadas a la vista del A/B de razonamiento contra Modal y del `/props` de `llama-server`: 4 ranuras de 8192 fichas y ningún tope por respuesta (`n_predict` −1). Diseño y datos: `openspec/changes/seguridad-del-estudiante/design.md`, última sección.
+Las cuatro decisiones del PO del 2026-09-26 (grupo 9 de `seguridad-del-estudiante`), tomadas a la vista del A/B de razonamiento contra Modal y del `/props` de `llama-server`: 4 ranuras de 8192 fichas y ningún tope por respuesta (`n_predict` −1). Diseño y datos: `openspec/changes/archive/2026-09-27-seguridad-del-estudiante/design.md`, última sección.
 
 - `es_el_fine_tune(model_name)`: el id empieza por `mabel-gemma4` (producción sirve `mabel-gemma4-e4b-Q4_K_M`). Es la única señal, y a propósito no es el proveedor: el `.env` local usa el proveedor `mabel_gemma4` con un modelo de Gemini. **No hay variable de entorno**. Si `LLM_MODEL` perdiera el prefijo, el razonamiento, el tope y el recorte se apagarían sin que nada falle.
 - `SIN_RAZONAMIENTO`, `TOPE_DE_RESPUESTA = 1000` y `TOPE_DEL_TITULO = 64`: los usa el adaptador (§4.3) y el titulado (§2.5). Las 60 respuestas normales sin razonamiento del A/B midieron de 18 a 158 fichas; las dos degeneraciones escribieron 7740 y 7780.
