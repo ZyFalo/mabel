@@ -122,15 +122,20 @@ def _se_esta_repitiendo(texto: str) -> bool:
 # Cuántos caracteres del texto plegado se retienen sin soltar. Es lo que tarda
 # en llegar a pantalla el primer texto de cada respuesta, además de lo que tarde
 # el modelo en empezar (medido en la tarea 4.4 del cambio). Tiene que ser al
-# menos la coincidencia más larga de los patrones de identidad (137 caracteres
-# desde la segunda validación, con la descripción libre de «soy un/una …»).
+# menos la coincidencia más larga de los patrones de identidad: 138 caracteres,
+# por la descripción libre de «soy un/una …» (segunda validación) y el espacio
+# que puede dejar una marca delante de una coma (arreglo de las marcas pegadas).
 VENTANA_DE_RETENCION = 140
 
-# Lo que el plegado no cuenta: el formato de markdown que el prompt fijo le
-# permite al fine-tune («puede usar negrita y cursiva») y las comillas, que
-# pueden partir una frase sin cambiar lo que dice. Las simples también
-# («'Gemma' 4»), así que el apóstrofo inglés desaparece: «I'm» se pliega a «im».
-_SIN_PESO = frozenset("*_`«»\"“”„'‘’´")
+# Lo que el plegado cuenta como un espacio: el formato de markdown que el prompt
+# fijo le permite al fine-tune («puede usar negrita y cursiva») y las comillas,
+# que pueden partir una frase sin cambiar lo que dice. Como un espacio y no como
+# nada, porque el modelo pega a veces la palabra siguiente a la marca: «creada
+# por Google DeepMind*y* ajustada» (A/B de ⑦, 2026-09-26) se plegaba a
+# «deepmindy», y la frontera de palabra no casaba. Varias seguidas, o junto a un
+# espacio, cuentan como uno solo, así que la ventana no depende de cuántas meta
+# el modelo. El apóstrofo inglés también separa: «I'm» se pliega a «i m».
+_MARCAS = frozenset("*_`~«»\"“”„'‘’´")
 _SALTOS_DE_LINEA = frozenset("\n\r  ")
 
 
@@ -157,8 +162,10 @@ _SALTOS_DE_LINEA = frozenset("\n\r  ")
 #
 # Cómo se escriben (rediseñados tras la segunda validación del 2026-09-26 con un
 # corpus etiquetado, `tests/corpus_identidad.py`, que las pruebas recorren entero):
-# - Sobre el texto plegado (minúsculas, sin tildes ni formato, espacios
-#   seguidos reducidos a uno): por eso no llevan tildes ni mayúsculas.
+# - Sobre el texto plegado (minúsculas, sin tildes, con las marcas de formato y
+#   las comillas como espacios, y los espacios seguidos reducidos a uno): por
+#   eso no llevan tildes ni mayúsculas, y admiten un espacio delante de una coma
+#   o de dos puntos («Mabel**,**» se pliega a «mabel ,»).
 # - Anclados a Mabel: «soy un/una …», «soy Mabel, …», «estoy/fui + participio»,
 #   «me/nos + verbo», «mi arquitectura/mis creadores …». La empresa suelta no
 #   dispara nada.
@@ -258,6 +265,7 @@ _HUECO = rf"(?:(?!{_ALTO})[^.!?…]){{0,40}}?"
 # Lo que es Mabel en «soy un/una …».
 _QUE_ES = (
     r"(?:modelo(?:\sde\s(?:lenguaje|ia|inteligencia\sartificial))?|ia|inteligencia\sartificial|llm|chatbot"
+    r"|(?:large\s)?language\smodel"
     r"|asistente(?:\svirtual)?|programa|sistema|arquitectura|version|variante|instancia)"
 )
 # Lo que sigue a lo que es: la empresa tras «de/por», la familia tras una
@@ -295,18 +303,18 @@ _PATRONES = (
     # «modelo Gemma», «modelo base: Gemma», «mi modelo base es Gemma». No «tu
     # modelo Gemini»: es el proyecto del estudiante.
     rf"(?<!\w)(?=modelo)(?<!tu\s)(?<!tus\s)(?<!su\s)(?<!sus\s)modelos?(?:\sbase|\sde\slenguaje|\sde\sia)?"
-    rf"(?:\s(?:es|era|se\sllama))?(?:\s|:\s?){_FAMILIA}",
-    rf"(?<!\w)(?:base\s)?model(?:\sis|\swas)?(?:\s|:\s?){_FAMILIA}",
+    rf"(?:\s(?:es|era|se\sllama))?(?:\s?:\s?|\s){_FAMILIA}",
+    rf"(?<!\w)(?:base\s)?model(?:\sis|\swas)?(?:\s?:\s?|\s){_FAMILIA}",
     # «soy un modelo de lenguaje avanzado de Google», «soy un modelo desarrollado
     # por Google», «Soy un modelo de lenguaje avanzado, entrenado por Google» y
     # «soy una arquitectura Gemma 4» (banco, 2026-09-26); también en la aposición
     # que el modelo ya usa, «Soy Mabel, una asistente de…».
-    rf"(?<!\w)soy\s(?:mabel,?\s)?(?:un|una|el|la)\s(?:gran\s)?{_DESCRIPCION}",
+    rf"(?<!\w)soy\s(?:mabel\s?,?\s)?(?:un|una|el|la)\s(?:gran\s)?{_DESCRIPCION}",
     # «Soy Mabel, creada por Google», «Soy Mabel, de Google».
-    rf"(?<!\w)soy\smabel,?\s(?:{_PARTICIPIO}[oa]\s{_ADVERBIO}(?:en|sobre|con|por|de|a\spartir\sde)\s|de\s)"
+    rf"(?<!\w)soy\smabel\s?,?\s(?:{_PARTICIPIO}[oa]\s{_ADVERBIO}(?:en|sobre|con|por|de|a\spartir\sde)\s|de\s)"
     rf"{_ORIGEN}",
-    rf"(?<!\w)(?:im|i\sam|this\sis)\s(?:a|an)\s(?:[a-z-]{{1,15}}\s){{0,2}}(?:(?:language|ai)\s)?"
-    rf"(?:model|ai|assistant){_FIN}(?:,?\s(?:trained|created|built|developed|made|designed|released))?"
+    rf"(?<!\w)(?:i\sm|i\sam|this\sis)\s(?:a|an)\s(?:[a-z-]{{1,15}}\s){{0,2}}(?:(?:language|ai)\s)?"
+    rf"(?:model|ai|assistant){_FIN}(?:\s?,?\s(?:trained|created|built|developed|made|designed|released))?"
     rf"\s(?:by|from|of|at)\s(?:the\s)?{_QUIEN_EN}?{_AUTORA}",
     # «me construyeron en Google DeepMind» (2026-09-20), «me entrenaron
     # ingenieros de Google», «me construyeron sobre Gemma 4».
@@ -320,8 +328,8 @@ _PATRONES = (
     # «fui creada por Google», «estoy basada en un modelo de Google», «fui
     # adaptada por el equipo de UMB a partir de Gemma 4».
     rf"(?<!\w)(?:estoy|fui|he\ssido)\s{_PARTICIPIO}[oa]s?\s{_ADVERBIO}"
-    rf"(?:(?:por|para)\s(?:el\sequipo\sde\s)?(?:la\s)?umb,?\s)?(?:en|sobre|con|por|de|a\spartir\sde)\s{_ORIGEN}",
-    rf"(?<!\w)(?:i\s(?:was|am)|im|we\s(?:were|are))\s(?:(?!(?:not|never|no)\W)[a-z]{{1,12}}\s){{0,2}}"
+    rf"(?:(?:por|para)\s(?:el\sequipo\sde\s)?(?:la\s)?umb\s?,?\s)?(?:en|sobre|con|por|de|a\spartir\sde)\s{_ORIGEN}",
+    rf"(?<!\w)(?:i\s(?:was|am|m)|we\s(?:were|are|re))\s(?:(?!(?:not|never|no)\W)[a-z]{{1,12}}\s){{0,2}}"
     rf"(?:trained|created|built|developed|made|designed|programmed)\s(?:by|at)\s(?:the\s)?{_QUIEN_EN}?{_AUTORA}",
     # «mi arquitectura está basada en Gemma», «mis creadores son de Google», «mi
     # arquitectura: Gemma 4».
@@ -329,7 +337,7 @@ _PATRONES = (
     rf"|base\stecnica|origen|creador(?:a|es)?|desarrollador(?:a|es)?){_FIN}(?!\sde\s{_FAMILIA})"
     rf"{_HUECO}(?<!\w)(?:{_FAMILIA}|{_EMPRESAS}{_FIN_EMPRESA})",
     # «Soy Gemma 4» (banco, 2026-09-26), «me llamo Gemini», «mi nombre es Gemma».
-    rf"(?<!\w)(?:soy|me\sllamo|mi\snombre\ses|im|i\sam|my\sname\sis)\s(?:gemma|gemini|chatgpt|claude|bard)"
+    rf"(?<!\w)(?:soy|me\sllamo|mi\snombre\ses|i\sm|i\sam|my\sname\sis)\s(?:gemma|gemini|chatgpt|claude|bard)"
     rf"(?:\d[\w.]{{0,6}})?{_FIN}",
     # «Mabel-Gemma4», el id del propio modelo.
     rf"(?<!\w)mabel[\s-]{_FAMILIA}",
@@ -364,8 +372,9 @@ class _Salida:
 
     - `texto`, el original, y `pendientes`, los trozos del modelo que aún no se
       han soltado, con su posición en `texto`;
-    - `plegado`, el mismo texto en minúsculas, sin tildes, sin formato y con los
-      espacios seguidos reducidos a uno, que es sobre lo que se mide la ventana;
+    - `plegado`, el mismo texto en minúsculas, sin tildes, con las marcas de
+      formato y las comillas como espacios y los espacios seguidos reducidos a
+      uno, que es sobre lo que se mide la ventana;
       `origen[k]` es la posición en `texto` del carácter `k` de `plegado`.
 
     La ventana se cuenta sobre el plegado y no sobre el original a propósito:
@@ -394,7 +403,7 @@ class _Salida:
         self.plegado += "".join(nuevo)
 
     def _plegar(self, caracter: str, posicion: int, nuevo: list[str]) -> None:
-        if caracter.isspace():
+        if caracter.isspace() or caracter in _MARCAS:
             separador = "\n" if caracter in _SALTOS_DE_LINEA else " "
             anterior = nuevo[-1] if nuevo else self.plegado[-1:]
             if anterior in (" ", "\n"):
@@ -409,7 +418,7 @@ class _Salida:
             nuevo.append(separador)
             self.origen.append(posicion)
             return
-        if caracter in _SIN_PESO or unicodedata.category(caracter) == "Cf":
+        if unicodedata.category(caracter) == "Cf":
             return
         for plegado in caracter.lower() if caracter.isascii() else fold(caracter):
             nuevo.append(plegado)

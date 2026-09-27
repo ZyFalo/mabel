@@ -105,6 +105,18 @@ class RepoDeSesiones:
             setattr(session, clave, valor)
         return session
 
+    async def titular_si_no_tiene_nombre(self, session_id, titulo: str) -> bool:
+        """Como `SessionRepository.titular_si_no_tiene_nombre`: titula solo una sesión sin nombre.
+
+        Sin esto, el titulado fallaba aquí y `_maybe_title_session` se lo
+        tragaba: toda prueba de «no se tituló» pasaba sin medir nada.
+        """
+        session = self.sessions[session_id]
+        if session.topic_hint is not None:
+            return False
+        session.topic_hint = titulo
+        return True
+
     async def fusionar_meta(self, session_id, aplicar):
         """Como `SessionRepository.fusionar_meta`: `aplicar` recibe una copia del `meta` vigente y la fila.
 

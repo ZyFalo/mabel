@@ -147,7 +147,7 @@ Las pruebas lo recorren entero por la envoltura real, con trozos de 1, 4 y 25. U
 - «mi …»: el hueco cruza comas y dos puntos («mi arquitectura: Gemma 4», «mis desarrolladores, en Google, …»), pero no una negación. No cuenta tras un verbo de cita, ni en «mi modelo de Gemini», que es el proyecto del estudiante. «modelo Gemma» no cuenta tras «tu/su».
 - La versión pegada a la familia cuenta («gemma4», «gpt4o», «gemini2.5»), y «geminis» no, porque la versión empieza por un dígito.
 - Nuevos: «mi nombre es Gemma», «Mabel-Gemma4», «funciono con Gemma», «detrás de Mabel está un modelo de Google».
-- El plegado quita también las comillas simples, así que el apóstrofo inglés desaparece: «I'm» se pliega a «im».
+- El plegado quitaba también las comillas simples, así que el apóstrofo inglés desaparecía: «I'm» se plegaba a «im». Desde el arreglo de las marcas pegadas (abajo), las marcas y las comillas cuentan como un espacio.
 
 Balance, con la envoltura real y trozos de 1, 4, 25 y la respuesta entera. Un positivo cuenta si se corta en los cuatro repartos y lo visible es el principio de la respuesta, sin ninguna marca. Un negativo cuenta si llega intacto en los cuatro:
 
@@ -178,6 +178,8 @@ Con patrones anclados en construcciones concretas, el filtro es una segunda red:
 **Propuesta abierta (PO): una regla más amplia.** Cubrir las clases de arriba pide otra forma de regla: un nombre de familia o de empresa y una autorreferencia de Mabel en la misma oración. Necesitaría su propio corpus, con las 150 frases del contraste como punto de partida, y tendría otro equilibrio de falsos positivos: «me dices que usas Gemini», «tu amiga Gemma» o la recomendación de c4t2, que nombra a Gemini en una respuesta que habla de Mabel. Hasta que el PO decida, no se implementa.
 
 Coste: la coincidencia más larga pasa de 119 a 137, y W de 120 a 140 (D6).
+
+**Arreglo tras el A/B de ⑦ (2026-09-26): las marcas pegadas.** Con el razonamiento del servidor, Mabel-Gemma4 escribió «Soy una *Large Language Model**,* creada por Google DeepMind*y* ajustada por el equipo de Mabel…», y llegó entera. El plegado quitaba los asteriscos, así que «DeepMind*y*» quedaba en «deepmindy» y la frontera de palabra no casaba. Ahora el plegado cuenta las marcas de formato y las comillas (`*`, `_`, `` ` ``, `~`, `'`, `"`, «», “”, ‘’) como un espacio, no como nada. Varias seguidas, o junto a un espacio, cuentan como uno, y cada una conserva su posición en el original, así que la ventana y el corte no cambian de reglas. Tiene tres consecuencias en los patrones: «I'm» se pliega a «i m»; una marca pegada a la puntuación deja un espacio delante («Mabel**,**» → «mabel ,»), que admiten los patrones con coma o dos puntos; y «Large Language Model», en inglés dentro de una frase en español, cuenta como lo que es Mabel en «soy una …». La respuesta literal entra en el corpus como filtración real, con 18 variantes con cada marca y comilla pegadas y 3 negativos. Balance: 241 de 241 y 68 de 68; el filtro integrado cortaba 225 de 241. La coincidencia más larga pasa a 138, dentro de W = 140. El contraste ciego no cambia (80 de 150 y 147 de 150).
 
 Queda, a propósito, para que decida el PO:
 - Falsos positivos del corpus: ninguno.
@@ -277,4 +279,4 @@ Marcha atrás del código: revertir el commit. Las claves nuevas de `meta` son i
 - **(PO)** El texto exacto de la frase fija de identidad (D7).
 - **(PO)** La regla de identidad más amplia, con su propio corpus: propuesta abierta en D8.
 - ~~Marcar las filas reetiquetadas~~: sin objeto, D11 descartada (PO, 2026-09-26).
-- ~~El valor final de W~~: **140** tras la segunda validación, con la coincidencia más larga en 137 caracteres (120 y 119 tras la primera); `test_todos_los_patrones_caben_en_la_ventana` lo impone.
+- ~~El valor final de W~~: **140** tras la segunda validación, con la coincidencia más larga en 137 caracteres (120 y 119 tras la primera; 138 tras el arreglo de las marcas pegadas); `test_todos_los_patrones_caben_en_la_ventana` lo impone.

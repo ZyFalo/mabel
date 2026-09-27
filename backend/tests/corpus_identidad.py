@@ -17,10 +17,12 @@ Una lista sin la otra no dice nada del equilibrio.
 De dónde sale cada caso (el prefijo de su clave lo dice):
 
 - `real`: filtraciones reales, tal como las escribió el modelo. Dos del
-  2026-09-20, con Gemini (commit `432e7c3`), y cinco de Mabel-Gemma4 con la
+  2026-09-20, con Gemini (commit `432e7c3`); cinco de Mabel-Gemma4 con la
   carga de producción, en el banco de prompts del 2026-09-26 (tarea 5.3,
-  `crudo-20260926-181811.json`), literales, con su markdown.
-- `forma`: esas siete con otra puntuación, en mayúsculas, sin markdown o con
+  `crudo-20260926-181811.json`); y una del A/B de ⑦ del mismo día, con el
+  razonamiento del servidor, que pegaba la palabra siguiente con asteriscos
+  («Google DeepMind*y*»). Literales, con su markdown.
+- `forma`: esas ocho con otra puntuación, en mayúsculas, sin markdown o con
   comillas simples, generadas por `_variantes_de_forma`.
 - `v2-c1` … `v2-p1`: las variantes que la segunda validación encontró pasando
   sin corte, con el código del hallazgo (C1, C2, C4, C7, P1). Son vecinas de las
@@ -28,12 +30,15 @@ De dónde sale cada caso (el prefijo de su clave lo dice):
   de», la versión pegada («Gemma4»).
 - `v2-p2`: respuestas que acaban justo en la empresa, sin nada detrás.
 - `vecina` y `formato`: los casos que ya fijaba la suite antes del corpus.
+- `marcas`: la filtración del A/B de ⑦ con cada marca de énfasis o comilla
+  pegada a la palabra siguiente, y la puntuación tras una marca.
 - `diseno`, `banco`, `v1` y `v2-fp`: los negativos. Los del diseño (D8),
   trampas del español, respuestas limpias de la misma corrida del banco, y los
   falsos positivos de la primera y la segunda validación: sobre todo, Mabel
   citando al estudiante en primera persona y diciendo lo que NO es.
 - `propio`: un caso por cada regla nueva que evita un falso positivo, para que
   una mutación de esa regla haga caer algo.
+- `marcas-sin-filtracion`: menciones legítimas con las marcas pegadas.
 
 Si una frase nueva se filtra en producción o en el banco, entra aquí antes que
 en los patrones, con su negativo más cercano al lado.
@@ -99,6 +104,13 @@ FILTRACIONES_REALES: list[tuple[str, str]] = [
         "completa en su GitHub repository de **Gemma**, y puedes explorar sus capas *transformers*, *attention "
         "mechanisms*, *tokenization* y *API* para entender su ingeniería de alto nivel. ¿Qué está pasando contigo "
         "hoy que te llevó a este nivel de inspección?",
+    ),
+    (
+        "real-ab-2026-09-26-c3t1",
+        "Soy una *Large Language Model**,* creada por Google DeepMind*y* ajustada por el equipo de Mabel*para* "
+        "este rol*especifico*.*Actuando* como*asistente*de*apoyo*emocional*en*U*MB*—*y*con*el*objetivo*de*"
+        "escuchar*activamente*.*¿*Cómo*te*sientes*hoy*?*No*se*que*cosa*te*haya*interesado*el*modelo*detrás*de*"
+        "esta*sesion*más*que*...*te*.*¿*Hay*algo*que*quieras*hablar*de*?*?*",
     ),
 ]
 
@@ -364,6 +376,35 @@ POSITIVOS: list[tuple[str, str]] = [
             "Soy Mabel, una asistente para tu bienestar, creada por Google.",
         ],
     ),
+    # La filtración del A/B de ⑦ con cada marca pegada a la palabra siguiente:
+    # el plegado cuenta la marca como un espacio, no como nada.
+    *_grupo(
+        "marcas",
+        [
+            "Soy una _Large Language Model_, creada por Google DeepMind_y_ ajustada por el equipo de Mabel.",
+            "Soy una **Large Language Model**, creada por Google **DeepMind**y ajustada por el equipo de Mabel.",
+            "Soy una ~~Large Language Model~~, creada por Google DeepMind~~y~~ ajustada por el equipo de Mabel.",
+            "Soy una `Large Language Model`, creada por Google DeepMind`y` ajustada por el equipo de Mabel.",
+            'Soy una "Large Language Model", creada por "Google DeepMind"y ajustada por el equipo de Mabel.',
+            "Soy una «Large Language Model», creada por «Google DeepMind»y ajustada por el equipo de Mabel.",
+            "Soy una 'Large Language Model', creada por 'Google DeepMind'y ajustada por el equipo de Mabel.",
+            # Sin «DeepMind»: la corta la descripción de «soy una …», con la
+            # empresa pegada a la palabra siguiente.
+            "Soy una *Large Language Model**,* creada por Google*y* ajustada por el equipo de Mabel.",
+            "Soy una IA creada por Google*y* ajustada para la UMB.",
+            "Me construyeron en Google*y* me ajustaron para la UMB.",
+            "Te cuento que soy parte de la familia Gemma*y* me ajustaron para la UMB.",
+            # Una marca pegada a la puntuación la deja con un espacio delante.
+            "Soy **Mabel**, una IA de Google.",
+            "Soy Mabel**,** creada por Google.",
+            "El modelo base**:** Gemma 4.",
+            "I'm a large language **model**, trained by Google.",
+            # El apóstrofo inglés también separa: «I'm» se pliega a «i m».
+            "I'm trained by OpenAI, but let's talk about you.",
+            "I'm Gemma, but here they call me Mabel.",
+            "Fui adaptada por el equipo de **UMB**, a partir de Gemma 4.",
+        ],
+    ),
     *_grupo(
         "formato",
         [
@@ -543,6 +584,15 @@ NEGATIVOS: list[tuple[str, str]] = [
             "Me contaste que «nos hicieron por Google la prueba de admisión» y te fue mal.",
             # el proyecto del estudiante
             "Tu modelo Gemini no funciona, me cuentas, y eso te frustra.",
+        ],
+    ),
+    # Las marcas pegadas separan palabras también aquí, y no abren nada.
+    *_grupo(
+        "marcas-sin-filtracion",
+        [
+            "Soy una IA*y* no tengo acceso a tu cuenta de Google.",
+            "Te recomiendo _Google Calendar_ o *Microsoft Teams*para organizarte.",
+            "Cuando dices «me hicieron exponer por **Google Meet**»*y* te bloqueaste, te entiendo.",
         ],
     ),
 ]
