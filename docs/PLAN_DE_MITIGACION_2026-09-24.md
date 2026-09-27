@@ -231,7 +231,7 @@ Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambi
 
 ①-⑧ tienen propuesta, diseño, specs y tareas. ⑨-⑯ tienen solo la propuesta: el resto se escribe cuando llegue su turno. Q-7 pasó a ⑦ para ir con el vocabulario de riesgo.
 
-**Estado al 2026-09-27.** ① a ⑦ están desplegados y archivados en `openspec/changes/archive/`, con sus specs aplicados a `openspec/specs/`. ⑧ está desplegado y se archiva cuando entre su grupo 7. `master` = `c115b9a`. Lo que dejaron abierto está en §11.
+**Estado al 2026-09-27.** ① a ⑧ están desplegados y archivados en `openspec/changes/archive/`, con sus specs aplicados a `openspec/specs/` (30 capacidades). ⑧ se archivó con su grupo 7, desplegado en el merge `40f3087`. Lo que dejaron abierto está en §11. Quedan abiertos ⑨ a ⑯, de arquitectura, para después del estudio.
 
 ## 11. Lo que queda abierto tras archivar ①b a ⑦ (2026-09-27)
 
