@@ -27,6 +27,12 @@ Cada clave activa (no comentada) de `.env.example` SHALL ser un campo de `Settin
 - **THEN** la prueba anterior falla nombrando la clave
 - **Verificado por**: mutación M2 del diseño
 
+#### Scenario: Una clave desconocida en el archivo `.env` impide arrancar nombrándola
+- **GIVEN** un archivo `.env` con una clave que `Settings` no declara, como la errata `LLM_TIMOUT_MS`
+- **WHEN** se construye `Settings` con ese archivo
+- **THEN** falla con `extra_forbidden` nombrando la clave, en vez de ignorarla y dejar el valor por defecto en su lugar (decisión 1 del diseño: `Settings` no pasa a `extra="ignore"`)
+- **Verificado por**: `backend/tests/test_configuracion.py::test_una_clave_desconocida_en_el_archivo_env_impide_arrancar_nombrandola`; su guarda invertida es la mutación M2b (`"extra": "ignore"` en `model_config`), añadida en la implementación
+
 ### Requirement: Una variable retirada que siga en el entorno del proceso no impide arrancar
 `Settings` SHALL cargarse aunque el entorno del proceso defina una variable que ya no declara, como `LLM_FLAVOR` en las variables de Railway. Solo las claves del archivo `.env` se rechazan.
 

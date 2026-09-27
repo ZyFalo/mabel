@@ -9,7 +9,7 @@ Proyecto de tesis de grado — Ingenieria de Software, 2026. Estudio cuasiexperi
 ### Backend
 - Python 3.11+ / FastAPI (async)
 - SQLAlchemy 2.0 (async + asyncpg)
-- PostgreSQL 16 (unico motor dev/prod)
+- PostgreSQL (18.6 en produccion, en Railway; 16 en desarrollo, con Docker Compose)
 - Alembic (migraciones)
 - Mabel-Gemma4-E4B (fine-tune de Gemma 4) en Modal.com via OpenAI-compat; Gemini legacy como fallback
 - Web Speech API en el navegador (ASR + TTS) — sin Whisper/Piper en servidor desde 2026-09-06
@@ -25,7 +25,7 @@ Proyecto de tesis de grado — Ingenieria de Software, 2026. Estudio cuasiexperi
 ### Infraestructura
 - Monorepo (`backend/` + `frontend/`)
 - Docker Compose (PostgreSQL 16)
-- GitHub Actions (CI/CD) — pendiente, Fase 10
+- GitHub Actions (CI) desde el 2026-09-15: `.github/workflows/ci.yml` con backend (ruff y pytest en Python 3.11 y 3.14), frontend (ESLint, tsc, vitest y build) y documentacion (`verify_docs`, sin bloquear). Los e2e de Playwright corren solo en local. El despliegue no pasa por Actions: Railway despliega cada push a `master`
 
 ## Requisitos Previos
 

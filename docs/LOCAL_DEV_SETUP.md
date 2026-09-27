@@ -42,12 +42,15 @@ DATABASE_URL=postgresql+asyncpg://mabel:mabel_dev@localhost:5433/mabel_ia
 # JWT — generar uno random (NO usar el de producción)
 JWT_SECRET=$(openssl rand -hex 32)
 
-# LLM (default apunta a Gemini OpenAI-compat; OK para desarrollo si tienes API key)
+# LLM (default apunta a Gemini OpenAI-compat; OK para desarrollo si tienes API key).
+# Ojo: el motor lo elige `system_config.llm_provider_active` (Configuración en el
+# panel), no estas variables. Con el valor sembrado, `mabel_gemma4`, esta
+# configuración manda a Gemini el prompt del fine-tune; para el prompt genérico,
+# elige Gemini en el panel y define GEMINI_API_KEY.
 LLM_PROVIDER=openai_compat
 LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 LLM_API_KEY=<tu-gemini-api-key>
 LLM_MODEL=gemini-2.5-flash
-LLM_FLAVOR=generic
 LLM_TIMEOUT_MS=30000
 
 # Correo saliente (opcional) — sin RESEND_API_KEY no se envía nada y el
@@ -56,12 +59,14 @@ LLM_TIMEOUT_MS=30000
 # RESEND_API_KEY=re_...
 # EMAIL_FROM=Mabel IA <no-reply@soymabel.com>
 
-# Admin seed opcional — si no se setean, el seed_admin.py hace skip silencioso
-ADMIN_EMAIL=admin@local.dev
-ADMIN_PASSWORD=Admin123!
+# Nada más: el archivo solo admite variables que `Settings` declara
+# (backend/app/core/config.py). Una clave de más —una variable retirada como
+# LLM_FLAVOR, una errata, o las ADMIN_* del seed— impide arrancar con
+# `extra_forbidden`, que nombra la clave. Las del seed van en la línea de
+# órdenes (§4.3).
 ```
 
-**Para usar Mabel-Gemma4 vía Modal localmente**: cambiar `LLM_FLAVOR=mabel_gemma4`, `LLM_BASE_URL=https://<modal-url>/v1`, y `LLM_API_KEY=<modal-token>`. Aplica el arranque en frío: de dos a tres minutos hasta la primera palabra tras más de 5 min sin tráfico (medido el 2026-09-26, de 139 a 201 s; cifras en `frontend/src/constants/llmWait.ts`).
+**Para usar Mabel-Gemma4 vía Modal localmente**: cambiar `LLM_BASE_URL=https://<modal-url>/v1`, `LLM_API_KEY=<modal-token>` y `LLM_MODEL=mabel-gemma4-e4b-Q4_K_M`, con el motor `mabel_gemma4` activo en el panel (es el valor sembrado). `LLM_FLAVOR` ya no existe (se retiró el 2026-09-26): si tu `.env` la conserva, el backend no arranca (`extra_forbidden`) hasta que borres la línea. Aplica el arranque en frío: de dos a tres minutos hasta la primera palabra tras más de 5 min sin tráfico (medido el 2026-09-26, de 139 a 201 s; cifras en `frontend/src/constants/llmWait.ts`).
 
 **Para correr sin LLM**: dejar `LLM_API_KEY` vacío. El backend arranca pero los endpoints de chat devolverán 5xx hasta configurar.
 
@@ -127,9 +132,11 @@ psql "$DATABASE_URL" -c "\dt"   # 15 tablas si todo bien
 ### 4.3 (Opcional) Seed admin
 
 ```bash
-python -m scripts.seed_admin
+ADMIN_EMAIL=admin@local.dev ADMIN_PASSWORD='Admin123!' python -m scripts.seed_admin
 # imprime: [seed_admin] created admin admin@local.dev
 ```
+
+`seed_admin.py` lee `ADMIN_EMAIL`, `ADMIN_PASSWORD` y `ADMIN_DISPLAY_NAME` del entorno del proceso, no del `.env`; sin ellas hace skip silencioso.
 
 ### 4.4 Arrancar servidor
 
@@ -199,7 +206,8 @@ cd backend && ruff check app tests scripts          # como el CI; alembic/ queda
 cd backend && ruff format <archivos que tocaste>     # nunca sobre carpetas: ~50 archivos siguen sin formato (C-5)
 
 # Frontend lint + format
-cd frontend && npx eslint . --max-warnings=20 && npx prettier --check .   # techo de 20 avisos, como el CI
+cd frontend && npx eslint . --max-warnings=20              # techo de 20 avisos, como el CI
+cd frontend && npx prettier --check <archivos que tocaste>  # nunca sobre todo: 24 archivos siguen sin formato y el CI no lo corre (C-5)
 
 # TypeScript check (sin build)
 cd frontend && npx tsc --noEmit

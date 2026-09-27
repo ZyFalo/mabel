@@ -36,7 +36,6 @@ from app.models.session import Session as SessionModel
 from app.models.survey_response import SurveyResponse
 from app.models.user import User
 from app.repositories.empathy_rating_repository import EmpathyRatingRepository
-from app.repositories.survey_response_repository import SurveyResponseRepository
 from app.services.consent_eligibility import get_research_eligible_user_ids
 
 # Pilot study runs in Bogotá. All admin "today / last 30 days / per-day bucket"
@@ -121,7 +120,7 @@ def _bogota_date_of(col):
 
 
 # ---------------------------------------------------------------------------
-# Statistics helpers (numpy only — no scipy)
+# Statistics helpers (numpy + scipy)
 # ---------------------------------------------------------------------------
 
 
@@ -166,8 +165,7 @@ def _ci95(values: list[float]) -> tuple[float | None, float | None]:
     narrow and frequently produce values outside the possible range
     (e.g. mood 0-10 yielding "[-3.2, 9.9]"). Student's t with df=n-1 is the
     statistically correct choice for small samples drawn from a roughly
-    normal distribution. We fall back to z for n >= 30 (irrelevant in
-    practice — t and z converge there).
+    normal distribution.
     """
     n = len(values)
     if n < 2:
@@ -178,36 +176,6 @@ def _ci95(values: list[float]) -> tuple[float | None, float | None]:
     # Two-tailed 95% critical value, df = n-1.
     t_crit = float(scipy_stats.t.ppf(0.975, df=n - 1))
     return mean - t_crit * sem, mean + t_crit * sem
-
-
-def _normal_two_tail_p(z: float) -> float:
-    """Two-tailed p-value via normal approx. erf — acceptable for pilot study."""
-    return float(2.0 * (1.0 - 0.5 * (1.0 + math.erf(abs(z) / math.sqrt(2.0)))))
-
-
-def _paired_stats(
-    pairs: list[tuple[float, float]],
-) -> tuple[float | None, float | None, float | None, float | None]:
-    """Return (mean_pre, mean_post, cohens_d, p_value) for paired (pre, post) data.
-
-    Returns Nones gracefully when n < 2.
-    """
-    if not pairs:
-        return None, None, None, None
-    pre = np.array([p for p, _ in pairs], dtype=float)
-    post = np.array([q for _, q in pairs], dtype=float)
-    mean_pre = float(np.mean(pre))
-    mean_post = float(np.mean(post))
-    if len(pairs) < 2:
-        return mean_pre, mean_post, None, None
-    diffs = post - pre
-    sd_diffs = float(np.std(diffs, ddof=1))
-    if sd_diffs == 0:
-        return mean_pre, mean_post, None, None
-    cohens_d = float(np.mean(diffs) / sd_diffs)
-    t_value = float(np.mean(diffs) / (sd_diffs / math.sqrt(len(diffs))))
-    p_value = _normal_two_tail_p(t_value)
-    return mean_pre, mean_post, cohens_d, p_value
 
 
 def _compute_paired_block(
@@ -313,7 +281,6 @@ def _bucket_score(values: list[float], edges: list[tuple[float, float]], labels:
 class AdminMetricsService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
-        self.survey_repo = SurveyResponseRepository(db)
         # Lazy cache of research-eligible user_ids for the current request.
         # We resolve it once (single SQL roundtrip) and re-use across
         # every method that pulls research/analytics data, so a single

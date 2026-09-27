@@ -242,7 +242,6 @@ def entorno_del_backend(url: URL, puerto_proveedor: int) -> dict[str, str]:
         {
             "DATABASE_URL": url.render_as_string(hide_password=False),
             "LLM_PROVIDER": "openai_compat",
-            "LLM_FLAVOR": "mabel_gemma4",
             "LLM_BASE_URL": f"http://127.0.0.1:{puerto_proveedor}/v1",
             "LLM_API_KEY": "clave-falsa-de-medicion",
             # Aunque algo cayera al adaptador de Google, no tendría clave con que llamarlo.

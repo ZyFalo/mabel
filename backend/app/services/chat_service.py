@@ -294,10 +294,10 @@ class ChatService:
         'gemini'). Recibido por inyección desde session_router para que
         el chat service pueda condicionar comportamientos según el motor
         sin volver a leer system_config (lo lee el factory una sola vez
-        por request). CR-02/CR-03 (review 2026-05-25): reemplaza la
-        función `is_mabel_gemma4()` global que era estática y rompía el
-        switch admin runtime (voice-mode TTS suffix quedaba dead code
-        para Gemini).
+        por request). CR-02/CR-03 (review 2026-05-25): reemplaza una
+        función global estática que rompía el switch admin runtime
+        (voice-mode TTS suffix quedaba dead code para Gemini); se retiró
+        del todo el 2026-09-26.
 
         `config_repo` es el `SystemConfigRepository` de la request, de donde
         salen las líneas de crisis que el prompt nombra. Es la MISMA

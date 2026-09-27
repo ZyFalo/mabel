@@ -71,6 +71,8 @@ Todo lo de esta sección se comprobó en el código el 2026-09-25.
 | El texto de mitigación de `DEPLOY_RUNBOOK.md:488` («Soy Gemma») | `costura-del-proveedor`, cuando exista el filtro de salida |
 | `verify_docs` bloqueante | `ci-completo` |
 
+   Esta tabla es la del 2026-09-25. Tras integrar ③ a ⑥ se releyó fila por fila (tarea 1.6): el estado vigente, con las líneas de hoy, está en «Ajuste tras ③-⑥» al final del documento.
+
 6. **Los opcionales van en commits propios**, después de los obligatorios, para que cualquiera se pueda revertir solo. Si la ventana B se acorta, se quedan fuera sin afectar al resto.
 
 ## Risks / Trade-offs
@@ -91,13 +93,24 @@ Cada mutación se aplica, se corre la suite completa (`PYTHONDONTWRITEBYTECODE=1
 |---|---|---|
 | M1 | Volver a declarar `LLM_FLAVOR: str = "generic"` en `Settings` | `test_cada_variable_declarada_se_lee` |
 | M2 | Dejar `LLM_FLAVOR=mabel_gemma4` activa en `.env.example` | `test_la_plantilla_de_entorno_solo_declara_variables_existentes` |
+| M2b | `"extra": "ignore"` en `model_config` (añadida en la implementación: fija la decisión 1) | `test_una_clave_desconocida_en_el_archivo_env_impide_arrancar_nombrandola` |
 | M3 | `ddof=0` en la desviación de `_compute_paired_block` | `test_conjunto_sleep_elige_wilcoxon_y_calcula_d_z` (1,3540 frente a 1,2846) |
 | M4 | Diferencias pre − post | `test_conjunto_sleep_elige_wilcoxon_y_calcula_d_z` (signo) |
 | M5 | Umbral de Shapiro invertido | `test_conjunto_sleep_…` y `test_diferencias_normales_usan_t_pareada` |
 | M6 | `_ci95` con z = 1,96 | `test_el_ic95_usa_t_de_student` |
 | M7 | `_bogota_today` con la fecha UTC | `test_hoy_es_el_dia_de_bogota_a_las_tres_utc` |
+| M7b | `_bogota_today` con `date.today()`, el reloj del servidor (añadida en la implementación: la prueba simula un servidor en UTC, como Railway) | `test_hoy_es_el_dia_de_bogota_a_las_tres_utc` |
 | M8 | Mínimo de pares de 10 a 2 | `test_sin_prueba_con_menos_de_diez_pares_o_sin_varianza` |
+| V-P4-0.5, V-P4-0.1, M5b, M5c | Tras la validación (P4): el umbral de Shapiro en 0,5, en 0,1, con `<=` y en 0,049 | `test_el_umbral_de_shapiro_es_0_05`, en el caso del borde que cruza |
+| M11a, M11b | Vuelve `_paired_stats` / vuelve `_normal_two_tail_p` (la guarda invertida que faltaba, C3 y D3) | `test_no_quedan_estadisticas_muertas` |
 | M9 | Restaurar `SurveyResponseRepository` o un método retirado de `EmpathyRatingRepository` | `test_toda_lectura_analitica_aplica_el_filtro` |
+| M9a-e | Variantes hechas en la implementación, porque la prueba compara consulta a consulta y no solo función a función: restaurar `list_by_filters` (a) o el repositorio entero (b, a mano); quitar `.where(eligible_survey_filter)` de la pestaña Estudio de `export_csv`, que la comprobación por función no vería porque las otras pestañas filtran (c); quitar el filtro de `_attach_chain` en `stats()` (d) y de `_sus_scores` (e) | `test_toda_lectura_analitica_aplica_el_filtro`, nombrando cada consulta |
+| M-B1 a M-B4 | Tras la validación (C1): el filtro solo en el `else` de `if cohort is not None:`, en `_sus_scores` (1), la pestaña Estudio (2), `_attach_chain` (3) y `_wellbeing_pair_data` (4). Con grupo, pasaría el grupo entero | `test_toda_lectura_analitica_aplica_el_filtro` |
+| V-P1-sangria, V-P1-orden | Del validador (P1): el filtro solo en la rama con grupo; la consulta ejecutada antes de filtrarla | la misma |
+| V-P2-variable, -columna, -or, -not, -sin-uniones | Del validador (P2) y vecinas: el filtro de sesiones en vez del de encuestas; `research_user_id_filter(SessionModel.user_id)` en `_sus_scores`; el filtro bajo `\|`; negado con `~`; la empatía sin la cadena de uniones | la misma |
+| DT1 a DT8 | El detector mismo, cada regla invertida: `\|` como conjuntivo, cualquier columna, las ramas transparentes, la reasignación permitida, el uso antes del filtro, la empatía sin uniones, cualquier lista y el ayudante que devuelve otra cosa | `test_el_detector_rechaza_las_formas_que_no_filtran`, en la forma de cada regla |
+| DT9 a DT13, DA1 a DA8 | El resto, para que cada forma sintética caiga con alguna. DT9 a DT13: lo acepta todo, `or_` y `not_` como conjuntivos, `~` transparente, y no ve el SQL en texto, el `get` ni el `join`. DA1 a DA8 lo vuelven demasiado estricto: no abre `and_` ni `&`, corta en una continuación sin filtro, ignora los ayudantes, no quita el `await`, no cuenta `in_`, no mira la propia cadena y no ve las uniones | `test_el_detector_rechaza_…` y `test_el_detector_acepta_las_formas_que_filtran`, cada una en su forma |
+| M10d, M10e | `return role != null`; `includes(role.toLowerCase())` (el caso negativo de `isStaffRole`, que no tenía mutación: C3) | «no toma por personal al estudiante, al sistema ni a lo desconocido» |
 | M10 | `isStaffRole` sin `clinical_reviewer` | el caso de `isStaffRole` en vitest |
 
 Además, antes de cada retirada va la prueba de ausencia de uso, y después, suites completas y build. Los e2e se corren si entra un opcional de interfaz. `python scripts/verify_docs.py` se corre antes y después: el número de avisos no puede subir.
@@ -119,3 +132,59 @@ Además, antes de cada retirada va la prueba de ausencia de uso, y después, sui
 
 - `VITE_APP_VERSION`: **valor real**, el hash corto del commit inyectado en el build, para que el panel diga qué versión está desplegada.
 - La contraseña de `create_db.py` es **solo de la base local**: basta con retirar el guion.
+
+## Ajuste tras ③-⑥ (tarea 1.6, 2026-09-26)
+
+Releído contra `796df15`, la punta de `release/testing` con ③ `capacidad-bajo-carga`, ⑤ `espera-en-frio`, ④ `costura-del-proveedor` y ⑥ `flujo-del-estudiante` integrados.
+
+**Lo que ya corrigieron otros cambios.**
+- ④ marcó `LLM_FLAVOR` como inerte en `CLAUDE.md:134`, `DEPLOY_RUNBOOK.md:133` y `:510` y `BACKEND_SERVICES.md:150`, `:633` y `:722`. También corrigió qué elige el motor, en `CLAUDE.md` y en `BACKEND_SERVICES.md` §4.
+- ② (`privacidad-y-auditoria`) corrigió la fila de Roles: la ficha se audita como `view_student_identity` (SEG-10).
+- `red-de-pruebas-y-ci` corrigió los comandos de ruff de `CLAUDE.md:44-45` y `LOCAL_DEV_SETUP.md:198-199`, el aviso de cabecera de `TESTING_STRATEGY.md` y su §5.
+
+**Lo que queda para este cambio, con las líneas de hoy:**
+
+| Afirmación | Estado hoy | Grupo |
+|---|---|---|
+| `LLM_FLAVOR` como vigente | La citan `LOCAL_DEV_SETUP.md:50` y `:64`, `TECH_STACK.md` §5.3-5.4 (`:177-200`), `:374` y `:445`, `MODEL_TRAINING.md:115` y `DECISIONES.md:195`. `.env.example` la trae activa en `:27-30` y comentada en `:39`, y su «Opción 2» (`:36-43`) enseña a activar Gemini apuntando `LLM_BASE_URL` a su endpoint compatible, lo que no cambia el motor: sigue `mabel_gemma4`, con el prompt del fine-tune. **Nuevo**: `backend/scripts/medir_pool_bajo_carga.py:245` (de ③) la pone en el entorno del backend que lanza | 2 |
+| Las marcas «inerte» de ④ | `CLAUDE.md:134`, `DEPLOY_RUNBOOK.md:133` y `:510` y `BACKEND_SERVICES.md:150`, `:633` y `:722` pasan a decir que se retiró | 2 |
+| `SurveyResponseRepository` y `EmpathyRatingRepository` | `BACKEND_SERVICES.md:422`, `:674` y `:681`; `DB_SCHEMA.md:825` («14 archivos»), `:841` y `:842`, que describe dos métodos que no existen (`list_queue`, `list_rated`) | 3 |
+| `create_db.py` | `FASES_IMPLEMENTACION.md:68` | 4 |
+| `CLAUDE.md:20`, `:75` y `:82` (dominio, `Settings` como ruta, `STAFF_ROLES`) | Sin cambios | 6 |
+| `CLAUDE.md:46` y `LOCAL_DEV_SETUP.md:202` | Queda `npx prettier --check .`, que falla hoy (24 archivos sin formato) y el CI no corre | 6 |
+| `CLAUDE.md:202` y `ADMIN_PANEL.md` §13 (`:5`, `:1222`, `:1246`, `:1261`, `:1272`, `:1295`) | Hoy son **20** estados con axe, no 19: ② añadió «Métricas · Seguridad con un grupo elegido». Son 28 pruebas en `panel-estados.spec.ts`. `--ink-400` da 3,87:1 sobre blanco y 3,66:1 sobre `--ink-50`. Las dos violaciones de CAL2-03 siguen en el código (`Config.tsx:241-246`, `Metrics.tsx:886-887`) | 6 |
+| `BACKEND_SERVICES.md:12`, `:16` y `:18` (capas) | Hoy hay 84 `select(` en `services/` (42 en métricas, 21 en usuarios), 7 en `routers/` y 4 `commit()` en repositorios | 6 |
+| `_hash16` y `AsrService` | `BACKEND_SERVICES.md:459` y `:484`; `:892` (en «Drift / pendientes», mientras `:56` y `:867` ya lo daban por retirado) | 6 |
+| Tablas de `config.py` y fechas de cabecera | `BACKEND_SERVICES.md:711`: 149 líneas hoy; faltan siete variables y tres propiedades. Cabeceras `BACKEND_SERVICES.md:3` y `FRONTEND_COMPONENTS.md:3`. **Añadida**: la tabla gemela de `TECH_STACK.md` §10 (`:366-387`), «al 2026-05-24», sin `EXPORT_PSEUDONYM_KEY`, `CANONICAL_HOST` ni `REDIRECT_HOSTS`, y con `LLM_PROVIDER` como selector | 6 |
+| `FRONTEND_COMPONENTS.md` | `:11`, `:16` y `:1370` (antes `:1289`), sin cambios | 6 |
+| Pruebas y CI | `FASES_IMPLEMENTACION.md:268-270` y `README.md:28`. En la misma tabla de `FASES_IMPLEMENTACION.md` (`:264-265`), `vite.config.ts` por `vite.config.js` | 6 |
+| `TESTING_STRATEGY.md` | `:324-325` (antes `:306-307`) y `:220` (antes `:198`) | 6 |
+| Recuentos | `CLAUDE.md:202` dice 1741 pytest, 487 vitest y 138 e2e, que es lo medido. `TESTING_STRATEGY.md` §4.5 termina en `flujo-del-estudiante` (768 de pytest en su rama, sin el corpus de ④) | 8.2 |
+
+**Otras discrepancias con el diseño.** Ninguna cambia el alcance:
+- **Dos de los métodos muertos sí filtran.** `list_unrated_messages` y `count_unrated_messages` reciben `eligible_user_ids`, que es obligatorio. Las consultas de `:84` y `:126` que cita el contexto son subconsultas correlacionadas dentro de una consulta filtrada. Se retiran igual, porque nadie los llama desde que se retiró la cola de empatía (2026-09-13). La prueba estructural no los señala, así que M9 se hace con `list_by_filters`, que sí consulta sin filtro. `create` es una escritura, no una lectura analítica.
+- **El arranque en frío de `.env.example`.** `.env.example:22-25` lo fecha en «~60-90s», y lo medido son dos o tres minutos (`CLAUDE.md`). Se corrige en el grupo 2, que reescribe ese bloque.
+- **Un import muerto en `prompts.py`.** `prompts.py:1` importa `settings` con `# noqa: F401` porque lo usarían «callers que importan vía este módulo», y nadie lo importa desde ahí. Es el resto de cuando `is_mabel_gemma4()` leía `LLM_FLAVOR` (quedó así en `4180838`), y sale con la función en el grupo 2.
+- **Líneas del contexto que se movieron.**
+  - `is_mabel_gemma4` está en `prompts.py:174`, y su mención en `chat_service.py:298`.
+  - `EmpathyRatingRepository` se usa en `metrics_service.py:1243-1245`.
+  - Las lecturas vivas de `survey_responses` están en `:1304` con `:1459`, `:1625` y `:1650-1659`.
+  - `_ci95` se usa en `:829` y `_compute_paired_block` en `:1254`.
+
+## Correcciones tras la validación (2026-09-26)
+
+La validación confirmó 11 hallazgos y refutó 8. Qué se decidió en cada uno:
+
+- **C1, P1 y P2: la guarda de elegibilidad.** Se aplica la alternativa simple que propuso el validador, y que el código de hoy ya cumple. Cada consulta tiene que llevar el filtro:
+  - **sin condición**: en la sentencia que la crea, o en `x = x.where(<filtro>)` o `x = ayudante(x)` del mismo bloque, fuera de cualquier `if`, `try` o bucle y antes de cualquier otro uso de `x`;
+  - **como término conjuntivo**, nunca bajo `or_`, `|`, `not_` ni `~`;
+  - **sobre la columna de la persona**: `SurveyResponse.user_id`, o `SessionModel.user_id` con la cadena `empathy_ratings → messages → sessions`.
+
+  Un ayudante anidado cuenta solo si filtra sin condición y devuelve la consulta, y una variable del filtro solo si se asigna una vez en el cuerpo. La guarda es más estricta que SQL a propósito: rechaza formas que filtrarían bien, a cambio de no aceptar ninguna que no filtre.
+
+  **Descartada**, por ahora, la prueba semántica que ejecuta las consultas y busca el `IN` en el SQL compilado. Reabre la decisión 2, y encaja en A-2b, que extrae el filtro al repositorio después del estudio.
+
+  Se añaden 21 formas sintéticas que no filtran y 8 que sí. El detector anterior daba por filtradas 17 de las 21 (`detector-viejo-contra-formas.log`).
+- **P4: el umbral de Shapiro-Wilk.** Las dos muestras de la prueba dan p = 0,033 y 0,997, así que cualquier umbral entre esos valores pasaba. Se fija con un Shapiro sustituido que devuelve el borde: p = 0,05 tiene que dar `paired_t`, y p = 0,0499, `wilcoxon`. Descartado buscar datos reales con p justo a cada lado: dependerían de la versión de scipy.
+- **C3, P5 y D3: «cada una se validó por mutación».** Eran falsas tres: el caso negativo de `roles.test.ts`, `test_no_quedan_estadisticas_muertas` y `test_una_variable_retirada_en_el_entorno_no_rompe_el_arranque`. Se añadieron mutaciones a las dos primeras (M10d y M10e; M11a y M11b), y se escribieron también las que faltaban para las formas sintéticas nuevas (DT9 a DT13 y DA1 a DA8). La tercera queda como control sin mutación posible, y así se nombra en `TESTING_STRATEGY.md` §4.5: fija un comportamiento de pydantic-settings, y ningún cambio del código de la aplicación lo rompe.
+- **C4 y D5, D2 y D4.** Documentación: los `commit()` de los repositorios se cuentan igual en `BACKEND_SERVICES.md` §1, §5, §9 y §10; la historia del prompt coincide con git (unificado del 2026-05-25 al 2026-09-19); y `ADMIN_PANEL.md` §7 anota los métodos retirados del repositorio de empatía.

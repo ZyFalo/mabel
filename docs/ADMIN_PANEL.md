@@ -2,7 +2,7 @@
 
 > Documentación operativa y técnica del panel admin. Crece a medida que validamos cada sección contra la base de datos y se documentan decisiones, fixes y reglas de negocio.
 
-**Última actualización:** 2026-09-22 (reforma de interfaz y accesibilidad, §13: WCAG 2.2 AA verificado con axe en 22 pantallas y 21 estados, jerarquía de encabezados, título por pestaña, salto al contenido, fichas laterales como diálogos y las primeras pruebas end-to-end del panel. Antes, el mismo día: seudónimos de exportación con clave propia, `EXPORT_PSEUDONYM_KEY`, y palabras clave de Métricas en claro)
+**Última actualización:** 2026-09-26 (cambio `limpieza-previa`, §13: la red mide 20 estados con axe, no 21; `--ink-400` da 3,87:1; y quedan dos violaciones conocidas en estados que la red no pinta, CAL2-03). Antes, el 2026-09-22 (reforma de interfaz y accesibilidad, §13: WCAG 2.2 AA con axe en 22 pantallas, jerarquía de encabezados, título por pestaña, salto al contenido, fichas laterales como diálogos y las primeras pruebas end-to-end del panel. Antes, el mismo día: seudónimos de exportación con clave propia, `EXPORT_PSEUDONYM_KEY`, y palabras clave de Métricas en claro)
 **Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3), Cargar datos del estudio ✅ (nueva en la fase 5, §8.bis). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13). Reforma de interfaz y accesibilidad ✅ (§13).
 
 ---
@@ -498,7 +498,11 @@ Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
 
 - La tabla `empathy_ratings` y su modelo ORM (`app/models/empathy_rating.py`).
   No se generó migración ni se borró ningún dato.
-- `app/repositories/empathy_rating_repository.py` íntegro.
+- `app/repositories/empathy_rating_repository.py` íntegro, hasta el 2026-09-26. Ese día (cambio
+  `limpieza-previa`) salieron los cinco métodos que solo servían a la cola: `create`,
+  `list_unrated_messages`, `count_unrated_messages`, `list_by_filters` y `get_by_id`. Queda
+  `stats()`. Nadie los llamaba, y dos consultaban sin el filtro de elegibilidad. Se
+  recuperan del historial del repositorio (`796df15`).
 - La pestaña **Estudio** de `/admin/metrics` (§6), que sigue calculando
   `empathy_distribution` y `pct_empathy_4_or_above` según D-06 llamando
   directamente a `EmpathyRatingRepository.stats()` — nunca dependió del
@@ -523,7 +527,11 @@ Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
 **Si hay que reactivarlo**, los tres puntos anteriores son el trabajo previo
 obligatorio: consentimientos con alcance de investigación y cohortes asignadas,
 paginación con cursor que no descarte el borrador del evaluador, y un agregado
-o export que lea `criteria`.
+o export que lea `criteria`. Además, los métodos del repositorio que se
+recuperen tienen que filtrar por elegibilidad como lo hace `stats()`:
+`tests/test_datos_de_investigacion.py` rechaza cualquier lectura de
+`empathy_ratings` sin el filtro sin condición, y `list_by_filters` y `get_by_id`,
+tal como estaban, no pasarían.
 
 **Actualización del 2026-09-14 (fase 5): la tabla dejó de ser inalcanzable.**
 Sigue sin haber **cola de valoración** en el panel —eso no se ha reconstruido y
@@ -1219,7 +1227,18 @@ Seis fases. De la 0 a la 4 cambiaron la interfaz; la 5 la verificó con herramie
 - **Objetivo declarado: WCAG 2.2 nivel AA**, más las buenas prácticas de axe. Hasta esta fase no había nivel objetivo declarado.
 - **Instrumento:** axe-core 4.13 en Chromium real —no en jsdom—, con el cálculo de **contraste encendido**, a 1440 y 768 px.
 - **Alcance en reposo: 22 pantallas.** Las ocho páginas como administrador y la cola de eventos como revisión clínica, a los dos anchos, más las cuatro pestañas de Métricas que no son la inicial.
-- **Alcance en estados: 21**, que es donde más se escondían los fallos: ficha de usuario y sus cinco diálogos, acción masiva, filas desplegadas, grupos y vista de lista de la cola, ficha del estudiante vista por revisión clínica, ayuda abierta con teclado, menú móvil a 390 px, servidor caído, búsqueda sin resultados y la pestaña Estudio **con** resultados.
+- **Alcance en estados: 20 con axe**, que es donde más se escondían los fallos:
+  - la ficha de usuario, abierta y con sus cinco diálogos (seis estados);
+  - la acción masiva, una búsqueda sin resultados y el listado con el servidor caído;
+  - las filas desplegadas de Reportes y de la Bitácora, que la prueba salta si la base local no tiene filas;
+  - la cola por grupos, en lista y con el servidor caído;
+  - la ficha del estudiante vista por revisión clínica;
+  - Métricas → Estudio **con** resultados y Métricas → Seguridad con un grupo elegido (este último, del 2026-09-26, R2-1);
+  - Configuración con el texto completo desplegado;
+  - el Resumen con el servidor caído;
+  - el menú móvil a 390 px.
+
+  La ayuda abierta con teclado se prueba como comportamiento, sin axe. Hasta el 2026-09-26 este apartado decía «21 estados», y la auditoría del 2026-09-24 contó 19 medidos.
 - **Umbral: cero violaciones**, sin excepciones ni reglas desactivadas.
 
 ### 13.3 Resultado
@@ -1243,7 +1262,7 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 |---|---|---|---|
 | 1 | Un reset `button, input, select, textarea { font: inherit; color: inherit }` **sin capa** en `index.css` | Las utilidades de Tailwind v4 viven en `@layer utilities`, y lo que no tiene capa les gana a todas. Ningún `text-*` ni `font-*` de un control hacía nada: los botones primarios salían con texto casi negro sobre rojo (2,4:1) y el «Eliminar» rojo, negro | Retirado: duplicaba el preflight de Tailwind, que sí vive en `@layer base`. Antes de tocarlo se comparó el estilo computado de todos los controles de 27 pantallas: **0 cambios en los 6.528 controles del estudiante y de las páginas públicas**, 81 en el panel, todos hacia su diseño. El análisis del código encontró además 3 controles del estudiante en estados que esas pantallas no pintan —`Segmented` y `NativeSelect` en Ajustes, y la × de los avisos—: ahora pintan las clases que declaran (la ×, medida, pasa de 15 a 16 px) |
 | 2 | Texto secundario con opacidad por debajo del 60 % (`text-text-primary/40…/55`, 70 usos) | 3,5:1 sobre blanco | `text-ink-500`: el token que el sistema de diseño asigna al texto secundario (5,7:1), expuesto como utilidad por un bloque `@theme inline` |
-| 3 | `--ink-400` usado como color de texto | 4,06:1; el sistema de diseño lo reserva a los placeholders | `--ink-500`, o `--ink-300` sobre el fondo oscuro del pie de la barra lateral |
+| 3 | `--ink-400` usado como color de texto | 3,87:1 sobre blanco (3,66:1 sobre el papel `--ink-50`; aquí decía 4,06:1 hasta el 2026-09-26); el sistema de diseño lo reserva a los placeholders | `--ink-500`, o `--ink-300` sobre el fondo oscuro del pie de la barra lateral |
 | 4 | Estados con texto de nivel 600 sobre fondo 50, y el verde y el ámbar del tema (#16a34a, 3,2:1; #f59e0b, 2,2:1) | Píldoras, avisos, tamaños del efecto, valores p | Texto de nivel 700 —la regla de píldoras del propio sistema de diseño— y `--success-700` de fondo cuando el texto es blanco |
 | 5 | Objetivos pequeños | `InfoHint` medía 13×13 y agrandaba su zona con un `::before` que axe no ve; la «×» de las palabras clave, 15×15 | Caja real de 24×24 en los dos, con márgenes negativos para no ocupar más sitio |
 | 6 | `MetricCard` era un `<button>` con la ayuda dentro | Un control dentro de otro: el lector no llega a la ayuda | «Botón estirado»: el botón es el título, y su `::after` cubre la tarjeta |
@@ -1258,7 +1277,10 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 ### 13.5 Lo que queda fuera
 
 - **La adopción de la capa compartida es parcial, a propósito.** El Resumen, Configuración, Métricas, la ficha del estudiante y el cajón de usuario conservan sus copias de `BannerDeError`, del formato de fechas y del rango de fechas. Lo declaran sus propias cabeceras, para que nadie dé la unificación por terminada.
-- **Los placeholders siguen en `--ink-400`** (4,06:1) por decisión del sistema de diseño. axe no mide placeholders.
+- **Los placeholders siguen en `--ink-400`** (3,87:1 sobre blanco) por decisión del sistema de diseño. axe no mide placeholders.
+- **Dos violaciones de WCAG 2.2 AA en estados alcanzables que la red no pinta** (CAL2-03, auditoría del 2026-09-24; siguen en el código el 2026-09-26). Las dos quedan pendientes del cambio `coherencia-del-panel`:
+  - Con un solo día de datos, las fichas P50 y P95 de Métricas → Rendimiento pintan el valor con los colores de gráfica `success` y `warning` (`Metrics.tsx:886-887`): 3,76:1 y 3,18:1 sobre blanco, según axe. Arreglo: `--success-700` y `--warn-700`.
+  - El visor del texto completo del consentimiento en Configuración (`Config.tsx:241-246`) no se puede desplazar con el teclado. Arreglo: `keyboardScrollable` y `ariaLabel` en su `Scrollable`.
 - **La parte del estudiante no se auditó en navegador en esta fase.** Tiene axe en jsdom, sin contraste (`vistas-de-sesion.test.tsx`), y su pestaña sigue diciendo «Mabel».
 - **Nada de esto es una prueba con usuarios.** axe verifica los criterios que se pueden automatizar; los que dependen del juicio —orden lógico de lectura, textos que se entienden, que la ayuda ayude— no los verifica ninguna herramienta. Tampoco se ha pasado un lector de pantalla real (NVDA, VoiceOver).
 - **Dos huecos de foco que quedan abiertos.** Cuando una acción masiva termina bien, la selección se vacía, la barra entera desaparece y el foco cae al documento: decidir adónde debe ir exige diseño, no un parche. Y Ajustes, en la parte del estudiante, hospeda sus sub-diálogos con la forma antigua del hook (`abierto && !haySubModal`), así que al cerrar uno el foco vuelve al panel y no al botón que lo abrió.
@@ -1269,7 +1291,7 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 | Suite | Qué fija |
 |---|---|
 | `frontend/e2e/panel-accesibilidad.spec.ts` (24) | Las 9 pantallas a 1440 y 768 px: cero violaciones de axe, un solo `h1`, ningún salto de nivel y el título de la pestaña; las cuatro pestañas de Métricas; el salto al contenido; que las utilidades de Tailwind lleguen a los controles |
-| `frontend/e2e/panel-estados.spec.ts` (27) | 19 estados con axe, más ocho comportamientos de teclado: la ficha se abre sin ratón, retiene el foco y lo devuelve; al cerrar un diálogo abierto desde la ficha, el foco vuelve a su botón; las dos fichas se anuncian con un nombre que no cambia mientras cargan; «Acciones» se recorre con Tab y se cierra con Escape; al cerrar la acción masiva, el foco vuelve a «Acciones»; la ayuda responde al foco; una tarjeta del Resumen navega con Enter; el revisor clínico acaba en `/403` fuera de su página |
+| `frontend/e2e/panel-estados.spec.ts` (28) | 20 estados con axe (el vigésimo, Métricas → Seguridad con un grupo elegido, del 2026-09-26), más ocho comportamientos de teclado: la ficha se abre sin ratón, retiene el foco y lo devuelve; al cerrar un diálogo abierto desde la ficha, el foco vuelve a su botón; las dos fichas se anuncian con un nombre que no cambia mientras cargan; «Acciones» se recorre con Tab y se cierra con Escape; al cerrar la acción masiva, el foco vuelve a «Acciones»; la ayuda responde al foco; una tarjeta del Resumen navega con Enter; el revisor clínico acaba en `/403` fuera de su página |
 | `frontend/src/components/__pruebas__/modales-son-dialogos.test.tsx` (+10) | Las dos fichas laterales cumplen el contrato de diálogo |
 | `backend/tests/test_token_de_prueba.py` (11) | El script que firma los tokens de las pruebas del personal se niega a trabajar contra una base que no sea local o en un entorno que sirve un dominio público |
 
@@ -1292,7 +1314,7 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 
 ### 13.8 Conclusión operativa (para el Manual técnico)
 
-El panel de administración de Mabel IA se verificó el 2026-09-22 contra WCAG 2.2 nivel AA con axe-core en un navegador real, con el contraste incluido, en 22 pantallas y 21 estados de interacción, y quedó sin ninguna violación, desde 271 nodos con fallo. La verificación automática se completó con pruebas del comportamiento de teclado que ninguna herramienta de auditoría mide: que cada acción se alcance sin ratón, que los diálogos retengan y devuelvan el foco, y que los desplegables se cierren con Escape. 51 pruebas de extremo a extremo fijan ese estado, y cada una se comprobó haciéndola fallar. Lo que esta verificación no cubre se declara en §13.5: los criterios que dependen del juicio humano, el uso con un lector de pantalla real y la validación con el personal de Bienestar, que es a quien está dirigido el panel.
+El panel de administración de Mabel IA se verificó el 2026-09-22 contra WCAG 2.2 nivel AA con axe-core en un navegador real, con el contraste incluido, en 22 pantallas y en los estados de interacción de §13.2 (hoy 20). En lo medido quedó sin ninguna violación, desde 271 nodos con fallo. No es un panel sin violaciones: la auditoría del 2026-09-24 encontró dos en estados que la red no pinta (CAL2-03, §13.5), pendientes de corregir. La verificación automática se completó con pruebas del comportamiento de teclado que ninguna herramienta de auditoría mide: que cada acción se alcance sin ratón, que los diálogos retengan y devuelvan el foco, y que los desplegables se cierren con Escape. 52 pruebas de extremo a extremo fijan ese estado (51 hasta el 2026-09-26), y cada una se comprobó haciéndola fallar. Lo que esta verificación no cubre se declara en §13.5: los criterios que dependen del juicio humano, el uso con un lector de pantalla real y la validación con el personal de Bienestar, que es a quien está dirigido el panel.
 
 ---
 
