@@ -252,3 +252,10 @@ La validación del 2026-09-26 confirmó 11 hallazgos y refutó 8 (`.../equipo/li
 - [x] 9.6 **C3, P5 y D3, la parte de vitest** (grupo 6): el caso «no toma por personal al estudiante, al sistema ni a lo desconocido» de `roles.test.ts` no caía con ninguna mutación. Ahora caen dos (`casos-correcciones-6.json`), las dos restauradas idénticas:
   - M10d (`return role != null`), con «student: expected true to be false»;
   - M10e (`includes(role.toLowerCase())`), con «ADMIN: expected true to be false».
+- [x] 9.7 **C3, P5 y D3, el recuento** (cierre): `TESTING_STRATEGY.md` §4.5 decía «cada una se validó por mutación» de las pruebas nuevas, y no lo cumplían tres. Ahora dice cuáles caen y con qué, y nombra el control que no tiene mutación.
+  - Con 9.4 y 9.6 caen dos de las tres. La tercera, `test_una_variable_retirada_en_el_entorno_no_rompe_el_arranque`, queda como control sin mutación posible: fija que pydantic-settings ignora en el entorno una variable que `Settings` no declara, y ningún cambio del código de la aplicación lo rompe.
+  - Lo mismo se hizo con las 29 formas sintéticas de 9.2: DT1 a DT8 tumbaban 14 de las 21 que no filtran, y ninguna de las 8 que sí.
+  - Se añadieron DT9 a DT13, para las 7 restantes, y DA1 a DA8, una por forma que filtra (`casos-detector-completo.json`, `salida-detector-completo.log`). Las 15 caen y quedan restauradas idénticas.
+  - Resultado: de las 46 pruebas nuevas del cambio (42 de backend, contando cada forma, y 4 de vitest), 45 caen con alguna mutación.
+  - Recuentos: pytest 1783 (1780 pasan y 3 se saltan) en Python 3.11 y en 3.14, y vitest 491, en `CLAUDE.md` y en `TESTING_STRATEGY.md`. ruff limpio. El frontend no cambió en esta ronda (tsc, ESLint y build, como en 8.1).
+  - `verify_docs.py`: 48, las mismas.
