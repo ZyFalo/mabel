@@ -27,11 +27,14 @@
  * tocar. La 155 entró el 2026-09-26 por eso: con la configuración vacía,
  * Mabel podía derivar a la 155 y el estudiante no la encontraba aquí.
  *
- * Fuentes: Minsalud (106) y portal de Bogotá (123). La 155: nombre y fuente
- * oficial pendientes de Bienestar; hasta entonces va sin rótulo.
+ * Fuentes: Minsalud (106) y portal de Bogotá (123). La 155 es la línea
+ * nacional de orientación a mujeres víctimas de violencia de la Policía
+ * Nacional (policia.gov.co), no una línea de crisis de salud mental: el PO
+ * decidió el 2026-09-26 rotularla con su nombre en vez de quitarla, y
+ * Bienestar lo confirma después.
  */
 export const FALLBACK_NUMBERS: { name: string; number: string }[] = [
   { name: 'Línea 106 — Apoyo psicológico', number: '106' },
   { name: 'Línea 123 — Emergencias', number: '123' },
-  { name: 'Línea 155', number: '155' },
+  { name: 'Línea 155 — Mujeres víctimas de violencia', number: '155' },
 ]

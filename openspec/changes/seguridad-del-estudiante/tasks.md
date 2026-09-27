@@ -57,8 +57,15 @@
 ## 3. Respaldos coherentes con lo que nombra Mabel
 
 - [ ] 3.1 **(PO)** Confirmar con Bienestar el nombre y la fuente oficial de la Línea 155, y los rótulos de la 106 y la 123. Al 2026-09-26 la fuente aún no está: el código se prepara con 123, 106 y 155 y solo la escritura final espera
+  - **2026-09-26, noche.** La fuente oficial ya está: la Policía Nacional (policia.gov.co). La 155 es la línea nacional de orientación a mujeres víctimas de violencia de género, no una línea de crisis de salud mental. Los casos urgentes los pasa a la 123.
+  - El PO decidió **rotularla con su nombre** en vez de quitarla: «Línea 155 — Mujeres víctimas de violencia».
+  - Va así en los dos respaldos (`chat_service.py` y `lineasDeRespaldo.ts`) y en el bloque SQL de la 4.2.
+  - Pruebas nuevas, que caían antes del cambio:
+    - `respaldo-de-crisis.test.ts`: cada línea del respaldo dice a qué servicio llama, y la 155 lleva ese rótulo;
+    - `TestCoherenciaConElPanel::test_el_bloque_de_produccion_escribe_las_lineas_del_respaldo_con_su_nombre`: el bloque SQL escribe las mismas líneas que el respaldo, con su nombre.
+  - Falta que Bienestar confirme los tres rótulos, y su número (4.1).
 - [x] 3.2 Añadir la 155 a `_LINEAS_DE_CRISIS_POR_DEFECTO` y a `FALLBACK_NUMBERS`, con su fuente en el comentario; escribir `TestCoherenciaConElPanel` (el respaldo contiene lo que nombra el prompt fijo, y el del chat y el del panel son la misma lista, leyendo `lineasDeRespaldo.ts`); actualizar `respaldo-de-crisis.test.ts`
-  - Respaldo: 106, 123 y 155, en ese orden. La 155 va como «Línea 155», y el comentario dice «nombre y fuente oficial pendientes de Bienestar» (3.1); no se inventó ninguna.
+  - Respaldo: 106, 123 y 155, en ese orden. La 155 iba como «Línea 155», y el comentario decía «nombre y fuente oficial pendientes de Bienestar» (3.1); no se inventó ninguna. Rotulada la noche del 2026-09-26: ver la 3.1.
   - `TestCoherenciaConElPanel`: saca las líneas del prompt fijo con `Línea (\d{3})` y lee `FALLBACK_NUMBERS` del archivo del frontend. Compara números en orden, y también los nombres.
   - Antes del arreglo cae `test_el_respaldo_contiene_las_lineas_que_nombra_el_fine_tune` (falta la 155), y la de vitest espera `['106', '123', '155']`.
 - [x] 3.3 Suites completas; mutación M3; restaurar y `cmp`

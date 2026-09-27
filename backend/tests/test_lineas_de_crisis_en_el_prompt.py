@@ -752,3 +752,23 @@ class TestCoherenciaConElPanel:
         assert [linea["name"] for linea in _LINEAS_DE_CRISIS_POR_DEFECTO] == [
             linea["name"] for linea in _respaldo_del_panel()
         ]
+
+    def test_el_bloque_de_produccion_escribe_las_lineas_del_respaldo_con_su_nombre(self):
+        """El bloque SQL de la tarea 4.2 escribe las mismas líneas, con el mismo rótulo.
+
+        Es la otra vía para guardar las líneas en producción. Si su lista se
+        separa de los respaldos, lo que se escribe en la configuración deja de
+        coincidir con lo que Mabel nombra cuando la configuración falla. Pasó con
+        la 155: los respaldos la rotularon el 2026-09-26 y el bloque seguía
+        escribiendo «Línea 155» a secas. Bienestar va aparte, porque su número es
+        un marcador que rellena el PO.
+        """
+        bloque = (_RAIZ_DEL_REPO / "backend" / "scripts" / "lineas_de_crisis_de_produccion.sql").read_text(
+            encoding="utf-8"
+        )
+        escritas = re.findall(r"jsonb_build_object\('name', '([^']*)', 'number', '(\d+)'\)", bloque)
+        assert escritas, "No pude leer las líneas del bloque SQL: ¿cambió la forma en que se escriben?"
+        assert [{"name": nombre, "number": numero} for nombre, numero in escritas] == _LINEAS_DE_CRISIS_POR_DEFECTO, (
+            f"El bloque SQL escribe {escritas} y el respaldo es {_LINEAS_DE_CRISIS_POR_DEFECTO}: las líneas "
+            "que se guardan en producción no dirían lo mismo que Mabel cuando la configuración falla."
+        )

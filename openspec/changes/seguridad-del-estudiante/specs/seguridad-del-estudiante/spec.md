@@ -50,6 +50,17 @@ El respaldo del chat (`_LINEAS_DE_CRISIS_POR_DEFECTO`) y el del panel SOS (`FALL
 - **THEN** falla al menos una de las dos pruebas anteriores
 - **Verificado por**: mutación M3 del diseño
 
+#### Scenario: Cada línea dice a qué servicio llama
+- **WHEN** se lee el respaldo del panel SOS
+- **THEN** cada nombre tiene la forma «Línea NNN — servicio»
+- **AND** la 155 se llama «Línea 155 — Mujeres víctimas de violencia»: es la línea nacional de orientación a mujeres víctimas de violencia de la Policía Nacional, no una de crisis de salud mental (decisión del PO del 2026-09-26)
+- **Verificado por**: `frontend/src/components/__pruebas__/respaldo-de-crisis.test.ts` («… dice a qué servicio llama» y «la 155 se rotula como lo que es: la línea de mujeres víctimas de violencia»), que caían con la 155 sin rótulo
+
+#### Scenario: El bloque SQL de producción escribe lo mismo que el respaldo
+- **WHEN** se leen las líneas que escribe `backend/scripts/lineas_de_crisis_de_produccion.sql`
+- **THEN** son las del respaldo del chat, en el mismo orden y con el mismo nombre, más la de Bienestar UMB
+- **Verificado por**: `backend/tests/test_lineas_de_crisis_en_el_prompt.py::TestCoherenciaConElPanel::test_el_bloque_de_produccion_escribe_las_lineas_del_respaldo_con_su_nombre`, que caía mientras el bloque escribía «Línea 155» a secas
+
 ### Requirement: La configuración de producción lleva las líneas decididas
 `system_config.sos_hotline_numbers` en producción SHALL contener 123, 106, 155 y la línea de Bienestar UMB, todas marcables por la regla común. El cambio SHALL quedar en la bitácora como una fila `change_config`, igual que si se hubiera hecho desde el panel. La escritura SHALL negarse a correr si el número de Bienestar UMB sigue siendo un marcador o no cumple la regla.
 

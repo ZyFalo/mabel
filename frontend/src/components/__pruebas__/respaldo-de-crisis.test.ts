@@ -41,4 +41,20 @@ describe('Respaldo de líneas de crisis', () => {
     // línea que el panel no tenía.
     expect(FALLBACK_NUMBERS.map((l) => l.number)).toEqual(['106', '123', '155'])
   })
+
+  it.each(FALLBACK_NUMBERS)('«$name» dice a qué servicio llama', ({ name }) => {
+    // Quien está en crisis elige a quién llamar por el rótulo. Un número sin
+    // él obliga a adivinar, y la 155 lo tuvo hasta el 2026-09-26.
+    expect(name, `«${name}» no dice a qué servicio llama`).toMatch(/^Línea \d{3} — \S/)
+  })
+
+  it('la 155 se rotula como lo que es: la línea de mujeres víctimas de violencia', () => {
+    // Es la línea nacional de orientación a mujeres víctimas de violencia de
+    // la Policía Nacional, no una línea de crisis de salud mental. Está en el
+    // respaldo porque la nombra el prompt fijo del fine-tune. El PO decidió
+    // el 2026-09-26 mostrarla con su nombre en vez de quitarla, y Bienestar lo
+    // confirma después (tarea 3.1 de `seguridad-del-estudiante`).
+    const linea = FALLBACK_NUMBERS.find((l) => l.number === '155')
+    expect(linea?.name).toBe('Línea 155 — Mujeres víctimas de violencia')
+  })
 })

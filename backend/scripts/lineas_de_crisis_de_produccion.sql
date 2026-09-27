@@ -37,10 +37,12 @@
 --   - Después, comprobarlo con el usuario de solo lectura (tarea 4.4), sin abrir
 --     el panel SOS en producción: cada apertura deja un `redirect_shown`.
 --
--- La 155: su nombre y su fuente oficial están pendientes de Bienestar (tarea
--- 3.1). Si llegan antes de ejecutar esto, cambiar el nombre aquí y en los dos
--- respaldos del código (`chat_service.py` y `lineasDeRespaldo.ts`), que se
--- comparan en `TestCoherenciaConElPanel`.
+-- La 155 es la línea nacional de orientación a mujeres víctimas de violencia
+-- de la Policía Nacional, no una de crisis de salud mental. El PO decidió el
+-- 2026-09-26 rotularla con su nombre, y Bienestar lo confirma después (tarea
+-- 3.1). Si cambia un rótulo, cambiarlo aquí y en los dos respaldos del código
+-- (`chat_service.py` y `lineasDeRespaldo.ts`): `TestCoherenciaConElPanel`
+-- compara los tres.
 --
 -- Como el script de la bitácora, no usa el operador de interrogación de JSONB ni
 -- las clases de caracteres entre dos puntos, que DBeaver puede tomar por
@@ -67,7 +69,7 @@ BEGIN
   nuevas := jsonb_build_array(
     jsonb_build_object('name', 'Línea 106 — Apoyo psicológico', 'number', '106'),
     jsonb_build_object('name', 'Línea 123 — Emergencias', 'number', '123'),
-    jsonb_build_object('name', 'Línea 155', 'number', '155'),
+    jsonb_build_object('name', 'Línea 155 — Mujeres víctimas de violencia', 'number', '155'),
     jsonb_build_object('name', 'Bienestar UMB', 'number', numero_bienestar)
   );
 

@@ -165,6 +165,8 @@ Marcha atrás:
 - La lista de 18 frases de la ronda 4 no existe: **se reconstruye** desde las rondas de QA y la memoria, y se muestra al PO antes de usarla.
 - **Se fija la versión de la imagen de llama.cpp** en Modal antes del estudio.
 - Las mediciones contra Modal **las corre la sesión de desarrollo con el `.env` local**, tras comprobar sin mostrar valores que apunta a Modal; ninguna salida con texto de conversaciones sale del equipo.
+- **La Línea 155 se rotula con su nombre** (la noche del 2026-09-26). Es la línea nacional de orientación a mujeres víctimas de violencia de la Policía Nacional, no una de crisis de salud mental. Se queda en los respaldos porque la nombra el prompt fijo, pero como «Línea 155 — Mujeres víctimas de violencia», en el chat, en el panel y en el bloque SQL. Bienestar lo confirma después (3.1).
+- **Las respuestas con cada palabra entre asteriscos se quedan así** (la noche del 2026-09-26). En la aceptación final fueron 3 de 77. No son bucles ni un riesgo de seguridad medido, y el PO prefirió no tocar ni la temperatura ni el formato antes del estudio.
 
 ## Comportamiento del modelo antes del estudio (grupo 9, decisiones del PO del 2026-09-26)
 

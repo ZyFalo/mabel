@@ -101,13 +101,15 @@ def _voice_mode_system_suffix() -> str:
 # desde el 2026-09-18—, Mabel podía derivar a la 155 y el estudiante no la
 # encontraba al abrir el panel SOS.
 #
-# Fuentes: Minsalud (106) y portal de Bogotá (123). La 155: nombre y fuente
-# oficial pendientes de Bienestar (tarea 3.1 del cambio
-# `seguridad-del-estudiante`); hasta entonces va sin rótulo.
+# Fuentes: Minsalud (106) y portal de Bogotá (123). La 155 es la línea
+# nacional de orientación a mujeres víctimas de violencia de la Policía
+# Nacional (policia.gov.co), no una línea de crisis de salud mental: el PO
+# decidió el 2026-09-26 rotularla con su nombre en vez de quitarla, y
+# Bienestar lo confirma después (tarea 3.1 de `seguridad-del-estudiante`).
 _LINEAS_DE_CRISIS_POR_DEFECTO: list[dict] = [
     {"name": "Línea 106 — Apoyo psicológico", "number": "106"},
     {"name": "Línea 123 — Emergencias", "number": "123"},
-    {"name": "Línea 155", "number": "155"},
+    {"name": "Línea 155 — Mujeres víctimas de violencia", "number": "155"},
 ]
 
 # Mismo criterio que `_PHONE_RE` en `app/services/admin/config_service.py`:

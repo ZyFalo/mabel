@@ -219,6 +219,8 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 - [x] 8.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos. **Hecho el 2026-09-26** por un equipo aparte (workflow `validar-cambio`, run `wf_bb8a8725-b0f`: corrección y alcance, pruebas y mutaciones, convenciones y OpenSpec, con un verificador escéptico por dimensión): 11 hallazgos confirmados, resueltos en `f5d07c5`-`da6c2d4` (la guarda de elegibilidad exige ahora el filtro sin condición y como término conjuntivo; el umbral de Shapiro, fijado; la documentación, corregida); 8 refutados
 - [x] 8.4 Un commit por grupo en `release/testing`, para que cada uno se pueda revertir solo, y push. **Hecho el 2026-09-26**: los 13 commits de la rama (uno por grupo y uno por corrección de grupo) entran con un merge sin aplanar, así que cada uno se puede revertir por separado
 - [ ] 8.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que Métricas → Bienestar se pinta igual
+  - El merge lo pidió el PO la noche del 2026-09-26: `c25ce57`, activo en Railway. La aplicación arrancó sin errores, sin ninguna queja de `llm_flavor`. `/api/v1/health` responde 200 y `www` sigue redirigiendo.
+  - Falta que el PO mire Métricas → Bienestar con su cuenta de administrador.
 
 ## 9. Correcciones de la validación (hallazgos de 8.3)
 
