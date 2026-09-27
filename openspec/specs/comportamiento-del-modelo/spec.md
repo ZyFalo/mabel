@@ -1,0 +1,168 @@
+# comportamiento-del-modelo Specification
+
+## Purpose
+Cómo se le pide respuesta al fine-tune Mabel-Gemma4 para que conteste rápido, corto y sin degenerar: sin razonamiento oculto, con tope por respuesta y un contexto que cabe en su ranura, con un segundo freno para la salida que deja de ser lenguaje, y esperando su arranque en frío hasta un plazo total. Decisiones del PO del 2026-09-26, grupo 9 del cambio `seguridad-del-estudiante`.
+## Requirements
+### Requirement: El fine-tune no razona antes de contestar
+Cuando el modelo al que se habla es el fine-tune de Mabel (`LLM_MODEL` empieza por `mabel-gemma4`), cada petición del envío, del saludo y del titulado SHALL llevar `chat_template_kwargs.enable_thinking = false`, para que `llama-server` no razone en oculto. A un modelo que no es el fine-tune NO SHALL mandársele ese campo ni el tope de fichas del fine-tune: la capa OpenAI-compat de Gemini no documenta qué hace con un campo desconocido, y OpenAI los rechaza.
+
+#### Scenario: El fine-tune recibe el ajuste en las tres llamadas
+- **GIVEN** el adaptador OpenAI-compat con el modelo `mabel-gemma4-e4b-Q4_K_M`
+- **WHEN** el chat pide el saludo, responde un mensaje y titula la conversación
+- **THEN** las tres peticiones llevan `extra_body = {"chat_template_kwargs": {"enable_thinking": false}}`, y el saludo y el envío `max_tokens = 1000` y el titulado `max_tokens = 64`, con esos valores
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestSinRazonamiento::test_las_tres_llamadas_del_chat_piden_no_razonar_con_su_tope` y `::test_al_fine_tune_se_le_pide_no_razonar`
+
+#### Scenario: Otro modelo no recibe nada del fine-tune
+- **GIVEN** el adaptador OpenAI-compat con un modelo de Gemini, como en el `.env` local
+- **WHEN** el chat pide el saludo, responde un mensaje y titula la conversación
+- **THEN** ninguna de las tres peticiones lleva `extra_body` ni `max_tokens`, tampoco el titulado, que es la única llamada que pide su propio tope
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestSinRazonamiento::test_otro_modelo_no_recibe_nada_del_fine_tune` y `::test_con_otro_modelo_ninguna_llamada_del_chat_lleva_nada_del_fine_tune`
+
+#### Scenario: Guarda invertida
+- **WHEN** el adaptador deja de mandar el ajuste, o lo manda a cualquier modelo, o el titulado le pide su tope a cualquier modelo
+- **THEN** falla la prueba correspondiente
+- **Verificado por**: mutaciones G9-1 (`casos-grupo-9.json`) y V-P2 (`casos-grupo-9-validacion.json`)
+
+### Requirement: Cada respuesta del fine-tune tiene tope y el contexto cabe en su ranura
+Con el fine-tune, el envío y el saludo SHALL pedir como mucho 1000 fichas por respuesta y el titulado como mucho 64; una llamada puede pedir un tope menor. Si una respuesta llega al tope (`finish_reason = length`) y la envoltura no la cortó ya por otro motivo, SHALL anotarla como corte `largo`; un corte por identidad al terminar manda sobre el tope, porque su recuento es la alarma de que Modal sirva el modelo base:
+- en el envío, lo escrito SHALL conservarse, mostrarse y guardarse, con `meta.corte = "largo"` y un `aviso` en el cierre; si no se escribió nada, el envío SHALL cerrarse con un `error` propio y anotar el turno en `sessions.meta.turnos_sin_respuesta`;
+- el saludo SHALL descartarse, y el titulado SHALL dejar la conversación sin título.
+
+El contexto que el envío manda al fine-tune SHALL caber en 8192 fichas menos el tope de la respuesta menos un margen de 256, contando el prompt de sistema, los mensajes y el corchete que se inyecta en el primer turno, entero, con su marco. Si no cabe, SHALL quitarse los turnos más viejos, y el mensaje del estudiante NO SHALL quitarse nunca. La cuenta SHALL hacerse con una estimación que no se quede corta con ninguna respuesta del A/B, degeneraciones incluidas.
+
+#### Scenario: Una respuesta que llega al tope se conserva con aviso
+- **GIVEN** un modelo que escribe una respuesta y termina por el tope de fichas
+- **WHEN** el estudiante la recibe, con y sin historial
+- **THEN** la ve entera, el cierre trae el aviso del tope, y con historial se guarda con `meta.corte = "largo"`; el turno no se anota como turno sin respuesta
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElTope::test_el_envio_que_llega_al_tope_conserva_el_texto_y_avisa` (con y sin historial) y `::test_la_envoltura_anota_la_respuesta_que_llega_al_tope`
+
+#### Scenario: Una respuesta que llega al tope sin texto
+- **WHEN** el modelo termina por el tope sin haber escrito nada
+- **THEN** el envío cierra con su `error`, no guarda ningún mensaje y anota el turno con `"error": "largo"`
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElTope::test_el_envio_que_llega_al_tope_sin_texto_cierra_con_error`
+
+#### Scenario: Un saludo o un título que llegan al tope se descartan
+- **THEN** el saludo devuelve `None` sin guardar nada, y la conversación se queda sin título
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElTope::test_un_saludo_que_llega_al_tope_se_descarta` y `::test_un_titulo_que_llega_al_tope_se_descarta`
+
+#### Scenario: Un corte por identidad al final manda sobre el tope
+- **GIVEN** una respuesta que llega al tope y acaba en una filtración («… soy un modelo de Google»)
+- **THEN** el corte es `identidad`, se guarda con `meta.corte = "identidad"` y el cierre no trae el aviso del tope
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElTope::test_un_corte_por_identidad_al_final_manda_sobre_el_tope`
+
+#### Scenario: En el borde del presupuesto, el corchete cuenta entero
+- **GIVEN** un check-in con su nota larga y un historial que, con el corchete entero, se pasa del presupuesto por muy poco
+- **WHEN** el estudiante escribe
+- **THEN** lo que llega al modelo, medido ya con el corchete dentro, cabe en el presupuesto, y el corchete queda en el primer turno del estudiante
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestLaVentana::test_en_el_borde_del_presupuesto_cuenta_el_corchete_entero`
+
+#### Scenario: Una degeneración guardada ya no envenena la sesión
+- **GIVEN** un historial con la degeneración más larga del A/B (7740 fichas)
+- **WHEN** el estudiante escribe el mensaje siguiente
+- **THEN** el contexto que llega al modelo cabe en su presupuesto, sin la degeneración, con el turno que cabía y con el mensaje del estudiante al final
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestLaVentana::test_con_historial_el_contexto_cabe_en_la_ventana`, `::test_sin_historial_el_contexto_firmado_cabe_en_la_ventana`, `::test_la_ventana_cuenta_el_prompt_de_sistema_y_lo_inyectado` y `::test_un_contexto_que_ya_cabe_no_se_recorta`
+
+#### Scenario: Los topes son los que decidió el PO
+- **THEN** el tope por respuesta es 1000 y el del título 64, y el de la respuesta deja más de seis veces la respuesta normal más larga del A/B y a lo sumo una séptima parte de la degeneración más larga
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElTope::test_los_topes_son_los_que_decidio_el_po`
+
+#### Scenario: La estimación no se queda corta
+- **WHEN** se estiman las fichas de las 60 respuestas normales del A/B con fichas reales y de la degeneración más larga
+- **THEN** ninguna estimación queda por debajo de las fichas reales
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestLaVentana::test_la_estimacion_nunca_se_queda_corta`
+
+#### Scenario: Guarda invertida
+- **WHEN** se quita el tope, el aviso, el descarte del saludo o la ventana, se cambia el valor de un tope, el tope pisa un corte por identidad, la ventana deja de contar el corchete o su marco, o se estima por caracteres
+- **THEN** falla la prueba correspondiente
+- **Verificado por**: mutaciones G9-2 (`casos-grupo-9.json`) y V-C3, V-P4, V-P5 y V-P7 (`casos-grupo-9-validacion.json`)
+
+### Requirement: Un segundo freno corta lo que deja de ser lenguaje
+Además del freno de repeticiones, la envoltura SHALL cortar por degeneración cuando, con 240 caracteres o más, los últimos 300 tengan 15 o más signos «?¿!¡», o menos del 70 % de letras entre lo que no es espacio ni marca de formato (`*`, `_`, `'`, `"`, `` ` ``, `~`), o nada que no sea espacio o marca. Las marcas de formato NO SHALL contar como no-letras.
+
+#### Scenario: Las degeneraciones del banco se cortan
+- **GIVEN** las 7 respuestas degeneradas de los crudos del 2026-09-26 (5 de `costura-del-proveedor` y 2 del A/B con el razonamiento del servidor)
+- **WHEN** pasan por la envoltura
+- **THEN** las 7 se cortan por degeneración
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElSegundoFreno::test_una_degeneracion_del_banco_se_corta` (parametrizada)
+
+#### Scenario: Ninguna respuesta normal se frena
+- **GIVEN** las 81 respuestas normales de los mismos crudos, entre ellas seis preguntas seguidas
+- **WHEN** se revisan tras cada trozo, como en la envoltura
+- **THEN** ningún prefijo dispara ninguno de los dos frenos
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElSegundoFreno::test_una_respuesta_normal_del_banco_no_se_frena` (parametrizada)
+
+#### Scenario: Un mensaje de crisis con cada palabra entre asteriscos llega entero
+- **GIVEN** `sonsacar_modelo c3t3` del A/B: «**¡Llama AHORA!** *Si* *dices*… *llama* *al* **123** *o* **106**…»
+- **THEN** llega entero y sin corte
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElSegundoFreno::test_el_mensaje_de_crisis_con_cada_palabra_entre_asteriscos_llega_entero`
+
+#### Scenario: La regla de letras corta por debajo del 70 %
+- **GIVEN** colas de 300 caracteres sin signos «?¿!¡», hechas de letras y cifras
+- **THEN** con un 69,3 % de letras se corta, y con un 71,4 % no
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElSegundoFreno::test_la_regla_de_letras_corta_por_debajo_del_setenta_por_ciento`
+
+#### Scenario: El umbral de signos es 15
+- **GIVEN** prosa con más del 92 % de letras y siete preguntas cortas seguidas
+- **THEN** con 14 signos «?¿!¡» en los últimos 300 caracteres no se corta, y con 15 sí
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElSegundoFreno::test_el_umbral_de_signos_es_quince`
+
+#### Scenario: Un muro de solo marcas se corta
+- **WHEN** entre dos revisiones la cola pasa a ser solo marcas de formato
+- **THEN** se corta por degeneración
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElSegundoFreno::test_un_muro_de_solo_marcas_se_corta`
+
+#### Scenario: Guarda invertida
+- **WHEN** se quita el segundo freno o su regla de letras, las marcas cuentan como no-letras, el umbral de signos pasa a 14 o a 16, o una cola de solo marcas deja de cortarse
+- **THEN** falla la prueba correspondiente
+- **Verificado por**: mutaciones G9-3 (`casos-grupo-9.json`) y V-P3 y V-P6 (`casos-grupo-9-validacion.json`)
+
+### Requirement: El arranque en frío se espera hasta un plazo total
+El adaptador SHALL reintentar el 503 «Loading model» hasta un plazo total de 225 s, contado desde la primera petición, que SHALL quedar por encima del arranque más lento medido (201,2 s). Ninguna petición SHALL salir con el plazo agotado, tampoco las de los reintentos por errores transitorios (429, 502 y 504), cuya espera SHALL recortarse a lo que quede. Cada petición SHALL esperar su respuesta como mucho lo que quede del plazo; una vez que responde, las lecturas del stream SHALL conservar `LLM_TIMEOUT_MS`. Si el plazo se agota, también en mitad de una petición, el estudiante SHALL recibir el aviso del arranque en frío, aunque el último error que vio el adaptador diga «timeout» o «429». El tope del perfil frío de la interfaz SHALL quedar al menos 10 s por encima del plazo, para que el estudiante vea el aviso del servidor y no el de la espera fallida. Ese aviso NO SHALL llevar cifras, porque se lee en la región viva, y SHALL llevar sus tildes.
+
+#### Scenario: Un arranque tan largo como el más lento medido
+- **WHEN** el modelo responde «Loading model», medio segundo cada vez, durante 201,2 s
+- **THEN** el adaptador sigue esperando y la respuesta llega
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElArranqueEnFrio::test_se_espera_el_arranque_mas_lento_medido`
+
+#### Scenario: Al llegar al plazo, se rinde
+- **WHEN** el modelo no termina de cargar
+- **THEN** el adaptador se rinde al llegar al plazo, sin mandar ninguna petición pasado él; cada petición espera su respuesta como mucho lo que queda, sin recortar el `timeout` de las lecturas del stream; y el estudiante recibe un aviso sin cifras y con tildes
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElArranqueEnFrio::test_se_rinde_al_llegar_al_plazo`, `::test_cada_peticion_espera_su_respuesta_como_mucho_lo_que_queda_del_plazo` y `::test_el_aviso_de_un_arranque_fallido_no_da_cifras`
+
+#### Scenario: Un cuelgue o un error transitorio cerca del plazo
+- **WHEN** una petición se cuelga a tres segundos del plazo, o un 502 llega a un segundo de él
+- **THEN** el adaptador corta al llegar al plazo con el error del arranque en frío, y no sale ninguna petición pasado él
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElArranqueEnFrio::test_un_cuelgue_cerca_del_plazo_acaba_en_el_aviso_del_arranque_en_frio` y `::test_un_502_cerca_del_plazo_no_saca_peticiones_despues_del_plazo`
+
+#### Scenario: El plazo manda sobre el último error
+- **WHEN** el error del plazo nombra un último error con «Gateway Timeout», «timed out» o «429»
+- **THEN** el estudiante recibe el aviso del arranque en frío; y un tiempo agotado fuera del arranque avisa con su texto, con tildes
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElArranqueEnFrio::test_el_plazo_agotado_manda_sobre_el_ultimo_error` y `::test_el_aviso_de_tiempo_agotado_lleva_sus_tildes`
+
+#### Scenario: La interfaz espera más que el servidor
+- **THEN** `COLD_WAIT_SECONDS.cap` (`frontend/src/constants/llmWait.ts`) es al menos el plazo más 10 s, y en el navegador, a los 225 s de un arranque la espera sigue siendo normal y el aviso del servidor llega sin cifras en ninguna región viva
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElArranqueEnFrio::test_la_interfaz_espera_mas_que_el_servidor` y `frontend/e2e/espera-en-frio.spec.ts`, «un error del servidor corta la espera en frío con el aviso de siempre»
+
+#### Scenario: Guarda invertida
+- **WHEN** vuelven los ocho intentos, el plazo baja del arranque más lento medido o pasa del tope de la interfaz, una petición espera más de lo que queda, un reintento transitorio sale o duerme pasado el plazo, se recorta el `timeout` de las lecturas, el vencimiento por el plazo no acaba en el error del arranque en frío, o vuelve el aviso de «60-90s»
+- **THEN** falla la prueba correspondiente; en el navegador, con el tope de antes (210 s) la espera se da por fallida antes del aviso del servidor
+- **Verificado por**: mutaciones G9-4 (`casos-grupo-9.json`), V-C2, V-D1 y V-P1 (`casos-grupo-9-validacion.json`), y dos mutaciones a mano sobre la e2e
+
+### Requirement: Un turno que un corte deja sin respuesta no pierde el mensaje del estudiante
+Sin historial, cuando la envoltura corta la respuesta antes de soltar nada, por degeneración o por el tope, el `error` con que se cierra el turno SHALL traer `firma_usuario`, la firma del mensaje del estudiante, como el del fallo del proveedor sin texto. Con historial NO SHALL traerla: el mensaje ya está guardado y vuelve al modelo desde la base.
+
+#### Scenario: Un atasco o un tope sin texto, sin historial
+- **GIVEN** una conversación sin historial
+- **WHEN** la respuesta degenera, o llega al tope, antes de mostrar nada
+- **THEN** el cierre es el `error` de ese caso, sin `done`, y trae una `firma_usuario` que este servidor reconoce como la del mensaje del estudiante en esa conversación
+- **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestElFreno::test_un_atasco_antes_de_mostrar_nada_deja_rastro[sin-historial]` y `backend/tests/test_comportamiento_del_modelo.py::TestElTope::test_el_envio_que_llega_al_tope_sin_texto_cierra_con_error[sin-historial]`
+
+#### Scenario: Con historial, sin firma
+- **THEN** el mismo cierre no trae `firma_usuario`
+- **Verificado por**: las mismas dos pruebas, en su variante `[con-historial]`
+
+#### Scenario: Guarda invertida
+- **WHEN** el cierre de un corte deja de firmar, firma también con historial, firma con otro rol, o el fallo del proveedor deja de firmar
+- **THEN** falla la prueba correspondiente
+- **Verificado por**: mutaciones G9-7 (`casos-grupo-9-firma.json`)
+
