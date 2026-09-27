@@ -25,14 +25,6 @@ interface ComposerProps {
   maxLength?: number
   showHint?: boolean
   autoFocus?: boolean
-  /**
-   * When true, render as a single-row layout (textarea + send button only).
-   * Intended for the landing/Home where mic, mute and "↵ para enviar" hint
-   * aren't shown anyway, so the empty bottom row looked wasted.
-   * In compact mode the card auto-grows vertically when the textarea
-   * wraps to multiple lines; the send button stays anchored bottom-right.
-   */
-  compact?: boolean
   avatarVisible?: boolean
   onAvatarToggle?: () => void
   /** Texto interino del dictado mientras el mic escucha (Web Speech API). */
@@ -77,7 +69,6 @@ export default function Composer({
   maxLength = 2000,
   showHint = true,
   autoFocus = false,
-  compact = false,
   liveTranscript = '',
   micUnsupported = false,
 }: ComposerProps) {
@@ -107,101 +98,6 @@ export default function Composer({
   const showMute = ttsEnabled && typeof onMuteToggle === 'function'
   const canSend = !!value.trim() && !disabled
   const charsNearMax = value.length > maxLength - 100
-
-  // Compact mode: single-row card (textarea + send), used by the landing
-  // chat where mic/mute/hint aren't shown anyway. The textarea grows
-  // vertically when the user wraps; the send button stays anchored
-  // bottom-right via `alignItems: 'flex-end'`.
-  if (compact) {
-    return (
-      <div style={{ width: '100%' }}>
-        <div
-          style={{
-            background: 'var(--white)',
-            border: `1px solid ${focused ? 'var(--mabel-300)' : 'var(--ink-200)'}`,
-            borderRadius: 20,
-            boxShadow: focused ? 'var(--ring-mabel), var(--shadow-sm)' : 'var(--shadow-sm)',
-            padding: '12px 12px 12px 18px',
-            transition: 'all var(--dur-base) var(--ease-out)',
-            display: 'flex',
-            alignItems: 'flex-end',
-            gap: 10,
-          }}
-        >
-          <textarea
-            ref={textareaRef}
-            value={value}
-            onChange={(e) => onChange(e.target.value.slice(0, maxLength))}
-            onKeyDown={handleKeyDown}
-            onFocus={() => setFocused(true)}
-            onBlur={() => setFocused(false)}
-            disabled={disabled}
-            maxLength={maxLength}
-            rows={1}
-            placeholder={placeholder}
-            aria-label="Mensaje para Mabel"
-            style={{
-              flex: 1,
-              border: 'none',
-              outline: 'none',
-              resize: 'none',
-              fontFamily: 'var(--font-sans)',
-              fontSize: 'var(--text-md)',
-              lineHeight: 1.55,
-              color: 'var(--ink-900)',
-              background: 'transparent',
-              minHeight: 26,
-              maxHeight: MAX_TEXTAREA_HEIGHT,
-              paddingTop: 4,
-              paddingBottom: 4,
-            }}
-          />
-          <button
-            type="button"
-            onClick={onSend}
-            disabled={!canSend}
-            aria-label="Enviar mensaje"
-            title="Enviar"
-            style={{
-              width: 34,
-              height: 34,
-              borderRadius: 999,
-              background: canSend ? 'var(--mabel-600)' : 'var(--ink-200)',
-              color: '#fff',
-              border: 'none',
-              cursor: canSend ? 'pointer' : 'not-allowed',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              transition: 'background var(--dur-fast) var(--ease-out)',
-              flexShrink: 0,
-            }}
-            onMouseEnter={(e) => {
-              if (canSend) e.currentTarget.style.background = 'var(--mabel-700)'
-            }}
-            onMouseLeave={(e) => {
-              if (canSend) e.currentTarget.style.background = 'var(--mabel-600)'
-            }}
-          >
-            <ArrowRight size={16} strokeWidth={2.25} />
-          </button>
-        </div>
-
-        {charsNearMax && (
-          <p
-            style={{
-              fontSize: 11,
-              color: 'var(--ink-500)',
-              textAlign: 'right',
-              marginTop: 6,
-            }}
-          >
-            {value.length}/{maxLength}
-          </p>
-        )}
-      </div>
-    )
-  }
 
   return (
     <div style={{ width: '100%' }}>

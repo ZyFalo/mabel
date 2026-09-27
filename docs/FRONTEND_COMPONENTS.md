@@ -1,6 +1,6 @@
 # Catálogo de Componentes Frontend — Mabel IA
 
-> **Estado**: la última revisión de conjunto es del 2026-05-24 (commit `899bd44`). Desde entonces cada cambio ha actualizado sus secciones, la última el 2026-09-26 (`flujo-del-estudiante`, y `limpieza-previa` en las convenciones y el cliente API). Si una sección no dice su fecha, contrástala con el código.
+> **Estado**: la última revisión de conjunto es del 2026-05-24 (commit `899bd44`). Desde entonces cada cambio ha actualizado sus secciones, la última el 2026-09-27 (`limpieza-previa`, grupo 7: código muerto retirado). Si una sección no dice su fecha, contrástala con el código.
 > **Fuente de verdad**: este archivo + `frontend/src/components/*` + `frontend/src/hooks/*`
 > **Para qué interfaz usa qué componente**: ver `docs/INTERFACES_MVP.md`.
 
@@ -100,7 +100,6 @@ interface ComposerProps {
   maxLength?: number      // default 2000
   showHint?: boolean
   autoFocus?: boolean
-  compact?: boolean       // single-row layout para landing/Home
 }
 ```
 
@@ -110,7 +109,7 @@ Detalles preservados verbatim:
 - **Enter envía, Shift+Enter nueva línea**.
 - Auto-grow del textarea hasta `MAX_TEXTAREA_HEIGHT = 200`.
 - Char-counter inline solo cuando `value.length > maxLength - 100`.
-- Variant `compact`: single-row con textarea + send circular pegado al borde derecho — el card crece vertical si el textarea wrappa.
+- El modo compacto (`compact`: una sola fila con el textarea y el botón de enviar) **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-03): ningún llamador lo pasaba, ni el chat ni el inicio.
 
 #### `AvisoSinHistorial.tsx` (2026-09-26)
 
@@ -483,14 +482,13 @@ interface PaginationProps {
 ```
 
 ##### `MetricCard.tsx`
-KPI card 16 px padding, label uppercase 10 px + value grande. Soporta `threshold` (green/yellow/red, dot + value color), `trend` (up/down/neutral con SVG inline), `badge` y `hint`. `info` renderiza un `InfoHint` next to the label. Cuando `onClick` se pasa, el container es `<button>` con hover border `mabel-300` + shadow brand.
+KPI card 16 px padding, label uppercase 10 px + value grande. Soporta `threshold` (green/yellow/red, dot + value color), `badge` y `hint`. `info` renderiza un `InfoHint` next to the label. Con `onClick`, el botón es el título y no la tarjeta: su capa `::after` la cubre entera, con hover border `mabel-300` + shadow brand, y así el `InfoHint` no queda dentro de otro control. La flecha de tendencia (`trend` y `TrendIcon`) **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-03): ningún llamador la pasaba.
 
 ```ts
 interface MetricCardProps {
   label: string
   value: string | number
   threshold?: 'green' | 'yellow' | 'red'
-  trend?: 'up' | 'down' | 'neutral'
   badge?: string
   hint?: string
   info?: string
@@ -737,7 +735,7 @@ Modal de exportación ARCO (Ley 1581). `GET /users/me/export` formato JSON inlin
 
 #### Primitivos `primitives/`
 
-- **`Card.tsx`** — contenedor 18 px padding, border `ink-200`, radius 14, bg blanco. Acepta `style` override (e.g. callout warn-50).
+- ~~**`Card.tsx`**~~ — **retirado el 2026-09-27** (`limpieza-previa`, MUE2-03): `Settings.tsx` lo importaba y no lo pintaba en ningún sitio. Los grupos de los paneles son `SettingsGroup`.
 - **`Input.tsx`** — input para overlay Settings (lo usan también Login, Register, ResetPassword y ForgotPassword). Border focused `mabel-500` + ring glow. Slots `prefix`/`suffix`. Toggle ojo en type `password`. Error message `danger-600` debajo. Desde el 2026-09-14 **acepta `autoComplete?: string`** y lo reenvía al `<input>` nativo, para poder decirle al gestor de contraseñas del navegador cuál es el campo de usuario y cuál el de contraseña. ⚠️ **Ningún llamador la pasa todavía**: la prop existe y funciona, pero el prefill cruzado del login que motivó el cambio sigue sin corregirse hasta que Login/Register/ResetPassword la usen.
 - **`PrimaryButton.tsx`** — CTA mabel-600 → mabel-700 hover. Icon slot left. 10×18 padding, radius 10, 13.5 px / 600.
 - **`SecondaryButton.tsx`** — outline `info-600`, blanco bg.
@@ -782,15 +780,13 @@ Detalles: la barra de fuerza tiene **un segmento por regla** (no un porcentaje a
 
 - **`Toast.tsx`** — los avisos. Desde el 2026-09-17 es una región viva (`role="status"`, `aria-live="polite"`) y **el contenedor se pinta siempre, también vacío**: una región que nace junto a su contenido no anuncia el primer mensaje, y todo el modelo de «los cambios se guardan solos» de Ajustes se comunica por aquí. Además `pointer-events: none` en el contenedor y `auto` en cada tarjeta —antes la caja entera se comía los toques aunque no tapara nada—, la × con nombre accesible y 24 px de zona pulsable, y un `--desplazamiento-aviso` que Ajustes publica mientras está abierto para no taparle las pestañas en móvil.
 - **`Scrollable.tsx`** — cuando recibe `ariaLabel` y no le pasan `role`, declara `role="region"`: un `div` a secas no admite nombre accesible, y axe lo marcaba como atributo prohibido en el consentimiento. Quien ya pasa su propio rol (el buscador con `listbox`, la navegación admin) manda.
-- **`ConfirmModal.tsx`** — modal genérico con variant `simple` o `verification` (requiere tipear `verificationText`, default `ELIMINAR`). **Es un diálogo de verdad desde el 2026-09-17**: `role="dialog"` + `aria-modal` + `aria-labelledby` al título, el foco entra al abrirse y vuelve a su origen al cerrarse, Escape cancela y el tabulador circula dentro. Se pinta con `createPortal` colgando de `document.body`, y esa es la parte que de verdad importa: el chat y el modo voz envuelven su contenido en `.mode-enter`, cuya animación deja aplicado un `transform`, y un ancestro con `transform` se convierte en el marco de referencia de los `position: fixed` que cuelgan de él. Medido en producción el 2026-09-17: la capa empezaba en x=268 —justo después de la barra lateral— en vez de cubrir la pantalla, así que la lateral quedaba pulsable con el modal abierto y en móvil el cajón se abría encima. Subir el `z-index` (60) no arreglaba nada de eso. El foco vuelve al botón «Más opciones», que `SessionHeader` enfoca antes de abrir la confirmación porque el ítem del menú que la dispara se desmonta con él. Antes no tenía nada de esto y con el teclado se recorría la página de detrás.
+- **`ConfirmModal.tsx`** — modal genérico de confirmación: título, mensaje, «Cancelar» y el botón de confirmar en rojo. La variante `verification`, que pedía teclear `ELIMINAR` antes de confirmar, **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-03): ningún llamador la usaba. **Es un diálogo de verdad desde el 2026-09-17**: `role="dialog"` + `aria-modal` + `aria-labelledby` al título, el foco entra al abrirse y vuelve a su origen al cerrarse, Escape cancela y el tabulador circula dentro. Se pinta con `createPortal` colgando de `document.body`, y esa es la parte que de verdad importa: el chat y el modo voz envuelven su contenido en `.mode-enter`, cuya animación deja aplicado un `transform`, y un ancestro con `transform` se convierte en el marco de referencia de los `position: fixed` que cuelgan de él. Medido en producción el 2026-09-17: la capa empezaba en x=268 —justo después de la barra lateral— en vez de cubrir la pantalla, así que la lateral quedaba pulsable con el modal abierto y en móvil el cajón se abría encima. Subir el `z-index` (60) no arreglaba nada de eso. El foco vuelve al botón «Más opciones», que `SessionHeader` enfoca antes de abrir la confirmación porque el ítem del menú que la dispara se desmonta con él. Antes no tenía nada de esto y con el teclado se recorría la página de detrás.
   ```ts
   interface ConfirmModalProps {
     open: boolean
     title: string
     message: string
     confirmLabel?: string
-    variant?: 'simple' | 'verification'
-    verificationText?: string
     onConfirm: () => void
     onCancel: () => void
   }

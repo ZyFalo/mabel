@@ -195,7 +195,27 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 
 ## 7. Opcionales P2 (solo si caben en la ventana B)
 
-- [ ] 7.1 MUE2-03: retirar el modo compacto de `Composer`, `TrendIcon` y la prop `trend` de `MetricCard`, la variante `verification` de `ConfirmModal`, y `components/settings/primitives/Card.tsx` con su import en `Settings.tsx:23`; tsc, vitest y e2e en verde
+- [x] 7.1 MUE2-03: retirar el modo compacto de `Composer`, `TrendIcon` y la prop `trend` de `MetricCard`, la variante `verification` de `ConfirmModal`, y `components/settings/primitives/Card.tsx` con su import en `Settings.tsx:23`; tsc, vitest y e2e en verde. **Hecho el 2026-09-27**, sobre `c115b9a` (el árbol de `cfec8e7`):
+  - **Prueba de ausencia antes de tocar nada** (`git grep`):
+    - `Composer` tiene dos llamadores, `Home.tsx:480` y `Chat.tsx:1190`, y ninguno pasa `compact`;
+    - `MetricCard` tiene 17 usos, en `Dashboard`, `Metrics` y `Reports`, y ninguno pasa `trend`;
+    - los tres llamadores de `ConfirmModal` (`UserMenu`, `Chat` y `Voice`) no pasan `variant` ni `verificationText`, y su prueba no cubre la variante;
+    - `Card` solo aparecía en su import de `Settings.tsx:23`. ESLint no lo señalaba porque `varsIgnorePattern: '^[A-Z_]'` exime los nombres con mayúscula (MUE2-04).
+  - **Retirado**: 256 líneas quitadas y 6 añadidas en cinco archivos.
+    - `Composer.tsx`: la prop y la rama compacta entera (104 líneas).
+    - `MetricCard.tsx`: la prop `trend` y `TrendIcon` (52 líneas).
+    - `ConfirmModal.tsx`: la variante con su estado y su campo. El botón de confirmar ya no puede estar deshabilitado, y sus dos clics siguen sin pasar el evento a quien llama.
+    - `Card.tsx` entero.
+  - **Después**, la misma búsqueda no encuentra nada. En `HEAD` encuentra 4, 6, 7 y 1: el instrumento mide.
+  - tsc limpio. vitest: 538, las mismas. ESLint: 20 avisos, los mismos 20, comparados uno a uno. prettier bien en los cuatro archivos. Build bien: carga inicial de 573,7 KiB (168,8 con gzip).
+  - e2e: las 138 pasan (6,8 min), con el backend conectado al modelo falso.
+  - **Documentación**, en `FRONTEND_COMPONENTS.md`:
+    - `Composer`, `MetricCard`, `Card.tsx` y `ConfirmModal`;
+    - la frase de `MetricCard` decía además que con `onClick` la tarjeta era un `<button>`, y el botón es solo su título: se corrige en la misma frase;
+    - la fila de MUE2-03 del plan de mitigación.
+
+    `verify_docs.py`: 48, las mismas.
+  - Sin mutación: es código muerto. La evidencia es la búsqueda más las suites.
 - [ ] 7.2 MUE2-05: retirar `update_system_config` de `AuditLogs.tsx` (`:27`, `:118`, `:181`, `:742`) y de `audit_service.py:34`, con la documentación (`BACKEND_SERVICES.md:68` y `:365`, `ADMIN_PANEL.md:761`, `:767` y `:1101`); vitest y e2e de la Bitácora
 - [ ] 7.3 MUE2-07:
   - retirar `@keyframes bar-pulse` (`index.css:698`), `ROJO_OSCURO` (`email_templates.py:30`), `public/vite.svg`, `src/assets/react.svg` y la regla PWA de `vite.config.js:80-88`;
