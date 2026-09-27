@@ -246,3 +246,9 @@ La validación del 2026-09-26 confirmó 11 hallazgos y refutó 8 (`.../equipo/li
   - **Además (C3 y D3)**: `test_no_quedan_estadisticas_muertas` no tenía mutación. Ahora la tienen M11a y M11b (vuelven `_paired_stats` y `_normal_two_tail_p`), y la prueba lleva mensajes que las nombran.
   - **Repetidas con el archivo nuevo**: M3 a M8 y M7b caen (`salida-grupo-5-repetido.log`); M5 tumba ahora también los dos casos del umbral.
   - pytest: 1780 pasan y 3 se saltan. En Python 3.14 (scipy 1.18.1) pasan las 42 de las tres pruebas nuevas del cambio.
+- [x] 9.5 **C4 y D5** (grupo 6): la regla de capas de §1 contaba bien cuatro `commit()` en repositorios, pero remitía a §5 y §10, que decían que también commitea `update_password`, y §9 añadía `mark_used`. Los dos solo hacen `flush()` desde el 2026-05-24 (comprobado en `user_repository.py:35-44` y `password_reset_repository.py:30-39`).
+  - §1, §5 (las filas de `user_repository` y `password_reset_repository`), §9 y §10.4 nombran ya los mismos cuatro: `PreferenceRepository.create` y `.update`, `PasswordResetRepository.create` y `UserRepository.delete`.
+  - §5 dice además quién escribe el audit y confirma: el router (`auth_router.change_password` y `auth_router.reset_password`), no el servicio (comprobado en el código).
+- [x] 9.6 **C3, P5 y D3, la parte de vitest** (grupo 6): el caso «no toma por personal al estudiante, al sistema ni a lo desconocido» de `roles.test.ts` no caía con ninguna mutación. Ahora caen dos (`casos-correcciones-6.json`), las dos restauradas idénticas:
+  - M10d (`return role != null`), con «student: expected true to be false»;
+  - M10e (`includes(role.toLowerCase())`), con «ADMIN: expected true to be false».
