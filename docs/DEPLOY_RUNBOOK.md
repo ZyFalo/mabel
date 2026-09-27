@@ -155,6 +155,14 @@ Variables **opcionales / legacy**:
 | `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS` | Solo si activas el adapter Gemini nativo. |
 | `PORT` | Railway lo inyecta automáticamente; el Dockerfile lo lee con `${PORT:-8000}`. No setear a mano. |
 
+Variable que **no hay que definir** (2026-09-26, cambio `capacidad-bajo-carga`):
+
+| Variable | Por qué no |
+|---|---|
+| `WEB_CONCURRENCY` | uvicorn la toma como número de procesos cuando no le pasan `--workers`, y el `CMD` no se lo pasa. Con más de uno, los límites de intentos de R-4 y el desbloqueo al recuperar la contraseña, que viven en la memoria de cada proceso (`backend/app/core/limites.py`), dejan de valer lo que se decidió: cada proceso cuenta por su lado, el límite real se multiplica y recuperar la contraseña solo desbloquea en el proceso que atendió esa petición. Además, cada proceso abre su propio pool de hasta 15 conexiones contra el mismo Postgres. Si alguien la define, el arranque lo avisa en los registros, una vez por proceso, con una línea que empieza por `WEB_CONCURRENCY=`. |
+
+Lo mismo con las **réplicas** del servicio `web`: tiene que haber una. Desde dentro del proceso no se ven, así que para ellas no hay aviso, y este párrafo es la única salvaguarda. El PO confirmó el 2026-09-26 que no hay `WEB_CONCURRENCY` ni más de una réplica. Más capacidad no se consigue con procesos, sino no reteniendo conexiones mientras el modelo genera (`docs/BACKEND_SERVICES.md` §7, `database.py`).
+
 **Generar la URL pública** antes de fijar `CORS_ORIGINS`:
 
 - En `web` → **Settings** → **Networking** → **Generate Domain**. Railway crea `<algo>.up.railway.app`.
@@ -190,7 +198,7 @@ alembic upgrade head \
    - Si la password cambió en Railway → actualiza el hash en BD (rotación pasiva).
    - Si la cuenta fue **deshabilitada manualmente** (`disabled_at IS NOT NULL`) → NO la re-activa (compliance D-03/D-05; el operador debe limpiar `disabled_at` vía panel admin).
    - Si `ADMIN_PASSWORD` no cumple política (8+ chars, mayús, número, especial) → exit 1, container muere. Mensaje exacto en logs.
-3. **`exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}`** — Reemplaza al shell como PID 1. Importante para que SIGTERM de Railway llegue directo a uvicorn y dispare graceful shutdown (lifespan corre, SSE se cierran limpias, sin SIGKILL después de 30s).
+3. **`exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}`** — Reemplaza al shell como PID 1. Importante para que SIGTERM de Railway llegue directo a uvicorn y dispare graceful shutdown (lifespan corre, SSE se cierran limpias, sin SIGKILL después de 30s). Sin `--workers`: un solo proceso, salvo que alguien defina `WEB_CONCURRENCY` (ver §3.4, la variable que no hay que definir).
 
 Si **cualquiera de los pasos 1-2 falla**, el container muere antes de arrancar uvicorn. Railway lo marca como `CRASHED` y muestra los logs del intento.
 
@@ -396,8 +404,8 @@ Desde la UI del web service:
 
 Lo esperado:
 
-- **Si el modelo está cold**: el chip de estado `LlmStatusChip` en el header muestra "cold". El primer mensaje tarda 60–90s. El indicador rota por los mensajes de `streamingStatusText.ts` ("Mabel está pensando…" → "despertando del descanso…").
-- **Si está warm**: respuesta empieza a streamear en <3s.
+- **Si el modelo está cold**: el chip de estado `LlmStatusChip` en el header muestra "cold". La primera respuesta tarda de dos a tres minutos (cinco arranques medidos contra Modal el 2026-09-26: de 139 a 201 s hasta la primera palabra). El indicador usa el perfil de arranque en frío (`constants/llmWait.ts`): «Mabel está despertando…», que dice en palabras cuánto suele tardar, y pasado el minuto «Mabel sigue despertando…» con la indicación «suele tardar 2–3 min» (hasta los 201 s, lo más lento medido); ningún aviso invita a reintentar antes de los 210 s. Si el servidor responde antes con un error (el adaptador se rinde a veces hacia los 86 s), la espera termina con ese aviso. **El saludo en frío falla en producción**: viaja como JSON sin latido y Cloudflare lo corta a los 125 s (524); la interfaz termina la espera y avisa, en Chat y en Voz. Qué hacer con eso en el backend lo decide el PO.
+- **Si está warm**: la primera palabra llega en menos de 1 s o entre 7 y 15 s (medición del 2026-09-26, p90 13 s).
 
 Si después de 180s no hay respuesta y hay logs `LLM_ERROR: timeout` en Railway → revisar §6.2.
 
@@ -482,12 +490,13 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 
 | Síntoma | Causa | Fix |
 |---|---|---|
-| Timeout >30s en el primer mensaje y se ve `cold` en el chip | Cold start de Modal. Normal en la primera invocación tras 5min idle. | Esperar hasta ~90s. `LLM_TIMEOUT_MS=180000` cubre. El adapter hace 8 retries × 10s ante 503 "loading model". |
+| Timeout >30s en el primer mensaje y se ve `cold` en el chip | Cold start de Modal. Normal en la primera invocación tras 5min idle. | Esperar: de dos a tres minutos es normal (cinco arranques medidos el 2026-09-26, de 139 a 201 s). `LLM_TIMEOUT_MS=180000` es por intento, no total. El adapter hace 8 retries × 10s ante 503 "loading model" y a veces se rinde antes (86 s en uno de los cinco): el estudiante ve el error del servidor y tiene que reenviar. |
 | 401 en cada chat. Logs `LLM_ERROR: ... Incorrect API key` | `LLM_API_KEY` mal seteado o token Modal revocado. | Re-generar token en Modal dashboard, actualizar en Railway. |
 | 404 en cada chat. Logs `LLM_ERROR: ... Not Found` | `LLM_BASE_URL` mal (probable: falta `/v1` al final, o URL del workspace incorrecta). | Confirmar con `curl <url>/v1/models -H "Authorization: Bearer <token>"`. La URL completa debe terminar en `/v1`. |
 | `LLM_ERROR: Model 'xxx' not found` en logs del chat | `LLM_MODEL` no coincide con el ID configurado en la app Modal. | Revisar `app.py` del repo `Gemma4-Mabel` para el ID exacto, ajustar `LLM_MODEL` en Railway. |
-| 503 "Loading model" repetido más allá de 90s | Modal warm pool agotado, GPU no disponible, fine-tune mal cargado. | Verificar Modal dashboard → invocations + GPU utilization. Si la app está en `failed` state → re-deploy desde el repo `Gemma4-Mabel`. |
+| 503 "Loading model" repetido más allá de unos 4 min (el arranque más lento medido, el 2026-09-26, llegó a los 201 s) | Modal warm pool agotado, GPU no disponible, fine-tune mal cargado. | Verificar Modal dashboard → invocations + GPU utilization. Si la app está en `failed` state → re-deploy desde el repo `Gemma4-Mabel`. |
 | Respuesta empieza pero se corta a mitad | Network blip o `LLM_TIMEOUT_MS` superado por una respuesta muy larga. | Subir `LLM_TIMEOUT_MS` (con cuidado: bloquea workers ASGI). Revisar `services/chat_service.py` para `context_window_size`. |
+| 500 en el chat, el login o `/llm/health` con muchos estudiantes a la vez, y `QueuePool limit of size 5 overflow 10 reached` en los logs | El pool de Postgres agotado: alguna ruta lee la base y se queda esperando (al modelo, a otro servicio) sin soltar la conexión. El chat, el saludo y `/llm/health` la sueltan antes del modelo desde el 2026-09-26 (R2-5). | **No** subir `pool_size` ni añadir procesos (§3.4). Buscar qué ruta lee y espera sin `commit()`, y medir con `backend/scripts/medir_pool_bajo_carga.py` contra un Postgres local (`docs/BACKEND_SERVICES.md` §7, `database.py`). |
 | El modelo responde "Soy Gemma" o "Soy Google" | Modal sirvió el modelo BASE sin fine-tune. Brand leak crítico. | **Detener tráfico inmediatamente**. Revisar deploy en Modal, verificar hash del GGUF cargado. `LLM_FLAVOR=mabel_gemma4` NO mete protecciones de identidad — eso depende del fine-tune. |
 
 ### 6.3 El cron no corre

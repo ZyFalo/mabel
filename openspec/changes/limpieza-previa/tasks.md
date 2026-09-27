@@ -26,7 +26,7 @@
 
 - [ ] 4.1 Borrar los tres scripts y repetir la prueba de ausencia; suites completas en verde
 - [ ] 4.2 Anotar en `docs/FASES_IMPLEMENTACION.md:68` que `create_db.py` se retiró, sin reescribir la historia
-- [ ] 4.3 **(PO)** Confirmar que la contraseña local de `create_db.py`, que queda en el historial de git, no se reutiliza en ningún sitio
+- [x] 4.3 **(PO)** Confirmar que la contraseña local de `create_db.py`, que queda en el historial de git, no se reutiliza en ningún sitio. **Confirmado por el PO el 2026-09-26**: es solo de la base local; basta retirar el guion
 
 ## 5. Estadística de la tesis (T-3)
 
@@ -52,7 +52,7 @@
   - retirar `formatReportReason`, `formatEventTypeCompact`, `formatRoleCompact` y `severityShort`, con sus menciones en `FRONTEND_COMPONENTS.md` y `ADMIN_PANEL.md`;
   - declarar `numpy` en `backend/requirements.txt`, compatible con la 2.4.2 instalada;
   - build, suites y e2e en verde
-- [ ] 7.4 **(PO)** Decidir si la fila «Versión de la app» (`Config.tsx:2239`, `VITE_APP_VERSION`) se retira o recibe un valor real
+- [x] 7.4 **(PO)** Decidir si la fila «Versión de la app» (`Config.tsx:2239`, `VITE_APP_VERSION`) se retira o recibe un valor real. **Decidido el 2026-09-26**: recibe el hash corto del commit en el build
 
 ## 8. Cierre
 

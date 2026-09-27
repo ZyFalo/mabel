@@ -22,9 +22,13 @@
  *
  * LAS DURACIONES del desplegable salen de `constants/llmWait.ts` y no de
  * un número escrito aquí. Hasta el 2026-09-21 el estado `cold` prometía
- * «hasta 90 segundos»: cierto cuando el modelo vivía en una GPU que se
- * apagaba por inactividad, falso desde que producción corre un modelo sin
- * arranque en frío, donde lo medido es una mediana de 4,1 s.
+ * «hasta 90 segundos». La cifra se retiró mientras producción corrió
+ * Gemini, que no tiene arranque en frío; desde ese mismo día vuelve a
+ * servir Mabel-Gemma4 en Modal, que sí lo tiene, y el desplegable de
+ * `cold` sigue sin cifra: dice que la primera respuesta tarda más y que
+ * las siguientes serán rápidas, sin dar la espera por fallida. La única
+ * cifra en voz alta es la del estado listo, interpolada del objetivo de la
+ * cuenta atrás del perfil caliente.
  */
 import { useEffect, useRef, useState } from 'react'
 import type { LlmProvider, LlmStatus } from '../../hooks/useLlmPrewarm'

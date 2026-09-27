@@ -1,4 +1,9 @@
-## ADDED Requirements
+# auth-backend Specification
+
+## Purpose
+Creada al archivar fase-2-auth-consentimiento y fase-5-preferencias-historial-legal (marzo-mayo de 2026). El 2026-09-26 se le dio el formato de especificación (seguía escrita como delta y OpenSpec no podía fusionar en ella los cambios que la amplían), sin revisar sus requisitos: lo viejo no se reconstruye (decisión del PO del 2026-09-25).
+
+## Requirements
 
 ### Requirement: User registration endpoint
 The system SHALL expose `POST /api/v1/auth/register` that creates a new user. The request body SHALL include `email` (string, required), `password` (string, required), and `display_name` (string, required). The endpoint SHALL hash the password with bcrypt (cost factor 12) and store it in `users.hashed_password`. The `users.role` SHALL default to `'student'`. The response SHALL return the created user's `id`, `email`, `display_name`, and `created_at` with HTTP 201.

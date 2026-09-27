@@ -1,4 +1,9 @@
-## ADDED Requirements
+# frontend-scaffold Specification
+
+## Purpose
+Creada al archivar fase-1-infraestructura-bd (marzo-mayo de 2026). El 2026-09-26 se le dio el formato de especificación (seguía escrita como delta y OpenSpec no podía fusionar en ella los cambios que la amplían), sin revisar sus requisitos: lo viejo no se reconstruye (decisión del PO del 2026-09-25).
+
+## Requirements
 
 ### Requirement: Vite + React project
 The frontend SHALL be a React 18+ project created with Vite in the `frontend/` directory.

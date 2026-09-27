@@ -35,7 +35,7 @@ Decisión rectora **D-12 (atomicidad)**: cada acción auditable + su `audit_logs
 - `async delete_account(user_id, confirmation: str)` — Hard DELETE de la cuenta. Exige `confirmation == "ELIMINAR"` (envuelto en el router con texto en UI). Escribe el audit **antes** del DELETE para que el FK `actor_id` siga siendo válido al hacer `INSERT` (SET NULL lo nulificará después por `Evo 005b`), **sin `details` y sin IP**, y a continuación llama a `audit_service.anonimizar_bitacora` (§2.3), que desde el 2026-09-22 comparte con el borrado desde el panel. Errores: `INVALID_CONFIRMATION`, `USER_NOT_FOUND`.
   **Ya no recibe `ip`** (2026-09-17): al eliminar la cuenta la bitácora deja de guardar quién, IP incluida, así que no habría dónde ponerla.
 - La limpieza de la bitácora al borrar ya no vive aquí: desde el 2026-09-22 es `audit_service.anonimizar_bitacora` (§2.3), compartida con el borrado desde el panel.
-- `async change_password(user, current_password, new_password)` — Verifica `current_password` con bcrypt (`bcrypt.checkpw`), rechaza si es igual al nuevo, hashea con `bcrypt.gensalt(rounds=12)` y delega a `user_repo.update_password`. Errores: `WRONG_PASSWORD`, `SAME_PASSWORD`.
+- `async change_password(user, current_password, new_password)` — Verifica `current_password` con `AuthService.verify_password`, rechaza si es igual al nuevo, cifra con `AuthService.hash_password` y delega a `user_repo.update_password`. Las dos llamadas a bcrypt van a un hilo con `asyncio.to_thread` (E-2, 2026-09-26; ver §2.4); hasta esa fecha repetía `bcrypt.checkpw` y `bcrypt.hashpw` a mano, con su propio `rounds=12`, y las dos corrían en el event loop. Errores: `WRONG_PASSWORD`, `SAME_PASSWORD`.
 - `async export_data(user_id, fmt: "json"|"csv")` — Construye un dump de los datos del usuario: cuenta, consentimiento activo (con JOIN a `consent_versions.version`), preferencias, y **contadores** (no contenido) de sesiones/mensajes/reportes. Si `fmt=="csv"`, aplana via `_to_csv()` (helper estático interno, escritura a `io.StringIO`).
 
 **Repos**: `UserRepository`. Hace queries directas sobre `Consent`, `ConsentVersion`, `Preference`, `Session`, `Message`, `MessageReport` (bypass de repo — el dump es read-only).
@@ -93,6 +93,8 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 **Métodos estáticos** (utilidades crypto):
 - `hash_password(password) -> str` — bcrypt 12 rounds
 - `verify_password(password, hashed) -> bool`
+
+**bcrypt fuera del event loop (E-2, 2026-09-26)**: los dos helpers son síncronos y **nunca** se llaman tal cual desde una corrutina. Cada una de las cinco llamadas —`register`, `login`, `reset_password` y las dos de `AccountService.change_password`— los manda a un hilo con `asyncio.to_thread`. bcrypt con 12 rondas son unos 170 ms de CPU (medido en desarrollo), y en el único event loop del servidor eso congelaba todas las conversaciones mientras alguien iniciaba sesión: treinta a la vez en una clase eran varios segundos. bcrypt 4.x suelta el GIL mientras calcula, así que el bucle sigue atendiendo (medido: 0 pasos de otra corrutina con bcrypt en el bucle, 146 en un hilo). Son el único sitio con `rounds=12`. Tests: `tests/test_bcrypt_fuera_del_bucle.py`, un caso por camino.
 - `create_jwt(user_id, role, remember_me=False) -> str` — payload `{sub, role, exp}` con `settings.JWT_SECRET`
 - `decode_jwt(token) -> dict`
 
@@ -146,7 +148,7 @@ Pipeline principal. Yields strings JSON parciales que el router envuelve en SSE.
    - Mabel-Gemma4: el prompt fijo del fine-tuning **no se toca**. El contexto —check-in y líneas de crisis— se inyecta como **prefijo del primer user turn de la ventana** via `_inject_context_into_first_user_turn` (durabilidad: aunque la ventana deslice, cada llamada re-aplica el prefijo sobre el `oldest-user-in-window`). Un **solo** corchete con una sección rotulada por bloque: el check-in es «lo que el estudiante reportó» y las líneas son configuración operativa, y mezclarlos bajo una etiqueta le pondría al estudiante en la boca unos teléfonos que no escribió. Lo que se persiste en `messages.content` es el texto original, sin prefijo.
    - Modelo genérico (Gemini/OpenAI): al system prompt se le anexan las líneas vigentes (`_crisis_lines_system_suffix`), igual que ya se hacía con el suffix de modo voz y bajo la misma condición.
 6. **Voice mode adjustments**: si `voice_mode` y NO es Gemma4, anexa `_voice_mode_system_suffix()` con reglas de prosodia TTS (sin markdown, sin emojis, interjecciones suaves, etc.). Siempre limpia markdown del historial assistant via `_strip_assistant_markdown()` para evitar que el modelo mirroree formato del pasado.
-7. **Stream LLM**: `await for token in self.llm.generate_stream(messages, system_prompt, usage_sink={})`. Yieldea cada token como `{"token": "..."}`.
+7. **Suelta la conexión y stream LLM**: un `commit()` inmediatamente antes de `generate_stream`, **con y sin historial** (R2-5, 2026-09-26), para que ninguna transacción siga abierta mientras el modelo genera; ver «Transacciones y conexiones» en §7 (`database.py`). Después, `await for token in self.llm.generate_stream(messages, system_prompt, usage_sink={})`, que yieldea cada token como `{"token": "..."}`.
 8. **Error mapping**: catch `ValueError` y mapea a mensajes accionables por código (`429`, `401`, `timeout`, `cold start`, `model not found`, `connect/network`). Loguea con `logging.exception`. Después **ramifica según si llegó algo** (2026-09-17):
    - `full_response` vacío → yieldea `{"error": "..."}` y `return`, como siempre.
    - Ya había texto → **no** emite `error`: guarda el mensaje en `aviso` y **sigue el camino normal** (post-filtro, persistencia, titulado, `done`). Antes hacía `return` aquí, así que nada de eso ocurría; y como el cliente borra `streamingText` al ver un `error`, el estudiante veía la respuesta entera, la veía desaparecer y se quedaba sin contestación (medido en producción con un 429 tras la respuesta completa). Tests: `tests/test_cierre_del_turno.py`.
@@ -160,7 +162,7 @@ Si el mensaje trae señales de riesgo, sin registrar nada (delega en `Guardrails
 
 #### `generate_greeting(session_id, user_id, voice_mode=False, antes_del_modelo=None) -> dict | None`
 
-`antes_del_modelo` (2026-09-23): se llama justo antes de llamar al modelo, y solo si se va a llamar. El router pasa ahí el límite de R-4, para que un saludo que ya existe o de una sesión ajena no gaste cupo.
+`antes_del_modelo` (2026-09-23): se llama justo antes de llamar al modelo, y solo si se va a llamar. El router pasa ahí el límite de R-4, para que un saludo que ya existe o de una sesión ajena no gaste cupo. Justo después, un `commit()` suelta la conexión antes de esperar al modelo (R2-5, 2026-09-26): el saludo leía la sesión, sus mensajes, las preferencias y las líneas de crisis y esperaba con la transacción abierta. Va después del límite para que un 429 no confirme nada.
 Genera el primer mensaje de Mabel al abrir una sesión con check-in completado.
 
 **Race protection** (clave): el frontend (React StrictMode) puede disparar el endpoint dos veces. El `if existing: return None` al inicio NO es atómico. La protección real es el partial UNIQUE INDEX `uq_messages_session_greeting` (`role='assistant' AND meta->>'greeting' = 'true'`) — el segundo INSERT raise `IntegrityError`, se rollbackea y se devuelve `None`.
@@ -566,7 +568,7 @@ Función (no singleton) porque cada request construye su propio adapter — matc
 **Funciona contra cualquier endpoint OpenAI-compat**: Gemini OpenAI-compat, OpenAI, Mabel-Gemma4 (Modal serverless), vLLM/Ollama, OpenRouter. Switching de provider sólo cambia 3 env vars.
 
 **Constantes**:
-- `COLD_START_MAX_RETRIES = 8`, `COLD_START_BACKOFF_SECONDS = 10` (Modal cold start tarda 60-90s).
+- `COLD_START_MAX_RETRIES = 8`, `COLD_START_BACKOFF_SECONDS = 10`. Se pensaron para un arranque de 60-90 s; el 2026-09-26 se midieron cinco de 139 a 201 s hasta la primera palabra, y en uno el adaptador se rindió a los 86 s. Cambiar este presupuesto lo decide el PO (fuera del cambio `espera-en-frio`, que solo ajusta la interfaz).
 - `TRANSIENT_MAX_RETRIES = 3`, `TRANSIENT_BASE_BACKOFF_SECONDS = 1.0` (compensa `max_retries=0` del SDK).
 
 **Constructor**: `AsyncOpenAI(api_key=settings.effective_llm_api_key, base_url=settings.LLM_BASE_URL, timeout=settings.LLM_TIMEOUT_MS/1000, max_retries=0)`.
@@ -685,10 +687,10 @@ Variables:
 
 **`_coerce_async_pg_url(url)`** — Railway inyecta `postgres://` o `postgresql://`; SQLAlchemy + asyncpg necesitan el driver explícito `postgresql+asyncpg://`. Sin esta coerción el engine bootea con psycopg2 sync y las sesiones async fallan al arranque.
 
-### `database.py` (14 líneas)
+### `database.py` (23 líneas)
 
 ```python
-engine = create_async_engine(settings.DATABASE_URL, echo=False)
+engine = create_async_engine(settings.DATABASE_URL, echo=False, pool_pre_ping=True, pool_recycle=1800)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
@@ -698,11 +700,17 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 `expire_on_commit=False` para que los modelos ORM sigan siendo usables tras commit (necesario para serializar a Pydantic en routers).
 
+**El pool** (R2-5, 2026-09-26): el de SQLAlchemy por defecto —5 conexiones + 10 de desborde y 30 s de espera— con `pool_pre_ping=True`, que comprueba cada conexión antes de prestarla y cambia la que el servidor o el proxy hayan cerrado, y `pool_recycle=1800`, para que ninguna se preste con más de media hora: SQLAlchemy la renueva al ir a prestarla, no mientras espera en el pool. **No se sube `pool_size`**: escondería la retención en vez de quitarla y chocaría con el máximo de conexiones del Postgres de Railway. Tampoco se añaden procesos (`docs/DEPLOY_RUNBOOK.md` §3.4). Test: `tests/test_pool_de_conexiones.py`.
+
+**Transacciones y conexiones** (R2-5 / PER2-01 / PER2-02, 2026-09-26). La sesión de `get_db` vive hasta que termina la respuesta —con un `StreamingResponse`, hasta el último byte del stream— y retiene una conexión del pool desde su primera lectura hasta el siguiente `commit()` o `rollback()`. La regla, en el chat, el saludo y `/llm/health`: **ninguna transacción abierta mientras se espera al modelo o a un proveedor externo**. Por eso hay un `commit()` inmediatamente antes de `generate_stream` en `ChatService.send_message`, con y sin historial, y en `generate_greeting`, después del límite de R-4; y otro en `GET /llm/health` justo después de `resolve_active_provider`, antes del ping o de la caché. El titulado ya llegaba sin transacción: se pide después del `commit()` del mensaje del asistente. Confirmar una transacción que solo leyó no escribe nada, y con `expire_on_commit=False` lo leído sigue valiendo (tampoco levanta si una lectura anterior falló por SQL: comprobado con asyncpg y Postgres 18). Hasta esa fecha, cada mensaje retenía su conexión `idle in transaction` toda la generación, y el pool agotado tumbaba también el inicio de sesión y `/llm/health`; `/api/v1/health` no toca la base y no se veía afectado. Test: `tests/test_conexion_libre_durante_el_modelo.py`, que mira el estado de la transacción mientras el modelo genera —al empezar y en cada trozo de la respuesta—, no la posición del `commit()`, así que falla si alguien añade una lectura entre los dos o dentro del bucle que recibe los trozos; cubre el saludo con historial y sin él, y `/llm/health` por sus dos caminos, el ping y la caché. **Fuera de este cambio** quedan dos rutas que leen la base y esperan a un servicio externo sin soltar la conexión (validación del 2026-09-26): la prueba del motor del panel, `POST /admin/config/gemini/test`, que espera al modelo, y `POST /auth/forgot-password` cuando la cuenta existe, que espera el envío por Resend (hasta `EMAIL_TIMEOUT_MS`, 10 s). Son poco frecuentes —un administrador probando el motor, y como mucho 5 recuperaciones por cuenta cada hora—, no el camino de una clase entera.
+
+**Medición** con `backend/scripts/medir_pool_bajo_carga.py` (proveedor falso de 30 s, 20 peticiones simultáneas por escenario desde cuentas distintas, Postgres 18 local; el CI no tiene Postgres, Q-3). Antes del arreglo: con y sin historial, 5 de 20 mensajes fallaban a los 30 s con `QueuePool limit` —sin historial ya en la autenticación, con un 500; con historial dentro del stream, al leer el contexto— y las 15 conexiones del pool estaban `idle in transaction` durante toda la generación; `/llm/health` con la caché vencida retenía las 15 durante los 10 s del sondeo. Después, en tres corridas sobre el mismo código —dos de la implementación y una de la validación—: las 20 terminan en los tres escenarios, sin ningún `QueuePool limit`, y ninguna conexión queda `idle in transaction` mientras el modelo genera (de 3 a 27 s del disparo). Fuera de la generación sí aparecen, en picos breves; donde consta la serie temporal, al llegar las 20 a la vez, mientras leen, y en una corrida también al cerrar, al guardar las respuestas, y cada pico dura una o dos muestras de 200 ms. El máximo varió con la corrida: de 2 a 10 conexiones `idle in transaction` sin historial y de 8 a 14 con historial. En dos de las tres corridas el pool llegó a sus 15 conexiones, así que en ese instante alguna petición pudo esperar su turno. No falló ninguna, y lo que no es el modelo —lecturas, escrituras y esa espera— cupo en 0,4 s por petición (30,4 s como mucho con un modelo de 30). El guion no mide esa espera por separado: solo cuenta los `QueuePool limit`. `/llm/health` no retuvo ninguna conexión en ningún momento.
+
 ### `limites.py` (2026-09-23, R-4)
 
 `Limite(maximo, ventana)` — ventana deslizante en memoria, por clave: `espera(clave)` devuelve los segundos hasta poder volver a intentarlo (o `None`), `anotar`, `olvidar`. Cuatro instancias: `FALLOS_DE_INICIO` (10 cada 15 min, por correo normalizado), `RECUPERACIONES` (5 por hora, por correo), `LLAMADAS_POR_MINUTO` (20) y `LLAMADAS_POR_DIA` (300), por estudiante, sumando mensajes y saludos (`comprobar_llamada_al_modelo`). `demasiados()` construye el 429 con `Retry-After`; `cuanto()` pone la espera en palabras, siempre hacia arriba.
 - **Por cuenta, no por IP**: el backend ve la IP del proxy (Cloudflare → Railway, 100.64.0.0/10), no la del estudiante; el PO decidió no cambiarlo.
-- **En memoria**: producción corre un solo proceso de uvicorn. Con más procesos o réplicas, cada uno contaría por su lado y el límite real se multiplicaría.
+- **En memoria**: producción corre un solo proceso de uvicorn. Con más procesos o réplicas, cada uno contaría por su lado y el límite real se multiplicaría. Desde el 2026-09-26 (ARQ2-04a) el `lifespan` de `app.main` **avisa** al arrancar si `WEB_CONCURRENCY` pide más de un proceso, nombrando los límites de intentos y el desbloqueo; es un aviso y no un error, para que un cambio de variable no tumbe el servicio durante el estudio. No ve un `--workers` explícito ni las réplicas: `docs/DEPLOY_RUNBOOK.md` §3.4 lo dice también. Tests: `tests/test_aviso_de_varios_procesos.py`.
 - La clave del correo vale exista la cuenta o no: el 429 no revela qué correos están registrados.
 - **Regla para quien lo usa**: comprobar y anotar sin un `await` de por medio; el inicio de sesión y el cambio de contraseña anotan antes de mirar la contraseña y borran la cuenta si acierta. Anotar al volver el fallo dejaba pasar peticiones en paralelo.
 - Barrido de lo caducado como mucho una vez por minuto, y solo con 10.000 claves vivas o más; tope de 50.000 claves (olvida la más antigua). Barrer en cada anotación bloqueaba el único proceso.
@@ -722,19 +730,21 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 ## 8. Main (`backend/app/main.py`)
 
-### Lifespan hook (lines 36-59)
+### Lifespan hook (lines 81-105)
 
 ```python
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if not settings.JWT_SECRET:
         raise RuntimeError("JWT_SECRET no está configurado...")
+    _avisar_si_hay_varios_procesos()
     mark_process_started()
     yield
 ```
 
 Razones documentadas:
 - Validación de `JWT_SECRET` aquí (no en `config.py`): procesos auxiliares deben importar `settings` sin requerir JWT, pero el web service NO puede bootear sin él.
+- `_avisar_si_hay_varios_procesos()` (ARQ2-04a, 2026-09-26): un aviso, no un error, si `WEB_CONCURRENCY` pide más de un proceso; ver §7, `limites.py`.
 - `mark_process_started()` (de `admin/config_service`) pinea `_PROCESS_START_TS` aquí (no import time — re-imports en tests/tooling lo reseteaban; F7).
 
 ### CORS

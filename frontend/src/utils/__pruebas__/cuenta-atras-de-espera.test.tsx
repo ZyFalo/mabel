@@ -16,10 +16,10 @@ import {
  * Lo que se vigila aquí no es que el número exista, sino las cuatro formas
  * en que una cuenta atrás honesta se convierte en una que miente:
  *
- *   1. Apareciendo desde el segundo 0. La mediana medida en producción es
- *      4,1 s (149 respuestas, 2026-09-21): un contador que arranque de
- *      inmediato parpadea y se va antes de que nadie lo lea, y más de la
- *      mitad de las veces sobra por completo.
+ *   1. Apareciendo desde el segundo 0. Casi la mitad de las respuestas del
+ *      modelo caliente llega en menos de un segundo (medición del
+ *      2026-09-26): un contador que arranque de inmediato parpadea y se va
+ *      antes de que nadie lo lea, y en esas esperas sobra por completo.
  *   2. Congelándose en «0 s» al agotarse. Un cero que no avanza es la
  *      señal más rápida de que una pantalla está colgada — y sería falso,
  *      porque el modelo sigue trabajando.
@@ -34,9 +34,18 @@ import {
  * seguidos de lector de pantalla, que tapan el hilo de la conversación.
  * Quien escucha la pantalla necesita el cambio de etapa (cuatro veces como
  * máximo), no el tictac.
+ *
+ * Todo esto es el perfil caliente. El de arranque en frío no tiene cuenta
+ * atrás por segundos, y lo vigila `espera-en-frio.test.tsx`.
  */
 
 const VARIANTES = ['card', 'inline'] as const
+
+/**
+ * Un segundo en mitad de la cuenta atrás. Con las cifras del 2026-09-26 es
+ * el 9, que muestra «5 s»; con otra calibración sigue cayendo dentro.
+ */
+const EN_LA_CUENTA = Math.floor((COUNTDOWN_APPEARS_AT_SECONDS + TYPICAL_WAIT_SECONDS) / 2)
 
 /** La región viva y la cifra de un render, para compararlas. */
 function partes(contenedor: HTMLElement) {
@@ -49,7 +58,7 @@ function partes(contenedor: HTMLElement) {
 }
 
 describe('Cuándo se ve la cuenta atrás', () => {
-  it('no aparece en los primeros segundos, que es cuando llega la mayoría', () => {
+  it('no aparece en los primeros segundos, que es cuando llega casi la mitad', () => {
     for (let s = 0; s < COUNTDOWN_APPEARS_AT_SECONDS; s++) {
       expect(
         waitCountdownLabel(s),
@@ -67,9 +76,14 @@ describe('Cuándo se ve la cuenta atrás', () => {
       )
     }
     // El primer segundo visible y el último, explícitos, para que se lea
-    // qué ve el estudiante y no solo la fórmula.
-    expect(waitCountdownLabel(5)).toBe('5 s')
-    expect(waitCountdownLabel(9)).toBe('1 s')
+    // qué ve el estudiante y no solo la fórmula (con las cifras del
+    // 2026-09-26, «9 s» en el segundo 5 y «1 s» en el 13). Escritos con las
+    // constantes para que recalibrar sea cambiar `constants/llmWait.ts` y
+    // nada más.
+    expect(waitCountdownLabel(COUNTDOWN_APPEARS_AT_SECONDS)).toBe(
+      `${TYPICAL_WAIT_SECONDS - COUNTDOWN_APPEARS_AT_SECONDS} s`,
+    )
+    expect(waitCountdownLabel(TYPICAL_WAIT_SECONDS - 1)).toBe('1 s')
   })
 
   it('al agotarse el objetivo dice «ya casi», y nunca un cero congelado', () => {
@@ -85,9 +99,11 @@ describe('Cuándo se ve la cuenta atrás', () => {
   })
 
   it('deja de prometer cuando la espera ya es anómala', () => {
-    // Pasado el 97 % de lo medido, la cuenta atrás se calla: sostener «ya
-    // casi» en el segundo 90 sería la misma mentira que prometer 90 s.
-    for (const s of [WAIT_STAGE_SECONDS.unusual, 30, WAIT_STAGE_SECONDS.stalled, 90, 141]) {
+    // Pasado todo lo medido con el modelo caliente, la cuenta atrás se
+    // calla: sostener «ya casi» en el segundo 90 sería la misma mentira que
+    // prometer 90 s.
+    const { unusual, stalled } = WAIT_STAGE_SECONDS
+    for (const s of [unusual, stalled - 1, stalled, stalled * 2, stalled * 3]) {
       expect(waitCountdownLabel(s), `sigue prometiendo en el segundo ${s}`).toBeNull()
     }
   })
@@ -106,19 +122,21 @@ describe('Cuándo se ve la cuenta atrás', () => {
   it('cuenta en segundos enteros, no en decimales del reloj', () => {
     // `useElapsedSeconds` hace tick cada 500 ms; un 6,5 no puede pintar
     // «3,5 s» en pantalla.
-    expect(waitCountdownLabel(6.9)).toBe('4 s')
+    expect(waitCountdownLabel(COUNTDOWN_APPEARS_AT_SECONDS + 1.9)).toBe(
+      `${TYPICAL_WAIT_SECONDS - COUNTDOWN_APPEARS_AT_SECONDS - 1} s`,
+    )
   })
 })
 
 describe('La cifra no se anuncia; el cambio de etapa sí', () => {
   it.each(VARIANTES)('la cifra queda fuera de la región viva (%s)', (variant) => {
     const { container } = render(
-      <StreamingIndicator elapsedSeconds={7} hasFirstToken={false} variant={variant} />,
+      <StreamingIndicator elapsedSeconds={EN_LA_CUENTA} hasFirstToken={false} variant={variant} />,
     )
     const { region, cifra, regiones } = partes(container)
 
-    expect(cifra, 'no se pintó ninguna cuenta atrás en el segundo 7').not.toBeNull()
-    expect(cifra).toHaveTextContent('3 s')
+    expect(cifra, `no se pintó ninguna cuenta atrás en el segundo ${EN_LA_CUENTA}`).not.toBeNull()
+    expect(cifra).toHaveTextContent(`${TYPICAL_WAIT_SECONDS - EN_LA_CUENTA} s`)
     expect(regiones.length, 'más de una región viva: el aviso se anunciaría por duplicado').toBe(1)
     expect(
       region!.contains(cifra!),
@@ -134,15 +152,19 @@ describe('La cifra no se anuncia; el cambio de etapa sí', () => {
 
   it.each(VARIANTES)('en la región viva va el texto de la etapa (%s)', (variant) => {
     const { container } = render(
-      <StreamingIndicator elapsedSeconds={7} hasFirstToken={false} variant={variant} />,
+      <StreamingIndicator elapsedSeconds={EN_LA_CUENTA} hasFirstToken={false} variant={variant} />,
     )
     // Esto es lo que SÍ debe oírse, y cambia cuatro veces como máximo.
-    expect(partes(container).region).toHaveTextContent(streamingStatusText(7))
+    expect(partes(container).region).toHaveTextContent(streamingStatusText(EN_LA_CUENTA))
   })
 
   it.each(VARIANTES)('sin cifra antes del umbral, aunque ya se esté esperando (%s)', (variant) => {
     const { container } = render(
-      <StreamingIndicator elapsedSeconds={2} hasFirstToken={false} variant={variant} />,
+      <StreamingIndicator
+        elapsedSeconds={COUNTDOWN_APPEARS_AT_SECONDS - 1}
+        hasFirstToken={false}
+        variant={variant}
+      />,
     )
     expect(partes(container).cifra).toBeNull()
   })

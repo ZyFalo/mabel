@@ -1,6 +1,6 @@
 import type { LlmStatus } from '../hooks/useLlmPrewarm'
 import type { AvatarState } from '../components/voice/LayeredMabelAvatar'
-import { WAIT_STAGE_SECONDS } from '../constants/llmWait'
+import { waitProfileFor, waitStageFor, type WaitStage } from '../constants/llmWait'
 
 /**
  * Un solo estado de Mabel, contado en su propio lenguaje.
@@ -14,16 +14,19 @@ import { WAIT_STAGE_SECONDS } from '../constants/llmWait'
  * El orden de las reglas es deliberado: lo que bloquea la conversación pesa
  * más que lo que la describe. Una sesión terminada o un modelo caído mandan
  * sobre cualquier estado del avatar, porque explican por qué no va a pasar
- * nada; y dentro de la espera, una tardanza anómala manda sobre el arranque
- * en frío, porque una espera larga sin explicación se lee como una
- * aplicación rota.
+ * nada.
  *
- * LOS CORTES Y LAS CIFRAS vienen de `constants/llmWait.ts`, medidos sobre
- * producción (149 respuestas, 2026-09-21: mediana 4,1 s, p90 7,4 s). Hasta
- * ese día esta píldora prometía «puede tardar hasta 90 segundos», cifra
- * heredada de cuando el modelo vivía en una GPU que se apagaba por
- * inactividad. Ninguno de los textos de espera nombra ya una cifra: la
- * cuenta atrás de `StreamingIndicator` la deriva del tiempo real.
+ * DENTRO DE LA ESPERA manda la etapa que calcula `useEsperaDelModelo`, con
+ * los dos perfiles de `constants/llmWait.ts`. Con el modelo caliente, una
+ * tardanza anómala se dice como tal. Con el modelo arrancando en frío, no:
+ * hasta el 2026-09-26 la regla era que «una tardanza anómala manda sobre
+ * el arranque en frío», y a los 45 s esta píldora decía «La respuesta está
+ * tardando demasiado» en mitad de un arranque normal de dos a tres minutos
+ * (cinco medidos el 2026-09-26, de 139 a 201 s). Ahora
+ * dice que Mabel despierta, y solo pasado el tope, que tarda demasiado.
+ *
+ * Ninguno de los textos nombra una cifra: la única indicación de tiempo es
+ * la de `StreamingIndicator`, fuera de toda región viva.
  */
 
 export type StatusTone = 'ready' | 'waiting' | 'alert' | 'neutral'
@@ -38,8 +41,18 @@ interface StatusInput {
   llmStatus: LlmStatus
   /** La conversación ya se cerró: no hay nada que esperar. */
   sessionEnded?: boolean
-  /** Segundos que lleva generando, para graduar el mensaje de espera. */
+  /**
+   * Segundos que lleva generando. Solo cuenta si no llega `waitStage`: se
+   * leen entonces con el perfil que toque a `llmStatus`, sin memoria de lo
+   * ya mostrado.
+   */
   waitSeconds?: number
+  /**
+   * La etapa de la espera que se muestra (`useEsperaDelModelo`). Chat y Voz
+   * la pasan siempre: es la que no retrocede si el modelo cambia de estado
+   * a mitad de la espera.
+   */
+  waitStage?: WaitStage
   /** El navegador no puede dictar (Firefox). Solo aplica al modo voz. */
   micUnsupported?: boolean
   /** Modo voz: el turno se está enviando. */
@@ -59,11 +72,27 @@ export function colorsForTone(tone: StatusTone) {
   return TONE_COLORS[tone]
 }
 
+/**
+ * La píldora durante la espera, por etapa. Más corta que el texto del hilo,
+ * y en caliente cambia un corte más tarde (`slow` sigue diciendo lo mismo
+ * que `careful`): la píldora vive junto a la cara, que ya se tensa.
+ */
+const WAIT_PILL: Record<WaitStage, string> = {
+  thinking: 'Mabel está pensando…',
+  careful: 'Mabel está pensando una respuesta cuidadosa…',
+  slow: 'Mabel está pensando una respuesta cuidadosa…',
+  unusual: 'Mabel se está tomando más tiempo del habitual…',
+  waking: 'Mabel está despertando…',
+  stillWaking: 'Mabel sigue despertando…',
+  stalled: 'La respuesta está tardando demasiado',
+}
+
 export function getMabelState({
   avatarState,
   llmStatus,
   sessionEnded = false,
   waitSeconds = 0,
+  waitStage,
   micUnsupported = false,
   processing = false,
   awaitingGesture = false,
@@ -78,24 +107,11 @@ export function getMabelState({
   if (avatarState === 'speaking') return { text: 'Mabel está hablando…', tone: 'ready' }
 
   if (avatarState === 'thinking' || processing) {
-    // De más raro a más normal. Lo anómalo manda sobre el arranque en frío:
-    // si se pasó de `stalled`, lo que le importa al estudiante es que algo
-    // va mal, no por qué el modelo estaba dormido.
-    if (waitSeconds >= WAIT_STAGE_SECONDS.stalled) {
-      return { text: 'La respuesta está tardando demasiado', tone: 'waiting' }
-    }
-    if (waitSeconds >= WAIT_STAGE_SECONDS.unusual) {
-      return { text: 'Mabel se está tomando más tiempo del habitual…', tone: 'waiting' }
-    }
-    // Un modelo que despertaba de un apagado por inactividad era la causa
-    // dominante de las esperas largas; ya no lo es (producción corre un
-    // modelo sin arranque en frío), pero el estado sigue existiendo y se
-    // explica sin prometer una duración.
-    if (llmStatus === 'cold') return { text: 'Mabel está despertando…', tone: 'waiting' }
-    if (waitSeconds >= WAIT_STAGE_SECONDS.careful) {
-      return { text: 'Mabel está pensando una respuesta cuidadosa…', tone: 'waiting' }
-    }
-    return { text: 'Mabel está pensando…', tone: 'waiting' }
+    // Mabel-Gemma4 en Modal se apaga tras cinco minutos sin tráfico, así
+    // que un arranque en frío vuelve a ser la causa más probable de una
+    // espera larga. La etapa ya sabe si lo es; aquí solo se cuenta.
+    const stage = waitStage ?? waitStageFor(waitProfileFor(llmStatus), waitSeconds)
+    return { text: WAIT_PILL[stage], tone: 'waiting' }
   }
 
   // 3. Cómo acompaña cuando no pasa nada (ver D-26).

@@ -239,25 +239,25 @@
 
 /* ── Espera larga: Mabel piensa por etapas ──────────────────
    Mientras Mabel tarda, la mirada sube y las cejas se juntan: sostener
-   la misma expresión hace parecer que se colgó. Los cortes los decide
-   `thinkingStage()` de `constants/llmWait.ts` —etapa 1 a los 5 s, 2 a los
-   10 s, 3 a los 20 s— para que cara y texto cuenten lo mismo.
+   la misma expresión hace parecer que se colgó. La etapa la decide
+   `useEsperaDelModelo`, con los dos perfiles de `constants/llmWait.ts`,
+   para que cara y texto cuenten lo mismo. Las cifras viven solo allí, con
+   su medición: aquí no se repiten, porque envejecen.
 
-   CUÁNTO SE VE CADA ETAPA (medición de producción del 2026-09-21, 149
-   respuestas en frío: mediana 4,1 s, p90 7,4 s, 3 % por encima de 15 s):
+   QUIÉN VE CADA ETAPA (medición del 2026-09-26, Mabel-Gemma4 en Modal):
+     - En caliente, la cara sube por los cortes de `WAIT_STAGE_SECONDS`.
+       Casi la mitad de las respuestas llega antes del primer corte, sin
+       gesto que ver, y el resto se reparte por las etapas 1 y 2: la 3 es
+       ya una espera anómala.
+     - En un arranque en frío, que dura minutos, Mabel despierta en la
+       etapa 2 y pasa a la 3 al cabo de `COLD_WAIT_SECONDS.stillWaking`:
+       ahí sí se ven las dos etapas altas, y durante mucho rato.
+   Dentro de una espera la cara nunca se relaja, salvo cuando un fallo del
+   caliente resulta ser un arranque en frío (`advanceWait`).
 
-     etapa 0  (< 5 s)     56 % de las esperas — no hay gesto que ver
-     etapa 1  (5-10 s)    ~40 % — es LA etapa que ve la gente
-     etapa 2  (10-20 s)   unas pocas de cada cien
-     etapa 3  (≥ 20 s)    menos del 3 %
-
-   Eso cambia el diseño del gesto: la progresión no puede guardarse lo
-   bueno para la etapa 3, porque casi nadie llega. La etapa 1 lleva más de
-   la mitad del recorrido y las otras dos lo rematan.
-
-   El «hasta 90 s» que decía este comentario hasta el 2026-09-21 era cierto
-   cuando el modelo vivía en Modal.com sobre una GPU que se apagaba sola;
-   producción corre Gemini desde hace meses y no tiene arranque en frío.
+   El diseño del gesto sigue cargado al principio (ver los valores de
+   abajo): la etapa 1 es la que ve casi todo el mundo en caliente, así que
+   lleva más de la mitad del recorrido y las otras dos lo rematan.
 
    La mirada va en `--gaze-y`, que se SUMA a la del puntero en lugar de
    sustituirla.
@@ -283,9 +283,9 @@
    Los nuevos caben enteros en `--iris-shift-max`: el tope pasa de 3,6
    veces el límite medido a 0,8 veces. Y no reparten el recorrido en
    tercios iguales sino cargados al principio (56 %, 83 %, 100 % del
-   tope), porque con los cortes de arriba la etapa 1 es la única que la
-   mayoría llega a ver: repartir en tercios dejaba el gesto visible en un
-   tercio de un movimiento que ya es de menos de un píxel. */
+   tope), porque en caliente la etapa 1 es la única que la mayoría llega
+   a ver: repartir en tercios dejaba el gesto visible en un tercio de un
+   movimiento que ya es de menos de un píxel. */
 .layered-mabel--thinking[data-thinking-stage='1'] {
   --gaze-y: -0.5px;
 }
@@ -302,10 +302,11 @@
   transform: translateY(-0.6%) rotate(6deg);
 }
 
-/* Etapa 3: la espera ya no es normal (≥ 20 s: menos del 3 % de lo medido,
-   y el texto a estas alturas admite que algo va lento). La respiración se
-   alarga y las cejas quedan claramente asimétricas. Se llamaba
-   «despertando del descanso» cuando el modelo tenía arranque en frío. */
+/* Etapa 3: en caliente, la espera ya no es normal y el texto admite que va
+   lenta; en un arranque en frío, Mabel lleva más de un minuto despertando.
+   La respiración se alarga y las cejas quedan claramente asimétricas: es
+   la cara que se llamó «despertando del descanso», y en frío vuelve a
+   serlo. */
 .layered-mabel--thinking[data-thinking-stage='3'] {
   --gaze-y: -0.9px;
 }

@@ -1,4 +1,9 @@
-## ADDED Requirements
+# auth-frontend Specification
+
+## Purpose
+Creada al archivar fase-2-auth-consentimiento (marzo-mayo de 2026). El 2026-09-26 se le dio el formato de especificación (seguía escrita como delta y OpenSpec no podía fusionar en ella los cambios que la amplían), sin revisar sus requisitos: lo viejo no se reconstruye (decisión del PO del 2026-09-25).
+
+## Requirements
 
 ### Requirement: Landing page (#01)
 The system SHALL render a landing page at route `/` that displays the Mabel IA logo, title, tagline, a brief description (2-3 paragraphs), a "Registrarse" primary button navigating to `/register`, an "Iniciar sesion" secondary button navigating to `/login`, a "Como funciona?" section with 3 step cards, an institutional UMB section, and a privacy policy link. The page SHALL NOT require authentication.

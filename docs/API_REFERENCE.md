@@ -258,7 +258,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"topic_hint": "string | null", "checkin_payload": {CheckinPayload} | null}
   ```
-  `CheckinPayload` (todos opcionales): `mood` (0-10), `energy` (1-4), `stress` (1-4), `sleep_quality` (`mal|regular|bien|muy_bien`), `sleep` (0-24), `loneliness` (1-4), `focus` (lista de `Academico|Social|Familiar|Pareja|Salud|Economico|Futuro|Otro`), `focus_other` (≤80), `note` (≤500).
+  `CheckinPayload` (todos opcionales): `mood` (0-10), `energy` (1-4), `stress` (1-4), `sleep_quality` (`mal|regular|bien|muy_bien`), `sleep` (0-24), `loneliness` (1-4), `focus` (lista de hasta 8 de `Academico|Social|Familiar|Pareja|Salud|Economico|Futuro|Otro`, o uno solo como texto, el formato antiguo), `focus_other` (≤80), `note` (≤500). Una lista de más de 8 valores responde **422** sin guardar nada, también al ajustar el check-in (PER2-04, 2026-09-26): sin tope, una lista de valores repetidos viajaba en el prompt de cada mensaje.
 - **Response 201** (`CreateSessionResponse`):
   ```json
   {"id": "uuid", "started_at": "iso8601", "ended_at": null, "topic_hint": "string | null", "checkin_opt_in": bool, "checkin_completed_at": "iso8601 | null", "avatar_used": bool, "previous_session_closed": bool}

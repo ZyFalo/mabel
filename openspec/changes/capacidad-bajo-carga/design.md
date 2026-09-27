@@ -46,6 +46,7 @@ Verificado en el código actual (FastAPI 0.135.1, SQLAlchemy 2.0.48, bcrypt 4.2.
 7. **Un aviso y no un error si `WEB_CONCURRENCY` > 1.** Un cambio de variable no debe tumbar el servicio durante el estudio; el aviso queda en los registros de Railway con la consecuencia explicada.
    - *Limitación conocida*: desde dentro de un worker no se ven ni `--workers` pasado por la línea de órdenes ni las réplicas de Railway. Por eso `docs/DEPLOY_RUNBOOK.md` lo dirá también.
 8. **La prueba estructural observa la transacción, no el orden de las líneas.** `FakeAsyncSession` gana un indicador de transacción abierta (lo activan `execute` y `flush`; lo apagan `commit` y `rollback`), y un proveedor falso anota ese indicador en el instante en que empieza `generate_stream`. Así la prueba sigue valiendo aunque el código se reordene, y falla si alguien añade una lectura entre el `commit()` y el modelo.
+   - *Reforzado tras la validación del 2026-09-26*: el proveedor falso responde en varios trozos y anota el indicador también en cada reanudación, y la prueba exige que siga cerrado en todos. Así falla además si alguien lee la base dentro del bucle que recibe los trozos, que es donde ④ y ⑥ van a trabajar (M9).
 9. **La medición de capacidad es un script manual y no una prueba del CI**, porque el CI no tiene Postgres (Q-3). `backend/scripts/medir_pool_bajo_carga.py` arranca contra el Postgres de `docker compose` (puerto 5433) un proveedor falso compatible con OpenAI que tarda 30 s, dispara 20 envíos simultáneos con cuentas de prueba locales sin superar el límite de R-4, y muestrea `pg_stat_activity`. Cuando llegue Q-3, se convierte en prueba de integración.
 
 ## Risks / Trade-offs
@@ -67,15 +68,18 @@ Cada mutación se aplica sobre el código, se corre la suite completa con `PYTHO
 | M1 | Quitar el `commit()` nuevo de `send_message` | `test_send_message_sin_historial_suelta_la_conexion`, `test_send_message_con_historial_suelta_la_conexion` |
 | M2 | Devolver ese `commit()` dentro de `if save_history:` | `test_send_message_sin_historial_suelta_la_conexion` |
 | M3 | Quitar el `commit()` de `generate_greeting` | `test_el_saludo_suelta_la_conexion` |
+| M3b | Meter el `commit()` de `generate_greeting` dentro de `if save_history:` (V6 de la validación del 2026-09-26) | `test_el_saludo_suelta_la_conexion[sin-historial]` |
 | M4 | Quitar el `commit()` de `/llm/health` | `test_llm_health_suelta_la_conexion_antes_del_ping` |
+| M4b | Bajar el `commit()` de `/llm/health` hasta justo antes del ping (V3 de la validación) | `test_llm_health_suelta_la_conexion_con_la_cache_fresca` |
 | M5 | Quitar `pool_pre_ping` o `pool_recycle` (dos mutaciones) | `test_el_pool_verifica_y_recicla_conexiones` |
 | M6 | Devolver al event loop una llamada a bcrypt (una por camino, cinco) | el caso de ese camino en `test_otra_corrutina_avanza_mientras_se_calcula_el_hash` |
 | M7 | Quitar el tope de la lista de `focus` | `test_focus_con_nueve_valores_se_rechaza`, `test_el_ajuste_tambien_tiene_tope` |
 | M8 | Quitar el aviso, o invertir su condición | `test_avisa_si_web_concurrency_pide_mas_de_un_worker` o `test_no_avisa_con_un_solo_proceso` |
+| M9 | Leer la base dentro del bucle que recibe los trozos del modelo en `send_message` (V5 de la validación) | `test_send_message_sin_historial_suelta_la_conexion`, `test_send_message_con_historial_suelta_la_conexion` |
 
 **Medición de capacidad** con `backend/scripts/medir_pool_bajo_carga.py`, antes y después del arreglo:
 - *Antes* se espera que alguna de las 20 peticiones falle al agotar el pool a los ~30 s, con sesiones `idle in transaction` durante la generación.
-- *Después*: las 20 terminan y no queda ninguna sesión `idle in transaction`.
+- *Después*: las 20 terminan, ninguna falla por esperar una conexión y no queda ninguna sesión `idle in transaction` durante la generación. Medido el 2026-09-26: se cumple en las tres corridas, y al llegar las 20 a la vez el pool puede llenarse un instante sin que falle ninguna (ver la tarea 6.2).
 - Se repite con `save_history` encendido y apagado, y para `/llm/health` con la caché vencida.
 
 **En producción**, tras el despliegue que pida el PO: con el usuario de solo lectura, muestrear `pg_stat_activity` mientras se envía un mensaje de prueba, y confirmar que ninguna conexión del backend queda `idle in transaction` durante la respuesta.

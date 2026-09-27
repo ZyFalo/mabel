@@ -17,8 +17,9 @@ Estados posibles (idénticos para ambos providers):
   - down  → cualquier otro error o timeout
 
 Performance (CR-B1+B3, review 2026-05-26):
-  - La AsyncSession de BD se libera ANTES del httpx (~15s en cold start)
-    para no holdear conexión del pool durante 30+ pollers concurrentes.
+  - La conexión de BD se suelta con un `commit()` ANTES del httpx (~15s en
+    cold start) para no holdearla durante 30+ pollers concurrentes. Hasta
+    el 2026-09-26 esto solo lo decía el comentario (PER2-02).
   - El resultado se cachea server-side con TTL 15s — el endpoint es
     global (no depende del user), así que un solo ping por TTL window
     sirve a todos los usuarios y previene rate-limit 429 de Gemini
@@ -178,19 +179,24 @@ async def llm_health(
     para pre-warming: invocar al montar Chat, Voice, Home, CheckIn,
     Admin Dashboard, y al recuperar el foco si lleva >5 min.
 
-    Performance (CR-B1+B3): resolver provider DESDE BD primero, liberar
-    inmediatamente la session (Depends cleanup), y luego hacer httpx
+    Performance (CR-B1+B3): resolver provider DESDE BD primero, soltar
+    inmediatamente la conexión con un `commit()` (R2-5), y luego hacer httpx
     contra el provider externo o servir resultado cacheado. Sin esto,
     bajo carga concurrente de pollers, el pool de Postgres se agota
     durante cold starts de Modal (15s × N usuarios = exhaustion).
     """
-    # PASO 1: resolver provider activo y SOLTAR la session DB.
-    # FastAPI mantiene `db` abierta hasta que esta función retorna, así
-    # que no podemos liberarla manualmente. Pero como `resolve_active_provider`
-    # es el ÚNICO uso de db en este endpoint, restringir su scope a esta
-    # línea minimiza el window de hold. El httpx que viene después usa
-    # 0 conexiones de Postgres.
+    # PASO 1: resolver provider activo y SOLTAR la conexión.
+    # La sesión de la dependencia vive hasta que termina la respuesta, y la
+    # transacción que abrieron las lecturas —el usuario en
+    # `get_current_user`, el proveedor aquí— retiene una conexión del pool
+    # hasta el siguiente `commit()`. Este comentario prometía «0 conexiones»
+    # durante el ping sin que ninguna línea lo cumpliera: la ronda 2 de la
+    # auditoría midió 12 retenidas con la caché vencida y el pool entero en
+    # el primer minuto de un arranque en frío de Modal (PER2-02). Confirmar
+    # solo lecturas no escribe nada; suelta la conexión antes del ping y de
+    # la caché por igual (`tests/test_conexion_libre_durante_el_modelo.py`).
     provider = await resolve_active_provider(db)
+    await db.commit()
 
     # PASO 2: cache server-side por provider con TTL.
     # Si hay entrada fresca, servir sin tocar el provider externo.

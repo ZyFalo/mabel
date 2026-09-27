@@ -61,7 +61,7 @@ ADMIN_EMAIL=admin@local.dev
 ADMIN_PASSWORD=Admin123!
 ```
 
-**Para usar Mabel-Gemma4 vía Modal localmente**: cambiar `LLM_FLAVOR=mabel_gemma4`, `LLM_BASE_URL=https://<modal-url>/v1`, y `LLM_API_KEY=<modal-token>`. Cold start de 60-90s aplica.
+**Para usar Mabel-Gemma4 vía Modal localmente**: cambiar `LLM_FLAVOR=mabel_gemma4`, `LLM_BASE_URL=https://<modal-url>/v1`, y `LLM_API_KEY=<modal-token>`. Aplica el arranque en frío: de dos a tres minutos hasta la primera palabra tras más de 5 min sin tráfico (medido el 2026-09-26, de 139 a 201 s; cifras en `frontend/src/constants/llmWait.ts`).
 
 **Para correr sin LLM**: dejar `LLM_API_KEY` vacío. El backend arranca pero los endpoints de chat devolverán 5xx hasta configurar.
 

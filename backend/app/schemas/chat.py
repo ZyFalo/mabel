@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -78,8 +78,18 @@ class CheckinPayload(BaseModel):
     # `focus` admite tanto lista (multi-select actual) como string
     # (formato legacy). Validamos los valores conocidos pero NO
     # rechazamos otros para no romper sesiones antiguas.
+    #
+    # La lista tiene tope de 8, el número de opciones distintas (PER2-04,
+    # 2026-09-26): sin él, una lista con miles de valores repetidos se
+    # guardaba en la sesión y viajaba en el prompt de cada mensaje. Va sobre
+    # el miembro lista de la unión porque sobre la unión entera Pydantic no
+    # lo aplica de forma fiable. Las respuestas devuelven `checkin_payload`
+    # como `dict`, así que no afecta a lo ya guardado.
     focus: (
-        list[Literal["Academico", "Social", "Familiar", "Pareja", "Salud", "Economico", "Futuro", "Otro"]]
+        Annotated[
+            list[Literal["Academico", "Social", "Familiar", "Pareja", "Salud", "Economico", "Futuro", "Otro"]],
+            Field(max_length=8),
+        ]
         | Literal["Academico", "Social", "Familiar", "Pareja", "Salud", "Economico", "Futuro", "Otro"]
         | None
     ) = None

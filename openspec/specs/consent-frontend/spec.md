@@ -1,4 +1,9 @@
-## ADDED Requirements
+# consent-frontend Specification
+
+## Purpose
+Creada al archivar fase-2-auth-consentimiento (marzo-mayo de 2026). El 2026-09-26 se le dio el formato de especificación (seguía escrita como delta y OpenSpec no podía fusionar en ella los cambios que la amplían), sin revisar sus requisitos: lo viejo no se reconstruye (decisión del PO del 2026-09-25).
+
+## Requirements
 
 ### Requirement: Consent page (#06)
 The system SHALL render a consent page at route `/consent` (authenticated). On mount, it SHALL call `GET /api/v1/consent-versions/active` to load the active consent version dynamically. The page SHALL display: title "Consentimiento Informado", a version badge (from `consent_versions.version`), the full legal text from `consent_versions.body` in a scrollable read-only area, a purpose section, an ARCO rights section, a scope selector (radio buttons: "Solo uso" / "Uso + mejora anonima"), an acceptance checkbox ("He leido y acepto el consentimiento informado"), an "Aceptar y continuar" primary button (disabled until checkbox is checked AND scope is selected AND scroll has reached the end), and a "Rechazar" secondary button.

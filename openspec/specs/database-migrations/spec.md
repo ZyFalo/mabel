@@ -1,4 +1,9 @@
-## ADDED Requirements
+# database-migrations Specification
+
+## Purpose
+Creada al archivar fase-1-infraestructura-bd (marzo-mayo de 2026). El 2026-09-26 se le dio el formato de especificación (seguía escrita como delta y OpenSpec no podía fusionar en ella los cambios que la amplían), sin revisar sus requisitos: lo viejo no se reconstruye (decisión del PO del 2026-09-25).
+
+## Requirements
 
 ### Requirement: Alembic configuration
 Alembic SHALL be configured within the `backend/` directory with async support and connection to PostgreSQL via the `DATABASE_URL` environment variable.

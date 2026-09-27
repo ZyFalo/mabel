@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import os
 import uuid
@@ -62,6 +63,13 @@ class AuthService:
         # sobre el correo no tienen que construirlo.
         self.email_service = email_service
 
+    # bcrypt con 12 rondas son unos 170 ms de CPU. Estos dos helpers son
+    # síncronos y NUNCA se llaman tal cual desde una corrutina: cada llamada
+    # va a un hilo con `asyncio.to_thread`, y bcrypt suelta el GIL mientras
+    # calcula, así que el event loop sigue atendiendo a los demás (E-2). Antes,
+    # treinta inicios de sesión a la vez congelaban todas las conversaciones.
+    # Son el único sitio con `rounds=12`: `AccountService.change_password` los
+    # reutiliza. Vigilado por `tests/test_bcrypt_fuera_del_bucle.py`.
     @staticmethod
     def hash_password(password: str) -> str:
         salt = bcrypt.gensalt(rounds=12)
@@ -110,7 +118,7 @@ class AuthService:
         if existing:
             raise ValueError("DUPLICATE_EMAIL")
 
-        hashed = self.hash_password(password)
+        hashed = await asyncio.to_thread(self.hash_password, password)
         user = await self.user_repo.create(
             email=email, hashed_password=hashed, display_name=display_name
         )
@@ -141,7 +149,7 @@ class AuthService:
         if user.disabled_at is not None:
             raise ValueError(f"DISABLED:{user.disabled_reason}")
 
-        if not self.verify_password(password, user.hashed_password):
+        if not await asyncio.to_thread(self.verify_password, password, user.hashed_password):
             raise CredencialesInvalidas(user.id)
 
         token = self.create_jwt(user.id, user.role, remember_me)
@@ -254,7 +262,7 @@ class AuthService:
         if record.expires_at.replace(tzinfo=UTC) < datetime.now(UTC):
             raise ValueError("EXPIRED_TOKEN")
 
-        hashed = self.hash_password(request.new_password)
+        hashed = await asyncio.to_thread(self.hash_password, request.new_password)
         await self.user_repo.update_password(record.user_id, hashed)
         await self.password_reset_repo.mark_used(record.id)
         usuario = await self.user_repo.get_by_id(record.user_id)

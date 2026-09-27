@@ -1,6 +1,6 @@
 /**
  * StreamingIndicator — Indicador de "Mabel está pensando" con texto
- * progresivo según los segundos transcurridos.
+ * progresivo según la etapa de la espera.
  *
  * Antes había dos copias casi-iguales en Chat.tsx (welcome y mid-
  * conversation). Una sola fuente reduce drift cuando ajustamos
@@ -11,42 +11,71 @@
  *   'inline'  — solo los dots + texto, para usar dentro de otra burbuja
  *
  * ACCESIBILIDAD (audit 2026-05-24):
- * El texto cambia en los cortes de `WAIT_STAGE_SECONDS` (5, 10, 20, 45 s
- * desde el 2026-09-21; antes 3/10/25/60, calibrados para una espera de
- * noventa segundos que ya no ocurre). Cada cambio se anuncia vía
- * aria-live="polite" en el <span> de texto. El contenedor NO lleva
- * aria-label dinámico (eso causaba double-speak en algunos AT y silencio
- * total en otros — la conducta de label-changes en regiones live no es
- * estándar).
+ * El texto cambia cuando cambia la etapa de la espera, que sale de
+ * `useEsperaDelModelo` con los dos perfiles de `constants/llmWait.ts` —el
+ * caliente y el de arranque en frío de Mabel-Gemma4, que Modal apaga tras
+ * cinco minutos sin tráfico—; las cifras de cada uno viven allí. Hasta el
+ * 2026-09-26 este comentario decía que ese arranque «ya no ocurre», cierto
+ * solo mientras producción corrió Gemini. Cada cambio de etapa se
+ * anuncia vía aria-live="polite" en el <span> de texto. El
+ * contenedor NO lleva aria-label dinámico (eso causaba double-speak en
+ * algunos AT y silencio total en otros — la conducta de label-changes en
+ * regiones live no es estándar).
  *
- * LA CUENTA ATRÁS VA FUERA DE LA REGIÓN VIVA, y esto es lo único
- * delicado del componente: es una cifra que cambia cada segundo, así que
- * dentro del aria-live serían decenas de anuncios seguidos. Se pinta como
- * HERMANA del <span> que se anuncia, y además con aria-hidden. Lo vigila
- * `utils/__pruebas__/cuenta-atras-de-espera.test.tsx`.
+ * LA INDICACIÓN DE TIEMPO VA FUERA DE LA REGIÓN VIVA, y esto es lo único
+ * delicado del componente: en caliente es una cifra que cambia cada
+ * segundo, así que dentro del aria-live serían decenas de anuncios
+ * seguidos; en frío es cuánto suele durar un arranque («suele tardar…»,
+ * `COLD_WAIT_HINT`), que tampoco se anuncia: la duración ya la dijo una vez,
+ * en palabras, el texto de «despertando». Se pinta como HERMANA del <span> que se anuncia,
+ * y además con aria-hidden. Lo vigilan
+ * `utils/__pruebas__/cuenta-atras-de-espera.test.tsx` y
+ * `utils/__pruebas__/espera-en-frio.test.tsx`.
  *
  * La clase `.streaming-countdown` no tiene estilo en ninguna hoja —el
  * componente se pinta en línea— y existe solo como asidero para esas
  * pruebas. No la busques en el CSS.
  */
+import { isColdStage, type WaitProfile, type WaitStage } from '../../constants/llmWait'
 import { streamingStatusText, waitCountdownLabel } from '../../utils/streamingStatus'
 
 interface StreamingIndicatorProps {
+  /** Segundos de la espera (de `useEsperaDelModelo`). */
   elapsedSeconds: number
   hasFirstToken?: boolean
   variant?: 'card' | 'inline'
+  /**
+   * La etapa que se muestra (de `useEsperaDelModelo`). Sin ella, la del
+   * perfil caliente a esos segundos.
+   */
+  stage?: WaitStage
+  /**
+   * El perfil de ahora (de `useEsperaDelModelo`). Con el modelo ya listo,
+   * la indicación del frío se calla aunque la etapa siga diciendo que
+   * despertaba.
+   */
+  profile?: WaitProfile
 }
 
 export default function StreamingIndicator({
   elapsedSeconds,
   hasFirstToken = false,
   variant = 'card',
+  stage,
+  profile,
 }: StreamingIndicatorProps) {
-  const text = streamingStatusText(elapsedSeconds, hasFirstToken)
-  const cuentaAtras = waitCountdownLabel(elapsedSeconds, hasFirstToken)
+  const text = streamingStatusText(elapsedSeconds, hasFirstToken, stage)
+  const cuentaAtras = waitCountdownLabel(elapsedSeconds, hasFirstToken, stage, profile)
+  // Mientras Mabel despierta, los puntos respiran a la mitad de ritmo. Es
+  // la señal sin números de que sigue ahí, y la misma que da su cara: en
+  // la espera larga, la respiración del avatar también se alarga.
+  const despertando = !hasFirstToken && stage !== undefined && isColdStage(stage)
+  const ritmo = despertando ? 2 : 1
 
-  // Misma cifra en las dos variantes. `tabular-nums` para que el texto de
-  // al lado no se mueva cuando el número cambia de ancho.
+  // Misma indicación en las dos variantes. `tabular-nums` para que el texto
+  // de al lado no se mueva cuando el número cambia de ancho. `--ink-500` y
+  // no `--ink-400`, que el sistema reserva a los marcadores de posición:
+  // oculta al lector de pantalla, pero no a quien la lee con poca vista.
   const cifra = cuentaAtras && (
     <span
       className="streaming-countdown"
@@ -54,7 +83,7 @@ export default function StreamingIndicator({
       style={{
         marginLeft: 8,
         fontSize: 12,
-        color: 'var(--ink-400)',
+        color: 'var(--ink-500)',
         fontVariantNumeric: 'tabular-nums',
       }}
     >
@@ -86,7 +115,7 @@ export default function StreamingIndicator({
               borderRadius: 999,
               background: 'var(--mabel-600)',
               opacity: 0.7,
-              animation: `streamingPulse 1.2s ease-in-out ${i * 0.18}s infinite`,
+              animation: `streamingPulse ${1.2 * ritmo}s ease-in-out ${i * 0.18 * ritmo}s infinite`,
             }}
           />
         ))}
@@ -128,7 +157,8 @@ export default function StreamingIndicator({
             height: 6,
             background: 'var(--ink-400)',
             borderRadius: '50%',
-            animationDelay: `${delay}ms`,
+            animationDelay: `${delay * ritmo}ms`,
+            animationDuration: despertando ? '2s' : undefined,
           }}
         />
       ))}

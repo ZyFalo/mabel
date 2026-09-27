@@ -688,6 +688,17 @@ class ChatService:
             # contaminado puede confundirlo.
             messages = _strip_assistant_markdown(messages)
 
+        # Suelta la conexión antes de esperar al modelo (R2-5, 2026-09-26). La
+        # sesión retiene una conexión del pool desde la primera lectura hasta el
+        # siguiente `commit()`, y lo que viene es la espera larga: segundos en
+        # caliente, hasta minuto y medio en frío. Cada mensaje la tenía `idle in
+        # transaction` toda la respuesta, y con 15 a la vez el pool se agotaba para
+        # todo el backend, inicio de sesión incluido. Va fuera del `if save_history`
+        # porque sin historial no había ningún `commit()` antes del modelo. Solo
+        # quedan lecturas por confirmar, y con `expire_on_commit=False` lo leído
+        # sigue valiendo. Ver `tests/test_conexion_libre_durante_el_modelo.py`.
+        await self.session_repo.db.commit()
+
         # Stream from LLM
         start_time = time.time()
         full_response = ""
@@ -1145,6 +1156,11 @@ class ChatService:
         # sesión terminada o ajena, no llega hasta aquí y no gasta cupo.
         if antes_del_modelo is not None:
             antes_del_modelo()
+        # Suelta la conexión antes de esperar al modelo, como `send_message`
+        # (R2-5): el saludo leía la sesión, sus mensajes, las preferencias y las
+        # líneas de crisis y esperaba al modelo con la transacción abierta. Va
+        # después del límite de R-4: si corta con un 429, no se confirma nada.
+        await self.session_repo.db.commit()
         start_time = time.time()
         full_response = ""
         usage_sink: dict = {}

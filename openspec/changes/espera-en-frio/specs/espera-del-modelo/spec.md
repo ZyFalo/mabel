@@ -1,12 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: La espera distingue el modelo caliente del arranque en frío
-Mientras el estudiante espera la primera palabra de una respuesta, la interfaz SHALL elegir el perfil de espera según el estado vivo del modelo que devuelve `GET /api/v1/llm/health`: el perfil de arranque en frío cuando el estado es `cold` y el perfil caliente en cualquier otro caso. Si el estado cambia a mitad de la espera, el perfil SHALL cambiar con él sin que la etapa mostrada retroceda. Los cortes de cada perfil SHALL salir de una medición del motor activo, documentada en `frontend/src/constants/llmWait.ts` con su fecha y su tamaño de muestra.
+Mientras el estudiante espera la primera palabra de una respuesta, la interfaz SHALL elegir el perfil de espera según el estado vivo del modelo que devuelve `GET /api/v1/llm/health`: el perfil de arranque en frío cuando el estado es `cold` y el perfil caliente en cualquier otro caso, `down` y `unknown` incluidos. Si el estado cambia a mitad de la espera, el perfil SHALL cambiar con él sin que la etapa mostrada retroceda. Pasado a caliente, el reloj del perfil caliente SHALL contar desde que el modelo está listo. «No retroceder» vale dentro de un mismo perfil, con UNA excepción: si el estado pasa a `cold` después de que el perfil caliente diera la espera por fallida, ese fallo SHALL ceder ante la etapa del frío que toque por el tiempo transcurrido. Era un diagnóstico equivocado, y lo que manda es el requisito siguiente. El texto, la píldora y la cara SHALL seguir a la etapa corregida. Los cortes de cada perfil SHALL salir de una medición del motor activo, documentada en `frontend/src/constants/llmWait.ts` con su fecha y su tamaño de muestra.
 
 #### Scenario: Modelo frío al empezar la espera
 - **GIVEN** que `/llm/health` informa `cold`
 - **WHEN** el estudiante envía un mensaje y aún no llega ninguna palabra
-- **THEN** el aviso dice que Mabel está despertando y que esta primera respuesta puede tardar, sin los textos del perfil caliente
+- **THEN** el aviso dice que Mabel está despertando y que esta primera respuesta suele tardar lo que dura un arranque, dicho en palabras, sin los textos del perfil caliente
 - **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, caso «con el modelo frío, la espera usa el perfil de arranque en frío»
 
 #### Scenario: Modelo caliente
@@ -15,19 +15,31 @@ Mientras el estudiante espera la primera palabra de una respuesta, la interfaz S
 - **THEN** los avisos siguen los cortes medidos del modelo caliente
 - **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, caso «con el modelo caliente, la espera sigue el perfil medido del caliente»
 
+#### Scenario: Modelo caído o estado desconocido
+- **GIVEN** que `/llm/health` informa `down`, o que no se pudo saber (`unknown`)
+- **WHEN** el estudiante espera una respuesta
+- **THEN** la espera usa el perfil caliente: sus textos, ninguna indicación del frío y el aviso de fallo en su corte
+- **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, casos «con el modelo «down», la espera usa el perfil caliente» y «con el modelo «unknown», la espera usa el perfil caliente»
+
 #### Scenario: El modelo termina de arrancar a mitad de la espera
 - **GIVEN** una espera que empezó con el modelo `cold`
 - **WHEN** el estado pasa a `warm` antes de la primera palabra
-- **THEN** el aviso no vuelve a una etapa anterior a la que ya mostraba
+- **THEN** el aviso no vuelve a una etapa anterior a la que ya mostraba; el reloj del caliente cuenta desde ese momento: una sola comprobación del estado al cruzar su corte anómalo y el aviso de fallo al llegar a su corte de fallo
 - **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, caso «si el modelo pasa de frío a caliente a mitad de la espera, la etapa no retrocede»
 
+#### Scenario: El arranque en frío se descubre después del fallo del caliente
+- **GIVEN** una espera que empezó con `/llm/health` en `warm`, `down` o `unknown` y que ya pasó el corte de fallo del perfil caliente
+- **WHEN** el estado pasa a `cold`
+- **THEN** el aviso deja de dar la espera por fallida y muestra la etapa del frío que toca por el tiempo transcurrido, con su píldora y su cara, hasta el tope
+- **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, casos «si el frío se descubre pasado el corte de fallo del caliente («warm» → «cold»), la espera deja de darse por fallida», y los mismos con «down» y con «unknown»
+
 #### Scenario: Guarda invertida
-- **WHEN** la elección de perfil ignora el estado del modelo y usa siempre el caliente
-- **THEN** falla el caso del modelo frío
-- **Verificado por**: mutación M1 del diseño
+- **WHEN** la elección de perfil ignora el estado del modelo y usa siempre el caliente, trata `down` o `unknown` como frío, se queda en frío tras despertar, recalcula la etapa desde cero al cambiar de perfil o sostiene el fallo del caliente con el perfil frío
+- **THEN** falla el caso correspondiente
+- **Verificado por**: mutaciones M1 y M7 del diseño, y M11, M12, M13, M13b y M14 de la validación (tarea 8.2)
 
 ### Requirement: En un arranque en frío ninguna espera se da por fallida antes del tope
-En el perfil de arranque en frío, ningún aviso (el texto del hilo, la píldora bajo el avatar ni el chip de la cabecera) SHALL decir que algo va mal ni invitar a reintentar mientras no se alcance el tope de espera del servidor (`LLM_TIMEOUT_MS`, 180 s en producción) o el servidor no responda con error. Pasado el tope o ante el error, SHALL mostrarse el aviso de error que ya existe.
+En el perfil de arranque en frío, ningún aviso (el texto del hilo, la píldora bajo el avatar ni el chip de la cabecera) SHALL decir que algo va mal ni invitar a reintentar mientras no se alcance el tope de la espera en frío (`COLD_WAIT_SECONDS.cap`: el arranque más lento medido con margen, 210 s) o el servidor no responda con error. Eso incluye un fallo que el perfil caliente hubiera dado antes de saberse que era un arranque en frío (excepción del requisito anterior). Pasado el tope o ante el error, SHALL mostrarse el aviso de error que ya existe. El tope no es `LLM_TIMEOUT_MS` (180 s en producción): ese plazo es por intento, y en la medición del 2026-09-26 un arranque llegó a los 201 s.
 
 #### Scenario: Arranque en frío largo pero normal
 - **GIVEN** el perfil de arranque en frío
@@ -42,18 +54,36 @@ En el perfil de arranque en frío, ningún aviso (el texto del hilo, la píldora
 - **Verificado por**: `frontend/e2e/espera-en-frio.spec.ts`, caso «un error del servidor corta la espera en frío con el aviso de siempre»
 
 #### Scenario: Guarda invertida
-- **WHEN** el perfil de arranque en frío usa los cortes del caliente
-- **THEN** falla el caso de los 139 s
-- **Verificado por**: mutación M2 del diseño
+- **WHEN** el perfil de arranque en frío usa los cortes del caliente, o el fallo del caliente no cede ante el frío
+- **THEN** falla el caso de los 139 s, o el del frío descubierto tarde
+- **Verificado por**: mutación M2 del diseño y M14 de la validación
 
 ### Requirement: La cuenta atrás nunca se congela ni promete lo que no sostiene
-En el perfil caliente, la cuenta atrás SHALL conservar su comportamiento actual: sin cifra antes de `COUNTDOWN_APPEARS_AT_SECONDS`, los segundos que faltan hasta el objetivo, «ya casi» solo hasta el corte anómalo, y nada después. En el perfil de arranque en frío NO SHALL mostrarse una cuenta atrás por segundos. Como mucho, SHALL mostrarse una indicación gruesa del tiempo restante que nunca llega a cero ni se queda fija en «ya casi».
+En el perfil caliente, la cuenta atrás SHALL conservar su comportamiento actual: sin cifra antes de `COUNTDOWN_APPEARS_AT_SECONDS`, los segundos que faltan hasta el objetivo, «ya casi» solo hasta el corte anómalo, y nada después. En el perfil de arranque en frío NO SHALL mostrarse una cuenta atrás por segundos. Como mucho, SHALL mostrarse una indicación gruesa de cuánto suele durar un arranque en frío, rotulada como tal («suele tardar…», `COLD_WAIT_HINT`). No es el tiempo restante: no cambia, no llega a cero y no se queda fija en «ya casi». SHALL dejar de mostrarse en tres casos: cuando la espera pasa del arranque más lento medido (`COLD_WAIT_SECONDS.usualMax`); cuando el modelo ya está listo (perfil caliente), aunque la etapa, que no retrocede, siga diciendo que despertaba; y mientras el texto de «despertando», que ya dice esa duración en palabras, está en pantalla.
 
 #### Scenario: Espera en frío larga
 - **GIVEN** el perfil de arranque en frío
 - **WHEN** la espera pasa por los 30, 60, 100 y 139 s
 - **THEN** en ningún momento se ve «0 s», «ya casi» ni una cifra que cambie cada segundo
 - **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, caso «en frío no hay cuenta atrás por segundos ni un «ya casi» fijo»
+
+#### Scenario: La indicación dice cuánto suele durar
+- **GIVEN** el perfil de arranque en frío
+- **WHEN** la espera pasa por los 150 y los 180 s
+- **THEN** se ve la indicación gruesa, que empieza por «suele tardar»
+- **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, caso «la indicación del frío dice cuánto suele durar, y se ve a los 150 y a los 180 s»
+
+#### Scenario: Pasado lo medido, sin indicación
+- **GIVEN** el perfil de arranque en frío
+- **WHEN** la espera pasa de `COLD_WAIT_SECONDS.usualMax`
+- **THEN** no se ve ninguna indicación de tiempo
+- **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, caso «pasado lo medido, la indicación del frío desaparece»
+
+#### Scenario: Con el modelo ya listo, sin indicación
+- **GIVEN** una espera en frío
+- **WHEN** el estado pasa a `warm` antes de la primera palabra
+- **THEN** no se ve ninguna indicación de tiempo del frío
+- **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, caso «con el modelo ya listo, la indicación del frío desaparece»
 
 #### Scenario: Espera caliente
 - **GIVEN** el perfil caliente
@@ -62,12 +92,12 @@ En el perfil caliente, la cuenta atrás SHALL conservar su comportamiento actual
 - **Verificado por**: `frontend/src/utils/__pruebas__/cuenta-atras-de-espera.test.tsx` (los seis casos de «Cuándo se ve la cuenta atrás»)
 
 #### Scenario: Guarda invertida
-- **WHEN** el perfil de arranque en frío devuelve la cuenta atrás por segundos del caliente
-- **THEN** falla el caso de la espera en frío larga
-- **Verificado por**: mutación M3 del diseño
+- **WHEN** el perfil de arranque en frío devuelve la cuenta atrás por segundos del caliente, o la indicación pierde su rótulo, sigue pasado lo medido o sigue con el modelo listo
+- **THEN** falla el caso correspondiente
+- **Verificado por**: mutación M3 del diseño, y M15, M16 y M19 de la validación
 
 ### Requirement: La espera del saludo cuenta y escala igual que la de un mensaje
-Mientras se genera el saludo inicial de una conversación, la interfaz SHALL contar el tiempo de espera y escalar los avisos, el estado del avatar y la píldora bajo el avatar igual que en la espera de un mensaje, tanto en Chat (rama `awaitingFirstResponse`) como en Voz.
+Mientras se genera el saludo inicial de una conversación, la interfaz SHALL contar el tiempo de espera y escalar los avisos, el estado del avatar y la píldora bajo el avatar igual que en la espera de un mensaje, tanto en Chat (rama `awaitingFirstResponse`) como en Voz. En Voz, el micrófono SHALL esperar al saludo desde que se abre la pantalla: no se habilita mientras se comprueba si habrá saludo ni mientras llega (decisión del PO del 2026-09-26). Si el saludo no llega —en producción, uno en frío lo corta Cloudflare a los 125 s—, la espera SHALL terminar y mostrarse un aviso de error, en Chat y en Voz.
 
 #### Scenario: Saludo en Chat con el modelo frío
 - **GIVEN** una sesión con check-in completado, sin mensajes, y `/llm/health` en `cold`
@@ -78,24 +108,42 @@ Mientras se genera el saludo inicial de una conversación, la interfaz SHALL con
 #### Scenario: Saludo en Voz
 - **GIVEN** una sesión de Voz con check-in completado y sin mensajes
 - **WHEN** el saludo se está generando
-- **THEN** la píldora bajo el avatar muestra un estado de espera, no «Toca el micrófono para hablar»
+- **THEN** la píldora bajo el avatar muestra un estado de espera, no «Toca el micrófono para hablar», y el botón «Hablar» está deshabilitado hasta que llega el saludo
 - **Verificado por**: `frontend/e2e/espera-en-frio.spec.ts`, caso «el saludo en Voz se muestra como espera»
 
+#### Scenario: El micrófono espera desde que se abre Voz
+- **GIVEN** una sesión de Voz cuya conversación todavía se está cargando
+- **WHEN** aún no se sabe si habrá saludo
+- **THEN** el botón «Hablar» está deshabilitado y la píldora no invita a tocarlo
+- **Verificado por**: `frontend/e2e/espera-en-frio.spec.ts`, caso «en Voz, el micrófono espera desde que se abre, hasta saber si habrá saludo»
+
+#### Scenario: El proxy corta un saludo en frío
+- **GIVEN** un saludo en frío que tarda más de lo que el proxy espera
+- **WHEN** el proxy responde con un 524
+- **THEN** la espera termina, se muestra un aviso de error y se puede escribir (Chat) o hablar (Voz)
+- **Verificado por**: `frontend/e2e/espera-en-frio.spec.ts`, casos «un saludo que el proxy corta termina la espera en Chat con el aviso de siempre» y «un saludo que el proxy corta termina la espera en Voz con aviso»
+
 #### Scenario: Guarda invertida
-- **WHEN** el contador de Chat vuelve a depender solo de `isStreaming`, o Voz deja de marcar la espera del saludo
+- **WHEN** el contador de Chat vuelve a depender solo de `isStreaming`, Voz deja de marcar la espera del saludo, Voz deja de avisar cuando el saludo falla, no vuelve a reposo después o habilita el micrófono antes de saber si habrá saludo
 - **THEN** falla el caso e2e correspondiente
-- **Verificado por**: mutaciones M4 y M5 del diseño
+- **Verificado por**: mutaciones M4 y M5 del diseño, M5b y M5c de la implementación (tarea 4.5) y M18 de la validación (tarea 8.2)
 
 ### Requirement: El lector de pantalla recibe solo los cambios de etapa
-Durante toda la espera, en los dos perfiles, las regiones vivas (`aria-live` y `role="status"`) SHALL cambiar solo cuando cambia la etapa, a lo sumo seis veces entre el envío y el tope de 180 s. Ninguna cifra ni indicación de tiempo restante SHALL estar dentro de una región viva.
+Durante toda la espera, en los dos perfiles, las regiones vivas (`aria-live` y `role="status"`) SHALL cambiar solo cuando cambia la etapa, a lo sumo seis veces entre el envío y el tope de la espera en frío (sin contar el aviso de fallo con que el tope la termina). Ninguna cifra ni indicación de tiempo restante SHALL estar dentro de una región viva. La duración típica de un arranque en frío SHALL anunciarse una sola vez, en palabras, con el texto de «despertando»; la indicación gruesa, que la repite con cifras, va fuera de la región viva.
 
 #### Scenario: Recorrido completo de una espera en frío
-- **GIVEN** el perfil de arranque en frío
-- **WHEN** se simulan los segundos 0 a 180 sin primera palabra
+- **GIVEN** el perfil de arranque en frío, o una espera que cambia de perfil a mitad
+- **WHEN** se simulan los segundos del 0 al tope sin primera palabra
 - **THEN** el texto de la región viva cambia seis veces o menos, y la indicación de tiempo queda fuera de ella con `aria-hidden`
 - **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, caso «en toda la espera, la región viva cambia pocas veces», y `cuenta-atras-de-espera.test.tsx`, bloque «La cifra no se anuncia; el cambio de etapa sí»
 
+#### Scenario: La duración típica llega al lector de pantalla
+- **GIVEN** el perfil de arranque en frío
+- **WHEN** Mabel empieza a despertar
+- **THEN** el texto que se anuncia dice, en palabras y sin cifras, cuánto suele tardar un arranque; ningún otro texto de la espera lo repite, y la indicación no aparece a su lado mientras tanto
+- **Verificado por**: `frontend/src/utils/__pruebas__/espera-en-frio.test.tsx`, caso «la duración típica del arranque se anuncia una sola vez, en palabras»
+
 #### Scenario: Guarda invertida
-- **WHEN** la indicación de tiempo se pinta dentro de la región viva
-- **THEN** fallan las dos pruebas anteriores
-- **Verificado por**: mutación M6 del diseño
+- **WHEN** la indicación de tiempo se pinta dentro de la región viva, el texto de «despertando» pierde la duración o la indicación la repite a su lado
+- **THEN** fallan las pruebas anteriores
+- **Verificado por**: mutación M6 del diseño, y M17 y M20 de la validación
