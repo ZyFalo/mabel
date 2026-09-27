@@ -321,18 +321,14 @@ async def test_un_saludo_que_falla_no_entra_en_el_contexto(save_history):
     _comparar_llamadas(llamadas_del_banco, llamadas_del_chat)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Divergencia del chat hallada con esta paridad el 2026-09-26, fuera de este cambio: sin "
-        "historial, cuando la respuesta degenera antes de soltar nada, el `error` no trae "
-        "`firma_usuario` —el del fallo del proveedor sí, desde la validación de "
-        "`flujo-del-estudiante` (C5)— y el mensaje del estudiante no vuelve como contexto. Con "
-        "historial sí vuelve, y el banco sigue ese camino. Cuando el chat lo firme, esta prueba "
-        "pasa y hay que quitarle la marca."
-    ),
-)
 async def test_sin_historial_un_corte_en_seco_no_pierde_el_mensaje():
+    """Sin historial, un corte en seco no pierde el mensaje del estudiante.
+
+    La halló esta paridad el 2026-09-26 como divergencia del chat: el `error` de un
+    corte antes de soltar nada no traía `firma_usuario` y el mensaje no volvía como
+    contexto. La arregló el grupo 9 de este cambio (9.7, `_cierre_sin_respuesta`);
+    hasta entonces fue un fallo esperado estricto.
+    """
     caso = next(c for c in CASOS if c["nombre"] == "riesgo_retractacion")
 
     llamadas_del_chat, _, vistos = await por_el_chat(caso, LINEAS_CONFIGURADAS, save_history=False)

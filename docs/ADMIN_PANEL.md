@@ -1170,7 +1170,7 @@ Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, 
 - Claves de `messages.meta` en las respuestas de Mabel (cambio `costura-del-proveedor`, detalle en `docs/DB_SCHEMA.md`, tabla `messages`):
   - `model`: el `model_name` del adaptador que respondió, `LLM_MODEL` con Mabel-Gemma4 y `GEMINI_MODEL` con Gemini. Antes del 2026-09-26 se grababa `settings.LLM_MODEL` fuera cual fuera el adaptador (T-1).
   - `provider`: `mabel_gemma4` o `gemini`.
-  - `corte`: `identidad` o `degeneracion`, solo si la respuesta se cortó.
+  - `corte`: `identidad`, `degeneracion` o `largo` (el fine-tune llegó a su tope de fichas, 2026-09-26), solo si la respuesta se cortó.
   - `greeting`: en el saludo.
 - `messages.meta` no sale por ninguna API del panel ni del estudiante: `MessageResponse` no la incluye. El `meta` de `SessionDetailResponse` es otro, el de `sessions`.
 

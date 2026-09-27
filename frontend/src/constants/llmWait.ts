@@ -161,26 +161,28 @@ export const COLD_WAIT_SECONDS = {
   usualMin: 139,
   usualMax: 201,
   /**
-   * El tope: el arranque más lento medido (201,2 s) con margen. A partir de
-   * aquí la espera sí se da por fallida, con el aviso de siempre.
+   * El tope: 15 s por encima del plazo con que el servidor espera un arranque
+   * en frío (`COLD_START_DEADLINE_SECONDS`, 225 s, en
+   * `backend/app/services/llm/openai_adapter.py`). A partir de aquí la espera
+   * sí se da por fallida, con el aviso de siempre; antes, el servidor ya habrá
+   * cortado con el suyo, que es el que el estudiante tiene que ver. Lo exige
+   * `test_la_interfaz_espera_mas_que_el_servidor`, en el backend.
+   *
+   * Hasta el 2026-09-26 era 210 s, el arranque más lento medido (201,2 s) con
+   * margen, y el adaptador se rendía mucho antes: 8 intentos de 10 s, que en la
+   * medición cortaron uno de los cinco arranques a los 86 s. Desde las
+   * decisiones del PO de ese día (cambio `seguridad-del-estudiante`, 9.4), el
+   * adaptador espera hasta el plazo, que deja 24 s de holgura sobre el
+   * arranque más lento, y este tope sube con él.
    *
    * NO es `LLM_TIMEOUT_MS` (180 000 en producción, confirmado por el PO el
-   * 2026-09-26): ese plazo es por intento, no total, y uno de los cinco
-   * arranques medidos llegó a los 201 s. Lo que sí corta la espera antes,
-   * con su propio aviso, es un error del servidor, y la interfaz no lo
-   * esconde:
-   *
-   *   - el adaptador (`backend/app/services/llm/openai_adapter.py:35-36`)
-   *     reintenta el 503 «Loading model» 8 veces cada 10 s y se rinde; en
-   *     la medición cortó uno de los cinco arranques a los 86 s;
-   *   - el saludo viaja como JSON, sin latido, y Cloudflare corta a los
-   *     125 s una respuesta que no ha empezado: en producción, un saludo en
-   *     frío acaba en error antes de llegar aquí.
-   *
-   * Los dos son del backend (fuera de este cambio) y los decide el PO. Si
-   * cambian, este tope se revisa con ellos.
+   * 2026-09-26): ese es el de cada petición y el de las lecturas del stream, y
+   * cada petición espera su respuesta como mucho lo que quede del plazo total. Lo que sí corta la espera antes, con su propio
+   * aviso, es el saludo: viaja como JSON, sin latido, y Cloudflare corta a los
+   * 125 s una respuesta que no ha empezado, así que en producción un saludo en
+   * frío acaba en error antes de llegar aquí. Eso lo decide el PO.
    */
-  cap: 210,
+  cap: 240,
 } as const
 
 // ═══════════════════════════════════════════════════════════════════════

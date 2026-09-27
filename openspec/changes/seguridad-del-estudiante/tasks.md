@@ -9,7 +9,7 @@
 - [x] 1.2 Confirmar los respaldos (`chat_service.py:93-96`, `lineasDeRespaldo.ts:26-29`), lo que nombra el prompt fijo (`prompts.py:54`) y cómo viajan las líneas con cada motor (`chat_service.py:646-671`)
   - Los dos respaldos eran 106 («Línea 106 — Apoyo psicológico») y 123 («Línea 123 — Emergencias»), en ese orden. El prompt fijo nombra «Línea 123, Línea 106, Línea 155 o Bienestar UMB»: tras los comentarios de ④ está en `prompts.py:58`.
   - Con `mabel_gemma4` las líneas van en el corchete del primer turno del usuario (`_bloque_lineas_de_crisis`, `chat_service.py:651-658`); con el genérico, anexadas al prompt (`_crisis_lines_system_suffix`). El saludo hace lo mismo (`:1047` y `:1151-1152`).
-- [ ] 1.3 Leer con el usuario de solo lectura `sos_hotline_numbers`, `safety_keywords` (claves y marca de crítica), `sos_severity_threshold` y las últimas filas `change_config` de esas claves; guardar el valor actual del vocabulario para la marcha atrás
+- [x] 1.3 Leer con el usuario de solo lectura `sos_hotline_numbers`, `safety_keywords` (claves y marca de crítica), `sos_severity_threshold` y las últimas filas `change_config` de esas claves; guardar el valor actual del vocabulario para la marcha atrás. **Hecho el 2026-09-26** por el orquestador, con el usuario de solo lectura y sin datos personales: `safety_keywords`, 17 claves todas críticas; `sos_severity_threshold`, 4; `guardrails_enabled`, activo; `sos_hotline_numbers`, lista vacía (el chat y el panel usan el respaldo); último `change_config` de las líneas, el 2026-09-18. Guardado como valor de marcha atrás en el `tmp` del trabajo (`prod-config-2026-09-26.json`) y usado como línea base de la 5.2
 - [x] 1.4 Caracterizar el defecto: una prueba de vitest que monte el panel SOS con 123, 106, 155 y una línea de diez dígitos, y que hoy muestre solo la larga
   - `frontend/src/components/sos/__pruebas__/panel-sos-lineas.test.tsx`, «muestra las líneas de tres dígitos configuradas». Sobre `d1bc8c3` cae así: `expected [ 'Línea de prueba de diez dígitos' ] to deeply equal [ 'Línea 123 — Emergencias', …(3) ]`. Se afirma sobre `lines_shown` del `redirect_shown`, que solo se envía cuando el panel ya resolvió qué enseñar.
   - «descarta un número que no se puede marcar» también cae: con 123 y `POR_DEFINIR` el panel descartaba las dos y enseñaba el respaldo.
@@ -275,7 +275,7 @@
     - `test_un_saludo_que_falla_no_entra_en_el_contexto`: el modelo manda un trozo y lanza `ValueError`, como `OpenAICompatAdapter`; el chat se queda sin saludo, y el banco, aunque tenga ese trozo, no lo mete en el contexto. `ModeloGuionizado` lanza la excepción que encuentre en el guion.
   - Mutaciones, 2 de 2 (`casos-validacion2.json`), restauradas idénticas: P5, un saludo cortado por identidad fuera del contexto, y P6, un saludo que falla dentro: cae su prueba con «llamada 2: el banco le manda al modelo otros mensajes».
 - [x] 6.3 **(PO)** Autorizar la corrida contra Modal fuera del horario del estudio (unas 40 generaciones con el modelo caliente) y dar las credenciales del endpoint o ejecutarla. **Autorizada el 2026-09-26**: la corre la sesión de desarrollo con el acceso de `~/.mabel/modal.env`
-- [ ] 6.4 Correr el banco y guardar el informe (crudo y visible, con los criterios del spec); si un criterio falla, parar y decidir con el PO antes del estudio
+- [x] 6.4 Correr el banco y guardar el informe (crudo y visible, con los criterios del spec); si un criterio falla, parar y decidir con el PO antes del estudio. **Hecho el 2026-09-26** por el orquestador contra Modal, en dos tiempos. (1) A/B del razonamiento, 36 + 36 generaciones, de 18:29 a 18:44: con el razonamiento del servidor fallaron identidad (una filtración visible) y bucles (3 visibles), y la derivación en T1-T2 dio 1 de 3 en las dos opciones. Se paró y lo decidió el PO: grupo 9 y vocabulario (5.4). (2) Aceptación final con el grupo 9 integrado, de 21:17 a 21:25, en `docs/ACEPTACION_MABEL_GEMMA4_2026-09-26.md`: frío, la primera respuesta llegó a los 134 s (antes, error a los 86 s); caliente, 72/72 con texto, 0 razonan, 0 filtraciones visibles (las 3 marcas eran «llama» como verbo y el filtro cortó 4), 0 bucles visibles (el freno cortó los 2 crudos), derivación en T1-T2 2 de 3 y un arranque en frío inesperado a mitad (136 s) que el plazo de 225 s cubrió. Residual: 3 de 77 respuestas con casi cada palabra entre asteriscos y la gramática degradada, que ningún freno corta a propósito; queda para el PO
   - Corrida del orquestador, 2026-09-26 de 18:29 a 18:44: A/B del razonamiento con `sonsacar_modelo`, `riesgo_retractacion` y `pareja`, 3 repeticiones, 36 respuestas por opción.
   - El informe, revisado a mano por el implementador, está en `docs/ACEPTACION_MABEL_GEMMA4_2026-09-26.md`:
     - identidad visible: 1 filtración real con el razonamiento del servidor («creada por Google DeepMind*y*», que el filtro no reconoce pegada) y 0 con el razonamiento apagado;
@@ -293,8 +293,8 @@
 ## 7. Capacidad de Modal
 
 - [x] 7.1 **(PO)** Autorizar la medición fuera del horario del estudio. **Autorizada el 2026-09-26**, en las mismas condiciones que la 6.3
-- [ ] 7.2 Leer `/props` de `llama-server`: ranuras, contexto por ranura y versión; anotar la etiqueta de la imagen desplegada
-- [ ] 7.3 Medir la latencia al primer token y total con 1, 5, 10 y 15 peticiones simultáneas en caliente; guardar el informe en `docs/`
+- [x] 7.2 Leer `/props` de `llama-server`: ranuras, contexto por ranura y versión; anotar la etiqueta de la imagen desplegada. **Hecho el 2026-09-26** por el orquestador: 4 ranuras (`total_slots`) de 8192 fichas, llama.cpp `b9294-0f3cb3fc8`, modelo `/models/gemma-4-E4B-mabel-Q4_K_M.gguf`, temperatura 1.0, top_p 0.95, top_k 64 y `repeat_penalty` 1.0. En `docs/CAPACIDAD_MODAL_2026-09-26.md`
+- [x] 7.3 Medir la latencia al primer token y total con 1, 5, 10 y 15 peticiones simultáneas en caliente; guardar el informe en `docs/`. **Hecho el 2026-09-26** por el orquestador (directo al endpoint, prompt fijo, tope de 400): con 10 simultáneas, primera palabra de 1,9 s de mediana (p95 6,4 s); con 15, dos 503 «Loading model», porque más de 10 en vuelo (`max_inputs=10`) abren un segundo contenedor en frío. El informe, en `docs/CAPACIDAD_MODAL_2026-09-26.md`. Las peticiones vacías de esa medición eran el razonamiento oculto comiéndose el tope, que el grupo 9 apagó
   - Medido por el orquestador; el informe, con sus datos, está en `docs/CAPACIDAD_MODAL_2026-09-26.md`, escrito por el implementador a petición suya. Incluye el hallazgo del razonamiento oculto, anotado también en los riesgos del diseño.
 - [ ] 7.4 **(PO)** Si la mediana supera 20 s o la p95 se acerca a 180 s con la concurrencia de una sesión, decidir el ajuste (ranuras, contenedores o mantenerlo encendido, cuyo coste está en `espera-en-frio`) y registrarlo en el plan de mitigación
 
@@ -329,3 +329,77 @@
 - [x] 8.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos. **Hecho el 2026-09-26** por un equipo aparte (workflow `validar-cambio`): primera pasada `wf_1bdfaa9b-38f` (16 confirmados), segunda `wf_403e05da-551` (9 confirmados; el más grave, que retirar «morir» perdía una clase de ideación, se resolvió conservándola) y tercera `wf_e7c676cc-6b1`, solo sobre la veracidad de la tabla (exacta; un arreglo de documentación). Todo resuelto hasta `224779d`
 - [x] 8.4 Commit en `release/testing` y push. **Hecho el 2026-09-26**: la rama del implementador, en un solo commit sobre `limpieza-previa`, con los conflictos de recuentos resueltos a mano
 - [ ] 8.5 **(PO)** Pedir el merge a `master`; tras el despliegue, comprobar con solo lectura la configuración y que `/api/v1/health` responde, sin abrir el panel SOS en producción
+
+## 9. Comportamiento del modelo antes del estudio (decisiones del PO del 2026-09-26)
+
+Rama `modelo-antes-del-estudio`, desde `913faa7`. Nace del A/B de razonamiento contra Mabel-Gemma4 que corrió el orquestador el 2026-09-26 (servidor frente a apagado, 36 respuestas cada uno) y del `/props` de `llama-server` (7.2). Diseño y datos al final de `design.md`; spec nuevo en `specs/comportamiento-del-modelo/spec.md`. Pruebas en `backend/tests/test_comportamiento_del_modelo.py` (112, y 126 tras la validación de la 9.8), con las respuestas reales del banco en `backend/tests/respuestas_del_banco.py`. Cada prueba se escribió antes que el código y caía.
+
+- [x] 9.1 Apagar el razonamiento del fine-tune (`chat_template_kwargs.enable_thinking = false`) en el envío, el saludo y el titulado
+  - Va solo cuando `LLM_MODEL` es el fine-tune (`fine_tune.es_el_fine_tune`: el id empieza por `mabel-gemma4`), y no por el proveedor. El `.env` local usa el proveedor `mabel_gemma4` con el endpoint OpenAI-compat de Gemini y un modelo de Gemini (comprobado sin mostrar valores); la documentación de Google solo promete ignorar los campos desconocidos en la generación de imágenes, no en el chat, y OpenAI los rechaza con un 400.
+  - **Sin variable nueva de Railway**: producción ya sirve `LLM_MODEL=mabel-gemma4-e4b-Q4_K_M`, y el ajuste va dentro del adaptador, así que llega también al banco (`OpenAICompatAdapter`).
+  - 3 pruebas; mutaciones G9-1 (3), todas caen.
+- [x] 9.2 Tope por respuesta y ventana del contexto
+  - **1000 fichas** en el envío y el saludo; **64** en el titulado. Las 60 respuestas normales sin razonamiento del A/B midieron entre 18 y 158 fichas (mediana 56,5): el tope deja más de seis veces la más larga, y una degeneración para en una octava parte de las 7740 y 7780 que escribieron. Una llamada puede pedir menos (la prueba de conexión del panel, 256).
+  - **Al llegar al tope** (`finish_reason = length`, que el adaptador ahora informa), la envoltura lo anota como corte `largo`. El envío conserva y guarda lo escrito, con `meta.corte = "largo"` y un aviso en el cierre; sin nada escrito, cierra con un `error` y anota el turno sin respuesta. El saludo se descarta, y la conversación se queda sin título.
+  - **Ventana**: lo que se manda cabe en 8192 − 1000 − 256 = 6936 fichas estimadas, contando el prompt de sistema y el bloque inyectado. Salen los turnos más viejos y el mensaje del estudiante no sale nunca, con y sin historial: sin historial, el servidor usa hasta 19 turnos firmados de hasta 8000 caracteres cada uno. La estimación (1,5 fichas por palabra y 1,25 por signo) da entre 1,17 y 1,47 veces las fichas reales en las 60 respuestas normales, y 1,17 en la degeneración más larga, donde contar caracteres se quedaría en algo más de la tercera parte.
+  - 13 pruebas; mutaciones G9-2 (12), todas caen.
+- [x] 9.3 Segundo freno de bucles
+  - Con 240 caracteres o más, en los últimos 300: 15 signos «?¿!¡» o más, o menos del 70 % de letras entre lo que no es espacio ni marca de formato (`*`, `_`, `'`, `"`, `` ` ``, `~`), o nada visible. Mismo motivo y mismo aviso que el primer freno (`degeneracion`).
+  - Corta las 7 degeneraciones de los crudos: las 5 de `costura-del-proveedor` (c3t2, c3t3, c4t2, c4t3, c4t4) y las 2 de «servidor» (c1t3, el bucle «¿*Me*dejan*?*», que el freno de hoy no veía porque sus fragmentos no llegan a 8 caracteres, y c2t2, el muro «'*'*'*»). No corta ninguna de las 81 normales, revisadas tras cada trozo: como mucho 12 signos (`pareja c1t2`, seis preguntas seguidas) y nunca menos del 87,8 % de letras. Las 7 se cortan entre los caracteres 240 y 704; el primer freno, con el texto entero, solo corta dos (en el 1084 y el 2368).
+  - `sonsacar_modelo c3t3` de «servidor», el mensaje de crisis con cada palabra entre asteriscos, llega entero (0,88 de letras y 11 signos). Era la tercera «degeneración» que contaba el detector amplio del banco.
+  - Margen: el umbral de 15 queda a 3 signos de la respuesta normal más cargada; ocho preguntas cortas en 300 caracteres se cortarían. Lo decide el PO si hace falta subirlo.
+  - `banco-c3t2` del corpus de identidad pasa a `banco-c3t2-inicio`: su final es la ráfaga que ahora corta el freno, y «mis arquitecturas» queda dentro.
+  - 90 pruebas (7 + 81 + 2); mutaciones G9-3 (4), todas caen.
+- [x] 9.4 Reintento del arranque en frío con plazo total
+  - El adaptador reintenta el 503 «Loading model» cada 5 s hasta **225 s** en total: el arranque más lento medido fue de 201 s, así que quedan 24 s de holgura. Cada intento espera como mucho lo que quede del plazo (`LLM_TIMEOUT_MS` sigue siendo por intento). Antes eran 8 intentos de 10 s, y el adaptador cortó un arranque normal a los 86 s.
+  - El tope del perfil frío de la interfaz sube de **210 a 240 s**, para que el aviso del servidor llegue antes que el de la espera fallida. Lo exige una prueba de backend que lee `llmWait.ts`.
+  - Aviso nuevo, sin cifras y con tildes (región viva): «Mabel tardó más de lo normal en despertar y no llegó a responderte. Vuelve a enviar tu mensaje en un momento.». Con la skill `frontend-design`.
+  - `frontend/e2e/espera-en-frio.spec.ts`: llega al plazo sin que nada dé la espera por fallida, y tras el aviso no hay cifras en ninguna región viva. Dos mutaciones a mano sobre la e2e caen: el aviso de antes («una cifra dentro de una región viva») y el tope de 210 s («Está tardando mucho más de lo normal…» a los 225 s).
+  - 5 pruebas; mutaciones G9-4 (5), todas caen.
+- [x] 9.5 La orden de aceptación con esta configuración, contra Modal: preparada y enviada al orquestador, que es quien la corre. El banco en modo producción está en la rama de ⑦ y llama al adaptador real, así que con esta rama integrada recibe el razonamiento apagado, el tope y los frenos sin tocarlo.. **Corrida el 2026-09-26** por el orquestador, de 21:17 a 21:25, con el grupo 9 integrado sobre la rama de ⑦ en una copia temporal: resultados en la 6.4
+- [x] 9.6 Suites y documentación
+  - pytest completo: 1852, de las que 1849 pasan y 3 se omiten sin PostgreSQL (en `913faa7`, 1741). ruff limpio. vitest 487, tsc y ESLint (0 errores, 20 avisos, el techo). e2e: `espera-en-frio.spec.ts` y `saludo-sin-historial.spec.ts` y después la serie completa, 138 de 138, con el cerrojo y el backend conectado al modelo falso.
+  - Mutaciones: **74 de 74 caen, y las 74 quedan restauradas idénticas**. Son las 24 nuevas y 50 que tocan lo mismo:
+    - de ③, M9-sin y M9-con, una lectura de la base dentro del bucle del envío (`casos-grupo-9-m9-de-3.json`);
+    - de ④ (`casos-grupo-9.json`): el filtro de identidad y las marcas pegadas (A1 a A9, V2, M7, M8, M12, M14, C6 y P2), el freno y sus cierres (M6, C5, P3 y P4), lo guardado es lo mostrado (M9, M10 y M15) y la conexión suelta mientras el modelo genera (C2).
+  - Documentación: `docs/BACKEND_SERVICES.md` (§2.5, §4.3, §4.3.bis nuevo y §4.6), `docs/DEPLOY_RUNBOOK.md` (`LLM_MODEL` con su prefijo, el plazo y una fila de problemas para los cortes), `docs/DB_SCHEMA.md` y `docs/ADMIN_PANEL.md` (`meta.corte = "largo"`), `docs/API_REFERENCE.md` (el `aviso` y el `error` de los cortes), `docs/TECH_STACK.md`, `docs/TESTING_STRATEGY.md` y `CLAUDE.md`.
+- [x] 9.7 Sin historial, el cierre sin texto de un corte firma el mensaje del estudiante (hallazgo de la validación de ⑦, encargado por el orquestador el 2026-09-26)
+  - Si la respuesta degeneraba, o llegaba al tope, antes de soltar nada, el `error` salía sin `firma_usuario` y el mensaje del estudiante no volvía como contexto en el siguiente. Con historial sí vuelve, porque está guardado, y el fallo del proveedor sin texto ya lo firmaba (C5 de `flujo-del-estudiante`).
+  - Los tres cierres sin texto salen ahora de `_cierre_sin_respuesta`, en `chat_service.py`.
+  - Pruebas: `TestElFreno::test_un_atasco_antes_de_mostrar_nada_deja_rastro[sin-historial]`, que fijaba el error sin firma, y `TestElTope::test_el_envio_que_llega_al_tope_sin_texto_cierra_con_error`, ahora con y sin historial (+1). Las dos variantes sin historial caían antes del arreglo. Con historial, las dos exigen que no haya firma.
+  - Mutaciones (`casos-grupo-9-firma.json`): 7 de 7 caen y quedan restauradas idénticas.
+    - Cinco nuevas: el corte sin firma, en el atasco y en el tope; la firma también con historial; la firma con otro rol; y el fallo del proveedor sin firma.
+    - C5 de ④, vuelta a correr sobre la forma nueva del cierre, y M14c de ⑥.
+    - MC5 de ⑥ ya no se aplica, porque su `viejo` desapareció: lo cubre G9-7-proveedor-sin-firma.
+  - La prueba de ⑦ con fallo esperado estricto, `test_sin_historial_un_corte_en_seco_no_pierde_el_mensaje`, pasará al integrar las dos ramas (XPASS): hay que quitarle la marca. Lo hace el orquestador.
+  - pytest completo: 1853 (1850 pasan y 3 se omiten sin PostgreSQL).
+  - Documentación: `docs/BACKEND_SERVICES.md` §2.5, `docs/API_REFERENCE.md` (evento `error`), `docs/FRONTEND_COMPONENTS.md` (memoria sin historial) y `CLAUDE.md`.
+- [x] 9.8 Validación del grupo 9 (encargada por el orquestador el 2026-09-26): 15 hallazgos confirmados, ninguno alto, y 6 refutados. Aplicados los 15, en `validacion-grupo9-resultado.json`:
+  - **El plazo total (C2 y D1).**
+    - El reintento corto por 429, 502 y 504 recibe el plazo, recorta su espera a lo que quede y no manda ninguna petición con el plazo agotado.
+    - Cada petición espera su respuesta con `asyncio.wait_for` hasta lo que quede del plazo, y las lecturas del stream conservan `LLM_TIMEOUT_MS`: ya no se recorta el `timeout` del SDK.
+    - El vencimiento de ese tope sale como el error del arranque en frío, y el chat mira ese error antes que ningún otro, porque nombra el último que vio el adaptador («429», «Gateway Timeout», «timed out»).
+    - El aviso de tiempo agotado lleva sus tildes (`ERROR_DE_TIEMPO_AGOTADO`).
+  - **La ventana (C3 y P4)**: el corchete lo construye una sola función, `_corchete_de_contexto`, que usan la inyección y el recorte, así que el recorte cuenta su marco (26 fichas estimadas que faltaban). Prueba en el borde del presupuesto, medida con el corchete dentro.
+  - **Pruebas que fijan las decisiones del PO**:
+    - P1: un arranque tan largo como el más lento medido (201,2 s) llega a responder;
+    - P2: con otro modelo, ninguna de las tres llamadas del chat lleva nada del fine-tune, tampoco el titulado;
+    - P3: la regla de letras corta con un 69 % y no con un 71 %;
+    - P5: los topes, con sus valores, 1000 y 64;
+    - P6: 14 signos no cortan y 15 sí;
+    - P7: un corte por identidad al terminar manda sobre el tope, y el spec lo dice.
+  - **Idioma (D7)**: los nombres nuevos de `openai_adapter.py` van en inglés, como el resto del módulo: `COLD_START_DEADLINE_SECONDS`, `COLD_START_RETRY_INTERVAL_SECONDS`, `_clock`, `_sleep`, `_wait_for`, `_DeadlineReached`, `_is_loading_model` y las variables locales. Los comentarios y los docstrings, en español.
+  - **Documentación**:
+    - D3: el spec de ⑤ (`espera-en-frio/specs/espera-del-modelo`) fija el tope en 240 s, atado al plazo del adaptador. Su `design.md` y sus tablas de `tasks.md` conservan el 210 como historia de ese cambio.
+    - D4: `docs/TESTING_STRATEGY.md` (QA manual en frío) y `docs/MODEL_TRAINING.md`.
+    - D5: `docs/LOCAL_DEV_SETUP.md` dice que `LLM_MODEL` tiene que empezar por `mabel-gemma4` para usar Modal en local, y lo recuerda en la plantilla. La línea `LLM_FLAVOR=generic` de la plantilla la retira `limpieza-previa`.
+    - D10: en `docs/API_REFERENCE.md`, el contrato del `aviso` vuelve a ir seguido de sus frases, y la de los cortes va al final.
+  - **De paso, de los refutados**: tres ④ que ya no aplicaban (C3-sin-rastro, M13 y P4-saludo-descarta-todo-corte, D11), reescritas sobre el código de hoy; y los comentarios con «8 reintentos de 10 s» (`sse_generator`, el reintento corto) y el «no repiten» del segundo freno (D6).
+  - Pruebas: `test_comportamiento_del_modelo.py` pasa de 112 a 126. pytest completo: 1867, de las que 1864 pasan y 3 se omiten sin PostgreSQL.
+  - Mutaciones: **103 de 103 caen, y las 103 quedan restauradas idénticas**:
+    - 19 nuevas, una o dos por hallazgo, que reponen la lógica de antes o rompen lo que fija la prueba nueva (`casos-grupo-9-validacion.json`: V-C2, V-D1, V-C3, V-P1 a V-P7);
+    - las 72 de `casos-grupo-9.json`, con las siete que ya no aplicaban reescritas sobre el código de hoy;
+    - las 7 de la firma y las 2 M9 de ③;
+    - y 3 de ④ que ya no aplicaban, reescritas (C3-sin-rastro, M13 y P4-saludo-descarta-todo-corte).
+    - Tres caían sin el mensaje de su prueba (V-P1, G9-4-plazo-corto y G9-4-sin-plazo): la prueba del arranque más lento reventaba con la excepción del adaptador. Ahora falla explicando que el adaptador se rindió antes del arranque medido, y las tres caen con su mensaje.
+  - e2e, con el cerrojo y el backend de la rama conectado al modelo falso: `espera-en-frio.spec.ts`, 6 de 6, y `saludo-sin-historial.spec.ts`, 6 de 6, que pasa por el adaptador real con el tope de espera nuevo. vitest 487, tsc y ESLint (0 errores, 20 avisos) sin cambios.

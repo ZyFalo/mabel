@@ -16,6 +16,7 @@ from app.models.message import Message
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
+from app.services.llm.fine_tune import TOPE_DEL_TITULO, es_el_fine_tune, recortar_a_la_ventana
 from app.services.llm.prompts import (
     SESSION_TITLE_SYSTEM_PROMPT,
     build_checkin_context_block,
@@ -23,7 +24,7 @@ from app.services.llm.prompts import (
     looks_like_title,
 )
 from app.services.llm.provider import LLMProvider
-from app.services.llm.vigilancia import MOTIVO_DEGENERACION, ProveedorVigilado
+from app.services.llm.vigilancia import MOTIVO_DEGENERACION, MOTIVO_LARGO, ProveedorVigilado
 
 # ─────────────────────────────────────────────────────────────────────
 # Voice mode helpers (compartidos entre send_message y generate_greeting)
@@ -206,6 +207,22 @@ def _bloque_checkin(checkin_payload: dict | None) -> str:
     return "Check-in que el estudiante reportó al empezar:\n" + block
 
 
+def _corchete_de_contexto(bloques: list[str]) -> str:
+    """El corchete con el contexto de la sesión que va delante del primer turno del estudiante.
+
+    Una sección por bloque no vacío, y cadena vacía si no hay nada que contar. Lo
+    usan la inyección (`_inject_context_into_first_user_turn`) y el recorte de la
+    ventana del fine-tune, que tiene que contarlo entero, con su marco: contaba
+    solo los bloques, y el marco son 26 fichas estimadas más (validación del grupo
+    9 de `seguridad-del-estudiante`, C3).
+    """
+    utiles = [b for b in bloques if b]
+    if not utiles:
+        return ""
+    cuerpo = "\n\n".join(utiles)
+    return f"[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\n{cuerpo}\n]\n\n"
+
+
 def _inject_context_into_first_user_turn(messages: list[dict], bloques: list[str]) -> list[dict]:
     """Prefija el contexto de la sesión al primer user turn del PAYLOAD (no de la sesión).
 
@@ -240,17 +257,13 @@ def _inject_context_into_first_user_turn(messages: list[dict], bloques: list[str
 
     No muta `messages` (devuelve nueva lista).
     """
-    utiles = [b for b in bloques if b]
-    if not utiles:
+    prefix = _corchete_de_contexto(bloques)
+    if not prefix:
         return messages
-    cuerpo = "\n\n".join(utiles)
     out: list[dict] = []
     injected = False
     for m in messages:
         if not injected and m.get("role") == "user":
-            prefix = (
-                f"[Contexto de esta sesión — no lo escribió el estudiante, no lo cites literalmente:\n{cuerpo}\n]\n\n"
-            )
             out.append({**m, "content": prefix + m.get("content", "")})
             injected = True
         else:
@@ -296,6 +309,27 @@ ERROR_DE_DEGENERACION_SIN_TEXTO = (
     "Mabel se quedó repitiéndose y no llegó a responderte. Vuelve a escribirle cuando quieras."
 )
 
+# La respuesta llegó al tope de fichas del fine-tune (`fine_tune.TOPE_DE_RESPUESTA`,
+# cambio `seguridad-del-estudiante`, 9.2): lo escrito se conserva, y el cierre dice
+# por qué se queda ahí. Sin nada escrito, es un turno sin respuesta.
+AVISO_DE_LARGO = "La respuesta de Mabel se alargó más de la cuenta y se cortó ahí. Vuelve a escribirle cuando quieras."
+ERROR_DE_LARGO_SIN_TEXTO = "Mabel no llegó a responderte esta vez. Vuelve a escribirle cuando quieras."
+
+# Cuando el adaptador se rinde esperando el arranque en frío (9.4). Se lee en la
+# región viva del chat: sin cifras, que los textos de la espera en frío ya dicen
+# en palabras cuánto suele tardar. Hasta el 2026-09-26 prometía «60-90s», que la
+# medición desmintió (arranques de 139 a 201 s), y no llevaba tildes.
+ERROR_DE_ARRANQUE_EN_FRIO = (
+    "Mabel tardó más de lo normal en despertar y no llegó a responderte. Vuelve a enviar tu mensaje en un momento."
+)
+
+# Cuando una petición al modelo vence su propio `LLM_TIMEOUT_MS`, fuera del plazo
+# del arranque en frío. Hasta el 2026-09-26 iba sin tildes; ahora las lleva, como
+# todo lo que se lee en la región viva.
+ERROR_DE_TIEMPO_AGOTADO = (
+    "La respuesta tardó demasiado. Si Mabel está despertando, espera unos segundos y vuelve a enviar."
+)
+
 
 def _anotacion_de_corte(corte: dict) -> dict:
     """La clave `corte` de `messages.meta` cuando la envoltura cortó la respuesta.
@@ -304,6 +338,22 @@ def _anotacion_de_corte(corte: dict) -> dict:
     leer ningún contenido. Sin corte no hay clave.
     """
     return {"corte": corte["motivo"]} if corte else {}
+
+
+def _cierre_sin_respuesta(session_id: uuid.UUID, content: str, save_history: bool, mensaje: str) -> str:
+    """El evento `error` con que termina un turno que Mabel dejó sin respuesta.
+
+    Sin historial lleva la firma del mensaje del estudiante: se recibió y pasó el
+    filtro aunque Mabel no respondiera, y con su firma vuelve como contexto en el
+    siguiente, igual que con historial, donde ya está guardado (validación de
+    `flujo-del-estudiante`, C5). Es el mismo cierre para los tres casos sin texto
+    —el fallo del proveedor, la degeneración y el tope—: los dos cortes lo daban
+    sin firma, y el mensaje se perdía (hallazgo de la validación de ⑦, 2026-09-26).
+    """
+    evento = f'"error": {_json_str(mensaje)}'
+    if not save_history:
+        evento += f', "firma_usuario": {_json_str(firmar_turno(session_id, "user", content))}'
+    return f"{{{evento}}}"
 
 
 class ChatService:
@@ -766,6 +816,14 @@ class ChatService:
             # Al motor genérico sí se le puede anexar, igual que el sufijo de
             # modo voz, y ahí las líneas pesan más que dentro del turno.
             system_prompt += _crisis_lines_system_suffix(lineas_crisis)
+        if es_el_fine_tune(self.llm.model_name):
+            # Que el contexto quepa siempre en la ranura de `llama-server` con el
+            # tope de la respuesta (cambio `seguridad-del-estudiante`, 9.2): una
+            # respuesta degenerada guardada la llenaba, y el turno siguiente daba
+            # un 400 o salía vacío. Salen los turnos más viejos. Va antes de
+            # inyectar el contexto de la sesión, que se cuenta aparte, corchete
+            # incluido, y cae en el primer turno que quede.
+            messages = recortar_a_la_ventana(system_prompt, messages, _corchete_de_contexto(bloques))
         messages = _inject_context_into_first_user_turn(messages, bloques)
 
         if voice_mode:
@@ -838,7 +896,13 @@ class ChatService:
             logging.getLogger(__name__).exception("LLM stream failed in chat_service.run_chat — %s", e)
             err_str = str(e)
             err_lower = err_str.lower()
-            if "429" in err_str or "resource_exhausted" in err_lower or "rate" in err_lower:
+            if "cold start" in err_lower or "loading model" in err_lower:
+                # Va primero: el adaptador se rindió al agotar el plazo del
+                # arranque en frío, y su error nombra el último que vio, que
+                # puede decir «429», «Gateway Timeout» o «timed out». Manda el
+                # plazo (validación del grupo 9 de `seguridad-del-estudiante`).
+                user_msg = ERROR_DE_ARRANQUE_EN_FRIO
+            elif "429" in err_str or "resource_exhausted" in err_lower or "rate" in err_lower:
                 # Dos cosas muy distintas llegan como 429. Un límite por
                 # minuto se pasa esperando; un tope de gasto del proyecto NO
                 # se pasa nunca hasta que una persona entra en la consola y
@@ -878,11 +942,7 @@ class ChatService:
             elif "401" in err_str or "api key" in err_lower:
                 user_msg = "Configuracion del modelo no valida. Avisa al administrador."
             elif "timeout" in err_lower or "timed out" in err_lower:
-                user_msg = (
-                    "La respuesta tardo demasiado. Si Mabel esta despertando, espera unos segundos y vuelve a enviar."
-                )
-            elif "cold start" in err_lower or "loading model" in err_lower:
-                user_msg = "Mabel esta despertando (puede tardar 60-90s la primera vez). Espera un momento y reintenta."
+                user_msg = ERROR_DE_TIEMPO_AGOTADO
             elif "model" in err_lower and ("not found" in err_lower or "404" in err_str):
                 user_msg = (
                     "El modelo configurado no esta disponible. Avisa al administrador (revisar LLM_MODEL en Railway)."
@@ -917,15 +977,8 @@ class ChatService:
                 # turnos y promedian latencia. Se guarda en `sessions.meta`,
                 # que no lee ni el contexto ni las métricas.
                 await self._anotar_turno_fallido(session, err_class=type(e).__name__)
-                error_payload = f'"error": {_json_str(user_msg)}'
-                if not save_history:
-                    # El mensaje se recibió y pasó el filtro aunque Mabel no
-                    # respondiera: con su firma vuelve como contexto en el
-                    # siguiente, igual que con historial, donde ya estaba
-                    # guardado (validación de `flujo-del-estudiante`, C5).
-                    firma_usuario = firmar_turno(session_id, "user", content)
-                    error_payload += f', "firma_usuario": {_json_str(firma_usuario)}'
-                yield f"{{{error_payload}}}"
+                # Sin historial, con la firma del mensaje (`_cierre_sin_respuesta`).
+                yield _cierre_sin_respuesta(session_id, content, save_history, user_msg)
                 return
 
             # Ya había texto en pantalla. Emitir un error aquí lo borraba:
@@ -945,18 +998,28 @@ class ChatService:
                 corte["caracteres_soltados"],
                 session_id,
             )
-        if corte.get("motivo") == MOTIVO_DEGENERACION:
+        if corte.get("motivo") in (MOTIVO_DEGENERACION, MOTIVO_LARGO):
             if not full_response:
                 # Con trozos grandes (Gemini manda frases enteras), el freno puede
-                # cortar antes de soltar nada. Entonces no hay respuesta que
-                # conservar: se cierra como el fallo del proveedor sin texto, con
-                # un `error` y sin `done`, porque un `done` sin ningún token deja
-                # en el chat una burbuja vacía de Mabel, con un aviso sobre algo
-                # que el estudiante no vio (validación de ④, C5). Y queda rastro:
-                # sin él, el turno sería invisible, como el del 2026-09-20.
-                await self._anotar_turno_fallido(session, err_class="degeneracion")
-                yield f'{{"error": {_json_str(ERROR_DE_DEGENERACION_SIN_TEXTO)}}}'
+                # cortar antes de soltar nada; y una respuesta puede llegar al tope
+                # sin haber escrito texto. Entonces no hay respuesta que conservar:
+                # se cierra como el fallo del proveedor sin texto, con un `error` y
+                # sin `done`, porque un `done` sin ningún token deja en el chat una
+                # burbuja vacía de Mabel, con un aviso sobre algo que el estudiante no
+                # vio (validación de ④, C5). Y queda rastro: sin él, el turno sería
+                # invisible, como el del 2026-09-20. Sin historial, el cierre firma
+                # el mensaje del estudiante, como el del fallo del proveedor.
+                await self._anotar_turno_fallido(session, err_class=corte["motivo"])
+                error = (
+                    ERROR_DE_DEGENERACION_SIN_TEXTO
+                    if corte["motivo"] == MOTIVO_DEGENERACION
+                    else ERROR_DE_LARGO_SIN_TEXTO
+                )
+                yield _cierre_sin_respuesta(session_id, content, save_history, error)
                 return
+        if corte.get("motivo") == MOTIVO_LARGO:
+            aviso = AVISO_DE_LARGO
+        if corte.get("motivo") == MOTIVO_DEGENERACION:
             # El mismo texto que antes de mudar el freno (D9): lo emitido se
             # conserva y el cierre explica por qué la respuesta se queda ahí.
             aviso = "Mabel se quedó repitiéndose y corté la respuesta ahí. Vuelve a escribirle cuando quieras."
@@ -1100,6 +1163,9 @@ class ChatService:
                     }
                 ],
                 system_prompt=SESSION_TITLE_SYSTEM_PROMPT,
+                # Con el fine-tune, el título tiene su propio tope: el servidor
+                # deja la ranura libre en cuanto lo escribe (9.2).
+                config={"max_output_tokens": TOPE_DEL_TITULO} if es_el_fine_tune(self.llm.model_name) else None,
                 corte=corte,
             ):
                 partes.append(token)
@@ -1322,11 +1388,12 @@ class ChatService:
                 corte["caracteres_soltados"],
                 session_id,
             )
-        if corte.get("motivo") == MOTIVO_DEGENERACION:
+        if corte.get("motivo") in (MOTIVO_DEGENERACION, MOTIVO_LARGO):
             # Un saludo atascado se descarta entero (ARQ2-03a): llega de golpe
             # como el primer mensaje de Mabel, y lo que había antes del bucle ya
-            # no es un saludo. Mismo camino que un saludo duplicado: el cliente
-            # recibe `None` y sigue sin saludo.
+            # no es un saludo. Uno que llegó al tope de fichas tampoco lo es. Mismo
+            # camino que un saludo duplicado: el cliente recibe `None` y sigue sin
+            # saludo.
             return None
 
         if not full_response:

@@ -750,8 +750,10 @@ def mostrar_carga(variantes: list[str], casos: list[dict], lineas: list[dict]) -
 # motor genérico. Para aceptar el modelo del estudio hace falta hablarle a
 # Mabel-Gemma4 como le habla el chat (R2-6):
 #
-# - con el adaptador de producción (`OpenAICompatAdapter`), sin temperatura ni
-#   tope de tokens, igual que `ChatService.send_message`;
+# - con el adaptador de producción (`OpenAICompatAdapter`), sin temperatura y,
+#   con el fine-tune, sin razonamiento y con su tope de fichas, igual que
+#   `ChatService.send_message` (grupo 9: por eso `--razonamiento servidor` ya no
+#   deja razonar al fine-tune; la aceptación usa `apagado`, que es producción);
 # - con el prompt fijo y el contexto de la sesión en el primer turno del usuario
 #   —check-in y líneas de crisis—, construido con las funciones de `chat_service`
 #   y no con una copia, sobre la misma ventana de contexto;

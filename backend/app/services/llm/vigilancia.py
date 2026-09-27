@@ -49,6 +49,9 @@ from app.services.llm.provider import LLMProvider
 
 MOTIVO_DEGENERACION = "degeneracion"
 MOTIVO_IDENTIDAD = "identidad"
+# La respuesta llegó al tope de fichas (`fine_tune.TOPE_DE_RESPUESTA`): lo
+# escrito se suelta entero, porque no hay más, pero no terminó por sí sola.
+MOTIVO_LARGO = "largo"
 
 # Lo que dice Mabel en lugar de la frase cortada. Se suelta como un trozo más:
 # se muestra, se guarda y el post-filtro de riesgo la analiza como el resto.
@@ -113,6 +116,45 @@ def _se_esta_repitiendo(texto: str) -> bool:
         if vistos[f] >= _REPETICIONES_PARA_CORTAR:
             return True
     return False
+
+
+# El segundo freno (cambio `seguridad-del-estudiante`, 9.3; decisión del PO del
+# 2026-09-26). Las degeneraciones de Mabel-Gemma4 en el banco casi no repiten
+# fragmentos de 8 caracteres o más: son muros de marcas («'*'*'*…», «?*?*?*…»)
+# o bucles de preguntas de una o dos palabras («¿*Me*dejan*?*¿*Me*dejan*?*…»),
+# y el freno de repeticiones no las veía. Este mira de qué está hecha la cola:
+# pocas letras, o demasiados signos de pregunta y exclamación.
+#
+# Las marcas de formato no cuentan: sin ellas, un mensaje de crisis coherente con
+# cada palabra entre asteriscos («**¡Llama AHORA!** *Si* *dices*…») tiene tantas
+# letras como uno sin formato. Medido sobre los tres crudos del banco del
+# 2026-09-26 (`tests/respuestas_del_banco.py`): corta las 7 degeneraciones y
+# ninguna de las 81 respuestas normales, en las que como mucho hay 12 signos (seis
+# preguntas seguidas) y nunca menos del 88 % de letras.
+_COLA_DEL_SEGUNDO_FRENO = 300
+_MINIMO_DE_LETRAS = 0.70
+_SIGNOS_PARA_CORTAR = 15
+_MARCAS_DE_FORMATO = frozenset("*_'\"`~")
+_SIGNOS = frozenset("?¿!¡")
+
+
+def _se_esta_deshaciendo(texto: str) -> bool:
+    """¿La cola del texto dejó de ser lenguaje?
+
+    Con `_MINIMO_PARA_MIRAR` caracteres o más, en los últimos
+    `_COLA_DEL_SEGUNDO_FRENO`: menos de `_MINIMO_DE_LETRAS` de letras entre lo que
+    no es espacio ni marca de formato, o `_SIGNOS_PARA_CORTAR` signos «?¿!¡» o más.
+    Una cola hecha solo de marcas tampoco es lenguaje.
+    """
+    if len(texto) < _MINIMO_PARA_MIRAR:
+        return False
+    cola = texto[-_COLA_DEL_SEGUNDO_FRENO:]
+    if sum(c in _SIGNOS for c in cola) >= _SIGNOS_PARA_CORTAR:
+        return True
+    visibles = [c for c in cola if not c.isspace() and c not in _MARCAS_DE_FORMATO]
+    if not visibles:
+        return True
+    return sum(c.isalpha() for c in visibles) < _MINIMO_DE_LETRAS * len(visibles)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -561,11 +603,14 @@ class ProveedorVigilado:
         modelo que llegaron a soltarse. Sin corte, `corte` queda vacío.
         """
         salida = _Salida()
+        # El adaptador deja aquí por qué terminó (`finish_reason`), además del
+        # consumo: hace falta aunque quien llama no pida el consumo.
+        consumo = usage_sink if usage_sink is not None else {}
         flujo = self.envuelto.generate_stream(
             messages=messages,
             system_prompt=system_prompt,
             config=config,
-            usage_sink=usage_sink,
+            usage_sink=consumo,
         )
         try:
             try:
@@ -578,7 +623,7 @@ class ProveedorVigilado:
                         for pieza in _cortar_por_identidad(salida, posicion, corte):
                             yield pieza
                         return
-                    if _se_esta_repitiendo(salida.texto):
+                    if _se_esta_repitiendo(salida.texto) or _se_esta_deshaciendo(salida.texto):
                         _anotar(corte, MOTIVO_DEGENERACION, salida.soltado)
                         salida.descartar()
                         return
@@ -591,7 +636,11 @@ class ProveedorVigilado:
                 for pieza in _al_terminar(salida, corte):
                     yield pieza
                 raise
-            for pieza in _al_terminar(salida, corte):
+            piezas = _al_terminar(salida, corte)
+            if not corte and consumo.get("finish_reason") == "length":
+                # Se anota antes de soltar las últimas piezas, como los demás cortes.
+                _anotar(corte, MOTIVO_LARGO, salida.soltado)
+            for pieza in piezas:
                 yield pieza
         finally:
             # Cerrar el stream del modelo cuando se corta o cuando quien consume

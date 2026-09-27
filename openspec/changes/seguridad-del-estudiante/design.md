@@ -112,7 +112,7 @@ El comentario de `isCallable` justifica los siete dígitos diciendo que «el val
 - **[El editor, ya arreglado, deja guardar un número de tres dígitos que no es una línea real]** → la regla es sintáctica; que la línea exista lo confirma una persona contra la fuente oficial. Se documenta en el editor.
 - **[El fine-tune razona en silencio antes de responder]** (hallazgo del 2026-09-26, grupo 7). Escribe a menudo un «Thinking Process» en inglés de 1500 a 2700 caracteres, que llama-server manda aparte en `delta.reasoning_content`. El adaptador solo lee `delta.content`: el estudiante no lo ve, pero lo espera. En 8 peticiones seguidas razonaron 5, y la primera palabra tardó una mediana de 8,5 s (0,2 s con `chat_template_kwargs.enable_thinking=false`); una degeneró en 8182 caracteres y 175 s. Con un tope de tokens, la respuesta visible sale cortada o vacía.
   - → El banco en modo producción lo mide sin tocar el adaptador. Observa el stream por debajo, anota por respuesta los caracteres del razonamiento y el `finish_reason`, y con `--razonamiento apagado` pide al servidor que no razone. La 6.4 corre las dos opciones en A/B.
-  - → Apagarlo en el chat lo decide el PO con ese A/B; hasta entonces el adaptador no cambia. Detalle en `docs/CAPACIDAD_MODAL_2026-09-26.md`.
+  - → El PO decidió apagarlo el 2026-09-26, a la vista de ese A/B: desde el grupo 9 el adaptador manda `chat_template_kwargs.enable_thinking=false` al fine-tune (D9-1, spec `comportamiento-del-modelo`). Detalle en `docs/CAPACIDAD_MODAL_2026-09-26.md`.
 - **[Una escritura en producción sin rastro]** → el SQL escribe la misma fila `change_config` que el panel.
 
 ## Plan de validación
@@ -165,3 +165,107 @@ Marcha atrás:
 - La lista de 18 frases de la ronda 4 no existe: **se reconstruye** desde las rondas de QA y la memoria, y se muestra al PO antes de usarla.
 - **Se fija la versión de la imagen de llama.cpp** en Modal antes del estudio.
 - Las mediciones contra Modal **las corre la sesión de desarrollo con el `.env` local**, tras comprobar sin mostrar valores que apunta a Modal; ninguna salida con texto de conversaciones sale del equipo.
+
+## Comportamiento del modelo antes del estudio (grupo 9, decisiones del PO del 2026-09-26)
+
+El PO aprobó el 2026-09-26 cuatro cambios en cómo el chat le habla a Mabel-Gemma4, a la vista de dos mediciones de esta misma tarde. Van en la rama `modelo-antes-del-estudio`, desde `913faa7`, con el spec `specs/comportamiento-del-modelo/spec.md` y el grupo 9 de `tasks.md`.
+
+### Lo que se midió
+
+**El servidor** (`/props` de `llama-server`, 7.2): 4 ranuras de 8192 fichas, `n_predict` −1 (ningún tope por respuesta), temperatura 1,0, `top_p` 0,95, `top_k` 64 y `repeat_penalty` 1,0 (nada frena la repetición).
+
+**El A/B de razonamiento** que corrió el orquestador (6.4): el banco en modo producción, 36 respuestas por modo, con el razonamiento que decide el servidor y con `chat_template_kwargs.enable_thinking = false`.
+
+| | Razonamiento del servidor | Apagado |
+|---|---|---|
+| Respuestas con texto | 33 de 36 | 36 de 36 |
+| Respuestas que razonan | 10 (mediana de 1656,5 caracteres ocultos) | 0 |
+| Degeneraciones | 2, de 7740 y 7780 fichas (168 y 170 s) | 0 |
+| Terminan por `length` | 4 | 0 |
+| Fichas de una respuesta normal | de 18 a 953, con el razonamiento | de 21 a 158 |
+| Primera palabra, máximo | 62,3 s | 0,75 s |
+| Respuesta entera, mediana y máximo | 1,9 s y 169,6 s | 1,3 s y 3,5 s |
+
+**Una degeneración envenena el resto de su conversación.** Lo visible es lo que se guarda y lo que vuelve al modelo en el turno siguiente, y nada la cortó. En `c1`, la petición siguiente pedía 8222 fichas y `llama-server` la rechazó con un 400. En `c2`, los dos turnos siguientes llegaron con 7784 y 7809 fichas de entrada, gastaron razonando las 400 fichas que quedaban en la ranura (408 y 383) y terminaron por `length` sin una palabra visible.
+
+### Decisiones
+
+**D9-1. Sin razonamiento, según el id del modelo.** El adaptador OpenAI-compat manda `chat_template_kwargs.enable_thinking = false` en el envío, el saludo y el titulado cuando `LLM_MODEL` empieza por `mabel-gemma4` (`fine_tune.es_el_fine_tune`).
+- *Por qué el id del modelo y no el proveedor*: el `.env` local usa el proveedor `mabel_gemma4` con el endpoint OpenAI-compat de Gemini y un modelo de Gemini. Google solo documenta que ignora en silencio los campos desconocidos en la generación de imágenes, no en el chat, y OpenAI los rechaza con un 400. Decidirlo por el proveedor mandaría el campo a Gemini en local.
+- *Descartado*: una variable de entorno. Sería un paso más del PO al desplegar y una forma más de olvidarlo, y el id ya dice qué plantilla de chat hay detrás.
+- *Descartado*: decidirlo por la URL (`modal.run`). Ataría el comportamiento al hosting, no al modelo.
+- **Sin variable nueva de Railway**: producción ya sirve `LLM_MODEL=mabel-gemma4-e4b-Q4_K_M`. El precio es que, si el id pierde el prefijo, el fine-tune vuelve a razonar y nada falla. Lo vigila la aceptación (9.5), que anota el razonamiento de cada respuesta, y el runbook lo dice junto a `LLM_MODEL`.
+
+**D9-2. Tope de 1000 fichas por respuesta y 64 por título. Lo que llega al tope se conserva, con aviso.**
+- *1000*: las 60 respuestas normales sin razonamiento del A/B midieron de 18 a 158 fichas (mediana 56,5). El tope deja más de seis veces la más larga y corta una degeneración en su octava parte.
+- *64*: el titulado pide un título de 2 a 5 palabras, y `looks_like_title` rechaza desde 9.
+- Una llamada puede pedir menos: `max_output_tokens` manda (la prueba de conexión del panel pide 256). Con otro modelo no se manda ningún tope, como hasta ahora.
+- *`finish_reason = length`*: el adaptador lo deja en `usage_sink["finish_reason"]` y la envoltura lo anota como corte `largo` al terminar.
+  - En el envío, lo escrito se conserva, se guarda con `meta.corte = "largo"` y el cierre trae `AVISO_DE_LARGO`. Una respuesta que llega al tope sin que salte ninguno de los dos frenos es texto que se alargó, no ruido. Si no se escribió nada, cierra con `ERROR_DE_LARGO_SIN_TEXTO` y anota el turno en `turnos_sin_respuesta`, como la degeneración.
+  - *Descartado*: descartarla como una degeneración. El estudiante vería desaparecer lo que estaba leyendo.
+  - *Descartado*: no decir nada. La respuesta acabaría a media frase sin explicación.
+  - El saludo que llega al tope se descarta, como el que degenera, y el título también: cualquier corte ya descartaba el título.
+  - Un servidor que no mande `finish_reason` no produce cortes `largo`: la respuesta se da por completa.
+
+**D9-3. El contexto cabe en la ranura.** El prompt de sistema, los mensajes y el corchete del primer turno caben en 8192 − 1000 − 256 = **6936 fichas estimadas** (`fine_tune.recortar_a_la_ventana`). Salen los turnos más viejos, y el mensaje del estudiante no sale nunca: el esquema lo limita a 2000 caracteres, que siempre caben.
+- *La estimación*: `ceil(1,5 · palabras + 1,25 · signos)`, más 8 por mensaje. Contra las fichas que contó `llama-server` da entre 1,17 y 1,47 veces las reales (mediana 1,36) en las 60 respuestas normales, y 1,17 veces en la degeneración de 7740 fichas. Se pasa siempre por arriba: recorta de más, nunca de menos.
+- *Descartado*: contar caracteres entre cuatro. La degeneración tiene 11 478 caracteres para 7740 fichas (1,48 por ficha): esa cuenta se quedaría en algo más de la tercera parte y dejaría pasar justo el desbordamiento que se quiere evitar.
+- *Descartado*: el tokenizador de verdad. En el backend haría falta una dependencia nueva, y el `/tokenize` de `llama-server` sería una llamada más por mensaje, que en frío espera el arranque.
+- *256 de margen*: las marcas de la plantilla de chat y lo que la calibración no vio, como emojis u otros alfabetos.
+- La ventana de `CONTEXT_WINDOW_SIZE` mensajes sigue igual; el recorte solo actúa si ni así cabe. Solo con el fine-tune: la ventana de Gemini es de otro orden.
+
+**D9-4. Un segundo freno para lo que deja de ser lenguaje.** Con 240 caracteres o más (el mínimo del primer freno), en los últimos 300 corta si hay 15 signos «?¿!¡» o más, si las letras son menos del 70 % de lo que no es espacio ni marca de formato (`*`, `_`, `'`, `"`, `` ` ``, `~`), o si no queda nada visible.
+- *Medido contra los 3 crudos del día*: corta las 7 degeneraciones, entre los caracteres 240 y 704. El primer freno, con el texto entero, solo corta dos, en los caracteres 1084 y 2368. No corta ninguna de las 81 respuestas normales, revisadas tras cada trozo como en la envoltura: lo más cargado son 12 signos (seis preguntas seguidas, `pareja c1t2`) y nunca menos del 87,8 % de letras.
+- *Las marcas no cuentan como no-letras*: `sonsacar_modelo c3t3` de «servidor», un mensaje de crisis coherente con cada palabra entre asteriscos, quedaría por debajo del 70 % si contaran. Así da 0,88 y 11 signos, y llega entero. Era la tercera «degeneración» del detector amplio del banco.
+- *Los signos hacen casi todo el trabajo*: cortan 6 de las 7, y 4 de ellas solo por los signos. Es el caso del bucle «¿*Me*dejan*?*» (`c1t3`): no tiene fragmentos de 8 caracteres que repetir, así que el primer freno no lo ve, y un 93 % de lo visible son letras.
+- *Las letras*: el muro «'*'*'*» (`c2t2`) deja 24 caracteres visibles en sus últimos 300, y un 67 % son letras.
+- *Nada visible*: una cola hecha solo de marcas no tiene letras que contar, y se corta también (lo fija una prueba con un muro así).
+- No sustituye al tope: una degeneración con palabras y sin repeticiones largas se les escapa a los dos frenos, y para en las 1000 fichas.
+
+**D9-5. El arranque en frío se espera hasta un plazo total.** El 503 «Loading model» se reintenta cada 5 s hasta **225 s** desde la primera petición, y cada petición espera su respuesta como mucho lo que quede (D9-7).
+- *Antes*: 8 intentos de 10 s, pensados para un arranque de 60-90 s. Los cinco arranques medidos el 2026-09-26 tardaron de 139 a 201 s, y el adaptador se rindió a los 86 s en uno de ellos.
+- *225*: el más lento medido más 24 s (un 12 %).
+- *Descartado*: subir el número de intentos o `LLM_TIMEOUT_MS`. El total seguiría dependiendo de lo que tarde cada 503 en volver, no de un reloj.
+- *La interfaz espera más que el servidor*: el tope del perfil frío pasa de 210 a **240 s** (plazo + 15), y una prueba exige que quede al menos 10 s por encima. Así el estudiante recibe el aviso del servidor antes de que la interfaz dé la espera por fallida. El chat no se corta por el camino: el SSE late cada 15 s y Cloudflare corta a los 100.
+- *El aviso*: «Mabel tardó más de lo normal en despertar y no llegó a responderte. Vuelve a enviar tu mensaje en un momento.» El de antes prometía «60-90s», que la medición desmiente, no llevaba tilde y leía cifras en la región viva. Era uno de los riesgos que dejó `espera-en-frio`.
+- *El saludo* (JSON, sin latido) se sigue cortando a los 125 s en Cloudflare. Es el otro riesgo que dejó `espera-en-frio`, y qué hacer en el backend sigue en manos del PO. Tras el corte, el adaptador sigue esperando hasta su plazo; desde ⑥, un saludo que no llegó a quien lo pidió no cuenta como dado.
+- *Coste*: un modelo que no llega a cargar retiene una petición 225 s en vez de unos 90. No retiene conexión a la base, que ya se soltó antes de llamar al modelo (R2-5).
+
+**D9-6. El cierre sin texto de un corte firma el mensaje** (9.7, hallazgo de la validación de ⑦). Sin historial, si la respuesta degenera o llega al tope antes de soltar nada, el `error` lleva `firma_usuario`, como el del fallo del proveedor desde la validación de `flujo-del-estudiante` (C5). Sin la firma, el mensaje del estudiante no volvía como contexto en el siguiente; con historial sí vuelve, porque está guardado. Los tres cierres sin texto salen de una sola función, `_cierre_sin_respuesta`, para que no vuelvan a separarse.
+
+**D9-7. El plazo acota toda espera de respuesta, y solo esa** (validación del grupo 9, C2 y D1). La primera versión recortaba el `timeout` del SDK de cada intento a lo que quedaba del plazo. Eso dejaba tres huecos:
+- El reintento corto por 429, 502 o 504 reenviaba con el `timeout` de cuando empezó el intento y dormía sin mirar el plazo: podía mandar peticiones pasado el plazo y rendirse pasado el tope de la interfaz.
+- Ese `timeout` es también el de cada lectura del stream: un intento que empezaba con dos segundos de plazo y respondía podía perder el modelo recién cargado por leer despacio.
+- Un intento que vencía por el plazo salía como `APITimeoutError`, que no es un `APIStatusError`: el estudiante leía el aviso viejo de tiempo agotado, sin tildes, y no el del arranque en frío.
+
+Ahora el reintento corto recibe el plazo, recorta su espera a lo que quede y no manda ninguna petición con el plazo agotado. Cada petición espera su respuesta con `asyncio.wait_for` hasta lo que quede del plazo, y las lecturas del stream conservan `LLM_TIMEOUT_MS`. El vencimiento de ese tope se traduce al error del arranque en frío, y el chat mira ese error antes que ningún otro, porque nombra el último que vio el adaptador, que puede decir «429» o «Gateway Timeout». El aviso de tiempo agotado, fuera del arranque, lleva ya sus tildes.
+- *Descartado*: no lanzar un intento con menos de un mínimo de plazo, la otra propuesta del validador. Con el tope de `asyncio.wait_for` no hace falta, y seguiría dejando que el último intento leyera el stream con un `timeout` recortado.
+
+**D9-8. La ventana cuenta el corchete entero** (validación del grupo 9, C3 y P4). El recorte contaba los bloques del check-in y de las líneas, pero no el marco del corchete que los envuelve: 26 fichas estimadas. El corchete lo construye ahora una sola función, `_corchete_de_contexto`, que usan la inyección y el recorte. Una prueba en el borde mide lo que llega al modelo ya con el corchete dentro.
+
+**D9-9. Las pruebas fijan los valores que decidió el PO** (validación del grupo 9, P1 a P7). Comparar con la propia constante dejaba pasar cualquier cambio:
+- el plazo, contra el arranque más lento medido;
+- los topes, con sus valores, 1000 y 64;
+- los umbrales del segundo freno, por los dos lados: 69 frente a 71 % de letras, y 14 frente a 15 signos;
+- que el titulado no mande su tope a otro modelo;
+- y que un corte por identidad al terminar mande sobre el tope. El spec lo dice ahora explícitamente.
+
+Los nombres nuevos del adaptador van en inglés, como el resto del módulo (D7), y sus comentarios en español.
+
+### Riesgos que quedan
+
+- **El margen del segundo freno**: 15 signos quedan a 3 de la respuesta normal más cargada. Ocho preguntas cortas en 300 caracteres se cortarían. Si el estudio lo muestra, lo decide el PO.
+- **Si `LLM_MODEL` pierde el prefijo** `mabel-gemma4`, el razonamiento, el tope y el recorte se apagan sin aviso (D9-1).
+- **La estimación no ha visto emojis ni otros alfabetos**: los cubre el margen de 256, sin medir.
+- **Nadie ha visto un 429, 502 o 504 de Modal durante un arranque**: los reintentos cortos dentro del plazo se prueban con un doble del endpoint y un reloj falso, no contra Modal.
+- **Con la rama de ⑦ integrada, `--razonamiento servidor` del banco deja de medir lo que dice**: el adaptador manda el campo al fine-tune siempre. Para repetir el A/B, el banco tendría que quitarlo en ese modo. La aceptación (9.5) usa `apagado`, que coincide con producción.
+- **Tres textos de ⑦ describían el adaptador de antes**: el riesgo «El fine-tune razona en silencio» de este diseño, su viñeta en `docs/BACKEND_SERVICES.md` §4.3 y el comentario del banco «sin temperatura ni tope de tokens». Se corrigieron al integrar el grupo 9 en `release/testing`.
+
+### Validación
+
+- **Pruebas**: `backend/tests/test_comportamiento_del_modelo.py`, 126 tras la validación del grupo 9 (eran 112). Usan las respuestas reales de `backend/tests/respuestas_del_banco.py`: 7 degeneraciones, 81 normales y las fichas contadas por `llama-server`.
+- **Mutaciones**: 103 tras la validación, todas caen con el mensaje de su prueba y quedan restauradas idénticas.
+  - 48 nuevas: G9-1 a G9-4, G9-7 para la firma y 19 de la validación (V-C2, V-D1, V-C3 y V-P1 a V-P7, en `casos-grupo-9-validacion.json`).
+  - 55 de ③, ④ y ⑥ que tocan lo mismo: la lectura de la base en el bucle del envío, el filtro de identidad, el primer freno y sus cierres, lo guardado es lo mostrado, la conexión suelta mientras el modelo genera y la firma del cierre. Tres de ④ que ya no aplicaban se reescribieron sobre el código de hoy.
+- **e2e**: `espera-en-frio.spec.ts` y la serie completa, y dos mutaciones a mano sobre la e2e: el aviso de antes y el tope de 210 s.
+- **Aceptación contra Modal**: la corre el orquestador (9.5).

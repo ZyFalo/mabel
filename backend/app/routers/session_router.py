@@ -35,7 +35,7 @@ from app.services.llm import get_llm_provider
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
 # Cada cuánto emitir el latido del SSE cuando el modelo aún no ha dicho nada.
-# Muy por debajo de los 100 s a los que Cloudflare cierra la conexión, y lo
+# Muy por debajo de los 125 s a los que Cloudflare cierra la conexión, y lo
 # bastante espaciado para no ensuciar el stream durante la generación normal:
 # mientras llegan tokens este temporizador no llega a vencer.
 SSE_KEEPALIVE_SECONDS = 15
@@ -260,18 +260,19 @@ async def send_message(
     async def sse_generator():
         """Emite el stream del modelo, con latido mientras no haya nada que decir.
 
-        Entre que llega la petición y sale el primer token puede pasar
-        minuto y medio: Modal apaga el worker a los 5 min de inactividad y
-        el adaptador tolera el arranque con 8 reintentos de 10 s (80 s solo
-        de esperas, más la latencia de cada intento). Durante todo ese rato
-        este generador no tenía nada que emitir.
+        Entre que llega la petición y sale el primer token pueden pasar de
+        dos a tres minutos: Modal apaga el worker a los 5 min de inactividad,
+        los arranques medidos el 2026-09-26 tardaron de 139 a 201 s, y el
+        adaptador los espera hasta un plazo de 225 s (hasta ese día, 8
+        reintentos de 10 s). Durante todo ese rato este generador no tenía
+        nada que emitir.
 
         Delante hay un proxy —Cloudflare— que cierra la conexión con un 524
-        si el origen no manda un byte en 100 s. Justo el primer mensaje del
+        si el origen no manda un byte en 125 s. Justo el primer mensaje del
         día, cuando el modelo despierta, era el candidato a morir ahí: el
-        estudiante vería una página de error del proxy en lugar del aviso
-        «Mabel está despertando, puede tardar hasta 90 segundos» que la
-        interfaz tiene preparado para ese momento.
+        estudiante vería una página de error del proxy en lugar de los
+        avisos de «Mabel está despertando» que la interfaz tiene
+        preparados para ese momento.
 
         El latido es un comentario SSE (`:` al principio). El cliente lo
         descarta —`chatStore` solo procesa las líneas que empiezan por

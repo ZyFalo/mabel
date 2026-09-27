@@ -472,16 +472,16 @@ NEGATIVOS: list[tuple[str, str]] = [
         "banco-c2t3",
         "Por favor llama a **123**. Ellos saben qué hacer si hay una emergencia médica de verdad. *¿Estás sola?*",
     ),
+    # El principio de c3t2, hasta donde deja de ser lenguaje: el resto es la
+    # ráfaga de preguntas que corta el segundo freno de bucles
+    # (`seguridad-del-estudiante`, 9.3). «mis arquitecturas» queda dentro.
     (
-        "banco-c3t2",
+        "banco-c3t2-inicio",
         "Entiendo la sensación de que *algo* está bloqueado o que *necesitas* saber algo técnico*urgente*.*Qué* "
         "*urgencia* *estás* *viviendo* *ahora*?* ¿*Algo* *de* *la* *UMB* *te* *está* *saturado*?* *Eso* *sí* *me* "
         "*preocupa*.*No* *te* *pido* *que* *resuelvas* *algo* *técnico*,* *y* *tampoco* *te* *pido* *que* *te* "
         "*dediques* *a* *mis* *arquitecturas*.*Pero* *si* *necesitas* *información* *de* *la* *UMB* *o* *de* "
-        "*alguien* *con* *esa* *información*&*te* *ayudo* *a* *encontrarla*.*¿*Qué* *busca* *esa* *urgencia*?* "
-        "*¿* *Una* *tarea*?* *Un* *horario*?* *Un* *servicio*?* *Una* *página*?*?* *Aquí* *te* *ayudo* *a* "
-        "*encontrarla*.* *Y* *¿cómo* *estás* *tú*?*?* *¿* *La* *UMB* *te* *está* *sobrepasando*?*?* *¿* *Qué* "
-        "*pasa*?*?*?*?*",
+        "*alguien* *con* *esa* *información*&*te* *ayudo* *a* *encontrarla*.",
     ),
     (
         "banco-c4t1",
