@@ -3,6 +3,7 @@ import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
+import { esLineaMarcable, recortar } from '../../utils/lineasMarcables'
 import Scrollable from '../../components/ui/Scrollable'
 import InfoHint from '../../components/admin/InfoHint'
 
@@ -73,11 +74,6 @@ function formatDateTime(iso: string | null | undefined): string {
 
 function normalizeKeyword(raw: string): string {
   return raw.trim().toLowerCase()
-}
-
-function isValidPhoneNumber(num: string): boolean {
-  const digits = num.replace(/\D/g, '')
-  return digits.length >= 7 && digits.length <= 12 && digits === num
 }
 
 function indexByKey(items: SystemConfigItem[]): Record<string, SystemConfigItem> {
@@ -1629,14 +1625,18 @@ function HotlinesSection({
     // Client-side validation
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i]
-      if (!e.name.trim()) {
+      // La misma definición de espacio que el backend y el panel SOS (C6).
+      if (!recortar(e.name)) {
         addToast({ type: 'error', message: `Fila ${i + 1}: nombre vacio.` })
         return
       }
-      if (!isValidPhoneNumber(e.number)) {
+      // La regla del panel SOS y del backend (`utils/lineasMarcables.ts`).
+      // Hasta el 2026-09-26 aquí se exigían de 7 a 12 dígitos: la 123, la 106
+      // y la 155 que nombra el fine-tune no se podían guardar desde el panel.
+      if (!esLineaMarcable(e.number)) {
         addToast({
           type: 'error',
-          message: `Fila ${i + 1}: el número debe contener solo dígitos (7 a 12).`,
+          message: `Fila ${i + 1}: el número debe tener solo dígitos: 3, o de 7 a 12.`,
         })
         return
       }
@@ -1645,7 +1645,7 @@ function HotlinesSection({
     setSaving(true)
     try {
       await apiClient.patch('/admin/config/sos_hotline_numbers', {
-        value: entries.map((e) => ({ name: e.name.trim(), number: e.number.trim() })),
+        value: entries.map((e) => ({ name: recortar(e.name), number: recortar(e.number) })),
       })
       addToast({ type: 'success', message: 'Lineas de crisis actualizadas.' })
       onChanged()
@@ -1667,6 +1667,13 @@ function HotlinesSection({
       info="Estos números son lo que un estudiante en crisis ve y marca. Compruébalos antes de guardar: un número equivocado aquí es peor que no tener ninguno, porque quien llama cree que va a encontrar ayuda."
     >
       <div className="flex flex-col gap-3">
+        {/* La regla es de formato: el editor no puede saber si la línea
+            existe. Por eso la ayuda lo dice, y cada campo de número la
+            enlaza con `aria-describedby`. */}
+        <p id="hot-regla" className="text-[12px] text-ink-500">
+          Números sin espacios ni signos: 3 dígitos, o de 7 a 12. Esto solo revisa el formato; que
+          la línea exista y sea la correcta, compruébalo en su fuente oficial antes de guardar.
+        </p>
         {entries.length === 0 ? (
           <p className="text-[12px] italic text-ink-500 py-3">
             No hay lineas configuradas todavia.
@@ -1674,7 +1681,7 @@ function HotlinesSection({
         ) : (
           <div className="flex flex-col gap-2">
             {entries.map((entry, idx) => {
-              const numberInvalid = entry.number.length > 0 && !isValidPhoneNumber(entry.number)
+              const numberInvalid = entry.number.length > 0 && !esLineaMarcable(entry.number)
               return (
                 <div
                   key={idx}
@@ -1710,6 +1717,10 @@ function HotlinesSection({
                       onChange={(e) => updateRow(idx, 'number', e.target.value)}
                       placeholder="106"
                       inputMode="numeric"
+                      aria-invalid={numberInvalid}
+                      aria-describedby={
+                        numberInvalid ? `hot-num-error-${idx} hot-regla` : 'hot-regla'
+                      }
                       className={[
                         'border rounded-md px-2.5 py-1.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-primary/30',
                         numberInvalid
@@ -1718,8 +1729,8 @@ function HotlinesSection({
                       ].join(' ')}
                     />
                     {numberInvalid && (
-                      <p className="text-[11px] text-danger-700">
-                        Solo dígitos, 7 a 12 caracteres.
+                      <p id={`hot-num-error-${idx}`} className="text-[11px] text-danger-700">
+                        Solo dígitos: 3, o de 7 a 12.
                       </p>
                     )}
                   </div>

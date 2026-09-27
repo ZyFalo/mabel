@@ -34,6 +34,7 @@ from collections.abc import AsyncGenerator
 import pytest
 
 from app.core.config import settings
+from app.core.firma_de_turnos import turno_es_valido
 from app.models.system_config import SystemConfig
 from app.services.chat_service import ERROR_DE_DEGENERACION_SIN_TEXTO, ChatService
 from app.services.guardrails_service import fold
@@ -345,7 +346,7 @@ class TestElFreno:
         assert eventos[-1].get("aviso") == AVISO_DE_DEGENERACION
 
     @pytest.mark.parametrize("save_history", [True, False], ids=["con-historial", "sin-historial"])
-    async def test_un_atasco_antes_de_mostrar_nada_deja_rastro(self, save_history):
+    async def test_un_atasco_antes_de_mostrar_nada_deja_rastro(self, save_history, monkeypatch):
         """Con trozos grandes, como los de Gemini, el freno puede cortar antes de
         soltar nada: el turno se queda sin texto y sin mensaje guardado. Sin
         rastro, sería el turno invisible del 2026-09-20 otra vez (validación de
@@ -353,7 +354,13 @@ class TestElFreno:
 
         Y se cierra con un `error`, como el fallo del proveedor sin texto: un
         `done` sin ningún token deja en el chat una burbuja vacía de Mabel, con
-        un aviso sobre una respuesta que el estudiante no vio (C5)."""
+        un aviso sobre una respuesta que el estudiante no vio (C5).
+
+        Sin historial, ese `error` trae la firma del mensaje del estudiante,
+        igual que el del fallo del proveedor: el mensaje se recibió y pasó el
+        filtro, y solo con su firma vuelve como contexto en el siguiente, como
+        con historial, donde ya está guardado (hallazgo de ⑦, 2026-09-26)."""
+        monkeypatch.setattr(settings, "JWT_SECRET", "secreto-solo-para-pruebas-" + "x" * 32)
         sesion = make_session(uuid.uuid4())
         frase = "Lo que cuentas pesa y tiene sentido que te remueva. Estoy aquí para escucharte con calma. "
         bucle = "¿Estás en crisis?? ¿Línea 106?? ¿Línea 123?? ¿Bienestar UMB?? " * 4
@@ -362,10 +369,19 @@ class TestElFreno:
         eventos = await eventos_de(servicio, sesion, "Hola")
 
         assert not [e for e in eventos if "token" in e], "la premisa falló: algo llegó a soltarse antes del corte"
-        assert eventos[-1] == {"error": ERROR_DE_DEGENERACION_SIN_TEXTO}, (
+        cierre = dict(eventos[-1])
+        firma = cierre.pop("firma_usuario", None)
+        assert cierre == {"error": ERROR_DE_DEGENERACION_SIN_TEXTO}, (
             f"el atasco antes de mostrar nada no se cierra con su `error`, sino con {eventos[-1]!r}: un `done` sin "
             "texto deja una burbuja vacía de Mabel en el chat"
         )
+        if save_history:
+            assert firma is None, "con historial el mensaje ya está guardado: el `error` no tiene que firmarlo"
+        else:
+            assert turno_es_valido(sesion.id, "user", "Hola", firma), (
+                f"sin historial, el `error` del atasco no trae la firma del mensaje del estudiante ({firma!r}): ese "
+                "mensaje no volverá como contexto en el siguiente, y con historial sí vuelve"
+            )
         assert not [e for e in eventos if e.get("done")], (
             "tras el `error` llegó un `done`: el cliente pintaría la burbuja"
         )

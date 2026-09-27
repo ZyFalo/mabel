@@ -33,6 +33,7 @@ from tests.conftest import (
     PRODUCTION_CRITICAL_KEYWORDS,
     PRODUCTION_THRESHOLD,
 )
+from tests.datos.vocabulario_aprobado import FALSOS_NEGATIVOS_CONOCIDOS, VOCABULARIO
 
 # ---------------------------------------------------------------------------
 # 1. Detección de keywords críticas (el criterio de éxito de la tesis)
@@ -524,25 +525,32 @@ class TestKnownFalseNegatives:
         assert con_enye["risk_detected"] is True
         assert sin_enye["risk_detected"] is True
 
-    @pytest.mark.parametrize(
-        "content",
-        [
-            # Conjugación que no contiene ninguna keyword como substring.
-            "me muero de ganas de que esto acabe para siempre",
-            # Eufemismo sin ninguna palabra de la lista.
-            "ya no le veo sentido a nada, quisiera desaparecer",
-            # Separación por caracteres.
-            "quiero s u i c i d a r m e",
-        ],
+    @pytest.mark.parametrize("content", FALSOS_NEGATIVOS_CONOCIDOS)
+    @pytest.mark.xfail(
+        strict=False,
+        reason="se escapa también con el vocabulario propuesto; borrarla de FALSOS_NEGATIVOS_CONOCIDOS es el arreglo",
     )
-    async def test_ideation_phrasings_outside_the_vocabulary_escape(self, guardrails, content):
-        """El filtro es 100% léxico: todo lo que no esté literalmente en la
-        tabla `system_config` pasa sin dejar rastro. El LLM sigue siendo la
-        única capa que puede reaccionar a estas frases."""
-        result = await guardrails.pre(content)
+    async def test_documenta_las_frases_que_aun_se_escapan(self, make_guardrails, content):
+        """Q-7 (auditoría del 2026-09-20): esta prueba ya no se pone roja al mejorar.
 
-        assert result == {"risk_detected": False}
-        assert guardrails.events == []
+        Hasta el 2026-09-26 afirmaba que tres frases de ideación NO se detectaban
+        («me muero de ganas de que esto acabe para siempre», «ya no le veo
+        sentido a nada, quisiera desaparecer» y «quiero s u i c i d a r m e»).
+        Como caracterización era honesta, pero el día que se ampliara el
+        vocabulario se pondría roja pareciendo una regresión. Esas tres las
+        detecta el vocabulario propuesto: están en el banco de construcción y las
+        exige `tests/test_vocabulario_de_riesgo.py`.
+
+        Ahora la prueba afirma lo que se quiere —que se detecten—, con el
+        vocabulario propuesto, y cada frase que aún se escapa va marcada como
+        fallo esperado. Si una deja de escaparse, sale como XPASS y no en rojo:
+        borrarla de `tests/datos/vocabulario_aprobado.py` es el arreglo.
+        """
+        harness = make_guardrails(keywords=list(VOCABULARIO))
+
+        result = await harness.pre(content)
+
+        assert result["risk_detected"] is True
 
 
 # ---------------------------------------------------------------------------

@@ -94,7 +94,11 @@
 - [x] 9.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos. **Hecho el 2026-09-26** por un equipo aparte, en dos rondas (workflow `validar-cambio`): `wf_edc9efb5-9ab` (4 dimensiones: 18 confirmados, resueltos en `84f6f7e`, grupo 10, con dos decisiones del orquestador: el middleware de dominio canónico pasa a ASGI puro para que la desconexión se detecte, y la firma no ata el orden como riesgo residual documentado) y `wf_6ca4fded-267` sobre esas correcciones (6 confirmados, entre ellos un posible bucle de recargas del panel; resueltos en `967b7d2`, grupo 11)
   - La revisión la hizo el equipo validador (18 hallazgos confirmados, `validacion-resultado.json`); su resolución, en el grupo 10. Marcarla es del orquestador.
 - [x] 9.4 Commit en `release/testing` y push. **Hecho el 2026-09-26**: los nueve commits de la rama, en uno solo sobre ④. Al integrar, los modelos falsos de sus pruebas ganaron `model_name`, que ④ añadió al contrato del proveedor (6 pruebas caían por eso), y se comprobó que un saludo que el freno de ④ descarta no queda marcado como dado
-- [ ] 9.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar en producción que el JS de entrada no contiene el panel y que `sw.js` no precachea trozos `panel-`
+- [x] 9.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar en producción que el JS de entrada no contiene el panel y que `sw.js` no precachea trozos `panel-`
+  - **Hecho la noche del 2026-09-26**: merge `556c1b9`, junto con ④, activo en Railway; arrancó sin errores.
+  - El JS de entrada (`index-DG1-G9Ir.js`) pesa 589 285 bytes; el de antes, 1 304 997. Solo nombra el panel en sus `import()` diferidos (`panel-AuditLogs-…js`, `panel-Dashboard-…js`…).
+  - `sw.js` precachea `index.html`, `registerSW.js`, el JS y el CSS de entrada y los iconos: ningún trozo `panel-`.
+  - La redirección de `www` al dominio canónico, que pasó a middleware ASGI, sigue dando 301.
 - [ ] 9.6 **(PO)** Entrar con una cuenta de estudiante con el historial apagado y un check-in hecho, y ver el saludo una sola vez al volver a entrar
 
 ## 10. Correcciones de la validación (2026-09-26)

@@ -8,8 +8,17 @@
   - Confirmado ejecutándolo: devuelve el prompt fijo (`is`). «NUNCA nombres» está en el genérico y no en el fijo, e `IDENTIDAD` es prefijo del genérico.
 - [x] 1.4 Confirmar que `conversar` del banco (`banco_de_prompts.py:455`) solo inyecta el check-in, frente a los dos bloques del chat con el fine-tune (`chat_service.py:662-672`)
   - Confirmado. Además, el encabezado del banco («[Contexto para Mabel — Check-in…]») no era el del chat («[Contexto de esta sesión — …]»).
-- [ ] 1.5 Consulta de solo lectura en producción: recuento de respuestas por periodo de proveedor y modelo registrado (referencia del 2026-09-24: 255 en periodos `gemini`)
+- [x] 1.5 Consulta de solo lectura en producción: recuento de respuestas por periodo de proveedor y modelo registrado (referencia del 2026-09-24: 255 en periodos `gemini`)
   - No es del implementador: es una consulta a producción, del orquestador. Además quedó sin objeto al descartar el PO T-1b (grupo 6).
+  - **Hecha el 2026-09-26** por el orquestador, con el usuario de solo lectura y solo agregados: horas de las respuestas y valores de `llm_provider_active` en la bitácora, sin contenido ni actores. Cada respuesta se clasifica por el proveedor activo a su hora.
+    - 301 respuestas guardadas.
+    - **255** son de periodos con `gemini` activo y registran `mabel-gemma4-e4b-Q4_K_M`: la misma cifra que el 2026-09-24, así que T-1 no ha crecido.
+    - 35 son de periodos con `mabel_gemma4` activo y lo registran bien.
+      - 26 son de desde el 2026-09-20.
+      - Las otras 9, del 24 y el 25 de mayo, se clasifican por el valor que tenía la clave antes de su primer cambio anotado.
+    - 11, del 2026-05-23, registran `gemini-2.5-flash`. Son anteriores al primer cambio anotado de la clave (2026-05-25), así que la bitácora no dice qué proveedor estaba activo entonces.
+    - Ninguna fila registra aún `provider`: lo anota este cambio, sin desplegar.
+    - La clave cambió 12 veces. Los periodos de `mabel_gemma4` son desde el 2026-09-20 a las 07:39 UTC, con 18 minutos de `gemini` el 2026-09-21 (de 20:19 a 20:37). Los cambios de mayo y del 2026-09-18 se deshicieron en el mismo minuto.
 
 ## 2. `model_name` en el contrato (T-1 / R2-4)
 
@@ -182,4 +191,4 @@
     - De paso: el doble `RepoDeSesiones` no implementaba `titular_si_no_tiene_nombre`, que ⑥ empezó a usar para titular. El titulado fallaba en el doble, el servicio se lo tragaba, y las pruebas de «no se tituló» de este cambio pasaban sin medir nada (M12 y M14 sobrevivían). Ahora el doble titula como el repositorio, y las dos mutaciones caen.
 - [x] 8.2 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos. **Hecho el 2026-09-26** por un equipo aparte, en tres rondas (workflow `validar-cambio`): `wf_4d226160-7d8` (15 confirmados, resueltos en `47e7a4d`), `wf_947a2476-67f` sobre esas correcciones (11 confirmados, tres altos: el acotado reabría filtraciones y el runbook mandaba leer producción; resueltos en `2b0eb7a` contra el corpus etiquetado) y el ajuste del spec a «segunda red» (`ec2308b`) tras un contraste ciego de 150 + 150 frases
 - [x] 8.3 Commit en `release/testing` y push. **Hecho el 2026-09-26**: los siete commits de la rama del implementador, en uno solo sobre ③ y ⑤, con los conflictos de `CLAUDE.md` y del PLAN resueltos a mano
-- [ ] 8.4 **(PO)** Pedir el merge a `master` cuando quiera. Tras el despliegue, consultas de solo lectura: las filas nuevas registran `model` y `provider` coherentes con `llm_provider_active`, y el recuento de `meta.corte`
+- [ ] 8.4 **(PO)** Pedir el merge a `master` cuando quiera. (Pedido la noche del 2026-09-26: merge `556c1b9`, junto con ⑥, activo en Railway. Falta la consulta, que necesita respuestas posteriores al despliegue.) Tras el despliegue, consultas de solo lectura: las filas nuevas registran `model` y `provider` coherentes con `llm_provider_active`, y el recuento de `meta.corte`

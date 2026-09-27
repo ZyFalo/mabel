@@ -41,7 +41,21 @@ from app.repositories.system_config_repository import SystemConfigRepository
 # El hueco de 4 a 6 dígitos se rechaza a propósito: en Colombia no hay
 # números de esa longitud, así que ahí no cae ninguna línea real — cae la
 # errata (un dígito de más al teclear «123», uno de menos al pegar un fijo).
-_PHONE_RE = re.compile(r"^(\d{3}|\d{7,12})$")
+#
+# Es la misma regla que el panel SOS y el editor del frontend
+# (`frontend/src/utils/lineasMarcables.ts`), y las dos suites recorren la misma
+# tabla de casos (`TestReglaMarcable` en `tests/test_lineas_de_crisis_en_el_prompt.py`).
+# `re.ASCII` porque en Python `\d` casa también con dígitos de otras
+# escrituras («１２３», «١٠٦»): se guardaban, Mabel los nombraba y el panel SOS
+# no los enseñaba, porque un enlace `tel:` solo marca 0-9.
+_PHONE_RE = re.compile(r"^(\d{3}|\d{7,12})$", re.ASCII)
+
+# Un nombre vacío es también uno hecho solo de espacios, con la misma definición
+# que al leer (`_recortar` en `app/services/chat_service.py` y `recortar` en el
+# panel SOS): la unión de lo que Python y JavaScript consideran espacio. Con
+# `strip()` a secas, un nombre de solo U+FEFF se guardaba, el chat lo usaba y el
+# panel lo descartaba (validación de ⑦, C6).
+_BORDES_EN_BLANCO_RE = re.compile(r"^[\s\ufeff]+|[\s\ufeff]+$")
 
 # Longitud mínima del cuerpo de un consentimiento para poder PUBLICARLO.
 # El porqué, con el caso real que lo motivó, está en
@@ -66,7 +80,7 @@ def validate_sos_hotline_numbers(value: Any) -> None:
             _invalid(f"entry[{idx}] must be an object with name and number")
         name = entry.get("name")
         number = entry.get("number")
-        if not isinstance(name, str) or not name.strip():
+        if not isinstance(name, str) or not _BORDES_EN_BLANCO_RE.sub("", name):
             _invalid(f"entry[{idx}].name must be a non-empty string")
         if not isinstance(number, str) or not _PHONE_RE.fullmatch(number):
             _invalid(

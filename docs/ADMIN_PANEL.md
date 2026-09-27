@@ -725,11 +725,32 @@ Había dos listas de teléfonos que nadie mantenía a la vez: la de esta secció
 Desde 2026-09-17 el panel es la **única** fuente: lo que se escriba en `sos_hotline_numbers` es lo que el modelo recibe y, por tanto, lo que Mabel puede nombrar ante una crisis. Dos consecuencias para quien edita aquí:
 
 - **Lo que se escribe se dice en voz alta.** Un nombre mal escrito o un número desactualizado no se queda en la pantalla del panel SOS: viaja al prompt.
-- **El formato admite líneas cortas.** `^(\d{3}|\d{7,12})$`: tres dígitos (123, 106, 141, 155) o de siete a doce. Antes el mínimo era siete, así que ninguna línea corta se podía guardar. El tramo de 4 a 6 dígitos se sigue rechazando a propósito — en Colombia no hay números de esa longitud, ahí solo caen erratas.
+- **El formato admite líneas cortas.** `^(\d{3}|\d{7,12})$`: tres dígitos (123, 106, 141, 155) o de siete a doce. Antes el mínimo era siete, así que ninguna línea corta se podía guardar. El tramo de 4 a 6 dígitos se sigue rechazando a propósito — en Colombia no hay números de esa longitud, ahí solo caen erratas. El editor de esta sección aplicó hasta el 2026-09-26 su propia regla, de 7 a 12, y el panel SOS otra: ver §9.2.bis.
 
-Las entradas que no se puedan marcar se descartan antes de llegar al modelo (la línea de Bienestar UMB lleva `POR_DEFINIR` desde la migración semilla). Si no queda ninguna usable, o la lectura falla, se usa un respaldo nacional fijo —**Línea 106** (apoyo psicológico) y **Línea 123** (emergencias)—, el mismo que el panel SOS del frontend: una pantalla de crisis nunca se queda sin líneas, y el prompt tampoco. La regla al tocarlo es que sean **líneas cortas nacionales**: tres dígitos, gratuitas, 24/7, sin depender de que nadie mantenga vivo un 018000. Hasta el 2026-09-19 el respaldo eran dos números largos que nadie verificó; con el panel vacío eran lo único que veía un estudiante en crisis.
+Las entradas que no se puedan marcar se descartan antes de llegar al modelo (la línea de Bienestar UMB lleva `POR_DEFINIR` desde la migración semilla). Si no queda ninguna usable, o la lectura falla, se usa un respaldo nacional fijo —**Línea 106** (apoyo psicológico), **Línea 123** (emergencias) y, desde el 2026-09-26, **Línea 155**—, el mismo que el panel SOS del frontend: una pantalla de crisis nunca se queda sin líneas, y el prompt tampoco. La regla al tocarlo es que sean **líneas cortas nacionales**: tres dígitos, gratuitas, 24/7, sin depender de que nadie mantenga vivo un 018000. Hasta el 2026-09-19 el respaldo eran dos números largos que nadie verificó; con el panel vacío eran lo único que veía un estudiante en crisis.
 
 El system prompt del fine-tune **no se toca** (está entrenado a ese string exacto); los números se le añaden por el turno del usuario. Detalle: `docs/BACKEND_SERVICES.md` §2.5 y `docs/MODEL_TRAINING.md`.
+
+### 9.2.bis Una sola regla de número marcable, y un respaldo con lo que Mabel nombra (2026-09-26)
+
+Cambio `seguridad-del-estudiante`. Había tres reglas de qué número se puede marcar:
+
+| Dónde | Regla hasta el 2026-09-26 |
+|---|---|
+| Backend, al guardar (`_PHONE_RE`) y al leer para el chat (`_LINEA_MARCABLE_RE`) | 3 dígitos, o de 7 a 12 |
+| Editor de esta sección | de 7 a 12 |
+| Panel SOS del estudiante | 7 o más |
+
+Con la lista que decidió el PO (123, 106, 155 y Bienestar UMB), Mabel nombraba las cuatro y el panel SOS enseñaba solo la de Bienestar, y el editor no dejaba guardar ninguna línea de tres dígitos. Ahora las tres piezas aplican la misma regla —**3 dígitos, o de 7 a 12, solo dígitos 0-9**—: el frontend desde `utils/lineasMarcables.ts` y el backend con sus dos expresiones, y las dos suites recorren la misma tabla de casos (`frontend/src/utils/__pruebas__/lineas-marcables.casos.json`).
+
+- **El editor** enseña la regla encima de las filas y la enlaza a cada campo de número (`aria-describedby`). El error de un campo dice «Solo dígitos: 3, o de 7 a 12.». La regla es **de formato**: que la línea exista y sea la correcta lo comprueba quien la guarda, contra su fuente oficial, y la ayuda lo dice.
+- **El panel SOS** lee la configuración igual que el chat: descarta lo que no es una entrada, lo que no tiene nombre y lo que no se puede marcar, y recorta los espacios. Si leyeran distinto, Mabel podría nombrar una línea que el panel no enseña.
+- **Qué es un espacio**, igual en los tres sitios (validación de ⑦, C6): la unión de lo que recortan Python y JavaScript. Hasta entonces el panel SOS recortaba U+FEFF y el chat no, y el chat recortaba U+0085 y U+001C-U+001F y el panel no: por la API se podía guardar una línea cuyo nombre era solo un U+FEFF, que Mabel usaba y el panel descartaba. El validador rechaza ahora ese nombre, el editor recorta nombre y número con la misma definición al guardar, y la tabla común tiene los casos.
+- **Solo 0-9.** En Python `\d` casaba también con «１２３» o «١٠٦»: por la API se podían guardar, Mabel los nombraba y el panel SOS no los enseñaba, porque un enlace `tel:` no los marca. El backend usa ahora `re.ASCII`.
+- **El respaldo** pasa a **106, 123 y 155**, en ese orden y con el mismo nombre en el chat y en el panel. El prompt fijo del fine-tune nombra la 155, y con la configuración vacía (producción desde el 2026-09-18) Mabel podía derivar a una línea que el panel no tenía. La 155 es la línea nacional de orientación a mujeres víctimas de violencia de la Policía Nacional, no una de crisis de salud mental: desde el 2026-09-26 va rotulada «Línea 155 — Mujeres víctimas de violencia» en los dos respaldos y en el bloque SQL de producción (decisión del PO), y Bienestar confirma los rótulos. Para las métricas: un `redirect_shown` con el respaldo registra en `lines_shown` tres líneas en vez de dos.
+- **Las líneas de producción** (123, 106, 155 y la de Bienestar UMB, cuando llegue su número) se guardan desde esta sección, por decisión del PO del 2026-09-26. De respaldo, si el panel no se puede usar, queda `backend/scripts/lineas_de_crisis_de_produccion.sql`: un solo bloque con ensayo, que ejecuta el PO y que deja la misma fila `change_config` que el panel. Aborta mientras el número de Bienestar sea el marcador.
+
+Pruebas: `backend/tests/test_lineas_de_crisis_en_el_prompt.py` (`TestReglaMarcable`, `TestCoherenciaConElPanel`) y, en el frontend, `utils/__pruebas__/lineas-marcables.test.ts`, `components/sos/__pruebas__/panel-sos-lineas.test.tsx`, `pages/admin/__pruebas__/editor-de-lineas-sos.test.tsx` y `components/__pruebas__/respaldo-de-crisis.test.ts`.
 
 ### 9.3 Publicar un consentimiento: dos guardas (2026-09-17)
 
@@ -1149,7 +1170,7 @@ Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, 
 - Claves de `messages.meta` en las respuestas de Mabel (cambio `costura-del-proveedor`, detalle en `docs/DB_SCHEMA.md`, tabla `messages`):
   - `model`: el `model_name` del adaptador que respondió, `LLM_MODEL` con Mabel-Gemma4 y `GEMINI_MODEL` con Gemini. Antes del 2026-09-26 se grababa `settings.LLM_MODEL` fuera cual fuera el adaptador (T-1).
   - `provider`: `mabel_gemma4` o `gemini`.
-  - `corte`: `identidad` o `degeneracion`, solo si la respuesta se cortó.
+  - `corte`: `identidad`, `degeneracion` o `largo` (el fine-tune llegó a su tope de fichas, 2026-09-26), solo si la respuesta se cortó.
   - `greeting`: en el saludo.
 - `messages.meta` no sale por ninguna API del panel ni del estudiante: `MessageResponse` no la incluye. El `meta` de `SessionDetailResponse` es otro, el de `sessions`.
 

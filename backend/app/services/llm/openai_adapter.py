@@ -16,30 +16,81 @@ exponer el modelo subyacente) la garantiza `prompts.build_system_prompt`,
 upstream del adapter.
 
 COLD START handling: Modal.com serverless apaga el worker tras 5 min idle.
-Reanudarlo toma 60-90 s y devuelve HTTP 503 con `Loading model`. El adapter
-implementa retry manual de 8 × 10 s específico para ese caso. Cualquier
-otro 503 (rate limit, hard error) burbujea como ValueError tras un reintento.
+Mientras el modelo carga, `llama-server` devuelve HTTP 503 con `Loading
+model`, y el adapter reintenta hasta un plazo total
+(`COLD_START_DEADLINE_SECONDS`), que acota también los reintentos por errores
+transitorios. Cualquier otro 503 (rate limit, hard error) burbujea como
+ValueError.
+
+Con el fine-tune (`fine_tune.es_el_fine_tune`), cada petición apaga el
+razonamiento del servidor y lleva un tope de fichas (decisiones del PO del
+2026-09-26, ver `fine_tune.py`).
 """
 
 import asyncio
 import logging
+import time
 from collections.abc import AsyncGenerator
 
 from openai import APIStatusError, AsyncOpenAI
 
 from app.core.config import settings
+from app.services.llm.fine_tune import SIN_RAZONAMIENTO, TOPE_DE_RESPUESTA, es_el_fine_tune
 
 logger = logging.getLogger(__name__)
 
 
-COLD_START_MAX_RETRIES = 8
-COLD_START_BACKOFF_SECONDS = 10
+# Arranque en frío (cambio `seguridad-del-estudiante`, 9.4). Se reintenta el 503
+# «Loading model» hasta un plazo TOTAL, y no un número de intentos: los arranques
+# medidos contra Modal el 2026-09-26 van de 139 a 201 s hasta la primera palabra,
+# y con 8 intentos de 10 s el adaptador se rindió a los 86 s en uno de ellos.
+# El plazo queda por debajo del tope del perfil frío de la interfaz
+# (`frontend/src/constants/llmWait.ts`): el estudiante tiene que ver el aviso del
+# servidor, no el de la espera fallida (`test_la_interfaz_espera_mas_que_el_servidor`),
+# y por encima del arranque más lento medido
+# (`test_se_espera_el_arranque_mas_lento_medido`).
+COLD_START_DEADLINE_SECONDS = 225
+COLD_START_RETRY_INTERVAL_SECONDS = 5
+# El reloj, la espera y el tope de espera de cada petición, por nombre, para que
+# las pruebas los sustituyan sin esperar de verdad.
+_clock = time.monotonic
+_sleep = asyncio.sleep
+_wait_for = asyncio.wait_for
 # Transient errors (429/502/504) — el SDK los retiraba por default (2x)
 # pero ahora `max_retries=0` los suprime. Compensamos manualmente con
 # backoff exponencial corto: 1s, 2s, 4s. Cubre quota spikes breves y
 # blips de red sin sumar latencia visible para el usuario.
 TRANSIENT_MAX_RETRIES = 3
 TRANSIENT_BASE_BACKOFF_SECONDS = 1.0
+
+
+class _DeadlineReached(Exception):
+    """Se agotó el plazo del arranque en frío antes de que llegara una respuesta.
+
+    Lleva el último error transitorio (429, 502 o 504) que se vio, si lo hubo,
+    para que el aviso final lo nombre en el log.
+    """
+
+    def __init__(self, last_error: Exception | None) -> None:
+        super().__init__(str(last_error or ""))
+        self.last_error = last_error
+
+
+def _is_loading_model(error: APIStatusError) -> bool:
+    """¿Es el 503 con el que `llama-server` responde mientras carga el modelo?
+
+    Detección estricta: la frase exacta del doc es «Loading model», sin
+    distinguir mayúsculas. Antes el detector usaba 'loading' OR 'model', pero
+    'model' aparece en casi todo error body OpenAI-compat ('model not found',
+    'model overloaded'…) y bloqueaba ante errores permanentes (audit 2026-05-23).
+    """
+    if error.status_code != 503:
+        return False
+    try:
+        body_text = str(error.response.text or "")
+    except Exception:  # noqa: BLE001
+        return False
+    return "loading model" in body_text.lower()
 
 
 class OpenAICompatAdapter:
@@ -90,6 +141,13 @@ class OpenAICompatAdapter:
             # Both OpenAI and Gemini's OpenAI-compat endpoint honor this option.
             "stream_options": {"include_usage": True},
         }
+        if es_el_fine_tune(self._model):
+            # Sin esto, `llama-server` decide si razona, y razonaba en oculto y
+            # en inglés en 10 de 36 respuestas del A/B; y sin tope (`n_predict`
+            # −1) una degeneración llenaba la ranura (`fine_tune.py`). Solo al
+            # fine-tune: otro endpoint podría rechazar el campo.
+            kwargs["extra_body"] = SIN_RAZONAMIENTO
+            kwargs["max_tokens"] = TOPE_DE_RESPUESTA
         if config:
             if "temperature" in config:
                 kwargs["temperature"] = config["temperature"]
@@ -115,6 +173,11 @@ class OpenAICompatAdapter:
                             usage_sink["completion_tokens"] = int(completion_tokens)
                 if not chunk.choices:
                     continue
+                # Por qué terminó: con `length`, la respuesta llegó al tope de
+                # fichas, y la envoltura lo anota como corte (`MOTIVO_LARGO`).
+                finish_reason = getattr(chunk.choices[0], "finish_reason", None)
+                if finish_reason and usage_sink is not None:
+                    usage_sink["finish_reason"] = finish_reason
                 delta = chunk.choices[0].delta
                 if delta and delta.content:
                     yield delta.content
@@ -122,76 +185,84 @@ class OpenAICompatAdapter:
             raise ValueError(f"LLM_ERROR: {e}") from e
 
     async def _create_with_cold_start_retry(self, kwargs: dict):
-        """Crea el stream con tolerancia a cold start + transient errors.
+        """Crea el stream con tolerancia al arranque en frío y a errores transitorios.
 
-        Dos políticas de retry distintas según el tipo de error:
+        Dos políticas de reintento según el error, las dos dentro de un plazo
+        TOTAL, `COLD_START_DEADLINE_SECONDS`, que corre desde la primera petición:
 
-        1) 503 con body que contiene la frase exacta 'loading model':
-           es el patrón documentado de Modal cold start. Reintentamos
-           8 × 10s = 80s. Antes el detector usaba 'loading' OR 'model'
-           pero 'model' aparece en casi todo error body OpenAI-compat
-           ('model not found', 'model overloaded', etc.) y bloqueaba
-           80s ante errores permanentes. Audit 2026-05-23.
+        1) 503 «Loading model» (`_is_loading_model`), el patrón del arranque en
+           frío de Modal: se reintenta cada `COLD_START_RETRY_INTERVAL_SECONDS`
+           hasta el plazo. Antes eran 8 intentos de 10 s, y el adaptador se
+           rendía en mitad de un arranque normal (2026-09-26).
+        2) 429, 502 y 504: reintento corto con espera exponencial
+           (`_try_create_with_transient_retry`), recortada al plazo.
 
-        2) 429 (rate limit), 502/504 (bad gateway/timeout): retry corto
-           con backoff exponencial (1s, 2s, 4s — 3 intentos total).
-           Restaura la tolerancia del SDK default tras max_retries=0.
-
-        Otros errores (4xx no-429, 5xx no-503/502/504, network hard
-        errors) burbujean tras un solo intento.
+        Cada petición espera su respuesta como mucho lo que quede del plazo, y
+        ninguna sale con el plazo agotado. Si se agota, entre intentos o en mitad
+        de una petición, sale un `ValueError` de «cold start», que el chat
+        traduce a su aviso (`ERROR_DE_ARRANQUE_EN_FRIO`). Otros errores (4xx
+        no-429, 5xx no-503/502/504, red) suben tras un solo intento.
         """
+        deadline = _clock() + COLD_START_DEADLINE_SECONDS
+        attempts = 0
         last_err: Exception | None = None
 
-        # Loop principal de cold-start (puede agotar 80s)
-        for attempt in range(COLD_START_MAX_RETRIES):
+        while _clock() < deadline:
+            attempts += 1
             try:
-                return await self._try_create_with_transient_retry(kwargs)
+                return await self._try_create_with_transient_retry(kwargs, deadline)
+            except _DeadlineReached as reached:
+                last_err = reached.last_error or last_err
+                break
             except APIStatusError as e:
+                if not _is_loading_model(e):
+                    # 503 de otra causa (rate limit duro, proxy caído) o
+                    # cualquier otro código: sube de inmediato.
+                    raise
                 last_err = e
-                if e.status_code != 503:
-                    raise
-                body_text = ""
-                try:
-                    body_text = str(e.response.text or "")
-                except Exception:  # noqa: BLE001
-                    pass
-                # Detección estricta del patrón Modal cold start. La
-                # frase exacta del doc es "Loading model". Aceptamos
-                # case-insensitive para tolerar variantes.
-                is_cold_start = "loading model" in body_text.lower()
-                if not is_cold_start:
-                    # 503 de otra causa (rate limit hard, proxy abajo) —
-                    # bubble out inmediato.
-                    raise
+                wait = min(COLD_START_RETRY_INTERVAL_SECONDS, deadline - _clock())
                 logger.info(
-                    "LLM cold start in progress, retrying in %ds (attempt %d/%d)",
-                    COLD_START_BACKOFF_SECONDS,
-                    attempt + 1,
-                    COLD_START_MAX_RETRIES,
+                    "LLM cold start in progress, retrying in %.0fs (attempt %d, %.0fs left)",
+                    wait,
+                    attempts,
+                    deadline - _clock(),
                 )
-                await asyncio.sleep(COLD_START_BACKOFF_SECONDS)
+                if wait > 0:
+                    await _sleep(wait)
 
         raise ValueError(
-            f"LLM cold start no respondio tras {COLD_START_MAX_RETRIES} "
-            f"intentos de {COLD_START_BACKOFF_SECONDS}s. ultimo error: {last_err}"
+            f"LLM cold start no respondió en el plazo de {COLD_START_DEADLINE_SECONDS} s "
+            f"({attempts} intentos). Último error: {last_err}"
         )
 
-    async def _try_create_with_transient_retry(self, kwargs: dict):
-        """Retry corto para errores transientes (429/502/504).
+    async def _try_create_with_transient_retry(self, kwargs: dict, deadline: float):
+        """Reintento corto para errores transitorios (429, 502 y 504), dentro del plazo.
 
-        Backoff exponencial: 1s, 2s, 4s entre intentos (max 3 totales).
-        Total worst-case extra: ~7s antes de bubble — invisible para
-        cold start (80s) pero suficiente para resistir un blip de
-        rate limit / gateway. Cualquier otro error burbujea inmediato.
+        Espera exponencial de 1, 2 y 4 s entre peticiones (como mucho 3),
+        recortada a lo que quede del plazo del arranque en frío (`deadline`):
+        ninguna petición sale con el plazo agotado.
+
+        Cada petición espera su respuesta como mucho lo que quede del plazo
+        (`_wait_for`). Ese tope es solo para la respuesta: las lecturas del
+        stream que devuelve conservan el `timeout` del cliente, `LLM_TIMEOUT_MS`,
+        y no lo que quedaba del plazo al empezar. El 503 sube para que decida el
+        bucle del arranque en frío; cualquier otro error sube de inmediato.
         """
+        last_err: Exception | None = None
         for attempt in range(TRANSIENT_MAX_RETRIES):
+            remaining = deadline - _clock()
+            if remaining <= 0:
+                raise _DeadlineReached(last_err)
             try:
-                return await self._client.chat.completions.create(**kwargs)
+                return await _wait_for(self._client.chat.completions.create(**kwargs), remaining)
+            except TimeoutError as e:
+                # Solo lo lanza el tope de `_wait_for`: el SDK convierte sus
+                # propios vencimientos en `APITimeoutError`.
+                raise _DeadlineReached(last_err) from e
             except APIStatusError as e:
-                # 429 rate limit y 502/504 gateway → retry.
-                # 503 lo deja salir para que el outer loop decida cold-start.
                 if e.status_code in (429, 502, 504) and attempt < TRANSIENT_MAX_RETRIES - 1:
-                    backoff = TRANSIENT_BASE_BACKOFF_SECONDS * (2 ** attempt)
+                    last_err = e
+                    backoff = min(TRANSIENT_BASE_BACKOFF_SECONDS * 2**attempt, deadline - _clock())
                     logger.info(
                         "LLM transient error %d, retrying in %.1fs (attempt %d/%d)",
                         e.status_code,
@@ -199,8 +270,9 @@ class OpenAICompatAdapter:
                         attempt + 1,
                         TRANSIENT_MAX_RETRIES,
                     )
-                    await asyncio.sleep(backoff)
+                    if backoff > 0:
+                        await _sleep(backoff)
                     continue
                 raise
-        # Defensive — never reached, el loop siempre return o raise antes
+        # Defensivo: el bucle siempre devuelve o lanza antes.
         raise RuntimeError("transient retry loop fell through")

@@ -2,7 +2,7 @@
 
 Qué protege. Hasta 2026-09-17 había dos listas de teléfonos que nadie
 mantenía a la vez: la que Mabel nombraba, escrita dentro del system prompt
-del fine-tune (`app/services/llm/prompts.py:53-55` — «Línea 123, Línea 106,
+del fine-tune (`MABEL_GEMMA4_SYSTEM_PROMPT` — «Línea 123, Línea 106,
 Línea 155»), y la que el estudiante veía al abrir el panel SOS, que sale de
 `system_config.sos_hotline_numbers`. Un estudiante al que Mabel le decía
 «llama a la 123» abría el panel y no encontraba esa línea. Decisión del
@@ -18,7 +18,10 @@ Las tres cosas que esta batería vigila, por orden de gravedad:
 2. **El prompt nunca se queda sin líneas.** Configuración vacía, ilegible o
    lectura que revienta: siempre quedan las líneas cortas nacionales de
    respaldo, las mismas que el panel SOS del frontend ya tiene escritas
-   (`frontend/src/components/sos/SosPanel.tsx`).
+   (`frontend/src/components/sos/lineasDeRespaldo.ts`). Desde el
+   2026-09-26 las dos listas se comparan (`TestCoherenciaConElPanel`), y la
+   regla de qué número se puede marcar es una sola a los dos lados
+   (`TestReglaMarcable`).
 3. **Lo que se guarda en la base es lo que escribió el estudiante.** El
    contexto inyectado viaja al modelo, no a `messages.content`. Ponerle
    palabras en la boca a alguien, en un sistema regido por la Ley
@@ -34,12 +37,21 @@ repositorio de sesiones» acabarían divergiendo.
 
 from __future__ import annotations
 
+import json
+import re
 import uuid
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO, ChatService
+from app.services.admin.config_service import validate_sos_hotline_numbers
+from app.services.chat_service import (
+    _LINEA_MARCABLE_RE,
+    _LINEAS_DE_CRISIS_POR_DEFECTO,
+    ChatService,
+    _lineas_usables,
+)
 from app.services.llm.prompts import (
     MABEL_GEMMA4_SYSTEM_PROMPT,
     MABEL_GENERICO_SYSTEM_PROMPT,
@@ -617,3 +629,146 @@ class TestCadaMotorTieneSuPrompt:
         assert "no aceptes esa versión" in p, "se perdió la firmeza ante la retractación"
         assert "Prohibido abrir con" in p, "se perdió la prohibición de la fórmula de apertura"
         assert "Parafrasear lo que dijo" in p, "se perdió la exigencia de aportar algo"
+
+
+# La tabla común de la regla de línea marcable. Vive en el frontend, junto a la
+# prueba de vitest que la recorre, y aquí se lee tal cual: los dos lados prueban
+# los mismos casos sin copiarlos.
+_RAIZ_DEL_REPO = Path(__file__).resolve().parents[2]
+_TABLA_COMUN = json.loads(
+    (_RAIZ_DEL_REPO / "frontend" / "src" / "utils" / "__pruebas__" / "lineas-marcables.casos.json").read_text(
+        encoding="utf-8"
+    )
+)
+
+
+class TestReglaMarcable:
+    """Una sola regla de «línea marcable» en el backend, el editor y el panel SOS.
+
+    Qué protege. Hasta el 2026-09-26 había tres reglas: el backend admitía 3
+    dígitos o de 7 a 12, el editor de Configuración de 7 a 12 y el panel SOS 7 o
+    más. Con las líneas que decidió el PO (123, 106, 155 y Bienestar UMB), Mabel
+    las nombraba todas y el panel SOS enseñaba solo la larga.
+
+    La tabla la recorre también `frontend/src/utils/__pruebas__/lineas-marcables.test.ts`
+    con `esLineaMarcable` y `lineasUsables`. Si un lado cambia su regla, falla
+    su suite con el caso concreto.
+    """
+
+    @pytest.mark.parametrize("caso", _TABLA_COMUN["regla"], ids=lambda caso: repr(caso["numero"]))
+    def test_tabla_comun(self, caso):
+        numero, marcable = caso["numero"], caso["marcable"]
+
+        # Al leer: lo que el chat deja pasar al modelo.
+        assert bool(_LINEA_MARCABLE_RE.fullmatch(numero)) is marcable, (
+            f"{numero!r} ({caso['por_que']}): la lectura del chat da {not marcable} y la tabla común "
+            f"dice {marcable}. El panel SOS aplicaría la otra regla y Mabel nombraría una línea "
+            "que el estudiante no encuentra, o al revés."
+        )
+
+        # Al escribir: lo que el panel de administración deja guardar.
+        entrada = [{"name": "Línea de prueba", "number": numero}]
+        if marcable:
+            validate_sos_hotline_numbers(entrada)
+        else:
+            with pytest.raises(ValueError, match="INVALID_VALUE"):
+                validate_sos_hotline_numbers(entrada)
+
+    @pytest.mark.parametrize("caso", _TABLA_COMUN["lectura"], ids=lambda caso: caso["caso"])
+    def test_tabla_de_lectura(self, caso):
+        """Lo que el chat hace con la lista guardada, igual que el panel SOS.
+
+        Si el panel descartara menos que el chat, bastaría una configuración con
+        todas las entradas sin nombre para que el chat cayera al respaldo y el
+        panel enseñara otras: Mabel nombraría líneas que el panel no tiene.
+        """
+        assert _lineas_usables(caso["entrada"]) == caso["salida"]
+
+    @pytest.mark.parametrize("nombre", ["\ufeff", "\u0085", " \u001c ", "\ufeff \u00a0"])
+    def test_el_panel_no_guarda_un_nombre_hecho_de_espacios_raros(self, nombre):
+        """Al escribir, la misma definición de espacio que al leer.
+
+        Hasta el 2026-09-26 el validador recortaba con `strip()`, que deja
+        U+FEFF: por la API se podía guardar una línea sin nombre visible que el
+        chat usaba y el panel SOS descartaba (validación de ⑦, C6).
+        """
+        with pytest.raises(ValueError, match="INVALID_VALUE"):
+            validate_sos_hotline_numbers([{"name": nombre, "number": "3001234567"}])
+
+
+def _respaldo_del_panel() -> list[dict]:
+    """`FALLBACK_NUMBERS` tal como está escrito en el frontend.
+
+    Se lee el archivo en vez de copiar la lista: una copia aquí podría quedarse
+    igual mientras la del panel cambia, que es justo lo que esto vigila.
+    """
+    fuente = (_RAIZ_DEL_REPO / "frontend" / "src" / "components" / "sos" / "lineasDeRespaldo.ts").read_text(
+        encoding="utf-8"
+    )
+    inicio = fuente.index("export const FALLBACK_NUMBERS")
+    cuerpo = fuente[inicio : fuente.index("]\n", inicio)]
+    entradas = re.findall(r"\{\s*name:\s*'([^']*)',\s*number:\s*'([^']*)'\s*\}", cuerpo)
+    assert entradas, "No pude leer FALLBACK_NUMBERS de lineasDeRespaldo.ts: ¿cambió la forma en que se escribe?"
+    return [{"name": nombre, "number": numero} for nombre, numero in entradas]
+
+
+class TestCoherenciaConElPanel:
+    """Los dos respaldos son la misma lista y contienen lo que Mabel nombra.
+
+    Qué protege. Con la configuración vacía —como está producción desde el
+    2026-09-18— el chat le da al modelo su respaldo y el panel SOS enseña el
+    suyo. El prompt fijo del fine-tune nombra además, por su cuenta, «Línea 123,
+    Línea 106, Línea 155 o Bienestar UMB», y no se puede tocar: el modelo se
+    entrenó con ese texto exacto. Hasta el 2026-09-26 los dos respaldos eran 106
+    y 123, así que Mabel podía derivar a la 155 y el estudiante no la encontraba
+    al abrir el panel.
+    """
+
+    def test_el_respaldo_contiene_las_lineas_que_nombra_el_fine_tune(self):
+        nombradas = re.findall(r"Línea (\d{3})", MABEL_GEMMA4_SYSTEM_PROMPT)
+        assert nombradas, "el prompt fijo del fine-tune ya no nombra ninguna línea: revisa esta prueba"
+
+        del_chat = {linea["number"] for linea in _LINEAS_DE_CRISIS_POR_DEFECTO}
+        del_panel = {linea["number"] for linea in _respaldo_del_panel()}
+        for numero in nombradas:
+            assert numero in del_chat, (
+                f"El prompt fijo del fine-tune nombra la Línea {numero} y el respaldo del chat "
+                "(`_LINEAS_DE_CRISIS_POR_DEFECTO`) no la tiene."
+            )
+            assert numero in del_panel, (
+                f"El prompt fijo del fine-tune nombra la Línea {numero} y el respaldo del panel SOS "
+                "(`lineasDeRespaldo.ts`) no la tiene: con la configuración vacía, Mabel deriva a una "
+                "línea que el estudiante no encuentra al abrir el panel."
+            )
+
+    def test_el_respaldo_del_chat_y_el_del_panel_son_la_misma_lista(self):
+        del_chat = [linea["number"] for linea in _LINEAS_DE_CRISIS_POR_DEFECTO]
+        del_panel = [linea["number"] for linea in _respaldo_del_panel()]
+        assert del_chat == del_panel, (
+            f"El respaldo del chat es {del_chat} y el del panel SOS {del_panel}: cuando la "
+            "configuración falla, Mabel nombraría unas líneas y el panel enseñaría otras."
+        )
+        # Y con el mismo nombre: es lo que Mabel dice y lo que el panel enseña.
+        assert [linea["name"] for linea in _LINEAS_DE_CRISIS_POR_DEFECTO] == [
+            linea["name"] for linea in _respaldo_del_panel()
+        ]
+
+    def test_el_bloque_de_produccion_escribe_las_lineas_del_respaldo_con_su_nombre(self):
+        """El bloque SQL de la tarea 4.2 escribe las mismas líneas, con el mismo rótulo.
+
+        Es la otra vía para guardar las líneas en producción. Si su lista se
+        separa de los respaldos, lo que se escribe en la configuración deja de
+        coincidir con lo que Mabel nombra cuando la configuración falla. Pasó con
+        la 155: los respaldos la rotularon el 2026-09-26 y el bloque seguía
+        escribiendo «Línea 155» a secas. Bienestar va aparte, porque su número es
+        un marcador que rellena el PO.
+        """
+        bloque = (_RAIZ_DEL_REPO / "backend" / "scripts" / "lineas_de_crisis_de_produccion.sql").read_text(
+            encoding="utf-8"
+        )
+        escritas = re.findall(r"jsonb_build_object\('name', '([^']*)', 'number', '(\d+)'\)", bloque)
+        assert escritas, "No pude leer las líneas del bloque SQL: ¿cambió la forma en que se escriben?"
+        assert [{"name": nombre, "number": numero} for nombre, numero in escritas] == _LINEAS_DE_CRISIS_POR_DEFECTO, (
+            f"El bloque SQL escribe {escritas} y el respaldo es {_LINEAS_DE_CRISIS_POR_DEFECTO}: las líneas "
+            "que se guardan en producción no dirían lo mismo que Mabel cuando la configuración falla."
+        )

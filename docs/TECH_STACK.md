@@ -170,7 +170,8 @@ Dos implementaciones activas:
 - Fine-tune sobre Gemma 4 E4B.
 - Cuantización GGUF Q4_K_M (~3.5 GB de pesos).
 - Hosting: **Modal.com**, NVIDIA T4 16 GB, scale-to-zero **5 min idle**.
-- Cold start: **de dos a tres minutos** hasta la primera palabra (medición controlada del 2026-09-26, N = 5: de 139 a 201 s). La cifra de «60–90 s» de `openai_adapter.py:18-22` es anterior y se queda corta: en esa medición el adaptador agotó sus reintentos a los 86 s en uno de los cinco arranques. Las cifras vigentes, con su medición, están en `frontend/src/constants/llmWait.ts`.
+- Cold start: **de dos a tres minutos** hasta la primera palabra (medición controlada del 2026-09-26, N = 5: de 139 a 201 s). La cifra de «60–90 s» que usaba el adaptador era anterior y se quedaba corta: en esa medición agotó sus reintentos a los 86 s en uno de los cinco arranques. Desde el 2026-09-26 espera hasta un plazo total de 225 s (§5.5). Las cifras vigentes de la interfaz, con su medición, están en `frontend/src/constants/llmWait.ts`.
+- Cómo se le habla (decisiones del PO del 2026-09-26, cuando `LLM_MODEL` empieza por `mabel-gemma4`): sin razonamiento oculto (`chat_template_kwargs.enable_thinking = false`), con un tope de 1000 fichas por respuesta (64 en el título) y con el contexto recortado a su ranura de 8192 fichas. Detalle: `docs/BACKEND_SERVICES.md` §4.3.bis.
 - Repo separado: [`github.com/ZyFalo/Gemma4-Mabel`](https://github.com/ZyFalo/Gemma4-Mabel) (fuera de este monorepo). Para detalles de training/eval/hosting Modal ver `docs/MODEL_TRAINING.md` (índice navegable a los 23 docs del otro repo).
 - Identidad por entrenamiento: el modelo NO necesita instrucciones de "no digas Gemini/Google" en el system prompt.
 
@@ -205,8 +206,8 @@ Las líneas de crisis (`system_config.sos_hotline_numbers`) sí dependen del mot
 
 | Patrón | Trigger | Política |
 |---|---|---|
-| Cold start Modal | HTTP 503 con body conteniendo `loading model` (case-insensitive) | 8 intentos × 10 s = hasta **80 s**. |
-| Transient | HTTP 429 (rate limit), 502 (bad gateway), 504 (timeout) | Backoff exponencial 1 s → 2 s → 4 s, máx 3 intentos. |
+| Cold start Modal | HTTP 503 con body conteniendo `loading model` (case-insensitive) | Cada 5 s hasta un plazo total de **225 s** (2026-09-26). Cada petición espera su respuesta como mucho lo que queda (`asyncio.wait_for`), y las lecturas del stream conservan `LLM_TIMEOUT_MS`. Antes, 8 intentos × 10 s = hasta 80 s. |
+| Transient | HTTP 429 (rate limit), 502 (bad gateway), 504 (timeout) | Backoff exponencial 1 s → 2 s → 4 s, máx 3 intentos, dentro del plazo del arranque en frío: la espera se recorta a lo que quede y no sale ninguna petición con el plazo agotado. |
 | Otros 4xx/5xx | Cualquier otro código | Bubble-up inmediato como `ValueError("LLM_ERROR: ...")`. |
 
 > **Audit 2026-05-23**: el detector de cold start antes era `"loading" or "model" in body`. La palabra `model` aparece en casi cualquier error body OpenAI-compat (`model not found`, `model overloaded`, etc.), provocando esperas de 80 s ante errores permanentes. Se ajustó al string exacto `loading model`.
@@ -375,7 +376,7 @@ Fuente: `backend/app/core/config.py` (al 2026-09-26). Un archivo `.env` con una 
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Endpoint OpenAI-compat. En prod: URL de Modal. |
 | `LLM_API_KEY` | `""` | Bearer key. Fallback automático a `GEMINI_API_KEY` via `settings.effective_llm_api_key`. |
 | `LLM_MODEL` | `gemini-2.5-flash` | Identificador del modelo a invocar. En prod: el ID del fine-tune. |
-| `LLM_TIMEOUT_MS` | `30000` | Timeout SDK OpenAI. |
+| `LLM_TIMEOUT_MS` | `30000` | Timeout SDK OpenAI, por intento. En el arranque en frío manda además un plazo total de 225 s (§5.5). |
 | `GEMINI_API_KEY` | `""` | Legacy. Sirve como fallback de `LLM_API_KEY` y para `GeminiAdapter`. |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Legacy adapter only. |
 | `GEMINI_TIMEOUT_MS` | `30000` | Legacy adapter only. |

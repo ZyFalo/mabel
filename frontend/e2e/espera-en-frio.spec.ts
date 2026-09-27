@@ -21,23 +21,28 @@ import { COLD_WAIT_HINT, COLD_WAIT_IN_WORDS, COLD_WAIT_SECONDS } from '../src/co
  * `page.clock` adelanta el reloj del navegador sin esperar de verdad. El
  * modelo no hace falta: `/llm/health` responde `cold`, el saludo se retiene
  * hasta que la prueba lo suelta (con texto o con el 524 del proxy), y el
- * mensaje responde con el error que dio el servidor en la medición del
- * 2026-09-26, cuando el adaptador agotó sus reintentos con el modelo
- * todavía cargando.
+ * mensaje responde con el error del servidor cuando el adaptador agota su
+ * plazo con el modelo todavía cargando.
  *
  * Las cifras de la interfaz salen de `constants/llmWait.ts`: recalibrarlas
  * no obliga a tocar esta prueba. Las que sí están escritas aquí son de fuera
- * de la interfaz: el corte del proxy (125 s), lo que tarda el adaptador en
- * rendirse (unos 85 s) y la duración de un arranque medido (90 s).
+ * de la interfaz: el corte del proxy (125 s), el plazo con que el adaptador
+ * espera el arranque (225 s) y la duración de un arranque medido (90 s).
  */
 
 const API = 'http://localhost:8000/api/v1'
 const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
 const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 const SALUDO = 'Hola, qué bueno verte por aquí. ¿Cómo llegas hoy?'
-/** El error que devolvió el servidor el 2026-09-26 en un arranque en frío fallido. */
+/**
+ * El error del servidor cuando el arranque en frío pasa de su plazo
+ * (`ERROR_DE_ARRANQUE_EN_FRIO`, `backend/app/services/chat_service.py`). Hasta el
+ * 2026-09-26 prometía «60-90s», sin tildes y con cifras en la región viva.
+ */
 const ERROR_DEL_SERVIDOR =
-  'Mabel esta despertando (puede tardar 60-90s la primera vez). Espera un momento y reintenta.'
+  'Mabel tardó más de lo normal en despertar y no llegó a responderte. Vuelve a enviar tu mensaje en un momento.'
+/** El plazo con que el adaptador espera un arranque en frío (`COLD_START_DEADLINE_SECONDS`). */
+const PLAZO_DEL_ADAPTADOR = 225
 /** Lo que da una espera por fallida o invita a abandonarla. */
 const FALLIDA = /intent|algo va mal|problema|demasiado|mucho más de lo normal/i
 /** Cloudflare corta a los 125 s una respuesta que no ha empezado (error 524). */
@@ -397,9 +402,9 @@ test('un error del servidor corta la espera en frío con el aviso de siempre', a
     timeout: 10000,
   })
 
-  // El adaptador reintenta unos 85-90 s antes de rendirse; hasta entonces,
-  // nada da la espera por fallida.
-  await pasan(page, 85)
+  // El adaptador espera el arranque hasta su plazo; hasta entonces, nada da
+  // la espera por fallida: la interfaz aguanta 15 s más.
+  await pasan(page, PLAZO_DEL_ADAPTADOR)
   await expect(hilo.locator('[aria-live]').first()).toContainText('Mabel sigue despertando')
   await expect(hilo).not.toContainText(FALLIDA)
   await sinCifrasEnRegionesVivas(page)
@@ -414,6 +419,8 @@ test('un error del servidor corta la espera en frío con el aviso de siempre', a
   })
   await expect(hilo, 'la espera siguió después del error').not.toContainText('despertando')
   await expect(hilo.locator('.streaming-countdown')).toHaveCount(0)
+  // El aviso del servidor también se anuncia: sin cifras.
+  await sinCifrasEnRegionesVivas(page)
   await expect(caja).toBeEnabled()
 })
 

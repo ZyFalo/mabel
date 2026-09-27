@@ -50,6 +50,7 @@ JWT_SECRET=$(openssl rand -hex 32)
 LLM_PROVIDER=openai_compat
 LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 LLM_API_KEY=<tu-gemini-api-key>
+# Con Modal, el id del fine-tune: tiene que empezar por mabel-gemma4 (ver abajo).
 LLM_MODEL=gemini-2.5-flash
 LLM_TIMEOUT_MS=30000
 
@@ -66,7 +67,7 @@ LLM_TIMEOUT_MS=30000
 # órdenes (§4.3).
 ```
 
-**Para usar Mabel-Gemma4 vía Modal localmente**: cambiar `LLM_BASE_URL=https://<modal-url>/v1`, `LLM_API_KEY=<modal-token>` y `LLM_MODEL=mabel-gemma4-e4b-Q4_K_M`, con el motor `mabel_gemma4` activo en el panel (es el valor sembrado). `LLM_FLAVOR` ya no existe (se retiró el 2026-09-26): si tu `.env` la conserva, el backend no arranca (`extra_forbidden`) hasta que borres la línea. Aplica el arranque en frío: de dos a tres minutos hasta la primera palabra tras más de 5 min sin tráfico (medido el 2026-09-26, de 139 a 201 s; cifras en `frontend/src/constants/llmWait.ts`).
+**Para usar Mabel-Gemma4 vía Modal localmente**: cambiar `LLM_BASE_URL=https://<modal-url>/v1`, `LLM_API_KEY=<modal-token>` y `LLM_MODEL=mabel-gemma4-e4b-Q4_K_M`, y dejar `mabel_gemma4` como proveedor activo (Configuración del panel; `LLM_PROVIDER` es solo el respaldo). **`LLM_MODEL` tiene que empezar por `mabel-gemma4`**: de ese prefijo depende que el adaptador apague el razonamiento oculto del fine-tune y le ponga su tope de 1000 fichas, y que el chat recorte el contexto a su ranura (`docs/BACKEND_SERVICES.md` §4.3.bis). Con otro id el servidor responde igual, pero sin esas tres cosas, y nada avisa. `LLM_FLAVOR` ya no existe (se retiró el 2026-09-26): si tu `.env` la conserva, el backend no arranca (`extra_forbidden`) hasta que borres la línea. Aplica el arranque en frío: de dos a tres minutos hasta la primera palabra tras más de 5 min sin tráfico (medido el 2026-09-26, de 139 a 201 s; cifras en `frontend/src/constants/llmWait.ts`).
 
 **Para correr sin LLM**: dejar `LLM_API_KEY` vacío. El backend arranca pero los endpoints de chat devolverán 5xx hasta configurar.
 
