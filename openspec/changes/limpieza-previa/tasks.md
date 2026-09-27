@@ -1,11 +1,36 @@
 ## 1. Verificar los hallazgos contra el código actual
 
-- [ ] 1.1 Confirmar que `LLM_FLAVOR` (`backend/app/core/config.py:38`) es el único campo de `Settings` que nada lee, y que `is_mabel_gemma4()` (`app/services/llm/prompts.py:170`) no tiene llamadores; releer las menciones en `.env.example` y en la documentación (lista en el diseño)
-- [ ] 1.2 Confirmar que `SurveyResponseRepository` solo aparece en `metrics_service.py:39` y `:316`, y que de `EmpathyRatingRepository` solo se usa `stats()` (`metrics_service.py:1239-1241`); prueba de ausencia con `grep -rF` en `backend/` y `frontend/`
-- [ ] 1.3 Confirmar que `backend/scripts/create_db.py`, `scripts/migrate_audit_logs_evo007.py` y `scripts/smoke_audit_evo007.py` no aparecen en el código, el `Dockerfile`, `railway*.toml`, `.github/` ni `package.json`, y que `alembic/versions/008_audit_logs_actor.py` cubre la evolución 007
-- [ ] 1.4 Confirmar que `_paired_stats` (`metrics_service.py:188`) no tiene llamadores, que `_normal_two_tail_p` (`:183`) solo la llama ella, y dónde se usan `_ci95` (`:816`), `_compute_paired_block` (`:1250`) y `_bogota_today` (`:59`)
-- [ ] 1.5 Aplicar M3 y M7 una vez cada una y confirmar que hoy la suite sigue en verde (el hallazgo T-3 es real); restaurar y comprobar con `cmp`
-- [ ] 1.6 Releer qué afirmaciones de la documentación corrigieron ya los cambios anteriores (en especial `red-de-pruebas-y-ci` y `costura-del-proveedor`) y ajustar la tabla del diseño antes de tocar ningún documento
+Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `DATABASE_URL` ficticios, sin `.env`):
+- pytest: 1738 pasan y 3 se saltan (1741). vitest: 487. e2e: 138 listadas.
+- ruff limpio, tsc limpio y ESLint en 20 avisos, que es el techo.
+- `scripts/verify_docs.py`: 48 violaciones.
+
+- [x] 1.1 Confirmar que `LLM_FLAVOR` (`backend/app/core/config.py:38`) es el único campo de `Settings` que nada lee, y que `is_mabel_gemma4()` (`app/services/llm/prompts.py:170`) no tiene llamadores; releer las menciones en `.env.example` y en la documentación (lista en el diseño). **Hecho**:
+  - De los 21 campos, `LLM_FLAVOR` es el único que no se lee con `settings.X` ni a través de una propiedad fuera de `config.py`. Su única aparición fuera es una cadena: `backend/scripts/medir_pool_bajo_carga.py:245` (de ③) la pone en el entorno del backend que lanza.
+  - `LLM_API_KEY` solo se lee por `effective_llm_api_key`; `CORS_ORIGINS`, `REDIRECT_HOSTS` e `INSTITUTIONAL_EMAIL_DOMAINS`, por sus propiedades `*_list`.
+  - `is_mabel_gemma4()` está en `prompts.py:174`, sin llamadores; solo la nombra el docstring de `chat_service.py:298`.
+  - `.env.example` la trae activa (`:27-30`) y comentada (`:39`).
+  - El `.env` de la máquina no la tiene: solo se miraron nombres de claves, las 11 activas son campos de `Settings`.
+  - Menciones en la documentación: ver 1.6.
+- [x] 1.2 Confirmar que `SurveyResponseRepository` solo aparece en `metrics_service.py:39` y `:316`, y que de `EmpathyRatingRepository` solo se usa `stats()` (`metrics_service.py:1239-1241`); prueba de ausencia con `grep -rF` en `backend/` y `frontend/`. **Hecho**:
+  - `SurveyResponseRepository` solo aparece en `metrics_service.py:39` y `:316`.
+  - `EmpathyRatingRepository` solo se instancia en `:1243` y solo se llama `stats()` (`:1245`).
+  - `list_unrated_messages`, `count_unrated_messages` y `list_by_filters` solo aparecen en su propio archivo. `create` y `get_by_id` no tienen llamadores de este repositorio: la importación escribe con el modelo en `study_import_service.py:823` y `:849`.
+  - Ninguna relación ORM apunta a `survey_responses` ni a `empathy_ratings`. Fuera de `metrics_service.py` y `repositories/`, solo `study_import_service.py` toca las dos tablas.
+  - **Discrepancia**: `list_unrated_messages` y `count_unrated_messages` sí filtran por `eligible_user_ids` (ver el ajuste del diseño).
+- [x] 1.3 Confirmar que `backend/scripts/create_db.py`, `scripts/migrate_audit_logs_evo007.py` y `scripts/smoke_audit_evo007.py` no aparecen en el código, el `Dockerfile`, `railway*.toml`, `.github/` ni `package.json`, y que `alembic/versions/008_audit_logs_actor.py` cubre la evolución 007. **Hecho**:
+  - Solo los citan `docs/FASES_IMPLEMENTACION.md:68` (historia) y cambios archivados de `openspec/`; nada en el código, el `Dockerfile`, `railway.cron.toml`, `.github/`, `package.json` ni `.dockerignore`.
+  - `008_audit_actor` hace lo mismo que el guion: renombra `admin_id` a `actor_id`, añade `actor_role` con su CHECK y los dos índices.
+  - Suman 48 + 124 + 112 = 284 líneas.
+- [x] 1.4 Confirmar que `_paired_stats` (`metrics_service.py:188`) no tiene llamadores, que `_normal_two_tail_p` (`:183`) solo la llama ella, y dónde se usan `_ci95` (`:816`), `_compute_paired_block` (`:1250`) y `_bogota_today` (`:59`). **Hecho**:
+  - `_paired_stats` (`:188`) no tiene llamadores, y `_normal_two_tail_p` (`:183`) solo la llama ella (`:209`).
+  - `_ci95` (`:160`) se usa en `:829`; `_compute_paired_block` (`:213`) en `:1254`; `_bogota_today` (`:59`) en `:72` (`_date_range`), `:348` y `:1752`.
+  - Ninguna prueba las importa.
+- [x] 1.5 Aplicar M3 y M7 una vez cada una y confirmar que hoy la suite sigue en verde (el hallazgo T-3 es real); restaurar y comprobar con `cmp`. **Hecho** con `mutar.py` (`casos-1.5-hoy.json`): con M3 (`ddof=0`) y con M7 (fecha UTC) la suite sigue en 1738 pasadas y 3 saltadas. En los dos casos el archivo quedó restaurado idéntico.
+- [x] 1.6 Releer qué afirmaciones de la documentación corrigieron ya los cambios anteriores (en especial `red-de-pruebas-y-ci` y `costura-del-proveedor`) y ajustar la tabla del diseño antes de tocar ningún documento. **Hecho**: la tabla se releyó fila por fila; el resultado está en la sección «Ajuste tras ③-⑥» de `design.md`.
+  - **Ya corregido**: ④ marcó `LLM_FLAVOR` como inerte y corrigió qué elige el motor; ② corrigió la fila de Roles; `red-de-pruebas-y-ci` corrigió los comandos de ruff y el aviso de `TESTING_STRATEGY.md`.
+  - **Añadido a este cambio**: la «Opción 2» de `.env.example`, la tabla de variables de `TECH_STACK.md` §10, `vite.config.ts` en `FASES_IMPLEMENTACION.md`, el recuento de `TESTING_STRATEGY.md`, el import muerto de `prompts.py` y la cadena de `medir_pool_bajo_carga.py`.
+  - **Corregido en la tabla**: hoy son 20 estados con axe, no 19.
 
 ## 2. Configuración sin variables inertes (Muerto-1)
 

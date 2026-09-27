@@ -71,6 +71,8 @@ Todo lo de esta sección se comprobó en el código el 2026-09-25.
 | El texto de mitigación de `DEPLOY_RUNBOOK.md:488` («Soy Gemma») | `costura-del-proveedor`, cuando exista el filtro de salida |
 | `verify_docs` bloqueante | `ci-completo` |
 
+   Esta tabla es la del 2026-09-25. Tras integrar ③ a ⑥ se releyó fila por fila (tarea 1.6): el estado vigente, con las líneas de hoy, está en «Ajuste tras ③-⑥» al final del documento.
+
 6. **Los opcionales van en commits propios**, después de los obligatorios, para que cualquiera se pueda revertir solo. Si la ventana B se acorta, se quedan fuera sin afectar al resto.
 
 ## Risks / Trade-offs
@@ -119,3 +121,41 @@ Además, antes de cada retirada va la prueba de ausencia de uso, y después, sui
 
 - `VITE_APP_VERSION`: **valor real**, el hash corto del commit inyectado en el build, para que el panel diga qué versión está desplegada.
 - La contraseña de `create_db.py` es **solo de la base local**: basta con retirar el guion.
+
+## Ajuste tras ③-⑥ (tarea 1.6, 2026-09-26)
+
+Releído contra `796df15`, la punta de `release/testing` con ③ `capacidad-bajo-carga`, ⑤ `espera-en-frio`, ④ `costura-del-proveedor` y ⑥ `flujo-del-estudiante` integrados.
+
+**Lo que ya corrigieron otros cambios.**
+- ④ marcó `LLM_FLAVOR` como inerte en `CLAUDE.md:134`, `DEPLOY_RUNBOOK.md:133` y `:510` y `BACKEND_SERVICES.md:150`, `:633` y `:722`. También corrigió qué elige el motor, en `CLAUDE.md` y en `BACKEND_SERVICES.md` §4.
+- ② (`privacidad-y-auditoria`) corrigió la fila de Roles: la ficha se audita como `view_student_identity` (SEG-10).
+- `red-de-pruebas-y-ci` corrigió los comandos de ruff de `CLAUDE.md:44-45` y `LOCAL_DEV_SETUP.md:198-199`, el aviso de cabecera de `TESTING_STRATEGY.md` y su §5.
+
+**Lo que queda para este cambio, con las líneas de hoy:**
+
+| Afirmación | Estado hoy | Grupo |
+|---|---|---|
+| `LLM_FLAVOR` como vigente | La citan `LOCAL_DEV_SETUP.md:50` y `:64`, `TECH_STACK.md` §5.3-5.4 (`:177-200`), `:374` y `:445`, `MODEL_TRAINING.md:115` y `DECISIONES.md:195`. `.env.example` la trae activa en `:27-30` y comentada en `:39`, y su «Opción 2» (`:36-43`) enseña a activar Gemini apuntando `LLM_BASE_URL` a su endpoint compatible, lo que no cambia el motor: sigue `mabel_gemma4`, con el prompt del fine-tune. **Nuevo**: `backend/scripts/medir_pool_bajo_carga.py:245` (de ③) la pone en el entorno del backend que lanza | 2 |
+| Las marcas «inerte» de ④ | `CLAUDE.md:134`, `DEPLOY_RUNBOOK.md:133` y `:510` y `BACKEND_SERVICES.md:150`, `:633` y `:722` pasan a decir que se retiró | 2 |
+| `SurveyResponseRepository` y `EmpathyRatingRepository` | `BACKEND_SERVICES.md:422`, `:674` y `:681`; `DB_SCHEMA.md:825` («14 archivos»), `:841` y `:842`, que describe dos métodos que no existen (`list_queue`, `list_rated`) | 3 |
+| `create_db.py` | `FASES_IMPLEMENTACION.md:68` | 4 |
+| `CLAUDE.md:20`, `:75` y `:82` (dominio, `Settings` como ruta, `STAFF_ROLES`) | Sin cambios | 6 |
+| `CLAUDE.md:46` y `LOCAL_DEV_SETUP.md:202` | Queda `npx prettier --check .`, que falla hoy (24 archivos sin formato) y el CI no corre | 6 |
+| `CLAUDE.md:202` y `ADMIN_PANEL.md` §13 (`:5`, `:1222`, `:1246`, `:1261`, `:1272`, `:1295`) | Hoy son **20** estados con axe, no 19: ② añadió «Métricas · Seguridad con un grupo elegido». Son 28 pruebas en `panel-estados.spec.ts`. `--ink-400` da 3,87:1 sobre blanco y 3,66:1 sobre `--ink-50`. Las dos violaciones de CAL2-03 siguen en el código (`Config.tsx:241-246`, `Metrics.tsx:886-887`) | 6 |
+| `BACKEND_SERVICES.md:12`, `:16` y `:18` (capas) | Hoy hay 84 `select(` en `services/` (42 en métricas, 21 en usuarios), 7 en `routers/` y 4 `commit()` en repositorios | 6 |
+| `_hash16` y `AsrService` | `BACKEND_SERVICES.md:459` y `:484`; `:892` (en «Drift / pendientes», mientras `:56` y `:867` ya lo daban por retirado) | 6 |
+| Tablas de `config.py` y fechas de cabecera | `BACKEND_SERVICES.md:711`: 149 líneas hoy; faltan siete variables y tres propiedades. Cabeceras `BACKEND_SERVICES.md:3` y `FRONTEND_COMPONENTS.md:3`. **Añadida**: la tabla gemela de `TECH_STACK.md` §10 (`:366-387`), «al 2026-05-24», sin `EXPORT_PSEUDONYM_KEY`, `CANONICAL_HOST` ni `REDIRECT_HOSTS`, y con `LLM_PROVIDER` como selector | 6 |
+| `FRONTEND_COMPONENTS.md` | `:11`, `:16` y `:1370` (antes `:1289`), sin cambios | 6 |
+| Pruebas y CI | `FASES_IMPLEMENTACION.md:268-270` y `README.md:28`. En la misma tabla de `FASES_IMPLEMENTACION.md` (`:264-265`), `vite.config.ts` por `vite.config.js` | 6 |
+| `TESTING_STRATEGY.md` | `:324-325` (antes `:306-307`) y `:220` (antes `:198`) | 6 |
+| Recuentos | `CLAUDE.md:202` dice 1741 pytest, 487 vitest y 138 e2e, que es lo medido. `TESTING_STRATEGY.md` §4.5 termina en `flujo-del-estudiante` (768 de pytest en su rama, sin el corpus de ④) | 8.2 |
+
+**Otras discrepancias con el diseño.** Ninguna cambia el alcance:
+- **Dos de los métodos muertos sí filtran.** `list_unrated_messages` y `count_unrated_messages` reciben `eligible_user_ids`, que es obligatorio. Las consultas de `:84` y `:126` que cita el contexto son subconsultas correlacionadas dentro de una consulta filtrada. Se retiran igual, porque nadie los llama desde que se retiró la cola de empatía (2026-09-13). La prueba estructural no los señala, así que M9 se hace con `list_by_filters`, que sí consulta sin filtro. `create` es una escritura, no una lectura analítica.
+- **El arranque en frío de `.env.example`.** `.env.example:22-25` lo fecha en «~60-90s», y lo medido son dos o tres minutos (`CLAUDE.md`). Se corrige en el grupo 2, que reescribe ese bloque.
+- **Un import muerto en `prompts.py`.** `prompts.py:1` importa `settings` con `# noqa: F401` porque lo usarían «callers que importan vía este módulo», y nadie lo importa desde ahí. Es el resto de cuando `is_mabel_gemma4()` leía `LLM_FLAVOR` (quedó así en `4180838`), y sale con la función en el grupo 2.
+- **Líneas del contexto que se movieron.**
+  - `is_mabel_gemma4` está en `prompts.py:174`, y su mención en `chat_service.py:298`.
+  - `EmpathyRatingRepository` se usa en `metrics_service.py:1243-1245`.
+  - Las lecturas vivas de `survey_responses` están en `:1304` con `:1459`, `:1625` y `:1650-1659`.
+  - `_ci95` se usa en `:829` y `_compute_paired_block` en `:1254`.
