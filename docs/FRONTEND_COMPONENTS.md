@@ -319,7 +319,19 @@ interface SosPanelProps {
 }
 ```
 
-Al abrir: `GET /system-config/sos` para hotlines (fallback hardcoded: ICBF 106, Línea 141), + `POST /safety-events` con `event_type=redirect_shown`, `payload.trigger`, `payload.lines_shown`, `session_id`. Las hotlines se renderean como cards con botón "Llamar" → `tel:` link. Botón "Continuar con Mabel" cierra sin finalizar la sesión.
+Al abrir: `GET /system-config/sos` para las líneas y, una vez resueltas, `POST /safety-events` con `event_type=redirect_shown`, `payload.trigger`, `payload.lines_shown` (las que el estudiante tiene delante) y `session_id`. Las líneas se pintan como tarjetas con botón «Llamar» → enlace `tel:`. «Continuar con Mabel» cierra sin finalizar la sesión.
+
+**Qué líneas enseña (2026-09-26, cambio `seguridad-del-estudiante`)**: las de la configuración que pasan `lineasUsables` (abajo), la misma lectura que hace el chat con `_lineas_usables`; si no queda ninguna, o la petición falla, el respaldo `FALLBACK_NUMBERS`. El panel se monta una vez en el layout y conserva su estado entre aperturas: si una apertura no consigue la configuración, **pinta** el respaldo además de registrarlo. Hasta la validación de ⑦ (I1) seguía enseñando las líneas de la apertura anterior mientras `lines_shown` registraba las del respaldo, y la bandeja clínica recibía una lista que el estudiante no tenía delante. Y **solo cuenta la respuesta de la apertura en curso**: la limpieza del efecto da por vencida la petición al cerrar el panel o cambiar la apertura. El cliente no tiene tiempo de espera, y hasta la segunda validación de ⑦ (C5, P3) una respuesta vieja que llegaba tarde pintaba y registraba igual: dejaba en pantalla unas líneas y en `lines_shown` otras, o, si llegaba con el panel cerrado, se registraba por una apertura ya cerrada y la siguiente —la automática de una crisis, por ejemplo— no se registraba. Hasta el 2026-09-26 el panel descartaba todo número de menos de siete dígitos (`isCallable`), con un comentario que daba por hecho que el editor tampoco los dejaba guardar: con las líneas decididas por el PO (123, 106, 155 y Bienestar UMB), Mabel nombraba las cuatro y el panel enseñaba solo la de Bienestar. Pruebas: `components/sos/__pruebas__/panel-sos-lineas.test.tsx`.
+
+#### `lineasDeRespaldo.ts`
+`FALLBACK_NUMBERS`: **106, 123 y 155**, en ese orden. Es la misma lista, con el mismo nombre, que `_LINEAS_DE_CRISIS_POR_DEFECTO` del chat: el backend lee este archivo y compara las dos (`TestCoherenciaConElPanel`). La regla al tocarla: líneas cortas nacionales, y **toda línea que nombre el prompt fijo del fine-tune** («Línea 123, Línea 106, Línea 155 o Bienestar UMB»), que no se puede cambiar. La 155 entró el 2026-09-26 por eso; su nombre y su fuente oficial están pendientes de Bienestar, y hasta entonces va como «Línea 155». Pruebas: `components/__pruebas__/respaldo-de-crisis.test.ts`.
+
+#### `utils/lineasMarcables.ts`
+Una sola regla de «línea marcable» para el panel SOS y el editor de Configuración, la misma del backend: **3 dígitos, o de 7 a 12, solo 0-9**.
+- `esLineaMarcable(numero)` — la regla, sin recortar nada: «106 » no pasa. El editor la aplica a lo que se teclea.
+- `lineasUsables(crudas)` — lo que hace el panel SOS con lo que llega de la configuración, igual que `_lineas_usables`: descarta lo que no es una entrada, lo que no tiene nombre y lo que no se puede marcar (el `POR_DEFINIR` de la migración semilla), y recorta los espacios del nombre y del número.
+- `recortar(texto)` — el recorte de las dos anteriores y del editor al guardar. Un espacio es lo que recorta `\s` de JavaScript más lo que Python cuenta además como espacio (U+001C-U+001F y U+0085); el backend recorta lo suyo más U+FEFF. Hasta la validación de ⑦ (C6), `trim()` y `strip()` recortaban conjuntos distintos, y una línea cuyo nombre era solo U+FEFF la usaba el chat y la descartaba el panel.
+- La tabla de casos es un JSON que recorren las dos suites: `utils/__pruebas__/lineas-marcables.casos.json` (vitest, `lineas-marcables.test.ts`) y `TestReglaMarcable` en `backend/tests/test_lineas_de_crisis_en_el_prompt.py`.
 
 ### Admin (`components/admin/`)
 

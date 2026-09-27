@@ -3,36 +3,16 @@ import { Heart, Phone, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import Scrollable from '../ui/Scrollable'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
+import { lineasUsables, type LineaDeCrisis } from '../../utils/lineasMarcables'
 import { FALLBACK_NUMBERS } from './lineasDeRespaldo'
 
-interface HotlineEntry {
-  name: string
-  number: string
-}
+type HotlineEntry = LineaDeCrisis
 
 interface SosPanelProps {
   open: boolean
   trigger: 'manual' | 'auto'
   sessionId?: string
   onClose: () => void
-}
-
-/**
- * ¿Se puede llamar de verdad a este número?
- *
- * Existe porque en producción la tercera línea —la de la propia
- * universidad, la más cercana para el estudiante— llevaba el marcador de
- * posición `POR_DEFINIR` desde la migración semilla. El botón «Llamar» se
- * pintaba igual, y `tel:${'POR_DEFINIR'.replace(/\D/g,'')}` produce un
- * enlace `tel:` vacío: alguien en crisis pulsaba y no pasaba nada.
- *
- * El validador del panel de administración ya exige 7-12 dígitos, así que
- * hoy no se puede *guardar* algo así; pero lo que ya estaba guardado sigue
- * ahí. Esta guarda es la red por si la configuración vuelve a derivar: en
- * una pantalla de crisis, antes menos líneas que una que no responde.
- */
-function isCallable(number: string): boolean {
-  return number.replace(/\D/g, '').length >= 7
 }
 
 /**
@@ -63,6 +43,16 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
       registeredRef.current = false
       return
     }
+    // Solo cuenta la respuesta de esta apertura. El panel vive montado en el
+    // layout y el cliente no tiene tiempo de espera: con la red lenta, la
+    // respuesta de una apertura ya cerrada puede llegar durante la siguiente,
+    // o con el panel cerrado. Hasta el 2026-09-26 esa respuesta vieja pintaba
+    // y registraba igual: dejaba en pantalla unas líneas y en `lines_shown`
+    // otras, o se registraba con el panel cerrado y la apertura siguiente —la
+    // automática de una crisis, por ejemplo— ya no se registraba (validación
+    // de ⑦, C5 y P3). La limpieza del efecto la da por vencida al cerrar el
+    // panel o al cambiar la apertura.
+    let vigente = true
     // Registro del evento `redirect_shown`. Va DESPUÉS de resolver las
     // líneas, y no en paralelo, por una razón concreta: antes el POST se
     // disparaba en el mismo tick que el GET, así que `lines_shown` grababa
@@ -87,22 +77,38 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
     apiClient
       .get('/system-config/sos')
       .then((res) => {
+        if (!vigente) return
         // Se filtra ANTES de pintar, no en el render: así una línea
         // inservible tampoco entra en `lines_shown`. Si tras filtrar no
-        // queda ninguna, se conservan las dos líneas nacionales de
-        // respaldo — nunca una pantalla de crisis vacía.
-        const usable = (res.data.hotline_numbers ?? []).filter((l: HotlineEntry) =>
-          isCallable(l.number),
-        )
+        // queda ninguna, se conservan las líneas nacionales de respaldo —
+        // nunca una pantalla de crisis vacía.
+        //
+        // Inservible es lo que no se puede marcar. La línea de la propia
+        // universidad llevaba el marcador `POR_DEFINIR` desde la migración
+        // semilla, el botón «Llamar» se pintaba igual y el enlace `tel:`
+        // salía vacío: alguien en crisis pulsaba y no pasaba nada. La regla
+        // es la del chat (`lineasUsables`, la misma que `_lineas_usables`):
+        // hasta el 2026-09-26 aquí se exigían siete dígitos o más, y el panel
+        // descartaba la 123, la 106 y la 155 que Mabel sí nombraba.
+        const usable = lineasUsables(res.data?.hotline_numbers)
         const mostradas = usable.length ? usable : FALLBACK_NUMBERS
         setNumbers(mostradas)
         registrar(mostradas)
       })
       .catch(() => {
-        // Si la configuración no llega, el panel enseña el respaldo: eso es
-        // exactamente lo que hay que registrar.
+        if (!vigente) return
+        // Si la configuración no llega, el panel enseña el respaldo y registra
+        // eso mismo. Hay que pintarlo aquí y no dar por hecho que ya estaba:
+        // el panel vive montado en el layout y conserva la lista de la
+        // apertura anterior. Hasta el 2026-09-26, una segunda apertura con la
+        // configuración caída seguía enseñando las líneas de la primera y
+        // registraba las del respaldo (validación de ⑦, I1).
+        setNumbers(FALLBACK_NUMBERS)
         registrar(FALLBACK_NUMBERS)
       })
+    return () => {
+      vigente = false
+    }
     // `numbers` NO va en las dependencias, y es deliberado: el efecto
     // llama a `setNumbers` con un array recién creado, así que incluirlo
     // hace que el efecto se vuelva a disparar con cada respuesta —un GET

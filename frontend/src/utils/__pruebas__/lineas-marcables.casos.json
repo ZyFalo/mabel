@@ -1,0 +1,121 @@
+{
+  "_que_es": "La tabla común de la regla de línea marcable. La leen las dos suites: frontend/src/utils/__pruebas__/lineas-marcables.test.ts y backend/tests/test_lineas_de_crisis_en_el_prompt.py (TestReglaMarcable). Un caso nuevo va aquí y lo prueban los dos lados a la vez. Los espacios de los extremos se recortan con la misma definición a los dos lados: la unión de lo que JavaScript (`\\s`, que incluye U+FEFF) y Python (`\\s`, que incluye U+0085 y U+001C-U+001F) consideran espacio.",
+  "regla": [
+    { "numero": "123", "marcable": true, "por_que": "línea corta nacional (emergencias)" },
+    { "numero": "106", "marcable": true, "por_que": "línea corta nacional" },
+    { "numero": "155", "marcable": true, "por_que": "la nombra el prompt fijo del fine-tune" },
+    { "numero": "1234567", "marcable": true, "por_que": "fijo de siete dígitos" },
+    { "numero": "3001234567", "marcable": true, "por_que": "celular de diez dígitos" },
+    { "numero": "018000112137", "marcable": true, "por_que": "doce dígitos, el tope" },
+    { "numero": "12", "marcable": false, "por_que": "demasiado corto" },
+    {
+      "numero": "1234",
+      "marcable": false,
+      "por_que": "de 4 a 6 no hay líneas en Colombia: solo erratas"
+    },
+    {
+      "numero": "12345",
+      "marcable": false,
+      "por_que": "de 4 a 6 no hay líneas en Colombia: solo erratas"
+    },
+    {
+      "numero": "123456",
+      "marcable": false,
+      "por_que": "de 4 a 6 no hay líneas en Colombia: solo erratas"
+    },
+    { "numero": "3001234567890", "marcable": false, "por_que": "trece dígitos" },
+    { "numero": "", "marcable": false, "por_que": "vacío" },
+    {
+      "numero": "POR_DEFINIR",
+      "marcable": false,
+      "por_que": "el marcador de la migración semilla"
+    },
+    {
+      "numero": "106 ",
+      "marcable": false,
+      "por_que": "el espacio lo recorta quien lee, no la regla"
+    },
+    {
+      "numero": " 106",
+      "marcable": false,
+      "por_que": "el espacio lo recorta quien lee, no la regla"
+    },
+    { "numero": "300 123 4567", "marcable": false, "por_que": "solo dígitos, sin espacios" },
+    { "numero": "300-123-4567", "marcable": false, "por_que": "solo dígitos, sin guiones" },
+    { "numero": "+573001234567", "marcable": false, "por_que": "sin prefijo internacional" },
+    {
+      "numero": "123\n",
+      "marcable": false,
+      "por_que": "un salto de línea al final no es un dígito"
+    },
+    {
+      "numero": "１２３",
+      "marcable": false,
+      "por_que": "dígitos de ancho completo: el enlace tel: no los marca"
+    },
+    {
+      "numero": "١٠٦",
+      "marcable": false,
+      "por_que": "dígitos arábigos orientales: el enlace tel: no los marca"
+    },
+    {
+      "numero": "\ufeff123",
+      "marcable": false,
+      "por_que": "un U+FEFF delante: el espacio raro lo recorta quien lee, no la regla"
+    }
+  ],
+  "lectura": [
+    {
+      "caso": "descarta el marcador y deja las marcables",
+      "entrada": [
+        { "name": "Línea 123 — Emergencias", "number": "123" },
+        { "name": "Bienestar UMB", "number": "POR_DEFINIR" }
+      ],
+      "salida": [{ "name": "Línea 123 — Emergencias", "number": "123" }]
+    },
+    {
+      "caso": "recorta los espacios del nombre y del número",
+      "entrada": [{ "name": "  Línea 106 ", "number": " 106 " }],
+      "salida": [{ "name": "Línea 106", "number": "106" }]
+    },
+    {
+      "caso": "descarta una entrada sin nombre",
+      "entrada": [{ "name": "   ", "number": "155" }, { "number": "123" }],
+      "salida": []
+    },
+    {
+      "caso": "descarta un número que no es texto",
+      "entrada": [{ "name": "Línea 123", "number": 123 }],
+      "salida": []
+    },
+    {
+      "caso": "descarta lo que no es una entrada",
+      "entrada": ["123", null, 106, [], { "name": "Línea 155", "number": "155" }],
+      "salida": [{ "name": "Línea 155", "number": "155" }]
+    },
+    {
+      "caso": "sin configuración no hay líneas: el respaldo lo pone quien lee",
+      "entrada": null,
+      "salida": []
+    },
+    {
+      "caso": "un nombre hecho solo de espacios raros no cuenta",
+      "entrada": [
+        { "name": "\ufeff", "number": "3001234567" },
+        { "name": "\u0085", "number": "123" },
+        { "name": " \u001c ", "number": "106" }
+      ],
+      "salida": []
+    },
+    {
+      "caso": "recorta los espacios raros del nombre y del número, igual a los dos lados",
+      "entrada": [{ "name": "\ufeffLínea 106\u0085", "number": "\u001c106\ufeff" }],
+      "salida": [{ "name": "Línea 106", "number": "106" }]
+    },
+    {
+      "caso": "un espacio de ancho cero no es un espacio para ninguno de los dos lados",
+      "entrada": [{ "name": "Línea 155", "number": "155\u200b" }],
+      "salida": []
+    }
+  ]
+}

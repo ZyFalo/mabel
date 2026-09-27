@@ -82,18 +82,31 @@ def _voice_mode_system_suffix() -> str:
 
 # Respaldo cuando la configuración viene vacía, ilegible o la lectura
 # falla. Son las mismas que el panel SOS del frontend
-# (`frontend/src/components/sos/SosPanel.tsx`): las dos pantallas tienen que
-# decir lo mismo cuando algo va mal. Una pantalla de crisis nunca se queda
-# sin líneas, y el prompt tampoco.
+# (`frontend/src/components/sos/lineasDeRespaldo.ts`), en el mismo orden y con
+# el mismo nombre: las dos pantallas tienen que decir lo mismo cuando algo va
+# mal. Una pantalla de crisis nunca se queda sin líneas, y el prompt tampoco.
+# `tests/test_lineas_de_crisis_en_el_prompt.py::TestCoherenciaConElPanel` lee
+# las dos listas y las compara.
 #
 # La regla, que es lo que importa si alguien las cambia: **líneas cortas
 # nacionales**. Tres dígitos, gratuitas, 24/7, sin depender de que nadie
 # mantenga vivo un 018000. Hasta el 2026-09-19 aquí había dos números largos
 # que se copiaron del frontend sin verificar ni uno; ninguno aparecía en el
 # directorio del Minsalud, la Secretaría de Salud de Bogotá ni el ICBF.
+#
+# Y tienen que contener toda línea que nombre el prompt fijo del fine-tune
+# («Línea 123, Línea 106, Línea 155 o Bienestar UMB»), que no se puede tocar.
+# La 155 entró el 2026-09-26 por eso: con la configuración vacía —producción
+# desde el 2026-09-18—, Mabel podía derivar a la 155 y el estudiante no la
+# encontraba al abrir el panel SOS.
+#
+# Fuentes: Minsalud (106) y portal de Bogotá (123). La 155: nombre y fuente
+# oficial pendientes de Bienestar (tarea 3.1 del cambio
+# `seguridad-del-estudiante`); hasta entonces va sin rótulo.
 _LINEAS_DE_CRISIS_POR_DEFECTO: list[dict] = [
     {"name": "Línea 106 — Apoyo psicológico", "number": "106"},
     {"name": "Línea 123 — Emergencias", "number": "123"},
+    {"name": "Línea 155", "number": "155"},
 ]
 
 # Mismo criterio que `_PHONE_RE` en `app/services/admin/config_service.py`:
@@ -102,7 +115,21 @@ _LINEAS_DE_CRISIS_POR_DEFECTO: list[dict] = [
 # ya está guardado en producción nunca pasó por el validador de hoy — la
 # línea de la propia universidad lleva `POR_DEFINIR` desde la migración
 # semilla. Mabel no le puede decir a nadie que llame a POR_DEFINIR.
-_LINEA_MARCABLE_RE = re.compile(r"^(\d{3}|\d{7,12})$")
+# El panel SOS lee con la misma regla (`frontend/src/utils/lineasMarcables.ts`,
+# desde el 2026-09-26), y `re.ASCII` es lo que la hace igual: en JavaScript `\d`
+# es solo 0-9.
+_LINEA_MARCABLE_RE = re.compile(r"^(\d{3}|\d{7,12})$", re.ASCII)
+
+# Los espacios de los extremos, con la misma definición que el panel SOS
+# (`recortar`, en `frontend/src/utils/lineasMarcables.ts`): la unión de lo que
+# Python y JavaScript consideran espacio. `strip()` deja U+FEFF y `trim()` deja
+# U+0085 y U+001C-U+001F; con una sola de las dos, una línea podía ser usable
+# para el chat y no para el panel (validación de ⑦, C6).
+_BORDES_EN_BLANCO_RE = re.compile(r"^[\s\ufeff]+|[\s\ufeff]+$")
+
+
+def _recortar(texto: str) -> str:
+    return _BORDES_EN_BLANCO_RE.sub("", texto)
 
 
 def _lineas_usables(crudas) -> list[dict]:
@@ -113,14 +140,14 @@ def _lineas_usables(crudas) -> list[dict]:
             continue
         nombre = entrada.get("name")
         numero = entrada.get("number")
-        if not isinstance(nombre, str) or not nombre.strip():
+        if not isinstance(nombre, str) or not _recortar(nombre):
             continue
         if not isinstance(numero, str):
             continue
-        numero = numero.strip()
+        numero = _recortar(numero)
         if not _LINEA_MARCABLE_RE.fullmatch(numero):
             continue
-        usables.append({"name": nombre.strip(), "number": numero})
+        usables.append({"name": _recortar(nombre), "number": numero})
     return usables
 
 

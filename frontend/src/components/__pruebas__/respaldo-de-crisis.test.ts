@@ -33,7 +33,12 @@ describe('Respaldo de líneas de crisis', () => {
     // Las dos pantallas tienen que decir lo mismo cuando algo va mal: el
     // panel que el estudiante abre y lo que Mabel nombra en el chat.
     // Duplicado a propósito (dos lenguajes), así que aquí queda la lista
-    // literal y en `chat_service.py` la suya.
-    expect(FALLBACK_NUMBERS.map((l) => l.number)).toEqual(['106', '123'])
+    // literal y en `chat_service.py` la suya; el backend lee este archivo y
+    // compara las dos (`TestCoherenciaConElPanel`).
+    //
+    // La 155 entra el 2026-09-26: la nombra el prompt fijo del fine-tune, que
+    // no se puede tocar, y con la configuración vacía Mabel derivaba a una
+    // línea que el panel no tenía.
+    expect(FALLBACK_NUMBERS.map((l) => l.number)).toEqual(['106', '123', '155'])
   })
 })
