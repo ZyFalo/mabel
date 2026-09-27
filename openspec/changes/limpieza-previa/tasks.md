@@ -216,7 +216,26 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 
     `verify_docs.py`: 48, las mismas.
   - Sin mutación: es código muerto. La evidencia es la búsqueda más las suites.
-- [ ] 7.2 MUE2-05: retirar `update_system_config` de `AuditLogs.tsx` (`:27`, `:118`, `:181`, `:742`) y de `audit_service.py:34`, con la documentación (`BACKEND_SERVICES.md:68` y `:365`, `ADMIN_PANEL.md:761`, `:767` y `:1101`); vitest y e2e de la Bitácora
+- [x] 7.2 MUE2-05: retirar `update_system_config` de `AuditLogs.tsx` (`:27`, `:118`, `:181`, `:742`) y de `audit_service.py:34`, con la documentación (`BACKEND_SERVICES.md:68` y `:365`, `ADMIN_PANEL.md:761`, `:767` y `:1101`); vitest y e2e de la Bitácora. **Hecho el 2026-09-27**:
+  - **Dato de producción**, del orquestador con el usuario de solo lectura ese día: 0 filas de `audit_logs` con esa acción, como el 2026-09-24. Retirarla no deja filas sin rótulo.
+  - **Prueba primero**. `backend/tests/test_vocabulario_de_la_bitacora.py` lee el AST de `app/` y `scripts/`, y exige que cada acción de `ALLOWED_ACTIONS` llegue como `action=` a `audit_log_action`. Cuenta tres vías: una cadena, una rama de un `if` en línea, o un nombre asignado así. Si el valor es un parámetro, la función es un ayudante y cuentan sus llamadores (los consentimientos). Una lectura (`filter_by(action=…)`, `AuditLog.action == …`) no cuenta.
+    - Antes del arreglo caía con «que nada escribe: ['update_system_config']».
+    - Con el mismo detector, ninguna acción se escribe fuera del vocabulario.
+  - **La de vitest**, `pages/admin/__pruebas__/filtro-de-acciones-de-la-bitacora.test.tsx`: pinta la Bitácora y exige que cada opción del filtro «Acción» esté en `ALLOWED_ACTIONS`, leído de `audit_service.py` con `?raw` como `roles.test.ts`. No podía caer antes del arreglo, porque el filtro y el vocabulario coincidían y el defecto estaba en el vocabulario. Se valida por mutación. Juntas, las dos dicen que ninguna opción del filtro sale siempre vacía.
+  - **Arreglo**: fuera de `ALLOWED_ACTIONS`, y de `AuditLogs.tsx` en sus cuatro sitios (tipo, rótulo, color y opción). Después, `git grep` no la encuentra en `backend/` ni en `frontend/`.
+  - pytest: 2278 pasan y 3 se saltan, más 15 fallos esperados (2281 = 2280 + 1). vitest: 539 (538 + 1). ruff limpio y los dos `.py` con formato; tsc limpio; ESLint en los mismos 20 avisos; prettier bien; build bien.
+  - e2e: las 138 pasan, con el backend conectado al modelo falso. La Bitácora la recorren `panel-accesibilidad` y `panel-estados`.
+  - **Mutaciones** (`grupo-7/casos-7.2.json` y `salida-7.2.log`), las seis con su mensaje y el archivo restaurado idéntico:
+    - M-7.2a devuelve la acción al vocabulario;
+    - M-7.2b-lectura la devuelve junto con una lectura suya, `filter_by(action="update_system_config")`, que no la salva;
+    - M-7.2c-filtro la devuelve al filtro y cae la de vitest;
+    - DV1 a DV3 quitan al detector sus tres vías (el `if` en línea, el nombre asignado y el ayudante), y cae nombrando `login`, las dos del rol clínico y `consent_revoked`.
+  - **Documentación**:
+    - `BACKEND_SERVICES.md` §2.3: 30 acciones, no 29, con `profile_updated` y `study_import`, que faltaban en la lista. La nota que decía que el CHECK de Postgres valida la acción pasa a decir la verdad: el CHECK es sobre `actor_role`, y lo que vigila el vocabulario son las dos pruebas. También §3.1 y la cabecera.
+    - `ADMIN_PANEL.md` §10.2, §10.3 y §12.2, y la cabecera. §10.3 anota además un **defecto conocido** que midió el detector: `delete_user`, `password_changed`, `profile_updated` y `session_rated` se escriben, pero no están en el filtro ni en `ACTION_LABELS`.
+    - El plan de mitigación, y los recuentos de `CLAUDE.md` y `TESTING_STRATEGY.md` §4.5.
+
+    `verify_docs.py`: 48, las mismas.
 - [ ] 7.3 MUE2-07:
   - retirar `@keyframes bar-pulse` (`index.css:698`), `ROJO_OSCURO` (`email_templates.py:30`), `public/vite.svg`, `src/assets/react.svg` y la regla PWA de `vite.config.js:80-88`;
   - retirar `formatReportReason`, `formatEventTypeCompact`, `formatRoleCompact` y `severityShort`, con sus menciones en `FRONTEND_COMPONENTS.md` y `ADMIN_PANEL.md`;

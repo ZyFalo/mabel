@@ -1,6 +1,6 @@
 # Catálogo Backend — Services / Repositories / Middleware — Mabel IA
 
-> **Estado**: actualizado el 2026-09-26. Ese día, los cambios ③ a ⑥ corrigieron sus secciones, y `limpieza-previa`, la regla de capas (§1), las métricas del estudio (§3.3), los repositorios (§5) y `config.py` (§7). La revisión anterior de conjunto es del 2026-09-14 (fase 5 de la reforma del panel: §3.6 `AdminStudyImportService`)
+> **Estado**: actualizado el 2026-09-27, cuando el grupo 7 de `limpieza-previa` corrigió el vocabulario de la bitácora (§2.3) y la acción que registra la configuración (§3.1). El 2026-09-26, los cambios ③ a ⑥ corrigieron sus secciones, y `limpieza-previa`, la regla de capas (§1), las métricas del estudio (§3.3), los repositorios (§5) y `config.py` (§7). La revisión anterior de conjunto es del 2026-09-14 (fase 5 de la reforma del panel: §3.6 `AdminStudyImportService`)
 > **Fuente de verdad**: este archivo + `backend/app/services/*` + `backend/app/repositories/*`
 > **API endpoints**: `docs/API_REFERENCE.md`
 > **Schema BD**: `docs/DB_SCHEMA.md`
@@ -65,16 +65,18 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 
 ---
 
-### 2.3 `audit_service` — módulo (no clase) (110 líneas)
+### 2.3 `audit_service` — módulo (no clase) (222 líneas)
 
 **Propósito**: writer del audit log + whitelist de acciones permitidas + la limpieza de la bitácora al borrar una cuenta.
 
 **`async anonimizar_bitacora(db, *, user_id, email)`** (movida aquí desde `account_service` el 2026-09-22, R-1) — Quita de `audit_logs` los datos personales de una cuenta que se borra: las claves de `_CLAVES_IDENTIFICADORAS` (`email`, `email_masked`, `from`, `to`) y la IP, conservando `action`, `target_type`, `target_id` y las fechas. La llaman los dos caminos de borrado —`AccountService.delete_account` y `AdminUsersService.delete_user`/`bulk_action`—, siempre **antes** del DELETE (después, `actor_id` ya es NULL). Tres criterios: `actor_id`; el correo en claro de los `user_login_failed` antiguos (**transitorio**: cuando el script de enmascarado haya corrido en todos los entornos no encuentra nada); y `action = 'user_login_failed' AND target_id`, acotado a esa acción porque las del administrador también tienen la cuenta de destino y su IP es la suya. La fila `delete_user` del panel no la alcanza. No hace commit (D-12). Tests: `tests/test_bitacora_tras_eliminar_cuenta.py`.
 
 **Constante pública**:
-- `ALLOWED_ACTIONS: frozenset[str]` — **vocabulario completo y canónico** de las 29 acciones permitidas (verificado 2026-09-14; eran 26 antes de D-29):
-  - **Admin (11)**: `login`, `view_user`, `disable_user`, `enable_user`, `delete_user`, `update_cohort`, `change_config`, `review_report`, `review_safety_event`, `export_data`, `update_system_config`.
+- `ALLOWED_ACTIONS: frozenset[str]` — **vocabulario completo y canónico** de las 30 acciones que se escriben. Medido el 2026-09-27 recorriendo `app/` y `scripts/`: cada una tiene quien la escriba, y nada escribe una acción fuera de él. Eran 26 antes de D-29 y 29 el 2026-09-14; desde entonces entraron `profile_updated` y `study_import`, y salió `update_system_config` (MUE2-05), que nada escribió nunca:
+  - **Admin (10)**: `login`, `view_user`, `disable_user`, `enable_user`, `delete_user`, `update_cohort`, `change_config`, `review_report`, `review_safety_event`, `export_data`.
   - **Student auth/consent/account (9)**: `user_register`, `user_login`, `user_login_failed`, `user_delete`, `consent_granted`, `consent_revoked`, `password_reset_requested`, `password_reset_completed`, `password_changed`.
+  - **Rectificación de datos personales (1)**: `profile_updated`, que escriben el estudiante al cambiar su nombre visible y el administrador al rectificar un correo (Ley 1581, art. 8.c).
+  - **Admin: instrumentos del estudio (1, fase 5)**: `study_import`.
   - **Student control de datos (5, mig 012)**: `history_toggle_off`, `history_toggle_on`, `session_hidden`, `session_deleted_hard`, `user_messages_hard_delete`.
   - **Student rating (1, mig 011)**: `session_rated`.
   - **Revisor clínico (1, mig 014)**: `view_student_identity` — **la acción que hace defendible** exponer la identidad del estudiante detrás de un evento de seguridad. Sin este registro sería una fuga de datos de salud mental; con él es un acceso trazable. Se emite en **cada consulta** que revele identidad (una fila por consulta, no por evento), no una vez por sesión.
@@ -85,7 +87,7 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 - `async audit_log_action(db, *, actor_id, actor_role: "admin"|"student"|"system"|"clinical_reviewer", action, target_type=None, target_id=None, details=None, ip=None)` — Inserta un `audit_logs` dentro de la transacción del caller. **NO commitea** (D-12). Kwargs-only: el `*` fuerza pasar `actor_role` explícito; el cambio (Evo 008) eliminó el `="admin"` por default que enmascaraba sites nuevos student/system.
 
 **Notas no-evidentes**:
-- No hay validación application-side de `action ∈ ALLOWED_ACTIONS`: la constante existe como documentación viva del vocabulario, pero el gate real es el CHECK constraint de Postgres.
+- Nada comprueba al escribir que `action ∈ ALLOWED_ACTIONS`: ni la aplicación ni la base, cuyo CHECK en `audit_logs` es sobre `actor_role`, no sobre `action`. La constante es el vocabulario documentado, y desde el 2026-09-27 (MUE2-05) lo vigilan dos pruebas: `tests/test_vocabulario_de_la_bitacora.py`, que cada acción tenga quien la escriba, y `frontend/src/pages/admin/__pruebas__/filtro-de-acciones-de-la-bitacora.test.tsx`, que el filtro de la Bitácora solo ofrezca acciones del vocabulario.
 - **`actor_role` ya no se escribe a mano en ningún sitio nuevo** (D-29): `review_safety_event`, `view_user` y el login pasaban `"admin"` fijo. Una nota de bienestar y una nota del administrador técnico no se leen igual, y la bitácora que existe para vigilar quién consulta identidades no puede firmar al revisor como estudiante. **Hueco conocido**: `/auth/forgot-password` y `/auth/reset-password` siguen fijando `actor_role="student"` porque `AuthService` devuelve solo el id; arreglarlo bien exige que el servicio devuelva también el rol, no un SELECT extra en el router (marcado como KNOWN GAP en `backend/app/routers/auth_router.py`).
 
 ---
@@ -387,7 +389,7 @@ La síntesis de voz corre en el navegador (`useTts` → `speechSynthesis`). `Tts
 **Clase `AdminConfigService(db)`**:
 
 System config:
-- `async list_config()`, `async get_current_value(key)`, `async update_config(key, new_value)` — delega a `SystemConfigRepository`, valida vía `validate_config_value`. No commitea (D-12: el router commitea junto al audit `update_system_config`).
+- `async list_config()`, `async get_current_value(key)`, `async update_config(key, new_value)` — delega a `SystemConfigRepository`, valida vía `validate_config_value`. No commitea (D-12: el router commitea junto al audit `change_config`).
 
 Consent versions:
 - `async create_consent_version(version, title, body)` — INSERT en `status='draft'`.
@@ -407,7 +409,7 @@ LLM info / health:
 - `mark_process_started()` — Llamado una vez desde `app.main.lifespan`.
 - `_format_uptime(seconds)` — "47 s" / "3 h 12 min" / "2 d 5 h".
 
-**Audit actions del config service**: emitidas por el router (`update_system_config`, `change_config`).
+**Audit actions del config service**: la emite el router, y es una sola: `change_config`. `update_system_config` estuvo en el vocabulario sin que nada la escribiera, y se retiró el 2026-09-27 (MUE2-05).
 
 ---
 
