@@ -152,12 +152,12 @@ Mabel-IA/
 | Metodo | Ruta | Descripcion |
 |--------|------|-------------|
 | **Auth** | | |
-| POST | `/api/v1/register` | Registro de usuario |
-| POST | `/api/v1/login` | Login (JWT) |
-| POST | `/api/v1/forgot-password` | Solicitar reset de contrasena |
-| GET | `/api/v1/reset-password/:token` | Validar token de reset |
-| POST | `/api/v1/reset-password` | Ejecutar reset |
-| PUT | `/api/v1/change-password` | Cambiar contrasena |
+| POST | `/api/v1/auth/register` | Registro de usuario |
+| POST | `/api/v1/auth/login` | Login (JWT) |
+| POST | `/api/v1/auth/forgot-password` | Solicitar reset de contrasena |
+| GET | `/api/v1/auth/reset-password/:token` | Validar token de reset |
+| POST | `/api/v1/auth/reset-password` | Ejecutar reset |
+| PUT | `/api/v1/auth/change-password` | Cambiar contrasena |
 | **Consent** | | |
 | GET | `/api/v1/consent-versions/active` | Version activa del consentimiento |
 | POST | `/api/v1/consents` | Aceptar consentimiento |

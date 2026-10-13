@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type RefObject } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { LogOut, Menu } from 'lucide-react'
 import { useAuthStore } from '../../stores/authStore'
@@ -83,7 +83,16 @@ function getInitials(name?: string | null, email?: string | null): string {
   return (parts.map((p) => p.charAt(0).toUpperCase()).join('') || 'A').slice(0, 2)
 }
 
-export default function AdminHeader() {
+interface AdminHeaderProps {
+  /**
+   * El botón que abre el menú en móvil. `AdminLayout` le lleva el foco cuando
+   * una acción del menú cierra el cajón y abre un diálogo: es lo que queda a
+   * la vista para devolvérselo al cerrar.
+   */
+  menuButtonRef?: RefObject<HTMLButtonElement | null>
+}
+
+export default function AdminHeader({ menuButtonRef }: AdminHeaderProps) {
   const navigate = useNavigate()
   const location = useLocation()
   const toggleMobileNav = useAdminStore((s) => s.toggleMobileNav)
@@ -139,6 +148,7 @@ export default function AdminHeader() {
           drawer del sidebar admin. Desktop usa sidebar fijo y no
           renderea este boton (display: none). */}
       <button
+        ref={menuButtonRef}
         type="button"
         onClick={toggleMobileNav}
         className="admin-mobile-hamburger"

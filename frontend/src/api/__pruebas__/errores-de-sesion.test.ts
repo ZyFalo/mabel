@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { AxiosError, type AxiosAdapter } from 'axios'
+import type { AxiosError } from 'axios'
 import apiClient, { setOnSessionExpired } from '../client'
+import { responde } from '../../test/adaptador'
 
 /**
  * El interceptor de axios ante un error de sesión.
@@ -11,26 +12,6 @@ import apiClient, { setOnSessionExpired } from '../client'
  * responde el estado que se le pide, sin red— para que el interceptor siga
  * atendiendo lo que atendía.
  */
-
-/**
- * Un adaptador que responde `status` sin red. Rechaza él mismo lo que no es
- * 2xx, como los adaptadores de serie: axios no valida el estado fuera de
- * ellos, y un adaptador que resolviera un 401 lo daría por bueno sin pasar
- * por el interceptor de errores.
- */
-function responde(status: number, detail: unknown): AxiosAdapter {
-  return async (config) => {
-    const response = { data: { detail }, status, statusText: '', headers: {}, config }
-    if (status >= 200 && status < 300) return response
-    throw new AxiosError(
-      `Request failed with status code ${status}`,
-      AxiosError.ERR_BAD_REQUEST,
-      config,
-      null,
-      response,
-    )
-  }
-}
 
 describe('el interceptor atiende los errores de sesión', () => {
   const aviso = vi.fn()

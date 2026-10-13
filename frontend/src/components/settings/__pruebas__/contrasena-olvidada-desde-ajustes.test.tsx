@@ -62,7 +62,11 @@ describe('Cambiar contraseña sin recordar la actual', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: /Revisa tu correo/ })).toBeInTheDocument(),
     )
-    expect(enviar).toHaveBeenCalledWith('/auth/forgot-password', { email: CORREO })
+    expect(enviar).toHaveBeenCalledWith(
+      '/auth/forgot-password',
+      { email: CORREO },
+      { timeout: 30_000 },
+    )
     expect(screen.getByText(/revisa la carpeta de spam/)).toBeInTheDocument()
   })
 
@@ -99,7 +103,10 @@ describe('Cambiar contraseña sin recordar la actual', () => {
   })
 
   it('si la actual es incorrecta, el aviso señala la salida', async () => {
-    vi.mocked(apiClient.put).mockRejectedValue({ response: { status: 401 } })
+    // 403 desde el 2026-10-13. Con el 401 de antes, en la aplicación real el
+    // interceptor del cliente cerraba la sesión y este aviso quedaba debajo de
+    // «Sesión expirada»: aquí no se veía, porque el cliente está sustituido.
+    vi.mocked(apiClient.put).mockRejectedValue({ response: { status: 403 } })
     montar()
     fireEvent.change(screen.getByLabelText('Contraseña actual'), { target: { value: 'mala' } })
     fireEvent.change(screen.getByLabelText('Nueva contraseña'), {

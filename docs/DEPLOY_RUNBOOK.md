@@ -135,7 +135,7 @@ Pegar en Railway → `web` → Variables (Add Reference para `DATABASE_URL`, el 
 | `LLM_MODEL` | `mabel-gemma4-e4b-Q4_K_M` | ID del modelo configurado en la app de Modal. Con `mabel_gemma4` activo, es lo que se graba en `messages.meta.model`. **Tiene que empezar por `mabel-gemma4`**: de ese prefijo depende que el adaptador apague el razonamiento oculto del fine-tune, le ponga su tope de 1000 fichas por respuesta y que el chat recorte el contexto a su ranura (2026-09-26, `docs/BACKEND_SERVICES.md` §4.3.bis). No hay variable aparte: con otro id, las tres cosas se apagan sin que nada falle. |
 | `LLM_TIMEOUT_MS` | `180000` | 180 s **por petición**, y es también el de cada lectura del stream. Cubre cold start + warm-up + primer stream. El 503 «Loading model» se reintenta hasta un plazo total de 225 s, que acota también los reintentos por 429, 502 y 504: cada petición espera su respuesta como mucho lo que quede de él, y ninguna sale con el plazo agotado (2026-09-26). NO bajar a 30000 (default) en prod. |
 | `ADMIN_EMAIL` | `admin@umb.edu.co` (ejemplo) | Email del admin seed. Lower-case forzado por el script. |
-| `ADMIN_PASSWORD` | (contraseña fuerte, ≥8 chars, 1 mayús, 1 número, 1 especial) | Pol. de password validada por `seed_admin.py:_PASSWORD_RULES`. Solo se usa al **crear** la cuenta: desde el 2026-09-26 no pisa la que el administrador cambie desde el panel. |
+| `ADMIN_PASSWORD` | (contraseña fuerte, ≥8 chars, 1 mayús, 1 número, 1 especial) | Pol. de password validada por `seed_admin.py:_PASSWORD_RULES`. Solo se usa al **crear** la cuenta: desde el 2026-09-26 no pisa la que el administrador ponga después (§6.4.bis). |
 | `ADMIN_RESET_PASSWORD` | **no definirla** (solo `1` o `true` durante un despliegue) | Restablece la contraseña del admin a `ADMIN_PASSWORD` en el siguiente arranque, y deja una fila `password_changed` en la bitácora como `system`. **Quitarla después**: mientras esté, cada despliegue vuelve a restablecerla. Es la salida si nadie recuerda la contraseña y el correo del admin no recibe el enlace de recuperación. |
 | `ADMIN_DISPLAY_NAME` | `Administrador` (opcional) | Default si se omite. |
 | `CORS_ORIGINS` | `https://soymabel.com` | URL(s) públicas del web. **Sin trailing slash, sin path**. CSV si hay más de un origen. Antes de configurar el dominio propio (§3.8), el subdominio `https://<app-name>.up.railway.app`. |
@@ -195,7 +195,7 @@ alembic upgrade head \
 2. **`python scripts/seed_admin.py`** — Idempotente. Lee `ADMIN_EMAIL`/`ADMIN_PASSWORD`/`ADMIN_DISPLAY_NAME` del entorno y:
    - Si no están seteadas → log warning, exit 0 (no rompe deploy).
    - Si el usuario no existe → lo crea con `role='admin'`.
-   - Si existe → **no toca su contraseña** (decisión del PO del 2026-09-26). Hasta ese día, una `ADMIN_PASSWORD` distinta la sobrescribía en cada arranque, sin dejar rastro: lo que el administrador cambiaba desde el panel duraba hasta el siguiente despliegue. Si no coincide, el log lo dice y explica cómo restablecerla.
+   - Si existe → **no toca su contraseña** (decisión del PO del 2026-09-26). Hasta ese día, una `ADMIN_PASSWORD` distinta la sobrescribía en cada arranque, sin dejar rastro: la contraseña que el administrador se ponía con el enlace de recuperación —entonces el panel no tenía dónde cambiarla— duraba hasta el siguiente despliegue. Si no coincide, el log lo dice y explica cómo restablecerla.
    - Solo con `ADMIN_RESET_PASSWORD=1` (o `true`) → pone el hash de `ADMIN_PASSWORD`, escribe `password_changed` en la bitácora como `system` (sin el correo) y recuerda quitar la variable. Cualquier otro valor no hace nada. Pruebas: `tests/test_seed_admin.py`.
    - Si la cuenta fue **deshabilitada manualmente** (`disabled_at IS NOT NULL`) → NO la re-activa (compliance D-03/D-05; el operador debe limpiar `disabled_at` vía panel admin).
    - Si `ADMIN_PASSWORD` no cumple política (8+ chars, mayús, número, especial) → exit 1, container muere. Mensaje exacto en logs.
@@ -217,7 +217,7 @@ curl https://<app-name>.up.railway.app/api/v1/health
 Verificar admin login:
 
 1. Abrir `https://<app-name>.up.railway.app/login` en el navegador.
-2. Login con `ADMIN_EMAIL` + `ADMIN_PASSWORD` (en el primer despliegue; después, con la que el administrador haya puesto desde el panel).
+2. Login con `ADMIN_EMAIL` + `ADMIN_PASSWORD` (en el primer despliegue; después, con la que el administrador se haya puesto, §6.4.bis).
 3. Si redirige a `/admin/dashboard` → seed funcionó.
 4. Si redirige a `/consent` o `/access-denied` → el seed no marcó el `role='admin'` (revisar logs del seed).
 5. En Configuración → Estado del sistema, «Versión de la app» enseña el hash corto del commit desplegado: sirve para confirmar qué versión está sirviendo. Lo pasa el `Dockerfile` al build del frontend, desde `RAILWAY_GIT_COMMIT_SHA` (declarada con `ARG`, porque Railway solo pasa sus variables a un build con Dockerfile si la etapa las declara). Si dice «compilación local», el build no recibió el SHA (desde el 2026-09-27; antes enseñaba siempre «0.1.0»). Railway solo da `RAILWAY_GIT_COMMIT_SHA` en los despliegues que dispara GitHub, como los merges a `master`; un redespliegue manual desde el panel puede no traerlo. Coste de fijar el hash en el build: cada despliegue recompila el frontend aunque solo cambie el backend, y cambia el JS de entrada, así que el service worker de cada estudiante vuelve a descargarlo (unos 170 KiB con gzip). Con los despliegues contados del estudio es asumible; leerlo del backend en tiempo de ejecución queda como alternativa (revisión del grupo 7 de `limpieza-previa`, hallazgo 6).
@@ -527,10 +527,39 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 
 | Síntoma | Causa | Fix |
 |---|---|---|
-| Login con `ADMIN_EMAIL` falla con "credenciales incorrectas" | La contraseña se cambió desde el panel y nadie la recuerda, o `ADMIN_PASSWORD` no llegó al seed al crear la cuenta. Desde el 2026-09-26 el seed ya no pisa la contraseña de una cuenta existente. | Primero, el enlace de «¿Olvidaste tu contraseña?», si el correo del admin recibe correo. Si no: definir `ADMIN_RESET_PASSWORD=1`, redesplegar, entrar con `ADMIN_PASSWORD` y **quitar la variable**. El log dice `contraseña del admin restablecida`. |
+| Login con `ADMIN_EMAIL` falla con "credenciales incorrectas" | La contraseña se cambió y nadie la recuerda, o `ADMIN_PASSWORD` no llegó al seed al crear la cuenta. Desde el 2026-09-26 el seed ya no pisa la contraseña de una cuenta existente. | Primero, el enlace de «¿Olvidaste tu contraseña?», si el correo del admin recibe correo. Si no: definir `ADMIN_RESET_PASSWORD=1`, redesplegar, entrar con `ADMIN_PASSWORD` y **quitar la variable**. El log dice `contraseña del admin restablecida`. |
 | Login OK pero redirige a `/access-denied` | `role` no quedó `admin` (raro). | Verificar en logs `[seed_admin] created admin ...` o `[seed_admin] updated admin ...`. Si dice `already up-to-date` pero el role no es admin → bug; conectar a Postgres y `UPDATE users SET role='admin' WHERE email='...'`. |
-| Logs muestran `[seed_admin] admin xxx esta deshabilitada` | La cuenta fue deshabilitada manualmente desde el panel admin. El seed NO la re-activa (compliance D-03/D-05). | Vía panel admin (con otra cuenta admin) → reactivar. Si NO hay otra cuenta admin → conectar a Postgres y `UPDATE users SET disabled_at=NULL, disabled_reason=NULL WHERE email='...'`. |
+| Logs muestran `[seed_admin] admin xxx esta deshabilitada` | La cuenta está deshabilitada: por SQL (§6.4.bis), o porque ya lo estaba como estudiante antes de nombrarla en `ADMIN_EMAIL`. El panel no deshabilita cuentas de personal. El seed NO la re-activa (compliance D-03/D-05). | Vía panel admin (con otra cuenta admin) → reactivar. Si NO hay otra cuenta admin → conectar a Postgres y `UPDATE users SET disabled_at=NULL, disabled_reason=NULL WHERE email='...'`. |
 | `[seed_admin] ADMIN_EMAIL/ADMIN_PASSWORD not set — skipping.` | Las vars no llegaron al container. | Verificar Variables → Plain Variable (no Reference). Casing exacto: `ADMIN_EMAIL`. |
+
+### 6.4.bis Cuentas de administrador: cambiar la contraseña, crear otra, retirar una
+
+No existe un rol «super admin»: todas las cuentas `admin` son iguales. La «principal» es solo la que nombra `ADMIN_EMAIL`, que es la única que el seed puede crear o restablecer. El panel no crea administradores ni los retira, a propósito: `PATCH /admin/users/{id}/role` solo concede o quita `clinical_reviewer` y no toca una cuenta `admin` (`CANNOT_CHANGE_ADMIN_ROLE`), y deshabilitar, eliminar o cambiarle el correo a una cuenta de personal responde 403 (`CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`, `CANNOT_CHANGE_EMAIL_ON_STAFF`).
+
+**Cambiar la contraseña** de una cuenta de personal, sea de administración o de revisión clínica:
+
+| Situación | Cómo |
+|---|---|
+| Se recuerda la actual | En el panel, al pie del menú: **«Cambiar contraseña»** (desde el 2026-10-13; antes ese diálogo solo estaba en los Ajustes del estudiante, adonde el personal no entra). Llama a `PUT /auth/change-password` y deja `password_changed` en la bitácora con el rol de quien la cambió. No necesita despliegue. |
+| No se recuerda, y el correo de la cuenta es un buzón que se puede leer | «¿No la recuerdas?» en ese mismo diálogo, o «¿Olvidaste tu contraseña?» en el inicio de sesión. El enlace caduca en 1 hora y se pueden pedir 5 por hora (R-4). Tampoco necesita despliegue. |
+| No se recuerda, y ese correo no recibe correo | Solo para la cuenta de `ADMIN_EMAIL`: poner la nueva en `ADMIN_PASSWORD`, añadir `ADMIN_RESET_PASSWORD=1`, desplegar, comprobar en el registro `contraseña del admin restablecida` y **quitar `ADMIN_RESET_PASSWORD`**. Mientras siga puesta, cada despliegue vuelve a restablecerla. |
+
+**Crear otro administrador.** Cambiar `ADMIN_EMAIL` al correo nuevo y `ADMIN_PASSWORD` a su contraseña inicial (y `ADMIN_DISPLAY_NAME`, si se quiere otro nombre), y desplegar. El registro dice `[seed_admin] created admin <correo>`. Conviene que sea un buzón real, para que después le sirva el enlace de recuperación. Qué pasa alrededor:
+
+- **La cuenta anterior no se toca.** Sigue siendo administradora, con su contraseña. Desde ese despliegue el seed solo mira a la nueva, y `ADMIN_RESET_PASSWORD` actúa sobre ella.
+- **Si el correo ya tiene cuenta, el seed la asciende** a `admin` sin tocar su contraseña. No usar el correo de un participante: una cuenta de personal sale de los datos del estudio (`consent_eligibility` exige `role == "student"`).
+- **Ni la creación ni el ascenso dejan fila en `audit_logs`**; solo queda el registro de arranque de Railway. El seed escribe en la bitácora únicamente cuando restablece una contraseña.
+
+**Retirar un administrador.** Como el panel no deja, es un SQL en la base, que tampoco deja fila en la bitácora:
+
+```sql
+UPDATE users SET disabled_at = now(), disabled_reason = 'Cuenta de administración retirada'
+WHERE email = '<correo>' AND role = 'admin';
+```
+
+Una cuenta deshabilitada no inicia sesión ni recibe el enlace de recuperación, y el seed no la reactiva aunque siga nombrada en `ADMIN_EMAIL`. Antes de retirar una, comprobar que queda otra cuenta `admin` activa.
+
+**Cada cambio de variable redespliega y reinicia el servidor**: corta las respuestas que estén a medias. Con el estudio en marcha, hacerlo fuera de su horario; las dos primeras filas de la tabla no lo necesitan.
 
 ### 6.5 La UI no carga / 404 en la raíz
 

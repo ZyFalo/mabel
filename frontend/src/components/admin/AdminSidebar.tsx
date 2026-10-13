@@ -8,6 +8,7 @@ import {
   Settings,
   ScrollText,
   FileUp,
+  Lock,
   LogOut,
   Stethoscope,
 } from 'lucide-react'
@@ -16,6 +17,7 @@ import { useAdminStore } from '../../stores/adminStore'
 import { useAuthStore } from '../../stores/authStore'
 import type { UserRole } from '../../stores/authStore'
 import Scrollable from '../ui/Scrollable'
+import useMediaQuery from '../../hooks/useMediaQuery'
 import { ROLE_LABEL, ROLE_LABEL_COMPACT } from '../../constants/roles'
 
 interface NavItem {
@@ -122,11 +124,76 @@ function getInitials(name?: string | null, email?: string | null): string {
  * exhaustivo para que añadir un rol obligue a decidir cómo se llama.
  */
 
-export default function AdminSidebar() {
+/**
+ * Una acción de la cuenta en la píldora del pie: «Cambiar contraseña» y
+ * «Cerrar sesión». Solo cambian el icono, el texto y lo que hacen.
+ */
+function AccountAction({
+  icon: Icon,
+  label,
+  onClick,
+}: {
+  icon: LucideIcon
+  label: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-center w-full"
+      style={{
+        gap: 6,
+        padding: '6px 8px',
+        borderRadius: 8,
+        fontSize: 11.5,
+        fontWeight: 600,
+        color: 'var(--ink-300)',
+        background: 'transparent',
+        border: 'none',
+        cursor: 'pointer',
+        transition:
+          'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.background = 'var(--ink-900)'
+        e.currentTarget.style.color = 'var(--white)'
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.background = 'transparent'
+        e.currentTarget.style.color = 'var(--ink-300)'
+      }}
+    >
+      <Icon size={12} style={{ flexShrink: 0 }} />
+      <span>{label}</span>
+    </button>
+  )
+}
+
+interface AdminSidebarProps {
+  /**
+   * Abre «Cambiar contraseña». El diálogo lo pinta `AdminLayout` y no este
+   * menú: en móvil el menú es un cajón con `transform`, y un `position:
+   * fixed` de dentro se mediría contra el cajón, no contra la pantalla.
+   */
+  onChangePassword: () => void
+}
+
+export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
   const navigate = useNavigate()
   const pendingReports = useAdminStore((s) => s.pendingReports)
   const activeSafetyEvents = useAdminStore((s) => s.activeSafetyEvents)
+  const mobileNavOpen = useAdminStore((s) => s.mobileNavOpen)
   const { user, logout } = useAuthStore()
+
+  // En móvil el menú es un cajón que, cerrado, solo se desplaza fuera de la
+  // pantalla, y seguía recibiendo el foco del teclado en enlaces que no se
+  // ven. Medido el 2026-10-13 a 390 px: 10 de las 14 primeras pulsaciones del
+  // tabulador caían dentro. `inert` lo saca del foco y de la tecnología de
+  // apoyo a la vez, como al cajón del estudiante desde el 2026-09-15. La
+  // consulta es la de la hoja de estilos que lo vuelve cajón (`.admin-sidebar`
+  // en `index.css`): si una cambia, la otra también.
+  const isDrawer = useMediaQuery('(max-width: 768px)')
 
   // Sin usuario no se renderiza este sidebar (RoleGuard va antes), pero
   // el fallback existe para no arrastrar `undefined` por los Record.
@@ -176,6 +243,7 @@ export default function AdminSidebar() {
   return (
     <aside
       className="shrink-0 flex flex-col h-full admin-sidebar"
+      inert={isDrawer && !mobileNavOpen}
       style={{
         width: 220,
         background: 'var(--ink-900)',
@@ -430,37 +498,15 @@ export default function AdminSidebar() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex items-center w-full"
-            style={{
-              marginTop: 8,
-              gap: 6,
-              padding: '6px 8px',
-              borderRadius: 8,
-              fontSize: 11.5,
-              fontWeight: 600,
-              color: 'var(--ink-300)',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              transition:
-                'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = 'var(--ink-900)'
-              e.currentTarget.style.color = 'var(--white)'
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = 'transparent'
-              e.currentTarget.style.color = 'var(--ink-300)'
-            }}
-            aria-label="Cerrar sesión"
-          >
-            <LogOut size={12} />
-            <span>Cerrar sesión</span>
-          </button>
+          {/* Lo que el personal hace con SU cuenta. «Cambiar contraseña» no
+              existía en el panel hasta el 2026-10-13: estaba solo en los
+              Ajustes del estudiante, adonde el personal no entra, así que
+              un administrador o un revisor clínico no podían cambiarla sin
+              pedir el enlace por correo o sin un despliegue. */}
+          <div className="flex flex-col" style={{ marginTop: 8, gap: 2 }}>
+            <AccountAction icon={Lock} label="Cambiar contraseña" onClick={onChangePassword} />
+            <AccountAction icon={LogOut} label="Cerrar sesión" onClick={handleLogout} />
+          </div>
         </div>
       </div>
     </aside>

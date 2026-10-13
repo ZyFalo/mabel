@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import AdminHeader from './AdminHeader'
 import AdminSidebar from './AdminSidebar'
+import ChangePasswordModal from '../settings/ChangePasswordModal'
 import { useAdminStore } from '../../stores/adminStore'
 
 export default function AdminLayout() {
@@ -10,6 +11,32 @@ export default function AdminLayout() {
   const mobileNavOpen = useAdminStore((s) => s.mobileNavOpen)
   const closeMobileNav = useAdminStore((s) => s.closeMobileNav)
   const location = useLocation()
+
+  // Cerrar el cajón del móvil lo vuelve inerte (ver `AdminSidebar`), y lo
+  // inerte no puede tener el foco: si estaba dentro —se pulsó Escape, un
+  // enlace del menú o «Cambiar contraseña»—, el navegador lo soltaría en el
+  // documento. Se lleva antes al botón que abre el menú, que es lo que queda a
+  // la vista. El estado se lee del almacén y no del render para que cerrar no
+  // dependa de cuándo se creó esta función.
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null)
+  const closeDrawer = useCallback(() => {
+    if (!useAdminStore.getState().mobileNavOpen) return
+    if (document.activeElement?.closest('.admin-sidebar')) menuButtonRef.current?.focus()
+    closeMobileNav()
+  }, [closeMobileNav])
+
+  // «Cambiar contraseña» se pide desde el pie del menú y se pinta aquí, fuera
+  // de él (ver `AdminSidebar`). Es el mismo diálogo de los Ajustes del
+  // estudiante: la ruta que llama, `PUT /auth/change-password`, admite a
+  // cualquier cuenta con sesión.
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false)
+  const openChangePassword = useCallback(() => {
+    // En móvil el menú es un cajón por encima de todo (capa 60 frente a la 50
+    // del diálogo): se cierra antes de abrirlo. El foco queda en el botón del
+    // menú, y el diálogo lo apunta como origen para devolvérselo al cerrarse.
+    closeDrawer()
+    setChangePasswordOpen(true)
+  }, [closeDrawer])
 
   useEffect(() => {
     startPolling()
@@ -21,18 +48,18 @@ export default function AdminLayout() {
   // Cierra el drawer mobile cuando cambia de ruta — si el usuario tap
   // un link del sidebar, esperamos que se cierre solo.
   useEffect(() => {
-    closeMobileNav()
-  }, [location.pathname, closeMobileNav])
+    closeDrawer()
+  }, [location.pathname, closeDrawer])
 
   // ESC cierra el drawer.
   useEffect(() => {
     if (!mobileNavOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeMobileNav()
+      if (e.key === 'Escape') closeDrawer()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mobileNavOpen, closeMobileNav])
+  }, [mobileNavOpen, closeDrawer])
 
   return (
     <div
@@ -59,14 +86,12 @@ export default function AdminLayout() {
       >
         Saltar al contenido principal
       </a>
-      <AdminSidebar />
+      <AdminSidebar onChangePassword={openChangePassword} />
       {/* Backdrop cuando el drawer mobile esta abierto. Solo aparece
           en <768px via CSS. Click cierra el drawer. */}
-      {mobileNavOpen && (
-        <div className="admin-mobile-backdrop" onClick={closeMobileNav} aria-hidden />
-      )}
+      {mobileNavOpen && <div className="admin-mobile-backdrop" onClick={closeDrawer} aria-hidden />}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        <AdminHeader />
+        <AdminHeader menuButtonRef={menuButtonRef} />
         {/* `min-h-0` on this column AND on <main> is essential: in a flex
             column, an item with overflow-y-auto requires min-height:0 to
             actually clip its content. Without it the inner content expands
@@ -84,6 +109,7 @@ export default function AdminLayout() {
           <Outlet />
         </main>
       </div>
+      <ChangePasswordModal open={changePasswordOpen} onClose={() => setChangePasswordOpen(false)} />
     </div>
   )
 }

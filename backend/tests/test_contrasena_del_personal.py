@@ -1,0 +1,188 @@
+"""El cambio de contraseña sirve al personal, y equivocarse en él no cierra la sesión.
+
+Qué protege. Desde el 2026-10-13 el panel de administración ofrece «Cambiar
+contraseña» en el pie del menú, con el mismo diálogo de los Ajustes del
+estudiante. Ese botón no tiene endpoint propio: llama a
+`PUT /auth/change-password`. Tres cosas tienen que seguir siendo verdad para
+que funcione, y ninguna la vigilaba nada:
+
+1. **La ruta admite a cualquier cuenta con sesión.** Si alguien le colgara una
+   guarda de rol —en la firma, en el decorador, en el router o al incluirlo—,
+   el estudiante no notaría nada y al administrador y al revisor clínico les
+   quedaría un diálogo que responde 403. Su única salida volvería a ser el
+   enlace por correo —la cuenta sembrada puede no tener un buzón real— o un
+   despliegue con `ADMIN_RESET_PASSWORD`.
+2. **La bitácora dice quién la cambió, con su rol real.**
+3. **Una contraseña actual incorrecta no responde 401.** El cliente trata el
+   401 de cualquier ruta con sesión como sesión caducada: borra el token y abre
+   el aviso de «tu sesión caducó». Hasta ese día la ruta respondía 401 a la
+   contraseña mal escrita, así que un error de dedo sacaba a la persona de la
+   aplicación; le pasaba ya al estudiante en Ajustes. Estaba anotado desde el
+   2026-09-27 en `openspec/changes/sesion-y-cabeceras` (decisión D6), para
+   después del estudio; se adelantó porque el botón del panel llevaba al
+   personal al mismo diálogo. La regla general va en la última prueba: fuera
+   del inicio de sesión, solo el middleware responde 401.
+
+Las peticiones atraviesan `app.main.app` entera: una guarda puesta en
+cualquier nivel recibe la cuenta de la prueba y decide como en producción.
+"""
+
+from __future__ import annotations
+
+import ast
+import io
+import tokenize
+from collections.abc import Iterator
+from pathlib import Path
+
+import httpx
+import pytest
+
+from app.core.database import get_db
+from app.main import app
+from app.middleware.auth import get_current_user
+from app.models.user import User
+from app.routers import auth_router
+from tests.support import make_user
+
+APP = Path(__file__).resolve().parents[1] / "app"
+
+# Valores de prueba: la nueva cumple las reglas de `ChangePasswordRequest`.
+CUERPO = {"current_password": "la-actual", "new_password": "Otra-Clave-123!"}
+
+
+class _Cuenta:
+    """Sustituye a `AccountService`. `error` decide qué pasa con la contraseña actual."""
+
+    error: str | None = None
+
+    def __init__(self, repo, db) -> None:
+        pass
+
+    async def change_password(self, user, current_password, new_password) -> None:
+        if _Cuenta.error:
+            raise ValueError(_Cuenta.error)
+
+
+class _Captura:
+    """Sustituye a `audit_log_action` y guarda con qué se la llamó."""
+
+    def __init__(self) -> None:
+        self.filas: list[dict] = []
+
+    async def __call__(self, db, **kwargs) -> None:
+        self.filas.append(kwargs)
+
+
+class _BaseFalsa:
+    async def commit(self) -> None:
+        pass
+
+
+@pytest.fixture
+def bitacora(monkeypatch) -> Iterator[_Captura]:
+    """La aplicación entera, con la cuenta y la bitácora de la prueba; la deja como estaba."""
+    captura = _Captura()
+    _Cuenta.error = None
+    monkeypatch.setattr(auth_router, "AccountService", _Cuenta)
+    monkeypatch.setattr(auth_router, "UserRepository", lambda db: None)
+    monkeypatch.setattr(auth_router, "audit_log_action", captura)
+    app.dependency_overrides[get_db] = lambda: _BaseFalsa()
+    try:
+        yield captura
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
+        _Cuenta.error = None
+
+
+async def _cambiar(cuenta: User) -> httpx.Response:
+    app.dependency_overrides[get_current_user] = lambda: cuenta
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as cliente:
+        return await cliente.put("/api/v1/auth/change-password", json=CUERPO)
+
+
+@pytest.mark.parametrize("rol", ["admin", "clinical_reviewer", "student"])
+async def test_cualquier_cuenta_con_sesion_cambia_su_contrasena_y_queda_con_su_rol(bitacora, rol):
+    cuenta = make_user(role=rol)
+
+    respuesta = await _cambiar(cuenta)
+
+    assert respuesta.status_code == 200, f"«{rol}» no pudo cambiar su contraseña: {respuesta.text}"
+    assert respuesta.json() == {"message": "Contrasena actualizada exitosamente"}
+    (fila,) = bitacora.filas
+    assert fila["action"] == "password_changed"
+    assert fila["actor_role"] == rol
+    assert fila["actor_id"] == cuenta.id
+    assert fila["target_id"] == cuenta.id
+
+
+@pytest.mark.parametrize("rol", ["admin", "clinical_reviewer", "student"])
+async def test_la_contrasena_actual_incorrecta_no_parece_una_sesion_caducada(bitacora, rol):
+    _Cuenta.error = "WRONG_PASSWORD"
+
+    respuesta = await _cambiar(make_user(role=rol))
+
+    assert respuesta.status_code == 403, "con 401 el cliente borra el token y abre «tu sesión caducó»"
+    assert respuesta.json() == {"detail": "Contraseña actual incorrecta"}
+    assert bitacora.filas == []
+
+
+# Cómo se escribe un 401 en Python: la constante de Starlette o FastAPI, la de
+# `http.HTTPStatus` y el número.
+_NOMBRES_DEL_401 = {"HTTP_401_UNAUTHORIZED", "UNAUTHORIZED"}
+
+
+def _sitios_que_nombran_el_401() -> set[tuple[str, str]]:
+    """`(archivo, función)` de cada sitio de `app/` cuyo CÓDIGO nombra el 401.
+
+    Se leen las fichas del código y no su texto, para que no cuenten los
+    comentarios ni las cadenas, que hablan del 401 con toda razón. Y no se
+    recorre el árbol buscando una forma concreta de escribirlo: una constante
+    importada suelta (`from starlette.status import HTTP_401_UNAUTHORIZED`),
+    `HTTPStatus.UNAUTHORIZED` o un 401 fuera de una función pasarían sin verse.
+    Una función empieza en su primer decorador: el 401 de un
+    `@router.get(..., responses={401: ...})` es de esa ruta, no del módulo. Lo
+    que esté fuera de toda función sale como `<módulo>`.
+    """
+    sitios: set[tuple[str, str]] = set()
+    for archivo in sorted(APP.rglob("*.py")):
+        fuente = archivo.read_text(encoding="utf-8")
+        funciones = [
+            (
+                min([nodo.lineno, *(decorador.lineno for decorador in nodo.decorator_list)]),
+                nodo.end_lineno or nodo.lineno,
+                nodo.name,
+            )
+            for nodo in ast.walk(ast.parse(fuente))
+            if isinstance(nodo, ast.FunctionDef | ast.AsyncFunctionDef)
+        ]
+        for ficha in tokenize.generate_tokens(io.StringIO(fuente).readline):
+            es_la_constante = ficha.type == tokenize.NAME and ficha.string in _NOMBRES_DEL_401
+            es_el_numero = ficha.type == tokenize.NUMBER and ficha.string == "401"
+            if not (es_la_constante or es_el_numero):
+                continue
+            linea = ficha.start[0]
+            # La función más interna que contiene la línea.
+            dentro = [(fin - inicio, nombre) for inicio, fin, nombre in funciones if inicio <= linea <= fin]
+            sitios.add((archivo.relative_to(APP).as_posix(), min(dentro)[1] if dentro else "<módulo>"))
+    return sitios
+
+
+def test_fuera_del_inicio_de_sesion_solo_el_middleware_responde_401():
+    """El cliente (`frontend/src/api/client.ts`) da por caducada la sesión ante
+    cualquier 401 que no venga de sus rutas sin sesión, `/auth/login` entre
+    ellas. Un 401 «de negocio» en otra ruta saca a la persona de la aplicación.
+    Quien necesite rechazar una petición con sesión válida tiene el 400, el
+    403, el 409 o el 422.
+
+    La prueba ve dónde se NOMBRA el 401, no si se responde. Si cae por uno
+    que no sale hacia el cliente —el que solo se documenta en un
+    `responses={401: ...}`, o el de un servicio externo que el código compara
+    (`if r.status_code == 401`)—, se añade aquí su función: es un caso
+    legítimo, y no hay que volver a comparar textos para esquivarla. La lista
+    es corta a propósito, para que cada 401 nuevo pase por esta pregunta."""
+    assert _sitios_que_nombran_el_401() == {
+        ("middleware/auth.py", "get_current_user"),
+        ("routers/auth_router.py", "login"),
+    }

@@ -65,6 +65,7 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
   - La nota en `DECISIONES.md:195`.
   - `verify_docs.py`: 48, las mismas violaciones que antes.
 - [ ] 2.5 **(PO)** Avisar al equipo de que borre `LLM_FLAVOR` de su `.env` local; si quiere, borrarla también de las variables de Railway tras el despliegue
+  - Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
 
 ## 3. Datos del estudio sin accesos sin filtro (Muerto-2)
 
@@ -296,6 +297,10 @@ Línea base al empezar, sobre `796df15` con el entorno del CI (`JWT_SECRET` y `D
 - [x] 8.3 Revisión de código de alto esfuerzo sobre lo preparado y resolución de sus hallazgos. **Hecho el 2026-09-26** por un equipo aparte (workflow `validar-cambio`, run `wf_bb8a8725-b0f`: corrección y alcance, pruebas y mutaciones, convenciones y OpenSpec, con un verificador escéptico por dimensión): 11 hallazgos confirmados, resueltos en `f5d07c5`-`da6c2d4` (la guarda de elegibilidad exige ahora el filtro sin condición y como término conjuntivo; el umbral de Shapiro, fijado; la documentación, corregida); 8 refutados
 - [x] 8.4 Un commit por grupo en `release/testing`, para que cada uno se pueda revertir solo, y push. **Hecho el 2026-09-26**: los 13 commits de la rama (uno por grupo y uno por corrección de grupo) entran con un merge sin aplanar, así que cada uno se puede revertir por separado
 - [ ] 8.5 **(PO)** Pedir el merge a `master` cuando quiera; tras el despliegue, comprobar que la aplicación arranca, que `/api/v1/health` responde y que Métricas → Bienestar se pinta igual. Desde el grupo 7, también que Configuración → Estado del sistema enseña en «Versión de la app» el hash corto del commit desplegado
+  - **Grupo 7 desplegado el 2026-09-27**: merge `40f3087` en `master`, activo en Railway, arranque sin errores, `/api/v1/health` en 200 y `www` redirigiendo.
+    - El trozo de Configuración que sirve producción (`panel-Config-SCmkzUpK.js`) lleva `40f3087`, el hash del commit desplegado, y ya no «0.1.0»: Railway pasó `RAILWAY_GIT_COMMIT_SHA` al build.
+    - De paso, el registro del arranque confirma el arreglo del seed: «la cuenta ya existe y su contraseña no se toca».
+  - Falta lo del PO: mirar Métricas → Bienestar. Sigue abierta tras archivar el cambio (2026-09-27): vive en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §11.
   - El merge lo pidió el PO la noche del 2026-09-26: `c25ce57`, activo en Railway. La aplicación arrancó sin errores, sin ninguna queja de `llm_flavor`. `/api/v1/health` responde 200 y `www` sigue redirigiendo.
   - Falta que el PO mire Métricas → Bienestar con su cuenta de administrador.
 

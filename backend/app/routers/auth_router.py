@@ -251,7 +251,7 @@ async def change_password(
 ):
     service = AccountService(UserRepository(db), db)
     # R-4: la contraseña actual se adivina aquí igual que en el inicio de
-    # sesión (un 401 por cada intento), así que comparte su límite. Mismo
+    # sesión (un rechazo por cada intento), así que comparte su límite. Mismo
     # patrón: comprobar, anotar sin `await` de por medio, borrar si acierta.
     clave = normalizar_correo(current_user.email)
     if (segundos := FALLOS_DE_INICIO.espera(clave)) is not None:
@@ -283,9 +283,21 @@ async def change_password(
             # Conocía la contraseña actual (p. ej. SAME_PASSWORD): no es un fallo.
             FALLOS_DE_INICIO.olvidar(clave)
         if msg == "WRONG_PASSWORD":
+            # 403 y no 401. Quien llega aquí tiene una sesión válida: lo que
+            # falla es un dato de la petición. Hasta el 2026-10-13 respondía
+            # 401, y el cliente trata el 401 de cualquier ruta con sesión como
+            # sesión caducada: borraba el token y sacaba a la persona de la
+            # aplicación por escribir mal su contraseña. Es la decisión D6 de
+            # `openspec/changes/sesion-y-cabeceras`, adelantada.
+            # `tests/test_contrasena_del_personal.py` fija que, fuera del
+            # inicio de sesión, solo el middleware responde 401.
+            #
+            # El texto va con tilde porque lo lee una persona: un cliente
+            # anterior a este cambio, servido desde la caché del navegador,
+            # no conoce el 403 y pinta este `detail` tal cual.
             raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Contrasena actual incorrecta",
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Contraseña actual incorrecta",
             )
         if msg == "SAME_PASSWORD":
             raise HTTPException(

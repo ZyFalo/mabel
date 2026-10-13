@@ -339,11 +339,13 @@ Una sola regla de «línea marcable» para el panel SOS y el editor de Configura
 ##### `AdminLayout.tsx`
 Layout admin: `AdminSidebar` fija 220 px + `<main>` con `<Outlet />`. Arranca `useAdminStore().startPolling()` en mount, lo detiene en unmount. Cierra mobile drawer al cambiar `location.pathname` y con Esc.
 
+Pinta también `ChangePasswordModal` (2026-10-13), que se pide desde el pie de `AdminSidebar` con `onChangePassword`. Vive aquí y no en el menú porque en móvil el menú es un cajón con `transform` (capa 60): dentro, el `position: fixed` del diálogo se mediría contra el cajón. Con el cajón abierto, `openChangePassword` lo cierra antes con `closeDrawer`, que es por donde se cierra siempre el cajón (Escape, cambio de ruta, fondo): si el foco estaba dentro, lo lleva al botón del menú (`menuButtonRef`, que engancha `AdminHeader`), porque el cajón cerrado es inerte y el navegador lo soltaría en el documento. Así `useDialogoModal` se lo devuelve a ese botón al cerrar. Tests: `admin/__pruebas__/cambiar-contrasena-desde-el-panel.test.tsx` y `e2e/panel-estados.spec.ts`.
+
 Detalle crítico: tanto el contenedor flex como el `<main>` llevan `min-h-0` — sin esto, en columnas flex un item con `overflow-y-auto` no clipea y el body entero se hace scrollable, lo que hace que el sidebar "se deslice fuera de la pantalla".
 
 ##### `AdminHeader.tsx`
 Barra superior 64 px con:
-- Hamburger mobile (display:none en desktop, mostrado por CSS @media en `<768px`).
+- Hamburger mobile (display:none en desktop, mostrado por CSS @media en `<768px`). Engancha `menuButtonRef`, la referencia con la que `AdminLayout` le lleva el foco.
 - Breadcrumb: "Panel administrativo › {Sección} › {Detalle}" — `getBreadcrumb(pathname)` mapea cada ruta a su trail. Crumbs intermedios son botones clickables; el último es plain text con `aria-current="page"`.
 - Pill de usuario con iniciales en chip `mabel-100`, display name, badge con el **rol real** (`ROLE_LABEL_COMPACT`) + botón logout. Antes era un literal «Admin»: le decía «ADMIN» a la psicóloga de bienestar en la única pantalla que usa, lo que además de ser falso sugiere permisos que no tiene.
 
@@ -356,7 +358,9 @@ Datos:     Métricas · Usuarios
 Sistema:   Configuración · Logs
 ```
 
-Badges leen `pendingReports` y `activeSafetyEvents` del `useAdminStore`. Active item: `bg mabel-600`, border-left `mabel-300` 3 px, padding-left 7. Footer: profile pill con email enmascarado (`maskEmail`: `a***@dominio`) y el rol real.
+Badges leen `pendingReports` y `activeSafetyEvents` del `useAdminStore`. Active item: `bg mabel-600`, border-left `mabel-300` 3 px, padding-left 7. Footer: profile pill con email enmascarado (`maskEmail`: `a***@dominio`), el rol real y dos acciones (`AccountAction`): «Cambiar contraseña» (2026-10-13, llama a `onChangePassword`; el diálogo lo pinta `AdminLayout`) y «Cerrar sesión». Las ven los dos roles de personal.
+
+**Inerte mientras es un cajón cerrado** (2026-10-13): `inert={isDrawer && !mobileNavOpen}`, con `useMediaQuery('(max-width: 768px)')`, la misma consulta de la hoja de estilos que lo vuelve cajón. Cerrado solo se desplazaba fuera de la pantalla y seguía recibiendo el foco del teclado. Tests: `e2e/panel-estados.spec.ts` («el menú cerrado no recibe el foco del teclado, y abierto sí»).
 
 **Filtrado por rol (D-29)**: cada `NavItem` lleva `roles?: readonly UserRole[]`, con `ADMIN_ONLY` por defecto — si mañana se añade un módulo y nadie piensa en el revisor clínico, el fallo seguro es que **no** le aparezca, no que le aparezca una sección que el backend le va a negar con un 403. Al revisor solo le queda «Eventos de seguridad» (renombrado del `Safety events` inglés: para él esa es su navegación **entera**, y una etiqueta técnica le pediría traducir para encontrar lo único que puede hacer). Los grupos que se quedan sin elementos desaparecen enteros —un encabezado «Datos» vacío se lee como un panel roto— y los encabezados de grupo solo se pintan si queda más de un grupo: coronar una lista de uno con «Operación» es etiquetar por etiquetar. Además, al revisor se le muestra una píldora «Revisión clínica» bajo el título: sin ella, un psicólogo ve un «Panel administrativo» con un solo enlace y la lectura natural es que algo se rompió. Al administrador no se le pone — para él el panel completo ya es la norma.
 
@@ -702,7 +706,12 @@ Constantes compartidas (`CHART_PALETTE`, `CHART_AXIS_STROKE`, `CHART_GRID_STROKE
 ### Settings overlay (`components/settings/` + `primitives/`)
 
 #### `ChangePasswordModal.tsx`
-Modal con campos current/new/confirm + indicador de fuerza `getStrength` (4 reglas: 8+ chars, mayúscula, dígito, símbolo). Toast + `useAuthStore` no se desloguea (cambio in-place).
+Modal con campos current/new/confirm y las reglas a la vista (`PasswordRules`: las cuatro del backend —8+ chars, mayúscula, dígito, símbolo— más «Distinta de tu contraseña actual», propia de este diálogo). Toast + `useAuthStore` no se desloguea (cambio in-place). Lo montan `Settings`, para el estudiante, y `AdminLayout`, para el personal (2026-10-13).
+
+Tres cosas cambiaron con su llegada al panel (2026-10-13):
+- **Solo existe mientras está abierto.** `ChangePasswordModal` devuelve `null` cerrado y, abierto, pinta `ChangePasswordDialog`, que es quien guarda el estado. Antes el componente seguía montado al cerrarse y conservaba las contraseñas tecleadas y canceladas: quien lo reabriera las encontraba en sus campos, a un clic del ojo que las enseña. En el panel, además, sigue montado toda la sesión.
+- **Con una petición en curso no se cierra** (`handleClose`, que mira `saving` y `enviando`), ni con Escape ni con el fondo, y «Cancelar», «Volver» y la × se apagan: la petición se quedaría sin sitio donde decir que falló. Las dos llevan plazo (`PLAZO_DE_LA_PETICION_MS`, 30 s): el cliente no lo pone por su cuenta, y sin él una red que no contesta dejaría el diálogo abierto hasta recargar.
+- **La contraseña actual incorrecta es un 403.** El servidor respondía 401, y el interceptor de `api/client.ts` lo tomaba por sesión caducada: borraba el token y abría «Sesión expirada» encima del aviso del diálogo. Es la decisión D6 de `openspec/changes/sesion-y-cabeceras`, adelantada. Tests: `settings/__pruebas__/cambio-de-contrasena.test.tsx`, con el cliente de verdad, y `e2e/contrasena-actual-incorrecta.spec.ts`, contra el servidor.
 
 **«¿No la recuerdas?»** (2026-09-23, pedido del PO): junto a «Contraseña actual». Tres vistas en el mismo diálogo —`formulario`, `enlace` (a qué correo irá, con el de la sesión de `useAuthStore`) y `enviado` (revisa el correo, spam, la sesión sigue abierta)—. Usa `POST /auth/forgot-password`, el mismo envío que la pantalla del inicio de sesión; un 429 (R-4) enseña cuánto esperar. El foco va al título de cada vista y, al pulsar «Volver», regresa al enlace. Si la contraseña actual es incorrecta, el aviso señala esta salida. Tests: `settings/__pruebas__/contrasena-olvidada-desde-ajustes.test.tsx`.
 
@@ -1321,7 +1330,7 @@ const apiClient = axios.create({
 
 **Response interceptor** (401 y 403):
 - Si la URL está en `AUTH_PATHS_WITHOUT_TOKEN = ['/auth/login', '/auth/register', '/auth/forgot-password', '/auth/reset-password']` con match por boundary (exact, `?`, o `/:token`), **propaga el 401 tal cual** — ahí significa "credenciales inválidas", no "sesión expirada". Sin esta guard, login con password mala mostraba "tu sesión venció" (bug 2026-05-23).
-- En otro caso llama a `atenderErrorDeSesion` con el borrador del chat (textarea con placeholder match `*mensaje*`).
+- En otro caso llama a `atenderErrorDeSesion` con el borrador del chat (textarea con placeholder match `*mensaje*`). Por eso el backend no responde 401 con una sesión válida: la contraseña actual incorrecta de `PUT /auth/change-password` lo hacía, y cerraba la sesión de quien se equivocaba (hasta el 2026-10-13; ahora es un 403, y `backend/tests/test_contrasena_del_personal.py` fija la regla).
 
 ```ts
 export function atenderErrorDeSesion(estado: number | undefined, detalle: unknown, borrador?: string | null): void

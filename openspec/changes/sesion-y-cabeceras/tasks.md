@@ -16,11 +16,11 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
   Comprobar también que no haya otra asignación a `hashed_password` (`git grep -n -E "hashed_password[[:space:]]*="`), y anotar las diferencias con el diseño antes de seguir.
 - [ ] 1.2 Comprobar los dos hallazgos nuevos:
-  - el 401 de `auth_router.py:285-289`, con `client.ts:29-34` y `:84-99` y `ChangePasswordModal.tsx:155-158`;
+  - el 401 de `auth_router.py:285-289`, con `client.ts:29-34` y `:84-99` y `ChangePasswordModal.tsx:155-158` (**resuelto el 2026-10-13**, grupo 2 adelantado: aquí solo queda comprobar que la ruta sigue respondiendo 403);
   - la caché de `vite.config.js:137-149`, que `caches.` siga sin aparecer en `frontend/src`, el borrador de `client.ts:90-92` y `Chat.tsx:482-487`, y `DeleteAccountModal.tsx:31-43`.
 
   Reproducirlos en local:
-  - equivocarse de contraseña actual en Ajustes abre el aviso de sesión caducada;
+  - equivocarse de contraseña actual en Ajustes abre el aviso de sesión caducada (reproducido el 2026-10-13 antes del arreglo, contra el servidor local: 401, el token borrado y «Sesión expirada» encima del diálogo);
   - con el build servido por FastAPI (como en 10.2) y la red limitada a más de 5 s, dos cuentas en el mismo navegador: la segunda ve el listado de la primera.
 
   Si lo segundo no se reproduce, se anota y se sigue: la purga se justifica igual por la supresión y por el borrador.
@@ -50,16 +50,19 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
 ## 2. Una contraseña actual errónea no cierra la sesión (hallazgo nuevo)
 
-- [ ] 2.1 Escribir las pruebas:
-  - `backend/tests/test_sesiones_revocables.py::test_una_contrasena_actual_erronea_es_403`, y pasar a 403 los 401 de `TestCambioDeContrasena` en `test_limites_de_intentos.py`;
-  - `frontend/src/components/settings/__pruebas__/cambio-de-contrasena.test.tsx` con «una contraseña actual errónea no cierra la sesión y lo dice» y «un 401 al cambiar la contraseña sí cierra la sesión». Pasan por axios de verdad, con un adaptador como el de `api/__pruebas__/errores-de-sesion.test.ts`.
+> **Adelantado el 2026-10-13**, sin esperar a 1.9. Ese día el panel de administración ganó «Cambiar contraseña» al pie de su menú, con este mismo diálogo, y el defecto pasaba a alcanzar al personal: quien tuviera la sesión abierta y probara una contraseña que no recordaba bien se quedaba fuera del panel al primer intento. El PO lo ve antes del merge a `master`, que sigue siendo suyo.
 
-  Comprobar que hoy fallan la del backend y la del 403.
-- [ ] 2.2 El arreglo:
-  - `auth_router.py` responde 403 a `WRONG_PASSWORD`, con el mensaje con tildes y el centinela comparado por igualdad;
+- [x] 2.1 Escribir las pruebas (2026-10-13):
+  - `backend/tests/test_contrasena_del_personal.py::test_la_contrasena_actual_incorrecta_no_parece_una_sesion_caducada`, con los tres roles y por la aplicación entera, y los 401 de `TestCambioDeContrasena` en `test_limites_de_intentos.py` pasados a 403. No va en `test_sesiones_revocables.py`, que nace con el grupo 7;
+  - `frontend/src/components/settings/__pruebas__/cambio-de-contrasena.test.tsx` con «una contraseña actual errónea no cierra la sesión y lo dice» y «un 401 al cambiar la contraseña sí cierra la sesión». Pasan por axios de verdad, con un adaptador como el de `api/__pruebas__/errores-de-sesion.test.ts`;
+  - además, `frontend/e2e/contrasena-actual-incorrecta.spec.ts`, contra el servidor de verdad con la cuenta de pruebas del estudiante, y un caso con el 403 simulado en `panel-estados.spec.ts`.
+
+  Antes del arreglo, la e2e recibía un 401, se quedaba sin token y veía «Sesión expirada».
+- [x] 2.2 El arreglo (2026-10-13):
+  - `auth_router.py` responde 403 a `WRONG_PASSWORD`, con el mensaje con tilde («Contraseña actual incorrecta»); el centinela ya se comparaba por igualdad;
   - `ChangePasswordModal.tsx` trata el 403.
 
-  Luego, suites completas y mutaciones M1, M2 y M3. En el mismo commit, `docs/API_REFERENCE.md` (errores de `PUT /auth/change-password`).
+  Suites completas en verde y mutaciones M1, M2 y M3 caídas y restauradas. `docs/API_REFERENCE.md` en el mismo commit. Fuera de lo que pedía el diseño, `test_contrasena_del_personal.py::test_fuera_del_inicio_de_sesion_solo_el_middleware_responde_401` fija la regla general, leyendo las fichas del código de `app/`.
 
 ## 3. Lo que el navegador guarda de una sesión no pasa a otra cuenta (hallazgo nuevo)
 
