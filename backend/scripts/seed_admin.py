@@ -6,10 +6,12 @@ on every boot:
 
 - If ADMIN_EMAIL/PASSWORD are not set → no-op (logs a warning, exits 0).
 - If the user does not exist → creates it with role='admin'.
-- If it exists, its password is NOT touched: the one the admin set from the
-  panel («Cambiar contraseña» or the recovery link) survives every deploy.
-  Until 2026-09-26 a different ADMIN_PASSWORD overwrote it on each boot,
-  silently; the PO decided to stop that.
+- If it exists, its password is NOT touched: the one the admin set
+  afterwards survives every deploy. That is «Cambiar contraseña» at the foot
+  of the panel's menu, or the recovery link; until 2026-10-13 the panel had
+  no such entry and the link was the only way. Until 2026-09-26 a different
+  ADMIN_PASSWORD overwrote it on each boot, silently; the PO decided to stop
+  that.
 - To reset it to ADMIN_PASSWORD (e.g. locked out), set
   ADMIN_RESET_PASSWORD=1 for ONE deploy and remove it afterwards. The reset
   writes a `password_changed` row to `audit_logs` as `system`.

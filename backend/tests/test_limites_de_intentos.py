@@ -550,7 +550,9 @@ class TestCambioDeContrasena:
         for _ in range(10):
             with pytest.raises(HTTPException) as fallo:
                 await self.cambiar()
-            assert fallo.value.status_code == 401
+            # 403 desde el 2026-10-13: con 401, el cliente lo tomaba por una
+            # sesión caducada (`test_contrasena_del_personal.py`).
+            assert fallo.value.status_code == 403
 
         with pytest.raises(HTTPException) as frenado:
             await self.cambiar()
@@ -582,7 +584,7 @@ class TestCambioDeContrasena:
         CuentaFalsa.error = "WRONG_PASSWORD"
         with pytest.raises(HTTPException) as otra:
             await self.cambiar()
-        assert otra.value.status_code == 401, "la cuenta seguía arrastrando los fallos"
+        assert otra.value.status_code == 403, "la cuenta seguía arrastrando los fallos"
 
 
 class TestLoQueHaceElServicioDeVerdad:

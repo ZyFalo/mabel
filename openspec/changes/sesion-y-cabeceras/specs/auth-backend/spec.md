@@ -131,7 +131,7 @@ Todo token que se emita, también el del emisor de pruebas `scripts/token_de_pru
 - **GIVEN** un estudiante con sesión válida
 - **WHEN** pide cambiar la contraseña con una contraseña actual que no es la suya
 - **THEN** recibe 403, el fallo cuenta para el límite de R-4 y, al décimo, recibe 429 como hoy
-- **Verificado por**: `backend/tests/test_sesiones_revocables.py::test_una_contrasena_actual_erronea_es_403` y `backend/tests/test_limites_de_intentos.py::TestCambioDeContrasena`, con sus 401 pasados a 403
+- **Verificado por**: `backend/tests/test_contrasena_del_personal.py::test_la_contrasena_actual_incorrecta_no_parece_una_sesion_caducada` y `backend/tests/test_limites_de_intentos.py::TestCambioDeContrasena`, con sus 401 pasados a 403
 
 #### Scenario: El diálogo lo dice y la sesión sigue
 - **GIVEN** el diálogo «Cambiar contraseña» abierto

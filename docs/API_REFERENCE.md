@@ -133,15 +133,15 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Implementación**: `auth_router.py:155`
 
 #### PUT /auth/change-password
-- **Auth**: JWT (cualquier rol)
+- **Auth**: JWT (cualquier rol). La usan los Ajustes del estudiante y, desde el 2026-10-13, «Cambiar contraseña» del panel de administración, con cuentas de personal: `tests/test_contrasena_del_personal.py` falla si la ruta gana una guarda de rol, esté en la firma, en el decorador o en el router.
 - **Request body** (`ChangePasswordRequest`):
   ```json
   {"current_password": "string", "new_password": "string"}
   ```
 - **Response 200**: `{"message": "Contrasena actualizada exitosamente"}`
-- **Errores**: 401 `"Contrasena actual incorrecta"` (WRONG_PASSWORD); 400 `"La nueva contrasena debe ser diferente a la actual"` (SAME_PASSWORD); 422 validación; **429** desde el 2026-09-23 (R-4): la contraseña actual se adivina aquí igual que en el inicio de sesión, así que comparte su límite —10 fallos por cuenta cada 15 minutos—. SAME_PASSWORD no cuenta como fallo: quien lo recibe sabía la contraseña actual..
+- **Errores**: **403** `"Contraseña actual incorrecta"` (WRONG_PASSWORD) —hasta el 2026-10-13 era un 401 `"Contrasena actual incorrecta"`, y el cliente trata el 401 de una ruta con sesión como sesión caducada: escribir mal la contraseña actual cerraba la sesión, también la del estudiante en Ajustes. Es la decisión D6 de `openspec/changes/sesion-y-cabeceras`, adelantada—; 400 `"La nueva contrasena debe ser diferente a la actual"` (SAME_PASSWORD); 422 validación; **429** desde el 2026-09-23 (R-4): la contraseña actual se adivina aquí igual que en el inicio de sesión, así que comparte su límite —10 fallos por cuenta cada 15 minutos—. SAME_PASSWORD no cuenta como fallo: quien lo recibe sabía la contraseña actual..
 - **Audit log**: `action="password_changed"`, `actor_role=current_user.role`, `target_type="user"`, `target_id=current_user.id`. Emitido por `auth_router.py` antes del commit (atomicidad D-12). Cubre Ley 1581/2012 art. 25 (registro de operaciones sobre data personal). Fix DR-fix Ley1581 (2026-05-24).
-- **Implementación**: `auth_router.py:188` → `AccountService.change_password()`
+- **Implementación**: `auth_router.py`, `change_password` → `AccountService.change_password()`
 
 ---
 
@@ -977,7 +977,7 @@ Errores comunes que cualquier endpoint puede retornar incluso cuando no estén l
 
 | Status | Cuándo | Body |
 |---|---|---|
-| 401 | `Authorization` ausente o token inválido / expirado | `{"detail": "No autenticado"}` o `{"detail": "Token invalido"}` o `{"detail": "Token expirado"}` |
+| 401 | `Authorization` ausente o token inválido / expirado. **Con sesión, un 401 significa solo eso**: fuera de `POST /auth/login` lo responde únicamente el middleware, porque el cliente borra el token y abre «Sesión expirada» al recibirlo. Un rechazo «de negocio» usa 400, 403, 409 o 422 (`tests/test_contrasena_del_personal.py`) | `{"detail": "No autenticado"}` o `{"detail": "Token invalido"}` o `{"detail": "Token expirado"}` |
 | 403 | Cuenta deshabilitada (`disabled_at != null`) | `{"detail": "Cuenta deshabilitada"}` |
 | 403 | Role insuficiente (`require_role`) | `{"detail": "Acceso denegado"}` |
 | 403 | Consent insuficiente (`require_consent`) | `{"detail": {"message": "Consentimiento requerido", "consent_status": "no_consent | revoked | new_version_required"}}` |

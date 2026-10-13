@@ -35,6 +35,18 @@ export async function entrarComoEstudiante(page: Page, email: string, password: 
   return { token, user }
 }
 
+/**
+ * Rellena los tres campos de «Cambiar contraseña», sin enviar.
+ *
+ * `exact` en los tres: «Contraseña actual» también aparece dentro del
+ * requisito «Distinta de tu contraseña actual», que lleva su propia etiqueta.
+ */
+export async function rellenarCambioDeContrasena(dialogo: Locator, actual: string, nueva: string) {
+  await dialogo.getByLabel('Contraseña actual', { exact: true }).fill(actual)
+  await dialogo.getByLabel('Nueva contraseña', { exact: true }).fill(nueva)
+  await dialogo.getByLabel('Confirmar nueva contraseña', { exact: true }).fill(nueva)
+}
+
 export interface Solapamiento {
   a: string
   b: string

@@ -11,7 +11,7 @@ Verificado el 2026-09-27 sobre `ef68825` (`release/testing`), con las versiones 
 - El emisor de tokens de las e2e usa `create_jwt` (`scripts/token_de_prueba.py:76`), y las pruebas del middleware firman tokens a mano (`tests/test_role_guards.py:324-367`).
 
 **El 401 del cambio de contraseña (hallazgo nuevo)**
-- `PUT /auth/change-password` responde 401 «Contrasena actual incorrecta» (`auth_router.py:285-289`).
+- `PUT /auth/change-password` respondía 401 «Contrasena actual incorrecta» (`auth_router.py:285-289`) hasta el 2026-10-13. **Resuelto ese día**: D6 se adelantó con «Cambiar contraseña» del panel de administración, y la ruta responde 403. Lo que sigue describe cómo estaba.
 - El interceptor exime del tratamiento de sesión caducada solo cuatro rutas (`client.ts:29-34`). Cualquier otro 401 guarda el borrador, borra el token y el usuario, y abre el aviso «Tu sesión ha expirado» (`:84-99`, `App.tsx:118-145`).
 - Resultado: quien se equivoca al escribir su contraseña actual en Ajustes sale de la sesión. Las pruebas de R-4 fijan hoy ese 401 (`test_limites_de_intentos.py:531-585`, clase `TestCambioDeContrasena`). Ninguna e2e cambia la contraseña.
 
@@ -122,6 +122,9 @@ Un `UPDATE password_reset_tokens SET used_at = now() WHERE user_id = :u AND used
 - *Descartado*: eximir la ruta en `AUTH_PATHS_WITHOUT_TOKEN`. Con D1, un 401 ahí puede ser una sesión revocada de verdad, y el estudiante leería «contraseña incorrecta» con la sesión muerta.
 - *Descartado*: distinguir por el texto del `detail`. C-2 (⑯) va a cambiar esos textos, y A-8 retira justo los casamientos por texto.
 - *Descartado por ahora*: añadir `WWW-Authenticate: Bearer error="invalid_token"` a los 401 de sesión y que el interceptor solo actúe con ella. Es lo correcto según RFC 6750, pero obliga a tocar los dos caminos del cliente (axios y el `fetch` del chat) para arreglar una sola ruta. Queda anotado como mejora posible.
+- *Hecha el 2026-10-13*, antes que el resto del cambio (grupo 2 de las tareas). Dos residuos, aceptados:
+  - En esta ruta el 403 con `detail` de texto tiene ahora dos lecturas: la contraseña incorrecta y la «Cuenta deshabilitada» del middleware. El modal pinta las dos como contraseña incorrecta, porque distinguir por el texto está descartado arriba. Una cuenta deshabilitada con la sesión aún abierta leería ese aviso; el resto de la aplicación ya le responde 403 en cada petición. Lo cierra de raíz un código en el `detail` o la cabecera de arriba.
+  - Un cliente anterior al cambio, servido desde la caché del service worker, no conoce el 403 y pinta el `detail` tal cual. Por eso lleva tilde. Ya no cierra la sesión, que era lo grave.
 
 ### D7. Entrar, salir y suprimir borran lo que el navegador guarda del historial
 
@@ -246,9 +249,9 @@ Cada mutación se aplica sobre el código y se corre la suite completa (`PYTHOND
 
 | # | Mutación | Debe fallar |
 |---|---|---|
-| M1 | La contraseña actual errónea vuelve a responder 401 | `backend/tests/test_sesiones_revocables.py::test_una_contrasena_actual_erronea_es_403` y los 401 de `test_limites_de_intentos.py::TestCambioDeContrasena` |
-| M2 | El modal deja de tratar el 403 | vitest `components/settings/__pruebas__/cambio-de-contrasena.test.tsx` › «una contraseña actual errónea no cierra la sesión y lo dice» |
-| M3 | Se exime `/auth/change-password` en el interceptor | vitest `cambio-de-contrasena.test.tsx` › «un 401 al cambiar la contraseña sí cierra la sesión» |
+| M1 | La contraseña actual errónea vuelve a responder 401 (hecha el 2026-10-13) | `backend/tests/test_contrasena_del_personal.py::test_la_contrasena_actual_incorrecta_no_parece_una_sesion_caducada` y los de `test_limites_de_intentos.py::TestCambioDeContrasena` |
+| M2 | El modal deja de tratar el 403 (hecha el 2026-10-13) | vitest `components/settings/__pruebas__/cambio-de-contrasena.test.tsx` › «una contraseña actual errónea no cierra la sesión y lo dice» |
+| M3 | Se exime `/auth/change-password` en el interceptor (hecha el 2026-10-13) | vitest `cambio-de-contrasena.test.tsx` › «un 401 al cambiar la contraseña sí cierra la sesión» |
 | M4 | `logout()` no purga | vitest `stores/__pruebas__/sesion-en-el-dispositivo.test.ts` › «salir borra las cachés de la API» |
 | M5 | `login()` no purga | ídem › «entrar borra las cachés de la API» |
 | M6 | El 401 no purga | vitest `api/__pruebas__/errores-de-sesion.test.ts` › «un 401 borra las cachés de la API» |

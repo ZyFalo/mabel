@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { rellenarCambioDeContrasena } from './apoyo'
 import { entrarComoPersonal, esperarQuietud, violacionesAxe } from './apoyo-panel'
 
 /**
@@ -345,6 +346,106 @@ test.describe('Otras capas', () => {
   })
 })
 
+test.describe('Cambiar contraseña', () => {
+  // Hasta el 2026-10-13 el personal no tenía dónde cambiarla: el diálogo solo
+  // estaba en los Ajustes del estudiante, adonde `RoleGuard` no le deja
+  // entrar. Ahora se abre desde el pie del menú, para los dos roles.
+  for (const rol of ['admin', 'clinical_reviewer'] as const) {
+    const quien = rol === 'clinical_reviewer' ? ' · revisión clínica' : ''
+    test(`el diálogo, abierto desde el pie del menú${quien}`, async ({ page }) => {
+      await entrarComoPersonal(page, rol)
+      await page.goto('/admin/safety-events')
+      await page.getByRole('button', { name: 'Cambiar contraseña' }).click()
+      await expect(page.getByRole('dialog', { name: 'Cambiar contraseña' })).toBeVisible()
+      await sinViolaciones(page)
+    })
+  }
+
+  test('en un móvil cierra el menú, ocupa la pantalla y devuelve el foco a un botón que se ve', async ({
+    page,
+  }) => {
+    // En móvil el menú es un cajón con `transform`, en la capa 60. Dos formas
+    // de romperlo, y las dos pasan en jsdom: pintar el diálogo DENTRO del
+    // cajón (un `position: fixed` se mide entonces contra el cajón, de 220 px)
+    // o dejar el cajón abierto (taparía el diálogo, que va en la capa 50).
+    await page.setViewportSize({ width: 390, height: 844 })
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin/users')
+    const abrirMenu = page.getByRole('button', { name: 'Abrir menú lateral' })
+    await abrirMenu.click()
+    await page.getByRole('button', { name: 'Cambiar contraseña' }).click()
+
+    const dialogo = page.getByRole('dialog', { name: 'Cambiar contraseña' })
+    await expect(dialogo).toBeVisible()
+    await esperarQuietud(page)
+    const medida = await dialogo.evaluate((d) => {
+      const caja = d.getBoundingClientRect()
+      const encima = document.elementFromPoint(
+        caja.left + caja.width / 2,
+        caja.top + caja.height / 2,
+      )
+      return { ancho: Math.round(caja.width), tapado: !(encima && d.contains(encima)) }
+    })
+    expect(medida.ancho, 'el diálogo se midió contra el cajón, no contra la pantalla').toBe(342)
+    expect(medida.tapado, 'algo se pinta encima del diálogo').toBe(false)
+    await sinViolaciones(page)
+
+    await page.keyboard.press('Escape')
+    await expect(dialogo).toBeHidden()
+    await expect(abrirMenu, 'el foco quedó en el menú, fuera de la pantalla').toBeFocused()
+  })
+
+  test('al guardar avisa y se cierra', async ({ page }) => {
+    // Sin escribir en la base: responde el navegador en lugar del backend, y
+    // las dos contraseñas son valores de prueba que no salen de aquí.
+    const actual = 'Actual-de-prueba-1'
+    const nueva = 'Nueva-de-prueba-2!'
+    const pedidos: { metodo: string; cuerpo: unknown }[] = []
+    await page.route('**/api/v1/auth/change-password', async (ruta) => {
+      pedidos.push({ metodo: ruta.request().method(), cuerpo: ruta.request().postDataJSON() })
+      await ruta.fulfill({ json: { message: 'ok' } })
+    })
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin')
+    await page.getByRole('button', { name: 'Cambiar contraseña' }).click()
+    const dialogo = page.getByRole('dialog', { name: 'Cambiar contraseña' })
+    await rellenarCambioDeContrasena(dialogo, actual, nueva)
+    await dialogo.getByRole('button', { name: 'Cambiar contraseña' }).click()
+
+    // El aviso lo pinta la aplicación, no el panel: aquí se ve que también
+    // llega a quien está dentro de `/admin`.
+    await expect(page.getByText('Contraseña actualizada')).toBeVisible()
+    await expect(dialogo).toBeHidden()
+    expect(pedidos).toEqual([
+      { metodo: 'PUT', cuerpo: { current_password: actual, new_password: nueva } },
+    ])
+  })
+
+  test('con la actual equivocada lo dice, y la sesión del personal sigue abierta', async ({
+    page,
+  }) => {
+    // Lo que responde el servidor desde el 2026-10-13. Antes era un 401, y el
+    // cliente lo tomaba por una sesión caducada: sacaba del panel a quien se
+    // equivocaba al escribir. Simulado, porque la contraseña de una cuenta de
+    // personal no se escribe en el código; contra el servidor de verdad lo
+    // mide `contrasena-actual-incorrecta.spec.ts`, con la del estudiante.
+    await page.route('**/api/v1/auth/change-password', (ruta) =>
+      ruta.fulfill({ status: 403, json: { detail: 'Contraseña actual incorrecta' } }),
+    )
+    await entrarComoPersonal(page, 'clinical_reviewer')
+    await page.goto('/admin/safety-events')
+    await page.getByRole('button', { name: 'Cambiar contraseña' }).click()
+    const dialogo = page.getByRole('dialog', { name: 'Cambiar contraseña' })
+    await rellenarCambioDeContrasena(dialogo, 'No-es-la-actual-1!', 'Nueva-de-prueba-2!')
+    await dialogo.getByRole('button', { name: 'Cambiar contraseña' }).click()
+
+    await expect(dialogo.getByText(/La contraseña actual no es correcta/)).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Sesión expirada' })).toHaveCount(0)
+    expect(await page.evaluate(() => localStorage.getItem('mabel_token'))).not.toBeNull()
+    await sinViolaciones(page)
+  })
+})
+
 test.describe('Con el teclado', () => {
   test('la ficha de un estudiante se abre sin ratón, retiene el foco y lo devuelve', async ({
     page,
@@ -493,6 +594,98 @@ test.describe('Con el teclado', () => {
     await page.getByRole('button', { name: 'Reportes sin atender' }).focus()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/admin\/reports$/)
+  })
+
+  test('«Cambiar contraseña» se abre sin ratón, retiene el foco y lo devuelve', async ({
+    page,
+  }) => {
+    await entrarComoPersonal(page, 'clinical_reviewer')
+    await page.goto('/admin/safety-events')
+    await esperarQuietud(page)
+    const boton = page.getByRole('button', { name: 'Cambiar contraseña' })
+    await boton.focus()
+    await page.keyboard.press('Enter')
+    const dialogo = page.getByRole('dialog', { name: 'Cambiar contraseña' })
+    await expect(dialogo).toBeVisible()
+
+    // Una vuelta completa de tabulador no sale del diálogo.
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press('Tab')
+      expect(
+        await dialogo.evaluate((d) => d.contains(document.activeElement)),
+        `el foco salió del diálogo en la pulsación ${i + 1}`,
+      ).toBe(true)
+    }
+
+    await page.keyboard.press('Escape')
+    await expect(dialogo).toBeHidden()
+    await expect(boton, 'el foco no volvió al botón que abrió el diálogo').toBeFocused()
+  })
+
+  test('en un móvil, el menú cerrado no recibe el foco del teclado, y abierto sí', async ({
+    page,
+  }) => {
+    // Cerrado, el menú no desaparece: se desplaza fuera de la pantalla. Medido
+    // el 2026-10-13 a 390 px: 10 de las 14 primeras pulsaciones del tabulador
+    // caían en enlaces que no se ven. Es el defecto que tuvo el cajón del
+    // estudiante (`foco-cajon.spec.ts`), con el mismo arreglo: `inert`
+    // mientras está cerrado.
+    const contarEnElMenu = async (tecla: 'Tab' | 'Shift+Tab', pulsaciones: number) => {
+      let dentro = 0
+      for (let i = 0; i < pulsaciones; i++) {
+        await page.keyboard.press(tecla)
+        const enElMenu = await page.evaluate(() => {
+          const menu = document.querySelector('aside.admin-sidebar')
+          return !!(menu && document.activeElement && menu.contains(document.activeElement))
+        })
+        if (enElMenu) dentro++
+      }
+      return dentro
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin/users')
+    await esperarQuietud(page)
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+
+    expect(await contarEnElMenu('Tab', 14), 'el foco entró en el menú cerrado').toBe(0)
+
+    // El contrapunto: sin él, un menú inerte siempre pasaría lo de arriba y
+    // se quedaría sin teclado también abierto. El menú va antes que su botón
+    // en el documento, así que desde el botón se entra hacia atrás.
+    const abrirMenu = page.getByRole('button', { name: 'Abrir menú lateral' })
+    await abrirMenu.click()
+    await esperarQuietud(page)
+    await abrirMenu.focus()
+    expect(
+      await contarEnElMenu('Shift+Tab', 3),
+      'el menú abierto no recibe el foco',
+    ).toBeGreaterThan(0)
+  })
+
+  test('en un móvil, al cerrarse el menú con el foco dentro, el foco pasa al botón que lo abre', async ({
+    page,
+  }) => {
+    // Cerrado, el menú es inerte, y lo inerte no puede tener el foco: sin
+    // llevarlo antes al botón, el navegador lo soltaba en el documento.
+    await page.setViewportSize({ width: 390, height: 844 })
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin/users')
+    const abrirMenu = page.getByRole('button', { name: 'Abrir menú lateral' })
+    const metricas = page.getByRole('link', { name: 'Métricas' })
+
+    // Con Escape.
+    await abrirMenu.click()
+    await metricas.focus()
+    await page.keyboard.press('Escape')
+    await expect(abrirMenu, 'Escape dejó el foco en el menú cerrado').toBeFocused()
+
+    // Y al navegar desde un enlace del menú, que también lo cierra.
+    await abrirMenu.click()
+    await metricas.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/admin\/metrics$/)
+    await expect(abrirMenu, 'navegar dejó el foco en el menú cerrado').toBeFocused()
   })
 
   test('el revisor clínico no entra en las páginas del administrador', async ({ page }) => {

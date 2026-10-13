@@ -225,7 +225,7 @@ Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambi
 | ⑪ | `archivos-grandes` | C | A-7 · ARQ2-03b · A-10 · MUE2-06 · Duplicación · MUE2-02 |
 | ⑫ | `ci-completo` | C | Q-3 + Q-2 · CAL2-04 + Q-4 · verify_docs · Q-6 |
 | ⑬ | `coherencia-del-panel` | C (P2 adelantables) | CON2-01b · CAL2-03 · C-4 · C-1 · C-3b · CON2-04 |
-| ⑭ | `sesion-y-cabeceras` | C (P2 adelantables) | SEG-07 · SEG-08a · SEG-08b · SEG-09b · R-1 residual · Supresión · SEG-11 y SEG-13 |
+| ⑭ | `sesion-y-cabeceras` | C (P2 adelantables) | SEG-07 · SEG-08a · SEG-08b · SEG-09b · R-1 residual · Supresión · SEG-11 y SEG-13 — **su grupo 2 (la contraseña actual errónea ya no cierra la sesión) se adelantó el 2026-10-13**, con «Cambiar contraseña» del panel de administración |
 | ⑮ | `rendimiento` | C (P2 adelantables) | E-3b · E-5 · E-4 · PER2-05 |
 | ⑯ | `convenciones-y-herramientas` | C (P2 a la B) | C-2 + CON-05 · C-5 · C-6 · CON2-02 · CON2-03 · MUE2-04 · A-8 · Muerto-4 |
 
@@ -257,6 +257,7 @@ El código de ③ a ⑧ está en producción desde la noche del 2026-09-26: cuat
 | Los catálogos de acciones de `docs/ADMIN_PANEL.md` §10.2 y §12.2 están incompletos, y cuatro acciones que se escriben no están en el filtro ni tienen rótulo | revisión de ⑧ 7.5, con la tarea #46 | orquestador | después del estudio |
 | Otras versiones inventadas: «ADMIN · V1.0» en la barra del panel y «0.1.0» en `/api/v1/health`, que exige el spec `backend-scaffold` | revisión de ⑧ 7.5 | PO decide | después del estudio |
 | La e2e `anillo-de-foco.spec.ts:41` («Inicio») cae una de cada cinco veces, con o sin ⑧. El cuadro de mensaje lleva `outline: none` y marca el foco en la tarjeta; la prueba solo mira el elemento enfocado, y lo alcanza o no según lo que haya cargado la barra lateral | medido el 2026-09-27 | orquestador | después del estudio |
+| El seed crea un administrador, o asciende a `admin` una cuenta que ya existía, sin dejar fila en la bitácora: solo queda el registro de arranque de Railway. Hoy escribe una fila únicamente cuando restablece una contraseña. Decidir si la creación y el ascenso deben dejar la suya, como `system` | hallado el 2026-10-13, al documentar las cuentas de administrador (`docs/DEPLOY_RUNBOOK.md` §6.4.bis) | PO decide | después del estudio |
 
 **La prueba del PO del 2026-09-27.** El PO la dio por buena, pero en la base de producción no dejó rastro. La última conversación es de las 22:34 del 26 y el último mensaje, de las 23:34, antes de desplegar ⑦. A las 23:40 hubo dos inicios de sesión fallidos. Por eso las comprobaciones que dependen de mensajes reales (③ 7.6, ④ 8.4, ⑤ 7.5 y ⑥ 9.6) siguen abiertas aquí.
 

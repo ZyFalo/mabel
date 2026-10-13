@@ -60,13 +60,37 @@ const estiloSecundario = {
   fontFamily: 'var(--font-sans)',
 } as const
 
+const estiloApagado = { opacity: 0.5, cursor: 'not-allowed' } as const
+
+/**
+ * Lo que espera, como mucho, cada una de las dos peticiones del diálogo.
+ * Mientras hay una en curso el diálogo no se cierra, y el cliente no pone
+ * plazo por su cuenta: sin este, una red que se quedara a medias lo dejaría
+ * abierto hasta recargar la página. El servidor responde en menos de un
+ * segundo.
+ */
+const PLAZO_DE_LA_PETICION_MS = 30_000
+
+/**
+ * Lo montan los Ajustes del estudiante y, desde el 2026-10-13, el panel de
+ * administración (`AdminLayout`), para las cuentas de personal.
+ *
+ * El diálogo solo existe mientras está abierto, y con él lo que se haya
+ * escrito. Hasta ese día el componente seguía montado al cerrarse —el panel
+ * lo tiene montado toda la sesión— y conservaba las contraseñas tecleadas y
+ * canceladas: quien lo reabriera las encontraba en sus campos, a un clic del
+ * ojo que las enseña. Solo se devolvían al principio la vista y su error.
+ */
 export default function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps) {
+  return open ? <ChangePasswordDialog onClose={onClose} /> : null
+}
+
+function ChangePasswordDialog({ onClose }: Pick<ChangePasswordModalProps, 'onClose'>) {
   // Diálogo de verdad: el foco entra, no se escapa con el tabulador y
   // vuelve a su sitio al cerrar. Declaraba una capa modal sin nada de
   // esto, así que con el teclado se recorría la página de detrás.
   const panelRef = useRef<HTMLDivElement | null>(null)
   const tituloId = useId()
-  useDialogoModal(open, panelRef, onClose)
 
   const addToast = useToastStore((s) => s.addToast)
   const [currentPassword, setCurrentPassword] = useState('')
@@ -79,38 +103,40 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
   const [vista, setVista] = useState<Vista>('formulario')
   const [enviando, setEnviando] = useState(false)
   const [errorEnlace, setErrorEnlace] = useState('')
+
+  // Con una petición en curso —guardar, o enviar el enlace— el diálogo no se
+  // cierra, ni con Escape ni con el fondo, y «Cancelar», «Volver» y la × se
+  // apagan. Deja de existir al cerrarse: la petición se quedaría sin sitio
+  // donde decir que falló, y si terminara bien cerraría el diálogo que se
+  // hubiera vuelto a abrir entretanto. No se queda atrapado: las dos
+  // peticiones llevan plazo (`PLAZO_DE_LA_PETICION_MS`).
+  const busy = saving || enviando
+  function handleClose() {
+    if (busy) return
+    onClose()
+  }
+  useDialogoModal(true, panelRef, handleClose)
   const tituloRef = useRef<HTMLHeadingElement | null>(null)
   // Al volver al formulario, el foco regresa al enlace que abrió la vista.
   const enlaceRef = useRef<HTMLButtonElement | null>(null)
   const volviendoRef = useRef(false)
 
-  // Al cerrar, la próxima vez se abre por el principio.
-  useEffect(() => {
-    if (!open) {
-      setVista('formulario')
-      setErrorEnlace('')
-    }
-  }, [open])
-
   // Al cambiar de vista, el foco va al título nuevo: quien usa un lector de
   // pantalla oye dónde está, y el botón que pulsó ya no existe.
   useEffect(() => {
-    if (!open) return
     if (vista !== 'formulario') {
       tituloRef.current?.focus()
     } else if (volviendoRef.current) {
       volviendoRef.current = false
       enlaceRef.current?.focus()
     }
-  }, [open, vista])
-
-  if (!open) return null
+  }, [vista])
 
   async function enviarEnlace() {
     setErrorEnlace('')
     setEnviando(true)
     try {
-      await apiClient.post('/auth/forgot-password', { email })
+      await apiClient.post('/auth/forgot-password', { email }, { timeout: PLAZO_DE_LA_PETICION_MS })
       setVista('enviado')
     } catch (err: unknown) {
       // El envío responde igual exista el correo o no, así que aquí solo
@@ -141,18 +167,20 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
     setError('')
     setSaving(true)
     try {
-      await apiClient.put('/auth/change-password', {
-        current_password: currentPassword,
-        new_password: newPassword,
-      })
+      await apiClient.put(
+        '/auth/change-password',
+        { current_password: currentPassword, new_password: newPassword },
+        { timeout: PLAZO_DE_LA_PETICION_MS },
+      )
       addToast({ type: 'success', message: 'Contraseña actualizada' })
-      setCurrentPassword('')
-      setNewPassword('')
-      setConfirmPassword('')
       onClose()
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number } })?.response?.status
-      if (status === 401) {
+      if (status === 403) {
+        // WRONG_PASSWORD. Un 403 y no un 401 desde el 2026-10-13: el 401 de
+        // una ruta con sesión lo toma el interceptor de `api/client.ts` por
+        // sesión caducada, y a quien solo se había equivocado al escribirla le
+        // borraba el token y le abría «Sesión expirada» encima de este aviso.
         setError(
           'La contraseña actual no es correcta. Vuelve a escribirla o pulsa «¿No la recuerdas?».',
         )
@@ -186,7 +214,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
         padding: 24,
       }}
     >
-      <div style={{ position: 'absolute', inset: 0 }} onClick={onClose} aria-hidden />
+      <div style={{ position: 'absolute', inset: 0 }} onClick={handleClose} aria-hidden />
       <div
         ref={panelRef}
         className="scale-in"
@@ -207,7 +235,8 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
         }}
       >
         <button
-          onClick={onClose}
+          onClick={handleClose}
+          disabled={busy}
           aria-label="Cerrar"
           style={{
             position: 'absolute',
@@ -226,6 +255,7 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
             alignItems: 'center',
             justifyContent: 'center',
             cursor: 'pointer',
+            ...(busy ? estiloApagado : null),
           }}
           onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
           onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
@@ -356,8 +386,9 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
 
               <div style={estiloBotones}>
                 <button
-                  onClick={onClose}
-                  style={estiloSecundario}
+                  onClick={handleClose}
+                  disabled={busy}
+                  style={{ ...estiloSecundario, ...(busy ? estiloApagado : null) }}
                   onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 >
@@ -395,7 +426,8 @@ export default function ChangePasswordModal({ open, onClose }: ChangePasswordMod
                     volviendoRef.current = true
                     setVista('formulario')
                   }}
-                  style={estiloSecundario}
+                  disabled={busy}
+                  style={{ ...estiloSecundario, ...(busy ? estiloApagado : null) }}
                   onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--ink-100)')}
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 >
