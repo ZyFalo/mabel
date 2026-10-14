@@ -74,6 +74,9 @@ Se da por hecho, sin haberlo preguntado: la app es solo en español, y no lleva 
 | 17c | Roles | El rol de administrador se da y se quita solo fuera del panel. El rol clínico, desde el panel. Cada cambio de rol envía un correo a la persona afectada, y solo a ella, y queda en la bitácora | No |
 | 18 | Tres piezas de ⑭ | Notas clínicas con caducidad de 180 días, «Borrar todas mis conversaciones» y cierre de las demás sesiones al cambiar la contraseña | Sí |
 | 19 | Frase de identidad | «Soy Mabel, la asistente de bienestar de la UMB. Cuéntame, ¿cómo estás hoy?» | No |
+| 32 | Conversación que se vacía al borrar (salió de A2) | El administrador deja de ver la conversación de cualquier evento: cada evento sale suelto, como ya los de un reporte. El revisor clínico sigue agrupando por conversación | Sí |
+| 33 | Cifras de investigación de Seguridad (salió de A2) | La pestaña Seguridad de Métricas y su CSV pasan a ser operativos: cuentan todos los eventos. Las cifras de seguridad de la tesis se sacan una sola vez, al cerrar el estudio, de quienes entren entonces | Sí |
+| 34 | Eventos vistos en vivo (salió de A2) | Se acepta y se documenta: quien tiene el panel abierto ve llegar cada evento dentro del minuto | Sí |
 
 ### Seguridad del estudiante
 
@@ -123,7 +126,7 @@ Son consecuencia directa de las decisiones de §2. Se documentan para que nadie 
 | El servidor del modelo en Modal responde sin clave, y su dirección está en seis archivos de un repositorio público. Un tercero puede gastar GPU u ocupar las cuatro ranuras durante el estudio | 9 | El tope de dos contenedores: unos 28 US$ al día en el peor caso |
 | Un administrador puede dar el rol clínico a otra cuenta que controle | 17c | No queda impedido, queda registrado: fila en la bitácora con justificación obligatoria y correo a la cuenta afectada |
 | Un evento grave puede esperar hasta 24 horas a que Bienestar lo vea | 11 | El panel SOS se abre al instante para el estudiante. La guía del revisor y el consentimiento lo dicen con claridad |
-| Queda algo de correlación por horas | 16 | La auditoría estima entre el 10 y el 35 % de las personas con eventos solo con quitar la hora; quitar además el seudónimo fijo lo baja, sin medir. A2 cerró además tres vías que decían la hora sin llevarla en ningún campo (el orden, el corte del filtro y una cifra de 24 horas). **Lo que no cierra**: quien tiene el panel abierto ve llegar cada evento dentro del minuto en que ocurre. Cerrarlo pide que el administrador vea los eventos con retraso; está por decidir (§4, A3) |
+| Queda algo de correlación por horas | 16 | La auditoría estima entre el 10 y el 35 % de las personas con eventos solo con quitar la hora; quitar además el seudónimo fijo lo baja, sin medir. A2 cerró además tres vías que decían la hora sin llevarla en ningún campo (el orden, el corte del filtro y una cifra de 24 horas). **Lo que no cierra**: quien tiene el panel abierto ve llegar cada evento dentro del minuto en que ocurre. Aceptado por el PO (34): cerrarlo pedía que el administrador viera los eventos al día siguiente, y con eso no podría comprobar que la detección funciona |
 | La voz, el teclado en pantalla y la instalación como app no se comprueban en un aparato real | 23, 29 | Chromium y WebKit automatizados, cinco anchos y modo instalado |
 | El modelo nuevo entra sin un criterio de aceptación automático | 30 | El banco de prompts y las pruebas de comportamiento que ya existen, lanzados a mano |
 | La persona de Bienestar no ensaya la bandeja antes del estudio | 29 | La guía del revisor tiene que bastarse sola |
@@ -146,7 +149,7 @@ El orden es por riesgo: primero lo que protege al estudiante, después lo que se
 | A3 `alcances-del-admin` | Pregunta 17: cambio de correo, check-in con nombre, correo al cambiar de rol y fila de bitácora cuando el seed crea o asciende a un administrador. Incluye el alta del revisor clínico (10b) |
 | A4 ⑭ `sesion-y-cabeceras` | Sus 50 tareas pendientes, con las tres piezas de la pregunta 18. SEG-13 pasa a «aceptado». Se le suma un tope al cuerpo de las peticiones, que salió de la revisión de A1 |
 
-Cinco cosas por diseñar en A3, que pueden volver al PO con una sola pregunta cada una. Las tres últimas salieron al hacer A2, y dos de ellas son de la misma familia: algo de lo que el administrador ve de un evento cambia cuando un estudiante hace algo que el administrador también ve.
+Cinco cosas por diseñar en A3, que pueden volver al PO con una sola pregunta cada una. Las tres últimas salieron al hacer A2, y dos de ellas son de la misma familia: algo de lo que el administrador ve de un evento cambia cuando un estudiante hace algo que el administrador también ve. **Esas tres quedaron decididas el mismo 13 de octubre** (32, 33 y 34 de §2); las dos primeras siguen abiertas.
 
 - **Check-in con nombre.** Primero hay que estudiar cómo se llega hoy (el CSV de Uso más la última sesión de Usuarios) y buscar el cierre que menos le cueste a la tesis.
 - **Alta del revisor.** Hoy la cuenta tiene que existir antes de darle el rol, y solo se registran correos `@academia.umb.edu.co`. Si el correo de la persona de Bienestar es de otro dominio, y el cambio de correo se limita al dominio institucional (17b), hace falta un camino propio.
