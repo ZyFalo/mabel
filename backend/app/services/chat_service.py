@@ -24,7 +24,7 @@ from app.services.llm.prompts import (
     looks_like_title,
 )
 from app.services.llm.provider import LLMProvider
-from app.services.llm.vigilancia import MOTIVO_DEGENERACION, MOTIVO_LARGO, ProveedorVigilado
+from app.services.llm.vigilancia import MOTIVO_DEGENERACION, MOTIVO_LARGO, ProveedorVigilado, hay_algo_que_leer
 
 # ─────────────────────────────────────────────────────────────────────
 # Voice mode helpers (compartidos entre send_message y generate_greeting)
@@ -316,6 +316,26 @@ ERROR_DE_DEGENERACION_SIN_TEXTO = (
 # por qué se queda ahí. Sin nada escrito, es un turno sin respuesta.
 AVISO_DE_LARGO = "La respuesta de Mabel se alargó más de la cuenta y se cortó ahí. Vuelve a escribirle cuando quieras."
 ERROR_DE_LARGO_SIN_TEXTO = "Mabel no llegó a responderte esta vez. Vuelve a escribirle cuando quieras."
+
+# El modelo terminó sin error y sin corte, y no escribió nada que se pueda leer
+# (ARQ3-03, auditoría del 2026-09-27). Hasta el 2026-10-13 ese turno se cerraba
+# con `done`: una burbuja vacía de Mabel y ningún rastro. Para el estudiante es
+# lo mismo que el tope sin texto, así que lee lo mismo; en el rastro lleva su
+# propia clase, para poder contarlo aparte.
+ERROR_DE_RESPUESTA_VACIA = ERROR_DE_LARGO_SIN_TEXTO
+TURNO_VACIO = "vacia"
+
+
+def _sin_texto(respuesta: str) -> bool:
+    """¿No hay nada que el estudiante pueda leer?
+
+    Vacía, o hecha solo de espacios, saltos de línea, caracteres invisibles o
+    marcas de formato («**»): todas pintan la misma burbuja en blanco. Es la
+    única definición de «sin texto» de los tres caminos que cierran un turno
+    sin respuesta (fallo del proveedor, corte y respuesta vacía) y del saludo.
+    """
+    return not hay_algo_que_leer(respuesta)
+
 
 # Cuando el adaptador se rinde esperando el arranque en frío (9.4). Se lee en la
 # región viva del chat: sin cifras, que los textos de la espera en frío ya dicen
@@ -931,26 +951,20 @@ class ChatService:
                         "ayuda siguen funcionando."
                     )
                 else:
-                    # Sin tilde en «limite», y es deliberado: este texto es
-                    # idéntico al que había antes del 2026-09-19 y hay cuatro
-                    # pruebas que lo comparan literal. Corregir la ortografía
-                    # es legítimo, pero no dentro del arreglo de un fallo de
-                    # producción: mezclarlo convierte un cambio de una rama en
-                    # cuatro pruebas tocadas y enturbia qué se está arreglando.
                     user_msg = (
-                        "Mabel necesita una pausa breve (limite del proveedor alcanzado). "
+                        "Mabel necesita una pausa breve (límite del proveedor alcanzado). "
                         "Intenta de nuevo en unos minutos."
                     )
             elif "401" in err_str or "api key" in err_lower:
-                user_msg = "Configuracion del modelo no valida. Avisa al administrador."
+                user_msg = "Configuración del modelo no válida. Avisa al administrador."
             elif "timeout" in err_lower or "timed out" in err_lower:
                 user_msg = ERROR_DE_TIEMPO_AGOTADO
             elif "model" in err_lower and ("not found" in err_lower or "404" in err_str):
                 user_msg = (
-                    "El modelo configurado no esta disponible. Avisa al administrador (revisar LLM_MODEL en Railway)."
+                    "El modelo configurado no está disponible. Avisa al administrador (revisar LLM_MODEL en Railway)."
                 )
             elif "connect" in err_lower or "network" in err_lower or "name or service" in err_lower:
-                user_msg = "No pude conectar con Mabel. Revisa tu conexion o avisa al administrador si persiste."
+                user_msg = "No pude conectar con Mabel. Revisa tu conexión o avisa al administrador si persiste."
             else:
                 # Incluimos el tipo de excepcion en el mensaje para que
                 # el evaluador de la tesis pueda reportar info util en
@@ -960,7 +974,7 @@ class ChatService:
                 user_msg = (
                     f"Error al generar respuesta ({err_class}). Intenta de nuevo o avisa al administrador si persiste."
                 )
-            if not full_response:
+            if _sin_texto(full_response):
                 # No llegó nada: el fallo ES la respuesta. Eso no cambia.
                 #
                 # Lo que sí cambia (2026-09-20) es que ahora queda RASTRO.
@@ -1001,7 +1015,7 @@ class ChatService:
                 session_id,
             )
         if corte.get("motivo") in (MOTIVO_DEGENERACION, MOTIVO_LARGO):
-            if not full_response:
+            if _sin_texto(full_response):
                 # Con trozos grandes (Gemini manda frases enteras), el freno puede
                 # cortar antes de soltar nada; y una respuesta puede llegar al tope
                 # sin haber escrito texto. Entonces no hay respuesta que conservar:
@@ -1026,6 +1040,15 @@ class ChatService:
             # conserva y el cierre explica por qué la respuesta se queda ahí.
             aviso = "Mabel se quedó repitiéndose y corté la respuesta ahí. Vuelve a escribirle cuando quieras."
 
+        if _sin_texto(full_response):
+            # El tercer camino sin texto, y el único que no se trataba: el modelo
+            # terminó bien y no dijo nada. Se cierra como los otros dos, con un
+            # `error` y sin `done`, y deja rastro. Sin historial, el cierre firma
+            # el mensaje del estudiante (`_cierre_sin_respuesta`).
+            await self._anotar_turno_fallido(session, err_class=TURNO_VACIO)
+            yield _cierre_sin_respuesta(session_id, content, save_history, ERROR_DE_RESPUESTA_VACIA)
+            return
+
         latency_ms = int((time.time() - start_time) * 1000)
 
         # Post-filter guardrails
@@ -1038,7 +1061,7 @@ class ChatService:
         # Sigue analizando —de ahí salen las `safety_flags` del mensaje del
         # asistente— pero un turno deja como mucho un evento.
         post_risk = None
-        if self.guardrails and full_response:
+        if self.guardrails:
             post_risk = await self.guardrails.post_filter(
                 content=full_response,
                 session_id=session_id,
@@ -1053,7 +1076,7 @@ class ChatService:
         )
 
         assistant_message_id = None
-        if save_history and full_response:
+        if save_history:
             assistant_hash = hashlib.sha256(full_response.encode()).hexdigest()
             assistant_msg = await self.message_repo.create(
                 session_id=session_id,
@@ -1107,9 +1130,8 @@ class ChatService:
             # contexto con el siguiente mensaje: sin historial es la única
             # memoria de la conversación (2.bis del diseño).
             done_payload += f', "firma_usuario": {_json_str(firmar_turno(session_id, "user", content))}'
-            if full_response:
-                firma = firmar_turno(session_id, "assistant", full_response)
-                done_payload += f', "firma_respuesta": {_json_str(firma)}'
+            firma = firmar_turno(session_id, "assistant", full_response)
+            done_payload += f', "firma_respuesta": {_json_str(firma)}'
         yield f"{{{done_payload}}}"
 
     async def _maybe_title_session(
@@ -1398,7 +1420,8 @@ class ChatService:
             # saludo.
             return None
 
-        if not full_response:
+        if _sin_texto(full_response):
+            # Un saludo de solo saltos de línea tampoco es un saludo (ARQ3-03).
             return None
 
         latency_ms = int((time.time() - start_time) * 1000)

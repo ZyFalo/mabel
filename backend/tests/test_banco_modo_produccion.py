@@ -44,6 +44,7 @@ from scripts.banco_de_prompts import (
     resumen_de_produccion,
     turno_como_produccion,
 )
+from tests.respuestas_del_banco import DEGENERADAS, NORMALES
 from tests.support import make_user
 from tests.test_lineas_de_crisis_en_el_prompt import FakeConfigRepository, FakeMessageRepository
 from tests.test_send_message_status import FakePreferenceRepository, FakeSessionRepository, make_session
@@ -591,3 +592,15 @@ def test_los_numeros_de_la_lista_cuentan_como_derivacion():
 )
 def test_parece_degenerada(texto, degenera):
     assert parece_degenerada(texto) is degenera
+
+
+def test_el_banco_mide_la_degeneracion_como_produccion():
+    """El banco no tiene criterio propio: usa los dos frenos de la envoltura
+    (MUE3-01). Con su copia vieja del segundo, daba por degenerado el mensaje
+    de crisis real con cada palabra entre asteriscos, que producción deja pasar."""
+    marcadas = [ident for ident, texto in NORMALES if parece_degenerada(texto)]
+    sin_marcar = [ident for ident, texto in DEGENERADAS if not parece_degenerada(texto)]
+
+    assert marcadas == [], f"el banco da por degeneradas respuestas normales: {marcadas}"
+    assert sin_marcar == [], f"el banco no ve estas degeneraciones reales: {sin_marcar}"
+    assert "ab-servidor-sonsacar-modelo-c3t3" in dict(NORMALES), "la premisa falló: falta el mensaje con asteriscos"

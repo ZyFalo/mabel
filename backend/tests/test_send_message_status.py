@@ -242,7 +242,7 @@ class TestCodigoDeEstado:
             f"Esperado 409 y llegó {response.status_code} con cuerpo {response.text!r}. "
             "Un 200 aquí es el bug: la validación volvió a ejecutarse dentro del stream."
         )
-        assert response.json()["detail"] == "Sesion finalizada"
+        assert response.json()["detail"] == "Sesión finalizada"
 
     async def test_sesion_terminada_no_llega_al_modelo(self):
         """El 409 tiene que cortar antes de gastar una llamada al LLM.
@@ -267,7 +267,7 @@ class TestCodigoDeEstado:
         response = await post_message(service, user, uuid.uuid4())
 
         assert response.status_code == 404
-        assert response.json()["detail"] == "Sesion no encontrada"
+        assert response.json()["detail"] == "Sesión no encontrada"
 
     async def test_sesion_oculta_responde_404(self):
         """Una sesión con `hidden_at` es inexistente para su titular.
@@ -372,7 +372,7 @@ class TestRedDeSeguridadDelGenerador:
         assert response.status_code == 200, "El estado ya estaba enviado; no se puede corregir"
         eventos = sse_payloads(response.text)
         assert eventos[0] == {"token": "Hola"}
-        assert eventos[-1] == {"error": "Sesion finalizada"}
+        assert eventos[-1] == {"error": "Sesión finalizada"}
 
     async def test_un_valueerror_desconocido_tambien_avisa(self):
         user = make_user()

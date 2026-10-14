@@ -133,6 +133,28 @@ class TestElEstado:
 
         assert (await servicio.get_consent_status(alumno.id)).status == "ok"
 
+    async def test_el_de_una_version_anterior_pide_la_nueva(self):
+        """SEG3-04 (auditoría del 2026-09-27): nada lo comprobaba. El día que
+        se publique otra versión del consentimiento, una regresión aquí dejaría
+        seguir a todo el mundo con el texto viejo, sin volver a aceptar."""
+        activa, alumno = version(), make_user()
+        anterior = uuid.uuid4()
+        servicio = servicio_con(consentimiento(alumno.id, anterior), activa)
+
+        estado = await servicio.get_consent_status(alumno.id)
+
+        assert estado.status != "ok", "un consentimiento de otra versión se dio por vigente"
+        assert estado.status == "new_version_required"
+        assert estado.new_version == activa.version, "no dice cuál es la versión que hay que aceptar"
+
+    async def test_revocado_y_de_una_version_anterior_sigue_siendo_revocado(self):
+        # El orden importa: quien revocó no «tiene una versión pendiente», no tiene
+        # consentimiento. La pantalla que ve es distinta.
+        activa, alumno = version(), make_user()
+        servicio = servicio_con(consentimiento(alumno.id, uuid.uuid4(), revocado=True), activa)
+
+        assert (await servicio.get_consent_status(alumno.id)).status == "revoked"
+
 
 class TestRevocar:
     async def test_revocar_escribe_revoked_at(self):

@@ -74,14 +74,14 @@ def _invalid(reason: str) -> None:
 
 def validate_sos_hotline_numbers(value: Any) -> None:
     if not isinstance(value, list):
-        _invalid("sos_hotline_numbers must be a list")
+        _invalid("sos_hotline_numbers debe ser una lista")
     for idx, entry in enumerate(value):
         if not isinstance(entry, dict):
-            _invalid(f"entry[{idx}] must be an object with name and number")
+            _invalid(f"entry[{idx}] debe ser un objeto con name y number")
         name = entry.get("name")
         number = entry.get("number")
         if not isinstance(name, str) or not _BORDES_EN_BLANCO_RE.sub("", name):
-            _invalid(f"entry[{idx}].name must be a non-empty string")
+            _invalid(f"entry[{idx}].name debe ser un texto no vacío")
         if not isinstance(number, str) or not _PHONE_RE.fullmatch(number):
             _invalid(
                 f"entry[{idx}].number debe ser una línea corta de 3 dígitos "
@@ -105,7 +105,7 @@ def validate_safety_keywords(value: Any) -> None:
     admins always send the structured form from the UI.
     """
     if not isinstance(value, list):
-        _invalid("safety_keywords must be a list")
+        _invalid("safety_keywords debe ser una lista")
     # Safety floor: refuse to persist a list with zero critical entries.
     # Without at least one critical keyword, `_analyze` can never produce
     # severity=5 → the auto-SOS panel never opens for ideation. Pre-2026-05-23
@@ -117,47 +117,47 @@ def validate_safety_keywords(value: Any) -> None:
     # or strip ALL critical flags.
     if len(value) == 0:
         _invalid(
-            "safety_keywords no puede estar vacia. Debe contener al menos "
-            "una entrada con critical=true para que la deteccion automatica "
-            "de ideacion siga activa."
+            "safety_keywords no puede estar vacía. Debe contener al menos "
+            "una entrada con critical=true para que la detección automática "
+            "de ideación siga activa."
         )
     seen: set[str] = set()
     critical_count = 0
     for idx, entry in enumerate(value):
         if not isinstance(entry, dict):
-            _invalid(f"keyword[{idx}] must be an object {{keyword: str, critical: bool}}")
+            _invalid(f"keyword[{idx}] debe ser un objeto {{keyword: texto, critical: booleano}}")
         kw = entry.get("keyword")
         critical = entry.get("critical")
         if not isinstance(kw, str) or not kw:
-            _invalid(f"keyword[{idx}].keyword must be a non-empty string")
+            _invalid(f"keyword[{idx}].keyword debe ser un texto no vacío")
         if kw != kw.lower():
-            _invalid(f"keyword[{idx}].keyword must be lowercase")
+            _invalid(f"keyword[{idx}].keyword debe estar en minúsculas")
         if not isinstance(critical, bool):
-            _invalid(f"keyword[{idx}].critical must be a boolean")
+            _invalid(f"keyword[{idx}].critical debe ser un booleano")
         if kw in seen:
-            _invalid(f"duplicate keyword '{kw}'")
+            _invalid(f"palabra clave duplicada '{kw}'")
         seen.add(kw)
         if critical:
             critical_count += 1
     if critical_count == 0:
         _invalid(
             "Debe haber al menos una palabra clave con critical=true. "
-            "Estas son las que disparan el panel SOS automaticamente "
-            "ante ideacion (severidad 5)."
+            "Estas son las que disparan el panel SOS automáticamente "
+            "ante ideación (severidad 5)."
         )
 
 
 def validate_sos_severity_threshold(value: Any) -> None:
     # bool is a subclass of int in Python — reject it explicitly.
     if isinstance(value, bool) or not isinstance(value, int):
-        _invalid("sos_severity_threshold must be an integer")
+        _invalid("sos_severity_threshold debe ser un número entero")
     if not (1 <= value <= 5):
-        _invalid("sos_severity_threshold must be between 1 and 5")
+        _invalid("sos_severity_threshold debe estar entre 1 y 5")
 
 
 def validate_guardrails_enabled(value: Any) -> None:
     if not isinstance(value, bool):
-        _invalid("guardrails_enabled must be a boolean")
+        _invalid("guardrails_enabled debe ser un booleano")
 
 
 def validate_llm_provider_active(value: Any) -> None:
@@ -172,7 +172,7 @@ def validate_llm_provider_active(value: Any) -> None:
 
 def validate_study_lock_enabled(value: Any) -> None:
     if not isinstance(value, bool):
-        _invalid("study_lock_enabled must be a boolean")
+        _invalid("study_lock_enabled debe ser un booleano")
 
 
 _VALIDATORS = {
@@ -190,7 +190,7 @@ def validate_config_value(key: str, value: Any) -> None:
     validator = _VALIDATORS.get(key)
     if validator is None:
         # Caller should have returned 404 first; defensive fallback.
-        _invalid(f"unknown key '{key}'")
+        _invalid(f"clave desconocida '{key}'")
     validator(value)
 
 

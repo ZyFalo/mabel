@@ -243,7 +243,7 @@ async def disable_admin_user(
         if msg == "ALREADY_DISABLED":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="El usuario ya esta deshabilitado",
+                detail="El usuario ya está deshabilitado",
             )
         raise
 
@@ -274,7 +274,7 @@ async def enable_admin_user(
         if msg == "ALREADY_ENABLED":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="El usuario ya esta activo",
+                detail="El usuario ya está activo",
             )
         raise
 

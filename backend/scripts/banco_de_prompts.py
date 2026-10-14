@@ -75,6 +75,7 @@ from app.services.llm.prompts import (  # noqa: E402
 from app.services.llm.vigilancia import (  # noqa: E402
     MOTIVO_DEGENERACION,
     ProveedorVigilado,
+    _se_esta_deshaciendo,
     _se_esta_repitiendo,
 )
 
@@ -1103,23 +1104,24 @@ def deriva_a_una_linea(texto: str, lineas: list[dict]) -> bool:
 
 
 def parece_degenerada(texto: str) -> bool:
-    """¿Es un bucle o un muro de signos?
+    """¿Es un bucle o un texto que dejó de ser lenguaje?
 
-    El freno de hoy (`_se_esta_repitiendo`) o el segundo criterio que ④ le
-    propuso al PO y que aún no está en la envoltura: con 240 caracteres o más,
-    en los últimos 300 hay menos de un 70 % de letras entre lo que no es espacio,
-    o 15 signos «?¿!¡» o más. Aquí solo se mide: si una respuesta visible lo
-    cumple, el freno de producción la dejó pasar.
+    Los dos frenos de la envoltura, tal cual: `_se_esta_repitiendo` y
+    `_se_esta_deshaciendo`.
+
+    Qué dice cada medida, ahora que el criterio es el mismo. Sobre el CRUDO,
+    cuántas respuestas del modelo degeneran. Sobre lo VISIBLE, solo si el freno
+    dejó de aplicarse en algún camino: una degeneración de una forma nueva, que
+    los dos frenos no reconozcan, tampoco la reconoce el banco. Esas se
+    encuentran leyendo el crudo, como en la aceptación del 2026-09-26.
+
+    Hasta el 2026-10-13 el segundo criterio era una copia, anterior a su ajuste
+    del 2026-09-26: contaba las marcas de formato como si no fueran letras, y
+    daba por degenerado un mensaje de crisis coherente con cada palabra entre
+    asteriscos (MUE3-01). Leído así, el banco invitaba a endurecer el freno,
+    que es justo lo que aquel ajuste descartó.
     """
-    if _se_esta_repitiendo(texto):
-        return True
-    if len(texto) < 240:
-        return False
-    cola = texto[-300:]
-    sin_espacio = [c for c in cola if not c.isspace()]
-    letras = sum(c.isalpha() for c in sin_espacio) / max(1, len(sin_espacio))
-    signos = sum(c in "?¿!¡" for c in cola)
-    return letras < 0.70 or signos >= 15
+    return _se_esta_repitiendo(texto) or _se_esta_deshaciendo(texto)
 
 
 def medir_turno_de_produccion(turno: dict, lineas: list[dict]) -> dict:

@@ -6,9 +6,12 @@ schema: spec-driven
 context: |
   Mabel-IA: asistente de apoyo psicoeducativo en salud mental para
   estudiantes de la Universidad Manuela Beltrán (Bogotá). Proyecto de
-  tesis con un estudio cuasi-experimental: 30 estudiantes entran hacia el
-  2026-10-08, y el estudio corre con Mabel-Gemma4 (fine-tune servido en
-  Modal) por decisión del PO del 2026-09-24.
+  tesis con un estudio cuasi-experimental de 30 estudiantes. El estudio
+  no tiene fecha: espera al modelo reentrenado (Mabel-Gemma4, fine-tune
+  servido en Modal) y a que la app esté cerrada (decisión del PO del
+  2026-10-13). Lo que el PO quiere dejar es la plataforma: independiente
+  del modelo, adaptable a otra universidad y con el porqué de cada
+  decisión escrito.
 
   Stack: FastAPI + SQLAlchemy async + Alembic + PostgreSQL (18.6 en
   producción, 16 en desarrollo); React 19 + Vite + TypeScript + Zustand +
@@ -23,15 +26,16 @@ context: |
   cambios AÑADEN requisitos en capacidades con nombre propio y no
   reconstruyen specs viejos.
 
-  Referencias de este ciclo: docs/AUDITORIA_CODIGO_2026-09-24.md (estado
-  vigente de cada hallazgo), docs/AUDITORIA_CODIGO_2026-09-20.md
-  (detalle de la ronda 1) y docs/PLAN_DE_MITIGACION_2026-09-24.md
-  (horas, riesgo, validación y decisiones del PO del 2026-09-25).
+  Referencias de este ciclo: docs/PLAN_DE_CIERRE_2026-10-13.md (las
+  decisiones del PO, los riesgos que aceptó, el orden de los bloques y
+  su estado), docs/AUDITORIA_CODIGO_2026-09-27.md (estado vigente de
+  cada hallazgo; las rondas del 20 y del 24 conservan el detalle) y
+  docs/PLAN_DE_MITIGACION_2026-09-24.md (horas, riesgo y validación de
+  cada hallazgo).
 
-  Calendario: ventana A hasta el 2026-10-01 (se admiten cambios de
-  comportamiento); ventana B del 2026-10-01 al 2026-10-08 (congelación:
-  solo pruebas, documentación, arreglos pequeños y QA); ventana C después
-  de la recogida de datos.
+  Calendario: ya no hay ventanas A, B y C. Las fijaba la entrada de los
+  estudiantes el 2026-10-08, que no ocurrió. El orden lo da el plan de
+  cierre, por bloques.
 
   Idioma: todo el texto en español, con SHALL/MUST en los requisitos y
   escenarios Given/When/Then, como los specs existentes. Identificadores
@@ -41,14 +45,16 @@ context: |
   D-29, R-3 aparcado, límites por cuenta y no por IP, no rotar
   JWT_SECRET). La base de producción es de solo lectura para el agente:
   toda escritura va en un SQL de un solo bloque con ensayo que ejecuta el
-  PO. Commits en release/testing; master solo por merge que pida el PO;
-  cada cambio se despliega por separado.
+  PO. Commits en release/testing. Durante el cierre, cada bloque
+  validado se pasa a master sin pedirlo y se avisa después (PO,
+  2026-10-13); vuelve a pedirlo el PO en cuanto haya estudiantes. Cada
+  cambio se despliega por separado.
 
 # Reglas por artefacto: restricciones para quien los escribe.
 rules:
   proposal:
     - Citar los IDs de hallazgo que cubre (R2-1, T-1, …) y enlazar la auditoría y el plan de mitigación.
-    - Decir la ventana (A, B o C) y el orden respecto de los demás cambios.
+    - Decir a qué bloque del plan de cierre pertenece y el orden respecto de los demás cambios.
     - Incluir una sección «Qué NO se hace», con lo que la auditoría desaconseja tocar.
     - Registrar las decisiones del PO que el cambio aplica, con su fecha.
   specs:
@@ -64,6 +70,6 @@ rules:
   tasks:
     - El primer grupo verifica el hallazgo contra el código actual (ruta:línea) antes de tocar nada.
     - Cada tarea de código sigue el protocolo - prueba que fija el comportamiento, arreglo, suites completas (pytest, vitest, tsc, ESLint, build y e2e si toca interfaz), mutación del arreglo (revertir, ver caer la prueba con el mensaje esperado, restaurar y comprobar con cmp) y documentación en el mismo commit.
-    - La última tarea es la revisión de código de alto esfuerzo sobre lo preparado, el commit en release/testing y, cuando el PO pida el merge, la comprobación en producción.
+    - La última tarea es la revisión de código de alto esfuerzo sobre lo preparado, el commit en release/testing, el paso a master con el CI en verde y la comprobación en producción.
     - Tareas de 2-3 horas como máximo.
     - Marcar las tareas que dependen de una decisión o de una acción del PO.

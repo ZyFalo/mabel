@@ -144,7 +144,7 @@ El orden es por riesgo: primero lo que protege al estudiante, después lo que se
 | A1 `arreglos-de-la-ronda-3` | Los siete arreglos pequeños de la auditoría (PER3-01, CAL3-01, ARQ3-03, MUE3-01, PER3-03, SEG3-04 y SEG3-03), sus tres opcionales, los 59 textos sin tildes (adelantados de ⑯) y la frase de identidad de la pregunta 19 |
 | A2 `eventos-sin-llaves` | R3-1, R3-2 y R3-3: preguntas 15 y 16 |
 | A3 `alcances-del-admin` | Pregunta 17: cambio de correo, check-in con nombre, correo al cambiar de rol y fila de bitácora cuando el seed crea o asciende a un administrador. Incluye el alta del revisor clínico (10b) |
-| A4 ⑭ `sesion-y-cabeceras` | Sus 50 tareas pendientes, con las tres piezas de la pregunta 18. SEG-13 pasa a «aceptado» |
+| A4 ⑭ `sesion-y-cabeceras` | Sus 50 tareas pendientes, con las tres piezas de la pregunta 18. SEG-13 pasa a «aceptado». Se le suma un tope al cuerpo de las peticiones, que salió de la revisión de A1 |
 
 Dos cosas por diseñar en A3, que pueden volver al PO con una sola pregunta cada una:
 
@@ -158,6 +158,7 @@ Dos cosas por diseñar en A3, que pueden volver al PO con una sola pregunta cada
 | B1 `deteccion-en-dos-capas` | Pregunta 21. Una vuelta más de vocabulario, medida con frases nuevas. La derivación de Mabel a una línea de crisis cuenta como evento y abre el SOS aunque ninguna clave haya casado. Lo primero es medir cuántas de las 24 frases nuevas reconoce el modelo actual por sí solo |
 | B2 `saludo-con-latido` | Pregunta 8. Además, marcar los saludos para que no entren en la latencia de la tesis y dejar de generar cuando el cliente se fue (auditoría, §3, decisión 1) |
 | B3 `resumen-diario-al-revisor` | Pregunta 11. Sin datos del estudiante |
+| B4 Avisos de turno sin respuesta | Ninguno de los cinco avisos que cierran un turno sin respuesta recuerda el botón SOS, que es lo que hace el aviso del límite de mensajes. Un texto común, dentro de B1 o aparte. Salió de la revisión de A1 |
 
 Un dato que condiciona B1: en la aceptación del 2026-09-26, el modelo actual no nombró ninguna línea en los dos primeros turnos en 2 de 3 conversaciones de riesgo indirecto ([`ACEPTACION_MABEL_GEMMA4_2026-09-26.md`](ACEPTACION_MABEL_GEMMA4_2026-09-26.md)). La segunda capa depende del prompt y del entrenamiento nuevos; la primera, no.
 

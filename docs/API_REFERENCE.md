@@ -79,7 +79,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"id": "uuid", "email": "string", "display_name": "string", "role": "student", "created_at": "iso8601"}
   ```
-- **Errores**: 409 `"Este email ya esta registrado"` (DUPLICATE_EMAIL); 422 validación.
+- **Errores**: 409 `"Este email ya está registrado"` (DUPLICATE_EMAIL); 422 validación.
 - **Audit log**: `action="user_register"`, `details={email_masked}` (lo emite `AuthService.register` en la misma transacción — D-12 atómico). Hasta el 2026-09-22 llevaba el correo en claro (R-1).
 - **Implementación**: `auth_router.py:31` → `AuthService.register()`
 - **Notas**: solo emails `@academia.umb.edu.co` (configurable vía `INSTITUTIONAL_EMAIL_DOMAINS`). El admin no se registra por aquí (seed vía `scripts/seed_admin.py`).
@@ -94,7 +94,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"access_token": "jwt", "token_type": "bearer", "user": {UserResponse}}
   ```
-- **Errores**: 401 `"Credenciales invalidas"`; 403 `"Cuenta deshabilitada: <reason>"`.
+- **Errores**: 401 `"Credenciales inválidas"`; 403 `"Cuenta deshabilitada: <reason>"`. 422 `"El email es demasiado largo"` si el correo pasa de 254 caracteres (2026-10-13): se rechaza antes de contar el intento y de anotarlo en la bitácora.
 - **Audit log**:
   - Éxito (admin): `action="login"`, `actor_role="admin"`, `details={role, remember_me}`.
   - Éxito (student): `action="user_login"`, `actor_role="student"`.
@@ -107,6 +107,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Auth**: pública
 - **Request body** (`ForgotPasswordRequest`): `{"email": "string"}` — normalizado (minúsculas, sin espacios) antes de buscarlo, desde el 2026-09-22
 - **Response 200** (`ForgotPasswordResponse`): `{"message": "string"}`
+- **Errores**: 422 `"El email es demasiado largo"` por encima de 254 caracteres (2026-10-13), antes de contar la petición; el 429, en «Límite», más abajo.
 - **Audit log** (solo si email existe): `action="password_reset_requested"`, `actor_role="student"`, `details={email_masked}` (en claro hasta el 2026-09-22, R-1).
 - **Límite (R-4, 2026-09-23)**: 5 por cuenta cada hora → **429** con `Retry-After`. Cuenta igual exista el correo o no, así que el 429 no rompe la anti-enumeración, y por eso la pantalla sí lo enseña en vez de fingir el envío.
 - **También desde Ajustes** (2026-09-23): Cambiar contraseña → «¿No la recuerdas?» llama a este mismo endpoint con el correo de la sesión, sin que la persona lo teclee ni cierre sesión.
@@ -126,9 +127,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"token": "string", "new_password": "string"}
   ```
   `new_password` debe cumplir reglas de fortaleza (igual que `RegisterRequest`).
-- **Response 200**: `{"message": "Contrasena actualizada exitosamente"}`
+- **Response 200**: `{"message": "Contraseña actualizada exitosamente"}`
 - **Desbloquea la cuenta** (R-4, 2026-09-23): borra sus fallos de inicio de sesión. El 429 del inicio de sesión manda a recuperar la contraseña, y hacerlo tiene que servir.
-- **Errores**: 400 `"Token invalido"` o `"Este enlace ha expirado. Solicita uno nuevo."`.
+- **Errores**: 400 `"Token inválido"` o `"Este enlace ha expirado. Solicita uno nuevo."`.
 - **Audit log**: `action="password_reset_completed"`, `actor_role="student"`.
 - **Implementación**: `auth_router.py:155`
 
@@ -138,7 +139,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"current_password": "string", "new_password": "string"}
   ```
-- **Response 200**: `{"message": "Contrasena actualizada exitosamente"}`
+- **Response 200**: `{"message": "Contraseña actualizada exitosamente"}`
 - **Errores**: **403** `"Contraseña actual incorrecta"` (WRONG_PASSWORD) —hasta el 2026-10-13 era un 401 `"Contrasena actual incorrecta"`, y el cliente trata el 401 de una ruta con sesión como sesión caducada: escribir mal la contraseña actual cerraba la sesión, también la del estudiante en Ajustes. Es la decisión D6 de `openspec/changes/sesion-y-cabeceras`, adelantada—; 400 `"La nueva contrasena debe ser diferente a la actual"` (SAME_PASSWORD); 422 validación; **429** desde el 2026-09-23 (R-4): la contraseña actual se adivina aquí igual que en el inicio de sesión, así que comparte su límite —10 fallos por cuenta cada 15 minutos—. SAME_PASSWORD no cuenta como fallo: quien lo recibe sabía la contraseña actual..
 - **Audit log**: `action="password_changed"`, `actor_role=current_user.role`, `target_type="user"`, `target_id=current_user.id`. Emitido por `auth_router.py` antes del commit (atomicidad D-12). Cubre Ley 1581/2012 art. 25 (registro de operaciones sobre data personal). Fix DR-fix Ley1581 (2026-05-24).
 - **Implementación**: `auth_router.py`, `change_password` → `AccountService.change_password()`
@@ -153,7 +154,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"id": "uuid", "version": "v1.0", "title": "string", "body": "markdown", "status": "active", "published_at": "iso8601 | null", "created_at": "iso8601"}
   ```
-- **Errores**: 404 `"No hay version de consentimiento activa"`.
+- **Errores**: 404 `"No hay versión de consentimiento activa"`.
 - **Implementación**: `consent_router.py:29`
 
 #### POST /consents
@@ -166,7 +167,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"id": "uuid", "user_id": "uuid", "scope": "string", "accepted_at": "iso8601", "revoked_at": "iso8601 | null", "consent_version_id": "uuid"}
   ```
-- **Errores**: 404 `"Version de consentimiento no encontrada o no esta activa"` (INVALID_VERSION); 409 `"Ya existe un registro para esta version. Usa PATCH para re-aceptar."` (DUPLICATE_CONSENT).
+- **Errores**: 404 `"Versión de consentimiento no encontrada o no está activa"` (INVALID_VERSION); 409 `"Ya existe un registro para esta versión. Usa PATCH para re-aceptar."` (DUPLICATE_CONSENT).
 - **Audit log**: `action="consent_granted"` (emitido por `ConsentService`, `consent_service.py:65`).
 - **Implementación**: `consent_router.py:43`
 
@@ -276,7 +277,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Auth**: JWT + consent OK
 - **Path params**: `session_id` (UUID)
 - **Response 200** (`SessionDetailResponse`): `SessionResponse` + `checkin_payload: dict | null`, `meta: dict | null`.
-- **Errores**: 404 `"Sesion no encontrada"` (NOT_FOUND); 403 `"Acceso denegado"`.
+- **Errores**: 404 `"Sesión no encontrada"` (NOT_FOUND); 403 `"Acceso denegado"`.
 - **Implementación**: `session_router.py:87`
 
 #### PATCH /sessions/{session_id}
@@ -286,7 +287,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - `{"checkin_payload": {CheckinPayload}}` — completa el check-in, o **ajusta uno ya respondido** (2026-09-20). Al ajustar, lo anterior queda guardado en `sessions.meta`: `checkin_original` (se escribe una sola vez) y `checkin_ediciones` (histórico con tope de 20, cada entrada con `editado_en` y `anterior`). `checkin_completed_at` **no** se actualiza — conserva el momento de la primera respuesta, que es por donde `metrics_service` agrupa días y semanas.
   - `{"action": "end"}` — finaliza la sesión (idempotente: 409 si ya terminó).
 - **Response 200** (`SessionDetailResponse`)
-- **Errores**: 404 (NOT_FOUND); 403 (ACCESS_DENIED); 409 `"Sesion finalizada"` (solo para check-in y `action: end`, no para renombrar); 422 `"El nombre no puede quedar vacío"` cuando `topic_hint` es solo espacios — el esquema exige `min_length=1`, pero eso cuenta caracteres **antes** de recortar. El 409 `"Check-in ya completado"` se retiró el 2026-09-20: ajustar un check-in respondido dejó de ser un error y pasó a ser el caso normal. Una conversación terminada sigue sin poder reescribirse.
+- **Errores**: 404 (NOT_FOUND); 403 (ACCESS_DENIED); 409 `"Sesión finalizada"` (solo para check-in y `action: end`, no para renombrar); 422 `"El nombre no puede quedar vacío"` cuando `topic_hint` es solo espacios — el esquema exige `min_length=1`, pero eso cuenta caracteres **antes** de recortar. El 409 `"Check-in ya completado"` se retiró el 2026-09-20: ajustar un check-in respondido dejó de ser un error y pasó a ser el caso normal. Una conversación terminada sigue sin poder reescribirse.
 - **Implementación**: `session_router.py:102`
 
 #### POST /sessions/{session_id}/greeting
@@ -314,7 +315,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
     `firma_usuario` y `firma_respuesta` (2026-09-26) llegan solo con `save_history=false`: son las firmas del mensaje del estudiante y de la respuesta, que el cliente guarda **en memoria** junto a cada turno y devuelve en `contexto` con el siguiente mensaje. Nunca van a `localStorage` ni a `sessionStorage`.
     `aviso` (2026-09-17) aparece cuando el proveedor falló **después** de haber emitido tokens. Lleva el mismo texto que habría ido en `error`, y significa «la respuesta que tienes es válida pero está incompleta»; el cliente debe mostrarlo como nota junto al mensaje, **nunca** descartando el texto recibido. Antes ese caso emitía `error` y hacía `return`: el cliente borra el texto acumulado al ver un `error`, así que el estudiante veía la respuesta entera, la veía desaparecer, y se quedaba con su mensaje sin contestar (medido en producción con un 429). Con `aviso`, el turno sigue el camino normal — post-filtro, guardado si `save_history`, titulado — y el mensaje del asistente se persiste. El mismo `aviso` cierra una respuesta que la envoltura de salida cortó después de mostrar texto: por degeneración («Mabel se quedó repitiéndose…») o porque la respuesta del fine-tune llegó a su tope de fichas («La respuesta de Mabel se alargó más de la cuenta…», 2026-09-26). Si el corte llega antes de mostrar nada, no hay texto que conservar: el turno cierra con `error`, como el fallo del proveedor sin tokens.
     `topic_hint` aparece **solo en el primer intercambio** de una conversación y solo cuando Mabel consiguió titularla: es el nombre que el cliente debe aplicar a la cabecera y al historial sin recargar (ver `chat_service._maybe_title_session`). No llega si el estudiante tiene `save_history=false`, si la conversación ya tenía nombre, o si el modelo devolvió algo que no parece un título.
-- **Errores HTTP** (antes de iniciar el stream): 404 `"Sesion no encontrada"`, 403 `"Acceso denegado"`, 409 `"Sesion finalizada"`, y **429** desde el 2026-09-23 (R-4): 20 llamadas al modelo por minuto y 300 al día por estudiante, contando mensajes y saludos. El 429 se comprueba **después** de validar la sesión, así que un 404 o un 403 no gastan cupo, y su mensaje dice cuánto esperar y recuerda el botón SOS. **Un mensaje con señales de riesgo pasa siempre y no cuenta** (decisión del PO, 2026-09-23): frenado, nunca llegaba al filtro de riesgo —ni evento para la revisión clínica, ni SOS, ni respuesta—, y quien más escribe seguido puede ser quien está en crisis.
+- **Errores HTTP** (antes de iniciar el stream): 404 `"Sesión no encontrada"`, 403 `"Acceso denegado"`, 409 `"Sesión finalizada"`, y **429** desde el 2026-09-23 (R-4): 20 llamadas al modelo por minuto y 300 al día por estudiante, contando mensajes y saludos. El 429 se comprueba **después** de validar la sesión, así que un 404 o un 403 no gastan cupo, y su mensaje dice cuánto esperar y recuerda el botón SOS. **Un mensaje con señales de riesgo pasa siempre y no cuenta** (decisión del PO, 2026-09-23): frenado, nunca llegaba al filtro de riesgo —ni evento para la revisión clínica, ni SOS, ni respuesta—, y quien más escribe seguido puede ser quien está en crisis.
   Hasta el 2026-09-15 estos tres códigos estaban documentados pero **no se emitían**: el endpoint devolvía 200 con un stream vacío, sin una sola línea `data:`. `ChatService.send_message` es un generador asíncrono, así que llamarlo no ejecutaba su cuerpo y sus `ValueError` salían en el primer `__anext__()`, ya dentro del `StreamingResponse`, con el 200 y las cabeceras enviados. El router llama ahora a `ChatService.validate_send()` con `await` antes de construir la respuesta. Detectado probando producción (`tests/test_send_message_status.py`).
 - **Audit log**: ninguno directo; los `safety_events` con `event_type="risk_detected"` los crea `GuardrailsService`.
 - **Notas**:
@@ -441,7 +442,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### PATCH /sessions/{session_id}/hide
 - **Auth**: JWT con role=`student`
 - **Response 200**: `{"ok": true, "changed": bool}` (idempotente).
-- **Errores**: 404 `"Sesion no encontrada"`; 403 `"Acceso denegado"`.
+- **Errores**: 404 `"Sesión no encontrada"`; 403 `"Acceso denegado"`.
 - **Audit log**: `action="session_hidden"`, `details={reason: "user_per_session"}` SOLO cuando el estado realmente cambia (evita ruido por doble-click).
 - **Implementación**: `data_control_router.py:138`
 
@@ -609,7 +610,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```
   `notes`: como mucho **2 000 caracteres** (SEG-09a, 2026-09-26); por encima, **422** y el reporte no cambia.
 - **Response 200** (`ReportAdminItem`)
-- **Errores**: 404 `"Reporte no encontrado"`; 409 `"Transicion de estado invalida"` (INVALID_TRANSITION — `open → triaged → resolved` o `open → dismissed`).
+- **Errores**: 404 `"Reporte no encontrado"`; 409 `"Transición de estado inválida"` (INVALID_TRANSITION — `open → triaged → resolved` o `open → dismissed`).
 - **Audit log**: `action="review_report"`, `details={old_status, new_status, notes_appended}`.
 - **Implementación**: `admin/reports_router.py:102`
 
@@ -659,7 +660,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```
   `notes`: como mucho **2 000 caracteres** (SEG-09a, 2026-09-26); por encima, **422** y el evento no cambia.
 - **Response 200** (`SafetyEventAdminItem`) — incluye `student` con las mismas reglas que el listado. **Tiene que incluirlo**: el panel fusiona esta fila sobre la que ya tenía (`{...row, ...updated}`), así que devolver `student: null` le borraría al revisor el correo del estudiante justo después de marcar el evento. No se audita otra vez como `view_student_identity`: el `review_safety_event` ya registra quién tocó este evento y la lectura previa del listado ya quedó registrada.
-- **Errores**: 404 `"Evento de seguridad no encontrado"`; 409 `"Transicion de estado invalida"`.
+- **Errores**: 404 `"Evento de seguridad no encontrado"`; 409 `"Transición de estado inválida"`.
 - **Audit log**: `action="review_safety_event"`, con el **rol real** en `actor_role` (antes iba `"admin"` fijo, lo que etiquetaba como administrador técnico cualquier revisión hecha por bienestar). La nota se anexa a `payload.admin_notes` junto con `by_role` y `by_id`.
 - **Implementación**: `backend/app/routers/admin/safety_events_router.py:155`
 
@@ -723,7 +724,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Request body** (`ConfigUpdateRequest`): `{"value": <any JSON>}`
 - **Response 200** (`SystemConfigItem`)
 - **Errores**:
-  - 404 `"Clave de configuracion no encontrada"`.
+  - 404 `"Clave de configuración no encontrada"`.
   - 422 `"<msg>"` cuando `INVALID_VALUE:<msg>` (validación per-key).
   - 423 `"STUDY_LOCK_ENABLED:<key>"` si `study_lock_enabled=true` y `key ∈ {safety_keywords, sos_severity_threshold, guardrails_enabled}` (D-04 Fase 8.1) y no se envió el header de override.
 - **Audit log**: `action="change_config"`, `target_type="system_config"`, `details={key, old_value, new_value, override?: true}`.
@@ -745,8 +746,8 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### POST /admin/consent-versions/{version_id}/publish
 - **Response 200** (`ConsentVersionItem`) con `status="active"` y `published_at` seteado.
 - **Errores**:
-  - 404 `"Version de consentimiento no encontrada"` (VERSION_NOT_FOUND).
-  - 409 `"La version ya esta activa"` (ALREADY_ACTIVE).
+  - 404 `"Versión de consentimiento no encontrada"` (VERSION_NOT_FOUND).
+  - 409 `"La versión ya está activa"` (ALREADY_ACTIVE).
   - 422 (BODY_TOO_SHORT) si el cuerpo tiene menos de `MIN_CONSENT_BODY_CHARS` (500) caracteres. Un consentimiento informado tiene que nombrar responsable, finalidad, derechos, retención y contacto; eso no cabe en menos.
   - 422 (HAS_PLACEHOLDERS, 2026-09-17) si el cuerpo conserva marcadores sin rellenar tipo `[NOMBRE DEL INVESTIGADOR]`, `[ACTA N.º Y FECHA]` o `[CORREO DEL COMITÉ DE ÉTICA]`. **El mensaje nombra los marcadores encontrados** para que el admin sepa cuáles faltan. Se detectan con `\[[A-ZÁÉÍÓÚÑ0-9 º.,·-]{4,}\]`: exigir mayúsculas y un mínimo de cuatro caracteres deja pasar «[sic]» o «[1]», que aparecen en documentos legales legítimos. Existe porque un texto con huecos pasa de sobra los 500 caracteres — el defecto que llega a producción no es un consentimiento corto sino uno largo sin terminar, y uno que no nombra al responsable del tratamiento incumple la Ley 1581/2012 igual que uno de diez caracteres.
 - **Notas**: publicar archiva la versión activa anterior. Si la publicación se rechaza (422), la versión activa anterior **no se toca** — el rechazo nunca deja a los estudiantes sin consentimiento vigente que aceptar. El suelo de 500 caracteres y la guarda de marcadores aplican solo al **publicar**: `POST /admin/consent-versions` sigue aceptando un `body` de 10 caracteres a propósito, porque el borrador es donde se redacta.
@@ -1011,7 +1012,7 @@ Cada event es una línea `data: <json>\n\n`. El JSON no está bajo una key envol
    ```
 3. **Error** (terminal — solo si el stream falla **sin haber emitido un solo token**):
    ```
-   data: {"error": "Mabel necesita una pausa breve (limite del proveedor alcanzado). Intenta de nuevo en unos minutos."}
+   data: {"error": "Mabel necesita una pausa breve (límite del proveedor alcanzado). Intenta de nuevo en unos minutos."}
 
    ```
    Casos detectados: 429/rate-limit, 401/api-key, timeout, cold-start (el adaptador agotó su plazo de 225 s: «Mabel tardó más de lo normal en despertar…», sin cifras), model-not-found, connect/network, y los cortes de la envoltura antes de mostrar nada (degeneración, y el tope de fichas del fine-tune). Default: `"Error al generar respuesta (<ExceptionType>). Intenta de nuevo o avisa al administrador si persiste."`

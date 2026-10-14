@@ -36,7 +36,7 @@
  *     consumers que rendereen spinner basado en `checking` flickean
  *     cada 30s sin razón.
  */
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AxiosError } from 'axios'
 import apiClient from '../api/client'
 
@@ -172,5 +172,10 @@ export default function useLlmPrewarm(options: UseLlmPrewarmOptions = {}): UseLl
     }
   }, [tick, pollIntervalMs])
 
-  return { status, provider, checking, recheck: () => setTick((t) => t + 1) }
+  // Con identidad estable: quien la mete en las dependencias de un efecto
+  // (el seguimiento del Resumen, `useEsperaDelModelo`) no lo relanza en cada
+  // pintado.
+  const recheck = useCallback(() => setTick((t) => t + 1), [])
+
+  return { status, provider, checking, recheck }
 }

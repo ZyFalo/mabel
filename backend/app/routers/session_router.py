@@ -51,11 +51,11 @@ def _evento_error(e: ValueError) -> str:
     """
     msg = str(e)
     if "NOT_FOUND" in msg:
-        texto = "Sesion no encontrada"
+        texto = "Sesión no encontrada"
     elif "ACCESS_DENIED" in msg:
         texto = "Acceso denegado"
     elif "SESSION_ENDED" in msg:
-        texto = "Sesion finalizada"
+        texto = "Sesión finalizada"
     else:
         texto = "No pude enviar tu mensaje. Intenta de nuevo o avisa al administrador si persiste."
     return json.dumps({"error": texto}, ensure_ascii=False)
@@ -137,7 +137,7 @@ async def get_session(
         session = await service.get_session(session_id, current_user.id)
     except ValueError as e:
         if "NOT_FOUND" in str(e):
-            raise HTTPException(status_code=404, detail="Sesion no encontrada")
+            raise HTTPException(status_code=404, detail="Sesión no encontrada")
         raise HTTPException(status_code=403, detail="Acceso denegado")
     return SessionDetailResponse.model_validate(session)
 
@@ -163,11 +163,11 @@ async def update_session(
     except ValueError as e:
         msg = str(e)
         if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesion no encontrada")
+            raise HTTPException(status_code=404, detail="Sesión no encontrada")
         if "ACCESS_DENIED" in msg:
             raise HTTPException(status_code=403, detail="Acceso denegado")
         if "SESSION_ENDED" in msg:
-            raise HTTPException(status_code=409, detail="Sesion finalizada")
+            raise HTTPException(status_code=409, detail="Sesión finalizada")
         if "TITLE_EMPTY" in msg:
             raise HTTPException(status_code=422, detail="El nombre no puede quedar vacío")
         # El 409 «Check-in ya completado» se retiró el 2026-09-20: ajustar
@@ -203,7 +203,7 @@ async def generate_greeting(
     except ValueError as e:
         msg = str(e)
         if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesion no encontrada")
+            raise HTTPException(status_code=404, detail="Sesión no encontrada")
         raise HTTPException(status_code=403, detail="Acceso denegado")
     if result is None:
         return {"greeting": None}
@@ -250,11 +250,11 @@ async def send_message(
     except ValueError as e:
         msg = str(e)
         if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesion no encontrada")
+            raise HTTPException(status_code=404, detail="Sesión no encontrada")
         if "ACCESS_DENIED" in msg:
             raise HTTPException(status_code=403, detail="Acceso denegado")
         if "SESSION_ENDED" in msg:
-            raise HTTPException(status_code=409, detail="Sesion finalizada")
+            raise HTTPException(status_code=409, detail="Sesión finalizada")
         raise
 
     async def sse_generator():
@@ -331,7 +331,7 @@ async def list_messages(
     except ValueError as e:
         msg = str(e)
         if "NOT_FOUND" in msg:
-            raise HTTPException(status_code=404, detail="Sesion no encontrada")
+            raise HTTPException(status_code=404, detail="Sesión no encontrada")
         raise HTTPException(status_code=403, detail="Acceso denegado")
 
 
@@ -356,7 +356,7 @@ async def get_session_rating(
     # Verificar propiedad de la sesion (el rating es self-rating)
     session_row = (await db.execute(select(SessionModel).where(SessionModel.id == session_id))).scalar_one_or_none()
     if session_row is None:
-        raise HTTPException(status_code=404, detail="Sesion no encontrada")
+        raise HTTPException(status_code=404, detail="Sesión no encontrada")
     if session_row.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Acceso denegado")
 
@@ -405,7 +405,7 @@ async def upsert_session_rating(
     # Verificar propiedad
     session_row = (await db.execute(select(SessionModel).where(SessionModel.id == session_id))).scalar_one_or_none()
     if session_row is None:
-        raise HTTPException(status_code=404, detail="Sesion no encontrada")
+        raise HTTPException(status_code=404, detail="Sesión no encontrada")
     if session_row.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Acceso denegado")
 

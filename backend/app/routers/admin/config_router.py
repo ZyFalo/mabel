@@ -74,7 +74,7 @@ async def patch_admin_config(
         if str(e) == "KEY_NOT_FOUND":
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Clave de configuracion no encontrada",
+                detail="Clave de configuración no encontrada",
             )
         raise
 
@@ -101,7 +101,7 @@ async def patch_admin_config(
         if msg == "KEY_NOT_FOUND":
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Clave de configuracion no encontrada",
+                detail="Clave de configuración no encontrada",
             )
         if msg.startswith("INVALID_VALUE:"):
             raise HTTPException(
@@ -205,12 +205,12 @@ async def publish_admin_consent_version(
         if msg == "VERSION_NOT_FOUND":
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Version de consentimiento no encontrada",
+                detail="Versión de consentimiento no encontrada",
             )
         if msg == "ALREADY_ACTIVE":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="La version ya esta activa",
+                detail="La versión ya está activa",
             )
         if msg == "BODY_TOO_SHORT":
             raise HTTPException(
@@ -290,7 +290,7 @@ async def delete_admin_consent_version_draft(
         if msg == "VERSION_NOT_FOUND":
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Version de consentimiento no encontrada",
+                detail="Versión de consentimiento no encontrada",
             ) from e
         if msg == "NOT_DRAFT":
             raise HTTPException(

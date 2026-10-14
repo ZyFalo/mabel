@@ -1,17 +1,20 @@
 # ─────────────────────────────────────────────────────────────────────
-# System prompt unificado para Mabel
+# Los system prompts de Mabel: uno por motor
 # ─────────────────────────────────────────────────────────────────────
 #
-# DECISIÓN 2026-05-25 (switch admin LLM): Mabel usa UN solo system
-# prompt — `MABEL_GEMMA4_SYSTEM_PROMPT` — independientemente del
-# adapter activo (Mabel-Gemma4 propio en Modal, o Gemini de Google).
-# Razón:
-#   - Mabel-Gemma4 fue fine-tuneada a este prompt EXACTO; cualquier
-#     desviación degrada calidad (lo dice la doc del repo Gemma4-Mabel:
-#     safety guardrails se debilitan, estilo deja de ser conversacional,
-#     el modelo puede empezar a diagnosticar).
-#   - Gemini se adapta a cualquier prompt razonable y este cubre
-#     identidad + escucha activa + límites + protocolo de crisis.
+# Cada motor tiene el suyo, y `build_system_prompt` elige por el nombre
+# del proveedor que responde:
+#   - Mabel-Gemma4 (el fine-tune, en Modal): `MABEL_GEMMA4_SYSTEM_PROMPT`,
+#     justo debajo. Es el prompt EXACTO con el que se entrenó; cualquier
+#     desviación degrada la calidad (lo dice la doc del repo Gemma4-Mabel:
+#     los guardrails de seguridad se debilitan, el estilo deja de ser
+#     conversacional y el modelo puede empezar a diagnosticar).
+#   - El motor genérico (Gemini): `MABEL_GENERICO_SYSTEM_PROMPT`, más abajo,
+#     desde el 2026-09-19.
+#
+# Hasta ese día los dos compartían el del fine-tune (decisión del
+# 2026-05-25), y esta cabecera lo siguió diciendo hasta el 2026-10-13
+# (MUE3-03).
 #
 # El check-in del estudiante NO se concatena al system prompt — se
 # inyecta como prefijo del primer user turn en `chat_service.send_message`
