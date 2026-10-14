@@ -7,15 +7,24 @@
 
 ---
 
-## 1. Qué significa «terminada»
+## 1. Para qué, y qué significa «terminada»
 
-Todo, menos el segundo entrenamiento del modelo. La app está terminada cuando:
+El PO lo dijo así el 2026-10-13: lo que se evalúa es el modelo, pero lo que quiere dejar es **la plataforma**. Una base sobre la que pueda correr cualquier versión del modelo, o el modelo de otra persona; que hoy atiende a los estudiantes de la Universidad Manuela Beltrán y mañana se pueda adaptar a otra universidad; y donde quien retome el proyecto encuentre el porqué de cada decisión y las funciones exactas de cada rol.
+
+De ahí salen tres criterios para todo lo que sigue:
+
+- **Independiente del modelo.** Lo propio de un motor se declara en un sitio; nada más del código lo sabe.
+- **Independiente de la universidad.** Lo propio de la institución se declara en un sitio.
+- **Explicada.** La documentación es un entregable del mismo rango que el código.
+
+Entra todo, menos el segundo entrenamiento del modelo. La app está terminada cuando:
 
 - lo que la auditoría pide antes del estudio está cerrado y desplegado;
 - las decisiones de §2 están en el código, con sus pruebas;
 - los ocho cambios de estructura interna (⑨ a ⑯) están archivados;
 - una ronda de QA sobre producción no deja defectos abiertos y el PO hizo su pasada;
-- existen el Manual de Usuario y el Manual Técnico;
+- un motor nuevo o una universidad nueva se incorporan siguiendo una guía, sin buscar por el código;
+- existen el Manual de Usuario, el Manual Técnico y los documentos de §4, bloque H;
 - producción tiene el vocabulario de riesgo, las líneas de crisis y el consentimiento definitivos, y no tiene datos de prueba.
 
 Queda fuera, y es del PO: escribir el prompt fijo nuevo y reentrenar el modelo. **El estudio no empieza hasta tener las dos cosas**: la app cerrada y el modelo nuevo. No hay fecha fija.
@@ -93,6 +102,16 @@ Se da por hecho, sin haberlo preguntado: la app es solo en español, y no lleva 
 | 30 | Aceptación del modelo nuevo | A mano, cuando llegue. Sin banco con umbrales | No |
 | 31 | Gemini | Se queda como motor de respaldo, con sus dos defectos arreglados | Sí |
 
+### Plataforma reutilizable
+
+Tres preguntas más, que salieron de lo que cuenta §1.
+
+| N.º | Tema | Decisión | Rec. |
+|---|---|---|---|
+| Ad. 1 | Otra universidad | Todo lo propio de la institución en un solo sitio por lado, con una guía para adaptarla y una prueba que impida que vuelva a escribirse fuera. No se configura desde el panel | Sí |
+| Ad. 2 | Otro modelo | Cada motor es una ficha declarada en el código: dirección, modelo, clave, prompt, topes, tiempos de espera y nombres que no debe decir. Vale para cualquier servidor compatible con la API de OpenAI. El panel muestra los declarados y el administrador elige. No se editan desde el panel | Sí |
+| Ad. 3 | Entrega | El repositorio sigue privado, pero listo para entregar: se clona y se levanta solo con la documentación. Se revisa el historial en busca de secretos, sin reescribirlo | Sí |
+
 ---
 
 ## 3. Riesgos aceptados
@@ -142,11 +161,16 @@ Dos cosas por diseñar en A3, que pueden volver al PO con una sola pregunta cada
 
 Un dato que condiciona B1: en la aceptación del 2026-09-26, el modelo actual no nombró ninguna línea en los dos primeros turnos en 2 de 3 conversaciones de riesgo indirecto ([`ACEPTACION_MABEL_GEMMA4_2026-09-26.md`](ACEPTACION_MABEL_GEMMA4_2026-09-26.md)). La segunda capa depende del prompt y del entrenamiento nuevos; la primera, no.
 
-### C · Motor
+### C · Plataforma reutilizable
 
 | Cambio | Qué entra |
 |---|---|
-| C1 `motor-de-respaldo` | Pregunta 31: ARQ3-01 y ARQ3-02. Un aviso al arrancar si el modelo activo no lleva el prefijo `mabel-gemma4` (7). Dejar el prompt fijo fácil de sustituir cuando llegue el nuevo (7b) |
+| C1 `motores-declarados` | Adicional 2 y pregunta 31. Cada motor pasa a ser una ficha: adaptador, dirección, modelo, clave, prompt, tope de respuesta, tamaño del contexto, si razona en oculto, tiempos de espera y los nombres que el filtro de identidad no le deja decir. El panel muestra las fichas declaradas. Los ajustes del fine-tune dejan de encenderse por el prefijo del nombre. Con eso se cierran ARQ3-01 y ARQ3-02, y cambiar de prompt cuando llegue el modelo nuevo es cambiar una ficha (7b). Incluye la guía «Cómo conectar otro modelo», que usa el banco de prompts que ya existe como informe, sin umbrales |
+| C2 `institucion-en-un-sitio` | Adicional 1. Nombre, escudo, color, dominios de correo, nombre de la oficina de bienestar, líneas por defecto y textos que nombran a la universidad, en un archivo por lado. Una prueba falla si «UMB» aparece fuera. Incluye la guía «Cómo adaptar Mabel a otra universidad», que dice también qué es propio de Colombia: las leyes que cita el consentimiento y las líneas nacionales |
+
+Medido el 2026-10-13: los dos motores están escritos a mano en 6 archivos del servidor y 3 del cliente; «UMB» o «Manuela» aparece 56 veces en 23 archivos del cliente y 20 veces en 7 del servidor, además de la página de entrada y la configuración de la app instalable.
+
+C1 va antes que el modelo nuevo y C2 antes que D1, para que la pasada de diseño trabaje ya sobre los textos y la marca en su sitio.
 
 ### D · Interfaz
 
@@ -178,6 +202,10 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 - Ronda de QA con agentes sobre producción: todas las pantallas, estados y roles.
 - Pasada del PO en su Mac.
 - Manual de Usuario y Manual Técnico.
+- **Fundamentos de la plataforma**: el porqué de cada decisión, y qué puede y qué no puede hacer cada rol, con su motivo.
+- **Guía para quien retoma el proyecto**: cómo levantarlo desde cero, dónde está cada cosa y por dónde empezar a cambiar algo.
+- Las dos guías del bloque C: conectar otro modelo y adaptar la plataforma a otra universidad.
+- **Revisión de secretos del historial** (adicional 3): qué habría que rotar el día que el repositorio se entregue o se abra. El historial no se reescribe.
 - Limpieza de producción y etiqueta 1.0.0.
 
 ---
@@ -224,7 +252,7 @@ Todo va en el archivo modal/mabel_app.py del repositorio externo Gemma4-Mabel. L
 
 | Qué | Por qué |
 |---|---|
-| El alias del modelo sigue empezando por `mabel-gemma4` | De ese prefijo depende que la app apague el razonamiento oculto, ponga el tope de respuesta y recorte el contexto |
+| El alias del modelo sigue empezando por `mabel-gemma4` | De ese prefijo depende hoy que la app apague el razonamiento oculto, ponga el tope de respuesta y recorte el contexto. Cuando C1 esté desplegado lo dirá la ficha del motor y el nombre será libre |
 | Subir `max_inputs` de 10 a 32 (recomendado) | Con más de 10 peticiones a la vez, Modal abre un segundo contenedor en frío y esas peticiones reciben un 503 ([`CAPACIDAD_MODAL_2026-09-26.md`](CAPACIDAD_MODAL_2026-09-26.md)). Con 32, la ráfaga de una clase se encola en el contenedor caliente, que atiende cuatro a la vez |
 | Fijar la imagen de llama.cpp por su digest | Decidido el 2026-09-26. Hoy cada redespliegue puede cambiar el binario; el medido es `b9294` |
 | Entregar el prompt fijo nuevo junto con el modelo | Va a `backend/app/services/llm/prompts.py` y al banco de pruebas |
@@ -257,14 +285,15 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 
 | Bloque | Cambio | Estado |
 |---|---|---|
-| A | A1 `arreglos-de-la-ronda-3` | Pendiente |
+| A | A1 `arreglos-de-la-ronda-3` | En curso |
 | A | A2 `eventos-sin-llaves` | Pendiente |
 | A | A3 `alcances-del-admin` | Pendiente |
 | A | A4 ⑭ `sesion-y-cabeceras` | 2 de 52 tareas |
 | B | B1 `deteccion-en-dos-capas` | Pendiente |
 | B | B2 `saludo-con-latido` | Pendiente |
 | B | B3 `resumen-diario-al-revisor` | Pendiente |
-| C | C1 `motor-de-respaldo` | Pendiente |
+| C | C1 `motores-declarados` | Pendiente |
+| C | C2 `institucion-en-un-sitio` | Pendiente |
 | D | D1 `pulido-de-la-interfaz` | Pendiente |
 | E | ⑬ `coherencia-del-panel` | Borrador incompleto |
 | E | ⑫ `ci-completo` | 0 de 52 tareas |
