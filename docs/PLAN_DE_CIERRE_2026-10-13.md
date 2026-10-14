@@ -291,7 +291,7 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 | Bloque | Cambio | Estado |
 |---|---|---|
 | A | A1 `arreglos-de-la-ronda-3` | **Desplegado** el 2026-10-13: `d00217d`, en `master` como `f364eca` |
-| A | A2 `eventos-sin-llaves` | En curso: código, pruebas y documentación hechos; falta la revisión, el CI y el despliegue |
+| A | A2 `eventos-sin-llaves` | **Desplegado** el 2026-10-13: `f1f27fa`, en `master` como `93cb2a4`. Dejó tres cosas para A3 (§4) |
 | A | A3 `alcances-del-admin` | Pendiente |
 | A | A4 ⑭ `sesion-y-cabeceras` | 2 de 52 tareas |
 | B | B1 `deteccion-en-dos-capas` | Pendiente |

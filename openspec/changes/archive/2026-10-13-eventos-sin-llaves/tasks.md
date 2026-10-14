@@ -81,4 +81,7 @@
   - Segunda pasada, 8 hallazgos, ninguno de fuga: la unidad del `date_trunc` en la prueba del orden, un `payload` que no es un objeto, la gravedad leída de tres maneras, el día en SQL en dos copias, los campos del widget sin prueba, y dos textos que decían de más.
   - Tercera pasada, 5 hallazgos, todos alcanzables solo con un `payload` escrito a mano: el PATCH con nota, las cifras que no caben en un entero (reventaban la cola entera, y ya lo hacían antes de este cambio), el payload del administrador con otra gravedad que el campo, y dos casos que le faltaban a la prueba de PostgreSQL.
   - Lo que el cambio encontró y no cierra va a `alcances-del-admin`: `design.md`, última sección.
-- [ ] 10.3 Commit, CI en verde, paso a `master` y comprobación en producción. No hay sesión de administrador con la que mirar el panel, así que se comprueba lo que se puede con solo lectura: que producción sirve el commit, y que la vista del administrador, calculada con el código desplegado sobre los eventos que ya hay, sale sin código de reporte, sin conversación en los `user_report` y sin hora
+- [x] 10.3 Commit `f1f27fa`, CI #125 en verde (3 min 6 s), paso a `master` como `93cb2a4` (22:08) y comprobación en producción, sin sesión de administrador y sin escribir nada:
+  - el panel que sirve producción es el de `93cb2a4` (la versión que pinta Configuración) y trae los textos nuevos («Sin conversación asociada», «ocurrieron hoy»);
+  - el esquema que publica la API (`/openapi.json`) trae `created_on`, `created_at` nulable y `note_hidden`;
+  - la vista del administrador, calculada con ese código sobre los 93 eventos de producción en solo lectura: ninguno lleva hora, identidad ni código de reporte, y los cuatro que nacen de un reporte salen sin conversación.
