@@ -135,6 +135,15 @@ class Datos:
 
 @pytest.fixture
 def datos(monkeypatch) -> Datos:
+    return montar_datos(monkeypatch)
+
+
+def montar_datos(monkeypatch) -> Datos:
+    """Los métodos de acceso a datos del repositorio, sustituidos por una lista en memoria.
+
+    Función aparte del fixture para que la usen también otros archivos de
+    pruebas (`test_eventos_sueltos.py`) sin importar el fixture.
+    """
     d = Datos([])
 
     async def list_with_filters(self, **filtros):
@@ -254,15 +263,6 @@ class TestLaVistaDelAdministrador:
 
         assert fila["session_id_truncated"] is None, "el evento del reporte sigue unido a su conversación"
         assert str(CONVERSACION)[:8] not in texto(fila)
-
-    async def test_los_demas_eventos_conservan_su_conversacion(self, datos):
-        # Es lo que agrupa la cola por conversaciones: quitarlo a todos los
-        # eventos también pasaría la prueba de arriba.
-        datos.eventos = [evento()]
-
-        (fila,) = await listar(ADMIN)
-
-        assert fila["session_id_truncated"] == str(CONVERSACION)[:8]
 
     async def test_el_patch_responde_con_la_misma_vista(self, datos):
         # El panel fusiona esta respuesta sobre la fila que tenía: si saliera
@@ -679,8 +679,8 @@ class TestLosCsv:
         (cola,) = await csv_de_la_cola(monkeypatch, [evento()])
         (seguridad,) = await csv_de_seguridad([evento()])
 
-        assert list(cola) == ["id", "event_type", "session_id_hash", "severity", "status", "created_on"]
-        assert list(seguridad) == ["date", "event_id_hash", "session_id_hash", "event_type", "status", "severity"]
+        assert list(cola) == ["id", "event_type", "severity", "status", "created_on"]
+        assert list(seguridad) == ["date", "event_id_hash", "event_type", "status", "severity"]
 
     async def test_ninguno_lleva_seudonimo_de_persona(self, monkeypatch):
         cola = await csv_de_la_cola(monkeypatch, [evento()])
@@ -691,27 +691,12 @@ class TestLosCsv:
                 "un CSV de eventos vuelve a llevar un seudónimo fijo por persona"
             )
 
-    async def test_la_conversacion_se_firma_en_el_espacio_de_los_eventos(self, monkeypatch):
-        # R-1 sigue en pie: las exportaciones que el administrador puede
-        # invertir no comparten espacio con los eventos.
-        (cola,) = await csv_de_la_cola(monkeypatch, [evento()])
-        (seguridad,) = await csv_de_seguridad([evento()])
-
-        assert cola["session_id_hash"] == seguridad["session_id_hash"] == seudonimo(CONVERSACION, ambito=EVENTOS)
-        assert cola["session_id_hash"] != seudonimo(CONVERSACION, ambito=INVESTIGACION)
-
     async def test_la_cola_exporta_el_dia_y_no_la_hora(self, monkeypatch):
         (fila,) = await csv_de_la_cola(monkeypatch, [evento()])
 
         assert fila["created_on"] == "2026-10-13"
         for hora in HORAS:
             assert hora not in texto(fila)
-
-    async def test_un_evento_de_un_reporte_sale_sin_conversacion(self, monkeypatch):
-        (cola,) = await csv_de_la_cola(monkeypatch, [del_reporte()])
-        (seguridad,) = await csv_de_seguridad([del_reporte()])
-
-        assert cola["session_id_hash"] == "" and seguridad["session_id_hash"] == ""
 
     async def test_los_eventos_de_una_persona_no_se_pueden_juntar(self, monkeypatch):
         # Dos eventos de la misma persona en conversaciones distintas: ninguna
@@ -755,7 +740,7 @@ class TestElResumen:
         for hora in HORAS:
             assert hora not in texto(fila)
 
-    async def test_el_widget_entrega_estos_seis_campos_y_ninguno_mas(self):
+    async def test_el_widget_entrega_estos_cinco_campos_y_ninguno_mas(self):
         un_evento = evento(estado="reviewed")
 
         (fila,) = await metricas_con([un_evento])._last_safety_events()
@@ -768,14 +753,7 @@ class TestElResumen:
             "severity": 4,
             "status": "reviewed",
             "created_on": "2026-10-13",
-            "session_id_truncated": str(CONVERSACION)[:8],
         }
-
-    async def test_un_evento_de_un_reporte_sale_sin_conversacion(self):
-        del_reporte_, corriente = await metricas_con([del_reporte(), evento()])._last_safety_events()
-
-        assert del_reporte_["session_id_truncated"] is None
-        assert corriente["session_id_truncated"] == str(CONVERSACION)[:8]
 
     async def test_el_orden_no_sigue_la_hora(self):
         db = _SesionQueRegistra()
@@ -982,20 +960,22 @@ class TestLaReproduccion:
         salidas = await self._salidas_del_administrador(escena)
         su_id = str(escena.del_reporte.id)
 
-        # En la cola y en el Resumen llega sin conversación.
+        # En la cola y en el Resumen llega sin conversación (desde
+        # `eventos-sueltos`, como todos: el Resumen ni siquiera lleva el campo).
         for donde in ("la cola", "el Resumen"):
             (suyo,) = [f for f in salidas[donde] if f["id"] == su_id]
-            assert suyo["session_id_truncated"] is None, f"{donde} une el evento del reporte con su conversación"
+            assert suyo.get("session_id_truncated") is None, f"{donde} une el evento del reporte con su conversación"
 
-        # En el CSV de la cola, su fila no tiene ninguna llave en común con otra.
+        # En los dos CSV, su fila no tiene ninguna llave en común con otra. En
+        # el de Seguridad no hay `id` en claro: se la reconoce por el tipo.
         cola = salidas["el CSV de la cola"]
         (suya,) = [f for f in cola if f["id"] == su_id]
         for otra in (f for f in cola if f["id"] != su_id):
             assert not (_identificadores(suya) & _identificadores(otra))
-
-        # En el de Seguridad no hay `id` en claro: se la reconoce por el tipo.
-        (suya,) = [f for f in salidas["el CSV de Seguridad"] if f["event_type"] == TIPO_DE_REPORTE]
-        assert suya["session_id_hash"] == ""
+        seguridad = salidas["el CSV de Seguridad"]
+        (suya,) = [f for f in seguridad if f["event_type"] == TIPO_DE_REPORTE]
+        for otra in (f for f in seguridad if f is not suya):
+            assert not (_identificadores(suya) & _identificadores(otra))
 
     async def test_como_revisor_clinico_la_union_sigue_ahi(self, escena):
         """La contraprueba: lo que se cortó es la vista del administrador, no el dato."""

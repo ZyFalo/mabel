@@ -988,6 +988,41 @@ interface SafetyResponse {
 }
 
 /**
+ * Qué cuenta esta pestaña (cambio `eventos-sueltos`, 2026-10-13): todos los
+ * eventos, como la cola y el Resumen. Hasta ese día solo contaba los de quien
+ * entraba en la investigación, y el filtro se aplicaba a los eventos de
+ * siempre: quien entraba o salía del conjunto hacía aparecer o desaparecer sus
+ * eventos de golpe, y comparar dos lecturas decía cuáles eran. Las cifras de
+ * la tesis se calculan aparte, una vez, al cierre del estudio.
+ */
+function SafetyOperationalNotice() {
+  return (
+    <div
+      role="note"
+      aria-label="Qué cuenta esta pestaña"
+      className="flex items-start gap-2.5 rounded-lg px-4 py-3 text-[13px] leading-relaxed"
+      style={{
+        background: 'var(--ink-50)',
+        border: '1px solid var(--ink-200)',
+        color: 'var(--ink-600)',
+      }}
+    >
+      <Info
+        className="w-4 h-4 mt-0.5 shrink-0"
+        style={{ color: 'var(--ink-500)' }}
+        aria-hidden="true"
+      />
+      <p className="m-0">
+        <strong style={{ color: 'var(--ink-700)' }}>Cuenta todos los eventos.</strong> Esta pestaña
+        sirve para operar el sistema, como la cola y el Resumen, así que incluye también a quienes
+        no aceptaron que sus datos se usen en la investigación. Las cifras de seguridad de la tesis
+        se calculan aparte, una sola vez, al cerrar el estudio.
+      </p>
+    </div>
+  )
+}
+
+/**
  * Por qué Seguridad no se filtra por grupo (R2-1). Aparece solo cuando hay un
  * grupo elegido, que es cuando la pestaña hace algo distinto de lo que dice la
  * barra: el selector se queda como está porque las demás pestañas sí lo usan.
@@ -1052,6 +1087,7 @@ function TabSafety({
   if (loading || error || empty)
     return (
       <div className="flex flex-col gap-4">
+        <SafetyOperationalNotice />
         {cohortNotice}
         {state}
       </div>
@@ -1066,6 +1102,7 @@ function TabSafety({
 
   return (
     <div className="flex flex-col gap-4">
+      <SafetyOperationalNotice />
       {cohortNotice}
       {/* Una sola tarjeta: se conserva la rejilla de 2 columnas para que
           mantenga el ancho habitual en vez de estirarse a todo el ancho. */}
@@ -1771,7 +1808,10 @@ export default function Metrics() {
             to: range.to,
             ...(tabCohort ? { cohort: tabCohort } : {}),
           }}
-          filename={`metricas-${activeTab}-${range.from}_${range.to}${tabCohort ? `_${tabCohort}` : ''}.csv`}
+          // El de Seguridad lleva «operativa» en el nombre: cuenta todos los
+          // eventos, también los de quien no aceptó la investigación, y no se
+          // puede mezclar con los CSV de la tesis (cambio `eventos-sueltos`).
+          filename={`metricas-${activeTab === 'safety' ? 'seguridad-operativa' : activeTab}-${range.from}_${range.to}${tabCohort ? `_${tabCohort}` : ''}.csv`}
           onError={(msg) => addToast({ type: 'error', message: msg })}
         />
       </header>

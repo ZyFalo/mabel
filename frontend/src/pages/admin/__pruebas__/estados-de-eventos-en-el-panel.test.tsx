@@ -7,6 +7,7 @@ import Dashboard from '../Dashboard'
 import Reports from '../Reports'
 import apiClient from '../../../api/client'
 import { NOTA_DE_REVISION_MAX } from '../../../constants/notasDeRevision'
+import { useAuthStore } from '../../../stores/authStore'
 
 /**
  * Un evento se llama igual en todas las pantallas (CON2-01a), y las notas de
@@ -102,7 +103,25 @@ function montar(pantalla: React.ReactNode) {
   render(<MemoryRouter>{pantalla}</MemoryRouter>)
 }
 
-/** Las tarjetas de sesión de la cola: botones que se despliegan. */
+/**
+ * Las tarjetas de sesión de la cola: botones que se despliegan. Desde el
+ * 2026-10-13 la vista por sesiones es solo de revisión clínica (cambio
+ * `eventos-sueltos`): el administrador no recibe la conversación de ningún
+ * evento y ve la lista.
+ */
+function comoRevisor() {
+  useAuthStore.setState({
+    token: 'token-de-prueba',
+    isAuthenticated: true,
+    user: {
+      id: 'r-1',
+      email: 'revision@academia.umb.edu.co',
+      display_name: 'Revisión',
+      role: 'clinical_reviewer',
+    },
+  })
+}
+
 async function tarjetasDeLaCola() {
   await screen.findAllByText(/aaaa1111|bbbb2222/)
   return screen
@@ -115,9 +134,13 @@ describe('Estados de un evento en el panel', () => {
     vi.clearAllMocks()
     pedir.mockImplementation((url: string) => Promise.resolve({ data: RESPUESTAS[url] ?? {} }))
   })
-  afterEach(() => cleanup())
+  afterEach(() => {
+    cleanup()
+    useAuthStore.setState({ token: null, isAuthenticated: false, user: null })
+  })
 
   it('la cola de crisis dice «Sin revisar» y «Revisado»', async () => {
+    comoRevisor()
     montar(<SafetyEvents />)
 
     const [activa, revisada] = await tarjetasDeLaCola()
@@ -130,15 +153,14 @@ describe('Estados de un evento en el panel', () => {
     montar(<Dashboard />)
 
     const widget =
-      (await screen.findByText(/Últimas conversaciones con eventos de seguridad/i)).closest(
-        'section',
-      ) ?? document.body
+      (await screen.findByText(/Últimos eventos de seguridad/i)).closest('section') ?? document.body
     expect(await within(widget as HTMLElement).findByText('Sin revisar')).toBeInTheDocument()
     expect(within(widget as HTMLElement).getByText('Revisado')).toBeInTheDocument()
     expect(within(widget as HTMLElement).queryByText('En revisión')).not.toBeInTheDocument()
   })
 
   it('el campo de notas de la cola no admite más de 2 000 caracteres', async () => {
+    comoRevisor()
     montar(<SafetyEvents />)
 
     const [activa] = await tarjetasDeLaCola()

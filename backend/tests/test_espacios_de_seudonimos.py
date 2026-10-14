@@ -47,11 +47,13 @@ APP = pathlib.Path(__file__).resolve().parents[1] / "app"
 # añadir una línea aquí, y eso es lo que se busca: que alguien lo decida.
 # Métricas usa dos: `INVESTIGACION` en sus pestañas y `EVENTOS` en la de
 # Seguridad; lo que escribe cada pestaña lo comprueban las pruebas de arriba.
+# La cola de crisis (`safety_events_service.py`) ya no firma nada desde el
+# 2026-10-13 (cambio `eventos-sueltos`): su CSV no lleva ni la persona ni la
+# conversación, y el `id` del evento va en claro.
 ESPACIOS_DE_CADA_ARCHIVO = {
     "routers/admin/audit_logs_router.py": {"BITACORA"},
     "services/admin/reports_service.py": {"REPORTES"},
     "services/admin/metrics_service.py": {"INVESTIGACION", "EVENTOS"},
-    "services/admin/safety_events_service.py": {"EVENTOS"},
 }
 
 
@@ -95,7 +97,10 @@ def un_evento(estudiante: uuid.UUID, sesion: uuid.UUID) -> SimpleNamespace:
 
 
 class TestLoQueSaleEnElCsv:
-    async def test_la_cola_de_crisis_firma_en_eventos(self, monkeypatch):
+    async def test_la_cola_de_crisis_no_lleva_seudonimos(self, monkeypatch):
+        # Desde el 2026-10-13 no lleva ni el de la persona (`eventos-sin-llaves`:
+        # era fijo, y con él se juntaban los eventos de alguien) ni el de la
+        # conversación (`eventos-sueltos`: se vaciaba al borrarla).
         monkeypatch.setattr(safety_events_service, "audit_log_action", sin_auditoria)
         estudiante, sesion = uuid.uuid4(), uuid.uuid4()
         servicio = AdminSafetyEventsService(BaseFalsa())
@@ -103,14 +108,10 @@ class TestLoQueSaleEnElCsv:
 
         (fila,) = await filas_del_csv(servicio.export_csv_rows(None, None, None, None, None, admin_id=uuid.uuid4()))
 
-        assert fila["session_id_hash"] == seudonimo(sesion, ambito=EVENTOS)
-        assert fila["session_id_hash"] != seudonimo(sesion, ambito=INVESTIGACION), (
-            "los eventos vuelven a compartir espacio con las métricas, que el administrador puede invertir"
-        )
-        # Desde el 2026-10-13 no hay seudónimo de persona en ningún CSV de
-        # eventos (`test_eventos_sin_llaves.py`): era fijo, y con él se juntaban
-        # los eventos de alguien antes de atribuirlos.
-        assert "user_id_hash" not in fila
+        assert not [columna for columna in fila if columna.endswith("_hash")], list(fila)
+        for valor in (estudiante, sesion):
+            for espacio in (EVENTOS, INVESTIGACION):
+                assert seudonimo(valor, ambito=espacio) not in fila.values()
 
     async def test_metricas_seguridad_firma_en_eventos(self):
         # La otra salida de los mismos eventos. Si se quedara en el espacio de
@@ -132,8 +133,11 @@ class TestLoQueSaleEnElCsv:
         (fila,) = await filas_del_csv(servicio.export_csv("safety", None, None))
 
         assert fila["event_id_hash"] == seudonimo(evento.id, ambito=EVENTOS)
-        assert fila["session_id_hash"] == seudonimo(sesion, ambito=EVENTOS)
-        assert "user_id_hash" not in fila
+        assert fila["event_id_hash"] != seudonimo(evento.id, ambito=INVESTIGACION), (
+            "los eventos vuelven a compartir espacio con las métricas, que el administrador puede invertir"
+        )
+        # Ni la persona (`eventos-sin-llaves`) ni la conversación (`eventos-sueltos`).
+        assert "user_id_hash" not in fila and "session_id_hash" not in fila
 
     async def test_reportes_escribe_en_su_propio_espacio(self, monkeypatch):
         monkeypatch.setattr(reports_service, "audit_log_action", sin_auditoria)

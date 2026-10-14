@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import SafetyEvents from '../SafetyEvents'
 import Dashboard from '../Dashboard'
 import apiClient from '../../../api/client'
+import { useAuthStore } from '../../../stores/authStore'
 
 /**
  * Lo que el panel pinta de un evento para quien no recibe sus llaves.
@@ -25,7 +26,26 @@ import apiClient from '../../../api/client'
  * - y `new Date('2026-10-13')` es la medianoche de UTC: en Bogotá, el día 12.
  *
  * Lo que entrega el servidor lo vigila `backend/tests/test_eventos_sin_llaves.py`.
+ *
+ * Desde `eventos-sueltos` (2026-10-13) el administrador no recibe la
+ * conversación de ningún evento y su cola es una lista: la vista por
+ * conversaciones, con sus tarjetas, es de revisión clínica. Las pruebas de
+ * tarjetas se hacen con ese rol. Ver `eventos-sueltos.test.tsx`.
  */
+
+/** Revisión clínica es la única que tiene la vista por conversaciones. */
+function comoRevisor() {
+  useAuthStore.setState({
+    token: 'token-de-prueba',
+    isAuthenticated: true,
+    user: {
+      id: 'r-1',
+      email: 'revision@academia.umb.edu.co',
+      display_name: 'Revisión',
+      role: 'clinical_reviewer',
+    },
+  })
+}
 
 vi.mock('../../../api/client', () => ({
   default: {
@@ -105,23 +125,30 @@ async function abrirLaLista() {
 
 describe('La cola, para quien no recibe las llaves de un evento', () => {
   beforeEach(() => vi.clearAllMocks())
-  afterEach(() => cleanup())
+  afterEach(() => {
+    cleanup()
+    useAuthStore.setState({ token: null, isAuthenticated: false, user: null })
+  })
 
   it('dos eventos sin conversación son dos tarjetas, no una', async () => {
+    // Para revisión clínica, un panel de ayuda que se abrió desde el Inicio no
+    // tiene conversación. Dos así no pueden caer en la misma tarjeta.
+    comoRevisor()
     responder([
-      paraElAdministrador('e-1', { event_type: 'user_report', session_id_truncated: null }),
-      paraElAdministrador('e-2', { event_type: 'user_report', session_id_truncated: null }),
+      paraElAdministrador('e-1', { event_type: 'redirect_shown', session_id_truncated: null }),
+      paraElAdministrador('e-2', { event_type: 'redirect_shown', session_id_truncated: null }),
     ])
     montar(<SafetyEvents />)
 
     const tarjetas = await screen.findAllByRole('button', { name: /Sin conversación asociada/ })
 
-    expect(tarjetas, 'los reportes de dos personas caen en la misma tarjeta').toHaveLength(2)
+    expect(tarjetas, 'los eventos de dos personas caen en la misma tarjeta').toHaveLength(2)
     expect(screen.queryByText(/sin sesión/i)).not.toBeInTheDocument()
   })
 
   it('los que sí tienen conversación se siguen agrupando por ella', async () => {
     // La contraprueba: separar todos los eventos también pasaría la de arriba.
+    comoRevisor()
     responder([paraElAdministrador('e-1'), paraElAdministrador('e-2')])
     montar(<SafetyEvents />)
 
@@ -132,22 +159,21 @@ describe('La cola, para quien no recibe las llaves de un evento', () => {
   })
 
   it('pinta el día que mandó el servidor, y ninguna hora', async () => {
-    responder([paraElAdministrador('e-1')])
+    responder([paraElAdministrador('e-1', { session_id_truncated: null })])
     montar(<SafetyEvents />)
 
-    const tarjeta = await screen.findByRole('button', { name: /Sesión aaaa1111/ })
+    const fila = (await screen.findByRole('button', { name: 'Expandir fila' })).closest(
+      'tr',
+    ) as HTMLElement
 
     // El 13 y no el 12: `new Date('2026-10-13')` es la medianoche de UTC.
-    expect(tarjeta).toHaveTextContent('Último evento 13/10/2026')
-    expect(tarjeta.textContent, 'la tarjeta pinta una hora que el servidor no mandó').not.toMatch(
-      HORA,
-    )
+    expect(fila).toHaveTextContent('13/10/2026')
+    expect(fila.textContent, 'la fila pinta una hora que el servidor no mandó').not.toMatch(HORA)
   })
 
   it('en la lista, la columna se llama «Fecha» y la ficha dice el día', async () => {
-    responder([paraElAdministrador('e-1')])
+    responder([paraElAdministrador('e-1', { session_id_truncated: null })])
     montar(<SafetyEvents />)
-    await abrirLaLista()
 
     expect(await screen.findByRole('columnheader', { name: /^Fecha$/ })).toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: /hora/i })).not.toBeInTheDocument()
@@ -159,9 +185,10 @@ describe('La cola, para quien no recibe las llaves de un evento', () => {
   })
 
   it('una nota que no es para quien mira se dice como tal', async () => {
-    responder([paraElAdministrador('e-1', { notes_history: [NOTA_OCULTA] })])
+    responder([
+      paraElAdministrador('e-1', { session_id_truncated: null, notes_history: [NOTA_OCULTA] }),
+    ])
     montar(<SafetyEvents />)
-    await abrirLaLista()
     fireEvent.click(await screen.findByRole('button', { name: 'Expandir fila' }))
 
     expect(await screen.findByText(/Hay una nota de revisión clínica/)).toBeInTheDocument()
@@ -170,6 +197,7 @@ describe('La cola, para quien no recibe las llaves de un evento', () => {
   })
 
   it('a revisión clínica le siguen llegando la hora y el texto de la nota', async () => {
+    comoRevisor()
     responder([
       paraElAdministrador('e-1', {
         created_at: '2026-10-14T04:59:58Z',
@@ -201,30 +229,20 @@ describe('El Resumen, con los eventos sin hora', () => {
   afterEach(() => cleanup())
 
   async function widget(): Promise<HTMLElement> {
-    const titulo = await screen.findByText(/Últimas conversaciones con eventos de seguridad/i)
+    const titulo = await screen.findByText(/Últimos eventos de seguridad/i)
     return (titulo.closest('section') ?? document.body) as HTMLElement
   }
 
-  it('pinta el día de cada conversación, sin hora', async () => {
-    responder([paraElAdministrador('e-1')])
+  it('pinta el día de cada evento, sin hora', async () => {
+    responder([paraElAdministrador('e-1', { session_id_truncated: null })])
     montar(<Dashboard />)
 
-    const fila = (await within(await widget()).findByText('aaaa1111')).closest('tr') as HTMLElement
+    const fila = (await within(await widget()).findByText('Señal de riesgo')).closest(
+      'tr',
+    ) as HTMLElement
 
     expect(fila).toHaveTextContent('13/10/2026')
     expect(fila.textContent, 'el Resumen pinta una hora que el servidor no mandó').not.toMatch(HORA)
-  })
-
-  it('dos eventos sin conversación son dos filas', async () => {
-    responder([
-      paraElAdministrador('e-1', { event_type: 'user_report', session_id_truncated: null }),
-      paraElAdministrador('e-2', { event_type: 'user_report', session_id_truncated: null }),
-    ])
-    montar(<Dashboard />)
-
-    const filas = await within(await widget()).findAllByText('Sin conversación')
-
-    expect(filas).toHaveLength(2)
   })
 
   it('la tarjeta dice cuántos ocurrieron hoy, no en las últimas 24 horas', async () => {

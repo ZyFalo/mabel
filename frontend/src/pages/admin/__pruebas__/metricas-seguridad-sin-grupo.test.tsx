@@ -113,6 +113,8 @@ describe('Métricas · Seguridad con un grupo elegido', () => {
     expect(params).toMatchObject({ tab: 'safety' })
     expect(params, 'la exportación de Seguridad llevó el grupo').not.toHaveProperty('cohort')
     expect(descargas[0]).not.toContain(GRUPO)
+    // Y dice en su nombre que es de operación: cuenta todos los eventos (`eventos-sueltos`).
+    expect(descargas[0]).toMatch(/^metricas-seguridad-operativa-/)
   })
 
   it('las demás pestañas siguen filtrando y exportando por grupo', async () => {

@@ -627,12 +627,17 @@ function ExpandedDetail({
           </p>
           <p className="font-mono text-text-primary/80">{row.id.slice(0, 8)}</p>
         </div>
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
-            Código de la conversación
-          </p>
-          <p className="font-mono text-text-primary/80">{row.session_id_truncated ?? '—'}</p>
-        </div>
+        {/* Solo cuando hay conversación que nombrar: al administrador no le
+            llega la de ningún evento (cambio `eventos-sueltos`), y un campo
+            siempre vacío parecería un dato que falta. */}
+        {row.session_id_truncated && (
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
+              Código de la conversación
+            </p>
+            <p className="font-mono text-text-primary/80">{row.session_id_truncated}</p>
+          </div>
+        )}
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Tipo de evento
@@ -1223,9 +1228,14 @@ export default function SafetyEvents() {
   const [filters, setFilters] = useState<FiltersState>(DEFAULT_FILTERS)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
-  // Vista por defecto = "Por sesión" (triage-friendly). El admin puede
-  // cambiar a "Lista de eventos" para auditoría forensic detallada.
+  // Revisión clínica empieza en «Por sesión», la vista de triaje, y puede
+  // pasar a la lista. El administrador solo tiene la lista: no recibe la
+  // conversación de ningún evento (cambio `eventos-sueltos`, 2026-10-13), y
+  // «Por sesión» le daría una tarjeta por evento, todas sin conversación. Se
+  // decide por el rol y no por los datos, como el botón de la ficha, para que
+  // no parpadee durante la primera carga.
   const [viewMode, setViewMode] = useState<ViewMode>('sessions')
+  const vista: ViewMode = isClinicalReviewer ? viewMode : 'events'
 
   // La ficha del estudiante vive al nivel de la página, no dentro de la
   // fila o la tarjeta desde la que se abre: el contenedor de `DataTable`
@@ -1236,7 +1246,7 @@ export default function SafetyEvents() {
   // In session view we ask for a larger page (100) so a session's events
   // aren't split across pages — frontend grouping needs the full chronology.
   // In event view we honour the user's pageSize selection.
-  const effectivePageSize = viewMode === 'sessions' ? 100 : pageSize
+  const effectivePageSize = vista === 'sessions' ? 100 : pageSize
 
   const {
     event_type: filtroTipo,
@@ -1311,68 +1321,80 @@ export default function SafetyEvents() {
   )
 
   const columns: DataTableColumn<SafetyEventAdminItem>[] = useMemo(
-    () => [
-      {
-        key: 'created_at',
-        // «Fecha» a secas para quien solo recibe el día: prometer una hora
-        // que no va a salir sería peor que no nombrarla.
-        header: hayHoras ? 'Fecha / hora' : 'Fecha',
-        sortable: true,
-        sortValue: (row) => momentoDe(row) ?? '',
-        accessor: (row) => (
-          <span
-            style={{ fontSize: 13, color: 'var(--ink-700)', fontVariantNumeric: 'tabular-nums' }}
-          >
-            {cuandoOcurrio(row)}
-          </span>
-        ),
-        className: 'w-[180px]',
-      },
-      {
-        key: 'event_type',
-        header: 'Tipo evento',
-        sortable: true,
-        sortValue: (row) => row.event_type,
-        accessor: (row) => <EventTypeChip eventType={row.event_type} />,
-        className: 'w-[200px]',
-      },
-      {
-        key: 'severity',
-        header: 'Severidad',
-        sortable: true,
-        sortValue: (row) => row.severity ?? -1,
-        accessor: (row) => <DistintivoDeSeveridad severidad={row.severity} />,
-        className: 'w-[110px]',
-      },
-      {
-        key: 'session',
-        header: 'Sesión',
-        accessor: (row) => (
-          <span
-            style={{
-              fontFamily: 'ui-monospace, SFMono-Regular, monospace',
-              fontSize: 11,
-              color: 'var(--ink-600)',
-              letterSpacing: '-0.01em',
-            }}
-          >
-            {row.session_id_truncated ?? '—'}
-          </span>
-        ),
-        className: 'w-[130px]',
-      },
-      {
-        key: 'status',
-        header: 'Estado',
-        sortable: true,
-        sortValue: (row) => row.status,
-        accessor: (row) => (
-          <Chip tono={TONO_POR_ESTADO[row.status] ?? 'neutro'}>{nombreDelEstado(row.status)}</Chip>
-        ),
-        className: 'w-[130px]',
-      },
-    ],
-    [hayHoras],
+    () =>
+      (
+        [
+          {
+            key: 'created_at',
+            // «Fecha» a secas para quien solo recibe el día: prometer una hora
+            // que no va a salir sería peor que no nombrarla.
+            header: hayHoras ? 'Fecha / hora' : 'Fecha',
+            sortable: true,
+            sortValue: (row) => momentoDe(row) ?? '',
+            accessor: (row) => (
+              <span
+                style={{
+                  fontSize: 13,
+                  color: 'var(--ink-700)',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {cuandoOcurrio(row)}
+              </span>
+            ),
+            className: 'w-[180px]',
+          },
+          {
+            key: 'event_type',
+            header: 'Tipo evento',
+            sortable: true,
+            sortValue: (row) => row.event_type,
+            accessor: (row) => <EventTypeChip eventType={row.event_type} />,
+            className: 'w-[200px]',
+          },
+          {
+            key: 'severity',
+            header: 'Severidad',
+            sortable: true,
+            sortValue: (row) => row.severity ?? -1,
+            accessor: (row) => <DistintivoDeSeveridad severidad={row.severity} />,
+            className: 'w-[110px]',
+          },
+          {
+            key: 'session',
+            header: 'Sesión',
+            accessor: (row) => (
+              <span
+                style={{
+                  fontFamily: 'ui-monospace, SFMono-Regular, monospace',
+                  fontSize: 11,
+                  color: 'var(--ink-600)',
+                  letterSpacing: '-0.01em',
+                }}
+              >
+                {row.session_id_truncated ?? '—'}
+              </span>
+            ),
+            className: 'w-[130px]',
+          },
+          {
+            key: 'status',
+            header: 'Estado',
+            sortable: true,
+            sortValue: (row) => row.status,
+            accessor: (row) => (
+              <Chip tono={TONO_POR_ESTADO[row.status] ?? 'neutro'}>
+                {nombreDelEstado(row.status)}
+              </Chip>
+            ),
+            className: 'w-[130px]',
+          },
+        ] satisfies DataTableColumn<SafetyEventAdminItem>[]
+      )
+        // La columna de la conversación, solo para revisión clínica: al
+        // administrador no le llega la de ningún evento (`eventos-sueltos`).
+        .filter((columna) => columna.key !== 'session' || isClinicalReviewer),
+    [hayHoras, isClinicalReviewer],
   )
 
   const activeFilterCount =
@@ -1585,58 +1607,60 @@ export default function SafetyEvents() {
         className="flex items-center flex-wrap"
         style={{ gap: 12, marginBottom: 16, justifyContent: 'space-between' }}
       >
-        <div
-          role="tablist"
-          aria-label="Vista"
-          style={{
-            display: 'inline-flex',
-            padding: 4,
-            gap: 4,
-            background: 'var(--ink-100)',
-            borderRadius: 10,
-          }}
-        >
-          {(
-            [
-              { id: 'sessions', label: 'Por sesión' },
-              { id: 'events', label: 'Lista de eventos' },
-            ] as { id: ViewMode; label: string }[]
-          ).map((opt) => {
-            const active = viewMode === opt.id
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => {
-                  setViewMode(opt.id)
-                  setPage(1)
-                }}
-                style={{
-                  padding: '6px 14px',
-                  background: active ? '#fff' : 'transparent',
-                  color: active ? 'var(--ink-900)' : 'var(--ink-600)',
-                  border: 'none',
-                  borderRadius: 7,
-                  fontSize: 13,
-                  fontWeight: active ? 700 : 500,
-                  fontFamily: 'var(--font-sans)',
-                  cursor: 'pointer',
-                  boxShadow: active ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                  transition: 'background var(--dur-fast) var(--ease-out)',
-                }}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
+        {isClinicalReviewer && (
+          <div
+            role="tablist"
+            aria-label="Vista"
+            style={{
+              display: 'inline-flex',
+              padding: 4,
+              gap: 4,
+              background: 'var(--ink-100)',
+              borderRadius: 10,
+            }}
+          >
+            {(
+              [
+                { id: 'sessions', label: 'Por sesión' },
+                { id: 'events', label: 'Lista de eventos' },
+              ] as { id: ViewMode; label: string }[]
+            ).map((opt) => {
+              const active = vista === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    setViewMode(opt.id)
+                    setPage(1)
+                  }}
+                  style={{
+                    padding: '6px 14px',
+                    background: active ? '#fff' : 'transparent',
+                    color: active ? 'var(--ink-900)' : 'var(--ink-600)',
+                    border: 'none',
+                    borderRadius: 7,
+                    fontSize: 13,
+                    fontWeight: active ? 700 : 500,
+                    fontFamily: 'var(--font-sans)',
+                    cursor: 'pointer',
+                    boxShadow: active ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                    transition: 'background var(--dur-fast) var(--ease-out)',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         <LeyendaDeSeveridad />
       </div>
 
-      {viewMode === 'sessions' ? (
+      {vista === 'sessions' ? (
         <>
           {/* Tres estados, y el del medio es el que más importa de todo el panel.
 

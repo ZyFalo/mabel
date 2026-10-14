@@ -25,8 +25,7 @@ All admin services that compute research/analytics surfaces import
 
 Filtered (research / thesis / dashboard aggregations):
 - ``AdminMetricsService.metrics_usage / wellbeing / technical / study``
-- ``AdminMetricsService.metrics_safety`` (infraction_rate, top_keywords)
-- ``AdminMetricsService.export_csv`` (all tabs)
+- ``AdminMetricsService.export_csv`` (all tabs except ``safety``)
 - ``AdminMetricsService.dashboard_kpis`` (sus_avg, sessions_per_day_30d,
   mood_distribution_30d, latency_per_day_30d)
 - ``EmpathyRatingRepository.stats`` (distribución de empatía de la
@@ -37,6 +36,14 @@ NOT filtered (operational / legal safety surfaces that must include
 everyone regardless of consent scope):
 - ``audit_logs`` (legal requirement to log every action)
 - ``safety_events`` (required by SOS protocol — see also D-14)
+- ``AdminMetricsService.metrics_safety`` and its CSV (``export_csv`` with
+  ``tab="safety"``), since 2026-10-13 (change ``eventos-sueltos``, PO
+  decision 33). They used to filter, and the filter applied to past events:
+  whoever entered or left the eligible set (a consent change, a deleted
+  account, a clinical role granted by the admin) made all of their events
+  appear or vanish at once, and two exports told which ones were theirs.
+  The thesis' safety figures, which do filter, come from
+  ``scripts/cifras_de_seguridad_de_la_tesis.py``, once, at the close.
 - ``message_reports`` admin queue (legal triage)
 - Dashboard "what's happening now" KPIs: ``total_users``,
   ``users_new_this_week``, ``sessions_today``, ``safety_events_today``,

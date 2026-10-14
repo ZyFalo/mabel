@@ -36,7 +36,7 @@ from app.models.session import Session as SessionModel
 from app.models.survey_response import SurveyResponse
 from app.models.user import User
 from app.repositories.empathy_rating_repository import EmpathyRatingRepository
-from app.services.admin.safety_events_service import conversacion_para_el_administrador, extract_severity
+from app.services.admin.safety_events_service import extract_severity
 from app.services.consent_eligibility import get_research_eligible_user_ids
 
 # Pilot study runs in Bogotá. All admin "today / last 30 days / per-day bucket"
@@ -492,28 +492,26 @@ class AdminMetricsService:
     async def _last_safety_events(self) -> list[dict]:
         """Los últimos eventos de seguridad, para el widget del Resumen.
 
-        Last N safety events. We pull 30 (not 5) so the dashboard widget
-        has enough rows to group into 5 unique sessions client-side. The
-        field name `last_5_safety_events` is preserved for backward compat
-        with older frontends; the new "Últimas 5 sesiones" widget groups
-        this array by session_id and takes the top 5 sessions by recency.
-        Sin parámetro de grupo a propósito (R2-1).
+        Los cinco últimos, uno por fila. Hasta el 2026-10-13 se pedían treinta
+        para que el panel los agrupara en cinco conversaciones; ya no hay
+        conversación que agrupar (cambio `eventos-sueltos`), y el nombre
+        `last_5_safety_events` vuelve a decir la verdad. Sin parámetro de
+        grupo a propósito (R2-1).
 
         El Resumen es del administrador, así que cada evento sale como en su
-        vista de la cola (cambio `eventos-sin-llaves`, 2026-10-13): el día y no
-        la hora, sin conversación si nació de un reporte, y en un orden que
-        dentro del día no sigue la hora.
+        vista de la cola: el día y no la hora, sin conversación, y en un orden
+        que dentro del día no sigue la hora.
         """
         dia = _bogota_day_trunc(SafetyEvent.created_at)
-        last_5_result = await self.db.execute(select(SafetyEvent).order_by(dia.desc(), SafetyEvent.id.desc()).limit(30))
+        last_5_result = await self.db.execute(select(SafetyEvent).order_by(dia.desc(), SafetyEvent.id.desc()).limit(5))
         last_5_safety_events = []
         for ev in last_5_result.scalars().all():
-            # Seis campos, y cada uno se lee como en la vista del administrador
-            # de la cola: con las mismas tres funciones, no con una lectura
-            # propia. `test_el_widget_entrega_estos_seis_campos_y_ninguno_mas`
-            # falla si aquí entra otro. `session_id_truncated` es lo que deja
-            # agrupar los eventos por conversación en el widget.
-            conversacion = conversacion_para_el_administrador(ev)
+            # Cinco campos, y cada uno se lee como en la vista del
+            # administrador de la cola, con las mismas funciones.
+            # `test_el_widget_entrega_estos_cinco_campos_y_ninguno_mas` falla si
+            # aquí entra otro. Sin la conversación: se vacía cuando el
+            # estudiante la borra, y eso decía de quién era el evento (cambio
+            # `eventos-sueltos`).
             dia_del_evento = dia_de_bogota(ev.created_at)
             last_5_safety_events.append(
                 {
@@ -522,7 +520,6 @@ class AdminMetricsService:
                     "severity": extract_severity(ev.payload),
                     "status": ev.status,
                     "created_on": dia_del_evento.isoformat() if dia_del_evento else None,
-                    "session_id_truncated": str(conversacion)[:8] if conversacion else None,
                 }
             )
         return last_5_safety_events
@@ -1099,29 +1096,17 @@ class AdminMetricsService:
         # `redirect_shown` —que acompaña estructuralmente a su `risk_detected`—
         # contaba como una infracción más e inflaba la tasa.
         #
-        # RESEARCH SURFACE — used in the thesis "guardrail effectiveness"
-        # section, so we restrict both numerator and denominator to
-        # research-eligible users. The per_day / type_distribution above
-        # remain operational (admins need them to triage active safety
-        # events even from non-consenting users).
-        #
-        # Numerator caveat (Evo 005b): `safety_events.user_id` is nullable
-        # (ON DELETE SET NULL preserves events from deleted accounts; the
-        # repository also allows `user_id=None` for system-generated
-        # events). A plain `IN(eligible_ids)` predicate is NULL-rejecting,
-        # which would silently drop those rows and under-report the rate.
-        # We use `IN(eligible_ids) OR user_id IS NULL` so anonymized /
-        # system events still count toward "how many infractions did the
-        # guardrail catch in this window" — semantically correct since the
-        # numerator measures the guardrail's behavior, not the user's
-        # opt-in (and the message that triggered it was processed
-        # regardless of consent scope).
-        eligible_ids = await self._research_eligible_ids()
-        eligible_safety_filter = (
-            SafetyEvent.user_id.in_(eligible_ids) | SafetyEvent.user_id.is_(None)
-        )
-        eligible_msg_session_filter = await self.research_user_id_filter(SessionModel.user_id)
-
+        # OPERATIVA, sin el filtro de la investigación (cambio
+        # `eventos-sueltos`, decisión 33 del PO, 2026-10-13). Hasta entonces el
+        # numerador y el denominador solo contaban a quien entraba en la
+        # investigación, y el filtro se aplicaba a los eventos de siempre:
+        # cuando alguien entraba o salía del conjunto (un cambio de
+        # consentimiento, una cuenta borrada, un rol clínico concedido por el
+        # administrador), todos sus eventos aparecían o desaparecían de golpe,
+        # y comparar dos lecturas decía cuáles eran los suyos. Lo que no se
+        # filtra por persona no se puede restar. Las cifras de la tesis, que sí
+        # filtran, salen una vez al cierre:
+        # `scripts/cifras_de_seguridad_de_la_tesis.py`.
         risk_events_stmt = (
             select(func.count())
             .select_from(SafetyEvent)
@@ -1129,18 +1114,15 @@ class AdminMetricsService:
                 SafetyEvent.created_at >= from_dt,
                 SafetyEvent.created_at <= to_dt,
                 SafetyEvent.event_type == "risk_detected",
-                eligible_safety_filter,
             )
         )
         assistant_turns_stmt = (
             select(func.count())
             .select_from(Message)
-            .join(SessionModel, Message.session_id == SessionModel.id)
             .where(
                 Message.created_at >= from_dt,
                 Message.created_at <= to_dt,
                 Message.role == "assistant",
-                eligible_msg_session_filter,
             )
         )
         risk_events = int((await self.db.execute(risk_events_stmt)).scalar_one())
@@ -1162,14 +1144,12 @@ class AdminMetricsService:
         # ya tiene la rama `== null ? '—'`; esto es lo que la hace alcanzable.
         infraction_rate = (risk_events / assistant_turns * 100.0) if assistant_turns > 0 else None
 
-        # Top keywords (anonymized) — extract from safety_events.payload->>'keywords' (array).
-        # RESEARCH SURFACE — feeds thesis "what triggers safety filters"
-        # analysis. Restrict to consenting users' events.
+        # Top keywords — extract from safety_events.payload->>'keywords' (array).
+        # De todos los eventos, como la tasa (ver arriba).
         keywords_stmt = select(SafetyEvent.payload).where(
             SafetyEvent.created_at >= from_dt,
             SafetyEvent.created_at <= to_dt,
             SafetyEvent.payload.is_not(None),
-            eligible_safety_filter,
         )
         keywords_result = await self.db.execute(keywords_stmt)
         counter: dict[str, int] = {}
@@ -1297,8 +1277,11 @@ class AdminMetricsService:
         # against its base table.
         from_d, to_d = _date_range(from_date, to_date)
         from_dt, to_dt = _to_dt(from_d), _to_dt(to_d, end=True)
+        # Sin filtro para la pestaña Seguridad (cambio `eventos-sueltos`): su
+        # CSV es operativo, y nada de lo que exporta depende de quién entra en
+        # la investigación. Los dos filtros se calculan siempre, fuera de todo
+        # `if`, porque así los reconoce la guarda de `test_datos_de_investigacion.py`.
         eligible_session_filter = await self.research_user_id_filter(SessionModel.user_id)
-        eligible_safety_filter = await self.research_user_id_filter(SafetyEvent.user_id)
         eligible_survey_filter = await self.research_user_id_filter(SurveyResponse.user_id)
 
         if tab == "usage":
@@ -1412,10 +1395,17 @@ class AdminMetricsService:
             # y con él se juntaban los eventos de alguien antes de atribuirlos.
             # Y las filas van por día y, dentro del día, por `id`: en orden de
             # hora dirían cuál fue antes.
+            #
+            # Sin `session_id_hash` ni el filtro de la investigación (cambio
+            # `eventos-sueltos`, decisiones 32 y 33): la conversación se vacía
+            # cuando el estudiante la borra, y el conjunto de la investigación
+            # cambia cuando alguien entra o sale; las dos cosas, comparando dos
+            # exportaciones, decían de quién eran unos eventos. Este CSV es
+            # operativo, como el de la cola: las cifras de la tesis salen de
+            # `scripts/cifras_de_seguridad_de_la_tesis.py`.
             yield [
                 "date",
                 "event_id_hash",
-                "session_id_hash",
                 "event_type",
                 "status",
                 "severity",
@@ -1426,7 +1416,6 @@ class AdminMetricsService:
                 .where(
                     SafetyEvent.created_at >= from_dt,
                     SafetyEvent.created_at <= to_dt,
-                    eligible_safety_filter,
                 )
                 .order_by(dia, SafetyEvent.id)
             )
@@ -1440,13 +1429,9 @@ class AdminMetricsService:
                 # En `EVENTOS`, no en `INVESTIGACION` (R-1, 2026-09-22): Estudio y Uso
                 # los puede invertir el administrador con lo que ya tiene, y un
                 # evento en su espacio quedaría reidentificado. Ver `anonimizacion.py`.
-                # Un evento que nace de un reporte no lleva conversación: Reportes
-                # le enseña al administrador quién reportó.
-                conversacion = conversacion_para_el_administrador(ev)
                 yield [
                     dia_del_evento.isoformat() if dia_del_evento else "",
                     seudonimo(ev.id, ambito=EVENTOS),
-                    seudonimo(conversacion, ambito=EVENTOS) if conversacion else "",
                     ev.event_type,
                     ev.status,
                     str(gravedad) if gravedad is not None else "",

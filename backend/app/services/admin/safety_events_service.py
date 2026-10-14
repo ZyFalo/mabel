@@ -24,9 +24,8 @@ from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.anonimizacion import EVENTOS, seudonimo
 from app.core.fechas import dia_de_bogota
-from app.models.safety_event import TIPO_DE_REPORTE, SafetyEvent
+from app.models.safety_event import SafetyEvent
 from app.models.user import User
 from app.repositories.safety_event_repository import CIFRAS_DE_GRAVEDAD, SafetyEventRepository
 from app.schemas.admin import SafetyEventAdminItem, SafetyEventNote, SafetyEventStudent
@@ -226,29 +225,25 @@ def _notas_para_el_administrador(payload: dict | None) -> list[SafetyEventNote]:
     ]
 
 
-def conversacion_para_el_administrador(event: SafetyEvent) -> uuid.UUID | None:
-    """La conversación que el administrador puede asociar al evento, si alguna.
-
-    La regla vive aquí y la usan todas las salidas del administrador: la cola,
-    su CSV, el Resumen y el CSV de Métricas → Seguridad. Escrita en cada sitio,
-    un segundo tipo de evento que naciera de algo con nombre se arreglaría en
-    uno y se escaparía por los otros.
-    """
-    return None if event.event_type == TIPO_DE_REPORTE else event.session_id
-
-
 def item_para_el_administrador(event: SafetyEvent) -> SafetyEventAdminItem:
     """La vista del administrador de un evento, para la cola y para su PATCH.
 
     Las otras salidas del administrador (el CSV de la cola, el Resumen y el CSV
     de Métricas → Seguridad) no arman este objeto, pero leen cada cosa con las
-    mismas tres funciones: `conversacion_para_el_administrador`,
-    `extract_severity` y `core.fechas.dia_de_bogota`.
+    mismas funciones: `extract_severity` y `core.fechas.dia_de_bogota`.
+
+    Ningún evento lleva su conversación (cambio `eventos-sueltos`, decisión 32
+    del PO, 2026-10-13). Al principio solo los de un reporte iban sin ella;
+    pero la conversación de cualquier evento se vacía cuando el estudiante la
+    borra, o borra la cuenta (`ON DELETE SET NULL`), y el administrador veía el
+    evento pasar de «Sesión a1b2c3d4» a «Sin conversación asociada» con el
+    mismo `id`, mientras la bitácora le decía quién había borrado algo. Lo que
+    no se recibe no puede cambiar.
     """
     return SafetyEventAdminItem(
         id=event.id,
         event_type=event.event_type,
-        session_id_truncated=_truncate_id(conversacion_para_el_administrador(event), 8),
+        session_id_truncated=None,
         severity=extract_severity(event.payload),
         status=event.status,
         created_at=None,
@@ -475,19 +470,18 @@ class AdminSafetyEventsService:
         # 2026-10-13). El seudónimo de persona era fijo: el mismo valor en
         # todos los eventos de alguien, que es lo que permitía juntarlos antes
         # de atribuirlos. Y la hora exacta se cruzaba con las de sesión de cada
-        # estudiante con nombre. El de conversación se queda —agrupa lo de una
-        # conversación, que es de un día— salvo en los eventos de un reporte.
+        # estudiante con nombre. Tampoco lleva la conversación (cambio
+        # `eventos-sueltos`): se vacía cuando el estudiante la borra, y
+        # comparando dos exportaciones se sabía de quién eran esos eventos.
         yield [
             "id",
             "event_type",
-            "session_id_hash",
             "severity",
             "status",
             "created_on",
         ]
         for e in events:
             sev = extract_severity(e.payload)
-            conversacion = conversacion_para_el_administrador(e)
             dia = dia_de_bogota(e.created_at)
             # OJO: el orden de estos campos DEBE seguir el de la cabecera de
             # arriba. Hasta 2026-09 las filas emitían session_hash / user_hash /
@@ -500,10 +494,6 @@ class AdminSafetyEventsService:
             yield [
                 str(e.id),
                 e.event_type,
-                # Espacio propio (R-1, 2026-09-22): las exportaciones de investigación
-                # las puede invertir el administrador con lo que ya tiene, así que un
-                # evento no puede compartir espacio con ellas. Ver `anonimizacion.py`.
-                seudonimo(conversacion, ambito=EVENTOS) if conversacion is not None else "",
                 "" if sev is None else str(sev),
                 e.status,
                 dia.isoformat() if dia else "",
