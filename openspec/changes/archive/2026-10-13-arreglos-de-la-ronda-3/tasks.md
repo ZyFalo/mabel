@@ -148,4 +148,8 @@ Diez hallazgos sobre lo preparado, el 2026-10-13. Siete se corrigen aquí; tres 
   - Durante la segunda pasada se tocó el árbol de trabajo un instante mientras corrían los dos archivos del panel. Se repitieron los dos sin tocar nada: 60 de 60.
 - [x] 12.3 Revisión de código antes del commit
   - Diez hallazgos; siete corregidos aquí y tres llevados a su bloque (grupo 13).
-- [ ] 12.4 Commit, CI en verde, paso a `master` y comprobación en producción
+- [x] 12.4 Commit, CI en verde, paso a `master` y comprobación en producción
+  - Commit `d00217d` en `release/testing`; CI #122 en verde (2 min 49 s).
+  - `master` = `f364eca`, subido a las 20:21 del 2026-10-13 con el árbol idéntico al de `release/testing`. Sin pedirlo, por la decisión del PO de ese día (pregunta 27); se le avisa después.
+  - Producción lo servía a las 20:21:49, 49 segundos después. Comprobado sin sesión y sin dejar rastro: un correo de 255 caracteres da 422 «El email es demasiado largo» en `/auth/login` y en `/auth/forgot-password`, y la bitácora no ganó ninguna fila en esos diez minutos (solo lectura); un token inventado responde «Token inválido»; el trozo de Configuración dice «Guardar líneas» y lleva `f364eca`.
+  - Sin comprobar en producción, porque necesitan una sesión o al modelo: la respuesta vacía, la frase de identidad y el Resumen sin sondeo. Las cubren las pruebas.

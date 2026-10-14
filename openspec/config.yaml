@@ -19,8 +19,9 @@ context: |
   (backend/tests/support.py, sin base de datos), vitest, y Playwright e2e
   que solo corren en local. Despliegue: Railway (web + cron) y Modal.
 
-  Fuentes de verdad: el código y docs/*.md. openspec/specs/ tiene 30
-  capacidades tras archivar ① a ⑧ el 2026-09-27; las de marzo siguen
+  Fuentes de verdad: el código y docs/*.md. openspec/specs/ tiene 31
+  capacidades (30 tras archivar ① a ⑧ el 2026-09-27, y
+  textos-para-el-usuario desde el 2026-10-13); las de marzo siguen
   en parte desfasadas, y 38 capacidades de cambios archivados antes
   nunca se sincronizaron. Por decisión del PO, los
   cambios AÑADEN requisitos en capacidades con nombre propio y no

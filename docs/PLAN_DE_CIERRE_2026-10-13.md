@@ -286,8 +286,8 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 
 | Bloque | Cambio | Estado |
 |---|---|---|
-| A | A1 `arreglos-de-la-ronda-3` | En curso |
-| A | A2 `eventos-sin-llaves` | Pendiente |
+| A | A1 `arreglos-de-la-ronda-3` | **Desplegado** el 2026-10-13: `d00217d`, en `master` como `f364eca` |
+| A | A2 `eventos-sin-llaves` | En curso: propuesta, diseño, tareas y specs escritos |
 | A | A3 `alcances-del-admin` | Pendiente |
 | A | A4 ⑭ `sesion-y-cabeceras` | 2 de 52 tareas |
 | B | B1 `deteccion-en-dos-capas` | Pendiente |
