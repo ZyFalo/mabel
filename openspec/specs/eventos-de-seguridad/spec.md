@@ -46,13 +46,13 @@ Los estados `active`, `reviewed` y `resolved` de un evento de seguridad SHALL mo
 - **Verificado por**: mutaciones M10 y M12 del diseño
 
 ### Requirement: Un evento sin conversación es su propio grupo en la cola
-En la vista por conversaciones de la cola, un evento que llega sin prefijo de conversación SHALL pintarse como un grupo propio. NO SHALL agruparse con los demás eventos sin conversación.
+En la vista por conversaciones de la cola, que solo tiene revisión clínica, un evento que llega sin conversación SHALL pintarse como un grupo propio. NO SHALL agruparse con los demás eventos sin conversación.
 
-#### Scenario: Dos reportes de dos personas no caen en la misma tarjeta
-- **GIVEN** dos eventos `user_report` sin conversación, vistos por el administrador
+#### Scenario: Dos eventos sin conversación no caen en la misma tarjeta
+- **GIVEN** dos eventos sin conversación, vistos por el revisor clínico
 - **WHEN** se pinta la cola por conversaciones
 - **THEN** hay dos grupos, no uno, y ninguno se llama «(sin sesión)»
-- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cola-sin-llaves.test.tsx` («dos eventos sin conversación son dos tarjetas, no una», y en el Resumen, «dos eventos sin conversación son dos filas»)
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cola-sin-llaves.test.tsx` («dos eventos sin conversación son dos tarjetas, no una»)
 
 ### Requirement: La cola pinta la fecha cuando no hay hora, y las notas sin texto como tales
 Cuando un evento llega sin hora, la cola y el Resumen SHALL pintar su día tal como lo mandó el servidor, sin pasarlo por una conversión de zona horaria, y la columna SHALL llamarse «Fecha» y no «Fecha / hora». Cuando una nota llega marcada como oculta, la ficha del evento SHALL decir que hay una nota de revisión clínica, y NO SHALL decir que no se dejó nota.
@@ -108,4 +108,28 @@ La gravedad que ordena y filtra la cola y la que muestran la cola, su CSV, el Re
 - **WHEN** el Resumen o el CSV de Seguridad vuelven a leer la gravedad por su cuenta, unas notas en un payload con otra forma vuelven a tumbar la vista, anotar un evento así vuelve a fallar, la gravedad vuelve a aceptar las cifras que no caben, o el payload del administrador vuelve a llevar el valor guardado
 - **THEN** cae la prueba correspondiente
 - **Verificado por**: mutaciones A2-M40, A2-M41, A2-M43, A2-M45, A2-M46 y A2-M47 (`tasks.md`, grupo 2)
+
+### Requirement: La cola del administrador es una lista, y el Resumen muestra eventos sueltos
+Para el administrador, la cola de eventos SHALL pintarse como una lista de eventos, sin la vista por conversaciones ni su conmutador. El conmutador SHALL pintarse para revisión clínica, y decidirse por el rol de quien mira, no por los datos recibidos. El widget del Resumen SHALL llamarse «Últimos eventos de seguridad» y pintar una fila por evento, con su fecha, su tipo, su gravedad y su estado, sin columna de conversación.
+
+#### Scenario: El administrador ve la lista
+- **WHEN** el administrador abre la cola de eventos
+- **THEN** ve la lista de eventos y no hay conmutador «Por sesión / Lista de eventos»
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/eventos-sueltos.test.tsx` y el caso «sueltos: el administrador ve la lista, sin conmutador» de `frontend/e2e/panel-estados.spec.ts`, con axe
+
+#### Scenario: Revisión clínica conserva la vista por conversaciones
+- **WHEN** el revisor clínico abre la cola
+- **THEN** ve el conmutador, y por defecto la vista por conversaciones
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/eventos-sueltos.test.tsx`
+
+#### Scenario: El Resumen
+- **GIVEN** cinco eventos recientes
+- **WHEN** el administrador abre el Resumen
+- **THEN** el widget se llama «Últimos eventos de seguridad», tiene una fila por evento y ninguna columna de conversación
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/eventos-sueltos.test.tsx`
+
+#### Scenario: Guarda invertida
+- **WHEN** el conmutador vuelve a pintarse para el administrador, o el widget vuelve a agrupar por conversación
+- **THEN** cae la prueba correspondiente
+- **Verificado por**: mutaciones de `tasks.md`, grupo 4
 

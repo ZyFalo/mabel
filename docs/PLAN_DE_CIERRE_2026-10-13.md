@@ -296,7 +296,7 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 |---|---|---|
 | A | A1 `arreglos-de-la-ronda-3` | **Desplegado** el 2026-10-13: `d00217d`, en `master` como `f364eca` |
 | A | A2 `eventos-sin-llaves` | **Desplegado** el 2026-10-13: `f1f27fa`, en `master` como `93cb2a4`. Dejó tres cosas para A3 (§4) |
-| A | A3a `eventos-sueltos` | En curso: código, pruebas y documentación hechos; falta la revisión, el CI y el despliegue |
+| A | A3a `eventos-sueltos` | **Desplegado** el 2026-10-13: `7c00f6c`, en `master` como `24db49d` |
 | A | A3 `alcances-del-admin` | Pendiente. Mapa del código hecho el 2026-10-13 |
 | A | A4 ⑭ `sesion-y-cabeceras` | 2 de 52 tareas |
 | B | B1 `deteccion-en-dos-capas` | Pendiente |
