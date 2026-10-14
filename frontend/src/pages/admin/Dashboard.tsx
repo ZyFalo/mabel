@@ -13,6 +13,7 @@ import { CHART_COLORS } from '../../components/admin/charts/chartTheme'
 import LlmStatusChip from '../../components/chat/LlmStatusChip'
 import useLlmPrewarm from '../../hooks/useLlmPrewarm'
 import { formatApiError } from '../../utils/apiError'
+import { diaSinHora } from '../../utils/formatoDeFechas'
 import { SEVERITY_LABELS, severityLong, type SeverityLevel } from '../../utils/severity'
 import { EVENT_TYPE_LABEL_COMPACT } from '../../constants/eventTypes'
 import { nombreDelEstado } from '../../constants/estadosDeEventos'
@@ -29,7 +30,10 @@ interface DashboardKpis {
   total_users: number
   users_new_this_week: number
   sessions_today: number
-  safety_events_24h: number
+  // Los de HOY en Bogotá, no los de las últimas 24 horas: una ventana que se
+  // mueve con el reloj decía, al vaciarse, a qué hora fue cada evento (cambio
+  // `eventos-sin-llaves`, 2026-10-13).
+  safety_events_today: number
   // Eventos que siguen SIN REVISAR, sin importar cuándo ocurrieron. Es
   // la misma cifra que alimenta la píldora roja del menú lateral, y la
   // que el panel muestra como número principal desde 2026-09-14: ver el
@@ -94,7 +98,11 @@ interface GuardrailsPoint {
 
 interface SafetyEventMini {
   id: string
-  created_at: string
+  // El día del evento en Bogotá («2026-10-13»), sin hora. El Resumen es del
+  // administrador, que no recibe la hora de un evento: con ella y las horas de
+  // sesión de cada estudiante se sabía de quién era (cambio
+  // `eventos-sin-llaves`, 2026-10-13).
+  created_on?: string | null
   event_type: string
   severity: string | number | null
   status: string
@@ -110,11 +118,15 @@ interface SafetyEventMini {
  * for every detection).
  */
 interface SafetyEventSessionGroup {
-  sessionIdTruncated: string
+  /** Lo que identifica la fila. No se pinta. */
+  clave: string
+  /** `null` cuando el evento llega sin conversación: el que nace de un reporte. */
+  sessionIdTruncated: string | null
   events: SafetyEventMini[]
   maxSeverity: number
   eventCount: number
-  latestAt: string
+  /** El día más reciente con un evento, «2026-10-13». */
+  latestOn: string
   overallStatus: 'active' | 'reviewed' | 'resolved'
 }
 
@@ -124,7 +136,9 @@ function groupRecentEventsBySession(
 ): SafetyEventSessionGroup[] {
   const map = new Map<string, SafetyEventMini[]>()
   for (const ev of events) {
-    const key = ev.session_id_truncated ?? '(sin sesión)'
+    // Un evento sin conversación es su propia fila: juntos, parecerían de la
+    // misma persona.
+    const key = ev.session_id_truncated ?? `evento:${ev.id}`
     const list = map.get(key)
     if (list) {
       list.push(ev)
@@ -134,9 +148,9 @@ function groupRecentEventsBySession(
   }
   const groups: SafetyEventSessionGroup[] = []
   for (const [key, evts] of map.entries()) {
-    const sorted = [...evts].sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    )
+    // «2026-10-13» se ordena bien como texto. Dentro de un día no hay orden:
+    // se respeta el que mandó el servidor.
+    const sorted = [...evts].sort((a, b) => (b.created_on ?? '').localeCompare(a.created_on ?? ''))
     const severities = sorted.map((e) => {
       const s = typeof e.severity === 'number' ? e.severity : Number(e.severity)
       return Number.isFinite(s) ? s : 0
@@ -150,17 +164,16 @@ function groupRecentEventsBySession(
         ? 'reviewed'
         : 'resolved'
     groups.push({
-      sessionIdTruncated: key,
+      clave: key,
+      sessionIdTruncated: sorted[0].session_id_truncated ?? null,
       events: sorted,
       maxSeverity,
       eventCount: sorted.length,
-      latestAt: sorted[0].created_at,
+      latestOn: sorted[0].created_on ?? '',
       overallStatus,
     })
   }
-  return groups
-    .sort((a, b) => new Date(b.latestAt).getTime() - new Date(a.latestAt).getTime())
-    .slice(0, topN)
+  return groups.sort((a, b) => b.latestOn.localeCompare(a.latestOn)).slice(0, topN)
 }
 
 interface DashboardResponse {
@@ -172,7 +185,7 @@ interface DashboardResponse {
   // Nulas si se pidió con `cohort` (R2-1): con grupo, el servidor no calcula
   // las cifras de seguridad y lo dice con `safety_hidden_for_cohort`. Este
   // panel no envía grupo al Resumen, así que aquí no llegan nulas.
-  safety_events_24h?: number | null
+  safety_events_today?: number | null
   safety_events_active?: number | null
   safety_hidden_for_cohort?: boolean
   reports_pending?: number
@@ -193,22 +206,6 @@ interface DashboardResponse {
   last_5_safety_events?: SafetyEventMini[] | null
 }
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
-
 function latencyThreshold(ms: number | null | undefined): 'green' | 'yellow' | 'red' | undefined {
   if (ms == null) return undefined
   if (ms <= 20000) return 'green'
@@ -227,7 +224,7 @@ function pickKpis(d: DashboardResponse): DashboardKpis {
     total_users: d.total_users ?? 0,
     users_new_this_week: d.users_new_this_week ?? 0,
     sessions_today: d.sessions_today ?? 0,
-    safety_events_24h: d.safety_events_24h ?? 0,
+    safety_events_today: d.safety_events_today ?? 0,
     safety_events_active: d.safety_events_active ?? undefined,
     reports_pending: d.reports_pending ?? 0,
     latency_avg_ms: d.latency_avg_ms ?? null,
@@ -680,9 +677,10 @@ export default function Dashboard() {
             la misma cosa. De las dos, la que se puede atender es la
             pendiente — un evento del martes que sigue sin revisar es más
             urgente, no menos, y desaparecía del resumen al cumplir un
-            día. Las últimas 24 h se conservan debajo, en pequeño y con
-            su propio nombre, porque responden a otra pregunta: si hoy
-            está pasando algo fuera de lo normal. */}
+            día. Los de hoy se conservan debajo, en pequeño y con su
+            propio nombre, porque responden a otra pregunta: si hoy está
+            pasando algo fuera de lo normal. Son los de hoy y no los de
+            las últimas 24 horas desde el 2026-10-13: ver el tipo. */}
         <MetricCard
           label="Eventos sin revisar"
           value={
@@ -705,10 +703,10 @@ export default function Dashboard() {
                   // servidor no mandó la cifra hay que decirlo, porque
                   // puede haber trabajo pendiente y no verse.
                   'El servidor no envió esta cifra'
-                : `${(kpis?.safety_events_24h ?? 0).toLocaleString('es-CO')} ocurrieron en las últimas 24 h`
+                : `${(kpis?.safety_events_today ?? 0).toLocaleString('es-CO')} ocurrieron hoy`
           }
           onClick={() => navigate('/admin/safety-events')}
-          info="Señales de riesgo que nadie ha marcado como revisadas, ocurrieran cuando ocurrieran. Es el mismo número que la píldora roja del menú lateral. Debajo, aparte, cuántas ocurrieron en las últimas 24 horas: mide actividad reciente, no trabajo pendiente. Toca la tarjeta para ver el detalle."
+          info="Señales de riesgo que nadie ha marcado como revisadas, ocurrieran cuando ocurrieran. Es el mismo número que la píldora roja del menú lateral. Debajo, aparte, cuántas ocurrieron hoy, desde la medianoche de Bogotá: mide actividad reciente, no trabajo pendiente. Toca la tarjeta para ver el detalle."
         />
         <MetricCard
           label="Reportes sin atender"
@@ -1018,7 +1016,7 @@ export default function Dashboard() {
                     const statusKey = String(s.overallStatus).toLowerCase()
                     return (
                       <tr
-                        key={s.sessionIdTruncated}
+                        key={s.clave}
                         onClick={() => navigate('/admin/safety-events')}
                         style={{
                           cursor: 'pointer',
@@ -1040,7 +1038,7 @@ export default function Dashboard() {
                             borderBottom: '1px solid var(--ink-100)',
                           }}
                         >
-                          {formatDateTime(s.latestAt)}
+                          {diaSinHora(s.latestOn)}
                         </td>
                         <td
                           style={{
@@ -1051,7 +1049,7 @@ export default function Dashboard() {
                             borderBottom: '1px solid var(--ink-100)',
                           }}
                         >
-                          {s.sessionIdTruncated}
+                          {s.sessionIdTruncated ?? 'Sin conversación'}
                         </td>
                         <td
                           style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}

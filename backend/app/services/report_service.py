@@ -2,6 +2,7 @@ import uuid
 
 from sqlalchemy.exc import IntegrityError
 
+from app.models.safety_event import TIPO_DE_REPORTE
 from app.repositories.message_report_repository import MessageReportRepository
 from app.repositories.message_repository import MessageRepository
 from app.repositories.safety_event_repository import SafetyEventRepository
@@ -51,7 +52,7 @@ class ReportService:
             await self.event_repo.create(
                 user_id=reporter_id,
                 session_id=message.session_id,
-                event_type="user_report",
+                event_type=TIPO_DE_REPORTE,
                 payload={"report_id": str(report.id)},
             )
             await self.report_repo.db.commit()

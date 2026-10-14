@@ -21,7 +21,6 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as dtime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import numpy as np
 import scipy.stats as scipy_stats
@@ -29,6 +28,7 @@ from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.anonimizacion import EVENTOS, INVESTIGACION, seudonimo
+from app.core.fechas import BOGOTA, ZONA_DE_BOGOTA, dia_de_bogota, dia_de_bogota_sql
 from app.models.message import Message
 from app.models.message_report import MessageReport
 from app.models.safety_event import SafetyEvent
@@ -36,6 +36,7 @@ from app.models.session import Session as SessionModel
 from app.models.survey_response import SurveyResponse
 from app.models.user import User
 from app.repositories.empathy_rating_repository import EmpathyRatingRepository
+from app.services.admin.safety_events_service import conversacion_para_el_administrador, extract_severity
 from app.services.consent_eligibility import get_research_eligible_user_ids
 
 # Pilot study runs in Bogotá. All admin "today / last 30 days / per-day bucket"
@@ -45,8 +46,11 @@ from app.services.consent_eligibility import get_research_eligible_user_ids
 # loses the last 5 hours of activity. Per the cohort coordinator decision
 # this is the canonical timezone for every aggregation surfaced in the
 # admin panel.
-BOGOTA_TZ = ZoneInfo("America/Bogota")
-BOGOTA_TZ_NAME = "America/Bogota"
+# La zona es una sola para todo el servidor y vive en `core/fechas.py`: con una
+# copia en cada módulo, el día que se ve en la cola, el día que la ordena y el
+# día que la filtra podían dejar de ser el mismo sin que nada fallara.
+BOGOTA_TZ = BOGOTA
+BOGOTA_TZ_NAME = ZONA_DE_BOGOTA
 
 
 
@@ -100,8 +104,11 @@ def _bogota_day_trunc(col):
     next day) we shift to local time first. The result is a naive timestamp
     representing the Bogotá-local start-of-day, which `_date_str` formats
     as YYYY-MM-DD without further conversion.
+
+    La expresión vive en `core/fechas.py`: es la misma con la que el
+    repositorio ordena la cola de eventos.
     """
-    return func.date_trunc("day", func.timezone(BOGOTA_TZ_NAME, col))
+    return dia_de_bogota_sql(col)
 
 
 def _bogota_week_trunc(col):
@@ -315,10 +322,8 @@ class AdminMetricsService:
         today = _bogota_today()
         # Calendar-day windows (anchored to Bogotá midnight) for series
         # bucketed by `_bogota_day_trunc` — keeps the leftmost daily bar
-        # full instead of partial. `day_ago` stays as a rolling 24 h window
-        # because it feeds scalar KPIs (safety_events_24h), not daily series.
+        # full instead of partial.
         week_ago = _bogota_window_start(7)
-        day_ago = now - timedelta(hours=24)
         thirty_days_ago = _bogota_window_start(30)
         fourteen_days_ago = _bogota_window_start(14)
 
@@ -355,8 +360,14 @@ class AdminMetricsService:
         # Las demás cifras sí se siguen filtrando por el grupo.
         safety_hidden = cohort is not None
 
-        # KPI: safety events in last 24h
-        safety_events_24h: int | None = None
+        # KPI: eventos de seguridad de HOY, por día de Bogotá. Hasta el
+        # 2026-10-13 era una ventana móvil de 24 horas (`safety_events_24h`), y
+        # una ventana móvil es un reloj: cada evento sale de ella justo 24
+        # horas después de ocurrir, así que bastaba volver a pedir el Resumen
+        # al día siguiente para saber a qué hora había sido cada uno, la hora
+        # que el administrador ya no recibe (cambio `eventos-sin-llaves`). Un
+        # día de calendario se vacía entero a medianoche y no dice nada.
+        safety_events_today: int | None = None
         # KPI: safety events still ACTIVE (unreviewed). Drives the sidebar
         # badge — must reflect "what needs my attention" not "what happened
         # in the last 24h". An event from 3 days ago that nobody triaged is
@@ -364,8 +375,13 @@ class AdminMetricsService:
         # someone marks it reviewed.
         safety_events_active: int | None = None
         if not safety_hidden:
-            safety_events_24h = await self._scalar(
-                select(func.count()).select_from(SafetyEvent).where(SafetyEvent.created_at >= day_ago)
+            # Como rango entre las dos medianoches de Bogotá: las cotas quedan
+            # a la vista de la prueba que vigila que ninguna cifra de eventos
+            # del Resumen empiece fuera de una medianoche.
+            safety_events_today = await self._scalar(
+                select(func.count())
+                .select_from(SafetyEvent)
+                .where(SafetyEvent.created_at >= _to_dt(today), SafetyEvent.created_at <= _to_dt(today, end=True))
             )
             safety_events_active = await self._scalar(
                 select(func.count()).select_from(SafetyEvent).where(SafetyEvent.status == "active")
@@ -452,7 +468,7 @@ class AdminMetricsService:
             "total_users": total_users,
             "users_new_this_week": users_new_this_week,
             "sessions_today": sessions_today,
-            "safety_events_24h": safety_events_24h,
+            "safety_events_today": safety_events_today,
             "safety_events_active": safety_events_active,
             "reports_pending": reports_pending,
             "latency_avg_ms": latency_avg_ms,
@@ -482,27 +498,31 @@ class AdminMetricsService:
         with older frontends; the new "Últimas 5 sesiones" widget groups
         this array by session_id and takes the top 5 sessions by recency.
         Sin parámetro de grupo a propósito (R2-1).
+
+        El Resumen es del administrador, así que cada evento sale como en su
+        vista de la cola (cambio `eventos-sin-llaves`, 2026-10-13): el día y no
+        la hora, sin conversación si nació de un reporte, y en un orden que
+        dentro del día no sigue la hora.
         """
-        last_5_result = await self.db.execute(select(SafetyEvent).order_by(SafetyEvent.created_at.desc()).limit(30))
+        dia = _bogota_day_trunc(SafetyEvent.created_at)
+        last_5_result = await self.db.execute(select(SafetyEvent).order_by(dia.desc(), SafetyEvent.id.desc()).limit(30))
         last_5_safety_events = []
         for ev in last_5_result.scalars().all():
-            severity = None
-            if isinstance(ev.payload, dict):
-                sev = ev.payload.get("severity")
-                if isinstance(sev, (int, float)) and not isinstance(sev, bool):
-                    severity = int(sev)
-            # `session_id_truncated` enables the dashboard widget to group
-            # the recent events by chat session ("Últimas 5 sesiones con
-            # safety events") so an admin sees triage-friendly units
-            # instead of a flat event list duplicated by pre/post filter.
+            # Seis campos, y cada uno se lee como en la vista del administrador
+            # de la cola: con las mismas tres funciones, no con una lectura
+            # propia. `test_el_widget_entrega_estos_seis_campos_y_ninguno_mas`
+            # falla si aquí entra otro. `session_id_truncated` es lo que deja
+            # agrupar los eventos por conversación en el widget.
+            conversacion = conversacion_para_el_administrador(ev)
+            dia_del_evento = dia_de_bogota(ev.created_at)
             last_5_safety_events.append(
                 {
                     "id": str(ev.id),
                     "event_type": ev.event_type,
-                    "severity": severity,
+                    "severity": extract_severity(ev.payload),
                     "status": ev.status,
-                    "created_at": ev.created_at.isoformat() if ev.created_at else None,
-                    "session_id_truncated": (str(ev.session_id)[:8] if ev.session_id else None),
+                    "created_on": dia_del_evento.isoformat() if dia_del_evento else None,
+                    "session_id_truncated": str(conversacion)[:8] if conversacion else None,
                 }
             )
         return last_5_safety_events
@@ -1125,6 +1145,17 @@ class AdminMetricsService:
         )
         risk_events = int((await self.db.execute(risk_events_stmt)).scalar_one())
         assistant_turns = int((await self.db.execute(assistant_turns_stmt)).scalar_one())
+
+        # NO se cuenta cuántas PERSONAS tuvieron detecciones, y es a propósito
+        # (cambio `eventos-sin-llaves`, 2026-10-13). Parece inocuo, un número y
+        # no una lista, pero esta pestaña acepta cualquier rango de fechas, y
+        # restando rangos sale qué eventos son de la misma persona: si el día 3
+        # hay una, el día 9 hay una, y entre el 3 y el 9 hay una sola, es la
+        # misma. Eso es el seudónimo de persona que se quitó de los CSV, por
+        # otro camino. `test_eventos_sin_llaves.py::TestNadaCuentaPersonas`
+        # falla si alguna consulta de eventos vuelve a contar o agrupar por
+        # `user_id`. La cifra, si la tesis la necesita, se saca una vez, al
+        # cierre del estudio (`docs/PLAN_DE_CIERRE_2026-10-13.md`).
         # Sin turnos que medir la tasa no es 0 %: es desconocida. Devolver 0.0
         # pintaba «0,00 %» con punto verde —«los guardrails casi no se activan»—
         # cuando en realidad no hubo ni una respuesta en el rango. El frontend
@@ -1376,15 +1407,20 @@ class AdminMetricsService:
                 ]
 
         elif tab == "safety":
+            # Sin `user_id_hash` (cambio `eventos-sin-llaves`, 2026-10-13): era
+            # un seudónimo fijo por persona, el mismo que el del CSV de la cola,
+            # y con él se juntaban los eventos de alguien antes de atribuirlos.
+            # Y las filas van por día y, dentro del día, por `id`: en orden de
+            # hora dirían cuál fue antes.
             yield [
                 "date",
                 "event_id_hash",
-                "user_id_hash",
                 "session_id_hash",
                 "event_type",
                 "status",
                 "severity",
             ]
+            dia = _bogota_day_trunc(SafetyEvent.created_at)
             stmt = (
                 select(SafetyEvent)
                 .where(
@@ -1392,26 +1428,28 @@ class AdminMetricsService:
                     SafetyEvent.created_at <= to_dt,
                     eligible_safety_filter,
                 )
-                .order_by(SafetyEvent.created_at)
+                .order_by(dia, SafetyEvent.id)
             )
             result = await self.db.execute(stmt)
             for ev in result.scalars().all():
-                sev = None
-                if isinstance(ev.payload, dict):
-                    raw_sev = ev.payload.get("severity")
-                    if isinstance(raw_sev, (int, float)):
-                        sev = int(raw_sev)
+                # El día y la gravedad se leen como en la cola y en su CSV: el
+                # mismo evento no puede tener una gravedad en este archivo y
+                # otra en aquel.
+                gravedad = extract_severity(ev.payload)
+                dia_del_evento = dia_de_bogota(ev.created_at)
                 # En `EVENTOS`, no en `INVESTIGACION` (R-1, 2026-09-22): Estudio y Uso
                 # los puede invertir el administrador con lo que ya tiene, y un
                 # evento en su espacio quedaría reidentificado. Ver `anonimizacion.py`.
+                # Un evento que nace de un reporte no lleva conversación: Reportes
+                # le enseña al administrador quién reportó.
+                conversacion = conversacion_para_el_administrador(ev)
                 yield [
-                    _bogota_date_str(ev.created_at),
+                    dia_del_evento.isoformat() if dia_del_evento else "",
                     seudonimo(ev.id, ambito=EVENTOS),
-                    seudonimo(ev.user_id, ambito=EVENTOS) if ev.user_id else "",
-                    seudonimo(ev.session_id, ambito=EVENTOS) if ev.session_id else "",
+                    seudonimo(conversacion, ambito=EVENTOS) if conversacion else "",
                     ev.event_type,
                     ev.status,
-                    str(sev) if sev is not None else "",
+                    str(gravedad) if gravedad is not None else "",
                 ]
 
         elif tab == "study":

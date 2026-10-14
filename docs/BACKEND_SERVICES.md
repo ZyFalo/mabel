@@ -451,7 +451,7 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 - `research_user_id_filter(user_id_col)` — devuelve `user_id_col.in_(eligible_ids)` para queries sin JOIN a `User`.
 
 **Métodos públicos**:
-- `async dashboard_kpis(cohort=None) -> dict` — KPIs: `total_users`, `users_new_this_week`, `sessions_today`, `safety_events_24h`, `safety_events_active`, `reports_pending`, `latency_avg_ms`, `sessions_per_day_30d`, `mood_distribution_30d`, `latency_per_day_30d`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`, `sus_avg`.
+- `async dashboard_kpis(cohort=None) -> dict` — KPIs: `total_users`, `users_new_this_week`, `sessions_today`, `safety_events_today` (los de hoy en Bogotá; hasta el 2026-10-13, `safety_events_24h`, una ventana móvil que al vaciarse decía la hora de cada evento), `safety_events_active`, `reports_pending`, `latency_avg_ms`, `sessions_per_day_30d`, `mood_distribution_30d`, `latency_per_day_30d`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`, `sus_avg`.
 - `async metrics_usage(from_date, to_date, cohort)` — sesiones/día, mensajes/sesión, retention.
 - `async metrics_wellbeing(from_date, to_date, cohort)` — ánimo, sueño, foco, energía, estrés y soledad por día o semana, y el resumen del ánimo en la escala 1-5: media, mediana, DE e IC 95 % con t de Student (`_ci95`). La comparación pre/post no está aquí, sino en `metrics_study`.
 - `async metrics_technical(from_date, to_date, cohort)` — percentiles de latencia por día, `pct_turns_under_20s` y tokens por día.
@@ -498,15 +498,18 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 **Reglas**: D-03 (sanitiza payload), D-07, D-08, D-12. Desde D-29 (2026-09-14): la identidad del estudiante se expone **solo** al rol `clinical_reviewer`, nunca al administrador técnico, y cada lectura deja rastro en `audit_logs`.
 
+**Dos vistas del mismo evento** (2026-10-13, cambio `eventos-sin-llaves`). `_to_item` es la clínica, la de siempre. `item_para_el_administrador` se construye campo por campo y no quitándole cosas a la otra: el día (`created_on`, con `core/fechas.py::dia_de_bogota`) y `created_at` en `None`; del `payload`, solo `CLAVES_PARA_EL_ADMINISTRADOR`; las notas sin su texto (`_notas_para_el_administrador`, salvo las de otro administrador); y sin conversación en los eventos `TIPO_DE_REPORTE` (`conversacion_para_el_administrador`, la única copia de esa regla: la usan también el CSV de la cola, el Resumen y el CSV de Métricas → Seguridad). La bandera que elige la vista es la que ya existía, `reveal_identity`: una segunda podría quedar encendida con la primera apagada. El listado le pasa además `sin_hora` al repositorio, que entonces ordena por día de Bogotá y después por `id`; el CSV de la cola, igual. El filtro por fechas del repositorio corta el día en Bogotá para los dos roles. Cada cosa se lee en un solo sitio: el día por el que se ordena, en `core/fechas.py::dia_de_bogota_sql` (la cola, el Resumen y el CSV de Seguridad); y la gravedad, en `extract_severity`, que la lee como `_SEVERITY_EXPR` del repositorio y con su mismo patrón (`CIFRAS_DE_GRAVEDAD`: de una a nueve cifras), porque si no un evento se ordenaría por una gravedad y se pintaría con otra. El Resumen y el CSV de Seguridad no arman la vista entera: leen con esas mismas funciones. `payload` es JSONB libre: si no es un objeto, la vista sale sin gravedad, sin payload y sin notas, en vez de fallar, y el `PATCH` con nota lo sustituye por un objeto. Por qué, en `docs/ADMIN_PANEL.md` §4.
+
 **State machine**: `active → reviewed`, `reviewed → resolved`. Resto → `INVALID_TRANSITION`.
 
 **Constantes**:
+- `CLAVES_PARA_EL_ADMINISTRADOR = ("severity", "keywords", "filter", "trigger", "lines_shown")` — lo único del `payload` que sale hacia el administrador. Una clave nueva no sale hasta que alguien la añada aquí.
 - `_FORBIDDEN_PAYLOAD_KEYS = frozenset({"content","message","text","raw_message"})` — defensive en caso de que un caller buggy haya almacenado contenido.
 - `_PAYLOAD_KEYS_RENDERED_APART = frozenset({"admin_notes"})` (D-29) — no filtra nada, pero ahora se devuelve estructurado en `notes_history`; dejarlo también en el JSON crudo lo pintaría dos veces en la ficha del evento.
 
 **Constructor**: `AdminSafetyEventsService(db)`.
 
-**Helpers de módulo** (el `_hash16` de antes se retiró en `4e84b8e`; el CSV usa `seudonimo()`): `_truncate_id`, `_extract_severity(payload)`, `_sanitize_payload(payload)`, `_to_item(event, student=None)`, y dos nuevos (D-29):
+**Helpers de módulo** (el `_hash16` de antes se retiró en `4e84b8e`; el CSV usa `seudonimo()`): `_truncate_id`, `extract_severity(payload)`, `_sanitize_payload(payload)`, `_to_item(event, student=None)`, y dos nuevos (D-29):
 - `_extract_notes_history(payload) -> list[SafetyEventNote]` — reconstruye el historial de revisiones desde `payload.admin_notes`. Existe porque el panel lo pintaba desde hacía meses y el backend **nunca envió el campo**; encima el frontend leía la clave `notes` mientras el repositorio escribe `note`. Tolera ambas claves y descarta entradas que no sean `dict` (el `payload` es JSONB libre y una fila con basura no debe tumbar la ficha entera).
 - `_build_student(event, students_by_id) -> SafetyEventStudent` — resuelve la identidad o declara que la cuenta ya no está. Dos caminos llevan a `status="deleted"`: `user_id IS NULL` (hard DELETE con SET NULL, D-14) o un `user_id` que ya no resuelve.
 

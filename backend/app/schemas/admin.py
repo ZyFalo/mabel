@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -188,6 +188,11 @@ class SafetyEventNote(BaseModel):
     status: str | None = None
     note: str | None = None
     by_role: str | None = None
+    # La nota existe y su texto no viaja a quien mira: es de revisión clínica y
+    # quien mira es el administrador (cambio `eventos-sin-llaves`, 2026-10-13).
+    # Campo propio, porque `note: None` a secas ya significaba otra cosa en el
+    # panel: «se cambió el estado sin dejar nota».
+    note_hidden: bool = False
 
 
 class SafetyEventAdminItem(BaseModel):
@@ -202,6 +207,15 @@ class SafetyEventAdminItem(BaseModel):
     existe: `safety_events.user_id` es `SET NULL` al eliminarla (D-14), así
     que el evento sobrevive sin dueño — se conserva la señal de riesgo para
     métricas, pero ya no hay a quién contactar.
+
+    Desde el 2026-10-13 (cambio `eventos-sin-llaves`) hay DOS vistas del mismo
+    evento, y no solo un campo de diferencia. Al administrador le llega el día
+    (`created_on`) y no la hora (`created_at` en `None`), el `payload` reducido
+    a una lista de claves permitidas, las notas del revisor sin su texto y,
+    en los eventos que nacen de un reporte, ninguna conversación
+    (`session_id_truncated` en `None`). Todo eso son llaves con las que el
+    evento se unía a lo que el administrador ve con nombre en otras pantallas.
+    Las arma `services/admin/safety_events_service.py`.
     """
 
     id: uuid.UUID
@@ -209,7 +223,11 @@ class SafetyEventAdminItem(BaseModel):
     session_id_truncated: str | None = None
     severity: int | None = None
     status: str
-    created_at: datetime
+    # La hora exacta, solo en la vista clínica. `None` y no una medianoche
+    # inventada: una hora falsa se acaba pintando, ordenando o restando.
+    created_at: datetime | None = None
+    # El día en Bogotá. En las dos vistas.
+    created_on: date | None = None
     payload: dict | None = None
     # El frontend ya pintaba este historial; el backend nunca lo enviaba,
     # así que el trabajo del revisor solo se veía como JSON crudo dentro

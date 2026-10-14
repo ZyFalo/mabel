@@ -7,6 +7,15 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
 
+# El tipo del evento que `report_service` crea junto a cada reporte de una
+# respuesta. Tiene nombre propio porque quien lo lee lo trata distinto: Reportes
+# le enseña al administrador quién reportó, así que en sus salidas este evento
+# no puede compartir nada con los demás, ni su conversación
+# (`services/admin/safety_events_service.py`, `metrics_service.py`). Escrito a
+# mano en cada sitio, bastaría una errata para que la regla dejara de aplicarse
+# sin que nada fallara.
+TIPO_DE_REPORTE = "user_report"
+
 
 class SafetyEvent(Base):
     __tablename__ = "safety_events"

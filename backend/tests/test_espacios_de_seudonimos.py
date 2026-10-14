@@ -13,7 +13,9 @@ eventos de seguridad. Puede invertir más de las que parece:
   en `INVESTIGACION`, que es lo que necesita la tesis.
 - Eventos de seguridad: en `EVENTOS`, en las dos exportaciones que los sacan
   (la cola de crisis y Métricas → Seguridad). Decisión del PO del 2026-09-22:
-  se pierde cruzar los eventos de un participante con sus puntuaciones.
+  se pierde cruzar los eventos de un participante con sus puntuaciones. Desde
+  el 2026-10-13 esas dos exportaciones ya no llevan seudónimo de persona, solo
+  el de la conversación y, en Seguridad, el del evento.
 
 Las pruebas de comportamiento miran lo que sale de verdad en el CSV. La
 guarda estática del final obliga a que quien añada una exportación nueva
@@ -101,11 +103,14 @@ class TestLoQueSaleEnElCsv:
 
         (fila,) = await filas_del_csv(servicio.export_csv_rows(None, None, None, None, None, admin_id=uuid.uuid4()))
 
-        assert fila["user_id_hash"] == seudonimo(estudiante, ambito=EVENTOS)
         assert fila["session_id_hash"] == seudonimo(sesion, ambito=EVENTOS)
-        assert fila["user_id_hash"] != seudonimo(estudiante, ambito=INVESTIGACION), (
+        assert fila["session_id_hash"] != seudonimo(sesion, ambito=INVESTIGACION), (
             "los eventos vuelven a compartir espacio con las métricas, que el administrador puede invertir"
         )
+        # Desde el 2026-10-13 no hay seudónimo de persona en ningún CSV de
+        # eventos (`test_eventos_sin_llaves.py`): era fijo, y con él se juntaban
+        # los eventos de alguien antes de atribuirlos.
+        assert "user_id_hash" not in fila
 
     async def test_metricas_seguridad_firma_en_eventos(self):
         # La otra salida de los mismos eventos. Si se quedara en el espacio de
@@ -127,8 +132,8 @@ class TestLoQueSaleEnElCsv:
         (fila,) = await filas_del_csv(servicio.export_csv("safety", None, None))
 
         assert fila["event_id_hash"] == seudonimo(evento.id, ambito=EVENTOS)
-        assert fila["user_id_hash"] == seudonimo(estudiante, ambito=EVENTOS)
         assert fila["session_id_hash"] == seudonimo(sesion, ambito=EVENTOS)
+        assert "user_id_hash" not in fila
 
     async def test_reportes_escribe_en_su_propio_espacio(self, monkeypatch):
         monkeypatch.setattr(reports_service, "audit_log_action", sin_auditoria)

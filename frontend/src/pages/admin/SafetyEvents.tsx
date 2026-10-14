@@ -10,7 +10,7 @@ import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import Chip from '../../components/admin/Chip'
 import { DistintivoDeSeveridad, LeyendaDeSeveridad } from '../../components/admin/Severidad'
 import { useListadoAdmin } from '../../hooks/useListadoAdmin'
-import { fechaYHora } from '../../utils/formatoDeFechas'
+import { fechaConLoQueHaya, fechaYHora } from '../../utils/formatoDeFechas'
 import { useToastStore } from '../../stores/toastStore'
 import { SEVERITY_LABELS, type SeverityLevel } from '../../utils/severity'
 import { ROLE_LABEL } from '../../constants/roles'
@@ -39,6 +39,12 @@ interface SafetyEventNoteEntry {
   status?: string | null
   note?: string | null
   by_role?: string | null
+  /**
+   * La nota existe, pero su texto no viaja a quien mira: es de revisión
+   * clínica y quien mira es el administrador (cambio `eventos-sin-llaves`).
+   * Sin esta marca, una nota oculta se pintaría como «sin dejar nota».
+   */
+  note_hidden?: boolean
 }
 
 /**
@@ -67,7 +73,10 @@ interface SafetyEventAdminItem {
   session_id_truncated: string | null
   severity: number | null
   status: EventStatus | string
-  created_at: string
+  /** La hora exacta. Solo la recibe revisión clínica; al administrador le llega `null`. */
+  created_at: string | null
+  /** El día en Bogotá («2026-10-13»). Lo reciben los dos roles. */
+  created_on?: string | null
   payload: Record<string, unknown> | null
   notes_history?: SafetyEventNoteEntry[] | null
   student?: SafetyEventStudent | null
@@ -204,6 +213,28 @@ const REDACTED_KEYS = new Set([
 
 // Vive en `utils/formatoDeFechas`: había once copias de esto en el panel.
 const formatDateTime = fechaYHora
+
+/**
+ * El momento de un evento que recibe quien mira: su hora, o solo su día.
+ *
+ * El servidor entrega la hora a revisión clínica y nada más que el día al
+ * administrador, que no puede cruzarla con las horas de sesión de cada
+ * estudiante (cambio `eventos-sin-llaves`, 2026-10-13). Todo lo que pinta u
+ * ordena por «cuándo» pasa por aquí, para no leer `created_at` a secas.
+ */
+function momentoDe(ev: Pick<SafetyEventAdminItem, 'created_at' | 'created_on'>): string | null {
+  return ev.created_at ?? ev.created_on ?? null
+}
+
+function cuandoOcurrio(ev: Pick<SafetyEventAdminItem, 'created_at' | 'created_on'>): string {
+  return fechaConLoQueHaya(momentoDe(ev))
+}
+
+/** Para ordenar: un día sin hora vale por su medianoche, y lo que no se entiende, por cero. */
+function instanteDe(momento: string | null): number {
+  const t = momento ? new Date(momento).getTime() : Number.NaN
+  return Number.isNaN(t) ? 0 : t
+}
 
 function sanitizePayload(input: unknown): unknown {
   if (input == null) return input
@@ -612,7 +643,7 @@ function ExpandedDetail({
           <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
             Registrado
           </p>
-          <p className="text-text-primary/80 tabular-nums">{formatDateTime(row.created_at)}</p>
+          <p className="text-text-primary/80 tabular-nums">{cuandoOcurrio(row)}</p>
         </div>
       </div>
 
@@ -689,6 +720,13 @@ function ExpandedDetail({
                 <p className="text-text-primary whitespace-pre-wrap">
                   {entry.note?.trim() ? (
                     entry.note
+                  ) : entry.note_hidden ? (
+                    // Hay nota, y no es para quien mira. Decir «sin dejar
+                    // nota» sería falso, y callarlo, peor: el administrador
+                    // tiene que saber que el caso está anotado.
+                    <span className="italic text-ink-500">
+                      Hay una nota de revisión clínica. Su texto solo lo ve quien atiende el caso.
+                    </span>
                   ) : (
                     <span className="italic text-ink-500">Se cambió el estado sin dejar nota.</span>
                   )}
@@ -747,13 +785,19 @@ type ViewMode = 'sessions' | 'events'
  * Orden: cola de atención, no registro cronológico. Ver `groupBySession`.
  */
 interface SessionGroup {
-  sessionIdTruncated: string
+  /** Lo que identifica al grupo en la lista. No se pinta. */
+  clave: string
+  /**
+   * El código de la conversación, o `null` si el evento llega sin ella: un
+   * evento que nace de un reporte, visto por el administrador.
+   */
+  sessionIdTruncated: string | null
   events: SafetyEventAdminItem[]
   maxSeverity: number
   eventCount: number
   unreviewedCount: number
-  earliestAt: string
-  latestAt: string
+  earliestAt: string | null
+  latestAt: string | null
   overallStatus: 'active' | 'reviewed' | 'resolved'
   /** Identidad común de la sesión, o `null` si no la hay (ver abajo). */
   student: SafetyEventStudent | null
@@ -785,10 +829,20 @@ function resolveGroupStudent(events: SafetyEventAdminItem[]): SafetyEventStudent
   return available[0]
 }
 
+/** «Sesión a1b2c3d4», o lo que es el grupo cuando no hay conversación que nombrar. */
+function tituloDeLaConversacion(group: SessionGroup): string {
+  return group.sessionIdTruncated
+    ? `Sesión ${group.sessionIdTruncated}`
+    : 'Sin conversación asociada'
+}
+
 function groupBySession(events: SafetyEventAdminItem[]): SessionGroup[] {
   const map = new Map<string, SafetyEventAdminItem[]>()
   for (const ev of events) {
-    const key = ev.session_id_truncated ?? '(sin sesión)'
+    // Un evento sin conversación es su propio grupo. Antes caían todos bajo
+    // «(sin sesión)», y ahora serían los reportes de todos los estudiantes en
+    // una sola tarjeta, como si fueran de la misma persona.
+    const key = ev.session_id_truncated ?? `evento:${ev.id}`
     const list = map.get(key)
     if (list) {
       list.push(ev)
@@ -798,9 +852,7 @@ function groupBySession(events: SafetyEventAdminItem[]): SessionGroup[] {
   }
   const groups: SessionGroup[] = []
   for (const [key, evts] of map.entries()) {
-    const sorted = [...evts].sort(
-      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-    )
+    const sorted = [...evts].sort((a, b) => instanteDe(momentoDe(a)) - instanteDe(momentoDe(b)))
     const severities = sorted.map((e) => e.severity ?? 0)
     const maxSeverity = severities.reduce((m, s) => Math.max(m, s), 0)
     const unreviewedCount = sorted.filter((e) => e.status === 'active').length
@@ -812,13 +864,14 @@ function groupBySession(events: SafetyEventAdminItem[]): SessionGroup[] {
         ? 'reviewed'
         : 'resolved'
     groups.push({
-      sessionIdTruncated: key,
+      clave: key,
+      sessionIdTruncated: sorted[0].session_id_truncated,
       events: sorted,
       maxSeverity,
       eventCount: sorted.length,
       unreviewedCount,
-      earliestAt: sorted[0].created_at,
-      latestAt: sorted[sorted.length - 1].created_at,
+      earliestAt: momentoDe(sorted[0]),
+      latestAt: momentoDe(sorted[sorted.length - 1]),
       overallStatus,
       student: resolveGroupStudent(sorted),
     })
@@ -841,7 +894,7 @@ function groupBySession(events: SafetyEventAdminItem[]): SessionGroup[] {
     const bPending = b.unreviewedCount > 0 ? 0 : 1
     if (aPending !== bPending) return aPending - bPending
     if (a.maxSeverity !== b.maxSeverity) return b.maxSeverity - a.maxSeverity
-    return new Date(b.latestAt).getTime() - new Date(a.latestAt).getTime()
+    return instanteDe(b.latestAt) - instanteDe(a.latestAt)
   })
 }
 
@@ -962,11 +1015,11 @@ function SessionGroupCard({
                   {studentTitle}
                 </span>
                 <span style={{ fontSize: 11.5, fontWeight: 500, color: 'var(--ink-500)' }}>
-                  Sesión {group.sessionIdTruncated}
+                  {tituloDeLaConversacion(group)}
                 </span>
               </>
             ) : (
-              <span>Sesión {group.sessionIdTruncated}</span>
+              <span>{tituloDeLaConversacion(group)}</span>
             )}
           </div>
           <div
@@ -976,7 +1029,7 @@ function SessionGroupCard({
               marginTop: 2,
             }}
           >
-            Último evento {formatDateTime(group.latestAt)} · {group.eventCount}{' '}
+            Último evento {fechaConLoQueHaya(group.latestAt)} · {group.eventCount}{' '}
             {group.eventCount === 1 ? 'evento' : 'eventos'}
             {group.unreviewedCount > 0 && (
               <>
@@ -1053,7 +1106,7 @@ function SessionGroupCard({
                     paddingTop: 2,
                   }}
                 >
-                  {formatDateTime(ev.created_at)}
+                  {cuandoOcurrio(ev)}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1249,18 +1302,28 @@ export default function SafetyEvents() {
     }
   }
 
+  // ¿Esta respuesta trae horas? Como `revealsIdentity` más abajo, se deriva
+  // de lo recibido y no del rol: el servidor manda la hora a revisión clínica
+  // y solo el día al administrador. Sin eventos no se sabe, y se dice «Fecha».
+  const hayHoras = useMemo(
+    () => (data?.items ?? []).some((i) => i.created_at != null),
+    [data?.items],
+  )
+
   const columns: DataTableColumn<SafetyEventAdminItem>[] = useMemo(
     () => [
       {
         key: 'created_at',
-        header: 'Fecha / hora',
+        // «Fecha» a secas para quien solo recibe el día: prometer una hora
+        // que no va a salir sería peor que no nombrarla.
+        header: hayHoras ? 'Fecha / hora' : 'Fecha',
         sortable: true,
-        sortValue: (row) => row.created_at,
+        sortValue: (row) => momentoDe(row) ?? '',
         accessor: (row) => (
           <span
             style={{ fontSize: 13, color: 'var(--ink-700)', fontVariantNumeric: 'tabular-nums' }}
           >
-            {formatDateTime(row.created_at)}
+            {cuandoOcurrio(row)}
           </span>
         ),
         className: 'w-[180px]',
@@ -1309,7 +1372,7 @@ export default function SafetyEvents() {
         className: 'w-[130px]',
       },
     ],
-    [],
+    [hayHoras],
   )
 
   const activeFilterCount =
@@ -1669,7 +1732,7 @@ export default function SafetyEvents() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {sessionGroups.map((group) => (
                 <SessionGroupCard
-                  key={group.sessionIdTruncated}
+                  key={group.clave}
                   group={group}
                   onEventUpdated={handleRowUpdated}
                   onOpenStudentFile={setStudentFileId}

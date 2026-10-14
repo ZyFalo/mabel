@@ -26,9 +26,16 @@ día esos correos se escriben ya enmascarados, y las filas viejas de
 producción se enmascaran en la base con
 `backend/scripts/enmascarar_correos_de_la_bitacora.sql`.
 
+- **El texto de las notas de la revisión clínica (R3-2, 2026-10-13).** Cada
+  revisión de un evento deja una fila `review_safety_event` con la nota en
+  `details.notes`. Quien atiende a una persona la nombra al anotar, así que
+  por aquí el administrador leía el nombre junto al evento. Ahora sabe si
+  hubo nota (`notes_present`), no qué dice. La que escribió un administrador
+  al marcar él un evento sí se entrega: es suya.
+
 Lo que el administrador SÍ conserva, porque es lo que necesita para
 supervisar el uso del privilegio: cuántas personas y cuántos eventos vio el
-revisor, con qué filtros y cuándo, y cuántas fichas abrió.
+revisor, con qué filtros y cuándo, cuántas fichas abrió y qué eventos revisó.
 """
 
 from __future__ import annotations
@@ -144,5 +151,12 @@ def fila_para_el_administrador(
         detalles["student_count"] = len(ids) if isinstance(ids, list) else None
     # `count` ya dice cuántos eventos vio; cuáles, no.
     detalles.pop("event_ids", None)
+
+    # La nota de una revisión de evento, salvo la que escribió un administrador.
+    # Por el destino y no por la acción: esta función no recibe la acción, y
+    # `safety_event` con `notes` solo lo escribe `review_safety_event`.
+    if target_type == "safety_event" and "notes" in detalles and actor_role != "admin":
+        nota = detalles.pop("notes")
+        detalles["notes_present"] = bool(isinstance(nota, str) and nota.strip())
 
     return FilaParaElAdministrador(destino, _sin_correos(detalles), oculto)

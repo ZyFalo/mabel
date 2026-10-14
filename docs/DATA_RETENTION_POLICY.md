@@ -129,6 +129,16 @@ Con `save_history` apagado, la conversación abierta **recuerda lo hablado sin q
 
 La clave de las firmas se deriva de `JWT_SECRET` y no se guarda en ningún sitio nuevo; rotarla solo hace que las conversaciones abiertas olviden lo anterior (`docs/BACKEND_SERVICES.md` §7, `firma_de_turnos.py`).
 
+### 6.6 Un evento de riesgo: qué recibe cada rol (2026-10-13)
+
+Un evento de riesgo es un dato de salud de una persona identificable. La minimización (Ley 1581/2012, art. 4) no se cumple solo ocultando el nombre: hay que ocultar también lo que permite llegar a él.
+
+- **Revisión clínica** recibe el evento entero y la identidad del estudiante, y cada lectura deja una fila `view_student_identity`.
+- **Administración** recibe lo que necesita para operar la cola, y nada con lo que unir un evento a una persona: el día y no la hora, la gravedad y las claves que casaron, la conversación (salvo en los eventos que nacen de un reporte) y que hay una nota de revisión, sin su texto. Los dos CSV que tocan eventos no llevan ningún seudónimo de persona, y ninguna cifra del panel cuenta personas con eventos. La hora tampoco se deduce de cómo responde el panel: el filtro por fechas corta el día en Bogotá y el Resumen cuenta los eventos de hoy, no una ventana de 24 horas.
+- **Lo que queda**: un evento con su día y su gravedad, frente a las sesiones con hora de cada estudiante, que el administrador sí ve. El PO lo aceptó el 2026-10-13: engrosar también esas horas le quitaría al panel la hora en casi todas sus pantallas. Queda también que quien tiene el panel abierto ve llegar cada evento, y que las cifras de investigación de Seguridad cambian cuando alguien entra o sale del estudio; las dos están abiertas (`docs/ADMIN_PANEL.md` §4, «Lo que queda»).
+
+Nada se borra ni se transforma en la base: es lo que sale hacia cada rol lo que cambia. Detalle en `docs/ADMIN_PANEL.md` §4 y §10.4.bis.
+
 ---
 
 ## 7. Endpoints

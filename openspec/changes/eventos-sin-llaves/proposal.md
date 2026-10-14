@@ -15,7 +15,7 @@ Hoy la base de producción solo tiene datos de prueba. Con el primer reporte de 
 Decisiones del PO que aplica, del 2026-10-13 (`docs/PLAN_DE_CIERRE_2026-10-13.md`, §2):
 
 - **Pregunta 15**: cortar del lado del evento. En los eventos que nacen de un reporte, el administrador deja de ver el código del reporte y el prefijo de la conversación; de las notas del revisor ve solo que existen y cuándo. Reportes no cambia.
-- **Pregunta 16**: el administrador ve los eventos con fecha y sin hora, en la cola, el Resumen y el CSV, y el CSV de la cola pierde el seudónimo fijo por persona. El revisor clínico conserva la hora. Cuántas personas tuvieron eventos se da como cifra agregada.
+- **Pregunta 16**: el administrador ve los eventos con fecha y sin hora, en la cola, el Resumen y el CSV, y el CSV de la cola pierde el seudónimo fijo por persona. El revisor clínico conserva la hora.
 
 Es el cambio A2 del plan de cierre. Va después de `arreglos-de-la-ronda-3` y antes de `alcances-del-admin`, que cierra las otras tres cosas que el administrador puede hacer.
 
@@ -26,8 +26,8 @@ Todo lo que sigue es **solo para el administrador**. El revisor clínico recibe 
 - **Eventos que nacen de un reporte**: llegan sin `report_id` y sin el prefijo de la conversación, en la cola y en el Resumen. En los dos CSV salen sin seudónimo de conversación.
 - **Lo que viaja del evento es una lista de permitidos**, no una lista de prohibidos: la gravedad, las claves que casaron y qué filtro lo detectó. Una clave nueva en `payload` no llega al administrador hasta que alguien la permita.
 - **Notas del revisor**: el administrador recibe que hay una nota, de qué estado, de qué rol y cuándo se escribió. No el texto. Lo mismo en la bitácora y en su CSV.
-- **La hora**: el administrador recibe la fecha del evento, no la hora. Dentro de un mismo día, el orden en que los ve no sigue la hora.
-- **Los dos CSV que tocan eventos** (el de la cola y el de Métricas → Seguridad) dejan de llevar un seudónimo por persona. Métricas → Seguridad gana una cifra: cuántas personas tuvieron eventos en el rango.
+- **La hora**: el administrador recibe la fecha del evento, no la hora. Dentro de un mismo día, el orden en que los ve no sigue la hora. Tampoco la puede deducir de cómo responde el panel: el filtro por fechas de la cola corta el día en Bogotá, como la fecha que se ve, y el Resumen cuenta los eventos de hoy en vez de los de las últimas 24 horas, que era una ventana que se vaciaba evento a evento.
+- **Los dos CSV que tocan eventos** (el de la cola y el de Métricas → Seguridad) dejan de llevar un seudónimo por persona. Ninguna salida da a cambio una cifra de personas con eventos: la primera versión de este cambio la añadía a Métricas → Seguridad, y se retiró antes de salir porque, con un rango de fechas libre, restando rangos dice qué eventos son de la misma persona (`design.md`, D5).
 - **El panel** pinta lo anterior: fecha sin hora, los eventos de un reporte sin conversación (cada uno suelto, no todos juntos en un grupo sin nombre) y las notas como «hay una nota de revisión clínica», sin texto.
 
 ## Capabilities

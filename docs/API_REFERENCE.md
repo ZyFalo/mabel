@@ -367,7 +367,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"id": "uuid", "message_id": "uuid", "reason": "string", "severity": int | null, "details": "string | null", "status": "open", "created_at": "iso8601"}
   ```
 - **Errores**: 404 `"Mensaje no encontrado"`; 403 `"Acceso denegado"`; 400 `"Solo puedes reportar mensajes del asistente"` (CANNOT_REPORT); 409 `"Ya reportaste este mensaje"` (DUPLICATE).
-- **Side effect**: si `severity >= sos_severity_threshold` el `ReportService` crea un `safety_event` paralelo con `event_type="user_report"`.
+- **Side effect**: **todo** reporte crea, en la misma transacción, un `safety_event` con `event_type="user_report"`, el `user_id` de quien reporta, su conversación y `payload={"report_id": …}`. Hasta el 2026-10-13 este documento decía que solo lo creaban los reportes por encima del umbral de gravedad; el código nunca miró la gravedad. Ese evento le llega al administrador sin el código del reporte y sin la conversación (`GET /admin/safety-events`).
 - **Implementación**: `report_router.py:27`
 
 #### GET /messages/{message_id}/reports/check
@@ -620,11 +620,19 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### GET /admin/safety-events
 - **Guard**: `require_admin_or_reviewer` — admin **o** `clinical_reviewer` (D-29).
-- **Query**: `event_type` (str), `severity` (1-5), `status` (`active|reviewed|resolved`), `from`, `to`, `page`, `page_size`.
+- **Query**: `event_type` (str), `severity` (1-5), `status` (`active|reviewed|resolved`), `from`, `to`, `page`, `page_size`. `from` y `to` son días de Bogotá, los dos incluidos (2026-10-13): antes cortaban el día en UTC, y un evento de las 21:00 salía al pedir el día siguiente y no el suyo.
 - **Response 200** (`PaginatedResponse[SafetyEventAdminItem]`):
   ```json
-  {"items": [{"id": "uuid", "event_type": "string", "session_id_truncated": "string | null", "severity": int | null, "status": "string", "created_at": "iso", "payload": {...} | null, "notes_history": [{"at": "string | null", "status": "string | null", "note": "string | null", "by_role": "string | null"}], "student": {"status": "available | deleted", "user_id": "uuid | null", "display_name": "string | null", "email": "string | null", "cohort": "string | null"} | null}], "total": int, "page": int, "page_size": int}
+  {"items": [{"id": "uuid", "event_type": "string", "session_id_truncated": "string | null", "severity": int | null, "status": "string", "created_at": "iso | null", "created_on": "YYYY-MM-DD | null", "payload": {...} | null, "notes_history": [{"at": "string | null", "status": "string | null", "note": "string | null", "by_role": "string | null", "note_hidden": bool}], "student": {"status": "available | deleted", "user_id": "uuid | null", "display_name": "string | null", "email": "string | null", "cohort": "string | null"} | null}], "total": int, "page": int, "page_size": int}
   ```
+- **Dos vistas, según quién pregunta** (2026-10-13, cambio `eventos-sin-llaves`). Al **revisor clínico** le llega el evento entero, como siempre, más `created_on`. Al **administrador**:
+  - `created_at` es `null` y `created_on` lleva el día en Bogotá. Dentro de un día, el orden es por `id` y no por hora.
+  - `payload` solo lleva `severity`, `keywords`, `filter`, `trigger` y `lines_shown`. Cualquier otra clave no sale, tampoco una nueva.
+  - En los eventos `user_report`, `session_id_truncated` es `null`.
+  - En `notes_history`, `note` es `null` y `note_hidden` es `true`, salvo en las notas que escribió otro administrador.
+  - `student` es `null`, como antes.
+
+  Con lo que recibía, unía un evento con el estudiante que hizo un reporte, leía el nombre que el revisor escribe al anotar y cruzaba la hora con las de sesión (R3-1, R3-2 y R3-3). Detalle en `docs/ADMIN_PANEL.md` §4.
 - **`notes_history`** (nuevo, D-29): el historial de revisiones, derivado de `payload.admin_notes`. El panel lo pintaba desde hacía meses y el backend **nunca enviaba el campo**; encima el frontend leía la clave `notes` mientras el repositorio escribe `note`, así que la ficha decía «Aún no hay revisiones registradas» para siempre. El lector tolera ambas claves. Las entradas nuevas guardan `by_role` (y `by_id`, que **no** se expone en la respuesta); las ya escritas en producción no lo tienen, por eso todos los campos son opcionales.
 - **`student`** (nuevo, D-29): llega en **`null` para el administrador técnico POR DISEÑO** — la identidad solo se expone al rol clínico. Un `null` aquí no es un fallo de carga ni un dato que falte en BD. Cuando sí viene, `status="deleted"` cubre los dos caminos por los que se pierde la identidad: `user_id IS NULL` porque la cuenta se eliminó (SET NULL, D-14) o un `user_id` que ya no resuelve. Para quien revisa significan lo mismo: la persona ya no está.
 - **`payload` ya NO incluye `admin_notes`**: se retira del JSON crudo porque ahora viaja estructurado en `notes_history`, y dejarlo en ambos lo pintaría dos veces en la ficha del evento.
@@ -644,12 +652,13 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Implementación**: `backend/app/routers/admin/safety_events_router.py:93`
 
 #### GET /admin/safety-events/export.csv
-- **Guard**: `require_admin` — **deliberadamente NO se abre al revisor clínico** (D-29). El CSV es el artefacto anonimizado para la tesis, con `user_id` reducido a un hash irreversible: a quien atiende a un estudiante ese hash no le sirve de nada, y la alternativa (un CSV con identidades reales) es justo el archivo que no quieres que salga del sistema — una vez descargado no hay control de acceso, ni bitácora, ni retención. La identidad se consulta en la ficha del evento, que sí deja rastro.
+- **Guard**: `require_admin` — **deliberadamente NO se abre al revisor clínico** (D-29). El CSV es el artefacto anonimizado para la tesis, sin nada de la persona (desde el 2026-10-13, ni un seudónimo): a quien atiende a un estudiante no le sirve de nada, y la alternativa (un CSV con identidades reales) es justo el archivo que no quieres que salga del sistema — una vez descargado no hay control de acceso, ni bitácora, ni retención. La identidad se consulta en la ficha del evento, que sí deja rastro.
 - **Query**: mismos filtros.
 - **Response 200**: `text/csv` streaming.
 - **Entrega TODAS las filas (fix 2026-09-14, fase 4)**: igual que en reportes, pedía una sola página de 100 y se detenía ahí. Ahora pagina hasta agotar. Es el mismo defecto de integridad que las columnas rotadas de la fase 1 —un archivo que parece válido y no lo es— y pesa igual, porque estos CSV son la evidencia de cumplimiento del piloto.
 - **Audit log**: `action="export_data"`, `details={resource: "safety_events", filters: {...}}`.
-- **`user_id_hash` y `session_id_hash` en el espacio `EVENTOS`** (2026-09-22): ninguna exportación que el administrador pueda invertir lo comparte. Las pestañas de Métricas sí se pueden invertir (Estudio casa con lo que el administrador importa; Uso, con `last_session_at`), así que estos seudónimos ya no cruzan con ellas (decisión del PO).
+- **Columnas** (2026-10-13): `id`, `event_type`, `session_id_hash`, `severity`, `status`, `created_on`. Ya no lleva `user_id_hash` ni la hora: el seudónimo de persona era fijo y con él se juntaban los eventos de alguien antes de atribuirlos. `session_id_hash` va vacío en los eventos `user_report`, y las filas no salen en orden de hora dentro del día.
+- **`session_id_hash` en el espacio `EVENTOS`** (2026-09-22): ninguna exportación que el administrador pueda invertir lo comparte. Las pestañas de Métricas sí se pueden invertir (Estudio casa con lo que el administrador importa; Uso, con `last_session_at`), así que estos seudónimos ya no cruzan con ellas (decisión del PO).
 - **Implementación**: `backend/app/routers/admin/safety_events_router.py:111`
 
 #### PATCH /admin/safety-events/{event_id}
@@ -659,7 +668,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"status": "reviewed | resolved", "notes": "string | null"}
   ```
   `notes`: como mucho **2 000 caracteres** (SEG-09a, 2026-09-26); por encima, **422** y el evento no cambia.
-- **Response 200** (`SafetyEventAdminItem`) — incluye `student` con las mismas reglas que el listado. **Tiene que incluirlo**: el panel fusiona esta fila sobre la que ya tenía (`{...row, ...updated}`), así que devolver `student: null` le borraría al revisor el correo del estudiante justo después de marcar el evento. No se audita otra vez como `view_student_identity`: el `review_safety_event` ya registra quién tocó este evento y la lectura previa del listado ya quedó registrada.
+- **Response 200** (`SafetyEventAdminItem`) — con la misma vista que el listado para quien hace el `PATCH` (2026-10-13): si aquí saliera la clínica, el administrador recibiría la hora y las notas con solo marcar un evento. Incluye `student` con las mismas reglas que el listado. **Tiene que incluirlo**: el panel fusiona esta fila sobre la que ya tenía (`{...row, ...updated}`), así que devolver `student: null` le borraría al revisor el correo del estudiante justo después de marcar el evento. No se audita otra vez como `view_student_identity`: el `review_safety_event` ya registra quién tocó este evento y la lectura previa del listado ya quedó registrada.
 - **Errores**: 404 `"Evento de seguridad no encontrado"`; 409 `"Transición de estado inválida"`.
 - **Audit log**: `action="review_safety_event"`, con el **rol real** en `actor_role` (antes iba `"admin"` fijo, lo que etiquetaba como administrador técnico cualquier revisión hecha por bienestar). La nota se anexa a `payload.admin_notes` junto con `by_role` y `by_id`.
 - **Implementación**: `backend/app/routers/admin/safety_events_router.py:155`
@@ -673,7 +682,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### GET /admin/dashboard
 - **Query**: `cohort` opcional.
 - **Response 200**: `dict[str, Any]` — KPIs globales del dashboard #27.
-- **Con `cohort`** (R2-1, 2026-09-26): las cifras que no son de seguridad se filtran por el grupo; las cinco de seguridad (`safety_events_24h`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`) **no se calculan** y llegan en `null`, con `safety_hidden_for_cohort: true`. Sin `cohort`, la respuesta no trae esa clave y las cinco llegan calculadas.
+- **Con `cohort`** (R2-1, 2026-09-26): las cifras que no son de seguridad se filtran por el grupo; las cinco de seguridad (`safety_events_today`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`) **no se calculan** y llegan en `null`, con `safety_hidden_for_cohort: true`. Sin `cohort`, la respuesta no trae esa clave y las cinco llegan calculadas.
+- **`safety_events_today`** (2026-10-13): cuántos eventos hubo hoy, por día de Bogotá. Sustituye a `safety_events_24h`, que contaba una ventana móvil de 24 horas: cada evento salía de ella justo un día después de ocurrir, así que la cifra, pedida cada minuto, decía la hora de cada evento.
+- **`last_5_safety_events`** (2026-10-13): cada entrada lleva `created_on`, el día en Bogotá, y no `created_at`; `session_id_truncated` es `null` en los eventos `user_report`; y el orden dentro de un día no sigue la hora. El Resumen es del administrador, que no recibe la hora de un evento.
 - **Implementación**: `admin/metrics_router.py:43`
 
 #### GET /admin/metrics/usage
@@ -693,7 +704,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### GET /admin/metrics/safety
 - **Query**: `from`, `to`. **`cohort` → 400** con un mensaje en español que explica por qué (R2-1, 2026-09-26); se rechaza antes de consultar nada. En OpenAPI el parámetro sale como obsoleto (`deprecated`) y con el 400 descrito. Un `cohort` vacío o de solo espacios cuenta como «sin grupo» en todas las rutas de métricas. Se rechaza en vez de ignorarlo porque una URL guardada con el grupo recibiría datos globales creyendo que eran del grupo.
-- **Response 200**: `dict` — agregados de safety_events + reports.
+- **Response 200**: `dict` — agregados de safety_events: `safety_events_per_day`, `guardrails_type_distribution`, `infraction_rate` y `top_keywords`, y nada más. **Ninguna cifra cuenta personas con eventos**, a propósito (2026-10-13): con `from`/`to` libres, restar esa cifra entre rangos dice qué eventos son de la misma persona, que es lo que se cerró al quitar el seudónimo de persona del CSV de esta pestaña (`tab=safety`), que ahora tiene las columnas `date`, `event_id_hash`, `session_id_hash`, `event_type`, `status` y `severity`. `TestNadaCuentaPersonas` falla si vuelve.
 - **Implementación**: `admin/metrics_router.py:89`
 
 #### GET /admin/metrics/study

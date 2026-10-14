@@ -29,7 +29,7 @@ const RESUMEN = {
   total_users: 0,
   users_new_this_week: 0,
   sessions_today: 0,
-  safety_events_24h: 0,
+  safety_events_today: 0,
   safety_events_active: 0,
   reports_pending: 0,
   latency_avg_ms: null,

@@ -54,6 +54,58 @@ async function simularCaida(page: Page, ruta: string) {
   )
 }
 
+/**
+ * La cola tal como le llega al administrador desde el 2026-10-13 (cambio
+ * `eventos-sin-llaves`): el día y no la hora, un evento que nace de un reporte
+ * sin su conversación, y una nota de revisión clínica sin su texto. La base
+ * local puede no tener ninguna de las tres cosas, así que se responde en lugar
+ * del backend.
+ */
+const COLA_SIN_LLAVES = {
+  items: [
+    {
+      id: '00000000-0000-4000-8000-000000000001',
+      event_type: 'user_report',
+      session_id_truncated: null,
+      severity: null,
+      status: 'active',
+      created_at: null,
+      created_on: '2026-10-13',
+      payload: {},
+      notes_history: [],
+      student: null,
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000002',
+      event_type: 'risk_detected',
+      session_id_truncated: 'aaaa1111',
+      severity: 4,
+      status: 'reviewed',
+      created_at: null,
+      created_on: '2026-10-13',
+      payload: { severity: 4, keywords: ['no puedo más'], filter: 'pre' },
+      notes_history: [
+        {
+          at: '2026-10-14T15:00:00Z',
+          status: 'reviewed',
+          note: null,
+          note_hidden: true,
+          by_role: 'clinical_reviewer',
+        },
+      ],
+      student: null,
+    },
+  ],
+  total: 2,
+  page: 1,
+  page_size: 100,
+}
+
+async function simularColaSinLlaves(page: Page) {
+  // Con `?`: el contador de pendientes del menú cuelga de la misma ruta.
+  await page.route('**/api/v1/admin/safety-events?*', (r) => r.fulfill({ json: COLA_SIN_LLAVES }))
+}
+
 const RESULTADOS_DEL_ESTUDIO = {
   sus_distribution: [
     { bucket: '0-25', count: 1 },
@@ -236,6 +288,41 @@ test.describe('Eventos de seguridad', () => {
       'aria-selected',
       'true',
     )
+    await sinViolaciones(page)
+  })
+
+  test('sin llaves: el evento de un reporte tiene su propia tarjeta, y no hay horas', async ({
+    page,
+  }) => {
+    await entrarComoPersonal(page, 'admin')
+    await simularColaSinLlaves(page)
+    await page.goto('/admin/safety-events')
+    const suelto = page.getByRole('button', { name: /Sin conversación asociada/ })
+    await expect(suelto).toHaveCount(1)
+    await expect(page.getByRole('button', { name: /Sesión aaaa1111/ })).toBeVisible()
+    await expect(page.getByText(/sin sesión/i)).toHaveCount(0)
+    await suelto.click()
+    await expect(suelto).toHaveAttribute('aria-expanded', 'true')
+    // El día que mandó el servidor, y ninguna hora: ni en la tarjeta ni dentro.
+    const cola = page.locator('main')
+    await expect(cola).toContainText('13/10/2026')
+    await expect(cola).not.toContainText(/\d{1,2}:\d{2}/)
+    await sinViolaciones(page)
+  })
+
+  test('sin llaves: la nota que no es para quien mira se dice como tal', async ({ page }) => {
+    await entrarComoPersonal(page, 'admin')
+    await simularColaSinLlaves(page)
+    await page.goto('/admin/safety-events')
+    await page.getByRole('tab', { name: 'Lista de eventos' }).click()
+    // La cabecera es un botón de ordenar: su nombre accesible lleva la acción.
+    await expect(
+      page.getByRole('columnheader', { name: 'Fecha: ordenar', exact: true }),
+    ).toBeVisible()
+    await expect(page.getByRole('columnheader', { name: /hora/i })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Expandir fila' }).nth(1).click()
+    await expect(page.getByText(/Hay una nota de revisión clínica/)).toBeVisible()
+    await expect(page.getByText(/sin dejar nota/i)).toHaveCount(0)
     await sinViolaciones(page)
   })
 
