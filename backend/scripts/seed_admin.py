@@ -46,10 +46,10 @@ from app.services.audit_service import audit_log_action
 # el admin (la cuenta de mayor privilegio) podria tener un password mas
 # debil que cualquier estudiante — auditoria/pen-test lo marcaria primero.
 _PASSWORD_RULES = [
-    (lambda p: len(p) >= 8, "minimo 8 caracteres"),
-    (lambda p: re.search(r"[A-Z]", p) is not None, "al menos 1 mayuscula"),
-    (lambda p: re.search(r"[0-9]", p) is not None, "al menos 1 numero"),
-    (lambda p: re.search(r"[^a-zA-Z0-9]", p) is not None, "al menos 1 caracter especial"),
+    (lambda p: len(p) >= 8, "mínimo 8 caracteres"),
+    (lambda p: re.search(r"[A-Z]", p) is not None, "al menos 1 mayúscula"),
+    (lambda p: re.search(r"[0-9]", p) is not None, "al menos 1 número"),
+    (lambda p: re.search(r"[^a-zA-Z0-9]", p) is not None, "al menos 1 carácter especial"),
 ]
 
 

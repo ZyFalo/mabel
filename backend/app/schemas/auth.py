@@ -26,6 +26,10 @@ def validar_nombre_visible(v: str) -> str:
     return v.strip()
 
 
+# La dirección entera, según RFC 5321.
+MAXIMO_DEL_CORREO = 254
+
+
 def es_dominio_institucional(email: str) -> bool:
     """¿La dirección pertenece a un dominio de la universidad?
 
@@ -56,7 +60,7 @@ def validar_correo_institucional(v: str) -> str:
     # Límites de RFC 5321: 64 octetos la parte local, 254 la dirección
     # entera. No sobraban: en el QA del 2026-09-14 se registró con éxito
     # una cuenta con ~1.000 caracteres antes de la arroba.
-    if len(local) > 64 or len(v.strip()) > 254:
+    if len(local) > 64 or len(v.strip()) > MAXIMO_DEL_CORREO:
         raise ValueError("El email es demasiado largo")
     return v.strip().lower()
 
@@ -74,7 +78,7 @@ def validar_correo(v: str) -> str:
         raise ValueError("El email no tiene un formato válido")
     if not re.match(r"^[a-zA-Z0-9._%+-]+$", local):
         raise ValueError("El email no tiene un formato válido")
-    if len(local) > 64 or len(v.strip()) > 254:
+    if len(local) > 64 or len(v.strip()) > MAXIMO_DEL_CORREO:
         raise ValueError("El email es demasiado largo")
     return v.strip().lower()
 
@@ -93,13 +97,13 @@ class RegisterRequest(BaseModel):
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
         if len(v) < 8:
-            raise ValueError("La contrasena debe tener al menos 8 caracteres")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres")
         if not re.search(r"[A-Z]", v):
-            raise ValueError("La contrasena debe tener al menos 1 mayuscula")
+            raise ValueError("La contraseña debe tener al menos 1 mayúscula")
         if not re.search(r"[0-9]", v):
-            raise ValueError("La contrasena debe tener al menos 1 numero")
+            raise ValueError("La contraseña debe tener al menos 1 número")
         if not re.search(r"[^a-zA-Z0-9]", v):
-            raise ValueError("La contrasena debe tener al menos 1 caracter especial")
+            raise ValueError("La contraseña debe tener al menos 1 carácter especial")
         return v
 
     @field_validator("display_name")
@@ -122,6 +126,26 @@ def normalizar_correo(v: str) -> str:
     return v.strip().lower()
 
 
+def correo_de_acceso(v: str) -> str:
+    """El correo con el que alguien intenta entrar o recuperar su cuenta.
+
+    Normalizado como `normalizar_correo` y con el tope de RFC 5321. El tope
+    no estaba (PER3-01, 2026-09-27): el limitador de intentos usa este correo
+    como clave en memoria, y la bitácora lo guarda enmascarado, así que alguien
+    sin cuenta podía hacer crecer el proceso con correos de varios megas, sin
+    que esa memoria volviera hasta reiniciar. Rechazado aquí, no llega ni al
+    limitador ni a la bitácora.
+
+    Se mide el texto tal como llega, antes de normalizarlo: recortar y pasar a
+    minúsculas un correo de varios megas son dos copias más para acabar
+    rechazándolo. El mensaje es el de `validar_correo`, y no dice nada del
+    dominio.
+    """
+    if len(v) > MAXIMO_DEL_CORREO:
+        raise ValueError("El email es demasiado largo")
+    return normalizar_correo(v)
+
+
 class LoginRequest(BaseModel):
     email: str
     password: str
@@ -130,7 +154,7 @@ class LoginRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def _normalizar(cls, v: str) -> str:
-        return normalizar_correo(v)
+        return correo_de_acceso(v)
 
 
 class LoginResponse(BaseModel):
@@ -145,7 +169,7 @@ class ForgotPasswordRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def _normalizar(cls, v: str) -> str:
-        return normalizar_correo(v)
+        return correo_de_acceso(v)
 
 
 class ForgotPasswordResponse(BaseModel):
@@ -164,13 +188,13 @@ class ResetPasswordRequest(BaseModel):
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
         if len(v) < 8:
-            raise ValueError("La contrasena debe tener al menos 8 caracteres")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres")
         if not re.search(r"[A-Z]", v):
-            raise ValueError("La contrasena debe tener al menos 1 mayuscula")
+            raise ValueError("La contraseña debe tener al menos 1 mayúscula")
         if not re.search(r"[0-9]", v):
-            raise ValueError("La contrasena debe tener al menos 1 numero")
+            raise ValueError("La contraseña debe tener al menos 1 número")
         if not re.search(r"[^a-zA-Z0-9]", v):
-            raise ValueError("La contrasena debe tener al menos 1 caracter especial")
+            raise ValueError("La contraseña debe tener al menos 1 carácter especial")
         return v
 
 
@@ -182,13 +206,13 @@ class ChangePasswordRequest(BaseModel):
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
         if len(v) < 8:
-            raise ValueError("La contrasena debe tener al menos 8 caracteres")
+            raise ValueError("La contraseña debe tener al menos 8 caracteres")
         if not re.search(r"[A-Z]", v):
-            raise ValueError("La contrasena debe tener al menos 1 mayuscula")
+            raise ValueError("La contraseña debe tener al menos 1 mayúscula")
         if not re.search(r"[0-9]", v):
-            raise ValueError("La contrasena debe tener al menos 1 numero")
+            raise ValueError("La contraseña debe tener al menos 1 número")
         if not re.search(r"[^a-zA-Z0-9]", v):
-            raise ValueError("La contrasena debe tener al menos 1 caracter especial")
+            raise ValueError("La contraseña debe tener al menos 1 carácter especial")
         return v
 
 

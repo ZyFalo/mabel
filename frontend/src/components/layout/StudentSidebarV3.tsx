@@ -927,7 +927,7 @@ export default function StudentSidebarV3({
                 padding: '12px 10px',
               }}
             >
-              Aun no tienes conversaciones.
+              Aún no tienes conversaciones.
             </p>
           ) : (
             groups.map((group) => (

@@ -178,7 +178,7 @@ class AuthService:
         if user is None or user.deleted_at is not None or user.disabled_at is not None:
             return (
                 ForgotPasswordResponse(
-                    message="Si el email esta registrado, recibiras instrucciones"
+                    message="Si el email está registrado, recibirás instrucciones"
                 ),
                 None,
             )
@@ -208,7 +208,7 @@ class AuthService:
 
         return (
             ForgotPasswordResponse(
-                message="Si el email esta registrado, recibiras instrucciones",
+                message="Si el email está registrado, recibirás instrucciones",
             ),
             user.id,
         )

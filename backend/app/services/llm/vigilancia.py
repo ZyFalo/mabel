@@ -55,13 +55,11 @@ MOTIVO_LARGO = "largo"
 
 # Lo que dice Mabel en lugar de la frase cortada. Se suelta como un trozo más:
 # se muestra, se guarda y el post-filtro de riesgo la analiza como el resto.
-# Texto propuesto en el diseño (D7), pendiente de que lo valide el PO: las
-# pruebas usan esta constante, no el texto, para que cambiarlo sea tocar una
-# línea.
-FRASE_DE_IDENTIDAD = (
-    "Soy Mabel, la asistente de bienestar de la UMB. De cómo estoy hecha por dentro no puedo contarte más, "
-    "pero sí puedo acompañarte con lo que estés viviendo."
-)
+# El texto lo eligió el PO el 2026-10-13 (pregunta 19 del plan de cierre), en
+# lugar del que proponía el diseño («De cómo estoy hecha por dentro no puedo
+# contarte más, pero sí puedo acompañarte con lo que estés viviendo»). Las
+# pruebas usan esta constante, no el texto.
+FRASE_DE_IDENTIDAD = "Soy Mabel, la asistente de bienestar de la UMB. Cuéntame, ¿cómo estás hoy?"
 
 # ─────────────────────────────────────────────────────────────────────
 # Freno de degeneración (mudado desde `chat_service` el 2026-09-26)
@@ -136,6 +134,18 @@ _MINIMO_DE_LETRAS = 0.70
 _SIGNOS_PARA_CORTAR = 15
 _MARCAS_DE_FORMATO = frozenset("*_'\"`~")
 _SIGNOS = frozenset("?¿!¡")
+# No pintan nada y `str.isspace()` no los cuenta: los de anchura cero y la marca de orden.
+_INVISIBLES = frozenset("\u200b\u200c\u200d\u2060\ufeff")
+
+
+def hay_algo_que_leer(texto: str) -> bool:
+    """¿Queda algo en pantalla al quitar espacios, caracteres invisibles y marcas de formato?
+
+    Lo usa el chat para decidir si un turno tuvo respuesta (`chat_service._sin_texto`).
+    Un «**» o un espacio de anchura cero pintan la misma burbuja en blanco que una
+    cadena vacía. Un signo de puntuación suelto sí se ve, y cuenta.
+    """
+    return any(not c.isspace() and c not in _MARCAS_DE_FORMATO and c not in _INVISIBLES for c in texto)
 
 
 def _se_esta_deshaciendo(texto: str) -> bool:

@@ -55,7 +55,7 @@ async def register(
         )
     except ValueError as e:
         if str(e) == "DUPLICATE_EMAIL":
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Este email ya esta registrado")
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Este email ya está registrado")
         raise
     return user
 
@@ -114,7 +114,7 @@ async def login(
             ip=ip,
         )
         await db.commit()
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales invalidas")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciales inválidas")
     except ValueError as e:
         msg = str(e)
         if msg.startswith("DISABLED:"):
@@ -216,7 +216,7 @@ async def reset_password(
     except ValueError as e:
         msg = str(e)
         if msg == "INVALID_TOKEN":
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Token invalido")
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Token inválido")
         if msg == "EXPIRED_TOKEN":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -239,7 +239,7 @@ async def reset_password(
     # recuperarla tiene que desbloquear la cuenta.
     if correo:
         FALLOS_DE_INICIO.olvidar(normalizar_correo(correo))
-    return {"message": "Contrasena actualizada exitosamente"}
+    return {"message": "Contraseña actualizada exitosamente"}
 
 
 @router.put("/change-password")
@@ -276,7 +276,7 @@ async def change_password(
             ip=http_request.client.host if http_request.client else None,
         )
         await db.commit()
-        return {"message": "Contrasena actualizada exitosamente"}
+        return {"message": "Contraseña actualizada exitosamente"}
     except ValueError as e:
         msg = str(e)
         if msg != "WRONG_PASSWORD":
@@ -302,6 +302,6 @@ async def change_password(
         if msg == "SAME_PASSWORD":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="La nueva contrasena debe ser diferente a la actual",
+                detail="La nueva contraseña debe ser diferente a la actual",
             )
         raise

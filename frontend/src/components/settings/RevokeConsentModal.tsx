@@ -188,8 +188,8 @@ export default function RevokeConsentModal({
                     lineHeight: 1.5,
                   }}
                 >
-                  Tus datos solo se usaran para el funcionamiento del sistema. Se excluyen de
-                  mejoras anonimas.
+                  Tus datos solo se usarán para el funcionamiento del sistema. Se excluyen de
+                  mejoras anónimas.
                 </p>
               </button>
             )}
@@ -227,7 +227,7 @@ export default function RevokeConsentModal({
                   lineHeight: 1.5,
                 }}
               >
-                Perderas acceso temporal hasta re-aceptar el consentimiento. Tus datos no se
+                Perderás acceso temporal hasta re-aceptar el consentimiento. Tus datos no se
                 eliminan.
               </p>
             </button>

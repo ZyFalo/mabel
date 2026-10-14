@@ -239,7 +239,7 @@ class TestElFalloDeCorreoNoCuestaNada:
         respuesta, user_id = await h.service.forgot_password(CORREO)
 
         assert user_id == h.user.id, self.MENSAJE
-        assert "Si el email esta registrado" in respuesta.message, self.MENSAJE
+        assert "Si el email está registrado" in respuesta.message, self.MENSAJE
         assert len(h.reset_repo.creados) == 1, self.MENSAJE
 
     async def test_sin_clave_configurada_no_se_toca_la_red(self):
@@ -255,7 +255,7 @@ class TestElFalloDeCorreoNoCuestaNada:
 
         assert resend.enviados == 0
         assert user_id is not None
-        assert "Si el email esta registrado" in respuesta.message
+        assert "Si el email está registrado" in respuesta.message
 
     async def test_sin_servicio_de_correo_se_comporta_como_antes(self):
         h = make_harness(con_correo=False)
@@ -289,7 +289,7 @@ class TestAntiEnumeracion:
             "la respuesta uniforme intenta ocultar"
         )
         assert user_id is None
-        assert "Si el email esta registrado" in respuesta.message
+        assert "Si el email está registrado" in respuesta.message
 
 
 class TestElTokenNoSeRegistra:

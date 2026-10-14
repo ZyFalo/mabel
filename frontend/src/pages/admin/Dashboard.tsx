@@ -19,6 +19,12 @@ import { nombreDelEstado } from '../../constants/estadosDeEventos'
 
 const POLL_INTERVAL_MS = 30000
 
+// El seguimiento del modelo mientras despierta: cada 30 s y ocho veces como
+// mucho, cuatro minutos. El arranque en frío más largo medido tardó 201 s
+// (`constants/llmWait.ts`).
+const SEGUIMIENTO_EN_FRIO_MS = 30000
+const SEGUIMIENTOS_EN_FRIO = 8
+
 interface DashboardKpis {
   total_users: number
   users_new_this_week: number
@@ -313,12 +319,34 @@ function Chip({
 }
 
 export default function Dashboard() {
-  // Live status del LLM (GAP-3 review 2026-05-26). Polling cada 30 s
-  // para que el admin vea en el header del dashboard si Mabel está
-  // warm/cold/down sin tener que ir a /admin/config y hacer "Probar
-  // conexión" manual. La lógica es provider-aware: si el admin
-  // switcheó a Gemini, el chip refleja el estado real de Gemini.
-  const llm = useLlmPrewarm({ pollIntervalMs: 30000 })
+  // Estado del modelo en la cabecera (GAP-3, 2026-05-26): el admin ve si
+  // Mabel está warm/cold/down sin ir a /admin/config, con el motor activo.
+  //
+  // Se comprueba al entrar y al pulsar «Actualizar», SIN sondeo (PER3-03,
+  // 2026-10-13). La ruta de salud pregunta al servidor del modelo, y esa
+  // pregunta lo despierta si dormía: con el sondeo de 30 s que había aquí,
+  // Modal no se apagaba nunca mientras alguien tuviera el Resumen abierto
+  // (unos 5,7 US$ por jornada). El indicador dice el estado de la última
+  // comprobación, no el de ahora. Las pantallas del estudiante sí sondean:
+  // ahí despertar al modelo antes de que escriba es el propósito.
+  const llm = useLlmPrewarm()
+  const { status: estadoDelModelo, recheck: comprobarModelo } = llm
+
+  // Mientras el modelo despierta, se le vuelve a preguntar. La comprobación de
+  // entrada es la que lo arranca si dormía, así que sin esto el indicador se
+  // quedaba en «despertando» para siempre, al lado de cifras que sí se
+  // refrescan. Es un seguimiento acotado, no un sondeo: solo con el estado
+  // `cold`, y `SEGUIMIENTOS_EN_FRIO` veces como mucho. En cuanto responde otra
+  // cosa se detiene, y Modal vuelve a apagarse a su hora.
+  const [seguimientos, setSeguimientos] = useState(0)
+  useEffect(() => {
+    if (estadoDelModelo !== 'cold' || seguimientos >= SEGUIMIENTOS_EN_FRIO) return
+    const id = window.setTimeout(() => {
+      setSeguimientos((n) => n + 1)
+      comprobarModelo()
+    }, SEGUIMIENTO_EN_FRIO_MS)
+    return () => window.clearTimeout(id)
+  }, [estadoDelModelo, seguimientos, comprobarModelo])
 
   const navigate = useNavigate()
   const [data, setData] = useState<DashboardResponse | null>(null)
@@ -352,6 +380,13 @@ export default function Dashboard() {
     }, POLL_INTERVAL_MS)
     return () => window.clearInterval(id)
   }, [fetchDashboard])
+
+  // «Actualizar» y «Reintentar»: las cifras y el estado del modelo, a la vez.
+  const actualizar = () => {
+    setSeguimientos(0)
+    fetchDashboard()
+    comprobarModelo()
+  }
 
   const kpis = useMemo(() => (data ? pickKpis(data) : null), [data])
 
@@ -536,7 +571,7 @@ export default function Dashboard() {
           )}
           <button
             type="button"
-            onClick={() => fetchDashboard()}
+            onClick={actualizar}
             className="inline-flex items-center"
             style={{
               gap: 6,
@@ -596,7 +631,7 @@ export default function Dashboard() {
           <span>{errorMsg}</span>
           <button
             type="button"
-            onClick={() => fetchDashboard()}
+            onClick={actualizar}
             style={{
               fontSize: 12,
               fontWeight: 600,

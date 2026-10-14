@@ -19,6 +19,23 @@
  * Use this everywhere you currently do `error.response?.data?.detail`
  * before piping to a toast, alert, or any React text node.
  */
+/**
+ * Pydantic antepone «Value error, » a todo `ValueError` lanzado en un
+ * validador, y FastAPI lo devuelve así en el `msg` de cada error 422. El
+ * estudiante leía «Value error, La contraseña debe tener al menos 8
+ * caracteres». Se quita aquí y no en el servidor: este es el único sitio por
+ * donde esos mensajes llegan a una pantalla, y quitarlo allí exigiría un
+ * manejador propio para los 422 de todas las rutas.
+ *
+ * Solo el prefijo exacto y solo al principio: el mismo texto en medio de una
+ * frase no se toca.
+ */
+const PREFIJO_DEL_VALIDADOR = 'Value error, '
+
+function sinPrefijoDelValidador(msg: string): string {
+  return msg.startsWith(PREFIJO_DEL_VALIDADOR) ? msg.slice(PREFIJO_DEL_VALIDADOR.length) : msg
+}
+
 export function formatApiError(err: unknown, fallback: string): string {
   const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
 
@@ -33,7 +50,7 @@ export function formatApiError(err: unknown, fallback: string): string {
         if (entry && typeof entry === 'object') {
           // FastAPI 422 entry: prefer `msg`, fall back to JSON.
           const msg = (entry as { msg?: unknown }).msg
-          if (typeof msg === 'string' && msg.length > 0) return msg
+          if (typeof msg === 'string' && msg.length > 0) return sinPrefijoDelValidador(msg)
           try {
             return JSON.stringify(entry)
           } catch {

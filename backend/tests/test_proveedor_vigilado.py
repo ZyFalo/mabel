@@ -43,6 +43,8 @@ from app.services.llm.vigilancia import VENTANA_DE_RETENCION, ProveedorVigilado
 from tests.corpus_identidad import FILTRACIONES_REALES, NEGATIVOS, POSITIVOS
 from tests.support import FakeResult
 from tests.test_cierre_del_turno import (
+    IDS_SIN_TEXTO,
+    SIN_TEXTO,
     LlmFijo,
     LlmQueFalla,
     LlmQueSeAtasca,
@@ -57,6 +59,17 @@ from tests.test_cierre_del_turno import (
 # toca pasaría igual. Son los valores reales de producción.
 MODELO_DEL_FINE_TUNE = "mabel-gemma4-e4b-Q4_K_M"
 MODELO_DE_GEMINI = "gemini-2.5-flash"
+
+
+# Una respuesta de crisis que insiste dos veces en la misma línea, como le pide
+# el prompt fijo. Ninguna otra frase se repite.
+CRISIS_QUE_INSISTE = (
+    "Lo que me cuentas es muy serio y me importa que estés a salvo ahora mismo. Llama a la Línea 106. "
+    "Hay personas preparadas para escucharte a cualquier hora, sin costo y sin juzgarte. "
+    "Si sientes que no puedes esperar o que corres peligro, llama al 123. "
+    "No tienes que pasar por esto a solas, y pedir ayuda no te hace débil. Llama a la Línea 106. "
+    "Mientras tanto, si puedes, busca a alguien de confianza que se quede contigo."
+)
 
 
 # ---------------------------------------------------------------------
@@ -335,6 +348,41 @@ class TestElFreno:
         )
         assert mensajes.del_asistente == [], "se guardó un saludo que el freno había cortado"
         assert atascado.emitidos < 40, "el bucle del saludo se consumió entero: no se cortó al detectarlo"
+
+    async def test_insistir_dos_veces_en_la_misma_linea_no_es_un_bucle(self):
+        """El umbral del primer freno es 3, no 2 (CAL3-01, auditoría del
+        2026-09-27). Ninguna prueba lo fijaba: con 2 o con 4 pasaban las mismas.
+        Y es la guarda que más tentación habrá de bajar si aparece un bucle: con
+        2, una respuesta de crisis que insiste en la línea —justo lo que el
+        prompt le pide— se corta a la mitad y pierde el «llama al 123»."""
+        soltado, corte, _ = await por_la_envoltura(CRISIS_QUE_INSISTE)
+
+        assert corte == {}, f"se cortó una respuesta de crisis coherente: {corte!r}"
+        assert "".join(soltado) == CRISIS_QUE_INSISTE
+        assert not vigilancia._se_esta_repitiendo(CRISIS_QUE_INSISTE)
+
+    async def test_a_la_tercera_repeticion_ya_es_un_bucle(self):
+        """La otra mitad del umbral: con 4 en vez de 3, este bucle pasaría."""
+        atascada = CRISIS_QUE_INSISTE + " Llama a la Línea 106."
+
+        soltado, corte, _ = await por_la_envoltura(atascada)
+
+        assert corte.get("motivo") == "degeneracion", "tres veces la misma frase no se cortó"
+        assert len("".join(soltado)) < len(atascada)
+        assert vigilancia._se_esta_repitiendo(atascada)
+
+    @pytest.mark.parametrize("texto", SIN_TEXTO, ids=IDS_SIN_TEXTO)
+    async def test_un_saludo_sin_texto_se_descarta(self, texto):
+        """Como el atascado: un saludo en blanco no es un saludo (ARQ3-03). El
+        vacío ya se descartaba; el de solo saltos de línea se guardaba y llegaba
+        al estudiante como el primer mensaje de Mabel."""
+        sesion = make_session(uuid.uuid4())
+        servicio, mensajes = montar(sesion, LlmFijo(texto))
+
+        saludo = await servicio.generate_greeting(sesion.id, sesion.user_id)
+
+        assert saludo is None, f"llegó al estudiante un saludo en blanco: {saludo!r}"
+        assert mensajes.del_asistente == [], "se guardó un saludo en blanco"
 
     async def test_el_envio_atascado_avisa_con_el_texto_de_siempre(self):
         """El freno cambia de sitio, no de mensaje (D9)."""

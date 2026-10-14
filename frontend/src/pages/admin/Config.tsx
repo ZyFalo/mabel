@@ -590,7 +590,7 @@ function ConsentSection() {
                   htmlFor="cv-title"
                   className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60"
                 >
-                  Titulo
+                  Título
                 </label>
                 <input
                   id="cv-title"
@@ -683,7 +683,7 @@ function OverrideConfirmModal({
         </div>
         <div className="px-5 py-4">
           <p className="text-sm text-text-primary/80 leading-relaxed">
-            El bloqueo de estudio esta activo. ¿Confirmas override?
+            El bloqueo de estudio está activo. ¿Confirmas override?
           </p>
           <p className="text-[12px] text-ink-500 mt-2 leading-relaxed">
             Todas las acciones quedan registradas en el audit log con la marca de override.
@@ -1010,7 +1010,7 @@ function GuardrailsSection({
     if (status === 423) {
       addToast({
         type: 'error',
-        message: 'Bloqueo de estudio activo: usa override explicito para modificar guardrails.',
+        message: 'Bloqueo de estudio activo: usa override explícito para modificar guardrails.',
       })
     } else {
       addToast({
@@ -1024,7 +1024,7 @@ function GuardrailsSection({
     const v = normalizeKeyword(newKeyword)
     if (!v) return
     if (keywords.some((k) => k.keyword === v)) {
-      addToast({ type: 'warning', message: `"${v}" ya esta en la lista.` })
+      addToast({ type: 'warning', message: `"${v}" ya está en la lista.` })
       return
     }
     setKeywords((prev) => [...prev, { keyword: v, critical: newKeywordCritical }])
@@ -1316,7 +1316,7 @@ function GuardrailsSection({
               </span>
               <p className="text-[12px] text-warn-700 leading-relaxed">
                 <strong className="font-semibold">Bloqueo activo:</strong> los cambios a guardrails
-                requieren override explicito y quedan registrados en el audit log.
+                requieren override explícito y quedan registrados en el audit log.
               </p>
             </div>
           )}
@@ -1628,7 +1628,7 @@ function HotlinesSection({
       const e = entries[i]
       // La misma definición de espacio que el backend y el panel SOS (C6).
       if (!recortar(e.name)) {
-        addToast({ type: 'error', message: `Fila ${i + 1}: nombre vacio.` })
+        addToast({ type: 'error', message: `Fila ${i + 1}: nombre vacío.` })
         return
       }
       // La regla del panel SOS y del backend (`utils/lineasMarcables.ts`).
@@ -1648,12 +1648,12 @@ function HotlinesSection({
       await apiClient.patch('/admin/config/sos_hotline_numbers', {
         value: entries.map((e) => ({ name: recortar(e.name), number: recortar(e.number) })),
       })
-      addToast({ type: 'success', message: 'Lineas de crisis actualizadas.' })
+      addToast({ type: 'success', message: 'Líneas de crisis actualizadas.' })
       onChanged()
     } catch (err: unknown) {
       addToast({
         type: 'error',
-        message: formatApiError(err, 'No se pudo actualizar las lineas de crisis.'),
+        message: formatApiError(err, 'No se pudo actualizar las líneas de crisis.'),
       })
     } finally {
       setSaving(false)
@@ -1677,7 +1677,7 @@ function HotlinesSection({
         </p>
         {entries.length === 0 ? (
           <p className="text-[12px] italic text-ink-500 py-3">
-            No hay lineas configuradas todavia.
+            No hay líneas configuradas todavía.
           </p>
         ) : (
           <div className="flex flex-col gap-2">
@@ -1755,9 +1755,9 @@ function HotlinesSection({
             onClick={addRow}
             className="text-sm font-medium text-primary hover:underline"
           >
-            + Agregar linea
+            + Agregar línea
           </button>
-          <SaveButton onClick={save} loading={saving} disabled={!dirty} label="Guardar lineas" />
+          <SaveButton onClick={save} loading={saving} disabled={!dirty} label="Guardar líneas" />
         </div>
       </div>
     </SectionCard>

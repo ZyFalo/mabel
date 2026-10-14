@@ -109,7 +109,7 @@ async def test_cualquier_cuenta_con_sesion_cambia_su_contrasena_y_queda_con_su_r
     respuesta = await _cambiar(cuenta)
 
     assert respuesta.status_code == 200, f"«{rol}» no pudo cambiar su contraseña: {respuesta.text}"
-    assert respuesta.json() == {"message": "Contrasena actualizada exitosamente"}
+    assert respuesta.json() == {"message": "Contraseña actualizada exitosamente"}
     (fila,) = bitacora.filas
     assert fila["action"] == "password_changed"
     assert fila["actor_role"] == rol

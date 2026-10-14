@@ -935,25 +935,25 @@ function AccesibilidadSection({
       />
       <div style={{ paddingTop: 22 }}>
         <SettingsField
-          label="Tamano de fuente"
+          label="Tamaño de fuente"
           hint="Afecta el cuerpo del texto. Persiste entre sesiones."
         >
           <Segmented<'small' | 'normal' | 'large'>
             value={fontSize}
             onChange={setFontSize}
             options={[
-              { value: 'small', label: 'Pequena' },
+              { value: 'small', label: 'Pequeña' },
               { value: 'normal', label: 'Normal' },
               { value: 'large', label: 'Grande' },
             ]}
-            ariaLabel="Tamano de fuente"
+            ariaLabel="Tamaño de fuente"
           />
         </SettingsField>
       </div>
       <Toggle
         checked={subtitles}
         onChange={setSubtitles}
-        label="Subtitulos TTS"
+        label="Subtítulos TTS"
         hint="Resaltado word-by-word durante reproducción de voz."
       />
       <SaveBar onClick={onSave} />

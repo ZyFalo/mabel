@@ -25,7 +25,7 @@ export function setOnSessionExpired(cb: () => void) {
 // "tu sesion vencio" — bug reportado 2026-05-23. Estas rutas se llaman
 // SIN token previo (no hay sesion que expirar) asi que el 401 debe
 // propagarse tal cual para que el form de login pinte el mensaje
-// correcto ("Credenciales invalidas" / "Email o contraseña incorrectos").
+// correcto ("Credenciales inválidas" / "Email o contraseña incorrectos").
 const AUTH_PATHS_WITHOUT_TOKEN = [
   '/auth/login',
   '/auth/register',

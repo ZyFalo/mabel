@@ -195,6 +195,8 @@ Además, el PO decidió **formalizar este plan en OpenSpec**: 8 cambios completo
 
 ## 9.bis Decisión pendiente del PO: la correlación por horas (revisión de ② del 2026-09-26)
 
+> **Decidido el 2026-10-13**: el administrador ve los eventos con fecha y sin hora, y el CSV de la cola pierde el seudónimo fijo por persona. Es más que la opción 4 de abajo, porque la ronda 3 de la auditoría mostró que ninguna de las cuatro cerraba la vía por sí sola (R3-3). Detalle en [`PLAN_DE_CIERRE_2026-10-13.md`](PLAN_DE_CIERRE_2026-10-13.md), pregunta 16. Lo que sigue se conserva como registro.
+
 R2-1 cierra las salidas de seguridad por grupo, pero queda otra vía, por tiempo. Con un grupo de una persona, el CSV de **Uso** filtrado por ese grupo da el inicio y el fin exactos de cada una de sus sesiones, y la cola de crisis y el Resumen dan la hora exacta de cada evento, además del prefijo de su sesión. Un evento cuya hora cae dentro de una de esas ventanas es de ese estudiante. Con 30 participantes y poca actividad simultánea, la atribución puede ser exacta, no la «correlación aproximada» que la documentación daba por aceptada.
 
 Opciones, de menos a más cambio:
@@ -234,6 +236,8 @@ Desde el 2026-09-25 el estado de cada hallazgo vive en el `tasks.md` de su cambi
 **Estado al 2026-09-27.** ① a ⑧ están desplegados y archivados en `openspec/changes/archive/`, con sus specs aplicados a `openspec/specs/` (30 capacidades). ⑧ se archivó con su grupo 7, desplegado en el merge `40f3087`. Lo que dejaron abierto está en §11. Quedan abiertos ⑨ a ⑯, de arquitectura, para después del estudio.
 
 ## 11. Lo que queda abierto tras archivar ①b a ⑦ (2026-09-27)
+
+> **Desde el 2026-10-13, lo abierto se sigue en [`PLAN_DE_CIERRE_2026-10-13.md`](PLAN_DE_CIERRE_2026-10-13.md).** Varias filas de esta tabla ya tienen decisión del PO allí: la frase de identidad, las líneas de crisis, el vocabulario, las versiones inventadas y la fila de bitácora del seed. La tabla se conserva como registro de lo que quedó al archivar.
 
 El código de ③ a ⑧ está en producción desde la noche del 2026-09-26: cuatro merges por olas (`2a0ef0f`, `556c1b9`, `c25ce57` y `711891f`) y el arreglo del seed (`c115b9a`), con los CI en verde. Al archivar, lo que seguía sin hacer se trae aquí para que no se pierda. Cada fila cita su tarea, que en el `tasks.md` archivado lleva una nota que apunta a esta sección.
 

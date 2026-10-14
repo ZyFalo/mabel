@@ -352,7 +352,7 @@ class TestGetCurrentUser:
             await get_current_user(credentials=_credenciales(basura), db=None)
 
         assert excinfo.value.status_code == 401
-        assert excinfo.value.detail == "Token invalido"
+        assert excinfo.value.detail == "Token inválido"
 
     async def test_token_firmado_con_otro_secreto_es_401(self, middleware_sin_bd):
         otro_secreto = "otro-secreto-igual-de-largo-pero-distinto"

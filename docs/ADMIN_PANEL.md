@@ -844,10 +844,12 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `password_reset_completed` | Estudiante completa el reset con token válido | — |
 | `history_toggle_off` | Estudiante apaga `save_history`. El service ramifica por scope: si `solo_uso` → hard delete; si `uso_mejora_anon` → soft hide masivo de sesiones existentes. | `{affected_sessions, scope, behavior}` |
 | `history_toggle_on` | Estudiante enciende `save_history` (sesiones nuevas nacen visibles; las soft-hidden previas NO se re-exponen) | `{}` |
-| `session_hidden` | Estudiante oculta una sesión individual del sidebar | `{session_id, reason: 'user_per_session'}` |
-| `session_deleted_hard` | Estudiante hace hard DELETE de una sesión individual | `{session_id, messages_deleted}` |
+| `session_hidden` | Estudiante oculta una sesión individual del sidebar | `{reason: 'user_per_session'}` |
+| `session_deleted_hard` | Estudiante hace hard DELETE de una sesión individual | `{messages_deleted}` |
 | `user_messages_hard_delete` | Estudiante elimina TODAS sus conversaciones (preserva cuenta) desde Settings | `{sessions_deleted, messages_deleted}` |
-| `session_rated` | Estudiante califica una sesión cerrada con HeartRating (upsert en `session_ratings`, Evo 011) | `{session_id, rating}` |
+| `session_rated` | Estudiante califica una sesión cerrada con HeartRating (upsert en `session_ratings`, Evo 011) | `{rating, previous_rating}` |
+
+La conversación de `session_hidden`, `session_deleted_hard` y `session_rated` no va en `details`: va en `target_id`, y el listado y el CSV de la bitácora se la ocultan al administrador (R-1, §10.4.bis). Hasta el 2026-10-13 esta tabla decía que `details` llevaba un `session_id`. El código nunca lo escribió, y añadirlo para «alinearse» con el documento reabriría la vía que R-1 cerró (SEG3-03).
 
 #### Acciones del **revisor clínico** (D-29, mig 014)
 
@@ -1312,7 +1314,7 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 
 - **La adopción de la capa compartida es parcial, a propósito.** El Resumen, Configuración, Métricas, la ficha del estudiante y el cajón de usuario conservan sus copias de `BannerDeError`, del formato de fechas y del rango de fechas. Lo declaran sus propias cabeceras, para que nadie dé la unificación por terminada.
 - **Los placeholders siguen en `--ink-400`** (3,87:1 sobre blanco) por decisión del sistema de diseño. axe no mide placeholders.
-- **Dos violaciones de WCAG 2.2 AA en estados alcanzables que la red no pinta** (CAL2-03, auditoría del 2026-09-24; siguen en el código el 2026-09-26). Las dos quedan pendientes del cambio `coherencia-del-panel`:
+- **Dos violaciones de WCAG 2.2 AA en estados que la red solo mide si la base tiene los datos que los producen** (CAL2-03, auditoría del 2026-09-24; siguen en el código el 2026-10-13). Hasta el 2026-10-13 este punto decía que la red no los pintaba: sí los mide, y en una base recién sembrada las dos pruebas caen (CAL3-03). Las dos quedan pendientes del cambio `coherencia-del-panel`:
   - Con un solo día de datos, las fichas P50 y P95 de Métricas → Rendimiento pintan el valor con los colores de gráfica `success` y `warning` (`Metrics.tsx:886-887`): 3,76:1 y 3,18:1 sobre blanco, según axe. Arreglo: `--success-700` y `--warn-700`.
   - El visor del texto completo del consentimiento en Configuración (`Config.tsx:241-246`) no se puede desplazar con el teclado. Arreglo: `keyboardScrollable` y `ariaLabel` en su `Scrollable`.
 - **La parte del estudiante no se auditó en navegador en esta fase.** Tiene axe en jsdom, sin contraste (`vistas-de-sesion.test.tsx`), y su pestaña sigue diciendo «Mabel».
@@ -1352,7 +1354,7 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 
 ### 13.8 Conclusión operativa (para el Manual técnico)
 
-El panel de administración de Mabel IA se verificó el 2026-09-22 contra WCAG 2.2 nivel AA con axe-core en un navegador real, con el contraste incluido, en 22 pantallas y en los estados de interacción de §13.2 (hoy 20). En lo medido quedó sin ninguna violación, desde 271 nodos con fallo. No es un panel sin violaciones: la auditoría del 2026-09-24 encontró dos en estados que la red no pinta (CAL2-03, §13.5), pendientes de corregir. La verificación automática se completó con pruebas del comportamiento de teclado que ninguna herramienta de auditoría mide: que cada acción se alcance sin ratón, que los diálogos retengan y devuelvan el foco, y que los desplegables se cierren con Escape. 52 pruebas de extremo a extremo fijan ese estado (51 hasta el 2026-09-26), y cada una se comprobó haciéndola fallar. Lo que esta verificación no cubre se declara en §13.5: los criterios que dependen del juicio humano, el uso con un lector de pantalla real y la validación con el personal de Bienestar, que es a quien está dirigido el panel.
+El panel de administración de Mabel IA se verificó el 2026-09-22 contra WCAG 2.2 nivel AA con axe-core en un navegador real, con el contraste incluido, en 22 pantallas y en los estados de interacción de §13.2 (hoy 24). En lo medido quedó sin ninguna violación, desde 271 nodos con fallo. No es un panel sin violaciones: la auditoría del 2026-09-24 encontró dos en estados que dependen de los datos de la base (CAL2-03, §13.5), pendientes de corregir. La verificación automática se completó con pruebas del comportamiento de teclado que ninguna herramienta de auditoría mide: que cada acción se alcance sin ratón, que los diálogos retengan y devuelvan el foco, y que los desplegables se cierren con Escape. 52 pruebas de extremo a extremo fijan ese estado (51 hasta el 2026-09-26), y cada una se comprobó haciéndola fallar. Lo que esta verificación no cubre se declara en §13.5: los criterios que dependen del juicio humano, el uso con un lector de pantalla real y la validación con el personal de Bienestar, que es a quien está dirigido el panel.
 
 ---
 

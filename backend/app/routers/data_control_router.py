@@ -155,7 +155,7 @@ async def hide_session(
     except ValueError as e:
         msg = str(e)
         if msg == "SESSION_NOT_FOUND":
-            raise HTTPException(status_code=404, detail="Sesion no encontrada") from e
+            raise HTTPException(status_code=404, detail="Sesión no encontrada") from e
         if msg == "ACCESS_DENIED":
             raise HTTPException(status_code=403, detail="Acceso denegado") from e
         raise
@@ -192,7 +192,7 @@ async def hard_delete_session(
     except ValueError as e:
         msg = str(e)
         if msg == "SESSION_NOT_FOUND":
-            raise HTTPException(status_code=404, detail="Sesion no encontrada") from e
+            raise HTTPException(status_code=404, detail="Sesión no encontrada") from e
         if msg == "ACCESS_DENIED":
             raise HTTPException(status_code=403, detail="Acceso denegado") from e
         raise

@@ -39,7 +39,7 @@ const RESPUESTAS: Record<string, unknown> = {
 
 /** La tarjeta de la sección 03, donde vive el editor de líneas. */
 async function seccionDeLineas(): Promise<HTMLElement> {
-  const boton = await screen.findByRole('button', { name: /agregar linea/i })
+  const boton = await screen.findByRole('button', { name: /agregar línea/i })
   const seccion = boton.closest('section')
   if (!seccion) throw new Error('no encontré la sección de líneas de crisis')
   return seccion as HTMLElement
@@ -48,12 +48,12 @@ async function seccionDeLineas(): Promise<HTMLElement> {
 async function anadirLinea(nombre: string, numero: string) {
   const usuario = userEvent.setup()
   const seccion = await seccionDeLineas()
-  await usuario.click(within(seccion).getByRole('button', { name: /agregar linea/i }))
+  await usuario.click(within(seccion).getByRole('button', { name: /agregar línea/i }))
   const nombres = within(seccion).getAllByLabelText('Nombre')
   const numeros = within(seccion).getAllByLabelText('Número')
   await usuario.type(nombres[nombres.length - 1], nombre)
   await usuario.type(numeros[numeros.length - 1], numero)
-  await usuario.click(within(seccion).getByRole('button', { name: /guardar lineas/i }))
+  await usuario.click(within(seccion).getByRole('button', { name: /guardar líneas/i }))
   return seccion
 }
 

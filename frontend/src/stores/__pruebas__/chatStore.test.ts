@@ -521,7 +521,7 @@ describe('crear una conversación cierra la anterior en la lista', () => {
  * El proveedor falla DESPUÉS de mandar la respuesta.
  *
  * Medido en producción el 2026-09-15: llegó una respuesta completa y justo
- * detrás un `{"error": "...limite del proveedor alcanzado..."}`. Esta misma
+ * detrás un `{"error": "...límite del proveedor alcanzado..."}`. Esta misma
  * función borraba `streamingText` al ver el error, así que el estudiante veía
  * la respuesta entera, la veía desaparecer, y se quedaba con su mensaje sin
  * contestar. Ahora el servidor conserva lo que llegó y cuenta el fallo como

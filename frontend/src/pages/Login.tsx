@@ -81,9 +81,9 @@ export default function Login() {
       ) {
         setError(detail)
       } else if (response?.status === 401) {
-        // Mensaje propio, no el `detail` del backend: allí viaja sin
-        // tildes («Credenciales invalidas») y no dice qué hacer. El
-        // enlace de recuperar contraseña está a la vista, justo encima.
+        // Mensaje propio, no el `detail` del backend: «Credenciales
+        // inválidas» no dice qué hacer. El enlace de recuperar contraseña
+        // está a la vista, justo encima.
         setError('Correo o contraseña incorrectos. Revísalos e inténtalo de nuevo.')
       } else {
         // Resto de formas —incluido el 422, cuyo `detail` es un ARRAY de

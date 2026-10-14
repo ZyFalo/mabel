@@ -128,6 +128,6 @@ async def patch_admin_report(
         if msg == "INVALID_TRANSITION":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Transicion de estado invalida",
+                detail="Transición de estado inválida",
             )
         raise

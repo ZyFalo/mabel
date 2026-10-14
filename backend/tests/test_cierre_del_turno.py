@@ -35,12 +35,15 @@ import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 
+import pytest
+
+from app.core.firma_de_turnos import firmar_turno
 from app.models.session import Session
-from app.services.chat_service import ChatService
+from app.services.chat_service import ERROR_DE_RESPUESTA_VACIA, TURNO_VACIO, ChatService
 
 # Texto exacto que el servicio produce para un 429. El aviso tiene que ser
 # el mismo mensaje que antes viajaba como error — no uno nuevo.
-MENSAJE_429 = "Mabel necesita una pausa breve (limite del proveedor alcanzado). Intenta de nuevo en unos minutos."
+MENSAJE_429 = "Mabel necesita una pausa breve (límite del proveedor alcanzado). Intenta de nuevo en unos minutos."
 
 # Lo que Mabel responde ante una crisis: el prompt fijo le pide derivar a
 # las líneas nombrando el riesgo, así que su propia respuesta vuelve a
@@ -339,7 +342,99 @@ class TestSinUnSoloTokenSigueSiendoUnError:
 
         eventos = await eventos_de(servicio, sesion, "Hola")
 
-        assert eventos[-1]["error"].startswith("Configuracion del modelo no valida")
+        assert eventos[-1]["error"].startswith("Configuración del modelo no válida")
+
+
+# ---------------------------------------------------------------------
+# 1.bis. El modelo que termina bien y no dice nada
+# ---------------------------------------------------------------------
+
+# Nada, y las formas de «nada» que pintan la misma burbuja en blanco: espacios,
+# marcas de formato sin nada dentro y caracteres de anchura cero.
+SIN_TEXTO = ["", "\n\n", " \n\t ", "**", "* *\n_", '""', "\u200b\ufeff"]
+IDS_SIN_TEXTO = ["vacio", "saltos", "espacios", "negrita vacia", "marcas sueltas", "comillas", "anchura cero"]
+
+
+class TestUnaRespuestaVaciaEsUnTurnoSinRespuesta:
+    """ARQ3-03 (auditoría del 2026-09-27). De los tres caminos que dejan un
+    turno sin texto, dos lo trataban: el fallo del proveedor y el corte. El
+    tercero no: si el modelo terminaba sin error, sin corte y sin escribir
+    nada, el turno se cerraba con `done`. El estudiante veía una burbuja vacía
+    de Mabel, y en `turnos_sin_respuesta` no quedaba nada.
+
+    «Sin texto» es vacío o solo espacios (`_sin_texto`), en los tres caminos.
+    """
+
+    @pytest.mark.parametrize("texto", SIN_TEXTO, ids=IDS_SIN_TEXTO)
+    async def test_llega_el_error_y_no_llega_el_cierre(self, texto):
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmFijo(texto))
+
+        eventos = await eventos_de(servicio, sesion, "Hola")
+
+        assert eventos[-1] == {"error": ERROR_DE_RESPUESTA_VACIA}, eventos[-1]
+        assert not [e for e in eventos if e.get("done")], "se cerró con `done`: el chat pinta una burbuja vacía"
+
+    @pytest.mark.parametrize("texto", SIN_TEXTO, ids=IDS_SIN_TEXTO)
+    async def test_no_se_guarda_ningun_mensaje_del_asistente(self, texto):
+        sesion = make_session(uuid.uuid4())
+        servicio, mensajes = montar(sesion, LlmFijo(texto))
+
+        await eventos_de(servicio, sesion, "Hola")
+
+        assert mensajes.del_asistente == [], "se guardó como respuesta de Mabel un mensaje en blanco"
+
+    async def test_deja_rastro_con_su_propia_clase(self):
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmFijo(""))
+
+        await eventos_de(servicio, sesion, "Hola")
+
+        fallidos = (sesion.meta or {}).get("turnos_sin_respuesta")
+        assert fallidos, "el turno se quedó sin respuesta y no dejó rastro"
+        assert fallidos[-1]["error"] == TURNO_VACIO
+
+    async def test_sin_historial_el_cierre_firma_el_mensaje_del_estudiante(self):
+        # Como los otros dos caminos sin texto: el mensaje se recibió, y con su
+        # firma vuelve como contexto en el siguiente.
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmFijo(""), save_history=False)
+
+        eventos = await eventos_de(servicio, sesion, "Hola")
+
+        assert eventos[-1] == {
+            "error": ERROR_DE_RESPUESTA_VACIA,
+            "firma_usuario": firmar_turno(sesion.id, "user", "Hola"),
+        }
+
+    async def test_un_fallo_tras_solo_espacios_conserva_su_propio_mensaje(self):
+        # Antes, un salto de línea suelto contaba como «ya había texto»: el
+        # fallo viajaba como aviso de un `done` y se guardaba una respuesta en
+        # blanco. Es un turno sin texto, y dice por qué falló.
+        sesion = make_session(uuid.uuid4())
+        servicio, mensajes = montar(sesion, LlmQueFalla(["\n"]))
+
+        eventos = await eventos_de(servicio, sesion, "Hola")
+
+        assert eventos[-1]["error"] == MENSAJE_429
+        assert not [e for e in eventos if e.get("done")]
+        assert mensajes.del_asistente == []
+        assert (sesion.meta or {})["turnos_sin_respuesta"][-1]["error"] == "ValueError"
+
+    @pytest.mark.parametrize(
+        "texto", ["Te leo. Cuéntame.", "**Sí.**", "…", "?"], ids=["frase", "negrita", "puntos", "signo"]
+    )
+    async def test_una_respuesta_con_algo_que_leer_sigue_cerrando_con_done(self, texto):
+        # La contraprueba: tratar toda respuesta como vacía también pasaría las de
+        # arriba. Un signo suelto se ve, y cuenta.
+        sesion = make_session(uuid.uuid4())
+        servicio, mensajes = montar(sesion, LlmFijo(texto))
+
+        eventos = await eventos_de(servicio, sesion, "Hola")
+
+        assert eventos[-1].get("done") is True, eventos[-1]
+        assert [m.kwargs["content"] for m in mensajes.del_asistente] == [texto]
+        assert "turnos_sin_respuesta" not in (sesion.meta or {})
 
 
 # ---------------------------------------------------------------------

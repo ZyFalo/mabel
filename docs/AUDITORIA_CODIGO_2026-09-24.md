@@ -1,5 +1,7 @@
 # Auditoría de código — ronda 2 (2026-09-24)
 
+> **Estado vigente en [`AUDITORIA_CODIGO_2026-09-27.md`](AUDITORIA_CODIGO_2026-09-27.md)** (tercera ronda, §4). Este documento conserva el detalle de la ronda 2; sus marcas de estado quedan como registro histórico.
+
 > **Para**: el agente desarrollador del proyecto.
 > **De**: revisión estructural coordinada por el rol de arquitectura. Es la segunda pasada del mismo equipo de seis ejes que produjo `AUDITORIA_CODIGO_2026-09-20.md`.
 > **Anclaje**: `ce56fbc` (HEAD de `release/testing`, 2026-09-23). Su contenido es **idéntico** al de `origin/master`, es decir, al que está desplegado: los 37 commits en los que master «va por delante» son todos merges.

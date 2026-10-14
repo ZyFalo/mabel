@@ -177,7 +177,7 @@ export default function UserMenu({ open, onClose, anchorRef, onOpenSettings }: U
     <div
       ref={menuRef}
       role="menu"
-      aria-label="Menu de usuario"
+      aria-label="Menú de usuario"
       className="absolute left-3 scale-in z-40"
       style={{
         bottom: 'calc(100% - 4px)',

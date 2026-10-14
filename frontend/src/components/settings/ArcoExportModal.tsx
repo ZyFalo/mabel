@@ -217,7 +217,7 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
               {renderSection('Consentimiento', data.consent)}
               {renderSection('Preferencias', data.preferences)}
               {renderSection(
-                'Estadisticas de uso',
+                'Estadísticas de uso',
                 data.usage_stats as unknown as Record<string, unknown>,
               )}
             </div>

@@ -995,6 +995,8 @@ Polling **solo cuando la tab está visible** (`document.visibilityState === 'vis
 
 Desde el 2026-09-26 `status` no solo pinta el chip: elige el perfil de la espera en `useEsperaDelModelo`, que además llama a `recheck()` una vez al cruzar el corte anómalo del perfil caliente.
 
+**Quién sondea y quién no** (2026-10-13). Inicio y Check-in, cada 120 s; Chat y Voz, cada 30 s: ahí despertar al modelo antes de que el estudiante escriba es el propósito. El Resumen del panel no pasa intervalo: cada pregunta llega hasta el servidor del modelo y lo despierta, y con el sondeo que tenía Modal no se apagaba nunca mientras alguien lo tuviera abierto (PER3-03). Comprueba al entrar y al pulsar «Actualizar» o «Reintentar». Solo mientras la respuesta es `cold` vuelve a preguntar, cada 30 s y ocho veces como mucho (`Dashboard.tsx`), para que el indicador no se quede en «despertando». `recheck` tiene identidad estable desde ese día. Prueba: `pages/admin/__pruebas__/resumen-no-despierta-al-modelo.test.tsx`.
+
 ### `useSubtitles`
 
 ```ts

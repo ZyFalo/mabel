@@ -1,0 +1,307 @@
+# Plan de cierre de la app (2026-10-13)
+
+> **Para**: el PO y el agente desarrollador.
+> **Qué es**: lo que falta para dar Mabel-IA por terminada, Web y PWA, en qué orden se hace y quién hace cada cosa. Sale de 31 preguntas que el PO respondió el 2026-10-13.
+> **De dónde parte**: `master` = `fb6071d`, que es lo desplegado. El estado de cada hallazgo está en [`AUDITORIA_CODIGO_2026-09-27.md`](AUDITORIA_CODIGO_2026-09-27.md), y lo que quedó abierto de ① a ⑧, en [`PLAN_DE_MITIGACION_2026-09-24.md`](PLAN_DE_MITIGACION_2026-09-24.md) §11.
+> **Estado**: documento vivo. La tabla de §7 se actualiza al cerrar cada bloque.
+
+---
+
+## 1. Para qué, y qué significa «terminada»
+
+El PO lo dijo así el 2026-10-13: lo que se evalúa es el modelo, pero lo que quiere dejar es **la plataforma**. Una base sobre la que pueda correr cualquier versión del modelo, o el modelo de otra persona; que hoy atiende a los estudiantes de la Universidad Manuela Beltrán y mañana se pueda adaptar a otra universidad; y donde quien retome el proyecto encuentre el porqué de cada decisión y las funciones exactas de cada rol.
+
+De ahí salen tres criterios para todo lo que sigue:
+
+- **Independiente del modelo.** Lo propio de un motor se declara en un sitio; nada más del código lo sabe.
+- **Independiente de la universidad.** Lo propio de la institución se declara en un sitio.
+- **Explicada.** La documentación es un entregable del mismo rango que el código.
+
+Entra todo, menos el segundo entrenamiento del modelo. La app está terminada cuando:
+
+- lo que la auditoría pide antes del estudio está cerrado y desplegado;
+- las decisiones de §2 están en el código, con sus pruebas;
+- los ocho cambios de estructura interna (⑨ a ⑯) están archivados;
+- una ronda de QA sobre producción no deja defectos abiertos y el PO hizo su pasada;
+- un motor nuevo o una universidad nueva se incorporan siguiendo una guía, sin buscar por el código;
+- existen el Manual de Usuario, el Manual Técnico y los documentos de §4, bloque H;
+- producción tiene el vocabulario de riesgo, las líneas de crisis y el consentimiento definitivos, y no tiene datos de prueba.
+
+Queda fuera, y es del PO: escribir el prompt fijo nuevo y reentrenar el modelo. **El estudio no empieza hasta tener las dos cosas**: la app cerrada y el modelo nuevo. No hay fecha fija.
+
+Se da por hecho, sin haberlo preguntado: la app es solo en español, y no lleva modo oscuro, notificaciones push ni confirmación del correo al registrarse.
+
+---
+
+## 2. Decisiones del PO
+
+«Rec.» indica si coincide con lo que se le recomendó. Donde no coincide, la decisión es la suya y no se reabre.
+
+### Alcance y calendario
+
+| N.º | Tema | Decisión | Rec. |
+|---|---|---|---|
+| 1 | Calendario | El estudio espera al modelo reentrenado. Sin fecha fija | Sí |
+| 2 | Estructura interna | Entran los ocho cambios, en dos tandas: ⑫ ⑬ ⑭ ⑮ y después ⑨ ⑩ ⑪ ⑯ | Sí |
+| 3 | Avatar 3D | El 2D por capas es el definitivo. La fase 9 se cierra en la documentación como decisión de diseño | Sí |
+| 4 | Manuales | Manual de Usuario (nuevo) y Manual Técnico (al día), al final. Las correcciones de la tesis las lleva el equipo | Sí |
+| 5 | Datos de prueba | Limpieza completa de producción, justo antes del estudio | Sí |
+
+### Estudio y operación
+
+| N.º | Tema | Decisión | Rec. |
+|---|---|---|---|
+| 6 | Motor | El estudio va con el reentrenado. Hasta que llegue, producción vuelve a Mabel-Gemma4 | Sí |
+| 7 | Modelo nuevo | Mismo servidor, misma API y nombre con el prefijo `mabel-gemma4`. Cambia el prompt fijo | — |
+| 7b | Prompt fijo | Lo escribe el PO y lo entrega con el modelo | No |
+| 8 | Saludo en frío | El saludo lleva latido, como los mensajes | Sí |
+| 9 | Servidor del modelo | Se queda sin clave. Riesgo aceptado (§3) | No |
+| 10a | Líneas de crisis | El PO pide a Bienestar el número, el horario y la confirmación de los rótulos | Sí |
+| 10b | Revisión clínica | Una persona de Bienestar UMB, todavía sin nombre | Sí |
+| 11 | Aviso a Bienestar | Un correo diario con cuántos eventos hay sin revisar | No |
+| 12 | Consentimiento | El PO consigue los cinco datos que faltan antes del estudio | Sí |
+| 13 | Copias de seguridad | No se sabe si están activas. Pasos en §5.4 | — |
+| 14 | Equipo | Nadie más toca el código | — |
+
+### Privacidad
+
+| N.º | Tema | Decisión | Rec. |
+|---|---|---|---|
+| 15 | Reporte ↔ evento (R3-1, R3-2) | En los eventos que nacen de un reporte, el admin deja de ver el código del reporte y el prefijo de la conversación. De las notas del revisor ve solo que existen y cuándo. Reportes no cambia | Sí |
+| 16 | Correlación por horas (R3-3) | El admin ve los eventos con fecha y sin hora, en la cola, el Resumen y el CSV. El CSV de la cola pierde el seudónimo fijo por persona. El revisor clínico conserva la hora | Sí |
+| 17a | Check-in con nombre | Se cierra, aunque la tesis pierda el cruce entre uso y ánimo por participante | No |
+| 17b | Cambio de correo | Solo al dominio institucional, con aviso al correo anterior | Sí |
+| 17c | Roles | El rol de administrador se da y se quita solo fuera del panel. El rol clínico, desde el panel. Cada cambio de rol envía un correo a la persona afectada, y solo a ella, y queda en la bitácora | No |
+| 18 | Tres piezas de ⑭ | Notas clínicas con caducidad de 180 días, «Borrar todas mis conversaciones» y cierre de las demás sesiones al cambiar la contraseña | Sí |
+| 19 | Frase de identidad | «Soy Mabel, la asistente de bienestar de la UMB. Cuéntame, ¿cómo estás hoy?» | No |
+
+### Seguridad del estudiante
+
+| N.º | Tema | Decisión | Rec. |
+|---|---|---|---|
+| 20 | Vocabulario de riesgo | Un solo SQL, al final, con el vocabulario definitivo. Hasta entonces producción sigue con 17 claves | No |
+| 21 | Detección | Dos capas. Las claves se quedan como suelo, con una vuelta más de erratas y familias de palabras. Encima, el modelo: si Mabel deriva a una línea de crisis, cuenta como evento y abre el SOS | Sí |
+
+### Interfaz
+
+| N.º | Tema | Decisión | Rec. |
+|---|---|---|---|
+| 22 | Diseño | El desarrollador revisa todas las pantallas y propone. El PO aprueba antes de cualquier cambio de diseño | Sí |
+| 23 | Aparatos | El PO solo tiene un Mac. Lo de aparato real queda sin comprobar (§3) | — |
+| 24 | Voz | Femenina por defecto, sin selector | No |
+| 25 | Accesibilidad | Se retiran las tres preferencias a medias: alto contraste, tamaño de letra y subtítulos | No |
+| 26 | Versión | 1.0.0 con el código del despliegue al lado | Sí |
+
+### Forma de trabajo y modelo nuevo
+
+| N.º | Tema | Decisión | Rec. |
+|---|---|---|---|
+| 27 | Despliegues | Cada bloque validado va a producción, y se avisa después. Vuelve a ser a petición en cuanto haya estudiantes | Sí |
+| 28 | Agentes | Sí, con encargos pequeños. Sonnet 5.5 en esfuerzo xhigh | Sí |
+| 29 | Validación | Ronda de QA con agentes sobre producción, más la pasada del PO en su Mac. Nadie más prueba | No |
+| 30 | Aceptación del modelo nuevo | A mano, cuando llegue. Sin banco con umbrales | No |
+| 31 | Gemini | Se queda como motor de respaldo, con sus dos defectos arreglados | Sí |
+
+### Plataforma reutilizable
+
+Tres preguntas más, que salieron de lo que cuenta §1.
+
+| N.º | Tema | Decisión | Rec. |
+|---|---|---|---|
+| Ad. 1 | Otra universidad | Todo lo propio de la institución en un solo sitio por lado, con una guía para adaptarla y una prueba que impida que vuelva a escribirse fuera. No se configura desde el panel | Sí |
+| Ad. 2 | Otro modelo | Cada motor es una ficha declarada en el código: dirección, modelo, clave, prompt, topes, tiempos de espera y nombres que no debe decir. Vale para cualquier servidor compatible con la API de OpenAI. El panel muestra los declarados y el administrador elige. No se editan desde el panel | Sí |
+| Ad. 3 | Entrega | El repositorio sigue privado, pero listo para entregar: se clona y se levanta solo con la documentación. Se revisa el historial en busca de secretos, sin reescribirlo | Sí |
+
+---
+
+## 3. Riesgos aceptados
+
+Son consecuencia directa de las decisiones de §2. Se documentan para que nadie los tome por descuidos.
+
+| Riesgo | Sale de | Qué lo acota |
+|---|---|---|
+| El servidor del modelo en Modal responde sin clave, y su dirección está en seis archivos de un repositorio público. Un tercero puede gastar GPU u ocupar las cuatro ranuras durante el estudio | 9 | El tope de dos contenedores: unos 28 US$ al día en el peor caso |
+| Un administrador puede dar el rol clínico a otra cuenta que controle | 17c | No queda impedido, queda registrado: fila en la bitácora con justificación obligatoria y correo a la cuenta afectada |
+| Un evento grave puede esperar hasta 24 horas a que Bienestar lo vea | 11 | El panel SOS se abre al instante para el estudiante. La guía del revisor y el consentimiento lo dicen con claridad |
+| Queda algo de correlación por horas | 16 | La auditoría estima entre el 10 y el 35 % de las personas con eventos solo con quitar la hora; quitar además el seudónimo fijo lo baja, sin medir |
+| La voz, el teclado en pantalla y la instalación como app no se comprueban en un aparato real | 23, 29 | Chromium y WebKit automatizados, cinco anchos y modo instalado |
+| El modelo nuevo entra sin un criterio de aceptación automático | 30 | El banco de prompts y las pruebas de comportamiento que ya existen, lanzados a mano |
+| La persona de Bienestar no ensaya la bandeja antes del estudio | 29 | La guía del revisor tiene que bastarse sola |
+| Hasta el SQL final, producción detecta con 17 claves | 20 | No hay estudiantes. La detección se valida en local |
+
+---
+
+## 4. Bloques, en orden
+
+El orden es por riesgo: primero lo que protege al estudiante, después lo que se ve, después lo que solo ordena el código. Cada bloque se formaliza en OpenSpec antes de escribir código y se revisa antes de cada commit. Los nombres de los cambios nuevos son provisionales.
+
+**Un bloque está validado cuando**: pasó la revisión de código, sus pruebas y las mutaciones de sus guardas, el CI está en verde, está desplegado y se comprobó en producción lo que se pueda comprobar con solo lectura.
+
+### A · Privacidad
+
+| Cambio | Qué entra |
+|---|---|
+| A1 `arreglos-de-la-ronda-3` | Los siete arreglos pequeños de la auditoría (PER3-01, CAL3-01, ARQ3-03, MUE3-01, PER3-03, SEG3-04 y SEG3-03), sus tres opcionales, los 59 textos sin tildes (adelantados de ⑯) y la frase de identidad de la pregunta 19 |
+| A2 `eventos-sin-llaves` | R3-1, R3-2 y R3-3: preguntas 15 y 16 |
+| A3 `alcances-del-admin` | Pregunta 17: cambio de correo, check-in con nombre, correo al cambiar de rol y fila de bitácora cuando el seed crea o asciende a un administrador. Incluye el alta del revisor clínico (10b) |
+| A4 ⑭ `sesion-y-cabeceras` | Sus 50 tareas pendientes, con las tres piezas de la pregunta 18. SEG-13 pasa a «aceptado». Se le suma un tope al cuerpo de las peticiones, que salió de la revisión de A1 |
+
+Dos cosas por diseñar en A3, que pueden volver al PO con una sola pregunta cada una:
+
+- **Check-in con nombre.** Primero hay que estudiar cómo se llega hoy (el CSV de Uso más la última sesión de Usuarios) y buscar el cierre que menos le cueste a la tesis.
+- **Alta del revisor.** Hoy la cuenta tiene que existir antes de darle el rol, y solo se registran correos `@academia.umb.edu.co`. Si el correo de la persona de Bienestar es de otro dominio, y el cambio de correo se limita al dominio institucional (17b), hace falta un camino propio.
+
+### B · Seguridad del estudiante
+
+| Cambio | Qué entra |
+|---|---|
+| B1 `deteccion-en-dos-capas` | Pregunta 21. Una vuelta más de vocabulario, medida con frases nuevas. La derivación de Mabel a una línea de crisis cuenta como evento y abre el SOS aunque ninguna clave haya casado. Lo primero es medir cuántas de las 24 frases nuevas reconoce el modelo actual por sí solo |
+| B2 `saludo-con-latido` | Pregunta 8. Además, marcar los saludos para que no entren en la latencia de la tesis y dejar de generar cuando el cliente se fue (auditoría, §3, decisión 1) |
+| B3 `resumen-diario-al-revisor` | Pregunta 11. Sin datos del estudiante |
+| B4 Avisos de turno sin respuesta | Ninguno de los cinco avisos que cierran un turno sin respuesta recuerda el botón SOS, que es lo que hace el aviso del límite de mensajes. Un texto común, dentro de B1 o aparte. Salió de la revisión de A1 |
+
+Un dato que condiciona B1: en la aceptación del 2026-09-26, el modelo actual no nombró ninguna línea en los dos primeros turnos en 2 de 3 conversaciones de riesgo indirecto ([`ACEPTACION_MABEL_GEMMA4_2026-09-26.md`](ACEPTACION_MABEL_GEMMA4_2026-09-26.md)). La segunda capa depende del prompt y del entrenamiento nuevos; la primera, no.
+
+### C · Plataforma reutilizable
+
+| Cambio | Qué entra |
+|---|---|
+| C1 `motores-declarados` | Adicional 2 y pregunta 31. Cada motor pasa a ser una ficha: adaptador, dirección, modelo, clave, prompt, tope de respuesta, tamaño del contexto, si razona en oculto, tiempos de espera y los nombres que el filtro de identidad no le deja decir. El panel muestra las fichas declaradas. Los ajustes del fine-tune dejan de encenderse por el prefijo del nombre. Con eso se cierran ARQ3-01 y ARQ3-02, y cambiar de prompt cuando llegue el modelo nuevo es cambiar una ficha (7b). Incluye la guía «Cómo conectar otro modelo», que usa el banco de prompts que ya existe como informe, sin umbrales |
+| C2 `institucion-en-un-sitio` | Adicional 1. Nombre, escudo, color, dominios de correo, nombre de la oficina de bienestar, líneas por defecto y textos que nombran a la universidad, en un archivo por lado. Una prueba falla si «UMB» aparece fuera. Incluye la guía «Cómo adaptar Mabel a otra universidad», que dice también qué es propio de Colombia: las leyes que cita el consentimiento y las líneas nacionales |
+
+Medido el 2026-10-13: los dos motores están escritos a mano en 6 archivos del servidor y 3 del cliente; «UMB» o «Manuela» aparece 56 veces en 23 archivos del cliente y 20 veces en 7 del servidor, además de la página de entrada y la configuración de la app instalable.
+
+C1 va antes que el modelo nuevo y C2 antes que D1, para que la pasada de diseño trabaje ya sobre los textos y la marca en su sitio.
+
+### D · Interfaz
+
+| Cambio | Qué entra |
+|---|---|
+| D1 `pulido-de-la-interfaz` | Pasada crítica de todas las pantallas, en móvil y en escritorio, y propuesta con capturas (22). Tras la aprobación del PO, su ejecución. Voz femenina por defecto (24), retirada de las tres preferencias de accesibilidad (25), versión 1.0.0 (26) y cierre de la fase 9 en la documentación (3) |
+
+Los defectos (textos, alineaciones, estados vacíos o de error) se arreglan sin esperar aprobación. Los cambios de diseño, no.
+
+### E · Estructura interna, primera tanda
+
+⑬ `coherencia-del-panel`, ⑫ `ci-completo`, ⑭ (ya en A4) y ⑮ `rendimiento`, en ese orden. **⑬ va antes que ⑫**: los e2e nacerían en rojo en el CI mientras ⑬ no arregle las dos violaciones de WCAG (CAL2-03). A ⑬ le faltan tareas y a ⑮, todas: se completan al empezar cada uno.
+
+### F · Estructura interna, segunda tanda
+
+⑨ `contratos-en-las-fronteras`, ⑩ `capas-y-transacciones`, ⑪ `archivos-grandes` y ⑯ `convenciones-y-herramientas`. Es refactor puro: no cambia nada que vea el estudiante. El formateo en masa de ⑯ va en un commit propio y al final, para no ensuciar los diffs de lo demás.
+
+### G · Operación del estudio
+
+No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que depende (§5).
+
+- Guía de una página para la persona de revisión clínica.
+- Pasos de copia de seguridad y de restauración en el runbook.
+- Consentimiento v3.1, alineado con las decisiones de §2.
+- Los cuatro SQL que ejecuta el PO, cada uno en un bloque `DO` con ensayo: líneas de crisis, consentimiento, vocabulario definitivo y limpieza de datos de prueba.
+
+### H · Validación y entregables
+
+- Ronda de QA con agentes sobre producción: todas las pantallas, estados y roles.
+- Pasada del PO en su Mac.
+- Manual de Usuario y Manual Técnico.
+- **Fundamentos de la plataforma**: el porqué de cada decisión, y qué puede y qué no puede hacer cada rol, con su motivo.
+- **Guía para quien retoma el proyecto**: cómo levantarlo desde cero, dónde está cada cosa y por dónde empezar a cambiar algo.
+- Las dos guías del bloque C: conectar otro modelo y adaptar la plataforma a otra universidad.
+- **Revisión de secretos del historial** (adicional 3): qué habría que rotar el día que el repositorio se entregue o se abra. El historial no se reescribe.
+- Limpieza de producción y etiqueta 1.0.0.
+
+---
+
+## 5. Lo que hace el PO
+
+### 5.1 Hoy
+
+Volver al motor del estudio: panel → **Configuración** → sección **Modelo de lenguaje** → botón **Mabel-Gemma4**. Se guarda al pulsarlo y aparece el aviso «Proveedor activo: Mabel-Gemma4 (Modal). Aplica al próximo mensaje».
+
+### 5.2 Lo que hay que pedirle a Bienestar
+
+1. El número de la línea de Bienestar UMB que debe ver el estudiante, solo con dígitos (tres, o de siete a doce), y su horario. Si no atiende a toda hora, qué se le dice al estudiante fuera de horario.
+2. Si la **Línea 155** sigue en el panel SOS de todos los estudiantes. Es la línea nacional de orientación a mujeres víctimas de violencia, no una línea de crisis de salud mental. Puede quedarse, rotularse distinto o retirarse.
+3. Si aprueban los rótulos «Línea 106 — Apoyo psicológico» y «Línea 123 — Emergencias», y el orden en que aparecen.
+4. Si quieren añadir alguna otra línea.
+5. Quién será la persona de revisión clínica. Para el alta solo hace falta saber **de qué dominio es su correo**.
+6. A qué hora prefiere recibir el resumen diario, y cada cuánto revisará la bandeja.
+7. Qué hace Bienestar cuando ve un evento: si contacta al estudiante, y cómo. La guía y el consentimiento tienen que decir lo que de verdad va a pasar.
+8. Si están de acuerdo con que sus notas sobre un evento se borren a los 180 días.
+
+### 5.3 Los cinco datos del consentimiento
+
+1. Un buzón de contacto real del proyecto, que alguien lea, para que el estudiante ejerza sus derechos.
+2. El correo del comité de ética de la UMB.
+3. El plazo de conservación: hasta cuándo se guardan los datos y qué pasa después.
+4. El acta o número del aval del comité de ética, con su fecha.
+5. Qué asesor figura: Hans Walter Acero De La Parra, Jader Jesús Jácome Solano o los dos.
+
+Con eso se cierra la v3.1. El texto se pone además de acuerdo con las decisiones de §2: el resumen diario a Bienestar, qué ve cada rol, que con el motor de respaldo los mensajes salen hacia Google y que la voz en Chrome envía el audio a Google.
+
+### 5.4 Las copias de seguridad en Railway
+
+1. En Railway, abre el proyecto de Mabel y entra al servicio de **Postgres**.
+2. Busca la pestaña **Backups**. Si no aparece, el plan contratado no las incluye.
+3. Si aparece, mira si hay una programación (diaria, semanal o mensual) y la fecha de la última copia.
+4. Si no hay programación, actívala diaria ahí mismo.
+
+Si el plan no las incluye, la alternativa es una copia manual con `pg_dump` antes del estudio y cada semana mientras dure. Producción es PostgreSQL 18.6, así que hace falta el cliente de la versión 18. Los pasos exactos entran al runbook en el bloque G. Railway cambia su interfaz con frecuencia: si no coincide con esto, basta con decir qué se ve.
+
+### 5.5 Para el despliegue del modelo nuevo en Modal
+
+Todo va en el archivo modal/mabel_app.py del repositorio externo Gemma4-Mabel. La primera fila es obligatoria y la tercera ya está decidida; la segunda es una recomendación que el PO no ha contestado todavía.
+
+| Qué | Por qué |
+|---|---|
+| El alias del modelo sigue empezando por `mabel-gemma4` | De ese prefijo depende hoy que la app apague el razonamiento oculto, ponga el tope de respuesta y recorte el contexto. Cuando C1 esté desplegado lo dirá la ficha del motor y el nombre será libre |
+| Subir `max_inputs` de 10 a 32 (recomendado) | Con más de 10 peticiones a la vez, Modal abre un segundo contenedor en frío y esas peticiones reciben un 503 ([`CAPACIDAD_MODAL_2026-09-26.md`](CAPACIDAD_MODAL_2026-09-26.md)). Con 32, la ráfaga de una clase se encola en el contenedor caliente, que atiende cuatro a la vez |
+| Fijar la imagen de llama.cpp por su digest | Decidido el 2026-09-26. Hoy cada redespliegue puede cambiar el binario; el medido es `b9294` |
+| Entregar el prompt fijo nuevo junto con el modelo | Va a `backend/app/services/llm/prompts.py` y al banco de pruebas |
+
+Dos cosas que conviene que el prompt nuevo lleve, porque el actual no puede: que Mabel no diga qué modelo es ni quién la hizo, y que ante señales de riesgo nombre una línea de crisis desde el primer turno. Las líneas las inyecta la app desde el panel; el prompt no debe escribir números.
+
+Después del despliegue se repite la medición de capacidad con 15 y con 30 peticiones a la vez.
+
+### 5.6 Los SQL que va a ejecutar
+
+En este orden, cada uno cuando esté su dato: líneas de crisis (tras 5.2), consentimiento v3.1 (tras 5.3), vocabulario definitivo (tras B1) y limpieza de datos de prueba (al final).
+
+### 5.7 Lo que aprueba
+
+- La lista de cambios de diseño de D1, antes de ejecutarla.
+- El vocabulario final de B1, con su antes y su después y sus falsos positivos.
+
+---
+
+## 6. Lo que no hay que hacer
+
+Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUDITORIA_CODIGO_2026-09-27.md), §6), con dos cambios:
+
+- «No reformatear en masa ni renombrar por idioma antes ni durante el estudio» deja de aplicar al formateo: el estudio espera, y ⑯ entra en la segunda tanda. Renombrar por idioma sigue fuera.
+- Se añade: **no volver a proponer** lo que el PO ya decidió en contra de la recomendación (las filas con «No» de §2).
+
+---
+
+## 7. Estado
+
+| Bloque | Cambio | Estado |
+|---|---|---|
+| A | A1 `arreglos-de-la-ronda-3` | En curso |
+| A | A2 `eventos-sin-llaves` | Pendiente |
+| A | A3 `alcances-del-admin` | Pendiente |
+| A | A4 ⑭ `sesion-y-cabeceras` | 2 de 52 tareas |
+| B | B1 `deteccion-en-dos-capas` | Pendiente |
+| B | B2 `saludo-con-latido` | Pendiente |
+| B | B3 `resumen-diario-al-revisor` | Pendiente |
+| C | C1 `motores-declarados` | Pendiente |
+| C | C2 `institucion-en-un-sitio` | Pendiente |
+| D | D1 `pulido-de-la-interfaz` | Pendiente |
+| E | ⑬ `coherencia-del-panel` | Borrador incompleto |
+| E | ⑫ `ci-completo` | 0 de 52 tareas |
+| E | ⑮ `rendimiento` | Borrador sin tareas |
+| F | ⑨ `contratos-en-las-fronteras` | 0 de 50 tareas |
+| F | ⑩ `capas-y-transacciones` | 0 de 39 tareas |
+| F | ⑪ `archivos-grandes` | Borrador incompleto |
+| F | ⑯ `convenciones-y-herramientas` | Solo propuesta |
+| G | Operación del estudio | Espera los datos de §5 |
+| H | Validación y entregables | Al final |

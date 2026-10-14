@@ -35,7 +35,7 @@ async def get_active_consent_version(
     if not version:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="No hay version de consentimiento activa",
+            detail="No hay versión de consentimiento activa",
         )
     return version
 
@@ -63,12 +63,12 @@ async def accept_consent(
         if msg == "INVALID_VERSION":
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Version de consentimiento no encontrada o no esta activa",
+                detail="Versión de consentimiento no encontrada o no está activa",
             )
         if msg == "DUPLICATE_CONSENT":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Ya existe un registro para esta version. Usa PATCH para re-aceptar.",
+                detail="Ya existe un registro para esta versión. Usa PATCH para re-aceptar.",
             )
         raise
 
@@ -92,17 +92,17 @@ async def patch_consent(
         if msg == "NO_ACTIVE_VERSION":
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="No hay version de consentimiento activa",
+                detail="No hay versión de consentimiento activa",
             )
         if msg == "NO_CONSENT_FOR_VERSION":
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="No existe consentimiento para la version activa. Usa POST para aceptar.",
+                detail="No existe consentimiento para la versión activa. Usa POST para aceptar.",
             )
         if msg == "ALREADY_ACTIVE":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="El consentimiento ya esta activo",
+                detail="El consentimiento ya está activo",
             )
         if msg == "SCOPE_REQUIRED":
             raise HTTPException(
@@ -122,12 +122,12 @@ async def patch_consent(
         if msg == "ALREADY_REVOKED":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="El consentimiento ya esta revocado",
+                detail="El consentimiento ya está revocado",
             )
         if msg == "UNSUPPORTED_ACTION":
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Accion no soportada",
+                detail="Acción no soportada",
             )
         raise
 
