@@ -123,12 +123,13 @@ async def export_safety_events_csv(
     """Export the anonymized CSV. Deliberately admin-only.
 
     No se abre al revisor clínico, y no por descuido: el CSV es el artefacto
-    anonimizado para la tesis, con `user_id` reducido a un hash irreversible.
-    A quien atiende a un estudiante ese hash no le sirve de nada — no puede
-    contactar a nadie con él —, y la alternativa (un CSV con identidades
-    reales) es justo el archivo que no quieres que salga del sistema: una vez
-    descargado ya no hay control de acceso, ni bitácora, ni retención. La
-    identidad se consulta en la ficha del evento, que sí deja rastro.
+    anonimizado para la tesis. Desde el 2026-10-13 no lleva ni un seudónimo de
+    la persona, ni la hora del evento (cambio `eventos-sin-llaves`). A quien
+    atiende a un estudiante no le sirve de nada — no puede contactar a nadie
+    con él —, y la alternativa (un CSV con identidades reales) es justo el
+    archivo que no quieres que salga del sistema: una vez descargado ya no hay
+    control de acceso, ni bitácora, ni retención. La identidad se consulta en
+    la ficha del evento, que sí deja rastro.
     """
     service = AdminSafetyEventsService(db)
 

@@ -198,6 +198,53 @@ class TestLosCorreos:
         assert visible.details == nota
 
 
+class TestLasNotasDeLaRevision:
+    """R3-2 (auditoría del 2026-09-27). Cada revisión de un evento deja una fila
+    `review_safety_event` con la nota en `details.notes`. Quien atiende a una
+    persona la nombra al anotar, y por aquí el administrador leía ese nombre
+    junto al evento."""
+
+    NOTA = "Hablé con Ana Pérez (ana.perez@academia.umb.edu.co). Queda citada el jueves."
+
+    def revision(self, rol: str, nota: str | None) -> FilaParaElAdministrador:
+        return ver(
+            actor_role=rol,
+            target_type="safety_event",
+            target_id=EVENTO,
+            detail={"status": "reviewed", "notes": nota, "previous_status": "active"},
+        )
+
+    def test_el_texto_de_la_nota_clinica_no_sale(self):
+        visible = self.revision("clinical_reviewer", self.NOTA)
+
+        assert "notes" not in visible.details, "la bitácora le entrega al administrador la nota del revisor"
+        assert "Ana" not in str(visible.details) and "@" not in str(visible.details)
+
+    def test_dice_que_hubo_nota_y_conserva_lo_demas(self):
+        visible = self.revision("clinical_reviewer", self.NOTA)
+
+        assert visible.details == {"status": "reviewed", "previous_status": "active", "notes_present": True}
+        assert visible.target_id == EVENTO, "el evento revisado no es ningún estudiante: no se oculta"
+
+    @pytest.mark.parametrize("nota", [None, "", "   "], ids=["sin nota", "vacia", "espacios"])
+    def test_sin_nota_lo_dice(self, nota):
+        assert self.revision("clinical_reviewer", nota).details["notes_present"] is False
+
+    def test_la_nota_de_un_administrador_si_sale(self):
+        # La escribió alguien de su mismo rol al marcar él un evento: es suya.
+        visible = self.revision("admin", "Duplicado del anterior.")
+
+        assert visible.details["notes"] == "Duplicado del anterior."
+        assert "notes_present" not in visible.details
+
+    def test_las_notas_de_un_reporte_no_se_tocan(self):
+        # Las escribe el administrador al moderar: no son de la revisión clínica.
+        nota = {"notes": "Revisado: no incumple."}
+        visible = ver(actor_role="admin", target_type="report", target_id=None, detail=dict(nota))
+
+        assert visible.details == nota
+
+
 class TestNoTocaLaFila:
     def test_no_muta_el_detail_original(self):
         # Es el JSONB de un objeto del ORM: mutarlo lo marcaría como sucio.

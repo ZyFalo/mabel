@@ -101,6 +101,32 @@ export function soloFecha(iso: string | null | undefined): string {
 }
 
 /**
+ * Un día que ya llega sin hora («2026-10-13»), pintado tal cual: «13/10/2026».
+ *
+ * No pasa por `Date`, y es a propósito. `new Date('2026-10-13')` es la
+ * medianoche de UTC, que en Bogotá todavía es el día 12: `soloFecha` pintaría
+ * el día anterior. Aquí el día ya lo decidió el servidor, en la hora de
+ * Colombia, y lo único que queda es darle la vuelta.
+ *
+ * Lo usa la cola de eventos para quien no recibe la hora, el administrador
+ * (cambio `eventos-sin-llaves`, 2026-10-13).
+ */
+export function diaSinHora(dia: string | null | undefined): string {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dia ?? '')
+  if (!partes) return SIN_FECHA
+  const [, anio, mes, numero] = partes
+  return `${numero}/${mes}/${anio}`
+}
+
+/**
+ * Cuándo ocurrió algo, con lo que haya: un instante («…T04:59:58Z») se pinta
+ * con su hora, y un día suelto («2026-10-13»), sin ella.
+ */
+export function fechaConLoQueHaya(valor: string | null | undefined): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(valor ?? '') ? diaSinHora(valor) : fechaYHora(valor)
+}
+
+/**
  * Día, mes abreviado, año y hora: el formato que ve el ESTUDIANTE en la ficha
  * de una conversación terminada («19 sept 2026, 10:48 a. m.»).
  *

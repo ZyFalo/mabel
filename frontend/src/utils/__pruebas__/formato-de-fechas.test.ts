@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import {
+  diaSinHora,
+  fechaConLoQueHaya,
   fechaYHora,
   fechaYHoraConSegundos,
   fechaCorta,
@@ -120,5 +122,51 @@ describe('formato de fechas del panel', () => {
     }
     // En es-CO el día va delante del mes: 07/03, nunca 03/07.
     expect(soloFecha(INSTANTE)).toMatch(/^07\D03\D2026$/)
+  })
+})
+
+/**
+ * Un día que ya llega sin hora.
+ *
+ * Qué protege. Al administrador le llega el día de un evento de seguridad y no
+ * su hora (cambio `eventos-sin-llaves`, 2026-10-13). Ese día lo decide el
+ * servidor, en la hora de Colombia. Si el panel lo pasara por `Date`, lo
+ * movería: `new Date('2026-10-13')` es la medianoche de UTC, y en Bogotá eso
+ * todavía es el día 12. El administrador vería cada evento un día antes.
+ *
+ * Estas sí comparan la cadena entera: `diaSinHora` no usa `Intl`.
+ */
+describe('un día sin hora', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('se pinta tal cual, día/mes/año', () => {
+    expect(diaSinHora('2026-10-13')).toBe('13/10/2026')
+    expect(diaSinHora('2026-03-07')).toBe('07/03/2026')
+  })
+
+  it('no se mueve al día anterior en la hora de Bogotá', () => {
+    vi.stubEnv('TZ', 'America/Bogota')
+    // La premisa: con esta zona, `Date` sí lo mueve. Si esto falla, la prueba
+    // no está midiendo nada en esta máquina.
+    expect(new Date('2026-10-13').getDate(), 'cambiar TZ no surtió efecto').toBe(12)
+
+    expect(diaSinHora('2026-10-13')).toBe('13/10/2026')
+    expect(fechaConLoQueHaya('2026-10-13')).toBe('13/10/2026')
+  })
+
+  it.each([null, undefined, '', '13/10/2026', '2026-10-13T04:59:58Z', '2026-1-3'])(
+    '%j no es un día suelto: se pinta como el guion',
+    (valor) => {
+      expect(diaSinHora(valor as string | null | undefined)).toBe(SIN_FECHA)
+    },
+  )
+
+  it('con lo que haya: un instante lleva su hora y un día suelto no', () => {
+    expect(fechaConLoQueHaya('2026-10-14T04:59:58Z')).toBe(fechaYHora('2026-10-14T04:59:58Z'))
+    expect(fechaConLoQueHaya('2026-10-14T04:59:58Z')).toMatch(/\d{1,2}:\d{2}/)
+    expect(fechaConLoQueHaya('2026-10-13')).not.toMatch(/:/)
+    expect(fechaConLoQueHaya(null)).toBe(SIN_FECHA)
   })
 })

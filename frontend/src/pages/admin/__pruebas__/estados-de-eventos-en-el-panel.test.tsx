@@ -53,7 +53,7 @@ const RESPUESTAS: Record<string, unknown> = {
     total_users: 2,
     users_new_this_week: 0,
     sessions_today: 0,
-    safety_events_24h: 2,
+    safety_events_today: 2,
     safety_events_active: 1,
     reports_pending: 1,
     latency_avg_ms: null,

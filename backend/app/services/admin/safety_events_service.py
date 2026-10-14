@@ -18,15 +18,17 @@ Business rules:
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.anonimizacion import EVENTOS, seudonimo
-from app.models.safety_event import SafetyEvent
+from app.core.fechas import dia_de_bogota
+from app.models.safety_event import TIPO_DE_REPORTE, SafetyEvent
 from app.models.user import User
-from app.repositories.safety_event_repository import SafetyEventRepository
+from app.repositories.safety_event_repository import CIFRAS_DE_GRAVEDAD, SafetyEventRepository
 from app.schemas.admin import SafetyEventAdminItem, SafetyEventNote, SafetyEventStudent
 from app.services.audit_service import audit_log_action
 
@@ -52,22 +54,32 @@ def _truncate_id(value: uuid.UUID | None, length: int = 8) -> str | None:
     return str(value)[:length]
 
 
-def _extract_severity(payload: dict | None) -> int | None:
-    if not payload:
+def extract_severity(payload: object) -> int | None:
+    """La gravedad de un evento, leída como la lee la consulta que ordena la cola.
+
+    `_SEVERITY_EXPR`, en el repositorio, solo da por gravedad lo que el texto
+    de `payload->>'severity'` confirma como entero (`CIFRAS_DE_GRAVEDAD`: de
+    una a nueve cifras). Aquí, lo mismo, y con el mismo patrón. Un decimal, un
+    negativo, un booleano o un número que no cabe no son una gravedad, ni aquí
+    ni allí. Si las dos lecturas no coincidieran, un evento se ordenaría por
+    una gravedad y se pintaría con otra. Y `payload` es JSONB libre: puede no
+    ser ni un objeto.
+    """
+    if not isinstance(payload, dict):
         return None
     sev = payload.get("severity")
-    if sev is None:
+    if not isinstance(sev, (int, str)):
         return None
-    try:
-        return int(sev)
-    except (TypeError, ValueError):
-        return None
+    # El texto que vería la consulta: el de un entero de JSON es el suyo. Un
+    # booleano es un `int` para Python, pero su texto no son cifras.
+    texto = str(sev)
+    return int(texto) if re.fullmatch(CIFRAS_DE_GRAVEDAD, texto) else None
 
 
 def _sanitize_payload(payload: dict | None) -> dict | None:
     """Remove forbidden keys (D-03) and the ones rendered apart."""
-    if not payload:
-        return payload
+    if not isinstance(payload, dict):
+        return None
     hidden = _FORBIDDEN_PAYLOAD_KEYS | _PAYLOAD_KEYS_RENDERED_APART
     return {k: v for k, v in payload.items() if k not in hidden}
 
@@ -86,7 +98,7 @@ def _extract_notes_history(payload: dict | None) -> list[SafetyEventNote]:
     (por si quedaran filas antiguas) — y respetamos el orden guardado, que es
     el cronológico de escritura.
     """
-    if not payload:
+    if not isinstance(payload, dict):
         return []
     raw = payload.get("admin_notes")
     if not isinstance(raw, list):
@@ -143,16 +155,107 @@ def _to_item(
     event: SafetyEvent,
     student: SafetyEventStudent | None = None,
 ) -> SafetyEventAdminItem:
+    """La vista clínica: la de siempre, la que recibe quien atiende a la persona."""
     return SafetyEventAdminItem(
         id=event.id,
         event_type=event.event_type,
         session_id_truncated=_truncate_id(event.session_id, 8),
-        severity=_extract_severity(event.payload),
+        severity=extract_severity(event.payload),
         status=event.status,
         created_at=event.created_at,
+        created_on=dia_de_bogota(event.created_at),
         payload=_sanitize_payload(event.payload),
         notes_history=_extract_notes_history(event.payload),
         student=student,
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────
+# La vista del administrador (cambio `eventos-sin-llaves`, 2026-10-13)
+# ─────────────────────────────────────────────────────────────────────
+#
+# El administrador opera el sistema; no atiende a nadie. Hasta este cambio
+# recibía del evento lo mismo que el revisor clínico, menos el bloque
+# `student`, y lo que sobraba eran llaves: con ellas unía un evento con lo que
+# ya ve con nombre en otras pantallas, sin dejar ninguna fila
+# `view_student_identity` (R3-1, R3-2 y R3-3 de la auditoría del 2026-09-27).
+#
+# Por eso esta vista NO se saca de la clínica quitando cosas: se construye
+# campo por campo, y del `payload` sale solo lo que está en esta lista. Era
+# una lista de prohibidos, y `report_id` salía porque nadie lo prohibió al
+# añadirlo.
+CLAVES_PARA_EL_ADMINISTRADOR = (
+    # Lo que escribe el filtro de riesgo: con qué gravedad, qué claves
+    # casaron y si fue en el mensaje o en la respuesta.
+    "severity",
+    "keywords",
+    "filter",
+    # Lo que escribe el navegador al mostrar el panel de ayuda
+    # (`RedirectShownPayload`, un modelo cerrado).
+    "trigger",
+    "lines_shown",
+)
+
+
+def _payload_para_el_administrador(payload: dict | None) -> dict | None:
+    if not isinstance(payload, dict):
+        return None
+    permitido = {clave: payload[clave] for clave in CLAVES_PARA_EL_ADMINISTRADOR if clave in payload}
+    if "severity" in permitido:
+        # La misma que el campo `severity`: la ficha pinta el payload tal
+        # cual, y con el valor guardado podía mostrar una gravedad en la
+        # columna y otra en el detalle.
+        gravedad = extract_severity(payload)
+        if gravedad is None:
+            del permitido["severity"]
+        else:
+            permitido["severity"] = gravedad
+    return permitido
+
+
+def _notas_para_el_administrador(payload: dict | None) -> list[SafetyEventNote]:
+    """Que hubo una nota, de qué estado, de qué rol y cuándo. No qué dice.
+
+    El texto lo escribe quien atiende a la persona, y es natural que la nombre.
+    Las que escribió otro administrador sí se entregan: son suyas. Una entrada
+    antigua sin `by_role` no se sabe de quién es, y se trata como clínica.
+    """
+    return [
+        nota if nota.by_role == "admin" else nota.model_copy(update={"note": None, "note_hidden": True})
+        for nota in _extract_notes_history(payload)
+    ]
+
+
+def conversacion_para_el_administrador(event: SafetyEvent) -> uuid.UUID | None:
+    """La conversación que el administrador puede asociar al evento, si alguna.
+
+    La regla vive aquí y la usan todas las salidas del administrador: la cola,
+    su CSV, el Resumen y el CSV de Métricas → Seguridad. Escrita en cada sitio,
+    un segundo tipo de evento que naciera de algo con nombre se arreglaría en
+    uno y se escaparía por los otros.
+    """
+    return None if event.event_type == TIPO_DE_REPORTE else event.session_id
+
+
+def item_para_el_administrador(event: SafetyEvent) -> SafetyEventAdminItem:
+    """La vista del administrador de un evento, para la cola y para su PATCH.
+
+    Las otras salidas del administrador (el CSV de la cola, el Resumen y el CSV
+    de Métricas → Seguridad) no arman este objeto, pero leen cada cosa con las
+    mismas tres funciones: `conversacion_para_el_administrador`,
+    `extract_severity` y `core.fechas.dia_de_bogota`.
+    """
+    return SafetyEventAdminItem(
+        id=event.id,
+        event_type=event.event_type,
+        session_id_truncated=_truncate_id(conversacion_para_el_administrador(event), 8),
+        severity=extract_severity(event.payload),
+        status=event.status,
+        created_at=None,
+        created_on=dia_de_bogota(event.created_at),
+        payload=_payload_para_el_administrador(event.payload),
+        notes_history=_notas_para_el_administrador(event.payload),
+        student=None,
     )
 
 
@@ -183,10 +286,12 @@ class AdminSafetyEventsService:
             to_date=to_date,
             page=page,
             page_size=page_size,
+            # Para el administrador, dentro de un día el orden no sigue la hora.
+            sin_hora=not reveal_identity,
         )
 
         if not reveal_identity:
-            return [_to_item(e) for e in events], total
+            return [item_para_el_administrador(e) for e in events], total
 
         students_by_id = await self.repo.get_students_for({e.user_id for e in events if e.user_id is not None})
         items: list[SafetyEventAdminItem] = []
@@ -296,13 +401,14 @@ class AdminSafetyEventsService:
         # `view_student_identity`: el `review_safety_event` de arriba ya
         # registra quién tocó este evento concreto, y la lectura previa del
         # listado ya quedó registrada.
-        student: SafetyEventStudent | None = None
-        if reveal_identity:
-            students_by_id = await self.repo.get_students_for(
-                {updated.user_id} if updated.user_id is not None else set()
-            )
-            student = _build_student(updated, students_by_id)
-        return _to_item(updated, student=student)
+        #
+        # Y la vista es la de quien hace el PATCH, igual que en el listado: si
+        # aquí saliera la clínica, el administrador recibiría la hora y las
+        # notas del evento con solo marcarlo.
+        if not reveal_identity:
+            return item_para_el_administrador(updated)
+        students_by_id = await self.repo.get_students_for({updated.user_id} if updated.user_id is not None else set())
+        return _to_item(updated, student=_build_student(updated, students_by_id))
 
     async def export_csv_rows(
         self,
@@ -334,6 +440,9 @@ class AdminSafetyEventsService:
                 to_date=to_date,
                 page=page,
                 page_size=page_size,
+                # El CSV es del administrador: sus filas tampoco salen en orden
+                # de hora dentro del día.
+                sin_hora=True,
             )
             events.extend(chunk)
             if len(chunk) < page_size:
@@ -362,17 +471,24 @@ class AdminSafetyEventsService:
         )
         await self.db.commit()
 
+        # Sin `user_id_hash` y sin la hora (cambio `eventos-sin-llaves`,
+        # 2026-10-13). El seudónimo de persona era fijo: el mismo valor en
+        # todos los eventos de alguien, que es lo que permitía juntarlos antes
+        # de atribuirlos. Y la hora exacta se cruzaba con las de sesión de cada
+        # estudiante con nombre. El de conversación se queda —agrupa lo de una
+        # conversación, que es de un día— salvo en los eventos de un reporte.
         yield [
             "id",
             "event_type",
             "session_id_hash",
-            "user_id_hash",
             "severity",
             "status",
-            "created_at",
+            "created_on",
         ]
         for e in events:
-            sev = _extract_severity(e.payload)
+            sev = extract_severity(e.payload)
+            conversacion = conversacion_para_el_administrador(e)
+            dia = dia_de_bogota(e.created_at)
             # OJO: el orden de estos campos DEBE seguir el de la cabecera de
             # arriba. Hasta 2026-09 las filas emitían session_hash / user_hash /
             # event_type en las posiciones rotuladas event_type /
@@ -387,9 +503,8 @@ class AdminSafetyEventsService:
                 # Espacio propio (R-1, 2026-09-22): las exportaciones de investigación
                 # las puede invertir el administrador con lo que ya tiene, así que un
                 # evento no puede compartir espacio con ellas. Ver `anonimizacion.py`.
-                seudonimo(e.session_id, ambito=EVENTOS) if e.session_id is not None else "",
-                seudonimo(e.user_id, ambito=EVENTOS) if e.user_id is not None else "",
+                seudonimo(conversacion, ambito=EVENTOS) if conversacion is not None else "",
                 "" if sev is None else str(sev),
                 e.status,
-                e.created_at.isoformat() if e.created_at else "",
+                dia.isoformat() if dia else "",
             ]

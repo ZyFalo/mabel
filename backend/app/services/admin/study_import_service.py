@@ -48,11 +48,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.fechas import BOGOTA
 from app.models.empathy_rating import EmpathyRating
 from app.models.message import Message
 from app.models.session import Session as SessionModel
@@ -147,10 +147,10 @@ _RATER_ROLES = frozenset({"admin", "clinical_reviewer"})
 
 # El estudio piloto se administra en Bogotá. Una fecha sin hora («2026-09-14»)
 # se ancla a la medianoche de Bogotá y no a la de UTC, igual que hace todo el
-# panel (ver `BOGOTA_TZ` en `services/admin/metrics_service.py`): anclarla a
-# UTC desplazaría la aplicación del instrumento cinco horas y la metería en el
-# día anterior en cualquier agregación por día.
-_BOGOTA_TZ = ZoneInfo("America/Bogota")
+# panel (la zona es una sola, la de `core/fechas.py`): anclarla a UTC
+# desplazaría la aplicación del instrumento cinco horas y la metería en el día
+# anterior en cualquier agregación por día.
+_BOGOTA_TZ = BOGOTA
 
 ImportKind = Literal["surveys", "empathy"]
 

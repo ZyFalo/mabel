@@ -123,7 +123,7 @@ Son consecuencia directa de las decisiones de §2. Se documentan para que nadie 
 | El servidor del modelo en Modal responde sin clave, y su dirección está en seis archivos de un repositorio público. Un tercero puede gastar GPU u ocupar las cuatro ranuras durante el estudio | 9 | El tope de dos contenedores: unos 28 US$ al día en el peor caso |
 | Un administrador puede dar el rol clínico a otra cuenta que controle | 17c | No queda impedido, queda registrado: fila en la bitácora con justificación obligatoria y correo a la cuenta afectada |
 | Un evento grave puede esperar hasta 24 horas a que Bienestar lo vea | 11 | El panel SOS se abre al instante para el estudiante. La guía del revisor y el consentimiento lo dicen con claridad |
-| Queda algo de correlación por horas | 16 | La auditoría estima entre el 10 y el 35 % de las personas con eventos solo con quitar la hora; quitar además el seudónimo fijo lo baja, sin medir |
+| Queda algo de correlación por horas | 16 | La auditoría estima entre el 10 y el 35 % de las personas con eventos solo con quitar la hora; quitar además el seudónimo fijo lo baja, sin medir. A2 cerró además tres vías que decían la hora sin llevarla en ningún campo (el orden, el corte del filtro y una cifra de 24 horas). **Lo que no cierra**: quien tiene el panel abierto ve llegar cada evento dentro del minuto en que ocurre. Cerrarlo pide que el administrador vea los eventos con retraso; está por decidir (§4, A3) |
 | La voz, el teclado en pantalla y la instalación como app no se comprueban en un aparato real | 23, 29 | Chromium y WebKit automatizados, cinco anchos y modo instalado |
 | El modelo nuevo entra sin un criterio de aceptación automático | 30 | El banco de prompts y las pruebas de comportamiento que ya existen, lanzados a mano |
 | La persona de Bienestar no ensaya la bandeja antes del estudio | 29 | La guía del revisor tiene que bastarse sola |
@@ -146,10 +146,13 @@ El orden es por riesgo: primero lo que protege al estudiante, después lo que se
 | A3 `alcances-del-admin` | Pregunta 17: cambio de correo, check-in con nombre, correo al cambiar de rol y fila de bitácora cuando el seed crea o asciende a un administrador. Incluye el alta del revisor clínico (10b) |
 | A4 ⑭ `sesion-y-cabeceras` | Sus 50 tareas pendientes, con las tres piezas de la pregunta 18. SEG-13 pasa a «aceptado». Se le suma un tope al cuerpo de las peticiones, que salió de la revisión de A1 |
 
-Dos cosas por diseñar en A3, que pueden volver al PO con una sola pregunta cada una:
+Cinco cosas por diseñar en A3, que pueden volver al PO con una sola pregunta cada una. Las tres últimas salieron al hacer A2, y dos de ellas son de la misma familia: algo de lo que el administrador ve de un evento cambia cuando un estudiante hace algo que el administrador también ve.
 
 - **Check-in con nombre.** Primero hay que estudiar cómo se llega hoy (el CSV de Uso más la última sesión de Usuarios) y buscar el cierre que menos le cueste a la tesis.
 - **Alta del revisor.** Hoy la cuenta tiene que existir antes de darle el rol, y solo se registran correos `@academia.umb.edu.co`. Si el correo de la persona de Bienestar es de otro dominio, y el cambio de correo se limita al dominio institucional (17b), hace falta un camino propio.
+- **Las cifras de investigación de Seguridad delatan a quien entra o sale del estudio.** La tasa de respuestas con señal de riesgo, las claves más frecuentes y el CSV de Métricas → Seguridad solo cuentan los eventos de quien entra en la investigación (consentimiento con ese alcance y rol de estudiante). El filtro se aplica a los eventos de siempre, así que cuando alguien entra o sale, todos sus eventos aparecen o desaparecen a la vez, y comparar una exportación de antes con una de después dice cuáles son. El administrador sabe quién fue: porque lo hizo él (dar el rol clínico a un estudiante lo saca; quitárselo lo devuelve; borrar una cuenta saca sus eventos del CSV), o porque lo ve (un cambio de alcance o una revocación quedan en la bitácora con su autor). Con el seudónimo de conversación, esas filas se llevan a la cola. Es la misma familia que R2-1, y con el cambio de rol sirve para cualquier estudiante que el administrador elija. **Mi recomendación**: que la pestaña Seguridad y su CSV sean operativos, de todos los eventos, como ya lo son la cola, el Resumen y las dos gráficas de la misma pestaña; y que las cifras de seguridad de la tesis se saquen una sola vez, al cierre del estudio, sobre quienes entren entonces. Lo que no se filtra por persona no se puede restar. Es una decisión de método: cambia de dónde sale un dato de la tesis. De paso se resuelve que la pestaña y su CSV no tratan igual los eventos de cuentas borradas (`design.md` del cambio A2, última sección).
+- **La conversación de un evento se vacía cuando el estudiante la borra.** Al borrar una conversación o una cuenta, sus eventos se conservan sin conversación (D-14). Para el administrador pasan de «Sesión a1b2c3d4» a «Sin conversación asociada», con el mismo `id`; la bitácora le dice quién borró una conversación y cuándo, y Usuarios, qué cuenta ya no está. Comparando dos lecturas de la cola, esos eventos son de esa persona. Lo encontró la revisión de código de A2. Dos salidas: que el administrador no vea la conversación de ningún evento (cada evento suelto, como ya los de un reporte), o que cada evento guarde al nacer una marca de grupo que sobreviva al borrado. **Mi recomendación**: la primera. Es la que no deja nada que pueda cambiar, y agrupar por conversación le hace falta a quien atiende, que la conserva; a quien opera le basta con contar.
+- **El administrador ve llegar los eventos en vivo.** Es lo que queda de la pregunta 16. Si el PO quiere cerrarlo: que el administrador vea los eventos a partir del día siguiente, y solo revisión clínica los vea al momento. A cambio, mientras no haya revisor, nadie los vería el mismo día.
 
 ### B · Seguridad del estudiante
 
@@ -183,7 +186,7 @@ Los defectos (textos, alineaciones, estados vacíos o de error) se arreglan sin 
 
 ### E · Estructura interna, primera tanda
 
-⑬ `coherencia-del-panel`, ⑫ `ci-completo`, ⑭ (ya en A4) y ⑮ `rendimiento`, en ese orden. **⑬ va antes que ⑫**: los e2e nacerían en rojo en el CI mientras ⑬ no arregle las dos violaciones de WCAG (CAL2-03). A ⑬ le faltan tareas y a ⑮, todas: se completan al empezar cada uno.
+⑬ `coherencia-del-panel`, ⑫ `ci-completo`, ⑭ (ya en A4) y ⑮ `rendimiento`, en ese orden. A ⑬ se le suma lo que salió de A2: los filtros por fecha de Reportes, Usuarios y Bitácora cortan el día en UTC, así que algo de las 21:00 sale al pedir el día siguiente y no el suyo (el de la cola de eventos ya corta en Bogotá). **⑬ va antes que ⑫**: los e2e nacerían en rojo en el CI mientras ⑬ no arregle las dos violaciones de WCAG (CAL2-03). A ⑬ le faltan tareas y a ⑮, todas: se completan al empezar cada uno.
 
 ### F · Estructura interna, segunda tanda
 
@@ -193,7 +196,8 @@ Los defectos (textos, alineaciones, estados vacíos o de error) se arreglan sin 
 
 No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que depende (§5).
 
-- Guía de una página para la persona de revisión clínica.
+- Guía de una página para la persona de revisión clínica. Se escribe cuando exista el resumen diario (B3), que es lo que más tiene que explicar. De A2 tiene que decir: que solo ella ve quién está detrás de un evento, y que cada consulta queda registrada; que el administrador no lee el texto de sus notas, ni en la cola ni en la bitácora, así que puede nombrar a la persona; que el administrador ve el día de un evento y no su hora; y que «Desde / Hasta» son días de Bogotá.
+- La cifra de personas con alguna señal de riesgo, si la tesis la quiere: una consulta de agregados, una sola vez, al cierre. El panel no la da a propósito (A2).
 - Pasos de copia de seguridad y de restauración en el runbook.
 - Consentimiento v3.1, alineado con las decisiones de §2.
 - Los cuatro SQL que ejecuta el PO, cada uno en un bloque `DO` con ensayo: líneas de crisis, consentimiento, vocabulario definitivo y limpieza de datos de prueba.
@@ -286,8 +290,8 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 
 | Bloque | Cambio | Estado |
 |---|---|---|
-| A | A1 `arreglos-de-la-ronda-3` | En curso |
-| A | A2 `eventos-sin-llaves` | Pendiente |
+| A | A1 `arreglos-de-la-ronda-3` | **Desplegado** el 2026-10-13: `d00217d`, en `master` como `f364eca` |
+| A | A2 `eventos-sin-llaves` | En curso: código, pruebas y documentación hechos; falta la revisión, el CI y el despliegue |
 | A | A3 `alcances-del-admin` | Pendiente |
 | A | A4 ⑭ `sesion-y-cabeceras` | 2 de 52 tareas |
 | B | B1 `deteccion-en-dos-capas` | Pendiente |

@@ -34,7 +34,7 @@ from tests.support import FakeAsyncSession, make_user, peticion
 
 GRUPO = "grupo-a"
 CIFRAS_DE_SEGURIDAD = (
-    "safety_events_24h",
+    "safety_events_today",
     "safety_events_active",
     "safety_events_by_type_30d",
     "guardrails_activations_14d",
@@ -174,7 +174,7 @@ async def test_sin_grupo_el_resumen_trae_sus_cifras_de_seguridad():
     kpis = await AdminMetricsService(db).dashboard_kpis()
 
     assert "safety_hidden_for_cohort" not in kpis
-    assert kpis["safety_events_24h"] == 0
+    assert kpis["safety_events_today"] == 0
     assert kpis["safety_events_active"] == 0
     for campo in ("safety_events_by_type_30d", "guardrails_activations_14d", "last_5_safety_events"):
         assert kpis[campo] == [], f"{campo} dejó de calcularse sin grupo"

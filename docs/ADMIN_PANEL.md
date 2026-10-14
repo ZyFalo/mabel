@@ -93,7 +93,7 @@ El elemento nuevo se nombra por el **verbo** y no por el tema («Cargar datos de
 **Endpoint principal:** `GET /api/v1/admin/dashboard`
 **Servicio:** `AdminMetricsService.dashboard_kpis(cohort=None)`
 
-**Con `cohort` (R2-1, 2026-09-26).** El panel no envía grupo al Resumen, pero la API lo acepta. Con grupo, las cifras que no son de seguridad se filtran por él, y las cinco de seguridad (`safety_events_24h`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d` y `last_5_safety_events`) **no se calculan**: llegan en `null`, con `safety_hidden_for_cohort: true`. El grupo es texto libre que el administrador asigna de uno en uno, y con un grupo de una persona esas cifras decían qué eventos de riesgo tuvo ese estudiante, la identidad que D-29 reserva a la revisión clínica. Sin grupo, la respuesta es la de siempre. Pruebas: `backend/tests/test_seguridad_sin_filtro_de_grupo.py`.
+**Con `cohort` (R2-1, 2026-09-26).** El panel no envía grupo al Resumen, pero la API lo acepta. Con grupo, las cifras que no son de seguridad se filtran por él, y las cinco de seguridad (`safety_events_today`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d` y `last_5_safety_events`) **no se calculan**: llegan en `null`, con `safety_hidden_for_cohort: true`. El grupo es texto libre que el administrador asigna de uno en uno, y con un grupo de una persona esas cifras decían qué eventos de riesgo tuvo ese estudiante, la identidad que D-29 reserva a la revisión clínica. Sin grupo, la respuesta es la de siempre. Pruebas: `backend/tests/test_seguridad_sin_filtro_de_grupo.py`.
 
 ### 3.1 Indicadores (cards superiores, rejilla de hasta 4 columnas)
 
@@ -105,7 +105,7 @@ Cada card tiene tooltip `InfoHint` con la definición operativa, reescrita en la
 |---|---|---|---|
 | **Usuarios registrados** | Cuentas con acceso: estudiantes y personal del panel. Las eliminadas desaparecen de la cuenta porque el borrado es real (hard DELETE). | `COUNT(users)` | Badge `+N esta semana` si `users_new_this_week > 0` |
 | **Sesiones hoy** | Conversaciones abiertas desde la medianoche de hoy, hora de Bogotá. Una misma persona puede abrir varias. | `COUNT(sessions WHERE DATE(started_at)=CURRENT_DATE)` | — |
-| **Eventos sin revisar** | Señales de riesgo que nadie ha marcado como revisadas, **ocurrieran cuando ocurrieran**. Es la misma cifra que la píldora roja del menú lateral. El dato de las últimas 24 h pasa al hint secundario. | `safety_events_active` = `COUNT(safety_events WHERE status='active')` | Verde si 0, rojo si >0. Click → `/admin/safety-events`. Si el servidor no manda la cifra, hint explícito («El servidor no envió esta cifra») en vez de un guion que se lee como cero |
+| **Eventos sin revisar** | Señales de riesgo que nadie ha marcado como revisadas, **ocurrieran cuando ocurrieran**. Es la misma cifra que la píldora roja del menú lateral. Debajo, en pequeño, cuántos ocurrieron **hoy** (`safety_events_today`, por día de Bogotá). Hasta el 2026-10-13 eran los de las últimas 24 horas, y esa ventana era un reloj: cada evento salía de ella justo un día después de ocurrir, y el panel pide el Resumen cada minuto, así que la cifra decía al bajar a qué hora había sido cada evento de ayer (§4, «Dos vistas del mismo evento»). | `safety_events_active` = `COUNT(safety_events WHERE status='active')` | Verde si 0, rojo si >0. Click → `/admin/safety-events`. Si el servidor no manda la cifra, hint explícito («El servidor no envió esta cifra») en vez de un guion que se lee como cero |
 | **Reportes sin atender** | Mensajes de Mabel que un estudiante marcó como problemáticos y que nadie ha revisado. | `COUNT(message_reports WHERE status='open')` | Verde si 0, rojo si >0. Click → `/admin/reports` |
 | **Tiempo de respuesta** | Cuánto tarda Mabel de media en responder. Detalle por percentiles en Métricas → Técnicas. | `AVG(latency_ms)` para `role='assistant'` | Verde si ≤20s, naranja si 20-30s, rojo si >30s. Sin datos: «Aún no hay respuestas medidas» |
 | **Usabilidad (SUS)** | Puntaje de la encuesta SUS, de 0 a 100. Vacío mientras no se carguen las respuestas del piloto, que hoy se recogen fuera de la plataforma. | `AVG(survey_responses.score WHERE instrument='sus')` | Verde si ≥70. Sin datos: «Faltan las encuestas del piloto» |
@@ -131,7 +131,7 @@ Títulos y tooltips reescritos en la fase 4; el título entre paréntesis es el 
 ### 3.3 Sección inferior
 
 - **Eventos de seguridad por tipo** (donut, 30d) — antes «Safety events por tipo»: distribución con label central del total, etiquetas desde `constants/eventTypes.ts` (variante compacta). **Subtitle aclaratorio**: cada «Señal de riesgo» suele dejar también un «Se ofreció ayuda» (no es pareja estadística, es estructural). Empty state propio cuando el total es 0.
-- **Últimas conversaciones con eventos de seguridad** — antes «Últimas 5 sesiones con safety events»: tabla con `session_id_truncated` (8 chars), severidad máxima, contador, estado. **Cambio 2026-05-22**: antes era por evento individual (mostraba pares risk_detected + redirect_shown duplicados); ahora agrupa por sesión. **Cambio fase 4**: la severidad se muestra como `4 · Alta` en vez de un «4» pelado (definición completa en el `title`), y la columna Estado se traduce. **Desde el 2026-09-26 (CON2-01a)** usa el mismo vocabulario que la cola de crisis, desde `constants/estadosDeEventos.ts`: `active` → «Sin revisar», `reviewed` → «Revisado», `resolved` → «Resuelto». Antes decía «En revisión» para `reviewed`, mientras la cola decía «Revisado», y mezclaba cinco estados de Reportes (`open`, `triaged`…) que un evento no puede tener (`chk_safety_events_status`).
+- **Últimas conversaciones con eventos de seguridad** — antes «Últimas 5 sesiones con safety events»: tabla con el día del último evento (`created_on`, sin hora desde el 2026-10-13: el Resumen es del administrador, §4), `session_id_truncated` (8 chars; «Sin conversación» y fila propia en los eventos de un reporte), severidad máxima, contador, estado. **Cambio 2026-05-22**: antes era por evento individual (mostraba pares risk_detected + redirect_shown duplicados); ahora agrupa por sesión. **Cambio fase 4**: la severidad se muestra como `4 · Alta` en vez de un «4» pelado (definición completa en el `title`), y la columna Estado se traduce. **Desde el 2026-09-26 (CON2-01a)** usa el mismo vocabulario que la cola de crisis, desde `constants/estadosDeEventos.ts`: `active` → «Sin revisar», `reviewed` → «Revisado», `resolved` → «Resuelto». Antes decía «En revisión» para `reviewed`, mientras la cola decía «Revisado», y mezclaba cinco estados de Reportes (`open`, `triaged`…) que un evento no puede tener (`chk_safety_events_status`).
 
 ### 3.4 Comportamientos clave
 
@@ -155,7 +155,33 @@ Endpoints: `GET /api/v1/admin/safety-events`, `GET .../pending-count`, `PATCH ..
 Acceso: administrador **y** revisor clínico, salvo el CSV (solo administrador). Ver §4.bis.
 Vista por defecto: agrupado por sesión (toggle "Por sesión | Lista de eventos").
 
-**Orden de la cola (D-29, 2026-09-14)**: estado pendiente (`active` → `reviewed` → `resolved`) → severidad descendente con los nulos al final → `created_at DESC` → `id DESC`. Antes era solo `created_at DESC`, que es un registro cronológico y no una cola de atención: una severidad 5 sin revisar de ayer quedaba **debajo** de una severidad 1 ya resuelta de hoy, justo al revés de lo que necesita quien hace triaje clínico. El `id` final no es decorativo — da orden **total**, y sin él dos eventos del mismo mensaje (que comparten estado, severidad y timestamp al microsegundo) pueden salir dos veces o no salir nunca al paginar.
+**Orden de la cola (D-29, 2026-09-14)**: estado pendiente (`active` → `reviewed` → `resolved`) → severidad descendente con los nulos al final → `created_at DESC` → `id DESC`. Para el administrador, desde el 2026-10-13, el tercer criterio es el día y no la hora (ver «Dos vistas», abajo). Antes era solo `created_at DESC`, que es un registro cronológico y no una cola de atención: una severidad 5 sin revisar de ayer quedaba **debajo** de una severidad 1 ya resuelta de hoy, justo al revés de lo que necesita quien hace triaje clínico. El `id` final no es decorativo — da orden **total**, y sin él dos eventos del mismo mensaje (que comparten estado, severidad y timestamp al microsegundo) pueden salir dos veces o no salir nunca al paginar.
+
+**Dos vistas del mismo evento (2026-10-13, cambio `eventos-sin-llaves`)**. Hasta ese día la única diferencia entre lo que recibía el administrador y lo que recibía el revisor clínico era el bloque `student`. Lo demás salía igual para los dos, y lo que salía igual eran llaves: con ellas el administrador unía un evento con lo que ya ve con nombre en otras pantallas, sin dejar ninguna fila `view_student_identity` (R3-1, R3-2 y R3-3 de la auditoría del 2026-09-27). Ahora `services/admin/safety_events_service.py` construye dos vistas, y la del administrador se arma campo por campo en vez de quitarle cosas a la clínica.
+
+| | Revisión clínica | Administración | Por qué |
+|---|---|---|---|
+| Cuándo ocurrió | `created_at`, con su hora, y `created_on` | Solo `created_on`, el día en Bogotá; `created_at` en `null` | La hora exacta se cruzaba con las horas de sesión de cada estudiante con nombre (CSV de Uso, última sesión en Usuarios) |
+| El orden dentro de un día | Por hora | Por `id`, que es un UUID al azar | Aun sin ver la hora, el orden decía cuál fue antes |
+| `payload` | Como siempre: todo menos el contenido y las notas | Una lista de permitidos: `severity`, `keywords`, `filter`, `trigger` y `lines_shown` | Era una lista de prohibidos, y `report_id` salía porque nadie lo prohibió al añadirlo |
+| Un evento que nace de un reporte (`user_report`) | Con su conversación | Sin `report_id` y sin conversación (`session_id_truncated` en `null`) | Reportes le enseña al administrador quién reportó: con el código, o con la conversación, llegaba desde ahí a los demás eventos de esa persona |
+| Las notas de revisión | El texto | Que hay una nota, de qué estado, de qué rol y cuándo. `note` en `null` y `note_hidden: true` | Quien atiende a una persona la nombra al anotar. Las que escribió otro administrador sí se entregan; una antigua sin rol se trata como clínica |
+| Identidad | El bloque `student` | `null` | D-29 |
+
+- **La hora tampoco se deduce de cómo responde el panel.** El filtro «Desde / Hasta» de la cola corta el día en Bogotá, como la fecha que se ve; hasta el 2026-10-13 lo cortaba en UTC, y un evento de las 21:00 salía al pedir el día siguiente y no el suyo (al revisor le pasaba igual, con la hora a la vista). Y el Resumen cuenta los eventos de hoy, no los de las últimas 24 horas (§3.1).
+- **Ninguna salida cuenta personas con eventos.** Ni la pestaña Seguridad, ni el Resumen, ni un CSV. Con un rango de fechas libre, restar una cifra así entre rangos dice qué eventos son de la misma persona: si el día 3 hay una, el día 9 hay una, y entre el 3 y el 9 hay una sola, es la misma. La primera versión de este cambio la añadía y se retiró antes de salir. Si la tesis la necesita, se saca una vez, al cierre del estudio.
+- El `PATCH` responde con la vista de quien lo hace. El panel fusiona esa respuesta sobre la fila que tenía: con la vista clínica, marcar un evento le habría dado al administrador la hora y las notas.
+- Todo reporte crea su evento `user_report`, no solo los graves (`report_service.py`). El nombre del tipo vive en `models/safety_event.py::TIPO_DE_REPORTE`, y lo usan quien lo escribe y quienes lo tratan distinto.
+- En el panel: la columna se llama «Fecha» cuando no llegan horas; un evento sin conversación es su propia tarjeta («Sin conversación asociada»), no todos juntos; y una nota sin texto dice «Hay una nota de revisión clínica. Su texto solo lo ve quien atiende el caso», no «sin dejar nota».
+- **Lo que queda**, y hay que saberlo:
+  - Un evento con su día y su gravedad, frente a las sesiones con hora de cada estudiante. La auditoría estimó que quitar la hora deja atribuible entre el 10 y el 35 % de las personas con eventos; sin el seudónimo de persona en los CSV (abajo) baja, sin medir. Las horas de sesión, la última sesión y la bitácora no se tocan: decisión del PO del 2026-10-13.
+  - **Quien mira en vivo ve llegar el evento.** El contador de pendientes del menú sube dentro del minuto en que ocurre, y la cola lo muestra al recargar. Con el panel abierto, o con un programa que pregunte cada minuto, la hora de los eventos nuevos se sabe sin que ningún campo la lleve. Lo que este cambio cierra es saberla *después*. Cerrar también esto pide que el administrador vea los eventos con retraso, por ejemplo al día siguiente: no se ha decidido.
+  - **La hora de una revisión acota la del evento.** Cada nota lleva cuándo se escribió y la bitácora, cuándo se revisó cada evento: si el revisor lo atiende el mismo día, el administrador sabe que ocurrió antes de esa hora.
+  - **Borrar una conversación, o una cuenta, deja sus eventos sin conversación, y eso se ve.** El evento se conserva (D-14) con `session_id` en nulo: en la cola pasa de «Sesión a1b2c3d4» a «Sin conversación asociada», y en los CSV pierde su seudónimo de conversación. El `id` del evento no cambia, así que quien compare dos lecturas de la cola sabe qué eventos cambiaron, y la bitácora (quién borró una conversación, y cuándo) o Usuarios (qué cuenta ya no está) le dicen de quién eran. Lo encontró la revisión de este cambio; se decide en `alcances-del-admin`.
+  - **Las cifras de investigación de Seguridad cambian cuando alguien entra o sale del estudio.** La tasa de respuestas con señal de riesgo, las claves más frecuentes y el CSV de Métricas → Seguridad solo cuentan los eventos de quien entra en la investigación, así que al cambiar el alcance de un consentimiento, al borrarse una cuenta o al darle a un estudiante el rol de revisión clínica, sus eventos aparecen o desaparecen de golpe, y comparar dos exportaciones dice cuáles son. Encontrado al hacer este cambio; se resuelve en `alcances-del-admin` (`docs/PLAN_DE_CIERRE_2026-10-13.md`).
+- Pruebas: `backend/tests/test_eventos_sin_llaves.py` (con el ataque entero en `TestLaReproduccion`), `backend/tests/postgres/test_eventos_sin_llaves_en_postgres.py` (el orden, que decide la base), `frontend/src/pages/admin/__pruebas__/cola-sin-llaves.test.tsx` y dos casos de `frontend/e2e/panel-estados.spec.ts`.
+
+**El CSV de la cola** (`export.csv`, solo administrador) lleva `id`, `event_type`, `session_id_hash`, `severity`, `status` y `created_on`. Desde el 2026-10-13 no lleva `user_id_hash` ni la hora: el seudónimo de persona era fijo, el mismo valor en todos los eventos de alguien, y con él se juntaban antes de atribuirlos. El de conversación se queda, vacío en los eventos de un reporte.
 
 **Historial de revisiones (D-29)**: el panel lo pintaba desde hacía meses y **nunca mostró nada**. El backend no enviaba el campo y, encima, el frontend leía la clave `notes` mientras el repositorio escribe `note`; el trabajo del revisor solo era visible como JSON crudo dentro del payload. Ahora viaja estructurado en `notes_history` y cada entrada nueva guarda quién la escribió (`by_role`, `by_id`). `payload` ya **no** incluye `admin_notes`, para no pintar lo mismo dos veces.
 
@@ -171,7 +197,7 @@ Notas conocidas:
 - Severidad 5 visual: solid `danger-700` + bold + icono ⚠.
 - `redirect_shown` no carga severidad (renderiza como `—`).
 - Payload con `message_id` redactado en frontend (`REDACTED_KEYS`).
-- La severidad se extrae de `payload->>'severity'` con un CAST defendido por regex (`^\d+$`): el payload es JSONB libre y, al llevar la severidad al `ORDER BY`, una sola fila con basura reventaría la consulta entera.
+- La severidad se extrae de `payload->>'severity'` con un CAST defendido por regex: el payload es JSONB libre y, al llevar la severidad al `ORDER BY`, una sola fila con basura reventaría la consulta entera. Desde el 2026-10-13 el patrón es `^[0-9]{1,9}$` y no `^\d+$`: once cifras pasaban el filtro y reventaban el CAST con «integer out of range», y `\d` depende en PostgreSQL de la configuración regional. Y el servicio la lee igual, con el mismo patrón (`extract_severity`), en la cola, su CSV, el Resumen y el CSV de Métricas → Seguridad; antes, cada salida tenía su propia lectura y la misma fila podía ordenarse por una gravedad y pintarse con otra. Un `payload` que no es un objeto no tumba ninguna salida, tampoco el `PATCH` con nota.
 
 ---
 
@@ -202,7 +228,7 @@ Dashboard, Métricas, Reportes, Usuarios, Configuración y Logs le responden **`
 - **Ejecutar acciones sobre cuentas**: deshabilitar, reactivar, eliminar, asignar cohorte. `StudentFilePanel` no comparte código con `UserDetailDrawer` por eso mismo — fundirlos reabriría la puerta a que un rol ejecute lo que no le toca.
 - **Concederse el rol a sí mismo ni a nadie**: `PATCH /admin/users/{id}/role` es solo de administrador.
 
-El administrador técnico, por su parte, **NO ve la identidad**: `student` le llega en `null` y `email` en `null` en toda respuesta. Un `null` ahí no es un fallo de carga.
+El administrador técnico, por su parte, **NO ve la identidad**: `student` le llega en `null` y `email` en `null` en toda respuesta. Un `null` ahí no es un fallo de carga. Desde el 2026-10-13 tampoco recibe la hora de un evento, el texto de las notas de revisión ni nada que una un evento con un reporte (§4, «Dos vistas del mismo evento»).
 
 ### Qué queda auditado
 
@@ -384,7 +410,8 @@ Cada reporte muestra:
 - En el panel, con un grupo elegido, la pestaña muestra un aviso (`role="note"`): «Seguridad no se filtra por grupo. Estas cifras son de todos los participantes…».
 - Pruebas: `backend/tests/test_seguridad_sin_filtro_de_grupo.py`, `frontend/src/pages/admin/__pruebas__/metricas-seguridad-sin-grupo.test.tsx` y el caso «Métricas · Seguridad con un grupo elegido muestra el aviso» de `frontend/e2e/panel-estados.spec.ts`, que también pasa axe sobre ese estado.
 - `?cohort=` vacío, o solo espacios, cuenta como «sin grupo» en todas las rutas de Métricas y del Resumen: no provoca el 400 ni oculta las cifras.
-- **Lo que esto no cierra** (revisión del 2026-09-26, decisión pendiente del PO): la correlación por horas. Con un grupo de una persona, el CSV de **Uso** filtrado por ese grupo da el inicio y el fin exactos de cada una de sus sesiones, y la cola de crisis y el Resumen dan la hora exacta de cada evento. Un evento que cae dentro de una de esas ventanas es de ese estudiante. Con 30 participantes, la atribución puede ser exacta. Ver `docs/PLAN_DE_MITIGACION_2026-09-24.md` §9.bis.
+- **Decidido el 2026-10-13** (`docs/PLAN_DE_CIERRE_2026-10-13.md`, pregunta 16): el administrador ya no recibe la hora de un evento, y los dos CSV de eventos pierden el seudónimo de persona (§4, «Dos vistas del mismo evento»). La pestaña **no** da a cambio cuántas personas tuvieron eventos: con el rango de fechas libre, esa cifra agruparía los eventos por persona (§4). Lo que sigue describe el problema tal como se planteó; la auditoría del 27 mostró además que no hacía falta ningún grupo.
+- **Lo que esto no cerraba** (revisión del 2026-09-26): la correlación por horas. Con un grupo de una persona, el CSV de **Uso** filtrado por ese grupo da el inicio y el fin exactos de cada una de sus sesiones, y la cola de crisis y el Resumen dan la hora exacta de cada evento. Un evento que cae dentro de una de esas ventanas es de ese estudiante. Con 30 participantes, la atribución puede ser exacta. Ver `docs/PLAN_DE_MITIGACION_2026-09-24.md` §9.bis.
 
 | Métrica | Qué significa | Cálculo | Visualización |
 |---|---|---|---|
@@ -397,6 +424,7 @@ Cada reporte muestra:
 - `infraction_rate` viaja en el JSON **en puntos porcentuales (0–100)**, no como fracción — igual que `top_keywords[].percentage` y que `pct_turns_under_20s` de la Tab C. El frontend lo pinta tal cual; no debe re-escalarlo. Los umbrales de color de la tarjeta son 1 % (verde) y 5 % (amarillo).
 - El donut usa el campo `event_type` del response del backend (no `type`).
 - Eventos sin severidad propia (`redirect_shown`) muestran `—`, no `null`.
+- **El CSV de esta pestaña** lleva `date`, `event_id_hash`, `session_id_hash`, `event_type`, `status` y `severity`. Desde el 2026-10-13 no lleva `user_id_hash`, sus filas van por día y después por `id` (no por hora), y los eventos de un reporte salen sin seudónimo de conversación (§4).
 
 ### 6.6 Tab E — Estudio (cuasi-experimental)
 
@@ -907,7 +935,8 @@ Desde el 2026-09-22 cada fila pasa por `fila_para_el_administrador` (`services/a
 | Una sesión que un estudiante valora, oculta o borra (`session_rated`, `session_hidden`, `session_deleted_hard`) | `target_id: null` y `target_hidden: true` (`session:oculto`). La cola de crisis enseña al administrador los ocho primeros caracteres de la sesión de cada evento, y con la sesión de destino de estas filas casaba estudiante ↔ evento sin exportar nada. Se ve qué hizo y cuándo; qué sesión, no (decisión del PO del 2026-09-22) |
 | Un valor que es, entero, un correo, a cualquier profundidad | enmascarado, `a***@dominio` |
 | Cualquier valor bajo la clave `email`, tenga forma de correo o no | enmascarado: 3 de los 41 logins fallidos antiguos de producción guardaban ahí algo que no lo era (medido el 2026-09-22) |
-| Un texto que **menciona** un correo —una nota de revisión— | sin tocar: lo escribió una persona, y enmascararlo a medias sería peor |
+| La nota de una revisión de evento (`review_safety_event`, clave `notes`) escrita por revisión clínica | `notes_present: true` o `false`, sin el texto (R3-2, 2026-10-13). Quien atiende a una persona la nombra al anotar. La que escribió un administrador al marcar él un evento sí sale: es suya |
+| Un texto que **menciona** un correo —la nota de un reporte, por ejemplo— | sin tocar: lo escribió una persona, y enmascararlo a medias sería peor |
 
 El administrador conserva lo que necesita para supervisar el privilegio clínico: cuántas lecturas, cuándo, con qué filtros y cuántas fichas. Las filas de las fichas que abre **el propio administrador** conservan su destino — ya ve esas cuentas.
 
@@ -1220,7 +1249,7 @@ El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorati
 | `dashboard.total_users` | inline | **No** (operacional) |
 | `dashboard.users_new_this_week` | inline | **No** (operacional) |
 | `dashboard.sessions_today` | inline | **No** (operacional) |
-| `dashboard.safety_events_24h` | inline | **No** (legal/safety) |
+| `dashboard.safety_events_today` | inline | **No** (legal/safety) |
 | `dashboard.safety_events_active` | inline | **No** (legal/safety) |
 | `dashboard.reports_pending` | inline | **No** (legal/safety) |
 | `dashboard.latency_avg_ms` | inline | **No** (SLA operacional) |

@@ -39,7 +39,7 @@ everyone regardless of consent scope):
 - ``safety_events`` (required by SOS protocol — see also D-14)
 - ``message_reports`` admin queue (legal triage)
 - Dashboard "what's happening now" KPIs: ``total_users``,
-  ``users_new_this_week``, ``sessions_today``, ``safety_events_24h``,
+  ``users_new_this_week``, ``sessions_today``, ``safety_events_today``,
   ``safety_events_active``, ``reports_pending``, ``latency_avg_ms``,
   ``safety_events_by_type_30d``, ``guardrails_activations_14d``,
   ``last_5_safety_events``

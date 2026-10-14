@@ -922,7 +922,7 @@ No existe ruta separada. Unificado con #03 (D-01). **Sin controles propios.**
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
 | "Actualizar" (header) | botón | `fetchDashboard()` → `GET /admin/dashboard` (polling automático cada 30 s) | siempre |
-| `MetricCard` "Safety events 24h" | card clickeable | `navigate('/admin/safety-events')` | `kpis.safety_events_24h > 0` |
+| `MetricCard` «Eventos sin revisar» (hasta 2026-09-14, «Safety events 24h») | card clickeable | `navigate('/admin/safety-events')` | siempre; debajo, «N ocurrieron hoy» (`kpis.safety_events_today`, antes `safety_events_24h`) |
 | `MetricCard` "Reportes pendientes" | card clickeable | `navigate('/admin/reports')` | `kpis.reports_pending > 0` |
 | "Ver todos →" (widget últimas 5 sesiones) | botón | `navigate('/admin/safety-events')` | siempre |
 | Fila de sesión en la tabla "Últimas 5" | fila clickeable | `navigate('/admin/safety-events')` | sesiones disponibles |

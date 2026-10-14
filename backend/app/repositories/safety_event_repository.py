@@ -5,6 +5,7 @@ from sqlalchemy import Integer, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.core.fechas import BOGOTA, dia_de_bogota_sql
 from app.models.safety_event import SafetyEvent
 from app.models.user import User
 
@@ -15,15 +16,24 @@ from app.models.user import User
 # (solo se evaluaba sobre las filas candidatas); al llevar la severidad al
 # ORDER BY el cast pasa a aplicarse a TODAS las filas del filtro, así que la
 # expresión tiene que defenderse sola: solo casteamos lo que el regex POSIX
-# `^\d+$` confirma como entero, y todo lo demás vale NULL.
+# confirma como entero, y todo lo demás vale NULL. De una a nueve cifras, que
+# es lo que cabe siempre en un INTEGER: con `^\d+$`, once cifras pasaban el
+# filtro y reventaban el CAST con «integer out of range». Y `[0-9]`, no `\d`,
+# que en PostgreSQL depende de la configuración regional. El servicio lee la
+# gravedad igual, con este mismo patrón (`safety_events_service.extract_severity`).
+CIFRAS_DE_GRAVEDAD = r"[0-9]{1,9}"
 _SEVERITY_TEXT = SafetyEvent.payload["severity"].astext
 _SEVERITY_EXPR = case(
     # `is_comparison=True` tipa el operador `~` como booleano; sin eso el
     # operando derecho queda con NullType y SQLAlchemy no puede coercionar el
     # bind param (con asyncpg el SQL sale como `... ~ $n::VARCHAR`).
-    (_SEVERITY_TEXT.op("~", is_comparison=True)(r"^\d+$"), cast(_SEVERITY_TEXT, Integer)),
+    (_SEVERITY_TEXT.op("~", is_comparison=True)(f"^{CIFRAS_DE_GRAVEDAD}$"), cast(_SEVERITY_TEXT, Integer)),
     else_=None,
 )
+
+# El día del evento en Bogotá, para ordenar sin la hora (`sin_hora`). Una
+# medianoche local, sin zona: sirve para ordenar y agrupar, no para mostrarla.
+_DIA_EN_BOGOTA = dia_de_bogota_sql(SafetyEvent.created_at)
 
 # Prioridad de triaje por estado: lo no atendido primero. No se deriva del
 # texto del estado porque el orden alfabético (active < resolved < reviewed)
@@ -70,8 +80,16 @@ class SafetyEventRepository:
         to_date: date | None = None,
         page: int = 1,
         page_size: int = 20,
+        sin_hora: bool = False,
     ) -> tuple[list[SafetyEvent], int]:
         """Return (items, total_count) ordered as a triage queue.
+
+        `sin_hora` es el orden para quien no puede ver la hora de un evento, el
+        administrador (cambio `eventos-sin-llaves`, 2026-10-13): el tercer
+        criterio pasa de la hora al DÍA en Bogotá, y dentro del día manda el
+        `id`, que es un UUID al azar. Sin esto, el orden de la lista le decía
+        qué evento fue antes y cuál después aunque no viera ninguna hora, y la
+        paginación cortaba por hora. Va aquí, en la consulta, y no después.
 
         Order (2026-09-14, fase 3): estado pendiente primero, luego severidad
         descendente, luego fecha descendente, luego id descendente. Hasta
@@ -98,12 +116,17 @@ class SafetyEventRepository:
         if severity is not None:
             stmt = stmt.where(_SEVERITY_EXPR == severity)
             count_stmt = count_stmt.where(_SEVERITY_EXPR == severity)
+        # El día que filtra es el de Bogotá, el mismo que se ve en la cola
+        # (`created_on`). Hasta el 2026-10-13 se cortaba en UTC: un evento de
+        # las 21:00 no salía al pedir su propio día, y a quien no ve la hora
+        # —el administrador— la diferencia entre lo que veía y lo que el filtro
+        # devolvía le decía si había sido antes o después de las 19:00.
         if from_date is not None:
-            from_dt = datetime.combine(from_date, time.min, tzinfo=UTC)
+            from_dt = datetime.combine(from_date, time.min, tzinfo=BOGOTA)
             stmt = stmt.where(SafetyEvent.created_at >= from_dt)
             count_stmt = count_stmt.where(SafetyEvent.created_at >= from_dt)
         if to_date is not None:
-            to_dt = datetime.combine(to_date, time.max, tzinfo=UTC)
+            to_dt = datetime.combine(to_date, time.max, tzinfo=BOGOTA)
             stmt = stmt.where(SafetyEvent.created_at <= to_dt)
             count_stmt = count_stmt.where(SafetyEvent.created_at <= to_dt)
 
@@ -115,8 +138,9 @@ class SafetyEventRepository:
                 #    explícito porque en PostgreSQL DESC implica NULLS FIRST,
                 #    y un evento sin severidad legible encabezaría la cola.
                 _SEVERITY_EXPR.desc().nulls_last(),
-                # 3) A igual gravedad, lo más reciente primero.
-                SafetyEvent.created_at.desc(),
+                # 3) A igual gravedad, lo más reciente primero: por hora, o
+                #    solo por día para quien no ve la hora.
+                (_DIA_EN_BOGOTA if sin_hora else SafetyEvent.created_at).desc(),
                 # 4) Desempate por id. NO es decorativo: los tres criterios
                 #    anteriores empatan con facilidad (dos eventos del mismo
                 #    mensaje comparten estado, severidad y timestamp al
@@ -204,7 +228,10 @@ class SafetyEventRepository:
             if actor_id is not None:
                 # str() porque JSONB no serializa UUID.
                 entry["by_id"] = str(actor_id)
-            payload = dict(event.payload) if event.payload else {}
+            # `payload` es JSONB libre. Si no es un objeto no hay dónde colgar
+            # la nota: se sustituye por uno. `dict(7)` fallaría, y `dict()` de
+            # una lista de pares guardaría basura sin avisar.
+            payload = dict(event.payload) if isinstance(event.payload, dict) else {}
             existing_notes = payload.get("admin_notes")
             if isinstance(existing_notes, list):
                 payload["admin_notes"] = [*existing_notes, entry]

@@ -326,7 +326,7 @@ Eventos de seguridad detectados por guardrails o disparados por el usuario (SOS 
 | `event_type` | TEXT | NO | — | **Texto libre sin CHECK** — extensibilidad sobre estricteza. **Valores reales observados al 2026-05-24**: `risk_detected` (guardrails pre o post — `guardrails_service.py:33,68`), `user_report` (estudiante reportó mensaje — `report_service.py:54`). El admin agrega tipos custom via `admin/safety_events_service`. Índice `idx_safety_events_type` para filtros. |
 | `payload` | JSONB | SÍ | — | Detalle del evento. **Shape para `risk_detected`**: `{"keywords": [str], "severity": int, "message_id": str\|null, "filter": "pre"\|"post"}` (ver `guardrails_service.py:34-39`). **Shape para `user_report`**: `{"report_id": str}` (`report_service.py:55`). `metrics_service.py:1151` extrae `payload->>'keywords'` para top-N agregado (anonimizado). |
 | `status` | TEXT | NO | `'active'` | CHECK `chk_safety_events_status`: `active` (sin atención) \| `reviewed` (admin lo vio) \| `resolved` (acción tomada). Default `active` para que toda fila nueva entre a la cola. Indice `idx_safety_events_status` soporta el filtro del badge "alertas pendientes". |
-| `created_at` | TIMESTAMPTZ | NO | `CURRENT_TIMESTAMP` | Usado para ventanas temporales (`safety_events_24h`, `safety_events_per_day` en métricas — `metrics_service.py:395,1091`). |
+| `created_at` | TIMESTAMPTZ | NO | `CURRENT_TIMESTAMP` | Usado para ventanas temporales (`safety_events_today`, `safety_events_per_day` en métricas, `metrics_service.py`), siempre por día de Bogotá: una ventana que se mueve con el reloj dice la hora de cada evento al vaciarse, y el administrador no la recibe (2026-10-13). |
 
 **CHECK**
 - `chk_safety_events_status`: `status IN ('active','reviewed','resolved')`
