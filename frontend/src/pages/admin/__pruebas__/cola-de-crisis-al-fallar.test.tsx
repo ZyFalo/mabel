@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 
 import SafetyEvents from '../SafetyEvents'
 import apiClient from '../../../api/client'
+import { useAuthStore } from '../../../stores/authStore'
 
 /**
  * Cuando la cola de crisis no carga, NO dice que nadie esté en riesgo.
@@ -53,8 +54,26 @@ function montar() {
 }
 
 describe('Cola de crisis · vista por sesión', () => {
-  beforeEach(() => vi.clearAllMocks())
-  afterEach(() => cleanup())
+  // La vista por sesión es la de revisión clínica, que es quien lee esta cola
+  // para atender (cambio `eventos-sueltos`: el administrador ve la lista, que
+  // es una `DataTable` con su propia guarda).
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useAuthStore.setState({
+      token: 'token-de-prueba',
+      isAuthenticated: true,
+      user: {
+        id: 'r-1',
+        email: 'revision@academia.umb.edu.co',
+        display_name: 'Revisión',
+        role: 'clinical_reviewer',
+      },
+    })
+  })
+  afterEach(() => {
+    cleanup()
+    useAuthStore.setState({ token: null, isAuthenticated: false, user: null })
+  })
 
   describe('cuando la consulta falla', () => {
     beforeEach(() => {

@@ -59,7 +59,8 @@ async function simularCaida(page: Page, ruta: string) {
  * `eventos-sin-llaves`): el día y no la hora, un evento que nace de un reporte
  * sin su conversación, y una nota de revisión clínica sin su texto. La base
  * local puede no tener ninguna de las tres cosas, así que se responde en lugar
- * del backend.
+ * del backend. Desde `eventos-sueltos` (2026-10-13) ningún evento le llega al
+ * administrador con su conversación.
  */
 const COLA_SIN_LLAVES = {
   items: [
@@ -78,7 +79,7 @@ const COLA_SIN_LLAVES = {
     {
       id: '00000000-0000-4000-8000-000000000002',
       event_type: 'risk_detected',
-      session_id_truncated: 'aaaa1111',
+      session_id_truncated: null,
       severity: 4,
       status: 'reviewed',
       created_at: null,
@@ -270,8 +271,10 @@ test.describe('Filas desplegadas', () => {
 })
 
 test.describe('Eventos de seguridad', () => {
+  // La vista por conversaciones, y su conmutador, son de revisión clínica: el
+  // administrador no recibe la conversación de ningún evento (`eventos-sueltos`).
   test('un grupo desplegado', async ({ page }) => {
-    await entrarComoPersonal(page, 'admin')
+    await entrarComoPersonal(page, 'clinical_reviewer')
     await page.goto('/admin/safety-events')
     await esperarQuietud(page)
     const grupo = page.locator('main button[aria-expanded="false"]').first()
@@ -281,7 +284,7 @@ test.describe('Eventos de seguridad', () => {
   })
 
   test('la vista de lista', async ({ page }) => {
-    await entrarComoPersonal(page, 'admin')
+    await entrarComoPersonal(page, 'clinical_reviewer')
     await page.goto('/admin/safety-events')
     await page.getByRole('tab', { name: 'Lista de eventos' }).click()
     await expect(page.getByRole('tab', { name: 'Lista de eventos' })).toHaveAttribute(
@@ -291,19 +294,22 @@ test.describe('Eventos de seguridad', () => {
     await sinViolaciones(page)
   })
 
-  test('sin llaves: el evento de un reporte tiene su propia tarjeta, y no hay horas', async ({
-    page,
-  }) => {
+  test('sueltos: el administrador ve la lista, sin conmutador y sin horas', async ({ page }) => {
     await entrarComoPersonal(page, 'admin')
     await simularColaSinLlaves(page)
     await page.goto('/admin/safety-events')
-    const suelto = page.getByRole('button', { name: /Sin conversación asociada/ })
-    await expect(suelto).toHaveCount(1)
-    await expect(page.getByRole('button', { name: /Sesión aaaa1111/ })).toBeVisible()
-    await expect(page.getByText(/sin sesión/i)).toHaveCount(0)
-    await suelto.click()
-    await expect(suelto).toHaveAttribute('aria-expanded', 'true')
-    // El día que mandó el servidor, y ninguna hora: ni en la tarjeta ni dentro.
+    const filas = page.getByRole('button', { name: 'Expandir fila' })
+    await expect(filas).toHaveCount(2)
+    await expect(page.getByRole('tablist', { name: 'Vista' })).toHaveCount(0)
+    await expect(page.getByText(/Sin conversación asociada|sin sesión/i)).toHaveCount(0)
+    await filas.first().click()
+    // Al desplegarse, el botón cambia de nombre.
+    await expect(page.getByRole('button', { name: 'Colapsar fila' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    await expect(page.getByRole('columnheader', { name: /Sesión/ })).toHaveCount(0)
+    // El día que mandó el servidor, y ninguna hora: ni en la fila ni dentro.
     const cola = page.locator('main')
     await expect(cola).toContainText('13/10/2026')
     await expect(cola).not.toContainText(/\d{1,2}:\d{2}/)
@@ -314,7 +320,6 @@ test.describe('Eventos de seguridad', () => {
     await entrarComoPersonal(page, 'admin')
     await simularColaSinLlaves(page)
     await page.goto('/admin/safety-events')
-    await page.getByRole('tab', { name: 'Lista de eventos' }).click()
     // La cabecera es un botón de ordenar: su nombre accesible lleva la acción.
     await expect(
       page.getByRole('columnheader', { name: 'Fecha: ordenar', exact: true }),
@@ -326,26 +331,32 @@ test.describe('Eventos de seguridad', () => {
     await sinViolaciones(page)
   })
 
-  test('el servidor caído: explica el fallo y NO dice que no haya riesgo', async ({ page }) => {
-    // El hallazgo más grave del review del 2026-09-21. La vista por sesión no
-    // usa DataTable, así que la guarda de error de la tabla no la cubría, y
-    // debajo del banner rojo se leía que nadie estaba en riesgo. Lo prueba
-    // también `cola-de-crisis-al-fallar.test.tsx` en jsdom; aquí, en un
-    // navegador, con el backend de verdad sustituido solo en esa ruta.
-    await entrarComoPersonal(page, 'admin')
-    await simularCaida(page, '/admin/safety-events?')
-    await page.goto('/admin/safety-events')
-    await expect(page.getByRole('alert')).toBeVisible()
-    for (const frase of [
-      'Ninguna señal de riesgo',
-      'no ha detectado nada preocupante',
-      'Todavía no hay',
-      'Sin resultados',
-    ]) {
-      await expect(page.getByText(frase), `con el servidor caído dice «${frase}»`).toHaveCount(0)
-    }
-    await sinViolaciones(page)
-  })
+  // Con los dos roles: revisión clínica entra en la vista por conversaciones,
+  // y el administrador, en la lista.
+  for (const rol of ['clinical_reviewer', 'admin'] as const) {
+    test(`el servidor caído: explica el fallo y NO dice que no haya riesgo (${rol})`, async ({
+      page,
+    }) => {
+      // El hallazgo más grave del review del 2026-09-21. La vista por sesión no
+      // usa DataTable, así que la guarda de error de la tabla no la cubría, y
+      // debajo del banner rojo se leía que nadie estaba en riesgo. Lo prueba
+      // también `cola-de-crisis-al-fallar.test.tsx` en jsdom; aquí, en un
+      // navegador, con el backend de verdad sustituido solo en esa ruta.
+      await entrarComoPersonal(page, rol)
+      await simularCaida(page, '/admin/safety-events?')
+      await page.goto('/admin/safety-events')
+      await expect(page.getByRole('alert')).toBeVisible()
+      for (const frase of [
+        'Ninguna señal de riesgo',
+        'no ha detectado nada preocupante',
+        'Todavía no hay',
+        'Sin resultados',
+      ]) {
+        await expect(page.getByText(frase), `con el servidor caído dice «${frase}»`).toHaveCount(0)
+      }
+      await sinViolaciones(page)
+    })
+  }
 
   test('la ficha del estudiante, vista por revisión clínica', async ({ page }) => {
     await entrarComoPersonal(page, 'clinical_reviewer')

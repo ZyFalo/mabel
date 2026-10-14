@@ -628,7 +628,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Dos vistas, según quién pregunta** (2026-10-13, cambio `eventos-sin-llaves`). Al **revisor clínico** le llega el evento entero, como siempre, más `created_on`. Al **administrador**:
   - `created_at` es `null` y `created_on` lleva el día en Bogotá. Dentro de un día, el orden es por `id` y no por hora.
   - `payload` solo lleva `severity`, `keywords`, `filter`, `trigger` y `lines_shown`. Cualquier otra clave no sale, tampoco una nueva.
-  - En los eventos `user_report`, `session_id_truncated` es `null`.
+  - `session_id_truncated` es `null` en todos los eventos (hasta el 2026-10-13, solo en los `user_report`): la conversación se vacía cuando el estudiante la borra, y comparando dos lecturas se sabía de quién era (cambio `eventos-sueltos`).
   - En `notes_history`, `note` es `null` y `note_hidden` es `true`, salvo en las notas que escribió otro administrador.
   - `student` es `null`, como antes.
 
@@ -657,8 +657,8 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200**: `text/csv` streaming.
 - **Entrega TODAS las filas (fix 2026-09-14, fase 4)**: igual que en reportes, pedía una sola página de 100 y se detenía ahí. Ahora pagina hasta agotar. Es el mismo defecto de integridad que las columnas rotadas de la fase 1 —un archivo que parece válido y no lo es— y pesa igual, porque estos CSV son la evidencia de cumplimiento del piloto.
 - **Audit log**: `action="export_data"`, `details={resource: "safety_events", filters: {...}}`.
-- **Columnas** (2026-10-13): `id`, `event_type`, `session_id_hash`, `severity`, `status`, `created_on`. Ya no lleva `user_id_hash` ni la hora: el seudónimo de persona era fijo y con él se juntaban los eventos de alguien antes de atribuirlos. `session_id_hash` va vacío en los eventos `user_report`, y las filas no salen en orden de hora dentro del día.
-- **`session_id_hash` en el espacio `EVENTOS`** (2026-09-22): ninguna exportación que el administrador pueda invertir lo comparte. Las pestañas de Métricas sí se pueden invertir (Estudio casa con lo que el administrador importa; Uso, con `last_session_at`), así que estos seudónimos ya no cruzan con ellas (decisión del PO).
+- **Columnas** (2026-10-13): `id`, `event_type`, `severity`, `status`, `created_on`, sin ningún seudónimo. No lleva `user_id_hash` ni la hora (`eventos-sin-llaves`: el seudónimo de persona era fijo y con él se juntaban los eventos de alguien antes de atribuirlos), ni `session_id_hash` (`eventos-sueltos`: la conversación se vacía cuando el estudiante la borra). Las filas no salen en orden de hora dentro del día.
+- **Espacios de seudónimos**: este CSV ya no firma nada. El de Métricas → Seguridad firma el `id` de cada evento en el espacio `EVENTOS`, que ninguna exportación que el administrador pueda invertir comparte (2026-09-22).
 - **Implementación**: `backend/app/routers/admin/safety_events_router.py:111`
 
 #### PATCH /admin/safety-events/{event_id}
@@ -684,7 +684,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200**: `dict[str, Any]` — KPIs globales del dashboard #27.
 - **Con `cohort`** (R2-1, 2026-09-26): las cifras que no son de seguridad se filtran por el grupo; las cinco de seguridad (`safety_events_today`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`) **no se calculan** y llegan en `null`, con `safety_hidden_for_cohort: true`. Sin `cohort`, la respuesta no trae esa clave y las cinco llegan calculadas.
 - **`safety_events_today`** (2026-10-13): cuántos eventos hubo hoy, por día de Bogotá. Sustituye a `safety_events_24h`, que contaba una ventana móvil de 24 horas: cada evento salía de ella justo un día después de ocurrir, así que la cifra, pedida cada minuto, decía la hora de cada evento.
-- **`last_5_safety_events`** (2026-10-13): cada entrada lleva `created_on`, el día en Bogotá, y no `created_at`; `session_id_truncated` es `null` en los eventos `user_report`; y el orden dentro de un día no sigue la hora. El Resumen es del administrador, que no recibe la hora de un evento.
+- **`last_5_safety_events`** (2026-10-13): los cinco últimos eventos (hasta entonces, treinta para agruparlos por conversación), con `id`, `event_type`, `severity`, `status` y `created_on`, el día en Bogotá, y nada más: ni `created_at` ni la conversación (`eventos-sueltos`). El orden dentro de un día no sigue la hora. El Resumen es del administrador, que no recibe la hora de un evento.
 - **Implementación**: `admin/metrics_router.py:43`
 
 #### GET /admin/metrics/usage
@@ -704,7 +704,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### GET /admin/metrics/safety
 - **Query**: `from`, `to`. **`cohort` → 400** con un mensaje en español que explica por qué (R2-1, 2026-09-26); se rechaza antes de consultar nada. En OpenAPI el parámetro sale como obsoleto (`deprecated`) y con el 400 descrito. Un `cohort` vacío o de solo espacios cuenta como «sin grupo» en todas las rutas de métricas. Se rechaza en vez de ignorarlo porque una URL guardada con el grupo recibiría datos globales creyendo que eran del grupo.
-- **Response 200**: `dict` — agregados de safety_events: `safety_events_per_day`, `guardrails_type_distribution`, `infraction_rate` y `top_keywords`, y nada más. **Ninguna cifra cuenta personas con eventos**, a propósito (2026-10-13): con `from`/`to` libres, restar esa cifra entre rangos dice qué eventos son de la misma persona, que es lo que se cerró al quitar el seudónimo de persona del CSV de esta pestaña (`tab=safety`), que ahora tiene las columnas `date`, `event_id_hash`, `session_id_hash`, `event_type`, `status` y `severity`. `TestNadaCuentaPersonas` falla si vuelve.
+- **Response 200**: `dict` — agregados de safety_events: `safety_events_per_day`, `guardrails_type_distribution`, `infraction_rate` y `top_keywords`, y nada más, **de todos los eventos** (desde el 2026-10-13, cambio `eventos-sueltos`: con el filtro de la investigación, quien entraba o salía del conjunto dejaba ver cuáles eran sus eventos). La tasa cuenta también todas las respuestas de Mabel del rango. **Ninguna cifra cuenta personas con eventos**, a propósito: con `from`/`to` libres, restar esa cifra entre rangos dice qué eventos son de la misma persona. El CSV de esta pestaña (`tab=safety`) lleva `date`, `event_id_hash`, `event_type`, `status` y `severity`. Las cifras de seguridad de la tesis salen de `backend/scripts/cifras_de_seguridad_de_la_tesis.py`, una vez, al cierre. `TestNadaCuentaPersonas` y `TestSeguridadOperativa` fallan si algo de esto vuelve.
 - **Implementación**: `admin/metrics_router.py:89`
 
 #### GET /admin/metrics/study
@@ -808,7 +808,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 ### Admin · Audit Logs (`/admin/logs`)
 
-> Append-only por diseño (no hay PATCH ni DELETE). Emails de actors enmascarados (D-04). CSV anonimiza IDs (D-08). **`details` y `target_id` pasan por `fila_para_el_administrador` antes de salir (R-1, 2026-09-22)**: las filas del revisor clínico llegan sin `student_ids`, sin `event_ids` (`student_count` en su lugar) y sin el destino de las fichas que abre (`target_id: null` y el campo `target_hidden: true`; lo que hace sobre su propia cuenta no se oculta); las sesiones que un estudiante valora, oculta o borra salen igual, ocultas, porque la cola de crisis enseña el prefijo de la sesión de cada evento; cualquier valor que sea un correo, o que esté bajo la clave `email`, llega enmascarado. Detalle: `docs/ADMIN_PANEL.md` §10.4.bis.
+> Append-only por diseño (no hay PATCH ni DELETE). Emails de actors enmascarados (D-04). CSV anonimiza IDs (D-08). **`details` y `target_id` pasan por `fila_para_el_administrador` antes de salir (R-1, 2026-09-22)**: las filas del revisor clínico llegan sin `student_ids`, sin `event_ids` (`student_count` en su lugar) y sin el destino de las fichas que abre (`target_id: null` y el campo `target_hidden: true`; lo que hace sobre su propia cuenta no se oculta); las sesiones que un estudiante valora, oculta o borra salen igual, ocultas: la cola de crisis le enseñaba al administrador el prefijo de la sesión de cada evento, y aunque desde el 2026-10-13 ya no (`eventos-sueltos`), el destino sigue oculto por si otra salida volviera a dar la conversación; cualquier valor que sea un correo, o que esté bajo la clave `email`, llega enmascarado. Detalle: `docs/ADMIN_PANEL.md` §10.4.bis.
 
 #### GET /admin/logs
 - **Query**: `actor_id` (**texto**, no UUID — ver abajo), `actor_role` (`admin|student|system|clinical_reviewer`), `action` (str), `from`, `to` (dates), `page`, `page_size`.

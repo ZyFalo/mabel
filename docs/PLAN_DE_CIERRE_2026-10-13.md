@@ -146,6 +146,7 @@ El orden es por riesgo: primero lo que protege al estudiante, después lo que se
 |---|---|
 | A1 `arreglos-de-la-ronda-3` | Los siete arreglos pequeños de la auditoría (PER3-01, CAL3-01, ARQ3-03, MUE3-01, PER3-03, SEG3-04 y SEG3-03), sus tres opcionales, los 59 textos sin tildes (adelantados de ⑯) y la frase de identidad de la pregunta 19 |
 | A2 `eventos-sin-llaves` | R3-1, R3-2 y R3-3: preguntas 15 y 16 |
+| A3a `eventos-sueltos` | Preguntas 32 y 33: el administrador no recibe la conversación de ningún evento, y la pestaña Seguridad cuenta todos los eventos. Las cifras de la tesis, con un script, al cierre |
 | A3 `alcances-del-admin` | Pregunta 17: cambio de correo, check-in con nombre, correo al cambiar de rol y fila de bitácora cuando el seed crea o asciende a un administrador. Incluye el alta del revisor clínico (10b) |
 | A4 ⑭ `sesion-y-cabeceras` | Sus 50 tareas pendientes, con las tres piezas de la pregunta 18. SEG-13 pasa a «aceptado». Se le suma un tope al cuerpo de las peticiones, que salió de la revisión de A1 |
 
@@ -200,9 +201,9 @@ Los defectos (textos, alineaciones, estados vacíos o de error) se arreglan sin 
 No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que depende (§5).
 
 - Guía de una página para la persona de revisión clínica. Se escribe cuando exista el resumen diario (B3), que es lo que más tiene que explicar. De A2 tiene que decir: que solo ella ve quién está detrás de un evento, y que cada consulta queda registrada; que el administrador no lee el texto de sus notas, ni en la cola ni en la bitácora, así que puede nombrar a la persona; que el administrador ve el día de un evento y no su hora; y que «Desde / Hasta» son días de Bogotá.
-- La cifra de personas con alguna señal de riesgo, si la tesis la quiere: una consulta de agregados, una sola vez, al cierre. El panel no la da a propósito (A2).
+- Las cifras de seguridad de la tesis, una sola vez, al cierre: `backend/scripts/cifras_de_seguridad_de_la_tesis.py` (A3a), de solo lectura, con los eventos por tipo y por día, la tasa, las claves más frecuentes y cuántas personas tuvieron alguna detección, solo de quien entra en la investigación. El panel no da esa última a propósito (A2), y desde A3a su pestaña Seguridad cuenta todos los eventos.
 - Pasos de copia de seguridad y de restauración en el runbook.
-- Consentimiento v3.1, alineado con las decisiones de §2.
+- Consentimiento v3.1, alineado con las decisiones de §2. Tiene que decir que los eventos de seguridad cuentan para la operación del sistema de todos los estudiantes, y que solo entran en la tesis los de quien acepta la investigación (A3a).
 - Los cuatro SQL que ejecuta el PO, cada uno en un bloque `DO` con ensayo: líneas de crisis, consentimiento, vocabulario definitivo y limpieza de datos de prueba.
 
 ### H · Validación y entregables
@@ -295,7 +296,8 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 |---|---|---|
 | A | A1 `arreglos-de-la-ronda-3` | **Desplegado** el 2026-10-13: `d00217d`, en `master` como `f364eca` |
 | A | A2 `eventos-sin-llaves` | **Desplegado** el 2026-10-13: `f1f27fa`, en `master` como `93cb2a4`. Dejó tres cosas para A3 (§4) |
-| A | A3 `alcances-del-admin` | Pendiente |
+| A | A3a `eventos-sueltos` | En curso: código, pruebas y documentación hechos; falta la revisión, el CI y el despliegue |
+| A | A3 `alcances-del-admin` | Pendiente. Mapa del código hecho el 2026-10-13 |
 | A | A4 ⑭ `sesion-y-cabeceras` | 2 de 52 tareas |
 | B | B1 `deteccion-en-dos-capas` | Pendiente |
 | B | B2 `saludo-con-latido` | Pendiente |

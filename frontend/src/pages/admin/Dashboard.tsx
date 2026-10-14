@@ -106,74 +106,6 @@ interface SafetyEventMini {
   event_type: string
   severity: string | number | null
   status: string
-  user_id_truncated?: string | null
-  session_id_truncated?: string | null
-}
-
-/**
- * Session-grouped projection of the recent safety events array. Used by the
- * "Últimas conversaciones con eventos de seguridad" widget so the reviewer
- * sees triage-friendly units (one row per chat) instead of a flat event
- * list with built-in duplication (risk_detected + redirect_shown paired
- * for every detection).
- */
-interface SafetyEventSessionGroup {
-  /** Lo que identifica la fila. No se pinta. */
-  clave: string
-  /** `null` cuando el evento llega sin conversación: el que nace de un reporte. */
-  sessionIdTruncated: string | null
-  events: SafetyEventMini[]
-  maxSeverity: number
-  eventCount: number
-  /** El día más reciente con un evento, «2026-10-13». */
-  latestOn: string
-  overallStatus: 'active' | 'reviewed' | 'resolved'
-}
-
-function groupRecentEventsBySession(
-  events: SafetyEventMini[],
-  topN: number,
-): SafetyEventSessionGroup[] {
-  const map = new Map<string, SafetyEventMini[]>()
-  for (const ev of events) {
-    // Un evento sin conversación es su propia fila: juntos, parecerían de la
-    // misma persona.
-    const key = ev.session_id_truncated ?? `evento:${ev.id}`
-    const list = map.get(key)
-    if (list) {
-      list.push(ev)
-    } else {
-      map.set(key, [ev])
-    }
-  }
-  const groups: SafetyEventSessionGroup[] = []
-  for (const [key, evts] of map.entries()) {
-    // «2026-10-13» se ordena bien como texto. Dentro de un día no hay orden:
-    // se respeta el que mandó el servidor.
-    const sorted = [...evts].sort((a, b) => (b.created_on ?? '').localeCompare(a.created_on ?? ''))
-    const severities = sorted.map((e) => {
-      const s = typeof e.severity === 'number' ? e.severity : Number(e.severity)
-      return Number.isFinite(s) ? s : 0
-    })
-    const maxSeverity = severities.reduce((m, s) => Math.max(m, s), 0)
-    const anyActive = sorted.some((e) => e.status === 'active')
-    const anyReviewed = sorted.some((e) => e.status === 'reviewed')
-    const overallStatus: SafetyEventSessionGroup['overallStatus'] = anyActive
-      ? 'active'
-      : anyReviewed
-        ? 'reviewed'
-        : 'resolved'
-    groups.push({
-      clave: key,
-      sessionIdTruncated: sorted[0].session_id_truncated ?? null,
-      events: sorted,
-      maxSeverity,
-      eventCount: sorted.length,
-      latestOn: sorted[0].created_on ?? '',
-      overallStatus,
-    })
-  }
-  return groups.sort((a, b) => b.latestOn.localeCompare(a.latestOn)).slice(0, topN)
 }
 
 interface DashboardResponse {
@@ -484,10 +416,11 @@ export default function Dashboard() {
 
   const safetyTotal = safetyByType.reduce((acc, d) => acc + d.value, 0)
 
-  const lastEvents = data?.last_5_safety_events ?? []
-  // Group the recent flat events into sessions so the widget reflects
-  // distinct incidents rather than the noisy 1:1 pre/post-filter pair.
-  const recentSessions = useMemo(() => groupRecentEventsBySession(lastEvents, 5), [lastEvents])
+  // Los cinco últimos eventos, uno por fila, en el orden en que los manda el
+  // servidor (por día y, dentro del día, sin seguir la hora). Hasta el
+  // 2026-10-13 se agrupaban por conversación; el administrador ya no recibe
+  // la de ningún evento (cambio `eventos-sueltos`).
+  const recentEvents = data?.last_5_safety_events ?? []
 
   return (
     <div
@@ -926,7 +859,7 @@ export default function Dashboard() {
                     marginBottom: 0,
                   }}
                 >
-                  Últimas conversaciones con eventos de seguridad
+                  Últimos eventos de seguridad
                 </h2>
               </div>
               {/* Enlace y no botón: navega. Es además el camino de teclado a la
@@ -950,7 +883,7 @@ export default function Dashboard() {
                 Ver todos <span aria-hidden="true">→</span>
               </Link>
             </div>
-            {recentSessions.length === 0 ? (
+            {recentEvents.length === 0 ? (
               <div
                 style={{
                   padding: '40px 16px',
@@ -960,7 +893,7 @@ export default function Dashboard() {
                   lineHeight: 1.55,
                 }}
               >
-                Ninguna conversación ha generado eventos de seguridad.
+                Todavía no hay eventos de seguridad.
                 <br />
                 <span style={{ color: 'var(--ink-500)' }}>
                   Cuando ocurra, aparecerá aquí y en el menú lateral.
@@ -970,26 +903,24 @@ export default function Dashboard() {
               <table className="w-full" style={{ fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead style={{ background: 'var(--ink-50)' }}>
                   <tr>
-                    {['Último evento', 'Conversación', 'Severidad', 'Eventos', 'Estado'].map(
-                      (h) => (
-                        <th
-                          key={h}
-                          style={{
-                            textAlign: 'left',
-                            fontSize: 10,
-                            fontWeight: 700,
-                            color: 'var(--ink-500)',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.14em',
-                            padding: '10px 16px',
-                            borderBottom: '1px solid var(--ink-200)',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {h}
-                        </th>
-                      ),
-                    )}
+                    {['Fecha', 'Tipo', 'Severidad', 'Estado'].map((h) => (
+                      <th
+                        key={h}
+                        style={{
+                          textAlign: 'left',
+                          fontSize: 10,
+                          fontWeight: 700,
+                          color: 'var(--ink-500)',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.14em',
+                          padding: '10px 16px',
+                          borderBottom: '1px solid var(--ink-200)',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {h}
+                      </th>
+                    ))}
                     {/* La columna solo lleva el «›» que anuncia que la fila se
                         pulsa: es decoración, así que se oculta al lector en vez
                         de inventarle una cabecera (axe: `empty-table-header`). */}
@@ -1000,23 +931,24 @@ export default function Dashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {recentSessions.map((s) => {
+                  {recentEvents.map((ev) => {
                     // La severidad se mostraba como un número pelado: un
                     // «4» que solo significa algo si te sabes la escala
                     // de memoria. Se acompaña de su palabra, y la
                     // definición completa queda al pasar el ratón.
-                    const sevInRubric = s.maxSeverity >= 1 && s.maxSeverity <= 5
+                    const sev = typeof ev.severity === 'number' ? ev.severity : Number(ev.severity)
+                    const sevInRubric = Number.isInteger(sev) && sev >= 1 && sev <= 5
                     const sevLabel = sevInRubric
-                      ? `${s.maxSeverity} · ${SEVERITY_LABELS[s.maxSeverity as SeverityLevel]}`
+                      ? `${sev} · ${SEVERITY_LABELS[sev as SeverityLevel]}`
                       : '—'
                     const sevTitle = sevInRubric
-                      ? severityLong(s.maxSeverity as SeverityLevel)
-                      : 'Estos eventos no llevan severidad: se registran al ofrecer ayuda o al reportar un mensaje.'
-                    const sevKey = String(s.maxSeverity)
-                    const statusKey = String(s.overallStatus).toLowerCase()
+                      ? severityLong(sev as SeverityLevel)
+                      : 'Este evento no lleva severidad: se registra al ofrecer ayuda o al reportar un mensaje.'
+                    const sevKey = sevInRubric ? String(sev) : '0'
+                    const statusKey = String(ev.status).toLowerCase()
                     return (
                       <tr
-                        key={s.clave}
+                        key={ev.id}
                         onClick={() => navigate('/admin/safety-events')}
                         style={{
                           cursor: 'pointer',
@@ -1038,18 +970,16 @@ export default function Dashboard() {
                             borderBottom: '1px solid var(--ink-100)',
                           }}
                         >
-                          {diaSinHora(s.latestOn)}
+                          {diaSinHora(ev.created_on)}
                         </td>
                         <td
                           style={{
                             padding: '10px 16px',
                             color: 'var(--ink-900)',
-                            fontFamily: 'var(--font-mono, monospace)',
-                            fontSize: 12,
                             borderBottom: '1px solid var(--ink-100)',
                           }}
                         >
-                          {s.sessionIdTruncated ?? 'Sin conversación'}
+                          {EVENT_TYPE_LABEL_COMPACT[ev.event_type] ?? ev.event_type}
                         </td>
                         <td
                           style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}
@@ -1059,16 +989,6 @@ export default function Dashboard() {
                             title={sevTitle}
                             style={SEVERITY_CHIP[sevKey] ?? {}}
                           />
-                        </td>
-                        <td
-                          style={{
-                            padding: '10px 16px',
-                            color: 'var(--ink-700)',
-                            fontVariantNumeric: 'tabular-nums',
-                            borderBottom: '1px solid var(--ink-100)',
-                          }}
-                        >
-                          {s.eventCount}
                         </td>
                         <td
                           style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}
