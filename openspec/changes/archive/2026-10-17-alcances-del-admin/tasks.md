@@ -76,5 +76,5 @@ Una pasada (`code-review`, alto), con 10 hallazgos:
 ## 10. Validación y despliegue
 
 - [x] 10.1 pytest entero: 2563 (11 contra PostgreSQL); vitest: 671; e2e: 155; ruff y eslint (18 avisos, los de `HEAD`); tsc y prettier en lo tocado. 32 mutaciones caen
-- [ ] 10.2 CI en verde; merge a `master`; comprobación en producción, de solo lectura
-- [ ] 10.3 Archivar el cambio y avisar al PO
+- [x] 10.2 CI #132 en verde (2 min 13 s); `master` = `c8f7f43` (18:21); producción sirve `c8f7f43`: el bundle trae «Dar de alta a revisión clínica», «El check-in no se muestra en el panel» y el error del correo, y ya no «Cómo se sienten»; el OpenAPI publica `POST /admin/users/clinical-reviewers` y el CSV de métricas sin `wellbeing` (74 rutas). En la base, solo recuentos: ninguna fila `grant_admin` (la cuenta administradora ya existía, así que el seed no tenía nada que escribir), 1 administrador activo, 0 cuentas de revisión clínica, 0 enlaces abiertos y 75 sesiones con check-in
+- [x] 10.3 Archivar el cambio y avisar al PO

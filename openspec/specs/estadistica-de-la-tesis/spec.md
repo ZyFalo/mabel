@@ -41,20 +41,6 @@ Qué calcula el sistema para la comparación pre/post del estudio: la prueba seg
 - **THEN** falla al menos una de las pruebas anteriores por cada mutación
 - **Verificado por**: mutaciones M3, M4, M5 y M8 del diseño, y V-P4-0.1, V-P4-0.5 y M5b (`<= 0.05`)
 
-### Requirement: El intervalo de confianza del 95 % de la media usa t de Student
-`_ci95` SHALL devolver media ± t(0,975; n − 1)·s/√n, con `s` la desviación estándar muestral (`ddof=1`), y `(None, None)` con menos de 2 valores.
-
-#### Scenario: Valores de ánimo
-- **GIVEN** una lista fija de valores de ánimo
-- **WHEN** se calcula el intervalo
-- **THEN** coincide con el calculado aparte con la t de Student
-- **Verificado por**: `backend/tests/test_estadistica_de_la_tesis.py::test_el_ic95_usa_t_de_student`
-
-#### Scenario: Guarda invertida
-- **WHEN** el intervalo usa z = 1,96
-- **THEN** la prueba anterior falla
-- **Verificado por**: mutación M6 del diseño
-
 ### Requirement: Los días del estudio se cuentan en hora de Bogotá
 `_bogota_today` SHALL devolver la fecha de calendario de America/Bogota, no la del reloj del servidor (UTC en Railway), y `_date_range` sin fechas SHALL terminar ese día.
 
