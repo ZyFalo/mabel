@@ -41,7 +41,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | System Config | `/system-config` | `routers/system_config_router.py` | 1 |
 | Data Control | (sin prefix, mixto) | `routers/data_control_router.py` | 5 |
 | LLM Health | `/llm` | `routers/llm_health_router.py` | 1 |
-| Admin · Users | `/admin/users` | `routers/admin/users_router.py` | 10 |
+| Admin · Users | `/admin/users` | `routers/admin/users_router.py` | 12 |
 | Admin · Reports | `/admin/reports` | `routers/admin/reports_router.py` | 3 |
 | Admin · Safety Events | `/admin/safety-events` | `routers/admin/safety_events_router.py` | 4 |
 | Admin · Metrics | `/admin/...` | `routers/admin/metrics_router.py` | 7 |
@@ -49,7 +49,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | Admin · Audit Logs | `/admin/logs` | `routers/admin/audit_logs_router.py` | 2 |
 | Admin · Study Imports | `/admin/study-imports` | `backend/app/routers/admin/study_imports_router.py` | 1 |
 
-**Total**: **71 endpoints** (70 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`). Recuento verificado el 2026-09-14 tras añadir `PATCH /admin/users/{id}/role` y `GET /admin/safety-events/pending-count` (D-29). En el recuento anterior la fila de Admin · Config decía 8 cuando el router siempre tuvo 9: el total («68») era correcto, la fila no. El 2026-09-14 (fase 5) se sumó `POST /admin/study-imports`.
+**Total**: **74 endpoints**, contados el 2026-10-17 en el OpenAPI de la app, con `POST /admin/users/clinical-reviewers`. Admin · Users tiene 12: faltaba `PATCH /admin/users/{id}/email` (2026-09-19). Las demás filas no se han vuelto a medir desde el recuento anterior: «71 endpoints» (70 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`), verificado el 2026-09-14 tras añadir `PATCH /admin/users/{id}/role` y `GET /admin/safety-events/pending-count` (D-29). En el recuento anterior la fila de Admin · Config decía 8 cuando el router siempre tuvo 9: el total («68») era correcto, la fila no. El 2026-09-14 (fase 5) se sumó `POST /admin/study-imports`.
 
 ---
 
@@ -82,7 +82,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Errores**: 409 `"Este email ya está registrado"` (DUPLICATE_EMAIL); 422 validación.
 - **Audit log**: `action="user_register"`, `details={email_masked}` (lo emite `AuthService.register` en la misma transacción — D-12 atómico). Hasta el 2026-09-22 llevaba el correo en claro (R-1).
 - **Implementación**: `auth_router.py:31` → `AuthService.register()`
-- **Notas**: solo emails `@academia.umb.edu.co` (configurable vía `INSTITUTIONAL_EMAIL_DOMAINS`). El admin no se registra por aquí (seed vía `scripts/seed_admin.py`).
+- **Notas**: solo emails `@academia.umb.edu.co` (configurable vía `INSTITUTIONAL_EMAIL_DOMAINS`). El admin no se registra por aquí (seed vía `scripts/seed_admin.py`), ni la revisión clínica, que se da de alta desde el panel (`POST /admin/users/clinical-reviewers`, desde el 2026-10-17).
 
 #### POST /auth/login
 - **Auth**: pública
@@ -129,8 +129,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   `new_password` debe cumplir reglas de fortaleza (igual que `RegisterRequest`).
 - **Response 200**: `{"message": "Contraseña actualizada exitosamente"}`
 - **Desbloquea la cuenta** (R-4, 2026-09-23): borra sus fallos de inicio de sesión. El 429 del inicio de sesión manda a recuperar la contraseña, y hacerlo tiene que servir.
+- **Cierra los demás enlaces** de la cuenta (2026-10-17, cambio `alcances-del-admin`): los que seguían abiertos quedan usados, también el de 72 horas del alta de revisión clínica.
 - **Errores**: 400 `"Token inválido"` o `"Este enlace ha expirado. Solicita uno nuevo."`.
-- **Audit log**: `action="password_reset_completed"`, `actor_role="student"`.
+- **Audit log**: `action="password_reset_completed"`, `actor_role="student"` también para el personal: es el hueco conocido que se cierra en A4 (`sesion-y-cabeceras`); `actor_id` sí es el de la cuenta.
 - **Implementación**: `auth_router.py:155`
 
 #### PUT /auth/change-password
@@ -284,7 +285,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Auth**: JWT + consent OK
 - **Request body** (union de **tres** formas desde 2026-09-20): `UpdateSessionCheckin`, `UpdateSessionEnd` o `UpdateSessionTitle`. Discriminan por campos que no se solapan (`checkin_payload`, `action`, `topic_hint`).
   - `{"topic_hint": "string"}` — **renombra la conversación** (1-80 caracteres). A diferencia del check-in, SÍ se permite sobre una sesión terminada: el nombre es una etiqueta para encontrarla en la lista, no un dato del estudio. El titulado automático (`_maybe_title_session`) no pisa un nombre puesto a mano.
-  - `{"checkin_payload": {CheckinPayload}}` — completa el check-in, o **ajusta uno ya respondido** (2026-09-20). Al ajustar, lo anterior queda guardado en `sessions.meta`: `checkin_original` (se escribe una sola vez) y `checkin_ediciones` (histórico con tope de 20, cada entrada con `editado_en` y `anterior`). `checkin_completed_at` **no** se actualiza — conserva el momento de la primera respuesta, que es por donde `metrics_service` agrupa días y semanas.
+  - `{"checkin_payload": {CheckinPayload}}` — completa el check-in, o **ajusta uno ya respondido** (2026-09-20). Al ajustar, lo anterior queda guardado en `sessions.meta`: `checkin_original` (se escribe una sola vez) y `checkin_ediciones` (histórico con tope de 20, cada entrada con `editado_en` y `anterior`). `checkin_completed_at` **no** se actualiza — conserva el momento de la primera respuesta, que ordena los check-ins de cada participante en los datos de la tesis (`backend/scripts/checkins_de_la_tesis.py`, que entrega la primera respuesta y marca las ajustadas).
   - `{"action": "end"}` — finaliza la sesión (idempotente: 409 si ya terminó).
 - **Response 200** (`SessionDetailResponse`)
 - **Errores**: 404 (NOT_FOUND); 403 (ACCESS_DENIED); 409 `"Sesión finalizada"` (solo para check-in y `action: end`, no para renombrar); 422 `"El nombre no puede quedar vacío"` cuando `topic_hint` es solo espacios — el esquema exige `min_length=1`, pero eso cuenta caracteres **antes** de recortar. El 409 `"Check-in ya completado"` se retiró el 2026-09-20: ajustar un check-in respondido dejó de ser un error y pasó a ser el caso normal. Una conversación terminada sigue sin poder reescribirse.
@@ -559,8 +560,39 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - 409 `"No se puede cambiar el rol de una cuenta deshabilitada"` (USER_DISABLED) — un revisor promovido estando deshabilitado no podría ni iniciar sesión, y el privilegio aparecería de la nada al rehabilitarlo
   - 409 `"El usuario ya tiene ese rol"` (ROLE_UNCHANGED) — sin esto, repetir la acción escribiría una concesión falsa en la bitácora con una justificación nueva
 - **Audit log**: `action="grant_clinical_reviewer"` o `"revoke_clinical_reviewer"` (dos acciones y no una sola `change_role`, para que un filtro por acción responda «quién recibió acceso a identidades y por qué» sin leer el `details` de cada fila), `target_type="user"`, `details={reason, previous_role}`.
-- **Limitación operativa**: el rol se concede a una cuenta **que ya exista**. Hoy solo se auto-registran los correos de `INSTITUTIONAL_EMAIL_DOMAINS` (`academia.umb.edu.co` por omisión, D-24); si el correo del profesional es de otro dominio, hay que añadirlo a esa variable **antes** de que se registre.
-- **Implementación**: `backend/app/routers/admin/users_router.py:280`
+- **Aviso por correo** (desde el 2026-10-17, decisión 17c del PO): después del commit, a la cuenta afectada y solo a ella, con lo que puede hacer ahora y qué hacer si no lo esperaba. No lleva el motivo ni quién hizo el cambio. Si el correo no sale, el cambio queda igual.
+- **Al retirar el rol** se cierran los enlaces para elegir contraseña que la cuenta tuviera abiertos, como el del alta.
+- **Cuentas que no existen**: el rol se concede a una cuenta **que ya exista**. Para quien todavía no tiene cuenta, sea cual sea el dominio de su correo, está `POST /admin/users/clinical-reviewers` (abajo). Hasta el 2026-10-17 había que añadir su dominio a `INSTITUTIONAL_EMAIL_DOMAINS` antes de que se registrara, y con eso cualquiera de ese dominio podía registrarse como estudiante.
+- **Implementación**: `backend/app/routers/admin/users_router.py` (`change_admin_user_role`)
+
+#### POST /admin/users/clinical-reviewers
+> Nuevo el 2026-10-17 (decisión 36 del PO, cambio `alcances-del-admin`). **Solo administrador.** Da de alta a la persona de revisión clínica que todavía no tiene cuenta.
+
+- **Request body** (`CreateClinicalReviewerRequest`):
+  ```json
+  {"email": "string", "display_name": "string (2-100)", "reason": "string (10-500)"}
+  ```
+  `email` admite **cualquier dominio**, con el formato y los topes del registro (`validar_correo`).
+- **Response 201** (`CreateClinicalReviewerResponse`): `{"id": "uuid", "invitation_sent": bool}`. Sin la ficha: el panel la abre con `?user=<id>`, y esa lectura deja su propio `view_user`. `invitation_sent` es `false` si el correo con el enlace no salió (sin `RESEND_API_KEY`, o un rebote); la cuenta existe igual, y la persona puede usar «¿Olvidaste tu contraseña?».
+- **Lo que hace**, en una transacción:
+  - crea la cuenta con `role="clinical_reviewer"` y una contraseña que nadie conoce;
+  - escribe su fila en la bitácora;
+  - guarda un enlace para elegir contraseña en `password_reset_tokens`, que caduca a las **72 horas**.
+  Después del commit manda el correo `alta_de_revision_clinica` con ese enlace (`/reset-password/<token>`).
+- **Errores**: 409 `"Ya hay una cuenta con ese correo. Si es la persona de Bienestar, dale el rol desde su ficha."` (EMAIL_ALREADY_EXISTS, sin distinguir mayúsculas; no crea nada; también cuando dos altas del mismo correo llegan a la vez y la base rechaza la segunda); 422 validación; 403 si no es administrador.
+- **El enlace**: usar cualquier enlace de la cuenta cierra los demás, y retirarle el rol clínico (`PATCH /role`) también.
+- **Audit log**: `action="grant_clinical_reviewer"`, `target_type="user"`, `details={reason, previous_role: null, new_account: true}`: la misma acción que conceder el rol, para que el filtro de la bitácora responda «quién recibió acceso a identidades y por qué».
+- **Implementación**: `backend/app/routers/admin/users_router.py` (`create_clinical_reviewer`) → `AdminUsersService.create_clinical_reviewer`. Tests: `backend/tests/test_alta_de_revision_clinica.py`.
+
+#### PATCH /admin/users/{user_id}/email
+> Nuevo el 2026-09-19. **Solo administrador.** Rectifica el correo de un estudiante (Ley 1581, art. 8.c).
+
+- **Request body** (`ChangeUserEmailRequest`): `{"email": "string", "reason": "string (10-500)"}`. Desde el 2026-10-17 (decisión 17b del PO) `email` tiene que ser de `INSTITUTIONAL_EMAIL_DOMAINS`, con el mismo validador que el registro. Antes admitía cualquier dominio, y el administrador podía mover la cuenta de un estudiante a un buzón suyo y entrar con «¿Olvidaste tu contraseña?». Ahora le haría falta un buzón institucional sin cuenta: se acota, no se cierra, y el aviso a la dirección anterior es lo que lo deja ver.
+- **Response 200** (`UserAdminDetail`): la ficha ya actualizada.
+- **Errores**: 422 si el dominio no es institucional o el formato no vale; 404 (USER_NOT_FOUND); 403 `"No se puede cambiar el correo de una cuenta de personal"` (CANNOT_CHANGE_EMAIL_ON_STAFF); 409 `"La cuenta ya usa ese correo"` (EMAIL_UNCHANGED) y `"Ese correo ya pertenece a otra cuenta"` (EMAIL_ALREADY_EXISTS).
+- **Audit log**: `action="profile_updated"`, `target_type="user_email"`, `details={reason, anterior_masked, nuevo_masked}`. Hasta el 2026-10-17 llevaba además `institucional`, que ahora valdría siempre `true`.
+- **Avisos**: después del commit, uno a cada dirección, la nueva y la anterior (la anterior suele rebotar: es el motivo habitual del cambio).
+- **Implementación**: `backend/app/routers/admin/users_router.py` (`change_admin_user_email`)
 
 #### PATCH /admin/users/cohort/bulk
 - **Request body** (`BulkCohortRequest`):
@@ -684,6 +716,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200**: `dict[str, Any]` — KPIs globales del dashboard #27.
 - **Con `cohort`** (R2-1, 2026-09-26): las cifras que no son de seguridad se filtran por el grupo; las cinco de seguridad (`safety_events_today`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`) **no se calculan** y llegan en `null`, con `safety_hidden_for_cohort: true`. Sin `cohort`, la respuesta no trae esa clave y las cinco llegan calculadas.
 - **`safety_events_today`** (2026-10-13): cuántos eventos hubo hoy, por día de Bogotá. Sustituye a `safety_events_24h`, que contaba una ventana móvil de 24 horas: cada evento salía de ella justo un día después de ocurrir, así que la cifra, pedida cada minuto, decía la hora de cada evento.
+- **Sin `mood_distribution_30d`** desde el 2026-10-17 (cambio `alcances-del-admin`, decisión 35 del PO): el panel no lee el check-in. Con un grupo de una persona, «Cómo se sienten» era el ánimo de esa persona.
 - **`last_5_safety_events`** (2026-10-13): los cinco últimos eventos (hasta entonces, treinta para agruparlos por conversación), con `id`, `event_type`, `severity`, `status` y `created_on`, el día en Bogotá, y nada más: ni `created_at` ni la conversación (`eventos-sueltos`). El orden dentro de un día no sigue la hora. El Resumen es del administrador, que no recibe la hora de un evento.
 - **Implementación**: `admin/metrics_router.py:43`
 
@@ -694,7 +727,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### GET /admin/metrics/wellbeing
 - **Query**: `from`, `to`, `cohort`.
-- **Response 200**: `dict` — agregados de mood/stress/energy/loneliness/sleep del check-in.
+- **Response 200**: `{"session_rating_summary": {"mean": float | null, "count": int, "distribution": [{"rating": 1-5, "count": int}]}}`: la Satisfacción, y nada más. Hasta el 2026-10-17 traía el check-in (ánimo, energía, agobio, compañía, sueño y preocupaciones por día o semana, y el resumen del ánimo). Con un grupo de una persona o un día de un solo check-in eran los valores de alguien con nombre, y el PO decidió sacarlo del panel (decisión 35). Los check-ins de la tesis salen de `backend/scripts/checkins_de_la_tesis.py`, al cierre.
 - **Implementación**: `admin/metrics_router.py:65`
 
 #### GET /admin/metrics/technical
@@ -713,10 +746,10 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Implementación**: `admin/metrics_router.py:101`
 
 #### GET /admin/metrics/export.csv
-- **Query**: `tab` (`usage|wellbeing|technical|safety|study`, requerido), `from`, `to`, `cohort`. Con `tab=safety`, **`cohort` → 400** (R2-1), antes de exigir la clave de seudónimos y antes de la fila `export_data`: no se exportó nada, así que no queda nada en la bitácora.
+- **Query**: `tab` (`usage|technical|safety|study`, requerido), `from`, `to`, `cohort`. **`tab=wellbeing` responde 422** desde el 2026-10-17: era una fila por check-in, y el panel ya no lee el check-in (`alcances-del-admin`). Con `tab=safety`, **`cohort` → 400** (R2-1), antes de exigir la clave de seudónimos y antes de la fila `export_data`: no se exportó nada, así que no queda nada en la bitácora.
 - **Response 200**: `text/csv` streaming (`filename="metrics_<tab>.csv"`).
 - **Audit log**: `action="export_data"`, `target_type="metrics"`, `details={tab, from, to, cohort}`. Se emite ANTES del stream para no perderse si el cliente desconecta.
-- **Espacios de seudónimos** (2026-09-22): `usage`, `wellbeing`, `technical` y `study` firman en `INVESTIGACION` y se cruzan entre sí; `safety`, en `EVENTOS`, como la cola de crisis.
+- **Espacios de seudónimos** (2026-09-22): `usage`, `technical` y `study` firman en `INVESTIGACION` y se cruzan entre sí; `safety` solo firma el evento (`event_id_hash`), en `EVENTOS`.
 - **Implementación**: `admin/metrics_router.py:111`
 
 ---
@@ -951,6 +984,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | DELETE | /api/v1/admin/users/{id} | admin | delete_user |
 | PATCH | /api/v1/admin/users/{id}/disable | admin | disable_user |
 | PATCH | /api/v1/admin/users/{id}/enable | admin | enable_user |
+| PATCH | /api/v1/admin/users/{id}/role | admin | grant_clinical_reviewer / revoke_clinical_reviewer |
+| POST | /api/v1/admin/users/clinical-reviewers | admin | grant_clinical_reviewer (`new_account`) |
+| PATCH | /api/v1/admin/users/{id}/email | admin | profile_updated (`target_type=user_email`) |
 | PATCH | /api/v1/admin/users/cohort/bulk | admin | update_cohort (bulk) |
 | PATCH | /api/v1/admin/users/{id}/cohort | admin | change_config (`target_type=user_cohort`) |
 | GET | /api/v1/admin/reports | admin | — |

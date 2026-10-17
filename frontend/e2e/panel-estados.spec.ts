@@ -250,6 +250,59 @@ test.describe('Usuarios', () => {
     await expect(page.getByRole('alert')).toBeVisible()
     await sinViolaciones(page)
   })
+
+  // Cambio `alcances-del-admin` (2026-10-17): el correo solo cambia dentro del
+  // dominio institucional (decisión 17b), y la revisión clínica se da de alta
+  // desde la cabecera (decisión 36).
+  test('Cambiar correo · un dominio de fuera no deja enviar', async ({ page }) => {
+    await page.goto('/admin/users')
+    const ficha = await abrirFicha(page)
+    await ficha.getByRole('button', { name: 'Cambiar correo' }).click()
+    const dialogo = page.getByRole('dialog', { name: /Cambiar el correo/ })
+    await dialogo.getByLabel('Correo nuevo').fill('persona@gmail.com')
+    await dialogo.getByLabel('Motivo').fill('Prueba de extremo a extremo, no se envía')
+    await expect(dialogo.getByText(/Tiene que ser un correo @academia\.umb\.edu\.co/)).toBeVisible()
+    await expect(dialogo.getByLabel('Correo nuevo')).toHaveAttribute('aria-invalid', 'true')
+    await expect(dialogo.getByRole('button', { name: 'Cambiar correo' })).toBeDisabled()
+    await sinViolaciones(page)
+  })
+
+  test('el alta de revisión clínica, abierta', async ({ page }) => {
+    await page.goto('/admin/users')
+    await page.getByRole('button', { name: 'Dar de alta a revisión clínica' }).click()
+    const dialogo = page.getByRole('dialog', { name: 'Dar de alta a revisión clínica' })
+    await expect(dialogo).toBeVisible()
+    await sinViolaciones(page)
+  })
+
+  test('el alta de revisión clínica, al terminar, avisa y abre la ficha', async ({ page }) => {
+    // Sin escribir en la base: el alta se responde en el navegador con el id
+    // de una cuenta que ya existe, y sin correo, que es el aviso que más pesa.
+    const listado = page.waitForResponse((r) => /\/api\/v1\/admin\/users\?/.test(r.url()))
+    await page.goto('/admin/users')
+    const { items } = (await (await listado).json()) as { items: { id: string }[] }
+    let pedido: unknown = null
+    await page.route('**/api/v1/admin/users/clinical-reviewers', async (r) => {
+      pedido = r.request().postDataJSON()
+      await r.fulfill({ status: 201, json: { id: items[0].id, invitation_sent: false } })
+    })
+    await page.getByRole('button', { name: 'Dar de alta a revisión clínica' }).click()
+    const dialogo = page.getByRole('dialog', { name: 'Dar de alta a revisión clínica' })
+    await dialogo.getByLabel('Correo').fill('laura.gomez@bienestar.example.org')
+    await dialogo.getByLabel('Nombre').fill('Laura Gómez')
+    await dialogo.getByLabel('Motivo').fill('Psicóloga de Bienestar asignada al piloto')
+    await dialogo.getByRole('button', { name: 'Dar de alta' }).click()
+
+    await expect(page.getByText(/Cuenta creada, pero el correo no salió/)).toBeVisible()
+    await expect(page).toHaveURL(new RegExp(`[?&]user=${items[0].id}`))
+    await expect(page.getByRole('dialog', { name: /Detalle de usuario/ })).toBeVisible()
+    expect(pedido).toEqual({
+      email: 'laura.gomez@bienestar.example.org',
+      display_name: 'Laura Gómez',
+      reason: 'Psicóloga de Bienestar asignada al piloto',
+    })
+    await sinViolaciones(page)
+  })
 })
 
 test.describe('Filas desplegadas', () => {
@@ -414,6 +467,26 @@ test.describe('Otras capas', () => {
         false,
       )
     }
+    await sinViolaciones(page)
+  })
+
+  test('Métricas · Bienestar dice por qué no hay check-in, y no ofrece CSV', async ({ page }) => {
+    // Cambio `alcances-del-admin` (decisión 35): el panel no lee el check-in.
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin/metrics?tab=wellbeing')
+    const aviso = page.getByRole('note', { name: 'Qué muestra esta pestaña' })
+    await expect(aviso).toContainText('El check-in no se muestra en el panel.')
+    await expect(page.getByText('Calificación promedio')).toBeVisible()
+    await expect(page.getByRole('button', { name: /Exportar CSV/ })).toHaveCount(0)
+    await expect(page.getByText('Ánimo por día')).toHaveCount(0)
+    await sinViolaciones(page)
+  })
+
+  test('Resumen · sin «Cómo se sienten»', async ({ page }) => {
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin')
+    await expect(page.getByText('Señales de riesgo detectadas')).toBeVisible()
+    await expect(page.getByText('Cómo se sienten')).toHaveCount(0)
     await sinViolaciones(page)
   })
 

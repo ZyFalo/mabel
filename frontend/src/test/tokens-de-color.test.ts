@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest'
 // de navegador, donde no existen, y el compilador dejaría de avisar si
 // alguien los usa por error.
 import cssFuente from '../index.css?raw'
+import { ESTILOS_DE_AVISO } from '../components/ui/estilosDeAviso'
 
 /**
  * El contraste del sistema de diseño, comprobado sobre los tokens.
@@ -588,4 +589,21 @@ describe('Contraste de los usos en el código del estudiante', () => {
       )
     }
   })
+})
+
+describe('Los avisos (toasts) se leen', () => {
+  // Hasta el 2026-10-17 el ámbar de aviso llevaba texto blanco (2,2:1) y el
+  // verde de éxito también (3,3:1). Ningún detector los veía: eran clases de
+  // Tailwind, no una línea con `color`. Ahora son tokens en
+  // `components/ui/estilosDeAviso.ts`, y aquí se mide cada par.
+  const resolver = (valor: string) => T[/var\((--[\w-]+)\)/.exec(valor)?.[1] ?? ''] ?? ''
+
+  for (const [tipo, { fondo, texto }] of Object.entries(ESTILOS_DE_AVISO)) {
+    it(`el aviso de tipo ${tipo}`, () => {
+      const [f, t] = [resolver(fondo), resolver(texto)]
+      expect(f && t, `no se encontraron los tokens de ${fondo} o ${texto} en index.css`).toBeTruthy()
+      const c = contraste(t, f)
+      expect(c, `${texto} sobre ${fondo} da ${c.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+    })
+  }
 })

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { UserPlus } from 'lucide-react'
 import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
@@ -8,6 +9,7 @@ import BannerDeError from '../../components/admin/BannerDeError'
 import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import BulkActionModal, { type BulkActionUser } from '../../components/admin/BulkActionModal'
 import UserDetailDrawer from '../../components/admin/UserDetailDrawer'
+import CreateReviewerModal from '../../components/admin/CreateReviewerModal'
 import { formatRole, isStaffRole } from '../../constants/roles'
 import { CONSENT_STATUS_LABEL, formatConsentStatus } from '../../components/admin/consentLabels'
 import { useToastStore } from '../../stores/toastStore'
@@ -278,6 +280,11 @@ export default function Users() {
   }, [cohortMenuOpen, actionMenuOpen])
   // Open BulkActionModal in one of the three lifecycle modes when not null.
   const [bulkActionMode, setBulkActionMode] = useState<'disable' | 'enable' | 'delete' | null>(null)
+
+  // El diálogo para dar de alta a una cuenta de revisión clínica. Es para
+  // quien todavía no tiene cuenta: a quien ya la tiene se le da el rol desde
+  // su ficha.
+  const [altaAbierta, setAltaAbierta] = useState(false)
 
   // Cohortes distintas para el filtro. Misma fuente que la página de
   // Métricas. Se vuelve a pedir cuando el panel lateral asigna una cohorte
@@ -802,45 +809,80 @@ export default function Users() {
             del personal con acceso al panel.
           </p>
         </div>
-        <div
-          style={{
-            background: 'var(--white)',
-            border: '1px solid var(--ink-200)',
-            borderRadius: 'var(--r-lg)',
-            padding: '10px 18px',
-            textAlign: 'right',
-          }}
-        >
-          <p
+        {/* El botón y el recuadro «Total» viajan juntos y se parten en dos
+            líneas en pantallas estrechas, sin sacar nada de la cabecera. */}
+        <div className="flex items-center flex-wrap" style={{ gap: 12 }}>
+          <button
+            type="button"
+            onClick={() => setAltaAbierta(true)}
+            className="inline-flex items-center"
             style={{
-              fontSize: 10,
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.14em',
-              color: 'var(--ink-500)',
-              margin: 0,
+              gap: 6,
+              padding: '8px 14px',
+              borderRadius: 9999,
+              fontSize: 12.5,
+              fontWeight: 600,
+              background: 'var(--white)',
+              border: '1px solid var(--ink-200)',
+              color: 'var(--ink-700)',
+              cursor: 'pointer',
+              transition:
+                'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
+            }}
+            onMouseEnter={(e) => {
+              ;(e.currentTarget as HTMLElement).style.background = 'var(--ink-50)'
+              ;(e.currentTarget as HTMLElement).style.color = 'var(--mabel-700)'
+              ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--mabel-200)'
+            }}
+            onMouseLeave={(e) => {
+              ;(e.currentTarget as HTMLElement).style.background = 'var(--white)'
+              ;(e.currentTarget as HTMLElement).style.color = 'var(--ink-700)'
+              ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--ink-200)'
             }}
           >
-            Total
-          </p>
-          <p
+            <UserPlus size={14} aria-hidden="true" />
+            Dar de alta a revisión clínica
+          </button>
+          <div
             style={{
-              fontSize: 22,
-              fontWeight: 800,
-              color: 'var(--ink-900)',
-              fontVariantNumeric: 'tabular-nums',
-              margin: 0,
-              marginTop: 2,
-              letterSpacing: '-0.02em',
+              background: 'var(--white)',
+              border: '1px solid var(--ink-200)',
+              borderRadius: 'var(--r-lg)',
+              padding: '10px 18px',
+              textAlign: 'right',
             }}
           >
-            {/* Si la carga falló, `data` es null y `total` vale 0: el
-                recuadro anunciaba «0» —o sea, «esta universidad no tiene ni
-                un usuario registrado»— cuando lo cierto es que no se pudo
-                preguntar. Un guion dice que no hay dato; un cero dice que se
-                midió y dio cero. */}
-            {loading ? '…' : data ? total.toLocaleString('es-CO') : '—'}
-          </p>
+            <p
+              style={{
+                fontSize: 10,
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.14em',
+                color: 'var(--ink-500)',
+                margin: 0,
+              }}
+            >
+              Total
+            </p>
+            <p
+              style={{
+                fontSize: 22,
+                fontWeight: 800,
+                color: 'var(--ink-900)',
+                fontVariantNumeric: 'tabular-nums',
+                margin: 0,
+                marginTop: 2,
+                letterSpacing: '-0.02em',
+              }}
+            >
+              {/* Si la carga falló, `data` es null y `total` vale 0: el
+                  recuadro anunciaba «0» —o sea, «esta universidad no tiene ni
+                  un usuario registrado»— cuando lo cierto es que no se pudo
+                  preguntar. Un guion dice que no hay dato; un cero dice que se
+                  midió y dio cero. */}
+              {loading ? '…' : data ? total.toLocaleString('es-CO') : '—'}
+            </p>
+          </div>
         </div>
       </header>
 
@@ -1352,6 +1394,18 @@ export default function Users() {
         onUserChanged={() => {
           fetchUsers()
           fetchCohorts()
+        }}
+      />
+
+      {/* Alta de revisión clínica. Al crearse la cuenta se recarga el listado
+          y se abre su ficha (`?user=<id>`): es lo primero que querrá ver
+          quien la dio de alta. */}
+      <CreateReviewerModal
+        open={altaAbierta}
+        onClose={() => setAltaAbierta(false)}
+        onCreated={(id) => {
+          fetchUsers()
+          setDrawerUserId(id)
         }}
       />
 

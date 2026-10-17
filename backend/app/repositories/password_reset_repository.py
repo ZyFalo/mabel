@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.password_reset_token import PasswordResetToken
@@ -37,3 +37,19 @@ class PasswordResetRepository:
         if token:
             token.used_at = datetime.now(UTC)
             await self.db.flush()
+
+    async def anular_los_abiertos(self, user_id: uuid.UUID) -> None:
+        """Da por usados todos los enlaces sin usar de una cuenta. Sin commit (D-12).
+
+        Lo llaman `AuthService.reset_password`, cuando un enlace ya sirvió, y
+        el cambio de rol, cuando se le retira la revisión clínica a una cuenta
+        (cambio `alcances-del-admin`, 2026-10-17). Hasta entonces cada enlace
+        valía por su cuenta hasta caducar: el de 72 horas del alta seguía
+        abriendo después de que la persona eligiera su contraseña con otro
+        enlace, o de que se le retirara el rol.
+        """
+        await self.db.execute(
+            update(PasswordResetToken)
+            .where(PasswordResetToken.user_id == user_id, PasswordResetToken.used_at.is_(None))
+            .values(used_at=datetime.now(UTC))
+        )

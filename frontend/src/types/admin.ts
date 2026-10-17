@@ -24,10 +24,11 @@
  * La divergencia que este archivo SÍ corrige, y que motivó escribirlo:
  * `Users.tsx` declaraba `display_name` anulable frente al `str` NO anulable
  * que emite el backend, lo que obligaba a comprobaciones que nunca se
- * cumplen. (Las otras tres que encontré están en `Dashboard.tsx`, que no
- * pasó por esta migración: dos formas heredadas de `mood_distribution`, un
- * `event_type?` y `type?` donde el backend solo emite el primero, y una
- * severidad `string | number | null` frente a `int | None`.)
+ * cumplen. (Las otras dos que encontré están en `Dashboard.tsx`, que no
+ * pasó por esta migración: un `event_type?` y `type?` donde el backend solo
+ * emite el primero, y una severidad `string | number | null` frente a
+ * `int | None`. Había una tercera, dos formas heredadas de `mood_distribution`,
+ * que se fue con la gráfica el 2026-10-17: el panel ya no lee el check-in.)
  *
  * Regla para mantener esto: si el backend no lo emite, aquí no está. Una
  * unión «por si acaso» no es defensiva, es una forma de no saber qué llega.

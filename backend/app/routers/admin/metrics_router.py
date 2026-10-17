@@ -9,6 +9,10 @@ Endpoints:
 - GET /api/v1/admin/metrics/study
 - GET /api/v1/admin/metrics/export.csv?tab=...
 
+Bienestar no tiene CSV y su pestaña trae solo la Satisfacción: el panel no lee
+el check-in (cambio `alcances-del-admin`, decisión 35 del PO). Ver el
+docstring de `services/admin/metrics_service.py`.
+
 All endpoints require admin role (D-13). NEVER returns messages.content (D-03).
 CSV exports anonymize id-like columns con HMAC y clave del despliegue (D-08;
 antes SHA-256 a secas, que era precalculable) y emit an
@@ -156,7 +160,8 @@ async def get_metrics_study(
 @router.get("/admin/metrics/export.csv", responses=_SAFETY_400)
 async def export_metrics_csv(
     request: Request,
-    tab: Literal["usage", "wellbeing", "technical", "safety", "study"] = Query(...),
+    # Sin `wellbeing`: su CSV era una fila por check-in (`alcances-del-admin`).
+    tab: Literal["usage", "technical", "safety", "study"] = Query(...),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
     cohort: str | None = Query(default=None, description="Grupo. No se admite con `tab=safety` (400, R2-1)."),

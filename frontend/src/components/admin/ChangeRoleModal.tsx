@@ -331,12 +331,11 @@ export default function ChangeRoleModal({
           </ul>
 
           {/*
-            Sin este aviso la función no sirve en la práctica: el endpoint
-            cambia el rol de una cuenta existente, no crea cuentas, y hoy
-            solo pueden registrarse los correos del dominio institucional
-            configurado (INSTITUTIONAL_EMAIL_DOMAINS, D-24). Un profesional
-            de bienestar con correo de otro dominio se queda fuera antes de
-            llegar a este modal.
+            El endpoint cambia el rol de una cuenta que ya existe, no crea
+            cuentas. Quien todavía no tiene cuenta no se queda fuera: el alta
+            de revisión clínica, en Usuarios, la crea (decisión 36 del PO,
+            2026-10-17, cambio `alcances-del-admin`), con cualquier dominio de
+            correo. Este aviso remite a ella.
           */}
           {granting && (
             <div
@@ -357,11 +356,10 @@ export default function ChangeRoleModal({
                 style={{ color: 'var(--ink-500)', flexShrink: 0, marginTop: 2 }}
               />
               <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-600)', lineHeight: 1.5 }}>
-                Esto solo se le puede dar a alguien que <strong>ya tenga su cuenta</strong> en Mabel
-                IA. Y por ahora únicamente se pueden registrar los correos del dominio institucional
-                de la universidad (<code>@academia.umb.edu.co</code>). Si el correo de la persona de
-                bienestar es de otro dominio, pídele a quien administra el servidor que lo habilite{' '}
-                <strong>antes</strong> de que se registre; si no, el registro se le rechaza.
+                Esto solo se le puede dar a una cuenta que ya existe. Si la persona de Bienestar
+                todavía no tiene cuenta en Mabel IA, cierra esto y usa{' '}
+                <strong>«Dar de alta a revisión clínica»</strong>, arriba en Usuarios: no hace falta
+                que se registre.
               </p>
             </div>
           )}

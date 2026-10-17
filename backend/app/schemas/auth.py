@@ -30,25 +30,13 @@ def validar_nombre_visible(v: str) -> str:
 MAXIMO_DEL_CORREO = 254
 
 
-def es_dominio_institucional(email: str) -> bool:
-    """¿La dirección pertenece a un dominio de la universidad?
-
-    Se separa de la validación porque desde el 2026-09-19 el panel de
-    administración PUEDE poner un correo externo —decisión del PO— pero
-    tiene que avisar de ello. La regla de qué es institucional vive aquí
-    y en ningún otro sitio: dos copias acabarían divergiendo el día que
-    la universidad cambie de dominio.
-    """
-    _, _, dominio = email.strip().partition("@")
-    return dominio.lower() in settings.institutional_email_domains_list
-
-
 def validar_correo_institucional(v: str) -> str:
     """Formato + dominio + límites de RFC 5321. Devuelve normalizado.
 
-    Extraída de `RegisterRequest` el 2026-09-19 para que el cambio de
-    correo del panel aplique EXACTAMENTE la misma regla. Tener dos
-    validadores de correo institucional que puedan divergir es el tipo de
+    La usan el registro y el cambio de correo del panel, que desde el
+    2026-10-17 exige también el dominio institucional (decisión 17b del PO,
+    cambio `alcances-del-admin`). La regla de qué es institucional vive aquí
+    y en ningún otro sitio: dos validadores que puedan divergir es el tipo de
     defecto que solo aparece meses después, cuando uno de los dos se
     actualiza y el otro no.
     """
@@ -68,9 +56,9 @@ def validar_correo_institucional(v: str) -> str:
 def validar_correo(v: str) -> str:
     """Formato y tamaño, SIN exigir dominio institucional.
 
-    La usa el panel de administración: el PO decidió que un administrador
-    pueda poner un correo externo cuando haga falta, con una advertencia
-    en pantalla. Lo que no se relaja es el resto —formato de la parte
+    La usa el alta de revisión clínica desde el panel (decisión 36 del PO,
+    2026-10-17): el correo de la persona de Bienestar puede no ser del dominio
+    de los estudiantes. Lo que no se relaja es el resto —formato de la parte
     local y los topes de RFC 5321—, porque eso sí produjo un defecto real.
     """
     local, _, dominio = v.strip().partition("@")

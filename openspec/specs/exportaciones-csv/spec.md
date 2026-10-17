@@ -23,12 +23,12 @@ Las cuatro exportaciones CSV del panel (métricas, bitácora, cola de crisis y r
 - **Verificado por**: mutación M8 del diseño, una vez por ruta
 
 ### Requirement: Los CSV que tocan eventos no llevan seudónimo de persona
-El CSV de la cola de eventos y el CSV de Métricas → Seguridad NO SHALL llevar ninguna columna que identifique a la persona, ni siquiera con seudónimo. El de la cola SHALL llevar la fecha del evento y no su hora. En las filas de eventos `user_report`, la columna del seudónimo de conversación SHALL ir vacía en los dos. Las filas de los dos SHALL salir por día y después por identificador, no por hora.
+El CSV de la cola de eventos y el CSV de Métricas → Seguridad NO SHALL llevar ninguna columna que identifique a la persona ni a la conversación de un evento, ni siquiera con seudónimo. El de la cola SHALL llevar la fecha del evento y no su hora. Las filas de los dos SHALL salir por día y después por identificador, no por hora. El de Seguridad SHALL llevar todos los eventos del rango, sin el filtro de la investigación.
 
 #### Scenario: Las cabeceras
 - **WHEN** el administrador exporta la cola y Métricas → Seguridad
-- **THEN** ninguna de las dos cabeceras contiene `user_id_hash`, y la de la cola lleva `created_on` y no `created_at`
-- **Verificado por**: `backend/tests/test_eventos_sin_llaves.py::TestLosCsv::test_las_cabeceras`, `::test_ninguno_lleva_seudonimo_de_persona`, `::test_la_cola_exporta_el_dia_y_no_la_hora`
+- **THEN** ninguna de las dos cabeceras contiene `user_id_hash` ni `session_id_hash`, y la de la cola lleva `created_on` y no `created_at`
+- **Verificado por**: `backend/tests/test_eventos_sin_llaves.py::TestLosCsv::test_las_cabeceras`, `::test_ninguno_lleva_seudonimo_de_persona`, `::test_la_cola_exporta_el_dia_y_no_la_hora`, y `backend/tests/test_eventos_sueltos.py::TestNingunEventoLlevaConversacion::test_ningun_csv_lleva_seudonimo_de_conversacion`
 
 #### Scenario: Dos eventos de la misma persona no comparten nada
 - **GIVEN** dos eventos de una misma persona en conversaciones distintas
@@ -42,7 +42,7 @@ El CSV de la cola de eventos y el CSV de Métricas → Seguridad NO SHALL llevar
 - **Verificado por**: `backend/tests/test_eventos_sin_llaves.py::TestElOrdenDeLosCsv`
 
 #### Scenario: Guarda invertida
-- **WHEN** vuelve la columna de persona a cualquiera de los dos CSV, la hora al de la cola, o el orden de hora a las filas de cualquiera de los dos
+- **WHEN** vuelve la columna de persona o la de conversación a cualquiera de los dos CSV, la hora al de la cola, el orden de hora a las filas, o el filtro de la investigación al de Seguridad
 - **THEN** cae la prueba correspondiente
-- **Verificado por**: mutaciones A2-M10 a A2-M12, A2-M35 y A2-M36 (`tasks.md`, grupo 6)
+- **Verificado por**: mutaciones A2-M10 a A2-M12, A2-M35 y A2-M36 (`openspec/changes/archive/2026-10-13-eventos-sin-llaves/tasks.md`) y las de `tasks.md` de este cambio, grupos 2 y 3
 

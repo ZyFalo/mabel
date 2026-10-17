@@ -17,8 +17,9 @@ GIL son decenas. Se usa bcrypt de verdad y con el coste de producción a
 propósito: si una versión dejara de soltar el GIL, `to_thread` no serviría de
 nada, y esta prueba lo diría.
 
-Los cinco caminos que llaman a bcrypt: registrarse, iniciar sesión, restablecer
-la contraseña y, al cambiarla, comprobar la actual y cifrar la nueva.
+Los seis caminos que llaman a bcrypt: registrarse, iniciar sesión, restablecer
+la contraseña, dar de alta a revisión clínica (que cifra una contraseña que nadie
+conoce) y, al cambiarla, comprobar la actual y cifrar la nueva.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ import pytest
 from app.core.config import settings
 from app.schemas.auth import ResetPasswordRequest
 from app.services.account_service import AccountService
+from app.services.admin.users_service import AdminUsersService
 from app.services.auth_service import AuthService
 from tests.support import FakeAsyncSession
 
@@ -99,6 +101,9 @@ async def restablecer(hash_: str) -> None:
         async def mark_used(self, token_id):
             return None
 
+        async def anular_los_abiertos(self, user_id):
+            return None
+
     class Usuarios:
         async def update_password(self, user_id, hashed_password):
             return None
@@ -117,12 +122,22 @@ async def cambiar_la_clave(hash_: str) -> None:
     await AccountService(Usuarios(), db=FakeAsyncSession()).change_password(_cuenta(hash_), CLAVE, NUEVA)
 
 
+async def dar_de_alta(hash_: str) -> None:
+    await AdminUsersService(FakeAsyncSession()).create_clinical_reviewer(
+        email="laura.gomez@umb.edu.co",
+        display_name="Laura",
+        reason="Psicóloga de Bienestar asignada al piloto",
+        admin_id=uuid.uuid4(),
+    )
+
+
 CAMINOS = [
     pytest.param(registrarse, "hashpw", id="registro"),
     pytest.param(iniciar_sesion, "checkpw", id="inicio-de-sesion"),
     pytest.param(restablecer, "hashpw", id="restablecer"),
     pytest.param(cambiar_la_clave, "checkpw", id="cambio-comprobar-la-actual"),
     pytest.param(cambiar_la_clave, "hashpw", id="cambio-cifrar-la-nueva"),
+    pytest.param(dar_de_alta, "hashpw", id="alta-de-revision-clinica"),
 ]
 
 

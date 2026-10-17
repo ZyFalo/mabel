@@ -15,6 +15,7 @@ import DisableUserModal from '../admin/DisableUserModal'
 import EnableUserModal from '../admin/EnableUserModal'
 import ChangeEmailModal from '../admin/ChangeEmailModal'
 import ChangeRoleModal from '../admin/ChangeRoleModal'
+import CreateReviewerModal from '../admin/CreateReviewerModal'
 import BulkActionModal, { type BulkActionUser } from '../admin/BulkActionModal'
 import UserDetailDrawer from '../admin/UserDetailDrawer'
 import StudentFilePanel from '../admin/StudentFilePanel'
@@ -192,6 +193,11 @@ const CASOS: Caso[] = [
         onChanged={vi.fn()}
       />
     ),
+    escapeCierra: true,
+  },
+  {
+    nombre: 'Admin · Dar de alta a revisión clínica',
+    pintar: () => <CreateReviewerModal open onClose={cerrar} onCreated={vi.fn()} />,
     escapeCierra: true,
   },
   {

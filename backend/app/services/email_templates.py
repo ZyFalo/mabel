@@ -21,9 +21,18 @@ en literal porque un correo no puede leer variables CSS.
 Cada plantilla devuelve `(asunto, html, texto)`. El texto plano no es un
 adorno: los filtros antispam penalizan el HTML sin alternativa, y hay gente
 que lee el correo en modo texto.
+
+Todo valor que llega de fuera —nombres, correos y enlaces— pasa por `_html`
+antes de entrar en el HTML (cambio `alcances-del-admin`, 2026-10-17): hasta
+entonces el nombre entraba tal cual, y con el alta de revisión clínica ese
+nombre lo escribe el administrador y el correo lo recibe otra persona. Los
+textos fijos de cada plantilla no pasan por ahí: van escritos ya con sus
+entidades, y algunos llevan marcas (`<strong>`) que el escapado rompería.
 """
 
 from __future__ import annotations
+
+import html
 
 # Sistema de diseño, en literal (ver docstring).
 ROJO = "#a51916"
@@ -38,8 +47,31 @@ AVISO_FONDO = "#fffbeb"
 AVISO_BORDE = "#fde68a"
 AVISO_TEXTO = "#b45309"
 
+# El pie de la versión en texto, igual en todos los correos.
+_PIE_EN_TEXTO = """
+
+---
+Mabel es un asistente de apoyo psicoeducativo de la Universidad Manuela
+Beltrán. No es un servicio de urgencias ni reemplaza la atención de un
+profesional.
+
+Si estás pasando por un momento difícil: marca la Línea 106 para apoyo
+psicológico, o la 123 si es una emergencia. Son gratuitas y atienden las
+24 horas.
+
+Este es un mensaje automático; no hace falta que respondas."""
+
 _SANS = "'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 _DISPLAY = "'Fraunces', Georgia, 'Times New Roman', serif"
+
+
+def _html(texto: str) -> str:
+    """Un texto para el HTML: escapado y en ASCII, con referencias numéricas.
+
+    En ASCII como el resto de estas plantillas, que escriben sus tildes como
+    entidades: «Andrés» sale como `Andr&#233;s`, que cualquier cliente pinta.
+    """
+    return html.escape(texto).encode("ascii", "xmlcharrefreplace").decode("ascii")
 
 
 def _envoltorio(*, preheader: str, titulo: str, cuerpo: str) -> str:
@@ -61,7 +93,7 @@ def _envoltorio(*, preheader: str, titulo: str, cuerpo: str) -> str:
 <meta name="x-apple-disable-message-reformatting" />
 <meta name="color-scheme" content="light dark" />
 <meta name="supported-color-schemes" content="light dark" />
-<title>{titulo}</title>
+<title>{_html(titulo)}</title>
 <style>
   @media (max-width: 620px) {{
     .marco {{ width: 100% !important; }}
@@ -85,7 +117,7 @@ def _envoltorio(*, preheader: str, titulo: str, cuerpo: str) -> str:
 </head>
 <body class="fondo" style="margin:0; padding:0; background-color:{PAPEL}; -webkit-font-smoothing:antialiased;">
 
-<div style="display:none; font-size:1px; color:{PAPEL}; line-height:1px; max-height:0; max-width:0; opacity:0; overflow:hidden;">{preheader}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
+<div style="display:none; font-size:1px; color:{PAPEL}; line-height:1px; max-height:0; max-width:0; opacity:0; overflow:hidden;">{_html(preheader)}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
 
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="fondo" style="background-color:{PAPEL};">
   <tr>
@@ -188,10 +220,10 @@ def recuperacion_de_contrasena(
 
     cuerpo = f"""<h1 class="t-titulo" style="margin:0 0 6px 0; font-family:{_DISPLAY}; font-size:26px; line-height:1.25; font-weight:700; color:{TINTA_900}; letter-spacing:-0.015em;">Restablece tu contrase&ntilde;a</h1>
 <p class="t-cuerpo" style="margin:0 0 24px 0; font-family:{_SANS}; font-size:15px; line-height:1.65; color:{TINTA_600};">
-  {saludo}: recibimos una solicitud para cambiar la contrase&ntilde;a de tu cuenta en Mabel. Pulsa el bot&oacute;n y elige una nueva.
+  {_html(saludo)}: recibimos una solicitud para cambiar la contrase&ntilde;a de tu cuenta en Mabel. Pulsa el bot&oacute;n y elige una nueva.
 </p>
 
-{_boton(enlace=enlace, etiqueta="Elegir contrase&ntilde;a nueva")}
+{_boton(enlace=_html(enlace), etiqueta="Elegir contrase&ntilde;a nueva")}
 
 <p class="t-tenue" style="margin:18px 0 8px 0; font-family:{_SANS}; font-size:12px; line-height:1.6; color:{TINTA_500};">
   &iquest;El bot&oacute;n no funciona? Copia esta direcci&oacute;n en tu navegador:
@@ -202,7 +234,7 @@ def recuperacion_de_contrasena(
      hay nada que autodetectar, y de paso se puede pulsar. Visto en
      Outlook web el 2026-09-19. -->
 <div class="caja-url" style="background-color:{TINTA_100}; border:1px solid {TINTA_200}; border-radius:8px; padding:12px 14px; margin:0 0 26px 0;">
-  <a href="{enlace}" class="t-url" style="font-family:'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size:12px; line-height:1.5; color:{TINTA_600}; text-decoration:none; word-break:break-all;">{enlace}</a>
+  <a href="{_html(enlace)}" class="t-url" style="font-family:'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size:12px; line-height:1.5; color:{TINTA_600}; text-decoration:none; word-break:break-all;">{_html(enlace)}</a>
 </div>
 
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="aviso" style="background-color:{AVISO_FONDO}; border:1px solid {AVISO_BORDE}; border-radius:10px; margin:0 0 22px 0;">
@@ -232,18 +264,7 @@ El enlace caduca en {caduca_en_horas} hora. Después tendrás que pedir uno
 nuevo desde la pantalla de inicio de sesión.
 
 ¿No fuiste tú? No tienes que hacer nada. Tu contraseña actual sigue
-funcionando y nadie puede cambiarla sin abrir ese enlace.
-
----
-Mabel es un asistente de apoyo psicoeducativo de la Universidad Manuela
-Beltrán. No es un servicio de urgencias ni reemplaza la atención de un
-profesional.
-
-Si estás pasando por un momento difícil: marca la Línea 106 para apoyo
-psicológico, o la 123 si es una emergencia. Son gratuitas y atienden las
-24 horas.
-
-Este es un mensaje automático; no hace falta que respondas."""
+funcionando y nadie puede cambiarla sin abrir ese enlace.""" + _PIE_EN_TEXTO
 
     return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto
 
@@ -314,15 +335,15 @@ def aviso_de_cambio_de_correo(
 
     cuerpo = f"""<h1 class="t-titulo" style="margin:0 0 6px 0; font-family:{_DISPLAY}; font-size:26px; line-height:1.25; font-weight:700; color:{TINTA_900}; letter-spacing:-0.015em;">{titulo}</h1>
 <p class="t-cuerpo" style="margin:0 0 22px 0; font-family:{_SANS}; font-size:15px; line-height:1.65; color:{TINTA_600};">
-  {saludo}: {parrafo}
+  {_html(saludo)}: {parrafo}
 </p>
 
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="caja-url" style="background-color:{TINTA_100}; border:1px solid {TINTA_200}; border-radius:10px; margin:0 0 22px 0;">
   <tr><td style="padding:14px 16px;">
     <p class="t-tenue" style="margin:0 0 6px 0; font-family:{_SANS}; font-size:12px; color:{TINTA_500};">Correo anterior</p>
-    <p class="t-url" style="margin:0 0 14px 0; font-family:'SFMono-Regular', Consolas, Menlo, monospace; font-size:13px; color:{TINTA_600}; word-break:break-all;">{correo_anterior}</p>
+    <p class="t-url" style="margin:0 0 14px 0; font-family:'SFMono-Regular', Consolas, Menlo, monospace; font-size:13px; color:{TINTA_600}; word-break:break-all;">{_html(correo_anterior)}</p>
     <p class="t-tenue" style="margin:0 0 6px 0; font-family:{_SANS}; font-size:12px; color:{TINTA_500};">Correo nuevo</p>
-    <p class="t-url" style="margin:0; font-family:'SFMono-Regular', Consolas, Menlo, monospace; font-size:13px; color:{TINTA_600}; word-break:break-all;">{correo_nuevo}</p>
+    <p class="t-url" style="margin:0; font-family:'SFMono-Regular', Consolas, Menlo, monospace; font-size:13px; color:{TINTA_600}; word-break:break-all;">{_html(correo_nuevo)}</p>
   </td></tr>
 </table>
 
@@ -338,17 +359,154 @@ def aviso_de_cambio_de_correo(
   </td></tr>
 </table>"""
 
-    texto = cuerpo_txt + """
+    texto = cuerpo_txt + _PIE_EN_TEXTO
 
----
-Mabel es un asistente de apoyo psicoeducativo de la Universidad Manuela
-Beltrán. No es un servicio de urgencias ni reemplaza la atención de un
-profesional.
+    return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto
 
-Si estás pasando por un momento difícil: marca la Línea 106 para apoyo
-psicológico, o la 123 si es una emergencia. Son gratuitas y atienden las
-24 horas.
 
-Este es un mensaje automático; no hace falta que respondas."""
+def _cuerpo_de_aviso(*, titulo: str, parrafos: list[str], recuadro: str) -> str:
+    """Título, párrafos y un recuadro de aviso, todo en texto que pasa por `_html`."""
+    lineas = [
+        f'<h1 class="t-titulo" style="margin:0 0 6px 0; font-family:{_DISPLAY}; font-size:26px; line-height:1.25; font-weight:700; color:{TINTA_900}; letter-spacing:-0.015em;">{_html(titulo)}</h1>'
+    ]
+    for parrafo in parrafos:
+        lineas.append(
+            f'<p class="t-cuerpo" style="margin:0 0 18px 0; font-family:{_SANS}; font-size:15px; line-height:1.65; color:{TINTA_600};">{_html(parrafo)}</p>'
+        )
+    lineas.append(
+        f"""<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="aviso" style="background-color:{AVISO_FONDO}; border:1px solid {AVISO_BORDE}; border-radius:10px;">
+  <tr><td style="padding:14px 16px;">
+    <p class="t-aviso" style="margin:0; font-family:{_SANS}; font-size:13px; line-height:1.55; color:{AVISO_TEXTO};">{_html(recuadro)}</p>
+  </td></tr>
+</table>"""
+    )
+    return "\n".join(lineas)
 
+
+# Lo que ve cada rol, dicho para quien lo recibe. Lo comparten el aviso de
+# cambio de rol y el correo del alta: tienen que decir lo mismo.
+_LO_QUE_VE_REVISION_CLINICA = (
+    "Cuando inicies sesión irás a la bandeja de eventos de seguridad: los avisos de riesgo de los "
+    "estudiantes y, en cada uno, el nombre y el correo de la persona, para que Bienestar pueda "
+    "contactarla. Cada vez que consultes quién está detrás de un evento queda registrado, con tu "
+    "nombre y la fecha."
+)
+_LO_QUE_VE_ADMINISTRACION = (
+    "Al iniciar sesión verás el panel: usuarios, reportes, métricas, configuración y bitácora. No "
+    "verás quién está detrás de los eventos de seguridad: eso solo lo ve revisión clínica."
+)
+_SI_NO_LO_ESPERABAS = "¿No esperabas este cambio? Escribe a la universidad cuanto antes."
+
+# Un caso por cambio de rol que hace el sistema: (asunto, preheader, título, párrafos).
+# `{saludo}` se sustituye en el primer párrafo.
+_CAMBIOS_DE_ROL = {
+    "revision_concedida": (
+        "Ahora tienes acceso de revisión clínica en Mabel",
+        "Al entrar verás la bandeja de eventos de seguridad.",
+        "Tienes acceso de revisión clínica",
+        [
+            "{saludo}: un administrador de Mabel le dio a tu cuenta el rol de revisión clínica.",
+            _LO_QUE_VE_REVISION_CLINICA,
+        ],
+    ),
+    "revision_retirada": (
+        "Ya no tienes acceso de revisión clínica en Mabel",
+        "Tu cuenta deja de ver la bandeja de eventos de seguridad.",
+        "Tu acceso de revisión clínica terminó",
+        [
+            "{saludo}: un administrador de Mabel le quitó a tu cuenta el rol de revisión clínica. "
+            "Desde ahora no verás la bandeja de eventos de seguridad ni el nombre de ningún estudiante.",
+            "Lo que atendiste y lo que consultaste sigue registrado. Tu cuenta sigue existiendo, ahora "
+            "como cuenta de estudiante.",
+        ],
+    ),
+    "administracion_creada": (
+        "Se creó tu cuenta de administración en Mabel",
+        "Al entrar verás el panel de administración.",
+        "Tienes una cuenta de administración",
+        [
+            "{saludo}: se creó una cuenta de administración de Mabel con este correo. Se configuró "
+            "desde el servidor, no desde el panel.",
+            _LO_QUE_VE_ADMINISTRACION,
+            "La contraseña inicial te la da quien administra el servidor. Cámbiala al entrar, en "
+            "«Cambiar contraseña», al pie del menú.",
+        ],
+    ),
+    "administracion_concedida": (
+        "Tu cuenta de Mabel ahora es de administración",
+        "Al entrar verás el panel de administración.",
+        "Tu cuenta ahora es de administración",
+        [
+            "{saludo}: tu cuenta en Mabel ahora es de administración. Se configuró desde el servidor, "
+            "no desde el panel.",
+            _LO_QUE_VE_ADMINISTRACION + " Entras con tu contraseña de siempre.",
+        ],
+    ),
+}
+
+
+def aviso_de_cambio_de_rol(*, nombre: str | None, cambio: str) -> tuple[str, str, str]:
+    """Aviso a la persona cuyo rol cambió (decisión 17c del PO, 2026-10-13).
+
+    `cambio` es una clave de `_CAMBIOS_DE_ROL`. Va a la cuenta afectada y a
+    nadie más, y no lleva el motivo —es la justificación para la bitácora y
+    puede contener datos internos— ni quién hizo el cambio. Tampoco enlaces:
+    como el aviso de cambio de correo, si el cambio no se esperaba la vía es
+    escribir a la universidad.
+    """
+    asunto, preheader, titulo, plantillas = _CAMBIOS_DE_ROL[cambio]
+    saludo = f"Hola, {nombre}" if nombre else "Hola"
+    parrafos = [plantillas[0].format(saludo=saludo), *plantillas[1:]]
+    cuerpo = _cuerpo_de_aviso(titulo=titulo, parrafos=parrafos, recuadro=_SI_NO_LO_ESPERABAS)
+    texto = "\n\n".join([*parrafos, _SI_NO_LO_ESPERABAS]) + _PIE_EN_TEXTO
+    return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto
+
+
+def alta_de_revision_clinica(*, nombre: str | None, enlace: str, caduca_en_horas: int) -> tuple[str, str, str]:
+    """Correo del alta de revisión clínica desde el panel (decisión 36, 2026-10-17).
+
+    La cuenta ya existe, con el rol y sin una contraseña que nadie conozca: el
+    enlace es la única forma de entrar. Dice cuánto dura, y qué hacer cuando
+    caduque, porque la persona puede tardar en abrirlo.
+    """
+    saludo = f"Hola, {nombre}" if nombre else "Hola"
+    asunto = "Te dieron acceso de revisión clínica en Mabel"
+    preheader = f"Elige tu contraseña. El enlace caduca en {caduca_en_horas} horas."
+    entrada = f"{saludo}: un administrador de Mabel creó una cuenta de revisión clínica con este correo. Para entrar, elige tu contraseña."
+    caducidad = (
+        f"El enlace caduca en {caduca_en_horas} horas. Después, pide uno nuevo con «¿Olvidaste tu "
+        "contraseña?» en la pantalla de inicio de sesión."
+    )
+    si_no = (
+        "¿No esperabas este correo? No tienes que hacer nada: sin elegir una contraseña, nadie puede "
+        "entrar con esta cuenta. Si te preocupa, escribe a la universidad."
+    )
+
+    cuerpo = f"""<h1 class="t-titulo" style="margin:0 0 6px 0; font-family:{_DISPLAY}; font-size:26px; line-height:1.25; font-weight:700; color:{TINTA_900}; letter-spacing:-0.015em;">Elige tu contrase&ntilde;a</h1>
+<p class="t-cuerpo" style="margin:0 0 24px 0; font-family:{_SANS}; font-size:15px; line-height:1.65; color:{TINTA_600};">{_html(entrada)}</p>
+
+{_boton(enlace=_html(enlace), etiqueta="Elegir mi contrase&ntilde;a")}
+
+<p class="t-tenue" style="margin:18px 0 8px 0; font-family:{_SANS}; font-size:12px; line-height:1.6; color:{TINTA_500};">
+  &iquest;El bot&oacute;n no funciona? Copia esta direcci&oacute;n en tu navegador:
+</p>
+<div class="caja-url" style="background-color:{TINTA_100}; border:1px solid {TINTA_200}; border-radius:8px; padding:12px 14px; margin:0 0 26px 0;">
+  <a href="{_html(enlace)}" class="t-url" style="font-family:'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size:12px; line-height:1.5; color:{TINTA_600}; text-decoration:none; word-break:break-all;">{_html(enlace)}</a>
+</div>
+
+<p class="t-cuerpo" style="margin:0 0 22px 0; font-family:{_SANS}; font-size:14px; line-height:1.6; color:{TINTA_600};">{_html(_LO_QUE_VE_REVISION_CLINICA)}</p>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="aviso" style="background-color:{AVISO_FONDO}; border:1px solid {AVISO_BORDE}; border-radius:10px; margin:0 0 22px 0;">
+  <tr><td style="padding:14px 16px;">
+    <p class="t-aviso" style="margin:0; font-family:{_SANS}; font-size:13px; line-height:1.55; color:{AVISO_TEXTO};">{_html(caducidad)}</p>
+  </td></tr>
+</table>
+
+<hr class="separador" style="border:0; border-top:1px solid {TINTA_200}; margin:0 0 18px 0;" />
+
+<p class="t-tenue" style="margin:0; font-family:{_SANS}; font-size:13px; line-height:1.6; color:{TINTA_500};">{_html(si_no)}</p>"""
+
+    texto = "\n\n".join(
+        [entrada, f"Abre esta dirección para elegirla:\n{enlace}", _LO_QUE_VE_REVISION_CLINICA, caducidad, si_no]
+    ) + _PIE_EN_TEXTO
     return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto

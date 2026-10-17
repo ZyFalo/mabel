@@ -107,7 +107,6 @@ const RESUMEN = {
   rating_avg_30d: null,
   rating_count_30d: 0,
   sessions_per_day_30d: [],
-  mood_distribution_30d: {},
   latency_per_day_30d: [],
   safety_events_by_type_30d: [],
   guardrails_activations_14d: [],

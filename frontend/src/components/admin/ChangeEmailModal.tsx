@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Mail, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Mail, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
@@ -7,7 +7,7 @@ import { useDialogoModal } from '../../hooks/useDialogoModal'
 // no arrastra en tiempo de ejecución al panel que lo renderiza.
 import type { RawUserDetail } from './UserDetailDrawer'
 import { formatApiError } from '../../utils/apiError'
-import { INSTITUTIONAL_EMAIL_DOMAIN } from '../../constants/auth'
+import { INSTITUTIONAL_EMAIL_DOMAIN, INSTITUTIONAL_EMAIL_RE } from '../../constants/auth'
 
 /**
  * ChangeEmailModal — corrige el correo de una cuenta.
@@ -29,6 +29,13 @@ import { INSTITUTIONAL_EMAIL_DOMAIN } from '../../constants/auth'
  *  - se avisa a los DOS buzones (decisión del PO). El antiguo rebotará a
  *    menudo —el motivo habitual del cambio es que ya no funciona— y eso
  *    no impide nada: los envíos van por separado.
+ *
+ * Solo vale el dominio institucional: es la decisión 17b del PO (2026-10-13,
+ * cambio `alcances-del-admin`). Hasta el 2026-10-17 un correo externo se
+ * permitía con un aviso amarillo, y con él el administrador podía mover la
+ * cuenta de un estudiante a un buzón suyo y entrar con «¿Olvidaste tu
+ * contraseña?». El servidor lo exige igual (422) y el diálogo no deja enviar
+ * otro.
  */
 
 interface ChangeEmailModalProps {
@@ -70,19 +77,18 @@ export default function ChangeEmailModal({
     }
   }, [open, userId])
 
-  // El PO decidió que un correo externo se PERMITE, avisando. Así que esto
-  // no bloquea el envío: solo advierte. La comprobación se hace sobre lo
-  // que hay escrito, en vivo, para que el aviso aparezca antes de pulsar y
-  // no después de un error del servidor.
-  const dominioExterno = useMemo(() => {
-    const limpio = email.trim().toLowerCase()
-    if (!limpio.includes('@')) return false
-    return !limpio.endsWith(`@${INSTITUTIONAL_EMAIL_DOMAIN.toLowerCase()}`)
-  }, [email])
+  // Solo vale el dominio institucional: decisión 17b del PO (2026-10-13,
+  // cambio `alcances-del-admin`). El servidor lo exige igual (422); aquí se
+  // comprueba en vivo, sobre lo que hay escrito, para que el error aparezca
+  // antes de pulsar y no después de la respuesta del servidor. En minúsculas,
+  // como lo normaliza el servidor. Mientras no haya arroba no se dice nada:
+  // quien está escribiendo la parte de antes todavía no ha dado un correo.
+  const correoLimpio = email.trim()
+  const esInstitucional = INSTITUTIONAL_EMAIL_RE.test(correoLimpio.toLowerCase())
+  const dominioNoInstitucional = correoLimpio.includes('@') && !esInstitucional
 
   const motivoCorto = reason.trim().length < MIN_REASON_LENGTH
-  const sinCorreo = !email.trim().includes('@')
-  const puedeEnviar = !submitting && !motivoCorto && !sinCorreo
+  const puedeEnviar = !submitting && !motivoCorto && esInstitucional
 
   async function handleSubmit() {
     if (!puedeEnviar) return
@@ -209,39 +215,28 @@ export default function ChangeEmailModal({
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder={`nombre.apellido@${INSTITUTIONAL_EMAIL_DOMAIN}`}
+          aria-invalid={dominioNoInstitucional ? true : undefined}
+          aria-describedby={dominioNoInstitucional ? 'cambiar-correo-error-dominio' : undefined}
           style={{
             width: '100%',
             padding: '9px 11px',
             fontSize: 13.5,
             borderRadius: 9,
             border: '1px solid var(--ink-200)',
-            marginBottom: dominioExterno ? 8 : 14,
+            marginBottom: dominioNoInstitucional ? 6 : 14,
           }}
         />
 
-        {dominioExterno && (
-          <div
-            style={{
-              display: 'flex',
-              gap: 8,
-              alignItems: 'flex-start',
-              padding: '10px 12px',
-              marginBottom: 14,
-              borderRadius: 9,
-              background: 'var(--warn-50)',
-              border: '1px solid var(--warn-200)',
-              color: 'var(--warn-700)',
-              fontSize: 12,
-              lineHeight: 1.5,
-            }}
-          >
-            <AlertTriangle size={14} style={{ marginTop: 1, flexShrink: 0 }} />
-            <span>
-              No es un correo <strong>@{INSTITUTIONAL_EMAIL_DOMAIN}</strong>. Se permite, pero la
-              cuenta quedará fuera del dominio institucional y así se registrará en la bitácora.
-            </span>
-          </div>
-        )}
+        {/* Sin `role="alert"`: se dispararía en cada pulsación. El contenedor
+            existe siempre para que el lector de pantalla lo tenga registrado
+            antes de que aparezca el texto. */}
+        <div id="cambiar-correo-error-dominio" aria-live="polite">
+          {dominioNoInstitucional && (
+            <p style={{ margin: '0 0 14px', fontSize: 12, color: 'var(--danger-700)' }}>
+              Tiene que ser un correo @{INSTITUTIONAL_EMAIL_DOMAIN}.
+            </p>
+          )}
+        </div>
 
         <label
           htmlFor="cambiar-correo-motivo"

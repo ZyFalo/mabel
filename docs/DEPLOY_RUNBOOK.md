@@ -195,6 +195,8 @@ alembic upgrade head \
 2. **`python scripts/seed_admin.py`** — Idempotente. Lee `ADMIN_EMAIL`/`ADMIN_PASSWORD`/`ADMIN_DISPLAY_NAME` del entorno y:
    - Si no están seteadas → log warning, exit 0 (no rompe deploy).
    - Si el usuario no existe → lo crea con `role='admin'`.
+   - Si existe con otro rol → lo asciende a `admin`.
+   - Crear o ascender deja `grant_admin` en la bitácora como `system`, en la misma transacción, y después le avisa por correo a esa dirección, y solo a ella (desde el 2026-10-17, decisión 17c del PO). El correo no lleva la contraseña. Una cuenta que ya era administradora no escribe nada ni recibe nada.
    - Si existe → **no toca su contraseña** (decisión del PO del 2026-09-26). Hasta ese día, una `ADMIN_PASSWORD` distinta la sobrescribía en cada arranque, sin dejar rastro: la contraseña que el administrador se ponía con el enlace de recuperación —entonces el panel no tenía dónde cambiarla— duraba hasta el siguiente despliegue. Si no coincide, el log lo dice y explica cómo restablecerla.
    - Solo con `ADMIN_RESET_PASSWORD=1` (o `true`) → pone el hash de `ADMIN_PASSWORD`, escribe `password_changed` en la bitácora como `system` (sin el correo) y recuerda quitar la variable. Cualquier otro valor no hace nada. Pruebas: `tests/test_seed_admin.py`.
    - Si la cuenta fue **deshabilitada manualmente** (`disabled_at IS NOT NULL`) → NO la re-activa (compliance D-03/D-05; el operador debe limpiar `disabled_at` vía panel admin).
@@ -534,7 +536,9 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 
 ### 6.4.bis Cuentas de administrador: cambiar la contraseña, crear otra, retirar una
 
-No existe un rol «super admin»: todas las cuentas `admin` son iguales. La «principal» es solo la que nombra `ADMIN_EMAIL`, que es la única que el seed puede crear o restablecer. El panel no crea administradores ni los retira, a propósito: `PATCH /admin/users/{id}/role` solo concede o quita `clinical_reviewer` y no toca una cuenta `admin` (`CANNOT_CHANGE_ADMIN_ROLE`), y deshabilitar, eliminar o cambiarle el correo a una cuenta de personal responde 403 (`CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`, `CANNOT_CHANGE_EMAIL_ON_STAFF`).
+No existe un rol «super admin»: todas las cuentas `admin` son iguales. La «principal» es solo la que nombra `ADMIN_EMAIL`, que es la única que el seed puede crear o restablecer. El panel no crea administradores ni los retira, a propósito (decisión 17d del PO, 2026-10-13): `PATCH /admin/users/{id}/role` solo concede o quita `clinical_reviewer` y no toca una cuenta `admin` (`CANNOT_CHANGE_ADMIN_ROLE`), y deshabilitar, eliminar o cambiarle el correo a una cuenta de personal responde 403 (`CANNOT_DISABLE_ADMIN`, `CANNOT_DELETE_ADMIN`, `CANNOT_CHANGE_EMAIL_ON_STAFF`).
+
+Las cuentas de **revisión clínica**, en cambio, se gestionan desde el panel: a una cuenta que ya existe se le da o se le quita el rol desde su ficha, y a quien todavía no tiene cuenta se le da de alta en Usuarios → «Dar de alta a revisión clínica» (desde el 2026-10-17, decisión 36). Le llega un enlace de 72 horas para elegir su contraseña, y sirve con un correo de cualquier dominio. Cada uno de esos cambios le llega por correo a la persona.
 
 **Cambiar la contraseña** de una cuenta de personal, sea de administración o de revisión clínica:
 
@@ -548,16 +552,37 @@ No existe un rol «super admin»: todas las cuentas `admin` son iguales. La «pr
 
 - **La cuenta anterior no se toca.** Sigue siendo administradora, con su contraseña. Desde ese despliegue el seed solo mira a la nueva, y `ADMIN_RESET_PASSWORD` actúa sobre ella.
 - **Si el correo ya tiene cuenta, el seed la asciende** a `admin` sin tocar su contraseña. No usar el correo de un participante: una cuenta de personal sale de los datos del estudio (`consent_eligibility` exige `role == "student"`).
-- **Ni la creación ni el ascenso dejan fila en `audit_logs`**; solo queda el registro de arranque de Railway. El seed escribe en la bitácora únicamente cuando restablece una contraseña.
+- **La creación y el ascenso dejan fila y avisan** (desde el 2026-10-17, decisión 17c del PO). La fila es `grant_admin`, escrita como `system` con `{source: "seed_admin", previous_role, new_account}`. El correo va a esa dirección, y solo a ella, y no lleva la contraseña. Sin `RESEND_API_KEY` no sale, y el registro lo dice: `[seed_admin] aviso de administracion_creada: no enviado`. Hasta ese día solo quedaba el registro de arranque de Railway.
 
-**Retirar un administrador.** Como el panel no deja, es un SQL en la base, que tampoco deja fila en la bitácora:
+**Retirar un administrador.** Como el panel no deja, es un SQL en la base, en un solo bloque `DO`. Comprueba que el correo es de una cuenta de administración activa y que queda otra; si no, aborta sin tocar nada. Deshabilita la cuenta y escribe su fila en la bitácora, `disable_user` como `system`, en la misma transacción. Hay que cambiar el correo y el motivo de las dos primeras líneas:
 
 ```sql
-UPDATE users SET disabled_at = now(), disabled_reason = 'Cuenta de administración retirada'
-WHERE email = '<correo>' AND role = 'admin';
+DO $$
+DECLARE
+  correo text := '<correo>';
+  motivo text := '<por qué se retira, al menos 10 caracteres>';
+  objetivo uuid;
+BEGIN
+  SELECT id INTO objetivo FROM users
+   WHERE lower(email) = lower(trim(correo)) AND role = 'admin' AND disabled_at IS NULL;
+  IF objetivo IS NULL THEN
+    RAISE EXCEPTION 'No hay una cuenta de administración activa con el correo %', correo;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM users WHERE role = 'admin' AND disabled_at IS NULL AND id <> objetivo) THEN
+    RAISE EXCEPTION 'Es la última cuenta de administración activa: no se retira';
+  END IF;
+  UPDATE users SET disabled_at = now(), disabled_reason = 'Cuenta de administración retirada'
+   WHERE id = objetivo;
+  INSERT INTO audit_logs (actor_id, actor_role, action, target_type, target_id, detail)
+  VALUES (NULL, 'system', 'disable_user', 'user', objetivo,
+          jsonb_build_object('reason', motivo, 'source', 'sql', 'role', 'admin'));
+  RAISE NOTICE 'Cuenta retirada: %', objetivo;
+END $$;
 ```
 
-Una cuenta deshabilitada no inicia sesión ni recibe el enlace de recuperación, y el seed no la reactiva aunque siga nombrada en `ADMIN_EMAIL`. Antes de retirar una, comprobar que queda otra cuenta `admin` activa.
+Probado el 2026-10-17 contra una base de pruebas: retira la cuenta y deja su fila, no retira la última y avisa si el correo no es de una cuenta activa. Una cuenta deshabilitada no inicia sesión ni recibe el enlace de recuperación, y el seed no la reactiva aunque siga nombrada en `ADMIN_EMAIL`.
+
+**Un SQL no puede mandar correo**, así que a la persona le avisa quien la retira. Es la única excepción a que cada cambio de rol le llegue por correo a la persona afectada. Si se quiere automática, la salida es una variable de despliegue en el seed, como para crear.
 
 **Cada cambio de variable redespliega y reinicia el servidor**: corta las respuestas que estén a medias. Con el estudio en marcha, hacerlo fuera de su horario; las dos primeras filas de la tabla no lo necesitan.
 

@@ -45,7 +45,10 @@ type StudentAction =
   | 'session_deleted_hard'
   | 'user_messages_hard_delete'
 
-type SystemAction = 'user_login_failed'
+// `grant_admin` la escribe el seed (`seed_admin`) como `system` al crear o
+// ascender a un administrador: es la única huella de que alguien recibió la
+// administración, que no se concede desde el panel (decisión 17c del PO).
+type SystemAction = 'user_login_failed' | 'grant_admin'
 
 // Rol clínico (mig 014). `view_student_identity` la escribe el revisor;
 // conceder y retirar el rol las escribe el admin, pero las tres cuentan la
@@ -146,6 +149,7 @@ const ACTION_LABELS: Record<string, string> = {
   study_import: 'Importó datos del estudio',
   // System events
   user_login_failed: 'Login fallido',
+  grant_admin: 'Concedió rol de administración',
 }
 
 const ACTION_CHIP_STYLES: Record<string, React.CSSProperties> = {
@@ -285,6 +289,13 @@ const ACTION_CHIP_STYLES: Record<string, React.CSSProperties> = {
     background: 'var(--danger-50)',
     color: 'var(--danger-700)',
     borderColor: 'var(--danger-200)',
+  },
+  // Igual que conceder la revisión clínica: abre un acceso, así que es un
+  // hecho a vigilar.
+  grant_admin: {
+    background: 'var(--warn-50)',
+    color: 'var(--warn-700)',
+    borderColor: 'var(--warn-200)',
   },
 }
 
@@ -772,6 +783,7 @@ export default function AuditLogs() {
             </optgroup>
             <optgroup label="Sistema">
               <option value="user_login_failed">{ACTION_LABELS.user_login_failed}</option>
+              <option value="grant_admin">{ACTION_LABELS.grant_admin}</option>
             </optgroup>
           </select>
         </div>

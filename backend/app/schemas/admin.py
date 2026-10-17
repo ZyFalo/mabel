@@ -4,7 +4,7 @@ from typing import Any, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.schemas.auth import validar_correo
+from app.schemas.auth import validar_correo, validar_correo_institucional, validar_nombre_visible
 
 T = TypeVar("T")
 
@@ -269,12 +269,14 @@ class AuditLogItem(BaseModel):
 class ChangeUserEmailRequest(BaseModel):
     """Payload para PATCH /admin/users/:id/email. Motivo obligatorio (auditado).
 
-    El dominio institucional NO se exige, por decisión del PO (2026-09-19):
-    un administrador puede poner un correo externo cuando haga falta y la
-    pantalla avisa de ello. Lo que sí se mantiene es el resto del validador
-    del registro —formato de la parte local y topes de RFC 5321—, porque esa
-    parte cubre un defecto real: en el QA del 2026-09-14 entró una cuenta con
-    ~1.000 caracteres antes de la arroba.
+    El correo nuevo tiene que ser del dominio institucional, con el mismo
+    validador que el registro (decisión 17b del PO, 2026-10-13; cambio
+    `alcances-del-admin`). Desde el 2026-09-19 se admitía cualquier dominio,
+    con un aviso en pantalla, y con eso el administrador podía mover la cuenta
+    de un estudiante a un buzón suyo y entrar con «¿Olvidaste tu contraseña?».
+    El validador trae además el formato de la parte local y los topes de RFC
+    5321, que cubren un defecto real: en el QA del 2026-09-14 entró una cuenta
+    con ~1.000 caracteres antes de la arroba.
 
     El motivo sigue el contrato de `DisableUserRequest` y
     `ChangeUserRoleRequest`: mínimo 10 caracteres. Cambiar el correo de
@@ -287,8 +289,8 @@ class ChangeUserEmailRequest(BaseModel):
 
     @field_validator("email")
     @classmethod
-    def _formato_y_tamano(cls, v: str) -> str:
-        return validar_correo(v)
+    def _institucional(cls, v: str) -> str:
+        return validar_correo_institucional(v)
 
 
 class DisableUserRequest(BaseModel):
@@ -310,6 +312,44 @@ class ChangeUserRoleRequest(BaseModel):
 
     role: Literal["student", "clinical_reviewer"]
     reason: str = Field(min_length=10, max_length=500)
+
+
+class CreateClinicalReviewerRequest(BaseModel):
+    """Payload para POST /admin/users/clinical-reviewers (decisión 36, 2026-10-17).
+
+    Da de alta a la persona de revisión clínica sin que tenga que registrarse:
+    el registro solo admite el dominio institucional de los estudiantes, y el
+    correo de Bienestar puede ser de otro. Por eso el correo admite cualquier
+    dominio, con el formato y los topes del registro (`validar_correo`). El
+    nombre sigue las reglas del nombre visible, y el motivo, el contrato de
+    `ChangeUserRoleRequest`: la acción es la misma, conceder el rol.
+    """
+
+    email: str
+    display_name: str
+    reason: str = Field(min_length=10, max_length=500)
+
+    @field_validator("email")
+    @classmethod
+    def _formato_y_tamano(cls, v: str) -> str:
+        return validar_correo(v)
+
+    @field_validator("display_name")
+    @classmethod
+    def _nombre(cls, v: str) -> str:
+        return validar_nombre_visible(v)
+
+
+class CreateClinicalReviewerResponse(BaseModel):
+    """Respuesta del alta. Sin la ficha: el panel la abre con `?user=<id>`.
+
+    `invitation_sent` dice si salió el correo con el enlace para elegir la
+    contraseña. Si no salió, la cuenta existe igual y la persona puede usar
+    «¿Olvidaste tu contraseña?».
+    """
+
+    id: uuid.UUID
+    invitation_sent: bool
 
 
 class BulkUserActionRequest(BaseModel):

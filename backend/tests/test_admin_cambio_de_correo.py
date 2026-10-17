@@ -7,8 +7,12 @@ escribiera decidiera añadir. Esta batería es la primera de
 `AdminUsersService` — el servicio no tenía ninguna, aunque `support.py`
 construyó `FakeAsyncSession` precisamente para él.
 
-Las cuatro cosas que vigila, por orden de gravedad:
+Las cinco cosas que vigila, por orden de gravedad:
 
+0. **Solo el dominio institucional** (decisión 17b del PO, cambio
+   `alcances-del-admin`, 2026-10-17). Hasta entonces el panel admitía
+   cualquier dominio, y el administrador podía mover la cuenta de un
+   estudiante a un buzón suyo y entrar con «¿Olvidaste tu contraseña?».
 1. **El duplicado no llega a la base.** `users.email` es UNIQUE; sin la
    guarda, el fallo saldría como un 500 de integridad y no como un mensaje
    que el administrador pueda entender.
@@ -33,8 +37,15 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
+import httpx
 import pytest
+from fastapi import FastAPI
+from pydantic import ValidationError
 
+from app.core.database import get_db
+from app.middleware.auth import require_admin
+from app.routers.admin import users_router
+from app.schemas.admin import ChangeUserEmailRequest
 from app.services.admin.users_service import AdminUsersService
 from tests.support import FakeAsyncSession, make_user
 
@@ -84,26 +95,52 @@ class TestElCambioOcurre:
 
         assert usuario.email == "nueva.persona@academia.umb.edu.co"
 
-    async def test_admite_un_correo_externo(self):
-        """Decisión del PO: el panel puede poner un correo no institucional.
-        La advertencia va en la pantalla, no en una excepción."""
+
+
+class TestSoloElDominioInstitucional:
+    """Decisión 17b del PO: el correo nuevo tiene que ser del dominio institucional."""
+
+    @pytest.mark.parametrize(
+        "correo",
+        ["persona@gmail.com", "ana.perez@umb.edu.co", "ana@academia.umb.edu.co.evil.com", "ana@xacademia.umb.edu.co"],
+    )
+    def test_el_esquema_rechaza_otro_dominio(self, correo):
+        with pytest.raises(ValidationError, match="institucional"):
+            ChangeUserEmailRequest(email=correo, reason=MOTIVO)
+
+    def test_el_esquema_acepta_el_institucional(self):
+        pedido = ChangeUserEmailRequest(email=" Ana.Perez@ACADEMIA.umb.edu.co ", reason=MOTIVO)
+
+        assert pedido.email == "ana.perez@academia.umb.edu.co"
+
+    async def test_la_ruta_responde_422_sin_cambiar_nada(self):
+        u = make_user(email="viejo@academia.umb.edu.co")
+        db = FakeAsyncSession([u])
+        app = FastAPI()
+        app.include_router(users_router.router, prefix="/api/v1")
+        app.dependency_overrides[require_admin] = lambda: make_user("admin", user_id=ADMIN_ID)
+        app.dependency_overrides[get_db] = lambda: db
+
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as cliente:
+            respuesta = await cliente.patch(
+                f"/api/v1/admin/users/{u.id}/email", json={"email": "persona@gmail.com", "reason": MOTIVO}
+            )
+
+        assert respuesta.status_code == 422
+        assert u.email == "viejo@academia.umb.edu.co"
+        assert db.audit_rows == []
+        assert db.commit_count == 0
+
+    async def test_la_fila_ya_no_dice_si_es_institucional(self):
+        """Ahora siempre lo es: un campo que vale siempre lo mismo no informa."""
         u = make_user(email="viejo@academia.umb.edu.co")
         service, db = montar(u)
 
-        usuario, _ = await service.change_user_email(
-            user_id=u.id,
-            nuevo_email="persona@gmail.com",
-            reason=MOTIVO,
-            admin_id=ADMIN_ID,
+        await service.change_user_email(
+            user_id=u.id, nuevo_email="nuevo@academia.umb.edu.co", reason=MOTIVO, admin_id=ADMIN_ID
         )
 
-        assert usuario.email == "persona@gmail.com"
-        fila = db.audit_rows[0]
-        assert fila.detail["institucional"] is False, (
-            "la bitácora tiene que registrar que el correo quedó fuera del "
-            "dominio institucional; es el dato que explica una cuenta rara "
-            "meses después"
-        )
+        assert "institucional" not in db.audit_rows[0].detail
 
 
 class TestLaBitacora:
