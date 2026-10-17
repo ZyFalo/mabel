@@ -33,6 +33,27 @@ JWT_EXPIRY_REMEMBER_DAYS = 7
 RESET_TOKEN_EXPIRY_HOURS = 1
 
 
+def nuevo_token_de_contrasena() -> tuple[str, str]:
+    """Un token para elegir contraseña: el que viaja en el enlace y su hash.
+
+    La base guarda solo el hash, y `validate_reset_token` y `reset_password`
+    lo recalculan con `hash_del_token`. Una sola regla para la recuperación y
+    para el alta de revisión clínica (cambio `alcances-del-admin`): con dos,
+    el día que una cambiara, los enlaces de la otra dejarían de abrir.
+    """
+    crudo = os.urandom(32).hex()
+    return crudo, hash_del_token(crudo)
+
+
+def hash_del_token(crudo: str) -> str:
+    return hashlib.sha256(crudo.encode()).hexdigest()
+
+
+def enlace_de_contrasena(crudo: str) -> str:
+    """La dirección que abre la pantalla de elegir contraseña con ese token."""
+    return f"{settings.public_base_url}/reset-password/{crudo}"
+
+
 class CredencialesInvalidas(ValueError):
     """El inicio de sesión falló, y a qué cuenta se intentó entrar.
 
@@ -183,8 +204,7 @@ class AuthService:
                 None,
             )
 
-        raw_token = os.urandom(32).hex()
-        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+        raw_token, token_hash = nuevo_token_de_contrasena()
         expires_at = datetime.now(UTC) + timedelta(hours=RESET_TOKEN_EXPIRY_HOURS)
 
         await self.password_reset_repo.create(
@@ -225,7 +245,7 @@ class AuthService:
         if self.email_service is None:
             return
 
-        enlace = f"{settings.public_base_url}/reset-password/{raw_token}"
+        enlace = enlace_de_contrasena(raw_token)
         asunto, html, texto = recuperacion_de_contrasena(
             nombre=user.display_name,
             enlace=enlace,
@@ -234,7 +254,7 @@ class AuthService:
         await self.email_service.send(to=user.email, subject=asunto, html=html, text=texto)
 
     async def validate_reset_token(self, raw_token: str) -> TokenValidationResponse:
-        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+        token_hash = hash_del_token(raw_token)
         record = await self.password_reset_repo.get_by_token_hash(token_hash)
 
         if not record:
@@ -253,7 +273,7 @@ class AuthService:
         failed-login lock: the 429 tells the person to recover the password,
         and doing so must unlock them.
         """
-        token_hash = hashlib.sha256(request.token.encode()).hexdigest()
+        token_hash = hash_del_token(request.token)
         record = await self.password_reset_repo.get_by_token_hash(token_hash)
 
         if not record:
@@ -265,5 +285,9 @@ class AuthService:
         hashed = await asyncio.to_thread(self.hash_password, request.new_password)
         await self.user_repo.update_password(record.user_id, hashed)
         await self.password_reset_repo.mark_used(record.id)
+        # Y los demás enlaces abiertos de la cuenta, que si no seguirían
+        # sirviendo hasta caducar: el de 72 horas del alta de revisión clínica
+        # abría aunque la persona ya hubiera elegido su contraseña con otro.
+        await self.password_reset_repo.anular_los_abiertos(record.user_id)
         usuario = await self.user_repo.get_by_id(record.user_id)
         return record.user_id, usuario.email if usuario else None

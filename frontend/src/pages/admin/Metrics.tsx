@@ -11,7 +11,7 @@ import BarChartWrapper from '../../components/admin/charts/BarChartWrapper'
 import DonutChartWrapper from '../../components/admin/charts/DonutChartWrapper'
 import LineChartWrapper from '../../components/admin/charts/LineChartWrapper'
 import MetricLineWithReference from '../../components/admin/charts/MetricLineWithReference'
-import { hasNonZeroValues, hasPlottableValues } from '../../components/admin/charts/chartData'
+import { hasNonZeroValues } from '../../components/admin/charts/chartData'
 import { CHART_COLORS } from '../../components/admin/charts/chartTheme'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
@@ -285,30 +285,9 @@ function TabUsage({
 
 // ---------------- Tab B: Wellbeing ----------------
 
+// Solo la Satisfacción (cambio `alcances-del-admin`, decisión 35 del PO,
+// 2026-10-17). Ver `WellbeingNoCheckinNotice`.
 interface WellbeingResponse {
-  mood_per_day: Array<{ date: string; mean: number }>
-  sleep_per_day: Array<{ date: string; mean: number }>
-  focus_distribution_per_week: Array<{
-    week: string
-    focus_category: string
-    count: number
-  }>
-  mood_summary: {
-    mean: number | null
-    median: number | null
-    std: number | null
-    ci95_low: number | null
-    ci95_high: number | null
-    min: number | null
-    max: number | null
-  } | null
-  // Campos nuevos del check-in extendido 2026-05-23. Sesiones legacy
-  // sin energy/stress/loneliness/sleep_quality llegan como [].
-  // El frontend renderea cada chart con su propio empty-state.
-  energy_per_day?: Array<{ date: string; mean: number }>
-  stress_per_day?: Array<{ date: string; mean: number }>
-  loneliness_per_day?: Array<{ date: string; mean: number }>
-  sleep_quality_distribution?: Array<{ quality: string; count: number }>
   // Rating de corazones agregado (mig 011). Mean en [1, 5] o null si
   // no hay ratings en el rango. Distribution es por valor (1..5).
   session_rating_summary?: {
@@ -318,35 +297,40 @@ interface WellbeingResponse {
   }
 }
 
-// Etiquetas humanas para sleep_quality (mantenidas en frontend para
-// no acoplar el dashboard al schema de `constants/checkin.ts` student-
-// side y para tener libertad de copy específica del admin).
-const SLEEP_QUALITY_LABEL: Record<string, string> = {
-  mal: 'Mal',
-  regular: 'Regular',
-  bien: 'Bien',
-  muy_bien: 'Muy bien',
-}
-
-// Etiquetas humanas para focos. Misma fuente que el student-side
-// FOCUS_LABEL_MAP pero duplicada aquí porque el dashboard admin
-// también recibe categorías legacy que pueden no estar en el catálogo
-// actual (ej. focos de sesiones de hace meses con catálogos previos).
-const FOCUS_LABEL_ADMIN: Record<string, string> = {
-  Academico: 'Académico',
-  Social: 'Social',
-  Familiar: 'Familiar',
-  Pareja: 'Pareja',
-  Salud: 'Salud',
-  Economico: 'Económico',
-  Futuro: 'Futuro',
-  Otro: 'Otro',
-  unknown: 'Sin clasificar',
-}
-
-function fmtNum(v: number | null | undefined, digits = 2): string {
-  if (v == null || !Number.isFinite(v)) return '—'
-  return v.toFixed(digits)
+/**
+ * Por qué Bienestar ya no muestra el check-in (cambio `alcances-del-admin`,
+ * decisión 35 del PO, 2026-10-17). Lo que el estudiante responde antes de
+ * conversar —ánimo, energía, agobio, compañía, sueño y preocupaciones— se
+ * podía unir con su nombre: con un grupo de una sola persona, con el CSV de
+ * Bienestar junto al de Uso, o con la media de un día en que solo respondió
+ * una. Los check-ins de la tesis se sacan aparte, una vez, al cierre. El aviso
+ * va también mientras carga, como el de Seguridad.
+ */
+function WellbeingNoCheckinNotice() {
+  return (
+    <div
+      role="note"
+      aria-label="Qué muestra esta pestaña"
+      className="flex items-start gap-2.5 rounded-lg px-4 py-3 text-[13px] leading-relaxed"
+      style={{
+        background: 'var(--ink-50)',
+        border: '1px solid var(--ink-200)',
+        color: 'var(--ink-600)',
+      }}
+    >
+      <Info
+        className="w-4 h-4 mt-0.5 shrink-0"
+        style={{ color: 'var(--ink-500)' }}
+        aria-hidden="true"
+      />
+      <p className="m-0">
+        <strong style={{ color: 'var(--ink-700)' }}>El check-in no se muestra en el panel.</strong>{' '}
+        Lo que cada estudiante responde antes de conversar se podía unir con su nombre, así que no
+        aparece aquí ni en ningún CSV. Los check-ins de quienes aceptaron la investigación se sacan
+        una sola vez, al cerrar el estudio, para la tesis.
+      </p>
+    </div>
+  )
 }
 
 function TabWellbeing({
@@ -364,57 +348,12 @@ function TabWellbeing({
     refreshKey,
     cohort,
   )
-  // Rules of Hooks: every hook must run on every render in the SAME order.
-  // Previously this component early-returned before calling useMemo, so the
-  // hook count changed between renders (4 → 5+) and React threw "Rendered
-  // more hooks than during the previous render." Fix: run every hook
-  // unconditionally with safe defaults, then early-return AFTER.
-  //
-  // We render mood and sleep as TWO separate charts (not a merged dual-axis
-  // chart) because their scales differ enough (mood 0–10 vs sleep 0–12 h,
-  // and pilot data often shows sleep < 1 h) that mixing them in one chart
-  // pins the sleep line to the X axis and the user thinks it's missing.
-  const moodSeries = useMemo(
-    () => (data?.mood_per_day ?? []).map((p) => ({ date: p.date, mood: p.mean })),
-    [data],
-  )
-  const sleepSeries = useMemo(
-    () => (data?.sleep_per_day ?? []).map((p) => ({ date: p.date, sueno: p.mean })),
-    [data],
-  )
-  // Series 1-4 de los segmented sliders nuevos del check-in. Cada uno
-  // se rendera en su propio chart de línea — escala 1-4 — para que la
-  // tendencia sea legible (no mezclados con mood que es 0-10).
-  const energySeries = useMemo(
-    () => (data?.energy_per_day ?? []).map((p) => ({ date: p.date, energy: p.mean })),
-    [data],
-  )
-  const stressSeries = useMemo(
-    () => (data?.stress_per_day ?? []).map((p) => ({ date: p.date, stress: p.mean })),
-    [data],
-  )
-  const lonelinessSeries = useMemo(
-    () => (data?.loneliness_per_day ?? []).map((p) => ({ date: p.date, loneliness: p.mean })),
-    [data],
-  )
-  // Distribución de calidad de sueño — bar único agregado todo el rango
-  // (no apilado por semana porque las 4 categorías ya bastan para leer
-  // patrón sin saturar). Las etiquetas se humanizan en el render.
-  const sleepQualityData = useMemo(() => {
-    const order = ['mal', 'regular', 'bien', 'muy_bien']
-    const raw = data?.sleep_quality_distribution ?? []
-    return order
-      .map((q) => {
-        const found = raw.find((r) => r.quality === q)
-        return found ? { quality: SLEEP_QUALITY_LABEL[q] ?? q, count: found.count } : null
-      })
-      .filter((x): x is { quality: string; count: number } => x !== null)
-  }, [data])
 
   // Rating de corazones — distribución por valor (1..5). Garantizamos
   // que las 5 columnas siempre aparezcan (incluso con 0) para que el
   // chart muestre la silueta completa de la escala, no solo los
-  // valores efectivamente votados.
+  // valores efectivamente votados. El hook va antes de cualquier
+  // `return` (Rules of Hooks).
   const ratingDistData = useMemo(() => {
     const raw = data?.session_rating_summary?.distribution ?? []
     return [1, 2, 3, 4, 5].map((v) => {
@@ -423,277 +362,28 @@ function TabWellbeing({
     })
   }, [data])
 
-  const focusData = useMemo(() => {
-    // `byWeek` holds only the per-category COUNTS (numbers). The week
-    // label is later attached when we build the `rows` array below.
-    // Earlier this map was initialized with `{ week: 0 }` which then got
-    // spread into the row AFTER `{ week }`, overwriting the real label
-    // with `0` — that's why the BarChart X axis showed "0" instead of
-    // the week date.
-    const byWeek: Record<string, Record<string, number>> = {}
-    const categories = new Set<string>()
-    for (const row of data?.focus_distribution_per_week ?? []) {
-      categories.add(row.focus_category)
-      if (!byWeek[row.week]) byWeek[row.week] = {}
-      byWeek[row.week][row.focus_category] = (byWeek[row.week][row.focus_category] ?? 0) + row.count
-    }
-    const cats = Array.from(categories)
-    const rows = Object.entries(byWeek).map(([week, vals]) => ({
-      ...vals,
-      week,
-    }))
-    rows.sort((a, b) => a.week.localeCompare(b.week))
-    return { rows, cats }
-  }, [data])
-
-  // El tab se considera vacío solo si NINGUNA de las dimensiones
-  // tiene datos. Antes solo miraba mood+sleep, lo cual ocultaba
-  // todo el tab cuando habia sesiones nuevas con solo energy/stress
-  // marcados — escenario realista del piloto.
-  const empty =
-    !data ||
-    ((data.mood_per_day?.length ?? 0) === 0 &&
-      (data.sleep_per_day?.length ?? 0) === 0 &&
-      (data.energy_per_day?.length ?? 0) === 0 &&
-      (data.stress_per_day?.length ?? 0) === 0 &&
-      (data.loneliness_per_day?.length ?? 0) === 0 &&
-      (data.sleep_quality_distribution?.length ?? 0) === 0 &&
-      (data.session_rating_summary?.count ?? 0) === 0)
-  if (loading || error || empty) {
+  if (loading || error || !data) {
     return (
-      <TabState
-        loading={loading}
-        error={error}
-        empty={!loading && !error && empty}
-        emptyTitle="Nadie ha respondido el check-in en estas fechas"
-        emptyDetail="Todo lo de esta pestaña sale de las preguntas que Mabel hace antes de conversar, y responderlas es opcional. Amplía el rango de fechas, o quita el filtro de grupo si tienes uno puesto."
-      />
+      <div className="flex flex-col gap-4">
+        <WellbeingNoCheckinNotice />
+        <TabState
+          loading={loading}
+          error={error}
+          empty={!loading && !error && !data}
+          emptyTitle="Sin calificaciones en estas fechas"
+          emptyDetail="Esta pestaña muestra los corazones con que los estudiantes califican sus conversaciones, y calificar es voluntario. Amplía el rango de fechas, o quita el filtro de grupo si tienes uno puesto."
+        />
+      </div>
     )
   }
 
-  const summary = data!.mood_summary
+  const rating = data.session_rating_summary
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* ════════════════════════════════════════════════════════════
-          BLOQUE 1 — Estado emocional (4 sliders del check-in)
-          Las 4 dimensiones afectivas en escala unificada 1-5/1-4
-          mostradas juntas para que el admin lea correlaciones de
-          un vistazo (ej. ánimo bajo + energía baja = patrón típico
-          de fatiga emocional).
-          ════════════════════════════════════════════════════════════ */}
-      <SectionHeading
-        title="Cómo se sienten"
-        subtitle="Las cuatro preguntas que Mabel hace antes de conversar"
-      />
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <ChartCard
-            title="Ánimo por día"
-            subtitle="De 1 (Muy mal) a 5 (Excelente)"
-            info="Cómo dijeron sentirse, de media, cada día: 1 es «Muy mal» y 5 «Excelente». Las respuestas antiguas, que usaban una escala de 0 a 10, se traducen a esta misma escala."
-          >
-            {moodSeries.length === 0 ? (
-              <PanelVacio altura={170}>Nadie indicó cómo se sentía en estas fechas.</PanelVacio>
-            ) : (
-              <LineChartWrapper
-                data={moodSeries}
-                lines={[{ key: 'mood', label: 'Ánimo', color: CHART_COLORS.primary }]}
-                yLabel="Ánimo (1-5)"
-                height={170}
-              />
-            )}
-          </ChartCard>
-          <ChartCard
-            title="Energía por día"
-            subtitle="De 1 (sin batería) a 4 (con todo)"
-            info="Cuánta energía dijeron tener, de media, cada día: 1 es «sin batería» y 4 «con todo». Junto al ánimo cambia la lectura: ánimo bajo con poca energía apunta a agotamiento; ánimo bajo con energía normal, a otra cosa."
-          >
-            {energySeries.length === 0 ? (
-              <PanelVacio altura={170}>
-                Nadie respondió por su energía. La pregunta es reciente: las conversaciones
-                anteriores no la incluían.
-              </PanelVacio>
-            ) : (
-              <LineChartWrapper
-                data={energySeries}
-                lines={[{ key: 'energy', label: 'Energía', color: CHART_COLORS.success }]}
-                yLabel="Energía (1-4)"
-                height={170}
-              />
-            )}
-          </ChartCard>
-          <ChartCard
-            title="Agobio por día"
-            subtitle="De 1 (nada) a 4 (muchísimo)"
-            info="Cuánto agobio dijeron sentir, de media, cada día: 1 es «nada» y 4 «muchísimo». La pregunta está tomada de la Escala de Estrés Percibido (PSS-4), validada en universitarios colombianos. Varios días altos seguidos suelen coincidir con épocas de parciales o entregas."
-          >
-            {stressSeries.length === 0 ? (
-              <PanelVacio altura={170}>
-                Nadie respondió por su agobio. La pregunta es reciente: las conversaciones
-                anteriores no la incluían.
-              </PanelVacio>
-            ) : (
-              <LineChartWrapper
-                data={stressSeries}
-                lines={[{ key: 'stress', label: 'Agobio', color: CHART_COLORS.warning }]}
-                yLabel="Agobio (1-4)"
-                height={170}
-              />
-            )}
-          </ChartCard>
-          <ChartCard
-            title="Compañía por día"
-            subtitle="De 1 (muy solo/a) a 4 (muy acompañado/a)"
-            info="Cuán acompañados dijeron sentirse, de media, cada día: 1 es «muy solo/a» y 4 «muy acompañado/a». La pregunta está adaptada de la Escala de Soledad UCLA. Sentirse solo predice síntomas depresivos en universitarios por sí mismo, aparte del ánimo."
-          >
-            {lonelinessSeries.length === 0 ? (
-              <PanelVacio altura={170}>
-                Nadie respondió por su compañía. La pregunta es reciente: las conversaciones
-                anteriores no la incluían.
-              </PanelVacio>
-            ) : (
-              <LineChartWrapper
-                data={lonelinessSeries}
-                lines={[{ key: 'loneliness', label: 'Compañía', color: CHART_COLORS.violet }]}
-                yLabel="Compañía (1-4)"
-                height={170}
-              />
-            )}
-          </ChartCard>
-        </div>
-
-        {/* Sidebar derecho: resumen estadistico del animo */}
-        <div className="bg-white border border-gray-200 rounded-lg p-4 self-start">
-          <div className="flex items-center mb-3" style={{ gap: 6 }}>
-            <h3 className="text-sm font-semibold text-text-primary">Resumen del ánimo</h3>
-            <InfoHint text="Resumen numérico del ánimo en las fechas elegidas, en la escala de 1 a 5. El intervalo de confianza del 95 % marca el rango donde razonablemente está la media real: con pocas respuestas sale ancho, y eso es honesto, no un fallo." />
-          </div>
-          {summary ? (
-            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-              <SummaryRow label="Media" value={fmtNum(summary.mean)} />
-              <SummaryRow label="Mediana" value={fmtNum(summary.median)} />
-              <SummaryRow label="Desv. típica" value={fmtNum(summary.std)} />
-              <SummaryRow
-                label="IC 95%"
-                value={
-                  summary.ci95_low == null || summary.ci95_high == null
-                    ? '—'
-                    : `${fmtNum(summary.ci95_low)} — ${fmtNum(summary.ci95_high)}`
-                }
-              />
-              <SummaryRow label="Mínimo" value={fmtNum(summary.min)} />
-              <SummaryRow label="Máximo" value={fmtNum(summary.max)} />
-            </dl>
-          ) : (
-            <p className="text-[12px] text-ink-500 leading-relaxed">
-              Nadie indicó cómo se sentía en estas fechas, así que no hay nada que resumir.
-            </p>
-          )}
-          <p className="text-[11px] text-ink-500 italic mt-3 leading-relaxed">
-            Escala de 1 a 5 · 1 = Muy mal, 3 = Neutral, 5 = Excelente
-          </p>
-        </div>
-      </div>
-
-      {/* ════════════════════════════════════════════════════════════
-          BLOQUE 2 — Sueño (calidad principal + horas secundario)
-          La calidad subjetiva predice mejor que las horas absolutas
-          (SHAWQ, Frontiers in Sleep 2023), por eso es primaria.
-          Las horas quedan como detalle complementario opcional.
-          ════════════════════════════════════════════════════════════ */}
-      <SectionHeading
-        title="Sueño"
-        subtitle="Qué tal durmieron (lo principal) y cuántas horas (opcional)"
-      />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ChartCard
-          title="Calidad de sueño"
-          subtitle="Todas las respuestas de las fechas elegidas"
-          info="Cuántas veces se respondió cada nivel al preguntar qué tal se durmió. Es la medida principal de sueño: la literatura (SHAWQ, Frontiers in Sleep 2023) muestra que cómo se percibe el descanso predice el bienestar mejor que el número de horas."
-        >
-          {!hasPlottableValues(sleepQualityData, ['count']) ? (
-            <PanelVacio altura={220}>Nadie dijo qué tal durmió en estas fechas.</PanelVacio>
-          ) : (
-            <BarChartWrapper
-              data={sleepQualityData}
-              bars={[{ key: 'count', label: 'Check-ins', color: CHART_COLORS.cyan }]}
-              xKey="quality"
-              yLabel="Check-ins"
-              height={220}
-            />
-          )}
-        </ChartCard>
-        <ChartCard
-          title="Horas de sueño por día"
-          subtitle="Promedios diarios · campo opcional"
-          info="Cuántas horas se durmió de media cada día. Decir las horas exactas es opcional y está plegado en el formulario, así que la mayoría no lo rellena; cuando hay respuestas, completan la medida de calidad con una cifra."
-        >
-          {sleepSeries.length === 0 ? (
-            <PanelVacio altura={220}>
-              Nadie anotó las horas exactas. Es un campo opcional y plegado en el formulario, así
-              que casi nunca se rellena: la calidad del sueño, al lado, sí suele responderse.
-            </PanelVacio>
-          ) : (
-            <LineChartWrapper
-              data={sleepSeries}
-              lines={[{ key: 'sueno', label: 'Sueño (h)', color: CHART_COLORS.cyan }]}
-              yLabel="Horas"
-              height={220}
-            />
-          )}
-        </ChartCard>
-      </div>
-
-      {/* ════════════════════════════════════════════════════════════
-          BLOQUE 3 — Contexto temático (focos de preocupación)
-          Multi-select con 8 categorías ampliadas (incluyendo Pareja
-          y Futuro post-recomendación del agente research-analytics).
-          ════════════════════════════════════════════════════════════ */}
-      <SectionHeading title="Preocupaciones" subtitle="¿De dónde viene lo que sienten?" />
-      <ChartCard
-        title="Preocupaciones por semana"
-        subtitle="Se puede marcar más de una"
-        info="Qué preocupaciones marcaron los estudiantes, semana a semana. Se pueden marcar varias a la vez, así que cada una cuenta por separado y el total de una semana puede superar el número de personas."
-      >
-        {/* No basta con `rows.length`: una semana puede llegar con todas
-            sus categorías en cero, y entonces Recharts dibuja los ejes sin
-            ninguna barra y el panel se lee como «esa semana nadie estaba
-            preocupado» en vez de «no hay respuestas». */}
-        {!hasPlottableValues(focusData.rows, focusData.cats) ? (
-          <PanelVacio altura={260}>
-            Nadie marcó preocupaciones en estas fechas. Marcarlas es opcional.
-          </PanelVacio>
-        ) : (
-          <BarChartWrapper
-            data={focusData.rows}
-            bars={focusData.cats.map((cat, idx) => ({
-              key: cat,
-              label: FOCUS_LABEL_ADMIN[cat] ?? cat,
-              stackId: 'focus',
-              color: [
-                CHART_COLORS.accent,
-                CHART_COLORS.primary,
-                CHART_COLORS.warning,
-                CHART_COLORS.violet,
-                CHART_COLORS.cyan,
-                CHART_COLORS.success,
-                'rgb(168, 85, 247)',
-                'rgb(20, 184, 166)',
-              ][idx % 8],
-            }))}
-            xKey="week"
-            yLabel="Check-ins"
-            height={260}
-          />
-        )}
-      </ChartCard>
-
-      {/* ════════════════════════════════════════════════════════════
-          BLOQUE 4 — Satisfacción (corazones post-sesión)
-          Métrica de UX subjetiva: el estudiante mismo califica sus
-          conversaciones de 1 a 5 corazones desde el header del chat.
-          ════════════════════════════════════════════════════════════ */}
+    <div className="flex flex-col gap-4">
+      <WellbeingNoCheckinNotice />
+      {/* Satisfacción (corazones post-sesión): el estudiante califica sus
+          conversaciones de 1 a 5 corazones desde la cabecera del chat. */}
       <SectionHeading
         title="Satisfacción"
         subtitle="Los corazones con que califican la conversación al terminar"
@@ -704,19 +394,17 @@ function TabWellbeing({
             <h3 className="text-sm font-semibold text-text-primary">Calificación promedio</h3>
             <InfoHint text="Media de los corazones, de 1 a 5, con que los estudiantes calificaron sus conversaciones en estas fechas. Calificar es voluntario, así que con pocas calificaciones la media se mueve mucho." />
           </div>
-          {data?.session_rating_summary &&
-          data.session_rating_summary.count > 0 &&
-          data.session_rating_summary.mean != null ? (
+          {rating && rating.count > 0 && rating.mean != null ? (
             <div className="flex flex-col gap-1">
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-bold" style={{ color: 'var(--mabel-600)' }}>
-                  {data.session_rating_summary.mean.toFixed(2)}
+                  {rating.mean.toFixed(2)}
                 </span>
                 <span className="text-sm text-ink-500">/ 5</span>
               </div>
               <span className="text-xs text-ink-500">
-                {data.session_rating_summary.count} calificación
-                {data.session_rating_summary.count === 1 ? '' : 'es'} en el rango
+                {rating.count} calificación
+                {rating.count === 1 ? '' : 'es'} en el rango
               </span>
             </div>
           ) : (
@@ -732,7 +420,7 @@ function TabWellbeing({
             subtitle="Cuántos estudiantes eligieron cada valor"
             info="Cuántas veces se eligió cada número de corazones. Permite ver lo que la media esconde: si hay muchos cinco y muchos unos a la vez, o si casi todo se concentra en cinco y la escala apenas se usa."
           >
-            {(data?.session_rating_summary?.count ?? 0) === 0 ? (
+            {(rating?.count ?? 0) === 0 ? (
               <PanelVacio altura={200}>
                 Nadie ha calificado su conversación en estas fechas.
               </PanelVacio>
@@ -753,10 +441,10 @@ function TabWellbeing({
 }
 
 /**
- * Encabezado de sección dentro de un tab. Visual minimal: línea
- * superior + título + subtítulo opcional. Usado en TabWellbeing
- * para separar los 4 bloques temáticos (Estado emocional / Sueño /
- * Contexto temático / Satisfacción).
+ * Encabezado de sección dentro de un tab. Visual minimal: título +
+ * subtítulo opcional. Lo usa TabWellbeing para su única sección, la
+ * Satisfacción: los tres bloques del check-in salieron del panel el
+ * 2026-10-17 (`alcances-del-admin`).
  */
 function SectionHeading({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
@@ -764,17 +452,6 @@ function SectionHeading({ title, subtitle }: { title: string; subtitle?: string 
       <h2 className="text-base font-semibold text-text-primary leading-tight">{title}</h2>
       {subtitle && <span className="text-[12px] text-ink-500">{subtitle}</span>}
     </div>
-  )
-}
-
-function SummaryRow({ label, value }: { label: string; value: string }) {
-  return (
-    <>
-      <dt className="text-[11px] font-semibold uppercase tracking-wider text-ink-500 self-center">
-        {label}
-      </dt>
-      <dd className="text-text-primary tabular-nums">{value}</dd>
-    </>
   )
 }
 
@@ -1796,24 +1473,27 @@ export default function Metrics() {
               marginBottom: 0,
             }}
           >
-            Cómo se usa Mabel, cómo están los estudiantes, cómo responde el servicio y qué dice el
-            estudio.
+            Cómo se usa Mabel, cómo la califican, cómo responde el servicio y qué dice el estudio.
           </p>
         </div>
-        <ExportCsvButton
-          url="/admin/metrics/export.csv"
-          params={{
-            tab: activeTab,
-            from: range.from,
-            to: range.to,
-            ...(tabCohort ? { cohort: tabCohort } : {}),
-          }}
-          // El de Seguridad lleva «operativa» en el nombre: cuenta todos los
-          // eventos, también los de quien no aceptó la investigación, y no se
-          // puede mezclar con los CSV de la tesis (cambio `eventos-sueltos`).
-          filename={`metricas-${activeTab === 'safety' ? 'seguridad-operativa' : activeTab}-${range.from}_${range.to}${tabCohort ? `_${tabCohort}` : ''}.csv`}
-          onError={(msg) => addToast({ type: 'error', message: msg })}
-        />
+        {/* Bienestar no tiene CSV: era una fila por check-in, y el panel ya no
+            lee el check-in (cambio `alcances-del-admin`). */}
+        {activeTab !== 'wellbeing' && (
+          <ExportCsvButton
+            url="/admin/metrics/export.csv"
+            params={{
+              tab: activeTab,
+              from: range.from,
+              to: range.to,
+              ...(tabCohort ? { cohort: tabCohort } : {}),
+            }}
+            // El de Seguridad lleva «operativa» en el nombre: cuenta todos los
+            // eventos, también los de quien no aceptó la investigación, y no se
+            // puede mezclar con los CSV de la tesis (cambio `eventos-sueltos`).
+            filename={`metricas-${activeTab === 'safety' ? 'seguridad-operativa' : activeTab}-${range.from}_${range.to}${tabCohort ? `_${tabCohort}` : ''}.csv`}
+            onError={(msg) => addToast({ type: 'error', message: msg })}
+          />
+        )}
       </header>
 
       {/* Toolbar */}

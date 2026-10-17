@@ -6,6 +6,12 @@ on every boot:
 
 - If ADMIN_EMAIL/PASSWORD are not set → no-op (logs a warning, exits 0).
 - If the user does not exist → creates it with role='admin'.
+- If it exists with another role → promotes it to 'admin'.
+- Creating or promoting writes a `grant_admin` row to `audit_logs` as
+  `system`, in the same transaction, and then emails the account, and only
+  it (PO decision 17c, change `alcances-del-admin`, 2026-10-17). Until then
+  neither left any trace but Railway's boot log. An account that already is
+  an admin writes nothing and gets no email: this runs on every boot.
 - If it exists, its password is NOT touched: the one the admin set
   afterwards survives every deploy. That is «Cambiar contraseña» at the foot
   of the panel's menu, or the recovery link; until 2026-10-13 the panel had
@@ -26,6 +32,7 @@ import asyncio
 import os
 import re
 import sys
+import uuid
 from datetime import UTC, datetime
 
 import bcrypt
@@ -41,6 +48,8 @@ from app import models  # noqa: F401
 from app.core.config import settings
 from app.models.user import User
 from app.services.audit_service import audit_log_action
+from app.services.email_service import EmailService
+from app.services.email_templates import aviso_de_cambio_de_rol
 
 # Mismas reglas que `RegisterRequest.validate_password_strength`. Sin esto,
 # el admin (la cuenta de mayor privilegio) podria tener un password mas
@@ -66,6 +75,13 @@ def _verify(password: str, hashed: str) -> bool:
         return bcrypt.checkpw(password.encode(), hashed.encode())
     except ValueError:
         return False
+
+
+async def _avisar(user: User, cambio: str) -> None:
+    """El aviso a la cuenta, después del commit. `EmailService.send` nunca levanta."""
+    asunto, html, texto = aviso_de_cambio_de_rol(nombre=user.display_name, cambio=cambio)
+    enviado = await EmailService().send(to=user.email, subject=asunto, html=html, text=texto)
+    print(f"[seed_admin] aviso de {cambio}: {'enviado' if enviado else 'no enviado'}")
 
 
 def _reset_requested() -> bool:
@@ -104,7 +120,10 @@ async def seed_admin() -> int:
             user = result.scalar_one_or_none()
 
             if user is None:
+                # El `id` se da aquí para que la fila de la bitácora lo tenga
+                # sin esperar a un `flush`.
                 user = User(
+                    id=uuid.uuid4(),
                     email=email,
                     hashed_password=_hash(password),
                     display_name=display_name,
@@ -112,8 +131,18 @@ async def seed_admin() -> int:
                     created_at=datetime.now(UTC),
                 )
                 db.add(user)
+                await audit_log_action(
+                    db,
+                    actor_id=None,
+                    actor_role="system",
+                    action="grant_admin",
+                    target_type="user",
+                    target_id=user.id,
+                    details={"source": "seed_admin", "previous_role": None, "new_account": True},
+                )
                 await db.commit()
                 print(f"[seed_admin] created admin {email}")
+                await _avisar(user, "administracion_creada")
                 return 0
 
             # Compliance: si la cuenta fue deshabilitada explicitamente
@@ -130,7 +159,17 @@ async def seed_admin() -> int:
                 return 0
 
             changed = False
-            if user.role != "admin":
+            ascendida = user.role != "admin"
+            if ascendida:
+                await audit_log_action(
+                    db,
+                    actor_id=None,
+                    actor_role="system",
+                    action="grant_admin",
+                    target_type="user",
+                    target_id=user.id,
+                    details={"source": "seed_admin", "previous_role": user.role, "new_account": False},
+                )
                 user.role = "admin"
                 changed = True
 
@@ -154,6 +193,8 @@ async def seed_admin() -> int:
             if changed:
                 await db.commit()
                 print(f"[seed_admin] updated admin {email}")
+                if ascendida:
+                    await _avisar(user, "administracion_concedida")
             else:
                 print(f"[seed_admin] admin {email} already up-to-date")
 

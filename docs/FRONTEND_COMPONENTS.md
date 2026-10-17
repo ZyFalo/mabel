@@ -586,6 +586,7 @@ Ficha **única** del usuario (desde 2026-09-13; antes convivía con la página `
 - Editor de **cohorte** (`PATCH /admin/users/:id/cohort`).
 - Las tres acciones de **ciclo de vida** en el pie: `DisableUserModal`, `EnableUserModal` y `BulkActionModal` en modo `delete` con un solo usuario. Eliminar solo aparece si la cuenta ya está deshabilitada (verja de dos pasos, también exigida por el backend con 409); las **cuentas de personal** (`isStaffRole`: `admin` y `clinical_reviewer`) no exponen deshabilitar ni eliminar (anti lock-out).
 - **Cambio de rol** (D-29): botón que abre `ChangeRoleModal` para conceder o retirar `clinical_reviewer`. Solo aparece si el rol actual es `student` o `clinical_reviewer` —nunca sobre una cuenta `admin`— y si la cuenta **no** está deshabilitada. El rol se muestra con `formatRole`, no en crudo.
+- **Cambio de correo** (2026-09-19): botón que abre `ChangeEmailModal`, solo en cuentas de estudiante.
 
 Tras deshabilitar el panel **no se cierra**: recarga y ofrece el siguiente paso. `onUserChanged` avisa al listado para refrescar tabla y cohortes.
 
@@ -616,6 +617,30 @@ interface ChangeRoleModalProps {
 ```
 
 Importa `RawUserDetail` de `UserDetailDrawer` con `import type` — se borra al compilar, así que no arrastra en tiempo de ejecución al panel que lo renderiza. Convertirlo en un import normal **sí** crearía un ciclo.
+
+Al conceder, un recuadro avisa de que el rol solo se le da a una cuenta que ya existe, y remite a «Dar de alta a revisión clínica» para quien no la tiene (2026-10-17). Antes decía que había que pedir que se abriera el dominio del correo antes de que la persona se registrara. Desde ese día el servidor le avisa por correo a la cuenta de cada cambio.
+
+##### `ChangeEmailModal.tsx`
+Rectifica el correo de un estudiante (2026-09-19), hermano de `ChangeRoleModal`: motivo obligatorio de 10 a 500 caracteres y errores por código de estado. **Solo admite el dominio institucional** desde el 2026-10-17 (decisión 17b del PO, cambio `alcances-del-admin`). Lo comprueba con `INSTITUTIONAL_EMAIL_RE` de `constants/auth.ts`, sobre lo escrito recortado y en minúsculas, como lo normaliza el servidor. En cuanto hay una arroba y no casa, el campo queda `aria-invalid`, describe el error («Tiene que ser un correo @academia.umb.edu.co.», en una región `aria-live="polite"` y no `role="alert"`, que sonaría en cada pulsación) y el botón no deja enviar. Hasta ese día un dominio de fuera solo mostraba un aviso amarillo. El servidor también lo rechaza (422). El cuerpo dice que se avisa a las dos direcciones. Prueba: `components/admin/__pruebas__/cambio-de-correo-institucional.test.tsx`.
+
+##### `CreateReviewerModal.tsx`
+«Dar de alta a revisión clínica» (2026-10-17, decisión 36 del PO). Lo abre el botón de la cabecera de `pages/admin/Users.tsx` y es hermano de `ChangeEmailModal` y `ChangeRoleModal`:
+- pide correo (de cualquier dominio), nombre (2-100) y motivo (10-500), y repite la lista de lo que podrá hacer la persona con la misma redacción que `ChangeRoleModal` al conceder;
+- `POST /admin/users/clinical-reviewers` responde `{id, invitation_sent}`; con `invitation_sent` el toast es de éxito, y sin él es un `warning` que dice que el correo no salió y que la persona puede usar «¿Olvidaste tu contraseña?»;
+- después llama a `onCreated(id)`, con el que la página recarga el listado y abre la ficha (`?user=<id>`);
+- errores por código: 409 con el `detail` del servidor (el correo ya tiene cuenta), 403, 422 por `formatApiError`, y el resto con un texto fijo;
+- un solo `handleClose` con la guarda de `submitting` sirve para Escape, el fondo, la X y «Cancelar»;
+- `maxHeight` con desplazamiento, porque con la lista es más alto que sus hermanos.
+
+Prueba: `components/admin/__pruebas__/alta-de-revision-clinica.test.tsx`; está también en `components/__pruebas__/modales-son-dialogos.test.tsx`.
+
+```ts
+interface CreateReviewerModalProps {
+  open: boolean
+  onClose: () => void
+  onCreated: (id: string) => void
+}
+```
 
 ##### `StudentFilePanel.tsx`
 Ficha de consulta del estudiante detrás de un evento de seguridad (nuevo el 2026-09-14, D-29). Se abre desde el bloque de identidad de un evento y responde a la única pregunta que queda después de saber a quién contactar: qué conviene saber antes de escribirle. Carga `GET /admin/users/:id` y muestra identidad (correo real cuando el backend lo rellena, con caída a `email_masked`), cohorte, estado de la cuenta y actividad.

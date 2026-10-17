@@ -113,20 +113,19 @@ Cada card tiene tooltip `InfoHint` con la definición operativa, reescrita en la
 
 **Por qué «Eventos sin revisar» y no «Safety events 24h»** (fase 4): la tarjeta mostraba los eventos de las últimas 24 h mientras la píldora del menú lateral mostraba los pendientes — dos cifras distintas, sin explicación, para lo que quien mira lee como la misma cosa. De las dos, la accionable es la pendiente: un evento del martes que sigue sin revisar es **más** urgente, no menos, y desaparecía del resumen al cumplir un día. `safety_events_active` ya venía en la respuesta de `dashboard_kpis` (`metrics_service.py:517`); el frontend simplemente no lo leía.
 
-### 3.2 Gráficas (grid 2×2)
+### 3.2 Gráficas (tres)
 
-Títulos y tooltips reescritos en la fase 4; el título entre paréntesis es el que tenían antes.
+Títulos y tooltips reescritos en la fase 4; el título entre paréntesis es el que tenían antes. Dos arriba y las señales de riesgo a lo ancho. Eran cuatro, en 2×2, hasta el 2026-10-17: **«Cómo se sienten»** salió del Resumen con el resto del check-in (cambio `alcances-del-admin`, decisión 35 del PO; §6.3). Con un grupo de una persona era el ánimo de esa persona.
 
 | Gráfica | Qué significa | Datos | Wrapper |
 |---|---|---|---|
 | **Sesiones por día** (30d) | Tendencia de uso. Detecta caídas o picos inusuales día a día. | `sessions_per_day` | `LineChartWrapper` rojo |
-| **Cómo se sienten** (30d) — antes «Distribución de ánimo» | Respuestas del check-in agrupadas en las 5 caritas (`Muy mal · Mal · Neutral · Bien · Excelente`). Las respuestas antiguas de la escala 0-10 se pliegan a la carita más cercana (`0-3` → Mal, `4-6` → Neutral, `7-10` → Bien). | Buckets de `checkin_payload.mood` | `BarChartWrapper` rojo |
 | **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | Tendencia operativa. La línea roja marca el objetivo de 20 s; superarla varios días seguidos indica degradación del LLM o backend. | `AVG(latency_ms)` por día | `MetricLineWithReference` con umbral 20s |
 | **Señales de riesgo detectadas** (14d) — antes «Activaciones de guardrails» | Conteo diario de `risk_detected`. Muchas seguidas pueden significar una época de más tensión, o una lista de palabras vigiladas demasiado amplia (se ajusta en Configuración). | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
 
 **Claves de las series (contrato backend → frontend):** `sessions_per_day_30d` viaja como `{date, count}` y `latency_per_day_30d` como `{date, avg_ms}` (`metrics_service._sessions_per_day` / `._latency_per_day`). El frontend debe leer esas claves exactas; no existe un `value` genérico.
 
-**Estados vacíos por gráfica (fase 4)**: cada una explica su propia ausencia con un `EmptyChart` local en vez del «Sin datos suficientes» común de los wrappers, que no distingue «esto no ha pasado nunca» de «esto está mal configurado» — p. ej. «Nadie ha respondido el check-in · Responderlo es opcional: se puede empezar a conversar sin pasar por ahí». **La distribución de ánimo devuelve lista vacía si todos los tramos suman cero**: los `?? 0` que rellenan los cinco buckets fabricaban cinco columnas a ras del eje, que se leen como «todo el mundo respondió y salió cero» cuando la verdad es que no hay ninguna respuesta.
+**Estados vacíos por gráfica (fase 4)**: cada una explica su propia ausencia con un `EmptyChart` local en vez del «Sin datos suficientes» común de los wrappers, que no distingue «esto no ha pasado nunca» de «esto está mal configurado» — p. ej. «Todavía no hay conversaciones · Nadie ha abierto una conversación con Mabel en los últimos 30 días».
 
 ### 3.3 Sección inferior
 
@@ -235,17 +234,31 @@ El administrador técnico, por su parte, **NO ve la identidad**: `student` le ll
 | Acción | Quién la emite | Contenido |
 |---|---|---|
 | `view_student_identity` | revisor clínico | **Una fila por consulta**, no por evento: `{event_ids, student_ids (sin repetidos, ordenados), count, filters}`. Es un `GET` que escribe y commitea, y es lo que hace defendible exponer la identidad. **No se registra** si la consulta no reveló ninguna identidad — llenar la bitácora de ruido enterraría las lecturas reales. Al administrador le llega **sin `event_ids` ni `student_ids`** —`student_count` en su lugar— desde el 2026-09-22 (R-1, §10.4.bis): con ellos reconstruía quién está en la cola de crisis |
-| `grant_clinical_reviewer` / `revoke_clinical_reviewer` | administrador | `{reason, previous_role}`. Motivo obligatorio (≥ 10 caracteres). Dos acciones y no una `change_role`, para que un filtro por acción responda «quién le dio a esta persona permiso para ver quién está en crisis» sin leer el `details` de cada fila |
+| `grant_clinical_reviewer` / `revoke_clinical_reviewer` | administrador | `{reason, previous_role}`. Motivo obligatorio (≥ 10 caracteres). Dos acciones y no una `change_role`, para que un filtro por acción responda «quién le dio a esta persona permiso para ver quién está en crisis» sin leer el `details` de cada fila. El alta desde el panel (2026-10-17) escribe `grant_clinical_reviewer` con `previous_role: null` y `new_account: true` |
 | `view_student_identity` con `{"source": "user_detail"}` | revisor clínico | **Cada ficha de estudiante que abre** (`GET /admin/users/{id}`), desde el 2026-09-26 (SEG-10). Antes esa lectura se registraba como `view_user` aunque entregaba el correo sin enmascarar, y filtrar la bitácora por la acción que D-29 designa no la veía. `source` la distingue de la lectura de la cola. Al administrador le llega sin destino (§10.4.bis). **Las filas anteriores no se reetiquetaron** (los datos de producción son de prueba, decisión del PO): para esas fechas, las fichas que abrió el revisor son las `view_user` con `actor_role='clinical_reviewer'` sobre una cuenta de estudiante |
 | `review_safety_event`, `view_user`, `user_login` | ambos | Desde D-29 llevan el **rol real** en `actor_role`; antes iba `"admin"` escrito a mano, así que una revisión de bienestar quedaba etiquetada como del administrador técnico. `view_user` es la ficha que abre el administrador, o la de una cuenta de personal que abra el revisor |
 
 En `/admin/logs` el chip de `view_student_identity` es el único en rojo sólido (`danger-600`), y el filtro por rol incluye «Revisión clínica». Ese valor **tuvo que añadirse al `Literal` del filtro**: mientras no estuvo, la consulta que responde «quién consultó la identidad de qué estudiante» devolvía 422.
 
-### Cómo se concede, y la limitación del dominio de correo
+### Cómo se concede, y el alta de quien no tiene cuenta
 
-El rol se reparte desde el panel lateral de `/admin/users` con `ChangeRoleModal` → `PATCH /admin/users/{id}/role`. Solo admite `student` ↔ `clinical_reviewer` (nunca `admin`), exige motivo, y rechaza cambiar el rol propio, el de un administrador, el de una cuenta deshabilitada o un cambio que no cambia nada.
+A una cuenta que ya existe, el rol se le da desde el panel lateral de `/admin/users` con `ChangeRoleModal` → `PATCH /admin/users/{id}/role`. Solo admite `student` ↔ `clinical_reviewer` (nunca `admin`), exige motivo, y rechaza cambiar el rol propio, el de un administrador, el de una cuenta deshabilitada o un cambio que no cambia nada.
 
-**Limitación operativa a tener presente**: el rol se concede a una cuenta **que ya exista**, y hoy solo pueden auto-registrarse los correos del dominio configurado en `INSTITUTIONAL_EMAIL_DOMAINS` (`academia.umb.edu.co` por omisión, D-24). Si el correo del profesional de bienestar es de otro dominio, **hay que añadirlo a esa variable antes de que se registre**; no hay alta de cuentas desde el panel.
+**El alta** (desde el 2026-10-17, decisión 36 del PO). A quien todavía no tiene cuenta se le da de alta con «Dar de alta a revisión clínica», en la cabecera de Usuarios (`CreateReviewerModal` → `POST /admin/users/clinical-reviewers`):
+- el diálogo pide correo, nombre y motivo, y el correo puede ser de **cualquier dominio**;
+- la cuenta nace con el rol y sin una contraseña que alguien conozca;
+- a la persona le llega un enlace de 72 horas para elegir la suya; si caduca, sirve «¿Olvidaste tu contraseña?»;
+- el panel dice si el correo salió y abre la ficha de la cuenta nueva.
+
+Hasta ese día el registro solo admitía `INSTITUTIONAL_EMAIL_DOMAINS` (`academia.umb.edu.co`, D-24) y no había alta desde el panel. Si el correo de Bienestar era de otro dominio, había que abrir el registro a ese dominio, y con él a cualquiera que lo tuviera. Un correo que ya tiene cuenta responde 409: a esa cuenta se le da el rol desde su ficha.
+
+**Cada cambio de rol le llega por correo a la persona afectada, y solo a ella** (decisión 17c del PO, 2026-10-17): conceder o retirar el rol, el alta y, fuera del panel, cuando el seed crea o asciende a un administrador. El aviso no lleva el motivo ni quién hizo el cambio, y sale después de guardarlo: si no sale, el cambio queda igual.
+
+**El enlace del alta no sobrevive a su propósito.** Usar cualquier enlace para elegir contraseña da por usados los demás enlaces abiertos de la cuenta, y retirarle el rol clínico también. Si la cuenta se dio de alta con un correo equivocado, retirarle el rol corta el acceso de quien lo recibió. Dos altas del mismo correo a la vez dan el 409 de siempre.
+
+**Retirar del todo a quien se dio de alta desde aquí**: quitarle el rol la deja como cuenta de estudiante, con un correo que puede no ser del dominio institucional, y podría pasar por el consentimiento como cualquier estudiante. Para cerrarla, después de quitarle el rol, deshabilitarla y eliminarla desde su ficha.
+
+**Lo que no impide**: un administrador puede dar el rol a una cuenta que controle, y con el alta le basta un buzón de cualquier dominio. Queda registrado, con su motivo, y el aviso le llega a esa misma cuenta: nadie independiente se entera (riesgo aceptado por el PO en 17c, §3 del plan de cierre).
 
 ### Cuentas de personal frente a estudiantes
 
@@ -257,7 +270,7 @@ Además, el filtro de participantes de investigación pasó de `role != 'admin'`
 
 ### Lo que sigue fuera de alcance
 
-**No hay aviso fuera de banda.** No existe correo ni SMS ante un evento crítico: el proyecto no tiene SMTP cableado en ninguna parte, ni siquiera para enviar el enlace de recuperación de contraseña. La única señal sigue siendo el contador del menú lateral, que **solo existe mientras alguien tiene el panel abierto**. Un evento crítico de madrugada espera en silencio hasta que alguien entre.
+**No hay aviso fuera de banda.** No existe correo ni SMS ante un evento crítico. El correo saliente existe desde el 2026-09-19 (Resend), pero solo para la recuperación de contraseña y los avisos de la cuenta; el resumen diario a Bienestar es el cambio B3 del plan de cierre. La única señal sigue siendo el contador del menú lateral, que **solo existe mientras alguien tiene el panel abierto**. Un evento crítico de madrugada espera en silencio hasta que alguien entre.
 
 ---
 
@@ -338,7 +351,7 @@ Cada reporte muestra:
 | **Desde** / **Hasta** | `<input type="date">` | Últimos 30 días | Manual ("Aplicar") |
 | **Cohorte** | `<select>` (dinámico) | `Todas` | Inmediato al cambiar |
 | **Actualizar** | Botón | — | Re-fetch sin cambiar filtros (incrementa `refreshKey`) |
-| **Exportar CSV** | Botón | — | Descarga endpoint `export.csv` con los filtros actuales |
+| **Exportar CSV** | Botón | — | Descarga endpoint `export.csv` con los filtros actuales. No aparece en Bienestar, que no tiene CSV desde el 2026-10-17 (§6.3) |
 | **Limpiar filtros** | Botón (rojo, condicional) | — | Solo visible si algún filtro ≠ default. Resetea rango + cohorte y borra `?from`/`?to`/`?cohort` de la URL. |
 
 **Rango actual visible** en el lado derecho (`Rango: YYYY-MM-DD → YYYY-MM-DD`).
@@ -366,20 +379,27 @@ Cada reporte muestra:
 ### 6.3 Tab B — Bienestar
 
 **Endpoint:** `metrics_wellbeing(from_date, to_date, cohort)`
-**Foco:** estado emocional agregado a partir de check-ins.
-
-**Fuente de datos:** `sessions.checkin_payload` (JSONB con `mood`, `sleep`, `focus`, `note`) cuando `checkin_completed_at IS NOT NULL`.
+**Foco:** la Satisfacción, los corazones con que los estudiantes califican sus conversaciones. **Sin el check-in** desde el 2026-10-17.
 
 | Métrica | Qué significa | Cálculo | Visualización |
 |---|---|---|---|
-| **Ánimo por día** | Tendencia agregada del estado emocional de la cohorte. Bajadas sostenidas son señal temprana de malestar grupal. | `AVG(mood)` agrupado por fecha de check-in. Escala 0-10. | `LineChartWrapper` independiente (eje propio 0-10) |
-| **Horas de sueño por día** | Sueño insuficiente correlaciona fuertemente con malestar emocional. Útil para cruzar contra ánimo. | `AVG(sleep)` agrupado por fecha. Horas autorreportadas. | `LineChartWrapper` independiente (escala variable) |
-| **Resumen ánimo** | Estadística descriptiva del ánimo. IC 95% con t-Student (df=n-1) — para muestras pequeñas del piloto refleja honestamente la incertidumbre. Si los extremos caen fuera de [0, 10] es señal de que n es muy pequeño para estimar la media con precisión. | Media, mediana, desviación estándar muestral, IC 95% (t-Student), min, max sobre `mood` | Tabla descriptiva |
-| **Foco de preocupación por semana** | Qué temas predominan (académico, social, otro) y cómo evolucionan. Permite detectar correlación con fechas críticas (parciales, fin de semestre). | Conteo de `focus` agrupado por semana ISO | `BarChartWrapper` apilado por categoría (Académico / Otro / Social) |
+| **Calificación promedio** | Media de los corazones (1-5) del rango. Calificar es voluntario: con pocas calificaciones la media se mueve mucho. | `AVG(session_ratings.rating)` de quien entra en la investigación | Cifra grande, con el número de calificaciones |
+| **Distribución de calificaciones** | Lo que la media esconde: muchos cincos y muchos unos a la vez, o todo concentrado en cinco. | Conteo por valor 1-5 | `BarChartWrapper`, siempre con las cinco columnas |
 
-**Decisiones de cálculo:**
-- **IC 95% con t-Student** (`scipy.stats.t.ppf(0.975, df=n-1)`, no z=1.96). Es la elección correcta para tamaños de muestra pequeños del piloto. Con `n=3, mood=[10,0,0]` produce `[-11.01, 17.68]` (intervalo amplio que refleja honestamente la incertidumbre).
-- **Charts separados** Ánimo / Sueño: las escalas dispares (0-10 vs 0-12 h) mezcladas en un solo chart pinaban la línea de sueño al eje X.
+**Por qué ya no está el check-in** (cambio `alcances-del-admin`, decisión 35 del PO). Hasta el 2026-10-17 la pestaña enseñaba lo que el estudiante responde antes de conversar: ánimo, energía, agobio y compañía por día, el resumen del ánimo con su IC 95 %, la calidad y las horas de sueño, y las preocupaciones por semana. Tenía además un CSV con una fila por check-in. El administrador llegaba al check-in de un estudiante con nombre por tres caminos:
+- poniéndolo solo en un grupo;
+- uniendo el CSV de Bienestar con el de Uso: comparten espacio de seudónimos, y las horas de Uso casan con la «última sesión» de Usuarios;
+- con un día en que solo respondió una persona, cuya media era su valor.
+
+No se podía convertir en una pestaña operativa, como Seguridad (§6.5): quien eligió «solo uso» no entra en ninguna cifra. Y una cifra filtrada por la investigación cambia cuando alguien entra o sale de ella.
+
+**Ahora**:
+- un aviso fijo («El check-in no se muestra en el panel»), que aparece también mientras carga, dice por qué;
+- la Satisfacción sigue admitiendo el filtro de grupo: con un grupo de una persona son sus calificaciones. No es check-in ni dato de salud, y se quedó así a propósito (decisión 35);
+- la pestaña no ofrece CSV, y `export.csv?tab=wellbeing` responde 422;
+- ninguna consulta del panel nombra las columnas del check-in (`backend/tests/test_checkin_fuera_del_panel.py`).
+
+Los check-ins de la tesis salen una sola vez, al cierre, de `backend/scripts/checkins_de_la_tesis.py`: por participante, con una etiqueta sorteada en cada ejecución, en orden y sin fechas (`docs/DATA_RETENTION_POLICY.md` §6.7). La tesis pierde el cruce entre uso y ánimo por participante, y el seguimiento del ánimo durante el estudio; el PO lo aceptó al decidir.
 
 ### 6.4 Tab C — Técnicas
 
@@ -472,7 +492,7 @@ Desde la **fase 5** ya existe por dónde meter esos datos: §8.bis. Pero cargarl
 
 ### 6.7 Validación cruzada UI ↔ BD (2026-05-22)
 
-Última validación contra BD con rango `2026-04-22 → 2026-05-22`, cohorte vacía:
+Última validación contra BD con rango `2026-04-22 → 2026-05-22`, cohorte vacía. Las tres filas del ánimo son históricas: el resumen del ánimo salió del panel el 2026-10-17 (§6.3).
 
 | Métrica UI | UI | DB | ✓ |
 |---|---|---|---|
@@ -491,6 +511,7 @@ Desde la **fase 5** ya existe por dónde meter esos datos: §8.bis. Pero cargarl
 
 | Fecha | Issue | Fix |
 |---|---|---|
+| 2026-10-17 | El check-in de un estudiante con nombre: un grupo de una persona, el CSV de Bienestar unido al de Uso, o la media de un día con un solo check-in | Bienestar se queda con la Satisfacción, sin CSV; el Resumen, sin «Cómo se sienten»; los check-ins de la tesis, al cierre con un script (§6.3, `alcances-del-admin`). Con ellos se fueron el resumen del ánimo y su IC 95 % |
 | 2026-05-22 | IC95 usaba z=1.96 (incorrecto n pequeño) | Cambio a t-Student `df=n-1` |
 | 2026-05-22 | Línea sueño invisible mezclada con ánimo | Separación en 2 charts independientes |
 | 2026-05-22 | Latencia chart vacío con 1 día | Render como 3 tarjetas cuando N=1 |
@@ -616,6 +637,9 @@ montar la página. La página `/admin/users/:id` se retiró el 2026-09-13 (ver
 - `POST /api/v1/admin/users/bulk-action` (`disable` | `enable` | `delete`; el
   panel lateral lo usa con un único usuario para la eliminación permanente)
 - `PATCH /api/v1/admin/users/cohort/bulk` (cohorte en lote desde el listado)
+- `PATCH /api/v1/admin/users/{user_id}/role` (conceder o retirar revisión clínica, §4.bis)
+- `PATCH /api/v1/admin/users/{user_id}/email` (rectificar el correo de un estudiante, solo dentro del dominio institucional)
+- `POST /api/v1/admin/users/clinical-reviewers` (alta de revisión clínica, desde el 2026-10-17)
 
 ### 8.1 Estado de cuenta (lifecycle)
 
@@ -650,10 +674,17 @@ La cohorte del usuario se edita en el mismo panel (sección «Cohorte de
 estudio»); al guardarla el listado refresca también el desplegable de
 cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 
+### 8.2.bis Correo, rol y alta (2026-10-17, cambio `alcances-del-admin`)
+
+- **Cambiar el correo** (`ChangeEmailModal` → `PATCH /email`). Solo dentro del dominio institucional, con el validador del registro (decisión 17b del PO). Un correo de otro dominio es un error en el diálogo, que no deja enviarlo, y el servidor lo rechaza con 422. Hasta el 2026-10-17 se admitía, con un aviso amarillo, y con eso el administrador podía mover la cuenta de un estudiante a un buzón suyo y entrar con «¿Olvidaste tu contraseña?». **Eso se acota, no se cierra**: con un buzón institucional sin cuenta todavía se puede. La dirección anterior recibe el aviso, como antes, y es lo que permite detectarlo. Cerrarlo del todo pide bloquear la recuperación unos días tras un cambio de correo, o la confirmación del buzón anterior: queda como propuesta.
+- **Conceder o retirar revisión clínica** (`ChangeRoleModal`, §4.bis). Ahora le avisa por correo a la cuenta, y solo a ella. El recuadro del diálogo remite al alta cuando la persona no tiene cuenta.
+- **«Dar de alta a revisión clínica»**, en la cabecera de la página (`CreateReviewerModal`, §4.bis). Al terminar, recarga el listado y abre la ficha de la cuenta nueva (`?user=<id>`).
+
 ### 8.3 Historial de fixes
 
 | Fecha | Issue | Fix |
 |---|---|---|
+| 2026-10-17 | El correo de un estudiante se podía cambiar a cualquier dominio, los cambios de rol no se avisaban, y la persona de Bienestar con un correo de otro dominio no tenía cómo entrar | Correo solo institucional, aviso por correo en cada cambio de rol y alta de revisión clínica desde la cabecera (§8.2.bis) |
 | 2026-09-13 | Dos vistas del mismo usuario alimentadas por el mismo endpoint: el panel lateral (`UserDetailDrawer`, 464 líneas) y la página `/admin/users/:id` (pages/admin/UserDetail.tsx, 930 líneas, borrada). Mostraban lo mismo con helpers de fecha duplicados, y esa duplicación ya había producido dos fallos que se comportaban distinto en cada vista (fila anterior de esta tabla). | **Ficha única en el panel lateral.** Se movieron al panel las dos cosas que solo tenía la página: el editor de cohorte y las tres acciones de ciclo de vida (deshabilitar, reactivar, eliminar permanentemente) con sus modales. Se conservan intactas las salvaguardas: verja de dos pasos (solo se elimina una cuenta ya deshabilitada, el backend responde 409), razón obligatoria de ≥ 10 caracteres y exclusión de las cuentas `admin`. La página, su ruta en `App.tsx`, la rama del breadcrumb en `AdminHeader` y el botón «Ver ficha completa» se retiraron. El enlace al reportante desde Reportes apunta ahora a `/admin/users?user=<uuid>`, que `Users.tsx` lee al montar para abrir el panel (funciona igual pegando la URL). Además: el aviso `ToastContainer` sube a `z-[100]` porque el panel cubre la esquina donde salen los avisos, y se dejó de mostrar «Check-in habilitado» —el endpoint de detalle no devuelve ese campo, así que cada vista lo inventaba con signo contrario. |
 | 2026-09-13 | Tanto el panel lateral (`UserDetailDrawer`) como la ficha completa (`/admin/users/:id`) mostraban mal el consentimiento de un usuario que nunca consintió: el drawer decía literalmente **«Vigente»** y la ficha pintaba los cuatro campos en «—». Causa común: `consent_status` es obligatorio y la ausencia de consentimiento viaja como la cadena `'no_consent'`, que en JS es *truthy*, así que `status ? … : …` entraba siempre por la rama con datos. Es el único dato del panel con consecuencia legal (Ley 1581/2012). | Se compara el valor (`hasNoConsent`) en vez de la existencia del campo, y los cuatro estados (`ok`, `no_consent`, `revoked`, `new_version_required`) se traducen desde un módulo único, `components/admin/consentLabels.ts`, que también unifica el alcance (`uso_mejora_anon` → «Uso + mejora anónima») entre listado, drawer y ficha. El listado (`ConsentChip`) ya era correcto y ahora consume las mismas etiquetas. |
 | 2026-09-14 | Los resúmenes de las acciones en lote se escribían con la fórmula «N cuenta(s) omitida(s)» — taquigrafía de informe técnico en un aviso que alguien lee para comprobar qué acaba de pasarle a un grupo de estudiantes reales. | Fase 4: helper `plural(count, one, many)` en `pages/admin/Users.tsx`; el resumen se redacta («1 cuenta actualizada» · «3 cuentas de personal, que no se tocan» · «2 cuentas ya no existen») y `formatApiError` cubre el `catch` del listado. |
@@ -860,7 +891,8 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | ~~`empathy_rate`~~ / ~~`empathy_rate_updated`~~ | **Retiradas** con el módulo de Calificación empatía (§7, 2026-09-13). Ya no se emiten ni están en `ALLOWED_ACTIONS`. Las filas históricas siguen visibles en la tabla de Logs con la acción en crudo. | — |
 | `delete_user` | Admin elimina permanentemente una cuenta deshabilitada (multi-select bulk o `/admin/users/{id}` action). Desde el 2026-09-22 el borrado limpia además la bitácora del estudiante, igual que cuando la persona borra su cuenta (§10.6); esta fila no la toca | `{email_masked, reason}` |
 | ~~`update_system_config`~~ | **Retirada** el 2026-09-27 (`limpieza-previa`, MUE2-05). Nada la escribió nunca: los cambios de `system_config` se registran como `change_config`. El filtro la ofrecía, así que elegirla daba cero filas. En producción no había ninguna (consultado el 2026-09-24 y el 2026-09-27). | — |
-| `grant_clinical_reviewer` | Admin concede el rol de revisión clínica (`PATCH /admin/users/{id}/role`) | `{reason, previous_role}` |
+| `grant_clinical_reviewer` | Admin concede el rol de revisión clínica (`PATCH /admin/users/{id}/role`), o da de alta una cuenta de revisión clínica (`POST /admin/users/clinical-reviewers`, desde el 2026-10-17) | `{reason, previous_role}`; en el alta, `{reason, previous_role: null, new_account: true}` |
+| `profile_updated` | Admin rectifica el correo de un estudiante (`target_type=user_email`). La misma acción la escribe el estudiante al cambiar su nombre visible | `{reason, anterior_masked, nuevo_masked}`; hasta el 2026-10-17 llevaba también `institucional` |
 | `revoke_clinical_reviewer` | Admin retira el rol y la cuenta vuelve a `student` | `{reason, previous_role}` |
 | `study_import` | Admin **confirma** una importación de los instrumentos del estudio (`dry_run=false`, §8.bis). La previsualización no se registra: no toca nada | `{filename, kind, total_rows, created, updated, rejected}` |
 
@@ -898,6 +930,7 @@ La conversación de `session_hidden`, `session_deleted_hard` y `session_rated` n
 
 | Acción | Cuándo se registra | `details` típico |
 |---|---|---|
+| `grant_admin` | El seed (`scripts/seed_admin.py`) crea la cuenta de `ADMIN_EMAIL` o asciende a administradora una que ya existía (desde el 2026-10-17, decisión 17c del PO). `actor_role='system'`, `actor_id = NULL`, destino la cuenta. Una cuenta que ya era administradora no escribe nada | `{source: "seed_admin", previous_role, new_account}` |
 | `user_login_failed` | Login con credenciales inválidas. `actor_id = NULL`. NO incluye password ni hash. Desde el 2026-09-22, `target_id` = **la cuenta a la que se intentó entrar**, si existe: es lo que permite limpiar la fila si esa cuenta se borra, porque ya no hay correo en claro por el que encontrarla. El correo se busca normalizado —minúsculas, sin espacios— desde el mismo día, así que «Ana.Perez@…» también queda anotado. La cuenta la dice `AuthService.login` al fallar (`CredencialesInvalidas`), que ya la tenía cargada. Un intento hecho **antes de registrarse** no tiene cuenta que anotar: si esa cuenta se borra después, su IP y su inicial enmascarada se quedan | `{email_masked}` (en claro, `{email}`, hasta el 2026-09-22 — R-1) |
 
 ### 10.3 Filtros disponibles en `/admin/logs`
@@ -1202,7 +1235,7 @@ Acciones que generan entrada en `audit_logs` (ver § 10.2 para el catálogo comp
 - **Admin** (originadas en el panel): `login`, `view_user`, `disable_user`, `enable_user`, `update_cohort`, `change_config`, `review_report`, `review_safety_event`, `export_data`, `grant_clinical_reviewer`, `revoke_clinical_reviewer`.
 - **Revisor clínico** (D-29): `view_student_identity`, además de `review_safety_event`, `view_user` y `user_login` firmadas con su propio `actor_role`.
 - **Estudiante** (originadas por el propio usuario): `user_register`, `user_login`, `user_delete`, `consent_granted`, `consent_revoked`, `password_reset_requested`, `password_reset_completed`.
-- **Sistema** (sin actor humano): `user_login_failed`.
+- **Sistema** (sin actor humano): `user_login_failed`, y `grant_admin`, que escribe el seed al crear o ascender a un administrador (desde el 2026-10-17).
 
 Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, `detail` (JSON), `ip_address`, `created_at`.
 
@@ -1239,18 +1272,18 @@ El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorati
 | Superficie | Endpoint / método | Filtrado por scope |
 |---|---|---|
 | `metrics_usage` (Tab A) | `AdminMetricsService.metrics_usage` | Sí |
-| `metrics_wellbeing` (Tab B) | `AdminMetricsService.metrics_wellbeing` | Sí |
+| `metrics_wellbeing` (Tab B) | `AdminMetricsService.metrics_wellbeing` | Sí (solo la Satisfacción desde el 2026-10-17: el panel no lee el check-in) |
 | `metrics_technical` (Tab C) | `AdminMetricsService.metrics_technical` | Sí |
 | `metrics_safety.infraction_rate` (Tab D) | parcial | **No** desde el 2026-10-13 (operacional; `eventos-sueltos`) |
 | `metrics_safety.top_keywords` (Tab D) | parcial | **No** desde el 2026-10-13 (operacional; `eventos-sueltos`) |
 | `metrics_safety.safety_events_per_day` (Tab D) | parcial | **No** (operacional — safety triage) |
 | `metrics_safety.guardrails_type_distribution` (Tab D) | parcial | **No** (operacional — safety triage) |
 | `metrics_study` (Tab E) | `AdminMetricsService.metrics_study` | Sí (vía `_sus_scores`, `_wellbeing_pair_data` y empathy_repo.stats con eligible_user_ids) |
-| `export_csv` (todas las tabs menos Seguridad) | `AdminMetricsService.export_csv` | Sí |
+| `export_csv` (Uso, Técnica y Estudio; Bienestar no tiene CSV desde el 2026-10-17) | `AdminMetricsService.export_csv` | Sí |
 | `export_csv` (`tab=safety`) | `AdminMetricsService.export_csv` | **No** desde el 2026-10-13 (operacional; `eventos-sueltos`) |
 | Cifras de seguridad de la tesis | `scripts/cifras_de_seguridad_de_la_tesis.py` | Sí (una vez, al cierre) |
+| Check-ins de la tesis | `scripts/checkins_de_la_tesis.py` | Sí (una vez, al cierre) |
 | `dashboard.sessions_per_day_30d` | `_sessions_per_day` | Sí |
-| `dashboard.mood_distribution_30d` | `_mood_distribution` | Sí |
 | `dashboard.latency_per_day_30d` | `_latency_per_day` | Sí |
 | `dashboard.sus_avg` | `_sus_scores` | Sí |
 | `dashboard.total_users` | inline | **No** (operacional) |

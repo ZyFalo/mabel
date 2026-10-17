@@ -64,27 +64,6 @@ interface LatencySeriesPoint {
   avg_ms: number
 }
 
-interface MoodDistributionPoint {
-  bucket: string // "0-3" | "4-6" | "7-10"
-  count: number
-}
-
-// Backend may return either an array or el objeto de 5 buckets de
-// caritas (2026-05-23). Mantenemos compat con el shape antiguo
-// {bajo, medio, alto} para responder a backends viejos durante
-// hot-reload, pero el shape primario actual es {muy_mal, mal,
-// neutral, bien, excelente}.
-type MoodDistribution =
-  | MoodDistributionPoint[]
-  | { bajo?: number; medio?: number; alto?: number }
-  | {
-      muy_mal?: number
-      mal?: number
-      neutral?: number
-      bien?: number
-      excelente?: number
-    }
-
 interface SafetyTypePoint {
   event_type?: string
   type?: string
@@ -130,7 +109,6 @@ interface DashboardResponse {
   // Series
   sessions_per_day_30d?: SessionsSeriesPoint[]
   sessions_per_day?: SessionsSeriesPoint[]
-  mood_distribution_30d?: MoodDistribution
   latency_per_day_30d?: LatencySeriesPoint[]
   latency_per_day?: LatencySeriesPoint[]
   safety_events_by_type_30d?: SafetyTypePoint[] | null
@@ -327,72 +305,6 @@ export default function Dashboard() {
     () => data?.latency_per_day_30d ?? data?.latency_per_day ?? [],
     [data],
   )
-
-  // Distribucion del animo agrupada por las 5 caritas del formulario
-  // actual (2026-05-23). Si el backend devuelve el shape antiguo
-  // (bajo/medio/alto) lo expandimos lo mejor posible al de 5 buckets
-  // — durante hot-reload puede coexistir y no queremos romper el
-  // render.
-  const moodData = useMemo(() => {
-    const raw = data?.mood_distribution_30d
-    if (!raw) return []
-
-    // Definicion ordenada de las 5 caritas para que el bar chart las
-    // rendera en orden semantico (peor → mejor) y no alfabetico.
-    const buckets: Array<{ key: string; label: string }> = [
-      { key: 'muy_mal', label: 'Muy mal' },
-      { key: 'mal', label: 'Mal' },
-      { key: 'neutral', label: 'Neutral' },
-      { key: 'bien', label: 'Bien' },
-      { key: 'excelente', label: 'Excelente' },
-    ]
-
-    if (Array.isArray(raw)) {
-      // Si viene como array [{bucket, count}], asumimos que las keys
-      // ya son las nuevas o legacy y mapeamos al label correspondiente.
-      const lookup: Record<string, string> = {
-        muy_mal: 'Muy mal',
-        mal: 'Mal',
-        neutral: 'Neutral',
-        bien: 'Bien',
-        excelente: 'Excelente',
-        bajo: 'Mal',
-        medio: 'Neutral',
-        alto: 'Bien',
-        '0-3': 'Mal',
-        '4-6': 'Neutral',
-        '7-10': 'Bien',
-      }
-      const arrayRows = raw.map((b) => ({
-        bucket: lookup[b.bucket] ?? b.bucket,
-        count: b.count,
-      }))
-      // Mismo criterio que abajo: cinco columnas en cero no son una
-      // medición de cero, son la ausencia de mediciones.
-      return arrayRows.some((r) => (r.count ?? 0) > 0) ? arrayRows : []
-    }
-
-    // Shape objeto. Soporta tanto el nuevo (muy_mal/mal/...) como el
-    // legacy (bajo/medio/alto) durante la transicion.
-    const obj = raw as Record<string, number | undefined>
-    const rows =
-      'muy_mal' in obj || 'excelente' in obj
-        ? buckets.map((b) => ({ bucket: b.label, count: obj[b.key] ?? 0 }))
-        : // Fallback legacy: mapeamos al subset que aplica.
-          [
-            { bucket: 'Mal', count: obj.bajo ?? 0 },
-            { bucket: 'Neutral', count: obj.medio ?? 0 },
-            { bucket: 'Bien', count: obj.alto ?? 0 },
-          ]
-
-    // Si NADIE ha hecho check-in, los `?? 0` de arriba fabrican cinco
-    // ceros y el gráfico dibuja cinco columnas a ras del eje: se lee
-    // como «todo el mundo respondió y salió cero», que es una medición,
-    // cuando la verdad es que no hay ninguna. Devolvemos vacío para que
-    // la tarjeta lo diga con palabras.
-    const total = rows.reduce((acc, r) => acc + (r.count ?? 0), 0)
-    return total > 0 ? rows : []
-  }, [data])
 
   const guardrailsData = useMemo(
     () =>
@@ -685,7 +597,9 @@ export default function Dashboard() {
         />
       </section>
 
-      {/* Charts grid 2x2 */}
+      {/* Tres gráficas: dos arriba y las señales de riesgo a lo ancho. Eran
+          cuatro, en 2x2, hasta que «Cómo se sienten» salió del panel con el
+          resto del check-in (cambio `alcances-del-admin`, decisión 35 del PO). */}
       <section className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: 16, marginBottom: 16 }}>
         <ChartCard
           title="Sesiones por día"
@@ -709,28 +623,6 @@ export default function Dashboard() {
               />
             )
           })()}
-        </ChartCard>
-
-        <ChartCard
-          title="Cómo se sienten"
-          subtitle="Respuestas del check-in de los últimos 30 días"
-          info="Antes de conversar, Mabel pregunta cómo está la persona y esta es la respuesta, de «Muy mal» a «Excelente». Muestra si en conjunto predomina el malestar o el bienestar. Las respuestas antiguas, que usaban una escala de 0 a 10, se agrupan en la carita más cercana."
-        >
-          {moodData.length > 0 ? (
-            <BarChartWrapper
-              data={moodData}
-              bars={[{ key: 'count', label: 'Estudiantes', color: CHART_COLORS.primary }]}
-              xKey="bucket"
-              yLabel="Estudiantes"
-              height={240}
-            />
-          ) : (
-            <EmptyChart
-              height={240}
-              title="Nadie ha respondido el check-in"
-              detail="Responderlo es opcional: se puede empezar a conversar sin pasar por ahí. Sin respuestas no hay nada que comparar."
-            />
-          )}
         </ChartCard>
 
         <ChartCard
@@ -762,28 +654,30 @@ export default function Dashboard() {
           })()}
         </ChartCard>
 
-        <ChartCard
-          title="Señales de riesgo detectadas"
-          subtitle="Últimos 14 días"
-          info="Cuántas veces al día el sistema reconoció en la conversación una expresión asociada a riesgo y reaccionó. Muchas seguidas pueden significar una época de más tensión, o que la lista de expresiones vigiladas es demasiado amplia y salta de más; esa lista se ajusta en Configuración."
-        >
-          {hasPlottableValues(guardrailsData, ['count']) ? (
-            <BarChartWrapper
-              data={guardrailsData}
-              bars={[{ key: 'count', label: 'Detecciones', color: CHART_COLORS.warning }]}
-              xKey="date"
-              formatXAsDate
-              yLabel="Detecciones"
-              height={240}
-            />
-          ) : (
-            <EmptyChart
-              height={240}
-              title="Ninguna señal en 14 días"
-              detail="No se detectó ninguna expresión de riesgo en las conversaciones de las últimas dos semanas."
-            />
-          )}
-        </ChartCard>
+        <div className="lg:col-span-2">
+          <ChartCard
+            title="Señales de riesgo detectadas"
+            subtitle="Últimos 14 días"
+            info="Cuántas veces al día el sistema reconoció en la conversación una expresión asociada a riesgo y reaccionó. Muchas seguidas pueden significar una época de más tensión, o que la lista de expresiones vigiladas es demasiado amplia y salta de más; esa lista se ajusta en Configuración."
+          >
+            {hasPlottableValues(guardrailsData, ['count']) ? (
+              <BarChartWrapper
+                data={guardrailsData}
+                bars={[{ key: 'count', label: 'Detecciones', color: CHART_COLORS.warning }]}
+                xKey="date"
+                formatXAsDate
+                yLabel="Detecciones"
+                height={240}
+              />
+            ) : (
+              <EmptyChart
+                height={240}
+                title="Ninguna señal en 14 días"
+                detail="No se detectó ninguna expresión de riesgo en las conversaciones de las últimas dos semanas."
+              />
+            )}
+          </ChartCard>
+        </div>
       </section>
 
       {/* Donut + last events row */}

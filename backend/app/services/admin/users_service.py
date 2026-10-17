@@ -20,11 +20,14 @@ Privacy/audit rules:
 
 from __future__ import annotations
 
+import asyncio
+import secrets
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, time, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enmascarado import mask_email  # vive en core desde 2026-09-22; se sigue exportando desde aquí
@@ -32,13 +35,15 @@ from app.models.consent import Consent
 from app.models.consent_version import ConsentVersion
 from app.models.message import Message
 from app.models.message_report import MessageReport
+from app.models.password_reset_token import PasswordResetToken
 from app.models.preference import Preference
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
 from app.models.user import User
+from app.repositories.password_reset_repository import PasswordResetRepository
 from app.schemas.admin import UserAdminDetail, UserAdminListItem
-from app.schemas.auth import es_dominio_institucional
 from app.services.audit_service import anonimizar_bitacora, audit_log_action
+from app.services.auth_service import AuthService, nuevo_token_de_contrasena
 
 # Cuentas de personal: no son participantes del estudio y no se gestionan
 # con el ciclo de vida pensado para estudiantes (deshabilitar, eliminar,
@@ -54,6 +59,11 @@ from app.services.audit_service import anonimizar_bitacora, audit_log_action
 # se corrigió es el texto que ve la persona, que ya no habla solo de
 # administradores.
 _STAFF_ROLES = frozenset({"admin", "clinical_reviewer"})
+
+# Cuánto vale el enlace con el que la persona de revisión clínica elige su
+# contraseña al darla de alta. Más que el de la recuperación (una hora): puede
+# tardar en abrir el correo. Si caduca, la recuperación de siempre sirve.
+HORAS_DEL_ENLACE_DE_ALTA = 72
 
 
 class AdminUsersService:
@@ -403,7 +413,9 @@ class AdminUsersService:
         a los DOS buzones, y a esa altura ya no se puede leer: el objeto
         `user` viene modificado.
 
-        Cinco guardas, y ninguna es decorativa:
+        El dominio institucional lo exige el esquema, `ChangeUserEmailRequest`,
+        con el validador del registro (decisión 17b, 2026-10-13). Aquí, cinco
+        guardas más, y ninguna es decorativa:
           - la cuenta existe y no está eliminada;
           - no es de personal (`_STAFF_ROLES`): el admin se siembra por
             variables de entorno y cambiarle el correo desde aquí lo dejaría
@@ -455,7 +467,6 @@ class AdminUsersService:
                 "reason": reason,
                 "anterior_masked": mask_email(anterior),
                 "nuevo_masked": mask_email(nuevo),
-                "institucional": es_dominio_institucional(nuevo),
             },
             ip=ip,
         )
@@ -611,11 +622,100 @@ class AdminUsersService:
             ip=ip,
         )
 
+        # Al retirar el rol, los enlaces abiertos de la cuenta dejan de
+        # servir (cambio `alcances-del-admin`): el de 72 horas del alta se
+        # mandó para entrar como revisión clínica. Si la cuenta se dio de alta
+        # con un correo equivocado, sin esto quien lo recibió entraba igual.
+        if previous_role == "clinical_reviewer":
+            await PasswordResetRepository(self.db).anular_los_abiertos(user.id)
+
         # UPDATE + fila de auditoría en la misma transacción (D-12): o queda
         # constancia del cambio o no hay cambio.
         await self.db.commit()
         await self.db.refresh(user)
         return user
+
+    # ----- alta de revisión clínica ----------------------------------------
+
+    async def create_clinical_reviewer(
+        self,
+        email: str,
+        display_name: str,
+        reason: str,
+        admin_id: uuid.UUID,
+        ip: str | None = None,
+    ) -> tuple[User, str]:
+        """Da de alta una cuenta de revisión clínica. Devuelve (cuenta, token del enlace).
+
+        Existe porque el registro solo admite el dominio institucional de los
+        estudiantes, y el correo de la persona de Bienestar puede ser de otro
+        (decisión 36 del PO, 2026-10-17). Antes había que abrir el registro a
+        su dominio, y con él a cualquiera que tuviera un correo de ese dominio.
+
+        En una transacción:
+          - si el correo ya tiene cuenta, `EMAIL_ALREADY_EXISTS` y nada más:
+            a una cuenta que existe se le da el rol desde su ficha;
+          - la cuenta nace con el rol y con una contraseña que nadie conoce,
+            el hash de un secreto aleatorio que no se guarda. Hasta que use el
+            enlace, nadie puede entrar con ella;
+          - `grant_clinical_reviewer`, la misma acción que conceder el rol,
+            con `new_account`, para que el filtro de la bitácora responda
+            «quién recibió acceso a identidades y por qué» sin leer detalles;
+          - el enlace para elegir la contraseña, en `password_reset_tokens`,
+            con su propia caducidad.
+
+        El correo con el enlace lo manda la ruta, después del commit.
+        """
+        correo = email.strip().lower()
+        # En minúsculas, como `change_user_email`: lo ya guardado en producción
+        # no pasó por el validador. `all()` y no `scalar_one_or_none()`: si dos
+        # filas viejas difieren solo en mayúsculas, sigue siendo «ya existe».
+        ocupado = await self.db.execute(select(User).where(func.lower(User.email) == correo))
+        if ocupado.scalars().all():
+            raise ValueError("EMAIL_ALREADY_EXISTS")
+
+        # bcrypt en un hilo, como en el resto de la aplicación (E-2).
+        inutilizable = await asyncio.to_thread(AuthService.hash_password, secrets.token_urlsafe(32))
+        user = User(
+            id=uuid.uuid4(),
+            email=correo,
+            hashed_password=inutilizable,
+            display_name=display_name,
+            role="clinical_reviewer",
+            created_at=datetime.now(UTC),
+        )
+        self.db.add(user)
+        try:
+            await self.db.flush()
+        except IntegrityError:
+            # Dos altas del mismo correo a la vez: las dos pasan la consulta de
+            # arriba y la base deja entrar a una (`users.email` es UNIQUE). La
+            # otra recibe el 409 de siempre, no un 500.
+            await self.db.rollback()
+            raise ValueError("EMAIL_ALREADY_EXISTS") from None
+
+        await audit_log_action(
+            self.db,
+            actor_id=admin_id,
+            actor_role="admin",
+            action="grant_clinical_reviewer",
+            target_type="user",
+            target_id=user.id,
+            details={"reason": reason, "previous_role": None, "new_account": True},
+            ip=ip,
+        )
+
+        crudo, token_hash = nuevo_token_de_contrasena()
+        self.db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=token_hash,
+                expires_at=datetime.now(UTC) + timedelta(hours=HORAS_DEL_ENLACE_DE_ALTA),
+            )
+        )
+
+        await self.db.commit()
+        return user, crudo
 
     # ----- delete -----------------------------------------------------------
 

@@ -71,7 +71,7 @@ El usuario puede consultar su audit trail vía `GET /users/me/export` (ya implem
 
 ## 4. Ventanas de visualización ≠ política de retención
 
-La interfaz admin muestra ventanas rolling de 30 días (`sessions_per_day_30d`, `mood_distribution_30d`, etc.). Estas son **filtros de visualización**, NO políticas de retención. La data subyacente no se borra a los 30 días — solo deja de aparecer en ese chart específico.
+La interfaz admin muestra ventanas rolling de 30 días (`sessions_per_day_30d`, `latency_per_day_30d`, etc.). Estas son **filtros de visualización**, NO políticas de retención. La data subyacente no se borra a los 30 días — solo deja de aparecer en ese chart específico.
 
 La mención de "cronjob 30 días" en `docs/ADMIN_PANEL.md` (sección L2) es para redaction de `message_id` en payloads de `safety_events`. **Implementado 2026-05-24** — ver §10. No aplica al borrado de cuentas ni de sesiones.
 
@@ -139,6 +139,17 @@ Un evento de riesgo es un dato de salud de una persona identificable. La minimiz
 - **Los eventos de seguridad y la investigación.** Cuentan para la operación del sistema de todos los estudiantes, como ya contaban en la cola y el Resumen: es el protocolo SOS. Solo entran en las cifras de la tesis los de quien acepta la investigación, y esas cifras se calculan una sola vez, al cerrar el estudio (`backend/scripts/cifras_de_seguridad_de_la_tesis.py`). El consentimiento v3.1 tiene que decirlo así.
 
 Nada se borra ni se transforma en la base: es lo que sale hacia cada rol lo que cambia. Detalle en `docs/ADMIN_PANEL.md` §4 y §10.4.bis.
+
+### 6.7 El check-in: no sale hacia ningún rol del panel (2026-10-17)
+
+El check-in es lo que el estudiante responde antes de conversar: ánimo, energía, agobio, compañía, sueño y preocupaciones, con un texto libre opcional, el de «Otro» (el servidor admite además una nota, que el formulario de hoy no pide). Se guarda en `sessions.checkin_payload` y Mabel lo usa en esa conversación.
+
+- **Hasta el 2026-10-17** el administrador lo veía en la pestaña Bienestar, en el Resumen («Cómo se sienten») y en un CSV con una fila por check-in. Por tres caminos llegaba al de un estudiante con nombre: un grupo de una sola persona, el CSV de Bienestar unido al de Uso (mismo espacio de seudónimos, y las horas de Uso casan con la última sesión de Usuarios), o la media de un día en que solo respondió una persona.
+- **Desde entonces** (cambio `alcances-del-admin`, decisión 35 del PO) ninguna salida del panel lee el check-in. Bienestar se queda con la Satisfacción. No se podía convertir en una pestaña operativa, como Seguridad: quien eligió `solo_uso` no entra en ninguna cifra (§6.1). Y una cifra filtrada por la investigación cambia cuando alguien entra o sale de ella.
+- **Para la tesis**, los check-ins de quien entra en la investigación salen una sola vez, al cierre, de `backend/scripts/checkins_de_la_tesis.py`, de solo lectura. Van por participante, con una etiqueta que se sortea en cada ejecución, en orden y sin fechas. Los textos libres no salen. Cada fila lleva la primera respuesta, «cómo llegó», aunque la persona la ajustara después (`meta.checkin_original`), y dos marcas, `editado` y `tardio`, para que quien analice decida si excluye esas filas. El número de check-ins de cada participante puede casar con el total de sesiones que el panel enseña de cada cuenta: el archivo se maneja con el protocolo del estudio y no se comparte. La tesis pierde el cruce entre uso y ánimo por participante, que el PO aceptó al decidirlo.
+- **El consentimiento v3.1** tiene que decir que el check-in se usa en la conversación y, para quien acepta la investigación, en las cifras de la tesis, sin nombre y al cierre.
+
+Como en §6.6, en la base no cambia nada: solo lo que sale hacia el panel.
 
 ---
 

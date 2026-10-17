@@ -4,6 +4,13 @@ Aggregations for dashboard KPIs and 5 metrics tabs (Uso, Bienestar, Tecnicas,
 Seguridad, Estudio). Implements D-11 (raw SQL aggregations, no caching),
 D-03 (never serialize messages.content), D-08 (CSV anonymization).
 
+Nada de aquí lee el check-in (cambio `alcances-del-admin`, decisión 35 del
+PO, 2026-10-17): con un grupo de una persona, con el CSV de Bienestar unido al
+de Uso o con un día de un solo check-in, el administrador llegaba a lo que un
+estudiante con nombre había respondido antes de conversar. Bienestar se queda
+con la Satisfacción, y los check-ins de la tesis salen de
+`scripts/checkins_de_la_tesis.py`, una sola vez, al cierre.
+
 Statistics computed with numpy + scipy (Fase 8.1). Per D-05, paired pre/post
 comparisons use Shapiro-Wilk to decide between paired t-test
 (``scipy.stats.ttest_rel``) and Wilcoxon signed-rank (``scipy.stats.wilcoxon``).
@@ -15,7 +22,6 @@ Per D-06, empathy_distribution and pct_empathy_4_or_above are sourced from
 
 from __future__ import annotations
 
-import math
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, date, datetime, timedelta
@@ -111,11 +117,6 @@ def _bogota_day_trunc(col):
     return dia_de_bogota_sql(col)
 
 
-def _bogota_week_trunc(col):
-    """Same as `_bogota_day_trunc` but truncates to ISO week (Mon)."""
-    return func.date_trunc("week", func.timezone(BOGOTA_TZ_NAME, col))
-
-
 def _bogota_date_of(col):
     """`(col AT TIME ZONE 'America/Bogota')::date` — for equality with a date.
 
@@ -135,54 +136,6 @@ def _safe_mean(values: list[float]) -> float | None:
     if not values:
         return None
     return float(np.mean(values))
-
-
-def _mood_0_10_to_1_5(value: float | None) -> float | None:
-    """Mapea un mood persistido (escala 0-10 historica) a la escala
-    1-5 del formulario actual de 5 caritas. Mapeo lineal:
-        0 → 1   (Muy mal)
-        2.5 → 2 (Mal)
-        5 → 3   (Neutral)
-        7.5 → 4 (Bien)
-        10 → 5  (Excelente)
-
-    Los 5 valores discretos del formulario actual (0/2/5/8/10) producen
-    1/1.8/3/4.2/5 — no son enteros limpios, pero al promediar a nivel
-    cohorte la curva es coherente. Para datos legacy del slider
-    continuo, todos los valores caen naturalmente en el rango [1, 5].
-    """
-    if value is None:
-        return None
-    clamped = max(0.0, min(10.0, float(value)))
-    return round(1 + (clamped / 10.0) * 4, 2)
-
-
-def _safe_std(values: list[float]) -> float | None:
-    if len(values) < 2:
-        return None
-    return float(np.std(values, ddof=1))
-
-
-def _ci95(values: list[float]) -> tuple[float | None, float | None]:
-    """95% CI for the mean using Student's t-distribution.
-
-    The previous implementation used the normal approximation (z=1.96) which
-    is only valid for large n (rule of thumb n >= 30). For the pilot dataset
-    (typically n=3..15 check-ins per cohort), z-based CIs are artificially
-    narrow and frequently produce values outside the possible range
-    (e.g. mood 0-10 yielding "[-3.2, 9.9]"). Student's t with df=n-1 is the
-    statistically correct choice for small samples drawn from a roughly
-    normal distribution.
-    """
-    n = len(values)
-    if n < 2:
-        return None, None
-    mean = float(np.mean(values))
-    std = float(np.std(values, ddof=1))
-    sem = std / math.sqrt(n)
-    # Two-tailed 95% critical value, df = n-1.
-    t_crit = float(scipy_stats.t.ppf(0.975, df=n - 1))
-    return mean - t_crit * sem, mean + t_crit * sem
 
 
 def _compute_paired_block(
@@ -445,8 +398,8 @@ class AdminMetricsService:
         # Series: sessions per day (last 30d)
         sessions_per_day_30d = await self._sessions_per_day(thirty_days_ago, now, cohort=cohort)
 
-        # Series: mood distribution (last 30d)
-        mood_distribution_30d = await self._mood_distribution(thirty_days_ago, now, cohort=cohort)
+        # Sin «Cómo se sienten» (cambio `alcances-del-admin`): era el check-in
+        # de 30 días, y con un grupo de una persona, el de esa persona.
 
         # Series: latency per day (last 30d)
         latency_per_day_30d = await self._latency_per_day(thirty_days_ago, now, cohort=cohort)
@@ -478,7 +431,6 @@ class AdminMetricsService:
             "rating_avg_30d": rating_avg_30d,
             "rating_count_30d": rating_count_30d,
             "sessions_per_day_30d": sessions_per_day_30d,
-            "mood_distribution_30d": mood_distribution_30d,
             "latency_per_day_30d": latency_per_day_30d,
             "safety_events_by_type_30d": safety_events_by_type_30d,
             "guardrails_activations_14d": guardrails_activations_14d,
@@ -643,211 +595,18 @@ class AdminMetricsService:
         to_date: date | None,
         cohort: str | None = None,
     ) -> dict[str, Any]:
-        # RESEARCH SURFACE — check-in mood / sleep / focus are core
-        # wellbeing variables of the thesis. Restrict every aggregate
-        # to research-eligible users (see consent_eligibility.py).
+        """Pestaña Bienestar: solo la Satisfacción (los corazones).
+
+        Hasta el 2026-10-17 traía además el check-in: medias por día del
+        ánimo, la energía, el agobio, la compañía y el sueño, la calidad del
+        sueño, las preocupaciones por semana y el resumen del ánimo. Con un
+        grupo de una persona, o un día de un solo check-in, eran los valores
+        de una persona con nombre, y el PO decidió sacarlo del panel (cambio
+        `alcances-del-admin`, decisión 35). Ver el docstring del módulo.
+        """
         from_d, to_d = _date_range(from_date, to_date)
         from_dt, to_dt = _to_dt(from_d), _to_dt(to_d, end=True)
-        eligible_user_filter = await self.research_user_id_filter(SessionModel.user_id)
-
-        # Common filter: only sessions with completed check-in + research-eligible owner
-        completed_filter = (
-            SessionModel.checkin_completed_at.is_not(None),
-            SessionModel.checkin_completed_at >= from_dt,
-            SessionModel.checkin_completed_at <= to_dt,
-            SessionModel.checkin_payload.is_not(None),
-            eligible_user_filter,
-        )
-
-        def _apply_cohort(stmt):
-            if cohort is None:
-                return stmt
-            return stmt.join(User, SessionModel.user_id == User.id).where(User.cohort == cohort)
-
-        mood_expr = cast(SessionModel.checkin_payload["mood"].astext, Float)
-        sleep_expr = cast(SessionModel.checkin_payload["sleep"].astext, Float)
-        # MIGRACION 2026-05-23: el formulario nuevo expone 5 caritas
-        # (Muy mal/Mal/Neutral/Bien/Excelente). Persistimos 0-10 en BD
-        # para compatibilidad con datos legacy del slider antiguo, pero
-        # las metricas admin trabajan en escala 1-5 mapeada linealmente.
-        # Ver _mood_0_10_to_1_5() abajo.
-        # Campos nuevos del check-in 2026-05-23 (energy, stress,
-        # loneliness 1-4 + sleep_quality categórico). Todos opcionales:
-        # las sesiones legacy con solo {mood, sleep, focus, note} se
-        # autoexcluyen porque cast("None".astext, Float) en JSONB no
-        # retorna nada y AVG(NULL,...) los ignora limpiamente.
-        energy_expr = cast(SessionModel.checkin_payload["energy"].astext, Float)
-        stress_expr = cast(SessionModel.checkin_payload["stress"].astext, Float)
-        loneliness_expr = cast(SessionModel.checkin_payload["loneliness"].astext, Float)
-        sleep_quality_expr = SessionModel.checkin_payload["sleep_quality"].astext
-        # `focus_raw` ahora trae el JSON crudo (string o array). El
-        # flatten se hace en Python después del fetch porque PostgreSQL
-        # jsonb_array_elements_text es set-returning y no compone con
-        # CASE WHEN dentro de un SELECT escalar. Volumen esperado del
-        # estudio: ~30 estudiantes × 50 sesiones = ~1.5k rows máximo —
-        # el flatten in-Python es trivial a esta escala.
-        focus_raw_expr = SessionModel.checkin_payload["focus"]
-
-        # Mood per day (mean) — Bogotá-day buckets
-        day_col = _bogota_day_trunc(SessionModel.checkin_completed_at).label("day")
-        mood_stmt = (
-            select(day_col, func.avg(mood_expr).label("mean"))
-            .where(*completed_filter)
-            .group_by(day_col)
-            .order_by(day_col)
-        )
-        mood_stmt = _apply_cohort(mood_stmt)
-        mood_result = await self.db.execute(mood_stmt)
-        # Convertimos cada promedio 0-10 → 1-5 al envolver. Los datos
-        # legacy y nuevos coexisten en BD; el cliente solo recibe la
-        # escala unificada de caritas.
-        mood_per_day = [
-            {
-                "date": _date_str(d),
-                "mean": _mood_0_10_to_1_5(float(m)) if m is not None else None,
-            }
-            for d, m in mood_result.all()
-        ]
-
-        # Sleep per day (mean horas)
-        sleep_stmt = (
-            select(day_col, func.avg(sleep_expr).label("mean"))
-            .where(*completed_filter)
-            .group_by(day_col)
-            .order_by(day_col)
-        )
-        sleep_stmt = _apply_cohort(sleep_stmt)
-        sleep_result = await self.db.execute(sleep_stmt)
-        sleep_per_day = [
-            {"date": _date_str(d), "mean": float(m) if m is not None else None} for d, m in sleep_result.all()
-        ]
-
-        # Energy / Stress / Loneliness per day (mean 1-4) — mismo
-        # patrón que mood. Si una serie está vacía (campo no completado
-        # por nadie), retorna [] sin romper el dashboard.
-        energy_per_day = await self._avg_per_day(
-            energy_expr, day_col, completed_filter, _apply_cohort
-        )
-        stress_per_day = await self._avg_per_day(
-            stress_expr, day_col, completed_filter, _apply_cohort
-        )
-        loneliness_per_day = await self._avg_per_day(
-            loneliness_expr, day_col, completed_filter, _apply_cohort
-        )
-
-        # Sleep quality distribution (categórico: mal/regular/bien/muy_bien)
-        sleep_quality_stmt = (
-            select(sleep_quality_expr.label("quality"), func.count().label("count"))
-            .where(*completed_filter, sleep_quality_expr.is_not(None))
-            .group_by(sleep_quality_expr)
-            .order_by(sleep_quality_expr)
-        )
-        sleep_quality_stmt = _apply_cohort(sleep_quality_stmt)
-        sleep_quality_result = await self.db.execute(sleep_quality_stmt)
-        sleep_quality_distribution = [
-            {"quality": q, "count": int(c)} for q, c in sleep_quality_result.all() if q
-        ]
-
-        # Focus distribution per week (Bogotá ISO weeks) — FLATTEN.
-        # Acepta sesiones con `focus` como string (legacy pre-2026-05-23
-        # cuando era single-select) Y como array (formato actual con
-        # multi-select). Cada categoría seleccionada cuenta una vez,
-        # de modo que una sesión con focus=["Academico","Social"]
-        # incrementa AMBAS categorías por separado en el chart — lo
-        # cual es lo que queremos para entender qué áreas pesan más en
-        # la cohorte, sin que combinaciones aparezcan como "categoría"
-        # nueva (`'["A","B"]'` literal, bug pre-fix).
-        week_col = _bogota_week_trunc(SessionModel.checkin_completed_at).label("week")
-        focus_stmt = (
-            select(week_col, focus_raw_expr.label("focus_raw"))
-            .where(*completed_filter)
-        )
-        focus_stmt = _apply_cohort(focus_stmt)
-        focus_result = await self.db.execute(focus_stmt)
-
-        focus_counter: dict[tuple[Any, str], int] = {}
-        for week, focus_value in focus_result.all():
-            # Normalizar el JSON crudo a lista de items. NULL en BD
-            # llega como None aquí (JSONB scalar null se traduce a
-            # Python None vía SQLAlchemy + asyncpg).
-            if focus_value is None:
-                items = ["unknown"]
-            elif isinstance(focus_value, list):
-                items = [str(x) for x in focus_value if x] or ["unknown"]
-            elif isinstance(focus_value, str) and focus_value:
-                # Empty string from legacy bug / direct API hit cae a
-                # "unknown" para no inflar el chart con una columna
-                # sin label (code-review #5, 2026-05-23).
-                items = [focus_value]
-            else:
-                items = ["unknown"]
-            for item in items:
-                key = (week, item)
-                focus_counter[key] = focus_counter.get(key, 0) + 1
-
-        focus_distribution_per_week = sorted(
-            [
-                {"week": _date_str(w), "focus_category": f, "count": c}
-                for (w, f), c in focus_counter.items()
-            ],
-            key=lambda r: (r["week"], r["focus_category"]),
-        )
-
-        # Mood summary (numpy) — convertimos cada observacion a la
-        # escala 1-5 ANTES de las estadisticas para que media,
-        # mediana, std e IC tengan unidades coherentes con lo que ve
-        # el admin (caritas). Si lo hicieramos despues, el cliente
-        # tendria que re-interpretar y abriria ambiguedad (una media
-        # de "5.5" entre escalas diferentes confunde mas que aclara).
-        mood_values_stmt = select(mood_expr).where(*completed_filter)
-        mood_values_stmt = _apply_cohort(mood_values_stmt)
-        mood_values_result = await self.db.execute(mood_values_stmt)
-        mood_values = [
-            _mood_0_10_to_1_5(float(v))
-            for v in mood_values_result.scalars().all()
-            if v is not None
-        ]
-        # Filtramos None del helper (no deberia ocurrir, defensivo).
-        mood_values = [v for v in mood_values if v is not None]
-        if mood_values:
-            ci_low, ci_high = _ci95(mood_values)
-            mood_summary = {
-                "mean": float(np.mean(mood_values)),
-                "median": float(np.median(mood_values)),
-                "std": _safe_std(mood_values),
-                "ci95_low": ci_low,
-                "ci95_high": ci_high,
-                "min": float(np.min(mood_values)),
-                "max": float(np.max(mood_values)),
-            }
-        else:
-            mood_summary = {
-                "mean": None,
-                "median": None,
-                "std": None,
-                "ci95_low": None,
-                "ci95_high": None,
-                "min": None,
-                "max": None,
-            }
-
         return {
-            "mood_per_day": mood_per_day,
-            "focus_distribution_per_week": focus_distribution_per_week,
-            "sleep_per_day": sleep_per_day,
-            "mood_summary": mood_summary,
-            # --- Campos nuevos del check-in extendido (2026-05-23) ---
-            # Cuatro series añadidas para reflejar las dimensiones
-            # nuevas del formulario (energy/stress/loneliness/sleep_quality).
-            # El frontend admin puede renderearlas en una sub-tab
-            # "Bienestar extendido" o tabs adicionales sin tocar los
-            # campos existentes. Cuando no hay datos (campo no
-            # completado por nadie), retornan [] — el dashboard debe
-            # mostrar empty-state, no error.
-            "energy_per_day": energy_per_day,
-            "stress_per_day": stress_per_day,
-            "loneliness_per_day": loneliness_per_day,
-            "sleep_quality_distribution": sleep_quality_distribution,
             # Rating de corazones post-sesion (mig 011) — agregación
             # cohorte-wide. Devuelve None si nadie ha calificado en el
             # rango; el frontend debe mostrar empty-state apropiado.
@@ -863,8 +622,9 @@ class AdminMetricsService:
         cohort: str | None,
     ) -> dict:
         """Promedio + distribución de calificaciones de sesión (corazones 1-5)
-        en el rango. Filtrado a usuarios research-eligibles igual que el
-        resto de wellbeing — sesiones fuera del estudio no cuentan.
+        en el rango. Filtrado a usuarios research-eligibles, como el resto
+        de las métricas de investigación — sesiones fuera del estudio no
+        cuentan.
 
         Devuelve `{ "mean": float|None, "count": int, "distribution":
         [{"rating": 1-5, "count": N}, ...] }`. Si no hay ratings en
@@ -912,33 +672,6 @@ class AdminMetricsService:
             "count": int(agg_row.count or 0),
             "distribution": distribution,
         }
-
-    async def _avg_per_day(
-        self,
-        value_expr,
-        day_col,
-        completed_filter,
-        apply_cohort,
-    ) -> list[dict]:
-        """Helper reutilizable: promedio diario de una columna escalar
-        del check-in payload (energy/stress/loneliness/mood-like). Aplica
-        el mismo filter base + cohort de `metrics_wellbeing` y filtra
-        a NOT NULL para no incluir sesiones donde el campo no se
-        completó (todos los campos del check-in son opcionales desde
-        2026-05-23).
-        """
-        stmt = (
-            select(day_col, func.avg(value_expr).label("mean"))
-            .where(*completed_filter, value_expr.is_not(None))
-            .group_by(day_col)
-            .order_by(day_col)
-        )
-        stmt = apply_cohort(stmt)
-        result = await self.db.execute(stmt)
-        return [
-            {"date": _date_str(d), "mean": float(m) if m is not None else None}
-            for d, m in result.all()
-        ]
 
     # -----------------------------------------------------------------------
     # Tab C — Tecnicas
@@ -1316,37 +1049,6 @@ class AdminMetricsService:
                     str(int(mc) if mc is not None else 0),
                 ]
 
-        elif tab == "wellbeing":
-            yield ["date", "session_id_hash", "user_id_hash", "mood", "sleep", "focus"]
-            stmt = (
-                select(
-                    SessionModel.id,
-                    SessionModel.user_id,
-                    SessionModel.checkin_completed_at,
-                    SessionModel.checkin_payload,
-                )
-                .where(
-                    SessionModel.checkin_completed_at.is_not(None),
-                    SessionModel.checkin_completed_at >= from_dt,
-                    SessionModel.checkin_completed_at <= to_dt,
-                    eligible_session_filter,
-                )
-                .order_by(SessionModel.checkin_completed_at)
-            )
-            if cohort is not None:
-                stmt = stmt.join(User, SessionModel.user_id == User.id).where(User.cohort == cohort)
-            result = await self.db.execute(stmt)
-            for sid, uid, when, payload in result.all():
-                payload = payload or {}
-                yield [
-                    _bogota_date_str(when),
-                    seudonimo(sid, ambito=INVESTIGACION),
-                    seudonimo(uid, ambito=INVESTIGACION) if uid else "",
-                    str(payload.get("mood", "")),
-                    str(payload.get("sleep", "")),
-                    str(payload.get("focus", "")),
-                ]
-
         elif tab == "technical":
             yield [
                 "date",
@@ -1494,61 +1196,6 @@ class AdminMetricsService:
             stmt = stmt.join(User, SessionModel.user_id == User.id).where(User.cohort == cohort)
         result = await self.db.execute(stmt)
         return [{"date": _date_str(d), "count": int(c)} for d, c in result.all()]
-
-    async def _mood_distribution(self, from_dt: datetime, to_dt: datetime, cohort: str | None = None) -> dict[str, int]:
-        """Distribucion del ánimo agrupada por las 5 caritas del check-in
-        nuevo (2026-05-23). El bucket asignado mapea el valor 0-10
-        persistido (los 5 valores discretos del formulario y cualquier
-        valor legacy del slider continuo) a uno de 5 segmentos.
-
-        Buckets (mismos limites en la implementacion):
-          - muy_mal: mood < 1            (Frown, valor 0)
-          - mal: 1 <= mood < 3           (Annoyed, valor 2)
-          - neutral: 3 <= mood < 7       (Meh, valor 5)
-          - bien: 7 <= mood < 10         (Smile, valor 8)
-          - excelente: mood >= 10        (Laugh, valor 10)
-
-        Nota (code-review #6, 2026-05-23): para datos legacy del
-        slider continuo, los limites NO son "carita mas cercana"
-        estricta. Por ejemplo, mood=3 esta a distancia 1 de Mal (2)
-        y distancia 2 de Neutral (5) — la carita mas cercana seria
-        Mal, pero aqui cae a Neutral porque 3 >= 3. Esto sesga
-        ligeramente la lectura hacia "neutralidad" en cohortes
-        legacy. Aceptado como trade-off: para el formulario actual
-        (valores discretos 0/2/5/8/10) los limites son exactos; el
-        pequeño sesgo solo afecta datos pre-rework, que decrecen con
-        el tiempo y son minoria en el piloto.
-        """
-        # RESEARCH SURFACE — check-in mood values are personal wellbeing
-        # data; restrict to users who opted into research-scope use.
-        mood_expr = cast(SessionModel.checkin_payload["mood"].astext, Float)
-        eligible_filter = await self.research_user_id_filter(SessionModel.user_id)
-        stmt = select(mood_expr).where(
-            SessionModel.checkin_completed_at.is_not(None),
-            SessionModel.checkin_completed_at >= from_dt,
-            SessionModel.checkin_completed_at <= to_dt,
-            SessionModel.checkin_payload.is_not(None),
-            eligible_filter,
-        )
-        if cohort is not None:
-            stmt = stmt.join(User, SessionModel.user_id == User.id).where(User.cohort == cohort)
-        result = await self.db.execute(stmt)
-        buckets = {"muy_mal": 0, "mal": 0, "neutral": 0, "bien": 0, "excelente": 0}
-        for v in result.scalars().all():
-            if v is None:
-                continue
-            mv = float(v)
-            if mv < 1:
-                buckets["muy_mal"] += 1
-            elif mv < 3:
-                buckets["mal"] += 1
-            elif mv < 7:
-                buckets["neutral"] += 1
-            elif mv < 10:
-                buckets["bien"] += 1
-            else:
-                buckets["excelente"] += 1
-        return buckets
 
     async def _latency_per_day(self, from_dt: datetime, to_dt: datetime, cohort: str | None = None) -> list[dict]:
         # RESEARCH SURFACE — latency per day is a thesis-tracked metric

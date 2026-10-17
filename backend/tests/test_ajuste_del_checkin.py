@@ -1,9 +1,9 @@
 """El estudiante puede volver sobre su check-in inicial.
 
 Qué protege. `update_checkin` gobierna el único dato que la tesis mide
-antes de que empiece la conversación —`checkin_payload`, que
-`metrics_service` consulta en ocho sitios para las curvas de bienestar— y
-hasta hoy no tenía ni una prueba. Esta batería se escribe ANTES de
+antes de que empiece la conversación —`checkin_payload`, que sale para la
+tesis al cierre con `scripts/checkins_de_la_tesis.py`; el panel no lo lee
+desde el 2026-10-17— y hasta hoy no tenía ni una prueba. Esta batería se escribe ANTES de
 cambiarlo, con el comportamiento que el servicio tiene hoy, para que el
 cambio se vea como lo que es y no como una casualidad.
 

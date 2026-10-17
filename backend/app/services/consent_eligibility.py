@@ -25,9 +25,14 @@ All admin services that compute research/analytics surfaces import
 
 Filtered (research / thesis / dashboard aggregations):
 - ``AdminMetricsService.metrics_usage / wellbeing / technical / study``
-- ``AdminMetricsService.export_csv`` (all tabs except ``safety``)
+  (``wellbeing`` is only the session ratings since 2026-10-17: the admin
+  panel no longer reads the check-in, change ``alcances-del-admin``)
+- ``AdminMetricsService.export_csv`` (``usage``, ``technical`` and
+  ``study``; there is no ``wellbeing`` CSV any more)
 - ``AdminMetricsService.dashboard_kpis`` (sus_avg, sessions_per_day_30d,
-  mood_distribution_30d, latency_per_day_30d)
+  latency_per_day_30d, rating_avg_30d)
+- ``scripts/checkins_de_la_tesis.py``: the thesis' check-ins, once, at the
+  close of the study
 - ``EmpathyRatingRepository.stats`` (distribución de empatía de la
   pestaña «Estudio»; la cola de calificación que también usaba este
   filtro se retiró del panel admin en 2026-09-13)

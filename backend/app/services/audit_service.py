@@ -73,6 +73,13 @@ ALLOWED_ACTIONS = frozenset(
         # nadie.
         "grant_clinical_reviewer",
         "revoke_clinical_reviewer",
+        # --- system: alta o ascenso de un administrador (2026-10-17) ---
+        # Lo escribe `scripts/seed_admin.py` como `system` cuando crea la
+        # cuenta de `ADMIN_EMAIL` o asciende a administradora una que ya
+        # existía (decisión 17c del PO, cambio `alcances-del-admin`). Hasta
+        # entonces solo quedaba el registro de arranque de Railway. El rol de
+        # administrador no se da desde el panel (17d).
+        "grant_admin",
         # --- admin: instrumentos del estudio (fase 5) ---
         # Los tres criterios de éxito de la tesis se alimentan de datos que
         # se recogen fuera de la aplicación y entran por archivo. Sin este

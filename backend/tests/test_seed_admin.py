@@ -9,10 +9,15 @@ rastro en la bitácora. El PO decidió que la siembra solo cree la cuenta, y que
 restablecer la contraseña exija pedirlo explícitamente
 (`ADMIN_RESET_PASSWORD=1` durante un despliegue), con una fila en la bitácora.
 
+Desde el 2026-10-17 (decisión 17c del PO, cambio `alcances-del-admin`),
+crear o ascender a un administrador deja una fila `grant_admin` en la bitácora
+y le avisa por correo a esa cuenta, y solo a ella. Una cuenta que ya era
+administradora no escribe nada ni recibe nada: el guion corre en cada arranque.
+
 Cómo lo mira. Por la entrada real del guion, `seed_admin()`, con las variables
 de entorno de verdad. Solo se sustituye la fontanería de la base —el motor y la
 fábrica de sesiones— por `FakeAsyncSession`, como el resto de la suite, que no
-necesita base de datos.
+necesita base de datos, y el envío de correo, que se anota en vez de salir.
 """
 
 from __future__ import annotations
@@ -58,6 +63,25 @@ def _montar(monkeypatch: pytest.MonkeyPatch, sesion: FakeAsyncSession, **entorno
         monkeypatch.delenv(clave, raising=False)
     for clave, valor in entorno.items():
         monkeypatch.setenv(clave, valor)
+
+
+class _Correo:
+    """`EmailService` sin red: anota cada envío, y cuántos commits había entonces."""
+
+    enviados: list[dict] = []
+    sesion: FakeAsyncSession | None = None
+
+    async def send(self, *, to, subject, html, text):
+        commits = _Correo.sesion.commit_count if _Correo.sesion else None
+        _Correo.enviados.append({"to": to, "subject": subject, "html": html, "text": text, "commits": commits})
+        return "id-de-prueba"
+
+
+@pytest.fixture(autouse=True)
+def _sin_red(monkeypatch):
+    _Correo.enviados = []
+    _Correo.sesion = None
+    monkeypatch.setattr(guion, "EmailService", _Correo)
 
 
 def _admin_existente(**campos):
@@ -153,3 +177,61 @@ async def test_una_cuenta_deshabilitada_no_se_toca_ni_pidiendo_restablecer(monke
     assert _verifica(DEL_PANEL, admin.hashed_password), "se restableció la contraseña de una cuenta deshabilitada"
     assert sesion.commit_count == 0
     assert sesion.audit_rows == []
+
+
+class TestAvisaYDejaFila:
+    async def test_crear_deja_fila(self, monkeypatch):
+        sesion = FakeAsyncSession(users=[])
+        _Correo.sesion = sesion
+        _montar(monkeypatch, sesion, ADMIN_EMAIL=CORREO, ADMIN_PASSWORD=DE_RAILWAY)
+
+        assert await guion.seed_admin() == 0
+
+        (creada,) = [obj for obj in sesion.added if getattr(obj, "email", None) == CORREO]
+        assert sesion.audit_actions == ["grant_admin"], "crear un administrador no dejó su fila"
+        fila = sesion.audit_rows[0]
+        assert (fila.actor_id, fila.actor_role) == (None, "system")
+        assert (fila.target_type, fila.target_id) == ("user", creada.id)
+        assert fila.detail == {"source": "seed_admin", "previous_role": None, "new_account": True}
+        assert sesion.commit_count == 1, "la cuenta y su fila no van en la misma transacción"
+
+    async def test_crear_avisa_a_la_cuenta_despues_del_commit(self, monkeypatch):
+        sesion = FakeAsyncSession(users=[])
+        _Correo.sesion = sesion
+        _montar(monkeypatch, sesion, ADMIN_EMAIL=CORREO, ADMIN_PASSWORD=DE_RAILWAY)
+
+        await guion.seed_admin()
+
+        (aviso,) = _Correo.enviados
+        assert aviso["to"] == CORREO
+        assert aviso["subject"] == "Se creó tu cuenta de administración en Mabel"
+        assert aviso["commits"] == 1, "el aviso salió antes de guardar el cambio"
+        assert DE_RAILWAY not in aviso["html"] + aviso["text"], "el correo lleva la contraseña"
+
+    async def test_ascender_deja_fila(self, monkeypatch):
+        estudiante = make_user("student", user_id=uuid.uuid4(), email=CORREO)
+        estudiante.hashed_password = _hash_rapido(DEL_PANEL)
+        sesion = FakeAsyncSession(users=[estudiante])
+        _Correo.sesion = sesion
+        _montar(monkeypatch, sesion, ADMIN_EMAIL=CORREO, ADMIN_PASSWORD=DE_RAILWAY)
+
+        assert await guion.seed_admin() == 0
+
+        assert estudiante.role == "admin"
+        assert sesion.audit_actions == ["grant_admin"], "ascender a un administrador no dejó su fila"
+        fila = sesion.audit_rows[0]
+        assert (fila.actor_role, fila.target_id) == ("system", estudiante.id)
+        assert fila.detail == {"source": "seed_admin", "previous_role": "student", "new_account": False}
+        (aviso,) = _Correo.enviados
+        assert (aviso["to"], aviso["subject"]) == (CORREO, "Tu cuenta de Mabel ahora es de administración")
+        assert aviso["commits"] == 1
+
+    async def test_una_cuenta_que_ya_era_administradora_no_recibe_nada(self, monkeypatch):
+        sesion = FakeAsyncSession(users=[_admin_existente()])
+        _Correo.sesion = sesion
+        _montar(monkeypatch, sesion, ADMIN_EMAIL=CORREO, ADMIN_PASSWORD=DE_RAILWAY, ADMIN_RESET_PASSWORD="1")
+
+        await guion.seed_admin()
+
+        assert "grant_admin" not in sesion.audit_actions
+        assert _Correo.enviados == [], "se avisó de un cambio de rol que no ocurrió"

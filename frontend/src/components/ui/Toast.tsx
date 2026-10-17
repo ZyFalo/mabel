@@ -1,11 +1,5 @@
 import { useToastStore, type ToastType } from '../../stores/toastStore'
-
-const typeStyles: Record<ToastType, string> = {
-  success: 'bg-success text-white',
-  error: 'bg-danger text-white',
-  info: 'bg-[var(--info-600)] text-white',
-  warning: 'bg-warning text-white',
-}
+import { ESTILOS_DE_AVISO } from './estilosDeAviso'
 
 const typeIcons: Record<ToastType, string> = {
   success: '✓',
@@ -60,7 +54,11 @@ export default function ToastContainer() {
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg pointer-events-auto ${typeStyles[toast.type]} fade-up`}
+          className="flex items-center gap-3 px-4 py-3 rounded-lg shadow-lg pointer-events-auto fade-up"
+          style={{
+            background: ESTILOS_DE_AVISO[toast.type].fondo,
+            color: ESTILOS_DE_AVISO[toast.type].texto,
+          }}
         >
           <span className="text-lg shrink-0" aria-hidden="true">
             {typeIcons[toast.type]}

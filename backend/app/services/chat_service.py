@@ -524,18 +524,19 @@ class ChatService:
         sobre él desde el chat.
 
         Se permite DEJANDO RASTRO, y eso no es burocracia: el
-        `checkin_payload` es un instrumento de medida del estudio
-        —`metrics_service` lo consulta en ocho sitios para las curvas de
-        bienestar—, así que una edición silenciosa convertiría «cómo
-        llegué» en «cómo lo recuerdo ahora» sin que el análisis pudiera
-        distinguir un caso del otro. Con el rastro, quien analice puede
-        excluir o marcar esas sesiones; sin él, no puede ni saber
-        cuáles son.
+        `checkin_payload` es un instrumento de medida del estudio —sale
+        para la tesis, al cierre, con `scripts/checkins_de_la_tesis.py`;
+        el panel no lo lee desde el 2026-10-17—, así que una edición
+        silenciosa convertiría «cómo llegué» en «cómo lo recuerdo ahora»
+        sin que el análisis pudiera distinguir un caso del otro. Con el
+        rastro, ese script entrega la primera respuesta y marca las
+        sesiones ajustadas y las tardías, y quien analice puede
+        excluirlas; sin él, no podría ni saber cuáles son.
 
         Lo que NO cambia al editar es `checkin_completed_at`. Conserva el
-        momento de la primera respuesta porque es por donde
-        `metrics_service` agrupa los días y las semanas: actualizarlo
-        movería la sesión de fecha en los datos de la tesis.
+        momento de la primera respuesta porque es lo que ordena los
+        check-ins de cada participante en los datos de la tesis:
+        actualizarlo los reordenaría.
 
         Una conversación terminada sigue sin poder reescribirse: lo que
         se cerró ya produjo su dato.

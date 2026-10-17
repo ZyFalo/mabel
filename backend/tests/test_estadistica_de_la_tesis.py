@@ -19,7 +19,6 @@ Los valores de referencia no salen del código que se prueba:
 - **Rama t**: el p se compara con 2·(1 − F_t(|t|; n − 1)), calculado aparte
   con `t.sf` a partir de t = media/(DE/√n), y no con `ttest_rel`, que es lo
   que llama el código.
-- **IC 95 %**: t(0,975; 4) = 2,7764 es el valor de tabla.
 
 Versiones con las que se calcularon (las que fija `requirements.lock`), con
 los mismos resultados: scipy 1.17.1 y numpy 2.4.6 en Python 3.11, y scipy
@@ -39,7 +38,7 @@ import pytest
 import scipy.stats
 
 from app.services.admin import metrics_service
-from app.services.admin.metrics_service import _ci95, _compute_paired_block
+from app.services.admin.metrics_service import _compute_paired_block
 
 # Student (1908), «The probable error of a mean»: horas de sueño ganadas con
 # dos soporíferos por los mismos diez pacientes.
@@ -50,8 +49,6 @@ SLEEP_GRUPO_2 = [1.9, 0.8, 1.1, 0.1, -0.1, 4.4, 5.5, 1.6, 4.6, 3.4]
 # (p = 0,997): un efecto moderado, d_z = 0,687, con t = 2,381 y p = 0,036.
 NORMALES_PRE = [2.8, 3.1, 2.5, 3.4, 2.9, 3.0, 2.6, 3.3, 2.7, 3.2, 2.4, 3.5]
 NORMALES_DIF = [0.4, -0.3, 1.1, 0.2, 0.9, -0.5, 0.6, 0.1, 0.8, -0.1, 0.5, 0.3]
-
-T_0975_CON_4_GRADOS = 2.7764451051977934
 
 
 def _pares(pre: list[float], post: list[float]) -> list[tuple[float, float]]:
@@ -149,20 +146,6 @@ def test_sin_prueba_con_menos_de_diez_pares_o_sin_varianza():
     assert iguales["test_used"] is None
     assert iguales["p_value"] is None
     assert iguales["cohens_d"] is None
-
-
-def test_el_ic95_usa_t_de_student():
-    valores = [2.0, 4.0, 4.0, 5.0, 5.0]  # media 4, DE √1,5
-    semiamplitud = T_0975_CON_4_GRADOS * math.sqrt(1.5) / math.sqrt(5)
-
-    bajo, alto = _ci95(valores)
-
-    assert bajo == pytest.approx(4 - semiamplitud, abs=1e-9)
-    assert alto == pytest.approx(4 + semiamplitud, abs=1e-9)
-    # Con z = 1,96 la semiamplitud sería 1,0735 y no 1,5207: demasiado estrecha para n = 5.
-    assert alto - bajo == pytest.approx(3.0414, abs=1e-4)
-    assert _ci95([4.0]) == (None, None)
-    assert _ci95([]) == (None, None)
 
 
 INSTANTE = datetime(2026, 10, 2, 3, 0, tzinfo=UTC)  # en Bogotá, 2026-10-01 a las 22:00
