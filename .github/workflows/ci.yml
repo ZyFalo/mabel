@@ -203,9 +203,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # La historia entera: el verificador comprueba con `git cat-file`
-          # que cada commit citado en `docs/` exista, y el checkout por
-          # defecto trae solo el último.
+          # La historia entera: el verificador comprueba que cada commit
+          # citado en `docs/` esté publicado (alcanzable desde HEAD o desde
+          # una rama remota), y el checkout por defecto trae solo el último
+          # commit y ninguna otra rama.
           fetch-depth: 0
 
       - uses: actions/setup-python@v5

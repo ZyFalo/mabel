@@ -12,9 +12,11 @@ verifica:
    repositorio acaba en ella, alineada con los directorios.
 2. **archivo:linea refs**: el archivo citado debe existir; la línea citada
    debe ser razonable (≤ total de líneas del archivo).
-3. **Commit hashes**: hashes git citados con backticks deben existir
-   vía ``git cat-file -e``. Un identificador de revisión de Alembic
-   (`backend/alembic/versions/`) no es un commit.
+3. **Commit hashes**: hashes git citados con backticks deben estar
+   publicados: un commit alcanzable desde HEAD o desde una rama remota
+   (`commit_exists`), no un objeto que solo exista en esta copia.
+   Un identificador de revisión de Alembic (`backend/alembic/versions/`)
+   no es un commit.
 4. **YAML frontmatter de agents**: `.claude/agents/AGENT_*.md` deben tener
    YAML válido con `name`, `description`, `model`.
 5. **Cross-doc refs**: `docs/X.md §N.M` — verifica que la sección §N.M exista.
@@ -98,6 +100,8 @@ PATH_EXT_RE = re.compile(
 # `08b6189ffc35` cuando les sigue `_descripcion.py`; los que se citan sueltos
 # se reconocen leyendo `backend/alembic/versions/` (`ids_de_alembic`).
 COMMIT_RE = re.compile(r"`([0-9a-f]{7,40})`(?!_)")
+# Un identificador de objeto completo, SHA-1 o SHA-256, tal como lo da `git rev-list`.
+OID_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 # La declaración de una revisión dentro de una migración (`revision = "…"`,
 # con o sin anotación de tipo).
@@ -206,8 +210,52 @@ def collect_docs(staged_only: bool) -> list[Path]:
     return sorted(docs)
 
 
+# Por raíz del repositorio, como `_INDICES`: los commits publicados.
+_PUBLICADOS: dict[Path, frozenset[str]] = {}
+
+
+def commits_publicados() -> frozenset[str]:
+    """Los commits publicados: los alcanzables desde HEAD o desde una rama remota.
+
+    Se leen una sola vez (`git rev-list HEAD --remotes`) y se comparan por
+    prefijo, así que un hash abreviado que en esta copia es ambiguo (un commit
+    y un blob con el mismo comienzo) no falla: solo se compara con commits.
+    Las etiquetas no cuentan: una creada aquí y nunca subida daría 0 aquí y 1
+    en el CI. Lo que sí puede divergir es una rama remota que ya no existe en
+    GitHub y que esta copia conserva porque no se ha hecho `git fetch --prune`.
+    """
+    if REPO_ROOT not in _PUBLICADOS:
+        code, out = run(["git", "rev-list", "HEAD", "--remotes"])
+        if code != 0:
+            # HEAD sin nacer (un repositorio sin commits): solo las remotas.
+            code, out = run(["git", "rev-list", "--remotes"])
+        oids = (linea.strip() for linea in out.splitlines()) if code == 0 else ()
+        _PUBLICADOS[REPO_ROOT] = frozenset(oid for oid in oids if OID_RE.fullmatch(oid))
+    return _PUBLICADOS[REPO_ROOT]
+
+
 def commit_exists(sha: str) -> bool:
-    code, _ = run(["git", "cat-file", "-e", sha])
+    """Que el commit citado esté publicado, y no solo en esta copia.
+
+    Cuenta si es alcanzable desde HEAD o desde una rama remota. Antes bastaba
+    `git cat-file -e`, que da por bueno cualquier objeto de la copia local: un
+    commit que solo vive en una rama sin publicar (la de un agente, integrada
+    después con otro hash, o una rama que nunca se subió) pasaba aquí y fallaba
+    en el CI, que solo tiene lo publicado. Así se rompió el job de
+    documentación el 2026-10-18, con `docs/AUDITORIA_CODIGO_2026-09-27.md`.
+    En el CI, `fetch-depth: 0` trae todas las ramas como `refs/remotes/origin/*`.
+
+    Lo que cuenta es el veredicto en la rama que se sube: en el worktree de un
+    agente, sus propios commits son HEAD y pasan; al integrarlos con otro hash
+    dejan de serlo, y la ejecución sobre `release/testing` ya lo señala.
+    """
+    sha = sha.lower()
+    return any(publicado.startswith(sha) for publicado in commits_publicados())
+
+
+def commit_solo_en_esta_copia(sha: str) -> bool:
+    """Que el hash sea un commit de esta copia, aunque no esté publicado (para el mensaje)."""
+    code, _ = run(["git", "cat-file", "-e", f"{sha}^{{commit}}"])
     return code == 0
 
 
@@ -376,7 +424,13 @@ def check_commits(content: str) -> list[str]:
         if any(revision.startswith(sha) for revision in revisiones):
             continue
         if not commit_exists(sha):
-            violations.append(f"  dead-commit: `{sha}` no existe en git history")
+            if commit_solo_en_esta_copia(sha):
+                violations.append(
+                    f"  dead-commit: `{sha}` existe en esta copia pero no está publicado "
+                    "(ni en HEAD ni en una rama remota): el CI no lo verá"
+                )
+            else:
+                violations.append(f"  dead-commit: `{sha}` no existe en git history")
     return violations
 
 

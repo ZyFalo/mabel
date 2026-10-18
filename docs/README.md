@@ -140,7 +140,7 @@ Cada archivo en `docs/` sigue este patrón mínimo:
 `scripts/verify_docs.py` audita los docs en busca de:
 - Dead pointers (paths citados que no existen). Una ruta incompleta (`admin/metrics_router.py`) existe si algún archivo del repositorio acaba en ella, alineada con los directorios
 - Refs `archivo:linea` fuera de rango
-- Hashes de commit que no existen en git history (un identificador de revisión de Alembic no es un commit)
+- Hashes de commit que no están publicados: cuentan los alcanzables desde HEAD o desde una rama remota, no los que solo existen en esta copia (un identificador de revisión de Alembic no es un commit)
 - YAML frontmatter inválido en `.claude/agents/AGENT_*.md`
 - Numbering gaps (secciones §9.1, §9.2, §9.4 sin §9.3)
 - Cross-doc refs `§N.M` a secciones que no existen

@@ -201,6 +201,81 @@ def test_un_hash_que_no_es_commit_ni_revision_sigue_siendo_violacion(verificador
     assert "dead-commit" in salida and "deadbeef1234" in salida
 
 
+def commitear(raiz: Path, mensaje: str) -> str:
+    """Un commit vacío en la rama actual del repositorio mínimo; devuelve su hash corto."""
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=prueba",
+            "-c",
+            "user.email=prueba@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            mensaje,
+        ],
+        cwd=raiz,
+        check=True,
+    )
+    return subprocess.run(
+        ["git", "rev-parse", "--short=12", "HEAD"], cwd=raiz, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def ramas_para_citar(raiz: Path) -> dict[str, str]:
+    """Tres commits que no comparten rama: uno solo en HEAD (aún sin subir), uno
+    en una rama local sin publicar y uno solo en una rama remota."""
+    subprocess.run(["git", "checkout", "-q", "-b", "principal"], cwd=raiz, check=True)
+    commitear(raiz, "base")
+    subprocess.run(["git", "checkout", "-q", "-b", "sin-publicar"], cwd=raiz, check=True)
+    sin_publicar = commitear(raiz, "solo aquí")
+    subprocess.run(["git", "checkout", "-q", "principal"], cwd=raiz, check=True)
+    subprocess.run(["git", "checkout", "-q", "-b", "publicada"], cwd=raiz, check=True)
+    de_la_remota = commitear(raiz, "subido")
+    subprocess.run(["git", "update-ref", "refs/remotes/origin/publicada", "HEAD"], cwd=raiz, check=True)
+    subprocess.run(["git", "checkout", "-q", "principal"], cwd=raiz, check=True)
+    subprocess.run(["git", "branch", "-q", "-D", "publicada"], cwd=raiz, check=True)
+    de_head = commitear(raiz, "en la rama actual, todavía sin subir")
+    return {"head": de_head, "sin_publicar": sin_publicar, "remota": de_la_remota}
+
+
+def test_un_commit_que_solo_existe_en_una_rama_local_sin_publicar_es_violacion(
+    verificador, monkeypatch, capsys, tmp_path
+):
+    # El 2026-10-18 el job de documentación falló en el CI con `3ac7b54`, la punta
+    # de una rama que nunca se subió: en la copia local el objeto existía y el
+    # verificador daba 0. Lo que el CI no puede ver tampoco cuenta aquí.
+    raiz = montar(tmp_path, {})
+    commits = ramas_para_citar(raiz)
+    (raiz / "docs").mkdir(exist_ok=True)
+    (raiz / "docs" / "EJEMPLO.md").write_text(f"La rama terminaba en `{commits['sin_publicar']}`.\n", encoding="utf-8")
+
+    codigo, salida = verificar(verificador, monkeypatch, capsys, raiz)
+
+    assert codigo == 1, salida
+    assert "dead-commit" in salida and commits["sin_publicar"] in salida
+    # El mensaje dice por qué: existe aquí, pero el CI no lo verá.
+    assert "no está publicado" in salida, salida
+
+
+def test_un_commit_de_head_o_de_una_rama_remota_no_es_violacion(verificador, monkeypatch, capsys, tmp_path):
+    # El control: lo publicado (o lo que se publicará con la rama actual) sigue valiendo.
+    raiz = montar(tmp_path, {})
+    commits = ramas_para_citar(raiz)
+    (raiz / "docs").mkdir(exist_ok=True)
+    (raiz / "docs" / "EJEMPLO.md").write_text(
+        f"Se integró en `{commits['head']}` y se desplegó en `{commits['remota']}`.\n", encoding="utf-8"
+    )
+
+    codigo, salida = verificar(verificador, monkeypatch, capsys, raiz)
+
+    assert codigo == 0, salida
+
+
 EXCEPCION = (
     "# documento | ruta citada | motivo\n"
     "docs/EJEMPLO.md | frontend/src/pages/admin/EmpathyRatings.tsx | Página retirada el 2026-09-13; la sección 7.\n"

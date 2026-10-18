@@ -313,7 +313,7 @@ La pregunta de partida fue cuál de `master`, `release/testing` y el trabajo loc
 |---|---|---|
 | `release/testing` (local = remota) | `35d052a`, 27-sep 08:50 | **Revisada.** El mismo código que `master` y dos commits más de documentación (el archivado de ⑧) |
 | `master` (local = remota) | `40f3087`, 27-sep 08:47 | Lo desplegado. Solo le suma merges |
-| `modelo-antes-del-estudio` | `3ac7b54` | Integrada con otros hashes (`5805787` y sucesores): 10 archivos ya aplicados, 1 que divergió después y 0 con cambios pendientes |
+| `modelo-antes-del-estudio` | 3ac7b54, rama local que nunca se publicó (ese hash solo existe en la copia donde se hizo la revisión) | Integrada con otros hashes (`5805787` y sucesores): 10 archivos ya aplicados, 1 que divergió después y 0 con cambios pendientes |
 | `arreglo/identidad-asteriscos` y seis `worktree-agent-*` | 26-sep | Integradas: 0 archivos con cambios pendientes en las ocho |
 | Árbol local | — | Limpio |
 
