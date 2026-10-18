@@ -1,11 +1,14 @@
 ## 1. Verificar los hallazgos contra el código actual
 
-- [ ] 1.1 Confirmar sobre el código del día:
+- [x] 1.1 Confirmar sobre el código del día:
   - `.gitignore` (qué ignora de `.env*`), `.dockerignore` (la lista de permitidos de `backend/scripts/` y nada sobre `.env*`), `docker-compose.yml` (`ports`);
   - `scripts/install_pre_commit_hook.sh` (a dónde escribe y qué ejecuta), `.github/workflows/ci.yml` (jobs y pasos);
   - H1: `openspec/specs/database-migrations/spec.md:19` y su copia archivada; H5: `.env.example`; H9: la captura, con `git grep` de su nombre (sin abrirla).
-- [ ] 1.2 Comprobar con `git ls-files -ci --exclude-standard` que ninguna regla nueva de `.gitignore` deja ignorado un archivo rastreado, y que `.env.example` se conserva por la negación.
-- [ ] 1.3 Correr el guion sobre el árbol de HEAD antes de tocar nada (solo `scripts/buscar_secretos.py` sin commitear): anotar archivos, binarios saltados, tiempo y hallazgos. Debe ver H1 y nada más.
+  - **Hecho el 2026-10-18.** Todo confirmado sobre `618a71d`. `.gitignore` ignoraba solo `.env`, `.env.local` y `.env.*.local`; el `.dockerignore` no decía nada de `.env*`; la compose publicaba `5433:5432`; el gancho escribía en `$REPO_ROOT/.git/hooks` y solo corría `verify_docs.py --staged --report-only` con documentos preparados; el CI no tenía ninguna comprobación de secretos. H1 estaba en `openspec/specs/database-migrations/spec.md:19` y en la copia archivada (`:14`); H5 en `.env.example:88` (no en `:67`: el archivo creció desde la revisión); H9 existía y `git grep pasted-` no daba nada.
+- [x] 1.2 Comprobar con `git ls-files -ci --exclude-standard` que ninguna regla nueva de `.gitignore` deja ignorado un archivo rastreado, y que `.env.example` se conserva por la negación.
+  - **Hecho el 2026-10-18.** Con la lista aplicada, `git ls-files -ci --exclude-standard` no lista nada y `git check-ignore .env.example` sale con 1 (no ignorado). Las 15 rutas probadas a mano (`.env.production`, `foo.pem`, `id_rsa`, `x.rar`, `.mabel/prod-readonly.env`…) sí quedan ignoradas.
+- [x] 1.3 Correr el guion sobre el árbol de HEAD antes de tocar nada (solo `scripts/buscar_secretos.py` sin commitear): anotar archivos, binarios saltados, tiempo y hallazgos. Debe ver H1 y nada más.
+  - **Hecho el 2026-10-18.** 1077 archivos rastreados en HEAD, 14 saltados (todos PNG), 2 hallazgos (H1, uno por archivo) y ninguno más, en 2 s. Sin ajustar ninguna expresión: los formatos del informe no daban falsos positivos en el árbol.
 
 ## 2. Las protecciones del repositorio
 
@@ -27,9 +30,12 @@
 
 ## 5. Los tres restos del árbol
 
-- [ ] 5.1 **H1**: sustituir la URL de la base local de los dos `spec.md` de `openspec/` por `postgresql+asyncpg://<usuario>:<contraseña>@localhost:5432/mabel_ia`.
-- [ ] 5.2 **H5**: `.env.example` → `ADMIN_PASSWORD='<contraseña-fuerte>'`. `backend/tests/test_configuracion.py` sigue pasando. Mutación MS43.
-- [ ] 5.3 **H9**: retirar `docs/design-references/mabel-brand-skin/pasted-1779299679717-0.png` sin abrirla; `git grep` de su nombre sin resultados.
+- [x] 5.1 **H1**: sustituir la URL de la base local de los dos `spec.md` de `openspec/` por `postgresql+asyncpg://<usuario>:<contraseña>@localhost:5432/mabel_ia`.
+  - **Hecho el 2026-10-18.** Los dos `spec.md` dicen ahora `postgresql+asyncpg://<usuario>:<contraseña>@localhost:5432/mabel_ia`.
+- [x] 5.2 **H5**: `.env.example` → `ADMIN_PASSWORD='<contraseña-fuerte>'`. `backend/tests/test_configuracion.py` sigue pasando. Mutación MS43.
+  - **Hecho el 2026-10-18.** `.env.example:88` dice `ADMIN_PASSWORD='<contraseña-fuerte>'` y `test_configuracion.py` pasa. MS43 cae en `test_la_plantilla_solo_lleva_marcadores` y restaura idéntico (`cmp`).
+- [x] 5.3 **H9**: retirar `docs/design-references/mabel-brand-skin/pasted-1779299679717-0.png` sin abrirla; `git grep` de su nombre sin resultados.
+  - **Hecho el 2026-10-18.** `git rm` de la captura sin abrirla ni mirarla. `git grep pasted-` no da nada; `git grep design-references/mabel-brand-skin` solo cita `prototype-tokens.css` y `01-chat-empty-wide.png` (del cambio archivado `mabel-brand-skin`, que siguen en el árbol). Nada que quitar.
 
 ## 6. Documentación (en el mismo commit que el código)
 

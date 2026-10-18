@@ -11,7 +11,7 @@ Alembic SHALL be configured within the `backend/` directory with async support a
 #### Scenario: Environment variable for database URL
 - **WHEN** Alembic runs a migration
 - **THEN** it SHALL read `DATABASE_URL` from the `.env` file or environment
-- **THEN** the URL format SHALL be `postgresql+asyncpg://user:password@host:port/database` (e.g., `postgresql+asyncpg://williampena:0416@localhost:5432/mabel_ia`)
+- **THEN** the URL format SHALL be `postgresql+asyncpg://user:password@host:port/database` (e.g., `postgresql+asyncpg://<usuario>:<contraseña>@localhost:5432/mabel_ia`)
 
 ### Requirement: Initial migration creates complete schema
 The first migration SHALL create all 13 tables with all constraints, indices, and extensions.
