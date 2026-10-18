@@ -218,6 +218,52 @@ class TestLaLecturaCompartida:
         assert [digitos for _, _, digitos, _ in telefonos_en(texto)] == ["3001234567"]
 
 
+# Una línea configurada y la forma en que la escribe Mabel (hallazgo 5 de la segunda
+# revisión): el indicativo del fijo, el país, el 0 y el 03 delante no la hacen otra.
+FORMAS_DE_UN_NUMERO = [
+    pytest.param("5460600", "601 546 0600", True, id="fijo-de-7-y-de-10"),
+    pytest.param("6015460600", "546 0600", True, id="fijo-de-10-y-de-7"),
+    pytest.param("6015460600", "+57 601 546 0600", True, id="fijo-con-pais"),
+    pytest.param("576015460600", "(601) 546 0600", True, id="lista-con-pais"),
+    pytest.param("5460600", "01 546 0600", True, id="fijo-viejo-con-0"),
+    pytest.param("5460600", "031 546 0600", True, id="fijo-desde-un-celular"),
+    pytest.param("5460600", "+57 1 546 0600", True, id="fijo-viejo-con-pais"),
+    pytest.param("3001234567", "+57 300 123 4567", True, id="movil-con-pais"),
+    pytest.param("573001234567", "300 123 4567", True, id="lista-movil-con-pais"),
+    pytest.param("3001234567", "0057 300 123 4567", True, id="movil-con-0057"),
+    pytest.param("018000112137", "1 8000 112 137", True, id="gratuita-sin-el-0"),
+    pytest.param("106", "+57 106", True, id="linea-corta-con-pais"),
+    # A sabiendas: siete cifras iguales en otra ciudad. Ante la duda, no se corta.
+    pytest.param("6015460600", "604 546 0600", True, id="otra-ciudad"),
+    pytest.param("5460600", "546 0601", False, id="otro-fijo"),
+    pytest.param("3001234567", "300 123 4568", False, id="otro-movil"),
+    pytest.param("3001234567", "123 4567", False, id="un-movil-no-es-un-fijo"),
+    pytest.param("106", "107", False, id="otra-linea"),
+]
+
+
+class TestLasFormasDeUnNumero:
+    @pytest.mark.parametrize(("configurado", "escrito", "esperado"), FORMAS_DE_UN_NUMERO)
+    def test_casa_con_cualquiera_de_sus_formas(self, configurado, escrito, esperado):
+        assert en_la_lista(escrito, {configurado}) is esperado, (
+            f"«{escrito}» frente a la línea configurada {configurado}: {'debía' if esperado else 'no debía'} casar"
+        )
+
+    async def test_la_guarda_no_corta_la_linea_configurada_escrita_con_el_indicativo(self):
+        lineas = [*RESPALDO, {"name": "Bienestar UMB", "number": "5460600"}]
+
+        mostrado, corte, _ = await por_la_guarda("Bienestar UMB te atiende en el 601 546 0600.", lineas=lineas)
+
+        assert corte == {}, f"se cortó una línea verdadera escrita con el indicativo: {mostrado!r}"
+
+    def test_la_segunda_capa_la_cuenta(self):
+        lineas = [{"name": "Bienestar UMB", "number": "5460600"}]
+
+        assert lineas_nombradas("Si lo necesitas, llama a Bienestar al 601 546 0600.", lineas) == ["5460600"], (
+            "la segunda capa no reconoce la línea configurada escrita con el indicativo"
+        )
+
+
 class TestLaFrase:
     def test_manda_al_boton_sos_con_las_palabras_del_recordatorio(self):
         assert "pulsa el botón SOS" in RECORDATORIO_DEL_SOS, "la premisa cambió: el recordatorio ya no dice esto"

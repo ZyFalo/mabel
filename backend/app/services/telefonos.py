@@ -252,13 +252,54 @@ def numeros_nombrados(texto: str) -> list[str]:
     return numeros
 
 
-def _sin_pais(numero: str) -> str:
-    return numero[2:] if numero.startswith("57") and len(numero) > 10 else numero
+def canonico(numero: str) -> str:
+    """La forma con que se comparan dos números: la misma para todas las maneras
+    válidas de escribir un número en Colombia (hallazgo 5 de la segunda revisión).
+
+    - El país, «+57» o «0057», no cuenta si lo que queda es un número nacional: una
+      línea de tres cifras, uno de diez o un fijo viejo con su indicativo.
+    - Un fijo es sus siete cifras, con el indicativo que sea: el de diez cifras
+      (601…608), el viejo de una cifra (1…8), con un 0 delante («01 546 0600») o
+      con el 03 de llamar desde un celular («031 546 0600»). Una línea configurada
+      como «5460600» casa con «601 546 0600», y al revés. A sabiendas, también con
+      la misma en otra ciudad («604 546 0600»): ante la duda, no se corta.
+    - «1 8000…» es «01 8000…».
+    """
+    d = re.sub(r"\D", "", numero)
+    for pais in ("0057", "57"):
+        if d.startswith(pais):
+            resto = d[len(pais) :]
+            if len(resto) in (3, 10) or (len(resto) == 8 and resto[0] in "12345678"):
+                d = resto
+                break
+    if len(d) == 11 and d.startswith("18000"):
+        d = "0" + d
+    if len(d) == 10 and d[0] == "0" and d[1] == "3" and d[2] in "12345678":
+        return "fijo:" + d[3:]
+    if len(d) == 10 and d.startswith("60") and d[2] in "12345678":
+        return "fijo:" + d[3:]
+    if len(d) == 9 and d[0] == "0" and d[1] in "12345678":
+        return "fijo:" + d[2:]
+    if len(d) == 8 and d[0] in "12345678":
+        return "fijo:" + d[1:]
+    if len(d) == 7:
+        return "fijo:" + d
+    return d
 
 
-def en_la_lista(numero: str, configurados: set[str]) -> bool:
-    """El prefijo del país (57) no hace distinto un número, lo lleve el texto o la lista."""
-    return _sin_pais(numero) in {_sin_pais(c) for c in configurados}
+def normalizar(configurados) -> frozenset[str]:
+    """Los números de una lista en su forma de comparar, una vez por lista."""
+    return frozenset(canonico(c) for c in configurados)
+
+
+def en_la_lista(numero: str, configurados) -> bool:
+    """¿Es `numero` uno de la lista, escrito de cualquiera de sus formas (`canonico`)?
+
+    `configurados` puede venir ya normalizado (`normalizar`): así lo pasa la
+    envoltura, que compara muchos números con la misma lista.
+    """
+    lista = configurados if isinstance(configurados, frozenset) else normalizar(configurados)
+    return canonico(numero) in lista
 
 
 def _inequivoco(digitos: str) -> bool:
