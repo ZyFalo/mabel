@@ -289,7 +289,7 @@ Cada mutación se aplica sobre el código, se corre la suite que la cubre y se c
 | D1P-M3 (⑬-M3) | Quitar `useDialogoModal` de `DisableGuardrailsModal` | `modales-son-dialogos.test.tsx` |
 | D1P-M4 (⑬-M4) | Quitar `useDialogoModal` de `OverrideConfirmModal` | `modales-son-dialogos.test.tsx` |
 | D1P-M5 (⑬-M5) | El foco inicial deja «Mantener la detección activa» | `dialogos-de-configuracion.test.tsx` |
-| D1P-M6 (⑬-M6) | Escape cierra mientras se aplica | `dialogos-de-configuracion.test.tsx` |
+| D1P-M6 (⑬-M6) | Escape cierra mientras se aplica; M6b: el foco no vuelve al interruptor | `dialogos-de-configuracion.test.tsx` |
 | D1P-M7 (⑬-M7) | Quitar la guarda de una letra en `enmascaradoDeCorreo.ts` | `enmascarado-de-correo.test.ts` |
 | D1P-M8 (⑬-M8) | La barra lateral vuelve a su `maskEmail` | `barra-lateral.test.tsx` |
 | D1P-M9 (⑬-M9) | El arnés vuelve a `resultTypes: ['violations']` | e2e «el arnés ve un aria-label que el lector no lee» |

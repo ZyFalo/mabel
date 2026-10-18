@@ -59,11 +59,11 @@
 
 ## 9. Configuración
 
-- [ ] 9.1 Contenedor y cabecera comunes (DEF-11), el índice de secciones y `BannerDeError`.
-- [ ] 9.2 C-4: `OverrideConfirmModal` y `DisableGuardrailsModal` en `components/admin/`, con `useDialogoModal`. Pruebas: `dialogos-de-configuracion.test.tsx` y `modales-son-dialogos.test.tsx`.
-- [ ] 9.3 CAL2-03: el visor del consentimiento con `keyboardScrollable` y nombre. Prueba: `consentimiento-en-configuracion.test.tsx`.
-- [ ] 9.4 «Modelo de lenguaje»: solo el contenedor, los tamaños y ⑬-N4.
-- [ ] 9.5 Mutaciones D1P-M2 a M6.
+- [x] 9.1 (2026-10-17: el índice es un `nav` con cinco anclas; cada sección se nombra por su título) Contenedor y cabecera comunes (DEF-11), el índice de secciones y `BannerDeError`.
+- [x] 9.2 (2026-10-17: también el foco de vuelta al interruptor; el botón del override, `--warn-700`) C-4: `OverrideConfirmModal` y `DisableGuardrailsModal` en `components/admin/`, con `useDialogoModal`. Pruebas: `dialogos-de-configuracion.test.tsx` y `modales-son-dialogos.test.tsx`.
+- [x] 9.3 CAL2-03: el visor del consentimiento con `keyboardScrollable` y nombre. Prueba: `consentimiento-en-configuracion.test.tsx`.
+- [x] 9.4 (2026-10-17: `SeccionDelModelo`, de C1, solo dentro de su `SectionCard`; ⑬-N4 ya no existe tras su reescritura) «Modelo de lenguaje»: solo el contenedor, los tamaños y ⑬-N4.
+- [x] 9.5 (2026-10-17: M2-M6 y M6b caen) Mutaciones D1P-M2 a M6.
 
 ## 10. Bitácora
 

@@ -19,6 +19,8 @@ import CreateReviewerModal from '../admin/CreateReviewerModal'
 import BulkActionModal, { type BulkActionUser } from '../admin/BulkActionModal'
 import UserDetailDrawer from '../admin/UserDetailDrawer'
 import StudentFilePanel from '../admin/StudentFilePanel'
+import DisableGuardrailsModal from '../admin/DisableGuardrailsModal'
+import OverrideConfirmModal from '../admin/OverrideConfirmModal'
 import apiClient from '../../api/client'
 
 vi.mock('../../api/client', () => ({
@@ -210,6 +212,28 @@ const CASOS: Caso[] = [
         onClose={cerrar}
         onApplied={vi.fn()}
       />
+    ),
+    escapeCierra: true,
+  },
+  // Los dos de la detección de riesgo, en Configuración (⑬ C-4, 2026-10-17):
+  // declaraban `aria-modal` sin trampa de foco.
+  {
+    nombre: 'Admin · Apagar la detección de riesgo',
+    pintar: () => (
+      <DisableGuardrailsModal
+        open
+        studyLock={false}
+        pending={false}
+        onConfirm={vi.fn()}
+        onCancel={cerrar}
+      />
+    ),
+    escapeCierra: true,
+  },
+  {
+    nombre: 'Admin · Override del bloqueo de estudio',
+    pintar: () => (
+      <OverrideConfirmModal open pending={false} onConfirm={vi.fn()} onCancel={cerrar} />
     ),
     escapeCierra: true,
   },

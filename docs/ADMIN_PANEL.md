@@ -861,6 +861,16 @@ Llaves conocidas (`system_config` table):
 - `guardrails_enabled` (bool)
 - `llm_provider_active` (el id de una ficha de motor declarada — ver §9.4)
 
+**Cómo se lee (2026-10-17, cambio `repaso-del-panel`).**
+- Empieza por un **índice** de las cinco secciones (Consentimiento informado, Detección de riesgo, Líneas de crisis, Modelo de lenguaje y Estado del sistema), enlaces a sus anclas (`#seccion-…`, con `scroll-margin-top`). La página mide 3 400 px, y para llegar a las líneas de crisis había que bajar por el consentimiento y la detección.
+- El contenedor y la cabecera comunes: tenía su propio ancho de 1200 px (DEF-11). Cada sección es una tarjeta con borde `--ink-200`, nombrada por su título.
+- Un error de carga es `BannerDeError` («Reintentar cargar la configuración»); era una copia con su «Reintentar» a secas.
+- **El texto completo** de una versión del consentimiento entra en el orden del tabulador y se llama «Texto completo del consentimiento, versión …» (CAL2-03): un texto más largo que la caja no se podía leer entero sin ratón.
+- **Los dos diálogos de la detección** —«Vas a apagar la detección de riesgo» y «Override del bloqueo de estudio»— viven en `components/admin/` (`DisableGuardrailsModal`, `OverrideConfirmModal`) y cumplen el contrato de `useDialogoModal` (C-4): declaraban `aria-modal` sin trampa de foco. Empiezan en la opción segura («Mantener la detección activa», «Cancelar»), no se cierran con Escape mientras se aplica el cambio, y el de apagar devuelve el foco al interruptor: «Aplicar», que lo abrió, se deshabilita al cancelar y el foco se perdía. El botón de confirmar el override es `--warn-700` (el ámbar de Tailwind dejaba el blanco a 2,1:1).
+- **El interruptor de la detección** dice su estado con color: verde encendido y el rojo de peligro apagado, porque apagarla no es un estado neutro. No usa la pista `--mabel-600` del resto de interruptores de la marca: encendido y apagado serían dos rojos.
+- «Modelo de lenguaje» es `SeccionDelModelo` (cambio `motores-declarados`); aquí solo cambia su contenedor. El `text-warning-700` que ⑬-N4 señalaba dentro ya no existe tras ese cambio.
+- Pruebas: `dialogos-de-configuracion.test.tsx` (D1P-M5, M6 y M6b), `consentimiento-en-configuracion.test.tsx` (el índice y el visor, D1P-M2) y los dos casos nuevos de `components/__pruebas__/modales-son-dialogos.test.tsx` (D1P-M3 y M4). axe en Chromium, sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px, también con el texto completo desplegado.
+
 Sección 05, «Estado del sistema»: la fila «Versión de la app» enseña el hash corto del commit con el que se construyó lo que sirve producción (`frontend/src/utils/versionDeLaApp.ts`, tarea 7.4 de `limpieza-previa`, 2026-09-27), o «compilación local» si el build no lo recibió. Sirve para confirmar qué versión está desplegada (`docs/DEPLOY_RUNBOOK.md` §3.7).
 
 ### 9.1 Apagar la detección de riesgo (D-29, 2026-09-14)

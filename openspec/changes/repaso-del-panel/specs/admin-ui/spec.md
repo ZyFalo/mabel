@@ -222,7 +222,7 @@ La página `/admin/metrics` SHALL tener cinco pestañas, navegables con las flec
 
 ### Requirement: Configuración brand
 
-La página `/admin/config` SHALL empezar por un índice de sus cinco secciones (Consentimiento informado, Detección de riesgo, Líneas de crisis, Modelo de lenguaje y Estado del sistema), con enlaces a cada una. Cada sección SHALL ser una tarjeta blanca con borde `var(--ink-200)`. Los interruptores SHALL usar la pista `var(--mabel-600)` encendidos. Un error de carga SHALL avisarse con `BannerDeError`, que ofrece reintentar. «Estado del sistema» SHALL decir la versión de la app y el commit del despliegue. Toda edición de Configuración SHALL escribir una fila `change_config` en `audit_logs`.
+La página `/admin/config` SHALL empezar por un índice de sus cinco secciones (Consentimiento informado, Detección de riesgo, Líneas de crisis, Modelo de lenguaje y Estado del sistema), con enlaces a cada una. Cada sección SHALL ser una tarjeta blanca con borde `var(--ink-200)`. El interruptor de la detección de riesgo SHALL pintar su pista en verde encendido y en el rojo de peligro (`var(--danger-600)`) apagado: apagarla no es un estado neutro, y con la pista `var(--mabel-600)` de la marca encendido y apagado serían dos rojos. Un error de carga SHALL avisarse con `BannerDeError`, que ofrece reintentar. «Estado del sistema» SHALL decir la versión de la app y el commit del despliegue. Toda edición de Configuración SHALL escribir una fila `change_config` en `audit_logs`.
 
 #### Scenario: El índice
 
@@ -230,11 +230,11 @@ La página `/admin/config` SHALL empezar por un índice de sus cinco secciones (
 - **THEN** antes de la primera sección hay un `nav` con cinco enlaces, y cada uno lleva a la sección de su nombre
 - **Verificado por**: `frontend/src/pages/admin/__pruebas__/consentimiento-en-configuracion.test.tsx`
 
-#### Scenario: Toggle activo en mabel-600
+#### Scenario: El interruptor de la detección dice su estado
 
 - **GIVEN** la detección de riesgo encendida
-- **WHEN** se pinta su interruptor
-- **THEN** su pista es `var(--mabel-600)`
+- **WHEN** se pinta su interruptor, y después se apaga
+- **THEN** su pista es verde encendida y `var(--danger-600)` apagada
 - **Verificado por**: `frontend/src/pages/admin/__pruebas__/dialogos-de-configuracion.test.tsx`
 
 #### Scenario: Edición de Config escribe audit_log
