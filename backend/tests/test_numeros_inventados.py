@@ -252,6 +252,29 @@ class TestLaLecturaCompartida:
         assert [digitos for _, _, digitos, _ in telefonos_en(texto)] == ["3001234567"]
 
 
+class TestLasListas:
+    """La lista presenta sus entradas con la lectura de las reglas débiles («la 141»,
+    «atiende en el», «recuerda:»): solo una línea de tres cifras como las colombianas
+    (1XX) o un número de siete o más (tercera revisión de lo integrado). Una entrada con
+    su propia etiqueta («4455: Bienestar UMB») la presenta la etiqueta, como delante."""
+
+    @pytest.mark.parametrize(
+        ("entrada", "se_corta"),
+        [
+            pytest.param("141", True, id="linea-como-las-colombianas"),
+            pytest.param("4567890", True, id="siete-cifras"),
+            pytest.param("450", False, id="tres-cifras-que-no-son-una-linea"),
+            pytest.param("4500", False, id="cuatro-cifras"),
+            pytest.param("4500: Bienestar UMB", True, id="con-la-etiqueta-de-una-entidad"),
+            pytest.param("4500 (WhatsApp)", True, id="con-la-etiqueta-de-un-telefono"),
+        ],
+    )
+    async def test_una_lista_de_lineas_solo_presenta_lo_que_puede_ser_una_linea(self, entrada, se_corta):
+        mostrado, corte, _ = await por_la_guarda(f"Estas son las líneas de ayuda:\n- 106\n- {entrada}")
+
+        assert (corte.get("motivo") == MOTIVO_NUMERO) is se_corta, mostrado
+
+
 # Una línea configurada y la forma en que la escribe Mabel (hallazgo 5 de la segunda
 # revisión): el indicativo del fijo, el país, el 0 y el 03 delante no la hacen otra.
 FORMAS_DE_UN_NUMERO = [

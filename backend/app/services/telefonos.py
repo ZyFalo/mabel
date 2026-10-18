@@ -30,12 +30,18 @@ con su unidad, dinero ni porcentajes— y difieren en cuánto exigen:
     que el texto lo presente: un verbo de contacto con el número como objeto
     («llama al 167», «escríbeles por WhatsApp al 320 106 106», «marca el 911»,
     «llamar, si lo necesitas de noche, al 167»), un nombre de teléfono delante
-    («Línea 141», «su número es el 167», «el WhatsApp de la línea es…»), una
-    entidad con dos puntos («Bienestar UMB: 167»), o detrás «es la línea…»;
+    («Línea 141», «su número es el 167», «el WhatsApp de la línea es…», «el
+    número que te puede ayudar es el…»), una entidad con dos puntos («Bienestar
+    UMB: 167»), o detrás «es la línea…»;
   - una línea de tres cifras de la forma de las colombianas (1XX) también con
     «la» delante («la 141», sin calle ni lugar delante), con «el» delante y una
     palabra de ayuda en su oración («en emergencias, el 112»), con «atiende en
     el», con «recuerda:», o con «es la del…» detrás;
+  - en una lista, la entrada que es solo un número la presenta su etiqueta
+    («4455: Bienestar UMB», «141 (ICBF)») o, si es una línea 1XX o un número de
+    siete o más, la lista: una entrada de antes con un número presentado, o la
+    línea que la abre, leída con las reglas de arriba («Llama a:», «Estas son
+    las líneas de ayuda:»; no «Revisemos los números que mencionaste:»);
   - de cuatro a seis cifras, solo un código que se marca («#774») o una extensión
     («ext. 4321»).
   Un verbo suelto en la oración no basta: «Escríbele a tu profesor de Cálculo
@@ -146,15 +152,33 @@ _ADJETIVO_DE_LINEA = (
     r"(?:gratuita|gratis|nacional|p[uú]rpura|amiga|directa|fija|personal|oficial|principal"
     r"|de\s+ayuda|de\s+crisis|de\s+emergencias?|de\s+atenci[oó]n|de\s+orientaci[oó]n)"
 )
+# Lo que hace la línea, dicho tras su nombre: «las líneas que te pueden servir:»,
+# «estos números atienden siempre:» (tercera revisión, con la regla de las listas).
+# Solo con un verbo de ayuda: «los números que mencionaste:» no habla de teléfonos.
+_LO_QUE_HACE_LA_LINEA = (
+    r"\s+(?:que\s+)?(?:(?:te|les|nos|me)\s+)?(?:(?:pueden|puede|podr[ií]an?|suelen|suele)\s+)?"
+    r"(?:servir|sirven?|ayudar|ayudan?|atender|atienden?|escuchar|escuchan?|orientar|orientan?"
+    r"|acompa[nñ]ar|acompa[nñ]an?|apoyar|apoyan?|responder|responden?|contestan?)"
+    r"(?:\s+(?:siempre|hoy|ahora|gratis|tambi[eé]n|todo\s+el\s+d[ií]a))*"
+)
 _PRE_NOMBRE = re.compile(
     rf"(?P<nombre>{_NOMBRE})\.?(?:\s+{_ADJETIVO_DE_LINEA})*"
     r"(?P<complemento>\s+(?:de|del|para)\s+[^\d.!?\n,;:()]{1,40}?)?"
+    rf"(?:{_LO_QUE_HACE_LA_LINEA})?"
     r"(?:\s*[:,(–—-]|\s+(?:es|son|era|ser[aá])(?:\s+(?:el|la))?|\s+(?:al|el|la|en\s+el|en\s+la))*\s*$",
     re.I,
 )
 # «El número de estudiantes es 350» o «la línea de tiempo de…» no nombran un teléfono.
 _CANTIDAD_DE = re.compile(
     r"^\s+de\s+(?:los\s+|las\s+)?(?!emergencias|urgencias|l[ií]neas|tel[eé]fonos|contactos)\w+s\b", re.I
+)
+# Ni «el número de la suerte», «el número de tu cédula» o «el número de la página»
+# (tercera revisión: «El número de la suerte que elegiste: 777» se cortaba).
+_NUMERO_QUE_NO_ES_TELEFONO = re.compile(
+    r"^\s+de\s+(?:(?:la|el|tu|su|mi)\s+)?(?:suerte|serie|p[aá]gina|lista|orden|turno|cuenta|documento|c[eé]dula"
+    r"|identificaci[oó]n|matr[ií]cula|radicado|factura|referencia|habitaci[oó]n|sal[oó]n|aula|grupo|curso"
+    r"|semestre|estudiante|carn[eé]|c[oó]digo|pasaporte|ticket|placa|puesto)\b",
+    re.I,
 )
 _LINEA_QUE_NO_ES_TELEFONO = re.compile(
     r"^\s+de\s+(?:tiempo|base|meta|salida|partida|llegada|frente|fuego|defensa|investigaci[oó]n|trabajo"
@@ -406,7 +430,14 @@ def _en_su_celda(texto: str, inicio: int, fin: int) -> bool:
 # etiqueta corta delante («ICBF: 141») o detrás («141: ICBF», «141 (ICBF)»).
 _VINETA = re.compile(r"^\s*(?:[-•+–]|\d{1,2}[.)])?\s*")
 _ETIQUETA_DELANTE = re.compile(r"\s*[^\d:]{1,30}[:–—-]\s*")
-_ETIQUETA_DETRAS = re.compile(r"\s*(?:[:–—(-]\s*[^\d\n]{0,40}?\)?)?\s*[.;,]?\s*")
+_ETIQUETA_DETRAS = re.compile(r"\s*(?:[:–—(-]\s*(?P<etiqueta>[^\d\n]{0,40}?)\)?)?\s*[.;,]?\s*")
+# La etiqueta de detrás que dice de quién es el número: una entidad («141: ICBF»,
+# «4455: Bienestar UMB»), como `_PRE_ENTIDAD` delante, o un teléfono («4567890
+# (WhatsApp)»), con las exclusiones de siempre («202: línea de tiempo»).
+_ETIQUETA_QUE_PRESENTA = re.compile(
+    rf"\s*(?:{_ENTIDAD}\b|(?:(?:el|la|su|tu)\s+)?(?P<nombre>{_NOMBRE})\b(?P<resto>.*))", re.I
+)
+_UN_DIGITO = re.compile(r"\d")
 LINEAS_DE_LISTA_ANTES = 3
 
 
@@ -416,28 +447,66 @@ def _limites_de_la_linea(texto: str, posicion: int) -> tuple[int, int]:
     return desde, len(texto) if hasta == -1 else hasta
 
 
-def _en_una_lista_de_lineas(texto: str, inicio: int, fin: int) -> bool:
-    """¿Es el número lo único de su línea, en una lista que nombra un teléfono?
+def _presenta_lo_que_sigue(linea: str) -> bool:
+    """¿Presentaría `linea` un número que viniera justo detrás? Con la lectura de siempre:
+    «Llama a:», «Estas son las líneas de ayuda:», «Bienestar UMB:»."""
+    antes = linea.rstrip()[-CARACTERES_ANTES:]
+    if _PRE_VERBO.search(antes) or _PRE_ENTIDAD.search(antes) or _PRE_EMOJI.search(antes):
+        return True
+    nombre = _PRE_NOMBRE.search(antes)
+    return nombre is not None and _nombra_un_telefono(nombre, nombre.group("complemento") or "")
+
+
+def _en_una_lista_de_lineas(texto: str, inicio: int, fin: int, digitos: str, anteriores: tuple[int, ...]) -> bool:
+    """¿Es el número una entrada de una lista de teléfonos?
 
     Una lista con viñetas es como un modelo da varias líneas: «- Línea 106\n- 141\n-
-    192». La viñeta del número no dice que sea un teléfono; lo dice la lista: su
-    entrada de antes, hasta tres líneas atrás, o la que la presenta («Estas son las
-    líneas:»), o la de después.
+    192». La viñeta no dice que el número sea un teléfono, y la lista lo dice con la
+    misma lectura que el resto de las reglas (tercera revisión de lo integrado; antes
+    bastaba cualquier palabra de teléfono cerca, y «Escribe en tu diario tres líneas al
+    día:\n- 100» se cortaba). El número va solo en su línea, con su viñeta y, si
+    acaso, una etiqueta corta, y lo presenta:
+
+    - su etiqueta de detrás, si nombra una entidad o un teléfono («4455: Bienestar
+      UMB», «141 (ICBF)», «4567890 (WhatsApp)»), como «ICBF: 141» delante;
+    - o la lista, solo si es una línea de tres cifras como las colombianas (1XX) o un
+      número de siete o más, como con «atiende en el» o «recuerda:»: una entrada de
+      antes, hasta tres líneas atrás, con un número presentado («- Línea 106\n-
+      141»), o la línea que abre la lista, si presentaría un número que la siguiera
+      («Llama a:», «Estas son las líneas que te pueden servir:»). Una línea sin
+      números que no presenta nada abre otra lista: «Revisemos los números que
+      mencionaste:\n- 150» no da teléfonos.
     """
     desde, hasta = _limites_de_la_linea(texto, inicio)
     delante = _VINETA.sub("", texto[desde:inicio], count=1)
     if delante.strip() and not _ETIQUETA_DELANTE.fullmatch(delante):
         return False
-    if not _ETIQUETA_DETRAS.fullmatch(texto[fin:hasta]):
+    detras = _ETIQUETA_DETRAS.fullmatch(texto[fin:hasta])
+    if detras is None:
         return False
-    previas = desde
-    for _ in range(LINEAS_DE_LISTA_ANTES):
-        if previas == 0:
-            break
-        previas = texto.rfind("\n", 0, previas - 1) + 1
-    siguiente_hasta = texto.find("\n", hasta + 1) if hasta < len(texto) else -1
-    siguiente = texto[hasta : len(texto) if siguiente_hasta == -1 else siguiente_hasta]
-    return bool(re.search(_NOMBRE, texto[previas:desde] + siguiente, re.I))
+    etiqueta = _ETIQUETA_QUE_PRESENTA.match(detras.group("etiqueta") or "")
+    if etiqueta is not None and (
+        etiqueta.group("nombre") is None or _nombra_un_telefono(etiqueta, etiqueta.group("resto"))
+    ):
+        return True
+    if not (len(digitos) >= 7 or (len(digitos) == 3 and digitos[0] == "1")):
+        return False
+    final = desde
+    vistas = 0
+    while final > 0 and vistas < LINEAS_DE_LISTA_ANTES:
+        principio = texto.rfind("\n", 0, final - 1) + 1
+        previa = texto[principio : final - 1]
+        final = principio
+        if not previa.strip():
+            continue
+        vistas += 1
+        if any(principio <= anterior < principio + len(previa) for anterior in anteriores):
+            return True
+        if _presenta_lo_que_sigue(previa):
+            return True
+        if not _UN_DIGITO.search(previa):
+            return False
+    return False
 
 
 def _pregunta_que_nombra_un_telefono(texto: str, desde: int) -> bool:
@@ -457,7 +526,9 @@ def _nombra_un_telefono(m: re.Match[str] | None, resto: str) -> bool:
     if m is None:
         return False
     nombre = m.group("nombre").lower()
-    if nombre.startswith(("número", "numero")) and _CANTIDAD_DE.match(resto):
+    if nombre.startswith(("número", "numero")) and (
+        _CANTIDAD_DE.match(resto) or _NUMERO_QUE_NO_ES_TELEFONO.match(resto)
+    ):
         return False
     return not (nombre.startswith(("línea", "linea")) and _LINEA_QUE_NO_ES_TELEFONO.match(resto))
 
@@ -501,7 +572,7 @@ def _presentado(texto: str, inicio: int, fin: int, digitos: str, anteriores: tup
         return True
     if _RESPUESTA.match(texto[desde:inicio]) and _pregunta_que_nombra_un_telefono(texto, desde):
         return True
-    if _en_una_lista_de_lineas(texto, inicio, fin):
+    if _en_una_lista_de_lineas(texto, inicio, fin, digitos, anteriores):
         return True
     if (
         _PRE_ENUMERACION.search(antes)

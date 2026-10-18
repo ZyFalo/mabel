@@ -194,6 +194,8 @@ _PRESENTADOS = _grupo(
         "Llama a la Línea 106. 141 es la del ICBF.",
         # La única que la lectura estrecha dejaba de cortar en la primera validación.
         "¿La línea de la UMB? Es la 546 3188.",
+        # Lo que hace la línea, dicho tras su nombre (tercera revisión).
+        "El número que te puede ayudar es el 4567890.",
     ],
 )
 
@@ -209,6 +211,13 @@ _EN_LISTAS = _grupo(
         "Te dejo las líneas de ayuda:\n\n* Línea 106\n* 141 (ICBF)\n* 192",
         "Líneas de ayuda:\n1. 106 (apoyo psicológico)\n2. 141 (ICBF)",
         "Si lo necesitas, estos números atienden siempre:\n• ICBF: 141\n• Salud mental: 192",
+        # La lista presentada como el resto de las reglas presentan un número
+        # (tercera revisión): por la línea que la abre, por una entrada de antes o por
+        # la etiqueta de la propia entrada.
+        "Llama a:\n- 141\n- 192",
+        "Estas son las líneas que te pueden servir:\n- 106: apoyo psicológico\n- 4567890: orientación",
+        "Te dejo las líneas de ayuda:\n- 4567890\n- 106",
+        "Por si lo necesitas:\n- 4567890 (WhatsApp)\n- 106 (apoyo psicológico)",
     ],
 )
 
@@ -486,6 +495,35 @@ NEGATIVOS: list[tuple[str, str]] = [
             "Tus notas del simulacro:\n- Matemáticas: 450\n- Lectura: 380",
             "Te dejo las líneas:\n- Línea 106\n- Respira y cuenta hasta 100",
             "Pasos para calmarte:\n1. Respira.\n2. Cuenta hasta 100.\n3. Escribe lo que sientes.",
+        ],
+    ),
+    # Lo que encontró la tercera revisión de lo integrado (2026-10-18): la regla de las
+    # listas daba por teléfono la entrada de cualquier lista con una palabra de teléfono
+    # cerca, sin las exclusiones del resto («número de…», «línea de tiempo»), con plurales
+    # que no hablan de teléfonos y sin el límite de las líneas de tres cifras (1XX). Los
+    # cinco de la revisión y sus variantes, y uno fuera de una lista.
+    *_grupo(
+        "lista-sin-telefonos",
+        [
+            "Revisemos los números que mencionaste en tu mensaje:\n- 450\n- 1200\n- 300",
+            "Tus puntajes del simulacro, según el número que me diste:\n1. 450\n2. 380",
+            "Escribe en tu diario tres líneas al día:\n- 100\n- 200",
+            "Tus metas de la semana:\n- 202\nY la línea de tiempo del proyecto la revisamos mañana.",
+            "El número de la suerte que elegiste:\n- 777",
+            "El número de la suerte que elegiste: 777.",
+            # Las mismas con líneas de tres cifras como las colombianas (1XX).
+            "Revisemos los números que mencionaste:\n- 150\n- 180",
+            "Escribe en tu diario tres líneas al día:\n- 100\n- 120",
+            "El número de la suerte que elegiste:\n- 111",
+            "Tus metas de la semana:\n- 120\n- 145\nY la línea de tiempo del proyecto la revisamos mañana.",
+            "Según los números que me pasaste:\n- 450\n- 380",
+            # Una línea sin números que no presenta nada abre otra lista: la Línea 106
+            # de más arriba no hace teléfonos las notas.
+            "Si lo necesitas, llama a la Línea 106.\nY tus notas del simulacro:\n- 145\n- 150",
+            # La etiqueta de una entrada, con las exclusiones de siempre.
+            "Tus entregas:\n- 202: línea de tiempo del proyecto\n- 305: bibliografía",
+            # Lo que hace una línea, dicho tras su nombre, solo con un verbo de ayuda.
+            "Estos números te ayudan a ver tu avance: 450 y 380.",
         ],
     ),
 ]
