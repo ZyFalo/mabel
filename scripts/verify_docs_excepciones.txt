@@ -32,3 +32,21 @@ docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/VrmModel.tsx | 
 docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/useLipSync.ts | Especificación de la fase 9 (avatar 3D), pendiente.
 docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/useIdleAnimations.ts | Especificación de la fase 9 (avatar 3D), pendiente.
 docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/ExpressionController.ts | Especificación de la fase 9 (avatar 3D), pendiente.
+
+# --- Declaradas al quitar la heurística de palabras (2026-10-17) -------------------
+# Hasta entonces el verificador saltaba toda ruta citada en una línea que dijera
+# «pendiente», «borrado», «eliminar», «wave»…, y estas 13 pasaban sin que nadie las
+# hubiera declarado. Ahora cada una lleva su motivo.
+docs/ADMIN_PANEL.md | backend/app/services/admin/empathy_service.py | Servicio retirado el 2026-09-13; el historial de arreglos de la fase 2 lo nombra.
+docs/BACKEND_SERVICES.md | backend/app/services/admin/empathy_service.py | Servicio retirado el 2026-09-13; la sección lo cita como «archivo borrado».
+docs/BACKEND_SERVICES.md | routers/admin/empathy_ratings_router.py | Router retirado el 2026-09-13; la sección lo cita junto al servicio borrado.
+docs/BACKEND_SERVICES.md | tests/test_capas.py | Trinquete que propone el cambio `capas-y-transacciones` (⑩); al crearlo, quitar esta línea.
+docs/DB_SCHEMA.md | docs/DB_SCHEMA_EVOLUTION_002.md | Documento eliminado en la migración de documentación del 2026-05-24; la tabla de la sección 8 lo dice.
+docs/DECISIONES.md | scripts/setup-piper.sh | Guion de la voz de servidor, retirado el 2026-09-06 con D-23 (voz en el navegador); la decisión lo cita para decir que se retira.
+docs/FASES_IMPLEMENTACION.md | scripts/setup-piper.sh | Guion de la voz de servidor, retirado el 2026-09-06 con D-23; la fase 7 conserva su historia.
+docs/FASES_IMPLEMENTACION.md | scripts/migrate_audit_logs_evo007.py | Borrado el 2026-09-26 (cambio `limpieza-previa`); la fase 1 dice qué se borró y por qué.
+docs/FASES_IMPLEMENTACION.md | scripts/smoke_audit_evo007.py | Borrado el 2026-09-26 (cambio `limpieza-previa`); la fase 1 dice qué se borró y por qué.
+docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/AvatarCanvas.tsx | Especificación de la fase 9 (avatar 3D), pendiente.
+docs/LOCAL_DEV_SETUP.md | .vscode/settings.json | No se versiona a propósito, para no imponer configuración personal; el documento lo dice.
+docs/MODEL_TRAINING.md | scripts/verify_external_docs.py | Propuesta futura del índice de documentos externos, sin implementar.
+docs/PLAN_DE_MITIGACION_2026-09-24.md | settings/primitives/Card.tsx | Componente muerto retirado el 2026-09-27 en `limpieza-previa` (MUE2-03); la fila del plan lo cuenta.

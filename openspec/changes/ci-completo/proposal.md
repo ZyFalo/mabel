@@ -127,6 +127,6 @@ Ventana C. Este cambio es el primero de los ocho de arquitectura, porque es la r
 - **No guardar contraseñas de personal en el repositorio**: el personal sembrado no tiene contraseña conocida y entra con `token_de_prueba.py`.
 - **No «arreglar» `anillo-de-foco` poniéndole contorno al campo del mensaje** (auditoría §6), ni cambiar el anillo del compositor. Su contraste, 1,38:1, lo juzga el PO, y el diseño lo cambiaría otro cambio.
 - **No llevar al CI la medición de 20 peticiones con un modelo de 30 s**: sigue siendo manual (`medir_pool_bajo_carga.py`). Al CI va una versión corta.
-- **No retirar la heurística de marcas del verificador.** Medido: oculta 16 citas a archivos que no existen, casi todas deliberadas. Revisarlas es otro trabajo.
+- ~~**No retirar la heurística de marcas del verificador.**~~ Se retiró el 2026-10-17 tras la segunda revisión de código (decisión 13 del diseño): ocultaba 14 citas, y con ella una ruta muerta en una línea que dijera «pendiente» o «eliminar» no fallaba nunca. Las que eran deliberadas se declaran ahora en `scripts/verify_docs_excepciones.txt`, con su motivo.
 - **No hacer bloqueante el gancho de pre-commit local**: el CI es la puerta.
 - **No tocar la compose de desarrollo** (`postgres:16`), no reformatear `alembic/versions/` y no llevar al CI el formato (⑯) ni `openapi.json` (⑨).

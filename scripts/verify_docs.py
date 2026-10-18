@@ -25,9 +25,19 @@ verifica:
    hace falta (el archivo existe, o el documento ya no lo cita) es a su vez
    una violación: la lista no puede crecer en silencio.
 
+Lo intencional es explícito: una cita a un archivo retirado o planeado se
+declara en `scripts/verify_docs_excepciones.txt`. El verificador NO adivina la
+intención por las palabras de la línea («pendiente», «eliminar», «wave»…): lo
+hizo hasta el 2026-10-17, y una ruta muerta en una línea que decía «pendiente»
+no fallaba nunca.
+
 Qué archivos cuentan como existentes: los que `git ls-files` da (versionados
 y sin versionar que no estén ignorados). Así el veredicto es el mismo en esta
 máquina y en el CI, donde no hay `node_modules`, ni `.venv`, ni builds.
+
+Sin documentos no hay veredicto: en el modo completo, que un patrón de
+`DOC_GLOBS` no encuentre ningún archivo (un `docs/` movido, un `REPO_ROOT`
+mal calculado) es un error del entorno, no un «todo bien».
 
 Cómo usar
 ---------
@@ -48,7 +58,8 @@ Exit codes
 1: violaciones encontradas (modo default). Es lo que pone en rojo el job
    `documentacion` del CI, que desde 2026-10-17 ya no es `continue-on-error`.
 2: error del entorno, no de la documentación: git no disponible o fuera de un
-   repositorio, o PyYAML sin instalar. Se sale con 2 también con --report-only.
+   repositorio, PyYAML sin instalar, o un patrón de documentos que no
+   encuentra ninguno (modo completo). Se sale con 2 también con --report-only.
 """
 from __future__ import annotations
 
@@ -182,7 +193,16 @@ def collect_docs(staged_only: bool) -> list[Path]:
         return [f for f in all_files if f in scope and f.exists()]
     docs = []
     for glob in DOC_GLOBS:
-        docs.extend(REPO_ROOT.glob(glob))
+        encontrados = sorted(REPO_ROOT.glob(glob))
+        # Sin documentos no hay veredicto. Que un patrón no encuentre ninguno
+        # (un `docs/` movido, un `REPO_ROOT` mal calculado) hacía salir con 0 y
+        # el job `documentacion` pasaba en verde sin haber leído una línea.
+        if not encontrados:
+            raise EntornoError(
+                f"el patrón `{glob}` no encuentra ningún documento en {REPO_ROOT}: ¿cambió de sitio la "
+                "documentación, o se calculó mal la raíz del repositorio? Sin documentos que verificar no hay veredicto."
+            )
+        docs.extend(encontrados)
     return sorted(docs)
 
 
@@ -224,55 +244,6 @@ def resolver_ruta(cited_path: str, doc: Path) -> tuple[Path | None, bool]:
     if not coincidencias:
         return None, True
     return REPO_ROOT / sorted(coincidencias)[0], len(coincidencias) == 1
-
-
-INTENTIONAL_MARKERS = (
-    "reemplaza",
-    "deprecated",
-    "no existe",
-    "no commiteado",
-    "no está commiteado",
-    "pendiente",
-    "planeado",
-    "borrado",
-    "obsoleto",
-    "eliminar",
-    "luego eliminar",
-    "como propuesta",
-    "si se implementa",
-    "se implementará",
-    "nuevos archivos",
-    "modificaciones",
-    "propuesto",
-    "post-mvp",
-    "fase 9",
-    "fase 10",
-    "fase 11",
-    "wave",
-    "no implementado",
-    "validación po",
-)
-
-
-def is_line_intentional(content: str, match_start: int) -> bool:
-    """Heurística (case-insensitive): si la línea o el bullet padre que
-    contiene el match menciona algún marker de "intencional", skip.
-
-    Mira la línea actual + la línea anterior (para casos como
-    "Nuevos archivos:\n- `path/foo.py`")."""
-    line_start = content.rfind("\n", 0, match_start) + 1
-    line_end = content.find("\n", match_start)
-    if line_end == -1:
-        line_end = len(content)
-    line = content[line_start:line_end].lower()
-
-    # Línea anterior (para listas con header)
-    prev_end = line_start - 1
-    prev_start = content.rfind("\n", 0, prev_end) + 1 if prev_end > 0 else 0
-    prev_line = content[prev_start:prev_end].lower() if prev_end > prev_start else ""
-
-    combined = line + " " + prev_line
-    return any(m in combined for m in INTENTIONAL_MARKERS)
 
 
 # Una cita declarada: (documento, ruta citada) -> motivo.
@@ -320,7 +291,7 @@ def excepciones_obsoletas(declaradas: Excepciones, usadas: set[tuple[str, str]],
         elif resolver_ruta(ruta, REPO_ROOT / documento)[0] is not None:
             motivo = "el archivo existe"
         else:
-            motivo = "el documento ya no la cita (o su línea lleva una marca de intención)"
+            motivo = "el documento ya no la cita"
         violaciones.append(f"  excepcion-obsoleta: `{documento}` | `{ruta}` ya no hace falta: {motivo}. Quitar la línea")
     return violaciones
 
@@ -337,10 +308,10 @@ def check_paths(
     los filenames bare como `config.py` o `prompts.py` son demasiado
     comunes como menciones contextuales y generan falsos positivos.
 
-    Skip paths citados en líneas que contengan markers de "intencional"
-    (Reemplaza, deprecated, no existe, pendiente, etc.) — esos son
-    refs a archivos que el doc declara como removidos o futuros — y los
-    declarados en `scripts/verify_docs_excepciones.txt` para este documento.
+    Skip solo los declarados en `scripts/verify_docs_excepciones.txt` para
+    este documento: los archivos retirados o planeados que se citan a
+    propósito. Las palabras de la línea no cuentan (hasta el 2026-10-17 una
+    línea con «pendiente» u «eliminar» ocultaba su ruta, muerta o no).
     """
     declaradas = declaradas or {}
     doc_relativo = doc.relative_to(REPO_ROOT).as_posix()
@@ -357,10 +328,6 @@ def check_paths(
             continue
         if cited_path.endswith(doc.name):
             continue
-        # Skip refs intencionales (deprecated / pendiente).
-        if is_line_intentional(content, m.start()):
-            continue
-
         resolved, unica = resolver_ruta(cited_path, doc)
         if resolved is None:
             if (doc_relativo, cited_path) in declaradas:

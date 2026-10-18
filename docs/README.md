@@ -146,7 +146,7 @@ Cada archivo en `docs/` sigue este patrón mínimo:
 - Cross-doc refs `§N.M` a secciones que no existen
 - Excepciones que ya no hacen falta (ver abajo)
 
-**Bloquea el CI** (job `documentacion`, desde 2026-10-17): cualquier violación pone el job en rojo, así que una cita muerta no llega a `master`. Da 0 violaciones sobre el repositorio de hoy. Necesita PyYAML (`pip install --require-hashes -r backend/requirements-dev.lock`); sin él sale con 2, un error del entorno.
+**Bloquea el CI** (job `documentacion`, desde 2026-10-17): cualquier violación pone el job en rojo, así que una cita muerta no llega a `master`. Da 0 violaciones sobre el repositorio de hoy. Necesita PyYAML (`pip install --require-hashes -r backend/requirements-dev.lock`); sin él sale con 2, un error del entorno. También sale con 2 si un patrón de documentos (`docs/*.md`, `CLAUDE.md`, `.claude/agents/AGENT_*.md`) no encuentra ninguno —un `docs/` movido, una raíz mal calculada—: sin documentos no hay veredicto, y un 0 ahí sería un falso «todo bien».
 
 ```bash
 # Verificar todos los docs (sale con 1 si hay violaciones):
@@ -159,7 +159,7 @@ python scripts/verify_docs.py --report-only
 python scripts/verify_docs.py --staged
 ```
 
-**Cómo se declara una cita deliberada.** A veces un documento cita a propósito un archivo que no existe: uno retirado («la página `X.tsx` se retiró») o uno planeado. Se añade una línea a `scripts/verify_docs_excepciones.txt`:
+**Cómo se declara una cita deliberada.** A veces un documento cita a propósito un archivo que no existe: uno retirado («la página `X.tsx` se retiró») o uno planeado. **Es la única forma de que el verificador lo acepte**: no adivina la intención por las palabras de la línea («pendiente», «eliminar», «borrado»…), así que escribir «pendiente» al lado de una ruta muerta no la esconde. Se añade una línea a `scripts/verify_docs_excepciones.txt`:
 
 ```
 documento | ruta tal como el documento la escribe | motivo

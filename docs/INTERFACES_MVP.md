@@ -2,7 +2,7 @@
 
 > **Estado**: alineado al 2026-05-24 · 44+ interfaces reales (42 originales + 2 nuevas + cambios estructurales)
 > **Fuente de verdad**: este archivo + `frontend/src/App.tsx` + `frontend/src/pages/` + `frontend/src/components/`
-> **Reemplaza**: `docs/INTERFACES_MVP_CATALOGO.md` (deprecated, eliminar tras validación) y la página Notion "Interfaces MVP — Catálogo Funcional Completo" (snapshot 2026-03-01 obsoleta)
+> **Reemplaza**: el antiguo `INTERFACES_MVP_CATALOGO.md` (eliminado el 2026-05-24, está en el historial de git) y la página Notion "Interfaces MVP — Catálogo Funcional Completo" (snapshot 2026-03-01 obsoleta)
 > **Decisiones vivas asociadas**: D-01 a D-15 en `docs/DECISIONES.md` (o memoria persistente del proyecto)
 
 ---
@@ -1325,6 +1325,6 @@ Sin controles. **Solo indicador visual.**
 1. Cada vez que se agrega/quita una ruta en `frontend/src/App.tsx`, actualizar §2 y la entrada correspondiente.
 2. Cada vez que un modal global cambia su contrato (tabs Settings, ARCO export, etc.), actualizar §3/§5/§10.
 3. Cuando aterrice una decisión D-N nueva, agregar fila en §8 con interfaces afectadas.
-4. Mantener `docs/INTERFACES_MVP_CATALOGO.md` como referencia histórica hasta validación PO, luego eliminar.
+4. El antiguo `INTERFACES_MVP_CATALOGO.md` ya no existe (eliminado el 2026-05-24): este archivo es el único catálogo.
 5. El conteo "44 interfaces" se reajustará cuando se cierre el drift (#19, #23, #35) o ingresen nuevas pantallas.
 6. Cuando se agregue/quite un control interactivo en cualquier `.tsx` de `frontend/src/pages/**` o de un componente que renderiza un control visible al usuario (botón, dropdown, toggle, atajo de teclado, modal), actualizar la entrada correspondiente en §12.

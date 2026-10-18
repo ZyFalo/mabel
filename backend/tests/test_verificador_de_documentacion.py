@@ -45,6 +45,10 @@ def verificador():
     sys.modules.pop("verify_docs_bajo_prueba", None)
 
 
+AGENTE = ".claude/agents/AGENT_01_PRUEBA.md"
+AGENTE_VALIDO = "---\nname: prueba\ndescription: un agente de prueba\nmodel: sonnet\n---\nCuerpo.\n"
+
+
 def montar(
     raiz: Path,
     docs: dict[str, str],
@@ -52,10 +56,19 @@ def montar(
     archivos: dict[str, str] | None = None,
     revisiones: tuple[str, ...] = (),
     excepciones: str | None = None,
+    sin: tuple[str, ...] = (),
+    con_git: bool = True,
 ) -> Path:
-    """Un repositorio mínimo: documentos, archivos, revisiones de Alembic y excepciones."""
-    contenido = dict(docs)
+    """Un repositorio mínimo: documentos, archivos, revisiones de Alembic y excepciones.
+
+    Trae siempre los documentos que el verificador exige encontrar en el modo
+    completo —`CLAUDE.md` y un agente— salvo los que se pidan en `sin`.
+    """
+    contenido = {"CLAUDE.md": "# Proyecto\n", AGENTE: AGENTE_VALIDO}
+    contenido.update(docs)
     contenido.update(archivos or {})
+    for omitido in sin:
+        contenido.pop(omitido, None)
     for revision in revisiones:
         contenido[f"backend/alembic/versions/{revision}_una_migracion.py"] = f'revision = "{revision}"\n'
     if excepciones is not None:
@@ -64,7 +77,8 @@ def montar(
         destino = raiz / ruta
         destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_text(texto, encoding="utf-8")
-    subprocess.run(["git", "init", "-q"], cwd=raiz, check=True)
+    if con_git:
+        subprocess.run(["git", "init", "-q"], cwd=raiz, check=True)
     return raiz
 
 
@@ -282,10 +296,113 @@ def test_sin_pyyaml_sale_con_2(verificador, monkeypatch, capsys, tmp_path):
 
 def test_fuera_de_un_repositorio_de_git_sale_con_2(verificador, monkeypatch, capsys, tmp_path):
     # Sin `git` no hay índice de archivos contra el que resolver: error del entorno.
-    (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "EJEMPLO.md").write_text("Mira `backend/app/no_existe.py`.\n", encoding="utf-8")
+    raiz = montar(tmp_path, {"docs/EJEMPLO.md": "Mira `backend/app/no_existe.py`.\n"}, con_git=False)
 
-    codigo, salida = verificar(verificador, monkeypatch, capsys, tmp_path)
+    codigo, salida = verificar(verificador, monkeypatch, capsys, raiz)
 
     assert codigo == 2, salida
     assert "git" in salida
+
+
+# --- Lo intencional es explícito (revisión de código del 2026-10-17) -------------------
+#
+# Hasta entonces `is_line_intentional` saltaba toda ruta citada en una línea (o en la
+# anterior) que contuviera «pendiente», «modificaciones», «wave», «eliminar», «borrado»…
+# Palabras corrientes: una ruta muerta en una línea que decía «pendiente» no fallaba
+# nunca, y el verificador bloquea el CI. Ahora lo intencional se declara en
+# `scripts/verify_docs_excepciones.txt`, con su motivo, y se adivina por nada.
+
+
+@pytest.mark.parametrize(
+    "linea",
+    [
+        pytest.param("Pendiente: `backend/app/no_existe.py`.", id="pendiente"),
+        pytest.param("Modificaciones: `backend/app/no_existe.py`.", id="modificaciones"),
+        pytest.param("En la wave 2 se toca `backend/app/no_existe.py`.", id="wave"),
+        pytest.param("Hay que eliminar `backend/app/no_existe.py`.", id="eliminar"),
+        pytest.param("`backend/app/no_existe.py` no existe todavía.", id="no-existe"),
+        pytest.param("Entra en la fase 9: `backend/app/no_existe.py`.", id="fase-9"),
+        pytest.param("Borrado el 2026-09-26: `backend/app/no_existe.py`.", id="borrado"),
+    ],
+)
+def test_una_ruta_muerta_en_una_linea_con_palabras_corrientes_sigue_siendo_violacion(
+    verificador, monkeypatch, capsys, tmp_path, linea
+):
+    raiz = montar(tmp_path, {"docs/EJEMPLO.md": linea + "\n"})
+
+    codigo, salida = verificar(verificador, monkeypatch, capsys, raiz)
+
+    assert codigo == 1, f"una palabra de la línea ocultó la ruta muerta:\n{salida}"
+    assert "dead-path" in salida and "backend/app/no_existe.py" in salida
+
+
+def test_una_ruta_muerta_bajo_un_encabezado_que_dice_nuevos_archivos_sigue_siendo_violacion(
+    verificador, monkeypatch, capsys, tmp_path
+):
+    # La heurística también miraba la línea de antes: «Nuevos archivos:» tapaba la lista entera.
+    raiz = montar(tmp_path, {"docs/EJEMPLO.md": "**Nuevos archivos**:\n- `backend/app/no_existe.py`\n"})
+
+    codigo, salida = verificar(verificador, monkeypatch, capsys, raiz)
+
+    assert codigo == 1, salida
+    assert "dead-path" in salida
+
+
+def test_lo_intencional_se_declara_en_las_excepciones_aunque_la_linea_diga_pendiente(
+    verificador, monkeypatch, capsys, tmp_path
+):
+    raiz = montar(
+        tmp_path,
+        {"docs/EJEMPLO.md": "Pendiente: `backend/app/no_existe.py`.\n"},
+        excepciones="docs/EJEMPLO.md | backend/app/no_existe.py | Planeado para la fase 9.\n",
+    )
+
+    codigo, salida = verificar(verificador, monkeypatch, capsys, raiz)
+
+    assert codigo == 0, salida
+
+
+# --- Sin documentos, sin veredicto -----------------------------------------------------
+#
+# «Nada que verificar» salía con 0: con `docs/` movido, o un `REPO_ROOT` mal calculado,
+# el job `documentacion` pasaba en verde sin haber leído una línea.
+
+
+def test_sin_ningun_documento_el_modo_completo_sale_con_2(verificador, monkeypatch, capsys, tmp_path):
+    raiz = montar(tmp_path, {}, sin=("CLAUDE.md", AGENTE))
+
+    codigo, salida = verificar(verificador, monkeypatch, capsys, raiz)
+
+    assert codigo == 2, f"sin ningún documento que leer, el verificador dio un veredicto:\n{salida}"
+    assert "ningún documento" in salida
+
+
+@pytest.mark.parametrize(
+    ("falta", "patron"),
+    [
+        pytest.param("docs/EJEMPLO.md", "docs/*.md", id="docs-movido"),
+        pytest.param("CLAUDE.md", "CLAUDE.md", id="sin-CLAUDE"),
+        pytest.param(AGENTE, ".claude/agents/AGENT_*.md", id="sin-agentes"),
+    ],
+)
+def test_un_patron_de_documentos_sin_archivos_sale_con_2(verificador, monkeypatch, capsys, tmp_path, falta, patron):
+    # Que aparezcan otros documentos no basta: un `docs/` movido deja a `CLAUDE.md` en pie
+    # y el job pasaría leyendo uno solo.
+    raiz = montar(tmp_path, {"docs/EJEMPLO.md": "Nada que citar.\n"}, sin=(falta,))
+
+    codigo, salida = verificar(verificador, monkeypatch, capsys, raiz)
+
+    assert codigo == 2, salida
+    assert patron in salida, f"el mensaje no dice qué patrón no encontró nada:\n{salida}"
+
+
+def test_con_staged_y_nada_en_el_indice_no_hay_nada_que_verificar_y_sale_con_0(
+    verificador, monkeypatch, capsys, tmp_path
+):
+    # El control: el gancho de pre-commit corre con `--staged` en commits que no tocan documentos.
+    raiz = montar(tmp_path, {"docs/EJEMPLO.md": "Mira `backend/app/no_existe.py`.\n"})
+
+    codigo, salida = verificar(verificador, monkeypatch, capsys, raiz, "--staged")
+
+    assert codigo == 0, salida
+    assert "nada que verificar" in salida
