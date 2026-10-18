@@ -538,6 +538,65 @@ body {
 }
 
 /* ============================================================
+   Check-in: la columna, la tarjeta y las opciones (P03 y decisión 51,
+   2026-10-17)
+   ============================================================ */
+.checkin-columna {
+  padding: 40px 24px 0;
+}
+.checkin-tarjeta {
+  padding: 24px 24px 20px;
+}
+/* Cada pregunta es contenedor: sus opciones se reparten según el ancho de
+   la pregunta, que es lo que de verdad tienen, y no según el de la pantalla
+   (que depende de si hay barra lateral). */
+.checkin-pregunta {
+  container-type: inline-size;
+}
+.checkin-caritas {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+.checkin-carita {
+  padding: 14px 4px 10px;
+}
+.checkin-segmentos {
+  display: grid;
+  grid-template-columns: repeat(var(--opciones, 4), 1fr);
+  gap: 6px;
+}
+/* En el móvil, 16 px de relleno en vez de 24, el mismo corte que Inicio. */
+@media (max-width: 479px) {
+  .checkin-columna {
+    padding-inline: 16px;
+  }
+  .checkin-tarjeta {
+    padding: 20px 16px 18px;
+  }
+}
+/* Las cinco caritas necesitan 270 px en una fila: a 320 de ancho,
+   «Excelente» empujaba la fila 48 px fuera de la tarjeta. Más juntas,
+   caben en 240. */
+@container (max-width: 300px) {
+  .checkin-caritas {
+    gap: 6px;
+  }
+  .checkin-carita {
+    padding-inline: 2px;
+  }
+}
+/* Las de cuatro opciones, en dos filas de dos: «Muy acompañada/o» necesita
+   307 px para ir en una fila, y a 320 de ancho salía 85 px de la tarjeta
+   (36 fuera de la pantalla). Todas a la vez, para que la pantalla no mezcle
+   filas de cuatro y de dos. */
+@container (max-width: 319px) {
+  .checkin-segmentos {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ============================================================
    Detalle de una conversación (DEF-08, 2026-10-17)
 
    Las migas dejan sitio a la derecha en todos los anchos: el SOS flota a

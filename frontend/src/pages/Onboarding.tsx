@@ -339,7 +339,7 @@ export default function Onboarding() {
                   <div style={{ flex: 1 }}>
                     <OptionLabel
                       title="Check-in emocional al inicio"
-                      hint="Antes de empezar a hablar, Mabel te hará 3 preguntas rápidas (ánimo, sueño, foco). Eso le permite ajustar su tono y prioridades durante la conversación. Si lo desactivas, entras directo al chat sin preguntas previas."
+                      hint="Antes de empezar a hablar, Mabel te hará siete preguntas breves, todas opcionales (cómo te sientes, tu energía, cómo dormiste…). Eso le permite ajustar su tono y prioridades durante la conversación. Si lo desactivas, entras directo al chat sin preguntas previas."
                     />
                     <p
                       style={{

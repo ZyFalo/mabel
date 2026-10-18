@@ -491,7 +491,7 @@ export default function Home() {
                   lineHeight: 1.45,
                 }}
               >
-                Tres preguntas suaves para que comencemos por donde lo estés sintiendo hoy.
+                Siete preguntas suaves para que comencemos por donde lo estés sintiendo hoy.
               </span>
             </span>
             <ArrowRight

@@ -117,8 +117,11 @@
 ### #09 — Check-in pre-sesión
 - **Rutas**: `/checkin/new` (draft) y `/session/:id/checkin` (sesión existente)
 - **Archivo**: `frontend/src/pages/CheckIn.tsx`
-- **Propósito**: formulario emocional (mood, sueño, foco, notas).
+- **Propósito**: formulario emocional de siete preguntas, todas opcionales (ánimo, energía, abrumamiento, sueño, compañía, de dónde viene lo que siente y una nota).
 - **Cambios desde Notion**: en `/checkin/new` no hay `id`; al submit se crea sesión + check-in **atómicamente** (lazy session create, commit `ca845f4`). "Saltar todo" vuelve a Home sin crear nada.
+- **El pie, fijo (P03, 2026-10-17)**: se queda al borde de la pantalla mientras se responde, sobre papel y con un filete arriba, con el contador «N de 7 respondidas · todas son opcionales» encima de las dos acciones. Cuenta una pregunta si tiene valor: el sueño con la calidad o con las horas (una vez), lo que ocupa con un tema, la nota con texto; las horas, con la misma regla que `buildPayload` (`horasDormidas`). No es región viva. El `<main>` reserva el alto del pie (`scroll-padding-bottom`) para que una pregunta a la que se llega con el tabulador no quede debajo. Prueba `pages/__pruebas__/checkin-barra-fija.test.tsx`.
+- **En un móvil estrecho (decisión 51)**: a 320 de ancho «Muy acompañada/o» salía 36 px de la pantalla y «Excelente» empujaba las caritas fuera de la tarjeta. Cada pregunta es contenedor (`.checkin-pregunta`), las de cuatro opciones pasan a dos filas de dos bajo 320 px de pregunta y las caritas se juntan bajo 300; bajo 480 de pantalla, 16 px de relleno en vez de 24. Clases en `index.css`.
+- Inicio, el onboarding y Ajustes describían el check-in con una, tres o «3 preguntas rápidas (ánimo, sueño, foco)»: ahora dicen siete.
 
 ### #10 — Chat principal
 - **Ruta**: `/session/:id/chat`
@@ -700,6 +703,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Textarea "Algo más que quieras compartir" (max 500) | textarea | actualiza `note` | siempre |
 | "Saltar todo" | botón | si `isDraft` → navega a `/home`; si edit → navega a `/session/{id}/chat` | siempre |
 | "Continuar" | botón submit | si payload vacío → `handleSkip`; si draft → `createSession({checkinPayload})` + navega a chat; si edit → `PATCH /sessions/{id}` + navega a chat | siempre (deshabilitado mientras `submitting`) |
+| Contador «N de 7 respondidas · todas son opcionales» | texto (no región viva) | — | en el pie fijo, siempre |
 | FAB SOS (StudentLayout) | botón | abre `SosPanel` | siempre |
 
 ---

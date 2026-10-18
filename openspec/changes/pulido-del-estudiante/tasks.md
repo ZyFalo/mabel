@@ -65,7 +65,7 @@
 ## 10. Propuestas P02, P03, P04, P05, P07 y P08b
 
 - [x] 10.1 P02 Inicio en el móvil (retrato al 72 %, sugerencias en una fila que llega al borde, con el fundido solo mientras queda alguna por ver). Prueba `pages/__pruebas__/inicio-en-el-movil.test.tsx` (3, caían las tres); mutaciones D1E-M24 (el fundido siempre) y M24b (el retrato sin reducir): caen (2026-10-17)
-- [ ] 10.2 P03 check-in con la barra fija y el contador; «Siete preguntas» en Inicio y el onboarding. Mutación D1E-M5
+- [x] 10.2 P03 check-in con la barra fija y el contador (el `<main>` reserva su alto para que el tabulador no deje una pregunta debajo); «Siete preguntas» en Inicio, el onboarding y Ajustes (que decía «Una pregunta breve»). Y, encontrado al medir a 320 (decisión 51): «Muy acompañada/o» salía 36 px de la pantalla y «Excelente» empujaba las caritas fuera de la tarjeta; cada pregunta es contenedor y las opciones se reparten por su ancho. Prueba `pages/__pruebas__/checkin-barra-fija.test.tsx` (9; caían siete). Mutaciones D1E-M5 (el sueño por horas deja de contar), M5b (el pie deja de ser fijo) y M5c (Ajustes vuelve a «Una pregunta breve»): caen (2026-10-17)
 - [ ] 10.3 P04 la cabecera en una fila; las e2e `cabecera-comun`, `responsive`, `objetivos-tactiles` y `confirmacion-finalizar` al día. Mutación D1E-M6
 - [ ] 10.4 P05 el vocabulario; `vocabulario-del-estudiante.test.ts` (ningún texto del estudiante dice «sesión» por conversación); e2e y vitest al día. Mutación D1E-M7
 - [ ] 10.5 P07 las pestañas de Ajustes; `ajustes-estructura` y `ajustes-navegables` al día

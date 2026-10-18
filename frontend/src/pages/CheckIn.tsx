@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { ArrowRight, Pencil } from 'lucide-react'
 import SosButton from '../components/ui/SosButton'
@@ -152,6 +152,49 @@ export default function CheckIn() {
     }
   }, [id, isDraft, addToast, navigate])
 
+  // ---------- Lo respondido (P03) ----------
+  // Las horas cuentan solo si son un número entre 0 y 24: lo mismo que
+  // `buildPayload` envía. Una sola definición para las dos cosas, para que
+  // el contador no diga «respondida» de algo que no se va a guardar.
+  function horasDormidas(): number | null {
+    if (!sleepHoursOpen) return null
+    const horas = parseFloat(sleepHours)
+    return !Number.isNaN(horas) && horas >= 0 && horas <= 24 ? horas : null
+  }
+  // El contador del pie: una pregunta está respondida si tiene valor. El
+  // sueño cuenta con la calidad o con las horas (una vez, aunque tenga las
+  // dos); lo que ocupa, con un tema; la nota, con texto.
+  const respondidas = [
+    mood !== null,
+    energy !== null,
+    stress !== null,
+    sleepQuality !== null || horasDormidas() !== null,
+    loneliness !== null,
+    focus.length > 0,
+    note.trim() !== '',
+  ].filter(Boolean).length
+
+  // El pie se queda fijo sobre lo que se desplaza por debajo. Sin reservar
+  // su alto en el contenedor que se desplaza (el `<main>` del layout), una
+  // pregunta a la que se llega con el tabulador quedaría tapada por él: el
+  // navegador desplaza hasta el borde de la ventana, no hasta el del pie.
+  const pieRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const pie = pieRef.current
+    const contenedor = pie?.closest('main')
+    if (!pie || !contenedor) return
+    const reservar = () => {
+      contenedor.style.scrollPaddingBottom = `${pie.offsetHeight + 8}px`
+    }
+    reservar()
+    const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reservar)
+    observador?.observe(pie)
+    return () => {
+      observador?.disconnect()
+      contenedor.style.scrollPaddingBottom = ''
+    }
+  }, [cargando])
+
   // ---------- Toggle helpers (deselect on click-when-selected) ----------
   function toggleMood(lvl: MoodLevel) {
     setMood((prev) => (prev?.value === lvl.value ? null : lvl))
@@ -189,12 +232,8 @@ export default function CheckIn() {
     if (energy) p.energy = energy.value
     if (stress) p.stress = stress.value
     if (sleepQuality) p.sleep_quality = sleepQuality.value
-    if (sleepHoursOpen) {
-      const parsed = parseFloat(sleepHours)
-      if (!Number.isNaN(parsed) && parsed >= 0 && parsed <= 24) {
-        p.sleep = parsed
-      }
-    }
+    const horas = horasDormidas()
+    if (horas !== null) p.sleep = horas
     if (loneliness) p.loneliness = loneliness.value
     if (focus.length > 0) {
       p.focus = focus
@@ -288,11 +327,14 @@ export default function CheckIn() {
 
   return (
     <div
-      className="fade-in"
+      // El relleno lo pone `.checkin-columna` (index.css): 24 px a los
+      // lados, 16 en un móvil estrecho, y nada abajo, porque el pie fijo
+      // llega hasta el borde y con relleno se despegaría de él al final del
+      // recorrido.
+      className="fade-in checkin-columna"
       style={{
         minHeight: '100%',
         background: 'var(--ink-50)',
-        padding: '40px 24px 24px',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -361,13 +403,14 @@ export default function CheckIn() {
           </p>
         </header>
 
-        {/* Card */}
+        {/* Card. El relleno, en `.checkin-tarjeta`: menos en un móvil
+            estrecho, donde las caritas no cabían (decisión 51). */}
         <div
+          className="checkin-tarjeta"
           style={{
             background: '#fff',
             border: '1px solid var(--ink-200)',
             borderRadius: 16,
-            padding: '24px 24px 20px',
             boxShadow: '0 4px 14px -6px rgba(26, 17, 16, 0.08)',
           }}
         >
@@ -376,15 +419,9 @@ export default function CheckIn() {
             label="¿Cómo te sientes ahora mismo?"
             helper={mood ? undefined : 'Toca la opción que más te represente.'}
           >
-            <div
-              role="radiogroup"
-              aria-label="Estado de ánimo"
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(5, 1fr)',
-                gap: 10,
-              }}
-            >
+            {/* La rejilla y el relleno de cada carita, en `.checkin-caritas`
+                y `.checkin-carita`: más juntas en una pregunta estrecha. */}
+            <div role="radiogroup" aria-label="Estado de ánimo" className="checkin-caritas">
               {MOOD_LEVELS.map((lvl) => {
                 const selected = mood?.value === lvl.value
                 const Icon = lvl.icon
@@ -396,12 +433,12 @@ export default function CheckIn() {
                     aria-checked={selected}
                     aria-label={lvl.label}
                     onClick={() => toggleMood(lvl)}
+                    className="checkin-carita"
                     style={{
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       gap: 6,
-                      padding: '14px 4px 10px',
                       borderRadius: 12,
                       border: `2px solid ${selected ? 'var(--mabel-600)' : 'var(--ink-200)'}`,
                       background: selected ? 'var(--mabel-50, #FDF2F2)' : '#fff',
@@ -711,81 +748,108 @@ export default function CheckIn() {
           </Section>
         </div>
 
-        {/* Actions — `marginBottom` actúa como spacer inferior. Lo
-            ponemos aquí (en lugar de padding-bottom del outer) porque
-            el `<main>` del StudentLayout es `flex-1 overflow-y-auto`
-            y al hacer scroll el padding-bottom del child a veces no
-            se materializa hasta el final del viewport. Margin en el
-            último flex item siempre cuenta como contenido scrolleable.
-            Suma `env(safe-area-inset-bottom)` para iOS notch.
+        {/* El pie de acciones, fijo al borde de la pantalla (P03): eran
+            siete preguntas en 3 100 px de alto en el móvil, con
+            «Continuar» al final de todo, y quien llega con malestar no
+            sabía cuánto faltaba. Va sobre papel y con un filete arriba,
+            porque lo de debajo pasa por detrás, y sobresale 16 px a cada
+            lado de la tarjeta para que ese filete no se lea como parte de
+            ella. Al final del recorrido descansa en su sitio, debajo de la
+            última pregunta, así que no tapa nada que no se pueda alcanzar.
+
+            El contador no es región viva: cada toque ya anuncia su opción, y
+            repetir el recuento en cada uno sería ruido.
 
             `<footer>` y no un div más: es el pie de acciones del
             formulario, el mismo criterio que en el detalle y el cierre de
             sesión. Como cuelga del `<section>` de arriba, no se convierte
             en el landmark `contentinfo` de la página. */}
         <footer
+          ref={pieRef}
           style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
+            position: 'sticky',
+            bottom: 0,
+            zIndex: 2,
             marginTop: 20,
-            marginBottom: 'calc(env(safe-area-inset-bottom, 0px) + 64px)',
-            gap: 12,
+            marginInline: -16,
+            padding: '10px 16px calc(14px + var(--safe-bottom))',
+            background: 'var(--ink-50)',
+            borderTop: '1px solid var(--ink-200)',
           }}
         >
-          <button
-            type="button"
-            onClick={handleSkip}
-            disabled={submitting}
+          <p
             style={{
-              background: 'transparent',
-              border: 'none',
+              margin: '0 0 8px',
+              textAlign: 'center',
+              fontSize: 'var(--text-sm)',
               color: 'var(--ink-500)',
-              fontSize: 14,
-              fontWeight: 500,
-              cursor: submitting ? 'not-allowed' : 'pointer',
-              padding: '10px 4px',
-              textDecoration: 'underline',
-              textUnderlineOffset: 3,
-              fontFamily: 'var(--font-sans)',
+              lineHeight: 1.4,
             }}
           >
-            {/* Antes decía «Saltar todo», y nombraba dos destinos
+            {respondidas} de 7 respondidas · todas son opcionales
+          </p>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <button
+              type="button"
+              onClick={handleSkip}
+              disabled={submitting}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--ink-500)',
+                fontSize: 14,
+                fontWeight: 500,
+                cursor: submitting ? 'not-allowed' : 'pointer',
+                padding: '10px 4px',
+                textDecoration: 'underline',
+                textUnderlineOffset: 3,
+                fontFamily: 'var(--font-sans)',
+              }}
+            >
+              {/* Antes decía «Saltar todo», y nombraba dos destinos
                 contrarios con la misma palabra: sin sesión vuelve al
                 inicio, con sesión entra al chat. Cada camino dice ahora a
                 dónde lleva. */}
-            {isDraft ? 'Volver al inicio' : 'Volver a la conversación'}
-          </button>
-          <button
-            type="button"
-            onClick={handleSubmit}
-            disabled={submitting}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '12px 22px',
-              borderRadius: 12,
-              border: 'none',
-              background: submitting ? 'var(--ink-300)' : 'var(--mabel-600)',
-              color: '#fff',
-              fontSize: 14,
-              fontWeight: 600,
-              cursor: submitting ? 'not-allowed' : 'pointer',
-              transition: 'background-color 0.15s ease, transform 0.15s ease',
-              boxShadow: submitting ? 'none' : 'var(--shadow-brand)',
-              fontFamily: 'var(--font-sans)',
-            }}
-            onMouseEnter={(e) => {
-              if (!submitting) e.currentTarget.style.background = 'var(--mabel-700, #8B1612)'
-            }}
-            onMouseLeave={(e) => {
-              if (!submitting) e.currentTarget.style.background = 'var(--mabel-600)'
-            }}
-          >
-            {submitting ? 'Guardando…' : isDraft ? 'Continuar' : 'Guardar cambios'}
-            {!submitting && <ArrowRight size={16} />}
-          </button>
+              {isDraft ? 'Volver al inicio' : 'Volver a la conversación'}
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={submitting}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '12px 22px',
+                borderRadius: 12,
+                border: 'none',
+                background: submitting ? 'var(--ink-300)' : 'var(--mabel-600)',
+                color: '#fff',
+                fontSize: 14,
+                fontWeight: 600,
+                cursor: submitting ? 'not-allowed' : 'pointer',
+                transition: 'background-color 0.15s ease, transform 0.15s ease',
+                boxShadow: submitting ? 'none' : 'var(--shadow-brand)',
+                fontFamily: 'var(--font-sans)',
+              }}
+              onMouseEnter={(e) => {
+                if (!submitting) e.currentTarget.style.background = 'var(--mabel-700, #8B1612)'
+              }}
+              onMouseLeave={(e) => {
+                if (!submitting) e.currentTarget.style.background = 'var(--mabel-600)'
+              }}
+            >
+              {submitting ? 'Guardando…' : isDraft ? 'Continuar' : 'Guardar cambios'}
+              {!submitting && <ArrowRight size={16} />}
+            </button>
+          </div>
         </footer>
       </section>
     </div>
@@ -824,8 +888,11 @@ function Section({
 }) {
   const headingId = useId()
   return (
+    // `.checkin-pregunta` la hace contenedor: las opciones se reparten según
+    // el ancho de la pregunta, no el de la pantalla (index.css).
     <section
       aria-labelledby={headingId}
+      className="checkin-pregunta"
       style={{
         marginBottom: isLast ? 0 : 22,
         paddingBottom: isLast ? 0 : 22,
@@ -888,14 +955,14 @@ function Segmented<T extends { value: string | number; label: string }>({
   ariaLabel: string
 }) {
   return (
+    // Las columnas, en `.checkin-segmentos`: una por opción, y dos filas de
+    // dos en una pregunta estrecha, donde «Muy acompañada/o» se salía de la
+    // pantalla (decisión 51). `--opciones` lleva cuántas son.
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      style={{
-        display: 'grid',
-        gridTemplateColumns: `repeat(${options.length}, 1fr)`,
-        gap: 6,
-      }}
+      className="checkin-segmentos"
+      style={{ '--opciones': options.length } as CSSProperties}
     >
       {options.map((opt) => {
         const selected = value?.value === opt.value

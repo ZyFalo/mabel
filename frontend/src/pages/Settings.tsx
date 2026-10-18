@@ -820,7 +820,7 @@ function PrivacidadSection({
         />
         <SettingsRow
           etiqueta="Check-in emocional al inicio"
-          ayuda="Una pregunta breve sobre cómo te sientes al empezar una conversación."
+          ayuda="Siete preguntas breves, todas opcionales, sobre cómo llegas al empezar una conversación."
           control={
             <Interruptor
               checked={checkinEnabled}
