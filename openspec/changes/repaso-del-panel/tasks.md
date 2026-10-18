@@ -9,7 +9,7 @@
 - [x] 2.1 (2026-10-17) `PaginaDelPanel` y `CabeceraDePagina`, con `components/admin/panel.css` importado desde `AdminLayout`. Prueba: `pagina-del-panel.test.tsx`.
 - [x] 2.2 (2026-10-17; D1P-M15 cae) `Chip` con `color` y `tamano`; `ChipDeRol`; `TONO_DEL_ESTADO` en `constants/estadosDeEventos.ts`. Pruebas: `chip.test.tsx` (contraste de cada color ≥ 4,5:1, calculado sobre `index.css`) y `rol-en-el-panel.test.tsx`.
 - [x] 2.3 (2026-10-17; D1P-M12 cae) `DistintivoDeSeveridad` con `origen`, `conEtiqueta` y el guion explicado. Pruebas: `panel-vacio-y-severidad.test.tsx` y `severidad-en-el-panel.test.tsx`.
-- [ ] 2.4 `PanelVacio` y `BannerDeError` con `titulo`. Pruebas: `panel-vacio-y-severidad.test.tsx`, `banner-de-error.test.tsx` y `avisos-de-error-del-panel.test.tsx`.
+- [x] 2.4 (2026-10-17: `avisos-de-error-del-panel.test.tsx` cubre el Resumen, Métricas y las dos fichas) `PanelVacio` y `BannerDeError` con `titulo`. Pruebas: `panel-vacio-y-severidad.test.tsx`, `banner-de-error.test.tsx` y `avisos-de-error-del-panel.test.tsx`.
 - [x] 2.5 (2026-10-17: cinco copias a alias, `fechaCorta` retirada) Las copias de fecha pasan a alias; se retira `fechaCorta`. Pruebas: `formato-de-fechas.test.ts` («las copias retiradas decían lo mismo»).
 - [x] 2.6 (2026-10-17; D1P-M7 cae) `utils/enmascaradoDeCorreo.ts` con la tabla común. Prueba: `enmascarado-de-correo.test.ts`.
 - [x] 2.7 (2026-10-17; D1P-M29, M30 y M32 caen) `MenuDeAcciones` (disclosure) y `Pestanas` (tabulación itinerante). Pruebas: `menu-de-acciones.test.tsx` y `pestanas.test.tsx`.
@@ -18,14 +18,14 @@
 - [x] 2.10 (2026-10-17; D1P-M31 cae) `FranjaDeCifras`, `TarjetaDeAtencion` y `utils/ejesDeGraficas.ts`; los envoltorios de gráficas con `PanelVacio`, ejes enteros y la etiqueta apartada. Pruebas: `ejes-de-graficas.test.ts` y las de los componentes.
 - [ ] 2.11 El arnés de axe endurecido (`e2e/apoyo-panel.ts`) y sus dos metapruebas en `panel-accesibilidad.spec.ts`.
 - [x] 2.12 (2026-10-17: 119 conversiones; panel 0, resto 80 con techo; D1P-M20 y M20b caen) Los tamaños fraccionarios del panel, al token; la guarda `src/test/escala-tipografica.test.ts` (el panel, cero; el resto, un trinquete).
-- [ ] 2.13 El escaneo `src/test/capa-compartida-del-panel.test.ts`: ningún contenedor ni `h1` propio, ninguna base de píldora, ningún hueco, aviso o fecha copiados.
-- [ ] 2.14 Mutaciones D1P-M7, M11-M16, M19-M24, M29, M30-M32 y su línea aquí.
+- [x] 2.13 (2026-10-17: siete casos; también el distintivo de `MetricCard` pasa a `Chip`, y las cifras y la hora del Resumen, Reportes y la ficha, a `formatoDeNumeros` y `horaConSegundos`) El escaneo `src/test/capa-compartida-del-panel.test.ts`: ningún contenedor ni `h1` propio, ninguna base de píldora, ningún hueco, aviso o fecha copiados.
+- [x] 2.14 (2026-10-17: M7, M11-M16, M19-M24, M29-M32 caen; repetidas tras los cambios de página) Mutaciones D1P-M7, M11-M16, M19-M24, M29, M30-M32 y su línea aquí.
 
 ## 3. El Resumen
 
 - [x] 3.1 (2026-10-17: la cifra del tiempo de respuesta va en la cabecera de su gráfica, no en una tarjeta aparte que se estiraba; la leyenda de las gráficas, en tinta: el ámbar de «Reporte» quedaba a 3,2:1; axe sin violaciones a 320, 390, 768 y 1440) Las cuatro secciones, `TarjetaDeAtencion` con su enlace, la lista de últimos eventos, la línea de estado que se parte (DEF-09) y el eje de segundos (DEF-10). Prueba: `resumen-por-preguntas.test.tsx`; se ajustan `eventos-sueltos.test.tsx`, `checkin-fuera-del-panel.test.tsx` y `resumen-no-despierta-al-modelo.test.tsx` si dependían de la tabla.
 - [x] 3.2 (2026-10-17: `avisos-de-error-del-panel.test.tsx` empieza con el Resumen y crece con cada página) `BannerDeError` («Reintentar cargar el resumen»), sin `EmptyChart` ni `Chip` locales.
-- [ ] 3.3 (2026-10-17: M17 y M25 caen; M16 espera al escaneo de 2.13) Mutaciones D1P-M16, M17 y M25.
+- [x] 3.3 (2026-10-17: M16, M17 y M25 caen) Mutaciones D1P-M16, M17 y M25.
 
 ## 4. Eventos de seguridad
 

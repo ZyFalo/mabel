@@ -60,6 +60,23 @@ export function fechaYHora(iso: string | null | undefined): string {
   })
 }
 
+/**
+ * Solo la hora, con segundos, de un instante del navegador: el «Actualizado
+ * 10:32:12 p. m.» del Resumen, que era una copia más (⑬).
+ */
+export function horaConSegundos(fecha: Date): string {
+  if (Number.isNaN(fecha.getTime())) return SIN_FECHA
+  try {
+    return fecha.toLocaleTimeString(LOCALE, {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+  } catch {
+    return SIN_FECHA
+  }
+}
+
 /** Igual, con segundos. Solo la bitácora, donde el minuto no desempata. */
 export function fechaYHoraConSegundos(iso: string | null | undefined): string {
   return formatear(iso, {

@@ -17,6 +17,7 @@ import EnableUserModal from './EnableUserModal'
 import { formatConsentScope, formatConsentStatus, hasNoConsent } from './consentLabels'
 import { formatApiError } from '../../utils/apiError'
 import { fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
+import { conDecimales } from '../../utils/formatoDeNumeros'
 
 /**
  * UserDetailDrawer — ficha única del usuario, en panel lateral.
@@ -517,10 +518,7 @@ export default function UserDetailDrawer({
                         No se puede calcular: esta persona pidió no guardar su historial
                       </span>
                     ) : detail.total_sessions > 0 ? (
-                      (detail.total_messages / detail.total_sessions).toLocaleString('es-CO', {
-                        minimumFractionDigits: 1,
-                        maximumFractionDigits: 1,
-                      })
+                      conDecimales(detail.total_messages / detail.total_sessions, 1)
                     ) : (
                       '—'
                     )

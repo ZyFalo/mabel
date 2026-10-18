@@ -15,6 +15,7 @@ import { DistintivoDeSeveridad } from '../../components/admin/Severidad'
 import { useToastStore } from '../../stores/toastStore'
 import { useListadoAdmin } from '../../hooks/useListadoAdmin'
 import { fechaYHora } from '../../utils/formatoDeFechas'
+import { conDecimales } from '../../utils/formatoDeNumeros'
 import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
 import { REPORT_REASON_LABEL } from '../../constants/reportReasons'
@@ -187,12 +188,10 @@ function formatAverageDuration(ms: number | null): string {
     return `${minutes} min`
   }
   // Con coma decimal, como el resto del panel: `toFixed` escribía «6.4 h».
-  const unDecimal = (n: number) =>
-    n.toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   if (hours < 48) {
-    return `${unDecimal(hours)} h`
+    return `${conDecimales(hours, 1)} h`
   }
-  return `${unDecimal(hours / 24)} d`
+  return `${conDecimales(hours / 24, 1)} d`
 }
 
 function ReasonChip({ reason }: { reason: string }) {

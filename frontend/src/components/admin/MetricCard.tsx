@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import InfoHint from './InfoHint'
+import Chip from './Chip'
 
 interface MetricCardProps {
   label: string
@@ -125,22 +126,12 @@ export default function MetricCard({
           </p>
           {info && <InfoHint text={info} />}
         </div>
+        {/* `Chip` y no una píldora propia (⑬): era una de las ocho bases que
+            convivían en el panel. */}
         {badge && (
-          <span
-            style={{
-              padding: '2px 8px',
-              background: 'var(--success-50)',
-              color: 'var(--success-700)',
-              border: '1px solid var(--success-200)',
-              borderRadius: 9999,
-              fontSize: 10,
-              fontWeight: 600,
-              letterSpacing: '0.02em',
-              whiteSpace: 'nowrap',
-            }}
-          >
+          <Chip color="verde" tamano="compacto">
             {badge}
-          </span>
+          </Chip>
         )}
       </div>
 

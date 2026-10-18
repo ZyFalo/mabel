@@ -41,7 +41,8 @@ import { CHART_COLORS } from '../../components/admin/charts/chartTheme'
 import LlmStatusChip from '../../components/chat/LlmStatusChip'
 import useLlmPrewarm from '../../hooks/useLlmPrewarm'
 import { formatApiError } from '../../utils/apiError'
-import { diaSinHora } from '../../utils/formatoDeFechas'
+import { diaSinHora, horaConSegundos } from '../../utils/formatoDeFechas'
+import { conDecimales } from '../../utils/formatoDeNumeros'
 import { ejeDeSegundos } from '../../utils/ejesDeGraficas'
 import { EVENT_TYPE_LABEL_COMPACT } from '../../constants/eventTypes'
 import { nombreDelEstado, tonoDelEstado } from '../../constants/estadosDeEventos'
@@ -355,12 +356,7 @@ export default function Dashboard() {
                   whiteSpace: 'nowrap',
                 }}
               >
-                Actualizado{' '}
-                {lastUpdated.toLocaleTimeString('es-CO', {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  second: '2-digit',
-                })}
+                Actualizado {horaConSegundos(lastUpdated)}
               </p>
             )}
             <button type="button" onClick={actualizar} className="boton-del-panel">
@@ -572,12 +568,7 @@ export default function Dashboard() {
           <MetricCard
             label="Satisfacción"
             value={
-              kpis?.rating_avg_30d == null
-                ? '—'
-                : `${kpis.rating_avg_30d.toLocaleString('es-CO', {
-                    maximumFractionDigits: 2,
-                    minimumFractionDigits: 2,
-                  })} / 5`
+              kpis?.rating_avg_30d == null ? '—' : `${conDecimales(kpis.rating_avg_30d, 2)} / 5`
             }
             hint={
               kpis?.rating_count_30d && kpis.rating_count_30d > 0
@@ -683,11 +674,7 @@ export default function Dashboard() {
 
 /** Un tiempo en segundos: con dos decimales por debajo de uno, con uno encima. */
 function segundos(ms: number): string {
-  const decimales = ms < 1000 ? 2 : 1
-  return `${(ms / 1000).toLocaleString('es-CO', {
-    minimumFractionDigits: decimales,
-    maximumFractionDigits: decimales,
-  })} s`
+  return `${conDecimales(ms / 1000, ms < 1000 ? 2 : 1)} s`
 }
 
 const COLOR_DEL_PUNTO = {
