@@ -1,6 +1,6 @@
 # Consentimiento informado v3.1 — borrador para publicar
 
-**Estado**: redactado el 2026-09-17, con valores provisionales desde el 2026-09-18 para que el servidor lo acepte, y **realineado el 2026-10-17** con las decisiones del plan de cierre (`docs/PLAN_DE_CIERRE_2026-10-13.md`, §2). **No es el texto definitivo**: faltan los cinco datos del PO, listados abajo. No publicado. Mientras tanto sigue activa la v3.0.
+**Estado**: redactado el 2026-09-17, con valores provisionales desde el 2026-09-18 para que el servidor lo acepte, **realineado el 2026-10-17** con las decisiones del plan de cierre (`docs/PLAN_DE_CIERRE_2026-10-13.md`, §2) y el **2026-10-18** con las del estudio (63 a 66: una sola encuesta final, fuera de la aplicación). **No es el texto definitivo**: faltan los cinco datos del PO, listados abajo. No publicado. Mientras tanto sigue activa la v3.0.
 
 ## Por qué existe este documento
 
@@ -22,7 +22,7 @@ Ya es real y verificable, por los documentos radicados ante el comité de ética
 
 El acta todavía no existe: el PDF que hay es el **formato en blanco**, sin número, fecha ni firma, y sin marcar si el estudio es «sin riesgo» o «con riesgo mínimo». El punto 8 afirma riesgo mínimo; esa casilla la marca el comité.
 
-**Una duda de método para el PO, que cambia dos frases.** El punto 7 dice que el equipo puede evaluar algunas respuestas de Mabel con una rúbrica. Desde el 2026-09-13 el panel no tiene cola de valoración, y ningún rol ve el contenido de las conversaciones (punto 6). Las valoraciones solo entran por archivo (`/admin/study-imports`, `kind=empathy`), y hoy no hay un camino para que quien valora lea las respuestas reales. Si la empatía se va a medir sobre respuestas reales, hay que decidir cómo, y el punto 6 ya lo prevé como excepción. Si se va a medir de otra forma (por ejemplo, sobre un banco de conversaciones de prueba), se quitan esa frase del punto 7 y la excepción del punto 6.
+**La duda de método sobre la rúbrica quedó resuelta** (decisiones 63 y 64, 2026-10-18). El punto 7 decía que el equipo podría evaluar algunas respuestas de Mabel con una rúbrica, y el punto 6 lo preveía como única excepción a que nadie del equipo vea el contenido. Ya no hay rúbrica: la empatía la valoran los estudiantes en la encuesta final, y la aplicación deja de cargar resultados del estudio. Se quitaron la frase del punto 7 y la excepción del punto 6.
 
 ## Qué cambia respecto de la v3.0
 
@@ -42,6 +42,7 @@ Lo que entra el 2026-10-17:
 10. **Lo que guarda el navegador (punto 3).** La lista de conversaciones para verla sin conexión, que se borra al salir, al entrar otra cuenta o al borrar las conversaciones.
 11. **Borrar todo el historial (puntos 8 y 9).** Ahora existe de verdad: «Borrar todas mis conversaciones», en Ajustes → Mis datos (decisión 39).
 12. **Los reportes (punto 6).** Quien administra lee el motivo y el comentario de un reporte, que escribe el estudiante, pero no la conversación.
+13. **El estudio (puntos 6 y 7, decisiones 63 a 66).** En vez de dos cuestionarios y una rúbrica, una sola encuesta al terminar el piloto, en Google Forms, de unos cinco minutos, que registra el correo de quien responde y no pregunta por problemas personales ni por lo conversado. Responderla es voluntario y aparte del alcance que se elige en el punto 7: el formulario lleva su propio texto de presentación, y lo que se envía es lo único que la tesis usa de él. El punto 6 ya no tiene excepción: nadie del equipo ve el contenido de las conversaciones.
 
 **Sale el antiguo punto 8, «Lo que ya recogimos antes de esta versión».** Contaba a quienes firmaron la v1.0 o la v2.0 lo que aquel texto no decía. Con la limpieza completa de producción antes del estudio (decisión 5), nadie que firme la 3.1 en el estudio habrá usado una versión anterior. Si la limpieza no se hiciera, ese punto tiene que volver tal cual estaba (historial de git, `docs/CONSENTIMIENTO_v3.1.md` antes del 2026-10-17). Los puntos siguientes se renumeran.
 
@@ -176,8 +177,8 @@ reales y puede activarse sin que estés en riesgo.
 El contenido de tus conversaciones con Mabel NO se muestra en ningún panel
 administrativo, a ninguna persona del equipo, en ningún rol. Quienes
 administran el sistema ven recuentos, fechas y tu correo parcialmente oculto,
-nunca lo que escribiste. La única excepción son algunas respuestas de Mabel,
-sin tu nombre, si participas en el estudio (punto 7).
+nunca lo que escribiste. Tampoco se evalúan respuestas de Mabel de tus
+conversaciones: no hay ninguna excepción.
 
 Si reportas una respuesta de Mabel, el equipo lee el motivo y el comentario
 que escribas en el reporte, pero no la conversación.
@@ -204,10 +205,14 @@ Elegir «Solo uso» no limita en nada tu acceso a Mabel, y puedes cambiar de
 opinión después: si lo eliges más tarde, tu historial deja de contar para la
 investigación, también lo anterior.
 
-Si participas en el estudio, se te pedirá responder dos cuestionarios breves
-—uno al empezar y otro al terminar— y algunas de las respuestas de Mabel
-podrán ser evaluadas por personas del equipo con una rúbrica de calidad. Esas
-evaluaciones miran la respuesta de Mabel, no a ti.
+Al terminar el piloto, el equipo te invitará a responder una encuesta breve,
+de unos cinco minutos, en Google Forms. Pregunta qué te pareció Mabel: si fue
+fácil de usar y útil, cómo te trató y qué mejorarías. No pregunta
+por tus problemas ni por lo que conversaste. Responderla es voluntario, y
+aparte de la opción que elijas aquí: el formulario te explica antes de empezar
+qué recoge. Registra el correo con el que respondes, para que conste que eres
+estudiante de la UMB; ese correo no se publica, las respuestas se analizan en
+conjunto y sin tu nombre, y Google procesa lo que envías en el formulario.
 
 
 8. RIESGOS Y BENEFICIOS
@@ -297,7 +302,7 @@ Al marcar la casilla de aceptación declaro que:
 
 ## Cada promesa, contra lo que hace el código
 
-Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que dice una cosa y un sistema que hace otra. Las filas marcadas con † dependen de cambios del plan de cierre que entran a la vez que este texto (A4 `sesion-y-cabeceras`, B1 `deteccion-en-dos-capas`, B3 `resumen-diario-al-revisor`): antes de publicar, comprobar que están desplegados.
+Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que dice una cosa y un sistema que hace otra. Las filas marcadas con † dependen de cambios del plan de cierre que entran a la vez que este texto (A4 `sesion-y-cabeceras`, B1 `deteccion-en-dos-capas`, B3 `resumen-diario-al-revisor` y el retiro del estudio de la decisión 63): antes de publicar, comprobar que están desplegados.
 
 | Punto | Lo que promete | Dónde se cumple |
 |---|---|---|
@@ -317,6 +322,7 @@ Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que
 | 6 | Ningún panel muestra el contenido | `tests/test_admin_no_message_content.py` lo impide en los esquemas |
 | 6 | Del reporte se ve el motivo y el comentario, no la conversación | `services/admin/reports_service.py` (D-03) |
 | 7 | «Solo uso» no limita el acceso, y elegirlo después saca lo anterior | `consent_eligibility.py`: el último alcance elegido decide el estudio, no el acceso |
+| 6, 7 | † La aplicación no carga resultados del estudio ni evalúa respuestas de Mabel | Sin la página «Cargar datos del estudio», sin la pestaña Estudio y sin las tablas `survey_responses` y `empathy_ratings` (decisión 63; cliente y servidor salen juntos) |
 | 9 | La exportación entrega perfil, consentimiento, preferencias y recuentos | `account_service.export_data` |
 | 9 | † Borrar todas las conversaciones desde Ajustes | `DELETE /users/me/messages` con «CONFIRMAR» (A4, grupo 5) |
 | 9 | Al eliminar, se conserva qué pasó y cuándo, no quién | `audit_service.anonimizar_bitacora` |
