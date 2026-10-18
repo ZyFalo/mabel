@@ -136,7 +136,7 @@ async def medir(frases: dict, ruta_salida: Path, *, motor: FichaDeMotor, calenta
                 if system_prompt != motor.prompt:
                     # Sin prompt fijo, las líneas van anexadas al prompt: es lo que hace el chat.
                     salida["configuracion"]["system_prompt_es_el_de_la_ficha"] = False
-                turno = await turno_como_produccion(adaptador, mensajes, system_prompt, observacion)
+                turno = await turno_como_produccion(adaptador, mensajes, system_prompt, observacion, lineas)
                 turno["error"] = _tapar(turno["error"], motor)
                 respuestas.append(turno)
                 hechas += 1

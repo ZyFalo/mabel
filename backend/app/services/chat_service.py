@@ -432,6 +432,8 @@ class SaludoPreparado:
     save_history: bool
     system_prompt: str
     mensajes: list[dict]
+    # Las líneas del turno, para la guarda de números de la envoltura (decisión 55).
+    lineas: list[dict]
 
 
 class ChatService:
@@ -961,6 +963,9 @@ class ChatService:
                 system_prompt=system_prompt,
                 usage_sink=usage_sink,
                 corte=corte,
+                # Los números que puede dar Mabel (decisión 55): las mismas líneas
+                # que reconoce la segunda capa. Cualquier otro se corta.
+                lineas=_lineas_reconocidas(lineas_crisis),
             ):
                 full_response += token
                 yield f'{{"token": {_json_str(token)}}}'
@@ -1204,6 +1209,7 @@ class ChatService:
             save_history=save_history,
             user_text=content,
             assistant_text=full_response,
+            lineas=lineas_crisis,
         )
 
         done_payload = f'"done": true, "message_id": {_json_str(assistant_message_id)}, "latency_ms": {latency_ms}'
@@ -1230,6 +1236,7 @@ class ChatService:
         save_history: bool,
         user_text: str,
         assistant_text: str,
+        lineas: list[dict] | None = None,
     ) -> str | None:
         """Pone nombre a la conversación tras el primer intercambio.
 
@@ -1257,6 +1264,10 @@ class ChatService:
 
         Nada de esto puede tumbar el envío de un mensaje, así que todo
         error se traga aquí.
+
+        `lineas`, las del turno: un título con un número que no está entre
+        ellas se corta como una respuesta (decisión 55), y un título cortado se
+        descarta. Sin ellas, vale el respaldo nacional.
         """
         if not save_history or not assistant_text:
             return None
@@ -1281,6 +1292,7 @@ class ChatService:
                 # fine-tune, el servidor deja la ranura libre en cuanto lo escribe (9.2).
                 config={"max_output_tokens": self.motor.tope_del_titulo} if self.motor.tope_del_titulo else None,
                 corte=corte,
+                lineas=_lineas_reconocidas(lineas or []),
             ):
                 partes.append(token)
                 # Un título no ocupa 200 caracteres. Si el modelo se puso a
@@ -1512,6 +1524,7 @@ class ChatService:
             save_history=save_history,
             system_prompt=system_prompt,
             mensajes=mensajes_saludo,
+            lineas=lineas_crisis,
         )
 
     async def generar_saludo(
@@ -1538,6 +1551,7 @@ class ChatService:
                 system_prompt=preparado.system_prompt,
                 usage_sink=usage_sink,
                 corte=corte,
+                lineas=_lineas_reconocidas(preparado.lineas),
             ):
                 full_response += token
         except ValueError:

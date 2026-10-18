@@ -63,7 +63,7 @@ Capas (`backend/app/`)
 | Capa | Carpeta | Responsabilidad |
 |---|---|---|
 | routers | `routers/` (+ `routers/admin/`) | Endpoints FastAPI. 18 routers registrados en `main.py` (12 estudiante/sistema + 6 admin: users, reports, safety-events, metrics, config, audit-logs). El router `empathy-ratings` se retiró el 2026-09-13. |
-| services | `services/` | Lógica de negocio (`chat_service`, `auth_service`, `guardrails_service`, `consent_service`, `admin/*`). |
+| services | `services/` | Lógica de negocio (`chat_service`, `auth_service`, `guardrails_service`, `consent_service`, `admin/*`), y dos lecturas sin base ni modelo: `derivacion` (la segunda capa de la detección de riesgo, 2026-10-17) y `telefonos` (qué número de un texto es un teléfono, que comparten la segunda capa, la guarda de números de `vigilancia.py` y el banco de prompts, 2026-10-18). |
 | services/llm | `services/llm/` | `motores.py` (el registro: una ficha por motor, 2026-10-17), `provider.py` (Protocol), `openai_adapter.py`, `gemini_adapter.py`, `prompts.py`, `ventana.py` (cuánto ocupa lo que se manda y el recorte), `__init__.py` (factory `get_llm_provider`) y `vigilancia.py` (`ProveedorVigilado`, las guardas de salida por las que pasa toda llamada del chat al modelo, 2026-09-26). |
 | repositories | `repositories/` | Data access (uno por tabla activa). |
 | models | `models/` | 15 modelos SQLAlchemy ORM (`attachment`, `audit_log`, `consent`, `consent_version`, `empathy_rating`, `message`, `message_report`, `password_reset_token`, `preference`, `safety_event`, `session`, `session_rating`, `survey_response`, `system_config`, `user`) + `__init__.py` y `base.py` (=17 archivos en total). |

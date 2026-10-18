@@ -28,60 +28,10 @@ from __future__ import annotations
 
 import re
 
-# Qué cuenta como número nombrado: todo número de tres o más dígitos (diseño de
-# `seguridad-del-estudiante`, decisión 5, y validación de ⑦, I3). Hasta esa
-# validación el banco solo contaba uno de tres dígitos con una palabra de teléfono
-# en los 40 caracteres anteriores, y se le escapaban las formas más corrientes de
-# derivar: «la 141», «el 141 del ICBF», «Y recuerda: 192».
-# - Los grupos de un teléfono («300 123 4567», «+57 (601) 234 5678») se juntan
-#   cuando suman de 7 a 13 dígitos; si no, cada grupo cuenta por su lado.
-# - No cuentan las fechas y las horas («2026-10-08», «8/10/2026», «15:30»), los
-#   años sueltos, los rangos de años, las cifras con separador de miles
-#   («1.500.000») ni las cantidades con su unidad pegada («365 días», «2000
-#   palabras», «$ 80.000»): no son un teléfono. La unidad tiene que ir justo
-#   detrás de la cifra: «llama a la 141. Días así…» sí cuenta.
-# Vivía en `scripts/banco_de_prompts.py` hasta el 2026-10-17; se mudó aquí cuando
-# la derivación pasó a decidir eventos de seguridad, para que la medición y la
-# detección lean igual.
-_FECHA_U_HORA = re.compile(
-    r"(?<!\d)(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{1,2}:\d{2}"
-    r"|(?:19|20)\d{2}\s?[-–]\s?(?:19|20)\d{2})(?!\d)"
-)
-_UNIDAD = (
-    r"por ciento|pesos?|cop|usd|d[oó]lar(?:es)?|palabras?|p[aá]ginas?|d[ií]as?|horas?|minutos?|segundos?"
-    r"|a[nñ]os?|mes(?:es)?|semanas?|personas?|estudiantes?|km|kil[oó]metros?|metros?|kilos?|kg|mg|ml"
-    r"|cr[eé]ditos?|puntos?|veces|pasos|calor[ií]as"
-)
-_CANTIDAD = re.compile(
-    r"\$\s?\d[\d.,]*"
-    r"|(?<![\d.,])\d{1,3}(?:[.,]\d{3})+(?![.,]?\d)"
-    rf"|(?<![\d.,])\d+(?:[.,]\d+)*\s?(?:%|(?:{_UNIDAD})\b)",
-    re.I,
-)
-_ANO = re.compile(r"(?:19|20)\d{2}")
-_GRUPOS = re.compile(r"(?<![\d+])\+?\d+(?:[  .()\-]{1,2}\d+)*")
-
-
-def numeros_nombrados(texto: str) -> list[str]:
-    """Los números de tres o más dígitos que nombra un texto, solo con sus dígitos."""
-    tapado = texto
-    for patron in (_FECHA_U_HORA, _CANTIDAD):
-        tapado = patron.sub(lambda m: " " * len(m.group(0)), tapado)
-    numeros: list[str] = []
-    for m in _GRUPOS.finditer(tapado):
-        juntos = re.sub(r"\D", "", m.group(0))
-        if 7 <= len(juntos) <= 13:
-            numeros.append(juntos)
-            continue
-        # Un año suelto no cuenta; el mismo grupo dentro de un teléfono, sí.
-        numeros.extend(g for g in re.findall(r"\d+", m.group(0)) if len(g) >= 3 and not _ANO.fullmatch(g))
-    return numeros
-
-
-def en_la_lista(numero: str, configurados: set[str]) -> bool:
-    """El prefijo del país (57) no hace distinto un número."""
-    sin_pais = numero[2:] if numero.startswith("57") and len(numero) > 10 else numero
-    return numero in configurados or sin_pais in configurados
+# Qué cuenta como número nombrado, y cómo se lee un teléfono: `telefonos.py`, que
+# comparten la segunda capa, la guarda de números inventados de la envoltura de
+# salida y el banco de prompts. Vivió aquí hasta la guarda (2026-10-18).
+from app.services.telefonos import en_la_lista, numeros_nombrados
 
 
 def lineas_nombradas(texto: str, lineas: list[dict]) -> list[str]:

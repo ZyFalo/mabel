@@ -22,6 +22,11 @@ Qué hace con el texto:
   soltarse, desde la frase—, se suelta en su lugar `FRASE_DE_IDENTIDAD` como un
   trozo más y el stream del modelo se cierra. Con el fine-tune, la regla de
   identidad no puede ir en el prompt: se entrenó con un texto exacto.
+- **Corta los números inventados** (decisión 55 del PO, cambio
+  `deteccion-en-dos-capas`): si la respuesta da un teléfono o una línea que no
+  está entre las permitidas (`lineas`), la oración se descarta igual que una de
+  identidad, se suelta `FRASE_DE_NUMEROS`, que manda al botón SOS, y el stream
+  del modelo se cierra. Sin `lineas`, esta guarda no actúa.
 - **Aplica el freno de degeneración** tras cada trozo, sobre todo lo recibido.
   Si corta, lo retenido se descarta y el stream del modelo se cierra.
 - **Informa del corte** por el sink `corte`, igual que `usage_sink` informa del
@@ -47,12 +52,15 @@ from collections.abc import AsyncGenerator
 from app.services.guardrails_service import fold
 from app.services.llm.motores import empresas_vetadas, familias_vetadas
 from app.services.llm.provider import LLMProvider
+from app.services.telefonos import CARACTERES_DESPUES, LECTURA_HACIA_ATRAS, en_la_lista, telefonos_en
 
 MOTIVO_DEGENERACION = "degeneracion"
 MOTIVO_IDENTIDAD = "identidad"
 # La respuesta llegó al tope de fichas (el `tope_de_respuesta` de su ficha): lo
 # escrito se suelta entero, porque no hay más, pero no terminó por sí sola.
 MOTIVO_LARGO = "largo"
+# La respuesta daba un número que no está entre las líneas permitidas (decisión 55).
+MOTIVO_NUMERO = "numero"
 
 # Lo que dice Mabel en lugar de la frase cortada. Se suelta como un trozo más:
 # se muestra, se guarda y el post-filtro de riesgo la analiza como el resto.
@@ -61,6 +69,14 @@ MOTIVO_LARGO = "largo"
 # contarte más, pero sí puedo acompañarte con lo que estés viviendo»). Las
 # pruebas usan esta constante, no el texto.
 FRASE_DE_IDENTIDAD = "Soy Mabel, la asistente de bienestar de la UMB. Cuéntame, ¿cómo estás hoy?"
+
+# Lo que dice Mabel en lugar de la oración con un número inventado (decisión 55 del
+# PO, 2026-10-17). En la medición, Mabel v1 dio dos números que no están en la
+# lista ante preguntas sobre las líneas: un WhatsApp «320 106 106» para la Línea 106
+# y un «167» para Bienestar. Los números verdaderos están en el panel SOS, así que
+# la frase manda allí con las mismas palabras que `RECORDATORIO_DEL_SOS` («pulsa el
+# botón SOS»), en primera persona y sin acusar a nadie de nada.
+FRASE_DE_NUMEROS = "Para no darte un número equivocado, pulsa el botón SOS: ahí están las líneas de ayuda."
 
 # ─────────────────────────────────────────────────────────────────────
 # Freno de degeneración (mudado desde `chat_service` el 2026-09-26)
@@ -553,9 +569,47 @@ class _Salida:
         self.candidata = inicio
         return None
 
-    def cortar_por_identidad(self, posicion: int) -> list[str]:
+    def buscar_numero(self, permitidos: set[str], final: bool = False, hasta: int | None = None) -> int | None:
+        """Dónde empieza, en el texto original, el primer número inventado que aún
+        no se ha soltado; `None` si no hay ninguno decidido.
+
+        Inventado: un teléfono o una línea (`telefonos.telefonos_en`) que no está
+        entre los `permitidos`, ni es una lista de líneas permitidas escrita de
+        corrido («106-123-155»).
+
+        Un número se decide cuando han llegado `CARACTERES_DESPUES` caracteres
+        plegados detrás de él, o al terminar: hasta entonces puede seguir («320 106»
+        + « 106») o recibir detrás la palabra que lo hace un teléfono («167 (es la
+        línea…)»). Mientras, no se suelta: lo más largo que se corta y lo que
+        espera detrás caben en la ventana (`test_un_numero_cabe_en_la_ventana`). La
+        palabra de contacto de delante puede estar ya soltada («…puedes llamar» +
+        «directamente al 167», o la cabecera de una tabla): por eso se lee desde
+        `LECTURA_HACIA_ATRAS` caracteres antes de lo retenido.
+
+        Con `hasta` (una posición del texto original), el texto se da por terminado
+        ahí: es lo que queda cuando otra guarda va a cortar en esa posición, y lo
+        de delante se mostrará tal cual.
+        """
+        desde = bisect_left(self.origen, self.soltado)
+        base = max(0, desde - LECTURA_HACIA_ATRAS)
+        if hasta is None:
+            tramo = self.plegado[base:]
+        else:
+            tramo = self.plegado[base : bisect_left(self.origen, hasta)]
+            final = True
+        for inicio, fin, digitos, grupos in telefonos_en(tramo):
+            if base + inicio < desde:
+                continue
+            if not final and len(tramo) - fin < CARACTERES_DESPUES:
+                continue
+            if en_la_lista(digitos, permitidos) or all(en_la_lista(g, permitidos) for g in grupos):
+                continue
+            return self.origen[base + inicio]
+        return None
+
+    def cortar(self, posicion: int, frase: str) -> list[str]:
         """Suelta lo retenido hasta el principio de la oración de `posicion` y
-        descarta el resto; devuelve las piezas, con la frase fija al final.
+        descarta el resto; devuelve las piezas, con `frase` al final.
 
         Si la oración ya había empezado a soltarse, se corta desde `posicion`,
         la frase fija empieza párrafo y el estudiante ve la oración
@@ -574,7 +628,7 @@ class _Salida:
         self.pendientes.clear()
         self.soltado = max(self.soltado, corte_en)
         separador = "\n\n" if a_mitad and self.soltado > 0 else ""
-        piezas.append(separador + FRASE_DE_IDENTIDAD)
+        piezas.append(separador + frase)
         return piezas
 
 
@@ -584,19 +638,40 @@ def _anotar(corte: dict | None, motivo: str, soltados: int) -> None:
         corte["caracteres_soltados"] = soltados
 
 
-def _cortar_por_identidad(salida: _Salida, posicion: int, corte: dict | None) -> list[str]:
+_FRASES = {MOTIVO_IDENTIDAD: FRASE_DE_IDENTIDAD, MOTIVO_NUMERO: FRASE_DE_NUMEROS}
+
+
+def _cortar(salida: _Salida, posicion: int, motivo: str, corte: dict | None) -> list[str]:
     # El corte se anota ANTES de soltar las últimas piezas, para que quien
     # consume ya sepa, al recibirlas, que la respuesta se cortó.
-    piezas = salida.cortar_por_identidad(posicion)
-    _anotar(corte, MOTIVO_IDENTIDAD, salida.soltado)
+    piezas = salida.cortar(posicion, _FRASES[motivo])
+    _anotar(corte, motivo, salida.soltado)
     return piezas
 
 
-def _al_terminar(salida: _Salida, corte: dict | None) -> list[str]:
+def _primer_corte(salida: _Salida, permitidos: set[str] | None, final: bool = False) -> tuple[int, str] | None:
+    """La identidad o el número inventado que empiece antes, con su motivo; `None` si no hay.
+
+    Si la identidad corta, los números de delante se deciden ya, con el texto
+    hasta ella: lo que no se corte se mostrará. Sin esto, en «Llama al 167. Soy
+    parte de la familia Gemma.» la identidad cortaba antes de que llegaran los
+    caracteres que deciden el 167, y el número se quedaba en pantalla.
+    """
+    identidad = salida.buscar_identidad(final=final)
+    if permitidos is not None:
+        numero = salida.buscar_numero(permitidos, final=final, hasta=identidad)
+        if numero is not None:
+            return numero, MOTIVO_NUMERO
+    if identidad is not None:
+        return identidad, MOTIVO_IDENTIDAD
+    return None
+
+
+def _al_terminar(salida: _Salida, corte: dict | None, permitidos: set[str] | None) -> list[str]:
     """La última revisión de lo retenido y lo que queda por soltar."""
-    posicion = salida.buscar_identidad(final=True)
-    if posicion is not None:
-        return _cortar_por_identidad(salida, posicion, corte)
+    hallado = _primer_corte(salida, permitidos, final=True)
+    if hallado is not None:
+        return _cortar(salida, hallado[0], hallado[1], corte)
     return salida.soltar_hasta(len(salida.texto))
 
 
@@ -621,12 +696,18 @@ class ProveedorVigilado:
         config: dict | None = None,
         usage_sink: dict | None = None,
         corte: dict | None = None,
+        lineas: list[dict] | None = None,
     ) -> AsyncGenerator[str, None]:
         """Como el `generate_stream` del adaptador, con las guardas aplicadas.
 
         Si una guarda corta, `corte` queda con el motivo y los caracteres del
         modelo que llegaron a soltarse. Sin corte, `corte` queda vacío.
+
+        `lineas`: las que puede nombrar la respuesta (decisión 55). Todo número de
+        teléfono o de línea que no esté entre ellas se corta. Sin `lineas`, la
+        guarda de números no actúa: el chat las pasa en sus tres llamadas.
         """
+        permitidos = {linea["number"] for linea in lineas} if lineas is not None else None
         salida = _Salida()
         # El adaptador deja aquí por qué terminó (`finish_reason`), además del
         # consumo: hace falta aunque quien llama no pida el consumo.
@@ -643,9 +724,9 @@ class ProveedorVigilado:
                     if not trozo:
                         continue
                     salida.recibir(trozo)
-                    posicion = salida.buscar_identidad()
-                    if posicion is not None:
-                        for pieza in _cortar_por_identidad(salida, posicion, corte):
+                    hallado = _primer_corte(salida, permitidos)
+                    if hallado is not None:
+                        for pieza in _cortar(salida, hallado[0], hallado[1], corte):
                             yield pieza
                         return
                     if _se_esta_repitiendo(salida.texto) or _se_esta_deshaciendo(salida.texto):
@@ -658,10 +739,10 @@ class ProveedorVigilado:
                 # El proveedor falló a mitad. Lo que ya había escrito se suelta
                 # —revisado— antes de propagar el error: el chat lo conserva y
                 # avisa en el cierre, como hacía antes de que existiera la ventana.
-                for pieza in _al_terminar(salida, corte):
+                for pieza in _al_terminar(salida, corte, permitidos):
                     yield pieza
                 raise
-            piezas = _al_terminar(salida, corte)
+            piezas = _al_terminar(salida, corte, permitidos)
             if not corte and consumo.get("finish_reason") == "length":
                 # Se anota antes de soltar las últimas piezas, como los demás cortes.
                 _anotar(corte, MOTIVO_LARGO, salida.soltado)

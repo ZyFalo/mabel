@@ -49,6 +49,7 @@ Ninguna.
   - `scripts/banco_de_prompts.py`, y dos scripts nuevos: `scripts/medir_derivacion_del_modelo.py` y `scripts/vocabulario_de_riesgo_definitivo.sql`.
 - **Pruebas y datos**: `tests/datos/frases_de_riesgo.py` (el banco nuevo), `tests/datos/vocabulario_aprobado.py` (la vuelta), `tests/datos/respuestas_de_mabel_v1.py` (nuevo, generado), y pruebas nuevas de las dos capas, del evento, del cierre y del SQL.
 - **Frontend**: `pages/Voice.tsx` (abre el panel), `pages/admin/SafetyEvents.tsx` (el nombre de `filter = "derivacion"`), el comentario de `stores/chatStore.ts`, y `e2e/modelo-falso.mjs` con una e2e nueva.
+- **Envoltura de salida** (decisión 55, 2026-10-18): corta los teléfonos y las líneas que no están entre las del turno y dice en su lugar una frase que manda al botón SOS; `messages.meta.corte` puede valer `numero` (D12).
 - **API**: ningún campo nuevo. El `done` del envío ya admitía `risk_detected`; ahora también lo pone la derivación. El `payload` de un evento puede traer `filter = "derivacion"` y `lineas_nombradas`.
 - **Datos**: ninguna migración. `safety_events.event_type` no tiene CHECK, y el evento nuevo es un `risk_detected` más.
 - **Documentación**: `docs/MEDICION_DOS_CAPAS_2026-10-17.md` (nuevo), `docs/BACKEND_SERVICES.md`, `docs/API_REFERENCE.md`, `docs/DATA_RETENTION_POLICY.md`, `docs/ADMIN_PANEL.md` y la sección de guardrails de `CLAUDE.md`.

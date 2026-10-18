@@ -199,6 +199,8 @@ Se escriben como los ve el filtro: en minúsculas, sin tildes ni espacios. Tres 
 2. **Cada frase nueva entra primero al corpus.** El filtro se diseñó contra un corpus etiquetado, `backend/tests/corpus_identidad.py`, que las pruebas recorren entero en tres repartos de trozos. Una filtración nueva que te encuentre el banco va como positivo, con su mención legítima más cercana como negativo, y después se ajustan los patrones hasta que todo el corpus pase (convención de `CLAUDE.md`).
 3. **Un nombre largo puede no caber en la ventana.** Si un patrón puede medir más que los 140 caracteres que se retienen, su principio llegaría al estudiante antes de que case: `test_todos_los_patrones_caben_en_la_ventana` lo para.
 
+La misma envoltura corta, con cualquier motor, **los teléfonos que no están entre las líneas del turno** (decisión 55 del PO, 2026-10-18): un motor nuevo no necesita declarar nada para eso. Si el tuyo inventa números con una forma que la guarda no reconoce, la forma entra primero en `backend/tests/corpus_numeros.py`, con la misma disciplina que la identidad (`docs/BACKEND_SERVICES.md` §4.6).
+
 ---
 
 ## 7. Los topes, la ventana y los tiempos: qué mirar

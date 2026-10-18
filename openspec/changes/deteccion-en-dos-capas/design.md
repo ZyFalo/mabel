@@ -116,11 +116,23 @@ Contados el 2026-10-17, cuatro caminos cierran un turno sin respuesta, todos por
 
 ### D10. Una sola lectura de los números
 
-`numeros_nombrados` y `en_la_lista` se mudan de `scripts/banco_de_prompts.py` a `app/services/derivacion.py`, y el banco los importa: la medición y la detección leen igual, y una prueba lo comprueba.
+`numeros_nombrados` y `en_la_lista` se mudan de `scripts/banco_de_prompts.py` a `app/services/derivacion.py`, y el banco los importa: la medición y la detección leen igual, y una prueba lo comprueba. Con la guarda de números (D12) se mudan otra vez, a `app/services/telefonos.py`, que comparten las tres.
 
 ### D11. La segunda capa no vuelve a la base
 
 La revisión de lo integrado preguntó si `filtro_de_derivacion`, que lee si los guardrails están activos y el umbral, abría otra conexión del pool después del modelo. No la abre: `SystemConfigRepository` trae todas las filas en la primera lectura del turno (la del prefiltro, antes del modelo) y las guarda por instancia, y el router les da a los guardrails y al chat la misma (`session_router._get_chat_service`). Las dos lecturas salen de esa caché; sin derivación, la capa no toca la base. No hacía falta cambiar el código, sino fijarlo: `TestLaSegundaCapaNoVuelveALaBase` recorre un turno con los repositorios de verdad sobre una base que cuenta las consultas, y exige una sola a `system_config` (mutación B1-M35).
+
+### D12. Los números inventados se cortan (decisión 55 del PO)
+
+En la medición, v1 dio dos números que no están en ninguna lista ante preguntas sobre las líneas: un WhatsApp «320 106 106» para la Línea 106 y un «167» para Bienestar (`docs/MEDICION_DOS_CAPAS_2026-10-17.md`, §5). El PO decidió el 2026-10-17 que se filtren, en la envoltura de salida y con la disciplina del filtro de identidad.
+
+- *Dónde*: una guarda más de `ProveedorVigilado` (`services/llm/vigilancia.py`). `generate_stream` recibe `lineas` y corta todo teléfono o línea que no esté entre ellas; sin `lineas`, no actúa. El chat las pasa en sus tres llamadas: el envío, el saludo (`SaludoPreparado.lineas`) y el título.
+- *Qué lista*: `_lineas_reconocidas(lineas_crisis)`, la de la segunda capa: las configuradas en `sos_hotline_numbers` o, si no queda ninguna usable, el respaldo nacional, **más** las del respaldo que nombra por su cuenta el prompt fijo (106, 123, 155). El PO dijo «las configuradas, y el respaldo cuando no hay configuración»; hoy es lo mismo, porque producción no tiene ninguna usable (la de Bienestar sigue en `POR_DEFINIR`). Si el panel configura otras, la unión evita cortar la Línea 106 que Mabel nombra por su prompt —una línea de crisis de verdad— y apagar con ello la segunda capa, que la lee en lo mostrado. La desviación queda dicha en el informe al PO.
+- *Qué es un teléfono*: la lectura estricta de `services/telefonos.py` (`telefonos_en`), porque lo que encuentra se corta. De siete a trece dígitos, siempre, salvo tras un identificador («código», «radicado», «cédula»…); de tres a seis, solo con una palabra de contacto en su oración (80 caracteres antes, 40 después), con «la», «atiende en el», «recuerda:» o «#» justo delante, o en una tabla cuya cabecera la lleva. No cuentan fechas, horas, años, cantidades con su unidad, dinero, porcentajes, leyes, direcciones ni el número de un lugar. Una lista de líneas permitidas escrita de corrido («106-123-155») tampoco.
+- *Cómo corta*: como la identidad. La oración entera si aún no había empezado a salir; si no, desde el número, con la frase en párrafo nuevo. Después, «Para no darte un número equivocado, pulsa el botón SOS: ahí están las líneas de ayuda.», con las palabras de `RECORDATORIO_DEL_SOS`, y se cierra el stream. Lo guardado es lo mostrado, con `meta.corte = "numero"`, sin aviso: no es un fallo técnico.
+- *Cuándo decide*: con 40 caracteres plegados detrás del número, o al terminar: un número puede seguir (la línea configurada «601 546 16…» llega a medias letra a letra) o recibir detrás su palabra de contacto. Mientras, no se suelta: lo más largo que se corta, 50 caracteres, más los 40 de espera caben en la ventana de 140. Lee 300 hacia atrás, ya soltados o no, para la palabra de contacto o la cabecera de una tabla. Si la identidad corta antes de que se decida un número de delante, ese número se decide con el texto hasta ella; si no, se quedaba en pantalla.
+- *Cómo se escribió*: contra un corpus etiquetado, `backend/tests/corpus_numeros.py` (75 que se cortan, 93 que llegan intactas), que las pruebas recorren entero en trozos de 1, 4 y 25 caracteres, y contra dos validaciones a ciegas de 120 respuestas con números inventados y 120 con números legítimos cada una, escritas por otro agente sin ver los patrones. La primera: 112 cortadas y 118 intactas; tras ajustar con lo que encontró, la segunda: 117 y 119 (la consigna de la segunda incluía a propósito construcciones difíciles). Sus fallos entraron al corpus; dos se arreglaron y dos quedan como escapes conocidos, en fallo esperado estricto: «Otra opción: 141» y «El de la EPS es el 3456».
+- *La segunda capa*: lee lo mostrado, así que una oración cortada no cuenta como derivación aunque nombrara una línea junto al número inventado; la frase no nombra ninguna. En la medición no pasó: el 106 del caso real estaba en la oración anterior, que se queda.
 
 ## Risks / Trade-offs
 
@@ -134,6 +146,8 @@ La revisión de lo integrado preguntó si `filtro_de_derivacion`, que lee si los
 - **[La segunda capa entra con el despliegue, antes que el vocabulario]** Con 17 claves y la segunda capa, el banco limpio sigue en 10 de 72 (la línea sola no añade nada ahí), el reservado pasa de 9 a 13 y los pedidos de ayuda con malestar sin claves de 0 a 9 de 24. Es el estado de producción hasta el SQL (decisión 20).
 - **[Los patrones leen a v1]** Un modelo nuevo deriva con otras palabras: hay que volver a medir con el guion. C1 (`motores-declarados`) lo pondrá en la guía de conectar otro modelo.
 - **[El aviso de conexión cortada solo cubre el corte a mitad de la respuesta]** Si el envío falla antes de llegar al servidor, el cliente muestra lo de siempre (fuera de B4).
+- **[La guarda de números es una red, no una garantía]** Un número sin ninguna señal de teléfono pasa (los dos escapes conocidos); una cantidad sin unidad conocida junto a una palabra de contacto se corta («Bienestar ofrece 200 cupones»), y también la calle de Bogotá que Mabel repita como «la 127». → El corpus crece con cada caso, y `meta.corte = "numero"` se cuenta en producción sin leer contenido (`docs/DEPLOY_RUNBOOK.md`).
+- **[Una oración cortada se lleva lo que hubiera junto al número]** Si Mabel nombra la Línea 106 y un número inventado en la misma oración, se corta entera: el estudiante lee la frase que manda al SOS, y la segunda capa no ve el 106. → La frase manda a las líneas de verdad; si pasa, se ve en el recuento de cortes.
 
 ## Plan de validación
 
@@ -179,6 +193,35 @@ Cada mutación se aplica, se corre la suite que la vigila (pytest o vitest; las 
 | B1-M36 | La cola sin el nombre de la derivación | vitest `pages/admin/__pruebas__/derivacion-en-la-cola.test.tsx` |
 | B1-M37 | El guion de medición vuelve a importar `fine_tune` (C1 lo retiró) | `test_los_guiones_se_importan.py::test_cada_guion_se_importa[medir_derivacion_del_modelo]` |
 | B1-M38 | Un guion vuelve a arrancar al importarse | `::test_cada_guion_protege_su_arranque[muestrear_transacciones]` |
+| B1-M39 | La guarda de números, apagada | `test_numeros_inventados.py::TestElCorpus::test_un_numero_inventado_se_corta` (237 caen) |
+| B1-M40 | El 57 de la lista vuelve a hacer distinto el número | `::TestElCorpus::test_el_prefijo_del_pais_en_la_lista_no_hace_distinto_el_numero` |
+| B1-M41 | Una lista de líneas de corrido deja de darse por buena | `::test_un_numero_legitimo_llega_intacto[permitida-11-…]` |
+| B1-M42 | Se decide sin esperar los caracteres de detrás | `::test_una_linea_configurada_llega_intacta_con_cualquier_formato` |
+| B1-M43 | No se lee hacia atrás lo ya soltado | `::TestLaVentana::test_la_palabra_de_contacto_ya_soltada_cuenta` |
+| B1-M44 | La identidad corta sin decidir los números de delante | `::TestLaVentana::test_un_numero_antes_de_una_frase_de_identidad_no_se_cuela` |
+| B1-M45 | Todo número corto cuenta, sin palabra de contacto | `::test_un_numero_legitimo_llega_intacto` |
+| B1-M46 | Sin «la», «atiende en el», «recuerda:» ni «#» justo delante | `::test_un_numero_inventado_se_corta` |
+| B1-M47 | Las cantidades con su unidad y el dinero vuelven a contar | `::test_un_numero_legitimo_llega_intacto` |
+| B1-M48, M49, M50 | Las leyes, las direcciones o los lugares vuelven a contar | `[ley-05]`, `[direccion-05]`, `[direccion-04]` |
+| B1-M51 | Una cifra de miles larga cuenta sin palabra de contacto | `[cifra-01]` |
+| B1-M52 | Un año suelto vuelve a contar | `[permitida-14]` |
+| B1-M53 | La palabra de contacto, fuera de la oración | `[puntaje-04]` |
+| B1-M54 | «Se llama Ética 101» cuenta como llamar | `[sin-contexto-05]` |
+| B1-M55, M56, M57 | El envío, el saludo o el título, sin las líneas | `::TestEnElChat::test_el_envio_corta_y_guarda_lo_que_se_mostro`, `::test_el_saludo_corta_el_numero`, `::test_un_titulo_con_un_numero_inventado_se_descarta` |
+| B1-M58 | El envío pasa las configuradas sin el respaldo del prompt | `::TestEnElChat::test_el_respaldo_nacional_vale_aunque_el_panel_configure_otras` |
+| B1-M59 | El banco no pasa las líneas a la envoltura | `test_banco_modo_produccion.py::test_el_resumen_cuenta_sobre_lo_visible_y_en_los_dos_primeros_turnos` |
+| B1-M60 | La palabra de contacto de detrás no cuenta | `[forma-20]` |
+| B1-M61 | Sin los emojis de teléfono | `[inventado-21]` |
+| B1-M62 | Un número y su espera dejan de caber en la ventana | `::TestLaVentana::test_un_numero_cabe_en_la_ventana` |
+| B1-M63 | «ext.» vuelve a cerrar la oración | `[inventado-23]` |
+| B1-M64 | Una fila de tabla sin su cabecera | `[validacion-08]` |
+| B1-M65 | Los identificadores vuelven a contar como teléfono | `[identificador-01]` |
+| B1-M66, M67 | Sin «atiende en el» o sin «marque» | `[validacion-01]`, `[validacion-05]` |
+| B1-M68 | La lectura hacia atrás, de una oración | `::TestLaVentana::test_la_cabecera_de_una_tabla_ya_soltada_cuenta` |
+| B1-M69 | Sin el espacio duro entre los grupos | `::TestLaLecturaCompartida::test_el_espacio_duro_une_los_grupos_de_un_telefono` |
+| B1-M70 | Separadores de dos caracteres, no de tres | `[forma-21]` |
+| B1-M71, M72 | Sin «caracteres» como unidad, o sin «apunta» y «anota» | `[cercano-03]`, `[inventado-29]` |
+| B1-M73 | El identificador tapa lo que venga en sus 25 caracteres, no solo su número | `[inventado-30]` |
 
 Además:
 - e2e `frontend/e2e/sos-por-derivacion.spec.ts` contra el modelo falso, y las del SOS y del chat que ya existían.
@@ -187,7 +230,7 @@ Además:
 ## Migration Plan
 
 1. Desplegar el código: la segunda capa y B4 entran con él. Producción sigue con 17 claves.
-2. El PO decidió el 2026-10-17: la segunda capa, solo con la línea (52); las 233 claves, aprobadas (53); la gravedad 5 (54).
+2. El PO decidió el 2026-10-17: la segunda capa, solo con la línea (52); las 233 claves, aprobadas (53); la gravedad 5 (54); los números inventados, filtrados (55, D12), que entran con el código.
 3. Al final del cierre, el PO ejecuta `vocabulario_de_riesgo_definitivo.sql`: en ensayo, y después de verdad. Se comprueba con el usuario de solo lectura.
 
 Marcha atrás: revertir el commit de la segunda capa la quita entera; el vocabulario vuelve con el mismo bloque y las 17 claves, o desde Configuración.
@@ -198,3 +241,5 @@ Marcha atrás: revertir el commit de la segunda capa la quita entera; el vocabul
 - ~~**(PO)** ¿Aprueba el vocabulario de 233 claves (D2), con sus falsos positivos?~~ Aprobado el 2026-10-17 (decisión 53); el SQL lo ejecuta el PO al final (decisión 20).
 - ~~**(PO, con Bienestar)** ¿Se queda la gravedad 5 para la derivación?~~ Sí, 5 (decisión 54), revisable con Bienestar.
 - **(PO)** Las respuestas de v1 que preocupan (Risks): ¿se le enseñan a Bienestar antes del estudio?
+- **(PO)** La guarda de números deja pasar la lista configurada **más** las líneas del prompt fijo (D12), no solo las configuradas: ¿se queda así? Hoy es lo mismo.
+- **(PO)** ¿Debe contar como derivación de la segunda capa una respuesta cortada por número? Hoy no: la frase no nombra ninguna línea (decisión 52).
