@@ -109,7 +109,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Request body** (`ForgotPasswordRequest`): `{"email": "string"}` — normalizado (minúsculas, sin espacios) antes de buscarlo, desde el 2026-09-22
 - **Response 200** (`ForgotPasswordResponse`): `{"message": "string"}`
 - **Errores**: 422 `"El email es demasiado largo"` por encima de 254 caracteres (2026-10-13), antes de contar la petición; el 429, en «Límite», más abajo.
-- **Audit log** (solo si email existe): `action="password_reset_requested"`, `actor_role="student"`, `details={email_masked}` (en claro hasta el 2026-09-22, R-1).
+- **Audit log** (solo si email existe): `action="password_reset_requested"`, `actor_id` y `target_id` = la cuenta, `actor_role` = **el rol de la cuenta** (`student`, `admin` o `clinical_reviewer`; hasta el 2026-10-17 se escribía `student` para todos, también para el personal), `details={email_masked}` (en claro hasta el 2026-09-22, R-1). Sin cuenta no se escribe nada, como siempre.
 - **Límite (R-4, 2026-09-23)**: 5 por cuenta cada hora → **429** con `Retry-After`. Cuenta igual exista el correo o no, así que el 429 no rompe la anti-enumeración, y por eso la pantalla sí lo enseña en vez de fingir el envío.
 - **También desde Ajustes** (2026-09-23): Cambiar contraseña → «¿No la recuerdas?» llama a este mismo endpoint con el correo de la sesión, sin que la persona lo teclee ni cierre sesión.
 - **Implementación**: `auth_router.py:121`
@@ -133,7 +133,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Desbloquea la cuenta** (R-4, 2026-09-23): borra sus fallos de inicio de sesión. El 429 del inicio de sesión manda a recuperar la contraseña, y hacerlo tiene que servir.
 - **Cierra los demás enlaces** de la cuenta (2026-10-17, cambio `alcances-del-admin`): los que seguían abiertos quedan usados, también el de 72 horas del alta de revisión clínica.
 - **Errores**: 400 `"Token inválido"` (también si la cuenta dejó de existir entre leer el enlace y escribir la contraseña) o `"Este enlace ha expirado. Solicita uno nuevo."`.
-- **Audit log**: `action="password_reset_completed"`, `actor_role="student"` también para el personal: es el hueco conocido que se cierra en A4 (`sesion-y-cabeceras`); `actor_id` sí es el de la cuenta.
+- **Audit log**: `action="password_reset_completed"`, `actor_id` y `target_id` = la cuenta, `actor_role` = **el rol de la cuenta**. Hasta el 2026-10-17 decía `student` también para el personal, y la primera acción de una cuenta de revisión clínica dada de alta —elegir su contraseña con el enlace— quedaba como de un estudiante (trasladado de A3b a `sesion-y-cabeceras`). El servicio devuelve la cuenta, que ya tenía cargada: no hay otra consulta.
 - **Implementación**: `auth_router.py:155`
 
 #### PUT /auth/change-password

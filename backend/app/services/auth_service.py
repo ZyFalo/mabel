@@ -9,6 +9,7 @@ import jwt
 
 from app.core.config import settings
 from app.core.enmascarado import mask_email
+from app.models.user import User
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import (
@@ -200,12 +201,14 @@ class AuthService:
 
     async def forgot_password(
         self, email: str
-    ) -> tuple[ForgotPasswordResponse, uuid.UUID | None]:
-        """Return (anti-enumeration response, real_user_id_or_None).
+    ) -> tuple[ForgotPasswordResponse, User | None]:
+        """Return (anti-enumeration response, the account or None).
 
-        The user_id is returned ONLY so the caller can write an audit log
-        with the matching `actor_id`. The HTTP response is identical
-        regardless of whether the email exists (D-03 / anti-enumeration).
+        The account is returned ONLY so the caller can write an audit log
+        with its `actor_id` and, since 2026-10-17, its real `actor_role`
+        (until then the router wrote `student` for everyone, staff
+        included). The HTTP response is identical regardless of whether the
+        email exists (D-03 / anti-enumeration).
         """
         user = await self.user_repo.get_by_email(email)
 
@@ -249,7 +252,7 @@ class AuthService:
             ForgotPasswordResponse(
                 message="Si el email está registrado, recibirás instrucciones",
             ),
-            user.id,
+            user,
         )
 
     async def _enviar_enlace_de_recuperacion(self, user, raw_token: str) -> None:
@@ -284,13 +287,15 @@ class AuthService:
 
         return TokenValidationResponse(valid=True)
 
-    async def reset_password(self, request: ResetPasswordRequest) -> tuple[uuid.UUID, str | None]:
-        """Reset password and return the user_id and email whose password was changed.
+    async def reset_password(self, request: ResetPasswordRequest) -> User:
+        """Reset password and return the account whose password was changed.
 
-        The id lets the router emit a `password_reset_completed` audit log
-        entry. The email, since 2026-09-23 (R-4), lets it clear that account's
-        failed-login lock: the 429 tells the person to recover the password,
-        and doing so must unlock them.
+        Its id and, since 2026-10-17, its real role let the router emit the
+        `password_reset_completed` audit log entry (until then it was written
+        as `student` for everyone, staff included). Its email, since
+        2026-09-23 (R-4), lets it clear that account's failed-login lock: the
+        429 tells the person to recover the password, and doing so must
+        unlock them.
         """
         token_hash = hash_del_token(request.token)
         record = await self.password_reset_repo.get_by_token_hash(token_hash)
@@ -315,4 +320,6 @@ class AuthService:
         # abría aunque la persona ya hubiera elegido su contraseña con otro.
         await self.password_reset_repo.anular_los_abiertos(record.user_id)
         usuario = await self.user_repo.get_by_id(record.user_id)
-        return record.user_id, usuario.email if usuario else None
+        if usuario is None:
+            raise ValueError("INVALID_TOKEN")
+        return usuario

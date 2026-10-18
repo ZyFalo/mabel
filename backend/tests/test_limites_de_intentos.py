@@ -204,7 +204,9 @@ class TestInicioDeSesion:
 
         class Restablece:
             async def reset_password(self, request):
-                return uuid.uuid4(), CORREO
+                # La cuenta restablecida: su id y su rol van a la bitácora, y
+                # su correo desbloquea el inicio de sesión.
+                return SimpleNamespace(id=uuid.uuid4(), email=CORREO, role="student")
 
         await auth_router.reset_password(
             request=SimpleNamespace(token="t", new_password="Otra-Clave-123"),

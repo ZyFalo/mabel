@@ -160,8 +160,8 @@ async def forgot_password(
     service: AuthService = Depends(_get_auth_service),
     db: AsyncSession = Depends(get_db),
 ):
-    # Service returns (response, user_id_or_None). The response is identical
-    # whether or not the email exists (anti-enumeration, D-03); the user_id
+    # Service returns (response, account_or_None). The response is identical
+    # whether or not the email exists (anti-enumeration, D-03); the account
     # is used here only to attribute the audit log to the right actor when
     # we have one. No log is written when the email is unknown so we don't
     # store noise for typos/probes.
@@ -175,22 +175,21 @@ async def forgot_password(
             segundos,
         )
     RECUPERACIONES.anotar(request.email)
-    response, real_user_id = await service.forgot_password(request.email)
+    response, cuenta = await service.forgot_password(request.email)
     ip = http_request.client.host if http_request.client else None
-    if real_user_id is not None:
-        # KNOWN GAP (mig 014): `actor_role` is hardcoded because the service
-        # returns only the id — deliberately, "without an extra lookup". A
-        # student account promoted to `clinical_reviewer` therefore files its
-        # password-reset rows as a student. Fixing it honestly means having
-        # `AuthService.forgot_password` / `reset_password` return the role
-        # alongside the id (auth_service.py), not a second SELECT here.
+    if cuenta is not None:
+        # Con el rol de la cuenta, que el servicio ya tenía cargada (desde el
+        # 2026-10-17). Hasta entonces la fila decía `student` para todos, y la
+        # del personal quedaba como de un estudiante: también la primera
+        # acción de una cuenta de revisión clínica recién dada de alta, que
+        # entra eligiendo su contraseña con un enlace.
         await audit_log_action(
             db,
-            actor_id=real_user_id,
-            actor_role="student",
+            actor_id=cuenta.id,
+            actor_role=cuenta.role,
             action="password_reset_requested",
             target_type="user",
-            target_id=real_user_id,
+            target_id=cuenta.id,
             # Enmascarado (R-1, 2026-09-22): el actor ya identifica la cuenta.
             details={"email_masked": mask_email(request.email)},
             ip=ip,
@@ -212,7 +211,7 @@ async def reset_password(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        user_id, correo = await service.reset_password(request)
+        cuenta = await service.reset_password(request)
     except ValueError as e:
         msg = str(e)
         if msg == "INVALID_TOKEN":
@@ -224,21 +223,20 @@ async def reset_password(
             )
         raise
 
-    # Same `actor_role` gap as /forgot-password above — see the note there.
+    # Con el rol de la cuenta, como `/forgot-password` (desde el 2026-10-17).
     await audit_log_action(
         db,
-        actor_id=user_id,
-        actor_role="student",
+        actor_id=cuenta.id,
+        actor_role=cuenta.role,
         action="password_reset_completed",
         target_type="user",
-        target_id=user_id,
+        target_id=cuenta.id,
         ip=http_request.client.host if http_request.client else None,
     )
     await db.commit()
     # R-4: el aviso de «demasiados intentos» manda a recuperar la contraseña;
     # recuperarla tiene que desbloquear la cuenta.
-    if correo:
-        FALLOS_DE_INICIO.olvidar(normalizar_correo(correo))
+    FALLOS_DE_INICIO.olvidar(normalizar_correo(cuenta.email))
     return {"message": "Contraseña actualizada exitosamente"}
 
 

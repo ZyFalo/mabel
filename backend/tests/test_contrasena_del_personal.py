@@ -32,7 +32,9 @@ from __future__ import annotations
 import ast
 import io
 import tokenize
+import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -43,9 +45,11 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.main import app
 from app.middleware.auth import JWT_ALGORITHM, CurrentSession, get_current_session
+from app.models.password_reset_token import PasswordResetToken
 from app.models.user import User
 from app.routers import auth_router
-from tests.support import make_user
+from app.services.auth_service import AuthService, nuevo_token_de_contrasena
+from tests.support import FakeAsyncSession, make_user
 
 APP = Path(__file__).resolve().parents[1] / "app"
 
@@ -125,6 +129,81 @@ async def test_cualquier_cuenta_con_sesion_cambia_su_contrasena_y_queda_con_su_r
     assert fila["actor_role"] == rol
     assert fila["actor_id"] == cuenta.id
     assert fila["target_id"] == cuenta.id
+
+
+@pytest.fixture
+def recuperacion(monkeypatch):
+    """La aplicación entera, con los servicios de verdad sobre una `FakeAsyncSession`.
+
+    Devuelve con qué montar la base: la cuenta, si la hay, y sus enlaces.
+    """
+    monkeypatch.setattr(AuthService, "hash_password", staticmethod(lambda clave: "hash-de-prueba"))
+
+    def montar(cuenta: User | None, enlaces: list[PasswordResetToken] | None = None) -> FakeAsyncSession:
+        db = FakeAsyncSession(users=[cuenta] if cuenta else [], enlaces=enlaces)
+        app.dependency_overrides[get_db] = lambda: db
+        return db
+
+    try:
+        yield montar
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+async def _publica(ruta: str, cuerpo: dict) -> httpx.Response:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as cliente:
+        return await cliente.post(f"/api/v1{ruta}", json=cuerpo)
+
+
+@pytest.mark.parametrize("rol", ["admin", "clinical_reviewer", "student"])
+async def test_pedir_un_enlace_queda_con_el_rol_de_la_cuenta(recuperacion, rol):
+    # Trasladado de A3b (`alcances-del-admin`, 2026-10-17): estas filas se
+    # escribían como `student` para cualquiera, y la primera acción de una
+    # cuenta de revisión clínica dada de alta, elegir su contraseña, quedaba
+    # en la bitácora como de un estudiante.
+    cuenta = make_user(role=rol)
+    db = recuperacion(cuenta)
+
+    respuesta = await _publica("/auth/forgot-password", {"email": cuenta.email})
+
+    assert respuesta.status_code == 200
+    (fila,) = db.audit_rows
+    assert fila.action == "password_reset_requested"
+    assert (fila.actor_id, fila.target_id) == (cuenta.id, cuenta.id)
+    assert fila.actor_role == rol, f"la petición de enlace de «{rol}» quedó en la bitácora como «{fila.actor_role}»"
+
+
+@pytest.mark.parametrize("rol", ["admin", "clinical_reviewer", "student"])
+async def test_restablecer_queda_con_el_rol_de_la_cuenta(recuperacion, rol):
+    cuenta = make_user(role=rol)
+    crudo, token_hash = nuevo_token_de_contrasena()
+    enlace = PasswordResetToken(
+        id=uuid.uuid4(),
+        user_id=cuenta.id,
+        token_hash=token_hash,
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+        used_at=None,
+    )
+    db = recuperacion(cuenta, [enlace])
+
+    respuesta = await _publica("/auth/reset-password", {"token": crudo, "new_password": "Otra-Clave-123!"})
+
+    assert respuesta.status_code == 200, respuesta.text
+    (fila,) = db.audit_rows
+    assert fila.action == "password_reset_completed"
+    assert (fila.actor_id, fila.target_id) == (cuenta.id, cuenta.id)
+    assert fila.actor_role == rol, f"el restablecimiento de «{rol}» quedó en la bitácora como «{fila.actor_role}»"
+
+
+async def test_un_correo_sin_cuenta_no_deja_fila(recuperacion):
+    # Como hasta ahora: sin cuenta no hay de quién escribir, y la respuesta es
+    # la misma exista el correo o no.
+    db = recuperacion(None)
+
+    respuesta = await _publica("/auth/forgot-password", {"email": "nadie.sin.cuenta@academia.umb.edu.co"})
+
+    assert respuesta.status_code == 200
+    assert db.audit_rows == []
 
 
 @pytest.mark.parametrize("rol", ["admin", "clinical_reviewer", "student"])

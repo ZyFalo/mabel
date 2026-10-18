@@ -923,8 +923,8 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `user_delete` | Estudiante elimina su cuenta (`DELETE /users/me`). El audit se emite ANTES del hard DELETE; tras el DELETE, `actor_id` queda NULL por el FK SET NULL. Desde 2026-09-17 la fila se escribe **sin `details` y sin IP**, y en la misma transacción se anonimizan las filas anteriores de esa persona (correo, nombres e IP) — ver `docs/DATA_RETENTION_POLICY.md` §3.1 | — |
 | `consent_granted` | Estudiante acepta el consentimiento informado | `{scope, version_id}` |
 | `consent_revoked` | Estudiante revoca su consentimiento | `{scope}` |
-| `password_reset_requested` | Estudiante solicita reset (fail-soft anti-enumeration: si el email no existe, NO se loguea para no filtrar existencia) | `{email_masked}` (en claro, `{email}`, hasta el 2026-09-22 — R-1) |
-| `password_reset_completed` | Estudiante completa el reset con token válido | — |
+| `password_reset_requested` | La cuenta solicita reset (fail-soft anti-enumeration: si el email no existe, NO se loguea para no filtrar existencia). Desde el 2026-10-17 la firma con el rol de la cuenta: también la escribe el personal, y hasta ese día salía como `student` | `{email_masked}` (en claro, `{email}`, hasta el 2026-09-22 — R-1) |
+| `password_reset_completed` | La cuenta completa el reset con token válido, con su rol (desde el 2026-10-17): la primera acción de una cuenta de revisión clínica dada de alta es esta | — |
 | `history_toggle_off` | Estudiante apaga `save_history`. El service ramifica por scope: si `solo_uso` → hard delete; si `uso_mejora_anon` → soft hide masivo de sesiones existentes. | `{affected_sessions, scope, behavior}` |
 | `history_toggle_on` | Estudiante enciende `save_history` (sesiones nuevas nacen visibles; las soft-hidden previas NO se re-exponen) | `{}` |
 | `session_hidden` | Estudiante oculta una sesión individual del sidebar | `{reason: 'user_per_session'}` |
@@ -1253,6 +1253,7 @@ Acciones que generan entrada en `audit_logs` (ver § 10.2 para el catálogo comp
 - **Admin** (originadas en el panel): `login`, `view_user`, `disable_user`, `enable_user`, `update_cohort`, `change_config`, `review_report`, `review_safety_event`, `export_data`, `grant_clinical_reviewer`, `revoke_clinical_reviewer`.
 - **Revisor clínico** (D-29): `view_student_identity`, además de `review_safety_event`, `view_user` y `user_login` firmadas con su propio `actor_role`.
 - **Estudiante** (originadas por el propio usuario): `user_register`, `user_login`, `user_delete`, `consent_granted`, `consent_revoked`, `password_reset_requested`, `password_reset_completed`.
+- **Cualquier cuenta, con su rol**: `password_changed`, y desde el 2026-10-17 también `password_reset_requested` y `password_reset_completed`, que hasta entonces salían como `student` aunque las pidiera el personal.
 - **Sistema** (sin actor humano): `user_login_failed`, y `grant_admin`, que escribe el seed al crear o ascender a un administrador (desde el 2026-10-17).
 
 Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, `detail` (JSON), `ip_address`, `created_at`.

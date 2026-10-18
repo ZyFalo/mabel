@@ -228,3 +228,7 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
   - con la CSP puesta, abrir la aplicación instalada en un iPhone y en un Android: fuentes, avatar, voz, SOS y panel;
   - con SEG-13, un chat.
 - [ ] 12.9 **(PO)** Una semana después del despliegue del grupo 4 sin incidencias, pedir el commit que sube HSTS a un año (`max-age=31536000`), con su prueba ajustada.
+
+## 13. El rol real en la bitácora de la recuperación (trasladado de A3b)
+
+- [x] 13.1 (2026-10-17; AR-M1 —pedir el enlace con `student` fijo—, AR-M2 —restablecer con `student` fijo— y AR-M3 —una fila sin cuenta— caen) `/auth/forgot-password` y `/auth/reset-password` escriben `password_reset_requested` y `password_reset_completed` con el rol de la cuenta, no con `student` para todos. Pruebas, antes en rojo con el rol fijo: `backend/tests/test_contrasena_del_personal.py::test_pedir_un_enlace_queda_con_el_rol_de_la_cuenta` y `::test_restablecer_queda_con_el_rol_de_la_cuenta` (los tres roles, por la aplicación entera con los servicios reales), y `::test_un_correo_sin_cuenta_no_deja_fila`. En el mismo commit, `docs/API_REFERENCE.md`, `docs/BACKEND_SERVICES.md` y `docs/ADMIN_PANEL.md` (§10.2 y §12.2).

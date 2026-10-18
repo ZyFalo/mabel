@@ -136,6 +136,14 @@ Hecho según D1 a D5, con estas diferencias, ninguna de producto:
 - **Las pruebas sin base atraviesan el `UPDATE` de verdad**: `FakeAsyncSession` (`tests/support.py`) aplica ahora los `UPDATE` de `users` y `password_reset_tokens` —evalúa su WHERE, con `IS NULL`, escribe sus `SET`, también `columna + n`, y devuelve su `RETURNING`— y sirve los enlaces de recuperación. Por eso M23 cae sin PostgreSQL.
 - **La base desechable compartida de la marca `postgres`** (`mabel_flujo_pruebas`) tenía `users` del modelo anterior, y `create_all` no añade columnas: se le aplicó el mismo DDL de la 015, con `IF NOT EXISTS`. El código de quien no tenga este cambio la ignora.
 
+### Trasladado de A3b: el rol real en la bitácora de la recuperación (2026-10-17)
+
+`alcances-del-admin` (A3b) dejó anotado que `/auth/forgot-password` y `/auth/reset-password` escribían sus filas (`password_reset_requested`, `password_reset_completed`) con `actor_role="student"` también para el personal, y lo trasladó aquí porque este cambio toca esas dos rutas. Con el alta de revisión clínica, la primera acción de esa cuenta —elegir su contraseña con el enlace— quedaba en la bitácora como de un estudiante.
+- `AuthService.forgot_password` y `reset_password` devuelven la cuenta, que ya tenían cargada, y la ruta escribe su rol. Sin una consulta más, que es lo que pedía el comentario del «hueco conocido» que había en la ruta.
+- Sin cuenta, como antes: `forgot-password` no escribe nada (la respuesta es la misma exista el correo o no), y un enlace inválido no llega a la bitácora. Los tres roles caben en el CHECK `chk_audit_logs_actor_role` desde la migración 014.
+- Cambia lo que se escribe desde el despliegue; las filas anteriores no se tocan.
+- El administrador ve esas filas como antes: su destino es la propia cuenta, que no se oculta (`destino_para_el_administrador`).
+
 ### D6. Una contraseña actual errónea responde 403, no 401
 
 `PUT /auth/change-password` responde **403** cuando la contraseña actual no coincide, y sigue contando para el límite de R-4 igual que hoy. El modal trata el 403 como hoy trata el 401. Un 401 en esa ruta vuelve a significar solo que la sesión no vale, que con D1 puede ocurrir de verdad. El interceptor no toca los 403 cuyo `detail` es texto: solo actúa con el objeto de `consent_status` (`client.ts:100-136`).

@@ -28,6 +28,25 @@ Una llamada cuyo `details` no sea un literal SHALL estar en la lista de llamadas
 - **THEN** falla la prueba del caso
 - **Verificado por**: mutaciones M31, M32 y M33 del diseño
 
+### Requirement: Las filas de la recuperación de contraseña llevan el rol de la cuenta
+`POST /auth/forgot-password` y `POST /auth/reset-password` SHALL escribir `password_reset_requested` y `password_reset_completed` con `actor_role` igual al rol de la cuenta (`student`, `admin` o `clinical_reviewer`), y con la cuenta como `actor_id` y `target_id`. El rol SHALL salir de la cuenta que el servicio ya cargó, sin otra consulta. Si el correo no tiene cuenta, `forgot-password` no SHALL escribir ninguna fila, como hasta ahora.
+
+#### Scenario: El personal pide un enlace y elige su contraseña
+- **GIVEN** una cuenta de revisión clínica, o de administración
+- **WHEN** pide un enlace de recuperación y lo usa para elegir su contraseña
+- **THEN** las dos filas de la bitácora llevan su rol, y no `student`
+- **Verificado por**: `backend/tests/test_contrasena_del_personal.py::test_pedir_un_enlace_queda_con_el_rol_de_la_cuenta` y `::test_restablecer_queda_con_el_rol_de_la_cuenta`
+
+#### Scenario: Un correo sin cuenta
+- **WHEN** se pide un enlace para un correo que no tiene cuenta
+- **THEN** la respuesta es la de siempre y la bitácora no gana ninguna fila
+- **Verificado por**: `backend/tests/test_contrasena_del_personal.py::test_un_correo_sin_cuenta_no_deja_fila`
+
+#### Scenario: Guarda invertida
+- **WHEN** una de las dos rutas vuelve a escribir `student` fijo, o escribe una fila sin cuenta
+- **THEN** falla la prueba del caso
+- **Verificado por**: mutaciones AR-M1, AR-M2 y AR-M3 (`tasks.md`, 13.1)
+
 ### Requirement: La limpieza al borrar una cuenta no compara correos en claro
 Cuando una lectura de producción con el usuario de solo lectura confirme que ninguna fila de `audit_logs` guarda `email` en claro, y lo mismo en las bases locales, `anonimizar_bitacora` SHALL encontrar las filas de una cuenta solo por su identificador: como actor, o como destino de sus `user_login_failed`. No SHALL recibir el correo ni compararlo. `backend/scripts/enmascarar_correos_de_la_bitacora.sql` se conserva, y el runbook SHALL decir que se ejecute antes de reabrir el servicio si se restaura una copia anterior al 2026-09-22.
 

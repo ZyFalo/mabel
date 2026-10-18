@@ -170,7 +170,8 @@ class TestRecuperacion:
 
         class Servicio:
             async def forgot_password(self, email):
-                return SimpleNamespace(message="ok"), uuid.uuid4()
+                # La cuenta, con su rol (desde el 2026-10-17 la fila lo lleva).
+                return SimpleNamespace(message="ok"), SimpleNamespace(id=uuid.uuid4(), role="student")
 
         await auth_router.forgot_password(
             request=ForgotPasswordRequest(email=CORREO),
