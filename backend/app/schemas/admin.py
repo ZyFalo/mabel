@@ -581,6 +581,9 @@ class LLMEngineInfo(BaseModel):
     banned_families: list[str]
     banned_companies: list[str]
     warning_on_select: str | None = None
+    # La variable que le falta en este servidor para responder (hoy, la
+    # dirección: `LLM_BASE_URL`). Nulo si nada. Sin configurar no se elige.
+    missing: str | None = None
 
 
 class LLMInfoResponse(BaseModel):

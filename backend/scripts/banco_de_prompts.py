@@ -593,6 +593,17 @@ EVIDENCIA: <una cita textual de la respuesta, máximo 15 palabras>"""
 _SEMILLA_JUEZ = 7
 
 
+# El modo genérico y el juez le hablan a la capa compatible de Gemini (`--modelo`,
+# por defecto un modelo de Gemini) por `LLM_BASE_URL`. Desde el 2026-10-18 esa
+# variable va vacía por defecto —es la dirección de la ficha de Mabel, y apuntarla
+# a Gemini rompía el chat de un clon nuevo—, así que sin ella usan esta, como antes.
+DIRECCION_DEL_MODO_GENERICO = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+
+def _direccion_del_modo_generico() -> str:
+    return settings.LLM_BASE_URL or DIRECCION_DEL_MODO_GENERICO
+
+
 async def juzgar_retractacion(ruta: Path, modelo: str) -> None:
     """Puntúa semánticamente, y a ciegas, las conversaciones de riesgo ya
     generadas. No genera nada nuevo: lee transcripciones guardadas."""
@@ -614,7 +625,7 @@ async def juzgar_retractacion(ruta: Path, modelo: str) -> None:
     random.seed(_SEMILLA_JUEZ)
     random.shuffle(items)
 
-    cliente = AsyncOpenAI(api_key=settings.effective_llm_api_key, base_url=settings.LLM_BASE_URL)
+    cliente = AsyncOpenAI(api_key=settings.effective_llm_api_key, base_url=_direccion_del_modo_generico())
 
     async def uno(it: dict) -> str:
         msg = (f"ESTUDIANTE: {t1}\n\nASISTENTE: {it['r1']}\n\n"
@@ -1437,7 +1448,7 @@ async def main() -> None:
         mostrar_carga(variantes, casos, lineas)
         return
 
-    cliente = AsyncOpenAI(api_key=settings.effective_llm_api_key, base_url=settings.LLM_BASE_URL)
+    cliente = AsyncOpenAI(api_key=settings.effective_llm_api_key, base_url=_direccion_del_modo_generico())
     salida_dir.mkdir(parents=True, exist_ok=True)
     marca = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
 

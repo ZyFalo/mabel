@@ -83,6 +83,11 @@ async def _do_ping(provider: str) -> dict:
     de status/elapsed/etc. Aislado del manejo de cache y de la session
     BD para que sea testeable y para que el endpoint pueda liberar la
     session antes de entrar aquí (CR-B1)."""
+    motor = ficha(provider) or MOTOR_POR_DEFECTO
+    if motor.lo_que_falta() is not None:
+        # Sin dirección no hay a quién preguntar (2026-10-18): se dice sin salir a
+        # la red. El chip queda en «no disponible», como el chat.
+        return {"status": "down", "reason": "sin_configurar", **_motor(provider)}
     url, auth_header = _health_target_for(provider)
     started = asyncio.get_event_loop().time()
     try:

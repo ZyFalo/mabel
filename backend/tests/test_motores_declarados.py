@@ -21,18 +21,21 @@ Sin red ni base de datos.
 from __future__ import annotations
 
 import ast
+import inspect
 import json
 import os
 import re
 import subprocess
 import sys
 import textwrap
+import uuid
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from dotenv import dotenv_values
 
-from app.core.config import settings
+from app.core.config import Settings, settings
 from app.models.system_config import SystemConfig
 from app.routers.llm_health_router import _health_target_for, _motor
 from app.schemas.admin import LLMInfoResponse
@@ -60,6 +63,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 APP = BACKEND / "app"
 REGISTRO = APP / "services" / "llm" / "motores.py"
 CLIENTE = BACKEND.parent / "frontend" / "src"
+PLANTILLA = BACKEND.parent / ".env.example"
 
 
 # ---------------------------------------------------------------------
@@ -236,6 +240,7 @@ class TestLaFabrica:
     async def test_cada_ficha_recibe_su_adaptador(self, motor, monkeypatch):
         monkeypatch.setattr(settings, "LLM_MODEL", "modelo-compatible-de-prueba")
         monkeypatch.setattr(settings, "GEMINI_MODEL", "modelo-de-gemini-de-prueba")
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "https://servidor.de.prueba/v1")
 
         adaptador, id_del_motor = await get_llm_provider(BaseConElProveedorActivo(motor.id))
 
@@ -301,7 +306,9 @@ class TestElPanel:
         assert fichas["gemini"]["api_key_masked"].endswith("4321")
 
     @pytest.mark.parametrize("motor", MOTORES, ids=lambda motor: motor.id)
-    def test_cada_motor_declarado_se_puede_elegir(self, motor):
+    def test_cada_motor_declarado_se_puede_elegir(self, motor, monkeypatch):
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "https://servidor.de.prueba/v1")
+
         validate_llm_provider_active(motor.id)
 
     @pytest.mark.parametrize("valor", ["inventado", "openai_compat", "gemini_native", "", " gemini", 3, None], ids=repr)
@@ -312,6 +319,191 @@ class TestElPanel:
 
         assert all(declarado in str(error.value) for declarado in ids_declarados()), (
             f"el error no dice qué motores hay: {error.value}"
+        )
+
+
+# ---------------------------------------------------------------------
+# 5.bis Los valores por defecto y un motor sin configurar
+# ---------------------------------------------------------------------
+#
+# Revisión de la integración (2026-10-18). La ficha de Mabel v1 manda siempre sus
+# ajustes, y `Settings` apuntaba por defecto `LLM_BASE_URL`/`LLM_MODEL` al endpoint
+# compatible de Gemini, que los rechaza con un 400: un clon nuevo, con la ficha de
+# Mabel activa (la siembra la migración 013), fallaba en cada mensaje, saludo y
+# título. El PO quiere que cualquiera lo clone y lo levante con la documentación
+# (adicional 3), también con solo una clave de Gemini.
+
+
+class _ClienteQueApunta:
+    """Un `AsyncOpenAI` falso que anota si alguien llegó a pedirle algo."""
+
+    peticiones: list = []
+
+    def __init__(self, **_):
+        self.chat = type("Chat", (), {"completions": type("Completions", (), {"create": self._crear})()})()
+
+    async def _crear(self, **peticion):
+        type(self).peticiones.append(peticion)
+        raise RuntimeError("salió una petición hacia el servidor del modelo")
+
+
+class _HttpQueApunta:
+    """Un `httpx.AsyncClient` falso que anota cada sondeo."""
+
+    sondeos: list = []
+
+    def __init__(self, **_):
+        pass
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        return False
+
+    async def get(self, url, **_):
+        type(self).sondeos.append(url)
+        raise RuntimeError("salió un sondeo hacia el servidor del modelo")
+
+
+class TestLosValoresPorDefecto:
+    def test_por_defecto_la_ficha_de_mabel_no_apunta_al_endpoint_de_gemini(self):
+        """Lo que da `Settings` sin `.env` ni variables: lo que tiene un clon nuevo."""
+        direccion = Settings.model_fields["LLM_BASE_URL"].default
+        modelo = Settings.model_fields["LLM_MODEL"].default
+
+        assert MABEL_GEMMA4_V1.direccion == DelEntorno("LLM_BASE_URL"), (
+            "la premisa falló: la ficha ya no lee LLM_BASE_URL"
+        )
+        assert "googleapis" not in direccion and "gemini" not in modelo.lower(), (
+            f"por defecto, la ficha de Mabel apunta a {direccion!r} con {modelo!r} y le manda "
+            f"{MABEL_GEMMA4_V1.sin_razonamiento}: la capa compatible de Gemini lo rechaza con un 400, "
+            "y un clon nuevo falla en cada mensaje"
+        )
+
+    def test_sin_direccion_la_ficha_de_mabel_dice_lo_que_le_falta(self, monkeypatch):
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "  ")
+
+        assert MABEL_GEMMA4_V1.lo_que_falta() == "LLM_BASE_URL"
+        assert [motor.id for motor, _ in registro.fichas_sin_configurar()] == ["mabel_gemma4"]
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "https://servidor.de.prueba/v1")
+        assert MABEL_GEMMA4_V1.lo_que_falta() is None
+
+    async def test_con_solo_la_clave_de_gemini_responde_gemini(self, monkeypatch):
+        """Lo que dicen `.env.example` y `docs/LOCAL_DEV_SETUP.md`: `GEMINI_API_KEY` y
+        `LLM_PROVIDER` con el id de Gemini. La base sigue con la ficha de Mabel, que
+        siembra la migración 013."""
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "")
+        monkeypatch.setattr(settings, "LLM_PROVIDER", GEMINI.id)
+        monkeypatch.setattr(settings, "GEMINI_API_KEY", "clave-de-gemini-de-prueba")
+
+        adaptador, motor = await get_llm_provider(BaseConElProveedorActivo(MABEL_GEMMA4_V1.id))
+
+        assert motor == GEMINI.id and type(adaptador).__name__ == "GeminiAdapter", (
+            f"con solo la clave de Gemini responde {motor!r} ({type(adaptador).__name__}): la ficha de Mabel, sin "
+            "dirección, se queda activa y el clon falla en cada mensaje"
+        )
+
+    @pytest.mark.skipif(not PLANTILLA.exists(), reason="sin .env.example: no es un checkout del repositorio")
+    async def test_la_plantilla_con_solo_la_clave_de_gemini_responde_gemini(self, monkeypatch):
+        """`cp .env.example .env` y poner `GEMINI_API_KEY`, como dice `docs/LOCAL_DEV_SETUP.md`.
+
+        El marcador de `LLM_BASE_URL` (`https://<workspace>--…`) no es una dirección:
+        la ficha de Mabel queda sin configurar y responde la de `LLM_PROVIDER`."""
+        plantilla = dotenv_values(PLANTILLA)
+        for variable in ("LLM_PROVIDER", "LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY"):
+            monkeypatch.setattr(settings, variable, plantilla[variable] or "")
+        monkeypatch.setattr(settings, "GEMINI_API_KEY", "clave-de-gemini-de-prueba")
+
+        _, motor = await get_llm_provider(BaseConElProveedorActivo(MABEL_GEMMA4_V1.id))
+
+        assert MABEL_GEMMA4_V1.lo_que_falta() == "LLM_BASE_URL", "el marcador de la plantilla cuenta como dirección"
+        assert motor == GEMINI.id, (
+            f"con la plantilla y solo la clave de Gemini responde {motor!r}: el clon falla en cada mensaje"
+        )
+
+    async def test_una_ficha_guardada_y_configurada_sigue_mandando(self, monkeypatch):
+        """Producción: la base dice Mabel y `LLM_BASE_URL` apunta a Modal. `LLM_PROVIDER` no pinta nada."""
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "https://modal.de.prueba/v1")
+        monkeypatch.setattr(settings, "LLM_PROVIDER", GEMINI.id)
+
+        _, motor = await get_llm_provider(BaseConElProveedorActivo(MABEL_GEMMA4_V1.id))
+
+        assert motor == MABEL_GEMMA4_V1.id, "el entorno le quitó la palabra a la base con la ficha guardada configurada"
+
+    async def test_un_motor_sin_configurar_no_llama_a_nadie(self, monkeypatch):
+        """Sin dirección, el cliente de OpenAI iría a la API de OpenAI, o a ninguna parte."""
+        from app.services.llm import openai_adapter
+
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "")
+        monkeypatch.setattr(settings, "LLM_PROVIDER", "")
+        monkeypatch.setattr(openai_adapter, "AsyncOpenAI", _ClienteQueApunta)
+        _ClienteQueApunta.peticiones = []
+
+        adaptador, motor = await get_llm_provider(BaseConElProveedorActivo(MABEL_GEMMA4_V1.id))
+        with pytest.raises(ValueError) as error:
+            async for _ in adaptador.generate_stream(messages=[{"role": "user", "content": "Hola"}], system_prompt=""):
+                pass
+
+        assert not _ClienteQueApunta.peticiones, "un motor sin dirección mandó la petición igual"
+        assert motor == MABEL_GEMMA4_V1.id
+        assert "LLM_BASE_URL" in str(error.value), f"el error no dice qué falta: {error.value}"
+        assert isinstance(error.value, registro.MotorSinConfigurar)
+
+    def test_no_se_elige_desde_el_panel_un_motor_sin_configurar(self, monkeypatch):
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "")
+
+        with pytest.raises(ValueError, match="LLM_BASE_URL"):
+            validate_llm_provider_active(MABEL_GEMMA4_V1.id)
+        validate_llm_provider_active(GEMINI.id)
+
+    def test_el_panel_dice_lo_que_le_falta_a_cada_ficha(self, monkeypatch):
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "")
+
+        fichas = {motor.id: AdminConfigService._ficha_para_el_panel(motor, False) for motor in MOTORES}
+
+        assert fichas[MABEL_GEMMA4_V1.id]["missing"] == "LLM_BASE_URL"
+        assert fichas[GEMINI.id]["missing"] is None
+
+    async def test_el_sondeo_de_un_motor_sin_configurar_no_sale_a_la_red(self, monkeypatch):
+        from app.routers import llm_health_router
+
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "")
+        monkeypatch.setattr(llm_health_router.httpx, "AsyncClient", _HttpQueApunta)
+        _HttpQueApunta.sondeos = []
+
+        payload = await llm_health_router._do_ping(MABEL_GEMMA4_V1.id)
+
+        assert not _HttpQueApunta.sondeos, f"se sondeó {_HttpQueApunta.sondeos} sin dirección"
+        assert (payload["status"], payload.get("reason")) == ("down", "sin_configurar"), payload
+
+    def test_el_arranque_dice_que_motor_esta_sin_configurar(self, monkeypatch, caplog):
+        import app.main as principal
+
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "")
+        caplog.set_level("WARNING")
+
+        principal._avisar_de_los_motores_sin_configurar()
+
+        assert MABEL_GEMMA4_V1.nombre in caplog.text and "LLM_BASE_URL" in caplog.text, caplog.text
+        assert "docs/LOCAL_DEV_SETUP.md" in caplog.text, "el aviso no dice dónde se explica cómo levantarlo"
+        assert "_avisar_de_los_motores_sin_configurar()" in inspect.getsource(principal.lifespan), (
+            "el arranque ya no avisa de los motores sin configurar"
+        )
+
+    async def test_el_chat_le_pide_al_estudiante_que_avise(self, monkeypatch):
+        """Un motor sin configurar es cosa de quien opera el servidor, no del estudiante."""
+        from app.services.llm import AdaptadorSinConfigurar
+        from tests.test_proveedor_vigilado import eventos_de, make_session, montar
+
+        monkeypatch.setattr(settings, "LLM_BASE_URL", "")
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, AdaptadorSinConfigurar(MABEL_GEMMA4_V1), provider_name=MABEL_GEMMA4_V1.id)
+
+        eventos = await eventos_de(servicio, sesion, "Hola")
+
+        assert eventos[-1].get("error", "").startswith("Configuración del modelo no válida"), (
+            f"un motor sin configurar cierra el turno con {eventos[-1]!r}"
         )
 
 

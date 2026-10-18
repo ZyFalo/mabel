@@ -18,7 +18,7 @@ from app.models.message import Message
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
-from app.services.llm.motores import ficha_de
+from app.services.llm.motores import MotorSinConfigurar, ficha_de
 from app.services.llm.prompts import (
     SESSION_TITLE_SYSTEM_PROMPT,
     build_checkin_context_block,
@@ -986,7 +986,12 @@ class ChatService:
             logging.getLogger(__name__).exception("LLM stream failed in chat_service.run_chat — %s", e)
             err_str = str(e)
             err_lower = err_str.lower()
-            if "cold start" in err_lower or "loading model" in err_lower:
+            if isinstance(e, MotorSinConfigurar):
+                # Al motor activo le falta en este servidor lo que necesita
+                # (`motores.FichaDeMotor.lo_que_falta`, 2026-10-18): es de quien
+                # lo opera, y el arranque y el panel ya dicen qué falta.
+                user_msg = "Configuración del modelo no válida. Avisa al administrador."
+            elif "cold start" in err_lower or "loading model" in err_lower:
                 # Va primero: el adaptador se rindió al agotar el plazo del
                 # arranque en frío, y su error nombra el último que vio, que
                 # puede decir «429», «Gateway Timeout» o «timed out». Manda el

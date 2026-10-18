@@ -33,7 +33,14 @@ import logging
 from typing import TYPE_CHECKING
 
 from app.core.config import settings
-from app.services.llm.motores import MOTOR_POR_DEFECTO, Adaptador, FichaDeMotor, ficha, ids_declarados
+from app.services.llm.motores import (
+    MOTOR_POR_DEFECTO,
+    Adaptador,
+    FichaDeMotor,
+    MotorSinConfigurar,
+    ficha,
+    ids_declarados,
+)
 from app.services.llm.provider import LLMProvider
 
 if TYPE_CHECKING:
@@ -57,6 +64,12 @@ async def resolve_active_provider(db: AsyncSession | None) -> str:
     warning y cae al fallback (CR-B6 review 2026-05-26: antes el
     valor desconocido se colapsaba silenciosamente al motor por defecto sin
     señal — un admin con typo en SQL directo nunca se enteraba).
+
+    Lo mismo si nombra una ficha que este servidor no tiene configurada
+    (`FichaDeMotor.lo_que_falta`, 2026-10-18): la migración 013 siembra la de
+    Mabel, y en un clon con solo la clave de Gemini, sin `LLM_BASE_URL`, el
+    motor lo dice `LLM_PROVIDER`. En producción la ficha guardada está
+    configurada y el entorno no pinta nada.
     """
     if db is None:
         return _provider_from_env()
@@ -68,14 +81,17 @@ async def resolve_active_provider(db: AsyncSession | None) -> str:
         raw = await repo.get_value("llm_provider_active")
         if isinstance(raw, str) and raw.strip():
             encontrada = ficha(raw)
-            if encontrada is not None:
+            if encontrada is not None and encontrada.lo_que_falta() is None:
                 return encontrada.id
-            # Valor desconocido: NO silenciar. El admin debería saber.
-            logger.warning(
-                "llm_provider_active unknown value %r (expected one of %r), falling back to env LLM_PROVIDER",
-                raw.strip().lower(),
-                ids_declarados(),
-            )
+            if encontrada is not None:
+                _avisar_una_vez("llm_provider_active", encontrada)
+            else:
+                # Valor desconocido: NO silenciar. El admin debería saber.
+                logger.warning(
+                    "llm_provider_active unknown value %r (expected one of %r), falling back to env LLM_PROVIDER",
+                    raw.strip().lower(),
+                    ids_declarados(),
+                )
     except Exception:  # noqa: BLE001 — cualquier fallo de BD cae a env
         # No tumbar el chat si la lectura de config falla. Log mínimo
         # para no contaminar el response stream del LLM.
@@ -93,13 +109,17 @@ def _provider_from_env() -> str:
 
     Acepta el id o un alias de una ficha. Vacía, el motor por defecto. Un valor que
     no es de ninguna ficha también cae al motor por defecto, ahora con un aviso: hasta
-    el 2026-10-17 caía en silencio.
+    el 2026-10-17 caía en silencio. Una ficha sin configurar, también, con su aviso.
+    El motor por defecto se devuelve aunque esté sin configurar: no responde, y lo
+    dicen el arranque, el panel y el chat, en vez de cambiar de motor en silencio.
     """
     crudo = settings.LLM_PROVIDER
     encontrada = ficha(crudo)
-    if encontrada is not None:
+    if encontrada is not None and encontrada.lo_que_falta() is None:
         return encontrada.id
-    if crudo and crudo.strip():
+    if encontrada is not None:
+        _avisar_una_vez("LLM_PROVIDER", encontrada)
+    elif crudo and crudo.strip():
         logger.warning(
             "LLM_PROVIDER %r is not a declared engine (expected one of %r), using the default one",
             crudo,
@@ -108,13 +128,60 @@ def _provider_from_env() -> str:
     return MOTOR_POR_DEFECTO.id
 
 
+# Cada aviso de una ficha sin configurar, una vez por proceso: la resolución corre
+# en cada mensaje.
+_YA_AVISADOS: set[tuple[str, str, str]] = set()
+
+
+def _avisar_una_vez(origen: str, motor: FichaDeMotor) -> None:
+    falta = motor.lo_que_falta() or ""
+    if (origen, motor.id, falta) in _YA_AVISADOS:
+        return
+    _YA_AVISADOS.add((origen, motor.id, falta))
+    logger.warning(
+        "%s names engine %r, which this server has not configured (missing %s): falling back (docs/LOCAL_DEV_SETUP.md)",
+        origen,
+        motor.id,
+        falta,
+    )
+
+
+class AdaptadorSinConfigurar:
+    """El adaptador de un motor al que le falta algo en este servidor: no llama a nadie.
+
+    Cualquier llamada lanza `MotorSinConfigurar` diciendo qué falta, y el chat lo
+    traduce a un aviso para el administrador. Sin esto, el cliente de OpenAI sin
+    dirección no llegaría a ninguna parte, o iría a la API de OpenAI.
+    """
+
+    def __init__(self, motor: FichaDeMotor) -> None:
+        self.ficha = motor
+        self._model = motor.modelo_efectivo()
+
+    @property
+    def model_name(self) -> str:
+        return self._model
+
+    async def generate_stream(self, messages, system_prompt, config=None, usage_sink=None):
+        raise MotorSinConfigurar(
+            f"El motor «{self.ficha.nombre}» no está configurado en este servidor: falta "
+            f"{self.ficha.lo_que_falta()} (docs/LOCAL_DEV_SETUP.md)."
+        )
+        yield  # pragma: no cover — lo hace generador asíncrono, como los demás adaptadores
+
+
 async def ficha_activa(db: AsyncSession | None = None) -> FichaDeMotor:
     """La ficha del motor que responde ahora."""
     return ficha(await resolve_active_provider(db)) or MOTOR_POR_DEFECTO
 
 
 def construir_adaptador(motor: FichaDeMotor) -> LLMProvider:
-    """El adaptador que declara la ficha, construido con ella."""
+    """El adaptador que declara la ficha, construido con ella.
+
+    A una ficha sin configurar (`lo_que_falta`), uno que no llama a nadie.
+    """
+    if motor.lo_que_falta() is not None:
+        return AdaptadorSinConfigurar(motor)
     if motor.adaptador is Adaptador.SDK_DE_GEMINI:
         from app.services.llm.gemini_adapter import GeminiAdapter
 

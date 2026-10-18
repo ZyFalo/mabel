@@ -33,6 +33,7 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
+from urllib.parse import urlsplit
 
 from app.core.config import Settings, settings
 from app.services.llm.prompts import MABEL_GEMMA4_SYSTEM_PROMPT, MABEL_GENERICO_SYSTEM_PROMPT
@@ -76,6 +77,23 @@ class DelEntorno:
 
 def _valor(dato: Any) -> Any:
     return dato.valor() if isinstance(dato, DelEntorno) else dato
+
+
+def _es_una_direccion(texto: str | None) -> bool:
+    """Una URL http(s) con su servidor, sin espacios ni marcadores `<…>`."""
+    texto = (texto or "").strip()
+    if not texto or re.search(r"[<>\s]", texto):
+        return False
+    partes = urlsplit(texto)
+    return partes.scheme in ("http", "https") and bool(partes.hostname)
+
+
+class MotorSinConfigurar(ValueError):
+    """Al motor le falta en este servidor lo que necesita para responder (`lo_que_falta`).
+
+    Lo lanza el adaptador que construye la fábrica para un motor así, sin llamar a
+    nadie: sin dirección, el cliente de OpenAI iría a la API de OpenAI.
+    """
 
 
 @dataclass(frozen=True)
@@ -150,6 +168,21 @@ class FichaDeMotor:
 
     def tiempo_de_espera_efectivo_ms(self) -> int:
         return int(_valor(self.tiempo_de_espera_ms))
+
+    def lo_que_falta(self) -> str | None:
+        """Lo que le falta en este servidor para poder responder, o `None` si nada.
+
+        Hoy, solo la dirección de un motor compatible con la API de OpenAI: la de
+        Mabel v1 sale de `LLM_BASE_URL`, que por defecto va vacía (2026-10-18).
+        Cuenta como que falta también lo que no es una dirección http(s) de verdad,
+        como el marcador de `.env.example` (`https://<workspace>--…`): copiada la
+        plantilla tal cual, la ficha no se usa. Un motor sin configurar no se elige
+        desde el panel, no responde (la fábrica le da un adaptador que no llama a
+        nadie), no se sondea, y el arranque lo avisa (`fichas_sin_configurar`).
+        """
+        if self.adaptador is Adaptador.COMPATIBLE_CON_OPENAI and not _es_una_direccion(self.direccion_efectiva()):
+            return self.direccion.variable if isinstance(self.direccion, DelEntorno) else "su dirección"
+        return None
 
     def direccion_del_sondeo(self) -> str | None:
         if self.sondeo:
@@ -330,6 +363,11 @@ def primera_con(adaptador: Adaptador) -> FichaDeMotor:
 
 def ids_declarados() -> tuple[str, ...]:
     return tuple(motor.id for motor in MOTORES)
+
+
+def fichas_sin_configurar() -> list[tuple[FichaDeMotor, str]]:
+    """Las fichas declaradas a las que este servidor no les da lo que necesitan, con lo que falta."""
+    return [(motor, falta) for motor in MOTORES if (falta := motor.lo_que_falta())]
 
 
 def _union(listas) -> tuple[str, ...]:

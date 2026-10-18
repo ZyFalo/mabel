@@ -83,6 +83,27 @@ def _avisar_si_hay_varios_procesos() -> None:
         )
 
 
+def _avisar_de_los_motores_sin_configurar() -> None:
+    """Avisa de cada motor declarado al que este servidor no le da lo que necesita (2026-10-18).
+
+    Hoy, la ficha de Mabel sin `LLM_BASE_URL`, que por defecto va vacía: un clon
+    nuevo arranca así. Ese motor no responde ni se puede elegir; si la base lo
+    tiene activo, responde el que diga `LLM_PROVIDER`. Es un aviso y no un error:
+    con otro motor configurado, la plataforma funciona.
+    """
+    from app.services.llm.motores import fichas_sin_configurar
+
+    for motor, falta in fichas_sin_configurar():
+        logger.warning(
+            "El motor «%s» (%s) no está configurado en este servidor: falta %s. No responderá ni se "
+            "podrá elegir en el panel; si la base lo tiene activo, responde el de LLM_PROVIDER. Cómo "
+            "levantarlo, también con solo una clave de Gemini: docs/LOCAL_DEV_SETUP.md.",
+            motor.nombre,
+            motor.id,
+            falta,
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """FastAPI startup/shutdown hook.
@@ -106,6 +127,7 @@ async def lifespan(app: FastAPI):
             ".env (local) o en las variables del servicio en Railway."
         )
     _avisar_si_hay_varios_procesos()
+    _avisar_de_los_motores_sin_configurar()
     mark_process_started()
     yield
 

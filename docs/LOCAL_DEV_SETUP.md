@@ -42,21 +42,17 @@ DATABASE_URL=postgresql+asyncpg://mabel:mabel_dev@localhost:5433/mabel_ia
 # JWT — generar uno random (NO usar el de producción)
 JWT_SECRET=$(openssl rand -hex 32)
 
-# LLM. Qué motor responde lo decide el panel (Configuración → Modelo de
-# lenguaje), no este archivo: cada motor es una ficha declarada en
-# backend/app/services/llm/motores.py, y estas variables las lee la ficha que
-# las declara. En local, lo más simple es Gemini, el motor de respaldo: pon tu
-# clave aquí y elige «Gemini» en el panel (la migración 013 siembra
-# `mabel_gemma4`).
+# LLM, con solo una clave de Gemini (lo más simple en local). Qué motor
+# responde lo decide el panel (Configuración → Modelo de lenguaje): cada motor
+# es una ficha declarada en backend/app/services/llm/motores.py, y estas
+# variables las lee la ficha que las declara. La migración 013 deja activa la
+# de Mabel-Gemma4 v1, pero sin LLM_BASE_URL está sin configurar, y entonces
+# responde la que diga LLM_PROVIDER: aquí, Gemini. No hace falta tocar el panel.
+LLM_PROVIDER=gemini
 GEMINI_API_KEY=<tu-gemini-api-key>
 GEMINI_MODEL=gemini-2.5-flash
-# La ficha de Mabel-Gemma4 v1 lee estas (para Modal, ver abajo). LLM_PROVIDER
-# vacía = el motor por defecto, si no hay base de datos.
-LLM_PROVIDER=
-LLM_BASE_URL=https://<modal-url>/v1
-LLM_API_KEY=not-used
-LLM_MODEL=mabel-gemma4-e4b-Q4_K_M
-LLM_TIMEOUT_MS=180000
+# La ficha de Mabel-Gemma4 v1 lee las LLM_*: déjalas sin poner (para Modal,
+# ver abajo).
 
 # Correo saliente (opcional) — sin RESEND_API_KEY no se envía nada y el
 # flujo de recuperación funciona igual: crea el token y no lo entrega.
@@ -71,13 +67,15 @@ LLM_TIMEOUT_MS=180000
 # órdenes (§4.3).
 ```
 
-**Para usar Mabel-Gemma4 vía Modal localmente**: `LLM_BASE_URL=https://<modal-url>/v1` y `LLM_MODEL` con el alias del fine-tune en Modal (`mabel-gemma4-e4b-Q4_K_M`), y dejar Mabel-Gemma4 v1 como motor activo (Configuración del panel; `LLM_PROVIDER` es solo el respaldo). `LLM_API_KEY=sin-clave`: el servidor de Modal no exige clave (riesgo aceptado, decisión 9, `docs/DEPLOY_RUNBOOK.md` §4.3); cualquier texto no vacío que no sea un secreto, y nunca el token de tu cuenta de Modal. Los ajustes del fine-tune —sin razonamiento oculto, tope de 1000 fichas y el recorte del contexto a su ranura— los lleva su ficha (`docs/BACKEND_SERVICES.md` §4.2.bis); hasta el 2026-10-17 dependían de que `LLM_MODEL` empezara por `mabel-gemma4`, y ahora el alias es libre. `LLM_FLAVOR` ya no existe (se retiró el 2026-09-26): si tu `.env` la conserva, el backend no arranca (`extra_forbidden`) hasta que borres la línea. Aplica el arranque en frío: de dos a tres minutos hasta la primera palabra tras más de 5 min sin tráfico (medido el 2026-09-26, de 139 a 201 s; cifras en `frontend/src/constants/llmWait.ts`).
+**Si arranca sin un motor que responda**, el backend lo dice al arrancar, una línea por cada motor declarado sin configurar: «El motor «Mabel-Gemma4 v1» (mabel_gemma4) no está configurado en este servidor: falta LLM_BASE_URL…». Un motor así no responde (el chat pide avisar al administrador), no se sondea (el chip queda en «no disponible») y el panel no deja elegirlo; si la base lo tiene activo, responde el de `LLM_PROVIDER`. Hasta el 2026-10-18, `LLM_BASE_URL` apuntaba por defecto al endpoint de Gemini compatible con OpenAI, y un clon nuevo, con la ficha de Mabel activa, fallaba en cada mensaje (el párrafo de abajo dice por qué). Una dirección que no sea http(s) de verdad, como el marcador `https://<workspace>--…` de `.env.example`, cuenta como sin poner.
 
-**No apuntes la ficha de Mabel al endpoint de Gemini** (cambio `motores-declarados`, 2026-10-17). Hasta entonces se podía dejar `mabel_gemma4` activo con `LLM_BASE_URL` en el endpoint de Gemini compatible con OpenAI y un modelo de Gemini: los ajustes del fine-tune se encendían por el nombre del modelo, y con ese nombre no se mandaban. Ahora los lleva la ficha, y la capa compatible de Gemini responde 400 a un campo que no conoce, como `chat_template_kwargs` («Invalid JSON payload… Cannot find field»): el chat da error. **Para desarrollar contra Gemini, elige Gemini en el panel**: su ficha usa `GEMINI_API_KEY` y, si va vacía, `LLM_API_KEY`. Para las e2e, el backend apunta la ficha de Mabel al modelo falso (`LLM_BASE_URL=http://127.0.0.1:8031/v1`, `docs/TESTING_STRATEGY.md`), que ignora los campos que no usa.
+**Para usar Mabel-Gemma4 vía Modal localmente**: `LLM_BASE_URL=https://<modal-url>/v1` (con eso, su ficha queda configurada y manda el motor activo de la base: `LLM_PROVIDER` ya no pinta nada), `LLM_MODEL` si el alias del fine-tune en tu servidor no es el de producción (`mabel-gemma4-e4b-Q4_K_M`, que es el valor por defecto), `LLM_TIMEOUT_MS=180000` para el arranque en frío, y Mabel-Gemma4 v1 como motor activo (Configuración del panel). `LLM_API_KEY=sin-clave`: el servidor de Modal no exige clave (riesgo aceptado, decisión 9, `docs/DEPLOY_RUNBOOK.md` §4.3); cualquier texto no vacío que no sea un secreto, y nunca el token de tu cuenta de Modal. Los ajustes del fine-tune —sin razonamiento oculto, tope de 1000 fichas y el recorte del contexto a su ranura— los lleva su ficha (`docs/BACKEND_SERVICES.md` §4.2.bis); hasta el 2026-10-17 dependían de que `LLM_MODEL` empezara por `mabel-gemma4`, y ahora el alias es libre. `LLM_FLAVOR` ya no existe (se retiró el 2026-09-26): si tu `.env` la conserva, el backend no arranca (`extra_forbidden`) hasta que borres la línea. Aplica el arranque en frío: de dos a tres minutos hasta la primera palabra tras más de 5 min sin tráfico (medido el 2026-09-26, de 139 a 201 s; cifras en `frontend/src/constants/llmWait.ts`).
+
+**No apuntes la ficha de Mabel al endpoint de Gemini** (cambio `motores-declarados`, 2026-10-17). Hasta entonces se podía dejar `mabel_gemma4` activo con `LLM_BASE_URL` en el endpoint de Gemini compatible con OpenAI y un modelo de Gemini: los ajustes del fine-tune se encendían por el nombre del modelo, y con ese nombre no se mandaban. Ahora los lleva la ficha, y la capa compatible de Gemini responde 400 a un campo que no conoce, como `chat_template_kwargs` («Invalid JSON payload… Cannot find field»): el chat da error. **Para desarrollar contra Gemini, usa su ficha**: `LLM_PROVIDER=gemini` sin `LLM_BASE_URL`, como en el bloque de arriba, o elige Gemini en el panel. Su ficha usa `GEMINI_API_KEY` y, si va vacía, `LLM_API_KEY`. Para las e2e, el backend apunta la ficha de Mabel al modelo falso (`LLM_BASE_URL=http://127.0.0.1:8031/v1`, `docs/TESTING_STRATEGY.md`), que ignora los campos que no usa.
 
 **Para probar otro modelo** (Ollama, vLLM, otro servidor compatible con OpenAI): añádele una ficha y sigue `docs/COMO_CONECTAR_OTRO_MODELO.md`.
 
-**Para correr sin LLM**: dejar `LLM_API_KEY` vacío. El backend arranca pero los endpoints de chat devolverán 5xx hasta configurar.
+**Para correr sin LLM**: no pongas ninguna clave ni `LLM_BASE_URL`. El backend arranca y avisa de la ficha de Mabel sin configurar; el chat responde con el aviso de configuración hasta que configures un motor.
 
 ---
 

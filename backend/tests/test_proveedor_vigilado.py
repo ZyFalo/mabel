@@ -189,6 +189,9 @@ async def eventos_de(servicio: ChatService, sesion, contenido: str) -> list[dict
 def modelos_distintos(monkeypatch):
     monkeypatch.setattr(settings, "LLM_MODEL", MODELO_DEL_FINE_TUNE)
     monkeypatch.setattr(settings, "GEMINI_MODEL", MODELO_DE_GEMINI)
+    # Sin dirección, la ficha del fine-tune está sin configurar y la fábrica no
+    # la llama (2026-10-18): `LLM_BASE_URL` va vacía por defecto.
+    monkeypatch.setattr(settings, "LLM_BASE_URL", "https://servidor.de.prueba/v1")
 
 
 # Cada motor con el adaptador que lo sirve y el modelo que debe quedar grabado.

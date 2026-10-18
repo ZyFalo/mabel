@@ -167,11 +167,16 @@ def validate_llm_provider_active(value: Any) -> None:
     alias (`openai_compat`, `gemini_native`) se aceptan al LEER la base, por
     compatibilidad, pero el panel escribe siempre un id.
     """
-    from app.services.llm.motores import ids_declarados
+    from app.services.llm.motores import ficha, ids_declarados
 
     ids = ids_declarados()
     if not isinstance(value, str) or value not in ids:
         _invalid("llm_provider_active debe ser uno de los motores declarados: " + ", ".join(ids))
+    # Uno al que le falta algo en este servidor no respondería (2026-10-18).
+    elegido = ficha(value)
+    falta = elegido.lo_que_falta() if elegido else None
+    if falta:
+        _invalid(f"«{elegido.nombre}» no está configurado en este servidor: falta {falta}.")
 
 
 def validate_study_lock_enabled(value: Any) -> None:
@@ -410,6 +415,8 @@ class AdminConfigService:
             "banned_families": list(motor.familias_vetadas),
             "banned_companies": list(motor.empresas_vetadas),
             "warning_on_select": motor.aviso_al_elegirlo,
+            # Lo que le falta en este servidor para responder; nulo si nada.
+            "missing": motor.lo_que_falta(),
         }
 
     async def get_llm_info(self) -> dict:
