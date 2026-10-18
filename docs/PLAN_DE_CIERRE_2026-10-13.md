@@ -256,7 +256,7 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 
 ### 5.1 Hoy
 
-Volver al motor del estudio: panel → **Configuración** → sección **Modelo de lenguaje** → botón **Mabel-Gemma4**. Se guarda al pulsarlo y aparece el aviso «Proveedor activo: Mabel-Gemma4 (Modal). Aplica al próximo mensaje».
+Volver al motor del estudio: panel → **Configuración** → sección **Modelo de lenguaje** → botón **Mabel-Gemma4**. Se guarda al pulsarlo y aparece el aviso «Proveedor activo: Mabel-Gemma4 (Modal). Aplica al próximo mensaje». Cuando se despliegue C1 (`motores-declarados`), la sección muestra las fichas de los motores: el botón pasa a ser **Activar «Mabel-Gemma4 v1»**, pide confirmación, y el aviso dice «Motor activo: Mabel-Gemma4 v1. Aplica al próximo mensaje.».
 
 ### 5.2 Lo que hay que pedirle a Bienestar
 
