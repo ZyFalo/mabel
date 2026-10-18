@@ -635,6 +635,12 @@ class _Repo:
         self.pedido.append(filtros)
         return (self.filas, len(self.filas)) if page == 1 else ([], len(self.filas))
 
+    async def list_for_export(self, **filtros):
+        # La exportación de la cola lee todas sus filas de una vez (cambio
+        # `rendimiento`); el doble ofrece los dos caminos y anota lo que se pidió.
+        self.pedido.append(filtros)
+        return list(self.filas)
+
 
 async def _sin_auditoria(db, **_):
     return None

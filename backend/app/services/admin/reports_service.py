@@ -217,29 +217,20 @@ class AdminReportsService:
         entry persists even if the client disconnects mid-stream.
         Does NOT include any message content (D-03).
         """
-        # «Fetch all matching rows» decía el comentario, y no era verdad: se
-        # pedía UNA página de 100 y ahí se quedaba. Con el volumen del piloto
-        # no se notaba, pero el archivo se llamaba igual tuviera 100 o 1.000
-        # filas detrás, y quien lo analizara no tendría forma de saberlo.
-        # Ahora se recorren todas las páginas; 100 es el techo que impone el
-        # repositorio (`min(page_size, 100)`).
-        page_size = 100
-        reports = []
-        page = 1
-        while True:
-            chunk, _ = await self.repo.list_with_filters(
-                reason=reason,
-                severity=severity,
-                status=status,
-                from_date=from_date,
-                to_date=to_date,
-                page=page,
-                page_size=page_size,
-            )
-            reports.extend(chunk)
-            if len(chunk) < page_size:
-                break
-            page += 1
+        # Todas las filas que cumplen los filtros, y de una vez. Hasta el
+        # 2026-09-14 se pedía UNA página de 100 y ahí se quedaba (el archivo se
+        # llamaba igual tuviera 100 o 1.000 filas detrás); después se recorrían
+        # las páginas con OFFSET y un recuento por página, y con 50 000 filas
+        # eran 10 s. Ahora es una sola consulta, con el filtro y el orden del
+        # listado (E-4, cambio `rendimiento`). Las filas ya se reunían en memoria
+        # antes de escribir la fila de auditoría, que lleva cuántas son.
+        reports = await self.repo.list_for_export(
+            reason=reason,
+            severity=severity,
+            status=status,
+            from_date=from_date,
+            to_date=to_date,
+        )
 
         await audit_log_action(
             self.db,

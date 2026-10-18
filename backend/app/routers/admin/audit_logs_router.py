@@ -46,7 +46,7 @@ from app.core.database import get_db
 from app.core.enmascarado import mask_email
 from app.middleware.auth import require_admin
 from app.models.user import User
-from app.repositories.audit_log_repository import AuditLogRepository
+from app.repositories.audit_log_repository import LOTE_DE_EXPORTACION, AuditLogRepository
 from app.schemas.admin import AuditLogItem, PaginatedResponse
 from app.services.admin.bitacora_para_el_administrador import (
     destino_para_el_administrador,
@@ -247,9 +247,10 @@ async def export_admin_logs_csv(
     # Un corte fijo al empezar (PER2-03): la bitácora sigue recibiendo filas
     # mientras se exporta, y con OFFSET cada fila nueva, que entra arriba en
     # orden DESC, desplazaba las páginas siguientes y repetía una fila en cada
-    # frontera. Con el corte, lo que se escribe después de empezar no entra.
-    # Solo se escapa una transacción que empezó antes del corte y confirma
-    # durante la exportación; la solución de fondo es paginar por clave (E-4).
+    # frontera. Con el corte, lo que se escribe después de empezar no entra. Y
+    # desde E-4 (cambio `rendimiento`) el recorrido es por clave, así que
+    # ninguna fila se repite. Solo se escapa una transacción que empezó antes
+    # del corte y confirma durante la exportación, si su clave ya quedó atrás.
     corte = datetime.now(UTC)
     to_dt = _to_datetime_end(to)
     to_dt = corte if to_dt is None else min(to_dt, corte)
@@ -271,28 +272,32 @@ async def export_admin_logs_csv(
         )
         yield header_buf.getvalue()
 
-        page = 1
-        # 100 y no más: `AuditLogRepository.list_with_filters` recorta el
-        # tamaño de página a 100 (`min(page_size, 100)`). Pedir 200 hacía que
-        # la condición de corte de abajo comparase `len(items)=100 < 200` y
-        # rompiera el bucle tras la PRIMERA página: la exportación entregaba
-        # los 100 registros más recientes y se quedaba tan ancha, sin avisar,
-        # aunque hubiera miles. En una bitácora que es la evidencia de
-        # cumplimiento del piloto, un archivo truncado en silencio es peor
-        # que no tener archivo.
-        page_size = 100
+        # Por clave y en lotes de `LOTE_DE_EXPORTACION` (E-4, cambio
+        # `rendimiento`): cada lote parte de la clave `(created_at, id)` de la
+        # última fila del anterior. Antes se pedían páginas de 100 con OFFSET y
+        # un recuento por página (42 s con 100 000 filas; así, 2,6 s), y antes
+        # de eso una sola, que entregaba los 100 registros más recientes y se
+        # quedaba tan ancha, sin avisar, aunque hubiera miles: en una bitácora
+        # que es la evidencia de cumplimiento del piloto, un archivo truncado
+        # en silencio es peor que no tener archivo. Se sabe que no hay más
+        # cuando un lote viene corto.
+        siguiente = None
         while True:
-            items, _total = await repo.list_with_filters(
+            items = await repo.list_for_export_batch(
                 actor_ids=actor_filter,
                 actor_role=actor_role,
                 action=action,
                 from_date=from_dt,
                 to_date=to_dt,
-                page=page,
-                page_size=page_size,
+                after=siguiente,
+                batch_size=LOTE_DE_EXPORTACION,
             )
-            if not items:
-                break
+            # La conexión se suelta ANTES de emitir el lote: la transacción que
+            # abrió la lectura seguiría abierta mientras el navegador descarga,
+            # y una descarga lenta tendría ocupada una conexión del pool (5 + 10)
+            # todo ese rato. Las filas siguen legibles (`expire_on_commit=False`
+            # en `core/database.py`).
+            await db.commit()
             for row in items:
                 # El mismo destino que ve el listado (R-1): la ficha que abre
                 # la revisión clínica sale como «oculto». Y los seudónimos, en
@@ -318,9 +323,9 @@ async def export_admin_logs_csv(
                     ]
                 )
                 yield buf.getvalue()
-            if len(items) < page_size:
+            if len(items) < LOTE_DE_EXPORTACION:
                 break
-            page += 1
+            siguiente = (items[-1].created_at, items[-1].id)
 
     return StreamingResponse(
         row_generator(),

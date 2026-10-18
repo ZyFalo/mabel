@@ -436,33 +436,27 @@ class AdminSafetyEventsService:
         ip: str | None = None,
     ):
         """Yield anonymized CSV rows. Audit log + commit BEFORE streaming."""
-        # Se recorren TODAS las páginas. Hasta el 2026-09-14 esto pedía una
-        # sola de 100 y se detenía ahí: quien exportaba creía llevarse los
+        # TODAS las filas, y de una vez. Hasta el 2026-09-14 esto pedía una
+        # sola página de 100 y se detenía ahí: quien exportaba creía llevarse los
         # eventos filtrados y se llevaba los 100 más recientes, sin ningún
         # aviso. Es el mismo defecto que las columnas rotadas que se arregló
         # en la fase 1 — un archivo que parece válido y no lo es—, y pesa
-        # igual, porque estos CSV son la evidencia de la tesis.
-        # 100 es el techo que impone el repositorio (`min(page_size, 100)`).
-        page_size = 100
-        events = []
-        page = 1
-        while True:
-            chunk, _ = await self.repo.list_with_filters(
-                event_type=event_type,
-                severity=severity,
-                status=status,
-                from_date=from_date,
-                to_date=to_date,
-                page=page,
-                page_size=page_size,
-                # El CSV es del administrador: sus filas tampoco salen en orden
-                # de hora dentro del día.
-                sin_hora=True,
-            )
-            events.extend(chunk)
-            if len(chunk) < page_size:
-                break
-            page += 1
+        # igual, porque estos CSV son la evidencia de la tesis. Después se
+        # recorrían las páginas con OFFSET y un recuento por página, y con el
+        # orden de la cola de triaje eran 57 s con 50 000 filas; ahora es una
+        # sola consulta con el filtro y el orden del listado (E-4, cambio
+        # `rendimiento`). Las filas ya se reunían en memoria antes de escribir
+        # la fila de auditoría, que lleva cuántas son.
+        events = await self.repo.list_for_export(
+            event_type=event_type,
+            severity=severity,
+            status=status,
+            from_date=from_date,
+            to_date=to_date,
+            # El CSV es del administrador: sus filas tampoco salen en orden
+            # de hora dentro del día.
+            sin_hora=True,
+        )
 
         await audit_log_action(
             self.db,

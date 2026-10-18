@@ -195,6 +195,43 @@ Lo de arriba sigue siendo cierto en E-4 y E-3b, con estas diferencias. E-5 y PER
 
     El cambio se archiva tras la segunda.
 
+## Cómo quedó (2026-10-17, E-4 y E-3b)
+
+Hecho en una rama aparte, sobre `release/testing` (`545620e`), con un commit por parte. E-5 y PER2-05 siguen pendientes (grupos 3 y 6 de `tasks.md`). Lo que se apartó del diseño o se añadió, y por qué:
+
+**E-4, el panel**
+- **Nombres.** `MessageReportRepository.list_for_export` y `SafetyEventRepository.list_for_export` (la cola, con `sin_hora`), como decía el diseño. La bitácora, `AuditLogRepository.list_for_export_batch(…, after, batch_size)`, con `LOTE_DE_EXPORTACION = 500` en el módulo del repositorio. El filtro (`_condiciones`) y el orden (`_ORDEN`, `_orden(sin_hora)`) de cada repositorio los comparten el listado y la exportación.
+- **La clave del lote** compara la tupla entera, `tuple_(created_at, id) < tuple_(…)`, con las dos mitades atadas a los tipos de las columnas. Es la forma que un índice `(created_at DESC, id DESC)` serviría si D8 lo pide un día.
+- **`distinct_on` de SQLAlchemy 2.1** (`select(Consent).ext(distinct_on(Consent.user_id))`) y no `.distinct(columna)`, que la 2.1 da por obsoleto. El `requirements.lock` fija la 2.1.1, y `requirements.txt` dice `>=2.0,<3`: con una 2.0 suelta, el módulo no importaría. Lo que cuentan el CI y la imagen es el lock.
+- **Una prueba que el diseño no tenía**: `test_la_exportacion_filtra_como_el_listado` (tres casos, `bitacora`, `reportes` y `cola-de-crisis`). Comparte el filtro, y sin ella se podía perder uno (por ejemplo `severity` de reportes) sin que cayera nada: ni los CSV de PostgreSQL filtran por todo, ni las mutaciones M13 a M17 tocan el `WHERE`. Cae con las mutaciones F1, F2 y F3.
+- **M18, adaptada.** La cola de crisis ya no firma seudónimos (A2 y A3a): la guarda de «la cola firma en el espacio de investigación» pasa a ser «la cola vuelve a exportar la hora» (`test_la_cola_exporta_el_dia_y_no_la_hora`). Los reportes siguen con `test_reportes_escribe_en_su_propio_espacio`, y la bitácora con `test_la_ficha_que_abre_el_revisor_sale_oculta`. Las tres caen.
+- **Mutaciones propias** (además de M10 a M18): una fecha de última conversación para quien no tiene ninguna (M12b), la consulta de consentimientos sin ids (M12c) y la limitada a un usuario (M12d); el recorrido de la bitácora con las páginas del listado (M14b); el cursor con la clave de la primera fila del lote (M15e), con `<=` (M15c) y con `>` (M15d), y que se pare al llenar un lote en vez de al quedarse corto (M15f); el lote de 100 (M15g); los reportes del más antiguo al más nuevo (M17c); y la cola con la hora (M17b). Caen todas.
+- **`export_data` no cambió**: sigue escribiéndose antes de emitir y registrando `rows`. La prueba de PostgreSQL lo comprueba.
+- **El guion de medición** es determinista hasta en los identificadores (salen de `md5`): dos corridas con los mismos argumentos dan los mismos archivos, así que se compara la suma de verificación de cada CSV antes y después. Coincidió con 10 000 y con 50 000 filas, en los tres.
+- **El índice de la bitácora no se crea** (tarea 5.7 solo si 1.2 lo pide). Con la máquina cargada por otros agentes, la bitácora de 100 000 filas tardó 5 s (6,5 s la mediana de tres corridas) frente a los 2,6 s de la medición de diseño: el orden de magnitud es el mismo, y sigue por debajo de lo que justificaría un índice. Cuántas filas tiene de verdad la bitácora de producción lo dirá la tarea 1.2 (orquestador, solo lectura).
+
+### Mediciones del 2026-10-17
+
+**E-4.** PostgreSQL 18.1 local (Homebrew), base desechable con las tablas de los modelos, 1 000 estudiantes, máquina compartida con otros agentes (los tiempos varían de una corrida a otra; el número de consultas, no). Antes: una corrida por escenario sobre `545620e`. Después: mediana de tres.
+
+| Escenario | Filas | Antes | Después |
+|---|---|---|---|
+| Bitácora | 10 000 | 0,37 s · 203 consultas | 0,21 s · 22 |
+| | 50 000 | 9,8 s · 1 003 | 1,6 s · 102 |
+| | 100 000 | 52 s · 2 003 | 6,5 s · 202 |
+| Reportes | 10 000 | 0,76 s · 203 | 0,14 s · 2 |
+| | 50 000 | 10,3 s · 1 003 | 1,3 s · 2 |
+| | 100 000 | 51 s · 2 003 | 1,6 s · 2 |
+| Cola de crisis | 10 000 | 1,8 s · 203 | 0,14 s · 2 |
+| | 50 000 | 57 s · 1 003 | 0,8 s · 2 |
+| | 100 000 | 229 s · 2 003 | 1,3 s · 2 |
+| `/admin/users`, página de 20, sin filtro | | 43 consultas | 5 |
+| página de 100, sin filtro | | 203 | 5 |
+| página de 20, con filtro de consentimiento | | 1 043 | 4 |
+| página de 100, con filtro de consentimiento | | 1 203 | 4 |
+
+(«Consultas» son las sentencias `SELECT` de la exportación, con la lectura del usuario que exporta; las de la bitácora son una por lote y una vacía al final.)
+
 ## Risks / Trade-offs
 
 - **[El dibujo cambia con la optimización]** → Lo mitigan cuatro cosas:

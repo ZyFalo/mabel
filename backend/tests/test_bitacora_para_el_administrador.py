@@ -270,6 +270,11 @@ def bitacora_falsa(monkeypatch):
             async def list_with_filters(self, *, page=1, **_):
                 return (filas, len(filas)) if page == 1 else ([], len(filas))
 
+            async def list_for_export_batch(self, *, after=None, batch_size=500, **_):
+                # La exportación recorre la bitácora por clave (cambio `rendimiento`);
+                # el doble ofrece los dos caminos. Con una sola tanda, la segunda viene vacía.
+                return list(filas[:batch_size]) if after is None else []
+
         async def sin_filtro_de_actor(db, raw):
             return None
 

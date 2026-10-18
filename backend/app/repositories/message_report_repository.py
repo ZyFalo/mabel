@@ -31,6 +31,38 @@ class MessageReportRepository:
         result = await self.db.execute(select(MessageReport).where(MessageReport.id == report_id))
         return result.scalar_one_or_none()
 
+    @staticmethod
+    def _condiciones(
+        reason: str | None,
+        severity: int | None,
+        status: str | None,
+        from_date: date | None,
+        to_date: date | None,
+    ) -> list:
+        """Los filtros del listado y de la exportación: una sola definición.
+
+        Que el listado y el CSV cuenten con los mismos filtros no es algo que se
+        pueda dejar a la memoria de quien toque uno de los dos.
+        """
+        condiciones = []
+        if reason is not None:
+            condiciones.append(MessageReport.reason == reason)
+        if severity is not None:
+            condiciones.append(MessageReport.severity == severity)
+        if status is not None:
+            condiciones.append(MessageReport.status == status)
+        if from_date is not None:
+            condiciones.append(MessageReport.created_at >= datetime.combine(from_date, time.min, tzinfo=UTC))
+        if to_date is not None:
+            condiciones.append(MessageReport.created_at <= datetime.combine(to_date, time.max, tzinfo=UTC))
+        return condiciones
+
+    # Desempate por `id`: sin un orden total, OFFSET repite o pierde filas
+    # con la misma `created_at` entre páginas (el defecto PER2-03 de la
+    # bitácora, que aquí era el mismo). Es el orden del listado y de la
+    # exportación.
+    _ORDEN = (MessageReport.created_at.desc(), MessageReport.id.desc())
+
     async def list_with_filters(
         self,
         reason: str | None = None,
@@ -45,35 +77,11 @@ class MessageReportRepository:
         page = max(1, page)
         page_size = max(1, min(page_size, 100))
 
-        stmt = select(MessageReport)
-        count_stmt = select(func.count()).select_from(MessageReport)
+        condiciones = self._condiciones(reason, severity, status, from_date, to_date)
+        stmt = select(MessageReport).where(*condiciones)
+        count_stmt = select(func.count()).select_from(MessageReport).where(*condiciones)
 
-        if reason is not None:
-            stmt = stmt.where(MessageReport.reason == reason)
-            count_stmt = count_stmt.where(MessageReport.reason == reason)
-        if severity is not None:
-            stmt = stmt.where(MessageReport.severity == severity)
-            count_stmt = count_stmt.where(MessageReport.severity == severity)
-        if status is not None:
-            stmt = stmt.where(MessageReport.status == status)
-            count_stmt = count_stmt.where(MessageReport.status == status)
-        if from_date is not None:
-            from_dt = datetime.combine(from_date, time.min, tzinfo=UTC)
-            stmt = stmt.where(MessageReport.created_at >= from_dt)
-            count_stmt = count_stmt.where(MessageReport.created_at >= from_dt)
-        if to_date is not None:
-            to_dt = datetime.combine(to_date, time.max, tzinfo=UTC)
-            stmt = stmt.where(MessageReport.created_at <= to_dt)
-            count_stmt = count_stmt.where(MessageReport.created_at <= to_dt)
-
-        # Desempate por `id`: sin un orden total, OFFSET repite o pierde filas
-        # con la misma `created_at` entre páginas (el defecto PER2-03 de la
-        # bitácora, que aquí era el mismo).
-        stmt = (
-            stmt.order_by(MessageReport.created_at.desc(), MessageReport.id.desc())
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        )
+        stmt = stmt.order_by(*self._ORDEN).offset((page - 1) * page_size).limit(page_size)
 
         items_result = await self.db.execute(stmt)
         items = list(items_result.scalars().all())
@@ -82,6 +90,26 @@ class MessageReportRepository:
         total = int(total_result.scalar_one())
 
         return items, total
+
+    async def list_for_export(
+        self,
+        reason: str | None = None,
+        severity: int | None = None,
+        status: str | None = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
+    ) -> list[MessageReport]:
+        """Todos los reportes que cumplen los filtros, en el orden del listado, en UNA consulta.
+
+        Sin OFFSET y sin contar filas (E-4, cambio `rendimiento`): la exportación
+        paginaba de 100 en 100 con un `COUNT(*)` por página que descartaba. La
+        exportación ya reunía todas las filas en memoria antes de escribir su fila
+        `export_data` (lleva el número de filas), así que no pide más memoria que
+        antes.
+        """
+        stmt = select(MessageReport).where(*self._condiciones(reason, severity, status, from_date, to_date))
+        result = await self.db.execute(stmt.order_by(*self._ORDEN))
+        return list(result.scalars().all())
 
     async def update_status(
         self,
