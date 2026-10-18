@@ -45,6 +45,15 @@ eventos de la cuenta. Se sirven con `cumple_el_where`, que para eso sabe
 también `IS NULL`, `!=` e `IN`. Y borrar un `User` pone a NULL el `user_id` de
 sus eventos, como el `ON DELETE SET NULL` de `safety_events.user_id`.
 
+Y desde el 2026-10-18 (tercera revisión de código), `consents` y
+`consent_versions`, con el `ORDER BY` y el `LIMIT` de la consulta además del
+WHERE (`_ordenar`): «el último consentimiento» se elige ordenando, y la puerta
+del estudiante (`require_consent`) decide con él. Solo ordena por columnas; dos
+filas que empatan en todas las claves salen en el orden en que el doble las
+tiene, porque la base no promete ninguno, y por eso las pruebas de un empate
+prueban los dos órdenes de inserción. Una consulta de una sola columna
+(`select(Consent.scope)`) devuelve esa columna.
+
 Estas emulaciones (la cascada y los dos `SET NULL`) son una afirmación sobre
 PostgreSQL que ningún doble puede comprobar, y las vigila
 `tests/postgres/test_restricciones_en_postgres.py::test_borrar_un_estudiante_hace_lo_que_emulan_los_dobles`:
@@ -72,11 +81,14 @@ from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
 
+from sqlalchemy import Table
 from sqlalchemy.sql import operators
 from sqlalchemy.sql.dml import Update
-from sqlalchemy.sql.elements import BinaryExpression, BindParameter, BooleanClauseList, Grouping, Null
+from sqlalchemy.sql.elements import BinaryExpression, BindParameter, BooleanClauseList, Grouping, Null, UnaryExpression
 
 from app.models.audit_log import AuditLog
+from app.models.consent import Consent
+from app.models.consent_version import ConsentVersion
 from app.models.password_reset_token import PasswordResetToken
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session
@@ -229,6 +241,46 @@ def _entidad(stmt: Any) -> Any:
     return descripciones[0]["entity"] if descripciones else None
 
 
+def _ordenar(stmt: Any, filas: list[Any]) -> list[Any]:
+    """Las filas en el orden del `ORDER BY`, como las ordenaría PostgreSQL.
+
+    Solo sabe ordenar por columnas, ascendente o descendente, con los NULL al final
+    en ascendente y al principio en descendente; con otra cosa falla en vez de
+    mentir. Dos filas que empatan en todas las claves quedan en el orden en que el
+    doble las tiene (la ordenación es estable): la base no promete ninguno.
+    """
+    for clausula in reversed(stmt._order_by_clauses):
+        descendente = False
+        if isinstance(clausula, UnaryExpression):
+            if clausula.modifier not in (operators.desc_op, operators.asc_op):
+                raise NotImplementedError(f"el doble no sabe ordenar por {clausula}: actualízalo")
+            descendente = clausula.modifier is operators.desc_op
+            clausula = clausula.element
+        if not isinstance(getattr(clausula, "table", None), Table):
+            raise NotImplementedError(f"el doble solo ordena por columnas, no por {clausula}: actualízalo")
+        filas = sorted(
+            filas,
+            key=lambda fila, clave=clausula.key: (getattr(fila, clave) is None, getattr(fila, clave)),
+            reverse=descendente,
+        )
+    return filas
+
+
+def _limitar(stmt: Any, filas: list[Any]) -> list[Any]:
+    """Las filas que deja pasar el `LIMIT` de la sentencia."""
+    return filas if stmt._limit is None else filas[: stmt._limit]
+
+
+def _proyectar(stmt: Any, filas: list[Any]) -> list[Any]:
+    """Lo que devuelve el `select`: la fila entera, o la columna que pide si pide solo una."""
+    descripciones = stmt.column_descriptions
+    if len(descripciones) == 1 and descripciones[0]["expr"] is descripciones[0]["entity"]:
+        return filas
+    if len(descripciones) == 1:
+        return [getattr(fila, descripciones[0]["name"]) for fila in filas]
+    raise NotImplementedError("el doble solo devuelve la fila entera o una columna: actualízalo")
+
+
 class FakeResult:
     """Doble de `Result` con lo justo que consume el servicio."""
 
@@ -278,6 +330,8 @@ class FakeAsyncSession:
         *,
         eventos: list[SafetyEvent] | None = None,
         sesiones: list[Session] | None = None,
+        consentimientos: list[Consent] | None = None,
+        versiones: list[ConsentVersion] | None = None,
     ) -> None:
         self.users: dict[uuid.UUID, User] = {u.id: u for u in (users or [])}
         # Filas de `audit_logs` que «ya existían» antes de la prueba.
@@ -287,6 +341,10 @@ class FakeAsyncSession:
         # Y de `safety_events` y `sessions`, servidas igual que la bitácora.
         self.eventos: list[SafetyEvent] = list(eventos or [])
         self.sesiones: list[Session] = list(sesiones or [])
+        # Y de `consents` y `consent_versions`, en el orden en que se dan: es el que
+        # tienen dos filas empatadas en el `ORDER BY` (`_ordenar`).
+        self.consentimientos: list[Consent] = list(consentimientos or [])
+        self.versiones: list[ConsentVersion] = list(versiones or [])
         self.added: list[Any] = []
         self.deleted: list[Any] = []
         self.statements: list[Any] = []
@@ -314,6 +372,14 @@ class FakeAsyncSession:
             return FakeResult([f for f in filas if cumple_el_where(stmt.whereclause, f)])
         if entidad is Session:
             return FakeResult([f for f in self.sesiones if cumple_el_where(stmt.whereclause, f)])
+        if entidad in (Consent, ConsentVersion):
+            if stmt._distinct:
+                # El `DISTINCT ON` del panel: el doble no lo emula, y sin él devolvería
+                # todas las filas en vez de una por persona.
+                raise NotImplementedError("el doble no sabe aplicar DISTINCT: actualízalo")
+            filas = self.consentimientos if entidad is Consent else self.versiones
+            filas = [f for f in filas if cumple_el_where(stmt.whereclause, f)]
+            return FakeResult(_proyectar(stmt, _limitar(stmt, _ordenar(stmt, filas))))
         wanted = _bound_uuids(stmt)
         correos = _bound_emails(stmt)
 

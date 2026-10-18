@@ -68,6 +68,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.consent import Consent
 from app.models.user import User
+from app.repositories.consent_repository import LATEST_CONSENT_ORDER
 
 # Sentinel scope value that opts the user into research/analytics use.
 # Mirrors ``ConsentScope.uso_mejora_anon`` in schemas/consent.py and the
@@ -79,9 +80,13 @@ async def get_research_eligible_user_ids(db: AsyncSession) -> list[uuid.UUID]:
     """Return the user_ids whose *latest active* consent has research scope.
 
     "Latest active" means: most recent ``accepted_at`` among rows where
-    ``revoked_at IS NULL``. A user with multiple historical consents
-    (because the document was republished and they re-accepted) is
-    represented by the newest non-revoked row.
+    ``revoked_at IS NULL``, and of two with the same ``accepted_at``, the
+    one with the larger ``id`` — the single rule of "the latest consent",
+    ``LATEST_CONSENT_ORDER`` in ``consent_repository.py``, the same one the
+    student's access and the admin panel use (third code review,
+    2026-10-18). A user with multiple historical consents (because the
+    document was republished and they re-accepted) is represented by the
+    newest non-revoked row.
 
     Returns an empty list if nobody qualifies. Callers that filter
     ``User.id.in_(eligible_ids)`` will then return empty result sets,
@@ -93,7 +98,7 @@ async def get_research_eligible_user_ids(db: AsyncSession) -> list[uuid.UUID]:
     consent_version they accepted historically). The UNIQUE constraint
     ``uq_consents_user_version`` keeps each (user, version) pair unique,
     but doesn't restrict to one row per user. ROW_NUMBER per user
-    ordered by accepted_at DESC picks the "current" consent, and we
+    ordered by ``LATEST_CONSENT_ORDER`` picks the "current" consent, and we
     only count the user if THAT row has scope == 'uso_mejora_anon'.
     Without this, a user who downgraded from research scope to
     ``solo_uso`` would still be eligible because their older
@@ -129,7 +134,7 @@ async def get_research_eligible_user_ids(db: AsyncSession) -> list[uuid.UUID]:
     """
     row_number = func.row_number().over(
         partition_by=Consent.user_id,
-        order_by=Consent.accepted_at.desc(),
+        order_by=LATEST_CONSENT_ORDER,
     ).label("rn")
 
     latest_consent_sq = (

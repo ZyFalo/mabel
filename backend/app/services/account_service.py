@@ -13,6 +13,7 @@ from app.models.message_report import MessageReport
 from app.models.preference import Preference
 from app.models.session import Session
 from app.models.user import User
+from app.repositories.consent_repository import LATEST_CONSENT_ORDER
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
 from app.services.audit_service import anonimizar_bitacora, audit_log_action
@@ -170,13 +171,15 @@ class AccountService:
             "created_at": user.created_at.isoformat() if user.created_at else None,
         }
 
-        # Consent data
+        # Consent data: el último consentimiento, con la regla de todas sus
+        # lecturas (`LATEST_CONSENT_ORDER`): con dos empatados, el mismo que ve
+        # la puerta y enseña el panel.
         consent_data = None
         result = await self.db.execute(
             select(Consent, ConsentVersion.version)
             .join(ConsentVersion, Consent.consent_version_id == ConsentVersion.id)
             .where(Consent.user_id == user_id)
-            .order_by(Consent.accepted_at.desc())
+            .order_by(*LATEST_CONSENT_ORDER)
             .limit(1)
         )
         row = result.first()

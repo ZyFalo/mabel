@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.consent import Consent
 from app.models.session import Session as SessionModel
+from app.repositories.consent_repository import LATEST_CONSENT_ORDER
 
 
 class HistoryService:
@@ -46,11 +47,15 @@ class HistoryService:
         usuario. Devuelve None si no hay consentimiento — en ese caso
         el caller debe tratar al usuario como `solo_uso` (mas
         restrictivo, no asumir base legal extendida).
+
+        «Mas reciente» con la regla de todas las lecturas del ultimo
+        consentimiento (`LATEST_CONSENT_ORDER`): con dos empatados, el de
+        `id` mayor, el mismo que ve la puerta y enseña el panel.
         """
         result = await self.db.execute(
             select(Consent.scope)
             .where(Consent.user_id == user_id, Consent.revoked_at.is_(None))
-            .order_by(Consent.accepted_at.desc())
+            .order_by(*LATEST_CONSENT_ORDER)
             .limit(1)
         )
         return result.scalar_one_or_none()

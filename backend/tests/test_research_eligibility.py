@@ -12,7 +12,8 @@ que prohíbe el principio de finalidad de la Ley 1581/2012.
 La regla tiene tres partes y las tres se prueban:
 
 1. Solo cuenta el consentimiento **más reciente** no revocado de cada
-   persona (por eso hay un `ROW_NUMBER()` particionado).
+   persona (por eso hay un `ROW_NUMBER()` particionado), y con dos
+   empatados, el de `id` mayor: la regla de `LATEST_CONSENT_ORDER`.
 2. Ese consentimiento debe tener alcance `uso_mejora_anon`.
 3. El rol debe ser `student` — el personal no es cohorte de estudio.
 
@@ -78,7 +79,11 @@ class TestEstructuraDeLaConsulta:
     async def test_solo_mira_el_consentimiento_mas_reciente_de_cada_persona(self):
         sql = _normalizado(_sql(await _sentencia_real(), postgresql.dialect()))
 
-        assert "row_number() OVER (PARTITION BY consents.user_id ORDER BY consents.accepted_at DESC)" in sql
+        # Con el desempate de «el último consentimiento» (`LATEST_CONSENT_ORDER`, tercera revisión).
+        assert (
+            "row_number() OVER (PARTITION BY consents.user_id ORDER BY consents.accepted_at DESC, consents.id DESC)"
+            in sql
+        )
         assert "rn = 1" in sql
 
     async def test_descarta_los_consentimientos_revocados(self):
@@ -122,9 +127,7 @@ class TestEstructuraDeLaConsulta:
         """Guarda contra el error silencioso: una errata en `RESEARCH_SCOPE`
         no rompería nada, solo dejaría a TODO el mundo fuera del estudio y
         el panel enseñaría ceros sin explicación."""
-        check = next(
-            c for c in Consent.__table__.constraints if getattr(c, "name", None) == "chk_consents_scope"
-        )
+        check = next(c for c in Consent.__table__.constraints if getattr(c, "name", None) == "chk_consents_scope")
         alcances = set(re.findall(r"'([a-z_]+)'", str(check.sqltext)))
 
         assert RESEARCH_SCOPE in alcances
@@ -190,8 +193,11 @@ def _usuario(uid: str, rol: str = "student") -> dict:
     return {"id": uid, "role": rol, "email": f"{uid}@academia.umb.edu.co"}
 
 
-def _consentimiento(uid: str, alcance: str, aceptado: str, revocado: str | None = None) -> dict:
-    return {"user_id": uid, "scope": alcance, "accepted_at": aceptado, "revoked_at": revocado}
+def _consentimiento(
+    uid: str, alcance: str, aceptado: str, revocado: str | None = None, *, consentimiento_id: str | None = None
+) -> dict:
+    fila = {"user_id": uid, "scope": alcance, "accepted_at": aceptado, "revoked_at": revocado}
+    return fila if consentimiento_id is None else {"id": consentimiento_id, **fila}
 
 
 class TestSemanticaDeLaRegla:
@@ -254,6 +260,28 @@ class TestSemanticaDeLaRegla:
 
         assert resultado == {"u1"}
 
+    @pytest.mark.parametrize("investigacion_primero", [True, False], ids=["investigación primero", "solo_uso primero"])
+    @pytest.mark.parametrize("gana_investigacion", [True, False], ids=["id mayor: investigación", "id mayor: solo_uso"])
+    async def test_con_dos_empatados_manda_el_de_id_mayor(self, elegibles, investigacion_primero, gana_investigacion):
+        """Dos aceptaciones escritas en la misma transacción comparten `accepted_at`. Sin
+        desempate, cada motor elige una, y el panel podía decir una cosa y la tesis contar
+        otra. La regla es la del panel y la puerta: manda el `id` mayor (tercera revisión,
+        `test_ultimo_consentimiento.py`)."""
+        menor, mayor = "00000000-0000-4000-8000-000000000001", "ffffffff-ffff-4fff-bfff-ffffffffffff"
+        aceptado = "2026-03-02T11:30:00+00:00"
+        filas = [
+            _consentimiento(
+                "u1", "uso_mejora_anon", aceptado, consentimiento_id=mayor if gana_investigacion else menor
+            ),
+            _consentimiento("u1", "solo_uso", aceptado, consentimiento_id=menor if gana_investigacion else mayor),
+        ]
+
+        resultado = elegibles([_usuario("u1")], filas if investigacion_primero else filas[::-1])
+
+        assert resultado == ({"u1"} if gana_investigacion else set()), (
+            "con dos consentimientos empatados, la elegibilidad no eligió el de `id` mayor"
+        )
+
     async def test_el_consentimiento_revocado_no_cuenta_ni_para_ordenar(self, elegibles):
         """Una revocación posterior no «tapa» al consentimiento vigente: las
         filas revocadas se descartan ANTES de numerar, así que el alcance que
@@ -262,9 +290,7 @@ class TestSemanticaDeLaRegla:
             [_usuario("u1")],
             [
                 _consentimiento("u1", "uso_mejora_anon", "2026-01-10T09:00:00+00:00"),
-                _consentimiento(
-                    "u1", "solo_uso", "2026-03-02T11:30:00+00:00", revocado="2026-03-03T08:00:00+00:00"
-                ),
+                _consentimiento("u1", "solo_uso", "2026-03-02T11:30:00+00:00", revocado="2026-03-03T08:00:00+00:00"),
             ],
         )
 

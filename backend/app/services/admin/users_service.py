@@ -41,6 +41,7 @@ from app.models.preference import Preference
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
 from app.models.user import User
+from app.repositories.consent_repository import LATEST_CONSENT_ORDER
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.schemas.admin import UserAdminDetail, UserAdminListItem
 from app.services.audit_service import anonimizar_bitacora, audit_log_action
@@ -75,7 +76,7 @@ class AdminUsersService:
       For each user we derive one of {ok, no_consent, revoked, new_version_required}
       using the same semantics as `ConsentService.get_consent_status`.
       The list endpoint asks for the latest consent of every user in ONE query
-      (`DISTINCT ON (user_id) ... ORDER BY user_id, accepted_at DESC`) and for
+      (`DISTINCT ON (user_id)`, ordered by `LATEST_CONSENT_ORDER`) and for
       their conversation totals in another, so it makes the same number of
       queries whatever the page size (E-4, cambio `rendimiento`; it was 3 + 2N).
       The status itself is still derived here, in Python, with the same
@@ -115,22 +116,23 @@ class AdminUsersService:
         o los usuarios que pasan los filtros del listado como subconsulta (y no como
         una lista de ids, que con muchos usuarios no cabe en una sentencia).
 
-        Es la ÚNICA regla de «el último consentimiento»: la usan el listado, por lotes, y
-        la ficha (`get_user_detail`), con un solo usuario. `DISTINCT ON (user_id)` con
-        `ORDER BY user_id, accepted_at DESC, id DESC` se queda con el más reciente de cada
-        usuario, y sirve el índice `idx_consents_user_latest (user_id, accepted_at DESC)`.
-        El orden TIENE que ser descendente: ascendente daría el más antiguo, y un
-        estudiante que aceptó la versión vieja y después la nueva saldría como
-        «nueva versión requerida». Y TIENE que desempatar: dos aceptaciones escritas en la
-        misma transacción comparten `accepted_at` (`CURRENT_TIMESTAMP` es la hora de inicio
-        de la transacción), y sin un orden total cada pantalla podía escoger una fila
-        distinta y enseñar un estado distinto del mismo estudiante. Manda el `id` mayor.
+        La usan el listado, por lotes, y la ficha (`get_user_detail`), con un solo
+        usuario. `DISTINCT ON (user_id)`, ordenado por usuario y después por la regla de
+        «el último consentimiento» (`LATEST_CONSENT_ORDER`, en el repositorio de
+        consentimientos: el más reciente y, si dos empatan, el de `id` mayor), se queda
+        con uno por usuario, y sirve el índice `idx_consents_user_latest (user_id,
+        accepted_at DESC)`. La regla es la misma que la del acceso del estudiante, la
+        elegibilidad para la investigación, la exportación y el borrado del historial:
+        con un empate, el panel enseña lo mismo que deciden ellos (tercera revisión de
+        código, 2026-10-18). El orden TIENE que ser descendente: ascendente daría el más
+        antiguo, y un estudiante que aceptó la versión vieja y después la nueva saldría
+        como «nueva versión requerida».
         """
         result = await self.db.execute(
             select(Consent)
             .ext(distinct_on(Consent.user_id))
             .where(de_quienes)
-            .order_by(Consent.user_id, Consent.accepted_at.desc(), Consent.id.desc())
+            .order_by(Consent.user_id, *LATEST_CONSENT_ORDER)
         )
         return {c.user_id: c for c in result.scalars().all()}
 
