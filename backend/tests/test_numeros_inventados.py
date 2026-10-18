@@ -489,6 +489,39 @@ class TestLaVentana:
         assert corte.get("motivo") == MOTIVO_NUMERO
         assert mostrado == visible + FRASE_DE_NUMEROS, f"el corte dejó un trozo de oración colgando: {mostrado!r}"
 
+    @pytest.mark.parametrize("tamano", [1, 4, 50, 1000], ids=["trozos-de-1", "trozos-de-4", "trozos-de-50", "entera"])
+    @pytest.mark.parametrize(
+        ("respuesta", "visible"),
+        [
+            pytest.param(
+                "Hola. **Respira hondo.** El teléfono es 320 555 1234, escríbele cuando quieras.",
+                "Hola. **Respira hondo.** ",
+                id="negrita-corta",
+            ),
+            pytest.param(
+                "**Hay personas preparadas para escucharte a cualquier hora del día y de la noche, sin juzgarte, "
+                "y que te pueden orientar.** Llama al 320 555 1234 si lo necesitas.",
+                "**Hay personas preparadas para escucharte a cualquier hora del día y de la noche, sin juzgarte, "
+                "y que te pueden orientar.** ",
+                id="negrita-larga",
+            ),
+            pytest.param(
+                "Te entiendo. «Nadie tiene que pasar por esto solo.» Escríbele al 320 555 1234 cuando puedas.",
+                "Te entiendo. «Nadie tiene que pasar por esto solo.» ",
+                id="comillas",
+            ),
+        ],
+    )
+    async def test_un_punto_seguido_de_una_marca_cierra_la_oracion(self, respuesta, visible, tamano):
+        """Una sola definición de oración en el texto original y en el plegado (tercera
+        revisión, problema 2): en el original, un punto seguido de «**», «»» o «"» no
+        cerraba la oración, y el corte se llevaba «Respira hondo.» o dejaba «…orientar.**
+        Llama al» colgando."""
+        mostrado, corte, _ = await por_la_guarda(respuesta, tamano)
+
+        assert corte.get("motivo") == MOTIVO_NUMERO
+        assert mostrado == visible + FRASE_DE_NUMEROS, f"el corte no empieza en la oración del número: {mostrado!r}"
+
     async def test_tras_una_lista_la_frase_va_en_parrafo_aparte(self):
         """Pegada a la última entrada que queda, el markdown la metería en esa viñeta."""
         respuesta = "Estoy contigo.\n\n- Línea 106\n- 141\n- 192\n\nTodas son gratuitas."

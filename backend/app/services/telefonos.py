@@ -223,10 +223,14 @@ LECTURA_HACIA_ATRAS = 300
 # «Dr.», «Dra.», «Sr.», «Sra.», «Srta.», «prof.», «lic.», «a. m.», «p. m.». Es la
 # única definición de oración de la guarda: la usan la lectura del número y el
 # corte (`inicio_de_oracion`), que antes tenía la suya y tomaba «tel. » por un
-# final (segunda revisión de lo integrado, hallazgo 3).
+# final (segunda revisión de lo integrado, hallazgo 3). Y vale igual en el texto
+# original y en el plegado: tras el signo pueden ir marcas de cierre («**», «»», «"»,
+# un paréntesis), que el plegado convierte en espacios; sin ellas, en el original
+# «Respira hondo.** El teléfono…» no cerraba la oración, y el corte se llevaba
+# «Respira hondo.» o dejaba «…orientar.** Llama al» colgando (tercera revisión).
 _FIN_DE_ORACION = re.compile(
     r"(?<!\bext)(?<!\btel)(?<!\bcel)(?<!\bn[uú]m)(?<!\bnro)(?<!\bdr)(?<!\bdra)(?<!\bsr)(?<!\bsra)(?<!\bsrta)"
-    r"(?<!\bprof)(?<!\blic)(?<!\b[ap])(?<!\b[ap]\.m)[.!?…]+(?=\s|$)|\n",
+    r"(?<!\bprof)(?<!\blic)(?<!\b[ap])(?<!\b[ap]\.m)[.!?…]+[*_`~»”’\"')\]]*(?=\s|$)|\n",
     re.I,
 )
 _MARCAS_DE_FORMATO = re.compile(r"[*_`~«»\"“”„'‘’´]")
