@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures'
 import { entrarComoEstudiante } from './apoyo'
 
 const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'

@@ -10,6 +10,8 @@
 **/.cache
 
 backend/uploads
+# El build del frontend que se copia a mano para las e2e del proyecto `build`: la imagen trae el suyo.
+backend/static
 backend/.pytest_cache
 backend/.ruff_cache
 

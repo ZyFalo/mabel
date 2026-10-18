@@ -24,6 +24,10 @@ npm-debug.log*
 dist/
 *.tsbuildinfo
 
+# El build del frontend servido por FastAPI en local, para el proyecto `build` de
+# las e2e (la imagen de producción lo copia ahí en su etapa 2; docs/TESTING_STRATEGY.md)
+backend/static/
+
 # IDE
 .idea/
 *.swp

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import type { Locator, Page } from '@playwright/test'
 
 /**
@@ -17,6 +19,22 @@ export const TAMANOS = [
   { nombre: 'iPhone Pro Max (430)', width: 430, height: 932 },
   { nombre: 'Frontera de diseño (768)', width: 768, height: 1024 },
 ] as const
+
+const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
+let fuenteDeAxe: string | undefined
+
+/**
+ * Pone axe-core en la página (`window.axe`).
+ *
+ * Con `page.evaluate` y no con `page.addScriptTag`: este crea un `<script>` en
+ * línea, y la política de contenido de la aplicación servida (`script-src 'self'`,
+ * proyecto `build`) lo bloquea. `evaluate` va por el protocolo del navegador, que
+ * la política no limita, y funciona igual contra el servidor de Vite.
+ */
+export async function inyectarAxe(page: Page) {
+  fuenteDeAxe ??= readFileSync(AXE, 'utf8')
+  await page.evaluate(fuenteDeAxe)
+}
 
 /** Entra con una cuenta de estudiante sembrando el token, sin pasar por el formulario. */
 export async function entrarComoEstudiante(page: Page, email: string, password: string) {

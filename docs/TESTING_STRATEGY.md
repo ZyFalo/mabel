@@ -251,6 +251,39 @@ Con los alcances del administrador (2026-10-17, cambio `alcances-del-admin`): **
 
 **Mutación.** Se revirtieron catorce de los arreglos que estas pruebas vigilan —diez de la fase y cuatro de su `/review`—, y en los catorce cayó la prueba correspondiente con su mensaje. El detalle está en `docs/ADMIN_PANEL.md` §13.6.
 
+### 4.6 E2E contra el build servido por FastAPI: el proyecto `build` (SEG-08b, 2026-10-17)
+
+Las e2e de §4.3 a §4.5 corren contra el servidor de Vite, que **no pone ninguna cabecera de seguridad**: una `Content-Security-Policy` puesta por FastAPI no la ejercitaba ninguna. Para poder desplegar la política (D9 de `sesion-y-cabeceras`, `docs/DEPLOY_RUNBOOK.md` §3.9) sin romper en silencio las fuentes, la voz, el service worker o el panel, Playwright tiene un segundo proyecto, `build`, que apunta al 8000 con el build de producción.
+
+**Montarlo** (el backend de §4.4 con el modelo falso, y además):
+
+```bash
+cd frontend && VITE_API_URL=/api/v1 npm run build     # como el Dockerfile
+rm -rf ../backend/static && cp -R dist ../backend/static   # `backend/static/` está en .gitignore
+# backend y base como siempre; no hace falta Vite
+E2E_BUILD=1 npx playwright test --project=build       # la serie; o un archivo
+```
+
+- **Existe solo con `E2E_BUILD=1`.** Sin la variable, `npx playwright test` a secas sigue corriendo únicamente el proyecto `chromium`, como antes; el `build` necesita el build en `backend/static`.
+- **Los service workers van bloqueados** (`serviceWorkers: 'block'`): con uno activo, `page.route` no ve las peticiones que el service worker contesta (el historial de conversaciones y las fuentes), y varias e2e simulan justo esas. Solo `politica-de-contenido.spec.ts` los permite, porque es lo que mide.
+- **Con `backend/static` presente, los pytest cambian de entorno**: `app.main` registra la SPA al importarse. La suite pasa igual (comprobado: 2644 con y sin él); `tests/test_cabeceras_de_seguridad.py` no depende de que exista, porque ejecuta `main.py` otra vez sobre una carpeta temporal.
+
+**El detector** (`e2e/fixtures.ts`). Toda e2e importa `test` de `./fixtures` en vez de `@playwright/test` (las 21 existentes cambiaron esa línea, nada más). Es una fixture automática: recoge los `securitypolicyviolation` de cada documento, por una función expuesta que sobrevive a las navegaciones, y los avisos de la consola de Chromium que nombran la política, y **falla la prueba si hay alguno**. En el proyecto `chromium` no hay política y la lista siempre sale vacía. Una prueba que provoca una violación a propósito la lee y la borra con `limpiar()`. **No ve** lo que ocurre dentro de un worklet, un worker o el service worker: Chromium no informa de un `addModule` bloqueado (ni evento ni consola, medido con una sonda). Por eso `politica-de-contenido.spec.ts` los comprueba por otro lado: el service worker con un `fetch` dentro del worker y un `securitypolicyviolation` escuchado allí (con una contraprueba contra un origen no admitido), y el medidor de voz mirando la llamada real del hook a `audioWorklet.addModule` con Mabel hablando.
+
+**Axe bajo la política.** `page.addScriptTag` crea un `<script>` en línea y `script-src 'self'` lo bloquea. `inyectarAxe` (`e2e/apoyo.ts`) usa `page.evaluate(fuente)`, que va por el protocolo y funciona igual contra Vite; lo usan `violacionesAxe` y `contraste-del-estudiante.spec.ts`.
+
+**`politica-de-contenido.spec.ts`** (16 pruebas, solo en `build`; el proyecto `chromium` la ignora): que `/`, la API, `sw.js` y el worklet llevan las cabeceras; que el detector detecta (un script en línea, un worklet `blob:`, una imagen de otro origen); el recorrido del estudiante (Inicio, SOS, Ajustes, chat y voz); las fuentes de Google se piden; el procesador del medidor carga del propio origen y se sirve como JavaScript; el modo voz con micrófono de pruebas del propio Chromium; el service worker activo bajo la política; y el panel (sus ocho pantallas y los diálogos que llevan un `<style>`: deshabilitar, cambiar de rol, acción masiva y reactivar).
+
+**Qué se midió el 2026-10-17** (la serie completa, 22 archivos). Sin política, como línea base: 151 pasan y 2 fallan, y las 2 que no corrieron son de un `describe` en serie que se detiene al primer fallo. Con la política y el detector: **169 pasan y 2 fallan**, las dos de abajo, y ninguna violación de la política en toda la serie. En el proyecto `chromium` (Vite), con la fixture nueva en las 21 specs: **155 pasan**. Tres archivos se comportan distinto en el build que en Vite, **sin relación con la política** (fallan igual sin ella):
+
+| Archivo | Qué pasa en el build | En Vite |
+|---|---|---|
+| `anillo-de-foco.spec.ts` (Inicio y chat) | Falla la mitad de las veces con «sin marca de foco: Mensaje para Mabel» (8 de 16 en el build, 0 de 2 en Vite). El anillo del cuadro de texto del compositor lo dibuja su contenedor (`focused`), no el `<textarea>` (`outline: none`), y la prueba mira solo el elemento enfocado: depende de si el tabulador llega a él dentro de los 14 o 12 pasos, que cambia con el tiempo de carga. Hipótesis, no medida. | pasa |
+| `cabecera-comun.spec.ts` › «el botón SOS no salta al cambiar de modo» | Falla 7 de 8 veces, con y sin política: el botón se desplaza de 2,2 a 5,8 px entre `/chat` y `/voice` (tolera 2). Puede ser un cambio real de maquetación del build (tipografía de respaldo mientras no llegan las fuentes de Google) y conviene mirarlo con un teléfono. | pasa |
+| `espera-en-frio.spec.ts` › «un error del servidor corta la espera en frío…» | Falló una vez en la serie y pasó 8 de 8 al repetirla: depende de la carga de la máquina (el reloj falso y la espera del aviso). | pasa |
+
+**Mutaciones** (M43 a M47, M61 y M62 de `design.md`): la política alterada en `cabeceras_de_seguridad.py` hace caer la prueba estática, y alterada a través de un envoltorio (sin tocar el archivo) hace caer las e2e que le corresponden: 5 con `'unsafe-inline'` en `script-src`, 1 sin las fuentes en `connect-src`, 2 sin `'unsafe-inline'` en estilos y 9 sin `fonts.googleapis.com` en `style-src`. El worklet vuelto a `blob:` cae en la vitest y, con el build reconstruido, en la e2e del modo voz.
+
 ## 5. CI (`.github/workflows/ci.yml`)
 
 Existe desde el 2026-09-15. Se ejecuta en cada push a `master`, `release/**` y `feat/**`, en los pull request y a mano (`workflow_dispatch`). Tres jobs:

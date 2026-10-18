@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures'
 import { entrarComoEstudiante, medirZonaPulsable } from './apoyo'
 
 const API = 'http://localhost:8000/api/v1'

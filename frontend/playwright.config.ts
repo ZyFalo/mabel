@@ -13,7 +13,22 @@ import { defineConfig, devices } from '@playwright/test'
  * en el 8000). No se arranca solo a propósito: estas pruebas se ejecutan
  * a mano o en un trabajo aparte del CI, no en cada push, porque dependen
  * de una base de datos con datos.
+ *
+ * Dos proyectos:
+ *
+ * - `chromium` (el de siempre): la aplicación en el servidor de Vite (5173),
+ *   sin ninguna cabecera de seguridad.
+ * - `build` (SEG-08b, D9 de `sesion-y-cabeceras`): el build de producción servido
+ *   por FastAPI en el 8000, con la `Content-Security-Policy` puesta. Solo existe
+ *   si `E2E_BUILD=1`, para que `npx playwright test` a secas no lo corra (necesita
+ *   el build en `backend/static`): `docs/TESTING_STRATEGY.md` §4.6 dice cómo
+ *   montarlo. Lleva los service workers bloqueados, porque con uno activo
+ *   `page.route` no ve las peticiones que el service worker contesta (el historial
+ *   y las fuentes), y varias pruebas simulan justo esas; la prueba de la política
+ *   (`politica-de-contenido.spec.ts`) los permite, porque es lo que mide.
  */
+const CONTRA_EL_BUILD = process.env.E2E_BUILD === '1'
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 30_000,
@@ -27,7 +42,24 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      // Mide la política de contenido, que el servidor de Vite no pone.
+      testIgnore: /politica-de-contenido\.spec\.ts/,
+    },
+    ...(CONTRA_EL_BUILD
+      ? [
+          {
+            name: 'build',
+            use: {
+              ...devices['Desktop Chrome'],
+              baseURL: 'http://localhost:8000',
+              serviceWorkers: 'block' as const,
+            },
+          },
+        ]
+      : []),
   ],
   // El modelo falso sí se arranca solo: no depende de ninguna base ni de
   // secretos, y sin él `saludo-sin-historial.spec.ts` no tiene contra qué

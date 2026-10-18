@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 import type * as Axe from 'axe-core'
+import { inyectarAxe } from './apoyo'
 
 /**
  * Lo que comparten las pruebas del panel de administración.
@@ -18,7 +18,6 @@ const API = 'http://localhost:8000/api/v1'
 const RAIZ = fileURLToPath(new URL('../..', import.meta.url))
 const BACKEND = path.join(RAIZ, 'backend')
 const PYTHON = process.env.E2E_PYTHON ?? path.join(BACKEND, '.venv', 'bin', 'python')
-const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
 
 export type RolDePersonal = 'admin' | 'clinical_reviewer'
 
@@ -106,7 +105,7 @@ export async function esperarQuietud(page: Page) {
  */
 export async function violacionesAxe(page: Page): Promise<string[]> {
   await esperarQuietud(page)
-  await page.addScriptTag({ path: AXE })
+  await inyectarAxe(page)
   return page.evaluate(async () => {
     const axe = (window as unknown as { axe: typeof Axe }).axe
     const r = await axe.run(document, {

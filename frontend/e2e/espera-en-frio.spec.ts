@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from '@playwright/test'
+import { test, expect, type Page, type Route } from './fixtures'
 import { COLD_WAIT_HINT, COLD_WAIT_IN_WORDS, COLD_WAIT_SECONDS } from '../src/constants/llmWait'
 import { respuestaDelSaludo } from './apoyo'
 

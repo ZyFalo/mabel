@@ -375,7 +375,7 @@ Toda: el documento de la SPA, sus archivos, `sw.js`, la API, los errores que res
 | `X-Content-Type-Options` | `nosniff` | |
 | `Referrer-Policy` | `same-origin` | No `strict-origin-when-cross-origin`: las rutas llevan el id de la conversación (`/session/<uuid>/chat`) y lo único que se pide a otro origen son las fuentes de Google. |
 | `X-Frame-Options` | `DENY` | |
-| `Content-Security-Policy` | hoy `frame-ancestors 'none'` | La política completa (scripts, estilos, fuentes…) entra en su propio despliegue (SEG-08b), por separado para poder revertirla sola. |
+| `Content-Security-Policy` | la política de abajo | SEG-08b. Entra en su propio despliegue, aparte de las otras cabeceras, para poder revertirla sola. |
 | `Strict-Transport-Security` | `max-age=86400` | **Solo con `CANONICAL_HOST` configurado.** Un día en el primer despliegue; sin `includeSubDomains` ni `preload`. |
 
 Queda fuera el **500** de una excepción no controlada: lo genera `ServerErrorMiddleware`, que Starlette pone por fuera de los middlewares propios. Es texto plano y sin datos.
@@ -394,6 +394,40 @@ done
 ```
 
 Y la redirección canónica, que también las lleva: `curl -sI https://www.soymabel.com/login`.
+
+#### La política de contenido (SEG-08b)
+
+```
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+font-src 'self' https://fonts.gstatic.com; img-src 'self';
+connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com;
+worker-src 'self'; manifest-src 'self'; media-src 'self'; object-src 'none';
+base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+| Directiva | Por qué es así |
+|---|---|
+| `script-src 'self'` | El build no tiene scripts en línea (`index.html` carga `/assets/index-*.js` y `/registerSW.js`). Tampoco `blob:` ni `'unsafe-eval'`: el procesador de audio del medidor de voz es un archivo propio, `/rms-meter-worklet.js` (`frontend/public/`), no un `Blob`. |
+| `style-src ... 'unsafe-inline' https://fonts.googleapis.com` | La hoja de Google Fonts de `index.html`; y `'unsafe-inline'` porque cuatro diálogos del panel (`BulkActionModal`, `ChangeRoleModal`, `DisableUserModal`, `EnableUserModal`) llevan un `<style>` con un `@keyframes spin`. Quitarlo es mover esa regla a `index.css`. Los `style={}` de React van por CSSOM y no cuentan. |
+| `font-src ... https://fonts.gstatic.com` | Los archivos woff2 de Google Fonts. |
+| `connect-src ... fonts.googleapis.com fonts.gstatic.com` | **Las fuentes llevan sus orígenes aquí porque el service worker las descarga con `fetch`** (`CacheFirst`), y al service worker le rige la política de la respuesta de `sw.js`. Sin ellos, la PWA se quedaría sin sus fuentes. |
+| `img-src`, `worker-src`, `manifest-src`, `media-src 'self'` | Todo es del propio origen (el avatar es `<img>` sobre SVG propios). Sin `data:`: el build no tiene ninguna URI `data:`. |
+| `object-src 'none'`, `base-uri`, `form-action`, `frame-ancestors` | Cierres habituales. Nada se enmarca ni se incrusta. |
+
+**Excepción: `/docs` y `/redoc`.** Swagger UI y ReDoc cargan scripts de un CDN y llevan uno en línea, y con esta política no abrirían ni en local. Esas rutas (y `/docs/oauth2-redirect`) conservan solo `frame-ancestors 'none'`.
+
+**Comprobarla.**
+
+```bash
+curl -sD - -o /dev/null https://soymabel.com/ | grep -i content-security-policy
+curl -sD - -o /dev/null https://soymabel.com/sw.js | grep -io "connect-src[^;]*"   # debe nombrar las dos fuentes
+```
+
+Y con el aparato en la mano (lo que ninguna prueba ve): abrir la aplicación instalada en un **iPhone y en un Android** y comprobar las fuentes (Nunito y Fraunces, no una tipografía de sistema), el avatar, el modo voz escuchando y que se pueda interrumpir a Mabel, el panel SOS y el panel de administración con sus diálogos. En el escritorio, la consola del navegador no debe mostrar ningún «Refused to …». Tarea 12.8 de `sesion-y-cabeceras`.
+
+**Si algo se rompe en producción.** Síntoma típico: una pantalla sin fuentes, sin voz o con un diálogo mal pintado, y en la consola de ese navegador un «Refused to load/apply/connect …» que nombra la directiva. La política va en **su propio commit**: se revierte ese commit y se despliega, sin tocar las demás cabeceras ni el tope del cuerpo. Para aflojar una directiva concreta sin revertir, la constante `POLITICA_DE_CONTENIDO` de `backend/app/middleware/cabeceras_de_seguridad.py` (y su copia en `tests/test_cabeceras_de_seguridad.py`). No hay ruta de informes ni modo `Report-Only`: exigirían una ruta pública sin autenticación que recibiría URL con ids de conversación (D9 de `sesion-y-cabeceras`).
+
+**Cómo se prueba antes de desplegar.** La serie e2e completa corre contra el build servido por FastAPI (el proyecto `build` de Playwright, `docs/TESTING_STRATEGY.md` §4.6) con un detector de `securitypolicyviolation` en cada prueba, y `politica-de-contenido.spec.ts` recorre el estudiante y el panel y comprueba que el detector detecta.
 
 #### Subir HSTS a un año, y la marcha atrás
 

@@ -316,7 +316,7 @@ async def test_si_una_ruta_fijo_la_suya_rige_la_de_la_aplicacion_sin_duplicarse(
     async def send(mensaje):
         enviados.append(mensaje)
 
-    await CabecerasDeSeguridadMiddleware(interior)({"type": "http", "headers": []}, None, send)
+    await CabecerasDeSeguridadMiddleware(interior)({"type": "http", "path": "/", "headers": []}, None, send)
 
     marcos = [v for k, v in enviados[0]["headers"] if k == b"x-frame-options"]
     assert marcos == [b"DENY"]
@@ -345,3 +345,90 @@ def test_una_cabecera_http_es_latin_1_y_estas_son_ascii():
 
     for nombre, valor in cabeceras_de_seguridad().items():
         assert nombre.isascii() and valor.isascii(), f"la cabecera {nombre} no es ASCII"
+
+
+# --- La política de contenido (SEG-08b, D9) ---------------------------------------------------------------
+
+
+def directivas(politica: str) -> dict[str, list[str]]:
+    """`script-src 'self'; img-src 'self'` → `{"script-src": ["'self'"], "img-src": ["'self'"]}`."""
+    resultado: dict[str, list[str]] = {}
+    for parte in politica.split(";"):
+        palabras = parte.split()
+        if palabras:
+            assert palabras[0] not in resultado, f"la directiva {palabras[0]} está repetida"
+            resultado[palabras[0]] = palabras[1:]
+    return resultado
+
+
+async def la_politica_de(ruta: str, aplicacion=app) -> dict[str, list[str]]:
+    async with cliente_de(aplicacion) as cliente:
+        respuesta = await cliente.get(ruta)
+    return directivas(respuesta.headers["content-security-policy"])
+
+
+# La de D9, directiva por directiva. Si cambia, cambia aquí y en `design.md` a la vez.
+POLITICA_ESPERADA = {
+    "default-src": ["'self'"],
+    "script-src": ["'self'"],
+    "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+    "font-src": ["'self'", "https://fonts.gstatic.com"],
+    "img-src": ["'self'"],
+    "connect-src": ["'self'", "https://fonts.googleapis.com", "https://fonts.gstatic.com"],
+    "worker-src": ["'self'"],
+    "manifest-src": ["'self'"],
+    "media-src": ["'self'"],
+    "object-src": ["'none'"],
+    "base-uri": ["'self'"],
+    "form-action": ["'self'"],
+    "frame-ancestors": ["'none'"],
+}
+
+
+async def test_la_politica_es_la_de_d9():
+    assert await la_politica_de("/api/v1/health") == POLITICA_ESPERADA
+
+
+async def test_la_politica_no_admite_scripts_en_linea():
+    politica = await la_politica_de("/api/v1/health")
+
+    assert politica["script-src"] == ["'self'"], f"script-src = {politica['script-src']}"
+    for directiva, fuentes in politica.items():
+        assert "'unsafe-eval'" not in fuentes, f"{directiva} admite 'unsafe-eval'"
+        if directiva != "style-src":
+            assert "'unsafe-inline'" not in fuentes, f"{directiva} admite 'unsafe-inline'"
+        assert "blob:" not in fuentes, f"{directiva} admite blob:"
+        assert "data:" not in fuentes, f"{directiva} admite data:"
+        assert "*" not in fuentes, f"{directiva} admite cualquier origen"
+        assert "http:" not in fuentes, f"{directiva} admite cualquier origen http"
+
+
+async def test_el_service_worker_puede_descargar_las_fuentes(app_con_la_spa):
+    """El service worker las pide con `fetch` (`CacheFirst`), y le aplica la política de la respuesta de `sw.js`."""
+    politica = await la_politica_de("/sw.js", app_con_la_spa)
+
+    for origen in ("https://fonts.googleapis.com", "https://fonts.gstatic.com"):
+        assert origen in politica["connect-src"], f"el service worker no podría descargar de {origen}"
+
+
+async def test_las_fuentes_y_los_estilos_de_google_se_admiten_donde_se_usan():
+    politica = await la_politica_de("/api/v1/health")
+
+    assert "https://fonts.googleapis.com" in politica["style-src"], "la hoja de Google Fonts"
+    assert "https://fonts.gstatic.com" in politica["font-src"], "los archivos woff2"
+    assert "'unsafe-inline'" in politica["style-src"], "cuatro diálogos del panel llevan un <style> en línea"
+
+
+@pytest.mark.parametrize("ruta", ["/docs", "/redoc"])
+async def test_la_documentacion_de_la_api_conserva_su_politica_minima(ruta):
+    """Swagger UI y ReDoc cargan scripts de un CDN y llevan uno en línea: con la política completa no abrirían."""
+    politica = await la_politica_de(ruta)
+
+    assert politica == {"frame-ancestors": ["'none'"]}
+
+
+async def test_el_resto_de_los_estados_lleva_la_politica_completa(app_con_la_spa):
+    async with cliente_de(app_con_la_spa) as cliente:
+        for ruta in ("/", "/sw.js", "/api/v1/no-existe", "/api/v1/users/me"):
+            respuesta = await cliente.get(ruta)
+            assert directivas(respuesta.headers["content-security-policy"]) == POLITICA_ESPERADA, ruta
