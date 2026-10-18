@@ -41,7 +41,13 @@ if [ -z "$PYTHON" ]; then
     exit 0
 fi
 
-"$PYTHON" "$REPO_ROOT/scripts/verify_docs.py" --staged --report-only
+# Salida 2 = error del entorno (falta PyYAML o git): se avisa y no se bloquea.
+# Las violaciones las bloquea el CI, no este gancho.
+ESTADO=0
+"$PYTHON" "$REPO_ROOT/scripts/verify_docs.py" --staged --report-only || ESTADO=$?
+if [ "$ESTADO" -ne 0 ]; then
+    echo "[pre-commit] WARNING: verify_docs no pudo ejecutarse (salida $ESTADO); ver el mensaje de arriba."
+fi
 
 echo "[pre-commit] OK (verify_docs no bloqueante)"
 EOF

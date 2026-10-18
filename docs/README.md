@@ -138,22 +138,39 @@ Cada archivo en `docs/` sigue este patrón mínimo:
 ### Verificación automatizada
 
 `scripts/verify_docs.py` audita los docs en busca de:
-- Dead pointers (paths citados que no existen)
+- Dead pointers (paths citados que no existen). Una ruta incompleta (`admin/metrics_router.py`) existe si algún archivo del repositorio acaba en ella, alineada con los directorios
 - Refs `archivo:linea` fuera de rango
-- Hashes de commit que no existen en git history
+- Hashes de commit que no existen en git history (un identificador de revisión de Alembic no es un commit)
 - YAML frontmatter inválido en `.claude/agents/AGENT_*.md`
 - Numbering gaps (secciones §9.1, §9.2, §9.4 sin §9.3)
 - Cross-doc refs `§N.M` a secciones que no existen
+- Excepciones que ya no hacen falta (ver abajo)
+
+**Bloquea el CI** (job `documentacion`, desde 2026-10-17): cualquier violación pone el job en rojo, así que una cita muerta no llega a `master`. Da 0 violaciones sobre el repositorio de hoy. Necesita PyYAML (`pip install --require-hashes -r backend/requirements-dev.lock`); sin él sale con 2, un error del entorno.
 
 ```bash
-# Verificar todos los docs:
+# Verificar todos los docs (sale con 1 si hay violaciones):
+python scripts/verify_docs.py
+
+# Lo mismo sin fallar, para ver el recuento:
 python scripts/verify_docs.py --report-only
 
 # Verificar solo lo staged en git:
 python scripts/verify_docs.py --staged
 ```
 
-Pre-commit hook (no bloqueante por defecto):
+**Cómo se declara una cita deliberada.** A veces un documento cita a propósito un archivo que no existe: uno retirado («la página `X.tsx` se retiró») o uno planeado. Se añade una línea a `scripts/verify_docs_excepciones.txt`:
+
+```
+documento | ruta tal como el documento la escribe | motivo
+docs/ADMIN_PANEL.md | frontend/src/pages/admin/EmpathyRatings.tsx | Página retirada el 2026-09-13; la sección 7 dice qué se retiró.
+```
+
+El motivo es obligatorio. La excepción **caduca sola**: si el archivo vuelve a existir, o el documento deja de citarlo, la línea pasa a ser una violación («excepcion-obsoleta») hasta que se quite. Así la lista no crece en silencio. Antes de declarar nada, comprobar que no baste con corregir el documento: una ruta mal escrita se corrige, no se declara.
+
+**Archivar un cambio de OpenSpec** mueve `openspec/changes/<cambio>/` a `openspec/changes/archive/<fecha>-<cambio>/`. Las citas a la ruta vieja pasan a ser violaciones: se corrigen en el mismo commit del archivado.
+
+Pre-commit hook (informativo: usa `--report-only`; el que bloquea es el CI):
 ```bash
 bash scripts/install_pre_commit_hook.sh
 ```

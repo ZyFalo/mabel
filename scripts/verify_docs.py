@@ -7,15 +7,27 @@ Para cada archivo `docs/*.md` + `CLAUDE.md` + `.claude/agents/AGENT_*.md`,
 verifica:
 
 1. **Dead pointers**: paths citados (`backend/X.py`, `frontend/src/Y.tsx`,
-   `docs/Z.md`, `.claude/...`, etc.) deben existir en el filesystem.
+   `docs/Z.md`, `.claude/...`, etc.) deben existir en el repositorio. Una
+   ruta incompleta (`admin/metrics_router.py`) existe si algún archivo del
+   repositorio acaba en ella, alineada con los directorios.
 2. **archivo:linea refs**: el archivo citado debe existir; la línea citada
    debe ser razonable (≤ total de líneas del archivo).
 3. **Commit hashes**: hashes git citados con backticks deben existir
-   vía ``git cat-file -e``.
+   vía ``git cat-file -e``. Un identificador de revisión de Alembic
+   (`backend/alembic/versions/`) no es un commit.
 4. **YAML frontmatter de agents**: `.claude/agents/AGENT_*.md` deben tener
    YAML válido con `name`, `description`, `model`.
 5. **Cross-doc refs**: `docs/X.md §N.M` — verifica que la sección §N.M exista.
 6. **Numbering gaps**: secciones §X.1, §X.2, §X.4 (sin §X.3) — flag.
+7. **Excepciones** (`scripts/verify_docs_excepciones.txt`): las citas
+   deliberadas de archivos retirados o planeados se declaran allí, una por
+   línea, como `documento | ruta citada | motivo`. Una excepción que ya no
+   hace falta (el archivo existe, o el documento ya no lo cita) es a su vez
+   una violación: la lista no puede crecer en silencio.
+
+Qué archivos cuentan como existentes: los que `git ls-files` da (versionados
+y sin versionar que no estén ignorados). Así el veredicto es el mismo en esta
+máquina y en el CI, donde no hay `node_modules`, ni `.venv`, ni builds.
 
 Cómo usar
 ---------
@@ -25,18 +37,23 @@ Cómo usar
     # Verificar solo los staged en git (uso por pre-commit hook):
     python scripts/verify_docs.py --staged
 
-    # Modo report (no exit 1; útil para CI no-bloqueante):
+    # Modo report (no exit 1 por violaciones; es el del gancho local):
     python scripts/verify_docs.py --report-only
+
+Necesita PyYAML: `pip install --require-hashes -r backend/requirements-dev.lock`.
 
 Exit codes
 ----------
 0: OK (sin violations o --report-only)
-1: violaciones encontradas (modo default)
-2: error operativo (git no disponible, etc.)
+1: violaciones encontradas (modo default). Es lo que pone en rojo el job
+   `documentacion` del CI, que desde 2026-10-17 ya no es `continue-on-error`.
+2: error del entorno, no de la documentación: git no disponible o fuera de un
+   repositorio, o PyYAML sin instalar. Se sale con 2 también con --report-only.
 """
 from __future__ import annotations
 
 import argparse
+import posixpath
 import re
 import subprocess
 import sys
@@ -51,6 +68,12 @@ DOC_GLOBS = [
     ".claude/agents/AGENT_*.md",
 ]
 
+# Las citas deliberadas, una por línea: `documento | ruta citada | motivo`.
+EXCEPCIONES = "scripts/verify_docs_excepciones.txt"
+
+# Dónde viven las migraciones: sus identificadores de revisión no son commits.
+ALEMBIC_VERSIONES = "backend/alembic/versions/"
+
 # --- Patrones de referencia ---
 # Match `path/to/file.ext` o `path/to/file.ext:line` o `archivo.py:42-58`
 # Solo paths que terminan en extensiones conocidas para reducir falsos
@@ -61,8 +84,13 @@ PATH_EXT_RE = re.compile(
 
 # Match commits inline: `4546308`, commit `4546308`, etc. (7-40 hex chars).
 # Negative lookahead `(?!_)` evita matchear Alembic revision IDs como
-# `08b6189ffc35` (siempre seguidos de `_descripcion.py`).
+# `08b6189ffc35` cuando les sigue `_descripcion.py`; los que se citan sueltos
+# se reconocen leyendo `backend/alembic/versions/` (`ids_de_alembic`).
 COMMIT_RE = re.compile(r"`([0-9a-f]{7,40})`(?!_)")
+
+# La declaración de una revisión dentro de una migración (`revision = "…"`,
+# con o sin anotación de tipo).
+REVISION_RE = re.compile(r"""^(?:down_)?revision\s*(?::[^=]+)?=\s*["']([^"']+)["']""", re.MULTILINE)
 
 # Match cross-doc section: `docs/X.md §N.M` o `\`docs/X.md\` §N.M`
 SECTION_REF_RE = re.compile(
@@ -82,6 +110,10 @@ GENERIC_FALSE_POSITIVES = {
 }
 
 
+class EntornoError(Exception):
+    """Algo del entorno impide verificar (git, PyYAML): se sale con 2, no con 1."""
+
+
 def run(cmd: list[str], cwd: Path | None = None) -> tuple[int, str]:
     """Run a command and return (returncode, combined output)."""
     result = subprocess.run(
@@ -92,6 +124,48 @@ def run(cmd: list[str], cwd: Path | None = None) -> tuple[int, str]:
         check=False,
     )
     return result.returncode, (result.stdout + result.stderr).strip()
+
+
+# Por raíz del repositorio: las pruebas apuntan el verificador a repositorios
+# temporales, y cada uno tiene su índice.
+_INDICES: dict[Path, tuple[frozenset[str], dict[str, list[str]]]] = {}
+
+
+def indice_de_archivos() -> tuple[frozenset[str], dict[str, list[str]]]:
+    """Los archivos del repositorio, y los mismos agrupados por nombre.
+
+    Lo que `git ls-files` da: versionados, y sin versionar que no estén
+    ignorados. No lo que haya en el disco: un `node_modules` o un build que
+    esta máquina tiene y el CI no, haría que el veredicto dependiera de dónde
+    se corra.
+    """
+    if REPO_ROOT not in _INDICES:
+        code, out = run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+        if code != 0:
+            raise EntornoError(f"git no pudo listar los archivos del repositorio ({REPO_ROOT}): {out}")
+        # Un archivo que está en el índice pero ya no en el disco (borrado y
+        # aún sin confirmar) no existe.
+        archivos = frozenset(f for f in out.split("\0") if f and (REPO_ROOT / f).exists())
+        por_nombre: dict[str, list[str]] = {}
+        for archivo in archivos:
+            por_nombre.setdefault(posixpath.basename(archivo), []).append(archivo)
+        _INDICES[REPO_ROOT] = (archivos, por_nombre)
+    return _INDICES[REPO_ROOT]
+
+
+def ids_de_alembic() -> frozenset[str]:
+    """Los identificadores de revisión de las migraciones.
+
+    Salen del nombre del archivo (`08b6189ffc35_initial_schema.py`) y de las
+    líneas `revision = "…"` y `down_revision = "…"` de dentro.
+    """
+    ids: set[str] = set()
+    for archivo in indice_de_archivos()[0]:
+        if not (archivo.startswith(ALEMBIC_VERSIONES) and archivo.endswith(".py")):
+            continue
+        ids.add(posixpath.basename(archivo).split("_", 1)[0])
+        ids.update(REVISION_RE.findall((REPO_ROOT / archivo).read_text(errors="ignore")))
+    return frozenset(ids)
 
 
 def collect_docs(staged_only: bool) -> list[Path]:
@@ -124,45 +198,32 @@ def file_line_count(path: Path) -> int:
         return 0
 
 
-def resolve_path(cited_path: str, doc: Path) -> Path | None:
-    """Intenta resolver un path citado bajo varios prefijos comunes.
+def resolver_ruta(cited_path: str, doc: Path) -> tuple[Path | None, bool]:
+    """Resuelve una ruta citada contra los archivos del repositorio.
 
     Estrategia (primer hit gana):
-    1. Como-está, relativo a la raíz del repo.
-    2. Relativo al directorio del doc (para refs `../`).
-    3. Bajo prefijos comunes: `backend/`, `backend/app/`,
-       `backend/scripts/`, `frontend/src/`, `frontend/src/components/`,
-       `frontend/src/pages/`, `frontend/src/`.
+    1. Como está, relativa a la raíz del repo.
+    2. Relativa al directorio del doc (para refs `../`).
+    3. Por sufijo: algún archivo del repo acaba en `/<ruta citada>`, alineada
+       con los directorios (`admin/metrics_router.py` es
+       `backend/app/routers/admin/metrics_router.py`; `api/admin.ts` no es
+       `frontend/src/types/admin.ts`). Sin lista de prefijos que se rompa con
+       la siguiente carpeta.
 
-    Devuelve el Path resuelto si existe, None si no.
+    Devuelve `(ruta, única)`: `ruta` es None si no existe; `única` es False si
+    varios archivos acaban igual. La ruta existe, pero no se sabe contra cuál
+    medir una línea citada.
     """
-    candidates = [
-        REPO_ROOT / cited_path,
-        (doc.parent / cited_path).resolve(),
-    ]
-    for prefix in [
-        "backend/",
-        "backend/app/",
-        "backend/scripts/",
-        "frontend/",
-        "frontend/src/",
-        "frontend/src/api/",
-        "frontend/src/components/",
-        "frontend/src/components/admin/",
-        "frontend/src/components/chat/",
-        "frontend/src/components/voice/",
-        "frontend/src/components/settings/",
-        "frontend/src/components/admin/charts/",
-        "frontend/src/hooks/",
-        "frontend/src/pages/",
-        "frontend/src/stores/",
-        "frontend/src/utils/",
-    ]:
-        candidates.append(REPO_ROOT / (prefix + cited_path))
-    for c in candidates:
-        if c.exists():
-            return c
-    return None
+    archivos, por_nombre = indice_de_archivos()
+    relativa_al_doc = posixpath.normpath(posixpath.join(posixpath.dirname(doc.relative_to(REPO_ROOT).as_posix()), cited_path))
+    for candidata in (posixpath.normpath(cited_path), relativa_al_doc):
+        if candidata in archivos:
+            return REPO_ROOT / candidata, True
+    sufijo = "/" + posixpath.normpath(cited_path).lstrip("/")
+    coincidencias = [f for f in por_nombre.get(posixpath.basename(cited_path), []) if ("/" + f).endswith(sufijo)]
+    if not coincidencias:
+        return None, True
+    return REPO_ROOT / sorted(coincidencias)[0], len(coincidencias) == 1
 
 
 INTENTIONAL_MARKERS = (
@@ -214,7 +275,62 @@ def is_line_intentional(content: str, match_start: int) -> bool:
     return any(m in combined for m in INTENTIONAL_MARKERS)
 
 
-def check_paths(doc: Path, content: str) -> list[str]:
+# Una cita declarada: (documento, ruta citada) -> motivo.
+Excepciones = dict[tuple[str, str], str]
+
+
+def leer_excepciones() -> tuple[Excepciones, list[str]]:
+    """Lee `scripts/verify_docs_excepciones.txt`: `documento | ruta | motivo`.
+
+    Sin motivo no hay excepción: es lo que lee quien revisa la lista. Una línea
+    mal formada es una violación, y la cita que quería declarar sigue contando.
+    """
+    declaradas: Excepciones = {}
+    errores: list[str] = []
+    archivo = REPO_ROOT / EXCEPCIONES
+    if not archivo.exists():
+        return declaradas, errores
+    for numero, linea in enumerate(archivo.read_text(encoding="utf-8").splitlines(), start=1):
+        limpia = linea.strip()
+        if not limpia or limpia.startswith("#"):
+            continue
+        partes = [p.strip() for p in limpia.split("|", 2)]
+        if len(partes) != 3 or not all(partes):
+            errores.append(
+                f"  excepcion-mal-formada: línea {numero} de {EXCEPCIONES}: se espera "
+                "«documento | ruta citada | motivo», con los tres campos"
+            )
+            continue
+        clave = (partes[0], partes[1])
+        if clave in declaradas:
+            errores.append(f"  excepcion-mal-formada: línea {numero} de {EXCEPCIONES} repite `{partes[0]}` | `{partes[1]}`")
+            continue
+        declaradas[clave] = partes[2]
+    return declaradas, errores
+
+
+def excepciones_obsoletas(declaradas: Excepciones, usadas: set[tuple[str, str]], verificados: set[str]) -> list[str]:
+    """Las excepciones que ya no hacen falta: caducan solas, como violación."""
+    violaciones = []
+    for (documento, ruta), _motivo in sorted(declaradas.items()):
+        if (documento, ruta) in usadas:
+            continue
+        if documento not in verificados:
+            motivo = "el documento no existe o no está entre los que se verifican"
+        elif resolver_ruta(ruta, REPO_ROOT / documento)[0] is not None:
+            motivo = "el archivo existe"
+        else:
+            motivo = "el documento ya no la cita (o su línea lleva una marca de intención)"
+        violaciones.append(f"  excepcion-obsoleta: `{documento}` | `{ruta}` ya no hace falta: {motivo}. Quitar la línea")
+    return violaciones
+
+
+def check_paths(
+    doc: Path,
+    content: str,
+    declaradas: Excepciones | None = None,
+    usadas: set[tuple[str, str]] | None = None,
+) -> list[str]:
     """Verifica que los paths citados existan.
 
     Solo flag paths que contengan `/` (paths con directorio separador) —
@@ -223,8 +339,11 @@ def check_paths(doc: Path, content: str) -> list[str]:
 
     Skip paths citados en líneas que contengan markers de "intencional"
     (Reemplaza, deprecated, no existe, pendiente, etc.) — esos son
-    refs a archivos que el doc declara como removidos o futuros.
+    refs a archivos que el doc declara como removidos o futuros — y los
+    declarados en `scripts/verify_docs_excepciones.txt` para este documento.
     """
+    declaradas = declaradas or {}
+    doc_relativo = doc.relative_to(REPO_ROOT).as_posix()
     violations = []
     for m in PATH_EXT_RE.finditer(content):
         cited_path = m.group(1)
@@ -242,15 +361,20 @@ def check_paths(doc: Path, content: str) -> list[str]:
         if is_line_intentional(content, m.start()):
             continue
 
-        resolved = resolve_path(cited_path, doc)
+        resolved, unica = resolver_ruta(cited_path, doc)
         if resolved is None:
+            if (doc_relativo, cited_path) in declaradas:
+                if usadas is not None:
+                    usadas.add((doc_relativo, cited_path))
+                continue
             violations.append(
                 f"  dead-path: `{cited_path}` no existe (citado con backticks)"
             )
             continue
 
-        # Verificar rango de líneas si aplica
-        if line_start is not None:
+        # Verificar rango de líneas si aplica. Con varios archivos que acaban
+        # igual no se sabe contra cuál medir.
+        if line_start is not None and unica:
             total = file_line_count(resolved)
             ref_line = line_end or line_start
             if ref_line > total:
@@ -262,9 +386,14 @@ def check_paths(doc: Path, content: str) -> list[str]:
 
 
 def check_commits(content: str) -> list[str]:
-    """Verifica que hashes git citados existan en el repo."""
+    """Verifica que hashes git citados existan en el repo.
+
+    Un identificador de revisión de Alembic no es un commit: se reconoce por
+    las migraciones del repositorio, no por un patrón.
+    """
     violations = []
     seen = set()
+    revisiones = ids_de_alembic()
     for m in COMMIT_RE.finditer(content):
         sha = m.group(1)
         # Solo verificar hashes que parecen commits (>=7 chars)
@@ -276,6 +405,8 @@ def check_commits(content: str) -> list[str]:
         # Heurística: ignorar si parece UUID partial o si es claramente
         # ejemplo (ej. todos zeros, todos efes)
         if sha == "0" * len(sha) or sha == "f" * len(sha):
+            continue
+        if any(revision.startswith(sha) for revision in revisiones):
             continue
         if not commit_exists(sha):
             violations.append(f"  dead-commit: `{sha}` no existe en git history")
@@ -346,12 +477,8 @@ def check_agent_yaml(doc: Path) -> list[str]:
     """Para .claude/agents/AGENT_*.md verificar YAML frontmatter válido."""
     if not doc.name.startswith("AGENT_") or doc.parent.name != "agents":
         return []
-    try:
-        import yaml  # type: ignore[import-untyped]
-    except ImportError:
-        return [
-            "  yaml-skip: PyYAML no instalado; saltando validación de frontmatter"
-        ]
+    import yaml  # type: ignore[import-untyped]  # `main()` ya comprobó que está instalado
+
     text = doc.read_text(errors="ignore")
     m = re.match(r"^---\n(.*?)\n---\n", text, re.DOTALL)
     if not m:
@@ -379,6 +506,26 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    # Sin PyYAML no se puede leer el frontmatter de los agentes: es un fallo
+    # del entorno y se dice como tal, en vez de sumar una violación por agente.
+    try:
+        import yaml  # noqa: F401
+    except ImportError:
+        print(
+            "verify_docs: PyYAML no está instalado, y hace falta para leer el frontmatter de los agentes.\n"
+            "  pip install --require-hashes -r backend/requirements-dev.lock",
+            file=sys.stderr,
+        )
+        return 2
+
+    try:
+        return _verificar(args)
+    except EntornoError as exc:
+        print(f"verify_docs: {exc}", file=sys.stderr)
+        return 2
+
+
+def _verificar(args: argparse.Namespace) -> int:
     docs = collect_docs(args.staged)
     if not docs:
         print("verify_docs: nada que verificar.")
@@ -388,6 +535,8 @@ def main() -> int:
 
     total_violations = 0
     all_docs_cache: dict[str, str] = {}
+    declaradas, errores_de_excepciones = leer_excepciones()
+    usadas: set[tuple[str, str]] = set()
 
     for doc in docs:
         try:
@@ -397,7 +546,7 @@ def main() -> int:
             continue
 
         v: list[str] = []
-        v += check_paths(doc, content)
+        v += check_paths(doc, content, declaradas, usadas)
         v += check_commits(content)
         v += check_cross_doc_sections(doc, content, all_docs_cache)
         v += check_numbering_gaps(content)
@@ -411,6 +560,19 @@ def main() -> int:
             total_violations += len(v)
         else:
             print(f"✓ {doc.relative_to(REPO_ROOT)}")
+
+    # Las excepciones caducan solas. Con --staged solo se miran algunos
+    # documentos, y que una excepción no se use no dice nada de los demás.
+    de_las_excepciones = list(errores_de_excepciones)
+    if not args.staged:
+        verificados = {d.relative_to(REPO_ROOT).as_posix() for d in docs}
+        de_las_excepciones += excepciones_obsoletas(declaradas, usadas, verificados)
+    if de_las_excepciones:
+        print(f"✗ {EXCEPCIONES}")
+        for line in de_las_excepciones:
+            print(line)
+        print()
+        total_violations += len(de_las_excepciones)
 
     print()
     print(f"Total violaciones: {total_violations}")

@@ -19,22 +19,28 @@
 
 ## 2. El verificador de documentación bloquea (adelantable a la ventana B)
 
-- [ ] 2.1 Escribir `backend/tests/test_verificador_de_documentacion.py`, con seis casos: ruta muerta, ruta relativa que existe, id de Alembic, cita declarada, excepción que ya no aplica y salida 2 sin PyYAML. Escribir también `backend/tests/test_integracion_continua.py::test_el_job_de_documentacion_bloquea`. Comprobar que hoy caen todas, salvo la de la ruta muerta, que es el control.
-- [ ] 2.2 Cambiar `scripts/verify_docs.py`:
+- [x] 2.1 Escribir `backend/tests/test_verificador_de_documentacion.py`, con seis casos: ruta muerta, ruta relativa que existe, id de Alembic, cita declarada, excepción que ya no aplica y salida 2 sin PyYAML. Escribir también `backend/tests/test_integracion_continua.py::test_el_job_de_documentacion_bloquea`. Comprobar que hoy caen todas, salvo la de la ruta muerta, que es el control.
+  - **Hecho el 2026-10-17.** `backend/tests/test_verificador_de_documentacion.py` (17 casos: los seis del diseño más el sufijo alineado con los directorios, la línea citada con ruta por sufijo, el sufijo ambiguo, el hash que no es ni commit ni revisión, la excepción que vale solo para su documento, la de un documento inexistente y las líneas mal formadas) y `test_integracion_continua.py::test_el_job_de_documentacion_bloquea`. Antes del arreglo caían 14 de 18; los 4 que pasaban eran el control de la ruta muerta y casos que pasan por no haber nada declarado.
+- [x] 2.2 Cambiar `scripts/verify_docs.py`:
   - resolver las rutas por sufijo único sobre `git ls-files`;
   - leer los ids de revisión de `backend/alembic/versions/`;
   - leer el archivo `scripts/verify_docs_excepciones.txt` (documento, ruta y motivo), con la caducidad de cada entrada;
   - salir con 2 cuando falte PyYAML.
-- [ ] 2.3 Declarar en el archivo de excepciones, cada una con su motivo, las citas deliberadas y los archivos planeados que queden tras la tarea 1.2. Corregir las rutas muertas de verdad:
+  - **Hecho el 2026-10-17.** `scripts/verify_docs.py`: rutas por sufijo sobre `git ls-files` (versionados y sin versionar no ignorados, no el disco), ids de revisión de `backend/alembic/versions/`, excepciones con su caducidad, salida 2 sin PyYAML o fuera de un repositorio. Desviación del diseño, anotada en la decisión 13: el job lleva `fetch-depth: 0`, porque el checkout por defecto es superficial y el verificador comprueba cada commit citado.
+- [x] 2.3 Declarar en el archivo de excepciones, cada una con su motivo, las citas deliberadas y los archivos planeados que queden tras la tarea 1.2. Corregir las rutas muertas de verdad:
   - `CLAUDE.md:97` y `docs/BACKEND_SERVICES.md:649`, a su ruta en `openspec/changes/archive/`;
   - `docs/API_REFERENCE.md:1118`, a `frontend/src/types/admin.ts`;
   - `docs/INTERFACES_MVP.md:332-338`, marcada como retirada el 2026-09-13, igual que las demás entradas retiradas del catálogo.
-- [ ] 2.4 En `ci.yml`, el job `documentacion` instala `backend/requirements-dev.lock` con `--require-hashes` y deja de llevar `continue-on-error`. Ejecutar el verificador en local: 0 violaciones con PyYAML y salida 2 sin él. Suites completas en verde, incluida `test_dependencias_fijadas.py`, que exige instalar desde el bloqueo.
-- [ ] 2.5 Mutaciones MV1 a MV6; restaurar y comprobar con `cmp`.
-- [ ] 2.6 Documentación, en el mismo commit que el código:
+  - **Hecho el 2026-10-17.** `scripts/verify_docs_excepciones.txt` declara 14 citas (7 de archivos retirados y 7 planeados, cada una con su motivo). Las rutas muertas de verdad eran 3 y no 5 (`CLAUDE.md` y `BACKEND_SERVICES.md` ya estaban corregidos): `docs/API_REFERENCE.md` apunta ahora a las interfaces de `frontend/src/pages/admin/Metrics.tsx` y `docs/INTERFACES_MVP.md` marca la entrada #44 y su sección como retiradas el 2026-09-13.
+- [x] 2.4 En `ci.yml`, el job `documentacion` instala `backend/requirements-dev.lock` con `--require-hashes` y deja de llevar `continue-on-error`. Ejecutar el verificador en local: 0 violaciones con PyYAML y salida 2 sin él. Suites completas en verde, incluida `test_dependencias_fijadas.py`, que exige instalar desde el bloqueo.
+  - **Hecho el 2026-10-17.** El job instala `requirements-dev.lock` con `--require-hashes` (con `working-directory: backend`, para que cuadre con `test_dependencias_fijadas.py`) y ya no lleva `continue-on-error`. `python scripts/verify_docs.py`: 0 violaciones con PyYAML (de 48) y salida 2 sin él. pytest completo: 3088 pasan, 37 saltadas, 25 xfail (línea base 3070).
+- [x] 2.5 Mutaciones MV1 a MV6; restaurar y comprobar con `cmp`.
+  - **Hecho el 2026-10-17.** MV1 a MV6 caen cada una en su prueba y restauran idénticas (`cmp`). Añadí MV7 (sufijo ambiguo), MV8 (sufijo sin alinear con los directorios), MV9 (checkout superficial), MV10 (`--report-only` en el CI) y MV11 (excepción sin motivo): todas caen.
+- [x] 2.6 Documentación, en el mismo commit que el código:
   - `docs/README.md`: el verificador bloquea en el CI, qué es el archivo de excepciones y cómo se declara una cita;
   - `docs/TESTING_STRATEGY.md` §5: el job `documentacion`, y que archivar un cambio de OpenSpec obliga a corregir las citas a `openspec/changes/<cambio>/`;
   - `README.md:28` y `docs/FASES_IMPLEMENTACION.md:269`.
+  - **Hecho el 2026-10-17.** `docs/README.md` (verificación automatizada, cómo se declara una cita, archivar un cambio), `docs/TESTING_STRATEGY.md` §5, `README.md` (CI), `docs/FASES_IMPLEMENTACION.md` (CI), `CLAUDE.md` (Development State) y `scripts/install_pre_commit_hook.sh` (un 2 avisa y no bloquea el commit).
 
 ## 3. Las migraciones contra PostgreSQL en cada push (Q-3)
 

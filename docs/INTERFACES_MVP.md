@@ -329,10 +329,11 @@
 - **Propósito**: alternativa de baja-fricción al avatar 3D planeado en Notion (#10B/#18). Soporta TTS sólo-mute, ASR pulse rojo, subtítulos sincronizados.
 - **Diferencia vs Notion #10B**: NO usa Three.js/VRM/WebGL. Cero requisitos de hardware. Se entra y se sale con el único botón que cambia en `SessionHeader`, la cabecera compartida con el chat: «Modo voz» en el chat, «Chat» en voz. Desde el 2026-09-15 la cabecera es la misma en ambas pantallas —escudo, título, SOS, contexto inicial y menú con «Finalizar sesión»—; antes el modo voz solo tenía título y un botón «Chat».
 
-### #44 — Empathy Ratings (admin)
-- **Ruta**: `/admin/empathy-ratings`
-- **Archivo**: `frontend/src/pages/admin/EmpathyRatings.tsx`
-- **Backend**: `backend/app/services/admin/empathy_service.py`.
+### #44 — Empathy Ratings (admin) — RETIRADA (2026-09-13)
+- **Estado**: **retirada**. La página, la ruta `/admin/empathy-ratings` y sus cinco endpoints ya no existen; el código sigue en el historial de git. Qué se retiró y qué se conserva (la tabla `empathy_ratings` y su modelo): `docs/ADMIN_PANEL.md` §7. Lo que sigue es el diseño original.
+- **Ruta**: `/admin/empathy-ratings` (retirada)
+- **Archivo**: la página `EmpathyRatings` de `frontend/src/pages/admin/` (retirada)
+- **Backend**: el servicio `empathy_service` de `backend/app/services/admin/` (retirado)
 - **Migración asociada**: `009_greeting_unique_empathy_updated.py`.
 - **Origen**: commit `ffe1211`.
 - **Propósito**: panel de calificaciones empáticas **inter-rater** (admins/investigadores califican mensajes seleccionados de la cola). NO es el mismo widget que `HeartRating` del estudiante en #18: aquel califica sesión completa y persiste en `session_ratings`; este califica mensajes individuales y persiste en `empathy_ratings`. Cumple criterio de éxito "empatía ≥ 4/5 en ≥80% de casos".
@@ -1296,7 +1297,9 @@ Sin controles. **Solo indicador visual.**
 
 ---
 
-### #44 — Admin EmpathyRatings
+### #44 — Admin EmpathyRatings — RETIRADA (2026-09-13)
+
+> La pantalla y sus endpoints ya no existen (`docs/ADMIN_PANEL.md` §7). La tabla que sigue es el diseño original.
 
 **Acciones / Botones / Opciones**:
 

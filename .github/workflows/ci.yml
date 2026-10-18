@@ -125,13 +125,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # La historia entera: el verificador comprueba con `git cat-file`
+          # que cada commit citado en `docs/` exista, y el checkout por
+          # defecto trae solo el último.
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.lock
+
+      - name: Instalar dependencias
+        # Hace falta PyYAML (el frontmatter de los agentes). Sin él el
+        # verificador sale con 2, un error del entorno, y no con 15
+        # violaciones inventadas, como hacía hasta el 2026-10-17. Del bloqueo
+        # con hashes, como todo `pip install` de este archivo.
+        working-directory: backend
+        run: pip install --require-hashes -r requirements-dev.lock
+
       - name: Verificar referencias de docs/
-        # No bloquea: el verificador arrastra falsos positivos conocidos
-        # —rutas relativas que no resuelve, identificadores de revisión de
-        # Alembic que confunde con hashes de git, y citas deliberadas de
-        # archivos ya retirados—. Sirve como aviso, y por eso se ejecuta.
-        continue-on-error: true
+        # BLOQUEA (desde 2026-10-17, cambio `ci-completo`): una ruta, una
+        # sección o un commit citados en `docs/` que no existen ponen el CI
+        # en rojo. Ya no arrastra falsos positivos: las rutas relativas se
+        # resuelven por sufijo, los identificadores de Alembic no son
+        # commits, y las citas deliberadas se declaran con su motivo en
+        # `scripts/verify_docs_excepciones.txt`. Archivar un cambio de
+        # OpenSpec mueve `openspec/changes/<cambio>/`: corregir las citas en
+        # el mismo commit (`docs/TESTING_STRATEGY.md` §5).
         run: python scripts/verify_docs.py

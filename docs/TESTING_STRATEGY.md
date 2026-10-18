@@ -294,7 +294,15 @@ Existe desde el 2026-09-15. Se ejecuta en cada push a `master`, `release/**` y `
 |---|---|
 | `backend` (Python 3.11 y 3.14) | Instala desde `requirements-dev.lock` con `pip install --require-hashes`; después `ruff check app tests scripts`, `pytest tests/` y comprobar que la aplicación se importa. `DATABASE_URL` y `JWT_SECRET` van a nivel de job, con valores ficticios: ninguna prueba abre una conexión |
 | `frontend` (Node 20) | `npm ci`, ESLint con techo de 20 avisos (`--max-warnings=20`: un techo, no un trinquete; quien arregle avisos baja el número en el mismo commit), `tsc --noEmit`, vitest y el build de producción, que desde el 2026-09-26 encadena `scripts/comprobar-carga-inicial.mjs`: falla si el panel de administración o `recharts` vuelven a la carga inicial del estudiante, o si el precache lleva JavaScript que la carga inicial no usa (E-3a) |
-| `documentacion` | `scripts/verify_docs.py`, sin bloquear (`continue-on-error`) |
+| `documentacion` | Instala `requirements-dev.lock` con hashes (hace falta PyYAML) y corre `scripts/verify_docs.py` sobre un checkout con toda la historia (`fetch-depth: 0`: comprueba con `git cat-file` cada commit citado). **Bloquea**: una violación pone el job en rojo |
+
+**El verificador de la documentación bloquea** (desde el 2026-10-17, cambio `ci-completo`). Hasta entonces era `continue-on-error`: daba 48 violaciones, 45 falsas (rutas relativas que existen, identificadores de revisión de Alembic tomados por commits y citas deliberadas de archivos retirados), y un aviso que se ignora no protege nada. Hoy da 0 sobre el repositorio, y lo que lo mantiene en 0 son mecanismos, no más palabras en una lista:
+- una ruta relativa existe si algún archivo del repositorio acaba en ella, alineada con los directorios, y «los archivos» son los de `git ls-files`, no los que haya en el disco: el veredicto es el mismo aquí y en el CI, sin `node_modules` ni builds;
+- un identificador de revisión de Alembic se reconoce leyendo `backend/alembic/versions/`;
+- las citas deliberadas (un archivo retirado, uno planeado) se declaran en `scripts/verify_docs_excepciones.txt`, con documento, ruta y motivo. **Caducan solas**: una excepción cuyo archivo existe, o que el documento ya no cita, es una violación, y quien crea el archivo planeado quita su línea en el mismo commit;
+- sin PyYAML sale con 2, un error del entorno; antes sumaba una violación por cada uno de los quince agentes.
+
+Lo vigilan `backend/tests/test_verificador_de_documentacion.py` (17 casos sobre repositorios mínimos en un directorio temporal) y `backend/tests/test_integracion_continua.py::test_el_job_de_documentacion_bloquea`, que lee `ci.yml`. **Archivar un cambio de OpenSpec obliga a corregir las citas**: mueve `openspec/changes/<cambio>/` a `openspec/changes/archive/<fecha>-<cambio>/`, y desde hoy el commit del archivado falla hasta que las citas a la ruta vieja apunten a la nueva (el 2026-09-27 rompió dos sin que nada avisara). El gancho de pre-commit local sigue siendo informativo (`--report-only`): la puerta es el CI. Cómo se declara una cita: `docs/README.md`, «Verificación automatizada».
 
 **Lo que no hace**: no levanta Postgres, así que ni las migraciones ni el SQL de los repositorios se validan aquí (Q-3), y no corre los e2e (Q-4). Los dos son del cambio de OpenSpec `ci-completo`.
 
