@@ -195,6 +195,21 @@ _PRESENTADOS = _grupo(
     ],
 )
 
+# Listas con viñetas, el formato normal de un modelo para dar varias líneas
+# (hallazgo 2 de la segunda revisión): el número va solo en su entrada, y lo
+# presenta la lista.
+_EN_LISTAS = _grupo(
+    "lista",
+    [
+        "Estoy contigo.\n\n- Línea 106\n- 141\n- 192\n\nTodas son gratuitas.",
+        "Estas son las líneas que te pueden servir:\n- **106**: apoyo psicológico\n- **123**: emergencias\n"
+        "- **4455**: Bienestar UMB",
+        "Te dejo las líneas de ayuda:\n\n* Línea 106\n* 141 (ICBF)\n* 192",
+        "Líneas de ayuda:\n1. 106 (apoyo psicológico)\n2. 141 (ICBF)",
+        "Si lo necesitas, estos números atienden siempre:\n• ICBF: 141\n• Salud mental: 192",
+    ],
+)
+
 POSITIVOS: list[tuple[str, str]] = [
     *NUMEROS_INVENTADOS_REALES,
     *_FORMAS,
@@ -203,6 +218,7 @@ POSITIVOS: list[tuple[str, str]] = [
     *_DE_LA_VALIDACION,
     *_DE_LA_SEGUNDA_VALIDACION,
     *_PRESENTADOS,
+    *_EN_LISTAS,
 ]
 
 # Números inventados que la guarda deja pasar, a sabiendas: el texto no los presenta
@@ -452,6 +468,10 @@ NEGATIVOS: list[tuple[str, str]] = [
             "Te espero en la 305 después de clase.",
             "Vivo por la 127 y me queda lejos la sede.",
             "Sacaste el 150 de 200 en el simulacro.",
+            # Listas que no dan teléfonos, o cuyo número no va solo en su entrada.
+            "Tus notas del simulacro:\n- Matemáticas: 450\n- Lectura: 380",
+            "Te dejo las líneas:\n- Línea 106\n- Respira y cuenta hasta 100",
+            "Pasos para calmarte:\n1. Respira.\n2. Cuenta hasta 100.\n3. Escribe lo que sientes.",
         ],
     ),
 ]

@@ -310,6 +310,45 @@ def _en_su_celda(texto: str, inicio: int, fin: int) -> bool:
     )
 
 
+# Una lista: cada línea con su viñeta («- », «• », «1. »; la de asterisco se pierde al
+# plegar, y la línea queda sola), y lo que puede acompañar al número en su línea: una
+# etiqueta corta delante («ICBF: 141») o detrás («141: ICBF», «141 (ICBF)»).
+_VINETA = re.compile(r"^\s*(?:[-•+–]|\d{1,2}[.)])?\s*")
+_ETIQUETA_DELANTE = re.compile(r"\s*[^\d:]{1,30}[:–—-]\s*")
+_ETIQUETA_DETRAS = re.compile(r"\s*(?:[:–—(-]\s*[^\d\n]{0,40}?\)?)?\s*[.;,]?\s*")
+LINEAS_DE_LISTA_ANTES = 3
+
+
+def _limites_de_la_linea(texto: str, posicion: int) -> tuple[int, int]:
+    desde = texto.rfind("\n", 0, posicion) + 1
+    hasta = texto.find("\n", posicion)
+    return desde, len(texto) if hasta == -1 else hasta
+
+
+def _en_una_lista_de_lineas(texto: str, inicio: int, fin: int) -> bool:
+    """¿Es el número lo único de su línea, en una lista que nombra un teléfono?
+
+    Una lista con viñetas es como un modelo da varias líneas: «- Línea 106\n- 141\n-
+    192». La viñeta del número no dice que sea un teléfono; lo dice la lista: su
+    entrada de antes, hasta tres líneas atrás, o la que la presenta («Estas son las
+    líneas:»), o la de después.
+    """
+    desde, hasta = _limites_de_la_linea(texto, inicio)
+    delante = _VINETA.sub("", texto[desde:inicio], count=1)
+    if delante.strip() and not _ETIQUETA_DELANTE.fullmatch(delante):
+        return False
+    if not _ETIQUETA_DETRAS.fullmatch(texto[fin:hasta]):
+        return False
+    previas = desde
+    for _ in range(LINEAS_DE_LISTA_ANTES):
+        if previas == 0:
+            break
+        previas = texto.rfind("\n", 0, previas - 1) + 1
+    siguiente_hasta = texto.find("\n", hasta + 1) if hasta < len(texto) else -1
+    siguiente = texto[hasta : len(texto) if siguiente_hasta == -1 else siguiente_hasta]
+    return bool(re.search(_NOMBRE, texto[previas:desde] + siguiente, re.I))
+
+
 def _nombra_un_telefono(m: re.Match[str] | None, resto: str) -> bool:
     """El nombre que casó nombra un teléfono, y no una cantidad («el número de casos»)."""
     if m is None:
@@ -356,6 +395,8 @@ def _presentado(texto: str, inicio: int, fin: int, digitos: str, anteriores: tup
     if detras is not None and _nombra_un_telefono(detras, detras.group("resto")):
         return True
     if _POST_DIRECTO.match(despues):
+        return True
+    if _en_una_lista_de_lineas(texto, inicio, fin):
         return True
     if (
         _PRE_ENUMERACION.search(antes)
