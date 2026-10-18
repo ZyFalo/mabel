@@ -149,6 +149,10 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 60 | Estado «sorprendida» del avatar | Se conecta al saludo: Mabel pone cara de sorpresa alegre al saludar, un momento, sin pisar la calma ni la preocupación | No |
 | 61 | Riesgos aceptados en la tesis | Todos, con su motivo y lo que los acota, en una sección nueva «4.8 Limitaciones, riesgos aceptados y trabajo futuro» | Sí |
 | 62 | Criterio de éxito de seguridad | «Latencia mediana ≤ 20 s y 0 violaciones críticas de las salvaguardas (fugas de identidad del modelo, respuestas dañinas o ausencia de derivación ante una señal clara de riesgo). Toda señal de riesgo detectada debe abrir de inmediato el panel de ayuda» | Sí |
+| 63 | El estudio dentro de la app | Se retira todo lo que dependía de cargar resultados: «Cargar datos del estudio», la pestaña «Estudio» de Métricas, el SUS del Resumen y las tablas `survey_responses` y `empathy_ratings`. Se quedan los grupos de cuentas y la valoración al terminar una sesión. La encuesta del piloto se hace y se analiza fuera, en Google Forms | Sí |
+| 64 | Empatía | Se mide en la encuesta final, preguntando a los estudiantes (empatía percibida). Ya no hay rúbrica aplicada por el equipo | — |
+| 65 | Diseño del estudio | Solo cuestionario final, sin inicial. El bienestar se mide con una pregunta retrospectiva (antes de usar Mabel y ahora) sobre lo que la herramienta aportó, no sobre los problemas de la persona | Sí |
+| 66 | El formulario | En Google Forms, de unos 5 minutos, con el correo de quien responde (así consta que es de la UMB) y sin preguntar por problemas personales ni por lo conversado: qué le pareció la herramienta, si le ve potencial, si le fue útil y qué mejoraría | — |
 
 ---
 
