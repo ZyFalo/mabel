@@ -26,6 +26,12 @@ El guion `backend/scripts/resumen_diario_al_revisor.py` SHALL contar los eventos
 - **THEN** los tres son la misma consulta, `status = 'active'` y ningún otro filtro
 - **Verificado por**: `backend/tests/test_resumen_diario_al_revisor.py::TestLaRegla::test_la_regla_de_sin_revisar_es_la_del_contador_del_menu`
 
+#### Scenario: La regla está escrita una sola vez
+- **GIVEN** que `SafetyEventRepository.count_sin_revisar` devuelve un valor centinela
+- **WHEN** se pregunta al servicio del menú y se corre el guion
+- **THEN** los dos devuelven el centinela: ninguno repite el estado a mano
+- **Verificado por**: `backend/tests/test_resumen_diario_al_revisor.py::TestLaRegla::test_el_menu_y_el_correo_llaman_a_la_misma_regla`
+
 #### Scenario: Contra PostgreSQL, los tres estados
 - **GIVEN** en una base PostgreSQL desechable, eventos `active`, `reviewed` y `resolved`, entre ellos uno de tipo `user_report`
 - **WHEN** se cuenta con la regla compartida
@@ -33,9 +39,9 @@ El guion `backend/scripts/resumen_diario_al_revisor.py` SHALL contar los eventos
 - **Verificado por**: `backend/tests/postgres/test_resumen_diario_en_postgres.py::test_cuenta_los_eventos_sin_revisar`
 
 #### Scenario: Guarda invertida
-- **WHEN** el guion envía con cero pendientes (B3-M1), la constante pasa a otro estado (B3-M2), o el servicio del menú vuelve a escribir el estado a mano (B3-M3)
+- **WHEN** el guion envía con cero pendientes (B3-M1), la constante pasa a otro estado (B3-M2), o el servicio del menú o el guion vuelven a escribir el estado a mano (B3-M3, B3-M3b)
 - **THEN** cae la prueba del caso afectado
-- **Verificado por**: mutaciones B3-M1 a B3-M3 del diseño
+- **Verificado por**: mutaciones B3-M1 a B3-M3b del diseño
 
 ### Requirement: Reciben el resumen las cuentas de revisión clínica activas, y nadie más
 El guion SHALL enviar el correo a cada cuenta con `users.role = 'clinical_reviewer'`, `disabled_at IS NULL` y `deleted_at IS NULL`, de cualquier dominio de correo, con un correo por cuenta y ordenadas por correo. NO SHALL enviarlo a administradores, a estudiantes, ni a cuentas deshabilitadas o eliminadas. Solo SHALL leer de `users` las columnas `id`, `email` y `display_name`. Sin ninguna cuenta destinataria NO SHALL fallar: SHALL registrarlo y salir con 0.
@@ -69,11 +75,11 @@ El guion SHALL enviar el correo a cada cuenta con `users.role = 'clinical_review
 - **Verificado por**: mutaciones B3-M4 a B3-M9 del diseño
 
 ### Requirement: El correo no lleva datos del estudiante ni del evento, ni promete inmediatez
-El correo SHALL llevar el recuento de eventos sin revisar, el nombre de quien lo recibe, un enlace a la bandeja (`{public_base_url}/admin/safety-events`) y los textos fijos de la plantilla, en texto y en HTML, y NO SHALL llevar nombres ni correos de estudiantes, mensajes ni notas, la gravedad, el tipo, el día o la hora de ningún evento, identificadores ni cuántas personas distintas hay detrás. Las únicas cifras del texto SHALL ser el recuento, la hora de envío y los números de las líneas de crisis del pie. El guion NO SHALL leer de `safety_events` nada que no sea el recuento. Todo valor interpolado en el HTML SHALL pasar por `_html`. El texto SHALL decir que el resumen llega una vez al día, que no es una alerta en tiempo real y que el panel es la fuente, y NO SHALL prometer inmediatez.
+El correo SHALL llevar el recuento de eventos sin revisar, el nombre de quien lo recibe, un enlace a la bandeja (`{public_base_url}/admin/safety-events`) y los textos fijos de la plantilla, en texto y en HTML, y NO SHALL llevar nombres ni correos de estudiantes, mensajes ni notas, la gravedad, el tipo, el día o la hora de ningún evento, identificadores ni cuántas personas distintas hay detrás. Las únicas cifras del texto SHALL ser el recuento, la hora de envío y las del pie compartido de los correos (las líneas de crisis 106 y 123 y «24 horas»). El guion NO SHALL leer de `safety_events` nada que no sea el recuento. Todo valor interpolado en el HTML SHALL pasar por `_html`. El texto SHALL decir que el resumen llega una vez al día, que no es una alerta en tiempo real y que el panel es la fuente, y NO SHALL prometer inmediatez.
 
 #### Scenario: Solo el recuento
 - **WHEN** se genera el correo para 3 eventos
-- **THEN** las cifras de su texto son 3, la hora de envío y las de las líneas de crisis, y ninguna otra
+- **THEN** las cifras de su asunto, su texto y su HTML son 3, la hora de envío y las del pie compartido, y ninguna otra
 - **Verificado por**: `backend/tests/test_resumen_diario_al_revisor.py::TestElCorreo::test_el_correo_no_lleva_mas_cifras_que_el_recuento`
 
 #### Scenario: Ninguna consulta lee datos del evento
@@ -124,6 +130,12 @@ El guion SHALL enviar solo entre las 07:00 y las 08:59 de Bogotá (`HORA_DE_ENVI
 - **THEN** a las 07:00 UTC no envía y a las 12:00 UTC sí
 - **Verificado por**: `backend/tests/test_resumen_diario_al_revisor.py::TestLaVentana::test_la_ventana_se_mide_en_hora_de_bogota`
 
+#### Scenario: Solo un sí explícito fuerza
+- **GIVEN** las 14:00 de Bogotá, eventos sin revisar y `RESUMEN_DIARIO_FORZAR` con `0`, vacío, `no` o `2`
+- **WHEN** corre el guion
+- **THEN** la ventana se respeta y no se envía nada
+- **Verificado por**: `backend/tests/test_resumen_diario_al_revisor.py::TestLaVentana::test_solo_un_si_explicito_fuerza`
+
 #### Scenario: La clave de idempotencia
 - **WHEN** se envía a una cuenta con 3 eventos sin revisar el 2026-10-18
 - **THEN** la clave es `resumen-diario-2026-10-18-{id de la cuenta}-3`, y con otro recuento es otra
@@ -136,9 +148,9 @@ El guion SHALL enviar solo entre las 07:00 y las 08:59 de Bogotá (`HORA_DE_ENVI
 - **Verificado por**: `backend/tests/test_resumen_diario_al_revisor.py::TestLaVentana::test_forzar_salta_la_ventana_y_no_usa_clave`
 
 #### Scenario: Guarda invertida
-- **WHEN** la hora se mide en UTC (B3-M14), se quita la ventana (B3-M15), `RESUMEN_DIARIO_FORZAR` no hace nada (B3-M16) o se quita la clave (B3-M17)
+- **WHEN** la hora se mide en UTC (B3-M14), se quita la ventana (B3-M15), `RESUMEN_DIARIO_FORZAR` no hace nada (B3-M16) o fuerza con cualquier valor (B3-M30), se quita la clave (B3-M17), o la ventana se acorta (B3-M28, B3-M29)
 - **THEN** cae la prueba del caso afectado
-- **Verificado por**: mutaciones B3-M14 a B3-M17 del diseño
+- **Verificado por**: mutaciones B3-M14 a B3-M17 y B3-M28 a B3-M30 del diseño
 
 ### Requirement: Cada corrida deja una línea de registro, un fallo no se tapa y no se escribe en la base
 Cada corrida SHALL escribir en la salida estándar una única línea con el prefijo `[resumen_diario]` que diga qué pasó: fuera de ventana, cero pendientes, o cuántos eventos había y a cuántas cuentas se envió de cuántas. La línea NO SHALL llevar correos ni nombres. El guion SHALL salir con 1 si no pudo enviar algo que debía salir: un envío fallido, `RESEND_API_KEY` sin configurar con pendientes, `CANONICAL_HOST` sin configurar con pendientes (en cuyo caso NO SHALL enviar, para que el enlace no apunte a `localhost`) o un error de base de datos. El guion NO SHALL escribir en ninguna tabla, en particular ninguna fila de `audit_logs`.
@@ -153,6 +165,12 @@ Cada corrida SHALL escribir en la salida estándar una única línea con el pref
 - **WHEN** corre el guion
 - **THEN** ni el correo ni el nombre aparecen en la salida estándar
 - **Verificado por**: `backend/tests/test_resumen_diario_al_revisor.py::TestElRegistro::test_la_linea_no_lleva_correos_ni_nombres`
+
+#### Scenario: La línea lleva el día de Bogotá
+- **GIVEN** las 22:00 del 18 de octubre en Bogotá, que ya son las 03:00 UTC del 19
+- **WHEN** corre el guion
+- **THEN** la línea dice 2026-10-18, no 2026-10-19
+- **Verificado por**: `backend/tests/test_resumen_diario_al_revisor.py::TestElRegistro::test_la_linea_dice_el_dia_de_bogota`
 
 #### Scenario: Sin clave de Resend
 - **GIVEN** eventos sin revisar, cuentas destinatarias y `RESEND_API_KEY` vacía

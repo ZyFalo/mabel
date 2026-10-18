@@ -15,44 +15,44 @@ El cambio no toca el cliente, así que no hay vitest, tsc, ESLint, build ni e2e.
 
 ## 2. La regla de «sin revisar», en un solo sitio (D1)
 
-- [ ] 2.1 Prueba que con el código de hoy FALLA: no existe `ESTADO_SIN_REVISAR` ni `SafetyEventRepository.count_sin_revisar()` (`TestLaRegla`)
-- [ ] 2.2 `ESTADO_SIN_REVISAR` en `models/safety_event.py`; `count_sin_revisar()` en el repositorio; `count_pending()` del servicio, a llamarlo
-- [ ] 2.3 Mutaciones B3-M2 (la constante cambia de estado) y B3-M3 (`count_pending` vuelve a escribir el estado a mano)
+- [x] 2.1 Prueba que con el código de hoy FALLA: no existe `ESTADO_SIN_REVISAR` ni `SafetyEventRepository.count_sin_revisar()` (`TestLaRegla`: 2 pruebas). Cayó por `ImportError` el 2026-10-17
+- [x] 2.2 `ESTADO_SIN_REVISAR` en `models/safety_event.py`; `count_sin_revisar()` en el repositorio; `count_pending()` del servicio, a llamarlo
+- [x] 2.3 Mutaciones B3-M2 (la constante cambia de estado), B3-M3 (`count_pending` vuelve a escribir el estado a mano) y B3-M3b (el guion lo escribe a mano): las tres caen. Una consulta idéntica no delata la copia: por eso la prueba del centinela
 
 ## 3. La plantilla del correo (D3 y D10)
 
-- [ ] 3.1 Pruebas que con el código de hoy FALLAN: no existe `resumen_diario_de_eventos` (`TestElCorreo`: las cifras, el escape del nombre, el singular, lo que dice sobre la espera)
-- [ ] 3.2 `resumen_diario_de_eventos(nombre, pendientes, enlace, hora_de_envio)` en `email_templates.py`, con texto y HTML
-- [ ] 3.3 Mutaciones B3-M18 (una cifra de más), B3-M19 (el nombre sin escapar) y B3-M20 (el texto promete inmediatez)
+- [x] 3.1 Pruebas que con el código de hoy FALLAN: no existe `resumen_diario_de_eventos` (`TestElCorreo`, 6 pruebas: las cifras, lo que no nombra, el escape del nombre, sin nombre, lo que dice sobre la espera, el enlace y la hora)
+- [x] 3.2 `resumen_diario_de_eventos(nombre, pendientes, enlace, hora_de_envio)` en `email_templates.py`, con texto y HTML
+- [x] 3.3 Mutaciones B3-M18 (una cifra de más), B3-M19 (el nombre sin escapar), B3-M20 (el texto promete inmediatez), B3-M31 (sin singular) y B3-M33 (sin enlace): las cinco caen
 
 ## 4. El guion (D2, D6, D7, D8, D9 y D11)
 
-- [ ] 4.1 Pruebas que con el código de hoy FALLAN: no existe el guion (`TestCuandoSale`, `TestQuienRecibe`, `TestLaVentana`, `TestFallos`, `TestElRegistro`, `TestLoQueLee`)
-- [ ] 4.2 `backend/scripts/resumen_diario_al_revisor.py`: ventana de envío, recuento con la regla compartida, destinatarios, un correo por cuenta con su clave, una línea de registro y los códigos de salida de D7. Sin escrituras
-- [ ] 4.3 Mutaciones B3-M1, B3-M4 a B3-M17, B3-M21 y B3-M22
+- [x] 4.1 Pruebas que con el código de hoy FALLAN: no existe el guion (`TestCuandoSale`, `TestQuienRecibe`, `TestLaVentana`, `TestFallos`, `TestElRegistro`, `TestLoQueLee`; 40 pruebas con las parametrizadas)
+- [x] 4.2 `backend/scripts/resumen_diario_al_revisor.py`: ventana de envío, recuento con la regla compartida, destinatarios, un correo por cuenta con su clave, una línea de registro y los códigos de salida de D7. Sin escrituras. Probado a mano fuera de la ventana (verde, una línea) y forzado contra una base caída (rojo, `ERROR` en stderr)
+- [x] 4.3 Mutaciones B3-M1, B3-M4 a B3-M17, B3-M21, B3-M22, B3-M28 a B3-M30 y B3-M32: todas caen
 
 ## 5. El servicio y la imagen (D4 y D5)
 
-- [ ] 5.1 Pruebas que con el código de hoy FALLAN: no existe el `.toml` (`TestElServicio`), y `test_despliegue.py` no permite ni lee el guion nuevo
-- [ ] 5.2 `railway.resumen-diario.toml`, con los pasos para el PO en la cabecera; `.dockerignore`; `PERMITIDOS` y la lectura de todos los `railway*.toml` en `test_despliegue.py`
-- [ ] 5.3 Mutaciones B3-M23 a B3-M27
+- [x] 5.1 Pruebas que con el código de hoy FALLAN: no existe el `.toml` (`TestElServicio`, 4 pruebas), y `test_despliegue.py` no lee el guion nuevo (`test_lo_que_ejecuta_produccion_esta_permitido` cayó)
+- [x] 5.2 `railway.resumen-diario.toml`, con los pasos para el PO en la cabecera; `.dockerignore`; `PERMITIDOS` y la lectura de todos los `railway*.toml` en `test_despliegue.py`
+- [x] 5.3 Mutaciones B3-M23 a B3-M27 (y M27b): todas caen
 
 ## 6. Contra PostgreSQL
 
-- [ ] 6.1 `tests/postgres/test_resumen_diario_en_postgres.py`: el recuento de los tres estados contra el servicio del menú; los destinatarios entre cuentas de los tres roles, deshabilitadas y eliminadas; y el correo completo contra eventos y estudiantes con textos reconocibles
-- [ ] 6.2 Correr las pruebas `postgres` con el cerrojo, y las mutaciones B3-M2, B3-M4, B3-M5 y B3-M6 con ellas activas
+- [x] 6.1 `tests/postgres/test_resumen_diario_en_postgres.py` (4): el recuento de los tres estados contra el servicio del menú; los destinatarios entre cuentas de los tres roles, deshabilitadas y eliminadas; el asunto y la clave de idempotencia que viajan a Resend (con un `MockTransport`); y el correo completo contra eventos y estudiantes con textos reconocibles
+- [x] 6.2 Las pruebas `postgres` con el cerrojo (2621 pasan con ellas activas, 0 saltadas) y las mutaciones B3-M2, B3-M4, B3-M5 y B3-M6 con ellas activas: caen las de PostgreSQL y las de la suite sin base
 
 ## 7. Documentación
 
-- [ ] 7.1 `docs/DEPLOY_RUNBOOK.md`: la arquitectura (tres a cuatro servicios), §5.bis (crear el servicio, `Config Path`, variables, comprobar el primer envío, qué línea esperar) y los problemas (§6.3.bis)
-- [ ] 7.2 `docs/BACKEND_SERVICES.md` (el guion, la plantilla y la regla compartida) y `docs/ADMIN_PANEL.md` (lo que recibe revisión clínica y lo que la guía tiene que explicar)
-- [ ] 7.3 `CLAUDE.md`: Hosting, un segundo servicio cron
-- [ ] 7.4 Los recuentos globales de pruebas de `CLAUDE.md` y `docs/TESTING_STRATEGY.md` **no** se tocan: los pone el orquestador al integrar
+- [x] 7.1 `docs/DEPLOY_RUNBOOK.md`: la arquitectura (tres a cuatro servicios), §5.bis (crear el servicio, `Config Path`, variables, comprobar el primer envío, qué línea esperar, pausar), §6.3.bis (problemas), §7.3 y §8.1
+- [x] 7.2 `docs/BACKEND_SERVICES.md` (§2.13, §2.14, §3.5 y §5), `docs/ADMIN_PANEL.md` (§4.bis: lo que recibe revisión clínica y lo que la guía tiene que explicar) y `docs/TECH_STACK.md` (§8.3.bis)
+- [x] 7.3 `CLAUDE.md`: Hosting, un segundo servicio cron
+- [x] 7.4 Los recuentos globales de pruebas de `CLAUDE.md` y `docs/TESTING_STRATEGY.md` **no** se tocan: los pone el orquestador al integrar
 
 ## 8. Revisión de código y despliegue
 
 - [ ] 8.1 Revisión de código de alto esfuerzo sobre lo preparado; los hallazgos, resueltos o trasladados
-- [ ] 8.2 pytest entero, ruff sobre `app tests scripts` y las pruebas `postgres`
+- [x] 8.2 pytest entero (2606 pasan, 15 saltadas —las 11 de siempre y las 4 de este cambio—, 15 xfail; con PostgreSQL, 2621 y 0 saltadas), ruff sobre `app tests scripts` limpio, y `openspec validate resumen-diario-al-revisor --strict`. 2026-10-17
 - [ ] 8.3 **(orquestador)** Merge a `master` con el CI en verde
 - [ ] 8.4 **(PO)** Crear el servicio `cron-resumen` en Railway con los pasos de `DEPLOY_RUNBOOK.md` §5.bis y comprobar el primer envío con `RESUMEN_DIARIO_FORZAR=1`
 - [ ] 8.5 Archivar el cambio y avisar al PO

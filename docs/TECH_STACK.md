@@ -12,6 +12,7 @@ Mabel IA es un asistente virtual de psicoeducación en salud mental para estudia
 
 - **Web service** (FastAPI + SPA empaquetada en un único container) desplegado en **Railway**.
 - **Servicio cron** independiente en Railway (`railway.cron.toml`) para retención de datos (L2 redaction).
+- **Segundo servicio cron** (`railway.resumen-diario.toml`, desde el 2026-10-17): el resumen diario de eventos sin revisar a la persona de revisión clínica, a las 7:00 de Bogotá (§8.3.bis).
 - **LLM serverless** (Mabel-Gemma4-E4B fine-tuneado) en **Modal.com**, expuesto vía OpenAI-compat. Scale-to-zero con arranque en frío de dos a tres minutos (cinco medidos el 2026-09-26: de 139 a 201 s), acompañado por la UX de espera de §9.
 - **PostgreSQL 16** (Docker local en `:5433`, Railway Managed Postgres en prod).
 - **Voz**: Web Speech API en el navegador — `SpeechRecognition` (ASR) + `speechSynthesis` (TTS). Sin componente de servidor desde 2026-09-06 (Whisper/Piper retirados, ADR #15 / D-23).
@@ -303,6 +304,16 @@ Flujo:
 - No requiere `JWT_SECRET` ni `LLM_API_KEY` (solo lee/escribe Postgres).
 
 > Setup manual UI: New service → mismo repo → Settings → Source → Config Path = `railway.cron.toml` → Add Reference para `DATABASE_URL`.
+
+### 8.3.bis Railway — cron del resumen diario (2026-10-17)
+
+`railway.resumen-diario.toml` define un segundo servicio cron, `cron-resumen`, con el mismo repo y la misma imagen:
+
+- `cronSchedule = "0 12 * * *"` (12:00 UTC = 07:00 de Bogotá; Colombia no tiene horario de verano).
+- `startCommand = "python -m scripts.resumen_diario_al_revisor"` — **sin** `alembic upgrade head`: solo lee, y el web es quien migra.
+- `restartPolicyType = "NEVER"`.
+- Variables: `DATABASE_URL`, `RESEND_API_KEY` y `CANONICAL_HOST`. Nada más.
+- Manda un correo a cada cuenta `clinical_reviewer` activa con cuántos eventos hay sin revisar, solo los días con pendientes y sin ningún dato del estudiante. Pasos y diseño: `docs/DEPLOY_RUNBOOK.md` §5.bis y `openspec/changes/resumen-diario-al-revisor/design.md`.
 
 ### 8.4 Modal.com — LLM serverless
 

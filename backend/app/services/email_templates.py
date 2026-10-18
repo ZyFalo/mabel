@@ -510,3 +510,66 @@ def alta_de_revision_clinica(*, nombre: str | None, enlace: str, caduca_en_horas
         [entrada, f"Abre esta dirección para elegirla:\n{enlace}", _LO_QUE_VE_REVISION_CLINICA, caducidad, si_no]
     ) + _PIE_EN_TEXTO
     return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto
+
+
+def resumen_diario_de_eventos(
+    *, nombre: str | None, pendientes: int, enlace: str, hora_de_envio: int
+) -> tuple[str, str, str]:
+    """El resumen diario a revisión clínica: cuántos eventos hay sin revisar (cambio `resumen-diario-al-revisor`).
+
+    Devuelve `(asunto, html, texto)`. Lleva el recuento, el nombre de quien lo
+    recibe —el suyo, no el de nadie más—, un enlace a la bandeja y los textos
+    fijos de abajo, y **nada** del estudiante ni del evento: ni nombres, ni
+    correos, ni mensajes, ni gravedad, ni día u hora. Es la fila 11 del plan de
+    cierre; `tests/test_resumen_diario_al_revisor.py` busca en el correo
+    generado cualquier cifra que no sea el recuento, la hora de envío y las del
+    pie compartido. Quien necesite más, abre la bandeja: allí la consulta de la
+    identidad queda registrada.
+
+    El texto dice lo que el correo es y lo que no: llega una vez al día, no es
+    una alerta en tiempo real, un evento puede esperar hasta un día, y el panel
+    es la fuente. Es el riesgo que el PO aceptó (§3 del plan, fila 11); el
+    correo no lo disimula ni promete más.
+
+    `hora_de_envio` es la hora de Bogotá de la constante del guion, para que el
+    texto no repita el número por su cuenta.
+    """
+    saludo = f"Hola, {nombre}" if nombre else "Hola"
+    cantidad = (
+        "1 evento de seguridad sin revisar" if pendientes == 1 else f"{pendientes} eventos de seguridad sin revisar"
+    )
+    asunto = f"Hay {cantidad} en Mabel"
+    preheader = "Entra a la bandeja para ver los eventos. Este correo no trae datos de ningún estudiante."
+    titulo = "Eventos de seguridad sin revisar"
+    avisa = f"{saludo}: hay {cantidad} en la bandeja de Mabel."
+    solo_cuenta = (
+        "Este correo solo dice cuántos hay: no trae nombres, mensajes ni horas de ningún estudiante. "
+        "Para ver los eventos y atenderlos, entra a la bandeja."
+    )
+    recuadro = (
+        f"Este resumen llega una vez al día, a las {hora_de_envio}:00 (hora de Bogotá), y solo cuando hay "
+        "eventos sin revisar. No es una alerta en tiempo real: un evento puede esperar hasta un día. "
+        "El panel es la fuente: si no recibes este correo, no significa que no haya eventos."
+    )
+
+    cuerpo = f"""<h1 class="t-titulo" style="margin:0 0 6px 0; font-family:{_DISPLAY}; font-size:26px; line-height:1.25; font-weight:700; color:{TINTA_900}; letter-spacing:-0.015em;">{_html(titulo)}</h1>
+<p class="t-cuerpo" style="margin:0 0 18px 0; font-family:{_SANS}; font-size:15px; line-height:1.65; color:{TINTA_600};">{_html(avisa)}</p>
+<p class="t-cuerpo" style="margin:0 0 24px 0; font-family:{_SANS}; font-size:15px; line-height:1.65; color:{TINTA_600};">{_html(solo_cuenta)}</p>
+
+{_boton(enlace=_html(enlace), etiqueta="Abrir la bandeja")}
+
+<p class="t-tenue" style="margin:18px 0 8px 0; font-family:{_SANS}; font-size:12px; line-height:1.6; color:{TINTA_500};">
+  &iquest;El bot&oacute;n no funciona? Copia esta direcci&oacute;n en tu navegador:
+</p>
+<div class="caja-url" style="background-color:{TINTA_100}; border:1px solid {TINTA_200}; border-radius:8px; padding:12px 14px; margin:0 0 26px 0;">
+  <a href="{_html(enlace)}" class="t-url" style="font-family:'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size:12px; line-height:1.5; color:{TINTA_600}; text-decoration:none; word-break:break-all;">{_html(enlace)}</a>
+</div>
+
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" class="aviso" style="background-color:{AVISO_FONDO}; border:1px solid {AVISO_BORDE}; border-radius:10px;">
+  <tr><td style="padding:14px 16px;">
+    <p class="t-aviso" style="margin:0; font-family:{_SANS}; font-size:13px; line-height:1.55; color:{AVISO_TEXTO};">{_html(recuadro)}</p>
+  </td></tr>
+</table>"""
+
+    texto = "\n\n".join([avisa, solo_cuenta, f"Abre la bandeja:\n{enlace}", recuadro]) + _PIE_EN_TEXTO
+    return asunto, _envoltorio(preheader=preheader, titulo=asunto, cuerpo=cuerpo), texto

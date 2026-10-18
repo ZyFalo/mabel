@@ -2,7 +2,8 @@
 
 Qué protege. `backend/scripts/` mezcla dos cosas: lo que producción ejecuta
 (`seed_admin.py` en el CMD del `Dockerfile`, `redact_old_message_ids.py` en
-el cron de `railway.cron.toml`) y herramientas de desarrollo que no deben
+el cron de `railway.cron.toml` y `resumen_diario_al_revisor.py` en el de
+`railway.resumen-diario.toml`) y herramientas de desarrollo que no deben
 poder lanzarse desde una shell de producción: el emisor de tokens de
 administrador sin contraseña (`token_de_prueba.py`), smoke tests que crean
 y borran cuentas, el banco de prompts. El `Dockerfile` copia `backend/`
@@ -33,7 +34,7 @@ import pytest
 RAIZ = Path(__file__).resolve().parents[2]
 DOCKERIGNORE = RAIZ / ".dockerignore"
 SCRIPTS = RAIZ / "backend" / "scripts"
-PERMITIDOS = {"__init__.py", "seed_admin.py", "redact_old_message_ids.py"}
+PERMITIDOS = {"__init__.py", "seed_admin.py", "redact_old_message_ids.py", "resumen_diario_al_revisor.py"}
 
 # Dentro de la imagen (`/app/tests`) no hay repositorio alrededor.
 pytestmark = pytest.mark.skipif(
@@ -108,15 +109,19 @@ def test_solo_viajan_los_guiones_que_ejecuta_produccion():
 def test_lo_que_ejecuta_produccion_esta_permitido():
     """Un guion que el CMD o el cron usan y la lista no permite tumbaría el despliegue."""
     # Sin comentarios: `railway.cron.toml` explica la forma `python -m scripts.x`
-    # con una `x` literal, que no es ningún guion.
+    # con una `x` literal, que no es ningún guion. Todos los `railway*.toml` de la raíz:
+    # cada servicio cron tiene el suyo (el del resumen diario, desde el cambio
+    # `resumen-diario-al-revisor`).
+    archivos = [RAIZ / "Dockerfile", *sorted(RAIZ.glob("railway*.toml"))]
     textos = "\n".join(
-        linea.split("#", 1)[0]
-        for archivo in ("Dockerfile", "railway.cron.toml")
-        for linea in (RAIZ / archivo).read_text(encoding="utf-8").splitlines()
+        linea.split("#", 1)[0] for archivo in archivos for linea in archivo.read_text(encoding="utf-8").splitlines()
     )
     usados = set(re.findall(r"scripts/([a-z_]+)\.py", textos)) | set(re.findall(r"scripts\.([a-z_]+)", textos))
 
     assert usados, "no se encontró ningún guion en el Dockerfile ni en el cron: el patrón de búsqueda está roto"
+    assert {"seed_admin", "redact_old_message_ids", "resumen_diario_al_revisor"} <= usados, (
+        f"la prueba dejó de ver alguno de los tres guiones que ejecuta producción: solo ve {sorted(usados)}"
+    )
     for modulo in sorted(usados):
         assert not _excluido(f"backend/scripts/{modulo}.py"), (
             f"producción ejecuta scripts/{modulo}.py y el .dockerignore lo deja fuera: el contenedor no arrancaría"

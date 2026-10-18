@@ -215,7 +215,8 @@ Notas conocidas:
 | `/admin/safety-events` | La cola completa, con el bloque de identidad del estudiante: nombre, **correo sin enmascarar** y cohorte |
 | `PATCH` de un evento | Marcar `reviewed` / `resolved` y escribir notas; la nota queda firmada con su rol |
 | Ficha del estudiante | `StudentFilePanel`, de **solo lectura**: identidad, cohorte, estado de la cuenta y actividad (`GET /admin/users/{id}`) |
-| Contador de pendientes | `GET /admin/safety-events/pending-count` — la única señal de que hay trabajo esperando |
+| Contador de pendientes | `GET /admin/safety-events/pending-count` — la señal, con el panel abierto, de que hay trabajo esperando |
+| Resumen diario por correo | Cuántos eventos hay sin revisar, a las 7:00 de Bogotá y solo los días con pendientes (ver «El resumen diario por correo», abajo) |
 
 Su casa al iniciar sesión **es la cola de crisis** (`/admin/safety-events`), no un panel de resumen: no hay nada que resumirle antes de atender.
 
@@ -268,9 +269,25 @@ Además, el filtro de participantes de investigación pasó de `role != 'admin'`
 
 **La ficha de una cuenta de personal no revela su identidad al revisor** (2026-09-26, tarea pendiente #46): la identidad que D-29 le reserva es la del estudiante detrás de un evento. `get_user_detail` revela el correo solo si quien pide es `clinical_reviewer` **y** la cuenta es de un estudiante. Antes, un revisor que pidiera a mano la ficha de un administrador recibía su correo sin enmascarar.
 
+### El resumen diario por correo (2026-10-17, cambio `resumen-diario-al-revisor`)
+
+**Qué recibe la persona de revisión clínica.** Un correo al día, a las 7:00 de Bogotá, **solo si hay eventos sin revisar**: «Hay 3 eventos de seguridad sin revisar en Mabel», con un botón que abre la bandeja. Con 0 pendientes no llega nada, ni siquiera «hoy no hay nada» (decisión 44 del PO, 2026-10-17). Lo recibe cada cuenta con el rol `clinical_reviewer` **activa** (no deshabilitada ni eliminada), de cualquier dominio de correo; no lo recibe el administrador, que ve el mismo número en el contador del menú.
+
+**Qué NO lleva.** Nada del estudiante ni del evento: ni nombres, ni correos, ni mensajes ni notas, ni la gravedad o el tipo, ni el día o la hora de un evento, ni identificadores, ni cuántas personas distintas hay detrás. Es el recuento y un enlace. Quien necesite saber más abre la bandeja, donde cada consulta de identidad queda registrada (§4.bis, «Qué queda auditado»). Es el mismo principio que D-29 y las reformas de A2 y A3: la identidad detrás de un evento no sale del panel, y un correo se queda para siempre en un buzón.
+
+**Cuenta lo mismo que el menú.** «Sin revisar» es `status = 'active'`, de cualquier tipo de evento —los que nacen de un reporte incluidos—, definido en un solo sitio (`SafetyEventRepository.count_sin_revisar`) que usan el contador del menú y el correo. El número del asunto es el del menú. **No** es el recuento del Resumen del panel (`/admin/dashboard`), que lleva sus propios filtros y es del administrador.
+
+**Lo que la guía de la persona de revisión tiene que explicar** (la guía se escribe cuando exista el resumen, plan de cierre §4):
+- que el correo **no es una alerta en tiempo real**: llega una vez al día y un evento puede esperar hasta un día (riesgo aceptado por el PO, §3 del plan; el panel SOS del estudiante se abre al instante). El propio correo lo dice;
+- que **el panel es la fuente**: un día sin correo no garantiza que no haya eventos. El envío puede fallar —un buzón mal escrito, Resend caído, el servicio parado— y desde fuera se parece a un día sin pendientes (riesgo aceptado, plan §3, fila 44). Los pasos para comprobarlo, del lado de quien opera el servidor, están en `DEPLOY_RUNBOOK.md` §5.bis.5 y §6.3.bis;
+- que el correo **no trae nombres ni textos** y por qué; para ver quién es, se abre la bandeja, y la consulta queda registrada;
+- a qué hora lo prefiere recibir (pregunta 6 del §5.2 del plan): cambiarla son dos líneas, el `cronSchedule` y `HORA_DE_ENVIO`, que una prueba mantiene juntas.
+
+**Operación** (lo hace quien administra el servidor, no el panel): un servicio cron propio de Railway, `cron-resumen`, con `railway.resumen-diario.toml` y tres variables. Hasta que el PO lo crea no sale ningún correo. Pasos, primer envío de prueba y qué significa cada línea del registro: `DEPLOY_RUNBOOK.md` §5.bis. Diseño y alternativas: `openspec/changes/resumen-diario-al-revisor/design.md`. **Nada en la bitácora**: no hay una acción de `audit_logs` para el envío; su rastro es una línea diaria en el registro del servicio.
+
 ### Lo que sigue fuera de alcance
 
-**No hay aviso fuera de banda.** No existe correo ni SMS ante un evento crítico. El correo saliente existe desde el 2026-09-19 (Resend), pero solo para la recuperación de contraseña y los avisos de la cuenta; el resumen diario a Bienestar es el cambio B3 del plan de cierre. La única señal sigue siendo el contador del menú lateral, que **solo existe mientras alguien tiene el panel abierto**. Un evento crítico de madrugada espera en silencio hasta que alguien entre.
+**No hay aviso inmediato.** No existe correo ni SMS ante un evento crítico en el momento en que ocurre. El correo saliente existe desde el 2026-09-19 (Resend) para la recuperación de contraseña y los avisos de la cuenta, y desde el 2026-10-17 para el resumen diario de arriba, que es una señal por la mañana y no una alerta. Fuera de eso, la señal sigue siendo el contador del menú lateral, que **solo existe mientras alguien tiene el panel abierto**. Un evento crítico de madrugada espera hasta el siguiente resumen de las 7:00 —hasta casi un día, riesgo aceptado— o hasta que alguien entre.
 
 ---
 

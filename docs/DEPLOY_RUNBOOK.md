@@ -2,7 +2,7 @@
 
 > **Estado**: alineado al 2026-09-10 · commit `391a04e` · dominio propio `soymabel.com` (§3.8)
 > **Audiencia**: ops / dev haciendo deploy o troubleshooting
-> **Cobertura**: Railway (web service + cron service) + Modal.com (LLM Mabel-Gemma4) + DB (Railway Managed Postgres)
+> **Cobertura**: Railway (web service + dos cron services: retención L2 y resumen diario) + Modal.com (LLM Mabel-Gemma4) + DB (Railway Managed Postgres)
 > **Pre-requisito de lectura**: `docs/TECH_STACK.md` §8 (resumen del deploy) y `docs/DATA_RETENTION_POLICY.md` §10 (cron L2).
 
 Este documento sigue una promesa estricta: cualquier dev/ops que abra un incidente a las 3 a.m. debe poder desplegar Mabel IA desde cero, o resolver el problema, sin abrir Notion ni preguntar en Discord. Si encuentras un paso que requiere "preguntar al equipo", abre un PR contra este archivo.
@@ -25,7 +25,7 @@ Antes de tocar Railway o Modal:
 
 **No** necesitas:
 
-- Crear ningún `railway.toml` adicional. El web service usa el `Dockerfile` por defecto; el cron service usa `railway.cron.toml` ya commiteado.
+- Crear ningún `railway.toml` adicional. El web service usa el `Dockerfile` por defecto; el cron de retención usa `railway.cron.toml` y el del resumen diario `railway.resumen-diario.toml`, los dos ya commiteados.
 - Generar ni subir certificados TLS: Railway los emite solo, tanto para su subdominio `*.up.railway.app` como para el dominio propio. Sí hay que crear dos registros DNS en el registrador — ver §3.8.
 - Tocar la cuenta de Google Gemini para el deploy productivo (Mabel ya no depende de Gemini en prod; ese SDK queda como fallback `LLM_PROVIDER=gemini_native`).
 
@@ -76,7 +76,7 @@ Antes de tocar Railway o Modal:
                                           (sin tráfico al LLM)
 ```
 
-Tres servicios en Railway (web, Postgres plugin, cron) y un servicio externo (Modal). El web es el único que recibe tráfico HTTP de usuarios; el cron es batch nocturno; Modal solo se invoca desde el web. No hay reverse proxy adicional ni CDN: el SPA se sirve desde el mismo FastAPI con catch-all (`app/main.py`) y `VITE_API_URL=/api/v1` se baked en la build para que axios use rutas relativas y evite CORS.
+Cuatro servicios en Railway (web, Postgres plugin, `cron-redact` y, desde el 2026-10-17, `cron-resumen`: §5.bis) y un servicio externo (Modal). El web es el único que recibe tráfico HTTP de usuarios; los crons son batch (el de retención, nocturno; el del resumen diario, a las 7:00 de Bogotá, sin tocar el LLM); Modal solo se invoca desde el web. No hay reverse proxy adicional ni CDN: el SPA se sirve desde el mismo FastAPI con catch-all (`app/main.py`) y `VITE_API_URL=/api/v1` se baked en la build para que axios use rutas relativas y evite CORS.
 
 ---
 
@@ -484,6 +484,75 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 
 ---
 
+## 5.bis Configurar el cron service del resumen diario a revisión clínica
+
+> Nuevo el 2026-10-17 — cambio `resumen-diario-al-revisor` (B3 del plan de cierre, §2 filas 11 y 44). **Lo crea el PO una sola vez**, en el dashboard de Railway. El código y el `.toml` ya están en el repositorio; sin este servicio no sale ningún correo.
+
+### 5.bis.1 Qué hace
+
+Cada día a las **7:00 de Bogotá** (12:00 UTC), **solo si hay eventos de seguridad sin revisar**, manda un correo a cada cuenta de revisión clínica activa con **cuántos son** y un enlace a la bandeja. No lleva nada del estudiante: ni nombres, ni correos, ni textos, ni horas. Con 0 pendientes no manda nada. No es una alerta en tiempo real: un evento grave puede esperar hasta un día (riesgo aceptado, plan de cierre §3), y el panel sigue siendo la fuente. Detalle del diseño: `openspec/changes/resumen-diario-al-revisor/design.md`.
+
+### 5.bis.2 Crear el servicio (una sola vez)
+
+1. En el mismo proyecto → **+ New** → **GitHub Repo** → `Mabel-IA` (**mismo repo**, no fork).
+2. Renombrar a `cron-resumen` (Settings → General).
+3. **Settings → Source → Config Path** → poner exactamente `railway.resumen-diario.toml`. Railway lee ese archivo y aplica:
+   - `builder = "DOCKERFILE"`, `dockerfilePath = "Dockerfile"` (la misma imagen del web);
+   - `cronSchedule = "0 12 * * *"` (12:00 UTC = 07:00 de Bogotá; Colombia no tiene horario de verano);
+   - `startCommand = "python -m scripts.resumen_diario_al_revisor"` — **sin** `alembic upgrade head`, a diferencia de `cron-redact`: este servicio solo lee y el web es quien migra;
+   - `restartPolicyType = "NEVER"`.
+4. **Settings → Variables**: las tres de §5.bis.3. Guardar. Railway despliega.
+
+### 5.bis.3 Variables: exactamente tres
+
+| Variable | Valor | Por qué |
+|---|---|---|
+| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (Reference) | Cuenta eventos y lee las cuentas de revisión clínica. |
+| `RESEND_API_KEY` | la misma que el `web` (Reference) | Sin ella no sale ningún correo, y con pendientes la corrida termina en rojo. |
+| `CANONICAL_HOST` | `soymabel.com` (la misma que el `web`) | El enlace del correo se construye con ella. **Vacía, el enlace apuntaría a `localhost`**: el guion no envía nada y termina en rojo. |
+
+`EMAIL_FROM` y `EMAIL_REPLY_TO` ya traen en `config.py` los valores de producción. **No poner** `JWT_SECRET`, `LLM_*`, `ADMIN_*` ni `CORS_ORIGINS`: no hacen falta.
+
+### 5.bis.4 Comprobar el primer envío
+
+1. **El primer despliegue.** Deployments → último deploy → Logs. Si no es entre las 7:00 y las 8:59 de Bogotá, la línea dice que está fuera de la ventana y la corrida termina **en verde**:
+   ```
+   [resumen_diario] 2026-10-18 14:03 en Bogotá: fuera de la ventana de envío (07:00 a 08:59); no se consulta nada
+   ```
+   Railway ejecuta el `startCommand` de un cron también en cada despliegue (§5.3); la ventana evita que cada `push` mande un correo.
+2. **Un envío de prueba**, con al menos un evento sin revisar en el panel (el contador del menú de revisión clínica lo dice):
+   1. Settings → Variables → añadir `RESUMEN_DIARIO_FORZAR` = `1`.
+   2. Pulsar **Deploy** cuando Railway lo ofrezca (o Deployments → ⋮ → Redeploy). Esa corrida es la que manda el correo.
+   3. Logs: `[resumen_diario] 2026-10-18: 3 eventos sin revisar; correo enviado a 1 de 1 cuentas de revisión clínica (envío forzado)`.
+   4. La persona de revisión clínica recibe el correo; el número del asunto es el del menú del panel, y el botón abre `/admin/safety-events`.
+   5. **Quitar `RESUMEN_DIARIO_FORZAR`.** Mientras esté puesta, cada despliegue con pendientes mandaría un correo.
+3. **A la mañana siguiente**, la corrida de las 12:00 UTC tiene su línea.
+
+### 5.bis.5 Qué dice cada línea
+
+Cada corrida escribe **una** línea con `[resumen_diario]`. No lleva correos ni nombres.
+
+| Línea (resumida) | Significa | Corrida |
+|---|---|---|
+| `fuera de la ventana de envío` | Un despliegue o un redespliegue fuera de las 7:00–8:59. Normal. | verde |
+| `0 eventos sin revisar; no se envía nada` | No había nada que avisar. | verde |
+| `N eventos sin revisar; correo enviado a X de X cuentas…` | Salió. | verde |
+| `…no hay ninguna cuenta de revisión clínica activa; no se envía nada` | Hay eventos y nadie a quien avisar: dar de alta a la persona (Usuarios → «Dar de alta a revisión clínica») o reactivar su cuenta. | verde |
+| `…enviado a 1 de 2 cuentas… (1 sin enviar)` | Una cuenta no recibió el correo. Los logs de arriba dicen por qué (`Resend rechazó…`). | **roja** |
+| `…RESEND_API_KEY sin configurar; no se envió nada` | Falta la variable. | **roja** |
+| `…CANONICAL_HOST sin configurar…` | Falta la variable. | **roja** |
+| `ERROR: no se pudo leer la base de datos` (en stderr) | La base no respondió. | **roja** |
+
+**Si falta la línea del día**, el servicio no corrió (Railway no disparó la ranura, o el servicio está pausado). Una corrida roja y un día sin línea se confunden con «no hay pendientes» para quien solo espera el correo; por eso el panel es la fuente y la guía de la persona de revisión lo dice.
+
+### 5.bis.6 Pausar o quitar
+
+- **Pausar**: editar `railway.resumen-diario.toml` → `startCommand = "echo 'resumen pausado'"` → push. O quitar el `cronSchedule` desde el dashboard.
+- **Quitar**: borrar el servicio `cron-resumen`. El guion y la plantilla pueden quedarse en el repositorio sin efecto.
+- **Cambiar la hora**: dos líneas, juntas: `cronSchedule` del `.toml` (en UTC: Bogotá + 5 horas) y `HORA_DE_ENVIO` en `backend/scripts/resumen_diario_al_revisor.py`. `tests/test_resumen_diario_al_revisor.py` falla si no coinciden.
+
+---
+
 ## 6. Troubleshooting
 
 ### 6.1 El web service no arranca
@@ -524,6 +593,22 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 | `[redact_message_ids] ERROR: TimeoutError` | Postgres lento o en mantenimiento. `_CONNECT_ARGS` está en `timeout=10, command_timeout=30`. | Verificar Railway Postgres status. Si está en restart, esperar al próximo cron tick. |
 | Cron corre cada 5 min en vez de diario | `cronSchedule` mal formateado. | Confirmar en `railway.cron.toml` línea 36 que dice `"0 3 * * *"`. Cron syntax estándar: minuto hora día mes weekday. |
 | El cron se quedó "running" indefinidamente en Railway | Bug raro de Railway con tareas batch. | Cancelar el deploy manualmente. Si recurre → abrir ticket Railway support. |
+
+### 6.3.bis El resumen diario no llega (`cron-resumen`)
+
+Primero, la línea del día en `cron-resumen` → Deployments → la corrida de las 12:00 UTC (§5.bis.5): dice qué pasó. Recuerda que **el panel es la fuente**: sin correo no hay garantía de que no haya eventos.
+
+| Síntoma | Causa | Fix |
+|---|---|---|
+| No hay línea del día | El servicio no corrió: pausado, borrado, o Railway no disparó la ranura. | Settings del servicio: `Config Path` = `railway.resumen-diario.toml` y `cronSchedule` = `0 12 * * *`. Redesplegar. |
+| `fuera de la ventana de envío` a las 12:00 UTC | Se cambió el `cronSchedule` y no `HORA_DE_ENVIO` (o al revés). | Los dos se cambian juntos (§5.bis.6). `test_el_cron_corre_a_las_7_de_bogota` lo vigila en el repositorio, pero no ve lo que se edite en el dashboard de Railway. |
+| `0 eventos sin revisar` y el menú del panel dice que hay | El servicio apunta a otra base de datos. | Comparar `DATABASE_URL` con la del `web`: tiene que ser la misma referencia. |
+| `no hay ninguna cuenta de revisión clínica activa` | La persona no tiene cuenta, o está deshabilitada. | Usuarios → «Dar de alta a revisión clínica», o reactivar su cuenta. |
+| `RESEND_API_KEY sin configurar` o `CANONICAL_HOST sin configurar` (corrida roja) | Falta la variable en `cron-resumen`. | Añadirla como en §5.bis.3. |
+| `enviado a 1 de 2 cuentas` (corrida roja) | Resend rechazó una dirección (dominio sin verificar, límite diario, buzón inválido). | La línea `Resend rechazó el envío a …` de arriba trae el motivo, con la dirección enmascarada. |
+| El correo llegó pero el botón abre `localhost` | `CANONICAL_HOST` vacía. El guion no envía en ese caso, así que la variable tiene un valor equivocado. | Debe ser el host pelado: `soymabel.com`, sin `https://` ni barra. |
+| Un correo por cada despliegue | `RESUMEN_DIARIO_FORZAR` se quedó puesta. | Quitarla (§5.bis.4). |
+| Llegó dos veces el mismo día | Un despliegue dentro de las 7:00–8:59 con un recuento distinto: la clave de idempotencia cambia con él. | Normal. Con el mismo recuento Resend no lo repite. |
 
 ### 6.4 El admin no puede entrar
 
@@ -626,6 +711,8 @@ Alembic soporta `downgrade` solo para cambios reversibles (DDL). Para data destr
 - El `startCommand` aún corre una vez por deploy. Si quieres desactivarlo del todo: cambiar `startCommand = "echo 'cron paused'"` y push.
 - Restaurar: revertir el commit y push.
 
+**El resumen diario (`cron-resumen`)**: igual, con `railway.resumen-diario.toml`. Pausarlo es dejar `startCommand = "echo 'resumen pausado'"` y push, o borrar el servicio; no hay datos que deshacer, porque no escribe en ninguna tabla (§5.bis.6).
+
 ### 7.4 Rollback de Modal
 
 - Modal mantiene revisions por deploy.
@@ -640,7 +727,7 @@ Alembic soporta `downgrade` solo para cambios reversibles (DDL). Para data destr
 
 | Recurso | Cómo |
 |---|---|
-| Logs en tiempo real | `web` (o `cron-redact`) → **Deployments** → último deploy → **Logs**. Filtros por nivel. |
+| Logs en tiempo real | `web` (o `cron-redact`, o `cron-resumen`) → **Deployments** → último deploy → **Logs**. Filtros por nivel. Una corrida roja de `cron-resumen` quiere decir que un correo que debía salir no salió (§5.bis.5). |
 | Métricas CPU/Mem | Service → **Metrics**. Útil para detectar memory leaks. |
 | Estado de la BD | Postgres → **Metrics** + **Connections**. Si conexiones >40 sostenido, revisar pool de SQLAlchemy. |
 | Alertas | Railway free tier no tiene alerting nativo. Usar Webhooks (Settings → Webhooks) hacia Discord/Slack para `deployment.failed`. |

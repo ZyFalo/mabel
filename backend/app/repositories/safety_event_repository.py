@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.fechas import BOGOTA, dia_de_bogota_sql
-from app.models.safety_event import SafetyEvent
+from app.models.safety_event import ESTADO_SIN_REVISAR, SafetyEvent
 from app.models.user import User
 
 # `payload` es JSONB libre: ninguna restricción obliga a que
@@ -173,6 +173,17 @@ class SafetyEventRepository:
             select(func.count()).select_from(SafetyEvent).where(SafetyEvent.status == status)
         )
         return int(result.scalar_one())
+
+    async def count_sin_revisar(self) -> int:
+        """Cuántos eventos nadie ha revisado: `status = ESTADO_SIN_REVISAR`, de cualquier tipo.
+
+        La regla de «sin revisar», en un solo sitio: la usan el contador del
+        menú lateral (`AdminSafetyEventsService.count_pending`) y el resumen
+        diario por correo (`scripts/resumen_diario_al_revisor.py`). Que el
+        correo diga una cifra y el menú otra, porque cada uno la contó a su
+        manera, es justo lo que este método evita.
+        """
+        return await self.count_by_status(ESTADO_SIN_REVISAR)
 
     async def get_students_for(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, User]:
         """Resolve the student accounts behind a batch of safety events.

@@ -339,8 +339,12 @@ class AdminSafetyEventsService:
         return items, total
 
     async def count_pending(self) -> int:
-        """Count safety events still in `active` (untouched by any reviewer)."""
-        return await self.repo.count_by_status("active")
+        """Count safety events nobody has reviewed (`ESTADO_SIN_REVISAR`, untouched by any reviewer).
+
+        La misma cifra que el resumen diario por correo: la regla vive en
+        `SafetyEventRepository.count_sin_revisar`.
+        """
+        return await self.repo.count_sin_revisar()
 
     async def update_event_status(
         self,

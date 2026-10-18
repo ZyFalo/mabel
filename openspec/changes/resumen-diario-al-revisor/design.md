@@ -171,9 +171,10 @@ Cada mutación se aplica sobre el código y se corre la suite completa (`PYTHOND
 
 | # | Mutación | Debe fallar |
 |---|---|---|
-| B3-M1 | El guion envía aunque haya 0 pendientes | `tests/test_resumen_diario_al_revisor.py::TestCuandoSale::test_sin_pendientes_no_envia_nada` |
+| B3-M1 | El guion envía aunque haya 0 pendientes (deja de comprobar el cero y lee las cuentas siempre) | `tests/test_resumen_diario_al_revisor.py::TestCuandoSale::test_sin_pendientes_no_envia_nada` |
 | B3-M2 | `ESTADO_SIN_REVISAR` pasa a `"reviewed"` | `::TestLaRegla::test_la_regla_de_sin_revisar_es_la_del_contador_del_menu` y `tests/postgres/test_resumen_diario_en_postgres.py::test_cuenta_los_eventos_sin_revisar` |
-| B3-M3 | `count_pending` vuelve a escribir `count_by_status("active")` a mano | `::TestLaRegla::test_la_regla_de_sin_revisar_es_la_del_contador_del_menu` |
+| B3-M3 | `count_pending` vuelve a escribir `count_by_status("active")` a mano | `::TestLaRegla::test_el_menu_y_el_correo_llaman_a_la_misma_regla` (con la misma consulta, la otra prueba no lo vería) |
+| B3-M3b | El guion escribe `count_by_status("active")` en vez de llamar a la regla compartida | ídem |
 | B3-M4 | La consulta de destinatarios no filtra por rol | `::TestQuienRecibe::test_la_consulta_pide_solo_revision_clinica_activa` y `…en_postgres.py::test_solo_reciben_las_cuentas_de_revision_clinica_activas` |
 | B3-M5 | La consulta de destinatarios no excluye las deshabilitadas | ídem |
 | B3-M6 | La consulta de destinatarios no excluye las eliminadas | ídem |
@@ -198,6 +199,12 @@ Cada mutación se aplica sobre el código y se corre la suite completa (`PYTHOND
 | B3-M25 | El `startCommand` vuelve a migrar | `::TestElServicio::test_el_servicio_no_migra_ni_se_reinicia` |
 | B3-M26 | `restartPolicyType = "ALWAYS"` | ídem |
 | B3-M27 | El `.dockerignore` no permite el guion | `tests/test_despliegue.py::test_solo_viajan_los_guiones_que_ejecuta_produccion` y `::test_lo_que_ejecuta_produccion_esta_permitido` |
+| B3-M28 | La ventana dura una hora | `::TestLaVentana::test_dentro_de_la_ventana_envia_aunque_railway_se_retrase` (a las 8:59) |
+| B3-M29 | La ventana no incluye las 07:00 en punto | ídem (a las 7:00) |
+| B3-M30 | `RESUMEN_DIARIO_FORZAR` fuerza con cualquier valor | `::TestLaVentana::test_solo_un_si_explicito_fuerza` |
+| B3-M31 | El asunto con un solo pendiente no va en singular | `::TestCuandoSale::test_un_solo_pendiente_va_en_singular` |
+| B3-M32 | Con cero pendientes se leen las cuentas igualmente | `::TestCuandoSale::test_con_cero_pendientes_ni_siquiera_se_leen_las_cuentas` |
+| B3-M33 | El texto del correo pierde el enlace | `::TestCuandoSale::test_con_pendientes_envia_a_cada_cuenta_de_revision_clinica` y `::TestElCorreo::test_texto_y_html_llevan_el_enlace_a_la_bandeja_y_la_hora` |
 
 **Mediciones:**
 - Contra PostgreSQL desechable, con cuentas de los tres roles, deshabilitadas y eliminadas, y eventos en los tres estados: el recuento y los destinatarios que salen de la consulta de verdad, y el correo generado sin ninguno de los textos sembrados en los eventos.

@@ -17,6 +17,7 @@ This file provides guidance to Claude Code (claude.ai/code) and any other AI con
 - Backend (FastAPI), Frontend (built SPA), Postgres → Railway (container PaaS).
 - LLM Mabel-Gemma4-E4B (fine-tuned Gemma 4 E4B, Q4_K_M GGUF ~3.5GB) → Modal.com (serverless GPU T4).
 - Cron L2 retention service → Railway (separate service, daily 03:00 UTC).
+- Cron resumen diario → Railway (a second cron service, `cron-resumen`, `railway.resumen-diario.toml`, daily 12:00 UTC = 07:00 Bogotá; change `resumen-diario-al-revisor`, 2026-10-17). One email to each active `clinical_reviewer` account saying how many safety events are unreviewed — only on days with some, and with no student data. The PO creates the service (`docs/DEPLOY_RUNBOOK.md` §5.bis); it needs `DATABASE_URL`, `RESEND_API_KEY` and `CANONICAL_HOST`, and it does not migrate.
 - **Public domain: `soymabel.com`** (2026-09-10). Railway's `*.up.railway.app` subdomain is retired once the custom domain resolves. `VITE_API_URL=/api/v1` is relative and FastAPI serves both SPA and API from the same origin, so a domain change needs no rebuild. It does need more than `CORS_ORIGINS` and the DNS records, though:
   - `CANONICAL_HOST`, which also builds the password-reset link sent by email;
   - `REDIRECT_HOSTS`, with the old host, so it redirects;
