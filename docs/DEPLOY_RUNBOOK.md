@@ -362,6 +362,60 @@ curl -sI https://mabel-umb-production.up.railway.app/api/v1/health | grep -i HTT
 Y en el navegador: abrir `https://soymabel.com/login`, entrar, y revisar
 que la consola no muestre errores de CORS ni de *mixed content*.
 
+### 3.9 Cabeceras de seguridad y tope al cuerpo de las peticiones
+
+Las dos las pone la propia aplicación, en dos middlewares ASGI de `backend/app/middleware/` (`docs/BACKEND_SERVICES.md` §6). No hay nada que configurar en Cloudflare ni en Railway, salvo `CANONICAL_HOST`, de la que depende HSTS.
+
+#### Qué cabeceras lleva cada respuesta
+
+Toda: el documento de la SPA, sus archivos, `sw.js`, la API, los errores que responde una ruta y las redirecciones.
+
+| Cabecera | Valor | Nota |
+|---|---|---|
+| `X-Content-Type-Options` | `nosniff` | |
+| `Referrer-Policy` | `same-origin` | No `strict-origin-when-cross-origin`: las rutas llevan el id de la conversación (`/session/<uuid>/chat`) y lo único que se pide a otro origen son las fuentes de Google. |
+| `X-Frame-Options` | `DENY` | |
+| `Content-Security-Policy` | hoy `frame-ancestors 'none'` | La política completa (scripts, estilos, fuentes…) entra en su propio despliegue (SEG-08b), por separado para poder revertirla sola. |
+| `Strict-Transport-Security` | `max-age=86400` | **Solo con `CANONICAL_HOST` configurado.** Un día en el primer despliegue; sin `includeSubDomains` ni `preload`. |
+
+Queda fuera el **500** de una excepción no controlada: lo genera `ServerErrorMiddleware`, que Starlette pone por fuera de los middlewares propios. Es texto plano y sin datos.
+
+#### Comprobarlas
+
+Con `curl -sD -` (cabeceras y cuerpo; `-o /dev/null` si solo interesan las cabeceras):
+
+```bash
+for ruta in / /api/v1/health /sw.js; do
+  echo "== $ruta"
+  curl -sD - -o /dev/null "https://soymabel.com$ruta" | grep -iE "^(HTTP|strict-transport|x-content-type|x-frame|referrer-policy|content-security)"
+done
+# Esperado en las tres: nosniff, DENY, same-origin, frame-ancestors 'none' y max-age=86400.
+# El 2026-09-27, antes de este cambio, no llevaba ninguna.
+```
+
+Y la redirección canónica, que también las lleva: `curl -sI https://www.soymabel.com/login`.
+
+#### Subir HSTS a un año, y la marcha atrás
+
+- **Subir**: una semana después del primer despliegue, sin incidencias, un commit cambia `HSTS_MAX_AGE_S` de `86_400` a `31_536_000` en `backend/app/middleware/cabeceras_de_seguridad.py` y ajusta su prueba (`test_con_dominio_canonico_hay_hsts`). Tarea 12.9 de `sesion-y-cabeceras`.
+- **Deshacer**: los navegadores ya recordaron el valor, y quitar la cabecera sin más no lo borra. El orden correcto es **desplegar `max-age=0`** (cambiar la constante a `0`), esperar a que los clientes la reciban (un día basta mientras el valor era de un día; con un año, hasta el último estudiante que vuelva a entrar) y solo entonces retirar la cabecera. HSTS fija HTTPS en el dominio, y Cloudflare gestiona los certificados: el riesgo es que un certificado fallido deje el sitio inaccesible hasta que venza el `max-age`, y por eso se empezó con un día.
+- **Revertir el middleware entero**: es un commit aislado. Revertirlo quita las cuatro cabeceras de golpe, pero no hace olvidar a los navegadores el HSTS que ya recibieron.
+
+#### Tope al cuerpo de las peticiones
+
+Una petición cuyo cuerpo pase del tope de su ruta recibe un **413** `{"detail": "La solicitud es demasiado grande."}` antes de que ninguna ruta lo lea, con y sin `Content-Length`.
+
+| Ruta | Tope | Por qué |
+|---|---|---|
+| Todas las demás | **128 KiB** | Siete veces lo mayor que escribe una persona fuera del chat: el texto del consentimiento (18,5 KB). |
+| `POST /api/v1/sessions/{id}/messages` | **1 MiB** | Sin historial, el chat manda el hilo como `contexto`: hasta 970 570 bytes en el peor caso del cliente (40 turnos de 8000 unidades), unos 108 KB con respuestas reales. |
+| `POST /api/v1/admin/study-imports` | **1 MiB + 64 KiB** | El CSV de hasta `MAX_UPLOAD_BYTES` (1 MiB) más el multipart. El aviso habla del archivo. |
+
+- **Síntoma de un tope pequeño**: usuarios con un 413 en una ruta que antes funcionaba, y en los registros del `web` la línea `Cuerpo rechazado: … declara N bytes y el tope es M` o `Cuerpo cortado: …`. Ninguno lleva identificadores.
+- **Cambiar un tope**: `TOPE_POR_DEFECTO` en `backend/app/middleware/tope_del_cuerpo.py`, o la tabla `TOPES_DEL_CUERPO` en `backend/app/main.py`. Si cambia `MAX_TURNOS_DE_CONTEXTO` o `MAX_CARACTERES_POR_TURNO` (`schemas/chat.py`) o los topes del cliente (`chatStore.ts`), se vuelve a medir (`test_el_chat_admite_el_mayor_mensaje_legitimo` lo avisa).
+- **Deshacer**: revertir el commit del tope; no deja datos que limpiar.
+- Probarlo a mano (no envía ninguna credencial): `head -c 200000 /dev/zero | tr '\0' 'a' | curl -s -o /dev/null -w "%{http_code}\n" -X POST https://soymabel.com/api/v1/auth/login -H 'Content-Type: application/json' --data-binary @-` debe dar `413`.
+
 ---
 
 ## 4. Configurar Modal.com (LLM)
@@ -589,6 +643,7 @@ Cada corrida escribe **una** línea con `[resumen_diario]`. No lleva correos ni 
 | Respuesta empieza pero se corta a mitad | Network blip o `LLM_TIMEOUT_MS` superado por una respuesta muy larga. | Subir `LLM_TIMEOUT_MS` (con cuidado: bloquea workers ASGI). Revisar `services/chat_service.py` para `context_window_size`. |
 | 500 en el chat, el login o `/llm/health` con muchos estudiantes a la vez, y `QueuePool limit of size 5 overflow 10 reached` en los logs | El pool de Postgres agotado: alguna ruta lee la base y se queda esperando (al modelo, a otro servicio) sin soltar la conexión. El chat, el saludo y `/llm/health` la sueltan antes del modelo desde el 2026-09-26 (R2-5). | **No** subir `pool_size` ni añadir procesos (§3.4). Buscar qué ruta lee y espera sin `commit()`, y medir con `backend/scripts/medir_pool_bajo_carga.py` contra un Postgres local (`docs/BACKEND_SERVICES.md` §7, `database.py`). |
 | Crecen las respuestas con `meta.corte = 'identidad'`, o el modelo dice "Soy Gemma" o "Soy Google" con una redacción que el filtro no cubre | El modelo nombra su modelo o su familia. El fine-tune cede ante la insistencia (banco de prompts del 2026-09-26: 3 de 5 conversaciones adversarias), o Modal sirvió el modelo BASE sin fine-tune. | Desde el 2026-09-26, el filtro de identidad (`services/llm/vigilancia.py`) lo corta antes de la pantalla. Para saber cuántas veces pasa hay que mirar dos sitios: contar las filas con `meta.corte = 'identidad'` (solo el número) cubre las conversaciones **con historial**; las que no lo tienen no guardan ninguna fila, y solo quedan en el log del backend, en las líneas «Respuesta cortada por identidad…» y «Saludo cortado por identidad…». No es un caso raro: según el comentario del titulado en `chat_service`, 5 de cada 10 usuarios de producción tenían el historial apagado. Un recuento alto también puede ser un falso positivo del filtro, y eso **no se averigua leyendo respuestas de producción**: el consentimiento (`docs/CONSENTIMIENTO_v3.1.md`, §6) promete que el contenido de las conversaciones no se muestra a ninguna persona del equipo, y además la fila guardada no contiene la frase cortada, solo lo anterior y la frase fija. Sin leer contenido: comparar la tasa con la del banco de prompts (5 de 20 respuestas adversarias filtraron sin el filtro, el 2026-09-26), y reproducir en local con el banco contra el mismo modelo y `--filtrar <crudo-*.json>`, que pasa las respuestas guardadas por la envoltura sin llamar al modelo. Si eso no basta, decide el PO, con un procedimiento compatible con el consentimiento (por ejemplo, contar en el log qué patrón saltó, sin texto). Si son filtraciones, revisar el deploy en Modal y el hash del GGUF cargado. Una redacción nueva (del banco, o porque alguien la reporta) entra primero en el corpus `backend/tests/corpus_identidad.py`, como positivo o como negativo, y después se ajustan los patrones hasta que el corpus entero pase. |
+| 413 «La solicitud es demasiado grande.» al enviar un mensaje o al importar un CSV | El cuerpo pasó del tope de su ruta (§3.9): 1 MiB el chat, 1 MiB + 64 KiB la importación del estudio, 128 KiB el resto. En el chat solo ocurre con un `contexto` mayor que cualquiera que produzca el cliente. | En los registros del `web` hay una línea `Cuerpo rechazado:` o `Cuerpo cortado:` con el tamaño y el tope. Si el cuerpo era legítimo, sube el tope de esa ruta en `TOPES_DEL_CUERPO` (`backend/app/main.py`) tras volver a medirlo; si no, es lo esperado. |
 
 ### 6.3 El cron no corre
 

@@ -1,6 +1,7 @@
 import logging
 import mimetypes
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlunsplit
@@ -12,6 +13,8 @@ from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import settings
+from app.middleware.cabeceras_de_seguridad import CabecerasDeSeguridadMiddleware
+from app.middleware.tope_del_cuerpo import KIB, MIB, TopeDelCuerpoMiddleware, TopeDeRuta
 
 # Admin routers (Fase 8)
 from app.routers.admin.audit_logs_router import router as admin_audit_logs_router
@@ -32,6 +35,7 @@ from app.routers.session_router import router as session_router
 from app.routers.system_config_router import router as system_config_router
 from app.routers.users_router import router as users_router
 from app.services.admin.config_service import mark_process_started
+from app.services.admin.study_import_service import MAX_UPLOAD_BYTES
 
 # Se ejecuta DESPUÉS de los imports, y no entre ellos, porque estar en
 # medio empujaba a `E402` a los 17 imports siguientes: el aviso tapaba
@@ -107,6 +111,38 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Mabel IA", version="0.1.0", lifespan=lifespan)
+
+# Tope al cuerpo de las peticiones (D16 de `sesion-y-cabeceras`). El que rige es
+# `TOPE_POR_DEFECTO` (128 KiB) salvo en estas dos rutas, que reciben más a
+# propósito; cada número está medido en `openspec/changes/sesion-y-cabeceras/
+# design.md` (D16) y lo vigilan `tests/test_tope_del_cuerpo.py` (que el mayor
+# cuerpo legítimo de cada una cabe, y que cada patrón sigue apuntando a una ruta
+# que existe: un renombrado no puede dejar a la ruta con el tope pequeño).
+TOPES_DEL_CUERPO = (
+    # El chat sin historial manda el hilo como `contexto`: hasta 40 turnos de 8000
+    # unidades (`chatStore.ts`), 970 570 bytes en el peor caso (texto BMP no
+    # latino, 3 bytes por unidad). 1 MiB los cubre, y a los 50 turnos del esquema
+    # en español (809 700 bytes) también.
+    TopeDeRuta(
+        "POST",
+        re.compile(r"^/api/v1/sessions/[^/]+/messages$"),
+        MIB,
+        "La solicitud es demasiado grande.",
+    ),
+    # El CSV de la importación de instrumentos, más lo que añade el multipart
+    # (unos cientos de bytes de fronteras y cabeceras; 64 KiB de margen). Lo que
+    # pasa de `MAX_UPLOAD_BYTES` pero cabe aquí lo rechaza la ruta con su aviso.
+    TopeDeRuta(
+        "POST",
+        re.compile(r"^/api/v1/admin/study-imports$"),
+        MAX_UPLOAD_BYTES + 64 * KIB,
+        f"El archivo pesa más de {MAX_UPLOAD_BYTES // KIB} KB. Se esperaba un CSV con las respuestas del estudio.",
+    ),
+)
+
+# Va por dentro de CORS (se registra antes) para que el 413 lleve sus cabeceras y
+# el navegador del desarrollo, que habla con el 8000 desde el 5173, pueda leerlo.
+app.add_middleware(TopeDelCuerpoMiddleware, topes=TOPES_DEL_CUERPO)
 
 app.add_middleware(
     CORSMiddleware,
@@ -186,6 +222,12 @@ class CanonicalHostMiddleware:
 
 
 app.add_middleware(CanonicalHostMiddleware)
+
+# El último que se registra es el más externo: envuelve también la redirección
+# canónica, el CORS y los errores que responde una ruta (D8 de `sesion-y-cabeceras`).
+# Va después de CORS y de la redirección a propósito; `tests/test_cabeceras_de_seguridad.py`
+# lo vigila. Cualquier middleware nuevo se registra ANTES de este.
+app.add_middleware(CabecerasDeSeguridadMiddleware)
 
 
 app.include_router(auth_router, prefix="/api/v1")

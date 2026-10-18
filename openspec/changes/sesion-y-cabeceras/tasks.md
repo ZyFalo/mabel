@@ -25,8 +25,14 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
   Si lo segundo no se reproduce, se anota y se sigue: la purga se justifica igual por la supresión y por el borrador.
 - [ ] 1.3 Comprobar SEG-08:
-  - repetir en producción `curl -sD -` sobre `/`, `/api/v1/health` y `/sw.js`;
-  - rehacer el inventario de lo que la CSP tiene que admitir en el build del día: scripts en línea, `<style>`, `blob:`, `data:`, orígenes externos y reglas del service worker.
+  - repetir en producción `curl -sD -` sobre `/`, `/api/v1/health` y `/sw.js` (**lo hace el orquestador**: el equipo no se conecta a producción);
+  - [x] rehacer el inventario de lo que la CSP tiene que admitir en el build del día (2026-10-17, sobre `npm run build` con `VITE_API_URL=/api/v1`): scripts en línea, `<style>`, `blob:`, `data:`, orígenes externos y reglas del service worker.
+    - **Scripts**: `index.html` solo lleva `<script type="module" src="/assets/index-*.js">` y `registerSW.js`, ninguno en línea. En `dist/assets` no hay `eval(` ni `new Function(`; hay un `Function("return this")()` en el trozo de gráficas del panel (`panel-MetricLineWithReference-*.js`, el respaldo de `globalThis` de una dependencia), tras un `||` que no se alcanza en ningún navegador actual. Si alguna vez se ejecutara, el detector de la 10.2 lo vería como `script-src`.
+    - **`blob:`**: el worklet de `useVoiceActivity.ts` (a `public/` en la 10.1) y las descargas con `<a href="blob:" download>` (`ExportCsvButton`, `ArcoExportModal`, el export de datos), que ninguna directiva gobierna.
+    - **`data:`**: ninguna URI en el CSS ni el JS construidos; no hay `url()` en el CSS.
+    - **Estilos**: cuatro `<style>` en línea con `@keyframes spin` (`BulkActionModal.tsx:678`, `ChangeRoleModal.tsx:578`, `DisableUserModal.tsx:419`, `EnableUserModal.tsx:381`; la línea de `ChangeRoleModal` era la 580). Los `style={}` de React van por CSSOM.
+    - **Orígenes externos**: solo `fonts.googleapis.com` y `fonts.gstatic.com` (`index.html` y las reglas `CacheFirst` del service worker); el resto de URL de los trozos son espacios de nombres XML y enlaces de mensajes de error de bibliotecas, no peticiones.
+    - **Imágenes**: todas `<img>` del propio origen (avatar y escudo UMB); `Markdown.tsx` no renderiza imágenes. Ningún `iframe`, `Worker`, `WebSocket`, `EventSource`, `<audio>` ni `<video>` en `src/`.
 - [x] 1.4 Comprobar SEG-09b y R-1:
   - las dos copias de las notas (`safety_event_repository.py:173-216`, `safety_events_service.py:278-285`) y el cron (`redact_old_message_ids.py:80-87`);
   - las listas y la limpieza (`audit_service.py:156-223`);
@@ -89,11 +95,15 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
 ## 4. Cabeceras básicas (SEG-08a)
 
-- [ ] 4.1 Escribir `backend/tests/test_cabeceras_de_seguridad.py` con los casos del spec: cada clase de respuesta, la redirección, HSTS con y sin dominio canónico, y el middleware ASGI puro. Comprobar que hoy fallan. Consultar Context7 (Starlette: middleware ASGI puro con `MutableHeaders`).
-- [ ] 4.2 El middleware en `app/middleware/`, registrado el último en `main.py`, con HSTS de un día. Luego, suites completas, incluida `test_saludo_con_la_pila_real.py`, las e2e, y mutaciones M10 a M13. En el mismo commit:
-  - `docs/BACKEND_SERVICES.md`;
-  - `docs/DEPLOY_RUNBOOK.md`: qué cabeceras, cómo comprobarlas y la marcha atrás de HSTS;
-  - la lista de middlewares de `CLAUDE.md`.
+- [x] 4.1 Escribir `backend/tests/test_cabeceras_de_seguridad.py` con los casos del spec: cada clase de respuesta, la redirección, HSTS con y sin dominio canónico, y el middleware ASGI puro (2026-10-17). Hoy fallaban todas salvo las que miran el middleware directamente, con `x-content-type-options = None`. Consultar Context7 (Starlette: middleware ASGI puro con `MutableHeaders`): **Context7 no estaba disponible** (pide autenticación); se leyó el `CORSMiddleware` y `MutableHeaders` de Starlette 1.7.0 instalado.
+  - 24 pruebas. Cruzan `app.main.app`: la API, un 404, un 401, un 422, un 413, el flujo SSE del chat, el preflight de CORS, la redirección canónica (GET y POST) y, con `main.py` ejecutado otra vez sobre una carpeta temporal, el documento de la SPA, `sw.js`, un archivo de `assets/` y el 404 de un artefacto PWA que falta.
+- [x] 4.2 El middleware en `app/middleware/cabeceras_de_seguridad.py`, registrado el último en `main.py`, con HSTS de un día (2026-10-17). Suites completas (`test_saludo_con_la_pila_real.py` incluida) en verde; mutaciones M10 a M13 y M13 bis caídas y restauradas con `cmp`. Las e2e no se corrieron en este grupo: el servidor de Vite no pasa por este middleware (las corre el grupo 10 contra el build). En el mismo commit: `docs/BACKEND_SERVICES.md` §6 y §8, `docs/DEPLOY_RUNBOOK.md` §3.9 (qué cabeceras, cómo comprobarlas con `curl`, la marcha atrás de HSTS), `docs/API_REFERENCE.md` y la lista de middlewares de `CLAUDE.md`.
+- [x] 4.3 **(nuevo, de la revisión de A1)** Un tope al cuerpo de las peticiones, con respuesta 413 (D16, 2026-10-17):
+  - el inventario de las rutas con cuerpo (28, sobre `app.openapi()`) y la medición del mayor cuerpo legítimo, en `design.md` D16;
+  - 55 pruebas en `backend/tests/test_tope_del_cuerpo.py`, todas escritas antes del middleware (fallaban con `dio 422`): los bordes exactos con y sin `Content-Length`, que deja de leer en cuanto se pasa, las 28 rutas con cuerpo, el mayor mensaje legítimo del chat en sus dos techos, el CSV máximo de la importación, el patrón de cada tope propio contra las rutas reales, que `http.disconnect` pasa intacto y uvicorn de verdad con `httptools` y `h11`;
+  - `app/middleware/tope_del_cuerpo.py` y la tabla `TOPES_DEL_CUERPO` en `main.py`; mutaciones M49 a M60 caídas y restauradas con `cmp`;
+  - `tests/test_tope_del_correo.py` (10 pruebas) se ajustó: sus correos de megas ahora los corta el tope con un 413 antes del validador, así que la prueba del validador usa 100 000 caracteres (lo más grande que cruza el tope) y una nueva comprueba el 413;
+  - en el mismo commit: `docs/BACKEND_SERVICES.md`, `docs/DEPLOY_RUNBOOK.md` §3.9 y §6.2 (el 413), `docs/API_REFERENCE.md` y `CLAUDE.md`.
 
 ## 5. Supresión del historial desde Ajustes
 

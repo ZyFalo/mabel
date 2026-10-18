@@ -190,6 +190,7 @@ El borrador va aparte, porque tiene que sobrevivir a la salida: se guarda con el
 ### D8. Las cabeceras básicas, en un middleware ASGI puro que envuelve todo
 
 `CabecerasDeSeguridadMiddleware` vive en `app/middleware/` y se registra el último, así que es el más externo. En `http.response.start` añade `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` y `Content-Security-Policy: frame-ancestors 'none'`. Solo con `CANONICAL_HOST` configurado añade también `Strict-Transport-Security`: `max-age=86400` en el primer despliegue y `max-age=31536000` tras una semana sin incidencias, en un commit aparte, sin `includeSubDomains` ni `preload`. Solo envuelve `send`: no toca `receive`, así que `request.is_disconnected()` sigue funcionando. Al ser el más externo de los propios, también las lleva la redirección canónica. Hay una excepción: el 500 de una excepción no controlada lo genera `ServerErrorMiddleware`, que Starlette pone por fuera de todo middleware propio, así que sale sin estas cabeceras. Es texto plano, sin datos, y se documenta en vez de envolver la aplicación entera, que cambiaría el objeto `app` que importan uvicorn y las pruebas.
+- *Hecho el 2026-10-17* (`app/middleware/cabeceras_de_seguridad.py`). La pila queda, de fuera hacia dentro: cabeceras de seguridad, redirección canónica, CORS y el tope al cuerpo de D16. Las pruebas cruzan `app.main.app` entera, y el documento de la SPA y `sw.js` se prueban ejecutando `main.py` otra vez con `static/` apuntando a una carpeta temporal, porque en un clon limpio `backend/static` no existe y crearlo ensuciaría el repositorio y chocaría con el build del proyecto `build` de las e2e.
 - *Descartado*: `@app.middleware("http")`. Es un `BaseHTTPMiddleware`, que oculta las desconexiones y ya rompió el saludo sin historial.
 - *Descartado*: ponerlas en Cloudflare (reglas de transformación o HSTS del panel). Quedan fuera del repositorio, sin pruebas ni historial. Es la alternativa si el PO la prefiere.
 - *Descartado*: `<meta http-equiv>`. No admite `frame-ancestors` ni HSTS.
@@ -293,6 +294,34 @@ El orden es: primero la variable en Railway, que es inocua si Modal aún no la m
 
 Cada grupo se puede revertir solo. Los merges a `master` los pide el PO por bloques: los adelantables que decida, después SEG-11, SEG-07, R-1 y SEG-09b, después SEG-08b sola, y SEG-13 cuando el PO haya hecho su parte.
 
+### D16. Un tope al cuerpo de las peticiones, en tres escalones y en un middleware ASGI puro
+
+Nace de la revisión de `arreglos-de-la-ronda-3` (tarea 13.11): FastAPI lee entero el cuerpo de cualquier ruta que lo declara, y un 422 lo devuelve dentro del error. Una petición de megas ocupaba la memoria del único proceso mientras se leía y se volvía a pagar al responder. El correo del inicio de sesión ya tiene su tope de 254 caracteres (PER3-01), pero lo aplica el validador, es decir, después de leer. Uvicorn no ofrece un tope al cuerpo: solo `h11_max_incomplete_event_size`, que mide la línea y las cabeceras.
+
+- **Dónde**: `TopeDelCuerpoMiddleware` en `app/middleware/tope_del_cuerpo.py`, registrado el primero, es decir, el más interno de los propios. Queda por dentro de CORS, así el 413 lleva sus cabeceras (el navegador del desarrollo habla con el 8000 desde el 5173 y, sin ellas, vería un fallo de red en vez del 413), y por dentro de D8, así lleva también las de seguridad. Orden, de fuera hacia dentro: cabeceras de seguridad, redirección canónica, CORS, tope.
+- **Cómo corta**, según lo que la petición diga de sí misma:
+  - con `Content-Length` mayor que el tope, responde el 413 sin llamar a la aplicación: no lee el cuerpo ni espera a que llegue;
+  - sin `Content-Length` (`Transfer-Encoding: chunked`), o con uno que miente, cuenta lo que entrega `receive`, y en cuanto se pasa lanza una `HTTPException(413)` desde ahí. FastAPI relanza tal cual toda `HTTPException` que sale de la lectura del cuerpo (`routing.py`: «If a middleware raises an HTTPException, it should be raised again»), y la responden los manejadores de siempre, con la forma `{"detail": …}` de los demás errores. Cualquier otra excepción la volvería un 400 «There was an error parsing the body»; la mutación M58 lo comprueba.
+  - El 413 lleva `Connection: close` (un cliente que mandó de más puede seguir mandando), un mensaje en español y no repite nada de lo enviado.
+- **No toca `http.disconnect`** ni ningún mensaje que no sea `http.request`: solo suma los bytes del cuerpo. El saludo sin historial pregunta `request.is_disconnected()` sin haber leído el cuerpo, y `test_saludo_con_la_pila_real.py` atraviesa esta misma pila.
+- **Los números** (inventario del 2026-10-17 sobre `app.openapi()`: 28 rutas con cuerpo, 27 de JSON y una multipart; la mayoría de sus campos de texto no tiene `max_length`, así que el esquema no da un techo y hubo que medir):
+
+  | Rutas | Mayor cuerpo legítimo | Tope |
+  |---|---|---|
+  | Todas las demás | El texto de un consentimiento nuevo (`POST /admin/consent-versions`): 18,5 KB la v3.1. Le siguen la acción masiva y el grupo masivo (500 identificadores, unos 21 KB) y el vocabulario de riesgo (`PATCH /admin/config/safety_keywords`, 17 entradas hoy, menos de 1 KB) | **128 KiB**, unas siete veces el mayor |
+  | `POST /sessions/{id}/messages` | Con historial, 2 000 caracteres. Sin historial lleva `contexto`: **108 KB** con 40 turnos reales (la respuesta más larga de las 81 medidas del banco, 945 caracteres, y mensajes de 2 000); el techo del cliente (`chatStore.ts`: 40 turnos de 8 000 unidades UTF-16, a 3 bytes por unidad, texto BMP no latino) es de **970 570 bytes**; el del esquema en español (50 turnos de 8 000 caracteres a 2 bytes) es de 809 700 | **1 MiB** (1 048 576), que cubre los dos techos. Con 3 bytes por carácter el esquema admitiría hasta 1 211 700, pero ningún cliente lo produce, y la prueba nombra el día en que el esquema o el cliente cambien |
+  | `POST /admin/study-imports` | El CSV de hasta `MAX_UPLOAD_BYTES` (1 MiB), más las fronteras del multipart (unos cientos de bytes) | `MAX_UPLOAD_BYTES` + 64 KiB. Lo que pasa de 1 MiB pero cabe lo rechaza la ruta con su propio aviso; lo que pasa de ahí, el middleware, con el mismo texto |
+
+- **La tabla es de `main.py`** (`TOPES_DEL_CUERPO`), junto al registro, y dos pruebas la vigilan: que el mayor cuerpo legítimo de cada ruta con tope propio cabe, y que cada patrón casa con exactamente una ruta de la API. Un renombrado no puede dejar al chat con el tope de 128 KiB sin que nada caiga.
+- *Descartado*: leer el cuerpo entero antes de llamar a la aplicación y reponerlo después. Consume el primer `http.request` aunque la ruta no lo pida, así que el `request.is_disconnected()` del saludo ve ese mensaje en vez de la desconexión.
+- *Descartado*: un `@app.middleware("http")`, por lo mismo que en D8.
+- *Descartado*: un solo tope de 1 MiB para todo. Dejaría que el inicio de sesión leyera y devolviera un cuerpo de un mega, que es lo que se quiere evitar.
+- *Descartado*: el límite de Cloudflare (del orden de 100 MB en la documentación pública de sus planes gratuitos) o de Railway. No se configura por ruta y queda fuera del repositorio.
+- *Descartado*: bajar `max_length` en cada esquema. Protege después de leer y no cubre las rutas sin esquema de texto.
+- *Descartado*: cortar la conexión sin responder. Un cliente legítimo que se pasara no sabría por qué.
+- **Queda fuera**: el tiempo que tarda un cliente en enviar (un cuerpo lento) y el 500 de una excepción no controlada, que sale sin cabeceras (D8).
+- **Efecto sobre el estudio**: ninguno. El mayor mensaje que puede producir el cliente cabe con holgura.
+
 ## Risks / Trade-offs
 
 - **[El despliegue expulsa a todos]** → D2: sin `ver` vale 0, y lo fija una prueba.
@@ -306,6 +335,7 @@ Cada grupo se puede revertir solo. Los merges a `master` los pide el PO por bloq
 - **[`nosniff` bloquea un recurso servido con un tipo erróneo]** → La serie e2e contra el build. `.webmanifest` ya está registrado (`main.py:45`).
 - **[La CSP rompe las fuentes, la voz, el service worker o el panel]** → Worklet estático, `connect-src` con las fuentes, `'unsafe-inline'` en estilos, e2e contra el build con detector, merge aislado y revertir. Tras el despliegue, el PO lo comprueba en un iPhone y en un Android.
 - **[El middleware nuevo vuelve a ocultar las desconexiones]** → ASGI puro, y `test_saludo_con_la_pila_real.py` en cada corrida.
+- **[El tope al cuerpo rechaza un mensaje legítimo y el estudiante lo pierde]** → Los topes salen de una medición (D16), con 1 MiB para el chat frente a un máximo del cliente de 970 570 bytes. Tres pruebas lo vigilan: que el mayor cuerpo legítimo de cada ruta con tope propio cabe, que el patrón de cada una sigue apuntando a una ruta que existe (un renombrado no puede dejar al chat con 128 KiB) y que el esquema no cambió sus topes sin remedir. El 413 deja un aviso en el registro, sin identificadores.
 - **[La purga al entrar borra la lectura sin conexión del mismo estudiante]** → Aceptado: al entrar hay red, y la caché se vuelve a llenar.
 - **[SEG-11 esconde una manipulación]** → Un aviso en el registro, sin identificadores.
 - **[La supresión borra datos del estudio]** → Decisión explícita del PO (2026-10-17, decisiones 18 y 39): entra antes del estudio. La bitácora conserva `user_messages_hard_delete` con los recuentos, y «Efecto sobre los datos del estudio» dice qué queda de quien la use.
@@ -372,6 +402,19 @@ Cada mutación se aplica sobre el código y se corre la suite completa (`PYTHOND
 | M46 | Se quita `'unsafe-inline'` de estilos sin mover los `<style>` | `frontend/e2e/politica-de-contenido.spec.ts`, que abre los modales del panel |
 | M47 | Se quita `https://fonts.googleapis.com` de `style-src` | ídem, en cualquier pantalla |
 | M48 | La plantilla vuelve a publicar la URL o `not-used` | `backend/tests/test_configuracion.py::test_la_plantilla_no_publica_el_servidor_del_modelo` |
+| M13 bis | El middleware de cabeceras envuelve `receive` | `test_cabeceras_de_seguridad.py::test_no_envuelve_receive` |
+| M49 | Se quita el registro del tope al cuerpo | `test_tope_del_cuerpo.py::test_un_cuerpo_declarado_de_mas_no_entra_en_la_app`, `::test_toda_ruta_con_cuerpo_responde_413_si_se_pasa` (las 28 rutas) y `test_tope_del_correo.py::test_un_correo_de_megas_se_corta_antes_de_leerse` |
+| M50 | El tope no mira el `Content-Length` declarado | `::test_un_cuerpo_declarado_de_mas_no_entra_en_la_app` y los dos de uvicorn «sin esperar el cuerpo» |
+| M51 | El tope no cuenta el cuerpo troceado | `::test_sin_content_length_se_corta_en_cuanto_se_pasa`, la de cada ruta con cuerpo y las dos de uvicorn troceado |
+| M52 | El borde cuenta un byte de más (dos mutaciones: declarado y troceado) | `::test_el_ultimo_byte_del_tope_pasa_y_el_siguiente_no` y `::test_la_cuenta_del_cuerpo_troceado_tambien_es_exacta` |
+| M53 | El tope esconde la desconexión (la convierte en un `http.request`) | `::test_http_disconnect_pasa_intacto` y `test_saludo_con_la_pila_real.py::test_si_el_cliente_se_va_mientras_mabel_saluda_no_se_marca`. *La versión que la esconde siempre cuelga la suite entera* (`listen_for_disconnect` gira para siempre): se mutó solo la primera vez |
+| M54 | El chat con el tope pequeño (128 KiB) | `::test_el_chat_admite_el_mayor_mensaje_legitimo` (los dos techos) |
+| M55 | La importación sin margen para el multipart, o con un tope de 100 MiB | `::test_la_importacion_admite_un_csv_del_tamano_que_acepta_su_ruta` y `::test_el_tope_de_la_importacion_deja_margen_para_el_multipart`; el segundo, `::test_la_importacion_rechaza_lo_que_pasa_de_su_tope` |
+| M56 | El 413 sin `Connection: close` | `::test_el_413_cierra_la_conexion` y los de uvicorn |
+| M57 | El patrón del chat deja de casar con su ruta (renombrado) | `::test_cada_tope_propio_apunta_a_una_ruta_que_existe` |
+| M58 | Desde `receive` sale otra excepción en vez de `HTTPException(413)` | `::test_sin_content_length_se_corta_en_cuanto_se_pasa` (FastAPI la vuelve un 400) |
+| M59 | El tope por defecto sube a 10 MiB | `::test_un_cuerpo_declarado_de_mas_no_entra_en_la_app` y `::test_toda_ruta_con_cuerpo_responde_413_si_se_pasa` (las rutas de JSON) |
+| M60 | El tope se registra por fuera de CORS | `::test_el_tope_esta_por_dentro_de_cors` |
 
 **Mediciones:**
 - Las cabeceras en producción con `curl`, antes y después (la de antes ya está tomada, en Context).

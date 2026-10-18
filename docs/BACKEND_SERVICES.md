@@ -849,6 +849,26 @@ async def list_sessions(user: User = Depends(require_consent), ...):
     ...
 ```
 
+### `cabeceras_de_seguridad.py` — `CabecerasDeSeguridadMiddleware` (SEG-08a, 2026-10-17)
+
+Añade a **toda** respuesta HTTP `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` y la `Content-Security-Policy` (`POLITICA_DE_CONTENIDO`, hoy solo `frame-ancestors 'none'`). Con `CANONICAL_HOST` configurado añade además `Strict-Transport-Security: max-age=86400` (un día; sin `includeSubDomains` ni `preload`): sin dominio canónico no la envía, porque el backend no sabe si la petición llegó por HTTPS —detrás de Cloudflare y Railway ve la del proxy— y fijaría HTTPS en `localhost`. `cabeceras_de_seguridad()` arma el diccionario y lee `CANONICAL_HOST` en cada respuesta.
+
+- **ASGI puro, y el más externo de los propios** (se registra el último en `main.py`): también llevan las cabeceras la redirección canónica y los errores que responde una ruta. Solo envuelve `send` (en `http.response.start`, con `MutableHeaders`); no toca `receive`, así que `request.is_disconnected()` sigue viendo las desconexiones. Si una ruta fijó una de estas cabeceras, rige la de la aplicación.
+- **Lo que queda fuera**: el 500 de una excepción no controlada. Lo genera `ServerErrorMiddleware`, que Starlette pone por fuera de todo middleware propio; es texto plano, sin datos, y envolver la aplicación entera cambiaría el objeto `app` que importan uvicorn y las pruebas.
+- Pruebas: `tests/test_cabeceras_de_seguridad.py` (cada clase de respuesta, incluida la SSE del chat y el documento de la SPA; la redirección; HSTS con y sin dominio; ASGI puro y orden de registro) y `tests/test_saludo_con_la_pila_real.py`.
+- Cómo comprobarlas en producción y cómo deshacerlas: `docs/DEPLOY_RUNBOOK.md` §3.9.
+
+### `tope_del_cuerpo.py` — `TopeDelCuerpoMiddleware` (D16 de `sesion-y-cabeceras`, 2026-10-17)
+
+Corta las peticiones cuyo cuerpo pasa del tope de su ruta con un **413** en español (`{"detail": "La solicitud es demasiado grande."}`, `Connection: close`). FastAPI lee entero el cuerpo de cualquier ruta que lo declara y un 422 lo devuelve dentro del error: una petición de megas ocupaba la memoria del único proceso, y uvicorn no tiene tope al cuerpo.
+
+- **Cómo corta**: con `Content-Length` mayor que el tope responde sin llamar a la aplicación; sin él (`Transfer-Encoding: chunked`) o con uno que miente, cuenta los bytes que entrega `receive` y lanza una `HTTPException(413)` desde ahí en cuanto se pasa (FastAPI relanza toda `HTTPException` que sale de la lectura del cuerpo; cualquier otra excepción sería un 400). No lee más de `tope` + un trozo.
+- **No toca `http.disconnect`** ni ningún mensaje que no sea `http.request`: el saludo sin historial depende de ello (`tests/test_saludo_con_la_pila_real.py`).
+- **Los topes** están en `TOPES_DEL_CUERPO` (`main.py`), medidos en `design.md` D16: **128 KiB** por defecto (el mayor cuerpo legítimo de las demás rutas es el texto del consentimiento, 18,5 KB); **1 MiB** para `POST /sessions/{id}/messages` (el `contexto` del chat sin historial: 970 570 bytes en el peor caso del cliente); `MAX_UPLOAD_BYTES` + 64 KiB para `POST /admin/study-imports` (con un aviso propio que habla del archivo).
+- **Registrado el primero** (el más interno de los propios), por dentro de CORS: así el 413 lleva las cabeceras de CORS y las de seguridad.
+- Pruebas: `tests/test_tope_del_cuerpo.py` (los bordes exactos con y sin `Content-Length`; que dejó de leer; todas las rutas con cuerpo de la API; que el mayor mensaje legítimo del chat y el CSV máximo cruzan; que cada patrón de la tabla apunta a una ruta que existe; uvicorn de verdad con `httptools` y `h11`).
+- Cómo cambiar un tope y qué síntoma da uno pequeño: `docs/DEPLOY_RUNBOOK.md` §3.9.
+
 ---
 
 ## 7. Core (`backend/app/core/`)
@@ -972,6 +992,10 @@ Razones documentadas:
 - `_avisar_si_hay_varios_procesos()` (ARQ2-04a, 2026-09-26): un aviso, no un error, si `WEB_CONCURRENCY` pide más de un proceso; ver §7, `limites.py`.
 - `mark_process_started()` (de `admin/config_service`) pinea `_PROCESS_START_TS` aquí (no import time — re-imports en tests/tooling lo reseteaban; F7).
 
+### Orden de los middlewares
+
+De dentro hacia fuera, que es el orden de registro: **tope del cuerpo** → **CORS** → **redirección canónica** → **cabeceras de seguridad**. Starlette envuelve en orden inverso al de registro, así que el último registrado es el más externo. Por fuera de todos, `ServerErrorMiddleware` (el 500 de una excepción no controlada, sin cabeceras). Los cuatro son ASGI puros. Un middleware nuevo se registra antes que el de cabeceras, para que sus respuestas también las lleven (`tests/test_cabeceras_de_seguridad.py` vigila que siga siendo el más externo).
+
 ### CORS
 
 ```python
@@ -983,7 +1007,7 @@ app.add_middleware(CORSMiddleware,
 
 ### Redirección al dominio canónico (`CanonicalHostMiddleware`)
 
-Lo que entra por un host de `REDIRECT_HOSTS` va a `CANONICAL_HOST` (301 en `GET`/`HEAD`, 308 en el resto), salvo `/api/v1/health`, que sondea Railway (`docs/DEPLOY_RUNBOOK.md` §3.8). Se registra después del de CORS, así que queda por fuera. **Es un middleware ASGI puro** desde el 2026-09-26: era un `@app.middleware("http")`, y en Starlette eso es un `BaseHTTPMiddleware`, que envuelve el `receive`; bajo él `request.is_disconnected()` devolvía siempre `False` y el saludo sin historial se marcaba aunque el proxy lo hubiera cortado (validación de `flujo-del-estudiante`, C1/P1). No añadas middlewares con `@app.middleware("http")`: `tests/test_saludo_con_la_pila_real.py` falla si alguno vuelve a ocultar la desconexión. Las redirecciones las fija `tests/test_redireccion_canonica.py`, escrito antes del cambio.
+Lo que entra por un host de `REDIRECT_HOSTS` va a `CANONICAL_HOST` (301 en `GET`/`HEAD`, 308 en el resto), salvo `/api/v1/health`, que sondea Railway (`docs/DEPLOY_RUNBOOK.md` §3.8). Se registra después del de CORS, así que queda por fuera (y por dentro del de cabeceras, que lo envuelve). **Es un middleware ASGI puro** desde el 2026-09-26: era un `@app.middleware("http")`, y en Starlette eso es un `BaseHTTPMiddleware`, que envuelve el `receive`; bajo él `request.is_disconnected()` devolvía siempre `False` y el saludo sin historial se marcaba aunque el proxy lo hubiera cortado (validación de `flujo-del-estudiante`, C1/P1). No añadas middlewares con `@app.middleware("http")`: `tests/test_saludo_con_la_pila_real.py` falla si alguno vuelve a ocultar la desconexión. Las redirecciones las fija `tests/test_redireccion_canonica.py`, escrito antes del cambio.
 
 ### Routers registrados (17 total, todos bajo `/api/v1`)
 
