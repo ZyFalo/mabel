@@ -9,11 +9,11 @@ import { useAuthStore } from '../../../stores/authStore'
 /**
  * La cola nombra en palabras el evento de la segunda capa (cambio `deteccion-en-dos-capas`).
  *
- * Desde B1, un turno cuenta como evento cuando la respuesta de Mabel es su
- * protocolo de crisis, aunque ninguna clave haya casado: `filter: "derivacion"`,
- * con las señales que dio y las líneas que nombró. La línea de tiempo de cada
+ * Desde B1, un turno cuenta como evento cuando Mabel deriva a una línea de crisis,
+ * aunque ninguna clave haya casado (decisiones 21 y 52 del PO): `filter:
+ * "derivacion"`, con las líneas que nombró. La línea de tiempo de cada
  * conversación traducía `pre` y `post`, y un valor nuevo saldría en crudo
- * («derivacion», «lugar, linea») justo a quien atiende a la persona.
+ * («derivacion») justo a quien atiende a la persona.
  */
 
 vi.mock('../../../api/client', () => ({
@@ -35,8 +35,7 @@ const DERIVACION = {
   payload: {
     severity: 5,
     filter: 'derivacion',
-    senales: ['linea', 'lugar'],
-    lineas_nombradas: ['106'],
+    lineas_nombradas: ['106', '123'],
   },
   notes_history: [],
   student: null,
@@ -70,7 +69,7 @@ describe('la derivación de Mabel en la cola de revisión clínica', () => {
     useAuthStore.setState({ token: null, isAuthenticated: false, user: null })
   })
 
-  it('dice en palabras qué hizo Mabel y a qué línea derivó', async () => {
+  it('dice en palabras que Mabel derivó y a qué líneas', async () => {
     render(
       <MemoryRouter>
         <SafetyEvents />
@@ -79,13 +78,8 @@ describe('la derivación de Mabel en la cola de revisión clínica', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Sesión aaaa1111/ }))
 
     const resumen = (await screen.findByText('Momento')).parentElement?.parentElement as HTMLElement
-    expect(resumen).toHaveTextContent('en la respuesta de Mabel, que pasó a su protocolo de crisis')
-    expect(resumen).toHaveTextContent(
-      'Lo que hizo Mabel: nombró una línea de crisis; preguntó si está a salvo o dónde está',
-    )
-    expect(resumen).toHaveTextContent('Líneas que nombró Mabel: 106')
-    expect(resumen.textContent, 'la cola enseña los valores en crudo').not.toMatch(
-      /derivacion|lugar, linea/,
-    )
+    expect(resumen).toHaveTextContent('en la respuesta de Mabel, que derivó a una línea de crisis')
+    expect(resumen).toHaveTextContent('Líneas que nombró Mabel: 106, 123')
+    expect(resumen.textContent, 'la cola enseña los valores en crudo').not.toMatch(/derivacion/)
   })
 })

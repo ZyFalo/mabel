@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: El panel SOS se abre en el chat y en el modo voz, por cualquier capa
-Cuando el chat detecta riesgo en un turno —por una clave en el mensaje, al empezar, o por una clave o el protocolo de crisis de Mabel en la respuesta, al cerrar—, el panel SOS SHALL abrirse en la pantalla en que esté el estudiante, el chat de texto o el modo voz. En el modo voz, mientras el panel está abierto, Mabel NO SHALL hablar y el micrófono NO SHALL escuchar: ni la escucha continua lo reabre al terminar una respuesta, ni lo abre la interrupción por voz.
+Cuando el chat detecta riesgo en un turno —por una clave en el mensaje, al empezar, o por una clave en la respuesta o porque Mabel derivó a una línea de crisis, al cerrar—, el panel SOS SHALL abrirse en la pantalla en que esté el estudiante, el chat de texto o el modo voz. En el modo voz, mientras el panel está abierto, Mabel NO SHALL hablar y el micrófono NO SHALL escuchar: ni la escucha continua lo reabre al terminar una respuesta, ni lo abre la interrupción por voz.
 
 #### Scenario: El modo voz abre el panel
 - **WHEN** el chat marca riesgo con el modo voz abierto

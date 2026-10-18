@@ -2,8 +2,8 @@ import { test, expect, type APIRequestContext, type Page } from './fixtures'
 import { entrarComoEstudiante } from './apoyo'
 
 /**
- * El panel SOS se abre cuando la respuesta de Mabel es su protocolo de crisis (cambio
- * `deteccion-en-dos-capas`, decisión 21 del PO).
+ * El panel SOS se abre cuando Mabel deriva a una línea de crisis (cambio
+ * `deteccion-en-dos-capas`, decisiones 21 y 52 del PO).
  *
  * Es la segunda capa de la detección: el mensaje del estudiante no lleva ninguna
  * clave de riesgo, pero Mabel responde preguntando si está a salvo y nombrando

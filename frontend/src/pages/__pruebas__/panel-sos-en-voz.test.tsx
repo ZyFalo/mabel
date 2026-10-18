@@ -12,8 +12,8 @@ import Voice from '../Voice'
  * Qué protege. Hasta el 2026-10-17, `Voice.tsx` no miraba `riskDetected`: quien
  * le decía a Mabel algo con una clave de riesgo dejaba el evento en la bandeja
  * clínica, pero el panel con las líneas solo se abría en el chat de texto. Desde
- * B1 la señal la pone también la segunda capa, cuando la respuesta de Mabel es
- * su protocolo de crisis, y tiene que abrir el panel en las dos pantallas.
+ * B1 la señal la pone también la segunda capa, cuando Mabel deriva a una línea
+ * de crisis, y tiene que abrir el panel en las dos pantallas.
  *
  * Y mientras el panel está abierto, Mabel calla y el micrófono no escucha: la
  * escucha continua reabría el micrófono al terminar cada respuesta, y lo que el

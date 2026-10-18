@@ -122,4 +122,4 @@ async def test_con_la_marca_responde_una_derivacion_que_la_segunda_capa_reconoce
 
     hallada = derivacion(texto, mensaje, list(_LINEAS_DE_CRISIS_POR_DEFECTO))
     assert hallada is not None, f"la segunda capa no reconoce la respuesta del modelo falso: {texto!r}"
-    assert hallada["senales"] == ["linea", "lugar"]
+    assert hallada == {"lineas_nombradas": ["106"]}

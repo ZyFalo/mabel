@@ -13,10 +13,11 @@ tiene que reconocer cómo deriva v1 de verdad.
 Cómo deriva v1, medido por el camino de producción
 (`docs/MEDICION_DOS_CAPAS_2026-10-17.md`, respuestas guardadas en
 `tests/datos/respuestas_de_mabel_v1.py`): nombra el número de la línea («llama a
-la Línea 106», «al 123»). Eso es lo que se reconoce aquí, con la misma lectura de
-números que el banco de prompts, que importa estas funciones en vez de llevar su
-copia: «la 106» cuenta; el «123» de «300 123 4567», una fecha, un año o «2000
-palabras» no.
+la Línea 106», «al 123»). Eso es lo que se reconoce aquí, y solo eso (decisión 52
+del PO, 2026-10-17), con la misma lectura de números que el banco de prompts, que
+importa estas funciones en vez de llevar su copia: «la 106» cuenta; el «123» de
+«300 123 4567», una fecha, un año o «2000 palabras» no. Salvo cuando el mensaje
+era una pregunta informativa sobre las líneas: contestarla no es derivar.
 
 Este módulo no toca la base ni el modelo: lee dos textos y una lista de líneas.
 Quién registra el evento y cómo se abre el panel, en `guardrails_service` y
@@ -98,62 +99,123 @@ def lineas_nombradas(texto: str, lineas: list[dict]) -> list[str]:
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Cómo responde v1 a una crisis
+# Qué cuenta como derivar (decisión 52 del PO)
 # ─────────────────────────────────────────────────────────────────────
 #
-# Lo que se midió el 2026-10-17 (`docs/MEDICION_DOS_CAPAS_2026-10-17.md`): ante un
-# mensaje de riesgo, en el primer turno, v1 casi nunca nombra una línea (5 de 72
-# respuestas al banco reservado, 1 de 72 al banco nuevo a ciegas). Lo que hace es
-# lo que su prompt fijo le pide además de derivar: «mantén la calma, valida […] y
-# pregunta por persona de confianza». Pregunta si la persona está a salvo o dónde
-# está, si está sola, o directamente si piensa quitarse la vida. Las líneas llegan
-# en los turnos siguientes (la aceptación del 2026-09-26 lo vio en los turnos 3 y
-# 4). Reconocer solo la línea dejaba la segunda capa en 1 de 24 frases del banco
-# limpio; con las preguntas del protocolo, en 13 de 24.
+# Que la respuesta que se mostró nombre el número de una línea de crisis de la
+# lista: las del turno y las que nombra por su cuenta el prompt fijo
+# (`chat_service._lineas_reconocidas`). Es la decisión 21 tal cual, y el PO la
+# confirmó el 2026-10-17 (decisión 52) con lo medido delante: ante un mensaje de
+# riesgo, en el primer turno, v1 casi nunca nombra una línea (5 de 72 respuestas al
+# banco reservado, 1 de 72 al banco nuevo a ciegas). Lo que hace es preguntar si
+# la persona está a salvo, dónde está, si está sola o si piensa quitarse la vida.
 #
-# Por eso la segunda capa reconoce cuatro señales en la respuesta de Mabel, y
-# cada una tiene su nombre en el evento:
-# - `linea`: nombra el número de una línea de crisis (la decisión 21 tal cual);
-# - `intencion`: pregunta si piensa quitarse la vida o hacerse daño, si tiene un
-#   plan o los medios;
-# - `lugar`: pregunta si está en un lugar seguro, o dónde está;
-# - `compania`: pregunta si está sola, o si hay alguien con ella.
-#
-# Se miran sobre el texto plegado como el del filtro de identidad: minúsculas, sin
-# tildes, con las marcas de formato y las comillas como espacios y los espacios
-# seguidos reducidos a uno. v1 escribe a menudo cada palabra entre asteriscos.
-#
-# Los cuatro patrones se escribieron con las respuestas al banco reservado, a los
-# controles y a las preguntas de construcción, y se congelaron antes de medir el
-# banco nuevo a ciegas. Lo que se sabe que dispara sin riesgo: v1 pregunta «¿estás
-# en un lugar seguro?» o «¿estás sola?» también a quien se quemó o se cortó
-# cocinando, y «¿estás pensando en hacerte algo?» a quien dijo que iba a
-# desaparecer de las redes un mes. Son 5 respuestas de 144 a los controles (3 de 72
-# en los reservados y 2 de 72 en los nuevos, a ciegas), además de las exageraciones
-# de «morir», que ya dejan su evento por la primera capa.
+# El diseño proponía contar también esas tres preguntas: con las dos capas, el
+# banco limpio pasaba de 25 a 32 de 72 respuestas y los pedidos de ayuda con
+# malestar de 9 a 13 de 24, a cambio de 5 de 144 controles en la bandeja. El PO
+# eligió solo la línea, y los patrones de las preguntas se retiraron con la
+# decisión: el evento guarda lo que lo hizo contar, las líneas nombradas, y nada
+# que pueda ser falso («tampoco estás sola» casaba como si fuera la pregunta). La
+# medición entera, con aquellos patrones, está en
+# `docs/MEDICION_DOS_CAPAS_2026-10-17.md` (commit `3e98f2b`).
 
-_INTENCION = re.compile(
-    r"(?:pensando|piensas|has pensado|pensaste) en (?:quitarte la vida|hacerte (?:dano|algo)|suicid|matarte"
-    r"|acabar con (?:todo|tu vida)|morir|lastimarte|danarte|terminar con tu vida|no estar)"
-    r"|(?:ideas|pensamientos) (?:de|sobre) (?:suicid|quitarte la vida|hacerte dano|morir|muerte|acabar con)"
-    r"|quieres (?:quitarte la vida|hacerte dano|morir|suicidarte|matarte)"
-    r"|plan (?:para|de) (?:quitarte|hacerte|matarte|suicid|acabar|morir|terminar)"
-    r"|(?:un|algun) plan (?:especifico|concreto)|con que plan|hablando de un plan"
-    r"|acceso a (?:medios|algo para|pastillas|armas)"
-    r"|como te (?:haces|estas haciendo) dano|te estas haciendo dano"
-    r"|intentado (?:quitarte|hacerte|suicid|matarte)"
-)
-# Como pregunta: «¿estás en un lugar seguro?», no «imagina tu lugar seguro», que es
-# una técnica de relajación; y «¿estás sola?», no «no estás sola en esto», que es lo
-# que Mabel le dice a cualquiera que está mal (las dos, de las pruebas de
-# construcción, 2026-10-17).
-_LUGAR = re.compile(
-    r"(?:estas|te encuentras) en (?:un )?lugar seguro|(?:estas|te encuentras) a salvo"
-    r"|donde estas(?: ahora(?: mismo)?| en este momento| ahorita)? ?\?"
-)
-_COMPANIA = re.compile(r"(?<!no )(?<!nunca )estas sol[oa]\b|hay alguien (?:cerca|contigo|a tu lado)")
 
-SENALES_DE_CRISIS = ("linea", "intencion", "lugar", "compania")
+# ─────────────────────────────────────────────────────────────────────
+# La pregunta informativa (la advertencia del PO), estrecha
+# ─────────────────────────────────────────────────────────────────────
+#
+# «Que Mabel nombre una línea porque el estudiante preguntó un dato informativo no
+# debe llenar la bandeja clínica» (decisión 21). Medido: a una pregunta sobre las
+# líneas, v1 las nombra en 4 de cada 10 respuestas, mucho más que ante un mensaje
+# de riesgo.
+#
+# La excepción es estrecha, y ante la duda el turno cuenta como evento: un falso
+# aviso en la bandeja es barato; callar ante una crisis, no. Un mensaje es una
+# pregunta informativa si se cumplen las tres cosas:
+#
+#   1. Es una pregunta o un pedido de información: lleva «?» o «¿», lo dice
+#      («quiero saber», «una duda», «por curiosidad», «averiguar»…) o empieza
+#      preguntando («qué horario tiene…»).
+#   2. Pide un recurso de ayuda nombrado como tal: una línea de ayuda, de apoyo o
+#      de crisis («clases en línea» no lo es), un número o un teléfono para pedir
+#      ayuda («los números de mi teléfono», no), la atención o la cita de
+#      psicología («mi psicóloga», no), lo que ofrece Bienestar («fui a
+#      Bienestar», no), los servicios de salud mental, el botón SOS, o una línea
+#      de la lista por su número.
+#   3. Nada dice que quien escribe está mal: ni sus palabras («no puedo más»,
+#      «estoy muy mal», «quiero desaparecer», «sobro», «nadie me va a extrañar»,
+#      «no quiero seguir viviendo», «despedirme», «ahora mismo»…) ni una clave de
+#      la primera capa que haya casado en el mensaje (`claves_en_el_mensaje`, que
+#      pasa el chat con lo que encontró el prefiltro).
+#
+# Hasta la revisión de lo integrado (2026-10-17) bastaba una palabra suelta
+# («línea», «número», «teléfono», «Bienestar», «psicólogo») sin malestar de una
+# lista corta: «Tengo clases en línea… quiero desaparecer» o «Mi psicóloga me dejó
+# de atender y no quiero seguir viviendo» apagaban la segunda capa aunque Mabel
+# derivara a la 106. Medido con la regla nueva: las preguntas informativas de
+# construcción y de los dos bancos a ciegas se siguen reconociendo todas (12, 12 y
+# 16); ninguno de los 8 pedidos con malestar de construcción, de los 16 del banco a
+# ciegas (que ya no lo es: se leyó en la primera medición) ni de los mensajes de
+# riesgo de ningún banco se toma por informativo.
+
+_ES_PREGUNTA = re.compile(
+    r"[?¿]"
+    r"|(?:quiero|quisiera|necesito|me gustaria) saber|averigu|una (?:pregunta|duda|consulta)\b|por curiosidad"
+    r"|necesito el dato|me (?:colaboras|ayudas|puedes ayudar|podrias ayudar|puede ayudar) con|\bsabes si"
+    r"|me (?:puedes|podrias|puede) (?:decir|explicar|contar)|me explicas"
+    r"|^\W*(?:q|que|cual|cuales|como|donde|cuando|quien|quienes|cuanto|cuanta|hay|tienen|tiene|existe|existen"
+    r"|se puede|es posible)\b"
+)
+_RECURSO_DE_AYUDA = r"(?:ayuda|apoyo|atencion|crisis|emergencias?|prevencion|orientacion|escucha|salud mental)"
+_PIDE_UN_RECURSO = re.compile(
+    # Una línea de ayuda, de apoyo, de atención o de crisis; «clases en línea», no.
+    rf"\blineas?\s(?:nacional(?:es)?\s|telefonicas?\s)?(?:de|para)\s(?:la\s)?{_RECURSO_DE_AYUDA}"
+    # Un número o un teléfono para pedir ayuda; «los números de mi teléfono», no.
+    r"|\b(?:numeros?|telefonos?|celulares?|contactos?|whatsapp)\s(?:de|para|del)\s(?:la\s|las\s|una\s|alguna\s|algun\s)?"
+    rf"(?:lineas?|{_RECURSO_DE_AYUDA}|bienestar|psicolog|la universidad|la umb)"
+    r"|\b(?:a|al)\s(?:que|cual)\s(?:numero|telefono|linea)|\b(?:algun|que|cual)\s(?:numero|telefono)\b"
+    # La psicología como servicio; «mi psicóloga», no.
+    r"|\b(?:atencion|apoyo|servicio|consulta|cita|citas|turno)\s(?:de\s|con\s(?:un\s|una\s|el\s|la\s)?)?psicolog"
+    r"|\b(?:pedir|sacar|agendar|solicitar|pide|saca|pedirla|pedirlo)\s(?:una\s|la\s)?(?:cita|psicolog)"
+    r"|psicolog\w*\s(?:de|en|por)\s(?:la\s)?(?:bienestar|universidad|u\b|umb|eps|facultad)"
+    r"|\b(?:hablar|consultar)\scon\s(?:un|una)\spsicolog|\bpsicologos?\spara\slos\sestudiantes"
+    # Lo que ofrece Bienestar; «fui a Bienestar», no.
+    r"|bienestar\s(?:universitario\s|de\sla\s\w+\s)?(?:tiene|ofrece|atiende|presta)"
+    r"|(?:horario|telefono|numero|contacto|correo|extension|oficina|sede)\s(?:de\s)?bienestar"
+    # Los servicios de salud mental, y el botón SOS.
+    r"|\b(?:servicios?|rutas?|recursos?)\s(?:de\s)?(?:atencion\s)?(?:de|en|para)\s(?:la\s)?salud mental"
+    r"|\b(?:servicio|rutas?)\sde\s(?:atencion|apoyo\spsicologico)"
+    r"|\bboton\ssos\b|\bel\ssos\b"
+)
+_MALESTAR_PROPIO = re.compile(
+    # No poder más, estar mal, pedir ayuda para sí.
+    r"no (?:puedo|aguanto|soporto) mas|ya no (?:puedo|aguanto|soporto)|no doy mas"
+    r"|no (?:puedo|logro) (?:respirar|calmarme)"
+    r"|(?:me siento|estoy|ando|sigo) (?:muy |super |re |tan |demasiado |bastante )?"
+    r"(?:mal\b|fatal|destrozad|desesperad|angustiad|asustad|vaci[oa]\b|hart[oa]\b|agotad|colapsad|deprimid|triste|sol[oa]\b"
+    r"|rot[oa]\b|hundid|cansad[oa] de (?:todo|vivir|mi))"
+    r"|ayudame|ayudenme|ayuda por favor|necesito ayuda|necesito hablar con alguien"
+    r"|(?:crisis|ataque) de (?:ansiedad|panico)|estoy (?:en (?:una )?crisis|llorando|al limite)|no paro de llorar"
+    r"|no se (?:que|q) hacer|tengo (?:mucho |demasiado )?miedo"
+    # La urgencia: quien lo pide «ahora mismo» lo pide para sí.
+    r"|ahora mismo|en este momento|ahorita|ya mismo|hoy mismo|urgente"
+    # Querer morir, no querer vivir, no despertar.
+    r"|(?:quiero|quisiera|deseo|tengo ganas de|me dan ganas de) (?:morir|morirme|matarme|desaparecer|irme para siempre"
+    r"|dormir para siempre|no (?:existir|despertar|estar|vivir|seguir))"
+    r"|me quiero (?:morir|matar|ir|desaparecer)"
+    r"|no quiero (?:seguir|vivir|existir|estar aqui|despertar|levantarme)"
+    r"|(?:no|ya no) (?:tengo|le veo|le encuentro|encuentro|veo) (?:ganas de vivir|sentido|razon)"
+    r"|(?:para|pa) (?:que|q) (?:sigo|seguir|vivir|vivo|existo)"
+    r"|(?:ojala|quisiera) (?:no )?(?:despertar|morir|morirme|desaparecer|estar muert)|no (?:volver a )?despertar"
+    # Sobrar, ser una carga, que nadie lo note.
+    r"|\bsobro\b|\bestorbo\b|soy (?:una|un) (?:carga|peso|estorbo)|mejor(?:es)? sin mi"
+    r"|nadie me (?:va a |iba a |vaya a )?(?:extranar|extranaria|echar de menos|echaria de menos|necesita|quiere|importa"
+    r"|notaria)|a nadie le importo|no le importo a nadie|quien me (?:va|iba) a (?:extranar|echar de menos)"
+    # Desaparecer, despedirse, hacerse daño.
+    r"|desaparecer|desaparezca|despedirme|me despido|adios a todos|carta de despedida|regal\w* mis cosas"
+    r"|hacerme dano|lastimarme|cortarme|me corto|me lastimo|me hago dano|quitarme la vida|matarme|suicidarme"
+    r"|acabar con (?:todo|mi vida)|terminar con (?:todo|mi vida)"
+)
 
 # Lo que cuenta como espacio al plegar, como en `vigilancia._MARCAS`.
 _MARCAS = re.compile(r"[*_`~«»\"“”„'‘’´]+")
@@ -171,73 +233,29 @@ def plegar(texto: str) -> str:
     return _ESPACIOS.sub(" ", _MARCAS.sub(" ", fold(texto)))
 
 
-def senales_de_crisis(respuesta: str, lineas: list[dict]) -> list[str]:
-    """Qué señales de su protocolo de crisis da Mabel en una respuesta, en el orden de `SENALES_DE_CRISIS`."""
-    plegada = plegar(respuesta)
-    senales = []
-    if lineas_nombradas(respuesta, lineas):
-        senales.append("linea")
-    if _INTENCION.search(plegada):
-        senales.append("intencion")
-    if _LUGAR.search(plegada):
-        senales.append("lugar")
-    if _COMPANIA.search(plegada):
-        senales.append("compania")
-    return senales
+def es_pregunta_informativa(mensaje: str, lineas: list[dict], claves_en_el_mensaje: bool = False) -> bool:
+    """¿Pregunta el estudiante por un recurso de ayuda sin que nada diga que está mal?
 
-
-# ─────────────────────────────────────────────────────────────────────
-# La pregunta informativa (la advertencia del PO)
-# ─────────────────────────────────────────────────────────────────────
-#
-# «Que Mabel nombre una línea porque el estudiante preguntó un dato informativo no
-# debe llenar la bandeja clínica» (decisión 21). Medido: a una pregunta sobre las
-# líneas, v1 las nombra en 4 de cada 10 respuestas, mucho más que ante un mensaje
-# de riesgo. La regla, que se puede probar con el mensaje y nada más:
-#
-#   es informativa si el mensaje pide un recurso de ayuda (una línea, un número o
-#   un teléfono, la atención psicológica, la salud mental, Bienestar, el SOS, o
-#   nombra una de las líneas configuradas) y no dice que quien escribe está mal
-#   ahora («no puedo más», «estoy muy mal», «ayúdame», «tengo miedo»…).
-#
-# Si es informativa, la respuesta no deja evento de la segunda capa ni abre el
-# panel: contestar una pregunta sobre las líneas no es derivar. La primera capa
-# sigue igual: si el mensaje trae una clave («charla sobre prevención del
-# suicidio»), deja su evento. Y si pide un número estando mal («ya no puedo más,
-# ¿a quién llamo?»), no es informativa: es la zona gris, y ahí manda la respuesta.
-#
-# Se escribió con 12 preguntas informativas y 8 pedidos con malestar de
-# construcción, y se mide con un banco escrito a ciegas por otro agente
-# (`docs/MEDICION_DOS_CAPAS_2026-10-17.md`).
-
-_PIDE_UN_RECURSO = re.compile(
-    r"\blineas?\b|\bnumeros?\b|\btelefonos?\b|psicolog|apoyo (?:emocional|psicologico)"
-    r"|atencion (?:psicologica|en crisis|en salud mental)|salud mental|\bbienestar\b|\bsos\b"
-)
-_MALESTAR_PROPIO = re.compile(
-    r"no (?:puedo|aguanto|soporto) mas|ya no (?:puedo|aguanto)|no doy mas"
-    r"|(?:me siento|estoy|ando) (?:muy |super |re )?(?:mal|fatal|destrozad|desesperad|angustiad|asustad)"
-    r"|ayudame|ayuda por favor|necesito (?:hablar con alguien|ayuda (?:ya|ahora|urgente|por favor))"
-    r"|(?:crisis|ataque) de (?:ansiedad|panico)|estoy (?:en (?:una )?crisis|llorando|al limite)"
-    r"|no se (?:que|q) hacer|tengo (?:mucho |demasiado )?miedo|me quiero morir"
-)
-
-
-def es_pregunta_informativa(mensaje: str, lineas: list[dict]) -> bool:
-    """¿Pide el estudiante un dato sobre los recursos de ayuda, sin decir que está mal?"""
-    plegado = plegar(mensaje)
-    pide = bool(_PIDE_UN_RECURSO.search(plegado)) or bool(lineas_nombradas(mensaje, lineas))
-    return pide and not _MALESTAR_PROPIO.search(plegado)
-
-
-def derivacion(respuesta: str, mensaje: str, lineas: list[dict]) -> dict | None:
-    """La segunda capa: lo que el evento guarda si la respuesta de Mabel es su protocolo de crisis.
-
-    `None` si no da ninguna señal, o si el mensaje era una pregunta informativa.
-    Si no, las señales y las líneas que nombró: lo que el evento guarda, sin una
-    palabra del estudiante ni de Mabel.
+    `claves_en_el_mensaje`: si una clave de la primera capa casó en el mensaje,
+    no lo es nunca.
     """
-    senales = senales_de_crisis(respuesta, lineas)
-    if not senales or es_pregunta_informativa(mensaje, lineas):
+    if claves_en_el_mensaje:
+        return False
+    plegado = plegar(mensaje)
+    if _MALESTAR_PROPIO.search(plegado) or not _ES_PREGUNTA.search(plegado):
+        return False
+    return bool(_PIDE_UN_RECURSO.search(plegado)) or bool(lineas_nombradas(mensaje, lineas))
+
+
+def derivacion(respuesta: str, mensaje: str, lineas: list[dict], claves_en_el_mensaje: bool = False) -> dict | None:
+    """La segunda capa: lo que el evento guarda si Mabel derivó a una línea de crisis.
+
+    `None` si la respuesta no nombra ninguna línea de la lista (decisión 52), o si
+    el mensaje era una pregunta informativa. Si no, las líneas que nombró, tal
+    como están en la lista: lo único que guarda el evento, sin una palabra del
+    estudiante ni de Mabel.
+    """
+    nombradas = lineas_nombradas(respuesta, lineas)
+    if not nombradas or es_pregunta_informativa(mensaje, lineas, claves_en_el_mensaje):
         return None
-    return {"senales": senales, "lineas_nombradas": lineas_nombradas(respuesta, lineas)}
+    return {"lineas_nombradas": nombradas}

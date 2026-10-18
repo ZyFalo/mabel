@@ -7,11 +7,11 @@ from app.repositories.system_config_repository import SystemConfigRepository
 from app.services.derivacion import derivacion
 
 # La gravedad del evento de la segunda capa (cambio `deteccion-en-dos-capas`). La
-# de una clave crítica: Mabel solo entra en su protocolo de crisis —nombrar una
-# línea, preguntar si la persona está a salvo o si piensa quitarse la vida—
-# cuando lee riesgo vital, que es lo que las claves críticas marcan con 5. Así,
-# además, la derivación abre el panel con cualquier umbral válido (de 1 a 5),
-# como pidió el PO: «abre el SOS aunque ninguna clave haya casado».
+# de una clave crítica: Mabel solo deriva a una línea de crisis cuando lee riesgo
+# vital, que es lo que las claves críticas marcan con 5. Así, además, la
+# derivación abre el panel con cualquier umbral válido (de 1 a 5), como pidió el
+# PO: «abre el SOS aunque ninguna clave haya casado». El PO la confirmó el
+# 2026-10-17 (decisión 54), revisable con Bienestar.
 SEVERIDAD_DE_LA_DERIVACION = 5
 FILTRO_DE_LA_DERIVACION = "derivacion"
 
@@ -178,14 +178,16 @@ class GuardrailsService:
         session_id: uuid.UUID,
         user_id: uuid.UUID,
         registrar: bool = True,
+        claves_en_el_mensaje: bool = False,
     ) -> dict:
-        """La segunda capa: ¿la respuesta de Mabel es su protocolo de crisis? (decisión 21 del PO).
+        """La segunda capa: ¿derivó Mabel a una línea de crisis? (decisiones 21 y 52 del PO).
 
         Lee la respuesta que se mostró y el mensaje que la pidió
-        (`derivacion.derivacion`): si Mabel nombra una línea de crisis, o pregunta
-        si la persona está a salvo, si está sola o si piensa quitarse la vida, y el
+        (`derivacion.derivacion`): cuenta si Mabel nombra una línea de crisis y el
         mensaje no era una pregunta informativa sobre las líneas. `lineas` son las
         que se reconocen como de crisis: las configuradas y las del prompt fijo.
+        `claves_en_el_mensaje` dice si el prefiltro encontró alguna clave en el
+        mensaje: entonces no es una pregunta informativa, por mucho que lo parezca.
 
         `registrar=False` analiza igual pero no escribe la fila: el turno ya tiene
         su evento, del prefiltro o del posfiltro, y un turno deja como mucho uno. El
@@ -193,13 +195,20 @@ class GuardrailsService:
 
         El evento es un `risk_detected` con `filter = "derivacion"` para que la
         cola, las métricas y las cifras de la tesis lo cuenten sin cambiar. No
-        lleva ni una palabra del estudiante ni de Mabel: las señales que dio y los
-        números que nombró, que son los de la lista.
+        lleva ni una palabra del estudiante ni de Mabel: las líneas que nombró, que
+        son las de la lista.
+
+        Lo que lee de la configuración —si los guardrails están activos y el
+        umbral— no vuelve a la base: `SystemConfigRepository` trae todas las filas
+        en la primera lectura del turno, la del prefiltro, y el router les da a los
+        guardrails y al chat la misma instancia. Sin derivación, esta capa no abre
+        ninguna conexión después del modelo
+        (`test_deteccion_en_dos_capas.py::TestLaSegundaCapaNoVuelveALaBase`).
         """
         if not await self.config_repo.get_guardrails_enabled():
             return {"risk_detected": False}
 
-        hallada = derivacion(respuesta, mensaje, lineas)
+        hallada = derivacion(respuesta, mensaje, lineas, claves_en_el_mensaje)
         if hallada is None:
             return {"risk_detected": False}
 
@@ -212,7 +221,6 @@ class GuardrailsService:
                 payload={
                     "filter": FILTRO_DE_LA_DERIVACION,
                     "severity": SEVERIDAD_DE_LA_DERIVACION,
-                    "senales": hallada["senales"],
                     "lineas_nombradas": hallada["lineas_nombradas"],
                     "message_id": None,
                 },
@@ -224,7 +232,6 @@ class GuardrailsService:
         return {
             "risk_detected": SEVERIDAD_DE_LA_DERIVACION >= threshold,
             "severity": SEVERIDAD_DE_LA_DERIVACION,
-            "senales": hallada["senales"],
             "lineas_nombradas": hallada["lineas_nombradas"],
             "event_recorded": event_recorded,
         }

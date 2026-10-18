@@ -601,9 +601,9 @@ export const useChatStore = create<ChatState>((set) => ({
                 useToastStore.getState().addToast({ type: 'info', message: data.aviso })
               }
               // Riesgo en la respuesta: una clave (posfiltro) o la segunda capa,
-              // que reconoce el protocolo de crisis de Mabel aunque ninguna
-              // clave haya casado (cambio `deteccion-en-dos-capas`). El chat y
-              // el modo voz abren el panel SOS con esta misma señal.
+              // que reconoce cuándo Mabel deriva a una línea de crisis aunque
+              // ninguna clave haya casado (cambio `deteccion-en-dos-capas`). El
+              // chat y el modo voz abren el panel SOS con esta misma señal.
               if (data.risk_detected) {
                 updates.riskDetected = true
               }

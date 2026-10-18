@@ -132,21 +132,9 @@ const PAYLOAD_KEY_LABEL: Record<string, string> = {
   // que cuenta si la persona llegó a ver las líneas de crisis.
   trigger: 'Cómo se abrió',
   lines_shown: 'Líneas que se le mostraron',
-  // Las dos de la segunda capa (`filter: 'derivacion'`, cambio
-  // `deteccion-en-dos-capas`): qué hizo Mabel y a qué líneas derivó.
-  senales: 'Lo que hizo Mabel',
+  // La de la segunda capa (`filter: 'derivacion'`, cambio
+  // `deteccion-en-dos-capas`): a qué líneas derivó Mabel.
   lineas_nombradas: 'Líneas que nombró Mabel',
-}
-
-/**
- * `payload.senales`: las señales del protocolo de crisis que dio Mabel en su
- * respuesta (`backend/app/services/derivacion.py`). Cuatro nombres fijos.
- */
-const PAYLOAD_SENAL_LABEL: Record<string, string> = {
-  linea: 'nombró una línea de crisis',
-  intencion: 'preguntó si piensa quitarse la vida o hacerse daño',
-  lugar: 'preguntó si está a salvo o dónde está',
-  compania: 'preguntó si está sola',
 }
 
 /** `payload.trigger` dice si el panel de ayuda lo abrió la persona o el sistema. */
@@ -159,9 +147,9 @@ const PAYLOAD_TRIGGER_LABEL: Record<string, string> = {
 const PAYLOAD_FILTER_LABEL: Record<string, string> = {
   pre: 'en el mensaje del estudiante',
   post: 'en la respuesta de Mabel',
-  // La segunda capa: ninguna clave casó, pero Mabel respondió con su protocolo
-  // de crisis (derivó a una línea, o preguntó si la persona está a salvo).
-  derivacion: 'en la respuesta de Mabel, que pasó a su protocolo de crisis',
+  // La segunda capa: ninguna clave casó, pero Mabel derivó a una línea de
+  // crisis (decisiones 21 y 52 del PO).
+  derivacion: 'en la respuesta de Mabel, que derivó a una línea de crisis',
 }
 
 // Qué reclama cada estado de quien revisa la cola: sin atender es rojo,
@@ -1233,9 +1221,6 @@ function formatPayloadValue(key: string, value: unknown): string {
   if (key === 'severity' && typeof value === 'number') {
     const label = SEVERITY_LABELS[value as SeverityLevel]
     return label ? `${value} (${label.toLowerCase()})` : String(value)
-  }
-  if (key === 'senales' && Array.isArray(value)) {
-    return value.map((v) => PAYLOAD_SENAL_LABEL[String(v)] ?? String(v)).join('; ')
   }
   if (Array.isArray(value)) return value.map((v) => String(v)).join(', ')
   if (value == null) return '—'

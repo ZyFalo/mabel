@@ -285,10 +285,9 @@ Cada nota con que se revisa un evento vive en dos copias: la entrada de `safety_
 
 ### El evento de la segunda capa (2026-10-17)
 
-Desde el cambio `deteccion-en-dos-capas`, un turno también cuenta como evento cuando la respuesta de Mabel es su protocolo de crisis, aunque ninguna clave haya casado (decisión 21 del PO). El evento es un `risk_detected` más, con `payload = {filter: "derivacion", severity: 5, senales, lineas_nombradas, message_id: null}`, y guarda **menos** que uno de la primera capa:
+Desde el cambio `deteccion-en-dos-capas`, un turno también cuenta como evento cuando Mabel deriva a una línea de crisis, aunque ninguna clave haya casado (decisiones 21 y 52 del PO). El evento es un `risk_detected` más, con `payload = {filter: "derivacion", severity: 5, lineas_nombradas, message_id: null}`, y guarda **menos** que uno de la primera capa:
 
 - **ninguna palabra** del estudiante ni de Mabel: ni siquiera las claves que casaron, porque no casó ninguna;
-- `senales`: cuál de cuatro cosas hizo Mabel (`linea`, `intencion`, `lugar`, `compania`);
 - `lineas_nombradas`: los números de la lista de líneas que nombró (106, 123…), iguales para todo el mundo;
 - `message_id`, siempre nulo, como el del posfiltro.
 

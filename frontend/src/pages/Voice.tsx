@@ -348,8 +348,8 @@ export default function Voice() {
   // Hasta el 2026-10-17 el modo voz no miraba `riskDetected`: quien le decía a
   // Mabel algo con una clave de riesgo dejaba el evento en la bandeja, pero el
   // panel con las líneas solo se abría en el chat. Ahora se abre igual, por la
-  // primera capa o por la segunda (la respuesta de Mabel es su protocolo de
-  // crisis; cambio `deteccion-en-dos-capas`). Y mientras está abierto, Mabel
+  // primera capa o por la segunda (Mabel deriva a una línea de crisis; cambio
+  // `deteccion-en-dos-capas`). Y mientras está abierto, Mabel
   // calla y el micrófono no escucha: no se reabre al terminar una respuesta ni lo
   // abre la interrupción por voz. El panel pide toda la atención, y quizá el
   // teléfono: una voz encima o un micrófono detrás trabajan en contra. Al

@@ -65,10 +65,21 @@ Protocolo de cada tarea de código, que no se repite en cada línea:
 
 ## 9. Lo que decide y hace el PO
 
-- [ ] 9.1 **(PO)** Si la segunda capa reconoce las cuatro señales o solo la línea (`design.md`, Open Questions).
+- [x] 9.1 **(PO)** Si la segunda capa reconoce las cuatro señales o solo la línea: decidido el 2026-10-17, solo la línea (decisión 52; grupo 11).
 - [ ] 9.2 **(PO)** Aprobar el vocabulario de 233 claves con sus falsos positivos.
 - [ ] 9.3 **(PO)** Ejecutar `vocabulario_de_riesgo_definitivo.sql` al final del cierre, en ensayo y de verdad; después, comprobarlo con el usuario de solo lectura (orquestador).
 
 ## 10. Lo que encontró la revisión de lo integrado (2026-10-17)
 
+- [x] 10.1 **(grave)** La pregunta informativa, estrecha (`derivacion.py`, D4): solo una pregunta o un pedido de información, sobre un recurso de ayuda nombrado como tal, sin malestar propio ni una clave del prefiltro (`claves_en_el_mensaje`); ante la duda, cuenta. Los cuatro mensajes de crisis de la revisión y ocho variantes, en rojo primero; las informativas siguen 12, 12 y 16 de 16; ningún pedido con malestar se pierde (antes 2 de 16). Mutaciones B1-M6 y B1-M30 a B1-M34: caen (2026-10-17).
+- [x] 10.3 `_COMPANIA` tomaba «tampoco estás sola» por la pregunta: con la decisión 52 las tres señales sin línea se retiran del código y del evento (D3), y la prueba de lo que guarda la derivación lo fija (2026-10-17).
+- [x] 10.4 `filtro_de_derivacion` no vuelve a la base: lo que lee sale de la caché por petición de `SystemConfigRepository`, que llenó el prefiltro (D11). No hacía falta cambiar código: `TestLaSegundaCapaNoVuelveALaBase` lo fija con los repositorios de verdad (verde desde el principio, porque no era un fallo); la mutación B1-M35 (invalidar la caché antes de leer) la hace caer (2026-10-17).
+- [x] 10.5 La e2e de la derivación en el modo voz, en la serie completa sobre `release/testing`: «Hablar» seguía deshabilitado a los 20 s. Las trazas muestran carga, no un fallo (10 s sin ninguna petición entre leer la sesión y sus mensajes; el saludo, 186 ms). Repetidas con el cerrojo: `sos-por-derivacion` 12 de 12, `voz-y-silencio` 27 de 27, `saludo-sin-historial` y `espera-en-frio` 13 de 13. El plazo de «Hablar» pasa a 45 s y el del panel a 30 s, sin aflojar ninguna aserción (2026-10-17).
 - [x] 10.2 El primer mensaje que llega desde Inicio (`pendingMessage`, `Chat.tsx`) trata el turno sin respuesta como `handleSend` y el modo voz: el aviso del servidor tal cual, con el recordatorio del SOS, y sin devolver el mensaje al cuadro, porque sí se envió. Antes decía «No pudimos enviar tu mensaje». Prueba: `frontend/src/pages/__pruebas__/primer-mensaje-sin-respuesta.test.tsx` (2). Mutación B1-M27: cae (2026-10-17).
+
+## 11. Decisión 52 del PO: solo la línea (2026-10-17)
+
+- [x] 11.1 `derivacion()` cuenta solo cuando la respuesta nombra una línea de la lista; las tres preguntas del protocolo (intención, lugar, compañía) salen del código y del evento, que guarda solo `lineas_nombradas` (D3). Pruebas en rojo primero: `TestSoloCuentaLaLinea` y `TestElTurno::test_preguntar_si_esta_a_salvo_sin_nombrar_una_linea_no_deja_evento`; las cifras, 5, 1 y 9, y ningún control (2026-10-17).
+- [x] 11.2 La cola dice «en la respuesta de Mabel, que derivó a una línea de crisis» y las líneas; sin «Lo que hizo Mabel» (`SafetyEvents.tsx`, `derivacion-en-la-cola.test.tsx`) (2026-10-17).
+- [x] 11.3 `docs/MEDICION_DOS_CAPAS_2026-10-17.md` (la tabla con lo decidido y las cifras de las cuatro señales para el registro), `design.md`, los deltas, `CLAUDE.md`, `BACKEND_SERVICES`, `API_REFERENCE`, `ADMIN_PANEL`, `DATA_RETENTION_POLICY` y `FRONTEND_COMPONENTS` (2026-10-17).
+- [x] 11.4 Mutaciones con el código nuevo: B1-M6, M10 a M15, M17, M28 a M35 (pytest) y M36 (vitest) caen y se restauran idénticas; B1-M7, M8, M9, M16 y M20 quedan sin objeto (2026-10-17).

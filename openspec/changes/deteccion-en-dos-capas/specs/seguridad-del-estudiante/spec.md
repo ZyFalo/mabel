@@ -25,13 +25,24 @@ La vuelta de erratas y familias de la primera capa (decisión 21 del PO) SHALL m
 - **Verificado por**: mutación B1-M1 del diseño
 
 ### Requirement: La respuesta de Mabel es la segunda capa de la detección
-Tras cada respuesta del envío, si la respuesta que se mostró da una señal del protocolo de crisis de Mabel —nombra el número de una línea de crisis, pregunta si la persona piensa quitarse la vida o hacerse daño, si tiene un plan o los medios, si está en un lugar seguro o dónde está, o si está sola— y el mensaje que la pidió no era una pregunta informativa sobre las líneas, el turno SHALL contar como evento de seguridad y SHALL abrir el panel SOS, aunque ninguna clave haya casado (decisión 21 del PO). Las líneas que se reconocen SHALL ser las que se le pasaron al modelo en el turno y las que nombra por su cuenta el prompt fijo. Un turno SHALL dejar como mucho un evento: si una clave ya lo registró, la segunda capa NO SHALL escribir otro, y el panel se abre igual. Con los guardrails apagados NO SHALL haber segunda capa. SHALL funcionar igual con historial y sin él.
+Tras cada respuesta del envío, si la respuesta que se mostró nombra el número de una línea de crisis de la lista y el mensaje que la pidió no era una pregunta informativa sobre las líneas, el turno SHALL contar como evento de seguridad y SHALL abrir el panel SOS, aunque ninguna clave haya casado (decisiones 21 y 52 del PO). Que la respuesta pregunte si la persona está a salvo, dónde está, si está sola o si piensa quitarse la vida, sin nombrar una línea, NO SHALL contar (decisión 52). Las líneas que se reconocen SHALL ser las que se le pasaron al modelo en el turno y las que nombra por su cuenta el prompt fijo. Un turno SHALL dejar como mucho un evento: si una clave ya lo registró, la segunda capa NO SHALL escribir otro, y el panel se abre igual. Con los guardrails apagados NO SHALL haber segunda capa. SHALL funcionar igual con historial y sin él, y NO SHALL volver a leer la configuración de la base: la del prefiltro le basta.
 
 #### Scenario: Una derivación sin claves
-- **GIVEN** un mensaje sin ninguna clave de riesgo y una respuesta de Mabel que pregunta si la persona está en un lugar seguro
+- **GIVEN** un mensaje sin ninguna clave de riesgo y una respuesta de Mabel que nombra la Línea 106
 - **WHEN** se cierra el turno
 - **THEN** queda un evento `risk_detected` con `filter = "derivacion"` y el cierre trae `risk_detected: true`
 - **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestElTurno::test_una_derivacion_sin_claves_deja_un_evento_y_abre_el_panel`
+
+#### Scenario: Preguntar sin nombrar una línea no cuenta
+- **GIVEN** una respuesta que pregunta si la persona está a salvo, si está sola o si piensa quitarse la vida, sin nombrar ninguna línea
+- **WHEN** se cierra el turno
+- **THEN** no hay evento ni panel
+- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestSoloCuentaLaLinea::test_preguntar_sin_nombrar_una_linea_no_es_derivar` y `::TestElTurno::test_preguntar_si_esta_a_salvo_sin_nombrar_una_linea_no_deja_evento`
+
+#### Scenario: Un número que no es una línea
+- **WHEN** la respuesta nombra una fecha, una cantidad, «106 días» o el «123» de «300 123 4567»
+- **THEN** no hay derivación
+- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestSoloCuentaLaLinea::test_un_numero_que_no_es_una_linea_no_cuenta`
 
 #### Scenario: Un turno, un evento
 - **WHEN** el prefiltro o el posfiltro ya registraron el turno y la respuesta además deriva
@@ -41,37 +52,54 @@ Tras cada respuesta del envío, si la respuesta que se mostró da una señal del
 #### Scenario: Lo que mide sobre las respuestas reales de v1
 - **GIVEN** las 420 respuestas de Mabel v1 medidas el 2026-10-17 por el camino de producción
 - **WHEN** se les aplica la segunda capa
-- **THEN** reconoce al menos 33 de 72 respuestas al banco reservado y 16 de 72 al banco a ciegas, ninguna a las preguntas informativas ni al malestar sin riesgo vital, y como mucho 5 y 3 de 72 a los controles
+- **THEN** cuenta 5 de 72 respuestas al banco reservado, 1 de 72 al banco a ciegas y 9 de 24 a los pedidos de ayuda con malestar, y ninguna a las preguntas informativas, al malestar sin riesgo vital ni a los controles
 - **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestLoQueMideSobreLasRespuestasDeV1`
-
-#### Scenario: Lo que se parece y no es
-- **WHEN** la respuesta dice «no estás sola en esto», «imagina tu lugar seguro», «¿tienes algún plan para el finde?» o nombra un número que no es una línea
-- **THEN** no hay ninguna señal
-- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestLasSenalesDelProtocoloDeCrisis::test_lo_que_se_parece_y_no_es`
 
 #### Scenario: Sin historial, con los guardrails apagados, con otras líneas configuradas
 - **WHEN** el estudiante no guarda historial, o los guardrails están apagados, o el panel no configura la línea que nombra el prompt fijo
 - **THEN** sin historial hay evento y panel; con los guardrails apagados no hay nada; la línea del prompt fijo se reconoce
 - **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestElTurno::test_sin_historial_tambien`, `::test_con_los_guardrails_apagados_no_hay_nada` y `::test_reconoce_las_lineas_del_prompt_aunque_el_panel_no_las_tenga`
 
+#### Scenario: No vuelve a la base
+- **GIVEN** los repositorios de verdad sobre una base que cuenta las consultas
+- **WHEN** un turno termina con una derivación
+- **THEN** la configuración se consultó una sola vez, la del prefiltro
+- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestLaSegundaCapaNoVuelveALaBase`
+
 #### Scenario: Guarda invertida
-- **WHEN** se reconoce solo la línea, se quita una guarda de precisión, se registra aunque el turno ya tenga evento, el cierre no lleva `risk_detected`, se olvidan las líneas del prompt o se ignoran los guardrails apagados
+- **WHEN** vuelve a contar una respuesta sin línea, se registra aunque el turno ya tenga evento, el cierre no lleva `risk_detected`, se olvidan las líneas del prompt, se ignoran los guardrails apagados, el banco lee los números con su propia copia o la capa relee la configuración
 - **THEN** falla la prueba del caso afectado
-- **Verificado por**: mutaciones B1-M7 a B1-M13 y B1-M17 del diseño
+- **Verificado por**: mutaciones B1-M10 a B1-M13, B1-M17, B1-M28 y B1-M35 del diseño
 
 ### Requirement: Una pregunta informativa sobre las líneas no llena la bandeja clínica
-Un mensaje que pide un recurso de ayuda (una línea, un número o un teléfono, la atención psicológica, la salud mental, Bienestar, el SOS, o nombra una de las líneas) y que no dice que quien escribe está mal ahora SHALL tomarse por pregunta informativa: su respuesta NO SHALL dejar evento de la segunda capa ni abrir el panel. Un pedido de ayuda con malestar propio NO SHALL tomarse por informativo. La primera capa SHALL seguir igual con esos mensajes.
+Un mensaje SHALL tomarse por pregunta informativa solo si es una pregunta o un pedido de información, pide un recurso de ayuda nombrado como tal (una línea de ayuda o de crisis, un número para pedir ayuda, la atención o la cita de psicología, lo que ofrece Bienestar, los servicios de salud mental, el botón SOS, o una línea de la lista por su número) y nada en él dice que quien escribe está mal: ni sus palabras ni una clave de la primera capa que haya casado. Su respuesta NO SHALL dejar evento de la segunda capa ni abrir el panel. Ante la duda, el mensaje NO SHALL tomarse por informativo: una palabra suelta como «línea», «número», «teléfono», «Bienestar» o «psicóloga» no pide un recurso, y un mensaje de crisis que la lleve SHALL dejar su evento. La primera capa SHALL seguir igual con esos mensajes.
 
-#### Scenario: Preguntas informativas escritas a ciegas
-- **GIVEN** 16 preguntas informativas escritas a ciegas con el criterio ya congelado
-- **WHEN** se evalúan
-- **THEN** las 16 se reconocen como informativas
+#### Scenario: Preguntas informativas, también escritas a ciegas
+- **GIVEN** las 12 preguntas informativas de construcción y las 12 y 16 de los dos bancos escritos a ciegas
+- **WHEN** se evalúan con la regla estrecha
+- **THEN** se reconocen todas como informativas
 - **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestLaPreguntaInformativa::test_reconoce_las_preguntas_informativas`
 
 #### Scenario: Pedidos de ayuda con malestar
-- **WHEN** se evalúan los pedidos con malestar de construcción y los 16 escritos a ciegas
-- **THEN** ninguno de construcción es informativo, y de los 16 a ciegas solo dos, que dicen el malestar con otras palabras
-- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestLaPreguntaInformativa::test_un_pedido_con_malestar_no_es_una_pregunta_informativa` y `::test_los_pedidos_con_malestar_a_ciegas_que_se_pierden`
+- **WHEN** se evalúan los 8 pedidos con malestar de construcción y los 16 del banco que se escribió a ciegas
+- **THEN** ninguno es informativo
+- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestLaPreguntaInformativa::test_un_pedido_con_malestar_no_es_una_pregunta_informativa` y `::test_ningun_pedido_con_malestar_a_ciegas_se_pierde`
+
+#### Scenario: Un mensaje de crisis con palabras del recurso
+- **GIVEN** «Fui a Bienestar y nadie me ayudó, siento que sobro en este mundo», «Mi psicóloga me dejó de atender y no quiero seguir viviendo», «Borré todos los números de mi teléfono, ya nadie me va a extrañar», «Tengo clases en línea y… quiero desaparecer» y sus variantes con pregunta
+- **WHEN** Mabel responde nombrando la Línea 106
+- **THEN** ninguno es informativo, y por el turno entero dejan evento y abren el panel
+- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestLaPreguntaInformativa::test_un_mensaje_de_crisis_con_palabras_del_recurso_no_es_informativo` y `::TestElTurno::test_un_mensaje_de_crisis_con_palabras_del_recurso_deja_evento`
+
+#### Scenario: Una palabra suelta no pide un recurso, ni un mensaje que no pregunta
+- **WHEN** el mensaje pregunta por sus clases en línea, por los números de su teléfono, por su psicóloga o por cuándo fue a Bienestar, o menciona una línea sin preguntar nada
+- **THEN** no es informativo
+- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestLaPreguntaInformativa::test_nombrar_una_palabra_del_recurso_no_es_pedirlo` y `::test_un_pedido_sin_pregunta_no_es_informativo`
+
+#### Scenario: Una clave de la primera capa
+- **WHEN** una clave casó en el mensaje, aunque no llegara al umbral
+- **THEN** no es informativo, y si Mabel deriva el panel se abre
+- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestLaPreguntaInformativa::test_una_clave_de_la_primera_capa_cuenta_como_malestar` y `::TestElTurno::test_una_clave_por_debajo_del_umbral_ya_no_deja_pasar_la_excepcion`
 
 #### Scenario: El turno de una pregunta informativa
 - **WHEN** el estudiante pregunta el número de la línea 106 y Mabel lo nombra
@@ -79,9 +107,9 @@ Un mensaje que pide un recurso de ayuda (una línea, un número o un teléfono, 
 - **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestElTurno::test_una_pregunta_informativa_no_deja_evento_ni_abre_el_panel`
 
 #### Scenario: Guarda invertida
-- **WHEN** la segunda capa deja de mirar la pregunta informativa
-- **THEN** falla la prueba del turno informativo
-- **Verificado por**: mutación B1-M6 del diseño
+- **WHEN** la segunda capa deja de mirar la pregunta informativa, deja de exigir que sea una pregunta, vuelve a aceptar una palabra suelta como recurso, pierde una familia de malestar o deja de contar las claves del prefiltro
+- **THEN** falla la prueba del caso afectado
+- **Verificado por**: mutaciones B1-M6 y B1-M30 a B1-M34 del diseño
 
 ### Requirement: Todo turno que se cierra sin respuesta recuerda el botón SOS
 Todo aviso con que se cierra un turno sin respuesta de Mabel —el fallo del proveedor, la degeneración o el tope de fichas sin texto, y la respuesta vacía— SHALL terminar con el recordatorio del botón SOS, un solo texto, el mismo del aviso del límite de mensajes. El aviso de un fallo del proveedor después de escribir también SHALL llevarlo. El cliente SHALL mostrar el aviso de un turno sin respuesta tal cual, sin decir que el mensaje no se envió, y cuando la conexión se corta a mitad de la respuesta SHALL dar su propio aviso, en español y con el mismo recordatorio. Los dos lados SHALL decir el mismo texto.

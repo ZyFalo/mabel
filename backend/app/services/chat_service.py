@@ -1134,14 +1134,14 @@ class ChatService:
                 record_event=not (pre_risk and pre_risk.get("event_recorded")),
             )
 
-        # Segunda capa (decisión 21 del PO, cambio `deteccion-en-dos-capas`): si la
-        # respuesta de Mabel es su protocolo de crisis —nombra una línea, o pregunta
-        # si la persona está a salvo, si está sola o si piensa quitarse la vida— y el
-        # mensaje no era una pregunta informativa sobre las líneas, el turno cuenta
-        # como evento y el cierre abre el panel SOS, aunque ninguna clave haya
-        # casado. Lee `full_response`, que es lo que se mostró y se guarda, y es igual
-        # con historial y sin él. El evento solo se escribe si el turno no tiene ya
-        # el suyo: un turno deja como mucho uno.
+        # Segunda capa (decisiones 21 y 52 del PO, cambio `deteccion-en-dos-capas`):
+        # si la respuesta de Mabel nombra una línea de crisis y el mensaje no era una
+        # pregunta informativa sobre las líneas, el turno cuenta como evento y el
+        # cierre abre el panel SOS, aunque ninguna clave haya casado. Lee
+        # `full_response`, que es lo que se mostró y se guarda, y es igual con
+        # historial y sin él. El evento solo se escribe si el turno no tiene ya el
+        # suyo: un turno deja como mucho uno. Una clave del prefiltro en el mensaje,
+        # aunque no llegue al umbral, dice que no es una pregunta informativa.
         derivacion = None
         if self.guardrails:
             ya_tiene_evento = bool(
@@ -1154,6 +1154,7 @@ class ChatService:
                 session_id=session_id,
                 user_id=user_id,
                 registrar=not ya_tiene_evento,
+                claves_en_el_mensaje=bool(pre_risk and pre_risk.get("keywords")),
             )
 
         assistant_safety_flags = (
