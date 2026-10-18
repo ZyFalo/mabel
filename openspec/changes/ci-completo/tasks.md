@@ -86,15 +86,17 @@
 
 ## 6. La retención de conexiones contra PostgreSQL (compromiso de `capacidad-bajo-carga`)
 
-- [ ] 6.1 Escribir `backend/tests/postgres/test_conexiones_en_postgres.py`, parametrizada con historial y sin él:
+- [x] 6.1 Escribir `backend/tests/postgres/test_conexiones_en_postgres.py`, parametrizada con historial y sin él:
   - la app real a nivel ASGI, con el motor real y `dispose()` al empezar y al terminar;
   - cinco estudiantes y un proveedor que espera un evento;
   - la consulta a `pg_stat_activity` cuando los cinco están generando.
 
   Hoy pasa: comprobar que cae con MR1 en los dos casos y con MR2 solo sin historial; restaurar y comprobar con `cmp`.
-- [ ] 6.2 Documentación, en el mismo commit que el código:
+  - **Hecho el 2026-10-17.** `backend/tests/postgres/test_conexiones_en_postgres.py`, parametrizada `con-historial` / `sin-historial` (2 casos). La app real a nivel ASGI con el motor y el pool reales de `app.core.database` (`dispose()` al empezar y al terminar), cinco estudiantes, un proveedor que espera un evento y la consulta a `pg_stat_activity` cuando los cinco generan; después suelta el evento y exige 200 y el evento final en los cinco. Pasó a la primera y 6 veces seguidas sin fallar. MR1 (sin el `commit()` previo a `generate_stream`) cae en los dos casos y MR2 (el `commit()` solo dentro de `if save_history:`) solo en `sin-historial`; con las dos caen además las dos pruebas con sesión falsa de `test_conexion_libre_durante_el_modelo.py`. Restauradas idénticas. Si `DATABASE_URL` no apunta a la base de las pruebas, se salta (falla con las obligatorias).
+- [x] 6.2 Documentación, en el mismo commit que el código:
   - `docs/BACKEND_SERVICES.md` §7, en `database.py`: la retención se vigila en el CI, y la medición con volumen sigue siendo manual;
   - `docs/TESTING_STRATEGY.md`: qué rol hace falta para ver el estado de las sesiones ajenas.
+  - **Hecho el 2026-10-17.** `docs/BACKEND_SERVICES.md` §7 (`database.py`, «En el CI»: la retención se vigila en cada push y la medición con volumen sigue siendo manual) y `docs/TESTING_STRATEGY.md` §4.4 (el rol que hace falta para ver el estado de las sesiones ajenas).
 
 ## 7. La siembra de las e2e (CAL2-04)
 
