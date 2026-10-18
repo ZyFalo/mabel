@@ -198,6 +198,21 @@ test('los títulos caen en el mismo sitio en las siete páginas', async ({ page 
   }
 })
 
+test('en el móvil, el menú cerrado no asoma por el borde', async ({ page }) => {
+  // Guardado a la izquierda, el cajón dejaba asomar su sombra: una franja
+  // gris de 24 px en el borde de cada página. Abierto, la sombra sí va.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await entrarComoPersonal(page, 'admin')
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await esperarQuietud(page)
+  const menu = page.locator('.admin-sidebar')
+  expect(await menu.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none')
+  await page.getByRole('button', { name: 'Abrir menú lateral' }).click()
+  await esperarQuietud(page)
+  expect(await menu.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none')
+})
+
 test.describe('Los 17 tamaños', () => {
   for (const p of PANTALLAS) {
     const quien = p.rol === 'clinical_reviewer' ? ' · revisión clínica' : ''

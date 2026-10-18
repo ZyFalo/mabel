@@ -338,6 +338,7 @@ Cada mutación se aplica sobre el código, se corre la suite que la cubre y se c
 | D1P-M42 | El Resumen vuelve a pintar el SUS | `resumen-por-preguntas.test.tsx` |
 | D1P-M43 | El menú vuelve a ofrecer «Cargar datos del estudio» | `barra-lateral.test.tsx` |
 | D1P-M44 | `Pestanas` deja de decir cuántas columnas usar en el móvil | `pestanas.test.tsx` |
+| D1P-M45 | El cajón cerrado del menú vuelve a llevar su sombra (asomaba 24 px por el borde) | `panel-responsive.spec.ts`, «en el móvil, el menú cerrado no asoma por el borde» |
 | D1P-M40 (⑬-M7b) | Quitar la guarda de una letra en `core/enmascarado.py` | `test_email_masking.py::TestLaMismaTablaQueElPanel` |
 
 **Mediciones**:

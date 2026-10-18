@@ -550,6 +550,15 @@
   scroll-margin-top: 16px;
 }
 
+/* El cajón del menú en el móvil se guarda a la izquierda, y su sombra
+   (`index.css`, 24 px de difuminado) asomaba por el borde de todas las
+   páginas como una franja gris. Solo la lleva abierto. */
+@media (max-width: 768px) {
+  .admin-layout-root:not([data-admin-nav-open='true']) .admin-sidebar {
+    box-shadow: none;
+  }
+}
+
 /* «Cómo se usa», en el Resumen: tres cifras. En el móvil, dos arriba y la
    satisfacción debajo, a lo ancho; desde 640 px, las tres en fila. */
 .cifras-de-uso {

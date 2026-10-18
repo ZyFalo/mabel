@@ -92,7 +92,7 @@
 
 ## 14. Cierre
 
-- [ ] 14.1 Capturas después, a 390×844, 768×1024 y 1440×900, con `RESUMEN.md`.
+- [x] 14.1 (2026-10-18: 56 «después» —retomadas a 390 y 768 tras quitar la sombra del cajón cerrado, que delataron— y RESUMEN.md, en el scratchpad del agente) Capturas después, a 390×844, 768×1024 y 1440×900, con `RESUMEN.md`.
 - [x] 14.2 (2026-10-18: ADMIN_PANEL §13.5 y §13.6.bis, FRONTEND_COMPONENTS «Capa compartida, completa», CLAUDE.md) `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y `CLAUDE.md` al día.
 - [ ] 14.3 Suites completas e informe.
 
