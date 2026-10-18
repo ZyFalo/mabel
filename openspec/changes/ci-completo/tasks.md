@@ -1,6 +1,6 @@
 ## 1. Verificar los hallazgos contra el código actual
 
-- [ ] 1.1 Confirmar las rutas y líneas del diseño sobre el código del día, y anotar lo que haya cambiado desde el 2026-09-27:
+- [x] 1.1 Confirmar las rutas y líneas del diseño sobre el código del día, y anotar lo que haya cambiado desde el 2026-09-27:
   - CI: `ci.yml:21-80`, `:39-41`, `:123-137` y `:136`;
   - PostgreSQL: `tests/postgres/conftest.py:28-50` y `:60-62`;
   - cron: `redact_old_message_ids.py:80-87` y `:115-117`, `guardrails_service.py:76` y `:148`, `railway.cron.toml:63`;
@@ -8,9 +8,13 @@
   - e2e: los 17 archivos con la cuenta vieja; `panel-estados.spec.ts:28-35`, `:150-174`, `:211`, `:225` y `:270`; `anillo-de-foco.spec.ts:50` y `:64`; `objetivos-tactiles.spec.ts:53-58`; `apoyo.ts:229-236`; las cinco reversiones de Q-6; `playwright.config.ts:21-22` y `:37-42`;
   - verificador: `verify_docs.py:65`, `:143-160`, `:168-193` y `:350-354`;
   - límites: `core/limites.py:164`.
-- [ ] 1.2 Comprobar que el grupo 7 de `limpieza-previa` está integrado; si no lo está, esperar. Después, volver a medir `python3 scripts/verify_docs.py` con PyYAML y en un entorno sin él, y reclasificar las violaciones por tipo. El 2026-09-27 salieron 50 y 65: 25 rutas relativas, 6 ids de Alembic, 7 citas deliberadas, 7 archivos planeados y 5 rutas muertas de verdad.
-- [ ] 1.3 Reproducir contra una base desechable local los pasos del futuro job `postgres` (`upgrade head`, `check`, `downgrade base`, `upgrade head`, `check`) y `pytest tests/postgres` con `PRUEBAS_POSTGRES_URL`, anotando versiones y tiempos. Se hizo al escribir el diseño, el 2026-09-27 (0,68 s, sin diferencias, 3 pasan); hay que repetirlo con el código del momento.
-- [ ] 1.4 Leer, solo leer, la cuenta local de las e2e: alcance del consentimiento, preferencias, onboarding y número de conversaciones. Leer también qué otras filas usan las pruebas del panel: cuentas de personal, eventos con estudiante, reportes, grupos y bitácora. De ahí sale la lista de datos mínimos de la siembra.
+  - **Hecho el 2026-10-17.** Lo que cambió desde el 27 de septiembre está en la sección «Verificado de nuevo el 2026-10-17» del diseño: CI sin cambios, 37 pruebas `postgres` en 11 archivos, 13 migraciones, un cron que hace también las notas, 166 e2e en 25 archivos y 20 con la cuenta vieja.
+- [x] 1.2 Comprobar que el grupo 7 de `limpieza-previa` está integrado; si no lo está, esperar. Después, volver a medir `python3 scripts/verify_docs.py` con PyYAML y en un entorno sin él, y reclasificar las violaciones por tipo. El 2026-09-27 salieron 50 y 65: 25 rutas relativas, 6 ids de Alembic, 7 citas deliberadas, 7 archivos planeados y 5 rutas muertas de verdad.
+  - **Hecho el 2026-10-17.** `limpieza-previa` está archivada. El verificador da 48 violaciones con PyYAML y 63 sin él: 25 rutas relativas, 6 ids de Alembic, 7 citas deliberadas, 7 archivos planeados y 3 rutas muertas de verdad (no 5: `CLAUDE.md` y `BACKEND_SERVICES.md` ya estaban corregidos).
+- [x] 1.3 Reproducir contra una base desechable local los pasos del futuro job `postgres` (`upgrade head`, `check`, `downgrade base`, `upgrade head`, `check`) y `pytest tests/postgres` con `PRUEBAS_POSTGRES_URL`, anotando versiones y tiempos. Se hizo al escribir el diseño, el 2026-09-27 (0,68 s, sin diferencias, 3 pasan); hay que repetirlo con el código del momento.
+  - **Hecho el 2026-10-17.** Entre 0,8 y 1,3 s por paso, sin diferencias en `alembic check`, y las 37 pruebas de `tests/postgres` pasan en 3,5 s (PostgreSQL 18.1, SQLAlchemy 2.1.1, Alembic 1.20.0).
+- [x] 1.4 Leer, solo leer, la cuenta local de las e2e: alcance del consentimiento, preferencias, onboarding y número de conversaciones. Leer también qué otras filas usan las pruebas del panel: cuentas de personal, eventos con estudiante, reportes, grupos y bitácora. De ahí sale la lista de datos mínimos de la siembra.
+  - **Hecho el 2026-10-17.** Los datos mínimos de la siembra están en el diseño, en la misma sección.
 - [ ] 1.5 Correr la suite e2e completa como hoy, contra la base local de desarrollo, para tener la línea base. Correrla después contra una base desechable migrada y sin sembrar, anotando qué falla y qué se salta. Identificar los «cuatro fallos por orden» de la auditoría.
 
 ## 2. El verificador de documentación bloquea (adelantable a la ventana B)

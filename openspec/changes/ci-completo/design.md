@@ -75,6 +75,51 @@ Además, las marcas ocultan hoy 16 citas a archivos que no existen, porque su l�
 - Playwright arranca los `webServer` antes del `globalSetup`.
 - El `.dockerignore` trata `backend/scripts/` como lista de permitidos: un guion nuevo queda fuera de la imagen sin tocar nada, y `test_despliegue.py` lo vigila recorriendo los archivos reales.
 
+## Verificado de nuevo el 2026-10-17 (tareas 1.1 a 1.4)
+
+Sobre `545620e` (`release/testing`), con las mismas versiones fijadas (SQLAlchemy 2.1.1, Alembic 1.20.0, asyncpg 0.31.0, FastAPI 0.141.1) y PostgreSQL 18.1 en esta máquina. Desde el 27 de septiembre entraron 58 commits (A4, B1, B2, B3, C1); estos son los que tocan lo que el diseño da por cierto. **Lo que no se menciona aquí sigue como dice el diseño.**
+
+**El CI no cambió.** `ci.yml` es el mismo (`8838b2a`): `backend` en `:21`, `frontend` en `:82`, `documentacion` en `:123` y su `continue-on-error` en `:136`. Sigue sin `services:`, y su `DATABASE_URL` ficticia está en `:41`.
+
+**PostgreSQL**
+- `backend/tests/postgres/` pasó de 3 pruebas a **37, en 11 archivos**. Todas las que existen hoy tienen que correr en el job: la versión de sesión de la 015 (`test_version_de_sesion_en_postgres.py`), las notas de revisión del cron (`test_retencion_de_notas.py`), el resumen diario (`test_resumen_diario_en_postgres.py`), las cifras de la tesis, el vocabulario definitivo y las demás. `tests/postgres/conftest.py` no cambió (`:28-50` y `:60-62`), salvo que su docstring aún dice que «el CI todavía no tiene PostgreSQL».
+- **Versión mínima, 16.** `NOTE_CANDIDATES_SQL` del cron (SEG-09b) usa `pg_input_is_valid`, que es de PostgreSQL 16 en adelante. El servicio del CI es `postgres:18`, como producción (18.6); con `postgres:15` las pruebas del cron de las notas fallarían, y eso se diría en el CI y no en el despliegue. La compose de desarrollo (`postgres:16`) llega justo.
+- **Migraciones: 13, no 12.** Entró la `015_users_token_version`. Medido hoy en una base desechable propia, `mabel_ci_completo_prueba`, de este árbol: `upgrade head` 1,27 s; `check`, «No new upgrade operations detected», 0,82 s; `downgrade base` limpio, 0,78 s; `upgrade head` 0,86 s; `check` limpio, 0,78 s (cada paso arranca un proceso de Python y vale casi todo el tiempo). `pytest tests/postgres` sobre ese esquema migrado: **37 pasan en 3,5 s**.
+- El usuario de la base local es superusuario, como lo será el del servicio: `pg_stat_activity` deja ver las sesiones ajenas (grupo 6).
+
+**El cron L2** (`backend/scripts/redact_old_message_ids.py`) ya no es el de `8adbb54`. Desde SEG-09b (`f7e22ae`, `969efcd`) hace **dos cosas en la misma transacción**: quita `message_id` de los eventos de más de 30 días (`REDACT_SQL`, `:125`) y retira el texto de las notas de revisión de más de 180 días, en sus dos copias. El `except Exception` está en `:292` y devuelve 1 en `:294`. `railway.cron.toml` lleva la orden en `:79`, no en `:63` (`alembic upgrade head && python -m scripts.redact_old_message_ids`).
+- La parte de las notas ya tiene sus pruebas contra PostgreSQL (`test_retencion_de_notas.py`, 11 funciones), que llaman a la función del guion dentro del proceso de la prueba. Este cambio añade lo que falta del `message_id` y la orden real (subproceso), no repite las de las notas. Una de las suyas, `test_la_misma_corrida_sigue_quitando_el_message_id`, ya toca el caso básico del `message_id` y no se duplica: el grupo 4 cubre el límite de 30 días, los valores nulos, la segunda pasada, el evento de la detección real y la salida.
+- **Un servicio cron nuevo**, `railway.resumen-diario.toml` (B3, a las 12:00 UTC, `python -m scripts.resumen_diario_al_revisor`). Tiene su prueba de PostgreSQL (`test_resumen_diario_en_postgres.py`), que ya entra en el job. No es el cron L2 y no cambia nada de este cambio.
+- El escritor del `message_id` está en `guardrails_service.py:158` (posfiltro, con el id) y en `:86` y `:217` (prefiltro y filtro de derivación, con `None`), no en `:76` y `:148`. El filtro de derivación (decisión 21 del PO) es nuevo: también escribe `message_id: None`, así que la prueba del escritor real sigue siendo la del posfiltro.
+
+**El registro** (`schemas/auth.py`): el dominio institucional se comprueba en `:45-47` y el tope de longitud en `:51-52`; la contraseña sin carácter especial, en `:93-94`. Hay además `validar_correo` (sin dominio) para el alta de revisión clínica (decisión 36 del PO). Para las e2e no cambia nada: la cuenta vieja sigue sin pasar el registro.
+
+**Las e2e** (no son de este encargo, pero el grupo 7 parte de aquí):
+- **166 pruebas en 25 archivos** (`npx playwright test --list`), no 138 en 20.
+- **20 archivos** declaran la cuenta vieja `estudiante@est.umb.edu.co` / `Estudiante2026`, no 17. Los tres nuevos desde el 27: `contrasena-actual-incorrecta`, `politica-de-contenido` y `sos-por-derivacion`.
+- Los tres `test.skip` de `panel-estados.spec.ts` (cuatro pruebas) siguen y están en `:318`, `:334` y `:422`; `abrirFicha` en `:29-36`.
+- `playwright.config.ts` tiene ahora **un proyecto más**, `build` (`E2E_BUILD=1`, SEG-08b): el build de producción servido por FastAPI en el 8000, con la política de contenido. El `webServer` sigue siendo uno solo, el modelo falso; no hay `globalSetup`. El grupo 8 tiene que tener en cuenta que el proyecto `build` va contra el 8000 y no contra Vite.
+
+**El verificador** da hoy **48 violaciones con PyYAML y 63 sin él** (los 15 `yaml-skip` de los agentes). Por tipo:
+
+| Tipo | Cuántas | Cambio frente al 27 de septiembre |
+|---|---|---|
+| Ruta relativa que existe (`admin/*_router.py`, `admin/*_service.py`), todas en `API_REFERENCE.md` | 25 | igual |
+| Id de revisión de Alembic tomado por un commit | 6 | igual |
+| Cita deliberada de un archivo retirado | 7 | igual: página y router de empatía (`ADMIN_PANEL.md`, `API_REFERENCE.md`), los dos documentos eliminados de `DB_SCHEMA.md` y la nota de `DECISIONES.md` |
+| Archivo planeado | 7 | igual: `sembrar_e2e.py` y `tests/test_capas.py` (`AUDITORIA_CODIGO_2026-09-24.md`), `.github/workflows/test.yml` (fase 10) y los cuatro de `avatar3d/` (fase 9) |
+| Ruta muerta de verdad | **3**, no 5 | `CLAUDE.md` y `BACKEND_SERVICES.md` ya apuntan a `openspec/changes/archive/` (alguien los corrigió tras el archivado); quedan `api/admin.ts` (`API_REFERENCE.md:1220`, el archivo es `types/admin.ts`) y la entrada #44 de `INTERFACES_MVP.md` (`:334-335`), que presenta como vigente la página de empatía retirada el 13 |
+
+Los resolvedores y las marcas están donde dice el diseño: `COMMIT_RE` en `:65`, el resolvedor en `:143-160`, las marcas en `:168-193` y los `yaml-skip` en `:350-354`. Sigue sin haber excepciones declaradas.
+
+**La cuenta local de las e2e** (tarea 1.4, solo lectura de `mabel_ia`; la lista de datos mínimos de la siembra sale de aquí):
+- **Cuenta** `estudiante@est.umb.edu.co`: rol `student`, activa, sin grupo (`cohort` nulo), 79 estudiantes en total, ninguno con grupo.
+- **Consentimiento**: tres filas, de las versiones 1.0 y 2.0 (archivadas, alcances `uso_mejora_anon` y `solo_uso`) y la **3.0 activa, `uso_mejora_anon`, sin revocar**. La siembra solo necesita la última.
+- **Preferencias** (esto es el «onboarding»: `OnboardingGuard` solo mira que exista la fila): `save_history = true`, `checkin_enabled = false`, `ui_language = es`, `preferred_chat_mode = chat`, `tts_voice` nulo y `accessibility = {subtitles, tts_enabled, voice_enabled, voice_mode_enabled}` todo a `true`.
+- **Conversaciones**: 2.976, de las que 2.967 tienen `checkin_payload`, ninguna oculta y una sin terminar; 345 mensajes. Ese volumen es el que hacía pasar `anillo-de-foco` sin medir: la siembra pone pocas.
+- **Panel**: una cuenta `admin` y una `clinical_reviewer`, ambas activas. 317 eventos de seguridad, todos con estudiante (290 `redirect_shown`, 22 `risk_detected` activos, 2 `risk_detected` revisados y 3 `user_report`); 3 reportes (2 abiertos, 1 resuelto); 9.367 filas de bitácora (la mayoría `user_login`), sin grupos. Las pruebas del panel necesitan: una fila de Reportes y una de Bitácora desplegables (`panel-estados.spec.ts:318`), un evento con grupo de conversación visible (`:334`) y un evento con estudiante para la ficha del revisor (`:422`).
+- **Configuración** (`system_config`): las siete claves que siembran las migraciones (`guardrails_enabled`, `llm_last_test`, `llm_provider_active`, `safety_keywords`, `sos_hotline_numbers`, `sos_severity_threshold`, `study_lock_enabled`) y la versión de consentimiento 3.0 activa: lo pone la migración, la siembra no tiene que crearlo.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -95,6 +140,7 @@ Además, las marcas ocultan hoy 16 citas a archivos que no existen, porque su l�
    - *Descartado*: meter el servicio en el job `backend`. Sus dos patas cargarían una base cada una, y dejaría de cumplirse el requisito vigente de que ese job corre sin conexión, con variables ficticias.
    - *Descartado*: una matriz 16 + 18, que duplica el job por una diferencia que `CLAUDE.md` ya registra entre desarrollo y producción.
    - *Descartado*: PostgreSQL 16, el de la compose de desarrollo: probaría lo que no se despliega.
+   - **Piso de la versión (2026-10-17)**: el cron de las notas de revisión usa `pg_input_is_valid` (`NOTE_CANDIDATES_SQL`), que existe desde PostgreSQL 16. Un servicio anterior haría fallar sus pruebas por una función que no existe, y no por un defecto del código. Con `postgres:18` no hay problema; si alguien baja la imagen, `test_el_job_postgres_migra_revierte_y_compara` lo ve (exige la 18) y el motivo queda aquí.
 2. **Las migraciones son pasos del job, antes de pytest**: `upgrade head` → `check` → `downgrade base` → `upgrade head` → `check`. La vuelta atrás es la que documentan `DB_SCHEMA.md` §7 y `LOCAL_DEV_SETUP.md` para deshacer una migración, y ⑭ traerá una (SEG-07).
    - *Descartado*: una prueba de pytest que migre. Compartiría la base con las demás pruebas `postgres`, y un `downgrade base` a mitad de la corrida les borraría las tablas.
    - *Limitación conocida*: `alembic check` no compara las CHECK ni el predicado de los índices parciales (`LOCAL_DEV_SETUP.md:230-233`). Además, migrar una base vacía no ejercita con filas las migraciones de datos (007, 010 y 013). Las CHECK que importan se prueban aparte (decisión 4).
@@ -112,6 +158,8 @@ Además, las marcas ocultan hoy 16 citas a archivos que no existen, porque su l�
    - *Descartado*: comprobar solo que desaparece `message_id`. Un renombrado pasaría, como la última fila de la medición.
    - *Descartado*: una constante compartida entre el escritor y el cron. Toca dos módulos de producción y no cubre que alguien anide la clave.
    - Cada prueba marca sus filas y solo mira esas: el cron actúa sobre toda la tabla y la base es compartida.
+   - **Desde SEG-09b (2026-10-17) el cron hace también la retención de las notas**, en la misma transacción, y esa parte ya tiene sus pruebas (`test_retencion_de_notas.py`). Las de este cambio miran solo el `message_id` y la orden real. Como la orden real recorre las dos retenciones, la prueba del subproceso comprueba también que la salida trae las tres líneas de registro (`[redact_message_ids]` y las dos de `[redact_review_notes]`) y que sale con 0.
+   - El número de eventos que dice la primera pasada se compara con el que cuenta la propia prueba justo antes sobre toda la tabla (eventos de más de 30 días con la clave), y no con «3»: así una fila perdida de una corrida anterior en una base local no la rompe, y en el CI, con la base nueva, es exacto igual.
    - El fallo ruidoso (sale con 1) se prueba sin base, con una URL inalcanzable, en el job `backend`.
 6. **El compromiso de ③, en versión corta y determinista**, en `tests/postgres/test_conexiones_en_postgres.py`:
    - Monta la app real a nivel ASGI, como `test_saludo_con_la_pila_real.py`, con el motor y el pool reales de `app.core.database`.
