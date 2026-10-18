@@ -259,6 +259,13 @@ test('desde el modo voz se abre el SOS y se puede finalizar la sesión', async (
  * «Chat» 69, y como el grupo va alineado a la derecha, el botón de crisis
  * saltaba 24,7 px en cada cambio. Medido en producción el 2026-09-15 a 1280
  * y a 768.
+ *
+ * Se mide con las fuentes ya cargadas (`document.fonts.ready`). Cada pantalla
+ * se abre con `goto`, una carga entera, y mientras llega Nunito el botón de
+ * modo se pinta con la letra de respaldo: «Modo voz» pasaba de los 96 px del
+ * ancho mínimo y el SOS se corría 2-6 px, más contra el build, que pinta antes
+ * (2026-10-18). Es un instante de la primera carga; al cambiar de modo dentro
+ * de la aplicación la fuente ya está.
  */
 test('el botón SOS no salta al cambiar de modo', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -266,12 +273,16 @@ test('el botón SOS no salta al cambiar de modo', async ({ page }) => {
 
   const sos = () => cabecera(page).getByRole('button', { name: /crisis sos/i })
 
+  const conLasFuentes = () => page.evaluate(() => document.fonts.ready.then(() => undefined))
+
   await page.goto(`/session/${id}/chat`)
   await expect(sos()).toBeVisible({ timeout: 15000 })
+  await conLasFuentes()
   const enChat = await sos().boundingBox()
 
   await page.goto(`/session/${id}/voice`)
   await expect(sos()).toBeVisible({ timeout: 15000 })
+  await conLasFuentes()
   const enVoz = await sos().boundingBox()
 
   const salto = Math.abs((enVoz?.x ?? 0) - (enChat?.x ?? 0))
