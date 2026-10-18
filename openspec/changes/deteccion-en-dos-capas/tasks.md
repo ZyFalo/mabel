@@ -1,0 +1,70 @@
+Protocolo de cada tarea de código, que no se repite en cada línea:
+1. La prueba se escribe primero, y se comprueba que hoy cae con el mensaje esperado.
+2. Después, el arreglo.
+3. Las suites completas: pytest y ruff; vitest, tsc, ESLint con techo y build si toca el cliente; las e2e si toca una pantalla.
+4. Las mutaciones del grupo (`design.md`, «Plan de validación»): cada una cae con su prueba y el archivo se restaura idéntico.
+5. La documentación de `docs/` en el mismo commit que el código.
+
+## 1. OpenSpec y medición
+
+- [x] 1.1 El cambio en OpenSpec, con el plan de validación numerado (2026-10-17).
+- [x] 1.2 `backend/scripts/medir_derivacion_del_modelo.py`: el camino de producción del banco de prompts, una tanda secuencial, sin la dirección ni la clave en nada de lo que escribe. Probado antes contra el modelo falso de las e2e, sin despertar la GPU (2026-10-17).
+- [x] 1.3 Un banco nuevo a ciegas (otro agente, modelo sonnet, sin ver el código ni el vocabulario): 24 de riesgo, 24 de control, 12 informativas y 12 de malestar sin riesgo vital; y los grupos de construcción de la segunda capa (12 informativas y 8 pedidos de ayuda con malestar), escritos antes de ver ninguna respuesta (2026-10-17).
+- [x] 1.4 La medición contra Modal: 420 respuestas, 821 s tras 78 s de arranque en frío, sin errores, 8 cortes por degeneración (2026-10-17).
+- [x] 1.5 Las respuestas, versionadas como dato de prueba: `backend/tests/datos/respuestas_de_mabel_v1.py`, idéntico a la medición (comprobado) (2026-10-17).
+- [x] 1.6 `docs/MEDICION_DOS_CAPAS_2026-10-17.md`: cuánto reconoce v1 por sí solo, con qué palabras, y qué cambia con cada capa (2026-10-17).
+
+## 2. Primera capa: la vuelta de erratas y familias
+
+- [x] 2.1 Las 73 claves de `VUELTA_DE_B1` (`backend/tests/datos/vocabulario_aprobado.py`), cada una con su frase de borde y su uso corriente o su motivo de no tenerlo; la propuesta de ⑦ conserva su nombre (`VOCABULARIO_DE_LA_PROPUESTA_2026_09_26`) para medir el antes (2026-10-17).
+- [x] 2.2 Congelada antes de leer el banco nuevo (20:00:58, 233 claves, sha256 `365f8240e549ca0c…`) y medida una sola vez: 8 de 24, las mismas que sin la vuelta; ningún falso positivo nuevo. El reservado sube de 12 a 19 de 24 y deja de ser medida limpia (2026-10-17).
+- [x] 2.3 Los bancos de B1 en `backend/tests/datos/frases_de_riesgo.py`, y en las pruebas: la generalización se mide también sobre el banco nuevo (fallo esperado estricto, 8 de 24), el control a ciegas de B1 entra en el umbral de falsos positivos, y las cifras de producción, de la propuesta de ⑦ y de la vuelta quedan escritas (2026-10-17).
+- [x] 2.4 Las listas para el PO y Bienestar: `FALSOS_POSITIVOS_CONOCIDOS` (los usos corrientes de las 73, el control «me kiero morir de la pena» y la pregunta «charla sobre prevención del suicidio») y `FALSOS_NEGATIVOS_CONOCIDOS` (las 5 reservadas y las 16 nuevas que se escapan) (2026-10-17).
+- [x] 2.5 Mutación B1-M1: cae y se restaura (ver 8.1).
+
+## 3. Segunda capa: el protocolo de crisis de Mabel
+
+- [x] 3.1 `backend/app/services/derivacion.py`: la lectura de números (mudada desde el banco de prompts, que la importa), las cuatro señales y el criterio de la pregunta informativa (2026-10-17).
+- [x] 3.2 Los patrones de las señales, escritos con las respuestas al banco reservado, a los controles y a las preguntas de construcción; congelados antes de mirar el banco nuevo. Dos arreglos de precisión salidos de pruebas de construcción («no estás sola en esto», «imagina tu lugar seguro»); con ellos, el banco limpio queda en 16 de 72 respuestas (2026-10-17).
+- [x] 3.3 El criterio informativo, congelado (sha256 de `derivacion.py` `b4a2998707a16ae8…`) y medido una sola vez contra un segundo banco a ciegas: 16 de 16 informativas, 2 de 16 pedidos con malestar perdidos. Ese banco, en `frases_de_riesgo.py` (2026-10-17).
+- [x] 3.4 `GuardrailsService.filtro_de_derivacion`: el evento `risk_detected` con `filter = "derivacion"`, gravedad 5, `senales` y `lineas_nombradas`, sin texto; solo si los guardrails están activos (2026-10-17).
+- [x] 3.5 `ChatService.send_message`: la segunda capa tras el posfiltro, con las líneas del turno y las del prompt fijo; un turno, un evento; el cierre lleva `risk_detected` por cualquiera de las dos. Igual sin historial (2026-10-17).
+- [x] 3.6 `safety_events_service.CLAVES_PARA_EL_ADMINISTRADOR` con `senales` y `lineas_nombradas` (2026-10-17).
+- [x] 3.7 `Voice.tsx` abre el panel SOS con `riskDetected`, por la capa que sea; con el panel abierto, Mabel no habla y el micrófono no escucha (2026-10-17).
+- [x] 3.8 La cola de revisión clínica nombra en palabras `derivacion`, las señales y las líneas (`SafetyEvents.tsx`) (2026-10-17).
+- [x] 3.9 Pruebas: `backend/tests/test_deteccion_en_dos_capas.py`, `frontend/src/pages/__pruebas__/panel-sos-en-voz.test.tsx` y `frontend/src/pages/admin/__pruebas__/derivacion-en-la-cola.test.tsx` (2026-10-17).
+- [x] 3.10 Mutaciones B1-M6 a B1-M20 (ver 8.1).
+
+## 4. B4: el recordatorio del SOS en todo turno sin respuesta
+
+- [x] 4.1 Contar los caminos: cuatro, todos por `_cierre_sin_respuesta`, con diez textos; el corte por identidad nunca deja el turno sin respuesta (2026-10-17).
+- [x] 4.2 `RECORDATORIO_DEL_SOS` público en `core/limites.py`; `con_recordatorio_del_sos` en `_cierre_sin_respuesta` y en el aviso de un fallo del proveedor tras escribir; el tope de gasto deja su propia frase del SOS para no repetirla. Las pruebas que fijaban esos textos esperan ahora el recordatorio (2026-10-17).
+- [x] 4.3 El cliente: `TurnoSinRespuesta`, el aviso de conexión cortada con el mismo recordatorio (`constants/recordatorioDelSos.ts`), y el modo voz sin «No pude enviar el mensaje:» delante de un turno sin respuesta (2026-10-17).
+- [x] 4.4 Pruebas: `backend/tests/test_recordatorio_del_sos.py`, `frontend/src/stores/__pruebas__/turno-sin-respuesta.test.ts` y `frontend/src/pages/__pruebas__/aviso-sin-respuesta-en-voz.test.tsx`; mutaciones B1-M21 a B1-M26 (2026-10-17).
+
+## 5. El material para el PO
+
+- [x] 5.1 `backend/scripts/vocabulario_de_riesgo_definitivo.sql`, generado desde `VOCABULARIO`: un solo bloque `DO`, en ensayo, sin interrogación de JSONB ni clases POSIX, con el bloqueo del estudio, idempotente y con su fila `change_config` (2026-10-17).
+- [x] 5.2 Sus pruebas: el texto contra la lista (`test_vocabulario_de_riesgo.py`) y la ejecución contra PostgreSQL (`tests/postgres/test_vocabulario_definitivo_en_postgres.py`, cinco), que encontró el tope de 100 argumentos de `jsonb_build_array` (2026-10-17).
+- [x] 5.3 El vocabulario final con su antes, su después y sus falsos positivos, en `docs/MEDICION_DOS_CAPAS_2026-10-17.md` (2026-10-17).
+- [x] 5.4 Mutaciones B1-M2 a B1-M5 (ver 8.1).
+
+## 6. e2e
+
+- [x] 6.1 `frontend/e2e/modelo-falso.mjs`: con la marca `[e2e:derivacion]`, responde como deriva v1; `backend/tests/test_modelo_falso_de_las_e2e.py` comprueba que la segunda capa lo reconoce (2026-10-17).
+- [x] 6.2 `frontend/e2e/sos-por-derivacion.spec.ts`: el panel se abre en el chat y en el modo voz, y el micrófono no se reabre detrás; un mensaje tranquilo no lo abre. Ni el mensaje ni la respuesta del modelo falso casan con ninguna clave (las 17 ni las 233): solo la segunda capa puede abrirlo. Con el cerrojo de las e2e, junto a las del SOS, el chat y la voz que ya existían (`sos-panel`, `saludo-sin-historial`, `voz-y-silencio`, `espera-en-frio`): 26 de 26 en verde contra el backend del worktree conectado al modelo falso (2026-10-17).
+
+## 7. Documentación
+
+- [x] 7.1 `docs/BACKEND_SERVICES.md`, `docs/API_REFERENCE.md`, `docs/DATA_RETENTION_POLICY.md`, `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md`, `docs/TESTING_STRATEGY.md` (la e2e y la marca del modelo falso) y la sección de guardrails de `CLAUDE.md`, cada parte en el commit de su pieza; sin tocar los recuentos globales de pruebas (2026-10-17).
+
+## 8. Validación
+
+- [x] 8.1 Las 26 mutaciones del plan de validación: las 26 caen con su prueba y su mensaje, y cada archivo se restaura idéntico (2026-10-17). B1-M1 a M3, M6 a M17 y M21 a M23 con pytest (18); B1-M4 y M5 contra PostgreSQL, con el cerrojo (2); B1-M18 a M20 y M24 a M26 con vitest (6). Antes de correrlas, las aserciones que vigilan cada una recibieron un mensaje propio, para que la caída se lea sin abrir la prueba.
+- [x] 8.2 `openspec validate deteccion-en-dos-capas --strict`: válido (2026-10-17).
+
+## 9. Lo que decide y hace el PO
+
+- [ ] 9.1 **(PO)** Si la segunda capa reconoce las cuatro señales o solo la línea (`design.md`, Open Questions).
+- [ ] 9.2 **(PO)** Aprobar el vocabulario de 233 claves con sus falsos positivos.
+- [ ] 9.3 **(PO)** Ejecutar `vocabulario_de_riesgo_definitivo.sql` al final del cierre, en ensayo y de verdad; después, comprobarlo con el usuario de solo lectura (orquestador).
