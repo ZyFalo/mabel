@@ -3,7 +3,12 @@ import type { AxiosAdapter } from 'axios'
 import apiClient, { setOnSessionExpired } from '../../api/client'
 import { estadoDeError, formatApiError } from '../../utils/apiError'
 import { respondeCrudo } from '../../test/adaptador'
-import { SaludoSinRespuesta, leerSaludoDelFlujo, pedirSaludo } from '../chatStore'
+import {
+  SaludoSinRespuesta,
+  avisoDelSaludoFallido,
+  leerSaludoDelFlujo,
+  pedirSaludo,
+} from '../chatStore'
 
 /**
  * El saludo llega en un stream de eventos con latido (cambio `saludo-con-latido`).
@@ -51,6 +56,57 @@ describe('leer el saludo del stream', () => {
     expect(() =>
       leerSaludoDelFlujo(evento({ error: 'No pude enviar tu mensaje. Intenta de nuevo.' })),
     ).toThrow(SaludoSinRespuesta)
+  })
+})
+
+/**
+ * El proveedor falla al saludar (tercera revisión de código, 2026-10-18).
+ *
+ * El servidor respondía `{"greeting": null}`, que es «ya se dio»: la espera
+ * terminaba sin saludo y sin aviso. Ahora manda `{"error": …}`, con el aviso que
+ * debe leer el estudiante o `null` si vale el de su pantalla. Hoy solo trae aviso
+ * cuando el motor activo no está configurado: ahí «escríbele un mensaje» sería
+ * falso, porque el mensaje fallaría igual.
+ */
+describe('el saludo que falla en el proveedor', () => {
+  const CONFIGURACION =
+    'Configuración del modelo no válida. Avisa al administrador. Si necesitas ayuda ahora mismo, pulsa el botón SOS.'
+  const DE_LA_PANTALLA = 'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.'
+
+  const fallo = (cuerpo: string) => {
+    try {
+      leerSaludoDelFlujo(cuerpo)
+    } catch (e) {
+      return e
+    }
+    throw new Error('leerSaludoDelFlujo no lanzó')
+  }
+
+  it('el fallo trae el aviso del servidor', () => {
+    const error = fallo(LATIDOS + evento({ error: CONFIGURACION }))
+
+    expect(error).toBeInstanceOf(SaludoSinRespuesta)
+    expect((error as SaludoSinRespuesta).aviso).toBe(CONFIGURACION)
+  })
+
+  it('sin aviso del servidor, o sin evento, no trae ninguno', () => {
+    expect((fallo(evento({ error: null })) as SaludoSinRespuesta).aviso).toBeNull()
+    expect((fallo(evento({ error: '   ' })) as SaludoSinRespuesta).aviso).toBeNull()
+    expect((fallo(LATIDOS) as SaludoSinRespuesta).aviso).toBeNull()
+  })
+
+  it('la pantalla enseña el aviso del servidor, y si no hay, el suyo', () => {
+    expect(avisoDelSaludoFallido(new SaludoSinRespuesta(CONFIGURACION), DE_LA_PANTALLA)).toBe(
+      CONFIGURACION,
+    )
+    expect(avisoDelSaludoFallido(new SaludoSinRespuesta(), DE_LA_PANTALLA)).toBe(DE_LA_PANTALLA)
+    expect(avisoDelSaludoFallido(new Error('Network Error'), DE_LA_PANTALLA)).toBe(DE_LA_PANTALLA)
+  })
+
+  it('con un 429, la pantalla dice cuánto esperar', () => {
+    const limite = { response: { status: 429, data: { detail: 'Espera 30 segundos.' } } }
+
+    expect(avisoDelSaludoFallido(limite, DE_LA_PANTALLA)).toBe('Espera 30 segundos.')
   })
 })
 

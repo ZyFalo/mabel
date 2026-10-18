@@ -372,6 +372,12 @@ ERROR_DE_TIEMPO_AGOTADO = (
     "La respuesta tardó demasiado. Si Mabel está despertando, espera unos segundos y vuelve a enviar."
 )
 
+# Cuando el problema es de quien opera el servidor y no se pasa esperando: el motor
+# activo no está configurado aquí (`MotorSinConfigurar`), o el proveedor rechaza la
+# clave. Lo dicen el chat y, con el motor sin configurar, el saludo que falla
+# (`_aviso_del_saludo_fallido`): un solo texto para los dos.
+ERROR_DE_CONFIGURACION = "Configuración del modelo no válida. Avisa al administrador."
+
 # Un límite del proveedor, por la frase y no por cuatro letras (ARQ3-01, auditoría del
 # 2026-09-27). Hasta el 2026-10-17 bastaba `"rate"` en el error, y el SDK de Gemini
 # enlaza a «generate-content» cuando bloquea una respuesta: el estudiante leía
@@ -434,6 +440,41 @@ class SaludoPreparado:
     mensajes: list[dict]
     # Las líneas del turno, para la guarda de números de la envoltura (decisión 55).
     lineas: list[dict]
+
+
+class SaludoFallido(Exception):
+    """El proveedor falló al generar el saludo: no hay saludo, y tampoco cuenta como dado.
+
+    No es `None`, que en el stream del saludo significa «no hay saludo que dar» y
+    el cliente lee como «ya se dio». La ruta lo emite como un evento de fallo, y el
+    siguiente intento lo genera (tercera revisión de código, 2026-10-18).
+
+    No hereda de `ValueError` a propósito: la red de `session_router._con_latido`
+    atrapa los `ValueError` y los traduce al texto de los mensajes («No pude enviar
+    tu mensaje…»), que en un saludo sería falso.
+
+    `aviso`: lo que debe leer el estudiante, o `None` si vale el aviso de siempre
+    de su pantalla (`_aviso_del_saludo_fallido`).
+    """
+
+    def __init__(self, aviso: str | None) -> None:
+        super().__init__(aviso or "el saludo falló en el proveedor")
+        self.aviso = aviso
+
+
+def _aviso_del_saludo_fallido(error: ValueError) -> str | None:
+    """Lo que lee el estudiante cuando el saludo falla en el proveedor, o `None`.
+
+    Con `None`, la pantalla da su aviso de siempre: «Mabel no pudo iniciar el
+    saludo», y que le escriba un mensaje en el chat o toque «Hablar» en el modo
+    voz. Vale para un fallo pasajero, porque el mensaje vuelve a llamar al
+    modelo. Con el motor activo sin configurar (`MotorSinConfigurar`), el
+    mensaje fallaría igual: el aviso es el mismo que da el chat para ese fallo,
+    con su recordatorio del botón SOS (`_cierre_sin_respuesta`).
+    """
+    if isinstance(error, MotorSinConfigurar):
+        return con_recordatorio_del_sos(ERROR_DE_CONFIGURACION)
+    return None
 
 
 class ChatService:
@@ -990,7 +1031,7 @@ class ChatService:
                 # Al motor activo le falta en este servidor lo que necesita
                 # (`motores.FichaDeMotor.lo_que_falta`, 2026-10-18): es de quien
                 # lo opera, y el arranque y el panel ya dicen qué falta.
-                user_msg = "Configuración del modelo no válida. Avisa al administrador."
+                user_msg = ERROR_DE_CONFIGURACION
             elif "cold start" in err_lower or "loading model" in err_lower:
                 # Va primero: el adaptador se rindió al agotar el plazo del
                 # arranque en frío, y su error nombra el último que vio, que
@@ -1030,7 +1071,7 @@ class ChatService:
                         "Intenta de nuevo en unos minutos."
                     )
             elif "401" in err_str or "api key" in err_lower:
-                user_msg = "Configuración del modelo no válida. Avisa al administrador."
+                user_msg = ERROR_DE_CONFIGURACION
             elif "timeout" in err_lower or "timed out" in err_lower:
                 user_msg = ERROR_DE_TIEMPO_AGOTADO
             elif "model" in err_lower and ("not found" in err_lower or "404" in err_str):
@@ -1358,7 +1399,8 @@ class ChatService:
         La ruta llama a los dos por separado: el primero antes de abrir el stream
         del saludo, para que sus errores salgan con su código, y el segundo dentro,
         con su latido (cambio `saludo-con-latido`). El banco de prompts y las
-        pruebas del servicio llaman a este.
+        pruebas del servicio llaman a este. Como `generar_saludo`, lanza
+        `SaludoFallido` si el proveedor falla.
         """
         preparado = await self.preparar_saludo(
             session_id, user_id, voice_mode=voice_mode, antes_del_modelo=antes_del_modelo
@@ -1546,6 +1588,9 @@ class ChatService:
         va, la cancelación llega aquí, esperando al modelo: no se guarda ni se
         anota nada, y el siguiente intento lo genera (cambio `saludo-con-latido`).
         No lee la base antes del modelo: lo que necesita viene en `preparado`.
+
+        Si el proveedor falla, lanza `SaludoFallido`: tampoco se guarda ni se anota
+        nada, y queda en el log. Devuelve `None` solo cuando no hay saludo que dar.
         """
         session_id = preparado.session_id
         save_history = preparado.save_history
@@ -1562,8 +1607,17 @@ class ChatService:
                 lineas=_lineas_reconocidas(preparado.lineas),
             ):
                 full_response += token
-        except ValueError:
-            return None
+        except ValueError as e:
+            # El proveedor falló: los adaptadores envuelven sus errores en un
+            # `ValueError`, y `MotorSinConfigurar` es uno. Hasta el 2026-10-18 esto
+            # devolvía `None`, que para el cliente es «este saludo ya se dio»: el
+            # estudiante se quedaba sin saludo y sin aviso, y el servidor sin rastro
+            # (tercera revisión de código). Lo que alcanzara a escribir se descarta
+            # entero, como un saludo que degenera, y nada se guarda ni se anota.
+            logging.getLogger(__name__).exception(
+                "Saludo sin generar: el proveedor falló (sesión %s) — %s", session_id, e
+            )
+            raise SaludoFallido(_aviso_del_saludo_fallido(e)) from e
 
         if corte:
             # Como en el envío. Sin historial el saludo no se guarda, y este log

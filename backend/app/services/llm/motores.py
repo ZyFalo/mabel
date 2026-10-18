@@ -93,6 +93,11 @@ class MotorSinConfigurar(ValueError):
 
     Lo lanza el adaptador que construye la fábrica para un motor así, sin llamar a
     nadie: sin dirección, el cliente de OpenAI iría a la API de OpenAI.
+
+    Es un `ValueError` como los demás fallos del proveedor, que los adaptadores
+    envuelven en uno: todo `except` que los atrapa lo atrapa también, y el chat y el
+    saludo lo distinguen con `isinstance` para avisar al administrador (valorado en
+    la tercera revisión de código, 2026-10-18; `docs/BACKEND_SERVICES.md`).
     """
 
 

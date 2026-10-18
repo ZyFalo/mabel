@@ -29,7 +29,7 @@ from types import SimpleNamespace
 import pytest
 from openai.types.chat import ChatCompletionChunk
 
-from app.services.chat_service import ChatService
+from app.services.chat_service import ChatService, SaludoFallido
 from app.services.llm.motores import MABEL_GEMMA4_V1, MOTOR_POR_DEFECTO, MOTORES, ids_declarados
 from app.services.llm.openai_adapter import OpenAICompatAdapter
 from app.services.llm.vigilancia import FRASE_DE_IDENTIDAD
@@ -173,7 +173,11 @@ async def por_el_chat(
     contexto: list[dict] = []
     saludo_del_chat = None
     if caso["checkin"]:
-        respuesta = await servicio.generate_greeting(sesion.id, usuario.id)
+        try:
+            respuesta = await servicio.generate_greeting(sesion.id, usuario.id)
+        except SaludoFallido:
+            # El proveedor falló: no hay saludo, y la pantalla avisa (tercera revisión).
+            respuesta = None
         if respuesta:
             saludo_del_chat = respuesta["content"]
             if not save_history:

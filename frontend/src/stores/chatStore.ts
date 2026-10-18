@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { AxiosResponseHeaders } from 'axios'
 import apiClient, { atenderErrorDeSesion } from '../api/client'
 import { RECORDATORIO_DEL_SOS } from '../constants/recordatorioDelSos'
+import { estadoDeError, formatApiError } from '../utils/apiError'
 import { useToastStore } from './toastStore'
 
 interface Session {
@@ -98,10 +99,31 @@ export function esSaludoSinGuardar(saludo: unknown): saludo is SaludoSinGuardar 
  * espera y avisan (cambio `saludo-con-latido`).
  */
 export class SaludoSinRespuesta extends Error {
-  constructor() {
+  /**
+   * El aviso que mandó el servidor con el fallo (`{"error": "…"}`), o `null`:
+   * entonces cada pantalla da el suyo. Desde la tercera revisión de código
+   * (2026-10-18), el servidor lo manda cuando el motor activo no está
+   * configurado, porque ahí «escríbele un mensaje» sería falso: el mensaje
+   * fallaría igual.
+   */
+  readonly aviso: string | null
+
+  constructor(aviso: string | null = null) {
     super('El saludo no llegó: su stream terminó sin el saludo.')
     this.name = 'SaludoSinRespuesta'
+    this.aviso = aviso
   }
+}
+
+/**
+ * Lo que dice una pantalla cuando el saludo falla: con un 429 (R-4), cuánto
+ * esperar; si el servidor mandó su aviso con el fallo, ese; si no, `porDefecto`,
+ * el de la pantalla («Mabel no pudo iniciar el saludo…»).
+ */
+export function avisoDelSaludoFallido(error: unknown, porDefecto: string): string {
+  if (estadoDeError(error) === 429) return formatApiError(error, porDefecto)
+  if (error instanceof SaludoSinRespuesta && error.aviso) return error.aviso
+  return porDefecto
 }
 
 /**
@@ -111,7 +133,8 @@ export class SaludoSinRespuesta extends Error {
  * latido (`: keepalive`) cada 15 s mientras el modelo no responde, para que el
  * proxy no corte la espera de un arranque en frío, y un solo evento `data:` con
  * `{"greeting": …}`. Devuelve `greeting`: el saludo, o `null` si no hay saludo
- * que dar. Sin ese evento, o con uno de error, lanza `SaludoSinRespuesta`.
+ * que dar. Sin ese evento, o con uno de error, lanza `SaludoSinRespuesta`; si el
+ * proveedor falló, el evento es `{"error": …}`, y su aviso viaja en el error.
  */
 export function leerSaludoDelFlujo(cuerpo: unknown): unknown {
   let evento: unknown = null
@@ -126,7 +149,8 @@ export function leerSaludoDelFlujo(cuerpo: unknown): unknown {
     }
   }
   if (typeof evento !== 'object' || evento === null || !('greeting' in evento)) {
-    throw new SaludoSinRespuesta()
+    const aviso = (evento as { error?: unknown } | null)?.error
+    throw new SaludoSinRespuesta(typeof aviso === 'string' && aviso.trim() ? aviso : null)
   }
   return (evento as { greeting: unknown }).greeting
 }

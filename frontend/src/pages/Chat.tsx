@@ -10,11 +10,11 @@ import apiClient from '../api/client'
 import {
   MensajeNoEnviado,
   TurnoSinRespuesta,
+  avisoDelSaludoFallido,
   esSaludoSinGuardar,
   pedirSaludo,
   useChatStore,
 } from '../stores/chatStore'
-import { estadoDeError, formatApiError } from '../utils/apiError'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 import { useAuthStore } from '../stores/authStore'
@@ -479,11 +479,15 @@ export default function Chat() {
           // la conversación manualmente si Mabel falló al saludar.
           console.error('[Chat] greeting failed', err)
           // Con un 429 (R-4), «escríbele un mensaje» sería falso: el mensaje
-          // también se frenaría. Ahí se dice cuánto esperar.
-          const fallback = 'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.'
+          // también se frenaría. Ahí se dice cuánto esperar. Tampoco vale con el
+          // motor sin configurar: el servidor manda entonces el aviso del chat
+          // (`avisoDelSaludoFallido`, tercera revisión de código).
           addToast({
             type: 'error',
-            message: estadoDeError(err) === 429 ? formatApiError(err, fallback) : fallback,
+            message: avisoDelSaludoFallido(
+              err,
+              'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.',
+            ),
           })
         } finally {
           setAwaitingFirstResponse(false)

@@ -449,11 +449,12 @@ def eventos_del_flujo(cuerpo: str) -> list[dict]:
 
 
 def evento_del_saludo(cuerpo: str) -> dict:
-    """El único evento del stream del saludo: un `GreetingResponse` (`{"greeting": …}`).
+    """El único evento del stream del saludo: un `GreetingResponse` (`{"greeting": …}`), o el fallo del proveedor.
 
     Desde el cambio `saludo-con-latido`, `POST /sessions/{id}/greeting` responde
-    un stream con latidos y un solo evento. Dos eventos, o ninguno, son un
-    defecto del contrato, no algo que esta función deba tapar.
+    un stream con latidos y un solo evento; si el proveedor falla, ese evento es
+    `{"error": …}` (`FalloDelSaludo`, tercera revisión). Dos eventos, o ninguno,
+    son un defecto del contrato, no algo que esta función deba tapar.
     """
     eventos = eventos_del_flujo(cuerpo)
     assert len(eventos) == 1, f"el stream del saludo tiene que traer un solo evento y trajo {len(eventos)}: {cuerpo!r}"

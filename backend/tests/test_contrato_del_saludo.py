@@ -243,7 +243,9 @@ def test_el_contrato_esta_declarado():
     OpenAPI— no tienen de dónde sacarlo. Desde el cambio `saludo-con-latido` es
     un stream de eventos: se declara como `text/event-stream`, con un
     `itemSchema` cuyo `data` es JSON de `GreetingResponse`, la forma que FastAPI
-    da a su SSE nativo (OpenAPI 3.2).
+    da a su SSE nativo (OpenAPI 3.2). Desde la tercera revisión (2026-10-18), el
+    `data` también puede ser el fallo del proveedor, `{"error": …}`
+    (`test_saludo_que_falla.py`).
     """
     h = montar(save_history=True)
 
@@ -255,8 +257,14 @@ def test_el_contrato_esta_declarado():
     evento = contenido["text/event-stream"].get("itemSchema", {})
     datos = evento.get("properties", {}).get("data", {})
     assert datos.get("contentMediaType") == "application/json", f"el evento no declara que su `data` es JSON: {evento}"
-    assert datos.get("contentSchema") == {"$ref": "#/components/schemas/GreetingResponse"}, (
+    saludo_o_fallo = datos.get("contentSchema", {}).get("oneOf", [])
+    assert {"$ref": "#/components/schemas/GreetingResponse"} in saludo_o_fallo, (
         f"el evento del saludo no declara su contenido: {evento}"
+    )
+    (fallo,) = [s for s in saludo_o_fallo if "$ref" not in s]
+    assert fallo.get("required") == ["error"], f"el evento de fallo no declara su `error`: {fallo}"
+    assert {"type": "null"} in fallo["properties"]["error"].get("anyOf", []), (
+        "el aviso del fallo tiene que poder ser null: entonces vale el de la pantalla"
     )
     assert evento.get("required") == ["data"]
     componentes = esquema["components"]["schemas"]

@@ -98,7 +98,13 @@ interface Montaje {
   /** Suelta el saludo, como diga `saludoTermina`. */
   saludo: Retenida
   /** Cómo termina el saludo retenido al soltarlo. */
-  saludoTermina: 'con texto' | 'cortado por el proxy' | 'cortado tras los latidos'
+  saludoTermina:
+    | 'con texto'
+    | 'cortado por el proxy'
+    | 'cortado tras los latidos'
+    | 'el proveedor falla'
+  /** Con `el proveedor falla`, el aviso que manda el servidor en `{"error": …}`, o `null`. */
+  avisoDelProveedor: string | null
   /** Suelta la respuesta del mensaje, con el error del servidor. */
   respuesta: Retenida
 }
@@ -117,6 +123,7 @@ async function preparar(
     carga: new Retenida(),
     saludo: new Retenida(),
     saludoTermina: 'con texto',
+    avisoDelProveedor: null,
     respuesta: new Retenida(),
   }
   if (!o.retenerSalud) montaje.salud.soltar()
@@ -231,6 +238,15 @@ async function preparar(
           status: 200,
           contentType: 'text/event-stream',
           body: ': keepalive\n\n: keepalive\n\n',
+        })
+      }
+      if (montaje.saludoTermina === 'el proveedor falla') {
+        // El evento de fallo del servidor (tercera revisión de código): no es
+        // `{"greeting": null}`, que el cliente lee como «ya se dio».
+        return r.fulfill({
+          status: 200,
+          contentType: 'text/event-stream',
+          body: `: keepalive\n\ndata: ${JSON.stringify({ error: montaje.avisoDelProveedor })}\n\n`,
         })
       }
       saludoEntregado = true
@@ -529,3 +545,49 @@ test('un saludo que el proxy corta termina la espera en Voz con aviso', async ({
   await expect(hablar, 'el micrófono sigue esperando un saludo que no va a llegar').toBeEnabled()
   await expect(pildora).not.toHaveText('Mabel sigue despertando…')
 })
+
+/**
+ * El proveedor falla al saludar (tercera revisión de código, 2026-10-18). El
+ * servidor respondía `{"greeting": null}`, «ya se dio», y la espera terminaba sin
+ * saludo y sin aviso. Ahora manda `{"error": …}`: con `null`, el aviso de siempre;
+ * con el motor activo sin configurar, el del chat, porque «escríbele un mensaje»
+ * sería falso.
+ */
+const AVISO_DE_CONFIGURACION =
+  'Configuración del modelo no válida. Avisa al administrador. Si necesitas ayuda ahora mismo, pulsa el botón SOS.'
+
+test('un saludo que falla en el proveedor termina la espera en Chat con el aviso de siempre', async ({
+  page,
+}) => {
+  const m = await preparar(page, { ruta: 'chat', retenerSalud: false, retenerSaludo: true })
+  m.saludoTermina = 'el proveedor falla'
+  const hilo = page.locator('.chat-thread')
+
+  await expect(hilo.locator('[aria-live]').first()).toContainText('Mabel está despertando', {
+    timeout: 15000,
+  })
+  m.saludo.soltar()
+  await expect(
+    page.getByText('Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.'),
+    'un saludo que falló en el proveedor no avisó',
+  ).toBeVisible({ timeout: 10000 })
+  await expect(hilo, 'la espera siguió después del fallo').not.toContainText('despertando')
+  await expect(page.locator('textarea:visible').first()).toBeEnabled()
+})
+
+for (const ruta of ['chat', 'voice'] as const) {
+  test(`con el motor sin configurar, el saludo que falla avisa como el chat (${ruta})`, async ({
+    page,
+  }) => {
+    const m = await preparar(page, { ruta, retenerSalud: false, retenerSaludo: true })
+    m.saludoTermina = 'el proveedor falla'
+    m.avisoDelProveedor = AVISO_DE_CONFIGURACION
+
+    m.saludo.soltar()
+    await expect(
+      page.getByText(AVISO_DE_CONFIGURACION),
+      'no se vio el aviso que mandó el servidor',
+    ).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText(/no pudo iniciar el saludo/)).toHaveCount(0)
+  })
+}

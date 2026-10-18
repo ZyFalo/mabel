@@ -17,10 +17,10 @@ import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
-import { estadoDeError, formatApiError } from '../utils/apiError'
 import {
   MensajeNoEnviado,
   TurnoSinRespuesta,
+  avisoDelSaludoFallido,
   esSaludoSinGuardar,
   pedirSaludo,
   useChatStore,
@@ -274,13 +274,16 @@ export default function Voice() {
             // saludo en frío no llegaba nunca: viajaba como JSON, sin latido,
             // y Cloudflare corta a los 125 s una respuesta que no ha empezado.
             // Con latido ya no lo corta, pero la conexión se puede caer igual,
-            // o el stream acabar sin el saludo. Se avisa como en el chat, y
-            // con un 429 (R-4) se dice cuánto esperar.
+            // o el stream acabar sin el saludo. Se avisa como en el chat: con un
+            // 429 (R-4) se dice cuánto esperar, y con el motor sin configurar,
+            // el aviso que manda el servidor (`avisoDelSaludoFallido`).
             if (!cancelled) {
-              const fallback = 'Mabel no pudo iniciar el saludo. Toca «Hablar» para comenzar.'
               addToast({
                 type: 'error',
-                message: estadoDeError(err) === 429 ? formatApiError(err, fallback) : fallback,
+                message: avisoDelSaludoFallido(
+                  err,
+                  'Mabel no pudo iniciar el saludo. Toca «Hablar» para comenzar.',
+                ),
               })
             }
           } finally {

@@ -28,10 +28,12 @@ import json
 from datetime import datetime
 
 import httpx
+import pytest
 from fastapi import FastAPI
 
 from app.middleware.auth import require_consent
 from app.routers import session_router
+from app.services.chat_service import SaludoFallido
 from tests.support import evento_del_saludo, make_user
 from tests.test_memoria_sin_historial import ModeloQueAnota, montar
 
@@ -124,8 +126,10 @@ async def test_la_marca_se_escribe_despues_del_modelo():
 async def test_si_el_modelo_falla_no_se_marca_y_el_siguiente_intento_lo_genera():
     h = montar(save_history=False, modelo=ModeloQueFallaLaPrimeraVez())
 
-    primero = await h.servicio.generate_greeting(h.sesion.id, h.sesion.user_id)
-    assert primero is None
+    # Un fallo, no `None`: `None` es «no hay saludo que dar», y el cliente lo lee
+    # como «ya se dio» (`test_saludo_que_falla.py`, tercera revisión).
+    with pytest.raises(SaludoFallido):
+        await h.servicio.generate_greeting(h.sesion.id, h.sesion.user_id)
     assert "saludo_generado_at" not in (h.sesion.meta or {}), "un saludo que el modelo no dio quedó marcado"
 
     segundo = await h.servicio.generate_greeting(h.sesion.id, h.sesion.user_id)

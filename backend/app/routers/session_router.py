@@ -19,6 +19,7 @@ from app.repositories.system_config_repository import SystemConfigRepository
 from app.schemas.chat import (
     CreateSessionRequest,
     CreateSessionResponse,
+    FalloDelSaludo,
     GreetingResponse,
     MessageResponse,
     SendMessageRequest,
@@ -30,7 +31,7 @@ from app.schemas.chat import (
     UpdateSessionEnd,
     UpdateSessionTitle,
 )
-from app.services.chat_service import ChatService
+from app.services.chat_service import ChatService, SaludoFallido
 from app.services.guardrails_service import GuardrailsService
 from app.services.llm import get_llm_provider
 
@@ -51,14 +52,21 @@ class _FlujoDeEventos(StreamingResponse):
 
 
 # El evento del saludo en OpenAPI, con la forma que FastAPI da a su SSE nativo
-# (OpenAPI 3.2): cada evento lleva en `data` un `GreetingResponse` en JSON.
+# (OpenAPI 3.2): cada evento lleva en `data` un `GreetingResponse` en JSON o, si el
+# proveedor falló, un `FalloDelSaludo`. Este va escrito aquí y no por referencia:
+# ninguna ruta lo declara como modelo, así que FastAPI no lo pondría en `components`.
 _EVENTO_DEL_SALUDO = {
     "type": "object",
     "properties": {
         "data": {
             "type": "string",
             "contentMediaType": "application/json",
-            "contentSchema": {"$ref": "#/components/schemas/GreetingResponse"},
+            "contentSchema": {
+                "oneOf": [
+                    {"$ref": "#/components/schemas/GreetingResponse"},
+                    FalloDelSaludo.model_json_schema(),
+                ]
+            },
         }
     },
     "required": ["data"],
@@ -284,7 +292,9 @@ async def update_session(
             "description": (
                 "Un stream de eventos: un latido (`: keepalive`) cada "
                 f"{SSE_KEEPALIVE_SECONDS} s mientras el modelo no responde, y un solo evento "
-                "`data:` con el saludo, o con `null` si no hay saludo que dar."
+                "`data:` con el saludo, con `null` si no hay saludo que dar, o, si el proveedor "
+                'falló, `{"error": …}`: el aviso para el estudiante, o `null` si vale el de su '
+                "pantalla. Un saludo que falla no cuenta como dado."
             ),
             "content": {"text/event-stream": {"itemSchema": _EVENTO_DEL_SALUDO}},
         }
@@ -302,6 +312,9 @@ async def generate_greeting(
     En frío, el saludo tarda de 139 a 201 s, y como JSON no mandaba nada hasta
     tenerlo entero: Cloudflare cortaba la espera a los 125 s (ARQ3-04). Y si el
     cliente se iba, el modelo lo terminaba igual, para nadie (PER3-02).
+
+    Si el proveedor falla, el evento es `{"error": …}` y no `{"greeting": null}`,
+    que el cliente lee como «ya se dio» (`ChatService.generar_saludo`).
     """
     # `request` es `None` cuando una prueba llama a la ruta sin pasar por FastAPI.
     cliente_se_fue = request.is_disconnected if request is not None else None
@@ -325,13 +338,26 @@ async def generate_greeting(
         raise HTTPException(status_code=403, detail="Acceso denegado")
 
     async def el_saludo() -> AsyncIterator[str]:
-        """El único evento: el saludo, o `null` si no hay saludo que dar."""
-        saludo = None
-        if preparado is not None:
+        """El único evento: el saludo, `null` si no hay saludo que dar, o el fallo del proveedor."""
+        if preparado is None:
+            yield GreetingResponse(greeting=None).model_dump_json()
+            return
+        try:
             # Sin historial, el saludo solo se anota como dado si quien lo pidió
             # sigue ahí (`ChatService._anotar_saludo`).
             saludo = await service.generar_saludo(preparado, cliente_se_fue=cliente_se_fue)
-        yield GreetingResponse(greeting=saludo).model_dump_json()
+            evento = GreetingResponse(greeting=saludo).model_dump_json()
+        except SaludoFallido as fallo:
+            # No es «no hay saludo»: el cliente termina la espera con un aviso, y el
+            # siguiente intento lo genera (tercera revisión de código, 2026-10-18).
+            evento = FalloDelSaludo(error=fallo.aviso).model_dump_json()
+        except ValueError:
+            # Cualquier otro `ValueError` acabaría en la red de `_con_latido`, que
+            # emite el texto de los mensajes («No pude enviar tu mensaje…»), y el
+            # cliente lo enseñaría como aviso del saludo. Aquí, el de su pantalla.
+            logging.getLogger(__name__).exception("El saludo de la sesión %s falló fuera del proveedor", session_id)
+            evento = FalloDelSaludo(error=None).model_dump_json()
+        yield evento
 
     return _FlujoDeEventos(_con_latido(el_saludo(), cliente_se_fue=cliente_se_fue))
 

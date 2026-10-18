@@ -363,3 +363,107 @@ describe('el stream del saludo se corta', () => {
     )
   })
 })
+
+/**
+ * El proveedor falla al saludar (tercera revisión de código, 2026-10-18).
+ *
+ * El servidor respondía `{"greeting": null}`, «ya se dio», y la espera terminaba
+ * sin saludo y sin aviso. Ahora el evento es `{"error": …}`: con `null`, cada
+ * pantalla da su aviso de siempre; con el motor activo sin configurar, el
+ * servidor manda el del chat, porque «escríbele un mensaje» sería falso.
+ */
+describe('el proveedor falla al saludar', () => {
+  const CONFIGURACION =
+    'Configuración del modelo no válida. Avisa al administrador. Si necesitas ayuda ahora mismo, pulsa el botón SOS.'
+
+  beforeEach(() => {
+    localStorage.clear()
+    useToastStore.setState({ toasts: [] })
+    useChatStore.setState({
+      messages: [],
+      messagesSessionId: null,
+      currentSession: null,
+      sessions: [],
+      isStreaming: false,
+      streamingText: '',
+      riskDetected: false,
+      saludosPendientes: {},
+    })
+    usePreferencesStore.setState({
+      preferences: PREFERENCIAS,
+      loading: false,
+      hasPreferences: true,
+    })
+    servidor(SIN_GUARDAR)
+  })
+
+  /** El stream del saludo con un latido y el evento de fallo. */
+  function fallaConAviso(aviso: string | null) {
+    vi.mocked(apiClient.post).mockImplementation(((url: string) => {
+      if (url.startsWith('/sessions/s1/greeting')) {
+        return Promise.resolve({
+          data: `: keepalive\n\ndata: ${JSON.stringify({ error: aviso })}\n\n`,
+        })
+      }
+      return Promise.resolve({ data: null })
+    }) as never)
+  }
+
+  const avisos = () => useToastStore.getState().toasts.map((t) => t.message)
+
+  it('en el chat termina la espera con el aviso de siempre', async () => {
+    fallaConAviso(null)
+    const { default: Chat } = await import('../Chat')
+
+    renderEnRuta(<Chat />, { ruta: '/session/s1/chat', patron: '/session/:id/chat' })
+
+    await vi.waitFor(() =>
+      expect(avisos(), 'un saludo que falló en el proveedor no avisó').toContain(
+        'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.',
+      ),
+    )
+    await vi.waitFor(() => expect(screen.getByRole('textbox', { name: /mensaje/i })).toBeEnabled())
+  })
+
+  it('en el chat, con el motor sin configurar, dice lo mismo que el chat', async () => {
+    fallaConAviso(CONFIGURACION)
+    const { default: Chat } = await import('../Chat')
+
+    renderEnRuta(<Chat />, { ruta: '/session/s1/chat', patron: '/session/:id/chat' })
+
+    await vi.waitFor(() =>
+      expect(avisos(), 'el aviso del servidor no llegó a la pantalla').toEqual([CONFIGURACION]),
+    )
+    await vi.waitFor(() => expect(screen.getByRole('textbox', { name: /mensaje/i })).toBeEnabled())
+  })
+
+  it('en modo voz termina la espera con el aviso de siempre y deja hablar', async () => {
+    fallaConAviso(null)
+    const { default: Voice } = await import('../Voice')
+
+    renderEnRuta(<Voice />, { ruta: '/session/s1/voice', patron: '/session/:id/voice' })
+
+    await vi.waitFor(() =>
+      expect(avisos(), 'un saludo que falló en el proveedor no avisó en Voz').toContain(
+        'Mabel no pudo iniciar el saludo. Toca «Hablar» para comenzar.',
+      ),
+    )
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: /^hablar$/i }),
+        'el micrófono sigue esperando un saludo que no va a llegar',
+      ).toBeEnabled(),
+    )
+  })
+
+  it('en modo voz, con el motor sin configurar, dice lo mismo que el chat', async () => {
+    fallaConAviso(CONFIGURACION)
+    const { default: Voice } = await import('../Voice')
+
+    renderEnRuta(<Voice />, { ruta: '/session/s1/voice', patron: '/session/:id/voice' })
+
+    await vi.waitFor(() =>
+      expect(avisos(), 'el aviso del servidor no llegó a Voz').toEqual([CONFIGURACION]),
+    )
+  })
+})
