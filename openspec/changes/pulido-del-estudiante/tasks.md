@@ -38,9 +38,9 @@
 
 ## 6. Enlace a una conversación que no existe (DEF-14)
 
-- [ ] 6.1 Prueba `guardian-de-conversacion.test.ts` (404, 403, 422, red) y en las tres pantallas
-- [ ] 6.2 `utils/guardianDeConversacion.ts`, usado por Chat, Voz y el cierre
-- [ ] 6.3 Mutación D1E-M11
+- [x] 6.1 Prueba `utils/__pruebas__/guardian-de-conversacion.test.tsx` (9: 404, 403, 422, red, 401 y el 403 del consentimiento, y en las tres pantallas; caían las tres pantallas) (2026-10-17)
+- [x] 6.2 `utils/guardianDeConversacion.ts`, usado por Chat, Voz y el cierre (que antes ni atendía el fallo) (2026-10-17)
+- [x] 6.3 Mutaciones D1E-M11 (deja de avisar ante un 404) y M11b (el cierre deja de usarlo): caen (2026-10-17)
 
 ## 7. La voz (decisión 24, DEF-12)
 

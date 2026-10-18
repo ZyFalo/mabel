@@ -19,6 +19,7 @@ import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 import { useAuthStore } from '../stores/authStore'
 import { recuperarBorrador } from '../utils/sesionEnElDispositivo'
+import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
 import { SkeletonChat } from '../components/ui/Skeleton'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import ReportModal from '../components/chat/ReportModal'
@@ -370,7 +371,9 @@ export default function Chat() {
       } catch (err) {
         if (cancelled) return // unmounted before the failure surfaced
         console.error('[Chat] loadSession failed for', id, err)
-        navigate('/home')
+        // Avisa y lleva a Inicio. Hasta el 2026-10-17 volvía sin decir nada, y
+        // quien abría un enlace viejo no sabía qué había pasado (DEF-14).
+        salirDeUnaConversacionInaccesible(err, navigate, addToast)
         return
       }
 

@@ -1409,6 +1409,15 @@ function severityLong(n): string    // "3 — Media. Atención requerida. ..."
 ```
 Single source of truth para el rubric 1–5 compartido por `safety_events.severity` (auto-calculado por guardrails) y `message_reports.severity` (estudiante). `severityShort` («3 — media») **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-07): nada la llamaba. Los filtros de Reportes y de la cola de crisis y la escala del umbral en Configuración escriben ese mismo texto a mano con `SEVERITY_LABELS`.
 
+### `guardianDeConversacion.ts` (2026-10-17)
+```ts
+const AVISO_CONVERSACION_NO_ENCONTRADA = 'No encontramos esa conversación.'
+const AVISO_CONVERSACION_SIN_CONEXION = 'No pudimos abrir esa conversación. Revisa tu conexión e inténtalo de nuevo.'
+function avisoDeConversacionInaccesible(err: unknown): string | null
+function salirDeUnaConversacionInaccesible(err: unknown, navigate, addToast): void
+```
+Qué hacer cuando una conversación no se puede abrir (DEF-14, `pulido-del-estudiante`). Lo usan `Chat`, `Voice` y `SessionEnd` al fallar la carga: avisan y llevan a `/home`. Con 404, 403 o 422 dice lo mismo, a propósito (distinguir «no existe» de «es de otra persona» le contaría a quien pruebe enlaces que existe); sin respuesta del servidor, que no se pudo abrir; con un 401 o con el 403 del consentimiento no dice nada, porque «Sesión expirada» y la redirección al consentimiento ya lo atienden. Hasta entonces el chat volvía a Inicio sin decir nada, el modo voz se quedaba con «No se pudo cargar la sesión» y el cierre decía «Gracias por conversar conmigo» ante un id ajeno. `SessionDetail` conserva su `/403`. Prueba: `utils/__pruebas__/guardian-de-conversacion.test.tsx`.
+
 ### `apiError.ts`
 ```ts
 function formatApiError(err: unknown, fallback: string): string

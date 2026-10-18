@@ -17,6 +17,8 @@ import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
+import { estadoDeError, formatApiError } from '../utils/apiError'
+import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
 import {
   MensajeNoEnviado,
   TurnoSinRespuesta,
@@ -297,10 +299,12 @@ export default function Voice() {
         } else {
           setComprobandoSaludo(false)
         }
-      } catch {
-        if (!cancelled) {
-          addToast({ type: 'error', message: 'No se pudo cargar la sesión' })
-        }
+      } catch (err) {
+        // Una conversación que no se puede abrir avisa y lleva a Inicio, como
+        // en el chat y en el cierre. Hasta el 2026-10-17 el modo voz se
+        // quedaba en su pantalla con «No se pudo cargar la sesión» y nadie
+        // detrás (DEF-14).
+        if (!cancelled) salirDeUnaConversacionInaccesible(err, navigate, addToast)
         // Sin conversación no hay saludo que esperar: el micrófono no se
         // queda bloqueado.
         setComprobandoSaludo(false)
@@ -309,7 +313,7 @@ export default function Voice() {
     return () => {
       cancelled = true
     }
-  }, [id, loadSession, loadMessages, anadirSaludoEnMemoria, addToast])
+  }, [id, loadSession, loadMessages, anadirSaludoEnMemoria, addToast, navigate])
 
   // ── Escucha continua ─────────────────────────────────────────────
   // Tras cada respuesta el micrófono se reabre solo, si «Escucha continua»

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { Sparkles, Clock, MessageCircle, Smile, ArrowRight, Home } from 'lucide-react'
 import { useChatStore } from '../stores/chatStore'
+import { useToastStore } from '../stores/toastStore'
+import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
 import { SkeletonCard } from '../components/ui/Skeleton'
 import HeartRating from '../components/chat/HeartRating'
 import SosButton from '../components/ui/SosButton'
@@ -43,17 +45,27 @@ export default function SessionEnd() {
   const navigate = useNavigate()
   const { openCrisis } = useOutletContext<StudentOutletContext>()
   const { loadSession, messages, loadMessages } = useChatStore()
+  const addToast = useToastStore((s) => s.addToast)
 
   const [session, setSession] = useState<SessionData | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     if (!id) return
-    Promise.all([
-      loadSession(id).then((s) => setSession(s as SessionData)),
-      loadMessages(id),
-    ]).finally(() => setLoading(false))
-  }, [id, loadSession, loadMessages])
+    // Una conversación que no se puede abrir (inexistente, de otra persona o
+    // con el id mal escrito) avisa y lleva a Inicio. Hasta el 2026-10-17 el
+    // fallo no se atendía y la pantalla decía «Gracias por conversar conmigo»
+    // ante un id ajeno (DEF-14).
+    let cancelada = false
+    Promise.all([loadSession(id).then((s) => setSession(s as SessionData)), loadMessages(id)])
+      .catch((err) => {
+        if (!cancelada) salirDeUnaConversacionInaccesible(err, navigate, addToast)
+      })
+      .finally(() => setLoading(false))
+    return () => {
+      cancelada = true
+    }
+  }, [id, loadSession, loadMessages, navigate, addToast])
 
   // Lazy-create: matches the sidebar "+ Nueva sesión" pattern. Don't create
   // a session here — let the user land on /home where the composer creates
