@@ -5,6 +5,7 @@
 > **Agentes contribuyentes:** 04 (Backend), 05 (Frontend), 07 (Voice), 08 (Safety), 09 (UX/UI), 11 (DevOps)
 > **Fecha de decision:** 2026-02-22
 > **Estado al 2026-05-24**: ✅ APROBADO como spec, ⏳ **DIFERIDO a Fase 9 — NO implementado en MVP**.
+> **Estado al 2026-10-13**: la Fase 9 **se cerró como decisión de diseño** (decisión 3 del PO): el avatar 2D por capas es el definitivo y el 3D queda como trabajo futuro de la tesis. Este ADR se conserva como la especificación de ese trabajo futuro.
 >
 > **Sustituto vigente en MVP**: avatar 2D ilustrado en `frontend/src/components/voice/LayeredMabelAvatar.tsx` + `ReactiveRings.tsx`, montado en la ruta `/session/:id/voice` (página `Voice.tsx`). Cubre 5 estados visuales (idle/listening/thinking/speaking/error) y el flujo conversacional por voz sin requerir WebGL, three.js ni modelos VRM. La spec 3D de este documento se preserva para cuando se ejecute la Fase 9.
 >

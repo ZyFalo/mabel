@@ -75,11 +75,11 @@ Si eres una IA **read-only** y detectas que algo en `docs/` está desactualizado
 | `LOCAL_DEV_SETUP.md` | Setup local en macOS/Linux: pre-requisitos, `.env`, Postgres Docker, backend + frontend, voz opcional, troubleshooting frecuente. |
 | `TESTING_STRATEGY.md` | Estado honesto (sin tests automatizados al 2026-05-24) + priorización + setup recomendado + criterios de cobertura + tests manuales obligatorios pre-deploy. |
 
-### Forward-looking (Fases 9-10 pendientes)
+### Forward-looking (Fase 10 pendiente; la 9, cerrada por diseño)
 
 | Archivo | Propósito |
 |---|---|
-| `FASE_9_AVATAR_3D_SPEC.md` | Spec ejecutiva de Fase 9 (Avatar 3D + Lip Sync): alcance, criterios medibles, riesgos, cronograma 4 sprints. |
+| `FASE_9_AVATAR_3D_SPEC.md` | Spec ejecutiva de Fase 9 (Avatar 3D + Lip Sync). **Cerrada como decisión de diseño el 2026-10-13** (decisión 3): el 2D por capas es el definitivo y esto queda como trabajo futuro de la tesis. |
 | `FASE_10_PWA_TESTING_SPEC.md` | Spec ejecutiva de Fase 10 (PWA + Tests + Instrumentos + Polish): 4 componentes, 14 criterios, ~9-10 semanas. |
 
 ### Gobernanza, decisiones e historia
@@ -210,4 +210,4 @@ bash scripts/install_pre_commit_hook.sh
 | Cuánto cuesta arreglar cada hallazgo y qué entra antes del estudio | `PLAN_DE_MITIGACION_2026-09-24.md` |
 | Qué falta para terminar la app, qué decidió el PO y qué bloque va ahora | `PLAN_DE_CIERRE_2026-10-13.md` |
 | Cuál es el avatar planeado vs el actual | `AVATAR_3D_DECISION_TECNICA.md` (ADR completo) + `FASE_9_AVATAR_3D_SPEC.md` (ejecutiva) + `FRONTEND_COMPONENTS.md` (2D actual `LayeredMabelAvatar`) |
-| Qué falta para terminar el MVP | `FASE_9_AVATAR_3D_SPEC.md` + `FASE_10_PWA_TESTING_SPEC.md` |
+| Qué falta para terminar el MVP | `FASE_10_PWA_TESTING_SPEC.md` (la fase 9 se cerró por diseño: el 2D es el definitivo) |

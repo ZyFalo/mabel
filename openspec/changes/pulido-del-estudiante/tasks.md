@@ -84,7 +84,7 @@
 
 ## 13. Fase 9 y documentación (decisión 3)
 
-- [ ] 13.1 `CLAUDE.md`, `docs/FASES_IMPLEMENTACION.md`, `docs/FASE_9_AVATAR_3D_SPEC.md`
+- [x] 13.1 `CLAUDE.md`, `docs/FASES_IMPLEMENTACION.md`, `docs/FASE_9_AVATAR_3D_SPEC.md`; y, para que ningún índice la siga dando por pendiente, `docs/README.md`, `docs/AVATAR_3D_DECISION_TECNICA.md`, `docs/TECH_STACK.md` y `docs/AGENTES.md` (2026-10-17)
 - [ ] 13.2 `docs/FRONTEND_COMPONENTS.md` y `docs/INTERFACES_MVP.md` en cada commit que toque lo que describen
 
 ## 14. P01, el turno fallido en la conversación (**depende de B1** en `release/testing`)

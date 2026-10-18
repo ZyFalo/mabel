@@ -16,7 +16,7 @@ Mabel IA opera con un equipo de **15 agentes especializados**, todos **activos**
 - **Arquitectura LLM híbrida** (ya no "100% local"): adapter OpenAI-compatible por defecto (`OpenAICompatAdapter`) apuntando a Mabel-Gemma4 hospedado en Modal.com; `GeminiAdapter` legacy preservado como fallback.
 - **15 tablas** en PostgreSQL 16 (subió desde 13 con `empathy_ratings` y `session_ratings`; `survey_responses` también activa). Esquema vive en `db/schema_postgresql.sql` y `backend/alembic/versions/006..012`.
 - **Despliegue Railway + Modal**: Dockerfile multi-stage (frontend Vite + backend FastAPI sirviendo la SPA), servicio cron separado (`railway.cron.toml`) para retention L2.
-- **Voice mode 2D animada** shipped (`Voice.tsx`, commit `e1db168`); avatar 3D (Fase 9) queda pendiente.
+- **Voice mode 2D animada** shipped (`Voice.tsx`, commit `e1db168`); el avatar 3D (Fase 9) se cerró como decisión de diseño el 2026-10-13 (decisión 3): el 2D es el definitivo.
 - **Brand-skin completo** (student + admin) con paleta `#A51916` / `#0F303A`.
 - **Admin panel** con ciclo de vida completo, multi-select bulk actions, auditoría y métricas reactivas a `system_config`.
 - **Workflow nuevo**: code-review high-effort obligatorio pre-commit grande; documentación viva en `docs/*.md` reemplaza Notion como referencia técnica corriente.
@@ -39,7 +39,7 @@ Mabel IA opera con un equipo de **15 agentes especializados**, todos **activos**
 | Ag.12 | Ethics, Privacy & Compliance | Activo | Alta | `security-review`, `code-review` | Context7 |
 | Ag.13 | Research & Analytics | Activo | Media | `database-schema-designer`, `code-review` | Context7 |
 | Ag.14 | Documentation & Knowledge | Activo | Media | `init`, `code-review` | Context7 (Notion solo READ histórico) |
-| Ag.15 | 3D & Avatar Engineer | Activo (2D shipped; 3D pendiente Fase 9) | Alta | `frontend-design`, `code-review` | Context7 |
+| Ag.15 | 3D & Avatar Engineer | Activo (2D shipped; 3D cerrado por diseño, decisión 3) | Alta | `frontend-design`, `code-review` | Context7 |
 
 > Convención: todos los agentes corren bajo el modelo `opus` de Claude Code. El YAML frontmatter de `.claude/agents/AGENT_*.md` es lo que el harness consulta para enrutar; cualquier cambio en columnas "Rol", "Skills" o "MCPs" debe replicarse en ese frontmatter.
 
@@ -456,11 +456,11 @@ Las cinco cadenas validadas en Notion (2026-03-01) siguen vigentes con un ajuste
 
 ### Ag.15 — 3D & Avatar Engineer
 
-**Propósito.** Avatar de Mabel: pipeline visual completo. **Estado actual: 2D shipped, 3D pendiente Fase 9.**
+**Propósito.** Avatar de Mabel: pipeline visual completo. **Estado actual: 2D shipped, 3D cerrado por diseño, decisión 3.**
 
 | Estado | Prioridad | Skills | MCPs |
 |--------|-----------|--------|------|
-| Activo (2D shipped; 3D pendiente Fase 9) | Alta | `frontend-design`, `code-review` | Context7 |
+| Activo (2D shipped; 3D cerrado por diseño, decisión 3) | Alta | `frontend-design`, `code-review` | Context7 |
 
 **Responsabilidades actuales**:
 - **Modo voz 2D Mabel** shipped (commit `e1db168`): página `Voice.tsx` con avatar 2D animada sincronizada con TTS.
@@ -738,7 +738,7 @@ Decisiones nuevas post-snapshot (no estaban en Notion 2026-03-01): D-16..D-22 so
 | DR-03 | `db/schema_postgresql.sql` declara 14 tablas; falta `session_ratings` (Evo 011) y columnas `sessions.hidden_at/hidden_reason` (Evo 012). Regenerar vía `pg_dump --schema-only` post `alembic upgrade head`. | Ag.03 | ✅ Resuelto 2026-05-24: agregadas `session_ratings`, `sessions.hidden_at/hidden_reason` + índice parcial + CHECK. Naming alineado con modelos (ck_*). |
 | DR-08 | Re-verificar idempotencia de toda la cadena Alembic (initial → 012) sobre BD limpia antes de cortar release a producción real. La memoria `dev-prod-status` aceptó force-update durante pre-prod, pero el deploy real requiere validación. | Ag.03 + Ag.10 | Alta antes del piloto |
 | DR-09 | DPIA debe actualizarse incorporando el cron L2 redaction (D-21) como control activo. Hoy el DPIA pre-existente no lo refleja. | Ag.12 | Alta |
-| DR-10 | Avatar 3D (Fase 9) sigue pendiente. `docs/AVATAR_3D_DECISION_TECNICA.md` se preserva como spec vivo para cuando se ejecute. MVP usa sustituto 2D en `Voice.tsx` + `LayeredMabelAvatar.tsx`. | Ag.15 | Media |
+| DR-10 | Avatar 3D (Fase 9): cerrada como decisión de diseño el 2026-10-13 (decisión 3); el 3D es trabajo futuro de la tesis. `docs/AVATAR_3D_DECISION_TECNICA.md` se preserva como su especificación. MVP usa sustituto 2D en `Voice.tsx` + `LayeredMabelAvatar.tsx`. | Ag.15 | Media |
 | DR-11 | Constraint duplicada potencial: el modelo SQLAlchemy declara `audit_logs_actor_role_check` mientras la migración 008 crea `chk_audit_logs_actor_role`. Verificar con `\d audit_logs` post-deploy; alinear naming. | Ag.03 | ✅ Resuelto 2026-05-24: modelo `audit_log.py:16` ahora declara `chk_audit_logs_actor_role` (alineado con migración 008 y DDL). |
 | DR-12 | PWA (D-15 = DT-13): decisión registrada pero `vite-plugin-pwa` NO instalado en `frontend/package.json`. Implementar en Fase 10. | Ag.05 + Ag.02 | Media (Fase 10) |
 | DR-13 | numpy es importado por `backend/app/services/admin/metrics_service.py` pero NO declarado en `backend/requirements.txt` — viene transitivo vía scipy. Riesgo si scipy cambia su dep tree. Añadir numpy explícito. | Ag.04 + Ag.11 | ✅ Resuelto 2026-09-27: `numpy>=2.0,<3` declarado en `requirements.txt` y los dos bloqueos regenerados sin cambiar ninguna versión (`limpieza-previa`, MUE2-07). |

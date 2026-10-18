@@ -249,7 +249,7 @@ UX:
 - Subtítulos word-by-word resaltados en burbuja, siempre encendidos en el chat y en el modo voz (decisión 49, 2026-10-17: el interruptor se retiró), mic con borde rojo pulsante durante recording (`#DC2626`).
 - Sin controles por burbuja, solo mute global.
 
-> Avatar 3D y SER (Speech Emotion Recognition) están **diferidos a Fase 9**. El MVP usa avatar 2D ilustrado en `frontend/src/pages/Voice.tsx` + `components/voice/LayeredMabelAvatar.tsx`. Ver §11 ADR #14 actualizado.
+> Avatar 3D y SER (Speech Emotion Recognition) **no entran**: la Fase 9 se cerró como decisión de diseño el 2026-10-13 (decisión 3 del PO) y el 3D queda como trabajo futuro de la tesis. El MVP usa avatar 2D ilustrado en `frontend/src/pages/Voice.tsx` + `components/voice/LayeredMabelAvatar.tsx`. Ver §11 ADR #14 actualizado.
 
 ---
 
@@ -458,7 +458,7 @@ Vigente. Migración consumada.
 ### ADR #13 — PostgreSQL único motor (eliminación de SQLite dual)
 Vigente. `db/schema_postgresql.sql` único DDL; SQLite eliminado de cualquier path del proyecto.
 
-### ADR #14 — ~~Avatar 3D + lip sync con Web Audio API + three-vrm~~ → **Diferido a Fase 9; MVP usa avatar 2D ilustrado**
+### ADR #14 — ~~Avatar 3D + lip sync con Web Audio API + three-vrm~~ → **Fase 9 cerrada por diseño (decisión 3, 2026-10-13): el avatar 2D ilustrado es el definitivo**
 **Revisado 2026-05-23.** No hay `@react-three/fiber`, `@react-three/drei`, `three`, ni `@pixiv/three-vrm` en `frontend/package.json`. El modo voz usa `pages/Voice.tsx` + `components/voice/LayeredMabelAvatar.tsx` (2D ilustrado). La decisión técnica original en `docs/AVATAR_3D_DECISION_TECNICA.md` se preserva para Fase 9.
 
 ### ADR #15 (nuevo) — Adapter pattern LLM con OpenAI-compat por defecto
