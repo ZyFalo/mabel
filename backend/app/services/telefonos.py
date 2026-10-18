@@ -215,8 +215,17 @@ CARACTERES_DESPUES = 40
 # trozos: la oración, y una tabla de unas cuantas filas con su cabecera.
 LECTURA_HACIA_ATRAS = 300
 # Dónde acaba una oración: un signo de cierre seguido de espacio, o un salto de
-# línea. Los puntos de «320.106.106» no cuentan, ni los de «ext.» o «tel.».
-_FIN_DE_ORACION = re.compile(r"(?<!\bext)(?<!\btel)(?<!\bcel)(?<!\bn[uú]m)(?<!\bnro)[.!?…]+(?=\s|$)|\n")
+# línea. Los puntos de «320.106.106» no cuentan, ni los de una abreviatura que se
+# escribe junto a un número o un nombre: «ext.», «tel.», «cel.», «núm.», «nro.»,
+# «Dr.», «Dra.», «Sr.», «Sra.», «Srta.», «prof.», «lic.», «a. m.», «p. m.». Es la
+# única definición de oración de la guarda: la usan la lectura del número y el
+# corte (`inicio_de_oracion`), que antes tenía la suya y tomaba «tel. » por un
+# final (segunda revisión de lo integrado, hallazgo 3).
+_FIN_DE_ORACION = re.compile(
+    r"(?<!\bext)(?<!\btel)(?<!\bcel)(?<!\bn[uú]m)(?<!\bnro)(?<!\bdr)(?<!\bdra)(?<!\bsr)(?<!\bsra)(?<!\bsrta)"
+    r"(?<!\bprof)(?<!\blic)(?<!\b[ap])(?<!\b[ap]\.m)[.!?…]+(?=\s|$)|\n",
+    re.I,
+)
 _MARCAS_DE_FORMATO = re.compile(r"[*_`~«»\"“”„'‘’´]")
 
 
@@ -264,6 +273,17 @@ def _inequivoco(digitos: str) -> bool:
     if len(digitos) == 10 and (digitos[0] == "3" or (digitos[:2] == "60" and digitos[2] in "12345678")):
         return True
     return (len(digitos) == 12 and digitos.startswith("018000")) or (len(digitos) == 11 and digitos.startswith("18000"))
+
+
+def inicio_de_oracion(texto: str, posicion: int) -> int:
+    """Dónde empieza la oración que contiene `posicion`: tras el último fin de oración
+    anterior y los espacios que lo siguen (no los saltos de línea, que son fines)."""
+    inicio = 0
+    for m in _FIN_DE_ORACION.finditer(texto, 0, posicion):
+        inicio = m.end()
+    while inicio < posicion and texto[inicio] in " \t\u00a0\u202f":
+        inicio += 1
+    return inicio
 
 
 def _oracion(texto: str, inicio: int, fin: int) -> tuple[int, int]:

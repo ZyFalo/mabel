@@ -52,7 +52,13 @@ from collections.abc import AsyncGenerator
 from app.services.guardrails_service import fold
 from app.services.llm.motores import empresas_vetadas, familias_vetadas
 from app.services.llm.provider import LLMProvider
-from app.services.telefonos import CARACTERES_DESPUES, LECTURA_HACIA_ATRAS, en_la_lista, telefonos_en
+from app.services.telefonos import (
+    CARACTERES_DESPUES,
+    LECTURA_HACIA_ATRAS,
+    en_la_lista,
+    inicio_de_oracion,
+    telefonos_en,
+)
 
 MOTIVO_DEGENERACION = "degeneracion"
 MOTIVO_IDENTIDAD = "identidad"
@@ -443,9 +449,9 @@ _CENTINELA = "."
 # es un producto (validación de ④, C6).
 _CENTINELA_DE_PALABRA_ABIERTA = "x."
 
-# Dónde empieza una oración: tras un signo de cierre seguido de espacio, o tras
-# un salto de línea. Un punto decimal («4.5») no cuenta.
-_FIN_DE_ORACION = re.compile(r"[.!?…]+\s+|\n")
+# Una entrada de una lista o una fila de una tabla: si el corte empieza justo detrás
+# de una, la frase va en párrafo aparte, o el markdown la metería en esa entrada.
+_ENTRADA_DE_LISTA_O_TABLA = re.compile(r"\s*(?:[-*•+–]|\d{1,2}[.)]|\|)\s?")
 
 
 class _Salida:
@@ -615,11 +621,12 @@ class _Salida:
         la frase fija empieza párrafo y el estudiante ve la oración
         interrumpida en vez de un empalme que no se entiende.
         """
-        inicio_de_oracion = 0
-        for fin in _FIN_DE_ORACION.finditer(self.texto, 0, posicion):
-            inicio_de_oracion = fin.end()
-        a_mitad = inicio_de_oracion < self.soltado
-        corte_en = max(posicion, self.soltado) if a_mitad else inicio_de_oracion
+        # La misma oración que lee la guarda de números (`telefonos.inicio_de_oracion`):
+        # con otra, «…Bienestar UMB, tel. 601 546 0600…» dejaba a la vista un «tel.»
+        # colgando.
+        empieza = inicio_de_oracion(self.texto, posicion)
+        a_mitad = empieza < self.soltado
+        corte_en = max(posicion, self.soltado) if a_mitad else empieza
         piezas: list[str] = []
         for inicio, trozo in self.pendientes:
             if inicio >= corte_en:
@@ -628,6 +635,10 @@ class _Salida:
         self.pendientes.clear()
         self.soltado = max(self.soltado, corte_en)
         separador = "\n\n" if a_mitad and self.soltado > 0 else ""
+        if not separador and corte_en > 0 and self.texto[corte_en - 1] == "\n":
+            linea_previa = self.texto[self.texto.rfind("\n", 0, corte_en - 1) + 1 : corte_en - 1]
+            if _ENTRADA_DE_LISTA_O_TABLA.match(linea_previa):
+                separador = "\n"
         piezas.append(separador + frase)
         return piezas
 

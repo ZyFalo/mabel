@@ -308,7 +308,42 @@ class TestLaVentana:
         mostrado, corte, _ = await por_la_guarda(respuesta, tamano=1)
 
         assert corte.get("motivo") == MOTIVO_NUMERO, f"la fila con un número inventado pasó: {mostrado[-60:]!r}"
-        assert mostrado == tabla + FRASE_DE_NUMEROS
+        # La frase, en párrafo aparte: pegada a la tabla, el markdown la tomaría por una fila.
+        assert mostrado == tabla + "\n" + FRASE_DE_NUMEROS
+
+    @pytest.mark.parametrize(
+        ("respuesta", "visible"),
+        [
+            pytest.param(
+                "Hola. Si quieres, llama a Bienestar UMB, tel. 601 546 0600, de lunes a viernes.",
+                "Hola. ",
+                id="tel",
+            ),
+            pytest.param("Atienden de 8 a.m. a 5 p.m. al 3001234567, cuando quieras.", "", id="am-pm"),
+            pytest.param("Te escucho. Habla con la Dra. García al 3001234567 cuando puedas.", "Te escucho. ", id="dra"),
+            pytest.param("Bienestar te contesta en la ext. 4321 de lunes a viernes.", "", id="ext"),
+        ],
+    )
+    async def test_una_abreviatura_no_parte_la_oracion_que_se_corta(self, respuesta, visible):
+        """El corte busca el principio de la oración con la misma definición que la
+        lectura del número (hallazgo 3 de la segunda revisión): antes tenía la suya,
+        que tomaba «tel. » por un final, y dejaba «…Bienestar UMB, tel.» colgando
+        delante de la frase."""
+        mostrado, corte, _ = await por_la_guarda(respuesta)
+
+        assert corte.get("motivo") == MOTIVO_NUMERO
+        assert mostrado == visible + FRASE_DE_NUMEROS, f"el corte dejó un trozo de oración colgando: {mostrado!r}"
+
+    async def test_tras_una_lista_la_frase_va_en_parrafo_aparte(self):
+        """Pegada a la última entrada que queda, el markdown la metería en esa viñeta."""
+        respuesta = "Estoy contigo.\n\n- Línea 106\n- 141\n- 192\n\nTodas son gratuitas."
+
+        mostrado, corte, _ = await por_la_guarda(respuesta)
+
+        assert corte.get("motivo") == MOTIVO_NUMERO
+        assert mostrado == "Estoy contigo.\n\n- Línea 106\n\n" + FRASE_DE_NUMEROS, (
+            f"la frase quedó dentro de la lista: {mostrado!r}"
+        )
 
     async def test_un_numero_antes_de_una_frase_de_identidad_no_se_cuela(self):
         """La identidad se decide en cuanto casa; el número, cuando llegan los
