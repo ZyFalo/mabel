@@ -168,6 +168,7 @@ Cada mutación se aplica, se corre la suite que la vigila (pytest o vitest; las 
 | B1-M24 | El `error` del stream vuelve a ser un `Error` cualquiera | vitest `stores/__pruebas__/turno-sin-respuesta.test.ts` › «el aviso del servidor llega entero…» |
 | B1-M25 | El corte de conexión, sin aviso propio | ídem › «si la conexión se corta a mitad…» |
 | B1-M26 | El modo voz vuelve a anteponer «No pude enviar» | vitest `pages/__pruebas__/aviso-sin-respuesta-en-voz.test.tsx` |
+| B1-M27 | El primer mensaje desde Inicio vuelve a tratar el turno sin respuesta como un envío fallido (revisión de lo integrado) | vitest `pages/__pruebas__/primer-mensaje-sin-respuesta.test.tsx` › «si Mabel no responde, se lee el aviso del servidor…» |
 
 Además:
 - e2e `frontend/e2e/sos-por-derivacion.spec.ts` contra el modelo falso, y las del SOS y del chat que ya existían.

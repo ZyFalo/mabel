@@ -68,3 +68,7 @@ Protocolo de cada tarea de código, que no se repite en cada línea:
 - [ ] 9.1 **(PO)** Si la segunda capa reconoce las cuatro señales o solo la línea (`design.md`, Open Questions).
 - [ ] 9.2 **(PO)** Aprobar el vocabulario de 233 claves con sus falsos positivos.
 - [ ] 9.3 **(PO)** Ejecutar `vocabulario_de_riesgo_definitivo.sql` al final del cierre, en ensayo y de verdad; después, comprobarlo con el usuario de solo lectura (orquestador).
+
+## 10. Lo que encontró la revisión de lo integrado (2026-10-17)
+
+- [x] 10.2 El primer mensaje que llega desde Inicio (`pendingMessage`, `Chat.tsx`) trata el turno sin respuesta como `handleSend` y el modo voz: el aviso del servidor tal cual, con el recordatorio del SOS, y sin devolver el mensaje al cuadro, porque sí se envió. Antes decía «No pudimos enviar tu mensaje». Prueba: `frontend/src/pages/__pruebas__/primer-mensaje-sin-respuesta.test.tsx` (2). Mutación B1-M27: cae (2026-10-17).

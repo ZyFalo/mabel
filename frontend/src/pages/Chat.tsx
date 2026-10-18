@@ -9,6 +9,7 @@ import type { StudentOutletContext } from '../types/studentOutlet'
 import apiClient from '../api/client'
 import {
   MensajeNoEnviado,
+  TurnoSinRespuesta,
   esSaludoSinGuardar,
   pedirSaludo,
   useChatStore,
@@ -431,6 +432,12 @@ export default function Chat() {
           if (err instanceof MensajeNoEnviado) {
             // No llegó: se devuelve al cuadro y se dice por qué.
             setInput(pendingMessage)
+            addToast({ type: 'error', message: err.message })
+          } else if (err instanceof TurnoSinRespuesta) {
+            // Sí llegó (con historial, quedó guardado) y Mabel no respondió: el
+            // aviso del servidor se lee tal cual, con el recordatorio del SOS
+            // (B4), y el mensaje no vuelve al cuadro, que invitaría a duplicarlo.
+            // Como en `handleSend` y en el modo voz.
             addToast({ type: 'error', message: err.message })
           } else {
             addToast({
