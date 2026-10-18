@@ -27,11 +27,12 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 - [ ] 1.3 Comprobar SEG-08:
   - repetir en producción `curl -sD -` sobre `/`, `/api/v1/health` y `/sw.js`;
   - rehacer el inventario de lo que la CSP tiene que admitir en el build del día: scripts en línea, `<style>`, `blob:`, `data:`, orígenes externos y reglas del service worker.
-- [ ] 1.4 Comprobar SEG-09b y R-1:
+- [x] 1.4 Comprobar SEG-09b y R-1:
   - las dos copias de las notas (`safety_event_repository.py:173-216`, `safety_events_service.py:278-285`) y el cron (`redact_old_message_ids.py:80-87`);
   - las listas y la limpieza (`audit_service.py:156-223`);
   - rehacer el inventario AST de las claves de la bitácora (el 2026-09-27: 41 llamadas, 53 claves, 5 clasificadas).
   - 2026-10-17, parte de R-1: 42 llamadas en `app/` y 3 en `scripts/`, las mismas 2 no literales, 53 claves y 5 clasificadas. Detalle en `design.md` (contexto de la bitácora).
+  - 2026-10-17, parte de SEG-09b: las dos copias y el cron siguen igual, en otras líneas. Cambió lo de alrededor: desde A2 el administrador no lee el texto de las notas clínicas, y desde A3a nada de lo que ve de un evento puede cambiar cuando un estudiante borra su cuenta. D13 se adaptó a las dos cosas («Cómo quedó»).
 - [ ] 1.5 Comprobar la supresión:
   - que `DELETE /users/me/messages` (`data_control_router.py:219-245`) sigue sin consumidor;
   - la sección «Mis datos» (`Settings.tsx:1246-1287`, o su ruta nueva si ⑪ la movió);
@@ -179,14 +180,20 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
 ## 9. Retención de las notas de revisión (SEG-09b)
 
-- [ ] 9.1 **(PO)** Fijar el plazo (recomendación: 180 días desde cada nota) y decidir si las notas se retiran al borrar la cuenta (recomendación: sí).
-- [ ] 9.2 Escribir `backend/tests/postgres/test_retencion_de_notas.py` con los casos del spec y comprobar que fallan, con `PRUEBAS_POSTGRES_URL` o en el CI si ⑫ ya entró.
-- [ ] 9.3 Ampliar `redact_old_message_ids.py` con la retirada de las dos copias, en la misma transacción, con su constante de días y una línea de registro por copia. Luego, pruebas en verde, mutaciones M35 a M40, y la corrida completa del guion contra la base desechable. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` §10, el comentario de `railway.cron.toml` y `docs/BACKEND_SERVICES.md`.
-- [ ] 9.4 Escribir `backend/tests/test_notas_al_eliminar_la_cuenta.py` (los tres caminos) y comprobar que falla. Después, la retirada en los dos caminos de borrado, antes del `DELETE` y junto a `anonimizar_bitacora`. Luego, suites y mutación M41, una vez por camino.
-- [ ] 9.5 Con el skill `frontend-design`: la nota retirada en el historial de la cola y el aviso del campo de notas (`SafetyEvents.tsx`, `schemas/admin.py`, `safety_events_service.py`). Las vitest de las dos cosas se comprueban antes en rojo. Luego, e2e del panel y mutación M42. En el mismo commit, `docs/ADMIN_PANEL.md` (notas de revisión).
+- [x] 9.1 **(PO)** Fijar el plazo (recomendación: 180 días desde cada nota) y decidir si las notas se retiran al borrar la cuenta (recomendación: sí).
+  - Decidido el 2026-10-13 (decisión 18 del plan de cierre): «Notas clínicas: 180 días y retiradas al eliminar la cuenta». Al borrar la cuenta se retiran las clínicas; las de un administrador esperan a su plazo, por la propiedad de `eventos-sueltos` (D13, «Cómo quedó»). **Pendiente de que el PO lo confirme.**
+- [x] 9.2 Escribir `backend/tests/postgres/test_retencion_de_notas.py` con los casos del spec y comprobar que fallan, con `PRUEBAS_POSTGRES_URL` o en el CI si ⑫ ya entró.
+  - 2026-10-17: 8 pruebas (las siete del spec y una que comprueba que la misma corrida sigue quitando `message_id`). Contra la base desechable, antes del arreglo cayeron las cinco que dependen de la retirada.
+- [x] 9.3 Ampliar `redact_old_message_ids.py` con la retirada de las dos copias, en la misma transacción, con su constante de días y una línea de registro por copia. Luego, pruebas en verde, mutaciones M35 a M40, y la corrida completa del guion contra la base desechable. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` §10, el comentario de `railway.cron.toml` y `docs/BACKEND_SERVICES.md`.
+  - 2026-10-17: `NOTE_RETENTION_DAYS = 180`; qué es retirar una nota vive en `app/core/notas_de_revision.py`. Mutaciones M35, M36 (y M36b, la bitácora sin plazo), M37 (las dos), M38, M39 (el plazo contado desde el `created_at` del evento) y M40 caen contra PostgreSQL. Corrida completa de `python -m scripts.redact_old_message_ids`: 1 nota retirada de cada copia, y 0 en la segunda corrida.
+- [x] 9.4 Escribir `backend/tests/test_notas_al_eliminar_la_cuenta.py` (los tres caminos) y comprobar que falla. Después, la retirada en los dos caminos de borrado, antes del `DELETE` y junto a `anonimizar_bitacora`. Luego, suites y mutación M41, una vez por camino.
+  - 2026-10-17: 16 pruebas. Además de los tres caminos: que la nota conserve cuándo, estado, rol y autor; que no toque las notas de otra persona; que las de un administrador esperen a su plazo; la transacción, y la propiedad de `eventos-sueltos` sobre las seis salidas del administrador (antes del cambio en la bitácora caía: `notes_present` pasaba a falso). M41 cae por los tres caminos, y también la retirada movida después del DELETE. Mutaciones añadidas que caen: el administrador recibe la marca de una nota clínica; `notes_present` sin la marca; el borrado retira las notas del administrador (en las dos copias), y el borrado no toca la bitácora. Esta última destapó que `json.dumps` escapaba las tildes y las pruebas no encontraban «Hablé»: corregido aquí y en el ayudante `rastro` de `test_bitacora_tras_eliminar_cuenta.py`.
+- [x] 9.5 Con el skill `frontend-design`: la nota retirada en el historial de la cola y el aviso del campo de notas (`SafetyEvents.tsx`, `schemas/admin.py`, `safety_events_service.py`). Las vitest de las dos cosas se comprueban antes en rojo. Luego, e2e del panel y mutación M42. En el mismo commit, `docs/ADMIN_PANEL.md` (notas de revisión).
+  - 2026-10-17: 3 vitest en `estados-de-eventos-en-el-panel.test.tsx` y `constants/__pruebas__/plazo-de-las-notas.test.ts`, que compara el plazo de la pantalla con el del cron. M42 cae, y las añadidas: el motivo de la retirada al revés, el aviso del revisor cambiado por el del administrador, el aviso fuera de la descripción del campo y otro plazo en pantalla. El aviso (texto para el PO en D13) y la frase de la nota clínica que ve el administrador cambian en `ADMIN_PANEL.md`. No se corrieron e2e: la única que toca esto, `panel-estados.spec.ts:382-383`, busca el comienzo de la frase de la nota oculta («Hay una nota de revisión clínica»), que no cambia; entra en la serie completa del orquestador.
 - [ ] 9.6 **(orquestador, solo lectura; el PO aprueba)** Antes del merge, el ensayo en producción: cuántas notas retiraría la primera corrida en cada copia, de cuántos eventos, y la más antigua.
   - El PO aprueba la cifra y confirma que Railway tiene una copia reciente de la base.
   - Si la tesis va a usar el texto de las notas, se exporta antes.
+  - **Ensayo hecho el 2026-10-17 por el orquestador**, con el usuario de solo lectura: 1 nota con texto en `admin_notes` (la más antigua, del 2026-09-20) y 1 fila `review_safety_event` con `notes`. **Ninguna pasa de 180 días: la primera corrida no retirará nada**; la primera vence hacia el 2027-03-19. Falta que el PO lo apruebe y confirme la copia de la base.
 
 ## 10. Política de contenido (SEG-08b)
 

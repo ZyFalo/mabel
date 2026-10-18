@@ -469,13 +469,16 @@ Railway dispara el `startCommand` **dos veces distintas**:
 Después del deploy del cron service:
 
 1. `cron-redact` → **Deployments** → click en el último deploy → **Logs**.
-2. Buscar líneas con `[redact_message_ids]`. Ejemplos:
+2. Buscar líneas con `[redact_message_ids]` y, desde el 2026-10-17, las dos de `[redact_review_notes]` (el texto de las notas de revisión con más de 180 días, una línea por copia; `docs/DATA_RETENTION_POLICY.md` §10). Ejemplos:
 
 ```
 [redact_message_ids] redacted message_id from 0 safety_events older than 30 days
+[redact_review_notes] removed the text of 0 review notes from 0 safety_events (notes older than 180 days; 0 with an unreadable date left as they were)
+[redact_review_notes] removed the text of 0 review notes from audit_logs (review_safety_event rows older than 180 days)
 ```
 
 - `0` en el primer deploy es **lo esperado**: la BD recién creada no tiene safety_events de >30 días.
+- **Notas de revisión**: el cron también corre en cada despliegue, así que la primera retirada ocurre en el propio despliegue que la trae. El ensayo de solo lectura del 2026-10-17 daba 0 notas vencidas (la más antigua, del 2026-09-20, vence hacia el 2027-03-19). Un número de fechas ilegibles distinto de 0 no es un error —esas entradas se dejan como están—, pero conviene mirar qué escribió esas notas.
 - Si hay `ERROR:` en stderr → revisar §6.3.
 - Si los logs solo muestran `alembic upgrade head` y nada del cron → revisar que `restartPolicyType` no esté como `ALWAYS` (rompería el orden de ejecución).
 

@@ -147,7 +147,8 @@ async def audit_log_action(
 #   - `_CLAVES_SIN_DATOS_PERSONALES`: sin el actor, no dicen de quién son.
 #   - `_CLAVES_DE_TEXTO_LIBRE`: lo que el personal escribe sobre otra persona.
 #     Su actor es el personal, así que borrar la cuenta del estudiante no las
-#     alcanza; su regla es la retención (D13).
+#     alcanza; su regla es la retención (D13): `notes` de `review_safety_event`
+#     se retira a los 180 días (`scripts/redact_old_message_ids.py`).
 #
 # Una llamada cuyo `details` no es un literal está en `_LLAMADAS_REVISADAS`,
 # más abajo, con las claves que puede escribir.
@@ -255,9 +256,11 @@ _CLAVES_SIN_DATOS_PERSONALES = (
 )
 
 # Lo que escribe el personal sobre otra persona: no dice quién es el actor
-# (es el personal) y puede nombrar a quien se refiere. Borrar la cuenta del
-# estudiante no lo alcanza, porque la fila es del personal; lo gobierna la
-# retención, que llega con SEG-09b para `notes` de `review_safety_event`. Las
+# (es el personal) y puede nombrar a quien se refiere. `anonimizar_bitacora`
+# no lo alcanza, porque la fila es del personal; lo gobierna la retención.
+# `notes` de `review_safety_event` (SEG-09b, 2026-10-17) se retira a los 180
+# días (`scripts/redact_old_message_ids.py`) y, si es de revisión clínica, al
+# borrar la cuenta del estudiante (`services/notas_de_revision.py`). Las
 # demás se quedan como rastro de quien actuó.
 _CLAVES_DE_TEXTO_LIBRE = (
     "notes",

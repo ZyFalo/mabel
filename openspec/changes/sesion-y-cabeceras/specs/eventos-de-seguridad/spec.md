@@ -31,13 +31,15 @@
 - **Verificado por**: mutaciones M18, M19 y M20 del diseño
 
 ### Requirement: El texto de las notas de revisión tiene plazo
-El cron de retención L2 (`backend/scripts/redact_old_message_ids.py`) SHALL retirar el texto de cada nota de revisión cuando cumpla el plazo que fija el PO, contado desde la fecha de la propia nota:
+El cron de retención L2 (`backend/scripts/redact_old_message_ids.py`) SHALL retirar el texto de cada nota de revisión cuando cumpla **180 días** (decisión 18 del PO, 2026-10-13), contados desde la fecha de la propia nota:
 - `note` en cada entrada de `safety_events.payload.admin_notes`, contando desde su `at`;
 - `notes` en cada fila `review_safety_event` de `audit_logs`, contando desde su `created_at`.
 
 SHALL conservar la fecha, el estado, el rol y el autor de cada entrada, y dejar una marca de nota retirada con su fecha. Una entrada con una fecha ilegible no SHALL detener la corrida: se deja como está y se cuenta en el registro. La corrida SHALL ser idempotente y escribir en el registro cuántas notas retiró de cada copia.
 
-La cola de crisis SHALL mostrar una nota retirada como retirada, no como «Se cambió el estado sin dejar nota». Su campo de notas SHALL avisar de que la administración técnica también las lee y de que se borran pasado el plazo.
+La cola de crisis SHALL mostrar una nota retirada como retirada, con su fecha, no como «Se cambió el estado sin dejar nota». Su campo de notas SHALL avisar de quién lee la nota y de que su texto se borra a los 180 días, con la verdad de quien escribe: la de revisión clínica, solo revisión clínica (desde `eventos-sin-llaves` el administrador no lee su texto); la de un administrador, la administración y revisión clínica.
+
+Al administrador NO SHALL llegarle la marca de retirada de una nota de revisión clínica, ni en la cola ni en la bitácora, donde `notes_present` sigue en verdadero: esa nota se retira también al borrar la cuenta del estudiante, y la marca le diría de quién era el evento.
 
 #### Scenario: Una nota vencida
 - **GIVEN** en una base PostgreSQL desechable, un evento con una nota escrita hace más del plazo, y su fila `review_safety_event` en la bitácora
@@ -64,8 +66,13 @@ La cola de crisis SHALL mostrar una nota retirada como retirada, no como «Se ca
 
 #### Scenario: El panel
 - **WHEN** el revisor abre un evento con una nota retirada, y cuando escribe una nota nueva
-- **THEN** el historial dice que la nota se retiró y cuándo, y el campo avisa de quién lee la nota y de su plazo
-- **Verificado por**: `frontend/src/pages/admin/__pruebas__/estados-de-eventos-en-el-panel.test.tsx` › «una nota retirada se anuncia como retirada» y › «el campo de notas avisa de quién la lee y de su plazo»
+- **THEN** el historial dice que la nota se retiró, cuándo y por qué (a los 180 días, o al eliminarse la cuenta), y el campo avisa de quién lee la nota y de su plazo
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/estados-de-eventos-en-el-panel.test.tsx` › «una nota retirada se anuncia como retirada», › «el campo de notas avisa de quién la lee y de su plazo» y › «al administrador le dice que su nota la leen los dos roles»; el número, `frontend/src/constants/__pruebas__/plazo-de-las-notas.test.ts`, que lo compara con el del cron
+
+#### Scenario: Lo que recibe cada rol de una nota retirada
+- **WHEN** revisión clínica y el administrador leen la cola con una nota retirada
+- **THEN** el revisor recibe `note_purged_at`; el administrador lo recibe en las notas que escribió un administrador y no en las clínicas
+- **Verificado por**: `backend/tests/test_notas_al_eliminar_la_cuenta.py::test_el_revisor_ve_que_la_nota_se_retiro_y_cuando` y `::test_el_administrador_ve_la_retirada_de_una_nota_suya`
 
 #### Scenario: La primera corrida en producción
 - **GIVEN** el plazo aprobado por el PO
@@ -78,14 +85,28 @@ La cola de crisis SHALL mostrar una nota retirada como retirada, no como «Se ca
 - **THEN** falla la prueba del caso afectado
 - **Verificado por**: mutaciones M35 a M40 y M42 del diseño
 
-### Requirement: Borrar la cuenta del estudiante retira el texto de sus notas de revisión
-Los dos caminos de borrado SHALL retirar, antes del `DELETE` y en la misma transacción que la limpieza de la bitácora, el texto de las notas de todos los eventos del estudiante y de sus copias en `review_safety_event`, sin esperar al plazo. Los caminos son el de la propia persona (`DELETE /users/me`) y el del panel (`DELETE /admin/users/{id}` y el borrado masivo). Se conservan la fecha, el estado, el rol y el autor, como en la retención. La fila `delete_user` que escribe el administrador no cambia.
+### Requirement: Borrar la cuenta del estudiante retira el texto de sus notas de revisión clínica
+Los dos caminos de borrado SHALL retirar, antes del `DELETE` y en la misma transacción que la limpieza de la bitácora, el texto de las notas de **revisión clínica** de todos los eventos del estudiante —y de las antiguas sin rol, que se tratan igual— y de sus copias en `review_safety_event`, sin esperar al plazo. Los caminos son el de la propia persona (`DELETE /users/me`) y el del panel (`DELETE /admin/users/{id}` y el borrado masivo). Se conservan la fecha, el estado, el rol y el autor, como en la retención. La fila `delete_user` que escribe el administrador no cambia.
+
+Las notas que escribió un administrador SHALL esperar a su plazo, y lo que el administrador recibe de esos eventos —la cola, su CSV, el Resumen, el CSV de Seguridad, la bitácora y la respuesta del PATCH— NO SHALL cambiar al retirarlas: él lee el texto de las suyas, y su desaparición le diría de quién era el evento (decisiones 32 y 33 del PO, `eventos-sueltos`).
 
 #### Scenario: Cada camino de borrado
-- **GIVEN** un estudiante con dos eventos revisados con nota
+- **GIVEN** un estudiante con dos eventos revisados con nota clínica
 - **WHEN** se borra su cuenta por cualquiera de los tres caminos
-- **THEN** ninguna de las dos copias de sus notas conserva texto, y los eventos siguen, sin estudiante
-- **Verificado por**: `backend/tests/test_notas_al_eliminar_la_cuenta.py::test_los_caminos_de_borrado_retiran_las_notas` (parametrizada: `propia`, `panel` y `masivo`)
+- **THEN** ninguna de las dos copias de sus notas conserva texto, los eventos siguen, sin estudiante, y cada nota conserva cuándo, estado, rol y autor
+- **Verificado por**: `backend/tests/test_notas_al_eliminar_la_cuenta.py::test_los_caminos_de_borrado_retiran_las_notas` y `::test_la_nota_conserva_cuando_estado_rol_y_autor` (parametrizadas: `propia`, `panel` y `masivo`)
+
+#### Scenario: La nota de un administrador
+- **GIVEN** un evento del estudiante con una nota escrita por un administrador
+- **WHEN** se borra la cuenta por cualquiera de los tres caminos
+- **THEN** esa nota conserva su texto en las dos copias hasta su plazo
+- **Verificado por**: `backend/tests/test_notas_al_eliminar_la_cuenta.py::test_la_nota_de_un_administrador_espera_a_su_plazo`
+
+#### Scenario: Lo que ve el administrador no cambia
+- **GIVEN** un evento con una nota clínica y otra del administrador
+- **WHEN** se retiran las notas de la cuenta y el evento se queda sin estudiante
+- **THEN** cada una de las seis salidas del administrador entrega exactamente lo mismo que antes
+- **Verificado por**: `backend/tests/test_notas_al_eliminar_la_cuenta.py::test_retirar_las_notas_no_cambia_lo_que_ve_el_administrador`
 
 #### Scenario: Guarda invertida
 - **WHEN** uno de los caminos deja de retirar las notas

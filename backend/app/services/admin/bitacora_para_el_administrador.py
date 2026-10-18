@@ -45,6 +45,7 @@ import uuid
 from typing import Any, NamedTuple
 
 from app.core.enmascarado import mask_email
+from app.core.notas_de_revision import MARCA_DE_RETIRADA, tiene_texto
 
 # Una cadena que es, entera, una dirección de correo. Anclada a los dos
 # extremos a propósito: un texto que MENCIONA un correo —la nota de una
@@ -155,8 +156,14 @@ def fila_para_el_administrador(
     # La nota de una revisión de evento, salvo la que escribió un administrador.
     # Por el destino y no por la acción: esta función no recibe la acción, y
     # `safety_event` con `notes` solo lo escribe `review_safety_event`.
+    #
+    # Una nota retirada (SEG-09b) también es una nota: `notes_present` sigue en
+    # verdadero y la marca no sale. Su texto se retira al borrarse la cuenta del
+    # estudiante, y si la fila cambiara, comparar dos lecturas diría qué eventos
+    # eran de esa cuenta (`eventos-sueltos`).
     if target_type == "safety_event" and "notes" in detalles and actor_role != "admin":
         nota = detalles.pop("notes")
-        detalles["notes_present"] = bool(isinstance(nota, str) and nota.strip())
+        retirada = detalles.pop(MARCA_DE_RETIRADA, None)
+        detalles["notes_present"] = tiene_texto(nota) or retirada is not None
 
     return FilaParaElAdministrador(destino, _sin_correos(detalles), oculto)

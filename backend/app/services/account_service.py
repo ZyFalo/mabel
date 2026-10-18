@@ -17,6 +17,7 @@ from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
 from app.services.audit_service import anonimizar_bitacora, audit_log_action
 from app.services.auth_service import AuthService
+from app.services.notas_de_revision import retirar_notas_clinicas
 
 
 class AccountService:
@@ -76,6 +77,10 @@ class AccountService:
         # Qué quita y cómo encuentra las filas: `audit_service.anonimizar_bitacora`,
         # que desde el 2026-09-22 comparte con el borrado desde el panel.
         await anonimizar_bitacora(self.db, user_id=user_id)
+        # Y el texto de las notas de revisión clínica de sus eventos, en sus
+        # dos copias (SEG-09b, 2026-10-17): nombran a la persona. Antes del
+        # DELETE, que pone a NULL el `user_id` de los eventos.
+        await retirar_notas_clinicas(self.db, user_id=user_id)
 
         deleted = await self.user_repo.delete(user_id)
         if not deleted:

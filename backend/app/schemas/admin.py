@@ -193,6 +193,11 @@ class SafetyEventNote(BaseModel):
     # Campo propio, porque `note: None` a secas ya significaba otra cosa en el
     # panel: «se cambió el estado sin dejar nota».
     note_hidden: bool = False
+    # Cuándo se retiró el texto de la nota: a los 180 días o al borrarse la
+    # cuenta del estudiante (SEG-09b, 2026-10-17). Por lo mismo que
+    # `note_hidden`, un campo propio. El administrador no lo recibe en las
+    # notas clínicas: le diría qué eventos eran de una cuenta borrada.
+    note_purged_at: str | None = None
 
 
 class SafetyEventAdminItem(BaseModel):

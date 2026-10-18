@@ -590,6 +590,10 @@ class TestLasNotas:
                 "by_role": "clinical_reviewer",
                 # Sin esta marca, el panel pintaría «se cambió el estado sin dejar nota».
                 "note_hidden": True,
+                # Ni la fecha en que se retiró su texto (SEG-09b): la retira
+                # también el borrado de la cuenta, y la marca diría de quién
+                # era el evento (`test_notas_al_eliminar_la_cuenta.py`).
+                "note_purged_at": None,
             }
         ]
 

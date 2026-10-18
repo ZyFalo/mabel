@@ -121,11 +121,51 @@ function comoRevisor() {
   })
 }
 
+function comoAdministrador() {
+  useAuthStore.setState({
+    token: 'token-de-prueba',
+    isAuthenticated: true,
+    user: {
+      id: 'a-1',
+      email: 'admin@academia.umb.edu.co',
+      display_name: 'Administración',
+      role: 'admin',
+    },
+  })
+}
+
 async function tarjetasDeLaCola() {
   await screen.findAllByText(/aaaa1111|bbbb2222/)
   return screen
     .getAllByRole('button', { expanded: false })
     .filter((b) => /aaaa1111|bbbb2222/.test(b.textContent ?? ''))
+}
+
+/** La cola con estos eventos, y lo demás como en `RESPUESTAS`. */
+function conEventos(eventos: unknown[]) {
+  pedir.mockImplementation((url: string) =>
+    Promise.resolve({
+      data:
+        url === '/admin/safety-events'
+          ? { items: eventos, total: eventos.length, page: 1, page_size: 100 }
+          : (RESPUESTAS[url] ?? {}),
+    }),
+  )
+}
+
+/**
+ * Una nota cuyo texto se retiró (SEG-09b). Horas de mediodía en UTC: el día
+ * es el mismo en cualquier zona en la que corra la prueba.
+ */
+function notaRetirada(escrita: string, retirada: string) {
+  return {
+    at: escrita,
+    status: 'reviewed',
+    note: null,
+    by_role: 'clinical_reviewer',
+    note_hidden: false,
+    note_purged_at: retirada,
+  }
 }
 
 describe('Estados de un evento en el panel', () => {
@@ -169,6 +209,66 @@ describe('Estados de un evento en el panel', () => {
     expect(screen.getByLabelText(/notas/i)).toHaveAttribute(
       'maxlength',
       String(NOTA_DE_REVISION_MAX),
+    )
+  })
+
+  it('una nota retirada se anuncia como retirada', async () => {
+    // Su texto se borró: a los 180 días de escribirse, o antes, al eliminarse
+    // la cuenta del estudiante. Pintarla como «sin dejar nota» diría que el
+    // revisor no anotó nada, y sí lo hizo.
+    comoRevisor()
+    conEventos([
+      {
+        ...evento('e-1', 'aaaa1111', 'reviewed'),
+        notes_history: [
+          notaRetirada('2026-03-01T15:00:00Z', '2026-08-29T15:00:00Z'),
+          notaRetirada('2026-09-20T15:00:00Z', '2026-10-01T15:00:00Z'),
+        ],
+      },
+    ])
+    montar(<SafetyEvents />)
+
+    // El historial de revisiones vive en la ficha de la lista, no en la línea
+    // de tiempo de la vista por sesiones.
+    fireEvent.click(await screen.findByRole('tab', { name: 'Lista de eventos' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Expandir fila' }))
+
+    expect(
+      await screen.findByText('Nota retirada el 29/08/2026, a los 180 días de escribirse.'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('Nota retirada el 01/10/2026, al eliminarse la cuenta del estudiante.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/sin dejar nota/i)).not.toBeInTheDocument()
+  })
+
+  it('el campo de notas avisa de quién la lee y de su plazo', async () => {
+    comoRevisor()
+    montar(<SafetyEvents />)
+
+    const [activa] = await tarjetasDeLaCola()
+    fireEvent.click(activa)
+    fireEvent.click(await screen.findByRole('button', { name: /marcar como revisado/i }))
+
+    // Como descripción del campo, para que la lea también quien usa un lector
+    // de pantalla al llegar a él, y no solo quien mira debajo.
+    expect(screen.getByLabelText(/notas/i)).toHaveAccessibleDescription(
+      'Solo revisión clínica lee esta nota. Su texto se borra a los 180 días.',
+    )
+  })
+
+  it('al administrador le dice que su nota la leen los dos roles', async () => {
+    // La nota que escribe un administrador sí la lee la administración (es
+    // suya), y también revisión clínica: decirle «solo revisión clínica»
+    // sería falso.
+    comoAdministrador()
+    montar(<SafetyEvents />)
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Expandir fila' }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: /marcar como revisado/i }))
+
+    expect(screen.getByLabelText(/notas/i)).toHaveAccessibleDescription(
+      'Esta nota la leen la administración y revisión clínica. Su texto se borra a los 180 días.',
     )
   })
 

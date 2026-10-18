@@ -44,6 +44,7 @@ from app.repositories.password_reset_repository import PasswordResetRepository
 from app.schemas.admin import UserAdminDetail, UserAdminListItem
 from app.services.audit_service import anonimizar_bitacora, audit_log_action
 from app.services.auth_service import AuthService, nuevo_token_de_contrasena
+from app.services.notas_de_revision import retirar_notas_clinicas
 
 # Cuentas de personal: no son participantes del estudio y no se gestionan
 # con el ciclo de vida pensado para estudiantes (deshabilitar, eliminar,
@@ -778,6 +779,9 @@ class AdminUsersService:
         # y su correo en la bitácora. La fila `delete_user` de arriba no la
         # alcanza. Antes del DELETE, que pone `actor_id` a NULL.
         await anonimizar_bitacora(self.db, user_id=user.id)
+        # Y el texto de sus notas de revisión clínica (SEG-09b, 2026-10-17),
+        # como cuando la persona borra su cuenta. Antes del DELETE.
+        await retirar_notas_clinicas(self.db, user_id=user.id)
         await self.db.delete(user)
         await self.db.commit()
 
@@ -918,6 +922,7 @@ class AdminUsersService:
         # La misma limpieza que en el borrado individual, y antes del DELETE.
         for u in users_to_delete:
             await anonimizar_bitacora(self.db, user_id=u.id)
+            await retirar_notas_clinicas(self.db, user_id=u.id)
         for u in users_to_delete:
             await self.db.delete(u)
 

@@ -25,6 +25,7 @@ from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.fechas import dia_de_bogota
+from app.core.notas_de_revision import MARCA_DE_RETIRADA
 from app.models.safety_event import SafetyEvent
 from app.models.user import User
 from app.repositories.safety_event_repository import CIFRAS_DE_GRAVEDAD, SafetyEventRepository
@@ -112,12 +113,14 @@ def _extract_notes_history(payload: dict | None) -> list[SafetyEventNote]:
         note = entry.get("note")
         if note is None:
             note = entry.get("notes")
+        retirada = entry.get(MARCA_DE_RETIRADA)
         history.append(
             SafetyEventNote(
                 at=str(entry["at"]) if entry.get("at") is not None else None,
                 status=str(entry["status"]) if entry.get("status") is not None else None,
                 note=str(note) if note is not None else None,
                 by_role=str(entry["by_role"]) if entry.get("by_role") is not None else None,
+                note_purged_at=str(retirada) if retirada is not None else None,
             )
         )
     return history
@@ -218,9 +221,16 @@ def _notas_para_el_administrador(payload: dict | None) -> list[SafetyEventNote]:
     El texto lo escribe quien atiende a la persona, y es natural que la nombre.
     Las que escribió otro administrador sí se entregan: son suyas. Una entrada
     antigua sin `by_role` no se sabe de quién es, y se trata como clínica.
+
+    De una nota clínica tampoco sale si se retiró su texto (SEG-09b): se retira
+    al borrarse la cuenta del estudiante, y la marca le diría qué eventos eran
+    de esa cuenta (`eventos-sueltos`). Para el administrador, una nota clínica
+    se ve igual antes y después.
     """
     return [
-        nota if nota.by_role == "admin" else nota.model_copy(update={"note": None, "note_hidden": True})
+        nota
+        if nota.by_role == "admin"
+        else nota.model_copy(update={"note": None, "note_hidden": True, "note_purged_at": None})
         for nota in _extract_notes_history(payload)
     ]
 

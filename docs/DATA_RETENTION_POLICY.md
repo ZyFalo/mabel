@@ -122,6 +122,8 @@ Existe desde la fase 8 (`DELETE /admin/users/{user_id}` y la acción masiva `del
 
 Desde el 2026-09-22 limpia además la bitácora del estudiante exactamente como el borrado de la propia persona (§3.1): antes, borrar desde el panel conservaba su IP, sus nombres y su correo. Decisión del PO de ese día.
 
+Desde el 2026-10-17 los dos caminos retiran también el texto de las notas de revisión clínica de los eventos del estudiante, en sus dos copias (§10, «Las notas de revisión»).
+
 ### 6.5 Una conversación sin historial: qué viaja y qué se guarda (2026-09-26)
 
 Con `save_history` apagado, la conversación abierta **recuerda lo hablado sin que el servidor lo guarde** (flujo aprobado por el PO el 2026-09-26, cambio `flujo-del-estudiante`). Hasta esa fecha el servidor mandaba al modelo solo el último mensaje y Mabel respondía cada uno como si fuera el primero.
@@ -140,11 +142,11 @@ La clave de las firmas se deriva de `JWT_SECRET` y no se guarda en ningún sitio
 Un evento de riesgo es un dato de salud de una persona identificable. La minimización (Ley 1581/2012, art. 4) no se cumple solo ocultando el nombre: hay que ocultar también lo que permite llegar a él.
 
 - **Revisión clínica** recibe el evento entero y la identidad del estudiante, y cada lectura deja una fila `view_student_identity`.
-- **Administración** recibe lo que necesita para operar la cola, y nada con lo que unir un evento a una persona: el día y no la hora, la gravedad y las claves que casaron, la conversación (salvo en los eventos que nacen de un reporte) y que hay una nota de revisión, sin su texto. Los dos CSV que tocan eventos no llevan ningún seudónimo de persona, y ninguna cifra del panel cuenta personas con eventos. La hora tampoco se deduce de cómo responde el panel: el filtro por fechas corta el día en Bogotá y el Resumen cuenta los eventos de hoy, no una ventana de 24 horas.
+- **Administración** recibe lo que necesita para operar la cola, y nada con lo que unir un evento a una persona: el día y no la hora, la gravedad y las claves que casaron, la conversación (salvo en los eventos que nacen de un reporte) y que hay una nota de revisión, sin su texto ni, si es de revisión clínica, si ese texto ya se retiró (§10). Los dos CSV que tocan eventos no llevan ningún seudónimo de persona, y ninguna cifra del panel cuenta personas con eventos. La hora tampoco se deduce de cómo responde el panel: el filtro por fechas corta el día en Bogotá y el Resumen cuenta los eventos de hoy, no una ventana de 24 horas.
 - **Lo que queda**: un evento con su día y su gravedad, frente a las sesiones con hora de cada estudiante, que el administrador sí ve. El PO lo aceptó el 2026-10-13: engrosar también esas horas le quitaría al panel la hora en casi todas sus pantallas. Queda también que quien tiene el panel abierto ve llegar cada evento, que el PO aceptó (decisión 34). Lo que cambiaba cuando un estudiante hacía algo se cerró el mismo día (`eventos-sueltos`): el administrador no recibe la conversación de ningún evento, que se vaciaba al borrarla, y la pestaña Seguridad cuenta todos los eventos, porque con el filtro de la investigación quien entraba o salía dejaba ver cuáles eran los suyos (`docs/ADMIN_PANEL.md` §4, «Lo que queda»).
 - **Los eventos de seguridad y la investigación.** Cuentan para la operación del sistema de todos los estudiantes, como ya contaban en la cola y el Resumen: es el protocolo SOS. Solo entran en las cifras de la tesis los de quien acepta la investigación, y esas cifras se calculan una sola vez, al cerrar el estudio (`backend/scripts/cifras_de_seguridad_de_la_tesis.py`). El consentimiento v3.1 tiene que decirlo así.
 
-Nada se borra ni se transforma en la base: es lo que sale hacia cada rol lo que cambia. Detalle en `docs/ADMIN_PANEL.md` §4 y §10.4.bis.
+Nada de esto borra ni transforma la base: es lo que sale hacia cada rol lo que cambia. Lo que sí se borra es el texto de las notas de revisión, a su plazo o con la cuenta (§10). Detalle en `docs/ADMIN_PANEL.md` §4 y §10.4.bis.
 
 ### 6.7 El check-in: no sale hacia ningún rol del panel (2026-10-17)
 
@@ -227,7 +229,7 @@ CREATE INDEX idx_sessions_user_visible
 
 ## 10. Cron de redacción L2 — `redact_old_message_ids`
 
-**Implementación**: `backend/scripts/redact_old_message_ids.py` + `railway.cron.toml`.
+**Implementación**: `backend/scripts/redact_old_message_ids.py` + `railway.cron.toml`. Desde el 2026-10-17 retira además, en la misma corrida, el texto de las notas de revisión con más de 180 días (abajo, «Las notas de revisión»).
 **Cadencia**: diaria, 03:00 UTC (22:00 hora Bogotá — off-peak).
 **Service Railway**: separado del web (`uvicorn`), mismo Dockerfile, `restartPolicyType="NEVER"`.
 
@@ -257,6 +259,29 @@ Los `safety_events` son la línea base de alarma de seguridad (suicidio, autoles
 - Investigación de la tesis (anonymizada — el `user_id` ya pudo quedar NULL por D-14, ver Evo 005b).
 
 Redactar solo el `message_id` rompe la correlación con un turno específico (que el estudiante puede haber borrado) sin perder señal estadística.
+
+### Las notas de revisión: 180 días desde cada nota (SEG-09b, 2026-10-17)
+
+Cada nota con que se revisa un evento vive en dos copias: la entrada de `safety_events.payload.admin_notes` (`{at, status, note, by_role, by_id}`) y la fila `review_safety_event` de la bitácora (`details.notes`). Quien la escribe atiende a la persona, y es natural que la nombre. Hasta esta fecha ninguna de las dos copias tenía plazo, y borrar la cuenta no las tocaba.
+
+**Plazo** (decisión 18 del PO, 2026-10-13): el texto se retira a los **180 días**, contados desde la fecha de **cada nota** (`at`, y `created_at` en la bitácora), no desde el evento: una revisión escrita tarde sobre un evento viejo cumple su plazo entero. Lo hace el mismo cron, en la misma transacción que el `message_id`, con su propia constante (`NOTE_RETENTION_DAYS = 180`). Las dos copias se leen con `SELECT … FOR UPDATE` y se reescriben en Python, con las funciones de `backend/app/core/notas_de_revision.py`, que definen qué es retirar una nota también para el borrado de una cuenta.
+
+**Qué se quita y qué se queda**: se quita el texto (`note` en la entrada; `notes` pasa a `null` en la fila). Se quedan la fecha, el estado, el rol y el autor —quién revisó y cuándo es el rastro de la revisión—, más una marca `note_purged_at` con la fecha de la retirada, para que el panel diga «nota retirada» y no «se cambió el estado sin dejar nota». Una revisión sin nota no se toca. Una entrada con una fecha que no se puede leer se deja como está y se cuenta en el registro: no detiene la corrida. Es idempotente: lo retirado ya no tiene texto.
+
+**Al borrar la cuenta** (los dos caminos, §3.1 y §6.4): se retiran en el acto, sin esperar al plazo, las notas de **revisión clínica** de los eventos del estudiante —y las antiguas sin rol, que se tratan igual—, en las dos copias, antes del DELETE y en la misma transacción que la limpieza de la bitácora (`backend/app/services/notas_de_revision.py`). Las que escribió un administrador esperan a su plazo: el administrador lee el texto de las suyas, y si desapareciera al borrar una cuenta, comparar dos lecturas de la cola le diría de quién era el evento, que es lo que cerró `eventos-sueltos` (decisiones 32 y 33). Esa nota no puede nombrar al estudiante: el administrador no sabe quién es (D-29). Por lo mismo, de una nota clínica el administrador no recibe la marca de retirada, y en la bitácora sigue viendo `notes_present: true`.
+
+**Quién lee la nota** (lo dice el aviso del campo, en la cola): la de revisión clínica, solo revisión clínica; la de un administrador, la administración y revisión clínica. Ningún CSV la exporta.
+
+**Registro**: dos líneas por corrida, además de la de `message_id`:
+
+```
+[redact_review_notes] removed the text of N review notes from M safety_events (notes older than 180 days; K with an unreadable date left as they were)
+[redact_review_notes] removed the text of N review notes from audit_logs (review_safety_event rows older than 180 days)
+```
+
+**La primera corrida en producción**: ensayo de solo lectura del 2026-10-17 (el orquestador): 1 nota con texto en `admin_notes` (la más antigua, del 2026-09-20) y 1 fila `review_safety_event` con `notes`. Ninguna pasa de 180 días: la primera corrida no retira nada; la primera nota vence hacia el 2027-03-19. Si la tesis fuera a analizar el texto de las notas, habría que exportarlo antes.
+
+**Pruebas**: `backend/tests/postgres/test_retencion_de_notas.py` (el cron, contra PostgreSQL) y `backend/tests/test_notas_al_eliminar_la_cuenta.py` (los caminos de borrado y que el administrador no vea cambiar nada). Si se cambia el plazo, cambia también `DIAS_DEL_TEXTO_DE_UNA_NOTA` en `frontend/src/constants/notasDeRevision.ts`, que lo dice en pantalla; una prueba de vitest los compara.
 
 ### Operación manual
 
