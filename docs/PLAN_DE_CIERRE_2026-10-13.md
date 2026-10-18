@@ -137,6 +137,11 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 48 | Lote de diseño de D1 (página con capturas, 2026-10-17) | Aprobadas P01 a P07 y P09 a P11. P08, con la variante del PO: la entrada conserva el rojo UMB y gana a Mabel (una lámina a lápiz sobre el panel rojo en escritorio; en el móvil, el retrato asoma por el borde de la franja roja). La versión en papel cálido queda descartada | — |
 | 49 | Resaltado de palabras (sale con la 25) | Siempre encendido en el chat, como ya está en el modo voz. Solo desaparece el interruptor | Sí |
 | 50 | Panel de administración | Repaso a fondo de todas sus pantallas y acciones para que sea más cómodo, intuitivo y fácil, empezando por el Resumen y los eventos de seguridad: información jerarquizada, estructurada y ordenada, y sin descuidar el móvil. Absorbe ⑬ `coherencia-del-panel` | — |
+| 51 | Responsive | Al ser una PWA, todas las pantallas tienen que verse bien en cualquier tamaño: móviles en vertical y en horizontal, tabletas, portátiles y pantallas grandes, también instalada y con muesca. Se valida con una matriz de tamaños medida en e2e (Chromium y WebKit), no a ojo; sin aparato real (23) | — |
+| 52 | Segunda capa de la detección (B1) | Cuenta como evento y abre el SOS solo cuando Mabel nombra una línea de crisis, como decía la 21; no cuando solo pregunta si la persona está a salvo, dónde o con quién, o si piensa quitarse la vida. Medido: 25 de 72 respuestas de riesgo y 9 de 24 pedidos con malestar, frente a 32 y 13 con las cuatro señales | No |
+| 53 | Vocabulario de riesgo | Aprobadas las 233 claves (las 160 de ⑦ más 73 erratas y familias), con sus falsos positivos. Llegan a producción con un solo SQL al final (20) | Sí |
+| 54 | Gravedad de la derivación | 5, la máxima, revisable con Bienestar | Sí |
+| 55 | Números inventados por Mabel | Se filtran: un número que no está entre las líneas configuradas se corta y se sustituye por una frase que manda al botón SOS. Mabel v1 inventó dos en 72 respuestas a preguntas informativas | Sí |
 
 ---
 
