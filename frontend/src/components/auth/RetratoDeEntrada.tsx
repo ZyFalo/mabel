@@ -11,7 +11,9 @@ import MabelPortrait from '../voice/MabelPortrait'
  *   entero y su nombre al pie, prendida con una cinta al panel rojo, encima
  *   del lema;
  * - `CirculoDeMabel`, en el móvil: su cara en un círculo que asoma por el
- *   borde de la franja roja.
+ *   borde de la franja roja, centrado;
+ * - `RetratoDeBienvenida`, en escritorio: la misma cara, centrada encima del
+ *   título en la portada, «Iniciar sesión» y «Recuperar contraseña».
  *
  * Las dos son decorativas (`aria-hidden`): el nombre ya está en el texto, y un
  * lector de pantalla no tiene nada que anunciar. Usan las mismas capas que
@@ -69,6 +71,21 @@ export function CirculoDeMabel() {
   return (
     <span className="entrada-circulo" aria-hidden="true">
       <MabelPortrait size={80} />
+    </span>
+  )
+}
+
+/**
+ * Su cara, centrada encima del título de la columna blanca, en escritorio y en
+ * el portátil (2026-10-18, petición del PO). La usan la portada, «Iniciar
+ * sesión» y «Recuperar contraseña», las pantallas donde cabe sin empujar la
+ * acción principal fuera de la pantalla a 1366 × 768. Decorativa, como las
+ * otras dos: el nombre ya está en el texto.
+ */
+export function RetratoDeBienvenida() {
+  return (
+    <span className="entrada-bienvenida" aria-hidden="true">
+      <MabelPortrait size={88} />
     </span>
   )
 }

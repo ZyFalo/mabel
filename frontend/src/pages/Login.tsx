@@ -7,6 +7,7 @@ import { useAuthStore } from '../stores/authStore'
 import { useIsPWA } from '../hooks/useIsPWA'
 import { homeForRole } from '../constants/roles'
 import AuthShell from '../components/auth/AuthShell'
+import { RetratoDeBienvenida } from '../components/auth/RetratoDeEntrada'
 import Input from '../components/settings/primitives/Input'
 import { INSTITUTIONAL_EMAIL_PLACEHOLDER } from '../constants/auth'
 
@@ -133,22 +134,27 @@ export default function Login() {
           <ArrowLeft size={14} strokeWidth={2.25} />
           Volver al inicio
         </Link>
-        <h1
-          id="titulo-login"
-          style={{
-            fontSize: 26,
-            fontWeight: 700,
-            margin: '0 0 6px',
-            letterSpacing: '-0.015em',
-            color: 'var(--ink-900)',
-            fontFamily: 'var(--font-sans)',
-          }}
-        >
-          Iniciar sesión
-        </h1>
-        <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 24px' }}>
-          Ingresa tus credenciales para continuar.
-        </p>
+        {/* Mabel encima del título, en escritorio (petición del PO,
+            2026-10-18): aquí cabe sin bajar «Iniciar sesión» de la pantalla. */}
+        <RetratoDeBienvenida />
+        <div className="entrada-encabezado">
+          <h1
+            id="titulo-login"
+            style={{
+              fontSize: 26,
+              fontWeight: 700,
+              margin: '0 0 6px',
+              letterSpacing: '-0.015em',
+              color: 'var(--ink-900)',
+              fontFamily: 'var(--font-sans)',
+            }}
+          >
+            Iniciar sesión
+          </h1>
+          <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 24px' }}>
+            Ingresa tus credenciales para continuar.
+          </p>
+        </div>
 
         {successToast && (
           <div

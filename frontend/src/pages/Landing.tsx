@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Heart, ArrowRight } from 'lucide-react'
 import AuthShell from '../components/auth/AuthShell'
+import { RetratoDeBienvenida } from '../components/auth/RetratoDeEntrada'
 import { INSTITUTIONAL_EMAIL_DOMAIN } from '../constants/auth'
 
 export default function Landing() {
@@ -59,28 +60,34 @@ export default function Landing() {
       }
     >
       <div>
-        <h1
-          style={{
-            fontSize: 28,
-            fontWeight: 700,
-            margin: '0 0 6px',
-            letterSpacing: '-0.015em',
-            color: 'var(--ink-900)',
-            fontFamily: 'var(--font-sans)',
-          }}
-        >
-          Hola, bienvenido/a
-        </h1>
-        <p
-          style={{
-            fontSize: 14,
-            color: 'var(--ink-500)',
-            margin: '0 0 28px',
-            lineHeight: 1.55,
-          }}
-        >
-          Tu acompañamiento psicoeducativo empieza aquí. Elige cómo continuar.
-        </p>
+        {/* Mabel encima del saludo, en escritorio, y el saludo centrado con
+            ella (petición del PO, 2026-10-18). En el móvil ya asoma por la
+            franja. */}
+        <RetratoDeBienvenida />
+        <div className="entrada-encabezado">
+          <h1
+            style={{
+              fontSize: 28,
+              fontWeight: 700,
+              margin: '0 0 6px',
+              letterSpacing: '-0.015em',
+              color: 'var(--ink-900)',
+              fontFamily: 'var(--font-sans)',
+            }}
+          >
+            Hola, bienvenido/a
+          </h1>
+          <p
+            style={{
+              fontSize: 14,
+              color: 'var(--ink-500)',
+              margin: '0 0 28px',
+              lineHeight: 1.55,
+            }}
+          >
+            Tu acompañamiento psicoeducativo empieza aquí. Elige cómo continuar.
+          </p>
+        </div>
 
         {/* Las dos únicas salidas de esta pantalla van juntas y llevan a otra
             página: eso es navegación, no una pila de enlaces sueltos. Con

@@ -85,7 +85,7 @@ Bajo 768 px, las cuatro pestañas de Ajustes SHALL caber a la vista sin desplaza
 - **Verificado por**: `frontend/e2e/ajustes-navegables.spec.ts` (320, 375 y 768), `frontend/src/components/settings/__pruebas__/pestanas-en-el-movil.test.tsx` y la matriz de la decisión 51
 
 ### Requirement: La entrada conserva el rojo UMB y enseña a Mabel
-Las pantallas de `AuthShell` SHALL conservar el panel y la franja en rojo UMB y SHALL mostrar a Mabel: en escritorio, una lámina de papel con su retrato a lápiz sobre el panel rojo; en el móvil, un retrato circular que asoma por el borde inferior de la franja. El retrato SHALL ser decorativo (`aria-hidden`) y NO SHALL tapar ningún campo ni botón, también a 320 px.
+Las pantallas de `AuthShell` SHALL conservar el panel y la franja en rojo UMB y SHALL mostrar a Mabel: en escritorio, una lámina de papel con su retrato a lápiz, centrada en el panel rojo; en el móvil, un retrato circular centrado que asoma por el borde inferior de la franja. En escritorio, la portada, «Iniciar sesión» y «Recuperar contraseña» SHALL llevar además su cara en un círculo centrado encima del título, con el título centrado, siempre que quepa sin desplazar la acción principal a 1366 × 768 (peticiones del PO del 2026-10-18). El retrato SHALL ser decorativo (`aria-hidden`) y NO SHALL tapar ningún campo ni botón, también a 320 px.
 
 #### Scenario: Escritorio y móvil
 - **WHEN** se abre la portada a 1440 × 900 y a 390 × 844

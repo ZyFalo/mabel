@@ -1,6 +1,11 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import AuthShell from '../AuthShell'
+import { renderEnRuta } from '../../../test/render'
+import Landing from '../../../pages/Landing'
+import Login from '../../../pages/Login'
+import ForgotPassword from '../../../pages/ForgotPassword'
+import Register from '../../../pages/Register'
 import { violacionesDeAccesibilidad } from '../../../test/render'
 // `?raw` trae la hoja como texto, como en `tokens-de-color.test.ts`.
 import cssFuente from '../../../index.css?raw'
@@ -26,6 +31,10 @@ function montar() {
     </AuthShell>,
   )
 }
+
+vi.mock('../../../api/client', () => ({
+  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn() },
+}))
 
 /** Las capas del retrato: las mismas de `LayeredMabelAvatar`, de `public/avatar/capasAvatar`. */
 function capasDe(el: Element) {
@@ -92,5 +101,52 @@ describe('P08b · Mabel en la entrada', () => {
     expect(relleno, 'el formulario arranca detrás del círculo').toBeGreaterThanOrEqual(73 + asoma)
     // Y el foco, al subir con el tabulador, se para debajo de los dos.
     expect(css).toMatch(/body:has\(\.entrada-principal\)\s*\{\s*scroll-padding-top:/)
+  })
+
+  it('la lámina y el círculo van centrados (petición del PO, 2026-10-18)', () => {
+    const inicio = cssFuente.indexOf('/* La entrada con Mabel')
+    const css = cssFuente.slice(inicio, cssFuente.indexOf('/* ===', inicio + 10))
+    // La lámina, centrada en el panel rojo: márgenes automáticos a los dos lados.
+    expect(css).toMatch(/\.entrada-lamina\s*\{[^}]*margin:\s*0 auto \d+px;/)
+    // El círculo, centrado en la franja del móvil.
+    expect(css).toMatch(
+      /\.entrada-circulo\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);/,
+    )
+  })
+})
+
+describe('Mabel encima del título, en escritorio (petición del PO, 2026-10-18)', () => {
+  const retrato = (container: HTMLElement) => container.querySelector('.entrada-bienvenida')
+
+  it.each([
+    ['la portada', Landing, '/'],
+    ['«Iniciar sesión»', Login, '/login'],
+    ['«Recuperar contraseña»', ForgotPassword, '/forgot-password'],
+  ])(
+    '%s lleva su cara encima del título, decorativa, y el título se centra con ella',
+    (_, Pagina, ruta) => {
+      const { container } = renderEnRuta(<Pagina />, { ruta })
+      const cara = retrato(container)
+      expect(cara, 'no está el retrato de bienvenida').not.toBeNull()
+      expect(cara).toHaveAttribute('aria-hidden', 'true')
+      const titulo = screen.getByRole('heading', { level: 1 })
+      // Encima del título, y el título dentro del bloque que se centra.
+      expect(cara!.compareDocumentPosition(titulo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(titulo.closest('.entrada-encabezado')).not.toBeNull()
+    },
+  )
+
+  it('el registro no la lleva: a 1366 × 768 bajaría «Crear mi cuenta» de la pantalla', () => {
+    const { container } = renderEnRuta(<Register />, { ruta: '/register' })
+    expect(retrato(container)).toBeNull()
+  })
+
+  it('solo en escritorio y con alto, como la lámina; en el móvil ya asoma el círculo', () => {
+    const inicio = cssFuente.indexOf('/* La entrada con Mabel')
+    const css = cssFuente.slice(inicio, cssFuente.indexOf('/* ===', inicio + 10))
+    expect(css).toMatch(/\.entrada-bienvenida\s*\{\s*display:\s*none;/)
+    expect(css).toMatch(
+      /@media \(min-width: 768px\) and \(min-height: \d+px\)\s*\{\s*\.entrada-bienvenida\s*\{\s*display:\s*block;/,
+    )
   })
 })

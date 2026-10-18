@@ -131,8 +131,14 @@ Corridas con el cerrojo, la primera vez cayeron diez que esperaban lo de antes:
 - [x] 19.1 La cara de preocupación se quedaba puesta: el temporizador que la devolvía a la de siempre se cancelaba al cerrarse el panel SOS, y cerrado antes de 12 s la preocupación seguía el resto de la conversación. Ahora la sostiene `hooks/usePreocupacionTrasElPanel.ts` mientras el panel está abierto y 12 s después de cerrarlo. `pages/__pruebas__/preocupacion-del-avatar.test.tsx` (3; caían las tres). Mutaciones D1E-M33 (sin el rato tras cerrar), M33b (el rato no se acaba nunca) y M33c (sin preocupación con el panel abierto): caen
 - [x] 19.2 «Reportar mensaje» sin historial: aparecía en respuestas que el servidor no guardó (`done-<marca>`, `saludo-<id>`) y el reporte fallaba. Ahora solo se ofrece en lo guardado (`estaGuardado`, id UUID, la misma regla con que el chat ya evitaba preguntar si estaban reportadas). `pages/__pruebas__/reportar-sin-historial.test.tsx` (2; caía la primera). Mutación D1E-M34: cae. Sin cambios en el servidor; si el PO quiere poder reportar sin historial, el servidor tendría que aceptar el texto de la respuesta (pregunta al PO)
 
-## 20. Cierre
+## 20. La entrada, centrada y con Mabel encima del título (dos peticiones del PO, 2026-10-18)
 
-- [ ] 20.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
-- [ ] 20.2 `openspec validate pulido-del-estudiante --strict`
-- [ ] 20.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador
+- [x] 20.a La lámina, centrada en el panel rojo (antes, a la derecha); el círculo del móvil, centrado en la franja (antes, a la derecha). A 320 px le deja 10 px de holgura al «Mabel IA» de la franja (medido)
+- [x] 20.b `RetratoDeBienvenida` (`auth/RetratoDeEntrada.tsx`): su cara en un círculo de 96 px encima del título, con el título y la entradilla centrados (`.entrada-encabezado`), en escritorio y con el alto de la lámina (`min-height: 760px`), en la portada, «Iniciar sesión» y «Recuperar contraseña». Medido a 1366 × 768: la portada ocupa de 82 a 686 px y «Iniciar sesión» acaba en 618, sin desplazar. No va en el registro («Crear mi cuenta» bajaría de 732 a unos 840 px), el consentimiento, el onboarding ni las páginas de aviso, que ya llevan su icono encima del título
+- [x] 20.c `auth/__pruebas__/entrada-con-mabel.test.tsx` (de 4 a 10). Mutaciones D1E-M35 (la lámina a la derecha), M35b (el círculo a la derecha) y M35c («Iniciar sesión» sin el retrato): caen. Capturas nuevas `p08b-entrada{,-login,-register,-forgot-password}-{d,l,m,se,t}.png`
+
+## 21. Cierre
+
+- [ ] 21.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
+- [ ] 21.2 `openspec validate pulido-del-estudiante --strict`
+- [ ] 21.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador

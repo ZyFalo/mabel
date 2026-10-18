@@ -4,6 +4,7 @@ import { Mail, ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import apiClient from '../api/client'
 import { estadoDeError, formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
+import { RetratoDeBienvenida } from '../components/auth/RetratoDeEntrada'
 import Input from '../components/settings/primitives/Input'
 import { INSTITUTIONAL_EMAIL_PLACEHOLDER } from '../constants/auth'
 
@@ -71,21 +72,26 @@ export default function ForgotPassword() {
           <ArrowLeft size={14} strokeWidth={2.25} />
           Volver al inicio de sesión
         </Link>
-        <h1
-          style={{
-            fontSize: 26,
-            fontWeight: 700,
-            margin: '0 0 6px',
-            letterSpacing: '-0.015em',
-            color: 'var(--ink-900)',
-            fontFamily: 'var(--font-sans)',
-          }}
-        >
-          Recuperar contraseña
-        </h1>
-        <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 18px' }}>
-          Ingresa tu email institucional y te enviaremos instrucciones.
-        </p>
+        {/* Mabel encima del título, en escritorio (petición del PO,
+            2026-10-18), como en «Iniciar sesión». */}
+        <RetratoDeBienvenida />
+        <div className="entrada-encabezado">
+          <h1
+            style={{
+              fontSize: 26,
+              fontWeight: 700,
+              margin: '0 0 6px',
+              letterSpacing: '-0.015em',
+              color: 'var(--ink-900)',
+              fontFamily: 'var(--font-sans)',
+            }}
+          >
+            Recuperar contraseña
+          </h1>
+          <p style={{ fontSize: 13.5, color: 'var(--ink-500)', margin: '0 0 18px' }}>
+            Ingresa tu email institucional y te enviaremos instrucciones.
+          </p>
+        </div>
 
         {/* Aquí vivía un aviso de que el envío por correo «aún no está
             disponible en esta versión» y que había que escribirle al
