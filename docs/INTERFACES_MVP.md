@@ -728,7 +728,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Composer**: Botón mute (Volume2/VolumeX) | toggle | `toggleMute()` (TTS) | `ttsEnabled === true` |
 | **Composer**: Botón enviar (ArrowRight circular) | botón submit | `handleSend` → `POST /api/v1/sessions/{id}/messages` (SSE stream) | `value.trim() && !disabled` |
 | Acciones bajo el último mensaje de Mabel de cada grupo — «Copiar» | botón | `navigator.clipboard.writeText(content)` + toast | hover/focus en escritorio; siempre visibles en táctil (`@media (hover: none)`) |
-| Hover por burbuja asistente — botón "Reportar" (Flag) | botón | `setReportMessageId(msg.id)` → abre `ReportModal` (#11) | hover sobre burbuja, `!isReported` |
+| Hover por burbuja asistente — botón "Reportar" (Flag) | botón | `setReportMessageId(msg.id)` → abre `ReportModal` (#11) | hover sobre burbuja, `!isReported` y solo en respuestas guardadas (`estaGuardado`, id UUID): sin historial no se ofrece, porque un reporte apunta a un mensaje del servidor y ahí no hay ninguno (antes aparecía y el reporte fallaba, 2026-10-18) |
 | Banner "Mabel está despertando" | indicador pasivo | — | `llm.status === 'cold'` |
 | FAB SOS (StudentLayout) | botón | abre `SosPanel` | siempre |
 | `ConfirmModal` «¿Finalizar la conversación?» | modal | `handleEndSession` (PATCH endSession) | `showEndModal` |

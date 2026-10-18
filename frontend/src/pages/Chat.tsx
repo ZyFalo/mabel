@@ -39,6 +39,7 @@ import Scrollable from '../components/ui/Scrollable'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useEsperaDelModelo from '../hooks/useEsperaDelModelo'
 import useSorpresaDelSaludo, { llegaConMalestar } from '../hooks/useSorpresaDelSaludo'
+import usePreocupacionTrasElPanel from '../hooks/usePreocupacionTrasElPanel'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
 import StreamingIndicator from '../components/chat/StreamingIndicator'
 import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
@@ -54,6 +55,17 @@ function formatTime(dateStr: string) {
 
 const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/**
+ * Si el servidor tiene este mensaje: sus identificadores son UUID. Sin
+ * historial no guarda nada, y las respuestas viven solo en el hilo de esta
+ * pantalla con un identificador del cliente (`done-<marca>`, `saludo-<id>`).
+ * Solo lo guardado se puede reportar: un reporte apunta a un mensaje del
+ * servidor, y antes el botón aparecía igual y el reporte fallaba (2026-10-18).
+ */
+function estaGuardado(id: string): boolean {
+  return ES_UUID.test(id)
+}
+
 async function loadReportedIds(
   messages: { id: string; role: string }[],
 ): Promise<{ reported: Set<string>; failed: Set<string> }> {
@@ -61,7 +73,7 @@ async function loadReportedIds(
   // (`done-<marca de tiempo>`) cuando el servidor no guarda historial.
   // Preguntar por él devolvía 422 tras cada respuesta. Solo se consulta lo
   // que el servidor conoce.
-  const assistantMsgs = messages.filter((m) => m.role === 'assistant' && ES_UUID.test(m.id))
+  const assistantMsgs = messages.filter((m) => m.role === 'assistant' && estaGuardado(m.id))
   if (assistantMsgs.length === 0) return { reported: new Set(), failed: new Set() }
 
   const results = await Promise.allSettled(
@@ -814,17 +826,12 @@ export default function Chat() {
   const thinkingStage = espera.cara
 
   // El estudiante acaba de decir algo que disparó los guardrails. Mabel se
-  // queda preocupada un rato: la crisis no se despacha en el instante en que
-  // se cierra el panel, y volver de golpe a la cara neutra suena a que no
-  // pasó nada. `riskDetected` se limpia al cerrar el panel, así que lo
-  // sostenemos aparte.
-  const [recentRisk, setRecentRisk] = useState(false)
-  useEffect(() => {
-    if (!riskDetected) return
-    setRecentRisk(true)
-    const timer = window.setTimeout(() => setRecentRisk(false), 12000)
-    return () => window.clearTimeout(timer)
-  }, [riskDetected])
+  // queda preocupada mientras el panel está abierto y un rato después: la
+  // crisis no se despacha en el instante en que se cierra el panel, y volver
+  // de golpe a la cara neutra suena a que no pasó nada. `riskDetected` se
+  // limpia al cerrar el panel, así que lo sostenemos aparte, y el rato se
+  // cuenta desde el cierre (`usePreocupacionTrasElPanel`).
+  const recentRisk = usePreocupacionTrasElPanel(riskDetected)
 
   // Si el check-in de la sesión reporta ánimo bajo o mucho estrés, el reposo
   // de Mabel no es neutro sino sereno, y al saludar no se sorprende. Es la
@@ -1167,7 +1174,7 @@ export default function Chat() {
                                       <Copy size={13} />
                                     )}
                                   </button>
-                                  {!isReported && (
+                                  {!isReported && estaGuardado(msg.id) && (
                                     <button
                                       type="button"
                                       className="chat-icon-btn chat-icon-btn--danger"

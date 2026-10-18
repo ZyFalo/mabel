@@ -125,8 +125,13 @@ Corridas con el cerrojo, la primera vez cayeron diez que esperaban lo de antes:
 - [x] 18.2 `comprobandoSaludo` en `Chat.tsx`, como el modo voz: el cuadro espera, con «Un momento…», hasta saber si habrá saludo, y vuelve a esperar al pasar a otra conversación; `awaitingFirstResponse` se apaga con el saludo o la primera respuesta ya en el hilo, antes de leerlos en voz alta. `pages/__pruebas__/cuadro-hasta-saber-del-saludo.test.tsx` (4; las tres primeras en rojo antes del arreglo). Mutaciones D1E-M32, M32b y M32d: caen; M32c (empezar en `false`) sobrevive porque el efecto la pone en `true` antes de pintar: equivalente salvo un fotograma, y se deja en `true`
 - [x] 18.3 `sos-por-derivacion.spec.ts` espera, antes de escribir, a que el saludo esté en el hilo
 
-## 19. Cierre
+## 19. Dos defectos del chat que encontró el agente de la tesis (2026-10-18)
 
-- [ ] 19.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
-- [ ] 19.2 `openspec validate pulido-del-estudiante --strict`
-- [ ] 19.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador
+- [x] 19.1 La cara de preocupación se quedaba puesta: el temporizador que la devolvía a la de siempre se cancelaba al cerrarse el panel SOS, y cerrado antes de 12 s la preocupación seguía el resto de la conversación. Ahora la sostiene `hooks/usePreocupacionTrasElPanel.ts` mientras el panel está abierto y 12 s después de cerrarlo. `pages/__pruebas__/preocupacion-del-avatar.test.tsx` (3; caían las tres). Mutaciones D1E-M33 (sin el rato tras cerrar), M33b (el rato no se acaba nunca) y M33c (sin preocupación con el panel abierto): caen
+- [x] 19.2 «Reportar mensaje» sin historial: aparecía en respuestas que el servidor no guardó (`done-<marca>`, `saludo-<id>`) y el reporte fallaba. Ahora solo se ofrece en lo guardado (`estaGuardado`, id UUID, la misma regla con que el chat ya evitaba preguntar si estaban reportadas). `pages/__pruebas__/reportar-sin-historial.test.tsx` (2; caía la primera). Mutación D1E-M34: cae. Sin cambios en el servidor; si el PO quiere poder reportar sin historial, el servidor tendría que aceptar el texto de la respuesta (pregunta al PO)
+
+## 20. Cierre
+
+- [ ] 20.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
+- [ ] 20.2 `openspec validate pulido-del-estudiante --strict`
+- [ ] 20.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador
