@@ -107,6 +107,12 @@ async function abrir(page: Page, pantalla: 'chat' | 'voice') {
 
 async function enviar(page: Page, texto: string) {
   const caja = page.locator('textarea:visible').first()
+  // Listo de verdad: la conversación tiene check-in, así que Mabel saluda, y el
+  // saludo ya está en el hilo. Mirar solo el cuadro habilitado no bastaba: antes
+  // de saber si habría saludo estaba habilitado (contra el build, a los 350 ms
+  // del `goto`) y lo enviado ahí se cruzaba con él (2026-10-18; desde entonces
+  // el cuadro espera también a eso).
+  await expect(page.locator('.chat-bubble--assistant').first()).toBeVisible({ timeout: 20000 })
   await expect(caja).toHaveAttribute('placeholder', /cuéntame/i, { timeout: 20000 })
   await expect(caja).toBeEnabled({ timeout: 20000 })
   await caja.fill(texto)

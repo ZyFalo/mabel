@@ -140,6 +140,13 @@ export default function Chat() {
   // post-checkin sin ninguna indicacion de actividad — feedback bug
   // reportado el 2026-05-23.
   const [awaitingFirstResponse, setAwaitingFirstResponse] = useState(false)
+  // Hasta saber si habrá saludo, el cuadro espera, como el micrófono del modo
+  // voz (decisión del PO del 2026-09-26). Para saberlo hay que cargar la
+  // conversación y su hilo, y en ese hueco el cuadro estaba habilitado: lo que
+  // se escribía y enviaba ahí se cruzaba con el saludo, que llegaba encima, o
+  // no salía (lo encontró la serie e2e contra el build, 2026-10-18). Vuelve a
+  // `true` con cada conversación nueva (el efecto de montaje, abajo).
+  const [comprobandoSaludo, setComprobandoSaludo] = useState(true)
 
   const preferences = usePreferencesStore((s) => s.preferences)
   // Lo que el estudiante eligió en Ajustes. `OnboardingGuard` no deja llegar
@@ -342,6 +349,7 @@ export default function Chat() {
     if (!id) return
     if (initRef.current === id) return
     initRef.current = id
+    setComprobandoSaludo(true)
 
     const routeState = location.state as {
       pendingMessage?: string
@@ -377,11 +385,17 @@ export default function Chat() {
     // avoid bouncing to /home from a stale closure.
     let cancelled = false
 
+    // Ya se sabe si habrá saludo: el cuadro deja de esperar. Se llama en cada
+    // decisión, antes de esperar al modelo o a la voz; y otra vez al final de
+    // `run`, como red, por si algo lanzó antes de decidir.
+    const decidido = () => setComprobandoSaludo(false)
+
     const run = async () => {
       let session
       try {
         session = await loadSession(id)
       } catch (err) {
+        decidido()
         if (cancelled) return // unmounted before the failure surfaced
         console.error('[Chat] loadSession failed for', id, err)
         // Avisa y lleva a Inicio. Hasta el 2026-10-17 volvía sin decir nada, y
@@ -403,6 +417,7 @@ export default function Chat() {
       // Va antes de `loadMessages` a propósito: no tiene sentido traer
       // el hilo para una pantalla que vamos a abandonar.
       if (session?.ended_at) {
+        decidido()
         navigate(`/session/${id}/detail`, { replace: true })
         return
       }
@@ -412,7 +427,10 @@ export default function Chat() {
       // (post-remount) mount of this same Chat route.
       await loadMessages(id)
       const currentMsgs = useChatStore.getState().messages
-      if (currentMsgs.length > 0) return // resumed session — nothing to do
+      if (currentMsgs.length > 0) {
+        decidido()
+        return // resumed session — nothing to do
+      }
 
       // Guard: sesiones LEGACY (pre-2026-05-23) o huérfanas creadas
       // con `checkin_opt_in=true` pero sin completar el check-in. Si
@@ -423,6 +441,7 @@ export default function Chat() {
       // "chat vacío con greeting placeholder" tras navegar fuera y
       // volver sin haber tocado el formulario.
       if (!pendingMessage && session.checkin_opt_in && !session.checkin_completed_at) {
+        decidido()
         navigate(`/session/${id}/checkin`, { replace: true })
         return
       }
@@ -430,13 +449,11 @@ export default function Chat() {
       // (a) Pending message wins — Mabel's reply will be the opener.
       if (pendingMessage) {
         setAwaitingFirstResponse(true)
+        decidido()
+        let respondio = false
         try {
           await sendMessage(id, pendingMessage)
-          // Auto-play TTS+subtitles for the first reply, same as the
-          // typed/voice paths. Without this the landing-composer flow
-          // rendered Mabel's first reply silently for users with audio
-          // enabled.
-          await playLastAssistantTtsIfEnabled()
+          respondio = true
         } catch (err) {
           // code-review #7 (2026-05-23): NO silenciar el error del
           // primer mensaje — es el momento de mayor expectativa
@@ -465,6 +482,13 @@ export default function Chat() {
         } finally {
           setAwaitingFirstResponse(false)
         }
+        // Auto-play TTS+subtitles for the first reply, same as the
+        // typed/voice paths. Without this the landing-composer flow
+        // rendered Mabel's first reply silently for users with audio
+        // enabled. Con el cuadro ya libre: esperar a la voz lo tenía
+        // deshabilitado mientras leía, y para siempre si el navegador no
+        // avisaba de que había terminado.
+        if (respondio) await playLastAssistantTtsIfEnabled()
         return
       }
 
@@ -475,6 +499,8 @@ export default function Chat() {
       // landing vacío "Estoy aquí, escuchándote".
       if (session.checkin_completed_at) {
         setAwaitingFirstResponse(true)
+        decidido()
+        let saludoEnElHilo = false
         try {
           // Llega en un stream con latido, como los mensajes, para que el proxy
           // no corte la espera de un arranque en frío (`pedirSaludo`). Si el
@@ -485,12 +511,10 @@ export default function Chat() {
             // lo perdería. Va al hilo en memoria, y con él ahí esta
             // conversación no lo vuelve a pedir (ARQ2-01).
             anadirSaludoEnMemoria(id, saludo)
-            saludar()
-            await playLastAssistantTtsIfEnabled()
+            saludoEnElHilo = true
           } else if (saludo) {
             await loadMessages(id)
-            saludar()
-            await playLastAssistantTtsIfEnabled()
+            saludoEnElHilo = true
           }
         } catch (err) {
           // code-review #7: mismo razonamiento que rama (a). Toast +
@@ -511,12 +535,21 @@ export default function Chat() {
         } finally {
           setAwaitingFirstResponse(false)
         }
+        // El saludo está en el hilo y el cuadro, libre: la voz lo lee sin
+        // tenerlo esperando, como con cualquier respuesta. Antes el cuadro
+        // esperaba a que la voz terminara, y una voz que no avisa de que
+        // terminó lo dejaba deshabilitado para siempre.
+        if (saludoEnElHilo) {
+          saludar()
+          await playLastAssistantTtsIfEnabled()
+        }
         return
       }
 
       // (c) Natural chat — empty composer awaits user input.
+      decidido()
     }
-    void run()
+    void run().finally(decidido)
 
     // Restore draft from localStorage (saved on JWT expiration). Solo a la
     // cuenta que lo dejó: en un dispositivo compartido, lo que una persona
@@ -644,7 +677,9 @@ export default function Chat() {
   }, [avatarVisible])
 
   async function handleSend() {
-    if (!input.trim() || !id || isStreaming) return
+    // El cuadro está deshabilitado mientras no se sabe si habrá saludo y
+    // mientras llega; aquí, por si una tecla llega antes que el render.
+    if (!input.trim() || !id || isStreaming || comprobandoSaludo || awaitingFirstResponse) return
     const text = input.trim()
     setInput('')
     setTurnoFallido(null)
@@ -1301,7 +1336,9 @@ export default function Chat() {
                   // pendingMessage) para que el estudiante no encole un
                   // mensaje encima del saludo de Mabel — feedback UX
                   // 2026-05-23.
-                  disabled={isStreaming || sessionEnded || awaitingFirstResponse}
+                  disabled={
+                    isStreaming || sessionEnded || awaitingFirstResponse || comprobandoSaludo
+                  }
                   isRecording={isRecording}
                   onMicToggle={voiceEnabled ? handleMicToggle : undefined}
                   isProcessingAudio={isProcessingAudio}
@@ -1326,9 +1363,11 @@ export default function Chat() {
                   // mensaje…» no cabía en el móvil y se leía «…el primer»
                   // (DEF-07, 2026-10-17).
                   placeholder={
-                    awaitingFirstResponse
-                      ? 'Mabel está escribiendo…'
-                      : 'Cuéntame qué necesitas hoy…'
+                    comprobandoSaludo
+                      ? 'Un momento…'
+                      : awaitingFirstResponse
+                        ? 'Mabel está escribiendo…'
+                        : 'Cuéntame qué necesitas hoy…'
                   }
                 />
               )}

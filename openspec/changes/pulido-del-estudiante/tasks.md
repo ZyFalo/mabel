@@ -119,8 +119,14 @@ Corridas con el cerrojo, la primera vez cayeron diez que esperaban lo de antes:
 - [x] 17.2 La prueba cuenta como marca que el foco cambie el contorno o la sombra de la parada, de sus capas `::before`/`::after` o de su contenedor más cercano (hasta tres niveles), con las transiciones terminadas; y una tercera prueba llega al cuadro siempre. No se afloja: medir el cambio es más estricto que medir lo que hay (una sombra permanente ya no pasa por marca), y el color del borde no cuenta
 - [x] 17.3 Con el cerrojo: 3 de 3; y con la caja del cuadro sin su anillo al enfocarse (mutación D1E-M31, `Composer.tsx`), la tercera cae (2026-10-18). El anillo es suave (3 px de `--mabel-600` al 18 %, 1,4:1 contra el blanco, y el borde pasa a `--mabel-300`, 1,6:1 contra el de reposo), igual que el de las píldoras del compositor: se deja como pregunta al PO, no se cambia aquí
 
-## 18. Cierre
+## 18. El cuadro del chat hasta saber si habrá saludo (encargo del orquestador, 2026-10-18)
 
-- [ ] 18.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
-- [ ] 18.2 `openspec validate pulido-del-estudiante --strict`
-- [ ] 18.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador
+- [x] 18.1 Averiguado: al abrir el chat, el cuadro estaba habilitado mientras la pantalla cargaba la conversación y su hilo para saber si habría saludo; contra el build eso son unos 350 ms desde el `goto`. Lo enviado en ese hueco se cruzaba con el saludo, que llegaba encima, o se quedaba sin salir. Y una vez dado el saludo, el cuadro seguía deshabilitado mientras la voz de Mabel lo leía, y para siempre si el navegador no avisaba de que la voz había terminado (en una de las sondas contra el build, con la voz encendida, el botón de enviar siguió deshabilitado 30 s después del saludo; en jsdom, con una voz que no termina, no se libera nunca)
+- [x] 18.2 `comprobandoSaludo` en `Chat.tsx`, como el modo voz: el cuadro espera, con «Un momento…», hasta saber si habrá saludo, y vuelve a esperar al pasar a otra conversación; `awaitingFirstResponse` se apaga con el saludo o la primera respuesta ya en el hilo, antes de leerlos en voz alta. `pages/__pruebas__/cuadro-hasta-saber-del-saludo.test.tsx` (4; las tres primeras en rojo antes del arreglo). Mutaciones D1E-M32, M32b y M32d: caen; M32c (empezar en `false`) sobrevive porque el efecto la pone en `true` antes de pintar: equivalente salvo un fotograma, y se deja en `true`
+- [x] 18.3 `sos-por-derivacion.spec.ts` espera, antes de escribir, a que el saludo esté en el hilo
+
+## 19. Cierre
+
+- [ ] 19.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
+- [ ] 19.2 `openspec validate pulido-del-estudiante --strict`
+- [ ] 19.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador
