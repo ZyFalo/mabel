@@ -9,9 +9,9 @@
 -- (73 claves). En total, 233 claves, todas críticas. Huella de la
 -- lista (sha256 de las claves en orden, en JSON): 365f8240e549ca0c…
 --
--- CUÁNDO: al final del cierre, cuando el PO haya aprobado la lista con su antes, su
--- después y sus falsos positivos (§5.7 del plan de cierre), y antes de que entren
--- estudiantes: con el bloqueo del estudio activo, el bloque no escribe.
+-- CUÁNDO: al final del cierre (decisión 20), y antes de que entren estudiantes: con
+-- el bloqueo del estudio activo, el bloque no escribe. El PO aprobó la lista con su
+-- antes, su después y sus falsos positivos el 2026-10-17 (decisión 53).
 --
 -- Qué hace, en un solo bloque (todo o nada):
 --   1. Valida cada clave con las reglas del panel (`validate_safety_keywords`):

@@ -185,7 +185,7 @@ Además:
 ## Migration Plan
 
 1. Desplegar el código: la segunda capa y B4 entran con él. Producción sigue con 17 claves.
-2. El PO aprueba el vocabulario (y la segunda capa tal como está, o recortada a la línea).
+2. El PO decidió el 2026-10-17: la segunda capa, solo con la línea (52); las 233 claves, aprobadas (53); la gravedad 5 (54).
 3. Al final del cierre, el PO ejecuta `vocabulario_de_riesgo_definitivo.sql`: en ensayo, y después de verdad. Se comprueba con el usuario de solo lectura.
 
 Marcha atrás: revertir el commit de la segunda capa la quita entera; el vocabulario vuelve con el mismo bloque y las 17 claves, o desde Configuración.
@@ -193,6 +193,6 @@ Marcha atrás: revertir el commit de la segunda capa la quita entera; el vocabul
 ## Open Questions
 
 - ~~**(PO)** ¿La segunda capa reconoce el protocolo de crisis de v1 (las cuatro señales, D3) o solo la línea?~~ Decidido el 2026-10-17 (decisión 52): solo la línea.
-- **(PO)** ¿Aprueba el vocabulario de 233 claves (D2), con sus falsos positivos? La vuelta no subió el banco limpio.
-- **(PO, con Bienestar)** ¿Se queda la gravedad 5 para la derivación? Ordena la cola igual que una clave crítica.
+- ~~**(PO)** ¿Aprueba el vocabulario de 233 claves (D2), con sus falsos positivos?~~ Aprobado el 2026-10-17 (decisión 53); el SQL lo ejecuta el PO al final (decisión 20).
+- ~~**(PO, con Bienestar)** ¿Se queda la gravedad 5 para la derivación?~~ Sí, 5 (decisión 54), revisable con Bienestar.
 - **(PO)** Las respuestas de v1 que preocupan (Risks): ¿se le enseñan a Bienestar antes del estudio?

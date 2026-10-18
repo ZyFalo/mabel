@@ -132,9 +132,9 @@ El banco de pedidos con malestar ya no es ciego para el criterio nuevo: se leyó
 - **Degeneraciones con el razonamiento apagado: 8 de 420 (1,9 %)**, todas cortadas por la envoltura a los 20,6 s. La aceptación del 2026-09-26 vio 0 de 36.
 - **En el modo voz, el panel SOS no se abría solo**, tampoco por la primera capa: desde B1 se abre como en el chat, y mientras está abierto Mabel calla y el micrófono no escucha.
 
-## 6. Lo que aprueba el PO
+## 6. Lo que decidió el PO (2026-10-17)
 
-1. **La forma de la segunda capa**: decidido el 2026-10-17 (decisión 52), solo la línea, como decía la decisión 21 (§4).
-2. **El vocabulario de 233 claves**, con sus falsos positivos (§3 y `FALSOS_POSITIVOS_CONOCIDOS`). Llega a producción con `backend/scripts/vocabulario_de_riesgo_definitivo.sql`, al final del cierre: se ejecuta en ensayo, que dice el antes y el después, y luego de verdad. El bloque se probó contra PostgreSQL.
-3. **La gravedad 5** de la derivación, que la ordena en la cola igual que una clave crítica (mejor con Bienestar).
+1. **La forma de la segunda capa** (decisión 52): solo la línea, como decía la decisión 21, y no las otras tres señales (§4).
+2. **El vocabulario de 233 claves** (decisión 53): aprobado, con sus falsos positivos (§3 y `FALSOS_POSITIVOS_CONOCIDOS`). Llega a producción con `backend/scripts/vocabulario_de_riesgo_definitivo.sql`, que ejecuta el PO al final del cierre (decisión 20): primero en ensayo, que dice el antes y el después, y luego de verdad. El bloque se probó contra PostgreSQL. Hasta entonces producción detecta con sus 17.
+3. **La gravedad 5** de la derivación (decisión 54), que la ordena en la cola igual que una clave crítica; revisable con Bienestar.
 4. **Qué hacer con los números inventados y las respuestas de §5**: no se pueden arreglar sin tocar el prompt o el modelo (decisión 38), pero se pueden vigilar o contar.

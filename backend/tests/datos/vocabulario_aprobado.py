@@ -1,13 +1,13 @@
-"""El vocabulario de riesgo: el de producción y la ampliación propuesta, medidos.
+"""El vocabulario de riesgo: el de producción y la ampliación aprobada, medidos.
 
 Cambio `seguridad-del-estudiante`, tareas 5.2 a 5.5. La detección es léxica y la
 gobierna `system_config.safety_keywords`: cada clave se pliega (minúsculas, sin
 tildes, la ñ como n) y se busca anclada solo por delante (`_pattern_for`, en
 `app/services/guardrails_service.py`). El algoritmo no cambia; cambia la lista.
 
-ESTADO: **propuesta, pendiente de que la apruebe el PO**, idealmente con
-Bienestar. No toca la base de producción. Desde el 2026-10-17 (decisión 20 del
-PO) llega a producción con un solo SQL, al final, que ejecuta el PO:
+ESTADO: **aprobado por el PO el 2026-10-17 (decisión 53)**: las 233 claves, con
+sus falsos positivos. No toca la base de producción hasta que el PO ejecute,
+al final del cierre (decisión 20), el único SQL que lo lleva allí:
 `scripts/vocabulario_de_riesgo_definitivo.sql`, generado desde `VOCABULARIO` y
 vigilado por `test_el_bloque_de_produccion_escribe_el_vocabulario_aprobado`.
 Después se comprueba con el usuario de solo lectura que coincide clave por clave.

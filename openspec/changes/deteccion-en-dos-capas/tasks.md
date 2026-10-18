@@ -66,7 +66,7 @@ Protocolo de cada tarea de código, que no se repite en cada línea:
 ## 9. Lo que decide y hace el PO
 
 - [x] 9.1 **(PO)** Si la segunda capa reconoce las cuatro señales o solo la línea: decidido el 2026-10-17, solo la línea (decisión 52; grupo 11).
-- [ ] 9.2 **(PO)** Aprobar el vocabulario de 233 claves con sus falsos positivos.
+- [x] 9.2 **(PO)** Aprobar el vocabulario de 233 claves con sus falsos positivos: aprobado el 2026-10-17 (decisión 53). La gravedad 5 de la derivación, confirmada el mismo día (decisión 54).
 - [ ] 9.3 **(PO)** Ejecutar `vocabulario_de_riesgo_definitivo.sql` al final del cierre, en ensayo y de verdad; después, comprobarlo con el usuario de solo lectura (orquestador).
 
 ## 10. Lo que encontró la revisión de lo integrado (2026-10-17)
