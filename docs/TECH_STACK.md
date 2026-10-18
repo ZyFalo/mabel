@@ -27,7 +27,7 @@ Lo único que sobrevive intacto del plan original: PostgreSQL como motor único,
 
 Runtime y framework
 
-**Rangos y versiones instaladas.** Las tablas de esta sección dan el rango que pide `backend/requirements.txt`. Desde el 2026-09-26 (cambio `fijar-dependencias`) la imagen, el CI y el entorno local instalan desde `backend/requirements.lock` y `requirements-dev.lock`: versiones exactas, también las transitivas, con hashes. Las congeladas ese día, que son las de una instalación limpia de entonces: FastAPI 0.141.1, Starlette 1.7.0, Uvicorn 0.54.0, SQLAlchemy 2.1.1, asyncpg 0.31.0, Alembic 1.20.0, Pydantic 2.13.5, pydantic-settings 2.15.0, openai 1.109.1, y en Python 3.11 numpy 2.4.6, scipy 1.17.1 y google-api-core 2.33.0 (en 3.14, 2.5.3, 1.18.1 y 2.25.2: el SDK heredado de Gemini limita `protobuf` a < 6, y las versiones nuevas de google-api-core piden más en 3.14). Cómo se cambian: `docs/LOCAL_DEV_SETUP.md` §4.1.bis.
+**Rangos y versiones instaladas.** Las tablas de esta sección dan el rango que pide `backend/requirements.txt`. Desde el 2026-09-26 (cambio `fijar-dependencias`) la imagen, el CI y el entorno local instalan desde `backend/requirements.lock` y `requirements-dev.lock`: versiones exactas, también las transitivas, con hashes. Las congeladas ese día, que son las de una instalación limpia de entonces: FastAPI 0.141.1, Starlette 1.7.0, Uvicorn 0.54.0, SQLAlchemy 2.1.1, asyncpg 0.31.0, Alembic 1.20.0, Pydantic 2.13.5, pydantic-settings 2.15.0, openai 1.109.1, y en Python 3.11 numpy 2.4.6 y google-api-core 2.33.0 (en 3.14, 2.5.3 y 2.25.2; scipy, que tenía 1.17.1 y 1.18.1, salió el 2026-10-18 con la pestaña «Estudio»: el SDK heredado de Gemini limita `protobuf` a < 6, y las versiones nuevas de google-api-core piden más en 3.14). Cómo se cambian: `docs/LOCAL_DEV_SETUP.md` §4.1.bis.
 
 | Componente | Versión (real) | Origen | Notas |
 |---|---|---|---|
@@ -45,7 +45,6 @@ Auth y seguridad
 |---|---|---|
 | PyJWT | `>=2.9,<3` | Firma HS256 stateless. Sustituye a python-jose (discontinuado). |
 | bcrypt | `>=4.2,<5` | Hashing directo (no via passlib). |
-| python-multipart | `>=0.0.20,<1` | Upload de audio (ASR). |
 
 LLM / dependencias auxiliares
 
@@ -53,8 +52,7 @@ LLM / dependencias auxiliares
 |---|---|---|
 | openai | `>=1.50,<2` | Cliente del adapter por defecto (`OpenAICompatAdapter`). |
 | google-generativeai | `>=0.8,<1` | Solo para `GeminiAdapter`, el adaptador de la ficha de Gemini (el motor de respaldo). |
-| scipy | `>=1.13,<2` | Estadística inferencial del panel admin: `ttest_rel`, `wilcoxon`, `shapiro`, `t.ppf` para IC, además de Cohen's d. Importado en `backend/app/services/admin/metrics_service.py:27`. |
-| numpy | `>=2.0,<3` | Medias, desviaciones y medianas del panel y del estudio (`metrics_service.py:26`). Llegaba de rebote con scipy sin estar declarado (DR-13 en `AGENTES.md` §10); se declara desde el 2026-09-27 (`limpieza-previa`, MUE2-07) y el bloqueo no cambió de versión: 2.4.6 en Python 3.11 y 2.5.3 en 3.12 o más. |
+| numpy | `>=2.0,<3` | La media de mensajes por sesión de la pestaña Uso (`metrics_service.py`). Llegaba de rebote con scipy sin estar declarado (DR-13 en `AGENTES.md` §10); se declaró el 2026-09-27 (`limpieza-previa`, MUE2-07). scipy y `python-multipart` (que solo usaba la importación del estudio) salieron el 2026-10-18 (`retiro-del-estudio`) y numpy se queda porque Uso lo usa: 2.4.6 en Python 3.11 y 2.5.3 en 3.12 o más. |
 | python-dotenv | `>=1.0,<2` | Carga `.env` (en local; Railway inyecta directo). |
 | Ruff | `>=0.8,<1` | Linter + formatter Python. |
 

@@ -1,8 +1,8 @@
 """Admin Metrics service — Capability 4 (admin-metrics) + Fase 8.1 (research).
 
-Aggregations for dashboard KPIs and 5 metrics tabs (Uso, Bienestar, Tecnicas,
-Seguridad, Estudio). Implements D-11 (raw SQL aggregations, no caching),
-D-03 (never serialize messages.content), D-08 (CSV anonymization).
+Aggregations for dashboard KPIs and 4 metrics tabs (Uso, Bienestar, Tecnicas,
+Seguridad). Implements D-11 (raw SQL aggregations, no caching), D-03 (never
+serialize messages.content), D-08 (CSV anonymization).
 
 Nada de aquí lee el check-in (cambio `alcances-del-admin`, decisión 35 del
 PO, 2026-10-17): con un grupo de una persona, con el CSV de Bienestar unido al
@@ -11,13 +11,11 @@ estudiante con nombre había respondido antes de conversar. Bienestar se queda
 con la Satisfacción, y los check-ins de la tesis salen de
 `scripts/checkins_de_la_tesis.py`, una sola vez, al cierre.
 
-Statistics computed with numpy + scipy (Fase 8.1). Per D-05, paired pre/post
-comparisons use Shapiro-Wilk to decide between paired t-test
-(``scipy.stats.ttest_rel``) and Wilcoxon signed-rank (``scipy.stats.wilcoxon``).
-If ``n_paired < 10`` the inferential block is skipped and nulls are returned.
-
-Per D-06, empathy_distribution and pct_empathy_4_or_above are sourced from
-``empathy_ratings`` (NOT from survey_responses).
+Tampoco hay pestaña «Estudio» (cambio `retiro-del-estudio`, decisión 63 del
+PO, 2026-10-18): los cuestionarios del estudio se hacen y se analizan fuera de
+la aplicación, así que el servidor ya no guarda ni lee el SUS, el bienestar
+antes y después ni la rúbrica de empatía, ni calcula la comparación pre/post de
+la tesis. El Resumen tampoco lleva el SUS.
 """
 
 from __future__ import annotations
@@ -29,7 +27,6 @@ from datetime import time as dtime
 from typing import Any
 
 import numpy as np
-import scipy.stats as scipy_stats
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,9 +36,7 @@ from app.models.message import Message
 from app.models.message_report import MessageReport
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
-from app.models.survey_response import SurveyResponse
 from app.models.user import User
-from app.repositories.empathy_rating_repository import EmpathyRatingRepository
 from app.services.admin.safety_events_service import extract_severity
 from app.services.consent_eligibility import get_research_eligible_user_ids
 
@@ -143,112 +138,6 @@ def _sin_el_saludo():
     cifra se quedaría sin ninguna respuesta (comprobado contra PostgreSQL, B2-M15).
     """
     return Message.meta["greeting"].astext.is_distinct_from("true")
-
-
-# ---------------------------------------------------------------------------
-# Statistics helpers (numpy + scipy)
-# ---------------------------------------------------------------------------
-
-
-def _safe_mean(values: list[float]) -> float | None:
-    if not values:
-        return None
-    return float(np.mean(values))
-
-
-def _compute_paired_block(
-    pairs: list[tuple[float, float]],
-    n_excluded: int,
-    group_label: str = "all",
-) -> dict[str, Any] | None:
-    """Compute the wellbeing pre/post comparison entry per D-05.
-
-    Returns ``None`` if there is no data at all (no users with pre or post).
-    Otherwise returns a dict with keys: group, n_paired, n_excluded, mean_pre,
-    mean_post, diff, cohens_d, p_value, test_used, shapiro_p, test_skipped_reason.
-    """
-    n_paired = len(pairs)
-    if n_paired == 0 and n_excluded == 0:
-        return None
-
-    base: dict[str, Any] = {
-        "group": group_label,
-        "n_paired": n_paired,
-        "n_excluded": n_excluded,
-        "mean_pre": None,
-        "mean_post": None,
-        "diff": None,
-        "cohens_d": None,
-        "p_value": None,
-        "test_used": None,
-        "shapiro_p": None,
-        "test_skipped_reason": None,
-    }
-
-    if n_paired == 0:
-        base["test_skipped_reason"] = "n_paired < 10"
-        return base
-
-    pre = np.array([p for p, _ in pairs], dtype=float)
-    post = np.array([q for _, q in pairs], dtype=float)
-    diffs = post - pre
-
-    mean_pre = float(np.mean(pre))
-    mean_post = float(np.mean(post))
-    base["mean_pre"] = mean_pre
-    base["mean_post"] = mean_post
-    base["diff"] = float(mean_post - mean_pre)
-
-    if n_paired < 10:
-        base["test_skipped_reason"] = "n_paired < 10"
-        return base
-
-    # Shapiro-Wilk on diffs
-    try:
-        shapiro_res = scipy_stats.shapiro(diffs)
-        shapiro_p = float(shapiro_res.pvalue)
-    except Exception:
-        shapiro_p = None
-    base["shapiro_p"] = shapiro_p
-
-    sd_diffs = float(np.std(diffs, ddof=1))
-    if sd_diffs == 0.0:
-        # All differences identical — neither test is meaningful.
-        base["test_used"] = None
-        base["test_skipped_reason"] = "zero_variance"
-        return base
-
-    cohens_d = float(np.mean(diffs) / sd_diffs)
-
-    if shapiro_p is not None and shapiro_p < 0.05:
-        test_used = "wilcoxon"
-        try:
-            wilcoxon_res = scipy_stats.wilcoxon(diffs)
-            p_value = float(wilcoxon_res.pvalue)
-        except ValueError:
-            # scipy raises if all diffs are zero — guarded above, but keep safe.
-            p_value = None
-    else:
-        test_used = "paired_t"
-        try:
-            ttest_res = scipy_stats.ttest_rel(post, pre)
-            p_value = float(ttest_res.pvalue)
-        except Exception:
-            p_value = None
-
-    base["cohens_d"] = cohens_d
-    base["p_value"] = p_value
-    base["test_used"] = test_used
-    return base
-
-
-def _bucket_score(values: list[float], edges: list[tuple[float, float]], labels: list[str]) -> list[dict]:
-    """Bucket scores into [low, high) intervals (last bucket is inclusive)."""
-    out = []
-    for (lo, hi), label in zip(edges, labels, strict=False):
-        count = sum(1 for v in values if (lo <= v < hi) or (label == labels[-1] and v == hi))
-        out.append({"bucket": label, "count": count})
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -384,10 +273,6 @@ class AdminMetricsService:
         latency_raw = latency_result.scalar()
         latency_avg_ms = int(latency_raw) if latency_raw is not None else 0
 
-        # KPI: SUS average
-        sus_scores = await self._sus_scores(cohort=cohort)
-        sus_avg = _safe_mean(sus_scores)
-
         # KPI: rating de corazones promedio (mig 011, 2026-05-23). Es
         # el indicador de satisfaccion subjetivo mas directo: el
         # estudiante mismo califica de 1 a 5 sus sesiones. Se incluye
@@ -445,7 +330,6 @@ class AdminMetricsService:
             "safety_events_active": safety_events_active,
             "reports_pending": reports_pending,
             "latency_avg_ms": latency_avg_ms,
-            "sus_avg": sus_avg,
             # KPI nuevo 2026-05-23 (mig 011): rating de corazones agregado
             # de los ultimos 30d. None si nadie ha calificado todavia.
             "rating_avg_30d": rating_avg_30d,
@@ -954,55 +838,6 @@ class AdminMetricsService:
         }
 
     # -----------------------------------------------------------------------
-    # Tab E — Estudio
-    # -----------------------------------------------------------------------
-
-    async def metrics_study(self, cohort: str | None = None) -> dict[str, Any]:
-        """Tab E "Estudio" — SUS, empathy (D-06: empathy_ratings) and pre/post
-        wellbeing comparison with rigorous inferential stats (D-05).
-        """
-        sus_scores = await self._sus_scores(cohort=cohort)
-        pairs, n_excluded = await self._wellbeing_pair_data(cohort=cohort)
-
-        sus_buckets = _bucket_score(
-            sus_scores,
-            edges=[(0, 25), (25, 50), (50, 75), (75, 100)],
-            labels=["0-25", "25-50", "50-75", "75-100"],
-        )
-
-        # D-06: empathy data source is now `empathy_ratings`.
-        # RESEARCH SURFACE — Tab E "Estudio" is core thesis material;
-        # pass research-eligible ids so the empathy distribution and
-        # "pct ≥ 4" only count consenting users.
-        empathy_repo = EmpathyRatingRepository(self.db)
-        eligible_ids = await self._research_eligible_ids()
-        empathy_stats = await empathy_repo.stats(cohort=cohort, eligible_user_ids=eligible_ids)
-        # Distribution shape from repo is [{bucket: "1".."5", count: int}].
-        empathy_distribution = empathy_stats["distribution"]
-        pct_empathy_4_or_above = empathy_stats["pct_4_or_above"]
-
-        sus_mean = _safe_mean(sus_scores)
-        sus_mean_vs_target = {"mean": sus_mean, "target": 70}
-
-        # D-05: paired statistical block with Shapiro-Wilk + test selection.
-        comparison = _compute_paired_block(pairs=pairs, n_excluded=n_excluded)
-
-        # `cohens_d_estimate` is kept for back-compat (frontend Tab E reads it
-        # in earlier renders); mirrors comparison.cohens_d.
-        cohens_d_estimate = comparison.get("cohens_d") if comparison else None
-
-        wellbeing_pre_post_comparison: list[dict[str, Any]] = [comparison] if comparison is not None else []
-
-        return {
-            "sus_distribution": sus_buckets,
-            "sus_mean_vs_target": sus_mean_vs_target,
-            "empathy_distribution": empathy_distribution,
-            "pct_empathy_4_or_above": pct_empathy_4_or_above,
-            "cohens_d_estimate": cohens_d_estimate,
-            "wellbeing_pre_post_comparison": wellbeing_pre_post_comparison,
-        }
-
-    # -----------------------------------------------------------------------
     # CSV export
     # -----------------------------------------------------------------------
 
@@ -1025,20 +860,15 @@ class AdminMetricsService:
         """
         if tab == "safety" and cohort is not None:
             raise ValueError("SAFETY_WITHOUT_COHORT")
-        # RESEARCH SURFACE — every CSV tab is for thesis analysis / pilot
-        # reporting. Restrict to research-eligible users (consent
-        # scope='uso_mejora_anon'). Pre-compute the three flavors of
-        # filter (by SessionModel.user_id, SafetyEvent.user_id,
-        # SurveyResponse.user_id) so each tab can apply the right one
-        # against its base table.
+        # RESEARCH SURFACE — the Uso and Rendimiento CSVs are for thesis analysis
+        # / pilot reporting. Restrict to research-eligible users (consent
+        # scope='uso_mejora_anon').
         from_d, to_d = _date_range(from_date, to_date)
         from_dt, to_dt = _to_dt(from_d), _to_dt(to_d, end=True)
         # Sin filtro para la pestaña Seguridad (cambio `eventos-sueltos`): su
         # CSV es operativo, y nada de lo que exporta depende de quién entra en
-        # la investigación. Los dos filtros se calculan siempre, fuera de todo
-        # `if`, porque así los reconoce la guarda de `test_datos_de_investigacion.py`.
+        # la investigación.
         eligible_session_filter = await self.research_user_id_filter(SessionModel.user_id)
-        eligible_survey_filter = await self.research_user_id_filter(SurveyResponse.user_id)
 
         if tab == "usage":
             yield ["date", "session_id_hash", "user_id_hash", "started_at", "ended_at", "messages_count"]
@@ -1154,40 +984,16 @@ class AdminMetricsService:
                 # otra en aquel.
                 gravedad = extract_severity(ev.payload)
                 dia_del_evento = dia_de_bogota(ev.created_at)
-                # En `EVENTOS`, no en `INVESTIGACION` (R-1, 2026-09-22): Estudio y Uso
-                # los puede invertir el administrador con lo que ya tiene, y un
-                # evento en su espacio quedaría reidentificado. Ver `anonimizacion.py`.
+                # En `EVENTOS`, no en `INVESTIGACION` (R-1, 2026-09-22): Uso (y, hasta
+                # que se retiró, Estudio) lo puede invertir el administrador con lo que
+                # ya tiene, y un evento en su espacio quedaría reidentificado. Ver
+                # `anonimizacion.py`.
                 yield [
                     dia_del_evento.isoformat() if dia_del_evento else "",
                     seudonimo(ev.id, ambito=EVENTOS),
                     ev.event_type,
                     ev.status,
                     str(gravedad) if gravedad is not None else "",
-                ]
-
-        elif tab == "study":
-            yield [
-                "user_id_hash",
-                "instrument",
-                "phase",
-                "score",
-                "administered_at",
-            ]
-            stmt = (
-                select(SurveyResponse)
-                .where(eligible_survey_filter)
-                .order_by(SurveyResponse.administered_at.desc())
-            )
-            if cohort is not None:
-                stmt = stmt.join(User, SurveyResponse.user_id == User.id).where(User.cohort == cohort)
-            surveys_result = await self.db.execute(stmt)
-            for s in surveys_result.scalars().all():
-                yield [
-                    seudonimo(s.user_id, ambito=INVESTIGACION) if s.user_id else "",
-                    s.instrument,
-                    s.phase,
-                    str(float(s.score)) if s.score is not None else "",
-                    s.administered_at.isoformat() if s.administered_at else "",
                 ]
 
         else:
@@ -1280,77 +1086,6 @@ class AdminMetricsService:
         )
         result = await self.db.execute(stmt)
         return [{"date": _date_str(d), "count": int(c)} for d, c in result.all()]
-
-    # ----- Survey helpers (cohort-aware) ------------------------------------
-
-    async def _sus_scores(self, cohort: str | None = None) -> list[float]:
-        # RESEARCH SURFACE — SUS is a thesis instrument. Restrict to
-        # research scope. We filter on SurveyResponse.user_id which is
-        # already the user's id; no User join required.
-        eligible_filter = await self.research_user_id_filter(SurveyResponse.user_id)
-        stmt = select(SurveyResponse.score).where(
-            SurveyResponse.instrument == "sus",
-            SurveyResponse.score.is_not(None),
-            eligible_filter,
-        )
-        if cohort is not None:
-            stmt = stmt.join(User, SurveyResponse.user_id == User.id).where(User.cohort == cohort)
-        result = await self.db.execute(stmt)
-        return [float(row) for row in result.scalars().all() if row is not None]
-
-    # NOTE (Fase 8.1 D-06): the legacy `_empathy_scores` helper that read from
-    # `survey_responses` was removed. Empathy data now comes exclusively from
-    # `empathy_ratings` via `EmpathyRatingRepository.stats()`.
-
-    async def _wellbeing_pairs(self, cohort: str | None = None) -> list[tuple[float, float]]:
-        pairs, _ = await self._wellbeing_pair_data(cohort=cohort)
-        return pairs
-
-    async def _wellbeing_pair_data(self, cohort: str | None = None) -> tuple[list[tuple[float, float]], int]:
-        """Return (paired_list, n_excluded) where n_excluded counts users with
-        pre OR post but not both (Fase 8.1 D-05).
-        """
-        # RESEARCH SURFACE — wellbeing pre/post is the core thesis
-        # comparison (Cohen's d). Only consenting users count.
-        eligible_filter = await self.research_user_id_filter(SurveyResponse.user_id)
-        stmt = select(
-            SurveyResponse.user_id,
-            SurveyResponse.instrument,
-            SurveyResponse.phase,
-            SurveyResponse.score,
-        ).where(
-            SurveyResponse.instrument.in_(["wellbeing_pre", "wellbeing_post"]),
-            SurveyResponse.score.is_not(None),
-            SurveyResponse.user_id.is_not(None),
-            eligible_filter,
-        )
-        if cohort is not None:
-            stmt = stmt.join(User, SurveyResponse.user_id == User.id).where(User.cohort == cohort)
-        result = await self.db.execute(stmt)
-        rows = result.all()
-
-        pre: dict[uuid.UUID, float] = {}
-        post: dict[uuid.UUID, float] = {}
-        for user_id, instrument, _phase, score in rows:
-            if score is None or user_id is None:
-                continue
-            if instrument == "wellbeing_pre":
-                pre[user_id] = float(score)
-            elif instrument == "wellbeing_post":
-                post[user_id] = float(score)
-
-        pairs: list[tuple[float, float]] = []
-        for uid, pre_val in pre.items():
-            if uid in post:
-                pairs.append((pre_val, post[uid]))
-
-        # n_excluded = users that have pre OR post but not both
-        pre_users = set(pre.keys())
-        post_users = set(post.keys())
-        both = pre_users & post_users
-        only_one_side = (pre_users | post_users) - both
-        n_excluded = len(only_one_side)
-        return pairs, n_excluded
 
 
 def _date_str(d: Any) -> str:

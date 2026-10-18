@@ -16,7 +16,7 @@
 pytest>=8.4,<10
 pytest-asyncio>=1.0,<2
 # `tests/test_dependencias_fijadas.py` lo importa: se declara en vez de
-# contar con que llegue de rebote con pytest (el mismo riesgo que numpy
+# contar con que llegue de rebote con pytest (el mismo riesgo que corría numpy
 # con scipy, DR-13).
 packaging>=24,<27
 

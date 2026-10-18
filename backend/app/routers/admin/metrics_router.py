@@ -6,12 +6,15 @@ Endpoints:
 - GET /api/v1/admin/metrics/wellbeing
 - GET /api/v1/admin/metrics/technical
 - GET /api/v1/admin/metrics/safety
-- GET /api/v1/admin/metrics/study
 - GET /api/v1/admin/metrics/export.csv?tab=...
 
 Bienestar no tiene CSV y su pestaña trae solo la Satisfacción: el panel no lee
 el check-in (cambio `alcances-del-admin`, decisión 35 del PO). Ver el
 docstring de `services/admin/metrics_service.py`.
+
+No hay pestaña «Estudio» (ni `GET /admin/metrics/study` ni `tab=study` en el
+CSV): los cuestionarios del estudio se hacen y se analizan fuera de la
+aplicación (cambio `retiro-del-estudio`, decisión 63 del PO).
 
 All endpoints require admin role (D-13). NEVER returns messages.content (D-03).
 CSV exports anonymize id-like columns con HMAC y clave del despliegue (D-08;
@@ -147,21 +150,12 @@ async def get_metrics_safety(
     return await service.metrics_safety(from_date, to_date)
 
 
-@router.get("/admin/metrics/study")
-async def get_metrics_study(
-    cohort: str | None = Query(default=None),
-    current_user: User = Depends(require_admin),
-    db: AsyncSession = Depends(get_db),
-) -> dict[str, Any]:
-    service = AdminMetricsService(db)
-    return await service.metrics_study(cohort=_cohort(cohort))
-
-
 @router.get("/admin/metrics/export.csv", responses=_SAFETY_400)
 async def export_metrics_csv(
     request: Request,
-    # Sin `wellbeing`: su CSV era una fila por check-in (`alcances-del-admin`).
-    tab: Literal["usage", "technical", "safety", "study"] = Query(...),
+    # Sin `wellbeing`: su CSV era una fila por check-in (`alcances-del-admin`). Sin
+    # `study`: la pestaña «Estudio» se retiró (`retiro-del-estudio`). Las dos dan 422.
+    tab: Literal["usage", "technical", "safety"] = Query(...),
     from_date: date | None = Query(default=None, alias="from"),
     to_date: date | None = Query(default=None, alias="to"),
     cohort: str | None = Query(default=None, description="Grupo. No se admite con `tab=safety` (400, R2-1)."),

@@ -5,9 +5,8 @@ importa a quien usa el panel es el de Colombia: un evento de las 21:00 de un
 lunes en Bogotá es del martes en UTC, y contarlo como del martes mueve cinco
 horas de actividad al día siguiente.
 
-En `app/` la zona es una sola, la de aquí: `metrics_service.py` y
-`study_import_service.py` la toman de este módulo, y el día por el que se
-ordena en SQL (`dia_de_bogota_sql`) también. Lo que `metrics_service.py`
+En `app/` la zona es una sola, la de aquí: `metrics_service.py` la toma de
+este módulo, y el día por el que se ordena en SQL (`dia_de_bogota_sql`) también. Lo que `metrics_service.py`
 conserva son sus otras funciones de fecha (`_bogota_date_str`,
 `_bogota_date_of`, `_bogota_week_trunc`), anteriores a este módulo; traerlas
 aquí es de `archivos-grandes`. `scripts/medir_latencias_del_estudio.py` tiene

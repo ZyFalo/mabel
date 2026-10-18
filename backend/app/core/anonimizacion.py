@@ -56,6 +56,8 @@ La revisión de ese mismo día encontró dos tablas más, en las exportaciones
 de investigación: la pestaña Estudio casa exacta con el CSV que el propio
 administrador importa (correo, instrumento, fase, puntuación, fecha), y la
 de Uso con el `last_session_at` que el listado de usuarios da de cada UUID.
+(La pestaña Estudio y la importación se retiraron el 2026-10-18, cambio
+`retiro-del-estudio`: queda la de Uso.)
 
 La regla que lo cierra: **ninguna exportación que el administrador pueda
 invertir comparte espacio con los eventos de seguridad**. La bitácora y los

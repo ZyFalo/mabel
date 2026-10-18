@@ -129,7 +129,6 @@ def _rutas_admin():
         "config_router",
         "metrics_router",
         "audit_logs_router",
-        "study_imports_router",
     ]
     rutas = []
     for nombre in modulos:

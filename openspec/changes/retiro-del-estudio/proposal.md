@@ -65,7 +65,7 @@ Ninguna.
 
 - **Backend**:
   - se borran `routers/admin/study_imports_router.py`, `services/admin/study_import_service.py`, `repositories/empathy_rating_repository.py`, `models/survey_response.py` y `models/empathy_rating.py`;
-  - se editan `main.py` (el router, el tope y sus importaciones), `routers/admin/metrics_router.py`, `services/admin/metrics_service.py` (de 1417 a unas 1000 líneas), `schemas/admin.py`, `models/__init__.py`, `services/audit_service.py`, `services/consent_eligibility.py` (la matriz de superficies, solo comentarios) y `core/fechas.py` y `core/anonimizacion.py` (solo comentarios);
+  - se editan `main.py` (el router, el tope y sus importaciones), `routers/admin/metrics_router.py`, `services/admin/metrics_service.py` (de 1417 a 1151 líneas), `schemas/admin.py`, `models/__init__.py`, `services/audit_service.py`, `services/consent_eligibility.py` (la matriz de superficies, solo comentarios) y `core/fechas.py` y `core/anonimizacion.py` (solo comentarios);
   - nueva migración `alembic/versions/016_retiro_del_estudio.py`.
 - **Datos**: la migración borra el contenido de `survey_responses` y `empathy_ratings`. En producción es lo que dejaron las pruebas (el PO lo confirmó: todo lo que hay son datos de prueba), y la copia de la base previa a la limpieza (`docs/DEPLOY_RUNBOOK.md` §7.bis) cubre el resto. La bajada no los devuelve.
 - **API**: desaparecen `POST /admin/study-imports` y `GET /admin/metrics/study`; `export.csv?tab=study` pasa de 200 a 422; `GET /admin/dashboard` pierde `sus_avg`. Quien llamaba a esas rutas es solo el cliente, que retira D1-panel.

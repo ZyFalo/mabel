@@ -110,7 +110,7 @@ No se editan aquí; los dueños de cada uno deciden. Lo que dejan de ser ciertos
 | Cambio abierto | Qué da por hecho que ya no existe |
 |---|---|
 | `capas-y-transacciones` (⑩) | A-2b da por vigente `test_datos_de_investigacion.py` y que «⑧ ya vigila `survey_responses` y `empathy_ratings`». Su delta de `datos-de-investigacion` MODIFIED un requisito que este cambio REMOVED: al archivar los dos, hay que reescribir el suyo como ADDED. `AdminStudyImportService` ya no existe (el repositorio de elegibilidad sólo lo recibirá `AdminMetricsService`), y la tarea 6.3 cita `study_import_service.py:63`, `:518` y `:670` |
-| `archivos-grandes` | Cuenta `study_import_service` (930 líneas) y `StudyImports.tsx` entre los archivos grandes que no se parten. El primero desaparece; el segundo, con D1-panel. `metrics_service.py` baja de las 1417 líneas a unas 1000 |
+| `archivos-grandes` | Cuenta `study_import_service` (930 líneas) y `StudyImports.tsx` entre los archivos grandes que no se parten. El primero desaparece; el segundo, con D1-panel. `metrics_service.py` baja de las 1417 líneas a 1151 |
 | `sesion-y-cabeceras` (D16) | Su tabla de topes cita `POST /admin/study-imports` con `MAX_UPLOAD_BYTES + 64 KiB`. Sale; queda el del chat |
 | `contratos-en-las-fronteras` | La tarea 9.5 cubre `importaciones.ts`; el cliente de esa ruta desaparece con D1-panel |
 | `coherencia-del-panel` / ⑬ | Nombra `StudyImports.tsx` entre las páginas del panel |

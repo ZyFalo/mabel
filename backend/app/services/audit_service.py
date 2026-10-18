@@ -80,15 +80,6 @@ ALLOWED_ACTIONS = frozenset(
         # entonces solo quedaba el registro de arranque de Railway. El rol de
         # administrador no se da desde el panel (17d).
         "grant_admin",
-        # --- admin: instrumentos del estudio (fase 5) ---
-        # Los tres criterios de éxito de la tesis se alimentan de datos que
-        # se recogen fuera de la aplicación y entran por archivo. Sin este
-        # registro nadie podría responder «quién metió estas puntuaciones y
-        # cuándo», que es exactamente la pregunta que un jurado hace sobre un
-        # dato que no generó el sistema. Solo se escribe cuando la
-        # importación se confirma (`dry_run=false`); la previsualización no
-        # toca nada y no deja rastro.
-        "study_import",
         # --- admin: limpieza de los datos de prueba (2026-10-18) ---
         # No la escribe el panel ni ningún Python: la escribe a mano el SQL que
         # ejecuta el PO justo antes del estudio

@@ -65,7 +65,6 @@ MODULOS_ADMIN = [
     "config_router",
     "metrics_router",
     "audit_logs_router",
-    "study_imports_router",
 ]
 
 
@@ -273,7 +272,7 @@ class TestCableadoDeLosEndpoints:
     def test_el_revisor_no_alcanza_el_panel_de_metricas_ni_la_bitacora(self):
         cableado = {r: g for _, r, g in _rutas_con_guarda()}
 
-        for ruta in ["/admin/dashboard", "/admin/metrics/study", "/admin/logs", "/admin/config"]:
+        for ruta in ["/admin/dashboard", "/admin/metrics/usage", "/admin/logs", "/admin/config"]:
             assert cableado[ruta] == "require_admin"
 
 

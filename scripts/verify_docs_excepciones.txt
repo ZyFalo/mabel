@@ -23,6 +23,7 @@ docs/API_REFERENCE.md | services/admin/empathy_service.py | Servicio retirado el
 docs/DB_SCHEMA.md | docs/DB_SCHEMA_EVOLUTION_004.md | Documento eliminado en la migración de documentación del 2026-05-24; la tabla de la sección 8 lo dice.
 docs/DB_SCHEMA.md | docs/REPORTE_VALIDACION_BD_INTERFACES.md | Documento eliminado en la migración de documentación del 2026-05-24; la tabla de la sección 8 lo dice.
 docs/DECISIONES.md | DB_SCHEMA_EVOLUTION_002/004.md | Dos documentos eliminados el 2026-05-24, escritos en abreviatura; el registro de decisiones conserva la historia tal como se tomó.
+docs/PLAN_DE_MITIGACION_2026-09-24.md | tests/test_datos_de_investigacion.py | Prueba retirada el 2026-10-18 con las tablas que vigilaba (cambio `retiro-del-estudio`); el plan histórico cita la que implementó el hallazgo Muerto-2.
 
 # --- Archivos planeados que todavía no existen ----------------------------------
 docs/AUDITORIA_CODIGO_2026-09-24.md | backend/scripts/sembrar_e2e.py | Lo propone la auditoría (CAL2-04) y lo crea el grupo 7 de `ci-completo`; al crearlo, quitar esta línea.

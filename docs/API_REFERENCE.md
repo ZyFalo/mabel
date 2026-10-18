@@ -22,8 +22,8 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **JWT**: emitido por `AuthService.login` y, desde el 2026-10-17, por `PUT /auth/change-password` (el token nuevo del dispositivo que cambia la contraseña). Firmado con HS256 y `JWT_SECRET`. Claims: `sub = user.id` (UUID string), `role`, `ver` (versión de sesión de la cuenta, `users.token_version`; obligatoria en `AuthService.create_jwt`) y `exp` (24 h, o 7 días con «recordarme»).
 - **CORS**: orígenes permitidos vía `settings.cors_origins_list` (env `CORS_ORIGINS`, default `http://localhost:5173`).
 - **Cabeceras de seguridad (SEG-08a, 2026-10-17)**: toda respuesta —la API, el documento de la SPA, `sw.js`, los errores y las redirecciones— lleva `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY` y una `Content-Security-Policy`; con `CANONICAL_HOST` configurado, también `Strict-Transport-Security`. Las pone `CabecerasDeSeguridadMiddleware` (`docs/BACKEND_SERVICES.md` §6; cómo comprobarlas, `docs/DEPLOY_RUNBOOK.md` §3.9). Queda fuera el 500 de una excepción no controlada.
-- **Tope al cuerpo de las peticiones (D16 de `sesion-y-cabeceras`, 2026-10-17)**: una petición cuyo cuerpo pase de **128 KiB** recibe un **413** `{"detail": "La solicitud es demasiado grande."}`, con `Connection: close`, sin que ninguna ruta lea el cuerpo. Dos rutas tienen tope propio: `POST /sessions/{id}/messages` (**1 MiB**, por el `contexto` del chat sin historial) y `POST /admin/study-imports` (el CSV de **1 MiB** más 64 KiB de margen del multipart, con un aviso que habla del archivo). Vale con y sin `Content-Length`, en toda ruta, también en las que no leen el cuerpo: si la respuesta ya empezó (un stream, como el saludo con latido), el 200 no se puede cambiar y el cliente ve el stream terminar, bien formado, sin lo que faltaba. Detalle y mediciones: `openspec/changes/sesion-y-cabeceras/design.md` D16.
-- **Privacidad (D-03)**: ningún endpoint admin retorna `messages.content`. Emails se enmascaran a `{first_char}***@{domain}` (D-04). Las exportaciones CSV anonimizan IDs vía `seudonimo()` — HMAC-SHA256 con clave del despliegue, 16 hex (D-08). Antes `sha256(value)[:16]` sin clave, que resultaba precalculable por quien tuviera la lista de identificadores. Desde el 2026-09-22 (R-1), en **espacios separados** (`seudonimo(v, ambito=...)`), porque el administrador podía construir tablas seudónimo ↔ identidad con lo que ya tiene —la bitácora y los reportes cruzando por `id` con sus listados, la pestaña Estudio con el CSV que él mismo importa, la de Uso con el `last_session_at` del listado de usuarios— y, con un espacio único, cualquiera de ellas reidentificaba los eventos de seguridad. Ahora la bitácora y los reportes tienen cada uno el suyo, las pestañas de métricas se cruzan entre sí en `INVESTIGACION`, y los eventos —en la cola de crisis y en Métricas → Seguridad— firman en `EVENTOS`, que ninguna otra exportación comparte. Lo que se pierde, por decisión del PO, es cruzar los eventos de un participante con sus puntuaciones o sus sesiones.
+- **Tope al cuerpo de las peticiones (D16 de `sesion-y-cabeceras`, 2026-10-17)**: una petición cuyo cuerpo pase de **128 KiB** recibe un **413** `{"detail": "La solicitud es demasiado grande."}`, con `Connection: close`, sin que ninguna ruta lea el cuerpo. Una ruta tiene tope propio: `POST /sessions/{id}/messages` (**1 MiB**, por el `contexto` del chat sin historial); hasta el 2026-10-18 había otra, la importación de los instrumentos del estudio, que retiró `retiro-del-estudio`. Vale con y sin `Content-Length`, en toda ruta, también en las que no leen el cuerpo: si la respuesta ya empezó (un stream, como el saludo con latido), el 200 no se puede cambiar y el cliente ve el stream terminar, bien formado, sin lo que faltaba. Detalle y mediciones: `openspec/changes/sesion-y-cabeceras/design.md` D16.
+- **Privacidad (D-03)**: ningún endpoint admin retorna `messages.content`. Emails se enmascaran a `{first_char}***@{domain}` (D-04). Las exportaciones CSV anonimizan IDs vía `seudonimo()` — HMAC-SHA256 con clave del despliegue, 16 hex (D-08). Antes `sha256(value)[:16]` sin clave, que resultaba precalculable por quien tuviera la lista de identificadores. Desde el 2026-09-22 (R-1), en **espacios separados** (`seudonimo(v, ambito=...)`), porque el administrador podía construir tablas seudónimo ↔ identidad con lo que ya tiene —la bitácora y los reportes cruzando por `id` con sus listados, la pestaña Uso con el `last_session_at` del listado de usuarios y, hasta el 2026-10-18, la pestaña Estudio con el CSV que él mismo importaba— y, con un espacio único, cualquiera de ellas reidentificaba los eventos de seguridad. Ahora la bitácora y los reportes tienen cada uno el suyo, las pestañas de métricas se cruzan entre sí en `INVESTIGACION`, y los eventos —en la cola de crisis y en Métricas → Seguridad— firman en `EVENTOS`, que ninguna otra exportación comparte. Lo que se pierde, por decisión del PO, es cruzar los eventos de un participante con sus puntuaciones o sus sesiones.
 - **Excepción única al enmascarado (D-29, 2026-09-14)**: el rol `clinical_reviewer` recibe el correo **sin enmascarar** en dos sitios y solo en dos — `UserAdminDetail.email` y el bloque `SafetyEventAdminItem.student`. Para cualquier otro rol ambos llegan en `null` **por diseño**, no por un fallo de carga; `email_masked` se conserva intacto para todos. Cada entrega de identidad se audita como `view_student_identity`.
 - **Auditoría (D-12)**: cada mutación admin / acción sensible escribe una fila en `audit_logs` dentro de la MISMA transacción del cambio. **Patrón mixto** según el endpoint: (a) en endpoints de `admin/users_service.py`, `admin/reports_service.py`, `admin/safety_events_service.py` — el SERVICIO emite `audit_log_action` y el router solo hace `db.commit()` al final. (b) en `admin/config_router.py` (`change_config`, `gemini_test`, `delete_consent_version_draft`) y en `data_control_router.py` (toggles + delete sessions) — el ROUTER emite tanto el audit como el commit. En ambos casos el resultado es atómico: el audit y la mutación se rollback juntas si algo falla. Para añadir una nueva acción auditada, seguir el patrón del archivo más cercano (no asumir uno único).
 
@@ -47,12 +47,11 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | Admin · Users | `/admin/users` | `routers/admin/users_router.py` | 12 |
 | Admin · Reports | `/admin/reports` | `routers/admin/reports_router.py` | 3 |
 | Admin · Safety Events | `/admin/safety-events` | `routers/admin/safety_events_router.py` | 4 |
-| Admin · Metrics | `/admin/...` | `routers/admin/metrics_router.py` | 7 |
+| Admin · Metrics | `/admin/...` | `routers/admin/metrics_router.py` | 6 |
 | Admin · Config | `/admin/...` | `routers/admin/config_router.py` | 9 |
 | Admin · Audit Logs | `/admin/logs` | `routers/admin/audit_logs_router.py` | 2 |
-| Admin · Study Imports | `/admin/study-imports` | `backend/app/routers/admin/study_imports_router.py` | 1 |
 
-**Total**: **74 endpoints**, contados el 2026-10-17 en el OpenAPI de la app, con `POST /admin/users/clinical-reviewers`. Admin · Users tiene 12: faltaba `PATCH /admin/users/{id}/email` (2026-09-19). Las demás filas no se han vuelto a medir desde el recuento anterior: «71 endpoints» (70 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`), verificado el 2026-09-14 tras añadir `PATCH /admin/users/{id}/role` y `GET /admin/safety-events/pending-count` (D-29). En el recuento anterior la fila de Admin · Config decía 8 cuando el router siempre tuvo 9: el total («68») era correcto, la fila no. El 2026-09-14 (fase 5) se sumó `POST /admin/study-imports`.
+**Total**: **72 endpoints**, contados el 2026-10-18 en el OpenAPI de la app: 74 del 2026-10-17 (con `POST /admin/users/clinical-reviewers`) menos `GET /admin/metrics/study` y `POST /admin/study-imports`, que retiró `retiro-del-estudio` (decisión 63 del PO). Admin · Users tiene 12: faltaba `PATCH /admin/users/{id}/email` (2026-09-19). Las demás filas no se han vuelto a medir desde el recuento anterior: «71 endpoints» (70 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`), verificado el 2026-09-14 tras añadir `PATCH /admin/users/{id}/role` y `GET /admin/safety-events/pending-count` (D-29). En el recuento anterior la fila de Admin · Config decía 8 cuando el router siempre tuvo 9: el total («68») era correcto, la fila no. El 2026-09-14 (fase 5) se sumó `POST /admin/study-imports`, y el 2026-10-18 se retiró.
 
 ---
 
@@ -745,6 +744,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200**: `dict[str, Any]` — KPIs globales del dashboard #27.
 - **Con `cohort`** (R2-1, 2026-09-26): las cifras que no son de seguridad se filtran por el grupo; las cinco de seguridad (`safety_events_today`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d`, `last_5_safety_events`) **no se calculan** y llegan en `null`, con `safety_hidden_for_cohort: true`. Sin `cohort`, la respuesta no trae esa clave y las cinco llegan calculadas.
 - **`safety_events_today`** (2026-10-13): cuántos eventos hubo hoy, por día de Bogotá. Sustituye a `safety_events_24h`, que contaba una ventana móvil de 24 horas: cada evento salía de ella justo un día después de ocurrir, así que la cifra, pedida cada minuto, decía la hora de cada evento.
+- **Sin `sus_avg`** desde el 2026-10-18 (cambio `retiro-del-estudio`, decisión 63 del PO): la clave no llega, ni nula. Los cuestionarios del estudio se hacen y se analizan fuera de la aplicación, y el Resumen ya no consulta `survey_responses`.
 - **Sin `mood_distribution_30d`** desde el 2026-10-17 (cambio `alcances-del-admin`, decisión 35 del PO): el panel no lee el check-in. Con un grupo de una persona, «Cómo se sienten» era el ánimo de esa persona.
 - **`last_5_safety_events`** (2026-10-13): los cinco últimos eventos (hasta entonces, treinta para agruparlos por conversación), con `id`, `event_type`, `severity`, `status` y `created_on`, el día en Bogotá, y nada más: ni `created_at` ni la conversación (`eventos-sueltos`). El orden dentro de un día no sigue la hora. El Resumen es del administrador, que no recibe la hora de un evento.
 - **`latency_avg_ms` y `latency_per_day_30d`** (2026-10-17, `saludo-con-latido`): sin el saludo con que Mabel abre la conversación (`meta.greeting = true`). No responde a ningún mensaje, y su espera es sobre todo la del arranque del modelo. Ver `GET /admin/metrics/technical`.
@@ -771,16 +771,14 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200**: `dict` — agregados de safety_events: `safety_events_per_day`, `guardrails_type_distribution`, `infraction_rate` y `top_keywords`, y nada más, **de todos los eventos** (desde el 2026-10-13, cambio `eventos-sueltos`: con el filtro de la investigación, quien entraba o salía del conjunto dejaba ver cuáles eran sus eventos). La tasa cuenta también todas las respuestas de Mabel del rango. **Ninguna cifra cuenta personas con eventos**, a propósito: con `from`/`to` libres, restar esa cifra entre rangos dice qué eventos son de la misma persona. El CSV de esta pestaña (`tab=safety`) lleva `date`, `event_id_hash`, `event_type`, `status` y `severity`. Las cifras de seguridad de la tesis salen de `backend/scripts/cifras_de_seguridad_de_la_tesis.py`, una vez, al cierre. `TestNadaCuentaPersonas` y `TestSeguridadOperativa` fallan si algo de esto vuelve.
 - **Implementación**: `admin/metrics_router.py:89`
 
-#### GET /admin/metrics/study
-- **Query**: `cohort`.
-- **Response 200**: `dict` — métricas del estudio (Fase 8.1, tab E).
-- **Implementación**: `admin/metrics_router.py:101`
+#### GET /admin/metrics/study — RETIRADO (2026-10-18)
+> Ya no existe: responde **404**. La pestaña «Estudio» (SUS, empatía y comparación pre/post) se retiró con `retiro-del-estudio` (decisión 63 del PO): los cuestionarios del estudio se hacen y se analizan fuera de la aplicación, en Google Forms.
 
 #### GET /admin/metrics/export.csv
-- **Query**: `tab` (`usage|technical|safety|study`, requerido), `from`, `to`, `cohort`. **`tab=wellbeing` responde 422** desde el 2026-10-17: era una fila por check-in, y el panel ya no lee el check-in (`alcances-del-admin`). Con `tab=safety`, **`cohort` → 400** (R2-1), antes de exigir la clave de seudónimos y antes de la fila `export_data`: no se exportó nada, así que no queda nada en la bitácora.
+- **Query**: `tab` (`usage|technical|safety`, requerido), `from`, `to`, `cohort`. **`tab=wellbeing` responde 422** desde el 2026-10-17: era una fila por check-in, y el panel ya no lee el check-in (`alcances-del-admin`). **`tab=study` responde 422** desde el 2026-10-18: la pestaña «Estudio» se retiró (`retiro-del-estudio`). Con `tab=safety`, **`cohort` → 400** (R2-1), antes de exigir la clave de seudónimos y antes de la fila `export_data`: no se exportó nada, así que no queda nada en la bitácora.
 - **Response 200**: `text/csv` streaming (`filename="metrics_<tab>.csv"`).
 - **Audit log**: `action="export_data"`, `target_type="metrics"`, `details={tab, from, to, cohort}`. Se emite ANTES del stream para no perderse si el cliente desconecta.
-- **Espacios de seudónimos** (2026-09-22): `usage`, `technical` y `study` firman en `INVESTIGACION` y se cruzan entre sí; `safety` solo firma el evento (`event_id_hash`), en `EVENTOS`.
+- **Espacios de seudónimos** (2026-09-22): `usage` y `technical` firman en `INVESTIGACION` y se cruzan entre sí; `safety` solo firma el evento (`event_id_hash`), en `EVENTOS`.
 - **`tab=technical`**: `date`, `message_id_hash`, `session_id_hash`, `latency_ms`, `tokens_prompt` y `tokens_completion`, una fila por respuesta de Mabel a un mensaje. Sin las filas de los saludos desde el 2026-10-17 (`saludo-con-latido`), para que reproduzca las cifras de su pestaña; sus fichas siguen en `tokens_per_day`.
 - **Implementación**: `admin/metrics_router.py:111`
 
@@ -917,46 +915,18 @@ La ruta genérica de configuración (`PATCH /admin/config/{key}`) con `{"value":
 
 ---
 
-### Admin · Study Imports (`/admin/study-imports`)
+### Admin · Study Imports (`/admin/study-imports`) — RETIRADO (2026-10-18)
 
-> Vía de entrada de los **tres instrumentos del estudio** (fase 5, 2026-09-14).
-> Hasta esta fecha `survey_responses` y `empathy_ratings` no tenían ningún
-> endpoint que escribiera en ellas: los tres criterios de éxito de la tesis
-> (SUS ≥ 70, tamaño del efecto ≥ 0,3, empatía ≥ 4/5 en el 80 %) se leían de dos
-> tablas vacías. Los instrumentos se recogen fuera de la aplicación (hoja de
-> cálculo), así que la carga es por archivo.
-
-#### POST /admin/study-imports
-- **Body**: `multipart/form-data` — `file` (el CSV, hasta 1 MiB), `kind` (`surveys` | `empathy`), `dry_run` (bool, **por defecto `true`**). Un cuerpo de más de 1 MiB + 64 KiB lo corta el tope al cuerpo con un 413 antes de leerlo; entre 1 MiB y ese margen, lo rechaza la propia ruta con el mismo aviso.
-- **Dos modos, sin estado intermedio**: el panel sube el MISMO archivo dos veces, una con `dry_run=true` (previsualizar; no escribe nada) y otra con `dry_run=false` (aplicar). Son ~30 filas: repetir la subida evita archivos temporales y borradores de sesión que se queden colgados. Las dos respuestas tienen exactamente la misma forma.
-- **Cabecera obligatoria** (comparada por conjunto, el orden da igual):
-  - `kind=surveys` → `email,instrument,phase,score,administered_at`
-  - `kind=empathy` → `message_id,score,rater_email,criteria`
-- **Response 200** (`StudyImportReport`):
-  ```json
-  {
-    "kind": "surveys", "dry_run": true,
-    "total_rows": 28, "will_create": 24, "will_update": 2, "rejected": 2,
-    "rows": [
-      {"line": 14, "status": "rejected", "reason": "No hay ninguna cuenta con ese correo.", "raw": {"email": "...", "...": "..."}},
-      {"line": 21, "status": "update", "reason": "Ya existe una respuesta de esta persona para este instrumento y fase; se reemplazará.", "raw": {}},
-      {"line": 22, "status": "create", "reason": null, "raw": {}}
-    ]
-  }
-  ```
-  `rows` trae **todas** las filas en el orden del archivo. `line` es el número de línea **física** contando la cabecera (la primera fila de datos es la 2), porque quien corrige el CSV lo abre en una hoja de cálculo. `will_create`/`will_update` conservan el nombre en los dos modos para que el panel programe contra un solo tipo; con `dry_run=false` léase «creadas»/«actualizadas». Varias razones de rechazo en una misma fila se devuelven unidas por `«; »` — el archivo se procesa entero, no se para en el primer error.
-- **Re-importar actualiza, no falla**: chocar con el UNIQUE (`user_id, instrument, phase` / `message_id, rater_id`) se resuelve como `update`. El caso normal es corregir un dato mal tecleado.
-- **Filtro de consentimiento**: se rechazan las filas de participantes sin consentimiento de investigación vigente (alcance `uso_mejora_anon`), porque `metrics_service._sus_scores`, `_wellbeing_pair_data` y `EmpathyRatingRepository.stats()` los descartan igualmente — guardarlas sería perder el dato en silencio.
-- **Coherencia instrumento/fase** (no la impone la BD, los dos CHECK no se hablan): `sus`→`post`, `wellbeing_pre`→`pre`, `wellbeing_post`→`post`. `empathy_rubric` se rechaza en `kind=surveys`: desde D-06 la empatía vive solo en `empathy_ratings`.
-- **Rangos de `score`**: `sus` 0–100; `wellbeing_*` 0–100 (**convención adoptada en la fase 5**: no hay instrumento de bienestar documentado, y `survey_responses.score` no tiene ningún CHECK); empatía 1–5 (`chk_empathy_ratings_score`).
-- **`administered_at`**: solo `AAAA-MM-DD` o ISO completo. `14/09/2026` se rechaza a propósito (ambiguo con el orden mes/día). Sin zona horaria se ancla a medianoche de `America/Bogota`, igual que el resto del panel.
-- **Escritura atómica (D-12)**: todas las filas válidas y la fila de bitácora van en UNA transacción. `audit_logs.action="study_import"`, `target_type="study_import"`, `details={filename, kind, total_rows, created, updated, rejected}`. La previsualización **no** deja rastro.
-- **Errores**:
-  - `422` — el archivo entero es inservible: vacío, solo cabecera, no es texto, o la cabecera no corresponde al `kind` (mensaje en español que dice qué archivo hace falta). No se devuelven N rechazos idénticos.
-  - `413` — más de 1 MiB (tope `MAX_UPLOAD_BYTES`); más de 2000 filas da `422`.
-  - `409` — otra importación escribió las mismas respuestas mientras se validaba (choque de UNIQUE); no se guardó nada, basta reintentar.
-  - `403` — no administrador.
-- **Implementación**: `backend/app/routers/admin/study_imports_router.py`, `backend/app/services/admin/study_import_service.py`.
+> **`POST /admin/study-imports` ya no existe**: responde **404**. Era la vía de
+> entrada, por CSV, de los instrumentos del estudio (SUS, bienestar antes y
+> después, rúbrica de empatía) que se recogían fuera de la aplicación. Desde la
+> decisión 63 del PO, los cuestionarios se hacen y se analizan fuera, en Google
+> Forms, y la aplicación ya no los guarda: se retiraron la ruta, su servicio, la
+> acción de bitácora `study_import` (las filas que ya existan se siguen leyendo
+> como texto), el tope de cuerpo de 1 MiB y 64 KiB que tenía (queda el del chat),
+> la dependencia `python-multipart` y las tablas `survey_responses` y
+> `empathy_ratings` (migración `016_retiro_del_estudio`, `docs/DB_SCHEMA.md`).
+> El diseño de lo que había: `openspec/changes/retiro-del-estudio/design.md`.
 
 ---
 
@@ -974,19 +944,13 @@ La ruta genérica de configuración (`PATCH /admin/config/{key}`) con `{"value":
 > `empathy_rate_updated` salieron de `ALLOWED_ACTIONS` porque ya no las emite
 > nadie.
 >
-> **Se conservan** la tabla `empathy_ratings` (sin migración ni borrado de
-> datos), su modelo ORM y `repositories/empathy_rating_repository.py`. La
-> pestaña «Estudio» de `GET /admin/metrics/study` sigue devolviendo
-> `empathy_distribution` y `pct_empathy_4_or_above` (D-06) leyendo la tabla vía
-> `EmpathyRatingRepository.stats()`. Motivo del retiro y ruta de reactivación:
-> `docs/ADMIN_PANEL.md` §7.
->
-> **Desde la fase 5 (2026-09-14) la medición sí tiene entrada**: las
-> valoraciones se cargan por archivo con `POST /admin/study-imports`
-> (`kind=empathy`), que es la sección inmediatamente anterior. Lo que sigue sin
-> existir es la *cola* de valoración dentro del panel; quien valora lo hace con
-> la rúbrica en una hoja de cálculo, que además es la única forma en que los
-> cinco criterios cualitativos llegan a alguna parte.
+> La tabla `empathy_ratings`, su modelo ORM y su repositorio se conservaron
+> hasta el 2026-10-18, porque la pestaña «Estudio» de Métricas leía de ellos.
+> Ese día `retiro-del-estudio` (decisión 63 del PO) retiró la pestaña, la
+> importación por archivo y las dos tablas de los instrumentos del estudio. La
+> empatía se mide ahora en la encuesta final, preguntando a los estudiantes
+> (decisión 64). Motivo del retiro del módulo de calificación: `docs/ADMIN_PANEL.md`
+> §7.
 
 ---
 
@@ -1052,7 +1016,6 @@ La ruta genérica de configuración (`PATCH /admin/config/{key}`) con `{"value":
 | GET | /api/v1/admin/metrics/wellbeing | admin | — |
 | GET | /api/v1/admin/metrics/technical | admin | — |
 | GET | /api/v1/admin/metrics/safety | admin | — |
-| GET | /api/v1/admin/metrics/study | admin | — |
 | GET | /api/v1/admin/metrics/export.csv | admin | export_data |
 | GET | /api/v1/admin/config | admin | — |
 | PATCH | /api/v1/admin/config/{key} | admin | change_config |
@@ -1065,9 +1028,8 @@ La ruta genérica de configuración (`PATCH /admin/config/{key}`) con `{"value":
 | POST | /api/v1/admin/config/llm/test (y la ruta de antes, `/admin/config/gemini/test`, fuera del esquema) | admin | change_config (gemini_test) |
 | GET | /api/v1/admin/logs | admin | — |
 | GET | /api/v1/admin/logs/export.csv | admin | export_data |
-| POST | /api/v1/admin/study-imports | admin | study_import (solo si `dry_run=false`) |
 
-**Total: 76 endpoints** (1 health `@app.get` en `main.py:95` + 37 estudiante/sistema en 12 routers + 38 admin en 8 routers = 76).
+**Total: 72 endpoints**, contados el 2026-10-18 en el OpenAPI de la app (el recuento del cuerpo del documento, arriba).
 
 ---
 
@@ -1082,7 +1044,7 @@ Errores comunes que cualquier endpoint puede retornar incluso cuando no estén l
 | 403 | Role insuficiente (`require_role`) | `{"detail": "Acceso denegado"}` |
 | 403 | Consent insuficiente (`require_consent`) | `{"detail": {"message": "Consentimiento requerido", "consent_status": "no_consent | revoked | new_version_required"}}` |
 | 404 | Recurso no encontrado | `{"detail": "<recurso> no encontrado"}` |
-| 413 | El cuerpo pasa del tope de la ruta: 128 KiB por defecto, 1 MiB el mensaje del chat, y el CSV de la importación más 64 KiB. Se responde antes de leer el cuerpo | `{"detail": "La solicitud es demasiado grande."}` (la importación: `{"detail": "El archivo pesa más de 1024 KB. Se esperaba un CSV con las respuestas del estudio."}`) |
+| 413 | El cuerpo pasa del tope de la ruta: 128 KiB por defecto y 1 MiB el mensaje del chat. Se responde antes de leer el cuerpo | `{"detail": "La solicitud es demasiado grande."}` |
 | 422 | Validación Pydantic falla | shape `{"detail": [{"loc": [...], "msg": "...", "type": "..."}]}` (FastAPI default) |
 | 500 | Excepción no manejada | log al backend; el cliente recibe el detalle del except branch correspondiente o un default genérico |
 
@@ -1218,8 +1180,8 @@ Hallazgos al hacer este catálogo (2026-05-24):
 2. ~~**`POST /sessions/{id}/messages` (SSE)** — no provee heartbeats~~ → **resuelto**: emite `: keepalive` cada `SSE_KEEPALIVE_SECONDS` (15 s) mientras el modelo no responde, y desde el 2026-10-17 el saludo lleva el mismo latido (`_con_latido`, cambio `saludo-con-latido`). Sigue sin usar el SSE nativo de FastAPI (`fastapi.sse`), a propósito: su generador corre después de enviar las cabeceras, y los errores previos (404, 403, 409, 429) dejarían de poder ser códigos.
 3. **`PATCH /sessions/{session_id}`** — usa union type `UpdateSessionCheckin | UpdateSessionEnd`. FastAPI/Pydantic discrimina por shape, pero un body ambiguo (que tenga ambos `action="end"` y `checkin_payload`) caerá en la primera rama válida. La UI nunca manda esto, pero un cliente externo podría confundirse — considerar discriminated union explícito con tag (`type: "checkin" | "end"`).
 4. ~~`POST /asr/transcribe`~~ — endpoint retirado el 2026-09-06 (voz en navegador).
-5. **Endpoints admin metrics** — los responses son `dict[str, Any]` sin DTO formal. Documentado en el código como "shape Tab X" pero el contrato real vive en el frontend (las interfaces `UsageResponse`, `WellbeingResponse`, `TechnicalResponse`, `SafetyResponse` y `StudyResponse` de `frontend/src/pages/admin/Metrics.tsx`). Refactor sugerido: extraer DTOs `MetricsUsageResponse`, `MetricsWellbeingResponse`, etc. en `schemas/admin.py`.
-6. **`/admin/empathy-ratings/*`** — retirado el 2026-09-13. Ya no hay ninguna API para leer o escribir `empathy_ratings`; el único consumidor vivo de la tabla es `GET /admin/metrics/study`, que devuelve solo los agregados (`empathy_distribution`, `pct_empathy_4_or_above`). El campo `criteria` (JSONB) no se expone por ningún endpoint.
+5. **Endpoints admin metrics** — los responses son `dict[str, Any]` sin DTO formal. Documentado en el código como "shape Tab X" pero el contrato real vive en el frontend (las interfaces `UsageResponse`, `WellbeingResponse`, `TechnicalResponse` y `SafetyResponse` de `frontend/src/pages/admin/Metrics.tsx`; `StudyResponse` salió con la pestaña «Estudio»). Refactor sugerido: extraer DTOs `MetricsUsageResponse`, `MetricsWellbeingResponse`, etc. en `schemas/admin.py`.
+6. **`/admin/empathy-ratings/*`** — retirado el 2026-09-13. Ya no hay ninguna API para leer o escribir `empathy_ratings`, y desde el 2026-10-18 tampoco la tabla (`retiro-del-estudio`, migración 016).
 7. **`PATCH /admin/config/{key}`** — el `X-Study-Lock-Override` header es informal y solo respetado por este endpoint. No documentado en OpenAPI generado.
 8. **Estado `triaged`** — `triaged_at` aparece en `ReportAdminItem` pero la transición es manual vía PATCH y no se documenta en respuesta de éxito. La UI lo infiere del nuevo `status`.
 9. **Audit log actions** — la lista completa de `action` strings no está enumerada en ningún DTO ni constante; cada router/service emite el string literal. Considerar un enum compartido para evitar typos silenciosos.
