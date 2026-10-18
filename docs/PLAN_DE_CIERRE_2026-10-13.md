@@ -228,7 +228,7 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 - Los check-ins de la tesis, también una sola vez y al cierre: `backend/scripts/checkins_de_la_tesis.py` (A3b), de solo lectura, por participante, con una etiqueta sorteada en cada ejecución, en orden y sin fechas, solo de quien entra en la investigación. El panel no los muestra desde A3b (decisión 35). El archivo no se comparte: el número de check-ins de cada participante puede casar con el total de sesiones de Usuarios.
 - Pasos de copia de seguridad y de restauración en el runbook.
 - Consentimiento v3.1, alineado con las decisiones de §2. Tiene que decir que los eventos de seguridad cuentan para la operación del sistema de todos los estudiantes, y que solo entran en la tesis los de quien acepta la investigación (A3a). Y que el check-in se usa en la conversación y, para quien acepta la investigación, en las cifras de la tesis, sin nombre y al cierre (A3b).
-- Los cuatro SQL que ejecuta el PO, cada uno en un bloque `DO` con ensayo: líneas de crisis, consentimiento, vocabulario definitivo y limpieza de datos de prueba.
+- Los tres SQL que ejecuta el PO, cada uno en un bloque `DO` con ensayo: líneas de crisis, vocabulario definitivo y limpieza de datos de prueba. El consentimiento v3.1 no necesita SQL: se crea y se publica desde Configuración (`docs/CONSENTIMIENTO_v3.1.md`, realineado el 2026-10-17 con las decisiones de §2; faltan los cinco datos del PO).
 
 ### H · Validación y entregables
 
@@ -299,7 +299,7 @@ Después del despliegue se repite la medición de capacidad con 15 y con 30 peti
 
 ### 5.6 Los SQL que va a ejecutar
 
-En este orden, cada uno cuando esté su dato: líneas de crisis (tras 5.2), consentimiento v3.1 (tras 5.3), vocabulario definitivo (tras B1) y limpieza de datos de prueba (al final).
+En este orden, cada uno cuando esté su dato: líneas de crisis (tras 5.2), vocabulario definitivo (tras B1) y limpieza de datos de prueba (al final). El consentimiento v3.1 (tras 5.3) no es un SQL: se publica desde Configuración, con los pasos de `docs/CONSENTIMIENTO_v3.1.md`.
 
 ### 5.7 Lo que aprueba
 

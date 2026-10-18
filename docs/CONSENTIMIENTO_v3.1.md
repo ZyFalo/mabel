@@ -1,49 +1,49 @@
 # Consentimiento informado v3.1 — borrador para publicar
 
-**Estado**: redactado el 2026-09-17, **valores provisionales quemados el 2026-09-18** para dejar una base cargable. Sin marcadores: el servidor lo acepta. **No es el texto definitivo** — cinco valores son de relleno y están listados abajo. No publicado.
+**Estado**: redactado el 2026-09-17, con valores provisionales desde el 2026-09-18 para que el servidor lo acepte, y **realineado el 2026-10-17** con las decisiones del plan de cierre (`docs/PLAN_DE_CIERRE_2026-10-13.md`, §2). **No es el texto definitivo**: faltan los cinco datos del PO, listados abajo. No publicado. Mientras tanto sigue activa la v3.0.
 
 ## Por qué existe este documento
 
-La v3.0 está **activa en producción** desde el 2026-09-15 con cinco marcadores sin rellenar. Es un texto legalmente completo salvo por esos huecos, así que lo que hace falta no es reescribirlo sino cerrarlo — y, de paso, corregir tres frases que prometían más de lo que el sistema cumplía.
+La v3.0 está **activa en producción** desde el 2026-09-15 con cinco marcadores sin rellenar. Además, desde entonces cambió lo que el sistema hace con los datos: qué modelo responde, cómo se detecta el riesgo, qué ve cada rol del equipo y cuánto duran las notas de Bienestar. Un consentimiento tiene que decir lo que el sistema hace el día en que se firma, ni más ni menos. Este documento es ese texto y, al final, la tabla que ata cada promesa a la línea de código que la cumple.
 
-No existe forma de editar una versión en sitio: el camino es crear la 3.1 en `/admin/config` §01, publicarla (eso archiva la 3.0 sola) y listo. Desde el 2026-09-17 el servidor **rechaza publicar** un texto que conserve marcadores en mayúsculas entre corchetes, así que si se te olvida rellenar uno, no se publica: te lo dice y lo nombra.
+**No hace falta ningún SQL para activarla.** Una versión no se edita en sitio: se crea la 3.1 en `/admin/config` §01 y se publica, lo que archiva la 3.0 sola. El servidor **rechaza publicar** un texto que conserve marcadores en mayúsculas entre corchetes, y dice cuál.
 
-## Qué es real y qué sigue siendo de relleno
+## Qué falta (los cinco datos del PO, decisión 12)
 
-Actualizado el 2026-09-18 con los documentos radicados ante el comité de ética el 28/11/2025 (`CCVI-GU-003-FM-001` y `FM-007`).
+Ya es real y verificable, por los documentos radicados ante el comité de ética el 28/11/2025 (`CCVI-GU-003-FM-001` y `FM-007`): el título del protocolo, el radicado `IS25103` y los tres investigadores.
 
-**Ya es real y verificable:**
-
-| Dato | Valor | De dónde sale |
+| Dato | Dónde va | Lo que hay hoy (relleno) |
 |---|---|---|
-| Título del protocolo | «Implementación en la Nube de una IA con Tecnología NLP…» | Formato de aval y compromiso de confidencialidad |
-| Radicado | `IS25103` | Ambos formatos |
-| Investigadores | Peña Vargas, Amézquita Gómez, Amariles Nieto (estudiantes) | Compromiso de confidencialidad, firmado |
-| Asesor | Hans Walter Acero De La Parra | Compromiso de confidencialidad |
+| Buzón de contacto real, que alguien lea | Puntos 9 y 11 | `mabel.ia@umb.edu.co` |
+| Correo del comité de ética, que **no** puede ser el del equipo | Punto 11 | `comite.etica@umb.edu.co` |
+| Plazo de conservación de los datos del estudio, el que fije el comité | Punto 10 | `cinco años tras la publicación de la tesis` |
+| Acta de aval: número y fecha | Cabecera | «acta de aval pendiente de emisión» |
+| Asesor que figura: Hans Walter Acero De La Parra (compromiso de confidencialidad) o Jader Jesús Jácome Solano (portada de la tesis) | Cabecera | Hans Walter Acero De La Parra |
 
-**Sigue siendo de relleno — sustituir antes de que un estudiante lo lea:**
+El acta todavía no existe: el PDF que hay es el **formato en blanco**, sin número, fecha ni firma, y sin marcar si el estudio es «sin riesgo» o «con riesgo mínimo». El punto 8 afirma riesgo mínimo; esa casilla la marca el comité.
 
-| Dónde | Lo que hay | Lo que debe decir |
-|---|---|---|
-| Puntos 8, 10 y 12 | `mabel.ia@umb.edu.co` | Un buzón real que alguien lea: por ahí se piden copias y borrados |
-| Punto 12 | `comite.etica@umb.edu.co` | El correo real del comité, que **no** puede ser el del equipo |
-| Punto 11 | `cinco años tras la publicación de la tesis` | El plazo que fije el comité |
-
-**El acta de aval no existe todavía.** El PDF descargado es el **formato en blanco**: sin número de acta, sin fecha de sesión, sin firma del coordinador y sin marcar si el estudio es «sin riesgo» o «con riesgo mínimo» —el punto 9 de este texto ya afirma riesgo mínimo, y esa casilla la marca el comité, no nosotros—. Por eso la cabecera dice «radicado… acta pendiente», que es exactamente lo que se puede sostener hoy.
-
-**Conflicto por resolver**: el compromiso de confidencialidad nombra asesor a Hans Walter Acero De La Parra; la portada de la tesis nombra a Jader Jesús Jácome Solano. En la cabecera puse el del documento firmado ante el comité. Confirmar cuál corresponde.
+**Una duda de método para el PO, que cambia dos frases.** El punto 7 dice que el equipo puede evaluar algunas respuestas de Mabel con una rúbrica. Desde el 2026-09-13 el panel no tiene cola de valoración, y ningún rol ve el contenido de las conversaciones (punto 6). Las valoraciones solo entran por archivo (`/admin/study-imports`, `kind=empathy`), y hoy no hay un camino para que quien valora lea las respuestas reales. Si la empatía se va a medir sobre respuestas reales, hay que decidir cómo, y el punto 6 ya lo prevé como excepción. Si se va a medir de otra forma (por ejemplo, sobre un banco de conversaciones de prueba), se quitan esa frase del punto 7 y la excepción del punto 6.
 
 ## Qué cambia respecto de la v3.0
 
-**Tres frases que no eran exactas**, corregidas contra lo que el código hace hoy:
+Lo que ya cambiaba en el borrador del 2026-09-17 se mantiene:
+1. **Eliminar la cuenta.** La bitácora conserva un identificador interno de la cuenta, que ya no se puede resolver a ninguna persona, sin correo, nombre ni IP.
+2. **«Conocer qué datos tuyos existen».** La exportación entrega perfil, consentimiento, preferencias y recuentos, no el texto de las conversaciones.
+3. **Conservación**, en puntos separados por plazo y base legal.
 
-1. **Eliminar la cuenta.** La v3.0 decía que se borra todo. Es casi cierto: desde el 2026-09-17 la bitácora deja de guardar correo, nombres e IP, pero conserva un identificador interno de la cuenta —un número que ya no se puede resolver a ninguna persona dentro del sistema, porque la fila del usuario no existe—. La 3.1 lo dice.
-2. **«Conocer qué datos tuyos existen».** La exportación entrega perfil, consentimiento, preferencias y cuántas conversaciones, mensajes y reportes hay; **no** el texto de las conversaciones. La 3.1 lo acota. *(Si algún día se amplía la exportación para incluirlas, esta frase vuelve a la forma general.)*
-3. **Conservación.** La v3.0 mezclaba en un solo punto dos plazos con bases legales distintas. La 3.1 los separa y añade el que faltaba: los eventos de riesgo pierden la referencia al mensaje a los 30 días.
+Lo que entra el 2026-10-17:
 
-**Y tres añadidos de forma**: fecha de entrada en vigor, retención de los eventos de riesgo, y una nota sobre qué ocurre si cambia el proveedor del modelo.
+4. **Quién responde (punto 4).** El estudio va con el modelo propio, Mabel v1, servido en Modal (decisión 38). Gemini queda como respaldo que el administrador activa si Modal falla (decisión 31). Antes el texto decía que todo iba a Google, que era lo cierto en septiembre.
+5. **La detección en dos capas (punto 5, decisión 21).** También cuenta como señal que Mabel recomiende una línea de crisis.
+6. **Bienestar no vigila en tiempo real (punto 5, decisiones 11 y 44).** Revisa en su horario y recibe un resumen por la mañana cuando hay eventos sin revisar. Un evento grave puede esperar hasta un día; el texto lo dice y manda al SOS.
+7. **Qué ve quien administra (puntos 5 y 6).** Ve que hubo un evento y su día, sin identidad, sin hora y sin conversación (decisiones 15, 16, 32 y 33). Del check-in no ve nada (decisión 35).
+8. **El check-in (punto 3, decisión 35).** Se usa en la conversación y, para quien participa en el estudio, entra en las cifras de la tesis sin nombre, una sola vez, al cierre.
+9. **Las notas de Bienestar (puntos 5 y 10, decisión 18).** Se borran a los 180 días, o antes si se elimina la cuenta.
+10. **Lo que guarda el navegador (punto 3).** La lista de conversaciones para verla sin conexión, que se borra al salir, al entrar otra cuenta o al borrar las conversaciones.
+11. **Borrar todo el historial (puntos 8 y 9).** Ahora existe de verdad: «Borrar todas mis conversaciones», en Ajustes → Mis datos (decisión 39).
+12. **Los reportes (punto 6).** Quien administra lee el motivo y el comentario de un reporte, que escribe el estudiante, pero no la conversación.
 
-**Y un punto nuevo, el 8: lo ya recogido.** Medido en producción el 2026-09-17: **nueve de los diez estudiantes reales tienen como consentimiento vigente un texto que no menciona ni el envío a Google ni la detección de riesgo** —siete firmaron la v2.0, que son diez caracteres de relleno, y dos la v1.0—. Volver a firmar autoriza de ahí en adelante, no lo que ya se recogió, y el sistema no tiene una casilla aparte para preguntarlo. El punto 8 lo resuelve sin código: lo cuenta en claro y ata la salida a un control que ya existe —elegir «Solo uso» excluye del estudio todo el historial del estudiante, incluido el anterior, porque la elegibilidad mira el último alcance elegido y no la versión firmada—.
+**Sale el antiguo punto 8, «Lo que ya recogimos antes de esta versión».** Contaba a quienes firmaron la v1.0 o la v2.0 lo que aquel texto no decía. Con la limpieza completa de producción antes del estudio (decisión 5), nadie que firme la 3.1 en el estudio habrá usado una versión anterior. Si la limpieza no se hiciera, ese punto tiene que volver tal cual estaba (historial de git, `docs/CONSENTIMIENTO_v3.1.md` antes del 2026-10-17). Los puntos siguientes se renumeran.
 
 ---
 
@@ -96,10 +96,20 @@ teléfono.
 
 - Tu correo institucional y el nombre que elijas mostrar.
 - Lo que escribes o dictas en tus conversaciones con Mabel, y lo que ella
-  responde, siempre que tengas activada la opción de guardar historial.
-- Tus respuestas al check-in emocional, si decides responderlo.
+  responde, siempre que tengas activada la opción de guardar historial. Si la
+  desactivas, tus conversaciones no se guardan: tu navegador las recuerda solo
+  mientras las tienes abiertas.
+- Tus respuestas al check-in emocional, si decides responderlo. Mabel las usa
+  para conversar contigo. Si participas en el estudio (punto 7), entran
+  también en las cifras de la tesis, sin tu nombre, una sola vez, al cierre.
+  Ningún panel del equipo las muestra.
 - Tus preferencias de uso y datos técnicos básicos (fechas de conexión,
   tiempos de respuesta del sistema).
+
+Para que puedas ver tu lista de conversaciones sin conexión, tu navegador
+guarda una copia temporal de ella. Se borra cuando cierras sesión, cuando
+otra cuenta entra en ese mismo navegador y cuando borras todas tus
+conversaciones.
 
 Lo que le cuentas a Mabel sobre tu estado emocional es, según la Ley 1581 de
 2012, un DATO SENSIBLE. Eso significa dos cosas: que recibe protección
@@ -110,10 +120,13 @@ en Ajustes en cualquier momento.
 
 4. QUIÉN PROCESA TUS CONVERSACIONES
 
-Para responderte, Mabel envía el texto de tu conversación a un modelo de
-inteligencia artificial operado por Google (Google LLC), cuyos servidores
-están fuera de Colombia. Esto constituye una transferencia internacional de
-datos en los términos de la Ley 1581 de 2012, y al aceptar este documento la
+Para responderte, Mabel envía el texto de tu conversación a su modelo de
+inteligencia artificial. Es un modelo propio del proyecto, que funciona en
+servidores alquilados a la empresa Modal Labs, en Estados Unidos, fuera de
+Colombia. Si ese servicio falla, el equipo puede pasar mientras tanto a un
+modelo de respaldo operado por Google (Google LLC), también fuera de
+Colombia. En los dos casos hay una transferencia internacional de datos en
+los términos de la Ley 1581 de 2012, y al aceptar este documento la
 autorizas expresamente.
 
 Si usas el modo de voz en el navegador Chrome, el audio de lo que dictas
@@ -127,18 +140,32 @@ de seguir usando Mabel.
 
 5. QUÉ PASA SI EL SISTEMA DETECTA UNA SEÑAL DE RIESGO
 
-Mabel revisa automáticamente los mensajes en busca de expresiones asociadas a
-riesgo emocional. Si encuentra alguna:
+Mabel revisa automáticamente tus mensajes en busca de expresiones asociadas a
+riesgo emocional. También cuenta como señal que sea Mabel quien te recomiende
+llamar a una línea de crisis. Cuando eso pasa:
 
 - Se te muestran de inmediato las líneas de ayuda en pantalla.
 - Queda registrado un evento interno con la fecha, el tipo de señal y las
-  palabras que la activaron. NO se guarda una copia aparte del contenido de
-  tu mensaje en ese registro, y a los 30 días se borra también la referencia
-  que permitía localizar el mensaje original.
+  palabras que la activaron. NO se guarda una copia aparte de tu mensaje en
+  ese registro, y a los 30 días se borra también la referencia que permitía
+  localizar el mensaje original.
 - Personal de Bienestar Universitario de la UMB, y solo ese personal, puede
   ver tu nombre y tu correo junto a ese evento, para poder comunicarse
   contigo si lo considera necesario. Cada vez que alguien consulta tu
-  identidad queda registrado quién fue y cuándo.
+  identidad queda registrado quién fue y cuándo. Las notas que ese personal
+  escriba sobre el evento se borran a los 180 días, o antes si eliminas tu
+  cuenta.
+- Quien administra el sistema ve que hubo un evento y de qué día, pero no
+  quién eres, ni la hora, ni de qué conversación salió.
+
+Bienestar NO vigila la aplicación en tiempo real: revisa los eventos en su
+horario y recibe cada mañana un aviso cuando hay eventos sin revisar. Puede
+pasar hasta un día antes de que alguien vea el tuyo. Si estás en peligro, no
+esperes a que te contacten: abre el botón SOS y llama.
+
+Estos eventos sirven para que el sistema funcione y para el seguimiento de
+Bienestar, con todos los estudiantes. En la tesis solo entran, sin tu nombre
+y como cifras, los de quienes eligen participar en el estudio (punto 7).
 
 Esta revisión es automática y no es infalible: puede pasar por alto señales
 reales y puede activarse sin que estés en riesgo.
@@ -149,7 +176,11 @@ reales y puede activarse sin que estés en riesgo.
 El contenido de tus conversaciones con Mabel NO se muestra en ningún panel
 administrativo, a ninguna persona del equipo, en ningún rol. Quienes
 administran el sistema ven recuentos, fechas y tu correo parcialmente oculto,
-nunca lo que escribiste.
+nunca lo que escribiste. La única excepción son algunas respuestas de Mabel,
+sin tu nombre, si participas en el estudio (punto 7).
+
+Si reportas una respuesta de Mabel, el equipo lee el motivo y el comentario
+que escribas en el reporte, pero no la conversación.
 
 El personal de Bienestar descrito en el punto 5 ve tu identidad junto a un
 evento de riesgo, pero tampoco ve el texto de tus mensajes.
@@ -170,7 +201,8 @@ completo a Mabel; la diferencia está en si tus datos alimentan el estudio.
   tesis. Nunca se publicará nada que permita identificarte.
 
 Elegir «Solo uso» no limita en nada tu acceso a Mabel, y puedes cambiar de
-opinión después.
+opinión después: si lo eliges más tarde, tu historial deja de contar para la
+investigación, también lo anterior.
 
 Si participas en el estudio, se te pedirá responder dos cuestionarios breves
 —uno al empezar y otro al terminar— y algunas de las respuestas de Mabel
@@ -178,37 +210,7 @@ podrán ser evaluadas por personas del equipo con una rúbrica de calidad. Esas
 evaluaciones miran la respuesta de Mabel, no a ti.
 
 
-8. LO QUE YA RECOGIMOS ANTES DE ESTA VERSIÓN
-
-Si empezaste a usar Mabel con una versión anterior de este consentimiento,
-hay algo que tienes que saber: aquel texto no te explicaba todo lo que te
-explica este. No decía que tus conversaciones se procesan en servidores de
-Google fuera de Colombia, ni que un detector automático las revisa buscando
-señales de riesgo, ni que ante una señal grave el equipo de Bienestar puede
-conocer tu identidad para contactarte. Todo eso ya funcionaba así desde el
-principio. Te lo decimos ahora porque tienes derecho a saberlo y a decidir
-con esa información delante.
-
-Lo que ya conversaste sigue guardado. Si aceptas este documento, lo que dice
-vale también para eso. Y si prefieres que no, tienes tres salidas, ninguna
-con consecuencias:
-
-  QUE NO ENTRE EN EL ESTUDIO
-  Elige «Solo uso» en el punto 7. Tu historial deja de contar para la
-  investigación, también lo anterior a esta versión.
-
-  QUE DESAPAREZCA
-  Desde Ajustes puedes borrar conversaciones concretas o todo tu historial,
-  cuando quieras y sin pedirle permiso a nadie.
-
-  QUE TE EXPLIQUEMOS QUÉ HAY
-  Escribe a mabel.ia@umb.edu.co y te contamos qué se guardó de
-  ti y qué se hizo con ello.
-
-Si empiezas a usar Mabel ahora, este punto no te afecta.
-
-
-9. RIESGOS Y BENEFICIOS
+8. RIESGOS Y BENEFICIOS
 
 Esta investigación es de RIESGO MÍNIMO según la Resolución 8430 de 1993.
 
@@ -221,7 +223,7 @@ tener un espacio de acompañamiento disponible, y contribuir a que la
 universidad entienda mejor cómo apoyar la salud mental de sus estudiantes.
 
 
-10. TUS DERECHOS
+9. TUS DERECHOS
 
 Conforme a la Ley 1581 de 2012 y al Decreto 1377 de 2013, puedes en cualquier
 momento y de forma gratuita:
@@ -230,85 +232,102 @@ momento y de forma gratuita:
   datos puedes descargar, en JSON o CSV, tu perfil, tu consentimiento, tus
   preferencias y cuántas conversaciones, mensajes y reportes tienes. Si
   quieres además una copia del contenido de tus conversaciones, pídela al
-  correo del punto 12 y se te entregará.
+  correo del punto 11 y se te entregará.
 - Corregirlos si están equivocados o incompletos.
 - Revocar esta autorización o pedir que tus datos se eliminen.
 - Presentar quejas ante la Superintendencia de Industria y Comercio.
 
 Desde Ajustes puedes, tú mismo y sin pedir permiso: desactivar el guardado de
-tu historial, borrar conversaciones concretas, borrar todo tu historial,
-revocar este consentimiento o eliminar tu cuenta por completo.
+tu historial, borrar conversaciones concretas, borrar todas tus
+conversaciones de una vez, revocar este consentimiento o eliminar tu cuenta
+por completo.
 
 Al eliminar tu cuenta se borran de forma definitiva tus conversaciones, tus
-check-ins, tus preferencias y tus datos de cuenta. Se conserva un registro
-técnico de qué acciones ocurrieron y cuándo —sin tu nombre, sin tu correo y
-sin tu dirección de conexión—, porque la ley exige poder demostrar que el
+check-ins, tus preferencias y tus datos de cuenta, y también las notas que
+Bienestar haya escrito sobre tus eventos. Se conserva un registro técnico de
+qué acciones ocurrieron y cuándo —sin tu nombre, sin tu correo y sin tu
+dirección de conexión—, porque la ley exige poder demostrar que el
 tratamiento de datos se hizo correctamente.
 
 Retirarte del estudio o eliminar tu cuenta NO tiene ninguna consecuencia
 académica ni afecta tu relación con la universidad.
 
 
-11. CUÁNTO TIEMPO SE CONSERVAN TUS DATOS
+10. CUÁNTO TIEMPO SE CONSERVAN TUS DATOS
 
 - Tus conversaciones: mientras tengas la cuenta activa y mantengas activado el
-  guardado de historial. Si lo desactivas o borras tu cuenta, desaparecen.
+  guardado de historial. Si lo desactivas, las borras o eliminas tu cuenta,
+  desaparecen.
 - Los eventos de riesgo del punto 5: se conservan para que Bienestar pueda
   hacer seguimiento, y a los 30 días pierden la referencia al mensaje que los
   originó. Si eliminas tu cuenta, dejan de estar asociados a ti.
+- Las notas de Bienestar sobre esos eventos: 180 días desde que se escribe
+  cada una, o hasta que elimines tu cuenta, si es antes.
 - Los datos del estudio, ya agregados y sin identificarte: cinco años tras
   la publicación de la tesis, con fines de verificación académica.
 
 
-12. A QUIÉN PREGUNTAR
+11. A QUIÉN PREGUNTAR
 
 Para cualquier duda sobre el proyecto, o para ejercer los derechos del punto
-10, escribe a mabel.ia@umb.edu.co.
+9, escribe a mabel.ia@umb.edu.co.
 
 Para dudas sobre tus derechos como participante, escribe al comité de ética:
 comite.etica@umb.edu.co.
 
 
-13. DECLARACIÓN
+12. DECLARACIÓN
 
 Al marcar la casilla de aceptación declaro que:
 
 - He leído este documento y he podido resolver mis dudas.
 - Entiendo que Mabel es un programa de computador y no reemplaza la atención
   de un profesional de la salud.
-- Entiendo que mis conversaciones se procesan en servidores de Google fuera
-  de Colombia, y lo autorizo.
-- Entiendo que participar es voluntario y que puedo retirarme cuando quiera,
-  sin consecuencias.
+- Entiendo que Bienestar no vigila la aplicación en tiempo real y que, si
+  estoy en peligro, debo usar el botón SOS.
+- Entiendo que mis conversaciones se procesan en servidores fuera de
+  Colombia, los del modelo de Mabel y, si ese falla, los de Google, y lo
+  autorizo.
 - Elijo libremente el alcance que autorizo entre las dos opciones del
-  punto 7.
+  punto 7, y sé que participar es voluntario y que puedo retirarme cuando
+  quiera, sin consecuencias.
 ```
 
 ---
 
 ## Cada promesa, contra lo que hace el código
 
-Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que dice una cosa y un sistema que hace otra.
+Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que dice una cosa y un sistema que hace otra. Las filas marcadas con † dependen de cambios del plan de cierre que entran a la vez que este texto (A4 `sesion-y-cabeceras`, B1 `deteccion-en-dos-capas`, B3 `resumen-diario-al-revisor`): antes de publicar, comprobar que están desplegados.
 
 | Punto | Lo que promete | Dónde se cumple |
 |---|---|---|
-| 2 | Las líneas del SOS son las vigentes | `system_config.sos_hotline_numbers` → panel SOS y, desde el 2026-09-17, también el prompt del modelo |
-| 3 | Puedes desactivar el guardado de historial | Ajustes → Privacidad; con scope `solo_uso` el backend **borra**, no oculta |
-| 4 | El texto viaja a Google | `LLM_PROVIDER` en producción resuelve a Gemini |
+| 2 | Las líneas del SOS son las vigentes | `system_config.sos_hotline_numbers` → panel SOS y bloque de líneas del prompt; respaldo 106/123/155 en `chat_service.py` |
+| 3 | Sin historial no se guarda la conversación | `save_history=false`: el servidor no guarda mensajes; el cliente firma los turnos en memoria (`app/core/firma_de_turnos.py`) |
+| 3 | El check-in, en la tesis sin nombre y al cierre; ningún panel lo muestra | `backend/scripts/checkins_de_la_tesis.py`; `tests/test_checkin_fuera_del_panel.py` |
+| 3 | † La copia del navegador se borra al salir, al entrar otra cuenta y al borrar todas las conversaciones | Purga de las cachés de la API (A4, grupos 3 y 5) |
+| 4 | El modelo propio en Modal; Google solo como respaldo | `system_config.llm_provider_active` (`mabel_gemma4` → Modal; `gemini` → Google), elegido por el administrador en Configuración |
+| 5 | † También cuenta que Mabel recomiende una línea de crisis | Segunda capa de detección (B1) |
 | 5 | No se guarda copia del mensaje en el evento | `safety_events.payload` guarda `message_id`, no contenido |
 | 5 | A los 30 días se borra la referencia | `scripts/redact_old_message_ids.py`, `RETENTION_DAYS = 30`, cron diario |
 | 5 | Cada consulta de identidad queda registrada | `view_student_identity` en `audit_logs` |
+| 5 | † Las notas de Bienestar se borran a los 180 días y al eliminar la cuenta | `scripts/redact_old_message_ids.py` y los dos caminos de borrado (A4, grupo 9) |
+| 5 | Quien administra ve el día, sin identidad, hora ni conversación | `services/admin/safety_events_service.py` (A2 y A3a); `tests/test_eventos_sin_llaves.py`, `tests/test_eventos_sueltos.py` |
+| 5 | † Aviso a Bienestar cada mañana con eventos sin revisar | Servicio cron del resumen diario, 7:00 de Bogotá (B3) |
+| 5 | En la tesis, solo los eventos de quien participa | `backend/scripts/cifras_de_seguridad_de_la_tesis.py` |
 | 6 | Ningún panel muestra el contenido | `tests/test_admin_no_message_content.py` lo impide en los esquemas |
-| 7 | «Solo uso» no limita el acceso | `consent_eligibility.py`: el scope decide el estudio, no el acceso |
-| 10 | La exportación entrega perfil, consentimiento, preferencias y conteos | `account_service.export_data` |
-| 10 | Al eliminar, se conserva qué pasó y cuándo, no quién | `audit_service.anonimizar_bitacora` (2026-09-17; desde el 2026-09-22 también cuando borra un administrador) |
-| 11 | Las conversaciones desaparecen al borrar la cuenta | `DELETE /users/me`, CASCADE sobre sesiones y mensajes |
+| 6 | Del reporte se ve el motivo y el comentario, no la conversación | `services/admin/reports_service.py` (D-03) |
+| 7 | «Solo uso» no limita el acceso, y elegirlo después saca lo anterior | `consent_eligibility.py`: el último alcance elegido decide el estudio, no el acceso |
+| 9 | La exportación entrega perfil, consentimiento, preferencias y recuentos | `account_service.export_data` |
+| 9 | † Borrar todas las conversaciones desde Ajustes | `DELETE /users/me/messages` con «CONFIRMAR» (A4, grupo 5) |
+| 9 | Al eliminar, se conserva qué pasó y cuándo, no quién | `audit_service.anonimizar_bitacora` |
+| 10 | Las conversaciones desaparecen al borrar la cuenta | `DELETE /users/me`, CASCADE sobre sesiones y mensajes |
 
 ## Antes de publicar
 
-1. **Sustituir los tres valores que siguen de relleno** por los reales (tabla de arriba). El servidor ya no te protege aquí: no hay marcadores que detectar, así que un valor de relleno se publica sin una sola queja.
-2. Publicar **fuera del horario de uso**: es un cambio de estado global, y nadie recibe aviso —se enteran porque la aplicación les corta a media conversación—. Medido el 2026-09-17, pasarán por la pantalla de nueva versión **los diez** estudiantes reales: dos vienen de la v1.0, siete de la v2.0 y uno de la v3.0, que también queda archivada. No pierden acceso, ni historial, ni elegibilidad. Con diez personas, avisarles antes cuesta un mensaje.
-3. Después de publicar, comprobar en `/admin/metrics` que los participantes elegibles siguen siendo **siete**. Publicar no los mueve: el cálculo mira el último alcance elegido, no la versión firmada. Lo que sí puede moverlos es que alguien elija «Solo uso» al volver a firmar.
-4. **Radicar la enmienda ante el comité** (`CCVI-GU-003-FM-006`). El formato de aval es explícito: «cualquier cambio de fondo en el protocolo y/o consentimientos … se considera una enmienda» y debe someterse a aprobación. El formato tiene una casilla literal: «Requiere nuevo consentimiento informado: SÍ/NO — relacione la versión anterior y fecha del nuevo». Esta enmienda es un SÍ de manual.
-5. **Pero no hace falta esperar al comité para publicarla.** El mismo formato dice: «cuando la enmienda involucre la seguridad del sujeto de investigación, esta debe ser aplicada inmediatamente, de acuerdo al concepto y previa aprobación del asesor o investigador principal». Informar a diez estudiantes de que sus conversaciones viajan a Google y de que un detector las revisa es seguridad del sujeto. El camino limpio es: visto bueno del asesor por escrito → publicar → radicar la enmienda en paralelo.
-6. **No hay marcha atrás desde el panel**: no existe forma de reactivar una versión archivada. Una errata en la 3.1 se corrige con una 3.2, y los diez vuelven a firmar.
+1. **Sustituir los datos que siguen de relleno** por los reales (tabla de arriba). El servidor no protege aquí: no hay marcadores que detectar, así que un valor de relleno se publica sin una sola queja.
+2. **Comprobar las filas †** de la tabla anterior en producción.
+3. Publicar **fuera del horario de uso**: es un cambio de estado global y nadie recibe aviso. Quien tenga sesión abierta pasa por la pantalla de nueva versión en su siguiente petición, sin perder acceso, historial ni elegibilidad.
+4. **Radicar la enmienda ante el comité** (`CCVI-GU-003-FM-006`). El formato de aval dice que «cualquier cambio de fondo en el protocolo y/o consentimientos … se considera una enmienda», y tiene una casilla literal: «Requiere nuevo consentimiento informado: SÍ/NO — relacione la versión anterior y fecha del nuevo». Esta es un SÍ.
+5. **No hace falta esperar al comité para publicarla.** El mismo formato dice: «cuando la enmienda involucre la seguridad del sujeto de investigación, esta debe ser aplicada inmediatamente, de acuerdo al concepto y previa aprobación del asesor o investigador principal». Decirle al estudiante que Bienestar no vigila en tiempo real, quién procesa sus conversaciones y qué ve cada rol es seguridad del sujeto. El camino limpio: visto bueno del asesor por escrito → publicar → radicar la enmienda en paralelo.
+6. **No hay marcha atrás desde el panel**: no se puede reactivar una versión archivada. Una errata en la 3.1 se corrige con una 3.2, y todos vuelven a firmar.
+7. **Si se cambia el motor activo a Gemini durante el estudio** (Configuración → Modelo de lenguaje), el punto 4 ya lo cubre: no hace falta otra versión.
