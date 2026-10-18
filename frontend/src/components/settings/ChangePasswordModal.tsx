@@ -418,7 +418,8 @@ function ChangePasswordDialog({ onClose }: Pick<ChangePasswordModalProps, 'onClo
               <p style={estiloEntradilla}>
                 Te enviaremos un enlace a{' '}
                 <strong style={{ color: 'var(--ink-900)' }}>{email}</strong> para que crees una
-                contraseña nueva sin necesidad de la actual. Tu sesión seguirá abierta.
+                contraseña nueva sin necesidad de la actual. Al crearla se cerrarán todas tus
+                sesiones, también esta, y entrarás con la contraseña nueva.
               </p>
 
               {errorEnlace && (
