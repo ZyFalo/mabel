@@ -9,7 +9,6 @@ import { useAutoguardado } from '../hooks/useAutoguardado'
 import apiClient from '../api/client'
 import { formatApiError } from '../utils/apiError'
 import Input from '../components/settings/primitives/Input'
-import Segmented from '../components/ui/Segmented'
 import DeleteAccountModal from '../components/settings/DeleteAccountModal'
 import DeleteHistoryModal from '../components/settings/DeleteHistoryModal'
 import RevokeConsentModal from '../components/settings/RevokeConsentModal'
@@ -20,10 +19,7 @@ import { crearEnunciado } from '../utils/vozDeMabel'
 import { useChatStore } from '../stores/chatStore'
 
 // Settings overlay primitives (Cap 6.4)
-import SettingsField from '../components/settings/primitives/SettingsField'
-import Toggle from '../components/settings/primitives/Toggle'
 import PrimaryButton from '../components/settings/primitives/PrimaryButton'
-import SaveBar from '../components/settings/primitives/SaveBar'
 import SettingsNavItem from '../components/settings/primitives/SettingsNavItem'
 import SectionHeader from '../components/settings/primitives/SectionHeader'
 import SettingsGroup from '../components/settings/primitives/SettingsGroup'
@@ -32,12 +28,10 @@ import Interruptor from '../components/settings/primitives/Interruptor'
 import SecondaryButton from '../components/settings/primitives/SecondaryButton'
 import Scrollable from '../components/ui/Scrollable'
 
-export type TabId = 'privacy' | 'accessibility' | 'voice' | 'account' | 'arco'
+export type TabId = 'privacy' | 'voice' | 'account' | 'arco'
 
-// 'accessibility' queda en el TYPE para no romper tipos en callers
-// viejos, pero NO en VALID_TABS — cualquier intento de deeplink a esa
-// tab cae al fallback en useState y abre la primera sección. Audit
-// 2026-05-23; desde 2026-09-15 la primera es 'account'.
+// Un enlace con una pestaña que no existe (como la de Accesibilidad, que se
+// retiró con la decisión 25) cae en la primera. Desde 2026-09-15 es 'account'.
 const VALID_TABS: ReadonlySet<TabId> = new Set(['privacy', 'voice', 'account', 'arco'])
 
 interface SectionDef {
@@ -57,7 +51,6 @@ interface ParcheVoz {
   voiceEnabled: boolean
   voiceModeEnabled: boolean
   ttsEnabled: boolean
-  subtitles: boolean
 }
 
 const SECTIONS: SectionDef[] = [
@@ -81,20 +74,10 @@ const SECTIONS: SectionDef[] = [
     title: 'Privacidad',
     subtitle: 'Historial y check-in',
   },
-  // Tab "Accesibilidad" oculta del menu (audit 2026-05-23): sus 3
-  // controles originales — contrast, font_size, subtitles — estaban
-  // incompletos. contrast/font_size nunca tuvieron handler de DOM y
-  // subtitles depende del TTS, asi que se movio a la tab Voz junto al
-  // resto de toggles relacionados. La TabId sigue en VALID_TABS para
-  // no crashear bookmarks viejos (Settings cae a Privacy si llega).
-  // Si reactivamos contrast/font_size, descomentar aqui y la seccion
-  // AccesibilidadSection (que se mantiene en el archivo).
-  // {
-  //   id: 'accessibility',
-  //   icon: <Eye size={16} />,
-  //   title: 'Accesibilidad',
-  //   subtitle: 'Personalizar experiencia',
-  // },
+  // Hubo una pestaña «Accesibilidad» con alto contraste, tamaño de letra y
+  // subtítulos. Los dos primeros nunca tuvieron efecto y se retiraron con el
+  // resaltado de palabras, que ahora está siempre encendido (decisiones 25 y
+  // 49 del PO, 2026-10-17).
   {
     id: 'voice',
     icon: <Volume2 size={16} />,
@@ -140,9 +123,6 @@ export default function Settings({
   // voice_mode_enabled. Defaults a TRUE para no romper cuentas pre-existentes.
   const [voiceEnabled, setVoiceEnabled] = useState(true)
   const [voiceModeEnabled, setVoiceModeEnabled] = useState(true)
-  const [contrast, setContrast] = useState(false)
-  const [fontSize, setFontSize] = useState<'small' | 'normal' | 'large'>('normal')
-  const [subtitles, setSubtitles] = useState(true)
   const [ttsEnabled, setTtsEnabled] = useState(true)
   const [previewPlaying, setPreviewPlaying] = useState(false)
   // CRÍTICO (code-review 2026-05-23 #1): consentScope arranca como
@@ -236,10 +216,6 @@ export default function Settings({
     setTtsEnabled(v)
     autoVoz.programar({ ttsEnabled: v })
   }
-  function cambiarSubtitulos(v: boolean) {
-    setSubtitles(v)
-    autoVoz.programar({ subtitles: v })
-  }
 
   // Mientras Ajustes está abierto, los avisos se apartan de sus pestañas.
   //
@@ -289,10 +265,6 @@ export default function Settings({
       setSaveHistory(preferences.save_history)
       setCheckinEnabled(preferences.checkin_enabled)
       const acc = preferences.accessibility as Record<string, unknown> | null
-      setContrast(!!acc?.contrast)
-      const fs = acc?.font_size as string | undefined
-      setFontSize(fs === 'small' || fs === 'normal' || fs === 'large' ? fs : 'normal')
-      setSubtitles(acc?.subtitles !== false)
       // OPT-IN para autoplay TTS en chat texto (bug 2026-05-23: antes
       // era opt-out, leia mensajes sin permiso a usuarios nuevos).
       setTtsEnabled(acc?.tts_enabled === true)
@@ -469,20 +441,6 @@ export default function Settings({
     }
   }
 
-  // Guion bajo: late a la espera del avatar 2D con voz, igual que
-  // `AccesibilidadSection` y los estados `_ttsVoice`/`_chatMode`. La marca
-  // dice «esto espera», no «esto sobra» — borrarlo perdería trabajo hecho.
-  async function _saveAccessibility() {
-    try {
-      await updatePreferences({
-        accessibility: { contrast, font_size: fontSize, subtitles },
-      })
-      addToast({ type: 'success', message: 'Cambios guardados' })
-    } catch {
-      addToast({ type: 'error', message: 'Error al guardar' })
-    }
-  }
-
   function previewVoice() {
     if (previewPlaying) return
 
@@ -524,7 +482,7 @@ export default function Settings({
     // El parche manda sobre el estado: al cerrar Ajustes se envía lo
     // pendiente en el acto, y ahí React puede no haber re-renderizado
     // todavía con el valor que se acaba de tocar.
-    const v = { voiceEnabled, voiceModeEnabled, ttsEnabled, subtitles, ...parche }
+    const v = { voiceEnabled, voiceModeEnabled, ttsEnabled, ...parche }
 
     // Se guarda lo que el estudiante eligió, también con la voz apagada.
     // Hasta el 2026-09-17 aquí se escribía `false` en las tres dependientes:
@@ -545,7 +503,6 @@ export default function Settings({
         voice_enabled: v.voiceEnabled,
         voice_mode_enabled: v.voiceModeEnabled,
         tts_enabled: v.ttsEnabled,
-        subtitles: v.subtitles,
       },
     })
   }
@@ -721,14 +678,6 @@ export default function Settings({
                 />
               )}
 
-              {/* Tab 'accessibility' eliminada del UI activo. Si llega
-                  un deeplink con activeTab='accessibility', VALID_TABS
-                  ya no lo acepta y caemos a 'privacy' en el useState
-                  inicial. La funcion AccesibilidadSection y los estados
-                  contrast/font_size/subtitles se mantienen en el
-                  archivo por si se reactivan en el futuro (subtitles
-                  ahora se gestiona desde la tab Voz). */}
-
               {activeTab === 'voice' && (
                 <VoiceSection
                   voiceEnabled={voiceEnabled}
@@ -737,8 +686,6 @@ export default function Settings({
                   setVoiceModeEnabled={cambiarModoVoz}
                   ttsEnabled={ttsEnabled}
                   setTtsEnabled={cambiarLecturaEnChat}
-                  subtitles={subtitles}
-                  setSubtitles={cambiarSubtitulos}
                   previewPlaying={previewPlaying}
                   previewVoice={previewVoice}
                 />
@@ -897,67 +844,6 @@ function PrivacidadSection({
 }
 
 // ---------------------------------------------------------------------------
-// Accesibilidad
-// ---------------------------------------------------------------------------
-
-interface AccesibilidadSectionProps {
-  contrast: boolean
-  setContrast: (v: boolean) => void
-  fontSize: 'small' | 'normal' | 'large'
-  setFontSize: (v: 'small' | 'normal' | 'large') => void
-  subtitles: boolean
-  setSubtitles: (v: boolean) => void
-  onSave: () => void
-}
-
-function AccesibilidadSection({
-  contrast,
-  setContrast,
-  fontSize,
-  setFontSize,
-  subtitles,
-  setSubtitles,
-  onSave,
-}: AccesibilidadSectionProps) {
-  const sectionTitle = 'Accesibilidad'
-  return (
-    <section aria-label={sectionTitle}>
-      <SectionHeader title={sectionTitle} desc="Ajusta la presentación visual y auditiva." />
-      <Toggle
-        checked={contrast}
-        onChange={setContrast}
-        label="Alto contraste"
-        hint="Mejora la visibilidad de textos y elementos."
-      />
-      <div style={{ paddingTop: 22 }}>
-        <SettingsField
-          label="Tamaño de fuente"
-          hint="Afecta el cuerpo del texto. Persiste entre sesiones."
-        >
-          <Segmented<'small' | 'normal' | 'large'>
-            value={fontSize}
-            onChange={setFontSize}
-            options={[
-              { value: 'small', label: 'Pequeña' },
-              { value: 'normal', label: 'Normal' },
-              { value: 'large', label: 'Grande' },
-            ]}
-            ariaLabel="Tamaño de fuente"
-          />
-        </SettingsField>
-      </div>
-      <Toggle
-        checked={subtitles}
-        onChange={setSubtitles}
-        label="Subtítulos TTS"
-        hint="Resaltado word-by-word durante reproducción de voz."
-      />
-      <SaveBar onClick={onSave} />
-    </section>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Voz
 // ---------------------------------------------------------------------------
 
@@ -968,8 +854,6 @@ interface VoiceSectionProps {
   setVoiceModeEnabled: (v: boolean) => void
   ttsEnabled: boolean
   setTtsEnabled: (v: boolean) => void
-  subtitles: boolean
-  setSubtitles: (v: boolean) => void
   previewPlaying: boolean
   previewVoice: () => void
 }
@@ -981,8 +865,6 @@ function VoiceSection({
   setVoiceModeEnabled,
   ttsEnabled,
   setTtsEnabled,
-  subtitles,
-  setSubtitles,
   previewPlaying,
   previewVoice,
 }: VoiceSectionProps) {
@@ -1042,18 +924,6 @@ function VoiceSection({
                   checked={ttsEnabled}
                   onChange={setTtsEnabled}
                   etiqueta="Mabel lee sus respuestas en el chat"
-                />
-              }
-            />
-            <SettingsRow
-              anidada
-              etiqueta="Resaltar palabras en el chat"
-              ayuda="Resalta la palabra que Mabel está diciendo. En el modo voz está siempre activo."
-              control={
-                <Interruptor
-                  checked={subtitles}
-                  onChange={setSubtitles}
-                  etiqueta="Resaltar palabras en el chat"
                 />
               }
             />

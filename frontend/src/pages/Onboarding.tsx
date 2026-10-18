@@ -7,10 +7,6 @@ import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 import AuthShell from '../components/auth/AuthShell'
 import Cargando from '../components/ui/Cargando'
-// NOTE: imports retirados del UI activo pero conservados como referencia
-// para cuando reactivemos `contrast`, `font_size`, `tts_voice` selector
-// y `preferred_chat_mode` (avatar): Type, MonitorSmartphone, Bot,
-// Segmented, NativeSelect.
 
 // Small helper to render an option title with an inline info tooltip.
 // Keeps the JSX of each step readable by collapsing the `<p>title</p> +
@@ -24,14 +20,11 @@ function OptionLabel({ title, hint }: { title: string; hint: string }) {
   )
 }
 
-// El paso "Accesibilidad" se elimino del UI porque sus 3 controles
-// (contrast, font_size, subtitles) tenian implementacion incompleta:
-// contrast/font_size no aplicaban al DOM y subtitles depende de TTS
-// (ahora vive en el paso de Voz junto a los toggles relacionados).
-// Tambien retiramos del UI: tts_voice selector (la voz la elige el
-// navegador vía speechSynthesis) y preferred_chat_mode segmented (avatar default-open no
-// implementado). Todos los campos siguen guardandose en BD por si
-// los reactivamos despues — solo desaparecen de la pantalla.
+// Dos pasos. Hubo un tercero, «Accesibilidad» (alto contraste, tamaño de
+// letra y subtítulos), y un selector de voz: los dos primeros nunca tuvieron
+// efecto, el resaltado de palabras está siempre encendido y la voz es
+// femenina por defecto, sin selector (decisiones 24, 25 y 49 del PO,
+// 2026-10-17). El onboarding guarda solo lo que se ve.
 const STEPS = ['Privacidad', 'Voz y experiencia']
 
 interface FormState {
@@ -42,12 +35,6 @@ interface FormState {
   voice_enabled: boolean // master: permite que Mabel hable via TTS
   voice_mode_enabled: boolean // muestra el botón "Hablar" y la ruta /voice
   tts_enabled: boolean // autoplay TTS en el chat de texto
-  subtitles: boolean // resalta palabras mientras Mabel habla
-  // Campos LATENTES — no se muestran en UI hoy pero el form los
-  // mantiene para no romper la forma del POST a /preferences. Cuando
-  // los reactivemos solo hay que volver a renderizar el control.
-  contrast: boolean
-  font_size: string
   preferred_chat_mode: 'chat' | 'avatar'
 }
 
@@ -59,14 +46,10 @@ const DEFAULT_STATE: FormState = {
   // el botón "Hablar" (el modo voz 2D es una experiencia diferencial
   // del producto y ocultarlo por default es esconder la feature
   // principal). tts_enabled OPT-IN para no autoplay sin consentimiento
-  // explicito (bug 2026-05-23). subtitles default TRUE — son ayuda
-  // visual gratuita cuando ya hay TTS sonando.
+  // explicito (bug 2026-05-23).
   voice_enabled: true,
   voice_mode_enabled: true,
   tts_enabled: false,
-  subtitles: true,
-  contrast: false,
-  font_size: 'normal',
   preferred_chat_mode: 'chat',
 }
 
@@ -118,20 +101,16 @@ export default function Onboarding() {
       // (`Chat.tsx`, `Home.tsx`), que exigen el maestro. 2026-09-17.
       const effectiveVoiceMode = form.voice_mode_enabled
       const effectiveTtsEnabled = form.tts_enabled
-      const effectiveSubtitles = form.subtitles
       await updatePreferences({
         save_history: form.save_history,
         checkin_enabled: form.checkin_enabled,
+        // Solo los tres interruptores de la voz: `contrast`, `font_size` y
+        // `subtitles` se retiraron (decisiones 25 y 49) y el servidor ya no
+        // los guarda.
         accessibility: {
-          // Keys ACTIVAS (visibles en el UI del paso 2):
           voice_enabled: form.voice_enabled,
           voice_mode_enabled: effectiveVoiceMode,
           tts_enabled: effectiveTtsEnabled,
-          subtitles: effectiveSubtitles,
-          // Keys LATENTES — guardadas para no perder el shape JSONB
-          // cuando reactivemos los controles.
-          contrast: form.contrast,
-          font_size: form.font_size,
         },
         preferred_chat_mode: form.preferred_chat_mode,
       })
@@ -209,8 +188,7 @@ export default function Onboarding() {
             experiencia.
           </p>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.6 }}>
-            Ajusta privacidad, accesibilidad y voz a la medida. Podrás cambiar todo después desde
-            Ajustes.
+            Ajusta privacidad y voz a la medida. Podrás cambiar todo después desde Ajustes.
           </p>
         </div>
       }
@@ -385,9 +363,9 @@ export default function Onboarding() {
           )}
 
           {/* Step 2: Voz y experiencia.
-              4 toggles con jerarquia: voice_enabled es el master; los
-              otros 3 quedan visibles pero disabled si voice_enabled=off
-              porque carecen de sentido sin TTS. */}
+              3 interruptores con jerarquía: voice_enabled es el maestro; los
+              otros 2 quedan visibles pero deshabilitados si voice_enabled=off
+              porque carecen de sentido sin voz. */}
           {step === 1 && (
             <section aria-labelledby="paso-voz">
               <h1
@@ -532,42 +510,6 @@ export default function Onboarding() {
                     checked={form.voice_enabled && form.tts_enabled}
                     onChange={(v) => update('tts_enabled', v)}
                     label="Mabel lee sus respuestas en el chat"
-                    disabled={!form.voice_enabled}
-                  />
-                </li>
-
-                <li style={{ height: 1, background: 'var(--ink-100)' }} aria-hidden />
-
-                {/* subtitles — gated */}
-                <li
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: 16,
-                    opacity: form.voice_enabled ? 1 : 0.5,
-                  }}
-                >
-                  <div style={{ flex: 1 }}>
-                    <OptionLabel
-                      title="Resaltar palabras en el chat"
-                      hint="Mientras Mabel lee una respuesta en el chat, resalta la palabra que está diciendo. En el modo voz el resaltado está siempre activo."
-                    />
-                    <p
-                      style={{
-                        fontSize: 12.5,
-                        color: 'var(--ink-500)',
-                        margin: '4px 0 0',
-                        lineHeight: 1.5,
-                      }}
-                    >
-                      Resalta la palabra que Mabel está diciendo.
-                    </p>
-                  </div>
-                  <Toggle
-                    checked={form.voice_enabled && form.subtitles}
-                    onChange={(v) => update('subtitles', v)}
-                    label="Resaltar palabras en el chat"
                     disabled={!form.voice_enabled}
                   />
                 </li>

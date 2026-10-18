@@ -246,7 +246,7 @@ Ver bloque de comentario `prompts.py:27-45`. Si Modal sirve el modelo BASE (sin 
 UX:
 
 - Auto-play TTS, mute global (decisión PO 2026-02-23).
-- Subtítulos word-by-word resaltados en burbuja, mic con borde rojo pulsante durante recording (`#DC2626`).
+- Subtítulos word-by-word resaltados en burbuja, siempre encendidos en el chat y en el modo voz (decisión 49, 2026-10-17: el interruptor se retiró), mic con borde rojo pulsante durante recording (`#DC2626`).
 - Sin controles por burbuja, solo mute global.
 
 > Avatar 3D y SER (Speech Emotion Recognition) están **diferidos a Fase 9**. El MVP usa avatar 2D ilustrado en `frontend/src/pages/Voice.tsx` + `components/voice/LayeredMabelAvatar.tsx`. Ver §11 ADR #14 actualizado.

@@ -104,8 +104,8 @@
 ### #07 — Onboarding (configuración inicial)
 - **Ruta**: `/onboarding`
 - **Archivo**: `frontend/src/pages/Onboarding.tsx`
-- **Propósito**: 3 pasos (privacidad → voz → accesibilidad) full-screen sin sidebar (decisión PO para evitar fugas a `/home`).
-- **Cambios desde Notion**: el ítem `tts_voice` y los 3 toggles de accesibilidad quedan visibles pero **deshabilitados** hasta que aterricen Voz/Avatar (memoria `onboarding-pending-when-voice-avatar-lands`).
+- **Propósito**: 2 pasos (privacidad → voz) full-screen sin sidebar (decisión PO para evitar fugas a `/home`).
+- **Cambios desde Notion**: el paso de accesibilidad (alto contraste, tamaño de letra, subtítulos) y el selector de voz se retiraron el 2026-10-17 (decisiones 24, 25 y 49): la voz es femenina por defecto, el resaltado de palabras está siempre encendido y el onboarding guarda solo `voice_enabled`, `voice_mode_enabled` y `tts_enabled`.
 
 ### #08 — Home / Dashboard estudiante
 - **Ruta**: `/home`
@@ -159,7 +159,7 @@
 - **Estado**: **MODAL GLOBAL**, no ruta. `/settings` redirige a `/home`.
 - **Apertura**: vía `useOutletContext<{ openSettings: (tab?) => void }>().openSettings('privacy' | 'voice' | 'account' | 'data')`.
 - **Archivo de orquestación**: `frontend/src/pages/Settings.tsx` (montado como Outlet context por `StudentLayout`).
-- **Primitivos**: `components/settings/primitives/{Card, Input, PrimaryButton, SaveBar, SecondaryButton, SectionHeader, SettingsField, SettingsNavItem, Toggle}.tsx`.
+- **Primitivos**: `components/settings/primitives/{Input, PrimaryButton, SecondaryButton, SectionHeader, SettingsGroup, SettingsRow, Interruptor, SettingsNavItem}.tsx` (2026-10-17: fuera `SaveBar`, `SettingsField` y `Toggle`, que solo usaba la sección de Accesibilidad retirada).
 - **Tabs reales (4, no 5)**:
   1. **Privacidad** — `save_history`, `checkin_enabled`, `ConfirmHideHistoryModal`.
   2. **Voz** — fusiona Accesibilidad. Toggles de TTS, voz preferida y opciones a11y (contraste/tamaño/dark mode) quedan deshabilitadas hasta Voz/Avatar.
@@ -363,7 +363,7 @@
 | `Markdown` | `frontend/src/components/ui/Markdown.tsx` | Render seguro de Markdown en burbujas del chat. |
 | `MabelPortrait` | `frontend/src/components/voice/MabelPortrait.tsx` | Retrato circular de Mabel recortado de las capas SVG (D-25). |
 | `UmbAvatar` | `frontend/src/components/ui/UmbAvatar.tsx` | Iniciales del usuario para `UserMenu`. |
-| `NativeSelect`, `Segmented`, `Slider`, `Toggle`, `Field` | `frontend/src/components/ui/` | Primitivos del design system v2 (settings + admin). |
+| `Toggle` | `frontend/src/components/ui/` | Interruptor del onboarding. (`NativeSelect` y `Segmented` se retiraron el 2026-10-17 con las decisiones 24 y 25; `Slider` y `Field`, el 2026-09-07.) |
 | `AuthShell` | `frontend/src/components/auth/AuthShell.tsx` | Layout compartido por Landing/Login/Register/Forgot/Reset con paleta UMB. |
 | `ConfirmHideHistoryModal` | `frontend/src/components/settings/ConfirmHideHistoryModal.tsx` | Aviso cuando se apaga `save_history`. |
 | `CheckinContextPopover` | `frontend/src/components/chat/CheckinContextPopover.tsx` | Muestra al estudiante el contexto del check-in usado por la sesión. |
@@ -455,7 +455,6 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 | `Field.tsx` | Wrapper de formulario con label/help/error. |
 | `MabelLogo.tsx` | Logo SVG. |
 | `Markdown.tsx` | Renderer Markdown seguro para el chat. |
-| `Segmented.tsx` | Toggle segmentado (filtros, tabs). |
 | `SessionExpiredModal.tsx` | Modal 401 (#21). |
 | `Skeleton.tsx` | Loaders (#38). |
 | `Slider.tsx` | Slider 0-N (mood, severidad). |
@@ -487,7 +486,7 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 | `ConfirmHideHistoryModal.tsx` | Confirma apagar `save_history`. |
 | `DeleteAccountModal.tsx` | Eliminación cuenta (#16). |
 | `RevokeConsentModal.tsx` | Revocación consentimiento (#17). |
-| `primitives/{Card, Input, PrimaryButton, SaveBar, SecondaryButton, SectionHeader, SettingsField, SettingsNavItem, Toggle}.tsx` | Primitivos brand-skin para los tabs del modal. |
+| `primitives/{Input, PrimaryButton, SecondaryButton, SectionHeader, SettingsGroup, SettingsRow, Interruptor, SettingsNavItem}.tsx` | Primitivos brand-skin para los tabs del modal. |
 
 ### `components/sos/`
 | Archivo | Propósito |
@@ -549,7 +548,7 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 | 6 | **`/history`** desapareció como ruta. | Confirmar que el sidebar temporal + `SessionSearchModal` cubren HU-12/HU-13 (revisar HU formales). |
 | 7 | **Onboarding** mantiene toggles de Voz/Avatar deshabilitados. | Re-activar cuando aterrice TTS final + avatar (memoria persistente). |
 | 8 | **Importación SUS/empatía** (D-11) sigue manual / endpoint pendiente. | Definir `POST /admin/metrics/import` o reutilizar feed de HeartRating ya capturado. |
-| 9 | **`tts_voice`** y `preferred_chat_mode=avatar` quedan placeholder en preferencias. | Mantener hasta release Voz/Avatar; documentado. |
+| 9 | **`tts_voice`** y `preferred_chat_mode=avatar` quedan placeholder en preferencias. | **Cerrado el 2026-10-17**: `tts_voice` queda inerte (la voz es femenina por defecto, sin selector, decisión 24) y `preferred_chat_mode` sin control; el avatar 2D por capas es el definitivo (decisión 3). |
 | 10 | **AccessDenied** se renderiza tanto en `/403` como cuando `RoleGuard role="student"` rechaza a un admin. El admin actualmente es redirigido a `/admin` (mejor UX, ver comentario en `RoleGuard.tsx`). | OK — no requiere acción. |
 
 ---
@@ -660,7 +659,6 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Toggle "Voz de Mabel" (master) | toggle | `update('voice_enabled', v)` — **no borra** lo que depende de él: apagarlo silencia y al encenderlo vuelven modo voz, lectura y resaltado tal como estaban (2026-09-17) | paso 2 (Voz y experiencia) |
 | Toggle "Modo voz" | toggle | `update('voice_mode_enabled', v)` (gated por `voice_enabled`) | paso 2 |
 | Toggle "Mabel lee sus respuestas en el chat" | toggle | `update('tts_enabled', v)` (gated) | paso 2 |
-| Toggle "Resaltar palabras en el chat" (en el modo voz el resaltado está siempre activo) | toggle | `update('subtitles', v)` (gated) | paso 2 |
 | Tooltips (i) por opción (`InfoHint`) | hover popover | copy largo explicativo | siempre |
 | "Anterior" | botón | `setStep(step-1)` | `step > 0` |
 | "Omitir" | botón | si no es último paso → avanza; si es último → `PUT /preferences` con defaults y navega a `/home` | siempre |
@@ -821,7 +819,6 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Tab Voz**: «Escuchar un ejemplo» → «Probar voz» (fila anidada, botón de contorno) | botón | `previewVoice` → `speechSynthesis.speak(crearEnunciado(...))`: la misma voz, idioma y velocidad que la reproducción (`utils/vozDeMabel`, decisión 24) | `voiceEnabled` |
 | **Tab Voz**: Toggle "Modo voz" | toggle | `cambiarModoVoz` → guarda solo (gated) | tab activa |
 | **Tab Voz**: Toggle "Mabel lee sus respuestas en el chat" | toggle | `cambiarLecturaEnChat` → guarda solo (gated). Es **la misma preferencia** (`tts_enabled`) que el botón «Voz activa / Voz silenciada» del composer en Chat y Home: cambiar uno mueve el otro al instante (2026-09-15) | tab activa |
-| **Tab Voz**: Toggle "Resaltar palabras en el chat" (en el modo voz el resaltado está siempre activo) | toggle | `cambiarSubtitulos` → guarda solo (gated) | tab activa |
 | **Tab Voz**: (sin botón de guardar) | — | `persistirVoz` → `PUT /preferences {tts_voice, preferred_chat_mode, accessibility}`, **siempre coercido por el maestro** | tab activa |
 | **Tab Cuenta**, grupo «Seguridad»: «Cambiar contraseña» (botón de contorno) | botón | abre `ChangePasswordModal` (#42) | tab activa |
 | **Tab Cuenta**, grupo «Perfil»: «Nombre» (campo; «Guardar» solo aparece con cambios) y «Correo institucional» (texto, no editable) | campo · display | `PATCH /users/me` | tab activa |

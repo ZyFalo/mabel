@@ -50,9 +50,9 @@
 
 ## 8. Las preferencias retiradas (decisiones 25 y 49)
 
-- [ ] 8.1 Cliente: fuera Accesibilidad de Ajustes, «Resaltar palabras» (Ajustes y onboarding), los campos latentes y `Segmented`; el chat resalta siempre (`resaltado-siempre.test.tsx`)
-- [ ] 8.2 e2e `autoguardado` y `voz-y-silencio` sin `subtitles`
-- [ ] 8.3 Mutación D1E-M14
+- [x] 8.1 Cliente: fuera Accesibilidad de Ajustes (con la pestaña del tipo `TabId`), «Resaltar palabras» (Ajustes y onboarding), los campos latentes, `ui/Segmented` y los tres primitivos que solo usaba esa sección (`SaveBar`, `SettingsField` y el `Toggle` de Ajustes); el chat resalta siempre; el onboarding guarda solo los tres de la voz. Prueba `pages/__pruebas__/resaltado-siempre.test.tsx` (3, caían las tres) (2026-10-17)
+- [x] 8.2 e2e `autoguardado` y `voz-y-silencio` sin `subtitles`; `autoguardado` comprueba además que el servidor ya no guarda la clave (2026-10-17)
+- [x] 8.3 Mutaciones D1E-M14 (el chat vuelve a leer `subtitles`) y M14b (el onboarding vuelve a guardarla): caen (2026-10-17)
 
 ## 9. La migración 016 y el servidor (decisión 25)
 

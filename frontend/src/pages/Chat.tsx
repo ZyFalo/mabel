@@ -148,11 +148,11 @@ export default function Chat() {
   // hablar se decide aquí, al leerlo, en vez de borrando su elección.
   const voiceEnabled = acc?.voice_enabled !== false
   const ttsEnabled = voiceEnabled && acc?.tts_enabled === true
-  // Subtitulos NO cambian aqui: el bug original era solo sobre TTS
-  // autoplay. Subtitulos son un feature de accesibilidad
-  // independiente — mantener el default opt-out (TRUE por defecto)
-  // evita regresion en usuarios que dependian de ellos.
-  const subtitlesEnabled = acc?.subtitles !== false
+  // El resaltado de la palabra que dice Mabel no se puede apagar: queda
+  // siempre encendido, como en el modo voz (decisión 49 del PO,
+  // 2026-10-17). Hasta entonces lo gobernaba `accessibility.subtitles`, un
+  // interruptor que solo servía para quitar una ayuda; se retiró con la
+  // decisión 25 y el chat ya no lo lee.
   // La voz no se elige: la pone `utils/vozDeMabel` (decisión 24). El chat
   // leía aquí `tts_voice`, que ningún selector escribía ya.
   // Voice mode gate: master (`voice_enabled`) controla TODO, sub
@@ -288,21 +288,16 @@ export default function Chat() {
     // palabra vía `onboundary`. Antes se lanzaban en el `.then()`, es decir
     // cuando `playTts` ya había resuelto: se reproducían enteros en
     // silencio, después de que Mabel se hubiera callado.
-    const withSubtitles = subtitlesEnabled
-    if (withSubtitles) {
-      setSubtitleMessageId(lastMsg.id)
-      startSubtitles(lastMsg.content, sanitizeForTts(lastMsg.content))
-    }
+    setSubtitleMessageId(lastMsg.id)
+    startSubtitles(lastMsg.content, sanitizeForTts(lastMsg.content))
 
-    // El callback va siempre: aunque los subtítulos estén desactivados, el
-    // lip-sync del avatar depende de esta misma señal.
+    // La misma señal mueve el resaltado y la boca del avatar.
     const onSpokenWord = (spokenIndex: number) => {
       setWordTick((tick) => tick + 1)
-      if (withSubtitles) syncWord(spokenIndex)
+      syncWord(spokenIndex)
     }
 
     return playTts(lastMsg.content, onSpokenWord).then((durationMs) => {
-      if (!withSubtitles) return
       // Si no llegó a sonar (voz no disponible, cancelada), no dejamos el
       // resaltado colgado a medias.
       if (durationMs > 0) finishSubtitles()
@@ -1179,9 +1174,9 @@ export default function Chat() {
           profesional...") quede SIEMPRE visible sobre el home
           indicator de iOS PWA. Bug reportado 2026-05-27:
           el disclaimer crítico (Ley 1581) quedaba recortado.
-          Distinto del SaveBar del Settings que sí puede solaparse
-          con el home indicator porque solo es un botón tappable —
-          aquí es texto legal que el usuario debe LEER. */}
+          Distinto de un botón, que puede rozar el home indicator
+          sin perder nada —aquí es texto legal que el usuario debe
+          LEER. */}
           <div
             style={{
               paddingLeft: 24,

@@ -14,8 +14,7 @@ export interface StudentOutletContext {
   openCrisisAuto: () => void
   /**
    * Opens the global Settings modal. Optional `tab` argument deep-links to
-   * a specific section ('privacy' | 'accessibility' | 'voice' | 'account'
-   * | 'arco'). Replaces the legacy `navigate('/settings?tab=...')` flow.
+   * a specific section ('privacy' | 'voice' | 'account' | 'arco'). Replaces the legacy `navigate('/settings?tab=...')` flow.
    */
   openSettings: (tab?: TabId) => void
 }

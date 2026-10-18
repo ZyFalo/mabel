@@ -837,12 +837,10 @@ Modal de exportación ARCO (Ley 1581). `GET /users/me/export` formato JSON inlin
 - **`Input.tsx`** — input para overlay Settings (lo usan también Login, Register, ResetPassword y ForgotPassword). Border focused `mabel-500` + ring glow. Slots `prefix`/`suffix`. Toggle ojo en type `password`. Error message `danger-600` debajo. Desde el 2026-09-14 **acepta `autoComplete?: string`** y lo reenvía al `<input>` nativo, para poder decirle al gestor de contraseñas del navegador cuál es el campo de usuario y cuál el de contraseña. ⚠️ **Ningún llamador la pasa todavía**: la prop existe y funciona, pero el prefill cruzado del login que motivó el cambio sigue sin corregirse hasta que Login/Register/ResetPassword la usen.
 - **`PrimaryButton.tsx`** — CTA mabel-600 → mabel-700 hover. Icon slot left. 10×18 padding, radius 10, 13.5 px / 600.
 - **`SecondaryButton.tsx`** — outline `info-600`, blanco bg.
-- **`SaveBar.tsx`** — barra inferior con top border separador + un `PrimaryButton`. Label default "Guardar cambios". **Ya no se usa en Privacidad ni en Voz** (2026-09-15): esas dos secciones guardan al tocar, vía `useAutoguardado`. Cada guardado lo confirma la viñeta «Preferencias guardadas»; no hay texto fijo explicándolo (retirado a petición del PO el 2026-09-15). Sigue en pie para `AccesibilidadSection`, que está latente.
 - **Piezas comunes de los paneles (2026-09-15)** — `SettingsGroup.tsx`, `SettingsRow.tsx`, `Interruptor.tsx` y `settings.css`. Tres niveles, cada uno con un solo estilo: panel (`SectionHeader`), grupo (`SettingsGroup`: `<section>` nombrada por su `<h3>` y tarjeta con borde `--ink-200`; tono `peligro` solo para lo irreversible) y fila (`SettingsRow`: etiqueta y ayuda a la izquierda, control a la derecha, `debajo` para un campo a todo el ancho, `anidada` para lo que depende de la fila anterior —sangría y línea a la izquierda en vez de opacidad—; por debajo de 480 px, una fila con ayuda y un botón baja el botón bajo el texto —junto a él dejaba la ayuda en una columna de ~160 px—, mientras que los interruptores se quedan a la derecha). `Interruptor` es solo el interruptor (`role="switch"`, foco visible con `--ring-mabel`, y una capa invisible `::before` que lleva su zona pulsable a 28 px de alto sin agrandar el dibujo — WCAG 2.5.8 pide 24×24 y el dibujo mide 40×22); `Toggle` lo usa por dentro. `SecondaryButton` pasó de azul `--info-600` a contorno neutro, con tono `peligro`. Todo con tokens `--space-*`, `--text-*` y `--r-*`. Motivo: cada panel se resolvía a su manera y nada usaba los tokens; el PO lo describió como «puesto por poner».
 - **`SectionHeader.tsx`** — title 22 px bold + desc 14 px ink-500. Margin-bottom 28.
-- **`SettingsField.tsx`** — wrapper vertical label + control + hint opcional 12 px ink-500.
 - **`SettingsNavItem.tsx`** — row del sidebar Settings con icon chip 34×34 (`ink-100` inactive / `mabel-100` active), title + subtitle, hover ink-100, active mabel-50/mabel-700.
-- **`Toggle.tsx`** (settings variant) — row con label/hint izquierda y switch derecha 40×22 + thumb 18×18. Border-bottom ink-100. Soporta `disabled` (sale del tab order).
+- ~~**`SaveBar.tsx`**, **`SettingsField.tsx`** y **`Toggle.tsx`** (variante de Ajustes)~~ — **retirados el 2026-10-17** (`pulido-del-estudiante`): solo los usaba la sección latente de Accesibilidad, que se fue con las decisiones 25 y 49.
 
 ### Auth (`components/auth/`)
 
@@ -910,15 +908,7 @@ Detalles: la barra de fuerza tiene **un segmento por regla** (no un porcentaje a
 - **`Field.tsx`** — wrapper label + descripción + control. `vertical` toggle entre row layout y stacked.
 - **`MabelLogo.tsx`** — SVG circular "M" del prototipo. `size` (default 28), `color` (default `currentColor`).
 - **`Markdown.tsx`** — micro-renderer inline-only. Soporta `**bold**`, `` `code` ``, `[label](url)` con `SAFE_URL_RE = /^(https?:\/\/|mailto:)/i`. Sin headings/listas; los párrafos se separan por `\n\n` en el wrapper que llama. (Ver source para la API completa de `MarkdownProps`.)
-- **`Segmented.tsx`** — button group genérico con icon opcional. `T extends string`. Soporta per-option `disabled` (suprime el estilo "selected pill" para no mostrar checked+disabled).
-  ```ts
-  interface SegmentedOption<T extends string> {
-    value: T
-    label: string
-    icon?: SegmentedIcon
-    disabled?: boolean
-  }
-  ```
+- ~~**`Segmented.tsx`**~~ — **retirado el 2026-10-17**: solo lo usaba la sección latente de Accesibilidad (decisión 25). El check-in tiene su propia copia local.
 - **`SessionExpiredModal.tsx`** — modal de sesión expirada con icono Clock + CTA «Iniciar sesión» (hasta el 2026-10-17 decía «Ir al login», DEF-19). El cuadro lleva `dialogo-sin-anillo`: enfocado como contenedor no dibuja el anillo azul del navegador; su botón sí dibuja el suyo. Es el mismo en el panel. Prueba: `components/ui/__pruebas__/sesion-expirada.test.tsx`. Se dispara desde el interceptor 401 de `api/client.ts` vía `setOnSessionExpired`.
   ```ts
   interface SessionExpiredModalProps { open: boolean; onLogin: () => void }
@@ -1565,7 +1555,6 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
 ## Drift / pendientes
 
 - **Eliminados el 2026-09-07 (D-25, 0 imports)**: `chat/TopBar`, `ui/SosFab`, `ui/Field`, `ui/Slider`, `ui/EmptyState`, `ui/MabelLogo`, `ui/ConnectionError`, `layout/Header`, `App.css`. El SOS vive en `SosButton` (header de cada página) y el `SosPanel` único del layout.
-- **`ui/Toggle.tsx` vs `settings/primitives/Toggle.tsx`** — dos variantes coexisten (genérico vs settings con label+hint inline). Convivencia intencional pero documentada; cualquier nueva pantalla debe usar la primitiva apropiada al contexto.
 - **`Markdown.tsx`** es inline-only — no soporta headings, listas, tablas. Pendiente upgrade si el LLM empieza a emitir respuestas estructuradas.
-- **`tts_voice`, `preferred_chat_mode='avatar'` y los 3 toggles de `accessibility`** en `PreferencesData` quedan declarados/persistibles pero los controles UI están **disabled** hasta que el modelo 2D animado con TTS aterrice (ver `onboarding-pending-when-voice-avatar-lands` en MEMORY.md).
+- **Preferencias retiradas (2026-10-17, decisiones 24, 25 y 49)**: alto contraste, tamaño de letra y el interruptor de resaltar palabras ya no existen en la interfaz (el resaltado está siempre encendido en el chat, como en el modo voz), y el servidor no los guarda. `tts_voice` sigue en `PreferencesData` porque el servidor lo devuelve, pero es inerte: la voz la elige `utils/vozDeMabel`. `preferred_chat_mode='avatar'` sigue sin control.
 - **`adminStore.fetchOnce`** silencia errores — no hay UI feedback si el polling falla. En piloto cerrado es OK; producción debería al menos togglear un indicador de "datos desactualizados".

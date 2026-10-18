@@ -80,7 +80,6 @@ async function preparar(
         voice_enabled: true,
         voice_mode_enabled: true,
         tts_enabled: o.lectura,
-        subtitles: true,
       },
     },
   })
