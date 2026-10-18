@@ -68,7 +68,6 @@ interface DashboardKpis {
   safety_events_active?: number
   reports_pending: number
   latency_avg_ms: number | null
-  sus_avg: number | null
   // KPI nuevo 2026-05-23 (mig 011): rating de corazones promedio en los
   // últimos 30d. null cuando nadie ha calificado todavía.
   rating_avg_30d?: number | null
@@ -127,7 +126,6 @@ interface DashboardResponse {
   safety_hidden_for_cohort?: boolean
   reports_pending?: number
   latency_avg_ms?: number | null
-  sus_avg?: number | null
   rating_avg_30d?: number | null
   rating_count_30d?: number
   // Series
@@ -147,11 +145,6 @@ function latencyThreshold(ms: number | null | undefined): 'green' | 'yellow' | '
   return 'red'
 }
 
-function susThreshold(value: number | null | undefined): 'green' | 'red' | undefined {
-  if (value == null) return undefined
-  return value >= 70 ? 'green' : 'red'
-}
-
 function pickKpis(d: DashboardResponse): DashboardKpis {
   if (d.kpis) return d.kpis
   return {
@@ -162,7 +155,6 @@ function pickKpis(d: DashboardResponse): DashboardKpis {
     safety_events_active: d.safety_events_active ?? undefined,
     reports_pending: d.reports_pending ?? 0,
     latency_avg_ms: d.latency_avg_ms ?? null,
-    sus_avg: d.sus_avg ?? null,
     rating_avg_30d: d.rating_avg_30d ?? null,
     rating_count_30d: d.rating_count_30d ?? 0,
   }
@@ -547,7 +539,11 @@ export default function Dashboard() {
         <p className="seccion-del-panel__descripcion">
           Cuántas personas tienen cuenta, cuánto se conversa y cómo lo valoran.
         </p>
-        <div className="grid grid-cols-2 lg:grid-cols-4" style={{ gap: 12, marginBottom: 16 }}>
+        {/* Tres cifras (`cifras-de-uso`, panel.css). La cuarta era la
+            usabilidad (SUS) de las encuestas del piloto, que se retiró con
+            la carga de los datos del estudio (decisión 63, 2026-10-18): los
+            cuestionarios se pasan y se analizan fuera de la aplicación. */}
+        <div className="cifras-de-uso">
           <MetricCard
             label="Usuarios registrados"
             value={cargandoCifras ? '—' : (kpis?.total_users ?? 0).toLocaleString('es-CO')}
@@ -580,13 +576,6 @@ export default function Dashboard() {
                 : 'Nadie ha calificado todavía'
             }
             info="Media de los corazones (de 1 a 5) con que los estudiantes calificaron sus conversaciones en los últimos 30 días. Calificar es voluntario, así que con pocas calificaciones la media se mueve mucho."
-          />
-          <MetricCard
-            label="Usabilidad (SUS)"
-            value={kpis?.sus_avg == null ? '—' : kpis.sus_avg.toFixed(1)}
-            threshold={susThreshold(kpis?.sus_avg)}
-            hint={kpis?.sus_avg == null ? 'Faltan las encuestas del piloto' : 'Objetivo: 70 o más'}
-            info="Puntaje de la encuesta de usabilidad SUS, de 0 a 100: 70 se considera aceptable y 80 o más, bueno. Estará vacío mientras no se carguen las respuestas de las encuestas del piloto, que se suben en Cargar datos del estudio."
           />
         </div>
         <ChartCard

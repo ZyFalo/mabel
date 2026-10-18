@@ -464,11 +464,12 @@
   box-sizing: border-box;
 }
 @media (max-width: 639px) {
-  /* En el móvil, una rejilla de celdas iguales: tres arriba y dos abajo, en
-     vez de dos filas desiguales que parecían un error. */
+  /* En el móvil, una rejilla de filas iguales, en vez de dos filas
+     desiguales que parecían un error: las cuatro de Métricas, de dos en dos.
+     Cuántas columnas lo dice `Pestanas` en `--pestanas-columnas`. */
   .pestanas-del-panel {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    grid-template-columns: repeat(var(--pestanas-columnas, 2), minmax(0, 1fr));
     width: 100%;
   }
 }
@@ -547,6 +548,26 @@
 }
 .seccion-de-configuracion {
   scroll-margin-top: 16px;
+}
+
+/* «Cómo se usa», en el Resumen: tres cifras. En el móvil, dos arriba y la
+   satisfacción debajo, a lo ancho; desde 640 px, las tres en fila. */
+.cifras-de-uso {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.cifras-de-uso > :last-child {
+  grid-column: 1 / -1;
+}
+@media (min-width: 640px) {
+  .cifras-de-uso {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .cifras-de-uso > :last-child {
+    grid-column: auto;
+  }
 }
 
 /* Una línea de crisis: nombre, número y «Eliminar». Bajo 640 px el nombre

@@ -6,18 +6,17 @@ import { entrarComoPersonal, esperarQuietud, violacionesAxe } from './apoyo-pane
  * El panel con sus capas abiertas, y lo que se hace con el teclado.
  *
  * `panel-accesibilidad.spec.ts` mide las páginas en reposo. Aquí se miden los
- * ESTADOS, que es donde más se escondían los fallos: el verde y el ámbar de
- * la pestaña Estudio solo se pintan con datos del estudio, los diálogos de
- * reactivar y eliminar solo con una cuenta desactivada, y el aviso ámbar del
- * cambio de rol solo al abrirlo.
+ * ESTADOS, que es donde más se escondían los fallos: los diálogos de
+ * reactivar y eliminar solo se pintan con una cuenta desactivada, y el aviso
+ * ámbar del cambio de rol solo al abrirlo.
  *
  * La segunda mitad mide lo que axe no ve: que la ficha de un estudiante se
  * pueda abrir sin ratón, que un desplegable se cierre con Escape y devuelva
  * el foco, que la ayuda responda al teclado.
  *
  * Nada de esto escribe en la base. Los estados que necesitan datos que la base
- * local no tiene —una cuenta desactivada, resultados del estudio, un servidor
- * caído— se simulan en el navegador, respondiendo en lugar del backend.
+ * local no tiene —una cuenta desactivada, un servidor caído— se simulan en
+ * el navegador, respondiendo en lugar del backend.
  */
 
 async function sinViolaciones(page: Page) {
@@ -105,95 +104,6 @@ const COLA_SIN_LLAVES = {
 async function simularColaSinLlaves(page: Page) {
   // Con `?`: el contador de pendientes del menú cuelga de la misma ruta.
   await page.route('**/api/v1/admin/safety-events?*', (r) => r.fulfill({ json: COLA_SIN_LLAVES }))
-}
-
-const RESULTADOS_DEL_ESTUDIO = {
-  sus_distribution: [
-    { bucket: '0-25', count: 1 },
-    { bucket: '26-50', count: 3 },
-    { bucket: '51-75', count: 10 },
-    { bucket: '76-100', count: 16 },
-  ],
-  sus_mean_vs_target: { mean: 74.2, target: 70 },
-  empathy_distribution: [
-    { bucket: '1', count: 0 },
-    { bucket: '2', count: 1 },
-    { bucket: '3', count: 4 },
-    { bucket: '4', count: 12 },
-    { bucket: '5', count: 13 },
-  ],
-  pct_empathy_4_or_above: 83.3,
-  cohens_d_estimate: 0.62,
-  // Un grupo por cada estado de color: efecto grande (0,82), mediano (0,55),
-  // pequeño (0,35) e insignificante (0,12) según la convención de Cohen,
-  // diferencias a los dos lados, significativo y no, y un grupo sin prueba.
-  wellbeing_pre_post_comparison: [
-    {
-      group: 'ánimo',
-      n_paired: 28,
-      n_excluded: 2,
-      mean_pre: 5.1,
-      mean_post: 6.4,
-      diff: 1.3,
-      cohens_d: 0.82,
-      p_value: 0.003,
-      test_used: 'paired_t',
-      shapiro_p: 0.21,
-      test_skipped_reason: null,
-    },
-    {
-      group: 'energía',
-      n_paired: 27,
-      n_excluded: 3,
-      mean_pre: 4.8,
-      mean_post: 5.2,
-      diff: 0.4,
-      cohens_d: 0.35,
-      p_value: 0.08,
-      test_used: 'wilcoxon',
-      shapiro_p: 0.02,
-      test_skipped_reason: null,
-    },
-    {
-      group: 'agobio',
-      n_paired: 28,
-      n_excluded: 2,
-      mean_pre: 6.2,
-      mean_post: 5.1,
-      diff: -1.1,
-      cohens_d: -0.55,
-      p_value: 0.01,
-      test_used: 'paired_t',
-      shapiro_p: 0.4,
-      test_skipped_reason: null,
-    },
-    {
-      group: 'compañía',
-      n_paired: 28,
-      n_excluded: 2,
-      mean_pre: 5.9,
-      mean_post: 6.0,
-      diff: 0.1,
-      cohens_d: 0.12,
-      p_value: 0.61,
-      test_used: 'paired_t',
-      shapiro_p: 0.3,
-      test_skipped_reason: null,
-    },
-    {
-      group: 'sueño',
-      n_paired: 4,
-      n_excluded: 26,
-      mean_pre: null,
-      mean_post: null,
-      diff: null,
-      cohens_d: null,
-      p_value: null,
-      test_used: null,
-      shapiro_p: null,
-      test_skipped_reason: 'Menos de 10 pares',
-    },
-  ],
 }
 
 test.describe('Usuarios', () => {
@@ -447,20 +357,6 @@ test.describe('Eventos de seguridad', () => {
 })
 
 test.describe('Otras capas', () => {
-  test('Métricas · la pestaña Estudio con resultados', async ({ page }) => {
-    // En local no hay resultados del estudio, así que sin esto las píldoras
-    // de tamaño del efecto y los valores p no se pintan nunca, y nunca se
-    // miden. Eran verde y ámbar a 3,2 y 2,2:1.
-    await entrarComoPersonal(page, 'admin')
-    await page.route('**/api/v1/admin/metrics/study?*', (r) =>
-      r.fulfill({ json: RESULTADOS_DEL_ESTUDIO }),
-    )
-    await page.goto('/admin/metrics')
-    await page.getByRole('tab', { name: 'Estudio' }).click()
-    await expect(page.getByText('ánimo', { exact: true })).toBeVisible()
-    await sinViolaciones(page)
-  })
-
   test('Métricas · Rendimiento con un solo día', async ({ page }) => {
     // Con un solo día no hay línea que dibujar y salen tres fichas: P50 y P95
     // iban en los colores 600 de las gráficas, a 3,77:1 y 3,19:1 (CAL2-03).

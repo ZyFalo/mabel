@@ -41,14 +41,16 @@ function nombre(ruta: string): string {
   return ruta.replace('../', 'src/')
 }
 
-/** Las ocho páginas del panel: las que tienen su propia ruta. */
-const LAS_OCHO = [
+/**
+ * Las páginas del panel: las que tienen su propia ruta. Eran ocho hasta el
+ * 2026-10-18, cuando «Cargar datos del estudio» se retiró (decisión 63).
+ */
+const LAS_PAGINAS = [
   'Dashboard',
   'SafetyEvents',
   'Reports',
   'Users',
   'Metrics',
-  'StudyImports',
   'Config',
   'AuditLogs',
 ]
@@ -62,13 +64,13 @@ function pagina(nombreDePagina: string): string {
 describe('La capa compartida del panel', () => {
   it('recorre de verdad el código del panel', () => {
     // Una prueba que no lee ningún archivo pasa en verde sin mirar nada.
-    expect(Object.keys(PAGINAS).length).toBeGreaterThanOrEqual(LAS_OCHO.length)
+    expect(Object.keys(PAGINAS).length).toBeGreaterThanOrEqual(LAS_PAGINAS.length)
     expect(Object.keys(COMPONENTES).length).toBeGreaterThan(30)
   })
 
   it('las páginas usan el contenedor y la cabecera comunes', () => {
     const fallos: string[] = []
-    for (const p of LAS_OCHO) {
+    for (const p of LAS_PAGINAS) {
       const codigo = pagina(p)
       if (!codigo.includes('<PaginaDelPanel>')) fallos.push(`${p}: sin <PaginaDelPanel>`)
       if (!codigo.includes('<CabeceraDePagina')) fallos.push(`${p}: sin <CabeceraDePagina>`)
@@ -95,7 +97,6 @@ describe('La capa compartida del panel', () => {
       'CONSENT_CHIP_STYLES',
       'SEVERITY_BADGE_STYLES',
       'ESTILO_DE_ESTADO',
-      'ESTILO_DEL_EFECTO',
       'function SeverityBadge',
     ]
     for (const [ruta, fuente] of Object.entries(PAGINAS)) {
@@ -136,7 +137,7 @@ describe('La capa compartida del panel', () => {
     // estado que dura, con su propia acción.
     const PERMITIDOS: Record<string, number> = { Config: 1 }
     const fallos: string[] = []
-    for (const p of LAS_OCHO) {
+    for (const p of LAS_PAGINAS) {
       const n = (pagina(p).match(/role="alert"/g) ?? []).length
       if (n > (PERMITIDOS[p] ?? 0)) fallos.push(`${p}: ${n} avisos propios`)
     }

@@ -32,6 +32,8 @@ const RESUMEN = {
   safety_events_active: 247,
   reports_pending: 2,
   latency_avg_ms: 18000,
+  // El servidor lo sigue mandando hasta que retire lo del estudio (decisión
+  // 63): el Resumen no tiene que pintarlo.
   sus_avg: 72,
   rating_avg_30d: 3,
   rating_count_30d: 2,
@@ -127,15 +129,27 @@ describe('El Resumen, por preguntas', () => {
     expect(within(eventos).queryByText('0')).not.toBeInTheDocument()
   })
 
-  it('el tiempo de respuesta y la usabilidad llevan su punto verde cuando cumplen', async () => {
+  it('el tiempo de respuesta lleva su punto verde cuando cumple', async () => {
     responder()
     montar()
 
     // 18 s, por debajo del objetivo de 20: punto verde junto a la cifra.
     const cifra = await screen.findByText('18,0 s')
     expect(cifra.parentElement?.innerHTML).toContain('var(--success-600)')
-    const sus = screen.getByText('72.0')
-    expect(sus.parentElement?.innerHTML).toContain('var(--success-600)')
+  })
+
+  it('no enseña el SUS ni nada de los cuestionarios del estudio, aunque llegue', async () => {
+    // Decisión 63 (2026-10-18): los cuestionarios del estudio se pasan y se
+    // analizan fuera de la aplicación, y la carga de sus datos se retiró.
+    responder()
+    montar()
+    await screen.findByText('18,0 s')
+    expect(screen.queryByText(/Usabilidad|SUS/)).not.toBeInTheDocument()
+    expect(screen.queryByText('72.0')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/Cargar datos del estudio|encuestas del piloto/),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('Satisfacción')).toBeInTheDocument()
   })
 
   it('la insignia de los nuevos de la semana no comparte línea con la etiqueta', async () => {

@@ -31,7 +31,6 @@ export const PAGINAS: { ruta: string; nombre: string; rol: RolDePersonal }[] = [
   { ruta: '/admin/reports', nombre: 'Reportes', rol: 'admin' },
   { ruta: '/admin/safety-events', nombre: 'Eventos de seguridad', rol: 'admin' },
   { ruta: '/admin/metrics', nombre: 'Métricas', rol: 'admin' },
-  { ruta: '/admin/study-imports', nombre: 'Cargar datos del estudio', rol: 'admin' },
   { ruta: '/admin/config', nombre: 'Configuración', rol: 'admin' },
   { ruta: '/admin/logs', nombre: 'Bitácora', rol: 'admin' },
   // La única página que ve el revisor clínico, y con datos que el

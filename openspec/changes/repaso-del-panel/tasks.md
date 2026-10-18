@@ -53,7 +53,7 @@
 - [x] 7.3 (2026-10-17: `checkin-fuera-del-panel.test.tsx` espera «4,50» y no «4.50»; nada más cambia en ella) Pruebas: `rango-de-metricas.test.tsx`, `metricas-rendimiento-un-dia.test.tsx`; siguen `metricas-seguridad-sin-grupo` y `checkin-fuera-del-panel`.
 - [x] 7.4 (2026-10-17: M1 y M18 caen) Mutaciones D1P-M1 y M18.
 
-## 8. Cargar datos del estudio
+## 8. Cargar datos del estudio (retirada después: grupo 15)
 
 - [x] 8.1 (2026-10-17: axe sin `scrollable-region-focusable` a 320, 390, 768 y 1440) Contenedor y cabecera comunes (DEF-11); las dos regiones desplazables alcanzables con el teclado (DEF-24).
 
@@ -95,3 +95,11 @@
 - [ ] 14.1 Capturas después, a 390×844, 768×1024 y 1440×900, con `RESUMEN.md`.
 - [ ] 14.2 `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y `CLAUDE.md` al día.
 - [ ] 14.3 Suites completas e informe.
+
+## 15. La retirada del estudio (decisión 63, 2026-10-18)
+
+- [x] 15.1 Fuera la página «Cargar datos del estudio», su ruta, su entrada del menú, su miga de pan y su trozo en `comprobar-carga-inicial.mjs`.
+- [x] 15.2 Fuera la pestaña Estudio, su CSV, `tamanoDelEfecto` con su prueba y `hasNonZeroValues`; `tab=study` abre Uso (`metricas-sin-estudio.test.tsx`); en el móvil, cuatro pestañas de dos en dos.
+- [x] 15.3 Fuera la tarjeta del SUS del Resumen: tres cifras en «Cómo se usa», aunque el servidor mande `sus_avg`.
+- [x] 15.4 Las pruebas y e2e que los nombraban, ajustadas (`apoyo-panel`, `panel-accesibilidad`, `panel-estados`, `politica-de-contenido`, la carga diferida y el escaneo de la capa compartida); mutaciones D1P-M41 a M44.
+- [x] 15.5 `docs/ADMIN_PANEL.md` (§2, §3, §6, §6.6, §7, §8.bis, §11), `docs/FRONTEND_COMPONENTS.md`, `docs/TESTING_STRATEGY.md`, `CLAUDE.md` y las dos excepciones del verificador.

@@ -3,7 +3,7 @@
 > Documentación operativa y técnica del panel admin. Crece a medida que validamos cada sección contra la base de datos y se documentan decisiones, fixes y reglas de negocio.
 
 **Última actualización:** 2026-10-13 («Cambiar contraseña» al pie del menú, para administración y revisión clínica, §2 y §13). Antes, el 2026-09-27 (cambio `limpieza-previa`, grupo 7: la Bitácora deja de ofrecer `update_system_config`, que nada escribía, §10.2 y §10.3). Antes, el 2026-09-26 (cambio `limpieza-previa`, §13: la red mide 20 estados con axe, no 21; `--ink-400` da 3,87:1; y quedan dos violaciones conocidas en estados que la red no pinta, CAL2-03). Antes, el 2026-09-22 (reforma de interfaz y accesibilidad, §13: WCAG 2.2 AA con axe en 22 pantallas, jerarquía de encabezados, título por pestaña, salto al contenido, fichas laterales como diálogos y las primeras pruebas end-to-end del panel. Antes, el mismo día: seudónimos de exportación con clave propia, `EXPORT_PSEUDONYM_KEY`, y palabras clave de Métricas en claro)
-**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3), Cargar datos del estudio ✅ (nueva en la fase 5, §8.bis). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13). Reforma de interfaz y accesibilidad ✅ (§13).
+**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3), Cargar datos del estudio, retirada el 2026-10-18 con la pestaña Estudio de Métricas (§8.bis, decisión 63). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13). Reforma de interfaz y accesibilidad ✅ (§13).
 
 ---
 
@@ -18,7 +18,7 @@
 - [6. Sección: Métricas](#6-sección-métricas) ✅
 - [7. Sección: Calificación empatía](#7-sección-calificación-empatía--retirada-2026-09-13) — **retirada**
 - [8. Sección: Usuarios](#8-sección-usuarios) — pendiente
-- [8.bis Cargar datos del estudio](#8bis-sección-cargar-datos-del-estudio) ✅ **nueva**
+- [8.bis Cargar datos del estudio](#8bis-sección-cargar-datos-del-estudio--retirada-2026-10-18) — **retirada**
 - [9. Sección: Configuración](#9-sección-configuración) — pendiente
 - [10. Sección: Logs](#10-sección-logs-auditoría--en-pantalla-bitácora) — pendiente
 - [11. Componentes transversales](#11-componentes-transversales)
@@ -32,7 +32,7 @@
 **Mabel IA** es un asistente IA de psicoeducación para estudiantes de la Universidad Manuela Beltrán (Bogotá). El panel administrativo soporta dos funciones:
 
 1. **Operación**: triaje de reportes y eventos de seguridad, supervisión del bienestar agregado, monitoreo técnico (latencia y tokens).
-2. **Investigación**: instrumentación del estudio cuasi-experimental (SUS, empatía, comparaciones pre/post wellbeing) con scoping por cohorte.
+2. **Investigación**: los grupos de cuentas (cohortes) y las cifras agregadas del piloto. Los cuestionarios del estudio cuasi-experimental (SUS, empatía, bienestar antes y después) se cargaban y se comparaban aquí hasta el 2026-10-18; desde la decisión 63 se pasan y se analizan fuera de la aplicación (§6.6, §8.bis).
 
 **Roles**: el panel es zona de **personal de la UMB**. Desde el 2026-09-14 (D-29) conviven dentro de `/admin/*` dos oficios con permisos distintos — el **administrador técnico** (`role='admin'`, panel completo) y el **revisor clínico** (`role='clinical_reviewer'`, solo el módulo de crisis y la ficha del estudiante). Ver §4.bis. Cada endpoint sigue validando en el middleware: `require_admin` por defecto, `require_admin_or_reviewer` en las **cuatro rutas** compartidas (`GET /admin/users/{id}`, `GET /admin/safety-events`, `GET /admin/safety-events/pending-count` y `PATCH /admin/safety-events/{id}`; se contaban tres porque la cola de crisis se leía como una sola superficie, y `pending-count` alimenta el contador del menú del revisor).
 
@@ -52,12 +52,12 @@
 **Layout**: sidebar fijo de 220px con secciones agrupadas (etiquetas revisadas en la fase 4, 2026-09-14):
 
 - **Atención diaria**: Resumen, Eventos de seguridad, Reportes
-- **Datos**: Métricas, Usuarios, Cargar datos del estudio (§8.bis, nueva en la fase 5)
+- **Datos**: Métricas, Usuarios
 - **Sistema**: Configuración, Bitácora
 
 Los dos nombres en inglés que quedaban se tradujeron: **«Dashboard» → «Resumen»** (era la única palabra en inglés que veía alguien al entrar, y nombraba un formato, no un contenido) y **«Logs» → «Bitácora»** (la propia pantalla se describe como bitácora inmutable). El grupo «Operación» pasa a «Atención diaria»: describía el panel desde el lado de quien lo construyó, no desde el criterio que agrupa esas tres pantallas para quien atiende. Las etiquetas del menú **se envuelven a dos líneas** en vez de truncarse — «Eventos de seguridad» se pasa de los 220 px justo cuando aparece la píldora de pendientes, es decir cuando más importa leerla, y el tooltip no sirve en tableta.
 
-El elemento nuevo se nombra por el **verbo** y no por el tema («Cargar datos del estudio», no «Datos del estudio») para que no se confunda con la pestaña «Estudio» de Métricas, que es donde estos mismos datos se **miran**. Va el último del grupo, después de «Usuarios».
+«Cargar datos del estudio», el tercer elemento de «Datos» desde la fase 5, se retiró el 2026-10-18 con la pestaña Estudio de Métricas (decisión 63, §8.bis): los cuestionarios del estudio (bienestar antes y después, SUS y la rúbrica de empatía) se pasan y se analizan fuera de la aplicación, con Google Forms.
 
 **Header**: badge `Panel administrativo / Sección actual` (left) + chip de usuario con su rol real y menú salir (right). Desde la fase 4 la miga de pan resuelve sus textos **contra el mismo `SECTION_LABELS`** que alimenta el menú en vez de repetirlos: las dos listas ya habían divergido y el síntoma era una miga con un nombre que no existía en el menú. **Bajo 640 px** (2026-10-17, cambio `repaso-del-panel`) la miga no pinta «Panel administrativo ›» y el tramo actual se puede partir en dos líneas: se cortaba por los dos lados, «Panel administr… › Eventos de segu…». Se queda, en vez de quitarse, porque es el `nav` de «Ubicación» de quien navega con lector de pantalla (`panel.css`, `.miga-del-panel__…`).
 
@@ -102,7 +102,7 @@ Quien abre el Resumen cada mañana viene a saber, por este orden, si hay algo qu
 |---|---|---|
 | **Lo que pide atención** | «Eventos sin revisar» y «Reportes sin atender» en `TarjetaDeAtencion`, y «Últimos eventos de seguridad» a su lado | Es el trabajo. Las dos cifras grandes, con un enlace de verdad a donde se atienden |
 | **Cómo responde Mabel** | Una tarjeta con la cifra del tiempo de respuesta en su cabecera y la gráfica por día debajo | La segunda pregunta: si el servicio va bien |
-| **Cómo se usa** | Usuarios registrados, sesiones de hoy, satisfacción y usabilidad (SUS), y la gráfica de sesiones por día | Contexto, para el día a día y para el jurado |
+| **Cómo se usa** | Usuarios registrados, sesiones de hoy y satisfacción, y la gráfica de sesiones por día. La usabilidad (SUS) salió el 2026-10-18 con la carga del estudio (decisión 63, §8.bis) | Contexto, para el día a día y para el jurado |
 | **Señales de riesgo** | Las detecciones de los últimos 14 días y el reparto por tipo de los últimos 30 | La tendencia; lo que hay que atender ya está arriba |
 
 Las cifras son las mismas y el panel no pide nada nuevo al servidor. Arriba, en la cabecera común (`CabeceraDePagina`), la línea de estado: el motor y si está despierto (`LlmStatusChip`), «Actualizado hh:mm:ss» y «Actualizar». Se parte en varias líneas antes que solaparse: en el móvil el estado del modelo tapaba «Actualizado» (DEF-09). La descripción ya no promete «tiempo real»: dice que las cifras se actualizan solas cada 30 segundos.
@@ -385,13 +385,13 @@ Cada reporte muestra:
 
 ## 6. Sección: Métricas
 
-**Ruta:** `/admin/metrics?tab=usage|wellbeing|technical|safety|study`
+**Ruta:** `/admin/metrics?tab=usage|wellbeing|technical|safety` (con `tab=study`, un enlace de antes del 2026-10-18, abre Uso: §6.6)
 **Endpoints:**
 - `GET /api/v1/admin/metrics/usage`
 - `GET /api/v1/admin/metrics/wellbeing`
 - `GET /api/v1/admin/metrics/technical`
 - `GET /api/v1/admin/metrics/safety`
-- `GET /api/v1/admin/metrics/study`
+- `GET /api/v1/admin/metrics/study` — el panel ya no lo pide desde el 2026-10-18 (§6.6); el servidor lo retira en su propio cambio
 - `GET /api/v1/admin/metrics/export.csv`
 - `GET /api/v1/admin/users/cohorts` (carga del select de cohorte)
 
@@ -411,7 +411,7 @@ Cada reporte muestra:
 
 **Lo que se está mirando**, en el rótulo de la barra: «18/09/2026 – 18/10/2026 · Todos los grupos», o «· Grupo piloto (no aplica a Seguridad)».
 
-**Los números** llevan coma decimal (`utils/formatoDeNumeros.ts`): con `toFixed` salía «4.50» aquí y «4,50» en el Resumen para la misma media, y la pestaña Estudio escribía «p = 0.034» al lado de una ayuda que dice «por debajo de 0,05». **Los estados** de cada pestaña son los comunes: `BannerDeError` («Reintentar cargar las métricas de esta pestaña») y `PanelVacio` con su título (eran `TabState`, con su aviso y su hueco propios). Uso y Estudio ponen sus cifras en `FranjaDeCifras`. axe en Chromium, sin violaciones ni desplazamiento lateral en las cinco pestañas a 320, 390, 768 y 1440 px. Pruebas: `rango-de-metricas.test.tsx` (D1P-M18), `metricas-rendimiento-un-dia.test.tsx` (D1P-M1), `avisos-de-error-del-panel.test.tsx` y `utils/__pruebas__/formato-de-numeros.test.ts`.
+**Los números** llevan coma decimal (`utils/formatoDeNumeros.ts`): con `toFixed` salía «4.50» aquí y «4,50» en el Resumen para la misma media, y la pestaña Estudio escribía «p = 0.034» al lado de una ayuda que dice «por debajo de 0,05». **Los estados** de cada pestaña son los comunes: `BannerDeError` («Reintentar cargar las métricas de esta pestaña») y `PanelVacio` con su título (eran `TabState`, con su aviso y su hueco propios). Uso pone sus cifras en `FranjaDeCifras`. axe en Chromium, sin violaciones ni desplazamiento lateral en las pestañas a 320, 390, 768 y 1440 px. Pruebas: `rango-de-metricas.test.tsx` (D1P-M18), `metricas-rendimiento-un-dia.test.tsx` (D1P-M1), `avisos-de-error-del-panel.test.tsx` y `utils/__pruebas__/formato-de-numeros.test.ts`.
 
 **Cohorte:**
 - Cargada vía `GET /api/v1/admin/users/cohorts` (devuelve `list[str]` con `SELECT DISTINCT cohort FROM users WHERE cohort IS NOT NULL ORDER BY cohort`).
@@ -511,44 +511,17 @@ Los check-ins de la tesis salen una sola vez, al cierre, de `backend/scripts/che
 - Eventos sin severidad propia (`redirect_shown`) muestran `—`, no `null`.
 - **El CSV de esta pestaña** lleva `date`, `event_id_hash`, `event_type`, `status` y `severity`, de todos los eventos del rango. Desde el 2026-10-13 no lleva `user_id_hash` (`eventos-sin-llaves`) ni `session_id_hash` (`eventos-sueltos`), y sus filas van por día y después por `id` (no por hora).
 
-### 6.6 Tab E — Estudio (cuasi-experimental)
+### 6.6 Tab E — Estudio — RETIRADA (2026-10-18)
 
-**Endpoint:** `metrics_study(cohort)` *(sin rango — agrega todo el histórico de la cohorte)*
-**Foco:** validación de hipótesis del estudio cuasi-experimental.
+> **Estado: retirada del panel** (decisión 63 del PO). La pestaña comparaba los cuestionarios del piloto: el SUS medio y su reparto, el porcentaje de respuestas con empatía de 4 o más y su reparto, y el bienestar antes y después con su prueba (t pareada o Wilcoxon) y la d de Cohen.
 
-**La cohorte es un filtro opcional** (desde 2026-09-14). Sin cohorte se ven
-todos los participantes que consintieron la investigación; con cohorte, solo
-ese grupo.
+**Por qué.** Esos datos solo llegaban a la base por «Cargar datos del estudio» (§8.bis), y los cuestionarios del estudio (bienestar antes y después, SUS y la rúbrica de empatía) se pasan y se analizan fuera de la aplicación, con Google Forms. Una pestaña que lee tablas que ya nadie llena enseña ceros, y quien la mira lee «se midió y salió cero».
 
-Hasta esa fecha la pestaña se negaba a mostrar nada sin cohorte elegida, con
-este argumento: «mezclar usuarios del piloto con cuentas de prueba o admin
-distorsiona promedios y comparaciones». Ese riesgo dejó de existir: todas las
-consultas del estudio pasan por `research_user_id_filter`, que solo admite a
-quien tiene consentimiento `uso_mejora_anon` vigente **y rol de estudiante**
-(lo segundo se corrigió en la fase 3, cuando el filtro era una lista de
-exclusión que dejaba colar al revisor clínico). El precio de la puerta era
-alto: en producción no hay ninguna cohorte asignada, así que la pestaña que
-sostiene los tres criterios de éxito de la tesis estaba permanentemente vacía,
-y en un estudio de un solo grupo lo habría seguido estando.
+**Qué se retiró del cliente** (cambio `repaso-del-panel`): la pestaña y sus tarjetas en `pages/admin/Metrics.tsx`, su CSV (`export.csv?tab=study`), la etiqueta del tamaño del efecto (`frontend/src/utils/tamanoDelEfecto.ts`, con su prueba) y `hasNonZeroValues`, que solo usaban sus dos repartos. Métricas tiene cuatro pestañas, y en el móvil van de dos en dos (`--pestanas-columnas`, en `Pestanas`).
 
-| Métrica | Qué significa | Fuente | Visualización |
-|---|---|---|---|
-| **SUS promedio** | System Usability Scale: instrumento estandarizado de 10 preguntas (escala 0-100). 70 es "aceptable", 80+ es "bueno". Criterio de éxito del estudio. | `AVG(score) FROM survey_responses WHERE instrument='sus'` filtrado por cohorte | `MetricCard` con threshold (verde si ≥70) |
-| **Empatía ≥ 4/5** | % de respuestas calificadas con 4 o 5 por evaluadores entrenados (rúbrica de empatía). Objetivo del estudio: ≥80%. | `% empathy_ratings.score ≥ 4` | `MetricCard` con threshold (verde ≥80%, amarillo ≥60%, rojo <60%) |
-| **Comparaciones pre/post** | Cuántas variables tienen mediciones pre y post para los mismos usuarios. t-test pareado si los datos pasan Shapiro-Wilk (normalidad); Wilcoxon signed-rank si no. Reporta Cohen's d como effect size. | Conteo de variables emparejadas con t-test (`scipy.stats.ttest_rel`) o Wilcoxon (`scipy.stats.wilcoxon`) | Cards con N, mean_pre, mean_post, diff, Cohen's d, p-value |
-| **Distribución SUS** | Útil para distinguir si el promedio refleja consenso o una distribución bimodal (algunos usuarios contentos, otros no). | Buckets por puntaje | `BarChartWrapper` |
-| **Distribución empatía** | Cuántas calificaciones cayeron en cada nivel (1=sin empatía, 5=altamente empática). Permite ver si el promedio oculta una cola problemática. | Buckets 1-5 | `BarChartWrapper` |
+**Un enlace viejo** con `?tab=study` abre «Uso» y reescribe la dirección: el cliente no vuelve a pedir `/admin/metrics/study` ni su CSV, aunque el servidor tarde en retirarlos. Lo fija `pages/admin/__pruebas__/metricas-sin-estudio.test.tsx`.
 
-**Métodos estadísticos (per D-05):**
-- t-test pareado si Shapiro-Wilk no rechaza normalidad (`p ≥ 0.05`).
-- Wilcoxon signed-rank si rechaza normalidad o muestra muy pequeña.
-- Reportar Cohen's d como effect size, **etiquetado con la convención de Cohen**: < 0,2 insignificante · 0,2–0,5 pequeño · 0,5–0,8 mediano · ≥ 0,8 grande (`frontend/src/utils/tamanoDelEfecto.ts`, con pruebas). El objetivo del estudio, 0,3, es un efecto pequeño, y la ayuda de la pestaña lo dice así.
-
-**Hoy (medido contra producción el 2026-09-14)**: `survey_responses` y `empathy_ratings` están **las dos vacías** (0 filas). La medición anterior de esta línea —«solo hay 1 `empathy_rating`»— era contra la base local; ver la lección correspondiente en `docs/REVISION_PANEL_ADMIN.md` §5.
-
-Desde la **fase 5** ya existe por dónde meter esos datos: §8.bis. Pero cargarlos no basta para que la pestaña enseñe algo, y conviene saberlo antes de preparar el archivo:
-
-- **El bloque inferencial exige 10 pares.** Con `n_paired < 10` se salta y devuelve nulos con `test_skipped_reason` (`metrics_service.py:259`). Hoy hay **6 participantes elegibles** (consentimiento vigente con alcance `uso_mejora_anon`), así que el criterio del tamaño del efecto no va a poder calcularse por muchas filas que se carguen.
+**Lo que se queda**: los grupos de cuentas (se asignan desde Usuarios y filtran Uso y Satisfacción; Seguridad los sigue rechazando) y la valoración al terminar una conversación, con su «Satisfacción» en Bienestar y en el Resumen. El servidor (rutas, servicio, tablas y su migración) lo retira otro cambio.
 
 ### 6.7 Validación cruzada UI ↔ BD (2026-05-22)
 
@@ -593,7 +566,7 @@ Desde la **fase 5** ya existe por dónde meter esos datos: §8.bis. Pero cargarl
 | 2026-05-22 | Donut warning `width(-1)` persistía pese a `minWidth/minHeight={0}` | DonutChartWrapper ahora gate el render con `useState mounted` + placeholder de la misma altura |
 | 2026-09-14 | «Reparto de la empatía» pintaba «undefined» cinco veces en el eje X: leía `b.score` y el backend siempre envió `bucket`. Es el mismo defecto que la fase 1 arregló en el resumen —leer una clave que el backend no manda— y sobrevivió porque la guarda comprueba el **valor** (`count`, que sí llega), no la etiqueta. | Fase 4: lee `bucket`. Además las dos distribuciones de la pestaña «Estudio» (SUS y empatía) pasan a `hasNonZeroValues` — el backend devuelve todos los tramos con cero para que el eje quede completo, y se dibujaban barras a ras del eje que se leen como «se midió y salió bajo». |
 | 2026-09-14 | Cada pestaña sin datos mostraba el mismo «Sin datos suficientes», que no distingue «no ha pasado» de «mal configurado» ni sugiere qué hacer; y los títulos hablaban en jerga de instrumento («Distribución de sesiones por usuario», «Escala 1–4 · derivado del PSS-4», «Percentiles de latencia»). | Fase 4: cada pestaña declara `emptyTitle`/`emptyDetail` con su causa concreta y la salida (ampliar el rango, quitar el filtro de cohorte, cargar las encuestas del piloto); títulos y subtítulos reescritos en lenguaje de quien atiende («Cuánto vuelve cada persona», «De 1 (nada) a 4 (muchísimo)», «Tiempos de respuesta por día»). |
-| 2026-09-22 | El tamaño del efecto se etiquetaba un escalón por encima de Cohen —«mediano» desde 0,2 y «grande» desde 0,5, así que una d de 0,55 se leía «grande»— y la ayuda de la pestaña lo explicaba igual | Convención de Cohen (0,2 / 0,5 / 0,8) en `frontend/src/utils/tamanoDelEfecto.ts`, con una prueba por frontera, y ayuda corregida. Decisión del PO |
+| 2026-09-22 | El tamaño del efecto se etiquetaba un escalón por encima de Cohen —«mediano» desde 0,2 y «grande» desde 0,5, así que una d de 0,55 se leía «grande»— y la ayuda de la pestaña lo explicaba igual | Convención de Cohen (0,2 / 0,5 / 0,8) en `frontend/src/utils/tamanoDelEfecto.ts`, con una prueba por frontera, y ayuda corregida. Decisión del PO. Retirada el 2026-10-18 con la pestaña (§6.6) |
 
 ---
 
@@ -672,6 +645,11 @@ con alcance de investigación» contra la base **local**. Contra producción hay
 participantes elegibles** y 46 respuestas de Mabel pendientes de valorar, y esos
 consentimientos se firmaron entre mayo y junio, así que ya existían en la fecha
 del retiro.
+
+**Actualización del 2026-10-18 (decisión 63): se retira lo que quedaba.** La vía
+de entrada de §8.bis y la pestaña Estudio de §6.6, que eran lo único que
+escribía y leía `empathy_ratings`, salen del panel: los cuestionarios del estudio (bienestar antes y después, SUS y la rúbrica de empatía) se pasan y se analizan fuera de la aplicación, con Google Forms. El
+servidor retira la tabla, su modelo y su repositorio en su propio cambio.
 
 ---
 
@@ -768,11 +746,26 @@ cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 
 ---
 
-## 8.bis Sección: Cargar datos del estudio
+## 8.bis Sección: Cargar datos del estudio — RETIRADA (2026-10-18)
 
-> Pantalla **nueva en la fase 5** de la reforma (2026-09-14), validada en el navegador.
+> **Estado: retirada del panel** (decisión 63 del PO). Fue una pantalla **nueva en la fase 5** de la reforma (2026-09-14). Lo que sigue la describe como era: queda como registro, y como contrato del servidor mientras su ruta exista.
 
-**Ruta:** `/admin/study-imports` — menú lateral, grupo **Datos**, después de «Usuarios».
+**Por qué se retiró.** Existía para meter en la base los tres instrumentos de la tesis, que se recogían fuera de la aplicación y llegaban en un CSV. Ahora los cuestionarios del estudio (bienestar antes y después, SUS y la rúbrica de empatía) se pasan y se analizan fuera de la aplicación, con Google Forms: los datos ya no pasan por la base de Mabel, y una pantalla que los sube, y la pestaña que los miraba (§6.6), sobran.
+
+**Qué se retiró del cliente** (2026-10-18, cambio `repaso-del-panel`):
+
+| Pieza | Dónde |
+|---|---|
+| Página del panel | `frontend/src/pages/admin/StudyImports.tsx` |
+| Ruta SPA | `/admin/study-imports` en `App.tsx` (un enlace guardado acaba en el inicio del rol, como cualquier ruta que no existe) |
+| Ítem del menú | «Cargar datos del estudio», el tercero del grupo **Datos** en `AdminSidebar.tsx` |
+| Miga de pan | su etiqueta en `SECTION_LABELS` de `AdminHeader.tsx` |
+| Resumen | la tarjeta «Usabilidad (SUS)»: «Cómo se usa» enseña tres cifras (§3) |
+| Comprobación del build | su trozo en `scripts/comprobar-carga-inicial.mjs` |
+
+**Qué no se tocó aquí**: la ruta `POST /api/v1/admin/study-imports`, su servicio y las tablas `survey_responses` y `empathy_ratings`. Los retira el servidor en su propio cambio, con su migración. La acción `study_import` de la bitácora (§10) sigue mostrando sus filas históricas.
+
+**Ruta (hasta el 2026-10-18):** `/admin/study-imports` — menú lateral, grupo **Datos**, después de «Usuarios».
 **Endpoint:** `POST /api/v1/admin/study-imports` (multipart: `file` + `kind` + `dry_run`). El **contrato completo** está en `docs/API_REFERENCE.md` § «Admin · Study Imports»; aquí va la pantalla y las reglas de negocio, sin repetirlo.
 **Acceso: solo administrador** (`require_admin`). El revisor clínico ni la ve ni puede llamarla: esta pantalla escribe en las tablas de investigación y puede **sustituir** respuestas ya guardadas, así que no es trabajo suyo.
 **Archivos:** `frontend/src/pages/admin/StudyImports.tsx`, la ruta en `App.tsx`, el ítem en `AdminSidebar.tsx` y la etiqueta en `SECTION_LABELS` de `AdminHeader.tsx`. Backend: `routers/admin/study_imports_router.py` + `services/admin/study_import_service.py`.
@@ -1154,9 +1147,9 @@ El filtro «Actor» acepta desde el 2026-09-14 tanto el UUID exacto como un corr
 | `DonutChartWrapper` | Distribuciones categóricas | "Sin datos suficientes" cuando total=0. `Legend formatter` recupera `payload.name`. |
 | `MetricCard` | KPI numérico | `value="—"` cuando es null. Acepta `info` opcional para tooltip. |
 | `chartTheme.ts` | Tokens compartidos | `formatDateTick` parsea `YYYY-MM-DD` como local para evitar off-by-one timezone. |
-| `chartData.ts` | Guardas de «¿hay algo que dibujar?» | `hasPlottableValues(data, keys)` — hay al menos un valor numérico bajo esas claves. `hasNonZeroValues(data, keys)` (nuevo, fase 4) — además exige que alguno sea **distinto de cero**. |
+| `chartData.ts` | Guardas de «¿hay algo que dibujar?» | `hasPlottableValues(data, keys)` — hay al menos un valor numérico bajo esas claves. `hasNonZeroValues(data, keys)` (nuevo, fase 4) — además exige que alguno sea **distinto de cero**. Retirada el 2026-10-18 con la pestaña Estudio (§6.6), que era la única que la usaba. |
 
-**`hasPlottableValues` vs `hasNonZeroValues`**: en las distribuciones (tramos de SUS, empatía 1-5) el backend devuelve **todos** los tramos, con cero donde no hay nada, para que el eje quede completo. `hasPlottableValues` da luz verde —el cero es perfectamente plottable— y se dibujaban barras de altura cero, que se leen como «se midió y salió cero» cuando lo cierto es «no se ha medido nada». En una **serie temporal** no se debe usar `hasNonZeroValues`: ahí un cero sí es un dato (ese día no hubo conversaciones). Hoy lo usan las dos distribuciones de la pestaña «Estudio» (`pages/admin/Metrics.tsx`).
+**`hasPlottableValues` vs `hasNonZeroValues`**: en las distribuciones (tramos de SUS, empatía 1-5) el backend devuelve **todos** los tramos, con cero donde no hay nada, para que el eje quede completo. `hasPlottableValues` da luz verde —el cero es perfectamente plottable— y se dibujaban barras de altura cero, que se leen como «se midió y salió cero» cuando lo cierto es «no se ha medido nada». En una **serie temporal** no se debe usar `hasNonZeroValues`: ahí un cero sí es un dato (ese día no hubo conversaciones). La usaban solo las dos distribuciones de la pestaña «Estudio», y se retiró con ella el 2026-10-18 (§6.6).
 
 ### 11.1.bis `InfoHint` (`frontend/src/components/admin/InfoHint.tsx`)
 
@@ -1523,7 +1516,7 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 
 ### 13.6.bis La matriz de tamaños (decisión 51, 2026-10-18)
 
-`frontend/e2e/panel-responsive.spec.ts` recorre el panel en los 17 tamaños de la decisión 51 —seis teléfonos de pie (320×568 a 430×932), dos tumbados (667×375 y 844×390), cuatro tabletas (768×1024 a 1180×820) y cinco escritorios (1280×800 a 2560×1440)— con las pantallas en el estado que se mide: las páginas del administrador —todas menos «Cargar datos del estudio», que se retira con la pestaña Estudio de Métricas (decisión 63)—, las pestañas de Métricas, la ficha con «Acciones sobre la cuenta» desplegado, un evento y un reporte desplegados y el menú del móvil abierto; y, como revisión clínica, la cola con una conversación desplegada, en lista y la ficha del estudiante. Cada pantalla se carga una vez y se cambia el tamaño de la ventana, como al girar el teléfono.
+`frontend/e2e/panel-responsive.spec.ts` recorre el panel en los 17 tamaños de la decisión 51 —seis teléfonos de pie (320×568 a 430×932), dos tumbados (667×375 y 844×390), cuatro tabletas (768×1024 a 1180×820) y cinco escritorios (1280×800 a 2560×1440)— con las pantallas en el estado que se mide: las siete páginas del administrador, las cuatro pestañas de Métricas, la ficha con «Acciones sobre la cuenta» desplegado, un evento y un reporte desplegados y el menú del móvil abierto; y, como revisión clínica, la cola con una conversación desplegada, en lista y la ficha del estudiante. Cada pantalla se carga una vez y se cambia el tamaño de la ventana, como al girar el teléfono.
 
 En cada tamaño, seis mediciones (`frontend/e2e/medidas-de-pantalla.ts`), que devuelven una frase por defecto con el elemento que lo tiene:
 

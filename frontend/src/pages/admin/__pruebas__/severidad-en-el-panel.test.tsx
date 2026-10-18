@@ -79,7 +79,6 @@ function responder() {
                   safety_events_active: 1,
                   reports_pending: 0,
                   latency_avg_ms: null,
-                  sus_avg: null,
                   sessions_per_day_30d: [],
                   latency_per_day_30d: [],
                   safety_events_by_type_30d: [],

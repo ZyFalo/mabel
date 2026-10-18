@@ -1,12 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: Cada página del panel usa el contenedor y la cabecera comunes
-Las ocho páginas del panel SHALL pintarse dentro de `PaginaDelPanel` y empezar por `CabeceraDePagina`, con su antetítulo, su único `h1`, su descripción y sus acciones. Ninguna página SHALL declarar su propio ancho máximo, su propio margen centrado ni su propio `h1`. El contenedor SHALL medir como mucho 1440 px y quedar centrado en el área principal, y las acciones de la cabecera SHALL bajar de línea antes que solaparse con el título.
+Las siete páginas del panel SHALL pintarse dentro de `PaginaDelPanel` y empezar por `CabeceraDePagina`, con su antetítulo, su único `h1`, su descripción y sus acciones. Ninguna página SHALL declarar su propio ancho máximo, su propio margen centrado ni su propio `h1`. El contenedor SHALL medir como mucho 1440 px y quedar centrado en el área principal, y las acciones de la cabecera SHALL bajar de línea antes que solaparse con el título.
 
 #### Scenario: El mismo sitio en todas las páginas
-- **WHEN** se abren las ocho páginas del panel a 1440 px
+- **WHEN** se abren las siete páginas del panel a 1440 px
 - **THEN** su `h1` empieza en la misma coordenada horizontal en todas
-- **Verificado por**: `frontend/e2e/panel-responsive.spec.ts`, caso «los títulos caen en el mismo sitio en las ocho páginas»
+- **Verificado por**: `frontend/e2e/panel-responsive.spec.ts`, caso «los títulos caen en el mismo sitio en las siete páginas»
 
 #### Scenario: Ninguna página con su propio contenedor
 - **WHEN** se recorre el código de `frontend/src/pages/admin/`
@@ -213,9 +213,9 @@ Los desplegables de acciones del panel («Acciones sobre la cuenta» de la ficha
 Las pestañas del panel (las de Métricas y el conmutador de vista de la cola) SHALL usar `Pestanas`: solo la pestaña activa está en el orden del tabulador; las flechas, Inicio y Fin mueven la selección; y cada pestaña apunta a su panel con `aria-controls`.
 
 #### Scenario: Las flechas
-- **GIVEN** las cinco pestañas de Métricas con «Uso» activa
+- **GIVEN** las cuatro pestañas de Métricas con «Uso» activa
 - **WHEN** se pulsa la flecha derecha y luego Fin
-- **THEN** se activa «Bienestar» y después «Estudio», y el foco las sigue
+- **THEN** se activa «Bienestar» y después «Seguridad», y el foco las sigue
 - **Verificado por**: `frontend/src/components/admin/__pruebas__/pestanas.test.tsx`
 
 #### Scenario: Guarda invertida

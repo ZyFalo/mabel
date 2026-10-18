@@ -18,6 +18,8 @@
 # --- Archivos retirados, citados a propósito para decir que se retiraron -------
 docs/ADMIN_PANEL.md | frontend/src/pages/admin/EmpathyRatings.tsx | Página retirada el 2026-09-13; la sección 7 de este documento dice qué se retiró.
 docs/ADMIN_PANEL.md | backend/app/routers/admin/empathy_ratings_router.py | Router retirado el 2026-09-13; la sección 7 de este documento dice qué se retiró.
+docs/ADMIN_PANEL.md | frontend/src/pages/admin/StudyImports.tsx | Página retirada el 2026-10-18 (decisión 63); la sección 8.bis de este documento dice qué se retiró.
+docs/ADMIN_PANEL.md | frontend/src/utils/tamanoDelEfecto.ts | Retirada el 2026-10-18 con la pestaña Estudio (decisión 63); la sección 6.6 y su historial lo dicen.
 docs/API_REFERENCE.md | routers/admin/empathy_ratings_router.py | Router retirado el 2026-09-13; la nota lo cita para explicar qué ya no hay.
 docs/API_REFERENCE.md | services/admin/empathy_service.py | Servicio retirado el 2026-09-13; la nota lo cita para explicar qué ya no hay.
 docs/DB_SCHEMA.md | docs/DB_SCHEMA_EVOLUTION_004.md | Documento eliminado en la migración de documentación del 2026-05-24; la tabla de la sección 8 lo dice.

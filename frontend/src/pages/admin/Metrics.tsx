@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Info, RefreshCw } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import apiClient from '../../api/client'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
-import { tamanoDelEfecto, type TamanoDelEfecto } from '../../utils/tamanoDelEfecto'
 import MetricCard from '../../components/admin/MetricCard'
 import FranjaDeCifras from '../../components/admin/FranjaDeCifras'
 import PanelVacio from '../../components/admin/PanelVacio'
 import BannerDeError from '../../components/admin/BannerDeError'
-import Chip, { type ColorDeChip } from '../../components/admin/Chip'
 import FilterBar from '../../components/admin/FilterBar'
 import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
@@ -18,7 +16,6 @@ import BarChartWrapper from '../../components/admin/charts/BarChartWrapper'
 import DonutChartWrapper from '../../components/admin/charts/DonutChartWrapper'
 import LineChartWrapper from '../../components/admin/charts/LineChartWrapper'
 import MetricLineWithReference from '../../components/admin/charts/MetricLineWithReference'
-import { hasNonZeroValues } from '../../components/admin/charts/chartData'
 import { CHART_COLORS } from '../../components/admin/charts/chartTheme'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
@@ -27,18 +24,23 @@ import { diaSinHora } from '../../utils/formatoDeFechas'
 import { ejeDeSegundos } from '../../utils/ejesDeGraficas'
 import { EVENT_TYPE_LABEL_COMPACT } from '../../constants/eventTypes'
 
-type TabKey = 'usage' | 'wellbeing' | 'technical' | 'safety' | 'study'
+// Cuatro pestañas. La quinta, «Estudio», comparaba los cuestionarios del
+// piloto antes y después, y se retiró con la carga de los datos del estudio
+// (decisión 63 del PO, 2026-10-18): los cuestionarios se pasan y se analizan
+// fuera de la aplicación. Un enlace viejo con `?tab=study` abre «Uso», y el
+// cliente no vuelve a pedir `/admin/metrics/study` ni su CSV aunque el
+// servidor tarde en retirarlos.
+type TabKey = 'usage' | 'wellbeing' | 'technical' | 'safety'
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'usage', label: 'Uso' },
   { key: 'wellbeing', label: 'Bienestar' },
   { key: 'technical', label: 'Rendimiento' },
   { key: 'safety', label: 'Seguridad' },
-  { key: 'study', label: 'Estudio' },
 ]
 
 function isTabKey(v: string | null): v is TabKey {
-  return v === 'usage' || v === 'wellbeing' || v === 'technical' || v === 'safety' || v === 'study'
+  return v === 'usage' || v === 'wellbeing' || v === 'technical' || v === 'safety'
 }
 
 function toISODate(d: Date): string {
@@ -930,418 +932,6 @@ function TabSafety({
   )
 }
 
-// ---------------- Tab E: Study ----------------
-
-interface StudyComparison {
-  group: string
-  n_paired: number | null
-  n_excluded: number | null
-  mean_pre: number | null
-  mean_post: number | null
-  diff: number | null
-  cohens_d: number | null
-  p_value: number | null
-  test_used: 'paired_t' | 'wilcoxon' | null
-  shapiro_p: number | null
-  test_skipped_reason: string | null
-  // legacy fields (fallback)
-  n?: number
-}
-
-interface StudyResponse {
-  sus_distribution: Array<{ bucket: string; count: number }>
-  sus_mean_vs_target: { mean: number | null; target: number }
-  // `bucket`, como el resto de distribuciones y como envía el backend. El
-  // tipo declaraba `score`, así que TypeScript bendecía una lectura que en
-  // ejecución daba `undefined`: un tipo inventado no protege de nada.
-  empathy_distribution: Array<{ bucket: number | string; count: number }>
-  pct_empathy_4_or_above: number | null
-  cohens_d_estimate: number | null
-  wellbeing_pre_post_comparison: StudyComparison[]
-}
-
-function TabStudy({
-  range,
-  refreshKey,
-  cohort,
-  onReintentar,
-}: {
-  range: DateRange
-  refreshKey: number
-  cohort: string
-  onReintentar: () => void
-}) {
-  const { data, loading, error } = useTabFetch<StudyResponse>(
-    '/admin/metrics/study',
-    range,
-    refreshKey,
-    cohort,
-  )
-
-  // La cohorte es un FILTRO OPCIONAL, no un requisito.
-  //
-  // Hasta el 2026-09-14 esta pestaña se negaba a mostrar nada sin cohorte
-  // elegida, con este argumento: «mezclar estudiantes del piloto con cuentas
-  // de admin o de prueba distorsiona los promedios». Ese riesgo ya no existe.
-  // Todas las consultas del estudio pasan por `research_user_id_filter`, que
-  // solo admite a quien tiene consentimiento `uso_mejora_anon` vigente Y rol
-  // de estudiante — esto último se corrigió en la fase 3, cuando el filtro era
-  // una lista de exclusión que dejaba colar al revisor clínico. Las cuentas de
-  // personal y quien eligió «Solo uso» quedan fuera con cohorte o sin ella.
-  //
-  // El precio de aquella puerta era alto: en producción no hay ninguna cohorte
-  // asignada, así que la pestaña que sostiene los tres criterios de éxito de
-  // la tesis estaba permanentemente vacía, y en un estudio de un solo grupo
-  // lo habría seguido estando. Ahora, sin cohorte, se ven todos los
-  // participantes que consintieron; con cohorte, solo ese grupo.
-
-  const empty =
-    !data ||
-    ((data.sus_distribution?.length ?? 0) === 0 && (data.empathy_distribution?.length ?? 0) === 0)
-  // El vacío de esta pestaña NO es «todavía no hay suficientes datos»: es
-  // que las encuestas del piloto se contestan fuera de la plataforma y
-  // nadie las ha cargado aún. La plataforma tampoco tiene todavía una
-  // pantalla para cargarlas, así que decir «vuelve más tarde» mandaría a
-  // esperar algo que no va a llegar solo.
-  const state = (
-    <EstadoDeLaPestana
-      onReintentar={onReintentar}
-      loading={loading}
-      error={error}
-      empty={!loading && !error && empty}
-      emptyTitle="No se han cargado las encuestas del piloto"
-      emptyDetail={
-        <>
-          La usabilidad, la empatía y las comparaciones de antes y después salen de encuestas que
-          los estudiantes responden fuera de la plataforma. Mientras esas respuestas no se carguen,
-          esta pestaña no puede mostrar nada. Puedes subirlas en{' '}
-          <Link to="/admin/study-imports" style={{ color: 'var(--mabel-700)', fontWeight: 600 }}>
-            Cargar datos del estudio
-          </Link>
-          .
-        </>
-      }
-    />
-  )
-  if (loading || error || empty) return state
-
-  const susMean = data!.sus_mean_vs_target?.mean ?? null
-  const susTarget = data!.sus_mean_vs_target?.target ?? 70
-  const susThreshold: 'green' | 'red' | undefined =
-    susMean == null ? undefined : susMean >= susTarget ? 'green' : 'red'
-
-  const pctEmpathy = data!.pct_empathy_4_or_above
-  const empathyThreshold: 'green' | 'yellow' | 'red' | undefined =
-    pctEmpathy == null
-      ? undefined
-      : pctEmpathy >= 80
-        ? 'green'
-        : pctEmpathy >= 60
-          ? 'yellow'
-          : 'red'
-
-  const comparisons = data!.wellbeing_pre_post_comparison ?? []
-
-  return (
-    <div className="flex flex-col gap-4">
-      {/* En una franja, como en Uso: tres tarjetas apiladas en el móvil. */}
-      <FranjaDeCifras
-        nombre="Cifras del estudio"
-        cifras={[
-          {
-            label: 'Usabilidad (SUS)',
-            value: susMean == null ? '—' : conDecimales(susMean, 1),
-            threshold: susThreshold,
-            hint:
-              susMean == null
-                ? 'Faltan las respuestas de la encuesta'
-                : `Objetivo: ${susTarget} o más`,
-            info: 'Puntaje de la escala SUS, una encuesta estandarizada de diez preguntas sobre lo fácil que resulta usar algo. Va de 0 a 100: 70 se considera aceptable y 80 o más, bueno.',
-          },
-          {
-            label: 'Respuestas empáticas',
-            value: pctEmpathy == null ? '—' : porcentaje(pctEmpathy),
-            threshold: empathyThreshold,
-            // Antes esta frase iba en el hueco del número, a 28 px y en
-            // negrita: se salía de la tarjeta y tapaba a las vecinas.
-            hint:
-              pctEmpathy == null
-                ? 'Faltan las valoraciones de los evaluadores'
-                : 'Objetivo: 80 % o más',
-            info: 'De cada cien respuestas de Mabel revisadas, cuántas recibieron un 4 o un 5 sobre 5 en empatía. Las puntúan evaluadores entrenados siguiendo una pauta común. El estudio se fijó como objetivo que al menos ochenta lo consigan.',
-          },
-          {
-            label: 'Comparaciones antes/después',
-            value: comparisons.length.toString(),
-            hint:
-              comparisons.length === 0
-                ? 'Nadie tiene aún las dos mediciones'
-                : 'Aspectos medidos dos veces',
-            info: 'Cuántos aspectos del bienestar se midieron dos veces —antes y después— en las mismas personas. Solo con las dos mediciones de alguien se puede decir si cambió algo.',
-          },
-        ]}
-      />
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <ChartCard
-          nivel={2}
-          title="Reparto de la usabilidad"
-          subtitle="Respuestas agrupadas por tramo de puntaje"
-          info="Cuántas respuestas cayeron en cada tramo de puntaje. Sirve para ver si el promedio refleja un acuerdo general o esconde dos grupos: gente muy contenta y gente que no."
-        >
-          {/* El backend devuelve SIEMPRE los cuatro tramos, con cero cuando no
-              hay nada, para que el eje quede completo. Sin esta guarda se
-              pintaban cuatro barras de altura cero, que se leen como «se midió
-              y salió bajo» en vez de «no se ha medido». */}
-          {hasNonZeroValues(
-            data!.sus_distribution.map((b) => ({ count: b.count })),
-            ['count'],
-          ) ? (
-            <BarChartWrapper
-              data={data!.sus_distribution.map((b) => ({ bucket: b.bucket, count: b.count }))}
-              bars={[{ key: 'count', label: 'Respuestas', color: CHART_COLORS.accent }]}
-              xKey="bucket"
-              yLabel="Respuestas"
-              height={260}
-            />
-          ) : (
-            <PanelVacio altura={260}>
-              Todavía nadie ha respondido la encuesta de usabilidad. Las respuestas se suben en{' '}
-              <Link
-                to="/admin/study-imports"
-                style={{ color: 'var(--mabel-700)', fontWeight: 600 }}
-              >
-                Cargar datos del estudio
-              </Link>
-              .
-            </PanelVacio>
-          )}
-        </ChartCard>
-        <ChartCard
-          nivel={2}
-          title="Reparto de la empatía"
-          subtitle="Valoraciones de 1 a 5"
-          info="Cuántas valoraciones recibió cada nivel: 1 es una respuesta sin empatía y 5, muy empática. Deja ver si el promedio esconde un grupo de respuestas claramente malas."
-        >
-          {hasNonZeroValues(
-            data!.empathy_distribution.map((b) => ({ count: b.count })),
-            ['count'],
-          ) ? (
-            <BarChartWrapper
-              // `bucket`, no `score`: el backend siempre envió `bucket` y aquí se
-              // leía `score`, así que el eje pintaba «undefined» cinco veces. Es
-              // el mismo defecto que la fase 1 arregló en el resumen —leer una
-              // clave que el backend no manda— y sobrevivió porque la guarda
-              // comprueba el VALOR (`count`, que sí llega), no la etiqueta.
-              data={data!.empathy_distribution.map((b) => ({
-                bucket: String(b.bucket),
-                count: b.count,
-              }))}
-              bars={[{ key: 'count', label: 'Calificaciones', color: CHART_COLORS.primary }]}
-              xKey="bucket"
-              yLabel="Calificaciones"
-              height={260}
-            />
-          ) : (
-            <PanelVacio altura={260}>
-              Todavía no hay valoraciones de empatía. Se hacen con una rúbrica, fuera de la
-              plataforma, y se suben en{' '}
-              <Link
-                to="/admin/study-imports"
-                style={{ color: 'var(--mabel-700)', fontWeight: 600 }}
-              >
-                Cargar datos del estudio
-              </Link>
-              .
-            </PanelVacio>
-          )}
-        </ChartCard>
-      </div>
-
-      <div className="tarjeta-del-panel">
-        <div className="mb-4">
-          <h2 className="text-sm font-semibold text-text-primary">El bienestar antes y después</h2>
-          <p className="text-[11px] text-ink-500 mt-0.5">
-            Solo cuentan las personas que tienen las dos mediciones
-          </p>
-        </div>
-        {comparisons.length === 0 ? (
-          <p className="text-[12px] text-text-primary/60 py-6 text-center max-w-lg mx-auto leading-relaxed">
-            Nadie tiene todavía las dos mediciones. Hace falta que una misma persona haya respondido
-            la encuesta de bienestar al empezar y al terminar; con una sola de las dos no se puede
-            comparar.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {comparisons.map((c) => (
-              <ComparisonCard key={c.group} comparison={c} />
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-// ---- Comparison card for Tab E ----
-
-// Con coma decimal (`formatoDeNumeros`): las ayudas de al lado dicen «0,05».
-function fmt3(v: number | null | undefined): string {
-  if (v == null || !Number.isFinite(v)) return '—'
-  return conDecimales(v, 3)
-}
-
-function fmt2(v: number | null | undefined): string {
-  if (v == null || !Number.isFinite(v)) return '—'
-  return conDecimales(v, 2)
-}
-
-function testLabel(t: StudyComparison['test_used']): string {
-  if (t === 'paired_t') return 't de Student pareada'
-  if (t === 'wilcoxon') return 'Wilcoxon de rangos con signo'
-  return '—'
-}
-
-// El nombre del tamaño lo decide `tamanoDelEfecto` (convención de Cohen, con
-// sus pruebas); aquí solo vive su color. Hasta el 2026-09-22 esta función
-// etiquetaba un escalón por encima: «mediano» desde 0,2 y «grande» desde 0,5.
-// Desde el 2026-10-17 la píldora es `Chip` (⑬): tenía su propia base.
-const COLOR_DEL_EFECTO: Record<TamanoDelEfecto, ColorDeChip> = {
-  insignificante: 'gris',
-  pequeño: 'gris',
-  mediano: 'ambar',
-  grande: 'verde',
-}
-
-function cohensInterpretation(d: number): {
-  label: string
-  color: ColorDeChip
-} {
-  const tamano = tamanoDelEfecto(d)
-  return { label: tamano, color: COLOR_DEL_EFECTO[tamano] }
-}
-
-function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
-  const c = comparison
-  const nPaired = c.n_paired ?? c.n ?? null
-  const nExcluded = c.n_excluded ?? 0
-  const diff = c.diff
-  const diffClass =
-    diff == null || diff === 0
-      ? 'text-text-primary'
-      : diff > 0
-        ? 'text-success-700'
-        : 'text-danger-700'
-
-  const cohensView = (() => {
-    if (c.cohens_d == null) {
-      return (
-        <div>
-          <p className="text-base font-semibold text-ink-500">No se puede calcular</p>
-          {c.test_skipped_reason && (
-            <p className="text-[11px] text-ink-500 mt-1">{c.test_skipped_reason}</p>
-          )}
-        </div>
-      )
-    }
-    const { label, color } = cohensInterpretation(c.cohens_d)
-    return (
-      <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-2xl font-semibold tabular-nums text-text-primary leading-none">
-          {conDecimales(c.cohens_d, 2)}
-        </span>
-        <Chip color={color}>{label.charAt(0).toUpperCase() + label.slice(1)}</Chip>
-      </div>
-    )
-  })()
-
-  const pView =
-    c.test_skipped_reason || c.p_value == null ? (
-      <span className="text-ink-500">—</span>
-    ) : (
-      <span
-        className={[
-          'tabular-nums font-semibold',
-          c.p_value < 0.05 ? 'text-success-700' : 'text-text-primary/70',
-        ].join(' ')}
-      >
-        {c.p_value < 0.001 ? '< 0,001' : fmt3(c.p_value)}
-      </span>
-    )
-
-  return (
-    <div className="border border-gray-200 rounded-lg p-4 bg-white">
-      <div className="flex items-start justify-between gap-3 mb-3">
-        <h3 className="text-sm font-semibold text-text-primary capitalize">{c.group}</h3>
-        <div className="text-right shrink-0">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">
-            Personas
-          </p>
-          <p className="text-2xl font-semibold text-text-primary tabular-nums leading-none">
-            {nPaired ?? '—'}
-          </p>
-          {nExcluded > 0 && (
-            <p className="text-[11px] text-ink-500 mt-1">{nExcluded} sin la segunda medición</p>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-3 gap-2 border-y border-gray-100 py-3 my-3">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Antes</p>
-          <p className="text-base font-semibold tabular-nums text-text-primary">
-            {fmt2(c.mean_pre)}
-          </p>
-        </div>
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Después</p>
-          <p className="text-base font-semibold tabular-nums text-text-primary">
-            {fmt2(c.mean_post)}
-          </p>
-        </div>
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Cambio</p>
-          <p className={['text-base font-semibold tabular-nums', diffClass].join(' ')}>
-            {diff == null ? '—' : `${diff > 0 ? '+' : ''}${conDecimales(diff, 2)}`}
-          </p>
-        </div>
-      </div>
-
-      <div className="space-y-2.5 text-[12px]">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-ink-500 inline-flex items-center gap-1">
-            Prueba usada
-            <InfoHint text="Qué cálculo se aplicó para decidir si el cambio es real o cabe dentro del azar. Se elige solo, según cómo se repartan los datos: la t de Student cuando se agrupan en forma de campana, y la de Wilcoxon cuando no." />
-          </span>
-          <span className="text-text-primary font-medium text-right">{testLabel(c.test_used)}</span>
-        </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-ink-500 inline-flex items-center gap-1">
-            Forma de los datos
-            <InfoHint text="Resultado de la prueba de Shapiro-Wilk, que comprueba si los datos se reparten en forma de campana. Por debajo de 0,05 no lo hacen, y por eso se recurre a la prueba de Wilcoxon." />
-          </span>
-          <span className="tabular-nums text-text-primary">{fmt3(c.shapiro_p)}</span>
-        </div>
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-ink-500 inline-flex items-center gap-1">
-            Valor p
-            <InfoHint text="Qué probabilidad había de ver un cambio así de grande si en realidad no hubiera cambiado nada. Por debajo de 0,05 se considera que el cambio no es casualidad. Con pocas personas es difícil bajar de ahí aunque el cambio sea real." />
-          </span>
-          {pView}
-        </div>
-      </div>
-
-      <div className="mt-4 pt-3 border-t border-gray-100">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500 mb-1.5 inline-flex items-center gap-1">
-          Tamaño del cambio
-          <InfoHint text="Cuánto cambió el bienestar, en una medida comparable entre aspectos distintos (la d de Cohen). Con la convención de Cohen: por debajo de 0,2 el cambio es insignificante; desde 0,2, pequeño; desde 0,5, mediano, y desde 0,8, grande. El estudio se fijó como objetivo 0,3, un efecto pequeño." />
-        </p>
-        {cohensView}
-      </div>
-    </div>
-  )
-}
-
 // ---------------- Metrics root component ----------------
 
 export default function Metrics() {
@@ -1406,13 +996,6 @@ export default function Metrics() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  // NOTE: previously this useEffect auto-set `cohort=piloto-fase1` when the
-  // admin entered the Estudio tab. Removed because (1) it was sticky across
-  // tabs (silently filtered Uso/Bienestar/etc. after one visit to Estudio),
-  // (2) the magic value was hardcoded, and (3) it surprised the admin.
-  // The Estudio tab now relies on an explicit cohort input + empty state
-  // when none is set.
 
   // Cohort changes are applied immediately on select change (no Apply
   // button). Pass empty string to clear the filter.
@@ -1490,7 +1073,7 @@ export default function Metrics() {
       <CabeceraDePagina
         antetitulo="Datos del piloto"
         titulo="Métricas"
-        descripcion="Cómo se usa Mabel, cómo la califican, cómo responde el servicio y qué dice el estudio."
+        descripcion="Cómo se usa Mabel, cómo la califican, cómo responde el servicio y qué señales de riesgo deja."
         acciones={
           <div className="linea-de-estado">
             <button type="button" onClick={refresh} className="boton-del-panel">
@@ -1614,14 +1197,6 @@ export default function Metrics() {
             range={range}
             refreshKey={refreshKey}
             selectedCohort={cohortParam}
-            onReintentar={refresh}
-          />
-        )}
-        {activeTab === 'study' && (
-          <TabStudy
-            range={range}
-            refreshKey={refreshKey}
-            cohort={cohortParam}
             onReintentar={refresh}
           />
         )}

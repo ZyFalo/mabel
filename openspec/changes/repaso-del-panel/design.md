@@ -154,7 +154,7 @@ Cada página: quién la usa y para qué, qué le estorba hoy (con la captura), y
 
 ## Decisions
 
-1. **Un contenedor y una cabecera para las ocho páginas (DEF-11).**
+1. **Un contenedor y una cabecera para todas las páginas (DEF-11).** Eran ocho; son siete desde la decisión 20.
    - `PaginaDelPanel`: un `div` con la clase `pagina-del-panel`, con un ancho máximo de `--container-2xl` (1440 px), centrado en `<main>`, y un margen interior de 16 px bajo 640 px, 24 px hasta 1024 px y 32 px por encima.
    - A 2560 px el contenido mide 1440 px y queda centrado en los 2340 del área principal: no se pierde en una línea de 2560 px.
    - `CabeceraDePagina`: antetítulo (`--text-xs`, 700, mayúsculas, `--mabel-700`), `h1` (`--text-3xl` bajo 640 px, `--text-4xl` encima), descripción (`--text-base`, `--ink-500`, 72 caracteres de ancho máximo) y una ranura de acciones que baja bajo el título cuando no cabe, con `flex-wrap` y sin solaparse.
@@ -200,7 +200,7 @@ Cada página: quién la usa y para qué, qué le estorba hoy (con la captura), y
    - La leyenda de las gráficas, en tinta: Recharts pinta el texto del color de la serie, y el ámbar de «Reporte» queda a 3,2:1 (`panel.css`).
    - El donut con la leyenda y el subtítulo diciendo lo mismo: «Líneas de ayuda».
    - «Se actualiza solo cada 30 s» en vez de «en tiempo real».
-   - *Descartado*: quitar «Usuarios registrados» o «Usabilidad (SUS)» del Resumen. Son contexto, y el jurado los busca; bajan de peso, no desaparecen.
+   - *Descartado*: quitar «Usuarios registrados» o «Usabilidad (SUS)» del Resumen. Son contexto, y el jurado los busca; bajan de peso, no desaparecen. La usabilidad salió después por otra razón: la decisión 20.
 
 7. **La cola de eventos (P09).**
    - **El contador** sale de `useAdminStore.activeSafetyEvents`, el número que ya alimenta el menú lateral: el administrador lo recibe de `GET /admin/dashboard` (`safety_events_active`) y el revisor de `GET /admin/safety-events/pending-count`. Con cero, «Nada sin revisar»; sin dato todavía, la línea no dice un cero.
@@ -223,14 +223,14 @@ Cada página: quién la usa y para qué, qué le estorba hoy (con la captura), y
 
 10. **Métricas.** Ver la auditoría. Los ejes: `utils/ejesDeGraficas.ts` con `formatoDeSegundos(maximoMs)` (un decimal por debajo de 10 s, entero encima, nunca dos marcas iguales), `formatoDeMiles` (`es-CO`) y `allowDecimals={false}` en los envoltorios cuando la serie cuenta (prop `entero`). `BarChartWrapper` aparta su etiqueta del eje según el ancho de los números.
 
-11. **Cargar datos.** Ver la auditoría.
+11. **Cargar datos.** Ver la auditoría. Se retiró después: decisión 20.
 
 12. **Configuración.** El índice es una lista de enlaces a las anclas de las secciones (`#seccion-consentimiento`…), con `scroll-margin-top` para que el título no quede bajo la cabecera. C-4 como en ⑬ (decisión 10): los diálogos salen a `components/admin/`, el foco empieza en «Mantener la detección activa», Escape no cierra mientras se aplica y el foco vuelve al interruptor.
 
 13. **Bitácora.** Ver la auditoría.
 
 14. **La matriz de tamaños (decisión 51)** es una e2e nueva, `panel-responsive.spec.ts`:
-    - **Las pantallas**: las ocho páginas como administración, con las cinco pestañas de Métricas, la ficha abierta con su desplegable, un evento y un reporte desplegados, y el menú del móvil; y como revisión clínica, la cola, una conversación desplegada, la lista y la ficha del estudiante.
+    - **Las pantallas**: las siete páginas como administración, con las cuatro pestañas de Métricas, la ficha abierta con su desplegable, un evento y un reporte desplegados, y el menú del móvil; y como revisión clínica, la cola, una conversación desplegada, la lista y la ficha del estudiante.
     - **Los 17 tamaños**: 320×568, 360×640, 375×667, 390×844, 412×915, 430×932, 667×375, 844×390, 768×1024, 820×1180, 1024×1366, 1180×820, 1280×800, 1366×768, 1440×900, 1920×1080 y 2560×1440.
     - **Cómo recorre**: cada pantalla se carga una vez y se recorre la matriz cambiando el tamaño de la ventana, esperando a que la página deje de moverse en cada uno (el panel responde a los cambios de tamaño: `useMediaQuery` y `ResizeObserver`). Así cabe en el tiempo del cerrojo de las e2e.
     - **Las mediciones**, con funciones que corren en la página y devuelven texto legible:
@@ -257,6 +257,15 @@ Cada página: quién la usa y para qué, qué le estorba hoy (con la captura), y
 18. **El día de Bogotá en los filtros (backend).** `core/fechas.py` gana `inicio_del_dia_en_bogota` y `fin_del_dia_en_bogota`, y los usan Reportes (listado y CSV), Usuarios, la Bitácora (listado y CSV) y la cola, que lo escribía a mano.
 
 19. **La tasa sin saludos (backend).** El denominador de la pestaña Seguridad y el del guion de la tesis llevan `_sin_el_saludo()`. En el guion, la condición «la conversación guarda respuestas» no cambia: un saludo guardado lo prueba igual.
+
+20. **La retirada del estudio (decisión 63 del PO, 2026-10-18).** Los cuestionarios del estudio se pasan y se analizan fuera de la aplicación, con Google Forms, así que lo que los subía y los miraba sale del cliente:
+    - la página «Cargar datos del estudio» (`StudyImports.tsx`), su ruta, su entrada del menú, su miga de pan y su trozo en la comprobación del build;
+    - la pestaña «Estudio» de Métricas, su CSV, la etiqueta del tamaño del efecto (`tamanoDelEfecto`, con su prueba) y `hasNonZeroValues`, que solo usaban sus repartos;
+    - la tarjeta «Usabilidad (SUS)» del Resumen: «Cómo se usa» enseña tres cifras (`cifras-de-uso`), y lo pinta aunque el servidor siga mandando `sus_avg`.
+    - Métricas queda con cuatro pestañas, y en el móvil van de dos en dos: `Pestanas` le dice a la rejilla cuántas columnas usar (`--pestanas-columnas`), porque con columnas de ancho mínimo cabían tres a 390 px y la cuarta quedaba sola.
+    - Una dirección con `tab=study` abre «Uso»: el cliente no vuelve a pedir `/admin/metrics/study` ni su CSV aunque el servidor tarde en retirarlos.
+    - Se quedan los grupos de cuentas (asignar desde Usuarios; filtrar Uso y Satisfacción; Seguridad los sigue rechazando) y la valoración al terminar una sesión, con su «Satisfacción». El servidor (rutas, servicio, tablas y su migración) lo retira otro cambio; este no toca el backend.
+    - `low_empathy`, el motivo de reporte «Poca empatía», no es del estudio: es lo que un estudiante marca al reportar un mensaje, y se queda.
 
 ## Lo que no se hizo, y por qué
 
@@ -323,6 +332,12 @@ Cada mutación se aplica sobre el código, se corre la suite que la cubre y se c
 | D1P-M37 | Quitar `_sin_el_saludo()` del denominador de la pestaña; M37b: del guion | `test_tasa_sin_saludos.py` |
 | D1P-M38 | `APP_VERSION` distinta de `package.json` | `test_version_de_la_app.py` |
 | D1P-M39 (⑬-M23) | Quitar la fila de bitácora de una revisión o de una reactivación | `test_mutaciones_del_panel_dejan_rastro.py` |
+| D1P-M34c2 | La elipsis sin `title` se da por buena | su metaprueba en `panel-responsive.spec.ts` |
+| D1P-M40 | Las líneas de crisis vuelven a tres columnas bajo 640 px; M40b: «Estado del sistema», a su columna fija | `panel-responsive.spec.ts`, caso «Configuración» |
+| D1P-M41 | Métricas vuelve a aceptar `tab=study` | `metricas-sin-estudio.test.tsx` |
+| D1P-M42 | El Resumen vuelve a pintar el SUS | `resumen-por-preguntas.test.tsx` |
+| D1P-M43 | El menú vuelve a ofrecer «Cargar datos del estudio» | `barra-lateral.test.tsx` |
+| D1P-M44 | `Pestanas` deja de decir cuántas columnas usar en el móvil | `pestanas.test.tsx` |
 | D1P-M40 (⑬-M7b) | Quitar la guarda de una letra en `core/enmascarado.py` | `test_email_masking.py::TestLaMismaTablaQueElPanel` |
 
 **Mediciones**:

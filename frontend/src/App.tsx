@@ -67,9 +67,6 @@ const AdminSafetyEvents = lazy(
   conRecargaSiFaltaElTrozo('SafetyEvents', () => import('./pages/admin/SafetyEvents')),
 )
 const AdminConfig = lazy(conRecargaSiFaltaElTrozo('Config', () => import('./pages/admin/Config')))
-const AdminStudyImports = lazy(
-  conRecargaSiFaltaElTrozo('StudyImports', () => import('./pages/admin/StudyImports')),
-)
 const AdminAuditLogs = lazy(
   conRecargaSiFaltaElTrozo('AuditLogs', () => import('./pages/admin/AuditLogs')),
 )
@@ -305,19 +302,6 @@ export default function App() {
                   element={
                     <Panel>
                       <AdminMetrics />
-                    </Panel>
-                  }
-                />
-                {/* Carga de los instrumentos del estudio (SUS, bienestar
-                  antes/después y la rúbrica de empatía). Va en el bloque
-                  de solo administrador a propósito: escribe en las tablas
-                  de investigación y puede SUSTITUIR respuestas ya
-                  guardadas, así que no es trabajo del revisor clínico. */}
-                <Route
-                  path="/admin/study-imports"
-                  element={
-                    <Panel>
-                      <AdminStudyImports />
                     </Panel>
                   }
                 />

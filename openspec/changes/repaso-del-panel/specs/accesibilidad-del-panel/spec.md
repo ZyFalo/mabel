@@ -55,18 +55,13 @@ Todo texto de las fichas de Métricas → Rendimiento y de los contadores de la 
 - **Verificado por**: mutaciones D1P-M1 y D1P-M10b del diseño
 
 ### Requirement: El texto completo del consentimiento se desplaza con el teclado
-En Configuración, el visor del texto completo de una versión del consentimiento SHALL entrar en el orden del tabulador, SHALL tener un nombre que dice qué versión muestra y SHALL poder desplazarse con las flechas. En Cargar datos del estudio, el ejemplo del CSV y la tabla de líneas rechazadas SHALL cumplir lo mismo (DEF-24).
+En Configuración, el visor del texto completo de una versión del consentimiento SHALL entrar en el orden del tabulador, SHALL tener un nombre que dice qué versión muestra y SHALL poder desplazarse con las flechas.
 
 #### Scenario: Un texto más largo que la caja
 - **GIVEN** una versión del consentimiento más larga que la caja
 - **WHEN** el administrador pulsa «Ver texto completo»
 - **THEN** la caja entra en el orden del tabulador con el nombre «Texto completo del consentimiento, versión …»
 - **Verificado por**: `frontend/src/pages/admin/__pruebas__/consentimiento-en-configuracion.test.tsx`, y con axe el caso «Configuración · el texto completo desplegado» de `frontend/e2e/panel-estados.spec.ts`, que simula un texto largo
-
-#### Scenario: Cargar datos
-- **WHEN** se pinta Cargar datos del estudio en un móvil
-- **THEN** axe no da `scrollable-region-focusable`
-- **Verificado por**: `frontend/e2e/panel-responsive.spec.ts` y `frontend/e2e/panel-accesibilidad.spec.ts`
 
 #### Scenario: Guarda invertida
 - **WHEN** se quita `keyboardScrollable` del visor

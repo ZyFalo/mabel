@@ -2,7 +2,7 @@
 
 ### Requirement: Admin layout con sidebar brand y header limpio
 
-El layout del panel SHALL renderizar a la izquierda una barra lateral de 220 px sobre `var(--ink-900)`, que bajo 769 px se vuelve un cajón, y arriba una cabecera blanca de al menos 64 px con `border-bottom: 1px solid var(--ink-200)`. La barra SHALL agrupar la navegación del administrador en tres bloques: «Atención diaria» (Resumen, Eventos de seguridad, Reportes), «Datos» (Métricas, Usuarios, Cargar datos del estudio) y «Sistema» (Configuración, Bitácora); a revisión clínica solo le SHALL mostrar «Eventos de seguridad», sin encabezados de grupo. Su pie SHALL llevar el correo enmascarado de quien entra, su rol, «Cambiar contraseña», «Cerrar sesión» y la versión de la app con el commit del despliegue. Los contadores de pendientes SHALL llevar `role="img"` y decir qué cuentan. La cabecera SHALL llevar la miga de pan dentro de `<nav aria-label="Ubicación">`; bajo 640 px la miga SHALL decir solo la sección, sin cortarla. El código del panel NO SHALL usar `bg-accent`, `text-accent` ni `border-accent`.
+El layout del panel SHALL renderizar a la izquierda una barra lateral de 220 px sobre `var(--ink-900)`, que bajo 769 px se vuelve un cajón, y arriba una cabecera blanca de al menos 64 px con `border-bottom: 1px solid var(--ink-200)`. La barra SHALL agrupar la navegación del administrador en tres bloques: «Atención diaria» (Resumen, Eventos de seguridad, Reportes), «Datos» (Métricas y Usuarios) y «Sistema» (Configuración, Bitácora); a revisión clínica solo le SHALL mostrar «Eventos de seguridad», sin encabezados de grupo. Su pie SHALL llevar el correo enmascarado de quien entra, su rol, «Cambiar contraseña», «Cerrar sesión» y la versión de la app con el commit del despliegue. Los contadores de pendientes SHALL llevar `role="img"` y decir qué cuentan. La cabecera SHALL llevar la miga de pan dentro de `<nav aria-label="Ubicación">`; bajo 640 px la miga SHALL decir solo la sección, sin cortarla. El código del panel NO SHALL usar `bg-accent`, `text-accent` ni `border-accent`.
 
 #### Scenario: Sidebar pinta ink-900
 
@@ -26,10 +26,16 @@ El layout del panel SHALL renderizar a la izquierda una barra lateral de 220 px 
 
 #### Scenario: La miga de pan en el móvil
 
-- **GIVEN** una pantalla de 390 px en «Cargar datos del estudio»
+- **GIVEN** una pantalla de 390 px en «Eventos de seguridad»
 - **WHEN** se pinta la cabecera
-- **THEN** la miga dice «Cargar datos del estudio» entero y no pinta «Panel administrativo»
+- **THEN** la miga dice «Eventos de seguridad» entero y no pinta «Panel administrativo»
 - **Verificado por**: `frontend/e2e/panel-responsive.spec.ts` (texto cortado) y `frontend/src/components/admin/__pruebas__/barra-lateral.test.tsx`
+
+#### Scenario: El menú no ofrece la carga del estudio
+
+- **WHEN** entra administración
+- **THEN** el grupo «Datos» tiene Métricas y Usuarios, y ningún enlace lleva a «Cargar datos del estudio» (decisión 63)
+- **Verificado por**: `frontend/src/components/admin/__pruebas__/barra-lateral.test.tsx`, caso «el menú no ofrece «Cargar datos del estudio»»
 
 ---
 
@@ -38,10 +44,10 @@ El layout del panel SHALL renderizar a la izquierda una barra lateral de 220 px 
 La página `/admin` («Resumen») SHALL ordenarse en cuatro secciones, cada una con su `h2`, en este orden:
 1. «Lo que pide atención»: «Eventos sin revisar» y «Reportes sin atender» como `TarjetaDeAtencion` (la cifra, su explicación y un enlace a la cola o a los reportes), y la lista «Últimos eventos de seguridad»;
 2. «Cómo responde Mabel»: la media del tiempo de respuesta en la cabecera de su gráfica por día, con la referencia de 20 s;
-3. «Cómo se usa»: usuarios registrados (los nuevos de la semana bajan de línea antes que tapar la etiqueta), conversaciones de hoy, satisfacción y usabilidad (SUS), y la gráfica de conversaciones por día;
+3. «Cómo se usa»: usuarios registrados (los nuevos de la semana bajan de línea antes que tapar la etiqueta), conversaciones de hoy y satisfacción, y la gráfica de conversaciones por día;
 4. «Señales de riesgo»: la gráfica de los últimos 14 días y el reparto por tipo de los últimos 30.
 
-Las cifras SHALL ser las mismas que antes del cambio, y NO SHALL añadirse ningún dato a lo que recibe el administrador. NO SHALL mostrar nada del check-in. La línea de estado de la cabecera (el modelo, «Actualizado» y «Actualizar») SHALL partirse en varias líneas antes que solaparse. Se refresca cada 30 s.
+Las cifras SHALL ser las mismas que antes del cambio, y NO SHALL añadirse ningún dato a lo que recibe el administrador. NO SHALL mostrar nada del check-in, ni el SUS ni otra cifra de los cuestionarios del estudio aunque el servidor la envíe (decisión 63: los cuestionarios del estudio se pasan y se analizan fuera de la aplicación, con Google Forms). La línea de estado de la cabecera (el modelo, «Actualizado» y «Actualizar») SHALL partirse en varias líneas antes que solaparse. Se refresca cada 30 s.
 
 #### Scenario: Lo que pide atención va primero
 
@@ -52,10 +58,17 @@ Las cifras SHALL ser las mismas que antes del cambio, y NO SHALL añadirse ning�
 
 #### Scenario: KPIs threshold visual
 
-- **GIVEN** que `/admin/dashboard` devuelve `latency_avg_ms: 18000` y `sus_avg: 72`
+- **GIVEN** que `/admin/dashboard` devuelve `latency_avg_ms: 18000`
 - **WHEN** se pinta el Resumen
-- **THEN** el tiempo de respuesta y la usabilidad llevan el punto verde
+- **THEN** el tiempo de respuesta lleva el punto verde
 - **Verificado por**: `frontend/src/pages/admin/__pruebas__/resumen-por-preguntas.test.tsx`
+
+#### Scenario: Sin el SUS aunque llegue
+
+- **GIVEN** que `/admin/dashboard` todavía devuelve `sus_avg: 72`
+- **WHEN** se pinta el Resumen
+- **THEN** no aparece «Usabilidad (SUS)» ni la cifra, y «Cómo se usa» enseña tres cifras
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/resumen-por-preguntas.test.tsx`, caso «no enseña el SUS ni nada de los cuestionarios del estudio, aunque llegue»
 
 #### Scenario: El eje de segundos no repite marcas
 
@@ -191,13 +204,20 @@ El pie SHALL llevar «Cerrar» y un único desplegable «Acciones sobre la cuent
 
 ### Requirement: Métricas con tabs A-E brand
 
-La página `/admin/metrics` SHALL tener cinco pestañas, navegables con las flechas: Uso, Bienestar, Rendimiento, Seguridad y Estudio. Su barra SHALL elegir el rango con `RangoDeFechas` y el grupo con su desplegable, y bajo 768 px SHALL plegarse con el rango y el grupo a la vista en su resumen. «Actualizar» y «Exportar CSV» SHALL ir en la cabecera de la página; Bienestar no tiene CSV. Los ejes que cuentan SHALL marcar números enteros, los de tiempo SHALL usar segundos sin marcas repetidas, y los números grandes SHALL llevar separador de miles. Bienestar SHALL mostrar solo la Satisfacción, con un aviso fijo de que el panel no muestra el check-in.
+La página `/admin/metrics` SHALL tener cuatro pestañas, navegables con las flechas: Uso, Bienestar, Rendimiento y Seguridad. La pestaña Estudio se retiró (decisión 63): una dirección con `tab=study` SHALL abrir Uso, y el cliente NO SHALL pedir `/admin/metrics/study` ni su CSV. Su barra SHALL elegir el rango con `RangoDeFechas` y el grupo con su desplegable, y bajo 768 px SHALL plegarse con el rango y el grupo a la vista en su resumen. «Actualizar» y «Exportar CSV» SHALL ir en la cabecera de la página; Bienestar no tiene CSV. Los ejes que cuentan SHALL marcar números enteros, los de tiempo SHALL usar segundos sin marcas repetidas, y los números grandes SHALL llevar separador de miles. Bienestar SHALL mostrar solo la Satisfacción, con un aviso fijo de que el panel no muestra el check-in.
 
 #### Scenario: Las pestañas
 
 - **WHEN** se pinta Métricas en un móvil
-- **THEN** las cinco pestañas caben sin partirse en filas desiguales, y la activa es la única en el orden del tabulador
+- **THEN** las cuatro pestañas van de dos en dos, sin una fila desigual, y la activa es la única en el orden del tabulador
 - **Verificado por**: `frontend/src/components/admin/__pruebas__/pestanas.test.tsx` y `frontend/e2e/panel-responsive.spec.ts`
+
+#### Scenario: Un enlace viejo a la pestaña Estudio
+
+- **GIVEN** la dirección `/admin/metrics?tab=study`
+- **WHEN** se abre Métricas
+- **THEN** está activa «Uso», la dirección dice `tab=usage` y no sale ninguna petición a una ruta del estudio
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/metricas-sin-estudio.test.tsx`
 
 #### Scenario: Bienestar sin check-in
 

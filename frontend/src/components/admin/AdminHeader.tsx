@@ -17,7 +17,6 @@ const SECTION_LABELS: Record<string, string> = {
   '/admin/reports': 'Reportes',
   '/admin/metrics': 'Métricas',
   '/admin/users': 'Usuarios',
-  '/admin/study-imports': 'Cargar datos del estudio',
   '/admin/config': 'Configuración',
   '/admin/logs': 'Bitácora',
 }

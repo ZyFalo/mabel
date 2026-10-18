@@ -13,22 +13,21 @@ import { Pestanas, PanelDePestana } from '../Pestanas'
  * 5» y quien prueba las flechas espera moverse: si no pasa nada, cree que se
  * ha roto.
  */
-const CINCO = [
+const CUATRO = [
   { clave: 'usage', etiqueta: 'Uso' },
   { clave: 'wellbeing', etiqueta: 'Bienestar' },
   { clave: 'technical', etiqueta: 'Rendimiento' },
   { clave: 'safety', etiqueta: 'Seguridad' },
-  { clave: 'study', etiqueta: 'Estudio' },
 ] as const
 
-type Clave = (typeof CINCO)[number]['clave']
+type Clave = (typeof CUATRO)[number]['clave']
 
 function Prueba() {
   const [activa, setActiva] = useState<Clave>('usage')
   return (
     <>
       <Pestanas
-        pestanas={[...CINCO]}
+        pestanas={[...CUATRO]}
         activa={activa}
         alCambiar={setActiva}
         nombre="Secciones de métricas"
@@ -47,7 +46,7 @@ describe('Pestanas', () => {
   it('solo la activa está en el orden del tabulador', () => {
     render(<Prueba />)
     const pestanas = screen.getAllByRole('tab')
-    expect(pestanas.map((p) => p.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1'])
+    expect(pestanas.map((p) => p.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1'])
   })
 
   it('las flechas mueven la selección y el foco, y dan la vuelta', async () => {
@@ -58,7 +57,7 @@ describe('Pestanas', () => {
     expect(screen.getByRole('tab', { name: 'Bienestar' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Bienestar' })).toHaveFocus()
     await u.keyboard('{End}')
-    expect(screen.getByRole('tab', { name: 'Estudio' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Seguridad' })).toHaveAttribute('aria-selected', 'true')
     await u.keyboard('{ArrowRight}')
     expect(screen.getByRole('tab', { name: 'Uso' }), 'no dio la vuelta').toHaveFocus()
     await u.keyboard('{ArrowLeft}{Home}')
@@ -70,6 +69,14 @@ describe('Pestanas', () => {
     const panel = screen.getByRole('tabpanel', { name: 'Uso' })
     expect(panel).toHaveTextContent('Contenido de usage')
     expect(screen.getByRole('tab', { name: 'Uso' })).toHaveAttribute('aria-controls', panel.id)
+  })
+
+  it('en el móvil, cuatro pestañas van de dos en dos y no de tres y una', () => {
+    // Desde que Métricas se quedó con cuatro (decisión 63): con columnas de
+    // ancho mínimo cabían tres a 390 px, y la cuarta quedaba sola debajo.
+    render(<Prueba />)
+    const grupo = screen.getByRole('tablist', { name: 'Secciones de métricas' })
+    expect(grupo.style.getPropertyValue('--pestanas-columnas')).toBe('2')
   })
 
   it('el grupo tiene nombre', () => {

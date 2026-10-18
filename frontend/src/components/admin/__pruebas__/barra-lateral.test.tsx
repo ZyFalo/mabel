@@ -87,6 +87,15 @@ describe('La barra lateral del panel', () => {
     expect(document.body.innerHTML).not.toContain('admin.test')
   })
 
+  it('el menú no ofrece «Cargar datos del estudio»', () => {
+    // Decisión 63 (2026-10-18): la carga de los datos del estudio se retiró;
+    // los cuestionarios se pasan y se analizan fuera de la aplicación.
+    como('admin')
+    montarBarra()
+    expect(screen.getByRole('link', { name: /Métricas/ })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Cargar datos|estudio/i })).not.toBeInTheDocument()
+  })
+
   it.each<UserRole>(['admin', 'clinical_reviewer'])(
     'el pie dice la versión a los dos roles (%s)',
     (rol) => {
@@ -109,7 +118,7 @@ describe('La miga de pan', () => {
   it('la raíz y su separador se pueden ocultar en el móvil, y el tramo actual partirse', () => {
     como('admin')
     render(
-      <MemoryRouter initialEntries={['/admin/study-imports']}>
+      <MemoryRouter initialEntries={['/admin/safety-events']}>
         <AdminHeader />
       </MemoryRouter>,
     )
@@ -119,7 +128,7 @@ describe('La miga de pan', () => {
       'Panel administrativo',
     )
     const actual = miga.querySelector('[aria-current="page"]')
-    expect(actual).toHaveTextContent('Cargar datos del estudio')
+    expect(actual).toHaveTextContent('Eventos de seguridad')
     expect(actual?.className).toContain('miga-del-panel__actual')
   })
 })

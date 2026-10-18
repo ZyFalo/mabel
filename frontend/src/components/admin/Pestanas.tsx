@@ -20,7 +20,7 @@
  * Los estilos, en `panel.css` (`.pestanas-del-panel`): en el móvil son una
  * rejilla de celdas iguales y no dos filas desiguales.
  */
-import { useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 
 export interface Pestana<K extends string> {
   clave: K
@@ -62,11 +62,16 @@ export function Pestanas<K extends string>({
     botones.current[siguiente]?.focus()
   }
 
+  // Las columnas de la rejilla del móvil (`panel.css`): filas iguales. Con
+  // cuatro, dos y dos; con tres o más de cuatro, de tres en tres.
+  const columnasEnElMovil = pestanas.length === 4 ? 2 : Math.min(pestanas.length, 3)
+
   return (
     <div
       role="tablist"
       aria-label={nombre}
       className={`pestanas-del-panel${variante === 'suave' ? ' pestanas-del-panel--suaves' : ''}`}
+      style={{ '--pestanas-columnas': columnasEnElMovil } as CSSProperties}
     >
       {pestanas.map((p, i) => {
         const esActiva = p.clave === activa

@@ -446,7 +446,6 @@ test.describe('El panel de administración', () => {
       '/admin/reports',
       '/admin/safety-events',
       '/admin/metrics',
-      '/admin/study-imports',
       '/admin/config',
       '/admin/logs',
     ]) {

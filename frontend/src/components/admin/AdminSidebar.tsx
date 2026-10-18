@@ -7,7 +7,6 @@ import {
   Users,
   Settings,
   ScrollText,
-  FileUp,
   Lock,
   LogOut,
   Stethoscope,
@@ -82,10 +81,8 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/admin/metrics', label: 'Métricas', icon: BarChart3 },
       { to: '/admin/users', label: 'Usuarios', icon: Users },
-      // Se nombra por el verbo y no por el tema («Datos del estudio»)
-      // para que no se confunda con la pestaña «Estudio» de Métricas,
-      // que es donde se MIRAN estos mismos datos. Aquí solo se meten.
-      { to: '/admin/study-imports', label: 'Cargar datos del estudio', icon: FileUp },
+      // «Cargar datos del estudio» se retiró el 2026-10-18 (decisión 63):
+      // los cuestionarios del estudio se pasan y se analizan fuera.
     ],
   },
   {

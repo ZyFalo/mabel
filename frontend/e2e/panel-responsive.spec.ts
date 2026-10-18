@@ -90,7 +90,6 @@ const PANTALLAS: Pantalla[] = [
       await expect(ficha.getByRole('button', { name: 'Cambiar correo' })).toBeVisible()
     },
   },
-  // Ni la pestaña Estudio ni «Cargar datos del estudio»: se retiran (decisión 63).
   ...['Uso', 'Bienestar', 'Rendimiento', 'Seguridad'].map(
     (pestana): Pantalla => ({
       nombre: `Métricas, pestaña ${pestana}`,
@@ -164,6 +163,40 @@ async function abrir(page: Page, p: Pantalla, inicial: Tamano) {
   await esperarQuietud(page)
   if (p.preparar) await p.preparar(page)
 }
+
+test('los títulos caen en el mismo sitio en las siete páginas', async ({ page }) => {
+  // DEF-11: cada página tenía su contenedor, de 1440, 1200 o 1180 px, y al
+  // pasar de una a otra el título saltaba 10 o 20 px. Se mide en escritorio
+  // y en un teléfono, donde el margen también depende del ancho.
+  test.setTimeout(120_000)
+  await entrarComoPersonal(page, 'admin')
+  for (const t of [
+    { ancho: 1440, alto: 900 },
+    { ancho: 390, alto: 844 },
+  ]) {
+    await page.setViewportSize({ width: t.ancho, height: t.alto })
+    const sitios: string[] = []
+    for (const ruta of [
+      '/admin',
+      '/admin/safety-events',
+      '/admin/reports',
+      '/admin/users',
+      '/admin/metrics',
+      '/admin/config',
+      '/admin/logs',
+    ]) {
+      await page.goto(ruta)
+      const titulo = page.getByRole('heading', { level: 1 })
+      await expect(titulo).toBeVisible()
+      await esperarQuietud(page)
+      const caja = await titulo.boundingBox()
+      sitios.push(`${Math.round(caja?.x ?? -1)}`)
+    }
+    expect(new Set(sitios).size, `a ${t.ancho} px el título empieza en ${sitios.join(', ')}`).toBe(
+      1,
+    )
+  }
+})
 
 test.describe('Los 17 tamaños', () => {
   for (const p of PANTALLAS) {

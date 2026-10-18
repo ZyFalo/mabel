@@ -53,7 +53,7 @@ test.describe('Métricas, pestaña por pestaña', () => {
   // La primera pestaña ya la mide la prueba de la página. Estas cuatro
   // pintan gráficas y tablas distintas, y cuatro de las cinco saltaban de h1
   // a h3 porque `ChartCard` fijaba siempre el nivel.
-  for (const pestana of ['Bienestar', 'Rendimiento', 'Seguridad', 'Estudio']) {
+  for (const pestana of ['Bienestar', 'Rendimiento', 'Seguridad']) {
     test(pestana, async ({ page }) => {
       await entrarComoPersonal(page, 'admin')
       await page.goto('/admin/metrics')
