@@ -305,48 +305,17 @@ python -m scripts.redact_old_message_ids
 python -m scripts.redact_old_message_ids
 ```
 
-### Validación / smoke test
+### Validación: las pruebas (2026-10-17, cambio `ci-completo`, Q-2)
 
-Reproducible en local con Postgres corriendo:
+Hasta el 2026-10-17 el cron corría cada noche en producción sin ninguna prueba que lo ejecutara; se validaba a mano con un guion de un solo uso (el «smoke test» que estaba aquí, que además usaba una base y un puerto, `mabel_dev` en el 5433, que ya no son los de desarrollo). Lo sustituyen estas pruebas, que lanzan el cron **como lo lanza Railway** (`python -m scripts.redact_old_message_ids`, en un proceso aparte, con `DATABASE_URL` apuntando a una base desechable) y miran la salida, el código de salida y las filas:
 
-```python
-# 1. Seed
-import asyncio, asyncpg, json, uuid
-async def seed():
-    c = await asyncpg.connect('postgresql://USER:PASS@localhost:5433/mabel_dev')
-    await c.execute("DELETE FROM safety_events WHERE event_type='test_redact'")
-    for days, payload in [
-        (38, {'message_id': str(uuid.uuid4()), 'severity': 'high'}),    # debe redactarse
-        (45, {'message_id': str(uuid.uuid4()), 'severity': 'medium'}),  # debe redactarse
-        (60, {'message_id': str(uuid.uuid4()), 'extra': 'x'}),          # debe redactarse, extra preservado
-        (40, {'severity': 'high'}),                                     # ya redactado, no-op
-        (5,  {'message_id': str(uuid.uuid4()), 'severity': 'high'}),    # reciente, intacto
-        (15, {'message_id': str(uuid.uuid4()), 'severity': 'medium'}),  # reciente, intacto
-    ]:
-        await c.execute(
-            f"INSERT INTO safety_events (event_type, payload, created_at) "
-            f"VALUES ('test_redact', $1, NOW() - INTERVAL '{days} days')",
-            json.dumps(payload),
-        )
-    await c.close()
-asyncio.run(seed())
-```
+- `backend/tests/postgres/test_cron_l2_en_postgres.py` (contra PostgreSQL; corre en el job `postgres` del CI en cada push, `docs/TESTING_STRATEGY.md` §5):
+  - `test_redacta_solo_los_eventos_viejos_con_message_id`: los dos lados del límite de 30 días (30 días y una hora se redacta; 29 días y 23 horas no), el evento con la clave nula (así la escribe el prefiltro), el que no tiene la clave y el de `payload` nulo. Conserva el resto del `payload` y la salida dice cuántos eventos redactó.
+  - `test_una_segunda_pasada_no_toca_nada`: la segunda corrida dice 0 y no cambia ninguna fila (la idempotencia de `payload ? 'message_id'`).
+  - `test_un_evento_de_la_deteccion_real_no_conserva_el_id_del_mensaje`: el evento lo escribe `GuardrailsService.post_filter` con el repositorio real, se envejece 31 días y se exige que **el id del mensaje no aparezca en ninguna parte del `payload`**, con ningún nombre de clave. Es la que cae si el escritor guarda el id como `mensaje_id`: el cron saldría con 0 cada noche sin redactar nada, que es el fallo silencioso de verdad.
+- `backend/tests/test_cron_l2.py` (sin base): con la base inalcanzable el cron **sale con 1 y escribe `ERROR` en la salida de errores**, que Railway registra como una corrida fallida. La auditoría (Q-2) creía que este camino callaba; medido el 2026-09-27 no es así, y la prueba lo fija. Lo silencioso es otra cosa: un `UPDATE` que no casa nada sale con 0.
 
-```bash
-# 2. Run
-cd backend && source .venv/bin/activate
-python -m scripts.redact_old_message_ids
-# → "[redact_message_ids] redacted message_id from 3 safety_events older than 30 days"
-
-# 3. Re-run (idempotencia)
-python -m scripts.redact_old_message_ids
-# → "[redact_message_ids] redacted message_id from 0 safety_events older than 30 days"
-
-# 4. Cleanup
-psql -c "DELETE FROM safety_events WHERE event_type='test_redact';"
-```
-
-Resultado esperado: las 3 filas viejas con `message_id` quedan con payload reducido (clave `extra` se preserva), la fila vieja ya redactada queda igual, las 2 recientes con `message_id` quedan intactas.
+El cron actúa sobre toda la tabla y la base de pruebas es compartida: cada prueba marca sus eventos con un tipo propio y mira solo esos, y el número de eventos del registro se compara con el que cuenta la prueba justo antes. La retención de las notas de revisión, que hace la misma corrida, tiene las suyas (`test_retencion_de_notas.py`). Para correrlas en local: `docs/LOCAL_DEV_SETUP.md` §9.bis (cambiando `tests/postgres` por `tests/postgres/test_cron_l2_en_postgres.py` si se quiere solo esta). Si alguna prueba destapara un defecto del cron, no se arregla en el mismo cambio: arreglarlo cambia qué se conserva de los eventos de seguridad, y lo decide el PO.
 
 ### Cuándo cambiar `RETENTION_DAYS`
 

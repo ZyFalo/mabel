@@ -203,7 +203,7 @@ python -m scripts.redact_old_message_ids
 # [redact_message_ids] redacted message_id from 0 safety_events older than 30 days
 ```
 
-Para probar con data: seed 6 safety_events sembrados (4 viejos + 2 recientes) — ver `docs/DATA_RETENTION_POLICY.md` §10 (smoke test inline).
+Para probarlo con datos no hace falta sembrar nada a mano: `backend/tests/postgres/test_cron_l2_en_postgres.py` crea los eventos (viejos, recientes, con la clave nula, sin payload), lanza este mismo comando y comprueba la salida y las filas; `docs/DATA_RETENTION_POLICY.md` §10 dice qué cubre y §9.bis de este documento cómo correrlo.
 
 ---
 

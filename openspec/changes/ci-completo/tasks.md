@@ -66,13 +66,16 @@
 
 ## 4. El cron L2 contra PostgreSQL (Q-2)
 
-- [ ] 4.1 Escribir las pruebas del cron:
+- [x] 4.1 Escribir las pruebas del cron:
   - `backend/tests/postgres/test_cron_l2_en_postgres.py`: qué redacta y qué no, con el límite de 30 días; la segunda pasada; y el evento de la detección real, buscando el id en todo el `payload`;
   - `backend/tests/test_cron_l2.py`: con la base inalcanzable, sale con 1 y lo dice.
 
   Hoy pasan, porque el cron funciona. Antes de seguir, comprobar que cada una cae con su mutación (MC1 a MC5); restaurar y comprobar con `cmp`.
-- [ ] 4.2 **(PO)** Si alguna prueba destapa un defecto del cron, parar. Arreglarlo cambia qué se conserva de los eventos de seguridad, y lo decide el PO.
-- [ ] 4.3 Documentación, en el mismo commit que el código, en `docs/DATA_RETENTION_POLICY.md` §10: las pruebas sustituyen al smoke test manual, que además usaba una base y un puerto que ya no son los de desarrollo; un fallo sale con 1 y Railway lo registra.
+  - **Hecho el 2026-10-17.** `backend/tests/postgres/test_cron_l2_en_postgres.py` (3 pruebas) y `backend/tests/test_cron_l2.py` (1). Todas pasaron a la primera: el cron funciona. Se lanza como Railway, `python -m scripts.redact_old_message_ids`, en un proceso aparte con `DATABASE_URL` apuntando a la base desechable; el número de eventos del registro se compara con el que cuenta la prueba antes sobre toda la tabla. Mutaciones, cada una restaurada idéntica: MC1 cae en `test_cron_l2.py`; MC2 (comparación invertida, y `RETENTION_DAYS = 3`, que además cambia la línea del registro: «el registro no trae una línea»), MC3 (sin `payload ? 'message_id'`) y MC4 (el cron quita otra clave) caen en las de PostgreSQL; MC5 (el posfiltro guarda el id como `mensaje_id`) cae en `test_un_evento_de_la_deteccion_real_no_conserva_el_id_del_mensaje` y en dos de `test_guardrails.py`.
+- [x] 4.2 **(PO)** Si alguna prueba destapa un defecto del cron, parar. Arreglarlo cambia qué se conserva de los eventos de seguridad, y lo decide el PO.
+  - **Hecho el 2026-10-17.** Ninguna prueba destapó un defecto del cron: no hubo que parar. Dos observaciones, sin arreglar y sin que sean defectos: (1) el cron hace ahora también la retención de las notas (SEG-09b), así que la prueba de la orden real exige las tres líneas de registro; (2) al sustituir `RETENTION_DAYS` el registro dice «older than N days» con ese N, y la prueba lo nota.
+- [x] 4.3 Documentación, en el mismo commit que el código, en `docs/DATA_RETENTION_POLICY.md` §10: las pruebas sustituyen al smoke test manual, que además usaba una base y un puerto que ya no son los de desarrollo; un fallo sale con 1 y Railway lo registra.
+  - **Hecho el 2026-10-17.** `docs/DATA_RETENTION_POLICY.md` §10 (las pruebas sustituyen al smoke test manual, que usaba `mabel_dev` en el 5433; un fallo sale con 1 y Railway lo registra), `docs/TESTING_STRATEGY.md` §4.4 y `docs/LOCAL_DEV_SETUP.md` §7.
 
 ## 5. Lo que los dobles emulan y `alembic check` no ve (Q-3)
 
