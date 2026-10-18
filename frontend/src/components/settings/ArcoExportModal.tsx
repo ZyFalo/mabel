@@ -5,6 +5,8 @@ import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
 import Cargando from '../ui/Cargando'
+import { ROLE_LABEL } from '../../constants/roles'
+import { nombreDelAlcance } from '../../constants/alcanceDelConsentimiento'
 
 interface ArcoExportModalProps {
   open: boolean
@@ -16,6 +18,120 @@ interface ExportData {
   consent: Record<string, unknown> | null
   preferences: Record<string, unknown> | null
   usage_stats: { total_sessions: number; total_messages: number; total_reports: number }
+}
+
+/**
+ * Lo que se pinta de cada dato: para quien lo lee, no para quien lo procesa.
+ *
+ * Es lo que lee un estudiante que ejerce su derecho de acceso (Ley 1581), y
+ * hasta el 2026-10-17 enseñaba las claves internas (`display_name`,
+ * `uso_mejora_anon`), fechas ISO con microsegundos partidas a media cifra,
+ * `null` y el JSON de `accessibility` pegado (DEF-04). El archivo que se
+ * descarga conserva las claves y los valores tal cual: es lo que sirve a quien
+ * lo procese, y es exactamente lo que el servidor guarda.
+ *
+ * Un dato que el servidor añada y aquí no tenga nombre se pinta igual, con su
+ * clave: el derecho de acceso no admite que algo guardado no se vea.
+ */
+interface Fila {
+  etiqueta: string
+  valor: string
+}
+
+const SIN_DATO = '—'
+
+function siNo(v: unknown): string {
+  return v === true ? 'Sí' : v === false ? 'No' : SIN_DATO
+}
+
+function texto(v: unknown): string {
+  if (v === null || v === undefined || v === '') return SIN_DATO
+  if (typeof v === 'boolean') return siNo(v)
+  if (typeof v === 'object') return JSON.stringify(v)
+  return String(v)
+}
+
+function fechaLarga(v: unknown): string {
+  if (typeof v !== 'string' || !v) return SIN_DATO
+  const d = new Date(v)
+  if (Number.isNaN(d.getTime())) return SIN_DATO
+  return d.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+const IDIOMA: Record<string, string> = { es: 'Español' }
+const MODO: Record<string, string> = { chat: 'Chat', avatar: 'Modo voz' }
+
+/** Las claves que no tienen nombre propio, con su valor, para no esconderlas. */
+function resto(obj: Record<string, unknown>, conocidas: string[]): Fila[] {
+  return Object.entries(obj)
+    .filter(([k]) => !conocidas.includes(k))
+    .map(([k, v]) => ({ etiqueta: k, valor: texto(v) }))
+}
+
+function filasDeCuenta(c: Record<string, unknown>): Fila[] {
+  return [
+    { etiqueta: 'Correo', valor: texto(c.email) },
+    { etiqueta: 'Nombre', valor: texto(c.display_name) },
+    { etiqueta: 'Rol', valor: ROLE_LABEL[String(c.role)] ?? texto(c.role) },
+    { etiqueta: 'Cuenta creada', valor: fechaLarga(c.created_at) },
+    ...resto(c, ['email', 'display_name', 'role', 'created_at']),
+  ]
+}
+
+function filasDeConsentimiento(c: Record<string, unknown>): Fila[] {
+  return [
+    {
+      etiqueta: 'Participación',
+      valor: nombreDelAlcance(c.scope as string | null) ?? texto(c.scope),
+    },
+    { etiqueta: 'Aceptado el', valor: fechaLarga(c.accepted_at) },
+    { etiqueta: 'Revocado el', valor: fechaLarga(c.revoked_at) },
+    { etiqueta: 'Versión del consentimiento', valor: texto(c.version) },
+    ...resto(c, ['scope', 'accepted_at', 'revoked_at', 'version']),
+  ]
+}
+
+function filasDePreferencias(p: Record<string, unknown>): Fila[] {
+  const voz = (p.accessibility ?? {}) as Record<string, unknown>
+  const filas: Fila[] = [
+    { etiqueta: 'Guardar historial', valor: siNo(p.save_history) },
+    { etiqueta: 'Idioma', valor: IDIOMA[String(p.ui_language)] ?? texto(p.ui_language) },
+    { etiqueta: 'Check-in al empezar', valor: siNo(p.checkin_enabled) },
+    {
+      etiqueta: 'Modo de conversación',
+      valor: MODO[String(p.preferred_chat_mode)] ?? texto(p.preferred_chat_mode),
+    },
+    // Los tres interruptores de voz, con el valor que se aplica: si falta la
+    // clave, el de siempre (la voz y el modo voz encendidos, la lectura
+    // automática apagada), como los leen el chat y el modo voz.
+    { etiqueta: 'Voz de Mabel', valor: siNo(voz.voice_enabled !== false) },
+    { etiqueta: 'Modo voz', valor: siNo(voz.voice_mode_enabled !== false) },
+    { etiqueta: 'Mabel lee sus respuestas en el chat', valor: siNo(voz.tts_enabled === true) },
+    ...resto(voz, ['voice_enabled', 'voice_mode_enabled', 'tts_enabled']),
+  ]
+  // La voz no se elige desde la decisión 24 (femenina por defecto, sin
+  // selector); solo se enseña si una cuenta guardó alguna antes.
+  if (p.tts_voice) filas.push({ etiqueta: 'Voz elegida (ya no se usa)', valor: texto(p.tts_voice) })
+  return [
+    ...filas,
+    ...resto(p, [
+      'save_history',
+      'ui_language',
+      'checkin_enabled',
+      'preferred_chat_mode',
+      'accessibility',
+      'tts_voice',
+    ]),
+  ]
+}
+
+function filasDeUso(u: Record<string, unknown>): Fila[] {
+  return [
+    { etiqueta: 'Conversaciones', valor: texto(u.total_sessions) },
+    { etiqueta: 'Mensajes', valor: texto(u.total_messages) },
+    { etiqueta: 'Reportes que hiciste', valor: texto(u.total_reports) },
+    ...resto(u, ['total_sessions', 'total_messages', 'total_reports']),
+  ]
 }
 
 export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps) {
@@ -71,8 +187,8 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
     }
   }
 
-  function renderSection(title: string, obj: Record<string, unknown> | null) {
-    if (!obj) return <p style={{ fontSize: 12, color: 'var(--ink-500)' }}>Sin datos</p>
+  function renderSection(title: string, filas: Fila[] | null) {
+    if (!filas) return <p style={{ fontSize: 12, color: 'var(--ink-500)' }}>Sin datos</p>
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <p
@@ -98,19 +214,33 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
             gap: 6,
           }}
         >
-          {Object.entries(obj).map(([k, v]) => (
+          {filas.map(({ etiqueta, valor }) => (
             <div
-              key={k}
+              key={etiqueta}
               style={{
                 display: 'flex',
+                // Si el valor no cabe junto a su rótulo (el correo, en el
+                // móvil), baja entero a la línea de debajo en vez de partirse.
+                flexWrap: 'wrap',
                 justifyContent: 'space-between',
-                gap: 12,
-                fontSize: 12,
+                alignItems: 'baseline',
+                columnGap: 12,
+                fontSize: 13,
+                lineHeight: 1.45,
               }}
             >
-              <span style={{ color: 'var(--ink-500)' }}>{k}</span>
-              <span style={{ color: 'var(--ink-900)', textAlign: 'right', wordBreak: 'break-all' }}>
-                {typeof v === 'object' ? JSON.stringify(v) : String(v ?? '-')}
+              <span style={{ color: 'var(--ink-500)' }}>{etiqueta}</span>
+              {/* `anywhere` y no `break-all`: solo se parte lo que no cabe ni en
+                  una línea entera, nunca una fecha a media cifra. */}
+              <span
+                style={{
+                  color: 'var(--ink-900)',
+                  textAlign: 'right',
+                  marginLeft: 'auto',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {valor}
               </span>
             </div>
           ))}
@@ -213,12 +343,18 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
             </div>
           ) : data ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginBottom: 20 }}>
-              {renderSection('Cuenta', data.account)}
-              {renderSection('Consentimiento', data.consent)}
-              {renderSection('Preferencias', data.preferences)}
+              {renderSection('Cuenta', filasDeCuenta(data.account))}
+              {renderSection(
+                'Consentimiento',
+                data.consent ? filasDeConsentimiento(data.consent) : null,
+              )}
+              {renderSection(
+                'Preferencias',
+                data.preferences ? filasDePreferencias(data.preferences) : null,
+              )}
               {renderSection(
                 'Estadísticas de uso',
-                data.usage_stats as unknown as Record<string, unknown>,
+                filasDeUso(data.usage_stats as unknown as Record<string, unknown>),
               )}
             </div>
           ) : null}

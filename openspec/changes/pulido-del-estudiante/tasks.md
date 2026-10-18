@@ -31,10 +31,10 @@
 
 ## 5. «Mis datos» legible y el alcance con su nombre (DEF-04, DEF-05)
 
-- [ ] 5.1 `constants/alcanceDelConsentimiento.ts` con los rótulos de `Consent.tsx`, que pasa a leerlos de ahí
-- [ ] 5.2 `ArcoExportModal`: cada campo rotulado, fecha larga, «Sí/No/—», el alcance con su nombre, los tres interruptores de voz; el archivo descargado conserva las claves
-- [ ] 5.3 `ConfirmHideHistoryModal` nombra el alcance con su rótulo (DEF-05; el texto completo es P06)
-- [ ] 5.4 Pruebas `mis-datos-legibles.test.tsx`; mutación D1E-M10
+- [x] 5.1 `constants/alcanceDelConsentimiento.ts` con los rótulos de `Consent.tsx`, que pasa a leerlos de ahí (2026-10-17)
+- [x] 5.2 `ArcoExportModal`: cada campo rotulado, fecha larga, «Sí/No/—», el alcance con su nombre, los tres interruptores de voz; un dato sin nombre se pinta con su clave; el archivo descargado conserva las claves (2026-10-17)
+- [x] 5.3 `ConfirmHideHistoryModal` nombra el alcance con su rótulo (DEF-05; el texto completo es P06) (2026-10-17)
+- [x] 5.4 Pruebas `mis-datos-legibles.test.tsx` (6; caían las cuatro de DEF-04 y DEF-05); mutaciones D1E-M10, M10b y M10c: caen las tres (2026-10-17)
 
 ## 6. Enlace a una conversación que no existe (DEF-14)
 

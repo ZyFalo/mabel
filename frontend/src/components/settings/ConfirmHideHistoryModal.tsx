@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { EyeOff, X } from 'lucide-react'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
+import { nombreDelAlcance } from '../../constants/alcanceDelConsentimiento'
 
 /**
  * Modal de confirmacion del toggle "Guardar historial" → OFF.
@@ -160,7 +161,10 @@ export default function ConfirmHideHistoryModal({
                 Tus conversaciones <strong>no se eliminan</strong> de nuestra base de datos. La
                 Universidad las conserva para análisis agregados, métricas de mejora del producto y
                 para la investigación de la tesis, según el consentimiento{' '}
-                <span style={scopeChip}>{scope ?? '—'}</span> que firmaste al registrarte.
+                {/* El nombre que el estudiante eligió, no el código que se
+                    guarda (`uso_mejora_anon`, en una pastilla de código hasta el
+                    2026-10-17: DEF-05). */}
+                «{nombreDelAlcance(scope) ?? scope}» que firmaste al registrarte.
               </li>
             )}
             <li>
@@ -300,15 +304,6 @@ const codeChipStyle: React.CSSProperties = {
   fontFamily: 'var(--font-mono, monospace)',
   fontSize: 11.5,
   color: 'var(--ink-900)',
-}
-
-const scopeChip: React.CSSProperties = {
-  background: 'var(--ink-100)',
-  padding: '1px 6px',
-  borderRadius: 4,
-  fontFamily: 'var(--font-mono, monospace)',
-  fontSize: 11.5,
-  color: 'var(--ink-700)',
 }
 
 function closeButtonStyle(submitting: boolean): React.CSSProperties {

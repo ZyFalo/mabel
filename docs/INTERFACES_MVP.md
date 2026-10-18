@@ -308,6 +308,7 @@
 ### #40 — Modal exportar mis datos (ARCO)
 - **Archivo**: `frontend/src/components/settings/ArcoExportModal.tsx`
 - **Propósito**: vista resumen + botón "Descargar JSON" (GET `/users/me/export`). Aclara derechos Ley 1581/2012.
+- **Se lee en español** (2026-10-17, DEF-04): cada dato rotulado, fechas largas, «Sí/No/—», el alcance con el nombre que el estudiante eligió («También para el estudio de la universidad») y los interruptores de voz uno por uno; antes, claves internas, fechas ISO y JSON. Lo descargado conserva las claves.
 
 ### #41 — Rechazo de consentimiento
 - **Estado**: **es PÁGINA, no modal**.

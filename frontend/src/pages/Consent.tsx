@@ -8,6 +8,7 @@ import AuthShell from '../components/auth/AuthShell'
 import InfoHint from '../components/admin/InfoHint'
 import Scrollable from '../components/ui/Scrollable'
 import Cargando from '../components/ui/Cargando'
+import { ALCANCE_DEL_ESTUDIANTE } from '../constants/alcanceDelConsentimiento'
 
 interface ConsentVersion {
   id: string
@@ -591,13 +592,13 @@ export default function Consent() {
                 // no existen es peor que uno escueto.
                 {
                   value: 'solo_uso',
-                  title: 'Solo para acompañarte',
+                  title: ALCANCE_DEL_ESTUDIANTE.solo_uso,
                   desc: 'Tus datos se usan únicamente para que Mabel converse contigo. No entran en el estudio de la universidad ni en la tesis.',
                   hint: 'Tus mensajes y tus check-ins no se incluyen en ningún análisis del estudio, ni en las métricas que ve el equipo, ni en los archivos que se usan para la tesis. Sí se procesan mientras conversas —es lo que permite que Mabel te responda— y sí queda constancia de las acciones de seguridad y de acceso, que la ley obliga a registrar. Puedes cambiar de opción más adelante desde Ajustes.',
                 },
                 {
                   value: 'uso_mejora_anon',
-                  title: 'También para el estudio de la universidad',
+                  title: ALCANCE_DEL_ESTUDIANTE.uso_mejora_anon,
                   desc: 'Además de acompañarte, autorizas que tus datos —sin tu nombre ni tu correo— se incluyan en los análisis del estudio y en los resultados de la tesis.',
                   hint: 'Tus datos entran en los análisis agregados de la investigación: cuánto se usa Mabel, cómo evoluciona el bienestar entre el principio y el final, y la calidad de las respuestas. Tu nombre y tu correo nunca aparecen en esos análisis ni en nada que se publique. Puedes retirar este permiso cuando quieras desde Ajustes, y hacerlo no afecta a tu acceso a Mabel.',
                 },

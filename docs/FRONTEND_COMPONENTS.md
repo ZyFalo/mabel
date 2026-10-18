@@ -799,7 +799,7 @@ Tres cosas cambiaron con su llegada al panel (2026-10-13):
 **«¿No la recuerdas?»** (2026-09-23, pedido del PO): junto a «Contraseña actual». Tres vistas en el mismo diálogo —`formulario`, `enlace` (a qué correo irá, con el de la sesión de `useAuthStore`) y `enviado` (revisa el correo, spam, la sesión sigue abierta)—. Usa `POST /auth/forgot-password`, el mismo envío que la pantalla del inicio de sesión; un 429 (R-4) enseña cuánto esperar. El foco va al título de cada vista y, al pulsar «Volver», regresa al enlace. Si la contraseña actual es incorrecta, el aviso señala esta salida. Tests: `settings/__pruebas__/contrasena-olvidada-desde-ajustes.test.tsx`.
 
 #### `ConfirmHideHistoryModal.tsx`
-Modal del toggle "Guardar historial" → OFF. Copy verbatim del agente ético (Ley 1581 art. 4 lit. g + Decreto 1377 art. 5). Cuando `scope='solo_uso'` el backend hace **hard DELETE** en lugar de soft-hide y el copy lo refleja dinámicamente. Requiere tipear "OCULTAR" (o similar — ver source). Esc cierra.
+Modal del toggle "Guardar historial" → OFF. Copy verbatim del agente ético (Ley 1581 art. 4 lit. g + Decreto 1377 art. 5). Desde el 2026-10-17 nombra el alcance con el título que el estudiante eligió en el consentimiento (`constants/alcanceDelConsentimiento.ts`, compartido con `Consent.tsx`) y no con el código `uso_mejora_anon` en una pastilla (DEF-05). Cuando `scope='solo_uso'` el backend hace **hard DELETE** en lugar de soft-hide y el copy lo refleja dinámicamente. Requiere tipear "OCULTAR" (o similar — ver source). Esc cierra.
 
 ```ts
 interface Props {
@@ -829,7 +829,7 @@ interface RevokeConsentModalProps {
 ```
 
 #### `ArcoExportModal.tsx`
-Modal de exportación ARCO (Ley 1581). `GET /users/me/export` formato JSON inline + opción de descargar JSON o CSV (separate endpoint `format=csv`, `responseType: 'blob'`).
+Modal de exportación ARCO (Ley 1581). `GET /users/me/export` formato JSON inline + opción de descargar JSON o CSV (separate endpoint `format=csv`, `responseType: 'blob'`). **Lo que se pinta es para quien lo lee** (2026-10-17, DEF-04): cada dato rotulado en español (Correo, Nombre, Rol, Cuenta creada; Participación con el nombre del alcance que el estudiante eligió, Aceptado el, Revocado el, Versión; Guardar historial, Idioma, Check-in al empezar, Modo de conversación y los tres interruptores de voz, con el valor que se aplica si falta la clave; Conversaciones, Mensajes, Reportes que hiciste), fechas largas («17 de octubre de 2026»), «Sí», «No» o «—». Antes enseñaba las claves internas, fechas ISO y el JSON de `accessibility`. La voz elegida (`tts_voice`) solo sale si una cuenta guardó alguna, rotulada «ya no se usa» (decisión 24). Un dato que el servidor añada sin nombre aquí se pinta con su clave: el derecho de acceso no admite que algo guardado no se vea. **El archivo que se descarga conserva las claves y los valores tal cual.** Prueba: `components/settings/__pruebas__/mis-datos-legibles.test.tsx`.
 
 #### Primitivos `primitives/`
 
