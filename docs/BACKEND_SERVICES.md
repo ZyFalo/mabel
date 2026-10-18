@@ -533,7 +533,7 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 ### 3.3 `metrics_service.AdminMetricsService` (1151 líneas — el más grande)
 
-**Propósito**: agregaciones para dashboard KPIs + 4 tabs de métricas (Uso, Bienestar, Técnicas, Seguridad) + export CSV. La pestaña «Estudio» (SUS, empatía y comparación pre/post) se retiró el 2026-10-18 (`retiro-del-estudio`, decisión 63 del PO). Implementa D-11 (raw SQL agregaciones, sin caching), D-03 (nunca serializa `messages.content`), D-08 (CSV anonymization con HMAC-SHA256 y clave del despliegue; antes `sha256[:16]` sin clave, precalculable).
+**Propósito**: agregaciones para dashboard KPIs + 4 tabs de métricas (Uso, Bienestar, Rendimiento —antes «Técnicas»—, Seguridad) + export CSV. La pestaña «Estudio» (SUS, empatía y comparación pre/post) se retiró el 2026-10-18 (`retiro-del-estudio`, decisión 63 del PO). Implementa D-11 (raw SQL agregaciones, sin caching), D-03 (nunca serializa `messages.content`), D-08 (CSV anonymization con HMAC-SHA256 y clave del despliegue; antes `sha256[:16]` sin clave, precalculable).
 
 **Convenciones de tiempo** (críticas — Bogotá-anchored para no perder 5h de actividad nocturna):
 - Constantes: `BOGOTA_TZ = ZoneInfo("America/Bogota")`, `BOGOTA_TZ_NAME = "America/Bogota"`.

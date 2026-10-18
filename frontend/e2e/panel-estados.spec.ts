@@ -461,6 +461,24 @@ test.describe('Otras capas', () => {
     await sinViolaciones(page)
   })
 
+  test('Métricas · Rendimiento con un solo día', async ({ page }) => {
+    // Con un solo día no hay línea que dibujar y salen tres fichas: P50 y P95
+    // iban en los colores 600 de las gráficas, a 3,77:1 y 3,19:1 (CAL2-03).
+    await entrarComoPersonal(page, 'admin')
+    await page.route('**/api/v1/admin/metrics/technical?*', (r) =>
+      r.fulfill({
+        json: {
+          latency_percentiles_per_day: [{ date: '2026-10-17', p50: 1250, p95: 18400, p99: 26000 }],
+          pct_turns_under_20s: 92.5,
+          tokens_per_day: [],
+        },
+      }),
+    )
+    await page.goto('/admin/metrics?tab=technical')
+    await expect(page.getByText('18,40 s')).toBeVisible()
+    await sinViolaciones(page)
+  })
+
   test('Métricas · Seguridad con un grupo elegido muestra el aviso', async ({ page }) => {
     // R2-1: con un grupo pequeño, la pestaña diría qué estudiante tuvo cada
     // evento. No se filtra, y lo dice. El grupo va en la URL: no hace falta

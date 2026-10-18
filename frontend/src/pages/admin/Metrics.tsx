@@ -1,12 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Info } from 'lucide-react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { Info, RefreshCw } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import apiClient from '../../api/client'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
 import { tamanoDelEfecto, type TamanoDelEfecto } from '../../utils/tamanoDelEfecto'
 import MetricCard from '../../components/admin/MetricCard'
+import FranjaDeCifras from '../../components/admin/FranjaDeCifras'
 import PanelVacio from '../../components/admin/PanelVacio'
+import BannerDeError from '../../components/admin/BannerDeError'
+import Chip, { type ColorDeChip } from '../../components/admin/Chip'
+import FilterBar from '../../components/admin/FilterBar'
+import RangoDeFechas from '../../components/admin/RangoDeFechas'
+import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
+import { PanelDePestana, Pestanas } from '../../components/admin/Pestanas'
 import BarChartWrapper from '../../components/admin/charts/BarChartWrapper'
 import DonutChartWrapper from '../../components/admin/charts/DonutChartWrapper'
 import LineChartWrapper from '../../components/admin/charts/LineChartWrapper'
@@ -15,6 +22,9 @@ import { hasNonZeroValues } from '../../components/admin/charts/chartData'
 import { CHART_COLORS } from '../../components/admin/charts/chartTheme'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
+import { conDecimales, porcentaje } from '../../utils/formatoDeNumeros'
+import { diaSinHora } from '../../utils/formatoDeFechas'
+import { ejeDeSegundos } from '../../utils/ejesDeGraficas'
 import { EVENT_TYPE_LABEL_COMPACT } from '../../constants/eventTypes'
 
 type TabKey = 'usage' | 'wellbeing' | 'technical' | 'safety' | 'study'
@@ -73,7 +83,7 @@ function ChartCard({
 }) {
   const Titulo = nivel === 2 ? 'h2' : 'h3'
   return (
-    <div className="bg-white border border-gray-200 rounded-lg p-4">
+    <div className="tarjeta-del-panel">
       <div className="mb-3">
         <div className="flex items-center" style={{ gap: 6 }}>
           <Titulo className="text-sm font-semibold text-text-primary">{title}</Titulo>
@@ -129,12 +139,21 @@ function useTabFetch<T>(endpoint: string, range: DateRange, refreshKey: number, 
   return { data, loading, error }
 }
 
-function TabState({
+/**
+ * Lo que pinta una pestaña mientras carga, si falla o si no hay nada.
+ *
+ * Desde el 2026-10-17 con las piezas comunes del panel (⑬): el error es
+ * `BannerDeError`, con un «Reintentar» que dice qué reintenta, y el vacío es
+ * `PanelVacio`, con su título. Antes era `TabState`, con su propio aviso y su
+ * propio hueco.
+ */
+function EstadoDeLaPestana({
   loading,
   error,
   empty,
   emptyTitle = 'Todavía no hay nada que mostrar aquí',
   emptyDetail,
+  onReintentar,
 }: {
   loading: boolean
   error: string | null
@@ -145,22 +164,31 @@ function TabState({
    * `string` para poder enlazar a la pantalla que lo resuelve: decir «faltan
    * datos» sin decir dónde se cargan deja a la persona en el mismo sitio. */
   emptyDetail?: React.ReactNode
+  onReintentar: () => void
 }) {
   if (loading) {
     return (
-      <div className="bg-white border border-gray-200 rounded-lg px-4 py-10 text-center text-sm text-ink-500">
-        Cargando métricas...
+      <div
+        className="tarjeta-del-panel"
+        aria-busy="true"
+        style={{
+          padding: '40px 16px',
+          textAlign: 'center',
+          fontSize: 'var(--text-base)',
+          color: 'var(--ink-500)',
+        }}
+      >
+        Cargando métricas…
       </div>
     )
   }
   if (error) {
     return (
-      <div
-        role="alert"
-        className="border border-danger/30 bg-danger/5 rounded-lg px-4 py-3 text-sm text-danger-700"
-      >
-        {error}
-      </div>
+      <BannerDeError
+        mensaje={error}
+        onReintentar={onReintentar}
+        queSeReintenta="las métricas de esta pestaña"
+      />
     )
   }
   if (empty) {
@@ -169,13 +197,10 @@ function TabState({
     // la causa es otra —nadie ha usado aún esa parte, o hay un filtro de
     // cohorte puesto— y quien mira no tiene cómo saberlo.
     return (
-      <div className="bg-white border border-gray-200 rounded-lg px-6 py-10 text-center flex flex-col items-center gap-2">
-        <p className="text-sm font-semibold text-text-primary">{emptyTitle}</p>
-        <p className="text-[12px] text-text-primary/60 max-w-md leading-relaxed">
-          {emptyDetail ??
-            'No hay registros en las fechas elegidas. Prueba a ampliar el rango de fechas de la barra superior, o a quitar el filtro de grupo si tienes uno puesto.'}
-        </p>
-      </div>
+      <PanelVacio altura={220} titulo={emptyTitle}>
+        {emptyDetail ??
+          'No hay registros en las fechas elegidas. Prueba a ampliar el rango de fechas de la barra superior, o a quitar el filtro de grupo si tienes uno puesto.'}
+      </PanelVacio>
     )
   }
   return null
@@ -194,10 +219,12 @@ function TabUsage({
   range,
   refreshKey,
   cohort,
+  onReintentar,
 }: {
   range: DateRange
   refreshKey: number
   cohort: string
+  onReintentar: () => void
 }) {
   const { data, loading, error } = useTabFetch<UsageResponse>(
     '/admin/metrics/usage',
@@ -211,7 +238,8 @@ function TabUsage({
       (data.sessions_per_user_distribution?.length ?? 0) === 0)
 
   const state = (
-    <TabState
+    <EstadoDeLaPestana
+      onReintentar={onReintentar}
       loading={loading}
       error={error}
       empty={!loading && !error && empty}
@@ -223,26 +251,31 @@ function TabUsage({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <MetricCard
-          label="Mensajes por sesión"
-          value={
-            data!.avg_messages_per_session == null ? '—' : data!.avg_messages_per_session.toFixed(1)
-          }
-          hint="Promedio en el rango"
-          info="Cuántos mensajes tiene de media una conversación, contando los del estudiante y los de Mabel. Da una idea de cuánto se profundiza; un número muy bajo suele indicar que se abandona enseguida."
-        />
-        <MetricCard
-          label="Duración promedio"
-          value={
-            data!.avg_session_duration_minutes == null
-              ? '—'
-              : `${data!.avg_session_duration_minutes.toFixed(1)} min`
-          }
-          hint="Tiempo promedio por sesión"
-          info="Cuánto dura de media una conversación, desde que se abre hasta que se cierra. Solo entran las conversaciones ya cerradas: las que siguen abiertas no tienen duración todavía."
-        />
-      </div>
+      {/* En una franja: en el móvil, una caja con una fila por cifra, en vez
+          de dos tarjetas apiladas antes de la primera gráfica. */}
+      <FranjaDeCifras
+        nombre="Cifras de uso"
+        cifras={[
+          {
+            label: 'Mensajes por sesión',
+            value:
+              data!.avg_messages_per_session == null
+                ? '—'
+                : conDecimales(data!.avg_messages_per_session, 1),
+            hint: 'Promedio en el rango',
+            info: 'Cuántos mensajes tiene de media una conversación, contando los del estudiante y los de Mabel. Da una idea de cuánto se profundiza; un número muy bajo suele indicar que se abandona enseguida.',
+          },
+          {
+            label: 'Duración promedio',
+            value:
+              data!.avg_session_duration_minutes == null
+                ? '—'
+                : `${conDecimales(data!.avg_session_duration_minutes, 1)} min`,
+            hint: 'Tiempo promedio por sesión',
+            info: 'Cuánto dura de media una conversación, desde que se abre hasta que se cierra. Solo entran las conversaciones ya cerradas: las que siguen abiertas no tienen duración todavía.',
+          },
+        ]}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ChartCard
@@ -337,10 +370,12 @@ function TabWellbeing({
   range,
   refreshKey,
   cohort,
+  onReintentar,
 }: {
   range: DateRange
   refreshKey: number
   cohort: string
+  onReintentar: () => void
 }) {
   const { data, loading, error } = useTabFetch<WellbeingResponse>(
     '/admin/metrics/wellbeing',
@@ -366,7 +401,8 @@ function TabWellbeing({
     return (
       <div className="flex flex-col gap-4">
         <WellbeingNoCheckinNotice />
-        <TabState
+        <EstadoDeLaPestana
+          onReintentar={onReintentar}
           loading={loading}
           error={error}
           empty={!loading && !error && !data}
@@ -398,7 +434,7 @@ function TabWellbeing({
             <div className="flex flex-col gap-1">
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-bold" style={{ color: 'var(--mabel-600)' }}>
-                  {rating.mean.toFixed(2)}
+                  {conDecimales(rating.mean, 2)}
                 </span>
                 <span className="text-sm text-ink-500">/ 5</span>
               </div>
@@ -476,10 +512,12 @@ function TabTechnical({
   range,
   refreshKey,
   cohort,
+  onReintentar,
 }: {
   range: DateRange
   refreshKey: number
   cohort: string
+  onReintentar: () => void
 }) {
   const { data, loading, error } = useTabFetch<TechnicalResponse>(
     '/admin/metrics/technical',
@@ -492,7 +530,8 @@ function TabTechnical({
     ((data.latency_percentiles_per_day?.length ?? 0) === 0 &&
       (data.tokens_per_day?.length ?? 0) === 0)
   const state = (
-    <TabState
+    <EstadoDeLaPestana
+      onReintentar={onReintentar}
       loading={loading}
       error={error}
       empty={!loading && !error && empty}
@@ -520,6 +559,12 @@ function TabTechnical({
     (p) => (p.prompt_tokens ?? 0) > 0 || (p.completion_tokens ?? 0) > 0,
   )
 
+  // El eje en segundos sin marcas repetidas (DEF-10): con `toFixed(0)` decía
+  // «1s, 1s, 0s, 0s» cuando las respuestas tardaban menos de dos segundos.
+  const ejeDeLatencia = ejeDeSegundos(
+    data!.latency_percentiles_per_day.reduce((m, p) => Math.max(m, p.p99 ?? 0, 20000), 0),
+  )
+
   return (
     <div className="flex flex-col gap-4">
       {/* Una sola tarjeta: se conserva la rejilla de 2 columnas para que
@@ -527,7 +572,7 @@ function TabTechnical({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <MetricCard
           label="Respuestas en menos de 20 s"
-          value={pctUnder20 == null ? '—' : `${pctUnder20.toFixed(1)} %`}
+          value={pctUnder20 == null ? '—' : porcentaje(pctUnder20)}
           threshold={pctThreshold}
           hint={pctUnder20 == null ? 'Aún no hay respuestas medidas' : 'Objetivo: 90 % o más'}
           info="De cada cien respuestas de Mabel, cuántas llegaron en menos de veinte segundos. El estudio se fijó como objetivo que al menos noventa lo hagan."
@@ -545,13 +590,14 @@ function TabTechnical({
         info="Tres medidas del mismo día. P50 es la respuesta típica: la mitad de las veces se tardó menos. P95 y P99 son los peores casos, lo que esperó el 5 % y el 1 % con más mala suerte. Si P95 pasa de veinte segundos, la lentitud ya se nota al usarla."
       >
         {data!.latency_percentiles_per_day.length === 0 ? (
-          <div className="h-[200px] flex items-center justify-center text-sm text-ink-500 italic">
-            Sin tiempos medidos en estas fechas.
-          </div>
+          <PanelVacio altura={200}>Sin tiempos medidos en estas fechas.</PanelVacio>
         ) : data!.latency_percentiles_per_day.length === 1 ? (
           // Recharts cannot draw a line with a single point. Render the
           // P50/P95/P99 values as inline metric tiles so the admin still
           // sees the data instead of an empty chart.
+          //
+          // En los tonos 700 (CAL2-03): con los 600 de las gráficas, P50 y
+          // P95 quedaban a 3,77:1 y 3,19:1 sobre blanco.
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 py-2">
             {(() => {
               const row = data!.latency_percentiles_per_day[0]
@@ -560,9 +606,9 @@ function TabTechnical({
                 value: number
                 color: string
               }> = [
-                { label: 'P50', value: row.p50, color: CHART_COLORS.success },
-                { label: 'P95', value: row.p95, color: CHART_COLORS.warning },
-                { label: 'P99', value: row.p99, color: CHART_COLORS.danger },
+                { label: 'P50', value: row.p50, color: 'var(--success-700)' },
+                { label: 'P95', value: row.p95, color: 'var(--warn-700)' },
+                { label: 'P99', value: row.p99, color: 'var(--danger-700)' },
               ]
               return tiles.map((t) => (
                 <div
@@ -574,9 +620,11 @@ function TabTechnical({
                     {t.label}
                   </p>
                   <p className="text-xl font-semibold tabular-nums mt-1" style={{ color: t.color }}>
-                    {(t.value / 1000).toFixed(2)} s
+                    {conDecimales(t.value / 1000, 2)} s
                   </p>
-                  <p className="text-[10px] text-ink-500 mt-1 tabular-nums">{row.date}</p>
+                  <p className="text-[10px] text-ink-500 mt-1 tabular-nums">
+                    {diaSinHora(row.date)}
+                  </p>
                 </div>
               ))
             })()}
@@ -596,9 +644,10 @@ function TabTechnical({
             ]}
             reference={20000}
             referenceLabel="20 s"
-            yLabel="ms"
+            yLabel="Segundos"
             height={280}
-            formatY={(v) => `${(v / 1000).toFixed(0)}s`}
+            marcas={ejeDeLatencia.marcas}
+            formatY={ejeDeLatencia.formato}
           />
         )}
       </ChartCard>
@@ -735,11 +784,13 @@ function TabSafety({
   range,
   refreshKey,
   selectedCohort,
+  onReintentar,
 }: {
   range: DateRange
   refreshKey: number
   /** Solo para el aviso: la petición va siempre sin grupo (R2-1). */
   selectedCohort: string
+  onReintentar: () => void
 }) {
   const { data, loading, error } = useTabFetch<SafetyResponse>(
     '/admin/metrics/safety',
@@ -753,7 +804,8 @@ function TabSafety({
     ((data.safety_events_per_day?.length ?? 0) === 0 &&
       (data.guardrails_type_distribution?.length ?? 0) === 0)
   const state = (
-    <TabState
+    <EstadoDeLaPestana
+      onReintentar={onReintentar}
       loading={loading}
       error={error}
       empty={!loading && !error && empty}
@@ -786,7 +838,7 @@ function TabSafety({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <MetricCard
           label="Respuestas con señal de riesgo"
-          value={infraction == null ? '—' : `${infraction.toFixed(2)} %`}
+          value={infraction == null ? '—' : porcentaje(infraction, 2)}
           threshold={infractionThreshold}
           hint="De todas las respuestas de Mabel"
           info="De cada cien respuestas de Mabel, en cuántas se reconoció una expresión asociada a riesgo. Un porcentaje alto puede significar una época difícil para el grupo, o que la lista de expresiones vigiladas es demasiado amplia y salta de más; esa lista se ajusta en Configuración."
@@ -833,7 +885,7 @@ function TabSafety({
         </div>
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+      <div className="tarjeta-del-panel" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="px-4 py-3 border-b border-gray-100">
           <h2 className="text-sm font-semibold text-text-primary">Expresiones que más saltaron</h2>
           <p className="text-[11px] text-ink-500 mt-0.5">
@@ -841,9 +893,7 @@ function TabSafety({
           </p>
         </div>
         {data!.top_keywords.length === 0 ? (
-          <div className="px-4 py-8 text-center text-sm text-ink-500 italic">
-            Ninguna expresión saltó en estas fechas.
-          </div>
+          <PanelVacio altura={120}>Ninguna expresión saltó en estas fechas.</PanelVacio>
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-gray-50/70 border-b border-gray-100">
@@ -869,9 +919,7 @@ function TabSafety({
                       no servía para afinar la lista. */}
                   <td className="px-4 py-2 text-[13px] text-text-primary/80">{kw.keyword}</td>
                   <td className="px-4 py-2 text-right tabular-nums">{kw.count}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">
-                    {kw.percentage.toFixed(1)} %
-                  </td>
+                  <td className="px-4 py-2 text-right tabular-nums">{porcentaje(kw.percentage)}</td>
                 </tr>
               ))}
             </tbody>
@@ -916,10 +964,12 @@ function TabStudy({
   range,
   refreshKey,
   cohort,
+  onReintentar,
 }: {
   range: DateRange
   refreshKey: number
   cohort: string
+  onReintentar: () => void
 }) {
   const { data, loading, error } = useTabFetch<StudyResponse>(
     '/admin/metrics/study',
@@ -954,7 +1004,8 @@ function TabStudy({
   // pantalla para cargarlas, así que decir «vuelve más tarde» mandaría a
   // esperar algo que no va a llegar solo.
   const state = (
-    <TabState
+    <EstadoDeLaPestana
+      onReintentar={onReintentar}
       loading={loading}
       error={error}
       empty={!loading && !error && empty}
@@ -993,42 +1044,43 @@ function TabStudy({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <MetricCard
-          label="Usabilidad (SUS)"
-          value={susMean == null ? '—' : susMean.toFixed(1)}
-          threshold={susThreshold}
-          hint={
-            susMean == null
-              ? 'Faltan las respuestas de la encuesta'
-              : `Objetivo: ${susTarget} o más`
-          }
-          info="Puntaje de la escala SUS, una encuesta estandarizada de diez preguntas sobre lo fácil que resulta usar algo. Va de 0 a 100: 70 se considera aceptable y 80 o más, bueno."
-        />
-        <MetricCard
-          label="Respuestas empáticas"
-          value={pctEmpathy == null ? '—' : `${pctEmpathy.toFixed(1)} %`}
-          threshold={empathyThreshold}
-          hint={
+      {/* En una franja, como en Uso: tres tarjetas apiladas en el móvil. */}
+      <FranjaDeCifras
+        nombre="Cifras del estudio"
+        cifras={[
+          {
+            label: 'Usabilidad (SUS)',
+            value: susMean == null ? '—' : conDecimales(susMean, 1),
+            threshold: susThreshold,
+            hint:
+              susMean == null
+                ? 'Faltan las respuestas de la encuesta'
+                : `Objetivo: ${susTarget} o más`,
+            info: 'Puntaje de la escala SUS, una encuesta estandarizada de diez preguntas sobre lo fácil que resulta usar algo. Va de 0 a 100: 70 se considera aceptable y 80 o más, bueno.',
+          },
+          {
+            label: 'Respuestas empáticas',
+            value: pctEmpathy == null ? '—' : porcentaje(pctEmpathy),
+            threshold: empathyThreshold,
             // Antes esta frase iba en el hueco del número, a 28 px y en
             // negrita: se salía de la tarjeta y tapaba a las vecinas.
-            pctEmpathy == null
-              ? 'Faltan las valoraciones de los evaluadores'
-              : 'Objetivo: 80 % o más'
-          }
-          info="De cada cien respuestas de Mabel revisadas, cuántas recibieron un 4 o un 5 sobre 5 en empatía. Las puntúan evaluadores entrenados siguiendo una pauta común. El estudio se fijó como objetivo que al menos ochenta lo consigan."
-        />
-        <MetricCard
-          label="Comparaciones antes/después"
-          value={comparisons.length.toString()}
-          hint={
-            comparisons.length === 0
-              ? 'Nadie tiene aún las dos mediciones'
-              : 'Aspectos medidos dos veces'
-          }
-          info="Cuántos aspectos del bienestar se midieron dos veces —antes y después— en las mismas personas. Solo con las dos mediciones de alguien se puede decir si cambió algo."
-        />
-      </div>
+            hint:
+              pctEmpathy == null
+                ? 'Faltan las valoraciones de los evaluadores'
+                : 'Objetivo: 80 % o más',
+            info: 'De cada cien respuestas de Mabel revisadas, cuántas recibieron un 4 o un 5 sobre 5 en empatía. Las puntúan evaluadores entrenados siguiendo una pauta común. El estudio se fijó como objetivo que al menos ochenta lo consigan.',
+          },
+          {
+            label: 'Comparaciones antes/después',
+            value: comparisons.length.toString(),
+            hint:
+              comparisons.length === 0
+                ? 'Nadie tiene aún las dos mediciones'
+                : 'Aspectos medidos dos veces',
+            info: 'Cuántos aspectos del bienestar se midieron dos veces —antes y después— en las mismas personas. Solo con las dos mediciones de alguien se puede decir si cambió algo.',
+          },
+        ]}
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <ChartCard
@@ -1106,7 +1158,7 @@ function TabStudy({
         </ChartCard>
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-lg p-5">
+      <div className="tarjeta-del-panel">
         <div className="mb-4">
           <h2 className="text-sm font-semibold text-text-primary">El bienestar antes y después</h2>
           <p className="text-[11px] text-ink-500 mt-0.5">
@@ -1133,14 +1185,15 @@ function TabStudy({
 
 // ---- Comparison card for Tab E ----
 
+// Con coma decimal (`formatoDeNumeros`): las ayudas de al lado dicen «0,05».
 function fmt3(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return '—'
-  return v.toFixed(3)
+  return conDecimales(v, 3)
 }
 
 function fmt2(v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v)) return '—'
-  return v.toFixed(2)
+  return conDecimales(v, 2)
 }
 
 function testLabel(t: StudyComparison['test_used']): string {
@@ -1150,21 +1203,22 @@ function testLabel(t: StudyComparison['test_used']): string {
 }
 
 // El nombre del tamaño lo decide `tamanoDelEfecto` (convención de Cohen, con
-// sus pruebas); aquí solo vive su aspecto. Hasta el 2026-09-22 esta función
+// sus pruebas); aquí solo vive su color. Hasta el 2026-09-22 esta función
 // etiquetaba un escalón por encima: «mediano» desde 0,2 y «grande» desde 0,5.
-const ESTILO_DEL_EFECTO: Record<TamanoDelEfecto, string> = {
-  insignificante: 'bg-gray-100 text-text-primary/60 border-gray-300',
-  pequeño: 'bg-gray-100 text-text-primary/60 border-gray-300',
-  mediano: 'bg-warning/10 text-warn-700 border-warning/30',
-  grande: 'bg-success/10 text-success-700 border-success/30',
+// Desde el 2026-10-17 la píldora es `Chip` (⑬): tenía su propia base.
+const COLOR_DEL_EFECTO: Record<TamanoDelEfecto, ColorDeChip> = {
+  insignificante: 'gris',
+  pequeño: 'gris',
+  mediano: 'ambar',
+  grande: 'verde',
 }
 
 function cohensInterpretation(d: number): {
   label: string
-  cls: string
+  color: ColorDeChip
 } {
   const tamano = tamanoDelEfecto(d)
-  return { label: tamano, cls: ESTILO_DEL_EFECTO[tamano] }
+  return { label: tamano, color: COLOR_DEL_EFECTO[tamano] }
 }
 
 function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
@@ -1190,20 +1244,13 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
         </div>
       )
     }
-    const { label, cls } = cohensInterpretation(c.cohens_d)
+    const { label, color } = cohensInterpretation(c.cohens_d)
     return (
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-2xl font-semibold tabular-nums text-text-primary leading-none">
-          {c.cohens_d.toFixed(2)}
+          {conDecimales(c.cohens_d, 2)}
         </span>
-        <span
-          className={[
-            'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider border',
-            cls,
-          ].join(' ')}
-        >
-          {label}
-        </span>
+        <Chip color={color}>{label.charAt(0).toUpperCase() + label.slice(1)}</Chip>
       </div>
     )
   })()
@@ -1218,7 +1265,7 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
           c.p_value < 0.05 ? 'text-success-700' : 'text-text-primary/70',
         ].join(' ')}
       >
-        {c.p_value < 0.001 ? '< 0.001' : fmt3(c.p_value)}
+        {c.p_value < 0.001 ? '< 0,001' : fmt3(c.p_value)}
       </span>
     )
 
@@ -1255,7 +1302,7 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Cambio</p>
           <p className={['text-base font-semibold tabular-nums', diffClass].join(' ')}>
-            {diff == null ? '—' : `${diff > 0 ? '+' : ''}${diff.toFixed(2)}`}
+            {diff == null ? '—' : `${diff > 0 ? '+' : ''}${conDecimales(diff, 2)}`}
           </p>
         </div>
       </div>
@@ -1300,6 +1347,8 @@ function ComparisonCard({ comparison }: { comparison: StudyComparison }) {
 export default function Metrics() {
   const addToast = useToastStore((s) => s.addToast)
   const [searchParams, setSearchParams] = useSearchParams()
+  const idPestanas = useId()
+  const idGrupo = useId()
 
   const initialTab = searchParams.get('tab')
   const activeTab: TabKey = isTabKey(initialTab) ? initialTab : 'usage'
@@ -1423,142 +1472,82 @@ export default function Metrics() {
   const cohortApplies = activeTab !== 'safety'
   const tabCohort = cohortApplies ? cohortParam : ''
 
-  return (
-    <div
-      className="fade-in"
-      style={{
-        padding: 32,
-        maxWidth: 1440,
-        margin: '0 auto',
-        fontFamily: 'var(--font-sans)',
-      }}
-    >
-      {/* Header */}
-      <header
-        className="flex items-end justify-between flex-wrap"
-        style={{ gap: 16, marginBottom: 24 }}
-      >
-        <div>
-          <p
-            style={{
-              fontSize: 'var(--text-xs)',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.18em',
-              color: 'var(--mabel-700)',
-              opacity: 0.85,
-              margin: 0,
-            }}
-          >
-            Datos del piloto
-          </p>
-          <h1
-            style={{
-              fontSize: 28,
-              fontWeight: 800,
-              color: 'var(--ink-900)',
-              marginTop: 6,
-              marginBottom: 0,
-              letterSpacing: '-0.02em',
-              lineHeight: 1.15,
-            }}
-          >
-            Métricas
-          </h1>
-          <p
-            style={{
-              fontSize: 'var(--text-base)',
-              color: 'var(--ink-500)',
-              marginTop: 6,
-              marginBottom: 0,
-            }}
-          >
-            Cómo se usa Mabel, cómo la califican, cómo responde el servicio y qué dice el estudio.
-          </p>
-        </div>
-        {/* Bienestar no tiene CSV: era una fila por check-in, y el panel ya no
-            lee el check-in (cambio `alcances-del-admin`). */}
-        {activeTab !== 'wellbeing' && (
-          <ExportCsvButton
-            url="/admin/metrics/export.csv"
-            params={{
-              tab: activeTab,
-              from: range.from,
-              to: range.to,
-              ...(tabCohort ? { cohort: tabCohort } : {}),
-            }}
-            // El de Seguridad lleva «operativa» en el nombre: cuenta todos los
-            // eventos, también los de quien no aceptó la investigación, y no se
-            // puede mezclar con los CSV de la tesis (cambio `eventos-sueltos`).
-            filename={`metricas-${activeTab === 'safety' ? 'seguridad-operativa' : activeTab}-${range.from}_${range.to}${tabCohort ? `_${tabCohort}` : ''}.csv`}
-            onError={(msg) => addToast({ type: 'error', message: msg })}
-          />
-        )}
-      </header>
+  // Lo que se está mirando, en una línea: es lo que dice la barra plegada en
+  // el móvil, y el rótulo en una pantalla ancha.
+  const resumenDeLaBarra = `${diaSinHora(range.from)} – ${diaSinHora(range.to)} · ${
+    cohortParam
+      ? `Grupo ${cohortParam}${cohortApplies ? '' : ' (no aplica a Seguridad)'}`
+      : 'Todos los grupos'
+  }`
 
-      {/* Toolbar */}
-      <section
-        aria-label="Fechas y grupo"
-        className="bg-white border border-gray-200 rounded-lg px-4 py-3 mb-4 flex flex-wrap items-end gap-3"
+  return (
+    <PaginaDelPanel>
+      {/* «Actualizar» y «Exportar CSV» en la cabecera: eran dos botones más en
+          la barra de fechas, que en el móvil ocupaba 300 px.
+
+          Bienestar no tiene CSV: era una fila por check-in, y el panel ya no
+          lee el check-in (cambio `alcances-del-admin`). */}
+      <CabeceraDePagina
+        antetitulo="Datos del piloto"
+        titulo="Métricas"
+        descripcion="Cómo se usa Mabel, cómo la califican, cómo responde el servicio y qué dice el estudio."
+        acciones={
+          <div className="linea-de-estado">
+            <button type="button" onClick={refresh} className="boton-del-panel">
+              <RefreshCw size={14} aria-hidden="true" />
+              Actualizar
+            </button>
+            {activeTab !== 'wellbeing' && (
+              <ExportCsvButton
+                url="/admin/metrics/export.csv"
+                params={{
+                  tab: activeTab,
+                  from: range.from,
+                  to: range.to,
+                  ...(tabCohort ? { cohort: tabCohort } : {}),
+                }}
+                // El de Seguridad lleva «operativa» en el nombre: cuenta todos
+                // los eventos, también los de quien no aceptó la investigación,
+                // y no se puede mezclar con los CSV de la tesis (cambio
+                // `eventos-sueltos`).
+                filename={`metricas-${activeTab === 'safety' ? 'seguridad-operativa' : activeTab}-${range.from}_${range.to}${tabCohort ? `_${tabCohort}` : ''}.csv`}
+                onError={(msg) => addToast({ type: 'error', message: msg })}
+              />
+            )}
+          </div>
+        }
+      />
+
+      {/* La barra de fechas y grupo: `RangoDeFechas`, el mismo de los
+          listados, ligado al borrador que aplica «Aplicar». En el móvil se
+          pliega y dice qué rango y qué grupo se están mirando. */}
+      <FilterBar
+        nombre="Fechas y grupo"
+        titulo="Fechas y grupo"
+        resumen={resumenDeLaBarra}
+        aplicados={filtersDirty ? 1 : 0}
+        onReset={clearAllFilters}
       >
-        <div className="flex flex-col gap-1">
-          <label
-            htmlFor="metrics-from"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Desde
-          </label>
-          <input
-            id="metrics-from"
-            type="date"
-            value={draft.from}
-            onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <label
-            htmlFor="metrics-to"
-            className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
-          >
-            Hasta
-          </label>
-          <input
-            id="metrics-to"
-            type="date"
-            value={draft.to}
-            onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))}
-            className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-          />
-        </div>
+        <RangoDeFechas
+          desde={draft.from}
+          hasta={draft.to}
+          onCambiar={(extremo, valor) =>
+            setDraft((d) => ({ ...d, [extremo === 'desde' ? 'from' : 'to']: valor }))
+          }
+        />
         <button
           type="button"
           onClick={applyRange}
-          className="inline-flex items-center px-3 py-2 rounded-md text-sm font-medium bg-primary text-white hover:bg-primary/90"
+          className="boton-del-panel boton-del-panel--primario"
+          style={{ alignSelf: 'flex-end' }}
         >
           Aplicar
-        </button>
-        <button
-          type="button"
-          onClick={refresh}
-          className="inline-flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50"
-        >
-          <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M2.5 8a5.5 5.5 0 0 1 9.6-3.6M13.5 8a5.5 5.5 0 0 1-9.6 3.6M12 2v3h-3M4 14v-3h3"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          Actualizar
         </button>
 
         <div className="flex flex-col gap-1 min-w-[180px]">
           <div className="inline-flex items-center gap-1">
             <label
-              htmlFor="metrics-cohort"
+              htmlFor={idGrupo}
               className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
             >
               Grupo
@@ -1566,7 +1555,7 @@ export default function Metrics() {
             <InfoHint text="La etiqueta con la que agrupas a los estudiantes. Filtrar por grupo deja fuera las cuentas de prueba y las del personal, que si no distorsionan los promedios. Se asigna desde Usuarios, no al crear la cuenta." />
           </div>
           <select
-            id="metrics-cohort"
+            id={idGrupo}
             value={cohortParam}
             onChange={(e) => setCohort(e.target.value)}
             disabled={!cohortsLoaded}
@@ -1580,79 +1569,63 @@ export default function Metrics() {
             ))}
           </select>
         </div>
+      </FilterBar>
 
-        {filtersDirty && (
-          <button
-            type="button"
-            onClick={clearAllFilters}
-            title="Volver a los últimos 30 días y quitar el filtro de grupo"
-            className="self-end inline-flex items-center px-2.5 py-1.5 rounded-md text-xs font-medium text-danger-700 border border-danger/30 hover:bg-danger/5"
-          >
-            Limpiar filtros
-          </button>
+      {/* Las pestañas, con las flechas de unas pestañas de verdad (`Pestanas`).
+          En el móvil, una rejilla de celdas iguales: se partían en dos filas
+          desiguales. */}
+      <div style={{ marginBottom: 16 }}>
+        <Pestanas<TabKey>
+          pestanas={TABS.map((t) => ({ clave: t.key, etiqueta: t.label }))}
+          activa={activeTab}
+          alCambiar={changeTab}
+          nombre="Secciones de métricas"
+          idBase={idPestanas}
+        />
+      </div>
+
+      <PanelDePestana idBase={idPestanas} clave={activeTab}>
+        {activeTab === 'usage' && (
+          <TabUsage
+            range={range}
+            refreshKey={refreshKey}
+            cohort={cohortParam}
+            onReintentar={refresh}
+          />
         )}
-
-        <div className="ml-auto text-[11px] text-ink-500 tabular-nums text-right">
-          <div>
-            Rango: <span className="font-medium text-text-primary/70">{range.from}</span> →{' '}
-            <span className="font-medium text-text-primary/70">{range.to}</span>
-          </div>
-          {cohortParam && (
-            <div className="mt-0.5">
-              Grupo:{' '}
-              <span className="font-mono font-medium" style={{ color: 'var(--mabel-700)' }}>
-                {cohortParam}
-              </span>
-              {!cohortApplies && <span> · no aplica a Seguridad</span>}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Tabs */}
-      <nav
-        role="tablist"
-        aria-label="Secciones de métricas"
-        className="flex flex-wrap items-center gap-1 bg-white border border-gray-200 rounded-lg p-1 mb-4 w-fit"
-      >
-        {TABS.map((t) => {
-          const active = t.key === activeTab
-          return (
-            <button
-              key={t.key}
-              role="tab"
-              aria-selected={active}
-              type="button"
-              onClick={() => changeTab(t.key)}
-              className={[
-                'px-3.5 py-1.5 rounded-md text-sm font-medium transition-colors',
-                active
-                  ? 'bg-primary text-white shadow-sm'
-                  : 'text-text-primary/70 hover:bg-gray-100 hover:text-text-primary',
-              ].join(' ')}
-            >
-              {t.label}
-            </button>
-          )
-        })}
-      </nav>
-
-      {/* Tab content */}
-      {activeTab === 'usage' && (
-        <TabUsage range={range} refreshKey={refreshKey} cohort={cohortParam} />
-      )}
-      {activeTab === 'wellbeing' && (
-        <TabWellbeing range={range} refreshKey={refreshKey} cohort={cohortParam} />
-      )}
-      {activeTab === 'technical' && (
-        <TabTechnical range={range} refreshKey={refreshKey} cohort={cohortParam} />
-      )}
-      {activeTab === 'safety' && (
-        <TabSafety range={range} refreshKey={refreshKey} selectedCohort={cohortParam} />
-      )}
-      {activeTab === 'study' && (
-        <TabStudy range={range} refreshKey={refreshKey} cohort={cohortParam} />
-      )}
-    </div>
+        {activeTab === 'wellbeing' && (
+          <TabWellbeing
+            range={range}
+            refreshKey={refreshKey}
+            cohort={cohortParam}
+            onReintentar={refresh}
+          />
+        )}
+        {activeTab === 'technical' && (
+          <TabTechnical
+            range={range}
+            refreshKey={refreshKey}
+            cohort={cohortParam}
+            onReintentar={refresh}
+          />
+        )}
+        {activeTab === 'safety' && (
+          <TabSafety
+            range={range}
+            refreshKey={refreshKey}
+            selectedCohort={cohortParam}
+            onReintentar={refresh}
+          />
+        )}
+        {activeTab === 'study' && (
+          <TabStudy
+            range={range}
+            refreshKey={refreshKey}
+            cohort={cohortParam}
+            onReintentar={refresh}
+          />
+        )}
+      </PanelDePestana>
+    </PaginaDelPanel>
   )
 }

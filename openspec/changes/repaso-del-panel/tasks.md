@@ -48,10 +48,10 @@
 
 ## 7. Métricas
 
-- [ ] 7.1 La barra con `RangoDeFechas`, plegable; «Actualizar» y «Exportar CSV» en la cabecera; `Pestanas`.
-- [ ] 7.2 Ejes (DEF-10), fichas de un día (CAL2-03), `PanelVacio` y `BannerDeError` en vez de `TabState`; ⑬-N5.
-- [ ] 7.3 Pruebas: `rango-de-metricas.test.tsx`, `metricas-rendimiento-un-dia.test.tsx`; siguen `metricas-seguridad-sin-grupo` y `checkin-fuera-del-panel`.
-- [ ] 7.4 Mutaciones D1P-M1 y M18.
+- [x] 7.1 (2026-10-17: la barra es `FilterBar` con título y resumen propios; Uso y Estudio, con `FranjaDeCifras`) La barra con `RangoDeFechas`, plegable; «Actualizar» y «Exportar CSV» en la cabecera; `Pestanas`.
+- [x] 7.2 (2026-10-17: también la coma decimal en toda la página, con `utils/formatoDeNumeros.ts`; el tamaño del efecto, con `Chip`) Ejes (DEF-10), fichas de un día (CAL2-03), `PanelVacio` y `BannerDeError` en vez de `TabState`; ⑬-N5.
+- [x] 7.3 (2026-10-17: `checkin-fuera-del-panel.test.tsx` espera «4,50» y no «4.50»; nada más cambia en ella) Pruebas: `rango-de-metricas.test.tsx`, `metricas-rendimiento-un-dia.test.tsx`; siguen `metricas-seguridad-sin-grupo` y `checkin-fuera-del-panel`.
+- [x] 7.4 (2026-10-17: M1 y M18 caen) Mutaciones D1P-M1 y M18.
 
 ## 8. Cargar datos del estudio
 

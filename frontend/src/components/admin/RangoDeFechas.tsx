@@ -5,11 +5,10 @@
  * Metrics—, diez `<input type="date">` con exactamente las mismas clases.
  * Solo cambiaban los `id`, las etiquetas y el ancho.
  *
- * ADOPTADO HOY en los cuatro listados. `Metrics.tsx` SIGUE con el suyo, con
- * los `id` fijos `metrics-from`/`metrics-to` que esta cabecera cita justo
- * debajo como el defecto a corregir: su rango no es un filtro de listado sino
- * un borrador que se aplica con un botón, así que la migración no era
- * mecánica y quedó fuera.
+ * Adoptado en los cuatro listados el 2026-09-21, y en Métricas el 2026-10-17
+ * (⑬, cambio `repaso-del-panel`): allí el rango no es un filtro de listado
+ * sino un borrador que se aplica con «Aplicar», y el componente se liga a ese
+ * borrador. Con eso no queda ninguna copia.
  *
  * Tres cosas que este componente arregla y las cinco copias tenían mal:
  *

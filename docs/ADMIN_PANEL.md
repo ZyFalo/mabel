@@ -399,15 +399,19 @@ Cada reporte muestra:
 
 ### 6.1 Toolbar global (filtros)
 
+**Desde el 2026-10-17 (cambio `repaso-del-panel`):** la página usa la cabecera y el contenedor comunes; «Actualizar» y «Exportar CSV» van en la cabecera, y la barra de fechas y grupo es `FilterBar` («Fechas y grupo»), que bajo 768 px se pliega en un botón que dice qué se está mirando: «Fechas y grupo · 18/09/2026 – 18/10/2026 · Todos los grupos». Con las cinco cosas a la vista, la barra ocupaba 300 px del móvil. Las fechas son `RangoDeFechas`, el de los listados (identificadores generados, `min`/`max` y el aviso de rango invertido), ligado al borrador que aplica «Aplicar». Las pestañas son `Pestanas`: flechas, Inicio y Fin; en el móvil, una rejilla de celdas iguales.
+
 | Filtro | Tipo | Default | Aplicación |
 |---|---|---|---|
-| **Desde** / **Hasta** | `<input type="date">` | Últimos 30 días | Manual ("Aplicar") |
-| **Cohorte** | `<select>` (dinámico) | `Todas` | Inmediato al cambiar |
-| **Actualizar** | Botón | — | Re-fetch sin cambiar filtros (incrementa `refreshKey`) |
-| **Exportar CSV** | Botón | — | Descarga endpoint `export.csv` con los filtros actuales. No aparece en Bienestar, que no tiene CSV desde el 2026-10-17 (§6.3) |
-| **Limpiar filtros** | Botón (rojo, condicional) | — | Solo visible si algún filtro ≠ default. Resetea rango + cohorte y borra `?from`/`?to`/`?cohort` de la URL. |
+| **Desde** / **Hasta** | `RangoDeFechas` | Últimos 30 días | Manual ("Aplicar") |
+| **Grupo** | `<select>` (dinámico) | `Todas` | Inmediato al cambiar |
+| **Actualizar** | Botón, en la cabecera | — | Re-fetch sin cambiar filtros (incrementa `refreshKey`) |
+| **Exportar CSV** | Botón, en la cabecera | — | Descarga endpoint `export.csv` con los filtros actuales. No aparece en Bienestar, que no tiene CSV desde el 2026-10-17 (§6.3) |
+| **Limpiar filtros** | Botón (condicional) | — | Solo visible si algún filtro ≠ default. Resetea rango + cohorte y borra `?from`/`?to`/`?cohort` de la URL. |
 
-**Rango actual visible** en el lado derecho (`Rango: YYYY-MM-DD → YYYY-MM-DD`).
+**Lo que se está mirando**, en el rótulo de la barra: «18/09/2026 – 18/10/2026 · Todos los grupos», o «· Grupo piloto (no aplica a Seguridad)».
+
+**Los números** llevan coma decimal (`utils/formatoDeNumeros.ts`): con `toFixed` salía «4.50» aquí y «4,50» en el Resumen para la misma media, y la pestaña Estudio escribía «p = 0.034» al lado de una ayuda que dice «por debajo de 0,05». **Los estados** de cada pestaña son los comunes: `BannerDeError` («Reintentar cargar las métricas de esta pestaña») y `PanelVacio` con su título (eran `TabState`, con su aviso y su hueco propios). Uso y Estudio ponen sus cifras en `FranjaDeCifras`. axe en Chromium, sin violaciones ni desplazamiento lateral en las cinco pestañas a 320, 390, 768 y 1440 px. Pruebas: `rango-de-metricas.test.tsx` (D1P-M18), `metricas-rendimiento-un-dia.test.tsx` (D1P-M1), `avisos-de-error-del-panel.test.tsx` y `utils/__pruebas__/formato-de-numeros.test.ts`.
 
 **Cohorte:**
 - Cargada vía `GET /api/v1/admin/users/cohorts` (devuelve `list[str]` con `SELECT DISTINCT cohort FROM users WHERE cohort IS NOT NULL ORDER BY cohort`).
@@ -454,7 +458,7 @@ No se podía convertir en una pestaña operativa, como Seguridad (§6.5): quien 
 
 Los check-ins de la tesis salen una sola vez, al cierre, de `backend/scripts/checkins_de_la_tesis.py`: por participante, con una etiqueta sorteada en cada ejecución, en orden y sin fechas (`docs/DATA_RETENTION_POLICY.md` §6.7). La tesis pierde el cruce entre uso y ánimo por participante, y el seguimiento del ánimo durante el estudio; el PO lo aceptó al decidir.
 
-### 6.4 Tab C — Técnicas
+### 6.4 Tab C — Rendimiento (antes «Técnicas»)
 
 **Endpoint:** `metrics_technical(from_date, to_date, cohort)`
 **Foco:** rendimiento de la pipeline LLM (latencia y tokens).
@@ -462,7 +466,7 @@ Los check-ins de la tesis salen una sola vez, al cierre, de `backend/scripts/che
 | Métrica | Qué significa | Cálculo | Visualización |
 |---|---|---|---|
 | **Turnos bajo 20 s** | KPI del criterio de éxito: cuántas respuestas del asistente llegaron rápido. 90% es el umbral aceptable; debajo de eso la experiencia se siente lenta. | `COUNT(messages WHERE latency_ms < 20000 AND role='assistant') / COUNT(role='assistant')`, los dos sin el saludo | `MetricCard` con threshold (verde ≥90%, amarillo ≥75%, rojo <75%) |
-| **Percentiles de latencia** | P50 es la latencia mediana (50% de turnos por debajo); P95/P99 son los peores casos al 5% y 1%. El umbral 20 s define el objetivo operativo: si P95 lo cruza hay degradación percibible por los estudiantes. | P50/P95/P99 de `latency_ms` por día (solo `role='assistant'`, sin el saludo) | Si N=1 día → 3 tarjetas (P50 verde, P95 naranja, P99 rojo). Si N≥2 → línea triple con referencia 20 s. |
+| **Percentiles de latencia** | P50 es la latencia mediana (50% de turnos por debajo); P95/P99 son los peores casos al 5% y 1%. El umbral 20 s define el objetivo operativo: si P95 lo cruza hay degradación percibible por los estudiantes. | P50/P95/P99 de `latency_ms` por día (solo `role='assistant'`, sin el saludo) | Si N=1 día → 3 fichas en los tonos 700 (P50 verde, P95 ámbar, P99 rojo; con los 600 de las gráficas P50 y P95 quedaban a 3,77:1 y 3,19:1, CAL2-03), con el día en `dd/mm/aaaa`. Si N≥2 → línea triple con referencia 20 s y el eje en segundos de `ejeDeSegundos`, que siempre llega al objetivo y no repite marcas (decía «1s, 1s, 0s»). |
 | **Tokens consumidos por día** | Volumen total enviado y devuelto al LLM. Los prompt tokens incluyen el historial; los completion son la respuesta. Útil para detectar conversaciones cuyo contexto crece demasiado. | `SUM(tokens_prompt)` + `SUM(tokens_completion)` por día, **con** el saludo: también gasta modelo | `BarChartWrapper` apilado. Oculto cuando no hay tokens persistidos. |
 
 **Sin el saludo en la latencia (2026-10-17, cambio `saludo-con-latido`):** la latencia de Mabel es la de sus respuestas a un mensaje del estudiante. El saludo con que abre la conversación no responde a nada, y su espera es sobre todo la del arranque del modelo (de 139 a 201 s en frío). Hasta ese día entraba en todas estas cifras y en las del Resumen, y un solo saludo en frío movía la media del día. Lo deja fuera `_sin_el_saludo()` (`metrics_service.py`), `(meta ->> 'greeting') IS DISTINCT FROM 'true'`, sobre la marca que ya llevaba todo saludo guardado: `IS DISTINCT FROM` y no `!=`: ninguna respuesta lleva la clave `greeting`, así que en todas `meta ->> 'greeting'` es NULL, y con `!=` las cifras se quedarían sin respuestas (comprobado contra PostgreSQL). El CSV de la pestaña tampoco trae las filas de los saludos, para que reproduzca las cifras. El texto de las tarjetas no cambia. Pruebas: `tests/test_latencia_sin_saludos.py` (compila toda consulta del panel que lee la latencia) y `tests/postgres/test_latencia_sin_saludos_en_postgres.py`.

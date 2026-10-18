@@ -108,7 +108,8 @@ describe('Métricas · Bienestar, sin check-in', () => {
     // Con los datos ya pintados: mientras carga tampoco hay gráficas, y una
     // prueba que mirara entonces no vería si vuelven al terminar.
     expect(await screen.findByText('Calificación promedio')).toBeInTheDocument()
-    expect(screen.getByText('4.50')).toBeInTheDocument()
+    // Con coma decimal desde el 2026-10-17 (`formatoDeNumeros`), como el Resumen.
+    expect(screen.getByText('4,50')).toBeInTheDocument()
     for (const titulo of DEL_CHECKIN) {
       expect(screen.queryByText(titulo), `volvió «${titulo}»`).not.toBeInTheDocument()
     }

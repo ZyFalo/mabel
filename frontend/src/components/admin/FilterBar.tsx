@@ -10,6 +10,10 @@
  * puede quitar sería una lista que miente sin decirlo.
  *
  * Desde 768 px los campos están siempre a la vista, como antes.
+ *
+ * Métricas la usa con otro título y otro resumen («Fechas y grupo ·
+ * 17/09/2026 – 17/10/2026 · Todos los grupos»): allí lo que importa al
+ * plegarla no es cuántos filtros hay, sino qué rango se está mirando.
  */
 import { useId, useState, type ReactNode } from 'react'
 import { SlidersHorizontal, X } from 'lucide-react'
@@ -24,6 +28,10 @@ interface FilterBarProps {
   extra?: ReactNode
   /** El nombre de la barra para el lector de pantalla. «Filtros» por omisión. */
   nombre?: string
+  /** Lo que dicen el botón de plegar y el rótulo. «Filtros» por omisión. */
+  titulo?: string
+  /** En lugar de «2 aplicados»: lo que hay elegido, en una línea. */
+  resumen?: ReactNode
 }
 
 /** «ninguno aplicado», «1 aplicado», «3 aplicados». */
@@ -72,11 +80,13 @@ export default function FilterBar({
   aplicados = 0,
   extra,
   nombre = 'Filtros',
+  titulo = 'Filtros',
+  resumen: resumenPropio,
 }: FilterBarProps) {
   const estrecho = useMediaQuery('(max-width: 767px)')
   const [abierta, setAbierta] = useState(false)
   const idCampos = useId()
-  const resumen = resumenDeAplicados(aplicados)
+  const resumen = resumenPropio ?? resumenDeAplicados(aplicados)
   const limpiar = onReset && aplicados > 0 ? <BotonLimpiar onReset={onReset} /> : null
 
   const campos = (
@@ -113,7 +123,7 @@ export default function FilterBar({
             >
               <SlidersHorizontal size={16} aria-hidden="true" />
               <span>
-                Filtros{' '}
+                {titulo}{' '}
                 <span style={{ color: 'var(--ink-500)', fontWeight: 500 }}>· {resumen}</span>
               </span>
             </button>
@@ -141,8 +151,8 @@ export default function FilterBar({
               marginBottom: 10,
             }}
           >
-            Filtros
-            {aplicados > 0 && (
+            {titulo}
+            {(resumenPropio != null || aplicados > 0) && (
               <span style={{ textTransform: 'none', letterSpacing: 'normal', fontWeight: 600 }}>
                 {' '}
                 · {resumen}

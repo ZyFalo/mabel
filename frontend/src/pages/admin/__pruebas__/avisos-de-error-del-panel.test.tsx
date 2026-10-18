@@ -3,6 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 import Dashboard from '../Dashboard'
+import Metrics from '../Metrics'
 import UserDetailDrawer from '../../../components/admin/UserDetailDrawer'
 import StudentFilePanel from '../../../components/admin/StudentFilePanel'
 import apiClient from '../../../api/client'
@@ -51,6 +52,22 @@ describe('Un error de carga se avisa con el aviso común', () => {
     expect(
       within(aviso).getByRole('button', { name: 'Reintentar cargar el resumen' }),
       'el aviso del Resumen no es el común',
+    ).toBeInTheDocument()
+  })
+
+  it('una pestaña de Métricas, caída, dice qué reintenta', async () => {
+    fallar('/admin/metrics/usage')
+    render(
+      <MemoryRouter initialEntries={['/admin/metrics?tab=usage']}>
+        <Metrics />
+      </MemoryRouter>,
+    )
+
+    const aviso = await screen.findByRole('alert')
+    expect(
+      within(aviso).getByRole('button', {
+        name: 'Reintentar cargar las métricas de esta pestaña',
+      }),
     ).toBeInTheDocument()
   })
 
