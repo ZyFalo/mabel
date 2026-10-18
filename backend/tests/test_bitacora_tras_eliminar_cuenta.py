@@ -30,11 +30,12 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from sqlalchemy.dialects import postgresql
 
 from app.models.audit_log import AuditLog
 from app.services.account_service import AccountService
 from app.services.admin.users_service import AdminUsersService, mask_email
-from tests.support import FakeAsyncSession, make_user
+from tests.support import FakeAsyncSession, _entidad, make_user
 
 CUANDO = datetime(2026, 9, 1, 12, 30, tzinfo=UTC)
 
@@ -182,29 +183,15 @@ class TestLaBitacoraDejaDeDecirQuien:
 
         assert [f.ip_address for f in previas] == [None, None]
 
-    async def test_el_intento_fallido_de_login_tambien_pierde_el_correo(self, estudiante):
-        """La fila que no tiene actor pero sí tiene el correo.
-
-        `user_login_failed` se escribe con `actor_id=None` a propósito: en un
-        intento fallido no hay identidad de confianza. Buscar solo por actor
-        la dejaría intacta, y el correo de quien borró su cuenta seguiría en
-        la bitácora una vez por cada vez que se equivocó de contraseña.
-        """
-        fallido = fila_de_bitacora("user_login_failed", actor_id=None, detail={"email": estudiante.email})
-        servicio, _ = montar(estudiante, [fallido])
-
-        await servicio.delete_account(estudiante.id, "ELIMINAR")
-
-        assert fallido.detail is None
-        assert fallido.ip_address is None
-        assert fallido.action == "user_login_failed"
-
     async def test_el_login_fallido_nuevo_tambien_se_limpia(self, estudiante):
         """Desde el 2026-09-22 el login fallido ya no guarda el correo en claro.
 
-        Guarda el correo enmascarado y la cuenta intentada como destino. La
-        limpieza lo encontraba por el correo en claro; sin el criterio del
-        destino, la IP de esos intentos sobreviviría al borrado.
+        Guarda el correo enmascarado y la cuenta intentada como destino, y el
+        script de enmascarado dejó así los antiguos. Sin el criterio del
+        destino, la IP de esos intentos sobreviviría al borrado: es la única
+        forma de encontrarlos, porque se escriben sin actor. La prueba que fijaba
+        el criterio del correo en claro se retiró con él el 2026-10-17
+        (`TestSoloPorLaCuenta`).
         """
         fallido = fila_de_bitacora(
             "user_login_failed", actor_id=None, detail={"email_masked": "a***@academia.umb.edu.co"}
@@ -399,3 +386,48 @@ class TestBorradoDesdeElPanel:
 
         assert previas[0].actor_id is None, "el doble no llegó a emular el SET NULL"
         assert previas[0].detail is None, "la limpieza corrió después del DELETE y no vio la fila"
+
+
+async def _borrar(camino: str, estudiante) -> FakeAsyncSession:
+    """Borra la cuenta por uno de los tres caminos y devuelve la sesión doble."""
+    if camino == "propia":
+        servicio, db = montar(estudiante, [])
+        await servicio.delete_account(estudiante.id, "ELIMINAR")
+        return db
+    db = FakeAsyncSession([TestBorradoDesdeElPanel.deshabilitada(estudiante)], [])
+    if camino == "panel":
+        await AdminUsersService(db).delete_user(estudiante.id, TestBorradoDesdeElPanel.ADMIN)
+    else:
+        await AdminUsersService(db).bulk_action([estudiante.id], "delete", None, TestBorradoDesdeElPanel.ADMIN)
+    return db
+
+
+class TestSoloPorLaCuenta:
+    """La limpieza encuentra las filas por la cuenta, nunca por su correo (2026-10-17).
+
+    Hasta esa fecha tenía un tercer criterio, transitorio: el correo en claro
+    dentro de `detail`, para los `user_login_failed` antiguos, que se escribían
+    sin actor y con lo tecleado. Desde R-1 (2026-09-22) nada se escribe así, y
+    `enmascarar_correos_de_la_bitacora.sql` enmascaró las filas viejas y les
+    dio la cuenta intentada como destino. El 2026-10-17 una lectura de
+    producción dio 0 filas con `detail ? 'email'`, y lo mismo las bases
+    locales: el criterio ya no encontraba nada y se retiró, con el parámetro
+    `email`. Si se restaura una copia anterior al 2026-09-23, cuando se
+    enmascararon en producción, el runbook manda correr ese script antes de
+    reabrir el servicio (`docs/DEPLOY_RUNBOOK.md` §7.2.bis).
+    """
+
+    @pytest.mark.parametrize("camino", ["propia", "panel", "masivo"])
+    async def test_la_limpieza_no_compara_correos(self, estudiante, camino):
+        db = await _borrar(camino, estudiante)
+
+        consultas = [s for s in db.statements if _entidad(s) is AuditLog]
+        assert consultas, f"el camino «{camino}» ya no busca filas en la bitácora"
+        for consulta in consultas:
+            compilada = consulta.compile(dialect=postgresql.dialect())
+            sql = str(compilada)
+            assert "->>" not in sql, f"la limpieza vuelve a buscar dentro de `detail`:\n{sql}"
+            assert estudiante.email not in compilada.params.values(), "la limpieza compara el correo de la cuenta"
+            assert {"audit_logs.actor_id", "audit_logs.target_id", "audit_logs.action"} <= set(
+                palabra.strip("(),") for palabra in sql.split()
+            ), f"la limpieza dejó de buscar por el actor o por el destino de los inicios fallidos:\n{sql}"

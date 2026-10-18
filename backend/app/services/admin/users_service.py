@@ -777,7 +777,7 @@ class AdminUsersService:
         # 2026-09-22): antes, borrar desde el panel dejaba su IP, sus nombres
         # y su correo en la bitácora. La fila `delete_user` de arriba no la
         # alcanza. Antes del DELETE, que pone `actor_id` a NULL.
-        await anonimizar_bitacora(self.db, user_id=user.id, email=user.email)
+        await anonimizar_bitacora(self.db, user_id=user.id)
         await self.db.delete(user)
         await self.db.commit()
 
@@ -917,7 +917,7 @@ class AdminUsersService:
         await self.db.flush()
         # La misma limpieza que en el borrado individual, y antes del DELETE.
         for u in users_to_delete:
-            await anonimizar_bitacora(self.db, user_id=u.id, email=u.email)
+            await anonimizar_bitacora(self.db, user_id=u.id)
         for u in users_to_delete:
             await self.db.delete(u)
 

@@ -31,6 +31,7 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
   - las dos copias de las notas (`safety_event_repository.py:173-216`, `safety_events_service.py:278-285`) y el cron (`redact_old_message_ids.py:80-87`);
   - las listas y la limpieza (`audit_service.py:156-223`);
   - rehacer el inventario AST de las claves de la bitácora (el 2026-09-27: 41 llamadas, 53 claves, 5 clasificadas).
+  - 2026-10-17, parte de R-1: 42 llamadas en `app/` y 3 en `scripts/`, las mismas 2 no literales, 53 claves y 5 clasificadas. Detalle en `design.md` (contexto de la bitácora).
 - [ ] 1.5 Comprobar la supresión:
   - que `DELETE /users/me/messages` (`data_control_router.py:219-245`) sigue sin consumidor;
   - la sección «Mis datos» (`Settings.tsx:1246-1287`, o su ruta nueva si ⑪ la movió);
@@ -165,11 +166,16 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
 ## 8. Contrato de las claves de la bitácora (R-1 residual)
 
-- [ ] 8.1 Escribir `backend/tests/test_claves_de_la_bitacora.py` (toda clave escrita clasificada, ninguna en dos listas, las llamadas no literales revisadas) y comprobar que hoy falla con las 48 claves sin clasificar.
-- [ ] 8.2 Las dos listas nuevas en `audit_service.py`, con el motivo de cada clave en un comentario, y la lista de llamadas revisadas. Luego, suites y mutaciones M31, M32 y M33. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` §3.1: la regla de las tres listas.
-- [ ] 8.3 Escribir `test_la_limpieza_no_compara_correos` en `test_bitacora_tras_eliminar_cuenta.py` y comprobar que hoy falla.
-- [ ] 8.4 **(orquestador, solo lectura)** Repetir `SELECT count(*) FROM audit_logs WHERE detail ? 'email'` en producción y en las bases locales de desarrollo y de e2e. Si alguna no da 0, parar y decidir con el PO. En local basta con correr `enmascarar_correos_de_la_bitacora.sql`.
-- [ ] 8.5 Con 8.4 en 0, retirar el criterio del correo y el parámetro `email` de `anonimizar_bitacora` y de sus tres llamadas: `account_service.py`, y en `users_service.py` el borrado individual y el masivo. Luego, suites y mutación M34. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` §3.1 y `docs/DEPLOY_RUNBOOK.md` (qué hacer al restaurar una copia anterior al 2026-09-22).
+- [x] 8.1 Escribir `backend/tests/test_claves_de_la_bitacora.py` (toda clave escrita clasificada, ninguna en dos listas, las llamadas no literales revisadas) y comprobar que hoy falla con las 48 claves sin clasificar.
+  - 2026-10-17: 4 pruebas (la cuarta comprueba que el recorrido ve las llamadas de hoy, `scripts/` incluido). Antes de las listas cayeron dos: 48 claves sin clasificar, cada una con su `archivo:línea`, y las dos llamadas no literales sin revisar.
+- [x] 8.2 Las dos listas nuevas en `audit_service.py`, con el motivo de cada clave en un comentario, y la lista de llamadas revisadas. Luego, suites y mutaciones M31, M32 y M33. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` §3.1: la regla de las tres listas.
+  - 2026-10-17: M31, M32 y M33 caen, y M33b (una llamada revisada que escribe una clave que su lista no declara). Ver «Cómo quedó» en D12.
+- [x] 8.3 Escribir `test_la_limpieza_no_compara_correos` en `test_bitacora_tras_eliminar_cuenta.py` y comprobar que hoy falla.
+  - 2026-10-17: parametrizada por los tres caminos de borrado; antes de 8.5 cayeron los tres con `detail ->> 'email'` en la consulta.
+- [x] 8.4 **(orquestador, solo lectura)** Repetir `SELECT count(*) FROM audit_logs WHERE detail ? 'email'` en producción y en las bases locales de desarrollo y de e2e. Si alguna no da 0, parar y decidir con el PO. En local basta con correr `enmascarar_correos_de_la_bitacora.sql`.
+  - 2026-10-17: producción, **0** (el orquestador, usuario de solo lectura). Local: la de desarrollo, que usan también las e2e, daba **141**; con `enmascarar_correos_de_la_bitacora.sql` (ensayo y después aplicado: 141 correos y 2 filtros de exportación enmascarados, 16 logins fallidos con su cuenta como destino) quedó en **0**. Las otras cinco bases locales de Mabel, 0.
+- [x] 8.5 Con 8.4 en 0, retirar el criterio del correo y el parámetro `email` de `anonimizar_bitacora` y de sus tres llamadas: `account_service.py`, y en `users_service.py` el borrado individual y el masivo. Luego, suites y mutación M34. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` §3.1 y `docs/DEPLOY_RUNBOOK.md` (qué hacer al restaurar una copia anterior al 2026-09-22).
+  - 2026-10-17: M34 cae por los tres caminos. Runbook §7.2.bis (dice «anterior al 2026-09-23», ver D12) y, por coherencia, `BACKEND_SERVICES.md` §2.3 y `ADMIN_PANEL.md` §10.6.
 
 ## 9. Retención de las notas de revisión (SEG-09b)
 

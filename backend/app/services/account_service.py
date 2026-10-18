@@ -75,7 +75,7 @@ class AccountService:
 
         # Qué quita y cómo encuentra las filas: `audit_service.anonimizar_bitacora`,
         # que desde el 2026-09-22 comparte con el borrado desde el panel.
-        await anonimizar_bitacora(self.db, user_id=user_id, email=user.email)
+        await anonimizar_bitacora(self.db, user_id=user_id)
 
         deleted = await self.user_repo.delete(user_id)
         if not deleted:

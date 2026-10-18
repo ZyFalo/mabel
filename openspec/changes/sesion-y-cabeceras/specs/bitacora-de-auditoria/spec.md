@@ -48,7 +48,7 @@ Una llamada cuyo `details` no sea un literal SHALL estar en la lista de llamadas
 - **Verificado por**: mutaciones AR-M1, AR-M2 y AR-M3 (`tasks.md`, 13.1)
 
 ### Requirement: La limpieza al borrar una cuenta no compara correos en claro
-Cuando una lectura de producción con el usuario de solo lectura confirme que ninguna fila de `audit_logs` guarda `email` en claro, y lo mismo en las bases locales, `anonimizar_bitacora` SHALL encontrar las filas de una cuenta solo por su identificador: como actor, o como destino de sus `user_login_failed`. No SHALL recibir el correo ni compararlo. `backend/scripts/enmascarar_correos_de_la_bitacora.sql` se conserva, y el runbook SHALL decir que se ejecute antes de reabrir el servicio si se restaura una copia anterior al 2026-09-22.
+Cuando una lectura de producción con el usuario de solo lectura confirme que ninguna fila de `audit_logs` guarda `email` en claro, y lo mismo en las bases locales, `anonimizar_bitacora` SHALL encontrar las filas de una cuenta solo por su identificador: como actor, o como destino de sus `user_login_failed`. No SHALL recibir el correo ni compararlo. `backend/scripts/enmascarar_correos_de_la_bitacora.sql` se conserva, y el runbook SHALL decir que se ejecute antes de reabrir el servicio si se restaura una copia anterior al 2026-09-23, el día en que se enmascararon en producción las filas escritas antes de R-1 (2026-09-22).
 
 #### Scenario: La consulta de la limpieza
 - **WHEN** se compila la consulta con la que `anonimizar_bitacora` busca las filas de una cuenta

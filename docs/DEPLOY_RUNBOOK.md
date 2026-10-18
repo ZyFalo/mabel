@@ -708,6 +708,18 @@ Alembic soporta `downgrade` solo para cambios reversibles (DDL). Para data destr
 
 **La 015 (`users.token_version`) no se baja antes de 7 días desde su despliegue.** Su bajada es un `DROP COLUMN` que **resucita los tokens revocados**: sin versión que comparar, vuelve a valer la sesión de antes de cada cambio de contraseña, y si después se sube otra vez, todas las cuentas empiezan de nuevo en 0. Siete días es la vigencia más larga de un token («recordarme»): pasados, ya no queda ninguno de antes. Revertir el **código** no obliga a bajarla: el código anterior ignora la columna y el claim `ver`, así que la marcha atrás de SEG-07 es revertir su commit y dejar la columna.
 
+### 7.2.bis Tras restaurar una copia de la base: correos en claro en la bitácora
+
+Las filas de la bitácora escritas antes del 2026-09-22 (R-1) guardaban correos en claro: el registro, los inicios de sesión fallidos y la recuperación de contraseña. En producción se enmascararon el 2026-09-23, así que una copia anterior a ese día las trae de vuelta. Y desde el 2026-10-17 la limpieza que hace el borrado de una cuenta (`audit_service.anonimizar_bitacora`) ya no busca filas por el correo, solo por la cuenta: un inicio fallido antiguo, sin actor y sin destino, sobreviviría al borrado con su correo y su IP.
+
+Por eso, **antes de reabrir el servicio** tras restaurar cualquier copia:
+
+1. Con el usuario de solo lectura: `SELECT count(*) FROM audit_logs WHERE detail ? 'email'`. Si da 0, no hay nada que hacer.
+2. Si no da 0, correr `backend/scripts/enmascarar_correos_de_la_bitacora.sql` entero, primero en ensayo (`ensayo := true`: termina con un error que empieza por «ENSAYO» y trae las cifras) y después aplicado (`false`). Instrucciones en la cabecera del script, que da además a cada inicio fallido antiguo la cuenta intentada como destino, que es como la limpieza lo encuentra.
+3. Repetir el recuento del paso 1: tiene que dar 0.
+
+Detalle en `docs/DATA_RETENTION_POLICY.md` §3.1.
+
 ### 7.3 Rollback del cron service
 
 - Si el cron empezó a corromper datos: editar `railway.cron.toml` localmente, comentar el `cronSchedule` → push → Railway deploya el toml nuevo → cron pausado.
