@@ -58,6 +58,7 @@ from app.services.telefonos import (
     en_la_lista,
     inicio_de_oracion,
     lineas_nombradas,
+    normalizar,
     telefonos_en,
 )
 
@@ -450,6 +451,12 @@ _CENTINELA = "."
 # es un producto (validación de ④, C6).
 _CENTINELA_DE_PALABRA_ABIERTA = "x."
 
+# Un dígito: sin ninguno por decidir, la guarda de números no lee nada (hallazgo 6).
+_DIGITO = re.compile(r"\d")
+# Lo más largo que mide un número que se corta: trece cifras con separadores de tres
+# caracteres y el «+» (`test_un_numero_cabe_en_la_ventana`).
+_NUMERO_MAS_LARGO = 50
+
 # Una entrada de una lista o una fila de una tabla: si el corte empieza justo detrás
 # de una, la frase va en párrafo aparte, o el markdown la metería en esa entrada.
 _ENTRADA_DE_LISTA_O_TABLA = re.compile(r"\s*(?:[-*•+–]|\d{1,2}[.)]|\|)\s?")
@@ -482,6 +489,10 @@ class _Salida:
         # siguiente para decidirse («Google» seguido de «DeepMind» o de «Meet»).
         # Mientras espera, de ahí no se suelta nada, por larga que sea esa palabra.
         self.candidata: int | None = None
+        # Hasta dónde, en `plegado`, están decididos los números: los que empiezan
+        # antes se leyeron con todo su contexto y no eran inventados. La guarda de
+        # números no los vuelve a leer (hallazgo 6 de la segunda revisión).
+        self.numeros_decididos_hasta = 0
 
     def recibir(self, trozo: str) -> None:
         inicio = len(self.texto)
@@ -597,21 +608,34 @@ class _Salida:
         ahí: es lo que queda cuando otra guarda va a cortar en esa posición, y lo
         de delante se mostrará tal cual.
         """
-        desde = bisect_left(self.origen, self.soltado)
-        base = max(0, desde - LECTURA_HACIA_ATRAS)
         if hasta is None:
-            tramo = self.plegado[base:]
+            fin_del_tramo = len(self.plegado)
         else:
-            tramo = self.plegado[base : bisect_left(self.origen, hasta)]
+            fin_del_tramo = bisect_left(self.origen, hasta)
             final = True
+        # Lo que queda por decidir empieza en lo retenido y tras lo ya decidido. Sin
+        # ningún dígito ahí, no hay nada que leer: es lo normal en una respuesta, y
+        # así la guarda no repasa cientos de caracteres con cada trozo del modelo.
+        desde = bisect_left(self.origen, self.soltado)
+        por_decidir = max(desde, self.numeros_decididos_hasta)
+        if _DIGITO.search(self.plegado, por_decidir, fin_del_tramo) is None:
+            return None
+        base = max(0, desde - LECTURA_HACIA_ATRAS)
+        tramo = self.plegado[base:fin_del_tramo]
         for inicio, fin, digitos, grupos in telefonos_en(tramo):
-            if base + inicio < desde:
+            if base + inicio < por_decidir:
                 continue
             if not final and len(tramo) - fin < CARACTERES_DESPUES:
                 continue
             if en_la_lista(digitos, permitidos) or all(en_la_lista(g, permitidos) for g in grupos):
                 continue
             return self.origen[base + inicio]
+        if hasta is None and not final:
+            # Todo número que empieza antes de esto ya tiene detrás sus caracteres de
+            # espera, así que quedó decidido en esta lectura.
+            self.numeros_decididos_hasta = max(
+                self.numeros_decididos_hasta, fin_del_tramo - CARACTERES_DESPUES - _NUMERO_MAS_LARGO
+            )
         return None
 
     def cortar(self, posicion: int, frase: str) -> list[str]:
@@ -732,7 +756,8 @@ class ProveedorVigilado:
         teléfono o de línea que no esté entre ellas se corta. Sin `lineas`, la
         guarda de números no actúa: el chat las pasa en sus tres llamadas.
         """
-        permitidos = {linea["number"] for linea in lineas} if lineas is not None else None
+        # La lista, en la forma de comparar, una vez por respuesta (hallazgo 6).
+        permitidos = normalizar(linea["number"] for linea in lineas) if lineas is not None else None
         salida = _Salida()
         # El adaptador deja aquí por qué terminó (`finish_reason`), además del
         # consumo: hace falta aunque quien llama no pida el consumo.

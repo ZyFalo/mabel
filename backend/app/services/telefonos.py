@@ -308,11 +308,14 @@ def lineas_nombradas(texto: str, lineas: list[dict]) -> list[str]:
     Se devuelven como están en la lista, que es como los ve el panel SOS. Con la
     lectura amplia (`numeros_nombrados`): la de la segunda capa.
     """
+    # Cada línea en su forma de comparar, una vez (hallazgo 6 de la segunda revisión).
+    formas = [(linea["number"], canonico(linea["number"])) for linea in lineas]
     nombradas: list[str] = []
     for numero in numeros_nombrados(texto):
-        for linea in lineas:
-            if en_la_lista(numero, {linea["number"]}) and linea["number"] not in nombradas:
-                nombradas.append(linea["number"])
+        forma = canonico(numero)
+        for original, suya in formas:
+            if forma == suya and original not in nombradas:
+                nombradas.append(original)
     return nombradas
 
 

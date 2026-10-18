@@ -26,9 +26,12 @@ import uuid
 import pytest
 
 from app.core.limites import RECORDATORIO_DEL_SOS
+from app.services import telefonos
 from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO, ChatService
 from app.services.derivacion import lineas_nombradas
+from app.services.llm import vigilancia
 from app.services.llm.vigilancia import (
+    _NUMERO_MAS_LARGO,
     FRASE_DE_IDENTIDAD,
     FRASE_DE_NUMEROS,
     MOTIVO_NUMERO,
@@ -293,6 +296,72 @@ class TestLasFormasDeUnNumero:
         assert lineas_nombradas("Si lo necesitas, llama a Bienestar al 601 546 0600.", lineas) == ["5460600"], (
             "la segunda capa no reconoce la línea configurada escrita con el indicativo"
         )
+
+
+# Una respuesta larga sin un solo dígito, sin repetir ninguna oración (el freno de
+# degeneración no corta).
+RELLENO_SIN_NUMEROS = (
+    "Lo que sientes tiene sentido y no estás sola en esto. Hay días en que todo pesa más de la cuenta, "
+    "y está bien reconocerlo sin juzgarte. Cuando la mente corre, a veces ayuda volver al cuerpo: notar los pies, "
+    "el aire que entra y sale, el peso de las manos. No tienes que resolverlo todo esta noche. "
+    "Podemos ir por partes, empezando por lo que te quita el sueño. ¿Qué es lo primero que te viene a la cabeza "
+    "cuando piensas en mañana? Cuéntamelo con tus palabras, sin prisa, que aquí estoy para escucharte."
+)
+
+
+class TestElCoste:
+    """Hallazgo 6 de la segunda revisión: la guarda repasaba unos 440 caracteres con
+    cinco expresiones en cada trozo del modelo, y rehacía la lista normalizada por
+    cada número. Ahora no lee nada sin un dígito por decidir, no vuelve sobre lo ya
+    decidido y normaliza la lista una vez por respuesta. Medido con una respuesta de
+    unas 1000 fichas, troceada de una en una: de unos 139 µs más por trozo a unos 13."""
+
+    @pytest.fixture
+    def lecturas(self, monkeypatch):
+        cuenta = {"n": 0}
+        original = vigilancia.telefonos_en
+
+        def contar(texto: str):
+            cuenta["n"] += 1
+            return original(texto)
+
+        monkeypatch.setattr(vigilancia, "telefonos_en", contar)
+        return cuenta
+
+    async def test_sin_numeros_la_guarda_no_lee_nada(self, lecturas):
+        mostrado, corte, _ = await por_la_guarda(RELLENO_SIN_NUMEROS, tamano=1)
+
+        assert mostrado == RELLENO_SIN_NUMEROS and corte == {}
+        assert lecturas["n"] == 0, f"la guarda leyó {lecturas['n']} veces una respuesta sin un solo número"
+
+    async def test_un_numero_decidido_no_se_vuelve_a_leer(self, lecturas):
+        """Se lee mientras la 106 espera sus caracteres de detrás; después, nunca más,
+        aunque siga en la ventana."""
+        delante = "Llama a la Línea "
+        respuesta = delante + "106 si lo necesitas. " + RELLENO_SIN_NUMEROS
+
+        mostrado, corte, _ = await por_la_guarda(respuesta, tamano=1)
+
+        assert mostrado == respuesta and corte == {}
+        maximo = len(delante) + 3 + CARACTERES_DESPUES + _NUMERO_MAS_LARGO
+        assert lecturas["n"] <= maximo, (
+            f"la guarda leyó {lecturas['n']} veces un número ya decidido (como mucho, {maximo})"
+        )
+
+    async def test_la_lista_se_normaliza_una_vez_por_respuesta(self, monkeypatch):
+        cuenta = {"n": 0}
+        original = telefonos.normalizar
+
+        def contar(lista):
+            cuenta["n"] += 1
+            return original(lista)
+
+        monkeypatch.setattr(vigilancia, "normalizar", contar)
+        monkeypatch.setattr(telefonos, "normalizar", contar)
+
+        await por_la_guarda("Tienes la Línea 106, la 123 y la 155, y también la línea 141 del ICBF.", tamano=1)
+
+        assert cuenta["n"] == 1, f"la lista se normalizó {cuenta['n']} veces en una respuesta"
 
 
 class TestLaFrase:
