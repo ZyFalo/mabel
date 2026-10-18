@@ -155,7 +155,7 @@ export default function InfoHint({ text, large = false, className }: InfoHintPro
             color: 'var(--white, #fff)',
             borderRadius: 8,
             padding: '8px 10px',
-            fontSize: 11.5,
+            fontSize: 'var(--text-xs)',
             lineHeight: 1.45,
             boxShadow:
               '0 8px 24px -6px rgba(26, 17, 16, 0.18), 0 4px 8px -2px rgba(26, 17, 16, 0.10)',

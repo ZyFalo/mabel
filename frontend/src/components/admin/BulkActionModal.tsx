@@ -361,7 +361,7 @@ export default function BulkActionModal({
               border: '1px solid var(--ink-200)',
               borderRadius: 'var(--r-md)',
               padding: '12px 14px',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               color: 'var(--ink-700)',
               lineHeight: 1.55,
             }}
@@ -483,7 +483,7 @@ export default function BulkActionModal({
                   border: '1px solid var(--ink-200)',
                   borderRadius: 'var(--r-md)',
                   padding: '10px 12px',
-                  fontSize: 13.5,
+                  fontSize: 'var(--text-base)',
                   color: 'var(--ink-900)',
                   background: submitting ? 'var(--ink-50)' : 'var(--white)',
                   resize: 'none',

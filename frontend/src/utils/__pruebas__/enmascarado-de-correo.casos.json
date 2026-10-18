@@ -1,0 +1,72 @@
+{
+  "_que_es": "La tabla común de la regla de enmascarado de correo (D-04). La leen las dos suites: frontend/src/utils/__pruebas__/enmascarado-de-correo.test.ts y backend/tests/test_email_masking.py (TestLaMismaTablaQueElPanel). La regla es la de backend/app/core/enmascarado.py: la primera letra de la parte local, «***@» y el dominio, sin tocar las mayúsculas; la parte local se oculta entera si tiene menos de dos caracteres, porque «a***@» reconstruiría el correo; y sin correo o sin arroba, «***@***». Los caracteres se cuentan como los cuenta Python, por puntos de código: un emoji es un carácter, no dos. Un caso nuevo va aquí y lo prueban los dos lados a la vez.",
+  "casos": [
+    {
+      "correo": "juan.perez@academia.umb.edu.co",
+      "mascara": "j***@academia.umb.edu.co",
+      "por_que": "el caso normal"
+    },
+    {
+      "correo": "mgomez@academia.umb.edu.co",
+      "mascara": "m***@academia.umb.edu.co",
+      "por_que": "sin punto en la parte local"
+    },
+    {
+      "correo": "ab@x.co",
+      "mascara": "a***@x.co",
+      "por_que": "dos caracteres: ya se puede dar la primera"
+    },
+    {
+      "correo": "a@academia.umb.edu.co",
+      "mascara": "***@academia.umb.edu.co",
+      "por_que": "una sola letra: «a***@» diría que la parte local es exactamente «a»"
+    },
+    {
+      "correo": "JOSE.MARTINEZ@ACADEMIA.UMB.EDU.CO",
+      "mascara": "J***@ACADEMIA.UMB.EDU.CO",
+      "por_que": "las mayúsculas se conservan, no se pasa a minúscula"
+    },
+    {
+      "correo": "josé.muñoz@academia.umb.edu.co",
+      "mascara": "j***@academia.umb.edu.co",
+      "por_que": "letras con tilde dentro de la parte local"
+    },
+    {
+      "correo": "Ñandú@umb.edu.co",
+      "mascara": "Ñ***@umb.edu.co",
+      "por_que": "la primera letra con tilde se conserva entera"
+    },
+    {
+      "correo": "😀@umb.edu.co",
+      "mascara": "***@umb.edu.co",
+      "por_que": "un emoji es UN carácter: se oculta como cualquier parte local de uno"
+    },
+    {
+      "correo": "😀x@umb.edu.co",
+      "mascara": "😀***@umb.edu.co",
+      "por_que": "un emoji primero se da entero, no medio par de sustitutos"
+    },
+    {
+      "correo": "estudiante+etiqueta@academia.umb.edu.co",
+      "mascara": "e***@academia.umb.edu.co",
+      "por_que": "una etiqueta con «+» no cambia nada"
+    },
+    {
+      "correo": "@academia.umb.edu.co",
+      "mascara": "***@academia.umb.edu.co",
+      "por_que": "parte local vacía"
+    },
+    {
+      "correo": "a@b@c.co",
+      "mascara": "***@b@c.co",
+      "por_que": "se parte en la PRIMERA arroba, como `str.partition`"
+    },
+    {
+      "correo": "sin-arroba",
+      "mascara": "***@***",
+      "por_que": "no es un correo"
+    },
+    { "correo": "", "mascara": "***@***", "por_que": "vacío" },
+    { "correo": null, "mascara": "***@***", "por_que": "no hay correo" }
+  ]
+}

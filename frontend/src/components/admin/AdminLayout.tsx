@@ -4,6 +4,9 @@ import AdminHeader from './AdminHeader'
 import AdminSidebar from './AdminSidebar'
 import ChangePasswordModal from '../settings/ChangePasswordModal'
 import { useAdminStore } from '../../stores/adminStore'
+// Lo que el panel no puede escribir en línea (consultas de anchura y de
+// contenedor). Aparte de `index.css`, que comparte el estudiante.
+import './panel.css'
 
 export default function AdminLayout() {
   const startPolling = useAdminStore((s) => s.startPolling)

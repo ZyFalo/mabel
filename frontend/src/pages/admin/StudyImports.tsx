@@ -287,11 +287,13 @@ function Callout({
       )}
       <div style={{ minWidth: 0 }}>
         {title && (
-          <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: c.title }}>{title}</p>
+          <p style={{ margin: 0, fontSize: 'var(--text-sm)', fontWeight: 700, color: c.title }}>
+            {title}
+          </p>
         )}
         <div
           style={{
-            fontSize: 12.5,
+            fontSize: 'var(--text-sm)',
             lineHeight: 1.6,
             color: 'var(--ink-600)',
             marginTop: title ? 4 : 0,
@@ -355,7 +357,7 @@ function StepRail({ step }: { step: 1 | 2 | 3 }) {
               </span>
               <span
                 style={{
-                  fontSize: 12.5,
+                  fontSize: 'var(--text-sm)',
                   fontWeight: active ? 700 : 600,
                   color: done || active ? 'var(--ink-900)' : 'var(--ink-500)',
                 }}
@@ -413,7 +415,14 @@ function PanelTitle({ children, hint }: { children: React.ReactNode; hint?: stri
         {children}
       </h2>
       {hint && (
-        <p style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.6, color: 'var(--ink-500)' }}>
+        <p
+          style={{
+            margin: '4px 0 0',
+            fontSize: 'var(--text-sm)',
+            lineHeight: 1.6,
+            color: 'var(--ink-500)',
+          }}
+        >
           {hint}
         </p>
       )}
@@ -496,7 +505,7 @@ function KindCard({
         <span
           style={{
             display: 'block',
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             fontWeight: 700,
             color: 'var(--ink-900)',
           }}
@@ -554,7 +563,14 @@ function FormatSheet({ spec }: { spec: KindSpec }) {
   return (
     <div>
       <div className="flex items-center justify-between" style={{ gap: 12, marginBottom: 10 }}>
-        <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-900)' }}>
+        <p
+          style={{
+            margin: 0,
+            fontSize: 'var(--text-sm)',
+            fontWeight: 700,
+            color: 'var(--ink-900)',
+          }}
+        >
           Cómo tiene que venir el archivo
         </p>
         <button
@@ -568,7 +584,7 @@ function FormatSheet({ spec }: { spec: KindSpec }) {
             border: '1px solid var(--ink-200)',
             background: 'var(--white)',
             color: 'var(--ink-600)',
-            fontSize: 11.5,
+            fontSize: 'var(--text-xs)',
             fontWeight: 600,
             cursor: 'pointer',
             fontFamily: 'var(--font-sans)',
@@ -604,7 +620,7 @@ function FormatSheet({ spec }: { spec: KindSpec }) {
               margin: 0,
               padding: '10px 12px',
               fontFamily: MONO,
-              fontSize: 11.5,
+              fontSize: 'var(--text-xs)',
               lineHeight: 1.8,
               color: 'var(--ink-700)',
               whiteSpace: 'pre',
@@ -639,7 +655,7 @@ function FormatSheet({ spec }: { spec: KindSpec }) {
             <dt
               style={{
                 fontFamily: MONO,
-                fontSize: 11.5,
+                fontSize: 'var(--text-xs)',
                 fontWeight: 600,
                 color: 'var(--mabel-700)',
                 flexShrink: 0,
@@ -740,7 +756,7 @@ function DropZone({
           >
             {file.name}
           </p>
-          <p style={{ margin: '2px 0 0', fontSize: 11.5, color: 'var(--ink-500)' }}>
+          <p style={{ margin: '2px 0 0', fontSize: 'var(--text-xs)', color: 'var(--ink-500)' }}>
             {formatBytes(file.size)}
           </p>
         </div>
@@ -756,7 +772,7 @@ function DropZone({
             border: '1px solid var(--ink-200)',
             background: 'var(--white)',
             color: 'var(--ink-600)',
-            fontSize: 11.5,
+            fontSize: 'var(--text-xs)',
             fontWeight: 600,
             cursor: disabled ? 'default' : 'pointer',
             opacity: disabled ? 0.5 : 1,
@@ -822,7 +838,7 @@ function DropZone({
           borderRadius: 'var(--r-full)',
           background: 'var(--ink-900)',
           color: 'var(--white)',
-          fontSize: 12.5,
+          fontSize: 'var(--text-sm)',
           fontWeight: 600,
           cursor: disabled ? 'default' : 'pointer',
           opacity: disabled ? 0.5 : 1,
@@ -982,7 +998,14 @@ function RejectedList({ rows }: { rows: ImportRow[] }) {
   return (
     <div>
       <div className="flex items-center justify-between" style={{ gap: 12, marginBottom: 10 }}>
-        <p style={{ margin: 0, fontSize: 12.5, fontWeight: 700, color: 'var(--ink-900)' }}>
+        <p
+          style={{
+            margin: 0,
+            fontSize: 'var(--text-sm)',
+            fontWeight: 700,
+            color: 'var(--ink-900)',
+          }}
+        >
           Líneas que no entran
         </p>
         <button
@@ -996,7 +1019,7 @@ function RejectedList({ rows }: { rows: ImportRow[] }) {
             border: '1px solid var(--ink-200)',
             background: 'var(--white)',
             color: 'var(--ink-600)',
-            fontSize: 11.5,
+            fontSize: 'var(--text-xs)',
             fontWeight: 600,
             cursor: 'pointer',
             fontFamily: 'var(--font-sans)',
@@ -1022,7 +1045,14 @@ function RejectedList({ rows }: { rows: ImportRow[] }) {
           >
             <LineChip line={r.line} />
             <div style={{ minWidth: 0, flex: 1 }}>
-              <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: 'var(--ink-900)' }}>
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 'var(--text-sm)',
+                  lineHeight: 1.5,
+                  color: 'var(--ink-900)',
+                }}
+              >
                 {r.reason ?? 'El backend no explicó el motivo.'}
               </p>
               <p
@@ -1076,7 +1106,7 @@ function AcceptedRows({ rows, spec }: { rows: ImportRow[]; spec: KindSpec }) {
       <summary
         style={{
           cursor: 'pointer',
-          fontSize: 12.5,
+          fontSize: 'var(--text-sm)',
           fontWeight: 600,
           color: 'var(--ink-600)',
           padding: '2px 0',
@@ -1095,7 +1125,7 @@ function AcceptedRows({ rows, spec }: { rows: ImportRow[]; spec: KindSpec }) {
         }}
       >
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 11.5 }}>
+          <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 'var(--text-xs)' }}>
             <thead>
               <tr style={{ background: 'var(--ink-50)' }}>
                 <th style={thStyle}>Línea</th>
@@ -1126,7 +1156,7 @@ function AcceptedRows({ rows, spec }: { rows: ImportRow[]; spec: KindSpec }) {
                         display: 'inline-block',
                         padding: '1px 7px',
                         borderRadius: 'var(--r-full)',
-                        fontSize: 10.5,
+                        fontSize: 'var(--text-xs)',
                         fontWeight: 700,
                         whiteSpace: 'nowrap',
                         background: r.status === 'create' ? 'var(--success-50)' : 'var(--warn-50)',
@@ -1163,7 +1193,7 @@ function AcceptedRows({ rows, spec }: { rows: ImportRow[]; spec: KindSpec }) {
 const thStyle: React.CSSProperties = {
   textAlign: 'left',
   padding: '7px 10px',
-  fontSize: 10.5,
+  fontSize: 'var(--text-xs)',
   fontWeight: 700,
   textTransform: 'uppercase',
   letterSpacing: '0.06em',
@@ -1427,7 +1457,7 @@ export default function StudyImports() {
       <header style={{ marginBottom: 22 }}>
         <p
           style={{
-            fontSize: 10.5,
+            fontSize: 'var(--text-xs)',
             fontWeight: 700,
             textTransform: 'uppercase',
             letterSpacing: '0.18em',
@@ -1453,7 +1483,7 @@ export default function StudyImports() {
         </h1>
         <p
           style={{
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             lineHeight: 1.6,
             color: 'var(--ink-500)',
             margin: '8px 0 0',
@@ -1764,7 +1794,7 @@ export default function StudyImports() {
                         border: '1px solid var(--ink-200)',
                         background: 'var(--white)',
                         color: 'var(--ink-700)',
-                        fontSize: 12.5,
+                        fontSize: 'var(--text-sm)',
                         fontWeight: 600,
                         fontFamily: 'var(--font-sans)',
                         cursor: busy !== null ? 'default' : 'pointer',
@@ -1881,12 +1911,22 @@ function ResultPanel({
             Importación terminada
           </h2>
           <p
-            style={{ margin: '5px 0 0', fontSize: 13.5, lineHeight: 1.6, color: 'var(--ink-700)' }}
+            style={{
+              margin: '5px 0 0',
+              fontSize: 'var(--text-base)',
+              lineHeight: 1.6,
+              color: 'var(--ink-700)',
+            }}
           >
             {summary}
           </p>
           <p
-            style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.6, color: 'var(--ink-500)' }}
+            style={{
+              margin: '4px 0 0',
+              fontSize: 'var(--text-sm)',
+              lineHeight: 1.6,
+              color: 'var(--ink-500)',
+            }}
           >
             {spec.feeds}
           </p>
@@ -1949,7 +1989,7 @@ function ResultPanel({
             border: '1px solid var(--ink-200)',
             background: 'var(--white)',
             color: 'var(--ink-700)',
-            fontSize: 12.5,
+            fontSize: 'var(--text-sm)',
             fontWeight: 600,
             cursor: 'pointer',
             fontFamily: 'var(--font-sans)',

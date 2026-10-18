@@ -221,7 +221,14 @@ export default function DisableUserModal({
 
         {/* Body */}
         <div style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <p style={{ fontSize: 13.5, color: 'var(--ink-600)', margin: 0, lineHeight: 1.55 }}>
+          <p
+            style={{
+              fontSize: 'var(--text-base)',
+              color: 'var(--ink-600)',
+              margin: 0,
+              lineHeight: 1.55,
+            }}
+          >
             La persona dejará de poder entrar a Mabel IA hasta que alguien de administración vuelva
             a activarle la cuenta. No se borra nada y la acción se puede deshacer. Queda anotada en
             la bitácora de auditoría junto con la razón que escribas, así que escríbela pensando en
@@ -259,7 +266,7 @@ export default function DisableUserModal({
                 border: '1px solid var(--ink-200)',
                 borderRadius: 'var(--r-md)',
                 padding: '10px 12px',
-                fontSize: 13.5,
+                fontSize: 'var(--text-base)',
                 color: 'var(--ink-900)',
                 background: submitting ? 'var(--ink-50)' : 'var(--white)',
                 resize: 'none',

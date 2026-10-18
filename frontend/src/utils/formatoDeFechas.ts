@@ -9,19 +9,17 @@
  * Ninguna de las dos divergencias estaba documentada, así que no había forma
  * de saber si eran decisiones o descuidos.
  *
- * ADOPTADO HOY en Users, Reports, SafetyEvents y AuditLogs. SIGUEN con la
- * suya `Config.tsx:62`, `Dashboard.tsx:190`, `StudentFilePanel.tsx:60` y
- * `:77`, y `UserDetailDrawer.tsx:81` y `:98`. Son seis copias vivas: quien
- * lea esto no debe dar la unificación por terminada.
+ * La adopción está completa desde el 2026-10-17 (⑬, cambio
+ * `repaso-del-panel`): las últimas copias, en Configuración y en las dos
+ * fichas laterales, pasaron a alias de estas funciones con la misma salida, y
+ * `src/test/capa-compartida-del-panel.test.ts` falla si vuelve una. Ese día se
+ * retiró `fechaCorta`, que nunca tuvo consumidor: el Resumen al que estaba
+ * destinada pinta el día de cada evento con `diaSinHora`.
  *
- * Aquí las dos son decisiones, y se dicen en voz alta:
- *
- *   - `fechaCorta` omite el año a propósito: se usa en tarjetas del Resumen
- *     que hablan de los últimos treinta días, donde el año es ruido.
- *   - `fechaYHoraConSegundos` los añade a propósito: en la bitácora hay
- *     acciones que ocurren en el mismo minuto —se ven seis inicios de sesión
- *     seguidos en la captura del 2026-09-21— y sin segundos no se pueden
- *     ordenar de un vistazo.
+ * Una divergencia es decisión, y se dice en voz alta: `fechaYHoraConSegundos`
+ * añade los segundos a propósito. En la bitácora hay acciones que ocurren en
+ * el mismo minuto —se ven seis inicios de sesión seguidos en la captura del
+ * 2026-09-21— y sin segundos no se pueden ordenar de un vistazo.
  *
  * Todo en `es-CO`, que es la configuración de la universidad. Ojo: esto
  * formatea lo que SALE. Los `<input type="date">` de los filtros siguen
@@ -71,23 +69,6 @@ export function fechaYHoraConSegundos(iso: string | null | undefined): string {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-  })
-}
-
-/**
- * Sin año, con hora. Pensada para tarjetas que ya dicen «últimos 30 días».
- *
- * SIN CONSUMIDORES hoy: la escribí al recoger la divergencia del Resumen —que
- * omitía el año— pero el Resumen usa su propia copia y no llegué a migrarlo.
- * Se conserva porque documenta esa decisión y la migración está pendiente; si
- * se decide no hacerla, esto sobra y hay que borrarlo.
- */
-export function fechaCorta(iso: string | null | undefined): string {
-  return formatear(iso, {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
   })
 }
 

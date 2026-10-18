@@ -463,7 +463,7 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
         <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-2">
           Detalle completo (JSON)
         </p>
-        <pre className="bg-white border border-gray-200 rounded-md px-3 py-2 text-[11.5px] font-mono leading-relaxed text-text-primary/80 overflow-x-auto whitespace-pre">
+        <pre className="bg-white border border-gray-200 rounded-md px-3 py-2 text-xs font-mono leading-relaxed text-text-primary/80 overflow-x-auto whitespace-pre">
           {fullJson}
         </pre>
       </div>
@@ -632,7 +632,7 @@ export default function AuditLogs() {
         <div>
           <p
             style={{
-              fontSize: 10.5,
+              fontSize: 'var(--text-xs)',
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.18em',
@@ -661,7 +661,7 @@ export default function AuditLogs() {
           </div>
           <p
             style={{
-              fontSize: 13.5,
+              fontSize: 'var(--text-base)',
               color: 'var(--ink-500)',
               marginTop: 6,
               marginBottom: 0,
@@ -680,14 +680,7 @@ export default function AuditLogs() {
       </header>
 
       {/* Filters */}
-      <FilterBar
-        title={
-          activeFilterCount > 0
-            ? `Filtros (${activeFilterCount} ${activeFilterCount === 1 ? 'activo' : 'activos'})`
-            : 'Filtros'
-        }
-        onReset={activeFilterCount > 0 ? handleResetFilters : undefined}
-      >
+      <FilterBar aplicados={activeFilterCount} onReset={handleResetFilters}>
         <div className="flex flex-col gap-1 min-w-[220px]">
           <label
             htmlFor="filter-actor"

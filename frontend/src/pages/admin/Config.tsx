@@ -5,7 +5,7 @@ import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
 import { esLineaMarcable, recortar } from '../../utils/lineasMarcables'
 import { versionDeLaApp } from '../../utils/versionDeLaApp'
-import { haceCuanto } from '../../utils/formatoDeFechas'
+import { fechaYHora, haceCuanto } from '../../utils/formatoDeFechas'
 import Scrollable from '../../components/ui/Scrollable'
 import InfoHint from '../../components/admin/InfoHint'
 import SeccionDelModelo from '../../components/admin/SeccionDelModelo'
@@ -48,22 +48,8 @@ interface ConsentVersion {
 // Helpers
 // ============================================================================
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+// Vive en `utils/formatoDeFechas` desde el 2026-10-17 (⑬): era una copia.
+const formatDateTime = fechaYHora
 
 function normalizeKeyword(raw: string): string {
   return raw.trim().toLowerCase()
@@ -216,7 +202,7 @@ function VersionBodyToggle({
           className="mt-2 border border-gray-200 rounded-md bg-white overflow-hidden"
         >
           <Scrollable
-            className="p-3 text-[12.5px] font-mono leading-relaxed whitespace-pre-wrap text-text-primary/85"
+            className="p-3 text-sm font-mono leading-relaxed whitespace-pre-wrap text-text-primary/85"
             wrapperStyle={{ maxHeight: 280 }}
           >
             {version.body}
@@ -1192,7 +1178,7 @@ function GuardrailsSection({
                 mientras siga así.
               </p>
               {enabledUpdatedAt && (
-                <p className="text-[11.5px] text-ink-500 mt-1 tabular-nums">
+                <p className="text-xs text-ink-500 mt-1 tabular-nums leading-normal">
                   Apagada desde: {formatDateTime(enabledUpdatedAt)}
                 </p>
               )}
@@ -2000,7 +1986,7 @@ export default function Config() {
       <header style={{ marginBottom: 24 }}>
         <p
           style={{
-            fontSize: 10.5,
+            fontSize: 'var(--text-xs)',
             fontWeight: 700,
             textTransform: 'uppercase',
             letterSpacing: '0.18em',
@@ -2026,7 +2012,7 @@ export default function Config() {
         </h1>
         <p
           style={{
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             color: 'var(--ink-500)',
             marginTop: 6,
             marginBottom: 0,

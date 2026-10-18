@@ -1,22 +1,22 @@
 /**
- * La severidad de un evento de riesgo: el distintivo y su leyenda.
+ * La severidad de un evento de riesgo, o de un reporte: el distintivo y su
+ * leyenda, una sola vez en todo el panel.
  *
- * Vivían dentro de `SafetyEvents.tsx` (líneas 278 y 362) y salen juntos
- * porque la leyenda usa el distintivo: separarlos dejaría dos ficheros que
- * no se entienden el uno sin el otro.
+ * Hasta el 2026-10-17 había tres formas de pintarla: esta, en la cola de
+ * crisis; `SeverityBadge` en Reportes, y un `Chip` local en el Resumen. Las
+ * dos copias no llevaban rol, así que los lectores de pantalla descartaban su
+ * nombre, y la de Reportes pintaba un cuadro gris vacío llamado «Severidad
+ * null» cuando el estudiante no la indicaba (⑬-N1). Ahora las tres pantallas
+ * usan este componente y conservan lo que cada una había decidido:
  *
- * NO son un `Chip`, y la diferencia no es estética. Un chip es una píldora
- * redonda con una palabra; esto es un cuadrado con un número tabular, una
- * variante crítica con aviso, y un nombre accesible que dice en voz alta lo
- * que el número significa. Meterlo en `Chip` obligaría a llenar esa
- * primitiva de excepciones para un solo caso.
+ * - la cola, el número (y el 5 en rojo SÓLIDO con «⚠», porque convive con la
+ *   píldora «Sin revisar» de la misma familia de color y tiene que gritar);
+ * - Reportes (`origen="reporte"`), el 5 en rojo CLARO y sin aviso: esa
+ *   severidad la elige el estudiante al reportar, no la calcula el detector;
+ * - el Resumen (`conEtiqueta`), «4 · Alta»: no tiene leyenda al lado.
  *
- * La leyenda es, además, el mejor patrón de ayuda que tiene el panel: en vez
- * de esconder la escala en un `title` que hay que descubrir dejando el
- * cursor quieto, la pone a la vista plegada, con la definición operativa de
- * cada nivel. Quien llega nueva a la cola de crisis ve números de colores y
- * necesita saber si 4 es mucho o poco: es la columna con la que decide a
- * quién atiende primero.
+ * NO es un `Chip`: es un cuadrado con un número tabular y un nombre accesible
+ * que dice en voz alta lo que el número significa.
  */
 import type { CSSProperties } from 'react'
 import {
@@ -26,10 +26,8 @@ import {
   severityLong,
 } from '../../utils/severity'
 
-// Sin `export`: nadie la usa fuera, y exportar una constante junto a
-// componentes rompe el refresco en caliente de Vite —lo marca
-// `react-refresh/only-export-components`—, que es lo que convierte editar
-// este fichero en recargar la página entera y perder el estado del panel.
+// Sin `export`: exportar una constante junto a componentes rompe el refresco
+// en caliente de Vite (`react-refresh/only-export-components`).
 const NIVELES_DE_SEVERIDAD: SeverityLevel[] = [1, 2, 3, 4, 5]
 
 const ESTILOS: Record<number, CSSProperties> = {
@@ -49,16 +47,6 @@ const ESTILOS: Record<number, CSSProperties> = {
     color: '#C2410C',
     borderColor: 'rgba(234, 88, 12, 0.30)',
   },
-  // El 5 es ROJO SÓLIDO con texto blanco, no el rojo claro de los demás, y
-  // no es una inconsistencia: la píldora de estado «Activo» usa la misma
-  // familia de color en su versión clara, así que un 5 clarito se confunde
-  // con ella de un vistazo. Una coincidencia de ideación crítica tiene que
-  // gritar, y quien revisa la cola decide por esta columna a quién atiende
-  // primero.
-  //
-  // Reports usa el rojo claro para su severidad 5 y eso está bien: allí la
-  // severidad la elige el estudiante al reportar una respuesta, no la
-  // calcula el detector de riesgo, y no convive con ninguna píldora roja.
   5: {
     background: 'var(--danger-700)',
     color: '#fff',
@@ -67,32 +55,83 @@ const ESTILOS: Record<number, CSSProperties> = {
   },
 }
 
-export function DistintivoDeSeveridad({ severidad }: { severidad: number | null }) {
-  if (severidad == null) {
-    // Un guion para los eventos que no analizan contenido —mostrar las
-    // líneas de ayuda, por ejemplo— y por tanto no tienen nivel. Antes se
-    // pintaba el texto «null», que parecía un fallo del panel.
-    return <span style={{ color: 'var(--ink-500)', fontSize: 13 }}>—</span>
+// El 5 de un reporte: rojo claro, sin aviso. La severidad la eligió el
+// estudiante y no convive con ninguna píldora roja.
+const CINCO_DE_REPORTE: CSSProperties = {
+  background: 'var(--danger-50)',
+  color: 'var(--danger-700)',
+  borderColor: 'var(--danger-200)',
+}
+
+const FUERA_DE_ESCALA: CSSProperties = {
+  background: 'var(--ink-100)',
+  color: 'var(--ink-600)',
+  borderColor: 'var(--ink-200)',
+}
+
+/** Por qué falta el nivel, según de dónde venga. */
+const SIN_NIVEL: Record<'detector' | 'reporte', string> = {
+  detector: 'Sin nivel: este evento no analiza el contenido',
+  reporte: 'Sin severidad: el estudiante no la indicó',
+}
+
+/** El número de la API, que llega como entero, como cadena o como nada. */
+function nivelDe(severidad: number | string | null | undefined): number | null {
+  if (severidad == null || severidad === '') return null
+  const n = typeof severidad === 'number' ? severidad : Number(severidad)
+  return Number.isInteger(n) && n > 0 ? n : null
+}
+
+interface DistintivoDeSeveridadProps {
+  severidad: number | string | null | undefined
+  /** `reporte`: la eligió el estudiante. Por omisión, la calculó el detector. */
+  origen?: 'detector' | 'reporte'
+  /** Con la palabra a la vista: «4 · Alta». Para donde no hay leyenda. */
+  conEtiqueta?: boolean
+}
+
+export function DistintivoDeSeveridad({
+  severidad,
+  origen = 'detector',
+  conEtiqueta = false,
+}: DistintivoDeSeveridadProps) {
+  const nivel = nivelDe(severidad)
+
+  if (nivel == null) {
+    // Un guion, y con su motivo: los eventos que no analizan contenido
+    // —mostrar las líneas de ayuda— no tienen nivel, y un reporte puede no
+    // traerlo. Antes se pintaba «null», que parecía un fallo del panel.
+    const motivo = SIN_NIVEL[origen]
+    return (
+      <span
+        role="img"
+        aria-label={motivo}
+        title={motivo}
+        style={{ color: 'var(--ink-500)', fontSize: 'var(--text-sm)' }}
+      >
+        —
+      </span>
+    )
   }
 
-  const estilo = ESTILOS[severidad] ?? {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-600)',
-    borderColor: 'var(--ink-200)',
-  }
-  const critico = severidad >= 5
-  const nombre =
-    severidad >= 1 && severidad <= 5
-      ? severityLong(severidad as SeverityLevel)
-      : `Severidad ${severidad}`
+  const enEscala = nivel >= 1 && nivel <= 5
+  const reporte = origen === 'reporte'
+  const estilo = !enEscala
+    ? FUERA_DE_ESCALA
+    : reporte && nivel === 5
+      ? CINCO_DE_REPORTE
+      : ESTILOS[nivel]
+  const critico = enEscala && nivel === 5 && !reporte
+  const nombre = enEscala ? severityLong(nivel as SeverityLevel) : `Severidad ${nivel}`
+  const visible =
+    conEtiqueta && enEscala ? `${nivel} · ${SEVERITY_LABELS[nivel as SeverityLevel]}` : nivel
 
   return (
     <span
       // `role="img"` no es decorativo: ARIA prohíbe nombrar un elemento sin
       // rol —un `<span>` es `generic`— y la mayoría de lectores de pantalla
       // descartan ahí el `aria-label`. Sin el rol, quien revisa la cola con
-      // un lector oía «4» a secas, que es justo lo que este distintivo dice
-      // resolver: ver números de colores sin saber si 4 es mucho o poco.
+      // un lector oía «4» a secas.
       role="img"
       aria-label={nombre}
       title={nombre}
@@ -100,12 +139,13 @@ export function DistintivoDeSeveridad({ severidad }: { severidad: number | null 
       style={{
         minWidth: critico ? 36 : 28,
         height: 22,
-        padding: critico ? '0 8px' : '0 6px',
+        padding: critico || conEtiqueta ? '0 8px' : '0 6px',
         borderRadius: 6,
-        fontSize: 11,
+        fontSize: 'var(--text-xs)',
         fontWeight: 700,
         border: '1px solid',
         fontVariantNumeric: 'tabular-nums',
+        whiteSpace: 'nowrap',
         gap: 4,
         ...estilo,
       }}
@@ -115,20 +155,28 @@ export function DistintivoDeSeveridad({ severidad }: { severidad: number | null 
           ⚠
         </span>
       )}
-      {severidad}
+      {visible}
     </span>
   )
 }
 
+/**
+ * La escala a la vista, plegada. En una pantalla ancha el resumen enseña ya
+ * los cinco distintivos con su palabra; en una estrecha solo dice «Escala de
+ * severidad: qué significa cada nivel», para no ocupar dos líneas antes del
+ * primer evento (P09). La regla vive en `panel.css`.
+ */
 export function LeyendaDeSeveridad() {
   return (
     <details
+      className="leyenda-de-severidad"
       style={{
         fontFamily: 'var(--font-sans)',
         border: '1px solid var(--ink-200)',
         borderRadius: 10,
         background: '#fff',
         padding: '6px 12px',
+        minWidth: 0,
       }}
     >
       <summary
@@ -138,6 +186,7 @@ export function LeyendaDeSeveridad() {
           alignItems: 'center',
           gap: 8,
           flexWrap: 'wrap',
+          minHeight: 28,
           fontSize: 12,
           color: 'var(--ink-600)',
           listStyle: 'none',
@@ -145,12 +194,22 @@ export function LeyendaDeSeveridad() {
       >
         <span style={{ fontWeight: 600, color: 'var(--ink-700)' }}>Escala de severidad</span>
         {NIVELES_DE_SEVERIDAD.map((n) => (
-          <span key={n} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <span
+            key={n}
+            className="leyenda-de-severidad__muestra"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+          >
             <DistintivoDeSeveridad severidad={n} />
-            <span style={{ fontSize: 11.5 }}>{SEVERITY_LABELS[n]}</span>
+            <span style={{ fontSize: 'var(--text-xs)' }}>{SEVERITY_LABELS[n]}</span>
           </span>
         ))}
-        <span style={{ fontSize: 11.5, color: 'var(--ink-500)', textDecoration: 'underline' }}>
+        <span
+          style={{
+            fontSize: 'var(--text-xs)',
+            color: 'var(--ink-500)',
+            textDecoration: 'underline',
+          }}
+        >
           Qué significa cada nivel
         </span>
       </summary>
@@ -176,7 +235,14 @@ export function LeyendaDeSeveridad() {
           </li>
         ))}
       </ul>
-      <p style={{ margin: '0 0 4px', fontSize: 11.5, color: 'var(--ink-500)', lineHeight: 1.5 }}>
+      <p
+        style={{
+          margin: '0 0 4px',
+          fontSize: 'var(--text-xs)',
+          color: 'var(--ink-500)',
+          lineHeight: 1.5,
+        }}
+      >
         El nivel lo calcula el sistema a partir de las palabras que encuentra en la conversación. No
         es un diagnóstico: es una señal para decidir a quién mirar primero. Los eventos que no
         analizan contenido —como mostrar las líneas de ayuda— no tienen nivel y aparecen con un

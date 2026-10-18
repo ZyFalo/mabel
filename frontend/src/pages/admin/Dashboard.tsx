@@ -212,7 +212,7 @@ function Chip({
       style={{
         padding: '2px 9px',
         borderRadius: 9999,
-        fontSize: 10.5,
+        fontSize: 'var(--text-xs)',
         fontWeight: 600,
         border: '1px solid var(--ink-200)',
         letterSpacing: '0.02em',
@@ -352,7 +352,7 @@ export default function Dashboard() {
         <div>
           <p
             style={{
-              fontSize: 10.5,
+              fontSize: 'var(--text-xs)',
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.18em',
@@ -378,7 +378,7 @@ export default function Dashboard() {
           </h1>
           <p
             style={{
-              fontSize: 13.5,
+              fontSize: 'var(--text-base)',
               color: 'var(--ink-500)',
               marginTop: 6,
               marginBottom: 0,
@@ -397,7 +397,7 @@ export default function Dashboard() {
           {lastUpdated && (
             <p
               style={{
-                fontSize: 11.5,
+                fontSize: 'var(--text-xs)',
                 color: 'var(--ink-500)',
                 margin: 0,
                 fontVariantNumeric: 'tabular-nums',
@@ -419,7 +419,7 @@ export default function Dashboard() {
               gap: 6,
               padding: '8px 14px',
               borderRadius: 9999,
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               fontWeight: 600,
               background: 'var(--white)',
               border: '1px solid var(--ink-200)',
@@ -993,7 +993,7 @@ function ChartCard({
         {subtitle && (
           <p
             style={{
-              fontSize: 11.5,
+              fontSize: 'var(--text-xs)',
               color: 'var(--ink-500)',
               marginTop: 3,
               marginBottom: 0,

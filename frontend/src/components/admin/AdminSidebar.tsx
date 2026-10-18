@@ -146,7 +146,7 @@ function AccountAction({
         gap: 6,
         padding: '6px 8px',
         borderRadius: 8,
-        fontSize: 11.5,
+        fontSize: 'var(--text-xs)',
         fontWeight: 600,
         color: 'var(--ink-300)',
         background: 'transparent',
@@ -301,7 +301,7 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
               background: 'var(--ink-800)',
               border: '1px solid var(--ink-700)',
               color: 'var(--ink-200)',
-              fontSize: 10.5,
+              fontSize: 'var(--text-xs)',
               fontWeight: 600,
               lineHeight: 1.4,
             }}
@@ -351,7 +351,7 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
                             gap: 10,
                             padding: '8px 10px',
                             borderRadius: 8,
-                            fontSize: 13.5,
+                            fontSize: 'var(--text-base)',
                             fontWeight: isActive ? 600 : 500,
                             color: isActive ? 'var(--white)' : 'var(--ink-300)',
                             background: isActive ? 'var(--mabel-600)' : 'transparent',
@@ -465,7 +465,7 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
               <p
                 className="truncate"
                 style={{
-                  fontSize: 11.5,
+                  fontSize: 'var(--text-xs)',
                   color: 'var(--ink-100)',
                   fontWeight: 600,
                   margin: 0,

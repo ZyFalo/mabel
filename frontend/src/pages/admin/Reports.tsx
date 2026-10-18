@@ -788,7 +788,7 @@ export default function Reports() {
         <div>
           <p
             style={{
-              fontSize: 10.5,
+              fontSize: 'var(--text-xs)',
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.18em',
@@ -814,7 +814,7 @@ export default function Reports() {
           </h1>
           <p
             style={{
-              fontSize: 13.5,
+              fontSize: 'var(--text-base)',
               color: 'var(--ink-500)',
               marginTop: 6,
               marginBottom: 0,
@@ -882,14 +882,7 @@ export default function Reports() {
       </div>
 
       {/* Filters */}
-      <FilterBar
-        title={
-          activeFilterCount > 0
-            ? `Filtros (${activeFilterCount} ${activeFilterCount === 1 ? 'activo' : 'activos'})`
-            : 'Filtros'
-        }
-        onReset={activeFilterCount > 0 ? handleResetFilters : undefined}
-      >
+      <FilterBar aplicados={activeFilterCount} onReset={handleResetFilters}>
         <div className="flex flex-col gap-1 min-w-[160px]">
           <label
             htmlFor="filter-reason"

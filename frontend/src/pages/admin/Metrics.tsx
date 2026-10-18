@@ -1441,7 +1441,7 @@ export default function Metrics() {
         <div>
           <p
             style={{
-              fontSize: 10.5,
+              fontSize: 'var(--text-xs)',
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.18em',
@@ -1467,7 +1467,7 @@ export default function Metrics() {
           </h1>
           <p
             style={{
-              fontSize: 13.5,
+              fontSize: 'var(--text-base)',
               color: 'var(--ink-500)',
               marginTop: 6,
               marginBottom: 0,

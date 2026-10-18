@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
+import PanelVacio from '../PanelVacio'
 import {
   CHART_PALETTE,
   TOOLTIP_CONTENT_STYLE,
@@ -42,14 +43,7 @@ export default function DonutChartWrapper({
   const total = data.reduce((acc, d) => acc + (d.value || 0), 0)
 
   if (!data || data.length === 0 || total === 0) {
-    return (
-      <div
-        style={{ height }}
-        className="flex items-center justify-center text-sm text-ink-500 italic"
-      >
-        Sin datos suficientes
-      </div>
-    )
+    return <PanelVacio altura={height}>No hay datos que dibujar en estas fechas.</PanelVacio>
   }
 
   if (!mounted) {
@@ -119,7 +113,7 @@ export default function DonutChartWrapper({
             </span>
           )}
           {centerSubLabel && (
-            <span className="text-[10px] uppercase tracking-wider text-ink-500 mt-1">
+            <span className="uppercase tracking-wider text-ink-500 mt-1" style={{ fontSize: 10 }}>
               {centerSubLabel}
             </span>
           )}

@@ -178,7 +178,7 @@ export default function ChangeEmailModal({
             <p
               style={{
                 margin: '6px 0 0',
-                fontSize: 12.5,
+                fontSize: 'var(--text-sm)',
                 color: 'var(--ink-500)',
                 lineHeight: 1.5,
               }}
@@ -205,7 +205,7 @@ export default function ChangeEmailModal({
 
         <label
           htmlFor="cambiar-correo-nuevo"
-          style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}
+          style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, marginBottom: 5 }}
         >
           Correo nuevo
         </label>
@@ -220,7 +220,7 @@ export default function ChangeEmailModal({
           style={{
             width: '100%',
             padding: '9px 11px',
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             borderRadius: 9,
             border: '1px solid var(--ink-200)',
             marginBottom: dominioNoInstitucional ? 6 : 14,
@@ -240,7 +240,7 @@ export default function ChangeEmailModal({
 
         <label
           htmlFor="cambiar-correo-motivo"
-          style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}
+          style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, marginBottom: 5 }}
         >
           Motivo
         </label>
@@ -253,20 +253,27 @@ export default function ChangeEmailModal({
           style={{
             width: '100%',
             padding: '9px 11px',
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             borderRadius: 9,
             border: '1px solid var(--ink-200)',
             resize: 'vertical',
             fontFamily: 'inherit',
           }}
         />
-        <p style={{ margin: '5px 0 14px', fontSize: 11.5, color: 'var(--ink-500)' }}>
+        <p style={{ margin: '5px 0 14px', fontSize: 'var(--text-xs)', color: 'var(--ink-500)' }}>
           {motivoCorto
             ? `Mínimo ${MIN_REASON_LENGTH} caracteres.`
             : `${reason.trim().length} / ${MAX_REASON_LENGTH}`}
         </p>
 
-        <p style={{ margin: '0 0 14px', fontSize: 11.5, color: 'var(--ink-500)', lineHeight: 1.5 }}>
+        <p
+          style={{
+            margin: '0 0 14px',
+            fontSize: 'var(--text-xs)',
+            color: 'var(--ink-500)',
+            lineHeight: 1.5,
+          }}
+        >
           Se enviará un aviso a las <strong>dos</strong> direcciones. Si el correo antiguo ya no
           existe, ese aviso rebotará y no pasa nada: el cambio queda hecho igual.
         </p>
@@ -276,7 +283,7 @@ export default function ChangeEmailModal({
             role="alert"
             style={{
               margin: '0 0 12px',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               color: 'var(--danger-700)',
               background: 'var(--danger-50)',
               border: '1px solid var(--danger-200)',
@@ -298,7 +305,7 @@ export default function ChangeEmailModal({
               border: '1px solid var(--ink-200)',
               background: 'transparent',
               color: 'var(--ink-600)',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               fontWeight: 600,
               cursor: 'pointer',
             }}
@@ -315,7 +322,7 @@ export default function ChangeEmailModal({
               border: '1px solid var(--mabel-600)',
               background: 'var(--mabel-600)',
               color: '#fff',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               fontWeight: 600,
               cursor: puedeEnviar ? 'pointer' : 'not-allowed',
               opacity: puedeEnviar ? 1 : 0.5,

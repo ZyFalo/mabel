@@ -75,7 +75,7 @@ export default function ExportCsvButton({
     gap: 6,
     padding: '8px 14px',
     borderRadius: 9999,
-    fontSize: 12.5,
+    fontSize: 'var(--text-sm)',
     fontWeight: 600,
     fontFamily: 'var(--font-sans)',
     cursor: 'pointer',

@@ -33,7 +33,7 @@ export default function Pagination({
     gap: 4,
     padding: '6px 12px',
     borderRadius: 9999,
-    fontSize: 12.5,
+    fontSize: 'var(--text-sm)',
     fontWeight: 600,
     color: enabled ? 'var(--ink-700)' : 'var(--ink-400)',
     background: 'var(--white)',
@@ -74,7 +74,7 @@ export default function Pagination({
               border: '1px solid var(--ink-200)',
               background: 'var(--white)',
               color: 'var(--ink-900)',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               fontFamily: 'var(--font-sans)',
               cursor: 'pointer',
             }}

@@ -11,6 +11,7 @@ import DisableUserModal from './DisableUserModal'
 import EnableUserModal from './EnableUserModal'
 import { formatConsentScope, formatConsentStatus, hasNoConsent } from './consentLabels'
 import { formatApiError } from '../../utils/apiError'
+import { fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
 
 /**
  * UserDetailDrawer — ficha única del usuario, en panel lateral.
@@ -74,37 +75,10 @@ interface UserDetailDrawerProps {
   onUserChanged?: () => void
 }
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+// Viven en `utils/formatoDeFechas` desde el 2026-10-17 (⑬): eran copias.
+const formatDateTime = fechaYHora
 
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleDateString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+const formatDate = soloFecha
 
 export default function UserDetailDrawer({
   userId,
@@ -289,7 +263,7 @@ export default function UserDetailDrawer({
               // «Cargando…» y no se corregía.
               id={idTitulo}
               style={{
-                fontSize: 10.5,
+                fontSize: 'var(--text-xs)',
                 fontWeight: 700,
                 textTransform: 'uppercase',
                 letterSpacing: '0.16em',
@@ -745,7 +719,7 @@ function CohortField({
           border: '1px solid var(--ink-200)',
           borderRadius: 'var(--r-md)',
           padding: '7px 10px',
-          fontSize: 12.5,
+          fontSize: 'var(--text-sm)',
           fontFamily: 'var(--font-mono, monospace)',
           color: 'var(--ink-900)',
           background: saving ? 'var(--ink-50)' : '#fff',
@@ -865,7 +839,7 @@ function ActionButton({
         border: palette.border,
         background: palette.background,
         color: palette.color,
-        fontSize: 12.5,
+        fontSize: 'var(--text-sm)',
         fontWeight: 600,
         cursor: disabled ? 'not-allowed' : 'pointer',
         opacity: disabled ? 0.5 : 1,
@@ -894,7 +868,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     <section>
       <h3
         style={{
-          fontSize: 10.5,
+          fontSize: 'var(--text-xs)',
           fontWeight: 700,
           textTransform: 'uppercase',
           letterSpacing: '0.16em',
@@ -935,7 +909,7 @@ function Row({
         gap: 12,
         padding: '8px 12px',
         borderBottom: '1px solid var(--ink-100)',
-        fontSize: 12.5,
+        fontSize: 'var(--text-sm)',
       }}
       className="last:border-b-0"
     >

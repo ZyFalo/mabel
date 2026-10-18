@@ -6,18 +6,18 @@
 
 ## 2. La capa compartida (y ⑬)
 
-- [ ] 2.1 `PaginaDelPanel` y `CabeceraDePagina`, con `components/admin/panel.css` importado desde `AdminLayout`. Prueba: `pagina-del-panel.test.tsx`.
-- [ ] 2.2 `Chip` con `color` y `tamano`; `ChipDeRol`; `TONO_DEL_ESTADO` en `constants/estadosDeEventos.ts`. Pruebas: `chip.test.tsx` (contraste de cada color ≥ 4,5:1, calculado sobre `index.css`) y `rol-en-el-panel.test.tsx`.
-- [ ] 2.3 `DistintivoDeSeveridad` con `origen`, `conEtiqueta` y el guion explicado. Pruebas: `panel-vacio-y-severidad.test.tsx` y `severidad-en-el-panel.test.tsx`.
+- [x] 2.1 (2026-10-17) `PaginaDelPanel` y `CabeceraDePagina`, con `components/admin/panel.css` importado desde `AdminLayout`. Prueba: `pagina-del-panel.test.tsx`.
+- [x] 2.2 (2026-10-17; D1P-M15 cae) `Chip` con `color` y `tamano`; `ChipDeRol`; `TONO_DEL_ESTADO` en `constants/estadosDeEventos.ts`. Pruebas: `chip.test.tsx` (contraste de cada color ≥ 4,5:1, calculado sobre `index.css`) y `rol-en-el-panel.test.tsx`.
+- [x] 2.3 (2026-10-17; D1P-M12 cae) `DistintivoDeSeveridad` con `origen`, `conEtiqueta` y el guion explicado. Pruebas: `panel-vacio-y-severidad.test.tsx` y `severidad-en-el-panel.test.tsx`.
 - [ ] 2.4 `PanelVacio` y `BannerDeError` con `titulo`. Pruebas: `panel-vacio-y-severidad.test.tsx`, `banner-de-error.test.tsx` y `avisos-de-error-del-panel.test.tsx`.
-- [ ] 2.5 Las copias de fecha pasan a alias; se retira `fechaCorta`. Pruebas: `formato-de-fechas.test.ts` («las copias retiradas decían lo mismo»).
-- [ ] 2.6 `utils/enmascaradoDeCorreo.ts` con la tabla común. Prueba: `enmascarado-de-correo.test.ts`.
-- [ ] 2.7 `MenuDeAcciones` (disclosure) y `Pestanas` (tabulación itinerante). Pruebas: `menu-de-acciones.test.tsx` y `pestanas.test.tsx`.
-- [ ] 2.8 `FilterBar` plegable bajo 768 px. Prueba: `filtros-plegables.test.tsx`.
-- [ ] 2.9 `DataTable` con el modo tarjetas y `position: relative` (DEF-13). Prueba: `tabla-de-datos.test.tsx` ampliada.
-- [ ] 2.10 `FranjaDeCifras`, `TarjetaDeAtencion` y `utils/ejesDeGraficas.ts`; los envoltorios de gráficas con `PanelVacio`, ejes enteros y la etiqueta apartada. Pruebas: `ejes-de-graficas.test.ts` y las de los componentes.
+- [x] 2.5 (2026-10-17: cinco copias a alias, `fechaCorta` retirada) Las copias de fecha pasan a alias; se retira `fechaCorta`. Pruebas: `formato-de-fechas.test.ts` («las copias retiradas decían lo mismo»).
+- [x] 2.6 (2026-10-17; D1P-M7 cae) `utils/enmascaradoDeCorreo.ts` con la tabla común. Prueba: `enmascarado-de-correo.test.ts`.
+- [x] 2.7 (2026-10-17; D1P-M29, M30 y M32 caen) `MenuDeAcciones` (disclosure) y `Pestanas` (tabulación itinerante). Pruebas: `menu-de-acciones.test.tsx` y `pestanas.test.tsx`.
+- [x] 2.8 (2026-10-17; D1P-M24 cae) `FilterBar` plegable bajo 768 px. Prueba: `filtros-plegables.test.tsx`.
+- [x] 2.9 (2026-10-17; D1P-M22 y M23 caen) `DataTable` con el modo tarjetas y `position: relative` (DEF-13). Prueba: `tabla-de-datos.test.tsx` ampliada.
+- [x] 2.10 (2026-10-17; D1P-M31 cae) `FranjaDeCifras`, `TarjetaDeAtencion` y `utils/ejesDeGraficas.ts`; los envoltorios de gráficas con `PanelVacio`, ejes enteros y la etiqueta apartada. Pruebas: `ejes-de-graficas.test.ts` y las de los componentes.
 - [ ] 2.11 El arnés de axe endurecido (`e2e/apoyo-panel.ts`) y sus dos metapruebas en `panel-accesibilidad.spec.ts`.
-- [ ] 2.12 Los tamaños fraccionarios del panel, al token; la guarda `src/test/escala-tipografica.test.ts` (el panel, cero; el resto, un trinquete).
+- [x] 2.12 (2026-10-17: 119 conversiones; panel 0, resto 80 con techo; D1P-M20 y M20b caen) Los tamaños fraccionarios del panel, al token; la guarda `src/test/escala-tipografica.test.ts` (el panel, cero; el resto, un trinquete).
 - [ ] 2.13 El escaneo `src/test/capa-compartida-del-panel.test.ts`: ningún contenedor ni `h1` propio, ninguna base de píldora, ningún hueco, aviso o fecha copiados.
 - [ ] 2.14 Mutaciones D1P-M7, M11-M16, M19-M24, M29, M30-M32 y su línea aquí.
 

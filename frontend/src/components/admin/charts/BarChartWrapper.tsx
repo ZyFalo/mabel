@@ -8,7 +8,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import PanelVacio from '../PanelVacio'
 import { hasPlottableValues } from './chartData'
+import { anchoDelEje, formatoDeMiles } from '../../../utils/ejesDeGraficas'
 import {
   AXIS_TICK_STYLE,
   CHART_AXIS_STROKE,
@@ -52,15 +54,22 @@ export default function BarChartWrapper({
   // sin barras y el gráfico miente («sin actividad» en vez de «roto»).
   const seriesKeys = bars.map((b) => b.key)
   if (!hasPlottableValues(data, seriesKeys)) {
-    return (
-      <div
-        style={{ height }}
-        className="flex items-center justify-center text-sm text-ink-500 italic"
-      >
-        Sin datos suficientes
-      </div>
-    )
+    // Red de seguridad, como en `LineChartWrapper`: el hueco común.
+    return <PanelVacio altura={height}>No hay datos que dibujar en estas fechas.</PanelVacio>
   }
+
+  // Miles con separador y el eje con el ancho de su marca más larga, más la
+  // etiqueta: «Fragmentos de texto» pisaba «24000».
+  const escribir = formatY ?? formatoDeMiles
+  const apiladas = bars.some((b) => b.stackId)
+  const maximo = data.reduce((m, fila) => {
+    const valores = seriesKeys
+      .map((k) => fila[k])
+      .filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+    const deLaFila = apiladas ? valores.reduce((a, b) => a + b, 0) : Math.max(0, ...valores)
+    return Math.max(m, deLaFila)
+  }, 0)
+  const anchoEje = anchoDelEje([escribir(Math.round(maximo * 1.25))], !!yLabel)
 
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -82,9 +91,9 @@ export default function BarChartWrapper({
           tick={AXIS_TICK_STYLE}
           tickLine={false}
           axisLine={false}
-          width={48}
+          width={anchoEje}
           allowDecimals={false}
-          tickFormatter={formatY}
+          tickFormatter={escribir}
           label={
             yLabel
               ? {
@@ -93,7 +102,7 @@ export default function BarChartWrapper({
                   position: 'insideLeft',
                   fontSize: 10,
                   fill: '#64748B',
-                  offset: 10,
+                  offset: 0,
                 }
               : undefined
           }

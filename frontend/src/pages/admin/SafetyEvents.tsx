@@ -338,7 +338,7 @@ function StudentIdentityBlock({
       >
         <p
           style={{
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             fontWeight: 700,
             color: 'var(--ink-700)',
             margin: 0,
@@ -348,7 +348,7 @@ function StudentIdentityBlock({
         </p>
         <p
           style={{
-            fontSize: 12.5,
+            fontSize: 'var(--text-sm)',
             color: 'var(--ink-600)',
             lineHeight: 1.55,
             margin: '5px 0 0',
@@ -715,7 +715,7 @@ function ExpandedDetail({
         <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-1">
           Detalle técnico del evento
         </p>
-        <p className="text-[11.5px] text-text-primary/60 leading-relaxed mb-2">
+        <p className="text-xs text-text-primary/60 leading-relaxed mb-2">
           Lo que el sistema anotó en el momento de detectar el evento, tal cual quedó guardado.
           Sirve para revisar o reportar un fallo; no hace falta entenderlo para atender el caso. No
           contiene lo que escribió la persona.
@@ -758,7 +758,7 @@ function ExpandedDetail({
                   {entry.by_role && ROLE_LABEL[entry.by_role] && (
                     <span
                       style={{
-                        fontSize: 10.5,
+                        fontSize: 'var(--text-xs)',
                         fontWeight: 600,
                         padding: '1px 7px',
                         borderRadius: 999,
@@ -1057,7 +1057,7 @@ function SessionGroupCard({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div
             style={{
-              fontSize: 13.5,
+              fontSize: 'var(--text-base)',
               fontWeight: 600,
               color: 'var(--ink-900)',
               fontVariantNumeric: 'tabular-nums',
@@ -1079,7 +1079,9 @@ function SessionGroupCard({
                 >
                   {studentTitle}
                 </span>
-                <span style={{ fontSize: 11.5, fontWeight: 500, color: 'var(--ink-500)' }}>
+                <span
+                  style={{ fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--ink-500)' }}
+                >
                   {tituloDeLaConversacion(group)}
                 </span>
               </>
@@ -1129,7 +1131,7 @@ function SessionGroupCard({
 
           <p
             style={{
-              fontSize: 10.5,
+              fontSize: 'var(--text-xs)',
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.16em',
@@ -1165,7 +1167,7 @@ function SessionGroupCard({
               >
                 <div
                   style={{
-                    fontSize: 11.5,
+                    fontSize: 'var(--text-xs)',
                     color: 'var(--ink-500)',
                     fontVariantNumeric: 'tabular-nums',
                     paddingTop: 2,
@@ -1179,7 +1181,7 @@ function SessionGroupCard({
                     <DistintivoDeSeveridad severidad={ev.severity} />
                     <span
                       style={{
-                        fontSize: 10.5,
+                        fontSize: 'var(--text-xs)',
                         fontWeight: 600,
                         padding: '2px 6px',
                         borderRadius: 4,
@@ -1254,7 +1256,7 @@ function SanitizedPayloadInline({ payload }: { payload: Record<string, unknown> 
   return (
     <div
       style={{
-        fontSize: 11.5,
+        fontSize: 'var(--text-xs)',
         color: 'var(--ink-600)',
         background: 'var(--ink-50)',
         border: '1px solid var(--ink-100)',
@@ -1510,7 +1512,7 @@ export default function SafetyEvents() {
         <div>
           <p
             style={{
-              fontSize: 10.5,
+              fontSize: 'var(--text-xs)',
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.18em',
@@ -1539,7 +1541,7 @@ export default function SafetyEvents() {
               una pantalla que usa personal de bienestar. */}
           <p
             style={{
-              fontSize: 13.5,
+              fontSize: 'var(--text-base)',
               color: 'var(--ink-500)',
               marginTop: 6,
               marginBottom: 0,
@@ -1565,14 +1567,7 @@ export default function SafetyEvents() {
       </header>
 
       {/* Filters */}
-      <FilterBar
-        title={
-          activeFilterCount > 0
-            ? `Filtros (${activeFilterCount} ${activeFilterCount === 1 ? 'activo' : 'activos'})`
-            : 'Filtros'
-        }
-        onReset={activeFilterCount > 0 ? handleResetFilters : undefined}
-      >
+      <FilterBar aplicados={activeFilterCount} onReset={handleResetFilters}>
         {/* Era un campo de texto libre con el marcador «risk_detected,
             redirect_shown, ...»: para filtrar había que teclear de memoria el
             identificador exacto del backend, y una letra de más devolvía cero
@@ -1749,7 +1744,7 @@ export default function SafetyEvents() {
                 padding: 32,
                 textAlign: 'center',
                 color: 'var(--ink-500)',
-                fontSize: 13.5,
+                fontSize: 'var(--text-base)',
               }}
             >
               Cargando…
@@ -1763,7 +1758,7 @@ export default function SafetyEvents() {
                 padding: '32px 24px',
                 textAlign: 'center',
                 color: 'var(--ink-600)',
-                fontSize: 13.5,
+                fontSize: 'var(--text-base)',
                 lineHeight: 1.6,
                 background: '#fff',
                 border: '1px solid var(--ink-200)',
@@ -1787,7 +1782,7 @@ export default function SafetyEvents() {
                       marginTop: 14,
                       padding: '7px 14px',
                       borderRadius: 9999,
-                      fontSize: 12.5,
+                      fontSize: 'var(--text-sm)',
                       fontWeight: 600,
                       color: 'var(--mabel-700)',
                       background: 'var(--mabel-50)',
@@ -1827,7 +1822,7 @@ export default function SafetyEvents() {
           <p
             style={{
               marginTop: 14,
-              fontSize: 11.5,
+              fontSize: 'var(--text-xs)',
               color: 'var(--ink-500)',
               fontStyle: 'italic',
             }}
@@ -1846,7 +1841,7 @@ export default function SafetyEvents() {
           <p
             style={{
               marginTop: 8,
-              fontSize: 11.5,
+              fontSize: 'var(--text-xs)',
               color: 'var(--ink-500)',
               fontStyle: 'italic',
               borderTop: '1px solid var(--ink-200)',

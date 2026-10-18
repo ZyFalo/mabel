@@ -9,7 +9,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import PanelVacio from '../PanelVacio'
 import { hasPlottableValues } from './chartData'
+import { anchoDelEje, formatoDeMiles, sonEnteros } from '../../../utils/ejesDeGraficas'
 import {
   AXIS_TICK_STYLE,
   CHART_AXIS_STROKE,
@@ -37,6 +39,11 @@ interface LineChartWrapperProps {
   /** Disable XAxis date formatting if `dateKey` is not a date string. */
   xKey?: string
   formatY?: (v: number) => string
+  /**
+   * Las marcas del eje vertical, si las elige quien llama: el tiempo de
+   * respuesta las pide a `ejeDeSegundos` para que no se repitan (DEF-10).
+   */
+  marcas?: number[]
 }
 
 export default function LineChartWrapper({
@@ -48,6 +55,7 @@ export default function LineChartWrapper({
   height = 260,
   xKey = 'date',
   formatY,
+  marcas,
 }: LineChartWrapperProps) {
   // Ojo: no basta con `data.length === 0`. Si las filas existen pero
   // ninguna trae un valor numérico bajo las claves de `lines` (típico
@@ -56,15 +64,27 @@ export default function LineChartWrapper({
   // cuando en realidad está roto. Ver `hasPlottableValues`.
   const seriesKeys = lines.map((l) => l.key)
   if (!hasPlottableValues(data, seriesKeys)) {
-    return (
-      <div
-        style={{ height }}
-        className="flex items-center justify-center text-sm text-ink-500 italic"
-      >
-        Sin datos suficientes
-      </div>
-    )
+    // Una red de seguridad: quien llama ya comprueba si hay datos y explica
+    // con sus palabras por qué no los hay. Si aun así llega aquí, el hueco es
+    // el común (⑬, `PanelVacio`), no un aviso propio que no dice por qué.
+    return <PanelVacio altura={height}>No hay datos que dibujar en estas fechas.</PanelVacio>
   }
+
+  // Una serie que cuenta personas o eventos no marca decimales en su eje
+  // («2,25 usuarios»); los números grandes llevan separador de miles; y el
+  // eje mide lo que su marca más larga necesita, con sitio para su etiqueta.
+  const escribir = formatY ?? formatoDeMiles
+  const maximo = data.reduce((m, fila) => {
+    for (const clave of seriesKeys) {
+      const v = fila[clave]
+      if (typeof v === 'number' && Number.isFinite(v)) m = Math.max(m, v)
+    }
+    return m
+  }, 0)
+  const anchoEje = anchoDelEje(
+    (marcas ?? [maximo * 1.25]).map((v) => escribir(Math.round(v))),
+    !!yLabel,
+  )
 
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -82,7 +102,10 @@ export default function LineChartWrapper({
           tick={AXIS_TICK_STYLE}
           tickLine={false}
           axisLine={false}
-          width={48}
+          width={anchoEje}
+          allowDecimals={!sonEnteros(data, seriesKeys)}
+          ticks={marcas}
+          domain={marcas ? [0, marcas[marcas.length - 1]] : undefined}
           label={
             yLabel
               ? {
@@ -91,11 +114,11 @@ export default function LineChartWrapper({
                   position: 'insideLeft',
                   fontSize: 10,
                   fill: '#64748B',
-                  offset: 10,
+                  offset: 0,
                 }
               : undefined
           }
-          tickFormatter={formatY}
+          tickFormatter={escribir}
         />
         <Tooltip
           contentStyle={TOOLTIP_CONTENT_STYLE}

@@ -8,6 +8,7 @@ interface MetricLineWithReferenceProps {
   yLabel?: string
   height?: number
   formatY?: (v: number) => string
+  marcas?: number[]
 }
 
 /**
@@ -22,6 +23,7 @@ export default function MetricLineWithReference({
   yLabel,
   height,
   formatY,
+  marcas,
 }: MetricLineWithReferenceProps) {
   return (
     <LineChartWrapper
@@ -32,6 +34,7 @@ export default function MetricLineWithReference({
       referenceLabel={referenceLabel}
       height={height}
       formatY={formatY}
+      marcas={marcas}
     />
   )
 }

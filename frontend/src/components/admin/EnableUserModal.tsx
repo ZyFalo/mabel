@@ -221,7 +221,14 @@ export default function EnableUserModal({
             gap: 14,
           }}
         >
-          <p style={{ fontSize: 13.5, color: 'var(--ink-600)', margin: 0, lineHeight: 1.55 }}>
+          <p
+            style={{
+              fontSize: 'var(--text-base)',
+              color: 'var(--ink-600)',
+              margin: 0,
+              lineHeight: 1.55,
+            }}
+          >
             {userLabel ? (
               <>
                 Vas a reactivar la cuenta de{' '}

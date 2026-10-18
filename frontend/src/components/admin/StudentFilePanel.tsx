@@ -3,6 +3,7 @@ import apiClient from '../../api/client'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
+import { fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
 
 /**
  * StudentFilePanel — ficha de consulta del estudiante detrás de un evento
@@ -53,37 +54,10 @@ interface StudentFilePanelProps {
   onClose: () => void
 }
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+// Viven en `utils/formatoDeFechas` desde el 2026-10-17 (⑬): eran copias.
+const formatDateTime = fechaYHora
 
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleDateString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+const formatDate = soloFecha
 
 export default function StudentFilePanel({ userId, onClose }: StudentFilePanelProps) {
   const addToast = useToastStore((s) => s.addToast)
@@ -221,7 +195,7 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
               // «Cargando…» y no se corregía.
               id={idTitulo}
               style={{
-                fontSize: 10.5,
+                fontSize: 'var(--text-xs)',
                 fontWeight: 700,
                 textTransform: 'uppercase',
                 letterSpacing: '0.16em',
@@ -443,7 +417,7 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
 }
 
 const LABEL_STYLE: React.CSSProperties = {
-  fontSize: 10.5,
+  fontSize: 'var(--text-xs)',
   fontWeight: 700,
   textTransform: 'uppercase',
   letterSpacing: '0.12em',
@@ -451,7 +425,7 @@ const LABEL_STYLE: React.CSSProperties = {
 }
 
 const HINT_STYLE: React.CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 'var(--text-xs)',
   color: 'var(--ink-500)',
   lineHeight: 1.5,
   margin: '6px 0 0',

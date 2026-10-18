@@ -1,0 +1,505 @@
+/* ============================================================
+   El panel de administración: lo que no se puede escribir en línea
+
+   Vive aparte de `index.css` a propósito. Aquel archivo lo comparte el lado
+   del estudiante, y lo que se ponga aquí no puede cambiar cómo se ve allí:
+   todas las reglas cuelgan de clases que solo existen en el panel. Lo importa
+   `AdminLayout`, que es el único sitio que monta el panel.
+
+   Lo que hay aquí son las tres cosas que los estilos en línea no pueden
+   hacer: consultas de anchura, consultas de contenedor y pseudoclases.
+   Medidas en 17 tamaños de pantalla, de 320×568 a 2560×1440, por
+   `e2e/panel-responsive.spec.ts` (decisión 51 del PO, cambio
+   `repaso-del-panel`).
+   ============================================================ */
+
+/* ---------- La página ----------
+   Un solo contenedor para las ocho páginas (DEF-11). Hasta el 2026-10-17
+   cada una centraba su propio ancho —1440, 1200 o 1180 px— y el título caía
+   en un sitio distinto al pasar de una a otra. En una pantalla de 2560 px el
+   contenido mide 1440 y queda centrado: no se pierde en una línea de 2340. */
+.pagina-del-panel {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--container-2xl);
+  margin-inline: auto;
+  padding: 16px 16px 40px;
+  font-family: var(--font-sans);
+}
+@media (min-width: 640px) {
+  .pagina-del-panel {
+    padding: 24px 24px 48px;
+  }
+}
+@media (min-width: 1024px) {
+  .pagina-del-panel {
+    padding: 32px 32px 56px;
+  }
+}
+
+/* La cabecera de cada página: antetítulo, título y descripción a la
+   izquierda; las acciones a la derecha, o debajo si no caben. `flex-wrap` y
+   no una rejilla: con un título largo y tres acciones, lo correcto es bajar
+   de línea, nunca solaparse (DEF-09 era exactamente eso). */
+.cabecera-de-pagina {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 24px;
+}
+.cabecera-de-pagina__texto {
+  min-width: 0;
+  flex: 1 1 420px;
+}
+.cabecera-de-pagina__titulo {
+  margin: 6px 0 0;
+  font-size: var(--text-3xl);
+  font-weight: 800;
+  line-height: var(--leading-tight);
+  letter-spacing: -0.02em;
+  color: var(--ink-900);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) {
+  .cabecera-de-pagina__titulo {
+    font-size: var(--text-4xl);
+  }
+}
+.cabecera-de-pagina__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+/* ---------- Los botones del panel ----------
+   Las páginas tenían cada una su botón blanco con borde y su `onMouseEnter`
+   para el color. Una clase, con su foco y su estado deshabilitado. */
+.boton-del-panel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 9999px;
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  color: var(--ink-700);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+.boton-del-panel:hover:not(:disabled) {
+  background: var(--ink-50);
+  color: var(--mabel-700);
+  border-color: var(--mabel-200);
+}
+.boton-del-panel:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.boton-del-panel--primario {
+  background: var(--mabel-600);
+  border-color: var(--mabel-600);
+  color: var(--white);
+}
+.boton-del-panel--primario:hover:not(:disabled) {
+  background: var(--mabel-700);
+  border-color: var(--mabel-700);
+  color: var(--white);
+}
+
+/* ---------- Las secciones dentro de una página ----------
+   El Resumen se ordena por preguntas, y cada pregunta es un `h2`. */
+.seccion-del-panel + .seccion-del-panel {
+  margin-top: 32px;
+}
+.seccion-del-panel__titulo {
+  margin: 0 0 4px;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--ink-900);
+  letter-spacing: -0.005em;
+}
+.seccion-del-panel__descripcion {
+  margin: 0 0 14px;
+  font-size: var(--text-sm);
+  color: var(--ink-500);
+  line-height: var(--leading-normal);
+}
+
+/* ---------- Tarjetas del panel ---------- */
+.tarjeta-del-panel {
+  min-width: 0;
+  background: var(--white);
+  border: 1px solid var(--ink-200);
+  border-radius: var(--r-lg);
+  padding: 18px;
+}
+@media (max-width: 639px) {
+  .tarjeta-del-panel {
+    padding: 14px;
+  }
+}
+
+/* ---------- La línea de estado de una página ----------
+   El estado del modelo, «Actualizado» y «Actualizar» en el Resumen; el
+   contador de la cola en Eventos de seguridad. Se parten en varias líneas
+   antes que pisarse (DEF-09). */
+.linea-de-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+/* ---------- La tarjeta de atención del Resumen ----------
+   La tarjeta entera responde al ratón con el mismo recurso que
+   `.tarjeta-metrica` (index.css): el enlace estira su `::after` sobre ella. */
+.tarjeta-de-atencion {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.tarjeta-de-atencion--pendiente {
+  border-color: var(--mabel-200);
+  background: var(--mabel-50);
+  box-shadow: inset 4px 0 0 var(--mabel-600);
+}
+.tarjeta-de-atencion:hover {
+  border-color: var(--mabel-300);
+  box-shadow: var(--shadow-brand);
+}
+.tarjeta-de-atencion--pendiente:hover {
+  box-shadow:
+    inset 4px 0 0 var(--mabel-600),
+    var(--shadow-brand);
+}
+.tarjeta-de-atencion__enlace::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.tarjeta-de-atencion__enlace:focus-visible {
+  outline: none;
+}
+.tarjeta-de-atencion:has(.tarjeta-de-atencion__enlace:focus-visible) {
+  outline: 2px solid var(--mabel-600);
+  outline-offset: 2px;
+}
+.tarjeta-de-atencion .pista-info {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- La franja de cifras ----------
+   Tres o cuatro cifras de una página (Reportes). Desde 640 px, una tarjeta
+   por cifra; debajo, una sola caja con una fila por cifra, que en el móvil
+   ocupa un tercio de lo que ocupaban tres tarjetas apiladas. */
+.franja-de-cifras {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+@media (max-width: 639px) {
+  .franja-de-cifras {
+    display: block;
+    background: var(--white);
+    border: 1px solid var(--ink-200);
+    border-radius: var(--r-lg);
+    overflow: hidden;
+  }
+  .franja-de-cifras > li + li {
+    border-top: 1px solid var(--ink-100);
+  }
+  /* Cada cifra, una fila: la etiqueta y su pista a la izquierda, el número a
+     la derecha. `!important` porque `MetricCard` pinta en línea su caja. */
+  .tarjeta-metrica-compacta {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 2px !important;
+    padding: 12px 14px !important;
+    border: none !important;
+    border-radius: 0 !important;
+  }
+  .tarjeta-metrica-compacta .tarjeta-metrica__cabecera,
+  .tarjeta-metrica-compacta .tarjeta-metrica__pista {
+    grid-column: 1;
+  }
+  .tarjeta-metrica-compacta .tarjeta-metrica__cifra {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    justify-self: end;
+  }
+  .tarjeta-metrica-compacta .tarjeta-metrica__valor {
+    font-size: var(--text-3xl) !important;
+  }
+}
+
+/* ---------- La cola de eventos ---------- */
+.cola-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0 0 16px;
+}
+.cola-estado__cifra {
+  font-size: var(--text-3xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-tight);
+}
+.cola-estado__orden {
+  font-size: var(--text-sm);
+  color: var(--ink-500);
+}
+
+/* La cabecera de una conversación en la vista del revisor clínico: tres
+   líneas legibles en el móvil (gravedad y nombre; código y último evento;
+   recuentos), en vez de una columna de 180 px donde la fecha se partía en
+   tres. */
+.grupo-de-conversacion__cabecera {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+}
+@media (max-width: 639px) {
+  .grupo-de-conversacion__cabecera {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .grupo-de-conversacion__estado {
+    grid-column: 3;
+    justify-self: start;
+  }
+}
+
+/* La escala de severidad, plegada: en una pantalla estrecha el resumen no
+   enseña la fila de cinco distintivos, que ocupaba dos líneas antes del primer
+   evento (P09). Al desplegarla, la lista los explica uno a uno. */
+@media (max-width: 639px) {
+  .leyenda-de-severidad__muestra {
+    display: none !important;
+  }
+}
+
+/* Cada evento de la línea de tiempo: la fecha a la izquierda en una pantalla
+   ancha, encima en una estrecha. */
+.linea-de-tiempo__evento {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 639px) {
+  .linea-de-tiempo__evento {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+
+/* ---------- Las tarjetas de una tabla ----------
+   `DataTable` pinta esto cuando su contenedor es más estrecho que el ancho
+   mínimo de la tabla (ver el componente). */
+.tabla-en-tarjetas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tabla-en-tarjetas__fila {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ink-100);
+}
+.tabla-en-tarjetas__fila:last-child {
+  border-bottom: none;
+}
+.tabla-en-tarjetas__cabecera {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.tabla-en-tarjetas__titulo {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tabla-en-tarjetas__datos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 10px 0 0;
+}
+@container (min-width: 420px) {
+  .tabla-en-tarjetas__datos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.tabla-en-tarjetas__dato {
+  min-width: 0;
+}
+.tabla-en-tarjetas__dato dt {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--ink-500);
+}
+.tabla-en-tarjetas__dato dd {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+  color: var(--ink-900);
+  overflow-wrap: anywhere;
+}
+.contenedor-de-tabla {
+  container-type: inline-size;
+}
+
+/* ---------- Los filtros plegables ----------
+   Bajo 768 px los filtros empiezan plegados (P09): quien abre la cola en el
+   teléfono viene a leer eventos, no a filtrarlos. */
+.filtros-plegables__boton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  color: var(--ink-900);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: 600;
+  cursor: pointer;
+}
+.filtros-plegables__boton[aria-expanded='true'] {
+  border-color: var(--mabel-200);
+  background: var(--mabel-50);
+}
+
+/* ---------- Las pestañas ---------- */
+.pestanas-del-panel {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--r-md);
+  background: var(--white);
+  border: 1px solid var(--ink-200);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 639px) {
+  /* En el móvil, una rejilla de celdas iguales: tres arriba y dos abajo, en
+     vez de dos filas desiguales que parecían un error. */
+  .pestanas-del-panel {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    width: 100%;
+  }
+}
+.pestanas-del-panel__pestana {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-600);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--dur-fast) var(--ease-out);
+}
+.pestanas-del-panel__pestana:hover {
+  background: var(--ink-100);
+  color: var(--ink-900);
+}
+.pestanas-del-panel__pestana[aria-selected='true'] {
+  background: var(--mabel-600);
+  color: var(--white);
+  font-weight: 700;
+}
+.pestanas-del-panel--suaves .pestanas-del-panel__pestana[aria-selected='true'] {
+  background: var(--ink-100);
+  color: var(--ink-900);
+}
+
+/* ---------- La miga de pan en el móvil ----------
+   Bajo 640 px no se pinta «Panel administrativo ›»: la miga dice solo la
+   sección, y puede partirse en dos líneas en vez de cortarse en «Eventos de
+   segu…». */
+@media (max-width: 639px) {
+  .miga-del-panel__raiz {
+    display: none !important;
+  }
+  .miga-del-panel__actual {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    line-height: 1.25;
+  }
+}
+
+/* ---------- La página de Configuración ----------
+   El índice de sus cinco secciones. El título de una sección no queda bajo
+   la cabecera al saltar a ella. */
+.indice-de-secciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+.indice-de-secciones a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  color: var(--ink-700);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+.indice-de-secciones a:hover {
+  color: var(--mabel-700);
+  border-color: var(--mabel-200);
+}
+.seccion-de-configuracion {
+  scroll-margin-top: 16px;
+}

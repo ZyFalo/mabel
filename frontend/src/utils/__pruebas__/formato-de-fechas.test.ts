@@ -4,7 +4,6 @@ import {
   fechaConLoQueHaya,
   fechaYHora,
   fechaYHoraConSegundos,
-  fechaCorta,
   soloFecha,
   fechaDelEstudiante,
   SIN_FECHA,
@@ -38,7 +37,6 @@ describe('formato de fechas del panel', () => {
     it.each(vacios)('%j se pinta como el guion', (valor) => {
       expect(fechaYHora(valor as string | null | undefined)).toBe(SIN_FECHA)
       expect(fechaYHoraConSegundos(valor as string | null | undefined)).toBe(SIN_FECHA)
-      expect(fechaCorta(valor as string | null | undefined)).toBe(SIN_FECHA)
       expect(soloFecha(valor as string | null | undefined)).toBe(SIN_FECHA)
       expect(fechaDelEstudiante(valor as string | null | undefined)).toBe(SIN_FECHA)
     })
@@ -84,17 +82,6 @@ describe('formato de fechas del panel', () => {
     })
   })
 
-  describe('fechaCorta — tarjetas que ya dicen «últimos 30 días»', () => {
-    it('NO lleva el año, a propósito', () => {
-      // Si alguien «arregla» esta omisión creyéndola un descuido, esto cae.
-      expect(fechaCorta(INSTANTE)).not.toContain('2026')
-    })
-
-    it('sí lleva hora', () => {
-      expect(fechaCorta(INSTANTE)).toMatch(/\d{1,2}:\d{2}/)
-    })
-  })
-
   describe('soloFecha — registro, consentimiento, alta', () => {
     it('lleva el año', () => {
       expect(soloFecha(INSTANTE)).toContain('2026')
@@ -113,7 +100,6 @@ describe('formato de fechas del panel', () => {
     const todas = [
       fechaYHora(INSTANTE),
       fechaYHoraConSegundos(INSTANTE),
-      fechaCorta(INSTANTE),
       soloFecha(INSTANTE),
       fechaDelEstudiante(INSTANTE),
     ]
@@ -168,5 +154,59 @@ describe('un día sin hora', () => {
     expect(fechaConLoQueHaya('2026-10-14T04:59:58Z')).toMatch(/\d{1,2}:\d{2}/)
     expect(fechaConLoQueHaya('2026-10-13')).not.toMatch(/:/)
     expect(fechaConLoQueHaya(null)).toBe(SIN_FECHA)
+  })
+})
+
+/**
+ * Las copias retiradas decían lo mismo (⑬, C-3b, cambio `repaso-del-panel`).
+ *
+ * Configuración, la ficha de usuario y la ficha del estudiante tenían su propio
+ * `formatDateTime` y su `formatDate`. Pasaron a ser alias de `fechaYHora` y de
+ * `soloFecha`. Aquí se conservan las opciones con que las escribieron, para
+ * comprobar que la función común da exactamente lo mismo, carácter a carácter,
+ * con las mismas fechas y una inválida.
+ */
+describe('las copias retiradas decían lo mismo', () => {
+  function copia(opciones: Intl.DateTimeFormatOptions, deFecha: boolean) {
+    return (iso: string | null | undefined): string => {
+      if (!iso) return '—'
+      try {
+        const d = new Date(iso)
+        if (Number.isNaN(d.getTime())) return '—'
+        return deFecha
+          ? d.toLocaleDateString('es-CO', opciones)
+          : d.toLocaleString('es-CO', opciones)
+      } catch {
+        return '—'
+      }
+    }
+  }
+  const CON_HORA = {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  } as const
+  const SOLO_DIA = { year: 'numeric', month: '2-digit', day: '2-digit' } as const
+  const ENTRADAS = [
+    INSTANTE,
+    '2026-10-13T02:00:00Z',
+    '2026-12-31T23:59:59Z',
+    '2026-01-01T00:00:00-05:00',
+    null,
+    'no soy una fecha',
+  ]
+
+  it.each([
+    ['Config.tsx · formatDateTime', copia(CON_HORA, false), fechaYHora],
+    ['UserDetailDrawer.tsx · formatDateTime', copia(CON_HORA, false), fechaYHora],
+    ['UserDetailDrawer.tsx · formatDate', copia(SOLO_DIA, true), soloFecha],
+    ['StudentFilePanel.tsx · formatDateTime', copia(CON_HORA, false), fechaYHora],
+    ['StudentFilePanel.tsx · formatDate', copia(SOLO_DIA, true), soloFecha],
+  ] as const)('%s', (_nombre, retirada, comun) => {
+    for (const entrada of ENTRADAS) {
+      expect(comun(entrada), `con ${String(entrada)}`).toBe(retirada(entrada))
+    }
   })
 })

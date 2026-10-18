@@ -11,6 +11,8 @@
  * Reportes conserva su propio vocabulario a propósito: allí `triaged` sí es
  * «En revisión».
  */
+import type { TonoDeChip } from '../components/admin/paletaDeChip'
+
 export type EstadoDeEvento = 'active' | 'reviewed' | 'resolved'
 
 export const NOMBRE_DEL_ESTADO: Record<EstadoDeEvento, string> = {
@@ -25,4 +27,20 @@ export const ESTADOS_DE_EVENTO: readonly EstadoDeEvento[] = ['active', 'reviewed
 /** El nombre de un estado tal y como llega de la API; uno desconocido se muestra tal cual. */
 export function nombreDelEstado(estado: string): string {
   return (NOMBRE_DEL_ESTADO as Record<string, string>)[estado] ?? estado
+}
+
+/**
+ * Qué reclama cada estado de quien mira (cambio `repaso-del-panel`, ⑬): sin
+ * revisar es rojo, revisado ámbar y resuelto verde. Vivía dos veces, en la cola
+ * y en el Resumen, con el mismo mapa escrito a mano.
+ */
+export const TONO_DEL_ESTADO: Readonly<Record<EstadoDeEvento, TonoDeChip>> = {
+  active: 'pendiente',
+  reviewed: 'enCurso',
+  resolved: 'resuelto',
+}
+
+/** El tono de un estado tal y como llega de la API; uno desconocido, neutro. */
+export function tonoDelEstado(estado: string): TonoDeChip {
+  return (TONO_DEL_ESTADO as Record<string, TonoDeChip>)[estado] ?? 'neutro'
 }

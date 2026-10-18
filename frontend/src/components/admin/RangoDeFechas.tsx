@@ -111,7 +111,7 @@ export default function RangoDeFechas({
           id={idAviso}
           role="alert"
           style={{
-            fontSize: 11.5,
+            fontSize: 'var(--text-xs)',
             color: 'var(--danger-700)',
             margin: 0,
             alignSelf: 'flex-end',

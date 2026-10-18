@@ -157,7 +157,7 @@ function StatusBadge({ disabled }: { disabled: boolean }) {
         className="inline-flex items-center"
         style={{
           gap: 6,
-          fontSize: 11.5,
+          fontSize: 'var(--text-xs)',
           color: 'var(--ink-500)',
         }}
       >
@@ -180,7 +180,7 @@ function StatusBadge({ disabled }: { disabled: boolean }) {
       className="inline-flex items-center"
       style={{
         gap: 6,
-        fontSize: 11.5,
+        fontSize: 'var(--text-xs)',
         color: 'var(--success-700)',
         fontWeight: 600,
       }}
@@ -773,7 +773,7 @@ export default function Users() {
         <div>
           <p
             style={{
-              fontSize: 10.5,
+              fontSize: 'var(--text-xs)',
               fontWeight: 700,
               textTransform: 'uppercase',
               letterSpacing: '0.18em',
@@ -799,7 +799,7 @@ export default function Users() {
           </h1>
           <p
             style={{
-              fontSize: 13.5,
+              fontSize: 'var(--text-base)',
               color: 'var(--ink-500)',
               marginTop: 6,
               marginBottom: 0,
@@ -820,7 +820,7 @@ export default function Users() {
               gap: 6,
               padding: '8px 14px',
               borderRadius: 9999,
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               fontWeight: 600,
               background: 'var(--white)',
               border: '1px solid var(--ink-200)',
@@ -887,14 +887,7 @@ export default function Users() {
       </header>
 
       {/* Filters */}
-      <FilterBar
-        title={
-          activeFilterCount > 0
-            ? `Filtros (${activeFilterCount} ${activeFilterCount === 1 ? 'activo' : 'activos'})`
-            : 'Filtros'
-        }
-        onReset={activeFilterCount > 0 ? handleResetFilters : undefined}
-      >
+      <FilterBar aplicados={activeFilterCount} onReset={handleResetFilters}>
         <div className="flex flex-col gap-1 min-w-[220px] flex-1">
           <label
             htmlFor="filter-q"
@@ -1230,7 +1223,7 @@ export default function Users() {
                     background: 'transparent',
                     border: 'none',
                     cursor: 'pointer',
-                    fontSize: 12.5,
+                    fontSize: 'var(--text-sm)',
                     color: 'var(--danger-700)',
                     fontWeight: 500,
                   }}
@@ -1261,7 +1254,7 @@ export default function Users() {
                     background: 'transparent',
                     border: 'none',
                     cursor: 'pointer',
-                    fontSize: 12.5,
+                    fontSize: 'var(--text-sm)',
                     color: 'var(--success-700)',
                     fontWeight: 500,
                   }}
@@ -1298,7 +1291,7 @@ export default function Users() {
                     background: 'transparent',
                     border: 'none',
                     cursor: 'pointer',
-                    fontSize: 12.5,
+                    fontSize: 'var(--text-sm)',
                     color: 'var(--danger-700)',
                     fontWeight: 600,
                   }}
