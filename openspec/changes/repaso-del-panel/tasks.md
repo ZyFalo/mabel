@@ -1,0 +1,97 @@
+## 1. Partida
+
+- [x] 1.1 (2026-10-17: pytest 2701 pasan, 28 saltadas, 15 xfail; vitest 719; eslint 18 avisos; fraccionarios: 123 en el panel y 80 fuera de él; contenedores propios: 8, uno por página) Medir las líneas base (pytest, vitest, eslint) y los recuentos de ⑬ sobre `d7f35b4`: severidades, bases de píldora, huecos, avisos, copias de fecha, rangos, contenedores propios y tamaños fraccionarios del panel y del resto.
+- [x] 1.2 (2026-10-17: 59 pantallas, con su página entera) Capturas del estado de partida a 390×844, 768×1024 y 1440×900, como administración y como revisión clínica (`scratchpad/d1-panel/capturas/antes-*`).
+- [x] 1.3 (2026-10-17: `openspec validate --strict` en verde) Escribir este cambio (`proposal`, `design`, `tasks`, specs) y validarlo con `openspec validate repaso-del-panel --strict`. Decir en el `proposal.md` de ⑬ que queda absorbido aquí.
+
+## 2. La capa compartida (y ⑬)
+
+- [ ] 2.1 `PaginaDelPanel` y `CabeceraDePagina`, con `components/admin/panel.css` importado desde `AdminLayout`. Prueba: `pagina-del-panel.test.tsx`.
+- [ ] 2.2 `Chip` con `color` y `tamano`; `ChipDeRol`; `TONO_DEL_ESTADO` en `constants/estadosDeEventos.ts`. Pruebas: `chip.test.tsx` (contraste de cada color ≥ 4,5:1, calculado sobre `index.css`) y `rol-en-el-panel.test.tsx`.
+- [ ] 2.3 `DistintivoDeSeveridad` con `origen`, `conEtiqueta` y el guion explicado. Pruebas: `panel-vacio-y-severidad.test.tsx` y `severidad-en-el-panel.test.tsx`.
+- [ ] 2.4 `PanelVacio` y `BannerDeError` con `titulo`. Pruebas: `panel-vacio-y-severidad.test.tsx`, `banner-de-error.test.tsx` y `avisos-de-error-del-panel.test.tsx`.
+- [ ] 2.5 Las copias de fecha pasan a alias; se retira `fechaCorta`. Pruebas: `formato-de-fechas.test.ts` («las copias retiradas decían lo mismo»).
+- [ ] 2.6 `utils/enmascaradoDeCorreo.ts` con la tabla común. Prueba: `enmascarado-de-correo.test.ts`.
+- [ ] 2.7 `MenuDeAcciones` (disclosure) y `Pestanas` (tabulación itinerante). Pruebas: `menu-de-acciones.test.tsx` y `pestanas.test.tsx`.
+- [ ] 2.8 `FilterBar` plegable bajo 768 px. Prueba: `filtros-plegables.test.tsx`.
+- [ ] 2.9 `DataTable` con el modo tarjetas y `position: relative` (DEF-13). Prueba: `tabla-de-datos.test.tsx` ampliada.
+- [ ] 2.10 `FranjaDeCifras`, `TarjetaDeAtencion` y `utils/ejesDeGraficas.ts`; los envoltorios de gráficas con `PanelVacio`, ejes enteros y la etiqueta apartada. Pruebas: `ejes-de-graficas.test.ts` y las de los componentes.
+- [ ] 2.11 El arnés de axe endurecido (`e2e/apoyo-panel.ts`) y sus dos metapruebas en `panel-accesibilidad.spec.ts`.
+- [ ] 2.12 Los tamaños fraccionarios del panel, al token; la guarda `src/test/escala-tipografica.test.ts` (el panel, cero; el resto, un trinquete).
+- [ ] 2.13 El escaneo `src/test/capa-compartida-del-panel.test.ts`: ningún contenedor ni `h1` propio, ninguna base de píldora, ningún hueco, aviso o fecha copiados.
+- [ ] 2.14 Mutaciones D1P-M7, M11-M16, M19-M24, M29, M30-M32 y su línea aquí.
+
+## 3. El Resumen
+
+- [ ] 3.1 Las cuatro secciones, `TarjetaDeAtencion` con su enlace, la lista de últimos eventos, la línea de estado que se parte (DEF-09) y el eje de segundos (DEF-10). Prueba: `resumen-por-preguntas.test.tsx`; se ajustan `eventos-sueltos.test.tsx`, `checkin-fuera-del-panel.test.tsx` y `resumen-no-despierta-al-modelo.test.tsx` si dependían de la tabla.
+- [ ] 3.2 `BannerDeError` («Reintentar cargar el resumen»), sin `EmptyChart` ni `Chip` locales.
+- [ ] 3.3 Mutaciones D1P-M16, M17 y M25.
+
+## 4. Eventos de seguridad
+
+- [ ] 4.1 El contador de la cola, la línea del orden, los filtros y la escala plegables (P09).
+- [ ] 4.2 La cabecera de cada conversación y la línea de tiempo en el móvil; la paginación de la vista por conversaciones.
+- [ ] 4.3 El detalle de la lista: resumen, acción, historial, datos y el registro técnico plegado.
+- [ ] 4.4 Prueba: `cola-de-eventos-en-el-movil.test.tsx`; siguen en verde `estados-de-eventos-en-el-panel`, `cola-sin-llaves`, `eventos-sueltos` y `cola-de-crisis-al-fallar`.
+- [ ] 4.5 Mutaciones D1P-M26 y M27.
+
+## 5. Reportes
+
+- [ ] 5.1 `FranjaDeCifras`, `DistintivoDeSeveridad origen="reporte"` (⑬-N1), motivos con `Chip color`, el enlace «Ver ficha», el detalle reordenado y las tarjetas.
+- [ ] 5.2 Mutación D1P-M11.
+
+## 6. Usuarios y su ficha
+
+- [ ] 6.1 El listado: cabecera común, el total en la línea de resultados, fechas sin partir (DEF-15), tarjetas, `ChipDeRol` y `Chip` para el consentimiento; la barra en lote con `MenuDeAcciones`.
+- [ ] 6.2 La ficha: cabecera con nombre, correo, rol y estado; secciones reordenadas; voz corregida y sin «Voz elegida» (DEF-03); el pie con «Cerrar» y «Acciones sobre la cuenta» (P10); `BannerDeError`. Prueba: `ficha-con-acciones-agrupadas.test.tsx`; se ajusta `cajon-de-usuario.test.tsx`.
+- [ ] 6.3 Mutaciones D1P-M28.
+
+## 7. Métricas
+
+- [ ] 7.1 La barra con `RangoDeFechas`, plegable; «Actualizar» y «Exportar CSV» en la cabecera; `Pestanas`.
+- [ ] 7.2 Ejes (DEF-10), fichas de un día (CAL2-03), `PanelVacio` y `BannerDeError` en vez de `TabState`; ⑬-N5.
+- [ ] 7.3 Pruebas: `rango-de-metricas.test.tsx`, `metricas-rendimiento-un-dia.test.tsx`; siguen `metricas-seguridad-sin-grupo` y `checkin-fuera-del-panel`.
+- [ ] 7.4 Mutaciones D1P-M1 y M18.
+
+## 8. Cargar datos del estudio
+
+- [ ] 8.1 Contenedor y cabecera comunes (DEF-11); las dos regiones desplazables alcanzables con el teclado (DEF-24).
+
+## 9. Configuración
+
+- [ ] 9.1 Contenedor y cabecera comunes (DEF-11), el índice de secciones y `BannerDeError`.
+- [ ] 9.2 C-4: `OverrideConfirmModal` y `DisableGuardrailsModal` en `components/admin/`, con `useDialogoModal`. Pruebas: `dialogos-de-configuracion.test.tsx` y `modales-son-dialogos.test.tsx`.
+- [ ] 9.3 CAL2-03: el visor del consentimiento con `keyboardScrollable` y nombre. Prueba: `consentimiento-en-configuracion.test.tsx`.
+- [ ] 9.4 «Modelo de lenguaje»: solo el contenedor, los tamaños y ⑬-N4.
+- [ ] 9.5 Mutaciones D1P-M2 a M6.
+
+## 10. Bitácora
+
+- [ ] 10.1 `ChipDeRol`, `Chip color` para las acciones, fechas sin partir y tarjetas.
+
+## 11. Navegación y versión 1.0.0
+
+- [ ] 11.1 La miga en el móvil; los contadores con `role="img"` y el de reportes en `--warn-700`; el correo del pie con `enmascararCorreo`; la versión en el pie para los dos roles. Prueba: `barra-lateral.test.tsx`.
+- [ ] 11.2 `package.json` a `1.0.0`, `__APP_VERSION__` en Vite, `versionDeLaApp` («1.0.0 · hash»), Configuración → Estado del sistema. Pruebas: `version-de-la-app.test.ts` y `version-en-configuracion.test.tsx`.
+- [ ] 11.3 Mutaciones D1P-M8, M10 y M33.
+
+## 12. Backend
+
+- [ ] 12.1 El día de Bogotá en los filtros de Reportes, Usuarios y la Bitácora (`core/fechas.py`). Prueba: `test_filtros_de_fecha_en_bogota.py`.
+- [ ] 12.2 La tasa sin saludos en la pestaña Seguridad y en el guion de la tesis. Prueba: `test_tasa_sin_saludos.py`.
+- [ ] 12.3 DEF-03: la voz leída de `accessibility`; la ficha sin `voice`.
+- [ ] 12.4 `APP_VERSION`. Prueba: `test_version_de_la_app.py`.
+- [ ] 12.5 `test_mutaciones_del_panel_dejan_rastro.py` y `TestLaMismaTablaQueElPanel`.
+- [ ] 12.6 Mutaciones D1P-M35 a M40.
+
+## 13. Extremo a extremo
+
+- [ ] 13.1 `panel-responsive.spec.ts`: las pantallas en los 17 tamaños, con sus metapruebas (D1P-M34).
+- [ ] 13.2 `panel-estados.spec.ts` al día: la ficha con su desplegable, la tarjeta del Resumen como enlace, y los estados nuevos con axe (el Resumen con pendientes, Reportes con y sin severidad, Rendimiento de un día, el consentimiento largo, apagar la detección con el teclado, la cola en el móvil).
+- [ ] 13.3 Correrlas con el protocolo del cerrojo.
+
+## 14. Cierre
+
+- [ ] 14.1 Capturas después, a 390×844, 768×1024 y 1440×900, con `RESUMEN.md`.
+- [ ] 14.2 `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y `CLAUDE.md` al día.
+- [ ] 14.3 Suites completas e informe.

@@ -1,3 +1,5 @@
+> **Absorbido por `repaso-del-panel` (2026-10-17, decisión 50 del PO).** Este cambio no se implementa por separado: todo lo que propone se hace dentro del repaso del panel, con los ajustes que dice su `design.md` (decisión 3), salvo la segunda pasada de CON2-04 (los tamaños fraccionarios del lado del estudiante), que queda fuera. Al archivar `repaso-del-panel`, este directorio se retira sin archivarse: sus requisitos entran por aquel.
+
 ## Why
 
 La capa compartida del panel (`Chip`, `DistintivoDeSeveridad`, `PanelVacio`, `BannerDeError`, `RangoDeFechas` y `utils/formatoDeFechas.ts`) nació en la reforma del 2026-09-21/22. Se adoptó en los cuatro listados, pero no en el Resumen, Configuración, Métricas ni las dos fichas laterales, y donde no llegó conviven copias que ya divergen:

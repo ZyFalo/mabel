@@ -1,0 +1,61 @@
+## MODIFIED Requirements
+
+### Requirement: La cola del administrador es una lista, y el Resumen muestra eventos sueltos
+Para el administrador, la cola de eventos SHALL pintarse como una lista de eventos, sin la vista por conversaciones ni su conmutador. El conmutador SHALL pintarse para revisión clínica, y decidirse por el rol de quien mira, no por los datos recibidos. El Resumen SHALL pintar «Últimos eventos de seguridad» como una lista con un elemento por evento, con su día, su tipo, su gravedad y su estado, sin conversación.
+
+#### Scenario: El administrador ve la lista
+- **WHEN** el administrador abre la cola de eventos
+- **THEN** ve la lista de eventos y no hay conmutador «Por sesión / Lista de eventos»
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/eventos-sueltos.test.tsx` y el caso «sueltos: el administrador ve la lista, sin conmutador» de `frontend/e2e/panel-estados.spec.ts`, con axe
+
+#### Scenario: Revisión clínica conserva la vista por conversaciones
+- **WHEN** el revisor clínico abre la cola
+- **THEN** ve el conmutador, y por defecto la vista por conversaciones
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/eventos-sueltos.test.tsx`
+
+#### Scenario: El Resumen
+- **GIVEN** cinco eventos recientes
+- **WHEN** el administrador abre el Resumen
+- **THEN** «Últimos eventos de seguridad» tiene un elemento por evento y ninguno lleva conversación
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/eventos-sueltos.test.tsx`
+
+#### Scenario: Guarda invertida
+- **WHEN** el conmutador vuelve a pintarse para el administrador, o el Resumen vuelve a agrupar por conversación
+- **THEN** cae la prueba correspondiente
+- **Verificado por**: las mutaciones de `eventos-sueltos`, grupo 4
+
+## ADDED Requirements
+
+### Requirement: La cola dice cuánto queda sin revisar antes del primer evento
+La cola de eventos SHALL decir, antes de los filtros y de la lista, cuántos eventos quedan sin revisar y en qué orden salen («lo pendiente y lo más grave primero»). La cifra SHALL ser la misma que el contador del menú lateral (`useAdminStore.activeSafetyEvents`), sin pedir nada nuevo al servidor. Con cero SHALL decir que no hay nada sin revisar; sin dato todavía, NO SHALL pintar un cero. Bajo 768 px, los filtros y la escala de severidad SHALL empezar plegados, de modo que el contador y el primer evento queden en la primera pantalla.
+
+#### Scenario: El contador
+- **GIVEN** el menú lateral con 247 eventos sin revisar
+- **WHEN** el revisor clínico, o el administrador, abre la cola
+- **THEN** la página dice «247 sin revisar» antes de los filtros
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cola-de-eventos-en-el-movil.test.tsx`
+
+#### Scenario: En el móvil
+- **GIVEN** una pantalla de 390×844
+- **WHEN** el revisor clínico abre la cola
+- **THEN** los filtros están plegados, la escala dice solo «qué significa cada nivel», y la primera conversación empieza dentro de la primera pantalla
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cola-de-eventos-en-el-movil.test.tsx` y `frontend/e2e/panel-estados.spec.ts` («la cola en un móvil: el contador y el primer evento a la vista»)
+
+#### Scenario: Guarda invertida
+- **WHEN** la cola deja de pintar el contador
+- **THEN** cae la prueba
+- **Verificado por**: mutación D1P-M26 del diseño
+
+### Requirement: La vista por conversaciones llega a todos los eventos
+La vista por conversaciones de revisión clínica SHALL paginar de 100 en 100 eventos, con el mismo componente de paginación que la lista, y SHALL decir que una conversación con eventos en dos páginas aparece en las dos.
+
+#### Scenario: Más de cien eventos
+- **GIVEN** 249 eventos
+- **WHEN** el revisor clínico pasa a la página 2 de la vista por conversaciones
+- **THEN** se piden los eventos 101 a 200 y se agrupan
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cola-de-eventos-en-el-movil.test.tsx`
+
+#### Scenario: Guarda invertida
+- **WHEN** la vista por conversaciones pierde la paginación
+- **THEN** cae la prueba
+- **Verificado por**: mutación D1P-M27 del diseño
