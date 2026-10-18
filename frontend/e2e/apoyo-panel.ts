@@ -14,7 +14,10 @@ import { inyectarAxe } from './apoyo'
  * queden.
  */
 
-const API = 'http://localhost:8000/api/v1'
+// `E2E_API` deja medir contra otro backend local mientras se escribe una
+// prueba, sin tomar el cerrojo de las e2e; la prueba de verdad corre contra
+// el 8000.
+const API = process.env.E2E_API ?? 'http://localhost:8000/api/v1'
 const RAIZ = fileURLToPath(new URL('../..', import.meta.url))
 const BACKEND = path.join(RAIZ, 'backend')
 const PYTHON = process.env.E2E_PYTHON ?? path.join(BACKEND, '.venv', 'bin', 'python')

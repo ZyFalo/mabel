@@ -86,7 +86,7 @@
 
 ## 13. Extremo a extremo
 
-- [ ] 13.1 `panel-responsive.spec.ts`: las pantallas en los 17 tamaños, con sus metapruebas (D1P-M34).
+- [x] 13.1 (2026-10-18: con `medidas-de-pantalla.ts`; seis metapruebas y D1P-M34a-f, M34c2, M40 y M40b caen; encontró Configuración bajo 640 px; sin «Cargar datos» ni la pestaña Estudio, decisión 63) `panel-responsive.spec.ts`: las pantallas en los 17 tamaños, con sus metapruebas (D1P-M34).
 - [ ] 13.2 `panel-estados.spec.ts` al día: la ficha con su desplegable, la tarjeta del Resumen como enlace, y los estados nuevos con axe (el Resumen con pendientes, Reportes con y sin severidad, Rendimiento de un día, el consentimiento largo, apagar la detección con el teclado, la cola en el móvil).
 - [ ] 13.3 Correrlas con el protocolo del cerrojo.
 

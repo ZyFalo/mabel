@@ -549,6 +549,40 @@
   scroll-margin-top: 16px;
 }
 
+/* Una línea de crisis: nombre, número y «Eliminar». Bajo 640 px el nombre
+   ocupa su línea y el número comparte la suya con el botón; con tres
+   columnas no cabía, y la sección, que recorta, escondía el botón. */
+.fila-de-linea-de-crisis {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 180px auto;
+  gap: 8px;
+  align-items: start;
+}
+@media (max-width: 639px) {
+  .fila-de-linea-de-crisis {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .fila-de-linea-de-crisis__nombre {
+    grid-column: 1 / -1;
+  }
+}
+
+/* «Estado del sistema»: el nombre a la izquierda en 260 px; bajo 640 px,
+   encima de su valor. */
+.tabla-de-estado__nombre {
+  width: 260px;
+}
+@media (max-width: 639px) {
+  .tabla-de-estado tr,
+  .tabla-de-estado td {
+    display: block;
+    width: auto;
+  }
+  .tabla-de-estado .tabla-de-estado__nombre {
+    padding-bottom: 0;
+  }
+}
+
 /* ---------- La leyenda de las gráficas ----------
    Recharts pinta el texto de cada entrada del color de su serie, en línea.
    El ámbar de «Reporte» queda a 3,2:1 sobre blanco y el verde a 3,8:1, por

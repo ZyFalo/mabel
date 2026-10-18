@@ -869,6 +869,7 @@ Llaves conocidas (`system_config` table):
 - **Los dos diálogos de la detección** —«Vas a apagar la detección de riesgo» y «Override del bloqueo de estudio»— viven en `components/admin/` (`DisableGuardrailsModal`, `OverrideConfirmModal`) y cumplen el contrato de `useDialogoModal` (C-4): declaraban `aria-modal` sin trampa de foco. Empiezan en la opción segura («Mantener la detección activa», «Cancelar»), no se cierran con Escape mientras se aplica el cambio, y el de apagar devuelve el foco al interruptor: «Aplicar», que lo abrió, se deshabilita al cancelar y el foco se perdía. El botón de confirmar el override es `--warn-700` (el ámbar de Tailwind dejaba el blanco a 2,1:1).
 - **El interruptor de la detección** dice su estado con color: verde encendido y el rojo de peligro apagado, porque apagarla no es un estado neutro. No usa la pista `--mabel-600` del resto de interruptores de la marca: encendido y apagado serían dos rojos.
 - «Modelo de lenguaje» es `SeccionDelModelo` (cambio `motores-declarados`); aquí solo cambia su contenedor. El `text-warning-700` que ⑬-N4 señalaba dentro ya no existe tras ese cambio.
+- **Bajo 640 px** (2026-10-18, lo encontró la matriz de tamaños, §13.9): cada línea de crisis pone el nombre en su propia línea y el número junto a «Eliminar» (`.fila-de-linea-de-crisis`), y «Estado del sistema» apila el nombre de cada fila sobre su valor (`.tabla-de-estado`). La rejilla de tres columnas (nombre, 180 px de número y el botón) y la columna fija de 260 px no cabían, y la sección, que recorta para redondear sus esquinas, escondía «Eliminar» y medio valor sin que la página se desplazara de lado: ni axe ni la comprobación de desplazamiento lo veían.
 - Pruebas: `dialogos-de-configuracion.test.tsx` (D1P-M5, M6 y M6b), `consentimiento-en-configuracion.test.tsx` (el índice y el visor, D1P-M2) y los dos casos nuevos de `components/__pruebas__/modales-son-dialogos.test.tsx` (D1P-M3 y M4). axe en Chromium, sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px, también con el texto completo desplegado.
 
 Sección 05, «Estado del sistema»: la fila «Versión de la app» enseña la versión publicada —la de `frontend/package.json`, 1.0.0 desde el 2026-10-17 (decisión 26), que Vite pone al compilar como `__APP_VERSION__` y que `backend/tests/test_version_de_la_app.py` ata a `APP_VERSION` del backend— y, al lado, el hash corto del commit con el que se construyó lo que sirve producción («1.0.0 · d0beb8f») (`frontend/src/utils/versionDeLaApp.ts`, tarea 7.4 de `limpieza-previa`, 2026-09-27), o «compilación local» si el build no lo recibió. Sirve para confirmar qué versión está desplegada (`docs/DEPLOY_RUNBOOK.md` §3.7).
@@ -1519,6 +1520,29 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 | `backend/tests/test_token_de_prueba.py` (11) | El script que firma los tokens de las pruebas del personal se niega a trabajar contra una base que no sea local o en un entorno que sirve un dominio público |
 
 **Cada prueba nueva se mutó.** Se revirtieron diez de los arreglos de la fase —el reset sin capa, el título, el nivel de `ChartCard`, el botón del correo, el Escape del desplegable, el contraste de `PanelVacio`, la guarda de la cola de crisis, el salto al contenido, la trampa de foco de la ficha y la caja de 24 px de la ayuda— y cuatro de los que trajo su `/review` —la pausa de la ficha, el foco antes de cerrar el desplegable, el nombre estable y la guarda del dominio público—. En los catorce cayó la prueba que dice vigilarlo, con su mensaje.
+
+### 13.6.bis La matriz de tamaños (decisión 51, 2026-10-18)
+
+`frontend/e2e/panel-responsive.spec.ts` recorre el panel en los 17 tamaños de la decisión 51 —seis teléfonos de pie (320×568 a 430×932), dos tumbados (667×375 y 844×390), cuatro tabletas (768×1024 a 1180×820) y cinco escritorios (1280×800 a 2560×1440)— con las pantallas en el estado que se mide: las páginas del administrador —todas menos «Cargar datos del estudio», que se retira con la pestaña Estudio de Métricas (decisión 63)—, las pestañas de Métricas, la ficha con «Acciones sobre la cuenta» desplegado, un evento y un reporte desplegados y el menú del móvil abierto; y, como revisión clínica, la cola con una conversación desplegada, en lista y la ficha del estudiante. Cada pantalla se carga una vez y se cambia el tamaño de la ventana, como al girar el teléfono.
+
+En cada tamaño, seis mediciones (`frontend/e2e/medidas-de-pantalla.ts`), que devuelven una frase por defecto con el elemento que lo tiene:
+
+| Medición | Qué falla |
+|---|---|
+| Desplazamiento lateral | El documento, `<main>` o un diálogo abierto se desplazan de lado. La tabla ancha, que desplaza de lado a propósito, no cuenta |
+| Controles que se pisan | Dos controles se solapan al menos 2×2 px. Se comparan enteros si los desplaza el mismo contenedor (lo que se pisa en `<main>` se pisa al bajar), y si no, solo lo que se ve. Con un diálogo abierto cuenta lo de dentro; con el velo del menú, lo que flota encima; lo de un desplegable abierto no se compara con lo que tapa |
+| Texto cortado | Un texto recortado por su caja o por un antepasado que corta (`overflow: hidden` o `clip`, no uno que desplaza). Se admite la elipsis con el texto entero en `title` |
+| Contenido inalcanzable | Un control recortado por un antepasado que corta, antes del principio de uno que desplaza (el lado izquierdo de un contenido centrado más ancho que su caja) o fijo y fuera de la ventana sin nada que lo desplace hasta ella |
+| Zonas táctiles | WCAG 2.5.8: 24×24 px, contando la capa `::before` que agranda la zona, o el círculo de 24 px centrado en el control no toca otro. Un enlace dentro de una frase queda fuera, como dice la norma |
+| Ancho en una pantalla grande | A 1920 y 2560 px, la página mide 1440 px como mucho, centrada en `<main>`, con su título a la vista |
+
+Lo que recorta a un elemento se lee por su cadena de bloques contenedores, no por sus antepasados: un `position: absolute` se escapa de los que no están posicionados, y un `fixed`, de todos salvo los que llevan `transform` o `filter`. La primera versión daba el menú desplegable de la ficha por recortado por un contenedor que no lo recorta.
+
+**Seis metapruebas** meten cada defecto en una pantalla de verdad y exigen que se vea, con dos contrapruebas: la elipsis con su `title` no es un texto cortado y el enlace dentro de una frase no es una zona táctil pequeña. Los estilos del defecto se ponen por el CSSOM, para que la política de contenido del build no los bloquee. Mutaciones D1P-M34a-f (cada medición apagada) y M34c2 (la elipsis sin `title` admitida) tumban su metaprueba; D1P-M40 y M40b, el arreglo de Configuración deshecho, la de Configuración.
+
+**Lo que encontró** el primer día: Configuración bajo 640 px (§9). Nada más, después de afinar las mediciones contra sus falsos positivos: la tabla de Usuarios a 1280 px, cuyo texto «salía» del contenedor redondeado aunque lo que lo recorta es el que desplaza, y el desplegable de la ficha, que tapa a propósito lo que tiene debajo.
+
+**Solo Chromium.** WebKit no está instalado ni declarado en `playwright.config.ts`, así que Safari no se mide. Tampoco el giro real del teléfono ni el teclado en pantalla: la ventana cambia de tamaño, no de orientación.
 
 ### 13.7 Historial de fixes
 

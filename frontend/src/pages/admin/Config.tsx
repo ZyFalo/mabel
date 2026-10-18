@@ -1424,11 +1424,16 @@ function HotlinesSection({
             {entries.map((entry, idx) => {
               const numberInvalid = entry.number.length > 0 && !esLineaMarcable(entry.number)
               return (
+                // `fila-de-linea-de-crisis` (panel.css): en una pantalla
+                // estrecha el nombre ocupa su línea. La rejilla de tres
+                // columnas no cabía bajo 640 px, y la sección, que recorta,
+                // escondía el botón «Eliminar» y media casilla (medido por
+                // `panel-responsive.spec.ts`, 2026-10-18).
                 <div
                   key={idx}
-                  className="grid grid-cols-[1fr_180px_auto] gap-2 items-start border border-gray-200 rounded-md p-3 bg-white"
+                  className="fila-de-linea-de-crisis border border-gray-200 rounded-md p-3 bg-white"
                 >
-                  <div className="flex flex-col gap-1">
+                  <div className="fila-de-linea-de-crisis__nombre flex flex-col gap-1">
                     <label
                       className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
                       htmlFor={`hot-name-${idx}`}
@@ -1441,10 +1446,10 @@ function HotlinesSection({
                       value={entry.name}
                       onChange={(e) => updateRow(idx, 'name', e.target.value)}
                       placeholder="Línea Vida Bogotá"
-                      className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                      className="w-full min-w-0 border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
                     />
                   </div>
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1 min-w-0">
                     <label
                       className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
                       htmlFor={`hot-num-${idx}`}
@@ -1463,7 +1468,7 @@ function HotlinesSection({
                         numberInvalid ? `hot-num-error-${idx} hot-regla` : 'hot-regla'
                       }
                       className={[
-                        'border rounded-md px-2.5 py-1.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-primary/30',
+                        'w-full min-w-0 border rounded-md px-2.5 py-1.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-primary/30',
                         numberInvalid
                           ? 'border-danger focus:border-danger'
                           : 'border-gray-300 focus:border-primary',
@@ -1658,8 +1663,11 @@ function SystemStatusSection() {
               </div>
             </div>
           )}
+          {/* `tabla-de-estado` (panel.css): bajo 640 px cada fila apila su
+              nombre y su valor. Con la columna del nombre fija en 260 px, a
+              320 px el valor no cabía y el borde redondeado lo recortaba. */}
           <div className="border border-gray-200 rounded-md overflow-hidden">
-            <table className="w-full text-sm">
+            <table className="tabla-de-estado w-full text-sm">
               <tbody>
                 {allRows.map((row, i) => (
                   <tr
@@ -1667,7 +1675,7 @@ function SystemStatusSection() {
                     className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}
                     title={row.detail ?? undefined}
                   >
-                    <td className="px-4 py-3 text-text-primary/70 w-[260px] align-top">
+                    <td className="tabla-de-estado__nombre px-4 py-3 text-text-primary/70 align-top">
                       {row.label}
                     </td>
                     <td className="px-4 py-3 text-text-primary font-medium align-top">
@@ -1675,7 +1683,7 @@ function SystemStatusSection() {
                         <span className="mt-1.5 shrink-0">
                           <StatusDot state={row.status} />
                         </span>
-                        <div className="flex flex-col gap-0.5">
+                        <div className="flex flex-col gap-0.5 min-w-0 break-words">
                           <span>{row.value}</span>
                           {row.detail && (
                             <span className="text-[11px] text-ink-500 font-normal">
