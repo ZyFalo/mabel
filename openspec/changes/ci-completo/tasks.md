@@ -79,8 +79,10 @@
 
 ## 5. Lo que los dobles emulan y `alembic check` no ve (Q-3)
 
-- [ ] 5.1 Escribir `backend/tests/postgres/test_restricciones_en_postgres.py`: borrar un estudiante, y los tres roles y ninguno más. Hoy pasan: comprobar que caen con MB1, MB2 y MB3 aplicadas en la base desechable, y después borrarla y volver a migrarla.
-- [ ] 5.2 Documentación, en el mismo commit que el código: el docstring de `backend/tests/support.py` apunta a la prueba que mantiene honesta su emulación del `ON DELETE SET NULL`, y `docs/TESTING_STRATEGY.md` §4.4 la cita.
+- [x] 5.1 Escribir `backend/tests/postgres/test_restricciones_en_postgres.py`: borrar un estudiante, y los tres roles y ninguno más. Hoy pasan: comprobar que caen con MB1, MB2 y MB3 aplicadas en la base desechable, y después borrarla y volver a migrarla.
+  - **Hecho el 2026-10-17.** `backend/tests/postgres/test_restricciones_en_postgres.py` (2 pruebas). Pasaron a la primera. Mutaciones sobre la base desechable con un `ALTER` (recreada y migrada de nuevo antes de cada una y al final): MB1 (`safety_events.user_id` a `CASCADE`) cae con «el evento de seguridad desapareció con la cuenta»; MB2 (`audit_logs.actor_id` sin su `SET NULL`) cae porque el borrado ya no se completa, y MB2b (a `CASCADE`) con «la fila de bitácora desapareció con la cuenta»; MB3 (sin la CHECK de `users.role`, sin la de `audit_logs.actor_role`, o cada una sin `clinical_reviewer`) cae en las cuatro variantes.
+- [x] 5.2 Documentación, en el mismo commit que el código: el docstring de `backend/tests/support.py` apunta a la prueba que mantiene honesta su emulación del `ON DELETE SET NULL`, y `docs/TESTING_STRATEGY.md` §4.4 la cita.
+  - **Hecho el 2026-10-17.** El docstring de `backend/tests/support.py` apunta a la prueba que mantiene honesta su emulación de la cascada y los `SET NULL`, y `docs/TESTING_STRATEGY.md` §4.4 la cita.
 
 ## 6. La retención de conexiones contra PostgreSQL (compromiso de `capacidad-bajo-carga`)
 

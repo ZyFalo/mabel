@@ -45,6 +45,12 @@ eventos de la cuenta. Se sirven con `cumple_el_where`, que para eso sabe
 también `IS NULL`, `!=` e `IN`. Y borrar un `User` pone a NULL el `user_id` de
 sus eventos, como el `ON DELETE SET NULL` de `safety_events.user_id`.
 
+Estas emulaciones (la cascada y los dos `SET NULL`) son una afirmación sobre
+PostgreSQL que ningún doble puede comprobar, y las vigila
+`tests/postgres/test_restricciones_en_postgres.py::test_borrar_un_estudiante_hace_lo_que_emulan_los_dobles`:
+borra un estudiante de verdad y mira qué se va y qué queda. Si esa prueba falla,
+estos dobles dejaron de representar a la base (cambio `ci-completo`, Q-3).
+
 Desde el 2026-09-26 (R2-5) sabe además si tiene una **transacción abierta**,
 que en la sesión real es una conexión del pool retenida hasta el siguiente
 `commit()` o `rollback()`. La abren las lecturas y las escrituras (`execute`,
