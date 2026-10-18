@@ -2,8 +2,21 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+// La versión de la app, de `package.json` (decisión 26 del PO, cambio
+// `repaso-del-panel`): el panel la enseña junto al hash del commit
+// («1.0.0 · d0beb8f»). Una sola fuente por lado; la del backend es
+// `APP_VERSION`, y `backend/tests/test_version_de_la_app.py` las ata.
+// Importada y no leída con `readFileSync`: una prueba importa este archivo
+// (`sesion-en-el-dispositivo.test.ts`), y ahí `import.meta.url` no es un
+// archivo.
+import paquete from './package.json'
+
+const VERSION_DE_LA_APP = paquete.version
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(VERSION_DE_LA_APP),
+  },
   build: {
     // El manifiesto dice qué trozo importa a cuál. Lo lee
     // `scripts/comprobar-carga-inicial.mjs` para asegurar que el panel de

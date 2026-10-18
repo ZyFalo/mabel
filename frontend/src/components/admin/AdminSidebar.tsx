@@ -18,7 +18,9 @@ import { useAuthStore } from '../../stores/authStore'
 import type { UserRole } from '../../stores/authStore'
 import Scrollable from '../ui/Scrollable'
 import useMediaQuery from '../../hooks/useMediaQuery'
-import { ROLE_LABEL, ROLE_LABEL_COMPACT } from '../../constants/roles'
+import { ROLE_LABEL } from '../../constants/roles'
+import { enmascararCorreo } from '../../utils/enmascaradoDeCorreo'
+import { versionDeLaApp } from '../../utils/versionDeLaApp'
 
 interface NavItem {
   to: string
@@ -98,13 +100,6 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ]
-
-function maskEmail(email?: string | null): string {
-  if (!email || !email.includes('@')) return email ?? ''
-  const [local, domain] = email.split('@')
-  if (!local) return email
-  return `${local.charAt(0).toLowerCase()}***@${domain}`
-}
 
 function getInitials(name?: string | null, email?: string | null): string {
   const source = (name && name.trim()) || (email && email.split('@')[0]) || ''
@@ -239,6 +234,7 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
   }
 
   const initials = getInitials(user?.display_name, user?.email)
+  const versionDelPanel = versionDeLaApp(import.meta.env.VITE_APP_VERSION as string | undefined)
 
   return (
     <aside
@@ -390,12 +386,18 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
                             {item.label}
                           </span>
                           {badgeCount > 0 && (
+                            // `role="img"`: un `aria-label` en un `<span>` sin
+                            // rol es un nombre que los lectores de pantalla
+                            // descartan (⑬-N2), y el contador decía «99+» sin
+                            // más. Y el de reportes, sobre `--warn-700`: el
+                            // blanco sobre `--warn-600` quedaba a 3,19:1 (⑬-N3).
                             <span
+                              role="img"
                               aria-label={getBadgeDescription(item, badgeCount)}
                               title={getBadgeDescription(item, badgeCount)}
                               style={{
                                 background:
-                                  item.badge === 'safety' ? 'var(--danger-600)' : 'var(--warn-600)',
+                                  item.badge === 'safety' ? 'var(--danger-600)' : 'var(--warn-700)',
                                 color: 'var(--white)',
                                 fontSize: 10,
                                 fontWeight: 700,
@@ -471,9 +473,9 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
                   margin: 0,
                   lineHeight: 1.25,
                 }}
-                title={maskEmail(user?.email)}
+                title={enmascararCorreo(user?.email ?? '')}
               >
-                {maskEmail(user?.email)}
+                {enmascararCorreo(user?.email ?? '')}
               </p>
               <p
                 style={{
@@ -488,13 +490,10 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
                   fontWeight: 600,
                 }}
               >
-                {/* «Revisión clínica · v1.0 MVP» no entra en una línea
-                    a 10px con mayúsculas y letterspacing, y partirlo en
-                    dos afea la píldora. De los dos datos, la versión es
-                    trivia de desarrollo y el rol no: quien sobra es la
-                    versión. Del resto se cae «MVP», que es jerga de
-                    proyecto y no significa nada para quien atiende. */}
-                {isClinicalReviewer ? ROLE_LABEL[role] : `${ROLE_LABEL_COMPACT[role]} · v1.0`}
+                {/* El rol, entero. La versión iba aquí al lado, escrita a
+                    mano («ADMIN · V1.0»), y al revisor no se la decía:
+                    ahora va en su línea, debajo, para los dos roles. */}
+                {ROLE_LABEL[role]}
               </p>
             </div>
           </div>
@@ -507,6 +506,21 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
             <AccountAction icon={Lock} label="Cambiar contraseña" onClick={onChangePassword} />
             <AccountAction icon={LogOut} label="Cerrar sesión" onClick={handleLogout} />
           </div>
+          {/* La versión publicada y el commit (decisión 26): la misma que dice
+              Configuración → Estado del sistema, para los dos roles. Sirve
+              para saber, al reportar un fallo, qué está desplegado. */}
+          <p
+            style={{
+              margin: '8px 0 0',
+              padding: '6px 8px 0',
+              borderTop: '1px solid var(--ink-700)',
+              fontSize: 'var(--text-xs)',
+              color: 'var(--ink-300)',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            Mabel IA {versionDelPanel}
+          </p>
         </div>
       </div>
     </aside>

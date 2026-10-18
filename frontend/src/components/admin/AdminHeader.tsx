@@ -173,7 +173,12 @@ export default function AdminHeader({ menuButtonRef }: AdminHeaderProps) {
           anuncian como lo que son y se pueden abrir en otra pestaña. */}
       <nav aria-label="Ubicación" className="min-w-0">
         <ol className="flex items-center min-w-0" style={{ gap: 6 }}>
-          <li className="flex items-center min-w-0">
+          {/* Bajo 640 px la raíz no se pinta, y el tramo actual puede
+              partirse en dos líneas en vez de cortarse en «Eventos de
+              segu…» (`panel.css`, `.miga-del-panel__…`). El título de la
+              página dice lo mismo debajo, completo, pero la miga es el `nav`
+              de «Ubicación» que usa quien navega con lector de pantalla. */}
+          <li className="miga-del-panel__raiz flex items-center min-w-0">
             <Link
               to="/admin"
               className="truncate"
@@ -213,7 +218,7 @@ export default function AdminHeader({ menuButtonRef }: AdminHeaderProps) {
                       fontWeight: 600,
                       fontFamily: 'var(--font-sans)',
                     }}
-                    className="truncate"
+                    className={isLast ? 'miga-del-panel__actual truncate' : 'truncate'}
                   >
                     {crumb.label}
                   </span>

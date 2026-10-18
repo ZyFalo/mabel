@@ -71,9 +71,9 @@
 
 ## 11. Navegación y versión 1.0.0
 
-- [ ] 11.1 La miga en el móvil; los contadores con `role="img"` y el de reportes en `--warn-700`; el correo del pie con `enmascararCorreo`; la versión en el pie para los dos roles. Prueba: `barra-lateral.test.tsx`.
-- [ ] 11.2 `package.json` a `1.0.0`, `__APP_VERSION__` en Vite, `versionDeLaApp` («1.0.0 · hash»), Configuración → Estado del sistema. Pruebas: `version-de-la-app.test.ts` y `version-en-configuracion.test.tsx`.
-- [ ] 11.3 Mutaciones D1P-M8, M10 y M33.
+- [x] 11.1 (2026-10-17: también se oculta el separador de la raíz en el móvil) La miga en el móvil; los contadores con `role="img"` y el de reportes en `--warn-700`; el correo del pie con `enmascararCorreo`; la versión en el pie para los dos roles. Prueba: `barra-lateral.test.tsx`.
+- [x] 11.2 (2026-10-17: `vitest.config.ts` inyecta la misma versión; `hashDeLaCompilacion` aparte) `package.json` a `1.0.0`, `__APP_VERSION__` en Vite, `versionDeLaApp` («1.0.0 · hash»), Configuración → Estado del sistema. Pruebas: `version-de-la-app.test.ts` y `version-en-configuracion.test.tsx`.
+- [x] 11.3 (2026-10-17: M8, M10, M10b y M33 caen) Mutaciones D1P-M8, M10 y M33.
 
 ## 12. Backend
 

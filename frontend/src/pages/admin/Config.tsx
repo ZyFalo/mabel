@@ -1528,7 +1528,8 @@ interface ServicesHealth {
  * refleja la realidad del proceso.
  *
  * Además mostramos:
- *   - Versión de la app: el hash corto del commit (`VITE_APP_VERSION`, ver
+ *   - Versión de la app: la publicada (`package.json`) y el hash corto del
+ *     commit (`VITE_APP_VERSION`), «1.0.0 · d0beb8f» (decisión 26, ver
  *     `utils/versionDeLaApp.ts`).
  *   - Service Worker (PWA) — chequeo client-side (no requiere endpoint).
  *   - Timestamp del último chequeo + "hace X" relativo para que el
@@ -1600,7 +1601,7 @@ function SystemStatusSection() {
       label: 'Versión de la app',
       status: 'na',
       value: appVersion,
-      detail: 'Hash del commit, puesto al compilar (VITE_APP_VERSION)',
+      detail: 'La versión publicada y el commit con el que se compiló',
     },
     {
       label: 'Service Worker (PWA)',

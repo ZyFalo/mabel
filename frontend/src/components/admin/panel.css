@@ -505,7 +505,8 @@
    sección, y puede partirse en dos líneas en vez de cortarse en «Eventos de
    segu…». */
 @media (max-width: 639px) {
-  .miga-del-panel__raiz {
+  .miga-del-panel__raiz,
+  .miga-del-panel__raiz + li > [aria-hidden] {
     display: none !important;
   }
   .miga-del-panel__actual {
