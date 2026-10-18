@@ -88,12 +88,12 @@
 
 - [x] 13.1 (2026-10-18: con `medidas-de-pantalla.ts`; seis metapruebas y D1P-M34a-f, M34c2, M40 y M40b caen; encontró Configuración bajo 640 px; sin «Cargar datos» ni la pestaña Estudio, decisión 63) `panel-responsive.spec.ts`: las pantallas en los 17 tamaños, con sus metapruebas (D1P-M34).
 - [x] 13.2 (2026-10-18: 50 casos contra mis servidores; el estado de la pestaña Estudio, retirado con ella) `panel-estados.spec.ts` al día: la ficha con su desplegable, la tarjeta del Resumen como enlace, y los estados nuevos con axe (el Resumen con pendientes, Reportes con y sin severidad, Rendimiento de un día, el consentimiento largo, apagar la detección con el teclado, la cola en el móvil).
-- [ ] 13.3 Correrlas con el protocolo del cerrojo.
+- [x] 13.3 (2026-10-18, bajo el cerrojo en el 8000/5173: panel-accesibilidad, panel-estados, panel-responsive y motores-declarados, 97 pasan en 3,6 min; politica-de-contenido es del proyecto `build` y no se corrió) Correrlas con el protocolo del cerrojo.
 
 ## 14. Cierre
 
 - [ ] 14.1 Capturas después, a 390×844, 768×1024 y 1440×900, con `RESUMEN.md`.
-- [ ] 14.2 `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y `CLAUDE.md` al día.
+- [x] 14.2 (2026-10-18: ADMIN_PANEL §13.5 y §13.6.bis, FRONTEND_COMPONENTS «Capa compartida, completa», CLAUDE.md) `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y `CLAUDE.md` al día.
 - [ ] 14.3 Suites completas e informe.
 
 ## 15. La retirada del estudio (decisión 63, 2026-10-18)

@@ -355,17 +355,19 @@ Detalle crítico: tanto el contenedor flex como el `<main>` llevan `min-h-0` —
 ##### `AdminHeader.tsx`
 Barra superior 64 px con:
 - Hamburger mobile (display:none en desktop, mostrado por CSS @media en `<768px`). Engancha `menuButtonRef`, la referencia con la que `AdminLayout` le lleva el foco.
-- Breadcrumb: "Panel administrativo › {Sección} › {Detalle}" — `getBreadcrumb(pathname)` mapea cada ruta a su trail. Crumbs intermedios son botones clickables; el último es plain text con `aria-current="page"`.
+- Breadcrumb: "Panel administrativo › {Sección} › {Detalle}" — `getBreadcrumb(pathname)` mapea cada ruta a su trail. Crumbs intermedios son botones clickables; el último es plain text con `aria-current="page"`. Bajo 640 px (2026-10-17) la raíz y su separador no se pintan (`.miga-del-panel__raiz`) y el tramo actual se parte en vez de cortarse (`.miga-del-panel__actual`, en `panel.css`).
 - Pill de usuario con iniciales en chip `mabel-100`, display name, badge con el **rol real** (`ROLE_LABEL_COMPACT`) + botón logout. Antes era un literal «Admin»: le decía «ADMIN» a la psicóloga de bienestar en la única pantalla que usa, lo que además de ser falso sugiere permisos que no tiene.
 
 ##### `AdminSidebar.tsx`
 Sidebar oscura `var(--ink-900)`, 220 px fija. 3 grupos:
 
 ```
-Operación: Dashboard · Safety events (badge) · Reportes (badge)
-Datos:     Métricas · Usuarios
-Sistema:   Configuración · Logs
+Atención diaria: Resumen · Eventos de seguridad (contador) · Reportes (contador)
+Datos:           Métricas · Usuarios
+Sistema:         Configuración · Bitácora
 ```
+
+«Cargar datos del estudio», el tercero de «Datos» desde la fase 5, se retiró el 2026-10-18 (decisión 63): los cuestionarios del estudio se pasan y se analizan fuera de la aplicación.
 
 Badges leen `pendingReports` y `activeSafetyEvents` del `useAdminStore`. Active item: `bg mabel-600`, border-left `mabel-300` 3 px, padding-left 7. Footer: profile pill con email enmascarado (`enmascararCorreo` de `utils/enmascaradoDeCorreo.ts`, la regla del backend, desde el 2026-10-17; antes una `maskEmail` propia que reconstruía un correo de una letra), el rol real y dos acciones (`AccountAction`): «Cambiar contraseña» (2026-10-13, llama a `onChangePassword`; el diálogo lo pinta `AdminLayout`) y «Cerrar sesión». Las ven los dos roles de personal. Debajo, la versión para los dos roles: «Mabel IA 1.0.0 · d0beb8f» (`versionDeLaApp`). Los contadores llevan `role="img"` con su frase por nombre, y el de reportes va sobre `--warn-700` (4,5:1). Tests: `components/admin/__pruebas__/barra-lateral.test.tsx`.
 
@@ -375,7 +377,7 @@ Badges leen `pendingReports` y `activeSafetyEvents` del `useAdminStore`. Active 
 
 #### Capa compartida (2026-09-21)
 
-Hasta esta fecha el panel tenía el mismo código escrito una vez por página. Lo que sigue lo reúne; cada pieza dice en su cabecera **a cuántas copias sustituye y cuáles siguen vivas**, porque la adopción está a medias a propósito: se migraron los cuatro listados (Usuarios, Reportes, Eventos de seguridad, Bitácora) y no Dashboard, Métricas ni Configuración, que no son listados.
+Hasta esta fecha el panel tenía el mismo código escrito una vez por página. Lo que sigue lo reúne; cada pieza dice en su cabecera **a cuántas copias sustituye y cuáles siguen vivas**, porque la adopción quedó a medias a propósito: se migraron los cuatro listados (Usuarios, Reportes, Eventos de seguridad, Bitácora) y no Dashboard, Métricas ni Configuración, que no son listados. **Se completó el 2026-10-17** (cambio `repaso-del-panel`, que absorbió ⑬ `coherencia-del-panel`): ver «Capa compartida, completa» más abajo.
 
 ##### `hooks/useListadoAdmin.ts`
 La máquina de «listado paginado con filtros», que estaba cuatro veces. Expone `datos`, `cargando`, `error`, `recargar` y `fusionar`.
@@ -422,6 +424,49 @@ Formateo de fechas (`fechaYHora`, `fechaYHoraConSegundos`, `fechaCorta`, `soloFe
 
 ##### `utils/versionDeLaApp.ts`
 La versión de la app como la enseña el panel —la fila «Versión de la app» de Configuración y el pie del menú—: «1.0.0 · d0beb8f». La versión sale de `package.json`, que `vite.config.js` (y `vitest.config.ts`, para las pruebas) inyecta como `__APP_VERSION__` (decisión 26, 2026-10-17); el hash corto, del commit que el `Dockerfile` pasa al build como `VITE_APP_VERSION` (`hashDeLaCompilacion`), o «compilación local» sin hash (tarea 7.4 de `limpieza-previa`, 2026-09-27; antes, siempre «0.1.0»). Pruebas: `utils/__pruebas__/version-de-la-app.test.ts` (también que `__APP_VERSION__` es la de `package.json`), `pages/admin/__pruebas__/version-en-configuracion.test.tsx` y `components/admin/__pruebas__/barra-lateral.test.tsx`; en el backend, `tests/test_version_de_la_app.py` ata `package.json` a `APP_VERSION`.
+
+#### Capa compartida, completa (2026-10-17, cambio `repaso-del-panel`)
+
+Las siete páginas pintan con las mismas piezas, y `src/test/capa-compartida-del-panel.test.ts` recorre el código del panel (sin comentarios) y falla, nombrando el archivo, si vuelve una copia: una página sin `PaginaDelPanel` y `CabeceraDePagina`, con su propio ancho centrado o su propio `h1`; una base de píldora propia; `EmptyChart`, «Sin datos suficientes» o `TabState`; un `role="alert"` propio (salvo el aviso de la detección apagada); un formato de fecha o de cifra escrito a mano; o una de las cuatro listas sin `DataTable`, `FilterBar`, `BannerDeError`, `Pagination` y `RangoDeFechas`. Las reglas que cambian con el ancho viven en `components/admin/panel.css`, que importa `AdminLayout`: solo las carga el panel.
+
+##### `components/admin/PaginaDelPanel.tsx`
+`PaginaDelPanel` (`.pagina-del-panel`: 1440 px como mucho, centrado, márgenes de 16, 24 o 32 px según el ancho) y `CabeceraDePagina` (`antetitulo`, `titulo` —el único `h1`—, `descripcion`, `acciones` y `junto`). Las acciones bajan bajo el título cuando no caben, sin solaparse. Cada página tenía su contenedor, de 1440, 1200 o 1180 px, y al pasar de una a otra el título saltaba 10 o 20 px (DEF-11): lo mide `e2e/panel-responsive.spec.ts`, «los títulos caen en el mismo sitio en las siete páginas».
+
+##### `components/admin/TarjetaDeAtencion.tsx`
+Las dos cifras que piden trabajo en el Resumen (P11): `titulo`, `valor` (nulo si el servidor no la mandó: «El servidor no envió esta cifra», nunca un cero), `detalle` y `enlace` a la sección donde se atiende. Es una región con nombre; la tarjeta no es un botón, el enlace sí.
+
+##### `components/admin/FranjaDeCifras.tsx`
+Una fila de cifras con su etiqueta (`cifras`, `nombre`), que en el móvil se vuelve una rejilla de celdas iguales. La usan Reportes y la pestaña Uso de Métricas.
+
+##### `components/admin/MenuDeAcciones.tsx`
+Un desplegable de acciones con el patrón de divulgación, **no** `role="menu"`: el botón lleva `aria-expanded` y `aria-controls`, las opciones son botones que se recorren con Tab, y Escape cierra y devuelve el foco al botón. Cada opción tiene su `tono` (`peligro` para «Deshabilitar…» y «Eliminar…») y puede ir `separadaAntes`; `nota` acompaña al pie. Lo usan la ficha de usuario («Acciones sobre la cuenta», P10) y la barra de la acción masiva. Pruebas: `menu-de-acciones.test.tsx` (D1P-M29, M30).
+
+##### `components/admin/Pestanas.tsx`
+`Pestanas` y `PanelDePestana`: tabulación itinerante (solo la activa en el orden del tabulador), flechas, Inicio y Fin, y `aria-controls` solo en la activa (el panel de las demás no existe). En el móvil, una rejilla de filas iguales: cuántas columnas lo dice el componente en `--pestanas-columnas` (con cuatro, dos y dos). Lo usan Métricas y el conmutador de vista de la cola. Pruebas: `pestanas.test.tsx` (D1P-M32, M44).
+
+##### `components/admin/Chip.tsx` y `ChipDeRol.tsx`
+Desde el 2026-10-17, `Chip` acepta un `color` de paleta además del `tono`, y `tamano: 'compacto'`; todos los colores pasan 4,5:1 (`chip.test.tsx`, D1P-M15). `ChipDeRol` pinta un rol igual en todo el panel: administración en la marca, estudiante en azul, revisión clínica en ámbar y sistema en gris. Antes el rol de administración era gris en una pantalla y rojo en la de al lado.
+
+##### `components/admin/Severidad.tsx` (ampliado)
+`DistintivoDeSeveridad` lleva `origen` (`detector` o `reporte`: el 5 de un reporte va en rojo claro, porque lo eligió el estudiante) y `conEtiqueta` («4 · Alta»). Sin nivel pinta «—» con `role="img"` y su motivo («Sin severidad: el estudiante no la indicó»), en vez de «null». Lo usan la cola, Reportes y el Resumen.
+
+##### `components/admin/FilterBar.tsx`, `DataTable.tsx`, `Pagination.tsx`, `BannerDeError.tsx`, `PanelVacio.tsx` (ampliados)
+- `FilterBar`: `titulo`, `resumen` y `aplicados`; bajo 768 px se pliega en un botón que dice cuántos filtros hay puestos, y `extra` acompaña a los campos (la leyenda de la severidad en la cola).
+- `DataTable`: pasa a tarjetas según el **ancho de su contenedor** (`ResizeObserver`), no el de la ventana; cada columna dice qué es en la tarjeta (`enTarjeta`: `titulo`, `seleccion` u `oculta`), y la tabla declara el ancho en que se lee (`anchoMinimoDeTabla`). El botón de desplegar es un chevrón que gira.
+- `Pagination`: `unidad` («eventos», «cuentas») y el selector de tamaño opcional.
+- `BannerDeError`: `titulo` («No se pudo abrir la ficha») además del mensaje. `PanelVacio`: `titulo`; absorbe `EmptyChart` y los huecos propios de Métricas.
+
+##### `components/admin/DisableGuardrailsModal.tsx` y `OverrideConfirmModal.tsx`
+Los dos diálogos de la detección de riesgo, salidos de `Config.tsx` y con el contrato de `useDialogoModal` (C-4): el foco empieza en la opción segura, Escape no cierra mientras se aplica, y al cancelar el foco vuelve al interruptor. Pruebas: `dialogos-de-configuracion.test.tsx` y `modales-son-dialogos.test.tsx`; con el teclado, en `e2e/panel-estados.spec.ts`.
+
+##### `utils/formatoDeNumeros.ts`, `utils/ejesDeGraficas.ts`, `utils/enmascaradoDeCorreo.ts`
+- `conDecimales` y `porcentaje`: la coma de `es-CO` en todo el panel («4,50 / 5», «12,5 %»); con `toFixed` salía un punto.
+- `ejeDeSegundos` y `formatoDeMiles`: los ejes de tiempo en segundos sin marcas repetidas, los que cuentan en enteros, y los miles con punto.
+- `enmascararCorreo`: la regla de `core/enmascarado.py`, contando por puntos de código como Python; la tabla `utils/__pruebas__/enmascarado-de-correo.casos.json` la recorren vitest y pytest.
+- `formatoDeFechas.horaConSegundos`: el «Actualizado 10:32:12» del Resumen, que era otra copia.
+
+##### `e2e/medidas-de-pantalla.ts`
+Las seis mediciones de la matriz de 17 tamaños (`e2e/panel-responsive.spec.ts`): desplazamiento lateral, controles que se pisan, texto cortado, controles inalcanzables, zonas táctiles de 24 px y el ancho de la página en una pantalla grande. Cómo leen la página y por qué: `docs/ADMIN_PANEL.md` §13.6.bis.
 
 #### Accesibilidad del panel (fase 5, 2026-09-22)
 
