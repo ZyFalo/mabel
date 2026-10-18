@@ -1,0 +1,101 @@
+## 1. Verificar contra el código de hoy (`release/testing` = `d7f35b4`)
+
+- [x] 1.1 DEF-01: `components/ui/Toast.tsx:48-49` arranca en `--header-height + --safe-top + 8px`; `components/chat/SessionHeader.tsx:141` pone la cabecera compacta en columna (dos filas). Sigue igual
+- [x] 1.2 DEF-02: `pages/Home.tsx:246-252`, `justifyContent: 'center'` en la columna que se desplaza. `pages/SessionEnd.tsx:108-115` tiene lo mismo (añadido)
+- [x] 1.3 DEF-04: `components/settings/ArcoExportModal.tsx:101-117` pinta `Object.entries` con las claves crudas y `JSON.stringify`. DEF-05: `components/settings/ConfirmHideHistoryModal.tsx:163` imprime el alcance crudo
+- [x] 1.4 DEF-06: `components/chat/StreamingIndicator.tsx:79-92`, la cifra sin `nowrap`. DEF-07: `pages/Chat.tsx:1233`. DEF-08: `pages/SessionDetail.tsx:221-253` (migas) y `:300-331` (tres columnas fijas)
+- [x] 1.5 DEF-12: `pages/Settings.tsx:509-514` frente a `hooks/useTts.ts:74-94`. DEF-14: `pages/Chat.tsx:367-374` vuelve a Inicio sin aviso; `pages/Voice.tsx:291-294` se queda con «No se pudo cargar la sesión»; `pages/SessionEnd.tsx:50-56` no mira el error
+- [x] 1.6 DEF-16: `SessionHeader.tsx:171`. DEF-17: `index.css:1296`. DEF-18: `Toast.tsx:4-9` y `:63-76`. DEF-19: `ui/SessionExpiredModal.tsx:123` y `index.css:511-523`. DEF-20: `Settings.tsx:1307` y `:1311`
+- [x] 1.7 DEF-21: `layout/StudentSidebarV3.tsx:429-494`, el menú absoluto sobre las filas vecinas. DEF-22: `auth/AuthShell.tsx:155-184`. DEF-23: `pages/Consent.tsx:178`, `Onboarding.tsx:197`, `ConsentRejected.tsx:20`, `ConsentRequired.tsx:79`
+- [x] 1.8 Las decisiones 24 y 25: `tts_voice` en `Chat.tsx:154`, `Settings.tsx:145`, `Onboarding.tsx:51`, `stores/preferencesStore.ts:8`; `subtitles` en `Chat.tsx:153`, `Settings.tsx:144`, `Onboarding.tsx:45`; `AccesibilidadSection` latente en `Settings.tsx:931-976`
+- [ ] 1.9 Líneas base al empezar: pytest 2701 (28 saltadas, 15 xfail); vitest 719; eslint 18 avisos; tsc sin errores
+
+## 2. Avisos y SOS (G1: DEF-01, DEF-18)
+
+- [ ] 2.1 Prueba: el contenedor de avisos usa el borde de la cabecera; la cabecera lo publica y lo quita; el aviso de error lleva un icono SVG y no «✗» (`components/ui/__pruebas__/aviso-bajo-la-cabecera.test.tsx`)
+- [ ] 2.2 `SessionHeader` publica `--borde-cabecera-de-pagina`; `Toast` arranca bajo él y usa iconos de lucide
+- [ ] 2.3 e2e `aviso-sobre-sos.spec.ts`: con un aviso abierto en el chat del móvil (390 y 320), el SOS no queda tapado
+- [ ] 2.4 Mutaciones D1E-M1, D1E-M2 y D1E-M3
+
+## 3. Defectos de maquetación (DEF-02, 06, 07, 08, 16, 17)
+
+- [ ] 3.1 Inicio y el cierre con `margin: auto 0`; la cifra de la espera sin partir; «Mabel está escribiendo…»; el detalle en el móvil; el punto de estado; los controles de voz
+- [ ] 3.2 Pruebas (`inicio-en-el-movil.test.tsx` y las que fijen cada arreglo) y e2e `inicio-sin-recorte.spec.ts` (390 × 844 y 320 × 568)
+- [ ] 3.3 Mutación D1E-M4
+
+## 4. Accesibilidad (DEF-19, 20, 21, 22, 23)
+
+- [ ] 4.1 «Iniciar sesión» y sin anillo del navegador en el diálogo enfocado; `aria-label` distintos; menú de conversación en el flujo; `<header>` en la franja móvil; `h1` en el formulario de las cuatro pantallas
+- [ ] 4.2 Pruebas (`menu-de-conversacion.test.tsx`, `entrada-con-mabel.test.tsx` para el `header` y el `h1`, `vistas-publicas` al día)
+- [ ] 4.3 Mutaciones D1E-M17 y D1E-M19
+
+## 5. «Mis datos» legible y el alcance con su nombre (DEF-04, DEF-05)
+
+- [ ] 5.1 `constants/alcanceDelConsentimiento.ts` con los rótulos de `Consent.tsx`, que pasa a leerlos de ahí
+- [ ] 5.2 `ArcoExportModal`: cada campo rotulado, fecha larga, «Sí/No/—», el alcance con su nombre, los tres interruptores de voz; el archivo descargado conserva las claves
+- [ ] 5.3 `ConfirmHideHistoryModal` nombra el alcance con su rótulo (DEF-05; el texto completo es P06)
+- [ ] 5.4 Pruebas `mis-datos-legibles.test.tsx`; mutación D1E-M10
+
+## 6. Enlace a una conversación que no existe (DEF-14)
+
+- [ ] 6.1 Prueba `guardian-de-conversacion.test.ts` (404, 403, 422, red) y en las tres pantallas
+- [ ] 6.2 `utils/guardianDeConversacion.ts`, usado por Chat, Voz y el cierre
+- [ ] 6.3 Mutación D1E-M11
+
+## 7. La voz (decisión 24, DEF-12)
+
+- [ ] 7.1 Prueba `voz-de-mabel.test.ts` con las listas de voces de Chrome en Mac, Edge en Windows, Safari en Mac y Chrome en Android
+- [ ] 7.2 `utils/vozDeMabel.ts`; `useTts` y «Probar voz» la usan; fuera `tts_voice` del cliente y `NativeSelect`
+- [ ] 7.3 Mutaciones D1E-M12 y D1E-M13
+
+## 8. Las preferencias retiradas (decisiones 25 y 49)
+
+- [ ] 8.1 Cliente: fuera Accesibilidad de Ajustes, «Resaltar palabras» (Ajustes y onboarding), los campos latentes y `Segmented`; el chat resalta siempre (`resaltado-siempre.test.tsx`)
+- [ ] 8.2 e2e `autoguardado` y `voz-y-silencio` sin `subtitles`
+- [ ] 8.3 Mutación D1E-M14
+
+## 9. La migración 016 y el servidor (decisión 25)
+
+- [ ] 9.1 Skill `database-schema-designer`
+- [ ] 9.2 `UpdatePreferencesRequest` quita las tres claves; `test_voice_coercion.py` con claves vivas; `test_preferencias_retiradas.py`
+- [ ] 9.3 `016_quitar_preferencias_retiradas.py`; prueba contra PostgreSQL con el cerrojo `pg.lock`
+- [ ] 9.4 Mutaciones D1E-M15 y D1E-M16
+- [ ] 9.5 `docs/DB_SCHEMA.md`, `docs/API_REFERENCE.md`, `docs/DEPLOY_RUNBOOK.md`
+
+## 10. Propuestas P02, P03, P04, P05, P07 y P08b
+
+- [ ] 10.1 P02 Inicio en el móvil (retrato al 72 %, sugerencias en una fila)
+- [ ] 10.2 P03 check-in con la barra fija y el contador; «Siete preguntas» en Inicio y el onboarding. Mutación D1E-M5
+- [ ] 10.3 P04 la cabecera en una fila; las e2e `cabecera-comun`, `responsive`, `objetivos-tactiles` y `confirmacion-finalizar` al día. Mutación D1E-M6
+- [ ] 10.4 P05 el vocabulario; `vocabulario-del-estudiante.test.ts` (ningún texto del estudiante dice «sesión» por conversación); e2e y vitest al día. Mutación D1E-M7
+- [ ] 10.5 P07 las pestañas de Ajustes; `ajustes-estructura` y `ajustes-navegables` al día
+- [ ] 10.6 P08b la entrada; `entrada-con-mabel.test.tsx`; mutación D1E-M18
+
+## 11. P06, los textos de ocultar el historial (commit propio; **los lee el PO antes de desplegar**)
+
+- [ ] 11.1 Las dos variantes y el estado sin comprobar; `ocultar-historial.test.tsx`
+- [ ] 11.2 Mutaciones D1E-M8 y D1E-M9
+
+## 12. La matriz de la decisión 51
+
+- [ ] 12.1 `e2e/responsive-del-estudiante.spec.ts`: pantallas y estados × 17 tamaños × tres modos, con las cinco medidas de D21
+- [ ] 12.2 Arreglar lo que encuentre
+- [ ] 12.3 Capturas para el PO (390 × 844, 768 × 1024 y 1440 × 900) con su `RESUMEN.md`
+
+## 13. Fase 9 y documentación (decisión 3)
+
+- [ ] 13.1 `CLAUDE.md`, `docs/FASES_IMPLEMENTACION.md`, `docs/FASE_9_AVATAR_3D_SPEC.md`
+- [ ] 13.2 `docs/FRONTEND_COMPONENTS.md` y `docs/INTERFACES_MVP.md` en cada commit que toque lo que describen
+
+## 14. P01, el turno fallido en la conversación (**depende de B1** en `release/testing`)
+
+- [ ] 14.1 Traer B1 (`git rebase release/testing`) y leer su texto común (B4)
+- [ ] 14.2 Prueba de que «Reintentar» no duplica un turno ya guardado, con historial y sin él (turnos firmados)
+- [ ] 14.3 El aviso en el hilo con «Reintentar» y «Escribir otra cosa», en el chat y en el modo voz
+- [ ] 14.4 e2e del aviso en el chat del móvil y en la matriz
+
+## 15. Cierre
+
+- [ ] 15.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
+- [ ] 15.2 `openspec validate pulido-del-estudiante --strict`
+- [ ] 15.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador

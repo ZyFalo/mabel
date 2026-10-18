@@ -1,0 +1,184 @@
+## Context
+
+`PROPUESTA_D1.md` (revisión del 2026-10-17 sobre `master` = `c8f7f43`) nombra cada defecto con su archivo y línea, y cada propuesta con su captura del antes y del después. El código de partida de este cambio es `release/testing` = `d7f35b4`, que ya trae A4 (sesiones, borrado de todas las conversaciones), B2 (saludo con latido) y B3 (resumen diario). Donde la propuesta y el código de hoy no coinciden, manda el código y se anota aquí.
+
+Convivencia: `D1-panel` rediseña el panel a la vez. Este cambio no toca `pages/admin/`, `components/admin/` ni `AdminLayout`. En lo compartido (`components/ui/`, `index.css`, `LlmStatusChip`) el panel tiene que verse igual, salvo lo que el orquestador aprobó (DEF-18 y DEF-19 en todas partes, 2026-10-17).
+
+## Goals / Non-Goals
+
+**Goals**: los 17 defectos del estudiante; P01 a P07 y P08b; las decisiones 3, 24, 25 y 49; la matriz de tamaños de la decisión 51 medida en una e2e.
+
+**Non-Goals**: el panel; renombrar el dato `session`; quitar la columna `tts_voice`; comprobar la voz en un aparato real (decisión 23); WebKit (no está instalado ni declarado).
+
+## Decisions
+
+### G1 · Los avisos empiezan bajo la cabecera real (DEF-01, DEF-18)
+
+**D1.** `SessionHeader` publica su borde inferior en la variable `--borde-cabecera-de-pagina` del documento (con `ResizeObserver` y `resize`), y la quita al desmontarse. El contenedor de avisos (`ui/Toast.tsx`) arranca en `max(var(--header-height) + var(--safe-top), var(--borde-cabecera-de-pagina, 0px)) + 8px`, más el desplazamiento que ya publica Ajustes. Fuera del chat y del modo voz la variable no existe y la posición es la de siempre, también en el panel.
+
+- *Descartado*: avisos abajo en el móvil (la propuesta lo ofrecía). Tapan el compositor y el aviso de conversación sin historial, y el estudiante mira arriba cuando falla un turno.
+- *Descartado*: bajar el `z-index` de los avisos bajo el SOS. El aviso quedaría tapado, y su botón de cerrar con él.
+- *Descartado*: sumar a mano los 105 px de la cabecera de dos filas. Con P04 mide otra cosa, y con un nombre largo, la muesca o el móvil girado otra distinta: se mide.
+
+**D2.** Los iconos de los avisos son de `lucide-react` (`CircleCheck`, `CircleX`, `Info`, `TriangleAlert`), y la de cerrar, `X`. Antes eran glifos de texto y el de error (✗) quedaba al lado del de cerrar (×). Mismo componente en el panel: allí cambia el dibujo del icono y nada más (visto bueno del orquestador).
+
+### G2 · Inicio en el móvil (DEF-02, P02)
+
+**D3.** El contenido de Inicio va en un envoltorio con `margin: auto 0` dentro de la columna que se desplaza: centra cuando cabe y arranca arriba cuando no. Es el mismo recurso que `AuthShell` ya usa.
+
+- *Descartado*: `justify-content: safe center`. Safari lo soporta desde hace poco y aquí no se puede comprobar (decisión 23); el margen automático funciona en todos.
+
+El mismo defecto lo tenía `SessionEnd` (centrado con `justify-content: center` en una columna que desborda): a 375 px de alto, con el móvil girado, el título quedaba fuera. Se arregla igual. Añadido al implementar (decisión 51).
+
+**D4.** Bajo 480 px el retrato mide 137 px (72 % de 190) y las cuatro sugerencias van en una fila que se desliza (`overflow-x: auto`, sin barra, con un fundido a la derecha que dice que hay más). Por encima de 480 px no cambia nada. La fila es una región desplazable con botones dentro, así que se alcanza con el tabulador.
+
+### G3 · Check-in (P03)
+
+**D5.** El pie del formulario es `position: sticky; bottom: 0`, sobre papel y con un filete arriba, y lleva el contador «N de 7 respondidas · todas son opcionales». El contador sale del estado que ya existe: cuenta una pregunta como respondida si tiene valor (el sueño cuenta con la calidad o con las horas; los focos, con uno; la nota, con texto). No es región viva: cada toque ya anuncia su opción, y repetir el recuento en cada uno sería ruido.
+
+**D6.** La tarjeta de Inicio decía «Tres preguntas suaves…» y el formulario tiene siete. Se corrige el texto (y el del onboarding, que decía «3 preguntas rápidas (ánimo, sueño, foco)»). Añadido al implementar.
+
+### G4 · La cabecera del chat en el móvil (P04, DEF-16)
+
+**D7.** En compacto (bajo 768 px) la cabecera es una fila: el hueco del menú lateral, escudo con el punto de estado, título con puntos suspensivos, SOS y ⋮. El menú ⋮ reúne «Modo voz» (o «Volver al chat» en el modo voz), «Cómo llegaste», «Cambiar el nombre» y «Finalizar conversación». En escritorio no cambia nada.
+
+- *Descartado*: dejar el modo voz fuera del menú (la alternativa barata de la propuesta). El PO aprobó P04 entera, y con el modo voz fuera la fila no cabe a 320 px.
+
+«Cómo llegaste» sigue siendo el mismo `CheckinContextPopover`; en compacto lo abre el menú (`abierto` y `alCerrar` controlados desde fuera, y el disparador propio no se pinta). Cambiar el nombre abre el mismo campo de la cabecera.
+
+**D8.** El punto de estado se aparta del escudo (DEF-16): se ancla abajo a la derecha, fuera de las letras, con su aro blanco. Sigue midiendo 24 px de zona pulsable.
+
+### G5 · «Conversación», no «sesión» (P05)
+
+**D9.** Se cambia todo texto que el estudiante lee o le lee un lector de pantalla en el que «sesión» significa la conversación: la barra lateral («Nueva conversación», «Buscar conversaciones», «Mis conversaciones», «Conversación de las 07:44 p. m.»), la búsqueda, el detalle, el cierre, el menú de la cabecera («Finalizar conversación», «¿Finalizar la conversación?»), los avisos y `LlmStatusChip`. Se queda «sesión» donde es la de la cuenta: «Iniciar sesión», «Cerrar sesión», «Sesión expirada» y «las demás sesiones» de cambiar la contraseña.
+
+`LlmStatusChip` lo usa también el Resumen del panel, cuyo nombre accesible dice «Sesión activa». Para no cambiar el panel, el componente recibe `enConversacion` y solo con él dice «Conversación activa»; sin él (el panel) dice lo de siempre.
+
+### G6 · Ocultar el historial (P06, DEF-05)
+
+**D10.** Dos textos, uno por lo que hará el servidor (`HistoryService.apply_history_toggle_off`), cortos y comprobados contra el código:
+
+- con «También para el estudio de la universidad» (`uso_mejora_anon`), se **ocultan**: las conversaciones salen de la barra lateral y la universidad las conserva para el estudio; las nuevas no se guardan mientras el historial esté apagado; al volver a encenderlo solo se ven las nuevas; para borrarlas de verdad, «Borrar conversaciones» en Mis datos, que borra también las ocultas (`hard_delete_all_user_messages`). La propuesta remitía a borrar «cada conversación desde su menú», que deja de existir en cuanto se ocultan: se cambia por la única vía que sigue funcionando después;
+- con «Solo para acompañarte» (`solo_uso`), se **borran** para siempre, con las mismas palabras que el texto aprobado de «Borrar todas mis conversaciones» (decisión 39): qué se borra, qué se queda y que no se puede deshacer, porque el servidor hace lo mismo (`DELETE` de todas sus sesiones).
+
+El alcance se nombra con el rótulo que el estudiante eligió en el consentimiento, de una constante compartida con `Consent.tsx` (`constants/alcanceDelConsentimiento.ts`), y no con el código (DEF-05).
+
+**D11.** Con el alcance sin comprobar (`null`), el diálogo no deja confirmar: dice que está comprobando el consentimiento y Ajustes lo vuelve a pedir; si falla, lo dice. Antes trataba `null` como «se borra», y si la consulta del consentimiento había fallado a alguien con «También para el estudio…», le anunciaba un borrado que el servidor no iba a hacer.
+
+- *Descartado*: seguir tratando `null` como el caso más restrictivo. Es lo más prudente con los datos, pero el texto dejaba de ser verdad (Ley 1581, art. 4, transparencia).
+
+Los textos van en un commit propio y el informe los copia literalmente: el PO los lee antes de desplegar.
+
+### G7 · Pestañas de Ajustes en el móvil (P07)
+
+**D12.** Bajo 768 px la tira de pestañas es una rejilla de cuatro columnas iguales, con el icono sobre la etiqueta y sin desplazamiento. Las reglas de móvil de `index.css` se reescriben sin los `!important` que no hacen falta. En escritorio no cambia.
+
+### G8 · La entrada (P08b, DEF-22, DEF-23)
+
+**D13.** Mabel se compone con las capas de `LayeredMabelAvatar` (reposo, sin animación de parpadeo ni seguimiento) en un componente decorativo, `RetratoDeEntrada`, con `aria-hidden`:
+
+- en escritorio, una lámina de papel (`--ink-50`) con Mabel a lápiz y su nombre, prendida al panel rojo con una cinta y girada 2,5°, encima del lema. Solo se pinta si el panel tiene alto para ella (`@media (min-height: 700px)`): en un portátil bajo no empuja el lema;
+- en el móvil, la franja roja fija se queda y un retrato circular de 88 px asoma por su borde inferior a la derecha. El formulario reserva su alto (el `padding-top` del `<main>` crece lo que asoma), así que no tapa ningún campo; a 320 px se comprueba en la e2e de la matriz.
+
+- *Descartado*: el papel cálido en lugar del rojo (P08 original). El PO lo descartó (decisión 48).
+- *Descartado*: un PNG con el retrato. Las capas ya están en `public/avatar/capasAvatar` y el retrato del modo voz las usa; un PNG sería una segunda Mabel que se desincroniza.
+
+**D14.** La franja móvil es un `<header>` (DEF-22, axe `region` ×18). El lema de la columna lateral pasa a `<p>` y el título del formulario es el `<h1>` en Consentimiento, Rechazado, Requerido y Onboarding (DEF-23), como ya hacía Login.
+
+### G9 · Defectos sueltos
+
+- **DEF-06**: la cifra de la espera lleva `white-space: nowrap` y la fila puede bajar entera (`flex-wrap`).
+- **DEF-07**: el compositor dice «Mabel está escribiendo…» mientras llega el saludo.
+- **DEF-08**: en el detalle, las migas dejan sitio al SOS (relleno a la derecha) y los datos de la conversación pasan a una columna bajo 480 px.
+- **DEF-14**: `utils/guardianDeConversacion.ts` decide qué hacer cuando una conversación no se puede abrir (404, 403 o 422): aviso «No encontramos esa conversación» y a Inicio. Lo usan el chat, el modo voz y el cierre. Un fallo de red avisa con otro texto y también lleva a Inicio. El detalle conserva su `/403`.
+- **DEF-17**: `--vc-gap-in` sube a 12 px en el móvil.
+- **DEF-19**: «Iniciar sesión»; un diálogo enfocado como contenedor (`tabindex="-1"`) no dibuja el anillo del navegador (`[role='dialog']:focus-visible { outline: none }`). Sus controles siguen dibujando el suyo.
+- **DEF-20**: «Ir a Cuenta» lleva `aria-label` distinto en cada fila.
+- **DEF-21**: el menú de una conversación de la barra lateral se abre **en el flujo**, bajo la fila, en vez de flotar encima de las vecinas. axe marcaba las filas vecinas tapadas a medias (18 × 54 px y 243 × 16,5 px libres). La propuesta pedía `minHeight: 32` en los elementos del menú, pero lo que fallaba no era el menú sino lo que tapaba.
+
+### G10 · La voz de Mabel (decisión 24, DEF-12)
+
+**D15.** `utils/vozDeMabel.ts` exporta `elegirVoz(voces)` y `crearEnunciado(texto)` (idioma `es-CO`, velocidad 0,95, tono 1, la voz elegida). La usan `useTts` y «Probar voz»: una regla, un sonido.
+
+Orden: (1) voces en español cuyo nombre está en la lista de voces femeninas conocidas y no en la de masculinas, primero de Colombia, luego del resto de Latinoamérica, luego de España, y dentro de cada grupo las de calidad («natural», «neural», «online», «premium», «mejorada») antes que las robóticas (Flo, Sandy, Shelley); (2) si no hay ninguna conocida, la regla de antes sobre las que no son masculinas conocidas; (3) la regla de antes sobre todas. Los nombres se comparan sin tildes y por palabra («Helena» no casa con «Elena», y da igual porque las dos son femeninas).
+
+- *Descartado*: elegir por `voice.gender`. No existe en la Web Speech API.
+- *Descartado*: dejar elegir. La decisión 24 dice sin selector.
+
+`playTts(texto, alHablar)` y `beginStream(alHablar)` pierden el parámetro de la voz. El cliente deja de leer y de escribir `tts_voice` (`Chat`, `Settings`, `Onboarding`, el tipo del store). La columna se queda (Non-Goals).
+
+### G11 · Las preferencias retiradas (decisiones 25 y 49)
+
+**D16.** Fuera de la interfaz: la sección latente de Accesibilidad de Ajustes, el interruptor «Resaltar palabras en el chat» (Ajustes y onboarding) y los campos latentes `contrast` y `font_size` del onboarding. Con ellos, `ui/Segmented.tsx` y `ui/NativeSelect.tsx` se quedan sin uso y se borran (el check-in tiene su copia local de `Segmented`).
+
+**D17.** El resaltado de palabras queda siempre encendido en el chat (opción a, decisión 49): `Chat.tsx` deja de leer `subtitles`. Es lo que ya veía todo estudiante que no tocó el interruptor.
+
+**D18.** `UpdatePreferencesRequest` quita `contrast`, `font_size` y `subtitles` de `accessibility` al validar. Las demás claves pasan como siempre (`test_voice_coercion.py`).
+
+- *Descartado*: confiar solo en la migración. La app es una PWA y un cliente con el código anterior en caché las volvería a escribir (`persistirVoz` las copiaba de la fila al guardar). Sin esto, «Mis datos» enseñaría al estudiante una preferencia que ya no existe.
+
+**D19.** La migración `016_quitar_preferencias_retiradas` (solo datos, sin esquema): `UPDATE preferences SET accessibility = accessibility - 'contrast' - 'font_size' - 'subtitles' WHERE accessibility ?| array['contrast','font_size','subtitles']`. Idempotente, y no toca las filas sin esas claves ni las de `accessibility` nulo. La bajada no repone nada: los valores retirados no tenían efecto, y reponerlos con un valor inventado sería peor. Pasa por el skill `database-schema-designer` y se prueba contra PostgreSQL (`tests/postgres/`), con el cerrojo `pg.lock`. En producción corre sola al desplegar; el ensayo de antes y la comprobación de después son un recuento de solo lectura (§Validación).
+
+### G12 · Fase 9 (decisión 3)
+
+**D20.** `CLAUDE.md`, `docs/FASES_IMPLEMENTACION.md` y `docs/FASE_9_AVATAR_3D_SPEC.md` dicen que la fase 9 se cerró como decisión de diseño: el avatar 2D por capas es el definitivo, y el documento del 3D queda como histórico.
+
+### G13 · La matriz de la decisión 51
+
+**D21.** `e2e/responsive-del-estudiante.spec.ts` abre cada pantalla y estado una vez y recorre los 17 tamaños cambiando el viewport, en tres modos: normal; instalada (CDP `Emulation.setEmulatedMedia` con `display-mode: standalone`); y con muesca (`--safe-top: 47px` y `--safe-bottom: 34px` forzadas en `:root`, en vertical y en horizontal, que es como lo pidió el PO). Mide sin mirar:
+
+- **sin desplazamiento horizontal**: ni el documento ni ningún contenedor desplazable de la página es más ancho que la pantalla (las filas que se deslizan a propósito, como las sugerencias de Inicio, se declaran);
+- **nada pisa a nada**: `buscarSolapamientos` de `apoyo.ts`, y además el SOS se comprueba con `elementFromPoint` en su centro y sus esquinas;
+- **nada inalcanzable**: con el contenedor arriba del todo, ningún elemento empieza por encima de él; al fondo, el último elemento interactivo queda dentro de la pantalla; un contenedor con `overflow: hidden` no esconde controles;
+- **sin texto cortado**: ningún elemento con texto recorta su contenido sin puntos suspensivos declarados;
+- **zonas táctiles**: todo control visible mide al menos 24 × 24 px (o tiene su capa de 24 px, `medirZonaPulsable`).
+
+**D22.** WebKit: el repositorio no lo declara ni está instalado (`~/Library/Caches/ms-playwright` solo tiene Chromium). No se instala; la e2e corre en Chromium.
+
+### G14 · El turno fallido en la conversación (P01)
+
+**D23.** Depende de B1 (texto común de los avisos de turno sin respuesta que recuerda el SOS, B4). Se diseña al traer B1: el aviso vive en el hilo bajo el mensaje del estudiante, con el texto común de B1, «Reintentar» y «Escribir otra cosa», y sin aviso flotante. «Reintentar» no puede duplicar un turno que el servidor ya guardó: con historial, el mensaje del estudiante ya está en la base y reintentar no lo vuelve a crear; sin historial, el turno firmado (`firma_usuario` del `error`) ya está en el contexto y reintentar no lo añade dos veces. Ver el grupo 14 de `tasks.md`.
+
+## Risks / Trade-offs
+
+- **[La voz femenina por nombre]** → sin comprobar en aparato real (decisión 23). Si un navegador no expone ninguna voz conocida, se queda la regla de antes: no hay silencio ni error.
+- **[El menú de la cabecera en el móvil]** → el modo voz deja de estar a un toque (era el riesgo de P04). Se acepta con P04; la e2e `cabecera-comun` lo cubre en el menú.
+- **[La variable de la cabecera]** → si `SessionHeader` no la quitara al desmontarse, los avisos de Inicio quedarían bajos para siempre. La prueba lo fija (D1E-M2).
+- **[La 016 en producción]** → un `UPDATE` sobre decenas de filas; sin bloqueo largo. Si se revierte el código, las claves no vuelven, y no hacía falta: no tenían efecto.
+- **[El retrato de la entrada]** → diez capas SVG más en la primera pantalla. Las mismas que ya precarga Inicio; en el móvil son 88 px.
+- **[P05 en las e2e]** → las que buscan «Nueva sesión» o «¿Finalizar sesión?» se actualizan en el mismo commit.
+
+## Migration Plan
+
+1. Antes de desplegar, de solo lectura: `SELECT count(*) FROM preferences WHERE accessibility ?| array['contrast','font_size','subtitles'];` (cuántas filas tocará).
+2. Despliegue: `alembic upgrade head` la aplica sola.
+3. Después: el mismo recuento da 0, `alembic_version` dice `016_quitar_preferencias_retiradas`, y una cuenta conserva sus tres interruptores de voz.
+4. Vuelta atrás: revertir el código no obliga a bajar la 016; bajarla no repone nada.
+
+## Validación
+
+Mutaciones (`MUTAR_REPO`, `mutar.py`), cada una con la prueba que la caza:
+
+| Id | Qué rompe | Prueba que cae |
+|---|---|---|
+| D1E-M1 | los avisos vuelven a ignorar la cabecera | `aviso-bajo-la-cabecera.test.tsx` |
+| D1E-M2 | la cabecera no quita su variable al desmontarse | `aviso-bajo-la-cabecera.test.tsx` |
+| D1E-M3 | vuelve el glifo «✗» en el aviso de error | `aviso-bajo-la-cabecera.test.tsx` |
+| D1E-M4 | Inicio vuelve a centrar con `justify-content` | `inicio-en-el-movil.test.tsx` |
+| D1E-M5 | el contador del check-in deja de contar el sueño por horas | `checkin-barra-fija.test.tsx` |
+| D1E-M6 | la cabecera compacta vuelve a pintar el botón del modo voz fuera del menú | `cabecera-en-una-fila.test.tsx` |
+| D1E-M7 | «Finalizar sesión» vuelve al menú | `vocabulario-del-estudiante.test.ts` |
+| D1E-M8 | el diálogo de ocultar vuelve a imprimir `uso_mejora_anon` | `ocultar-historial.test.tsx` |
+| D1E-M9 | con el alcance sin comprobar vuelve a dejar confirmar | `ocultar-historial.test.tsx` |
+| D1E-M10 | «Ver mis datos» vuelve a enseñar las claves | `mis-datos-legibles.test.tsx` |
+| D1E-M11 | el guardián deja de avisar ante un 404 | `guardian-de-conversacion.test.ts` |
+| D1E-M12 | `elegirVoz` deja de preferir la femenina | `voz-de-mabel.test.ts` |
+| D1E-M13 | «Probar voz» vuelve a elegir con su propia regla | `voz-de-mabel.test.ts` |
+| D1E-M14 | el chat vuelve a leer `subtitles` | `resaltado-siempre.test.tsx` |
+| D1E-M15 | `PUT /preferences` vuelve a guardar `subtitles` | `test_preferencias_retiradas.py` |
+| D1E-M16 | la migración deja de quitar `font_size` | `test_preferencias_retiradas.py` |
+| D1E-M17 | la franja móvil de la entrada vuelve a ser un `div` | `entrada-con-mabel.test.tsx` |
+| D1E-M18 | el retrato de la entrada deja de ser decorativo | `entrada-con-mabel.test.tsx` |
+| D1E-M19 | el menú de una conversación vuelve a flotar | `menu-de-conversacion.test.tsx` |
+
+Se añaden las que pida cada guarda nueva al implementar. Las e2e nuevas (DEF-01, DEF-02 y la matriz) se corren con el protocolo del cerrojo; el orquestador corre la serie entera al integrar.
