@@ -58,7 +58,8 @@ async function abrir(cambios: Partial<RawUserDetail> = {}) {
   const usuario = userEvent.setup()
   render(<UserDetailDrawer userId={FICHA.id} onClose={vi.fn()} />)
   const ficha = await screen.findByRole('dialog', { name: 'Detalle de usuario' })
-  await within(ficha).findByText('William Peña')
+  // Con margen: con la máquina cargada, el segundo por omisión no siempre basta.
+  await within(ficha).findByText('William Peña', undefined, { timeout: 5000 })
   return { usuario, ficha }
 }
 

@@ -411,64 +411,83 @@ export default function Dashboard() {
             />
           </div>
 
-          <section aria-labelledby={idUltimos} className="lg:col-span-7" style={{ minWidth: 0 }}>
-            <DataTable<SafetyEventMini>
-              columns={columnasDeEventos}
-              rows={recentEvents}
-              rowKey={(ev) => ev.id}
-              loading={cargandoCifras}
-              error={!!errorMsg && !data}
-              titulo="Eventos de seguridad más recientes"
-              anchoMinimoDeTabla={420}
-              onRowClick={() => navigate('/admin/safety-events')}
-              emptyMessage="Todavía no hay eventos de seguridad. Cuando ocurra uno, aparecerá aquí y en el menú lateral."
-              toolbar={
-                <>
-                  <div style={{ minWidth: 0 }}>
-                    <p
-                      style={{
-                        fontSize: 'var(--text-xs)',
-                        fontWeight: 700,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.16em',
-                        color: 'var(--mabel-700)',
-                        margin: 0,
-                      }}
-                    >
-                      Seguimiento
-                    </p>
-                    <h3
-                      id={idUltimos}
-                      style={{
-                        fontSize: 'var(--text-base)',
-                        fontWeight: 700,
-                        color: 'var(--ink-900)',
-                        margin: '2px 0 0',
-                      }}
-                    >
-                      Últimos eventos de seguridad
-                    </h3>
-                  </div>
-                  {/* Enlace y no botón: navega. Es además el camino de teclado
+          {/* La lista aparece con los datos. Mientras llegan, un hueco que dice
+              que carga, sin su título: una tabla vacía con el título de los
+              últimos eventos se leería como «no hay ninguno». */}
+          {!data && !errorMsg ? (
+            <div
+              className="tarjeta-del-panel lg:col-span-7"
+              aria-busy="true"
+              style={{
+                minHeight: 240,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--ink-500)',
+                fontSize: 'var(--text-sm)',
+              }}
+            >
+              Cargando…
+            </div>
+          ) : (
+            <section aria-labelledby={idUltimos} className="lg:col-span-7" style={{ minWidth: 0 }}>
+              <DataTable<SafetyEventMini>
+                columns={columnasDeEventos}
+                rows={recentEvents}
+                rowKey={(ev) => ev.id}
+                error={!!errorMsg && !data}
+                titulo="Eventos de seguridad más recientes"
+                anchoMinimoDeTabla={420}
+                onRowClick={() => navigate('/admin/safety-events')}
+                emptyMessage="Todavía no hay eventos de seguridad. Cuando ocurra uno, aparecerá aquí y en el menú lateral."
+                toolbar={
+                  <>
+                    <div style={{ minWidth: 0 }}>
+                      <p
+                        style={{
+                          fontSize: 'var(--text-xs)',
+                          fontWeight: 700,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.16em',
+                          color: 'var(--mabel-700)',
+                          margin: 0,
+                        }}
+                      >
+                        Seguimiento
+                      </p>
+                      <h3
+                        id={idUltimos}
+                        style={{
+                          fontSize: 'var(--text-base)',
+                          fontWeight: 700,
+                          color: 'var(--ink-900)',
+                          margin: '2px 0 0',
+                        }}
+                      >
+                        Últimos eventos de seguridad
+                      </h3>
+                    </div>
+                    {/* Enlace y no botón: navega. Es además el camino de teclado
                       a la cola: las filas llevan al mismo sitio, pero solo con
                       el ratón. */}
-                  <Link
-                    to="/admin/safety-events"
-                    className="inline-flex items-center"
-                    style={{
-                      minHeight: 28,
-                      fontSize: 'var(--text-sm)',
-                      fontWeight: 700,
-                      color: 'var(--mabel-700)',
-                      textDecoration: 'none',
-                    }}
-                  >
-                    Ver todos <span aria-hidden="true">&nbsp;→</span>
-                  </Link>
-                </>
-              }
-            />
-          </section>
+                    <Link
+                      to="/admin/safety-events"
+                      className="inline-flex items-center"
+                      style={{
+                        minHeight: 28,
+                        fontSize: 'var(--text-sm)',
+                        fontWeight: 700,
+                        color: 'var(--mabel-700)',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      Ver todos <span aria-hidden="true">&nbsp;→</span>
+                    </Link>
+                  </>
+                }
+              />
+            </section>
+          )}
         </div>
       </section>
 

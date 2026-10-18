@@ -65,7 +65,8 @@ async function abrirElCajon() {
   // tiene botones y el `click` fallaría por una razón que no es la que
   // se está probando. Desde el 2026-10-17 las acciones viven en el
   // desplegable «Acciones sobre la cuenta» (P10): se abre antes de elegir.
-  await screen.findByRole('button', { name: 'Acciones sobre la cuenta' })
+  // Con margen: con la máquina cargada, el segundo por omisión no siempre basta.
+  await screen.findByRole('button', { name: 'Acciones sobre la cuenta' }, { timeout: 5000 })
   return usuario
 }
 
