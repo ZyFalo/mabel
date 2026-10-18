@@ -335,7 +335,7 @@
   - `frontend/src/components/voice/ReactiveRings.tsx` — anillos reactivos al volumen del TTS/ASR.
 - **Origen**: commit `e1db168` (2026-05-22).
 - **Propósito**: alternativa de baja-fricción al avatar 3D planeado en Notion (#10B/#18). Soporta TTS sólo-mute, ASR pulse rojo, subtítulos sincronizados.
-- **Diferencia vs Notion #10B**: NO usa Three.js/VRM/WebGL. Cero requisitos de hardware. Se entra y se sale con el único botón que cambia en `SessionHeader`, la cabecera compartida con el chat: «Modo voz» en el chat, «Chat» en voz. Desde el 2026-09-15 la cabecera es la misma en ambas pantallas —escudo, título, SOS, contexto inicial y menú con «Finalizar sesión»—; antes el modo voz solo tenía título y un botón «Chat».
+- **Diferencia vs Notion #10B**: NO usa Three.js/VRM/WebGL. Cero requisitos de hardware. Se entra y se sale con el único botón que cambia en `SessionHeader`, la cabecera compartida con el chat: «Modo voz» en el chat, «Chat» en voz. Desde el 2026-09-15 la cabecera es la misma en ambas pantallas —escudo, título, SOS, contexto inicial y menú con «Finalizar sesión»—; antes el modo voz solo tenía título y un botón «Chat». En el móvil, desde el 2026-10-17 (P04), es una sola fila y «Volver al chat» es una opción del ⋮.
 - **Barra de controles en el móvil** (2026-10-17, DEF-17): la anchura la fijan las etiquetas, más anchas que los círculos, y a 390 px la barra tocaba los dos bordes. Bajo 440 px los grupos se acercan (18 px) y bajo 380 más (10 px), pero dentro del grupo de interruptores nunca menos de 8 px: con 2, «Voz activa» y «Escucha continua» se leían como una sola. Variables de `.voice-controls` en `index.css`.
 
 ### #44 — Empathy Ratings (admin) — RETIRADA (2026-09-13)
@@ -717,9 +717,9 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | `HeartRating` (1–5 corazones) | botones | `PUT /sessions/{id}/rating` — `session_ratings` | `sessionEnded === true` |
 | `LlmStatusChip` (header) | píldora + popover ARIA | «Activa · Mabel lista/despertando/no disponible» o «Finalizada»; popover con detalle (warm/cold/down/unknown) y motor activo | siempre |
 | `SosButton` (header) | botón pill | `openCrisis()` → abre `SosPanel` | siempre |
-| Botón "Modo voz" (header; solo icono < 768 px) | botón | `navigate('/session/{id}/voice')` | `!sessionEnded && voiceModeEnabled` (master `voice_enabled` && sub `voice_mode_enabled`) |
-| `CheckinContextPopover` (header) | popover | muestra el `checkin_payload` de la sesión | siempre |
-| Botón 3-puntos `MoreVertical` (header) | dropdown | abre menú con "Finalizar sesión" | siempre |
+| Botón "Modo voz" (header; en el móvil, opción del ⋮) | botón | `navigate('/session/{id}/voice')` | `!sessionEnded && voiceModeEnabled` (master `voice_enabled` && sub `voice_mode_enabled`) |
+| `CheckinContextPopover` (header; en el móvil, «Cómo llegaste» del ⋮) | popover | muestra el `checkin_payload` de la sesión | siempre |
+| Botón 3-puntos `MoreVertical` (header) | dropdown | en escritorio, «Finalizar sesión»; en el móvil (P04, 2026-10-17) también «Modo voz», «Cómo llegaste» y «Cambiar el nombre», porque la cabecera es una sola fila: escudo, título con «…», SOS y ⋮ | siempre |
 | Menú > "Finalizar sesión" | menuitem | abre `ConfirmModal` → `endSession(id)` → `/session/{id}/end` | menú abierto, `!sessionEnded` |
 | **Composer**: Textarea (max 2000) | textarea | `setInput` con cap; `Enter` envía, `Shift+Enter` salto | siempre (deshabilitado si `isStreaming || sessionEnded || awaitingFirstResponse` — se puede escribir mientras el mic escucha; un guard descarta la transcripción si ya hay un stream en vuelo`) |
 | **Composer**: Botón micrófono | toggle button | `handleMicToggle` → `useSpeechRecognition` start/stop (Web Speech API) → `sendMessage` | siempre que `onMicToggle` esté presente |

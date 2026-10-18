@@ -82,6 +82,9 @@
   z-index: 30;
 }
 .session-header-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
   text-align: left;
   padding: 9px 12px;
@@ -100,4 +103,19 @@
 .session-header-menu-item:disabled {
   color: var(--ink-400);
   cursor: not-allowed;
+}
+
+/* En el móvil el ⋮ reúne cuatro opciones (P04, 2026-10-17): el cambio de
+   modo, «Cómo llegaste» y «Cambiar el nombre» en tinta, como cualquier
+   opción; «Finalizar» en el rojo de siempre, y un filete entre ellas. */
+.session-header-menu-item--neutro {
+  color: var(--ink-900);
+}
+.session-header-menu-item--neutro:hover:not(:disabled) {
+  background: var(--ink-100);
+}
+.session-header-menu-separador {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--ink-100);
 }
