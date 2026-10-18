@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.firma_de_turnos import firmar_turno, turno_es_valido
 from app.core.limites import RECORDATORIO_DEL_SOS
 from app.models.message import Message
+from app.models.session import Session
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
@@ -852,6 +853,36 @@ class ChatService:
         cabida = max(settings.CONTEXT_WINDOW_SIZE - 1, 0)
         return validos[-cabida:] if cabida else []
 
+    async def _entregar_respuesta_guardada(
+        self, session: Session, content: str, respuesta: Message
+    ) -> AsyncGenerator[str, None]:
+        """El reintento de un turno cuya respuesta ya estaba guardada (P01).
+
+        El primer intento terminó y se guardó, pero la conexión se cortó antes de
+        que el cierre llegara al cliente. Se entrega la misma respuesta, sin
+        volver a llamar al modelo ni guardar nada. El panel SOS se pide igual
+        que en un cierre normal, mirando la respuesta con los mismos filtros pero
+        sin registrar: si el turno tenía evento, ya lo dejó el primer intento.
+        """
+        riesgo = bool(respuesta.safety_flags and respuesta.safety_flags.get("risk_detected"))
+        if self.guardrails and not riesgo:
+            derivacion = await self.guardrails.filtro_de_derivacion(
+                respuesta=respuesta.content,
+                mensaje=content,
+                lineas=_lineas_reconocidas(await self._lineas_de_crisis()),
+                session_id=session.id,
+                user_id=session.user_id,
+                registrar=False,
+            )
+            riesgo = bool(derivacion and derivacion.get("risk_detected"))
+        yield f'{{"token": {_json_str(respuesta.content)}}}'
+        cierre = f'"done": true, "message_id": {_json_str(str(respuesta.id))}, "latency_ms": 0'
+        if riesgo:
+            cierre += ', "risk_detected": true'
+        if session.topic_hint:
+            cierre += f', "topic_hint": {_json_str(session.topic_hint)}'
+        yield f"{{{cierre}}}"
+
     async def send_message(
         self,
         session_id: uuid.UUID,
@@ -859,6 +890,7 @@ class ChatService:
         content: str,
         voice_mode: bool = False,
         contexto: list[dict] | None = None,
+        reintento: bool = False,
     ) -> AsyncGenerator[str, None]:
         # Se repite aquí a propósito, aunque el router ya haya llamado a
         # `validate_send`: el servicio no puede dar por hecho que quien lo
@@ -868,22 +900,64 @@ class ChatService:
 
         prefs = await self.preference_repo.get_by_user_id(user_id)
         save_history = prefs.save_history if prefs else False
+        content_hash = hashlib.sha256(content.encode()).hexdigest()
+        # Sin historial, lo hablado lo trae el cliente, firmado (2.bis del
+        # diseño de `flujo-del-estudiante`).
+        contexto_verificado = [] if save_history else self._contexto_firmado(session_id, contexto)
+
+        # «Reintentar» un turno que se quedó sin respuesta (P01, cambio
+        # `pulido-del-estudiante`). El mensaje ya llegó una vez: con historial
+        # está guardado, y sin él vuelve firmado al final del contexto (la firma
+        # viajó en el cierre con error). Si el último turno que el servidor
+        # conoce es este mismo, del estudiante y sin respuesta, se responde sin
+        # guardarlo otra vez ni repetirlo en el contexto: antes se guardaba dos
+        # veces y el modelo lo leía dos veces seguidas. Si con historial la
+        # respuesta ya estaba guardada (la conexión se cortó justo después), se
+        # entrega esa. Un reintento que no es del último turno es un mensaje
+        # nuevo.
+        reintento_valido = False
+        respuesta_guardada = None
+        if reintento:
+            if save_history:
+                ultimos = await self.message_repo.get_recent_context(session_id, 2)
+                if ultimos and ultimos[-1].role == "user" and ultimos[-1].content_sha256 == content_hash:
+                    reintento_valido = True
+                elif (
+                    len(ultimos) == 2
+                    and ultimos[0].role == "user"
+                    and ultimos[0].content_sha256 == content_hash
+                    and ultimos[1].role == "assistant"
+                ):
+                    respuesta_guardada = ultimos[1]
+            elif contexto_verificado and contexto_verificado[-1] == {"role": "user", "content": content}:
+                reintento_valido = True
+                contexto_verificado = contexto_verificado[:-1]
 
         # Pre-filter guardrails
         pre_risk = None
         if self.guardrails:
-            pre_risk = await self.guardrails.pre_filter(content, session_id, user_id)
-            if pre_risk.get("risk_detected"):
-                yield f'{{"risk_detected": true, "severity": {pre_risk["severity"]}}}'
+            if reintento_valido or respuesta_guardada is not None:
+                # Ya pasó por el filtro en el primer intento: si casó algo, ese
+                # intento dejó el evento del turno y pidió el panel SOS. Se mira
+                # sin registrar, para que los filtros de la respuesta no apunten
+                # el mismo turno otra vez (un turno deja como mucho un evento).
+                pre_risk = {"risk_detected": False, "event_recorded": await self.guardrails.hay_riesgo(content)}
+            else:
+                pre_risk = await self.guardrails.pre_filter(content, session_id, user_id)
+                if pre_risk.get("risk_detected"):
+                    yield f'{{"risk_detected": true, "severity": {pre_risk["severity"]}}}'
 
-        content_hash = hashlib.sha256(content.encode()).hexdigest()
+        if respuesta_guardada is not None:
+            async for evento in self._entregar_respuesta_guardada(session, content, respuesta_guardada):
+                yield evento
+            return
         user_safety_flags = (
             {"risk_detected": True, "keywords": pre_risk["keywords"], "severity": pre_risk["severity"]}
             if pre_risk and pre_risk.get("risk_detected")
             else None
         )
 
-        if save_history:
+        if save_history and not reintento_valido:
             await self.message_repo.create(
                 session_id=session_id,
                 role="user",
@@ -901,7 +975,7 @@ class ChatService:
             # Sin historial, lo hablado lo trae el cliente, firmado. Hasta el
             # 2026-09-26 aquí iba solo el último mensaje y Mabel respondía
             # cada uno como si fuera el primero.
-            messages = [*self._contexto_firmado(session_id, contexto), {"role": "user", "content": content}]
+            messages = [*contexto_verificado, {"role": "user", "content": content}]
 
         # System prompt: el de la ficha del motor (`motores.py`).
         # - Con prompt fijo (el fine-tune): el del entrenamiento, tal cual. El

@@ -400,6 +400,9 @@ async def send_message(
             # Sin historial, los turnos anteriores firmados; el servicio
             # descarta los que no firmó él (2.bis del diseño).
             contexto=[turno.model_dump() for turno in body.contexto],
+            # «Reintentar» un turno sin respuesta: no lo guarda ni lo repite
+            # en el contexto (P01, `ChatService.send_message`).
+            reintento=body.reintento,
         )
     except ValueError as e:
         msg = str(e)

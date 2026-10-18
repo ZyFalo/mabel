@@ -156,6 +156,11 @@ class SendMessageRequest(BaseModel):
     # orden (2026-09-26). Con historial se ignora: la memoria es la base. Un
     # cliente que no lo mande funciona como antes, sin memoria.
     contexto: list[TurnoFirmado] = Field(default_factory=list, max_length=MAX_TURNOS_DE_CONTEXTO)
+    # «Reintentar» un turno que se quedó sin respuesta (P01, cambio
+    # `pulido-del-estudiante`): el mensaje ya llegó una vez, y el servidor lo
+    # responde sin guardarlo otra vez ni repetirlo en el contexto si es el
+    # último turno que conoce. Si no lo es, es un mensaje nuevo.
+    reintento: bool = Field(default=False)
 
 
 class MessageResponse(BaseModel):

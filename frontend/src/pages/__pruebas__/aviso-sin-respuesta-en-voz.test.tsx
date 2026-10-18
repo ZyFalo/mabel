@@ -15,6 +15,9 @@ import Voice from '../Voice'
  * un rechazo del servidor. Pero el turno sin respuesta sí se envió: el servidor
  * lo recibió y cerró con su aviso, que desde el 2026-10-17 termina recordando el
  * botón SOS. Con el prefijo, el estudiante leía que su mensaje no salió.
+ *
+ * Desde P01 (cambio `pulido-del-estudiante`) el aviso ya no flota: va en la
+ * conversación, debajo de lo que se dijo, con «Reintentar» y «Decir otra cosa».
  */
 
 vi.mock('../../api/client', () => ({
@@ -139,7 +142,18 @@ describe('el aviso de un turno sin respuesta en el modo voz', () => {
     })
     await esperar()
 
-    expect(aviso).toHaveBeenCalledWith({ type: 'error', message: AVISO })
+    // En la conversación, tal cual, y no como aviso flotante (P01).
+    expect(screen.getByRole('alert')).toHaveTextContent(AVISO)
+    expect(aviso).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Decir otra cosa' })).toBeInTheDocument()
+
+    // «Reintentar» pide la respuesta de lo mismo que se dijo, como reintento.
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await esperar()
+    expect(useChatStore.getState().sendMessage).toHaveBeenLastCalledWith('s1', 'hola', {
+      voiceMode: true,
+      reintento: true,
+    })
     aviso.mockRestore()
   })
 })

@@ -134,6 +134,7 @@
   - `StreamingIndicator` 5-stage (idle → thinking → typing → finalizing → error) reemplaza el placeholder genérico "Mabel está escribiendo…".
   - `HeartRating` — calificación del estudiante a **toda la sesión** (1-5 corazones). Recibe `sessionId`, se monta UNA vez al cerrar la sesión (`sessionEnded === true`). Persiste en tabla `session_ratings` (no `empathy_ratings`). NO alimenta #44 (esa cola usa `empathy_ratings` poblada por admins inter-rater, no por estudiantes).
   - El switch "Modo Avatar 3D" (#10B Notion) **NO existe**: el modo voz se accede como ruta separada `/session/:id/voice` con avatar 2D animado (ver #43).
+  - **Un turno sin respuesta** (2026-10-18, P01): el aviso va en el hilo, debajo del mensaje del estudiante (`chat/AvisoDeTurno`), con el texto común que recuerda el SOS, «Reintentar» (responde a ese mismo mensaje sin duplicarlo: `reintento` en `POST /sessions/{id}/messages`) y «Escribir otra cosa». Antes era un aviso flotante que se iba solo, arriba, donde está el SOS. En el modo voz, igual, con «Decir otra cosa».
 
 ### #11 — Modal de reporte de mensaje
 - **Tipo**: modal local del chat

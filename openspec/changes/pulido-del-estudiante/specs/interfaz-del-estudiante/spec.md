@@ -137,10 +137,20 @@ Cuando un turno se cierra sin respuesta de Mabel, el chat SHALL mostrar el aviso
 - **GIVEN** un turno cuyo mensaje del estudiante el servidor ya guardó y que terminó sin respuesta
 - **WHEN** el estudiante pulsa «Reintentar»
 - **THEN** la conversación tiene un solo mensaje suyo con ese texto y una respuesta de Mabel
-- **Verificado por**: la prueba del grupo 14 de `tasks.md` (por crear tras traer B1)
+- **Verificado por**: `backend/tests/test_reintento_del_turno.py`, `frontend/src/stores/__pruebas__/reintento-del-turno.test.ts` y `frontend/e2e/turno-sin-respuesta.spec.ts`
 
 #### Scenario: Reintentar sin historial
 - **GIVEN** una conversación sin historial cuyo turno terminó sin respuesta, con su `firma_usuario`
 - **WHEN** el estudiante pulsa «Reintentar»
-- **THEN** el contexto que viaja al servidor lleva ese turno una sola vez
-- **Verificado por**: la prueba del grupo 14 de `tasks.md` (por crear tras traer B1)
+- **THEN** el modelo recibe ese turno una sola vez
+- **Verificado por**: `backend/tests/test_reintento_del_turno.py` (`TestSinHistorial`)
+
+#### Scenario: El aviso en el hilo, en el chat y en el modo voz
+- **WHEN** un turno termina sin respuesta
+- **THEN** el aviso común (con el recordatorio del SOS) está dentro de la conversación, debajo del mensaje, con «Reintentar» y «Escribir otra cosa» («Decir otra cosa» en el modo voz), y no hay aviso flotante
+- **Verificado por**: `frontend/src/components/chat/__pruebas__/aviso-de-turno.test.tsx` y `frontend/src/pages/__pruebas__/aviso-sin-respuesta-en-voz.test.tsx`
+
+#### Scenario: Guarda invertida
+- **WHEN** el reintento vuelve a guardar el mensaje, a repetirlo en el contexto, a abrir un segundo evento o a añadir otra burbuja, o el chat vuelve al aviso flotante
+- **THEN** cae la prueba que lo vigila
+- **Verificado por**: mutaciones D1E-M27, M27b, M27c, M27d, M28 y M28b

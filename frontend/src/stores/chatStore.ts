@@ -239,7 +239,17 @@ interface ChatState {
    * entrada lo volvía a pedir —una generación en GPU cada vez— (ARQ2-01).
    */
   anadirSaludoEnMemoria: (sessionId: string, saludo: SaludoSinGuardar) => void
-  sendMessage: (sessionId: string, content: string, opts?: { voiceMode?: boolean }) => Promise<void>
+  /**
+   * Envía un mensaje. Con `reintento`, vuelve a pedir la respuesta de un turno
+   * que se quedó sin ella (P01): el mensaje ya está en el hilo y no se añade otra
+   * vez, y el servidor lo reconoce como el último turno y no lo guarda ni lo
+   * repite en el contexto.
+   */
+  sendMessage: (
+    sessionId: string,
+    content: string,
+    opts?: { voiceMode?: boolean; reintento?: boolean },
+  ) => Promise<void>
   renameSession: (sessionId: string, titulo: string) => Promise<void>
   endSession: (sessionId: string) => Promise<void>
   loadPreferences: () => Promise<void>
@@ -475,7 +485,11 @@ export const useChatStore = create<ChatState>((set) => ({
     })
   },
 
-  sendMessage: async (sessionId: string, content: string, opts?: { voiceMode?: boolean }) => {
+  sendMessage: async (
+    sessionId: string,
+    content: string,
+    opts?: { voiceMode?: boolean; reintento?: boolean },
+  ) => {
     // Sin historial, lo hablado solo existe aquí: los turnos firmados del
     // hilo viajan como `contexto` para que Mabel lo recuerde (2.bis del
     // diseño). Con historial no hay firmas y no se manda nada: la memoria es
@@ -484,15 +498,24 @@ export const useChatStore = create<ChatState>((set) => ({
     const estado = useChatStore.getState()
     const contexto = estado.messagesSessionId === sessionId ? contextoFirmado(estado.messages) : []
 
+    // Al reintentar (P01), el mensaje ya está en el hilo: el último del
+    // estudiante, que se quedó sin respuesta. No se añade otra burbuja; la
+    // respuesta, y la firma si llega, son de ese mismo mensaje.
+    const yaEnElHilo = opts?.reintento
+      ? [...(estado.messagesSessionId === sessionId ? estado.messages : [])]
+          .reverse()
+          .find((m) => m.role === 'user' && m.content === content)
+      : undefined
+
     // Optimistically add user message
-    const userMsg: Message = {
+    const userMsg: Message = yaEnElHilo ?? {
       id: `temp-${Date.now()}`,
       role: 'user',
       content,
       created_at: new Date().toISOString(),
     }
     set((state) => ({
-      messages: [...state.messages, userMsg],
+      messages: yaEnElHilo ? state.messages : [...state.messages, userMsg],
       messagesSessionId: sessionId,
       isStreaming: true,
       streamingText: '',
@@ -511,6 +534,7 @@ export const useChatStore = create<ChatState>((set) => ({
           content,
           voice_mode: opts?.voiceMode ?? false,
           ...(contexto.length > 0 ? { contexto } : {}),
+          ...(yaEnElHilo ? { reintento: true } : {}),
         }),
       })
 
@@ -524,7 +548,10 @@ export const useChatStore = create<ChatState>((set) => ({
           .json()
           .then((cuerpo) => cuerpo?.detail)
           .catch(() => undefined)
-        set((state) => ({ messages: state.messages.filter((m) => m.id !== userMsg.id) }))
+        // Al reintentar, el mensaje ya estaba antes de este envío y se queda.
+        if (!yaEnElHilo) {
+          set((state) => ({ messages: state.messages.filter((m) => m.id !== userMsg.id) }))
+        }
         // Un error de sesión se atiende igual que en el resto de la
         // aplicación, que va por axios y su interceptor: con 401 lo que se
         // intentaba enviar queda como borrador y se avisa de la sesión

@@ -89,10 +89,10 @@
 
 ## 14. P01, el turno fallido en la conversación (**depende de B1** en `release/testing`)
 
-- [ ] 14.1 Traer B1 (`git rebase release/testing`) y leer su texto común (B4)
-- [ ] 14.2 Prueba de que «Reintentar» no duplica un turno ya guardado, con historial y sin él (turnos firmados)
-- [ ] 14.3 El aviso en el hilo con «Reintentar» y «Escribir otra cosa», en el chat y en el modo voz
-- [ ] 14.4 e2e del aviso en el chat del móvil y en la matriz
+- [x] 14.1 Traer B1, C1 y los arreglos de la revisión (`git rebase release/testing`, sin conflictos; se conserva `vaciarHistorial()`) y leer su texto común (B4): `RECORDATORIO_DEL_SOS`, `TurnoSinRespuesta`, `AVISO_DE_CONEXION_CORTADA` (2026-10-18)
+- [x] 14.2 El servidor reconoce el reintento (`reintento` en `SendMessageRequest`): con historial no guarda otra vez el mensaje ni lo repite en el contexto, y si la respuesta ya estaba guardada la entrega sin llamar al modelo; sin historial quita del contexto el turno firmado que se reintenta; y no abre un segundo evento de riesgo. `backend/tests/test_reintento_del_turno.py` (8; caían siete, y la del esquema). El almacén no añade otra burbuja (`stores/__pruebas__/reintento-del-turno.test.ts`, 3; caían dos) (2026-10-18)
+- [x] 14.3 `chat/AvisoDeTurno.tsx`, en el hilo del chat y en la conversación del modo voz («Decir otra cosa» abre el micrófono); un `MensajeNoEnviado` sigue siendo aviso flotante. `chat/__pruebas__/aviso-de-turno.test.tsx` (6) y la de B1 en voz, al día (2026-10-18)
+- [x] 14.4 e2e `turno-sin-respuesta.spec.ts` (390 y 320: el aviso en el hilo, el SOS pulsable, «Reintentar» con `reintento: true` y una sola burbuja) y el estado en la matriz. Mutaciones D1E-M27, M27b, M27c, M27d, M28 y M28b: caen (2026-10-18)
 
 ## 15. La sorpresa del saludo (decisión 60, 2026-10-18)
 

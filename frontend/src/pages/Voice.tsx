@@ -39,6 +39,7 @@ import { getMabelState } from '../utils/mabelStatus'
 import useMediaQuery from '../hooks/useMediaQuery'
 import SessionHeader from '../components/chat/SessionHeader'
 import AvisoSinHistorial from '../components/chat/AvisoSinHistorial'
+import AvisoDeTurno from '../components/chat/AvisoDeTurno'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import type { StudentOutletContext } from '../types/studentOutlet'
 
@@ -162,6 +163,65 @@ export default function Voice() {
     sinPrimeraPalabra: !streamingText,
     recheck: llm.recheck,
   })
+  // El turno que se quedó sin respuesta (P01): lo que se dijo y el aviso, que
+  // se pinta en la conversación con «Reintentar» y «Decir otra cosa». Antes
+  // era un aviso flotante que se iba solo.
+  const [turnoFallido, setTurnoFallido] = useState<{ contenido: string; aviso: string } | null>(
+    null,
+  )
+
+  // Un turno: lo dicho, o el mismo de antes al reintentar (`reintento`: el
+  // mensaje ya está en el hilo y el servidor no lo guarda otra vez ni lo
+  // repite en el contexto).
+  const enviarTurno = useCallback(
+    async (text: string, reintento: boolean) => {
+      if (!id) return
+
+      setIsProcessing(true)
+      setLastUserText(text)
+      setTurnoFallido(null)
+      saludoEnCurso.current = false
+      setState('thinking')
+
+      try {
+        await sendMessage(
+          id,
+          text,
+          reintento ? { voiceMode: true, reintento: true } : { voiceMode: true },
+        )
+      } catch (error) {
+        console.error('[Voice] sendMessage:', error)
+
+        if (error instanceof TurnoSinRespuesta) {
+          // Llegó y Mabel no respondió: el aviso va en la conversación, tal
+          // cual, con el recordatorio del SOS (B4) y «Reintentar» (P01).
+          setTurnoFallido({ contenido: text, aviso: error.message })
+          setState('idle')
+          return
+        }
+
+        addToast({
+          type: 'error',
+          // El aviso del servidor ya es una frase completa (un 429 dice
+          // cuánto esperar); no se le antepone nada. Tampoco al de un turno
+          // sin respuesta: el mensaje sí se envió, y el aviso trae el
+          // recordatorio del SOS (B4, 2026-10-17).
+          message:
+            error instanceof MensajeNoEnviado
+              ? error.message
+              : `No pude enviar el mensaje: ${
+                  error instanceof Error ? error.message : 'error desconocido'
+                }`,
+        })
+
+        setState('idle')
+      } finally {
+        setIsProcessing(false)
+      }
+    },
+    [id, sendMessage, addToast],
+  )
+
   const handleRecognizedText = useCallback(
     async (recognizedText: string) => {
       if (!id) return
@@ -178,36 +238,9 @@ export default function Voice() {
         return
       }
 
-      setIsProcessing(true)
-      setLastUserText(text)
-      saludoEnCurso.current = false
-      setState('thinking')
-
-      try {
-        await sendMessage(id, text, { voiceMode: true })
-      } catch (error) {
-        console.error('[Voice] sendMessage:', error)
-
-        addToast({
-          type: 'error',
-          // El aviso del servidor ya es una frase completa (un 429 dice
-          // cuánto esperar); no se le antepone nada. Tampoco al de un turno
-          // sin respuesta: el mensaje sí se envió, y el aviso trae el
-          // recordatorio del SOS (B4, 2026-10-17).
-          message:
-            error instanceof MensajeNoEnviado || error instanceof TurnoSinRespuesta
-              ? error.message
-              : `No pude enviar el mensaje: ${
-                  error instanceof Error ? error.message : 'error desconocido'
-                }`,
-        })
-
-        setState('idle')
-      } finally {
-        setIsProcessing(false)
-      }
+      await enviarTurno(text, false)
     },
-    [id, sendMessage, addToast],
+    [id, addToast, enviarTurno],
   )
 
   const {
@@ -642,6 +675,20 @@ export default function Voice() {
     startListening,
   ])
 
+  // «Decir otra cosa» (P01): se va el aviso y se abre el micrófono, como con
+  // «Hablar». Lo dicho antes se queda en la conversación.
+  const decirOtraCosa = useCallback(() => {
+    setTurnoFallido(null)
+    handleMicToggle()
+  }, [handleMicToggle])
+
+  // El aviso aparece al final de la conversación: se lleva a la vista.
+  useEffect(() => {
+    if (!turnoFallido) return
+    const scroller = transcriptRef.current
+    scroller?.scrollTo({ top: scroller.scrollHeight })
+  }, [turnoFallido])
+
   const escuchandoRef = useRef(isListening)
   useEffect(() => {
     escuchandoRef.current = isListening
@@ -1074,6 +1121,19 @@ export default function Voice() {
                 />
               ))}
             </ol>
+            {/* El turno que se quedó sin respuesta (P01), debajo de lo que se
+                dijo. Fuera de la lista: no es un turno de la conversación. */}
+            {turnoFallido && !isStreaming && (
+              <div style={{ width: '100%', maxWidth: 560, marginTop: 16 }}>
+                <AvisoDeTurno
+                  aviso={turnoFallido.aviso}
+                  onReintentar={() => void enviarTurno(turnoFallido.contenido, true)}
+                  onOtraCosa={decirOtraCosa}
+                  textoOtraCosa="Decir otra cosa"
+                  ocupado={isProcessing}
+                />
+              </div>
+            )}
           </Scrollable>
           {preferences?.save_history === false && (
             <div className="voice-aviso">

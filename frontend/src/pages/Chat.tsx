@@ -15,6 +15,8 @@ import {
   pedirSaludo,
   useChatStore,
 } from '../stores/chatStore'
+import AvisoDeTurno from '../components/chat/AvisoDeTurno'
+import { estadoDeError, formatApiError } from '../utils/apiError'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 import { useAuthStore } from '../stores/authStore'
@@ -119,6 +121,12 @@ export default function Chat() {
   )
   const [subtitleMessageId, setSubtitleMessageId] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  // El turno que se quedó sin respuesta (P01): el texto que se envió y el
+  // aviso, que se pinta en el hilo debajo de él con «Reintentar» y
+  // «Escribir otra cosa». Antes era un aviso flotante que se iba solo.
+  const [turnoFallido, setTurnoFallido] = useState<{ contenido: string; aviso: string } | null>(
+    null,
+  )
   // Estado del "primera respuesta de Mabel" — cubre el gap entre el
   // submit del check-in (o el envio del primer mensaje desde Home)
   // y el primer chunk del LLM. Mientras esto sea true:
@@ -217,11 +225,16 @@ export default function Chat() {
       }
 
       setIsProcessingAudio(true)
+      setTurnoFallido(null)
 
       try {
         await sendMessage(id, text)
         await playLastAssistantTtsIfEnabled()
       } catch (error) {
+        if (error instanceof TurnoSinRespuesta) {
+          setTurnoFallido({ contenido: text, aviso: error.message })
+          return
+        }
         addToast({
           type: 'error',
           message:
@@ -432,7 +445,10 @@ export default function Chat() {
           // pasó. Toast + composer re-habilitado para que pueda
           // re-intentar manualmente.
           console.error('[Chat] sendMessage(pending) failed', err)
-          if (err instanceof MensajeNoEnviado) {
+          if (err instanceof TurnoSinRespuesta) {
+            // Llegó, y Mabel no respondió: el aviso va en el hilo (P01).
+            setTurnoFallido({ contenido: pendingMessage, aviso: err.message })
+          } else if (err instanceof MensajeNoEnviado) {
             // No llegó: se devuelve al cuadro y se dice por qué.
             setInput(pendingMessage)
             addToast({ type: 'error', message: err.message })
@@ -633,10 +649,17 @@ export default function Chat() {
     if (!input.trim() || !id || isStreaming) return
     const text = input.trim()
     setInput('')
+    setTurnoFallido(null)
     try {
       await sendMessage(id, text)
       await playLastAssistantTtsIfEnabled()
     } catch (e) {
+      if (e instanceof TurnoSinRespuesta) {
+        // El mensaje llegó y se queda en el hilo; Mabel no respondió. El
+        // aviso va debajo, con «Reintentar» (P01).
+        setTurnoFallido({ contenido: text, aviso: e.message })
+        return
+      }
       // Si no llegó al servidor —un 429, por ejemplo—, el texto vuelve al
       // cuadro para reenviarlo sin escribirlo otra vez.
       if (e instanceof MensajeNoEnviado) setInput(text)
@@ -644,6 +667,48 @@ export default function Chat() {
       addToast({ type: 'error', message: msg })
     }
   }
+
+  // «Reintentar» (P01): pide la respuesta del mismo mensaje, que ya está en el
+  // hilo, sin duplicarlo (`reintento` en `sendMessage`; el servidor no lo
+  // guarda otra vez ni lo repite en el contexto). Si vuelve a fallar, el
+  // aviso vuelve con el texto nuevo.
+  async function reintentarTurno() {
+    if (!turnoFallido || !id || isStreaming) return
+    const { contenido } = turnoFallido
+    setTurnoFallido(null)
+    try {
+      await sendMessage(id, contenido, { reintento: true })
+      await playLastAssistantTtsIfEnabled()
+    } catch (e) {
+      if (e instanceof TurnoSinRespuesta) {
+        setTurnoFallido({ contenido, aviso: e.message })
+        return
+      }
+      addToast({
+        type: 'error',
+        message: e instanceof Error ? e.message : 'No pudimos reenviar tu mensaje.',
+      })
+    }
+  }
+
+  // «Escribir otra cosa»: se va el aviso y el cuadro queda listo. El mensaje
+  // que no tuvo respuesta se queda en el hilo, como con cualquier envío.
+  function escribirOtraCosa() {
+    setTurnoFallido(null)
+    document
+      .querySelector<HTMLTextAreaElement>('textarea[aria-label="Mensaje para Mabel"]')
+      ?.focus()
+  }
+
+  // El aviso aparece debajo del último mensaje: se lleva a la vista.
+  useEffect(() => {
+    if (turnoFallido) messagesEndRef.current?.scrollIntoView({ block: 'end' })
+  }, [turnoFallido])
+
+  // Al cambiar de conversación, el aviso de la anterior no viaja.
+  useEffect(() => {
+    setTurnoFallido(null)
+  }, [id])
 
   async function handleEndSession() {
     if (!id) return
@@ -1152,6 +1217,17 @@ export default function Chat() {
                       </li>
                     )}
                   </ol>
+
+                  {/* El turno que se quedó sin respuesta (P01): debajo del
+                      mensaje del estudiante, que es el último del hilo. Fuera
+                      de la lista, porque no es un turno de la conversación. */}
+                  {turnoFallido && !isStreaming && (
+                    <AvisoDeTurno
+                      aviso={turnoFallido.aviso}
+                      onReintentar={() => void reintentarTurno()}
+                      onOtraCosa={escribirOtraCosa}
+                    />
+                  )}
 
                   {/* Fuera de la lista a propósito: un `<ol>` solo admite
                       `<li>` como hijos directos, y ninguno de estos dos es

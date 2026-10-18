@@ -112,6 +112,20 @@ Detalles preservados verbatim:
 - Char-counter inline solo cuando `value.length > maxLength - 100`.
 - El modo compacto (`compact`: una sola fila con el textarea y el botón de enviar) **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-03): ningún llamador lo pasaba, ni el chat ni el inicio.
 
+#### `AvisoDeTurno.tsx` (+ `AvisoDeTurno.css`, 2026-10-18)
+
+El aviso de un turno que se quedó sin respuesta, **dentro de la conversación** (P01 de `pulido-del-estudiante`). Antes era un aviso rojo que se iba solo en cuatro segundos, arriba, donde está el SOS. Ahora el chat y el modo voz lo pintan debajo del mensaje del estudiante (fuera de la lista de turnos: no es un turno), con el texto común de B4 —el del servidor, o `AVISO_DE_CONEXION_CORTADA` si se corta la conexión—, que ya termina recordando el botón SOS, y dos salidas: «Reintentar» (`sendMessage(..., { reintento: true })`: el mensaje ya está en el hilo y no se repite) y «Escribir otra cosa» en el chat (lleva el foco al cuadro) o «Decir otra cosa» en el modo voz (abre el micrófono). El texto va en `role="alert"`; el foco no se mueve. Un `MensajeNoEnviado` (el servidor lo rechazó antes de recibirlo, un 429) sigue siendo un aviso flotante y devuelve el texto al cuadro. Estilos junto al componente porque el modo voz no carga `Chat.css`. Pruebas: `chat/__pruebas__/aviso-de-turno.test.tsx`, `pages/__pruebas__/aviso-sin-respuesta-en-voz.test.tsx` y `e2e/turno-sin-respuesta.spec.ts`.
+
+```ts
+interface AvisoDeTurnoProps {
+  aviso: string
+  onReintentar: () => void
+  onOtraCosa: () => void
+  textoOtraCosa?: string // «Escribir otra cosa» por defecto
+  ocupado?: boolean
+}
+```
+
 #### `AvisoSinHistorial.tsx` (2026-09-26)
 
 El aviso permanente de una conversación sin historial (2.ter del diseño de `flujo-del-estudiante`, flujo aprobado por el PO): «Tu historial está apagado: esta conversación no se guarda y empezará de cero si recargas o sales». Con `save_history` apagado lo hablado solo vive en la pantalla, y quien volvía a una conversación vacía tras recargar no sabía por qué; el aviso pone la expectativa antes de perder nada. Nota al margen del cuaderno: sin caja ni rojo —el rojo es de lo que hace el estudiante y del SOS—, línea discontinua `--ink-300` a la izquierda, icono de goma de borrar (`Eraser`, decorativo) y texto `--ink-600` en `--text-sm` (7,8:1 sobre papel). `role="note"` y **no** una región viva: es permanente, se encuentra al recorrer la pantalla y no interrumpe al lector de pantalla.
@@ -1202,7 +1216,7 @@ interface ChatState {
   loadSession: (sessionId: string) => Promise<Session>
   loadMessages: (sessionId: string) => Promise<void>
   anadirSaludoEnMemoria: (sessionId: string, saludo: SaludoSinGuardar) => void
-  sendMessage: (sessionId: string, content: string, opts?: { voiceMode?: boolean }) => Promise<void>
+  sendMessage: (sessionId: string, content: string, opts?: { voiceMode?: boolean; reintento?: boolean }) => Promise<void>
   endSession: (sessionId: string) => Promise<void>
   loadPreferences: () => Promise<void>
   clearRisk: () => void
@@ -1215,6 +1229,8 @@ function leerSaludoDelFlujo(cuerpo: unknown): unknown // el `greeting` del event
 class SaludoSinRespuesta extends Error { readonly aviso: string | null }
 function avisoDelSaludoFallido(error: unknown, porDefecto: string): string // 2026-10-18
 ```
+
+**`sendMessage` con `reintento`** (2026-10-18, P01): no añade otra burbuja del estudiante —el mensaje que se quedó sin respuesta ya está en el hilo, y su firma (sin historial) es la que trajo el cierre con error—, manda `reintento: true` y la respuesta se añade debajo de ese mismo mensaje. Test: `stores/__pruebas__/reintento-del-turno.test.ts`.
 
 **`vaciarHistorial`** (2026-10-17, `sesion-y-cabeceras`, grupo 5): deja el almacén como al entrar sin conversaciones, con `getInitialState()` en vez de una lista de campos: lo que el almacén declare hoy o mañana vuelve a su valor inicial sin acordarse de añadirlo. Solo sobrevive `saveHistoryEnabled`, que es la preferencia «guardar historial» y no un dato de ninguna conversación. Lo llama `DeleteHistoryModal` cuando el servidor ya borró las conversaciones; antes lo hacía el diálogo con un `setState` de ocho campos, y se le quedaban `isLoadingSessions` e `isLoadingMessages`. Test: `stores/__pruebas__/vaciar-historial.test.ts`, con `test/almacen-del-chat.ts`: llena todos los campos de datos del almacén, sea cual sea su lista, y exige que vuelvan al inicial.
 
