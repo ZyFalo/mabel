@@ -67,7 +67,7 @@ El usuario puede consultar su audit trail vía `GET /users/me/export` (ya implem
   - `_CLAVES_SIN_DATOS_PERSONALES` (estados, recuentos, filtros, formatos, versiones y referencias a filas, como `student_ids`) se conservan: sin el actor no dicen de quién son;
   - `_CLAVES_DE_TEXTO_LIBRE` (`notes`, `reason`, `disabled_reason`, `previous_reason`, los `old`/`new` y el `cohort` de un grupo, `filename`) es lo que el personal escribe sobre otra persona. La fila es del personal, así que borrar la cuenta del estudiante no la alcanza: su regla es la retención (§10).
 
-  Hasta esa fecha solo existía la primera, mantenida a mano, y cubría 5 de las 53 claves que se escribían. `backend/tests/test_claves_de_la_bitacora.py` recorre con AST las llamadas a `audit_log_action` de `app/` y `scripts/` y falla, con la clave y su `archivo:línea`, si una clave no está clasificada o está en dos listas. Una llamada con un `details` que no es literal tiene que estar en `_LLAMADAS_REVISADAS` con las claves que puede escribir (hoy, el ayudante del consentimiento y el cambio de configuración), y donde se pueden leer del código se comprueba que la lista no se queda corta. El SQL escrito a mano (`lineas_de_crisis_de_produccion.sql`) queda fuera de la prueba: escribe las mismas claves que `config_router.py`.
+  Hasta esa fecha solo existía la primera, mantenida a mano, y cubría 5 de las 53 claves que se escribían. `backend/tests/test_claves_de_la_bitacora.py` recorre con AST las llamadas a `audit_log_action` de `app/` y `scripts/` y falla, con la clave y su `archivo:línea`, si una clave no está clasificada o está en dos listas. Una llamada con un `details` que no es literal tiene que estar en `_LLAMADAS_REVISADAS` con las claves que puede escribir (hoy, el ayudante del consentimiento y el cambio de configuración), y donde se pueden leer del código se comprueba que la lista no se queda corta. Desde el 2026-10-18 lee también el SQL escrito a mano: las claves del `detail` de cada `INSERT INTO audit_logs` de `backend/scripts/*.sql`. Las líneas de crisis y el vocabulario escriben las mismas que `config_router.py`; la limpieza de los datos de prueba (§6.9) escribe `filas_borradas`, sin datos personales.
 - Base legal: la trazabilidad exigible (Ley 1581 art. 25) se sostiene con la acción y la marca de tiempo; conservar la identidad tras la supresión contradice el derecho del art. 8 lit. e y el principio de minimización del art. 4.
 - Tests: `backend/tests/test_bitacora_tras_eliminar_cuenta.py`.
 
@@ -176,6 +176,10 @@ Un navegador se comparte —el equipo de la sala de cómputo, el celular de un f
 - **Lo que no se cubre**: los metadatos de caducidad de Workbox (una base IndexedDB con la URL y la fecha de cada entrada, sin contenido; la URL puede llevar el id de la conversación) no se tocan, porque borrarlos descaducaría las demás cachés. Y quien cierra la pestaña sin salir deja su sesión abierta en ese navegador: eso es la misma sesión, no un traspaso.
 - **Se acepta** que entrar borre la lectura sin conexión de la misma persona: al entrar hay red, y la caché se vuelve a llenar.
 - **Sin historial** (§6.5) nada de esto cambia: los turnos de esa conversación nunca pasan por el almacenamiento.
+
+### 6.9 Los datos del periodo de pruebas (2026-10-18)
+
+Justo antes del estudio, el PO borra de producción todo lo que es de prueba (decisión 5): las cuentas de estudiante con todo lo suyo, todas las conversaciones, los eventos de seguridad, los reportes, las valoraciones, las respuestas de los instrumentos y la bitácora que no documenta la configuración ni los roles del personal, con `backend/scripts/limpieza_de_datos_de_prueba.sql`, que deja su propia fila en la bitácora (`limpieza_de_datos_de_prueba`) con lo borrado de cada tabla y ningún dato personal; cuándo y cómo, en `docs/DEPLOY_RUNBOOK.md` §7.ter.
 
 ---
 

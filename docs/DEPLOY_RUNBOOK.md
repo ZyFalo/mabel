@@ -848,7 +848,7 @@ La base de producción guarda conversaciones, check-ins y la identidad de quien 
 
 - Antes de que empiece el estudio, con la base ya limpia.
 - Cada semana mientras dure.
-- **Antes de cada SQL de escritura** que se ejecute a mano (líneas de crisis, vocabulario, limpieza) y antes de un despliegue con una migración que borre datos o columnas.
+- **Antes de cada SQL de escritura** que se ejecute a mano (líneas de crisis, vocabulario, limpieza de los datos de prueba, §7.ter) y antes de un despliegue con una migración que borre datos o columnas.
 - Al cerrar el estudio, antes de sacar las cifras de la tesis (`cifras_de_seguridad_de_la_tesis.py`, `checkins_de_la_tesis.py`).
 
 ### 7.bis.2 Vía A: las copias de Railway
@@ -892,6 +892,33 @@ La regla: **se restaura en una base nueva, se comprueba, y solo entonces se apun
 5. Apunta `DATABASE_URL` del servicio web y de los dos cron a la base restaurada y redespliega. Al terminar, borra el `mabel.dump` descifrado.
 
 **Ensáyalo una vez antes del estudio**, restaurando la copia en una base local: es la única forma de saber que la copia sirve.
+
+---
+
+## 7.ter La limpieza de los datos de prueba, antes de invitar a los estudiantes
+
+Decisión 5 del PO: producción se vacía de todo lo del periodo de pruebas justo antes del estudio. Lo hace un solo bloque, `backend/scripts/limpieza_de_datos_de_prueba.sql`, que el PO ejecuta en DBeaver como los de las líneas de crisis y el vocabulario. Es el único SQL del cierre que borra, y **sin una copia no tiene marcha atrás**.
+
+**Cuándo**: lo último antes de invitar a los estudiantes, en este orden.
+
+1. El consentimiento v3.1 publicado desde Configuración, y los otros dos SQL aplicados (líneas de crisis y vocabulario definitivo).
+2. Una copia de la base hecha justo antes (§7.bis.1), y comprobado que se restaura (§7.bis.4).
+3. Nadie usando la aplicación, y el bloqueo del estudio **apagado** en Configuración: con él encendido el bloque se niega, porque entiende que el estudio ya empezó y que lo que hay ya no es de prueba.
+4. El bloque, primero en ensayo y después aplicado (abajo).
+5. La comprobación con el usuario de solo lectura (abajo). Después, encender el bloqueo del estudio e invitar a los estudiantes.
+
+**Cómo**:
+
+1. El UUID de tu cuenta de administración: `SELECT id, display_name FROM users WHERE role = 'admin' AND disabled_at IS NULL;`.
+2. Pégalo en la constante `administrador` y ejecuta el bloque entero (Alt+X) con `ensayo := true`. Termina con un error que empieza por «ENSAYO» y dice, tabla por tabla, cuántas filas se borran y cuántas se quedan, y cuántas cuentas de personal se conservan (de administración y de revisión clínica). Las cuentas de estudiante que se borran tienen que ser las de prueba; las de personal, las que esperas.
+3. Cambia `true` por `false` y ejecútalo otra vez. Si DBeaver está en modo de commit manual, pulsa Commit.
+4. Con el usuario de solo lectura: `SELECT count(*) FROM users WHERE role = 'student'` y `SELECT count(*) FROM sessions` dan 0, y en `audit_logs` queda la fila `limpieza_de_datos_de_prueba` (en la Bitácora del panel, «Limpió los datos de prueba»), firmada por tu cuenta, con lo borrado de cada tabla.
+
+**Qué borra**: todas las cuentas de estudiante con todo lo suyo, las conversaciones de cualquier cuenta (también las que el personal abrió para probar), los eventos de seguridad, los reportes, las valoraciones, las respuestas de los instrumentos del estudio, los enlaces de contraseña que el personal ya usó y la bitácora del periodo. **Qué conserva**: las cuentas del personal con sus preferencias, sus consentimientos y sus enlaces sin usar (un alta de revisión clínica pendiente sigue valiendo), `system_config`, `consent_versions` y, de la bitácora, lo que documenta la configuración y los roles del personal que se queda. La lista exacta, con sus porqués, está en la cabecera del script.
+
+**Si aborta, no ha guardado nada**, y el mensaje dice por qué: la cuenta que firma no es de administración; el bloqueo del estudio está activo; la base tiene una tabla que el bloque no conoce (hay que añadirla al script y decidir qué se borra de ella); los recuentos no cuadran (una cascada o un disparador que nadie esperaba, o alguien usando la aplicación mientras corría); o no quedaría ninguna cuenta de administración activa. Se puede repetir: si ya no hay nada que borrar, no escribe nada.
+
+**Marcha atrás**: solo restaurando la copia del paso 2 (§7.bis.4).
 
 ---
 

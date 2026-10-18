@@ -89,6 +89,13 @@ ALLOWED_ACTIONS = frozenset(
         # importación se confirma (`dry_run=false`); la previsualización no
         # toca nada y no deja rastro.
         "study_import",
+        # --- admin: limpieza de los datos de prueba (2026-10-18) ---
+        # No la escribe el panel ni ningún Python: la escribe a mano el SQL que
+        # ejecuta el PO justo antes del estudio
+        # (`scripts/limpieza_de_datos_de_prueba.sql`, decisión 5), firmada por
+        # su cuenta de administración. Es la única huella de que se borró lo del
+        # periodo de pruebas, y de cuántas filas había en cada tabla.
+        "limpieza_de_datos_de_prueba",
         # --- system ---
         # (reserved for future cronjobs / non-user-driven events)
     }
@@ -217,6 +224,10 @@ _CLAVES_SIN_DATOS_PERSONALES = (
     "created",
     "updated",
     "rejected",
+    # Cuántas filas borró de cada tabla la limpieza de los datos de prueba
+    # (`scripts/limpieza_de_datos_de_prueba.sql`): un número por tabla, de toda
+    # la base, sin nadie detrás.
+    "filas_borradas",
     # Filtros, formatos y marcas. `filters` guarda lo que se pidió; desde R-1
     # (2026-09-22) el de la bitácora guarda cuentas resueltas (`actor_ids`),
     # no lo tecleado.

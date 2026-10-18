@@ -23,9 +23,12 @@ claves de un `details` literal (un diccionario, las dos ramas de un
 leer del código —un parámetro que llega literal desde quien llama, o un nombre
 que se arma en la misma función—, se comprueba que la lista no se queda corta.
 
-Lo que no ve: el SQL escrito a mano. `scripts/lineas_de_crisis_de_produccion.sql`
-inserta un `change_config` con `key`, `old_value` y `new_value`, las mismas
-claves que `config_router.py`.
+Y el SQL escrito a mano, desde el 2026-10-18: las claves del
+`jsonb_build_object(…)` del `detail` de cada `INSERT INTO audit_logs` de
+`scripts/*.sql`. Hasta entonces no lo veía: `lineas_de_crisis_de_produccion.sql`
+escribe las mismas claves que `config_router.py`, pero
+`limpieza_de_datos_de_prueba.sql` escribe `filas_borradas`, que no escribe
+ningún Python.
 """
 
 from __future__ import annotations
@@ -39,9 +42,13 @@ from tests.test_vocabulario_de_la_bitacora import (
     BACKEND,
     CARPETAS_QUE_ESCRIBEN,
     ESCRITOR,
+    InsercionSQL,
     _argumento,
     _nodos_propios,
     _nombre_llamado,
+    argumentos_sql,
+    inserciones_sql,
+    literal_sql,
 )
 
 LISTAS = ("_CLAVES_IDENTIFICADORAS", "_CLAVES_SIN_DATOS_PERSONALES", "_CLAVES_DE_TEXTO_LIBRE")
@@ -150,6 +157,18 @@ def _claves_leidas_del_codigo(llamada: Llamada, funciones) -> set[str] | None:
     return claves
 
 
+def claves_de_un_insert(insercion: InsercionSQL) -> set[str] | None:
+    """Las claves del `detail` de un INSERT de SQL, o `None` si no son las de un `jsonb_build_object` literal."""
+    detalle = insercion.valores.get("detail", "NULL").strip()
+    if detalle.upper() == "NULL":
+        return set()
+    apertura = "jsonb_build_object("
+    if not detalle.startswith(apertura):
+        return None
+    claves = [literal_sql(argumento) for argumento in argumentos_sql(detalle, len(apertura))[0::2]]
+    return None if None in claves else set(claves)
+
+
 def _claves_escritas() -> dict[str, list[str]]:
     """Cada clave escrita → dónde se escribe (`archivo:línea`)."""
     revisadas = _revisadas()
@@ -160,6 +179,9 @@ def _claves_escritas() -> dict[str, list[str]]:
             claves = set(revisadas.get(llamada.nombre, ()))
         for clave in claves:
             escritas.setdefault(clave, []).append(llamada.donde)
+    for insercion in inserciones_sql():
+        for clave in claves_de_un_insert(insercion) or ():
+            escritas.setdefault(clave, []).append(insercion.donde)
     return escritas
 
 
@@ -218,3 +240,18 @@ def test_la_prueba_ve_las_llamadas_de_hoy():
     assert len(llamadas) >= 40, f"solo encontró {len(llamadas)} llamadas a `audit_log_action`"
     assert {"notes", "email_masked", "reason", "status"} <= set(escritas), sorted(escritas)
     assert any(ll.ruta.startswith("scripts/") for ll in llamadas), "no recorre `scripts/` (seed_admin escribe allí)"
+
+
+def test_la_prueba_lee_las_claves_de_los_sql_del_po():
+    """Cada INSERT de los SQL de `scripts/` con su `detail` legible, y las claves de hoy, vistas."""
+    inserciones = inserciones_sql()
+    ilegibles = [i.donde for i in inserciones if claves_de_un_insert(i) is None]
+    vistas = set().union(*(claves_de_un_insert(i) or set() for i in inserciones))
+
+    assert not ilegibles, (
+        "INSERT en la bitácora cuyo `detail` no es un `jsonb_build_object` con claves literales, y esta prueba "
+        f"no puede clasificarlas: {ilegibles}"
+    )
+    assert {"key", "old_value", "new_value", "filas_borradas"} <= vistas, (
+        f"la prueba no ve las claves de los INSERT de los SQL del PO; ve {sorted(vistas)}"
+    )

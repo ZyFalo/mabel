@@ -120,6 +120,10 @@ const ACTION_LABELS: Record<string, string> = {
   review_report: 'Revisar reporte',
   review_safety_event: 'Revisar evento SOS',
   export_data: 'Exportar datos',
+  // No la escribe el panel: la escribe el SQL que ejecuta el PO justo antes del
+  // estudio (`backend/scripts/limpieza_de_datos_de_prueba.sql`), firmada por su
+  // cuenta de administración.
+  limpieza_de_datos_de_prueba: 'Limpió los datos de prueba',
   // Student-originated actions
   user_register: 'Registro de cuenta',
   // Sin sufijo de rol a propósito: desde la mig 014 esta acción la firman
