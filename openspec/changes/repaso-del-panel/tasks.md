@@ -107,7 +107,7 @@
 ## 16. Los nueve hallazgos de la revisión de código (2026-10-18)
 
 - [x] 16.1 La barra de páginas, solo con datos y sin error, en la cola en lista y Reportes (D1P-M46 y M46b caen).
-- [x] 16.2 La línea de 20 s del Resumen, con `ejeDeLatencia` compartido por el Resumen y Rendimiento (D1P-M47 y M47b caen); capturas del Resumen, de nuevo.
+- [x] 16.2 La línea de 20 s del Resumen, con `ejeDeLatencia` compartido por el Resumen y Rendimiento, y su etiqueta dentro del dibujo, que la recaptura enseñó cortada (D1P-M47, M47b y M47c caen); capturas del Resumen y de Rendimiento, de nuevo.
 - [x] 16.3 Los contadores con tres estados, reiniciados al cambiar de cuenta; la cola y el menú dicen que no se pudo comprobar (D1P-M48 a M48e caen).
 - [x] 16.4 Las fechas del panel en Bogotá, y sus «hoy» también (D1P-M49, M49b y M49c caen).
 - [x] 16.5 La voz de la ficha sin `accessibility`, con la regla de la app (D1P-M51 cae).

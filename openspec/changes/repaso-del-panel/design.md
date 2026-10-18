@@ -351,7 +351,7 @@ Cada mutación se aplica sobre el código, se corre la suite que la cubre y se c
 | D1P-M44 | `Pestanas` deja de decir cuántas columnas usar en el móvil | `pestanas.test.tsx` |
 | D1P-M45 | El cajón cerrado del menú vuelve a llevar su sombra (asomaba 24 px por el borde) | `panel-responsive.spec.ts`, «en el móvil, el menú cerrado no asoma por el borde» |
 | D1P-M46 | La cola en lista vuelve a pintar la barra de páginas sin condición; M46b: Reportes | `paginacion-tras-un-fallo.test.tsx` |
-| D1P-M47 | El Resumen vuelve a calcular su eje solo con los datos; M47b: `ejeDeLatencia` sin la referencia | `panel-estados.spec.ts` («la línea de 20 s…») y `ejes-de-graficas.test.ts` |
+| D1P-M47 | El Resumen vuelve a calcular su eje solo con los datos; M47b: `ejeDeLatencia` sin la referencia; M47c: la etiqueta «20 s» vuelve a la derecha de la línea, fuera del dibujo | `panel-estados.spec.ts` («la línea de 20 s…») y `ejes-de-graficas.test.ts` |
 | D1P-M48 | Un sondeo fallido no cambia el estado; M48b: sin reinicio al cambiar de cuenta; M48c: sin descartar la respuesta tardía; M48d: la cola dice «Nada sin revisar» con un fallo; M48e: el menú calla con un fallo | `contadores-del-panel.test.ts`, `cola-de-eventos-en-el-movil.test.tsx` y `barra-lateral.test.tsx` |
 | D1P-M49 | Las fechas del panel sin zona; M49b: «revisados hoy» con el día del navegador; M49c: el rango por defecto de Métricas, también | `formato-de-fechas.test.ts` y `hoy-en-bogota.test.tsx` |
 | D1P-M50 | Cambiar de pestaña vuelve a añadir una entrada al historial | `pestanas-sin-historial.test.tsx` |

@@ -139,11 +139,13 @@ export default function LineChartWrapper({
             stroke="#DC2626"
             strokeDasharray="4 4"
             strokeOpacity={0.7}
+            // La etiqueta, dentro del dibujo y encima de la línea: a su derecha
+            // quedaba fuera, y el margen de 16 px la cortaba en «20».
             label={
               referenceLabel
                 ? {
                     value: referenceLabel,
-                    position: 'right',
+                    position: 'insideTopRight',
                     fill: '#DC2626',
                     fontSize: 10,
                     fontWeight: 600,

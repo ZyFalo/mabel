@@ -583,6 +583,16 @@ test.describe('Otras capas', () => {
     const servicio = page.getByRole('region', { name: 'Cómo responde Mabel' })
     await expect(servicio.locator('.recharts-line')).toHaveCount(1)
     await expect(servicio.locator('.recharts-reference-line')).toHaveCount(1)
+    // Y su etiqueta entera dentro del dibujo: a la derecha de la línea, el
+    // margen de 16 px la cortaba en «20».
+    // Recharts 3 pinta las etiquetas en su propia capa, fuera de la línea.
+    const etiqueta = servicio.locator('text.recharts-label', { hasText: '20 s' })
+    await expect(etiqueta).toHaveCount(1)
+    const caja = await etiqueta.boundingBox()
+    const lienzo = await servicio.locator('svg.recharts-surface').first().boundingBox()
+    expect(caja!.x + caja!.width, 'la etiqueta de 20 s se sale del dibujo').toBeLessThanOrEqual(
+      lienzo!.x + lienzo!.width,
+    )
     await sinViolaciones(page)
   })
 
