@@ -52,7 +52,7 @@ LLM / dependencias auxiliares
 | Componente | Versión | Notas |
 |---|---|---|
 | openai | `>=1.50,<2` | Cliente del adapter por defecto (`OpenAICompatAdapter`). |
-| google-generativeai | `>=0.8,<1` | Solo para `GeminiAdapter` legacy (fallback cuando `LLM_PROVIDER=gemini_native`). |
+| google-generativeai | `>=0.8,<1` | Solo para `GeminiAdapter`, el adaptador de la ficha de Gemini (el motor de respaldo). |
 | scipy | `>=1.13,<2` | Estadística inferencial del panel admin: `ttest_rel`, `wilcoxon`, `shapiro`, `t.ppf` para IC, además de Cohen's d. Importado en `backend/app/services/admin/metrics_service.py:27`. |
 | numpy | `>=2.0,<3` | Medias, desviaciones y medianas del panel y del estudio (`metrics_service.py:26`). Llegaba de rebote con scipy sin estar declarado (DR-13 en `AGENTES.md` §10); se declara desde el 2026-09-27 (`limpieza-previa`, MUE2-07) y el bloqueo no cambió de versión: 2.4.6 en Python 3.11 y 2.5.3 en 3.12 o más. |
 | python-dotenv | `>=1.0,<2` | Carga `.env` (en local; Railway inyecta directo). |
@@ -64,7 +64,7 @@ Capas (`backend/app/`)
 |---|---|---|
 | routers | `routers/` (+ `routers/admin/`) | Endpoints FastAPI. 18 routers registrados en `main.py` (12 estudiante/sistema + 6 admin: users, reports, safety-events, metrics, config, audit-logs). El router `empathy-ratings` se retiró el 2026-09-13. |
 | services | `services/` | Lógica de negocio (`chat_service`, `auth_service`, `guardrails_service`, `consent_service`, `admin/*`). |
-| services/llm | `services/llm/` | `provider.py` (Protocol), `openai_adapter.py`, `gemini_adapter.py`, `prompts.py`, `__init__.py` (factory `get_llm_provider`) y `vigilancia.py` (`ProveedorVigilado`, las guardas de salida por las que pasa toda llamada del chat al modelo, 2026-09-26). |
+| services/llm | `services/llm/` | `motores.py` (el registro: una ficha por motor, 2026-10-17), `provider.py` (Protocol), `openai_adapter.py`, `gemini_adapter.py`, `prompts.py`, `ventana.py` (cuánto ocupa lo que se manda y el recorte), `__init__.py` (factory `get_llm_provider`) y `vigilancia.py` (`ProveedorVigilado`, las guardas de salida por las que pasa toda llamada del chat al modelo, 2026-09-26). |
 | repositories | `repositories/` | Data access (uno por tabla activa). |
 | models | `models/` | 15 modelos SQLAlchemy ORM (`attachment`, `audit_log`, `consent`, `consent_version`, `empathy_rating`, `message`, `message_report`, `password_reset_token`, `preference`, `safety_event`, `session`, `session_rating`, `survey_response`, `system_config`, `user`) + `__init__.py` y `base.py` (=17 archivos en total). |
 | schemas | `schemas/` | DTOs Pydantic request/response. |
@@ -146,26 +146,32 @@ class LLMProvider(Protocol):
 
 **Contrato semántico de `usage_sink`** (load-bearing): si el caller pasa un dict, el adapter DEBE rellenarlo in-place con `prompt_tokens` y `completion_tokens` (típicamente en el último chunk del stream). Esa mutación alimenta las columnas `messages.tokens_prompt` y `messages.tokens_completion` en BD. Adapters deben tratar `usage_sink` como **best-effort** y nunca lanzar excepción si el proveedor no expone usage. Callers que no necesitan stats lo omiten.
 
+**Cada motor es una ficha declarada en `services/llm/motores.py`** (cambio `motores-declarados`, 2026-10-17; adicional 2 del PO): adaptador, dirección, modelo, las variables de su clave, prompt y si es fijo, topes, ventana de contexto y margen, lo que apaga su razonamiento oculto, tiempos de espera (con el plazo del arranque en frío), dirección del sondeo, nombres que el filtro de identidad no le deja decir y el aviso que ve el administrador al activarlo. Nada más del código sabe qué motores existen; `tests/test_motores_declarados.py` lo vigila en `backend/app` y en `frontend/src`. Cómo añadir uno: `docs/COMO_CONECTAR_OTRO_MODELO.md`.
+
 Factory en `services/llm/__init__.py` (resumida):
 
 ```python
 async def get_llm_provider(db=None) -> tuple[LLMProvider, str]:
     # Manda system_config.llm_provider_active (editable desde el panel, sin
     # reiniciar); LLM_PROVIDER del entorno es solo el respaldo.
-    active = await resolve_active_provider(db)
-    if active == "gemini":
+    motor = await ficha_activa(db)
+    return construir_adaptador(motor), motor.id
+
+
+def construir_adaptador(motor: FichaDeMotor) -> LLMProvider:
+    if motor.adaptador is Adaptador.SDK_DE_GEMINI:
         from app.services.llm.gemini_adapter import GeminiAdapter  # lazy
-        return GeminiAdapter(), "gemini"
+        return GeminiAdapter(motor)
     from app.services.llm.openai_adapter import OpenAICompatAdapter  # lazy
-    return OpenAICompatAdapter(), "mabel_gemma4"
+    return OpenAICompatAdapter(motor)
 ```
 
-> **Imports lazy intencionales** dentro de las ramas del `if`. Esto evita cargar el SDK `google-generativeai` cuando el provider activo es `openai_compat`, y viceversa — reduce el peso al startup y permite que el cron service (que no usa LLM) no arrastre ninguno de los dos.
+> **Imports lazy intencionales** dentro de las ramas del `if`. Esto evita cargar el SDK `google-generativeai` cuando el motor activo usa el adaptador compatible, y viceversa — reduce el peso al startup y permite que el cron service (que no usa LLM) no arrastre ninguno de los dos.
 
-Dos implementaciones activas:
+Dos implementaciones activas, cada una construida con su ficha:
 
-- **`OpenAICompatAdapter`** (`openai_adapter.py`) — default. Cualquier proveedor que exponga `/v1/chat/completions`: OpenAI, Gemini OpenAI-compat, Modal.com, vLLM/Ollama, OpenRouter, etc. Cambiar de proveedor: solo tocar `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`. Cero cambios de código.
-- **`GeminiAdapter`** (`gemini_adapter.py`) — fallback legacy con SDK nativo `google-generativeai`. Se mantiene por features que el endpoint OpenAI-compat no expone.
+- **`OpenAICompatAdapter`** (`openai_adapter.py`) — cualquier servidor que exponga `/v1/chat/completions`: llama-server (Modal.com), vLLM, Ollama, OpenAI, la capa compatible de Gemini, OpenRouter, etc. Toma de su ficha dirección, modelo, clave, tiempos y ajustes: un servidor nuevo es una ficha nueva, sin tocar el adaptador. Lo usa la ficha de Mabel-Gemma4 v1.
+- **`GeminiAdapter`** (`gemini_adapter.py`) — el SDK nativo `google-generativeai`, para la ficha de Gemini, el respaldo (decisión 31 del PO).
 
 ### 5.2 Mabel-Gemma4-E4B (modelo de producción)
 
@@ -173,24 +179,25 @@ Dos implementaciones activas:
 - Cuantización GGUF Q4_K_M (~3.5 GB de pesos).
 - Hosting: **Modal.com**, NVIDIA T4 16 GB, scale-to-zero **5 min idle**.
 - Cold start: **de dos a tres minutos** hasta la primera palabra (medición controlada del 2026-09-26, N = 5: de 139 a 201 s). La cifra de «60–90 s» que usaba el adaptador era anterior y se quedaba corta: en esa medición agotó sus reintentos a los 86 s en uno de los cinco arranques. Desde el 2026-09-26 espera hasta un plazo total de 225 s (§5.5). Las cifras vigentes de la interfaz, con su medición, están en `frontend/src/constants/llmWait.ts`.
-- Cómo se le habla (decisiones del PO del 2026-09-26, cuando `LLM_MODEL` empieza por `mabel-gemma4`): sin razonamiento oculto (`chat_template_kwargs.enable_thinking = false`), con un tope de 1000 fichas por respuesta (64 en el título) y con el contexto recortado a su ranura de 8192 fichas. Detalle: `docs/BACKEND_SERVICES.md` §4.3.bis.
+- Cómo se le habla (decisiones del PO del 2026-09-26, declaradas desde el 2026-10-17 en su ficha, `motores.py`): sin razonamiento oculto (`chat_template_kwargs.enable_thinking = false`), con un tope de 1000 fichas por respuesta (64 en el título) y con el contexto recortado a su ranura de 8192 fichas, margen de 256. Hasta el 2026-10-17 todo esto se encendía si `LLM_MODEL` empezaba por `mabel-gemma4`; ahora el alias del modelo es libre. Detalle: `docs/BACKEND_SERVICES.md` §4.2.bis y §4.3.bis.
 - Repo separado: [`github.com/ZyFalo/Gemma4-Mabel`](https://github.com/ZyFalo/Gemma4-Mabel) (fuera de este monorepo). Para detalles de training/eval/hosting Modal ver `docs/MODEL_TRAINING.md` (índice navegable a los 23 docs del otro repo).
 - Identidad por entrenamiento: el modelo NO necesita instrucciones de "no digas Gemini/Google" en el system prompt.
 
-### 5.3 Selección de prompt — `provider_name`
+### 5.3 Selección de prompt — la ficha del motor
 
-`prompts.py` mantiene dos system prompts, uno por motor:
+`prompts.py` mantiene dos system prompts, y cada ficha de motor declara el suyo (`prompt`) y si es fijo (`prompt_fijo`):
 
 - **`MABEL_GEMMA4_SYSTEM_PROMPT`** (`prompts.py:43-58`) — el prompt B+ EXACTO con el que se fine-tuneó. NUNCA editar a la ligera: degrada safety, estilo y guardrails, según la doc del repo `Gemma4-Mabel`. `tests/test_lineas_de_crisis_en_el_prompt.py` lo compara byte a byte.
 - **`MABEL_GENERICO_SYSTEM_PROMPT`** (2026-09-19) — para los motores no entrenados (Gemini): `IDENTIDAD + FORMA + SUSTANCIA + DERIVACION + CRISIS + FIRMEZA`, medido con `scripts/banco_de_prompts.py`.
 
-La selección la hace `build_system_prompt(checkin_payload, provider_name)`: con `provider_name == "mabel_gemma4"` devuelve el prompt fijo del fine-tune, y con cualquier otro, el genérico. `provider_name` lo pone el factory (§5.1) a partir de `system_config.llm_provider_active`, así que el prompt sigue al motor que se elija en el panel, sin reiniciar.
+`ChatService` toma el prompt de la ficha del motor activo (`ficha_de(provider_name)`), y `provider_name` lo pone el factory (§5.1) a partir de `system_config.llm_provider_active`, así que el prompt sigue al motor que se elija en el panel, sin reiniciar. Con prompt fijo (Mabel-Gemma4 v1) no se le anexa nada; sin él (Gemini), se le anexan las líneas de crisis y el sufijo del modo voz.
 
 > **Historia.**
 > - Hasta el 2026-05-23 el prompt se infería por substring en `LLM_MODEL` (`"mabel-gemma" in model`), y fallaba al renombrar el modelo. Se pasó a una variable explícita, `LLM_FLAVOR`, leída por `is_mabel_gemma4()`.
 > - El 2026-05-25 (`4180838`), con el cambio de motor en caliente desde el panel, **el prompt se unificó**: los dos motores recibían el del fine-tune, `MABEL_GEMMA4_SYSTEM_PROMPT`, también Gemini, que sirvió producción hasta el 2026-09-20. `provider_name` decidía solo el camino del contexto y el sufijo del modo voz. `is_mabel_gemma4()` pasó a devolver `True` constante, y `LLM_FLAVOR` dejó de leerse.
 > - Desde el 2026-09-19 (`5210d0e`) `provider_name` elige también el prompt: el motor genérico tiene el suyo.
 > - `is_mabel_gemma4()` y `LLM_FLAVOR` se retiraron el 2026-09-26 (cambio `limpieza-previa`).
+> - El 2026-10-17 (cambio `motores-declarados`) el prompt pasó a la ficha de cada motor, y con él se fue `build_system_prompt`, que lo elegía por el nombre.
 
 ### 5.4 Check-in y líneas de crisis: en el primer turno del usuario
 
@@ -200,7 +207,7 @@ La selección la hace `build_system_prompt(checkin_payload, provider_name)`: con
 
 El check-in **no** se concatena al system prompt con ningún motor. `chat_service.send_message` lo prefija al **primer turno del usuario** de la ventana (`_inject_context_into_first_user_turn`), y lo que se guarda en `messages.content` es el texto original. Hasta el 2026-09-17 esa inyección vivía solo en la rama del fine-tune, así que con el motor genérico el check-in llegaba al saludo y se perdía en el resto de la conversación.
 
-Las líneas de crisis (`system_config.sos_hotline_numbers`) sí dependen del motor. Con Mabel-Gemma4 viajan en ese mismo prefijo, para no tocar el prompt fijo. Con el motor genérico se anexan al system prompt, igual que el sufijo del modo voz.
+Las líneas de crisis (`system_config.sos_hotline_numbers`) sí dependen del motor, por su ficha. Con prompt fijo (Mabel-Gemma4 v1) viajan en ese mismo prefijo, para no tocar el prompt. Sin él (Gemini) se anexan al system prompt, igual que el sufijo del modo voz.
 
 ### 5.5 Cold-start retry y transient retry
 
@@ -384,7 +391,7 @@ Fuente: `backend/app/core/config.py` (al 2026-09-26). Un archivo `.env` con una 
 | `DATABASE_URL` | (required) | Conexión Postgres. Acepta `postgres://`, `postgresql://` o `postgresql+asyncpg://`; se normaliza. |
 | `JWT_SECRET` | `""` (validado en lifespan) | Secreto HS256 para JWTs. El web aborta boot si vacío; cron lo ignora. |
 | `EXPORT_PSEUDONYM_KEY` | `""` | Clave HMAC de los seudónimos de las exportaciones CSV (D-08). Vacía = `JWT_SECRET` de respaldo. |
-| `LLM_PROVIDER` | `openai_compat` | **Solo respaldo**: el motor lo elige `system_config.llm_provider_active` (§5.1), y esta variable solo cuenta sin base de datos o con un valor desconocido. Alt: `gemini_native`. |
+| `LLM_PROVIDER` | `""` | **Solo respaldo**: el motor lo elige `system_config.llm_provider_active` (§5.1), y esta variable solo cuenta sin base de datos o con un valor desconocido. El id de una ficha o un alias (`openai_compat`, `gemini_native`); vacía, el motor por defecto del registro (Mabel-Gemma4 v1). |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Endpoint OpenAI-compat. En prod: URL de Modal. |
 | `LLM_API_KEY` | `""` | Bearer key. Fallback automático a `GEMINI_API_KEY` via `settings.effective_llm_api_key`. |
 | `LLM_MODEL` | `gemini-2.5-flash` | Identificador del modelo a invocar. En prod: el ID del fine-tune. |
@@ -458,6 +465,8 @@ Vigente. `db/schema_postgresql.sql` único DDL; SQLite eliminado de cualquier pa
 
 ### ADR #15 (nuevo) — Adapter pattern LLM con OpenAI-compat por defecto
 **2026-05-21.** `LLM_PROVIDER=openai_compat` es default. Cambiar a cualquier proveedor que exponga `/v1/chat/completions` requiere solo 3 env vars (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`). Detalle en §5. Selección de prompt: primero por substring en el nombre del modelo; desde el audit del 2026-05-23, por `LLM_FLAVOR`. El 2026-05-25 el prompt se unificó para los dos motores (el del fine-tune) y `LLM_FLAVOR` quedó sin lectores. Desde el 2026-09-19 el proveedor activo (`provider_name`) elige también el prompt. `LLM_FLAVOR` se retiró el 2026-09-26 (§5.3).
+
+**Revisado 2026-10-17 (cambio `motores-declarados`).** Cada motor es una ficha declarada en `services/llm/motores.py`, con todo lo suyo (dirección, modelo, clave, prompt, topes, tiempos, nombres vetados), y el panel elige cuál responde. Añadir un modelo es añadir una ficha, no cambiar variables: un mismo juego de `LLM_*` no puede describir dos servidores, y los ajustes del fine-tune ya no se encienden por el nombre del modelo. `LLM_PROVIDER` pasa a vacía por defecto. Guía: `docs/COMO_CONECTAR_OTRO_MODELO.md`.
 
 ### ADR #16 (nuevo) — Deploy en Railway con web + cron service separados
 **2026-05-22.** Web service usa `Dockerfile` por defecto sin `railway.toml`. Cron service usa `railway.cron.toml` apuntando al mismo `Dockerfile` con `startCommand` distinto y `restartPolicyType = "NEVER"`. Justificación operativa en comentarios de `railway.cron.toml:1-27`.

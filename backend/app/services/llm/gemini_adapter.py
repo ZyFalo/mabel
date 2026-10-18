@@ -2,26 +2,32 @@ from collections.abc import AsyncGenerator
 
 import google.generativeai as genai
 
-from app.core.config import settings
+from app.services.llm.motores import Adaptador, FichaDeMotor, primera_con
 
 
 class GeminiAdapter:
-    def __init__(self) -> None:
-        genai.configure(api_key=settings.GEMINI_API_KEY)
+    def __init__(self, ficha: FichaDeMotor | None = None) -> None:
+        # Modelo, clave y tiempo salen de la ficha del motor (`motores.py`). Sin
+        # ficha, la primera declarada con este adaptador. La clave es la misma que
+        # usa el sondeo de `/llm/health`: hasta el 2026-10-17 el sondeo probaba
+        # también `LLM_API_KEY` y este adaptador solo `GEMINI_API_KEY`, y el chip
+        # decía «listo» con un adaptador sin clave.
+        self.ficha = ficha or primera_con(Adaptador.SDK_DE_GEMINI)
+        genai.configure(api_key=self.ficha.clave_efectiva())
         # Note: `system_instruction` is configured per-request via a fresh
         # GenerativeModel constructor inside generate_stream because the
         # google-generativeai SDK binds it at model-construction time, not
         # per-call. Building a transient model is cheap (it's a config
         # object, not a connection).
-        self._timeout = settings.GEMINI_TIMEOUT_MS / 1000  # convert to seconds
+        self._timeout = self.ficha.tiempo_de_espera_efectivo_ms() / 1000  # convert to seconds
         # Un solo sitio para el nombre: el que se pide al SDK es el que se
         # registra (T-1). Antes el chat grababa `LLM_MODEL` mientras este
         # adaptador pedía `GEMINI_MODEL`.
-        self._model = settings.GEMINI_MODEL
+        self._model = self.ficha.modelo_efectivo()
 
     @property
     def model_name(self) -> str:
-        """`GEMINI_MODEL`, no `LLM_MODEL`: es el que responde con este adaptador."""
+        """El modelo de la ficha (`GEMINI_MODEL` en la de Gemini): es el que responde."""
         return self._model
 
     async def generate_stream(
@@ -32,6 +38,8 @@ class GeminiAdapter:
         usage_sink: dict | None = None,
     ) -> AsyncGenerator[str, None]:
         generation_config = {}
+        if self.ficha.tope_de_respuesta:
+            generation_config["max_output_tokens"] = self.ficha.tope_de_respuesta
         if config:
             if "temperature" in config:
                 generation_config["temperature"] = config["temperature"]

@@ -29,6 +29,7 @@ import json
 import math
 import re
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -46,20 +47,16 @@ from app.services.chat_service import (
     con_recordatorio_del_sos,
 )
 from app.services.llm import openai_adapter
-from app.services.llm.fine_tune import (
+from app.services.llm.motores import MABEL_GEMMA4_V1, MOTORES
+from app.services.llm.openai_adapter import (
+    COLD_START_RETRY_INTERVAL_SECONDS,
+    OpenAICompatAdapter,
+)
+from app.services.llm.ventana import (
     FICHAS_POR_MENSAJE,
-    PRESUPUESTO_DE_ENTRADA,
-    SIN_RAZONAMIENTO,
-    TOPE_DE_RESPUESTA,
-    TOPE_DEL_TITULO,
     fichas_del_contexto,
     fichas_estimadas,
     recortar_a_la_ventana,
-)
-from app.services.llm.openai_adapter import (
-    COLD_START_DEADLINE_SECONDS,
-    COLD_START_RETRY_INTERVAL_SECONDS,
-    OpenAICompatAdapter,
 )
 from app.services.llm.vigilancia import (
     MOTIVO_IDENTIDAD,
@@ -80,9 +77,28 @@ from tests.test_proveedor_vigilado import eventos_de, montar
 
 # El id con el que producción sirve el fine-tune (`LLM_MODEL`).
 MODELO_DEL_FINE_TUNE = "mabel-gemma4-e4b-Q4_K_M"
-# El `.env` local apunta el proveedor `mabel_gemma4` al endpoint OpenAI-compat de
-# Gemini, con un modelo de Gemini: a ese no se le puede mandar nada del fine-tune.
-MODELO_DE_GEMINI = "gemini-2.5-flash"
+
+# Los ajustes medidos de Mabel v1, de su ficha (`motores.py`, cambio
+# `motores-declarados`). Hasta el 2026-10-17 eran constantes de `fine_tune.py` y se
+# encendían por el prefijo del nombre del modelo; las pruebas que comprueban un
+# valor lo escriben con su número, el que decidió el PO.
+SIN_RAZONAMIENTO = MABEL_GEMMA4_V1.sin_razonamiento
+TOPE_DE_RESPUESTA = MABEL_GEMMA4_V1.tope_de_respuesta
+TOPE_DEL_TITULO = MABEL_GEMMA4_V1.tope_del_titulo
+PRESUPUESTO_DE_ENTRADA = MABEL_GEMMA4_V1.presupuesto_de_entrada
+PLAZO_DEL_ARRANQUE_EN_FRIO = MABEL_GEMMA4_V1.plazo_del_arranque_en_frio_s
+
+# Un motor compatible que no declara ningún ajuste ni tope: lo que una ficha nueva
+# trae si su servidor no razona en oculto y no hace falta acotarlo.
+FICHA_SIN_AJUSTES = replace(
+    MABEL_GEMMA4_V1,
+    id="prueba_sin_ajustes",
+    alias=(),
+    sin_razonamiento=None,
+    tope_de_respuesta=None,
+    tope_del_titulo=None,
+    ventana_de_contexto=None,
+)
 
 
 # ---------------------------------------------------------------------
@@ -147,10 +163,11 @@ class ClienteFalso:
         return _Stream(trozos)
 
 
-def adaptador_con(monkeypatch, modelo: str, cliente: ClienteFalso) -> OpenAICompatAdapter:
+def adaptador_con(monkeypatch, modelo: str, cliente: ClienteFalso, ficha=None) -> OpenAICompatAdapter:
+    """El adaptador compatible con el modelo `modelo`; sin `ficha`, con la de Mabel v1."""
     monkeypatch.setattr(settings, "LLM_MODEL", modelo)
     monkeypatch.setattr(settings, "LLM_API_KEY", "clave-de-prueba")
-    adaptador = OpenAICompatAdapter()
+    adaptador = OpenAICompatAdapter(ficha)
     adaptador._client = cliente
     return adaptador
 
@@ -229,16 +246,18 @@ class TestSinRazonamiento:
             f"respuestas razonaron en oculto ({cliente.llamadas[0]!r})"
         )
 
-    async def test_otro_modelo_no_recibe_nada_del_fine_tune(self, monkeypatch):
-        """La documentación de Gemini no dice qué hace su capa OpenAI-compat con un
-        campo que no conoce, y OpenAI los rechaza con un 400: a un modelo que no es
-        el fine-tune no se le manda ni el ajuste ni su tope."""
+    async def test_una_ficha_sin_ajustes_no_recibe_nada(self, monkeypatch):
+        """La capa compatible de Gemini rechaza con un 400 los campos que no conoce
+        («Invalid JSON payload… Cannot find field»), y OpenAI también: a un motor
+        cuya ficha no declara el ajuste ni el tope no se le manda ninguno de los dos.
+        Aunque su modelo se llame como el fine-tune: el prefijo ya no significa nada
+        (cambio `motores-declarados`)."""
         cliente = ClienteFalso()
-        await consumir(adaptador_con(monkeypatch, MODELO_DE_GEMINI, cliente))
+        await consumir(adaptador_con(monkeypatch, MODELO_DEL_FINE_TUNE, cliente, FICHA_SIN_AJUSTES))
 
         llamada = cliente.llamadas[0]
-        assert "extra_body" not in llamada, f"un modelo que no es el fine-tune recibió su ajuste: {llamada!r}"
-        assert "max_tokens" not in llamada, f"un modelo que no es el fine-tune recibió su tope: {llamada!r}"
+        assert "extra_body" not in llamada, f"un motor que no declara el ajuste lo recibió: {llamada!r}"
+        assert "max_tokens" not in llamada, f"un motor que no declara tope recibió uno: {llamada!r}"
 
     async def test_las_tres_llamadas_del_chat_piden_no_razonar_con_su_tope(self, monkeypatch):
         """El envío, el saludo y el titulado pasan por el mismo adaptador. Los topes
@@ -262,15 +281,15 @@ class TestSinRazonamiento:
             assert llamada.get("extra_body") == SIN_RAZONAMIENTO, f"{nombre} no apaga el razonamiento"
             assert llamada.get("max_tokens") == tope, f"{nombre} no lleva su tope de {tope} fichas: {llamada!r}"
 
-    async def test_con_otro_modelo_ninguna_llamada_del_chat_lleva_nada_del_fine_tune(self, monkeypatch):
-        """Como en el `.env` local: el proveedor `mabel_gemma4` con un modelo de
-        Gemini. Ni el saludo, ni el envío, ni el titulado —la única llamada que
-        manda su propio tope— pueden llevarle el ajuste o el tope del fine-tune
-        (validación del grupo 9, P2)."""
+    async def test_con_una_ficha_sin_ajustes_ninguna_llamada_del_chat_lleva_nada(self, monkeypatch):
+        """Ni el saludo, ni el envío, ni el titulado —la única llamada que manda su
+        propio tope— le llevan a un motor sin ajustes el de otro (validación del
+        grupo 9, P2). El motor no está en el registro, así que el chat lo trata como
+        un motor sin declarar: sin tope del título."""
         cliente = ClienteFalso(texto="Ansiedad académica")
-        adaptador = adaptador_con(monkeypatch, MODELO_DE_GEMINI, cliente)
+        adaptador = adaptador_con(monkeypatch, MODELO_DEL_FINE_TUNE, cliente, FICHA_SIN_AJUSTES)
         sesion = make_session(uuid.uuid4(), topic_hint=None)
-        servicio, _ = montar(sesion, adaptador)
+        servicio, _ = montar(sesion, adaptador, provider_name=FICHA_SIN_AJUSTES.id)
 
         await servicio.generate_greeting(sesion.id, sesion.user_id)
         await eventos_de(servicio, sesion, "Hola")
@@ -279,6 +298,40 @@ class TestSinRazonamiento:
         for nombre, llamada in zip(("el saludo", "el envío", "el titulado"), cliente.llamadas, strict=True):
             assert "extra_body" not in llamada, f"{nombre} le manda a otro modelo el ajuste del fine-tune: {llamada!r}"
             assert "max_tokens" not in llamada, f"{nombre} le manda a otro modelo un tope del fine-tune: {llamada!r}"
+
+    async def test_los_ajustes_siguen_a_la_ficha_con_cualquier_nombre_de_modelo(self, monkeypatch):
+        """Los ajustes del fine-tune los lleva su ficha, no el prefijo `mabel-gemma4`
+        de su nombre (cambio `motores-declarados`). Con el alias `mabel-falso` de las
+        e2e, o con el que se le ponga en Modal, el saludo y el envío tienen que apagar
+        el razonamiento y llevar el tope de 1000 fichas."""
+        cliente = ClienteFalso(texto="Ansiedad académica")
+        adaptador = adaptador_con(monkeypatch, "mabel-falso", cliente)
+        sesion = make_session(uuid.uuid4(), topic_hint=None)
+        servicio, _ = montar(sesion, adaptador)
+
+        await servicio.generate_greeting(sesion.id, sesion.user_id)
+        await eventos_de(servicio, sesion, "Hola")
+
+        saludo, envio = cliente.llamadas[0], cliente.llamadas[1]
+        for nombre, llamada in (("el saludo", saludo), ("el envío", envio)):
+            assert llamada.get("extra_body") == {"chat_template_kwargs": {"enable_thinking": False}}, (
+                f"con el modelo 'mabel-falso', {nombre} no apaga el razonamiento: los ajustes dependen del nombre "
+                f"del modelo y no de la ficha ({llamada!r})"
+            )
+            assert llamada.get("max_tokens") == 1000, f"{nombre} no lleva el tope de 1000 fichas: {llamada!r}"
+
+    async def test_el_titulo_lleva_el_tope_de_la_ficha_con_cualquier_nombre_de_modelo(self, monkeypatch):
+        cliente = ClienteFalso(texto="Ansiedad académica")
+        adaptador = adaptador_con(monkeypatch, "mabel-falso", cliente)
+        sesion = make_session(uuid.uuid4(), topic_hint=None)
+        servicio, _ = montar(sesion, adaptador)
+
+        await eventos_de(servicio, sesion, "Hola")
+
+        titulo = cliente.llamadas[-1]
+        assert titulo.get("max_tokens") == 64, (
+            f"con el modelo 'mabel-falso', el titulado no pide el tope de 64 fichas de la ficha: {titulo!r}"
+        )
 
 
 # ---------------------------------------------------------------------
@@ -453,7 +506,7 @@ class TestLaVentana:
         mensajes = [{"role": "user" if i % 2 == 0 else "assistant", "content": "Turno largo " * 500} for i in range(4)]
         mensajes.append({"role": "user", "content": "¿Me ayudas?"})
 
-        quedan = recortar_a_la_ventana(sistema, mensajes, inyectado)
+        quedan = recortar_a_la_ventana(sistema, mensajes, inyectado, PRESUPUESTO_DE_ENTRADA)
 
         ocupado = sum(fichas_estimadas(x) for x in (sistema, inyectado)) + sum(
             fichas_estimadas(m["content"]) + FICHAS_POR_MENSAJE for m in quedan
@@ -584,6 +637,46 @@ class TestLaVentana:
         await eventos_de(servicio, sesion, "Muy cansada")
 
         assert len(modelo.llamadas[0]["messages"]) == len(turnos) + 1, "se recortó un contexto que cabía"
+
+    @pytest.mark.parametrize(
+        ("motor", "modelo_que_responde", "recorta"),
+        [
+            # La ficha de Mabel v1 recorta, se llame como se llame el modelo: el
+            # `mabel-falso` de las e2e, o el alias que se le ponga en Modal.
+            pytest.param("mabel_gemma4", "mabel-falso", True, id="ficha-con-ventana-otro-nombre"),
+            # Un motor sin ventana no recorta, aunque el modelo se llame como el
+            # fine-tune: el prefijo ya no significa nada (cambio `motores-declarados`).
+            pytest.param("generic", MODELO_DEL_FINE_TUNE, False, id="sin-ventana-nombre-del-fine-tune"),
+        ],
+    )
+    async def test_la_ventana_la_decide_la_ficha(self, motor, modelo_que_responde, recorta):
+        sesion = make_session(uuid.uuid4())
+        modelo = ModeloQueAnota()
+        modelo.model_name = modelo_que_responde
+        servicio, mensajes = montar(sesion, modelo, provider_name=motor)
+        mensajes.creados.extend(
+            [
+                MensajeGuardado(role="user", content="¿Qué modelo eres?"),
+                MensajeGuardado(role="assistant", content=DEGENERACION_ENTERA),
+                MensajeGuardado(role="user", content="¿Estás bien?"),
+                MensajeGuardado(role="assistant", content="Aquí estoy. ¿Cómo te sientes?"),
+            ]
+        )
+
+        await eventos_de(servicio, sesion, "Me siento mejor, gracias")
+
+        contenidos = [m["content"] for m in modelo.llamadas[0]["messages"]]
+        sigue_la_degeneracion = any("dejan" in c for c in contenidos)
+        if recorta:
+            assert not sigue_la_degeneracion, (
+                f"con la ficha de Mabel v1 y el modelo {modelo_que_responde!r}, la degeneración sigue en el "
+                "contexto: el recorte depende del nombre del modelo, no de la ficha"
+            )
+        else:
+            assert sigue_la_degeneracion, (
+                "un motor sin ventana recortó el contexto porque el modelo se llama como el fine-tune: el "
+                "recorte depende del nombre, no de la ficha"
+            )
 
 
 # ---------------------------------------------------------------------
@@ -716,7 +809,7 @@ class TestElSegundoFreno:
 # primera palabra (`COLD_WAIT_SECONDS.usualMax` en `frontend/src/constants/llmWait.ts`).
 ARRANQUE_MAS_LENTO_MEDIDO_S = 201.2
 # El plazo del adaptador, contado desde la primera petición.
-LIMITE = COLD_START_DEADLINE_SECONDS
+LIMITE = PLAZO_DEL_ARRANQUE_EN_FRIO
 URL_FALSA = "http://modelo.falso/v1/chat/completions"
 # Lo que manda el guion para una petición que no responde nunca.
 CUELGUE = "cuelgue"
@@ -943,13 +1036,17 @@ class TestElArranqueEnFrio:
 
     def test_la_interfaz_espera_mas_que_el_servidor(self):
         """El servidor tiene que cortar con su error ANTES de que la interfaz dé la
-        espera por fallida (tope del perfil frío, `frontend/src/constants/llmWait.ts`)."""
+        espera por fallida (tope del perfil frío, `frontend/src/constants/llmWait.ts`).
+        Contra el plazo más largo que declare una ficha: un motor nuevo con un
+        arranque más lento obliga a medir y subir el tope de la interfaz."""
         fuente = Path(__file__).resolve().parents[2] / "frontend" / "src" / "constants" / "llmWait.ts"
         tope = int(re.search(r"^\s*cap:\s*(\d+),", fuente.read_text(encoding="utf-8"), re.M).group(1))
+        plazo, motor = max((m.plazo_del_arranque_en_frio_s or 0, m.id) for m in MOTORES)
 
-        assert tope >= COLD_START_DEADLINE_SECONDS + 10, (
+        assert plazo >= ARRANQUE_MAS_LENTO_MEDIDO_S, "la premisa falló: ninguna ficha espera el arranque medido"
+        assert tope >= plazo + 10, (
             f"la interfaz da la espera por fallida a los {tope} s y el servidor espera hasta los "
-            f"{COLD_START_DEADLINE_SECONDS} s: el estudiante vería el fallo antes que el aviso del servidor"
+            f"{plazo} s ({motor}): el estudiante vería el fallo antes que el aviso del servidor"
         )
 
     async def test_el_aviso_de_un_arranque_fallido_no_da_cifras(self):

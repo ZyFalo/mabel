@@ -145,3 +145,30 @@ export function fechaDelEstudiante(iso: string | null | undefined): string {
     minute: '2-digit',
   })
 }
+
+/**
+ * Hace cuánto ocurrió algo, en palabras cortas («hace 3 min», «hace 2 h»): la
+ * última prueba de conexión del modelo y el último chequeo del estado del
+ * sistema, en Configuración.
+ *
+ * Vivía dentro de `Config.tsx` (`formatRelativeTime`); se mudó aquí cuando la
+ * sección del modelo pasó a su propio componente (cambio `motores-declarados`),
+ * para no tener dos copias. Si el reloj del navegador va por delante del
+ * servidor, la diferencia saldría negativa: se queda en «hace instantes».
+ */
+export function haceCuanto(iso: string): string {
+  try {
+    const diferencia = Math.max(0, Date.now() - new Date(iso).getTime())
+    if (Number.isNaN(diferencia)) return ''
+    const segundos = Math.floor(diferencia / 1000)
+    if (segundos < 5) return 'hace instantes'
+    if (segundos < 60) return `hace ${segundos} s`
+    const minutos = Math.floor(segundos / 60)
+    if (minutos < 60) return `hace ${minutos} min`
+    const horas = Math.floor(minutos / 60)
+    if (horas < 24) return `hace ${horas} h`
+    return `hace ${Math.floor(horas / 24)} d`
+  } catch {
+    return ''
+  }
+}

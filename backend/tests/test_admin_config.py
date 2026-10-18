@@ -706,7 +706,7 @@ class TestElModeloDelProveedorActivo:
 
         monkeypatch.setattr(servicio, "_persist_last_test", guardar)
 
-        resultado = await servicio.gemini_ping()
+        resultado = await servicio.ping_active_llm()
 
         assert resultado["ok"] is True, f"la prueba de conexión no llegó al adaptador: {resultado!r}"
         assert resultado["model"] == "gemini-2.5-flash", (

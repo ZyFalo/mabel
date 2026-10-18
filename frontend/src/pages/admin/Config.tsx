@@ -5,8 +5,10 @@ import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
 import { esLineaMarcable, recortar } from '../../utils/lineasMarcables'
 import { versionDeLaApp } from '../../utils/versionDeLaApp'
+import { haceCuanto } from '../../utils/formatoDeFechas'
 import Scrollable from '../../components/ui/Scrollable'
 import InfoHint from '../../components/admin/InfoHint'
+import SeccionDelModelo from '../../components/admin/SeccionDelModelo'
 
 // ============================================================================
 // Types
@@ -42,16 +44,6 @@ interface ConsentVersion {
   created_at?: string | null
 }
 
-interface GeminiTestResult {
-  ok: boolean
-  latency_ms: number
-  model: string
-  error?: string | null
-  // F8: backend now returns the persisted last_test snapshot in the
-  // same response so we can update the chip without a second GET.
-  last_test?: LLMLastTest | null
-}
-
 // ============================================================================
 // Helpers
 // ============================================================================
@@ -81,18 +73,6 @@ function indexByKey(items: SystemConfigItem[]): Record<string, SystemConfigItem>
   const out: Record<string, SystemConfigItem> = {}
   for (const it of items) out[it.key] = it
   return out
-}
-
-type LlmProviderKey = 'mabel_gemma4' | 'gemini'
-
-function asLlmProvider(value: unknown): LlmProviderKey {
-  // Acepta el storage JSONB ('mabel_gemma4' | 'gemini') con default
-  // defensivo a Mabel-Gemma4 (config productiva del piloto).
-  if (typeof value === 'string') {
-    const v = value.trim().toLowerCase()
-    if (v === 'gemini' || v === 'gemini_native') return 'gemini'
-  }
-  return 'mabel_gemma4'
 }
 
 function asKeywordArray(value: unknown): KeywordEntry[] {
@@ -1765,447 +1745,6 @@ function HotlinesSection({
 }
 
 // ============================================================================
-// Section 4 — API Gemini
-// ============================================================================
-
-interface LLMLastTest {
-  at: string
-  ok: boolean
-  latency_ms: number
-  // F4: `model` lets us detect drift between the model that was
-  // actually tested and the currently active one (`info.model`). If
-  // an admin edits `.env` and restarts between tests, the cached chip
-  // would otherwise falsely imply the new model is validated.
-  model?: string | null
-  error: string | null
-}
-
-interface LLMInfo {
-  provider: string
-  base_url: string
-  model: string
-  api_key_masked: string
-  api_key_configured: boolean
-  timeout_ms: number
-  last_test: LLMLastTest | null
-}
-
-/**
- * `GeminiSection` muestra un snapshot read-only de la configuración LLM
- * + un botón de prueba de conectividad. Todo se gestiona via `.env`
- * (API key, provider, modelo, base URL, timeout) — esto NO es por
- * decisión de UX sino por seguridad (las API keys son secretos y no
- * pertenecen a la BD operacional). El panel sirve para:
- *
- *   1. Verificar de un vistazo qué proveedor / modelo está activo.
- *   2. Saber si la API key está configurada (sin exponerla).
- *   3. Disparar una prueba de conexión y persistirla.
- *
- * El resultado de la última prueba se guarda en
- * `system_config.llm_last_test` para que sobreviva reloads.
- */
-function GeminiSection({
-  initialProvider,
-  onChanged,
-}: {
-  initialProvider: LlmProviderKey
-  onChanged: () => void
-}) {
-  const addToast = useToastStore((s) => s.addToast)
-  const [info, setInfo] = useState<LLMInfo | null>(null)
-  const [loadingInfo, setLoadingInfo] = useState(true)
-  // F2: track load error separately so the render gate can distinguish
-  // "still loading" from "fetch failed and we have no data". Without
-  // this, a failed mount fell to the skeleton forever — the section
-  // looked stuck even though the request had finished with an error.
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [testing, setTesting] = useState(false)
-  // Switch admin LLM (2026-05-25). El valor activo se materializa
-  // localmente para feedback inmediato del toggle; el parent refresca
-  // el configMap completo via onChanged() tras un PATCH exitoso para
-  // que la próxima vez que se monte el componente, el initialProvider
-  // sea el correcto.
-  const [provider, setProvider] = useState<LlmProviderKey>(initialProvider)
-  const [savingProvider, setSavingProvider] = useState(false)
-  useEffect(() => {
-    setProvider(initialProvider)
-  }, [initialProvider])
-
-  const loadInfo = useCallback(async () => {
-    setLoadingInfo(true)
-    setLoadError(null)
-    try {
-      const res = await apiClient.get<LLMInfo>('/admin/llm-info')
-      setInfo(res.data ?? null)
-    } catch (err) {
-      const msg = formatApiError(err, 'No se pudo cargar la configuración LLM.')
-      setLoadError(msg)
-      addToast({ type: 'error', message: msg })
-    } finally {
-      setLoadingInfo(false)
-    }
-  }, [addToast])
-
-  useEffect(() => {
-    loadInfo()
-  }, [loadInfo])
-
-  async function patchProvider(next: LlmProviderKey) {
-    if (next === provider || savingProvider) return
-    // Confirmación explícita al cambiar a Gemini: el adapter consume
-    // GEMINI_API_KEY (API de pago) y los mensajes salen a Google.
-    if (next === 'gemini') {
-      const ok = window.confirm(
-        'Cambiar a Gemini envía los mensajes a la API de Google ' +
-          '(de pago, requiere GEMINI_API_KEY configurada). ¿Continuar?',
-      )
-      if (!ok) return
-    }
-    setSavingProvider(true)
-    const prev = provider
-    setProvider(next) // optimistic
-    try {
-      await apiClient.patch('/admin/config/llm_provider_active', { value: next })
-      addToast({
-        type: 'success',
-        message:
-          next === 'mabel_gemma4'
-            ? 'Proveedor activo: Mabel-Gemma4 (Modal). Aplica al próximo mensaje.'
-            : 'Proveedor activo: Gemini. Aplica al próximo mensaje.',
-      })
-      onChanged()
-      await loadInfo() // refresca tile "Modelo" / "Endpoint" del nuevo provider
-    } catch (err) {
-      setProvider(prev) // rollback
-      addToast({
-        type: 'error',
-        message: formatApiError(err, 'No se pudo cambiar el proveedor activo.'),
-      })
-    } finally {
-      setSavingProvider(false)
-    }
-  }
-
-  async function runTest() {
-    setTesting(true)
-    try {
-      const res = await apiClient.post<GeminiTestResult>('/admin/config/gemini/test')
-      const data = res.data
-      if (data?.ok) {
-        addToast({
-          type: 'success',
-          message: `Conexión OK (${data.latency_ms} ms).`,
-        })
-      } else {
-        addToast({
-          type: 'error',
-          message: data?.error
-            ? `El proveedor no respondió correctamente: ${data.error}`
-            : 'El proveedor no respondió correctamente.',
-        })
-      }
-      // F8: hydrate the chip optimistically from the POST response so
-      // we don't need a second GET /admin/llm-info to refresh it.
-      // Use the functional `setInfo(prev => ...)` form so a concurrent
-      // `loadInfo()` (Reintentar, focus, future updaters) doesn't get
-      // overwritten by a stale closure-captured `info` snapshot. If
-      // the response brings `last_test` we merge it into whatever
-      // current `info` is; otherwise we fall back to re-fetching.
-      if (data?.last_test) {
-        setInfo((prev) => (prev ? { ...prev, last_test: data.last_test ?? null } : prev))
-      } else {
-        await loadInfo()
-      }
-    } catch (err: unknown) {
-      addToast({
-        type: 'error',
-        message: formatApiError(err, 'Error al probar la conexión LLM.'),
-      })
-    } finally {
-      setTesting(false)
-    }
-  }
-
-  return (
-    <SectionCard
-      index="04"
-      title="Modelo de lenguaje"
-      description="Qué modelo responde hoy y con qué ajustes. Solo lectura: para cambiar algo hay que editar la configuración del servidor y reiniciarlo."
-      info="El modelo que escribe las respuestas de Mabel. Se muestra aquí para poder comprobarlo, pero no se cambia desde el panel a propósito: un cambio en caliente dejaría conversaciones a medias respondidas por dos modelos distintos."
-    >
-      {loadingInfo ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="animate-pulse h-16 rounded-md bg-gray-100" />
-          ))}
-        </div>
-      ) : !info ? (
-        // F2: fetch finished but no data. The previous skeleton-forever
-        // behavior misled the admin into thinking it was still loading.
-        // Now we show a clear error block with a manual retry — the
-        // section visibly fails instead of pretending to work.
-        <div className="border border-danger/40 bg-danger/5 rounded-md p-4 flex flex-col gap-3">
-          <div className="flex items-start gap-2">
-            <span className="text-danger-700 font-bold leading-none mt-0.5" aria-hidden="true">
-              ⚠
-            </span>
-            <div className="flex-1">
-              <p className="text-sm font-semibold text-danger-700">
-                No se pudo cargar la configuración LLM.
-              </p>
-              {loadError && (
-                <p className="text-[12px] text-text-primary/70 mt-1 break-words">{loadError}</p>
-              )}
-              <p className="text-[12px] text-text-primary/60 mt-1">
-                Verifica que el backend esté en línea y vuelve a intentarlo.
-              </p>
-            </div>
-          </div>
-          <div>
-            <button
-              type="button"
-              onClick={loadInfo}
-              className="inline-flex items-center px-3 py-1.5 rounded-md text-xs font-semibold border border-danger/40 text-danger-700 bg-white hover:bg-danger/10 transition-colors"
-            >
-              Reintentar
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          {/* Switch admin: alterna proveedor activo en caliente, sin
-              redeploy. PATCH /admin/config/llm_provider_active con
-              cache TTL 30s invalidado al instante. El system prompt se
-              mantiene unificado al fine-tune de Mabel-Gemma4 (decisión
-              2026-05-25). */}
-          <div className="mb-5 border border-gray-200 rounded-md p-4 bg-gray-50/60">
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div className="min-w-0 max-w-md">
-                <p className="text-sm font-semibold text-text-primary">
-                  Proveedor activo en caliente
-                </p>
-                <p className="text-[12px] text-text-primary/70 mt-1">
-                  Alterna el modelo que responde el chat. El cambio aplica al próximo mensaje (las
-                  sesiones en curso continúan con el nuevo modelo desde el siguiente turno).
-                </p>
-                {/* CR-B10 (review 2026-05-26): nota informativa para el
-                    admin sobre la coherencia BD ↔ env. El toggle aquí
-                    solo cambia la flag en system_config; el endpoint
-                    HTTP del provider sigue siendo `LLM_BASE_URL` (env
-                    Railway). Si LLM_BASE_URL apunta a Gemini pero la
-                    flag dice mabel_gemma4, el chat seguirá pegando a
-                    Gemini aunque el chip diga "Mabel-Gemma4". */}
-                <p className="text-[11.5px] text-warning-700 mt-2 flex items-start gap-1">
-                  <span aria-hidden="true">⚠</span>
-                  <span>
-                    El switch a <strong>Mabel-Gemma4</strong> requiere que la variable de entorno{' '}
-                    <code>LLM_BASE_URL</code> en Railway apunte al endpoint de Modal. Si está mal
-                    configurada, el chat sigue usando el endpoint físico del env aunque la flag diga
-                    otra cosa.
-                  </span>
-                </p>
-              </div>
-              <div
-                role="radiogroup"
-                aria-label="Proveedor LLM activo"
-                className="inline-flex rounded-md border border-gray-300 bg-white overflow-hidden shrink-0"
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={provider === 'mabel_gemma4'}
-                  disabled={savingProvider}
-                  onClick={() => patchProvider('mabel_gemma4')}
-                  className={[
-                    'px-4 py-2 text-sm font-medium transition-colors',
-                    provider === 'mabel_gemma4'
-                      ? 'bg-primary text-white'
-                      : 'text-text-primary hover:bg-gray-100',
-                    savingProvider ? 'opacity-60 cursor-wait' : '',
-                  ].join(' ')}
-                >
-                  Mabel-Gemma4
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={provider === 'gemini'}
-                  disabled={savingProvider}
-                  onClick={() => patchProvider('gemini')}
-                  className={[
-                    'px-4 py-2 text-sm font-medium transition-colors border-l border-gray-300',
-                    provider === 'gemini'
-                      ? 'bg-primary text-white'
-                      : 'text-text-primary hover:bg-gray-100',
-                    savingProvider ? 'opacity-60 cursor-wait' : '',
-                  ].join(' ')}
-                >
-                  Gemini
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Configuration grid — 5 cards in 2 columns */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <InfoTile label="Proveedor activo" value={info.provider} envHint=".env LLM_PROVIDER" />
-            <InfoTile label="Modelo" value={info.model} envHint=".env LLM_MODEL" />
-            <InfoTile label="Endpoint" value={info.base_url} envHint=".env LLM_BASE_URL" wrap />
-            <InfoTile
-              label="API Key"
-              value={info.api_key_masked}
-              envHint=".env LLM_API_KEY / GEMINI_API_KEY"
-              accent={info.api_key_configured ? 'success' : 'danger'}
-            />
-            <InfoTile
-              label="Timeout"
-              value={`${info.timeout_ms.toLocaleString('es-CO')} ms`}
-              envHint=".env LLM_TIMEOUT_MS"
-            />
-            {/* 6th tile balances the 2-col grid */}
-            <div className="md:flex hidden" aria-hidden />
-          </div>
-
-          {/* Last test + action bar */}
-          <div className="mt-5 border-t border-gray-100 pt-4 flex flex-col gap-2">
-            <div className="flex items-center justify-between flex-wrap gap-3">
-              <div className="flex items-center gap-3">
-                {info.last_test ? (
-                  <span
-                    className={[
-                      'inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-[12px] font-medium border',
-                      info.last_test.ok
-                        ? 'bg-success/10 text-success-700 border-success/30'
-                        : 'bg-danger/10 text-danger-700 border-danger/30',
-                    ].join(' ')}
-                    title={`Última prueba: ${info.last_test.at}`}
-                  >
-                    <span
-                      className={[
-                        'w-2 h-2 rounded-full',
-                        info.last_test.ok ? 'bg-success' : 'bg-danger',
-                      ].join(' ')}
-                      aria-hidden="true"
-                    />
-                    {info.last_test.ok ? 'Última prueba: OK' : 'Última prueba: error'}
-                    <span className="font-mono text-text-primary/70">
-                      {info.last_test.latency_ms.toLocaleString('es-CO')} ms
-                    </span>
-                    <span className="text-ink-500">· {formatRelativeTime(info.last_test.at)}</span>
-                    {!info.last_test.ok && info.last_test.error && (
-                      <span className="text-danger-700 max-w-[200px] truncate">
-                        · {info.last_test.error}
-                      </span>
-                    )}
-                  </span>
-                ) : (
-                  <span className="text-[12px] text-ink-500 italic">
-                    Sin pruebas previas. Ejecuta una para registrar el estado.
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={runTest}
-                disabled={testing}
-                // Outline / secondary styling: this is a diagnostic
-                // action (non-destructive, easily repeatable). Solid
-                // red was visually overloaded with destructive CTAs
-                // elsewhere in the panel ("Eliminar borrador",
-                // "Deshabilitar seleccionados"). Outline neutral makes
-                // the affordance clearly "safe to click".
-                className="inline-flex items-center px-4 py-2 rounded-md text-sm font-semibold border border-text-primary/30 text-text-primary bg-white hover:bg-gray-50 disabled:opacity-60 transition-colors"
-              >
-                {testing ? 'Probando…' : 'Probar conexión'}
-              </button>
-            </div>
-            {/* F4: drift warning — surfaces the stale-chip-after-.env-swap
-                case. If the last persisted test was run against a different
-                model than the one currently active, the "OK" badge is
-                misleading; we render a warning banner pushing the admin
-                to re-test. The comparison uses `==` (loose) for null/
-                undefined symmetry between legacy and modern payloads. */}
-            {info.last_test?.model && info.last_test.model !== info.model && (
-              <div className="flex items-start gap-2 px-3 py-2 rounded-md border border-warning/40 bg-warning/10 text-[12px] text-text-primary/80">
-                <span className="text-warning font-bold leading-none mt-0.5" aria-hidden="true">
-                  ⚠
-                </span>
-                <span>
-                  La última prueba fue contra{' '}
-                  <span className="font-mono text-text-primary">{info.last_test.model}</span>, no
-                  contra el modelo activo{' '}
-                  <span className="font-mono text-text-primary">{info.model}</span>. Vuelve a probar
-                  para confirmar que el modelo actual responde.
-                </span>
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </SectionCard>
-  )
-}
-
-function InfoTile({
-  label,
-  value,
-  envHint,
-  accent,
-  wrap,
-}: {
-  label: string
-  value: string
-  envHint: string
-  accent?: 'success' | 'danger'
-  wrap?: boolean
-}) {
-  const valueColor =
-    accent === 'success'
-      ? 'var(--success-700)'
-      : accent === 'danger'
-        ? 'var(--danger-700)'
-        : 'var(--ink-900)'
-  return (
-    <div className="border border-gray-200 rounded-md p-3 bg-gray-50/40">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-500">{label}</p>
-      <p
-        className="font-mono text-sm mt-1"
-        style={{
-          color: valueColor,
-          wordBreak: wrap ? 'break-all' : 'normal',
-        }}
-      >
-        {value}
-      </p>
-      <p className="text-[11px] text-ink-500 mt-1">{envHint}</p>
-    </div>
-  )
-}
-
-function formatRelativeTime(iso: string): string {
-  try {
-    const then = new Date(iso).getTime()
-    const now = Date.now()
-    // F6: floor at 0 so a client clock running ahead of the server
-    // doesn't render "hace -70 s" / "hace -2 min". Negative deltas
-    // collapse to "hace instantes" which is honest for our case.
-    const diffMs = Math.max(0, now - then)
-    if (Number.isNaN(diffMs)) return ''
-    const sec = Math.floor(diffMs / 1000)
-    if (sec < 5) return 'hace instantes'
-    if (sec < 60) return `hace ${sec} s`
-    const min = Math.floor(sec / 60)
-    if (min < 60) return `hace ${min} min`
-    const hr = Math.floor(min / 60)
-    if (hr < 24) return `hace ${hr} h`
-    const days = Math.floor(hr / 24)
-    return `hace ${days} d`
-  } catch {
-    return ''
-  }
-}
-
-// ============================================================================
 // Section 5 — Estado del sistema
 // ============================================================================
 
@@ -2394,7 +1933,7 @@ function SystemStatusSection() {
 
       <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
         <span className="text-[11px] text-ink-500">
-          {data ? `Último chequeo: ${formatRelativeTime(data.checked_at)}` : 'Sin datos aún.'}
+          {data ? `Último chequeo: ${haceCuanto(data.checked_at)}` : 'Sin datos aún.'}
         </span>
         <button
           type="button"
@@ -2446,7 +1985,6 @@ export default function Config() {
   const initialEnabled = asGuardrailsEnabled(configMap['guardrails_enabled']?.value)
   const initialStudyLock = asBool(configMap['study_lock_enabled']?.value)
   const initialHotlines = asHotlineArray(configMap['sos_hotline_numbers']?.value)
-  const initialProvider = asLlmProvider(configMap['llm_provider_active']?.value)
 
   return (
     <div
@@ -2557,7 +2095,14 @@ export default function Config() {
             onChanged={loadConfig}
           />
           <HotlinesSection initial={initialHotlines} onChanged={loadConfig} />
-          <GeminiSection initialProvider={initialProvider} onChanged={loadConfig} />
+          <SectionCard
+            index="04"
+            title="Modelo de lenguaje"
+            description="Los motores que la plataforma tiene declarados y cuál responde. Aquí se elige; cada motor se declara en el código."
+            info="Cada motor es una ficha en el código del servidor, con su dirección, su modelo, su prompt y sus topes. El panel las enseña y deja elegir cuál responde, desde el próximo mensaje de cada conversación. Para añadir otro motor, la guía «Cómo conectar otro modelo» (docs/COMO_CONECTAR_OTRO_MODELO.md)."
+          >
+            <SeccionDelModelo />
+          </SectionCard>
           <SystemStatusSection />
         </div>
       )}

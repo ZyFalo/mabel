@@ -45,7 +45,7 @@ const SALUDO = 'Hola, qué bueno verte por aquí. ¿Cómo llegas hoy?'
  */
 const ERROR_DEL_SERVIDOR =
   'Mabel tardó más de lo normal en despertar y no llegó a responderte. Vuelve a enviar tu mensaje en un momento.'
-/** El plazo con que el adaptador espera un arranque en frío (`COLD_START_DEADLINE_SECONDS`). */
+/** El plazo con que el adaptador espera un arranque en frío (`plazo_del_arranque_en_frio_s` de la ficha, `motores.py`). */
 const PLAZO_DEL_ADAPTADOR = 225
 /** Lo que da una espera por fallida o invita a abandonarla. */
 const FALLIDA = /intent|algo va mal|problema|demasiado|mucho más de lo normal/i

@@ -18,14 +18,14 @@ from app.models.message import Message
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
-from app.services.llm.fine_tune import TOPE_DEL_TITULO, es_el_fine_tune, recortar_a_la_ventana
+from app.services.llm.motores import ficha_de
 from app.services.llm.prompts import (
     SESSION_TITLE_SYSTEM_PROMPT,
     build_checkin_context_block,
-    build_system_prompt,
     looks_like_title,
 )
 from app.services.llm.provider import LLMProvider
+from app.services.llm.ventana import recortar_a_la_ventana
 from app.services.llm.vigilancia import MOTIVO_DEGENERACION, MOTIVO_LARGO, ProveedorVigilado, hay_algo_que_leer
 
 # ─────────────────────────────────────────────────────────────────────
@@ -188,9 +188,9 @@ def _bloque_lineas_de_crisis(lineas: list[dict]) -> str:
 def _crisis_lines_system_suffix(lineas: list[dict]) -> str:
     """Bloque que se ANEXA al system prompt de los motores genéricos.
 
-    Misma forma y misma condición que `_voice_mode_system_suffix`
-    (`provider_name != "mabel_gemma4"`): al fine-tune no se le toca el
-    system prompt —está entrenado a ese string exacto—, a Gemini sí se le
+    Misma forma y misma condición que `_voice_mode_system_suffix` (la ficha
+    del motor sin `prompt_fijo`): al fine-tune no se le toca el system
+    prompt —está entrenado a ese string exacto—, a un motor genérico sí se le
     puede anexar.
     """
     if not lineas:
@@ -331,7 +331,7 @@ ERROR_DE_DEGENERACION_SIN_TEXTO = (
     "Mabel se quedó repitiéndose y no llegó a responderte. Vuelve a escribirle cuando quieras."
 )
 
-# La respuesta llegó al tope de fichas del fine-tune (`fine_tune.TOPE_DE_RESPUESTA`,
+# La respuesta llegó al tope de fichas de su ficha (`tope_de_respuesta` en `motores.py`,
 # cambio `seguridad-del-estudiante`, 9.2): lo escrito se conserva, y el cierre dice
 # por qué se queda ahí. Sin nada escrito, es un turno sin respuesta.
 AVISO_DE_LARGO = "La respuesta de Mabel se alargó más de la cuenta y se cortó ahí. Vuelve a escribirle cuando quieras."
@@ -371,6 +371,12 @@ ERROR_DE_ARRANQUE_EN_FRIO = (
 ERROR_DE_TIEMPO_AGOTADO = (
     "La respuesta tardó demasiado. Si Mabel está despertando, espera unos segundos y vuelve a enviar."
 )
+
+# Un límite del proveedor, por la frase y no por cuatro letras (ARQ3-01, auditoría del
+# 2026-09-27). Hasta el 2026-10-17 bastaba `"rate"` en el error, y el SDK de Gemini
+# enlaza a «generate-content» cuando bloquea una respuesta: el estudiante leía
+# «límite del proveedor alcanzado» por una respuesta bloqueada.
+_LIMITE_DEL_PROVEEDOR = re.compile(r"\brate[\s_-]?limit|too many requests")
 
 
 def _anotacion_de_corte(corte: dict) -> dict:
@@ -436,14 +442,16 @@ class ChatService:
         preference_repo: PreferenceRepository,
         llm: LLMProvider,
         guardrails=None,
-        provider_name: str = "mabel_gemma4",
+        provider_name: str | None = None,
         config_repo=None,
     ) -> None:
-        """`provider_name` identifica el adapter activo ('mabel_gemma4' o
-        'gemini'). Recibido por inyección desde session_router para que
-        el chat service pueda condicionar comportamientos según el motor
-        sin volver a leer system_config (lo lee el factory una sola vez
-        por request). CR-02/CR-03 (review 2026-05-25): reemplaza una
+        """`provider_name` es el id de la ficha del motor activo (`motores.py`).
+        Recibido por inyección desde session_router para que el chat service
+        tome de esa ficha lo suyo —el prompt, si se le puede anexar algo, la
+        ventana y el tope del título— sin volver a leer system_config (lo lee
+        el factory una sola vez por request). Sin él, el motor por defecto; con
+        un nombre que ninguna ficha declara, un motor sin ajustes
+        (`motores.ficha_de`). CR-02/CR-03 (review 2026-05-25): reemplaza una
         función global estática que rompía el switch admin runtime
         (voice-mode TTS suffix quedaba dead code para Gemini); se retiró
         del todo el 2026-09-26.
@@ -471,7 +479,8 @@ class ChatService:
             llm = ProveedorVigilado(llm)
         self.llm: ProveedorVigilado | None = llm
         self.guardrails = guardrails
-        self.provider_name = provider_name
+        self.motor = ficha_de(provider_name)
+        self.provider_name = provider_name or self.motor.id
         self.config_repo = config_repo
 
     async def _lineas_de_crisis(self) -> list[dict]:
@@ -849,14 +858,14 @@ class ChatService:
             # cada uno como si fuera el primero.
             messages = [*self._contexto_firmado(session_id, contexto), {"role": "user", "content": content}]
 
-        # System prompt: depende del motor.
-        # - Mabel-Gemma4 (fine-tuned): prompt FIJO del entrenamiento. El
+        # System prompt: el de la ficha del motor (`motores.py`).
+        # - Con prompt fijo (el fine-tune): el del entrenamiento, tal cual. El
         #   contexto de la sesión —check-in y líneas de crisis— se inyecta
         #   como prefijo invisible al PRIMER user turn del payload (no aquí).
-        # - Modelos genéricos (Gemini fallback): al system prompt se le
+        # - Sin él (un motor genérico, como Gemini): al system prompt se le
         #   anexan las líneas vigentes, igual que el suffix de modo voz.
-        system_prompt = build_system_prompt(session.checkin_payload, provider_name=self.provider_name)
-        gemma4 = self.provider_name == "mabel_gemma4"
+        system_prompt = self.motor.prompt
+        prompt_fijo = self.motor.prompt_fijo
 
         # Se lee DESPUÉS del pre-filtro (más arriba) a propósito: lo que se
         # inyecta aquí no puede pasar por el filtro de palabras clave. La
@@ -880,7 +889,7 @@ class ChatService:
         # evitar. El docstring de `build_checkin_context_block` ya decía «para
         # AMBOS motores»; llevaba meses siendo falso.
         bloques = [_bloque_checkin(session.checkin_payload)]
-        if gemma4:
+        if prompt_fijo:
             # Al fine-tune no se le añade nada al system prompt: está
             # entrenado a ese string exacto, así que las líneas viajan por la
             # misma vía que el check-in.
@@ -889,18 +898,21 @@ class ChatService:
             # Al motor genérico sí se le puede anexar, igual que el sufijo de
             # modo voz, y ahí las líneas pesan más que dentro del turno.
             system_prompt += _crisis_lines_system_suffix(lineas_crisis)
-        if es_el_fine_tune(self.llm.model_name):
-            # Que el contexto quepa siempre en la ranura de `llama-server` con el
-            # tope de la respuesta (cambio `seguridad-del-estudiante`, 9.2): una
-            # respuesta degenerada guardada la llenaba, y el turno siguiente daba
-            # un 400 o salía vacío. Salen los turnos más viejos. Va antes de
-            # inyectar el contexto de la sesión, que se cuenta aparte, corchete
-            # incluido, y cae en el primer turno que quede.
-            messages = recortar_a_la_ventana(system_prompt, messages, _corchete_de_contexto(bloques))
+        if self.motor.presupuesto_de_entrada is not None:
+            # Que el contexto quepa siempre en la ventana que declara la ficha,
+            # con su tope de respuesta (cambio `seguridad-del-estudiante`, 9.2):
+            # una respuesta degenerada guardada llenaba la ranura de `llama-server`,
+            # y el turno siguiente daba un 400 o salía vacío. Salen los turnos más
+            # viejos. Va antes de inyectar el contexto de la sesión, que se cuenta
+            # aparte, corchete incluido, y cae en el primer turno que quede. Lo
+            # decide la ficha, no el nombre del modelo (`motores-declarados`).
+            messages = recortar_a_la_ventana(
+                system_prompt, messages, _corchete_de_contexto(bloques), self.motor.presupuesto_de_entrada
+            )
         messages = _inject_context_into_first_user_turn(messages, bloques)
 
         if voice_mode:
-            if not gemma4:
+            if not prompt_fijo:
                 # Anexa instrucciones explicitas al system prompt para
                 # que las respuestas suenen naturales en TTS. SOLO se
                 # aplica a modelos genéricos: Mabel-Gemma4 ya fue
@@ -975,7 +987,7 @@ class ChatService:
                 # puede decir «429», «Gateway Timeout» o «timed out». Manda el
                 # plazo (validación del grupo 9 de `seguridad-del-estudiante`).
                 user_msg = ERROR_DE_ARRANQUE_EN_FRIO
-            elif "429" in err_str or "resource_exhausted" in err_lower or "rate" in err_lower:
+            elif "429" in err_str or "resource_exhausted" in err_lower or _LIMITE_DEL_PROVEEDOR.search(err_lower):
                 # Dos cosas muy distintas llegan como 429. Un límite por
                 # minuto se pasa esperando; un tope de gasto del proyecto NO
                 # se pasa nunca hasta que una persona entra en la consola y
@@ -1264,9 +1276,9 @@ class ChatService:
                     }
                 ],
                 system_prompt=SESSION_TITLE_SYSTEM_PROMPT,
-                # Con el fine-tune, el título tiene su propio tope: el servidor
-                # deja la ranura libre en cuanto lo escribe (9.2).
-                config={"max_output_tokens": TOPE_DEL_TITULO} if es_el_fine_tune(self.llm.model_name) else None,
+                # Si la ficha lo declara, el título tiene su propio tope: con el
+                # fine-tune, el servidor deja la ranura libre en cuanto lo escribe (9.2).
+                config={"max_output_tokens": self.motor.tope_del_titulo} if self.motor.tope_del_titulo else None,
                 corte=corte,
             ):
                 partes.append(token)
@@ -1366,19 +1378,19 @@ class ChatService:
         prefs = await self.preference_repo.get_by_user_id(user_id)
         save_history = prefs.save_history if prefs else False
 
-        system_prompt = build_system_prompt(session.checkin_payload, provider_name=self.provider_name)
-        gemma4 = self.provider_name == "mabel_gemma4"
+        system_prompt = self.motor.prompt
+        prompt_fijo = self.motor.prompt_fijo
 
-        # Mismo reparto que en `send_message`: al motor genérico las líneas
-        # se le anexan al system prompt; a Mabel-Gemma4 se le pasan por el
+        # Mismo reparto que en `send_message`: a un motor sin prompt fijo las
+        # líneas se le anexan al system prompt; al fine-tune se le pasan por el
         # turno del usuario, más abajo. El saludo también las lleva porque
         # es un mensaje entero de Mabel: si el estudiante abre en crisis, la
         # primera cosa que ella diga tiene que poder derivar bien.
         lineas_crisis = await self._lineas_de_crisis()
-        if not gemma4:
+        if not prompt_fijo:
             system_prompt += _crisis_lines_system_suffix(lineas_crisis)
 
-        if voice_mode and not gemma4:
+        if voice_mode and not prompt_fijo:
             # Sin esto, el PRIMER mensaje en voice mode se genera con el
             # prompt de texto (bullets, emojis, parrafos largos) y suena
             # robotico al TTS — primera impresion rota del modo voz.
@@ -1413,8 +1425,8 @@ class ChatService:
             # (code-review #2): sin estos bullets, generate_greeting
             # ignoraría las dimensiones más empáticamente cargadas que
             # el estudiante acaba de reportar (energía baja, agobio
-            # alto, soledad). Aunque build_system_prompt() ya las
-            # inyecta en el system prompt, el greeting_instruction es
+            # alto, soledad). Aunque el check-in también viaja en el
+            # contexto de la sesión, el greeting_instruction es
             # lo que más fuertemente steerea el primer mensaje.
             energy_labels = {1: "sin batería", 2: "baja", 3: "suficiente", 4: "con todo"}
             stress_labels = {1: "nada", 2: "un poco", 3: "bastante", 4: "muchísimo"}
@@ -1477,7 +1489,7 @@ class ChatService:
             )
 
         mensajes_saludo = [{"role": "user", "content": greeting_instruction}]
-        if gemma4:
+        if prompt_fijo:
             # El check-in ya va detallado dentro de `greeting_instruction`,
             # así que aquí solo viajan las líneas.
             mensajes_saludo = _inject_context_into_first_user_turn(

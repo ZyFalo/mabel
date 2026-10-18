@@ -492,8 +492,8 @@ class LLMLastTestInfo(BaseModel):
     error: str | None = None
 
 
-class GeminiTestResponse(BaseModel):
-    """Response for POST /admin/config/gemini/test.
+class LLMTestResponse(BaseModel):
+    """Response for POST /admin/config/llm/test (and its old path, /gemini/test).
 
     F8: includes `last_test` so the frontend can refresh the chip
     without a second GET /admin/llm-info roundtrip. The persisted
@@ -540,20 +540,66 @@ class ServicesHealthResponse(BaseModel):
     services: list[ServiceCheck]
 
 
-class LLMInfoResponse(BaseModel):
-    """Instantánea de solo lectura de la configuración del modelo (/admin/config #04).
+class LLMEngineInfo(BaseModel):
+    """Una ficha de motor declarada (`services/llm/motores.py`), para el panel.
 
-    `model` sigue al proveedor activo de `system_config.llm_provider_active`,
-    que el panel cambia sin reiniciar: es el `model_name` de su adaptador (T-1,
-    2026-09-26). Los demás campos, salvo `last_test`, salen del `.env` y
-    cambiarlos exige reiniciar: claves, endpoints y timeouts son secretos y
-    parámetros de arranque, no mandos de operación. `last_test` lo actualiza
-    `POST /admin/config/gemini/test` y se guarda en `system_config`, así que
-    sobrevive a los reinicios.
+    Los campos `*_env` dicen de qué variable de entorno sale cada valor, o van
+    nulos si la ficha lo escribe tal cual. Cambiar una variable exige reiniciar;
+    cambiar una ficha, desplegar. Ninguna se edita desde el panel (adicional 2).
     """
 
+    id: str
+    name: str
+    description: str
+    active: bool
+    adapter: str
+    adapter_label: str
+    # Nulo con el SDK de Gemini, que no habla HTTP con una dirección propia.
+    base_url: str | None = None
+    base_url_env: str | None = None
+    model: str
+    model_env: str | None = None
+    # Las variables de la clave, en orden (vale la primera con valor), y la que
+    # la da ahora. La clave, enmascarada como en el motor activo.
+    api_key_env: list[str]
+    api_key_source: str | None = None
+    api_key_masked: str
+    api_key_configured: bool
+    timeout_ms: int
+    timeout_env: str | None = None
+    cold_start_deadline_s: int | None = None
+    max_tokens: int | None = None
+    title_max_tokens: int | None = None
+    context_window: int | None = None
+    context_margin: int | None = None
+    input_budget: int | None = None
+    # Lo que se añade a cada petición para que no razone en oculto.
+    reasoning_off: dict[str, Any] | None = None
+    fixed_prompt: bool
+    system_prompt: str
+    health_url: str | None = None
+    banned_families: list[str]
+    banned_companies: list[str]
+    warning_on_select: str | None = None
+
+
+class LLMInfoResponse(BaseModel):
+    """Las fichas declaradas y la del motor activo (/admin/config #04).
+
+    Los campos de arriba son los del motor activo, que decide
+    `system_config.llm_provider_active` y el panel cambia sin reiniciar. Salen
+    todos de UNA ficha, la del activo: hasta el 2026-10-17 el modelo salía de
+    ella y la dirección, el tiempo y la clave de `LLM_PROVIDER`, y el panel
+    mezclaba la dirección de Modal con el modelo de Gemini (ARQ3-02). `engines`
+    trae todas las fichas, en el orden en que se declaran. `last_test` lo
+    actualiza `POST /admin/config/llm/test` y se guarda en `system_config`, así
+    que sobrevive a los reinicios.
+    """
+
+    # El id de la ficha activa.
     provider: str
-    base_url: str
+    # Nulo con el SDK de Gemini.
+    base_url: str | None = None
     model: str
     # Masked form: "●●●●●●a8f7" if configured, "(no configurada)" if empty.
     # The raw key is NEVER returned over the wire — even to admins —
@@ -563,6 +609,7 @@ class LLMInfoResponse(BaseModel):
     api_key_configured: bool
     timeout_ms: int
     last_test: LLMLastTestInfo | None = None
+    engines: list[LLMEngineInfo] = []
 
 
 # --- Fase 5: importación de los instrumentos del estudio ---

@@ -610,7 +610,7 @@ Regla: **el PR debe incluir actualización de doc en el mismo commit/PR**. No se
   - Legacy fallback: `GeminiAdapter` (`LLM_PROVIDER=gemini_native`) con SDK nativo de Google.
   - Factory: `get_llm_provider()` en `backend/app/services/llm/__init__.py`.
   - Swap a otro modelo: editar `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` en `.env` y reiniciar backend. **Cero código tocado**.
-- **Identidad Mabel IA**: NUNCA exponer "Google", "Gemini", "Gemma" ni cualquier modelo subyacente al usuario. La regla vive en `prompts.py:build_system_prompt`, upstream del adapter.
+- **Identidad Mabel IA**: NUNCA exponer "Google", "Gemini", "Gemma" ni cualquier modelo subyacente al usuario. La regla vive en el prompt de cada motor (su ficha, `services/llm/motores.py`) y, en tiempo de ejecución, en el filtro de identidad de `services/llm/vigilancia.py`, que corta lo que se escape.
 - **Documentación**: **regla "código + doc en el mismo PR"** (sección 6.5).
 - **Code-review**: high-effort obligatorio en commits grandes; ver memoria `code-review-workflow`.
 - **Schema en pre-prod**: force-update local válido; las migraciones formales son obligatorias al cortar release real (memoria `dev-prod-status`).

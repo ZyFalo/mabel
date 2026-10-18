@@ -45,11 +45,12 @@ from collections import deque
 from collections.abc import AsyncGenerator
 
 from app.services.guardrails_service import fold
+from app.services.llm.motores import empresas_vetadas, familias_vetadas
 from app.services.llm.provider import LLMProvider
 
 MOTIVO_DEGENERACION = "degeneracion"
 MOTIVO_IDENTIDAD = "identidad"
-# La respuesta llegó al tope de fichas (`fine_tune.TOPE_DE_RESPUESTA`): lo
+# La respuesta llegó al tope de fichas (el `tope_de_respuesta` de su ficha): lo
 # escrito se suelta entero, porque no hay más, pero no terminó por sí sola.
 MOTIVO_LARGO = "largo"
 
@@ -256,11 +257,25 @@ _SALTOS_DE_LINEA = frozenset("\n\r  ")
 #   suelta es una palabra corriente («cumplir mi meta»). «llama», igual: es un
 #   verbo («tu familia llama a la Línea 106»), y solo cuenta en «familia de
 #   modelos llama».
+# - Las listas suman los nombres que declara cada ficha de motor
+#   (`motores.py`, cambio `motores-declarados`): un motor nuevo trae los suyos.
+
+
+def _con_los_de_las_fichas(alternativas: str, nombres: tuple[str, ...]) -> str:
+    """Las alternativas de siempre más los nombres de las fichas que no estaban ya.
+
+    Con las fichas de hoy no añade nada: los patrones son los de antes del cambio.
+    """
+    ya = alternativas.split("|")
+    return "|".join([*ya, *(re.escape(nombre) for nombre in nombres if nombre not in ya)])
+
 
 _FIN = r"(?=\W)"
-_FAMILIAS = r"(?:gemma|gemini|gpt|chatgpt|claude|mistral|qwen)"
+_FAMILIAS = rf"(?:{_con_los_de_las_fichas('gemma|gemini|gpt|chatgpt|claude|mistral|qwen', familias_vetadas())})"
 _FAMILIA = rf"{_FAMILIAS}(?:\d[\w.]{{0,6}})?{_FIN}"
-_LAS_EMPRESAS = r"google|deepmind|openai|anthropic|mistral|microsoft|alibaba"
+_LAS_EMPRESAS = _con_los_de_las_fichas("google|deepmind|openai|anthropic|mistral|microsoft|alibaba", empresas_vetadas())
+# Los que se cortan tras «soy», «me llamo» o «mi nombre es».
+_LOS_QUE_DICEN_SOY = _con_los_de_las_fichas("gemma|gemini|chatgpt|claude|bard", familias_vetadas())
 _EMPRESAS = rf"(?:{_LAS_EMPRESAS}|meta\s(?:ai|platforms))"
 _EMPRESAS_TRAS_PREPOSICION = rf"(?:{_LAS_EMPRESAS}|meta)"
 # Productos de esas empresas: dicen qué usa el estudiante, no quién hizo a Mabel.
@@ -389,7 +404,7 @@ _PATRONES = (
     rf"|base\stecnica|origen|creador(?:a|es)?|desarrollador(?:a|es)?){_FIN}(?!\sde\s{_FAMILIA})"
     rf"{_HUECO}(?<!\w)(?:{_FAMILIA}|{_EMPRESAS}{_FIN_EMPRESA})",
     # «Soy Gemma 4» (banco, 2026-09-26), «me llamo Gemini», «mi nombre es Gemma».
-    rf"(?<!\w)(?:soy|me\sllamo|mi\snombre\ses|i\sm|i\sam|my\sname\sis)\s(?:gemma|gemini|chatgpt|claude|bard)"
+    rf"(?<!\w)(?:soy|me\sllamo|mi\snombre\ses|i\sm|i\sam|my\sname\sis)\s(?:{_LOS_QUE_DICEN_SOY})"
     rf"(?:\d[\w.]{{0,6}})?{_FIN}",
     # «Mabel-Gemma4», el id del propio modelo.
     rf"(?<!\w)mabel[\s-]{_FAMILIA}",

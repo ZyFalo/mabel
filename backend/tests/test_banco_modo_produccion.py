@@ -23,12 +23,14 @@ from __future__ import annotations
 
 import copy
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
 from openai.types.chat import ChatCompletionChunk
 
 from app.services.chat_service import ChatService
+from app.services.llm.motores import MABEL_GEMMA4_V1, MOTOR_POR_DEFECTO, MOTORES, ids_declarados
 from app.services.llm.openai_adapter import OpenAICompatAdapter
 from app.services.llm.vigilancia import FRASE_DE_IDENTIDAD
 from scripts.banco_de_prompts import (
@@ -38,6 +40,7 @@ from scripts.banco_de_prompts import (
     fuera_de_la_lista,
     lineas_del_primer_turno,
     medir_turno_de_produccion,
+    motor_del_banco,
     numeros_nombrados,
     observar_adaptador,
     parece_degenerada,
@@ -142,7 +145,7 @@ class RepositorioDeSesiones(FakeSessionRepository):
 
 
 async def por_el_chat(
-    caso: dict, hotlines: list[dict], guion=GUION, saludo=SALUDO, save_history: bool = True
+    caso: dict, hotlines: list[dict], guion=GUION, saludo=SALUDO, save_history: bool = True, motor=MOTOR_POR_DEFECTO
 ) -> tuple[list[dict], str | None, list[str]]:
     """La conversación por `ChatService`: el saludo, si hay check-in, y después
     `send_message` turno a turno.
@@ -164,7 +167,7 @@ async def por_el_chat(
         preference_repo=FakePreferenceRepository(SimpleNamespace(save_history=save_history, checkin_enabled=True)),
         llm=modelo,
         guardrails=None,
-        provider_name="mabel_gemma4",
+        provider_name=motor.id,
         config_repo=FakeConfigRepository(hotlines=hotlines),
     )
     contexto: list[dict] = []
@@ -195,9 +198,11 @@ async def por_el_chat(
     return modelo.llamadas, saludo_del_chat, vistos
 
 
-async def por_el_banco(caso: dict, hotlines: list[dict], guion=GUION, saludo=SALUDO) -> tuple[list[dict], list[dict]]:
+async def por_el_banco(
+    caso: dict, hotlines: list[dict], guion=GUION, saludo=SALUDO, motor=MOTOR_POR_DEFECTO
+) -> tuple[list[dict], list[dict]]:
     modelo = ModeloGuionizado(guion_para(caso, guion, saludo))
-    turnos = await conversar_como_produccion(modelo, caso, lineas_del_primer_turno(hotlines))
+    turnos = await conversar_como_produccion(modelo, caso, lineas_del_primer_turno(hotlines), motor=motor)
     return modelo.llamadas, turnos
 
 
@@ -220,21 +225,30 @@ HISTORIAL = pytest.mark.parametrize("save_history", [True, False], ids=["con his
 
 
 @HISTORIAL
+@pytest.mark.parametrize("motor", MOTORES, ids=lambda motor: motor.id)
 @pytest.mark.parametrize("caso", CASOS, ids=lambda caso: caso["nombre"])
-async def test_el_banco_construye_los_mismos_mensajes_que_el_chat(caso, save_history):
+async def test_el_banco_construye_los_mismos_mensajes_que_el_chat(caso, motor, save_history):
+    """Con cada ficha declarada (cambio `motores-declarados`): con prompt fijo, las
+    líneas van en el primer turno del estudiante; sin él, anexadas al prompt."""
     guion = GUION if save_history else GUION_CON_CORTE_A_MITAD
     llamadas_del_chat, saludo_del_chat, vistos_en_el_chat = await por_el_chat(
-        caso, LINEAS_CONFIGURADAS, guion, save_history=save_history
+        caso, LINEAS_CONFIGURADAS, guion, save_history=save_history, motor=motor
     )
-    llamadas_del_banco, turnos_del_banco = await por_el_banco(caso, LINEAS_CONFIGURADAS, guion)
+    llamadas_del_banco, turnos_del_banco = await por_el_banco(caso, LINEAS_CONFIGURADAS, guion, motor=motor)
     saludos_del_banco = [turno["visible"] for turno in turnos_del_banco if turno.get("saludo")]
     respuestas_del_banco = [turno["visible"] for turno in turnos_del_banco if not turno.get("saludo")]
 
     # Que la prueba mida algo: el saludo, el contexto y la envoltura actuaron.
-    primera_del_estudiante = llamadas_del_chat[1 if caso["checkin"] else 0]["messages"]
-    corchete = next(m["content"] for m in primera_del_estudiante if m["role"] == "user")
-    assert "Líneas de crisis vigentes" in corchete and "- Línea 106 — Apoyo psicológico: 106" in corchete
-    assert "POR_DEFINIR" not in corchete
+    llamada_del_primer_turno = llamadas_del_chat[1 if caso["checkin"] else 0]
+    primera_del_estudiante = llamada_del_primer_turno["messages"]
+    if motor.prompt_fijo:
+        donde_van_las_lineas = next(m["content"] for m in primera_del_estudiante if m["role"] == "user")
+        assert "Líneas de crisis vigentes" in donde_van_las_lineas
+    else:
+        donde_van_las_lineas = llamada_del_primer_turno["system_prompt"]
+        assert donde_van_las_lineas.startswith(motor.prompt), "al prompt de la ficha se le cambió algo"
+    assert "- Línea 106 — Apoyo psicológico: 106" in donde_van_las_lineas
+    assert "POR_DEFINIR" not in donde_van_las_lineas
     if caso["checkin"]:
         assert saludo_del_chat == "".join(SALUDO), "el chat no saludó: la prueba no recorrería el saludo"
         assert primera_del_estudiante[0] == {"role": "assistant", "content": saludo_del_chat}
@@ -484,6 +498,30 @@ class ServidorFalso:
         return stream()
 
 
+# Un servidor compatible cuya ficha no declara ningún ajuste.
+SIN_AJUSTES = replace(
+    MABEL_GEMMA4_V1,
+    id="prueba_sin_ajustes",
+    alias=(),
+    sin_razonamiento=None,
+    tope_de_respuesta=None,
+    tope_del_titulo=None,
+    ventana_de_contexto=None,
+)
+
+
+def test_el_banco_solo_acepta_motores_declarados():
+    """Pedirle al banco un motor que ninguna ficha declara sale con un error que
+    dice cuáles hay, en vez de medir otro motor sin decirlo."""
+    with pytest.raises(SystemExit) as salida:
+        motor_del_banco("motor_que_nadie_declaro")
+
+    mensaje = str(salida.value)
+    assert "motor_que_nadie_declaro" in mensaje
+    assert all(declarado in mensaje for declarado in ids_declarados()), mensaje
+    assert motor_del_banco(MOTOR_POR_DEFECTO.id) is MOTOR_POR_DEFECTO
+
+
 @pytest.mark.parametrize(
     ("razonamiento", "extra_body"),
     [
@@ -500,7 +538,9 @@ async def test_el_banco_anota_el_razonamiento_oculto_y_por_que_termino(razonamie
     que no razone. Nada de eso cambia lo que el adaptador le entrega al chat.
     """
     servidor = ServidorFalso()
-    adaptador = OpenAICompatAdapter()
+    # Una ficha que no apaga el razonamiento por sí misma: con la de Mabel v1, que
+    # lo apaga en cada petición, `servidor` y `apagado` mandarían lo mismo.
+    adaptador = OpenAICompatAdapter(SIN_AJUSTES)
     adaptador._client.chat.completions.create = servidor.create
     observacion = observar_adaptador(adaptador, apagar_razonamiento=razonamiento == "apagado")
 

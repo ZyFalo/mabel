@@ -494,7 +494,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 ### LLM Health (`/llm`)
 
 #### GET /llm/health
-- **Auth**: JWT (cualquier rol). **El campo `provider` solo se devuelve a `admin`** — ver nota abajo.
+- **Auth**: JWT (cualquier rol). **Los campos `provider` y `provider_label` solo se devuelven a `admin`** — ver nota abajo.
 - **Response 200**: uno de:
   - `{"status": "warm", "elapsed_ms": int}` — `/v1/models` upstream respondió 200.
   - `{"status": "cold", "elapsed_ms": int}` — upstream 503 (Modal calentando worker).
@@ -502,6 +502,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - `{"status": "down", "reason": "timeout"}` o `{"status": "down", "reason": "<ExceptionType>", "detail": "<str:200>"}`.
 - **Notas**: no consume tokens. Diseñado para pre-warming desde el frontend al montar Chat/Voice. Timeout 15s (no bajar de 12s — el cold start de Modal responde 503 dentro de 2-5s pero proxies pueden tardar).
 - **Identidad del motor (2026-09-15)**: el payload incluye `"provider"` **solo si el usuario es `admin`** (`_visible_para`). Hasta esa fecha lo devolvía a cualquier estudiante autenticado —`{"status":"warm","provider":"gemini"}`— y `LlmStatusChip` lo pintaba en la cabecera del chat como «Motor activo: Gemini (Google)», además de dictarlo en el `aria-label`. Contradice la convención de `CLAUDE.md` («Mabel IA es la única identidad»). No es una cuestión de transparencia: el consentimiento v3.0 declara por escrito la transferencia a un modelo operado por Google fuera de Colombia; lo que se evita es que una marca de tercero asome en la superficie de conversación. Para el `admin` es información operativa legítima —es quien cambia el motor en caliente desde el panel—. Tests: `tests/test_llm_provider_hidden.py`.
+- **Qué se sondea y cómo se llama el motor (2026-10-17, cambio `motores-declarados`)**: la dirección del sondeo y la clave salen de la ficha del motor activo (`services/llm/motores.py`: su `sondeo`, o `direccion/models`). Para el `admin`, el payload lleva además `provider_label`, el nombre que declara la ficha («Mabel-Gemma4 v1», «Gemini»), que es lo que pinta el chip del Resumen: el cliente no conoce ningún motor. `_visible_para` lo quita igual que `provider`.
 - **Implementación**: `llm_health_router.py:30`
 
 ---
@@ -848,23 +849,43 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### GET /admin/llm-info
 - **Response 200** (`LLMInfoResponse`):
   ```json
-  {"provider": "string", "base_url": "string", "model": "string", "api_key_masked": "●●●●●●a8f7", "api_key_configured": bool, "timeout_ms": int, "last_test": {LLMLastTestInfo} | null}
+  {"provider": "mabel_gemma4", "base_url": "string | null", "model": "string", "api_key_masked": "●●●●●●a8f7", "api_key_configured": bool, "timeout_ms": int, "last_test": {LLMLastTestInfo} | null,
+   "engines": [{LLMEngineInfo}, ...]}
+  ```
+  Cada `LLMEngineInfo` es una ficha declarada (`services/llm/motores.py`, cambio `motores-declarados`, 2026-10-17):
+  ```json
+  {"id": "mabel_gemma4", "name": "Mabel-Gemma4 v1", "description": "string", "active": bool,
+   "adapter": "compatible_con_openai", "adapter_label": "Compatible con la API de OpenAI",
+   "base_url": "string | null", "base_url_env": "LLM_BASE_URL | null",
+   "model": "string", "model_env": "LLM_MODEL | null",
+   "api_key_env": ["LLM_API_KEY", "GEMINI_API_KEY"], "api_key_source": "LLM_API_KEY | null",
+   "api_key_masked": "●●●●●●a8f7", "api_key_configured": bool,
+   "timeout_ms": 180000, "timeout_env": "LLM_TIMEOUT_MS | null", "cold_start_deadline_s": 225,
+   "max_tokens": 1000, "title_max_tokens": 64, "context_window": 8192, "context_margin": 256, "input_budget": 6936,
+   "reasoning_off": {"chat_template_kwargs": {"enable_thinking": false}} | null,
+   "fixed_prompt": true, "system_prompt": "string", "health_url": "string | null",
+   "banned_families": ["gemma"], "banned_companies": ["google", "deepmind"], "warning_on_select": "string | null"}
   ```
 - **Notas**:
-  - La API key NUNCA se retorna raw — solo masked.
-  - `model` es el `model_name` del adaptador del **proveedor activo**, y ese lo decide `system_config.llm_provider_active`, que el panel cambia sin reiniciar (2026-09-26, T-1): con `gemini` es `GEMINI_MODEL`; con `mabel_gemma4`, `LLM_MODEL`.
-  - `provider`, `base_url`, `timeout_ms` y la clave siguen saliendo del `.env`, y cambiarlos exige editarlo y reiniciar.
-- **Implementación**: `admin/config_router.py:319`
+  - La API key NUNCA se retorna raw — solo masked, también en cada ficha.
+  - **Todo lo del motor activo sale de UNA ficha**, la que resuelve `system_config.llm_provider_active` (el panel lo cambia sin reiniciar): `provider` es su id; `base_url` (nulo con el SDK de Gemini), `model`, la clave y `timeout_ms`, de esa ficha. Hasta el 2026-09-26 el modelo salía de `LLM_PROVIDER`; hasta el 2026-10-17, la dirección, el tiempo y la clave, y con la base en `gemini` y el entorno en `openai_compat` el panel enseñaba el modelo de Gemini con la dirección y el tiempo de Modal (ARQ3-02).
+  - Los campos `*_env` dicen de qué variable de entorno sale cada valor (nulos si la ficha lo escribe tal cual): cambiar una exige editarla y reiniciar; cambiar una ficha, desplegar. Ninguna se edita desde el panel.
+  - El prompt va como `system_prompt`: el nombre `prompt` lo prohíbe el guardián D-03 de las respuestas de `/admin/*` (`tests/test_admin_no_message_content.py`).
+- **Implementación**: `admin/config_router.py`, `get_admin_llm_info`
 
-#### POST /admin/config/gemini/test
+#### PATCH /admin/config/llm_provider_active
+La ruta genérica de configuración (`PATCH /admin/config/{key}`) con `{"value": "<id>"}`: solo acepta el id de una ficha declarada (`validate_llm_provider_active`); con otro valor, o con un alias, responde 400 con la lista de los declarados. Aplica desde el próximo mensaje de cada conversación.
+
+#### POST /admin/config/llm/test
+- **Antes** `POST /admin/config/gemini/test`, que sigue respondiendo igual, fuera del esquema, para que un panel de la versión anterior no falle a mitad de despliegue (2026-10-17). Prueba el motor activo, sea cual sea.
 - **Request body**: vacío.
-- **Response 200** (`GeminiTestResponse`):
+- **Response 200** (`LLMTestResponse`):
   ```json
   {"ok": bool, "latency_ms": int, "model": "string | null", "error": "string | null", "last_test": {LLMLastTestInfo} | null}
   ```
 - **`model`** (2026-09-26, T-1): el `model_name` del mismo adaptador que se prueba, el del proveedor activo en `system_config`. Es `null` solo si ni siquiera se pudo construir el adaptador: entonces no hay modelo al que atribuir el fallo, y un nombre sacado del entorno sería plausible y falso. Lo mismo vale para `details.model` de la bitácora.
-- **Audit log**: `action="change_config"`, `target_type="gemini_test"`, `details={ok, latency_ms, model, error}`. NUNCA loguea prompt/response (D-03).
-- **Notas — D-12 compliance**: el servicio (`gemini_ping`) flushea el UPSERT en `llm_last_test` dentro de un SAVEPOINT pero NO commitea; el router emite el ÚNICO commit que persiste UPSERT + audit_log atómicamente. Fix de F1 (2026-05-23).
+- **Audit log**: `action="change_config"`, `target_type="gemini_test"` (el nombre de antes, a propósito: las filas que ya existen lo llevan), `details={ok, latency_ms, model, error}`. NUNCA loguea prompt/response (D-03).
+- **Notas — D-12 compliance**: el servicio (`ping_active_llm`, antes `gemini_ping`) flushea el UPSERT en `llm_last_test` dentro de un SAVEPOINT pero NO commitea; el router emite el ÚNICO commit que persiste UPSERT + audit_log atómicamente. Fix de F1 (2026-05-23).
 - **Implementación**: `admin/config_router.py:339`
 
 ---
@@ -1040,7 +1061,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | DELETE | /api/v1/admin/consent-versions/{id} | admin | change_config (delete_draft) |
 | GET | /api/v1/admin/services-health | admin | — |
 | GET | /api/v1/admin/llm-info | admin | — |
-| POST | /api/v1/admin/config/gemini/test | admin | change_config (gemini_test) |
+| POST | /api/v1/admin/config/llm/test (y la ruta de antes, `/admin/config/gemini/test`, fuera del esquema) | admin | change_config (gemini_test) |
 | GET | /api/v1/admin/logs | admin | — |
 | GET | /api/v1/admin/logs/export.csv | admin | export_data |
 | POST | /api/v1/admin/study-imports | admin | study_import (solo si `dry_run=false`) |
@@ -1093,7 +1114,9 @@ Cada event es una línea `data: <json>\n\n`. El JSON no está bajo una key envol
    data: {"error": "Mabel necesita una pausa breve (límite del proveedor alcanzado). Intenta de nuevo en unos minutos. Si necesitas ayuda ahora mismo, pulsa el botón SOS."}
 
    ```
-   Todo `error` termina con el recordatorio del botón SOS desde el 2026-10-17 (B4): Mabel no contestó, y las líneas del panel no dependen del modelo. Casos detectados: 429/rate-limit, 401/api-key, timeout, cold-start (el adaptador agotó su plazo de 225 s: «Mabel tardó más de lo normal en despertar…», sin cifras), model-not-found, connect/network, y los cortes de la envoltura antes de mostrar nada (degeneración, y el tope de fichas del fine-tune). Default: `"Error al generar respuesta (<ExceptionType>). Intenta de nuevo o avisa al administrador si persiste."`
+   Todo `error` termina con el recordatorio del botón SOS desde el 2026-10-17 (B4): Mabel no contestó, y las líneas del panel no dependen del modelo. Casos detectados: 429/rate-limit, 401/api-key, timeout, cold-start (el adaptador agotó el plazo de su ficha, 225 s con Mabel-Gemma4 v1: «Mabel tardó más de lo normal en despertar…», sin cifras), model-not-found, connect/network, y los cortes de la envoltura antes de mostrar nada (degeneración, y el tope de fichas de la ficha). Default: `"Error al generar respuesta (<ExceptionType>). Intenta de nuevo o avisa al administrador si persiste."`
+
+   El límite del proveedor se reconoce por `429`, `resource_exhausted`, «too many requests» o la frase «rate limit» (también `rate_limit` y `ratelimit`), no por las letras «rate» sueltas (ARQ3-01, 2026-10-17): el SDK de Gemini enlaza a `…/api/generate-content#finishreason` cuando bloquea una respuesta, y hasta entonces una respuesta bloqueada llegaba como «límite del proveedor alcanzado». Ahora cae en el aviso genérico.
 
    Si el fallo llega **después** de haber emitido tokens, NO se emite `error`: el texto recibido se conserva y el mismo mensaje viaja como `aviso` dentro del `done`.
 4. **Done** (terminal, siempre que se haya emitido al menos un token):

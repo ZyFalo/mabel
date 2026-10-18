@@ -253,7 +253,7 @@
 ### #30 — Configuración del sistema
 - **Ruta**: `/admin/config`
 - **Archivo**: `frontend/src/pages/admin/Config.tsx`
-- **Cambios desde Notion**: editor en vivo de keywords + umbral SOS + toggle global guardrails. Sección LLM (no sólo Gemini): refleja `LLM_PROVIDER` y permite test de conexión vía `_persist_last_test` con SAVEPOINT (compliance D-12, ver F2/F5/F8 del cleanup admin-panel-debt-cleared).
+- **Cambios desde Notion**: editor en vivo de keywords + umbral SOS + toggle global guardrails. Sección LLM (no sólo Gemini): desde el 2026-10-17 enseña las fichas de motor declaradas en el servidor y deja elegir cuál responde (`docs/ADMIN_PANEL.md` §9.4), y permite test de conexión vía `_persist_last_test` con SAVEPOINT (compliance D-12, ver F2/F5/F8 del cleanup admin-panel-debt-cleared).
 
 ### #31 — Logs de auditoría
 - **Ruta**: `/admin/logs`
@@ -1106,9 +1106,10 @@ Para una cuenta `admin` el pie no ofrece ninguna acción de ciclo de vida
 | Por cada fila: "Eliminar" | botón | `removeRow(i)` | siempre |
 | "+ Agregar linea" | botón | `addRow()` | siempre |
 | "Guardar lineas" | botón | `save` → `PATCH /admin/config/sos_hotline_numbers` | `dirty` (validación cliente: nombre + número válido) |
-| **Sección 04 — Proveedor LLM** | | | |
-| "Probar conexión" | botón | `runTest` → `POST /admin/config/gemini/test` (persiste `last_test` con `_persist_last_test` SAVEPOINT D-12) | siempre |
-| "Reintentar" (banner load error) | botón | `loadInfo` → `GET /admin/llm-info` | `!info && loadError` |
+| **Sección 04 — Modelo de lenguaje** (`components/admin/SeccionDelModelo.tsx`, 2026-10-17) | | | |
+| «Activar «<motor>»» (una por ficha no activa) | botón | `elegir` → si la ficha declara aviso, `ConfirmModal`; después `PATCH /admin/config/llm_provider_active` con el id de la ficha | la ficha no es la activa |
+| "Probar conexión" | botón | `probar` → `POST /admin/config/llm/test` (persiste `last_test` con `_persist_last_test` SAVEPOINT D-12) | siempre |
+| "Reintentar" (banner load error) | botón | `cargar` → `GET /admin/llm-info` | la información no cargó |
 | **Sección 05 — Estado del sistema** | | | |
 | "Volver a comprobar" | botón | `fetchHealth` → `GET /admin/services-health` | siempre |
 | Header > "Reintentar" (banner general error) | botón | `loadConfig` → `GET /admin/config` | `errorMsg !== null` |

@@ -144,6 +144,7 @@ Lo único que cambia en `vigilancia.py`: la importación, un ayudante de dos lí
 | C1-M20 | Elegir un motor con aviso no pregunta | ídem › «un motor con aviso pregunta antes de activarse» |
 | C1-M21 | El cambio de motor manda el nombre y no el id | ídem › «al elegir un motor manda su id» |
 | C1-M22 | El chip pinta el id y no el nombre de la ficha | vitest `components/chat/__pruebas__/chip-con-el-nombre-de-la-ficha.test.tsx` |
+| C1-M23 | La ficha de Mabel v1 alarga su plazo del arranque en frío (225 → 235 s) sin subir el tope de la interfaz | `test_comportamiento_del_modelo.py::TestElArranqueEnFrio::test_la_interfaz_espera_mas_que_el_servidor` (añadida al implementar, para el delta de `espera-del-modelo`) |
 
 ## Risks / Trade-offs
 
@@ -152,6 +153,19 @@ Lo único que cambia en `vigilancia.py`: la importación, un ayudante de dos lí
 - **[Un nombre vetado que es palabra corriente]** («llama», «meta»): metido en la lista de familias, cortaría frases legítimas («tu familia llama a la Línea 106»). La guía lo dice, y el corpus de identidad lo detectaría si se le añaden sus negativos. La comprobación del registro no puede saberlo.
 - **[El nombre de la bitácora `gemini_test`]** → Se queda: renombrarlo partiría la bitácora en dos valores para lo mismo.
 - **[La ruta vieja de la prueba de conexión]** → Sigue respondiendo, fuera del esquema, hasta que se retire en un cambio posterior.
+
+## Implementación (2026-10-17): lo que cambió respecto al diseño
+
+- **El prompt viaja como `system_prompt`** en `LLMEngineInfo`. El guardián D-03 (`tests/test_admin_no_message_content.py`) prohíbe un campo `prompt` en cualquier respuesta de `/admin/*`, porque podría cargar el texto de un mensaje. Es el prompt de sistema de la ficha, no un mensaje, pero renombrarlo era mejor que abrir una excepción en una guarda de privacidad.
+- **La comprobación del registro revisa también los alias**: tienen que escribirse como un id, porque `ficha()` compara en minúsculas y un alias con mayúsculas no casaría nunca.
+- **El aviso al activar un motor es un `ConfirmModal`**, el diálogo accesible del proyecto, y no un `window.confirm`.
+- **`haceCuanto`** (`utils/formatoDeFechas.ts`) es el `formatRelativeTime` que vivía en `Config.tsx`, mudado para que lo compartan la sección del modelo y la de «Estado del sistema». Fuera de la sección del modelo, `Config.tsx` solo cambia esa llamada y dos importaciones.
+- **El guardián del cliente quita los comentarios con un lexer pequeño** que respeta cadenas y expresiones regulares: `pages/Voice.tsx` tiene una con acentos graves (`` /`([^`]+)`/g ``) que, tomada por una cadena, dejaba sin quitar el comentario siguiente.
+- **El rojo, medido.** Con el código de `d7f35b4`, el guardián encuentra 30 cadenas en 7 archivos del servidor (`core/config.py`, `routers/llm_health_router.py`, `services/admin/config_service.py`, `services/chat_service.py`, `services/llm/__init__.py`, `services/llm/fine_tune.py` y `services/llm/prompts.py`) y 22 líneas en 3 del cliente (`LlmStatusChip.tsx`, `useLlmPrewarm.ts` y `Config.tsx`). El plan contaba 6 + 3: el valor por defecto de `LLM_PROVIDER` y el prefijo de `fine_tune.py` también nombraban un motor.
+- **Lo que se tocó de `chat_service.py` y `vigilancia.py`**, que B1 cambia en paralelo. En `chat_service.py`: la importación; el constructor (`provider_name` sin valor por defecto y `self.motor`); en la preparación del mensaje y del saludo, `system_prompt = self.motor.prompt` y `prompt_fijo` donde estaba `gemma4`; la condición del recorte; el tope del título; ARQ3-01 (la regla `_LIMITE_DEL_PROVEEDOR` y la línea del `elif`); y tres comentarios que nombraban `fine_tune` o `build_system_prompt`. En `vigilancia.py`: la importación, `_con_los_de_las_fichas`, las tres listas y el comentario de `MOTIVO_LARGO`. La línea del `elif` de ARQ3-01 queda pegada a los mensajes de error del chat: si B1 los cambia (B4), la fusión choca ahí, y se resuelve tomando su texto y esta condición.
+- **Las pruebas que construyen el chat con `"generic"`** (siete archivos, y quizá las de B1) siguen valiendo sin tocarlas: reciben `MOTOR_SIN_DECLARAR`, lo mismo que antes recibía cualquier nombre distinto del fine-tune.
+- **Un delta más, `espera-del-modelo`.** Su requisito del arranque en frío nombraba `COLD_START_DEADLINE_SECONDS`, que se va: el delta dice que el tope de la interfaz se compara con el plazo más largo declarado, y la mutación C1-M23 lo vigila. Con él se corrigieron las otras menciones de lo retirado: los comentarios de `constants/llmWait.ts` y `e2e/espera-en-frio.spec.ts`, `docs/AGENTES.md` (dónde vive la regla de identidad) y `docs/DB_SCHEMA.md` y `docs/BACKEND_SERVICES.md` (por dónde viaja el check-in, que nombraban `build_system_prompt`).
+- **La e2e de la sección tiene 120 s.** Dos pasadas de axe y dos cambios de motor, cada uno con su recarga: con los 30 s de siempre y la máquina cargada, una corrida se cortó entre los dos cambios y su `finally` no llegó a devolver el motor activo de la base local, que quedó en Gemini hasta que se devolvió a mano.
 
 ## Migration Plan
 

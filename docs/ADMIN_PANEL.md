@@ -808,6 +808,7 @@ Llaves conocidas (`system_config` table):
 - `safety_keywords` (JSON array)
 - `sos_severity_threshold` (int, default 4)
 - `guardrails_enabled` (bool)
+- `llm_provider_active` (el id de una ficha de motor declarada — ver §9.4)
 
 Sección 05, «Estado del sistema»: la fila «Versión de la app» enseña el hash corto del commit con el que se construyó lo que sirve producción (`frontend/src/utils/versionDeLaApp.ts`, tarea 7.4 de `limpieza-previa`, 2026-09-27), o «compilación local» si el build no lo recibió. Sirve para confirmar qué versión está desplegada (`docs/DEPLOY_RUNBOOK.md` §3.7).
 
@@ -862,6 +863,26 @@ Pruebas: `backend/tests/test_lineas_de_crisis_en_el_prompt.py` (`TestReglaMarcab
 - **Marcadores sin rellenar** (`HAS_PLACEHOLDERS`, nuevo). Un texto con `[NOMBRE DEL INVESTIGADOR]` o `[ACTA N.º Y FECHA]` pasa de sobra los 500 caracteres, así que el mínimo de longitud no lo ve: el defecto que llega a producción no es un consentimiento corto sino uno largo con huecos. El mensaje **nombra los marcadores encontrados**. «[sic]» y «[1]» no cuentan — el patrón exige mayúsculas y cuatro caracteres.
 
 Ninguna de las dos afecta al **borrador**: se sigue pudiendo guardar un documento a medio escribir (mínimo 10 caracteres), porque subir ese suelo empujaría a redactarlo fuera de la herramienta. Lo que se bloquea es publicar. Y si la publicación se rechaza, la versión activa anterior **no se toca**: un rechazo nunca deja a los estudiantes sin consentimiento vigente que aceptar.
+
+### 9.4 Modelo de lenguaje: las fichas declaradas (2026-10-17, cambio `motores-declarados`)
+
+**Qué es.** Cada motor que la plataforma sabe usar es una **ficha declarada en el código** del servidor (`backend/app/services/llm/motores.py`; adicional 2 del PO): su adaptador, su dirección, su modelo, de qué variables sale su clave, su prompt, sus topes, su ventana de contexto, cómo se le apaga el razonamiento oculto, sus tiempos de espera y los nombres que el filtro de identidad no le deja decir. Hoy hay dos: **Mabel-Gemma4 v1** (el fine-tune en Modal, el motor del estudio) y **Gemini** (el respaldo). La sección **enseña las fichas y deja elegir cuál responde**; las fichas no se editan desde el panel, a propósito: dirección, modelo, clave y topes son del código y del entorno del servidor.
+
+**Qué se ve** (componente `frontend/src/components/admin/SeccionDelModelo.tsx`, que `Config.tsx` monta en la tarjeta 04):
+
+- **Una tarjeta por motor declarado**, con su nombre, su descripción, el adaptador, el modelo y si su clave está configurada. La del motor que responde lleva el filo rojo y «Responde ahora». Las demás, un botón «Activar «…»».
+- **La ficha entera del motor activo**: modelo, dirección (o «sin dirección propia» con el SDK de Gemini), clave enmascarada, espera por petición, plazo del arranque en frío, topes, ventana de contexto (y a cuánto se recorta lo que se manda), cómo se apaga el razonamiento oculto, si el prompt es fijo o admite anexos, y los nombres que no le deja decir. Donde un valor sale de una variable de entorno, se dice cuál (`de LLM_MODEL`): cambiarla pide reiniciar el servidor. El prompt de sistema, plegado («Ver el prompt de sistema»).
+- **La prueba de conexión** del motor activo (`POST /admin/config/llm/test`), con la última prueba y el aviso si se hizo contra otro modelo.
+
+**Cambiar de motor.** El botón manda el id de la ficha a `PATCH /admin/config/llm_provider_active`, que solo acepta ids declarados, y vale desde el próximo mensaje de cada conversación. Si la ficha declara un aviso, se pregunta antes en un diálogo (`ConfirmModal`): con Gemini, que los mensajes de los estudiantes salen hacia la API de Google, que es de pago y necesita `GEMINI_API_KEY`. Hasta el 2026-10-17 era un `window.confirm` con ese texto escrito en el cliente. El aviso de éxito dice «Motor activo: <nombre>. Aplica al próximo mensaje.».
+
+**El cliente no conoce ningún motor.** Todo lo que pinta llega de `GET /admin/llm-info` (`engines`), y el chip del Resumen pinta el nombre que manda `/llm/health` (`provider_label`). Hasta el 2026-10-17 la sección tenía los dos motores escritos a mano (dos botones fijos, la tabla de nombres del chip), y un tercero obligaba a tocar el cliente; `backend/tests/test_motores_declarados.py` falla si vuelve a pasar.
+
+**ARQ3-02, arreglado.** La ficha del activo sale entera de UNA ficha. Antes, el modelo salía del motor activo y la dirección, el tiempo y la clave de la variable `LLM_PROVIDER`: con Gemini activo en la base y `openai_compat` en el entorno, el panel enseñaba el modelo de Gemini con la dirección y el tiempo de Modal. Se fue también la nota que pedía revisar que `LLM_BASE_URL` apuntara a Modal: ahora la ficha dice a dónde apunta.
+
+**Para añadir un motor**: `docs/COMO_CONECTAR_OTRO_MODELO.md`.
+
+Pruebas: `frontend/src/components/admin/__pruebas__/seccion-del-modelo.test.tsx` (7, axe incluido), `frontend/src/components/chat/__pruebas__/chip-con-el-nombre-de-la-ficha.test.tsx` (3), `frontend/e2e/motores-declarados.spec.ts` y, en el servidor, `test_motores_declarados.py` y `test_gemini_de_respaldo.py`.
 
 ---
 
@@ -1277,7 +1298,7 @@ Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, 
   - La respuesta cortada lleva `meta.corte = 'identidad'`.
 - Claves de `messages.meta` en las respuestas de Mabel (cambio `costura-del-proveedor`, detalle en `docs/DB_SCHEMA.md`, tabla `messages`):
   - `model`: el `model_name` del adaptador que respondió, `LLM_MODEL` con Mabel-Gemma4 y `GEMINI_MODEL` con Gemini. Antes del 2026-09-26 se grababa `settings.LLM_MODEL` fuera cual fuera el adaptador (T-1).
-  - `provider`: `mabel_gemma4` o `gemini`.
+  - `provider`: el id de la ficha del motor que respondió (`mabel_gemma4` o `gemini` hoy, §9.4).
   - `corte`: `identidad`, `degeneracion` o `largo` (el fine-tune llegó a su tope de fichas, 2026-09-26), solo si la respuesta se cortó.
   - `greeting`: en el saludo. Es su marca: la usa el índice único `uq_messages_session_greeting`, y desde el 2026-10-17 (cambio `saludo-con-latido`) ninguna cifra de latencia cuenta las filas que la llevan (§6.4).
 - `messages.meta` no sale por ninguna API del panel ni del estudiante: `MessageResponse` no la incluye. El `meta` de `SessionDetailResponse` es otro, el de `sessions`.

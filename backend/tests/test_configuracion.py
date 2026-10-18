@@ -44,11 +44,14 @@ URL_DE_PRUEBA = "postgresql+asyncpg://prueba@localhost:5432/prueba"
 
 
 def _nombres_leidos(arbol: ast.AST) -> set[str]:
-    """Atributos que el código lee (`settings.X`, `self.X`) y los que pide por nombre con `getattr`.
+    """Atributos que el código lee (`settings.X`, `self.X`), los que pide por nombre con
+    `getattr` y los que una ficha de motor declara con `DelEntorno("X")`.
 
     Solo cuenta la lectura (`ast.Load`): asignar `settings.X = …` no es leer.
     Una cadena suelta tampoco: `{"LLM_FLAVOR": "mabel_gemma4"}` en el entorno
-    que un guion le da a otro proceso no hace que nada la lea.
+    que un guion le da a otro proceso no hace que nada la lea. `DelEntorno("X")`
+    sí: la ficha lee `X` cada vez que se usa (`app/services/llm/motores.py`,
+    cambio `motores-declarados`).
     """
     nombres: set[str] = set()
     for nodo in ast.walk(arbol):
@@ -63,6 +66,15 @@ def _nombres_leidos(arbol: ast.AST) -> set[str]:
             and isinstance(nodo.args[1].value, str)
         ):
             nombres.add(nodo.args[1].value)
+        elif (
+            isinstance(nodo, ast.Call)
+            and isinstance(nodo.func, ast.Name)
+            and nodo.func.id == "DelEntorno"
+            and nodo.args
+            and isinstance(nodo.args[0], ast.Constant)
+            and isinstance(nodo.args[0].value, str)
+        ):
+            nombres.add(nodo.args[0].value)
     return nombres
 
 

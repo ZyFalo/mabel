@@ -147,7 +147,11 @@ interface LlmStatusChipProps {
 }
 ```
 
-El nombre del motor (`provider`) solo lo pasa `admin/Dashboard.tsx`; chat y check-in no, y el backend tampoco lo devuelve a quien no sea `admin` (2026-09-15).
+El nombre del motor (`provider`) solo lo pasa `admin/Dashboard.tsx`; chat y check-in no, y el backend tampoco lo devuelve a quien no sea `admin` (2026-09-15). Desde el 2026-10-17 (cambio `motores-declarados`) es el nombre que declara la ficha del motor en el servidor (`provider_label` de `/llm/health`, que `useLlmPrewarm` expone como `provider`): el chip ya no tiene su tabla de nombres, y un motor nuevo se pinta sin tocar el cliente.
+
+#### `admin/SeccionDelModelo.tsx` (2026-10-17, cambio `motores-declarados`)
+
+El contenido de la sección «Modelo de lenguaje» de Configuración; `Config.tsx` lo monta dentro de su `SectionCard` (04). Pinta lo que manda `GET /admin/llm-info`: una tarjeta por ficha de motor declarada (la que responde, con el filo rojo y «Responde ahora»; las demás, con «Activar «…»»), la ficha entera del motor activo como una lista de definiciones (cada valor con la variable de entorno de la que sale), el prompt plegado en un `<details>`, los nombres vetados y la prueba de conexión (`POST /admin/config/llm/test`). Activar un motor manda su id a `PATCH /admin/config/llm_provider_active`; si su ficha declara aviso, antes pregunta con `ConfirmModal`. **No conoce ningún motor**: `backend/tests/test_motores_declarados.py` falla si un nombre de motor aparece en `frontend/src`. Pruebas: `components/admin/__pruebas__/seccion-del-modelo.test.tsx`. Detalle: `docs/ADMIN_PANEL.md` §9.4.
 
 Animación `blink 1.6s` del dot solo en estados `cold` y `unknown`. Detail copy fija para cada estado en `PRESETS` (verde/amber/rojo/gris).
 

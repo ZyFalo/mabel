@@ -33,6 +33,7 @@ Ninguna.
 - `comportamiento-del-modelo`: los ajustes del fine-tune los lleva su ficha y no el prefijo del nombre; el plazo del arranque en frío, también; el banco prueba cualquier ficha.
 - `admin-ui`: la sección «Modelo de lenguaje» de Configuración muestra las fichas declaradas.
 - `configuracion`: una variable que una ficha declara cuenta como leída.
+- `espera-del-modelo`: el tope de la espera en frío se compara con el plazo más largo que declaran las fichas, no con la constante del adaptador que se va (añadido al implementar).
 
 ## Impact
 

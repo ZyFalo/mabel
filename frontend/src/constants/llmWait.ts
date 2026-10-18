@@ -162,8 +162,8 @@ export const COLD_WAIT_SECONDS = {
   usualMax: 201,
   /**
    * El tope: 15 s por encima del plazo con que el servidor espera un arranque
-   * en frío (`COLD_START_DEADLINE_SECONDS`, 225 s, en
-   * `backend/app/services/llm/openai_adapter.py`). A partir de aquí la espera
+   * en frío (`plazo_del_arranque_en_frio_s`, 225 s en la ficha de Mabel-Gemma4
+   * v1, `backend/app/services/llm/motores.py`). A partir de aquí la espera
    * sí se da por fallida, con el aviso de siempre; antes, el servidor ya habrá
    * cortado con el suyo, que es el que el estudiante tiene que ver. Lo exige
    * `test_la_interfaz_espera_mas_que_el_servidor`, en el backend.
