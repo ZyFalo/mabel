@@ -32,9 +32,6 @@ const RESUMEN = {
   safety_events_active: 247,
   reports_pending: 2,
   latency_avg_ms: 18000,
-  // El servidor lo sigue mandando hasta que retire lo del estudio (decisión
-  // 63): el Resumen no tiene que pintarlo.
-  sus_avg: 72,
   rating_avg_30d: 3,
   rating_count_30d: 2,
   sessions_per_day_30d: [],
@@ -138,9 +135,10 @@ describe('El Resumen, por preguntas', () => {
     expect(cifra.parentElement?.innerHTML).toContain('var(--success-600)')
   })
 
-  it('no enseña el SUS ni nada de los cuestionarios del estudio, aunque llegue', async () => {
+  it('no enseña el SUS ni nada de los cuestionarios del estudio', async () => {
     // Decisión 63 (2026-10-18): los cuestionarios del estudio se pasan y se
-    // analizan fuera de la aplicación, y la carga de sus datos se retiró.
+    // analizan fuera de la aplicación, y la carga de sus datos se retiró. El
+    // servidor ya no manda `sus_avg`; esto vigila que la tarjeta no vuelva.
     responder()
     montar()
     await screen.findByText('18,0 s')

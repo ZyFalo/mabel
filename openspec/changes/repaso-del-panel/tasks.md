@@ -102,6 +102,7 @@
 - [x] 15.2 Fuera la pestaña Estudio, su CSV, `tamanoDelEfecto` con su prueba y `hasNonZeroValues`; `tab=study` abre Uso (`metricas-sin-estudio.test.tsx`); en el móvil, cuatro pestañas de dos en dos.
 - [x] 15.3 Fuera la tarjeta del SUS del Resumen: tres cifras en «Cómo se usa», aunque el servidor mande `sus_avg`.
 - [x] 15.4 Las pruebas y e2e que los nombraban, ajustadas (`apoyo-panel`, `panel-accesibilidad`, `panel-estados`, `politica-de-contenido`, la carga diferida y el escaneo de la capa compartida); mutaciones D1P-M41 a M44.
+- [x] 15.6 (2026-10-18, tras el retiro del servidor) La Bitácora sin `study_import` en su filtro, con sus filas viejas pintadas; sin `sus_avg` en los fixtures; `docs/ADMIN_PANEL.md` sin citar como vivos los archivos que borró la migración 016 (D1P-M54 cae).
 - [x] 15.5 `docs/ADMIN_PANEL.md` (§2, §3, §6, §6.6, §7, §8.bis, §11), `docs/FRONTEND_COMPONENTS.md`, `docs/TESTING_STRATEGY.md`, `CLAUDE.md` y las dos excepciones del verificador.
 
 ## 16. Los nueve hallazgos de la revisión de código (2026-10-18)

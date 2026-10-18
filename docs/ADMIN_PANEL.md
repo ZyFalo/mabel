@@ -395,7 +395,7 @@ Cada reporte muestra:
 - `GET /api/v1/admin/metrics/wellbeing`
 - `GET /api/v1/admin/metrics/technical`
 - `GET /api/v1/admin/metrics/safety`
-- `GET /api/v1/admin/metrics/study` — el panel ya no lo pide desde el 2026-10-18 (§6.6); el servidor lo retira en su propio cambio
+- `GET /api/v1/admin/metrics/study` — retirada el 2026-10-18 (§6.6): responde 404, y el panel ya no la pide
 - `GET /api/v1/admin/metrics/export.csv`
 - `GET /api/v1/admin/users/cohorts` (carga del select de cohorte)
 
@@ -527,7 +527,7 @@ Los check-ins de la tesis salen una sola vez, al cierre, de `backend/scripts/che
 
 **Un enlace viejo** con `?tab=study` abre «Uso» y reescribe la dirección: el cliente no vuelve a pedir `/admin/metrics/study` ni su CSV, aunque el servidor tarde en retirarlos. Lo fija `pages/admin/__pruebas__/metricas-sin-estudio.test.tsx`.
 
-**Lo que se queda**: los grupos de cuentas (se asignan desde Usuarios y filtran Uso y Satisfacción; Seguridad los sigue rechazando) y la valoración al terminar una conversación, con su «Satisfacción» en Bienestar y en el Resumen. El servidor (rutas, servicio, tablas y su migración) lo retira otro cambio.
+**Lo que se queda**: los grupos de cuentas (se asignan desde Usuarios y filtran Uso y Satisfacción; Seguridad los sigue rechazando) y la valoración al terminar una conversación, con su «Satisfacción» en Bienestar y en el Resumen. El servidor lo retiró en su propio cambio: `GET /admin/metrics/study` responde 404, `export.csv?tab=study` 422, y la migración 016 borra las tablas del estudio.
 
 ### 6.7 Validación cruzada UI ↔ BD (2026-05-22)
 
@@ -599,17 +599,17 @@ Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
 
 **Qué se conservó**
 
-- La tabla `empathy_ratings` y su modelo ORM (`app/models/empathy_rating.py`).
-  No se generó migración ni se borró ningún dato.
-- `app/repositories/empathy_rating_repository.py` íntegro, hasta el 2026-09-26. Ese día (cambio
-  `limpieza-previa`) salieron los cinco métodos que solo servían a la cola: `create`,
-  `list_unrated_messages`, `count_unrated_messages`, `list_by_filters` y `get_by_id`. Queda
-  `stats()`. Nadie los llamaba, y dos consultaban sin el filtro de elegibilidad. Se
-  recuperan del historial del repositorio (`796df15`).
-- La pestaña **Estudio** de `/admin/metrics` (§6), que sigue calculando
+- La tabla `empathy_ratings` y su modelo ORM, sin migración y sin borrar ningún dato,
+  hasta el 2026-10-18: la migración 016 los retiró con la decisión 63 (abajo).
+- Su repositorio, íntegro hasta el 2026-09-26. Ese día (cambio `limpieza-previa`) salieron
+  los cinco métodos que solo servían a la cola: `create`, `list_unrated_messages`,
+  `count_unrated_messages`, `list_by_filters` y `get_by_id`, y quedó `stats()`. Nadie los
+  llamaba, y dos consultaban sin el filtro de elegibilidad. Se retiró entero el 2026-10-18,
+  con la tabla; todo se recupera del historial del repositorio (`796df15`).
+- La pestaña **Estudio** de `/admin/metrics` (§6), que calculaba
   `empathy_distribution` y `pct_empathy_4_or_above` según D-06 llamando
-  directamente a `EmpathyRatingRepository.stats()` — nunca dependió del
-  servicio retirado.
+  directamente a `EmpathyRatingRepository.stats()` —nunca dependió del
+  servicio retirado— hasta que se retiró el 2026-10-18 (§6.6).
 - Las filas históricas de `audit_logs` con acción `empathy_rate`: la tabla de
   Logs (§10) resuelve la etiqueta con `ACTION_LABELS[action] ?? action`, así
   que siguen mostrándose con su valor crudo.
@@ -631,10 +631,11 @@ Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
 obligatorio: consentimientos con alcance de investigación y cohortes asignadas,
 paginación con cursor que no descarte el borrador del evaluador, y un agregado
 o export que lea `criteria`. Además, los métodos del repositorio que se
-recuperen tienen que filtrar por elegibilidad como lo hace `stats()`:
-`tests/test_datos_de_investigacion.py` rechaza cualquier lectura de
-`empathy_ratings` sin el filtro sin condición, y `list_by_filters` y `get_by_id`,
-tal como estaban, no pasarían.
+recuperen tenían que filtrar por elegibilidad como lo hacía `stats()`: la prueba
+de los datos de investigación rechazaba cualquier lectura de `empathy_ratings`
+sin el filtro, y `list_by_filters` y `get_by_id`, tal como estaban, no habrían
+pasado. Desde el 2026-10-18 no hay nada que reactivar aquí: la tabla, el
+repositorio y esa prueba se retiraron con la decisión 63 (abajo).
 
 **Actualización del 2026-09-14 (fase 5): la tabla dejó de ser inalcanzable.**
 Sigue sin haber **cola de valoración** en el panel —eso no se ha reconstruido y
@@ -654,8 +655,8 @@ del retiro.
 
 **Actualización del 2026-10-18 (decisión 63): se retira lo que quedaba.** La vía
 de entrada de §8.bis y la pestaña Estudio de §6.6, que eran lo único que
-escribía y leía `empathy_ratings`, salen del panel: los cuestionarios del estudio (bienestar antes y después, SUS y la rúbrica de empatía) se pasan y se analizan fuera de la aplicación, con Google Forms. El
-servidor retira la tabla, su modelo y su repositorio en su propio cambio.
+escribía y leía `empathy_ratings`, salen del panel: los cuestionarios del estudio (bienestar antes y después, SUS y la rúbrica de empatía) se pasan y se analizan fuera de la aplicación, con Google Forms. En el
+servidor, la migración 016 retiró la tabla, su modelo y su repositorio, con `survey_responses`.
 
 ---
 
@@ -769,12 +770,12 @@ cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 | Resumen | la tarjeta «Usabilidad (SUS)»: «Cómo se usa» enseña tres cifras (§3) |
 | Comprobación del build | su trozo en `scripts/comprobar-carga-inicial.mjs` |
 
-**Qué no se tocó aquí**: la ruta `POST /api/v1/admin/study-imports`, su servicio y las tablas `survey_responses` y `empathy_ratings`. Los retira el servidor en su propio cambio, con su migración. La acción `study_import` de la bitácora (§10) sigue mostrando sus filas históricas.
+**En el servidor** (su propio cambio, el mismo día): la ruta `POST /api/v1/admin/study-imports` y su servicio, y la migración 016, que borra las tablas `survey_responses` y `empathy_ratings`. La acción `study_import` salió de `ALLOWED_ACTIONS`: la Bitácora ya no la ofrece en su filtro, y sus filas viejas, hasta la limpieza de los datos de prueba, se pintan con su nombre (§10).
 
 **Ruta (hasta el 2026-10-18):** `/admin/study-imports` — menú lateral, grupo **Datos**, después de «Usuarios».
 **Endpoint:** `POST /api/v1/admin/study-imports` (multipart: `file` + `kind` + `dry_run`). El **contrato completo** está en `docs/API_REFERENCE.md` § «Admin · Study Imports»; aquí va la pantalla y las reglas de negocio, sin repetirlo.
 **Acceso: solo administrador** (`require_admin`). El revisor clínico ni la ve ni puede llamarla: esta pantalla escribe en las tablas de investigación y puede **sustituir** respuestas ya guardadas, así que no es trabajo suyo.
-**Archivos:** `frontend/src/pages/admin/StudyImports.tsx`, la ruta en `App.tsx`, el ítem en `AdminSidebar.tsx` y la etiqueta en `SECTION_LABELS` de `AdminHeader.tsx`. Backend: `routers/admin/study_imports_router.py` + `services/admin/study_import_service.py`.
+**Archivos:** `frontend/src/pages/admin/StudyImports.tsx`, la ruta en `App.tsx`, el ítem en `AdminSidebar.tsx` y la etiqueta en `SECTION_LABELS` de `AdminHeader.tsx`. Backend: su router y su servicio de importación, retirados con la migración 016.
 
 **Por qué existe.** Los tres criterios de éxito de la tesis se leen de `survey_responses` y `empathy_ratings`, y hasta esta fase **ninguna de las dos tablas tenía un endpoint que escribiera en ella**. La pestaña «Estudio» de Métricas (§6.6) enseñaba ceros porque no había por dónde meter los datos. Los tres instrumentos se recogen **fuera de la aplicación** —dos encuestas y una rúbrica, rellenadas por personas en una hoja de cálculo—, así que la vía de entrada es la misma para los tres: subir el CSV, ver qué va a pasar, confirmar.
 
@@ -1005,7 +1006,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `grant_clinical_reviewer` | Admin concede el rol de revisión clínica (`PATCH /admin/users/{id}/role`), o da de alta una cuenta de revisión clínica (`POST /admin/users/clinical-reviewers`, desde el 2026-10-17) | `{reason, previous_role}`; en el alta, `{reason, previous_role: null, new_account: true}` |
 | `profile_updated` | Admin rectifica el correo de un estudiante (`target_type=user_email`). La misma acción la escribe el estudiante al cambiar su nombre visible | `{reason, anterior_masked, nuevo_masked}`; hasta el 2026-10-17 llevaba también `institucional` |
 | `revoke_clinical_reviewer` | Admin retira el rol y la cuenta vuelve a `student` | `{reason, previous_role}` |
-| `study_import` | Admin **confirma** una importación de los instrumentos del estudio (`dry_run=false`, §8.bis). La previsualización no se registra: no toca nada | `{filename, kind, total_rows, created, updated, rejected}` |
+| `study_import` | Admin **confirma** una importación de los instrumentos del estudio (`dry_run=false`, §8.bis). La previsualización no se registra: no toca nada | `{filename, kind, total_rows, created, updated, rejected}` **Retirada el 2026-10-18** (decisión 63): salió de `ALLOWED_ACTIONS` y del filtro; sus filas viejas se pintan con su nombre hasta la limpieza. |
 | `limpieza_de_datos_de_prueba` | **No la escribe el panel**: la escribe a mano `backend/scripts/limpieza_de_datos_de_prueba.sql`, que el PO ejecuta en producción justo antes del estudio (decisión 5, `docs/DEPLOY_RUNBOOK.md` §7.ter). Firmada por la cuenta de administración que lo ejecuta (`actor_role='admin'`, su `actor_id`), sin destino y sin IP; el ensayo no la escribe, ni una repetición que ya no encuentra nada que borrar. Es la única huella de la limpieza, y la propia limpieza la conserva si se repite. Se pinta «Limpió los datos de prueba»; no tiene todavía opción en el filtro «Acción» ni chip propio | `{filas_borradas: {tabla: n}}`, una cifra por cada una de las 13 tablas de las que borra: ningún dato personal (`_CLAVES_SIN_DATOS_PERSONALES`) |
 
 #### Acciones de **estudiante** (originadas por el propio usuario)
@@ -1392,14 +1393,12 @@ El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorati
 | `metrics_safety.top_keywords` (Tab D) | parcial | **No** desde el 2026-10-13 (operacional; `eventos-sueltos`) |
 | `metrics_safety.safety_events_per_day` (Tab D) | parcial | **No** (operacional — safety triage) |
 | `metrics_safety.guardrails_type_distribution` (Tab D) | parcial | **No** (operacional — safety triage) |
-| `metrics_study` (Tab E) | `AdminMetricsService.metrics_study` | Sí (vía `_sus_scores`, `_wellbeing_pair_data` y empathy_repo.stats con eligible_user_ids) |
-| `export_csv` (Uso, Técnica y Estudio; Bienestar no tiene CSV desde el 2026-10-17) | `AdminMetricsService.export_csv` | Sí |
+| `export_csv` (Uso y Técnica; Bienestar no tiene CSV desde el 2026-10-17) | `AdminMetricsService.export_csv` | Sí |
 | `export_csv` (`tab=safety`) | `AdminMetricsService.export_csv` | **No** desde el 2026-10-13 (operacional; `eventos-sueltos`) |
 | Cifras de seguridad de la tesis | `scripts/cifras_de_seguridad_de_la_tesis.py` | Sí (una vez, al cierre) |
 | Check-ins de la tesis | `scripts/checkins_de_la_tesis.py` | Sí (una vez, al cierre) |
 | `dashboard.sessions_per_day_30d` | `_sessions_per_day` | Sí |
 | `dashboard.latency_per_day_30d` | `_latency_per_day` | Sí |
-| `dashboard.sus_avg` | `_sus_scores` | Sí |
 | `dashboard.total_users` | inline | **No** (operacional) |
 | `dashboard.users_new_this_week` | inline | **No** (operacional) |
 | `dashboard.sessions_today` | inline | **No** (operacional) |
@@ -1410,11 +1409,12 @@ El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorati
 | `dashboard.safety_events_by_type_30d` | `_safety_events_by_type` | **No** (safety triage) |
 | `dashboard.guardrails_activations_14d` | `_guardrails_per_day` | **No** (safety triage) |
 | `dashboard.last_5_safety_events` | inline | **No** (safety triage) |
-| Empathy stats agregadas (pestaña Estudio) | `EmpathyRatingRepository.stats` | Sí |
 | `audit_logs` admin filter | `AuditLogsService.list` | **No** (legal — siempre todos) |
 | `safety_events` admin filter | `AdminSafetyEventsService.list` | **No** (legal — siempre todos) |
 | `message_reports` admin filter | `AdminReportsService.list` | **No** (legal — siempre todos) |
 | Chat del propio usuario | `chat_service.send_message` etc. | **No** (es su sesión — consent gobierna análisis, no entrega) |
+
+Retiradas el 2026-10-18 (decisión 63), con sus consultas: la pestaña Estudio (`metrics_study`) y su CSV, `dashboard.sus_avg` y las cifras de empatía. Las tres filtraban por el alcance de investigación.
 
 **Comportamiento al publicar nueva consent_version:**
 - Usuarios con consent v1.0 activo siguen contribuyendo bajo su scope previo hasta que re-aceptan.

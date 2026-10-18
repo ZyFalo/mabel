@@ -61,10 +61,7 @@ type ClinicalAction =
   | 'grant_clinical_reviewer'
   | 'revoke_clinical_reviewer'
 
-// Datos del estudio (fase 5).
-type StudyAction = 'study_import'
-
-type AuditAction = AdminAction | StudentAction | ClinicalAction | StudyAction | SystemAction
+type AuditAction = AdminAction | StudentAction | ClinicalAction | SystemAction
 type ActionFilter = 'todos' | AuditAction
 type RoleFilter = 'todos' | 'admin' | 'student' | 'clinical_reviewer' | 'system'
 
@@ -147,11 +144,11 @@ const ACTION_LABELS: Record<string, string> = {
   view_student_identity: 'Consultó identidad de estudiante',
   grant_clinical_reviewer: 'Concedió rol de revisión clínica',
   revoke_clinical_reviewer: 'Retiró rol de revisión clínica',
-  // Datos del estudio (fase 5). Sin esta entrada la fila se pintaba con el
-  // identificador crudo en inglés y la acción no aparecía en el desplegable,
-  // así que no se podía filtrar por ella — justo lo que la fase 4 vino a
-  // quitar. Cada vocabulario escrito a mano hay que recorrerlo entero al
-  // añadir una acción nueva: tipo, etiqueta, color y opción del filtro.
+  // Retirada el 2026-10-18 con la carga de los datos del estudio (decisión
+  // 63): salió de `ALLOWED_ACTIONS` y del filtro, pero sus filas viejas siguen
+  // en la tabla hasta la limpieza de los datos de prueba, y se pintan con su
+  // nombre. Cada vocabulario escrito a mano hay que recorrerlo entero al
+  // añadir o retirar una acción: tipo, etiqueta, color y opción del filtro.
   study_import: 'Importó datos del estudio',
   // System events
   user_login_failed: 'Login fallido',
@@ -588,9 +585,6 @@ export default function AuditLogs() {
               <option value="revoke_clinical_reviewer">
                 {ACTION_LABELS.revoke_clinical_reviewer}
               </option>
-            </optgroup>
-            <optgroup label="Datos del estudio">
-              <option value="study_import">{ACTION_LABELS.study_import}</option>
             </optgroup>
             <optgroup label="Sistema">
               <option value="user_login_failed">{ACTION_LABELS.user_login_failed}</option>

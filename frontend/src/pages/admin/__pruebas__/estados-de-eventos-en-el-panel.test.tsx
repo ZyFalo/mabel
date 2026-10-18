@@ -58,7 +58,6 @@ const RESPUESTAS: Record<string, unknown> = {
     safety_events_active: 1,
     reports_pending: 1,
     latency_avg_ms: null,
-    sus_avg: null,
     rating_avg_30d: null,
     rating_count_30d: 0,
     sessions_per_day_30d: [],

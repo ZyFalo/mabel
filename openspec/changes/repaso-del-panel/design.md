@@ -261,10 +261,11 @@ Cada página: quién la usa y para qué, qué le estorba hoy (con la captura), y
 20. **La retirada del estudio (decisión 63 del PO, 2026-10-18).** Los cuestionarios del estudio se pasan y se analizan fuera de la aplicación, con Google Forms, así que lo que los subía y los miraba sale del cliente:
     - la página «Cargar datos del estudio» (`StudyImports.tsx`), su ruta, su entrada del menú, su miga de pan y su trozo en la comprobación del build;
     - la pestaña «Estudio» de Métricas, su CSV, la etiqueta del tamaño del efecto (`tamanoDelEfecto`, con su prueba) y `hasNonZeroValues`, que solo usaban sus repartos;
-    - la tarjeta «Usabilidad (SUS)» del Resumen: «Cómo se usa» enseña tres cifras (`cifras-de-uso`), y lo pinta aunque el servidor siga mandando `sus_avg`.
+    - la tarjeta «Usabilidad (SUS)» del Resumen: «Cómo se usa» enseña tres cifras (`cifras-de-uso`); el servidor ya no manda `sus_avg`.
     - Métricas queda con cuatro pestañas, y en el móvil van de dos en dos: `Pestanas` le dice a la rejilla cuántas columnas usar (`--pestanas-columnas`), porque con columnas de ancho mínimo cabían tres a 390 px y la cuarta quedaba sola.
-    - Una dirección con `tab=study` abre «Uso»: el cliente no vuelve a pedir `/admin/metrics/study` ni su CSV aunque el servidor tarde en retirarlos.
-    - Se quedan los grupos de cuentas (asignar desde Usuarios; filtrar Uso y Satisfacción; Seguridad los sigue rechazando) y la valoración al terminar una sesión, con su «Satisfacción». El servidor (rutas, servicio, tablas y su migración) lo retira otro cambio; este no toca el backend.
+    - Una dirección con `tab=study` abre «Uso»: el cliente no pide `/admin/metrics/study` (404) ni su CSV (422).
+    - La Bitácora ya no ofrece `study_import` en su filtro (salió de `ALLOWED_ACTIONS`), pero pinta con su nombre las filas viejas, que siguen hasta la limpieza de los datos de prueba.
+    - Se quedan los grupos de cuentas (asignar desde Usuarios; filtrar Uso y Satisfacción; Seguridad los sigue rechazando) y la valoración al terminar una sesión, con su «Satisfacción». El servidor (rutas, servicio, tablas y la migración 016) lo retiró otro cambio; este no toca el backend del estudio.
     - `low_empathy`, el motivo de reporte «Poca empatía», no es del estudio: es lo que un estudiante marca al reportar un mensaje, y se queda.
 
 21. **La revisión de código de la rama (2026-10-18): nueve hallazgos, ninguno de privacidad.**
@@ -349,6 +350,7 @@ Cada mutación se aplica sobre el código, se corre la suite que la cubre y se c
 | D1P-M42 | El Resumen vuelve a pintar el SUS | `resumen-por-preguntas.test.tsx` |
 | D1P-M43 | El menú vuelve a ofrecer «Cargar datos del estudio» | `barra-lateral.test.tsx` |
 | D1P-M44 | `Pestanas` deja de decir cuántas columnas usar en el móvil | `pestanas.test.tsx` |
+| D1P-M54 | La Bitácora vuelve a ofrecer `study_import` en su filtro | `bitacora-sin-el-estudio.test.tsx` |
 | D1P-M45 | El cajón cerrado del menú vuelve a llevar su sombra (asomaba 24 px por el borde) | `panel-responsive.spec.ts`, «en el móvil, el menú cerrado no asoma por el borde» |
 | D1P-M46 | La cola en lista vuelve a pintar la barra de páginas sin condición; M46b: Reportes | `paginacion-tras-un-fallo.test.tsx` |
 | D1P-M47 | El Resumen vuelve a calcular su eje solo con los datos; M47b: `ejeDeLatencia` sin la referencia; M47c: la etiqueta «20 s» vuelve a la derecha de la línea, fuera del dibujo | `panel-estados.spec.ts` («la línea de 20 s…») y `ejes-de-graficas.test.ts` |

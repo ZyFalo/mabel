@@ -47,7 +47,7 @@ La página `/admin` («Resumen») SHALL ordenarse en cuatro secciones, cada una 
 3. «Cómo se usa»: usuarios registrados (los nuevos de la semana bajan de línea antes que tapar la etiqueta), conversaciones de hoy y satisfacción, y la gráfica de conversaciones por día;
 4. «Señales de riesgo»: la gráfica de los últimos 14 días y el reparto por tipo de los últimos 30.
 
-Las cifras SHALL ser las mismas que antes del cambio, y NO SHALL añadirse ningún dato a lo que recibe el administrador. NO SHALL mostrar nada del check-in, ni el SUS ni otra cifra de los cuestionarios del estudio aunque el servidor la envíe (decisión 63: los cuestionarios del estudio se pasan y se analizan fuera de la aplicación, con Google Forms). La línea de estado de la cabecera (el modelo, «Actualizado» y «Actualizar») SHALL partirse en varias líneas antes que solaparse. Se refresca cada 30 s.
+Las cifras SHALL ser las mismas que antes del cambio, y NO SHALL añadirse ningún dato a lo que recibe el administrador. NO SHALL mostrar nada del check-in, ni el SUS ni otra cifra de los cuestionarios del estudio (decisión 63: los cuestionarios del estudio se pasan y se analizan fuera de la aplicación, con Google Forms). La línea de estado de la cabecera (el modelo, «Actualizado» y «Actualizar») SHALL partirse en varias líneas antes que solaparse. Se refresca cada 30 s.
 
 #### Scenario: Lo que pide atención va primero
 
@@ -63,12 +63,11 @@ Las cifras SHALL ser las mismas que antes del cambio, y NO SHALL añadirse ning�
 - **THEN** el tiempo de respuesta lleva el punto verde
 - **Verificado por**: `frontend/src/pages/admin/__pruebas__/resumen-por-preguntas.test.tsx`
 
-#### Scenario: Sin el SUS aunque llegue
+#### Scenario: Sin el SUS
 
-- **GIVEN** que `/admin/dashboard` todavía devuelve `sus_avg: 72`
 - **WHEN** se pinta el Resumen
-- **THEN** no aparece «Usabilidad (SUS)» ni la cifra, y «Cómo se usa» enseña tres cifras
-- **Verificado por**: `frontend/src/pages/admin/__pruebas__/resumen-por-preguntas.test.tsx`, caso «no enseña el SUS ni nada de los cuestionarios del estudio, aunque llegue»
+- **THEN** no aparece «Usabilidad (SUS)» ni nada de los cuestionarios del estudio, y «Cómo se usa» enseña tres cifras
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/resumen-por-preguntas.test.tsx`, caso «no enseña el SUS ni nada de los cuestionarios del estudio»
 
 #### Scenario: La línea de 20 s se ve aunque la media quede por debajo
 
@@ -225,7 +224,7 @@ El pie SHALL llevar «Cerrar» y un único desplegable «Acciones sobre la cuent
 
 ### Requirement: Métricas con tabs A-E brand
 
-La página `/admin/metrics` SHALL tener cuatro pestañas, navegables con las flechas: Uso, Bienestar, Rendimiento y Seguridad. La pestaña Estudio se retiró (decisión 63): una dirección con `tab=study` SHALL abrir Uso, y el cliente NO SHALL pedir `/admin/metrics/study` ni su CSV. Su barra SHALL elegir el rango con `RangoDeFechas` y el grupo con su desplegable, y bajo 768 px SHALL plegarse con el rango y el grupo a la vista en su resumen. «Actualizar» y «Exportar CSV» SHALL ir en la cabecera de la página; Bienestar no tiene CSV. Los ejes que cuentan SHALL marcar números enteros, los de tiempo SHALL usar segundos sin marcas repetidas, y los números grandes SHALL llevar separador de miles. Bienestar SHALL mostrar solo la Satisfacción, con un aviso fijo de que el panel no muestra el check-in.
+La página `/admin/metrics` SHALL tener cuatro pestañas, navegables con las flechas: Uso, Bienestar, Rendimiento y Seguridad. La pestaña Estudio se retiró (decisión 63), con sus rutas del servidor: una dirección con `tab=study` SHALL abrir Uso, y el cliente NO SHALL pedir `/admin/metrics/study` ni su CSV. La Bitácora NO SHALL ofrecer `study_import` en su filtro, y SHALL seguir pintando con su nombre las filas viejas de esa acción. Su barra SHALL elegir el rango con `RangoDeFechas` y el grupo con su desplegable, y bajo 768 px SHALL plegarse con el rango y el grupo a la vista en su resumen. «Actualizar» y «Exportar CSV» SHALL ir en la cabecera de la página; Bienestar no tiene CSV. Los ejes que cuentan SHALL marcar números enteros, los de tiempo SHALL usar segundos sin marcas repetidas, y los números grandes SHALL llevar separador de miles. Bienestar SHALL mostrar solo la Satisfacción, con un aviso fijo de que el panel no muestra el check-in.
 
 #### Scenario: Las pestañas
 
