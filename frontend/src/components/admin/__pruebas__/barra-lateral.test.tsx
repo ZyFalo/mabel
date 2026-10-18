@@ -61,6 +61,30 @@ describe('La barra lateral del panel', () => {
     expect(contador).toHaveTextContent('3')
   })
 
+  it('si el último sondeo falló, el contador dice que no se pudo comprobar', () => {
+    // Revisión de código, hallazgo 3: sin el contador, el menú callaba, y un
+    // menú sin número se lee como «nada pendiente». Un «?» con su frase.
+    como('admin')
+    useAdminStore.setState({
+      activeSafetyEvents: 0,
+      pendingReports: 0,
+      estadoDeLosContadores: 'fallo',
+    })
+    montarBarra()
+    const eventos = screen.getByRole('img', {
+      name: 'No se pudo comprobar cuántos eventos quedan sin revisar',
+    })
+    expect(eventos).toHaveTextContent('?')
+    expect(
+      contraste('#ffffff', resolverColor(eventos.style.background)),
+      `blanco sobre ${eventos.style.background} no llega a 4,5:1`,
+    ).toBeGreaterThanOrEqual(4.5)
+    expect(
+      screen.getByRole('img', { name: 'No se pudo comprobar cuántos reportes quedan sin atender' }),
+    ).toHaveTextContent('?')
+    useAdminStore.setState({ estadoDeLosContadores: 'sin-medir' })
+  })
+
   it('el contador de reportes pasa 4,5:1', () => {
     como('admin')
     useAdminStore.setState({ activeSafetyEvents: 0, pendingReports: 2 })

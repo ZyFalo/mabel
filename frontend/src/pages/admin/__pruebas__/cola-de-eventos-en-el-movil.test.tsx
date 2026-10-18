@@ -107,18 +107,18 @@ const matchMediaOriginal = window.matchMedia
 describe('La cola de eventos, en el teléfono', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useAdminStore.setState({ activeSafetyEvents: 0, countsLoaded: false })
+    useAdminStore.setState({ activeSafetyEvents: 0, estadoDeLosContadores: 'sin-medir' })
   })
   afterEach(() => {
     cleanup()
     window.matchMedia = matchMediaOriginal
     useAuthStore.setState({ token: null, isAuthenticated: false, user: null })
-    useAdminStore.setState({ activeSafetyEvents: 0, countsLoaded: false })
+    useAdminStore.setState({ activeSafetyEvents: 0, estadoDeLosContadores: 'sin-medir' })
   })
 
   it('arriba dice cuántos quedan sin revisar, con el número del menú, antes que los filtros', async () => {
     como('clinical_reviewer')
-    useAdminStore.setState({ activeSafetyEvents: 247, countsLoaded: true })
+    useAdminStore.setState({ activeSafetyEvents: 247, estadoDeLosContadores: 'medidos' })
     responder([evento('e-1', 'aaaa1111')])
     montar()
 
@@ -144,11 +144,25 @@ describe('La cola de eventos, en el teléfono', () => {
 
   it('con cero, lo dice en palabras', async () => {
     como('admin')
-    useAdminStore.setState({ activeSafetyEvents: 0, countsLoaded: true })
+    useAdminStore.setState({ activeSafetyEvents: 0, estadoDeLosContadores: 'medidos' })
     responder([])
     montar()
 
     expect(await screen.findByText('Nada sin revisar')).toBeInTheDocument()
+  })
+
+  it('si el último sondeo falló, dice que no se pudo comprobar, y nunca «Nada sin revisar»', async () => {
+    // Revisión de código, hallazgo 3: con un cero ya medido y un sondeo
+    // fallido después, la cola seguía diciendo «Nada sin revisar» en verde.
+    como('admin')
+    useAdminStore.setState({ activeSafetyEvents: 0, estadoDeLosContadores: 'fallo' })
+    responder([])
+    montar()
+
+    expect(
+      await screen.findByText('No se pudo comprobar cuántos quedan sin revisar'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Nada sin revisar')).not.toBeInTheDocument()
   })
 
   it('los filtros y la escala empiezan plegados, y el primer evento queda a la vista', async () => {

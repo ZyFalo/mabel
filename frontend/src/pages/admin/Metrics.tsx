@@ -20,8 +20,8 @@ import { CHART_COLORS } from '../../components/admin/charts/chartTheme'
 import { useToastStore } from '../../stores/toastStore'
 import { formatApiError } from '../../utils/apiError'
 import { conDecimales, porcentaje } from '../../utils/formatoDeNumeros'
-import { diaSinHora } from '../../utils/formatoDeFechas'
-import { ejeDeSegundos } from '../../utils/ejesDeGraficas'
+import { diaEnBogota, diaSinHora } from '../../utils/formatoDeFechas'
+import { REFERENCIA_DE_LATENCIA_MS, ejeDeLatencia } from '../../utils/ejesDeGraficas'
 import { EVENT_TYPE_LABEL_COMPACT } from '../../constants/eventTypes'
 
 // Cuatro pestañas. La quinta, «Estudio», comparaba los cuestionarios del
@@ -43,18 +43,15 @@ function isTabKey(v: string | null): v is TabKey {
   return v === 'usage' || v === 'wellbeing' || v === 'technical' || v === 'safety'
 }
 
-function toISODate(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
+/**
+ * Los últimos 30 días, en días de Bogotá: los que corta el servidor. Con el día
+ * del navegador, en UTC, a las 22:00 de Bogotá el rango ya acababa mañana
+ * (hallazgo 4 de la revisión).
+ */
 function defaultRange(): { from: string; to: string } {
-  const to = new Date()
-  const from = new Date()
-  from.setDate(from.getDate() - 30)
-  return { from: toISODate(from), to: toISODate(to) }
+  const ahora = Date.now()
+  const hace30 = new Date(ahora - 30 * 24 * 60 * 60 * 1000)
+  return { from: diaEnBogota(hace30) ?? '', to: diaEnBogota(new Date(ahora)) ?? '' }
 }
 
 interface DateRange {
@@ -562,10 +559,9 @@ function TabTechnical({
   )
 
   // El eje en segundos sin marcas repetidas (DEF-10): con `toFixed(0)` decía
-  // «1s, 1s, 0s, 0s» cuando las respuestas tardaban menos de dos segundos.
-  const ejeDeLatencia = ejeDeSegundos(
-    data!.latency_percentiles_per_day.reduce((m, p) => Math.max(m, p.p99 ?? 0, 20000), 0),
-  )
+  // «1s, 1s, 0s, 0s» cuando las respuestas tardaban menos de dos segundos. Con
+  // la línea de 20 s siempre dentro; el cálculo es el mismo que el del Resumen.
+  const ejeDelTiempo = ejeDeLatencia(data!.latency_percentiles_per_day.map((p) => p.p99))
 
   return (
     <div className="flex flex-col gap-4">
@@ -644,12 +640,12 @@ function TabTechnical({
               { key: 'p95', label: 'P95', color: CHART_COLORS.warning },
               { key: 'p99', label: 'P99', color: CHART_COLORS.danger },
             ]}
-            reference={20000}
+            reference={REFERENCIA_DE_LATENCIA_MS}
             referenceLabel="20 s"
             yLabel="Segundos"
             height={280}
-            marcas={ejeDeLatencia.marcas}
-            formatY={ejeDeLatencia.formato}
+            marcas={ejeDelTiempo.marcas}
+            formatY={ejeDelTiempo.formato}
           />
         )}
       </ChartCard>
@@ -1021,11 +1017,14 @@ export default function Metrics() {
     setSearchParams(next)
   }
 
+  // La pestaña va en la dirección, para compartirla, pero la sustituye: con
+  // una entrada nueva por pestaña, recorrerlas con las flechas llenaba el
+  // historial y «Atrás» no salía de Métricas (hallazgo 8 de la revisión).
   const changeTab = useCallback(
     (tab: TabKey) => {
       const next = new URLSearchParams(searchParams)
       next.set('tab', tab)
-      setSearchParams(next)
+      setSearchParams(next, { replace: true })
     },
     [searchParams, setSearchParams],
   )

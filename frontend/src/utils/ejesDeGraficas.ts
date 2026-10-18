@@ -50,6 +50,29 @@ export function ejeDeSegundos(maximoMs: number): EjeDeSegundos {
   return { marcas, formato: (ms: number) => `${numero.format(ms / 1000)} s` }
 }
 
+/** El objetivo del tiempo de respuesta (mediana de 20 s, criterio de la tesis). */
+export const REFERENCIA_DE_LATENCIA_MS = 20000
+
+/**
+ * El eje del tiempo de respuesta, con la referencia de 20 s siempre dentro.
+ *
+ * Lo comparten el Resumen y Métricas → Rendimiento. Recharts descarta una línea
+ * de referencia que cae fuera del eje, y el Resumen calculaba el suyo solo con
+ * los datos: con una media de 12 s acababa en 15 s y la línea de 20 s no se
+ * pintaba, justo cuando el objetivo se cumplía (revisión de código de la rama
+ * `repaso-del-panel`, hallazgo 2).
+ */
+export function ejeDeLatencia(
+  valoresMs: ReadonlyArray<number | null | undefined>,
+  referenciaMs: number = REFERENCIA_DE_LATENCIA_MS,
+): EjeDeSegundos {
+  const maximo = valoresMs.reduce<number>(
+    (m, v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(m, v) : m),
+    0,
+  )
+  return ejeDeSegundos(Math.max(maximo, referenciaMs))
+}
+
 const MILES = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 })
 
 /** «24.000», «1.234,5»: el número con el separador de miles de Colombia. */

@@ -1,9 +1,11 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import {
+  diaEnBogota,
   diaSinHora,
   fechaConLoQueHaya,
   fechaYHora,
   fechaYHoraConSegundos,
+  horaConSegundos,
   soloFecha,
   fechaDelEstudiante,
   SIN_FECHA,
@@ -167,6 +169,15 @@ describe('un día sin hora', () => {
  * con las mismas fechas y una inválida.
  */
 describe('las copias retiradas decían lo mismo', () => {
+  // Las copias usaban la zona del navegador, y las comunes fijan la de Bogotá
+  // desde el 2026-10-18: se comparan donde las copias se usaban, en Bogotá.
+  beforeEach(() => {
+    vi.stubEnv('TZ', 'America/Bogota')
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   function copia(opciones: Intl.DateTimeFormatOptions, deFecha: boolean) {
     return (iso: string | null | undefined): string => {
       if (!iso) return '—'
@@ -208,5 +219,50 @@ describe('las copias retiradas decían lo mismo', () => {
     for (const entrada of ENTRADAS) {
       expect(comun(entrada), `con ${String(entrada)}`).toBe(retirada(entrada))
     }
+  })
+})
+
+/**
+ * Las fechas del panel, en la hora de Bogotá, esté donde esté el navegador
+ * (revisión de código de la rama `repaso-del-panel`, hallazgo 4).
+ *
+ * Qué protege. Los filtros del servidor cortan el día en Bogotá (`core/fechas.py`),
+ * y el panel pintaba las fechas con la zona del navegador: en una máquina en
+ * UTC, un evento de las 21:30 del 12 se leía del 13, y pedir el día 12 lo traía.
+ * La ficha del estudiante no cambia: sigue la zona de su navegador.
+ */
+describe('las fechas del panel, en la hora de Bogotá', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  // Las 02:30:15 UTC del 13 son las 21:30:15 del 12 en Bogotá.
+  const DE_NOCHE = '2026-10-13T02:30:15Z'
+
+  it.each(['UTC', 'Asia/Tokyo'])('con el navegador en %s', (zona) => {
+    vi.stubEnv('TZ', zona)
+    // La premisa: en esa zona ya es el 13. Si no, la prueba no mide nada.
+    expect(new Date(DE_NOCHE).getDate(), 'cambiar TZ no surtió efecto').toBe(13)
+
+    expect(soloFecha(DE_NOCHE)).toContain('12/10/2026')
+    expect(fechaYHora(DE_NOCHE)).toContain('12/10/2026')
+    expect(fechaYHora(DE_NOCHE)).toMatch(/09:30/)
+    expect(fechaYHoraConSegundos(DE_NOCHE)).toMatch(/09:30:15/)
+    expect(fechaConLoQueHaya(DE_NOCHE)).toContain('12/10/2026')
+    expect(horaConSegundos(new Date(DE_NOCHE))).toMatch(/09:30:15/)
+  })
+
+  it('el día de Bogotá de un instante, para comparar días', () => {
+    vi.stubEnv('TZ', 'UTC')
+    expect(diaEnBogota(DE_NOCHE)).toBe('2026-10-12')
+    expect(diaEnBogota(new Date('2026-10-13T05:00:00Z'))).toBe('2026-10-13')
+    expect(diaEnBogota('no soy una fecha')).toBeNull()
+  })
+
+  it('la ficha del estudiante sigue la zona de su navegador', () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo')
+    // En Tokio, las 11:30 del 13.
+    expect(fechaDelEstudiante(DE_NOCHE)).toMatch(/13/)
+    expect(fechaDelEstudiante(DE_NOCHE)).toMatch(/11:30/)
   })
 })

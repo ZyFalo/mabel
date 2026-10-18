@@ -68,6 +68,7 @@ Los dos nombres en inglés que quedaban se tradujeron: **«Dashboard» → «Res
 **Badges del sidebar**:
 - **Safety events** → muestra `safety_events_active` (eventos `status='active'`). Refresca cada 60 s vía `useAdminStore.fetchOnce` / polling.
 - **Reportes** → muestra `reports_pending` (reportes con `status='open'`). Mismo intervalo.
+- **Si el último sondeo falló** (2026-10-18, hallazgo 3 de la revisión de código de la rama `repaso-del-panel`): los dos contadores enseñan un «?» gris con su frase («No se pudo comprobar cuántos eventos quedan sin revisar»), en vez del número viejo o del silencio, que se lee como «nada pendiente». El estado de los contadores (`useAdminStore.estadoDeLosContadores`: `sin-medir`, `medidos`, `fallo`) vuelve a `sin-medir` al cerrar la sesión o al entrar otra cuenta en la misma pestaña, y una respuesta que llega cuando ya entró otra cuenta se descarta. Una respuesta sin la cifra cuenta como fallo: un cero puesto en su lugar diría que no hay nada pendiente. Pruebas: `stores/__pruebas__/contadores-del-panel.test.ts` y `components/admin/__pruebas__/barra-lateral.test.tsx` (D1P-M48, M48b, M48c y M48e).
 
 **Endpoint del badge**: `GET /api/v1/admin/dashboard` para el administrador (reutiliza el endpoint del dashboard para minimizar llamadas) y `GET /api/v1/admin/safety-events/pending-count` para el revisor clínico, que no tiene acceso al dashboard (D-29). Sin esa bifurcación el revisor recibía un 403 que el `catch` silenciaba y su contador se quedaba en cero para siempre.
 
@@ -127,7 +128,7 @@ Cuatro, repartidas por las secciones de §3.1. Había una quinta hasta el 2026-1
 
 | Gráfica | Qué significa | Datos | Wrapper |
 |---|---|---|---|
-| **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | La línea roja marca el objetivo de 20 s; superarla varios días seguidos indica degradación. En la cabecera de la tarjeta, la media de 30 días con su punto de color (verde ≤ 20 s, ámbar ≤ 30, rojo encima), con dos decimales por debajo de un segundo y uno encima | `AVG(latency_ms)` por día, sin el saludo | `MetricLineWithReference`, con las marcas de `ejeDeSegundos` |
+| **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | La línea roja marca el objetivo de 20 s, y el eje llega siempre hasta ella (`ejeDeLatencia`, el mismo cálculo que Métricas → Rendimiento, desde el 2026-10-18): calculado solo con los datos, con una media de 12 s acababa en 15 s y Recharts no la pintaba, justo cuando el objetivo se cumplía (hallazgo 2 de la revisión; `e2e/panel-estados.spec.ts`, D1P-M47); superarla varios días seguidos indica degradación. En la cabecera de la tarjeta, la media de 30 días con su punto de color (verde ≤ 20 s, ámbar ≤ 30, rojo encima), con dos decimales por debajo de un segundo y uno encima | `AVG(latency_ms)` por día, sin el saludo | `MetricLineWithReference`, con las marcas de `ejeDeSegundos` |
 | **Sesiones por día** (30d) | Tendencia de uso | `sessions_per_day` | `LineChartWrapper` rojo |
 | **Señales de riesgo detectadas** (14d) — antes «Activaciones de guardrails» | Conteo diario de `risk_detected`. Muchas seguidas pueden ser una época de más tensión, o una lista de palabras vigiladas demasiado amplia (se ajusta en Configuración) | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
 | **Eventos de seguridad por tipo** (30d, donut) | Reparto por tipo, con el total en el centro. Cada señal de riesgo suele dejar también unas «Líneas de ayuda»: es estructural, no una pareja estadística | `safety_events_by_type_30d` | `DonutChartWrapper`, con un color fijo por tipo: la señal de riesgo en el rojo de marca, las líneas de ayuda en tinta, el reporte en ámbar. Antes el color seguía el orden de los datos |
@@ -166,7 +167,7 @@ Acceso: administrador **y** revisor clínico, salvo el CSV (solo administrador).
 Vista: para revisión clínica, agrupada por conversación por defecto (conmutador «Por sesión | Lista de eventos»); para el administrador, solo la lista, sin conmutador (2026-10-13, cambio `eventos-sueltos`: no recibe la conversación de ningún evento). El conmutador se decide por el rol, no por los datos, para que no parpadee en la primera carga.
 
 **Cómo se lee la cola (2026-10-17, cambio `repaso-del-panel`, P09).** La persona de Bienestar la abre cada día en su teléfono y viene a saber cuántos eventos quedan, abrir el más urgente, ver quién es y marcarlo. Hasta ese día la página no decía cuántos quedaban, y los filtros y la escala ocupaban la primera pantalla entera antes del primer evento.
-- **Arriba, cuántos quedan**: «295 sin revisar · Lo pendiente y lo más grave, primero.». Es el número del menú lateral (`useAdminStore.activeSafetyEvents`): al administrador le llega en el Resumen (`safety_events_active`) y al revisor de `pending-count`, así que no se pide nada nuevo. Con cero dice «Nada sin revisar»; mientras el número no ha llegado no dice ninguno (`countsLoaded`), porque un cero que nadie ha medido sería la frase más peligrosa del panel. Al marcar un evento, el contador y la píldora del menú se vuelven a pedir en el momento, sin esperar al sondeo del minuto.
+- **Arriba, cuántos quedan**: «295 sin revisar · Lo pendiente y lo más grave, primero.». Es el número del menú lateral (`useAdminStore.activeSafetyEvents`): al administrador le llega en el Resumen (`safety_events_active`) y al revisor de `pending-count`, así que no se pide nada nuevo. Con cero dice «Nada sin revisar»; mientras el número no ha llegado no dice ninguno, porque un cero que nadie ha medido sería la frase más peligrosa del panel; y si el último sondeo falló dice «No se pudo comprobar cuántos quedan sin revisar», en ámbar (2026-10-18, hallazgo 3: con un cero ya medido y un sondeo fallido después, seguía diciendo «Nada sin revisar» en verde). La lista, como Reportes, no pinta la barra de páginas tras un fallo: bajo el aviso rojo decía «Mostrando 0 – 0 de 0 eventos» (hallazgo 1, `paginacion-tras-un-fallo.test.tsx`). Al marcar un evento, el contador y la píldora del menú se vuelven a pedir en el momento, sin esperar al sondeo del minuto.
 - **Los filtros y la escala de severidad, plegados** bajo 768 px («Filtros · ninguno aplicado», `FilterBar`); la escala va dentro de la caja de filtros, y en una pantalla estrecha su resumen no enseña las cinco insignias.
 - **El conmutador** es `Pestanas`: flechas, Inicio y Fin, y solo la pestaña activa en el orden del tabulador.
 - **La cabecera de cada conversación**, en tres líneas: el nombre (o la sesión); la sesión y el último evento, con la fecha sin partir; los recuentos. El estado baja debajo de los textos en el móvil. Antes todo iba en una columna estrecha y la fecha se partía en tres líneas.
@@ -338,6 +339,8 @@ Endpoints:
 - **La tabla** se pinta como tarjetas por debajo de 720 px de contenedor, con el motivo de título.
 - Pruebas: `severidad-en-el-panel.test.tsx` (con Reportes, y la mutación D1P-M11) y `estados-de-eventos-en-el-panel.test.tsx`; axe en Chromium sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px con un reporte desplegado.
 
+**«Hoy» es el día de Bogotá** (2026-10-18, hallazgo 4 de la revisión): «Revisados hoy» compara el día de Bogotá de cada revisión con el de ahora (`diaEnBogota`), el mismo que cortan los filtros del servidor; con el del navegador, en una máquina en UTC, a las 22:00 de Bogotá ya era mañana. Las fechas del panel se pintan en Bogotá (`ZONA_DEL_PANEL`, `utils/formatoDeFechas.ts`), esté donde esté el navegador. Pruebas: `hoy-en-bogota.test.tsx` y `formato-de-fechas.test.ts` (D1P-M49, M49b).
+
 ### 5.1 Máquina de estados (post-fix)
 
 ```
@@ -421,6 +424,8 @@ Cada reporte muestra:
 - **No se aplica a Seguridad** (R2-1, 2026-09-26). Con la pestaña Seguridad abierta, el selector conserva su valor para las demás pestañas y la URL, la barra añade «· no aplica a Seguridad», la pestaña no envía el grupo y lo explica con un aviso, y **Exportar CSV** sale sin `cohort` y sin el sufijo de grupo en el nombre del archivo. Ver §6.5.
 
 **Persistencia en URL**: `tab`, `from`, `to`, `cohort` viajan en query string para que el admin pueda compartir/bookmarkear vistas concretas.
+
+**Desde el 2026-10-18** (revisión de código de la rama `repaso-del-panel`): el rango que propone por defecto son los últimos 30 días de Bogotá, y no del navegador (hallazgo 4, D1P-M49c); y cambiar de pestaña sustituye la entrada del historial en vez de añadir una, así que «Atrás» sale de Métricas (hallazgo 8, `pestanas-sin-historial.test.tsx`, D1P-M50).
 
 ### 6.2 Tab A — Uso
 

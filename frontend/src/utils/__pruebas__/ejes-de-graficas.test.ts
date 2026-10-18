@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { anchoDelEje, ejeDeSegundos, formatoDeMiles, sonEnteros } from '../ejesDeGraficas'
+import {
+  REFERENCIA_DE_LATENCIA_MS,
+  anchoDelEje,
+  ejeDeLatencia,
+  ejeDeSegundos,
+  formatoDeMiles,
+  sonEnteros,
+} from '../ejesDeGraficas'
 
 /**
  * Las marcas de los ejes (cambio `repaso-del-panel`, DEF-10).
@@ -37,6 +44,27 @@ describe('ejeDeSegundos', () => {
   it('sin datos útiles no revienta', () => {
     expect(ejeDeSegundos(0).marcas.length).toBeGreaterThan(1)
     expect(ejeDeSegundos(Number.NaN).marcas.length).toBeGreaterThan(1)
+  })
+})
+
+describe('ejeDeLatencia', () => {
+  // Revisión de código, hallazgo 2: el Resumen calculaba su eje solo con los
+  // datos. Con una media de 12 s acababa en 15 s, y Recharts descarta una
+  // línea de referencia que queda fuera del eje: la de 20 s no se veía.
+  it('llega siempre a la referencia de 20 s, aunque los datos queden por debajo', () => {
+    const { marcas } = ejeDeLatencia([12000, 9000, 11500])
+    expect(REFERENCIA_DE_LATENCIA_MS).toBe(20000)
+    expect(marcas[marcas.length - 1]).toBeGreaterThanOrEqual(REFERENCIA_DE_LATENCIA_MS)
+  })
+
+  it('sin tiempos medidos, también', () => {
+    const { marcas } = ejeDeLatencia([null, undefined])
+    expect(marcas[marcas.length - 1]).toBeGreaterThanOrEqual(REFERENCIA_DE_LATENCIA_MS)
+  })
+
+  it('con datos por encima, sigue a los datos', () => {
+    const { marcas } = ejeDeLatencia([45000])
+    expect(marcas[marcas.length - 1]).toBeGreaterThanOrEqual(45000)
   })
 })
 

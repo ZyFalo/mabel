@@ -461,9 +461,9 @@ Los dos diálogos de la detección de riesgo, salidos de `Config.tsx` y con el c
 
 ##### `utils/formatoDeNumeros.ts`, `utils/ejesDeGraficas.ts`, `utils/enmascaradoDeCorreo.ts`
 - `conDecimales` y `porcentaje`: la coma de `es-CO` en todo el panel («4,50 / 5», «12,5 %»); con `toFixed` salía un punto.
-- `ejeDeSegundos` y `formatoDeMiles`: los ejes de tiempo en segundos sin marcas repetidas, los que cuentan en enteros, y los miles con punto.
+- `ejeDeSegundos` y `formatoDeMiles`: los ejes de tiempo en segundos sin marcas repetidas, los que cuentan en enteros, y los miles con punto. `ejeDeLatencia` (2026-10-18) es el eje del tiempo de respuesta con la referencia de 20 s (`REFERENCIA_DE_LATENCIA_MS`) siempre dentro, para el Resumen y Rendimiento: Recharts descarta la línea que queda fuera del eje.
 - `enmascararCorreo`: la regla de `core/enmascarado.py`, contando por puntos de código como Python; la tabla `utils/__pruebas__/enmascarado-de-correo.casos.json` la recorren vitest y pytest.
-- `formatoDeFechas.horaConSegundos`: el «Actualizado 10:32:12» del Resumen, que era otra copia.
+- `formatoDeFechas.horaConSegundos`: el «Actualizado 10:32:12» del Resumen, que era otra copia. Desde el 2026-10-18 las fechas del panel se pintan en la hora de Bogotá (`ZONA_DEL_PANEL`), esté donde esté el navegador, como cortan los filtros del servidor; `diaEnBogota` da el día de Bogotá de un instante para comparar días. La excepción es `fechaDelEstudiante`, que sigue la zona de quien la lee.
 
 ##### `e2e/medidas-de-pantalla.ts`
 Las seis mediciones de la matriz de 17 tamaños (`e2e/panel-responsive.spec.ts`): desplazamiento lateral, controles que se pisan, texto cortado, controles inalcanzables, zonas táctiles de 24 px y el ancho de la página en una pantalla grande. Cómo leen la página y por qué: `docs/ADMIN_PANEL.md` §13.6.bis.

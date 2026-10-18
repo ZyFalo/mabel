@@ -561,6 +561,31 @@ test.describe('Otras capas', () => {
     await sinViolaciones(page)
   })
 
+  test('Resumen · la línea de 20 s se ve aunque la media quede por debajo', async ({ page }) => {
+    // Revisión de código, hallazgo 2: el eje se calculaba solo con los datos;
+    // con una media de 12 s acababa en 15 s, y Recharts descarta la línea de
+    // referencia que queda fuera. El objetivo dejaba de verse justo cuando
+    // se cumplía.
+    await entrarComoPersonal(page, 'admin')
+    await page.route('**/api/v1/admin/dashboard*', async (ruta) => {
+      const real = await ruta.fetch()
+      const datos = await real.json()
+      const serie = [11200, 12400, 9800, 12000, 10600].map((avg_ms, i) => ({
+        date: `2026-10-1${i}`,
+        avg_ms,
+      }))
+      datos.latency_per_day_30d = serie
+      if (datos.kpis) datos.kpis.latency_avg_ms = 12000
+      else datos.latency_avg_ms = 12000
+      await ruta.fulfill({ response: real, json: datos })
+    })
+    await page.goto('/admin')
+    const servicio = page.getByRole('region', { name: 'Cómo responde Mabel' })
+    await expect(servicio.locator('.recharts-line')).toHaveCount(1)
+    await expect(servicio.locator('.recharts-reference-line')).toHaveCount(1)
+    await sinViolaciones(page)
+  })
+
   test('Resumen · el servidor caído', async ({ page }) => {
     await entrarComoPersonal(page, 'admin')
     await simularCaida(page, '/admin/dashboard')

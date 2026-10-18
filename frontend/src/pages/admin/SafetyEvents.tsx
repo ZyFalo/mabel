@@ -1,5 +1,5 @@
 import { useCallback, useId, useMemo, useState } from 'react'
-import { CheckCircle2, ChevronRight } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronRight } from 'lucide-react'
 import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
@@ -16,7 +16,7 @@ import { DistintivoDeSeveridad, LeyendaDeSeveridad } from '../../components/admi
 import { useListadoAdmin } from '../../hooks/useListadoAdmin'
 import { fechaConLoQueHaya, fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
 import { useToastStore } from '../../stores/toastStore'
-import { useAdminStore } from '../../stores/adminStore'
+import { useAdminStore, type EstadoDeLosContadores } from '../../stores/adminStore'
 import { SEVERITY_LABELS, type SeverityLevel } from '../../utils/severity'
 import { ROLE_LABEL } from '../../constants/roles'
 import { EVENT_TYPE_LABEL, formatEventType } from '../../constants/eventTypes'
@@ -1242,10 +1242,29 @@ function ResumenDelEvento({ entradas }: { entradas: [string, unknown][] }) {
  * llegado no se dice un cero: «Nada sin revisar» con un número que nadie ha
  * medido sería la frase más peligrosa del panel.
  */
-function EstadoDeLaCola({ pendientes, conocido }: { pendientes: number; conocido: boolean }) {
+function EstadoDeLaCola({
+  pendientes,
+  estado,
+}: {
+  pendientes: number
+  estado: EstadoDeLosContadores
+}) {
   return (
     <div className="cola-estado">
-      {conocido &&
+      {/* «Nada sin revisar» solo con una medida que llegó: con la última
+          fallida se dice que no se pudo comprobar (hallazgo 3 de la revisión). */}
+      {estado === 'fallo' && (
+        <p
+          className="cola-estado__cifra inline-flex items-center"
+          style={{ margin: 0, gap: 8, color: 'var(--warn-700)' }}
+        >
+          <AlertTriangle size={22} aria-hidden="true" />
+          <span className="cola-estado__unidad">
+            No se pudo comprobar cuántos quedan sin revisar
+          </span>
+        </p>
+      )}
+      {estado === 'medidos' &&
         (pendientes > 0 ? (
           <p className="cola-estado__cifra" style={{ margin: 0, color: 'var(--danger-700)' }}>
             {pendientes.toLocaleString('es-CO')}{' '}
@@ -1279,7 +1298,7 @@ export default function SafetyEvents() {
   const isClinicalReviewer = useAuthStore((st) => st.user?.role) === 'clinical_reviewer'
   // El número del menú lateral, para el contador de arriba (P09).
   const pendientes = useAdminStore((s) => s.activeSafetyEvents)
-  const pendientesConocidos = useAdminStore((s) => s.countsLoaded)
+  const estadoDeLosPendientes = useAdminStore((s) => s.estadoDeLosContadores)
   const idVista = useId()
 
   const [filters, setFilters] = useState<FiltersState>(DEFAULT_FILTERS)
@@ -1684,17 +1703,21 @@ export default function SafetyEvents() {
         }
       />
 
-      <Pagination
-        page={data?.page ?? page}
-        pageSize={data?.page_size ?? pageSize}
-        total={total}
-        onPageChange={(p) => setPage(p)}
-        onPageSizeChange={(size) => {
-          setPageSize(size)
-          setPage(1)
-        }}
-        unidad="eventos"
-      />
+      {/* Sin datos —cargando, o tras un fallo— no se pinta: bajo el aviso
+          rojo, «Mostrando 0 – 0 de 0 eventos» diría que no hay ninguno. */}
+      {data && !errorMsg && (
+        <Pagination
+          page={data.page ?? page}
+          pageSize={data.page_size ?? pageSize}
+          total={total}
+          onPageChange={(p) => setPage(p)}
+          onPageSizeChange={(size) => {
+            setPageSize(size)
+            setPage(1)
+          }}
+          unidad="eventos"
+        />
+      )}
     </>
   )
 
@@ -1726,7 +1749,7 @@ export default function SafetyEvents() {
       />
 
       {/* Lo primero que se viene a saber: cuántos quedan (P09). */}
-      <EstadoDeLaCola pendientes={pendientes} conocido={pendientesConocidos} />
+      <EstadoDeLaCola pendientes={pendientes} estado={estadoDeLosPendientes} />
 
       {/* Los filtros y la escala de severidad, plegados en una pantalla
           estrecha: eran casi una pantalla entera antes del primer evento. */}

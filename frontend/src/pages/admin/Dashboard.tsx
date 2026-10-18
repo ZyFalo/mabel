@@ -12,11 +12,13 @@
  * 1. Lo que pide atención: las dos cifras de trabajo, grandes y con su enlace,
  *    y los últimos eventos al lado.
  * 2. Cómo responde Mabel: el tiempo de respuesta y su gráfica.
- * 3. Cómo se usa: cuentas, conversaciones de hoy, satisfacción y usabilidad.
+ * 3. Cómo se usa: cuentas, conversaciones de hoy y satisfacción.
  * 4. Señales de riesgo: las detecciones de 14 días y el reparto por tipo.
  *
  * Las cifras son las mismas, y no se pide nada nuevo al servidor: el
- * administrador recibe exactamente lo que recibía (D-29, A2, A3).
+ * administrador recibe exactamente lo que recibía (D-29, A2, A3). La
+ * usabilidad (SUS) salió el 2026-10-18 con la carga del estudio (decisión
+ * 63): los cuestionarios se pasan y se analizan fuera de la aplicación.
  */
 import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -43,7 +45,7 @@ import useLlmPrewarm from '../../hooks/useLlmPrewarm'
 import { formatApiError } from '../../utils/apiError'
 import { diaSinHora, horaConSegundos } from '../../utils/formatoDeFechas'
 import { conDecimales } from '../../utils/formatoDeNumeros'
-import { ejeDeSegundos } from '../../utils/ejesDeGraficas'
+import { REFERENCIA_DE_LATENCIA_MS, ejeDeLatencia } from '../../utils/ejesDeGraficas'
 import { EVENT_TYPE_LABEL_COMPACT } from '../../constants/eventTypes'
 import { nombreDelEstado, tonoDelEstado } from '../../constants/estadosDeEventos'
 
@@ -140,7 +142,7 @@ interface DashboardResponse {
 
 function latencyThreshold(ms: number | null | undefined): 'green' | 'yellow' | 'red' | undefined {
   if (ms == null) return undefined
-  if (ms <= 20000) return 'green'
+  if (ms <= REFERENCIA_DE_LATENCIA_MS) return 'green'
   if (ms <= 30000) return 'yellow'
   return 'red'
 }
@@ -315,9 +317,11 @@ export default function Dashboard() {
   )
 
   // El eje del tiempo de respuesta, en segundos que no se repiten (DEF-10:
-  // marcaba «1 s, 1 s, 0 s, 0 s»).
-  const ejeDeLatencia = useMemo(
-    () => ejeDeSegundos(latencySeries.reduce((m, p) => Math.max(m, p.avg_ms ?? 0), 0)),
+  // marcaba «1 s, 1 s, 0 s, 0 s») y con la línea de 20 s siempre dentro: con
+  // el eje de los datos, una media de 12 s dejaba la línea fuera, y Recharts
+  // no la pintaba (hallazgo 2 de la revisión).
+  const ejeDelTiempo = useMemo(
+    () => ejeDeLatencia(latencySeries.map((p) => p.avg_ms)),
     [latencySeries],
   )
 
@@ -514,12 +518,12 @@ export default function Dashboard() {
                 lines={[
                   { key: 'latencia', label: 'Tiempo de respuesta', color: CHART_COLORS.accent },
                 ]}
-                reference={20000}
+                reference={REFERENCIA_DE_LATENCIA_MS}
                 referenceLabel="20 s"
                 yLabel="Segundos"
                 height={220}
-                marcas={ejeDeLatencia.marcas}
-                formatY={ejeDeLatencia.formato}
+                marcas={ejeDelTiempo.marcas}
+                formatY={ejeDelTiempo.formato}
               />
             ) : (
               <PanelVacio altura={220} titulo="Sin tiempos medidos">

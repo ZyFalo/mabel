@@ -21,13 +21,21 @@
  * el mismo minuto —se ven seis inicios de sesión seguidos en la captura del
  * 2026-09-21— y sin segundos no se pueden ordenar de un vistazo.
  *
- * Todo en `es-CO`, que es la configuración de la universidad. Ojo: esto
- * formatea lo que SALE. Los `<input type="date">` de los filtros siguen
+ * Todo en `es-CO`, que es la configuración de la universidad, y **en la hora de
+ * Bogotá** (`ZONA_DEL_PANEL`), esté donde esté el navegador: los filtros del
+ * servidor cortan el día en Bogotá (`core/fechas.py`), y con la zona del
+ * navegador, en una máquina en UTC, un evento de las 21:30 del 12 se leía del
+ * 13 (revisión de código de la rama `repaso-del-panel`, hallazgo 4). La
+ * excepción es `fechaDelEstudiante`, que sigue la zona de quien la lee. Ojo:
+ * esto formatea lo que SALE. Los `<input type="date">` de los filtros siguen
  * pintando `mm/dd/yyyy` porque ese widget lo dibuja el navegador con SU
  * idioma, y no se arregla desde aquí.
  */
 
 const LOCALE = 'es-CO'
+
+/** La zona en que el panel pinta sus fechas: la de los filtros del servidor. */
+export const ZONA_DEL_PANEL = 'America/Bogota'
 
 /** Lo que se pinta cuando no hay fecha o la que llega no es válida. */
 export const SIN_FECHA = '—'
@@ -52,6 +60,7 @@ function formatear(iso: string | null | undefined, opciones: Intl.DateTimeFormat
 /** Día, mes, año y hora. El formato por defecto del panel. */
 export function fechaYHora(iso: string | null | undefined): string {
   return formatear(iso, {
+    timeZone: ZONA_DEL_PANEL,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -68,6 +77,7 @@ export function horaConSegundos(fecha: Date): string {
   if (Number.isNaN(fecha.getTime())) return SIN_FECHA
   try {
     return fecha.toLocaleTimeString(LOCALE, {
+      timeZone: ZONA_DEL_PANEL,
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
@@ -80,6 +90,7 @@ export function horaConSegundos(fecha: Date): string {
 /** Igual, con segundos. Solo la bitácora, donde el minuto no desempata. */
 export function fechaYHoraConSegundos(iso: string | null | undefined): string {
   return formatear(iso, {
+    timeZone: ZONA_DEL_PANEL,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -92,6 +103,7 @@ export function fechaYHoraConSegundos(iso: string | null | undefined): string {
 /** Solo el día. Fechas de registro, de consentimiento, de alta. */
 export function soloFecha(iso: string | null | undefined): string {
   return formatear(iso, {
+    timeZone: ZONA_DEL_PANEL,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -114,6 +126,25 @@ export function diaSinHora(dia: string | null | undefined): string {
   if (!partes) return SIN_FECHA
   const [, anio, mes, numero] = partes
   return `${numero}/${mes}/${anio}`
+}
+
+/**
+ * El día de Bogotá de un instante, como «2026-10-12»: el mismo que corta el
+ * servidor. Para comparar días («revisados hoy») y para proponer un rango de
+ * fechas, que con la zona del navegador, en UTC, a las 22:00 de Bogotá ya eran
+ * de mañana (hallazgo 4 de la revisión). Nulo si el instante no es válido.
+ */
+export function diaEnBogota(instante: Date | string): string | null {
+  const fecha = typeof instante === 'string' ? new Date(instante) : instante
+  if (Number.isNaN(fecha.getTime())) return null
+  const partes = new Intl.DateTimeFormat('en-US', {
+    timeZone: ZONA_DEL_PANEL,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(fecha)
+  const parte = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? ''
+  return `${parte('year')}-${parte('month')}-${parte('day')}`
 }
 
 /**

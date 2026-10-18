@@ -14,7 +14,7 @@ import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaD
 import { DistintivoDeSeveridad } from '../../components/admin/Severidad'
 import { useToastStore } from '../../stores/toastStore'
 import { useListadoAdmin } from '../../hooks/useListadoAdmin'
-import { fechaYHora } from '../../utils/formatoDeFechas'
+import { diaEnBogota, fechaYHora } from '../../utils/formatoDeFechas'
 import { conDecimales } from '../../utils/formatoDeNumeros'
 import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
@@ -166,19 +166,6 @@ const NOTE_HELPER: Record<ReportStatus, string> = {
 
 // Vive en `utils/formatoDeFechas`: había once copias de esto en el panel.
 const formatDateTime = fechaYHora
-
-function isSameDay(iso: string, ref: Date): boolean {
-  try {
-    const d = new Date(iso)
-    return (
-      d.getFullYear() === ref.getFullYear() &&
-      d.getMonth() === ref.getMonth() &&
-      d.getDate() === ref.getDate()
-    )
-  } catch {
-    return false
-  }
-}
 
 function formatAverageDuration(ms: number | null): string {
   if (ms == null || !Number.isFinite(ms) || ms <= 0) return '—'
@@ -522,9 +509,10 @@ export default function Reports() {
         }),
       ])
       const items = recentRes.data?.items ?? []
-      const today = new Date()
+      // «Hoy» es el día de Bogotá, el que corta el servidor, no el del navegador.
+      const hoy = diaEnBogota(new Date())
       const reviewedToday = items.filter(
-        (r) => r.triaged_at && isSameDay(r.triaged_at, today),
+        (r) => r.triaged_at && diaEnBogota(r.triaged_at) === hoy,
       ).length
       const triaged = items.filter((r) => r.triaged_at)
       let avgMs: number | null = null
@@ -876,18 +864,21 @@ export default function Reports() {
         }
       />
 
-      {/* Pagination */}
-      <Pagination
-        page={data?.page ?? page}
-        pageSize={data?.page_size ?? pageSize}
-        total={total}
-        onPageChange={(p) => setPage(p)}
-        onPageSizeChange={(size) => {
-          setPageSize(size)
-          setPage(1)
-        }}
-        unidad="reportes"
-      />
+      {/* Sin datos —cargando, o tras un fallo— no se pinta: bajo el aviso
+          rojo, «Mostrando 0 – 0 de 0 reportes» diría que no hay ninguno. */}
+      {data && !errorMsg && (
+        <Pagination
+          page={data.page ?? page}
+          pageSize={data.page_size ?? pageSize}
+          total={total}
+          onPageChange={(p) => setPage(p)}
+          onPageSizeChange={(size) => {
+            setPageSize(size)
+            setPage(1)
+          }}
+          unidad="reportes"
+        />
+      )}
     </PaginaDelPanel>
   )
 }

@@ -175,6 +175,7 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
   const navigate = useNavigate()
   const pendingReports = useAdminStore((s) => s.pendingReports)
   const activeSafetyEvents = useAdminStore((s) => s.activeSafetyEvents)
+  const contadoresSinComprobar = useAdminStore((s) => s.estadoDeLosContadores === 'fallo')
   const mobileNavOpen = useAdminStore((s) => s.mobileNavOpen)
   const { user, logout } = useAuthStore()
 
@@ -219,6 +220,11 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
    * interpretarlo, ni con el ratón ni con un lector de pantalla.
    */
   function getBadgeDescription(item: NavItem, count: number): string {
+    if (contadoresSinComprobar) {
+      return item.badge === 'safety'
+        ? 'No se pudo comprobar cuántos eventos quedan sin revisar'
+        : 'No se pudo comprobar cuántos reportes quedan sin atender'
+    }
     if (item.badge === 'safety') {
       return count === 1 ? '1 evento sin revisar' : `${count} eventos sin revisar`
     }
@@ -382,7 +388,12 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
                           <span className="flex-1" style={{ lineHeight: 1.25, minWidth: 0 }}>
                             {item.label}
                           </span>
-                          {badgeCount > 0 && (
+                          {/* Con el último sondeo fallido, un «?» con su
+                              frase en vez del número o del silencio: un menú
+                              sin contador se lee como «nada pendiente», y no
+                              se sabe (hallazgo 3 de la revisión). En gris: no
+                              es una alarma, es una duda. */}
+                          {item.badge && (badgeCount > 0 || contadoresSinComprobar) && (
                             // `role="img"`: un `aria-label` en un `<span>` sin
                             // rol es un nombre que los lectores de pantalla
                             // descartan (⑬-N2), y el contador decía «99+» sin
@@ -393,8 +404,11 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
                               aria-label={getBadgeDescription(item, badgeCount)}
                               title={getBadgeDescription(item, badgeCount)}
                               style={{
-                                background:
-                                  item.badge === 'safety' ? 'var(--danger-600)' : 'var(--warn-700)',
+                                background: contadoresSinComprobar
+                                  ? 'var(--ink-600)'
+                                  : item.badge === 'safety'
+                                    ? 'var(--danger-600)'
+                                    : 'var(--warn-700)',
                                 color: 'var(--white)',
                                 fontSize: 10,
                                 fontWeight: 700,
@@ -413,7 +427,7 @@ export default function AdminSidebar({ onChangePassword }: AdminSidebarProps) {
                                 fontVariantNumeric: 'tabular-nums',
                               }}
                             >
-                              {badgeCount > 99 ? '99+' : badgeCount}
+                              {contadoresSinComprobar ? '?' : badgeCount > 99 ? '99+' : badgeCount}
                             </span>
                           )}
                         </span>
