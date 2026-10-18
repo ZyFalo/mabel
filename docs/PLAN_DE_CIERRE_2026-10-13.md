@@ -153,6 +153,10 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 64 | Empatía | Se mide en la encuesta final, preguntando a los estudiantes (empatía percibida). Ya no hay rúbrica aplicada por el equipo | — |
 | 65 | Diseño del estudio | Solo cuestionario final, sin inicial. El bienestar se mide con una pregunta retrospectiva (antes de usar Mabel y ahora) sobre lo que la herramienta aportó, no sobre los problemas de la persona | Sí |
 | 66 | El formulario | En Google Forms, de unos 5 minutos, con el correo de quien responde (así consta que es de la UMB) y sin preguntar por problemas personales ni por lo conversado: qué le pareció la herramienta, si le ve potencial, si le fue útil y qué mejoraría | — |
+| 67 | Los refactors de la segunda tanda (F) | ⑨ `contratos-en-las-fronteras`, ⑩ `capas-y-transacciones`, ⑪ `archivos-grandes` y ⑯ `convenciones-y-herramientas` se posponen hasta después del piloto, como trabajo futuro (la tesis lo recoge en 4.8). Son refactor puro, no cambian nada que vea el estudiante ni el personal, y eran el mayor riesgo de regresión antes del piloto. Supera a la fila 2 del orden de bloques en lo que toca a F | Sí |
+| 68 | La guarda de números (B1, decisión 55) | Deja pasar las líneas configuradas más la 106, la 123 y la 155 que nombra el prompt fijo, y se aceptan sus tres escapes conocidos («Otra opción: 141», «El de la EPS es el 3456», «320 – 106 – 106»): a cambio, ningún verbo de contacto suelto corta una respuesta | Sí |
+| 69 | El «bloqueo de estudio» de Configuración | Se queda: protege la configuración durante el piloto y no depende de la carga de resultados que retira la 63 | Sí |
+| 70 | La encuesta final | Aprobada la versión 3 (29 preguntas en seis secciones, con sus criterios y su cálculo); va al Capítulo III y a un anexo de la tesis, y el análisis al Capítulo IV cuando haya respuestas | Sí |
 
 ---
 
@@ -344,19 +348,16 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 | A | A2 `eventos-sin-llaves` | **Desplegado** el 2026-10-13: `f1f27fa`, en `master` como `93cb2a4`. Dejó tres cosas para A3 (§4) |
 | A | A3a `eventos-sueltos` | **Desplegado** el 2026-10-13: `7c00f6c`, en `master` como `24db49d` |
 | A | A3 `alcances-del-admin` | **Desplegado** el 2026-10-17: `8de42c7`, en `master` como `c8f7f43`. Con las decisiones 35 y 36 |
-| A | A4 ⑭ `sesion-y-cabeceras` | 2 de 52 tareas |
-| B | B1 `deteccion-en-dos-capas` | Pendiente |
-| B | B2 `saludo-con-latido` | Pendiente |
-| B | B3 `resumen-diario-al-revisor` | Pendiente |
-| C | C1 `motores-declarados` | Pendiente |
-| C | C2 `institucion-en-un-sitio` | Pendiente |
-| D | D1 `pulido-de-la-interfaz` | Pendiente |
-| E | ⑬ `coherencia-del-panel` | Borrador incompleto |
-| E | ⑫ `ci-completo` | 0 de 52 tareas |
-| E | ⑮ `rendimiento` | Borrador sin tareas |
-| F | ⑨ `contratos-en-las-fronteras` | 0 de 50 tareas |
-| F | ⑩ `capas-y-transacciones` | 0 de 39 tareas |
-| F | ⑪ `archivos-grandes` | Borrador incompleto |
-| F | ⑯ `convenciones-y-herramientas` | Solo propuesta |
-| G | Operación del estudio | Espera los datos de §5 |
-| H | Validación y entregables | Al final |
+| A | A4 ⑭ `sesion-y-cabeceras` | **Integrado** en `release/testing` (2026-10-18), con la política de contenido. Sale en la primera tanda |
+| B | B1 `deteccion-en-dos-capas` | **Integrado**, con las decisiones 52 a 55 y 68. La tercera revisión de código encontró cuatro problemas más en la guarda de números; su arreglo está en curso y **bloquea la primera tanda** |
+| B | B2 `saludo-con-latido` | **Integrado**. Primera tanda |
+| B | B3 `resumen-diario-al-revisor` | **Integrado**. Primera tanda; el PO crea el servicio cron después (§5) |
+| C | C1 `motores-declarados` | **Integrado**, con sus valores por defecto coherentes. Primera tanda; un arreglo del saludo, en curso |
+| C | C2 `institucion-en-un-sitio` | Pendiente: empieza cuando entre D1 |
+| D | D1 `pulido-de-la-interfaz` | El panel (`repaso-del-panel`, que absorbe ⑬) está terminado, revisado e integrado con el retiro del estudio (`retiro-del-estudio`, decisión 63, migración 016) en la rama `feat/cierre-d1`. El lado del estudiante, en curso. Sale cuando el PO apruebe las capturas y los textos de P06, y antes hace falta una copia de la base (la 016 borra dos tablas) |
+| E | ⑬ `coherencia-del-panel` | Absorbido por `repaso-del-panel` (D1) |
+| E | ⑫ `ci-completo` | Grupos 1 a 6 integrados: migraciones y PostgreSQL en cada push, verificador de la documentación bloqueante. Quedan la siembra y el job e2e |
+| E | ⑮ `rendimiento` | E-4, E-3b y el desempate del consentimiento integrados. Quedan E-5 y PER2-05 |
+| F | ⑨ ⑩ ⑪ ⑯ | **Pospuestos** hasta después del piloto (decisión 67) |
+| G | Operación del estudio | Escritos los tres SQL que ejecuta el PO al final (líneas, vocabulario y limpieza) y el runbook de copias (`docs/DEPLOY_RUNBOOK.md` §7.bis) |
+| H | Validación y entregables | Tesis: primera pasada hecha (copia limpia, decisiones 56 a 66). Manuales: primera pasada en curso. Consentimiento v3.1 realineado con la encuesta. Protección de secretos, en curso |
