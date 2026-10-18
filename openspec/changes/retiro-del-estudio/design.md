@@ -83,7 +83,7 @@ downgrade(): SET LOCAL lock_timeout = '10s'
 
 ### D9. La limpieza de los datos de prueba
 
-`tablas` y `vaciadas` de `limpieza_de_datos_de_prueba.sql` pierden `empathy_ratings` y `survey_responses`; el resto de la lista y los pasos 1 a 9 no cambian, ni sus guardas. Las pruebas de la limpieza ya comparan las tablas del modelo con las del SQL en los dos sentidos (`test_la_limpieza_decide_sobre_cada_tabla_del_modelo`: «sin decidir» y «sobran»), así que esa es la guarda de que SQL y modelo coinciden y no hace falta una nueva. La prueba con PostgreSQL pierde sus dos tablas en `CIFRAS` y en `_sembrar`, y su fila de bitácora `study_import` (la sembraba para comprobar que la limpieza la borra; ahora la acción ni existe: se siembra otra de las que sí se borran, `login`).
+`tablas` y `vaciadas` de `limpieza_de_datos_de_prueba.sql` pierden `empathy_ratings` y `survey_responses`; el resto de la lista y los pasos 1 a 9 no cambian, ni sus guardas. Las pruebas de la limpieza ya comparan las tablas del modelo con las del SQL en los dos sentidos (`test_la_limpieza_decide_sobre_cada_tabla_del_modelo`: «sin decidir» y «sobran»), así que esa es la guarda de que SQL y modelo coinciden y no hace falta una nueva. La prueba con PostgreSQL pierde sus dos tablas en `CIFRAS` y en `_sembrar`. **Conserva** su fila de bitácora `study_import`: la acción ya no existe en el vocabulario, pero las filas viejas siguen en la bitácora de producción, y la limpieza tiene que borrarlas como cualquier otra que no documente la configuración ni los roles del personal; el escenario lo sigue comprobando.
 
 ### D10. Dependencias
 
@@ -137,13 +137,21 @@ Cada guarda nueva se prueba revirtiendo su arreglo, viendo caer la prueba nombra
 | RE-M5 | `metrics_service.py` vuelve a definir `metrics_study` | `::TestLoQueYaNoExiste` (los nombres retirados) |
 | RE-M6 | `main.py` vuelve a registrar un router bajo `/admin/study-imports` | `::TestLaImportacion` |
 | RE-M7 | un módulo de `app/` nombra `SurveyResponse` (una importación) | `::TestLoQueYaNoExiste` |
+| RE-M7b | un módulo de `app/` nombra `SurveyResponse` (una cadena, tras el paso del esquema) | `::TestLoQueYaNoExiste` |
 | RE-M8 | `scipy` vuelve a importarse en `app/` | `::TestLoQueYaNoExiste` |
 | RE-M9 | `models/__init__.py` vuelve a exportar `EmpathyRating` (con su archivo) | `::TestElEsquema::test_el_modelo_no_define_las_tablas` |
+| RE-M9b | `app.models.__all__` vuelve a exportar `EmpathyRating` | `::TestElEsquema::test_el_paquete_de_modelos_no_los_exporta` |
 | RE-M10 | la 016 no borra `empathy_ratings` | `::TestLaMigracion` |
 | RE-M11 | la 016 apunta a otra `down_revision` | `::TestLaMigracion` |
 | RE-M12 | la bajada de la 016 no recrea `survey_responses` | `::TestLaMigracion` |
+| RE-M12b | la bajada no recrea `empathy_ratings.updated_at` (Evo 009) | `::TestLaMigracion::test_la_bajada_devuelve_updated_at_de_empatia` |
+| RE-M12c | la bajada recrea `idx_survey_user` sin su `WHERE` (índice parcial) | `::TestLaMigracion` |
 | RE-M13 | la 016 usa `CASCADE` en el `DROP` | `::TestLaMigracion` |
 | RE-M14 | la 016 quita el `lock_timeout` | `::TestLaMigracion` |
+| RE-M14b | la bajada pierde el `lock_timeout` | `::TestLaMigracion::test_fija_un_plazo_de_bloqueo_antes_de_tocar_las_tablas[downgrade]` |
+| RE-M14c | la subida usa `SET lock_timeout` en vez de `SET LOCAL` | el mismo, `[upgrade]` |
+| RE-M14d | la subida no anota cuántas filas borra | `::TestLaMigracion::test_anota_cuantas_filas_borra` |
 | RE-M15 | `limpieza_de_datos_de_prueba.sql` vuelve a nombrar `survey_responses` en `tablas` | `test_limpieza_de_datos_de_prueba.py::test_la_limpieza_decide_sobre_cada_tabla_del_modelo` |
+| RE-M15b | `limpieza_de_datos_de_prueba.sql` vacía una tabla que no está en `tablas` | `test_cada_tabla_de_la_limpieza_tiene_su_destino` |
 | RE-M16 | `limpieza_de_datos_de_prueba.sql` deja de nombrar `session_ratings` | el mismo (la guarda en el otro sentido) |
 | RE-M17 | `TOPES_DEL_CUERPO` vuelve a tener una entrada hacia `/admin/study-imports` | `test_tope_del_cuerpo.py::test_cada_tope_propio_apunta_a_una_ruta_que_existe` |

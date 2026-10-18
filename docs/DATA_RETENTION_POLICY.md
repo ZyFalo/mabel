@@ -179,7 +179,15 @@ Un navegador se comparte —el equipo de la sala de cómputo, el celular de un f
 
 ### 6.9 Los datos del periodo de pruebas (2026-10-18)
 
-Justo antes del estudio, el PO borra de producción todo lo que es de prueba (decisión 5): las cuentas de estudiante con todo lo suyo, todas las conversaciones, los eventos de seguridad, los reportes, las valoraciones, las respuestas de los instrumentos y la bitácora que no documenta la configuración ni los roles del personal, con `backend/scripts/limpieza_de_datos_de_prueba.sql`, que deja su propia fila en la bitácora (`limpieza_de_datos_de_prueba`) con lo borrado de cada tabla y ningún dato personal; cuándo y cómo, en `docs/DEPLOY_RUNBOOK.md` §7.ter.
+Justo antes del estudio, el PO borra de producción todo lo que es de prueba (decisión 5): las cuentas de estudiante con todo lo suyo, todas las conversaciones, los eventos de seguridad, los reportes, las valoraciones y la bitácora que no documenta la configuración ni los roles del personal, con `backend/scripts/limpieza_de_datos_de_prueba.sql`, que deja su propia fila en la bitácora (`limpieza_de_datos_de_prueba`) con lo borrado de cada tabla y ningún dato personal; cuándo y cómo, en `docs/DEPLOY_RUNBOOK.md` §7.ter. Conoce las 13 tablas que quedan tras la migración 016 (§6.10): se ejecuta después del despliegue que la aplica.
+
+### 6.10 Los cuestionarios del estudio ya no viven en la aplicación (2026-10-18)
+
+Hasta esta fecha la base tenía dos tablas para los instrumentos del estudio —`survey_responses` (SUS, bienestar antes y después, rúbrica de empatía), que un administrador cargaba por CSV, y `empathy_ratings`— y el panel calculaba con ellas la pestaña «Estudio» y el SUS del Resumen. Por la decisión 63 del PO, los cuestionarios se hacen y se analizan **fuera de la aplicación, en Google Forms**, y la migración `016_retiro_del_estudio` borró las dos tablas, junto con la ruta de importación, la pestaña, el SUS del Resumen y la estadística pre/post (`docs/DB_SCHEMA.md`, Evo 016).
+
+- **Qué guarda ahora la aplicación del estudio**: lo que ya guardaba de la conversación y del uso —sesiones, mensajes, valoraciones de sesión (`session_ratings`, la Satisfacción), eventos de seguridad—, con los mismos plazos y supresiones de este documento, y los **grupos de cuentas** (`users.cohort`). Ya no guarda respuestas de ningún cuestionario: no hay, por tanto, nada de eso que preservar, redactar o suprimir al borrar una cuenta (antes, `survey_responses.user_id` quedaba en `NULL` para conservar los agregados).
+- **Qué NO rige esta política**: lo que Google Forms guarda de quien responde (el formulario pide el correo para constar que es de la UMB, decisión 66), cuánto tiempo y quién lo ve. Lo decide el equipo de investigación, y el consentimiento (`docs/CONSENTIMIENTO_v3.1.md`) describe el tratamiento de los datos *dentro* de la aplicación; si tiene que decir algo del cuestionario externo es una decisión del PO.
+- **Lo borrado**: la migración borra las filas que hubiera (en producción, las de prueba, que la limpieza de §6.9 habría borrado de todos modos) y deja en el registro del despliegue cuántas eran. No se exportan antes: si alguien las quiere, la copia de la base previa al despliegue (`docs/DEPLOY_RUNBOOK.md` §7.bis) es la única fuente. La bajada de la migración recrea las tablas vacías.
 
 ---
 

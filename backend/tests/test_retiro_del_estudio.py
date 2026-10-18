@@ -26,12 +26,15 @@ import typing
 
 import httpx
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 
 from app.core.config import settings
 from app.core.database import get_db
 from app.main import app
 from app.middleware.auth import require_admin
+from app.models import Base
 from app.routers.admin import metrics_router
 from app.services import audit_service
 from app.services.admin import metrics_service
@@ -177,6 +180,10 @@ class TestElResumen:
 # Lo que `backend/app/` ya no puede nombrar, como subcadena de un identificador, de una importación o de una
 # cadena. Los comentarios y los docstrings no cuentan: así se puede explicar por qué ya no están.
 RETIRADOS = (
+    "SurveyResponse",
+    "EmpathyRating",
+    "survey_response",
+    "empathy_rating",
     "StudyImport",
     "study_import",
     "study-import",
@@ -187,9 +194,6 @@ RETIRADOS = (
     "_compute_paired_block",
     "_bucket_score",
 )
-# Los modelos y las tablas se retiran en el segundo paso (el esquema): hasta entonces los nombran `app/models/` y
-# quien los importa. Ver `TestElEsquema`.
-ESQUEMA_TODAVIA = ()
 EXTENSIONES_RETIRADAS = ("scipy",)
 
 
@@ -226,12 +230,11 @@ def _modulos_de_app() -> list[pathlib.Path]:
 
 class TestLoQueYaNoExiste:
     def test_ningun_modulo_de_app_nombra_lo_retirado(self):
-        nombres = RETIRADOS + ESQUEMA_TODAVIA
         hallazgos = [
             f"{modulo.relative_to(BACKEND).as_posix()} nombra «{retirado}» en «{texto[:60]}»"
             for modulo in _modulos_de_app()
             for texto in sorted(_textos_del_codigo(modulo))
-            for retirado in nombres
+            for retirado in RETIRADOS
             if retirado in texto
         ]
 
@@ -251,6 +254,150 @@ class TestLoQueYaNoExiste:
     def test_los_ayudantes_estadisticos_ya_no_estan_en_el_servicio_de_metricas(self):
         for nombre in ("_safe_mean", "_compute_paired_block", "_bucket_score", "scipy_stats"):
             assert not hasattr(metrics_service, nombre), f"metrics_service vuelve a tener {nombre}"
+
+
+# --- El esquema -----------------------------------------------------------------------------------------------
+
+TABLAS_RETIRADAS = ("survey_responses", "empathy_ratings")
+
+
+class TestElEsquema:
+    def test_el_modelo_no_define_las_tablas(self):
+        # `app.models` importa todos los modelos, y `Base.metadata` solo conoce los que se han importado.
+        assert not set(TABLAS_RETIRADAS) & set(Base.metadata.tables), "el modelo vuelve a definir una tabla del estudio"
+
+    @pytest.mark.parametrize("modulo", ["app.models.survey_response", "app.models.empathy_rating"])
+    def test_los_modulos_de_los_modelos_ya_no_existen(self, modulo):
+        assert importlib.util.find_spec(modulo) is None, f"{modulo} vuelve a existir"
+
+    def test_el_paquete_de_modelos_no_los_exporta(self):
+        import app.models as modelos
+
+        for nombre in ("SurveyResponse", "EmpathyRating"):
+            assert not hasattr(modelos, nombre), f"app.models vuelve a exportar {nombre}"
+            assert nombre not in modelos.__all__
+
+    def test_ninguna_tabla_tiene_una_clave_foranea_hacia_ellas(self):
+        hacia_ellas = [
+            f"{tabla.name}.{clave.parent.name} -> {clave.column.table.name}"
+            for tabla in Base.metadata.tables.values()
+            for clave in tabla.foreign_keys
+            if clave.column.table.name in TABLAS_RETIRADAS
+        ]
+
+        assert hacia_ellas == [], hacia_ellas
+
+
+# --- La migración 016 ----------------------------------------------------------------------------------------
+
+REVISION = "016_retiro_del_estudio"
+MIGRACION = BACKEND / "alembic" / "versions" / "016_retiro_del_estudio.py"
+INDICES = ("idx_empathy_ratings_message", "idx_empathy_ratings_rater", "idx_survey_instrument_phase", "idx_survey_user")
+
+
+def _funcion(arbol: ast.Module, nombre: str) -> ast.FunctionDef:
+    return next(n for n in arbol.body if isinstance(n, ast.FunctionDef) and n.name == nombre)
+
+
+def _llamadas(funcion: ast.AST, metodo: str) -> list[ast.Call]:
+    return [
+        n
+        for n in ast.walk(funcion)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == metodo
+    ]
+
+
+def _primer_argumento(llamada: ast.Call) -> str | None:
+    primero = llamada.args[0] if llamada.args else None
+    return primero.value if isinstance(primero, ast.Constant) else None
+
+
+def _cadenas(nodo: ast.AST) -> str:
+    """Las cadenas literales que hay dentro de `nodo` (también las partes fijas de un f-string), sin comentarios."""
+    return " ".join(n.value for n in ast.walk(nodo) if isinstance(n, ast.Constant) and isinstance(n.value, str))
+
+
+def _ordenes_de_plazo(funcion: ast.FunctionDef) -> list[ast.Call]:
+    return [c for c in _llamadas(funcion, "execute") if "lock_timeout" in _cadenas(c)]
+
+
+@pytest.fixture(scope="module")
+def codigo() -> str:
+    assert MIGRACION.exists(), "falta la migración 016_retiro_del_estudio"
+    return MIGRACION.read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def arbol(codigo: str) -> ast.Module:
+    return ast.parse(codigo)
+
+
+class TestLaMigracion:
+    """La forma de la 016, leída sin ejecutarla (del AST, no del texto: los comentarios no cuentan).
+
+    Su ejecución la prueban el job del CI (subir, comparar, bajar a la base vacía y volver a subir) y la corrida a
+    mano contra PostgreSQL anotada en `tasks.md` del cambio.
+    """
+
+    def test_cuelga_de_la_015_y_el_historial_tiene_una_sola_cabeza(self):
+        config = Config()
+        config.set_main_option("script_location", str(BACKEND / "alembic"))
+        directorio = ScriptDirectory.from_config(config)
+
+        cabezas = directorio.get_heads()
+        assert len(cabezas) == 1, f"el historial de Alembic tiene varias cabezas: {cabezas}"
+        revision = directorio.get_revision(REVISION)
+        assert revision is not None and revision.down_revision == "015_users_token_version"
+
+    def test_la_subida_borra_las_dos_tablas_sin_cascade(self, arbol):
+        subida = _funcion(arbol, "upgrade")
+        borradas = [_primer_argumento(c) for c in _llamadas(subida, "drop_table")]
+
+        assert sorted(borradas) == sorted(TABLAS_RETIRADAS), f"la subida borra {borradas}"
+        assert "CASCADE" not in _cadenas(subida).upper(), (
+            "un DROP … CASCADE borraría en silencio lo que dependiera de las tablas"
+        )
+
+    @pytest.mark.parametrize("sentido", ["upgrade", "downgrade"])
+    def test_fija_un_plazo_de_bloqueo_antes_de_tocar_las_tablas(self, arbol, sentido):
+        # Borrar o recrear las tablas toma bloqueos sobre `users` y `messages`: sin plazo, una transacción larga
+        # pondría a todo el servicio en cola detrás de la migración.
+        funcion = _funcion(arbol, sentido)
+        ordenes = _ordenes_de_plazo(funcion)
+        primera_tabla = min(c.lineno for c in _llamadas(funcion, "drop_table") + _llamadas(funcion, "create_table"))
+
+        assert ordenes, f"{sentido} no fija `lock_timeout`"
+        assert "SET LOCAL" in _cadenas(ordenes[0]), "sin `LOCAL`, el plazo seguiría vivo tras la migración"
+        assert ordenes[0].lineno < primera_tabla, f"{sentido} fija el plazo después de tocar una tabla"
+
+    def test_la_bajada_recrea_las_dos_tablas_con_sus_indices(self, arbol):
+        bajada = _funcion(arbol, "downgrade")
+        creadas = [_primer_argumento(c) for c in _llamadas(bajada, "create_table")]
+        indices = _llamadas(bajada, "create_index")
+
+        assert sorted(creadas) == sorted(TABLAS_RETIRADAS), f"la bajada crea {creadas}"
+        assert sorted(_primer_argumento(c) for c in indices) == sorted(INDICES), "la bajada no crea los cuatro índices"
+        parcial = next(c for c in indices if _primer_argumento(c) == "idx_survey_user")
+        assert any(k.arg == "postgresql_where" for k in parcial.keywords), "idx_survey_user es un índice parcial"
+
+    def test_la_bajada_devuelve_updated_at_de_empatia(self, arbol):
+        # La bajada de la 009 borra `empathy_ratings.updated_at`: si la 016 no la devuelve, `downgrade base` falla.
+        bajada = _funcion(arbol, "downgrade")
+        columnas = [_primer_argumento(c) for c in _llamadas(bajada, "Column")]
+
+        assert columnas.count("updated_at") == 1, "la bajada tiene que recrear `empathy_ratings.updated_at` (Evo 009)"
+
+    def test_la_cabecera_avisa_de_que_la_bajada_no_devuelve_los_datos(self, arbol):
+        cabecera = (ast.get_docstring(arbol) or "").lower()
+
+        assert "no devuelve" in cabecera and "vacías" in cabecera
+
+    def test_anota_cuantas_filas_borra(self, arbol):
+        # Es lo único que queda de lo borrado: el registro del despliegue.
+        subida = _funcion(arbol, "upgrade")
+
+        assert "count(*)" in _cadenas(subida), "la subida no cuenta las filas antes de borrar"
+        assert _llamadas(subida, "info"), "la subida no anota cuántas filas borra"
 
 
 # --- Lo que se queda -----------------------------------------------------------------------------------------

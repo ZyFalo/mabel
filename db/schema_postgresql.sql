@@ -34,6 +34,9 @@
 --               (fase 3 de la reforma del panel admin: identidad del estudiante visible solo para el rol clínico)
 --   2026-10-17  Evolucion 015: +users.token_version, versión de sesión (mig 015, SEG-07)
 --               (cambiar o restablecer la contraseña cierra las demás sesiones)
+--   2026-10-18  Evolucion 016: -survey_responses, -empathy_ratings (mig 016, retiro-del-estudio)
+--               (decisión 63 del PO: los cuestionarios del estudio se hacen y se analizan
+--               fuera de la aplicación; la bajada de la migración las recrea vacías)
 -- =============================================================
 
 -- Requisitos: PostgreSQL 16
@@ -314,30 +317,11 @@ CREATE INDEX idx_audit_logs_action_time  ON audit_logs(action, created_at DESC);
 CREATE INDEX idx_audit_logs_role_time    ON audit_logs(actor_role, created_at DESC);
 
 -- =========================
--- 7) INVESTIGACION
+-- 7) INVESTIGACION -- retirada (Evolucion 016, 2026-10-18)
 -- =========================
-
-CREATE TABLE survey_responses (
-  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id         UUID REFERENCES users(id) ON DELETE SET NULL,
-  instrument      TEXT NOT NULL
-                  CHECK (instrument IN ('sus', 'empathy_rubric', 'wellbeing_pre', 'wellbeing_post')),
-  phase           TEXT NOT NULL
-                  CHECK (phase IN ('pre', 'post')),
-  score           NUMERIC(5,2),
-  raw_data        JSONB,
-  administered_at TIMESTAMPTZ NOT NULL,
-  imported_at     TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  imported_by     UUID REFERENCES users(id) ON DELETE SET NULL,
-
-  -- Un usuario solo puede tener una respuesta por instrumento y fase
-  CONSTRAINT uq_survey_user_instrument_phase
-    UNIQUE (user_id, instrument, phase)
-);
-
-CREATE INDEX idx_survey_instrument_phase ON survey_responses(instrument, phase);
-CREATE INDEX idx_survey_user             ON survey_responses(user_id)
-                                         WHERE user_id IS NOT NULL;
+-- survey_responses (los instrumentos del estudio importados) se borró con la
+-- migracion 016. Las valoraciones de la sesion (session_ratings, seccion 9) y los
+-- grupos de cuentas (users.cohort) se quedan.
 
 -- =========================
 -- 8) CONFIGURACION DEL SISTEMA
@@ -356,33 +340,17 @@ CREATE TABLE system_config (
 );
 
 -- =========================
--- 14) EMPATHY RATINGS [Evolucion 006]
+-- 14) EMPATHY RATINGS -- retirada (Evolucion 016, 2026-10-18)
 -- =========================
--- Calificaciones de empatia por evaluador entrenado (rater) sobre mensajes
--- del asistente. Sustituye la fuente del criterio "empatia >= 4/5 en 80%".
--- Permite multiples raters por mensaje para inter-rater reliability.
-CREATE TABLE empathy_ratings (
-  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  message_id  UUID NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
-  rater_id    UUID REFERENCES users(id) ON DELETE SET NULL,
-  score       INT NOT NULL CHECK (score BETWEEN 1 AND 5),
-  criteria    JSONB,  -- ej: {"empathic_tone":true,"validation":true,"hallucination":false}
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  -- [Evolucion 008] timestamp de la ultima edicion del rating. NULL si el
-  -- rater nunca la edito (created_at sigue siendo el unico registro). Lo
-  -- alimenta PATCH /admin/empathy-ratings/{id} desde el panel.
-  updated_at  TIMESTAMPTZ,
-  CONSTRAINT uq_empathy_ratings_message_rater UNIQUE (message_id, rater_id)
-);
-
-CREATE INDEX idx_empathy_ratings_message ON empathy_ratings(message_id);
-CREATE INDEX idx_empathy_ratings_rater   ON empathy_ratings(rater_id);
+-- empathy_ratings (Evolucion 006: la rubrica de empatia por mensaje) se borro con
+-- la migracion 016, junto con survey_responses. Su UNIQUE, su CHECK y sus dos
+-- indices salieron con la tabla.
 
 -- =========================
 -- 9) RATINGS DE SESION (Mig 011, 2026-05-23)
 -- =========================
 -- session_ratings: calificacion del ESTUDIANTE (1-5 corazones) a SU
--- propia sesion. Distinta de empathy_ratings (inter-rater admin).
+-- propia sesion.
 -- UPSERT idempotente vía UNIQUE constraint (session_id, user_id).
 
 CREATE TABLE session_ratings (
