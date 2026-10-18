@@ -24,7 +24,7 @@ Cada pantalla del estudiante y sus estados (la entrada, el consentimiento, el on
 
 #### Scenario: La matriz, medida
 - **GIVEN** cada pantalla y estado, abierta una vez
-- **WHEN** se recorren los 17 tamaños en los tres modos (normal, instalada y con muesca)
+- **WHEN** se recorren los 17 tamaños en los cuatro modos (normal, instalada, instalada con muesca y la muesca en el navegador)
 - **THEN** ninguna de las cinco medidas falla
 - **Verificado por**: `frontend/e2e/responsive-del-estudiante.spec.ts`, en Chromium (WebKit no está instalado ni declarado en el repositorio)
 

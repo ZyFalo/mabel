@@ -78,8 +78,8 @@
 
 ## 12. La matriz de la decisión 51
 
-- [ ] 12.1 `e2e/responsive-del-estudiante.spec.ts`: pantallas y estados × 17 tamaños × tres modos, con las cinco medidas de D21
-- [ ] 12.2 Arreglar lo que encuentre
+- [x] 12.1 `e2e/responsive-del-estudiante.spec.ts`: 23 pantallas y estados (la portada, entrar, el registro, recuperar la contraseña, el consentimiento, el onboarding, Inicio, el check-in, el chat, esperando y con un turno sin respuesta, confirmar el fin, el panel SOS, Ajustes y sus seis diálogos, el modo voz, el detalle y el cierre) × 17 tamaños × cuatro modos, una prueba por pantalla y modo (92), con las medidas de D21. La emulación de la aplicación instalada por CDP no hacía nada; se emula desde la página y se comprueba (2026-10-18)
+- [ ] 12.2 Arreglar lo que encuentre. Hecho (`938f4d5`): el pie del check-in no seguía la zona segura al girar (13 px de pregunta bajo el pie); el detalle no reservaba el alto de su pie (los corazones, enteros debajo al tabular, a 320 con muesca); y en el navegador con muesca el botón del menú tapaba la miga «Inicio». Mutaciones M51a, M51b y M51c (la matriz, con cada arreglo revertido) y M51d (el pie del check-in desbordando por los lados): caen. Falta: Ajustes, ocultar el historial (en horizontal y a 320, un control se pisa con «Ocultar mi historial» y «Cancelar») y Ajustes, ver mis datos (a 320 se desplaza de lado; a 320 y 360 se corta «Preparando tus datos…»)
 - [ ] 12.3 Capturas para el PO (390 × 844, 768 × 1024 y 1440 × 900) con su `RESUMEN.md`
 
 ## 13. Fase 9 y documentación (decisión 3)
