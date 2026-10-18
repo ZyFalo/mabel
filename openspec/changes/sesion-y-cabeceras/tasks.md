@@ -35,7 +35,8 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
   - que `DELETE /users/me/messages` (`data_control_router.py:219-245`) sigue sin consumidor;
   - la sección «Mis datos» (`Settings.tsx:1246-1287`, o su ruta nueva si ⑪ la movió);
   - la deriva de `DATA_RETENTION_POLICY.md:29` y `:103`, `ADMIN_PANEL.md:837` y `data_control_router.py:215`.
-- [ ] 1.6 Comprobar SEG-11 (`safety_event_router.py:12-30`) y reproducir contra PostgreSQL local que un `session_id` inexistente da hoy 500 por la clave foránea.
+- [x] 1.6 Comprobar SEG-11 (`safety_event_router.py:12-30`) y reproducir contra PostgreSQL local que un `session_id` inexistente da hoy 500 por la clave foránea.
+  - 2026-10-17: la ruta seguía igual. Reproducido con `tests/postgres/test_evento_del_panel_sos_en_postgres.py` sobre el código anterior: 500 por `ForeignKeyViolationError` (`safety_events_session_id_fkey`). Detalle en `design.md` (contexto de SEG-11).
 - [ ] 1.7 **(orquestador, solo lectura)** Con el usuario de solo lectura de producción:
   - `SELECT version_num FROM alembic_version` (se espera `014_clinical_reviewer_role`);
   - `SELECT count(*) FROM audit_logs WHERE detail ? 'email'`;
@@ -118,11 +119,12 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
 ## 6. El evento del panel SOS solo apunta a conversaciones propias (SEG-11)
 
-- [ ] 6.1 Escribir `backend/tests/test_evento_del_panel_sos.py` (conversación propia, visible y oculta; ajena; inexistente; sin sesión) y comprobar que hoy fallan la ajena y la inexistente. El arreglo:
+- [x] 6.1 Escribir `backend/tests/test_evento_del_panel_sos.py` (conversación propia, visible y oculta; ajena; inexistente; sin sesión) y comprobar que hoy fallan la ajena y la inexistente. El arreglo:
   - comprobar la propiedad con `SessionRepository.get_by_id(…, include_hidden=True)`;
   - en los demás casos, registrar sin sesión y dejar un aviso sin identificadores.
 
   Luego, suites y la e2e del panel SOS, y mutaciones M18, M19 y M20. En el mismo commit, `docs/API_REFERENCE.md` (`POST /safety-events`).
+  - 2026-10-17: 8 pruebas (antes del arreglo caían 4: ajena, inexistente y las dos del aviso) y 2 contra PostgreSQL. `FakeAsyncSession` (`tests/support.py`) sirve ahora `sessions` y `safety_events` y evalúa `IS NULL`, `!=` e `IN`. Mutaciones: M18 (ajena e inexistente), M19 y M20 caen; también las tres añadidas para el aviso (sin aviso, aviso con el id, aviso con la conversación propia). La e2e del panel SOS no se corrió aquí: `sos-panel.spec.ts` solo prueba el foco y Escape, no el POST, que además no espera la respuesta (`SosPanel.tsx`); entra en la serie completa del orquestador.
 
 ## 7. Cambiar o restablecer la contraseña cierra las demás sesiones (SEG-07)
 

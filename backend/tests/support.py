@@ -38,6 +38,13 @@ vez de mentir. Y `delete` de un `User` emula el `ON DELETE SET NULL` de
 `audit_logs.actor_id`, para que una limpieza escrita después del DELETE no
 encuentre nada, igual que en Postgres.
 
+Lo mismo, desde el 2026-10-17, con `sessions` y `safety_events` (cambio
+`sesion-y-cabeceras`): el evento del panel de ayuda busca la conversación de
+quien lo envía, y los dos caminos de borrado retiran las notas clínicas de los
+eventos de la cuenta. Se sirven con `cumple_el_where`, que para eso sabe
+también `IS NULL`, `!=` e `IN`. Y borrar un `User` pone a NULL el `user_id` de
+sus eventos, como el `ON DELETE SET NULL` de `safety_events.user_id`.
+
 Desde el 2026-09-26 (R2-5) sabe además si tiene una **transacción abierta**,
 que en la sesión real es una conexión del pool retenida hasta el siguiente
 `commit()` o `rollback()`. La abren las lecturas y las escrituras (`execute`,
@@ -64,6 +71,8 @@ from sqlalchemy.sql.elements import BinaryExpression, BindParameter, BooleanClau
 
 from app.models.audit_log import AuditLog
 from app.models.password_reset_token import PasswordResetToken
+from app.models.safety_event import SafetyEvent
+from app.models.session import Session
 from app.models.user import User
 
 
@@ -168,12 +177,12 @@ def _valor_en_la_fila(expr: Any, fila: Any) -> Any:
 
 
 def cumple_el_where(expr: Any, fila: Any) -> bool:
-    """¿Cumple esta fila el WHERE? Resuelve `=`, `AND`, `OR`, `IS [NOT] NULL` y el `->>` de JSONB.
+    """¿Cumple esta fila el WHERE? Resuelve `=`, `!=`, `IN`, `IS [NOT] NULL`, `AND`, `OR` y el `->>` de JSONB.
 
-    Con la semántica de SQL: `NULL = x` no es verdadero. Hasta el
-    2026-09-22 el doble de la bitácora adivinaba el WHERE por sus
-    parámetros, y eso dejaba pasar un criterio aflojado —«cualquier fila
-    cuyo destino sea la cuenta»— que borraría la IP de los administradores.
+    Con la semántica de SQL: `NULL = x`, `NULL != x` y `NULL IN (…)` no son
+    verdaderos. Hasta el 2026-09-22 el doble de la bitácora adivinaba el WHERE
+    por sus parámetros, y eso dejaba pasar un criterio aflojado —«cualquier
+    fila cuyo destino sea la cuenta»— que borraría la IP de los administradores.
     """
     if expr is None:
         return True
@@ -182,16 +191,19 @@ def cumple_el_where(expr: Any, fila: Any) -> bool:
     if isinstance(expr, BooleanClauseList) and expr.operator in (operators.or_, operators.and_):
         resultados = [cumple_el_where(c, fila) for c in expr.clauses]
         return any(resultados) if expr.operator is operators.or_ else all(resultados)
-    if isinstance(expr, BinaryExpression) and expr.operator is operators.eq:
-        izquierda, derecha = _valor_en_la_fila(expr.left, fila), _valor_en_la_fila(expr.right, fila)
-        return izquierda is not None and derecha is not None and izquierda == derecha
-    if (
-        isinstance(expr, BinaryExpression)
-        and expr.operator in (operators.is_, operators.is_not)
-        and isinstance(expr.right, Null)
-    ):
+    if isinstance(expr, BinaryExpression) and expr.operator in (operators.is_, operators.is_not):
+        if not isinstance(expr.right, Null):
+            raise NotImplementedError("el doble solo sabe evaluar `IS [NOT] NULL`: actualízalo")
         es_nulo = _valor_en_la_fila(expr.left, fila) is None
         return es_nulo if expr.operator is operators.is_ else not es_nulo
+    if isinstance(expr, BinaryExpression) and expr.operator in (operators.eq, operators.ne):
+        izquierda, derecha = _valor_en_la_fila(expr.left, fila), _valor_en_la_fila(expr.right, fila)
+        if izquierda is None or derecha is None:
+            return False
+        return izquierda == derecha if expr.operator is operators.eq else izquierda != derecha
+    if isinstance(expr, BinaryExpression) and expr.operator is operators.in_op:
+        izquierda = _valor_en_la_fila(expr.left, fila)
+        return izquierda is not None and izquierda in _valor_en_la_fila(expr.right, fila)
     raise NotImplementedError(f"el doble no sabe evaluar {type(expr).__name__}: actualízalo")
 
 
@@ -256,12 +268,18 @@ class FakeAsyncSession:
         users: list[User] | None = None,
         bitacora: list[AuditLog] | None = None,
         enlaces: list[PasswordResetToken] | None = None,
+        *,
+        eventos: list[SafetyEvent] | None = None,
+        sesiones: list[Session] | None = None,
     ) -> None:
         self.users: dict[uuid.UUID, User] = {u.id: u for u in (users or [])}
         # Filas de `audit_logs` que «ya existían» antes de la prueba.
         self.bitacora: list[AuditLog] = list(bitacora or [])
         # Filas de `password_reset_tokens` que «ya existían».
         self.enlaces: list[PasswordResetToken] = list(enlaces or [])
+        # Y de `safety_events` y `sessions`, servidas igual que la bitácora.
+        self.eventos: list[SafetyEvent] = list(eventos or [])
+        self.sesiones: list[Session] = list(sesiones or [])
         self.added: list[Any] = []
         self.deleted: list[Any] = []
         self.statements: list[Any] = []
@@ -276,13 +294,19 @@ class FakeAsyncSession:
         # tabla, no el mismo objeto que `User.__table__`.
         if isinstance(stmt, Update) and stmt.table.name in (User.__tablename__, PasswordResetToken.__tablename__):
             return self._actualizar(stmt)
-        if _entidad(stmt) is AuditLog:
+        entidad = _entidad(stmt)
+        if entidad is AuditLog:
             # Las que ya había y las añadidas en esta sesión: la real hace
             # autoflush antes de consultar, así que también las ve.
             filas = self.bitacora + self.audit_rows
             return FakeResult([f for f in filas if cumple_el_where(stmt.whereclause, f)])
-        if _entidad(stmt) is PasswordResetToken:
+        if entidad is PasswordResetToken:
             return FakeResult([f for f in self.todos_los_enlaces if cumple_el_where(stmt.whereclause, f)])
+        if entidad is SafetyEvent:
+            filas = self.eventos + [obj for obj in self.added if isinstance(obj, SafetyEvent)]
+            return FakeResult([f for f in filas if cumple_el_where(stmt.whereclause, f)])
+        if entidad is Session:
+            return FakeResult([f for f in self.sesiones if cumple_el_where(stmt.whereclause, f)])
         wanted = _bound_uuids(stmt)
         correos = _bound_emails(stmt)
 
@@ -363,6 +387,11 @@ class FakeAsyncSession:
             for fila in self.bitacora + self.audit_rows:
                 if fila.actor_id == obj.id:
                     fila.actor_id = None
+            # Y `safety_events.user_id`, también ON DELETE SET NULL (D-14): lo
+            # que tenga que leer los eventos de la cuenta va antes del DELETE.
+            for evento in self.eventos:
+                if evento.user_id == obj.id:
+                    evento.user_id = None
 
     # ----- ayudas para afirmar sobre el rastro ---------------------------
 

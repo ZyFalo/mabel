@@ -390,14 +390,16 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Auth**: JWT + consent OK
 - **Request body** (`CreateSafetyEventRequest`):
   ```json
-  {"event_type": "risk_detected | redirect_shown | user_report", "payload": {...}, "session_id": "uuid | null"}
+  {"event_type": "redirect_shown", "payload": {"trigger": "manual | auto", "lines_shown": ["string"]}, "session_id": "uuid | null"}
   ```
+  Solo `redirect_shown`, con un `payload` cerrado (`extra="forbid"`, como mucho 20 líneas) desde el 2026-09-14: `risk_detected` lo crea el filtro de riesgo y `user_report`, el reporte de una respuesta; aceptarlos aquí solo servía para fabricarlos. Otro tipo u otra clave, **422**.
 - **Response 201** (`SafetyEventResponse`):
   ```json
   {"id": "uuid", "event_type": "string", "payload": {...} | null, "status": "active", "created_at": "iso8601"}
   ```
-- **Notas**: usado por el frontend para registrar `redirect_shown` cuando el SOS overlay aparece. `risk_detected` lo crea el backend a partir del pipeline de guardrails.
-- **Implementación**: `safety_event_router.py:12`
+- **La conversación, solo si es del estudiante** (SEG-11, 2026-10-17): `session_id` se guarda si la conversación es de quien envía el evento, también si la tiene oculta. Si es de otra persona o ya no existe, el evento se registra **igual, sin conversación**, y responde **201**; queda un aviso en el registro del servidor, sin identificadores. Hasta esa fecha se guardaba el que llegara: el de otra persona le atribuía el evento a su conversación, y el de una conversación recién borrada —el panel lee la conversación de la URL— chocaba con la clave foránea y daba **500**, con lo que el evento se perdía. No se rechaza con 403 a propósito (D10 del cambio `sesion-y-cabeceras`): el panel sí se mostró, y perder el evento sería perder una señal de seguridad.
+- **Notas**: lo usa el panel SOS (`SosPanel.tsx`) cada vez que se abre. `user_id` sale siempre del token.
+- **Implementación**: `safety_event_router.py:46`
 
 ---
 

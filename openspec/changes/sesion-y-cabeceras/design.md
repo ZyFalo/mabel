@@ -71,6 +71,7 @@ Verificado el 2026-09-27 sobre `ef68825` (`release/testing`), con las versiones 
 - `create_safety_event` guarda `session_id=body.session_id` sin mirar de quién es (`safety_event_router.py:21`).
 - El panel lee la sesión de la URL (`StudentLayout.tsx:44`), y el POST no espera respuesta: `.catch(() => {})` (`SosPanel.tsx:65-74`).
 - `SessionRepository.get_by_id` excluye por defecto las conversaciones ocultas (`session_repository.py:22-38`).
+- **Comprobado el 2026-10-17 (tarea 1.6)**: la ruta seguía igual (`safety_event_router.py:12-30`, el `session_id` en `:21`); el panel lee ahora la sesión en `StudentLayout.tsx:45` y envía el POST en `SosPanel.tsx:69-74`. El 500 se reprodujo contra PostgreSQL local con `tests/postgres/test_evento_del_panel_sos_en_postgres.py::test_una_sesion_inexistente_no_da_500` sobre el código anterior: `IntegrityError` (`ForeignKeyViolationError` en `safety_events_session_id_fkey`), respuesta 500 y ningún evento guardado. Un `session_id` que no es un UUID no llega a la base: lo para la validación con 422.
 
 **Servidor del modelo (SEG-13)**
 - `.env.example:32-33` publica la URL de Modal y `LLM_API_KEY=not-used`, mientras `DEPLOY_RUNBOOK.md:133-134` y §4.3 dicen que la clave es obligatoria.
