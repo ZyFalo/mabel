@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import apiClient from '../../api/client'
+import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
 import { formatApiError } from '../../utils/apiError'
 import { plural as pluralCompartido } from '../../utils/plural'
 import { useToastStore } from '../../stores/toastStore'
@@ -605,7 +606,9 @@ function FormatSheet({ spec }: { spec: KindSpec }) {
       </div>
 
       {/* Ejemplo. `overflow-x` propio: una fila de CSV es larga y el
-          contenedor de la página nunca debe desplazarse en horizontal. */}
+          contenedor de la página nunca debe desplazarse en horizontal. Es una
+          región con nombre que recibe el foco (DEF-24): sin eso, quien usa el
+          teclado no podía desplazarla y no veía el final de la fila. */}
       <div
         style={{
           border: '1px solid var(--ink-200)',
@@ -614,7 +617,12 @@ function FormatSheet({ spec }: { spec: KindSpec }) {
           background: 'var(--white)',
         }}
       >
-        <div style={{ overflowX: 'auto' }}>
+        <div
+          role="region"
+          aria-label="Ejemplo del archivo, con su cabecera"
+          tabIndex={0}
+          style={{ overflowX: 'auto' }}
+        >
           <pre
             style={{
               margin: 0,
@@ -1124,7 +1132,15 @@ function AcceptedRows({ rows, spec }: { rows: ImportRow[]; spec: KindSpec }) {
           overflow: 'hidden',
         }}
       >
-        <div style={{ overflowX: 'auto' }}>
+        {/* Una región con nombre que recibe el foco (DEF-24): con muchas
+            columnas la tabla se desplaza de lado, y sin foco no se alcanzaba
+            con el teclado. */}
+        <div
+          role="region"
+          aria-label="Las líneas que se van a guardar"
+          tabIndex={0}
+          style={{ overflowX: 'auto' }}
+        >
           <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 'var(--text-xs)' }}>
             <thead>
               <tr style={{ background: 'var(--ink-50)' }}>
@@ -1450,50 +1466,14 @@ export default function StudyImports() {
   const willWrite = preview ? preview.will_create + preview.will_update : 0
 
   return (
-    <div
-      className="fade-in"
-      style={{ padding: 32, maxWidth: 1180, margin: '0 auto', fontFamily: 'var(--font-sans)' }}
-    >
-      <header style={{ marginBottom: 22 }}>
-        <p
-          style={{
-            fontSize: 'var(--text-xs)',
-            fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: '0.18em',
-            color: 'var(--mabel-700)',
-            opacity: 0.85,
-            margin: 0,
-          }}
-        >
-          Datos del piloto
-        </p>
-        <h1
-          style={{
-            fontSize: 28,
-            fontWeight: 800,
-            color: 'var(--ink-900)',
-            marginTop: 6,
-            marginBottom: 0,
-            letterSpacing: '-0.02em',
-            lineHeight: 1.15,
-          }}
-        >
-          Cargar datos del estudio
-        </h1>
-        <p
-          style={{
-            fontSize: 'var(--text-base)',
-            lineHeight: 1.6,
-            color: 'var(--ink-500)',
-            margin: '8px 0 0',
-            maxWidth: 680,
-          }}
-        >
-          Las encuestas y las valoraciones de empatía se responden fuera de la plataforma. Aquí se
-          suben, se revisan antes de guardar y pasan a alimentar la pestaña «Estudio» de Métricas.
-        </p>
-      </header>
+    // El contenedor y la cabecera comunes (DEF-11): con su propio ancho de
+    // 1180 px, el título caía 20 px a la derecha del de las demás páginas.
+    <PaginaDelPanel>
+      <CabeceraDePagina
+        antetitulo="Datos del piloto"
+        titulo="Cargar datos del estudio"
+        descripcion="Las encuestas y las valoraciones de empatía se responden fuera de la plataforma. Aquí se suben, se revisan antes de guardar y pasan a alimentar la pestaña «Estudio» de Métricas."
+      />
 
       <StepRail step={step} />
 
@@ -1825,7 +1805,7 @@ export default function StudyImports() {
           )}
         </div>
       )}
-    </div>
+    </PaginaDelPanel>
   )
 }
 

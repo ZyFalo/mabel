@@ -779,6 +779,8 @@ cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 
 **Por qué existe.** Los tres criterios de éxito de la tesis se leen de `survey_responses` y `empathy_ratings`, y hasta esta fase **ninguna de las dos tablas tenía un endpoint que escribiera en ella**. La pestaña «Estudio» de Métricas (§6.6) enseñaba ceros porque no había por dónde meter los datos. Los tres instrumentos se recogen **fuera de la aplicación** —dos encuestas y una rúbrica, rellenadas por personas en una hoja de cálculo—, así que la vía de entrada es la misma para los tres: subir el CSV, ver qué va a pasar, confirmar.
 
+**La página (2026-10-17, cambio `repaso-del-panel`).** Usa el contenedor y la cabecera comunes: con su propio ancho de 1180 px, el título caía 20 px a la derecha del de las demás páginas (DEF-11). Las dos zonas que se desplazan de lado —el ejemplo del archivo y la tabla de las líneas que se van a guardar— son regiones con nombre que reciben el foco (DEF-24): sin eso, quien usa el teclado no alcanzaba el final de una fila. El flujo de dos pasos no cambia. axe en Chromium, sin violaciones (tampoco `scrollable-region-focusable`) ni desplazamiento lateral a 320, 390, 768 y 1440 px.
+
 ### 8.bis.1 Los dos formatos
 
 | `kind` | Cabecera exacta | Escribe en | Alimenta |

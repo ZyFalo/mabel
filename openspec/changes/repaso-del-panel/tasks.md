@@ -55,7 +55,7 @@
 
 ## 8. Cargar datos del estudio
 
-- [ ] 8.1 Contenedor y cabecera comunes (DEF-11); las dos regiones desplazables alcanzables con el teclado (DEF-24).
+- [x] 8.1 (2026-10-17: axe sin `scrollable-region-focusable` a 320, 390, 768 y 1440) Contenedor y cabecera comunes (DEF-11); las dos regiones desplazables alcanzables con el teclado (DEF-24).
 
 ## 9. Configuración
 
