@@ -157,6 +157,7 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 68 | La guarda de números (B1, decisión 55) | Deja pasar las líneas configuradas más la 106, la 123 y la 155 que nombra el prompt fijo, y se aceptan sus tres escapes conocidos («Otra opción: 141», «El de la EPS es el 3456», «320 – 106 – 106»): a cambio, ningún verbo de contacto suelto corta una respuesta | Sí |
 | 69 | El «bloqueo de estudio» de Configuración | Se queda: protege la configuración durante el piloto y no depende de la carga de resultados que retira la 63 | Sí |
 | 70 | La encuesta final | Aprobada la versión 3 (29 preguntas en seis secciones, con sus criterios y su cálculo); va al Capítulo III y a un anexo de la tesis, y el análisis al Capítulo IV cuando haya respuestas | Sí |
+| 71 | El rediseño D1 terminado | Aprobado tal como se ve en las capturas del 18-oct (el estudiante y el panel, antes y después), con los textos de P06 que aprobó antes. Sale justo detrás de la primera tanda, con una copia de la base antes, porque la migración 016 borra las dos tablas del estudio | Sí |
 
 ---
 
@@ -354,7 +355,7 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 | B | B3 `resumen-diario-al-revisor` | **Integrado**. Primera tanda; el PO crea el servicio cron después (§5) |
 | C | C1 `motores-declarados` | **Integrado**, con sus valores por defecto coherentes. Primera tanda; un arreglo del saludo, en curso |
 | C | C2 `institucion-en-un-sitio` | Pendiente: empieza cuando entre D1 |
-| D | D1 `pulido-de-la-interfaz` | El panel (`repaso-del-panel`, que absorbe ⑬) está terminado, revisado e integrado con el retiro del estudio (`retiro-del-estudio`, decisión 63, migración 016) en la rama `feat/cierre-d1`. El lado del estudiante, en curso. Sale cuando el PO apruebe las capturas y los textos de P06, y antes hace falta una copia de la base (la 016 borra dos tablas) |
+| D | D1 `pulido-de-la-interfaz` | El panel (`repaso-del-panel`, que absorbe ⑬) está terminado, revisado e integrado con el retiro del estudio (`retiro-del-estudio`, decisión 63, migración 016) en la rama `feat/cierre-d1`. El lado del estudiante, en curso. **Aprobado por el PO** (decisión 71, con los textos de P06). Sale justo detrás de la primera tanda, con una copia de la base antes (la 016 borra dos tablas) |
 | E | ⑬ `coherencia-del-panel` | Absorbido por `repaso-del-panel` (D1) |
 | E | ⑫ `ci-completo` | Grupos 1 a 6 integrados: migraciones y PostgreSQL en cada push, verificador de la documentación bloqueante. Quedan la siembra y el job e2e |
 | E | ⑮ `rendimiento` | E-4, E-3b y el desempate del consentimiento integrados. Quedan E-5 y PER2-05 |
