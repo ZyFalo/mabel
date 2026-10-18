@@ -9,7 +9,9 @@ Se ejecutan solo si `PRUEBAS_POSTGRES_URL` apunta a una base **desechable**: su
 nombre tiene que contener «prueba» o «test», para que nadie las lance por error
 contra la base de desarrollo. Crean las tablas con los modelos si faltan
 (`create_all`) y borran solo lo que crean. Sin la variable, se saltan: es lo
-que se quiere en una máquina sin base.
+que se quiere en una máquina sin base. La de la limpieza de los datos de prueba
+es la excepción: crea y borra sus propias bases, en el mismo servidor, migradas
+con `alembic upgrade head` (`test_limpieza_de_datos_de_prueba_en_postgres.py`).
 
 El CI las corre en cada push, en el job `postgres` (`.github/workflows/ci.yml`),
 contra un PostgreSQL 18 que levanta el propio job. Ahí un salto sería el peor

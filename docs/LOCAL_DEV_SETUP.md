@@ -291,6 +291,8 @@ python -m pytest tests/postgres -v
 dropdb mabel_ci_prueba
 ```
 
+La prueba de la limpieza de los datos de prueba (`tests/postgres/test_limpieza_de_datos_de_prueba_en_postgres.py`) no usa esa base: crea y borra las suyas (`prueba_limpieza_…`), en el mismo servidor y con la misma credencial, y las migra con `alembic upgrade head`. El rol tiene que poder crear bases, como el de `createdb` del paso 1.
+
 Si `alembic check` dice «New upgrade operations detected», un modelo cambió sin su migración. Si `downgrade base` falla, hay un `downgrade()` que no se puede ejecutar. `alembic check` **no ve** las restricciones CHECK ni el predicado de los índices parciales (el paso 3 del bloque anterior: autogenerate tampoco): esos cambios se prueban a mano o con una prueba en `backend/tests/postgres/`. Si `PRUEBAS_POSTGRES_URL` apunta a una base que no se llama como una desechable (la de desarrollo, `mabel_ia`), las pruebas `postgres` se niegan a correr, y con `PRUEBAS_POSTGRES_OBLIGATORIAS=1` fallan la recolección diciéndolo.
 
 ---

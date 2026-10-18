@@ -80,7 +80,9 @@
 -- operador de interrogación de JSONB ni las clases de caracteres entre dos
 -- puntos, que DBeaver puede tomar por parámetros. Una prueba lo ejecuta contra
 -- PostgreSQL (`backend/tests/postgres/test_limpieza_de_datos_de_prueba_en_postgres.py`),
--- y otra, sin base, falla si se añade una tabla al modelo y este bloque no la
+-- sobre el esquema que dejan las migraciones de Alembic, y comprueba además que
+-- cada fila que se queda sigue idéntica: la guarda 4 solo ve filas que faltan.
+-- Otra, sin base, falla si se añade una tabla al modelo y este bloque no la
 -- nombra (`backend/tests/test_limpieza_de_datos_de_prueba.py`).
 
 DO $$
