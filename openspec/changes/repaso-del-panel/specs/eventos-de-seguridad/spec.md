@@ -27,7 +27,7 @@ Para el administrador, la cola de eventos SHALL pintarse como una lista de event
 ## ADDED Requirements
 
 ### Requirement: La cola dice cuánto queda sin revisar antes del primer evento
-La cola de eventos SHALL decir, antes de los filtros y de la lista, cuántos eventos quedan sin revisar y en qué orden salen («lo pendiente y lo más grave primero»). La cifra SHALL ser la misma que el contador del menú lateral (`useAdminStore.activeSafetyEvents`), sin pedir nada nuevo al servidor. Con cero SHALL decir que no hay nada sin revisar; sin dato todavía, NO SHALL pintar un cero. Al marcar un evento, el contador SHALL volver a pedirse en el momento, sin esperar al sondeo del menú. Bajo 768 px, los filtros y la escala de severidad SHALL empezar plegados, de modo que el contador y el primer evento queden en la primera pantalla.
+La cola de eventos SHALL decir, antes de los filtros y de la lista, cuántos eventos quedan sin revisar y en qué orden salen («lo pendiente y lo más grave primero»). La cifra SHALL ser la misma que el contador del menú lateral (`useAdminStore.activeSafetyEvents`), sin pedir nada nuevo al servidor. Con cero SHALL decir que no hay nada sin revisar; sin dato todavía, NO SHALL pintar un cero; y si el último sondeo falló, SHALL decir que no se pudo comprobar, nunca que no hay nada. Lo medido para una cuenta NO SHALL valer para la siguiente que entre en la misma pestaña. Al marcar un evento, el contador SHALL volver a pedirse en el momento, sin esperar al sondeo del menú. Bajo 768 px, los filtros y la escala de severidad SHALL empezar plegados, de modo que el contador y el primer evento queden en la primera pantalla.
 
 #### Scenario: El contador
 - **GIVEN** el menú lateral con 247 eventos sin revisar
@@ -47,10 +47,22 @@ La cola de eventos SHALL decir, antes de los filtros y de la lista, cuántos eve
 - **THEN** el contador se vuelve a pedir en ese momento
 - **Verificado por**: `frontend/src/pages/admin/__pruebas__/cola-de-eventos-en-el-movil.test.tsx`
 
+#### Scenario: Un sondeo que falla después de un cero
+- **GIVEN** un cero medido y, después, un sondeo que falla
+- **WHEN** se pinta la cola
+- **THEN** dice «No se pudo comprobar cuántos quedan sin revisar» y no «Nada sin revisar», y el contador del menú enseña un «?» con esa frase
+- **Verificado por**: `frontend/src/stores/__pruebas__/contadores-del-panel.test.ts`, `frontend/src/pages/admin/__pruebas__/cola-de-eventos-en-el-movil.test.tsx` y `frontend/src/components/admin/__pruebas__/barra-lateral.test.tsx`
+
+#### Scenario: Otra cuenta en la misma pestaña
+- **GIVEN** contadores medidos para una cuenta
+- **WHEN** se cierra la sesión o entra otra cuenta, o llega tarde una respuesta pedida por la anterior
+- **THEN** los contadores vuelven a «sin medir» y la respuesta tardía se descarta
+- **Verificado por**: `frontend/src/stores/__pruebas__/contadores-del-panel.test.ts`
+
 #### Scenario: Guarda invertida
-- **WHEN** la cola deja de pintar el contador, o deja de pedirlo al marcar un evento
+- **WHEN** la cola deja de pintar el contador, o deja de pedirlo al marcar un evento; o un sondeo fallido deja el cero en pie, o los contadores no se reinician al cambiar de cuenta
 - **THEN** cae la prueba
-- **Verificado por**: mutaciones D1P-M26 y M26b del diseño
+- **Verificado por**: mutaciones D1P-M26, M26b y M48 a M48e del diseño
 
 ### Requirement: La vista por conversaciones llega a todos los eventos
 La vista por conversaciones de revisión clínica SHALL paginar de 100 en 100 eventos, con el mismo componente de paginación que la lista, y SHALL decir que una conversación con eventos en dos páginas aparece en las dos.

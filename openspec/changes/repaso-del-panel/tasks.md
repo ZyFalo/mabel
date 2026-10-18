@@ -103,3 +103,15 @@
 - [x] 15.3 Fuera la tarjeta del SUS del Resumen: tres cifras en «Cómo se usa», aunque el servidor mande `sus_avg`.
 - [x] 15.4 Las pruebas y e2e que los nombraban, ajustadas (`apoyo-panel`, `panel-accesibilidad`, `panel-estados`, `politica-de-contenido`, la carga diferida y el escaneo de la capa compartida); mutaciones D1P-M41 a M44.
 - [x] 15.5 `docs/ADMIN_PANEL.md` (§2, §3, §6, §6.6, §7, §8.bis, §11), `docs/FRONTEND_COMPONENTS.md`, `docs/TESTING_STRATEGY.md`, `CLAUDE.md` y las dos excepciones del verificador.
+
+## 16. Los nueve hallazgos de la revisión de código (2026-10-18)
+
+- [x] 16.1 La barra de páginas, solo con datos y sin error, en la cola en lista y Reportes (D1P-M46 y M46b caen).
+- [x] 16.2 La línea de 20 s del Resumen, con `ejeDeLatencia` compartido por el Resumen y Rendimiento (D1P-M47 y M47b caen); capturas del Resumen, de nuevo.
+- [x] 16.3 Los contadores con tres estados, reiniciados al cambiar de cuenta; la cola y el menú dicen que no se pudo comprobar (D1P-M48 a M48e caen).
+- [x] 16.4 Las fechas del panel en Bogotá, y sus «hoy» también (D1P-M49, M49b y M49c caen).
+- [x] 16.5 La voz de la ficha sin `accessibility`, con la regla de la app (D1P-M51 cae).
+- [x] 16.6 `_to_dt` delega en `core/fechas.py` (D1P-M52 cae).
+- [x] 16.7 El predicado del saludo, junto al modelo, para el servicio y el guion de la tesis (D1P-M53 cae; las pruebas de PostgreSQL de la tasa y la latencia, en verde bajo `pg.lock`).
+- [x] 16.8 Las pestañas de Métricas sustituyen la entrada del historial (D1P-M50 cae).
+- [x] 16.9 La cabecera de `Dashboard.tsx`, sin la usabilidad.

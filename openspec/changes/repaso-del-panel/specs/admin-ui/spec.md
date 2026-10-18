@@ -70,6 +70,13 @@ Las cifras SHALL ser las mismas que antes del cambio, y NO SHALL añadirse ning�
 - **THEN** no aparece «Usabilidad (SUS)» ni la cifra, y «Cómo se usa» enseña tres cifras
 - **Verificado por**: `frontend/src/pages/admin/__pruebas__/resumen-por-preguntas.test.tsx`, caso «no enseña el SUS ni nada de los cuestionarios del estudio, aunque llegue»
 
+#### Scenario: La línea de 20 s se ve aunque la media quede por debajo
+
+- **GIVEN** tiempos de respuesta por día de entre 9,8 y 12,4 s
+- **WHEN** se pinta la gráfica del tiempo de respuesta
+- **THEN** el eje llega a 20 s y la línea de referencia se pinta (el mismo cálculo, `ejeDeLatencia`, que Métricas → Rendimiento)
+- **Verificado por**: `frontend/src/utils/__pruebas__/ejes-de-graficas.test.ts` y `frontend/e2e/panel-estados.spec.ts` («Resumen · la línea de 20 s se ve aunque la media quede por debajo»), mutaciones D1P-M47 y M47b
+
 #### Scenario: El eje de segundos no repite marcas
 
 - **GIVEN** tiempos de respuesta por día de entre 0,1 y 1,8 s
@@ -117,6 +124,13 @@ Reportes, Eventos de seguridad (para el administrador) y la Bitácora SHALL ofre
 - **WHEN** se recorre el código de Usuarios, Reportes, Eventos de seguridad y la Bitácora
 - **THEN** las cuatro importan `DataTable`, `FilterBar`, `RangoDeFechas`, `Pagination` y `useListadoAdmin`, y ninguna define su propia píldora ni su propio distintivo de severidad
 - **Verificado por**: `frontend/src/test/capa-compartida-del-panel.test.ts`
+
+#### Scenario: Tras un fallo, la lista no dice cuántos hay
+
+- **GIVEN** que el servidor falla al pedir la lista de la cola o de Reportes
+- **WHEN** se pinta la página
+- **THEN** sale el aviso rojo y no la barra de páginas («Mostrando 0 – 0 de 0» diría que no hay ninguno)
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/paginacion-tras-un-fallo.test.tsx`, mutaciones D1P-M46 y M46b
 
 #### Scenario: Exportar CSV seudonimiza
 
@@ -187,6 +201,13 @@ El pie SHALL llevar «Cerrar» y un único desplegable «Acciones sobre la cuent
 - **THEN** dice que escucha a Mabel en voz alta y que le habla por voz, y no hay fila «Voz elegida»
 - **Verificado por**: `frontend/src/components/admin/__pruebas__/ficha-con-acciones-agrupadas.test.tsx` y la prueba del backend de la ficha
 
+#### Scenario: Sin `accessibility`, lo que hace la app
+
+- **GIVEN** un estudiante con fila de preferencias y `accessibility` nula
+- **WHEN** el administrador abre su ficha
+- **THEN** dice que le habla a Mabel por voz y que no la escucha en voz alta, como la app (`voice_enabled !== false`); solo sin fila de preferencias dice «Sin datos»
+- **Verificado por**: `backend/tests/test_ficha_del_estudiante.py::TestLaVoz`, mutación D1P-M51
+
 #### Scenario: Cuentas administrativas protegidas
 
 - **GIVEN** la ficha de una cuenta `admin`
@@ -211,6 +232,13 @@ La página `/admin/metrics` SHALL tener cuatro pestañas, navegables con las fle
 - **WHEN** se pinta Métricas en un móvil
 - **THEN** las cuatro pestañas van de dos en dos, sin una fila desigual, y la activa es la única en el orden del tabulador
 - **Verificado por**: `frontend/src/components/admin/__pruebas__/pestanas.test.tsx` y `frontend/e2e/panel-responsive.spec.ts`
+
+#### Scenario: Cambiar de pestaña no llena el historial
+
+- **GIVEN** Métricas abierta desde otra página
+- **WHEN** se recorren las pestañas con las flechas y se pulsa «Atrás»
+- **THEN** se sale de Métricas: cada pestaña sustituye la entrada del historial
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/pestanas-sin-historial.test.tsx`, mutación D1P-M50
 
 #### Scenario: Un enlace viejo a la pestaña Estudio
 
@@ -286,7 +314,7 @@ La página `/admin/logs` («Bitácora») SHALL renderizar `audit_logs` con el pa
 
 ### Requirement: Los filtros por fecha del panel cortan el día en Bogotá
 
-Los filtros «Desde» y «Hasta» de Reportes (listado y CSV), Usuarios (fecha de registro), la Bitácora (listado y CSV) y la cola de eventos SHALL cortar el día en la zona de Bogotá: pedir el día D SHALL devolver lo ocurrido entre las 00:00 y las 23:59:59,999999 de D en Bogotá, y nada de D+1. La regla SHALL vivir en `backend/app/core/fechas.py`.
+Los filtros «Desde» y «Hasta» de Reportes (listado y CSV), Usuarios (fecha de registro), la Bitácora (listado y CSV) y la cola de eventos SHALL cortar el día en la zona de Bogotá: pedir el día D SHALL devolver lo ocurrido entre las 00:00 y las 23:59:59,999999 de D en Bogotá, y nada de D+1. La regla SHALL vivir en `backend/app/core/fechas.py`, y las cotas de Métricas SHALL salir de allí. Las fechas que el panel pinta SHALL estar en la hora de Bogotá, esté donde esté el navegador, y los «hoy» del panel (los revisados hoy de Reportes, el rango por defecto de Métricas) SHALL ser días de Bogotá; la ficha de una conversación del estudiante sigue la zona de su navegador.
 
 #### Scenario: Un registro de las 21:00
 
@@ -295,8 +323,15 @@ Los filtros «Desde» y «Hasta» de Reportes (listado y CSV), Usuarios (fecha d
 - **THEN** cada uno sale, y al filtrar por el 14 no sale ninguno
 - **Verificado por**: `backend/tests/test_filtros_de_fecha_en_bogota.py`
 
+#### Scenario: Lo que se pinta, también en Bogotá
+
+- **GIVEN** el navegador en UTC y un instante de las 21:30 del 12 de octubre en Bogotá (las 02:30 del 13 en UTC)
+- **WHEN** el panel lo pinta, o cuenta los reportes revisados hoy a las 22:00 de Bogotá
+- **THEN** dice 12/10/2026 a las 09:30 p. m., y el reporte revisado ese día cuenta como de hoy
+- **Verificado por**: `frontend/src/utils/__pruebas__/formato-de-fechas.test.ts` y `frontend/src/pages/admin/__pruebas__/hoy-en-bogota.test.tsx`
+
 #### Scenario: Guarda invertida
 
-- **WHEN** un filtro vuelve a cortar en UTC
+- **WHEN** un filtro vuelve a cortar en UTC, Métricas vuelve a escribir sus propias cotas, o una fecha o un «hoy» del panel vuelve a la zona del navegador
 - **THEN** cae su caso
-- **Verificado por**: mutación D1P-M36 del diseño
+- **Verificado por**: mutaciones D1P-M36, M49, M49b, M49c y M52 del diseño

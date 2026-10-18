@@ -256,7 +256,7 @@ Cada página: quién la usa y para qué, qué le estorba hoy (con la captura), y
 
 18. **El día de Bogotá en los filtros (backend).** `core/fechas.py` gana `inicio_del_dia_en_bogota` y `fin_del_dia_en_bogota`, y los usan Reportes (listado y CSV), Usuarios, la Bitácora (listado y CSV) y la cola, que lo escribía a mano.
 
-19. **La tasa sin saludos (backend).** El denominador de la pestaña Seguridad y el del guion de la tesis llevan `_sin_el_saludo()`. En el guion, la condición «la conversación guarda respuestas» no cambia: un saludo guardado lo prueba igual.
+19. **La tasa sin saludos (backend).** El denominador de la pestaña Seguridad y el del guion de la tesis llevan el predicado del saludo (`_sin_el_saludo()`, que desde la decisión 21 es `no_es_un_saludo()`, junto al modelo). En el guion, la condición «la conversación guarda respuestas» no cambia: un saludo guardado lo prueba igual.
 
 20. **La retirada del estudio (decisión 63 del PO, 2026-10-18).** Los cuestionarios del estudio se pasan y se analizan fuera de la aplicación, con Google Forms, así que lo que los subía y los miraba sale del cliente:
     - la página «Cargar datos del estudio» (`StudyImports.tsx`), su ruta, su entrada del menú, su miga de pan y su trozo en la comprobación del build;
@@ -266,6 +266,17 @@ Cada página: quién la usa y para qué, qué le estorba hoy (con la captura), y
     - Una dirección con `tab=study` abre «Uso»: el cliente no vuelve a pedir `/admin/metrics/study` ni su CSV aunque el servidor tarde en retirarlos.
     - Se quedan los grupos de cuentas (asignar desde Usuarios; filtrar Uso y Satisfacción; Seguridad los sigue rechazando) y la valoración al terminar una sesión, con su «Satisfacción». El servidor (rutas, servicio, tablas y su migración) lo retira otro cambio; este no toca el backend.
     - `low_empathy`, el motivo de reporte «Poca empatía», no es del estudio: es lo que un estudiante marca al reportar un mensaje, y se queda.
+
+21. **La revisión de código de la rama (2026-10-18): nueve hallazgos, ninguno de privacidad.**
+    - Tras un fallo, la cola en lista y Reportes ya no pintan la barra de páginas («Mostrando 0 – 0 de 0» bajo el aviso rojo), como Usuarios y la Bitácora.
+    - El eje del tiempo de respuesta llega siempre a 20 s (`ejeDeLatencia`, compartido por el Resumen y Rendimiento): Recharts descarta la línea de referencia que cae fuera.
+    - Los contadores tienen tres estados (`sin-medir`, `medidos`, `fallo`) y se reinician al cambiar de cuenta. Con el último sondeo fallido, la cola dice que no se pudo comprobar y **el menú enseña un «?» gris con su frase**: callar se lee como «nada pendiente», y repetir el número viejo afirmaría una medida que no se hizo. Una respuesta sin la cifra cuenta como fallo, y una que llega para otra cuenta se descarta.
+    - Las fechas del panel se pintan en Bogotá (`ZONA_DEL_PANEL`), y sus «hoy» (revisados hoy, el rango por defecto de Métricas) son días de Bogotá (`diaEnBogota`). La ficha de una conversación del estudiante sigue la zona de su navegador.
+    - La ficha lee la voz con la regla de la app también sin `accessibility`; «Sin datos» queda para quien no tiene fila de preferencias.
+    - `metrics_service._to_dt` delega en `core/fechas.py`.
+    - El predicado «no es un saludo» vive junto al modelo (`no_es_un_saludo`, `app/models/message.py`), y lo usan el servicio y el guion de la tesis. `scripts/medir_latencias_del_estudio.py` no: no importa nada de `app/` a propósito.
+    - Cambiar de pestaña en Métricas sustituye la entrada del historial.
+    - La cabecera de `Dashboard.tsx` ya no lista la usabilidad entre las cifras.
 
 ## Lo que no se hizo, y por qué
 
@@ -329,7 +340,7 @@ Cada mutación se aplica sobre el código, se corre la suite que la cubre y se c
 | D1P-M34 | Cada medición de la matriz, desactivada (solapes, lateral, texto, inalcanzable, táctil, ancho a 2560) | su metaprueba en `panel-responsive.spec.ts` |
 | D1P-M35 | La ficha vuelve a deducir la voz de `tts_voice`; M35b: ignora el interruptor general | `backend/tests/` (la de la ficha) |
 | D1P-M36 | Un filtro de fecha vuelve a `UTC` (uno por salida) | `test_filtros_de_fecha_en_bogota.py` |
-| D1P-M37 | Quitar `_sin_el_saludo()` del denominador de la pestaña; M37b: del guion | `test_tasa_sin_saludos.py` |
+| D1P-M37 | Quitar el predicado del saludo (`no_es_un_saludo()`, antes `_sin_el_saludo()`) del denominador de la pestaña; M37b: del guion | `test_tasa_sin_saludos.py` |
 | D1P-M38 | `APP_VERSION` distinta de `package.json` | `test_version_de_la_app.py` |
 | D1P-M39 (⑬-M23) | Quitar la fila de bitácora de una revisión o de una reactivación | `test_mutaciones_del_panel_dejan_rastro.py` |
 | D1P-M34c2 | La elipsis sin `title` se da por buena | su metaprueba en `panel-responsive.spec.ts` |
@@ -339,6 +350,14 @@ Cada mutación se aplica sobre el código, se corre la suite que la cubre y se c
 | D1P-M43 | El menú vuelve a ofrecer «Cargar datos del estudio» | `barra-lateral.test.tsx` |
 | D1P-M44 | `Pestanas` deja de decir cuántas columnas usar en el móvil | `pestanas.test.tsx` |
 | D1P-M45 | El cajón cerrado del menú vuelve a llevar su sombra (asomaba 24 px por el borde) | `panel-responsive.spec.ts`, «en el móvil, el menú cerrado no asoma por el borde» |
+| D1P-M46 | La cola en lista vuelve a pintar la barra de páginas sin condición; M46b: Reportes | `paginacion-tras-un-fallo.test.tsx` |
+| D1P-M47 | El Resumen vuelve a calcular su eje solo con los datos; M47b: `ejeDeLatencia` sin la referencia | `panel-estados.spec.ts` («la línea de 20 s…») y `ejes-de-graficas.test.ts` |
+| D1P-M48 | Un sondeo fallido no cambia el estado; M48b: sin reinicio al cambiar de cuenta; M48c: sin descartar la respuesta tardía; M48d: la cola dice «Nada sin revisar» con un fallo; M48e: el menú calla con un fallo | `contadores-del-panel.test.ts`, `cola-de-eventos-en-el-movil.test.tsx` y `barra-lateral.test.tsx` |
+| D1P-M49 | Las fechas del panel sin zona; M49b: «revisados hoy» con el día del navegador; M49c: el rango por defecto de Métricas, también | `formato-de-fechas.test.ts` y `hoy-en-bogota.test.tsx` |
+| D1P-M50 | Cambiar de pestaña vuelve a añadir una entrada al historial | `pestanas-sin-historial.test.tsx` |
+| D1P-M51 | La ficha vuelve a decir «Sin datos» de la voz sin `accessibility` | `test_ficha_del_estudiante.py::TestLaVoz` |
+| D1P-M52 | `_to_dt` vuelve a construir sus cotas con `datetime.combine` | `test_un_solo_corte_del_dia.py` |
+| D1P-M53 | El servicio vuelve a tener su copia privada del predicado del saludo | `test_tasa_sin_saludos.py::TestUnSoloPredicado` |
 | D1P-M40 (⑬-M7b) | Quitar la guarda de una letra en `core/enmascarado.py` | `test_email_masking.py::TestLaMismaTablaQueElPanel` |
 
 **Mediciones**:
