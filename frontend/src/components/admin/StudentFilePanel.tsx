@@ -3,6 +3,7 @@ import apiClient from '../../api/client'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
+import BannerDeError from './BannerDeError'
 import { fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
 
 /**
@@ -262,21 +263,9 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
               ))}
             </div>
           ) : error ? (
-            <div
-              role="alert"
-              style={{
-                padding: '14px 16px',
-                borderRadius: 10,
-                background: 'var(--danger-50)',
-                color: 'var(--danger-700)',
-                border: '1px solid var(--danger-200)',
-                fontSize: 13,
-                lineHeight: 1.5,
-              }}
-            >
-              <p style={{ margin: 0, fontWeight: 700 }}>No se pudo abrir la ficha</p>
-              <p style={{ margin: '4px 0 0' }}>{error}</p>
-            </div>
+            // El aviso común del panel (⑬), con su título y sin «Reintentar»:
+            // una ficha que no abre se cierra y se vuelve a abrir.
+            <BannerDeError mensaje={error} titulo="No se pudo abrir la ficha" />
           ) : detail ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               <Section title="Cómo contactarle">

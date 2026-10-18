@@ -42,9 +42,9 @@
 
 ## 6. Usuarios y su ficha
 
-- [ ] 6.1 El listado: cabecera común, el total en la línea de resultados, fechas sin partir (DEF-15), tarjetas, `ChipDeRol` y `Chip` para el consentimiento; la barra en lote con `MenuDeAcciones`.
-- [ ] 6.2 La ficha: cabecera con nombre, correo, rol y estado; secciones reordenadas; voz corregida y sin «Voz elegida» (DEF-03); el pie con «Cerrar» y «Acciones sobre la cuenta» (P10); `BannerDeError`. Prueba: `ficha-con-acciones-agrupadas.test.tsx`; se ajusta `cajon-de-usuario.test.tsx`.
-- [ ] 6.3 Mutaciones D1P-M28.
+- [x] 6.1 (2026-10-17: sin el recuadro «Total»; la línea de resultados no se pinta sin datos) El listado: cabecera común, el total en la línea de resultados, fechas sin partir (DEF-15), tarjetas, `ChipDeRol` y `Chip` para el consentimiento; la barra en lote con `MenuDeAcciones`.
+- [x] 6.2 (2026-10-17: también la ficha del estudiante de revisión clínica pasa a `BannerDeError`; una cuenta de administración no ofrece desplegable) La ficha: cabecera con nombre, correo, rol y estado; secciones reordenadas; voz corregida y sin «Voz elegida» (DEF-03); el pie con «Cerrar» y «Acciones sobre la cuenta» (P10); `BannerDeError`. Prueba: `ficha-con-acciones-agrupadas.test.tsx`; se ajusta `cajon-de-usuario.test.tsx`.
+- [x] 6.3 (2026-10-17: M28 y M35c caen) Mutaciones D1P-M28.
 
 ## 7. Métricas
 

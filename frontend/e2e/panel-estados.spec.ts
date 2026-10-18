@@ -207,10 +207,12 @@ test.describe('Usuarios', () => {
     await sinViolaciones(page)
   })
 
+  // Las acciones viven en «Acciones sobre la cuenta» desde el 2026-10-17 (P10).
   for (const accion of ['Cambiar correo', 'Deshabilitar cuenta', /revisión clínica/]) {
     test(`la ficha · ${accion}`, async ({ page }) => {
       await page.goto('/admin/users')
       const ficha = await abrirFicha(page)
+      await ficha.getByRole('button', { name: 'Acciones sobre la cuenta' }).click()
       await ficha.getByRole('button', { name: accion }).click()
       await expect(page.getByRole('dialog')).toHaveCount(2)
       await sinViolaciones(page)
@@ -222,6 +224,7 @@ test.describe('Usuarios', () => {
       await simularFichaDesactivada(page)
       await page.goto('/admin/users')
       const ficha = await abrirFicha(page)
+      await ficha.getByRole('button', { name: 'Acciones sobre la cuenta' }).click()
       await ficha.getByRole('button', { name: accion }).click()
       await expect(page.getByRole('dialog')).toHaveCount(2)
       await sinViolaciones(page)
@@ -257,6 +260,7 @@ test.describe('Usuarios', () => {
   test('Cambiar correo · un dominio de fuera no deja enviar', async ({ page }) => {
     await page.goto('/admin/users')
     const ficha = await abrirFicha(page)
+    await ficha.getByRole('button', { name: 'Acciones sobre la cuenta' }).click()
     await ficha.getByRole('button', { name: 'Cambiar correo' }).click()
     const dialogo = page.getByRole('dialog', { name: /Cambiar el correo/ })
     await dialogo.getByLabel('Correo nuevo').fill('persona@gmail.com')
@@ -301,6 +305,20 @@ test.describe('Usuarios', () => {
       display_name: 'Laura Gómez',
       reason: 'Psicóloga de Bienestar asignada al piloto',
     })
+    await sinViolaciones(page)
+  })
+})
+
+test.describe('Reportes', () => {
+  test('«Ver ficha» abre la ficha de quien reportó', async ({ page }) => {
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin/reports')
+    await esperarQuietud(page)
+    const verFicha = page.getByRole('link', { name: /Ver ficha del estudiante/ }).first()
+    test.skip((await verFicha.count()) === 0, 'la base local no tiene reportes')
+    await verFicha.click()
+    await expect(page).toHaveURL(/\/admin\/users\?user=/)
+    await expect(page.getByRole('dialog', { name: /Detalle de usuario/ })).toBeVisible()
     await sinViolaciones(page)
   })
 })
@@ -676,8 +694,14 @@ test.describe('Con el teclado', () => {
     await expect(ficha).toBeVisible()
     await esperarQuietud(page)
 
-    const cambiarCorreo = ficha.getByRole('button', { name: 'Cambiar correo' })
-    await cambiarCorreo.focus()
+    // Desde el 2026-10-17 «Cambiar correo» vive en «Acciones sobre la cuenta»
+    // (P10): el desplegable devuelve el foco a su botón antes de abrir el
+    // diálogo, y es ahí adonde tiene que volver.
+    const acciones = ficha.getByRole('button', { name: 'Acciones sobre la cuenta' })
+    await acciones.focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(ficha.getByRole('button', { name: 'Cambiar correo' })).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog')).toHaveCount(2)
     await page.keyboard.press('Escape')
@@ -685,7 +709,7 @@ test.describe('Con el teclado', () => {
       page.getByRole('dialog'),
       'Escape debe cerrar solo el diálogo de encima',
     ).toHaveCount(1)
-    await expect(cambiarCorreo, 'el foco no volvió al botón que abrió el diálogo').toBeFocused()
+    await expect(acciones, 'el foco no volvió al botón que abrió el diálogo').toBeFocused()
   })
 
   test('las dos fichas se anuncian con un nombre que no cambia mientras cargan', async ({

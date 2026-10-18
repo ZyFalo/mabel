@@ -697,6 +697,22 @@ montar la página. La página `/admin/users/:id` se retiró el 2026-09-13 (ver
 - `PATCH /api/v1/admin/users/{user_id}/email` (rectificar el correo de un estudiante, solo dentro del dominio institucional)
 - `POST /api/v1/admin/users/clinical-reviewers` (alta de revisión clínica, desde el 2026-10-17)
 
+**El listado (2026-10-17, cambio `repaso-del-panel`).**
+- La cabecera común, con «Dar de alta a revisión clínica» como acción. El recuadro «Total» se retiró: repetía la línea de resultados («Mostrando 1 – 20 de 80 cuentas»), que no se pinta mientras carga ni tras un fallo, porque «de 0 cuentas» diría que no hay ninguna.
+- Por debajo de 960 px de contenedor, cada cuenta es una **tarjeta**: el correo de título (y el botón que abre la ficha), la casilla de selección a su izquierda, y todos los demás datos con su encabezado. En el móvil la tabla enseñaba el código y el correo y escondía a la derecha el grupo, el consentimiento, las sesiones y el estado. La casilla de «seleccionar todos» va encima de la lista, con su texto a la vista. El código no sale en la tarjeta: está en la ficha.
+- Las fechas no se parten (DEF-15): «p. m.» se quedaba sola en otra línea.
+- El rol es `ChipDeRol` (administración en el rojo de marca, como en la Bitácora; aquí era gris) y el consentimiento, `Chip color`: los dos tenían su propia base de píldora (⑬).
+- Los dos desplegables de la barra en lote («Asignar grupo» y «Acciones») son `MenuDeAcciones`: el mismo patrón y el mismo manejo del foco, sin el código escrito a mano que tenía cada uno.
+
+**La ficha (P10 y DEF-03).**
+- Arriba, **quién es**: el nombre, el correo enmascarado, el rol (`ChipDeRol`) y si la cuenta está activa. Vivían a media ficha, en «Identidad» y «Estado». Una cuenta deshabilitada lo dice debajo, con su fecha y su motivo.
+- Después, en este orden: Consentimiento, Actividad, Grupo, Preferencias y «Datos de la cuenta» (el código y la fecha de registro).
+- **La voz** se lee como la lee el chat (`users_service._voz_del_estudiante`): con la voz general encendida —por omisión—, «Escucha a Mabel en voz alta» es `tts_enabled` y «Le habla a Mabel por voz», el micrófono. Sin preferencias guardadas, las dos filas (y «Guarda su historial») dicen «Sin datos». Hasta el 2026-10-17 se deducían de `tts_voice`, una voz elegida que ya no se elige (decisión 24), y decían «No» a quien sí escuchaba a Mabel; la fila «Voz elegida» se retiró con el campo `voice`.
+- **El pie** dice «Cerrar» y «Acciones sobre la cuenta» (`MenuDeAcciones`, que se abre hacia arriba). Dentro: «Cambiar correo», «Conceder revisión clínica» o «Retirar revisión clínica», y, separadas por una línea y en rojo, «Deshabilitar cuenta…» en una cuenta activa, o «Reactivar cuenta» (verde) y «Eliminar permanentemente…» en una deshabilitada. Lo que no se ofrece se explica al pie del desplegable («Para eliminar una cuenta hay que deshabilitarla primero.»). Hasta entonces eran hasta cuatro botones del mismo peso, con «Deshabilitar cuenta» entre «Cambiar correo» y «Cerrar». Una cuenta de administración no ofrece ninguna acción, y el pie dice por qué.
+- **El foco**: al elegir, vuelve a «Acciones sobre la cuenta» antes de que se abra el diálogo, y el diálogo se lo devuelve al cerrarse.
+- Un error al abrirla es `BannerDeError` con el título «No se pudo abrir la ficha», sin «Reintentar», como la ficha del estudiante de revisión clínica.
+- Pruebas: `components/admin/__pruebas__/ficha-con-acciones-agrupadas.test.tsx` (mutaciones D1P-M28 y M35c), `cajon-de-usuario.test.tsx` (abre el desplegable antes de elegir, y el correo enmascarado) y `avisos-de-error-del-panel.test.tsx`; en el servidor, `backend/tests/test_ficha_del_estudiante.py::TestLaVoz`. axe en Chromium sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px, con la ficha y su desplegable abiertos.
+
 ### 8.1 Estado de cuenta (lifecycle)
 
 ```
@@ -712,15 +728,13 @@ created ──→ active ──→ disabled ──→ active (re-enable)
 
 ### 8.2 Acciones del panel lateral (unificado 2026-09-13)
 
-Las acciones sobre un usuario concreto viven en el pie de `UserDetailDrawer`.
-Sobre varios usuarios a la vez siguen en la barra de acciones en lote del
-listado (selección por checkbox), que no cambia.
+Las acciones sobre un usuario concreto viven en el desplegable «Acciones sobre la cuenta» del pie de `UserDetailDrawer` (desde el 2026-10-17; antes, botones sueltos). Sobre varios usuarios a la vez siguen en la barra de acciones en lote del listado (selección por checkbox).
 
-| Estado del usuario | Botones visibles | Resultado |
+| Estado del usuario | Lo que ofrece | Resultado |
 |---|---|---|
-| Admin (cualquier estado) | `Cerrar` + aviso «Las cuentas administrativas no se pueden deshabilitar ni eliminar» | Protección anti lock-out (el backend también responde 403) |
-| Activo + no admin | **Deshabilitar cuenta** (rojo) + nota «Para eliminar una cuenta hay que deshabilitarla primero» | Abre `DisableUserModal`, que exige una razón de ≥ 10 caracteres |
-| Deshabilitado + no admin | **Reactivar cuenta** (verde) + **Eliminar permanentemente** (contorno rojo) | `EnableUserModal` → PATCH `/enable`; `BulkActionModal` con un único usuario → verja «CONFIRMAR» → `POST /bulk-action {action:"delete"}` |
+| Admin (cualquier estado) | Solo `Cerrar`, y el pie dice «Las cuentas administrativas no se pueden deshabilitar, eliminar ni cambiar de rol desde el panel» | Protección anti lock-out (el backend también responde 403) |
+| Activo + no admin | En el desplegable, tras una línea y en rojo, **Deshabilitar cuenta…**, y al pie «Para eliminar una cuenta hay que deshabilitarla primero» | Abre `DisableUserModal`, que exige una razón de ≥ 10 caracteres |
+| Deshabilitado + no admin | **Reactivar cuenta** (verde) y **Eliminar permanentemente…** (rojo), cada una tras su línea | `EnableUserModal` → PATCH `/enable`; `BulkActionModal` con un único usuario → verja «CONFIRMAR» → `POST /bulk-action {action:"delete"}` |
 
 Tras deshabilitar, el panel **se queda abierto** y recarga el detalle: el
 siguiente paso posible —eliminar— aparece ahí mismo. Antes se navegaba al
@@ -740,6 +754,7 @@ cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 
 | Fecha | Issue | Fix |
 |---|---|---|
+| 2026-10-17 | La ficha tenía hasta cuatro botones del mismo peso en el pie, con «Deshabilitar cuenta» entre ellos (P10); decía «No» a quien sí escuchaba a Mabel y mostraba una «Voz elegida» de un selector retirado (DEF-03); el listado escondía media fila en el móvil y partía las fechas (DEF-15) | Cabecera con quién es, «Acciones sobre la cuenta», la voz leída de donde se guarda; tarjetas bajo 960 px y fechas sin partir (cambio `repaso-del-panel`) |
 | 2026-10-17 | El correo de un estudiante se podía cambiar a cualquier dominio, los cambios de rol no se avisaban, y la persona de Bienestar con un correo de otro dominio no tenía cómo entrar | Correo solo institucional, aviso por correo en cada cambio de rol y alta de revisión clínica desde la cabecera (§8.2.bis) |
 | 2026-09-13 | Dos vistas del mismo usuario alimentadas por el mismo endpoint: el panel lateral (`UserDetailDrawer`, 464 líneas) y la página `/admin/users/:id` (pages/admin/UserDetail.tsx, 930 líneas, borrada). Mostraban lo mismo con helpers de fecha duplicados, y esa duplicación ya había producido dos fallos que se comportaban distinto en cada vista (fila anterior de esta tabla). | **Ficha única en el panel lateral.** Se movieron al panel las dos cosas que solo tenía la página: el editor de cohorte y las tres acciones de ciclo de vida (deshabilitar, reactivar, eliminar permanentemente) con sus modales. Se conservan intactas las salvaguardas: verja de dos pasos (solo se elimina una cuenta ya deshabilitada, el backend responde 409), razón obligatoria de ≥ 10 caracteres y exclusión de las cuentas `admin`. La página, su ruta en `App.tsx`, la rama del breadcrumb en `AdminHeader` y el botón «Ver ficha completa» se retiraron. El enlace al reportante desde Reportes apunta ahora a `/admin/users?user=<uuid>`, que `Users.tsx` lee al montar para abrir el panel (funciona igual pegando la URL). Además: el aviso `ToastContainer` sube a `z-[100]` porque el panel cubre la esquina donde salen los avisos, y se dejó de mostrar «Check-in habilitado» —el endpoint de detalle no devuelve ese campo, así que cada vista lo inventaba con signo contrario. |
 | 2026-09-13 | Tanto el panel lateral (`UserDetailDrawer`) como la ficha completa (`/admin/users/:id`) mostraban mal el consentimiento de un usuario que nunca consintió: el drawer decía literalmente **«Vigente»** y la ficha pintaba los cuatro campos en «—». Causa común: `consent_status` es obligatorio y la ausencia de consentimiento viaja como la cadena `'no_consent'`, que en JS es *truthy*, así que `status ? … : …` entraba siempre por la rama con datos. Es el único dato del panel con consecuencia legal (Ley 1581/2012). | Se compara el valor (`hasNoConsent`) en vez de la existencia del campo, y los cuatro estados (`ok`, `no_consent`, `revoked`, `new_version_required`) se traducen desde un módulo único, `components/admin/consentLabels.ts`, que también unifica el alcance (`uso_mejora_anon` → «Uso + mejora anónima») entre listado, drawer y ficha. El listado (`ConsentChip`) ya era correcto y ahora consume las mismas etiquetas. |

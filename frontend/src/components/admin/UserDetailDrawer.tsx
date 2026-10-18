@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
+import BannerDeError from './BannerDeError'
 import BulkActionModal from './BulkActionModal'
 import ChangeEmailModal from './ChangeEmailModal'
 import ChangeRoleModal from './ChangeRoleModal'
-import { formatRole, isStaffRole } from '../../constants/roles'
+import Chip from './Chip'
+import ChipDeRol from './ChipDeRol'
+import MenuDeAcciones, { type OpcionDeMenu } from './MenuDeAcciones'
+import { isStaffRole } from '../../constants/roles'
 import DisableUserModal from './DisableUserModal'
 import EnableUserModal from './EnableUserModal'
 import { formatConsentScope, formatConsentStatus, hasNoConsent } from './consentLabels'
@@ -26,6 +31,13 @@ import { fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
  * El panel no saca al admin de la tabla: conserva scroll, filtros y
  * selección, y tras deshabilitar se queda abierto porque el siguiente
  * paso posible —eliminar— vive en esta misma vista.
+ *
+ * Cómo se lee (2026-10-17, cambio `repaso-del-panel`, P10): arriba, quién
+ * es —nombre, correo, rol y si la cuenta está activa—; luego el
+ * consentimiento, la actividad, el grupo, las preferencias y, al final, los
+ * datos de la cuenta. El pie tiene dos cosas: «Cerrar» y «Acciones sobre la
+ * cuenta». Hasta entonces eran hasta cuatro botones del mismo peso, con
+ * «Deshabilitar cuenta» entre «Cambiar correo» y «Cerrar».
  */
 
 /**
@@ -60,9 +72,14 @@ export interface RawUserDetail {
    */
   total_safety_events: number | null
   save_history?: boolean | null
+  /**
+   * Lo que el chat lee de `accessibility` (DEF-03, 2026-10-17): con la voz
+   * general encendida, la lectura en voz alta y el micrófono. `null` cuando
+   * la persona no tiene preferencias guardadas: la fila dice «Sin datos», no
+   * «No». Hasta entonces se deducía de una voz elegida que ya no se elige.
+   */
   tts_enabled?: boolean | null
   asr_enabled?: boolean | null
-  voice?: string | null
 }
 
 interface UserDetailDrawerProps {
@@ -199,6 +216,72 @@ export default function UserDetailDrawer({
     onUserChanged?.()
   }
 
+  // Lo que se puede hacer con esta cuenta, en el desplegable del pie. Lo
+  // destructivo va al final, en rojo y separado por una línea.
+  const opciones: OpcionDeMenu[] = []
+  if (detail && !isStaffAccount) {
+    opciones.push({
+      clave: 'correo',
+      etiqueta: 'Cambiar correo',
+      alElegir: () => setEmailOpen(true),
+    })
+  }
+  if (detail && canChangeRole) {
+    const retirar = detail.role === 'clinical_reviewer'
+    opciones.push({
+      clave: 'rol',
+      etiqueta: retirar ? 'Retirar revisión clínica' : 'Conceder revisión clínica',
+      tono: retirar ? 'peligro' : 'marca',
+      alElegir: () => setRoleOpen(true),
+    })
+  }
+  if (canEnable) {
+    opciones.push({
+      clave: 'reactivar',
+      etiqueta: 'Reactivar cuenta',
+      tono: 'exito',
+      separadaAntes: opciones.length > 0,
+      alElegir: () => setEnableOpen(true),
+    })
+  }
+  if (canDisableOrDelete && !isDisabled) {
+    opciones.push({
+      clave: 'deshabilitar',
+      etiqueta: 'Deshabilitar cuenta…',
+      tono: 'peligro',
+      separadaAntes: opciones.length > 0,
+      alElegir: () => setDisableOpen(true),
+    })
+  }
+  if (canDisableOrDelete && isDisabled) {
+    opciones.push({
+      clave: 'eliminar',
+      etiqueta: 'Eliminar permanentemente…',
+      tono: 'peligro',
+      separadaAntes: opciones.length > 0,
+      alElegir: () => setDeleteOpen(true),
+    })
+  }
+
+  // Cada hueco se explica en vez de dejarse mudo. Hay dos cuentas de personal
+  // distintas y la nota no las confunde: la administrativa no se toca desde el
+  // panel (lo dice el pie, sin desplegable); la de revisión clínica sí tiene
+  // salida, retirarle el rol.
+  const notas: string[] = []
+  if (detail && isStaffAccount && !isAdminAccount) {
+    notas.push(
+      'Las cuentas de revisión clínica no se deshabilitan ni se eliminan desde aquí: son personal de la universidad, no estudiantes del piloto. Si la persona deja de revisar, retírale el rol: la cuenta vuelve a ser de estudiante y se conserva el registro de lo que atendió.',
+    )
+  }
+  // La verja de dos pasos: no se ofrece eliminar porque la cuenta sigue activa.
+  if (canDisableOrDelete && !isDisabled) {
+    notas.push('Para eliminar una cuenta hay que deshabilitarla primero.')
+  }
+  // El rol no se cambia en una cuenta deshabilitada: el backend la rechaza (409).
+  if (isRoleChangeable && isDisabled) {
+    notas.push('Para cambiar el rol, la cuenta tiene que estar activa.')
+  }
+
   if (!userId) return null
 
   return (
@@ -250,12 +333,12 @@ export default function UserDetailDrawer({
             padding: '18px 22px',
             borderBottom: '1px solid var(--ink-200)',
             display: 'flex',
-            alignItems: 'center',
+            alignItems: 'flex-start',
             justifyContent: 'space-between',
             gap: 12,
           }}
         >
-          <div>
+          <div style={{ minWidth: 0 }}>
             <p
               // El diálogo se nombra con el antetítulo, que no cambia. El título
               // con el nombre de la persona se pinta «Cargando…» cuando el foco
@@ -285,6 +368,26 @@ export default function UserDetailDrawer({
             >
               {showSkeleton ? 'Cargando…' : (detail?.display_name ?? 'Sin nombre')}
             </h2>
+            {/* Quién es, de un vistazo: el correo, el rol y si la cuenta está
+                activa. Vivían a media ficha, en «Identidad» y «Estado». */}
+            {detail && (
+              <div className="flex flex-wrap items-center" style={{ gap: '6px 8px', marginTop: 8 }}>
+                <span
+                  style={{
+                    fontFamily: 'var(--font-mono, monospace)',
+                    fontSize: 'var(--text-sm)',
+                    color: 'var(--ink-700)',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {detail.email_masked}
+                </span>
+                <ChipDeRol rol={detail.role} />
+                <Chip color={isDisabled ? 'gris' : 'verde'}>
+                  {isDisabled ? 'Deshabilitada' : 'Activa'}
+                </Chip>
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -297,7 +400,7 @@ export default function UserDetailDrawer({
               border: 'none',
               background: 'transparent',
               cursor: 'pointer',
-              fontSize: 20,
+              flexShrink: 0,
               color: 'var(--ink-500)',
               display: 'inline-flex',
               alignItems: 'center',
@@ -310,7 +413,7 @@ export default function UserDetailDrawer({
               ((e.currentTarget as HTMLElement).style.background = 'transparent')
             }
           >
-            ×
+            <X size={18} aria-hidden="true" />
           </button>
         </header>
 
@@ -330,58 +433,37 @@ export default function UserDetailDrawer({
               ))}
             </div>
           ) : error ? (
-            <div
-              role="alert"
-              style={{
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: 'var(--danger-50)',
-                color: 'var(--danger-700)',
-                border: '1px solid var(--danger-200)',
-                fontSize: 13,
-              }}
-            >
-              {error}
-            </div>
+            // El aviso común del panel (⑬). Sin «Reintentar»: una ficha que no
+            // abre se cierra y se vuelve a abrir.
+            <BannerDeError mensaje={error} titulo="No se pudo abrir la ficha" />
           ) : detail ? (
             <div className="flex flex-col gap-4">
-              <Section title="Identidad">
-                <Row label="Email" value={detail.email_masked} mono />
-                <Row label="Rol" value={formatRole(detail.role)} />
-                <Row label="ID" value={detail.id.slice(0, 8) + '…'} mono />
-                <Row label="Registrado" value={formatDate(detail.created_at)} />
-              </Section>
-
-              <Section title="Estado">
-                <Row
-                  label="Estado de cuenta"
-                  value={
-                    isDisabled ? (
-                      <span style={{ color: 'var(--danger-700)' }}>Deshabilitada</span>
-                    ) : (
-                      <span style={{ color: 'var(--success-700)' }}>Activa</span>
-                    )
-                  }
-                />
-                {isDisabled && (
-                  <>
-                    <Row label="Deshabilitada" value={formatDateTime(detail.disabled_at)} />
-                    {detail.disabled_reason && (
-                      <Row label="Motivo" value={detail.disabled_reason} />
-                    )}
-                  </>
-                )}
-              </Section>
-
-              <Section title="Grupo">
-                <CohortField
-                  key={detail.id}
-                  userId={detail.id}
-                  currentCohort={detail.cohort}
-                  isStaffAccount={isStaffAccount}
-                  onSaved={handleChanged}
-                />
-              </Section>
+              {/* Una cuenta deshabilitada lo dice arriba, con su fecha y su
+                  motivo: es lo primero que hay que saber antes de tocarla. */}
+              {isDisabled && (
+                <div
+                  role="note"
+                  aria-label="Cuenta deshabilitada"
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: 'var(--danger-50)',
+                    border: '1px solid var(--danger-200)',
+                    color: 'var(--danger-700)',
+                    fontSize: 'var(--text-sm)',
+                    lineHeight: 1.45,
+                  }}
+                >
+                  <p style={{ margin: 0, fontWeight: 700 }}>
+                    Deshabilitada el {formatDateTime(detail.disabled_at)}
+                  </p>
+                  {detail.disabled_reason && (
+                    <p style={{ margin: '4px 0 0', color: 'var(--ink-700)' }}>
+                      Motivo: {detail.disabled_reason}
+                    </p>
+                  )}
+                </div>
+              )}
 
               <Section title="Consentimiento">
                 {/*
@@ -435,7 +517,10 @@ export default function UserDetailDrawer({
                         No se puede calcular: esta persona pidió no guardar su historial
                       </span>
                     ) : detail.total_sessions > 0 ? (
-                      (detail.total_messages / detail.total_sessions).toFixed(1)
+                      (detail.total_messages / detail.total_sessions).toLocaleString('es-CO', {
+                        minimumFractionDigits: 1,
+                        maximumFractionDigits: 1,
+                      })
                     ) : (
                       '—'
                     )
@@ -445,16 +530,25 @@ export default function UserDetailDrawer({
                 {/*
                   La fila existe solo si el número llegó. Al administrador
                   técnico el backend le manda `null` a propósito: el nombre
-                  completo está dos paneles más arriba, y leer «Juan Pérez —
-                  Eventos de seguridad: 3» es justo el vínculo que el rol de
-                  revisión clínica existe para no regalar (D-29). Pintarla
-                  como «0» o como «—» sería peor que no pintarla: las dos se
-                  leen como una medición, y una diría además que no hay
-                  ningún evento.
+                  completo está arriba, y leer «Juan Pérez — Eventos de
+                  seguridad: 3» es justo el vínculo que el rol de revisión
+                  clínica existe para no regalar (D-29). Pintarla como «0» o
+                  como «—» sería peor que no pintarla: las dos se leen como
+                  una medición, y una diría además que no hay ningún evento.
                 */}
                 {typeof detail.total_safety_events === 'number' && (
                   <Row label="Eventos de seguridad" value={detail.total_safety_events} />
                 )}
+              </Section>
+
+              <Section title="Grupo">
+                <CohortField
+                  key={detail.id}
+                  userId={detail.id}
+                  currentCohort={detail.cohort}
+                  isStaffAccount={isStaffAccount}
+                  onSaved={handleChanged}
+                />
               </Section>
 
               {/*
@@ -462,23 +556,36 @@ export default function UserDetailDrawer({
                 se muestra: el endpoint de detalle no lo devuelve, así que
                 las dos vistas anteriores lo inventaban —y con signo
                 contrario cada una.
+
+                La voz (DEF-03, 2026-10-17): se lee como la lee el chat, y
+                sin preferencias guardadas dice «Sin datos». Decía «No» a
+                quien sí escuchaba a Mabel, porque se deducía de una voz
+                elegida, y «Voz elegida» salía de un selector que ya no
+                existe (decisión 24).
               */}
               <Section title="Preferencias">
                 <Row
                   label="Guarda su historial"
-                  value={detail.save_history ? 'Sí' : 'No, lo pidió apagado'}
+                  value={siNo(detail.save_history, 'Sí', 'No, lo pidió apagado')}
                 />
                 {/* «Voz TTS configurada» dejaba tres letras de siglas en la
                     ficha de una persona. Es la lectura en voz alta de las
                     respuestas de Mabel, y así se llama. */}
-                <Row label="Escucha a Mabel en voz alta" value={detail.tts_enabled ? 'Sí' : 'No'} />
-                <Row label="Le habla a Mabel por voz" value={detail.asr_enabled ? 'Sí' : 'No'} />
-                <Row label="Voz elegida" value={detail.voice || 'La del navegador'} />
+                <Row label="Escucha a Mabel en voz alta" value={siNo(detail.tts_enabled)} />
+                <Row label="Le habla a Mabel por voz" value={siNo(detail.asr_enabled)} />
+              </Section>
+
+              {/* Los datos de la cuenta, al final: se consultan, no se leen. */}
+              <Section title="Datos de la cuenta">
+                <Row label="ID" value={detail.id.slice(0, 8) + '…'} mono />
+                <Row label="Registrado" value={formatDate(detail.created_at)} />
               </Section>
             </div>
           ) : null}
         </Scrollable>
 
+        {/* El pie: «Cerrar» y «Acciones sobre la cuenta» (P10). Lo que no se
+            puede hacer se explica dentro del desplegable, no con un hueco. */}
         <footer
           style={{
             padding: '14px 22px',
@@ -486,78 +593,47 @@ export default function UserDetailDrawer({
             display: 'flex',
             flexWrap: 'wrap',
             alignItems: 'center',
-            justifyContent: 'flex-end',
+            justifyContent: 'space-between',
             gap: 8,
           }}
         >
-          {/* Cada hueco del pie se explica en vez de dejarse mudo. Aquí hay
-              dos cuentas de personal distintas y la nota no las confunde:
-              la administrativa no se toca desde el panel; la de revisión
-              clínica sí tiene salida, retirarle el rol. */}
+          <ActionButton tone="ghost" onClick={onClose}>
+            Cerrar
+          </ActionButton>
+          {/* Una cuenta de administración no ofrece ninguna acción: un
+              desplegable vacío sería un botón que no lleva a nada. Se dice
+              por qué, en el pie. */}
           {detail && isAdminAccount && (
-            <p style={FOOTER_NOTE_STYLE}>
+            <p
+              style={{
+                flex: '1 1 220px',
+                margin: 0,
+                fontSize: 'var(--text-xs)',
+                color: 'var(--ink-500)',
+                lineHeight: 1.4,
+                textAlign: 'right',
+              }}
+            >
               Las cuentas administrativas no se pueden deshabilitar, eliminar ni cambiar de rol
               desde el panel.
             </p>
           )}
-          {detail && isStaffAccount && !isAdminAccount && (
-            <p style={FOOTER_NOTE_STYLE}>
-              Las cuentas de revisión clínica no se deshabilitan ni se eliminan desde aquí: son
-              personal de la universidad, no estudiantes del piloto. Si la persona deja de revisar,
-              retírale el rol — la cuenta vuelve a ser de estudiante y se conserva el registro de lo
-              que atendió.
-            </p>
-          )}
-          {/* La verja de dos pasos se explica en vez de dejar un hueco: el
-              botón de eliminar no está porque la cuenta sigue activa. */}
-          {canDisableOrDelete && !isDisabled && (
-            <p style={FOOTER_NOTE_STYLE}>
-              Para eliminar una cuenta hay que deshabilitarla primero.
-            </p>
-          )}
-          {/* Mismo criterio para el rol: el botón desaparece en una cuenta
-              deshabilitada porque el backend la rechaza (409). */}
-          {isRoleChangeable && isDisabled && (
-            <p style={FOOTER_NOTE_STYLE}>Para cambiar el rol, la cuenta tiene que estar activa.</p>
-          )}
-
-          <ActionButton tone="ghost" onClick={onClose}>
-            Cerrar
-          </ActionButton>
-
-          {detail && canChangeRole && (
-            <ActionButton
-              tone={detail.role === 'clinical_reviewer' ? 'danger-outline' : 'brand'}
-              onClick={() => setRoleOpen(true)}
-            >
-              {detail.role === 'clinical_reviewer'
-                ? 'Retirar revisión clínica'
-                : 'Conceder revisión clínica'}
-            </ActionButton>
-          )}
-
-          {detail && !isStaffAccount && (
-            <ActionButton tone="ghost" onClick={() => setEmailOpen(true)}>
-              Cambiar correo
-            </ActionButton>
-          )}
-
-          {canDisableOrDelete && !isDisabled && (
-            <ActionButton tone="danger" onClick={() => setDisableOpen(true)}>
-              Deshabilitar cuenta
-            </ActionButton>
-          )}
-
-          {canDisableOrDelete && isDisabled && (
-            <ActionButton tone="danger-outline" onClick={() => setDeleteOpen(true)}>
-              Eliminar permanentemente
-            </ActionButton>
-          )}
-
-          {canEnable && (
-            <ActionButton tone="success" onClick={() => setEnableOpen(true)}>
-              Reactivar cuenta
-            </ActionButton>
+          {detail && !isAdminAccount && (
+            <MenuDeAcciones
+              etiqueta="Acciones sobre la cuenta"
+              opciones={opciones}
+              nota={
+                notas.length > 0
+                  ? notas.map((n) => (
+                      <span key={n} style={{ display: 'block' }}>
+                        {n}
+                      </span>
+                    ))
+                  : undefined
+              }
+              abrirHacia="arriba"
+              alinear="derecha"
+            />
           )}
         </footer>
       </div>
@@ -645,14 +721,6 @@ export default function UserDetailDrawer({
       )}
     </>
   )
-}
-
-const FOOTER_NOTE_STYLE: React.CSSProperties = {
-  flexBasis: '100%',
-  margin: 0,
-  fontSize: 11,
-  color: 'var(--ink-500)',
-  lineHeight: 1.4,
 }
 
 // ---------- Grupo ----------
@@ -863,6 +931,14 @@ function ActionButton({
   )
 }
 
+/** «Sí», «No» o, cuando el dato no llegó, «Sin datos» en vez de un «No» que no se midió. */
+function siNo(valor: boolean | null | undefined, si = 'Sí', no = 'No'): React.ReactNode {
+  if (valor == null) {
+    return <span style={{ color: 'var(--ink-500)', fontWeight: 400 }}>Sin datos</span>
+  }
+  return valor ? si : no
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
@@ -920,7 +996,7 @@ function Row({
           fontWeight: 500,
           textAlign: 'right',
           fontFamily: mono ? 'var(--font-mono, monospace)' : 'inherit',
-          fontSize: mono ? 11.5 : 12.5,
+          fontSize: mono ? 'var(--text-xs)' : 'var(--text-sm)',
           wordBreak: 'break-word',
         }}
       >

@@ -47,11 +47,16 @@ const DEL_RESTO = import.meta.glob(
 const TECHO_FUERA_DEL_PANEL = 80
 
 /**
- * Un tamaño fraccionario en línea (`fontSize: 12.5`, `fontSize: '12.5px'`), en
- * una clase de Tailwind (`text-[12.5px]`) o en CSS (`font-size: 12.5px`).
+ * Un tamaño fraccionario en línea, en cualquier parte de la expresión de
+ * `fontSize` (`fontSize: 12.5`, `fontSize: '12.5px'`, `fontSize: mono ? 11.5 :
+ * 12.5`), en una clase de Tailwind (`text-[12.5px]`) o en CSS (`font-size:
+ * 12.5px`). La primera versión solo miraba justo detrás de `fontSize:` y se le
+ * escapaban los de un ternario, como los dos de la ficha de usuario. Un factor
+ * (`size * 0.42`) no es un tamaño, y `em`/`rem` tampoco cuentan.
  */
-const FRACCIONARIO =
-  /fontSize:\s*'?(\d+\.\d+)(?:px)?'?|text-\[(\d+\.\d+)px\]|font-size:\s*(\d+\.\d+)px/g
+const EXPRESION_DE_FONTSIZE = /fontSize:([^,\n}]*)/g
+const NUMERO_FRACCIONARIO = /(?<![*/]\s*)\b(\d+\.\d+)(?!\d)(?!\s*r?em)/g
+const FRACCIONARIO_EN_CLASE_O_CSS = /text-\[(\d+\.\d+)px\]|font-size:\s*(\d+\.\d+)px/g
 
 const TOKENS = [
   ['--text-xs', 11],
@@ -84,10 +89,19 @@ interface Hallazgo {
 function buscar(fuentes: Record<string, string>): Hallazgo[] {
   const hallazgos: Hallazgo[] = []
   for (const [archivo, texto] of Object.entries(fuentes)) {
-    for (const m of texto.matchAll(FRACCIONARIO)) {
-      const valor = Number(m[1] ?? m[2] ?? m[3])
-      const linea = texto.slice(0, m.index).split('\n').length
-      hallazgos.push({ archivo: archivo.replace('../', 'src/'), linea, valor })
+    const anotar = (valor: number, posicion: number) =>
+      hallazgos.push({
+        archivo: archivo.replace('../', 'src/'),
+        linea: texto.slice(0, posicion).split('\n').length,
+        valor,
+      })
+    for (const m of texto.matchAll(EXPRESION_DE_FONTSIZE)) {
+      for (const n of m[1].matchAll(NUMERO_FRACCIONARIO)) {
+        anotar(Number(n[1]), (m.index ?? 0) + (n.index ?? 0))
+      }
+    }
+    for (const m of texto.matchAll(FRACCIONARIO_EN_CLASE_O_CSS)) {
+      anotar(Number(m[1] ?? m[2]), m.index ?? 0)
     }
   }
   return hallazgos
@@ -100,6 +114,18 @@ describe('Escala tipográfica', () => {
     expect(tokenPropuesto(12.5)).toBe('--text-sm')
     expect(tokenPropuesto(13.5)).toBe('--text-base')
     expect(tokenPropuesto(14.5)).toBe('--text-md')
+  })
+
+  it('el detector ve un fraccionario en cualquier parte de la expresión, y no un factor', () => {
+    const valores = (codigo: string) => buscar({ '../x.tsx': codigo }).map((h) => h.valor)
+    expect(valores('fontSize: 12.5,')).toEqual([12.5])
+    expect(valores("fontSize: '13.5px',")).toEqual([13.5])
+    expect(valores('fontSize: mono ? 11.5 : 12.5,')).toEqual([11.5, 12.5])
+    expect(valores('className="text-[10.5px]"')).toEqual([10.5])
+    expect(valores('font-size: 12.5px;')).toEqual([12.5])
+    expect(valores('fontSize: size * 0.42,')).toEqual([])
+    expect(valores("fontSize: '0.875rem',")).toEqual([])
+    expect(valores("fontSize: 'var(--text-xs)',")).toEqual([])
   })
 
   it('recorre de verdad el código del panel', () => {
