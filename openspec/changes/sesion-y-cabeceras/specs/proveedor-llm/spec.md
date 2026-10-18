@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: El servidor del modelo no exige clave, y el repositorio no publica su dirección
-El servidor de inferencia de Mabel-Gemma4 en Modal NO exige clave. El PO decidió el 2026-10-13 (decisión 9 de `docs/PLAN_DE_CIERRE_2026-10-13.md`, §2 y §3) dejarlo así y aceptar el riesgo de que un tercero que conozca su dirección gaste GPU u ocupe sus ranuras. Lo acota el tope de dos contenedores (`max_containers=2`): unos 28 US$ al día en el peor caso.
+El servidor de inferencia de Mabel-Gemma4 en Modal SHALL seguir sin exigir clave, y la aplicación SHALL funcionar así. El PO decidió el 2026-10-13 (decisión 9 de `docs/PLAN_DE_CIERRE_2026-10-13.md`, §2 y §3) dejarlo así y aceptar el riesgo de que un tercero que conozca su dirección gaste GPU u ocupe sus ranuras. Lo acota el tope de dos contenedores (`max_containers=2`): unos 28 US$ al día en el peor caso.
 
 El backend SHALL seguir enviando `Authorization: Bearer <LLM_API_KEY>` en el chat y en `/llm/health`: un servidor que no la exige la ignora, y si algún día la exige no hace falta cambiar el código. `LLM_API_KEY` SHALL llevar un texto que no sea un secreto ni esté vacío (el runbook propone `sin-clave`): vacía, `effective_llm_api_key` cae en `GEMINI_API_KEY` y esa clave de Google viajaría al servidor del modelo en cada petición.
 
