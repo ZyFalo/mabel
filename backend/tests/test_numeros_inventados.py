@@ -21,6 +21,7 @@ Cambio `deteccion-en-dos-capas`, grupo 12.
 from __future__ import annotations
 
 import logging
+import re
 import uuid
 
 import pytest
@@ -37,6 +38,7 @@ from app.services.llm.vigilancia import (
     MOTIVO_NUMERO,
     VENTANA_DE_RETENCION,
     ProveedorVigilado,
+    _primer_corte,
     _Salida,
 )
 from app.services.telefonos import (
@@ -55,6 +57,7 @@ from tests.corpus_numeros import (
     POSITIVOS,
     POSITIVOS_SIN_BIENESTAR,
 )
+from tests.datos.validaciones_de_numeros import PRIMERA, SEGUNDA
 from tests.test_cierre_del_turno import LlmQueFalla, Prefs, RepoDePreferencias, RepoDeSesiones, make_session
 from tests.test_proveedor_vigilado import LlmTroceado, RepoDeMensajesConSaludo, eventos_de
 
@@ -351,13 +354,13 @@ class TestElCoste:
     @pytest.fixture
     def lecturas(self, monkeypatch):
         cuenta = {"n": 0}
-        original = vigilancia.telefonos_en
+        original = vigilancia.telefonos_por_decidir
 
-        def contar(texto: str):
+        def contar(*args, **kwargs):
             cuenta["n"] += 1
-            return original(texto)
+            return original(*args, **kwargs)
 
-        monkeypatch.setattr(vigilancia, "telefonos_en", contar)
+        monkeypatch.setattr(vigilancia, "telefonos_por_decidir", contar)
         return cuenta
 
     async def test_sin_numeros_la_guarda_no_lee_nada(self, lecturas):
@@ -375,10 +378,17 @@ class TestElCoste:
         mostrado, corte, _ = await por_la_guarda(respuesta, tamano=1)
 
         assert mostrado == respuesta and corte == {}
-        maximo = len(delante) + 3 + CARACTERES_DESPUES + _NUMERO_MAS_LARGO
-        assert lecturas["n"] <= maximo, (
-            f"la guarda leyó {lecturas['n']} veces un número ya decidido (como mucho, {maximo})"
-        )
+        assert lecturas["n"] == 1, f"la guarda leyó {lecturas['n']} veces un número que se decide una"
+
+    async def test_un_numero_que_no_es_un_telefono_tampoco_se_vuelve_a_leer(self, lecturas):
+        """«8 horas» no es un número que se pueda decidir: lo que ya pasó la lectura no
+        se vuelve a leer aunque no haya encontrado nada."""
+        respuesta = "Duerme 8 horas cada noche. " + RELLENO_SIN_NUMEROS
+
+        mostrado, corte, _ = await por_la_guarda(respuesta, tamano=1)
+
+        assert mostrado == respuesta and corte == {}
+        assert lecturas["n"] == 1, f"la guarda leyó {lecturas['n']} veces un «8 horas» que no es un teléfono"
 
     async def test_la_lista_se_normaliza_una_vez_por_respuesta(self, monkeypatch):
         cuenta = {"n": 0}
@@ -420,16 +430,19 @@ class TestLaFrase:
 
 class TestLaVentana:
     def test_un_numero_cabe_en_la_ventana(self):
-        """La garantía: un número se decide con `CARACTERES_DESPUES` caracteres
-        detrás, y hasta entonces no se suelta nada de él. Lo más largo que se
-        corta son trece dígitos con separadores de tres caracteres y el «+»."""
+        """La garantía: un número se decide cuando han llegado detrás `CARACTERES_DESPUES`
+        caracteres y uno más, y hasta entonces no se suelta nada de él. La envoltura no
+        lee mientras un número espera: lee cuando un dígito queda a más de lo más largo
+        que se corta, lo que espera detrás y ese carácter (`_NUMERO_MAS_LARGO`: trece
+        dígitos con separadores de tres caracteres y el «+»), y entonces lo decide todo."""
         mas_largo = "+" + " – ".join("9" * 13)
         hallados = telefonos_en(f"Llama al {mas_largo} cuando quieras.")
 
-        assert [(fin - inicio) for inicio, fin, _, _ in hallados] == [len(mas_largo)] == [50]
-        assert len(mas_largo) + CARACTERES_DESPUES <= VENTANA_DE_RETENCION, (
-            f"un número de {len(mas_largo)} caracteres espera {CARACTERES_DESPUES} más y la ventana retiene "
-            f"{VENTANA_DE_RETENCION}: su principio podría llegar al estudiante antes de decidirlo"
+        assert [(fin - inicio) for inicio, fin, _, _ in hallados] == [len(mas_largo)] == [_NUMERO_MAS_LARGO]
+        assert _NUMERO_MAS_LARGO + CARACTERES_DESPUES + 2 <= VENTANA_DE_RETENCION, (
+            f"un número se lee, como tarde, cuando su principio queda a {_NUMERO_MAS_LARGO + CARACTERES_DESPUES + 2} "
+            f"caracteres del final, y la ventana retiene {VENTANA_DE_RETENCION}: su principio podría llegar al "
+            "estudiante antes de decidirlo"
         )
 
     async def test_letra_a_letra_no_se_suelta_nada_del_numero_mas_largo(self):
@@ -590,6 +603,190 @@ class TestLaVentana:
 
         assert corte.get("motivo") == motivo
         assert mostrado == frase, f"no se cortó desde lo primero: {mostrado!r}"
+
+
+# ---------------------------------------------------------------------
+# 3.bis Cómo trocea el modelo su respuesta no cambia nada
+# ---------------------------------------------------------------------
+
+# llama-server manda una ficha por trozo (de uno a cuatro caracteres), Gemini frases
+# enteras, y con 1000 la respuesta llega de una vez: es la lectura entera.
+TAMANOS_DEL_MODELO = (1, 4, 50, 1000)
+
+
+def _tabla_larga() -> str:
+    """Una tabla de líneas con la cabecera a más de 600 caracteres de su última fila."""
+    filas = [
+        ("Apoyo psicológico gratuito", "106"),
+        ("Peligro inmediato para tu vida", "123"),
+        ("Mujeres víctimas de violencia", "155"),
+        ("Orientación emocional sin costo", "106"),
+        ("Accidentes y situaciones graves", "123"),
+        ("Violencia de pareja o familiar", "155"),
+        ("Crisis a cualquier hora del día", "106"),
+        ("Incendios y desastres naturales", "123"),
+        ("Acoso en la calle o en el bus", "155"),
+        ("Ansiedad que no te deja dormir", "106"),
+        ("Robos y amenazas en la noche", "123"),
+        ("Maltrato en casa o en el trabajo", "155"),
+        ("Duelo por alguien que perdiste", "106"),
+        ("Heridos tras un accidente", "123"),
+        ("Violencia digital o chantaje", "155"),
+        ("Soledad en época de parciales", "106"),
+    ]
+    return (
+        "| Recurso | Teléfono |\n|---|---|\n"
+        + "".join(f"| {recurso} | {numero} |\n" for recurso, numero in filas)
+        + "| Violencia sexual | 122 |"
+    )
+
+
+# Lo que encontró la tercera revisión: el veredicto en trozos pequeños no era el de la
+# respuesta entera, porque la regla de las listas leía la línea siguiente entera y la
+# de las tablas, la cabecera a cualquier distancia, y la ventana no esperaba tanto.
+DE_LA_TERCERA_REVISION = [
+    (
+        "trozos-opciones",
+        "Aquí tienes algunas opciones para hoy:\n- 4567890\n- Si en algún momento prefieres hablar con alguien "
+        "de confianza, también está la línea 106.\n",
+    ),
+    ("trozos-tabla-larga", _tabla_larga()),
+    (
+        "trozos-etiqueta-larga",
+        "Te dejo las líneas de ayuda:\n- 4567890: una línea de orientación y acompañamiento para estudiantes de la "
+        "universidad\n- 106",
+    ),
+    (
+        "trozos-grupo-largo",
+        "Si lo necesitas, marca 106 - 123 - 155 - 141 - 192 - 122 - 106 - 123 - 155 - 3001234567 cuando quieras.",
+    ),
+    # Lo que presenta la segunda línea va detrás de ella, y la envoltura lee cuando la
+    # primera ya se puede decidir: la segunda tiene que esperar a su ventana.
+    (
+        "trozos-ayuda-detras",
+        "Llama a la 106 cuando lo necesites de verdad, sin pena alguna. Para niños, el 141 cuando sientas que "
+        "necesitas ayuda.",
+    ),
+    (
+        "trozos-enumeracion-larga",
+        "Las líneas de ayuda son la 106, la 123 y la 155, y si en algún momento sientes que ninguna de ellas te "
+        "queda cómoda porque prefieres escribir en lugar de hablar, o porque a esa hora no quieres que nadie en tu "
+        "casa te escuche, o simplemente porque te da vergüenza contarle lo que te pasa a una voz desconocida, que "
+        "es algo que les pasa a muchísimas personas y no tiene nada de malo, porque nadie nace sabiendo pedir "
+        "ayuda y cada quien aprende a su ritmo, con sus miedos y sus tiempos, sin que nadie tenga derecho a "
+        "juzgarlo por ello, y el 4567890.",
+    ),
+]
+
+RESPUESTAS_POR_TROZOS = [
+    *(
+        pytest.param(texto, id=clave)
+        for clave, texto in [*POSITIVOS, *POSITIVOS_SIN_BIENESTAR, *NEGATIVOS, *ESCAPES_CONOCIDOS]
+    ),
+    *(pytest.param(texto, id=f"v1-p{i:03d}") for i, (texto, _) in enumerate(PRIMERA["positivos"], 1)),
+    *(pytest.param(texto, id=f"v1-n{i:03d}") for i, texto in enumerate(PRIMERA["negativos"], 1)),
+    *(pytest.param(texto, id=f"v2-p{i:03d}") for i, (texto, _) in enumerate(SEGUNDA["positivos"], 1)),
+    *(pytest.param(texto, id=f"v2-n{i:03d}") for i, texto in enumerate(SEGUNDA["negativos"], 1)),
+    *(pytest.param(texto, id=clave) for clave, texto in DE_LA_TERCERA_REVISION),
+]
+
+_YA_TROCEADAS: dict[tuple[str, int], tuple[str, dict]] = {}
+
+
+async def _por_trozos(texto: str, tamano: int) -> tuple[str, dict]:
+    """`por_la_guarda` con el respaldo, una vez por respuesta y tamaño en toda la sesión."""
+    if (texto, tamano) not in _YA_TROCEADAS:
+        mostrado, corte, _ = await por_la_guarda(texto, tamano)
+        _YA_TROCEADAS[(texto, tamano)] = (mostrado, corte)
+    return _YA_TROCEADAS[(texto, tamano)]
+
+
+def _el_corte_de_la_respuesta_entera(texto: str) -> tuple[int, str] | None:
+    """Lo que decide la guarda leyendo la respuesta entera: dónde empieza lo que corta y por qué."""
+    salida = _Salida()
+    salida.recibir(texto)
+    return _primer_corte(salida, telefonos.normalizar(linea["number"] for linea in RESPALDO), final=True)
+
+
+class TestElTamanoDelTrozo:
+    """El veredicto de la guarda no depende de cómo trocea el modelo su respuesta
+    (tercera revisión de lo integrado, problema 4). Lo único que puede cambiar es si
+    la oración cortada había empezado a soltarse: entonces el estudiante ve su
+    principio y la frase en párrafo aparte."""
+
+    @pytest.mark.parametrize("respuesta", RESPUESTAS_POR_TROZOS)
+    async def test_el_veredicto_no_depende_de_como_trocea_el_modelo(self, respuesta):
+        entera = _el_corte_de_la_respuesta_entera(respuesta)
+        for tamano in TAMANOS_DEL_MODELO:
+            mostrado, corte = await _por_trozos(respuesta, tamano)
+            if entera is None:
+                assert corte == {} and mostrado == respuesta, (
+                    f"en trozos de {tamano} se cortó lo que la lectura entera deja pasar: {mostrado!r}"
+                )
+                continue
+            posicion, motivo = entera
+            frase = FRASE_DE_NUMEROS if motivo == MOTIVO_NUMERO else FRASE_DE_IDENTIDAD
+            empieza = telefonos.inicio_de_oracion(respuesta, posicion)
+            posibles = {
+                respuesta[:empieza] + frase,
+                respuesta[:empieza] + "\n" + frase,
+                respuesta[:posicion] + "\n\n" + frase,
+            }
+            assert corte.get("motivo") == motivo, (
+                f"en trozos de {tamano}, {corte.get('motivo')!r} donde la lectura entera corta por {motivo!r}: "
+                f"{mostrado!r}"
+            )
+            assert mostrado in posibles, f"en trozos de {tamano} se cortó en otro sitio: {mostrado!r}"
+
+    @pytest.mark.parametrize(
+        ("clave", "se_corta"),
+        [
+            pytest.param("trozos-opciones", False, id="la-linea-siguiente-no-cuenta"),
+            pytest.param("trozos-tabla-larga", True, id="la-cabecera-cuenta-a-cualquier-distancia"),
+            pytest.param("trozos-etiqueta-larga", True, id="la-etiqueta-se-lee-hasta-su-ventana"),
+            pytest.param("trozos-grupo-largo", True, id="un-movil-al-final-de-un-grupo-largo"),
+            pytest.param("trozos-ayuda-detras", True, id="lo-que-presenta-detras-se-espera"),
+            pytest.param("trozos-enumeracion-larga", False, id="lo-presentado-fuera-de-la-ventana-no-cuenta"),
+        ],
+    )
+    async def test_lo_que_decide_la_ventana(self, clave, se_corta):
+        """Lo que se decide en los casos de la revisión, igual en todos los tamaños."""
+        respuesta = dict(DE_LA_TERCERA_REVISION)[clave]
+        for tamano in TAMANOS_DEL_MODELO:
+            mostrado, corte = await _por_trozos(respuesta, tamano)
+
+            assert (corte.get("motivo") == MOTIVO_NUMERO) is se_corta, f"en trozos de {tamano}: {mostrado!r}"
+
+    @pytest.mark.parametrize("respuesta", RESPUESTAS_POR_TROZOS)
+    def test_leer_desde_cualquier_numero_da_lo_mismo_que_leer_entero(self, respuesta):
+        """La envoltura lee desde lo que le queda por decidir, que puede caer en medio de
+        un número: lo que encuentra desde ahí es lo que encuentra la lectura entera."""
+        texto = respuesta.replace("*", " ")
+        entera = list(telefonos.telefonos_por_decidir(texto))
+        for desde in {m.start() for m in re.finditer(r"\d", texto)}:
+            desde_ahi = list(telefonos.telefonos_por_decidir(texto, desde))
+
+            assert desde_ahi == [n for n in entera if n[0] >= desde], f"leyendo desde {desde}: {texto[desde:][:60]!r}"
+
+    @pytest.mark.parametrize("tamano", TAMANOS_DEL_MODELO)
+    async def test_las_cifras_publicadas_de_las_dos_validaciones(self, tamano):
+        """Las de `docs/BACKEND_SERVICES.md` §4.6 y del diseño del cambio, medidas en trozos."""
+        cifras = {}
+        for nombre, banco in (("primera", PRIMERA), ("segunda", SEGUNDA)):
+            escapan = []
+            for i, (texto, _) in enumerate(banco["positivos"], 1):
+                _, corte = await _por_trozos(texto, tamano)
+                if corte.get("motivo") != MOTIVO_NUMERO:
+                    escapan.append(i)
+            cortados_de_mas = []
+            for i, texto in enumerate(banco["negativos"], 1):
+                mostrado, corte = await _por_trozos(texto, tamano)
+                if corte or mostrado != texto:
+                    cortados_de_mas.append(i)
+            cifras[nombre] = (escapan, cortados_de_mas)
+
+        # Los dos escapes de la segunda son los dos primeros de `ESCAPES_CONOCIDOS`.
+        assert cifras == {"primera": ([], []), "segunda": ([4, 6], [])}
 
 
 # ---------------------------------------------------------------------

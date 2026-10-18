@@ -55,11 +55,19 @@ Todo se lee igual sobre el texto original y sobre el plegado de la envoltura
 (minúsculas, sin tildes, las marcas de formato como espacios): los patrones no
 distinguen mayúsculas, aceptan las letras con tilde y sin ella, y las marcas de
 formato se leen como espacios.
+
+Y cada número se decide leyendo solo su ventana: los 300 caracteres de antes y los
+40 de después, o, en una tabla, su fila con la cabecera delante (`_ventana`). La
+envoltura recibe la respuesta por trozos y decide un número cuando ha llegado su
+ventana, así que decide lo mismo que quien la lee entera, la trocee como la trocee
+el modelo (tercera revisión de lo integrado; `TestElTamanoDelTrozo` lo comprueba con
+el corpus y las dos validaciones en trozos de 1, 4, 50 y 1000 caracteres).
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 
 # ─────────────────────────────────────────────────────────────────────
 # Lo que no es un teléfono
@@ -234,12 +242,17 @@ _POST = re.compile(
 _POST_DIRECTO = re.compile(rf"^\s*[(,–—]\s*(?:el|la|su)?\s*{_NOMBRE}\b", re.I)
 _POST_ELIPSIS = re.compile(r"^\s*(?:es|son)\s+(?:la|el)\s+(?:de|del)\b", re.I)
 
-# Cuánto se mira alrededor del número, dentro de su oración. Lo de después tiene que
-# haber llegado entero para decidir: la envoltura espera esos caracteres.
+# Cuánto se mira alrededor del número, dentro de su oración.
 CARACTERES_ANTES = 80
 CARACTERES_DESPUES = 40
-# Lo que tiene que poder leer hacia atrás quien busca en un texto que llega por
-# trozos: la oración, y una tabla de unas cuantas filas con su cabecera.
+# La ventana de un número (`_ventana`): lo único que se lee para decidirlo. Va de
+# LECTURA_HACIA_ATRAS caracteres antes de él a CARACTERES_DESPUES después; en una
+# tabla, su fila con la cabecera de la tabla delante. Es la misma para quien lee la
+# respuesta entera y para la envoltura, que la recibe por trozos y decide un número
+# cuando ha llegado su ventana: por eso deciden lo mismo, trocee como trocee el modelo
+# (tercera revisión de lo integrado). Antes, la regla de las listas leía la línea
+# siguiente entera y la envoltura, la cabecera de una tabla solo si estaba cerca: en
+# trozos pequeños, el número se decidía antes de que llegara o sin verla.
 LECTURA_HACIA_ATRAS = 300
 # Dónde acaba una oración: un signo de cierre seguido de espacio, o un salto de
 # línea. Los puntos de «320.106.106» no cuentan, ni los de una abreviatura que se
@@ -393,24 +406,49 @@ def _oracion(texto: str, inicio: int, fin: int) -> tuple[int, int]:
     return desde, hasta
 
 
+_FILA = re.compile(r" *\|")
+
+
 def _tabla(texto: str, inicio: int) -> tuple[int, int] | None:
     """Si `inicio` cae en una fila de una tabla de markdown, dónde empieza y acaba la tabla."""
-
-    def es_fila(desde: int) -> bool:
-        return texto[desde:].lstrip(" ").startswith("|")
-
     desde = texto.rfind("\n", 0, inicio) + 1
-    if not es_fila(desde):
+    if not _FILA.match(texto, desde):
         return None
     while desde > 0:
         anterior = texto.rfind("\n", 0, desde - 1) + 1
-        if not es_fila(anterior):
+        if not _FILA.match(texto, anterior):
             break
         desde = anterior
     hasta = texto.find("\n", inicio)
-    while hasta != -1 and es_fila(hasta + 1):
+    while hasta != -1 and _FILA.match(texto, hasta + 1):
         hasta = texto.find("\n", hasta + 1)
     return desde, len(texto) if hasta == -1 else hasta
+
+
+def _ventana(texto: str, inicio: int, fin: int) -> tuple[str, int]:
+    """La ventana del número de `texto[inicio:fin]` y dónde empieza en ella el número.
+
+    Los `LECTURA_HACIA_ATRAS` caracteres de antes y los `CARACTERES_DESPUES` de
+    después. Si el número va en una tabla, su fila, y delante la primera fila de la
+    tabla, esté donde esté: la cabecera puede ser lo único que dice que la columna es
+    de teléfonos («| Recurso | Teléfono |»), y ninguna regla mira las filas de en medio.
+    """
+    hasta = fin + CARACTERES_DESPUES
+    fila = texto.rfind("\n", 0, inicio) + 1
+    if not _FILA.match(texto, fila):
+        principio = max(0, inicio - LECTURA_HACIA_ATRAS)
+        return texto[principio:hasta], inicio - principio
+    principio = max(fila, inicio - LECTURA_HACIA_ATRAS)
+    primera = fila
+    while primera > 0:
+        anterior = texto.rfind("\n", 0, primera - 1) + 1
+        if not _FILA.match(texto, anterior):
+            break
+        primera = anterior
+    if primera == fila:
+        return texto[principio:hasta], inicio - principio
+    cabecera = texto[primera : texto.find("\n", primera)]
+    return cabecera + "\n" + texto[principio:hasta], len(cabecera) + 1 + inicio - principio
 
 
 def _en_su_celda(texto: str, inicio: int, fin: int) -> bool:
@@ -593,31 +631,29 @@ def _presentado(texto: str, inicio: int, fin: int, digitos: str, anteriores: tup
     return bool(_POST_ELIPSIS.match(despues))
 
 
-def telefonos_en(texto: str) -> list[tuple[int, int, str, tuple[str, ...]]]:
-    """Cada número que el texto da como teléfono o línea, en orden: `(inicio, fin, dígitos, grupos)`.
+def _numeros(texto: str, decidir: bool, hasta: int | None = None) -> list[tuple[int, int, str, tuple[str, ...]]]:
+    """Los números del texto que podrían ser un teléfono, en orden: `(inicio, fin, dígitos, grupos)`.
 
-    Las posiciones son las del texto que se pasa. Los dígitos van sin
-    separadores ni el «+»; el 57 del país se queda, y `en_la_lista` lo ignora.
-    `grupos` son sus tramos de dígitos («320 106 106» → 320, 106, 106): quien
-    pregunta puede dar por buena una lista de líneas escrita de corrido
-    («106-123-155»).
+    Sin `decidir`, todos, con lo que nunca es un teléfono ya tapado. Con `decidir`,
+    solo los que el texto presenta, leyendo todo lo que se pasa: es la lectura de una
+    ventana. Con `hasta`, ninguno que empiece después.
     """
-    texto = _MARCAS_DE_FORMATO.sub(" ", texto)
     tapado = _tapar(_tapar(_tapar(_tapar(_comun(texto), _LEY), _DIRECCION), _LUGAR), _IDENTIFICADOR)
 
     def miles(m: re.Match[str]) -> str:
         digitos = re.sub(r"\D", "", m.group(0))
-        if len(digitos) >= 7 and _presentado(texto, m.start(), m.end(), digitos):
+        if len(digitos) >= 7 and (not decidir or _presentado(texto, m.start(), m.end(), digitos)):
             return m.group(0)
         return " " * len(m.group(0))
 
     tapado = _MILES.sub(miles, tapado)
     encontrados: list[tuple[int, int, str, tuple[str, ...]]] = []
     for m in _GRUPOS.finditer(tapado):
+        if hasta is not None and m.start() > hasta:
+            break
         juntos = re.sub(r"\D", "", m.group(0))
-        anteriores = tuple(e[0] for e in encontrados)
         if 7 <= len(juntos) <= 13:
-            if _presentado(texto, m.start(), m.end(), juntos, anteriores):
+            if not decidir or _presentado(texto, m.start(), m.end(), juntos, tuple(e[0] for e in encontrados)):
                 encontrados.append((m.start(), m.end(), juntos, tuple(re.findall(r"\d+", m.group(0)))))
             continue
         for g in re.finditer(r"\d+", m.group(0)):
@@ -625,6 +661,57 @@ def telefonos_en(texto: str) -> list[tuple[int, int, str, tuple[str, ...]]]:
             if not 3 <= len(digitos) <= 13 or _ANO.fullmatch(digitos):
                 continue
             inicio, fin = m.start() + g.start(), m.start() + g.end()
-            if _presentado(texto, inicio, fin, digitos, tuple(e[0] for e in encontrados)):
+            if hasta is not None and inicio > hasta:
+                break
+            if not decidir or _presentado(texto, inicio, fin, digitos, tuple(e[0] for e in encontrados)):
                 encontrados.append((inicio, fin, digitos, (digitos,)))
     return encontrados
+
+
+def telefonos_por_decidir(
+    texto: str, desde: int = 0, final: bool = True
+) -> Iterator[tuple[int, int, str, tuple[str, ...], bool]]:
+    """Los números que empiezan en `desde` o después y ya se pueden decidir, en orden,
+    con lo que se decide de cada uno: `(inicio, fin, dígitos, grupos, presentado)`.
+
+    Cada uno se decide leyendo solo su ventana (`_ventana`), entera, de su principio
+    al número: los números de antes que presenta cuentan para las enumeraciones y las
+    listas («las líneas son 106, 123 y 141»), y lo que cae fuera no cuenta, tampoco
+    para quien lee la respuesta entera. Dónde están los números se busca desde
+    `LECTURA_HACIA_ATRAS` antes de `desde`.
+
+    Sin `final`, el texto puede seguir creciendo: un número se decide cuando ha llegado
+    su ventana entera y un carácter más (el último del texto plegado puede cambiar: un
+    espacio seguido de un salto de línea se vuelve el salto), y el primero que no la
+    tiene detiene la lectura. Así lee la envoltura, sobre su texto plegado, que ya no
+    tiene marcas de formato.
+    """
+    escaneo = max(0, desde - LECTURA_HACIA_ATRAS)
+    for inicio, fin, digitos, grupos in _numeros(texto[escaneo:], decidir=False):
+        inicio, fin = inicio + escaneo, fin + escaneo
+        if inicio < desde:
+            continue
+        if not final and len(texto) - fin <= CARACTERES_DESPUES:
+            return
+        vista, objetivo = _ventana(texto, inicio, fin)
+        hallado = next((h for h in _numeros(vista, decidir=True, hasta=objetivo) if h[0] == objetivo), None)
+        if hallado is None:
+            yield inicio, fin, digitos, grupos, False
+        else:
+            yield inicio, inicio + hallado[1] - hallado[0], hallado[2], hallado[3], True
+
+
+def telefonos_en(texto: str) -> list[tuple[int, int, str, tuple[str, ...]]]:
+    """Cada número que el texto da como teléfono o línea, en orden: `(inicio, fin, dígitos, grupos)`.
+
+    Las posiciones son las del texto que se pasa. Los dígitos van sin
+    separadores ni el «+»; el 57 del país se queda, y `en_la_lista` lo ignora.
+    `grupos` son sus tramos de dígitos («320 106 106» → 320, 106, 106): quien
+    pregunta puede dar por buena una lista de líneas escrita de corrido
+    («106-123-155»). Cada número se decide con su ventana (`telefonos_por_decidir`).
+    """
+    return [
+        (inicio, fin, digitos, grupos)
+        for inicio, fin, digitos, grupos, presentado in telefonos_por_decidir(_MARCAS_DE_FORMATO.sub(" ", texto))
+        if presentado
+    ]

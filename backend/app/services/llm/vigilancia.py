@@ -54,12 +54,11 @@ from app.services.llm.motores import empresas_vetadas, familias_vetadas
 from app.services.llm.provider import LLMProvider
 from app.services.telefonos import (
     CARACTERES_DESPUES,
-    LECTURA_HACIA_ATRAS,
     en_la_lista,
     inicio_de_oracion,
     lineas_nombradas,
     normalizar,
-    telefonos_en,
+    telefonos_por_decidir,
 )
 
 MOTIVO_DEGENERACION = "degeneracion"
@@ -591,18 +590,20 @@ class _Salida:
         """Dónde empieza, en el texto original, el primer número inventado que aún
         no se ha soltado; `None` si no hay ninguno decidido.
 
-        Inventado: un teléfono o una línea (`telefonos.telefonos_en`) que no está
-        entre los `permitidos`, ni es una lista de líneas permitidas escrita de
-        corrido («106-123-155»).
+        Inventado: un teléfono o una línea (`telefonos.telefonos_por_decidir`) que
+        no está entre los `permitidos`, ni es una lista de líneas permitidas escrita
+        de corrido («106-123-155»).
 
-        Un número se decide cuando han llegado `CARACTERES_DESPUES` caracteres
-        plegados detrás de él, o al terminar: hasta entonces puede seguir («320 106»
-        + « 106») o recibir detrás la palabra que lo hace un teléfono («167 (es la
-        línea…)»). Mientras, no se suelta: lo más largo que se corta y lo que
-        espera detrás caben en la ventana (`test_un_numero_cabe_en_la_ventana`). La
-        palabra de contacto de delante puede estar ya soltada («…puedes llamar» +
-        «directamente al 167», o la cabecera de una tabla): por eso se lee desde
-        `LECTURA_HACIA_ATRAS` caracteres antes de lo retenido.
+        Un número se decide con su ventana (`telefonos.telefonos_por_decidir`), cuando
+        ha llegado entera, o al terminar: hasta entonces puede seguir («320 106» +
+        « 106») o recibir detrás la palabra que lo hace un teléfono («167 (es la
+        línea…)»). Mientras, no se suelta: lo más largo que se corta, lo que espera
+        detrás y la holgura de la lectura caben en la ventana de retención
+        (`test_un_numero_cabe_en_la_ventana`). La palabra de contacto de delante puede
+        estar ya soltada («…puedes llamar» + «directamente al 167», o la cabecera de
+        una tabla): la ventana del número la incluye igual, porque se lee sobre todo
+        lo recibido. Así se decide lo mismo que leyendo la respuesta entera, venga
+        como venga troceada.
 
         Con `hasta` (una posición del texto original), el texto se da por terminado
         ahí: es lo que queda cuando otra guarda va a cortar en esa posición, y lo
@@ -618,24 +619,23 @@ class _Salida:
         # así la guarda no repasa cientos de caracteres con cada trozo del modelo.
         desde = bisect_left(self.origen, self.soltado)
         por_decidir = max(desde, self.numeros_decididos_hasta)
-        if _DIGITO.search(self.plegado, por_decidir, fin_del_tramo) is None:
+        # Lo que ya se puede decidir: todo número que empiece antes de esto tiene detrás
+        # su ventana y un carácter más. Mientras un número espera, no se lee nada.
+        decidible = fin_del_tramo if final else fin_del_tramo - CARACTERES_DESPUES - _NUMERO_MAS_LARGO - 1
+        if decidible <= por_decidir or _DIGITO.search(self.plegado, por_decidir, decidible) is None:
             return None
-        base = max(0, desde - LECTURA_HACIA_ATRAS)
-        tramo = self.plegado[base:fin_del_tramo]
-        for inicio, fin, digitos, grupos in telefonos_en(tramo):
-            if base + inicio < por_decidir:
-                continue
-            if not final and len(tramo) - fin < CARACTERES_DESPUES:
+        texto = self.plegado if fin_del_tramo == len(self.plegado) else self.plegado[:fin_del_tramo]
+        decidido_hasta = por_decidir
+        for inicio, fin, digitos, grupos, presentado in telefonos_por_decidir(texto, por_decidir, final):
+            decidido_hasta = fin
+            if not presentado:
                 continue
             if en_la_lista(digitos, permitidos) or all(en_la_lista(g, permitidos) for g in grupos):
                 continue
-            return self.origen[base + inicio]
-        if hasta is None and not final:
-            # Todo número que empieza antes de esto ya tiene detrás sus caracteres de
-            # espera, así que quedó decidido en esta lectura.
-            self.numeros_decididos_hasta = max(
-                self.numeros_decididos_hasta, fin_del_tramo - CARACTERES_DESPUES - _NUMERO_MAS_LARGO
-            )
+            return self.origen[inicio]
+        if not final:
+            # Lo decidido no se vuelve a leer: cada número se lee una vez, con su ventana.
+            self.numeros_decididos_hasta = max(self.numeros_decididos_hasta, decidido_hasta, decidible)
         return None
 
     def cortar(self, posicion: int, frase: str) -> list[str]:
