@@ -158,7 +158,7 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
   - `update_password` como un único `UPDATE … RETURNING`, sin commit, con la anulación de enlaces en la misma transacción.
 
   Luego, suites, las de `tests/postgres/` con `PRUEBAS_POSTGRES_URL`, y mutaciones M23, M24 y M27.
-- [x] 7.4 (2026-10-17; M25 —versión vieja, sin token, el diálogo no lo guarda, `setToken` sin `localStorage`, un token que no llegó— y M26 caen; la vitest, con la máquina cargada, con un plazo de 90 s) El token nuevo:
+- [x] 7.4 (2026-10-17; M25 —versión vieja, sin token, el diálogo no lo guarda, `setToken` sin `localStorage`, un token que no llegó— y M26 caen; la vitest, con la máquina cargada, con un plazo de 90 s. Tras la revisión de código, un solo ayudante, `_authenticate`, decodifica el token para las dos dependencias: R1 y R2 —que la sesión o la cuenta lo vuelvan a decodificar— caen con `test_el_token_se_decodifica_una_sola_vez`) El token nuevo:
   - escribir sus casos (el dispositivo que cambia recibe uno; conserva el vencimiento) y la vitest «tras cambiarla, el dispositivo guarda el token nuevo», y comprobar que fallan;
   - el modelo de respuesta del cambio, la dependencia hermana que da la vigencia y la acción del store que sustituye el token.
 

@@ -270,8 +270,12 @@ def test_fuera_del_inicio_de_sesion_solo_el_middleware_responde_401():
     `responses={401: ...}`, o el de un servicio externo que el código compara
     (`if r.status_code == 401`)—, se añade aquí su función: es un caso
     legítimo, y no hay que volver a comparar textos para esquivarla. La lista
-    es corta a propósito, para que cada 401 nuevo pase por esta pregunta."""
+    es corta a propósito, para que cada 401 nuevo pase por esta pregunta.
+
+    Del middleware, el 401 lo nombra `_authenticate` (2026-10-17), el ayudante
+    por el que pasan `get_current_user` y `get_current_session`: una sola
+    validación del token para las dos dependencias."""
     assert _sitios_que_nombran_el_401() == {
-        ("middleware/auth.py", "get_current_user"),
+        ("middleware/auth.py", "_authenticate"),
         ("routers/auth_router.py", "login"),
     }

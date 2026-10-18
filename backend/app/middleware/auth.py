@@ -20,10 +20,15 @@ bearer_scheme = HTTPBearer(auto_error=False)
 JWT_ALGORITHM = "HS256"
 
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db=Depends(get_db),
-) -> User:
+async def _authenticate(credentials: HTTPAuthorizationCredentials | None, db) -> tuple[User, dict]:
+    """Valida el token de la petición y devuelve la cuenta y el payload. Una sola lectura.
+
+    Es el único sitio que decodifica el token y decide si la sesión vale: lo
+    usan `get_current_user` y `get_current_session`. Si cada una lo leyera por
+    su lado, serían dos validaciones que pueden divergir el día que cambie
+    cómo se valida (revisión del 2026-10-17; lo vigila
+    `tests/test_sesiones_revocables.py::test_el_token_se_decodifica_una_sola_vez`).
+    """
     if not credentials:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No autenticado")
 
@@ -73,6 +78,14 @@ async def get_current_user(
             detail="Cuenta deshabilitada",
         )
 
+    return user, payload
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db=Depends(get_db),
+) -> User:
+    user, _ = await _authenticate(credentials, db)
     return user
 
 
@@ -93,20 +106,11 @@ async def get_current_session(
     La usa `PUT /auth/change-password`: el token nuevo que devuelve vence
     cuando vencía el anterior, ni antes ni después (D4 de
     `openspec/changes/sesion-y-cabeceras`). `get_current_user` no cambia de
-    firma, porque la usan decenas de rutas. Todas las comprobaciones —firma,
-    vigencia, cuenta, versión, deshabilitada— son las suyas: se la llama a ella.
-
-    El token ya está comprobado cuando se vuelve a leer aquí. Se lee sin mirar
-    la vigencia, porque podría vencer entre las dos lecturas, y el resultado
-    sería un error en vez de la respuesta que corresponde.
+    firma, porque la usan decenas de rutas. Las dos pasan por `_authenticate`:
+    las mismas comprobaciones —firma, vigencia, cuenta, versión, deshabilitada—
+    y una sola lectura del token, de la que sale también el vencimiento.
     """
-    user = await get_current_user(credentials=credentials, db=db)
-    payload = jwt.decode(
-        credentials.credentials,
-        settings.JWT_SECRET,
-        algorithms=[JWT_ALGORITHM],
-        options={"verify_exp": False},
-    )
+    user, payload = await _authenticate(credentials, db)
     exp = payload.get("exp")
     return CurrentSession(user=user, expires_at=None if exp is None else datetime.fromtimestamp(int(exp), UTC))
 

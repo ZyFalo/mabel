@@ -36,7 +36,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from app.core.config import settings
 from app.core.database import get_db
 from app.main import app
-from app.middleware.auth import JWT_ALGORITHM, get_current_user
+from app.middleware.auth import JWT_ALGORITHM, get_current_session, get_current_user
 from app.models.password_reset_token import PasswordResetToken
 from app.services.auth_service import AuthService, nuevo_token_de_contrasena
 from tests.support import FakeAsyncSession, make_user
@@ -158,6 +158,28 @@ async def test_la_comparacion_no_anade_consultas(secreto):
     await _autenticar(_token(cuenta, ver=2), cuenta, db)
 
     assert len(db.statements) == 1, f"el middleware lanza {len(db.statements)} consultas"
+
+
+@pytest.mark.parametrize("dependencia", [get_current_user, get_current_session], ids=["cuenta", "sesion"])
+async def test_el_token_se_decodifica_una_sola_vez(secreto, monkeypatch, dependencia):
+    # Las dos dependencias validan el token por el mismo camino, una sola vez,
+    # y `get_current_session` saca el vencimiento de esa misma lectura. Si
+    # volviera a decodificarlo por su cuenta, serían dos validaciones que
+    # pueden divergir el día que cambie cómo se valida el token.
+    cuenta = make_user("student", token_version=1)
+    lecturas: list[dict | None] = []
+    decodificar = jwt.decode
+
+    def contar(*args, **kwargs):
+        lecturas.append(kwargs.get("options"))
+        return decodificar(*args, **kwargs)
+
+    monkeypatch.setattr(jwt, "decode", contar)
+    credenciales = HTTPAuthorizationCredentials(scheme="Bearer", credentials=_token(cuenta, ver=1))
+
+    await dependencia(credentials=credenciales, db=FakeAsyncSession(users=[cuenta]))
+
+    assert len(lecturas) == 1, f"el token se decodifica {len(lecturas)} veces: {lecturas}"
 
 
 # ---------------------------------------------------------------------------
