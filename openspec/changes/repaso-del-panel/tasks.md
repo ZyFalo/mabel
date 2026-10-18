@@ -16,7 +16,7 @@
 - [x] 2.8 (2026-10-17; D1P-M24 cae) `FilterBar` plegable bajo 768 px. Prueba: `filtros-plegables.test.tsx`.
 - [x] 2.9 (2026-10-17; D1P-M22 y M23 caen) `DataTable` con el modo tarjetas y `position: relative` (DEF-13). Prueba: `tabla-de-datos.test.tsx` ampliada.
 - [x] 2.10 (2026-10-17; D1P-M31 cae) `FranjaDeCifras`, `TarjetaDeAtencion` y `utils/ejesDeGraficas.ts`; los envoltorios de gráficas con `PanelVacio`, ejes enteros y la etiqueta apartada. Pruebas: `ejes-de-graficas.test.ts` y las de los componentes.
-- [ ] 2.11 El arnés de axe endurecido (`e2e/apoyo-panel.ts`) y sus dos metapruebas en `panel-accesibilidad.spec.ts`.
+- [x] 2.11 (2026-10-18: D1P-M9 y M9b caen; la segunda metaprueba comprueba que axe sí lo deja en incompleto) El arnés de axe endurecido (`e2e/apoyo-panel.ts`) y sus dos metapruebas en `panel-accesibilidad.spec.ts`.
 - [x] 2.12 (2026-10-17: 119 conversiones; panel 0, resto 80 con techo; D1P-M20 y M20b caen) Los tamaños fraccionarios del panel, al token; la guarda `src/test/escala-tipografica.test.ts` (el panel, cero; el resto, un trinquete).
 - [x] 2.13 (2026-10-17: siete casos; también el distintivo de `MetricCard` pasa a `Chip`, y las cifras y la hora del Resumen, Reportes y la ficha, a `formatoDeNumeros` y `horaConSegundos`) El escaneo `src/test/capa-compartida-del-panel.test.ts`: ningún contenedor ni `h1` propio, ninguna base de píldora, ningún hueco, aviso o fecha copiados.
 - [x] 2.14 (2026-10-17: M7, M11-M16, M19-M24, M29-M32 caen; repetidas tras los cambios de página) Mutaciones D1P-M7, M11-M16, M19-M24, M29, M30-M32 y su línea aquí.
@@ -87,7 +87,7 @@
 ## 13. Extremo a extremo
 
 - [x] 13.1 (2026-10-18: con `medidas-de-pantalla.ts`; seis metapruebas y D1P-M34a-f, M34c2, M40 y M40b caen; encontró Configuración bajo 640 px; sin «Cargar datos» ni la pestaña Estudio, decisión 63) `panel-responsive.spec.ts`: las pantallas en los 17 tamaños, con sus metapruebas (D1P-M34).
-- [ ] 13.2 `panel-estados.spec.ts` al día: la ficha con su desplegable, la tarjeta del Resumen como enlace, y los estados nuevos con axe (el Resumen con pendientes, Reportes con y sin severidad, Rendimiento de un día, el consentimiento largo, apagar la detección con el teclado, la cola en el móvil).
+- [x] 13.2 (2026-10-18: 50 casos contra mis servidores; el estado de la pestaña Estudio, retirado con ella) `panel-estados.spec.ts` al día: la ficha con su desplegable, la tarjeta del Resumen como enlace, y los estados nuevos con axe (el Resumen con pendientes, Reportes con y sin severidad, Rendimiento de un día, el consentimiento largo, apagar la detección con el teclado, la cola en el móvil).
 - [ ] 13.3 Correrlas con el protocolo del cerrojo.
 
 ## 14. Cierre

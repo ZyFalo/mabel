@@ -101,6 +101,52 @@ const COLA_SIN_LLAVES = {
   page_size: 100,
 }
 
+/**
+ * Dos reportes, uno con la severidad que eligió el estudiante y otro sin
+ * ella: la base local no tiene por qué tener los dos.
+ */
+const REPORTES_CON_Y_SIN_SEVERIDAD = {
+  items: [
+    {
+      id: '00000000-0000-4000-8000-0000000000a1',
+      message_id: '00000000-0000-4000-8000-0000000000a2',
+      reporter_id: '00000000-0000-4000-8000-0000000000a3',
+      reporter_id_truncated: 'a1b2c3d4',
+      reason: 'harmful',
+      severity: 4,
+      status: 'open',
+      created_at: '2026-10-13T15:00:00Z',
+      triaged_at: null,
+      reporter_context: null,
+      notes_history: [],
+    },
+    {
+      id: '00000000-0000-4000-8000-0000000000b1',
+      message_id: '00000000-0000-4000-8000-0000000000b2',
+      reporter_id: '00000000-0000-4000-8000-0000000000b3',
+      reporter_id_truncated: 'e5f6a7b8',
+      reason: 'other',
+      severity: null,
+      status: 'triaged',
+      created_at: '2026-10-12T15:00:00Z',
+      triaged_at: '2026-10-12T16:00:00Z',
+      reporter_context: 'No me ayudó con lo que pregunté.',
+      notes_history: [],
+    },
+  ],
+  total: 2,
+  page: 1,
+  page_size: 20,
+}
+
+/** Un consentimiento de cuarenta párrafos: más largo que la caja que lo muestra. */
+const CONSENTIMIENTO_LARGO = Array.from(
+  { length: 40 },
+  (_, i) =>
+    `${i + 1}. Tus datos se tratan según la Ley 1581 de 2012: puedes conocerlos, ` +
+    'actualizarlos, rectificarlos y pedir que se supriman cuando quieras.',
+).join('\n\n')
+
 async function simularColaSinLlaves(page: Page) {
   // Con `?`: el contador de pendientes del menú cuelga de la misma ruta.
   await page.route('**/api/v1/admin/safety-events?*', (r) => r.fulfill({ json: COLA_SIN_LLAVES }))
@@ -220,6 +266,22 @@ test.describe('Usuarios', () => {
 })
 
 test.describe('Reportes', () => {
+  test('con y sin severidad', async ({ page }) => {
+    // La severidad de un reporte la elige el estudiante, y puede no traerla:
+    // entonces es un guion con su motivo, no «null» ni un hueco.
+    await entrarComoPersonal(page, 'admin')
+    await page.route('**/api/v1/admin/reports?*', (r) =>
+      r.fulfill({ json: REPORTES_CON_Y_SIN_SEVERIDAD }),
+    )
+    await page.goto('/admin/reports')
+    const lista = page.locator('main')
+    await expect(lista.getByRole('img', { name: /^4 — / })).toBeVisible()
+    await expect(
+      lista.getByRole('img', { name: 'Sin severidad: el estudiante no la indicó' }),
+    ).toBeVisible()
+    await sinViolaciones(page)
+  })
+
   test('«Ver ficha» abre la ficha de quien reportó', async ({ page }) => {
     await entrarComoPersonal(page, 'admin')
     await page.goto('/admin/reports')
@@ -263,6 +325,32 @@ test.describe('Eventos de seguridad', () => {
     await grupo.click()
     await sinViolaciones(page)
   })
+
+  for (const rol of ['clinical_reviewer', 'admin'] as const) {
+    test(`la cola en un móvil: el contador y el primer evento a la vista (${rol})`, async ({
+      page,
+    }) => {
+      // P09: en el teléfono, lo primero es cuánto falta por revisar y el
+      // primer evento; los filtros se pliegan. Antes había que bajar 900 px.
+      await page.setViewportSize({ width: 390, height: 844 })
+      await entrarComoPersonal(page, rol)
+      await page.goto('/admin/safety-events')
+      await esperarQuietud(page)
+      const contador = page.locator('.cola-estado__cifra')
+      await expect(contador).toContainText('sin revisar')
+      await expect(contador).toBeInViewport()
+      await expect(page.getByRole('button', { name: /^Filtros/ })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      )
+      const primero = page
+        .locator('main button[aria-expanded="false"]:not(.filtros-plegables__boton)')
+        .first()
+      test.skip((await primero.count()) === 0, 'la base local no tiene eventos de seguridad')
+      await expect(primero).toBeInViewport()
+      await sinViolaciones(page)
+    })
+  }
 
   test('la vista de lista', async ({ page }) => {
     await entrarComoPersonal(page, 'clinical_reviewer')
@@ -423,12 +511,53 @@ test.describe('Otras capas', () => {
   })
 
   test('Configuración · el texto completo desplegado', async ({ page }) => {
+    // Con un texto más largo que su caja, que la base local puede no tener:
+    // la caja se desplaza, entra en el orden del tabulador y tiene nombre
+    // (CAL2-03). Solo se alarga el texto de la respuesta real.
     await entrarComoPersonal(page, 'admin')
+    await page.route(
+      (url) => url.pathname.endsWith('/api/v1/admin/consent-versions'),
+      async (ruta) => {
+        const real = await ruta.fetch()
+        const datos = await real.json()
+        const versiones = Array.isArray(datos) ? datos : (datos.items ?? [])
+        for (const v of versiones) v.body = CONSENTIMIENTO_LARGO
+        await ruta.fulfill({ response: real, json: datos })
+      },
+    )
     await page.goto('/admin/config')
     await page
       .getByRole('button', { name: /Ver texto completo/ })
       .first()
       .click()
+    const visor = page.getByRole('region', { name: /^Texto completo del consentimiento/ }).first()
+    await expect(visor).toHaveAttribute('tabindex', '0')
+    expect(
+      await visor.evaluate((el) => el.scrollHeight > el.clientHeight),
+      'el texto cabe en la caja: la prueba no mide nada',
+    ).toBe(true)
+    await sinViolaciones(page)
+  })
+
+  test('Resumen · con pendientes, cada uno con su camino', async ({ page }) => {
+    // P11: lo que pide atención va primero y grande, y cada cifra lleva a
+    // su sección. Se fijan las dos cifras sobre la respuesta real.
+    await entrarComoPersonal(page, 'admin')
+    await page.route('**/api/v1/admin/dashboard*', async (ruta) => {
+      const real = await ruta.fetch()
+      const datos = await real.json()
+      const kpis = datos.kpis ?? datos
+      kpis.safety_events_active = 12
+      kpis.reports_pending = 3
+      await ruta.fulfill({ response: real, json: datos })
+    })
+    await page.goto('/admin')
+    const eventos = page.getByRole('region', { name: 'Eventos sin revisar' })
+    const reportes = page.getByRole('region', { name: 'Reportes sin atender' })
+    await expect(eventos).toContainText('12')
+    await expect(reportes).toContainText('3')
+    await expect(eventos.getByRole('link')).toHaveAttribute('href', /\/admin\/safety-events/)
+    await expect(reportes.getByRole('link')).toHaveAttribute('href', /\/admin\/reports/)
     await sinViolaciones(page)
   })
 
@@ -550,6 +679,47 @@ test.describe('Cambiar contraseña', () => {
 })
 
 test.describe('Con el teclado', () => {
+  test('apagar la detección: el diálogo empieza en lo seguro y Escape lo deshace todo', async ({
+    page,
+  }) => {
+    // C-4: el diálogo declaraba `aria-modal` sin trampa de foco. Ahora el foco
+    // empieza en «Mantener la detección activa», Escape cierra, el interruptor
+    // vuelve a encendido y el foco vuelve a él. No se confirma nada: la base
+    // no cambia.
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin/config')
+    const interruptor = page.getByRole('switch', {
+      name: 'Detección de riesgo y filtro de respuestas',
+    })
+    await expect(interruptor).toBeVisible()
+    test.skip(await interruptor.isDisabled(), 'el bloqueo de estudio está puesto en la base local')
+    test.skip(
+      (await interruptor.getAttribute('aria-checked')) !== 'true',
+      'la detección ya está apagada en la base local',
+    )
+    await interruptor.focus()
+    await page.keyboard.press('Space')
+    await expect(interruptor).toHaveAttribute('aria-checked', 'false')
+    await page.keyboard.press('Tab')
+    // El «Aplicar» de al lado del interruptor: la página tiene otros.
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.textContent?.trim()))
+      .toBe('Aplicar')
+    await page.keyboard.press('Enter')
+
+    const dialogo = page.getByRole('dialog')
+    await expect(dialogo).toBeVisible()
+    await expect(
+      dialogo.getByRole('button', { name: 'Mantener la detección activa' }),
+    ).toBeFocused()
+    await sinViolaciones(page)
+
+    await page.keyboard.press('Escape')
+    await expect(dialogo).toHaveCount(0)
+    await expect(interruptor).toHaveAttribute('aria-checked', 'true')
+    await expect(interruptor).toBeFocused()
+  })
+
   test('la ficha de un estudiante se abre sin ratón, retiene el foco y lo devuelve', async ({
     page,
   }) => {

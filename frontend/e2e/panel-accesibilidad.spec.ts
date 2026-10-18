@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures'
+import { expect, test, type Page } from './fixtures'
 import {
   PAGINAS,
   encabezados,
@@ -68,6 +68,63 @@ test.describe('Métricas, pestaña por pestaña', () => {
       expect(v, `\n${v.join('\n')}\n`).toEqual([])
     })
   }
+})
+
+test.describe('El arnés de axe', () => {
+  /** Mete un elemento, hecho con el DOM, al principio de la página. */
+  async function meter(page: Page, crear: () => void) {
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin/users')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await page.evaluate(crear)
+  }
+
+  test('ve un aria-label que el lector no lee', async ({ page }) => {
+    // El defecto de ⑬-N2 en pequeño: axe lo deja en «incompleto», y con
+    // `resultTypes: ['violations']` el arnés no lo veía (mutación D1P-M9).
+    await meter(page, () => {
+      const distintivo = document.createElement('span')
+      distintivo.setAttribute('aria-label', '4 — Alta')
+      distintivo.textContent = '4'
+      document.querySelector('.pagina-del-panel')?.prepend(distintivo)
+    })
+    const v = await violacionesAxe(page)
+    expect(v.join('\n')).toMatch(/aria-prohibited-attr \(incompleto\)/)
+  })
+
+  test('no cuenta un contraste que axe no sabe medir', async ({ page }) => {
+    // Sobre un degradado, axe deja el contraste en «incompleto»: no es un
+    // fallo del panel, y el arnés no lo cuenta.
+    await meter(page, () => {
+      const parrafo = document.createElement('p')
+      parrafo.textContent = 'Un texto sobre una imagen de fondo'
+      parrafo.style.backgroundImage = 'linear-gradient(#a51916, #1a1110)'
+      parrafo.style.color = '#ffffff'
+      parrafo.style.padding = '8px'
+      document.querySelector('.pagina-del-panel')?.prepend(parrafo)
+    })
+    const v = await violacionesAxe(page)
+    expect(v.join('\n')).not.toMatch(/color-contrast/)
+    // Y axe sí lo dejó en «incompleto»: si no, esta prueba no probaría nada.
+    const incompletos = await page.evaluate(async () => {
+      const axe = (
+        window as unknown as {
+          axe: {
+            run: (
+              contexto: Document,
+              opciones: object,
+            ) => Promise<{ incomplete: Array<{ id: string }> }>
+          }
+        }
+      ).axe
+      const r = await axe.run(document, {
+        runOnly: { type: 'rule', values: ['color-contrast'] },
+        resultTypes: ['incomplete'],
+      })
+      return r.incomplete.map((i) => i.id)
+    })
+    expect(incompletos).toContain('color-contrast')
+  })
 })
 
 test('el primer tabulador ofrece saltar al contenido, y el salto llega', async ({ page }) => {

@@ -301,7 +301,7 @@ Cada mutación se aplica sobre el código, se corre la suite que la cubre y se c
 | D1P-M6 (⑬-M6) | Escape cierra mientras se aplica; M6b: el foco no vuelve al interruptor | `dialogos-de-configuracion.test.tsx` |
 | D1P-M7 (⑬-M7) | Quitar la guarda de una letra en `enmascaradoDeCorreo.ts` | `enmascarado-de-correo.test.ts` |
 | D1P-M8 (⑬-M8) | La barra lateral vuelve a su `maskEmail` | `barra-lateral.test.tsx` |
-| D1P-M9 (⑬-M9) | El arnés vuelve a `resultTypes: ['violations']` | e2e «el arnés ve un aria-label que el lector no lee» |
+| D1P-M9 (⑬-M9) | El arnés vuelve a leer solo las violaciones (con `resultTypes` no basta: axe devuelve los incompletos igual, con un nodo); M9b: cuenta todos los incompletos | `panel-accesibilidad.spec.ts`, «ve un aria-label que el lector no lee» y «no cuenta un contraste que axe no sabe medir» |
 | D1P-M10 (⑬-M11) | Quitar `role="img"` del contador del menú; M10b: su fondo vuelve a `--warn-600` | `barra-lateral.test.tsx` |
 | D1P-M11 (⑬-M12) | Reportes vuelve a su `SeverityBadge` | `severidad-en-el-panel.test.tsx` y el escaneo |
 | D1P-M12 (⑬-M14) | Quitar `role="img"` de `DistintivoDeSeveridad` | `panel-vacio-y-severidad.test.tsx` |
