@@ -41,19 +41,19 @@ Se da por hecho, sin haberlo preguntado: la app es solo en español, y no lleva 
 
 | N.º | Tema | Decisión | Rec. |
 |---|---|---|---|
-| 1 | Calendario | El estudio espera al modelo reentrenado. Sin fecha fija | Sí |
+| 1 | Calendario | El estudio espera al modelo reentrenado. Sin fecha fija. **Superada por la 37 y la 38** (2026-10-17): terminar cuanto antes, con Mabel v1 | Sí |
 | 2 | Estructura interna | Entran los ocho cambios, en dos tandas: ⑫ ⑬ ⑭ ⑮ y después ⑨ ⑩ ⑪ ⑯ | Sí |
 | 3 | Avatar 3D | El 2D por capas es el definitivo. La fase 9 se cierra en la documentación como decisión de diseño | Sí |
-| 4 | Manuales | Manual de Usuario (nuevo) y Manual Técnico (al día), al final. Las correcciones de la tesis las lleva el equipo | Sí |
+| 4 | Manuales | Manual de Usuario (nuevo) y Manual Técnico (al día), al final. Las correcciones de la tesis las lleva el equipo. **Cambiada por la 41 y la 42** (2026-10-17): la tesis la alinea el desarrollador, y los manuales van en Word y PDF | Sí |
 | 5 | Datos de prueba | Limpieza completa de producción, justo antes del estudio | Sí |
 
 ### Estudio y operación
 
 | N.º | Tema | Decisión | Rec. |
 |---|---|---|---|
-| 6 | Motor | El estudio va con el reentrenado. Hasta que llegue, producción vuelve a Mabel-Gemma4 | Sí |
-| 7 | Modelo nuevo | Mismo servidor, misma API y nombre con el prefijo `mabel-gemma4`. Cambia el prompt fijo | — |
-| 7b | Prompt fijo | Lo escribe el PO y lo entrega con el modelo | No |
+| 6 | Motor | El estudio va con el reentrenado. Hasta que llegue, producción vuelve a Mabel-Gemma4. **Superada por la 38**: el estudio va con Mabel v1, así que producción vuelve a Mabel-Gemma4 para quedarse | Sí |
+| 7 | Modelo nuevo | Mismo servidor, misma API y nombre con el prefijo `mabel-gemma4`. Cambia el prompt fijo. **Superada por la 38**: no hay modelo nuevo | — |
+| 7b | Prompt fijo | Lo escribe el PO y lo entrega con el modelo. **Superada por la 38**: sigue el prompt fijo de Mabel v1 | No |
 | 8 | Saludo en frío | El saludo lleva latido, como los mensajes | Sí |
 | 9 | Servidor del modelo | Se queda sin clave. Riesgo aceptado (§3) | No |
 | 10a | Líneas de crisis | El PO pide a Bienestar el número, el horario y la confirmación de los rótulos | Sí |
@@ -104,7 +104,7 @@ Se da por hecho, sin haberlo preguntado: la app es solo en español, y no lleva 
 | 27 | Despliegues | Cada bloque validado va a producción, y se avisa después. Vuelve a ser a petición en cuanto haya estudiantes | Sí |
 | 28 | Agentes | Sí, con encargos pequeños. Sonnet 5.5 en esfuerzo xhigh | Sí |
 | 29 | Validación | Ronda de QA con agentes sobre producción, más la pasada del PO en su Mac. Nadie más prueba | No |
-| 30 | Aceptación del modelo nuevo | A mano, cuando llegue. Sin banco con umbrales | No |
+| 30 | Aceptación del modelo nuevo | A mano, cuando llegue. Sin banco con umbrales. **Superada por la 38**: no hay modelo nuevo | No |
 | 31 | Gemini | Se queda como motor de respaldo, con sus dos defectos arreglados | Sí |
 
 ### Plataforma reutilizable
@@ -116,6 +116,24 @@ Tres preguntas más, que salieron de lo que cuenta §1.
 | Ad. 1 | Otra universidad | Todo lo propio de la institución en un solo sitio por lado, con una guía para adaptarla y una prueba que impida que vuelva a escribirse fuera. No se configura desde el panel | Sí |
 | Ad. 2 | Otro modelo | Cada motor es una ficha declarada en el código: dirección, modelo, clave, prompt, topes, tiempos de espera y nombres que no debe decir. Vale para cualquier servidor compatible con la API de OpenAI. El panel muestra los declarados y el administrador elige. No se editan desde el panel | Sí |
 | Ad. 3 | Entrega | El repositorio sigue privado, pero listo para entregar: se clona y se levanta solo con la documentación. Se revisa el historial en busca de secretos, sin reescribirlo | Sí |
+
+### Para terminar (2026-10-17)
+
+Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
+
+| N.º | Tema | Decisión | Rec. |
+|---|---|---|---|
+| 37 | Plazo y forma de trabajo | Terminar cuanto antes, si se puede en una sesión: la app, la tesis alineada y los dos manuales. Con equipos de agentes en paralelo (Sonnet 5.5, y Opus 5.5 para la lógica delicada); el desarrollador orquesta y valida todo, sin bajar las validaciones ni dejar pasar regresiones | — |
+| 38 | Modelo | Sin reentrenamiento: todo se construye sobre Mabel v1, el fine-tune que ya sirve Modal, con su prompt fijo | — |
+| 39 | Texto de «Borrar todas mis conversaciones» | Aprobado el propuesto: qué se borra, qué se queda (la cuenta, las preferencias, el consentimiento y los avisos de seguridad sin la conversación), que no se puede deshacer, y CONFIRMAR | Sí |
+| 40 | Recuperación tras un cambio de correo | No se bloquea: basta el aviso a la dirección anterior | No |
+| 41 | Tesis | El desarrollador la alinea con la app terminada, en una copia limpia, sin control de cambios, de `Tesis/Tesis_Equipo_2026-09-08_C11-aplicada.docx`. El original no se toca | No |
+| 42 | Formato de los manuales | Word y PDF, como el Manual Técnico de mayo, con capturas de la app actual | Sí |
+| 43 | Aprobación del diseño (D1) | En un solo lote con capturas del antes y la propuesta | Sí |
+| 44 | Resumen diario a Bienestar | A las 7:00 de Bogotá, y solo los días con eventos sin revisar | No |
+| 45 | Retirar un administrador | Se queda en SQL; el aviso a la persona lo da quien la retira | Sí |
+| 46 | Capacidad de Mabel v1 en Modal | `max_inputs` de 10 a 32. El desarrollador deja el cambio escrito en `Gemma4-Mabel` y el PO lo despliega con su cuenta | Sí |
+| 47 | QA con sesión | Solo en local. En producción se comprueba lo que no pide sesión | No |
 
 ---
 
@@ -130,7 +148,10 @@ Son consecuencia directa de las decisiones de §2. Se documentan para que nadie 
 | Un evento grave puede esperar hasta 24 horas a que Bienestar lo vea | 11 | El panel SOS se abre al instante para el estudiante. La guía del revisor y el consentimiento lo dicen con claridad |
 | Queda algo de correlación por horas | 16 | La auditoría estima entre el 10 y el 35 % de las personas con eventos solo con quitar la hora; quitar además el seudónimo fijo lo baja, sin medir. A2 cerró además tres vías que decían la hora sin llevarla en ningún campo (el orden, el corte del filtro y una cifra de 24 horas). **Lo que no cierra**: quien tiene el panel abierto ve llegar cada evento dentro del minuto en que ocurre. Aceptado por el PO (34): cerrarlo pedía que el administrador viera los eventos al día siguiente, y con eso no podría comprobar que la detección funciona |
 | La voz, el teclado en pantalla y la instalación como app no se comprueban en un aparato real | 23, 29 | Chromium y WebKit automatizados, cinco anchos y modo instalado |
-| El modelo nuevo entra sin un criterio de aceptación automático | 30 | El banco de prompts y las pruebas de comportamiento que ya existen, lanzados a mano |
+| El estudio va con Mabel v1 y su prompt fijo, que no se puede cambiar: en la aceptación del 2026-09-26 no nombró ninguna línea de crisis en los dos primeros turnos en 2 de 3 conversaciones de riesgo indirecto | 38 | Las dos capas de detección de B1, que miden lo que dice v1, el filtro de identidad (R2-6) y el panel SOS |
+| Un administrador con un buzón institucional sin cuenta puede pasar a él la cuenta de un estudiante y entrar con «¿Olvidaste tu contraseña?» | 17b, 40 | El aviso a la dirección anterior, que le llega al estudiante en el momento |
+| Un fallo del envío del resumen diario se confunde con un día sin eventos pendientes | 44 | El registro del servicio cron dice cada día si lo mandó; la guía del revisor dice que el panel es la fuente |
+| La QA con sesión no se hace en producción | 47 | Se hace en local con los mismos datos de prueba; en producción, lo que no pide sesión y las comprobaciones de solo lectura |
 | La persona de Bienestar no ensaya la bandeja antes del estudio | 29 | La guía del revisor tiene que bastarse sola |
 | Hasta el SQL final, producción detecta con 17 claves | 20 | No hay estudiantes. La detección se valida en local |
 
@@ -166,7 +187,7 @@ Cinco cosas por diseñar en A3, que pueden volver al PO con una sola pregunta ca
 |---|---|
 | B1 `deteccion-en-dos-capas` | Pregunta 21. Una vuelta más de vocabulario, medida con frases nuevas. La derivación de Mabel a una línea de crisis cuenta como evento y abre el SOS aunque ninguna clave haya casado. Lo primero es medir cuántas de las 24 frases nuevas reconoce el modelo actual por sí solo |
 | B2 `saludo-con-latido` | Pregunta 8. Además, marcar los saludos para que no entren en la latencia de la tesis y dejar de generar cuando el cliente se fue (auditoría, §3, decisión 1) |
-| B3 `resumen-diario-al-revisor` | Pregunta 11. Sin datos del estudiante |
+| B3 `resumen-diario-al-revisor` | Pregunta 11. Sin datos del estudiante. A las 7:00 de Bogotá y solo con eventos sin revisar (44); necesita un servicio cron nuevo en Railway, que crea el PO con los pasos que se le pasen |
 | B4 Avisos de turno sin respuesta | Ninguno de los cinco avisos que cierran un turno sin respuesta recuerda el botón SOS, que es lo que hace el aviso del límite de mensajes. Un texto común, dentro de B1 o aparte. Salió de la revisión de A1 |
 
 Un dato que condiciona B1: en la aceptación del 2026-09-26, el modelo actual no nombró ninguna línea en los dos primeros turnos en 2 de 3 conversaciones de riesgo indirecto ([`ACEPTACION_MABEL_GEMMA4_2026-09-26.md`](ACEPTACION_MABEL_GEMMA4_2026-09-26.md)). La segunda capa depende del prompt y del entrenamiento nuevos; la primera, no.
@@ -186,7 +207,7 @@ C1 va antes que el modelo nuevo y C2 antes que D1, para que la pasada de diseño
 
 | Cambio | Qué entra |
 |---|---|
-| D1 `pulido-de-la-interfaz` | Pasada crítica de todas las pantallas, en móvil y en escritorio, y propuesta con capturas (22). Tras la aprobación del PO, su ejecución. Voz femenina por defecto (24), retirada de las tres preferencias de accesibilidad (25), versión 1.0.0 (26) y cierre de la fase 9 en la documentación (3) |
+| D1 `pulido-de-la-interfaz` | Pasada crítica de todas las pantallas, en móvil y en escritorio, y propuesta con capturas, en un solo lote (22, 43). Tras la aprobación del PO, su ejecución. Voz femenina por defecto (24), retirada de las tres preferencias de accesibilidad (25), versión 1.0.0 (26) y cierre de la fase 9 en la documentación (3) |
 
 Los defectos (textos, alineaciones, estados vacíos o de error) se arreglan sin esperar aprobación. Los cambios de diseño, no.
 
@@ -213,7 +234,8 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 
 - Ronda de QA con agentes sobre producción: todas las pantallas, estados y roles.
 - Pasada del PO en su Mac.
-- Manual de Usuario y Manual Técnico.
+- Manual de Usuario y Manual Técnico, en Word y PDF (42).
+- La tesis alineada con la app terminada, en una copia limpia de `Tesis_Equipo_2026-09-08_C11-aplicada.docx` (41).
 - **Fundamentos de la plataforma**: el porqué de cada decisión, y qué puede y qué no puede hacer cada rol, con su motivo.
 - **Guía para quien retoma el proyecto**: cómo levantarlo desde cero, dónde está cada cosa y por dónde empezar a cambiar algo.
 - Las dos guías del bloque C: conectar otro modelo y adaptar la plataforma a otra universidad.
@@ -258,9 +280,11 @@ Con eso se cierra la v3.1. El texto se pone además de acuerdo con las decisione
 
 Si el plan no las incluye, la alternativa es una copia manual con `pg_dump` antes del estudio y cada semana mientras dure. Producción es PostgreSQL 18.6, así que hace falta el cliente de la versión 18. Los pasos exactos entran al runbook en el bloque G. Railway cambia su interfaz con frecuencia: si no coincide con esto, basta con decir qué se ve.
 
-### 5.5 Para el despliegue del modelo nuevo en Modal
+### 5.5 Para el despliegue de Mabel v1 en Modal
 
-Todo va en el archivo modal/mabel_app.py del repositorio externo Gemma4-Mabel. La primera fila es obligatoria y la tercera ya está decidida; la segunda es una recomendación que el PO no ha contestado todavía.
+**Desde el 2026-10-17 no hay modelo nuevo (38)**: el estudio va con Mabel v1. De esta lista quedan `max_inputs` a 32 (decidido, 46) y fijar la imagen por su digest, sobre el despliegue actual; las filas del prompt nuevo ya no aplican. El desarrollador deja el cambio escrito en el repositorio externo y el PO lo despliega con su cuenta de Modal.
+
+Todo va en el archivo modal/mabel_app.py del repositorio externo Gemma4-Mabel.
 
 | Qué | Por qué |
 |---|---|
