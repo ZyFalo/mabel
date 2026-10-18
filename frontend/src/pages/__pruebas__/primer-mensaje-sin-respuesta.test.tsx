@@ -19,6 +19,10 @@ import Chat from '../Chat'
  * reescribirlo lo duplica, y se perdía el aviso del servidor con el recordatorio
  * del botón SOS (B4). Hallazgo de la revisión de lo integrado, 2026-10-17. El
  * envío desde el cuadro (`handleSend`) y el modo voz ya lo hacían bien.
+ *
+ * Desde P01 (2026-10-18), el aviso de un turno sin respuesta va en el hilo, bajo
+ * el mensaje, con «Reintentar» (`AvisoDeTurno`), y no flotando: también el de
+ * este primer mensaje.
  */
 
 vi.mock('../../api/client', () => ({
@@ -109,7 +113,17 @@ describe('el primer mensaje, enviado desde Inicio', () => {
   it('si Mabel no responde, se lee el aviso del servidor y el mensaje no vuelve al cuadro', async () => {
     const aviso = vi.spyOn(useToastStore.getState(), 'addToast')
     useChatStore.setState({
-      sendMessage: vi.fn(() => Promise.reject(new TurnoSinRespuesta(AVISO))),
+      // Como el almacén de verdad: el mensaje entra en el hilo al enviarse y se
+      // queda, porque llegó.
+      sendMessage: vi.fn((_id: string, texto: string) => {
+        useChatStore.setState((estado) => ({
+          messages: [
+            ...estado.messages,
+            { id: 'temp-1', role: 'user', content: texto, created_at: '' },
+          ],
+        }))
+        return Promise.reject(new TurnoSinRespuesta(AVISO))
+      }) as never,
     })
 
     montarConElPrimerMensaje()
@@ -117,13 +131,14 @@ describe('el primer mensaje, enviado desde Inicio', () => {
     await esperar()
     await esperar()
 
-    expect(aviso, 'el aviso del turno sin respuesta no se mostró tal cual').toHaveBeenCalledWith({
-      type: 'error',
-      message: AVISO,
-    })
-    expect(aviso).not.toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringMatching(/No pudimos enviar/) }),
-    )
+    // El aviso del servidor, tal cual, en el hilo y con «Reintentar» (P01).
+    expect(
+      screen.getByRole('alert'),
+      'el aviso del turno sin respuesta no se mostró tal cual',
+    ).toHaveTextContent(AVISO)
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
+    // Y nada flotando: ni el mismo aviso otra vez, ni «No pudimos enviar».
+    expect(aviso).not.toHaveBeenCalled()
     // El mensaje sí se envió: volver a ponerlo en el cuadro invita a duplicarlo.
     expect(screen.getByRole('textbox')).toHaveValue('')
   })

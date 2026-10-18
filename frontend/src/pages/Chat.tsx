@@ -446,17 +446,15 @@ export default function Chat() {
           // re-intentar manualmente.
           console.error('[Chat] sendMessage(pending) failed', err)
           if (err instanceof TurnoSinRespuesta) {
-            // Llegó, y Mabel no respondió: el aviso va en el hilo (P01).
+            // Sí llegó (con historial, quedó guardado) y Mabel no respondió: el
+            // aviso del servidor se lee tal cual, con el recordatorio del SOS
+            // (B4), en el hilo y con «Reintentar» (P01), como en `handleSend` y
+            // en el modo voz. El mensaje no vuelve al cuadro, que invitaría a
+            // duplicarlo.
             setTurnoFallido({ contenido: pendingMessage, aviso: err.message })
           } else if (err instanceof MensajeNoEnviado) {
             // No llegó: se devuelve al cuadro y se dice por qué.
             setInput(pendingMessage)
-            addToast({ type: 'error', message: err.message })
-          } else if (err instanceof TurnoSinRespuesta) {
-            // Sí llegó (con historial, quedó guardado) y Mabel no respondió: el
-            // aviso del servidor se lee tal cual, con el recordatorio del SOS
-            // (B4), y el mensaje no vuelve al cuadro, que invitaría a duplicarlo.
-            // Como en `handleSend` y en el modo voz.
             addToast({ type: 'error', message: err.message })
           } else {
             addToast({
