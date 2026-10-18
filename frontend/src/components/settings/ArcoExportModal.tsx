@@ -359,12 +359,16 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
             </div>
           ) : null}
 
-          <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
+          {/* Los dos botones van uno al lado del otro mientras caben (120 px cada
+              uno); a 320 px no caben, y en vez de salirse por la derecha y
+              desplazar el diálogo de lado, bajan a dos filas (matriz de la
+              decisión 51). */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
             <button
               onClick={downloadJson}
               disabled={!data}
               style={{
-                flex: 1,
+                flex: '1 1 120px',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -389,7 +393,7 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
               onClick={downloadCsv}
               disabled={!data}
               style={{
-                flex: 1,
+                flex: '1 1 120px',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',

@@ -6,7 +6,7 @@ En las pantallas de `AuthShell`, la franja roja del móvil SHALL ser un `<header
 #### Scenario: Consentimiento en el móvil
 - **WHEN** se abre `/consent` a 390 × 844
 - **THEN** hay exactamente un `<h1>` visible y ningún contenido queda fuera de un landmark
-- **Verificado por**: `frontend/src/components/auth/__pruebas__/entrada-con-mabel.test.tsx` y la matriz de la decisión 51
+- **Verificado por**: `frontend/src/pages/__pruebas__/entrada-en-el-movil.test.tsx` y la matriz de la decisión 51
 
 #### Scenario: Guarda invertida
 - **WHEN** la franja vuelve a ser un `div`

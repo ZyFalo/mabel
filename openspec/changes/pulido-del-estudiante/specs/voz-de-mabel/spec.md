@@ -7,22 +7,22 @@ La voz con la que Mabel habla SHALL elegirla una sola función, `elegirVoz`, que
 - **GIVEN** las voces de Chrome en macOS, con «Eddy (Español (México))» antes que «Paulina»
 - **WHEN** se elige la voz
 - **THEN** sale una femenina conocida, no Eddy
-- **Verificado por**: `frontend/src/utils/__pruebas__/voz-de-mabel.test.ts`
+- **Verificado por**: `frontend/src/utils/__pruebas__/voz-de-mabel.test.tsx`
 
 #### Scenario: Edge en Windows
 - **GIVEN** las voces de Edge, con «Microsoft Alvaro Online (Natural) - Spanish (Spain)» primero y «Microsoft Salome Online (Natural) - Spanish (Colombia)» después
 - **WHEN** se elige la voz
 - **THEN** sale Salome
-- **Verificado por**: `voz-de-mabel.test.ts`
+- **Verificado por**: `voz-de-mabel.test.tsx`
 
 #### Scenario: «Probar voz» suena como Mabel
 - **WHEN** el estudiante pulsa «Probar voz»
 - **THEN** el enunciado lleva la misma voz, idioma, velocidad y tono que la reproducción
-- **Verificado por**: `voz-de-mabel.test.ts`
+- **Verificado por**: `voz-de-mabel.test.tsx`
 
 #### Scenario: Guarda invertida
 - **WHEN** `elegirVoz` deja de preferir la femenina, o «Probar voz» vuelve a su propia regla
-- **THEN** cae `voz-de-mabel.test.ts`
+- **THEN** cae `voz-de-mabel.test.tsx`
 - **Verificado por**: mutaciones D1E-M12 y D1E-M13
 
 ### Requirement: El chat resalta siempre la palabra que dice Mabel

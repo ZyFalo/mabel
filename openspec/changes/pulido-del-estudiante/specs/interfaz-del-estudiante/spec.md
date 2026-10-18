@@ -82,7 +82,7 @@ Bajo 768 px, las cuatro pestañas de Ajustes SHALL caber a la vista sin desplaza
 - **GIVEN** Ajustes abierto a 320 × 568
 - **WHEN** se mide la tira de pestañas
 - **THEN** las cuatro están enteras dentro de la pantalla y la tira no se desplaza
-- **Verificado por**: `frontend/e2e/ajustes-estructura.spec.ts` y la matriz de la decisión 51
+- **Verificado por**: `frontend/e2e/ajustes-navegables.spec.ts` (320, 375 y 768), `frontend/src/components/settings/__pruebas__/pestanas-en-el-movil.test.tsx` y la matriz de la decisión 51
 
 ### Requirement: La entrada conserva el rojo UMB y enseña a Mabel
 Las pantallas de `AuthShell` SHALL conservar el panel y la franja en rojo UMB y SHALL mostrar a Mabel: en escritorio, una lámina de papel con su retrato a lápiz sobre el panel rojo; en el móvil, un retrato circular que asoma por el borde inferior de la franja. El retrato SHALL ser decorativo (`aria-hidden`) y NO SHALL tapar ningún campo ni botón, también a 320 px.

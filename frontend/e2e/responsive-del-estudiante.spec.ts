@@ -232,7 +232,11 @@ async function abrirAjustes(page: Page, seccion: string) {
   await page.keyboard.press('Control+Comma')
   const secciones = page.getByRole('navigation', { name: 'Secciones de configuración' })
   await expect(secciones).toBeVisible({ timeout: 10000 })
-  await secciones.getByRole('button', { name: new RegExp(`^${seccion}`) }).click()
+  const pestana = secciones.getByRole('button', { name: new RegExp(`^${seccion}`) })
+  // La que ya está abierta no se pulsa (Cuenta, la primera).
+  if ((await pestana.getAttribute('aria-current')) !== 'page')
+    await pestana.click({ timeout: 15000 })
+  await expect(pestana).toHaveAttribute('aria-current', 'page')
 }
 
 async function enviarEnElChat(page: Page, texto: string) {
@@ -422,6 +426,8 @@ async function medir(page: Page): Promise<string[]> {
     const nombre = (el: Element) =>
       (
         el.getAttribute('aria-label') ||
+        (el as HTMLInputElement).labels?.[0]?.innerText.trim().slice(0, 30) ||
+        el.getAttribute('placeholder') ||
         (el as HTMLElement).innerText?.trim().slice(0, 30) ||
         el.tagName.toLowerCase() +
           (el.className && typeof el.className === 'string' ? `.${el.className.split(' ')[0]}` : '')
@@ -436,11 +442,35 @@ async function medir(page: Page): Promise<string[]> {
     }
     const enPantalla = (r: DOMRect) =>
       r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth
+    // La parte que se ve de verdad: el rectángulo, recortado por cada contenedor
+    // que no deja ver lo que se sale (`overflow` distinto de `visible`), hasta
+    // una capa fija, que escapa a los de fuera. Un control que queda más abajo en
+    // una lista que se desplaza tiene su rectángulo donde no se ve, encima del pie
+    // del diálogo: sin recortar, contaba como si pisara los botones del pie.
+    const aLaVista = (el: Element): DOMRect | null => {
+      const r = el.getBoundingClientRect()
+      let [izq, arr, der, aba] = [r.left, r.top, r.right, r.bottom]
+      for (let n: Element = el; n.parentElement; n = n.parentElement) {
+        if (getComputedStyle(n).position === 'fixed') break
+        const p = n.parentElement
+        // El `overflow` de `body` y `html` es el de la ventana, no el de su caja.
+        if (p === document.body || p === document.documentElement) break
+        const cs = getComputedStyle(p)
+        const q = p.getBoundingClientRect()
+        if (cs.overflowX !== 'visible') [izq, der] = [Math.max(izq, q.left), Math.min(der, q.right)]
+        if (cs.overflowY !== 'visible') [arr, aba] = [Math.max(arr, q.top), Math.min(aba, q.bottom)]
+      }
+      return der - izq > 0.5 && aba - arr > 0.5 ? new DOMRect(izq, arr, der - izq, aba - arr) : null
+    }
     const controles = [
       ...document.querySelectorAll<HTMLElement>(
         'button, a[href], input:not([type="hidden"]), textarea, select, [role="button"], [role="switch"], [role="radio"], [role="tab"], [role="menuitem"]',
       ),
-    ].filter((el) => visible(el) && enPantalla(el.getBoundingClientRect()))
+    ].filter((el) => {
+      if (!visible(el)) return false
+      const r = aLaVista(el)
+      return !!r && enPantalla(r)
+    })
 
     // Con una capa modal abierta, lo de detrás no cuenta.
     const capas = [...document.querySelectorAll('[aria-modal="true"]')].filter(
@@ -581,6 +611,10 @@ async function medir(page: Page): Promise<string[]> {
       if (!conTexto || !visible(el) || !enPantalla(el.getBoundingClientRect())) continue
       if (capa && !capa.contains(el)) continue
       const cs = getComputedStyle(el)
+      // El texto solo para lectores de pantalla (1 × 1 px, recortado) se oculta a
+      // la vista a propósito: «Preparando tus datos…», en `Cargando`.
+      const r = el.getBoundingClientRect()
+      if ((r.width <= 1 && r.height <= 1) || cs.clip === 'rect(0px, 0px, 0px, 0px)') continue
       const cortaAncho =
         (cs.overflowX === 'hidden' || cs.overflowX === 'clip') &&
         el.scrollWidth > el.clientWidth + 1 &&
@@ -620,7 +654,9 @@ async function medir(page: Page): Promise<string[]> {
       for (let j = i + 1; j < pisables.length; j++) {
         const [x, y] = [pisables[i], pisables[j]]
         if (x.contains(y) || y.contains(x)) continue
-        const area = comparten(x.getBoundingClientRect(), y.getBoundingClientRect())
+        const [rx, ry] = [aLaVista(x), aLaVista(y)]
+        if (!rx || !ry) continue
+        const area = comparten(rx, ry)
         if (area < 24) continue
         const [bx, by] = [suBarra(x), suBarra(y)]
         const debajo = bx && !by ? y : by && !bx ? x : null
@@ -631,7 +667,7 @@ async function medir(page: Page): Promise<string[]> {
           for (let p: Element | null = debajo.parentElement; p; p = p.parentElement)
             guardados.push([p, p.scrollTop, p.scrollLeft])
           debajo.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-          const d = debajo.getBoundingClientRect()
+          const d = aLaVista(debajo) ?? new DOMRect()
           const b = barra.getBoundingClientRect()
           const sigue = comparten(d, b)
           for (const [p, t, l] of guardados) {
@@ -670,9 +706,9 @@ async function medir(page: Page): Promise<string[]> {
         for (let p: Element | null = el.parentElement; p; p = p.parentElement)
           guardados.push([p, p.scrollTop, p.scrollLeft])
         el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-        const r = el.getBoundingClientRect()
+        const r = aLaVista(el)
         // Lo que ni así entra en la pantalla está guardado (el cajón cerrado).
-        if (enPantalla(r)) {
+        if (r && enPantalla(r)) {
           for (const b of tapan) {
             const q = b.getBoundingClientRect()
             const tapado = comparten(r, q)
@@ -785,8 +821,14 @@ async function recorrer(
     await page.waitForTimeout(250)
     for (const p of await medir(page)) problemas.push(`${nombre} (${ancho}×${alto}): ${p}`)
     if (CAPTURAS && modo === 'normal' && [390, 768, 1440].includes(ancho)) {
-      const archivo = `${pantalla.nombre.replace(/\s+/g, '-')}-${ancho}.png`
-      await page.screenshot({ path: `${CAPTURAS}/matriz-${archivo}` })
+      // «Ajustes, ver mis datos» → `matriz-ajustes-ver-mis-datos-390.png`.
+      const archivo = pantalla.nombre
+        .normalize('NFD')
+        .replace(/[̀-ͯ]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+      await page.screenshot({ path: `${CAPTURAS}/matriz-${archivo}-${ancho}.png` })
     }
   }
   return problemas
