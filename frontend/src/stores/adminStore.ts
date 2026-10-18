@@ -5,6 +5,12 @@ import { useAuthStore } from './authStore'
 interface AdminState {
   pendingReports: number
   activeSafetyEvents: number
+  /**
+   * Si los contadores ya llegaron alguna vez. Hasta entonces valen 0 sin
+   * saberlo, y la cola de eventos no puede decir «Nada sin revisar» con un
+   * cero que nadie ha medido (cambio `repaso-del-panel`).
+   */
+  countsLoaded: boolean
   polling: boolean
   intervalId: number | null
   // Mobile drawer (responsive 2026-05-23): el sidebar fijo de 220px no
@@ -23,6 +29,7 @@ const POLL_INTERVAL_MS = 60000
 export const useAdminStore = create<AdminState>((set, get) => ({
   pendingReports: 0,
   activeSafetyEvents: 0,
+  countsLoaded: false,
   polling: false,
   intervalId: null,
   mobileNavOpen: false,
@@ -55,6 +62,7 @@ export const useAdminStore = create<AdminState>((set, get) => ({
         set({
           pendingReports: 0,
           activeSafetyEvents: typeof count === 'number' ? count : get().activeSafetyEvents,
+          countsLoaded: get().countsLoaded || typeof count === 'number',
         })
       } catch {
         // Silenciado — se conserva el contador anterior
@@ -78,6 +86,7 @@ export const useAdminStore = create<AdminState>((set, get) => ({
           typeof data.safety_events_active === 'number'
             ? data.safety_events_active
             : get().activeSafetyEvents,
+        countsLoaded: get().countsLoaded || typeof data.safety_events_active === 'number',
       })
     } catch {
       // Silenced — preserve previous counts on error

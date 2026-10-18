@@ -207,7 +207,9 @@ Cada página: quién la usa y para qué, qué le estorba hoy (con la captura), y
    - **La línea** dice el orden real: «lo pendiente y lo más grave primero». P09 decía «más recientes primero», y no es el orden de la cola.
    - **La vista por conversaciones** pide 100 eventos por página, como hoy, y gana la paginación. Una conversación cuyos eventos caigan en dos páginas aparece en las dos con los suyos: se dice en la nota de debajo.
    - **El detalle de la lista**: resumen en palabras (`SanitizedPayloadInline`), acción, historial, códigos y fecha, y el registro técnico en un `<details>` sobre `--ink-900`.
-   - **La escala de severidad**: en una pantalla estrecha, el `summary` dice «Escala de severidad: qué significa cada nivel» sin la fila de cinco distintivos.
+   - **La escala de severidad** va dentro de la caja de filtros (`FilterBar`, `extra`), y se pliega con ellos; en una pantalla estrecha su `summary` dice «Escala de severidad · Qué significa cada nivel» sin la fila de cinco distintivos.
+   - **Al marcar un evento**, el contador y la píldora del menú se vuelven a pedir (`fetchOnce`): sin ello decían el número de antes durante un minuto.
+   - **La paginación** (`Pagination`) pierde el selector de tamaño cuando no se le pasa `onPageSizeChange`, dice la unidad («de 249 eventos») y, bajo 480 px, enseña solo las flechas de sus botones: con «Anterior» y «Siguiente» medía 330 px.
    - *Descartado*: el contador de la propia respuesta (`total` con `status=active`). Sería una petición más, y ya hay un número oficial que el menú pinta.
 
 8. **Reportes.** `FranjaDeCifras`: las cifras en tarjetas desde 640 px; debajo, una sola caja con una fila por cifra (etiqueta a la izquierda, valor a la derecha). El resto, en la auditoría.
@@ -307,7 +309,7 @@ Cada mutación se aplica sobre el código, se corre la suite que la cubre y se c
 | D1P-M23 | `DataTable` sin `position: relative` en el contenedor que desplaza | `tabla-de-datos.test.tsx` |
 | D1P-M24 | `FilterBar` no se pliega en una pantalla estrecha | `filtros-plegables.test.tsx` |
 | D1P-M25 | El Resumen pinta las cifras de uso antes que las de atención | `resumen-por-preguntas.test.tsx` |
-| D1P-M26 | La cola deja de pintar el contador | `cola-de-eventos-en-el-movil.test.tsx` |
+| D1P-M26 | La cola deja de pintar el contador; M26b: deja de pedirlo al marcar un evento | `cola-de-eventos-en-el-movil.test.tsx` |
 | D1P-M27 | La vista por conversaciones pierde la paginación | `cola-de-eventos-en-el-movil.test.tsx` |
 | D1P-M28 | «Deshabilitar…» vuelve al pie de la ficha | `ficha-con-acciones-agrupadas.test.tsx` |
 | D1P-M29 | `MenuDeAcciones` declara `role="menu"` | `menu-de-acciones.test.tsx` |

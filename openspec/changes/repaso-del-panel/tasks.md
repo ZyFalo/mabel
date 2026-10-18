@@ -29,11 +29,11 @@
 
 ## 4. Eventos de seguridad
 
-- [ ] 4.1 El contador de la cola, la línea del orden, los filtros y la escala plegables (P09).
-- [ ] 4.2 La cabecera de cada conversación y la línea de tiempo en el móvil; la paginación de la vista por conversaciones.
-- [ ] 4.3 El detalle de la lista: resumen, acción, historial, datos y el registro técnico plegado.
-- [ ] 4.4 Prueba: `cola-de-eventos-en-el-movil.test.tsx`; siguen en verde `estados-de-eventos-en-el-panel`, `cola-sin-llaves`, `eventos-sueltos` y `cola-de-crisis-al-fallar`.
-- [ ] 4.5 Mutaciones D1P-M26 y M27.
+- [x] 4.1 (2026-10-17: el contador sale del menú y se vuelve a pedir al marcar un evento; la escala, dentro de los filtros) El contador de la cola, la línea del orden, los filtros y la escala plegables (P09).
+- [x] 4.2 (2026-10-17: `Pagination` sin selector de tamaño cuando no se elige, con la unidad, y solo flechas bajo 480 px) La cabecera de cada conversación y la línea de tiempo en el móvil; la paginación de la vista por conversaciones.
+- [x] 4.3 (2026-10-17: el registro técnico sobre `--ink-900`, en una región alcanzable con el tabulador) El detalle de la lista: resumen, acción, historial, datos y el registro técnico plegado.
+- [x] 4.4 (2026-10-17: 7 casos; axe sin violaciones a 320, 390, 768 y 1440 con una conversación y un evento desplegados) Prueba: `cola-de-eventos-en-el-movil.test.tsx`; siguen en verde `estados-de-eventos-en-el-panel`, `cola-sin-llaves`, `eventos-sueltos` y `cola-de-crisis-al-fallar`.
+- [x] 4.5 (2026-10-17: M26, M26b y M27 caen) Mutaciones D1P-M26 y M27.
 
 ## 5. Reportes
 

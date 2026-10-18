@@ -27,7 +27,7 @@ Para el administrador, la cola de eventos SHALL pintarse como una lista de event
 ## ADDED Requirements
 
 ### Requirement: La cola dice cuánto queda sin revisar antes del primer evento
-La cola de eventos SHALL decir, antes de los filtros y de la lista, cuántos eventos quedan sin revisar y en qué orden salen («lo pendiente y lo más grave primero»). La cifra SHALL ser la misma que el contador del menú lateral (`useAdminStore.activeSafetyEvents`), sin pedir nada nuevo al servidor. Con cero SHALL decir que no hay nada sin revisar; sin dato todavía, NO SHALL pintar un cero. Bajo 768 px, los filtros y la escala de severidad SHALL empezar plegados, de modo que el contador y el primer evento queden en la primera pantalla.
+La cola de eventos SHALL decir, antes de los filtros y de la lista, cuántos eventos quedan sin revisar y en qué orden salen («lo pendiente y lo más grave primero»). La cifra SHALL ser la misma que el contador del menú lateral (`useAdminStore.activeSafetyEvents`), sin pedir nada nuevo al servidor. Con cero SHALL decir que no hay nada sin revisar; sin dato todavía, NO SHALL pintar un cero. Al marcar un evento, el contador SHALL volver a pedirse en el momento, sin esperar al sondeo del menú. Bajo 768 px, los filtros y la escala de severidad SHALL empezar plegados, de modo que el contador y el primer evento queden en la primera pantalla.
 
 #### Scenario: El contador
 - **GIVEN** el menú lateral con 247 eventos sin revisar
@@ -38,13 +38,19 @@ La cola de eventos SHALL decir, antes de los filtros y de la lista, cuántos eve
 #### Scenario: En el móvil
 - **GIVEN** una pantalla de 390×844
 - **WHEN** el revisor clínico abre la cola
-- **THEN** los filtros están plegados, la escala dice solo «qué significa cada nivel», y la primera conversación empieza dentro de la primera pantalla
+- **THEN** los filtros están plegados con la escala dentro (que, al abrirlos, dice «Escala de severidad · Qué significa cada nivel» sin la fila de cinco distintivos), y la primera conversación empieza dentro de la primera pantalla
 - **Verificado por**: `frontend/src/pages/admin/__pruebas__/cola-de-eventos-en-el-movil.test.tsx` y `frontend/e2e/panel-estados.spec.ts` («la cola en un móvil: el contador y el primer evento a la vista»)
 
+#### Scenario: Al marcar un evento
+- **GIVEN** un evento sin revisar en la cola
+- **WHEN** el revisor clínico lo marca como revisado
+- **THEN** el contador se vuelve a pedir en ese momento
+- **Verificado por**: `frontend/src/pages/admin/__pruebas__/cola-de-eventos-en-el-movil.test.tsx`
+
 #### Scenario: Guarda invertida
-- **WHEN** la cola deja de pintar el contador
+- **WHEN** la cola deja de pintar el contador, o deja de pedirlo al marcar un evento
 - **THEN** cae la prueba
-- **Verificado por**: mutación D1P-M26 del diseño
+- **Verificado por**: mutaciones D1P-M26 y M26b del diseño
 
 ### Requirement: La vista por conversaciones llega a todos los eventos
 La vista por conversaciones de revisión clínica SHALL paginar de 100 en 100 eventos, con el mismo componente de paginación que la lista, y SHALL decir que una conversación con eventos en dos páginas aparece en las dos.

@@ -313,6 +313,41 @@
   }
 }
 
+/* El cuerpo de una conversación desplegada: sangrado bajo la flecha en una
+   pantalla ancha; en el móvil, los 42 px de sangría eran un 12 % del ancho. */
+.grupo-de-conversacion__cuerpo {
+  border-top: 1px solid var(--ink-100);
+  padding: 14px 18px 18px 42px;
+  background: var(--ink-50);
+}
+@media (max-width: 639px) {
+  .grupo-de-conversacion__cuerpo {
+    padding: 12px;
+  }
+}
+
+/* Lo que anotó el sistema, en palabras: una línea por dato, que se parte.
+   Era una sola línea sin partir, con desplazamiento lateral propio. */
+.resumen-del-evento {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+  color: var(--ink-600);
+  background: var(--ink-50);
+  border: 1px solid var(--ink-100);
+  border-radius: var(--r-xs);
+  overflow-wrap: anywhere;
+}
+.resumen-del-evento__clave {
+  color: var(--ink-700);
+  font-weight: 600;
+}
+
 /* Cada evento de la línea de tiempo: la fecha a la izquierda en una pantalla
    ancha, encima en una estrecha. */
 .linea-de-tiempo__evento {
@@ -405,6 +440,15 @@
 .filtros-plegables__boton[aria-expanded='true'] {
   border-color: var(--mabel-200);
   background: var(--mabel-50);
+}
+
+/* ---------- La paginación ----------
+   Bajo 480 px los botones enseñan solo la flecha: con «Anterior» y
+   «Siguiente» la fila medía 330 px. Su nombre accesible lo sigue diciendo. */
+@media (max-width: 479px) {
+  .barra-de-paginas__rotulo {
+    display: none;
+  }
 }
 
 /* ---------- Las pestañas ---------- */

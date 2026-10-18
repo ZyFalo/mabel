@@ -37,6 +37,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { ChevronRight } from 'lucide-react'
 import AvisoDeDesplazamiento from './AvisoDeDesplazamiento'
 
 export interface DataTableColumn<T> {
@@ -275,7 +276,16 @@ export default function DataTable<T>({
             : 'transparent'
         }}
       >
-        {isExpanded ? '▾' : '▸'}
+        {/* Una flecha de verdad y no el glifo «▸» a 11 px, que en una tarjeta
+            del móvil apenas se veía dentro de su botón de 32 px. */}
+        <ChevronRight
+          size={enTarjeta ? 18 : 14}
+          aria-hidden="true"
+          style={{
+            transition: 'transform var(--dur-fast) var(--ease-out)',
+            transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)',
+          }}
+        />
       </button>
     )
   }

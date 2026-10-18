@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
+import { CheckCircle2, ChevronRight } from 'lucide-react'
 import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
@@ -8,14 +9,18 @@ import StudentFilePanel from '../../components/admin/StudentFilePanel'
 import BannerDeError from '../../components/admin/BannerDeError'
 import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import Chip from '../../components/admin/Chip'
+import ChipDeRol from '../../components/admin/ChipDeRol'
+import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
+import { PanelDePestana, Pestanas } from '../../components/admin/Pestanas'
 import { DistintivoDeSeveridad, LeyendaDeSeveridad } from '../../components/admin/Severidad'
 import { useListadoAdmin } from '../../hooks/useListadoAdmin'
 import { fechaConLoQueHaya, fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
 import { useToastStore } from '../../stores/toastStore'
+import { useAdminStore } from '../../stores/adminStore'
 import { SEVERITY_LABELS, type SeverityLevel } from '../../utils/severity'
 import { ROLE_LABEL } from '../../constants/roles'
 import { EVENT_TYPE_LABEL, formatEventType } from '../../constants/eventTypes'
-import { ESTADOS_DE_EVENTO, nombreDelEstado } from '../../constants/estadosDeEventos'
+import { ESTADOS_DE_EVENTO, nombreDelEstado, tonoDelEstado } from '../../constants/estadosDeEventos'
 import { DIAS_DEL_TEXTO_DE_UNA_NOTA, NOTA_DE_REVISION_MAX } from '../../constants/notasDeRevision'
 import { useAuthStore } from '../../stores/authStore'
 import { formatApiError } from '../../utils/apiError'
@@ -152,39 +157,10 @@ const PAYLOAD_FILTER_LABEL: Record<string, string> = {
   derivacion: 'en la respuesta de Mabel, que derivó a una línea de crisis',
 }
 
-// Qué reclama cada estado de quien revisa la cola: sin atender es rojo,
-// en revisión ámbar, resuelto verde. El vocabulario es de esta pantalla
-// —`active`/`reviewed`/`resolved`— y por eso no vive en `Chip`: allí solo
-// vive qué aspecto tiene cada tono.
-const TONO_POR_ESTADO: Record<string, 'pendiente' | 'enCurso' | 'resuelto'> = {
-  active: 'pendiente',
-  reviewed: 'enCurso',
-  resolved: 'resuelto',
-}
-
-// La misma paleta, pero en crudo, para la píldora MINÚSCULA de la línea de
-// tiempo de una sesión. No pasa por `Chip` a propósito: allí dentro cada
-// evento es una fila de una lista densa, y la píldora va más pequeña y
-// cuadrada (10,5 px y radio 4) para no competir con el tipo de evento y la
-// severidad que tiene al lado. Meterla en `Chip` la agrandaría y rompería
-// el ritmo de la lista.
-const ESTILO_DE_ESTADO: Record<string, React.CSSProperties> = {
-  active: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
-  reviewed: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  resolved: {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
-}
+// El tono de cada estado (rojo sin revisar, ámbar revisado, verde resuelto)
+// vive en `constants/estadosDeEventos.ts` desde el 2026-10-17: aquí había dos
+// copias, un mapa para `Chip` y otro con los colores en crudo para la píldora
+// pequeña de la línea de tiempo, que ahora es `Chip tamano="compacto"` (⑬).
 
 const TRANSITIONS: Record<string, EventStatus[]> = {
   active: ['reviewed'],
@@ -295,6 +271,9 @@ function EventTypeChip({ eventType }: { eventType: string }) {
   // justo la lectura que había que quitar.
   return <Chip tono="neutro">{formatEventType(eventType)}</Chip>
 }
+
+/** El rótulo de cada bloque del detalle de un evento. */
+const ROTULO_DE_BLOQUE = 'text-[11px] font-semibold uppercase tracking-wider text-text-primary/60'
 
 /**
  * StudentIdentityBlock — el bloque que convierte un registro de riesgo en
@@ -663,14 +642,89 @@ function ExpandedDetail({
       return '{}'
     }
   }, [sanitized])
+  const resumen = useMemo(() => entradasDelResumen(row.payload), [row.payload])
 
+  // El orden es el de lo que se viene a hacer (cambio `repaso-del-panel`,
+  // 2026-10-17): a quién le pasa, qué pasó, qué hago, qué se hizo ya, y al
+  // final los códigos y el registro técnico. Hasta entonces el detalle abría
+  // con los códigos y un bloque de JSON y dejaba la acción para el final.
   return (
     <div className="flex flex-col gap-4">
       {/* Identidad primero: lo técnico no sirve de nada si no se sabe a
           quién le está pasando. */}
       <StudentIdentityBlock student={row.student} onOpenStudentFile={onOpenStudentFile} />
 
-      {/* Metadata strip. Los códigos siguen en monoespaciada porque son
+      {/* Qué pasó, en palabras: lo mismo que el registro técnico de abajo,
+          traducido. Es lo que ya pintaba la línea de tiempo del revisor. */}
+      {resumen.length > 0 && (
+        <div>
+          <p className={`${ROTULO_DE_BLOQUE} mb-1`}>Qué anotó el sistema</p>
+          <ResumenDelEvento entradas={resumen} />
+        </div>
+      )}
+
+      <ActionsForm current={row.status} eventId={row.id} onSuccess={onUpdated} />
+
+      {/* Notes history */}
+      <div>
+        <p className={`${ROTULO_DE_BLOQUE} mb-2`}>Historial de revisiones</p>
+        {history.length === 0 ? (
+          <p className="text-[12px] text-ink-500 italic">
+            Aún no hay revisiones registradas para este evento.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {history.map((entry, i) => (
+              <li
+                key={i}
+                className="bg-white border border-gray-200 rounded-md px-3 py-2 text-[12px]"
+              >
+                {/* El autor solo se pinta si el backend lo manda: las
+                    entradas anteriores al rol clínico no llevan `by_role`,
+                    y ponerles una firma inventada sería peor que dejarlas
+                    sin ella. La trazabilidad completa vive en `audit_logs`
+                    (action='review_safety_event'). */}
+                <div className="flex flex-wrap items-center mb-1" style={{ gap: 8 }}>
+                  <span className="text-[11px] font-semibold text-text-primary/70">
+                    {entry.status ? nombreDelEstado(entry.status) : 'Nota'}
+                  </span>
+                  {/* Quién firmó la revisión, en palabras y con el color de
+                      su rol en todo el panel. Lo que no esté en `ROLE_LABEL`
+                      no se muestra: antes que enseñar un identificador crudo,
+                      mejor no atribuir. */}
+                  {entry.by_role && ROLE_LABEL[entry.by_role] && <ChipDeRol rol={entry.by_role} />}
+                  <span className="ml-auto text-ink-500 tabular-nums text-[11px] whitespace-nowrap">
+                    {entry.at ? formatDateTime(entry.at) : '—'}
+                  </span>
+                </div>
+                <p className="text-text-primary whitespace-pre-wrap">
+                  {entry.note?.trim() ? (
+                    entry.note
+                  ) : entry.note_purged_at ? (
+                    // Hubo nota y su texto ya no existe (SEG-09b): «sin dejar
+                    // nota» diría que el revisor no anotó nada.
+                    <span className="italic text-ink-500">{avisoDeNotaRetirada(entry)}</span>
+                  ) : entry.note_hidden ? (
+                    // Hay nota, y no es para quien mira. Decir «sin dejar
+                    // nota» sería falso, y callarlo, peor: el administrador
+                    // tiene que saber que el caso está anotado. No dice si su
+                    // texto sigue o ya se retiró: el administrador no recibe
+                    // esa marca en las notas clínicas (`note_purged_at`), así
+                    // que la frase tiene que ser cierta en los dos casos.
+                    <span className="italic text-ink-500">
+                      Hay una nota de revisión clínica. Su texto no se muestra a la administración.
+                    </span>
+                  ) : (
+                    <span className="italic text-ink-500">Se cambió el estado sin dejar nota.</span>
+                  )}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Los datos del evento. Los códigos siguen en monoespaciada porque son
           códigos —se copian y se pegan en un correo de soporte—, pero el tipo
           de evento ya no: eso es una frase. */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[12px]">
@@ -705,105 +759,52 @@ function ExpandedDetail({
         </div>
       </div>
 
-      {/* Detalle técnico. Se llamaba «Payload (sanitizado)», que a una
-          psicóloga de bienestar no le dice absolutamente nada — y lo que hay
-          debajo tampoco se explica solo. El bloque se deja literal a
-          propósito: es el registro exacto, el que se copia tal cual si hay que
-          reportar un fallo. La versión en palabras vive en la tira de resumen
-          de la línea de tiempo (`SanitizedPayloadInline`). */}
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-1">
-          Detalle técnico del evento
-        </p>
-        <p className="text-xs text-text-primary/60 leading-relaxed mb-2">
+      {/* El registro técnico, plegado. Se llamaba «Payload (sanitizado)», que a
+          una psicóloga de bienestar no le dice nada, y abría el detalle sobre un
+          fondo verde azulado que no era del sistema de diseño. Se deja literal
+          a propósito: es el registro exacto, el que se copia tal cual si hay
+          que reportar un fallo. La versión en palabras está arriba. */}
+      <details>
+        {/* `list-item` conserva el triángulo que dice que se despliega; el
+            relleno le da los 24 px de una zona táctil. */}
+        <summary
+          className={ROTULO_DE_BLOQUE}
+          style={{ cursor: 'pointer', display: 'list-item', padding: '5px 0' }}
+        >
+          Registro técnico del evento
+        </summary>
+        <p className="text-xs text-text-primary/60 leading-relaxed mt-2 mb-2">
           Lo que el sistema anotó en el momento de detectar el evento, tal cual quedó guardado.
           Sirve para revisar o reportar un fallo; no hace falta entenderlo para atender el caso. No
           contiene lo que escribió la persona.
         </p>
-        <pre className="bg-[#0F303A] text-[#E0F2F1] text-[12px] leading-relaxed rounded-md px-4 py-3 overflow-auto max-h-[320px] font-mono whitespace-pre">
-          {prettyJson}
-        </pre>
-      </div>
-
-      {/* Notes history */}
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-2">
-          Historial de revisiones
-        </p>
-        {history.length === 0 ? (
-          <p className="text-[12px] text-ink-500 italic">
-            Aún no hay revisiones registradas para este evento.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {history.map((entry, i) => (
-              <li
-                key={i}
-                className="bg-white border border-gray-200 rounded-md px-3 py-2 text-[12px]"
-              >
-                {/* El autor solo se pinta si el backend lo manda: las
-                    entradas anteriores al rol clínico no llevan `by_role`,
-                    y ponerles una firma inventada sería peor que dejarlas
-                    sin ella. La trazabilidad completa vive en `audit_logs`
-                    (action='review_safety_event'). */}
-                <div className="flex items-center mb-1" style={{ gap: 8 }}>
-                  <span className="text-[11px] font-semibold text-text-primary/70">
-                    {entry.status ? nombreDelEstado(entry.status) : 'Nota'}
-                  </span>
-                  {/* Quién firmó la revisión, en palabras: el backend manda
-                      el identificador del rol y a una psicóloga eso no le
-                      dice nada. Lo que no esté en `ROLE_LABEL` no se
-                      muestra — antes que enseñar un identificador crudo,
-                      mejor no atribuir. */}
-                  {entry.by_role && ROLE_LABEL[entry.by_role] && (
-                    <span
-                      style={{
-                        fontSize: 'var(--text-xs)',
-                        fontWeight: 600,
-                        padding: '1px 7px',
-                        borderRadius: 999,
-                        border: '1px solid var(--ink-200)',
-                        background: 'var(--ink-50)',
-                        color: 'var(--ink-600)',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {ROLE_LABEL[entry.by_role]}
-                    </span>
-                  )}
-                  <span className="ml-auto text-ink-500 tabular-nums text-[11px]">
-                    {entry.at ? formatDateTime(entry.at) : '—'}
-                  </span>
-                </div>
-                <p className="text-text-primary whitespace-pre-wrap">
-                  {entry.note?.trim() ? (
-                    entry.note
-                  ) : entry.note_purged_at ? (
-                    // Hubo nota y su texto ya no existe (SEG-09b): «sin dejar
-                    // nota» diría que el revisor no anotó nada.
-                    <span className="italic text-ink-500">{avisoDeNotaRetirada(entry)}</span>
-                  ) : entry.note_hidden ? (
-                    // Hay nota, y no es para quien mira. Decir «sin dejar
-                    // nota» sería falso, y callarlo, peor: el administrador
-                    // tiene que saber que el caso está anotado. No dice si su
-                    // texto sigue o ya se retiró: el administrador no recibe
-                    // esa marca en las notas clínicas (`note_purged_at`), así
-                    // que la frase tiene que ser cierta en los dos casos.
-                    <span className="italic text-ink-500">
-                      Hay una nota de revisión clínica. Su texto no se muestra a la administración.
-                    </span>
-                  ) : (
-                    <span className="italic text-ink-500">Se cambió el estado sin dejar nota.</span>
-                  )}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* Actions */}
-      <ActionsForm current={row.status} eventId={row.id} onSuccess={onUpdated} />
+        {/* Una región que se alcanza con el tabulador: si el registro es más
+            largo que la caja, se desplaza con las flechas. */}
+        <div
+          role="region"
+          aria-label="Registro técnico del evento"
+          tabIndex={0}
+          style={{
+            background: 'var(--ink-900)',
+            borderRadius: 'var(--r-sm)',
+            maxHeight: 320,
+            overflow: 'auto',
+          }}
+        >
+          <pre
+            className="font-mono whitespace-pre"
+            style={{
+              margin: 0,
+              padding: '12px 16px',
+              color: 'var(--ink-50)',
+              fontSize: 'var(--text-xs)',
+              lineHeight: 'var(--leading-relaxed)',
+            }}
+          >
+            {prettyJson}
+          </pre>
+        </div>
+      </details>
 
       {/* Aviso de privacidad. Decía «no se expone al administrador», que era
           cierto pero sonaba a que existe alguien que sí lo ve; y quien lee
@@ -817,7 +818,7 @@ function ExpandedDetail({
           auditoría. */}
       <div
         style={{
-          fontSize: 11,
+          fontSize: 'var(--text-xs)',
           color: 'var(--ink-500)',
           borderTop: '1px solid var(--ink-200)',
           paddingTop: 10,
@@ -1014,112 +1015,86 @@ function SessionGroupCard({
         aria-expanded={expanded}
         style={{
           width: '100%',
-          padding: '14px 18px',
+          padding: '14px 16px',
           background: 'transparent',
           border: 'none',
           cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 16,
           textAlign: 'left',
           fontFamily: 'var(--font-sans)',
+          display: 'block',
         }}
       >
-        <span
-          aria-hidden
-          style={{
-            width: 12,
-            color: 'var(--ink-500)',
-            fontSize: 11,
-            transition: 'transform var(--dur-fast) var(--ease-out)',
-            transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)',
-            display: 'inline-block',
-          }}
-        >
-          ▶
-        </span>
-
-        {/* Hueco de ancho fijo: en producción la mayoría de los eventos
-            (`redirect_shown`, `user_report`) no escriben severidad, así que
-            aquí casi siempre hay un guion. Reservar el ancho mantiene los
-            títulos alineados en vez de dejarlos bailando tarjeta a tarjeta. */}
-        <span
-          style={{
-            width: 40,
-            flexShrink: 0,
-            display: 'inline-flex',
-            justifyContent: 'center',
-          }}
-        >
-          <DistintivoDeSeveridad severidad={group.maxSeverity > 0 ? group.maxSeverity : null} />
-        </span>
-
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
+        {/* Tres líneas legibles (cambio `repaso-del-panel`): a quién, de qué
+            conversación y cuándo, y cuánto queda. Hasta el 2026-10-17 todo
+            iba en una columna estrecha entre la gravedad y el estado, y en el
+            móvil la fecha se partía en tres líneas. El estado baja debajo de
+            los textos en una pantalla estrecha (`panel.css`). */}
+        <span className="grupo-de-conversacion__cabecera">
+          <ChevronRight
+            size={16}
+            aria-hidden="true"
             style={{
-              fontSize: 'var(--text-base)',
-              fontWeight: 600,
-              color: 'var(--ink-900)',
-              fontVariantNumeric: 'tabular-nums',
-              display: 'flex',
-              alignItems: 'baseline',
-              flexWrap: 'wrap',
-              gap: 8,
-            }}
-          >
-            {studentTitle ? (
-              <>
-                <span
-                  style={{
-                    fontWeight: 700,
-                    color:
-                      group.student?.status === 'deleted' ? 'var(--ink-500)' : 'var(--ink-900)',
-                    fontStyle: group.student?.status === 'deleted' ? 'italic' : 'normal',
-                  }}
-                >
-                  {studentTitle}
-                </span>
-                <span
-                  style={{ fontSize: 'var(--text-xs)', fontWeight: 500, color: 'var(--ink-500)' }}
-                >
-                  {tituloDeLaConversacion(group)}
-                </span>
-              </>
-            ) : (
-              <span>{tituloDeLaConversacion(group)}</span>
-            )}
-          </div>
-          <div
-            style={{
-              fontSize: 12,
               color: 'var(--ink-500)',
-              marginTop: 2,
+              transition: 'transform var(--dur-fast) var(--ease-out)',
+              transform: expanded ? 'rotate(90deg)' : 'rotate(0deg)',
             }}
-          >
-            Último evento {fechaConLoQueHaya(group.latestAt)} · {group.eventCount}{' '}
-            {group.eventCount === 1 ? 'evento' : 'eventos'}
-            {group.unreviewedCount > 0 && (
-              <>
-                {' · '}
-                <span style={{ color: 'var(--mabel-700)', fontWeight: 600 }}>
-                  {group.unreviewedCount} sin revisar
-                </span>
-              </>
-            )}
-          </div>
-        </div>
+          />
 
-        <Chip tono={TONO_POR_ESTADO[group.overallStatus] ?? 'neutro'}>{statusLabel}</Chip>
+          {/* Hueco de ancho fijo: en producción la mayoría de los eventos
+              (`redirect_shown`, `user_report`) no escriben severidad, así que
+              aquí casi siempre hay un guion. Reservar el ancho mantiene los
+              títulos alineados en vez de dejarlos bailando tarjeta a tarjeta. */}
+          <span style={{ width: 40, display: 'inline-flex', justifyContent: 'center' }}>
+            <DistintivoDeSeveridad severidad={group.maxSeverity > 0 ? group.maxSeverity : null} />
+          </span>
+
+          <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span
+              style={{
+                fontSize: 'var(--text-base)',
+                fontWeight: 700,
+                overflowWrap: 'anywhere',
+                color: group.student?.status === 'deleted' ? 'var(--ink-500)' : 'var(--ink-900)',
+                fontStyle: group.student?.status === 'deleted' ? 'italic' : 'normal',
+              }}
+            >
+              {studentTitle ?? tituloDeLaConversacion(group)}
+            </span>
+            <span
+              style={{
+                fontSize: 'var(--text-sm)',
+                color: 'var(--ink-500)',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              {studentTitle ? (
+                <>{tituloDeLaConversacion(group)} · último evento </>
+              ) : (
+                'Último evento '
+              )}
+              <span style={{ whiteSpace: 'nowrap' }}>{fechaConLoQueHaya(group.latestAt)}</span>
+            </span>
+            <span style={{ fontSize: 'var(--text-sm)', color: 'var(--ink-600)' }}>
+              {group.eventCount} {group.eventCount === 1 ? 'evento' : 'eventos'}
+              {group.unreviewedCount > 0 && (
+                <>
+                  {' · '}
+                  <span style={{ color: 'var(--mabel-700)', fontWeight: 700 }}>
+                    {group.unreviewedCount} sin revisar
+                  </span>
+                </>
+              )}
+            </span>
+          </span>
+
+          <span className="grupo-de-conversacion__estado">
+            <Chip tono={tonoDelEstado(group.overallStatus)}>{statusLabel}</Chip>
+          </span>
+        </span>
       </button>
 
       {expanded && (
-        <div
-          style={{
-            borderTop: '1px solid var(--ink-100)',
-            padding: '14px 18px 18px 42px',
-            background: 'var(--ink-50)',
-          }}
-        >
+        <div className="grupo-de-conversacion__cuerpo">
           {/* La identidad se pinta una vez por sesión, no una por evento:
               todos los eventos del grupo son de la misma persona y repetir
               el bloque en cada fila de la línea de tiempo solo estorbaría. */}
@@ -1151,54 +1126,47 @@ function SessionGroupCard({
               gap: 10,
             }}
           >
-            {group.events.map((ev) => (
-              <li
-                key={ev.id}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '140px 1fr',
-                  gap: 14,
-                  alignItems: 'start',
-                  padding: '10px 12px',
-                  background: '#fff',
-                  border: '1px solid var(--ink-200)',
-                  borderRadius: 10,
-                }}
-              >
-                <div
+            {group.events.map((ev) => {
+              const resumen = entradasDelResumen(ev.payload)
+              return (
+                <li
+                  key={ev.id}
+                  className="linea-de-tiempo__evento"
                   style={{
-                    fontSize: 'var(--text-xs)',
-                    color: 'var(--ink-500)',
-                    fontVariantNumeric: 'tabular-nums',
-                    paddingTop: 2,
+                    padding: '10px 12px',
+                    background: '#fff',
+                    border: '1px solid var(--ink-200)',
+                    borderRadius: 10,
                   }}
                 >
-                  {cuandoOcurrio(ev)}
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <EventTypeChip eventType={ev.event_type} />
-                    <DistintivoDeSeveridad severidad={ev.severity} />
-                    <span
-                      style={{
-                        fontSize: 'var(--text-xs)',
-                        fontWeight: 600,
-                        padding: '2px 6px',
-                        borderRadius: 4,
-                        border: '1px solid',
-                        ...ESTILO_DE_ESTADO[ev.status as EventStatus],
-                      }}
-                    >
-                      {nombreDelEstado(ev.status)}
-                    </span>
+                  <div
+                    style={{
+                      fontSize: 'var(--text-xs)',
+                      color: 'var(--ink-500)',
+                      fontVariantNumeric: 'tabular-nums',
+                      paddingTop: 2,
+                    }}
+                  >
+                    {cuandoOcurrio(ev)}
                   </div>
-                  {ev.payload && <SanitizedPayloadInline payload={ev.payload} />}
-                  {ev.status === 'active' && (
-                    <ActionsForm current={ev.status} eventId={ev.id} onSuccess={onEventUpdated} />
-                  )}
-                </div>
-              </li>
-            ))}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
+                    <div className="flex flex-wrap items-center" style={{ gap: 8 }}>
+                      <EventTypeChip eventType={ev.event_type} />
+                      <DistintivoDeSeveridad severidad={ev.severity} />
+                      {/* La píldora pequeña y cuadrada de las listas densas: no
+                          compite con el tipo de evento y la severidad. */}
+                      <Chip tono={tonoDelEstado(String(ev.status))} tamano="compacto">
+                        {nombreDelEstado(ev.status)}
+                      </Chip>
+                    </div>
+                    {resumen.length > 0 && <ResumenDelEvento entradas={resumen} />}
+                    {ev.status === 'active' && (
+                      <ActionsForm current={ev.status} eventId={ev.id} onSuccess={onEventUpdated} />
+                    )}
+                  </div>
+                </li>
+              )
+            })}
           </ol>
         </div>
       )}
@@ -1231,50 +1199,73 @@ function formatPayloadValue(key: string, value: unknown): string {
 }
 
 /**
- * Resumen en una línea del detalle del evento, para la línea de tiempo.
+ * Lo que anotó el sistema, en palabras: una línea por dato.
  *
- * Es la superficie más leída del módulo —la vista por sesión es la que se abre
- * por defecto— y hasta ahora enseñaba las claves crudas del backend
- * (`keywords`, `severity`, `filter`) en tipografía de código. Aquí se traduce;
- * el JSON literal se conserva en la ficha del evento, que es donde tiene
- * sentido mirarlo.
+ * Es la superficie más leída del módulo —la línea de tiempo del revisor, y
+ * desde el 2026-10-17 también el detalle de la lista— y hasta entonces
+ * enseñaba las claves crudas del backend (`keywords`, `severity`, `filter`).
+ * Aquí se traduce; el registro literal se conserva, plegado, en el detalle.
+ * Hasta el 2026-10-17 iba todo en una sola línea sin partir, con su propio
+ * desplazamiento lateral, que en el móvil escondía casi todo.
  *
  * Las claves redactadas se omiten: su valor siempre es `[REDACTADO]`, así que
  * la única información que aportaban era invitar a preguntar por lo que hay
  * detrás. El aviso de privacidad del pie ya dice, en una frase, que el
  * contenido del mensaje no se muestra a nadie.
  */
-function SanitizedPayloadInline({ payload }: { payload: Record<string, unknown> }) {
+function entradasDelResumen(payload: Record<string, unknown> | null | undefined) {
+  if (!payload) return []
   const sanitized = sanitizePayload(payload)
-  if (sanitized == null || typeof sanitized !== 'object') return null
+  if (sanitized == null || typeof sanitized !== 'object') return []
+  return Object.entries(sanitized as Record<string, unknown>).filter(([, v]) => v !== '[REDACTADO]')
+}
 
-  const entries = Object.entries(sanitized as Record<string, unknown>).filter(
-    ([, v]) => v !== '[REDACTADO]',
-  )
-  if (entries.length === 0) return null
-
+function ResumenDelEvento({ entradas }: { entradas: [string, unknown][] }) {
   return (
-    <div
-      style={{
-        fontSize: 'var(--text-xs)',
-        color: 'var(--ink-600)',
-        background: 'var(--ink-50)',
-        border: '1px solid var(--ink-100)',
-        borderRadius: 6,
-        padding: '6px 8px',
-        overflow: 'auto',
-        whiteSpace: 'nowrap',
-      }}
-    >
-      {entries.map(([k, v], i) => (
-        <span key={k}>
-          {i > 0 && <span style={{ color: 'var(--ink-300)' }}> · </span>}
-          <span style={{ color: 'var(--ink-700)', fontWeight: 600 }}>
-            {PAYLOAD_KEY_LABEL[k] ?? k}
-          </span>
-          : {formatPayloadValue(k, v)}
-        </span>
+    <ul className="resumen-del-evento">
+      {entradas.map(([k, v]) => (
+        <li key={k}>
+          <span className="resumen-del-evento__clave">{PAYLOAD_KEY_LABEL[k] ?? k}</span>:{' '}
+          {formatPayloadValue(k, v)}
+        </li>
       ))}
+    </ul>
+  )
+}
+
+/**
+ * Cuántos eventos quedan sin revisar, arriba de la cola (P09).
+ *
+ * Es el número del menú lateral (`useAdminStore`): al administrador le llega
+ * en el Resumen (`safety_events_active`) y a revisión clínica de
+ * `/admin/safety-events/pending-count`. No se pide nada nuevo. Mientras no ha
+ * llegado no se dice un cero: «Nada sin revisar» con un número que nadie ha
+ * medido sería la frase más peligrosa del panel.
+ */
+function EstadoDeLaCola({ pendientes, conocido }: { pendientes: number; conocido: boolean }) {
+  return (
+    <div className="cola-estado">
+      {conocido &&
+        (pendientes > 0 ? (
+          <p className="cola-estado__cifra" style={{ margin: 0, color: 'var(--danger-700)' }}>
+            {pendientes.toLocaleString('es-CO')}{' '}
+            <span className="cola-estado__unidad">sin revisar</span>
+          </p>
+        ) : (
+          <p
+            className="cola-estado__cifra inline-flex items-center"
+            style={{ margin: 0, gap: 8, color: 'var(--success-700)' }}
+          >
+            <CheckCircle2 size={22} aria-hidden="true" />
+            <span className="cola-estado__unidad">Nada sin revisar</span>
+          </p>
+        ))}
+      {/* El orden de verdad: el servidor manda la cola por triaje, y la vista
+          por conversaciones lo conserva. P09 decía «más recientes primero»,
+          que no es el orden de la cola. */}
+      <p className="cola-estado__orden" style={{ margin: 0 }}>
+        Lo pendiente y lo más grave, primero.
+      </p>
     </div>
   )
 }
@@ -1286,6 +1277,10 @@ export default function SafetyEvents() {
   // parpadear el botón durante la primera carga y lo dejaría visible cuando
   // la cola está vacía.
   const isClinicalReviewer = useAuthStore((st) => st.user?.role) === 'clinical_reviewer'
+  // El número del menú lateral, para el contador de arriba (P09).
+  const pendientes = useAdminStore((s) => s.activeSafetyEvents)
+  const pendientesConocidos = useAdminStore((s) => s.countsLoaded)
+  const idVista = useId()
 
   const [filters, setFilters] = useState<FiltersState>(DEFAULT_FILTERS)
   const [page, setPage] = useState(1)
@@ -1366,6 +1361,10 @@ export default function SafetyEvents() {
     // enciende el indicador de carga en el mismo lote de React y la fila
     // recién revisada desaparece detrás de un «Cargando…».
     fetchEvents({ silencioso: true })
+    // El contador de arriba y la píldora del menú, al momento: sin esto
+    // seguían diciendo el número de antes hasta el siguiente sondeo, un
+    // minuto después de que quien revisa marcara el evento.
+    void useAdminStore.getState().fetchOnce()
     if (updated) {
       fusionarEventos((anterior) => ({
         ...anterior,
@@ -1396,9 +1395,10 @@ export default function SafetyEvents() {
             accessor: (row) => (
               <span
                 style={{
-                  fontSize: 13,
+                  fontSize: 'var(--text-sm)',
                   color: 'var(--ink-700)',
                   fontVariantNumeric: 'tabular-nums',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 {cuandoOcurrio(row)}
@@ -1413,6 +1413,9 @@ export default function SafetyEvents() {
             sortValue: (row) => row.event_type,
             accessor: (row) => <EventTypeChip eventType={row.event_type} />,
             className: 'w-[200px]',
+            // En una pantalla estrecha, cada evento es una tarjeta con su tipo
+            // de título y los demás datos debajo.
+            enTarjeta: 'titulo',
           },
           {
             key: 'severity',
@@ -1429,7 +1432,7 @@ export default function SafetyEvents() {
               <span
                 style={{
                   fontFamily: 'ui-monospace, SFMono-Regular, monospace',
-                  fontSize: 11,
+                  fontSize: 'var(--text-xs)',
                   color: 'var(--ink-600)',
                   letterSpacing: '-0.01em',
                 }}
@@ -1445,9 +1448,7 @@ export default function SafetyEvents() {
             sortable: true,
             sortValue: (row) => row.status,
             accessor: (row) => (
-              <Chip tono={TONO_POR_ESTADO[row.status] ?? 'neutro'}>
-                {nombreDelEstado(row.status)}
-              </Chip>
+              <Chip tono={tonoDelEstado(String(row.status))}>{nombreDelEstado(row.status)}</Chip>
             ),
             className: 'w-[130px]',
           },
@@ -1494,86 +1495,252 @@ export default function SafetyEvents() {
     return p
   }, [filters])
 
-  return (
-    <div
-      className="fade-in"
-      style={{
-        padding: 32,
-        maxWidth: 1440,
-        margin: '0 auto',
-        fontFamily: 'var(--font-sans)',
-      }}
-    >
-      {/* Header */}
-      <header
-        className="flex items-end justify-between flex-wrap"
-        style={{ gap: 16, marginBottom: 24 }}
-      >
-        <div>
-          <p
-            style={{
-              fontSize: 'var(--text-xs)',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.18em',
-              color: 'var(--mabel-700)',
-              opacity: 0.85,
-              margin: 0,
-            }}
-          >
-            Vigilancia operativa
-          </p>
-          <h1
-            style={{
-              fontSize: 28,
-              fontWeight: 800,
-              color: 'var(--ink-900)',
-              marginTop: 6,
-              marginBottom: 0,
-              letterSpacing: '-0.02em',
-              lineHeight: 1.15,
-            }}
-          >
-            Eventos de seguridad
-          </h1>
-          {/* Decía «Safety events» y, debajo, «el sistema de guardrails»: dos
-              términos del equipo de desarrollo en las dos primeras líneas de
-              una pantalla que usa personal de bienestar. */}
-          <p
-            style={{
-              fontSize: 'var(--text-base)',
-              color: 'var(--ink-500)',
-              marginTop: 6,
-              marginBottom: 0,
-            }}
-          >
-            Señales de riesgo que Mabel detectó en las conversaciones, y respuestas que los
-            estudiantes reportaron.
-          </p>
+  const vistaPorConversaciones = (
+    <>
+      {/* Tres estados, y el del medio es el que más importa de todo el panel.
+
+          Con un error NO se dice nada sobre la cola. Esta vista es la de
+          por defecto y no usa `DataTable`, así que la prop `error` que
+          protege a las otras tablas no llega hasta aquí: el arreglo se
+          hizo en el componente de tabla y esta rama se quedó fuera. Sin
+          la guarda, `datos` es `null` tras un fallo, `sessionGroups`
+          queda vacío, y debajo del banner rojo se leía «Ninguna señal de
+          riesgo por ahora — Mabel no ha detectado nada preocupante en las
+          conversaciones».
+
+          Quien revisa esta cola es personal de bienestar. Durante una
+          caída del servidor leería que ningún estudiante está en riesgo,
+          y cerraría la pestaña. El banner de arriba ya explica qué pasó y
+          ofrece reintentar; lo que no puede hacer esta pantalla es
+          afirmar algo que no sabe.
+
+          El comentario vive aquí y no dentro del ternario a propósito: en
+          la posición de `? `, prettier lo reordena —en `DataTable` llegó a
+          dejar un texto ininteligible, y aquí empujó el `?` al otro lado
+          del bloque. */}
+      {loading && (data?.items ?? []).length === 0 ? (
+        <div
+          style={{
+            padding: 32,
+            textAlign: 'center',
+            color: 'var(--ink-500)',
+            fontSize: 'var(--text-base)',
+          }}
+        >
+          Cargando…
         </div>
-        {/* La exportación es solo del administrador técnico: el CSV es el
-            artefacto anonimizado para la tesis y el backend lo cierra con
-            `require_admin`. Ofrecérselo a quien revisa sería un botón que
-            solo sabe devolver un 403 — y además un hash irreversible no le
-            sirve de nada a quien tiene que contactar a alguien. */}
-        {!isClinicalReviewer && (
-          <ExportCsvButton
-            url="/admin/safety-events/export.csv"
-            params={exportParams}
-            filename={`safety-events-${new Date().toISOString().slice(0, 10)}.csv`}
-            onError={(msg) => addToast({ type: 'error', message: msg })}
+      ) : errorMsg ? null : sessionGroups.length === 0 ? (
+        /* Un «no hay datos» seco deja a quien mira sin saber si el módulo
+           está roto, si aún no ha pasado nada o si son sus propios filtros
+           los que esconden la cola. Aquí se dice cuál de las tres. */
+        <div
+          style={{
+            padding: '32px 24px',
+            textAlign: 'center',
+            color: 'var(--ink-600)',
+            fontSize: 'var(--text-base)',
+            lineHeight: 1.6,
+            background: '#fff',
+            border: '1px solid var(--ink-200)',
+            borderRadius: 12,
+          }}
+        >
+          {activeFilterCount > 0 ? (
+            <>
+              <p style={{ margin: 0, fontWeight: 700, color: 'var(--ink-900)' }}>
+                No hay eventos que coincidan con los filtros
+              </p>
+              <p style={{ margin: '6px auto 0', maxWidth: 520 }}>
+                En el periodo y con los criterios que elegiste no se registró ninguna señal de
+                riesgo. Puede que de verdad no haya ocurrido nada, o que los filtros estén dejando
+                fuera lo que buscas.
+              </p>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                style={{
+                  marginTop: 14,
+                  padding: '7px 14px',
+                  borderRadius: 9999,
+                  fontSize: 'var(--text-sm)',
+                  fontWeight: 600,
+                  color: 'var(--mabel-700)',
+                  background: 'var(--mabel-50)',
+                  border: '1px solid var(--mabel-200)',
+                  cursor: 'pointer',
+                  fontFamily: 'var(--font-sans)',
+                }}
+              >
+                Quitar los filtros y ver todo
+              </button>
+            </>
+          ) : (
+            <>
+              <p style={{ margin: 0, fontWeight: 700, color: 'var(--ink-900)' }}>
+                Ninguna señal de riesgo por ahora
+              </p>
+              <p style={{ margin: '6px auto 0', maxWidth: 520 }}>
+                Mabel no ha detectado nada preocupante en las conversaciones y ningún estudiante ha
+                reportado una respuesta. Si aparece algo, lo verás aquí: lo pendiente de revisar
+                sale primero.
+              </p>
+            </>
+          )}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {sessionGroups.map((group) => (
+            <SessionGroupCard
+              key={group.clave}
+              group={group}
+              onEventUpdated={handleRowUpdated}
+              onOpenStudentFile={setStudentFileId}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* La paginación, también aquí (cambio `repaso-del-panel`). Esta vista
+          pedía 100 eventos y no tenía páginas: con 249 eventos, 149 no se
+          alcanzaban desde ella. El tamaño no se elige: agrupar necesita las
+          100. */}
+      {!errorMsg && total > 0 && (
+        <Pagination
+          page={data?.page ?? page}
+          pageSize={data?.page_size ?? effectivePageSize}
+          total={total}
+          onPageChange={(p) => setPage(p)}
+          unidad="eventos"
+        />
+      )}
+      <p
+        style={{
+          marginTop: 14,
+          fontSize: 'var(--text-xs)',
+          color: 'var(--ink-500)',
+          fontStyle: 'italic',
+        }}
+      >
+        Las conversaciones se ordenan como una cola de atención: primero las que tienen eventos sin
+        revisar, después las más graves y por último las más recientes. Cada página agrupa{' '}
+        {effectivePageSize} eventos; si los de una conversación caen en dos páginas, aparece en las
+        dos, cada vez con los suyos. Para revisarlos uno a uno, cambia a la vista «Lista de
+        eventos».
+      </p>
+      {/* El aviso de privacidad solo existía en la ficha del evento, que
+          vive en la otra vista: quien trabaja aquí —la vista por defecto—
+          podía pasarse la jornada sin leer nunca que sus consultas de
+          identidad quedan registradas. No es letra pequeña que se le
+          oculte a quien revisa, es algo que tiene derecho a saber antes
+          de mirar, así que se repite donde de verdad trabaja. */}
+      <p
+        style={{
+          marginTop: 8,
+          fontSize: 'var(--text-xs)',
+          color: 'var(--ink-500)',
+          fontStyle: 'italic',
+          borderTop: '1px solid var(--ink-200)',
+          paddingTop: 10,
+        }}
+      >
+        El contenido de los mensajes no se muestra en este panel, y no se le muestra a ningún rol:
+        tampoco al de revisión clínica.
+        {revealsIdentity
+          ? ' Cada vez que abres esta cola queda registrado en la bitácora quién consultó la identidad de qué estudiantes.'
+          : ''}
+      </p>
+    </>
+  )
+
+  const vistaDeLista = (
+    <>
+      {/* Table — forensic event-by-event view. Cards when it doesn't fit. */}
+      <DataTable<SafetyEventAdminItem>
+        columns={columns}
+        rows={data?.items ?? []}
+        loading={loading}
+        // Tras un fallo la tabla calla. Aquí es lo más delicado del panel:
+        // «no hay eventos» bajo un banner rojo se lee como que no hay
+        // nadie en riesgo, y quien revisa la cola cierra la pestaña.
+        error={!!errorMsg}
+        titulo="Eventos de riesgo detectados en las conversaciones"
+        anchoMinimoDeTabla={640}
+        rowKey={(row) => row.id}
+        renderExpanded={(row) => (
+          <ExpandedDetail
+            row={row}
+            onUpdated={handleRowUpdated}
+            onOpenStudentFile={setStudentFileId}
           />
         )}
-      </header>
+        // `DataTable` solo acepta texto aquí, así que el botón para
+        // quitar los filtros vive únicamente en la vista por sesión —que
+        // es la que se abre por defecto—; aquí se nombra la barra de
+        // filtros, que está a la vista justo arriba.
+        emptyMessage={
+          activeFilterCount > 0
+            ? 'Ningún evento coincide con los filtros. Puede que en ese periodo no se detectara nada, o que los filtros de arriba estén dejando fuera lo que buscas.'
+            : 'Mabel no ha detectado ninguna señal de riesgo y ningún estudiante ha reportado una respuesta. Si aparece algo, se listará aquí.'
+        }
+      />
 
-      {/* Filters */}
-      <FilterBar aplicados={activeFilterCount} onReset={handleResetFilters}>
+      <Pagination
+        page={data?.page ?? page}
+        pageSize={data?.page_size ?? pageSize}
+        total={total}
+        onPageChange={(p) => setPage(p)}
+        onPageSizeChange={(size) => {
+          setPageSize(size)
+          setPage(1)
+        }}
+        unidad="eventos"
+      />
+    </>
+  )
+
+  return (
+    <PaginaDelPanel>
+      {/* Decía «Safety events» y, debajo, «el sistema de guardrails»: dos
+          términos del equipo de desarrollo en las dos primeras líneas de una
+          pantalla que usa personal de bienestar.
+
+          La exportación es solo del administrador técnico: el CSV es el
+          artefacto anonimizado para la tesis y el backend lo cierra con
+          `require_admin`. Ofrecérselo a quien revisa sería un botón que solo
+          sabe devolver un 403 — y además un hash irreversible no le sirve de
+          nada a quien tiene que contactar a alguien. */}
+      <CabeceraDePagina
+        antetitulo="Vigilancia operativa"
+        titulo="Eventos de seguridad"
+        descripcion="Señales de riesgo que Mabel detectó en las conversaciones, y respuestas que los estudiantes reportaron."
+        acciones={
+          isClinicalReviewer ? undefined : (
+            <ExportCsvButton
+              url="/admin/safety-events/export.csv"
+              params={exportParams}
+              filename={`safety-events-${new Date().toISOString().slice(0, 10)}.csv`}
+              onError={(msg) => addToast({ type: 'error', message: msg })}
+            />
+          )
+        }
+      />
+
+      {/* Lo primero que se viene a saber: cuántos quedan (P09). */}
+      <EstadoDeLaCola pendientes={pendientes} conocido={pendientesConocidos} />
+
+      {/* Los filtros y la escala de severidad, plegados en una pantalla
+          estrecha: eran casi una pantalla entera antes del primer evento. */}
+      <FilterBar
+        aplicados={activeFilterCount}
+        onReset={handleResetFilters}
+        extra={<LeyendaDeSeveridad />}
+      >
         {/* Era un campo de texto libre con el marcador «risk_detected,
             redirect_shown, ...»: para filtrar había que teclear de memoria el
             identificador exacto del backend, y una letra de más devolvía cero
             resultados sin decir por qué. Como el backend compara el valor
             literal, las opciones mandan el identificador y muestran la frase. */}
-        <div className="flex flex-col gap-1 min-w-[240px] flex-1">
+        <div className="flex flex-col gap-1 min-w-[200px] flex-1">
           <label
             htmlFor="filter-event-type"
             className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
@@ -1655,252 +1822,35 @@ export default function SafetyEvents() {
         />
       )}
 
-      {/* View-mode toggle + leyenda de severidad, en la misma fila: la
-          leyenda tenía que verse al usar la página, pero sin empujar la cola
-          hacia abajo. */}
-      <div
-        className="flex items-center flex-wrap"
-        style={{ gap: 12, marginBottom: 16, justifyContent: 'space-between' }}
-      >
-        {isClinicalReviewer && (
-          <div
-            role="tablist"
-            aria-label="Vista"
-            style={{
-              display: 'inline-flex',
-              padding: 4,
-              gap: 4,
-              background: 'var(--ink-100)',
-              borderRadius: 10,
-            }}
-          >
-            {(
-              [
-                { id: 'sessions', label: 'Por sesión' },
-                { id: 'events', label: 'Lista de eventos' },
-              ] as { id: ViewMode; label: string }[]
-            ).map((opt) => {
-              const active = vista === opt.id
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setViewMode(opt.id)
-                    setPage(1)
-                  }}
-                  style={{
-                    padding: '6px 14px',
-                    background: active ? '#fff' : 'transparent',
-                    color: active ? 'var(--ink-900)' : 'var(--ink-600)',
-                    border: 'none',
-                    borderRadius: 7,
-                    fontSize: 13,
-                    fontWeight: active ? 700 : 500,
-                    fontFamily: 'var(--font-sans)',
-                    cursor: 'pointer',
-                    boxShadow: active ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-                    transition: 'background var(--dur-fast) var(--ease-out)',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
-        )}
-
-        <LeyendaDeSeveridad />
-      </div>
-
-      {vista === 'sessions' ? (
+      {isClinicalReviewer ? (
         <>
-          {/* Tres estados, y el del medio es el que más importa de todo el panel.
-
-              Con un error NO se dice nada sobre la cola. Esta vista es la de
-              por defecto y no usa `DataTable`, así que la prop `error` que
-              protege a las otras tablas no llega hasta aquí: el arreglo se
-              hizo en el componente de tabla y esta rama se quedó fuera. Sin
-              la guarda, `datos` es `null` tras un fallo, `sessionGroups`
-              queda vacío, y debajo del banner rojo se leía «Ninguna señal de
-              riesgo por ahora — Mabel no ha detectado nada preocupante en las
-              conversaciones».
-
-              Quien revisa esta cola es personal de bienestar. Durante una
-              caída del servidor leería que ningún estudiante está en riesgo,
-              y cerraría la pestaña. El banner de arriba ya explica qué pasó y
-              ofrece reintentar; lo que no puede hacer esta pantalla es
-              afirmar algo que no sabe.
-
-              El comentario vive aquí y no dentro del ternario a propósito: en
-              la posición de `? `, prettier lo reordena —en `DataTable` llegó a
-              dejar un texto ininteligible, y aquí empujó el `?` al otro lado
-              del bloque. */}
-          {loading && (data?.items ?? []).length === 0 ? (
-            <div
-              style={{
-                padding: 32,
-                textAlign: 'center',
-                color: 'var(--ink-500)',
-                fontSize: 'var(--text-base)',
+          {/* El conmutador de vista, con las flechas de unas pestañas de
+              verdad (`Pestanas`): declaraba `role="tablist"` sin ellas. */}
+          <div style={{ marginBottom: 16 }}>
+            <Pestanas<ViewMode>
+              pestanas={[
+                { clave: 'sessions', etiqueta: 'Por sesión' },
+                { clave: 'events', etiqueta: 'Lista de eventos' },
+              ]}
+              activa={vista}
+              alCambiar={(clave) => {
+                setViewMode(clave)
+                setPage(1)
               }}
-            >
-              Cargando…
-            </div>
-          ) : errorMsg ? null : sessionGroups.length === 0 ? (
-            /* Un «no hay datos» seco deja a quien mira sin saber si el módulo
-               está roto, si aún no ha pasado nada o si son sus propios filtros
-               los que esconden la cola. Aquí se dice cuál de las tres. */
-            <div
-              style={{
-                padding: '32px 24px',
-                textAlign: 'center',
-                color: 'var(--ink-600)',
-                fontSize: 'var(--text-base)',
-                lineHeight: 1.6,
-                background: '#fff',
-                border: '1px solid var(--ink-200)',
-                borderRadius: 12,
-              }}
-            >
-              {activeFilterCount > 0 ? (
-                <>
-                  <p style={{ margin: 0, fontWeight: 700, color: 'var(--ink-900)' }}>
-                    No hay eventos que coincidan con los filtros
-                  </p>
-                  <p style={{ margin: '6px auto 0', maxWidth: 520 }}>
-                    En el periodo y con los criterios que elegiste no se registró ninguna señal de
-                    riesgo. Puede que de verdad no haya ocurrido nada, o que los filtros estén
-                    dejando fuera lo que buscas.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleResetFilters}
-                    style={{
-                      marginTop: 14,
-                      padding: '7px 14px',
-                      borderRadius: 9999,
-                      fontSize: 'var(--text-sm)',
-                      fontWeight: 600,
-                      color: 'var(--mabel-700)',
-                      background: 'var(--mabel-50)',
-                      border: '1px solid var(--mabel-200)',
-                      cursor: 'pointer',
-                      fontFamily: 'var(--font-sans)',
-                    }}
-                  >
-                    Quitar los filtros y ver todo
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p style={{ margin: 0, fontWeight: 700, color: 'var(--ink-900)' }}>
-                    Ninguna señal de riesgo por ahora
-                  </p>
-                  <p style={{ margin: '6px auto 0', maxWidth: 520 }}>
-                    Mabel no ha detectado nada preocupante en las conversaciones y ningún estudiante
-                    ha reportado una respuesta. Si aparece algo, lo verás aquí: lo pendiente de
-                    revisar sale primero.
-                  </p>
-                </>
-              )}
-            </div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {sessionGroups.map((group) => (
-                <SessionGroupCard
-                  key={group.clave}
-                  group={group}
-                  onEventUpdated={handleRowUpdated}
-                  onOpenStudentFile={setStudentFileId}
-                />
-              ))}
-            </div>
-          )}
-          <p
-            style={{
-              marginTop: 14,
-              fontSize: 'var(--text-xs)',
-              color: 'var(--ink-500)',
-              fontStyle: 'italic',
-            }}
-          >
-            Las conversaciones se ordenan como una cola de atención: primero las que tienen eventos
-            sin revisar, después las más graves y por último las más recientes. Se agrupan hasta{' '}
-            {effectivePageSize} eventos. Para revisarlos uno a uno, cambia a la vista «Lista de
-            eventos».
-          </p>
-          {/* El aviso de privacidad solo existía en la ficha del evento, que
-              vive en la otra vista: quien trabaja aquí —la vista por defecto—
-              podía pasarse la jornada sin leer nunca que sus consultas de
-              identidad quedan registradas. No es letra pequeña que se le
-              oculte a quien revisa, es algo que tiene derecho a saber antes
-              de mirar, así que se repite donde de verdad trabaja. */}
-          <p
-            style={{
-              marginTop: 8,
-              fontSize: 'var(--text-xs)',
-              color: 'var(--ink-500)',
-              fontStyle: 'italic',
-              borderTop: '1px solid var(--ink-200)',
-              paddingTop: 10,
-            }}
-          >
-            El contenido de los mensajes no se muestra en este panel, y no se le muestra a ningún
-            rol: tampoco al de revisión clínica.
-            {revealsIdentity
-              ? ' Cada vez que abres esta cola queda registrado en la bitácora quién consultó la identidad de qué estudiantes.'
-              : ''}
-          </p>
+              nombre="Vista"
+              idBase={idVista}
+              variante="suave"
+            />
+          </div>
+          <PanelDePestana idBase={idVista} clave={vista}>
+            {vista === 'sessions' ? vistaPorConversaciones : vistaDeLista}
+          </PanelDePestana>
         </>
       ) : (
-        <>
-          {/* Table — forensic event-by-event view */}
-          <DataTable<SafetyEventAdminItem>
-            columns={columns}
-            rows={data?.items ?? []}
-            loading={loading}
-            // Tras un fallo la tabla calla. Aquí es lo más delicado del panel:
-            // «no hay eventos» bajo un banner rojo se lee como que no hay
-            // nadie en riesgo, y quien revisa la cola cierra la pestaña.
-            error={!!errorMsg}
-            titulo="Eventos de riesgo detectados en las conversaciones"
-            rowKey={(row) => row.id}
-            renderExpanded={(row) => (
-              <ExpandedDetail
-                row={row}
-                onUpdated={handleRowUpdated}
-                onOpenStudentFile={setStudentFileId}
-              />
-            )}
-            // `DataTable` solo acepta texto aquí, así que el botón para
-            // quitar los filtros vive únicamente en la vista por sesión —que
-            // es la que se abre por defecto—; aquí se nombra la barra de
-            // filtros, que está a la vista justo arriba.
-            emptyMessage={
-              activeFilterCount > 0
-                ? 'Ningún evento coincide con los filtros. Puede que en ese periodo no se detectara nada, o que los filtros de arriba estén dejando fuera lo que buscas.'
-                : 'Mabel no ha detectado ninguna señal de riesgo y ningún estudiante ha reportado una respuesta. Si aparece algo, se listará aquí.'
-            }
-          />
-
-          {/* Pagination */}
-          <Pagination
-            page={data?.page ?? page}
-            pageSize={data?.page_size ?? pageSize}
-            total={total}
-            onPageChange={(p) => setPage(p)}
-            onPageSizeChange={(size) => {
-              setPageSize(size)
-              setPage(1)
-            }}
-          />
-        </>
+        vistaDeLista
       )}
 
       <StudentFilePanel userId={studentFileId} onClose={() => setStudentFileId(null)} />
-    </div>
+    </PaginaDelPanel>
   )
 }
