@@ -87,6 +87,51 @@ describe('Cambiar contraseña, con el cliente de verdad', () => {
     expect(localStorage.getItem('mabel_token')).toBeNull()
   })
 
+  it('tras cambiarla, el dispositivo guarda el token nuevo', async () => {
+    // SEG-07 (2026-10-17): cambiar la contraseña cierra todas las sesiones de
+    // la cuenta, también la del token con que se pidió. El servidor devuelve
+    // uno nuevo para este dispositivo; sin guardarlo, la siguiente petición
+    // sería un 401 y la persona saldría justo después de cambiarla.
+    const usuario = useAuthStore.getState().user
+    apiClient.defaults.adapter = async (config) => ({
+      data: {
+        message: 'Contraseña actualizada exitosamente',
+        access_token: 'token-nuevo',
+        token_type: 'bearer',
+      },
+      status: 200,
+      statusText: '',
+      headers: {},
+      config,
+    })
+    const alCerrar = vi.fn()
+    render(<ChangePasswordModal open onClose={alCerrar} />)
+
+    await enviar()
+
+    await waitFor(() => expect(alCerrar).toHaveBeenCalledTimes(1))
+    expect(
+      localStorage.getItem('mabel_token'),
+      'el dispositivo sigue con el token que el cambio revocó',
+    ).toBe('token-nuevo')
+    expect(useAuthStore.getState().token).toBe('token-nuevo')
+    expect(useAuthStore.getState().user, 'cambiar el token tocó el usuario').toEqual(usuario)
+    expect(aviso).not.toHaveBeenCalled()
+  })
+
+  it('si la respuesta no trae token, conserva el que tenía', async () => {
+    // Un servidor anterior al cambio respondía solo con `message`: guardar un
+    // token vacío sacaría a la persona en la petición siguiente.
+    apiClient.defaults.adapter = responde(200, undefined)
+    const alCerrar = vi.fn()
+    render(<ChangePasswordModal open onClose={alCerrar} />)
+
+    await enviar()
+
+    await waitFor(() => expect(alCerrar).toHaveBeenCalledTimes(1))
+    expect(localStorage.getItem('mabel_token')).toBe('token')
+  })
+
   it('mientras guarda no se cierra, y al terminar bien sí', async () => {
     // El diálogo deja de existir al cerrarse: una petición en curso se
     // quedaría sin sitio donde decir que falló.

@@ -10,6 +10,14 @@ Verificado el 2026-09-27 sobre `ef68825` (`release/testing`), con las versiones 
 - En el navegador, el token vive en `localStorage['mabel_token']`, y los tres clientes lo leen en cada petición (`api/client.ts:9`, `stores/chatStore.ts:364`, `hooks/useLlmPrewarm.ts:77`). Sustituirlo allí basta para todas las pestañas del dispositivo.
 - El emisor de tokens de las e2e usa `create_jwt` (`scripts/token_de_prueba.py:76`), y las pruebas del middleware firman tokens a mano (`tests/test_role_guards.py:324-367`).
 
+**Comprobado el 2026-10-17 (tarea 1.1, sobre `c8f7f43`)**. Lo de arriba sigue siendo cierto, con estas diferencias:
+- Las líneas se movieron: `create_jwt` está en `auth_service.py:103-115`, `reset_password` en `:268-293`, el cambio de contraseña en `auth_router.py:245-307` y el reinicio de `seed_admin.py` en `:176-191` (la asignación del hash, en `:179`). `middleware/auth.py:21-57`, `user_repository.py:35-44`, `account_service.py:129-140`, `token_de_prueba.py:76` y las tres lecturas del token en el navegador siguen donde estaban; los tokens a mano de `test_role_guards.py`, en `:323-328`.
+- **Restablecer ya no gasta solo su enlace**: desde el 2026-10-17 (A3b, `alcances-del-admin`) `reset_password` llama a `PasswordResetRepository.anular_los_abiertos(user_id)` tras `mark_used`, con filas de verdad en `tests/postgres/test_enlaces_de_contrasena_en_postgres.py`. D5 estaba hecho en el restablecimiento; faltaba en el cambio desde Ajustes y en el reinicio de `seed_admin`, que reutilizan esa misma función. También la llama el cambio de rol al retirar la revisión clínica.
+- **Más creaciones de cuenta con hash**: `UsersService.create_clinical_reviewer` (`users_service.py:682`, A3b), con el hash de un secreto que nadie conoce, y los guiones de humo `smoke_admin_bulk_action.py` y `smoke_admin_delete_user.py`, con `"x" * 60`. Son creaciones: la prueba AST de D3 las admite. Asignaciones a una cuenta que ya existe, solo dos: `user_repository.py:43` y `seed_admin.py:179`, las del diseño.
+- Los 401 del middleware llevan tilde desde C-2: «Token inválido» (el spec decía «Token invalido»).
+- El 403 de la contraseña actual errónea (D6) está hecho desde el 2026-10-13: la ruta sigue respondiendo 403 (`tests/test_contrasena_del_personal.py`).
+- La base local de desarrollo corre en PostgreSQL 18.1 (Homebrew, puerto 5432); el contenedor `postgres:16` del `docker-compose.yml` no está levantado, y el 5433 lo ocupa otro proyecto. La 015 se probó en las dos versiones: la 18.1 nativa y un 16.15 en un contenedor temporal.
+
 **El 401 del cambio de contraseña (hallazgo nuevo)**
 - `PUT /auth/change-password` respondía 401 «Contrasena actual incorrecta» (`auth_router.py:285-289`) hasta el 2026-10-13. **Resuelto ese día**: D6 se adelantó con «Cambiar contraseña» del panel de administración, y la ruta responde 403. Lo que sigue describe cómo estaba.
 - El interceptor exime del tratamiento de sesión caducada solo cuatro rutas (`client.ts:29-34`). Cualquier otro 401 guarda el borrador, borra el token y el usuario, y abre el aviso «Tu sesión ha expirado» (`:84-99`, `App.tsx:118-145`).
@@ -115,6 +123,18 @@ Nadie sale al desplegar: todas las cuentas empiezan en 0, y los tokens emitidos 
 
 Un `UPDATE password_reset_tokens SET used_at = now() WHERE user_id = :u AND used_at IS NULL`, sin commit, en la misma transacción que el hash, la versión y la bitácora.
 - *Descartado*: atar cada enlace a la versión de la cuenta. Sería otra columna para el mismo efecto.
+
+### Cómo quedó el grupo 7 (2026-10-17)
+
+Hecho según D1 a D5, con estas diferencias, ninguna de producto:
+- **D3: un solo camino de escritura, no dos.** El reinicio de `seed_admin` ya no asigna el hash por su cuenta: llama a `UserRepository.update_password` y a `PasswordResetRepository.anular_los_abiertos`, en su propia sesión. Así la versión sube en el mismo `UPDATE` también ahí, y la prueba AST (`test_toda_escritura_de_la_contrasena_sube_la_version`) admite una única escritura del hash en una cuenta que ya existe, la de `update_password`, y comprueba que esa llamada lleva también `token_version`. El spec pide anular los enlaces en toda escritura de la contraseña, así que el reinicio los anula; solo cuando el hash cambia de verdad, como la versión.
+- **D4: la dependencia hermana llama a `get_current_user`**, en vez de compartir con ella un ayudante: `get_current_session` devuelve `CurrentSession(user, expires_at)` con todas las comprobaciones en un solo sitio, y la prueba que fija dónde se nombra el 401 (`test_contrasena_del_personal.py`) no cambia. Lee el `exp` del token ya comprobado sin volver a mirar la vigencia, que podría vencer entre las dos lecturas.
+- **D4: la respuesta conserva `message`** además de `access_token` y `token_type` (`ChangePasswordResponse`), para el cliente anterior.
+- **`create_jwt` exige `version`** (argumento con nombre, sin valor por defecto): olvidarla es un error al llamar, no un token que expulsa a quien cambió su contraseña. `expires` sustituye a la vigencia de `remember_me`.
+- **El middleware compara la versión antes que la cuenta deshabilitada**: una sesión cerrada por un cambio de contraseña responde 401 aunque la cuenta esté además deshabilitada. Un `ver` que no es un entero se rechaza antes de leer la cuenta; `True` y `1.0` también, porque en Python valen 1.
+- **Restablecer con una cuenta que ya no existe** (`update_password` no encuentra la fila, solo posible si se borra a mitad de la petición) responde 400 «Token inválido».
+- **Las pruebas sin base atraviesan el `UPDATE` de verdad**: `FakeAsyncSession` (`tests/support.py`) aplica ahora los `UPDATE` de `users` y `password_reset_tokens` —evalúa su WHERE, con `IS NULL`, escribe sus `SET`, también `columna + n`, y devuelve su `RETURNING`— y sirve los enlaces de recuperación. Por eso M23 cae sin PostgreSQL.
+- **La base desechable compartida de la marca `postgres`** (`mabel_flujo_pruebas`) tenía `users` del modelo anterior, y `create_all` no añade columnas: se le aplicó el mismo DDL de la 015, con `IF NOT EXISTS`. El código de quien no tenga este cambio la ignora.
 
 ### D6. Una contraseña actual errónea responde 403, no 401
 
@@ -225,6 +245,8 @@ Cada grupo se puede revertir solo. Los merges a `master` los pide el PO por bloq
 ## Risks / Trade-offs
 
 - **[El despliegue expulsa a todos]** → D2: sin `ver` vale 0, y lo fija una prueba.
+- **[Un cliente anterior, servido desde la caché del service worker, no guarda el token nuevo]** → Tras cambiar la contraseña, su siguiente petición recibe un 401 y abre «Sesión expirada»; se vuelve a entrar con la contraseña nueva. Es una molestia, no un riesgo, y dura lo que tarde el service worker en servir el cliente nuevo. Anotado el 2026-10-17.
+- **[«¿No la recuerdas?» dice «Tu sesión seguirá abierta»]** → Es verdad al enviar el enlace, pero usarlo cierra todas las sesiones, también la de ese diálogo (D3). El texto no se tocó: cambiarlo es del PO. Anotado el 2026-10-17.
 - **[El dispositivo que cambia la contraseña queda fuera por no guardar el token nuevo]** → Una vitest del modal y una e2e con dos contextos de navegador.
 - **[El reinicio de `seed_admin` cierra las sesiones del administrador en cada despliegue]** → Solo incrementa cuando cambia el hash. El runbook ya manda quitar `ADMIN_RESET_PASSWORD` tras un despliegue.
 - **[Carrera entre dos cambios]** → D3, probado contra PostgreSQL.

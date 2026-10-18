@@ -24,10 +24,17 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
+import jwt
 import pytest
+from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 
+from app.core.config import settings
+from app.middleware.auth import JWT_ALGORITHM, get_current_user
+from app.models.password_reset_token import PasswordResetToken
 from scripts import seed_admin as guion
 from tests.support import FakeAsyncSession, make_user
 
@@ -150,6 +157,50 @@ async def test_restablecer_una_contrasena_que_ya_coincide_no_escribe_nada(monkey
 
     assert sesion.commit_count == 0
     assert sesion.audit_rows == [], "una fila en la bitácora por un cambio que no ocurrió"
+
+
+@pytest.mark.parametrize("guardada, cambia", [(DEL_PANEL, True), (DE_RAILWAY, False)], ids=["otra", "la-misma"])
+async def test_el_reinicio_cierra_las_sesiones_del_administrador(monkeypatch, guardada, cambia):
+    """SEG-07: restablecer la contraseña en el despliegue es una escritura más
+    de la contraseña, y cierra las sesiones como cambiarla desde el panel: sube
+    la versión de sesión y anula los enlaces de recuperación pendientes. Con la
+    misma contraseña no hay cambio, así que no cierra nada: si cerrara, cada
+    despliegue con la variable puesta echaría al administrador."""
+    monkeypatch.setattr(settings, "JWT_SECRET", "secreto-de-la-siembra-de-mas-de-32-bytes")
+    admin = _admin_existente()
+    admin.hashed_password = _hash_rapido(guardada)
+    enlace = PasswordResetToken(
+        id=uuid.uuid4(),
+        user_id=admin.id,
+        token_hash="hash-de-un-enlace-pendiente",
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+        used_at=None,
+    )
+    sesion = FakeAsyncSession(users=[admin], enlaces=[enlace])
+    abierta = HTTPAuthorizationCredentials(
+        scheme="Bearer",
+        credentials=jwt.encode(
+            {"sub": str(admin.id), "role": "admin", "ver": 0, "exp": datetime.now(UTC) + timedelta(hours=1)},
+            settings.JWT_SECRET,
+            algorithm=JWT_ALGORITHM,
+        ),
+    )
+    assert await get_current_user(credentials=abierta, db=FakeAsyncSession(users=[admin])) is admin
+    _montar(monkeypatch, sesion, ADMIN_EMAIL=CORREO, ADMIN_PASSWORD=DE_RAILWAY, ADMIN_RESET_PASSWORD="1")
+
+    assert await guion.seed_admin() == 0
+
+    if not cambia:
+        assert admin.token_version == 0, "la contraseña no cambió y la versión de sesión subió"
+        assert enlace.used_at is None
+        assert await get_current_user(credentials=abierta, db=FakeAsyncSession(users=[admin])) is admin
+        return
+    assert _verifica(DE_RAILWAY, admin.hashed_password)
+    assert admin.token_version == 1, "el reinicio cambió la contraseña sin subir la versión de sesión"
+    assert enlace.used_at is not None, "el reinicio dejó vivo un enlace de recuperación pendiente"
+    with pytest.raises(HTTPException) as cerrada:
+        await get_current_user(credentials=abierta, db=FakeAsyncSession(users=[admin]))
+    assert cerrada.value.status_code == 401, "la sesión de antes del reinicio sigue abierta"
 
 
 async def test_sin_cuenta_la_crea_con_la_contrasena_de_railway(monkeypatch):

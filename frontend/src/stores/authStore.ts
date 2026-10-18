@@ -49,6 +49,19 @@ interface AuthState {
   setUser: (user: User) => void
   logout: () => void
   initialize: () => void
+  /**
+   * Sustituye el token SIN tocar el usuario.
+   *
+   * La usa el cambio de contraseña (SEG-07, 2026-10-17): el servidor cierra
+   * todas las sesiones de la cuenta, también la del token con que se pidió, y
+   * devuelve uno nuevo para este dispositivo. `login` volvería a escribir el
+   * usuario, y aquí solo cambia la llave.
+   *
+   * Se escribe en `localStorage`, que es de donde lo leen en cada petición
+   * `api/client.ts`, `chatStore` y `useLlmPrewarm`: con eso basta para todas
+   * las pestañas del dispositivo.
+   */
+  setToken: (token: string) => void
 }
 
 interface SnapshotFromStorage {
@@ -165,5 +178,10 @@ export const useAuthStore = create<AuthState>((set) => ({
    */
   initialize: () => {
     set(readSnapshotFromStorage())
+  },
+
+  setToken: (token) => {
+    localStorage.setItem('mabel_token', token)
+    set({ token })
   },
 }))

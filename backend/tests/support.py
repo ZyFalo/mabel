@@ -59,9 +59,11 @@ from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy.sql import operators
-from sqlalchemy.sql.elements import BinaryExpression, BindParameter, BooleanClauseList, Grouping
+from sqlalchemy.sql.dml import Update
+from sqlalchemy.sql.elements import BinaryExpression, BindParameter, BooleanClauseList, Grouping, Null
 
 from app.models.audit_log import AuditLog
+from app.models.password_reset_token import PasswordResetToken
 from app.models.user import User
 
 
@@ -75,6 +77,7 @@ def make_user(
     deleted_at: datetime | None = None,
     disabled_reason: str | None = None,
     cohort: str | None = None,
+    token_version: int = 0,
 ) -> User:
     """Construir un `User` real (el modelo ORM) sin sesión ni base de datos.
 
@@ -88,7 +91,8 @@ def make_user(
     lee para tratar una cuenta eliminada como inexistente, y sin él esa
     rama no se podía ejercitar. `display_name` admite `None` porque la
     columna es nullable y un correo que salude «Hola, None» es un defecto
-    que hay que poder reproducir.
+    que hay que poder reproducir. `token_version` (migración 015) por la
+    misma razón: sin él valdría `None`, y el middleware rechazaría todo token.
     """
     uid = user_id or uuid.uuid4()
     return User(
@@ -101,6 +105,7 @@ def make_user(
         deleted_at=deleted_at,
         disabled_reason=disabled_reason,
         cohort=cohort,
+        token_version=token_version,
     )
 
 
@@ -151,6 +156,8 @@ def _valor_en_la_fila(expr: Any, fila: Any) -> Any:
     """El valor de un lado de una comparación, para esta fila."""
     if isinstance(expr, BindParameter):
         return expr.value
+    if isinstance(expr, Null):
+        return None
     if isinstance(expr, BinaryExpression) and getattr(expr.operator, "opstring", None) == "->>":
         contenido = _valor_en_la_fila(expr.left, fila)
         valor = contenido.get(_valor_en_la_fila(expr.right, fila)) if isinstance(contenido, dict) else None
@@ -161,7 +168,7 @@ def _valor_en_la_fila(expr: Any, fila: Any) -> Any:
 
 
 def cumple_el_where(expr: Any, fila: Any) -> bool:
-    """¿Cumple esta fila el WHERE? Resuelve `=`, `AND`, `OR` y el `->>` de JSONB.
+    """¿Cumple esta fila el WHERE? Resuelve `=`, `AND`, `OR`, `IS [NOT] NULL` y el `->>` de JSONB.
 
     Con la semántica de SQL: `NULL = x` no es verdadero. Hasta el
     2026-09-22 el doble de la bitácora adivinaba el WHERE por sus
@@ -178,7 +185,23 @@ def cumple_el_where(expr: Any, fila: Any) -> bool:
     if isinstance(expr, BinaryExpression) and expr.operator is operators.eq:
         izquierda, derecha = _valor_en_la_fila(expr.left, fila), _valor_en_la_fila(expr.right, fila)
         return izquierda is not None and derecha is not None and izquierda == derecha
+    if (
+        isinstance(expr, BinaryExpression)
+        and expr.operator in (operators.is_, operators.is_not)
+        and isinstance(expr.right, Null)
+    ):
+        es_nulo = _valor_en_la_fila(expr.left, fila) is None
+        return es_nulo if expr.operator is operators.is_ else not es_nulo
     raise NotImplementedError(f"el doble no sabe evaluar {type(expr).__name__}: actualízalo")
+
+
+def _valor_nuevo(expr: Any, fila: Any) -> Any:
+    """Lo que un `SET` deja en la fila: un valor, o la columna más algo (`token_version + 1`)."""
+    if isinstance(expr, BindParameter):
+        return expr.value
+    if isinstance(expr, BinaryExpression) and expr.operator is operators.add:
+        return _valor_en_la_fila(expr.left, fila) + _valor_en_la_fila(expr.right, fila)
+    raise NotImplementedError(f"el doble no sabe aplicar un SET con {type(expr).__name__}: actualízalo")
 
 
 def _entidad(stmt: Any) -> Any:
@@ -216,12 +239,29 @@ class FakeAsyncSession:
     `users` son las filas que «existen» en la tabla. Un id que no esté aquí
     se comporta como inexistente, que es como se prueban los caminos
     `USER_NOT_FOUND` y `not_found`.
+
+    Desde el 2026-10-17 (SEG-07, versión de sesión) también sirve los enlaces
+    de recuperación (`enlaces`, más los que se añadan en la sesión) y APLICA
+    los `UPDATE` de `users` y de `password_reset_tokens`: evalúa su WHERE
+    contra cada fila, escribe sus `SET` —un valor, o la columna más algo,
+    como `token_version + 1`— y devuelve su `RETURNING`. Es lo que deja
+    probar `UserRepository.update_password` de verdad sin base: si el
+    `UPDATE` deja de subir la versión, el token viejo sigue pasando el
+    middleware y la prueba lo ve. Los `UPDATE` de otras tablas siguen por el
+    camino de antes.
     """
 
-    def __init__(self, users: list[User] | None = None, bitacora: list[AuditLog] | None = None) -> None:
+    def __init__(
+        self,
+        users: list[User] | None = None,
+        bitacora: list[AuditLog] | None = None,
+        enlaces: list[PasswordResetToken] | None = None,
+    ) -> None:
         self.users: dict[uuid.UUID, User] = {u.id: u for u in (users or [])}
         # Filas de `audit_logs` que «ya existían» antes de la prueba.
         self.bitacora: list[AuditLog] = list(bitacora or [])
+        # Filas de `password_reset_tokens` que «ya existían».
+        self.enlaces: list[PasswordResetToken] = list(enlaces or [])
         self.added: list[Any] = []
         self.deleted: list[Any] = []
         self.statements: list[Any] = []
@@ -232,11 +272,17 @@ class FakeAsyncSession:
     async def execute(self, stmt: Any) -> FakeResult:
         self.statements.append(stmt)
         self.transaccion_abierta = True
+        # Por el nombre: el `update(User)` del ORM lleva una copia anotada de la
+        # tabla, no el mismo objeto que `User.__table__`.
+        if isinstance(stmt, Update) and stmt.table.name in (User.__tablename__, PasswordResetToken.__tablename__):
+            return self._actualizar(stmt)
         if _entidad(stmt) is AuditLog:
             # Las que ya había y las añadidas en esta sesión: la real hace
             # autoflush antes de consultar, así que también las ve.
             filas = self.bitacora + self.audit_rows
             return FakeResult([f for f in filas if cumple_el_where(stmt.whereclause, f)])
+        if _entidad(stmt) is PasswordResetToken:
+            return FakeResult([f for f in self.todos_los_enlaces if cumple_el_where(stmt.whereclause, f)])
         wanted = _bound_uuids(stmt)
         correos = _bound_emails(stmt)
 
@@ -263,6 +309,29 @@ class FakeAsyncSession:
         # filtrada por algo que este doble no sepa leer parezca devolver
         # todo. Si añades una consulta nueva, comprueba que cae donde crees.
         return FakeResult(list(self.users.values()))
+
+    def _actualizar(self, stmt: Update) -> FakeResult:
+        """Aplica un `UPDATE` a las filas que cumplen su WHERE, como la base.
+
+        Cada `SET` se calcula con los valores de antes de la sentencia, que es
+        la semántica de SQL. Solo admite un `RETURNING` de una columna, que es
+        lo que se usa hoy.
+        """
+        filas = list(self.users.values()) if stmt.table.name == User.__tablename__ else self.todos_los_enlaces
+        tocadas = [f for f in filas if cumple_el_where(stmt.whereclause, f)]
+        for fila in tocadas:
+            nuevos = {
+                columna if isinstance(columna, str) else columna.key: _valor_nuevo(expr, fila)
+                for columna, expr in stmt._values.items()
+            }
+            for clave, valor in nuevos.items():
+                setattr(fila, clave, valor)
+        devueltas = stmt._returning
+        if not devueltas:
+            return FakeResult([])
+        if len(devueltas) != 1:
+            raise NotImplementedError("el doble solo devuelve un RETURNING de una columna: actualízalo")
+        return FakeResult([getattr(f, devueltas[0].key) for f in tocadas])
 
     def add(self, obj: Any) -> None:
         self.added.append(obj)
@@ -300,6 +369,11 @@ class FakeAsyncSession:
     @property
     def audit_rows(self) -> list[AuditLog]:
         return [obj for obj in self.added if isinstance(obj, AuditLog)]
+
+    @property
+    def todos_los_enlaces(self) -> list[PasswordResetToken]:
+        """Los enlaces que ya había y los añadidos en la sesión, como los vería la base."""
+        return self.enlaces + [obj for obj in self.added if isinstance(obj, PasswordResetToken)]
 
     @property
     def audit_actions(self) -> list[str]:

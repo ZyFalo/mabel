@@ -100,6 +100,7 @@ function ChangePasswordDialog({ onClose }: Pick<ChangePasswordModalProps, 'onClo
   const [saving, setSaving] = useState(false)
 
   const email = useAuthStore((s) => s.user?.email ?? '')
+  const setToken = useAuthStore((s) => s.setToken)
   const [vista, setVista] = useState<Vista>('formulario')
   const [enviando, setEnviando] = useState(false)
   const [errorEnlace, setErrorEnlace] = useState('')
@@ -167,11 +168,19 @@ function ChangePasswordDialog({ onClose }: Pick<ChangePasswordModalProps, 'onClo
     setError('')
     setSaving(true)
     try {
-      await apiClient.put(
+      const res = await apiClient.put<{ access_token?: unknown }>(
         '/auth/change-password',
         { current_password: currentPassword, new_password: newPassword },
         { timeout: PLAZO_DE_LA_PETICION_MS },
       )
+      // Cambiarla cierra todas las sesiones de la cuenta, también la de este
+      // token (SEG-07, 2026-10-17). El servidor manda uno nuevo para este
+      // dispositivo, que vence cuando vencía el anterior; sin guardarlo, la
+      // petición siguiente sería un 401 y la persona saldría de la aplicación
+      // justo después de cambiarla. Sin token en la respuesta —un servidor
+      // anterior—, se queda el que había.
+      const nuevo = res.data?.access_token
+      if (typeof nuevo === 'string' && nuevo) setToken(nuevo)
       addToast({ type: 'success', message: 'Contraseña actualizada' })
       onClose()
     } catch (err: unknown) {

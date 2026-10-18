@@ -12,13 +12,14 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 - **Prefix raíz**: todos los routers están registrados con prefijo `/api/v1/` desde `backend/app/main.py` (líneas 72-92).
 - **Auth**: `Authorization: Bearer <JWT>` salvo donde se indique "pública".
-  - `get_current_user` (middleware/auth.py:21): decodifica HS256, rechaza si usuario fue eliminado (`deleted_at`) o si fue deshabilitado vía admin panel (`disabled_at` → HTTP 403 "Cuenta deshabilitada").
+  - `get_current_user` (middleware/auth.py:23): decodifica HS256, rechaza si usuario fue eliminado (`deleted_at`) o si fue deshabilitado vía admin panel (`disabled_at` → HTTP 403 "Cuenta deshabilitada"). Desde el 2026-10-17 (SEG-07, migración 015) rechaza también con **401 «Token inválido»** el token cuya versión de sesión (`ver`) no es la de la cuenta (`users.token_version`): cambiar o restablecer la contraseña la sube y cierra así todas las sesiones abiertas. Un token sin `ver` (los emitidos antes del despliegue) vale como versión 0, y un `ver` que no es un entero se rechaza. La versión se lee de la fila que ya carga, sin otra consulta. Comprueba la versión antes que la cuenta deshabilitada: una sesión cerrada por un cambio de contraseña responde 401, no 403.
+  - `get_current_session` (middleware/auth.py): hermana de `get_current_user`, con sus mismas comprobaciones (la llama), que devuelve además cuándo vence el token (`CurrentSession(user, expires_at)`). Solo la usa `PUT /auth/change-password`, para que el token nuevo venza cuando vencía el anterior.
   - `require_role(role)` (middleware/auth.py:60): exige `current_user.role == role`. Aliases: `require_admin = require_role("admin")` (auth.py:69).
   - `require_roles(*roles)` (middleware/auth.py:72): variante multi-rol, para los endpoints que sirven al administrador técnico **y** al revisor clínico viendo cada uno una porción distinta de la misma respuesta. Alias: `require_admin_or_reviewer = require_roles("admin", "clinical_reviewer")` (auth.py:93). Existe aparte de `require_role` para no tocar sus decenas de puntos de llamada.
   - `require_consent` (middleware/auth.py:96): exige `consent_status == "ok"`; las cuentas de **personal** (`admin` y `clinical_reviewer`) pasan siempre. Nombrar al revisor aquí no es cosmético: una cuenta de estudiante promovida conserva sus consentimientos viejos, y si el suyo quedó obsoleto o revocado se quedaría rebotada en `/consent-required` sin manera de salir.
 - **Content-Type**: `application/json` por defecto. Excepciones: `text/event-stream` (SSE) para `POST /sessions/{id}/messages`.
 - **Errores estándar**: `{"detail": "string"}` con el status code apropiado.
-- **JWT**: emitido por `AuthService.login` y `register`. Firmado con HS256 y `JWT_SECRET`. `sub = user.id` (UUID string).
+- **JWT**: emitido por `AuthService.login` y, desde el 2026-10-17, por `PUT /auth/change-password` (el token nuevo del dispositivo que cambia la contraseña). Firmado con HS256 y `JWT_SECRET`. Claims: `sub = user.id` (UUID string), `role`, `ver` (versión de sesión de la cuenta, `users.token_version`; obligatoria en `AuthService.create_jwt`) y `exp` (24 h, o 7 días con «recordarme»).
 - **CORS**: orígenes permitidos vía `settings.cors_origins_list` (env `CORS_ORIGINS`, default `http://localhost:5173`).
 - **Privacidad (D-03)**: ningún endpoint admin retorna `messages.content`. Emails se enmascaran a `{first_char}***@{domain}` (D-04). Las exportaciones CSV anonimizan IDs vía `seudonimo()` — HMAC-SHA256 con clave del despliegue, 16 hex (D-08). Antes `sha256(value)[:16]` sin clave, que resultaba precalculable por quien tuviera la lista de identificadores. Desde el 2026-09-22 (R-1), en **espacios separados** (`seudonimo(v, ambito=...)`), porque el administrador podía construir tablas seudónimo ↔ identidad con lo que ya tiene —la bitácora y los reportes cruzando por `id` con sus listados, la pestaña Estudio con el CSV que él mismo importa, la de Uso con el `last_session_at` del listado de usuarios— y, con un espacio único, cualquiera de ellas reidentificaba los eventos de seguridad. Ahora la bitácora y los reportes tienen cada uno el suyo, las pestañas de métricas se cruzan entre sí en `INVESTIGACION`, y los eventos —en la cola de crisis y en Métricas → Seguridad— firman en `EVENTOS`, que ninguna otra exportación comparte. Lo que se pierde, por decisión del PO, es cruzar los eventos de un participante con sus puntuaciones o sus sesiones.
 - **Excepción única al enmascarado (D-29, 2026-09-14)**: el rol `clinical_reviewer` recibe el correo **sin enmascarar** en dos sitios y solo en dos — `UserAdminDetail.email` y el bloque `SafetyEventAdminItem.student`. Para cualquier otro rol ambos llegan en `null` **por diseño**, no por un fallo de carga; `email_masked` se conserva intacto para todos. Cada entrega de identidad se audita como `view_student_identity`.
@@ -127,10 +128,11 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"token": "string", "new_password": "string"}
   ```
   `new_password` debe cumplir reglas de fortaleza (igual que `RegisterRequest`).
-- **Response 200**: `{"message": "Contraseña actualizada exitosamente"}`
+- **Response 200**: `{"message": "Contraseña actualizada exitosamente"}`. **Sin token**: quien restablece no tiene sesión, y entra después con la contraseña nueva.
+- **Cierra todas las sesiones** de la cuenta (SEG-07, 2026-10-17): sube la versión de sesión en el mismo `UPDATE` que escribe el hash (`UserRepository.update_password`), así que todo token emitido antes responde 401 en su siguiente petición, en cualquier dispositivo.
 - **Desbloquea la cuenta** (R-4, 2026-09-23): borra sus fallos de inicio de sesión. El 429 del inicio de sesión manda a recuperar la contraseña, y hacerlo tiene que servir.
 - **Cierra los demás enlaces** de la cuenta (2026-10-17, cambio `alcances-del-admin`): los que seguían abiertos quedan usados, también el de 72 horas del alta de revisión clínica.
-- **Errores**: 400 `"Token inválido"` o `"Este enlace ha expirado. Solicita uno nuevo."`.
+- **Errores**: 400 `"Token inválido"` (también si la cuenta dejó de existir entre leer el enlace y escribir la contraseña) o `"Este enlace ha expirado. Solicita uno nuevo."`.
 - **Audit log**: `action="password_reset_completed"`, `actor_role="student"` también para el personal: es el hueco conocido que se cierra en A4 (`sesion-y-cabeceras`); `actor_id` sí es el de la cuenta.
 - **Implementación**: `auth_router.py:155`
 
@@ -140,10 +142,14 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```json
   {"current_password": "string", "new_password": "string"}
   ```
-- **Response 200**: `{"message": "Contraseña actualizada exitosamente"}`
+- **Response 200** (`ChangePasswordResponse`, desde el 2026-10-17):
+  ```json
+  {"message": "Contraseña actualizada exitosamente", "access_token": "jwt", "token_type": "bearer"}
+  ```
+  Cambiar la contraseña **cierra todas las sesiones de la cuenta** (SEG-07): sube la versión de sesión en el mismo `UPDATE` que el hash, así que todo token emitido antes —también el de esta petición— responde 401 en su siguiente uso, y anula en la misma transacción los enlaces de recuperación pendientes. `access_token` es la sesión de **este** dispositivo, que sigue dentro: lleva la versión nueva y el **mismo vencimiento** (`exp`) que el token con que se pidió el cambio, sin alargar ni acortar la sesión (`get_current_session`). El cliente lo guarda en vez del anterior (`ChangePasswordModal` → `authStore.setToken`). `message` sigue por compatibilidad.
 - **Errores**: **403** `"Contraseña actual incorrecta"` (WRONG_PASSWORD) —hasta el 2026-10-13 era un 401 `"Contrasena actual incorrecta"`, y el cliente trata el 401 de una ruta con sesión como sesión caducada: escribir mal la contraseña actual cerraba la sesión, también la del estudiante en Ajustes. Es la decisión D6 de `openspec/changes/sesion-y-cabeceras`, adelantada—; 400 `"La nueva contrasena debe ser diferente a la actual"` (SAME_PASSWORD); 422 validación; **429** desde el 2026-09-23 (R-4): la contraseña actual se adivina aquí igual que en el inicio de sesión, así que comparte su límite —10 fallos por cuenta cada 15 minutos—. SAME_PASSWORD no cuenta como fallo: quien lo recibe sabía la contraseña actual..
 - **Audit log**: `action="password_changed"`, `actor_role=current_user.role`, `target_type="user"`, `target_id=current_user.id`. Emitido por `auth_router.py` antes del commit (atomicidad D-12). Cubre Ley 1581/2012 art. 25 (registro de operaciones sobre data personal). Fix DR-fix Ley1581 (2026-05-24).
-- **Implementación**: `auth_router.py`, `change_password` → `AccountService.change_password()`
+- **Implementación**: `auth_router.py`, `change_password` → `AccountService.change_password()` (devuelve la versión nueva) → `UserRepository.update_password()` y `PasswordResetRepository.anular_los_abiertos()`. Pruebas: `tests/test_sesiones_revocables.py` y, la carrera de dos cambios a la vez, `tests/postgres/test_version_de_sesion_en_postgres.py`.
 
 ---
 

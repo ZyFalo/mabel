@@ -9,7 +9,7 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
 ## 1. Verificar los hallazgos contra el código actual
 
-- [ ] 1.1 Comprobar SEG-07 contra el código del día, con ruta y línea:
+- [x] 1.1 (2026-10-17, sobre `c8f7f43`; las diferencias, en `design.md`, «Comprobado el 2026-10-17») Comprobar SEG-07 contra el código del día, con ruta y línea:
   - el token sin versión (`auth_service.py:82-94`) y el restablecimiento (`:248-269`, que solo gasta su enlace en `:267`);
   - `middleware/auth.py:21-57`, `user_repository.py:35-44` y `password_reset_repository.py:21-39`;
   - el cambio de contraseña (`auth_router.py:245-295`, `account_service.py:129-140`) y el reinicio de `seed_admin.py:135-150`.
@@ -116,34 +116,36 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
 ## 7. Cambiar o restablecer la contraseña cierra las demás sesiones (SEG-07)
 
-- [ ] 7.1 Con el skill `database-schema-designer`:
+- [x] 7.1 Con el skill `database-schema-designer`:
   - la migración `015_users_token_version`: `INTEGER NOT NULL DEFAULT 0`, `CHECK (token_version >= 0)`, y la bajada con `DROP COLUMN`;
   - la columna en `models/user.py`, con `default` y `server_default`;
   - `token_version=0` en `make_user` (`tests/support.py`).
 
   Contra PostgreSQL 16 local (y 18 si está a mano): `alembic upgrade head`, `downgrade -1`, `upgrade head` y `alembic check` sin diferencias. En el mismo commit, `docs/DB_SCHEMA.md` (Evo 015, 124 columnas y 18 CHECK) y `db/schema_postgresql.sql`.
-- [ ] 7.2 El middleware:
+
+  Hecho el 2026-10-17 en dos bases desechables creadas solo con las migraciones: PostgreSQL 18.1 (la nativa de desarrollo) y 16.15 (contenedor temporal). Subir, bajar, una cuenta insertada en la 014, subir (queda en 0), `alembic check` sin diferencias; el CHECK rechaza `-1` y el `relfilenode` de `users` no cambia (sin reescritura). El DDL declarativo carga en una base vacía con la columna y su CHECK.
+- [x] 7.2 (2026-10-17; M21, M22 y las propias M22b —cualquier cosa es una versión—, M22c —solo rechaza las anteriores— y M22d —una consulta más— caen) El middleware:
   - escribir en `test_sesiones_revocables.py` sus casos (con la versión de la cuenta pasa; versión anterior; sin `ver` en cero; sin `ver` tras un cambio; `ver` que no es un entero) y comprobar que fallan;
   - `create_jwt` con `ver`, y la comparación en `get_current_user`, sin consultas nuevas.
 
   Luego, suites y mutaciones M21 y M22. Consultar Context7 (PyJWT, claims propios).
-- [ ] 7.3 Cambiar y restablecer:
+- [x] 7.3 (2026-10-17; M23 por el cambio y por el restablecimiento, M24 contra PostgreSQL y M27 por cada camino caen) Cambiar y restablecer:
   - escribir sus casos (cierran las demás sesiones; los enlaces pendientes se anulan) y `tests/postgres/test_version_de_sesion_en_postgres.py` (dos cambios a la vez), y comprobar que fallan;
   - `update_password` como un único `UPDATE … RETURNING`, sin commit, con la anulación de enlaces en la misma transacción.
 
   Luego, suites, las de `tests/postgres/` con `PRUEBAS_POSTGRES_URL`, y mutaciones M23, M24 y M27.
-- [ ] 7.4 El token nuevo:
+- [x] 7.4 (2026-10-17; M25 —versión vieja, sin token, el diálogo no lo guarda, `setToken` sin `localStorage`, un token que no llegó— y M26 caen; la vitest, con la máquina cargada, con un plazo de 90 s) El token nuevo:
   - escribir sus casos (el dispositivo que cambia recibe uno; conserva el vencimiento) y la vitest «tras cambiarla, el dispositivo guarda el token nuevo», y comprobar que fallan;
   - el modelo de respuesta del cambio, la dependencia hermana que da la vigencia y la acción del store que sustituye el token.
 
   Luego, suites y mutaciones M25 y M26.
-- [ ] 7.5 El resto de caminos:
+- [x] 7.5 (2026-10-17; M28, la propia M28b —el reinicio no anula los enlaces—, M29, M30 y la propia M30b —entrar firma la versión 0— caen; `seed_admin` llama a `update_password`, ver `design.md`) El resto de caminos:
   - `seed_admin.py` incrementa solo si cambia el hash;
   - `token_de_prueba.py` lleva la versión de la cuenta;
   - la prueba AST de las escrituras de `hashed_password`.
 
   Comprobar antes que fallan. Luego, suites y mutaciones M28, M29 y M30.
-- [ ] 7.6 `frontend/e2e/cambio-de-contrasena.spec.ts`, con dos contextos de navegador y una cuenta creada para la prueba: el otro contexto ve el aviso de sesión caducada y este sigue dentro. Luego, e2e completas. En el mismo commit:
+- [x] 7.6 (2026-10-17: la spec pasa contra el backend de la rama y una base desechable migrada a la 015, y cae con el diálogo que no guarda el token; la serie completa la corre el orquestador al integrar) `frontend/e2e/cambio-de-contrasena.spec.ts`, con dos contextos de navegador y una cuenta creada para la prueba: el otro contexto ve el aviso de sesión caducada y este sigue dentro. Luego, e2e completas. En el mismo commit:
   - `docs/API_REFERENCE.md`: la respuesta del cambio y el efecto del restablecimiento;
   - `docs/BACKEND_SERVICES.md`;
   - `docs/DEPLOY_RUNBOOK.md`: la migración en el despliegue, y no bajarla antes de 7 días;

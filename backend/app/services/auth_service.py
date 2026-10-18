@@ -101,15 +101,34 @@ class AuthService:
         return bcrypt.checkpw(password.encode(), hashed.encode())
 
     @staticmethod
-    def create_jwt(user_id: uuid.UUID, role: str, remember_me: bool = False) -> str:
-        if remember_me:
-            expires = datetime.now(UTC) + timedelta(days=JWT_EXPIRY_REMEMBER_DAYS)
-        else:
-            expires = datetime.now(UTC) + timedelta(hours=JWT_EXPIRY_HOURS)
+    def create_jwt(
+        user_id: uuid.UUID,
+        role: str,
+        remember_me: bool = False,
+        *,
+        version: int,
+        expires: datetime | None = None,
+    ) -> str:
+        """Firma el token de una sesión.
+
+        `version` es la versión de sesión de la cuenta (`users.token_version`,
+        migración 015), y es obligatoria a propósito: el middleware rechaza el
+        token cuya versión no es la vigente, así que olvidarla aquí dejaría
+        fuera a la persona en cuanto cambiara su contraseña una vez.
+
+        `expires` sustituye a la vigencia de `remember_me`. La da el cambio de
+        contraseña, que firma el token nuevo con el vencimiento del anterior.
+        """
+        if expires is None:
+            if remember_me:
+                expires = datetime.now(UTC) + timedelta(days=JWT_EXPIRY_REMEMBER_DAYS)
+            else:
+                expires = datetime.now(UTC) + timedelta(hours=JWT_EXPIRY_HOURS)
 
         payload = {
             "sub": str(user_id),
             "role": role,
+            "ver": version,
             "exp": expires,
         }
         return jwt.encode(payload, settings.JWT_SECRET, algorithm=JWT_ALGORITHM)
@@ -173,7 +192,7 @@ class AuthService:
         if not await asyncio.to_thread(self.verify_password, password, user.hashed_password):
             raise CredencialesInvalidas(user.id)
 
-        token = self.create_jwt(user.id, user.role, remember_me)
+        token = self.create_jwt(user.id, user.role, remember_me, version=user.token_version)
         return LoginResponse(
             access_token=token,
             user=UserResponse.model_validate(user),
@@ -283,7 +302,13 @@ class AuthService:
             raise ValueError("EXPIRED_TOKEN")
 
         hashed = await asyncio.to_thread(self.hash_password, request.new_password)
-        await self.user_repo.update_password(record.user_id, hashed)
+        # Sube la versión de sesión en el mismo UPDATE (SEG-07): todas las
+        # sesiones abiertas de la cuenta dejan de valer. Restablecer no emite
+        # token: quien restablece no tiene sesión, y entra después con la
+        # contraseña nueva. Sin fila, la cuenta ya no existe y el enlace no
+        # lleva a ninguna parte.
+        if await self.user_repo.update_password(record.user_id, hashed) is None:
+            raise ValueError("INVALID_TOKEN")
         await self.password_reset_repo.mark_used(record.id)
         # Y los demás enlaces abiertos de la cuenta, que si no seguirían
         # sirviendo hasta caducar: el de 72 horas del alta de revisión clínica

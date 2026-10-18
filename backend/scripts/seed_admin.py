@@ -20,7 +20,11 @@ on every boot:
   that.
 - To reset it to ADMIN_PASSWORD (e.g. locked out), set
   ADMIN_RESET_PASSWORD=1 for ONE deploy and remove it afterwards. The reset
-  writes a `password_changed` row to `audit_logs` as `system`.
+  writes a `password_changed` row to `audit_logs` as `system`. Since
+  2026-10-17 (SEG-07) it goes through `UserRepository.update_password`, like
+  every password write: it bumps the session version, so any session the
+  account had open stops working, and it voids pending recovery links. Only
+  when the hash really changes.
 
 Runs OUTSIDE the FastAPI app to avoid coupling boot to a request loop —
 this script owns its own engine/session and disposes them cleanly.
@@ -47,6 +51,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app import models  # noqa: F401
 from app.core.config import settings
 from app.models.user import User
+from app.repositories.password_reset_repository import PasswordResetRepository
+from app.repositories.user_repository import UserRepository
 from app.services.audit_service import audit_log_action
 from app.services.email_service import EmailService
 from app.services.email_templates import aviso_de_cambio_de_rol
@@ -176,7 +182,15 @@ async def seed_admin() -> int:
             reset = _reset_requested()
             password_matches = _verify(password, user.hashed_password)
             if not password_matches and reset:
-                user.hashed_password = _hash(password)
+                # Por el mismo camino que cambiarla desde el panel (SEG-07):
+                # sube la versión de sesión en el UPDATE del hash, así que la
+                # sesión que tuviera abierta quien pidió el reinicio —o quien
+                # se la hubiera quitado— deja de valer, y los enlaces de
+                # recuperación pendientes también. Solo cuando de verdad
+                # cambia el hash: si no, cada despliegue con la variable
+                # puesta echaría al administrador.
+                await UserRepository(db).update_password(user.id, _hash(password))
+                await PasswordResetRepository(db).anular_los_abiertos(user.id)
                 # Un cambio de credenciales sin nadie delante: queda en la
                 # bitácora como `system`, sin el correo (va en el target).
                 await audit_log_action(

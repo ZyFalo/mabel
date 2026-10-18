@@ -13,6 +13,7 @@ from app.models.message_report import MessageReport
 from app.models.preference import Preference
 from app.models.session import Session
 from app.models.user import User
+from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
 from app.services.audit_service import anonimizar_bitacora, audit_log_action
 from app.services.auth_service import AuthService
@@ -128,7 +129,15 @@ class AccountService:
 
     async def change_password(
         self, user: User, current_password: str, new_password: str
-    ) -> None:
+    ) -> int:
+        """Cambia la contraseña y devuelve la versión de sesión nueva. Sin commit (D-12).
+
+        Cierra las demás sesiones (SEG-07): `update_password` sube la versión
+        en el mismo UPDATE que el hash, y los enlaces de recuperación que
+        estuvieran pendientes dejan de servir, que si no podrían deshacer el
+        cambio durante una hora. Con la versión que devuelve, la ruta firma el
+        token nuevo del dispositivo que pidió el cambio, que sigue dentro.
+        """
         # bcrypt fuera del event loop y con los helpers de `AuthService` (E-2):
         # hasta el 2026-09-26 esto repetía las dos llamadas a mano, con su
         # propio `rounds=12`, y las dos corrían en el bucle.
@@ -137,7 +146,11 @@ class AccountService:
         if current_password == new_password:
             raise ValueError("SAME_PASSWORD")
         hashed = await asyncio.to_thread(AuthService.hash_password, new_password)
-        await self.user_repo.update_password(user.id, hashed)
+        version = await self.user_repo.update_password(user.id, hashed)
+        if version is None:
+            raise ValueError("USER_NOT_FOUND")
+        await PasswordResetRepository(self.db).anular_los_abiertos(user.id)
+        return version
 
     async def export_data(self, user_id: uuid.UUID, fmt: str) -> dict | str:
         user = await self.user_repo.get_by_id(user_id)

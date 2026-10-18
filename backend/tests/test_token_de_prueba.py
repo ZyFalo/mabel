@@ -8,11 +8,17 @@ seguridad —quien tiene el `JWT_SECRET` ya puede firmar lo que quiera—, sino
 una red contra descuidos.
 """
 
+from contextlib import asynccontextmanager
+
+import jwt
 import pytest
+from fastapi.security import HTTPAuthorizationCredentials
 
 from app.core.config import settings
+from app.middleware.auth import JWT_ALGORITHM, get_current_user
 from scripts import token_de_prueba
 from scripts.token_de_prueba import exigir_base_local, exigir_entorno_sin_dominio_publico, main
+from tests.support import FakeAsyncSession, make_user
 
 
 @pytest.mark.parametrize(
@@ -88,3 +94,23 @@ def test_main_se_niega_con_base_remota(monkeypatch, sin_emitir):
 
     with pytest.raises(SystemExit, match="solo trabaja contra una base local"):
         main(["admin"])
+
+
+async def test_el_token_lleva_la_version_de_la_cuenta(monkeypatch):
+    """SEG-07: el middleware rechaza un token cuya versión no es la de la cuenta.
+    Si este script la omitiera, las e2e del panel se quedarían fuera en cuanto
+    la cuenta local de un rol hubiera cambiado su contraseña una vez."""
+    monkeypatch.setattr(settings, "JWT_SECRET", "secreto-del-token-de-prueba-de-mas-de-32-bytes")
+    cuenta = make_user("admin", token_version=2)
+
+    @asynccontextmanager
+    async def abrir():
+        yield FakeAsyncSession(users=[cuenta])
+
+    monkeypatch.setattr(token_de_prueba, "async_session", abrir)
+
+    token = await token_de_prueba._token_para("admin")
+
+    assert jwt.decode(token, settings.JWT_SECRET, algorithms=[JWT_ALGORITHM])["ver"] == 2
+    credenciales = HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
+    assert await get_current_user(credentials=credenciales, db=FakeAsyncSession(users=[cuenta])) is cuenta

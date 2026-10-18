@@ -1,6 +1,6 @@
 # Esquema de Base de Datos — Mabel IA
 
-> **Estado**: alineado al 2026-09-14 (migración `014_clinical_reviewer_role`) · **16 tablas** · cifras verificadas contra la base de **producción**, no contra el DDL
+> **Estado**: alineado al 2026-10-17 (migración `015_users_token_version`) · **16 tablas** · cifras verificadas contra la base de **producción** el 2026-09-13, no contra el DDL, más lo que suma la 015 (§1)
 > **Fuente de verdad operativa**: `backend/alembic/versions/*.py` (las migraciones aplicadas son la realidad)
 > **DDL declarativo**: `db/schema_postgresql.sql` (tiene drift parcial — falta `session_ratings` y `sessions.hidden_at`/`hidden_reason`)
 > **Reemplaza**: `DB_SCHEMA_REVIEW.md`, `DB_SCHEMA_EVOLUTION_002.md`, `DB_SCHEMA_EVOLUTION_004.md`, `REPORTE_VALIDACION_BD_INTERFACES.md`, Notion "Esquema Definitivo de BD"
@@ -16,14 +16,14 @@ solo lectura informa de 0 claves foráneas, que es falso).
 | Métrica | Valor |
 |---------|-------|
 | Tablas | **16** (15 del modelo + `alembic_version`) |
-| Columnas totales | **123** |
+| Columnas totales | **124** con la migración 015 (123 medidas el 2026-09-13, incluida la de `alembic_version`) |
 | PRIMARY KEY | **16** |
 | Foreign keys | **20** |
-| CHECK constraints | **17** |
+| CHECK constraints | **18** con la migración 015 (17 medidos el 2026-09-13) |
 | UNIQUE constraints | **7** |
 | Índices (incluidos los de PK/UNIQUE) | **51** |
-| Migración aplicada en producción | `013_seed_llm_provider` |
-| Última migración en el repo | `014_clinical_reviewer_role` (2026-09-14) — **aplicada en local, todavía no en producción** |
+| Migración aplicada en producción | `013_seed_llm_provider` (medido el 2026-09-13) |
+| Última migración en el repo | `015_users_token_version` (2026-10-17) — probada en bases desechables (PostgreSQL 18.1 y 16.15); en producción la aplica el despliegue (`alembic upgrade head` del `Dockerfile`) |
 
 **Motor**: PostgreSQL — **18.6 en producción** (Railway actualizó el plugin;
 la documentación anterior decía 16) y Docker Compose `postgres:16` en
@@ -34,6 +34,7 @@ sintaxis específica de una versión.
 **Identificadores**: UUID (`gen_random_uuid()` vía `pgcrypto`) en todas las PKs salvo `system_config` (TEXT PK por decisión de arbitraje del Agente 02 — las keys son identificadores semánticos conocidos en código).
 **Extensiones**: `pgcrypto` (UUIDs server-side).
 **Efecto de la migración 014 sobre las cifras**: ninguno. Solo **amplía el vocabulario de dos CHECK ya existentes** (`chk_users_role`, `chk_audit_logs_actor_role`): no crea tablas, columnas ni índices, y el recuento de CHECK sigue en 17 porque cada uno se recrea con su mismo nombre.
+**Efecto de la migración 015 sobre las cifras** (2026-10-17): **+1 columna** (`users.token_version`) y **+1 CHECK** (`chk_users_token_version`); ni tablas, ni claves foráneas, ni UNIQUE, ni índices. Medido en una base creada solo con las migraciones: de 122 a 123 columnas sin contar la de `alembic_version` (de 123 a 124 contándola, que es como se midió producción) y de 17 a 18 CHECK.
 **Borrado de datos**: hard DELETE en MVP (D-14). `safety_events.user_id` y `audit_logs.actor_id` usan `ON DELETE SET NULL` para preservar evidencia anónima post-eliminación de cuenta.
 
 ### Tablas por dominio
@@ -63,25 +64,27 @@ Tabla maestra de cuentas. Soporta tres roles (`student`, `admin`, `clinical_revi
 |---|---|---|---|---|
 | `id` | UUID | NO | `gen_random_uuid()` | PK generada server-side por `pgcrypto`. Se referencia desde 11 tablas hijas (preferences, sessions, consents, audit_logs.actor_id, etc.). El generar UUID en Postgres y no en Python evita colisiones por clock-skew en múltiples workers. |
 | `email` | TEXT | NO | — | UNIQUE. Correo institucional UMB (regla aplicada en `backend/app/schemas/auth.py` `RegisterRequest`, no en BD — se permite cualquier email para el flujo de invitación admin). Caso-insensitivo a nivel de búsqueda (`func.lower()` en `users_service.list_paginated`). |
-| `hashed_password` | TEXT | NO | — | bcrypt hash (cost 12) generado en `auth_service.register_student`. Nunca expuesto fuera del backend; no aparece en `users/me` (Pydantic schema lo omite). Lo regenera el flujo de reset y el `PATCH /users/me/password`. |
+| `hashed_password` | TEXT | NO | — | bcrypt hash (cost 12) generado en `AuthService.register`. Nunca expuesto fuera del backend; no aparece en `users/me` (Pydantic schema lo omite). En una cuenta que ya existe solo lo reescribe `UserRepository.update_password` —el cambio (`PUT /auth/change-password`), el restablecimiento (`POST /auth/reset-password`) y el reinicio de `seed_admin`—, que sube `token_version` en el mismo `UPDATE` (2026-10-17; lo vigila por AST `tests/test_sesiones_revocables.py`). |
 | `display_name` | TEXT | SÍ | — | Nombre visible. NULL cuando el admin invita un usuario sin nombre o cuando se importa un alta legacy. Frontend hace fallback a `email.split('@')[0]` o "Usuario" (ver `StudentSidebarV3.tsx:560`, `UserMenu.tsx:161`). Pre-MVP el registro lo exige (`auth.RegisterRequest`); por eso usuarios self-served siempre lo tienen. |
 | `role` | TEXT | NO | `'student'` | `student` \| `admin` \| `clinical_reviewer` (CHECK `chk_users_role`). Decisión D-01: login unificado, el JWT incluye `role` y el frontend redirige con `RoleGuard`. `clinical_reviewer` (migración 014, D-29) es **personal de bienestar de la UMB**: el único rol que ve la identidad del estudiante detrás de un evento de seguridad. Es un valor de esta columna y no una bandera sobre `admin` para que ese privilegio no venga de regalo con el acceso operativo. Desde la fase 3 **sí hay endpoint** para cambiarlo: `PATCH /admin/users/{id}/role` (solo admin, motivo obligatorio, auditado como `grant_clinical_reviewer` / `revoke_clinical_reviewer`); admite únicamente `student` ↔ `clinical_reviewer`, nunca `admin`. |
-| `disabled_at` | TIMESTAMPTZ | SÍ | — | Bloqueo administrativo. NULL = cuenta activa. NOT NULL = `auth_service.login` responde 403. Set por `admin/users_service.disable_user`. La sesión JWT existente no se invalida server-side (stateless): el bloqueo solo aplica al próximo login. Para forzar logout inmediato habría que rotar `JWT_SECRET`. |
+| `disabled_at` | TIMESTAMPTZ | SÍ | — | Bloqueo administrativo. NULL = cuenta activa. NOT NULL = `auth_service.login` responde 403. Set por `admin/users_service.disable_user`. El token de una sesión ya abierta sigue firmado, pero el middleware (`get_current_user`) responde 403 «Cuenta deshabilitada» en cada petición; por eso deshabilitar no sube `token_version`. |
 | `disabled_reason` | TEXT | SÍ | — | Texto libre del admin (visible en `UserDetailDrawer`). CHECK `chk_users_disabled_reason` la fuerza obligatoria cuando `disabled_at IS NOT NULL` — invariante de BD, no se puede bypassear desde código. Auditada en `audit_logs.detail.reason`. |
 | `created_at` | TIMESTAMPTZ | NO | `CURRENT_TIMESTAMP` | Server-side default. Usada en métricas de altas semanales (`metrics_service.users_new_this_week`). |
 | `deleted_at` | TIMESTAMPTZ | SÍ | — | **Reservada — sin uso operativo al 2026-05-24**. D-14 fuerza hard DELETE: `account_service.delete_account` ejecuta `DELETE FROM users` directo (CASCADE en hijas). Se mantiene la columna para post-MVP si se decide soft delete. **No leer en queries** — el flujo asume "si la fila existe, está viva". |
 | `cohort` | TEXT | SÍ | — | Marcador del estudio cuasi-experimental (Evo 006). Valores observados: `piloto-fase1`, `dev`, `control`, `intervention`. Sin CHECK constraint — texto libre para flexibilidad. Filtro principal del panel de métricas (`metrics_service` acepta `cohort=`). Índice parcial `idx_users_cohort` omite NULL (admin no participa del estudio). Editable desde `PATCH /admin/users/{id}/cohort` (auditado como `target_type='user_cohort'`). |
+| `token_version` | INTEGER | NO | `0` | **Versión de sesión** (Evo 015, 2026-10-17, SEG-07). El JWT la firma en el claim `ver`, y el middleware (`get_current_user`) rechaza con 401 el token que lleva otra. Toda escritura de la contraseña la sube en el mismo `UPDATE` que el hash (`token_version = token_version + 1 … RETURNING`), así que cambiar o restablecer la contraseña cierra todas las sesiones abiertas; el dispositivo que la cambia recibe un token nuevo. Un token sin `ver` (anterior a la migración) vale como 0, y por eso el despliegue no expulsó a nadie. Sin índice: se lee con la fila que el middleware ya carga por clave primaria. No entra en ninguna exportación (todas enumeran sus columnas). |
 
 **CHECK constraints**
 - `chk_users_role`: `role IN ('student', 'admin', 'clinical_reviewer')` (ampliado en la migración 014; antes `('student', 'admin')`)
 - `chk_users_disabled_reason`: `disabled_at IS NULL OR disabled_reason IS NOT NULL`
+- `chk_users_token_version`: `token_version >= 0` (Evo 015)
 
 **Índices**
 - PK `users_pkey` sobre `id`
 - UNIQUE `users_email_key` sobre `email`
 - `idx_users_cohort` parcial: `(cohort) WHERE cohort IS NOT NULL`
 
-**Evolución**: creada en `08b6189ffc35` (initial). `cohort` agregada en Evo 006. Tipos temporales migrados a TIMESTAMPTZ en Evo 007. Tercer valor de `role` en Evo 014.
+**Evolución**: creada en `08b6189ffc35` (initial). `cohort` agregada en Evo 006. Tipos temporales migrados a TIMESTAMPTZ en Evo 007. Tercer valor de `role` en Evo 014. `token_version` y su CHECK en Evo 015.
 
 ---
 
@@ -566,9 +569,9 @@ Configuración runtime ajustable por admin sin redeploy. PK es TEXT (clave semá
 
 ---
 
-## 4. Evoluciones del esquema (002 → 014)
+## 4. Evoluciones del esquema (002 → 015)
 
-Las evoluciones 002-005c son históricas y están consolidadas en el initial migration de Alembic (`08b6189ffc35`). Las evoluciones 006-014 son las migraciones explícitas post-initial, y el número de cada una coincide con el prefijo de su archivo en `backend/alembic/versions/`.
+Las evoluciones 002-005c son históricas y están consolidadas en el initial migration de Alembic (`08b6189ffc35`). Las evoluciones 006-015 son las migraciones explícitas post-initial, y el número de cada una coincide con el prefijo de su archivo en `backend/alembic/versions/`.
 
 ### Evo 002 — Tablas operativas iniciales (2026-02-20)
 - **Nuevas**: `audit_logs`, `password_reset_tokens`, `survey_responses`.
@@ -653,6 +656,14 @@ Las evoluciones 002-005c son históricas y están consolidadas en el initial mig
 - **Estado**: aplicada y verificada en local. Producción sigue en `013_seed_llm_provider`.
 - ⚠️ **Discrepancia de rotulado conocida**: tanto el docstring de la migración como los comentarios que la acompañan en `db/schema_postgresql.sql` se encabezan «[Evolucion 012]». Es un error: la Evo 012 es `sessions.hidden_at`. El número correcto, por el prefijo del archivo y por la cadena de revisiones, es **014**, y así se la nombra en este documento.
 
+### Evo 015 — Versión de sesión `users.token_version` (2026-10-17, SEG-07)
+- **Archivo**: `015_users_token_version.py` (revision `015_users_token_version`, down `014_clinical_reviewer_role`). Diseñada con el skill `database-schema-designer` (decisiones D1-D5 de `openspec/changes/sesion-y-cabeceras/design.md`; decisión 18 del PO).
+- `users.token_version INTEGER NOT NULL DEFAULT 0` + `CHECK chk_users_token_version (token_version >= 0)`. Sin índice: el middleware la lee de la fila que ya carga por clave primaria.
+- **Para qué**: el JWT firma la versión en el claim `ver` y el middleware rechaza el token que lleva otra. `UserRepository.update_password` la sube en el mismo `UPDATE` que escribe el hash, así que cambiar o restablecer la contraseña —o el reinicio de `seed_admin`— cierra todas las sesiones abiertas de la cuenta. Un solo `UPDATE … RETURNING` y no leer y sumar en Python: el cerrojo de la fila pone en cola dos cambios simultáneos y cada uno deja una versión distinta (`tests/postgres/test_version_de_sesion_en_postgres.py`).
+- **Despliegue sin expulsar a nadie**: con un valor por defecto constante, PostgreSQL ≥ 11 añade la columna sin reescribir la tabla (comprobado: el `relfilenode` de `users` no cambia ni al subir ni al bajar), con un bloqueo breve. Todas las cuentas empiezan en 0, y un token sin `ver` vale como 0. El valor por defecto vive en la base, y no solo en el modelo, para que el contenedor anterior pueda seguir insertando cuentas durante el cambio.
+- **Bajada**: `DROP COLUMN` (se lleva el CHECK). **Resucita los tokens revocados**, así que no se baja antes de 7 días desde el despliegue (`docs/DEPLOY_RUNBOOK.md` §7.2). Revertir el código no obliga a bajarla: el código anterior ignora la columna y el claim.
+- **Comprobada el 2026-10-17** en dos bases desechables creadas solo con las migraciones, PostgreSQL 18.1 (la nativa de desarrollo) y 16.15 (contenedor temporal): `upgrade head`, `downgrade -1`, una cuenta insertada en la 014, `upgrade head` (la cuenta queda en 0) y `alembic check` sin diferencias; el CHECK rechaza `-1`.
+
 ---
 
 ## 5. DDL drift
@@ -665,7 +676,8 @@ El archivo `db/schema_postgresql.sql` se mantuvo manualmente como DDL declarativ
 | **Faltan `sessions.hidden_at` y `sessions.hidden_reason`** | Introducidas en Evo 012 (2026-05-23). |
 | **Faltan CHECK `ck_sessions_hidden_reason` y `idx_sessions_user_visible`** | Consecuencia del anterior. |
 | **CHECK de `users.role` ya nombrado** | ✅ Resuelto el 2026-09-14 con la migración 014: el DDL declara `CONSTRAINT chk_users_role` explícitamente en vez de un CHECK inline anónimo (que Postgres bautizaba `users_role_check`). Era una fuente real de divergencia entre bases provisionadas desde este archivo y bases provisionadas por Alembic — ver §2.7, nota DR-11. |
-| **Comentarios desactualizados** | El encabezado del archivo dice "13 tablas (102 columnas)". La realidad medida en producción el 2026-09-13 son **15 tablas del modelo y 123 columnas** (16 tablas contando `alembic_version`). |
+| **Comentarios desactualizados** | El encabezado del archivo dice "13 tablas (102 columnas)". La realidad medida en producción el 2026-09-13 son **15 tablas del modelo y 123 columnas** (16 tablas contando `alembic_version`), 124 con la Evo 015. |
+| **`users.token_version` ya declarada** | ✅ El 2026-10-17 la Evo 015 se añadió también al DDL declarativo, con su CHECK nombrado (`chk_users_token_version`), para no sumar otra deriva. |
 
 **Recomendación**: tratar las migraciones Alembic como única fuente de verdad. Regenerar el DDL declarativo cuando se necesite (ver §7) o eliminarlo si nadie lo consume directamente.
 
@@ -796,6 +808,7 @@ privilegios y desde un rol de solo lectura declara 0 claves foráneas.
 | `012_sessions_hidden` | `011_session_ratings` | `012_sessions_hidden.py` | 2026-05-23 |
 | `013_seed_llm_provider` | `012_sessions_hidden` | `013_seed_llm_provider_active.py` | 2026-05-25 |
 | `014_clinical_reviewer_role` | `013_seed_llm_provider` | `014_clinical_reviewer_role.py` | 2026-09-14 |
+| `015_users_token_version` | `014_clinical_reviewer_role` | `015_users_token_version.py` | 2026-10-17 |
 
 ---
 

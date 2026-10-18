@@ -4,12 +4,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.enmascarado import mask_email
 from app.core.limites import FALLOS_DE_INICIO, RECUPERACIONES, cuanto, demasiados
-from app.middleware.auth import get_current_user
-from app.models.user import User
+from app.middleware.auth import CurrentSession, get_current_session
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import (
     ChangePasswordRequest,
+    ChangePasswordResponse,
     ForgotPasswordRequest,
     ForgotPasswordResponse,
     LoginRequest,
@@ -242,13 +242,16 @@ async def reset_password(
     return {"message": "Contraseña actualizada exitosamente"}
 
 
-@router.put("/change-password")
+@router.put("/change-password", response_model=ChangePasswordResponse)
 async def change_password(
     request: ChangePasswordRequest,
     http_request: Request,
-    current_user: User = Depends(get_current_user),
+    current_session: CurrentSession = Depends(get_current_session),
     db: AsyncSession = Depends(get_db),
 ):
+    # `get_current_session` y no `get_current_user`: el token nuevo vence
+    # cuando vencía el de la petición (D4 de `sesion-y-cabeceras`).
+    current_user = current_session.user
     service = AccountService(UserRepository(db), db)
     # R-4: la contraseña actual se adivina aquí igual que en el inicio de
     # sesión (un rechazo por cada intento), así que comparte su límite. Mismo
@@ -261,7 +264,7 @@ async def change_password(
         )
     FALLOS_DE_INICIO.anotar(clave)
     try:
-        await service.change_password(current_user, request.current_password, request.new_password)
+        version = await service.change_password(current_user, request.current_password, request.new_password)
         FALLOS_DE_INICIO.olvidar(clave)
         # Audit trail Ley 1581 art. 25 (registro de operaciones sobre data
         # personal). El servicio NO emite — se hace aquí para mantener D-12
@@ -276,7 +279,13 @@ async def change_password(
             ip=http_request.client.host if http_request.client else None,
         )
         await db.commit()
-        return {"message": "Contraseña actualizada exitosamente"}
+        # El cambio cerró todas las sesiones de la cuenta, también la del token
+        # de esta petición (SEG-07). Este dispositivo sigue dentro con uno
+        # nuevo: la versión de sesión nueva y el vencimiento del anterior.
+        token = AuthService.create_jwt(
+            current_user.id, current_user.role, version=version, expires=current_session.expires_at
+        )
+        return ChangePasswordResponse(access_token=token)
     except ValueError as e:
         msg = str(e)
         if msg != "WRONG_PASSWORD":

@@ -738,6 +738,8 @@ Tres cosas cambiaron con su llegada al panel (2026-10-13):
 - **Con una petición en curso no se cierra** (`handleClose`, que mira `saving` y `enviando`), ni con Escape ni con el fondo, y «Cancelar», «Volver» y la × se apagan: la petición se quedaría sin sitio donde decir que falló. Las dos llevan plazo (`PLAZO_DE_LA_PETICION_MS`, 30 s): el cliente no lo pone por su cuenta, y sin él una red que no contesta dejaría el diálogo abierto hasta recargar.
 - **La contraseña actual incorrecta es un 403.** El servidor respondía 401, y el interceptor de `api/client.ts` lo tomaba por sesión caducada: borraba el token y abría «Sesión expirada» encima del aviso del diálogo. Es la decisión D6 de `openspec/changes/sesion-y-cabeceras`, adelantada. Tests: `settings/__pruebas__/cambio-de-contrasena.test.tsx`, con el cliente de verdad, y `e2e/contrasena-actual-incorrecta.spec.ts`, contra el servidor.
 
+**Guarda el token nuevo** (2026-10-17, SEG-07): cambiar la contraseña cierra todas las sesiones de la cuenta, también la del token con que se pidió. El servidor devuelve uno nuevo para este dispositivo (`access_token`, con la versión de sesión nueva y el vencimiento del anterior), y el diálogo lo guarda con `authStore.setToken` antes de avisar y cerrarse; sin él, la petición siguiente sería un 401 y la persona saldría justo después de cambiarla. Si la respuesta no trae token (un servidor anterior), conserva el que había. Los demás dispositivos de la cuenta ven «Sesión expirada» en su siguiente petición. Tests: `cambio-de-contrasena.test.tsx` («tras cambiarla, el dispositivo guarda el token nuevo» y «si la respuesta no trae token, conserva el que tenía») y, con dos navegadores, `e2e/cambio-de-contrasena.spec.ts`.
+
 **«¿No la recuerdas?»** (2026-09-23, pedido del PO): junto a «Contraseña actual». Tres vistas en el mismo diálogo —`formulario`, `enlace` (a qué correo irá, con el de la sesión de `useAuthStore`) y `enviado` (revisa el correo, spam, la sesión sigue abierta)—. Usa `POST /auth/forgot-password`, el mismo envío que la pantalla del inicio de sesión; un 429 (R-4) enseña cuánto esperar. El foco va al título de cada vista y, al pulsar «Volver», regresa al enlace. Si la contraseña actual es incorrecta, el aviso señala esta salida. Tests: `settings/__pruebas__/contrasena-olvidada-desde-ajustes.test.tsx`.
 
 #### `ConfirmHideHistoryModal.tsx`
@@ -1101,6 +1103,7 @@ interface AuthState {
   login: (token: string, user: User) => void
   logout: () => void
   initialize: () => void
+  setToken: (token: string) => void
 }
 ```
 
@@ -1111,6 +1114,8 @@ Hidratación **sincrónica** desde `localStorage` durante la factory call (antes
 `UserRole` y el CHECK `chk_users_role` (migración 014) son **el mismo contrato escrito dos veces**: el backend decide qué roles existen, este archivo decide cuáles reconoce el navegador. Si se añade un rol en el backend y no aquí, el usuario con ese rol **no ve un error**: `isValidUser` da su sesión por corrupta, borra el `localStorage` y lo expulsa al landing en cada recarga, sin mensaje ni pista. Asimetría a tener presente: la validación solo corre al **hidratar**, no en `login()`, que confía en la respuesta del backend — un rol desconocido sobrevive a la sesión en memoria y se cae en la siguiente recarga (comportamiento actual, no regresión).
 
 Persistence keys: `mabel_token`, `mabel_user`. Consumido por TODOS los guards + Header/AdminHeader + UserMenu/AdminSidebar + RoleGuard.
+
+`setToken(token)` (2026-10-17, SEG-07) sustituye el token **sin tocar el usuario**, en el store y en `localStorage`. La usa `ChangePasswordModal`: cambiar la contraseña cierra todas las sesiones de la cuenta, también la del token con que se pidió, y el servidor devuelve uno nuevo para este dispositivo. `api/client.ts`, `chatStore` y `useLlmPrewarm` leen `localStorage['mabel_token']` en cada petición, así que con escribirlo ahí basta para todas las pestañas del dispositivo.
 
 ### `chatStore.ts`
 

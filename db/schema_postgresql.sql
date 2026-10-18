@@ -32,6 +32,8 @@
 --               (extiende auditoría a acciones del propio usuario: register, login, delete, consent, password reset)
 --   2026-09-14  Evolucion 014: rol clinical_reviewer en users.role y audit_logs.actor_role (mig 014)
 --               (fase 3 de la reforma del panel admin: identidad del estudiante visible solo para el rol clínico)
+--   2026-10-17  Evolucion 015: +users.token_version, versión de sesión (mig 015, SEG-07)
+--               (cambiar o restablecer la contraseña cierra las demás sesiones)
 -- =============================================================
 
 -- Requisitos: PostgreSQL 16
@@ -61,10 +63,18 @@ CREATE TABLE users (
   created_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   deleted_at       TIMESTAMPTZ,
   cohort           TEXT,  -- [Evolucion 006] marcador de cohorte del estudio (piloto-fase1, dev, control, etc.)
+  -- [Evolucion 015] versión de sesión: el JWT la firma en el claim `ver` y el
+  -- middleware rechaza el token que lleva otra. Cada escritura de la contraseña
+  -- la sube en el mismo UPDATE que el hash, así que cambiarla o restablecerla
+  -- cierra todas las sesiones abiertas. Un token sin `ver` vale como 0.
+  token_version    INTEGER NOT NULL DEFAULT 0,
 
   -- Si disabled_at tiene valor, disabled_reason es obligatorio
   CONSTRAINT chk_users_disabled_reason
-    CHECK (disabled_at IS NULL OR disabled_reason IS NOT NULL)
+    CHECK (disabled_at IS NULL OR disabled_reason IS NOT NULL),
+  -- [Evolucion 015] la versión de sesión solo sube
+  CONSTRAINT chk_users_token_version
+    CHECK (token_version >= 0)
 );
 
 -- Versiones del documento de consentimiento informado (Ley 1581/2012)

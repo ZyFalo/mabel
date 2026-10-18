@@ -36,11 +36,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import httpx
+import jwt
 import pytest
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.main import app
-from app.middleware.auth import get_current_user
+from app.middleware.auth import JWT_ALGORITHM, CurrentSession, get_current_session
 from app.models.user import User
 from app.routers import auth_router
 from tests.support import make_user
@@ -59,9 +61,10 @@ class _Cuenta:
     def __init__(self, repo, db) -> None:
         pass
 
-    async def change_password(self, user, current_password, new_password) -> None:
+    async def change_password(self, user, current_password, new_password) -> int:
         if _Cuenta.error:
             raise ValueError(_Cuenta.error)
+        return 1  # la versión de sesión nueva (SEG-07)
 
 
 class _Captura:
@@ -84,6 +87,7 @@ def bitacora(monkeypatch) -> Iterator[_Captura]:
     """La aplicación entera, con la cuenta y la bitácora de la prueba; la deja como estaba."""
     captura = _Captura()
     _Cuenta.error = None
+    monkeypatch.setattr(settings, "JWT_SECRET", "secreto-del-cambio-del-personal-de-mas-de-32-bytes")
     monkeypatch.setattr(auth_router, "AccountService", _Cuenta)
     monkeypatch.setattr(auth_router, "UserRepository", lambda db: None)
     monkeypatch.setattr(auth_router, "audit_log_action", captura)
@@ -92,12 +96,14 @@ def bitacora(monkeypatch) -> Iterator[_Captura]:
         yield captura
     finally:
         app.dependency_overrides.pop(get_db, None)
-        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_current_session, None)
         _Cuenta.error = None
 
 
 async def _cambiar(cuenta: User) -> httpx.Response:
-    app.dependency_overrides[get_current_user] = lambda: cuenta
+    # La ruta lee la sesión con `get_current_session` (SEG-07): la cuenta y el
+    # vencimiento del token, que el token nuevo conserva.
+    app.dependency_overrides[get_current_session] = lambda: CurrentSession(user=cuenta, expires_at=None)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as cliente:
         return await cliente.put("/api/v1/auth/change-password", json=CUERPO)
 
@@ -109,7 +115,11 @@ async def test_cualquier_cuenta_con_sesion_cambia_su_contrasena_y_queda_con_su_r
     respuesta = await _cambiar(cuenta)
 
     assert respuesta.status_code == 200, f"«{rol}» no pudo cambiar su contraseña: {respuesta.text}"
-    assert respuesta.json() == {"message": "Contraseña actualizada exitosamente"}
+    cuerpo = respuesta.json()
+    assert cuerpo["message"] == "Contraseña actualizada exitosamente"
+    # Y sigue dentro con su rol: el token nuevo es de esta cuenta.
+    claims = jwt.decode(cuerpo["access_token"], settings.JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    assert (claims["sub"], claims["role"]) == (str(cuenta.id), rol)
     (fila,) = bitacora.filas
     assert fila["action"] == "password_changed"
     assert fila["actor_role"] == rol

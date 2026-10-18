@@ -25,6 +25,7 @@ from fastapi import HTTPException
 
 from app.core import limites
 from app.core.limites import Limite, comprobar_llamada_al_modelo, cuanto
+from app.middleware.auth import CurrentSession
 from app.routers import auth_router, session_router
 from app.schemas.auth import ForgotPasswordRequest, LoginRequest
 from app.schemas.chat import SendMessageRequest
@@ -542,7 +543,9 @@ class TestCambioDeContrasena:
         return await auth_router.change_password(
             request=SimpleNamespace(current_password="mala", new_password="Otra-Clave-123"),
             http_request=peticion(),
-            current_user=SimpleNamespace(id=uuid.uuid4(), email=CORREO, role="student"),
+            current_session=CurrentSession(
+                user=SimpleNamespace(id=uuid.uuid4(), email=CORREO, role="student"), expires_at=None
+            ),
             db=BaseFalsa(),
         )
 
