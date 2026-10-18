@@ -39,6 +39,7 @@ Con las cuatro señales que proponía el diseño (§4), la última columna habr�
 - **Dónde quedó**: las 420 respuestas visibles, en `backend/tests/datos/respuestas_de_mabel_v1.py`. Las pruebas de la segunda capa corren sobre ellas, sin red.
 - **Cómo repetirla** (con las variables `LLM_*` del servidor de Modal en el entorno; el guion no las imprime ni las escribe):
   `python -m scripts.medir_derivacion_del_modelo --frases entrada.json --salida salida.json --calentar`
+  Desde el cambio `motores-declarados` (C1), el motor se elige por su ficha (`--motor <id>`, por defecto `mabel_gemma4`, el del estudio), como en el banco de prompts; con otro motor, la medición dice cómo deriva ese.
 
 ## 2. Lo que reconoce v1 por sí sola
 

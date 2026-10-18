@@ -177,6 +177,8 @@ Cada mutación se aplica, se corre la suite que la vigila (pytest o vitest; las 
 | B1-M34 | El chat no le pasa a la segunda capa las claves del prefiltro | `::TestElTurno::test_una_clave_por_debajo_del_umbral_ya_no_deja_pasar_la_excepcion` |
 | B1-M35 | La segunda capa relee la configuración de la base | `::TestLaSegundaCapaNoVuelveALaBase::test_un_turno_con_derivacion_consulta_la_configuracion_una_sola_vez` |
 | B1-M36 | La cola sin el nombre de la derivación | vitest `pages/admin/__pruebas__/derivacion-en-la-cola.test.tsx` |
+| B1-M37 | El guion de medición vuelve a importar `fine_tune` (C1 lo retiró) | `test_los_guiones_se_importan.py::test_cada_guion_se_importa[medir_derivacion_del_modelo]` |
+| B1-M38 | Un guion vuelve a arrancar al importarse | `::test_cada_guion_protege_su_arranque[muestrear_transacciones]` |
 
 Además:
 - e2e `frontend/e2e/sos-por-derivacion.spec.ts` contra el modelo falso, y las del SOS y del chat que ya existían.

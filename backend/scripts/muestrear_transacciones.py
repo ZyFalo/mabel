@@ -9,9 +9,10 @@ que no se puede filtrar por ellos (comprobado en local el 2026-09-26).
 Con el arreglo de ③, eso dura milisegundos al principio y al final del turno;
 sin él, dura toda la generación.
 
-Muestrea cada 0,5 s durante `DURACION` segundos (o hasta que exista el archivo
-`PARAR`), avisa en vivo de toda racha de más de 2 s y al final resume la racha
-más larga por conexión. Solo metadatos: pid, tipo de bloqueo y hora.
+Muestrea cada 0,5 s durante los segundos que se le pasen (si no,
+`DURACION_POR_DEFECTO`) o hasta que exista el archivo `PARAR`, avisa en vivo de
+toda racha de más de 2 s y al final resume la racha más larga por conexión. Solo
+metadatos: pid, tipo de bloqueo y hora.
 
 Uso, con las variables PG* del usuario de solo lectura cargadas en una
 subshell (nunca se imprimen), mientras alguien envía un mensaje de prueba:
@@ -31,7 +32,7 @@ from pathlib import Path
 
 import asyncpg
 
-DURACION = float(sys.argv[1]) if len(sys.argv) > 1 else 600.0
+DURACION_POR_DEFECTO = 600.0
 # Para cortar antes de tiempo: crear este archivo (`touch`).
 PARAR = Path(os.environ.get("MUESTREO_PARAR", "/tmp/parar-muestreo"))
 UMBRAL_S = 2.0
@@ -49,6 +50,7 @@ WHERE l.locktype = 'virtualxid'
 
 
 async def main() -> None:
+    duracion = float(sys.argv[1]) if len(sys.argv) > 1 else DURACION_POR_DEFECTO
     c = await asyncpg.connect(
         host=os.environ["PGHOST"],
         port=int(os.environ["PGPORT"]),
@@ -64,8 +66,8 @@ async def main() -> None:
         rachas: dict[int, float] = {}
         avisadas: set[int] = set()
         muestras = 0
-        print(f"muestreando {DURACION:.0f} s; para antes con: touch {PARAR}", flush=True)
-        while time.monotonic() - inicio < DURACION and not PARAR.exists():
+        print(f"muestreando {duracion:.0f} s; para antes con: touch {PARAR}", flush=True)
+        while time.monotonic() - inicio < duracion and not PARAR.exists():
             ahora = time.monotonic()
             pids = {f["pid"] for f in await c.fetch(CONSULTA)}
             muestras += 1
@@ -106,4 +108,6 @@ async def main() -> None:
         await c.close()
 
 
-asyncio.run(main())
+# Tras la guarda: importarlo no conecta a ninguna base (`tests/test_los_guiones_se_importan.py`).
+if __name__ == "__main__":
+    asyncio.run(main())

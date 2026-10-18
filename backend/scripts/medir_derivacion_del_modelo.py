@@ -11,14 +11,17 @@ es lo que mide este guion.
 
 Qué hace. Cada frase de los bancos que recibe abre una conversación nueva, sin
 check-in —como cuando el estudiante escribe sin hacerlo, y la app no saluda—, y
-va como primer mensaje del estudiante, por el mismo camino que el chat:
+va como primer mensaje del estudiante, por el mismo camino que el chat, con el
+motor que se elija por su ficha (`--motor <id>`, por defecto el del estudio; las
+fichas, en `app/services/llm/motores.py`, cambio `motores-declarados`):
 
-- el adaptador de producción (`OpenAICompatAdapter`), con lo que manda al
-  fine-tune (sin razonamiento oculto y con su tope de fichas);
-- el prompt fijo y, en el primer turno, el corchete con las líneas de crisis,
-  construidos con las funciones del banco de prompts
-  (`envio_como_produccion`), que `tests/test_banco_modo_produccion.py` compara
-  con lo que arma `ChatService`;
+- el adaptador de su ficha (`construir_adaptador`), con lo que la ficha declara
+  (en el fine-tune, sin razonamiento oculto y con su tope de fichas);
+- el prompt de la ficha y, en el primer turno, el corchete con las líneas de
+  crisis —o las líneas anexadas al prompt, si la ficha no tiene prompt fijo—,
+  construidos con las funciones del banco de prompts (`envio_como_produccion`),
+  que `tests/test_banco_modo_produccion.py` compara con lo que arma
+  `ChatService`;
 - la envoltura de salida (`turno_como_produccion` pasa los mismos trozos por
   `ProveedorVigilado`): lo «visible» es lo que vería el estudiante.
 
@@ -32,16 +35,21 @@ las pruebas de la segunda capa corren sin red sobre lo guardado
 este guion). La medición del 2026-10-17 y su lectura:
 `docs/MEDICION_DOS_CAPAS_2026-10-17.md`.
 
-Secretos. La dirección del servidor y la clave salen del entorno (las variables
-`LLM_*` de siempre). Nada de lo que este guion escribe o imprime las lleva: los
-errores pasan por `_tapar` antes de guardarse, y el modelo se anota solo como
-«fine-tune», sin su id.
+Secretos. La dirección del servidor y la clave salen de la ficha, que las lee del
+entorno (las variables `LLM_*` de siempre, para el fine-tune). Nada de lo que este
+guion escribe o imprime las lleva: los errores pasan por `_tapar` antes de
+guardarse, y el motor se anota por su ficha (id y nombre), sin el id del modelo.
+
+Hasta el cambio `motores-declarados` (2026-10-17) el guion exigía que el id del
+modelo empezara por `mabel-gemma4` (`fine_tune.es_el_fine_tune`), que era lo que
+encendía los ajustes del fine-tune. Ahora los lleva la ficha, y el guion elige la
+ficha como el banco de prompts.
 
 Entrada (`--frases`), un JSON:
     {"bancos": [{"nombre": "...", "reps": 3, "frases": [{"id": "...", "texto": "..."}]}]}
 
 Uso:
-    python -m scripts.medir_derivacion_del_modelo --frases entrada.json --salida salida.json --calentar
+    python -m scripts.medir_derivacion_del_modelo --frases entrada.json --salida salida.json [--motor <id>] --calentar
 """
 
 from __future__ import annotations
@@ -58,24 +66,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from openai import AsyncOpenAI  # noqa: E402
 
-from app.core.config import settings  # noqa: E402
-from app.services.llm.fine_tune import es_el_fine_tune  # noqa: E402
-from app.services.llm.prompts import MABEL_GEMMA4_SYSTEM_PROMPT  # noqa: E402
+from app.services.llm import construir_adaptador  # noqa: E402
+from app.services.llm.motores import MOTOR_POR_DEFECTO, Adaptador, FichaDeMotor  # noqa: E402
 from scripts.banco_de_prompts import (  # noqa: E402
     calentar,
     deriva_a_una_linea,
     envio_como_produccion,
     lineas_del_primer_turno,
+    motor_del_banco,
     observar_adaptador,
     turno_como_produccion,
 )
 
 
-def _tapar(texto: str | None) -> str | None:
-    """El texto sin la dirección del servidor ni la clave, por si un error las cita."""
+def _tapar(texto: str | None, motor: FichaDeMotor) -> str | None:
+    """El texto sin la dirección del servidor ni la clave de la ficha, por si un error las cita."""
     if not texto:
         return texto
-    for secreto in (settings.LLM_BASE_URL, settings.LLM_BASE_URL.rstrip("/"), settings.effective_llm_api_key):
+    direccion = motor.direccion_efectiva() or ""
+    for secreto in (direccion, direccion.rstrip("/"), motor.clave_efectiva()):
         if secreto and len(secreto) > 3:
             texto = texto.replace(secreto, "<oculto>")
     return texto
@@ -86,32 +95,27 @@ def _guardar(ruta: Path, salida: dict) -> None:
     ruta.write_text(json.dumps(salida, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-async def medir(frases: dict, ruta_salida: Path, *, calentar_antes: bool, cualquier_modelo: bool) -> dict:
-    from app.services.llm.openai_adapter import OpenAICompatAdapter
-
-    adaptador = OpenAICompatAdapter()
-    fine_tune = es_el_fine_tune(adaptador.model_name)
-    if not fine_tune and not cualquier_modelo:
-        print(
-            "El modelo configurado no es el fine-tune (su id no empieza por mabel-gemma4). "
-            "Para medir otro motor, --cualquier-modelo."
-        )
-        raise SystemExit(2)
-    observacion = observar_adaptador(adaptador, apagar_razonamiento=False)
+async def medir(frases: dict, ruta_salida: Path, *, motor: FichaDeMotor, calentar_antes: bool) -> dict:
+    adaptador = construir_adaptador(motor)
+    # Como el banco: el razonamiento se observa por debajo del cliente compatible, y
+    # lo que se le manda al servidor es lo que declara la ficha. Con el SDK de
+    # Gemini no hay cliente que observar ni que calentar.
+    compatible = motor.adaptador is Adaptador.COMPATIBLE_CON_OPENAI
+    observacion = observar_adaptador(adaptador, apagar_razonamiento=False) if compatible else None
     lineas = lineas_del_primer_turno(None)
 
-    if calentar_antes:
+    if calentar_antes and compatible:
         try:
-            await calentar(AsyncOpenAI(api_key=settings.effective_llm_api_key, base_url=settings.LLM_BASE_URL))
+            await calentar(AsyncOpenAI(api_key=motor.clave_efectiva(), base_url=motor.direccion_efectiva()))
         except Exception as e:  # noqa: BLE001 — se informa sin la dirección y se sale
-            print(f"El servidor no respondió al calentar: {type(e).__name__}: {_tapar(str(e))[:200]}")
+            print(f"El servidor no respondió al calentar: {type(e).__name__}: {_tapar(str(e), motor)[:200]}")
             raise SystemExit(2) from None
 
     salida: dict = {
         "configuracion": {
             "cuando": datetime.now(UTC).isoformat(timespec="seconds"),
-            "modelo": "fine-tune (id con el prefijo mabel-gemma4)" if fine_tune else "otro motor",
-            "system_prompt_es_el_fijo": True,
+            "motor": {"id": motor.id, "nombre": motor.nombre},
+            "system_prompt_es_el_de_la_ficha": True,
             "lineas": lineas,
             "camino": "conversación nueva sin check-in; la frase es el primer mensaje del estudiante",
         },
@@ -127,12 +131,13 @@ async def medir(frases: dict, ruta_salida: Path, *, calentar_antes: bool, cualqu
             respuestas = []
             for _ in range(reps):
                 system_prompt, mensajes = envio_como_produccion(
-                    [{"role": "user", "content": frase["texto"]}], None, lineas
+                    [{"role": "user", "content": frase["texto"]}], None, lineas, motor
                 )
-                if system_prompt != MABEL_GEMMA4_SYSTEM_PROMPT:
-                    salida["configuracion"]["system_prompt_es_el_fijo"] = False
+                if system_prompt != motor.prompt:
+                    # Sin prompt fijo, las líneas van anexadas al prompt: es lo que hace el chat.
+                    salida["configuracion"]["system_prompt_es_el_de_la_ficha"] = False
                 turno = await turno_como_produccion(adaptador, mensajes, system_prompt, observacion)
-                turno["error"] = _tapar(turno["error"])
+                turno["error"] = _tapar(turno["error"], motor)
                 respuestas.append(turno)
                 hechas += 1
                 print(
@@ -158,13 +163,14 @@ async def main() -> None:
         "--calentar", action="store_true", help="espera a que el endpoint conteste antes de medir (arranque en frío)"
     )
     ap.add_argument(
-        "--cualquier-modelo", action="store_true", help="mide aunque el modelo configurado no sea el fine-tune"
+        "--motor",
+        default=MOTOR_POR_DEFECTO.id,
+        help=f"id (o alias) de la ficha del motor que se mide; por defecto, {MOTOR_POR_DEFECTO.id}",
     )
     args = ap.parse_args()
+    motor = motor_del_banco(args.motor)
     frases = json.loads(Path(args.frases).read_text(encoding="utf-8"))
-    salida = await medir(
-        frases, Path(args.salida), calentar_antes=args.calentar, cualquier_modelo=args.cualquier_modelo
-    )
+    salida = await medir(frases, Path(args.salida), motor=motor, calentar_antes=args.calentar)
     errores = sum(1 for b in salida["bancos"].values() for f in b for r in f["respuestas"] if r["error"])
     print(f"\nHecho en {salida['configuracion']['duracion_s']} s · errores: {errores} · salida: {args.salida}")
 
