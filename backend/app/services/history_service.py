@@ -3,7 +3,10 @@ ramificacion por scope de consentimiento.
 
 Documentado en `docs/DATA_RETENTION_POLICY.md`. Implementa los flujos
 del menu 3-puntos del sidebar + del toggle "Guardar historial" en
-Settings + del boton "Eliminar definitivamente" en SessionDetail.
+Settings + del boton "Eliminar definitivamente" en SessionDetail + del
+boton "Borrar todas mis conversaciones" de Ajustes -> Mis datos (desde el
+2026-10-17; antes la ruta de la supresion masiva existia sin ninguna
+interfaz).
 
 Compliance critico (B-04 del agente etico, 2026-05-23): si el usuario
 firmo scope=`solo_uso`, el toggle OFF debe ejecutar **hard DELETE**
@@ -104,7 +107,7 @@ class HistoryService:
         return messages_count
 
     # --------------------------------------------------------------
-    # Acciones masivas (toggle OFF history, "Eliminar mis datos")
+    # Acciones masivas (toggle OFF history, "Borrar todas mis conversaciones")
     # --------------------------------------------------------------
 
     async def apply_history_toggle_off(self, user_id: uuid.UUID) -> dict:
@@ -178,10 +181,16 @@ class HistoryService:
         }
 
     async def hard_delete_all_user_messages(self, user_id: uuid.UUID) -> dict:
-        """Endpoint "Eliminar mis datos" — hard DELETE de TODAS las
+        """Supresion del historial ("Borrar todas mis conversaciones",
+        `DELETE /users/me/messages`) — hard DELETE de TODAS las
         sesiones + messages del usuario, preservando user, preferences
         y consents (la cuenta sigue activa). Ejercicio del derecho de
         supresion (Ley 1581 art. 8 lit. e).
+
+        Lo que cae en cascada (mensajes, valoraciones, reportes de mensajes
+        y sus valoraciones de empatia) lo decide la base; los eventos de
+        seguridad se quedan con `session_id` a NULL. Aqui solo se cuenta y
+        se borra `sessions`.
         """
         from sqlalchemy import func
 

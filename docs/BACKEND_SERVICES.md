@@ -317,7 +317,7 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
   - `solo_uso` (o sin consent) → hard DELETE de TODAS las sesiones del usuario.
   - `uso_mejora_anon`/`uso_investigacion` → soft hide masivo (`hidden_at=NOW()`, `hidden_reason='user_toggle_off'`).
   Devuelve `{behavior, scope, affected_sessions, deleted_messages}`.
-- `async hard_delete_all_user_messages(user_id) -> dict` — Endpoint "Eliminar mis datos": hard DELETE de todas las sesiones+messages preservando user/preferences/consents (Ley 1581 art. 8 lit. e).
+- `async hard_delete_all_user_messages(user_id) -> dict` — Supresión del historial («Borrar todas mis conversaciones», `DELETE /users/me/messages`, que desde el 2026-10-17 exige `{"confirmation": "CONFIRMAR"}`): hard DELETE de todas las sesiones+messages preservando user/preferences/consents (Ley 1581 art. 8 lit. e). Devuelve `{affected_sessions, deleted_messages}`.
 
 **Helpers internos**:
 - `_get_active_scope(user_id) -> str | None` — Lee scope del consent activo más reciente.

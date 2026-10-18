@@ -11,6 +11,7 @@ import { formatApiError } from '../utils/apiError'
 import Input from '../components/settings/primitives/Input'
 import Segmented from '../components/ui/Segmented'
 import DeleteAccountModal from '../components/settings/DeleteAccountModal'
+import DeleteHistoryModal from '../components/settings/DeleteHistoryModal'
 import RevokeConsentModal from '../components/settings/RevokeConsentModal'
 import ArcoExportModal from '../components/settings/ArcoExportModal'
 import ChangePasswordModal from '../components/settings/ChangePasswordModal'
@@ -174,6 +175,7 @@ export default function Settings({
   const [showRevoke, setShowRevoke] = useState(false)
   const [showArco, setShowArco] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
+  const [showDeleteHistory, setShowDeleteHistory] = useState(false)
   // Modal de confirmacion del toggle "Guardar historial" → OFF
   // (paquete control de datos 2026-05-23). Solo se abre cuando el
   // usuario intenta desactivar el toggle, no al activarlo.
@@ -332,6 +334,7 @@ export default function Settings({
       setShowRevoke(false)
       setShowArco(false)
       setShowPassword(false)
+      setShowDeleteHistory(false)
     }
   }, [open])
 
@@ -358,7 +361,8 @@ export default function Settings({
   // Esc shortcut: only fires when Settings is open AND no sub-modal is
   // active. Sub-modals (DeleteAccount, RevokeConsent, ChangePassword,
   // ArcoExport, ConfirmHideHistory) handle their own Esc keypresses.
-  const anySubModalOpen = showDelete || showRevoke || showArco || showPassword || showHideHistory
+  const anySubModalOpen =
+    showDelete || showRevoke || showArco || showPassword || showHideHistory || showDeleteHistory
   useKeyboardShortcuts(open && !anySubModalOpen ? { esc: handleClose } : {})
   // La trampa de foco CEDE cuando hay un sub-modal abierto, con el mismo
   // predicado que el Escape de arriba. Si no cediera, el foco se quedaría
@@ -770,6 +774,7 @@ export default function Settings({
                 <ArcoSection
                   onOpenExport={() => setShowArco(true)}
                   onRevokeConsent={() => setShowRevoke(true)}
+                  onDeleteHistory={() => setShowDeleteHistory(true)}
                   onIrACuenta={() => setActiveTab('account')}
                 />
               )}
@@ -780,6 +785,15 @@ export default function Settings({
 
       {/* Modals — APIs preserved exactly (open/onClose + currentScope) */}
       <DeleteAccountModal open={showDelete} onClose={() => setShowDelete(false)} />
+      <DeleteHistoryModal
+        open={showDeleteHistory}
+        onClose={() => setShowDeleteHistory(false)}
+        onDeleted={() => {
+          // Ya se borró: el diálogo y Ajustes se cierran y el diálogo lleva a Inicio.
+          setShowDeleteHistory(false)
+          handleClose()
+        }}
+      />
       <RevokeConsentModal
         open={showRevoke}
         onClose={() => setShowRevoke(false)}
@@ -1239,10 +1253,16 @@ function CuentaSection({ email, onChangePassword, onDeleteAccount }: CuentaSecti
 interface ArcoSectionProps {
   onOpenExport: () => void
   onRevokeConsent: () => void
+  onDeleteHistory: () => void
   onIrACuenta: () => void
 }
 
-function ArcoSection({ onOpenExport, onRevokeConsent, onIrACuenta }: ArcoSectionProps) {
+function ArcoSection({
+  onOpenExport,
+  onRevokeConsent,
+  onDeleteHistory,
+  onIrACuenta,
+}: ArcoSectionProps) {
   const sectionTitle = 'Mis datos'
   return (
     <section aria-label={sectionTitle}>
@@ -1264,6 +1284,20 @@ function ArcoSection({ onOpenExport, onRevokeConsent, onIrACuenta }: ArcoSection
           etiqueta="Consentimiento informado"
           ayuda="Puedes revocarlo cuando quieras. Mientras esté revocado no podrás usar Mabel, pero tus datos no se borran y puedes volver a aceptarlo."
           control={<SecondaryButton onClick={onRevokeConsent}>Cambiar o revocar</SecondaryButton>}
+        />
+      </SettingsGroup>
+
+      {/* Derecho de supresión (Ley 1581 art. 8 lit. e): la ruta existía sin
+          botón. La fila es como las demás de la sección; el peso lo lleva el
+          diálogo, que dice qué se borra y qué se conserva antes de pedir nada. */}
+      <SettingsGroup titulo="Borrar">
+        <SettingsRow
+          etiqueta="Borrar todas mis conversaciones"
+          control={
+            <SecondaryButton onClick={onDeleteHistory} icon={<Trash2 size={14} />}>
+              Borrar conversaciones
+            </SecondaryButton>
+          }
         />
       </SettingsGroup>
 

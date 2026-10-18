@@ -94,21 +94,27 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
 ## 5. Supresión del historial desde Ajustes
 
-- [ ] 5.1 **(PO)** Aprobar el texto del diálogo y la palabra de confirmación (propuesta en `design.md`, D11).
-- [ ] 5.2 El backend:
+- [x] 5.1 **(PO)** (2026-10-17, decisión 39) Aprobar el texto del diálogo y la palabra de confirmación (propuesta en `design.md`, D11). Aprobado tal cual; el botón entra antes del estudio (decisión 18).
+- [x] 5.2 (2026-10-17) El backend:
   - escribir `backend/tests/test_supresion_del_historial.py` (sin confirmación, con confirmación y la fila de la bitácora), y comprobar que hoy falla la de la confirmación;
   - exigir `{"confirmation": "CONFIRMAR"}` con un modelo junto a `DeleteAccountRequest` (`schemas/preferences.py`).
 
   Luego, suites y mutaciones M14 y M17. En el mismo commit, `docs/API_REFERENCE.md`.
-- [ ] 5.3 La interfaz, con el skill `frontend-design`:
+
+  Hecho: `backend/tests/test_supresion_del_historial.py` (12: siete formas de no confirmar, la supresión que conserva la cuenta, la fila de la bitácora en la misma transacción, cero conversaciones y el personal), `DeleteHistoryRequest` en `schemas/preferences.py` y la ruta. Antes del arreglo cayeron las 7 de «sin confirmación»; las demás pasaban ya, porque fijan lo que la ruta hacía bien. Mutaciones M14 y M17 caídas, más cuatro propias (la palabra de borrar la cuenta que vale, la comparación sin rigor, la supresión que también borra el consentimiento y la bitácora fuera de la transacción), todas restauradas idénticas. Los comentarios de `data_control_router.py` y `history_service.py` quedan al día.
+- [x] 5.3 (2026-10-17) La interfaz, con el skill `frontend-design`:
   - escribir `pages/__pruebas__/supresion-del-historial.test.tsx` y comprobar que falla: el diálogo dice qué se borra y qué se conserva, no se borra sin la palabra, y tras borrar se purga, se avisa y se vuelve a Inicio;
   - la fila en «Mis datos» y el diálogo con `useDialogoModal`.
 
   Luego, vitest, tsc, ESLint y build, y mutaciones M15 y M16.
-- [ ] 5.4 `frontend/e2e/supresion-del-historial.spec.ts`, con una cuenta creada para la prueba (nunca la compartida) y axe sobre el diálogo; e2e completas. En el mismo commit:
+
+  Hecho: `pages/__pruebas__/supresion-del-historial.test.tsx` (9; con `Settings.tsx` sin tocar cayeron las 9), `components/settings/DeleteHistoryModal.tsx` y la fila en `Settings.tsx`. Las notas de lo que se adaptó están en D11. Mutaciones M15 y M16 caídas y restauradas, más ocho propias (el chat en memoria que sigue, el aviso sin concordar con 1, limpiar aunque el servidor falle, cerrar a media petición, mandar otra palabra, no avisar a Ajustes, no volver a Inicio y la fila que no abre el diálogo), todas con `cmp` idéntico. Dos fallos de la primera versión que cazaron las pruebas del repositorio y se corrigieron: `react-refresh/only-export-components` (la función del aviso no se exporta) y `tokens-de-color.test.ts` (el botón apagado ya no usa `--ink-400`, se atenúa con la opacidad como el de eliminar la cuenta).
+- [x] 5.4 (2026-10-17) `frontend/e2e/supresion-del-historial.spec.ts`, con una cuenta creada para la prueba (nunca la compartida) y axe sobre el diálogo; e2e completas. En el mismo commit:
   - `docs/DATA_RETENTION_POLICY.md` §2, cuya fila pasa a ser cierta, y `:103`;
   - `docs/INTERFACES_MVP.md` (Ajustes), `docs/ADMIN_PANEL.md:837` y `docs/FRONTEND_COMPONENTS.md`;
   - los comentarios de `data_control_router.py` y `history_service.py`.
+
+  Hecho: `supresion-del-historial.spec.ts` (4, con una cuenta nueva por prueba que se elimina al terminar: el diálogo y su texto, axe de WCAG 2.2 AA con el contraste encendido sobre el diálogo, que la palabra exacta habilita el botón, que Escape cierra una sola capa, que el borrado deja el servidor sin conversaciones —también la oculta— y con la cuenta, las preferencias y el consentimiento, que una `CacheStorage` real queda sin `mabel-sessions-history` y conserva las fuentes, que el servidor responde 422 sin la palabra, y el diálogo a 360 px). Las 4 pasan, corridas con el cerrojo de las e2e contra el backend de este árbol y el modelo falso. Tres cosas que salieron al correrlas: `esperarQuietud` del panel no vuelve nunca en el estudiante (animaciones infinitas), así que el spec trae la suya; la tira de pestañas de Ajustes en móvil deja una a medio ver, por eso el desborde se mide solo dentro del diálogo; y `ajustes-estructura.spec.ts › en móvil, el texto de una fila no queda en una columna estrecha` cayó con la primera versión de la fila, porque su ayuda era corta: la fila quedó sin ayuda. Las demás e2e de Ajustes que se corrieron de paso (`ajustes-estructura`, `ajustes-navegables`, `aviso-sobre-ajustes`, `contrasena-actual-incorrecta`, `saludo-sin-historial`) pasan, algunas al segundo intento: con la máquina cargada (carga media de 30) varias superan los 30 s de la espera por defecto. `renombrar-y-checkin-tardio.spec.ts` da por hecho que la cuenta compartida tiene `checkin_enabled: false` (la sesión «sin check-in» nace con el check-in apagado). Cayó en tres corridas porque la preferencia estaba en `true`: la sesión nace con el check-in activo y el chat la desvía al formulario (`Chat.tsx`, línea de `checkin_opt_in`, que estos cambios no tocan). Con el mismo cliente anterior a estos cambios pasó en una corrida intermedia, y con la preferencia devuelta a `false` pasa con los cambios. No se averiguó qué la dejó en `true` (la cuenta es compartida y otras corridas la tocan); la dejé en `false`, que es lo que esa prueba espera. Docs: `API_REFERENCE.md`, `DATA_RETENTION_POLICY.md` (§2, §6.2, §7 y §6.8), `INTERFACES_MVP.md`, `ADMIN_PANEL.md` (la acción `user_messages_hard_delete`, que antes no podía devolver filas), `BACKEND_SERVICES.md` y `FRONTEND_COMPONENTS.md`. La línea de §6.2 que decía que el diálogo de reducir el alcance ofrece el enlace a «Eliminar mis datos» tampoco era cierta: ahora dice dónde está el botón y que el diálogo no enlaza.
 
 ## 6. El evento del panel SOS solo apunta a conversaciones propias (SEG-11)
 

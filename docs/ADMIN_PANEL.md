@@ -929,7 +929,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `history_toggle_on` | Estudiante enciende `save_history` (sesiones nuevas nacen visibles; las soft-hidden previas NO se re-exponen) | `{}` |
 | `session_hidden` | Estudiante oculta una sesión individual del sidebar | `{reason: 'user_per_session'}` |
 | `session_deleted_hard` | Estudiante hace hard DELETE de una sesión individual | `{messages_deleted}` |
-| `user_messages_hard_delete` | Estudiante elimina TODAS sus conversaciones (preserva cuenta) desde Settings | `{sessions_deleted, messages_deleted}` |
+| `user_messages_hard_delete` | Estudiante elimina TODAS sus conversaciones (preserva cuenta) desde Ajustes → Mis datos → «Borrar todas mis conversaciones», escribiendo CONFIRMAR. **Hasta el 2026-10-17 la ruta no tenía botón**, así que esta acción (filtro «Eliminó todo el historial» de la Bitácora) no podía devolver ninguna fila | `{sessions_deleted, messages_deleted}` |
 | `session_rated` | Estudiante califica una sesión cerrada con HeartRating (upsert en `session_ratings`, Evo 011) | `{rating, previous_rating}` |
 
 La conversación de `session_hidden`, `session_deleted_hard` y `session_rated` no va en `details`: va en `target_id`, y el listado y el CSV de la bitácora se la ocultan al administrador (R-1, §10.4.bis). Hasta el 2026-10-13 esta tabla decía que `details` llevaba un `session_id`. El código nunca lo escribió, y añadirlo para «alinearse» con el documento reabriría la vía que R-1 cerró (SEG3-03).

@@ -26,7 +26,7 @@
 | **Toggle ON `save_history`** | Ninguno sobre sesiones existentes (one-way intencional para no engañar). Sesiones nuevas a partir de ahora nacen visibles (`hidden_at = NULL`) | Sin efecto | NO afecta retroactivamente | Cualquiera |
 | **"Quitar de mi barra lateral"** (menú 3-puntos por sesión) | `sessions.hidden_at = NOW()` solo en esa sesión. `hidden_reason = 'user_per_session'` | Sin efecto | NO desde UI (admin podría reverter via DB) | Cualquiera |
 | **"Eliminar definitivamente esta conversación"** (modal con CONFIRMAR) | Hard DELETE de la sesión + CASCADE messages + safety_events.session_id → NULL | Conteos pre-existentes se conservan; nuevos cálculos excluyen | **NO** (irreversible) | Cualquiera |
-| **"Eliminar TODAS mis conversaciones"** (Privacidad → "Eliminar mis datos") | Hard DELETE de TODAS las sesiones del usuario (preserva user, preferences, consents) | Conteos pre-existentes se conservan | **NO** | Cualquiera |
+| **"Borrar todas mis conversaciones"** (Ajustes → Mis datos; diálogo que pide escribir CONFIRMAR; botón desde el 2026-10-17) | Hard DELETE de TODAS las sesiones del usuario, con sus mensajes, su check-in y sus valoraciones (preserva user, preferences, consents). Los eventos de seguridad se conservan con `session_id` → NULL | Conteos pre-existentes se conservan; nuevos cálculos excluyen | **NO** | Cualquiera |
 | **`DELETE /users/me`** (eliminar cuenta entera) | Hard DELETE CASCADE de TODO. `safety_events.user_id` queda NULL. `audit_logs.actor_id` queda NULL y, además, **las filas de esa persona pierden sus datos personales** (correo, nombres, IP) — ver §3.1 | Conteos pre-existentes se conservan | **NO** | D-14: hard delete inmediato, sin periodo de gracia |
 
 ---
@@ -39,7 +39,7 @@ Toda acción de §2 emite una fila en `audit_logs` con `actor_role='student'`. A
 - `history_toggle_on` — `details: {}`
 - `session_hidden` — `details: { session_id, reason: 'user_per_session' }`
 - `session_deleted_hard` — `details: { session_id, messages_deleted: N }`
-- `user_messages_hard_delete` — `details: { sessions_deleted: N, messages_deleted: N }`
+- `user_messages_hard_delete` — `details: { sessions_deleted: N, messages_deleted: N }` (desde el 2026-10-17 la ruta exige `{"confirmation": "CONFIRMAR"}`; sin ella responde 422 y no escribe nada)
 
 El usuario puede consultar su audit trail vía `GET /users/me/export` (ya implementado).
 
@@ -100,7 +100,7 @@ El modal del toggle muestra dinámicamente el comportamiento esperado: para `sol
 
 ### 6.2 Usuario reduce el alcance (action=reduce-scope)
 
-Endpoint `PATCH /api/v1/consents/current` con `{action: "reduce-scope"}` baja el scope a `solo_uso`. **NO dispara borrado retroactivo** — la data pasada permanece visible para investigación bajo el consentimiento previo. La interfaz informa al usuario y le ofrece el enlace a "Eliminar mis datos" si quiere supresión efectiva.
+Endpoint `PATCH /api/v1/consents/current` con `{action: "reduce-scope"}` baja el scope a `solo_uso`. **NO dispara borrado retroactivo** — la data pasada permanece visible para investigación bajo el consentimiento previo. La interfaz informa al usuario de que sus datos pasados no se borran. Si quiere supresión efectiva de las conversaciones sin cerrar la cuenta, la tiene en Ajustes → Mis datos → «Borrar todas mis conversaciones» (desde el 2026-10-17; hasta entonces el botón no existía, aunque esta línea y §2 lo daban por hecho); el diálogo de reducir el alcance no enlaza a ella.
 
 ### 6.3 Usuario revoca consentimiento (action=revoke)
 
@@ -158,7 +158,7 @@ Un navegador se comparte —el equipo de la sala de cómputo, el celular de un f
 | Qué | Dónde | Lleva algo de la persona | Cuándo se borra |
 |---|---|---|---|
 | Token y usuario de la sesión | `localStorage`: `mabel_token`, `mabel_user` | Su identidad (id, correo, nombre, rol) | Al salir, al borrar la cuenta y al recibir un 401. Entrar los reemplaza |
-| **Historial en caché** | Caché del service worker `mabel-sessions-history` (`GET /api/v1/sessions*`; `NetworkFirst` con 5 s de espera, 100 entradas, 7 días) | Los títulos y los mensajes de las conversaciones que abrió | **Al entrar, al salir, al recibir un 401 y al borrar la cuenta** |
+| **Historial en caché** | Caché del service worker `mabel-sessions-history` (`GET /api/v1/sessions*`; `NetworkFirst` con 5 s de espera, 100 entradas, 7 días) | Los títulos y los mensajes de las conversaciones que abrió | **Al entrar, al salir, al recibir un 401, al borrar la cuenta y al suprimir el historial** |
 | **Borrador del chat** | `localStorage`: `mabel_draft`, como `{cuenta, texto}` | Lo que escribía cuando caducó su sesión | Se devuelve a su cuenta y se retira en el acto. **Entrar con otra cuenta lo borra**, y borrar la cuenta también. **Salir no lo borra**, porque el aviso de sesión caducada pasa por salir antes de que la misma persona vuelva a entrar |
 | Preferencias de la pantalla | `localStorage`: `mabel_sidebar_open`, `mabel_avatar_visible`, `mabel_barge_in` y el silencio de la lectura en voz | Nada: son interruptores | No se borran |
 | Fuentes, imágenes de la marca y precaché de la aplicación | Cachés del service worker | Nada | No se borran |
@@ -182,7 +182,7 @@ Un navegador se comparte —el equipo de la sala de cómputo, el celular de un f
 | `PUT` | `/api/v1/preferences` | Persiste preferencias sin lógica adicional. **NO usar para toggle save_history** — usa los dos endpoints anteriores. | (sin audit) | `preference_router.py:32` |
 | `PATCH` | `/api/v1/sessions/{id}/hide` | Soft hide individual | `session_hidden` | (existente) |
 | `DELETE` | `/api/v1/sessions/{id}` | Hard delete individual | `session_deleted_hard` | (existente) |
-| `DELETE` | `/api/v1/users/me/messages` | Hard delete todas las conversaciones (preserva cuenta) | `user_messages_hard_delete` | (existente) |
+| `DELETE` | `/api/v1/users/me/messages` | Hard delete todas las conversaciones (preserva cuenta). Exige `{"confirmation": "CONFIRMAR"}` | `user_messages_hard_delete` | `data_control_router.py` + `HistoryService.hard_delete_all_user_messages` |
 | `PATCH` | `/api/v1/consents/current` action=`re-accept` | Re-acepta consentimiento previo. No toca data. | `consent_granted` | `consent_router.py` |
 | `PATCH` | `/api/v1/consents/current` action=`reduce-scope` | Cambia scope a `solo_uso`. No borra retroactivamente. | `consent_revoked` (parcial) | `consent_router.py` |
 | `PATCH` | `/api/v1/consents/current` action=`revoke` | Revoca total: `revoked_at = NOW()`. Pierde acceso hasta re-aceptar. Tus datos NO se eliminan. | `consent_revoked` | `consent_router.py` |

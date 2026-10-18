@@ -463,10 +463,17 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 
 #### DELETE /users/me/messages
 - **Auth**: JWT con role=`student`
-- **Response 200**: `{"affected_sessions": int, "deleted_messages": int, ...}`
-- **Notas**: Hard DELETE de TODAS las sesiones + messages. Preserva cuenta, preferencias y consents (el usuario puede seguir usando Mabel con historial vacío).
-- **Audit log**: `action="user_messages_hard_delete"`, `details={sessions_deleted, messages_deleted}`.
-- **Implementación**: `data_control_router.py:219`
+- **Request body** (`DeleteHistoryRequest`, desde el 2026-10-17):
+  ```json
+  {"confirmation": "CONFIRMAR"}
+  ```
+  Pydantic valida que `confirmation == "CONFIRMAR"` (exacto: sin minúsculas ni espacios de más; «ELIMINAR», la palabra de borrar la cuenta, no vale).
+- **Response 200**: `{"affected_sessions": int, "deleted_messages": int}`
+- **Errores**: **422** si falta el cuerpo, falta el campo o la palabra no coincide: no se borra nada ni se escribe en la bitácora. 403 si la cuenta no es de estudiante.
+- **Notas**: Hard DELETE de TODAS las sesiones + messages. Preserva cuenta, preferencias y consents (el usuario puede seguir usando Mabel con historial vacío). Con las sesiones caen en cascada sus mensajes, valoraciones, reportes de mensajes y sus valoraciones de empatía, y el check-in (que es una columna de la sesión). Los eventos de seguridad se conservan con `session_id = NULL`. Hasta el 2026-10-17 la ruta no pedía confirmación y no tenía consumidor; ahora la usa Ajustes → «Mis datos» → «Borrar todas mis conversaciones» (`docs/INTERFACES_MVP.md`).
+- **Audit log**: `action="user_messages_hard_delete"`, `details={sessions_deleted, messages_deleted}`, en la misma transacción que el borrado y sin ningún texto de las conversaciones. Se escribe también con cero conversaciones.
+- **Tests**: `backend/tests/test_supresion_del_historial.py`.
+- **Implementación**: `data_control_router.py:225`
 
 ---
 
@@ -981,7 +988,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | POST | /api/v1/users/me/history/toggle-on | JWT (student) | history_toggle_on |
 | PATCH | /api/v1/sessions/{id}/hide | JWT (student) | session_hidden (si cambia) |
 | DELETE | /api/v1/sessions/{id} | JWT (student) | session_deleted_hard |
-| DELETE | /api/v1/users/me/messages | JWT (student) | user_messages_hard_delete |
+| DELETE | /api/v1/users/me/messages | JWT (student), cuerpo `{"confirmation":"CONFIRMAR"}` | user_messages_hard_delete |
 | GET | /api/v1/llm/health | JWT | — |
 | GET | /api/v1/admin/users | admin | — |
 | GET | /api/v1/admin/users/cohorts | admin | — |

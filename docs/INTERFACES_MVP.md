@@ -162,7 +162,7 @@
   1. **Privacidad** — `save_history`, `checkin_enabled`, `ConfirmHideHistoryModal`.
   2. **Voz** — fusiona Accesibilidad. Toggles de TTS, voz preferida y opciones a11y (contraste/tamaño/dark mode) quedan deshabilitadas hasta Voz/Avatar.
   3. **Cuenta** — email RO, `ChangePasswordModal`, `RevokeConsentModal`, `DeleteAccountModal`.
-  4. **Mis datos (ARCO)** — `ArcoExportModal`.
+  4. **Mis datos (ARCO)** — `ArcoExportModal`, `RevokeConsentModal` y, desde el 2026-10-17, `DeleteHistoryModal` («Borrar todas mis conversaciones»).
 - **Cambios desde Notion**: ya no es página. Accesibilidad ya no es tab independiente. SOS se invoca por FAB, nunca desde Settings.
 
 ### #16 — Modal eliminación de cuenta
@@ -822,6 +822,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Tab Cuenta**, grupo «Zona de peligro» (única del panel, solo lo irreversible): «Eliminar cuenta» | botón | abre `DeleteAccountModal` (#16) | tab activa |
 | **Tab Mis datos**, grupo «Consultar»: «Ver mis datos» | botón | abre `ArcoExportModal` (#40) | tab activa |
 | **Tab Mis datos**, grupo «Consentimiento»: «Cambiar o revocar» (sin amarillo ni zona de peligro: es reversible) | botón | abre `RevokeConsentModal` | tab activa |
+| **Tab Mis datos**, grupo «Borrar» (2026-10-17): fila «Borrar todas mis conversaciones» → botón «Borrar conversaciones» (mismo patrón de fila que las demás, sin zona de peligro: el peso lo lleva el diálogo) | botón | abre `DeleteHistoryModal` | tab activa |
 | **Tab Mis datos**, grupo «Otros derechos»: «Corregir tu nombre» y «Eliminar tu cuenta y tus datos» | botón | `setActiveTab('account')` | tab activa |
 | **Tab Privacidad**, grupo «Tus datos»: «Ir a Mis datos» | botón | `setActiveTab('arco')` | tab activa |
 | **Tab Mis datos (ARCO)**: "Revocar consentimiento" | botón | abre `RevokeConsentModal` (#17) | tab activa |
@@ -840,6 +841,22 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Input "Escribe ELIMINAR para confirmar" | text | habilita botón cuando match exacto | siempre |
 | "Cancelar" | botón | `onClose()` | siempre |
 | "Eliminar cuenta" (danger) | botón | `handleDelete` → `DELETE /users/me` (hard DELETE, D-14) → `logout()` → `/` | input === 'ELIMINAR' |
+
+---
+
+### Modal borrar todas las conversaciones (2026-10-17)
+
+No tiene número: no estaba en los mockups. Es la interfaz de `DELETE /users/me/messages` (derecho de supresión, Ley 1581 art. 8 lit. e). Archivo: `frontend/src/components/settings/DeleteHistoryModal.tsx`. El texto lo aprobó el PO (decisión 39 del plan de cierre). Dice, antes de pedir nada, qué se borra (las conversaciones con sus mensajes, el check-in del inicio y las valoraciones), qué se conserva (la cuenta, las preferencias, el consentimiento y los avisos de seguridad, sin la conversación) y que no se puede deshacer.
+
+**Acciones / Botones / Opciones**:
+
+| Elemento | Tipo | Acción / Endpoint | Visible cuando |
+|---|---|---|---|
+| Backdrop click · Botón X cerrar · «Cancelar» · `Esc` | div · botón · tecla | `onClose()` (nada de esto cierra mientras borra) | siempre |
+| Campo «Escribe CONFIRMAR para continuar» | text | habilita el botón cuando coincide exacto (sin minúsculas ni espacios de más) | siempre |
+| «Borrar todo» (danger) | botón | `DELETE /users/me/messages {confirmation:'CONFIRMAR'}` → vacía la caché de la API del navegador, el chat y la barra lateral en memoria → aviso «Se borraron N conversaciones.» (con 1, «Se borró 1 conversación.»; con 0, «No había conversaciones que borrar.») → cierra Ajustes y navega a `/home` | input === 'CONFIRMAR' |
+
+Si el servidor falla, avisa con un error y no se limpia nada: el diálogo sigue abierto para reintentar.
 
 ---
 

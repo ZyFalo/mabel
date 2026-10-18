@@ -37,6 +37,24 @@ class DeleteAccountRequest(BaseModel):
         return v
 
 
+class DeleteHistoryRequest(BaseModel):
+    """Confirmación de `DELETE /users/me/messages` (supresión del historial).
+
+    La palabra es distinta de la de borrar la cuenta a propósito: son acciones
+    distintas, y una confirmación copiada de la otra no debe valer. Es la misma
+    que pide la interfaz para borrar una sola conversación («CONFIRMAR»).
+    """
+
+    confirmation: str
+
+    @field_validator("confirmation")
+    @classmethod
+    def validate_confirmation(cls, v: str) -> str:
+        if v != "CONFIRMAR":
+            raise ValueError("Debes escribir CONFIRMAR para continuar")
+        return v
+
+
 class ExportFormatEnum(str, Enum):
     json = "json"
     csv = "csv"

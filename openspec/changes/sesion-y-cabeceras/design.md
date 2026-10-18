@@ -225,6 +225,15 @@ En «Mis datos» hay una fila nueva, «Borrar todas tus conversaciones», que ab
 - *Descartado*: reutilizar `DeleteAccountModal`. Es otra acción, con otra palabra.
 - *Descartado*: ponerlo en «Privacidad», junto al interruptor del historial. Mezclaría ocultar y borrar, que la política distingue (`DATA_RETENTION_POLICY.md` §5).
 - *Descartado*: dejar la ruta sin confirmación. Un cliente con un fallo borraría todo el historial de una cuenta.
+- **Hecho el 2026-10-17** (grupo 5). El PO aprobó el texto del diálogo tal cual (decisión 39 del plan de cierre): título «Borrar todas tus conversaciones»; cuerpo «Se borran para siempre todas tus conversaciones con Mabel: los mensajes, el check-in del inicio y las valoraciones. Se quedan como están tu cuenta, tus preferencias y tu consentimiento. Los avisos de seguridad que se hayan registrado se conservan, sin la conversación. No se puede deshacer.»; campo «Escribe CONFIRMAR para continuar»; botones «Cancelar» y «Borrar todo»; aviso «Se borraron N conversaciones.». Lo que se adaptó o se añadió, y hay que decirle al PO:
+  - **Concordancia del aviso** (permitida): con 1, «Se borró 1 conversación.»; con 0, «No había conversaciones que borrar.».
+  - **El cuerpo se reparte en tres párrafos** con las mismas palabras: lo que se borra, lo que se conserva y «No se puede deshacer.» (en negrita y en el rojo de peligro). Es solo maquetación; el diálogo lo declara como su descripción (`aria-describedby`).
+  - **Textos que no estaban en lo aprobado**: el botón de la fila de «Mis datos» («Borrar conversaciones»; la etiqueta de la fila, «Borrar todas mis conversaciones», sí estaba aprobada, y la fila no lleva ayuda: el diálogo lo dice todo y una frase corta dejaba el texto de la fila estrecho en móvil, que `ajustes-estructura.spec.ts` vigila), el título del grupo («Borrar»), «Borrando…» mientras la petición viaja y el aviso de error «No pudimos borrar tus conversaciones. Inténtalo de nuevo.» (si el servidor da un motivo, se enseña ese).
+  - **Dónde queda**: un grupo propio, «Borrar», entre «Consentimiento» y «Otros derechos». No va en una zona de peligro ni con el botón rojo: la fila es igual que las demás de la sección y el peso lo lleva el diálogo.
+  - **Después de borrar**: espera a que la purga termine, vacía el chat en memoria (sesiones, sesión actual, hilo y saludos pendientes), avisa, cierra Ajustes y navega a `/home`. Si el servidor falla, no se limpia nada y el diálogo sigue abierto para reintentar.
+  - **Mientras borra** no se cierra (ni `Esc`, ni la ×, ni «Cancelar», ni el fondo): la persona no sabría si se borró o no.
+  - Una conversación que Mabel esté respondiendo en ese momento (el flujo en curso) no se cancela; el borrado sigue siendo del servidor y el aviso lo dice con el número real.
+  - El backend: `DeleteHistoryRequest` junto a `DeleteAccountRequest`; la palabra se compara exacta y responde 422 (no 400 como la cuenta, que en la práctica nunca llega a su 400: Pydantic rechaza antes).
 
 ### D12. Tres listas de claves, vigiladas por AST, y el correo en claro fuera cuando no quede ninguno
 
@@ -279,7 +288,7 @@ Cada grupo se puede revertir solo. Los merges a `master` los pide el PO por bloq
 - **[El middleware nuevo vuelve a ocultar las desconexiones]** → ASGI puro, y `test_saludo_con_la_pila_real.py` en cada corrida.
 - **[La purga al entrar borra la lectura sin conexión del mismo estudiante]** → Aceptado: al entrar hay red, y la caché se vuelve a llenar.
 - **[SEG-11 esconde una manipulación]** → Un aviso en el registro, sin identificadores.
-- **[La supresión borra datos del estudio]** → Ventana C, después de la exportación definitiva, o decisión explícita del PO. La bitácora conserva `user_messages_hard_delete` con los recuentos.
+- **[La supresión borra datos del estudio]** → Decisión explícita del PO (2026-10-17, decisiones 18 y 39): entra antes del estudio. La bitácora conserva `user_messages_hard_delete` con los recuentos, y «Efecto sobre los datos del estudio» dice qué queda de quien la use.
 - **[La primera corrida del cron borra de golpe el texto de las notas antiguas]** → Antes del merge, un ensayo de solo lectura: cuántas notas, de cuántos eventos y cuál es la más vieja, en las dos copias. El PO lo aprueba y confirma que Railway tiene una copia de la base.
 - **[El contrato de claves se vuelve un trámite]** → La prueba nombra la clave y su `archivo:línea`, y clasificarla es una línea.
 - **[Se retira el criterio del correo y después se restaura una copia vieja]** → El guion de enmascarado no se retira, y el runbook dice cuándo correrlo.
@@ -364,9 +373,9 @@ Cada mutación se aplica sobre el código y se corre la suite completa (`PYTHOND
 - **SEG-11** solo cambia el `session_id` de los eventos `redirect_shown` que llegaban con una conversación ajena o inexistente. La métrica de conversaciones con el panel SOS mostrado deja de contar esas atribuciones falsas; su definición no cambia.
 - **La supresión sí los toca.** Si un participante la usa, desaparecen sus conversaciones, sus mensajes, las respuestas de su check-in y sus valoraciones. Quedan sus instrumentos pre y post (`survey_responses`), sus eventos de seguridad sin conversación y la fila de la bitácora con los recuentos.
   - Hoy eso ya es posible conversación a conversación o borrando la cuenta; el botón solo lo hace fácil.
-  - Si entra durante el estudio, cambia la recogida.
-  - Si entra después, pero antes de la exportación definitiva, puede cambiar lo que se lee.
-  - Recomendación: después de la exportación definitiva.
+  - **Decisión del PO (2026-10-17, decisiones 18 y 39): el botón entra ya, antes del estudio.** El diseño recomendaba esperar a la exportación definitiva; el PO prefirió dar el derecho de supresión desde el primer día, y asume el efecto: **un participante que lo use quita sus conversaciones, sus check-ins y sus valoraciones de los datos** (también los de una conversación oculta). Para la tesis quedan de esa persona sus instrumentos pre y post, y la fila de la bitácora con los recuentos (`user_messages_hard_delete`: cuántas conversaciones y cuántos mensajes, sin texto).
+  - Las cifras que se calculan de nuevo ya no incluyen esas conversaciones, y las que ya se exportaron no cambian. Las exportaciones definitivas de la tesis (`checkins_de_la_tesis.py`, las cifras de seguridad) se corren una sola vez al cierre sobre lo que haya entonces: una supresión anterior las deja sin esas filas, y la bitácora es la única constancia de que existieron.
+  - Los eventos de seguridad no cambian de número: pierden la conversación y se quedan (`SET NULL`).
 - **SEG-09b** retira el texto de las notas de revisión pasado el plazo. No es un dato de los criterios de éxito, y las cifras de eventos por tipo y estado no cambian. Si la tesis pensara analizar ese texto, habría que exportarlo antes de la primera corrida.
 
 ## Migration Plan
@@ -389,7 +398,7 @@ Solo las que bloquean algo:
 
 1. **(PO) El plazo de retención del texto de las notas de revisión.** Bloquea el grupo 9. Recomendación: **180 días desde que se escribe cada nota**, un semestre académico de seguimiento; el registro oficial es de Bienestar. Alternativas: 30 días, como L2, o 90.
 2. **(PO) Retirar las notas al borrar la cuenta del estudiante.** Bloquea la parte del grupo 9 que va en los caminos de borrado. Recomendación: **sí**, en las dos copias, conservando la fecha, el estado y el rol. Es lo que pide la supresión efectiva (Ley 1581, art. 8 lit. e).
-3. **(PO) El botón de supresión.** Bloquea el grupo 5: si se hace, dónde y con qué texto. Recomendación: **sí**, en «Mis datos», con «CONFIRMAR» y el texto de D11, y después de la exportación definitiva del estudio.
+3. **(PO) El botón de supresión.** *Resuelta el 2026-10-17 (decisiones 18 y 39)*: **sí**, en «Mis datos», con «CONFIRMAR» y el texto aprobado de D11, y **antes del estudio**, no después de la exportación definitiva.
 4. **(PO) Adelantar grupos.** No bloquea el diseño, pero hay que decidirlo antes del 2026-10-01 si se quiere algo en A o en B. Recomendación:
    - los grupos 2 y 3 en la ventana B: son arreglos pequeños, y el 3 cierra una exposición en dispositivos compartidos durante el estudio;
    - el 4, si el PO lo quiere, en B;
