@@ -121,7 +121,7 @@ Se aparta de la propuesta (§3.1) en una cosa: `PreferencesData.tts_voice` se qu
 
 - *Descartado*: confiar solo en la migración. La app es una PWA y un cliente con el código anterior en caché las volvería a escribir (`persistirVoz` las copiaba de la fila al guardar). Sin esto, «Mis datos» enseñaría al estudiante una preferencia que ya no existe.
 
-**D19.** La migración `016_quitar_preferencias_retiradas` (solo datos, sin esquema): `UPDATE preferences SET accessibility = accessibility - 'contrast' - 'font_size' - 'subtitles' WHERE accessibility ?| array['contrast','font_size','subtitles']`. Idempotente, y no toca las filas sin esas claves ni las de `accessibility` nulo. La bajada no repone nada: los valores retirados no tenían efecto, y reponerlos con un valor inventado sería peor. Pasa por el skill `database-schema-designer` y se prueba contra PostgreSQL (`tests/postgres/`), con el cerrojo `pg.lock`. En producción corre sola al desplegar; el ensayo de antes y la comprobación de después son un recuento de solo lectura (§Validación).
+**D19.** La migración `017_preferencias_retiradas` (solo datos, sin esquema): `UPDATE preferences SET accessibility = accessibility - 'contrast' - 'font_size' - 'subtitles'` en las filas cuya `accessibility` es un objeto con alguna de las tres. Idempotente, y no toca las filas sin esas claves ni las de `accessibility` nulo. Al implementar: la presencia se mira con `->` (`IS NOT NULL`) y no con `?|`, para que la sentencia no lleve signos de interrogación, que algunos controladores toman por parámetros; y el identificador se acortó de `016_quitar_preferencias_retiradas` (33 caracteres) a `017_preferencias_retiradas`, porque `alembic_version.version_num` es `VARCHAR(32)`: el ensayo con Alembic en una base desechable falló al escribir la versión, y en producción habría tumbado el arranque. Una prueba nueva impide que vuelva a pasar con cualquier migración. La bajada no repone nada: los valores retirados no tenían efecto, y reponerlos con un valor inventado sería peor. Pasa por el skill `database-schema-designer` y se prueba contra PostgreSQL (`tests/postgres/`), con el cerrojo `pg.lock`. En producción corre sola al desplegar; el ensayo de antes y la comprobación de después son un recuento de solo lectura (§Validación).
 
 ### G12 · Fase 9 (decisión 3)
 
@@ -156,7 +156,7 @@ Se aparta de la propuesta (§3.1) en una cosa: `PreferencesData.tts_voice` se qu
 
 1. Antes de desplegar, de solo lectura: `SELECT count(*) FROM preferences WHERE accessibility ?| array['contrast','font_size','subtitles'];` (cuántas filas tocará).
 2. Despliegue: `alembic upgrade head` la aplica sola.
-3. Después: el mismo recuento da 0, `alembic_version` dice `016_quitar_preferencias_retiradas`, y una cuenta conserva sus tres interruptores de voz.
+3. Después: el mismo recuento da 0, `alembic_version` dice `017_preferencias_retiradas`, y una cuenta conserva sus tres interruptores de voz.
 4. Vuelta atrás: revertir el código no obliga a bajar la 016; bajarla no repone nada.
 
 ## Validación

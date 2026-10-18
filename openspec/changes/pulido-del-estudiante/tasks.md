@@ -56,11 +56,11 @@
 
 ## 9. La migración 016 y el servidor (decisión 25)
 
-- [ ] 9.1 Skill `database-schema-designer`
-- [ ] 9.2 `UpdatePreferencesRequest` quita las tres claves; `test_voice_coercion.py` con claves vivas; `test_preferencias_retiradas.py`
-- [ ] 9.3 `016_quitar_preferencias_retiradas.py`; prueba contra PostgreSQL con el cerrojo `pg.lock`
-- [ ] 9.4 Mutaciones D1E-M15 y D1E-M16
-- [ ] 9.5 `docs/DB_SCHEMA.md`, `docs/API_REFERENCE.md`, `docs/DEPLOY_RUNBOOK.md`
+- [x] 9.1 Skill `database-schema-designer` (2026-10-17)
+- [x] 9.2 `UpdatePreferencesRequest` quita las tres claves; `test_voice_coercion.py` con claves vivas (caían cinco con el esquema nuevo); `test_preferencias_retiradas.py` (10, caía entera: no existía `CLAVES_RETIRADAS`) (2026-10-17)
+- [x] 9.3 `017_preferencias_retiradas.py`; prueba contra PostgreSQL con el cerrojo `pg.lock` (`tests/postgres/test_preferencias_retiradas_en_postgres.py`, 34 de PostgreSQL en verde) y ensayo de la cadena con Alembic en una base desechable (sube, siembra, sube a la 016, 0 filas con claves retiradas, baja sin reponer, vuelve a subir). El ensayo encontró que el primer identificador (33 caracteres) no cabía en `alembic_version` (2026-10-17)
+- [x] 9.4 Mutaciones D1E-M15 (el esquema deja pasar `subtitles`), M16 (la migración deja de quitar `font_size`) y M16b (un identificador de 33 caracteres): caen (2026-10-17)
+- [x] 9.5 `docs/DB_SCHEMA.md` (estado, la fila de `accessibility`, Evo 016), `docs/API_REFERENCE.md`, `docs/DEPLOY_RUNBOOK.md` y `docs/BACKEND_SERVICES.md` (2026-10-17)
 
 ## 10. Propuestas P02, P03, P04, P05, P07 y P08b
 

@@ -14,7 +14,7 @@
 - **Verificado por**: mutación D1E-M15
 
 ### Requirement: Las filas que ya las tenían las pierden
-La migración de solo datos `016_quitar_preferencias_retiradas` SHALL quitar `contrast`, `font_size` y `subtitles` de `preferences.accessibility` en toda fila que las tenga, sin tocar las demás claves, las filas sin ellas ni las de `accessibility` nulo, y SHALL poder ejecutarse dos veces con el mismo resultado. Su bajada NO SHALL reponer nada.
+La migración de solo datos `017_preferencias_retiradas` SHALL quitar `contrast`, `font_size` y `subtitles` de `preferences.accessibility` en toda fila que las tenga, sin tocar las demás claves, las filas sin ellas ni las de `accessibility` nulo, y SHALL poder ejecutarse dos veces con el mismo resultado. Su bajada NO SHALL reponer nada.
 
 #### Scenario: Contra PostgreSQL
 - **GIVEN** una fila con las tres claves y `voice_enabled`, otra sin ellas y otra con `accessibility` nulo

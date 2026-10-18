@@ -394,6 +394,8 @@ Pruebas: `tests/test_numeros_inventados.py`, contra el corpus etiquetado `tests/
 
 **Nota (2026-09-17) — se retiró la coerción de voz**: entre el 2026-09-15 y el 2026-09-17 el servicio forzaba a `false` los tres ajustes que cuelgan del maestro (`voice_mode_enabled`, `tts_enabled`, `subtitles`) cuando llegaba `voice_enabled: false`. Parece una protección; lo que hacía era **destruir la elección del estudiante**: apagar «Voz de Mabel» borraba el modo voz configurado, así que al reencenderla no recuperaba nada —el botón desaparecía de la cabecera y `/session/:id/voice` lo expulsaba—, sin aviso y sin haber tocado ese ajuste. La protección real (que nadie hable en voz alta sin permiso) **vive ahora en el consumidor**, que reproduce solo con `voice_enabled !== false && tts_enabled === true`. Una preferencia guardada es una intención, no un permiso en ejercicio; quien la ejecuta es quien tiene que mirar el maestro. Consecuencia: `voice_enabled: false` + `tts_enabled: true` es un estado válido. Tests: `tests/test_voice_coercion.py`.
 
+**Nota (2026-10-17) — las preferencias retiradas**: `contrast`, `font_size` y `subtitles` ya no se guardan (decisiones 25 y 49). No las quita el servicio sino el esquema, al validar (`UpdatePreferencesRequest`, `CLAVES_RETIRADAS`), así que el servicio sigue sin reinterpretar nada de lo que le llega. La migración 016 las borró de las filas existentes. Tests: `tests/test_preferencias_retiradas.py`.
+
 **Notas**: `PreferenceRepository` SÍ commitea internamente (no D-12 estricto aquí — es una operación atómica simple sin audit log asociado).
 
 ---
