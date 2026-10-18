@@ -19,9 +19,9 @@
 
 ## 3. Defectos de maquetación (DEF-02, 06, 07, 08, 16, 17)
 
-- [ ] 3.1 Inicio y el cierre con `margin: auto 0`; la cifra de la espera sin partir; «Mabel está escribiendo…»; el detalle en el móvil; el punto de estado; los controles de voz
-- [ ] 3.2 Pruebas (`inicio-en-el-movil.test.tsx` y las que fijen cada arreglo) y e2e `inicio-sin-recorte.spec.ts` (390 × 844 y 320 × 568)
-- [ ] 3.3 Mutación D1E-M4
+- [x] 3.1 Inicio y el cierre con `margin: auto 0`; la cifra de la espera sin partir; «Mabel está escribiendo…» (y el borrador ante un 401, que se buscaba por ese texto: ahora por la etiqueta del cuadro); el detalle en el móvil (migas, datos en una columna bajo 560 px, la página sin el apartado de 60 px y, sin alto, desplazándose entera); los controles de voz por tramos de ancho. El punto de estado (DEF-16) va con P04, que rehace esa cabecera (2026-10-17)
+- [x] 3.2 Pruebas `pages/__pruebas__/maquetacion-del-movil.test.tsx` (9, caían las siete primeras) y `errores-de-sesion.test.ts` al día; e2e `inicio-sin-recorte.spec.ts` (390 × 844 y 320 × 568), escrita
+- [x] 3.3 Mutaciones D1E-M4, M4b (el cierre), M4c (la cifra), M4d (el detalle sin alto) y M4e (los controles de voz): caen las cinco (2026-10-17)
 
 ## 4. Accesibilidad (DEF-19, 20, 21, 22, 23)
 

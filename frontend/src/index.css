@@ -493,6 +493,57 @@ body {
 }
 
 /* ============================================================
+   Detalle de una conversación (DEF-08, 2026-10-17)
+
+   Las migas dejan sitio a la derecha en todos los anchos: el SOS flota a
+   12 px del borde (unos 70 px de ancho), a la altura de las migas, y en el
+   móvil las tapaba (483 px²).
+
+   En el móvil, además, la página dejaba 60 px a la izquierda para el botón
+   del menú y 32 más por zona: a 390 px el contenido se quedaba en 266. Ahora
+   arranca por debajo de los dos botones flotantes (60 px) y cada zona deja
+   16 px por lado.
+   ============================================================ */
+.detalle-migas {
+  padding-right: 72px;
+}
+@media (max-width: 767px) {
+  .detalle-zona {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+  .detalle-cabecera {
+    padding-top: 60px !important;
+  }
+}
+@media (max-width: 559px) {
+  .detalle-datos {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Sin alto para tres zonas —la ficha fija arriba, la conversación con su
+   desplazamiento y el pie—, el artículo entero se desplaza y el pie se queda
+   pegado abajo. Con las zonas fijas, a 667 × 375 (el móvil girado) la ficha y
+   el pie ocupaban toda la pantalla y la conversación quedaba en cero,
+   inalcanzable (decisión 51, 2026-10-17). */
+@media (max-width: 767px), (max-height: 620px) {
+  .detalle-articulo {
+    overflow-y: auto !important;
+  }
+  .detalle-conversacion {
+    flex: none !important;
+  }
+  .detalle-conversacion > .scrollable__viewport {
+    overflow: visible !important;
+  }
+  .detalle-pie {
+    position: sticky;
+    bottom: 0;
+  }
+}
+
+/* ============================================================
    Anillo de foco por defecto (WCAG 2.4.7)
 
    No había regla global: solo `.auth-back-link`, `.interruptor`,
@@ -1291,9 +1342,13 @@ body.modo-voz main {
      círculos y son ellas las que fijan el espacio real.
 
      Se separan los grupos en lugar de apretar dentro: juntar más los
-     interruptores solaparía «Voz activa» con «Escucha continua». */
+     interruptores solaparía «Voz activa» con «Escucha continua».
+
+     Dentro del grupo, 12 px y no 6: con 6, a 390 px las dos etiquetas
+     quedaban pegadas y se leían como una sola (DEF-17, 2026-10-17). Caben:
+     a 390 sobraban 8 px por lado. */
   --vc-gap: 30px; /* entre grupos: interruptores · hablar · salir */
-  --vc-gap-in: 6px; /* dentro del grupo de interruptores */
+  --vc-gap-in: 12px; /* dentro del grupo de interruptores */
   --vc-pad-x: 22px;
   --vc-btn: 44px;
   --vc-btn-lg: 60px;
@@ -1301,10 +1356,25 @@ body.modo-voz main {
   padding: 12px var(--vc-pad-x);
 }
 
+/* Lo que mide la barra lo fijan las etiquetas, más anchas que los círculos:
+   «Escucha continua» son 86 px. Con las medidas de arriba ocupa unos 387 px,
+   así que a 390 tocaba los dos bordes de la pantalla (medido el 2026-10-17).
+   En un móvil los grupos se acercan sin juntar las etiquetas: dentro del
+   grupo nunca menos de 8 px, que con 2 se leían «Voz activaEscucha
+   continua» (DEF-17). */
+@media (max-width: 440px) {
+  .voice-controls {
+    --vc-gap: 18px;
+    --vc-gap-in: 10px;
+    --vc-pad-x: 14px;
+    --vc-btn-lg: 56px;
+  }
+}
+
 @media (max-width: 380px) {
   .voice-controls {
     --vc-gap: 10px;
-    --vc-gap-in: 2px;
+    --vc-gap-in: 8px;
     --vc-pad-x: 8px;
     --vc-btn: 40px;
     --vc-btn-lg: 52px;

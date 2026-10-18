@@ -156,10 +156,14 @@ apiClient.interceptors.response.use(
     if (estado === 401 && isAuthPathWithoutToken(error.config?.url)) {
       return Promise.reject(error)
     }
-    // El borrador, si lo hay, está en el cuadro del chat.
+    // El borrador, si lo hay, está en el cuadro del chat, que se encuentra por
+    // su nombre accesible (`Composer`). Hasta el 2026-10-17 se buscaba por un
+    // `placeholder` que contuviera «mensaje», y solo lo contenía el de la
+    // espera del primer mensaje: con el de siempre («Cuéntame qué necesitas
+    // hoy…») el borrador no se guardaba.
     const chatInput =
       estado === 401
-        ? document.querySelector<HTMLTextAreaElement>('textarea[placeholder*="mensaje"]')
+        ? document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Mensaje para Mabel"]')
         : null
     atenderErrorDeSesion(estado, error.response?.data?.detail, chatInput?.value)
     return Promise.reject(error)

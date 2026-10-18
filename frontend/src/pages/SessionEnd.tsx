@@ -102,6 +102,10 @@ export default function SessionEnd() {
   }
 
   return (
+    // Sin `justify-content: center`: la columna se centra con `margin: auto 0`
+    // en la sección, que arranca arriba cuando no cabe. Con el móvil girado
+    // (375 px de alto) el centrado dejaba el título por encima del borde,
+    // donde no se llega desplazando. Mismo defecto que Inicio (DEF-02).
     <Scrollable
       wrapperClassName="fade-in"
       wrapperStyle={{ flex: 1 }}
@@ -109,7 +113,6 @@ export default function SessionEnd() {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: 'center',
         padding: '48px 24px',
         fontFamily: 'var(--font-sans)',
       }}
@@ -119,8 +122,11 @@ export default function SessionEnd() {
           encabezado que ya está dentro — no un texto paralelo que pueda
           quedar desincronizado. <section> y no <article>: esto no es una
           pieza autónoma que tenga sentido fuera de aquí, es el cierre de la
-          sesión que se acaba de tener. */}
-      <section aria-labelledby="titulo-fin-sesion" style={{ width: '100%', maxWidth: 560 }}>
+          conversación que se acaba de tener. */}
+      <section
+        aria-labelledby="titulo-fin-sesion"
+        style={{ width: '100%', maxWidth: 560, margin: 'auto 0' }}
+      >
         {/* Hero icon */}
         <div
           aria-hidden

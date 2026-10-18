@@ -187,8 +187,19 @@ export default function SessionDetail() {
     // `overflow: hidden` aquí neutraliza el `overflow-y-auto` del `<main>`;
     // es el mismo montaje que usa `Chat.tsx`. Sin él habría dos barras de
     // desplazamiento anidadas.
+    // En el móvil la página no se aparta 60 px a la izquierda para el botón
+    // del menú, como hacía con `.mobile-fab-safe-left`: arranca por debajo de
+    // los dos botones flotantes (el menú y el SOS) y usa todo el ancho
+    // (`.detalle-cabecera` en `index.css`). Con el apartado, a 390 px el
+    // contenido se quedaba en 266 (DEF-08, 2026-10-17).
+    //
+    // Y cuando no hay alto para tres zonas —el móvil, o el móvil girado—, el
+    // artículo entero se desplaza y el pie se queda pegado abajo: con la ficha
+    // fija, a 667 × 375 la ficha y el pie ocupaban toda la pantalla y la
+    // conversación quedaba en cero, inalcanzable (decisión 51). Las reglas
+    // viven en `index.css` (`.detalle-articulo`).
     <article
-      className="fade-in mobile-fab-safe-left"
+      className="fade-in detalle-articulo"
       aria-labelledby="titulo-conversacion"
       style={{
         flex: 1,
@@ -208,6 +219,7 @@ export default function SessionDetail() {
           cada lado y el check-in aparecía descuadrado respecto al título
           justo encima. */}
       <header
+        className="detalle-zona detalle-cabecera"
         style={{
           flexShrink: 0,
           width: '100%',
@@ -216,9 +228,12 @@ export default function SessionDetail() {
           padding: '32px 32px 0',
         }}
       >
-      {/* Breadcrumb */}
+      {/* Breadcrumb. En el móvil deja sitio a la derecha: el SOS flota a
+          12 px del borde, a la altura de las migas, y las tapaba (483 px²,
+          DEF-08). `.detalle-migas` en `index.css`. */}
       <nav
         aria-label="Ruta"
+        className="detalle-migas"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -247,8 +262,11 @@ export default function SessionDetail() {
           Inicio
         </button>
         <span style={{ color: 'var(--ink-400)' }}>›</span>
-        <span style={{ color: 'var(--ink-700)' }}>
-          Sesión del {formatDateTime(session.started_at)}
+        {/* «Esta conversación» y no la fecha: la fecha ya está en la tarjeta
+            de inicio y, sin nombre, en el título. Con ella, en el móvil la
+            miga se partía en dos líneas («09:57 p.» / «m.»). DEF-08. */}
+        <span aria-current="page" style={{ color: 'var(--ink-700)' }}>
+          Esta conversación
         </span>
       </nav>
 
@@ -299,6 +317,11 @@ export default function SessionDetail() {
           existe para expresar. */}
       <dl
         aria-label="Datos de la conversación"
+        // Tres columnas y, bajo 560 px, una (`.detalle-datos`). Con tres
+        // fijas, en el móvil cada tarjeta medía 100 px: la fecha ocupaba
+        // cinco líneas y «DURACIÓN» se salía de la suya (DEF-08, 2026-10-17).
+        // Una rejilla `auto-fit` dejaba dos arriba y una suelta abajo.
+        className="detalle-datos"
         style={{
           marginTop: 0,
           marginBottom: 18,
@@ -360,11 +383,13 @@ export default function SessionDetail() {
           encoja por debajo de su contenido y por tanto que aparezca el
           scroll interno en lugar de estirar la página. */}
       <Scrollable
+        wrapperClassName="detalle-conversacion"
         wrapperStyle={{ flex: 1, minHeight: 0 }}
         keyboardScrollable
         ariaLabel="Mensajes de la conversación"
       >
         <div
+          className="detalle-zona"
           style={{
             width: '100%',
             maxWidth: 880,
@@ -650,12 +675,13 @@ export default function SessionDetail() {
           Eliminar es irreversible, así que conviene que esté siempre en el
           mismo sitio y no aparezca de golpe al llegar abajo del todo. */}
       <footer
+        className="detalle-zona detalle-pie"
         style={{
           flexShrink: 0,
           width: '100%',
           maxWidth: 880,
           margin: '0 auto',
-          padding: '16px 32px 24px',
+          padding: '16px 32px calc(24px + var(--safe-bottom))',
           display: 'flex',
           alignItems: 'center',
           gap: 10,

@@ -76,6 +76,11 @@ export default function StreamingIndicator({
   // de al lado no se mueva cuando el número cambia de ancho. `--ink-500` y
   // no `--ink-400`, que el sistema reserva a los marcadores de posición:
   // oculta al lector de pantalla, pero no a quien la lee con poca vista.
+  //
+  // `nowrap` y sin encoger: en el móvil la fila no daba para todo y la cifra
+  // se partía («6» arriba, «s» abajo), y «suele tardar 2–3 min» en cuatro
+  // líneas. Ahora la fila puede bajarla entera a la línea siguiente
+  // (`flexWrap` en las dos variantes). DEF-06, 2026-10-17.
   const cifra = cuentaAtras && (
     <span
       className="streaming-countdown"
@@ -85,6 +90,8 @@ export default function StreamingIndicator({
         fontSize: 12,
         color: 'var(--ink-500)',
         fontVariantNumeric: 'tabular-nums',
+        whiteSpace: 'nowrap',
+        flexShrink: 0,
       }}
     >
       {cuentaAtras}
@@ -100,6 +107,7 @@ export default function StreamingIndicator({
           borderRadius: 14,
           padding: '14px 18px',
           display: 'flex',
+          flexWrap: 'wrap',
           alignItems: 'center',
           gap: 5,
           minHeight: 44,
@@ -142,6 +150,7 @@ export default function StreamingIndicator({
     <div
       style={{
         display: 'flex',
+        flexWrap: 'wrap',
         alignItems: 'center',
         gap: 4,
         paddingTop: 10,

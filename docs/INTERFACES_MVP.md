@@ -112,6 +112,7 @@
 - **Archivo**: `frontend/src/pages/Home.tsx`
 - **Propósito**: saludo, "Nueva sesión", sesiones recientes, acceso a Modo Voz.
 - **Cambios desde Notion**: el botón "Nueva sesión" navega a `/checkin/new` (lazy create) en lugar de hacer POST `/sessions` inmediato.
+- **En el móvil** (2026-10-17, `pulido-del-estudiante`, DEF-02): el contenido va en un envoltorio con `margin: auto 0` dentro de la columna que se desplaza, así que centra cuando cabe y arranca arriba cuando no. Con `justify-content: center`, en un iPhone 14 la cara de Mabel quedaba 84 px por encima del borde, donde no se llega desplazando (242 a 320 × 568). e2e `inicio-sin-recorte.spec.ts`.
 
 ### #09 — Check-in pre-sesión
 - **Rutas**: `/checkin/new` (draft) y `/session/:id/checkin` (sesión existente)
@@ -152,6 +153,7 @@
 - **Archivo**: `frontend/src/pages/SessionDetail.tsx`
 - **Propósito**: vista de sólo lectura de la conversación + check-in asociado.
 - **Cambios desde Notion**: la eliminación se hace vía `ConfirmDeleteSessionModal` desde la sidebar o desde detalle.
+- **En el móvil y con poco alto** (2026-10-17, DEF-08 y decisión 51): las migas dicen «Inicio › Esta conversación» y dejan sitio al SOS, que las tapaba; los tres datos (inicio, fin, duración) pasan a una columna bajo 560 px; la página arranca bajo los botones flotantes y usa todo el ancho, en vez de apartarse 60 px a la izquierda; y sin alto para tres zonas (móvil, o 620 px de alto) el artículo entero se desplaza con el pie pegado abajo. Con la ficha fija, a 667 × 375 la conversación quedaba en cero. Reglas en `index.css` (`.detalle-*`).
 
 ### #15 — Settings / Preferencias
 - **Estado**: **MODAL GLOBAL**, no ruta. `/settings` redirige a `/home`.
@@ -179,6 +181,7 @@
 - **Ruta**: `/session/:id/end`
 - **Archivo**: `frontend/src/pages/SessionEnd.tsx`
 - **Propósito**: despedida empática + resumen + CTA "Nueva sesión / Home".
+- **Con poco alto** (2026-10-17): la columna se centra con `margin: auto 0` y no con `justify-content: center`, el mismo defecto que Inicio (DEF-02): con el móvil girado el título quedaba por encima del borde.
 
 ### #19 — Error 404
 - **Estado**: **NO existe componente dedicado**. `App.tsx` resuelve `path="*"` con `<Navigate to="/" replace />`. Bookmark inválido vuelve a landing.
@@ -329,6 +332,7 @@
 - **Origen**: commit `e1db168` (2026-05-22).
 - **Propósito**: alternativa de baja-fricción al avatar 3D planeado en Notion (#10B/#18). Soporta TTS sólo-mute, ASR pulse rojo, subtítulos sincronizados.
 - **Diferencia vs Notion #10B**: NO usa Three.js/VRM/WebGL. Cero requisitos de hardware. Se entra y se sale con el único botón que cambia en `SessionHeader`, la cabecera compartida con el chat: «Modo voz» en el chat, «Chat» en voz. Desde el 2026-09-15 la cabecera es la misma en ambas pantallas —escudo, título, SOS, contexto inicial y menú con «Finalizar sesión»—; antes el modo voz solo tenía título y un botón «Chat».
+- **Barra de controles en el móvil** (2026-10-17, DEF-17): la anchura la fijan las etiquetas, más anchas que los círculos, y a 390 px la barra tocaba los dos bordes. Bajo 440 px los grupos se acercan (18 px) y bajo 380 más (10 px), pero dentro del grupo de interruptores nunca menos de 8 px: con 2, «Voz activa» y «Escucha continua» se leían como una sola. Variables de `.voice-controls` en `index.css`.
 
 ### #44 — Empathy Ratings (admin) — RETIRADA (2026-09-13)
 - **Estado**: **retirada**. La página, la ruta `/admin/empathy-ratings` y sus cinco endpoints ya no existen; el código sigue en el historial de git. Qué se retiró y qué se conserva (la tabla `empathy_ratings` y su modelo): `docs/ADMIN_PANEL.md` §7. Lo que sigue es el diseño original.

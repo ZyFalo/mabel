@@ -1239,9 +1239,12 @@ export default function Chat() {
                   micUnsupported={!speechRecognitionSupported}
                   maxLength={2000}
                   showHint
+                  // Corto a propósito: «Mabel está escribiendo el primer
+                  // mensaje…» no cabía en el móvil y se leía «…el primer»
+                  // (DEF-07, 2026-10-17).
                   placeholder={
                     awaitingFirstResponse
-                      ? 'Mabel está escribiendo el primer mensaje…'
+                      ? 'Mabel está escribiendo…'
                       : 'Cuéntame qué necesitas hoy…'
                   }
                 />
