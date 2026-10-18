@@ -314,9 +314,13 @@ Nace de la revisión de `arreglos-de-la-ronda-3` (tarea 13.11): FastAPI lee ente
 - **Dónde**: `TopeDelCuerpoMiddleware` en `app/middleware/tope_del_cuerpo.py`, registrado el primero, es decir, el más interno de los propios. Queda por dentro de CORS, así el 413 lleva sus cabeceras (el navegador del desarrollo habla con el 8000 desde el 5173 y, sin ellas, vería un fallo de red en vez del 413), y por dentro de D8, así lleva también las de seguridad. Orden, de fuera hacia dentro: cabeceras de seguridad, redirección canónica, CORS, tope.
 - **Cómo corta**, según lo que la petición diga de sí misma:
   - con `Content-Length` mayor que el tope, responde el 413 sin llamar a la aplicación: no lee el cuerpo ni espera a que llegue;
-  - sin `Content-Length` (`Transfer-Encoding: chunked`), o con uno que miente, cuenta lo que entrega `receive`, y en cuanto se pasa lanza una `HTTPException(413)` desde ahí. FastAPI relanza tal cual toda `HTTPException` que sale de la lectura del cuerpo (`routing.py`: «If a middleware raises an HTTPException, it should be raised again»), y la responden los manejadores de siempre, con la forma `{"detail": …}` de los demás errores. Cualquier otra excepción la volvería un 400 «There was an error parsing the body»; la mutación M58 lo comprueba.
+  - sin `Content-Length` (`Transfer-Encoding: chunked`), o con uno que miente, cuenta lo que entrega `receive`. En cuanto se pasa **no lanza nada**: le da a la aplicación un `http.disconnect` (lo que le daría un cliente que se fue) y deja de leer del servidor. Quien contesta es el propio middleware, igual en toda ruta (corregido tras la revisión de código del 2026-10-17, ver abajo):
+    - si la respuesta **aún no empezó**, un 413 limpio, y se descarta lo que la aplicación conteste después (FastAPI, al ver la desconexión mientras lee el cuerpo, responde un 400 «There was an error parsing the body»);
+    - si **ya empezó** (un stream, como el saludo con latido), el 200 salió y no se puede cambiar: la aplicación ve la desconexión, deja de generar y cancela lo que esperaba, y el middleware cierra el cuerpo con un último trozo vacío. **El cliente ve un 200 con un stream que termina sin lo que faltaba, bien formado**, no una conexión abortada; el registro no queda con una excepción sin tratar;
+    - una excepción de la aplicación después del corte no escapa; una sin corte sigue su camino.
   - El 413 lleva `Connection: close` (un cliente que mandó de más puede seguir mandando), un mensaje en español y no repite nada de lo enviado.
-- **No toca `http.disconnect`** ni ningún mensaje que no sea `http.request`: solo suma los bytes del cuerpo. El saludo sin historial pregunta `request.is_disconnected()` sin haber leído el cuerpo, y `test_saludo_con_la_pila_real.py` atraviesa esta misma pila.
+- **Antes del corte no toca `http.disconnect`** ni ningún mensaje que no sea `http.request`: solo suma los bytes del cuerpo. El saludo sin historial pregunta `request.is_disconnected()` sin haber leído el cuerpo, y `test_saludo_con_la_pila_real.py` atraviesa esta misma pila. Tras el corte, `is_disconnected()` dice que sí.
+- **Por qué no se lanza una excepción desde `receive`** (el primer diseño, que la revisión de código encontró roto): dependía de que FastAPI estuviera leyendo el cuerpo y relanzara la `HTTPException` (`routing.py`: «If a middleware raises an HTTPException, it should be raised again»). Una ruta que nunca lo lee y devuelve un `StreamingResponse` —`POST /sessions/{id}/greeting`— tiene a Starlette consumiendo esos mensajes en `listen_for_disconnect`, dentro del grupo de tareas de la respuesta: el 200 ya había empezado y la excepción escapaba a mitad del stream (`RuntimeError: Caught handled exception, but response already started`), con el cliente viendo un stream abortado y una excepción sin tratar en el registro. Con ASGI 2.4, donde nadie escucha la desconexión, un `request.is_disconnected()` de la ruta (el latido del saludo) habría lanzado en medio de la ruta. Decir «el cliente se fue» no depende de quién lea.
 - **Los números** (inventario del 2026-10-17 sobre `app.openapi()`: 28 rutas con cuerpo, 27 de JSON y una multipart; la mayoría de sus campos de texto no tiene `max_length`, así que el esquema no da un techo y hubo que medir):
 
   | Rutas | Mayor cuerpo legítimo | Tope |
@@ -428,7 +432,16 @@ Cada mutación se aplica sobre el código y se corre la suite completa (`PYTHOND
 | M55 | La importación sin margen para el multipart, o con un tope de 100 MiB | `::test_la_importacion_admite_un_csv_del_tamano_que_acepta_su_ruta` y `::test_el_tope_de_la_importacion_deja_margen_para_el_multipart`; el segundo, `::test_la_importacion_rechaza_lo_que_pasa_de_su_tope` |
 | M56 | El 413 sin `Connection: close` | `::test_el_413_cierra_la_conexion` y los de uvicorn |
 | M57 | El patrón del chat deja de casar con su ruta (renombrado) | `::test_cada_tope_propio_apunta_a_una_ruta_que_existe` |
-| M58 | Desde `receive` sale otra excepción en vez de `HTTPException(413)` | `::test_sin_content_length_se_corta_en_cuanto_se_pasa` (FastAPI la vuelve un 400) |
+| M58 | (sustituida) Desde `receive` sale otra excepción en vez de `HTTPException(413)`: el diseño ya no lanza | ver M64 a M72 |
+| M64 | Tras el corte, `receive` sigue leyendo del servidor | `::test_tras_el_corte_receive_dice_siempre_que_el_cliente_se_fue_sin_volver_a_leer` |
+| M65 | El corte vuelve a lanzar una excepción desde `receive` | `::test_un_cuerpo_troceado_de_mas_al_saludo_corta_el_stream_sin_excepcion` y las demás del saludo, incluidas las de uvicorn con `httptools` y `h11` |
+| M66 | Sin 413 cuando la aplicación no responde tras el corte | `::test_si_la_respuesta_no_ha_empezado_el_corte_es_un_413_limpio` |
+| M67 | Se deja pasar lo que conteste la aplicación tras el corte (el 400) | `::test_si_la_aplicacion_contesta_otra_cosa_tras_el_corte_vale_el_413` |
+| M68 | El stream ya empezado no se cierra | `::test_si_la_respuesta_ya_empezo_el_corte_la_termina_sin_excepcion` y las del saludo |
+| M69 | El middleware se traga toda excepción, con o sin corte | `::test_una_excepcion_sin_corte_sigue_su_camino` |
+| M70 | La excepción de la aplicación tras el corte escapa | `::test_una_excepcion_de_la_aplicacion_tras_el_corte_no_escapa` |
+| M71 | Un `send` tardío tras el cierre llega al servidor | `::test_lo_que_una_tarea_suelta_envie_despues_del_cierre_se_descarta` |
+| M72 | El 413 sin `Connection: close` | `::test_si_la_respuesta_no_ha_empezado_el_corte_es_un_413_limpio` |
 | M59 | El tope por defecto sube a 10 MiB | `::test_un_cuerpo_declarado_de_mas_no_entra_en_la_app` y `::test_toda_ruta_con_cuerpo_responde_413_si_se_pasa` (las rutas de JSON) |
 | M60 | El tope se registra por fuera de CORS | `::test_el_tope_esta_por_dentro_de_cors` |
 

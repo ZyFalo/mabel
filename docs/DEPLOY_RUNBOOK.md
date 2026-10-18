@@ -439,6 +439,8 @@ Y con el aparato en la mano (lo que ninguna prueba ve): abrir la aplicación ins
 
 Una petición cuyo cuerpo pase del tope de su ruta recibe un **413** `{"detail": "La solicitud es demasiado grande."}` antes de que ninguna ruta lo lea, con y sin `Content-Length`.
 
+**Qué ve el cliente.** Con `Content-Length` o con una ruta que aún no ha respondido, un 413 completo con `Connection: close`. Si la respuesta **ya había empezado** —un stream, como el saludo con latido: la ruta no lee el cuerpo, pero Starlette consume sus mensajes para enterarse de la desconexión—, el 200 salió y no se cambia: la aplicación da por ido al cliente, cancela lo que esperaba (el modelo incluido) y el stream termina bien formado, sin su evento. Solo ocurre con una petición abusiva; ningún cliente legítimo manda cuerpo a esas rutas. No queda ninguna excepción sin tratar en el registro: solo la línea `Cuerpo cortado:`.
+
 | Ruta | Tope | Por qué |
 |---|---|---|
 | Todas las demás | **128 KiB** | Siete veces lo mayor que escribe una persona fuera del chat: el texto del consentimiento (18,5 KB). |

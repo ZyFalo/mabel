@@ -103,7 +103,8 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
   - 55 pruebas en `backend/tests/test_tope_del_cuerpo.py`, todas escritas antes del middleware (fallaban con `dio 422`): los bordes exactos con y sin `Content-Length`, que deja de leer en cuanto se pasa, las 28 rutas con cuerpo, el mayor mensaje legítimo del chat en sus dos techos, el CSV máximo de la importación, el patrón de cada tope propio contra las rutas reales, que `http.disconnect` pasa intacto y uvicorn de verdad con `httptools` y `h11`;
   - `app/middleware/tope_del_cuerpo.py` y la tabla `TOPES_DEL_CUERPO` en `main.py`; mutaciones M49 a M60 caídas y restauradas con `cmp`;
   - `tests/test_tope_del_correo.py` (10 pruebas) se ajustó: sus correos de megas ahora los corta el tope con un 413 antes del validador, así que la prueba del validador usa 100 000 caracteres (lo más grande que cruza el tope) y una nueva comprueba el 413;
-  - en el mismo commit: `docs/BACKEND_SERVICES.md`, `docs/DEPLOY_RUNBOOK.md` §3.9 y §6.2 (el 413), `docs/API_REFERENCE.md` y `CLAUDE.md`.
+  - en el mismo commit: `docs/BACKEND_SERVICES.md`, `docs/DEPLOY_RUNBOOK.md` §3.9 y §6.2 (el 413), `docs/API_REFERENCE.md` y `CLAUDE.md`;
+  - **corregido tras la revisión de código (2026-10-17)**: el 413 que se lanzaba desde `receive` dependía de que FastAPI leyera el cuerpo. En una ruta que no lo lee y responde un stream (el saludo) la excepción escapaba a mitad de la respuesta. Ahora el corte no lanza nada: da por ido al cliente (`http.disconnect`) y el propio middleware contesta, con un 413 limpio si la respuesta no empezó o cerrando bien formado el stream que ya empezó (D16, M64 a M72).
 
 ## 5. Supresión del historial desde Ajustes
 
