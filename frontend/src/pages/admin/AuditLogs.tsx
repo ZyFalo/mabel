@@ -6,7 +6,9 @@ import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
 import BannerDeError from '../../components/admin/BannerDeError'
 import RangoDeFechas from '../../components/admin/RangoDeFechas'
-import { ROLE_LABEL } from '../../constants/roles'
+import Chip, { type ColorDeChip } from '../../components/admin/Chip'
+import ChipDeRol from '../../components/admin/ChipDeRol'
+import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
 import { useListadoAdmin, useValorRetrasado } from '../../hooks/useListadoAdmin'
 import { fechaYHoraConSegundos } from '../../utils/formatoDeFechas'
 import { useToastStore } from '../../stores/toastStore'
@@ -156,173 +158,50 @@ const ACTION_LABELS: Record<string, string> = {
   grant_admin: 'Concedió rol de administración',
 }
 
-const ACTION_CHIP_STYLES: Record<string, React.CSSProperties> = {
+// El color de cada acción. Es una CATEGORÍA, no un estado, así que va por
+// `color` (ver `Chip`). Hasta el 2026-10-17 la bitácora tenía su propia base
+// de píldora (`chipStyle`) con estos mismos colores escritos en crudo (⑬).
+const COLOR_DE_LA_ACCION: Record<string, ColorDeChip> = {
   // Admin
-  login: { background: 'var(--ink-100)', color: 'var(--ink-700)', borderColor: 'var(--ink-200)' },
-  view_user: {
-    background: 'var(--info-50)',
-    color: 'var(--info-600)',
-    borderColor: 'rgba(37,99,235,0.25)',
-  },
-  disable_user: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
-  enable_user: {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
-  update_cohort: {
-    background: 'var(--info-50)',
-    color: 'var(--info-600)',
-    borderColor: 'rgba(37,99,235,0.25)',
-  },
-  change_config: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  review_report: {
-    background: 'var(--mabel-50)',
-    color: 'var(--mabel-700)',
-    borderColor: 'var(--mabel-200)',
-  },
-  review_safety_event: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
-  export_data: {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
+  login: 'gris',
+  view_user: 'azul',
+  disable_user: 'rojo',
+  enable_user: 'verde',
+  update_cohort: 'azul',
+  change_config: 'ambar',
+  review_report: 'marca',
+  review_safety_event: 'rojo',
+  export_data: 'verde',
   // Student
-  user_register: {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
-  user_login: {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-700)',
-    borderColor: 'var(--ink-200)',
-  },
-  user_delete: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
-  consent_granted: {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
-  consent_revoked: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  password_reset_requested: {
-    background: 'var(--info-50)',
-    color: 'var(--info-600)',
-    borderColor: 'rgba(37,99,235,0.25)',
-  },
-  password_reset_completed: {
-    background: 'var(--info-50)',
-    color: 'var(--info-600)',
-    borderColor: 'rgba(37,99,235,0.25)',
-  },
+  user_register: 'verde',
+  user_login: 'gris',
+  user_delete: 'rojo',
+  consent_granted: 'verde',
+  consent_revoked: 'ambar',
+  password_reset_requested: 'azul',
+  password_reset_completed: 'azul',
   // Student — control de datos (mig 012). Color warning para los
   // "ocultar/desactivar" y danger para los "eliminar".
-  history_toggle_off: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  history_toggle_on: {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
-  session_hidden: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  session_deleted_hard: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
-  user_messages_hard_delete: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
+  history_toggle_off: 'ambar',
+  history_toggle_on: 'verde',
+  session_hidden: 'ambar',
+  session_deleted_hard: 'rojo',
+  user_messages_hard_delete: 'rojo',
   // Rol clínico (mig 014). `view_student_identity` es el único chip
   // relleno de toda la tabla: es un acceso a datos de salud mental
   // identificados y tiene que saltar a la vista al recorrer la bitácora,
   // no confundirse con el resto de pasteles. Conceder el rol abre ese
   // acceso (warn, hecho a vigilar); retirarlo lo cierra y vuelve a la
   // línea base (neutro).
-  view_student_identity: {
-    background: 'var(--danger-600)',
-    color: 'var(--ink-50)',
-    borderColor: 'var(--danger-700)',
-  },
-  grant_clinical_reviewer: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  revoke_clinical_reviewer: {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-700)',
-    borderColor: 'var(--ink-200)',
-  },
-  study_import: {
-    background: 'var(--info-50)',
-    color: 'var(--info-600)',
-    borderColor: 'rgba(37,99,235,0.25)',
-  },
+  view_student_identity: 'alerta',
+  grant_clinical_reviewer: 'ambar',
+  revoke_clinical_reviewer: 'gris',
+  study_import: 'azul',
   // System
-  user_login_failed: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
+  user_login_failed: 'rojo',
   // Igual que conceder la revisión clínica: abre un acceso, así que es un
   // hecho a vigilar.
-  grant_admin: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-}
-
-const ROLE_CHIP_STYLES: Record<string, React.CSSProperties> = {
-  admin: {
-    background: 'var(--mabel-50)',
-    color: 'var(--mabel-700)',
-    borderColor: 'var(--mabel-200)',
-  },
-  student: {
-    background: 'var(--info-50)',
-    color: 'var(--info-600)',
-    borderColor: 'rgba(37,99,235,0.25)',
-  },
-  // Ámbar: el cuarto color libre del sistema, y el que no se confunde con
-  // el rojo del admin ni con el azul del estudiante a la hora de barrer la
-  // columna de rol buscando quién es personal clínico.
-  clinical_reviewer: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  system: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
+  grant_admin: 'ambar',
 }
 
 // ============================================================================
@@ -376,38 +255,8 @@ function truncateDetails(row: AuditLogItem): string {
   return out || '—'
 }
 
-function chipStyle(extra: React.CSSProperties): React.CSSProperties {
-  return {
-    display: 'inline-flex',
-    alignItems: 'center',
-    padding: '2px 10px',
-    borderRadius: 999,
-    fontSize: 11,
-    fontWeight: 600,
-    border: '1px solid',
-    letterSpacing: '0.01em',
-    ...extra,
-  }
-}
-
 function ActionChip({ action }: { action: string }) {
-  const label = ACTION_LABELS[action] ?? action
-  const style = ACTION_CHIP_STYLES[action] ?? {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-700)',
-    borderColor: 'var(--ink-200)',
-  }
-  return <span style={chipStyle(style)}>{label}</span>
-}
-
-function RoleChip({ role }: { role: string }) {
-  const label = ROLE_LABEL[role] ?? role
-  const style = ROLE_CHIP_STYLES[role] ?? {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-700)',
-    borderColor: 'var(--ink-200)',
-  }
-  return <span style={chipStyle(style)}>{label}</span>
+  return <Chip color={COLOR_DE_LA_ACCION[action] ?? 'gris'}>{ACTION_LABELS[action] ?? action}</Chip>
 }
 
 function ExpandedDetail({ row }: { row: AuditLogItem }) {
@@ -436,7 +285,7 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-[12px]">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Log ID</p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Código</p>
           <p className="font-mono text-text-primary/80">{row.id.slice(0, 8)}</p>
         </div>
         <div>
@@ -447,10 +296,10 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
         </div>
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Rol</p>
-          <RoleChip role={row.actor_role} />
+          <ChipDeRol rol={row.actor_role} />
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Target</p>
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Destino</p>
           <p className="font-mono text-text-primary/80">{destino(row) || '—'}</p>
         </div>
         <div>
@@ -463,7 +312,14 @@ function ExpandedDetail({ row }: { row: AuditLogItem }) {
         <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-2">
           Detalle completo (JSON)
         </p>
-        <pre className="bg-white border border-gray-200 rounded-md px-3 py-2 text-xs font-mono leading-relaxed text-text-primary/80 overflow-x-auto whitespace-pre">
+        {/* Una región que recibe el foco: con un detalle largo se desplaza de
+            lado, y sin foco no se alcanzaba con el teclado. */}
+        <pre
+          role="region"
+          aria-label="Detalle completo del registro"
+          tabIndex={0}
+          className="bg-white border border-gray-200 rounded-md px-3 py-2 text-xs font-mono leading-relaxed text-text-primary/80 overflow-x-auto whitespace-pre"
+        >
           {fullJson}
         </pre>
       </div>
@@ -544,7 +400,8 @@ export default function AuditLogs() {
         sortable: true,
         sortValue: (row) => row.created_at,
         accessor: (row) => (
-          <span className="text-sm text-text-primary/80 tabular-nums">
+          // Sin partir: «09:40:33 p. / m.» se partía en dos líneas.
+          <span className="text-sm text-text-primary/80 tabular-nums whitespace-nowrap">
             {formatDateTime(row.created_at)}
           </span>
         ),
@@ -565,7 +422,7 @@ export default function AuditLogs() {
         header: 'Rol',
         sortable: true,
         sortValue: (row) => row.actor_role,
-        accessor: (row) => <RoleChip role={row.actor_role} />,
+        accessor: (row) => <ChipDeRol rol={row.actor_role} />,
         className: 'w-[110px]',
       },
       {
@@ -575,6 +432,9 @@ export default function AuditLogs() {
         sortValue: (row) => row.action,
         accessor: (row) => <ActionChip action={row.action} />,
         className: 'w-[200px]',
+        // En una pantalla estrecha, cada registro es una tarjeta con su acción
+        // de título: es lo que se busca al recorrer la bitácora.
+        enTarjeta: 'titulo',
       },
       {
         key: 'detail',
@@ -615,69 +475,23 @@ export default function AuditLogs() {
   const total = data?.total ?? 0
 
   return (
-    <div
-      className="fade-in"
-      style={{
-        padding: 32,
-        maxWidth: 1440,
-        margin: '0 auto',
-        fontFamily: 'var(--font-sans)',
-      }}
-    >
-      {/* Header */}
-      <header
-        className="flex items-end justify-between flex-wrap"
-        style={{ gap: 16, marginBottom: 24 }}
-      >
-        <div>
-          <p
-            style={{
-              fontSize: 'var(--text-xs)',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.18em',
-              color: 'var(--mabel-700)',
-              opacity: 0.85,
-              margin: 0,
-            }}
-          >
-            Auditoría
-          </p>
-          <div className="flex items-center" style={{ gap: 8 }}>
-            <h1
-              style={{
-                fontSize: 28,
-                fontWeight: 800,
-                color: 'var(--ink-900)',
-                marginTop: 6,
-                marginBottom: 0,
-                letterSpacing: '-0.02em',
-                lineHeight: 1.15,
-              }}
-            >
-              Bitácora
-            </h1>
-            <InfoHint text="Deja constancia de quién hizo qué y cuándo. Aquí quedan las acciones de administración (gestionar cuentas, exportar datos), las del propio estudiante (registrarse, aceptar o revocar el consentimiento, cambiar su contraseña, eliminar su cuenta), las de revisión clínica (cada vez que alguien consulta la identidad de un estudiante) y las del sistema (intentos de acceso fallidos). No se puede editar ni borrar: solo se añade. Las conversaciones con Mabel y los eventos de seguridad NO están aquí, tienen su propia pantalla." />
-          </div>
-          <p
-            style={{
-              fontSize: 'var(--text-base)',
-              color: 'var(--ink-500)',
-              marginTop: 6,
-              marginBottom: 0,
-            }}
-          >
-            Quién hizo qué y cuándo. Solo se añade: nada de lo registrado aquí se puede modificar ni
-            borrar.
-          </p>
-        </div>
-        <ExportCsvButton
-          url="/admin/logs/export.csv"
-          params={exportParams}
-          filename={`audit-logs-${new Date().toISOString().slice(0, 10)}.csv`}
-          onError={(msg) => addToast({ type: 'error', message: msg })}
-        />
-      </header>
+    <PaginaDelPanel>
+      <CabeceraDePagina
+        antetitulo="Auditoría"
+        titulo="Bitácora"
+        junto={
+          <InfoHint text="Deja constancia de quién hizo qué y cuándo. Aquí quedan las acciones de administración (gestionar cuentas, exportar datos), las del propio estudiante (registrarse, aceptar o revocar el consentimiento, cambiar su contraseña, eliminar su cuenta), las de revisión clínica (cada vez que alguien consulta la identidad de un estudiante) y las del sistema (intentos de acceso fallidos). No se puede editar ni borrar: solo se añade. Las conversaciones con Mabel y los eventos de seguridad NO están aquí, tienen su propia pantalla." />
+        }
+        descripcion="Quién hizo qué y cuándo. Solo se añade: nada de lo registrado aquí se puede modificar ni borrar."
+        acciones={
+          <ExportCsvButton
+            url="/admin/logs/export.csv"
+            params={exportParams}
+            filename={`audit-logs-${new Date().toISOString().slice(0, 10)}.csv`}
+            onError={(msg) => addToast({ type: 'error', message: msg })}
+          />
+        }
+      />
 
       {/* Filters */}
       <FilterBar aplicados={activeFilterCount} onReset={handleResetFilters}>
@@ -811,6 +625,9 @@ export default function AuditLogs() {
         // cierto es que no se pudo consultar.
         error={!!errorMsg}
         titulo="Registro de auditoría: quién hizo qué y cuándo"
+        // Por debajo, cada registro es una tarjeta: en el móvil la tabla se
+        // desplazaba de lado y escondía la acción y el detalle.
+        anchoMinimoDeTabla={900}
         rowKey={(row) => row.id}
         renderExpanded={(row) => <ExpandedDetail row={row} />}
         emptyMessage={
@@ -820,17 +637,21 @@ export default function AuditLogs() {
         }
       />
 
-      {/* Pagination */}
-      <Pagination
-        page={data?.page ?? page}
-        pageSize={data?.page_size ?? pageSize}
-        total={total}
-        onPageChange={(p) => setPage(p)}
-        onPageSizeChange={(size) => {
-          setPageSize(size)
-          setPage(1)
-        }}
-      />
-    </div>
+      {/* Sin datos —cargando, o tras un fallo— no se pinta: «de 0 registros»
+          diría que nadie ha hecho nada. */}
+      {data && !errorMsg && (
+        <Pagination
+          page={data.page ?? page}
+          pageSize={data.page_size ?? pageSize}
+          total={total}
+          onPageChange={(p) => setPage(p)}
+          onPageSizeChange={(size) => {
+            setPageSize(size)
+            setPage(1)
+          }}
+          unidad={total === 1 ? 'registro' : 'registros'}
+        />
+      )}
+    </PaginaDelPanel>
   )
 }

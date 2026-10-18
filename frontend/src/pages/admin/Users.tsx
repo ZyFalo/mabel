@@ -539,7 +539,7 @@ export default function Users() {
                 personal: marcar cada fila con «Estudiante» sería ruido. */}
             {row.role !== 'student' && (
               <span className="self-start">
-                <ChipDeRol rol={row.role} compacto />
+                <ChipDeRol rol={row.role} />
               </span>
             )}
           </div>

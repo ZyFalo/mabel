@@ -67,7 +67,7 @@
 
 ## 10. Bitácora
 
-- [ ] 10.1 `ChipDeRol`, `Chip color` para las acciones, fechas sin partir y tarjetas.
+- [x] 10.1 (2026-10-17: el JSON del detalle, región alcanzable con el teclado; «Log ID» y «Target» pasan a «Código» y «Destino»; Usuarios usa el rol entero, como pide el escenario) `ChipDeRol`, `Chip color` para las acciones, fechas sin partir y tarjetas.
 
 ## 11. Navegación y versión 1.0.0
 

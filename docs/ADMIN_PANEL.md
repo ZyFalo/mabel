@@ -1062,14 +1062,14 @@ Botón **Exportar CSV** respeta los filtros activos (los IDs se seudonimizan con
 
 | Columna | Contenido |
 |---|---|
-| **Fecha / hora** | `created_at` formateado `dd/mm/aaaa hh:mm:ss` zona local |
+| **Fecha / hora** | `created_at` formateado `dd/mm/aaaa hh:mm:ss` zona local, sin partir (se leía «09:40:33 p. / m.») |
 | **Actor** | `actor_email_masked` o `actor_id.slice(0, 8)`. Para `system` muestra "— (sistema)". |
-| **Rol** | Chip de color: `Admin` (mabel), `Estudiante` (info), `Sistema` (ink) |
-| **Acción** | Chip con etiqueta legible; color según la familia (rojo destructivo, verde positivo, amarillo cambio, etc.) |
+| **Rol** | `ChipDeRol`, el mismo de todo el panel: administración en el rojo de marca, estudiante en azul, revisión clínica en ámbar y sistema en gris. Hasta el 2026-10-17 Usuarios pintaba administración en gris (⑬ CON2-01b) |
+| **Acción** | `Chip color`, con etiqueta legible y el color de su familia (rojo destructivo, verde positivo, ámbar cambio…); la consulta de la identidad de un estudiante es la única rellena (`alerta`). Tenían su propia base de píldora (`chipStyle`) |
 | **Detalle** | `target_type:target_id_truncado` + primera key/value de `details` (truncado a 80 chars) |
 | **IP** | `ip_address` o `—`. Es la del proxy, no la del estudiante: Cloudflare y Railway van delante, y todas las IP de producción caen en 100.64.0.0/10 (medido el 2026-09-23) |
 
-Click en la fila expande detalle completo (JSON pretty + grilla con Log ID, Actor, Rol, Target, IP).
+Click en la fila expande detalle completo (JSON pretty + grilla con Código, Actor, Rol, Destino, IP); el JSON es una región que recibe el foco, porque se desplaza de lado. Por debajo de 900 px de contenedor cada registro es una tarjeta, con su acción de título (2026-10-17, cambio `repaso-del-panel`); la página usa el contenedor y la cabecera comunes, y la línea de resultados no se pinta sin datos. Pruebas: `rol-en-el-panel.test.tsx` (D1P-M14); axe en Chromium sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px con un registro desplegado.
 
 ### 10.4.bis Lo que el administrador NO ve de cada fila (R-1, 2026-09-22)
 
