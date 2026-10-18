@@ -106,6 +106,7 @@
 - **Archivo**: `frontend/src/pages/Onboarding.tsx`
 - **Propósito**: 2 pasos (privacidad → voz) full-screen sin sidebar (decisión PO para evitar fugas a `/home`).
 - **Cambios desde Notion**: el paso de accesibilidad (alto contraste, tamaño de letra, subtítulos) y el selector de voz se retiraron el 2026-10-17 (decisiones 24, 25 y 49): la voz es femenina por defecto, el resaltado de palabras está siempre encendido y el onboarding guarda solo `voice_enabled`, `voice_mode_enabled` y `tts_enabled`.
+- **El texto de «Guardar historial de conversaciones»** (2026-10-17, P06; lo lee el PO antes de desplegar): decía que los mensajes se guardaban «de forma cifrada» (la aplicación no los cifra), que sin historial «nada se persiste» (la conversación, su check-in y sus valoraciones se guardan; los mensajes, no) y que lo necesitaban los «empathy ratings», retirados el 2026-09-13. Ahora dice que con historial los mensajes se guardan y se vuelve a ellos, y que sin él Mabel recuerda la conversación mientras está abierta y empieza de cero si se recarga o se sale, con las palabras de `AvisoSinHistorial`. Y, debajo, que se cambia en Ajustes → Privacidad.
 
 ### #08 — Home / Dashboard estudiante
 - **Ruta**: `/home`
@@ -833,7 +834,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Tab Mis datos**, grupo «Otros derechos»: «Corregir tu nombre» y «Eliminar tu cuenta y tus datos» | botón | `setActiveTab('account')` | tab activa |
 | **Tab Privacidad**, grupo «Tus datos»: «Ir a Mis datos» | botón | `setActiveTab('arco')` | tab activa |
 | **Tab Mis datos (ARCO)**: "Revocar consentimiento" | botón | abre `RevokeConsentModal` (#17) | tab activa |
-| `ConfirmHideHistoryModal` | modal | `POST /users/me/history/toggle-off` → muestra `soft_hide`/`hard_delete` según scope | toggle "Guardar historial" → OFF |
+| `ConfirmHideHistoryModal` | modal | `POST /users/me/history/toggle-off`. Dice lo que hará el servidor según el consentimiento: ocultar («También para el estudio de la universidad») o borrar («Solo para acompañarte», con el texto aprobado de «Borrar todas mis conversaciones»); sin el consentimiento comprobado, no deja confirmar (P06, 2026-10-17) | toggle "Guardar historial" → OFF |
 
 ---
 

@@ -8,6 +8,11 @@ import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { formatApiError } from '../../utils/apiError'
 import { purgarCachesDeLaApi } from '../../utils/sesionEnElDispositivo'
 import Scrollable from '../ui/Scrollable'
+import {
+  NO_SE_PUEDE_DESHACER,
+  SE_BORRA_EL_HISTORIAL,
+  SE_CONSERVA_TRAS_BORRAR,
+} from '../../constants/textosDelHistorial'
 
 /**
  * Supresión del historial: «Borrar todas mis conversaciones» (Ajustes → Mis
@@ -15,7 +20,9 @@ import Scrollable from '../ui/Scrollable'
  * supresión de la Ley 1581/2012 (art. 8 lit. e) que existía sin botón.
  *
  * El texto lo aprobó el PO el 2026-10-17 (decisión 39 del plan de cierre) y
- * no se reescribe sin pedírselo. Dice, antes de pedir nada, qué se borra, qué
+ * no se reescribe sin pedírselo. Vive en `constants/textosDelHistorial.ts`,
+ * porque apagar «Guardar historial» con «Solo para acompañarte» borra lo mismo
+ * y lo dice con las mismas palabras. Dice, antes de pedir nada, qué se borra, qué
  * se conserva y que no se puede deshacer (Decreto 1377/2013, art. 5). Pide
  * escribir CONFIRMAR, la palabra de borrar una conversación; borrar la cuenta
  * pide otra, ELIMINAR, porque son acciones distintas.
@@ -24,11 +31,6 @@ import Scrollable from '../ui/Scrollable'
  * del service worker, el chat y la barra lateral en memoria), se avisa de
  * cuántas conversaciones fueron y se vuelve a Inicio.
  */
-
-const SE_BORRA =
-  'Se borran para siempre todas tus conversaciones con Mabel: los mensajes, el check-in del inicio y las valoraciones.'
-const SE_CONSERVA =
-  'Se quedan como están tu cuenta, tus preferencias y tu consentimiento. Los avisos de seguridad que se hayan registrado se conservan, sin la conversación.'
 
 /** El aviso con el número de conversaciones, concordado. */
 function avisoDeBorrado(borradas: number): string {
@@ -212,10 +214,10 @@ export default function DeleteHistoryModal({ open, onClose, onDeleted }: DeleteH
               margin: '0 0 var(--space-5)',
             }}
           >
-            <p style={{ margin: '0 0 var(--space-3)' }}>{SE_BORRA}</p>
-            <p style={{ margin: '0 0 var(--space-3)' }}>{SE_CONSERVA}</p>
+            <p style={{ margin: '0 0 var(--space-3)' }}>{SE_BORRA_EL_HISTORIAL}</p>
+            <p style={{ margin: '0 0 var(--space-3)' }}>{SE_CONSERVA_TRAS_BORRAR}</p>
             <p style={{ margin: 0, fontWeight: 700, color: 'var(--danger-700)' }}>
-              No se puede deshacer.
+              {NO_SE_PUEDE_DESHACER}
             </p>
           </div>
 

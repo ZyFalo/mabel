@@ -22,7 +22,7 @@
 
 | Acción del usuario | Efecto sobre `messages` / `sessions` | Efecto sobre métricas admin | Reversible | Scope que la condiciona |
 |---|---|---|---|---|
-| **Toggle OFF `save_history`** (Settings) | `sessions.hidden_at = NOW()` masivo sobre TODAS sus sesiones. `hidden_reason = 'user_toggle_off'` | Sin efecto (métricas siguen contando) | **NO** para sesiones existentes; las nuevas nacen ocultas (`hidden_at` se asigna al crearlas mientras el flag esté OFF) | Solo si scope ≠ `solo_uso`. Si es `solo_uso` → **hard DELETE** real (no soft hide) |
+| **Toggle OFF `save_history`** (Settings) | `sessions.hidden_at = NOW()` masivo sobre TODAS sus sesiones. `hidden_reason = 'user_toggle_off'` | Sin efecto (métricas siguen contando) | **NO** para sesiones existentes. Las nuevas **no** nacen ocultas (corregido el 2026-10-17: este documento decía que sí, y el código nunca lo hizo): mientras el flag esté OFF no se guardan sus mensajes y la barra lateral no lista nada; al reactivarlo aparecen, sin mensajes | Solo si scope ≠ `solo_uso`. Si es `solo_uso` → **hard DELETE** real (no soft hide) |
 | **Toggle ON `save_history`** | Ninguno sobre sesiones existentes (one-way intencional para no engañar). Sesiones nuevas a partir de ahora nacen visibles (`hidden_at = NULL`) | Sin efecto | NO afecta retroactivamente | Cualquiera |
 | **"Quitar de mi barra lateral"** (menú 3-puntos por sesión) | `sessions.hidden_at = NOW()` solo en esa sesión. `hidden_reason = 'user_per_session'` | Sin efecto | NO desde UI (admin podría reverter via DB) | Cualquiera |
 | **"Eliminar definitivamente esta conversación"** (modal con CONFIRMAR) | Hard DELETE de la sesión + CASCADE messages + safety_events.session_id → NULL | Conteos pre-existentes se conservan; nuevos cálculos excluyen | **NO** (irreversible) | Cualquiera |
@@ -102,7 +102,7 @@ El campo `sessions.hidden_reason TEXT` distingue el origen (`user_toggle_off`, `
 
 El backend lee `consent.scope` del usuario antes de marcar `hidden_at`. Si scope = `solo_uso`, ejecuta `hard_delete_all_user_messages` en lugar de soft hide. Razón: el scope `solo_uso` **no autoriza** retención para análisis o investigación; retener datos contradice la base legal del consentimiento.
 
-El modal del toggle muestra dinámicamente el comportamiento esperado: para `solo_uso` el copy dice "se eliminarán de forma definitiva" en lugar de "se ocultarán".
+El diálogo del toggle (`ConfirmHideHistoryModal`) dice lo que hará el servidor según el consentimiento, con el nombre que el estudiante eligió: con «Solo para acompañarte», que se **borran** para siempre, con las mismas palabras que «Borrar todas mis conversaciones» (decisión 39: qué se borra, qué se queda y que no se puede deshacer; `constants/textosDelHistorial.ts`); con «También para el estudio de la universidad», que se **ocultan**, que la universidad las conserva, que al reactivarlo no vuelven y que «Borrar conversaciones» en Mis datos las borra de verdad, también las ocultas. Mientras Ajustes no sabe el consentimiento, el diálogo no deja confirmar (2026-10-17, P06; antes trataba el «no sé» como «se borra», y si la consulta fallaba a alguien con «También para el estudio…», anunciaba un borrado que el servidor no iba a hacer).
 
 ### 6.2 Usuario reduce el alcance (action=reduce-scope)
 

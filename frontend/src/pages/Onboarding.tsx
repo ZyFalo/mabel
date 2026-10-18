@@ -306,7 +306,13 @@ export default function Onboarding() {
                   <div style={{ flex: 1 }}>
                     <OptionLabel
                       title="Guardar historial de conversaciones"
-                      hint="Si está activado, tus mensajes quedan guardados de forma cifrada y puedes retomar la conversación más tarde. Si lo desactivas, cada sesión empieza en blanco y nada se persiste al cerrarla. También afecta a la investigación: los empathy ratings necesitan que el historial esté guardado."
+                      // Decía que los mensajes se guardaban cifrados (la
+                      // aplicación no los cifra), que sin historial no se
+                      // guardaba nada (la conversación, su check-in y sus
+                      // valoraciones sí se guardan; los mensajes, no) y que lo
+                      // necesitaban las valoraciones de empatía, retiradas el
+                      // 2026-09-13. Lo lee el PO antes de desplegar (P06).
+                      hint="Si está activado, tus mensajes se guardan y puedes volver a tus conversaciones más tarde. Si lo desactivas, no se guardan: Mabel recuerda la conversación mientras la tienes abierta y empieza de cero si recargas o sales."
                     />
                     <p
                       style={{
@@ -316,7 +322,7 @@ export default function Onboarding() {
                         lineHeight: 1.5,
                       }}
                     >
-                      Si está desactivado, los mensajes no se guardan después de cerrar la sesión.
+                      Puedes cambiarlo cuando quieras en Ajustes → Privacidad.
                     </p>
                   </div>
                   <Toggle

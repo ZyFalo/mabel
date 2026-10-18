@@ -73,8 +73,8 @@
 
 ## 11. P06, los textos de ocultar el historial (commit propio; **los lee el PO antes de desplegar**)
 
-- [ ] 11.1 Las dos variantes y el estado sin comprobar; `ocultar-historial.test.tsx`
-- [ ] 11.2 Mutaciones D1E-M8 y D1E-M9
+- [x] 11.1 Las dos variantes y el estado sin comprobar (que Ajustes vuelve a preguntar al apagar el historial si la primera consulta falló); la variante de borrar, con las frases aprobadas de «Borrar todas mis conversaciones», ahora en `constants/textosDelHistorial.ts` y compartidas con `DeleteHistoryModal`. Además, dos textos sobre el mismo interruptor que no decían la verdad: el del onboarding («de forma cifrada», «nada se persiste», «empathy ratings») y la ayuda de Ajustes («y aportan al estudio», falso con «Solo para acompañarte»). Y `docs/DATA_RETENTION_POLICY.md` decía que las conversaciones nuevas nacen ocultas con el historial apagado: el código nunca lo hizo, y el texto nuevo no lo promete. `ocultar-historial.test.tsx` (8; no compilaba sin `textosDelHistorial`) (2026-10-17)
+- [x] 11.2 Mutaciones D1E-M8 (el código del alcance en vez de su nombre), M9 (confirmar sin saber el consentimiento) y M9b (Ajustes no vuelve a preguntar): caen (2026-10-17)
 
 ## 12. La matriz de la decisión 51
 

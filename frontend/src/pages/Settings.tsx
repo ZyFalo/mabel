@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Lock, Volume2, User, Database, X, Shield, AlertTriangle, Trash2, Mail } from 'lucide-react'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useAuthStore } from '../stores/authStore'
@@ -14,7 +14,9 @@ import DeleteHistoryModal from '../components/settings/DeleteHistoryModal'
 import RevokeConsentModal from '../components/settings/RevokeConsentModal'
 import ArcoExportModal from '../components/settings/ArcoExportModal'
 import ChangePasswordModal from '../components/settings/ChangePasswordModal'
-import ConfirmHideHistoryModal from '../components/settings/ConfirmHideHistoryModal'
+import ConfirmHideHistoryModal, {
+  type ComprobacionDelAlcance,
+} from '../components/settings/ConfirmHideHistoryModal'
 import { crearEnunciado } from '../utils/vozDeMabel'
 import { useChatStore } from '../stores/chatStore'
 
@@ -125,15 +127,18 @@ export default function Settings({
   const [voiceModeEnabled, setVoiceModeEnabled] = useState(true)
   const [ttsEnabled, setTtsEnabled] = useState(true)
   const [previewPlaying, setPreviewPlaying] = useState(false)
-  // CRÍTICO (code-review 2026-05-23 #1): consentScope arranca como
-  // `null` (no como `''`) para que el modal de ConfirmHideHistory
-  // interprete "scope desconocido" como el caso mas restrictivo
-  // (hard delete = lo que backend ACTUALMENTE va a ejecutar para
-  // scope solo_uso o sin consentimiento). Sin esto, una race entre
-  // abrir Settings y la fetch de /users/me/consent-status hace que
-  // un usuario solo_uso vea el copy de soft-hide mientras el backend
-  // hard-deletea — viola Ley 1581 art. 4 lit. d (no engaño).
+  // El consentimiento vigente, que decide si apagar el historial oculta o
+  // borra. Mientras no se sabe (`comprobacionDelAlcance` distinto de
+  // `lista`), el diálogo de apagarlo no deja confirmar: ni el texto de
+  // ocultar ni el de borrar serían verdad seguro (Ley 1581, art. 4).
+  //
+  // Hasta el 2026-10-17 el «no sé» se trataba como «se borra». Con una
+  // carrera entre abrir Ajustes y la respuesta lo sería, pero si la consulta
+  // fallaba a alguien con «También para el estudio…», el diálogo le anunciaba
+  // un borrado que el servidor no iba a hacer (P06).
   const [consentScope, setConsentScope] = useState<string | null>(null)
+  const [comprobacionDelAlcance, setComprobacionDelAlcance] =
+    useState<ComprobacionDelAlcance>('comprobando')
 
   // Active tab — start with the prop value; the parent can change it
   // between mounts via `initialTab` and we react to that.
@@ -278,18 +283,22 @@ export default function Settings({
   // first time the user actually opens Settings, not on every authenticated
   // page load — Settings is now permanently mounted inside StudentLayout.
   const consentScopeLoadedRef = useRef(false)
-  useEffect(() => {
-    if (!open || consentScopeLoadedRef.current) return
-    consentScopeLoadedRef.current = true
+  // Pide el consentimiento. El estado solo cambia al responder (o fallar):
+  // quien vuelve a preguntar pone antes «comprobando».
+  const pedirAlcance = useCallback(() => {
     apiClient
       .get('/users/me/consent-status')
       .then((res) => {
-        if (res.data.scope) {
-          setConsentScope(res.data.scope)
-        }
+        setConsentScope(res.data?.scope ?? null)
+        setComprobacionDelAlcance('lista')
       })
-      .catch(() => {})
-  }, [open])
+      .catch(() => setComprobacionDelAlcance('fallo'))
+  }, [])
+  useEffect(() => {
+    if (!open || consentScopeLoadedRef.current) return
+    consentScopeLoadedRef.current = true
+    pedirAlcance()
+  }, [open, pedirAlcance])
 
   // Reset sub-modal flags when the parent Settings is dismissed. Without
   // this, the component stays mounted (returns null when !open) and any
@@ -368,7 +377,13 @@ export default function Settings({
   function handleSaveHistoryChange(next: boolean) {
     if (saveHistory === next) return // no-op
     if (!next) {
-      // Going OFF — abrir modal de confirmacion.
+      // Going OFF — abrir modal de confirmacion. Si la primera consulta del
+      // consentimiento falló, se pregunta otra vez: sin él, el diálogo no
+      // deja confirmar.
+      if (comprobacionDelAlcance === 'fallo') {
+        setComprobacionDelAlcance('comprobando')
+        pedirAlcance()
+      }
       setShowHideHistory(true)
       return
     }
@@ -416,7 +431,7 @@ export default function Settings({
         type: 'success',
         message:
           data.behavior === 'hard_delete'
-            ? `Tu historial se eliminó (${data.affected_sessions} conversación${data.affected_sessions === 1 ? '' : 'es'})`
+            ? `Tu historial se borró (${data.affected_sessions} conversación${data.affected_sessions === 1 ? '' : 'es'})`
             : `Tu historial se ocultó (${data.affected_sessions} conversación${data.affected_sessions === 1 ? '' : 'es'})`,
       })
       // Refrescar la lista en el sidebar para que las conversaciones
@@ -733,6 +748,7 @@ export default function Settings({
       <ConfirmHideHistoryModal
         open={showHideHistory}
         scope={consentScope}
+        comprobacion={comprobacionDelAlcance}
         onCancel={() => {
           if (!hideHistorySubmitting) setShowHideHistory(false)
         }}
@@ -809,7 +825,7 @@ function PrivacidadSection({
       <SettingsGroup titulo="Qué guarda Mabel">
         <SettingsRow
           etiqueta="Guardar historial de conversaciones"
-          ayuda="Tus conversaciones quedan en la barra lateral para volver a leerlas, y aportan al estudio. Si lo apagas, te preguntamos antes de ocultarlas o borrarlas."
+          ayuda="Tus conversaciones quedan en la barra lateral para volver a leerlas. Si lo apagas, te preguntamos antes de ocultarlas o borrarlas."
           control={
             <Interruptor
               checked={saveHistory}
