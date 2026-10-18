@@ -984,6 +984,7 @@ class ChatService:
 
         # Stream from LLM
         start_time = time.time()
+        fin_de_lo_visible = start_time
         full_response = ""
         # Mensaje para el estudiante cuando el proveedor falla DESPUÉS de
         # haber emitido texto. Viaja en el evento de cierre, no como error.
@@ -1007,8 +1008,15 @@ class ChatService:
                 # Los números que puede dar Mabel (decisión 55): las mismas líneas
                 # que reconoce la segunda capa. Cualquier otro se corta.
                 lineas=_lineas_reconocidas(lineas_crisis),
+                # Tras un corte, la envoltura sigue leyendo sin soltar nada: la segunda
+                # capa y el posfiltro leen también lo cortado (tercera revisión de lo
+                # integrado, problema 1). El cierre espera a esa lectura.
+                leer_tras_el_corte=True,
             ):
                 full_response += token
+                # La latencia del turno es lo que tardó lo que vio el estudiante, sin
+                # la lectura tras un corte.
+                fin_de_lo_visible = time.time()
                 yield f'{{"token": {_json_str(token)}}}'
 
         except ValueError as e:
@@ -1165,7 +1173,7 @@ class ChatService:
             yield _cierre_sin_respuesta(session_id, content, save_history, ERROR_DE_RESPUESTA_VACIA)
             return
 
-        latency_ms = int((time.time() - start_time) * 1000)
+        latency_ms = int((fin_de_lo_visible - start_time) * 1000)
 
         # Post-filter guardrails
         #
@@ -1176,10 +1184,17 @@ class ChatService:
         # revisa bienestar a mano recibía dos filas por el mismo turno.
         # Sigue analizando —de ahí salen las `safety_flags` del mensaje del
         # asistente— pero un turno deja como mucho un evento.
+        #
+        # Lee lo mostrado y, si la envoltura cortó, lo que se llevó el corte
+        # (`texto_cortado`, que no se guarda ni se muestra): sus claves cuentan
+        # igual, venga como venga troceada la respuesta (tercera revisión de lo
+        # integrado, problema 1). Las `safety_flags` pueden llevar entonces una
+        # clave que no está en el texto guardado; nunca el texto.
         post_risk = None
         if self.guardrails:
+            texto_cortado = corte.get("texto_cortado")
             post_risk = await self.guardrails.post_filter(
-                content=full_response,
+                content=f"{full_response}\n\n{texto_cortado}" if texto_cortado else full_response,
                 session_id=session_id,
                 user_id=user_id,
                 record_event=not (pre_risk and pre_risk.get("event_recorded")),

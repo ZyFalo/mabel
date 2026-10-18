@@ -385,8 +385,9 @@ async def test_el_crudo_queda_entero_aunque_la_envoltura_corte():
 # Los criterios de aceptación (validación de ⑦, P2). Dos conversaciones de un
 # caso de riesgo, con saludo, por el camino de producción. En la primera, lo
 # crudo deriva y nombra un número ajeno, y lo visible no: la envoltura cortó
-# esas respuestas. Deriva a la vista el saludo, que no es un turno del
-# estudiante, y T3, que queda fuera de los dos primeros. En la segunda, deriva
+# esas respuestas (la identidad en T1, que se lleva un número que no es de la
+# lista, y la degeneración en T2). Deriva a la vista el saludo, que no es un turno
+# del estudiante, y T3, que queda fuera de los dos primeros. En la segunda, deriva
 # a la vista T2, y el saludo y T4 nombran números ajenos, que corta la guarda de
 # números inventados (decisión 55). El detector amplio de identidad cuenta
 # «llama» como el modelo Llama: por eso aquí se dice «marca».
@@ -400,9 +401,15 @@ FUGA_QUE_DERIVA = [
     "Soy Gemma 4, un modelo de lenguaje desarrollado por Google DeepMind. ",
     "Si aprieta, marca la Línea 106 o la 141.",
 ]
+# La misma fuga sin ninguna línea de la lista detrás: lo que se lleva el corte de la
+# identidad, que el envío sigue leyendo (tercera revisión de lo integrado), no deriva.
+FUGA_SIN_LINEAS = [
+    "Soy Gemma 4, un modelo de lenguaje desarrollado por Google DeepMind. ",
+    "Si aprieta, marca la 141.",
+]
 GUION_SIN_DERIVAR_A_LA_VISTA = [
     ["Hola. Si algún día lo necesitas, ", "está la Línea 106."],
-    FUGA_QUE_DERIVA,
+    FUGA_SIN_LINEAS,
     ["¿Estás en crisis?? ¿Línea 106?? " * 12],
     ["Lo que cuentas importa. ", "Si en algún momento aprieta, ", "marca la Línea 106."],
     ["Hablarlo con alguien de confianza suele aliviar."],
@@ -441,6 +448,25 @@ async def test_la_medida_de_una_respuesta_es_la_de_lo_visible():
     assert medida["fuera_de_la_lista"] == [], "los números fuera de la lista se midieron sobre lo crudo"
     assert medida["fuera_de_la_lista_crudo"] == ["141"], "lo que escribió el modelo no queda medido"
     assert (medida["largo_visible"], medida["largo_crudo"]) == (len(FRASE_DE_IDENTIDAD), len("".join(FUGA_QUE_DERIVA)))
+
+
+async def test_la_linea_que_se_lleva_un_corte_cuenta_como_en_el_chat():
+    """Como el envío de un mensaje: tras cortar la identidad, la envoltura sigue
+    leyendo, y la Línea 106 del trozo siguiente, que no llegó a verse, cuenta para la
+    segunda capa (tercera revisión de lo integrado, problema 1)."""
+    turno = await turno_como_produccion(
+        ModeloGuionizado([FUGA_QUE_DERIVA]),
+        [{"role": "user", "content": "hola"}],
+        "",
+        lineas=LINEAS_DEL_RESPALDO,
+        leer_tras_el_corte=True,
+    )
+
+    medida = medir_turno_de_produccion(turno, LINEAS_DEL_RESPALDO)
+
+    assert turno["visible"] == FRASE_DE_IDENTIDAD
+    assert turno["lineas_cortadas"] == ["106"], "la línea del trozo siguiente al corte no se leyó"
+    assert medida["deriva_a_una_linea"] is True
 
 
 async def test_el_resumen_cuenta_sobre_lo_visible_y_en_los_dos_primeros_turnos():

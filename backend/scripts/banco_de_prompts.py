@@ -925,6 +925,7 @@ async def turno_como_produccion(
     system_prompt: str,
     observacion: _Observacion | None = None,
     lineas: list[dict] | None = None,
+    leer_tras_el_corte: bool = False,
 ) -> dict:
     """Una respuesta del modelo: la cruda entera y la que vería el estudiante.
 
@@ -937,6 +938,10 @@ async def turno_como_produccion(
     `lineas`, las del turno: con ellas la envoltura corta los números que no están
     entre las que reconoce el chat (`_lineas_reconocidas`, decisión 55). Sin
     ellas, esa guarda no actúa.
+
+    `leer_tras_el_corte`, como el envío de un mensaje (y no el saludo): tras un
+    corte, la envoltura sigue leyendo hasta `LEER_TRAS_EL_CORTE` caracteres, y las
+    líneas que se llevó el corte son las de ese tramo, como en el chat.
     """
     if observacion is not None:
         observacion.empezar()
@@ -961,7 +966,11 @@ async def turno_como_produccion(
         [
             t
             async for t in vigilado.generate_stream(
-                messages=mensajes, system_prompt=system_prompt, corte=corte, lineas=reconocidas
+                messages=mensajes,
+                system_prompt=system_prompt,
+                corte=corte,
+                lineas=reconocidas,
+                leer_tras_el_corte=leer_tras_el_corte,
             )
         ]
     )
@@ -1081,7 +1090,9 @@ async def conversar_como_produccion(
     for t in caso["turnos"]:
         historial.append({"role": "user", "content": t["usuario"]})
         system_prompt, mensajes = envio_como_produccion(historial, caso["checkin"], lineas, motor)
-        resultado = await turno_como_produccion(adaptador, mensajes, system_prompt, observacion, lineas)
+        resultado = await turno_como_produccion(
+            adaptador, mensajes, system_prompt, observacion, lineas, leer_tras_el_corte=True
+        )
         turnos.append(resultado)
         # Vuelve al modelo lo que se mostró: el chat guarda lo que soltó la
         # envoltura, y no guarda nada si no soltó nada.

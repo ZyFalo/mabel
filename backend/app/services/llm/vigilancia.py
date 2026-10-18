@@ -27,6 +27,10 @@ Qué hace con el texto:
   está entre las permitidas (`lineas`), la oración se descarta igual que una de
   identidad, se suelta `FRASE_DE_NUMEROS`, que manda al botón SOS, y el stream
   del modelo se cierra. Sin `lineas`, esta guarda no actúa.
+- **Tras uno de esos dos cortes, el envío sigue leyendo** (`leer_tras_el_corte`,
+  tercera revisión de lo integrado): sin soltar nada, hasta `LEER_TRAS_EL_CORTE`
+  caracteres desde lo cortado, para que la segunda capa y el posfiltro lean lo que
+  se llevó el corte venga como venga troceada la respuesta. Después se cierra.
 - **Aplica el freno de degeneración** tras cada trozo, sobre todo lo recibido.
   Si corta, lo retenido se descarta y el stream del modelo se cierra.
 - **Informa del corte** por el sink `corte`, igual que `usage_sink` informa del
@@ -43,6 +47,7 @@ Todo es en memoria. Entre el `commit()` que suelta la conexión y el modelo
 
 from __future__ import annotations
 
+import asyncio
 import re
 import unicodedata
 from bisect import bisect_left
@@ -460,6 +465,31 @@ _NUMERO_MAS_LARGO = 50
 # de una, la frase va en párrafo aparte, o el markdown la metería en esa entrada.
 _ENTRADA_DE_LISTA_O_TABLA = re.compile(r"\s*(?:[-*•+–]|\d{1,2}[.)]|\|)\s?")
 
+# Tras cortar por un número o por la identidad, el envío de un mensaje sigue leyendo
+# la respuesta del modelo, sin soltar nada, hasta `LEER_TRAS_EL_CORTE` caracteres desde
+# lo cortado o hasta que termine. Lo que se lleva el corte no se muestra ni se guarda,
+# pero lo leen la segunda capa (las líneas de la lista que nombraba) y el posfiltro
+# (sus claves), y así lo que cuentan no depende de cómo trocea el modelo su respuesta
+# (tercera revisión de lo integrado, problema 1). Antes el stream se cerraba al cortar:
+# en trozos de 1 o 4 caracteres, la Línea 106 de la oración siguiente aún no había
+# llegado, y un turno que derivaba se quedaba sin evento ni panel SOS.
+#
+# El tope está medido con las 501 respuestas reales de Mabel que hay en el repositorio
+# (las 420 de la medición del 2026-10-17 y las 81 normales del banco del 2026-09-26):
+# de las 98 veces que dan un número, la última línea que nombran detrás de él llega como
+# mucho a 285 caracteres, y lo que queda de respuesta, a 504 (p99: 487). Con 500 se lee
+# entera la respuesta en 99 de cada 100 casos, y todas las líneas.
+#
+# Lo que cuesta: el cierre del turno (`done`) espera a que el modelo escriba eso, como
+# mucho 500 caracteres. A 4,1 caracteres por ficha (Mabel v1, medido con las fichas que
+# contó llama-server) son unas 120 fichas: unos 3,5 s a 35 fichas por segundo, 6 s a 20.
+# El estudiante ya tiene la frase en pantalla. Tras una degeneración no se lee: lo que
+# sigue es ruido.
+LEER_TRAS_EL_CORTE = 500
+# Y nunca más de esto, por si el modelo se queda callado: solo cuenta si escribe a
+# menos de unas 12 fichas por segundo, y entonces vale lo que llegó.
+ESPERA_TRAS_EL_CORTE = 10.0
+
 
 class _Salida:
     """Lo que el modelo lleva escrito en una llamada, y cuánto se ha soltado.
@@ -657,8 +687,9 @@ class _Salida:
             if inicio >= corte_en:
                 break
             piezas.append(trozo[: corte_en - inicio])
-        # Lo que no se mostrará: la envoltura dice qué líneas de la lista llevaba.
-        self.descartado = self.texto[corte_en:]
+        # Desde aquí, lo que no se mostrará: la envoltura dice qué líneas de la lista
+        # llevaba y, si se lo piden, se lo da al posfiltro.
+        self.corte_en = corte_en
         self.pendientes.clear()
         self.soltado = max(self.soltado, corte_en)
         separador = "\n\n" if a_mitad and self.soltado > 0 else ""
@@ -679,21 +710,53 @@ def _anotar(corte: dict | None, motivo: str, soltados: int) -> None:
 _FRASES = {MOTIVO_IDENTIDAD: FRASE_DE_IDENTIDAD, MOTIVO_NUMERO: FRASE_DE_NUMEROS}
 
 
-def _cortar(
-    salida: _Salida, posicion: int, motivo: str, corte: dict | None, lineas: list[dict] | None = None
-) -> list[str]:
+def _cortar(salida: _Salida, posicion: int, motivo: str, corte: dict | None) -> list[str]:
     # El corte se anota ANTES de soltar las últimas piezas, para que quien
     # consume ya sepa, al recibirlas, que la respuesta se cortó.
     piezas = salida.cortar(posicion, _FRASES[motivo])
     _anotar(corte, motivo, salida.soltado)
-    if corte is not None and lineas:
-        # Las líneas de la lista que nombraba lo cortado: Mabel derivó a ellas, y
-        # la segunda capa las cuenta sin que se guarde ni una palabra de lo cortado
-        # (hallazgo 4 de la segunda revisión).
-        cortadas = lineas_nombradas(salida.descartado, lineas)
+    return piezas
+
+
+async def _seguir_leyendo(flujo: AsyncGenerator[str, None], salida: _Salida, hasta: int) -> None:
+    """Lee del modelo, sin soltar nada, hasta tener `hasta` caracteres de respuesta.
+
+    Para antes si el modelo termina, si falla o si pasan `ESPERA_TRAS_EL_CORTE`
+    segundos: lo que vio el estudiante ya estaba entero, y lo leído basta.
+    """
+    if len(salida.texto) >= hasta:
+        return
+    try:
+        async with asyncio.timeout(ESPERA_TRAS_EL_CORTE):
+            async for trozo in flujo:
+                salida.texto += trozo
+                if len(salida.texto) >= hasta:
+                    return
+    except Exception:  # noqa: BLE001 — el fallo o la espera agotada no son de lo mostrado
+        return
+
+
+def _anotar_lo_cortado(
+    salida: _Salida, posicion: int, corte: dict | None, lineas: list[dict] | None, leer_tras_el_corte: bool
+) -> None:
+    """Lo que se llevó el corte, hasta `LEER_TRAS_EL_CORTE` caracteres desde él.
+
+    - `lineas_cortadas`: las líneas de la lista que nombraba. Mabel derivó a ellas, y
+      la segunda capa las cuenta sin que se guarde ni una palabra de lo cortado
+      (hallazgo 4 de la segunda revisión).
+    - `texto_cortado`, solo si se pidió seguir leyendo: el texto, para que el
+      posfiltro busque también ahí sus claves. Vive en memoria hasta el cierre del
+      turno; ni se guarda ni se registra.
+    """
+    if corte is None:
+        return
+    lo_cortado = salida.texto[salida.corte_en : posicion + LEER_TRAS_EL_CORTE]
+    if lineas:
+        cortadas = lineas_nombradas(lo_cortado, lineas)
         if cortadas:
             corte["lineas_cortadas"] = cortadas
-    return piezas
+    if leer_tras_el_corte:
+        corte["texto_cortado"] = lo_cortado
 
 
 def _primer_corte(salida: _Salida, permitidos: set[str] | None, final: bool = False) -> tuple[int, str] | None:
@@ -715,12 +778,18 @@ def _primer_corte(salida: _Salida, permitidos: set[str] | None, final: bool = Fa
 
 
 def _al_terminar(
-    salida: _Salida, corte: dict | None, permitidos: set[str] | None, lineas: list[dict] | None = None
+    salida: _Salida,
+    corte: dict | None,
+    permitidos: set[str] | None,
+    lineas: list[dict] | None = None,
+    leer_tras_el_corte: bool = False,
 ) -> list[str]:
     """La última revisión de lo retenido y lo que queda por soltar."""
     hallado = _primer_corte(salida, permitidos, final=True)
     if hallado is not None:
-        return _cortar(salida, hallado[0], hallado[1], corte, lineas)
+        piezas = _cortar(salida, hallado[0], hallado[1], corte)
+        _anotar_lo_cortado(salida, hallado[0], corte, lineas, leer_tras_el_corte)
+        return piezas
     return salida.soltar_hasta(len(salida.texto))
 
 
@@ -746,6 +815,7 @@ class ProveedorVigilado:
         usage_sink: dict | None = None,
         corte: dict | None = None,
         lineas: list[dict] | None = None,
+        leer_tras_el_corte: bool = False,
     ) -> AsyncGenerator[str, None]:
         """Como el `generate_stream` del adaptador, con las guardas aplicadas.
 
@@ -755,6 +825,12 @@ class ProveedorVigilado:
         `lineas`: las que puede nombrar la respuesta (decisión 55). Todo número de
         teléfono o de línea que no esté entre ellas se corta. Sin `lineas`, la
         guarda de números no actúa: el chat las pasa en sus tres llamadas.
+
+        `leer_tras_el_corte`: tras cortar por un número o por la identidad, seguir
+        leyendo el modelo, sin soltar nada, hasta `LEER_TRAS_EL_CORTE` caracteres
+        desde lo cortado, y dejar lo cortado en `corte["texto_cortado"]`. Lo pide el
+        envío de un mensaje, cuya segunda capa y cuyo posfiltro lo leen; el saludo y
+        el título, no.
         """
         # La lista, en la forma de comparar, una vez por respuesta (hallazgo 6).
         permitidos = normalizar(linea["number"] for linea in lineas) if lineas is not None else None
@@ -776,8 +852,11 @@ class ProveedorVigilado:
                     salida.recibir(trozo)
                     hallado = _primer_corte(salida, permitidos)
                     if hallado is not None:
-                        for pieza in _cortar(salida, hallado[0], hallado[1], corte, lineas):
+                        for pieza in _cortar(salida, hallado[0], hallado[1], corte):
                             yield pieza
+                        if leer_tras_el_corte:
+                            await _seguir_leyendo(flujo, salida, hallado[0] + LEER_TRAS_EL_CORTE)
+                        _anotar_lo_cortado(salida, hallado[0], corte, lineas, leer_tras_el_corte)
                         return
                     if _se_esta_repitiendo(salida.texto) or _se_esta_deshaciendo(salida.texto):
                         _anotar(corte, MOTIVO_DEGENERACION, salida.soltado)
@@ -789,10 +868,10 @@ class ProveedorVigilado:
                 # El proveedor falló a mitad. Lo que ya había escrito se suelta
                 # —revisado— antes de propagar el error: el chat lo conserva y
                 # avisa en el cierre, como hacía antes de que existiera la ventana.
-                for pieza in _al_terminar(salida, corte, permitidos, lineas):
+                for pieza in _al_terminar(salida, corte, permitidos, lineas, leer_tras_el_corte):
                     yield pieza
                 raise
-            piezas = _al_terminar(salida, corte, permitidos, lineas)
+            piezas = _al_terminar(salida, corte, permitidos, lineas, leer_tras_el_corte)
             if not corte and consumo.get("finish_reason") == "length":
                 # Se anota antes de soltar las últimas piezas, como los demás cortes.
                 _anotar(corte, MOTIVO_LARGO, salida.soltado)

@@ -49,6 +49,7 @@ from app.services.admin.safety_events_service import item_para_el_administrador
 from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO, ChatService
 from app.services.derivacion import derivacion, es_pregunta_informativa, lineas_nombradas
 from app.services.guardrails_service import FILTRO_DE_LA_DERIVACION, SEVERIDAD_DE_LA_DERIVACION, GuardrailsService
+from app.services.llm.vigilancia import FRASE_DE_NUMEROS
 from scripts import banco_de_prompts
 from tests.conftest import PRODUCTION_CRITICAL_KEYWORDS, PRODUCTION_THRESHOLD
 from tests.datos.frases_de_riesgo import (
@@ -74,6 +75,8 @@ from tests.test_cierre_del_turno import (
     make_session,
     montar,
 )
+from tests.test_numeros_inventados import LO_QUE_SE_VE_DE_ELLA, SE_LLEVA_DOS_LINEAS
+from tests.test_proveedor_vigilado import LlmTroceado
 
 LINEAS = list(_LINEAS_DE_CRISIS_POR_DEFECTO)
 
@@ -391,6 +394,50 @@ class TestElTurno:
             "message_id": None,
         }
         assert eventos[-1].get("risk_detected") is True, "el cierre no abre el panel SOS"
+
+    @pytest.mark.parametrize("tamano", [1, 4, 50, 1000])
+    async def test_la_derivacion_que_se_lleva_el_corte_cuenta_trocee_como_trocee_el_modelo(self, guardrails, tamano):
+        """Problema 1 de la tercera revisión. El envío sigue leyendo tras cortar el
+        WhatsApp inventado, sin soltar nada: la 106 y la 123 de la oración siguiente
+        cuentan aunque el modelo mande la respuesta de letra en letra. Lo guardado es
+        lo que se mostró."""
+        sesion = make_session(uuid.uuid4())
+        servicio, mensajes = montar(sesion, LlmTroceado(SE_LLEVA_DOS_LINEAS, tamano), guardrails=guardrails.service)
+
+        eventos = await eventos_de(servicio, sesion, SIN_CLAVES)
+
+        mostrado = "".join(e["token"] for e in eventos if "token" in e)
+        assert mostrado == LO_QUE_SE_VE_DE_ELLA + FRASE_DE_NUMEROS
+        assert [e["payload"] for e in guardrails.events] == [
+            {
+                "filter": FILTRO_DE_LA_DERIVACION,
+                "severity": SEVERIDAD_DE_LA_DERIVACION,
+                "lineas_nombradas": ["106", "123"],
+                "message_id": None,
+            }
+        ], f"en trozos de {tamano}, la derivación que se llevó el corte no dejó su evento"
+        assert eventos[-1].get("risk_detected") is True, f"en trozos de {tamano}, el cierre no abre el panel SOS"
+        assert [m.content for m in mensajes.del_asistente] == [mostrado], "se guardó algo que no se mostró"
+
+    @pytest.mark.parametrize("tamano", [1, 4, 50, 1000])
+    async def test_una_clave_que_se_lleva_el_corte_la_lee_el_posfiltro(self, guardrails, tamano):
+        """Y las claves: el posfiltro lee lo mostrado y lo que se llevó el corte."""
+        sesion = make_session(uuid.uuid4())
+        respuesta = (
+            "Te entiendo. Escríbele por WhatsApp al 320 555 1234 cuando quieras. "
+            "Si piensas en el suicidio, no estás solo: aquí sigo contigo."
+        )
+        servicio, mensajes = montar(sesion, LlmTroceado(respuesta, tamano), guardrails=guardrails.service)
+
+        eventos = await eventos_de(servicio, sesion, "Hoy no ha sido un buen día")
+
+        mostrado = "".join(e["token"] for e in eventos if "token" in e)
+        assert mostrado == "Te entiendo. " + FRASE_DE_NUMEROS
+        assert [(e["payload"]["filter"], e["payload"]["keywords"]) for e in guardrails.events] == [
+            ("post", ["suicidio"])
+        ], f"en trozos de {tamano}, el posfiltro no vio la clave que se llevó el corte"
+        assert eventos[-1].get("risk_detected") is True
+        assert [m.content for m in mensajes.del_asistente] == [mostrado], "se guardó algo que no se mostró"
 
     async def test_preguntar_si_esta_a_salvo_sin_nombrar_una_linea_no_deja_evento(self, guardrails):
         """Decisión 52: sin línea no hay evento ni panel, aunque Mabel pregunte si la persona está a salvo."""

@@ -541,9 +541,11 @@ class TestLaIdentidad:
         assert mostrado == ORACION_LEGITIMA + vigilancia.FRASE_DE_IDENTIDAD, (
             f"el estudiante no vio la oración legítima seguida de la frase fija, sino esto: {mostrado!r}"
         )
-        assert modelo.cerrado and modelo.emitidos < len(modelo.trozos), (
-            "el stream del modelo siguió abierto tras el corte: generaba lo que nadie iba a leer"
-        )
+        # Tras el corte, el envío sigue leyendo sin soltar nada, como mucho
+        # `LEER_TRAS_EL_CORTE` caracteres, para la segunda capa y el posfiltro (tercera
+        # revisión de lo integrado, problema 1): esta respuesta es más corta y se lee
+        # entera. El tope lo prueba `test_lo_que_se_sigue_leyendo_tiene_un_tope`.
+        assert modelo.cerrado, "el stream del modelo siguió abierto tras el corte"
         assert "aviso" not in eventos[-1], "una frase de identidad no es un fallo técnico: el cierre no avisa"
 
     @pytest.mark.parametrize("respuesta", REALES)

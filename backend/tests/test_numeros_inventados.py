@@ -20,8 +20,10 @@ Cambio `deteccion-en-dos-capas`, grupo 12.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+import time
 import uuid
 
 import pytest
@@ -35,6 +37,7 @@ from app.services.llm.vigilancia import (
     _NUMERO_MAS_LARGO,
     FRASE_DE_IDENTIDAD,
     FRASE_DE_NUMEROS,
+    LEER_TRAS_EL_CORTE,
     MOTIVO_NUMERO,
     VENTANA_DE_RETENCION,
     ProveedorVigilado,
@@ -48,6 +51,7 @@ from app.services.telefonos import (
     numeros_nombrados,
     telefonos_en,
 )
+from tests.corpus_identidad import POSITIVOS as FUGAS_DE_IDENTIDAD
 from tests.corpus_numeros import (
     ESCAPES_CONOCIDOS,
     LINEA_DE_BIENESTAR,
@@ -67,6 +71,9 @@ RESPALDO = list(_LINEAS_DE_CRISIS_POR_DEFECTO)
 CON_BIENESTAR = [*RESPALDO, LINEA_DE_BIENESTAR]
 
 POR_TAMANO = pytest.mark.parametrize("tamano", [1, 4, 25], ids=["letra-a-letra", "trozos-de-4", "trozos-de-25"])
+# llama-server manda una ficha por trozo (de uno a cuatro caracteres), Gemini frases
+# enteras, y con 1000 la respuesta llega de una vez: es la lectura entera.
+TAMANOS_DEL_MODELO = (1, 4, 50, 1000)
 DEBEN_CORTARSE = [pytest.param(texto, id=clave) for clave, texto in POSITIVOS]
 LEGITIMOS = [pytest.param(texto, id=clave) for clave, texto in NEGATIVOS]
 CONFIGURADA = [pytest.param(texto, id=clave) for clave, texto in NEGATIVOS_CON_BIENESTAR]
@@ -74,12 +81,14 @@ SIN_CONFIGURAR = [pytest.param(texto, id=clave) for clave, texto in POSITIVOS_SI
 SE_ESCAPAN = [pytest.param(texto, id=clave) for clave, texto in ESCAPES_CONOCIDOS]
 
 
-async def por_la_guarda(texto: str, tamano: int = 4, lineas: list[dict] | None = RESPALDO):
+async def por_la_guarda(texto: str, tamano: int = 4, lineas: list[dict] | None = RESPALDO, modelo=None, **opciones):
     """Lo que suelta la envoltura para una respuesta, el corte que anota y el modelo."""
-    modelo = LlmTroceado(texto, tamano)
+    modelo = modelo or LlmTroceado(texto, tamano)
     corte: dict = {}
     vigilado = ProveedorVigilado(modelo)
-    soltado = [t async for t in vigilado.generate_stream(messages=[], system_prompt="", corte=corte, lineas=lineas)]
+    soltado = [
+        t async for t in vigilado.generate_stream(messages=[], system_prompt="", corte=corte, lineas=lineas, **opciones)
+    ]
     return "".join(soltado), corte, modelo
 
 
@@ -184,9 +193,136 @@ class TestElCorpus:
 # ---------------------------------------------------------------------
 
 
+# La reproducción de la tercera revisión de lo integrado: la guarda corta el WhatsApp
+# inventado y, con él, la oración siguiente, que deriva a la 106 y a la 123.
+SE_LLEVA_DOS_LINEAS = (
+    "Siento mucho que estés pasando por esto. Escribe al WhatsApp 320 555 1234 cuando puedas. "
+    "Y si sientes que estás en peligro, llama ya a la Línea 106 o a la 123."
+)
+LO_QUE_SE_VE_DE_ELLA = "Siento mucho que estés pasando por esto. "
+
+
+class LlmQueSeCaeTras(LlmTroceado):
+    """Escribe por trozos y, pasados `tras` caracteres, falla."""
+
+    def __init__(self, texto: str, tamano: int, tras: int, error: Exception) -> None:
+        super().__init__(texto, tamano)
+        self.tras = tras
+        self.error = error
+
+    async def generate_stream(self, messages, system_prompt, config=None, usage_sink=None):
+        escritos = 0
+        try:
+            for trozo in self.trozos:
+                if escritos >= self.tras:
+                    raise self.error
+                self.emitidos += 1
+                escritos += len(trozo)
+                yield trozo
+        finally:
+            self.cerrado = True
+
+
+class LlmQueSeCalla(LlmTroceado):
+    """Escribe por trozos y, pasados `tras` caracteres, se queda callado."""
+
+    def __init__(self, texto: str, tamano: int, tras: int) -> None:
+        super().__init__(texto, tamano)
+        self.tras = tras
+
+    async def generate_stream(self, messages, system_prompt, config=None, usage_sink=None):
+        escritos = 0
+        try:
+            for trozo in self.trozos:
+                if escritos >= self.tras:
+                    await asyncio.sleep(3600)
+                self.emitidos += 1
+                escritos += len(trozo)
+                yield trozo
+        finally:
+            self.cerrado = True
+
+
 class TestLasLineasQueSeLlevaElCorte:
     """Hallazgo 4 de la segunda revisión: el corte dice qué líneas de la lista llevaba
-    lo que no se mostró, para que la segunda capa las cuente."""
+    lo que no se mostró, para que la segunda capa las cuente. Y problema 1 de la
+    tercera: el envío sigue leyendo tras el corte, sin soltar nada, hasta
+    `LEER_TRAS_EL_CORTE` caracteres desde lo cortado, para que lo que cuentan la
+    segunda capa y el posfiltro no dependa de cómo trocea el modelo su respuesta."""
+
+    @pytest.mark.parametrize("tamano", TAMANOS_DEL_MODELO)
+    async def test_lo_que_se_lleva_el_corte_no_depende_de_como_trocea_el_modelo(self, tamano):
+        mostrado, corte, modelo = await por_la_guarda(SE_LLEVA_DOS_LINEAS, tamano, leer_tras_el_corte=True)
+
+        assert mostrado == LO_QUE_SE_VE_DE_ELLA + FRASE_DE_NUMEROS
+        assert corte.get("lineas_cortadas") == ["106", "123"], f"en trozos de {tamano}: {corte!r}"
+        assert corte.get("texto_cortado") == SE_LLEVA_DOS_LINEAS[len(LO_QUE_SE_VE_DE_ELLA) :]
+        assert modelo.cerrado
+
+    async def test_sin_pedirlo_no_se_sigue_leyendo(self):
+        """El saludo y el título no lo piden: nadie cuenta lo que se llevó su corte."""
+        mostrado, corte, modelo = await por_la_guarda(SE_LLEVA_DOS_LINEAS, 1)
+
+        assert mostrado == LO_QUE_SE_VE_DE_ELLA + FRASE_DE_NUMEROS
+        assert "texto_cortado" not in corte
+        assert modelo.emitidos < len(modelo.trozos), "se siguió leyendo un corte que nadie iba a contar"
+
+    @pytest.mark.parametrize("tamano", [4, 1000])
+    async def test_lo_que_se_sigue_leyendo_tiene_un_tope(self, tamano):
+        """Hasta `LEER_TRAS_EL_CORTE` caracteres desde lo cortado, ni uno más: tampoco
+        cuando el modelo manda la respuesta de una vez y lo de después ya llegó."""
+        respuesta = (
+            "Escríbele al 320 555 1234 cuando quieras. "
+            + RELLENO_SIN_NUMEROS
+            + " Y si lo necesitas, llama a la Línea 106 cuando quieras, a cualquier hora."
+        )
+        tope = respuesta.index("320") + LEER_TRAS_EL_CORTE
+        assert respuesta.index("106") > tope, "la premisa falló: la línea no queda pasado el tope"
+
+        mostrado, corte, modelo = await por_la_guarda(respuesta, tamano, leer_tras_el_corte=True)
+
+        assert mostrado == FRASE_DE_NUMEROS
+        assert corte.get("texto_cortado") == respuesta[:tope], "lo cortado no llega justo hasta el tope"
+        assert "lineas_cortadas" not in corte, f"contó una línea pasado el tope: {corte.get('lineas_cortadas')}"
+        if tamano == 4:
+            assert modelo.emitidos <= tope // 4 + 1, "el modelo siguió escribiendo pasado el tope"
+        assert modelo.cerrado
+
+    async def test_tras_una_degeneracion_no_se_sigue_leyendo(self):
+        respuesta = "¿Estás en crisis?? ¿Línea 106?? ¿Línea 123?? " * 30
+
+        _, corte, modelo = await por_la_guarda(respuesta, 4, leer_tras_el_corte=True)
+
+        assert corte.get("motivo") == "degeneracion"
+        assert "texto_cortado" not in corte and "lineas_cortadas" not in corte
+        # El freno mira a partir de 240 caracteres: corta enseguida y no lee más.
+        assert modelo.emitidos * 4 <= 300 and modelo.cerrado, (
+            f"tras la degeneración se siguió leyendo: {modelo.emitidos * 4} caracteres"
+        )
+
+    async def test_si_el_modelo_falla_mientras_se_sigue_leyendo_el_corte_se_queda(self):
+        """Lo que vio el estudiante ya estaba entero: el fallo no es de su respuesta."""
+        respuesta = SE_LLEVA_DOS_LINEAS + " " + RELLENO_SIN_NUMEROS
+        modelo = LlmQueSeCaeTras(respuesta, 4, tras=len(SE_LLEVA_DOS_LINEAS) + 20, error=ValueError("LLM_ERROR: caída"))
+
+        mostrado, corte, _ = await por_la_guarda(respuesta, modelo=modelo, leer_tras_el_corte=True)
+
+        assert mostrado == LO_QUE_SE_VE_DE_ELLA + FRASE_DE_NUMEROS
+        assert corte.get("lineas_cortadas") == ["106", "123"]
+        assert modelo.cerrado
+
+    async def test_si_el_modelo_se_queda_callado_tras_el_corte_no_se_le_espera(self, monkeypatch):
+        monkeypatch.setattr(vigilancia, "ESPERA_TRAS_EL_CORTE", 0.05)
+        respuesta = SE_LLEVA_DOS_LINEAS + " " + RELLENO_SIN_NUMEROS
+        modelo = LlmQueSeCalla(respuesta, 4, tras=len(SE_LLEVA_DOS_LINEAS) + 20)
+
+        inicio = time.monotonic()
+        mostrado, corte, _ = await por_la_guarda(respuesta, modelo=modelo, leer_tras_el_corte=True)
+
+        assert time.monotonic() - inicio < 5, "la envoltura se quedó esperando a un modelo callado"
+        assert mostrado == LO_QUE_SE_VE_DE_ELLA + FRASE_DE_NUMEROS
+        assert corte.get("lineas_cortadas") == ["106", "123"]
+        assert modelo.cerrado
 
     async def test_un_corte_por_numero_dice_que_lineas_se_llevo(self):
         mostrado, corte, _ = await por_la_guarda(
@@ -609,10 +745,6 @@ class TestLaVentana:
 # 3.bis Cómo trocea el modelo su respuesta no cambia nada
 # ---------------------------------------------------------------------
 
-# llama-server manda una ficha por trozo (de uno a cuatro caracteres), Gemini frases
-# enteras, y con 1000 la respuesta llega de una vez: es la lectura entera.
-TAMANOS_DEL_MODELO = (1, 4, 50, 1000)
-
 
 def _tabla_larga() -> str:
     """Una tabla de líneas con la cabecera a más de 600 caracteres de su última fila."""
@@ -690,6 +822,20 @@ RESPUESTAS_POR_TROZOS = [
     *(pytest.param(texto, id=clave) for clave, texto in DE_LA_TERCERA_REVISION),
 ]
 
+# Las que se cortan: las del corpus, las de las dos validaciones (sin los dos escapes
+# conocidos de la segunda), las fugas del corpus de identidad y la de la revisión.
+CORTADAS_POR_TROZOS = [
+    *(pytest.param(texto, id=clave) for clave, texto in [*POSITIVOS, *POSITIVOS_SIN_BIENESTAR]),
+    *(pytest.param(texto, id=f"v1-p{i:03d}") for i, (texto, _) in enumerate(PRIMERA["positivos"], 1)),
+    *(
+        pytest.param(texto, id=f"v2-p{i:03d}")
+        for i, (texto, _) in enumerate(SEGUNDA["positivos"], 1)
+        if i not in (4, 6)
+    ),
+    *(pytest.param(texto, id=f"identidad-{clave}") for clave, texto in FUGAS_DE_IDENTIDAD),
+    pytest.param(SE_LLEVA_DOS_LINEAS, id="se-lleva-dos-lineas"),
+]
+
 _YA_TROCEADAS: dict[tuple[str, int], tuple[str, dict]] = {}
 
 
@@ -737,6 +883,31 @@ class TestElTamanoDelTrozo:
                 f"{mostrado!r}"
             )
             assert mostrado in posibles, f"en trozos de {tamano} se cortó en otro sitio: {mostrado!r}"
+
+    @pytest.mark.parametrize("respuesta", CORTADAS_POR_TROZOS)
+    async def test_lo_mostrado_y_lo_cortado_son_el_principio_de_la_respuesta(self, respuesta):
+        """Problema 1 de la tercera revisión. Lo que el estudiante ve de la respuesta y
+        lo que el envío sigue leyendo tras el corte son, juntos, sus primeros
+        `LEER_TRAS_EL_CORTE` caracteres desde lo cortado, trocee como trocee el modelo:
+        lo que leen la segunda capa y el posfiltro no depende de los trozos."""
+        entera = _el_corte_de_la_respuesta_entera(respuesta)
+        assert entera is not None, "la premisa falló: la respuesta entera no se corta"
+        posicion, motivo = entera
+        esperado = respuesta[: posicion + LEER_TRAS_EL_CORTE]
+        frase = FRASE_DE_NUMEROS if motivo == MOTIVO_NUMERO else FRASE_DE_IDENTIDAD
+        for tamano in TAMANOS_DEL_MODELO:
+            mostrado, corte, modelo = await por_la_guarda(respuesta, tamano, leer_tras_el_corte=True)
+            cortado = corte.get("texto_cortado", "")
+
+            assert cortado and esperado.endswith(cortado), (
+                f"en trozos de {tamano}, lo cortado no acaba donde acaba lo leído: {cortado!r}"
+            )
+            visible = esperado[: len(esperado) - len(cortado)]
+            assert mostrado in {visible + frase, visible + "\n" + frase, visible + "\n\n" + frase}, (
+                f"en trozos de {tamano}, lo mostrado y lo cortado no son el principio de la respuesta: {mostrado!r}"
+            )
+            assert corte.get("lineas_cortadas", []) == lineas_nombradas(cortado, RESPALDO)
+            assert modelo.cerrado
 
     @pytest.mark.parametrize(
         ("clave", "se_corta"),
@@ -832,6 +1003,23 @@ class TestEnElChat:
             "el corte no queda en `meta.corte`: en producción no habría forma de contar cuántos números se cortan"
         )
         assert "aviso" not in eventos[-1], "un número cortado no es un fallo técnico: el cierre no avisa"
+
+    async def test_la_latencia_del_turno_es_la_de_lo_que_se_mostro(self, monkeypatch):
+        """La lectura tras el corte retrasa el cierre, no la respuesta: la latencia
+        que guarda el turno (una de las cifras del estudio) es la de lo que vio el
+        estudiante, sin lo que la envoltura siguió leyendo."""
+        monkeypatch.setattr(vigilancia, "ESPERA_TRAS_EL_CORTE", 0.5)
+        sesion = make_session(uuid.uuid4())
+        respuesta = SE_LLEVA_DOS_LINEAS + " " + RELLENO_SIN_NUMEROS
+        servicio, mensajes = montar(sesion, LlmQueSeCalla(respuesta, 4, tras=len(SE_LLEVA_DOS_LINEAS) + 20))
+
+        await eventos_de(servicio, sesion, "Hola, ¿cómo estás?")
+
+        guardado = mensajes.del_asistente[0]
+        assert guardado.content == LO_QUE_SE_VE_DE_ELLA + FRASE_DE_NUMEROS
+        assert guardado.kwargs["latency_ms"] < 400, (
+            f"la latencia contó la lectura tras el corte: {guardado.kwargs['latency_ms']} ms"
+        )
 
     async def test_el_envio_deja_pasar_la_linea_configurada_en_el_panel(self):
         """La lista es la del turno: las configuradas, más el respaldo nacional."""
