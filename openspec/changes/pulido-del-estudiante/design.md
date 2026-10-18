@@ -77,8 +77,8 @@ Los textos van en un commit propio y el informe los copia literalmente: el PO lo
 
 **D13.** Mabel se compone con las capas de `LayeredMabelAvatar` (reposo, sin animación de parpadeo ni seguimiento) en un componente decorativo, `RetratoDeEntrada`, con `aria-hidden`:
 
-- en escritorio, una lámina de papel (`--ink-50`) con Mabel a lápiz y su nombre, prendida al panel rojo con una cinta y girada 2,5°, encima del lema. Solo se pinta si el panel tiene alto para ella (`@media (min-height: 700px)`): en un portátil bajo no empuja el lema;
-- en el móvil, la franja roja fija se queda y un retrato circular de 88 px asoma por su borde inferior a la derecha. El formulario reserva su alto (el `padding-top` del `<main>` crece lo que asoma), así que no tapa ningún campo; a 320 px se comprueba en la e2e de la matriz.
+- en escritorio, una lámina de papel (`--ink-50`) con Mabel a lápiz y su nombre, prendida al panel rojo con una cinta y girada 2,5°, encima del lema. Va en el flujo y no flotando (la captura de la propuesta la ponía en una esquina: flotando, nada impide que pise el lema cuando el panel es bajo). Solo se pinta si el panel tiene alto para ella (`@media (min-height: 760px)`; se pensó en 700, y con 760 se midió sin solapes ni páginas más altas en las 17 medidas de la decisión 51): en un portátil bajo no empuja el lema;
+- en el móvil, la franja roja fija se queda y un retrato circular de 88 px asoma por su borde inferior a la derecha (`MabelPortrait`, que no usaba nadie). El formulario reserva su alto (el `padding-top` del `<main>` crece lo que asoma), así que no tapa ningún campo; y `body` reserva lo mismo al desplazar hacia un campo enfocado. Con el móvil girado (`max-height: 500px`) no se pinta: no hay alto que darle.
 
 - *Descartado*: el papel cálido en lugar del rojo (P08 original). El PO lo descartó (decisión 48).
 - *Descartado*: un PNG con el retrato. Las capas ya están en `public/avatar/capasAvatar` y el retrato del modo voz las usa; un PNG sería una segunda Mabel que se desincroniza.

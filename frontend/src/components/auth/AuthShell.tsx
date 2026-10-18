@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Lock } from 'lucide-react'
 import UmbAvatar from '../ui/UmbAvatar'
+import { CirculoDeMabel, LaminaDeMabel } from './RetratoDeEntrada'
 
 interface AuthShellProps {
   /** Hero copy rendered in the middle of the left gradient panel. */
@@ -120,8 +121,13 @@ export default function AuthShell({
           </div>
         </div>
 
-        {/* CENTER hero */}
-        <div style={{ position: 'relative' }}>{side}</div>
+        {/* CENTER hero, con Mabel encima del lema (P08b): en el flujo y no
+            flotando, para que no pueda pisarlo; y solo con alto para ella
+            (`index.css`, «La entrada con Mabel»). */}
+        <div style={{ position: 'relative' }}>
+          <LaminaDeMabel />
+          {side}
+        </div>
 
         {/* BOTTOM disclaimer */}
         <div
@@ -186,6 +192,9 @@ export default function AuthShell({
           <div style={{ fontSize: 14, fontWeight: 700 }}>Mabel IA</div>
           <div style={{ fontSize: 11, opacity: 0.75 }}>UMB</div>
         </div>
+        {/* Mabel asoma por el borde de la franja (P08b). El `<main>` reserva
+            lo que asoma, así que no tapa nada en reposo. */}
+        <CirculoDeMabel />
       </header>
 
       {/* RIGHT panel — formulario.
@@ -208,13 +217,12 @@ export default function AuthShell({
           marcaba `landmark-one-main` en las ocho. Se pone aquí, en el
           armazón compartido, y no en cada página: las ocho lo heredan. */}
       <main
-        // `pt-[…]` mobile = 88px (to clear the fixed mobile header) +
-        // `env(safe-area-inset-top)` for iOS standalone PWA.
-        // `md:pt-12` desktop = 48px, restoring the pre-mobile-fix top
-        // padding because the mobile header is `md:hidden` (no header
-        // to clear on desktop). Without the breakpoint gate, every auth
-        // page sat 40px too low on desktops — visible regression.
-        className="flex-1 fade-in pt-[calc(env(safe-area-inset-top)+88px)] md:pt-12"
+        // El relleno de arriba, en `.entrada-principal` (index.css): en el
+        // móvil, lo que mide la franja fija (con la muesca) más lo que
+        // asoma Mabel por su borde (P08b); 48 px en escritorio, donde la
+        // franja no se pinta. Sin el corte por anchura, cada pantalla de
+        // la entrada quedaba 40 px más abajo en escritorio.
+        className="flex-1 fade-in entrada-principal"
         style={{
           display: 'flex',
           flexDirection: 'column',

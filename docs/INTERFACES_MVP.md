@@ -365,10 +365,10 @@
 | `charts/*` | `frontend/src/components/admin/charts/` | `BarChartWrapper`, `DonutChartWrapper`, `LineChartWrapper`, `MetricLineWithReference`, `chartTheme.ts` (centraliza paleta UMB en Recharts). |
 | `SessionExpiredModal` | `frontend/src/components/ui/SessionExpiredModal.tsx` | Modal global 401 (#21 implementado). |
 | `Markdown` | `frontend/src/components/ui/Markdown.tsx` | Render seguro de Markdown en burbujas del chat. |
-| `MabelPortrait` | `frontend/src/components/voice/MabelPortrait.tsx` | Retrato circular de Mabel recortado de las capas SVG (D-25). |
+| `MabelPortrait` | `frontend/src/components/voice/MabelPortrait.tsx` | Retrato circular de Mabel recortado de las capas SVG (D-25). Lo usa el círculo de la entrada en el móvil (P08b). |
 | `UmbAvatar` | `frontend/src/components/ui/UmbAvatar.tsx` | Iniciales del usuario para `UserMenu`. |
 | `Toggle` | `frontend/src/components/ui/` | Interruptor del onboarding. (`NativeSelect` y `Segmented` se retiraron el 2026-10-17 con las decisiones 24 y 25; `Slider` y `Field`, el 2026-09-07.) |
-| `AuthShell` | `frontend/src/components/auth/AuthShell.tsx` | Layout compartido por Landing/Login/Register/Forgot/Reset con paleta UMB. |
+| `AuthShell` | `frontend/src/components/auth/AuthShell.tsx` | Layout compartido por Landing/Login/Register/Forgot/Reset con paleta UMB. Desde el 2026-10-17 (P08b) enseña a Mabel: una lámina a lápiz sobre el panel rojo en escritorio y un retrato circular que asoma por la franja roja en el móvil (`auth/RetratoDeEntrada.tsx`, decorativos). |
 | `ConfirmHideHistoryModal` | `frontend/src/components/settings/ConfirmHideHistoryModal.tsx` | Aviso cuando se apaga `save_history`. |
 | `CheckinContextPopover` | `frontend/src/components/chat/CheckinContextPopover.tsx` | Muestra al estudiante el contexto del check-in usado por la sesión. |
 | `SuggestionChip` | `frontend/src/components/chat/SuggestionChip.tsx` | Chips de sugerencia inicial al primer mensaje. |
