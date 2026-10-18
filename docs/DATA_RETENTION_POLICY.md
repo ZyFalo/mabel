@@ -283,6 +283,17 @@ Cada nota con que se revisa un evento vive en dos copias: la entrada de `safety_
 
 **Pruebas**: `backend/tests/postgres/test_retencion_de_notas.py` (el cron, contra PostgreSQL) y `backend/tests/test_notas_al_eliminar_la_cuenta.py` (los caminos de borrado y que el administrador no vea cambiar nada). Si se cambia el plazo, cambia también `DIAS_DEL_TEXTO_DE_UNA_NOTA` en `frontend/src/constants/notasDeRevision.ts`, que lo dice en pantalla; una prueba de vitest los compara.
 
+### El evento de la segunda capa (2026-10-17)
+
+Desde el cambio `deteccion-en-dos-capas`, un turno también cuenta como evento cuando la respuesta de Mabel es su protocolo de crisis, aunque ninguna clave haya casado (decisión 21 del PO). El evento es un `risk_detected` más, con `payload = {filter: "derivacion", severity: 5, senales, lineas_nombradas, message_id: null}`, y guarda **menos** que uno de la primera capa:
+
+- **ninguna palabra** del estudiante ni de Mabel: ni siquiera las claves que casaron, porque no casó ninguna;
+- `senales`: cuál de cuatro cosas hizo Mabel (`linea`, `intencion`, `lugar`, `compania`);
+- `lineas_nombradas`: los números de la lista de líneas que nombró (106, 123…), iguales para todo el mundo;
+- `message_id`, siempre nulo, como el del posfiltro.
+
+Se conserva, se redacta y se borra como cualquier otro `safety_event`: el cron L2 no tiene nada que quitarle, y borrar la conversación o la cuenta lo deja sin `session_id` o sin `user_id` (D-14). No es un dato nuevo del estudiante: es lo que Mabel hizo, sin lo que dijo. Lo que ve cada rol, en `docs/ADMIN_PANEL.md`.
+
 ### Operación manual
 
 ```bash

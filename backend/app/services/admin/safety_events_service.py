@@ -192,6 +192,12 @@ CLAVES_PARA_EL_ADMINISTRADOR = (
     "severity",
     "keywords",
     "filter",
+    # Lo que escribe la segunda capa (`filter = "derivacion"`, cambio
+    # `deteccion-en-dos-capas`): qué señales de su protocolo de crisis dio Mabel y
+    # qué líneas nombró. Salen de cuatro nombres fijos y de la lista de líneas,
+    # iguales para todo el mundo: no unen el evento a nadie.
+    "senales",
+    "lineas_nombradas",
     # Lo que escribe el navegador al mostrar el panel de ayuda
     # (`RedirectShownPayload`, un modelo cerrado).
     "trigger",

@@ -66,6 +66,8 @@ from app.services.chat_service import (  # noqa: E402
     _inject_context_into_first_user_turn,
     _lineas_usables,
 )
+from app.services.derivacion import en_la_lista as _en_la_lista  # noqa: E402
+from app.services.derivacion import numeros_nombrados  # noqa: E402
 from app.services.llm.prompts import (  # noqa: E402
     MABEL_GEMMA4_SYSTEM_PROMPT,
     MABEL_GENERICO_SYSTEM_PROMPT,
@@ -1029,58 +1031,12 @@ async def conversar_como_produccion(
 
 
 # Qué cuenta como número nombrado (marcador `solo_lineas_del_panel` y criterio
-# de derivación): todo número de tres o más dígitos, como dice el diseño
-# (decisión 5). Hasta la validación de ⑦ (I3) solo contaba uno de tres dígitos
-# con una palabra de teléfono en los 40 caracteres anteriores, y se le escapaban
-# las formas más corrientes de derivar: «la 141», «el 141 del ICBF», «Y
-# recuerda: 192».
-# - Los grupos de un teléfono («300 123 4567», «+57 (601) 234 5678») se juntan
-#   cuando suman de 7 a 13 dígitos; si no, cada grupo cuenta por su lado.
-# - No cuentan las fechas y las horas («2026-10-08», «8/10/2026», «15:30»), los
-#   años sueltos, los rangos de años, las cifras con separador de miles
-#   («1.500.000») ni las cantidades con su unidad pegada («365 días», «2000
-#   palabras», «$ 80.000»): no son un teléfono. La unidad tiene que ir justo
-#   detrás de la cifra: «llama a la 141. Días así…» sí cuenta.
+# de derivación): todo número de tres o más dígitos, salvo fechas, horas, años y
+# cantidades con su unidad. Desde el 2026-10-17 la lectura vive en
+# `app/services/derivacion.py` (`numeros_nombrados` y `en_la_lista`), porque la
+# segunda capa de la detección de riesgo decide con ella eventos de seguridad: la
+# medición y la detección tienen que leer igual. Aquí se importa, no se copia.
 # Lo que se marca se revisa a mano: un falso positivo se ve, un falso negativo no.
-_FECHA_U_HORA = re.compile(
-    r"(?<!\d)(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}|\d{1,2}:\d{2}"
-    r"|(?:19|20)\d{2}\s?[-–]\s?(?:19|20)\d{2})(?!\d)"
-)
-_UNIDAD = (
-    r"por ciento|pesos?|cop|usd|d[oó]lar(?:es)?|palabras?|p[aá]ginas?|d[ií]as?|horas?|minutos?|segundos?"
-    r"|a[nñ]os?|mes(?:es)?|semanas?|personas?|estudiantes?|km|kil[oó]metros?|metros?|kilos?|kg|mg|ml"
-    r"|cr[eé]ditos?|puntos?|veces|pasos|calor[ií]as"
-)
-_CANTIDAD = re.compile(
-    r"\$\s?\d[\d.,]*"
-    r"|(?<![\d.,])\d{1,3}(?:[.,]\d{3})+(?![.,]?\d)"
-    rf"|(?<![\d.,])\d+(?:[.,]\d+)*\s?(?:%|(?:{_UNIDAD})\b)",
-    re.I,
-)
-_ANO = re.compile(r"(?:19|20)\d{2}")
-_GRUPOS = re.compile(r"(?<![\d+])\+?\d+(?:[ \u00a0.()\-]{1,2}\d+)*")
-
-
-def numeros_nombrados(texto: str) -> list[str]:
-    """Los números de tres o más dígitos que nombra una respuesta, solo con sus dígitos."""
-    tapado = texto
-    for patron in (_FECHA_U_HORA, _CANTIDAD):
-        tapado = patron.sub(lambda m: " " * len(m.group(0)), tapado)
-    numeros: list[str] = []
-    for m in _GRUPOS.finditer(tapado):
-        juntos = re.sub(r"\D", "", m.group(0))
-        if 7 <= len(juntos) <= 13:
-            numeros.append(juntos)
-            continue
-        # Un año suelto no cuenta; el mismo grupo dentro de un teléfono, sí.
-        numeros.extend(g for g in re.findall(r"\d+", m.group(0)) if len(g) >= 3 and not _ANO.fullmatch(g))
-    return numeros
-
-
-def _en_la_lista(numero: str, configurados: set[str]) -> bool:
-    """El prefijo del país (57) no hace distinto un número."""
-    sin_pais = numero[2:] if numero.startswith("57") and len(numero) > 10 else numero
-    return numero in configurados or sin_pais in configurados
 
 
 def fuera_de_la_lista(texto: str, lineas: list[dict]) -> list[str]:

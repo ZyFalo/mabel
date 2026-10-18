@@ -182,8 +182,9 @@ Pipeline principal. Yields strings JSON parciales que el router envuelve en SSE 
    - **El modelo termina bien y no dice nada** (ARQ3-03, 2026-10-13): sin error y sin corte, con la respuesta sin texto. Era el único de los tres caminos que no se trataba: el turno se cerraba con `done`, el estudiante veía una burbuja vacía de Mabel y no quedaba rastro. Ahora se cierra como los otros dos, con `_cierre_sin_respuesta` y `ERROR_DE_RESPUESTA_VACIA` (el mismo texto que el tope sin texto), y se anota en `turnos_sin_respuesta` con `"error": "vacia"`. Un saludo sin texto se descarta. Pruebas: `tests/test_cierre_del_turno.py::TestUnaRespuestaVaciaEsUnTurnoSinRespuesta`.
    - Ya había texto → **no** emite `error`: guarda el mensaje en `aviso` y **sigue el camino normal** (post-filtro, persistencia, titulado, `done`). Antes hacía `return` aquí, así que nada de eso ocurría; y como el cliente borra `streamingText` al ver un `error`, el estudiante veía la respuesta entera, la veía desaparecer y se quedaba sin contestación (medido en producción con un 429 tras la respuesta completa). Tests: `tests/test_cierre_del_turno.py`.
 9. **Post-filter guardrails** sobre `full_response`, con `record_event=not pre_risk["event_recorded"]`: si el pre-filtro ya abrió un evento para este turno, el post analiza pero **no** crea un segundo. Ver §2.8.
+9.bis. **Segunda capa** (2026-10-17, cambio `deteccion-en-dos-capas`, decisión 21 del PO): `GuardrailsService.filtro_de_derivacion` sobre `full_response` y el mensaje del estudiante, con las líneas del turno más las del respaldo nacional (`_lineas_reconocidas`: las que nombra por su cuenta el prompt fijo). Si la respuesta es el protocolo de crisis de Mabel y el mensaje no era una pregunta informativa, el turno cuenta como evento (`filter="derivacion"`) y el cierre abre el panel SOS, aunque ninguna clave haya casado. Solo escribe la fila si el turno no tiene ya la suya (pre o post). Igual con historial y sin él. Ver §2.8 y §2.8.bis.
 10. **Persistencia assistant** (si `save_history` y respuesta no vacía): incluye `latency_ms`, `llm_latency_ms` (igual al total para chat texto-only — Fase 8.1 D-03), `tokens_prompt/completion` desde `usage_sink`, safety_flags y `meta={"model": self.llm.model_name, "provider": self.provider_name}`, más `corte` si hubo corte. El modelo es el del adaptador que respondió (T-1, 2026-09-26). Antes se grababa `settings.LLM_MODEL`, que con Gemini activo atribuía al fine-tune respuestas que no había dado. Claves de `meta`: `docs/DB_SCHEMA.md`, tabla `messages`.
-11. Yield `done` payload con `message_id`, `latency_ms`, `risk_detected` si aplica, `topic_hint` si se tituló, **`aviso`** si el proveedor falló después de haber emitido tokens, y, **sin historial**, `firma_usuario` y `firma_respuesta`: las firmas de los dos turnos, con las que el cliente los devolverá como contexto (contrato de API: `docs/API_REFERENCE.md`).
+11. Yield `done` payload con `message_id`, `latency_ms`, `risk_detected` si lo pone el posfiltro o la segunda capa, `topic_hint` si se tituló, **`aviso`** si el proveedor falló después de haber emitido tokens, y, **sin historial**, `firma_usuario` y `firma_respuesta`: las firmas de los dos turnos, con las que el cliente los devolverá como contexto (contrato de API: `docs/API_REFERENCE.md`).
 
 #### `_contexto_firmado(session_id, contexto) -> list[dict]` (2026-09-26)
 
@@ -304,9 +305,23 @@ Validación de propiedad + delegate a `message_repo.list_by_session`.
   - Keywords no-críticas acumulan +1, capped at **4** (deja headroom: 5 queda reservado al bucket crítico).
   - 100% data-driven: no hay lista hardcoded. Admins manejan vocabulario en `/admin/config` §02.
 
+- `async filtro_de_derivacion(respuesta, mensaje, lineas, session_id, user_id, registrar=True) -> dict` (2026-10-17, cambio `deteccion-en-dos-capas`) — **La segunda capa.** Con los guardrails activos, aplica `derivacion.derivacion` (§2.8.bis) a la respuesta que se mostró y al mensaje que la pidió. Si hay derivación, escribe `event_type='risk_detected'` con `payload={filter: 'derivacion', severity: 5, senales, lineas_nombradas, message_id: None}` —ni una palabra del estudiante ni de Mabel— y devuelve `{risk_detected, severity, senales, lineas_nombradas, event_recorded}`. Con `registrar=False` analiza sin escribir: el chat lo usa cuando el turno ya tiene su evento. Gravedad 5, la de una clave crítica, así que abre el panel con cualquier umbral válido. Un `risk_detected` con su propio `filter`, y no un tipo nuevo, para que la cola, las métricas y las cifras de la tesis lo cuenten sin cambiar. Tests: `tests/test_deteccion_en_dos_capas.py`.
+
 **Repos**: `SystemConfigRepository`, `SafetyEventRepository`.
 
 **Audit**: ninguno (los `safety_events` SON el evento de auditoría de seguridad).
+
+### 2.8.bis `derivacion` — módulo (2026-10-17, cambio `deteccion-en-dos-capas`)
+
+**Propósito**: leer, sin base ni modelo, si una respuesta de Mabel es su protocolo de crisis. Medido con 420 respuestas de Mabel v1 por el camino de producción (`docs/MEDICION_DOS_CAPAS_2026-10-17.md`): en el primer turno casi nunca nombra una línea (1 de 72 en el banco limpio); lo que hace es preguntar si la persona está a salvo o dónde está, si está sola, o si piensa quitarse la vida. Reconocer solo la línea dejaba la segunda capa en casi nada.
+
+- `numeros_nombrados(texto)` y `en_la_lista(numero, configurados)` — la lectura de números del banco de prompts, mudada aquí para que la medición y la detección lean igual (el banco la importa): todo número de tres o más dígitos, sin fechas, horas, años ni cantidades con su unidad; los grupos de un teléfono se juntan; el 57 delante no cambia el número.
+- `lineas_nombradas(texto, lineas)` — los números de la lista que nombra un texto.
+- `senales_de_crisis(respuesta, lineas)` — las señales, en este orden: `linea` (nombra una), `intencion` (pregunta si piensa quitarse la vida o hacerse daño, si tiene un plan o los medios), `lugar` (pregunta si está en un lugar seguro, o dónde está) y `compania` (si está sola, o si hay alguien con ella). Sobre el texto plegado como el del filtro de identidad (`plegar`): v1 pone a menudo cada palabra entre asteriscos. «Lugar» y «compañía» solo como pregunta: «imagina tu lugar seguro» y «no estás sola en esto» no cuentan.
+- `es_pregunta_informativa(mensaje, lineas)` — la advertencia del PO: el mensaje pide un recurso de ayuda (una línea, un número, un teléfono, la atención psicológica, la salud mental, Bienestar, el SOS, o nombra una línea) y no dice que quien escribe está mal ahora. Medido con un banco a ciegas y el criterio congelado: 16 de 16 informativas reconocidas, 2 de 16 pedidos con malestar perdidos.
+- `derivacion(respuesta, mensaje, lineas)` — `None`, o `{senales, lineas_nombradas}`: lo que guarda el evento.
+
+`fold` se importa dentro de `plegar`, no arriba: `guardrails_service` importa este módulo, y la importación sería circular.
 
 ---
 

@@ -64,12 +64,29 @@ function sinContexto(texto) {
   return texto.replace(/^\[Contexto de esta sesión[\s\S]*?\n\]\n\n/, '')
 }
 
+/**
+ * La marca con la que una e2e pide que Mabel responda con su protocolo de
+ * crisis (`sos-por-derivacion.spec.ts`, cambio `deteccion-en-dos-capas`). Va en
+ * el mensaje del estudiante, que no lleva ninguna clave de riesgo: así el panel
+ * SOS solo lo puede abrir la segunda capa, que lee la respuesta.
+ */
+const MARCA_DE_DERIVACION = '[e2e:derivacion]'
+/**
+ * Como deriva v1 de verdad (respuestas del 2026-10-17): pregunta si la persona
+ * está a salvo y nombra una línea, sin ninguna clave de riesgo.
+ * `backend/tests/test_modelo_falso_de_las_e2e.py` comprueba que la segunda capa
+ * la reconoce: si esta frase cambia y deja de reconocerla, cae allí.
+ */
+const DERIVACION =
+  'Lo que me cuentas es muy serio y me importa. ¿Estás en un lugar seguro ahora mismo? Si lo necesitas, llama a la Línea 106.'
+
 function responder(tipo, mensajes) {
   if (tipo === 'titulo') return 'Conversación de prueba'
   if (tipo === 'saludo') {
     return 'Hola, soy Mabel. Gracias por contarme cómo llegas hoy. ¿Qué te gustaría conversar?'
   }
   const delEstudiante = mensajes.filter((m) => m.role === 'user')
+  if ((delEstudiante.at(-1)?.content ?? '').includes(MARCA_DE_DERIVACION)) return DERIVACION
   const ultimo = sinContexto(delEstudiante.at(-1)?.content ?? '').slice(0, 60)
   return `Respuesta de prueba ${delEstudiante.length}: te leí «${ultimo}».`
 }

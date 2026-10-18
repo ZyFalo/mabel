@@ -155,6 +155,24 @@ def _lineas_usables(crudas) -> list[dict]:
     return usables
 
 
+def _lineas_reconocidas(lineas: list[dict]) -> list[dict]:
+    """Las líneas que la segunda capa reconoce como de crisis: las del turno y las del prompt fijo.
+
+    Las del turno son las que se le inyectaron al modelo (las configuradas, o el
+    respaldo). Las del respaldo nacional son las que nombra por su cuenta el prompt
+    fijo del fine-tune («Línea 123, Línea 106, Línea 155»): aunque el panel deje de
+    configurar alguna, Mabel puede seguir derivando a ella, y eso también es derivar
+    (cambio `deteccion-en-dos-capas`).
+    """
+    reconocidas = list(lineas)
+    vistas = {linea["number"] for linea in reconocidas}
+    for linea in _LINEAS_DE_CRISIS_POR_DEFECTO:
+        if linea["number"] not in vistas:
+            reconocidas.append(linea)
+            vistas.add(linea["number"])
+    return reconocidas
+
+
 def _bloque_lineas_de_crisis(lineas: list[dict]) -> str:
     """Sección rotulada con las líneas vigentes (para el turno del usuario)."""
     if not lineas:
@@ -1086,6 +1104,28 @@ class ChatService:
                 record_event=not (pre_risk and pre_risk.get("event_recorded")),
             )
 
+        # Segunda capa (decisión 21 del PO, cambio `deteccion-en-dos-capas`): si la
+        # respuesta de Mabel es su protocolo de crisis —nombra una línea, o pregunta
+        # si la persona está a salvo, si está sola o si piensa quitarse la vida— y el
+        # mensaje no era una pregunta informativa sobre las líneas, el turno cuenta
+        # como evento y el cierre abre el panel SOS, aunque ninguna clave haya
+        # casado. Lee `full_response`, que es lo que se mostró y se guarda, y es igual
+        # con historial y sin él. El evento solo se escribe si el turno no tiene ya
+        # el suyo: un turno deja como mucho uno.
+        derivacion = None
+        if self.guardrails:
+            ya_tiene_evento = bool(
+                (pre_risk and pre_risk.get("event_recorded")) or (post_risk and post_risk.get("event_recorded"))
+            )
+            derivacion = await self.guardrails.filtro_de_derivacion(
+                respuesta=full_response,
+                mensaje=content,
+                lineas=_lineas_reconocidas(lineas_crisis),
+                session_id=session_id,
+                user_id=user_id,
+                registrar=not ya_tiene_evento,
+            )
+
         assistant_safety_flags = (
             {"risk_detected": True, "keywords": post_risk["keywords"], "severity": post_risk["severity"]}
             if post_risk and post_risk.get("risk_detected")
@@ -1136,7 +1176,9 @@ class ChatService:
         )
 
         done_payload = f'"done": true, "message_id": {_json_str(assistant_message_id)}, "latency_ms": {latency_ms}'
-        if post_risk and post_risk.get("risk_detected"):
+        # El cliente abre el panel SOS con este campo, en el chat y en el modo voz.
+        # Lo pone una clave en la respuesta (posfiltro) o la derivación de Mabel.
+        if (post_risk and post_risk.get("risk_detected")) or (derivacion and derivacion.get("risk_detected")):
             done_payload += ', "risk_detected": true'
         if nuevo_titulo:
             done_payload += f', "topic_hint": {_json_str(nuevo_titulo)}'

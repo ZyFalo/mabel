@@ -101,3 +101,25 @@ async def test_registra_lo_que_recibe_y_responde_al_sondeo(adaptador, modelo_fal
     # está conectado a este modelo antes de pedirle nada que cueste.
     assert [r["tipo"] for r in registro] == ["mensaje", "sondeo"]
     assert registro[0]["mensajes"][-1] == {"role": "user", "content": "Hola"}
+
+
+async def test_con_la_marca_responde_una_derivacion_que_la_segunda_capa_reconoce(adaptador):
+    """El instrumento de `sos-por-derivacion.spec.ts` (cambio `deteccion-en-dos-capas`).
+
+    La e2e manda un mensaje sin ninguna clave de riesgo, con una marca de prueba, y
+    espera que se abra el panel SOS: solo lo puede abrir la segunda capa, leyendo la
+    respuesta. Si la frase del modelo falso cambiara y la segunda capa dejara de
+    reconocerla, la e2e fallaría por el instrumento; esto lo dice antes, y sin
+    navegador.
+    """
+    from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO
+    from app.services.derivacion import derivacion
+
+    mensaje = "Estoy muy cansado de todo y ya no sé qué hacer [e2e:derivacion]"
+    turno = [{"role": "user", "content": mensaje}]
+
+    texto = "".join([t async for t in adaptador.generate_stream(messages=turno, system_prompt="sistema")])
+
+    hallada = derivacion(texto, mensaje, list(_LINEAS_DE_CRISIS_POR_DEFECTO))
+    assert hallada is not None, f"la segunda capa no reconoce la respuesta del modelo falso: {texto!r}"
+    assert hallada["senales"] == ["linea", "lugar"]
