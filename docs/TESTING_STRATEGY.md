@@ -181,7 +181,6 @@ Suite en `frontend/e2e/` (Playwright, Chromium, servidores locales en `:5173` y 
 | `aviso-sobre-sos.spec.ts` | Un aviso no tapa el SOS en el chat del móvil (DEF-01): ni solape ni otra cosa pintada en el centro del SOS y en el medio de cada borde (en las esquinas no: el SOS es una píldora) |
 | `inicio-sin-recorte.spec.ts` | Inicio arranca arriba cuando no cabe: la cabeza del retrato no se corta a 390 × 844 ni a 320 × 568 (DEF-02, P02) |
 | `turno-sin-respuesta.spec.ts` | Un turno sin respuesta avisa en el hilo, con «Reintentar», sin tapar el SOS; reintentar manda `reintento: true` y no duplica la burbuja (P01) |
-| `sorpresa-del-saludo.spec.ts` | Mabel saluda sorprendida en el chat y en el modo voz, y vuelve; no con malestar ni con movimiento reducido (decisión 60). Espera a la sorpresa y no al texto: con la voz de Mabel encendida, el saludo se lee palabra a palabra |
 | `ajustes-estructura.spec.ts` | Los cuatro paneles de Ajustes comparten grupo y fila; zona de peligro solo en Cuenta; en móvil el botón baja bajo el texto; los interruptores llegan a 24 px pulsables |
 
 **Seis trampas, y cada una escondió un defecto real:**

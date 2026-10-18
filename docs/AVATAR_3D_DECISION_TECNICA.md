@@ -228,8 +228,9 @@ El modelo VRM placeholder (y el modelo definitivo de la Universidad) DEBE inclui
 | Expresion | `happy` | Sonrisa | Tono alentador |
 | Expresion | `sad` | Tristeza sutil | Tono empatico |
 | Expresion | `neutral` | Expresion neutra | Default, crisis |
-| Expresion | `surprised` | Sorpresa leve | Escuchando |
 | Expresion | `relaxed` | Expresion relajada/calma | Tono calmante |
+
+(La expresión de sorpresa, `surprised`, que estaba en esta tabla, se retiró el 2026-10-18 por decisión del PO: Mabel no la pone.)
 
 **Rig de animacion:**
 - Esqueleto humanoide (HumanoidBones del estandar VRM)
@@ -423,7 +424,7 @@ ALTER TABLE sessions ADD COLUMN avatar_used BOOLEAN NOT NULL DEFAULT FALSE;
 | @react-three/fiber | >=8.15 | Renderizado 3D declarativo integrado con React 18. Permite embeber un canvas WebGL como componente React con lazy loading via `React.lazy()` + `Suspense`, alineado con la arquitectura SPA existente. |
 | @react-three/drei | >=9.88 | Coleccion de helpers para R3F: `OrbitControls` (camara), `Environment` (iluminacion), `useGLTF` (carga de modelos). Reduce boilerplate significativamente. |
 | three | >=0.160 | Motor WebGL subyacente. Requerido por R3F. Version 0.160+ por mejoras en WebGL2 y compatibilidad con VRM 1.0. |
-| @pixiv/three-vrm | >=3.0 | Carga y animacion de modelos VRM (estandar abierto de Pixiv). Incluye `VRMExpressionManager` con blend shapes nativos para lip sync (aa, ee, ih, oh, ou) y expresiones faciales (happy, sad, neutral, surprised, relaxed). Eliminado de dependencia de SDKs propietarios como ReadyPlayerMe. |
+| @pixiv/three-vrm | >=3.0 | Carga y animacion de modelos VRM (estandar abierto de Pixiv). Incluye `VRMExpressionManager` con blend shapes nativos para lip sync (aa, ee, ih, oh, ou) y expresiones faciales (happy, sad, neutral, surprised, relaxed; Mabel no usaría la sorpresa: el estado `surprised` del 2D se retiró el 2026-10-18 por decisión del PO). Eliminado de dependencia de SDKs propietarios como ReadyPlayerMe. |
 | Web Audio API | (nativa) | API nativa del navegador para analisis de frecuencia de audio en tiempo real. `AnalyserNode` con FFT permite distinguir las 5 formas vocalicas basicas para lip sync sin latencia adicional ni procesamiento backend. |
 
 ### Nueva ADR #14

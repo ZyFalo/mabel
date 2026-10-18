@@ -160,18 +160,6 @@
   transform: scaleY(0.75);
 }
 
-/* ── Estado: sorpresa ── */
-.layered-mabel--surprised .layered-mabel__brow--left {
-  transform: translateY(-0.5%) rotate(-2deg);
-}
-.layered-mabel--surprised .layered-mabel__brow--right {
-  transform: translateY(-0.5%) rotate(2deg);
-}
-.layered-mabel--surprised .layered-mabel__eye,
-.layered-mabel--surprised .layered-mabel__iris {
-  transform: scaleY(1.15);
-}
-
 /* ── Estado: preocupada ── */
 .layered-mabel--worried .layered-mabel__brow--left {
   transform: translateY(0.4%) rotate(-5deg);

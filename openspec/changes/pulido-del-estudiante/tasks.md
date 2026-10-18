@@ -102,6 +102,7 @@
 - [x] 15.2 `pages/__pruebas__/sorpresa-del-saludo.test.tsx` (8: el gesto, el movimiento reducido, la regla del malestar, el modo voz, el panel del chat, ánimo bajo, estrés alto y volver a una conversación que ya saludó; no compilaba sin el hook) y `e2e/sorpresa-del-saludo.spec.ts` (chat y voz en escritorio, ánimo bajo y movimiento reducido) (2026-10-18)
 - [x] 15.3 Mutaciones D1E-M26 (el modo voz no saluda sorprendida), M26b (la sorpresa pisa la calma) y M26c (sorpresa con movimiento reducido) (2026-10-18)
 - [x] 15.4 `docs/FRONTEND_COMPONENTS.md` (el avatar y el hook) y `CLAUDE.md` (la lista de hooks) (2026-10-18)
+- [x] 15.5 **Retirada por el PO el mismo día** («no me gustó la cara sorprendida, retírala por completo»): fuera la conexión al saludo (chat y modo voz), `hooks/useSorpresaDelSaludo.ts`, el estado `surprised` de `LayeredMabelAvatar` (tipo, etiqueta, boca, precarga y CSS), su texto en `utils/mabelStatus.ts`, la capa `Boca/Sorpresa.svg` (no la usaba ningún otro estado; al día `peso-del-avatar.test.tsx`, `scripts/comparar-capas-del-avatar.mjs` y la nota de `svgo.config.mjs`), `sorpresa-del-saludo.test.tsx`, `e2e/sorpresa-del-saludo.spec.ts` y su documentación; `llegaConMalestar` pasa a `utils/malestarDelCheckin.ts`. Nueva `pages/__pruebas__/saludo-sin-sorpresa.test.tsx` (4: al saludar, el reposo en el chat y en el modo voz; la calma con malestar; la regla). Buscadas `surprised` y «sorprendid» en `frontend/src`, `docs` y `CLAUDE.md`: solo quedan las notas de la retirada, y un comentario en inglés del panel («it surprised the admin») que no tiene que ver (2026-10-18)
 
 ## 16. Las e2e de siempre, al día con lo que cambió (2026-10-18)
 
@@ -109,7 +110,7 @@ Corridas con el cerrojo, la primera vez cayeron diez que esperaban lo de antes:
 
 - [x] 16.a `ajustes-estructura.spec.ts` pedía la fila «Resaltar palabras en el chat», que se fue con la decisión 49 (y las siete siguientes, en serie, no corrían)
 - [x] 16.b `responsive.spec.ts` contaba como desborde la última sugerencia de Inicio, que asoma por la derecha a propósito (P02): la fila lo declara con `data-deslizable` y `buscarDesbordes` y la matriz no la cuentan
-- [x] 16.c `sorpresa-del-saludo.spec.ts` esperaba al texto del saludo y no a la sorpresa: con la voz de Mabel encendida, la prueba llegaba cuando ya había pasado
+- [x] 16.c `sorpresa-del-saludo.spec.ts` esperaba al texto del saludo y no a la sorpresa: con la voz de Mabel encendida, la prueba llegaba cuando ya había pasado (la prueba se retiró después con la sorpresa, 15.5)
 - [x] 16.d `motores-declarados.spec.ts` (de C1) no encontraba Python en el árbol de trabajo: se corre con `E2E_PYTHON`, sin tocarla
 - [x] 16.e Con todo eso, 105 de 105 con el cerrojo (las de arriba y las dos del panel), y antes 93 de las demás del estudiante
 

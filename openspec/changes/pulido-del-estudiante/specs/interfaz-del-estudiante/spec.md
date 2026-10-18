@@ -97,25 +97,20 @@ Las pantallas de `AuthShell` SHALL conservar el panel y la franja en rojo UMB y 
 - **THEN** cae `entrada-con-mabel.test.tsx`
 - **Verificado por**: mutación D1E-M18
 
-### Requirement: Mabel se sorprende, alegre, cuando saluda
-Cuando Mabel saluda al estudiante al entrar a una conversación —en el chat, en su panel lateral y en el modo voz—, el avatar SHALL pasar al estado `surprised` un momento (1,6 s) y SHALL volver después al estado que toque. NO SHALL sorprenderse si el estudiante llegó con un check-in de ánimo bajo o mucho estrés (manda `calm`), si hay riesgo (manda `worried`), si el micrófono está escuchando, ni con `prefers-reduced-motion`. Volver a una conversación que ya saludó NO SHALL repetirla (decisión 60).
+### Requirement: Al saludar, Mabel se queda en su estado normal
+Cuando Mabel saluda al estudiante al entrar a una conversación —en el chat, en su panel lateral y en el modo voz—, el avatar SHALL quedarse en su estado normal: en reposo, o sereno (`calm`) si el check-in dice ánimo bajo o mucho estrés. El avatar NO SHALL tener un estado de sorpresa (decisión del PO del 2026-10-18, que retiró la cara sorprendida que la decisión 60 había conectado al saludo).
 
 #### Scenario: Un saludo con buen ánimo
 - **GIVEN** una conversación nueva con un check-in de ánimo 8
 - **WHEN** llega el saludo de Mabel
-- **THEN** el avatar está sorprendido y, pasado un momento, deja de estarlo
-- **Verificado por**: `frontend/src/pages/__pruebas__/sorpresa-del-saludo.test.tsx` y `frontend/e2e/sorpresa-del-saludo.spec.ts`
+- **THEN** el avatar está en reposo, sin ningún gesto encima
+- **Verificado por**: `frontend/src/pages/__pruebas__/saludo-sin-sorpresa.test.tsx` (chat y modo voz)
 
-#### Scenario: Con malestar manda la calma
-- **GIVEN** un check-in de ánimo 2, o de estrés 4
-- **WHEN** llega el saludo
-- **THEN** el avatar está sereno (`calm`) y no se sorprende
-- **Verificado por**: `sorpresa-del-saludo.test.tsx` y la mutación D1E-M26b
-
-#### Scenario: Guarda invertida
-- **WHEN** el modo voz deja de encenderla, o se enciende con movimiento reducido
-- **THEN** cae `sorpresa-del-saludo.test.tsx`
-- **Verificado por**: mutaciones D1E-M26 y D1E-M26c
+#### Scenario: Con malestar, serena
+- **GIVEN** un check-in de estrés 4
+- **WHEN** llega el saludo en el chat
+- **THEN** el avatar está sereno (`calm`)
+- **Verificado por**: `saludo-sin-sorpresa.test.tsx`
 
 ### Requirement: Un enlace a una conversación que no se puede abrir avisa y lleva a Inicio
 El chat, el modo voz y el cierre de una conversación SHALL, cuando la conversación no existe, no es del estudiante o su identificador está mal formado (404, 403 o 422), avisar «No encontramos esa conversación» y llevar a Inicio. Un fallo de red SHALL avisar que no se pudo abrir y llevar también a Inicio. Ninguna de las tres SHALL quedarse en su pantalla con una conversación ajena o vacía detrás.

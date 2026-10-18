@@ -38,7 +38,7 @@ import { getMabelState } from '../utils/mabelStatus'
 import Scrollable from '../components/ui/Scrollable'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useEsperaDelModelo from '../hooks/useEsperaDelModelo'
-import useSorpresaDelSaludo, { llegaConMalestar } from '../hooks/useSorpresaDelSaludo'
+import { llegaConMalestar } from '../utils/malestarDelCheckin'
 import usePreocupacionTrasElPanel from '../hooks/usePreocupacionTrasElPanel'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
 import StreamingIndicator from '../components/chat/StreamingIndicator'
@@ -268,9 +268,6 @@ export default function Chat() {
   // que el chip de estado del header siempre refleje warm/cold/down
   // sin esperar al próximo SEND.
   const llm = useLlmPrewarm({ pollIntervalMs: 30000 })
-  // Mabel se sorprende, alegre, cuando saluda (decisión 60): se enciende al
-  // llegar un saludo recién dado y se apaga sola.
-  const { sorprendida, saludar } = useSorpresaDelSaludo()
   // Capa 1 — la espera de la respuesta: segundos, perfil (caliente o de
   // arranque en frío, según `llm.status`) y la etapa, que no retrocede.
   // Cuenta también mientras llega el saludo (`awaitingFirstResponse`): es
@@ -551,10 +548,7 @@ export default function Chat() {
         // tenerlo esperando, como con cualquier respuesta. Antes el cuadro
         // esperaba a que la voz terminara, y una voz que no avisa de que
         // terminó lo dejaba deshabilitado para siempre.
-        if (saludoEnElHilo) {
-          saludar()
-          await playLastAssistantTtsIfEnabled()
-        }
+        if (saludoEnElHilo) await playLastAssistantTtsIfEnabled()
         return
       }
 
@@ -585,7 +579,6 @@ export default function Chat() {
     navigate,
     addToast,
     location.state,
-    saludar,
   ])
 
   // Solo consulta los mensajes que aún no verificamos. Antes se relanzaba un
@@ -834,30 +827,26 @@ export default function Chat() {
   const recentRisk = usePreocupacionTrasElPanel(riskDetected)
 
   // Si el check-in de la sesión reporta ánimo bajo o mucho estrés, el reposo
-  // de Mabel no es neutro sino sereno, y al saludar no se sorprende. Es la
-  // única expresión del avatar que depende de lo que el estudiante contó de
-  // sí mismo; la regla la comparte el modo voz (`llegaConMalestar`).
+  // de Mabel no es neutro sino sereno. Es la única expresión del avatar que
+  // depende de lo que el estudiante contó de sí mismo (`llegaConMalestar`).
   const studentIsStruggling = llegaConMalestar(currentSession?.checkin_payload)
 
   //estado visual del avatar
-  // La sorpresa del saludo (decisión 60) va antes de hablar: es lo primero
-  // que hace al saludar, y luego habla. La escucha la corta, y no la hay con
-  // riesgo (manda la preocupación) ni con malestar (manda la calma).
+  // Al saludar, Mabel se queda en su estado normal: la cara de sorpresa con
+  // que saludaba (decisión 60) se retiró el 2026-10-18 por decisión del PO.
   const avatarState: AvatarState = isRecording
     ? 'listening'
-    : sorprendida && !recentRisk && !studentIsStruggling
-      ? 'surprised'
-      : isSpeaking
-        ? 'speaking'
-        : recentRisk
-          ? 'worried'
-          : isStreaming || awaitingFirstResponse || isProcessingAudio
-            ? 'thinking'
-            : speechRecognitionError
-              ? 'error'
-              : studentIsStruggling
-                ? 'calm'
-                : 'idle'
+    : isSpeaking
+      ? 'speaking'
+      : recentRisk
+        ? 'worried'
+        : isStreaming || awaitingFirstResponse || isProcessingAudio
+          ? 'thinking'
+          : speechRecognitionError
+            ? 'error'
+            : studentIsStruggling
+              ? 'calm'
+              : 'idle'
 
   // Un único estado, contado en lenguaje de Mabel: fusiona lo que dice el
   // avatar con lo que dice el modelo (ver `utils/mabelStatus`).
