@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures'
 import type * as Axe from 'axe-core'
 
 /**
