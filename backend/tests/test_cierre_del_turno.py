@@ -39,11 +39,14 @@ import pytest
 
 from app.core.firma_de_turnos import firmar_turno
 from app.models.session import Session
-from app.services.chat_service import ERROR_DE_RESPUESTA_VACIA, TURNO_VACIO, ChatService
+from app.services.chat_service import ERROR_DE_RESPUESTA_VACIA, TURNO_VACIO, ChatService, con_recordatorio_del_sos
 
 # Texto exacto que el servicio produce para un 429. El aviso tiene que ser
-# el mismo mensaje que antes viajaba como error — no uno nuevo.
-MENSAJE_429 = "Mabel necesita una pausa breve (límite del proveedor alcanzado). Intenta de nuevo en unos minutos."
+# el mismo mensaje que antes viajaba como error — no uno nuevo. Desde el
+# 2026-10-17 los dos terminan con el recordatorio del botón SOS (B4).
+MENSAJE_429 = con_recordatorio_del_sos(
+    "Mabel necesita una pausa breve (límite del proveedor alcanzado). Intenta de nuevo en unos minutos."
+)
 
 # Lo que Mabel responde ante una crisis: el prompt fijo le pide derivar a
 # las líneas nombrando el riesgo, así que su propia respuesta vuelve a
@@ -372,7 +375,7 @@ class TestUnaRespuestaVaciaEsUnTurnoSinRespuesta:
 
         eventos = await eventos_de(servicio, sesion, "Hola")
 
-        assert eventos[-1] == {"error": ERROR_DE_RESPUESTA_VACIA}, eventos[-1]
+        assert eventos[-1] == {"error": con_recordatorio_del_sos(ERROR_DE_RESPUESTA_VACIA)}, eventos[-1]
         assert not [e for e in eventos if e.get("done")], "se cerró con `done`: el chat pinta una burbuja vacía"
 
     @pytest.mark.parametrize("texto", SIN_TEXTO, ids=IDS_SIN_TEXTO)
@@ -403,7 +406,7 @@ class TestUnaRespuestaVaciaEsUnTurnoSinRespuesta:
         eventos = await eventos_de(servicio, sesion, "Hola")
 
         assert eventos[-1] == {
-            "error": ERROR_DE_RESPUESTA_VACIA,
+            "error": con_recordatorio_del_sos(ERROR_DE_RESPUESTA_VACIA),
             "firma_usuario": firmar_turno(sesion.id, "user", "Hola"),
         }
 

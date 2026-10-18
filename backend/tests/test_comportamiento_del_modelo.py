@@ -43,6 +43,7 @@ from app.services.chat_service import (
     ERROR_DE_ARRANQUE_EN_FRIO,
     ERROR_DE_LARGO_SIN_TEXTO,
     ERROR_DE_TIEMPO_AGOTADO,
+    con_recordatorio_del_sos,
 )
 from app.services.llm import openai_adapter
 from app.services.llm.fine_tune import (
@@ -382,7 +383,7 @@ class TestElTope:
 
         cierre = dict(eventos[-1])
         firma = cierre.pop("firma_usuario", None)
-        assert cierre == {"error": ERROR_DE_LARGO_SIN_TEXTO}, eventos[-1]
+        assert cierre == {"error": con_recordatorio_del_sos(ERROR_DE_LARGO_SIN_TEXTO)}, eventos[-1]
         assert mensajes.del_asistente == []
         assert (sesion.meta or {}).get("turnos_sin_respuesta", [{}])[-1].get("error") == MOTIVO_LARGO
         if save_history:
@@ -958,7 +959,7 @@ class TestElArranqueEnFrio:
 
         eventos = await eventos_de(servicio, sesion, "Hola")
 
-        assert eventos[-1] == {"error": ERROR_DE_ARRANQUE_EN_FRIO}, (
+        assert eventos[-1] == {"error": con_recordatorio_del_sos(ERROR_DE_ARRANQUE_EN_FRIO)}, (
             f"el arranque fallido no cierra con su aviso, sino con {eventos[-1]!r}"
         )
         assert not re.search(r"\d", ERROR_DE_ARRANQUE_EN_FRIO), "el aviso da cifras en la región viva"
@@ -982,7 +983,7 @@ class TestElArranqueEnFrio:
 
         eventos = await eventos_de(servicio, sesion, "Hola")
 
-        assert eventos[-1] == {"error": ERROR_DE_ARRANQUE_EN_FRIO}, (
+        assert eventos[-1] == {"error": con_recordatorio_del_sos(ERROR_DE_ARRANQUE_EN_FRIO)}, (
             f"el plazo agotado no cierra con el aviso del arranque en frío, sino con {eventos[-1]!r}"
         )
 
@@ -994,6 +995,6 @@ class TestElArranqueEnFrio:
 
         eventos = await eventos_de(servicio, sesion, "Hola")
 
-        assert eventos[-1] == {"error": ERROR_DE_TIEMPO_AGOTADO}, eventos[-1]
+        assert eventos[-1] == {"error": con_recordatorio_del_sos(ERROR_DE_TIEMPO_AGOTADO)}, eventos[-1]
         assert "tardó" in ERROR_DE_TIEMPO_AGOTADO and "está" in ERROR_DE_TIEMPO_AGOTADO, "el aviso perdió las tildes"
         assert not re.search(r"\d", ERROR_DE_TIEMPO_AGOTADO), "el aviso da cifras en la región viva"

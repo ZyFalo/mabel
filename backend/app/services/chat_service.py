@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.firma_de_turnos import firmar_turno, turno_es_valido
+from app.core.limites import RECORDATORIO_DEL_SOS
 from app.models.message import Message
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
@@ -381,6 +382,18 @@ def _anotacion_de_corte(corte: dict) -> dict:
     return {"corte": corte["motivo"]} if corte else {}
 
 
+def con_recordatorio_del_sos(mensaje: str) -> str:
+    """El aviso de un turno que Mabel deja sin respuesta, con el recordatorio del botón SOS.
+
+    B4 del plan de cierre (2026-10-17, dentro del cambio `deteccion-en-dos-capas`):
+    el aviso del límite de mensajes recordaba el SOS y ninguno de los que cierran
+    un turno sin respuesta lo hacía, aunque es el mismo caso: Mabel no contesta, y
+    las líneas del panel SOS no dependen del modelo. Un solo texto,
+    `RECORDATORIO_DEL_SOS`, el del límite.
+    """
+    return f"{mensaje} {RECORDATORIO_DEL_SOS}"
+
+
 def _cierre_sin_respuesta(session_id: uuid.UUID, content: str, save_history: bool, mensaje: str) -> str:
     """El evento `error` con que termina un turno que Mabel dejó sin respuesta.
 
@@ -390,8 +403,11 @@ def _cierre_sin_respuesta(session_id: uuid.UUID, content: str, save_history: boo
     `flujo-del-estudiante`, C5). Es el mismo cierre para los tres casos sin texto
     —el fallo del proveedor, la degeneración y el tope—: los dos cortes lo daban
     sin firma, y el mensaje se perdía (hallazgo de la validación de ⑦, 2026-09-26).
+
+    Y todos terminan con el recordatorio del botón SOS (`con_recordatorio_del_sos`,
+    B4): es el único punto por el que pasan los cuatro caminos.
     """
-    evento = f'"error": {_json_str(mensaje)}'
+    evento = f'"error": {_json_str(con_recordatorio_del_sos(mensaje))}'
     if not save_history:
         evento += f', "firma_usuario": {_json_str(firmar_turno(session_id, "user", content))}'
     return f"{{{evento}}}"
@@ -979,11 +995,12 @@ class ChatService:
                     or "exceeded its monthly" in err_lower
                 )
                 if tope_de_gasto:
+                    # El botón SOS lo recuerda el texto común que se añade al cerrar
+                    # (`con_recordatorio_del_sos`, B4); aquí solo lo propio del caso.
                     user_msg = (
                         "Mabel no está disponible ahora mismo por un límite del servicio, y "
                         "esto no se arregla esperando: ya avisamos a quien puede resolverlo. "
-                        "Si necesitas hablar con alguien ya, pulsa el botón SOS: las líneas de "
-                        "ayuda siguen funcionando."
+                        "Las líneas de ayuda siguen funcionando."
                     )
                 else:
                     user_msg = (
@@ -1039,8 +1056,9 @@ class ChatService:
             # con un 429 que llegó tras la respuesta completa). Lo que ya
             # llegó se conserva y sigue el camino normal —post-filtro,
             # guardado, titulado—; el fallo se cuenta como `aviso` dentro
-            # del evento de cierre.
-            aviso = user_msg
+            # del evento de cierre. Con el recordatorio del SOS, como cuando no hubo
+            # texto (B4): es el mismo fallo, y el siguiente mensaje puede fallar igual.
+            aviso = con_recordatorio_del_sos(user_msg)
 
         if corte:
             logging.getLogger(__name__).warning(

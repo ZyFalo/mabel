@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { AxiosResponseHeaders } from 'axios'
 import apiClient, { atenderErrorDeSesion } from '../api/client'
+import { RECORDATORIO_DEL_SOS } from '../constants/recordatorioDelSos'
 import { useToastStore } from './toastStore'
 
 interface Session {
@@ -220,6 +221,26 @@ interface ChatState {
   loadPreferences: () => Promise<void>
   clearRisk: () => void
 }
+
+/**
+ * El turno se cerró sin respuesta de Mabel: el servidor recibió el mensaje, pero
+ * cerró con un `error` (el proveedor falló, la respuesta se cortó o salió vacía), o
+ * la conexión se cortó a mitad. `message` es el aviso entero, con el recordatorio
+ * del botón SOS, y se muestra tal cual: no es que el mensaje no se enviara.
+ */
+export class TurnoSinRespuesta extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'TurnoSinRespuesta'
+  }
+}
+
+/**
+ * Lo que se lee cuando la conexión se corta mientras llega la respuesta: el único
+ * aviso de un turno sin respuesta que pone el cliente. Antes se veía el error del
+ * navegador, en inglés («network error», «Load failed»).
+ */
+export const AVISO_DE_CONEXION_CORTADA = `Se cortó la conexión con Mabel y su respuesta no llegó. Vuelve a escribirle en un momento. ${RECORDATORIO_DEL_SOS}`
 
 /**
  * El mensaje no llegó al servidor: lo rechazó antes de empezar a responder.
@@ -488,7 +509,17 @@ export const useChatStore = create<ChatState>((set) => ({
       let pendiente = ''
 
       while (true) {
-        const { done, value } = await reader.read()
+        let leido: ReadableStreamReadResult<Uint8Array>
+        try {
+          leido = await reader.read()
+        } catch {
+          // La conexión se cortó mientras llegaba la respuesta: el mensaje sí
+          // llegó al servidor, la respuesta no llegó aquí. El aviso es del
+          // cliente, en español y con el recordatorio del SOS (B4); antes se
+          // leía el error del navegador, en inglés.
+          throw new TurnoSinRespuesta(AVISO_DE_CONEXION_CORTADA)
+        }
+        const { done, value } = leido
         if (done) break
 
         // Una lectura puede cortar una línea por la mitad: la última,
@@ -629,7 +660,9 @@ export const useChatStore = create<ChatState>((set) => ({
                 }))
               }
               if (enPantalla()) set({ streamingText: '', isStreaming: false })
-              throw new Error(data.error)
+              // El aviso del servidor ya es una frase entera, con el
+              // recordatorio del SOS: se muestra tal cual.
+              throw new TurnoSinRespuesta(data.error)
             }
           } catch (e) {
             if (e instanceof SyntaxError) continue

@@ -36,7 +36,7 @@ import pytest
 from app.core.config import settings
 from app.core.firma_de_turnos import turno_es_valido
 from app.models.system_config import SystemConfig
-from app.services.chat_service import ERROR_DE_DEGENERACION_SIN_TEXTO, ChatService
+from app.services.chat_service import ERROR_DE_DEGENERACION_SIN_TEXTO, ChatService, con_recordatorio_del_sos
 from app.services.guardrails_service import fold
 from app.services.llm import get_llm_provider, vigilancia
 from app.services.llm.vigilancia import VENTANA_DE_RETENCION, ProveedorVigilado
@@ -419,7 +419,7 @@ class TestElFreno:
         assert not [e for e in eventos if "token" in e], "la premisa falló: algo llegó a soltarse antes del corte"
         cierre = dict(eventos[-1])
         firma = cierre.pop("firma_usuario", None)
-        assert cierre == {"error": ERROR_DE_DEGENERACION_SIN_TEXTO}, (
+        assert cierre == {"error": con_recordatorio_del_sos(ERROR_DE_DEGENERACION_SIN_TEXTO)}, (
             f"el atasco antes de mostrar nada no se cierra con su `error`, sino con {eventos[-1]!r}: un `done` sin "
             "texto deja una burbuja vacía de Mabel en el chat"
         )

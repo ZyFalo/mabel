@@ -20,6 +20,7 @@ import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'luci
 import { estadoDeError, formatApiError } from '../utils/apiError'
 import {
   MensajeNoEnviado,
+  TurnoSinRespuesta,
   esSaludoSinGuardar,
   pedirSaludo,
   useChatStore,
@@ -183,9 +184,11 @@ export default function Voice() {
         addToast({
           type: 'error',
           // El aviso del servidor ya es una frase completa (un 429 dice
-          // cuánto esperar); no se le antepone nada.
+          // cuánto esperar); no se le antepone nada. Tampoco al de un turno
+          // sin respuesta: el mensaje sí se envió, y el aviso trae el
+          // recordatorio del SOS (B4, 2026-10-17).
           message:
-            error instanceof MensajeNoEnviado
+            error instanceof MensajeNoEnviado || error instanceof TurnoSinRespuesta
               ? error.message
               : `No pude enviar el mensaje: ${
                   error instanceof Error ? error.message : 'error desconocido'

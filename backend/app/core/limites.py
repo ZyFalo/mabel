@@ -151,7 +151,14 @@ def demasiados(mensaje: str, segundos: int) -> HTTPException:
     )
 
 
-_SOS = "Si necesitas ayuda ahora mismo, pulsa el botón SOS."
+# El recordatorio del botón SOS, un solo texto (B4 del plan de cierre, cambio
+# `deteccion-en-dos-capas`). Lo llevan los avisos que dejan al estudiante sin
+# Mabel: el del límite de mensajes, aquí, y desde el 2026-10-17 todos los que
+# cierran un turno sin respuesta (`chat_service._cierre_sin_respuesta`). El
+# cliente lleva el mismo texto para cuando se corta la conexión
+# (`frontend/src/constants/recordatorioDelSos.ts`), y
+# `tests/test_recordatorio_del_sos.py` compara los dos.
+RECORDATORIO_DEL_SOS = "Si necesitas ayuda ahora mismo, pulsa el botón SOS."
 
 
 def comprobar_llamada_al_modelo(usuario_id: object) -> None:
@@ -164,12 +171,12 @@ def comprobar_llamada_al_modelo(usuario_id: object) -> None:
     clave = str(usuario_id)
     if (segundos := LLAMADAS_POR_DIA.espera(clave)) is not None:
         raise demasiados(
-            f"Llegaste al límite de mensajes de hoy. Podrás seguir en {cuanto(segundos)}. {_SOS}",
+            f"Llegaste al límite de mensajes de hoy. Podrás seguir en {cuanto(segundos)}. {RECORDATORIO_DEL_SOS}",
             segundos,
         )
     if (segundos := LLAMADAS_POR_MINUTO.espera(clave)) is not None:
         raise demasiados(
-            f"Estás escribiendo muy seguido. Espera {cuanto(segundos)} y vuelve a intentarlo. {_SOS}",
+            f"Estás escribiendo muy seguido. Espera {cuanto(segundos)} y vuelve a intentarlo. {RECORDATORIO_DEL_SOS}",
             segundos,
         )
     LLAMADAS_POR_MINUTO.anotar(clave)
