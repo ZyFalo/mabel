@@ -715,13 +715,21 @@ alembic revision --autogenerate -m "descripcion en castellano"
 alembic current
 alembic history --verbose
 
-# 5) Regenerar db/schema_postgresql.sql desde una BD limpia
+# 5) Comprobar las migraciones como el CI (job `postgres`, en cada push, sobre PostgreSQL 18):
+#    subir, comparar con los modelos, bajar hasta la base vacía, volver a subir y comparar
+alembic upgrade head && alembic check && alembic downgrade base \
+  && alembic upgrade head && alembic check
+#    receta completa, con la base desechable: docs/LOCAL_DEV_SETUP.md §9.bis
+
+# 6) Regenerar db/schema_postgresql.sql desde una BD limpia
 docker compose up -d
 cd backend && alembic upgrade head
 pg_dump --schema-only --no-owner --no-privileges \
   -h localhost -p 5433 -U postgres mabel_dev \
   > db/schema_postgresql.sql.regen
 ```
+
+**Qué vigila el CI de esto** (cambio `ci-completo`, Q-3): el paso 5 corre en cada push contra un PostgreSQL 18 desechable, así que una migración que no sube, que no baja o que no coincide con los modelos pone el CI en rojo antes del merge. `alembic check` **no compara las restricciones CHECK ni el predicado de los índices parciales**, y migrar una base vacía no ejercita con filas las migraciones de datos: esos cambios llevan su prueba en `backend/tests/postgres/` (`docs/TESTING_STRATEGY.md` §5).
 
 **Política operativa** (memoria `dev-prod-status.md`): Mabel-IA está en pre-prod. Los cambios de schema pueden aplicarse vía force-update local; no es obligatorio crear migraciones Alembic formales hasta el deploy productivo. Las migraciones 006-012 son idempotentes precisamente porque reflejan force-updates aplicados primero al dev local y luego formalizados.
 

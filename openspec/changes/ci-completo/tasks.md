@@ -44,20 +44,25 @@
 
 ## 3. Las migraciones contra PostgreSQL en cada push (Q-3)
 
-- [ ] 3.1 Escribir tres pruebas y comprobar que hoy caen las de la variable obligatoria y las dos del job:
+- [x] 3.1 Escribir tres pruebas y comprobar que hoy caen las de la variable obligatoria y las dos del job:
   - `backend/tests/test_pruebas_postgres_obligatorias.py`, con dos casos: si son obligatorias y no hay base, la recolección falla; sin la variable, se saltan como hoy (este es el control);
   - `test_integracion_continua.py::test_el_job_postgres_migra_revierte_y_compara`;
   - `test_integracion_continua.py::test_el_job_postgres_exige_sus_pruebas`.
-- [ ] 3.2 Añadir `PRUEBAS_POSTGRES_OBLIGATORIAS` a `backend/tests/postgres/conftest.py` y el job `postgres` a `ci.yml`:
+  - **Hecho el 2026-10-17.** `test_pruebas_postgres_obligatorias.py` (4 casos: sin base, base que no es desechable, sin la variable —el control— y con ella en 0) y, en `test_integracion_continua.py`, `test_el_job_postgres_migra_revierte_y_compara` y `test_el_job_postgres_exige_sus_pruebas`. Antes del arreglo caían 4 de 6; los dos que pasaban son los controles.
+- [x] 3.2 Añadir `PRUEBAS_POSTGRES_OBLIGATORIAS` a `backend/tests/postgres/conftest.py` y el job `postgres` a `ci.yml`:
   - servicio `postgres:18` con `pg_isready` y reintentos, y la base `mabel_ci_prueba`;
   - variables ficticias a nivel de job y Python 3.11, instalado desde el bloqueo con hashes;
   - los cinco pasos de migración y, después, `pytest tests/postgres`.
-- [ ] 3.3 Reproducir el job en local contra una base desechable, con las mismas órdenes y variables, y medir cuánto tarda cada paso. Suites completas en verde.
-- [ ] 3.4 Mutaciones MQ1 a MQ5; restaurar y comprobar con `cmp`. Las de base de datos se deshacen borrando la base y migrándola otra vez.
-- [ ] 3.5 Documentación, en el mismo commit que el código:
+  - **Hecho el 2026-10-17.** `tests/postgres/conftest.py` lanza `pytest.UsageError` (pytest sale con 4) cuando hay pruebas `postgres` que se saltarían y `PRUEBAS_POSTGRES_OBLIGATORIAS` está activa. El job `postgres` de `ci.yml`: servicio `postgres:18` con `pg_isready`, base `mabel_ci_prueba`, Python 3.11 desde el bloqueo con hashes, los cinco pasos y `pytest tests/postgres`. `DATABASE_URL` y `PRUEBAS_POSTGRES_URL` apuntan a la misma base (lo necesita el grupo 6). El servicio es `postgres:18` y no la 16: el cron de las notas usa `pg_input_is_valid`, que es de la 16 en adelante (anotado en la decisión 1).
+- [x] 3.3 Reproducir el job en local contra una base desechable, con las mismas órdenes y variables, y medir cuánto tarda cada paso. Suites completas en verde.
+  - **Hecho el 2026-10-17.** Reproducido contra una base desechable con las mismas órdenes y variables, con Python 3.14 y con 3.11 (`venv-dev-3.11`): cada paso de migración entre 0,5 y 2 s según la carga de la máquina, sin diferencias en `alembic check`, y las 37 pruebas `postgres` pasan en 2,5 s (20 s con la máquina cargada). El job entero en Actions se estima en unos 2 minutos, casi todos de arranque del servicio e instalación de dependencias; la cifra real la da la primera corrida. pytest completo: 3094 pasan, 37 saltadas, 25 xfail sin base; 3131 pasan, 0 saltadas con `PRUEBAS_POSTGRES_URL` y las obligatorias.
+- [x] 3.4 Mutaciones MQ1 a MQ5; restaurar y comprobar con `cmp`. Las de base de datos se deshacen borrando la base y migrándola otra vez.
+  - **Hecho el 2026-10-17.** MQ1 (columna sin migración: `alembic check` sale con 255 y dice «New upgrade operations detected») y MQ2 (`downgrade()` de la 014 roto: `alembic downgrade base` sale con 1), reproducidas paso a paso en local. MQ3 (paso reordenado, imagen `postgres:16`, sin la bajada), MQ4 (sin la guarda del conftest) y MQ5 (sin `PRUEBAS_POSTGRES_OBLIGATORIAS`, sin la URL, `DATABASE_URL` a otra base, un secreto) caen en su prueba. Añadí MQ4b (la guarda ignora la base no desechable) y MQ4c (obliga aunque la variable no esté): MQ4c aborta toda la suite con el código 4 y, con solo `test_pruebas_postgres_obligatorias.py`, caen los dos casos de control. Todas restauran idénticas.
+- [x] 3.5 Documentación, en el mismo commit que el código:
   - `docs/TESTING_STRATEGY.md` §4.4 (la marca `postgres` ya corre en el CI y no se salta) y §5 (el job, y corregir «lo que no hace»);
   - `docs/DB_SCHEMA.md` §7 y `docs/LOCAL_DEV_SETUP.md`: la receta local del job;
   - `CLAUDE.md`, fila de la fase 10: las pruebas de PostgreSQL corren en el CI.
+  - **Hecho el 2026-10-17.** `docs/TESTING_STRATEGY.md` §4.4 (la marca `postgres` ya corre en el CI y no se salta; PostgreSQL 16 de piso; toda migración de datos nueva trae su prueba con filas) y §5 (el job, sus tres límites, y «lo que no hace» corregido), `docs/DB_SCHEMA.md` §7, `docs/LOCAL_DEV_SETUP.md` §9.bis (la receta local), `README.md`, `docs/FASES_IMPLEMENTACION.md` y `CLAUDE.md` (fila de la fase 10).
 
 ## 4. El cron L2 contra PostgreSQL (Q-2)
 

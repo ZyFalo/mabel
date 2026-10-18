@@ -245,6 +245,34 @@ alembic upgrade head
 alembic downgrade -1
 ```
 
+### 9.bis Reproducir el job `postgres` del CI
+
+Cada push corre contra un PostgreSQL 18 que las migraciones suben, coinciden con los modelos, bajan hasta la base vacía y vuelven a subir, y después las pruebas `postgres` (`.github/workflows/ci.yml`, job `postgres`). Antes de empujar una migración nueva, o cuando el job falle y quieras verlo en tu máquina:
+
+```bash
+# 1. Una base desechable: el nombre tiene que llevar «prueba» o «test». Vale el Postgres
+#    nativo del 5432 o el de la compose (5433), con la credencial de tu .env. Versión 16 o
+#    posterior (el cron de las notas usa `pg_input_is_valid`); producción es la 18.
+createdb mabel_ci_prueba            # o: psql -c 'create database mabel_ci_prueba'
+
+# 2. Las mismas variables del job, apuntando a esa base. Se declaran las dos URL porque
+#    unas pruebas usan la del motor de la aplicación (DATABASE_URL) y otras la desechable.
+export DATABASE_URL=postgresql+asyncpg://USUARIO:CLAVE@localhost:5432/mabel_ci_prueba
+export PRUEBAS_POSTGRES_URL=$DATABASE_URL
+export PRUEBAS_POSTGRES_OBLIGATORIAS=1          # una prueba que se salte es un fallo
+export JWT_SECRET=solo-para-ci-no-es-un-secreto-real
+
+# 3. Los cinco pasos del job, en su orden, y las pruebas
+cd backend && source .venv/bin/activate
+alembic upgrade head && alembic check && alembic downgrade base && alembic upgrade head && alembic check
+python -m pytest tests/postgres -v
+
+# 4. Al terminar
+dropdb mabel_ci_prueba
+```
+
+Si `alembic check` dice «New upgrade operations detected», un modelo cambió sin su migración. Si `downgrade base` falla, hay un `downgrade()` que no se puede ejecutar. `alembic check` **no ve** las restricciones CHECK ni el predicado de los índices parciales (el paso 3 del bloque anterior: autogenerate tampoco): esos cambios se prueban a mano o con una prueba en `backend/tests/postgres/`. Si `PRUEBAS_POSTGRES_URL` apunta a una base que no se llama como una desechable (la de desarrollo, `mabel_ia`), las pruebas `postgres` se niegan a correr, y con `PRUEBAS_POSTGRES_OBLIGATORIAS=1` fallan la recolección diciéndolo.
+
 ---
 
 ## 10. Troubleshooting frecuente
