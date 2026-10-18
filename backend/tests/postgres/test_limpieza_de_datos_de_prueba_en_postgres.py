@@ -134,7 +134,11 @@ def _bloque(administrador: str | None, *, ensayo: bool) -> str:
 
 
 async def _ejecutar(fabrica, sql: str) -> str | None:
-    """Ejecuta el bloque en su propia transacción, como en DBeaver. Devuelve el error, si lo hay."""
+    """Ejecuta el bloque en su propia transacción, como en DBeaver. Devuelve el error, si lo hay.
+
+    Con su `HINT`, si lo trae, en una línea aparte: es lo que DBeaver enseña debajo
+    del error, y lo que le dice al PO qué hacer.
+    """
     async with fabrica() as sesion:
         conexion = await sesion.connection()
         crudo = await conexion.get_raw_connection()
@@ -142,7 +146,8 @@ async def _ejecutar(fabrica, sql: str) -> str | None:
             await crudo.driver_connection.execute(sql)
         except Exception as e:  # noqa: BLE001 — el error es lo que se mira
             await sesion.rollback()
-            return str(e)
+            pista = getattr(e, "hint", None)
+            return f"{e}\nHINT: {pista}" if pista else str(e)
         await sesion.commit()
         return None
 
@@ -671,16 +676,26 @@ async def test_sin_la_cuenta_que_firma_no_cambia_nada(fabrica):
     assert await _foto(fabrica) == antes
 
 
-@pytest.mark.parametrize("quien", ["revision", "estudiante", "nadie"])
-async def test_si_quien_firma_no_es_de_administracion_no_cambia_nada(fabrica, quien):
+@pytest.mark.parametrize("quien", ["revision", "estudiante", "nadie", "retirada"])
+async def test_si_quien_firma_no_es_de_administracion_activa_no_cambia_nada(fabrica, quien):
+    """También una cuenta de administración retirada con el SQL de `docs/DEPLOY_RUNBOOK.md` §6.4.bis (tercera
+    revisión de código): la fila de la limpieza quedaría firmada por una cuenta inactiva."""
     escenario = await _sembrar(fabrica)
-    firma = {"revision": escenario.revision, "estudiante": escenario.estudiantes[0], "nadie": uuid.uuid4()}[quien]
+    firma = {
+        "revision": escenario.revision,
+        "estudiante": escenario.estudiantes[0],
+        "nadie": uuid.uuid4(),
+        "retirada": escenario.retirada,
+    }[quien]
     antes = await _foto(fabrica)
 
     error = await _ejecutar(fabrica, _bloque(str(firma), ensayo=False))
 
-    assert error and f"La cuenta {firma} no existe o no es de administrador" in error, (
-        f"firmada por una cuenta que no es de administración, la limpieza no se detuvo: {error}"
+    assert error and f"La cuenta {firma} no existe, no es de administrador o está deshabilitada" in error, (
+        f"firmada por una cuenta que no es de administración activa, la limpieza no se detuvo: {error}"
+    )
+    assert "HINT: SELECT id, display_name FROM users WHERE role = 'admin' AND disabled_at IS NULL;" in error, (
+        f"el error no dice cómo encontrar una cuenta de administración activa: {error}"
     )
     assert await _foto(fabrica) == antes
 
@@ -746,11 +761,24 @@ async def test_si_desaparece_una_fila_que_no_borra_el_bloque_no_cambia_nada(fabr
 
 
 async def test_sin_ninguna_cuenta_de_administracion_activa_no_cambia_nada(fabrica):
+    """Con la guarda 1 exigiendo una cuenta de administración activa, solo se llega aquí
+    si algo la deshabilita mientras corre el bloque: un disparador que nadie esperaba.
+    No cambia ningún recuento, así que la guarda 4 no lo ve."""
     escenario = await _sembrar(fabrica)
     async with fabrica() as sesion:
-        firma = await sesion.get(User, escenario.administrador)
-        firma.disabled_at = datetime.now(UTC)
-        firma.disabled_reason = "Retirada sin dejar a nadie"
+        await sesion.execute(
+            text(
+                "CREATE FUNCTION retira_a_la_administracion() RETURNS trigger LANGUAGE plpgsql AS "
+                "'BEGIN UPDATE users SET disabled_at = now(), disabled_reason = ''Retirada a sus espaldas'' "
+                "WHERE role = ''admin''; RETURN NULL; END'"
+            )
+        )
+        await sesion.execute(
+            text(
+                "CREATE TRIGGER retira_a_la_administracion AFTER DELETE ON sessions "
+                "FOR EACH STATEMENT EXECUTE FUNCTION retira_a_la_administracion()"
+            )
+        )
         await sesion.commit()
     antes = await _foto(fabrica)
 

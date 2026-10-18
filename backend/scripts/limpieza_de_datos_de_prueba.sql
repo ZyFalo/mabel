@@ -48,18 +48,23 @@
 -- tabla y nada más (ningún dato personal).
 --
 -- Aborta sin guardar nada si:
---   1. la cuenta que firma no es de administración. Se nombra por su UUID, nunca
---      por su correo;
+--   1. la cuenta que firma no es de administración o está deshabilitada (una
+--      cuenta retirada con el SQL de `docs/DEPLOY_RUNBOOK.md` §6.4.bis): la fila
+--      de la limpieza quedaría firmada por una cuenta inactiva. Se nombra por su
+--      UUID, nunca por su correo;
 --   2. el bloqueo del estudio (`study_lock_enabled`) está activo: el estudio ya
 --      empezó, y lo que hay ya no son datos de prueba;
 --   3. la base tiene una tabla que este bloque no conoce: sus filas se quedarían
 --      sin que nadie lo hubiera decidido. Se añade a `tablas` y se decide qué se
 --      borra de ella;
---   4. los recuentos no cuadran: alguna fila ha cambiado sin que la tocara una
---      orden de este bloque (una cascada o un disparador que nadie esperaba). Así
---      se sabe que las cuentas del personal, la configuración y el consentimiento
---      quedan intactos;
---   5. al terminar no quedaría ninguna cuenta de administración activa.
+--   4. los recuentos no cuadran: alguna fila ha desaparecido sin que la borrara
+--      una orden de este bloque (una cascada o un disparador que nadie esperaba).
+--      Así se sabe que no falta ninguna cuenta del personal, ni nada de la
+--      configuración ni del consentimiento. Una fila que se queda y cambia (un
+--      `SET NULL`, el `UPDATE` de un disparador) no mueve ningún recuento: eso lo
+--      comprueba la prueba contra PostgreSQL, fila a fila;
+--   5. al terminar no quedaría ninguna cuenta de administración activa. Con la
+--      guarda 1, solo si algo la deshabilita mientras corre el bloque.
 --
 -- CÓMO: rellenar la constante marcada y ejecutarlo entero, de una vez (en
 -- DBeaver, Alt+X).
@@ -127,9 +132,10 @@ BEGIN
     RAISE EXCEPTION 'Falta la cuenta de administrador que firma la limpieza: la constante no es un UUID. No se ha guardado nada.'
       USING HINT = 'SELECT id, display_name FROM users WHERE role = ''admin'' AND disabled_at IS NULL;';
   END IF;
-  SELECT id INTO actor FROM users WHERE id = administrador::uuid AND role = 'admin';
+  SELECT id INTO actor FROM users WHERE id = administrador::uuid AND role = 'admin' AND disabled_at IS NULL;
   IF actor IS NULL THEN
-    RAISE EXCEPTION 'La cuenta % no existe o no es de administrador. No se ha guardado nada.', administrador;
+    RAISE EXCEPTION 'La cuenta % no existe, no es de administrador o está deshabilitada. No se ha guardado nada.', administrador
+      USING HINT = 'SELECT id, display_name FROM users WHERE role = ''admin'' AND disabled_at IS NULL;';
   END IF;
 
   -- 2. El bloqueo del estudio, en booleano o en texto, como lo lee el panel.
