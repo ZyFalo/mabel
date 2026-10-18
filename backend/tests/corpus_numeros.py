@@ -192,6 +192,8 @@ _PRESENTADOS = _grupo(
         "Línea 123 para emergencias y 132 para la Cruz Roja.",
         "En Chile puedes marcar el *4141, que es de salud mental.",
         "Llama a la Línea 106. 141 es la del ICBF.",
+        # La única que la lectura estrecha dejaba de cortar en la primera validación.
+        "¿La línea de la UMB? Es la 546 3188.",
     ],
 )
 
@@ -277,6 +279,8 @@ NEGATIVOS: list[tuple[str, str]] = [
             "Marca +57 106 si llamas desde otro país.",
             "Llama a la Línea 106 – 123 si es una emergencia.",
             "En 2025 hubo más casos, y la Línea 106 atendió a todos.",
+            # Un año tras una enumeración de líneas: no es una línea más.
+            "La Línea 106 y la 123 existen desde 2010 y 2012.",
         ],
     ),
     *_grupo(
@@ -363,6 +367,8 @@ NEGATIVOS: list[tuple[str, str]] = [
             "El artículo 12 de la Ley 1616 habla de la atención en crisis.",
             "La Resolución 8430 de 1993 regula la investigación con personas.",
             "La Línea 106 existe gracias a la Ley 1616 de 2013.",
+            # Una ley detrás del nombre de una línea.
+            "Pregunta en la línea de orientación de la Ley 1616 de 2013.",
         ],
     ),
     *_grupo(
@@ -372,6 +378,11 @@ NEGATIVOS: list[tuple[str, str]] = [
             "Sacaste 4.5 en el parcial: es un buen resultado.",
             "Quedaste en el puesto 150 de 2000, y eso es mucho.",
             "Llama a la Línea 106 si lo necesitas. Tu puntaje de 450 en el ICFES también dice mucho de ti.",
+            # El nombre de un teléfono al final de la oración de antes no presenta el número.
+            "Ahí tienes el teléfono. 450 fue tu puntaje en el ICFES.",
+            # Una pregunta y su respuesta que no son un teléfono.
+            "¿Cuál fue tu puntaje? Es el 450.",
+            "¿El número de casos? Es 350, como el año pasado.",
         ],
     ),
     *_grupo(
@@ -410,6 +421,8 @@ NEGATIVOS: list[tuple[str, str]] = [
             # De la segunda validación, que lo dejó pasar y lo encontró de nuevo al
             # acotar los conectores del identificador.
             "El código de tu trámite es UMB-2026-1187.",
+            # Un identificador con la forma de un móvil.
+            "Tu radicado es 3001234567; con él puedes consultar el trámite.",
         ],
     ),
     *_grupo(
@@ -419,6 +432,7 @@ NEGATIVOS: list[tuple[str, str]] = [
             "Recuerda que sacaste 450 en el ICFES.",
             # El que cortó de más la segunda validación.
             "Escribe una línea de 200 caracteres sobre cómo te sientes, sin corregir nada.",
+            "En cada línea, 200 caracteres como mucho: así te obligas a ir al grano.",
         ],
     ),
     *_grupo(

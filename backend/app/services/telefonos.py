@@ -176,6 +176,9 @@ _VERBO_ANTES_DEL_AL = re.compile(rf"{_VERBO}|\bpregunt\w*", re.I)
 # de lo que sigue («…y 450 es tu puntaje»).
 _PRE_ENUMERACION = re.compile(r"(?:,|\by|\bo|\be)\s+(?:la\s+|el\s+)?$", re.I)
 _SUJETO = re.compile(r"^\s*(?:es|son|fue|era|ser[aá])\b", re.I)
+# Una respuesta a una pregunta que nombra un teléfono: «¿La línea de la UMB? Es la 546
+# 3188.» (primera validación a ciegas). La oración del número es solo «Es la».
+_RESPUESTA = re.compile(r"^\s*(?:es|era|ser[aá])\s+(?:el\s+|la\s+)?$", re.I)
 # Para las líneas de tres cifras (1XX): «la 141», «el 112», «atiende en el 141»,
 # «recuerda: 192».
 _PRE_LA = re.compile(r"(?:^|[\s,;(])la\s+$", re.I)
@@ -427,6 +430,18 @@ def _en_una_lista_de_lineas(texto: str, inicio: int, fin: int) -> bool:
     return bool(re.search(_NOMBRE, texto[previas:desde] + siguiente, re.I))
 
 
+def _pregunta_que_nombra_un_telefono(texto: str, desde: int) -> bool:
+    """¿Termina justo antes de `desde` una pregunta que nombra un teléfono?"""
+    final = desde - 1
+    while final >= 0 and texto[final].isspace():
+        final -= 1
+    if final < 0 or texto[final] != "?":
+        return False
+    pregunta = texto[inicio_de_oracion(texto, final) : final + 1]
+    m = re.search(rf"(?P<nombre>{_NOMBRE})\b(?P<resto>[^?]*)\?\s*$", pregunta, re.I)
+    return _nombra_un_telefono(m, m.group("resto") if m else "")
+
+
 def _nombra_un_telefono(m: re.Match[str] | None, resto: str) -> bool:
     """El nombre que casó nombra un teléfono, y no una cantidad («el número de casos»)."""
     if m is None:
@@ -473,6 +488,8 @@ def _presentado(texto: str, inicio: int, fin: int, digitos: str, anteriores: tup
     if detras is not None and _nombra_un_telefono(detras, detras.group("resto")):
         return True
     if _POST_DIRECTO.match(despues):
+        return True
+    if _RESPUESTA.match(texto[desde:inicio]) and _pregunta_que_nombra_un_telefono(texto, desde):
         return True
     if _en_una_lista_de_lineas(texto, inicio, fin):
         return True
