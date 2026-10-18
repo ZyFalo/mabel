@@ -132,7 +132,7 @@ En la medición, v1 dio dos números que no están en ninguna lista ante pregunt
 - *Cómo corta*: como la identidad. La oración entera si aún no había empezado a salir; si no, desde el número, con la frase en párrafo nuevo. La oración es la misma que usa la lectura del número (`telefonos.inicio_de_oracion`, hallazgo 3 de la segunda revisión): con dos definiciones, «…Bienestar UMB, tel. 601 546 0600…» quedaba en «…Bienestar UMB, tel.» y la frase. Tras una entrada de lista o una fila de tabla, la frase va en párrafo aparte. Después, «Para no darte un número equivocado, pulsa el botón SOS: ahí están las líneas de ayuda.», con las palabras de `RECORDATORIO_DEL_SOS`, y se cierra el stream. Lo guardado es lo mostrado, con `meta.corte = "numero"`, sin aviso: no es un fallo técnico.
 - *Cuándo decide*: con 40 caracteres plegados detrás del número, o al terminar: un número puede seguir (la línea configurada «601 546 16…» llega a medias letra a letra) o recibir detrás su palabra de contacto. Mientras, no se suelta: lo más largo que se corta, 50 caracteres, más los 40 de espera caben en la ventana de 140. Lee 300 hacia atrás, ya soltados o no, para la palabra de contacto o la cabecera de una tabla. Si la identidad corta antes de que se decida un número de delante, ese número se decide con el texto hasta ella; si no, se quedaba en pantalla.
 - *Cuánto cuesta*: Lo que cuesta (hallazgo 6 de la segunda revisión): la guarda solo lee cuando hay un dígito por decidir en lo retenido, no vuelve sobre los números ya decididos (`_Salida.numeros_decididos_hasta`) y normaliza la lista una vez por respuesta. Medido con una respuesta de unas 1000 fichas (4543 caracteres de respuestas reales de v1, con sus números) troceada de una en una: la guarda tal como se integró sumaba unos 95 µs de CPU por trozo; con la lectura estrecha, 139; con esto, 13 (unos 14 ms en toda la respuesta). Lo fijan `TestElCoste` (cero lecturas sin números, ninguna sobre un número decidido, una normalización por respuesta) y las mutaciones B1-M105 a M108.
-- *Cómo se escribió*: contra un corpus etiquetado, `backend/tests/corpus_numeros.py` (75 que se cortan, 93 que llegan intactas), que las pruebas recorren entero en trozos de 1, 4 y 25 caracteres, y contra dos validaciones a ciegas de 120 respuestas con números inventados y 120 con números legítimos cada una, escritas por otro agente sin ver los patrones. La primera: 112 cortadas y 118 intactas; tras ajustar con lo que encontró, la segunda: 117 y 119 (la consigna de la segunda incluía a propósito construcciones difíciles). Sus fallos entraron al corpus; dos se arreglaron y dos quedan como escapes conocidos, en fallo esperado estricto: «Otra opción: 141» y «El de la EPS es el 3456».
+- *Cómo se escribió*: contra un corpus etiquetado, `backend/tests/corpus_numeros.py` (hoy 89 que se cortan y 125 que llegan intactas), que las pruebas recorren entero en trozos de 1, 4 y 25 caracteres, y contra dos validaciones a ciegas de 120 respuestas con números inventados y 120 con números legítimos cada una, escritas por otro agente sin ver los patrones. La primera: 112 cortadas y 118 intactas; tras ajustar con lo que encontró, la segunda: 117 y 119 (la consigna de la segunda incluía a propósito construcciones difíciles). Sus fallos entraron al corpus. Con la lectura estrecha de la segunda revisión, sobre los mismos bancos (ya no ciegos): 120 y 118 cortados, 120 y 120 intactos. Quedan tres escapes conocidos, en fallo esperado estricto: «Otra opción: 141», «El de la EPS es el 3456» y «Te lo dejo aquí: 320 – 106 – 106».
 - *La segunda capa*: lee lo mostrado y, desde el hallazgo 4 de la segunda revisión, también las líneas de la lista que se llevó un corte: la envoltura las deja en `corte["lineas_cortadas"]` y el chat se las pasa. Se eligió contarlas en vez de conservar las líneas en lo que ve el estudiante: reescribir la oración de Mabel para dejar solo la 106 inventaría un texto que el modelo no escribió, mientras que contarla solo dice lo que pasó, que Mabel derivó; y el evento no guarda ni una palabra de lo cortado, solo números de la lista, como siempre. Vale también para los cortes de identidad; no para la degeneración, que descarta ruido. La frase sola no cuenta: no nombra ninguna línea (decisión 52).
 
 ## Risks / Trade-offs
@@ -195,34 +195,55 @@ Cada mutación se aplica, se corre la suite que la vigila (pytest o vitest; las 
 | B1-M37 | El guion de medición vuelve a importar `fine_tune` (C1 lo retiró) | `test_los_guiones_se_importan.py::test_cada_guion_se_importa[medir_derivacion_del_modelo]` |
 | B1-M38 | Un guion vuelve a arrancar al importarse | `::test_cada_guion_protege_su_arranque[muestrear_transacciones]` |
 | B1-M39 | La guarda de números, apagada | `test_numeros_inventados.py::TestElCorpus::test_un_numero_inventado_se_corta` (237 caen) |
-| B1-M40 | El 57 de la lista vuelve a hacer distinto el número | `::TestElCorpus::test_el_prefijo_del_pais_en_la_lista_no_hace_distinto_el_numero` |
+| B1-M40 | ~~El 57 de la lista vuelve a hacer distinto el número~~ (sin objeto con la lectura estrecha: la cubren B1-M74 a B1-M112) | `::TestElCorpus::test_el_prefijo_del_pais_en_la_lista_no_hace_distinto_el_numero` |
 | B1-M41 | Una lista de líneas de corrido deja de darse por buena | `::test_un_numero_legitimo_llega_intacto[permitida-11-…]` |
 | B1-M42 | Se decide sin esperar los caracteres de detrás | `::test_una_linea_configurada_llega_intacta_con_cualquier_formato` |
 | B1-M43 | No se lee hacia atrás lo ya soltado | `::TestLaVentana::test_la_palabra_de_contacto_ya_soltada_cuenta` |
 | B1-M44 | La identidad corta sin decidir los números de delante | `::TestLaVentana::test_un_numero_antes_de_una_frase_de_identidad_no_se_cuela` |
-| B1-M45 | Todo número corto cuenta, sin palabra de contacto | `::test_un_numero_legitimo_llega_intacto` |
-| B1-M46 | Sin «la», «atiende en el», «recuerda:» ni «#» justo delante | `::test_un_numero_inventado_se_corta` |
+| B1-M45 | ~~Todo número corto cuenta, sin palabra de contacto~~ (sin objeto con la lectura estrecha: la cubren B1-M74 a B1-M112) | `::test_un_numero_legitimo_llega_intacto` |
+| B1-M46 | ~~Sin «la», «atiende en el», «recuerda:» ni «#» justo delante~~ (sin objeto con la lectura estrecha: la cubren B1-M74 a B1-M112) | `::test_un_numero_inventado_se_corta` |
 | B1-M47 | Las cantidades con su unidad y el dinero vuelven a contar | `::test_un_numero_legitimo_llega_intacto` |
 | B1-M48, M49, M50 | Las leyes, las direcciones o los lugares vuelven a contar | `[ley-05]`, `[direccion-05]`, `[direccion-04]` |
-| B1-M51 | Una cifra de miles larga cuenta sin palabra de contacto | `[cifra-01]` |
+| B1-M51 | ~~Una cifra de miles larga cuenta sin palabra de contacto~~ (sin objeto con la lectura estrecha: la cubren B1-M74 a B1-M112) | `[cifra-01]` |
 | B1-M52 | Un año suelto vuelve a contar | `[permitida-14]` |
 | B1-M53 | La palabra de contacto, fuera de la oración | `[puntaje-04]` |
-| B1-M54 | «Se llama Ética 101» cuenta como llamar | `[sin-contexto-05]` |
+| B1-M54 | ~~«Se llama Ética 101» cuenta como llamar~~ (sin objeto con la lectura estrecha: la cubren B1-M74 a B1-M112) | `[sin-contexto-05]` |
 | B1-M55, M56, M57 | El envío, el saludo o el título, sin las líneas | `::TestEnElChat::test_el_envio_corta_y_guarda_lo_que_se_mostro`, `::test_el_saludo_corta_el_numero`, `::test_un_titulo_con_un_numero_inventado_se_descarta` |
 | B1-M58 | El envío pasa las configuradas sin el respaldo del prompt | `::TestEnElChat::test_el_respaldo_nacional_vale_aunque_el_panel_configure_otras` |
 | B1-M59 | El banco no pasa las líneas a la envoltura | `test_banco_modo_produccion.py::test_el_resumen_cuenta_sobre_lo_visible_y_en_los_dos_primeros_turnos` |
-| B1-M60 | La palabra de contacto de detrás no cuenta | `[forma-20]` |
-| B1-M61 | Sin los emojis de teléfono | `[inventado-21]` |
+| B1-M60 | ~~La palabra de contacto de detrás no cuenta~~ (sin objeto con la lectura estrecha: la cubren B1-M74 a B1-M112) | `[forma-20]` |
+| B1-M61 | ~~Sin los emojis de teléfono~~ (sin objeto con la lectura estrecha: la cubren B1-M74 a B1-M112) | `[inventado-21]` |
 | B1-M62 | Un número y su espera dejan de caber en la ventana | `::TestLaVentana::test_un_numero_cabe_en_la_ventana` |
-| B1-M63 | «ext.» vuelve a cerrar la oración | `[inventado-23]` |
+| B1-M63 | ~~«ext.» vuelve a cerrar la oración~~ (sin objeto con la lectura estrecha: la cubren B1-M74 a B1-M112) | `[inventado-23]` |
 | B1-M64 | Una fila de tabla sin su cabecera | `[validacion-08]` |
 | B1-M65 | Los identificadores vuelven a contar como teléfono | `[identificador-01]` |
-| B1-M66, M67 | Sin «atiende en el» o sin «marque» | `[validacion-01]`, `[validacion-05]` |
+| B1-M66, M67 | ~~Sin «atiende en el» o sin «marque»~~ (sin objeto con la lectura estrecha: la cubren B1-M74 a B1-M112) | `[validacion-01]`, `[validacion-05]` |
 | B1-M68 | La lectura hacia atrás, de una oración | `::TestLaVentana::test_la_cabecera_de_una_tabla_ya_soltada_cuenta` |
 | B1-M69 | Sin el espacio duro entre los grupos | `::TestLaLecturaCompartida::test_el_espacio_duro_une_los_grupos_de_un_telefono` |
 | B1-M70 | Separadores de dos caracteres, no de tres | `[forma-21]` |
-| B1-M71, M72 | Sin «caracteres» como unidad, o sin «apunta» y «anota» | `[cercano-03]`, `[inventado-29]` |
+| B1-M71 | Sin «caracteres» como unidad | `[cercano-04]` |
+| B1-M72 | ~~Sin «apunta» y «anota»~~ (sin objeto con la lectura estrecha: la cubren B1-M74 a B1-M112) | `[inventado-29]` |
 | B1-M73 | El identificador tapa lo que venga en sus 25 caracteres, no solo su número | `[inventado-30]` |
+| B1-M74 | Entre el verbo de contacto y el número cabe cualquier cosa (hallazgo 1 de la segunda revisión) | `[verbo-suelto-01]` |
+| B1-M75 | Las calles y carreras dejan de taparse | `[verbo-suelto-17]` |
+| B1-M76 | La forma inequívoca deja de bastar | `[inventado-24]` |
+| B1-M77 | «El número de casos» vuelve a nombrar un teléfono | `[verbo-suelto-18]` |
+| B1-M78 | En una enumeración cuenta también el número que es sujeto | `[verbo-suelto-19]` |
+| B1-M79 | Cualquier número de tres cifras vale como línea, no solo 1XX | `[verbo-suelto-20]` |
+| B1-M80 | «la 127» cuenta aunque haya una calle o un lugar delante | `[verbo-suelto-21]` |
+| B1-M81 | «el 150» cuenta sin una palabra de ayuda en su oración | `[verbo-suelto-22]` |
+| B1-M82 | Sin las enumeraciones | `[presentado-05]` |
+| B1-M83 | Sin «comunícate con el» | `[presentado-01]` |
+| B1-M84 | Sin «pregunta por… al» | `[presentado-03]` |
+| B1-M85 | Cuatro a seis cifras, nunca con presentación | `[presentado-02]` |
+| B1-M86 | «Atiende/responde en el» solo para las líneas 1XX | `[presentado-04]` |
+| B1-M87, M88, M89 | Sin las listas, sin exigir que el número vaya solo en su entrada, sin mirar las entradas de antes (hallazgo 2) | `[lista-01]`, `[verbo-suelto-24]` |
+| B1-M90 a M94 | El corte con su propia oración, sin «Dr.», sin «a. m.», sin el párrafo aparte tras una lista, sin saltar los espacios (hallazgo 3) | `::test_una_abreviatura_no_parte_la_oracion_que_se_corta`, `::test_tras_una_lista_la_frase_va_en_parrafo_aparte` |
+| B1-M95 a M100 | Sin cada forma colombiana de un número (hallazgo 5) | `::TestLasFormasDeUnNumero::test_casa_con_cualquiera_de_sus_formas` |
+| B1-M101 a M104 | Las líneas que se llevó un corte no llegan a la segunda capa, en cada paso (hallazgo 4) | `test_deteccion_en_dos_capas.py::TestElTurno::test_una_linea_que_se_lleva_el_corte_de_un_numero_sigue_contando` |
+| B1-M105 a M108 | Sin el atajo sin dígitos, sin avanzar lo decidido, la lista sin normalizar, `lineas_nombradas` normalizando por comparación (hallazgo 6) | `::TestElCoste` |
+| B1-M109 a M112 | Sin el emoji, sin «marque», sin «anota», sin lo de detrás (las reglas que la lectura estrecha movió de sitio) | `[inventado-21]`, `[validacion-05]`, `[inventado-29]`, `[dentro-03]` |
+| B1-M113 | Sin la pregunta que presenta el número de su respuesta | `[presentado-09]` |
 
 Además:
 - e2e `frontend/e2e/sos-por-derivacion.spec.ts` contra el modelo falso, y las del SOS y del chat que ya existían.
