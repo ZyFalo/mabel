@@ -15,12 +15,9 @@ import { entrarComoEstudiante } from './apoyo'
 const API = 'http://localhost:8000/api/v1'
 const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
 const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
-const HIJOS = [
-  /escuchar un ejemplo/i,
-  /mabel lee sus respuestas en el chat/i,
-  /resaltar palabras en el chat/i,
-  /^modo voz$/i,
-]
+// «Resaltar palabras en el chat» ya no es una fila: el resaltado va siempre
+// encendido (decisiones 25 y 49 del PO, 2026-10-17).
+const HIJOS = [/escuchar un ejemplo/i, /mabel lee sus respuestas en el chat/i, /^modo voz$/i]
 
 test.describe.configure({ mode: 'serial' })
 

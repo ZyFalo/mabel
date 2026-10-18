@@ -45,16 +45,20 @@ test('en el chat, con buen ánimo, Mabel saluda sorprendida y luego vuelve al re
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await abrir(page, { mood: 8 }, 'chat')
-  await expect(page.getByText(SALUDO.content)).toBeVisible({ timeout: 20000 })
-  await expect(avatar(page)).toHaveClass(/layered-mabel--surprised/, { timeout: 1000 })
+  // Se espera a la sorpresa y no al texto: con la voz de Mabel encendida, el
+  // saludo se lee palabra a palabra y la prueba llegaba cuando ya había pasado.
+  await expect(avatar(page)).toHaveClass(/layered-mabel--surprised/, { timeout: 20000 })
+  await expect(page.getByText(SALUDO.content)).toBeVisible()
   await expect(avatar(page)).not.toHaveClass(/layered-mabel--surprised/, { timeout: 4000 })
 })
 
 test('en el modo voz también', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await abrir(page, { mood: 8 }, 'voice')
-  await expect(page.getByText(SALUDO.content)).toBeVisible({ timeout: 20000 })
-  await expect(avatar(page)).toHaveClass(/layered-mabel--surprised/, { timeout: 1000 })
+  // Se espera a la sorpresa y no al texto: con la voz de Mabel encendida, el
+  // saludo se lee palabra a palabra y la prueba llegaba cuando ya había pasado.
+  await expect(avatar(page)).toHaveClass(/layered-mabel--surprised/, { timeout: 20000 })
+  await expect(page.getByText(SALUDO.content)).toBeVisible()
   await expect(avatar(page)).not.toHaveClass(/layered-mabel--surprised/, { timeout: 4000 })
 })
 

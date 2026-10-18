@@ -547,9 +547,13 @@ export default function Home() {
           valiendo los 20 px de separación de antes. */}
         {/* En el móvil (bajo 480 px) van en una sola fila que se desliza, con
             un fundido a la derecha mientras queda alguna por ver (P02). La
-            disposición la pone `.inicio-sugerencias` en index.css. */}
+            disposición la pone `.inicio-sugerencias` en index.css.
+            `data-deslizable` lo declara: una sugerencia a medias por la
+            derecha está ahí a propósito, y las e2e que buscan lo que se sale
+            de la pantalla no la cuentan (`buscarDesbordes`, la matriz). */}
         <ul
           ref={sugerenciasRef}
+          data-deslizable=""
           aria-label="Sugerencias para empezar"
           className={`inicio-sugerencias${hayMasSugerencias ? ' inicio-sugerencias--hay-mas' : ''}`}
           onScroll={medirSugerencias}

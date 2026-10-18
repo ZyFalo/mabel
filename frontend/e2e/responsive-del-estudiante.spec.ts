@@ -73,8 +73,11 @@ const MODOS: Modo[] = ['normal', 'instalada', 'instalada con muesca', 'navegador
 const CON_MUESCA: Modo[] = ['instalada con muesca', 'navegador con muesca']
 const INSTALADA: Modo[] = ['instalada', 'instalada con muesca']
 
-/** Las filas que se deslizan a propósito (las sugerencias de Inicio en el móvil). */
-const DESLIZABLES = '.inicio-sugerencias'
+/**
+ * Las filas que se deslizan a propósito y lo declaran (`data-deslizable`): las
+ * sugerencias de Inicio en el móvil. Las mismas que salta `buscarDesbordes`.
+ */
+const DESLIZABLES = '[data-deslizable]'
 
 /** La muesca de un iPhone: 47 px arriba y 34 abajo en vertical; 47 a los lados y 21 abajo en horizontal. */
 const ESTILO_DE_MUESCA = `

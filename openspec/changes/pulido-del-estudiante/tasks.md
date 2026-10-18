@@ -14,7 +14,7 @@
 
 - [x] 2.1 Prueba: el contenedor de avisos usa el borde de la cabecera; la cabecera lo publica y lo quita; el aviso de error lleva un icono SVG y no «✗» (`components/ui/__pruebas__/aviso-bajo-la-cabecera.test.tsx`, 4). Caían las cuatro con el código de antes (2026-10-17)
 - [x] 2.2 `SessionHeader` publica `--borde-cabecera-de-pagina`; `Toast` arranca bajo él y usa iconos de lucide (2026-10-17)
-- [ ] 2.3 e2e `aviso-sobre-sos.spec.ts`: con un aviso abierto en el chat del móvil (390 y 320), el SOS no queda tapado
+- [x] 2.3 e2e `aviso-sobre-sos.spec.ts`: con un aviso abierto en el chat del móvil (390 y 320), el SOS no queda tapado. Con el cerrojo, 2 de 2, después de mirar el centro del SOS y el medio de cada borde en vez de las esquinas: es una píldora, y en una esquina el navegador encuentra lo de detrás (2026-10-18)
 - [x] 2.4 Mutaciones D1E-M1, D1E-M2 y D1E-M3: caen las tres (2026-10-17)
 
 ## 3. Defectos de maquetación (DEF-02, 06, 07, 08, 16, 17)
@@ -80,12 +80,12 @@
 
 - [x] 12.1 `e2e/responsive-del-estudiante.spec.ts`: 23 pantallas y estados (la portada, entrar, el registro, recuperar la contraseña, el consentimiento, el onboarding, Inicio, el check-in, el chat, esperando y con un turno sin respuesta, confirmar el fin, el panel SOS, Ajustes y sus seis diálogos, el modo voz, el detalle y el cierre) × 17 tamaños × cuatro modos, una prueba por pantalla y modo (92), con las medidas de D21. La emulación de la aplicación instalada por CDP no hacía nada; se emula desde la página y se comprueba (2026-10-18)
 - [x] 12.2 Arreglar lo que encuentre (`938f4d5` y el commit de «Ver mis datos»): el pie del check-in no seguía la zona segura al girar (13 px de pregunta bajo el pie); el detalle no reservaba el alto de su pie (los corazones, enteros debajo al tabular, a 320 con muesca); en el navegador con muesca el botón del menú tapaba la miga «Inicio»; y en «Ver mis datos», a 320 px, «Descargar CSV» se salía por la derecha y el diálogo se desplazaba de lado. Dos hallazgos eran de la medida y se corrigieron en ella, sin aflojarla: un control más abajo en una lista que se desplaza contaba con el rectángulo que no se ve (ahora cada rectángulo se recorta por los contenedores que no dejan ver lo que se sale), y el texto solo para lectores de pantalla (`Cargando`) contaba como texto cortado. Mutaciones M51a, M51b, M51c y M51e (la matriz, con cada arreglo revertido) y M51d (el pie del check-in desbordando por los lados): caen (2026-10-18)
-- [ ] 12.3 Capturas para el PO (390 × 844, 768 × 1024 y 1440 × 900) con su `RESUMEN.md`
+- [x] 12.3 Capturas para el PO (390 × 844, 768 × 1024 y 1440 × 900) con su `RESUMEN.md`: 82 de las propuestas y los defectos y 69 de la matriz, que las hace la propia e2e con `CAPTURAS_DIR` (2026-10-18)
 
 ## 13. Fase 9 y documentación (decisión 3)
 
 - [x] 13.1 `CLAUDE.md`, `docs/FASES_IMPLEMENTACION.md`, `docs/FASE_9_AVATAR_3D_SPEC.md`; y, para que ningún índice la siga dando por pendiente, `docs/README.md`, `docs/AVATAR_3D_DECISION_TECNICA.md`, `docs/TECH_STACK.md` y `docs/AGENTES.md` (2026-10-17)
-- [ ] 13.2 `docs/FRONTEND_COMPONENTS.md` y `docs/INTERFACES_MVP.md` en cada commit que toque lo que describen
+- [x] 13.2 `docs/FRONTEND_COMPONENTS.md` y `docs/INTERFACES_MVP.md` en cada commit que toque lo que describen; y `docs/TESTING_STRATEGY.md` §4.4 con las e2e nuevas y las cambiadas (2026-10-18)
 
 ## 14. P01, el turno fallido en la conversación (**depende de B1** en `release/testing`)
 
@@ -94,6 +94,8 @@
 - [x] 14.3 `chat/AvisoDeTurno.tsx`, en el hilo del chat y en la conversación del modo voz («Decir otra cosa» abre el micrófono); un `MensajeNoEnviado` sigue siendo aviso flotante. `chat/__pruebas__/aviso-de-turno.test.tsx` (6) y la de B1 en voz, al día (2026-10-18)
 - [x] 14.4 e2e `turno-sin-respuesta.spec.ts` (390 y 320: el aviso en el hilo, el SOS pulsable, «Reintentar» con `reintento: true` y una sola burbuja) y el estado en la matriz. Mutaciones D1E-M27, M27b, M27c, M27d, M28 y M28b: caen (2026-10-18)
 
+- [x] 14.5 Al rebasar sobre `618a71d` se juntaron dos arreglos del primer mensaje que llega desde Inicio: el de la revisión de lo integrado (aviso flotante) y el de P01 (en el hilo). Queda el de P01, y `primer-mensaje-sin-respuesta.test.tsx` lo pide; mutaciones D1E-M30 y M30b: caen (2026-10-18)
+
 ## 15. La sorpresa del saludo (decisión 60, 2026-10-18)
 
 - [x] 15.1 `hooks/useSorpresaDelSaludo.ts` (`saludar`, 1,6 s, nada con `prefers-reduced-motion`; `llegaConMalestar`, la regla del check-in que vivía en el chat); el chat y el modo voz la encienden al recibir un saludo recién dado, por debajo de la escucha y por encima de hablar, y nunca con riesgo ni malestar. La tabla de estados, en el comentario de `AvatarState` (2026-10-18)
@@ -101,8 +103,24 @@
 - [x] 15.3 Mutaciones D1E-M26 (el modo voz no saluda sorprendida), M26b (la sorpresa pisa la calma) y M26c (sorpresa con movimiento reducido) (2026-10-18)
 - [x] 15.4 `docs/FRONTEND_COMPONENTS.md` (el avatar y el hook) y `CLAUDE.md` (la lista de hooks) (2026-10-18)
 
-## 16. Cierre
+## 16. Las e2e de siempre, al día con lo que cambió (2026-10-18)
 
-- [ ] 16.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
-- [ ] 16.2 `openspec validate pulido-del-estudiante --strict`
-- [ ] 16.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador
+Corridas con el cerrojo, la primera vez cayeron diez que esperaban lo de antes:
+
+- [x] 16.a `ajustes-estructura.spec.ts` pedía la fila «Resaltar palabras en el chat», que se fue con la decisión 49 (y las siete siguientes, en serie, no corrían)
+- [x] 16.b `responsive.spec.ts` contaba como desborde la última sugerencia de Inicio, que asoma por la derecha a propósito (P02): la fila lo declara con `data-deslizable` y `buscarDesbordes` y la matriz no la cuentan
+- [x] 16.c `sorpresa-del-saludo.spec.ts` esperaba al texto del saludo y no a la sorpresa: con la voz de Mabel encendida, la prueba llegaba cuando ya había pasado
+- [x] 16.d `motores-declarados.spec.ts` (de C1) no encontraba Python en el árbol de trabajo: se corre con `E2E_PYTHON`, sin tocarla
+- [x] 16.e Con todo eso, 105 de 105 con el cerrojo (las de arriba y las dos del panel), y antes 93 de las demás del estudiante
+
+## 17. El anillo de foco del chat (encargo del orquestador, 2026-10-18)
+
+- [x] 17.1 Averiguado por qué `anillo-de-foco.spec.ts` fallaba a ratos con «sin marca de foco: Mensaje para Mabel»: el anillo sí se ve, pero no lo dibuja el cuadro (lleva `outline: none` en línea) sino la caja que lo envuelve (`Composer`, el anillo `--ring-mabel` y el borde `--mabel-300`, con una transición de 220 ms), y la prueba miraba solo el elemento enfocado. Y el recorrido llegaba al cuadro solo si ya estaba habilitado: mientras Mabel saluda, y con su voz encendida mientras lee el saludo, está deshabilitado y el tabulador lo salta; contra el build, más rápido, llegaba más a menudo
+- [x] 17.2 La prueba cuenta como marca que el foco cambie el contorno o la sombra de la parada, de sus capas `::before`/`::after` o de su contenedor más cercano (hasta tres niveles), con las transiciones terminadas; y una tercera prueba llega al cuadro siempre. No se afloja: medir el cambio es más estricto que medir lo que hay (una sombra permanente ya no pasa por marca), y el color del borde no cuenta
+- [x] 17.3 Con el cerrojo: 3 de 3; y con la caja del cuadro sin su anillo al enfocarse (mutación D1E-M31, `Composer.tsx`), la tercera cae (2026-10-18). El anillo es suave (3 px de `--mabel-600` al 18 %, 1,4:1 contra el blanco, y el borde pasa a `--mabel-300`, 1,6:1 contra el de reposo), igual que el de las píldoras del compositor: se deja como pregunta al PO, no se cambia aquí
+
+## 18. Cierre
+
+- [ ] 18.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
+- [ ] 18.2 `openspec validate pulido-del-estudiante --strict`
+- [ ] 18.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador

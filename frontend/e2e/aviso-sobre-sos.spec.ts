@@ -69,14 +69,17 @@ for (const tamano of [
     const solape = ancho > 0 && alto > 0 ? Math.round(ancho * alto) : 0
     expect(solape, `el aviso tapa ${solape} px² del botón SOS`).toBe(0)
 
-    // Y lo que hay pintado en el centro y en las cuatro esquinas del SOS es el
-    // SOS: que no lo tape nada, ni el aviso ni otra capa.
+    // Y lo que hay pintado en el centro del SOS y en el medio de cada borde, 4 px
+    // hacia dentro, es el SOS: que no lo tape nada, ni el aviso ni otra capa. En
+    // las esquinas no: el SOS es una píldora, y el navegador respeta el radio al
+    // buscar qué hay en un punto, así que en una esquina está lo de detrás.
+    const [cx, cy] = [sos.x + sos.width / 2, sos.y + sos.height / 2]
     const puntos = [
-      [sos.x + sos.width / 2, sos.y + sos.height / 2],
-      [sos.x + 3, sos.y + 3],
-      [sos.x + sos.width - 3, sos.y + 3],
-      [sos.x + 3, sos.y + sos.height - 3],
-      [sos.x + sos.width - 3, sos.y + sos.height - 3],
+      [cx, cy],
+      [sos.x + 4, cy],
+      [sos.x + sos.width - 4, cy],
+      [cx, sos.y + 4],
+      [cx, sos.y + sos.height - 4],
     ]
     for (const [x, y] of puntos) {
       const encima = await page.evaluate(
