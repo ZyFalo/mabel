@@ -151,6 +151,24 @@ El check-in es lo que el estudiante responde antes de conversar: ánimo, energí
 
 Como en §6.6, en la base no cambia nada: solo lo que sale hacia el panel.
 
+### 6.8 Lo que el dispositivo guarda de una sesión (2026-10-17)
+
+Un navegador se comparte —el equipo de la sala de cómputo, el celular de un familiar—, y lo que una sesión deja en él pasa a quien entre después. Esto es lo que la aplicación guarda en el dispositivo y cuándo lo borra (cambio `sesion-y-cabeceras`, D7; el código está en `frontend/src/utils/sesionEnElDispositivo.ts`).
+
+| Qué | Dónde | Lleva algo de la persona | Cuándo se borra |
+|---|---|---|---|
+| Token y usuario de la sesión | `localStorage`: `mabel_token`, `mabel_user` | Su identidad (id, correo, nombre, rol) | Al salir, al borrar la cuenta y al recibir un 401. Entrar los reemplaza |
+| **Historial en caché** | Caché del service worker `mabel-sessions-history` (`GET /api/v1/sessions*`; `NetworkFirst` con 5 s de espera, 100 entradas, 7 días) | Los títulos y los mensajes de las conversaciones que abrió | **Al entrar, al salir, al recibir un 401 y al borrar la cuenta** |
+| **Borrador del chat** | `localStorage`: `mabel_draft`, como `{cuenta, texto}` | Lo que escribía cuando caducó su sesión | Se devuelve a su cuenta y se retira en el acto. **Entrar con otra cuenta lo borra**, y borrar la cuenta también. **Salir no lo borra**, porque el aviso de sesión caducada pasa por salir antes de que la misma persona vuelva a entrar |
+| Preferencias de la pantalla | `localStorage`: `mabel_sidebar_open`, `mabel_avatar_visible`, `mabel_barge_in` y el silencio de la lectura en voz | Nada: son interruptores | No se borran |
+| Fuentes, imágenes de la marca y precaché de la aplicación | Cachés del service worker | Nada | No se borran |
+
+- **La purga** (`purgarCachesDeLaApi`) borra solo las cachés de la API, nunca falla y no hace nada donde el navegador no tiene `caches` (HTTP sin contexto seguro, navegadores sin service worker). Una prueba (`stores/__pruebas__/sesion-en-el-dispositivo.test.ts`) carga `vite.config.js` y falla si una regla del service worker guarda una ruta de `/api/` en una caché que la purga no conoce.
+- **Por qué hace falta**: la caché casa por URL, y `/api/v1/sessions` es la misma para todas las cuentas. Con la red lenta (más de cinco segundos), Workbox responde desde la caché, así que en un navegador compartido quien entra después podría ver los títulos de quien salió. Está **deducido del código de Workbox y no reproducido en un navegador**.
+- **Lo que no se cubre**: los metadatos de caducidad de Workbox (una base IndexedDB con la URL y la fecha de cada entrada, sin contenido; la URL puede llevar el id de la conversación) no se tocan, porque borrarlos descaducaría las demás cachés. Y quien cierra la pestaña sin salir deja su sesión abierta en ese navegador: eso es la misma sesión, no un traspaso.
+- **Se acepta** que entrar borre la lectura sin conexión de la misma persona: al entrar hay red, y la caché se vuelve a llenar.
+- **Sin historial** (§6.5) nada de esto cambia: los turnos de esa conversación nunca pasan por el almacenamiento.
+
 ---
 
 ## 7. Endpoints

@@ -66,19 +66,23 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
 ## 3. Lo que el navegador guarda de una sesión no pasa a otra cuenta (hallazgo nuevo)
 
-- [ ] 3.1 Escribir las vitest:
+- [x] 3.1 (2026-10-17) Escribir las vitest:
   - `stores/__pruebas__/sesion-en-el-dispositivo.test.ts`: salir, entrar, sin `caches`, y «toda caché de la API está en la purga», que lee `vite.config.js`;
   - el caso del 401 en `api/__pruebas__/errores-de-sesion.test.ts`;
   - `components/settings/__pruebas__/eliminar-cuenta.test.tsx`;
   - `pages/__pruebas__/borrador-de-otra-cuenta.test.tsx`.
 
   Comprobar que hoy fallan todas salvo la que lee `vite.config.js`. Consultar Context7 (Cache Storage y Workbox) antes de escribir la purga.
-- [ ] 3.2 El arreglo:
+
+  Hecho: 4 archivos de vitest (+ el `chatStore.test.ts` ajustado al formato nuevo del borrador): `sesion-en-el-dispositivo.test.ts` (8), `errores-de-sesion.test.ts` (+3), `eliminar-cuenta.test.tsx` (3) y `borrador-de-otra-cuenta.test.tsx` (5). Antes del arreglo cayeron 16; solo las dos que leen `vite.config.js` (y las que prueban lo que ya era cierto: sin `caches`, el 401 de inicio de sesión) pasaban. La prueba de `vite.config.js` no lee cadenas: carga el archivo con los complementos sustituidos y le pregunta a cada regla si guardaría las rutas de la API. Context7 pidió autenticación y no se pudo consultar; la API de Cache Storage (`caches.delete`) y los nombres de caché de Workbox (se usan tal cual) son los de MDN y del código instalado de `workbox-strategies`.
+- [x] 3.2 (2026-10-17) El arreglo:
   - el módulo de purga en `utils/`, llamado desde `authStore.login()` y `logout()` y desde el 401 de `atenderErrorDeSesion`;
   - el borrador se guarda con el id de su cuenta, `login()` lo borra si es de otra, y el chat solo lo restaura a la suya;
   - `DeleteAccountModal` pasa por `logout()`.
 
   Luego, suites completas y las e2e del chat, de los ajustes y del borrado, y mutaciones M4 a M9. En el mismo commit, `docs/DATA_RETENTION_POLICY.md` (qué guarda el dispositivo y cuándo se borra) y `docs/FRONTEND_COMPONENTS.md`.
+
+  Hecho: `utils/sesionEnElDispositivo.ts`, `authStore.login()`/`logout()`, el 401 de `atenderErrorDeSesion`, `Chat.tsx` y `DeleteAccountModal.tsx`; `DATA_RETENTION_POLICY.md` §6.8 y `FRONTEND_COMPONENTS.md`. Mutaciones M4, M5, M6, M7, M8, M9a y M9b caídas y restauradas (`cmp` idéntico), más cuatro propias: `logout()` que borra el borrador, la cuenta sin memoria entre dos 401, la purga que borra de más y el borrado de cuenta que deja el borrador. Esta tarea no toca ninguna e2e; el orquestador corre la serie al integrar. Notas del diseño en D7.
 
 ## 4. Cabeceras básicas (SEG-08a)
 

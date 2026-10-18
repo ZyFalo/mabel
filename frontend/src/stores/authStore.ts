@@ -1,4 +1,9 @@
 import { create } from 'zustand'
+import {
+  borrarBorradorAjeno,
+  purgarCachesDeLaApi,
+  soltarLaCuenta,
+} from '../utils/sesionEnElDispositivo'
 
 /**
  * Los roles del sistema. Esta unión y el CHECK `chk_users_role` de la
@@ -154,6 +159,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   ...readSnapshotFromStorage(),
 
   login: (token, user) => {
+    // Lo que el navegador guardó de la sesión anterior no pasa a esta cuenta:
+    // el historial en la caché del service worker (aunque quien estaba antes
+    // no cerrara su sesión) y el borrador de otra cuenta. Primero, antes de
+    // pedir nada con la cuenta nueva.
+    void purgarCachesDeLaApi()
+    borrarBorradorAjeno(user.id)
     localStorage.setItem('mabel_token', token)
     localStorage.setItem('mabel_user', JSON.stringify(user))
     set({ token, user, isAuthenticated: true })
@@ -165,6 +176,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   logout: () => {
+    // El borrador NO se borra: el aviso de sesión caducada pasa por aquí antes
+    // de que la misma persona vuelva a entrar, y es justo para ella.
+    void purgarCachesDeLaApi()
+    soltarLaCuenta()
     localStorage.removeItem('mabel_token')
     localStorage.removeItem('mabel_user')
     set({ token: null, user: null, isAuthenticated: false })

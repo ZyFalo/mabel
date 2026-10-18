@@ -11,6 +11,8 @@ import { MensajeNoEnviado, esSaludoSinGuardar, useChatStore } from '../stores/ch
 import { estadoDeError, formatApiError } from '../utils/apiError'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
+import { useAuthStore } from '../stores/authStore'
+import { recuperarBorrador } from '../utils/sesionEnElDispositivo'
 import { SkeletonChat } from '../components/ui/Skeleton'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import ReportModal from '../components/chat/ReportModal'
@@ -479,11 +481,13 @@ export default function Chat() {
     }
     void run()
 
-    // Restore draft from localStorage (saved on JWT expiration)
-    const draft = localStorage.getItem('mabel_draft')
+    // Restore draft from localStorage (saved on JWT expiration). Solo a la
+    // cuenta que lo dejó: en un dispositivo compartido, lo que una persona
+    // escribía a medias no puede aparecerle a la siguiente.
+    const cuenta = useAuthStore.getState().user?.id
+    const draft = cuenta ? recuperarBorrador(cuenta) : null
     if (draft) {
       setInput(draft)
-      localStorage.removeItem('mabel_draft')
       addToast({ type: 'info', message: 'Tu borrador fue recuperado' })
     }
 

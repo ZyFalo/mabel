@@ -7,6 +7,7 @@ import {
 } from '../chatStore'
 import apiClient, { atenderErrorDeSesion, setOnSessionExpired } from '../../api/client'
 import { useToastStore } from '../toastStore'
+import { leerBorrador } from '../../utils/sesionEnElDispositivo'
 
 // El cliente HTTP se sustituye, pero las demás exportaciones del módulo son
 // las reales: `atenderErrorDeSesion` y `setOnSessionExpired` son justo lo que
@@ -689,8 +690,8 @@ describe('un error de sesión al enviar se atiende como en el resto de la aplica
     await expect(envio).rejects.toBeInstanceOf(MensajeNoEnviado)
 
     expect(
-      localStorage.getItem('mabel_draft'),
-      'con 401 el texto que se intentaba enviar no quedó como borrador',
+      leerBorrador('u1'),
+      'con 401 el texto que se intentaba enviar no quedó como borrador de su cuenta',
     ).toBe('lo que estaba escribiendo')
     expect(localStorage.getItem('mabel_token'), 'el token caducado sigue guardado').toBeNull()
     expect(localStorage.getItem('mabel_user')).toBeNull()
@@ -744,7 +745,7 @@ describe('un error de sesión al enviar se atiende como en el resto de la aplica
     if (orden === 'despues') atenderErrorDeSesion(401, 'Token expirado')
 
     expect(
-      localStorage.getItem('mabel_draft'),
+      leerBorrador('u1'),
       'el otro 401 se llevó el borrador del mensaje que se estaba enviando',
     ).toBe('lo que estaba escribiendo')
     expect(localStorage.getItem('mabel_token')).toBeNull()

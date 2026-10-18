@@ -31,6 +31,14 @@ Verificado el 2026-09-27 sobre `ef68825` (`release/testing`), con las versiones 
 - `DeleteAccountModal` borra el almacenamiento, pero no cierra el store (`DeleteAccountModal.tsx:31-43`).
 - Lo que no aparece: ni `sessionStorage` ni IndexedDB propios. Los metadatos de caducidad de Workbox guardan URL y fecha, sin contenido.
 
+**Comprobado de nuevo el 2026-10-17 (tarea 1.2, segunda parte), sobre `c8f7f43`.** El hallazgo sigue en pie, con las rutas movidas:
+- La regla `NetworkFirst` de `mabel-sessions-history` está ahora en `vite.config.js:117-136` (`cacheName` en `:129`, `networkTimeoutSeconds: 5` en `:130`); sigue siendo la única regla que casa una ruta de `/api/`. Las otras dos (`mabel-google-fonts`, `mabel-static-images`) no guardan nada de la API.
+- `caches.` sigue sin aparecer en `frontend/src`. `login()` está en `authStore.ts:143` y `logout()` en `:154`, sin purga. `useLlmPrewarm.ts:77` y `chatStore.ts:364` siguen leyendo el token en cada petición.
+- El borrador se guardaba en `client.ts:91` sin cuenta y se restauraba en `Chat.tsx:483-486` sin mirarla. `DeleteAccountModal.tsx:35-37` seguía vaciando el almacenamiento sin cerrar el store.
+- Lo único nuevo: Workbox sigue en 7.4.1, como decía el diseño (`NetworkFirst._getTimeoutPromise` cae a la caché al pasar el plazo), así que la exposición sigue **deducida del código y sin reproducir en un navegador** (hacía falta el build servido por FastAPI, el service worker y dos cuentas con la red limitada). La purga se justifica igual por el borrador y por la supresión.
+- Otros sitios con contenido de la persona en `localStorage` o `sessionStorage`: ninguno. `mabel_sidebar_open`, `mabel_avatar_visible`, `mabel_barge_in` y el silencio de la lectura en voz son interruptores; `sessionStorage` solo lo usa `cargaDiferida` para su guarda de recargas.
+- El selector del borrador del interceptor (`textarea[placeholder*="mensaje"]`, `client.ts:151`) sigue sin casar con el marcador habitual del chat; ya estaba anotado como pendiente en `docs/FRONTEND_COMPONENTS.md` y no es de este cambio. El borrador que guarda `sendMessage` llega por su propio camino, con el texto.
+
 **Cabeceras (SEG-08)**
 - Medido en producción el 2026-09-27 a las 05:26 UTC con `curl`. El documento (`GET /`), la API (`/api/v1/health`) y `sw.js` no llevan `Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` ni `Content-Security-Policy`. HTTP → HTTPS lo hace el borde con un 301. Las respuestas llevan `vary: Origin` (CORS).
 - `main.py` registra CORS (`:111-117`) y `CanonicalHostMiddleware` (`:152-188`), un middleware ASGI puro, porque `BaseHTTPMiddleware` oculta las desconexiones (regla de `CLAUDE.md` desde el 2026-09-26, vigilada por `tests/test_saludo_con_la_pila_real.py`).
@@ -167,6 +175,12 @@ El borrador va aparte, porque tiene que sobrevivir a la salida: se guarda con el
 - *Descartado*: dejar de guardar el historial en caché. La lectura sin conexión forma parte de la PWA decidida en D-15, con el alcance que fijó la revisión CR-04 del 2026-05-25.
 - *Descartado*: purgar desde el service worker al activarse. El modo `generateSW` no admite código propio sin pasar a `injectManifest`.
 - *Descartado*: borrar el borrador al salir. Rompería justo el caso para el que existe: el aviso de sesión caducada pasa por `logout()` antes de volver a entrar.
+- **Hecho el 2026-10-17** (grupo 3), en `utils/sesionEnElDispositivo.ts`. Tres detalles que el diseño no fijaba:
+  - **Dos 401 a la vez.** El primero borra `mabel_user` del almacenamiento y el segundo, que trae el texto del borrador (el envío del chat y otra petición caducan juntos; `chatStore.test.ts` ya lo fijaba), ya no encontraría de quién es. `cuentaConSesion()` recuerda en memoria la cuenta que leyó; `login()` la renueva y `logout()` la suelta. Sin cuenta, el borrador no se guarda: guardarlo sin dueña sería dárselo a quien entre después.
+  - **Formato.** `mabel_draft` pasa de texto suelto a `{"cuenta", "texto"}`. Un texto suelto de una versión anterior (por ejemplo, de un cliente servido desde la caché del service worker) no tiene dueña: no se restaura a nadie y `login()` lo borra.
+  - **Dónde se mira la cuenta del chat.** `Chat.tsx` la toma del store (`useAuthStore.getState().user?.id`), no del almacenamiento. Un borrador de otra cuenta no se devuelve y tampoco se borra: es de su dueña, y quien lo borra es el `login()` de la siguiente.
+- **El borrado de cuenta termina en `/login`, no en `/`.** `DeleteAccountModal` pasa por `logout()` y luego `navigate('/')`, pero el cambio del store llega antes que la navegación (el router la envuelve en una transición) y `ProtectedRoute` manda a `/login` a quien deja de tener sesión. Es lo que ya hacen «Salir» de `Consent` y de `ConsentRejected`, y la prueba lo reproduce con las guardas de verdad. Antes de este cambio el store seguía con sesión, así que `PublicRoute` devolvía a quien acababa de borrar su cuenta a su inicio, donde cada petición daba un 401. Si el PO prefiere la portada, haría falta una navegación completa (`window.location`), que además vaciaría la memoria de la aplicación; no se decide aquí.
+- **No se hizo**: reproducir en navegador la exposición de la caché (tarea 1.2); y la purga no espera al borrado en `login()` ni en `logout()` (la hace en segundo plano y nunca falla), solo la espera quien la pide con `await` (la supresión, grupo 5).
 
 ### D8. Las cabeceras básicas, en un middleware ASGI puro que envuelve todo
 

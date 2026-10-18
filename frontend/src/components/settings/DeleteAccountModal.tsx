@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, X } from 'lucide-react'
 import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
+import { useAuthStore } from '../../stores/authStore'
+import { borrarBorrador } from '../../utils/sesionEnElDispositivo'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
 
@@ -32,8 +34,12 @@ export default function DeleteAccountModal({ open, onClose }: DeleteAccountModal
     setDeleting(true)
     try {
       await apiClient.delete('/users/me', { data: { confirmation } })
-      localStorage.removeItem('mabel_token')
-      localStorage.removeItem('mabel_user')
+      // La misma salida que el botón de cerrar sesión: reinicia el store,
+      // borra el token y el usuario, y vacía lo que el navegador guardó del
+      // historial. Antes solo se vaciaba el almacenamiento y el store seguía
+      // con sesión. El borrador de una cuenta que ya no existe tampoco se queda.
+      useAuthStore.getState().logout()
+      borrarBorrador()
       navigate('/')
     } catch {
       addToast({ type: 'error', message: 'Error al eliminar la cuenta' })

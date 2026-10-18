@@ -1,4 +1,9 @@
 import axios from 'axios'
+import {
+  cuentaConSesion,
+  guardarBorrador,
+  purgarCachesDeLaApi,
+} from '../utils/sesionEnElDispositivo'
 
 const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1',
@@ -74,9 +79,10 @@ let consentRedirecting = false
  * veía el aviso de sesión caducada, y un 403 de consentimiento no lo mandaba a
  * re-aceptar.
  *
- * - **401**: `borrador`, si lo hay, queda en `mabel_draft` (el chat lo
- *   devuelve al cuadro al volver); se limpian el token y el usuario y se abre
- *   el aviso de sesión caducada.
+ * - **401**: `borrador`, si lo hay, queda en `mabel_draft` a nombre de la
+ *   cuenta cuya sesión caducó (el chat se lo devuelve solo a ella al volver);
+ *   se borran las cachés de la API del service worker, que son de esa sesión;
+ *   se limpian el token y el usuario y se abre el aviso de sesión caducada.
  * - **403 con `consent_status`**: se manda a re-aceptar, una sola vez aunque
  *   lleguen varios a la vez, y sin limpiar el token.
  * - Cualquier otro error no lo toca: sigue su camino.
@@ -87,8 +93,13 @@ export function atenderErrorDeSesion(
   borrador?: string | null,
 ): void {
   if (estado === 401) {
-    if (borrador) {
-      localStorage.setItem('mabel_draft', borrador)
+    // La cuenta se lee ANTES de borrar el usuario del almacenamiento. Sin
+    // cuenta no hay a quién devolverle el borrador, y guardarlo sin dueña
+    // sería dárselo a quien entre después.
+    const cuenta = cuentaConSesion()
+    void purgarCachesDeLaApi()
+    if (borrador && cuenta) {
+      guardarBorrador(borrador, cuenta)
     }
     localStorage.removeItem('mabel_token')
     localStorage.removeItem('mabel_user')
