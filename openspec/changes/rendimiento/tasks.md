@@ -19,13 +19,21 @@ El cambio se despliega en dos tandas, cada una con su merge (D12): la de fronten
 
 ## 2. El avatar que pide Home (E-3b)
 
-- [ ] 2.1 Escribir `frontend/src/components/voice/__pruebas__/peso-del-avatar.test.tsx`: la suma con gzip de lo que pide Home (≤ 250 KiB), que Home pide exactamente las 11 capas que pinta, que donde Mabel habla precarga las diez bocas, que en Home la boca de escuchar se pide al usarla, que ninguna capa lleva coordenadas con más de dos decimales y que cada capa conserva su lienzo (tabla copiada de las exportaciones originales). Comprobar que hoy caen el peso, la precisión y la de Home, y que pasan la de las diez bocas y la del lienzo (son controles).
-- [ ] 2.2 SVGO como dependencia de desarrollo con versión exacta, `frontend/svgo.config.mjs` (`multipass`, `floatPrecision: 2`, `preset-default`) y el script `optimizar-avatar` en `package.json`. Pasar las 22 capas. Consultar Context7 (SVGO 4: `removeViewBox` ya no está en el preset, `floatPrecision`).
-- [ ] 2.3 `LayeredMabelAvatar.tsx`: la precarga del efecto de bocas solo cuando `wordTick !== undefined` (la señal que ya calcula `hasWordSignal`), con el comentario del riesgo aceptado (D4).
-- [ ] 2.4 `frontend/scripts/comparar-capas-del-avatar.mjs`: compone en Chromium las capas de antes (sacadas de git) y de después, en los ocho estados de `AvatarState` y en `speaking` con cada una de sus cinco bocas, a 190 px ×2 y 327 px ×3, y cuenta los píxeles con una diferencia mayor que 16 sobre 255 en algún canal. Umbral: 0,01 %. Guarda las capturas de antes y después.
+- [x] 2.1 (2026-10-17) Escribir `frontend/src/components/voice/__pruebas__/peso-del-avatar.test.tsx`: la suma con gzip de lo que pide Home (≤ 250 KiB), que Home pide exactamente las 11 capas que pinta, que donde Mabel habla precarga las diez bocas, que en Home la boca de escuchar se pide al usarla, que ninguna capa lleva coordenadas con más de dos decimales y que cada capa conserva su lienzo (tabla copiada de las exportaciones originales). Comprobar que hoy caen el peso, la precisión y la de Home, y que pasan la de las diez bocas y la del lienzo (son controles).
+
+  Hecho: 7 casos. Antes del arreglo cayeron 4: «Home pide 20 archivos que suman 810,5 KiB con gzip» (la cifra del diseño), Home pidiendo 20 capas en vez de 11, la boca de escuchar ya precargada y 20 capas con coordenadas de más de dos decimales. Leen las capas con `import.meta.glob(…?raw)` y comprimen con `CompressionStream`, para no meter los tipos de Node en el `tsconfig` de la aplicación.
+- [x] 2.2 (2026-10-17) SVGO como dependencia de desarrollo con versión exacta, `frontend/svgo.config.mjs` (`multipass`, `floatPrecision: 2`, `preset-default`) y el script `optimizar-avatar` en `package.json`. Pasar las 22 capas. Consultar Context7 (SVGO 4: `removeViewBox` ya no está en el preset, `floatPrecision`).
+
+  Hecho con SVGO 4.1.0 exacto. Context7 pidió autenticación y no se pudo consultar: se leyó el SVGO instalado (`preset-default.js` no lleva `removeViewBox` ni `removeDimensions`; `lib/svgo.js` pasa el `floatPrecision` de la configuración a los plugins). 2 747,9 KiB pasan a 886,6 y lo que pide Home, a 232,9 KiB con gzip: las cifras del diseño. El script es idempotente.
+- [x] 2.3 (2026-10-17) `LayeredMabelAvatar.tsx`: la precarga del efecto de bocas solo cuando `wordTick !== undefined` (la señal que ya calcula `hasWordSignal`), con el comentario del riesgo aceptado (D4).
+- [x] 2.4 (2026-10-17) `frontend/scripts/comparar-capas-del-avatar.mjs`: compone en Chromium las capas de antes (sacadas de git) y de después, en los ocho estados de `AvatarState` y en `speaking` con cada una de sus cinco bocas, a 190 px ×2 y 327 px ×3, y cuenta los píxeles con una diferencia mayor que 16 sobre 255 en algún canal. Umbral: 0,01 %. Guarda las capturas de antes y después.
+
+  Hecho: la peor composición es `listening` a 327 px, con el 0,0035 % (los doce estados, entre 0,0021 y 0,0035 %; las 22 capas, hasta 0,0021 %). El guion pinta sobre el papel de la aplicación y no sobre transparente (ver «Cómo quedó»). Las capturas, en el directorio que se pase a `--salida`.
 - [ ] 2.5 **(PO)** Aprobar a ojo las capturas de antes y después. Recomendación: 2 decimales; si ve alguna diferencia, subir a 3 decimales (una línea en `svgo.config.mjs`, 77 KiB más en Home).
-- [ ] 2.6 Medir la primera visita a `/home` con la caché vacía en Chromium (Playwright): peticiones, `transferSize` del avatar y total, antes y después.
-- [ ] 2.7 Suites (vitest, tsc, ESLint con techo, build) y mutaciones M1 a M5. En el mismo commit, `docs/FRONTEND_COMPONENTS.md` (el avatar: capas optimizadas, precarga solo donde habla, cómo volver a optimizar al exportar capas nuevas).
+- [x] 2.6 (2026-10-17) Medir la primera visita a `/home` con la caché vacía en Chromium (Playwright): peticiones, `transferSize` del avatar y total, antes y después.
+
+  Hecho con el build de producción servido sin compresión y la API simulada: el avatar pasa de 20 peticiones a 11 y de 810,5 a 232,9 KiB con gzip, y la visita entera, de 25 peticiones y 1 032,7 KiB a 16 y 455,0 KiB. Tablas en `design.md`.
+- [x] 2.7 (2026-10-17) Suites (vitest, tsc, ESLint con techo, build) y mutaciones M1 a M5 (caen todas; M1 y M5 se hicieron con las originales de git y con SVGO a 3 decimales, y las capas se restauraron idénticas), más las propias M2b, M3b, M3c, M4b, M4c y M5b. En el mismo commit, `docs/FRONTEND_COMPONENTS.md` (el avatar: capas optimizadas, precarga solo donde habla, cómo volver a optimizar al exportar capas nuevas).
 
 ## 3. El chat mientras llega la respuesta (E-5)
 

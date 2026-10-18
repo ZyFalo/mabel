@@ -210,6 +210,14 @@ Hecho en una rama aparte, sobre `release/testing` (`545620e`), con un commit por
 - **El guion de medición** es determinista hasta en los identificadores (salen de `md5`): dos corridas con los mismos argumentos dan los mismos archivos, así que se compara la suma de verificación de cada CSV antes y después. Coincidió con 10 000 y con 50 000 filas, en los tres.
 - **El índice de la bitácora no se crea** (tarea 5.7 solo si 1.2 lo pide). Con la máquina cargada por otros agentes, la bitácora de 100 000 filas tardó 5 s (6,5 s la mediana de tres corridas) frente a los 2,6 s de la medición de diseño: el orden de magnitud es el mismo, y sigue por debajo de lo que justificaría un índice. Cuántas filas tiene de verdad la bitácora de producción lo dirá la tarea 1.2 (orquestador, solo lectura).
 
+**E-3b, el avatar**
+- **SVGO 4.1.0**, versión exacta, con `frontend/svgo.config.mjs` y el script `optimizar-avatar` (`svgo --recursive --folder … --config …`). `floatPrecision` va como opción global de la configuración, que SVGO 4 pasa a los plugins (`lib/svgo.js`). El script es idempotente: una segunda pasada no cambia nada. Las 22 capas pasan de 2 747,9 a 886,6 KiB en bruto, y lo que pide Home, de 810,5 a 232,9 KiB con gzip, las cifras del diseño al decimal.
+- **La prueba de peso lee las capas con Vite** (`import.meta.glob('…', { query: '?raw' })`) y comprime con `CompressionStream('gzip')`, que da lo mismo que `gzipSync` de nivel 6 (comprobado: 277 704 bytes con las dos formas en `pelo.svg`). Así no hace falta meter los tipos de Node en el `tsconfig` de la aplicación, como ya dice `tokens-de-color.test.ts`.
+- **El guion de comparación pinta sobre el papel de la aplicación** (`#faf8f7`), no sobre transparente. Sobre transparente, los bordes casi transparentes de una capa cambian de color sin que se note (un píxel con 1/255 de opacidad no se ve), y la métrica los contaba como diferencias de 255: 0,013 % en lugar de 0,003 %. Compuesto sobre un fondo opaco, que es lo que ve el estudiante, da lo que midió el diseño (reposo 0,0021 a 0,0032 % a 190 px ×2 y 0,0028 % a 327 px ×3, con diferencia máxima 22 y 41).
+- **La precarga** se condiciona a `hasWordSignal`, como decía D4, y el comentario del efecto dice el riesgo aceptado.
+- **Mutaciones** M2 (también por peso), M3, M4 (tres formas, la bata igualada al lienzo común incluida) y M5 caen, y M1 y M5 se hicieron restaurando las originales de git y volviendo a pasar SVGO con 3 decimales (310,2 KiB, la cifra del diseño). Más tres propias: la condición al revés (M3b), la boca de escuchar que deja de ser `sonrisa.svg` (M3c) y un número de tres decimales en una capa (M5b).
+- **Falta la aprobación a ojo del PO (tarea 2.5)**. Las capturas de antes, después y diferencias (`index.html`) las deja `comparar-capas-del-avatar.mjs --salida DIR`; en la que se miró (`listening`, 327 px), los píxeles distintos son puntos sueltos.
+
 ### Mediciones del 2026-10-17
 
 **E-4.** PostgreSQL 18.1 local (Homebrew), base desechable con las tablas de los modelos, 1 000 estudiantes, máquina compartida con otros agentes (los tiempos varían de una corrida a otra; el número de consultas, no). Antes: una corrida por escenario sobre `545620e`. Después: mediana de tres.
@@ -231,6 +239,15 @@ Hecho en una rama aparte, sobre `release/testing` (`545620e`), con un commit por
 | página de 100, con filtro de consentimiento | | 1 203 | 4 |
 
 («Consultas» son las sentencias `SELECT` de la exportación, con la lectura del usuario que exporta; las de la bitácora son una por lote y una vacía al final.)
+
+Primera visita a `/home`, caché vacía, Chromium, el build de producción servido sin compresión y con la API simulada (los KiB con gzip son los de `gzipSync` de cada cuerpo; sin fuentes):
+
+| | Antes | Después |
+|---|---|---|
+| Peticiones del avatar | 20 | 11 |
+| Avatar | 2 524,6 KiB · 810,5 con gzip | 680,5 KiB · 232,9 con gzip |
+| Peticiones totales | 25 | 16 |
+| Total | 3 214,7 KiB · 1 032,7 con gzip | 1 370,6 KiB · 455,0 con gzip |
 
 ## Risks / Trade-offs
 
