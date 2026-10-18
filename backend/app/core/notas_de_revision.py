@@ -54,13 +54,22 @@ def entrada_con_texto(entrada: object) -> bool:
     return isinstance(entrada, dict) and any(tiene_texto(entrada.get(clave)) for clave in CLAVES_DEL_TEXTO)
 
 
-def es_de_revision_clinica(entrada: dict) -> bool:
-    """La escribió revisión clínica, o no se sabe quién.
+def es_de_revision_clinica(rol: str | None) -> bool:
+    """¿La escribió revisión clínica? La misma regla para las dos copias de una nota.
 
-    Una entrada antigua sin `by_role` se trata como clínica, igual que en la
-    vista del administrador (`safety_events_service._notas_para_el_administrador`).
+    `rol` es quien la escribió, como lo guarda cada copia: `by_role` en la
+    entrada de `admin_notes` y `actor_role` en la fila `review_safety_event`.
+    Hasta la revisión del 2026-10-17 eran dos reglas, y una nota anterior a la
+    migración 014 (2026-09-14) perdía el texto en una copia y lo conservaba en la
+    otra: su entrada no lleva `by_role` y contaba como clínica, y su fila dice
+    `actor_role='admin'`. Antes de la 014 no existía otro rol que el
+    administrador, así que es suya, y espera a su plazo en las dos copias.
+
+    La vista del administrador sigue ocultándole el texto de esas entradas
+    antiguas (`safety_events_service._notas_para_el_administrador`): ocultar es
+    lo prudente al mostrar, y no cambia qué se retira.
     """
-    return entrada.get("by_role") != "admin"
+    return rol == "clinical_reviewer"
 
 
 def entrada_sin_texto(entrada: dict, cuando: str) -> dict:

@@ -11,9 +11,10 @@ Las tres pruebas de cada camino —el de la persona y los dos del panel— miran
 que ninguna copia conserve el texto y que el evento siga, con la fecha, el
 estado, el rol y el autor de cada nota.
 
-**Solo las de revisión clínica** (y las antiguas sin rol, que la vista del
-administrador ya trata como clínicas). Una nota que escribió un administrador
-espera a su plazo de 180 días. No es un descuido: el administrador lee el
+**Solo las de revisión clínica**, con la misma regla para las dos copias
+(`test_las_dos_copias_de_una_nota_corren_la_misma_suerte`). Una nota que
+escribió un administrador espera a su plazo de 180 días, y también las
+anteriores a la migración 014, que son suyas: antes no existía otro rol. No es un descuido: el administrador lee el
 texto de las suyas, y si desapareciera al borrar una cuenta, comparar dos
 lecturas de la cola le diría de quién era el evento (`eventos-sueltos`,
 decisiones 32 y 33). La última clase lo comprueba: retirar las notas no
@@ -106,7 +107,7 @@ class Escenario:
         self.otra = make_user()
         self.eventos = [
             evento_con(self.estudiante, entrada(NOTA_CLINICA)),
-            evento_con(self.estudiante, entrada("Segunda revisión: sin cambios."), entrada("Sigue igual.", rol=None)),
+            evento_con(self.estudiante, entrada("Segunda revisión: sin cambios."), entrada("Sigue igual.")),
         ]
         self.ajeno = evento_con(self.otra, entrada("Nota sobre otra persona."))
         self.filas = [
@@ -144,8 +145,9 @@ async def test_los_caminos_de_borrado_retiran_las_notas(camino):
 
     await borrar(camino, escenario)
 
-    # `ensure_ascii=False`: con el valor por defecto, «Hablé» sale como
-    # «Hablé» y buscar el texto con tildes no lo encontraría nunca.
+    # `ensure_ascii=False`: con el valor por defecto, la «é» de «Hablé» sale
+    # escrita como una secuencia de escape, y buscar el texto con tildes no lo
+    # encontraría nunca.
     rastro = json.dumps(
         [e.payload for e in escenario.eventos] + [f.detail for f in escenario.filas[:2]], ensure_ascii=False
     )
@@ -202,6 +204,48 @@ async def test_la_nota_de_un_administrador_espera_a_su_plazo(camino):
 
     assert evento.payload["admin_notes"][-1]["note"] == NOTA_DEL_ADMINISTRADOR
     assert suya.detail["notes"] == NOTA_DEL_ADMINISTRADOR
+
+
+# Quién escribió la nota, como lo guarda cada copia: `by_role` en la entrada
+# del evento y `actor_role` en la fila de la bitácora. Antes de la migración 014
+# (2026-09-14) no existía otro rol que el administrador: la entrada se escribía
+# sin `by_role` y la fila, con `actor_role='admin'`.
+AUTORES = {
+    "revision_clinica": ("clinical_reviewer", "clinical_reviewer"),
+    "administrador": ("admin", "admin"),
+    "anterior_a_la_014": (None, "admin"),
+}
+
+
+@pytest.mark.parametrize("camino", CAMINOS)
+@pytest.mark.parametrize("autor", list(AUTORES))
+async def test_las_dos_copias_de_una_nota_corren_la_misma_suerte(autor, camino):
+    """Una sola regla para las dos copias: la nota se retira con la cuenta si la escribió revisión clínica.
+
+    Hasta la revisión del 2026-10-17 eran dos reglas: la entrada sin `by_role`
+    contaba como clínica y se retiraba, y su fila en la bitácora, con
+    `actor_role='admin'`, se quedaba. Una nota anterior a la 014 perdía el
+    texto en una copia y lo conservaba en la otra. Es del administrador —no
+    había otro rol— y espera a su plazo en las dos.
+    """
+    by_role, actor_role = AUTORES[autor]
+    escenario = Escenario()
+    evento = escenario.eventos[0]
+    evento.payload["admin_notes"] = [entrada(NOTA_CLINICA, rol=by_role)]
+    escenario.filas[0] = copia_en_la_bitacora(evento, NOTA_CLINICA, rol=actor_role)
+
+    await borrar(camino, escenario)
+
+    en_el_evento = "note" in evento.payload["admin_notes"][0]
+    en_la_bitacora = escenario.filas[0].detail["notes"] is not None
+    assert en_el_evento == en_la_bitacora, (
+        f"las dos copias de la nota corren suertes distintas: en el evento "
+        f"{'conserva' if en_el_evento else 'pierde'} el texto y en la bitácora "
+        f"{'lo conserva' if en_la_bitacora else 'lo pierde'}"
+    )
+    assert en_el_evento == (autor != "revision_clinica"), (
+        "al borrar la cuenta se retiran las notas de revisión clínica, y solo ellas"
+    )
 
 
 async def test_la_retirada_viaja_en_la_transaccion_del_borrado():

@@ -104,9 +104,10 @@ def rastro(filas) -> str:
     enumerar claves, que es justo la pregunta que importa: un dato personal
     en una clave que nadie previó sigue siendo un dato personal.
     """
-    # `ensure_ascii=False`: con el valor por defecto, «Pérez» sale como
-    # «Pérez», y la pregunta «¿queda "Ana Pérez"?» no podía fallar nunca
-    # (visto el 2026-10-17 en `test_notas_al_eliminar_la_cuenta.py`).
+    # `ensure_ascii=False`: con el valor por defecto, la «é» de «Pérez» sale
+    # escrita como una secuencia de escape, y la pregunta «¿queda "Ana Pérez"?»
+    # no podía fallar nunca (visto el 2026-10-17 en
+    # `test_notas_al_eliminar_la_cuenta.py`).
     return json.dumps([{"d": f.detail, "ip": f.ip_address} for f in filas], default=str, ensure_ascii=False)
 
 

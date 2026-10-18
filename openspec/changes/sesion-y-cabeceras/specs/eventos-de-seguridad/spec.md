@@ -86,7 +86,7 @@ Al administrador NO SHALL llegarle la marca de retirada de una nota de revisión
 - **Verificado por**: mutaciones M35 a M40 y M42 del diseño
 
 ### Requirement: Borrar la cuenta del estudiante retira el texto de sus notas de revisión clínica
-Los dos caminos de borrado SHALL retirar, antes del `DELETE` y en la misma transacción que la limpieza de la bitácora, el texto de las notas de **revisión clínica** de todos los eventos del estudiante —y de las antiguas sin rol, que se tratan igual— y de sus copias en `review_safety_event`, sin esperar al plazo. Los caminos son el de la propia persona (`DELETE /users/me`) y el del panel (`DELETE /admin/users/{id}` y el borrado masivo). Se conservan la fecha, el estado, el rol y el autor, como en la retención. La fila `delete_user` que escribe el administrador no cambia.
+Los dos caminos de borrado SHALL retirar, antes del `DELETE` y en la misma transacción que la limpieza de la bitácora, el texto de las notas de **revisión clínica** de todos los eventos del estudiante y de sus copias en `review_safety_event`, sin esperar al plazo. Las dos copias SHALL decidirse con la misma regla, quién escribió la nota (`by_role` en la entrada, `actor_role` en la fila). Una nota anterior a la migración 014 (entrada sin `by_role`, fila con `actor_role='admin'`) es del administrador, porque entonces no existía otro rol. Los caminos son el de la propia persona (`DELETE /users/me`) y el del panel (`DELETE /admin/users/{id}` y el borrado masivo). Se conservan la fecha, el estado, el rol y el autor, como en la retención. La fila `delete_user` que escribe el administrador no cambia.
 
 Las notas que escribió un administrador SHALL esperar a su plazo, y lo que el administrador recibe de esos eventos —la cola, su CSV, el Resumen, el CSV de Seguridad, la bitácora y la respuesta del PATCH— NO SHALL cambiar al retirarlas: él lee el texto de las suyas, y su desaparición le diría de quién era el evento (decisiones 32 y 33 del PO, `eventos-sueltos`).
 
@@ -101,6 +101,12 @@ Las notas que escribió un administrador SHALL esperar a su plazo, y lo que el a
 - **WHEN** se borra la cuenta por cualquiera de los tres caminos
 - **THEN** esa nota conserva su texto en las dos copias hasta su plazo
 - **Verificado por**: `backend/tests/test_notas_al_eliminar_la_cuenta.py::test_la_nota_de_un_administrador_espera_a_su_plazo`
+
+#### Scenario: Las dos copias, con la misma regla
+- **GIVEN** una nota escrita por revisión clínica, otra por un administrador y otra anterior a la migración 014
+- **WHEN** se borra la cuenta por cualquiera de los tres caminos
+- **THEN** cada nota corre la misma suerte en las dos copias: la clínica pierde el texto, y las otras dos lo conservan hasta su plazo
+- **Verificado por**: `backend/tests/test_notas_al_eliminar_la_cuenta.py::test_las_dos_copias_de_una_nota_corren_la_misma_suerte` (parametrizada por autor y por camino)
 
 #### Scenario: Lo que ve el administrador no cambia
 - **GIVEN** un evento con una nota clínica y otra del administrador
