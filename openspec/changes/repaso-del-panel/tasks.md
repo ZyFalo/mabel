@@ -94,7 +94,7 @@
 
 - [x] 14.1 (2026-10-18: 56 «después» —retomadas a 390 y 768 tras quitar la sombra del cajón cerrado, que delataron— y RESUMEN.md, en el scratchpad del agente) Capturas después, a 390×844, 768×1024 y 1440×900, con `RESUMEN.md`.
 - [x] 14.2 (2026-10-18: ADMIN_PANEL §13.5 y §13.6.bis, FRONTEND_COMPONENTS «Capa compartida, completa», CLAUDE.md) `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y `CLAUDE.md` al día.
-- [ ] 14.3 Suites completas e informe.
+- [x] 14.3 (2026-10-18, sobre `release/testing` 618a71d: pytest 3767 pasan, 79 saltadas, 27 xfail; ruff sin caché limpio; vitest 904 en 98 archivos; tsc limpio; eslint 18 avisos; build y su comprobación de la carga inicial; verify_docs 0; e2e del panel bajo el cerrojo, 98 pasan) Suites completas e informe.
 
 ## 15. La retirada del estudio (decisión 63, 2026-10-18)
 
