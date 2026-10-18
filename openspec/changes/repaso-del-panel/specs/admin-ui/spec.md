@@ -37,8 +37,8 @@ El layout del panel SHALL renderizar a la izquierda una barra lateral de 220 px 
 
 La página `/admin` («Resumen») SHALL ordenarse en cuatro secciones, cada una con su `h2`, en este orden:
 1. «Lo que pide atención»: «Eventos sin revisar» y «Reportes sin atender» como `TarjetaDeAtencion` (la cifra, su explicación y un enlace a la cola o a los reportes), y la lista «Últimos eventos de seguridad»;
-2. «Cómo responde Mabel»: el tiempo de respuesta y su gráfica por día, con la referencia de 20 s;
-3. «Cómo se usa»: usuarios registrados (con los nuevos de la semana en su propia línea), conversaciones de hoy, satisfacción y usabilidad (SUS), y la gráfica de conversaciones por día;
+2. «Cómo responde Mabel»: la media del tiempo de respuesta en la cabecera de su gráfica por día, con la referencia de 20 s;
+3. «Cómo se usa»: usuarios registrados (los nuevos de la semana bajan de línea antes que tapar la etiqueta), conversaciones de hoy, satisfacción y usabilidad (SUS), y la gráfica de conversaciones por día;
 4. «Señales de riesgo»: la gráfica de los últimos 14 días y el reparto por tipo de los últimos 30.
 
 Las cifras SHALL ser las mismas que antes del cambio, y NO SHALL añadirse ningún dato a lo que recibe el administrador. NO SHALL mostrar nada del check-in. La línea de estado de la cabecera (el modelo, «Actualizado» y «Actualizar») SHALL partirse en varias líneas antes que solaparse. Se refresca cada 30 s.

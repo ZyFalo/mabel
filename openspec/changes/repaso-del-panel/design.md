@@ -58,12 +58,12 @@ Cada página: quién la usa y para qué, qué le estorba hoy (con la captura), y
   - «Indicadores en tiempo real»: se refrescan cada 30 s.
   - El subtítulo del donut habla de «Se ofreció ayuda», y la leyenda dice «Líneas de ayuda».
 - **Se decide** (D6): cuatro secciones con su `h2`:
-  1. **Lo que pide atención**: «Eventos sin revisar» y «Reportes sin atender» en `TarjetaDeAtencion` (cifra grande, explicación, enlace «Abrir la cola de eventos» / «Abrir los reportes»), y a su lado «Últimos eventos de seguridad» como lista. Con cero, la tarjeta se calma: «Nada pendiente».
-  2. **Cómo responde Mabel**: el tiempo de respuesta y su gráfica por día.
-  3. **Cómo se usa**: usuarios registrados (con «+19 esta semana» como una línea propia, no una insignia), conversaciones de hoy, satisfacción y usabilidad, y la gráfica de conversaciones por día.
+  1. **Lo que pide atención**: «Eventos sin revisar» y «Reportes sin atender» en `TarjetaDeAtencion` (cifra grande, explicación, enlace «Abrir la cola de eventos» / «Abrir los reportes»), y a su lado «Últimos eventos de seguridad». Con cero, la tarjeta se calma: «Nada pendiente».
+  2. **Cómo responde Mabel**: una sola tarjeta, con la media del tiempo de respuesta en su cabecera y la gráfica por día debajo.
+  3. **Cómo se usa**: usuarios registrados (la insignia «+19 esta semana» baja a su propia línea cuando no cabe junto a la etiqueta), conversaciones de hoy, satisfacción y usabilidad, y la gráfica de conversaciones por día.
   4. **Señales de riesgo**: la gráfica de 14 días y el reparto por tipo.
 
-  Arriba, una línea de estado que se parte sin solaparse: el modelo, «Actualizado hh:mm» y «Actualizar». Las cifras y lo que se recibe no cambian.
+  Arriba, una línea de estado que se parte sin solaparse: el modelo, «Actualizado hh:mm:ss» y «Actualizar». Las cifras y lo que se recibe no cambian.
 
 ### Eventos de seguridad (administración)
 
@@ -195,7 +195,9 @@ Cada página: quién la usa y para qué, qué le estorba hoy (con la captura), y
 6. **El Resumen, por preguntas (P11).** Ver la auditoría. Además:
    - `TarjetaDeAtencion`: el número en `--text-5xl` (36 px), la explicación y un enlace de verdad (`<Link>`) cuyo nombre dice adónde lleva; la tarjeta entera responde al ratón con el mismo recurso de `.tarjeta-metrica`. Con pendientes, fondo `--mabel-50` y filete `--mabel-600`; sin pendientes, fondo blanco y «Nada pendiente» en verde 700.
    - En el escritorio, las dos tarjetas a la izquierda (5/12) y los últimos eventos a la derecha (7/12); en el móvil, apilados.
-   - Los últimos eventos, como lista y no como tabla: cada evento en una línea que en el móvil se parte en dos (día y tipo; gravedad y estado). Los mismos cuatro datos.
+   - Los últimos eventos, en `DataTable` con un ancho mínimo de 420 px: tabla donde cabe y, en el móvil, una tarjeta por evento (el tipo de título; el día, la gravedad y el estado en una línea que se parte). Los mismos cuatro datos. Se queda en tabla en el escritorio porque `eventos-sueltos.test.tsx`, que este cambio no toca, lee sus cuatro encabezados.
+   - El tiempo de respuesta, en la cabecera de su gráfica: en dos tarjetas lado a lado, la de la cifra se estiraba a la altura de la gráfica con un hueco blanco debajo. Con dos decimales por debajo de un segundo («0,05 s»), uno encima.
+   - La leyenda de las gráficas, en tinta: Recharts pinta el texto del color de la serie, y el ámbar de «Reporte» queda a 3,2:1 (`panel.css`).
    - El donut con la leyenda y el subtítulo diciendo lo mismo: «Líneas de ayuda».
    - «Se actualiza solo cada 30 s» en vez de «en tiempo real».
    - *Descartado*: quitar «Usuarios registrados» o «Usabilidad (SUS)» del Resumen. Son contexto, y el jurado los busca; bajan de peso, no desaparecen.

@@ -23,9 +23,9 @@
 
 ## 3. El Resumen
 
-- [ ] 3.1 Las cuatro secciones, `TarjetaDeAtencion` con su enlace, la lista de últimos eventos, la línea de estado que se parte (DEF-09) y el eje de segundos (DEF-10). Prueba: `resumen-por-preguntas.test.tsx`; se ajustan `eventos-sueltos.test.tsx`, `checkin-fuera-del-panel.test.tsx` y `resumen-no-despierta-al-modelo.test.tsx` si dependían de la tabla.
-- [ ] 3.2 `BannerDeError` («Reintentar cargar el resumen»), sin `EmptyChart` ni `Chip` locales.
-- [ ] 3.3 Mutaciones D1P-M16, M17 y M25.
+- [x] 3.1 (2026-10-17: la cifra del tiempo de respuesta va en la cabecera de su gráfica, no en una tarjeta aparte que se estiraba; la leyenda de las gráficas, en tinta: el ámbar de «Reporte» quedaba a 3,2:1; axe sin violaciones a 320, 390, 768 y 1440) Las cuatro secciones, `TarjetaDeAtencion` con su enlace, la lista de últimos eventos, la línea de estado que se parte (DEF-09) y el eje de segundos (DEF-10). Prueba: `resumen-por-preguntas.test.tsx`; se ajustan `eventos-sueltos.test.tsx`, `checkin-fuera-del-panel.test.tsx` y `resumen-no-despierta-al-modelo.test.tsx` si dependían de la tabla.
+- [x] 3.2 (2026-10-17: `avisos-de-error-del-panel.test.tsx` empieza con el Resumen y crece con cada página) `BannerDeError` («Reintentar cargar el resumen»), sin `EmptyChart` ni `Chip` locales.
+- [ ] 3.3 (2026-10-17: M17 y M25 caen; M16 espera al escaneo de 2.13) Mutaciones D1P-M16, M17 y M25.
 
 ## 4. Eventos de seguridad
 

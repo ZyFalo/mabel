@@ -1,8 +1,36 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+/**
+ * El Resumen del panel, ordenado por preguntas (cambio `repaso-del-panel`,
+ * P11 y decisión 50 del PO).
+ *
+ * Quien lo abre cada mañana viene a saber, por este orden: si hay algo que
+ * atender, si Mabel responde y si se está usando. Hasta el 2026-10-17 pintaba
+ * siete tarjetas del mismo peso, con «Eventos sin revisar» y «Reportes sin
+ * atender» —que son el trabajo del día— en la tercera y la cuarta posición,
+ * y las gráficas en el orden en que se programaron. Ahora son cuatro
+ * secciones, cada una con su `h2`:
+ *
+ * 1. Lo que pide atención: las dos cifras de trabajo, grandes y con su enlace,
+ *    y los últimos eventos al lado.
+ * 2. Cómo responde Mabel: el tiempo de respuesta y su gráfica.
+ * 3. Cómo se usa: cuentas, conversaciones de hoy, satisfacción y usabilidad.
+ * 4. Señales de riesgo: las detecciones de 14 días y el reparto por tipo.
+ *
+ * Las cifras son las mismas, y no se pide nada nuevo al servidor: el
+ * administrador recibe exactamente lo que recibía (D-29, A2, A3).
+ */
+import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { RefreshCw } from 'lucide-react'
 import apiClient from '../../api/client'
 import InfoHint from '../../components/admin/InfoHint'
 import MetricCard from '../../components/admin/MetricCard'
+import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
+import TarjetaDeAtencion from '../../components/admin/TarjetaDeAtencion'
+import PanelVacio from '../../components/admin/PanelVacio'
+import BannerDeError from '../../components/admin/BannerDeError'
+import Chip from '../../components/admin/Chip'
+import DataTable, { type DataTableColumn } from '../../components/admin/DataTable'
+import { DistintivoDeSeveridad } from '../../components/admin/Severidad'
 import { plural } from '../../utils/plural'
 import BarChartWrapper from '../../components/admin/charts/BarChartWrapper'
 import DonutChartWrapper from '../../components/admin/charts/DonutChartWrapper'
@@ -14,9 +42,9 @@ import LlmStatusChip from '../../components/chat/LlmStatusChip'
 import useLlmPrewarm from '../../hooks/useLlmPrewarm'
 import { formatApiError } from '../../utils/apiError'
 import { diaSinHora } from '../../utils/formatoDeFechas'
-import { SEVERITY_LABELS, severityLong, type SeverityLevel } from '../../utils/severity'
+import { ejeDeSegundos } from '../../utils/ejesDeGraficas'
 import { EVENT_TYPE_LABEL_COMPACT } from '../../constants/eventTypes'
-import { nombreDelEstado } from '../../constants/estadosDeEventos'
+import { nombreDelEstado, tonoDelEstado } from '../../constants/estadosDeEventos'
 
 const POLL_INTERVAL_MS = 30000
 
@@ -34,26 +62,23 @@ interface DashboardKpis {
   // mueve con el reloj decía, al vaciarse, a qué hora fue cada evento (cambio
   // `eventos-sin-llaves`, 2026-10-13).
   safety_events_today: number
-  // Eventos que siguen SIN REVISAR, sin importar cuándo ocurrieron. Es
-  // la misma cifra que alimenta la píldora roja del menú lateral, y la
-  // que el panel muestra como número principal desde 2026-09-14: ver el
-  // comentario largo junto a la tarjeta.
+  // Eventos que siguen SIN REVISAR, sin importar cuándo ocurrieron. Es la
+  // misma cifra que alimenta la píldora roja del menú lateral.
   safety_events_active?: number
   reports_pending: number
   latency_avg_ms: number | null
   sus_avg: number | null
-  // KPI nuevo 2026-05-23 (mig 011): rating de corazones promedio en
-  // los últimos 30d. null cuando nadie ha calificado todavía.
+  // KPI nuevo 2026-05-23 (mig 011): rating de corazones promedio en los
+  // últimos 30d. null cuando nadie ha calificado todavía.
   rating_avg_30d?: number | null
   rating_count_30d?: number
 }
 
-// Las series diarias llegan con las claves que produce el backend, no con
-// un `value` genérico: `_sessions_per_day` devuelve `count` y
-// `_latency_per_day` devuelve `avg_ms` (backend/app/services/admin/
-// metrics_service.py). Tipar la forma real evita volver a leer una
-// propiedad inexistente: Recharts no falla con eso, simplemente dibuja un
-// gráfico vacío con ejes y nadie se entera.
+// Las series diarias llegan con las claves que produce el backend, no con un
+// `value` genérico: `_sessions_per_day` devuelve `count` y `_latency_per_day`
+// devuelve `avg_ms` (backend/app/services/admin/metrics_service.py). Tipar la
+// forma real evita volver a leer una propiedad inexistente: Recharts no falla
+// con eso, simplemente dibuja un gráfico vacío con ejes y nadie se entera.
 interface SessionsSeriesPoint {
   date: string
   count: number
@@ -102,8 +127,6 @@ interface DashboardResponse {
   reports_pending?: number
   latency_avg_ms?: number | null
   sus_avg?: number | null
-  // KPI nuevo 2026-05-23 (mig 011) — rating de corazones promedio
-  // de los ultimos 30d. null si nadie ha calificado.
   rating_avg_30d?: number | null
   rating_count_30d?: number
   // Series
@@ -144,85 +167,16 @@ function pickKpis(d: DashboardResponse): DashboardKpis {
   }
 }
 
-// Severity chips — keys are the numeric severity from the backend
-// (computed by guardrails_service: 1-5 scale). Severity 5 is solid red
-// + white text + bold so it can't be mistaken for the lighter "Activo"
-// status pill in the next column. Mirrors the SafetyEvents page convention.
-const SEVERITY_CHIP: Record<string, React.CSSProperties> = {
-  '1': {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
-  '2': {
-    background: 'var(--info-50)',
-    color: 'var(--info-600)',
-    borderColor: 'rgba(37, 99, 235, 0.25)',
-  },
-  '3': { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  '4': {
-    background: 'rgba(234, 88, 12, 0.10)',
-    color: '#C2410C',
-    borderColor: 'rgba(234, 88, 12, 0.30)',
-  },
-  '5': {
-    background: 'var(--danger-700)',
-    color: '#fff',
-    borderColor: 'var(--danger-700)',
-    fontWeight: 800,
-  },
-}
-
-const STATUS_CHIP: Record<string, React.CSSProperties> = {
-  active: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
-  reviewed: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  resolved: {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
-  // Los estados de Reportes (`open`, `triaged`, `dismissed`…) que había aquí
-  // se quitaron el 2026-09-26 (CON2-01a): un evento de seguridad no puede
-  // tenerlos, lo impide `chk_safety_events_status`.
-}
-
-function Chip({
-  label,
-  style,
-  title,
-}: {
-  label: string
-  style?: React.CSSProperties
-  /** Explicación larga al pasar el ratón y para lectores de pantalla. */
-  title?: string
-}) {
-  return (
-    <span
-      className="inline-flex items-center"
-      title={title}
-      aria-label={title}
-      style={{
-        padding: '2px 9px',
-        borderRadius: 9999,
-        fontSize: 'var(--text-xs)',
-        fontWeight: 600,
-        border: '1px solid var(--ink-200)',
-        letterSpacing: '0.02em',
-        whiteSpace: 'nowrap',
-        ...style,
-      }}
-    >
-      {label}
-    </span>
-  )
+/**
+ * El color de cada tipo de evento en el reparto, fijo: la señal de riesgo en el
+ * rojo de marca, las líneas de ayuda en tinta y el reporte en ámbar. Antes el
+ * color salía del orden en que llegaban los datos, y la señal de riesgo podía
+ * pintarse en gris mientras las líneas de ayuda iban en rojo.
+ */
+const COLOR_DEL_TIPO: Record<string, string> = {
+  risk_detected: CHART_COLORS.primary,
+  redirect_shown: CHART_COLORS.accent,
+  user_report: CHART_COLORS.warning,
 }
 
 export default function Dashboard() {
@@ -231,20 +185,13 @@ export default function Dashboard() {
   //
   // Se comprueba al entrar y al pulsar «Actualizar», SIN sondeo (PER3-03,
   // 2026-10-13). La ruta de salud pregunta al servidor del modelo, y esa
-  // pregunta lo despierta si dormía: con el sondeo de 30 s que había aquí,
-  // Modal no se apagaba nunca mientras alguien tuviera el Resumen abierto
-  // (unos 5,7 US$ por jornada). El indicador dice el estado de la última
-  // comprobación, no el de ahora. Las pantallas del estudiante sí sondean:
-  // ahí despertar al modelo antes de que escriba es el propósito.
+  // pregunta lo despierta si dormía: con un sondeo de 30 s, Modal no se
+  // apagaba nunca mientras alguien tuviera el Resumen abierto.
   const llm = useLlmPrewarm()
   const { status: estadoDelModelo, recheck: comprobarModelo } = llm
 
-  // Mientras el modelo despierta, se le vuelve a preguntar. La comprobación de
-  // entrada es la que lo arranca si dormía, así que sin esto el indicador se
-  // quedaba en «despertando» para siempre, al lado de cifras que sí se
-  // refrescan. Es un seguimiento acotado, no un sondeo: solo con el estado
-  // `cold`, y `SEGUIMIENTOS_EN_FRIO` veces como mucho. En cuanto responde otra
-  // cosa se detiene, y Modal vuelve a apagarse a su hora.
+  // Mientras el modelo despierta, se le vuelve a preguntar: cada 30 s y ocho
+  // veces como mucho. En cuanto responde otra cosa se detiene.
   const [seguimientos, setSeguimientos] = useState(0)
   useEffect(() => {
     if (estadoDelModelo !== 'cold' || seguimientos >= SEGUIMIENTOS_EN_FRIO) return
@@ -269,11 +216,9 @@ export default function Dashboard() {
       setLastUpdated(new Date())
       setErrorMsg(null)
     } catch (err: unknown) {
-      // `formatApiError` y no `err.response.data.detail`: ese campo es
-      // texto en los errores normales pero una LISTA de objetos cuando
-      // el servidor rechaza los parámetros (422). Metido tal cual en el
-      // JSX, React no muestra el mensaje: tumba el árbol entero y el
-      // panel se queda en blanco, barra lateral incluida.
+      // `formatApiError` y no `err.response.data.detail`: ese campo es una
+      // LISTA de objetos cuando el servidor rechaza los parámetros (422), y
+      // metida tal cual en el JSX tumba el panel entero.
       setErrorMsg(formatApiError(err, 'No se pudo cargar el resumen.'))
     } finally {
       if (!silent) setLoading(false)
@@ -296,6 +241,7 @@ export default function Dashboard() {
   }
 
   const kpis = useMemo(() => (data ? pickKpis(data) : null), [data])
+  const cargandoCifras = loading && !kpis
 
   const sessionsSeries = useMemo(
     () => data?.sessions_per_day_30d ?? data?.sessions_per_day ?? [],
@@ -322,6 +268,7 @@ export default function Dashboard() {
       return {
         name: EVENT_TYPE_LABEL_COMPACT[key] ?? key,
         value: t.count,
+        color: COLOR_DEL_TIPO[key],
       }
     })
   }, [data])
@@ -334,301 +281,223 @@ export default function Dashboard() {
   // la de ningún evento (cambio `eventos-sueltos`).
   const recentEvents = data?.last_5_safety_events ?? []
 
+  const columnasDeEventos: DataTableColumn<SafetyEventMini>[] = useMemo(
+    () => [
+      {
+        key: 'fecha',
+        header: 'Fecha',
+        className: 'whitespace-nowrap',
+        accessor: (ev) => (
+          <span style={{ color: 'var(--ink-700)', fontVariantNumeric: 'tabular-nums' }}>
+            {diaSinHora(ev.created_on)}
+          </span>
+        ),
+      },
+      {
+        key: 'tipo',
+        header: 'Tipo',
+        enTarjeta: 'titulo',
+        accessor: (ev) => (
+          <span style={{ fontWeight: 600 }}>
+            {EVENT_TYPE_LABEL_COMPACT[ev.event_type] ?? ev.event_type}
+          </span>
+        ),
+      },
+      {
+        key: 'severidad',
+        header: 'Severidad',
+        // «4 · Alta»: el Resumen no tiene la leyenda de la cola al lado.
+        accessor: (ev) => <DistintivoDeSeveridad severidad={ev.severity} conEtiqueta />,
+      },
+      {
+        key: 'estado',
+        header: 'Estado',
+        // En español: la columna mostraba `active`, `reviewed` o `resolved`.
+        accessor: (ev) => (
+          <Chip tono={tonoDelEstado(String(ev.status))}>{nombreDelEstado(String(ev.status))}</Chip>
+        ),
+      },
+    ],
+    [],
+  )
+
+  // El eje del tiempo de respuesta, en segundos que no se repiten (DEF-10:
+  // marcaba «1 s, 1 s, 0 s, 0 s»).
+  const ejeDeLatencia = useMemo(
+    () => ejeDeSegundos(latencySeries.reduce((m, p) => Math.max(m, p.avg_ms ?? 0), 0)),
+    [latencySeries],
+  )
+
+  const idAtencion = useId()
+  const idServicio = useId()
+  const idUso = useId()
+  const idRiesgo = useId()
+  const idUltimos = useId()
+
   return (
-    <div
-      className="fade-in"
-      style={{
-        padding: 32,
-        maxWidth: 1440,
-        margin: '0 auto',
-        fontFamily: 'var(--font-sans)',
-      }}
-    >
-      {/* Editorial header */}
-      <header
-        className="flex items-end justify-between flex-wrap"
-        style={{ gap: 16, marginBottom: 28 }}
-      >
-        <div>
-          <p
-            style={{
-              fontSize: 'var(--text-xs)',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.18em',
-              color: 'var(--mabel-700)',
-              opacity: 0.85,
-              margin: 0,
-            }}
-          >
-            Vista general
-          </p>
-          <h1
-            style={{
-              fontSize: 30,
-              fontWeight: 800,
-              color: 'var(--ink-900)',
-              marginTop: 6,
-              marginBottom: 0,
-              letterSpacing: '-0.02em',
-              lineHeight: 1.15,
-            }}
-          >
-            Resumen
-          </h1>
-          <p
-            style={{
-              fontSize: 'var(--text-base)',
-              color: 'var(--ink-500)',
-              marginTop: 6,
-              marginBottom: 0,
-              lineHeight: 1.5,
-            }}
-          >
-            Indicadores en tiempo real del piloto Mabel IA en la UMB.
-          </p>
-        </div>
-        <div className="flex items-center" style={{ gap: 12 }}>
-          {/* Chip live del estado del LLM activo. Visible siempre — el
-              admin necesita ver el motor warm/cold/down como
-              indicador operacional permanente. Distinto del student
-              donde solo muestra warnings. */}
-          <LlmStatusChip status={llm.status} provider={llm.provider} />
-          {lastUpdated && (
-            <p
-              style={{
-                fontSize: 'var(--text-xs)',
-                color: 'var(--ink-500)',
-                margin: 0,
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
-              Actualizado{' '}
-              {lastUpdated.toLocaleTimeString('es-CO', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-              })}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={actualizar}
-            className="inline-flex items-center"
-            style={{
-              gap: 6,
-              padding: '8px 14px',
-              borderRadius: 9999,
-              fontSize: 'var(--text-sm)',
-              fontWeight: 600,
-              background: 'var(--white)',
-              border: '1px solid var(--ink-200)',
-              color: 'var(--ink-700)',
-              cursor: 'pointer',
-              transition:
-                'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
-            }}
-            onMouseEnter={(e) => {
-              ;(e.currentTarget as HTMLElement).style.background = 'var(--ink-50)'
-              ;(e.currentTarget as HTMLElement).style.color = 'var(--mabel-700)'
-              ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--mabel-200)'
-            }}
-            onMouseLeave={(e) => {
-              ;(e.currentTarget as HTMLElement).style.background = 'var(--white)'
-              ;(e.currentTarget as HTMLElement).style.color = 'var(--ink-700)'
-              ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--ink-200)'
-            }}
-          >
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M2.5 8a5.5 5.5 0 0 1 9.6-3.6M13.5 8a5.5 5.5 0 0 1-9.6 3.6M12 2v3h-3M4 14v-3h3"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            Actualizar
-          </button>
-        </div>
-      </header>
+    <PaginaDelPanel>
+      <CabeceraDePagina
+        antetitulo="Vista general"
+        titulo="Resumen"
+        descripcion="Lo que pide atención hoy, cómo responde Mabel y cómo se está usando. Las cifras se actualizan solas cada 30 segundos."
+        acciones={
+          <div className="linea-de-estado">
+            {/* El motor activo y si está despierto: para el administrador es
+                un indicador permanente, no solo un aviso. */}
+            <LlmStatusChip status={llm.status} provider={llm.provider} />
+            {lastUpdated && (
+              <p
+                style={{
+                  fontSize: 'var(--text-xs)',
+                  color: 'var(--ink-500)',
+                  margin: 0,
+                  fontVariantNumeric: 'tabular-nums',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Actualizado{' '}
+                {lastUpdated.toLocaleTimeString('es-CO', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                })}
+              </p>
+            )}
+            <button type="button" onClick={actualizar} className="boton-del-panel">
+              <RefreshCw size={14} aria-hidden="true" />
+              Actualizar
+            </button>
+          </div>
+        }
+      />
 
       {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            marginBottom: 16,
-            border: '1px solid var(--danger-200)',
-            background: 'var(--danger-50)',
-            borderRadius: 'var(--r-lg)',
-            padding: '12px 16px',
-            fontSize: 13,
-            color: 'var(--danger-700)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={actualizar}
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--danger-700)',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              textDecoration: 'underline',
-            }}
-          >
-            Reintentar
-          </button>
-        </div>
+        <BannerDeError mensaje={errorMsg} onReintentar={actualizar} queSeReintenta="el resumen" />
       )}
 
-      {/* Rejilla de indicadores — 2 / 3 / 4 columnas. Llegó a tener 7 en
-          pantallas anchas: a ~190 px por tarjeta, los títulos en español no
-          caben y se recortaban. Dos filas de cuatro se leen; una fila de
-          siete con rótulos a medias, no. */}
-      <section
-        aria-label="Indicadores clave"
-        className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
-        style={{ gap: 12, marginBottom: 28 }}
-      >
-        <MetricCard
-          label="Usuarios registrados"
-          value={loading && !kpis ? '—' : (kpis?.total_users ?? 0).toLocaleString('es-CO')}
-          badge={
-            kpis && kpis.users_new_this_week > 0
-              ? `+${kpis.users_new_this_week} esta semana`
-              : undefined
-          }
-          hint="Cuentas activas en la plataforma"
-          info="Cuentas con acceso a Mabel IA: estudiantes y personal del panel. Las cuentas eliminadas desaparecen de la cuenta, porque se borran de verdad y no queda rastro de ellas."
-        />
-        <MetricCard
-          label="Sesiones hoy"
-          value={loading && !kpis ? '—' : (kpis?.sessions_today ?? 0).toLocaleString('es-CO')}
-          hint="Conversaciones abiertas hoy"
-          info="Cuántas conversaciones con Mabel se abrieron desde la medianoche de hoy, hora de Bogotá. Una misma persona puede abrir varias."
-        />
-        {/* La tarjeta de eventos muestra lo PENDIENTE, no lo reciente.
-            Antes mostraba las últimas 24 h y la píldora roja del menú
-            lateral mostraba lo que nadie ha revisado todavía: dos cifras
-            distintas, sin explicación, para lo que quien mira lee como
-            la misma cosa. De las dos, la que se puede atender es la
-            pendiente — un evento del martes que sigue sin revisar es más
-            urgente, no menos, y desaparecía del resumen al cumplir un
-            día. Los de hoy se conservan debajo, en pequeño y con su
-            propio nombre, porque responden a otra pregunta: si hoy está
-            pasando algo fuera de lo normal. Son los de hoy y no los de
-            las últimas 24 horas desde el 2026-10-13: ver el tipo. */}
-        <MetricCard
-          label="Eventos sin revisar"
-          value={
-            loading || kpis?.safety_events_active == null
-              ? '—'
-              : kpis.safety_events_active.toLocaleString('es-CO')
-          }
-          threshold={
-            kpis?.safety_events_active == null
-              ? undefined
-              : kpis.safety_events_active > 0
-                ? 'red'
-                : 'green'
-          }
-          hint={
-            loading && !kpis
-              ? 'Cargando…'
-              : kpis?.safety_events_active == null
-                ? // Un guion sin explicación se lee como «cero». Si el
-                  // servidor no mandó la cifra hay que decirlo, porque
-                  // puede haber trabajo pendiente y no verse.
-                  'El servidor no envió esta cifra'
-                : `${(kpis?.safety_events_today ?? 0).toLocaleString('es-CO')} ocurrieron hoy`
-          }
-          onClick={() => navigate('/admin/safety-events')}
-          info="Señales de riesgo que nadie ha marcado como revisadas, ocurrieran cuando ocurrieran. Es el mismo número que la píldora roja del menú lateral. Debajo, aparte, cuántas ocurrieron hoy, desde la medianoche de Bogotá: mide actividad reciente, no trabajo pendiente. Toca la tarjeta para ver el detalle."
-        />
-        <MetricCard
-          label="Reportes sin atender"
-          value={loading && !kpis ? '—' : (kpis?.reports_pending ?? 0).toLocaleString('es-CO')}
-          threshold={kpis && kpis.reports_pending > 0 ? 'red' : 'green'}
-          hint="Esperando revisión"
-          onClick={() => navigate('/admin/reports')}
-          info="Mensajes de Mabel que un estudiante marcó como problemáticos y que todavía nadie ha revisado. Toca la tarjeta para abrirlos."
-        />
-        <MetricCard
-          label="Tiempo de respuesta"
-          value={
-            kpis?.latency_avg_ms == null ? '—' : `${(kpis.latency_avg_ms / 1000).toFixed(1)} s`
-          }
-          threshold={latencyThreshold(kpis?.latency_avg_ms)}
-          hint={
-            kpis?.latency_avg_ms == null
-              ? 'Aún no hay respuestas medidas'
-              : 'Objetivo: 20 s o menos'
-          }
-          info="Cuánto tarda Mabel de media en responder, durante los últimos 30 días. El objetivo del estudio son 20 segundos. El detalle por día y por caso extremo está en Métricas → Técnicas."
-        />
-        <MetricCard
-          label="Usabilidad (SUS)"
-          value={kpis?.sus_avg == null ? '—' : kpis.sus_avg.toFixed(1)}
-          threshold={susThreshold(kpis?.sus_avg)}
-          hint={kpis?.sus_avg == null ? 'Faltan las encuestas del piloto' : 'Objetivo: 70 o más'}
-          info="Puntaje de la encuesta de usabilidad SUS, de 0 a 100: 70 se considera aceptable y 80 o más, bueno. Estará vacío mientras no se carguen a la plataforma las respuestas de las encuestas del piloto, que hoy se recogen fuera de ella."
-        />
-        <MetricCard
-          label="Satisfacción"
-          value={kpis?.rating_avg_30d == null ? '—' : `${kpis.rating_avg_30d.toFixed(2)} / 5`}
-          hint={
-            kpis?.rating_count_30d && kpis.rating_count_30d > 0
-              ? plural(
-                  kpis.rating_count_30d,
-                  'calificación en 30 días',
-                  'calificaciones en 30 días',
-                )
-              : 'Nadie ha calificado todavía'
-          }
-          info="Media de los corazones (de 1 a 5) con que los estudiantes calificaron sus conversaciones en los últimos 30 días. Calificar es voluntario, así que con pocas calificaciones la media se mueve mucho."
-        />
+      {/* 1. Lo que pide atención */}
+      <section className="seccion-del-panel" aria-labelledby={idAtencion}>
+        <h2 id={idAtencion} className="seccion-del-panel__titulo">
+          Lo que pide atención
+        </h2>
+        <p className="seccion-del-panel__descripcion">
+          Lo que alguien tiene que revisar. Con todo atendido, las dos cifras se quedan en cero.
+        </p>
+        <div className="grid grid-cols-1 lg:grid-cols-12" style={{ gap: 16 }}>
+          <div
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 lg:col-span-5"
+            style={{ gap: 16 }}
+          >
+            {/* Lo PENDIENTE, no lo reciente: un evento del martes sin revisar
+                es más urgente, no menos. Los de hoy van debajo, aparte, porque
+                responden a otra pregunta: si hoy pasa algo fuera de lo normal.
+                Son los de hoy y no los de las últimas 24 horas desde el
+                2026-10-13: ver el tipo. */}
+            <TarjetaDeAtencion
+              titulo="Eventos sin revisar"
+              valor={kpis?.safety_events_active ?? null}
+              cargando={cargandoCifras}
+              detalle={`${(kpis?.safety_events_today ?? 0).toLocaleString('es-CO')} ocurrieron hoy`}
+              enlace={{ a: '/admin/safety-events', texto: 'Abrir la cola de eventos' }}
+              info="Señales de riesgo que nadie ha marcado como revisadas, ocurrieran cuando ocurrieran. Es el mismo número que la píldora roja del menú lateral. Debajo, aparte, cuántas ocurrieron hoy, desde la medianoche de Bogotá: mide actividad reciente, no trabajo pendiente."
+            />
+            <TarjetaDeAtencion
+              titulo="Reportes sin atender"
+              valor={kpis ? kpis.reports_pending : null}
+              cargando={cargandoCifras}
+              detalle="Respuestas de Mabel que un estudiante marcó y nadie ha revisado"
+              enlace={{ a: '/admin/reports', texto: 'Abrir los reportes' }}
+              info="Mensajes de Mabel que un estudiante marcó como problemáticos y que todavía nadie ha revisado."
+            />
+          </div>
+
+          <section aria-labelledby={idUltimos} className="lg:col-span-7" style={{ minWidth: 0 }}>
+            <DataTable<SafetyEventMini>
+              columns={columnasDeEventos}
+              rows={recentEvents}
+              rowKey={(ev) => ev.id}
+              loading={cargandoCifras}
+              error={!!errorMsg && !data}
+              titulo="Eventos de seguridad más recientes"
+              anchoMinimoDeTabla={420}
+              onRowClick={() => navigate('/admin/safety-events')}
+              emptyMessage="Todavía no hay eventos de seguridad. Cuando ocurra uno, aparecerá aquí y en el menú lateral."
+              toolbar={
+                <>
+                  <div style={{ minWidth: 0 }}>
+                    <p
+                      style={{
+                        fontSize: 'var(--text-xs)',
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.16em',
+                        color: 'var(--mabel-700)',
+                        margin: 0,
+                      }}
+                    >
+                      Seguimiento
+                    </p>
+                    <h3
+                      id={idUltimos}
+                      style={{
+                        fontSize: 'var(--text-base)',
+                        fontWeight: 700,
+                        color: 'var(--ink-900)',
+                        margin: '2px 0 0',
+                      }}
+                    >
+                      Últimos eventos de seguridad
+                    </h3>
+                  </div>
+                  {/* Enlace y no botón: navega. Es además el camino de teclado
+                      a la cola: las filas llevan al mismo sitio, pero solo con
+                      el ratón. */}
+                  <Link
+                    to="/admin/safety-events"
+                    className="inline-flex items-center"
+                    style={{
+                      minHeight: 28,
+                      fontSize: 'var(--text-sm)',
+                      fontWeight: 700,
+                      color: 'var(--mabel-700)',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    Ver todos <span aria-hidden="true">&nbsp;→</span>
+                  </Link>
+                </>
+              }
+            />
+          </section>
+        </div>
       </section>
 
-      {/* Tres gráficas: dos arriba y las señales de riesgo a lo ancho. Eran
-          cuatro, en 2x2, hasta que «Cómo se sienten» salió del panel con el
-          resto del check-in (cambio `alcances-del-admin`, decisión 35 del PO). */}
-      <section className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: 16, marginBottom: 16 }}>
-        <ChartCard
-          title="Sesiones por día"
-          subtitle="Últimos 30 días"
-          info="Cuántas conversaciones con Mabel se abrieron cada día del último mes. Sirve para ver si el uso crece, se mantiene o cae de golpe."
-        >
-          {(() => {
-            const rows = sessionsSeries.map((p) => ({ date: p.date, sesiones: p.count }))
-            return hasPlottableValues(rows, ['sesiones']) ? (
-              <LineChartWrapper
-                data={rows}
-                lines={[{ key: 'sesiones', label: 'Sesiones', color: CHART_COLORS.primary }]}
-                yLabel="Sesiones"
-                height={240}
-              />
-            ) : (
-              <EmptyChart
-                height={240}
-                title="Todavía no hay conversaciones"
-                detail="Nadie ha abierto una conversación con Mabel en los últimos 30 días. El gráfico aparecerá con la primera."
-              />
-            )
-          })()}
-        </ChartCard>
-
+      {/* 2. Cómo responde Mabel */}
+      <section className="seccion-del-panel" aria-labelledby={idServicio}>
+        <h2 id={idServicio} className="seccion-del-panel__titulo">
+          Cómo responde Mabel
+        </h2>
+        <p className="seccion-del-panel__descripcion">
+          Cuánto tarda en contestar. El objetivo del estudio son 20 segundos o menos.
+        </p>
+        {/* Una sola tarjeta: la cifra en su cabecera y la gráfica debajo. Eran
+            dos tarjetas lado a lado, y la de la cifra se estiraba a la altura
+            de la gráfica con un hueco blanco debajo. */}
         <ChartCard
           title="Tiempo de respuesta por día"
           subtitle="Promedio diario · objetivo 20 s"
-          info="Cuánto tardó Mabel de media cada día en contestar. La línea roja marca los 20 segundos que se fijaron como objetivo; superarla varios días seguidos indica que el servicio va lento."
+          info="Cuánto tardó Mabel de media cada día en contestar, sin contar el saludo con que abre la conversación. La línea roja marca los 20 segundos que se fijaron como objetivo; superarla varios días seguidos indica que el servicio va lento. El detalle por caso extremo está en Métricas → Rendimiento."
+          cifra={
+            <CifraDeLaGrafica
+              valor={kpis?.latency_avg_ms == null ? '—' : segundos(kpis.latency_avg_ms)}
+              color={latencyThreshold(kpis?.latency_avg_ms)}
+              pie={
+                kpis?.latency_avg_ms == null
+                  ? 'Aún no hay respuestas medidas'
+                  : 'de media en los últimos 30 días'
+              }
+            />
+          }
         >
           {(() => {
             const rows = latencySeries.map((p) => ({ date: p.date, latencia: p.avg_ms }))
@@ -641,367 +510,267 @@ export default function Dashboard() {
                 reference={20000}
                 referenceLabel="20 s"
                 yLabel="Segundos"
-                height={240}
-                formatY={(v) => `${(v / 1000).toFixed(0)}s`}
+                height={220}
+                marcas={ejeDeLatencia.marcas}
+                formatY={ejeDeLatencia.formato}
               />
             ) : (
-              <EmptyChart
-                height={240}
-                title="Sin tiempos medidos"
-                detail="No hay respuestas de Mabel en los últimos 30 días, así que no hay nada que cronometrar."
-              />
+              <PanelVacio altura={220} titulo="Sin tiempos medidos">
+                No hay respuestas de Mabel en los últimos 30 días, así que no hay nada que
+                cronometrar.
+              </PanelVacio>
             )
           })()}
         </ChartCard>
-
-        <div className="lg:col-span-2">
-          <ChartCard
-            title="Señales de riesgo detectadas"
-            subtitle="Últimos 14 días"
-            info="Cuántas veces al día el sistema reconoció en la conversación una expresión asociada a riesgo y reaccionó. Muchas seguidas pueden significar una época de más tensión, o que la lista de expresiones vigiladas es demasiado amplia y salta de más; esa lista se ajusta en Configuración."
-          >
-            {hasPlottableValues(guardrailsData, ['count']) ? (
-              <BarChartWrapper
-                data={guardrailsData}
-                bars={[{ key: 'count', label: 'Detecciones', color: CHART_COLORS.warning }]}
-                xKey="date"
-                formatXAsDate
-                yLabel="Detecciones"
-                height={240}
-              />
-            ) : (
-              <EmptyChart
-                height={240}
-                title="Ninguna señal en 14 días"
-                detail="No se detectó ninguna expresión de riesgo en las conversaciones de las últimas dos semanas."
-              />
-            )}
-          </ChartCard>
-        </div>
       </section>
 
-      {/* Donut + last events row */}
-      <section className="grid grid-cols-1 lg:grid-cols-5" style={{ gap: 16 }}>
-        <div className="lg:col-span-2">
-          <ChartCard
-            title="Eventos de seguridad por tipo"
-            subtitle={
-              // Se avisa de que «Señal de riesgo» y «Se ofreció ayuda»
-              // van casi siempre en pareja: cada detección abre el panel
-              // de ayuda y eso deja un segundo registro. La proporción
-              // entre ambos no dice nada, es cómo está hecho.
-              'Últimos 30 días · cada señal detectada suele dejar también un «Se ofreció ayuda»'
+      {/* 3. Cómo se usa */}
+      <section className="seccion-del-panel" aria-labelledby={idUso}>
+        <h2 id={idUso} className="seccion-del-panel__titulo">
+          Cómo se usa
+        </h2>
+        <p className="seccion-del-panel__descripcion">
+          Cuántas personas tienen cuenta, cuánto se conversa y cómo lo valoran.
+        </p>
+        <div className="grid grid-cols-2 lg:grid-cols-4" style={{ gap: 12, marginBottom: 16 }}>
+          <MetricCard
+            label="Usuarios registrados"
+            value={cargandoCifras ? '—' : (kpis?.total_users ?? 0).toLocaleString('es-CO')}
+            badge={
+              kpis && kpis.users_new_this_week > 0
+                ? `+${kpis.users_new_this_week} esta semana`
+                : undefined
             }
-            info="De qué tipo fueron los eventos de seguridad del último mes. «Señal de riesgo» es una expresión preocupante reconocida en la conversación; «Se ofreció ayuda» es el panel con las líneas de atención que aparece a continuación, casi siempre a la vez; «Reporte del estudiante» es cuando alguien marca a mano una respuesta de Mabel como problemática."
-          >
-            {safetyTotal > 0 ? (
-              <DonutChartWrapper
-                data={safetyByType}
-                height={280}
-                centerLabel={safetyTotal.toLocaleString('es-CO')}
-                centerSubLabel="Eventos"
-              />
-            ) : (
-              <EmptyChart
-                height={280}
-                title="Ningún evento en 30 días"
-                detail="No se registró ninguna señal de riesgo ni ningún reporte en el último mes."
-              />
-            )}
-          </ChartCard>
+            hint="Cuentas activas en la plataforma"
+            info="Cuentas con acceso a Mabel IA: estudiantes y personal del panel. Las cuentas eliminadas desaparecen de la cuenta, porque se borran de verdad y no queda rastro de ellas."
+          />
+          <MetricCard
+            label="Sesiones hoy"
+            value={cargandoCifras ? '—' : (kpis?.sessions_today ?? 0).toLocaleString('es-CO')}
+            hint="Conversaciones abiertas hoy"
+            info="Cuántas conversaciones con Mabel se abrieron desde la medianoche de hoy, hora de Bogotá. Una misma persona puede abrir varias."
+          />
+          <MetricCard
+            label="Satisfacción"
+            value={
+              kpis?.rating_avg_30d == null
+                ? '—'
+                : `${kpis.rating_avg_30d.toLocaleString('es-CO', {
+                    maximumFractionDigits: 2,
+                    minimumFractionDigits: 2,
+                  })} / 5`
+            }
+            hint={
+              kpis?.rating_count_30d && kpis.rating_count_30d > 0
+                ? plural(
+                    kpis.rating_count_30d,
+                    'calificación en 30 días',
+                    'calificaciones en 30 días',
+                  )
+                : 'Nadie ha calificado todavía'
+            }
+            info="Media de los corazones (de 1 a 5) con que los estudiantes calificaron sus conversaciones en los últimos 30 días. Calificar es voluntario, así que con pocas calificaciones la media se mueve mucho."
+          />
+          <MetricCard
+            label="Usabilidad (SUS)"
+            value={kpis?.sus_avg == null ? '—' : kpis.sus_avg.toFixed(1)}
+            threshold={susThreshold(kpis?.sus_avg)}
+            hint={kpis?.sus_avg == null ? 'Faltan las encuestas del piloto' : 'Objetivo: 70 o más'}
+            info="Puntaje de la encuesta de usabilidad SUS, de 0 a 100: 70 se considera aceptable y 80 o más, bueno. Estará vacío mientras no se carguen las respuestas de las encuestas del piloto, que se suben en Cargar datos del estudio."
+          />
         </div>
-
-        <div className="lg:col-span-3">
-          <div
-            style={{
-              background: 'var(--white)',
-              border: '1px solid var(--ink-200)',
-              borderRadius: 'var(--r-lg)',
-              height: '100%',
-              overflow: 'hidden',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-          >
-            <div
-              className="flex items-center justify-between"
-              style={{
-                padding: '14px 18px',
-                borderBottom: '1px solid var(--ink-100)',
-              }}
-            >
-              <div>
-                <p
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.16em',
-                    color: 'var(--mabel-700)',
-                    opacity: 0.85,
-                    margin: 0,
-                  }}
-                >
-                  Seguimiento
-                </p>
-                <h2
-                  style={{
-                    fontSize: 14,
-                    fontWeight: 700,
-                    color: 'var(--ink-900)',
-                    marginTop: 4,
-                    marginBottom: 0,
-                  }}
-                >
-                  Últimos eventos de seguridad
-                </h2>
-              </div>
-              {/* Enlace y no botón: navega. Es además el camino de teclado a la
-                  cola: las filas de abajo llevan al mismo sitio, pero solo con
-                  el ratón. */}
-              <Link
-                to="/admin/safety-events"
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  color: 'var(--mabel-700)',
-                  textDecoration: 'none',
-                }}
-                onMouseEnter={(e) => {
-                  ;(e.currentTarget as HTMLElement).style.textDecoration = 'underline'
-                }}
-                onMouseLeave={(e) => {
-                  ;(e.currentTarget as HTMLElement).style.textDecoration = 'none'
-                }}
-              >
-                Ver todos <span aria-hidden="true">→</span>
-              </Link>
-            </div>
-            {recentEvents.length === 0 ? (
-              <div
-                style={{
-                  padding: '40px 16px',
-                  textAlign: 'center',
-                  fontSize: 13,
-                  color: 'var(--ink-500)',
-                  lineHeight: 1.55,
-                }}
-              >
-                Todavía no hay eventos de seguridad.
-                <br />
-                <span style={{ color: 'var(--ink-500)' }}>
-                  Cuando ocurra, aparecerá aquí y en el menú lateral.
-                </span>
-              </div>
+        <ChartCard
+          title="Sesiones por día"
+          subtitle="Últimos 30 días"
+          info="Cuántas conversaciones con Mabel se abrieron cada día del último mes. Sirve para ver si el uso crece, se mantiene o cae de golpe."
+        >
+          {(() => {
+            const rows = sessionsSeries.map((p) => ({ date: p.date, sesiones: p.count }))
+            return hasPlottableValues(rows, ['sesiones']) ? (
+              <LineChartWrapper
+                data={rows}
+                lines={[{ key: 'sesiones', label: 'Sesiones', color: CHART_COLORS.primary }]}
+                yLabel="Sesiones"
+                height={220}
+              />
             ) : (
-              <table className="w-full" style={{ fontSize: 13, borderCollapse: 'collapse' }}>
-                <thead style={{ background: 'var(--ink-50)' }}>
-                  <tr>
-                    {['Fecha', 'Tipo', 'Severidad', 'Estado'].map((h) => (
-                      <th
-                        key={h}
-                        style={{
-                          textAlign: 'left',
-                          fontSize: 10,
-                          fontWeight: 700,
-                          color: 'var(--ink-500)',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.14em',
-                          padding: '10px 16px',
-                          borderBottom: '1px solid var(--ink-200)',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {h}
-                      </th>
-                    ))}
-                    {/* La columna solo lleva el «›» que anuncia que la fila se
-                        pulsa: es decoración, así que se oculta al lector en vez
-                        de inventarle una cabecera (axe: `empty-table-header`). */}
-                    <td
-                      aria-hidden="true"
-                      style={{ width: 48, borderBottom: '1px solid var(--ink-200)' }}
-                    />
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentEvents.map((ev) => {
-                    // La severidad se mostraba como un número pelado: un
-                    // «4» que solo significa algo si te sabes la escala
-                    // de memoria. Se acompaña de su palabra, y la
-                    // definición completa queda al pasar el ratón.
-                    const sev = typeof ev.severity === 'number' ? ev.severity : Number(ev.severity)
-                    const sevInRubric = Number.isInteger(sev) && sev >= 1 && sev <= 5
-                    const sevLabel = sevInRubric
-                      ? `${sev} · ${SEVERITY_LABELS[sev as SeverityLevel]}`
-                      : '—'
-                    const sevTitle = sevInRubric
-                      ? severityLong(sev as SeverityLevel)
-                      : 'Este evento no lleva severidad: se registra al ofrecer ayuda o al reportar un mensaje.'
-                    const sevKey = sevInRubric ? String(sev) : '0'
-                    const statusKey = String(ev.status).toLowerCase()
-                    return (
-                      <tr
-                        key={ev.id}
-                        onClick={() => navigate('/admin/safety-events')}
-                        style={{
-                          cursor: 'pointer',
-                          transition: 'background var(--dur-fast) var(--ease-out)',
-                        }}
-                        onMouseEnter={(e) => {
-                          ;(e.currentTarget as HTMLElement).style.background =
-                            'rgba(244, 237, 236, 0.55)'
-                        }}
-                        onMouseLeave={(e) => {
-                          ;(e.currentTarget as HTMLElement).style.background = 'transparent'
-                        }}
-                      >
-                        <td
-                          style={{
-                            padding: '10px 16px',
-                            color: 'var(--ink-700)',
-                            fontVariantNumeric: 'tabular-nums',
-                            borderBottom: '1px solid var(--ink-100)',
-                          }}
-                        >
-                          {diaSinHora(ev.created_on)}
-                        </td>
-                        <td
-                          style={{
-                            padding: '10px 16px',
-                            color: 'var(--ink-900)',
-                            borderBottom: '1px solid var(--ink-100)',
-                          }}
-                        >
-                          {EVENT_TYPE_LABEL_COMPACT[ev.event_type] ?? ev.event_type}
-                        </td>
-                        <td
-                          style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}
-                        >
-                          <Chip
-                            label={sevLabel}
-                            title={sevTitle}
-                            style={SEVERITY_CHIP[sevKey] ?? {}}
-                          />
-                        </td>
-                        <td
-                          style={{ padding: '10px 16px', borderBottom: '1px solid var(--ink-100)' }}
-                        >
-                          {/* En español: la columna mostraba `active`,
-                              `reviewed` o `resolved` tal como los guarda
-                              el sistema. */}
-                          <Chip label={nombreDelEstado(statusKey)} style={STATUS_CHIP[statusKey]} />
-                        </td>
-                        <td
-                          aria-hidden="true"
-                          style={{
-                            padding: '10px 16px',
-                            color: 'var(--ink-300)',
-                            fontSize: 14,
-                            borderBottom: '1px solid var(--ink-100)',
-                          }}
-                        >
-                          ›
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            )}
+              <PanelVacio altura={220} titulo="Todavía no hay conversaciones">
+                Nadie ha abierto una conversación con Mabel en los últimos 30 días. El gráfico
+                aparecerá con la primera.
+              </PanelVacio>
+            )
+          })()}
+        </ChartCard>
+      </section>
+
+      {/* 4. Señales de riesgo */}
+      <section className="seccion-del-panel" aria-labelledby={idRiesgo}>
+        <h2 id={idRiesgo} className="seccion-del-panel__titulo">
+          Señales de riesgo
+        </h2>
+        <p className="seccion-del-panel__descripcion">
+          Cuántas veces reaccionó la detección y de qué tipo fue cada evento. Lo que hay que atender
+          está arriba.
+        </p>
+        <div className="grid grid-cols-1 lg:grid-cols-12" style={{ gap: 16 }}>
+          <div className="lg:col-span-7" style={{ minWidth: 0 }}>
+            <ChartCard
+              title="Señales de riesgo detectadas"
+              subtitle="Últimos 14 días"
+              info="Cuántas veces al día el sistema reconoció en la conversación una expresión asociada a riesgo y reaccionó. Muchas seguidas pueden significar una época de más tensión, o que la lista de expresiones vigiladas es demasiado amplia y salta de más; esa lista se ajusta en Configuración."
+            >
+              {hasPlottableValues(guardrailsData, ['count']) ? (
+                <BarChartWrapper
+                  data={guardrailsData}
+                  bars={[{ key: 'count', label: 'Detecciones', color: CHART_COLORS.warning }]}
+                  xKey="date"
+                  formatXAsDate
+                  yLabel="Detecciones"
+                  height={240}
+                />
+              ) : (
+                <PanelVacio altura={240} titulo="Ninguna señal en 14 días">
+                  No se detectó ninguna expresión de riesgo en las conversaciones de las últimas dos
+                  semanas.
+                </PanelVacio>
+              )}
+            </ChartCard>
+          </div>
+          <div className="lg:col-span-5" style={{ minWidth: 0 }}>
+            <ChartCard
+              title="Eventos de seguridad por tipo"
+              subtitle="Últimos 30 días · cada señal de riesgo suele dejar también unas «Líneas de ayuda»"
+              info="De qué tipo fueron los eventos de seguridad del último mes. «Señal de riesgo» es una expresión preocupante reconocida en la conversación; «Líneas de ayuda» es el panel con las líneas de atención que aparece a continuación, casi siempre a la vez; «Reporte» es cuando un estudiante marca a mano una respuesta de Mabel como problemática."
+            >
+              {safetyTotal > 0 ? (
+                <DonutChartWrapper
+                  data={safetyByType}
+                  height={240}
+                  centerLabel={safetyTotal.toLocaleString('es-CO')}
+                  centerSubLabel="Eventos"
+                />
+              ) : (
+                <PanelVacio altura={240} titulo="Ningún evento en 30 días">
+                  No se registró ninguna señal de riesgo ni ningún reporte en el último mes.
+                </PanelVacio>
+              )}
+            </ChartCard>
           </div>
         </div>
       </section>
-    </div>
+    </PaginaDelPanel>
   )
 }
 
-/**
- * Hueco de un gráfico que no tiene nada que dibujar.
- *
- * Los envoltorios de Recharts ya evitan pintar ejes vacíos, pero todos
- * dicen lo mismo —«Sin datos suficientes»—, que no distingue «esto no ha
- * pasado nunca» de «esto está mal configurado» ni sugiere qué hacer.
- * Aquí cada gráfico explica su propia ausencia con sus palabras.
- */
-function EmptyChart({ height, title, detail }: { height: number; title: string; detail: string }) {
+/** Un tiempo en segundos: con dos decimales por debajo de uno, con uno encima. */
+function segundos(ms: number): string {
+  const decimales = ms < 1000 ? 2 : 1
+  return `${(ms / 1000).toLocaleString('es-CO', {
+    minimumFractionDigits: decimales,
+    maximumFractionDigits: decimales,
+  })} s`
+}
+
+const COLOR_DEL_PUNTO = {
+  green: 'var(--success-600)',
+  yellow: 'var(--warn-600)',
+  red: 'var(--danger-600)',
+} as const
+
+/** La cifra que resume una gráfica, en la cabecera de su tarjeta. */
+function CifraDeLaGrafica({
+  valor,
+  pie,
+  color,
+}: {
+  valor: string
+  pie: string
+  color?: keyof typeof COLOR_DEL_PUNTO
+}) {
   return (
-    <div
-      className="flex flex-col items-center justify-center text-center"
-      style={{
-        height,
-        gap: 6,
-        padding: '0 24px',
-        border: '1px dashed var(--ink-200)',
-        borderRadius: 'var(--r-md)',
-        background: 'var(--ink-50)',
-      }}
-    >
-      <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-600)', margin: 0 }}>{title}</p>
-      <p
-        style={{
-          fontSize: 12,
-          color: 'var(--ink-500)',
-          margin: 0,
-          maxWidth: 380,
-          lineHeight: 1.5,
-        }}
-      >
-        {detail}
-      </p>
-    </div>
+    <p className="flex items-baseline flex-wrap" style={{ margin: 0, gap: '2px 8px' }}>
+      <span className="inline-flex items-center" style={{ gap: 8 }}>
+        {color && (
+          <span
+            aria-hidden="true"
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              background: COLOR_DEL_PUNTO[color],
+              display: 'inline-block',
+            }}
+          />
+        )}
+        <span
+          style={{
+            fontSize: 'var(--text-3xl)',
+            fontWeight: 800,
+            letterSpacing: '-0.02em',
+            fontVariantNumeric: 'tabular-nums',
+            color: color === 'red' ? 'var(--danger-700)' : 'var(--ink-900)',
+          }}
+        >
+          {valor}
+        </span>
+      </span>
+      <span style={{ fontSize: 'var(--text-xs)', color: 'var(--ink-500)' }}>{pie}</span>
+    </p>
   )
 }
 
+/** Una gráfica con su título (`h3`, bajo el `h2` de su sección) y su ayuda. */
 function ChartCard({
   title,
   subtitle,
   info,
+  cifra,
   children,
 }: {
   title: string
   subtitle?: string
-  /** Optional contextual help surfaced as a hover tooltip next to the title. */
+  /** La ayuda que se abre junto al título. */
   info?: string
-  children: React.ReactNode
+  /** La cifra que resume la gráfica, a la derecha del título (o debajo). */
+  cifra?: ReactNode
+  children: ReactNode
 }) {
   return (
-    <div
-      style={{
-        background: 'var(--white)',
-        border: '1px solid var(--ink-200)',
-        borderRadius: 'var(--r-lg)',
-        padding: 18,
-        fontFamily: 'var(--font-sans)',
-      }}
-    >
-      <div style={{ marginBottom: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <h2
-            style={{
-              fontSize: 14,
-              fontWeight: 700,
-              color: 'var(--ink-900)',
-              margin: 0,
-              letterSpacing: '-0.005em',
-            }}
-          >
-            {title}
-          </h2>
-          {info && <InfoHint text={info} />}
+    <div className="tarjeta-del-panel" style={{ height: '100%', boxSizing: 'border-box' }}>
+      <div
+        className="flex flex-wrap items-start justify-between"
+        style={{ gap: '8px 16px', marginBottom: 12 }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <h3
+              style={{
+                fontSize: 'var(--text-base)',
+                fontWeight: 700,
+                color: 'var(--ink-900)',
+                margin: 0,
+                letterSpacing: '-0.005em',
+              }}
+            >
+              {title}
+            </h3>
+            {info && <InfoHint text={info} />}
+          </div>
+          {subtitle && (
+            <p
+              style={{
+                fontSize: 'var(--text-xs)',
+                color: 'var(--ink-500)',
+                marginTop: 3,
+                marginBottom: 0,
+                lineHeight: 1.45,
+              }}
+            >
+              {subtitle}
+            </p>
+          )}
         </div>
-        {subtitle && (
-          <p
-            style={{
-              fontSize: 'var(--text-xs)',
-              color: 'var(--ink-500)',
-              marginTop: 3,
-              marginBottom: 0,
-            }}
-          >
-            {subtitle}
-          </p>
-        )}
+        {cifra}
       </div>
       {children}
     </div>

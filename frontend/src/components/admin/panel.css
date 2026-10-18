@@ -6,8 +6,9 @@
    todas las reglas cuelgan de clases que solo existen en el panel. Lo importa
    `AdminLayout`, que es el único sitio que monta el panel.
 
-   Lo que hay aquí son las tres cosas que los estilos en línea no pueden
-   hacer: consultas de anchura, consultas de contenedor y pseudoclases.
+   Lo que hay aquí es lo que los estilos en línea no pueden hacer: consultas
+   de anchura, consultas de contenedor, pseudoclases y corregir el estilo en
+   línea de una biblioteca (la leyenda de Recharts).
    Medidas en 17 tamaños de pantalla, de 320×568 a 2560×1440, por
    `e2e/panel-responsive.spec.ts` (decisión 51 del PO, cambio
    `repaso-del-panel`).
@@ -353,19 +354,18 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Los datos, en una fila que se parte: tres datos cortos (una fecha, una
+   severidad, un estado) caben en una línea; uno largo (un correo) baja solo.
+   Con una rejilla de una columna, cada evento del Resumen ocupaba 150 px. */
 .tabla-en-tarjetas__datos {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
   margin: 10px 0 0;
-}
-@container (min-width: 420px) {
-  .tabla-en-tarjetas__datos {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 .tabla-en-tarjetas__dato {
   min-width: 0;
+  max-width: 100%;
 }
 .tabla-en-tarjetas__dato dt {
   font-size: var(--text-xs);
@@ -502,4 +502,14 @@
 }
 .seccion-de-configuracion {
   scroll-margin-top: 16px;
+}
+
+/* ---------- La leyenda de las gráficas ----------
+   Recharts pinta el texto de cada entrada del color de su serie, en línea.
+   El ámbar de «Reporte» queda a 3,2:1 sobre blanco y el verde a 3,8:1, por
+   debajo del 4,5:1 que pide un texto de 11 px. El color se queda en el punto;
+   el texto va en tinta. `!important` porque el color llega en `style`. Solo
+   el panel monta Recharts. */
+.recharts-legend-item-text {
+  color: var(--ink-700) !important;
 }

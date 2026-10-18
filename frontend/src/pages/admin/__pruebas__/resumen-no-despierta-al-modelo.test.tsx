@@ -151,7 +151,8 @@ describe('El Resumen no mantiene encendido el modelo', () => {
     )
     await abrir()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    // El aviso común dice qué reintenta (⑬, cambio `repaso-del-panel`).
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar cargar el resumen' }))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })

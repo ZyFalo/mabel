@@ -758,11 +758,15 @@ test.describe('Con el teclado', () => {
 
   test('una tarjeta del Resumen lleva a su sección con el teclado', async ({ page }) => {
     // La tarjeta era un <button> con la ayuda dentro: un control dentro de
-    // otro. Ahora el botón es el título y su capa cubre la tarjeta.
+    // otro. Después, el botón fue el título. Desde el 2026-10-17 es un enlace
+    // —navega— con el texto de adónde lleva, y su capa cubre la tarjeta.
     await entrarComoPersonal(page, 'admin')
     await page.goto('/admin')
     await esperarQuietud(page)
-    await page.getByRole('button', { name: 'Reportes sin atender' }).focus()
+    await page
+      .getByRole('region', { name: 'Reportes sin atender' })
+      .getByRole('link', { name: /Abrir los reportes/ })
+      .focus()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/admin\/reports$/)
   })
