@@ -839,6 +839,61 @@ Detalle en `docs/DATA_RETENTION_POLICY.md` §3.1.
 
 ---
 
+## 7.bis Copias de seguridad y restauración
+
+La base de producción guarda conversaciones, check-ins y la identidad de quien tuvo un evento de riesgo: **una copia es tan sensible como la base**. Se trata igual: cifrada, fuera del repositorio y de cualquier carpeta que se sincronice sin cifrar, y borrada cuando ya no haga falta (el plazo de conservación es el del consentimiento, punto 10).
+
+### 7.bis.1 Cuándo hacer una copia
+
+- Antes de que empiece el estudio, con la base ya limpia.
+- Cada semana mientras dure.
+- **Antes de cada SQL de escritura** que se ejecute a mano (líneas de crisis, vocabulario, limpieza) y antes de un despliegue con una migración que borre datos o columnas.
+- Al cerrar el estudio, antes de sacar las cifras de la tesis (`cifras_de_seguridad_de_la_tesis.py`, `checkins_de_la_tesis.py`).
+
+### 7.bis.2 Vía A: las copias de Railway
+
+1. Railway → proyecto de Mabel → servicio **Postgres** → pestaña **Backups**. Si no aparece, el plan contratado no las incluye: pasa a la vía B.
+2. Mira si hay una programación y la fecha de la última copia. Si no la hay, activa la **diaria**.
+3. Antes de un SQL o de una migración arriesgada, pulsa la copia manual y espera a que salga como completada.
+4. Restaurar desde ahí reemplaza los datos del volumen del servicio. Hazlo solo con el servicio web parado o en mantenimiento, y sigue después §7.bis.4.
+
+Railway cambia su interfaz con frecuencia: si no coincide con esto, el criterio es el mismo (copia diaria, copia manual antes de escribir, restaurar con el servicio parado).
+
+### 7.bis.3 Vía B: `pg_dump` a mano
+
+Producción es PostgreSQL 18.6, así que hace falta el cliente de la **versión 18** (un `pg_dump` más viejo se niega a volcar una base más nueva). En un Mac: `brew install postgresql@18` y usar `$(brew --prefix postgresql@18)/bin/pg_dump`.
+
+1. Las credenciales: las de solo lectura bastan para volcar (`pg_dump` solo lee). Cárgalas en la terminal sin escribirlas en ningún archivo del repositorio, por ejemplo con `set -a; . ~/.mabel/prod-readonly.env; set +a` (define `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` y `PGDATABASE`).
+2. El volcado, en formato propio de PostgreSQL y sin dueños ni permisos, para poder restaurarlo en cualquier base:
+   ```bash
+   pg_dump --format=custom --no-owner --no-privileges --file "mabel-$(date +%Y-%m-%d).dump"
+   ```
+3. Cífralo en el acto y borra el original sin cifrar. Por ejemplo, con una clave que solo tenga el equipo:
+   ```bash
+   openssl enc -aes-256-cbc -pbkdf2 -salt -in mabel-AAAA-MM-DD.dump -out mabel-AAAA-MM-DD.dump.enc && rm mabel-AAAA-MM-DD.dump
+   ```
+4. Guárdalo fuera del repositorio (git no lo ignora por nombre: nunca lo dejes dentro de la carpeta del proyecto).
+
+### 7.bis.4 Restaurar
+
+La regla: **se restaura en una base nueva, se comprueba, y solo entonces se apunta el servicio a ella**. Nunca encima de producción a ciegas.
+
+1. Descifra la copia: `openssl enc -d -aes-256-cbc -pbkdf2 -in mabel-AAAA-MM-DD.dump.enc -out mabel.dump`.
+2. Crea una base vacía (en Railway, un servicio Postgres nuevo; para un ensayo, una local) y restaura:
+   ```bash
+   pg_restore --no-owner --no-privileges --dbname "<url de la base nueva>" mabel.dump
+   ```
+3. Comprueba antes de usarla: `SELECT version_num FROM alembic_version` (tiene que coincidir con la cabeza del código que vas a desplegar, o dejar que el despliegue la suba), y los recuentos de `users`, `sessions`, `messages` y `safety_events` contra lo que esperabas.
+4. Lo que una copia vieja trae de vuelta, y qué hacer:
+   - **Correos en claro en la bitácora**, si es de antes del 2026-09-23: §7.2.bis, antes de reabrir.
+   - **Texto de notas de revisión** que ya se había retirado: el cron de las 03:00 UTC vuelve a retirar las que pasen de 180 días; las que se retiraron al borrar una cuenta vuelven con la cuenta, que también vuelve (es lo general de restaurar después de una supresión). Si la copia es anterior a borrados que pidieron estudiantes, hay que volver a hacer esos borrados: la bitácora de la base actual (`delete_user`, `user_messages_hard_delete`) dice cuáles.
+   - **Versiones de sesión**: si la copia es anterior a un cambio de contraseña, los tokens que ese cambio cerró vuelven a valer hasta que caduquen (7 días como mucho), y los emitidos después dejan de valer (esas personas entran otra vez).
+5. Apunta `DATABASE_URL` del servicio web y de los dos cron a la base restaurada y redespliega. Al terminar, borra el `mabel.dump` descifrado.
+
+**Ensáyalo una vez antes del estudio**, restaurando la copia en una base local: es la única forma de saber que la copia sirve.
+
+---
+
 ## 8. Monitoreo
 
 ### 8.1 Railway
@@ -893,14 +948,14 @@ El Agente 12 (Ethics, Privacy & Compliance) recomienda revisión trimestral del 
 
 Lo que sabemos que falta para que el deploy sea production-grade al 100% pero no está en este doc por estar pendiente:
 
-1. **Backups automatizados de Postgres** — Railway tiene snapshots pero el cron de backup periódico requiere plan Pro o un script externo (e.g. `pg_dump` desde un GitHub Action contra Railway). No implementado al 2026-05-24.
+1. **Backups automatizados de Postgres** — la pauta está en §7.bis (2026-10-18): copias de Railway si el plan las incluye, o `pg_dump` cifrado a mano antes del estudio, cada semana y antes de cada SQL. No hay un volcado automático fuera de Railway.
 2. **Alertas de deploy fallido** — sin webhook configurado. Recomendado: crear webhook Railway → Discord channel del equipo, evento `deployment.failed`.
 3. **Health probe externo** — no hay UptimeRobot / Better Uptime apuntando al `/api/v1/health`. Si Railway tiene un incidente prolongado, nadie se entera hasta que un estudiante reporta. Recomendado para el piloto.
 4. **Modal GPU monitoring** — no hay alerta cuando la GPU pool no logra crear instances (e.g. T4 sold out en la región). Documentado en backlog del repo `Gemma4-Mabel`.
 5. **Rotation policy del `JWT_SECRET`** — no hay calendario. Decisión pendiente: rotar al final del piloto invalidando todas las sesiones, o no rotar hasta post-mortem. Con `EXPORT_PSEUDONYM_KEY` configurada, rotarlo ya no toca los seudónimos de las exportaciones; sin ella, sí (ver la tabla de variables del servicio web).
 6. **Multi-región** — todo está en una sola región Railway. Si Railway US-East cae, Mabel cae. Aceptable para piloto de 30 estudiantes en Bogotá; revisar para escala.
 7. ~~Volume mount para `UPLOAD_DIR`~~ — ya no aplica: desde 2026-09-06 no hay uploads de audio (voz en navegador).
-8. **CSP / security headers** — FastAPI no aplica Content-Security-Policy. El SPA es simple (sin iframes externos) pero un audit pen-test lo marcará. Backlog Fase 10.
+8. ~~CSP / security headers~~ — hechas el 2026-10-17 (`sesion-y-cabeceras`, §3.9).
 9. **Playwright E2E en CI** — el ADR #8 está vigente pero no instalado. Cada deploy depende de smoke test manual.
 10. **Documentación de runbook para incidentes específicos** — este doc cubre el happy path + troubleshooting básico. Incidentes raros (e.g. Postgres replica lag, Modal billing throttle, JWT key rotation con downtime cero) merecen sus propios runbooks cuando ocurran por primera vez.
 

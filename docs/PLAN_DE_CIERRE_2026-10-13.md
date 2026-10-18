@@ -241,7 +241,7 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 - Guía de una página para la persona de revisión clínica. Se escribe cuando exista el resumen diario (B3), que es lo que más tiene que explicar. De A2 tiene que decir: que solo ella ve quién está detrás de un evento, y que cada consulta queda registrada; que el administrador no lee el texto de sus notas, ni en la cola ni en la bitácora, así que puede nombrar a la persona; que el administrador ve el día de un evento y no su hora; y que «Desde / Hasta» son días de Bogotá.
 - Las cifras de seguridad de la tesis, una sola vez, al cierre: `backend/scripts/cifras_de_seguridad_de_la_tesis.py` (A3a), de solo lectura, con los eventos por tipo y por día, la tasa, las claves más frecuentes y cuántas personas tuvieron alguna detección, solo de quien entra en la investigación. El panel no da esa última a propósito (A2), y desde A3a su pestaña Seguridad cuenta todos los eventos.
 - Los check-ins de la tesis, también una sola vez y al cierre: `backend/scripts/checkins_de_la_tesis.py` (A3b), de solo lectura, por participante, con una etiqueta sorteada en cada ejecución, en orden y sin fechas, solo de quien entra en la investigación. El panel no los muestra desde A3b (decisión 35). El archivo no se comparte: el número de check-ins de cada participante puede casar con el total de sesiones de Usuarios.
-- Pasos de copia de seguridad y de restauración en el runbook.
+- Pasos de copia de seguridad y de restauración en el runbook. **Hecho el 2026-10-18**: `docs/DEPLOY_RUNBOOK.md` §7.bis.
 - Consentimiento v3.1, alineado con las decisiones de §2. Tiene que decir que los eventos de seguridad cuentan para la operación del sistema de todos los estudiantes, y que solo entran en la tesis los de quien acepta la investigación (A3a). Y que el check-in se usa en la conversación y, para quien acepta la investigación, en las cifras de la tesis, sin nombre y al cierre (A3b).
 - Los tres SQL que ejecuta el PO, cada uno en un bloque `DO` con ensayo: líneas de crisis, vocabulario definitivo y limpieza de datos de prueba. El consentimiento v3.1 no necesita SQL: se crea y se publica desde Configuración (`docs/CONSENTIMIENTO_v3.1.md`, realineado el 2026-10-17 con las decisiones de §2; faltan los cinco datos del PO).
 
@@ -293,7 +293,7 @@ Con eso se cierra la v3.1. El texto se pone además de acuerdo con las decisione
 3. Si aparece, mira si hay una programación (diaria, semanal o mensual) y la fecha de la última copia.
 4. Si no hay programación, actívala diaria ahí mismo.
 
-Si el plan no las incluye, la alternativa es una copia manual con `pg_dump` antes del estudio y cada semana mientras dure. Producción es PostgreSQL 18.6, así que hace falta el cliente de la versión 18. Los pasos exactos entran al runbook en el bloque G. Railway cambia su interfaz con frecuencia: si no coincide con esto, basta con decir qué se ve.
+Si el plan no las incluye, la alternativa es una copia manual con `pg_dump` antes del estudio y cada semana mientras dure. Producción es PostgreSQL 18.6, así que hace falta el cliente de la versión 18. Los pasos exactos ya están en el runbook (`docs/DEPLOY_RUNBOOK.md` §7.bis, 2026-10-18): cuándo copiar, las dos vías, cómo cifrar la copia y cómo restaurar en una base nueva. Railway cambia su interfaz con frecuencia: si no coincide con esto, basta con decir qué se ve.
 
 ### 5.5 Para el despliegue de Mabel v1 en Modal
 
