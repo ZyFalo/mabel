@@ -493,6 +493,51 @@ body {
 }
 
 /* ============================================================
+   Inicio: el retrato y las sugerencias (P02, 2026-10-17)
+   ============================================================ */
+.inicio-retrato {
+  width: 190px;
+}
+.inicio-sugerencias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+/* Inicio en el móvil (P02). El retrato ocupaba 244 px de alto y empujaba el
+   saludo y el compositor casi hasta el borde: baja al 72 % (137 px de ancho).
+   Las cuatro sugerencias van en una sola fila que se desliza, que llega hasta
+   el borde de la pantalla (el margen negativo deshace el relleno de la
+   columna) y se funde a la derecha mientras queda alguna por ver
+   (`--hay-mas`, que pone `Home.tsx`). Con el saludo, el check-in, el
+   compositor y «Cómo me siento hoy» en la primera pantalla de un iPhone 14. */
+@media (max-width: 479px) {
+  .inicio-retrato {
+    width: 137px;
+  }
+  .inicio-sugerencias {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    align-self: stretch;
+    margin-right: -24px !important;
+    padding-right: 24px !important;
+    scrollbar-width: none;
+  }
+  .inicio-sugerencias::-webkit-scrollbar {
+    display: none;
+  }
+  .inicio-sugerencias > li {
+    flex-shrink: 0;
+  }
+  .inicio-sugerencias--hay-mas {
+    -webkit-mask-image: linear-gradient(to right, #000 82%, transparent);
+    mask-image: linear-gradient(to right, #000 82%, transparent);
+  }
+}
+
+/* ============================================================
    Detalle de una conversación (DEF-08, 2026-10-17)
 
    Las migas dejan sitio a la derecha en todos los anchos: el SOS flota a

@@ -64,7 +64,7 @@
 
 ## 10. Propuestas P02, P03, P04, P05, P07 y P08b
 
-- [ ] 10.1 P02 Inicio en el móvil (retrato al 72 %, sugerencias en una fila)
+- [x] 10.1 P02 Inicio en el móvil (retrato al 72 %, sugerencias en una fila que llega al borde, con el fundido solo mientras queda alguna por ver). Prueba `pages/__pruebas__/inicio-en-el-movil.test.tsx` (3, caían las tres); mutaciones D1E-M24 (el fundido siempre) y M24b (el retrato sin reducir): caen (2026-10-17)
 - [ ] 10.2 P03 check-in con la barra fija y el contador; «Siete preguntas» en Inicio y el onboarding. Mutación D1E-M5
 - [ ] 10.3 P04 la cabecera en una fila; las e2e `cabecera-comun`, `responsive`, `objetivos-tactiles` y `confirmacion-finalizar` al día. Mutación D1E-M6
 - [ ] 10.4 P05 el vocabulario; `vocabulario-del-estudiante.test.ts` (ningún texto del estudiante dice «sesión» por conversación); e2e y vitest al día. Mutación D1E-M7

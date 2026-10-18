@@ -112,7 +112,7 @@
 - **Archivo**: `frontend/src/pages/Home.tsx`
 - **Propósito**: saludo, "Nueva sesión", sesiones recientes, acceso a Modo Voz.
 - **Cambios desde Notion**: el botón "Nueva sesión" navega a `/checkin/new` (lazy create) en lugar de hacer POST `/sessions` inmediato.
-- **En el móvil** (2026-10-17, `pulido-del-estudiante`, DEF-02): el contenido va en un envoltorio con `margin: auto 0` dentro de la columna que se desplaza, así que centra cuando cabe y arranca arriba cuando no. Con `justify-content: center`, en un iPhone 14 la cara de Mabel quedaba 84 px por encima del borde, donde no se llega desplazando (242 a 320 × 568). e2e `inicio-sin-recorte.spec.ts`.
+- **En el móvil** (2026-10-17, `pulido-del-estudiante`, DEF-02): el contenido va en un envoltorio con `margin: auto 0` dentro de la columna que se desplaza, así que centra cuando cabe y arranca arriba cuando no. Con `justify-content: center`, en un iPhone 14 la cara de Mabel quedaba 84 px por encima del borde, donde no se llega desplazando (242 a 320 × 568). e2e `inicio-sin-recorte.spec.ts`. Y bajo 480 px (P02): el retrato mide 137 px de ancho (el 72 %) y las cuatro sugerencias van en una fila que se desliza hasta el borde, con un fundido a la derecha solo mientras queda alguna por ver; el saludo, el check-in, el compositor y «Cómo me siento hoy» caben en la primera pantalla de un iPhone 14. Clases `.inicio-retrato` e `.inicio-sugerencias` en `index.css`; prueba `pages/__pruebas__/inicio-en-el-movil.test.tsx`.
 
 ### #09 — Check-in pre-sesión
 - **Rutas**: `/checkin/new` (draft) y `/session/:id/checkin` (sesión existente)

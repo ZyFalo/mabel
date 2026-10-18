@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import {
   Heart,
@@ -94,6 +94,22 @@ export default function Home() {
 
   const [draft, setDraft] = useState('')
   const [creating, setCreating] = useState(false)
+
+  // Las sugerencias, en el móvil, se deslizan en una fila (P02). El fundido de
+  // la derecha dice que hay más, y solo se pinta mientras lo hay: con la fila
+  // al final, fundir la última sugerencia la haría parecer cortada.
+  const sugerenciasRef = useRef<HTMLUListElement>(null)
+  const [hayMasSugerencias, setHayMasSugerencias] = useState(false)
+  const medirSugerencias = useCallback(() => {
+    const lista = sugerenciasRef.current
+    if (!lista) return
+    setHayMasSugerencias(lista.scrollLeft + lista.clientWidth < lista.scrollWidth - 1)
+  }, [])
+  useEffect(() => {
+    medirSugerencias()
+    window.addEventListener('resize', medirSugerencias)
+    return () => window.removeEventListener('resize', medirSugerencias)
+  }, [medirSugerencias])
 
   const [avatarVisible, setAvatarVisible] = useState(
     () => localStorage.getItem('mabel_avatar_visible') !== 'false',
@@ -318,10 +334,13 @@ export default function Home() {
         }}
       >
         {avatarVisible ? (
+          // El ancho lo pone `.inicio-retrato` (index.css): 190 px, y 137 —el
+          // 72 %— bajo 480 de ancho, para que el saludo y el compositor quepan
+          // en la primera pantalla del móvil (P02).
           <div
+            className="inicio-retrato"
             style={{
               position: 'relative',
-              width: 190,
               margin: '0 auto 18px',
             }}
           >
@@ -523,16 +542,18 @@ export default function Home() {
           `padding` y `margin` a cero quitan viñeta y sangrado del navegador,
           no la semántica; `marginTop` va DESPUÉS de `margin` para que siga
           valiendo los 20 px de separación de antes. */}
+        {/* En el móvil (bajo 480 px) van en una sola fila que se desliza, con
+            un fundido a la derecha mientras queda alguna por ver (P02). La
+            disposición la pone `.inicio-sugerencias` en index.css. */}
         <ul
+          ref={sugerenciasRef}
           aria-label="Sugerencias para empezar"
+          className={`inicio-sugerencias${hayMasSugerencias ? ' inicio-sugerencias--hay-mas' : ''}`}
+          onScroll={medirSugerencias}
           style={{
             listStyle: 'none',
             padding: 0,
             margin: 0,
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 8,
-            justifyContent: 'center',
             marginTop: 20,
           }}
         >
