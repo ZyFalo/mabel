@@ -26,7 +26,9 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import _coerce_async_pg_url, settings
 from app.core.notas_de_revision import MARCA_DE_RETIRADA
@@ -194,8 +196,18 @@ async def test_una_nota_reciente_de_un_evento_viejo_se_conserva(escenario, capsy
     assert (await escenario.detalle(fila))["notes"] == TEXTO
 
 
-async def test_una_fecha_ilegible_no_detiene_la_corrida(escenario, capsys):
-    ilegible = nota(0, at="el martes por la tarde")
+@pytest.mark.parametrize(
+    "fecha",
+    [
+        "el martes por la tarde",
+        # Con el formato que escribe `update_status`, pero imposible: un cast
+        # sin proteger en el SQL tumbaría la consulta entera.
+        "2026-02-30T10:00:00Z",
+    ],
+    ids=["texto", "dia_imposible"],
+)
+async def test_una_fecha_ilegible_no_detiene_la_corrida(escenario, capsys, fecha):
+    ilegible = nota(0, at=fecha)
     vencida = nota(200)
     evento = await escenario.evento(ilegible, vencida)
     otro = await escenario.evento(nota(200))
@@ -224,6 +236,95 @@ async def test_la_corrida_es_idempotente(escenario, capsys):
     assert await escenario.detalle(fila) == detalle, "la segunda corrida volvió a reescribir la bitácora"
     assert retiradas(salida, "safety_events") == 0
     assert retiradas(salida, "audit_logs") == 0
+
+
+async def test_el_cron_solo_bloquea_los_eventos_con_notas_vencidas(escenario):
+    """Un evento con todas sus notas en plazo no espera al cron (revisión de código del 2026-10-17).
+
+    El cron lee los eventos con `FOR UPDATE`, para que nadie añada una nota
+    entre su lectura y su escritura. Leía así todo evento con alguna nota con
+    texto: el trabajo y los cerrojos crecían con cada nota de los últimos seis
+    meses, y como corre a diario y en cada despliegue, un PATCH del revisor
+    sobre cualquiera de esos eventos esperaba al commit del cron. Aquí, con la
+    transacción del cron abierta, otra conexión intenta bloquear cada evento
+    sin esperar (`NOWAIT`), como lo haría ese PATCH.
+    """
+    en_plazo = await escenario.evento(nota(10))
+    vencido = await escenario.evento(nota(200))
+
+    bloqueado: dict[str, bool] = {}
+    motor = create_async_engine(_coerce_async_pg_url(URL))
+    try:
+        async with motor.connect() as del_cron, motor.connect() as del_revisor:
+            transaccion = await del_cron.begin()
+            await cron._redact_review_notes(del_cron, datetime.now(UTC))
+            for nombre, evento_id in (("en plazo", en_plazo), ("vencido", vencido)):
+                try:
+                    async with del_revisor.begin():
+                        await del_revisor.execute(
+                            text("SELECT id FROM safety_events WHERE id = :id FOR UPDATE NOWAIT"), {"id": evento_id}
+                        )
+                    bloqueado[nombre] = False
+                except DBAPIError:
+                    bloqueado[nombre] = True
+            await transaccion.rollback()
+    finally:
+        await motor.dispose()
+
+    assert bloqueado["vencido"], "la premisa falló: el cron no bloqueó ni el evento que reescribe"
+    assert not bloqueado["en plazo"], (
+        "el cron bloquea un evento con todas sus notas en plazo: un PATCH del revisor sobre él esperaría a su commit"
+    )
+
+
+async def test_lo_que_el_sql_deja_fuera_python_no_lo_habria_tocado(escenario):
+    """El plazo se filtra en SQL; lo que el SQL no sabe leer, lo decide Python.
+
+    El SQL solo compara las fechas con el formato exacto que escribe
+    `update_status`, y con un cast protegido. Una fecha que no sabe leer —con
+    otro formato ISO, o ilegible— pasa a Python, que la retira, la cuenta o la
+    deja. Así el SQL nunca deja fuera una nota que Python habría retirado o
+    contado.
+    """
+    eventos = {
+        "en plazo": await escenario.evento(nota(10)),
+        "vencida": await escenario.evento(nota(200)),
+        "ilegible": await escenario.evento(nota(0, at="el martes por la tarde")),
+        "dia imposible": await escenario.evento(nota(0, at="2026-02-30T10:00:00Z")),
+        "vencida en otro formato": await escenario.evento(nota(0, at=hace(200).isoformat())),
+        "en plazo en otro formato": await escenario.evento(nota(0, at=hace(10).isoformat())),
+        "sin texto": await escenario.evento({**nota(200), "note": None}),
+    }
+
+    async with escenario.fabrica() as db:
+        elegidos = {
+            fila.id
+            for fila in await db.execute(
+                cron.NOTE_CANDIDATES_SQL, {"limite": datetime.now(UTC) - timedelta(days=cron.NOTE_RETENTION_DAYS)}
+            )
+        }
+        await db.rollback()
+
+    assert {nombre for nombre, evento_id in eventos.items() if evento_id in elegidos} == {
+        "vencida",
+        "ilegible",
+        "dia imposible",
+        "vencida en otro formato",
+        "en plazo en otro formato",
+    }
+
+
+async def test_una_nota_vencida_en_otro_formato_iso_tambien_se_retira(escenario, capsys):
+    # El SQL no la compara (no es el formato de `update_status`), pero Python la
+    # lee: tiene que llegarle.
+    evento = await escenario.evento(nota(0, at=hace(200).isoformat()))
+
+    codigo, salida = await correr(capsys)
+
+    assert codigo == 0, salida
+    assert "note" not in (await escenario.payload(evento))["admin_notes"][0], (
+        "una nota vencida con otro formato de fecha no llegó a Python y conserva su texto"
+    )
 
 
 async def test_la_misma_corrida_sigue_quitando_el_message_id(escenario, capsys):

@@ -35,7 +35,7 @@ El cron de retención L2 (`backend/scripts/redact_old_message_ids.py`) SHALL ret
 - `note` en cada entrada de `safety_events.payload.admin_notes`, contando desde su `at`;
 - `notes` en cada fila `review_safety_event` de `audit_logs`, contando desde su `created_at`.
 
-SHALL conservar la fecha, el estado, el rol y el autor de cada entrada, y dejar una marca de nota retirada con su fecha. Una entrada con una fecha ilegible no SHALL detener la corrida: se deja como está y se cuenta en el registro. La corrida SHALL ser idempotente y escribir en el registro cuántas notas retiró de cada copia.
+SHALL conservar la fecha, el estado, el rol y el autor de cada entrada, y dejar una marca de nota retirada con su fecha. Una entrada con una fecha ilegible no SHALL detener la corrida: se deja como está y se cuenta en el registro. La corrida SHALL ser idempotente y escribir en el registro cuántas notas retiró de cada copia. SHALL leer y bloquear solo los eventos con alguna nota vencida, o con una fecha que no sabe leer: un evento con todas sus notas en plazo no espera al cron.
 
 La cola de crisis SHALL mostrar una nota retirada como retirada, con su fecha, no como «Se cambió el estado sin dejar nota». Su campo de notas SHALL avisar de quién lee la nota y de que su texto se borra a los 180 días, con la verdad de quien escribe: la de revisión clínica, solo revisión clínica (desde `eventos-sin-llaves` el administrador no lee su texto); la de un administrador, la administración y revisión clínica.
 
@@ -58,6 +58,12 @@ Al administrador NO SHALL llegarle la marca de retirada de una nota de revisión
 - **WHEN** corre el cron
 - **THEN** la corrida termina con código 0, retira las demás notas vencidas y cuenta esa entrada como no procesada
 - **Verificado por**: `backend/tests/postgres/test_retencion_de_notas.py::test_una_fecha_ilegible_no_detiene_la_corrida`
+
+#### Scenario: Un evento con todas sus notas en plazo
+- **GIVEN** un evento con una nota de hace 10 días y otro con una de hace 200
+- **WHEN** el cron tiene su transacción abierta y otra conexión intenta bloquear cada evento sin esperar, como el PATCH del revisor
+- **THEN** el evento en plazo no está bloqueado y el vencido sí; y lo que el SQL deja fuera es solo lo que Python no habría tocado
+- **Verificado por**: `backend/tests/postgres/test_retencion_de_notas.py::test_el_cron_solo_bloquea_los_eventos_con_notas_vencidas`, `::test_lo_que_el_sql_deja_fuera_python_no_lo_habria_tocado` y `::test_una_nota_vencida_en_otro_formato_iso_tambien_se_retira`
 
 #### Scenario: Dos corridas seguidas
 - **WHEN** el cron corre dos veces

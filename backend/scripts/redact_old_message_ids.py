@@ -34,16 +34,18 @@ en sus dos copias:
 
 - `note` de cada entrada de `safety_events.payload.admin_notes`, contando
   desde su `at`. La fecha vive dentro del JSON, y una ilegible tiene que
-  dejarse tal cual y contarse, sin tumbar la corrida, cosa que un CAST en
-  SQL no permite.
+  dejarse tal cual y contarse, sin tumbar la corrida.
 - `notes` de cada fila `review_safety_event` de `audit_logs`, contando
   desde su `created_at`.
 
-Las dos se leen con `SELECT … FOR UPDATE` y se reescriben en Python con
-las funciones de `app/core/notas_de_revision.py`, que definen qué es
-retirar una nota también para los caminos de borrado de una cuenta: así
-«una nota con texto» significa lo mismo en todas partes. Son pocas filas
-(una nota por revisión, y cada corrida se lleva las de un día).
+Las dos se leen con `SELECT … FOR UPDATE`, solo las vencidas, y se
+reescriben en Python con las funciones de `app/core/notas_de_revision.py`,
+que definen qué es retirar una nota también para los caminos de borrado de
+una cuenta: así «una nota con texto» significa lo mismo en todas partes.
+Las fechas de las entradas las filtra el SQL con un cast protegido
+(`pg_input_is_valid`, ver `NOTE_CANDIDATES_SQL`), y lo que no sabe leer lo
+decide Python. Así cada corrida lee y bloquea solo lo que va a tocar: las
+notas que vencieron desde la anterior, y las fechas ilegibles, si las hay.
 
 Conserva la fecha, el estado, el rol y el autor de cada entrada, y deja
 la marca `note_purged_at`. No borra entradas: quién revisó y cuándo es
@@ -129,9 +131,26 @@ REDACT_SQL = text(
     """
 )
 
-# Los eventos con alguna entrada de `admin_notes` que todavía tiene texto.
-# `FOR UPDATE`: entre la lectura y la escritura, nadie añade una nota que
-# este UPDATE borraría al reescribir el `payload` entero.
+# Los eventos con alguna entrada de `admin_notes` que todavía tiene texto y
+# que ya venció, o cuya fecha el SQL no sabe leer. `FOR UPDATE`: entre la
+# lectura y la escritura, nadie añade una nota que este UPDATE borraría al
+# reescribir el `payload` entero.
+#
+# El plazo se filtra AQUÍ, y no en Python (revisión de código del
+# 2026-10-17): se leían y se bloqueaban todos los eventos con alguna nota con
+# texto, así que el trabajo y los cerrojos crecían con cada nota de los
+# últimos seis meses, y un PATCH del revisor sobre cualquiera de esos eventos
+# esperaba al commit del cron, que corre a diario y en cada despliegue.
+#
+# El SQL solo compara las fechas con el formato exacto que escribe
+# `update_status` («2026-10-14T15:00:00Z»), y con un cast protegido:
+# `pg_input_is_valid` (PostgreSQL 16 o posterior; producción tiene la 18)
+# dice si el texto es una fecha antes de convertirlo, y el CASE solo
+# convierte entonces. Un día imposible con ese formato («2026-02-30…»)
+# tumbaría la consulta entera con un cast a secas. Lo que no sabe leer
+# —ilegible, u otro formato ISO— pasa a Python (`ELSE TRUE`), que lo retira,
+# lo cuenta o lo deja: el SQL nunca deja fuera una nota que Python habría
+# tocado.
 NOTE_CANDIDATES_SQL = text(
     """
     SELECT id, payload
@@ -143,6 +162,12 @@ NOTE_CANDIDATES_SQL = text(
              WHERE  jsonb_typeof(entrada) = 'object'
                AND  (entrada->>'note' IS NOT NULL
                      OR entrada->>'notes' IS NOT NULL)
+               AND  CASE
+                      WHEN entrada->>'at' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
+                           AND pg_input_is_valid(entrada->>'at', 'timestamptz')
+                      THEN CAST(entrada->>'at' AS timestamptz) < :limite
+                      ELSE TRUE
+                    END
            )
     FOR UPDATE
     """
@@ -198,7 +223,9 @@ async def _redact_review_notes(conn, now: datetime) -> None:
     stamp = sello(now)
 
     notes = events = unreadable = 0
-    for event_id, payload in (await conn.execute(NOTE_CANDIDATES_SQL)).all():
+    for event_id, payload in (
+        await conn.execute(NOTE_CANDIDATES_SQL, {"limite": limit})
+    ).all():
         entries = []
         for entry in payload["admin_notes"]:
             if entrada_con_texto(entry):
