@@ -92,6 +92,16 @@ La cifra de la auditoría, «11,67 s frente a 0,15 s paginando por clave (×78)�
 - `useLlmPrewarm` ya sondea solo con la pestaña visible (`useLlmPrewarm.ts:135-171`).
 - **`admin-ui`** («Dashboard ejecutivo brand-styled») dice «Auto-refresh cada 30 s SHALL preservarse».
 
+### Comprobado el 2026-10-17 (tarea 1.1, sobre `545620e`; solo E-4 y E-3b)
+
+Lo de arriba sigue siendo cierto en E-4 y E-3b, con estas diferencias. E-5 y PER2-05 no se releyeron: van en otro encargo y se releerán entonces.
+- **⑩ y ⑫ no han entrado** (`capas-y-transacciones` y `ci-completo` siguen en `openspec/changes/`). Las consultas de `users` siguen en `users_service.py` (D7), y las pruebas de PostgreSQL siguen saltándose en el CI: las de este cambio se corren a mano con `PRUEBAS_POSTGRES_URL`.
+- **Las líneas se movieron**: `list_users` está en `users_service.py:131-229` (los bucles por usuario, en `:207` y `:221`, y el `TODO(perf)` en `:78`); la exportación de la bitácora, en `audit_logs_router.py:192-329` (el bucle, en `:284-323`); la de reportes, en `reports_service.py:204-291` (`:229-242`) y la de la cola, en `safety_events_service.py:428-` (`:449-465`).
+- **La cola de crisis ya no firma nada** (A2 y A3a, 2026-10-13): su CSV son cinco columnas (`id`, `event_type`, `severity`, `status`, `created_on`), sin `*_hash`, y ordena por día de Bogotá (`sin_hora=True`). La guarda de M18 para la cola es `test_espacios_de_seudonimos.py::TestLoQueSaleEnElCsv::test_la_cola_de_crisis_no_lleva_seudonimos` (ya no «firma en eventos»), y para los reportes, `::test_reportes_escribe_en_su_propio_espacio`. Además hay que conservar `sin_hora=True` en `list_for_export` de la cola: una exportación en orden de hora volvería a decirle al administrador qué evento fue antes (`test_eventos_sin_llaves.py`).
+- **Los dobles que hay que adaptar** son seis: el `RepoFalso` de `test_espacios_de_seudonimos.py` y de `test_bitacora_para_el_administrador.py`, el `_Repo` de `test_eventos_sin_llaves.py`, los `list_with_filters` sustituidos de `test_orden_de_la_bitacora.py` y de `test_identidad_en_la_cola_de_crisis.py` (este último solo sirve el listado de la cola) y el de `montar_datos`, que también sirve el listado. Los de listado no cambian.
+- **La base local de desarrollo es PostgreSQL 18.1** (Homebrew, 5432), la misma de las mediciones del 27 de septiembre. Se mide en una base propia y desechable, `mabel_rend_prueba`, con las tablas de los modelos (`create_all`, los mismos índices), y se borra al terminar.
+- **E-3b**: las 22 capas siguen en `frontend/public/avatar/capasAvatar/` (2 788 KiB en disco), la precarga sigue sin condición en `LayeredMabelAvatar.tsx` (efecto «Precarga de bocas», 10 bocas), Home sigue pintando el avatar sin `wordTick` (`Home.tsx:316`) y Chat (`:1275`) y Voz (`:924`) lo pasan siempre. `MabelPortrait.tsx` sigue siendo el único que pinta `ojoIzq.svg` y `ojoDer.svg`.
+
 ## Goals / Non-Goals
 
 **Goals:**
