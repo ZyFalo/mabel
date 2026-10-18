@@ -76,7 +76,10 @@ export default function ConsentRequired() {
       compactHero
       side={
         <div>
-          <h1
+          {/* Lema de marca, no el título: bajo 768 px esta columna no se pinta
+              y la pantalla se quedaba sin `<h1>` en el móvil (DEF-23,
+              2026-10-17). El título es el de cada variante, como en Login. */}
+          <p
             style={{
               fontSize: 40,
               fontWeight: 700,
@@ -88,7 +91,7 @@ export default function ConsentRequired() {
             }}
           >
             {hero.title}
-          </h1>
+          </p>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
             {hero.subtitle}
           </p>
@@ -116,7 +119,7 @@ export default function ConsentRequired() {
                 <Hand size={28} />
               </div>
             </div>
-            <h2
+            <h1
               style={{
                 fontSize: 24,
                 fontWeight: 700,
@@ -127,7 +130,7 @@ export default function ConsentRequired() {
               }}
             >
               Bienvenido a Mabel IA
-            </h2>
+            </h1>
             <p
               style={{
                 fontSize: 14,
@@ -180,7 +183,7 @@ export default function ConsentRequired() {
                 <Lock size={28} />
               </div>
             </div>
-            <h2
+            <h1
               style={{
                 fontSize: 24,
                 fontWeight: 700,
@@ -191,7 +194,7 @@ export default function ConsentRequired() {
               }}
             >
               Consentimiento revocado
-            </h2>
+            </h1>
             <p
               style={{
                 fontSize: 14,
@@ -283,7 +286,7 @@ export default function ConsentRequired() {
                 <FileText size={28} />
               </div>
             </div>
-            <h2
+            <h1
               style={{
                 fontSize: 24,
                 fontWeight: 700,
@@ -294,7 +297,7 @@ export default function ConsentRequired() {
               }}
             >
               Nueva versión del consentimiento
-            </h2>
+            </h1>
             <p
               style={{
                 fontSize: 14,

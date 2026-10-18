@@ -595,7 +595,7 @@ export default function Settings({
         ref={panelAjustesRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="scale-in settings-modal-shell"
+        className="scale-in settings-modal-shell dialogo-sin-anillo"
         role="dialog"
         aria-modal="true"
         // El nombre lo pone el título que ya está en pantalla, en vez de una
@@ -1301,14 +1301,25 @@ function ArcoSection({
         />
       </SettingsGroup>
 
+      {/* Los dos botones dicen lo mismo a la vista, porque la fila ya dice para
+          qué; al lector de pantalla, que los lista por su nombre, cada uno le
+          dice el suyo (DEF-20, 2026-10-17). */}
       <SettingsGroup titulo="Otros derechos">
         <SettingsRow
           etiqueta="Corregir tu nombre"
-          control={<SecondaryButton onClick={onIrACuenta}>Ir a Cuenta</SecondaryButton>}
+          control={
+            <SecondaryButton onClick={onIrACuenta} ariaLabel="Ir a Cuenta para corregir tu nombre">
+              Ir a Cuenta
+            </SecondaryButton>
+          }
         />
         <SettingsRow
           etiqueta="Eliminar tu cuenta y tus datos"
-          control={<SecondaryButton onClick={onIrACuenta}>Ir a Cuenta</SecondaryButton>}
+          control={
+            <SecondaryButton onClick={onIrACuenta} ariaLabel="Ir a Cuenta para eliminar tu cuenta">
+              Ir a Cuenta
+            </SecondaryButton>
+          }
         />
       </SettingsGroup>
 

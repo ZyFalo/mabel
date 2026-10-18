@@ -194,7 +194,10 @@ export default function Onboarding() {
             <Sparkles size={13} />
             Configuración inicial
           </div>
-          <h1
+          {/* Lema de marca, no el título: bajo 768 px esta columna no se pinta
+              y la pantalla se quedaba sin `<h1>` en el móvil (DEF-23,
+              2026-10-17). El título es el del paso, en la tarjeta. */}
+          <p
             style={{
               fontSize: 36,
               fontWeight: 700,
@@ -207,7 +210,7 @@ export default function Onboarding() {
             Personaliza tu
             <br />
             experiencia.
-          </h1>
+          </p>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.6 }}>
             Ajusta privacidad, accesibilidad y voz a la medida. Podrás cambiar todo después desde
             Ajustes.
@@ -275,7 +278,7 @@ export default function Onboarding() {
           {/* Step 1: Privacidad */}
           {step === 0 && (
             <section aria-labelledby="paso-privacidad">
-              <h2
+              <h1
                 id="paso-privacidad"
                 style={{
                   fontSize: 22,
@@ -287,7 +290,7 @@ export default function Onboarding() {
                 }}
               >
                 Privacidad
-              </h2>
+              </h1>
               <p
                 style={{
                   fontSize: 13.5,
@@ -390,7 +393,7 @@ export default function Onboarding() {
               porque carecen de sentido sin TTS. */}
           {step === 1 && (
             <section aria-labelledby="paso-voz">
-              <h2
+              <h1
                 id="paso-voz"
                 style={{
                   fontSize: 22,
@@ -402,7 +405,7 @@ export default function Onboarding() {
                 }}
               >
                 Voz y experiencia
-              </h2>
+              </h1>
               <p
                 style={{
                   fontSize: 13.5,

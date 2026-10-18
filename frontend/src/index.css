@@ -573,6 +573,21 @@ body {
   outline-offset: 2px;
 }
 
+/* Un diálogo que recibe el foco como contenedor (`tabindex="-1"`, lo hace
+   `useDialogoModal` al abrirse) no dibuja el anillo del navegador. La regla
+   de arriba lo excluye a propósito, y entonces se veía el azul del sistema
+   alrededor del cuadro entero: en «Sesión expirada» era lo primero que se
+   veía (DEF-19, 2026-10-17). Un cuadro enfocado no es un control; sus
+   controles siguen dibujando el anillo rojo de arriba.
+
+   Por clase y no por `[role='dialog']`: los diálogos del panel también se
+   enfocan así, y este cambio es del lado del estudiante (más «Sesión
+   expirada», que es de todos). `ChangePasswordModal` la monta también el
+   panel, y por eso no la lleva. */
+.dialogo-sin-anillo:focus-visible {
+  outline: none;
+}
+
 /* ============================================================
    Zona pulsable de 24×24 sin agrandar el dibujo (WCAG 2.5.8)
 

@@ -151,8 +151,13 @@ export default function AuthShell({
           también el área del notch con su gradient rojo (look continuo,
           no franja negra) y deja el contenido visible debajo.
           `paddingLeft/Right` con `max(24px, env(safe-area-inset-*))`
-          cubre el caso landscape donde el notch invade los costados. */}
-      <div
+          cubre el caso landscape donde el notch invade los costados.
+
+          `<header>` y no un div (DEF-22, 2026-10-17): en el móvil es la
+          única marca que se ve, y como div quedaba fuera de cualquier región
+          (axe `region` en 18 pantallas). En escritorio está oculto y la
+          marca la lleva el `<aside>`. */}
+      <header
         className="flex md:hidden"
         style={{
           // Patrón unificado de safe-area (CR-A10 review 2026-05-26)
@@ -181,7 +186,7 @@ export default function AuthShell({
           <div style={{ fontSize: 14, fontWeight: 700 }}>Mabel IA</div>
           <div style={{ fontSize: 11, opacity: 0.75 }}>UMB</div>
         </div>
-      </div>
+      </header>
 
       {/* RIGHT panel — formulario.
           Layout decisions:

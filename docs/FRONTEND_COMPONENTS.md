@@ -56,7 +56,7 @@ interface StudentSidebarV3Props {
 
 Estructura: brand row (UmbAvatar 32 + "Mabel · UMB · Bienestar"), CTA "Nueva sesion", `SidebarItem` (Buscar, Conversaciones), lista de sesiones agrupada por `groupByDate` (Hoy, Ayer, Esta semana, Hace 30 dias, Anteriores), profile pill con `UserMenu` flotante hacia arriba, y un toggle flotante circular `right: -12px`.
 
-`SessionRow` (componente local): renderiza cada sesión con título derivado de `topic_hint || \`Sesión {hora}\`` — desde 2026-09-14 `topic_hint` lo escribe Mabel tras el primer intercambio (`chat_service._maybe_title_session`), así que la mayoría de conversaciones nuevas muestran su tema en lugar de la hora; las anteriores a esa fecha y las de quien tiene `save_history=false` siguen con la hora, que es el comportamiento correcto, menú 3-puntos con dos acciones aprobadas por el agente ético — **"Quitar de mi barra lateral"** (`PATCH /sessions/:id/hide`, soft hide) y **"Eliminar definitivamente"** (lanza `ConfirmDeleteSessionModal`).
+`SessionRow` (componente local): renderiza cada sesión con título derivado de `topic_hint || \`Sesión {hora}\`` — desde 2026-09-14 `topic_hint` lo escribe Mabel tras el primer intercambio (`chat_service._maybe_title_session`), así que la mayoría de conversaciones nuevas muestran su tema en lugar de la hora; las anteriores a esa fecha y las de quien tiene `save_history=false` siguen con la hora, que es el comportamiento correcto, menú 3-puntos con dos acciones aprobadas por el agente ético — **"Quitar de mi barra lateral"** (`PATCH /sessions/:id/hide`, soft hide) y **"Eliminar definitivamente"** (lanza `ConfirmDeleteSessionModal`). Desde el 2026-10-17 (DEF-21) el menú se abre **en el flujo**, bajo su fila, y las de debajo bajan: flotaba encima de las vecinas y las dejaba tapadas a medias (axe `target-size`, serio). Prueba: `components/layout/__pruebas__/menu-de-conversacion.test.tsx`.
 
 Consume `useChatStore` (`sessions`, `loadSessions`, `isLoadingSessions`, `saveHistoryEnabled`), `usePreferencesStore`, `useAuthStore`, `useToastStore`. Carga sesiones al mount.
 
@@ -858,7 +858,7 @@ interface AuthShellProps {
 }
 ```
 
-LEFT (desktop only, hidden < md): gradient `mabel-700 → 600 → 800` con círculos decorativos, brand row arriba, `side` centrado, disclaimer lock abajo. RIGHT: bg blanco, form centrado. Mobile: el LEFT colapsa a un header strip con brand mark. `overflowX: hidden` (no `overflow: hidden`) para que el scroll vertical funcione en mobile cuando el form es más alto que el viewport.
+LEFT (desktop only, hidden < md): gradient `mabel-700 → 600 → 800` con círculos decorativos, brand row arriba, `side` centrado, disclaimer lock abajo. RIGHT: bg blanco, form centrado. Mobile: el LEFT colapsa a un header strip con brand mark, que desde el 2026-10-17 es un `<header>` (DEF-22: como `div` quedaba fuera de cualquier región, axe `region` en 18 pantallas). En las pantallas que lo usan, el `<h1>` es el título del formulario y el lema lateral es un `<p>`, porque la columna lateral no se pinta en el móvil (DEF-23, Consent, ConsentRejected, ConsentRequired y Onboarding; Login y las demás ya lo hacían). Prueba: `pages/__pruebas__/entrada-en-el-movil.test.tsx`. `overflowX: hidden` (no `overflow: hidden`) para que el scroll vertical funcione en mobile cuando el form es más alto que el viewport.
 
 #### `PasswordRules.tsx`
 Nuevo el 2026-09-14 (fase 4). Las **cuatro** reglas de contraseña a la vista desde el principio, compartidas por `Register`, `ResetPassword` y `ChangePasswordModal`. Antes cada formulario anunciaba solo «Mínimo 8 caracteres» y el servidor revelaba las otras tres **de una en una** (arreglas la longitud → «falta 1 mayúscula» → «falta 1 número» → …): registrarse costaba cinco intentos.
@@ -920,7 +920,7 @@ Detalles: la barra de fuerza tiene **un segmento por regla** (no un porcentaje a
     disabled?: boolean
   }
   ```
-- **`SessionExpiredModal.tsx`** — modal de sesión expirada con icono Clock + CTA "Volver a iniciar sesión". Se dispara desde el interceptor 401 de `api/client.ts` vía `setOnSessionExpired`.
+- **`SessionExpiredModal.tsx`** — modal de sesión expirada con icono Clock + CTA «Iniciar sesión» (hasta el 2026-10-17 decía «Ir al login», DEF-19). El cuadro lleva `dialogo-sin-anillo`: enfocado como contenedor no dibuja el anillo azul del navegador; su botón sí dibuja el suyo. Es el mismo en el panel. Prueba: `components/ui/__pruebas__/sesion-expirada.test.tsx`. Se dispara desde el interceptor 401 de `api/client.ts` vía `setOnSessionExpired`.
   ```ts
   interface SessionExpiredModalProps { open: boolean; onLogin: () => void }
   ```
@@ -1102,6 +1102,8 @@ Lo que convierte una capa en un diálogo: guarda el foco previo, lo mete en el p
 Nació el 2026-09-17 de un código que ya estaba escrito **dos veces, idéntico**, en `SosPanel` y `ConfirmModal`, y que había que llevar a otros nueve. Es un hook y no un componente que envuelva porque los doce modales difieren en ancho, en capa (de la 50 a la 1100) y en si se pintan con `createPortal`; unificarlos sería un cambio de ~2.000 líneas que toca eliminar cuenta y revocar consentimiento. Así son tres líneas por modal.
 
 **El caso que no es obvio**: en un modal que hospeda sub-modales hay que pasarle `abierto && !haySubModal` — `Settings.tsx` lo hace con el mismo predicado que ya usaba para su Escape. Sin eso, la trampa impide que el sub-modal reciba el foco y nadie puede confirmar la eliminación de su cuenta.
+
+**Sin anillo en el contenedor** (2026-10-17, DEF-19): el panel que el hook enfoca (`tabindex="-1"`) queda fuera de la regla global del anillo rojo, y entonces se veía el azul del navegador alrededor del cuadro entero. Los diálogos del estudiante (los de `components/settings/` salvo `ChangePasswordModal`, los de `components/chat/`, `SosPanel`, el modal de Ajustes) y `SessionExpiredModal` llevan la clase `dialogo-sin-anillo` (`index.css`), que lo quita. Por clase y no por `[role='dialog']`, para no cambiar los diálogos del panel; `ChangePasswordModal` lo monta también el panel y no la lleva.
 
 Lo usan: `SosPanel`, `ConfirmModal`, `SessionExpiredModal`, `DeleteAccountModal`, `RevokeConsentModal`, `ChangePasswordModal`, `ArcoExportModal`, `ReportModal`, `ConfirmHideHistoryModal`, `ConfirmDeleteSessionModal`, `SessionSearchModal` y el modal de Ajustes. En los tres que ya traían Escape propio se conserva su matiz (`!submitting` en los de confirmación, el manejador completo en el buscador, que convive con flechas y Enter).
 

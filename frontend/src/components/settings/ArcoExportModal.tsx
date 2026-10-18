@@ -138,7 +138,7 @@ export default function ArcoExportModal({ open, onClose }: ArcoExportModalProps)
       <div style={{ position: 'absolute', inset: 0 }} onClick={onClose} aria-hidden />
       <div
         ref={panelRef}
-        className="scale-in"
+        className="scale-in dialogo-sin-anillo"
         role="dialog"
         aria-modal="true"
         aria-labelledby={tituloId}

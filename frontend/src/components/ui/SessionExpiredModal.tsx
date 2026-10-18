@@ -39,7 +39,7 @@ export default function SessionExpiredModal({ open, onLogin }: SessionExpiredMod
     >
       <div
         ref={panelRef}
-        className="scale-in"
+        className="scale-in dialogo-sin-anillo"
         role="dialog"
         aria-modal="true"
         aria-labelledby={tituloId}
@@ -120,7 +120,9 @@ export default function SessionExpiredModal({ open, onLogin }: SessionExpiredMod
             onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--mabel-700)')}
             onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--mabel-600)')}
           >
-            Ir al login
+            {/* «Iniciar sesión» y no «Ir al login»: el anglicismo era la única
+                palabra en inglés de la pantalla (DEF-19, 2026-10-17). */}
+            Iniciar sesión
             <ArrowRight size={15} strokeWidth={2.25} />
           </button>
         </Scrollable>

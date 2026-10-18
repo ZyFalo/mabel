@@ -8,6 +8,12 @@ interface SecondaryButtonProps {
   disabled?: boolean
   /** `peligro` solo en la zona de peligro. */
   tono?: 'normal' | 'peligro'
+  /**
+   * Nombre accesible cuando el texto visible se repite en la misma vista y
+   * cada botón lleva a un sitio distinto: un lector de pantalla lista los
+   * botones por su nombre, y dos iguales no se distinguen (DEF-20).
+   */
+  ariaLabel?: string
 }
 
 /**
@@ -22,12 +28,14 @@ export default function SecondaryButton({
   icon,
   disabled,
   tono = 'normal',
+  ariaLabel,
 }: SecondaryButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-label={ariaLabel}
       className={`ajustes-boton${tono === 'peligro' ? ' ajustes-boton--peligro' : ''}`}
     >
       {icon}

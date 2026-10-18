@@ -119,7 +119,7 @@ export default function DeleteHistoryModal({ open, onClose, onDeleted }: DeleteH
       />
       <div
         ref={panelRef}
-        className="scale-in"
+        className="scale-in dialogo-sin-anillo"
         role="dialog"
         aria-modal="true"
         aria-labelledby={tituloId}

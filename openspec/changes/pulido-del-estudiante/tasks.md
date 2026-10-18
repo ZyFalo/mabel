@@ -25,9 +25,9 @@
 
 ## 4. Accesibilidad (DEF-19, 20, 21, 22, 23)
 
-- [ ] 4.1 «Iniciar sesión» y sin anillo del navegador en el diálogo enfocado; `aria-label` distintos; menú de conversación en el flujo; `<header>` en la franja móvil; `h1` en el formulario de las cuatro pantallas
-- [ ] 4.2 Pruebas (`menu-de-conversacion.test.tsx`, `entrada-con-mabel.test.tsx` para el `header` y el `h1`, `vistas-publicas` al día)
-- [ ] 4.3 Mutaciones D1E-M17 y D1E-M19
+- [x] 4.1 «Iniciar sesión» y sin anillo del navegador en el diálogo enfocado (clase `dialogo-sin-anillo` en los diálogos del estudiante y en «Sesión expirada»; no en el panel); `aria-label` distintos en los dos «Ir a Cuenta»; menú de conversación en el flujo; `<header>` en la franja móvil; `h1` en el formulario de las cuatro pantallas, con lo que colgaba de él un nivel más arriba (2026-10-17)
+- [x] 4.2 Pruebas: `pages/__pruebas__/entrada-en-el-movil.test.tsx` (13: el `header` y, por pantalla, un `h1` en `<main>`, sin saltos y axe; caían cinco), `components/layout/__pruebas__/menu-de-conversacion.test.tsx` (1), `components/ui/__pruebas__/sesion-expirada.test.tsx` (2) y `components/settings/__pruebas__/mis-datos-legibles.test.tsx` (DEF-20)
+- [x] 4.3 Mutaciones D1E-M17 (la franja vuelve a `div`), M19 (el menú vuelve a flotar), M20 («Ir al login»), M21 (vuelve el anillo), M22 (un «Ir a Cuenta» sin nombre propio) y M23 (dos `h1`): caen las seis (2026-10-17)
 
 ## 5. «Mis datos» legible y el alcance con su nombre (DEF-04, DEF-05)
 

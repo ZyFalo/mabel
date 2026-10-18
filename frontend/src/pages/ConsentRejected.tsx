@@ -17,7 +17,10 @@ export default function ConsentRejected() {
       compactHero
       side={
         <div>
-          <h1
+          {/* Lema de marca, no el título: bajo 768 px esta columna no se pinta
+              y la pantalla se quedaba sin `<h1>` en el móvil (DEF-23,
+              2026-10-17). El título es el del formulario, como en Login. */}
+          <p
             style={{
               fontSize: 40,
               fontWeight: 700,
@@ -28,7 +31,7 @@ export default function ConsentRejected() {
             }}
           >
             Respetamos tu<br />decisión.
-          </h1>
+          </p>
           <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 380, lineHeight: 1.55 }}>
             El consentimiento informado es necesario para utilizar Mabel IA bajo la Ley 1581/2012.
             Puedes revisarlo de nuevo cuando lo desees.
@@ -55,7 +58,7 @@ export default function ConsentRejected() {
           </div>
         </div>
 
-        <h2
+        <h1
           style={{
             fontSize: 24,
             fontWeight: 700,
@@ -67,7 +70,7 @@ export default function ConsentRejected() {
           }}
         >
           Consentimiento no aceptado
-        </h2>
+        </h1>
         <p
           style={{
             fontSize: 14,

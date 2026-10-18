@@ -175,7 +175,7 @@ export default function SessionSearchModal({ open, onClose, sessions }: SessionS
         ref={panelRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="scale-in"
+        className="scale-in dialogo-sin-anillo"
         style={{
           width: '100%',
           maxWidth: 640,

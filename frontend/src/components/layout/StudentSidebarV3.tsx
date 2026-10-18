@@ -424,18 +424,19 @@ function SessionRow({
         <MoreVertical size={14} />
       </button>
 
-      {/* Menú flotante con las dos opciones aprobadas por el agente
-          ético (2026-05-23): copy literal honesto vs eufemismos. */}
+      {/* Las opciones aprobadas por el agente ético (2026-05-23): copy
+          literal honesto vs eufemismos.
+
+          Se abren EN EL FLUJO, bajo la fila, y las conversaciones de debajo
+          bajan. Flotaban encima de las vecinas y las dejaban tapadas a
+          medias: axe medía 18 × 54 px y 243 × 16,5 px libres de dos filas,
+          menos de los 24 que pide WCAG 2.5.8 (DEF-21, 2026-10-17). */}
       {menuOpen && (
         <div
           role="menu"
           className="scale-in"
           style={{
-            position: 'absolute',
-            top: 32,
-            right: 6,
-            zIndex: 50,
-            minWidth: 220,
+            margin: '2px 4px 6px',
             background: '#fff',
             border: '1px solid var(--ink-200)',
             borderRadius: 10,
