@@ -134,6 +134,9 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 45 | Retirar un administrador | Se queda en SQL; el aviso a la persona lo da quien la retira | Sí |
 | 46 | Capacidad de Mabel v1 en Modal | `max_inputs` de 10 a 32. El desarrollador deja el cambio escrito en `Gemma4-Mabel` y el PO lo despliega con su cuenta | Sí |
 | 47 | QA con sesión | Solo en local. En producción se comprueba lo que no pide sesión | No |
+| 48 | Lote de diseño de D1 (página con capturas, 2026-10-17) | Aprobadas P01 a P07 y P09 a P11. P08, con la variante del PO: la entrada conserva el rojo UMB y gana a Mabel (una lámina a lápiz sobre el panel rojo en escritorio; en el móvil, el retrato asoma por el borde de la franja roja). La versión en papel cálido queda descartada | — |
+| 49 | Resaltado de palabras (sale con la 25) | Siempre encendido en el chat, como ya está en el modo voz. Solo desaparece el interruptor | Sí |
+| 50 | Panel de administración | Repaso a fondo de todas sus pantallas y acciones para que sea más cómodo, intuitivo y fácil, empezando por el Resumen y los eventos de seguridad: información jerarquizada, estructurada y ordenada, y sin descuidar el móvil. Absorbe ⑬ `coherencia-del-panel` | — |
 
 ---
 
@@ -213,7 +216,7 @@ Los defectos (textos, alineaciones, estados vacíos o de error) se arreglan sin 
 
 ### E · Estructura interna, primera tanda
 
-⑬ `coherencia-del-panel`, ⑫ `ci-completo`, ⑭ (ya en A4) y ⑮ `rendimiento`, en ese orden. A ⑬ se le suma lo que salió de A2: los filtros por fecha de Reportes, Usuarios y Bitácora cortan el día en UTC, así que algo de las 21:00 sale al pedir el día siguiente y no el suyo (el de la cola de eventos ya corta en Bogotá). **⑬ va antes que ⑫**: los e2e nacerían en rojo en el CI mientras ⑬ no arregle las dos violaciones de WCAG (CAL2-03). A ⑬ le faltan tareas y a ⑮, todas: se completan al empezar cada uno.
+⑬ `coherencia-del-panel` (desde el 2026-10-17 va dentro del repaso del panel de D1, decisión 50), ⑫ `ci-completo`, ⑭ (ya en A4) y ⑮ `rendimiento`, en ese orden. A ⑬ se le suma lo que salió de A2: los filtros por fecha de Reportes, Usuarios y Bitácora cortan el día en UTC, así que algo de las 21:00 sale al pedir el día siguiente y no el suyo (el de la cola de eventos ya corta en Bogotá). **⑬ va antes que ⑫**: los e2e nacerían en rojo en el CI mientras ⑬ no arregle las dos violaciones de WCAG (CAL2-03). A ⑬ le faltan tareas y a ⑮, todas: se completan al empezar cada uno.
 
 ### F · Estructura interna, segunda tanda
 
