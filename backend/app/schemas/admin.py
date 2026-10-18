@@ -96,9 +96,13 @@ class UserAdminDetail(BaseModel):
 
     # Preferences flags (no content) — admin sees flags only
     save_history: bool | None = None
+    # La voz, leída de `preferences.accessibility` como la lee la app del
+    # estudiante (`users_service._voz_del_estudiante`, DEF-03): si Mabel le lee
+    # las respuestas en voz alta y si tiene el micrófono. `None`: no se sabe.
+    # Sin `voice` desde el 2026-10-17: la voz es femenina por defecto y no se
+    # elige (decisión 24 del PO).
     tts_enabled: bool | None = None
     asr_enabled: bool | None = None
-    voice: str | None = None
     notifications_email: bool | None = None
 
     # Statistics

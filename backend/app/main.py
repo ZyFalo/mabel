@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.core.config import settings
+from app.core.config import APP_VERSION, settings
 from app.middleware.cabeceras_de_seguridad import CabecerasDeSeguridadMiddleware
 from app.middleware.tope_del_cuerpo import MIB, TopeDelCuerpoMiddleware, TopeDeRuta
 
@@ -130,7 +130,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Mabel IA", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Mabel IA", version=APP_VERSION, lifespan=lifespan)
 
 # Tope al cuerpo de las peticiones (D16 de `sesion-y-cabeceras`). El que rige es
 # `TOPE_POR_DEFECTO` (128 KiB) salvo en la ruta de abajo, que recibe más a
@@ -265,7 +265,7 @@ app.include_router(admin_audit_logs_router, prefix="/api/v1")
 
 @app.get("/api/v1/health")
 async def health_check():
-    return {"status": "ok", "version": "0.1.0"}
+    return {"status": "ok", "version": APP_VERSION}
 
 
 # ---------------------------------------------------------------------------

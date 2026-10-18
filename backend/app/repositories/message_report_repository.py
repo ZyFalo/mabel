@@ -1,9 +1,10 @@
 import uuid
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.fechas import fin_del_dia_en_bogota, inicio_del_dia_en_bogota
 from app.models.message_report import MessageReport
 
 
@@ -51,10 +52,13 @@ class MessageReportRepository:
             condiciones.append(MessageReport.severity == severity)
         if status is not None:
             condiciones.append(MessageReport.status == status)
+        # El día que filtra es el de Bogotá, el que se ve en la tabla (listado
+        # y CSV). Hasta el 2026-10-17 se cortaba en UTC, a las 19:00 de aquí:
+        # pedir el lunes dejaba fuera lo reportado el lunes desde las 19:00.
         if from_date is not None:
-            condiciones.append(MessageReport.created_at >= datetime.combine(from_date, time.min, tzinfo=UTC))
+            condiciones.append(MessageReport.created_at >= inicio_del_dia_en_bogota(from_date))
         if to_date is not None:
-            condiciones.append(MessageReport.created_at <= datetime.combine(to_date, time.max, tzinfo=UTC))
+            condiciones.append(MessageReport.created_at <= fin_del_dia_en_bogota(to_date))
         return condiciones
 
     # Desempate por `id`: sin un orden total, OFFSET repite o pierde filas

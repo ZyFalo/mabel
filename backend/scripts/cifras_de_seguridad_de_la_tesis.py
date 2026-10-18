@@ -31,7 +31,9 @@ momento de lanzarlo (`consent_eligibility.get_research_eligible_user_ids`):
 - eventos por tipo, en totales del rango;
 - la tasa de respuestas con señal de riesgo, sobre las conversaciones que
   guardan sus mensajes: en una conversación sin historial la detección queda
-  registrada pero las respuestas de Mabel no, y contarla inflaría la tasa;
+  registrada pero las respuestas de Mabel no, y contarla inflaría la tasa. Sin
+  los saludos en el denominador, como la pestaña: el saludo no responde a
+  ningún mensaje (`metrics_service._sin_el_saludo`, desde el 2026-10-17);
 - las claves que más saltaron;
 - cuántas personas tuvieron al menos una detección, y cuántas quedan fuera.
 
@@ -54,16 +56,17 @@ import argparse
 import asyncio
 import json
 from collections import Counter
-from datetime import date, datetime, time
+from datetime import date
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.core.fechas import BOGOTA
+from app.core.fechas import fin_del_dia_en_bogota, inicio_del_dia_en_bogota
 from app.models.message import Message
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
+from app.services.admin.metrics_service import _sin_el_saludo
 from app.services.consent_eligibility import get_research_eligible_user_ids
 
 CUANTAS_CLAVES = 10
@@ -72,8 +75,8 @@ CUANTAS_CLAVES = 10
 async def cifras_de_seguridad(db: AsyncSession, desde: date, hasta: date) -> dict[str, Any]:
     """Las cifras de seguridad del rango, solo de quien entra en la investigación."""
     elegibles = await get_research_eligible_user_ids(db)
-    inicio = datetime.combine(desde, time.min, tzinfo=BOGOTA)
-    fin = datetime.combine(hasta, time.max, tzinfo=BOGOTA)
+    inicio = inicio_del_dia_en_bogota(desde)
+    fin = fin_del_dia_en_bogota(hasta)
     del_rango = (SafetyEvent.created_at >= inicio, SafetyEvent.created_at <= fin)
     de_la_investigacion = SafetyEvent.user_id.in_(elegibles)
 
@@ -90,6 +93,8 @@ async def cifras_de_seguridad(db: AsyncSession, desde: date, hasta: date) -> dic
     # Sin serie por día: restada de la pestaña del panel, que la da de todos
     # los eventos, señalaría los días de quien no entra en la investigación.
 
+    # Las respuestas de Mabel, sin sus saludos: el saludo no responde a ningún
+    # mensaje, y contado bajaba la tasa (el mismo predicado que la pestaña).
     respuestas = int(
         (
             await db.execute(
@@ -101,6 +106,7 @@ async def cifras_de_seguridad(db: AsyncSession, desde: date, hasta: date) -> dic
                     Message.created_at <= fin,
                     Message.role == "assistant",
                     SessionModel.user_id.in_(elegibles),
+                    _sin_el_saludo(),
                 )
             )
         ).scalar_one()
@@ -109,6 +115,10 @@ async def cifras_de_seguridad(db: AsyncSession, desde: date, hasta: date) -> dic
     # Para la tasa, solo las detecciones de conversaciones que guardan las
     # respuestas de Mabel: en una sin historial la detección se registra y las
     # respuestas no, y la tasa saldría inflada (hasta pasar del 100 %).
+    #
+    # Aquí el saludo SÍ cuenta, y es a propósito: esta condición no mide
+    # respuestas, pregunta si la conversación guarda los mensajes de Mabel, y
+    # un saludo guardado lo prueba igual que una respuesta.
     con_respuestas_guardadas = (
         select(Message.id).where(Message.session_id == SafetyEvent.session_id, Message.role == "assistant").exists()
     )

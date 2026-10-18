@@ -17,6 +17,9 @@ Privacy/audit rules:
   como «oculto», igual que el listado (R-1).
 - The CSV export action is itself audited (`action="export_data"`,
   `details.resource="logs"`).
+- `from` y `to` son días de Bogotá, en el listado y en el CSV
+  (`app/core/fechas.py`). Hasta el 2026-10-17 se cortaban en UTC, a las
+  19:00 de aquí.
 
 Evolucion 007: `admin_id` filter renamed to `actor_id`; new optional
 `actor_role` filter (`admin|student|system`) exposed so the panel can scope
@@ -33,7 +36,7 @@ from __future__ import annotations
 import csv
 import io
 import uuid
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -44,6 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.anonimizacion import BITACORA, exigir_clave, seudonimo
 from app.core.database import get_db
 from app.core.enmascarado import mask_email
+from app.core.fechas import fin_del_dia_en_bogota, inicio_del_dia_en_bogota
 from app.middleware.auth import require_admin
 from app.models.user import User
 from app.repositories.audit_log_repository import LOTE_DE_EXPORTACION, AuditLogRepository
@@ -82,18 +86,6 @@ def _mask_email(email: str | None) -> str | None:
     if not email or "@" not in email:
         return None
     return mask_email(email)
-
-
-def _to_datetime_start(value: date | None) -> datetime | None:
-    if value is None:
-        return None
-    return datetime.combine(value, time.min, tzinfo=UTC)
-
-
-def _to_datetime_end(value: date | None) -> datetime | None:
-    if value is None:
-        return None
-    return datetime.combine(value, time.max, tzinfo=UTC)
 
 
 async def _resolve_actor_filter(db: AsyncSession, raw: str | None) -> list[uuid.UUID] | None:
@@ -150,8 +142,9 @@ async def list_admin_logs(
         actor_ids=await _resolve_actor_filter(db, actor_id),
         actor_role=actor_role,
         action=action,
-        from_date=_to_datetime_start(from_),
-        to_date=_to_datetime_end(to),
+        # El día de Bogotá, el que se ve en la tabla (ver `app/core/fechas.py`).
+        from_date=inicio_del_dia_en_bogota(from_),
+        to_date=fin_del_dia_en_bogota(to),
         page=page,
         page_size=page_size,
     )
@@ -243,7 +236,9 @@ async def export_admin_logs_csv(
     await db.commit()
 
     repo = AuditLogRepository(db)
-    from_dt = _to_datetime_start(from_)
+    # El día de Bogotá, como el listado.
+    from_dt = inicio_del_dia_en_bogota(from_)
+    to_dt = fin_del_dia_en_bogota(to)
     # Un corte fijo al empezar (PER2-03): la bitácora sigue recibiendo filas
     # mientras se exporta, y con OFFSET cada fila nueva, que entra arriba en
     # orden DESC, desplazaba las páginas siguientes y repetía una fila en cada
@@ -252,7 +247,6 @@ async def export_admin_logs_csv(
     # ninguna fila se repite. Solo se escapa una transacción que empezó antes
     # del corte y confirma durante la exportación, si su clave ya quedó atrás.
     corte = datetime.now(UTC)
-    to_dt = _to_datetime_end(to)
     to_dt = corte if to_dt is None else min(to_dt, corte)
 
     async def row_generator():

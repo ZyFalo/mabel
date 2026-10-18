@@ -1,11 +1,11 @@
 import uuid
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 
 from sqlalchemy import Integer, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.core.fechas import BOGOTA, dia_de_bogota_sql
+from app.core.fechas import dia_de_bogota_sql, fin_del_dia_en_bogota, inicio_del_dia_en_bogota
 from app.models.safety_event import ESTADO_SIN_REVISAR, SafetyEvent
 from app.models.user import User
 
@@ -97,9 +97,9 @@ class SafetyEventRepository:
         # —el administrador— la diferencia entre lo que veía y lo que el filtro
         # devolvía le decía si había sido antes o después de las 19:00.
         if from_date is not None:
-            condiciones.append(SafetyEvent.created_at >= datetime.combine(from_date, time.min, tzinfo=BOGOTA))
+            condiciones.append(SafetyEvent.created_at >= inicio_del_dia_en_bogota(from_date))
         if to_date is not None:
-            condiciones.append(SafetyEvent.created_at <= datetime.combine(to_date, time.max, tzinfo=BOGOTA))
+            condiciones.append(SafetyEvent.created_at <= fin_del_dia_en_bogota(to_date))
         return condiciones
 
     @staticmethod

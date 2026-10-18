@@ -43,7 +43,9 @@ Lo mismo, desde el 2026-10-17, con `sessions` y `safety_events` (cambio
 quien lo envía, y los dos caminos de borrado retiran las notas clínicas de los
 eventos de la cuenta. Se sirven con `cumple_el_where`, que para eso sabe
 también `IS NULL`, `!=` e `IN`. Y borrar un `User` pone a NULL el `user_id` de
-sus eventos, como el `ON DELETE SET NULL` de `safety_events.user_id`.
+sus eventos, como el `ON DELETE SET NULL` de `safety_events.user_id`. Y con
+`message_reports` (`reportes`), para revisar un reporte desde el panel
+(`test_mutaciones_del_panel_dejan_rastro.py`).
 
 Y desde el 2026-10-18 (tercera revisión de código), `consents` y
 `consent_versions`, con el `ORDER BY` y el `LIMIT` de la consulta además del
@@ -89,6 +91,7 @@ from sqlalchemy.sql.elements import BinaryExpression, BindParameter, BooleanClau
 from app.models.audit_log import AuditLog
 from app.models.consent import Consent
 from app.models.consent_version import ConsentVersion
+from app.models.message_report import MessageReport
 from app.models.password_reset_token import PasswordResetToken
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session
@@ -332,19 +335,21 @@ class FakeAsyncSession:
         sesiones: list[Session] | None = None,
         consentimientos: list[Consent] | None = None,
         versiones: list[ConsentVersion] | None = None,
+        reportes: list[MessageReport] | None = None,
     ) -> None:
         self.users: dict[uuid.UUID, User] = {u.id: u for u in (users or [])}
         # Filas de `audit_logs` que «ya existían» antes de la prueba.
         self.bitacora: list[AuditLog] = list(bitacora or [])
         # Filas de `password_reset_tokens` que «ya existían».
         self.enlaces: list[PasswordResetToken] = list(enlaces or [])
-        # Y de `safety_events` y `sessions`, servidas igual que la bitácora.
+        # Y de `safety_events`, `sessions` y `message_reports`, servidas igual que la bitácora.
         self.eventos: list[SafetyEvent] = list(eventos or [])
         self.sesiones: list[Session] = list(sesiones or [])
         # Y de `consents` y `consent_versions`, en el orden en que se dan: es el que
         # tienen dos filas empatadas en el `ORDER BY` (`_ordenar`).
         self.consentimientos: list[Consent] = list(consentimientos or [])
         self.versiones: list[ConsentVersion] = list(versiones or [])
+        self.reportes: list[MessageReport] = list(reportes or [])
         self.added: list[Any] = []
         self.deleted: list[Any] = []
         self.statements: list[Any] = []
@@ -380,6 +385,8 @@ class FakeAsyncSession:
             filas = self.consentimientos if entidad is Consent else self.versiones
             filas = [f for f in filas if cumple_el_where(stmt.whereclause, f)]
             return FakeResult(_proyectar(stmt, _limitar(stmt, _ordenar(stmt, filas))))
+        if entidad is MessageReport:
+            return FakeResult([f for f in self.reportes if cumple_el_where(stmt.whereclause, f)])
         wanted = _bound_uuids(stmt)
         correos = _bound_emails(stmt)
 

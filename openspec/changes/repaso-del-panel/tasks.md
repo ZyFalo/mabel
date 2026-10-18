@@ -77,12 +77,12 @@
 
 ## 12. Backend
 
-- [ ] 12.1 El día de Bogotá en los filtros de Reportes, Usuarios y la Bitácora (`core/fechas.py`). Prueba: `test_filtros_de_fecha_en_bogota.py`.
-- [ ] 12.2 La tasa sin saludos en la pestaña Seguridad y en el guion de la tesis. Prueba: `test_tasa_sin_saludos.py`.
-- [ ] 12.3 DEF-03: la voz leída de `accessibility`; la ficha sin `voice`.
-- [ ] 12.4 `APP_VERSION`. Prueba: `test_version_de_la_app.py`.
-- [ ] 12.5 `test_mutaciones_del_panel_dejan_rastro.py` y `TestLaMismaTablaQueElPanel`.
-- [ ] 12.6 Mutaciones D1P-M35 a M40.
+- [x] 12.1 (2026-10-17: también en el guion de las cifras de la tesis; F1-F6 caen) El día de Bogotá en los filtros de Reportes, Usuarios y la Bitácora (`core/fechas.py`). Prueba: `test_filtros_de_fecha_en_bogota.py`.
+- [x] 12.2 (2026-10-17: con su caso contra PostgreSQL; T1-T3 caen) La tasa sin saludos en la pestaña Seguridad y en el guion de la tesis. Prueba: `test_tasa_sin_saludos.py`.
+- [x] 12.3 (2026-10-17: `_voz_del_estudiante`; V1 y V2 caen) DEF-03: la voz leída de `accessibility`; la ficha sin `voice`.
+- [x] 12.4 (2026-10-17: `package.json` a 1.0.0; W1-W4 caen) `APP_VERSION`. Prueba: `test_version_de_la_app.py`.
+- [x] 12.5 (2026-10-17: M23, M23b, M23c y M7b caen) `test_mutaciones_del_panel_dejan_rastro.py` y `TestLaMismaTablaQueElPanel`.
+- [x] 12.6 (2026-10-17: las 20 caen, más las 2 contra PostgreSQL) Mutaciones D1P-M35 a M40.
 
 ## 13. Extremo a extremo
 

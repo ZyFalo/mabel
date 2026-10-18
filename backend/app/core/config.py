@@ -5,6 +5,14 @@ from pydantic_settings import BaseSettings
 # Resolve .env from project root (parent of backend/)
 _env_file = Path(__file__).resolve().parents[3] / ".env"
 
+# La versión de la app, la misma que `frontend/package.json` (decisión 26 del
+# PO, 2026-10-17). La declaran FastAPI y `/api/v1/health` (`app/main.py`); el
+# panel la pinta con el código corto del despliegue al lado. Es una constante
+# y no un campo de `Settings` a propósito: no es configuración del despliegue,
+# y no puede cambiarla una variable de entorno. `tests/test_version_de_la_app.py`
+# falla si los dos lados no dicen lo mismo.
+APP_VERSION = "1.0.0"
+
 
 class Settings(BaseSettings):
     DATABASE_URL: str

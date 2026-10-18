@@ -123,7 +123,7 @@ def _bogota_date_of(col):
 
 
 def _sin_el_saludo():
-    """Deja fuera de una cifra de latencia el saludo con que Mabel abre la conversación.
+    """Deja fuera de una cifra de respuestas el saludo con que Mabel abre la conversación.
 
     La latencia de Mabel es la de sus respuestas a un mensaje del estudiante
     (criterio de la tesis: mediana de 20 s o menos en caliente). El saludo no
@@ -131,6 +131,11 @@ def _sin_el_saludo():
     139 a 201 s en frío (cambio `saludo-con-latido`). Todo saludo guardado lleva
     `meta.greeting = true`, la marca del índice único
     `uq_messages_session_greeting`.
+
+    Lo usan también el denominador de la tasa de respuestas con señal de riesgo
+    (`metrics_safety`) y el de las cifras de la tesis
+    (`scripts/cifras_de_seguridad_de_la_tesis.py`, que lo importa de aquí): un
+    saludo no es una respuesta, ni con señal de riesgo ni sin ella.
 
     `IS DISTINCT FROM` y no `!=` ni `NOT (… = 'true')`: ninguna respuesta lleva la
     clave `greeting`, así que en todas ellas `meta ->> 'greeting'` es NULL (también
@@ -736,6 +741,13 @@ class AdminMetricsService:
         # `redirect_shown` —que acompaña estructuralmente a su `risk_detected`—
         # contaba como una infracción más e inflaba la tasa.
         #
+        # SIN EL SALUDO en el denominador (`_sin_el_saludo`, 2026-10-17): el
+        # saludo con que Mabel abre la conversación es un mensaje `assistant`
+        # pero no responde a nada, y con historial se guarda uno por
+        # conversación. Contado, una conversación con un saludo y una
+        # respuesta con detección daba el 50 % y no el 100 %. El numerador no
+        # cambia. Lo vigila `tests/test_tasa_sin_saludos.py`.
+        #
         # OPERATIVA, sin el filtro de la investigación (cambio
         # `eventos-sueltos`, decisión 33 del PO, 2026-10-13). Hasta entonces el
         # numerador y el denominador solo contaban a quien entraba en la
@@ -763,6 +775,7 @@ class AdminMetricsService:
                 Message.created_at >= from_dt,
                 Message.created_at <= to_dt,
                 Message.role == "assistant",
+                _sin_el_saludo(),
             )
         )
         risk_events = int((await self.db.execute(risk_events_stmt)).scalar_one())
