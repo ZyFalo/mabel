@@ -1221,9 +1221,8 @@ body.modo-voz main {
     max-height: 100vh !important;
     border-radius: 0 !important;
     border: 0 !important;
-    /* `safe-bottom` se aplica al SaveBar interno, no al shell
-       (el shell se expande hasta el bottom para que el background
-       blanco cubra todo, sin gap). */
+    /* Sin `safe-bottom` en el shell: se expande hasta abajo para que el
+       fondo blanco lo cubra todo, sin franja. */
   }
   .settings-sidebar {
     width: 100% !important;
@@ -1247,30 +1246,42 @@ body.modo-voz main {
     display: inline-flex !important;
     flex-shrink: 0;
   }
+  /* Las cuatro pestañas de Ajustes en el móvil (P07, 2026-10-17): cuatro
+     columnas iguales, icono encima y nombre debajo, que caben enteras a 320
+     px. Eran píldoras en una fila que se deslizaba (antes aún, cada una
+     pedía el ancho entero del panel: `SettingsNavItem` lleva `width: 100%`
+     en línea, correcto en la columna del escritorio), y a 390 px «Mis
+     datos» quedaba cortada por el borde: había que adivinar que había más.
+     `display: grid` pisa el `flex` en línea del `<nav>`. */
   .settings-nav-list {
-    flex-direction: row !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    padding: 8px 10px !important;
-    gap: 6px !important;
-    scrollbar-width: thin;
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: visible !important;
+    padding: 6px 8px 8px !important;
+    gap: 4px !important;
   }
-  /* Cada item del nav en mobile se vuelve un pill compacto.
-     `width: auto` es lo que faltaba: `SettingsNavItem` lleva
-     `width: 100%` en línea —correcto en la columna del escritorio— y
-     dentro de esta fila eso pedía el ancho del panel ENTERO por ítem.
-     Resultado medido a 375 px: cuatro píldoras de 355 px a partir de
-     `left: 10, 371, 732, 1093`. Solo cabía «Cuenta»; Privacidad, Voz y
-     Mis datos quedaban fuera de la pantalla, y con ellas las dos
-     secciones que más se tocan. */
   .settings-nav-list > * {
-    flex-shrink: 0 !important;
-    width: auto !important;
-    padding: 8px 12px !important;
-    gap: 8px !important;
+    flex-direction: column !important;
+    justify-content: center;
+    gap: 6px !important;
+    padding: 8px 2px !important;
+    min-width: 0;
   }
-  /* Sin la descripción: en una píldora no cabe, y el título ya dice
-     lo mismo. */
+  .settings-nav-icono {
+    width: 30px !important;
+    height: 30px !important;
+  }
+  .settings-nav-texto {
+    flex: none !important;
+    max-width: 100%;
+    text-align: center;
+  }
+  .settings-nav-title {
+    font-size: 13px !important;
+    white-space: nowrap;
+  }
+  /* Sin la descripción: bajo el nombre no cabe, y el nombre ya dice lo
+     mismo. */
   .settings-nav-subtitle {
     display: none !important;
   }
@@ -1288,8 +1299,9 @@ body.modo-voz main {
   /* Content padding sin safe-area-bottom — decisión 2026-05-26
      (revertido): preferimos que el contenido se extienda hasta el
      borde físico inferior en lugar de tener una franja blanca vacía
-     bajo el home indicator de iOS. Los CTAs internos (SaveBar) ya
-     tienen su padding propio que actúa como tap-target seguro. */
+     bajo el home indicator de iOS. Ajustes guarda cada cambio al momento,
+     sin barra de «Guardar» al pie, así que no hay un botón abajo que la
+     franja tenga que proteger. */
   .settings-content-inner {
     padding: 16px !important;
   }

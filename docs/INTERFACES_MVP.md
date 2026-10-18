@@ -817,7 +817,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Backdrop click | div | `handleClose()` (con guard: no cierra si hay submodal) | sin submodal abierto |
 | Atajo `Esc` (`useKeyboardShortcuts`) | atajo teclado | `handleClose()` | `open && !anySubModalOpen` |
 | Botón X cerrar (header) | botón | `handleClose()` | siempre |
-| Nav sidebar — `SettingsNavItem` por tab (Cuenta / Privacidad / Voz / Mis datos; la pestaña dejó de llamarse «Mis datos (ARCO)» el 2026-09-15) | botón | `setActiveTab(id)` | siempre |
+| Nav sidebar — `SettingsNavItem` por tab (Cuenta / Privacidad / Voz / Mis datos; la pestaña dejó de llamarse «Mis datos (ARCO)» el 2026-09-15). En el móvil, cuatro columnas con el icono encima del nombre, enteras a 320 px (P07, 2026-10-17) | botón | `setActiveTab(id)` | siempre |
 | **Tab Privacidad**: Toggle "Guardar historial" | toggle | si ON→OFF abre `ConfirmHideHistoryModal`; OFF→ON `POST /users/me/history/toggle-on` + re-hidrata store | tab activa |
 | **Tab Privacidad**: Toggle "Check-in emocional al inicio" | toggle | `cambiarCheckin` → guarda solo: `persistirPrivacidad` → `PUT /preferences { checkin_enabled }` | tab activa |
 | **Tab Voz**: Toggle "Voz de Mabel" (master) | toggle | `cambiarVozMaestro` → guarda solo, coercido. **Desde 2026-09-15 encabeza un único grupo y sus cuatro dependientes cuelgan anidados debajo; con la voz apagada no se muestran** (antes quedaban grises con opacidad acumulada, contraste 1,5:1) y la ayuda explica qué desbloquea encenderla | tab activa |
