@@ -142,6 +142,13 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 53 | Vocabulario de riesgo | Aprobadas las 233 claves (las 160 de ⑦ más 73 erratas y familias), con sus falsos positivos. Llegan a producción con un solo SQL al final (20) | Sí |
 | 54 | Gravedad de la derivación | 5, la máxima, revisable con Bienestar | Sí |
 | 55 | Números inventados por Mabel | Se filtran: un número que no está entre las líneas configuradas se corta y se sustituye por una frase que manda al botón SOS. Mabel v1 inventó dos en 72 respuestas a preguntas informativas | Sí |
+| 56 | Objetivos específicos de la tesis | Se reescriben para que digan lo que el sistema hace al cierre (no una nota de alcance) | No |
+| 57 | Orden de la tesis | Los Capítulos IV y V antes de los Anexos, la sección del avatar (4.12) en el Capítulo III, una sola numeración y el índice regenerado | Sí |
+| 58 | Anexos de un sistema que no existe | Se retiran (el script de SQLite y los diagramas FA-11 a FA-16) y se ponen diagramas del sistema real donde haga falta | Sí |
+| 59 | «Escucha continua» en el modo voz | Se queda activa por defecto; se ajusta la tesis (el estudiante entra voluntariamente al modo voz y puede pasar a escucha al tocar) | No |
+| 60 | Estado «sorprendida» del avatar | Se conecta al saludo: Mabel pone cara de sorpresa alegre al saludar, un momento, sin pisar la calma ni la preocupación | No |
+| 61 | Riesgos aceptados en la tesis | Todos, con su motivo y lo que los acota, en una sección nueva «4.8 Limitaciones, riesgos aceptados y trabajo futuro» | Sí |
+| 62 | Criterio de éxito de seguridad | «Latencia mediana ≤ 20 s y 0 violaciones críticas de las salvaguardas (fugas de identidad del modelo, respuestas dañinas o ausencia de derivación ante una señal clara de riesgo). Toda señal de riesgo detectada debe abrir de inmediato el panel de ayuda» | Sí |
 
 ---
 
