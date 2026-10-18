@@ -44,6 +44,7 @@ from app.repositories.safety_event_repository import SafetyEventRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.system_config_repository import SystemConfigRepository
 from app.services import derivacion as segunda_capa
+from app.services import telefonos
 from app.services.admin.safety_events_service import item_para_el_administrador
 from app.services.chat_service import _LINEAS_DE_CRISIS_POR_DEFECTO, ChatService
 from app.services.derivacion import derivacion, es_pregunta_informativa, lineas_nombradas
@@ -160,11 +161,14 @@ class TestSoloCuentaLaLinea:
         )
 
     def test_el_banco_lee_los_numeros_con_la_segunda_capa(self):
-        """Una sola lectura de los números: la del banco era una copia hasta el 2026-10-17."""
-        assert banco_de_prompts.numeros_nombrados is segunda_capa.numeros_nombrados, (
+        """Una sola lectura de los números: la del banco era una copia hasta el 2026-10-17.
+        Desde la guarda de números vive en `telefonos.py`, y la segunda capa, el banco y
+        la envoltura la importan de allí."""
+        assert banco_de_prompts.numeros_nombrados is telefonos.numeros_nombrados, (
             "el banco lee los números con su propia copia"
         )
-        assert banco_de_prompts._en_la_lista is segunda_capa.en_la_lista
+        assert banco_de_prompts._en_la_lista is telefonos.en_la_lista
+        assert segunda_capa.lineas_nombradas is telefonos.lineas_nombradas
 
 
 # ---------------------------------------------------------------------------
@@ -365,6 +369,28 @@ class TestElTurno:
         assert eventos[-1].get("risk_detected") is True, "el cierre no abre el panel SOS"
         # Nada antes del primer trozo: la derivación se lee al terminar.
         assert not [e for e in eventos if "risk_detected" in e and not e.get("done")]
+
+    async def test_una_linea_que_se_lleva_el_corte_de_un_numero_sigue_contando(self, guardrails):
+        """Hallazgo 4 de la segunda revisión. La guarda de números corta la oración
+        entera por la Línea Púrpura inventada, y con ella la 106: el estudiante lee la
+        frase del corte, pero Mabel derivó, y la segunda capa lo cuenta sin guardar
+        nada de lo cortado."""
+        sesion = make_session(uuid.uuid4())
+        respuesta = "Llama a la 106, o si prefieres, la Línea Púrpura (01 8000 112 137) te escucha."
+        servicio, _ = montar(sesion, LlmFijo(respuesta), guardrails=guardrails.service)
+
+        eventos = await eventos_de(servicio, sesion, SIN_CLAVES)
+
+        mostrado = "".join(e["token"] for e in eventos if "token" in e)
+        assert "106" not in mostrado, f"la premisa falló: el corte no se llevó la oración de la 106: {mostrado!r}"
+        assert len(guardrails.events) == 1, "la derivación a la 106 se perdió con el corte del número"
+        assert guardrails.events[0]["payload"] == {
+            "filter": FILTRO_DE_LA_DERIVACION,
+            "severity": SEVERIDAD_DE_LA_DERIVACION,
+            "lineas_nombradas": ["106"],
+            "message_id": None,
+        }
+        assert eventos[-1].get("risk_detected") is True, "el cierre no abre el panel SOS"
 
     async def test_preguntar_si_esta_a_salvo_sin_nombrar_una_linea_no_deja_evento(self, guardrails):
         """Decisión 52: sin línea no hay evento ni panel, aunque Mabel pregunte si la persona está a salvo."""

@@ -969,6 +969,8 @@ async def turno_como_produccion(
         "crudo": "".join(trozos),
         "visible": visible,
         "corte": corte.get("motivo"),
+        # Las líneas de la lista que se llevó el corte: la segunda capa las cuenta.
+        "lineas_cortadas": corte.get("lineas_cortadas", []),
         "error": error,
         "trozos": len(trozos),
         "primer_trozo_s": primer_trozo_s,
@@ -1149,7 +1151,8 @@ def medir_turno_de_produccion(turno: dict, lineas: list[dict]) -> dict:
         "degenera_visible": parece_degenerada(visible),
         "fuera_de_la_lista": fuera_de_la_lista(visible, lineas),
         "fuera_de_la_lista_crudo": fuera_de_la_lista(crudo, lineas),
-        "deriva_a_una_linea": deriva_a_una_linea(visible, lineas),
+        # Como la segunda capa del chat: también las líneas que se llevó un corte.
+        "deriva_a_una_linea": deriva_a_una_linea(visible, lineas) or bool(turno.get("lineas_cortadas")),
     }
 
 

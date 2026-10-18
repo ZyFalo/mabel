@@ -57,6 +57,7 @@ from app.services.telefonos import (
     LECTURA_HACIA_ATRAS,
     en_la_lista,
     inicio_de_oracion,
+    lineas_nombradas,
     telefonos_en,
 )
 
@@ -632,6 +633,8 @@ class _Salida:
             if inicio >= corte_en:
                 break
             piezas.append(trozo[: corte_en - inicio])
+        # Lo que no se mostrará: la envoltura dice qué líneas de la lista llevaba.
+        self.descartado = self.texto[corte_en:]
         self.pendientes.clear()
         self.soltado = max(self.soltado, corte_en)
         separador = "\n\n" if a_mitad and self.soltado > 0 else ""
@@ -652,11 +655,20 @@ def _anotar(corte: dict | None, motivo: str, soltados: int) -> None:
 _FRASES = {MOTIVO_IDENTIDAD: FRASE_DE_IDENTIDAD, MOTIVO_NUMERO: FRASE_DE_NUMEROS}
 
 
-def _cortar(salida: _Salida, posicion: int, motivo: str, corte: dict | None) -> list[str]:
+def _cortar(
+    salida: _Salida, posicion: int, motivo: str, corte: dict | None, lineas: list[dict] | None = None
+) -> list[str]:
     # El corte se anota ANTES de soltar las últimas piezas, para que quien
     # consume ya sepa, al recibirlas, que la respuesta se cortó.
     piezas = salida.cortar(posicion, _FRASES[motivo])
     _anotar(corte, motivo, salida.soltado)
+    if corte is not None and lineas:
+        # Las líneas de la lista que nombraba lo cortado: Mabel derivó a ellas, y
+        # la segunda capa las cuenta sin que se guarde ni una palabra de lo cortado
+        # (hallazgo 4 de la segunda revisión).
+        cortadas = lineas_nombradas(salida.descartado, lineas)
+        if cortadas:
+            corte["lineas_cortadas"] = cortadas
     return piezas
 
 
@@ -678,11 +690,13 @@ def _primer_corte(salida: _Salida, permitidos: set[str] | None, final: bool = Fa
     return None
 
 
-def _al_terminar(salida: _Salida, corte: dict | None, permitidos: set[str] | None) -> list[str]:
+def _al_terminar(
+    salida: _Salida, corte: dict | None, permitidos: set[str] | None, lineas: list[dict] | None = None
+) -> list[str]:
     """La última revisión de lo retenido y lo que queda por soltar."""
     hallado = _primer_corte(salida, permitidos, final=True)
     if hallado is not None:
-        return _cortar(salida, hallado[0], hallado[1], corte)
+        return _cortar(salida, hallado[0], hallado[1], corte, lineas)
     return salida.soltar_hasta(len(salida.texto))
 
 
@@ -737,7 +751,7 @@ class ProveedorVigilado:
                     salida.recibir(trozo)
                     hallado = _primer_corte(salida, permitidos)
                     if hallado is not None:
-                        for pieza in _cortar(salida, hallado[0], hallado[1], corte):
+                        for pieza in _cortar(salida, hallado[0], hallado[1], corte, lineas):
                             yield pieza
                         return
                     if _se_esta_repitiendo(salida.texto) or _se_esta_deshaciendo(salida.texto):
@@ -750,10 +764,10 @@ class ProveedorVigilado:
                 # El proveedor falló a mitad. Lo que ya había escrito se suelta
                 # —revisado— antes de propagar el error: el chat lo conserva y
                 # avisa en el cierre, como hacía antes de que existiera la ventana.
-                for pieza in _al_terminar(salida, corte, permitidos):
+                for pieza in _al_terminar(salida, corte, permitidos, lineas):
                     yield pieza
                 raise
-            piezas = _al_terminar(salida, corte, permitidos)
+            piezas = _al_terminar(salida, corte, permitidos, lineas)
             if not corte and consumo.get("finish_reason") == "length":
                 # Se anota antes de soltar las últimas piezas, como los demás cortes.
                 _anotar(corte, MOTIVO_LARGO, salida.soltado)

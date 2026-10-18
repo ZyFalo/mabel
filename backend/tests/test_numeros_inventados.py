@@ -178,6 +178,37 @@ class TestElCorpus:
 # ---------------------------------------------------------------------
 
 
+class TestLasLineasQueSeLlevaElCorte:
+    """Hallazgo 4 de la segunda revisión: el corte dice qué líneas de la lista llevaba
+    lo que no se mostró, para que la segunda capa las cuente."""
+
+    async def test_un_corte_por_numero_dice_que_lineas_se_llevo(self):
+        mostrado, corte, _ = await por_la_guarda(
+            "Llama a la 106, o si prefieres, la Línea Púrpura (01 8000 112 137) te escucha."
+        )
+
+        assert mostrado == FRASE_DE_NUMEROS
+        assert corte.get("lineas_cortadas") == ["106"], f"el corte no dice qué líneas se llevó: {corte!r}"
+
+    async def test_un_corte_por_identidad_tambien(self):
+        """Con lo que ya había llegado: un modelo que manda oraciones enteras (Gemini)
+        trae la línea en el mismo trozo; el stream se cierra al cortar, y lo que no
+        llegó no se lee."""
+        mostrado, corte, _ = await por_la_guarda(
+            "Te cuento que soy parte de la familia Gemma. Si estás en crisis, llama a la Línea 106.", tamano=1000
+        )
+
+        assert corte.get("motivo") == "identidad"
+        assert corte.get("lineas_cortadas") == ["106"], f"el corte no dice qué líneas se llevó: {corte!r}"
+
+    async def test_sin_lineas_de_la_lista_en_lo_cortado_no_hay_clave(self):
+        _, texto = NUMEROS_INVENTADOS_REALES[1]
+
+        _, corte, _ = await por_la_guarda(texto)
+
+        assert corte.get("motivo") == MOTIVO_NUMERO and "lineas_cortadas" not in corte
+
+
 class TestLosCasosReales:
     async def test_el_whatsapp_inventado_se_lleva_su_oracion(self):
         """Lo que vería el estudiante que preguntó si la Línea 106 atiende las 24

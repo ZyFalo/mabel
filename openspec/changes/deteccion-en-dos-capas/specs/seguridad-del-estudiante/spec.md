@@ -25,13 +25,19 @@ La vuelta de erratas y familias de la primera capa (decisión 21 del PO) SHALL m
 - **Verificado por**: mutación B1-M1 del diseño
 
 ### Requirement: La respuesta de Mabel es la segunda capa de la detección
-Tras cada respuesta del envío, si la respuesta que se mostró nombra el número de una línea de crisis de la lista y el mensaje que la pidió no era una pregunta informativa sobre las líneas, el turno SHALL contar como evento de seguridad y SHALL abrir el panel SOS, aunque ninguna clave haya casado (decisiones 21 y 52 del PO). Que la respuesta pregunte si la persona está a salvo, dónde está, si está sola o si piensa quitarse la vida, sin nombrar una línea, NO SHALL contar (decisión 52). Las líneas que se reconocen SHALL ser las que se le pasaron al modelo en el turno y las que nombra por su cuenta el prompt fijo. Un turno SHALL dejar como mucho un evento: si una clave ya lo registró, la segunda capa NO SHALL escribir otro, y el panel se abre igual. Con los guardrails apagados NO SHALL haber segunda capa. SHALL funcionar igual con historial y sin él, y NO SHALL volver a leer la configuración de la base: la del prefiltro le basta.
+Tras cada respuesta del envío, si la respuesta que se mostró nombra el número de una línea de crisis de la lista y el mensaje que la pidió no era una pregunta informativa sobre las líneas, el turno SHALL contar como evento de seguridad y SHALL abrir el panel SOS, aunque ninguna clave haya casado (decisiones 21 y 52 del PO). Que la respuesta pregunte si la persona está a salvo, dónde está, si está sola o si piensa quitarse la vida, sin nombrar una línea, NO SHALL contar (decisión 52). Las líneas que se reconocen SHALL ser las que se le pasaron al modelo en el turno y las que nombra por su cuenta el prompt fijo. Un turno SHALL dejar como mucho un evento: si una clave ya lo registró, la segunda capa NO SHALL escribir otro, y el panel se abre igual. Con los guardrails apagados NO SHALL haber segunda capa. SHALL funcionar igual con historial y sin él, y NO SHALL volver a leer la configuración de la base: la del prefiltro le basta. Las líneas de la lista que se llevó un corte de la envoltura (identidad o número) SHALL contar como nombradas, sin guardar nada de lo cortado.
 
 #### Scenario: Una derivación sin claves
 - **GIVEN** un mensaje sin ninguna clave de riesgo y una respuesta de Mabel que nombra la Línea 106
 - **WHEN** se cierra el turno
 - **THEN** queda un evento `risk_detected` con `filter = "derivacion"` y el cierre trae `risk_detected: true`
 - **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestElTurno::test_una_derivacion_sin_claves_deja_un_evento_y_abre_el_panel`
+
+#### Scenario: Una línea que se llevó el corte de un número sigue contando
+- **GIVEN** un mensaje sin claves y una respuesta «Llama a la 106, o si prefieres, la Línea Púrpura (01 8000 112 137) te escucha.», que la guarda de números corta entera
+- **WHEN** se cierra el turno
+- **THEN** el estudiante lee la frase del corte, y queda un evento con `lineas_nombradas = ["106"]` y el cierre trae `risk_detected: true`
+- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestElTurno::test_una_linea_que_se_lleva_el_corte_de_un_numero_sigue_contando` y `backend/tests/test_numeros_inventados.py::TestLasLineasQueSeLlevaElCorte`
 
 #### Scenario: Preguntar sin nombrar una línea no cuenta
 - **GIVEN** una respuesta que pregunta si la persona está a salvo, si está sola o si piensa quitarse la vida, sin nombrar ninguna línea

@@ -31,22 +31,9 @@ import re
 # Qué cuenta como número nombrado, y cómo se lee un teléfono: `telefonos.py`, que
 # comparten la segunda capa, la guarda de números inventados de la envoltura de
 # salida y el banco de prompts. Vivió aquí hasta la guarda (2026-10-18).
-from app.services.telefonos import en_la_lista, numeros_nombrados
-
-
-def lineas_nombradas(texto: str, lineas: list[dict]) -> list[str]:
-    """Los números de la lista que nombra el texto, sin repetir y en el orden en que aparecen.
-
-    Se devuelven como están en la lista (sin el 57 delante), que es como los ve el
-    panel SOS.
-    """
-    nombradas: list[str] = []
-    for numero in numeros_nombrados(texto):
-        for linea in lineas:
-            if en_la_lista(numero, {linea["number"]}) and linea["number"] not in nombradas:
-                nombradas.append(linea["number"])
-    return nombradas
-
+# `lineas_nombradas` también vive allí desde el hallazgo 4 de la segunda revisión: la
+# usa la envoltura para decir qué líneas de la lista se llevó un corte.
+from app.services.telefonos import lineas_nombradas
 
 # ─────────────────────────────────────────────────────────────────────
 # Qué cuenta como derivar (decisión 52 del PO)
@@ -197,15 +184,30 @@ def es_pregunta_informativa(mensaje: str, lineas: list[dict], claves_en_el_mensa
     return bool(_PIDE_UN_RECURSO.search(plegado)) or bool(lineas_nombradas(mensaje, lineas))
 
 
-def derivacion(respuesta: str, mensaje: str, lineas: list[dict], claves_en_el_mensaje: bool = False) -> dict | None:
+def derivacion(
+    respuesta: str,
+    mensaje: str,
+    lineas: list[dict],
+    claves_en_el_mensaje: bool = False,
+    lineas_cortadas: list[str] | tuple[str, ...] = (),
+) -> dict | None:
     """La segunda capa: lo que el evento guarda si Mabel derivó a una línea de crisis.
 
     `None` si la respuesta no nombra ninguna línea de la lista (decisión 52), o si
     el mensaje era una pregunta informativa. Si no, las líneas que nombró, tal
     como están en la lista: lo único que guarda el evento, sin una palabra del
     estudiante ni de Mabel.
+
+    `lineas_cortadas`: las de la lista que nombraba lo que se llevó un corte de la
+    envoltura (`corte["lineas_cortadas"]`). Mabel derivó, aunque el estudiante lea la
+    frase del corte: «Llama a la 106, o si prefieres, la Línea Púrpura (01 8000 112
+    137) te escucha» se corta entera por el número inventado, y sin esto la 106 no
+    contaba (hallazgo 4 de la segunda revisión).
     """
     nombradas = lineas_nombradas(respuesta, lineas)
+    for numero in lineas_cortadas:
+        if numero not in nombradas:
+            nombradas.append(numero)
     if not nombradas or es_pregunta_informativa(mensaje, lineas, claves_en_el_mensaje):
         return None
     return {"lineas_nombradas": nombradas}

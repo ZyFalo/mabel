@@ -302,6 +302,20 @@ def en_la_lista(numero: str, configurados) -> bool:
     return canonico(numero) in lista
 
 
+def lineas_nombradas(texto: str, lineas: list[dict]) -> list[str]:
+    """Los números de la lista que nombra el texto, sin repetir y en el orden en que aparecen.
+
+    Se devuelven como están en la lista, que es como los ve el panel SOS. Con la
+    lectura amplia (`numeros_nombrados`): la de la segunda capa.
+    """
+    nombradas: list[str] = []
+    for numero in numeros_nombrados(texto):
+        for linea in lineas:
+            if en_la_lista(numero, {linea["number"]}) and linea["number"] not in nombradas:
+                nombradas.append(linea["number"])
+    return nombradas
+
+
 def _inequivoco(digitos: str) -> bool:
     """¿Tiene la forma de un número marcable en Colombia que no puede ser otra cosa?
 

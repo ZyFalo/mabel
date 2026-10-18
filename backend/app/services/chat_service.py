@@ -1165,6 +1165,9 @@ class ChatService:
                 user_id=user_id,
                 registrar=not ya_tiene_evento,
                 claves_en_el_mensaje=bool(pre_risk and pre_risk.get("keywords")),
+                # Las de la lista que se llevó un corte de la envoltura: Mabel derivó a
+                # ellas aunque el estudiante lea la frase del corte (hallazgo 4).
+                lineas_cortadas=corte.get("lineas_cortadas") or (),
             )
 
         assistant_safety_flags = (

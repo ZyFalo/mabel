@@ -179,6 +179,7 @@ class GuardrailsService:
         user_id: uuid.UUID,
         registrar: bool = True,
         claves_en_el_mensaje: bool = False,
+        lineas_cortadas: list[str] | tuple[str, ...] = (),
     ) -> dict:
         """La segunda capa: ¿derivó Mabel a una línea de crisis? (decisiones 21 y 52 del PO).
 
@@ -188,6 +189,8 @@ class GuardrailsService:
         que se reconocen como de crisis: las configuradas y las del prompt fijo.
         `claves_en_el_mensaje` dice si el prefiltro encontró alguna clave en el
         mensaje: entonces no es una pregunta informativa, por mucho que lo parezca.
+        `lineas_cortadas`: las de la lista que se llevó un corte de la envoltura
+        (hallazgo 4 de la segunda revisión); cuentan como nombradas.
 
         `registrar=False` analiza igual pero no escribe la fila: el turno ya tiene
         su evento, del prefiltro o del posfiltro, y un turno deja como mucho uno. El
@@ -208,7 +211,7 @@ class GuardrailsService:
         if not await self.config_repo.get_guardrails_enabled():
             return {"risk_detected": False}
 
-        hallada = derivacion(respuesta, mensaje, lineas, claves_en_el_mensaje)
+        hallada = derivacion(respuesta, mensaje, lineas, claves_en_el_mensaje, lineas_cortadas)
         if hallada is None:
             return {"risk_detected": False}
 
