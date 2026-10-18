@@ -287,7 +287,8 @@
 ### #36 — Toast
 - **Archivo**: `frontend/src/components/ui/Toast.tsx`
 - **Store**: `frontend/src/stores/toastStore.ts`
-- **Tipos**: success / error / info / warning. Auto-hide configurable.
+- **Tipos**: success / error / info / warning, cada uno con su icono de `lucide-react` (círculo con check, círculo con aspa, «i», triángulo) desde el 2026-10-17 (DEF-18): antes eran glifos de texto y el de error (✗) quedaba pegado a la × de cerrar. Auto-hide a los 5 s.
+- **Posición**: arriba a la derecha, **bajo la cabecera de la página** (DEF-01, 2026-10-17). Arranca en el mayor de `--header-height` (+ notch) y `--borde-cabecera-de-pagina`, que publica la cabecera de una conversación (`SessionHeader`) con lo que mide de verdad: en el móvil medía 105 px y un aviso tapaba el botón SOS. Fuera del chat y del modo voz la variable no existe y el aviso queda donde siempre, también en el panel.
 
 ### #37 — Modal genérico de confirmación
 - **Archivo**: `frontend/src/components/ui/ConfirmModal.tsx`

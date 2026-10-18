@@ -104,6 +104,36 @@ export default function SessionHeader({
   const menuRef = useRef<HTMLDivElement>(null)
   const botonMenuRef = useRef<HTMLButtonElement>(null)
 
+  // La cabecera publica dónde acaba, para que los avisos empiecen debajo
+  // (`ui/Toast.tsx`). En el móvil llegó a medir 105 px y los avisos, que
+  // arrancaban a 64, tapaban el botón SOS justo cuando fallaba un turno
+  // (DEF-01, 2026-10-17). Se mide en vez de suponerla: un nombre largo, la
+  // muesca o el móvil girado le cambian el alto.
+  //
+  // Se retira al desmontarse, y no es opcional: sin eso, los avisos de Inicio
+  // y del resto de pantallas quedarían para siempre bajo una cabecera que ya
+  // no está. Al pasar del chat al modo voz, React desmonta la una antes de
+  // montar la otra, así que la nueva vuelve a publicarla.
+  const cabeceraRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const cabecera = cabeceraRef.current
+    if (!cabecera) return
+    const raiz = document.documentElement
+    const publicar = () => {
+      const borde = Math.round(cabecera.getBoundingClientRect().bottom)
+      raiz.style.setProperty('--borde-cabecera-de-pagina', `${borde}px`)
+    }
+    publicar()
+    const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publicar)
+    observador?.observe(cabecera)
+    window.addEventListener('resize', publicar)
+    return () => {
+      observador?.disconnect()
+      window.removeEventListener('resize', publicar)
+      raiz.style.removeProperty('--borde-cabecera-de-pagina')
+    }
+  }, [])
+
   useEffect(() => {
     if (!menuAbierto) return
     const alPulsarFuera = (e: MouseEvent) => {
@@ -125,6 +155,7 @@ export default function SessionHeader({
     // del layout, así que no se convierte en el landmark `banner` de la
     // página, que es de la cabecera del sitio.
     <header
+      ref={cabeceraRef}
       className="mobile-fab-safe-left"
       style={{
         // En móvil, 16 px de margen en vez de 24: a 320 px el nombre de la

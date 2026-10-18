@@ -8,14 +8,14 @@
 - [x] 1.6 DEF-16: `SessionHeader.tsx:171`. DEF-17: `index.css:1296`. DEF-18: `Toast.tsx:4-9` y `:63-76`. DEF-19: `ui/SessionExpiredModal.tsx:123` y `index.css:511-523`. DEF-20: `Settings.tsx:1307` y `:1311`
 - [x] 1.7 DEF-21: `layout/StudentSidebarV3.tsx:429-494`, el menú absoluto sobre las filas vecinas. DEF-22: `auth/AuthShell.tsx:155-184`. DEF-23: `pages/Consent.tsx:178`, `Onboarding.tsx:197`, `ConsentRejected.tsx:20`, `ConsentRequired.tsx:79`
 - [x] 1.8 Las decisiones 24 y 25: `tts_voice` en `Chat.tsx:154`, `Settings.tsx:145`, `Onboarding.tsx:51`, `stores/preferencesStore.ts:8`; `subtitles` en `Chat.tsx:153`, `Settings.tsx:144`, `Onboarding.tsx:45`; `AccesibilidadSection` latente en `Settings.tsx:931-976`
-- [ ] 1.9 Líneas base al empezar: pytest 2701 (28 saltadas, 15 xfail); vitest 719; eslint 18 avisos; tsc sin errores
+- [x] 1.9 Líneas base, ya sobre B1 (`release/testing` = `114b404`, 2026-10-17): pytest 2875 (33 saltadas, 25 xfail); vitest 727 en 71 archivos; eslint 18 avisos; tsc sin errores. Sobre `d7f35b4` eran 2701 y 719
 
 ## 2. Avisos y SOS (G1: DEF-01, DEF-18)
 
-- [ ] 2.1 Prueba: el contenedor de avisos usa el borde de la cabecera; la cabecera lo publica y lo quita; el aviso de error lleva un icono SVG y no «✗» (`components/ui/__pruebas__/aviso-bajo-la-cabecera.test.tsx`)
-- [ ] 2.2 `SessionHeader` publica `--borde-cabecera-de-pagina`; `Toast` arranca bajo él y usa iconos de lucide
+- [x] 2.1 Prueba: el contenedor de avisos usa el borde de la cabecera; la cabecera lo publica y lo quita; el aviso de error lleva un icono SVG y no «✗» (`components/ui/__pruebas__/aviso-bajo-la-cabecera.test.tsx`, 4). Caían las cuatro con el código de antes (2026-10-17)
+- [x] 2.2 `SessionHeader` publica `--borde-cabecera-de-pagina`; `Toast` arranca bajo él y usa iconos de lucide (2026-10-17)
 - [ ] 2.3 e2e `aviso-sobre-sos.spec.ts`: con un aviso abierto en el chat del móvil (390 y 320), el SOS no queda tapado
-- [ ] 2.4 Mutaciones D1E-M1, D1E-M2 y D1E-M3
+- [x] 2.4 Mutaciones D1E-M1, D1E-M2 y D1E-M3: caen las tres (2026-10-17)
 
 ## 3. Defectos de maquetación (DEF-02, 06, 07, 08, 16, 17)
 
