@@ -957,6 +957,47 @@ El Agente 12 (Ethics, Privacy & Compliance) recomienda revisión trimestral del 
 
 ---
 
+## 8.bis Entregar el repositorio: clonar, no copiar la carpeta
+
+Cambio `proteccion-de-secretos` (2026-10-18), a partir de la revisión de secretos del historial del 2026-10-17. El historial no tiene ninguna clave de servicio real, y no se reescribe (decisión del PO). Lo que sí puede llevar una entrega son los archivos que el repositorio ignora y que viven en tu disco.
+
+### 8.bis.1 Cómo se entrega
+
+- **`git clone`**, o dando acceso al repositorio de GitHub (privado).
+- **`git archive --format=zip -o mabel.zip HEAD`** para un archivo suelto: lleva el árbol de HEAD, sin historial.
+- **Nunca copiando la carpeta** (arrastrarla a un disco, comprimirla entera, subirla a un Drive).
+
+### 8.bis.2 Por qué no se copia la carpeta
+
+La carpeta trae lo que git ignora, y de eso no hay nada que quieras dar:
+- **El `.env`**, con las claves del equipo. Suele estar con permisos `644`, legible por todos los usuarios del sistema.
+- **Los ajustes locales de Claude Code** (el `settings.local.json` de la carpeta `.claude`) y **`.claude/worktrees/`** (copias del árbol de trabajo de los agentes, con lo que cada una tenga a su lado). Solo los ignoraba el archivo global del PO, no el repositorio; desde el cambio `proteccion-de-secretos` los ignora `.gitignore`, pero eso protege un `git add`, no una copia de carpeta.
+- **`backend/.venv`** y **`frontend/node_modules`** (cientos de MB que no sirven en otra máquina).
+- **Las piezas inalcanzables de `.git`**: commits y blobs que nunca se subieron (versiones reescritas antes de subir, trabajo en curso). La revisión del 2026-10-17 encontró 6 commits y 116 blobs así; un clon trae solo lo que se subió.
+
+### 8.bis.3 Antes de entregar
+
+```bash
+chmod 600 .env                                   # mientras el .env siga en tu máquina
+python3 scripts/buscar_secretos.py --arbol       # HEAD, sin hallazgos; es lo que mira el CI
+```
+
+`--arbol` mira el árbol de HEAD (lo que un clon o `git archive` entregan), no el disco: un cambio sin confirmar no lo ve. Lo que **no** mira: el historial anterior (no se reescribe) ni una clave con un formato que el guion no conoce. Qué reconoce y qué no: `docs/TESTING_STRATEGY.md` §5.
+
+### 8.bis.4 Lo que sigue en el historial aunque se haga todo lo anterior
+
+Los correos de autor de los commits, la URL del servidor del modelo en Modal (pública por decisión del PO, que lo deja sin clave: §4.3), los `.docx` históricos de la tesis (retirados del árbol el 2026-09-06) y tres restos que este cambio sacó del árbol y que siguen en commits antiguos: la contraseña de la base local de desarrollo de dos `spec.md` de OpenSpec, un ejemplo de contraseña de administrador de `.env.example` y una captura con datos personales del PO. Solo reescribir el historial los quitaría, y el PO lo excluyó.
+
+### 8.bis.5 Lo que rota el PO (no lo hace el código)
+
+Antes de que entren estudiantes o de abrir el repositorio, y por orden:
+1. **Lo que traía la copia filtrada del `.env`** que viajó dentro del `.rar` `mabel-main-F` (integrado el 2026-09-07, sin el `.env`, que nunca se versionó). El repositorio no dice qué traía. Si traía la `DATABASE_URL` de producción, rotar la contraseña de Postgres en Railway (regenerarla, redesplegar `web` y el cron, comprobar `/api/v1/health` y el inicio de sesión) y retirar esa copia de donde esté. `JWT_SECRET` queda fuera: es la decisión SEG-12 (riesgo aceptado el 2026-09-08), y rotarlo cierra todas las sesiones.
+2. **La clave de Google/Gemini** del `.env` local, por precaución (pudo viajar en esa misma copia): crear una nueva en Google AI Studio, borrar la vieja y actualizar `GEMINI_API_KEY` y `LLM_API_KEY`.
+3. **Comprobar que producción no usa valores de ejemplo**: que la contraseña del administrador no sea ninguna de las que alguna vez estuvieron en un ejemplo de este repositorio (cambiarla desde el pie del menú del panel, «Cambiar contraseña»), y que el `JWT_SECRET` no sea el de ejemplo de §3.3.
+4. **GitHub**, Settings → Code security: si el plan lo incluye, activar el escaneo de secretos y la protección de subida. Depende de la cuenta; el CI ya hace su propia comprobación.
+
+---
+
 ## 9. Recursos externos
 
 | Recurso | URL |

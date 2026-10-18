@@ -9,6 +9,19 @@
 **/.next
 **/.cache
 
+# Ningún secreto entra en la imagen (cambio `proteccion-de-secretos`,
+# 2026-10-18). El `Dockerfile` hace `COPY backend/ ./` y `COPY frontend/ ./`:
+# un `backend/.env` o un `.env.production` olvidado en esas carpetas se habría
+# copiado a la imagen y viajaría con ella a Railway. La plantilla
+# `.env.example` sí puede ir (solo lleva marcadores). La última regla que casa
+# gana, así que la negación va después. `backend/tests/test_despliegue.py`
+# falla si un `.env` o un `.env.*` pudiera entrar.
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+
 backend/uploads
 # El build del frontend que se copia a mano para las e2e del proyecto `build`: la imagen trae el suyo.
 backend/static

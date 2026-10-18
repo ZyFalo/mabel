@@ -127,3 +127,18 @@ Verificado el 2026-10-18 sobre `618a71d` (`release/testing`), con git, Python 3.
 **Medición:** `python3 scripts/buscar_secretos.py --arbol` sobre el árbol final, con el número de archivos y el tiempo. Se espera 0 hallazgos.
 
 **Comprobación en producción:** ninguna. No se despliega código de la aplicación: solo cambian el `.dockerignore` (la imagen deja de poder llevar un `.env`) y el CI. Tras el paso a `master`, el PO ve el paso «Buscar secretos en el árbol» en verde en GitHub Actions.
+
+## Resultados de la validación (2026-10-18)
+
+**Mutaciones: las 48 caen** (MS1 a MS48), cada una en la prueba que el cuadro nombra y con el mensaje esperado, y las 48 restauran idénticas (`cmp`, que hace `mutar.py`). Cada mutación corrió la suite entera de pytest; las que rompen más de una prueba lo hacen porque el cambio toca una guarda que varias leen (por ejemplo, MS18 rompe 24: la lista de permitidos con un prefijo vacío deja pasar cualquier clave de una URL).
+
+**Contra el repositorio de antes** (`7d150cc`, con el guion y las pruebas copiados): caen 23 de las 26 rutas de `.gitignore` (las otras 3 ya se ignoraban), las 15 rutas de la imagen, la compose, el paso del CI, el bloqueo del gancho y su instalación desde un worktree. Es la prueba de que estas protecciones no estaban.
+
+**Medición:** `python3 scripts/buscar_secretos.py --arbol` sobre el árbol de este cambio: 1085 archivos rastreados en HEAD con el último commit, 0 hallazgos, 2 s. Sobre el árbol de `618a71d`, con el guion y sin la limpieza: 2 hallazgos, que eran H1.
+
+**Suite completa:** 3947 pasan, 78 saltadas y 27 xfail (línea base al empezar, sin este cambio: 3721, 78 y 27); `ruff check --no-cache app tests scripts` sin avisos; `scripts/verify_docs.py` con 0 violaciones; `openspec validate proteccion-de-secretos --strict` válido.
+
+**Desviaciones del plan**, dichas:
+- Los commits van en este orden: OpenSpec, **limpieza de los tres restos** y después protecciones y comprobación. El encargo las pedía al revés, pero con ese orden el commit de las protecciones habría dejado en rojo `test_el_arbol_del_repositorio_no_tiene_secretos` (H1 seguía en HEAD). Así cada commit deja el árbol en 0 hallazgos.
+- `scripts/buscar_secretos.py` y su archivo de pruebas se escribieron juntos y no la prueba primero (tarea 3.1); lo que prueba que las pruebas valen es la guarda invertida de arriba.
+- La verificación de que la lista de permitidos no esconde una clave de proveedor es estructural (solo `url-con-clave` y `hexadecimal` la consultan): ningún prefijo permitido puede ser el comienzo de una clave de proveedor, así que no hay un caso de comportamiento que escribir.

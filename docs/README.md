@@ -170,7 +170,7 @@ El motivo es obligatorio. La excepción **caduca sola**: si el archivo vuelve a 
 
 **Archivar un cambio de OpenSpec** mueve `openspec/changes/<cambio>/` a `openspec/changes/archive/<fecha>-<cambio>/`. Las citas a la ruta vieja pasan a ser violaciones: se corrigen en el mismo commit del archivado.
 
-Pre-commit hook (informativo: usa `--report-only`; el que bloquea es el CI):
+Pre-commit hook (la parte de documentos es informativa: usa `--report-only`, y el que bloquea es el CI; la búsqueda de secretos **sí bloquea**, ver `docs/LOCAL_DEV_SETUP.md` §8.bis):
 ```bash
 bash scripts/install_pre_commit_hook.sh
 ```

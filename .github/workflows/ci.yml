@@ -215,6 +215,22 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements-dev.lock
 
+      - name: Buscar secretos en el árbol
+        # BLOQUEA (desde 2026-10-18, cambio `proteccion-de-secretos`): una clave
+        # de proveedor, un JWT, una clave privada, una URL con `usuario:clave@` o
+        # un hexadecimal largo asignado a un `*SECRET*`/`*KEY*` en cualquier
+        # archivo rastreado ponen el CI en rojo. Mira el ÁRBOL de HEAD y no el
+        # rango de commits del push: un push de una rama nueva no trae `before`
+        # (llega como `000…0`), y un rango que no se puede delimitar no se puede
+        # comprobar; el árbol siempre se puede. La contrapartida es que un secreto
+        # ya viejo en el historial no se ve aquí: no se reescribe el historial
+        # (decisión del PO), y la revisión del 2026-10-17 lo cubrió. No imprime
+        # el valor, solo archivo, línea y tipo. Solo biblioteca estándar: el job
+        # ya tiene Python y no hace falta instalar nada; por eso va antes de instalar
+        # dependencias, para que un fallo de pip no lo deje sin correr. Sin
+        # `continue-on-error`.
+        run: python scripts/buscar_secretos.py --arbol
+
       - name: Instalar dependencias
         # Hace falta PyYAML (el frontmatter de los agentes). Sin él el
         # verificador sale con 2, un error del entorno, y no con 15

@@ -88,6 +88,8 @@ docker compose ps           # debe mostrar el container running
 
 Si tienes otro Postgres en 5433, edita `docker-compose.yml` para usar otro puerto y ajusta `DATABASE_URL`.
 
+**La base solo escucha en tu máquina.** La compose publica el puerto en `127.0.0.1` (`127.0.0.1:5433:5432`), no en todas las interfaces: la contraseña de esa base (`mabel_dev`) está en el repositorio, y desde otra máquina de la red no se tiene que poder entrar con ella. Si algún día necesitas alcanzarla desde otro equipo, usa un túnel (`ssh -L`) y no vuelvas a publicarla abierta; `backend/tests/test_proteccion_de_secretos.py` falla si un puerto de la compose no empieza por `127.0.0.1:`. Ya estaba levantada con la configuración anterior: `docker compose up -d` la recrea con el puerto nuevo.
+
 ---
 
 ## 4. Backend (FastAPI)
@@ -223,6 +225,26 @@ cd frontend && npx tsc --noEmit
 cd frontend && npm run build
 # Output en frontend/dist/ — esto es lo que el Dockerfile copia a /app/static
 ```
+
+### 8.bis El gancho de pre-commit y los secretos
+
+Cada clon instala el gancho **una vez** (los ganchos de git no se versionan, así que un clon nuevo no lo trae):
+
+```bash
+bash scripts/install_pre_commit_hook.sh     # idempotente; desde un worktree también vale
+```
+
+Antes de cada commit hace dos cosas:
+
+1. **Bloquea si lo preparado trae un secreto.** Corre `python3 scripts/buscar_secretos.py --preparado` sobre el **índice** (lo que `git commit` guardaría, no el archivo del disco), toque o no documentos. Busca claves de proveedor (Google, OpenAI, Anthropic, Resend, Modal, GitHub, Hugging Face…), JWT, claves privadas, URL con `usuario:clave@` y un hexadecimal largo asignado a un `*SECRET*` o una `*KEY*`. Un hallazgo (salida 1) y no haber podido comprobar (salida 2) detienen el commit.
+2. **Avisa de referencias rotas en los documentos**, si el commit toca `docs/`, `CLAUDE.md` o un agente. Esta parte no bloquea: las violaciones las bloquea el CI.
+
+**Si encuentra algo**, el aviso dice archivo, línea y tipo, y del valor solo su longitud y, como mucho, los primeros caracteres: nunca el valor ni la línea. Qué hacer:
+- *Es una clave real*: quítala del archivo, vuelve a prepararlo (`git add`) y **rótala** en el servicio que la emitió. Si ya la habías subido, el historial la conserva: no basta con borrarla.
+- *Es un marcador o un valor de prueba*: escribe un marcador entre ángulos (`<contraseña>`, `<clave-del-servidor-del-modelo>`), que nunca se bloquea. Si de verdad tiene que ser un valor, añádelo a la lista de permitidos de `scripts/buscar_secretos.py` **con su porqué** (la lista es exacta, sin comodines, y una prueba lo exige).
+- Saltarse el gancho (`git commit --no-verify`) solo mueve el aviso al CI, que corre la misma comprobación sobre el árbol entero (`docs/TESTING_STRATEGY.md` §5) y también bloquea.
+
+Sin instalar el gancho también puedes mirar a mano: `python3 scripts/buscar_secretos.py --preparado` (lo que vas a subir) y `--arbol` (todo lo rastreado en HEAD, lo que mira el CI). `.gitignore` ya ignora `.env.*` (menos `.env.example`), las claves `.pem` y `.key`, `credentials*.json`, `.mabel/` y `prod-readonly.env`, y el `.dockerignore` no deja entrar ningún `.env` en la imagen.
 
 ---
 

@@ -3,6 +3,31 @@
 .env.local
 .env.*.local
 
+# Secretos y copias de entornos (cambio `proteccion-de-secretos`, 2026-10-18).
+# Hasta entonces solo `.env`, `.env.local` y `.env.*.local` estaban ignorados:
+# un `.env.production` o un `.env.staging` se habrían podido añadir con un
+# `git add .` y nada lo habría impedido. `.env.example` se conserva por la
+# negación: es la plantilla que `backend/tests/test_configuracion.py` mantiene
+# al día con `Settings`.
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+service-account*.json
+*.rar
+*.7z
+*.dump
+*.sql.gz
+.mabel/
+prod-readonly.env
+.claude/settings.local.json
+.claude/worktrees/
+
 # Python
 __pycache__/
 *.py[cod]

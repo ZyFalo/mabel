@@ -184,3 +184,58 @@ def test_el_build_del_frontend_recibe_el_hash_del_commit():
         and ";" not in orden
         and "&&" not in orden
     ), f"el build no recibe el hash del commit como VITE_APP_VERSION: {orden!r}"
+
+
+# --- Ningún secreto entra en la imagen (cambio `proteccion-de-secretos`) -----------
+#
+# El `Dockerfile` hace `COPY backend/ ./` y `COPY frontend/ ./`, y el contexto de
+# construcción es la raíz. Hasta el 2026-10-18 el `.dockerignore` no excluía
+# `.env*`: un `backend/.env`, un `.env.production` o una clave `.pem` olvidados en
+# esas carpetas se habrían copiado a la imagen, y la imagen viaja a Railway.
+
+# Rutas que no pueden entrar, a varias profundidades: la raíz, una carpeta que el
+# Dockerfile copia entera y otra más hondo.
+RUTAS_QUE_NO_VIAJAN = [
+    ".env",
+    "backend/.env",
+    "frontend/.env",
+    "backend/app/.env",
+    ".env.local",
+    ".env.production",
+    ".env.staging",
+    ".env.prod",
+    "backend/.env.production",
+    "backend/app/core/.env.local",
+    "frontend/.env.development.local",
+    "clave.pem",
+    "backend/certificados/servidor.pem",
+    "backend/certificados/privada/servidor.key",
+    "frontend/clave.key",
+]
+
+
+@pytest.mark.parametrize("ruta", RUTAS_QUE_NO_VIAJAN)
+def test_ningun_secreto_viaja_en_la_imagen(ruta):
+    """Un `.env`, un `.env.*` (menos la plantilla), un `.pem` y un `.key` quedan fuera, a cualquier profundidad."""
+    assert _excluido(ruta), f"{ruta} viajaría en la imagen: el .dockerignore no lo excluye"
+
+
+def test_la_plantilla_de_entorno_no_se_excluye_por_error():
+    """La negación `!**/.env.example` va después de `**/.env.*`: la última regla que casa gana."""
+    assert not _excluido(".env.example"), "la plantilla .env.example quedó fuera: `.env.*` le gana a su negación"
+    assert not _excluido("backend/.env.example")
+
+
+def test_ningun_archivo_de_secretos_real_viaja_en_la_imagen():
+    """Lo que de verdad hay en el disco: el `.env` de quien construye la imagen en su máquina, por ejemplo."""
+    ignorar = {".git", "node_modules", ".venv", "__pycache__", "dist", ".claude"}
+    de_secretos = re.compile(r"^(\.env(\..+)?|.+\.(pem|key))$")
+    encontrados = []
+    for carpeta, subcarpetas, nombres in os.walk(RAIZ):
+        subcarpetas[:] = [s for s in subcarpetas if s not in ignorar]
+        for nombre in nombres:
+            if de_secretos.match(nombre) and nombre != ".env.example":
+                encontrados.append((Path(carpeta) / nombre).relative_to(RAIZ).as_posix())
+
+    for ruta in encontrados:
+        assert _excluido(ruta), f"{ruta} existe en el disco y viajaría en la imagen"

@@ -87,6 +87,27 @@ def test_el_job_de_documentacion_bloquea():
     )
 
 
+def test_el_ci_busca_secretos_en_el_arbol():
+    """Un secreto en cualquier archivo rastreado pone el CI en rojo (cambio `proteccion-de-secretos`).
+
+    Va en el job `documentacion`: ya hace un checkout completo, tiene Python y no
+    instala nada que el guion necesite (solo biblioteca estándar). Mira el árbol
+    (`--arbol`) y no el rango de commits: un push de una rama nueva no trae `before`.
+    Que el paso exista, con ese modo y sin una salida que lo apague, es lo que se
+    comprueba; que encuentre lo que debe lo prueba `test_buscar_secretos.py`.
+    """
+    job = _job("documentacion")
+    pasos = [paso for paso in job["steps"] if "scripts/buscar_secretos.py" in paso.get("run", "")]
+
+    assert len(pasos) == 1, f"«documentacion» tendría que buscar secretos una vez; lo hace {len(pasos)} veces"
+    orden = pasos[0]["run"]
+    assert "--arbol" in orden and "--preparado" not in orden, f"el CI busca secretos con otro modo: {orden!r}"
+    assert not re.search(r"\|\||;|&&|--help|\btrue\b", orden), (
+        f"la orden de buscar secretos lleva una salida que puede apagarla: {orden!r}"
+    )
+    assert _bloquea(pasos[0].get("continue-on-error")), "el paso de buscar secretos lleva continue-on-error"
+
+
 # --- El job `postgres` (Q-3) ----------------------------------------------------
 
 # La versión mayor de producción (18.6). Subirla o bajarla es una decisión que

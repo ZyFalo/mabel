@@ -141,7 +141,9 @@ Mabel-IA/
 ├── db/
 │   └── schema_postgresql.sql  # DDL (13 tablas, 102 columnas)
 ├── scripts/
-│   └── verify_docs.py        # Drift docs vs codigo (pre-commit)
+│   ├── verify_docs.py        # Drift docs vs codigo (pre-commit, informativo; el CI bloquea)
+│   ├── buscar_secretos.py    # Claves y credenciales en lo preparado/en el arbol (pre-commit y CI, bloquea)
+│   └── install_pre_commit_hook.sh
 ├── docker-compose.yml
 ├── .env.example
 └── CLAUDE.md
