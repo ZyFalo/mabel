@@ -220,6 +220,19 @@ interface ChatState {
   endSession: (sessionId: string) => Promise<void>
   loadPreferences: () => Promise<void>
   clearRisk: () => void
+  /**
+   * Deja el almacén como al entrar sin conversaciones: lo que tenía de ellas
+   * (la lista, la que se mira, el hilo, los saludos pendientes, lo que se
+   * estaba escribiendo o cargando…) vuelve a su valor inicial. Lo llama «Borrar
+   * todas mis conversaciones» cuando el servidor ya las borró.
+   *
+   * Vacía TODO lo que el almacén declara, sin una lista de campos aquí: un campo
+   * nuevo con datos de una conversación queda cubierto sin acordarse de
+   * añadirlo. Lo único que sobrevive es `saveHistoryEnabled`, que es la
+   * preferencia «guardar historial» y no un dato de ninguna conversación.
+   * `stores/__pruebas__/vaciar-historial.test.ts` lo vigila campo por campo.
+   */
+  vaciarHistorial: () => void
 }
 
 /**
@@ -721,5 +734,10 @@ export const useChatStore = create<ChatState>((set) => ({
 
   clearRisk: () => {
     set({ riskDetected: false })
+  },
+
+  vaciarHistorial: () => {
+    const { saveHistoryEnabled } = useChatStore.getState()
+    set({ ...useChatStore.getInitialState(), saveHistoryEnabled })
   },
 }))

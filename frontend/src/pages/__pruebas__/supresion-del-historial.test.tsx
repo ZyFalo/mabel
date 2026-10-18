@@ -10,6 +10,7 @@ import { useAuthStore } from '../../stores/authStore'
 import { useChatStore } from '../../stores/chatStore'
 import { useToastStore } from '../../stores/toastStore'
 import { usePreferencesStore, type PreferencesData } from '../../stores/preferencesStore'
+import { camposConDatos, ensuciar } from '../../test/almacen-del-chat'
 
 /**
  * «Borrar todas mis conversaciones», en Ajustes → «Mis datos»
@@ -141,12 +142,14 @@ describe('Ajustes → Mis datos → Borrar todas mis conversaciones', () => {
       loading: false,
       hasPreferences: true,
     })
+    // Todos los campos del almacén con datos (los que tenga el día que se corra
+    // la prueba), y encima una conversación de verdad.
+    ensuciar()
     useChatStore.setState({
       sessions: [SESION, { ...SESION, id: 's2' }],
       currentSession: SESION,
       messages: [{ id: 'm1', role: 'user', content: 'hola', created_at: '2026-10-17T18:00:00Z' }],
       messagesSessionId: 's1',
-      saludosPendientes: {},
     })
   })
   afterEach(() => {
@@ -253,12 +256,13 @@ describe('Ajustes → Mis datos → Borrar todas mis conversaciones', () => {
       'el historial siguió en la caché del navegador',
     ).toBe(false)
     expect(vivas.has('mabel-google-fonts'), 'se borró una caché que no es de la API').toBe(true)
-    // El chat en memoria queda sin conversación y sin hilo.
-    const chat = useChatStore.getState()
-    expect(chat.sessions, 'la barra lateral sigue con conversaciones borradas').toEqual([])
-    expect(chat.currentSession).toBeNull()
-    expect(chat.messages).toEqual([])
-    expect(chat.messagesSessionId).toBeNull()
+    // El chat en memoria queda como al entrar sin conversaciones: todos sus
+    // campos, no los que esta prueba conozca. Solo sobrevive la preferencia de
+    // guardar historial, que no es de ninguna conversación.
+    expect(
+      camposConDatos(['saveHistoryEnabled']),
+      'estos campos del chat en memoria siguen con datos de lo que se borró',
+    ).toEqual([])
     // Avisa de cuántas y cierra Ajustes.
     expect(useToastStore.getState().toasts.map((t) => [t.type, t.message])).toEqual([
       ['success', 'Se borraron 3 conversaciones.'],
@@ -298,6 +302,7 @@ describe('Ajustes → Mis datos → Borrar todas mis conversaciones', () => {
     // Lo que no se borró en el servidor no se borra del navegador ni de la memoria.
     expect(vivas.has('mabel-sessions-history')).toBe(true)
     expect(useChatStore.getState().sessions).toHaveLength(2)
+    expect(camposConDatos(['saveHistoryEnabled'])).not.toEqual([])
     // El diálogo sigue ahí, con la palabra escrita, para reintentar.
     expect(within(dialogo).getByRole('button', { name: 'Borrar todo' })).toBeEnabled()
   })

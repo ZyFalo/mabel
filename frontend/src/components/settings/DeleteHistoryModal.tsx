@@ -80,16 +80,7 @@ export default function DeleteHistoryModal({ open, onClose, onDeleted }: DeleteH
       // Lo que el navegador guardó del historial se va con él: la caché del
       // service worker y lo que el chat y la barra lateral tienen en memoria.
       await purgarCachesDeLaApi()
-      useChatStore.setState({
-        sessions: [],
-        currentSession: null,
-        messages: [],
-        messagesSessionId: null,
-        saludosPendientes: {},
-        isStreaming: false,
-        streamingText: '',
-        riskDetected: false,
-      })
+      useChatStore.getState().vaciarHistorial()
       addToast({ type: 'success', message: avisoDeBorrado(borradas) })
       onDeleted()
       navigate('/home')
