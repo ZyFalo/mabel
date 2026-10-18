@@ -273,6 +273,15 @@ FORMAS_DE_UN_NUMERO = [
     pytest.param("3001234567", "300 123 4568", False, id="otro-movil"),
     pytest.param("3001234567", "123 4567", False, id="un-movil-no-es-un-fijo"),
     pytest.param("106", "107", False, id="otra-linea"),
+    # Solo los indicativos que existieron (1, 2, 4, 5, 6, 7, 8; 601…608 sin el 603):
+    # el 3 es de los móviles y el 9 no fue de nadie (tercera revisión de lo integrado).
+    pytest.param("6025460600", "2 546 0600", True, id="indicativo-viejo-de-cali"),
+    pytest.param("6015460600", "35460600", False, id="el-3-no-fue-indicativo"),
+    pytest.param("6015460600", "95460600", False, id="el-9-no-fue-indicativo"),
+    pytest.param("6015460600", "603 546 0600", False, id="el-603-no-existe"),
+    pytest.param("5460600", "0 3 546 0600", False, id="el-0-con-el-3-no"),
+    pytest.param("5460600", "03 3 546 0600", False, id="el-03-con-el-3-no"),
+    pytest.param("5460600", "+57 3 546 0600", False, id="el-pais-con-el-3-no"),
 ]
 
 

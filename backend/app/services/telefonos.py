@@ -255,6 +255,12 @@ def numeros_nombrados(texto: str) -> list[str]:
     return numeros
 
 
+# Los indicativos de fijo que existieron: 1, 2, 4, 5, 6, 7 y 8, y desde 2021 los mismos
+# tras el 60 (601…608, sin el 603). El 3 es de los móviles y el 9 no fue de nadie: con
+# ellos, «35460600» pasaba por la línea configurada 601 546 0600 (tercera revisión).
+_INDICATIVOS = "1245678"
+
+
 def canonico(numero: str) -> str:
     """La forma con que se comparan dos números: la misma para todas las maneras
     válidas de escribir un número en Colombia (hallazgo 5 de la segunda revisión).
@@ -262,7 +268,7 @@ def canonico(numero: str) -> str:
     - El país, «+57» o «0057», no cuenta si lo que queda es un número nacional: una
       línea de tres cifras, uno de diez o un fijo viejo con su indicativo.
     - Un fijo es sus siete cifras, con el indicativo que sea: el de diez cifras
-      (601…608), el viejo de una cifra (1…8), con un 0 delante («01 546 0600») o
+      (601…608, sin el 603), el viejo de una cifra (1, 2, 4…8), con un 0 delante («01 546 0600») o
       con el 03 de llamar desde un celular («031 546 0600»). Una línea configurada
       como «5460600» casa con «601 546 0600», y al revés. A sabiendas, también con
       la misma en otra ciudad («604 546 0600»): ante la duda, no se corta.
@@ -272,18 +278,18 @@ def canonico(numero: str) -> str:
     for pais in ("0057", "57"):
         if d.startswith(pais):
             resto = d[len(pais) :]
-            if len(resto) in (3, 10) or (len(resto) == 8 and resto[0] in "12345678"):
+            if len(resto) in (3, 10) or (len(resto) == 8 and resto[0] in _INDICATIVOS):
                 d = resto
                 break
     if len(d) == 11 and d.startswith("18000"):
         d = "0" + d
-    if len(d) == 10 and d[0] == "0" and d[1] == "3" and d[2] in "12345678":
+    if len(d) == 10 and d[0] == "0" and d[1] == "3" and d[2] in _INDICATIVOS:
         return "fijo:" + d[3:]
-    if len(d) == 10 and d.startswith("60") and d[2] in "12345678":
+    if len(d) == 10 and d.startswith("60") and d[2] in _INDICATIVOS:
         return "fijo:" + d[3:]
-    if len(d) == 9 and d[0] == "0" and d[1] in "12345678":
+    if len(d) == 9 and d[0] == "0" and d[1] in _INDICATIVOS:
         return "fijo:" + d[2:]
-    if len(d) == 8 and d[0] in "12345678":
+    if len(d) == 8 and d[0] in _INDICATIVOS:
         return "fijo:" + d[1:]
     if len(d) == 7:
         return "fijo:" + d
