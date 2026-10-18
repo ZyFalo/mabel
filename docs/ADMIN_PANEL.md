@@ -328,6 +328,15 @@ Endpoints:
 - `PATCH /api/v1/admin/reports/{report_id}` (transición de estado)
 - `GET /api/v1/admin/reports/export.csv` (D-08; `reporter_id_hash` en su propio espacio de seudónimos desde el 2026-09-22, porque este listado devuelve el `reporter_id` real; desde el 2026-10-17 lee todas las filas con una sola consulta, sin `OFFSET` ni recuento por página: 10 s con 50 000 filas pasaron a 0,6 s, y el archivo sale idéntico byte a byte)
 
+**Cómo se lee (2026-10-17, cambio `repaso-del-panel`).**
+- **Las tres cifras** («Sin atender», «Revisados hoy», «Tiempo hasta la revisión») van en `FranjaDeCifras`: tarjetas desde 640 px y, en el móvil, una sola caja con una fila por cifra. Apiladas ocupaban 540 px antes de la primera fila. El tiempo se escribe con coma decimal («6,4 h»).
+- **La severidad** es `DistintivoDeSeveridad origen="reporte"`, la misma de la cola y del Resumen: con `role="img"` y la palabra del nivel en su nombre, un 5 en rojo claro y sin aviso (la eligió el estudiante), y un reporte sin severidad dice «—» con su motivo, «Sin severidad: el estudiante no la indicó». La copia propia (`SeverityBadge`) pintaba un cuadro vacío con «Severidad null» como nombre (⑬-N1).
+- **Los motivos** son `Chip color` (una categoría, no un estado): inventada en ámbar, dañino en rojo, privacidad en azul, poca empatía en el rojo de marca y otro en gris. Tenían su propia base de píldora.
+- **La columna «Estudiante»** dice «Ver ficha», con el código al lado como dato secundario; el nombre accesible del enlace lleva el código («Ver ficha del estudiante 42584ee0»). Era un código hexadecimal que no decía que se podía pulsar ni adónde llevaba.
+- **El detalle**, en el orden de lo que se viene a hacer: lo que escribió el estudiante, el cambio de estado, las notas, y al final los códigos. El motivo, la gravedad y la fecha no se repiten: están en la fila. La caja de las palabras del estudiante pintaba un borde negro: sus dos clases de Tailwind no existían en el tema.
+- **La tabla** se pinta como tarjetas por debajo de 720 px de contenedor, con el motivo de título.
+- Pruebas: `severidad-en-el-panel.test.tsx` (con Reportes, y la mutación D1P-M11) y `estados-de-eventos-en-el-panel.test.tsx`; axe en Chromium sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px con un reporte desplegado.
+
 ### 5.1 Máquina de estados (post-fix)
 
 ```

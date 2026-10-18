@@ -4,17 +4,19 @@ import apiClient from '../../api/client'
 import DataTable, { DataTableColumn } from '../../components/admin/DataTable'
 import FilterBar from '../../components/admin/FilterBar'
 import Pagination from '../../components/admin/Pagination'
-import MetricCard from '../../components/admin/MetricCard'
+import FranjaDeCifras from '../../components/admin/FranjaDeCifras'
 import ExportCsvButton from '../../components/admin/ExportCsvButton'
 import InfoHint from '../../components/admin/InfoHint'
 import BannerDeError from '../../components/admin/BannerDeError'
 import RangoDeFechas from '../../components/admin/RangoDeFechas'
-import Chip from '../../components/admin/Chip'
+import Chip, { type ColorDeChip } from '../../components/admin/Chip'
+import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
+import { DistintivoDeSeveridad } from '../../components/admin/Severidad'
 import { useToastStore } from '../../stores/toastStore'
 import { useListadoAdmin } from '../../hooks/useListadoAdmin'
 import { fechaYHora } from '../../utils/formatoDeFechas'
 import { formatApiError } from '../../utils/apiError'
-import { SEVERITY_LABELS, severityLong } from '../../utils/severity'
+import { SEVERITY_LABELS } from '../../utils/severity'
 import { REPORT_REASON_LABEL } from '../../constants/reportReasons'
 import { NOTA_DE_REVISION_MAX } from '../../constants/notasDeRevision'
 
@@ -43,7 +45,7 @@ interface ReportAdminItem {
   reporter_id: string
   reporter_id_truncated: string
   reason: ReportReason | string
-  severity: number
+  severity: number | null
   status: ReportStatus | string
   created_at: string
   triaged_at: string | null
@@ -91,28 +93,16 @@ const DEFAULT_FILTERS: FiltersState = {
 // (`chat/ReportModal`): ver el porqué en `constants/reportReasons.ts`.
 const REASON_LABELS = REPORT_REASON_LABEL
 
-const REASON_CHIP_STYLES: Record<string, React.CSSProperties> = {
-  hallucination: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  harmful: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
-  privacy: {
-    background: 'var(--info-50)',
-    color: 'var(--info-600)',
-    borderColor: 'rgba(37, 99, 235, 0.25)',
-  },
-  low_empathy: {
-    background: 'var(--mabel-50)',
-    color: 'var(--mabel-700)',
-    borderColor: 'var(--mabel-200)',
-  },
-  other: { background: 'var(--ink-100)', color: 'var(--ink-600)', borderColor: 'var(--ink-200)' },
+// El color de cada motivo. Es una CATEGORÍA, no un estado, así que va por
+// `color` y no por `tono` (ver `Chip`). Hasta el 2026-10-17 los motivos
+// tenían su propia base de píldora (`chipBaseStyle`), con sus propios colores
+// en crudo (⑬).
+const COLOR_DEL_MOTIVO: Record<string, ColorDeChip> = {
+  hallucination: 'ambar',
+  harmful: 'rojo',
+  privacy: 'azul',
+  low_empathy: 'marca',
+  other: 'gris',
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -125,40 +115,12 @@ const STATUS_LABELS: Record<string, string> = {
 // Qué reclama cada estado de quien atiende la bandeja: sin atender es rojo,
 // en revisión ámbar, resuelto verde, descartado gris. El vocabulario es de
 // esta pantalla y por eso no vive en `Chip`: allí solo vive qué aspecto
-// tiene cada tono.
-//
-// Los MOTIVOS (`ReasonChip`) NO pasan por `Chip` a propósito: usan cinco
-// colores —incluidos un azul de información y el rojo de marca— que no son
-// los cuatro tonos semánticos. Forzarlos perdería color y significado.
+// tiene cada tono. Los MOTIVOS no son estados: van por `color`, arriba.
 const TONO_POR_ESTADO: Record<string, 'pendiente' | 'enCurso' | 'resuelto' | 'neutro'> = {
   open: 'pendiente',
   triaged: 'enCurso',
   resolved: 'resuelto',
   dismissed: 'neutro',
-}
-
-const SEVERITY_BADGE_STYLES: Record<number, React.CSSProperties> = {
-  1: {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
-  2: {
-    background: 'var(--info-50)',
-    color: 'var(--info-600)',
-    borderColor: 'rgba(37, 99, 235, 0.25)',
-  },
-  3: { background: 'var(--warn-50)', color: 'var(--warn-700)', borderColor: 'var(--warn-200)' },
-  4: {
-    background: 'rgba(234, 88, 12, 0.10)',
-    color: '#C2410C',
-    borderColor: 'rgba(234, 88, 12, 0.30)',
-  },
-  5: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
 }
 
 // Mirror of backend `_ALLOWED_TRANSITIONS` in `reports_service.py`. Keep in
@@ -224,71 +186,21 @@ function formatAverageDuration(ms: number | null): string {
     const minutes = Math.max(1, Math.round(ms / (1000 * 60)))
     return `${minutes} min`
   }
+  // Con coma decimal, como el resto del panel: `toFixed` escribía «6.4 h».
+  const unDecimal = (n: number) =>
+    n.toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   if (hours < 48) {
-    return `${hours.toFixed(1)} h`
+    return `${unDecimal(hours)} h`
   }
-  const days = hours / 24
-  return `${days.toFixed(1)} d`
-}
-
-function chipBaseStyle(extra: React.CSSProperties): React.CSSProperties {
-  return {
-    padding: '2px 9px',
-    borderRadius: 9999,
-    fontSize: 11,
-    fontWeight: 600,
-    border: '1px solid',
-    letterSpacing: '0.02em',
-    whiteSpace: 'nowrap',
-    ...extra,
-  }
+  return `${unDecimal(hours / 24)} d`
 }
 
 function ReasonChip({ reason }: { reason: string }) {
-  const label = REASON_LABELS[reason] ?? reason
-  const style = REASON_CHIP_STYLES[reason] ?? {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-600)',
-    borderColor: 'var(--ink-200)',
-  }
-  return (
-    <span className="inline-flex items-center" style={chipBaseStyle(style)}>
-      {label}
-    </span>
-  )
+  return <Chip color={COLOR_DEL_MOTIVO[reason] ?? 'gris'}>{REASON_LABELS[reason] ?? reason}</Chip>
 }
 
-function SeverityBadge({ severity }: { severity: number }) {
-  const style = SEVERITY_BADGE_STYLES[severity] ?? {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-600)',
-    borderColor: 'var(--ink-200)',
-  }
-  const long =
-    severity >= 1 && severity <= 5
-      ? severityLong(severity as 1 | 2 | 3 | 4 | 5)
-      : `Severidad ${severity}`
-  return (
-    <span
-      aria-label={long}
-      title={long}
-      className="inline-flex items-center justify-center"
-      style={{
-        minWidth: 28,
-        height: 22,
-        padding: '0 6px',
-        borderRadius: 6,
-        fontSize: 11,
-        fontWeight: 700,
-        border: '1px solid',
-        fontVariantNumeric: 'tabular-nums',
-        ...style,
-      }}
-    >
-      {severity}
-    </span>
-  )
-}
+/** El rótulo de cada bloque del detalle de un reporte. */
+const ROTULO_DE_BLOQUE = 'text-[11px] font-semibold uppercase tracking-wider text-text-primary/60'
 
 interface ActionFormProps {
   current: string
@@ -422,9 +334,67 @@ function ExpandedDetail({
   onUpdated: (updated: ReportAdminItem | null) => void
 }) {
   const history = row.notes_history ?? []
+  // El orden es el de lo que se viene a hacer (cambio `repaso-del-panel`,
+  // 2026-10-17): con qué palabras lo marcó el estudiante, qué hago, qué se
+  // hizo ya y, al final, los códigos. Hasta entonces abría con los códigos y
+  // dejaba lo que escribió el estudiante en medio. El motivo, la gravedad y
+  // la fecha no se repiten: están en la fila, justo encima.
   return (
     <div className="flex flex-col gap-4">
-      {/* Metadata strip */}
+      {/* Reporter context — what the student wrote when filing the report */}
+      {row.reporter_context && (
+        <div>
+          <p className={`${ROTULO_DE_BLOQUE} mb-2`}>Lo que escribió el estudiante</p>
+          {/* En estilos y no con `bg-mabel-50 border-mabel-200`: esas dos
+              utilidades no existen en el tema de Tailwind, y la caja salía
+              blanca con un borde negro. */}
+          <div
+            className="rounded-md px-3 py-2 text-[12px]"
+            style={{ background: 'var(--mabel-50)', border: '1px solid var(--mabel-200)' }}
+          >
+            <p className="text-text-primary whitespace-pre-wrap">{row.reporter_context}</p>
+            <p className="text-[10px] text-ink-500 italic mt-1">
+              Sus propias palabras al marcar el mensaje.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Actions */}
+      <ActionsForm current={row.status} reportId={row.id} onSuccess={onUpdated} />
+
+      {/* Admin notes history — only admin-authored entries from transitions */}
+      <div>
+        <p className={`${ROTULO_DE_BLOQUE} mb-2`}>Notas de quien lo revisó</p>
+        {history.length === 0 ? (
+          <p className="text-[12px] text-text-primary/60">
+            Nadie ha dejado notas todavía. Se escriben al cambiar el estado del reporte, ahí arriba.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {history.map((entry, i) => (
+              <li
+                key={i}
+                className="bg-white border border-gray-200 rounded-md px-3 py-2 text-[12px]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <span className="text-[11px] font-semibold text-text-primary/70">
+                    {entry.status ? (STATUS_LABELS[entry.status] ?? entry.status) : 'Nota'}
+                  </span>
+                  <span className="text-ink-500 tabular-nums text-[11px] whitespace-nowrap">
+                    {entry.at ? formatDateTime(entry.at) : '—'}
+                  </span>
+                </div>
+                <p className="text-text-primary whitespace-pre-wrap">
+                  {entry.notes ?? <span className="italic text-ink-500">(sin texto)</span>}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Los códigos, al final: se copian en un correo de soporte, no se leen. */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-[12px]">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-500">Reporte</p>
@@ -449,57 +419,6 @@ function ExpandedDetail({
           <p className="text-text-primary/80 tabular-nums">{formatDateTime(row.triaged_at)}</p>
         </div>
       </div>
-
-      {/* Reporter context — what the student wrote when filing the report */}
-      {row.reporter_context && (
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-2">
-            Lo que escribió el estudiante
-          </p>
-          <div className="bg-mabel-50 border border-mabel-200 rounded-md px-3 py-2 text-[12px]">
-            <p className="text-text-primary whitespace-pre-wrap">{row.reporter_context}</p>
-            <p className="text-[10px] text-ink-500 italic mt-1">
-              Sus propias palabras al marcar el mensaje.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Admin notes history — only admin-authored entries from transitions */}
-      <div>
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-text-primary/60 mb-2">
-          Notas de quien lo revisó
-        </p>
-        {history.length === 0 ? (
-          <p className="text-[12px] text-text-primary/60">
-            Nadie ha dejado notas todavía. Se escriben al cambiar el estado del reporte, ahí abajo.
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {history.map((entry, i) => (
-              <li
-                key={i}
-                className="bg-white border border-gray-200 rounded-md px-3 py-2 text-[12px]"
-              >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-[11px] font-semibold text-text-primary/70">
-                    {entry.status ? (STATUS_LABELS[entry.status] ?? entry.status) : 'Nota'}
-                  </span>
-                  <span className="text-ink-500 tabular-nums text-[11px]">
-                    {entry.at ? formatDateTime(entry.at) : '—'}
-                  </span>
-                </div>
-                <p className="text-text-primary whitespace-pre-wrap">
-                  {entry.notes ?? <span className="italic text-ink-500">(sin texto)</span>}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* Actions */}
-      <ActionsForm current={row.status} reportId={row.id} onSuccess={onUpdated} />
 
       {/* Privacy disclaimer */}
       <p className="text-[11px] text-ink-500 border-t border-gray-200 pt-2 leading-relaxed">
@@ -690,7 +609,7 @@ export default function Reports() {
         sortable: true,
         sortValue: (row) => row.created_at,
         accessor: (row) => (
-          <span className="text-sm text-text-primary/80 tabular-nums">
+          <span className="text-sm text-text-primary/80 tabular-nums whitespace-nowrap">
             {formatDateTime(row.created_at)}
           </span>
         ),
@@ -703,13 +622,18 @@ export default function Reports() {
         sortValue: (row) => row.reason,
         accessor: (row) => <ReasonChip reason={row.reason} />,
         className: 'w-[160px]',
+        // En una pantalla estrecha, cada reporte es una tarjeta con su motivo
+        // de título: es lo que dice qué hay que mirar.
+        enTarjeta: 'titulo',
       },
       {
         key: 'severity',
         header: 'Severidad',
         sortable: true,
-        sortValue: (row) => row.severity,
-        accessor: (row) => <SeverityBadge severity={row.severity} />,
+        sortValue: (row) => row.severity ?? -1,
+        // La elige el estudiante: un 5 de reporte va en rojo claro y sin
+        // aviso, y sin severidad dice por qué (⑬-N1). Pintaba «null».
+        accessor: (row) => <DistintivoDeSeveridad severidad={row.severity} origen="reporte" />,
         className: 'w-[110px]',
       },
       {
@@ -731,15 +655,26 @@ export default function Reports() {
           row.reporter_id ? (
             // El listado de usuarios lee `?user=` al montar y abre el panel
             // lateral con esa ficha, que es donde vive el detalle desde que
-            // se retiró la página `/admin/users/:id`.
-            <Link
-              to={`/admin/users?user=${row.reporter_id}`}
-              onClick={(e) => e.stopPropagation()}
-              title={`Ver detalle del estudiante ${row.reporter_id_truncated}`}
-              className="font-mono text-[11px] tracking-tight text-primary hover:underline focus:outline-none focus:underline"
-            >
-              {row.reporter_id_truncated || '—'}
-            </Link>
+            // se retiró la página `/admin/users/:id`. Dice «Ver ficha»: un
+            // código hexadecimal solo no decía que era un enlace, ni adónde
+            // llevaba. El código queda al lado, como dato secundario.
+            <span className="inline-flex flex-wrap items-baseline" style={{ gap: '2px 8px' }}>
+              <Link
+                to={`/admin/users?user=${row.reporter_id}`}
+                onClick={(e) => e.stopPropagation()}
+                aria-label={`Ver ficha del estudiante ${row.reporter_id_truncated}`}
+                className="text-[13px] font-semibold text-primary underline-offset-2 hover:underline focus:underline whitespace-nowrap"
+                style={{ minHeight: 24, display: 'inline-flex', alignItems: 'center' }}
+              >
+                Ver ficha
+              </Link>
+              <span
+                aria-hidden="true"
+                className="font-mono text-[11px] text-text-primary/70 tracking-tight"
+              >
+                {row.reporter_id_truncated}
+              </span>
+            </span>
           ) : (
             <span className="font-mono text-[11px] text-text-primary/70 tracking-tight">
               {row.reporter_id_truncated || '—'}
@@ -771,115 +706,66 @@ export default function Reports() {
   }, [filters])
 
   return (
-    <div
-      className="fade-in"
-      style={{
-        padding: 32,
-        maxWidth: 1440,
-        margin: '0 auto',
-        fontFamily: 'var(--font-sans)',
-      }}
-    >
-      {/* Header */}
-      <header
-        className="flex items-end justify-between flex-wrap"
-        style={{ gap: 16, marginBottom: 24 }}
-      >
-        <div>
-          <p
-            style={{
-              fontSize: 'var(--text-xs)',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.18em',
-              color: 'var(--mabel-700)',
-              opacity: 0.85,
-              margin: 0,
-            }}
-          >
-            Revisión de respuestas
-          </p>
-          <h1
-            style={{
-              fontSize: 28,
-              fontWeight: 800,
-              color: 'var(--ink-900)',
-              marginTop: 6,
-              marginBottom: 0,
-              letterSpacing: '-0.02em',
-              lineHeight: 1.15,
-            }}
-          >
-            Reportes
-          </h1>
-          <p
-            style={{
-              fontSize: 'var(--text-base)',
-              color: 'var(--ink-500)',
-              marginTop: 6,
-              marginBottom: 0,
-            }}
-          >
-            Respuestas de Mabel que los estudiantes marcaron como problemáticas, para revisarlas y
-            cerrarlas.
-          </p>
-        </div>
-        <ExportCsvButton
-          url="/admin/reports/export.csv"
-          params={exportParams}
-          filename={`reportes-${new Date().toISOString().slice(0, 10)}.csv`}
-          onError={(msg) => addToast({ type: 'error', message: msg })}
-        />
-      </header>
+    <PaginaDelPanel>
+      <CabeceraDePagina
+        antetitulo="Revisión de respuestas"
+        titulo="Reportes"
+        descripcion="Respuestas de Mabel que los estudiantes marcaron como problemáticas, para revisarlas y cerrarlas."
+        acciones={
+          <ExportCsvButton
+            url="/admin/reports/export.csv"
+            params={exportParams}
+            filename={`reportes-${new Date().toISOString().slice(0, 10)}.csv`}
+            onError={(msg) => addToast({ type: 'error', message: msg })}
+          />
+        }
+      />
 
-      {/* Indicadores */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
-        <MetricCard
-          label="Sin atender"
-          value={indicators.pending == null ? '—' : indicators.pending.toLocaleString('es-CO')}
-          threshold={
-            indicators.pending == null ? undefined : indicators.pending > 0 ? 'red' : 'green'
-          }
-          hint={
-            indicators.failed
+      {/* Las tres cifras, en una franja: en el móvil, una caja con una fila
+          por cifra. Apiladas como tarjetas ocupaban 540 px antes de la
+          primera fila. */}
+      <FranjaDeCifras
+        nombre="Cifras de los reportes"
+        cifras={[
+          {
+            label: 'Sin atender',
+            value: indicators.pending == null ? '—' : indicators.pending.toLocaleString('es-CO'),
+            threshold:
+              indicators.pending == null ? undefined : indicators.pending > 0 ? 'red' : 'green',
+            hint: indicators.failed
               ? 'No se pudo consultar'
               : indicators.pending == null
                 ? 'Sin dato del servidor'
-                : 'Esperando una primera revisión'
-          }
-          info="Reportes que nadie ha abierto todavía. Es el mismo número que la píldora roja del menú lateral, y lo cuenta el servidor sobre todos los reportes, no sobre los que caben en esta página."
-        />
-        <MetricCard
-          label="Revisados hoy"
-          value={
-            indicators.reviewedToday == null
-              ? '—'
-              : indicators.reviewedToday.toLocaleString('es-CO')
-          }
-          hint={
-            indicators.failed
+                : 'Esperando una primera revisión',
+            info: 'Reportes que nadie ha abierto todavía. Es el mismo número que la píldora del menú lateral, y lo cuenta el servidor sobre todos los reportes, no sobre los que caben en esta página.',
+          },
+          {
+            label: 'Revisados hoy',
+            value:
+              indicators.reviewedToday == null
+                ? '—'
+                : indicators.reviewedToday.toLocaleString('es-CO'),
+            hint: indicators.failed
               ? 'No se pudo consultar'
               : indicators.partial
                 ? 'Aproximado: solo los 100 más recientes'
-                : 'Revisados por última vez hoy'
-          }
-          info="Reportes cuya última revisión se hizo hoy. Los descartados no cuentan, porque se cierran sin pasar por revisión. Se calcula sobre los cien reportes más recientes: con más de cien en total, la cifra se queda corta."
-        />
-        <MetricCard
-          label="Tiempo hasta la revisión"
-          value={formatAverageDuration(indicators.avgMs)}
-          hint={
-            indicators.failed
+                : 'Revisados por última vez hoy',
+            info: 'Reportes cuya última revisión se hizo hoy. Los descartados no cuentan, porque se cierran sin pasar por revisión. Se calcula sobre los cien reportes más recientes: con más de cien en total, la cifra se queda corta.',
+          },
+          {
+            label: 'Tiempo hasta la revisión',
+            value: formatAverageDuration(indicators.avgMs),
+            hint: indicators.failed
               ? 'No se pudo consultar'
               : indicators.avgMs == null
                 ? 'Todavía no se ha revisado ninguno'
                 : indicators.partial
                   ? 'Aproximado: solo los 100 más recientes'
-                  : 'Desde que llega hasta que se revisa'
-          }
-          info="Cuánto se tarda de media desde que llega un reporte hasta que alguien lo revisa. Se calcula sobre los cien reportes más recientes: con más de cien en total, es una aproximación."
-        />
-      </div>
+                  : 'Desde que llega hasta que se revisa',
+            info: 'Cuánto se tarda de media desde que llega un reporte hasta que alguien lo revisa. Se calcula sobre los cien reportes más recientes: con más de cien en total, es una aproximación.',
+          },
+        ]}
+      />
 
       {/* Filters */}
       <FilterBar aplicados={activeFilterCount} onReset={handleResetFilters}>
@@ -981,6 +867,7 @@ export default function Reports() {
         // y quien revisa la bandeja concluye que no tiene trabajo pendiente.
         error={!!errorMsg}
         titulo="Reportes de estudiantes sobre respuestas de Mabel"
+        anchoMinimoDeTabla={720}
         rowKey={(row) => row.id}
         renderExpanded={(row) => <ExpandedDetail row={row} onUpdated={handleRowUpdated} />}
         emptyMessage={
@@ -1000,7 +887,8 @@ export default function Reports() {
           setPageSize(size)
           setPage(1)
         }}
+        unidad="reportes"
       />
-    </div>
+    </PaginaDelPanel>
   )
 }

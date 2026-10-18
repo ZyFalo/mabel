@@ -37,8 +37,8 @@
 
 ## 5. Reportes
 
-- [ ] 5.1 `FranjaDeCifras`, `DistintivoDeSeveridad origen="reporte"` (⑬-N1), motivos con `Chip color`, el enlace «Ver ficha», el detalle reordenado y las tarjetas.
-- [ ] 5.2 Mutación D1P-M11.
+- [x] 5.1 (2026-10-17: el detalle no repite motivo, gravedad ni fecha, que están en la fila; coma decimal en el tiempo; la caja de las palabras del estudiante tenía dos clases de Tailwind que no existen) `FranjaDeCifras`, `DistintivoDeSeveridad origen="reporte"` (⑬-N1), motivos con `Chip color`, el enlace «Ver ficha», el detalle reordenado y las tarjetas.
+- [x] 5.2 (2026-10-17: M11 cae) Mutación D1P-M11.
 
 ## 6. Usuarios y su ficha
 
