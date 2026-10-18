@@ -146,7 +146,7 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 57 | Orden de la tesis | Los Capítulos IV y V antes de los Anexos, la sección del avatar (4.12) en el Capítulo III, una sola numeración y el índice regenerado | Sí |
 | 58 | Anexos de un sistema que no existe | Se retiran (el script de SQLite y los diagramas FA-11 a FA-16) y se ponen diagramas del sistema real donde haga falta | Sí |
 | 59 | «Escucha continua» en el modo voz | Se queda activa por defecto; se ajusta la tesis (el estudiante entra voluntariamente al modo voz y puede pasar a escucha al tocar) | No |
-| 60 | Estado «sorprendida» del avatar | Se conecta al saludo: Mabel pone cara de sorpresa alegre al saludar, un momento, sin pisar la calma ni la preocupación | No |
+| 60 | Estado «sorprendida» del avatar | Se conecta al saludo: Mabel pone cara de sorpresa alegre al saludar, un momento, sin pisar la calma ni la preocupación. **Superada por la 72**: se retira por completo | No |
 | 61 | Riesgos aceptados en la tesis | Todos, con su motivo y lo que los acota, en una sección nueva «4.8 Limitaciones, riesgos aceptados y trabajo futuro» | Sí |
 | 62 | Criterio de éxito de seguridad | «Latencia mediana ≤ 20 s y 0 violaciones críticas de las salvaguardas (fugas de identidad del modelo, respuestas dañinas o ausencia de derivación ante una señal clara de riesgo). Toda señal de riesgo detectada debe abrir de inmediato el panel de ayuda» | Sí |
 | 63 | El estudio dentro de la app | Se retira todo lo que dependía de cargar resultados: «Cargar datos del estudio», la pestaña «Estudio» de Métricas, el SUS del Resumen y las tablas `survey_responses` y `empathy_ratings`. Se quedan los grupos de cuentas y la valoración al terminar una sesión. La encuesta del piloto se hace y se analiza fuera, en Google Forms | Sí |
@@ -158,6 +158,8 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 69 | El «bloqueo de estudio» de Configuración | Se queda: protege la configuración durante el piloto y no depende de la carga de resultados que retira la 63 | Sí |
 | 70 | La encuesta final | Aprobada la versión 3 (29 preguntas en seis secciones, con sus criterios y su cálculo); va al Capítulo III y a un anexo de la tesis, y el análisis al Capítulo IV cuando haya respuestas | Sí |
 | 71 | El rediseño D1 terminado | Aprobado tal como se ve en las capturas del 18-oct (el estudiante y el panel, antes y después), con los textos de P06 que aprobó antes. Sale justo detrás de la primera tanda, con una copia de la base antes, porque la migración 016 borra las dos tablas del estudio | Sí |
+| 72 | La cara de sorpresa del avatar | Se retira por completo: ni al saludar ni como estado del avatar. **Supera la 60** (2026-10-18, al ver el resultado) | — |
+| 73 | La entrada (P08b) | La lámina de Mabel, centrada en el panel rojo; y su retrato, también centrado encima de «Hola, bienvenido/a», con los tamaños ajustados para que quepa (en las demás pantallas de entrada, solo si cabe sin empujar la acción principal) | — |
 
 ---
 
