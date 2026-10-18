@@ -204,12 +204,19 @@ test('en el modo voz también, y el micrófono no se vuelve a abrir detrás del 
   }, `Estoy muy cansado de todo y ya no sé qué hacer ${MARCA}`)
   const aperturas = await abrir(page, 'voice')
 
+  // «Hablar» espera al saludo desde que se abre la pantalla (decisión del PO): el
+  // plazo cubre cargar la conversación, el saludo por el backend de verdad y el
+  // modelo falso. En la serie completa del 2026-10-17, con la máquina muy cargada,
+  // la traza mostró 10 s entre leer la sesión y pedir sus mensajes, sin ninguna
+  // petición en curso: 20 s se quedaban cortos sin que nada fallara.
   const hablar = page.getByRole('button', { name: /^hablar$/i })
-  await expect(hablar).toBeEnabled({ timeout: 20000 })
+  await expect(hablar, 'el saludo no terminó: «Hablar» sigue esperándolo').toBeEnabled({
+    timeout: 45000,
+  })
   await hablar.click()
 
   await expect(panelSos(page), 'en el modo voz, la derivación no abrió el panel SOS').toBeVisible({
-    timeout: 20000,
+    timeout: 30000,
   })
   await expect.poll(() => aperturas.length, { timeout: 10000 }).toBe(1)
   await page.waitForTimeout(2000)
