@@ -734,6 +734,16 @@ body {
     padding-left: 16px !important;
     padding-right: 16px !important;
   }
+  /* Los dos botones flotantes bajan con la muesca (`top: calc(12px +
+     var(--safe-top))`), y la página solo baja con ellos cuando está
+     instalada, porque la banda de la muesca solo se pinta entonces (CR-C3).
+     En el navegador la cabecera suma la muesca ella misma: sin eso, el botón
+     del menú tapaba la miga «Inicio» (585 px², matriz de la decisión 51). */
+  .detalle-cabecera {
+    padding-top: calc(60px + var(--safe-top)) !important;
+  }
+}
+@media (max-width: 767px) and (display-mode: standalone) {
   .detalle-cabecera {
     padding-top: 60px !important;
   }

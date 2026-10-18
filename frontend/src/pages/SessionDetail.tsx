@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import apiClient from '../api/client'
 import ConfirmDeleteSessionModal from '../components/chat/ConfirmDeleteSessionModal'
@@ -24,6 +24,7 @@ import Markdown from '../components/ui/Markdown'
 import Scrollable from '../components/ui/Scrollable'
 import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
+import useReservaBajoElPie from '../hooks/useReservaBajoElPie'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import { FOCUS_LABEL_MAP, normalizeFocus } from '../constants/checkin'
 import { SIN_FECHA, fechaDelEstudiante } from '../utils/formatoDeFechas'
@@ -123,6 +124,11 @@ export default function SessionDetail() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteSubmitting, setDeleteSubmitting] = useState(false)
   const addToast = useToastStore((s) => s.addToast)
+  // En el móvil el artículo entero se desplaza bajo el pie pegado abajo: sin
+  // reservar su alto, los corazones de la valoración quedaban enteros debajo
+  // al llegar a ellos con el tabulador (matriz de la decisión 51).
+  const pieRef = useRef<HTMLElement>(null)
+  useReservaBajoElPie(pieRef, '.detalle-articulo', !loading && !!session)
 
   async function handleConfirmDelete() {
     if (!id) return
@@ -675,6 +681,7 @@ export default function SessionDetail() {
           Eliminar es irreversible, así que conviene que esté siempre en el
           mismo sitio y no aparezca de golpe al llegar abajo del todo. */}
       <footer
+        ref={pieRef}
         className="detalle-zona detalle-pie"
         style={{
           flexShrink: 0,

@@ -5,6 +5,7 @@ import SosButton from '../components/ui/SosButton'
 import UmbAvatar from '../components/ui/UmbAvatar'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
+import useReservaBajoElPie from '../hooks/useReservaBajoElPie'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import apiClient from '../api/client'
 import { useChatStore } from '../stores/chatStore'
@@ -179,21 +180,7 @@ export default function CheckIn() {
   // pregunta a la que se llega con el tabulador quedaría tapada por él: el
   // navegador desplaza hasta el borde de la ventana, no hasta el del pie.
   const pieRef = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const pie = pieRef.current
-    const contenedor = pie?.closest('main')
-    if (!pie || !contenedor) return
-    const reservar = () => {
-      contenedor.style.scrollPaddingBottom = `${pie.offsetHeight + 8}px`
-    }
-    reservar()
-    const observador = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reservar)
-    observador?.observe(pie)
-    return () => {
-      observador?.disconnect()
-      contenedor.style.scrollPaddingBottom = ''
-    }
-  }, [cargando])
+  useReservaBajoElPie(pieRef, 'main', !cargando)
 
   // ---------- Toggle helpers (deselect on click-when-selected) ----------
   function toggleMood(lvl: MoodLevel) {

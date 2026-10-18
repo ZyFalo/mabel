@@ -1044,6 +1044,18 @@ Uso: `StudentLayout` lo monta con `{ 'cmd+b': toggleSidebar, 'cmd+,': openSettin
 
 **Los atajos no se anuncian en la interfaz** (decisión del PO, 2026-09-15): Mabel es para cualquier estudiante, no solo para quien usa Mac. Siguen funcionando y se documentan aquí y en el manual técnico. Se retiraron el «⌘,» del menú de cuenta, la leyenda de teclas del buscador de sesiones (`↑ ↓ navegar · ↵ abrir · Esc cerrar`, la navegación con teclado sigue) y el «(Esc)» del tooltip de cerrar Ajustes. Atajos vigentes: `Cmd/Ctrl + B` despliega el panel lateral; `Cmd/Ctrl + ,` abre Ajustes; `Esc` cierra Ajustes, el panel SOS, los popovers y los modales; en el buscador, `↑ ↓` recorren resultados y `↵` abre. «↵ para enviar» sí se muestra en el composer: describe cómo se envía un mensaje, no es un atajo de navegación.
 
+### `useReservaBajoElPie`
+
+```ts
+export default function useReservaBajoElPie(
+  pieRef: RefObject<HTMLElement | null>,
+  contenedor: string, // selector, buscado desde el pie hacia arriba
+  montado: boolean,
+): void
+```
+
+Reserva el alto de un pie pegado abajo (`position: sticky`) en el contenedor que se desplaza por debajo de él, como `scroll-padding-bottom` (alto del pie + 8 px): sin eso, lo que se alcanza con el tabulador queda tapado por el pie, porque el navegador desplaza hasta el borde del contenedor y no hasta el del pie (WCAG 2.4.11). Observa la **caja entera** del pie (`box: 'border-box'`): su relleno de abajo lleva `--safe-bottom`, que cambia al girar un teléfono con muesca, y observando solo el contenido la reserva se quedaba con el alto de antes. Lo usan el check-in (pie sobre el `<main>` del layout, P03) y el detalle de una conversación (en el móvil el artículo entero se desplaza bajo su pie, DEF-08). Lo encontró la matriz de la decisión 51 (2026-10-18). Pruebas `src/hooks/__pruebas__/reserva-bajo-el-pie.test.tsx` (4).
+
 ### `useAutoguardado`
 
 ```ts
