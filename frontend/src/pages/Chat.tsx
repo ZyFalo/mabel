@@ -7,7 +7,12 @@ import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import apiClient from '../api/client'
-import { MensajeNoEnviado, esSaludoSinGuardar, useChatStore } from '../stores/chatStore'
+import {
+  MensajeNoEnviado,
+  esSaludoSinGuardar,
+  pedirSaludo,
+  useChatStore,
+} from '../stores/chatStore'
 import { estadoDeError, formatApiError } from '../utils/apiError'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
@@ -447,8 +452,10 @@ export default function Chat() {
       if (session.checkin_completed_at) {
         setAwaitingFirstResponse(true)
         try {
-          const res = await apiClient.post(`/sessions/${id}/greeting`)
-          const saludo = res.data?.greeting
+          // Llega en un stream con latido, como los mensajes, para que el proxy
+          // no corte la espera de un arranque en frío (`pedirSaludo`). Si el
+          // stream se corta sin el saludo, cae en el `catch` de abajo.
+          const saludo = await pedirSaludo(id)
           if (esSaludoSinGuardar(saludo)) {
             // Historial apagado: el servidor no lo guardó y recargar el hilo
             // lo perdería. Va al hilo en memoria, y con él ahí esta

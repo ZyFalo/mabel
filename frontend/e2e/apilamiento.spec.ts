@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { entrarComoEstudiante } from './apoyo'
+import { entrarComoEstudiante, respuestaDelSaludo } from './apoyo'
 
 const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
 const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
@@ -35,7 +35,7 @@ test.describe('Lo que flota sobre el chat no lo tapa la conversación', () => {
 
     // El saludo lo escribe el modelo y puede tardar minuto y medio en frío.
     // Aquí no se está probando eso.
-    await page.route('**/greeting', (r) => r.fulfill({ json: { greeting: null } }))
+    await page.route('**/greeting', (r) => r.fulfill(respuestaDelSaludo(null)))
 
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto(`/session/${id}/chat`)

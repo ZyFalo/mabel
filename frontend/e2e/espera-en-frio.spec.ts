@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
 import { COLD_WAIT_HINT, COLD_WAIT_IN_WORDS, COLD_WAIT_SECONDS } from '../src/constants/llmWait'
+import { respuestaDelSaludo } from './apoyo'
 
 /**
  * La espera en un arranque en frío, en el navegador y con el reloj falso.
@@ -14,15 +15,18 @@ import { COLD_WAIT_HINT, COLD_WAIT_IN_WORDS, COLD_WAIT_SECONDS } from '../src/co
  * píldora decía «Toca el micrófono para hablar» mientras el saludo se
  * generaba.
  *
- * Y en producción el saludo en frío no llega: viaja como JSON, sin latido,
- * y Cloudflare corta a los 125 s una respuesta que no ha empezado. La espera
- * tiene que terminar entonces limpia y con aviso, en Chat y en Voz.
+ * Hasta el cambio `saludo-con-latido` (2026-10-17), en producción el saludo
+ * en frío no llegaba: viajaba como JSON, sin latido, y Cloudflare corta a los
+ * 125 s una respuesta que no ha empezado. Ahora llega en un stream con latido,
+ * como los mensajes. Pero la espera tiene que seguir terminando limpia y con
+ * aviso, en Chat y en Voz, si el saludo no llega por otra razón: el proxy
+ * responde con un error, o el stream se corta tras unos latidos.
  *
  * `page.clock` adelanta el reloj del navegador sin esperar de verdad. El
  * modelo no hace falta: `/llm/health` responde `cold`, el saludo se retiene
- * hasta que la prueba lo suelta (con texto o con el 524 del proxy), y el
- * mensaje responde con el error del servidor cuando el adaptador agota su
- * plazo con el modelo todavía cargando.
+ * hasta que la prueba lo suelta (con su stream, con el 524 del proxy o con un
+ * stream que se corta), y el mensaje responde con el error del servidor cuando
+ * el adaptador agota su plazo con el modelo todavía cargando.
  *
  * Las cifras de la interfaz salen de `constants/llmWait.ts`: recalibrarlas
  * no obliga a tocar esta prueba. Las que sí están escritas aquí son de fuera
@@ -94,7 +98,7 @@ interface Montaje {
   /** Suelta el saludo, como diga `saludoTermina`. */
   saludo: Retenida
   /** Cómo termina el saludo retenido al soltarlo. */
-  saludoTermina: 'con texto' | 'cortado por el proxy'
+  saludoTermina: 'con texto' | 'cortado por el proxy' | 'cortado tras los latidos'
   /** Suelta la respuesta del mensaje, con el error del servidor. */
   respuesta: Retenida
 }
@@ -211,7 +215,7 @@ async function preparar(
     (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
     async (r: Route) => {
       await montaje.saludo.esperar()
-      if (!o.retenerSaludo) return r.fulfill({ json: { greeting: null } })
+      if (!o.retenerSaludo) return r.fulfill(respuestaDelSaludo(null))
       if (montaje.saludoTermina === 'cortado por el proxy') {
         // Lo que devuelve Cloudflare cuando el origen no empieza a responder.
         return r.fulfill({
@@ -220,8 +224,26 @@ async function preparar(
           body: '<!doctype html><title>524: A timeout occurred</title>',
         })
       }
+      if (montaje.saludoTermina === 'cortado tras los latidos') {
+        // La conexión se cae con el stream ya abierto: unos latidos, y el
+        // evento del saludo no llega.
+        return r.fulfill({
+          status: 200,
+          contentType: 'text/event-stream',
+          body: ': keepalive\n\n: keepalive\n\n',
+        })
+      }
       saludoEntregado = true
-      return r.fulfill({ json: { greeting: SALUDO } })
+      // Con historial: el saludo trae su id y el chat lo lee del hilo.
+      return r.fulfill(
+        respuestaDelSaludo({
+          id: 'saludo-e2e',
+          role: 'assistant',
+          content: SALUDO,
+          created_at: new Date().toISOString(),
+          firma: null,
+        }),
+      )
     },
   )
   await page.route('**/api/v1/sessions/*/messages', async (r: Route) => {
@@ -444,6 +466,33 @@ test('un saludo que el proxy corta termina la espera en Chat con el aviso de sie
   await expect(
     page.getByText('Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.'),
     'el saludo cortado no avisó',
+  ).toBeVisible({ timeout: 10000 })
+  await expect(hilo, 'la espera siguió después del corte').not.toContainText('despertando')
+  const caja = page.locator('textarea:visible').first()
+  await expect(caja).toHaveAttribute('placeholder', /cuéntame/i)
+  await expect(caja).toBeEnabled()
+})
+
+test('un saludo cuyo stream se corta tras los latidos termina la espera con el aviso', async ({
+  page,
+}) => {
+  // Con latido, el proxy ya no corta un saludo en frío (cambio
+  // `saludo-con-latido`), pero la conexión se puede caer con el stream abierto.
+  // Lo que queda no es «no hay saludo»: la espera termina con el mismo aviso.
+  const m = await preparar(page, { ruta: 'chat', retenerSalud: false, retenerSaludo: true })
+  m.saludoTermina = 'cortado tras los latidos'
+  const hilo = page.locator('.chat-thread')
+
+  await expect(hilo.locator('[aria-live]').first()).toContainText('Mabel está despertando', {
+    timeout: 15000,
+  })
+  await pasan(page, CORTE_DEL_PROXY)
+  await expect(hilo.locator('[aria-live]').first()).toContainText('Mabel sigue despertando')
+
+  m.saludo.soltar()
+  await expect(
+    page.getByText('Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.'),
+    'el stream cortado no avisó',
   ).toBeVisible({ timeout: 10000 })
   await expect(hilo, 'la espera siguió después del corte').not.toContainText('despertando')
   const caja = page.locator('textarea:visible').first()

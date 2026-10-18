@@ -315,9 +315,12 @@ conocer antes de tocarlo:
   2026-09-26). En Starlette, `@app.middleware("http")` es un
   `BaseHTTPMiddleware`, que envuelve el `receive` de la petición: bajo él,
   `request.is_disconnected()` devolvía siempre `False`, y el saludo sin
-  historial marcaba como dado el que el proxy había cortado. Cualquier
-  middleware nuevo, también ASGI puro: `tests/test_saludo_con_la_pila_real.py`
-  falla si alguno vuelve a ocultar la desconexión, y
+  historial marcaba como dado el que el proxy había cortado. Desde el
+  2026-10-17 la misma pregunta detiene además la generación de un saludo o
+  de un mensaje cuyo cliente se fue (`_con_latido`). Cualquier middleware
+  nuevo, también ASGI puro y sin envolver `receive`:
+  `tests/test_saludo_con_la_pila_real.py` falla si alguno vuelve a ocultar
+  la desconexión, y
   `tests/test_redireccion_canonica.py` fija las redirecciones de abajo.
 
 - **`REDIRECT_HOSTS` es una lista explícita**, no un «todo lo que no sea el
@@ -419,7 +422,7 @@ Desde la UI del web service:
 
 Lo esperado:
 
-- **Si el modelo está cold**: el chip de estado `LlmStatusChip` en el header muestra "cold". La primera respuesta tarda de dos a tres minutos (cinco arranques medidos contra Modal el 2026-09-26: de 139 a 201 s hasta la primera palabra). El indicador usa el perfil de arranque en frío (`constants/llmWait.ts`): «Mabel está despertando…», que dice en palabras cuánto suele tardar, y pasado el minuto «Mabel sigue despertando…» con la indicación «suele tardar 2–3 min» (hasta los 201 s, lo más lento medido); ningún aviso invita a reintentar antes de los 240 s. El adaptador espera el arranque hasta 225 s (desde el 2026-09-26; antes se rendía a veces hacia los 86 s) y, si no llega, la espera termina con su aviso: «Mabel tardó más de lo normal en despertar y no llegó a responderte…». **El saludo en frío falla en producción**: viaja como JSON sin latido y Cloudflare lo corta a los 125 s (524); la interfaz termina la espera y avisa, en Chat y en Voz. Qué hacer con eso en el backend lo decide el PO.
+- **Si el modelo está cold**: el chip de estado `LlmStatusChip` en el header muestra "cold". La primera respuesta tarda de dos a tres minutos (cinco arranques medidos contra Modal el 2026-09-26: de 139 a 201 s hasta la primera palabra). El indicador usa el perfil de arranque en frío (`constants/llmWait.ts`): «Mabel está despertando…», que dice en palabras cuánto suele tardar, y pasado el minuto «Mabel sigue despertando…» con la indicación «suele tardar 2–3 min» (hasta los 201 s, lo más lento medido); ningún aviso invita a reintentar antes de los 240 s. El adaptador espera el arranque hasta 225 s (desde el 2026-09-26; antes se rendía a veces hacia los 86 s) y, si no llega, la espera termina con su aviso: «Mabel tardó más de lo normal en despertar y no llegó a responderte…». **El saludo en frío llega** desde el 2026-10-17 (cambio `saludo-con-latido`, decisión 8 del PO): viaja como los mensajes, en un stream con un latido cada 15 s, así que Cloudflare no lo corta aunque el arranque dure 201 s. Hasta ese día viajaba como JSON sin latido, y todo saludo en frío acababa en un 524. Si el estudiante se va antes, el servidor deja de generarlo. Si aun así no llega (la conexión se cae, o el stream termina sin el saludo), la interfaz termina la espera y avisa, en Chat y en Voz.
 - **Si está warm**: la primera palabra llega en menos de 1 s o entre 7 y 15 s (medición del 2026-09-26, p90 13 s).
 
 Si después de 180s no hay respuesta y hay logs `LLM_ERROR: timeout` en Railway → revisar §6.2.
@@ -684,7 +687,7 @@ Probado el 2026-10-17 contra una base de pruebas: retira la cuenta y deja su fil
 | CORS errors en el browser console | `CORS_ORIGINS` no incluye la URL pública. | Añadir la URL completa (con `https://`, sin trailing slash) a `CORS_ORIGINS`. CSV si hay varios orígenes. Tras mover a `soymabel.com`, la causa habitual es que la variable siguió apuntando al subdominio viejo. |
 | `soymabel.com` no resuelve, pero `www.soymabel.com` sí | El registrador no admite `CNAME` en el ápex y el registro quedó sin crear. | Usar `ALIAS`/`ANAME` si el registrador lo soporta; si no, redirigir el ápex a `www`. Nunca un registro `A` a una IP de Railway: cambian. Ver §3.8, paso 2. |
 | El dominio resuelve pero el navegador avisa de certificado inválido | Railway todavía no emitió el certificado; tarda unos minutos **desde que** el DNS resuelve. | Esperar y recargar. Si pasa de ~30 min, quitar y volver a añadir el dominio en Settings → Networking. |
-| El primer mensaje del día muere con **524 de Cloudflare** | El proxy cierra la conexión si el origen no envía un byte en 125 s (documentación del error 524 de Cloudflare), y el arranque en frío de Modal puede tardar hasta 225 s (el plazo del adaptador desde el 2026-09-26; antes, 8 reintentos × 10 s) sin que el SSE emita nada. | Ya cubierto: `sse_generator` emite un comentario `: keepalive` cada `SSE_KEEPALIVE_SECONDS` (15 s) mientras el modelo no responde. Si reaparece, comprobar que el valor sigue holgadamente por debajo de 125 s y que ningún proxy intermedio esté almacenando la respuesta en búfer. |
+| El primer mensaje del día muere con **524 de Cloudflare** | El proxy cierra la conexión si el origen no envía un byte en 125 s (documentación del error 524 de Cloudflare), y el arranque en frío de Modal puede tardar hasta 225 s (el plazo del adaptador desde el 2026-09-26; antes, 8 reintentos × 10 s) sin que el SSE emita nada. | Ya cubierto: `session_router._con_latido` emite un comentario `: keepalive` cada `SSE_KEEPALIVE_SECONDS` (15 s) mientras el modelo no responde, en los mensajes y, desde el 2026-10-17, en el saludo, que hasta ese día viajaba como JSON sin latido y en frío moría siempre aquí. Si reaparece, comprobar que el valor sigue holgadamente por debajo de 125 s (`test_el_latido_va_muy_por_debajo_del_corte_del_proxy`), que la respuesta sale como `text/event-stream` y que ningún proxy intermedio la esté almacenando en búfer. |
 | La PWA instalada abre el sitio viejo | Se instaló desde `*.up.railway.app`, que para el navegador es otro origen, con su propio service worker. | Desinstalar e instalar de nuevo desde `soymabel.com`. Ver §3.8, paso 4. |
 | Voz no funciona | El navegador no soporta `SpeechRecognition` (Firefox) o bloqueó el micrófono. | Usar Chrome/Edge/Safari y revisar permisos del micrófono. No hay componente de voz en el servidor. |
 

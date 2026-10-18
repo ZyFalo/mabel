@@ -10,7 +10,7 @@ Todo saludo que se guarda (con `save_history` encendido) SHALL llevar `meta.gree
 - **Verificado por**: `backend/tests/test_latencia_sin_saludos.py::TestLaMarca::test_el_saludo_lleva_la_marca_y_la_respuesta_no`
 
 ### Requirement: Ninguna cifra de latencia cuenta el saludo
-La latencia de Mabel SHALL medirse sobre sus respuestas a un mensaje del estudiante. El saludo no responde a nada, y su espera es sobre todo la del arranque del modelo. Toda cifra de latencia del panel SHALL excluir las filas con `meta.greeting = true`, con un predicado que cuenta como respuesta una fila sin `meta` (`(meta ->> 'greeting') IS DISTINCT FROM 'true'`). Son cifras de latencia:
+La latencia de Mabel SHALL medirse sobre sus respuestas a un mensaje del estudiante. El saludo no responde a nada, y su espera es sobre todo la del arranque del modelo. Toda cifra de latencia del panel SHALL excluir las filas con `meta.greeting = true`, con un predicado que cuenta toda fila sin la marca, también la que no tiene `meta` (`(meta ->> 'greeting') IS DISTINCT FROM 'true'`): ninguna respuesta lleva la clave `greeting`, así que en todas `meta ->> 'greeting'` es `NULL`. Son cifras de latencia:
 - en el Resumen, `latency_avg_ms` y `latency_per_day_30d`;
 - en la pestaña Técnica, `latency_percentiles_per_day` y `pct_turns_under_20s`, en el numerador y en el denominador;
 - el CSV técnico (`export.csv?tab=technical`), que SHALL dejar fuera las filas de los saludos.
@@ -22,10 +22,10 @@ El consumo de fichas por día SHALL seguir contando los saludos: son uso del mod
 - **THEN** cada consulta que lee `messages.latency_ms` lleva el predicado del saludo, y la del consumo de fichas no
 - **Verificado por**: `backend/tests/test_latencia_sin_saludos.py::TestLasConsultasDeLatencia::test_toda_consulta_del_panel_que_lee_la_latencia_deja_fuera_el_saludo` y `::test_el_consumo_de_fichas_sigue_contando_el_saludo`
 
-#### Scenario: Una fila sin meta es una respuesta
+#### Scenario: Las respuestas no llevan la marca y cuentan
 - **WHEN** se compila el predicado del saludo
-- **THEN** es un `IS DISTINCT FROM`, que con `meta` nula da verdadero; no un `<>` ni un `NOT (… = …)`, que darían `NULL` y dejarían fuera la fila
-- **Verificado por**: `backend/tests/test_latencia_sin_saludos.py::TestLasConsultasDeLatencia::test_el_predicado_cuenta_las_filas_sin_meta`
+- **THEN** es un `IS DISTINCT FROM`, que con `meta ->> 'greeting'` nulo da verdadero; no un `<>` ni un `NOT (… = …)`, que darían `NULL` en toda respuesta y las dejarían fuera a todas
+- **Verificado por**: `backend/tests/test_latencia_sin_saludos.py::TestLasConsultasDeLatencia::test_el_predicado_cuenta_las_respuestas_sin_la_marca`
 
 #### Scenario: Con filas de verdad
 - **GIVEN** en PostgreSQL, un saludo de 180 s con su marca y sus fichas, una respuesta de 4 s con `meta` y otra de 25 s sin `meta`

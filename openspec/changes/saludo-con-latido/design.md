@@ -56,7 +56,7 @@ Verificado el 2026-10-17 sobre `c8f7f43` (`master`), con las versiones fijadas: 
 
 `POST /sessions/{id}/greeting` responde `text/event-stream`. Mientras el modelo no responde, cada `SSE_KEEPALIVE_SECONDS` (15 s) emite `: keepalive`. Al final emite un solo evento: `data: <GreetingResponse en JSON>`. El JSON es el de siempre: `{"greeting": null}` o el saludo con `id`, `role`, `content`, `created_at` (ISO 8601) y `firma`. Lo serializa el mismo modelo Pydantic, así que el formato de la fecha no cambia (ARQ2-01).
 
-El bucle de `sse_generator` sale de `send_message` a `_con_latido(eventos, cliente_se_fue)`, en el mismo módulo, y lo usan las dos rutas. El saludo le pasa un generador de un solo elemento, que espera a `generar_saludo` y produce el `GreetingResponse`. Las dos rutas devuelven el mismo `StreamingResponse` con `media_type="text/event-stream"`.
+El bucle de `sse_generator` sale de `send_message` a `_con_latido(eventos, cliente_se_fue)`, en el mismo módulo, y lo usan las dos rutas. El saludo le pasa un generador de un solo elemento, que espera a `generar_saludo` y produce el `GreetingResponse`. Las dos rutas devuelven `_FlujoDeEventos`, un `StreamingResponse` con `media_type = "text/event-stream"`.
 
 - *Descartado*: mandar el saludo palabra a palabra, como un mensaje. Un saludo que degenera o llega al tope se descarta entero (ARQ2-03a), y lo que ya se pintó no se puede retirar. Además cambiaría cómo lo pintan Chat y Voz.
 - *Descartado*: el SSE nativo de FastAPI (`fastapi.sse`, con `yield` en la ruta). Sería un segundo mecanismo, con su propio `: ping`. Su generador corre después de enviar las cabeceras, así que el 404, el 403 y el 429 ya no podrían ser códigos. Y `response_class=EventSourceResponse` pasa la ruta a su propio motor, lo que rompe una ruta que devuelve su stream (comprobado el 2026-10-17).
@@ -94,7 +94,7 @@ Todas las cifras de latencia la excluyen con un solo predicado, `(meta ->> 'gree
 - la pestaña Técnica: los percentiles por día y los turnos bajo 20 s, en el numerador y en el denominador;
 - el CSV técnico: sin las filas de los saludos, para que reproduzca las cifras de su pestaña.
 
-`IS DISTINCT FROM` y no `<>` ni `NOT (… = 'true')`: con `meta` nula esas dos formas dan `NULL`, y la fila dejaría de contar. Las filas sin `meta` son respuestas. El consumo de fichas por día sigue contando los saludos, porque son uso del modelo: el chat ya suma al saludo ganador las fichas del que perdió la carrera, para no infravalorarlo.
+`IS DISTINCT FROM` y no `<>` ni `NOT (… = 'true')`: ninguna respuesta lleva la clave `greeting`, así que en todas `meta ->> 'greeting'` es `NULL` (también con `meta` nula), y esas dos formas las dejan fuera. Con `!=`, la media del Resumen da 0: comprobado contra PostgreSQL con la mutación B2-M15. El consumo de fichas por día sigue contando los saludos, porque son uso del modelo: el chat ya suma al saludo ganador las fichas del que perdió la carrera, para no infravalorarlo.
 
 En el guion de latencias, la consulta trae `saludo` (`coalesce((meta->>'greeting') = 'true', false)`):
 - los saludos siguen en la línea de actividad, porque un saludo que despertó al modelo hace caliente al mensaje siguiente; sin ellos, ese mensaje se contaría como frío;
@@ -126,7 +126,7 @@ Después, `leerSaludoDelFlujo(texto)` toma el evento `data:` y devuelve `greetin
 
 En OpenAPI, la ruta declara `text/event-stream` con un `itemSchema` cuyo `data` es JSON de `GreetingResponse`. Es la forma que FastAPI genera para su SSE nativo (OpenAPI 3.2).
 - `response_model=GreetingResponse` sigue en la ruta para registrar el esquema. FastAPI no lo aplica en tiempo de ejecución, porque la ruta devuelve una respuesta ya construida.
-- `response_class` es una subclase local de `StreamingResponse` con `media_type = "text/event-stream"`, solo para la documentación.
+- `response_class` es `_FlujoDeEventos`, la subclase local de `StreamingResponse` con `media_type = "text/event-stream"` con la que responden las dos rutas.
 - *Descartado*: `fastapi.sse.EventSourceResponse` como `response_class` (D1).
 
 ### D7. No cambia nada visible
@@ -165,7 +165,7 @@ Cada mutación se aplica sobre el código y se corre la suite completa. Se compr
 | B2-M12 | Los percentiles sin el predicado | ídem |
 | B2-M13 | Los turnos bajo 20 s sin el predicado (en el total) | ídem |
 | B2-M14 | El CSV técnico sin el predicado | ídem |
-| B2-M15 | El predicado escrito con `!=` | `::test_el_predicado_cuenta_las_filas_sin_meta` y `tests/postgres/test_latencia_sin_saludos_en_postgres.py::test_las_cifras_del_panel_no_cuentan_el_saludo` |
+| B2-M15 | El predicado escrito con `!=` | `::test_el_predicado_cuenta_las_respuestas_sin_la_marca` y `tests/postgres/test_latencia_sin_saludos_en_postgres.py::test_las_cifras_del_panel_no_cuentan_el_saludo` |
 | B2-M16 | El guion cuenta el saludo en las cifras | `::TestElGuionDeLatencias::test_el_saludo_no_entra_en_ninguna_cifra` |
 | B2-M17 | El guion saca el saludo de la línea de actividad | `::TestElGuionDeLatencias::test_el_saludo_cuenta_como_actividad_para_el_siguiente` |
 | B2-M18 | El cliente da por bueno un stream sin el evento | vitest `stores/__pruebas__/saludo-con-latido.test.ts` › «un stream que termina sin el saludo es un error» |
@@ -195,3 +195,10 @@ Cada mutación se aplica sobre el código y se corre la suite completa. Se compr
 ## Open Questions
 
 Ninguna bloquea. Una para el PO, fuera de este cambio: si la tasa de respuestas con señal de riesgo tiene que dejar de contar los saludos en su denominador (Risks).
+
+## Notas de la implementación (2026-10-17)
+
+- **El predicado con `!=` era peor de lo que decía D4.** La mutación B2-M15, corrida a mano contra PostgreSQL, dejó la media del Resumen en 0, no solo sin la respuesta sin `meta`. Ninguna respuesta lleva la clave `greeting`, así que en todas `meta ->> 'greeting'` es `NULL`, y `!=` las deja fuera a todas. D4, el spec y los documentos ya lo dicen así. La prueba estructural se llama `test_el_predicado_cuenta_las_respuestas_sin_la_marca`.
+- **Una validación de Pydantic es un `ValueError`.** Si `GreetingResponse` no pudiera construirse, `_con_latido` lo emitiría como el evento de error de los mensajes, y el cliente terminaría la espera con su aviso. Lo vio `test_conexion_libre_durante_el_modelo.py`, cuyo doble de la base no rellenaba `id` ni `created_at` al releer una fila: ahora lo hace, como la base. En producción no pasa: la base los pone al insertar.
+- **`_con_latido` deja una línea en el registro** cuando cancela una generación porque el cliente se fue, sin identificadores. Sirve para contar cuántos saludos en frío se abandonan.
+- **Las e2e, con la máquina saturada.** La primera corrida agotó tiempos en dos especificaciones: la API tardaba de 5 a 11 s por llamada. Repetidas con menos carga, pasan las 52 de las 8 tocadas.

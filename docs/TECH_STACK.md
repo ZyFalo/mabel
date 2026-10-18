@@ -439,7 +439,7 @@ Vigente. Middleware FastAPI + keywords + regex en español. Detalle en `backend/
 **Pendiente real**: Playwright está documentado pero no instalado al 2026-05-24. No hay `playwright` en `package.json`. Decisión preservada para Fase 10.
 
 ### ADR #9 — SSE para streaming del chat
-Vigente. `session_router.send_message` (línea 182) devuelve `StreamingResponse(sse_generator(), media_type="text/event-stream")` usando `fastapi.responses.StreamingResponse` con un generador async que formatea events SSE a mano (`data: ...\n\n`). **NO se usa `sse-starlette`** (no está en `requirements.txt`). Streaming token-by-token desde `OpenAICompatAdapter.generate_stream`.
+Vigente. `session_router.send_message` devuelve un `StreamingResponse` con `media_type="text/event-stream"` y un generador async que formatea los events SSE a mano (`data: ...\n\n`): `_con_latido`, que además emite `: keepalive` cada 15 s mientras el modelo no responde y deja de esperar si el cliente se va. **NO se usa `sse-starlette`** (no está en `requirements.txt`), ni el SSE nativo de FastAPI (`fastapi.sse`): con él, los errores previos al stream ya no podrían ser códigos. Streaming token-by-token desde `OpenAICompatAdapter.generate_stream`. Desde el 2026-10-17 (cambio `saludo-con-latido`), `POST /sessions/{id}/greeting` usa el mismo generador, con un solo evento: en frío, el saludo era un JSON sin latido que Cloudflare cortaba a los 125 s.
 
 ### ADR #10 — Config en dos capas: infraestructura (env vars) vs operativa (`system_config`)
 Vigente. Env vars para credenciales/endpoints; tabla `system_config` (TEXT PK) para `sos_hotline_numbers`, `safety_keywords`, `sos_severity_threshold`, `guardrails_enabled`. Audit_log captura cambios.

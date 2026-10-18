@@ -22,3 +22,29 @@ export function responde(status: number, detail: unknown): AxiosAdapter {
     )
   }
 }
+
+/**
+ * Como `responde`, pero con el cuerpo crudo y su tipo, como llega del navegador.
+ *
+ * Para las peticiones que descodifican su propio cuerpo, como el saludo, que es
+ * un stream de eventos: así pasan por su `transformResponse` de verdad.
+ */
+export function respondeCrudo(status: number, cuerpo: string, tipo: string): AxiosAdapter {
+  return async (config) => {
+    const response = {
+      data: cuerpo,
+      status,
+      statusText: '',
+      headers: { 'content-type': tipo },
+      config,
+    }
+    if (status >= 200 && status < 300) return response
+    throw new AxiosError(
+      `Request failed with status code ${status}`,
+      AxiosError.ERR_BAD_REQUEST,
+      config,
+      null,
+      response,
+    )
+  }
+}

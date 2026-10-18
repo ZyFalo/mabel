@@ -60,6 +60,7 @@ engine de forma perezosa— y ninguna prueba toca Postgres.
 
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime
 from types import SimpleNamespace
@@ -428,3 +429,38 @@ class CapturingSession:
     async def execute(self, stmt: Any) -> FakeResult:
         self.statement = stmt
         return FakeResult(self.rows)
+
+
+# ----- streams de eventos (SSE) ----------------------------------------------
+
+
+def eventos_del_flujo(cuerpo: str) -> list[dict]:
+    """Los objetos JSON de las líneas `data:` de un stream de eventos, en orden.
+
+    Los latidos (`: keepalive`) se descartan, igual que los descarta el cliente.
+    """
+    return [json.loads(linea[len("data: ") :]) for linea in cuerpo.splitlines() if linea.startswith("data: ")]
+
+
+def evento_del_saludo(cuerpo: str) -> dict:
+    """El único evento del stream del saludo: un `GreetingResponse` (`{"greeting": …}`).
+
+    Desde el cambio `saludo-con-latido`, `POST /sessions/{id}/greeting` responde
+    un stream con latidos y un solo evento. Dos eventos, o ninguno, son un
+    defecto del contrato, no algo que esta función deba tapar.
+    """
+    eventos = eventos_del_flujo(cuerpo)
+    assert len(eventos) == 1, f"el stream del saludo tiene que traer un solo evento y trajo {len(eventos)}: {cuerpo!r}"
+    return eventos[0]
+
+
+async def leer_flujo(respuesta: Any) -> str:
+    """El cuerpo entero del `StreamingResponse` que devuelve la función de una ruta.
+
+    Para las pruebas que llaman a la función del router sin pasar por HTTP:
+    recorrer el cuerpo es lo que hace correr el stream, como lo haría Starlette.
+    """
+    partes: list[str] = []
+    async for trozo in respuesta.body_iterator:
+        partes.append(trozo if isinstance(trozo, str) else bytes(trozo).decode())
+    return "".join(partes)

@@ -13,9 +13,10 @@ La marca se escribe con el stream ya terminado, en una transacción nueva
 (nada entre el `commit()` de ③ y el modelo: lo vigila
 `test_conexion_libre_durante_el_modelo.py`), y solo si el modelo respondió:
 si falla, no hay marca y el siguiente intento lo genera. Tampoco se escribe si
-quien pidió el saludo ya no está: en producción el proxy corta a los 125 s un
-saludo en frío, y el servidor lo termina igual; marcarlo haría que el
-estudiante, que no lo vio, no lo recibiera nunca. Un saludo que no llegó a
+quien pidió el saludo ya no está: el estudiante cerró la pestaña o perdió la
+red mientras Mabel lo generaba, y marcarlo haría que no lo recibiera nunca.
+Desde el cambio `saludo-con-latido` el servidor deja además de generarlo en
+cuanto lo sabe; esta pregunta es la red para cuando no se entera a tiempo. Un saludo que no llegó a
 quien lo pidió no cuenta como dado, y se genera al volver. Esto último se
 prueba aquí en el servicio, y con la app de verdad y un cliente que se va en
 `test_saludo_con_la_pila_real.py`.
@@ -31,7 +32,7 @@ from fastapi import FastAPI
 
 from app.middleware.auth import require_consent
 from app.routers import session_router
-from tests.support import make_user
+from tests.support import evento_del_saludo, make_user
 from tests.test_memoria_sin_historial import ModeloQueAnota, montar
 
 
@@ -162,6 +163,6 @@ async def test_por_http_el_segundo_saludo_responde_null():
         primero = await cliente.post(f"/sessions/{h.sesion.id}/greeting")
         segundo = await cliente.post(f"/sessions/{h.sesion.id}/greeting")
 
-    assert primero.status_code == 200 and primero.json()["greeting"]["id"] is None
-    assert segundo.json() == {"greeting": None}
+    assert primero.status_code == 200 and evento_del_saludo(primero.text)["greeting"]["id"] is None
+    assert evento_del_saludo(segundo.text) == {"greeting": None}
     assert len(h.modelo.llamadas) == 1

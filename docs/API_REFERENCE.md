@@ -17,7 +17,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - `require_role(role)` (middleware/auth.py:60): exige `current_user.role == role`. Aliases: `require_admin = require_role("admin")` (auth.py:69).
   - `require_roles(*roles)` (middleware/auth.py:72): variante multi-rol, para los endpoints que sirven al administrador técnico **y** al revisor clínico viendo cada uno una porción distinta de la misma respuesta. Alias: `require_admin_or_reviewer = require_roles("admin", "clinical_reviewer")` (auth.py:93). Existe aparte de `require_role` para no tocar sus decenas de puntos de llamada.
   - `require_consent` (middleware/auth.py:96): exige `consent_status == "ok"`; las cuentas de **personal** (`admin` y `clinical_reviewer`) pasan siempre. Nombrar al revisor aquí no es cosmético: una cuenta de estudiante promovida conserva sus consentimientos viejos, y si el suyo quedó obsoleto o revocado se quedaría rebotada en `/consent-required` sin manera de salir.
-- **Content-Type**: `application/json` por defecto. Excepciones: `text/event-stream` (SSE) para `POST /sessions/{id}/messages`.
+- **Content-Type**: `application/json` por defecto. Excepciones: `text/event-stream` (SSE) para `POST /sessions/{id}/messages` y, desde el 2026-10-17, `POST /sessions/{id}/greeting`. Sus errores previos al stream (404, 403, 409, 429) siguen en JSON.
 - **Errores estándar**: `{"detail": "string"}` con el status code apropiado.
 - **JWT**: emitido por `AuthService.login` y, desde el 2026-10-17, por `PUT /auth/change-password` (el token nuevo del dispositivo que cambia la contraseña). Firmado con HS256 y `JWT_SECRET`. Claims: `sub = user.id` (UUID string), `role`, `ver` (versión de sesión de la cuenta, `users.token_version`; obligatoria en `AuthService.create_jwt`) y `exp` (24 h, o 7 días con «recordarme»).
 - **CORS**: orígenes permitidos vía `settings.cors_origins_list` (env `CORS_ORIGINS`, default `http://localhost:5173`).
@@ -297,15 +297,22 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Errores**: 404 (NOT_FOUND); 403 (ACCESS_DENIED); 409 `"Sesión finalizada"` (solo para check-in y `action: end`, no para renombrar); 422 `"El nombre no puede quedar vacío"` cuando `topic_hint` es solo espacios — el esquema exige `min_length=1`, pero eso cuenta caracteres **antes** de recortar. El 409 `"Check-in ya completado"` se retiró el 2026-09-20: ajustar un check-in respondido dejó de ser un error y pasó a ser el caso normal. Una conversación terminada sigue sin poder reescribirse.
 - **Implementación**: `session_router.py:102`
 
-#### POST /sessions/{session_id}/greeting
+#### POST /sessions/{session_id}/greeting (SSE)
 - **Auth**: JWT + consent OK
 - **Query**: `voice_mode=bool` (default `false`)
-- **Response 200** (`GreetingResponse`, declarado desde el 2026-09-26): `{"greeting": null}` o `{"greeting": {"id": "uuid | null", "role": "assistant", "content": "string", "created_at": "ISO 8601", "firma": "string | null"}}`. `null` si la sesión ya terminó, si ya tiene mensajes o, sin historial, si Mabel ya saludó en esa conversación. `id` es nulo cuando el saludo **no se guardó** (historial apagado). `created_at` sale en ISO 8601 con zona, igual con historial que sin él: hasta esa fecha el router devolvía un diccionario a mano y la fecha salía en dos formatos (`str()` con historial, con un espacio en medio; `isoformat()` sin él) (ARQ2-01). `firma` solo llega sin historial: es la firma del saludo como turno de Mabel, con la que el cliente lo devuelve como contexto en el siguiente mensaje (ver `POST /messages` más abajo); con historial va a `null`.
-- **Errores**: 404, 403.
-- **Notas**: genera el saludo al iniciar la conversación y lo guarda solo con el historial encendido. Sin historial, el cliente lo añade a su hilo en memoria (`chatStore.anadirSaludoEnMemoria`) y no lo vuelve a pedir mientras el hilo siga ahí: recargar el hilo del servidor lo perdía, y la siguiente entrada lo volvía a generar.
-  **Sin historial, un saludo por conversación** (decisión del PO, 2026-09-26): tras generarlo, el servidor anota en `sessions.meta` la hora (`saludo_generado_at`), nunca el contenido. Si el estudiante recarga, el cliente lo vuelve a pedir y la respuesta es `{"greeting": null}` sin llamar al modelo ni gastar cupo: el hilo empieza vacío, con el aviso de conversación sin guardar. La marca se escribe **después** de generar, en su propia transacción, y **solo si el cliente sigue conectado**: si el proxy cortó la espera (el arranque en frío que Cloudflare corta a los 125 s), el estudiante no llegó a ver el saludo y la próxima entrada lo vuelve a pedir. Un saludo que no llegó a quien lo pidió no cuenta como dado; tampoco si el modelo falló. La app ve la desconexión porque ningún middleware es un `BaseHTTPMiddleware` (validación del 2026-09-26: con el `@app.middleware("http")` de la redirección canónica, `request.is_disconnected()` devolvía siempre `False`); lo prueban `tests/test_saludo_con_la_pila_real.py` con `app.main.app` y un cliente que se va.
-- **Límite (R-4, 2026-09-23)**: cuenta como una llamada al modelo, en el mismo cupo que los mensajes (20 por minuto y 300 al día) → **429**. Abrir conversaciones nuevas en bucle era la otra forma de gastar el presupuesto. Solo cuenta cuando de verdad se llama al modelo —el servicio lo comprueba justo antes—, así que un saludo que ya existe, de una sesión terminada o ajena, no gasta cupo.
-- **Implementación**: `session_router.py:130`
+- **Response 200**: `text/event-stream`, desde el 2026-10-17 (cambio `saludo-con-latido`, decisión 8 del PO). Mientras el modelo no responde, un comentario `: keepalive` cada `SSE_KEEPALIVE_SECONDS` (15 s), el mismo latido que los mensajes; al final, **un solo evento** `data: <GreetingResponse en JSON>`:
+  - `{"greeting": null}` si la sesión ya terminó, si ya tiene mensajes o, sin historial, si Mabel ya saludó en esa conversación;
+  - o `{"greeting": {"id": "uuid | null", "role": "assistant", "content": "string", "created_at": "ISO 8601", "firma": "string | null"}}`.
+
+  `id` es nulo cuando el saludo **no se guardó** (historial apagado). `created_at` sale en ISO 8601 con zona, igual con historial que sin él: hasta el 2026-09-26 el router devolvía un diccionario a mano y la fecha salía en dos formatos (`str()` con historial, con un espacio en medio; `isoformat()` sin él) (ARQ2-01). `firma` solo llega sin historial: es la firma del saludo como turno de Mabel, con la que el cliente lo devuelve como contexto en el siguiente mensaje (ver `POST /messages` más abajo); con historial va a `null`.
+  En OpenAPI, la ruta declara `text/event-stream` con un `itemSchema` cuyo `data` es JSON de `GreetingResponse` (la forma del SSE nativo de FastAPI, OpenAPI 3.2). `response_model=GreetingResponse` sigue en la ruta solo para registrar el esquema: la ruta devuelve el stream ya construido.
+  **Por qué un stream**: hasta el 2026-10-17 la respuesta era un JSON que no mandaba nada hasta tener el saludo entero. Un arranque en frío de Modal tarda de 139 a 201 s, y Cloudflare corta a los 125 s una respuesta sin tráfico (524): todo saludo en frío se perdía (ARQ3-04). Se descartó mandarlo palabra a palabra: un saludo que degenera o llega a su tope se descarta entero, y lo ya pintado no se puede retirar.
+- **Errores HTTP** (antes de iniciar el stream, con su `detail` en JSON): 404 `"Sesión no encontrada"`, 403 `"Acceso denegado"` y 429 (R-4, abajo). La ruta los decide con `ChatService.preparar_saludo` antes de abrir el stream, como `validate_send` en los mensajes: un código ya enviado no se puede corregir.
+- **Si el cliente se va** (PER3-02, 2026-10-17): el servidor deja de generar el saludo. Con uvicorn, Starlette cancela el stream en cuanto se cierra la conexión; con cualquier otro servidor, en el latido siguiente, porque cada latido pregunta `request.is_disconnected()`. El saludo cancelado no se guarda ni se anota, y se genera cuando se vuelva a pedir. Hasta ese día se generaba entero, para nadie.
+- **Notas**: genera el saludo al iniciar la conversación y lo guarda solo con el historial encendido, con la marca `meta.greeting = true` (que también deja el saludo fuera de toda cifra de latencia: `GET /admin/metrics/technical`). Sin historial, el cliente lo añade a su hilo en memoria (`chatStore.anadirSaludoEnMemoria`) y no lo vuelve a pedir mientras el hilo siga ahí: recargar el hilo del servidor lo perdía, y la siguiente entrada lo volvía a generar.
+  **Sin historial, un saludo por conversación** (decisión del PO, 2026-09-26): tras generarlo, el servidor anota en `sessions.meta` la hora (`saludo_generado_at`), nunca el contenido. Si el estudiante recarga, el cliente lo vuelve a pedir y el evento es `{"greeting": null}`, sin llamar al modelo ni gastar cupo: el hilo empieza vacío, con el aviso de conversación sin guardar. La marca se escribe **después** de generar, en su propia transacción, y **solo si el cliente sigue conectado**: si se fue antes de recibirlo, no lo vio, y la próxima entrada lo vuelve a pedir. Un saludo que no llegó a quien lo pidió no cuenta como dado; tampoco si el modelo falló. La app ve la desconexión porque ningún middleware es un `BaseHTTPMiddleware` (validación del 2026-09-26: con el `@app.middleware("http")` de la redirección canónica, `request.is_disconnected()` devolvía siempre `False`); lo prueban `tests/test_saludo_con_la_pila_real.py` con `app.main.app` y un cliente que se va.
+- **Límite (R-4, 2026-09-23)**: cuenta como una llamada al modelo, en el mismo cupo que los mensajes (20 por minuto y 300 al día) → **429**. Abrir conversaciones nuevas en bucle era la otra forma de gastar el presupuesto. Solo cuenta cuando de verdad se va a llamar al modelo —`preparar_saludo` lo comprueba al final, antes de abrir el stream—, así que un saludo que ya existe, de una sesión terminada o ajena, no gasta cupo.
+- **Implementación**: `session_router.py` (`generate_greeting` y `_con_latido`) → `ChatService.preparar_saludo()` (antes del stream) → `ChatService.generar_saludo()` (dentro). Pruebas: `tests/test_saludo_con_latido.py`, `tests/test_contrato_del_saludo.py` y `tests/test_saludo_con_la_pila_real.py`
 
 #### POST /sessions/{session_id}/messages (SSE)
 - **Auth**: JWT + consent OK
@@ -325,8 +332,9 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Errores HTTP** (antes de iniciar el stream): 404 `"Sesión no encontrada"`, 403 `"Acceso denegado"`, 409 `"Sesión finalizada"`, y **429** desde el 2026-09-23 (R-4): 20 llamadas al modelo por minuto y 300 al día por estudiante, contando mensajes y saludos. El 429 se comprueba **después** de validar la sesión, así que un 404 o un 403 no gastan cupo, y su mensaje dice cuánto esperar y recuerda el botón SOS. **Un mensaje con señales de riesgo pasa siempre y no cuenta** (decisión del PO, 2026-09-23): frenado, nunca llegaba al filtro de riesgo —ni evento para la revisión clínica, ni SOS, ni respuesta—, y quien más escribe seguido puede ser quien está en crisis.
   Hasta el 2026-09-15 estos tres códigos estaban documentados pero **no se emitían**: el endpoint devolvía 200 con un stream vacío, sin una sola línea `data:`. `ChatService.send_message` es un generador asíncrono, así que llamarlo no ejecutaba su cuerpo y sus `ValueError` salían en el primer `__anext__()`, ya dentro del `StreamingResponse`, con el 200 y las cabeceras enviados. El router llama ahora a `ChatService.validate_send()` con `await` antes de construir la respuesta. Detectado probando producción (`tests/test_send_message_status.py`).
 - **Audit log**: ninguno directo; los `safety_events` con `event_type="risk_detected"` los crea `GuardrailsService`.
+- **Latido**: mientras el modelo no entrega nada, un comentario `: keepalive` cada `SSE_KEEPALIVE_SECONDS` (15 s), para que Cloudflare no corte a los 125 s un arranque en frío. El cliente solo lee las líneas `data:`. La función es la misma que la del saludo (`_con_latido`).
 - **Notas**:
-  - Sin reconnect formal; si el cliente se desconecta a mitad del stream, la mutación del DB (`messages.create` para user + assistant) ya quedó comiteada si `save_history=true`.
+  - Sin reconnect formal. Si el cliente se desconecta a mitad del stream, el mensaje del estudiante ya quedó guardado (con `save_history=true`), pero la respuesta no: el servidor deja de generarla. Con uvicorn, Starlette cancela el stream al cerrarse la conexión; con cualquier otro servidor, el latido siguiente pregunta `request.is_disconnected()` (2026-10-17, `saludo-con-latido`). Ni se guarda ni se anota en `turnos_sin_respuesta`: el estudiante se fue, el modelo no falló.
   - `voice_mode=true` activa system-prompt extra para respuestas TTS-friendly (sin markdown ni emojis), excepto cuando el modelo activo es `mabel-gemma4` (ya entrenado así).
 - **Implementación**: `session_router.py:190` → `ChatService.validate_send()` (validación, con el status aún elegible) → `ChatService.send_message()` (chat_service.py:279).
   El generador SSE captura además cualquier `ValueError` que se le escape y emite `data: {"error": "..."}` en vez de cerrar la conexión en silencio — la ventana en que una sesión se cierra desde otra pestaña entre la validación y el primer token.
@@ -733,6 +741,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **`safety_events_today`** (2026-10-13): cuántos eventos hubo hoy, por día de Bogotá. Sustituye a `safety_events_24h`, que contaba una ventana móvil de 24 horas: cada evento salía de ella justo un día después de ocurrir, así que la cifra, pedida cada minuto, decía la hora de cada evento.
 - **Sin `mood_distribution_30d`** desde el 2026-10-17 (cambio `alcances-del-admin`, decisión 35 del PO): el panel no lee el check-in. Con un grupo de una persona, «Cómo se sienten» era el ánimo de esa persona.
 - **`last_5_safety_events`** (2026-10-13): los cinco últimos eventos (hasta entonces, treinta para agruparlos por conversación), con `id`, `event_type`, `severity`, `status` y `created_on`, el día en Bogotá, y nada más: ni `created_at` ni la conversación (`eventos-sueltos`). El orden dentro de un día no sigue la hora. El Resumen es del administrador, que no recibe la hora de un evento.
+- **`latency_avg_ms` y `latency_per_day_30d`** (2026-10-17, `saludo-con-latido`): sin el saludo con que Mabel abre la conversación (`meta.greeting = true`). No responde a ningún mensaje, y su espera es sobre todo la del arranque del modelo. Ver `GET /admin/metrics/technical`.
 - **Implementación**: `admin/metrics_router.py:43`
 
 #### GET /admin/metrics/usage
@@ -748,6 +757,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 #### GET /admin/metrics/technical
 - **Query**: `from`, `to`, `cohort`.
 - **Response 200**: `dict` — `latency_percentiles_per_day` (p50/p95/p99), `pct_turns_under_20s`, `tokens_per_day`.
+- **Sin saludos en la latencia** (2026-10-17, cambio `saludo-con-latido`): los percentiles y los turnos bajo 20 s (numerador y denominador) cuentan solo las respuestas a un mensaje del estudiante. El saludo guardado lleva `meta.greeting = true`, la marca del índice `uq_messages_session_greeting`, y se excluye con `(meta ->> 'greeting') IS DISTINCT FROM 'true'`: con `!=`, las cifras se quedarían sin ninguna respuesta, porque ninguna lleva la clave `greeting` y en todas `meta ->> 'greeting'` es NULL. Hasta ese día el saludo entraba con su arranque en frío dentro (de 139 a 201 s). `tokens_per_day` **sí** lo cuenta: el saludo también gasta modelo. Lo fijan `tests/test_latencia_sin_saludos.py`, que compila toda consulta del panel que lee la latencia, y `tests/postgres/test_latencia_sin_saludos_en_postgres.py`.
 - **Implementación**: `admin/metrics_router.py:77`
 
 #### GET /admin/metrics/safety
@@ -765,6 +775,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Response 200**: `text/csv` streaming (`filename="metrics_<tab>.csv"`).
 - **Audit log**: `action="export_data"`, `target_type="metrics"`, `details={tab, from, to, cohort}`. Se emite ANTES del stream para no perderse si el cliente desconecta.
 - **Espacios de seudónimos** (2026-09-22): `usage`, `technical` y `study` firman en `INVESTIGACION` y se cruzan entre sí; `safety` solo firma el evento (`event_id_hash`), en `EVENTOS`.
+- **`tab=technical`**: `date`, `message_id_hash`, `session_id_hash`, `latency_ms`, `tokens_prompt` y `tokens_completion`, una fila por respuesta de Mabel a un mensaje. Sin las filas de los saludos desde el 2026-10-17 (`saludo-con-latido`), para que reproduzca las cifras de su pestaña; sus fichas siguen en `tokens_per_day`.
 - **Implementación**: `admin/metrics_router.py:111`
 
 ---
@@ -977,7 +988,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | GET | /api/v1/sessions | JWT + consent | — |
 | GET | /api/v1/sessions/{id} | JWT + consent | — |
 | PATCH | /api/v1/sessions/{id} | JWT + consent | — |
-| POST | /api/v1/sessions/{id}/greeting | JWT + consent | — |
+| POST | /api/v1/sessions/{id}/greeting (SSE) | JWT + consent | — |
 | POST | /api/v1/sessions/{id}/messages (SSE) | JWT + consent | — (eventos vía safety_events) |
 | GET | /api/v1/sessions/{id}/messages | JWT + consent | — |
 | GET | /api/v1/sessions/{id}/rating | JWT + consent | — |
@@ -1052,7 +1063,7 @@ Errores comunes que cualquier endpoint puede retornar incluso cuando no estén l
 
 ## SSE endpoint detallado — `POST /sessions/{id}/messages`
 
-Único endpoint streaming del sistema. Implementado con `EventSourceResponse` (vía `StreamingResponse(media_type="text/event-stream")`).
+Uno de los dos endpoints streaming del sistema; el otro es el saludo, que emite un solo evento (ver su sección). Implementado con `StreamingResponse(media_type="text/event-stream")` y la misma función de latido que el saludo (`session_router._con_latido`): un comentario `: keepalive` cada 15 s mientras el modelo no entrega nada.
 
 ### Formato de events
 
@@ -1175,7 +1186,7 @@ grep -rcE '^@router\.(get|post|put|patch|delete)' backend/app/routers/
 Hallazgos al hacer este catálogo (2026-05-24):
 
 1. ~~**`/auth/forgot-password`** — `reset_link` en la respuesta~~ → **resuelto el 2026-09-19**. El campo se eliminó del DTO y el enlace viaja por correo. Hasta esa fecha el token se creaba y no se lo entregaba nadie: la recuperación de contraseña no funcionaba en producción. Ver `BACKEND_SERVICES.md` §2.4 y §2.13.
-2. **`POST /sessions/{id}/messages` (SSE)** — no usa `EventSourceResponse` formalmente sino `StreamingResponse(media_type="text/event-stream")` con generator manual `f"data: {chunk}\n\n"`. Funciona pero no provee heartbeats (`: ping` cada N segundos). Si el cliente está detrás de un proxy con timeout corto, una respuesta muy larga + LLM lento podría romper el stream sin que el cliente sepa el por qué.
+2. ~~**`POST /sessions/{id}/messages` (SSE)** — no provee heartbeats~~ → **resuelto**: emite `: keepalive` cada `SSE_KEEPALIVE_SECONDS` (15 s) mientras el modelo no responde, y desde el 2026-10-17 el saludo lleva el mismo latido (`_con_latido`, cambio `saludo-con-latido`). Sigue sin usar el SSE nativo de FastAPI (`fastapi.sse`), a propósito: su generador corre después de enviar las cabeceras, y los errores previos (404, 403, 409, 429) dejarían de poder ser códigos.
 3. **`PATCH /sessions/{session_id}`** — usa union type `UpdateSessionCheckin | UpdateSessionEnd`. FastAPI/Pydantic discrimina por shape, pero un body ambiguo (que tenga ambos `action="end"` y `checkin_payload`) caerá en la primera rama válida. La UI nunca manda esto, pero un cliente externo podría confundirse — considerar discriminated union explícito con tag (`type: "checkin" | "end"`).
 4. ~~`POST /asr/transcribe`~~ — endpoint retirado el 2026-09-06 (voz en navegador).
 5. **Endpoints admin metrics** — los responses son `dict[str, Any]` sin DTO formal. Documentado en el código como "shape Tab X" pero el contrato real vive en el frontend (`api/admin.ts`). Refactor sugerido: extraer DTOs `MetricsUsageResponse`, `MetricsWellbeingResponse`, etc. en `schemas/admin.py`.

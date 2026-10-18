@@ -375,16 +375,19 @@ class ServicioDeChat:
     async def send_message(self, *args, **kwargs):
         yield {"done": True}
 
-    async def generate_greeting(
-        self, session_id, user_id, voice_mode=False, antes_del_modelo=None, cliente_se_fue=None
-    ):
+    # El router prepara el saludo antes de abrir el stream —ahí cuenta el cupo— y
+    # lo genera dentro (cambio `saludo-con-latido`).
+    async def preparar_saludo(self, session_id, user_id, voice_mode=False, antes_del_modelo=None):
         if self.error:
             raise ValueError(self.error)
         if not self.saludo_nuevo:
             return None  # ya había saludo: no se llama al modelo
         if antes_del_modelo is not None:
             antes_del_modelo()
-        return "Hola"
+        return "preparado"
+
+    async def generar_saludo(self, preparado, cliente_se_fue=None):
+        return None
 
 
 class TestEnElChat:

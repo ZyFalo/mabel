@@ -4,6 +4,7 @@ import { renderEnRuta } from '../../test/render'
 import apiClient from '../../api/client'
 import { useChatStore } from '../../stores/chatStore'
 import { usePreferencesStore, type PreferencesData } from '../../stores/preferencesStore'
+import { useToastStore } from '../../stores/toastStore'
 
 /**
  * Sin historial, Mabel saluda una sola vez por conversación (ARQ2-01).
@@ -36,6 +37,15 @@ vi.mock('react-router-dom', async () => {
 })
 
 const SALUDO_TEXTO = 'Hola, qué bueno verte. Veo que hoy llegas con el ánimo a medias.'
+
+/**
+ * La respuesta de `POST /sessions/{id}/greeting` como la da el servidor desde el
+ * cambio `saludo-con-latido`: un stream de eventos, con un latido delante y un
+ * solo evento con el saludo. axios la entrega entera, como texto.
+ */
+const comoFlujo = (saludo: unknown) => ({
+  data: `: keepalive\n\ndata: ${JSON.stringify({ greeting: saludo })}\n\n`,
+})
 
 const SESION = {
   id: 's1',
@@ -71,7 +81,7 @@ function servidor(saludo: unknown) {
   vi.mocked(apiClient.post).mockImplementation(((url: string) => {
     if (url.startsWith('/sessions/s1/greeting')) {
       pedidos.saludo += 1
-      return Promise.resolve({ data: { greeting: saludo } })
+      return Promise.resolve(comoFlujo(saludo))
     }
     return Promise.resolve({ data: null })
   }) as never)
@@ -189,7 +199,7 @@ describe('saludo sin historial', () => {
     vi.mocked(apiClient.post).mockImplementation(((url: string) => {
       if (!url.startsWith('/sessions/s1/greeting')) return Promise.resolve({ data: null })
       pedidos.saludo += 1
-      if (pedidos.saludo > 1) return Promise.resolve({ data: { greeting: null } })
+      if (pedidos.saludo > 1) return Promise.resolve(comoFlujo(null))
       return new Promise((resolver) => {
         responder = resolver
       })
@@ -203,7 +213,7 @@ describe('saludo sin historial', () => {
     await vi.waitFor(() => expect(pedidos.saludo).toBe(1))
     primera.unmount() // sale a Inicio mientras Mabel piensa el saludo
     await act(async () => {
-      responder({ data: { greeting: SIN_GUARDAR } })
+      responder(comoFlujo(SIN_GUARDAR))
       await Promise.resolve()
     })
 
@@ -224,7 +234,7 @@ describe('saludo sin historial', () => {
     vi.mocked(apiClient.post).mockImplementation(((url: string) => {
       if (!url.startsWith('/sessions/s1/greeting')) return Promise.resolve({ data: null })
       pedidos.saludo += 1
-      if (pedidos.saludo > 1) return Promise.resolve({ data: { greeting: null } })
+      if (pedidos.saludo > 1) return Promise.resolve(comoFlujo(null))
       return new Promise((resolver) => {
         responder = resolver
       })
@@ -244,7 +254,7 @@ describe('saludo sin historial', () => {
       messages: [],
     })
     await act(async () => {
-      responder({ data: { greeting: SIN_GUARDAR } })
+      responder(comoFlujo(SIN_GUARDAR))
       await Promise.resolve()
     })
 
@@ -275,5 +285,81 @@ describe('saludo sin historial', () => {
 
     expect(await screen.findAllByText(SALUDO_TEXTO)).toHaveLength(1)
     expect(useChatStore.getState().messages.map((m) => m.id)).toEqual(['m-saludo'])
+  })
+})
+
+/**
+ * El stream del saludo se corta sin el saludo (cambio `saludo-con-latido`).
+ *
+ * Con latido, el proxy ya no corta un saludo en frío, pero la conexión se puede
+ * caer igual tras unos latidos. Lo que llega entonces no es «no hay saludo»: la
+ * espera tiene que terminar con el aviso de siempre, como con un 524.
+ */
+describe('el stream del saludo se corta', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    useToastStore.setState({ toasts: [] })
+    useChatStore.setState({
+      messages: [],
+      messagesSessionId: null,
+      currentSession: null,
+      sessions: [],
+      isStreaming: false,
+      streamingText: '',
+      riskDetected: false,
+      saludosPendientes: {},
+    })
+    usePreferencesStore.setState({
+      preferences: PREFERENCIAS,
+      loading: false,
+      hasPreferences: true,
+    })
+    servidor(SIN_GUARDAR)
+    vi.mocked(apiClient.post).mockImplementation(((url: string) => {
+      if (url.startsWith('/sessions/s1/greeting')) {
+        return Promise.resolve({ data: ': keepalive\n\n: keepalive\n\n' })
+      }
+      return Promise.resolve({ data: null })
+    }) as never)
+  })
+
+  const avisos = () => useToastStore.getState().toasts.map((t) => t.message)
+
+  it('si el stream del saludo se corta, la espera termina con el aviso', async () => {
+    const { default: Chat } = await import('../Chat')
+
+    renderEnRuta(<Chat />, { ruta: '/session/s1/chat', patron: '/session/:id/chat' })
+
+    await vi.waitFor(() =>
+      expect(avisos(), 'el stream cortado no avisó').toContain(
+        'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.',
+      ),
+    )
+    expect(screen.queryByText(SALUDO_TEXTO)).toBeNull()
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole('textbox', { name: /mensaje/i }),
+        'la caja de texto sigue esperando un saludo que no va a llegar',
+      ).toBeEnabled(),
+    )
+  })
+
+  it('en modo voz, si el stream del saludo se corta, avisa y deja hablar', async () => {
+    const { default: Voice } = await import('../Voice')
+
+    renderEnRuta(<Voice />, { ruta: '/session/s1/voice', patron: '/session/:id/voice' })
+
+    await vi.waitFor(() =>
+      expect(avisos(), 'el stream cortado no avisó en Voz').toContain(
+        'Mabel no pudo iniciar el saludo. Toca «Hablar» para comenzar.',
+      ),
+    )
+    expect(screen.queryByText(SALUDO_TEXTO)).toBeNull()
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: /^hablar$/i }),
+        'el micrófono sigue esperando un saludo que no va a llegar',
+      ).toBeEnabled(),
+    )
   })
 })

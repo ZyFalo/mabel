@@ -248,6 +248,35 @@ export async function crearSesion(page: Page, token: string): Promise<string> {
 }
 
 /**
+ * Lo que responde `POST /sessions/{id}/greeting`, para simularlo con `route.fulfill`.
+ *
+ * Desde el cambio `saludo-con-latido` es un stream de eventos: latidos
+ * (`: keepalive`) mientras el modelo no responde, y un solo evento `data:` con
+ * `{"greeting": …}`. Una simulación con el JSON de antes ya no es el contrato,
+ * y el cliente la toma por un stream cortado: avisa de que Mabel no pudo
+ * saludar.
+ */
+export function respuestaDelSaludo(greeting: unknown) {
+  return {
+    status: 200,
+    contentType: 'text/event-stream',
+    body: `: keepalive\n\ndata: ${JSON.stringify({ greeting })}\n\n`,
+  }
+}
+
+/** El evento del saludo leído del cuerpo de su stream, como lo lee el cliente. */
+export function eventoDelSaludo(cuerpo: string): unknown {
+  const eventos = cuerpo
+    .split('\n')
+    .filter((linea) => linea.startsWith('data: '))
+    .map((linea) => JSON.parse(linea.slice(6)))
+  if (eventos.length !== 1) {
+    throw new Error(`el stream del saludo trajo ${eventos.length} eventos: ${cuerpo}`)
+  }
+  return eventos[0]
+}
+
+/**
  * Mide la zona que de verdad responde al dedo, no el rectángulo del dibujo.
  *
  * WCAG 2.5.8 pide 24×24 px. Varios controles de la aplicación son iconos

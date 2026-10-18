@@ -15,6 +15,12 @@ cuenta como arranque en frío. Es una aproximación: las conversaciones sin
 historial no guardan mensajes, así que su actividad no se ve y alguna respuesta
 caliente puede contarse como fría.
 
+El saludo no entra en ninguna cifra (cambio `saludo-con-latido`): no responde a
+ningún mensaje, y su espera es sobre todo la del arranque. Se reconoce por su
+marca, `meta.greeting = true`. Sí cuenta como actividad: un saludo que despertó
+el modelo hace caliente a la respuesta siguiente. Hasta el 2026-10-17 entraba
+en las cifras, y la medición base del 21 al 27 de septiembre se hizo así.
+
 Solo agregados y metadatos: horas, duraciones, modelo, proveedor y corte. Nunca
 contenido. Uso, con las variables PG* del usuario de solo lectura cargadas en
 una subshell (nunca se imprimen):
@@ -51,7 +57,8 @@ CONSULTA = """
 SELECT created_at, latency_ms,
        coalesce(meta->>'model', '-') AS modelo,
        coalesce(meta->>'provider', '-') AS proveedor,
-       meta->>'corte' AS corte
+       meta->>'corte' AS corte,
+       coalesce((meta->>'greeting') = 'true', false) AS saludo
 FROM messages
 WHERE role = 'assistant' AND latency_ms IS NOT NULL
   AND created_at >= $1 AND created_at < $2
@@ -79,18 +86,27 @@ def _resumen(nombre: str, segundos: list[float]) -> None:
     )
 
 
-def clasificar(filas: list[tuple[datetime, int]]) -> tuple[list[float], list[float]]:
-    """Separa las duraciones (s) en calientes y frías según el hueco anterior."""
+def clasificar(filas: list[tuple[datetime, int, bool]]) -> tuple[list[float], list[float], int]:
+    """Separa las duraciones (s) de las respuestas en calientes y frías según el hueco anterior.
+
+    Cada fila es `(created_at, latency_ms, saludo)`. El saludo no entra en
+    ninguna de las dos listas, pero su final cuenta como actividad del modelo
+    para la respuesta siguiente. Devuelve también cuántos saludos dejó fuera.
+    """
     calientes: list[float] = []
     frias: list[float] = []
+    saludos = 0
     finales_anteriores: list[datetime] = []
-    for creada, latencia_ms in filas:
-        inicio = creada - timedelta(milliseconds=latencia_ms)
-        previos = [f for f in finales_anteriores if f <= inicio]
-        hueco = (inicio - max(previos)).total_seconds() if previos else None
-        (frias if hueco is None or hueco > HUECO_DE_FRIO_S else calientes).append(latencia_ms / 1000)
+    for creada, latencia_ms, saludo in filas:
+        if saludo:
+            saludos += 1
+        else:
+            inicio = creada - timedelta(milliseconds=latencia_ms)
+            previos = [f for f in finales_anteriores if f <= inicio]
+            hueco = (inicio - max(previos)).total_seconds() if previos else None
+            (frias if hueco is None or hueco > HUECO_DE_FRIO_S else calientes).append(latencia_ms / 1000)
         finales_anteriores.append(creada)
-    return calientes, frias
+    return calientes, frias, saludos
 
 
 async def main() -> None:
@@ -116,13 +132,16 @@ async def main() -> None:
     finally:
         await conexion.close()
 
-    print(f"Respuestas de Mabel del {args.desde} al {args.hasta} (días de Bogotá): {len(filas)}")
+    calientes, frias, saludos = clasificar([(f["created_at"], f["latency_ms"], f["saludo"]) for f in filas])
+    print(f"Respuestas de Mabel del {args.desde} al {args.hasta} (días de Bogotá): {len(filas) - saludos}")
+    print(
+        f"Saludos fuera de las cifras: {saludos} (no responden a ningún mensaje; sí cuentan como actividad del modelo)"
+    )
     if not filas:
         return
     print("Modelo y proveedor:", dict(Counter((f["modelo"], f["proveedor"]) for f in filas)))
     print("Cortes:", dict(Counter(f["corte"] or "ninguno" for f in filas)))
 
-    calientes, frias = clasificar([(f["created_at"], f["latency_ms"]) for f in filas])
     _resumen("Caliente (turno entero)", calientes)
     _resumen(f"Frío probable (sin respuestas en los {HUECO_DE_FRIO_S} s anteriores)", frias)
 

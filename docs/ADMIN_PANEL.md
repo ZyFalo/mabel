@@ -108,7 +108,7 @@ Cada card tiene tooltip `InfoHint` con la definición operativa, reescrita en la
 | **Sesiones hoy** | Conversaciones abiertas desde la medianoche de hoy, hora de Bogotá. Una misma persona puede abrir varias. | `COUNT(sessions WHERE DATE(started_at)=CURRENT_DATE)` | — |
 | **Eventos sin revisar** | Señales de riesgo que nadie ha marcado como revisadas, **ocurrieran cuando ocurrieran**. Es la misma cifra que la píldora roja del menú lateral. Debajo, en pequeño, cuántos ocurrieron **hoy** (`safety_events_today`, por día de Bogotá). Hasta el 2026-10-13 eran los de las últimas 24 horas, y esa ventana era un reloj: cada evento salía de ella justo un día después de ocurrir, y el panel pide el Resumen cada minuto, así que la cifra decía al bajar a qué hora había sido cada evento de ayer (§4, «Dos vistas del mismo evento»). | `safety_events_active` = `COUNT(safety_events WHERE status='active')` | Verde si 0, rojo si >0. Click → `/admin/safety-events`. Si el servidor no manda la cifra, hint explícito («El servidor no envió esta cifra») en vez de un guion que se lee como cero |
 | **Reportes sin atender** | Mensajes de Mabel que un estudiante marcó como problemáticos y que nadie ha revisado. | `COUNT(message_reports WHERE status='open')` | Verde si 0, rojo si >0. Click → `/admin/reports` |
-| **Tiempo de respuesta** | Cuánto tarda Mabel de media en responder. Detalle por percentiles en Métricas → Técnicas. | `AVG(latency_ms)` para `role='assistant'` | Verde si ≤20s, naranja si 20-30s, rojo si >30s. Sin datos: «Aún no hay respuestas medidas» |
+| **Tiempo de respuesta** | Cuánto tarda Mabel de media en responder. Detalle por percentiles en Métricas → Técnicas. | `AVG(latency_ms)` para `role='assistant'`, sin el saludo (`meta.greeting`, desde el 2026-10-17) | Verde si ≤20s, naranja si 20-30s, rojo si >30s. Sin datos: «Aún no hay respuestas medidas» |
 | **Usabilidad (SUS)** | Puntaje de la encuesta SUS, de 0 a 100. Vacío mientras no se carguen las respuestas del piloto, que hoy se recogen fuera de la plataforma. | `AVG(survey_responses.score WHERE instrument='sus')` | Verde si ≥70. Sin datos: «Faltan las encuestas del piloto» |
 | **Satisfacción** | Media de los corazones (1-5) de los últimos 30 días. Calificar es voluntario: con pocas calificaciones la media se mueve mucho. | `AVG(session_ratings.rating)` últimos 30 días | Hint con el conteo de calificaciones del período |
 
@@ -121,7 +121,7 @@ Títulos y tooltips reescritos en la fase 4; el título entre paréntesis es el 
 | Gráfica | Qué significa | Datos | Wrapper |
 |---|---|---|---|
 | **Sesiones por día** (30d) | Tendencia de uso. Detecta caídas o picos inusuales día a día. | `sessions_per_day` | `LineChartWrapper` rojo |
-| **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | Tendencia operativa. La línea roja marca el objetivo de 20 s; superarla varios días seguidos indica degradación del LLM o backend. | `AVG(latency_ms)` por día | `MetricLineWithReference` con umbral 20s |
+| **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | Tendencia operativa. La línea roja marca el objetivo de 20 s; superarla varios días seguidos indica degradación del LLM o backend. | `AVG(latency_ms)` por día, sin el saludo | `MetricLineWithReference` con umbral 20s |
 | **Señales de riesgo detectadas** (14d) — antes «Activaciones de guardrails» | Conteo diario de `risk_detected`. Muchas seguidas pueden significar una época de más tensión, o una lista de palabras vigiladas demasiado amplia (se ajusta en Configuración). | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
 
 **Claves de las series (contrato backend → frontend):** `sessions_per_day_30d` viaja como `{date, count}` y `latency_per_day_30d` como `{date, avg_ms}` (`metrics_service._sessions_per_day` / `._latency_per_day`). El frontend debe leer esas claves exactas; no existe un `value` genérico.
@@ -431,15 +431,17 @@ Los check-ins de la tesis salen una sola vez, al cierre, de `backend/scripts/che
 
 | Métrica | Qué significa | Cálculo | Visualización |
 |---|---|---|---|
-| **Turnos bajo 20 s** | KPI del criterio de éxito: cuántas respuestas del asistente llegaron rápido. 90% es el umbral aceptable; debajo de eso la experiencia se siente lenta. | `COUNT(messages WHERE latency_ms < 20000 AND role='assistant') / COUNT(role='assistant')` | `MetricCard` con threshold (verde ≥90%, amarillo ≥75%, rojo <75%) |
-| **Percentiles de latencia** | P50 es la latencia mediana (50% de turnos por debajo); P95/P99 son los peores casos al 5% y 1%. El umbral 20 s define el objetivo operativo: si P95 lo cruza hay degradación percibible por los estudiantes. | P50/P95/P99 de `latency_ms` por día (solo `role='assistant'`) | Si N=1 día → 3 tarjetas (P50 verde, P95 naranja, P99 rojo). Si N≥2 → línea triple con referencia 20 s. |
-| **Tokens consumidos por día** | Volumen total enviado y devuelto al LLM. Los prompt tokens incluyen el historial; los completion son la respuesta. Útil para detectar conversaciones cuyo contexto crece demasiado. | `SUM(tokens_prompt)` + `SUM(tokens_completion)` por día | `BarChartWrapper` apilado. Oculto cuando no hay tokens persistidos. |
+| **Turnos bajo 20 s** | KPI del criterio de éxito: cuántas respuestas del asistente llegaron rápido. 90% es el umbral aceptable; debajo de eso la experiencia se siente lenta. | `COUNT(messages WHERE latency_ms < 20000 AND role='assistant') / COUNT(role='assistant')`, los dos sin el saludo | `MetricCard` con threshold (verde ≥90%, amarillo ≥75%, rojo <75%) |
+| **Percentiles de latencia** | P50 es la latencia mediana (50% de turnos por debajo); P95/P99 son los peores casos al 5% y 1%. El umbral 20 s define el objetivo operativo: si P95 lo cruza hay degradación percibible por los estudiantes. | P50/P95/P99 de `latency_ms` por día (solo `role='assistant'`, sin el saludo) | Si N=1 día → 3 tarjetas (P50 verde, P95 naranja, P99 rojo). Si N≥2 → línea triple con referencia 20 s. |
+| **Tokens consumidos por día** | Volumen total enviado y devuelto al LLM. Los prompt tokens incluyen el historial; los completion son la respuesta. Útil para detectar conversaciones cuyo contexto crece demasiado. | `SUM(tokens_prompt)` + `SUM(tokens_completion)` por día, **con** el saludo: también gasta modelo | `BarChartWrapper` apilado. Oculto cuando no hay tokens persistidos. |
+
+**Sin el saludo en la latencia (2026-10-17, cambio `saludo-con-latido`):** la latencia de Mabel es la de sus respuestas a un mensaje del estudiante. El saludo con que abre la conversación no responde a nada, y su espera es sobre todo la del arranque del modelo (de 139 a 201 s en frío). Hasta ese día entraba en todas estas cifras y en las del Resumen, y un solo saludo en frío movía la media del día. Lo deja fuera `_sin_el_saludo()` (`metrics_service.py`), `(meta ->> 'greeting') IS DISTINCT FROM 'true'`, sobre la marca que ya llevaba todo saludo guardado: `IS DISTINCT FROM` y no `!=`: ninguna respuesta lleva la clave `greeting`, así que en todas `meta ->> 'greeting'` es NULL, y con `!=` las cifras se quedarían sin respuestas (comprobado contra PostgreSQL). El CSV de la pestaña tampoco trae las filas de los saludos, para que reproduzca las cifras. El texto de las tarjetas no cambia. Pruebas: `tests/test_latencia_sin_saludos.py` (compila toda consulta del panel que lee la latencia) y `tests/postgres/test_latencia_sin_saludos_en_postgres.py`.
 
 **Persistencia de tokens (fix 2026-05-22):**
 - `LLMProvider.generate_stream` ahora acepta `usage_sink: dict | None`.
 - `OpenAICompatAdapter` envía `stream_options={"include_usage": True}` para que el endpoint OpenAI-compat devuelva el chunk terminal con `usage`.
 - `GeminiAdapter` lee `chunk.usage_metadata.{prompt_token_count, candidates_token_count}` cumulativo.
-- `chat_service.send_message` y `generate_greeting` propagan tokens al INSERT del message.
+- `chat_service.send_message` y el saludo (`generar_saludo`, desde el 2026-10-17) propagan tokens al INSERT del message.
 
 ### 6.5 Tab D — Seguridad
 
@@ -1276,7 +1278,7 @@ Captura común: `actor_id`, `actor_role`, `action`, `target_type`, `target_id`, 
   - `model`: el `model_name` del adaptador que respondió, `LLM_MODEL` con Mabel-Gemma4 y `GEMINI_MODEL` con Gemini. Antes del 2026-09-26 se grababa `settings.LLM_MODEL` fuera cual fuera el adaptador (T-1).
   - `provider`: `mabel_gemma4` o `gemini`.
   - `corte`: `identidad`, `degeneracion` o `largo` (el fine-tune llegó a su tope de fichas, 2026-09-26), solo si la respuesta se cortó.
-  - `greeting`: en el saludo.
+  - `greeting`: en el saludo. Es su marca: la usa el índice único `uq_messages_session_greeting`, y desde el 2026-10-17 (cambio `saludo-con-latido`) ninguna cifra de latencia cuenta las filas que la llevan (§6.4).
 - `messages.meta` no sale por ninguna API del panel ni del estudiante: `MessageResponse` no la incluye. El `meta` de `SessionDetailResponse` es otro, el de `sessions`.
 
 ### 12.4 Timezone

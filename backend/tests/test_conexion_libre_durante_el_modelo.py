@@ -34,6 +34,8 @@ sesión y la prueba no la vería.
 from __future__ import annotations
 
 import time
+import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -55,7 +57,7 @@ from app.services.chat_service import ChatService
 from app.services.guardrails_service import GuardrailsService
 from app.services.llm.prompts import SESSION_TITLE_SYSTEM_PROMPT
 from app.services.llm.vigilancia import VENTANA_DE_RETENCION, ProveedorVigilado
-from tests.support import FakeAsyncSession, FakeResult, make_user
+from tests.support import FakeAsyncSession, FakeResult, evento_del_saludo, leer_flujo, make_user
 from tests.test_send_message_status import make_session
 
 MENSAJE = "Hoy tuve un día largo en la universidad y quería contártelo."
@@ -119,6 +121,19 @@ class BaseDeLaPeticion(FakeAsyncSession):
         if entidad is SystemConfig:
             return FakeResult(self.config)
         raise NotImplementedError(f"el doble no sirve consultas sobre {entidad}: actualízalo")
+
+    async def refresh(self, obj: Any) -> None:
+        """Releer una fila recién guardada trae lo que pone la base al insertar.
+
+        `id` y `created_at` salen de sus valores por defecto. Sin ellos, el
+        saludo guardado no tiene fecha y su contrato (`GreetingResponse`) no se
+        puede servir: desde el cambio `saludo-con-latido` la ruta lo serializa
+        dentro del stream.
+        """
+        await super().refresh(obj)
+        if isinstance(obj, Message):
+            obj.id = obj.id or uuid.uuid4()
+            obj.created_at = obj.created_at or datetime.now(UTC)
 
 
 class EnvolturaQueCuenta(ProveedorVigilado):
@@ -290,6 +305,21 @@ async def test_send_message_sin_historial_suelta_la_conexion():
     sin_transaccion_mientras_genera(respuesta_del_turno(h))
 
 
+async def pedir_saludo(h: SimpleNamespace) -> dict:
+    """El saludo por la función de la ruta, que lee la base antes de abrir el stream.
+
+    Desde el cambio `saludo-con-latido` la ruta devuelve un stream: el saludo se
+    genera al recorrerlo, como lo recorrería Starlette, y llega en su único evento.
+    """
+    respuesta = await session_router.generate_greeting(
+        session_id=h.sesion.id,
+        voice_mode=False,
+        current_user=h.usuario,
+        service=h.servicio,
+    )
+    return evento_del_saludo(await leer_flujo(respuesta))
+
+
 @pytest.mark.parametrize("save_history", [True, False], ids=["con-historial", "sin-historial"])
 async def test_el_saludo_suelta_la_conexion(save_history):
     """Con historial y sin él: el `commit()` del saludo no depende de `save_history`.
@@ -300,12 +330,7 @@ async def test_el_saludo_suelta_la_conexion(save_history):
     """
     h = montar(save_history=save_history, checkin=CHECKIN)
 
-    resultado = await session_router.generate_greeting(
-        session_id=h.sesion.id,
-        voice_mode=False,
-        current_user=h.usuario,
-        service=h.servicio,
-    )
+    resultado = await pedir_saludo(h)
 
     assert resultado["greeting"] is not None, "no se generó el saludo"
     # Que se recorrió la rama pedida: con historial el saludo se guarda; sin él, no.
@@ -326,12 +351,7 @@ async def test_el_saludo_sin_historial_anota_su_marca_sin_retener_la_conexion():
     """
     h = montar(save_history=False, checkin=CHECKIN)
 
-    resultado = await session_router.generate_greeting(
-        session_id=h.sesion.id,
-        voice_mode=False,
-        current_user=h.usuario,
-        service=h.servicio,
-    )
+    resultado = await pedir_saludo(h)
 
     assert resultado["greeting"] is not None, "no se generó el saludo"
     assert (h.sesion.meta or {}).get("saludo_generado_at"), "no se escribió la marca: la prueba no midió la escritura"

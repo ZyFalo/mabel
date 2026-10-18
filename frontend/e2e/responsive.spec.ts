@@ -5,6 +5,7 @@ import {
   crearSesion,
   buscarSolapamientos,
   buscarDesbordes,
+  respuestaDelSaludo,
 } from './apoyo'
 
 const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
@@ -57,7 +58,7 @@ test.describe('Chat y voz sin solapamientos', () => {
       // El saludo lo escribe el modelo y aquí no se mide.
       await page.route(
         (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
-        (r) => r.fulfill({ json: { greeting: null } }),
+        (r) => r.fulfill(respuestaDelSaludo(null)),
       )
       await page.goto(`/session/${sesionId}/chat`)
       await page.waitForTimeout(1200)
@@ -82,7 +83,7 @@ test.describe('Chat y voz sin solapamientos', () => {
       // El saludo lo escribe el modelo y aquí no se mide.
       await page.route(
         (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
-        (r) => r.fulfill({ json: { greeting: null } }),
+        (r) => r.fulfill(respuestaDelSaludo(null)),
       )
       await page.goto(`/session/${sesionId}/voice`)
       await page.waitForTimeout(1200)

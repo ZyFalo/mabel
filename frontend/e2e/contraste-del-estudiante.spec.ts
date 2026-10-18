@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { test, expect, type Page } from '@playwright/test'
 import type * as Axe from 'axe-core'
-import { crearSesion, entrarComoEstudiante } from './apoyo'
+import { crearSesion, entrarComoEstudiante, respuestaDelSaludo } from './apoyo'
 import { esperarQuietud } from './apoyo-panel'
 
 /**
@@ -105,7 +105,7 @@ test.describe('el texto del estudiante llega a 4,5:1', () => {
     // `src/utils/greetings.ts` (ver `voz-y-silencio.spec.ts`).
     await page.route(
       (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
-      (r) => r.fulfill({ json: { greeting: null } }),
+      (r) => r.fulfill(respuestaDelSaludo(null)),
     )
     await page.route('**/api/v1/sessions/*/messages', (r) =>
       r.request().method() !== 'GET'

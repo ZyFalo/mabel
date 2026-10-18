@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { AxiosResponseHeaders } from 'axios'
 import apiClient, { atenderErrorDeSesion } from '../api/client'
 import { useToastStore } from './toastStore'
 
@@ -88,6 +89,85 @@ export function esSaludoSinGuardar(saludo: unknown): saludo is SaludoSinGuardar 
   if (typeof saludo !== 'object' || saludo === null) return false
   const s = saludo as Record<string, unknown>
   return s.id === null && typeof s.content === 'string' && s.content.length > 0
+}
+
+/**
+ * El saludo no llegó: su stream terminó sin el evento del saludo, o con uno de
+ * error. Las pantallas lo tratan como cualquier fallo del saludo: terminan la
+ * espera y avisan (cambio `saludo-con-latido`).
+ */
+export class SaludoSinRespuesta extends Error {
+  constructor() {
+    super('El saludo no llegó: su stream terminó sin el saludo.')
+    this.name = 'SaludoSinRespuesta'
+  }
+}
+
+/**
+ * El saludo del cuerpo de `POST /sessions/{id}/greeting`.
+ *
+ * Desde el cambio `saludo-con-latido`, la respuesta es un stream de eventos: un
+ * latido (`: keepalive`) cada 15 s mientras el modelo no responde, para que el
+ * proxy no corte la espera de un arranque en frío, y un solo evento `data:` con
+ * `{"greeting": …}`. Devuelve `greeting`: el saludo, o `null` si no hay saludo
+ * que dar. Sin ese evento, o con uno de error, lanza `SaludoSinRespuesta`.
+ */
+export function leerSaludoDelFlujo(cuerpo: unknown): unknown {
+  let evento: unknown = null
+  if (typeof cuerpo === 'string') {
+    for (const linea of cuerpo.split('\n')) {
+      if (!linea.startsWith('data: ')) continue
+      try {
+        evento = JSON.parse(linea.slice(6))
+      } catch {
+        // Una línea que no es JSON no es el evento del saludo.
+      }
+    }
+  }
+  if (typeof evento !== 'object' || evento === null || !('greeting' in evento)) {
+    throw new SaludoSinRespuesta()
+  }
+  return (evento as { greeting: unknown }).greeting
+}
+
+/**
+ * El cuerpo de la respuesta del saludo, antes de que lo vea nadie.
+ *
+ * El 200 es un stream de eventos y se queda como texto (`leerSaludoDelFlujo`).
+ * Cualquier otra respuesta —el 404, el 403 o el 429— llega en JSON y se
+ * descodifica: así el interceptor ve el `consent_status` de un 403 y
+ * `formatApiError` lee el `detail` de un 429, como en el resto de la aplicación.
+ */
+function cuerpoDelSaludo(datos: unknown, cabeceras?: AxiosResponseHeaders): unknown {
+  if (typeof datos !== 'string') return datos
+  const tipo = String(cabeceras?.get('content-type') ?? '')
+  if (!tipo.includes('json')) return datos
+  try {
+    return JSON.parse(datos)
+  } catch {
+    return datos
+  }
+}
+
+/**
+ * Pide el saludo de una conversación y devuelve `greeting`: el saludo, o `null`.
+ *
+ * Con axios, como el resto de la aplicación, y no con `fetch` como los
+ * mensajes: no hace falta leer a trozos un solo evento, y así los errores pasan
+ * por el interceptor (el 401 y el 403 de consentimiento). El cuerpo llega
+ * entero al terminar el stream; los latidos ya hicieron su trabajo por el
+ * camino, que es mantener viva la conexión.
+ */
+export async function pedirSaludo(
+  sessionId: string,
+  opts?: { voiceMode?: boolean },
+): Promise<unknown> {
+  const res = await apiClient.post(
+    `/sessions/${sessionId}/greeting${opts?.voiceMode ? '?voice_mode=true' : ''}`,
+    undefined,
+    { responseType: 'text', transformResponse: [cuerpoDelSaludo] },
+  )
+  return leerSaludoDelFlujo(res.data)
 }
 
 interface ChatState {

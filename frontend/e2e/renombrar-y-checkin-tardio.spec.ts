@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { entrarComoEstudiante } from './apoyo'
+import { entrarComoEstudiante, respuestaDelSaludo } from './apoyo'
 
 const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
 const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
@@ -30,7 +30,7 @@ test.describe('Renombrar y check-in tardío', () => {
     expect(res.ok(), 'no se pudo preparar la sesión').toBeTruthy()
     const { id } = await res.json()
 
-    await page.route('**/greeting', (r) => r.fulfill({ json: { greeting: null } }))
+    await page.route('**/greeting', (r) => r.fulfill(respuestaDelSaludo(null)))
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto(`/session/${id}/chat`)
 
@@ -93,7 +93,7 @@ test.describe('Renombrar y check-in tardío', () => {
     })
     const { id: id2 } = await otra.json()
 
-    await page.route('**/greeting', (r) => r.fulfill({ json: { greeting: null } }))
+    await page.route('**/greeting', (r) => r.fulfill(respuestaDelSaludo(null)))
     await page.goto(`/session/${id2}/chat`)
 
     await page.getByRole('button', { name: /ver cómo llegaste/i }).click()

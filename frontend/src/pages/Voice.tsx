@@ -17,9 +17,13 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
-import apiClient from '../api/client'
 import { estadoDeError, formatApiError } from '../utils/apiError'
-import { MensajeNoEnviado, esSaludoSinGuardar, useChatStore } from '../stores/chatStore'
+import {
+  MensajeNoEnviado,
+  esSaludoSinGuardar,
+  pedirSaludo,
+  useChatStore,
+} from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
@@ -247,8 +251,8 @@ export default function Voice() {
           setState('thinking')
           setComprobandoSaludo(false)
           try {
-            const res = await apiClient.post(`/sessions/${id}/greeting?voice_mode=true`)
-            const saludo = res.data?.greeting
+            // En un stream con latido, como en el chat (`pedirSaludo`).
+            const saludo = await pedirSaludo(id, { voiceMode: true })
             // Como en el chat: sin historial el saludo no se guardó, y
             // recargar el hilo lo perdería (ARQ2-01). Va al hilo en memoria
             // aunque el estudiante ya haya salido de Voz: el servidor ya lo
@@ -260,11 +264,12 @@ export default function Voice() {
             else if (!cancelled) await loadMessages(id)
           } catch (err) {
             // El saludo es best-effort: si falla, la sesión sigue abierta.
-            // Pero ya no en silencio. En producción un saludo en frío no
-            // llega: viaja como JSON, sin latido, y Cloudflare corta a los
-            // 125 s una respuesta que no ha empezado, antes de que el modelo
-            // termine de arrancar (medido el 2026-09-26). Se avisa como en el
-            // chat, y con un 429 (R-4) se dice cuánto esperar.
+            // Pero ya no en silencio. Hasta el cambio `saludo-con-latido` un
+            // saludo en frío no llegaba nunca: viajaba como JSON, sin latido,
+            // y Cloudflare corta a los 125 s una respuesta que no ha empezado.
+            // Con latido ya no lo corta, pero la conexión se puede caer igual,
+            // o el stream acabar sin el saludo. Se avisa como en el chat, y
+            // con un 429 (R-4) se dice cuánto esperar.
             if (!cancelled) {
               const fallback = 'Mabel no pudo iniciar el saludo. Toca «Hablar» para comenzar.'
               addToast({

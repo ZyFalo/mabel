@@ -5,6 +5,7 @@ import re
 import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import func, update
@@ -376,6 +377,21 @@ def _cierre_sin_respuesta(session_id: uuid.UUID, content: str, save_history: boo
     if not save_history:
         evento += f', "firma_usuario": {_json_str(firmar_turno(session_id, "user", content))}'
     return f"{{{evento}}}"
+
+
+@dataclass(frozen=True)
+class SaludoPreparado:
+    """Lo que el saludo necesita para llamar al modelo, leído antes de abrir su stream.
+
+    Lo arma `ChatService.preparar_saludo`, que lee la base y suelta la conexión,
+    y lo consume `generar_saludo` dentro del stream, sin volver a leer nada
+    antes del modelo (R2-5). Cambio `saludo-con-latido`.
+    """
+
+    session_id: uuid.UUID
+    save_history: bool
+    system_prompt: str
+    mensajes: list[dict]
 
 
 class ChatService:
@@ -1244,6 +1260,35 @@ class ChatService:
         antes_del_modelo: Callable[[], None] | None = None,
         cliente_se_fue: Callable[[], Awaitable[bool]] | None = None,
     ) -> dict | None:
+        """`preparar_saludo` y `generar_saludo` de una vez, para quien no abre un stream.
+
+        La ruta llama a los dos por separado: el primero antes de abrir el stream
+        del saludo, para que sus errores salgan con su código, y el segundo dentro,
+        con su latido (cambio `saludo-con-latido`). El banco de prompts y las
+        pruebas del servicio llaman a este.
+        """
+        preparado = await self.preparar_saludo(
+            session_id, user_id, voice_mode=voice_mode, antes_del_modelo=antes_del_modelo
+        )
+        if preparado is None:
+            return None
+        return await self.generar_saludo(preparado, cliente_se_fue=cliente_se_fue)
+
+    async def preparar_saludo(
+        self,
+        session_id: uuid.UUID,
+        user_id: uuid.UUID,
+        voice_mode: bool = False,
+        antes_del_modelo: Callable[[], None] | None = None,
+    ) -> SaludoPreparado | None:
+        """Todo lo del saludo hasta el modelo, o `None` si no hay saludo que dar.
+
+        Va antes de abrir el stream del saludo, como `validate_send` en los
+        mensajes: lo que lanza —el `ValueError` de una sesión ajena o
+        inexistente, y el 429 de R-4 en `antes_del_modelo`— todavía puede salir
+        con su código de estado. Termina con el `commit()` que suelta la conexión
+        antes de esperar al modelo (R2-5).
+        """
         session = await self.get_session(session_id, user_id)
         if session.ended_at is not None:
             return None
@@ -1389,14 +1434,35 @@ class ChatService:
         # líneas de crisis y esperaba al modelo con la transacción abierta. Va
         # después del límite de R-4: si corta con un 429, no se confirma nada.
         await self.session_repo.db.commit()
+        return SaludoPreparado(
+            session_id=session_id,
+            save_history=save_history,
+            system_prompt=system_prompt,
+            mensajes=mensajes_saludo,
+        )
+
+    async def generar_saludo(
+        self,
+        preparado: SaludoPreparado,
+        cliente_se_fue: Callable[[], Awaitable[bool]] | None = None,
+    ) -> dict | None:
+        """El saludo: el modelo, y después guardarlo con historial o anotarlo sin él.
+
+        Corre dentro del stream del saludo, con su latido. Si quien lo pidió se
+        va, la cancelación llega aquí, esperando al modelo: no se guarda ni se
+        anota nada, y el siguiente intento lo genera (cambio `saludo-con-latido`).
+        No lee la base antes del modelo: lo que necesita viene en `preparado`.
+        """
+        session_id = preparado.session_id
+        save_history = preparado.save_history
         start_time = time.time()
         full_response = ""
         usage_sink: dict = {}
         corte: dict = {}
         try:
             async for token in self.llm.generate_stream(
-                messages=mensajes_saludo,
-                system_prompt=system_prompt,
+                messages=preparado.mensajes,
+                system_prompt=preparado.system_prompt,
                 usage_sink=usage_sink,
                 corte=corte,
             ):
