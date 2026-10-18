@@ -158,7 +158,7 @@ Lo de arriba sigue siendo cierto en E-4 y E-3b, con estas diferencias. E-5 y PER
 7. **El listado de usuarios pide por lotes y deriva el estado en Python, como hoy.**
    - Sin filtro son 5 consultas: la versión activa, el recuento, la página, el último consentimiento de los usuarios de la página en una sola consulta (`DISTINCT ON (user_id) … ORDER BY user_id, accepted_at DESC`, que usa `idx_consents_user_latest`) y sus conversaciones en otra (`GROUP BY user_id`, que usa `idx_sessions_user_time`).
    - Con filtro de consentimiento son 4: la versión activa, los usuarios que pasan los filtros, sus últimos consentimientos en una sola consulta (con los mismos filtros como subconsulta, no como una lista de ids) y las conversaciones de la página.
-   - `_derive_consent_status` no cambia, y la ficha (`get_user_detail`) tampoco.
+   - `_derive_consent_status` no cambia. *Corregido tras la revisión de código (2026-10-17):* la ficha (`get_user_detail`) ya no tiene su propia consulta del último consentimiento; llama a la de lotes con un solo usuario, y la regla desempata (`accepted_at` y después `id`, descendentes). Dos aceptaciones empatadas hacían que el listado y la ficha pudieran elegir filas distintas.
    - Las consultas nuevas van donde ⑩ haya dejado las de `users`: en su repositorio, si ya existe, o en el servicio, y ⑩ las moverá.
    - *Descartado*: una sola consulta con `LATERAL` y el estado en un `CASE` de SQL, filtrando y paginando en la base. Escala mejor, pero copia en SQL la regla del estado de consentimiento, mientras la de Python sigue viva para la ficha: serían dos copias que mantener iguales, y con 30 estudiantes no hace falta.
 8. **Cada exportación se arregla según su forma.**

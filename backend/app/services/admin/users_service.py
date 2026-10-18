@@ -93,15 +93,6 @@ class AdminUsersService:
         )
         return result.scalar_one_or_none()
 
-    async def _get_latest_consent(self, user_id: uuid.UUID) -> Consent | None:
-        result = await self.db.execute(
-            select(Consent)
-            .where(Consent.user_id == user_id)
-            .order_by(Consent.accepted_at.desc())
-            .limit(1)
-        )
-        return result.scalar_one_or_none()
-
     def _derive_consent_status(
         self,
         latest: Consent | None,
@@ -124,18 +115,22 @@ class AdminUsersService:
         o los usuarios que pasan los filtros del listado como subconsulta (y no como
         una lista de ids, que con muchos usuarios no cabe en una sentencia).
 
-        `DISTINCT ON (user_id)` con `ORDER BY user_id, accepted_at DESC` se queda con
-        el más reciente de cada usuario, igual que `_get_latest_consent` (el de la
-        ficha): sirve el índice `idx_consents_user_latest (user_id, accepted_at DESC)`.
+        Es la ÚNICA regla de «el último consentimiento»: la usan el listado, por lotes, y
+        la ficha (`get_user_detail`), con un solo usuario. `DISTINCT ON (user_id)` con
+        `ORDER BY user_id, accepted_at DESC, id DESC` se queda con el más reciente de cada
+        usuario, y sirve el índice `idx_consents_user_latest (user_id, accepted_at DESC)`.
         El orden TIENE que ser descendente: ascendente daría el más antiguo, y un
         estudiante que aceptó la versión vieja y después la nueva saldría como
-        «nueva versión requerida».
+        «nueva versión requerida». Y TIENE que desempatar: dos aceptaciones escritas en la
+        misma transacción comparten `accepted_at` (`CURRENT_TIMESTAMP` es la hora de inicio
+        de la transacción), y sin un orden total cada pantalla podía escoger una fila
+        distinta y enseñar un estado distinto del mismo estudiante. Manda el `id` mayor.
         """
         result = await self.db.execute(
             select(Consent)
             .ext(distinct_on(Consent.user_id))
             .where(de_quienes)
-            .order_by(Consent.user_id, Consent.accepted_at.desc())
+            .order_by(Consent.user_id, Consent.accepted_at.desc(), Consent.id.desc())
         )
         return {c.user_id: c for c in result.scalars().all()}
 
@@ -326,7 +321,9 @@ class AdminUsersService:
         # Consent
         active_version = await self._get_active_version()
         active_version_id = active_version.id if active_version else None
-        latest_consent = await self._get_latest_consent(user.id)
+        # La misma regla que el listado (una sola, con un desempate): la ficha la llama con un
+        # solo usuario.
+        latest_consent = (await self._get_latest_consents(Consent.user_id == user.id)).get(user.id)
         cs = self._derive_consent_status(latest_consent, active_version_id)
 
         consent_version_label: str | None = None
