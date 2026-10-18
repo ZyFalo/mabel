@@ -207,13 +207,16 @@ export default function Home() {
       if (result.previous_session_closed) {
         addToast({
           type: 'info',
-          message: 'Sesión anterior finalizada automáticamente',
+          message: 'Conversación anterior finalizada automáticamente',
         })
       }
       const state = pendingMessage ? { pendingMessage, startedByVoice } : undefined
       navigate(`/session/${result.id}/chat`, { state })
     } catch {
-      addToast({ type: 'error', message: 'Error al crear sesión' })
+      addToast({
+        type: 'error',
+        message: 'No pudimos empezar la conversación. Inténtalo de nuevo.',
+      })
     } finally {
       setCreating(false)
     }

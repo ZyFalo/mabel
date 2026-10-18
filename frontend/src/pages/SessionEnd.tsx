@@ -217,7 +217,7 @@ export default function SessionEnd() {
               }}
             >
               <Sparkles size={12} color="var(--mabel-600)" />
-              Resumen de la sesión
+              Resumen de la conversación
             </h2>
             {/* Mensajes, duración y ánimo son pares término-descripción, que
                 es literalmente lo que un <dl> expresa — mismo criterio que
@@ -271,7 +271,7 @@ export default function SessionEnd() {
               lineHeight: 1.5,
             }}
           >
-            Esta sesión se cerró sin mensajes intercambiados.
+            Esta conversación se cerró sin mensajes.
           </p>
         )}
 

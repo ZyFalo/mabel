@@ -562,8 +562,8 @@ export default function CheckinContextPopover({
                   lineHeight: 1.5,
                 }}
               >
-                Esta sesión inició sin check-in. Mabel responde sin contexto previo de ánimo, sueño
-                o enfoque.
+                Esta conversación empezó sin check-in. Mabel responde sin contexto previo de ánimo,
+                sueño o enfoque.
               </p>
 
               {/* Responder ahora. Va ANTES del enlace a Ajustes y no en su
@@ -641,7 +641,7 @@ export default function CheckinContextPopover({
                     fontStyle: 'italic',
                   }}
                 >
-                  Sesión iniciada {since}
+                  Conversación iniciada {since}
                 </p>
               )}
             </div>

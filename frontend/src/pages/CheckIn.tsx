@@ -265,7 +265,7 @@ export default function CheckIn() {
         if (session.previous_session_closed) {
           addToast({
             type: 'info',
-            message: 'Sesión anterior finalizada automáticamente',
+            message: 'Conversación anterior finalizada automáticamente',
           })
         }
         navigate(`/session/${session.id}/chat`, { state: forwardState })
@@ -382,7 +382,7 @@ export default function CheckIn() {
               mount mientras el health check inicial está en vuelo. */}
           {llm.status !== 'warm' && llm.status !== 'unknown' && (
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
-              <LlmStatusChip status={llm.status} />
+              <LlmStatusChip status={llm.status} paraElEstudiante />
             </div>
           )}
           <p

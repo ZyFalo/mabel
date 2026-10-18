@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import ConfirmModal from '../ConfirmModal'
 
 /**
- * La confirmación de «Finalizar sesión» es un diálogo.
+ * La confirmación de «Finalizar conversación» es un diálogo.
  *
  * Medido en producción el 2026-09-15: no se anunciaba como diálogo, no se
  * cerraba con Escape y dejaba el foco en el documento, así que con el teclado
@@ -20,7 +20,7 @@ describe('ConfirmModal', () => {
     render(
       <ConfirmModal
         open
-        title="¿Finalizar sesión?"
+        title="¿Finalizar la conversación?"
         message="Podrás ver esta conversación en tu historial."
         confirmLabel="Finalizar"
         onConfirm={onConfirm}
@@ -35,7 +35,7 @@ describe('ConfirmModal', () => {
     pintar()
     const dialogo = screen.getByRole('dialog')
     expect(dialogo).toHaveAttribute('aria-modal', 'true')
-    expect(dialogo).toHaveAccessibleName('¿Finalizar sesión?')
+    expect(dialogo).toHaveAccessibleName('¿Finalizar la conversación?')
   })
 
   it('al abrirse, el foco entra en el diálogo', () => {
@@ -74,7 +74,7 @@ describe('ConfirmModal', () => {
       <div style={{ transform: 'scale(1)' }}>
         <ConfirmModal
           open
-          title="¿Finalizar sesión?"
+          title="¿Finalizar la conversación?"
           message="Podrás ver esta conversación en tu historial."
           onConfirm={() => {}}
           onCancel={() => {}}

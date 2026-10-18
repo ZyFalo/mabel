@@ -45,7 +45,7 @@
 | `/consent/rejected` | `ConsentRejected` | `ProtectedRoute` | Pantalla post-rechazo (no modal, ver §7). |
 | `/403` | `AccessDenied` | `ProtectedRoute` | Estudiante intentando acceder a `/admin/*`. |
 | `/onboarding` | `Onboarding` | `ProtectedRoute` + `RoleGuard(student)` + `ConsentGuard` | Onboarding 3-pasos (privacidad → voz → accesibilidad), full-screen sin sidebar. |
-| `/home` | `Home` | + `OnboardingGuard` + `StudentLayout` | Dashboard estudiante (saludo, "Nueva sesión", sesiones recientes). |
+| `/home` | `Home` | + `OnboardingGuard` + `StudentLayout` | Dashboard estudiante (saludo, «Nueva conversación», conversaciones recientes). |
 | `/settings` | `<Navigate to="/home" replace />` | — | Redirige (Settings es modal global, no ruta). |
 | `/checkin/new` | `CheckIn` (modo draft) | mismos | Lazy session create — la sesión se crea al primer submit. |
 | `/session/:id/checkin` | `CheckIn` | mismos | Check-in pre-sesión sobre sesión existente. |
@@ -111,8 +111,8 @@
 ### #08 — Home / Dashboard estudiante
 - **Ruta**: `/home`
 - **Archivo**: `frontend/src/pages/Home.tsx`
-- **Propósito**: saludo, "Nueva sesión", sesiones recientes, acceso a Modo Voz.
-- **Cambios desde Notion**: el botón "Nueva sesión" navega a `/checkin/new` (lazy create) en lugar de hacer POST `/sessions` inmediato.
+- **Propósito**: saludo, «Nueva conversación», conversaciones recientes, acceso a Modo Voz.
+- **Cambios desde Notion**: el botón «Nueva conversación» (antes «Nueva sesión», P05) navega a `/checkin/new` (lazy create) en lugar de hacer POST `/sessions` inmediato.
 - **En el móvil** (2026-10-17, `pulido-del-estudiante`, DEF-02): el contenido va en un envoltorio con `margin: auto 0` dentro de la columna que se desplaza, así que centra cuando cabe y arranca arriba cuando no. Con `justify-content: center`, en un iPhone 14 la cara de Mabel quedaba 84 px por encima del borde, donde no se llega desplazando (242 a 320 × 568). e2e `inicio-sin-recorte.spec.ts`. Y bajo 480 px (P02): el retrato mide 137 px de ancho (el 72 %) y las cuatro sugerencias van en una fila que se desliza hasta el borde, con un fundido a la derecha solo mientras queda alguna por ver; el saludo, el check-in, el compositor y «Cómo me siento hoy» caben en la primera pantalla de un iPhone 14. Clases `.inicio-retrato` e `.inicio-sugerencias` en `index.css`; prueba `pages/__pruebas__/inicio-en-el-movil.test.tsx`.
 
 ### #09 — Check-in pre-sesión
@@ -184,7 +184,7 @@
 ### #18 — Pantalla de sesión finalizada
 - **Ruta**: `/session/:id/end`
 - **Archivo**: `frontend/src/pages/SessionEnd.tsx`
-- **Propósito**: despedida empática + resumen + CTA "Nueva sesión / Home".
+- **Propósito**: despedida empática + «Resumen de la conversación» + CTA «Comenzar una nueva conversación» / «Ir al inicio».
 - **Con poco alto** (2026-10-17): la columna se centra con `margin: auto 0` y no con `justify-content: center`, el mismo defecto que Inicio (DEF-02): con el móvil girado el título quedaba por encima del borde.
 
 ### #19 — Error 404
@@ -285,7 +285,7 @@
 
 ### #34 — Sidebars
 - **#34A AdminSidebar** — `frontend/src/components/admin/AdminSidebar.tsx`. Links a 9 secciones admin con badges.
-- **#34B StudentSidebarV3** — `frontend/src/components/layout/StudentSidebarV3.tsx`. 4 grupos temporales + "Nueva sesión" + acceso modal a Settings + colapsable.
+- **#34B StudentSidebarV3** — `frontend/src/components/layout/StudentSidebarV3.tsx`. 4 grupos temporales + «Nueva conversación», «Buscar conversaciones» y «Mis conversaciones» (P05, 2026-10-17; antes «Nueva sesión», «Buscar sesiones» y «Conversaciones») + acceso modal a Settings + colapsable. Una conversación sin título se llama «Conversación de las 07:44 p. m.» (hoy) o «Conversación del 17 oct.» (antes), no «Sesión 07:44 p. m.».
 
 ### #35 — Footer
 - **Estado**: **NO se renderiza en ningún layout actual** (`StudentLayout`, `AdminLayout`, `AuthShell` no lo montan).
@@ -439,7 +439,7 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 | `warning` | `#F59E0B` | Toasts warning, indicadores latencia 20-30s. |
 
 ### Sidebar (220px)
-- **`StudentSidebarV3`** — colapsable con iconos centrados (commits e91d0d2, fdaca26, 6d5a77e). 4 grupos temporales que sustituyen `/history`. Botón "Nueva sesión" + acceso modal Settings.
+- **`StudentSidebarV3`** — colapsable con iconos centrados (commits e91d0d2, fdaca26, 6d5a77e). 4 grupos temporales que sustituyen `/history`. Botón «Nueva conversación» + acceso modal Settings.
 - **`AdminSidebar`** — 8 links (Dashboard, Users, Reports, Safety Events, Metrics, Empathy Ratings, Config, Audit Logs) + badges polling-based.
 
 ### Header / UserMenu
@@ -720,8 +720,8 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | `SosButton` (header) | botón pill | `openCrisis()` → abre `SosPanel` | siempre |
 | Botón "Modo voz" (header; en el móvil, opción del ⋮) | botón | `navigate('/session/{id}/voice')` | `!sessionEnded && voiceModeEnabled` (master `voice_enabled` && sub `voice_mode_enabled`) |
 | `CheckinContextPopover` (header; en el móvil, «Cómo llegaste» del ⋮) | popover | muestra el `checkin_payload` de la sesión | siempre |
-| Botón 3-puntos `MoreVertical` (header) | dropdown | en escritorio, «Finalizar sesión»; en el móvil (P04, 2026-10-17) también «Modo voz», «Cómo llegaste» y «Cambiar el nombre», porque la cabecera es una sola fila: escudo, título con «…», SOS y ⋮ | siempre |
-| Menú > "Finalizar sesión" | menuitem | abre `ConfirmModal` → `endSession(id)` → `/session/{id}/end` | menú abierto, `!sessionEnded` |
+| Botón 3-puntos `MoreVertical` (header) | dropdown | en escritorio, «Finalizar conversación»; en el móvil (P04, 2026-10-17) también «Modo voz», «Cómo llegaste» y «Cambiar el nombre», porque la cabecera es una sola fila: escudo, título con «…», SOS y ⋮ | siempre |
+| Menú > «Finalizar conversación» | menuitem | abre `ConfirmModal` → `endSession(id)` → `/session/{id}/end` | menú abierto, `!sessionEnded` |
 | **Composer**: Textarea (max 2000) | textarea | `setInput` con cap; `Enter` envía, `Shift+Enter` salto | siempre (deshabilitado si `isStreaming || sessionEnded || awaitingFirstResponse` — se puede escribir mientras el mic escucha; un guard descarta la transcripción si ya hay un stream en vuelo`) |
 | **Composer**: Botón micrófono | toggle button | `handleMicToggle` → `useSpeechRecognition` start/stop (Web Speech API) → `sendMessage` | siempre que `onMicToggle` esté presente |
 | **Composer**: Botón mute (Volume2/VolumeX) | toggle | `toggleMute()` (TTS) | `ttsEnabled === true` |
@@ -730,7 +730,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Hover por burbuja asistente — botón "Reportar" (Flag) | botón | `setReportMessageId(msg.id)` → abre `ReportModal` (#11) | hover sobre burbuja, `!isReported` |
 | Banner "Mabel está despertando" | indicador pasivo | — | `llm.status === 'cold'` |
 | FAB SOS (StudentLayout) | botón | abre `SosPanel` | siempre |
-| `ConfirmModal` "¿Finalizar sesión?" | modal | `handleEndSession` (PATCH endSession) | `showEndModal` |
+| `ConfirmModal` «¿Finalizar la conversación?» | modal | `handleEndSession` (PATCH endSession) | `showEndModal` |
 | Texto del modal de finalizar | display | «Podrás ver esta conversación en tu historial» solo si `save_history`; con el historial apagado avisa de que no se guardará | `showEndModal` |
 | `ReportModal` | modal | ver #11 | `reportMessageId !== null` |
 | `SosPanel` | overlay | auto al `riskDetected` o manual desde SOS button | `showSos` |
@@ -773,7 +773,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
-| "+ Nueva sesión" | botón | `handleNewSession` → `/checkin/new` (lazy) o `/home` según prefs | siempre |
+| «+ Nueva conversación» | botón | `handleNewSession` → `/checkin/new` (lazy) o `/home` según prefs | siempre |
 | Botón buscar (icono Search) | botón | abre `SessionSearchModal` (Cmd/Ctrl+K) | siempre |
 | Botón "Home" | botón | `navigate('/home')` | siempre |
 | Botón "Ajustes" | botón | `onOpenSettings()` (abre modal Settings) | siempre |
@@ -797,7 +797,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Breadcrumb "Inicio" | botón | `navigate('/home')` | siempre |
 | `HeartRating` (1–5) | botones | `PUT /sessions/{id}/rating` | `session.ended_at` |
 | "Volver" | botón | `navigate('/home')` | siempre |
-| "Eliminar sesión" | botón | abre `ConfirmDeleteSessionModal` → `DELETE /sessions/{id}` → `/home` | siempre |
+| «Eliminar conversación» | botón | abre `ConfirmDeleteSessionModal` → `DELETE /sessions/{id}` → `/home` | siempre |
 | `ConfirmDeleteSessionModal` | modal | `handleConfirmDelete` | `deleteOpen` |
 | FAB SOS (StudentLayout) | botón | abre `SosPanel` | siempre |
 
@@ -1183,7 +1183,7 @@ Solo botones de navegación. **Acciones / Botones / Opciones**:
 
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
-| "+ Nueva sesión" | botón | `handleNewSession` → `navigate('/checkin/new')` o `/home` según prefs | siempre |
+| «+ Nueva conversación» | botón | `handleNewSession` → `navigate('/checkin/new')` o `/home` según prefs | siempre |
 | Botón Search | botón | `setSearchOpen(true)` → abre `SessionSearchModal` | siempre |
 | Botón Home | botón | `navigate('/home')` | siempre |
 | Botón Settings | botón | `onOpenSettings()` (modal global) | siempre |

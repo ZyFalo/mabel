@@ -308,7 +308,7 @@ export default function SessionDetail() {
             lineHeight: 1.2,
           }}
         >
-          {session.topic_hint?.trim() || `Sesión del ${formatDateTime(session.started_at)}`}
+          {session.topic_hint?.trim() || `Conversación del ${formatDateTime(session.started_at)}`}
         </h1>
       </div>
 
@@ -568,7 +568,7 @@ export default function SessionDetail() {
             marginBottom: 24,
           }}
         >
-          No hubo mensajes en esta sesión.
+          No hubo mensajes en esta conversación.
         </div>
       ) : (
         /* Los mensajes son una secuencia ordenada: `<ol>` y no una pila de
@@ -748,14 +748,14 @@ export default function SessionDetail() {
             e.currentTarget.style.borderColor = 'var(--danger-200, #FECACA)'
           }}
         >
-          Eliminar sesión
+          Eliminar conversación
         </button>
       </footer>
 
       <ConfirmDeleteSessionModal
         open={deleteOpen}
         sessionTitle={
-          session.topic_hint?.trim() || `Sesión del ${formatDateTime(session.started_at)}`
+          session.topic_hint?.trim() || `Conversación del ${formatDateTime(session.started_at)}`
         }
         onCancel={() => {
           if (!deleteSubmitting) setDeleteOpen(false)

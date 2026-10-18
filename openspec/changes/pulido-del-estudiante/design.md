@@ -46,11 +46,11 @@ El mismo defecto lo tenía `SessionEnd` (centrado con `justify-content: center` 
 
 «Cómo llegaste» sigue siendo el mismo `CheckinContextPopover`; en compacto lo abre el menú (`abierto` y `alCerrar` controlados desde fuera, y el disparador propio no se pinta). Cambiar el nombre abre el mismo campo de la cabecera.
 
-**D8.** El punto de estado se aparta del escudo (DEF-16): se ancla abajo a la derecha, fuera de las letras, con su aro blanco. Sigue midiendo 24 px de zona pulsable.
+**D8.** El punto de estado se aparta de las letras del escudo (DEF-16): se ancla **arriba** a la derecha, con su aro blanco, porque la mitad de abajo del escudo es la de «UMB». Sigue midiendo 24 px de zona pulsable. (Al implementar: la propuesta decía «abajo, más corrido»; corrido 12 px seguía rozando la «B».)
 
 ### G5 · «Conversación», no «sesión» (P05)
 
-**D9.** Se cambia todo texto que el estudiante lee o le lee un lector de pantalla en el que «sesión» significa la conversación: la barra lateral («Nueva conversación», «Buscar conversaciones», «Mis conversaciones», «Conversación de las 07:44 p. m.»), la búsqueda, el detalle, el cierre, el menú de la cabecera («Finalizar conversación», «¿Finalizar la conversación?»), los avisos y `LlmStatusChip`. Se queda «sesión» donde es la de la cuenta: «Iniciar sesión», «Cerrar sesión», «Sesión expirada» y «las demás sesiones» de cambiar la contraseña.
+**D9.** Se cambia todo texto que el estudiante lee o le lee un lector de pantalla en el que «sesión» significa la conversación: la barra lateral («Nueva conversación», «Buscar conversaciones», «Mis conversaciones», «Conversación de las 07:44 p. m.»), la búsqueda, el detalle, el cierre, el menú de la cabecera («Finalizar conversación», «¿Finalizar la conversación?»), los avisos y `LlmStatusChip` (prop `paraElEstudiante`: el nombre accesible es el estado de Mabel, sin «Sesión activa»; sin la prop queda como estaba, que es como lo lee el personal en el Resumen del panel, y la variante «finalizada» dice «Conversación finalizada» porque el panel no la usa). Se queda «sesión» donde es la de la cuenta: «Iniciar sesión», «Cerrar sesión», «Sesión expirada» y «las demás sesiones» de cambiar la contraseña.
 
 `LlmStatusChip` lo usa también el Resumen del panel, cuyo nombre accesible dice «Sesión activa». Para no cambiar el panel, el componente recibe `enConversacion` y solo con él dice «Conversación activa»; sin él (el panel) dice lo de siempre.
 

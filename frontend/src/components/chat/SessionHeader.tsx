@@ -318,7 +318,12 @@ export default function SessionHeader({
               tiene letras. */}
           {mostrarEstado && compacto && (
             <span data-punto-de-estado style={{ position: 'absolute', right: -10, top: -10 }}>
-              <LlmStatusChip status={estadoLlm} sessionEnded={sesionTerminada} compact />
+              <LlmStatusChip
+                status={estadoLlm}
+                sessionEnded={sesionTerminada}
+                compact
+                paraElEstudiante
+              />
             </span>
           )}
         </span>
@@ -363,7 +368,7 @@ export default function SessionHeader({
           </>
         )}
         {mostrarEstado && !compacto && (
-          <LlmStatusChip status={estadoLlm} sessionEnded={sesionTerminada} />
+          <LlmStatusChip status={estadoLlm} sessionEnded={sesionTerminada} paraElEstudiante />
         )}
       </div>
 
@@ -485,7 +490,7 @@ export default function SessionHeader({
                 className="session-header-menu-item"
               >
                 {compacto && <CircleStop size={15} aria-hidden="true" />}
-                Finalizar sesión
+                Finalizar conversación
               </button>
             </div>
           )}

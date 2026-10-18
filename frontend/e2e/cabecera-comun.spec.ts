@@ -6,7 +6,7 @@ import { respuestaDelSaludo } from './apoyo'
  *
  * Hasta el 2026-09-15 la del modo voz era otra: un título en otra tipografía
  * y un botón «Chat». Sin escudo, sin SOS, sin el contexto inicial y sin
- * «Finalizar sesión». Pasar de una pantalla a la otra cambiaba la barra
+ * «Finalizar conversación». Pasar de una pantalla a la otra cambiaba la barra
  * entera, y en el modo voz desaparecía justo el acceso a las líneas de
  * crisis. El PO pidió que fueran iguales, «solo variando el modo Voz o modo
  * Chat». Ahora ambas usan `SessionHeader`; esta prueba impide que vuelvan a
@@ -126,7 +126,10 @@ async function leerMenu(page: Page) {
  * está —en móvil, o si el estudiante lo oculta—, como red de seguridad para
  * explicar un arranque en frío de hasta 90 s.
  */
-const CHIP_DE_ESTADO = /^sesión activa|^sesión finalizada/i
+// En el estudiante, su nombre accesible es el estado de Mabel, sin «Sesión
+// activa» (P05).
+const CHIP_DE_ESTADO =
+  /^mabel (lista|despertando|no disponible)|^verificando|^conversación finalizada/i
 
 for (const [ancho, alto] of [
   [1280, 900],
@@ -189,21 +192,21 @@ for (const [ancho, alto] of [
         'Modo voz',
         'Cómo llegaste',
         'Cambiar el nombre',
-        'Finalizar sesión',
+        'Finalizar conversación',
       ])
       expect(menuDeVoz).toEqual([
         'Volver al chat',
         'Cómo llegaste',
         'Cambiar el nombre',
-        'Finalizar sesión',
+        'Finalizar conversación',
       ])
     } else {
       // En escritorio, el botón que lleva a la otra pantalla está en la barra,
       // y el ⋮ solo tiene «Finalizar».
       expect(chat.controles.some((n) => /abrir modo voz/i.test(n))).toBe(true)
       expect(voz.controles.some((n) => /volver al chat de texto/i.test(n))).toBe(true)
-      expect(menuDelChat).toEqual(['Finalizar sesión'])
-      expect(menuDeVoz).toEqual(['Finalizar sesión'])
+      expect(menuDelChat).toEqual(['Finalizar conversación'])
+      expect(menuDeVoz).toEqual(['Finalizar conversación'])
     }
     expect(
       voz.controles.some((n) => /crisis sos/i.test(n)),
@@ -237,11 +240,14 @@ test('desde el modo voz se abre el SOS y se puede finalizar la sesión', async (
   await cabecera(page)
     .getByRole('button', { name: /más opciones/i })
     .click()
-  await page.getByRole('menuitem', { name: /finalizar sesión/i }).click()
-  await expect(page.getByText('¿Finalizar sesión?'), 'no apareció la confirmación').toBeVisible()
+  await page.getByRole('menuitem', { name: /finalizar conversación/i }).click()
+  await expect(
+    page.getByText('¿Finalizar la conversación?'),
+    'no apareció la confirmación',
+  ).toBeVisible()
   // Se cancela: la prueba no termina conversaciones.
   await page.getByRole('button', { name: /cancelar/i }).click()
-  await expect(page.getByText('¿Finalizar sesión?')).toHaveCount(0)
+  await expect(page.getByText('¿Finalizar la conversación?')).toHaveCount(0)
   expect(page.url()).toContain('/voice')
 })
 

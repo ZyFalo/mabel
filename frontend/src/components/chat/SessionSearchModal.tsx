@@ -48,9 +48,9 @@ function sessionTitle(s: Session): string {
   if (s.topic_hint && s.topic_hint.trim()) return s.topic_hint.trim()
   try {
     const d = new Date(s.started_at)
-    return `Sesión del ${d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`
+    return `Conversación del ${d.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}`
   } catch {
-    return 'Sesión'
+    return 'Conversación'
   }
 }
 
@@ -153,7 +153,7 @@ export default function SessionSearchModal({ open, onClose, sessions }: SessionS
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Buscar sesiones"
+      aria-label="Buscar conversaciones"
       onClick={onClose}
       style={{
         position: 'fixed',
@@ -206,8 +206,8 @@ export default function SessionSearchModal({ open, onClose, sessions }: SessionS
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar en tus sesiones…"
-            aria-label="Buscar en tus sesiones"
+            placeholder="Buscar en tus conversaciones…"
+            aria-label="Buscar en tus conversaciones"
             style={{
               flex: 1,
               border: 'none',
@@ -262,11 +262,11 @@ export default function SessionSearchModal({ open, onClose, sessions }: SessionS
             >
               {query.trim() ? (
                 <>
-                  No hay sesiones que coincidan con{' '}
+                  No hay conversaciones que coincidan con{' '}
                   <span style={{ color: 'var(--ink-700)', fontWeight: 600 }}>«{query}»</span>.
                 </>
               ) : (
-                'Aún no tienes sesiones guardadas.'
+                'Aún no tienes conversaciones guardadas.'
               )}
             </div>
           ) : (

@@ -106,7 +106,7 @@ describe('P04 · En el móvil, una fila', () => {
       'Modo voz',
       'Cómo llegaste',
       'Cambiar el nombre',
-      'Finalizar sesión',
+      'Finalizar conversación',
     ])
   })
 
@@ -136,7 +136,7 @@ describe('P04 · En el móvil, una fila', () => {
     const usuario = montar({ sesionTerminada: true })
     const menu = await abrirMenu(usuario)
     expect(nombresDelMenu(menu)).not.toContain('Modo voz')
-    expect(within(menu).getByRole('menuitem', { name: 'Finalizar sesión' })).toBeDisabled()
+    expect(within(menu).getByRole('menuitem', { name: 'Finalizar conversación' })).toBeDisabled()
   })
 
   it('«Cómo llegaste» abre el panel, y al cerrarlo el foco vuelve al ⋮', async () => {
@@ -185,7 +185,7 @@ describe('P04 · En escritorio no cambia nada', () => {
     expect(
       screen.getByRole('button', { name: 'Cambiar el nombre de la conversación' }),
     ).toBeInTheDocument()
-    expect(nombresDelMenu(await abrirMenu(usuario))).toEqual(['Finalizar sesión'])
+    expect(nombresDelMenu(await abrirMenu(usuario))).toEqual(['Finalizar conversación'])
   })
 })
 
@@ -197,5 +197,31 @@ describe('DEF-16 · El punto del estado no tapa las letras del escudo', () => {
     expect(soporte).not.toBeNull()
     expect(soporte.style.top).not.toBe('')
     expect(soporte.style.bottom).toBe('')
+  })
+})
+
+describe('P05 · El estado del modelo no le habla de «sesión» al estudiante', () => {
+  // `vocabulario-del-estudiante.test.ts` no lo puede ver: el chip guarda las
+  // dos variantes en el mismo archivo, y la del panel sí dice «Sesión activa».
+  it('en el móvil y en escritorio, ni activa ni finalizada', () => {
+    for (const props of [
+      { compacto: true },
+      { compacto: false },
+      { compacto: false, sesionTerminada: true },
+    ]) {
+      const { unmount } = render(
+        <MemoryRouter>
+          <SessionHeader {...BASE} {...props} />
+        </MemoryRouter>,
+      )
+      const nombres = [
+        ...screen.getByRole('banner', { hidden: true }).querySelectorAll('[aria-label]'),
+      ]
+        .map((el) => el.getAttribute('aria-label') ?? '')
+        .filter((n) => /mabel|finalizada/i.test(n))
+      expect(nombres.length, JSON.stringify(props)).toBeGreaterThan(0)
+      for (const nombre of nombres) expect(nombre, JSON.stringify(props)).not.toMatch(/sesión/i)
+      unmount()
+    }
   })
 })

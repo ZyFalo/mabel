@@ -674,7 +674,10 @@ export default function Voice() {
       setShowEndModal(false)
       navigate(`/session/${id}/end`)
     } catch {
-      addToast({ type: 'error', message: 'Error al finalizar sesión' })
+      addToast({
+        type: 'error',
+        message: 'No pudimos finalizar la conversación. Inténtalo de nuevo.',
+      })
     }
   }
 
@@ -866,7 +869,7 @@ export default function Voice() {
       />
       <ConfirmModal
         open={showEndModal}
-        title="¿Finalizar sesión?"
+        title="¿Finalizar la conversación?"
         message={
           preferences?.save_history
             ? 'Podrás ver esta conversación en tu historial.'

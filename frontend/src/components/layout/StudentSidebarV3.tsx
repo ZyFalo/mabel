@@ -91,6 +91,20 @@ function formatRelative(dateStr: string) {
   return d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })
 }
 
+/**
+ * El nombre de una conversación que todavía no tiene título (Mabel lo pone
+ * tras el primer intercambio, y sin historial no lo pone nunca). Era
+ * «Sesión 07:44 p. m.»: el estudiante tiene conversaciones, no sesiones
+ * (P05). «de la» para la una: «de la 01:30 p. m.», no «de las».
+ */
+function nombrePorDefecto(startedAt: string): string {
+  const d = new Date(startedAt)
+  if (d.toDateString() !== new Date().toDateString())
+    return `Conversación del ${formatRelative(startedAt)}`
+  const hora = formatRelative(startedAt)
+  return `Conversación de ${d.getHours() % 12 === 1 ? 'la' : 'las'} ${hora}`
+}
+
 function formatDuration(start: string, end: string | null) {
   if (!end) return 'en curso'
   const startMs = new Date(start).getTime()
@@ -249,7 +263,7 @@ function SessionRow({
   renombrando,
   onRename,
 }: SessionRowProps) {
-  const title = session.topic_hint || `Sesión ${formatRelative(session.started_at)}`
+  const title = session.topic_hint || nombrePorDefecto(session.started_at)
   const [hovered, setHovered] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
@@ -801,7 +815,7 @@ export default function StudentSidebarV3({
           <button
             type="button"
             onClick={handleNewSession}
-            title={isOpen ? undefined : 'Nueva sesión'}
+            title={isOpen ? undefined : 'Nueva conversación'}
             style={{
               width: '100%',
               display: 'flex',
@@ -825,7 +839,7 @@ export default function StudentSidebarV3({
             onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--mabel-600)')}
           >
             <Plus size={16} strokeWidth={2.25} style={{ flexShrink: 0 }} />
-            <Label open={isOpen}>Nueva sesión</Label>
+            <Label open={isOpen}>Nueva conversación</Label>
           </button>
         </div>
 
@@ -841,13 +855,13 @@ export default function StudentSidebarV3({
         >
           <SidebarItem
             icon={Search}
-            label="Buscar sesiones"
+            label="Buscar conversaciones"
             open={isOpen}
             onClick={() => setSearchOpen(true)}
           />
           <SidebarItem
             icon={MessageCircle}
-            label="Conversaciones"
+            label="Mis conversaciones"
             open={isOpen}
             active
             onClick={() => navigate('/home')}
@@ -1098,7 +1112,7 @@ export default function StudentSidebarV3({
         open={pendingDelete !== null}
         sessionTitle={
           pendingDelete?.topic_hint ||
-          (pendingDelete ? `Sesión ${formatRelative(pendingDelete.started_at)}` : '')
+          (pendingDelete ? nombrePorDefecto(pendingDelete.started_at) : '')
         }
         onCancel={() => setPendingDelete(null)}
         onConfirm={handleConfirmDelete}
