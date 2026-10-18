@@ -238,7 +238,7 @@ Ver bloque de comentario `prompts.py:27-45`. Si Modal sirve el modelo BASE (sin 
 | Componente | Detalle |
 |---|---|
 | ASR | `useSpeechRecognition` — `SpeechRecognition`/`webkitSpeechRecognition`, `lang=es-CO`, `interimResults`, un resultado final por pulsación; mensajes de error en español. |
-| TTS | `useTts` — `speechSynthesis`, troceo por frases, `rate 0.95`; voz española auto-seleccionada (natural/neural > es-CO > es-MX > es-US) con override desde `preferences.tts_voice`. `isSpeaking` alimenta el lip-sync del avatar. |
+| TTS | `useTts` — `speechSynthesis`, troceo por frases, `rate 0.95`; voz femenina por defecto y sin selector (decisión 24): `utils/vozDeMabel.elegirVoz`, la misma regla para la reproducción y para «Probar voz»; `preferences.tts_voice` queda inerte. `isSpeaking` alimenta el lip-sync del avatar. |
 | Compatibilidad | Chrome/Edge/Safari (prefijo `webkit`). Firefox no soporta `SpeechRecognition`. En Chrome el reconocimiento es server-based (el audio se envía a Google) — sin modo offline. |
 | Servidor | **Ninguno.** Endpoints `/asr`, `/tts`, servicios Whisper/Piper, `UPLOAD_DIR` y la descarga de voz del Dockerfile se retiraron el 2026-09-06. El panel admin muestra la voz como fila informativa (`status: na`). |
 | Avatar | `LayeredMabelAvatar` (capas SVG de Figma) en Voice, Chat (panel lateral) y Home. |

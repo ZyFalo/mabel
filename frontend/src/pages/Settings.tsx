@@ -16,6 +16,7 @@ import RevokeConsentModal from '../components/settings/RevokeConsentModal'
 import ArcoExportModal from '../components/settings/ArcoExportModal'
 import ChangePasswordModal from '../components/settings/ChangePasswordModal'
 import ConfirmHideHistoryModal from '../components/settings/ConfirmHideHistoryModal'
+import { crearEnunciado } from '../utils/vozDeMabel'
 import { useChatStore } from '../stores/chatStore'
 
 // Settings overlay primitives (Cap 6.4)
@@ -142,9 +143,7 @@ export default function Settings({
   const [contrast, setContrast] = useState(false)
   const [fontSize, setFontSize] = useState<'small' | 'normal' | 'large'>('normal')
   const [subtitles, setSubtitles] = useState(true)
-  const [ttsVoice, setTtsVoice] = useState('')
   const [ttsEnabled, setTtsEnabled] = useState(true)
-  const [chatMode, setChatMode] = useState<'chat' | 'avatar'>('chat')
   const [previewPlaying, setPreviewPlaying] = useState(false)
   // CRÍTICO (code-review 2026-05-23 #1): consentScope arranca como
   // `null` (no como `''`) para que el modal de ConfirmHideHistory
@@ -294,14 +293,12 @@ export default function Settings({
       const fs = acc?.font_size as string | undefined
       setFontSize(fs === 'small' || fs === 'normal' || fs === 'large' ? fs : 'normal')
       setSubtitles(acc?.subtitles !== false)
-      setTtsVoice(preferences.tts_voice || '')
       // OPT-IN para autoplay TTS en chat texto (bug 2026-05-23: antes
       // era opt-out, leia mensajes sin permiso a usuarios nuevos).
       setTtsEnabled(acc?.tts_enabled === true)
       // Voice gating — defaults TRUE para no romper usuarios legacy.
       setVoiceEnabled(acc?.voice_enabled !== false)
       setVoiceModeEnabled(acc?.voice_mode_enabled !== false)
-      setChatMode(preferences.preferred_chat_mode)
     }
   }, [preferences, guardadoEnCurso])
 
@@ -500,22 +497,10 @@ export default function Settings({
 
     window.speechSynthesis.cancel()
 
-    const utterance = new SpeechSynthesisUtterance('Hola, soy Mabel')
-
-    utterance.lang = 'es-CO'
-    utterance.rate = 0.95
-    utterance.pitch = 1
-
-    const voices = window.speechSynthesis.getVoices()
-
-    const selectedVoice =
-      voices.find((voice) => voice.name === ttsVoice || voice.voiceURI === ttsVoice) ||
-      voices.find((voice) => voice.lang.toLowerCase() === 'es-co') ||
-      voices.find((voice) => voice.lang.toLowerCase().startsWith('es'))
-
-    if (selectedVoice) {
-      utterance.voice = selectedVoice
-    }
+    // La misma voz, idioma, velocidad y tono que cuando Mabel habla: una sola
+    // regla (`utils/vozDeMabel`, decisión 24). Hasta el 2026-10-17 el ejemplo
+    // elegía con la suya (DEF-12) y no sonaba como Mabel en el chat.
+    const utterance = crearEnunciado('Hola, soy Mabel')
 
     setPreviewPlaying(true)
 
@@ -551,9 +536,10 @@ export default function Settings({
     // permiso— no se pierde: vive donde se consume la preferencia
     // (`Chat.tsx`, `Home.tsx`), que exigen el maestro además de
     // `tts_enabled`. Apagar la voz silencia; ya no borra lo elegido.
+    // Sin `tts_voice` ni `preferred_chat_mode`: la voz no se elige (decisión
+    // 24) y el modo al abrir no tiene control. El servidor conserva lo que
+    // hubiera, porque solo escribe lo que llega.
     await updatePreferences({
-      tts_voice: ttsVoice || null,
-      preferred_chat_mode: chatMode,
       accessibility: {
         ...((preferences?.accessibility as Record<string, unknown>) || {}),
         voice_enabled: v.voiceEnabled,
@@ -753,10 +739,6 @@ export default function Settings({
                   setTtsEnabled={cambiarLecturaEnChat}
                   subtitles={subtitles}
                   setSubtitles={cambiarSubtitulos}
-                  ttsVoice={ttsVoice}
-                  setTtsVoice={setTtsVoice}
-                  chatMode={chatMode}
-                  setChatMode={setChatMode}
                   previewPlaying={previewPlaying}
                   previewVoice={previewVoice}
                 />
@@ -988,14 +970,6 @@ interface VoiceSectionProps {
   setTtsEnabled: (v: boolean) => void
   subtitles: boolean
   setSubtitles: (v: boolean) => void
-  // Campos LATENTES — el form sigue cargando/guardando estos valores
-  // por compatibilidad con la BD pero no se renderizan en el UI hasta
-  // que existan voces multiples (ttsVoice) o auto-open en avatar
-  // (chatMode). Ver comentario abajo en el bloque comentado.
-  ttsVoice: string
-  setTtsVoice: (v: string) => void
-  chatMode: 'chat' | 'avatar'
-  setChatMode: (v: 'chat' | 'avatar') => void
   previewPlaying: boolean
   previewVoice: () => void
 }
@@ -1009,11 +983,6 @@ function VoiceSection({
   setTtsEnabled,
   subtitles,
   setSubtitles,
-  // Latentes — no usados en el render hoy, ver bloque comentado abajo
-  ttsVoice: _ttsVoice,
-  setTtsVoice: _setTtsVoice,
-  chatMode: _chatMode,
-  setChatMode: _setChatMode,
   previewPlaying,
   previewVoice,
 }: VoiceSectionProps) {
@@ -1103,36 +1072,6 @@ function VoiceSection({
           </>
         )}
       </SettingsGroup>
-
-      {/*
-        CONTROLES LATENTES (audit 2026-05-23) — se descomentan cuando:
-        a) Tengamos un selector de voces del navegador
-           (`speechSynthesis.getVoices()`). El selector mostraba IDs ficticios
-           (es-female-1, es-female-2, es-male-1) que el backend ignoraba.
-        b) Implementemos auto-open en avatar: hoy preferred_chat_mode
-           ='avatar' se guarda pero ChatStore.createSession siempre
-           abre en /chat. El segmented daba la ilusion de un toggle
-           operativo cuando en realidad no hacia nada.
-
-        El form sigue cargando y guardando ambos campos para no romper
-        el shape del POST /preferences ni el endpoint admin que los lee.
-
-        <SettingsField label="Voz del asistente" hint="Elige el timbre...">
-          <NativeSelect value={_ttsVoice} onChange={_setTtsVoice} ariaLabel="Voz del asistente">
-            <option value="">Por defecto</option>
-            <option value="es-female-1">Femenina 1</option>
-            ...
-          </NativeSelect>
-        </SettingsField>
-        <SettingsField label="Modo de interacción" hint="Chat clásico o avatar.">
-          <Segmented value={_chatMode} onChange={_setChatMode}
-            options={[
-              { value: 'chat', label: 'Chat clasico' },
-              { value: 'avatar', label: 'Avatar 2D' },
-            ]}
-          />
-        </SettingsField>
-      */}
     </section>
   )
 }

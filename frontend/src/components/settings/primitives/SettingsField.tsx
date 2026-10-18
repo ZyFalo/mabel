@@ -10,7 +10,7 @@ interface SettingsFieldProps {
  * SettingsField — label + control + optional hint, vertical layout.
  *
  * Used inside Settings overlay sections for fields that present a single
- * control (Input, NativeSelect, Segmented) below their label.
+ * control (Input, por ejemplo) below their label.
  */
 export default function SettingsField({ label, hint, children }: SettingsFieldProps) {
   return (

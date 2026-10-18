@@ -910,7 +910,6 @@ Detalles: la barra de fuerza tiene **un segmento por regla** (no un porcentaje a
 - **`Field.tsx`** — wrapper label + descripción + control. `vertical` toggle entre row layout y stacked.
 - **`MabelLogo.tsx`** — SVG circular "M" del prototipo. `size` (default 28), `color` (default `currentColor`).
 - **`Markdown.tsx`** — micro-renderer inline-only. Soporta `**bold**`, `` `code` ``, `[label](url)` con `SAFE_URL_RE = /^(https?:\/\/|mailto:)/i`. Sin headings/listas; los párrafos se separan por `\n\n` en el wrapper que llama. (Ver source para la API completa de `MarkdownProps`.)
-- **`NativeSelect.tsx`** — `<select>` nativo con chevron custom y tokens del DS. Mejor a11y y mobile UX que un select custom.
 - **`Segmented.tsx`** — button group genérico con icon opcional. `T extends string`. Soporta per-option `disabled` (suprime el estilo "selected pill" para no mostrar checked+disabled).
   ```ts
   interface SegmentedOption<T extends string> {
@@ -1126,7 +1125,7 @@ export default function useTts(opciones?: {
 }
 ```
 
-Reproducción TTS con **`speechSynthesis`** del navegador (desde 2026-09-06). `splitText` trocea por `.?!`; cada frase es una `SpeechSynthesisUtterance` (`lang es-CO`, `rate 0.95`). `getSpanishVoice(preferred)` elige la voz: override por nombre/`voiceURI` (`preferences.tts_voice`) → primera voz `es-*` con `natural|neural|online` en el nombre → `es-CO` → `es-MX` → `es-US` → cualquier `es`.
+Reproducción TTS con **`speechSynthesis`** del navegador (desde 2026-09-06). `splitText` trocea por `.?!`; cada frase es una `SpeechSynthesisUtterance` (`lang es-CO`, `rate 0.95`). **La voz la elige `utils/vozDeMabel`** desde el 2026-10-17 (decisión 24: femenina por defecto, sin selector): `elegirVoz(voces)` prefiere una voz en español cuyo nombre es de una femenina conocida (las de Edge por país, Windows, macOS e iOS, y las de Google en Chrome), primero de Colombia, luego del resto de Latinoamérica y luego de España, las de calidad antes que las robóticas; sin ninguna conocida, la regla de antes (`natural|neural|online` → `es-CO` → `es-MX` → `es-US` → cualquier `es`) sobre las que no son masculinas, y si solo hay masculinas, sobre todas. `crearEnunciado(texto)` arma la frase con esa voz, `es-CO`, `rate 0.95` y `pitch 1`; la usan `speakChunk` y «Probar voz» de Ajustes, que hasta entonces elegía con su propia regla (DEF-12). `playTts(texto, alHablar)` y `beginStream(alHablar)` ya no reciben la voz. Es una heurística por nombre y queda sin comprobar en un aparato real (decisión 23). Prueba: `utils/__pruebas__/voz-de-mabel.test.tsx`, con las listas de Chrome y Safari en un Mac, Edge en Windows y Chrome en Android.
 
 `playTts(text, voice?)` retorna **milisegundos de habla medidos con `performance.now()`** entre `onstart` y `onend` de cada frase — aproximación que `useSubtitles` usa para repartir el resaltado por palabra. Expone `isSpeaking` para el lip-sync del avatar.
 

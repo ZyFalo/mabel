@@ -5,6 +5,11 @@ export interface PreferencesData {
   user_id: string
   save_history: boolean
   ui_language: string
+  /**
+   * Inerte desde la decisión 24 (2026-10-17): la voz es femenina por defecto y
+   * sin selector, y la elige `utils/vozDeMabel`. El servidor la sigue
+   * devolviendo (la columna se queda), pero el cliente no la lee ni la escribe.
+   */
   tts_voice: string | null
   accessibility: Record<string, unknown> | null
   checkin_enabled: boolean

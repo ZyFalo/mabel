@@ -48,7 +48,6 @@ interface FormState {
   // los reactivemos solo hay que volver a renderizar el control.
   contrast: boolean
   font_size: string
-  tts_voice: string
   preferred_chat_mode: 'chat' | 'avatar'
 }
 
@@ -68,7 +67,6 @@ const DEFAULT_STATE: FormState = {
   subtitles: true,
   contrast: false,
   font_size: 'normal',
-  tts_voice: '',
   preferred_chat_mode: 'chat',
 }
 
@@ -135,7 +133,6 @@ export default function Onboarding() {
           contrast: form.contrast,
           font_size: form.font_size,
         },
-        tts_voice: form.tts_voice || null,
         preferred_chat_mode: form.preferred_chat_mode,
       })
       addToast({ type: 'success', message: 'Preferencias guardadas' })

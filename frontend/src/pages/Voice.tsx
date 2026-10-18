@@ -431,7 +431,7 @@ export default function Voice() {
     const live = liveStreamRef.current
     if (!live.active) {
       live.active = true
-      beginStream(undefined, (spokenIndex) => {
+      beginStream((spokenIndex) => {
         setState('speaking')
         setWordTick((tick) => tick + 1)
         syncWord(spokenIndex)
@@ -532,7 +532,7 @@ export default function Voice() {
     setState('speaking')
     setSubtitleFor(last.id)
     startSubtitles(stripMarkdown(last.content), sanitizeForTts(last.content))
-    playTts(last.content, undefined, (spokenIndex) => {
+    playTts(last.content, (spokenIndex) => {
       setWordTick((tick) => tick + 1)
       syncWord(spokenIndex)
     })

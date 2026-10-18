@@ -153,7 +153,8 @@ export default function Chat() {
   // independiente — mantener el default opt-out (TRUE por defecto)
   // evita regresion en usuarios que dependian de ellos.
   const subtitlesEnabled = acc?.subtitles !== false
-  const ttsVoice = preferences?.tts_voice || undefined
+  // La voz no se elige: la pone `utils/vozDeMabel` (decisión 24). El chat
+  // leía aquí `tts_voice`, que ningún selector escribía ya.
   // Voice mode gate: master (`voice_enabled`) controla TODO, sub
   // (`voice_mode_enabled`) controla la visibilidad del botón "Hablar"
   // y el acceso a la ruta /voice. Defaults a TRUE para no romper
@@ -300,7 +301,7 @@ export default function Chat() {
       if (withSubtitles) syncWord(spokenIndex)
     }
 
-    return playTts(lastMsg.content, ttsVoice, onSpokenWord).then((durationMs) => {
+    return playTts(lastMsg.content, onSpokenWord).then((durationMs) => {
       if (!withSubtitles) return
       // Si no llegó a sonar (voz no disponible, cancelada), no dejamos el
       // resaltado colgado a medias.

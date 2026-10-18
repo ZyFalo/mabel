@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { crearEnunciado, vozDeMabel } from '../utils/vozDeMabel'
 
 // Clave donde el botón del chat guardaba su silencio hasta el 2026-09-15.
 // Desde entonces el chat obedece a la preferencia `tts_enabled` y esta
@@ -71,27 +72,10 @@ export function sanitizeForTts(text: string): string {
   )
 }
 
-function getSpanishVoice(preferredVoice?: string): SpeechSynthesisVoice | null {
-  const voices = window.speechSynthesis.getVoices()
-
-  if (preferredVoice) {
-    const selected = voices.find(
-      (voice) => voice.name === preferredVoice || voice.voiceURI === preferredVoice,
-    )
-    if (selected) return selected
-  }
-
-  const spanishVoices = voices.filter((voice) => voice.lang.toLowerCase().startsWith('es'))
-
-  return (
-    spanishVoices.find((voice) => /natural|neural|online/i.test(voice.name)) ||
-    spanishVoices.find((voice) => voice.lang.toLowerCase() === 'es-co') ||
-    spanishVoices.find((voice) => voice.lang.toLowerCase() === 'es-mx') ||
-    spanishVoices.find((voice) => voice.lang.toLowerCase() === 'es-us') ||
-    spanishVoices[0] ||
-    null
-  )
-}
+// La voz la elige `utils/vozDeMabel` (decisión 24: femenina por defecto, sin
+// selector), con la misma regla que «Probar voz». Hasta el 2026-10-17 la elegía
+// aquí `getSpanishVoice`, que aceptaba una voz pedida —la de `tts_voice`, que
+// ningún selector escribía ya— y no distinguía el género.
 
 /** Parte en frases (.?!) protegiendo abreviaturas ("Dra.") y decimales ("3.5"). */
 function splitText(text: string): string[] {
@@ -235,12 +219,7 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
           return
         }
 
-        const utterance = new SpeechSynthesisUtterance(text)
-        utterance.lang = 'es-CO'
-        utterance.rate = 0.95
-        utterance.pitch = 1
-        utterance.volume = 1
-        if (voice) utterance.voice = voice
+        const utterance = crearEnunciado(text, voice)
 
         let startedAt = 0
         utterance.onstart = () => {
@@ -320,13 +299,13 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
    * emitir la primera palabra: con cuatro frases y ocho segundos de
    * generación, el estudiante escuchaba ocho segundos de silencio.
    */
-  const beginStream = useCallback((voice?: string, onWord?: OnWordCallback) => {
+  const beginStream = useCallback((onWord?: OnWordCallback) => {
     if (mutedRef.current || !('speechSynthesis' in window)) return
     const gen = ++generationRef.current
     window.speechSynthesis.cancel()
     streamRef.current = {
       gen,
-      voice: getSpanishVoice(voice),
+      voice: vozDeMabel(),
       onWord,
       cursor: 0,
       wordOffset: 0,
@@ -389,7 +368,7 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
    * que puede tener menos palabras que el original (markdown, emojis).
    */
   const playTts = useCallback(
-    async (text: string, voice?: string, onWord?: OnWordCallback): Promise<number> => {
+    async (text: string, onWord?: OnWordCallback): Promise<number> => {
       if (mutedRef.current) return 0
 
       if (!('speechSynthesis' in window)) {
@@ -403,7 +382,7 @@ export default function useTts({ muted, storageKey }: UseTtsOptions = {}) {
       const gen = ++generationRef.current
       window.speechSynthesis.cancel()
       // Una sola resolución de voz por respuesta, no por frase.
-      const selectedVoice = getSpanishVoice(voice)
+      const selectedVoice = vozDeMabel()
       setIsSpeaking(true)
 
       let duration = 0

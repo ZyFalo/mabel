@@ -107,7 +107,9 @@ Orden: (1) voces en español cuyo nombre está en la lista de voces femeninas co
 - *Descartado*: elegir por `voice.gender`. No existe en la Web Speech API.
 - *Descartado*: dejar elegir. La decisión 24 dice sin selector.
 
-`playTts(texto, alHablar)` y `beginStream(alHablar)` pierden el parámetro de la voz. El cliente deja de leer y de escribir `tts_voice` (`Chat`, `Settings`, `Onboarding`, el tipo del store). La columna se queda (Non-Goals).
+`playTts(texto, alHablar)` y `beginStream(alHablar)` pierden el parámetro de la voz. El cliente deja de leer y de escribir `tts_voice` (`Chat`, `Settings`, `Onboarding`) y Ajustes deja de reenviar `preferred_chat_mode`, que no tiene control. La columna se queda (Non-Goals).
+
+Se aparta de la propuesta (§3.1) en una cosa: `PreferencesData.tts_voice` se queda en el tipo del store, con un comentario que dice que es inerte. Describe lo que el servidor devuelve, que sigue llevándolo, y quitarlo obligaba a tocar seis pruebas que construyen preferencias completas sin ganar nada. Añadido al implementar: la lista de voces femeninas y masculinas recoge las «Online (Natural)» de Edge por país (una de cada por país), las de Windows, las de macOS e iOS y las de Eloquence; y el trinquete de ortografía marcaba el literal «google espanol» (sin tilde), así que se compara contra `normalizar('Google español')`.
 
 ### G11 · Las preferencias retiradas (decisiones 25 y 49)
 

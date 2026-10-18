@@ -44,9 +44,9 @@
 
 ## 7. La voz (decisión 24, DEF-12)
 
-- [ ] 7.1 Prueba `voz-de-mabel.test.ts` con las listas de voces de Chrome en Mac, Edge en Windows, Safari en Mac y Chrome en Android
-- [ ] 7.2 `utils/vozDeMabel.ts`; `useTts` y «Probar voz» la usan; fuera `tts_voice` del cliente y `NativeSelect`
-- [ ] 7.3 Mutaciones D1E-M12 y D1E-M13
+- [x] 7.1 Prueba `utils/__pruebas__/voz-de-mabel.test.tsx` (10) con las listas de voces de Chrome en Mac, Edge en Windows, Safari en Mac y Chrome en Android, más la reproducción y «Probar voz» (2026-10-17)
+- [x] 7.2 `utils/vozDeMabel.ts`; `useTts` y «Probar voz» la usan; fuera `tts_voice` del cliente (salvo el tipo, ver `design.md`) y `NativeSelect` (2026-10-17)
+- [x] 7.3 Mutaciones D1E-M12 (`elegirVoz` sin preferir la femenina: caen cinco) y D1E-M13 («Probar voz» con su regla): caen (2026-10-17)
 
 ## 8. Las preferencias retiradas (decisiones 25 y 49)
 
