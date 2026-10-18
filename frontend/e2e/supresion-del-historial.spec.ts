@@ -1,5 +1,5 @@
-import { createRequire } from 'node:module'
 import { test, expect, type Page } from './fixtures'
+import { inyectarAxe } from './apoyo'
 import type * as Axe from 'axe-core'
 
 /**
@@ -19,7 +19,6 @@ import type * as Axe from 'axe-core'
  */
 
 const API = 'http://localhost:8000/api/v1'
-const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
 const CLAVE = 'Prueba2026.Supresion'
 const TITULO = 'Borrar todas tus conversaciones'
 
@@ -132,7 +131,9 @@ async function esperarQuietud(page: Page) {
 /** Las violaciones de axe SOLO dentro del diálogo, con el contraste encendido. */
 async function violacionesDelDialogo(page: Page): Promise<string[]> {
   await esperarQuietud(page)
-  await page.addScriptTag({ path: AXE })
+  // Con `inyectarAxe` y no con `page.addScriptTag`: el segundo crea un
+  // `<script>` en línea que la política de contenido del build bloquea.
+  await inyectarAxe(page)
   return page.evaluate(async (titulo) => {
     const panel = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find(
       (d) => d.querySelector('h2')?.textContent === titulo,
