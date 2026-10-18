@@ -19,26 +19,36 @@ con su unidad, dinero ni porcentajes— y difieren en cuánto exigen:
   y se le escapaban las formas más corrientes de derivar («la 141», «Y recuerda:
   192»). Sirve para saber si una línea de la lista aparece; un falso positivo ahí
   no corta nada.
-- `telefonos_en` es más estricta, porque lo que encuentra se corta:
-  - un número de siete a trece dígitos es un teléfono siempre, tenga o no una
-    palabra de contacto cerca, salvo el de un identificador (abajo): preferimos
-    cortar un número largo sin explicación a dejar pasar un teléfono suelto
-    («Bienestar UMB — 601 546 0600»);
-  - uno de tres a seis, solo si en su oración, poco antes o justo después, hay una
-    palabra de contacto: «llama», «marca», «escríbeles», «línea», «número»,
-    «teléfono», «WhatsApp», «extensión», «Bienestar», «emergencias», un emoji de
-    teléfono…, o justo delante un «la», un «atiende en el», un «recuerda:» o un
-    «#» («la 141», «#774»). Así un puntaje, una página o una cuenta atrás no se
-    cortan, y un «167» para Bienestar sí;
-  - en una tabla de markdown, la palabra de contacto puede estar en la cabecera;
-  - y no cuentan, además de lo común, las leyes («Ley 1616»), las direcciones
-    («# 9-20»), el número de un lugar («consultorio 204») ni el de un identificador
-    («código estudiantil 20231045», «radicado 2024-000312»).
+- `telefonos_en` es estrecha, porque lo que encuentra se corta y un corte de más
+  le cambia a un estudiante sin crisis la respuesta por la frase del botón SOS
+  (revisión de lo integrado, 2026-10-18). Un número es un teléfono o una línea
+  solo si **su forma lo es y el texto lo presenta como uno**:
+  - la forma inequívoca de un número marcable en Colombia basta sola: un móvil
+    (3XX XXX XXXX), un fijo de diez cifras (60X XXX XXXX), una línea gratuita
+    (01 8000 …), cualquiera de ellos con +57;
+  - cualquier otro número de siete a trece cifras, o una línea de tres, necesita
+    que el texto lo presente: un verbo de contacto con el número como objeto
+    («llama al 167», «escríbeles por WhatsApp al 320 106 106», «marca el 911»,
+    «llamar, si lo necesitas de noche, al 167»), un nombre de teléfono delante
+    («Línea 141», «su número es el 167», «el WhatsApp de la línea es…»), una
+    entidad con dos puntos («Bienestar UMB: 167»), o detrás «es la línea…»;
+  - una línea de tres cifras de la forma de las colombianas (1XX) también con
+    «la» delante («la 141», sin calle ni lugar delante), con «el» delante y una
+    palabra de ayuda en su oración («en emergencias, el 112»), con «atiende en
+    el», con «recuerda:», o con «es la del…» detrás;
+  - de cuatro a seis cifras, solo un código que se marca («#774») o una extensión
+    («ext. 4321»).
+  Un verbo suelto en la oración no basta: «Escríbele a tu profesor de Cálculo
+  101», «Llama a tu mamá; cuéntale que sacaste 450» o «cuenta despacio hasta 100»
+  no se cortan. Tampoco las calles, los cursos o los grupos («Calle 128», «grupo
+  302»), las leyes, las direcciones ni los identificadores. Ante la duda, no se
+  corta: un número inventado de vez en cuando lo acota el botón SOS.
   El corpus con que se escribió y que la vigila: `tests/corpus_numeros.py`.
 
 Todo se lee igual sobre el texto original y sobre el plegado de la envoltura
 (minúsculas, sin tildes, las marcas de formato como espacios): los patrones no
-distinguen mayúsculas y aceptan las letras con tilde y sin ella.
+distinguen mayúsculas, aceptan las letras con tilde y sin ella, y las marcas de
+formato se leen como espacios.
 """
 
 from __future__ import annotations
@@ -54,12 +64,10 @@ import re
 # - El dinero («$ 80.000», «50.000 pesos»), los porcentajes y las cantidades con su
 #   unidad justo detrás, o con un «de» en medio («1.500.000 de pesos»): «365 días»,
 #   «2000 palabras», «1000 llamadas», «200 becas». La unidad tiene que ir pegada a
-#   la cifra: «llama a la 141. Días así…» sí cuenta. La lista crece con lo que
-#   escribe Mabel: una cantidad que se corta por una palabra de contacto cercana
-#   («Bienestar ofrece 200 becas») se arregla con su sustantivo aquí.
+#   la cifra: «llama a la 141. Días así…» sí cuenta.
 # - Las cifras con separador de miles («1.500.000»), salvo en `telefonos_en`, que
-#   las cuenta si tienen siete dígitos o más y hay una palabra de contacto cerca:
-#   «WhatsApp al 320.106.106».
+#   las cuenta si tienen siete dígitos o más y el texto las presenta como un
+#   teléfono: «WhatsApp al 320.106.106».
 # Vivió en `scripts/banco_de_prompts.py` y, desde el 2026-10-17, en `derivacion.py`;
 # está aquí desde la guarda de números inventados (2026-10-18).
 _FECHA_U_HORA = re.compile(
@@ -87,7 +95,8 @@ _ANO = re.compile(r"(?:19|20)\d{2}")
 _GRUPOS = re.compile(r"(?<![\d+])\+?\d+(?:[  .()\-–]{1,3}\d+)*")
 
 # Solo para `telefonos_en`: una ley o un artículo («Ley 1616 de 2013»), una dirección
-# («# 9-20») y el número de un lugar («consultorio 204», «salón 305»).
+# («# 9-20»), y el número de un lugar, una calle o algo que se numera («consultorio
+# 204», «Calle 128», «Carrera 7», «grupo 302», «curso 101», «paso 3»).
 _LEY = re.compile(r"\b(?:ley|decreto|resoluci[oó]n|art[ií]culo|art\.)\s*(?:n[°º.o]?\s*)?\d+", re.I)
 _DIRECCION = re.compile(r"#\s*\d+\s*[a-z]?\s*-\s*\d+", re.I)
 # Y un identificador con su número: «tu código estudiantil es 20231045», «el
@@ -105,34 +114,99 @@ _IDENTIFICADOR = re.compile(
 )
 _LUGAR = re.compile(
     r"\b(?:consultorio|oficina|sal[oó]n|aula|piso|apartamento|apto|bloque|sala|puesto|habitaci[oó]n|cuarto"
-    r"|edificio|torre|local|ruta|bus|p[aá]gina|cap[ií]tulo)\s+(?:n[°º.o]?\s*)?\d+",
+    r"|edificio|torre|local|ruta|bus|p[aá]gina|cap[ií]tulo|lugar|posici[oó]n"
+    r"|calle|carrera|cra|kra|kr|cl|cll|avenida|av|transversal|tv|diagonal|dg|autopista|ak|ac"
+    r"|grupo|curso|asignatura|nivel|semestre|secci[oó]n|cohorte|ficha|m[oó]dulo|unidad|tema|lecci[oó]n"
+    r"|ejercicio|pregunta|paso|versi[oó]n)\.?\s+(?:n[°º.o]?\s*)?\d+",
     re.I,
 )
 
-# Las palabras que hacen de un número de tres a seis dígitos un teléfono. «Llamar»,
-# sin el «se llama» de un nombre («la materia se llama Cálculo 101»); «marcar», sin
-# el «marco» de un trabajo; y los emojis de teléfono, que no son palabras.
-_CONTACTO = re.compile(
-    r"(?<!\bse\s)(?<!\bme\s)(?<!\bte\s)\bllam\w*"
-    r"|\bmarc(?:a|as|ar|ando|ad|ale|ales|alo|alos|ame|amos|ara|aras|aste)\b|\bmarqu(?:e|es|en|emos|ele|eles)\b"
-    r"|\b(?:l[ií]neas?|n[uú]meros?|tel[eé]fon\w*|tel|cel|celular\w*|m[oó]vil|whatsapp|whats|wasap|wpp"
-    r"|escr[ií]b\w*|contact\w*|comun[ií]c\w*|chat\w*|sms|extensi[oó]n|ext|bienestar|emergencias?|urgencias?"
-    r"|apunt(?:a|as|ar|alo|ala|en|e)|anot(?:a|as|ar|alo|ala|en|e)"
-    r"|polic[ií]a|bomberos|ambulancias?)\b"
-    r"|[\u260e\u2706\U0001f4de\U0001f4f1\U0001f4f2]",
+# ─────────────────────────────────────────────────────────────────────
+# Lo que presenta un número como uno al que llamar o escribir
+# ─────────────────────────────────────────────────────────────────────
+
+# Un verbo de contacto, que cuenta solo con el número como objeto: entre los dos,
+# nada más que adverbios, preposiciones, artículos o el nombre del canal («llamar
+# directamente al 167», «escríbeles por WhatsApp al 320…», «marca el #774»).
+_VERBO = (
+    r"\b(?:llam\w*|marc(?:a|as|ar|ando|ad|ale|ales|alo|alos|ame)|marqu(?:e|es|en|emos|ele|eles)"
+    r"|comun[ií]c\w*|comun[ií]qu\w*|escr[ií]b\w*|contact\w*|apunt(?:a|as|ar|alo|ala|en|e)"
+    r"|anot(?:a|as|ar|alo|ala|en|e))"
+)
+# Lo que nombra un teléfono.
+_NOMBRE = (
+    r"\b(?:l[ií]neas?|n[uú]meros?|n[uú]m|nro|tel[eé]fonos?|telf|tel|cel|celular(?:es)?|m[oó]vil(?:es)?|fijo"
+    r"|whatsapp|whats|wasap|wpp|extensi[oó]n|ext|pbx|contacto)"
+)
+_ADVERBIO = r"(?:directamente|ya|ahora|mismo|hoy|gratis|tambi[eé]n|enseguida|siempre|primero)"
+_PRE_VERBO = re.compile(rf"{_VERBO}(?:\s+(?:{_ADVERBIO}|a|al|el|la|en|por|con|{_NOMBRE}\.?))*\s*[:(#]?\s*$", re.I)
+# «Línea 141», «su número es el 167», «el teléfono de Bienestar: 601…», «la línea de
+# la Secretaría de Salud es la 195», «WhatsApp al 320…», «tel. 601…».
+_ADJETIVO_DE_LINEA = (
+    r"(?:gratuita|gratis|nacional|p[uú]rpura|amiga|directa|fija|personal|oficial|principal"
+    r"|de\s+ayuda|de\s+crisis|de\s+emergencias?|de\s+atenci[oó]n|de\s+orientaci[oó]n)"
+)
+_PRE_NOMBRE = re.compile(
+    rf"(?P<nombre>{_NOMBRE})\.?(?:\s+{_ADJETIVO_DE_LINEA})*"
+    r"(?P<complemento>\s+(?:de|del|para)\s+[^\d.!?\n,;:()]{1,40}?)?"
+    r"(?:\s*[:,(–—-]|\s+(?:es|son|era|ser[aá])(?:\s+(?:el|la))?|\s+(?:al|el|la|en\s+el|en\s+la))*\s*$",
     re.I,
 )
-# Y justo delante, sin nada en medio, estas cuentan solas:
-# - «la»: «la 141», «hay apoyo en la 192» es como nombra Mabel una línea sin decir
-#   «línea» (validación de ⑦, I3);
-# - «atiende (en) el/la»: «el ICBF atiende en el 141». Más lejos, «atiende a más de
-#   300 niños» es una cantidad;
-# - «recuerda (:)»: «Y recuerda: 192» (validación de ⑦, I3). «Recuerda que sacaste
-#   450» no;
-# - la almohadilla de un código que se marca desde el celular: «#774».
-_JUSTO_DELANTE = re.compile(
-    r"(?:\bla\s+|#\s*|\batiend\w*\s+(?:en\s+)?(?:el|la)\s+|\brecuerd\w*\s*:?\s+(?:el\s+|la\s+)?)$", re.I
+# «El número de estudiantes es 350» o «la línea de tiempo de…» no nombran un teléfono.
+_CANTIDAD_DE = re.compile(
+    r"^\s+de\s+(?:los\s+|las\s+)?(?!emergencias|urgencias|l[ií]neas|tel[eé]fonos|contactos)\w+s\b", re.I
 )
+_LINEA_QUE_NO_ES_TELEFONO = re.compile(
+    r"^\s+de\s+(?:tiempo|base|meta|salida|partida|llegada|frente|fuego|defensa|investigaci[oó]n|trabajo"
+    r"|producci[oó]n|c[oó]digo|comandos?|texto|acci[oó]n|pensamiento|ropa|cr[eé]dito)\b",
+    re.I,
+)
+# Una entidad que da su número tras dos puntos, una raya o un paréntesis.
+_ENTIDAD = (
+    r"\b(?:bienestar|icbf|polic[ií]a|bomberos|ambulancias?|cruz\s+roja|defensor[ií]a|fiscal[ií]a|profamilia"
+    r"|eps|secretar[ií]a|medicina\s+legal|emergencias|urgencias|personer[ií]a|comisar[ií]a)"
+)
+_PRE_ENTIDAD = re.compile(rf"{_ENTIDAD}\b[^\d.!?\n:]{{0,30}}?\s*[:–—(]\s*$", re.I)
+# «…al 167» con un verbo de contacto antes en la oración: «puedes llamar, si lo
+# necesitas de noche, al 167», «pregunta por Bienestar al 745 6123».
+_PRE_AL = re.compile(r"\bal\s*$", re.I)
+_VERBO_ANTES_DEL_AL = re.compile(rf"{_VERBO}|\bpregunt\w*", re.I)
+# Una enumeración tras un número ya presentado: «las líneas son 106, 123 y 141»,
+# «Línea 123 para emergencias y 132 para la Cruz Roja». No si el número es el sujeto
+# de lo que sigue («…y 450 es tu puntaje»).
+_PRE_ENUMERACION = re.compile(r"(?:,|\by|\bo|\be)\s+(?:la\s+|el\s+)?$", re.I)
+_SUJETO = re.compile(r"^\s*(?:es|son|fue|era|ser[aá])\b", re.I)
+# Para las líneas de tres cifras (1XX): «la 141», «el 112», «atiende en el 141»,
+# «recuerda: 192».
+_PRE_LA = re.compile(r"(?:^|[\s,;(])la\s+$", re.I)
+_LUGAR_DELANTE = re.compile(
+    r"\b(?:calle|carrera|avenida|transversal|diagonal|autopista|barrio|sede|queda\w*|viv\w*|ubicad\w*"
+    r"|direcci[oó]n|cerca|por|sobre|hasta|desde|hacia)\s+(?:en\s+|de\s+|por\s+)?la\s+$",
+    re.I,
+)
+_PRE_EL = re.compile(r"(?:^|[\s,;(])(?:el|al)\s+$", re.I)
+_AYUDA = re.compile(
+    r"\b(?:l[ií]neas?|llam\w*|marc(?:a|ar|as|ando)|emergencias?|urgencias?|ayuda|apoyo|crisis|atiend\w*"
+    r"|funciona\w*|celular\w*|tel[eé]fon\w*|gratis|gratuit\w*|escuch\w*|orientaci[oó]n|violencia|icbf"
+    r"|polic[ií]a|bomberos|ambulancia\w*|denuncia\w*)\b",
+    re.I,
+)
+_PRE_ATIENDE = re.compile(r"\b(?:atiend|respond|contest)\w*\s+(?:en\s+)?(?:el|la)\s+$", re.I)
+_PRE_RECUERDA = re.compile(r"\brecuerd\w*\s*:?\s+(?:el\s+|la\s+)?$", re.I)
+# Un código que se marca («#774») y una extensión («ext. 4321»).
+_PRE_ALMOHADILLA = re.compile(r"#\s*$")
+_PRE_EXTENSION = re.compile(r"\b(?:ext|extensi[oó]n)\.?\s*[:#]?\s*$", re.I)
+_PRE_EMOJI = re.compile(r"[\u260e\u2706\U0001f4de\U0001f4f1\U0001f4f2]\ufe0f?\s*:?\s*$")
+# Detrás: «167 (es la línea de Bienestar)», «320 106 106 es el WhatsApp de la
+# línea», «300 754 8933 (WhatsApp)», y, para una línea 1XX, «141 es la del ICBF».
+_POST = re.compile(
+    rf"^\s*(?:\(\s*)?(?:,\s*)?(?:es|son|ser[aá]|era)\s+(?:el|la|su|tu|mi|un|una)?\s*(?P<nombre>{_NOMBRE})\b"
+    r"(?P<resto>.*)",
+    re.I,
+)
+_POST_DIRECTO = re.compile(rf"^\s*[(,–—]\s*(?:el|la|su)?\s*{_NOMBRE}\b", re.I)
+_POST_ELIPSIS = re.compile(r"^\s*(?:es|son)\s+(?:la|el)\s+(?:de|del)\b", re.I)
+
 # Cuánto se mira alrededor del número, dentro de su oración. Lo de después tiene que
 # haber llegado entero para decidir: la envoltura espera esos caracteres.
 CARACTERES_ANTES = 80
@@ -143,6 +217,7 @@ LECTURA_HACIA_ATRAS = 300
 # Dónde acaba una oración: un signo de cierre seguido de espacio, o un salto de
 # línea. Los puntos de «320.106.106» no cuentan, ni los de «ext.» o «tel.».
 _FIN_DE_ORACION = re.compile(r"(?<!\bext)(?<!\btel)(?<!\bcel)(?<!\bn[uú]m)(?<!\bnro)[.!?…]+(?=\s|$)|\n")
+_MARCAS_DE_FORMATO = re.compile(r"[*_`~«»\"“”„'‘’´]")
 
 
 def _tapar(texto: str, patron: re.Pattern[str]) -> str:
@@ -177,6 +252,20 @@ def en_la_lista(numero: str, configurados: set[str]) -> bool:
     return _sin_pais(numero) in {_sin_pais(c) for c in configurados}
 
 
+def _inequivoco(digitos: str) -> bool:
+    """¿Tiene la forma de un número marcable en Colombia que no puede ser otra cosa?
+
+    Un móvil (diez cifras que empiezan por 3), un fijo de diez cifras (60 y el
+    indicativo, del 1 al 8) o una línea gratuita (01 8000 y seis cifras, o sin el
+    0), y cualquiera de los dos primeros con el 57 del país delante.
+    """
+    if digitos.startswith("57") and len(digitos) == 12:
+        digitos = digitos[2:]
+    if len(digitos) == 10 and (digitos[0] == "3" or (digitos[:2] == "60" and digitos[2] in "12345678")):
+        return True
+    return (len(digitos) == 12 and digitos.startswith("018000")) or (len(digitos) == 11 and digitos.startswith("18000"))
+
+
 def _oracion(texto: str, inicio: int, fin: int) -> tuple[int, int]:
     """Dónde empieza y acaba la oración que contiene `texto[inicio:fin]`."""
     desde = 0
@@ -209,16 +298,82 @@ def _tabla(texto: str, inicio: int) -> tuple[int, int] | None:
     return desde, len(texto) if hasta == -1 else hasta
 
 
-def _hay_contacto(texto: str, inicio: int, fin: int) -> bool:
-    # En una tabla, la palabra de contacto suele estar en la cabecera, lejos y en
-    # otra línea («| Recurso | Teléfono |»): cuenta la tabla entera.
+def _en_su_celda(texto: str, inicio: int, fin: int) -> bool:
+    """¿Es el número lo único que hay en su celda de la tabla?"""
+    izquierda = texto.rfind("|", 0, inicio)
+    derecha = texto.find("|", fin)
+    return (
+        izquierda != -1
+        and derecha != -1
+        and not texto[izquierda + 1 : inicio].strip(" +(")
+        and not (texto[fin:derecha].strip(" )"))
+    )
+
+
+def _nombra_un_telefono(m: re.Match[str] | None, resto: str) -> bool:
+    """El nombre que casó nombra un teléfono, y no una cantidad («el número de casos»)."""
+    if m is None:
+        return False
+    nombre = m.group("nombre").lower()
+    if nombre.startswith(("número", "numero")) and _CANTIDAD_DE.match(resto):
+        return False
+    return not (nombre.startswith(("línea", "linea")) and _LINEA_QUE_NO_ES_TELEFONO.match(resto))
+
+
+def _presentado(texto: str, inicio: int, fin: int, digitos: str, anteriores: tuple[int, ...] = ()) -> bool:
+    """¿Presenta el texto `texto[inicio:fin]` como un número al que llamar o escribir?
+
+    `anteriores`: dónde empiezan los números ya presentados del texto, para las
+    enumeraciones («106, 123 y 141»).
+    """
+    if _inequivoco(digitos):
+        return True
+    largo = len(digitos)
+    antes_cerca = texto[max(0, inicio - 15) : inicio]
+    if 3 <= largo <= 4 and _PRE_ALMOHADILLA.search(antes_cerca):
+        return True
+    if 3 <= largo <= 5 and _PRE_EXTENSION.search(antes_cerca):
+        return True
+    linea_colombiana = largo == 3 and digitos[0] == "1"
     tabla = _tabla(texto, inicio)
     if tabla is not None:
-        return bool(_CONTACTO.search(texto[tabla[0] : tabla[1]]))
+        fin_de_la_cabecera = texto.find("\n", tabla[0], tabla[1])
+        cabecera = texto[tabla[0] : tabla[1] if fin_de_la_cabecera == -1 else fin_de_la_cabecera]
+        if re.search(_NOMBRE, cabecera, re.I) and _en_su_celda(texto, inicio, fin):
+            return True
     desde, hasta = _oracion(texto, inicio, fin)
     antes = texto[max(desde, inicio - CARACTERES_ANTES) : inicio]
     despues = texto[fin : min(hasta, fin + CARACTERES_DESPUES)]
-    return bool(_CONTACTO.search(antes) or _JUSTO_DELANTE.search(antes) or _CONTACTO.search(despues))
+    # Lo que presenta cualquier número de tres cifras o más.
+    if _PRE_VERBO.search(antes) or _PRE_ENTIDAD.search(antes) or _PRE_EMOJI.search(antes):
+        return True
+    nombre = _PRE_NOMBRE.search(antes)
+    if nombre is not None and _nombra_un_telefono(nombre, nombre.group("complemento") or ""):
+        return True
+    if _PRE_AL.search(antes) and _VERBO_ANTES_DEL_AL.search(antes):
+        return True
+    detras = _POST.match(despues)
+    if detras is not None and _nombra_un_telefono(detras, detras.group("resto")):
+        return True
+    if _POST_DIRECTO.match(despues):
+        return True
+    if (
+        _PRE_ENUMERACION.search(antes)
+        and not _SUJETO.match(despues)
+        and any(desde <= anterior < inicio for anterior in anteriores)
+    ):
+        return True
+    # Lo que presenta solo una línea de tres cifras como las colombianas (1XX), o un
+    # número largo: «atiende en el 141», «responde en el 4069944», «recuerda: 192».
+    if (largo >= 7 or linea_colombiana) and (_PRE_ATIENDE.search(antes) or _PRE_RECUERDA.search(antes)):
+        return True
+    if not linea_colombiana:
+        return False
+    if _PRE_LA.search(antes) and not _LUGAR_DELANTE.search(antes):
+        return True
+    if _PRE_EL.search(antes) and (_AYUDA.search(antes) or _AYUDA.search(despues)):
+        return True
+    return bool(_POST_ELIPSIS.match(despues))
 
 
 def telefonos_en(texto: str) -> list[tuple[int, int, str, tuple[str, ...]]]:
@@ -230,11 +385,12 @@ def telefonos_en(texto: str) -> list[tuple[int, int, str, tuple[str, ...]]]:
     pregunta puede dar por buena una lista de líneas escrita de corrido
     («106-123-155»).
     """
+    texto = _MARCAS_DE_FORMATO.sub(" ", texto)
     tapado = _tapar(_tapar(_tapar(_tapar(_comun(texto), _LEY), _DIRECCION), _LUGAR), _IDENTIFICADOR)
 
     def miles(m: re.Match[str]) -> str:
         digitos = re.sub(r"\D", "", m.group(0))
-        if len(digitos) >= 7 and _hay_contacto(texto, m.start(), m.end()):
+        if len(digitos) >= 7 and _presentado(texto, m.start(), m.end(), digitos):
             return m.group(0)
         return " " * len(m.group(0))
 
@@ -242,16 +398,16 @@ def telefonos_en(texto: str) -> list[tuple[int, int, str, tuple[str, ...]]]:
     encontrados: list[tuple[int, int, str, tuple[str, ...]]] = []
     for m in _GRUPOS.finditer(tapado):
         juntos = re.sub(r"\D", "", m.group(0))
+        anteriores = tuple(e[0] for e in encontrados)
         if 7 <= len(juntos) <= 13:
-            encontrados.append((m.start(), m.end(), juntos, tuple(re.findall(r"\d+", m.group(0)))))
+            if _presentado(texto, m.start(), m.end(), juntos, anteriores):
+                encontrados.append((m.start(), m.end(), juntos, tuple(re.findall(r"\d+", m.group(0)))))
             continue
         for g in re.finditer(r"\d+", m.group(0)):
             digitos = g.group(0)
-            # Más de trece seguidos no es un teléfono; con tope, además, todo lo
-            # que se corta cabe en la ventana de la envoltura.
             if not 3 <= len(digitos) <= 13 or _ANO.fullmatch(digitos):
                 continue
             inicio, fin = m.start() + g.start(), m.start() + g.end()
-            if _hay_contacto(texto, inicio, fin):
+            if _presentado(texto, inicio, fin, digitos, tuple(e[0] for e in encontrados)):
                 encontrados.append((inicio, fin, digitos, (digitos,)))
     return encontrados

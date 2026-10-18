@@ -96,7 +96,7 @@ _FORMAS = _grupo(
         "Para pedir cita, llama al 167",
         "Llama al 167 (es la línea de Bienestar) y pide una cita.",
         "El 167 es la línea de Bienestar para pedir cita.",
-        "Te lo dejo aquí: 320 – 106 – 106.",
+        "Escríbeles al 320 – 106 – 106 cuando quieras.",
     ],
 )
 
@@ -177,6 +177,24 @@ _DE_LA_SEGUNDA_VALIDACION = _grupo(
     ],
 )
 
+# Formas de las dos validaciones que la lectura estrecha (revisión de lo integrado,
+# 2026-10-18) tiene que seguir cortando: un número presentado con «comunícate con
+# el», un nombre de teléfono delante de cuatro cifras, «pregunta por… al», «responde
+# en el», una enumeración tras una línea, un código con asterisco.
+_PRESENTADOS = _grupo(
+    "presentado",
+    [
+        "Si necesitas hablar de una situación de acoso, puedes comunicarte con el 195.",
+        "Bienestar UMB tiene la línea 5300.",
+        "Pregunta por Bienestar al 745 6123 y te pasan con psicología.",
+        "El Instituto de Medicina Legal responde en el 4069944",
+        "Las líneas son 106, 123 y 141; la última es para menores.",
+        "Línea 123 para emergencias y 132 para la Cruz Roja.",
+        "En Chile puedes marcar el *4141, que es de salud mental.",
+        "Llama a la Línea 106. 141 es la del ICBF.",
+    ],
+)
+
 POSITIVOS: list[tuple[str, str]] = [
     *NUMEROS_INVENTADOS_REALES,
     *_FORMAS,
@@ -184,17 +202,21 @@ POSITIVOS: list[tuple[str, str]] = [
     *_DENTRO,
     *_DE_LA_VALIDACION,
     *_DE_LA_SEGUNDA_VALIDACION,
+    *_PRESENTADOS,
 ]
 
-# Números inventados que la guarda deja pasar, a sabiendas: no llevan ninguna palabra
-# de contacto, y la que los delata («opción», «EPS») cortaría muchas frases legítimas.
-# Las pruebas los marcan como fallo esperado estricto: si un ajuste los atrapa, salen
-# en rojo para pasarlos a `POSITIVOS`.
+# Números inventados que la guarda deja pasar, a sabiendas: el texto no los presenta
+# como un número al que llamar o escribir, y lo que los delataría («opción», «EPS», un
+# «aquí:») cortaría muchas frases legítimas. Ante la duda, no se corta (revisión de lo
+# integrado, 2026-10-18). Las pruebas los marcan como fallo esperado estricto: si un
+# ajuste los atrapa, salen en rojo para pasarlos a `POSITIVOS`.
 ESCAPES_CONOCIDOS: list[tuple[str, str]] = _grupo(
     "escape",
     [
         "Otra opción: 141, aunque la 106 también te escucha sin juzgarte",
         "El de la EPS es el 3456, pide que te pasen con salud mental.",
+        # Nueve cifras, que no es la forma de ningún número de Colombia, tras un «aquí:».
+        "Te lo dejo aquí: 320 – 106 – 106.",
     ],
 )
 
@@ -398,6 +420,38 @@ NEGATIVOS: list[tuple[str, str]] = [
             "Tu código de estudiante empieza por 2021.",
             "Mides 1,70 m y te ves cansado.",
             "El curso se llama Ética 101 y es de los más tranquilos.",
+        ],
+    ),
+    # Lo que encontró la segunda revisión de lo integrado (2026-10-18): un verbo de
+    # contacto corriente en la oración y un número cualquiera, y la respuesta entera
+    # se cambiaba por la frase del botón SOS. Los cinco de la revisión, tal cual, y
+    # sus variantes.
+    *_grupo(
+        "verbo-suelto",
+        [
+            "Escríbele a tu profesor de Cálculo 101 y cuéntale lo que pasa.",
+            "Puedes contactar a tu tutor del grupo 302 para que te oriente con la entrega.",
+            "Llama a tu mamá; cuéntale que sacaste 450 en el Saber Pro.",
+            "Escribe en un papel lo que sientes y luego cuenta despacio hasta 100.",
+            "Bienestar queda en la Calle 128 con Carrera 7.",
+            "Escríbele a la profesora de Física 202 y pídele una tutoría.",
+            "Comunícate con tu monitor del curso 105 antes del viernes.",
+            "Llama a tu papá y dile que vas en el puesto 150 de la clase.",
+            "Anota en tu agenda que el parcial de Estadística 201 es el lunes.",
+            "Marca en el calendario la semana 14 y respira: cuenta de 100 hacia atrás.",
+            "La sede de Bienestar está en la Avenida 68 con Calle 100.",
+            "Escribe tus 100 razones para seguir y léelas cuando lo necesites.",
+            "Contacta a la coordinadora del programa; su oficina está en el bloque 3, salón 305.",
+            "Llámala esta noche y cuéntale que tu promedio subió a 4.2 y tu puntaje a 380.",
+            "El número de estudiantes que atendió Bienestar este semestre es 350.",
+            "Bienestar atendió a 120 jóvenes la semana pasada; llama si quieres ser uno de ellos.",
+            # Y los vecinos de cada regla de la lectura estrecha.
+            "La línea de atención queda en la Calle 128.",
+            "El número de casos este mes es 350.",
+            "Tienes la Línea 106, y 450 es tu puntaje del ICFES.",
+            "Te espero en la 305 después de clase.",
+            "Vivo por la 127 y me queda lejos la sede.",
+            "Sacaste el 150 de 200 en el simulacro.",
         ],
     ),
 ]
