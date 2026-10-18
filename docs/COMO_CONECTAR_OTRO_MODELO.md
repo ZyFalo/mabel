@@ -38,6 +38,8 @@ Hoy hay dos fichas. Léelas antes de escribir la tuya: llevan junto a cada valor
 
 **Las fichas no se editan desde el panel**, a propósito. El administrador las ve todas, con de qué variable sale cada valor, y elige cuál responde (Configuración → Modelo de lenguaje). El cambio vale desde el próximo mensaje de cada conversación.
 
+Una ficha **sin configurar** en un servidor (2026-10-18) no impide arrancar, pero no se usa: si es compatible con la API de OpenAI y su dirección va vacía o no es una URL http(s) de verdad, `lo_que_falta()` lo dice, el arranque lo avisa con una línea, el panel no deja elegirla, `/llm/health` no la sondea y, si la base la tiene activa, responde el motor de `LLM_PROVIDER`. Así, la ficha de Mabel v1 (que lee `LLM_BASE_URL`, vacía por defecto) no estorba en un clon con solo la clave de Gemini, y la tuya tampoco donde no tenga su servidor.
+
 Una ficha mal declarada **impide arrancar el backend**, con un error que la nombra: `comprobar_el_registro()` corre al importar el registro y revisa ids y alias, dirección y plazo de los motores compatibles, que la ventana deje sitio, que las variables existan en `Settings` y cómo se escriben los nombres vetados.
 
 ---

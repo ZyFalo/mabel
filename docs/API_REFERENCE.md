@@ -502,7 +502,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   - `{"status": "down", "reason": "timeout"}` o `{"status": "down", "reason": "<ExceptionType>", "detail": "<str:200>"}`.
 - **Notas**: no consume tokens. Diseñado para pre-warming desde el frontend al montar Chat/Voice. Timeout 15s (no bajar de 12s — el cold start de Modal responde 503 dentro de 2-5s pero proxies pueden tardar).
 - **Identidad del motor (2026-09-15)**: el payload incluye `"provider"` **solo si el usuario es `admin`** (`_visible_para`). Hasta esa fecha lo devolvía a cualquier estudiante autenticado —`{"status":"warm","provider":"gemini"}`— y `LlmStatusChip` lo pintaba en la cabecera del chat como «Motor activo: Gemini (Google)», además de dictarlo en el `aria-label`. Contradice la convención de `CLAUDE.md` («Mabel IA es la única identidad»). No es una cuestión de transparencia: el consentimiento v3.0 declara por escrito la transferencia a un modelo operado por Google fuera de Colombia; lo que se evita es que una marca de tercero asome en la superficie de conversación. Para el `admin` es información operativa legítima —es quien cambia el motor en caliente desde el panel—. Tests: `tests/test_llm_provider_hidden.py`.
-- **Qué se sondea y cómo se llama el motor (2026-10-17, cambio `motores-declarados`)**: la dirección del sondeo y la clave salen de la ficha del motor activo (`services/llm/motores.py`: su `sondeo`, o `direccion/models`). Para el `admin`, el payload lleva además `provider_label`, el nombre que declara la ficha («Mabel-Gemma4 v1», «Gemini»), que es lo que pinta el chip del Resumen: el cliente no conoce ningún motor. `_visible_para` lo quita igual que `provider`.
+- **Qué se sondea y cómo se llama el motor (2026-10-17, cambio `motores-declarados`)**: la dirección del sondeo y la clave salen de la ficha del motor activo (`services/llm/motores.py`: su `sondeo`, o `direccion/models`). Para el `admin`, el payload lleva además `provider_label`, el nombre que declara la ficha («Mabel-Gemma4 v1», «Gemini»), que es lo que pinta el chip del Resumen: el cliente no conoce ningún motor. `_visible_para` lo quita igual que `provider`. Un motor sin configurar en el servidor (`FichaDeMotor.lo_que_falta`, 2026-10-18: la ficha de Mabel sin una `LLM_BASE_URL` de verdad) no se sondea: responde `{"status": "down", "reason": "sin_configurar"}`.
 - **Implementación**: `llm_health_router.py:30`
 
 ---
@@ -864,7 +864,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
    "max_tokens": 1000, "title_max_tokens": 64, "context_window": 8192, "context_margin": 256, "input_budget": 6936,
    "reasoning_off": {"chat_template_kwargs": {"enable_thinking": false}} | null,
    "fixed_prompt": true, "system_prompt": "string", "health_url": "string | null",
-   "banned_families": ["gemma"], "banned_companies": ["google", "deepmind"], "warning_on_select": "string | null"}
+   "banned_families": ["gemma"], "banned_companies": ["google", "deepmind"], "warning_on_select": "string | null", "missing": "string | null"}
   ```
 - **Notas**:
   - La API key NUNCA se retorna raw — solo masked, también en cada ficha.
@@ -874,7 +874,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Implementación**: `admin/config_router.py`, `get_admin_llm_info`
 
 #### PATCH /admin/config/llm_provider_active
-La ruta genérica de configuración (`PATCH /admin/config/{key}`) con `{"value": "<id>"}`: solo acepta el id de una ficha declarada (`validate_llm_provider_active`); con otro valor, o con un alias, responde 400 con la lista de los declarados. Aplica desde el próximo mensaje de cada conversación.
+La ruta genérica de configuración (`PATCH /admin/config/{key}`) con `{"value": "<id>"}`: solo acepta el id de una ficha declarada (`validate_llm_provider_active`); con otro valor, o con un alias, responde 400 con la lista de los declarados. Tampoco el de una ficha sin configurar en este servidor (2026-10-18): responde con el mismo error de validación, diciendo qué falta («…no está configurado en este servidor: falta LLM_BASE_URL.»), y cada ficha de `GET /admin/llm-info` lo trae en `missing`. Aplica desde el próximo mensaje de cada conversación.
 
 #### POST /admin/config/llm/test
 - **Antes** `POST /admin/config/gemini/test`, que sigue respondiendo igual, fuera del esquema, para que un panel de la versión anterior no falle a mitad de despliegue (2026-10-17). Prueba el motor activo, sea cual sea.

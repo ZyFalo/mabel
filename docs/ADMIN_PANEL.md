@@ -881,6 +881,8 @@ Ninguna de las dos afecta al **borrador**: se sigue pudiendo guardar un document
 
 **ARQ3-02, arreglado.** La ficha del activo sale entera de UNA ficha. Antes, el modelo salía del motor activo y la dirección, el tiempo y la clave de la variable `LLM_PROVIDER`: con Gemini activo en la base y `openai_compat` en el entorno, el panel enseñaba el modelo de Gemini con la dirección y el tiempo de Modal. Se fue también la nota que pedía revisar que `LLM_BASE_URL` apuntara a Modal: ahora la ficha dice a dónde apunta.
 
+**Un motor sin configurar no se elige** (2026-10-18). Si al servidor le falta lo que la ficha necesita —hoy, una `LLM_BASE_URL` de verdad para la de Mabel, vacía por defecto—, el cambio responde con un error de validación que dice qué falta (««Mabel-Gemma4 v1» no está configurado en este servidor: falta LLM_BASE_URL.»), y el aviso del panel lo enseña; `GET /admin/llm-info` lo trae en `missing` de cada ficha. Si la base lo tenía activo, responde el motor de `LLM_PROVIDER`, y la tarjeta que dice «Responde ahora» es la de ese: el panel enseña el que de verdad responde. La tarjeta todavía no dice «sin configurar» antes de pulsar.
+
 **Para añadir un motor**: `docs/COMO_CONECTAR_OTRO_MODELO.md`.
 
 Pruebas: `frontend/src/components/admin/__pruebas__/seccion-del-modelo.test.tsx` (7, axe incluido), `frontend/src/components/chat/__pruebas__/chip-con-el-nombre-de-la-ficha.test.tsx` (3), `frontend/e2e/motores-declarados.spec.ts` y, en el servidor, `test_motores_declarados.py` y `test_gemini_de_respaldo.py`.

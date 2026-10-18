@@ -67,3 +67,11 @@
 - [x] 11.1 pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos) y build. 2026-10-17: pytest 2778 pasan, 28 saltadas, 15 xfail (línea base 2701); ruff limpio; vitest 729 en 69 archivos (línea base 719 en 67); eslint 18 avisos; tsc y build, bien
 - [x] 11.2 Todas las mutaciones de la tabla caen: 24 de 24 (C1-M1 a C1-M23, más C1-M5b), cada archivo restaurado idéntico (2026-10-17)
 - [x] 11.3 `openspec validate motores-declarados --strict`: válido (2026-10-17)
+
+## 12. Revisión de la integración: los valores por defecto (2026-10-18)
+
+- [x] 12.1 Pruebas en rojo: `test_motores_declarados.py::TestLosValoresPorDefecto`, once; las nueve primeras caían con el código integrado (por defecto, la ficha de Mabel apuntaba a Gemini; con solo la clave de Gemini respondía la ficha de Mabel; la fábrica llamaba sin dirección; el panel la aceptaba; la salud la sondeaba; el arranque no decía nada), y la de la plantilla caía con su `LLM_PROVIDER=openai_compat`
+- [x] 12.2 `LLM_BASE_URL` vacía y `LLM_MODEL` el alias del fine-tune por defecto; `lo_que_falta`, `fichas_sin_configurar`, `MotorSinConfigurar` y `AdaptadorSinConfigurar`; la resolución, la salud, el validador, `missing` en el panel, el aviso del chat y el del arranque; el modo genérico del banco
+- [x] 12.3 `.env.example` (`LLM_PROVIDER=gemini`) y `docs/LOCAL_DEV_SETUP.md`: cómo levantarlo con solo una clave de Gemini; `CLAUDE.md`, `docs/BACKEND_SERVICES.md`, `docs/API_REFERENCE.md`, `docs/ADMIN_PANEL.md`, `docs/DEPLOY_RUNBOOK.md` y la guía
+- [x] 12.4 Mutaciones C1-M24 a C1-M31: caen las ocho, cada archivo restaurado idéntico. pytest 3696 pasan, 63 saltadas, 27 xfail; ruff limpio
+- [ ] 12.5 (Opcional) La tarjeta del panel dice «sin configurar» antes de pulsar

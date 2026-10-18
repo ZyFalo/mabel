@@ -129,6 +129,38 @@ Fuera de `backend/app/services/llm/motores.py`, ninguna cadena del código de `b
 - **THEN** falla la prueba de ese lado, nombrando el archivo y la línea
 - **Verificado por**: mutaciones C1-M11 y C1-M12 del diseño
 
+### Requirement: Los valores por defecto son coherentes y un motor sin configurar no responde
+Los valores por defecto de `Settings` NO SHALL apuntar la ficha de Mabel-Gemma4 v1 al endpoint de Gemini: `LLM_BASE_URL` SHALL ir vacía por defecto y `LLM_MODEL` SHALL ser el alias del fine-tune. Una ficha compatible con la API de OpenAI cuya dirección esté vacía o no sea una URL http(s) de verdad (como el marcador de `.env.example`) SHALL contar como sin configurar (`FichaDeMotor.lo_que_falta`). Un motor sin configurar NO SHALL llamar a ningún servidor ni sondearse, NO SHALL poder elegirse desde el panel, y el arranque SHALL avisar de él. Si la base tiene activo un motor sin configurar, SHALL responder el de `LLM_PROVIDER`; nunca se cambia en silencio a un motor que nadie eligió. Con `.env.example` copiada y solo `GEMINI_API_KEY`, SHALL responder Gemini.
+
+#### Scenario: Un clon nuevo
+- **GIVEN** los valores por defecto de `Settings`
+- **WHEN** se mira a dónde apunta la ficha de Mabel
+- **THEN** no apunta al endpoint de Gemini ni le pide un modelo de Gemini
+- **Verificado por**: `backend/tests/test_motores_declarados.py::TestLosValoresPorDefecto::test_por_defecto_la_ficha_de_mabel_no_apunta_al_endpoint_de_gemini`
+
+#### Scenario: Con solo una clave de Gemini
+- **GIVEN** la base con la ficha de Mabel activa (migración 013), `.env.example` copiada y `GEMINI_API_KEY`
+- **WHEN** llega un mensaje
+- **THEN** responde Gemini
+- **Verificado por**: `::TestLosValoresPorDefecto::test_la_plantilla_con_solo_la_clave_de_gemini_responde_gemini` y `::test_con_solo_la_clave_de_gemini_responde_gemini`
+
+#### Scenario: Producción
+- **GIVEN** la base con la ficha de Mabel activa y `LLM_BASE_URL` apuntando a Modal
+- **WHEN** `LLM_PROVIDER` nombra otro motor
+- **THEN** responde la ficha de Mabel
+- **Verificado por**: `::TestLosValoresPorDefecto::test_una_ficha_guardada_y_configurada_sigue_mandando`
+
+#### Scenario: Un motor sin configurar
+- **GIVEN** la ficha de Mabel sin dirección
+- **WHEN** la fábrica la construye, el panel la elige, la ruta de salud la sondea o arranca el backend
+- **THEN** no sale ninguna petición, el panel responde con lo que falta, la salud dice `sin_configurar`, el chat pide avisar al administrador y el arranque la nombra
+- **Verificado por**: `::TestLosValoresPorDefecto` (`test_un_motor_sin_configurar_no_llama_a_nadie`, `test_no_se_elige_desde_el_panel_un_motor_sin_configurar`, `test_el_panel_dice_lo_que_le_falta_a_cada_ficha`, `test_el_sondeo_de_un_motor_sin_configurar_no_sale_a_la_red`, `test_el_chat_le_pide_al_estudiante_que_avise`, `test_el_arranque_dice_que_motor_esta_sin_configurar`)
+
+#### Scenario: Guardas invertidas
+- **WHEN** `LLM_BASE_URL` vuelve a apuntar por defecto a Gemini, la resolución deja de saltar la ficha sin configurar, la fábrica la construye igual, el panel la acepta, la salud la sondea, el arranque deja de avisar, el chat pierde su aviso o el marcador de la plantilla cuenta como dirección
+- **THEN** falla la prueba correspondiente
+- **Verificado por**: mutaciones C1-M24 a C1-M31 del diseño
+
 ## MODIFIED Requirements
 
 ### Requirement: El nombre del motor solo lo ve quien pasa la guarda de administrador

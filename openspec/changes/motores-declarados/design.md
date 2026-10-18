@@ -145,6 +145,14 @@ Lo único que cambia en `vigilancia.py`: la importación, un ayudante de dos lí
 | C1-M21 | El cambio de motor manda el nombre y no el id | ídem › «al elegir un motor manda su id» |
 | C1-M22 | El chip pinta el id y no el nombre de la ficha | vitest `components/chat/__pruebas__/chip-con-el-nombre-de-la-ficha.test.tsx` |
 | C1-M23 | La ficha de Mabel v1 alarga su plazo del arranque en frío (225 → 235 s) sin subir el tope de la interfaz | `test_comportamiento_del_modelo.py::TestElArranqueEnFrio::test_la_interfaz_espera_mas_que_el_servidor` (añadida al implementar, para el delta de `espera-del-modelo`) |
+| C1-M24 | `LLM_BASE_URL` vuelve a apuntar por defecto al endpoint de Gemini | `test_motores_declarados.py::TestLosValoresPorDefecto::test_por_defecto_la_ficha_de_mabel_no_apunta_al_endpoint_de_gemini` (revisión del 2026-10-18) |
+| C1-M25 | La resolución deja de saltar una ficha guardada sin configurar | `::TestLosValoresPorDefecto::test_con_solo_la_clave_de_gemini_responde_gemini` |
+| C1-M26 | La fábrica construye el adaptador de verdad para una ficha sin configurar | `::TestLosValoresPorDefecto::test_un_motor_sin_configurar_no_llama_a_nadie` |
+| C1-M27 | El validador acepta una ficha sin configurar | `::TestLosValoresPorDefecto::test_no_se_elige_desde_el_panel_un_motor_sin_configurar` |
+| C1-M28 | La ruta de salud sondea una ficha sin configurar | `::TestLosValoresPorDefecto::test_el_sondeo_de_un_motor_sin_configurar_no_sale_a_la_red` |
+| C1-M29 | El arranque deja de avisar de los motores sin configurar | `::TestLosValoresPorDefecto::test_el_arranque_dice_que_motor_esta_sin_configurar` |
+| C1-M30 | El chat pierde el aviso de un motor sin configurar | `::TestLosValoresPorDefecto::test_el_chat_le_pide_al_estudiante_que_avise` |
+| C1-M31 | El marcador de `.env.example` cuenta como dirección | `::TestLosValoresPorDefecto::test_la_plantilla_con_solo_la_clave_de_gemini_responde_gemini` |
 
 ## Risks / Trade-offs
 
@@ -166,6 +174,17 @@ Lo único que cambia en `vigilancia.py`: la importación, un ayudante de dos lí
 - **Las pruebas que construyen el chat con `"generic"`** (siete archivos, y quizá las de B1) siguen valiendo sin tocarlas: reciben `MOTOR_SIN_DECLARAR`, lo mismo que antes recibía cualquier nombre distinto del fine-tune.
 - **Un delta más, `espera-del-modelo`.** Su requisito del arranque en frío nombraba `COLD_START_DEADLINE_SECONDS`, que se va: el delta dice que el tope de la interfaz se compara con el plazo más largo declarado, y la mutación C1-M23 lo vigila. Con él se corrigieron las otras menciones de lo retirado: los comentarios de `constants/llmWait.ts` y `e2e/espera-en-frio.spec.ts`, `docs/AGENTES.md` (dónde vive la regla de identidad) y `docs/DB_SCHEMA.md` y `docs/BACKEND_SERVICES.md` (por dónde viaja el check-in, que nombraban `build_system_prompt`).
 - **La e2e de la sección tiene 120 s.** Dos pasadas de axe y dos cambios de motor, cada uno con su recarga: con los 30 s de siempre y la máquina cargada, una corrida se cortó entre los dos cambios y su `finally` no llegó a devolver el motor activo de la base local, que quedó en Gemini hasta que se devolvió a mano.
+
+## Revisión de la integración (2026-10-18): los valores por defecto
+
+La segunda revisión de código encontró que la ficha de Mabel v1, que manda siempre `chat_template_kwargs` y `max_tokens`, leía unos valores por defecto de `Settings` que la apuntaban al endpoint compatible de Gemini, que rechaza esos campos con un 400. Un clon nuevo, con la ficha de Mabel activa (la siembra la migración 013), fallaba en cada mensaje, saludo y título; el PO quiere que cualquiera lo clone y lo levante con la documentación (adicional 3). Lo elegido, por simple y seguro:
+
+- **Los valores por defecto, los de Mabel**: `LLM_BASE_URL` vacía y `LLM_MODEL` el alias del fine-tune.
+- **Una ficha sin configurar no se usa** (`lo_que_falta`): sin una URL http(s) de verdad, que incluye el marcador que la prueba SEG-13 exige en `.env.example`. La fábrica le da un adaptador que no llama a nadie (el cliente de OpenAI sin dirección iría a la API de OpenAI), la salud no la sondea, el panel no la deja elegir y el arranque la nombra.
+- **Si la base la tiene activa, responde el motor de `LLM_PROVIDER`**, con un aviso. No se eligió el primer motor configurado: eso cambiaría de motor, y de destino de los datos, sin que nadie lo pidiera. En producción la ficha guardada está configurada y el entorno no pinta nada; el runbook pide no poner `LLM_PROVIDER` en Gemini allí.
+- **Con solo una clave de Gemini**: la plantilla trae `LLM_PROVIDER=gemini`, así que basta copiarla y poner `GEMINI_API_KEY`.
+- El modo genérico del banco y su juez, que medían contra Gemini por `LLM_BASE_URL`, usan ese endpoint si la variable va vacía.
+- Queda para después, si se quiere: que la tarjeta del panel diga «sin configurar» antes de pulsar. Hoy lo dice el error del cambio, en el aviso.
 
 ## Migration Plan
 
