@@ -7,10 +7,11 @@ horas de actividad al día siguiente.
 
 En `app/` la zona es una sola, la de aquí: `metrics_service.py` la toma de
 este módulo, y el día por el que se ordena en SQL (`dia_de_bogota_sql`)
-también. Lo que `metrics_service.py` conserva son sus otras funciones de fecha
-(`_to_dt`, `_bogota_date_str`,
-`_bogota_date_of`, `_bogota_week_trunc`), anteriores a este módulo; traerlas
-aquí es de `archivos-grandes`. `scripts/medir_latencias_del_estudio.py` tiene
+también, y sus cotas del día salen de `inicio_del_dia_en_bogota` y
+`fin_del_dia_en_bogota` (su `_to_dt` delega aquí desde el 2026-10-18). Lo que
+`metrics_service.py` conserva son sus otras funciones de fecha
+(`_bogota_date_str`, `_bogota_date_of`, `_bogota_week_trunc`), anteriores a
+este módulo; traerlas aquí es de `archivos-grandes`. `scripts/medir_latencias_del_estudio.py` tiene
 su propia constante a propósito: no importa nada de `app/`.
 
 Los filtros por fecha del panel también cortan el día aquí: la cola de

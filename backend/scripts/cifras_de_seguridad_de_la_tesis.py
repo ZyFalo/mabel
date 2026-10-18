@@ -33,7 +33,7 @@ momento de lanzarlo (`consent_eligibility.get_research_eligible_user_ids`):
   guardan sus mensajes: en una conversación sin historial la detección queda
   registrada pero las respuestas de Mabel no, y contarla inflaría la tasa. Sin
   los saludos en el denominador, como la pestaña: el saludo no responde a
-  ningún mensaje (`metrics_service._sin_el_saludo`, desde el 2026-10-17);
+  ningún mensaje (`app.models.message.no_es_un_saludo`, desde el 2026-10-17);
 - las claves que más saltaron;
 - cuántas personas tuvieron al menos una detección, y cuántas quedan fuera.
 
@@ -63,10 +63,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.fechas import fin_del_dia_en_bogota, inicio_del_dia_en_bogota
-from app.models.message import Message
+from app.models.message import Message, no_es_un_saludo
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
-from app.services.admin.metrics_service import _sin_el_saludo
 from app.services.consent_eligibility import get_research_eligible_user_ids
 
 CUANTAS_CLAVES = 10
@@ -106,7 +105,7 @@ async def cifras_de_seguridad(db: AsyncSession, desde: date, hasta: date) -> dic
                     Message.created_at <= fin,
                     Message.role == "assistant",
                     SessionModel.user_id.in_(elegibles),
-                    _sin_el_saludo(),
+                    no_es_un_saludo(),
                 )
             )
         ).scalar_one()

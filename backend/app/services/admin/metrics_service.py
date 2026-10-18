@@ -23,7 +23,6 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, date, datetime, timedelta
-from datetime import time as dtime
 from typing import Any
 
 import numpy as np
@@ -31,8 +30,15 @@ from sqlalchemy import Float, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.anonimizacion import EVENTOS, INVESTIGACION, seudonimo
-from app.core.fechas import BOGOTA, ZONA_DE_BOGOTA, dia_de_bogota, dia_de_bogota_sql
-from app.models.message import Message
+from app.core.fechas import (
+    BOGOTA,
+    ZONA_DE_BOGOTA,
+    dia_de_bogota,
+    dia_de_bogota_sql,
+    fin_del_dia_en_bogota,
+    inicio_del_dia_en_bogota,
+)
+from app.models.message import Message, no_es_un_saludo
 from app.models.message_report import MessageReport
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
@@ -86,15 +92,16 @@ def _to_dt(d: date, end: bool = False) -> datetime:
 
     Before the TZ fix this anchored the bound to UTC, so the "to" bound for
     "today" was 23:59:59 UTC = 18:59:59 hora Bogotá: events between 19:00 and
-    23:59 hora Bogotá were silently filtered out. We now anchor to
-    `America/Bogota`; asyncpg converts to UTC at the wire boundary, so the
-    SQL still compares offset-aware values correctly.
+    23:59 hora Bogotá were silently filtered out.
 
-    End-of-day uses `time.max` (23:59:59.999999) in Bogotá, which is
-    04:59:59.999999 UTC of the NEXT calendar day.
+    Las dos cotas son las de `app/core/fechas.py`, las mismas que usan los
+    filtros de la cola, Reportes, Usuarios y la Bitácora: esta función tenía
+    su propia copia (hallazgo 6 de la revisión de código de la rama
+    `repaso-del-panel`), y la vigila `tests/test_un_solo_corte_del_dia.py`.
     """
-    t = dtime.max if end else dtime.min
-    return datetime.combine(d, t, tzinfo=BOGOTA_TZ)
+    cota = fin_del_dia_en_bogota(d) if end else inicio_del_dia_en_bogota(d)
+    assert cota is not None  # `d` nunca es nulo aquí
+    return cota
 
 
 def _bogota_day_trunc(col):
@@ -120,29 +127,6 @@ def _bogota_date_of(col):
     calendar date and mis-bucket evening Bogotá traffic into tomorrow.
     """
     return func.date(func.timezone(BOGOTA_TZ_NAME, col))
-
-
-def _sin_el_saludo():
-    """Deja fuera de una cifra de respuestas el saludo con que Mabel abre la conversación.
-
-    La latencia de Mabel es la de sus respuestas a un mensaje del estudiante
-    (criterio de la tesis: mediana de 20 s o menos en caliente). El saludo no
-    responde a nada, y su espera es sobre todo la del arranque del modelo, de
-    139 a 201 s en frío (cambio `saludo-con-latido`). Todo saludo guardado lleva
-    `meta.greeting = true`, la marca del índice único
-    `uq_messages_session_greeting`.
-
-    Lo usan también el denominador de la tasa de respuestas con señal de riesgo
-    (`metrics_safety`) y el de las cifras de la tesis
-    (`scripts/cifras_de_seguridad_de_la_tesis.py`, que lo importa de aquí): un
-    saludo no es una respuesta, ni con señal de riesgo ni sin ella.
-
-    `IS DISTINCT FROM` y no `!=` ni `NOT (… = 'true')`: ninguna respuesta lleva la
-    clave `greeting`, así que en todas ellas `meta ->> 'greeting'` es NULL (también
-    con `meta` nula), y con esas dos formas NULL deja la fila fuera. Con `!=` la
-    cifra se quedaría sin ninguna respuesta (comprobado contra PostgreSQL, B2-M15).
-    """
-    return Message.meta["greeting"].astext.is_distinct_from("true")
 
 
 # ---------------------------------------------------------------------------
@@ -261,12 +245,12 @@ class AdminMetricsService:
         reports_pending = await self._scalar(reports_pending_stmt)
 
         # KPI: avg latency over last 30 days (assistant messages only, sin el
-        # saludo: `_sin_el_saludo`)
+        # saludo: `no_es_un_saludo`)
         latency_avg_stmt = select(func.avg(Message.latency_ms)).where(
             Message.role == "assistant",
             Message.latency_ms.is_not(None),
             Message.created_at >= thirty_days_ago,
-            _sin_el_saludo(),
+            no_es_un_saludo(),
         )
         if cohort is not None:
             latency_avg_stmt = (
@@ -614,14 +598,14 @@ class AdminMetricsService:
 
         # Latency percentiles per day (assistant messages, Bogotá-day buckets).
         # Sin el saludo, en los percentiles y en los dos recuentos de los
-        # turnos bajo 20 s (`_sin_el_saludo`).
+        # turnos bajo 20 s (`no_es_un_saludo`).
         day_col = _bogota_day_trunc(Message.created_at).label("day")
         latency_filter = (
             Message.role == "assistant",
             Message.latency_ms.is_not(None),
             Message.created_at >= from_dt,
             Message.created_at <= to_dt,
-            _sin_el_saludo(),
+            no_es_un_saludo(),
         )
         latency_float = cast(Message.latency_ms, Float)
         p50 = func.percentile_cont(0.5).within_group(latency_float.asc()).label("p50")
@@ -741,7 +725,7 @@ class AdminMetricsService:
         # `redirect_shown` —que acompaña estructuralmente a su `risk_detected`—
         # contaba como una infracción más e inflaba la tasa.
         #
-        # SIN EL SALUDO en el denominador (`_sin_el_saludo`, 2026-10-17): el
+        # SIN EL SALUDO en el denominador (`no_es_un_saludo`, 2026-10-17): el
         # saludo con que Mabel abre la conversación es un mensaje `assistant`
         # pero no responde a nada, y con historial se guarda uno por
         # conversación. Contado, una conversación con un saludo y una
@@ -775,7 +759,7 @@ class AdminMetricsService:
                 Message.created_at >= from_dt,
                 Message.created_at <= to_dt,
                 Message.role == "assistant",
-                _sin_el_saludo(),
+                no_es_un_saludo(),
             )
         )
         risk_events = int((await self.db.execute(risk_events_stmt)).scalar_one())
@@ -927,7 +911,7 @@ class AdminMetricsService:
             # Always join SessionModel to apply the eligibility filter
             # (Message has no user_id of its own). Una fila por respuesta a
             # un mensaje: sin el saludo, como las cifras de su pestaña
-            # (`_sin_el_saludo`), para que el CSV las reproduzca.
+            # (`no_es_un_saludo`), para que el CSV las reproduzca.
             stmt = (
                 select(
                     Message.id,
@@ -943,7 +927,7 @@ class AdminMetricsService:
                     Message.created_at >= from_dt,
                     Message.created_at <= to_dt,
                     eligible_session_filter,
-                    _sin_el_saludo(),
+                    no_es_un_saludo(),
                 )
                 .order_by(Message.created_at)
             )
@@ -1047,7 +1031,7 @@ class AdminMetricsService:
         # (success criterion: median ≤ 20s). Restrict to research scope.
         # We always JOIN through SessionModel because Message has no
         # user_id, then constrain on SessionModel.user_id. Sin el saludo
-        # (`_sin_el_saludo`).
+        # (`no_es_un_saludo`).
         day_col = _bogota_day_trunc(Message.created_at).label("day")
         eligible_filter = await self.research_user_id_filter(SessionModel.user_id)
         stmt = (
@@ -1059,7 +1043,7 @@ class AdminMetricsService:
                 Message.created_at >= from_dt,
                 Message.created_at <= to_dt,
                 eligible_filter,
-                _sin_el_saludo(),
+                no_es_un_saludo(),
             )
             .group_by(day_col)
             .order_by(day_col)

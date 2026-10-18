@@ -339,6 +339,10 @@ class TestLaVoz:
             ({"tts_enabled": True}, True, True),
             ({"voice_enabled": True}, False, True),
             ({}, False, True),
+            # Sin `accessibility`, la app lee `acc?.voice_enabled !== false`:
+            # encendido. La ficha decía «Sin datos» (hallazgo 5 de la
+            # revisión de código de la rama `repaso-del-panel`).
+            (None, False, True),
         ],
         ids=[
             "voz-y-lectura",
@@ -348,6 +352,7 @@ class TestLaVoz:
             "lectura-sin-interruptor-general",
             "voz-sin-clave-de-lectura",
             "nada-elegido",
+            "sin-accesibilidad",
         ],
     )
     async def test_dice_lo_que_hace_la_app_del_estudiante(self, accesibilidad, lectura, microfono):
@@ -370,14 +375,15 @@ class TestLaVoz:
         assert con_voz.tts_enabled is False, "la ficha deduce la lectura en voz alta de la voz elegida"
         assert sin_voz.tts_enabled is True, "la ficha deduce la lectura en voz alta de la voz elegida"
 
-    async def test_sin_preferencias_no_se_sabe(self):
+    async def test_sin_fila_de_preferencias_no_se_sabe(self):
+        # Sin fila no hay nada que la app haya leído: quien nunca abrió la app.
+        # Con fila y sin `accessibility`, en cambio, la app ya decide (el caso
+        # «sin-accesibilidad» de arriba).
         sin_fila, _ = await ficha("admin")
-        sin_accesibilidad, _ = await ficha("admin", preferencia=_preferencia(None))
 
-        for detalle in (sin_fila, sin_accesibilidad):
-            assert (detalle.tts_enabled, detalle.asr_enabled) == (None, None), (
-                "sin preferencias de accesibilidad la ficha afirma algo que no sabe"
-            )
+        assert (sin_fila.tts_enabled, sin_fila.asr_enabled) == (None, None), (
+            "sin fila de preferencias la ficha afirma algo que no sabe"
+        )
 
     async def test_la_ficha_no_lleva_la_voz_elegida(self):
         # Decisión 24 del PO: voz femenina por defecto, sin selector.

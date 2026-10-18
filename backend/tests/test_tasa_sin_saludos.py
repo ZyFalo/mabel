@@ -10,9 +10,12 @@ conversación. En una conversación con un saludo y una respuesta que llevó una
 detección, la tasa salía del 50 % y no del 100 %. Lo encontró B2
 (`saludo-con-latido`), que ya lo dejó fuera de las cifras de latencia.
 
-El predicado es el mismo de la latencia, `metrics_service._sin_el_saludo`
+El predicado es el mismo de la latencia, `no_es_un_saludo`
 (`IS DISTINCT FROM`, que cuenta las respuestas, que no llevan la clave
-`greeting`), y el guion lo importa de allí. Aquí se compilan las consultas: el
+`greeting`), y vive junto al modelo, `app/models/message.py`: el servicio y
+el guion lo toman de allí. Hasta el 2026-10-18 el guion importaba el privado
+`_sin_el_saludo` del servicio (hallazgo 7 de la revisión de código de la rama
+`repaso-del-panel`). Aquí se compilan las consultas: el
 denominador lo lleva y el numerador no. En el guion, la condición
 `con_respuestas_guardadas` tampoco: un saludo guardado prueba igual que esa
 conversación guarda las respuestas de Mabel.
@@ -22,8 +25,10 @@ Con filas de verdad: `tests/postgres/test_tasa_sin_saludos_en_postgres.py`.
 
 from __future__ import annotations
 
+import ast
 import uuid
 from datetime import date
+from pathlib import Path
 
 from app.services.admin.metrics_service import AdminMetricsService
 from scripts import cifras_de_seguridad_de_la_tesis as cifras
@@ -72,6 +77,29 @@ class TestLaPestanaSeguridad:
         detecciones = [sql for sql in sentencias if _cuenta_detecciones(sql)]
         assert len(detecciones) == 1, f"la premisa falló: se esperaba una consulta que cuente detecciones\n{sentencias}"
         assert PREDICADO not in detecciones[0], f"el numerador de la tasa cambió:\n{detecciones[0]}"
+
+
+class TestUnSoloPredicado:
+    """El predicado del saludo vive junto al modelo, y nadie lo importa de un privado."""
+
+    def test_el_guion_no_importa_nombres_privados_de_la_app(self):
+        guion = Path(cifras.__file__)
+        privados = [
+            f"{nodo.module}.{alias.name}"
+            for nodo in ast.walk(ast.parse(guion.read_text(encoding="utf-8")))
+            if isinstance(nodo, ast.ImportFrom) and (nodo.module or "").startswith("app.")
+            for alias in nodo.names
+            if alias.name.startswith("_")
+        ]
+        assert privados == [], f"el guion de la tesis importa nombres privados de la app: {privados}"
+
+    def test_el_servicio_y_el_guion_usan_el_del_modelo(self):
+        from app.models import message
+        from app.services.admin import metrics_service
+
+        assert cifras.no_es_un_saludo is message.no_es_un_saludo
+        assert metrics_service.no_es_un_saludo is message.no_es_un_saludo
+        assert not hasattr(metrics_service, "_sin_el_saludo"), "el servicio conserva su propia copia del predicado"
 
 
 class TestElGuionDeLaTesis:

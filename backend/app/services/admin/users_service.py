@@ -84,12 +84,16 @@ def _voz_del_estudiante(accesibilidad: object) -> tuple[bool | None, bool | None
     `tts_voice is not None` —y `tts_voice` nunca se guarda— y dejaba el
     micrófono en `None`: decía «No» a quien sí tenía la voz.
 
-    Sin `accessibility` no se sabe, y la ficha no lo afirma: `(None, None)`.
+    Sin `accessibility` (o con algo que no es un objeto), la app lee lo mismo
+    que con uno vacío: `acc?.voice_enabled !== false`, el interruptor general
+    encendido, y la lectura apagada. La ficha decía «Sin datos» hasta el
+    2026-10-18 (hallazgo 5 de la revisión de código de la rama
+    `repaso-del-panel`). Lo que no se sabe es lo de quien no tiene fila de
+    preferencias: eso lo decide quien llama, que no llega aquí.
     """
-    if not isinstance(accesibilidad, dict):
-        return None, None
-    voz = accesibilidad.get("voice_enabled") is not False
-    return voz and accesibilidad.get("tts_enabled") is True, voz
+    acc = accesibilidad if isinstance(accesibilidad, dict) else {}
+    voz = acc.get("voice_enabled") is not False
+    return voz and acc.get("tts_enabled") is True, voz
 
 
 class AdminUsersService:
