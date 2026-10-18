@@ -80,7 +80,7 @@ Verificado el 2026-09-27 sobre `ef68825` (`release/testing`), con las versiones 
 **Servidor del modelo (SEG-13)**
 - `.env.example:32-33` publica la URL de Modal y `LLM_API_KEY=not-used`, mientras `DEPLOY_RUNBOOK.md:133-134` y §4.3 dicen que la clave es obligatoria.
 - `OpenAICompatAdapter` y `/llm/health` ya envían `settings.effective_llm_api_key` como `Authorization: Bearer`. Si `LLM_API_KEY` está vacía, envían `GEMINI_API_KEY` (`config.py:108-124`).
-- No está comprobado qué exige hoy la función de Modal ni qué valor tiene la variable en Railway.
+- No está comprobado qué exige hoy la función de Modal ni qué valor tiene la variable en Railway. **Resuelto por decisión (2026-10-17)**: el servidor se queda sin clave (D14), así que ya no importa lo primero; lo segundo se documenta (qué valor poner) en vez de comprobarse.
 
 ## Goals / Non-Goals
 
@@ -93,7 +93,7 @@ Verificado el 2026-09-27 sobre `ef68825` (`release/testing`), con las versiones 
 - Que el evento del panel SOS no se atribuya a una conversación ajena y no se pierda por una sesión que ya no existe.
 - Que una clave nueva en la bitácora no pueda escapar a la clasificación, y que la limpieza deje de buscar por el correo en claro cuando sea seguro.
 - Que el texto de las notas de revisión tenga plazo y desaparezca con la cuenta del estudiante, en sus dos copias.
-- Que el servidor del modelo exija una clave y el repositorio no publique su dirección.
+- Que el repositorio no publique la dirección del servidor del modelo y que su falta de clave, aceptada por el PO, esté documentada con su cota y sin contradicciones.
 
 **Non-Goals:**
 - Rotar `JWT_SECRET` (SEG-12, riesgo aceptado), pasar R-4 a por IP, mover el token a una cookie `httpOnly` o acortar «recordarme».
@@ -281,18 +281,23 @@ Una prueba recorre con AST las llamadas a `audit_log_action` en `backend/app` y 
   - El panel deduce por qué se retiró una nota comparando su fecha con la de la retirada: «a los 180 días de escribirse» o «al eliminarse la cuenta del estudiante». Una nota que ya había cumplido su plazo cuando se borró la cuenta, antes de que pasara el cron, se anuncia como retirada por el plazo, que también es cierto.
   - Corrida completa del guion (`python -m scripts.redact_old_message_ids`) contra la base desechable, con una nota de hace 200 días y otra de hace 10: la primera corrida retiró 1 de cada copia y la segunda, 0; la de hace 10 días se quedó entera.
 
-### D14. SEG-13: una clave propia, puesta en orden
+### D14. SEG-13: el servidor se queda sin clave (decisión 9 del PO), y la plantilla y el runbook lo dicen
 
-El orden es: primero la variable en Railway, que es inocua si Modal aún no la mira; después la clave en Modal; después un chat de comprobación; al final, la plantilla.
-- **En Modal**: la función de `Gemma4-Mabel` exige `Authorization: Bearer <clave>`, con la opción de clave del servidor de inferencia o una comprobación en la función. La clave se genera aleatoria y vive en un secreto de Modal y en `LLM_API_KEY` de Railway.
-- **El backend no cambia**: ya envía esa cabecera.
-- **En este repositorio**: `.env.example` pasa a marcadores (`https://<workspace>--<app>-serve.modal.run/v1` y una clave vacía), el runbook deja de contradecirse y una prueba vigila la plantilla.
-- *Descartado*: la autenticación por proxy de Modal (`Modal-Key`/`Modal-Secret`). El cliente OpenAI no envía esas cabeceras sin tocar el adaptador.
-- *Descartado*: cambiar el nombre del endpoint para sacar la URL del historial de git. El repositorio es privado y, con la clave exigida, la URL deja de ser el problema.
+> Reescrita el 2026-10-17. La versión de la propuesta del 25 exigía una clave en Modal y la ponía en Railway, en ese orden. El PO decidió (decisión 9 de `docs/PLAN_DE_CIERRE_2026-10-13.md`, §2 y §3) que **el servidor del modelo en Modal se queda sin clave**: riesgo aceptado.
+
+- **Qué se acepta**: un tercero que conozca la dirección puede gastar GPU u ocupar las cuatro ranuras mientras los estudiantes usan el modelo. **Su cota**: `max_containers=2`, unos 28 US$ al día en el peor caso (cifra del plan, §3).
+- **En Modal y en Railway no hay nada que hacer**: las tareas 11.2 y 11.3 pasan a «no aplica».
+- **El backend no cambia**: ya envía `Authorization: Bearer <LLM_API_KEY>`. Un servidor sin clave la ignora; si algún día se exige, basta con poner la clave en Railway y exigirla en Modal, en ese orden (§4.3 del runbook).
+- **Qué valor lleva `LLM_API_KEY`**: un texto cualquiera, no vacío y que no sea un secreto (`sin-clave`). Vacía, `effective_llm_api_key` cae en `GEMINI_API_KEY` y esa clave de Google viajaría a Modal en cada petición. Dos pruebas fijan ese comportamiento, que el runbook afirma.
+- **En este repositorio**: `.env.example` pasa a marcadores (`https://<workspace>--<app>-serve.modal.run/v1` y `<clave-del-servidor-del-modelo>`), con un comentario que dice lo anterior; el runbook (§3.4 y §4.3) deja de decir que Modal exige un token y pasa a decir que no lo exige, por qué, con qué cota y qué poner; y `test_la_plantilla_no_publica_el_servidor_del_modelo` vigila la plantilla (M48).
+- **El runbook mandaba pegar en `LLM_API_KEY` el token de la cuenta de Modal** (`modal token new`), que es la credencial del workspace y no la del endpoint. Se retira y se avisa de no hacerlo.
+- **Pendiente de comprobar por el dueño de `Gemma4-Mabel`** (no se ve desde aquí): si los endpoints de estado de `llama-server` (`/props`, `/slots`) están abiertos y qué devuelven. Si `/slots` devolviera el prompt en curso, sería el turno de un estudiante, y la cota de gasto no cubre esa exposición. Se anota en el runbook; no se actúa sin decisión del PO.
+- *Descartado*: la autenticación por proxy de Modal (`Modal-Key`/`Modal-Secret`). El cliente OpenAI no envía esas cabeceras sin tocar el adaptador, y la decisión es no exigir nada.
+- *Descartado*: cambiar el nombre del endpoint para sacar la URL del historial de git. Con el servidor sin clave la dirección es lo único que lo separa de un tercero, así que sería lo útil; pero la decisión 9 es dejarlo, y se documenta.
 
 ### D15. Un commit por grupo, y la CSP en su propio merge
 
-Cada grupo se puede revertir solo. Los merges a `master` los pide el PO por bloques: los adelantables que decida, después SEG-11, SEG-07, R-1 y SEG-09b, después SEG-08b sola, y SEG-13 cuando el PO haya hecho su parte.
+Cada grupo se puede revertir solo. Los merges a `master` los pide el PO por bloques: los adelantables que decida, después SEG-11, SEG-07, R-1 y SEG-09b, después SEG-08b sola, y SEG-13, que desde la decisión 9 del PO (2026-10-13) no espera a nadie.
 
 ### D16. Un tope al cuerpo de las peticiones, en tres escalones y en un middleware ASGI puro
 
@@ -344,7 +349,8 @@ Nace de la revisión de `arreglos-de-la-ronda-3` (tarea 13.11): FastAPI lee ente
 - **[Se restaura una copia de la base anterior a una retirada]** → La copia trae los textos de vuelta. El cron los vuelve a retirar en su siguiente corrida si pasan de 180 días; los que se retiraron al borrar una cuenta vuelven con la cuenta, que también vuelve: es el problema general de restaurar una copia después de una supresión, no uno de este cambio.
 - **[El contrato de claves se vuelve un trámite]** → La prueba nombra la clave y su `archivo:línea`, y clasificarla es una línea.
 - **[Se retira el criterio del correo y después se restaura una copia vieja]** → El guion de enmascarado no se retira, y el runbook dice cuándo correrlo.
-- **[SEG-13 deja el chat sin modelo si la clave no coincide]** → El orden de D14, un chat de comprobación y, como marcha atrás, quitar la exigencia en Modal.
+- **[Un tercero usa el servidor del modelo sin clave]** → Aceptado por el PO (D14). Lo acota `max_containers=2`: unos 28 US$ al día en el peor caso. La dirección ya no está en `.env.example`.
+- **[`LLM_API_KEY` vacía manda la clave de Google a Modal]** → El runbook manda un texto no vacío, y dos pruebas fijan la caída en `GEMINI_API_KEY`.
 - **[Conflictos con ⑧ grupo 7, ⑪, ⑬ y ⑯]** → El orden de la propuesta, y la tarea 1 comprueba qué entró antes.
 - **[Ninguna e2e cambia la contraseña ni borra historial o cuenta]** → e2e nuevas con cuentas creadas para la prueba, nunca la compartida. Siguen siendo solo locales hasta que ⑫ dé las e2e sembradas.
 
@@ -454,7 +460,7 @@ Cada mutación se aplica sobre el código y se corre la suite completa (`PYTHOND
 - **Grupo 9 (SEG-09b)**: ensayo de solo lectura y aprobación del PO antes del merge. La primera corrida ocurre en el despliegue mismo, porque `railway.cron.toml` lanza el guion una vez por despliegue. **Marcha atrás**: revertir el commit. Lo ya retirado no vuelve, por eso el PO confirma antes que hay una copia.
 - **Grupo 10 (SEG-08b)**: merge propio. **Marcha atrás**: revertir ese commit, sin tocar el resto.
 - **HSTS**: el primer despliegue con un día y, una semana después sin incidencias, un commit que lo sube a un año. **Marcha atrás**: `max-age=0` durante un día antes de retirar la cabecera, para deshacer lo que ya recordaron los navegadores.
-- **Grupo 11 (SEG-13)**: el orden de D14. **Marcha atrás**: quitar la exigencia de la clave en Modal. La variable de Railway puede quedarse.
+- **Grupo 11 (SEG-13)**: solo el repositorio (plantilla, runbook y una prueba); nada en Modal ni en Railway. **Marcha atrás**: revertir el commit.
 - **Ninguna escritura manual en producción.** Lo único de SQL es de solo lectura: `alembic_version`, el recuento de `detail ? 'email'`, el ensayo de la retención y la comprobación de los `redirect_shown`.
 
 ## Open Questions
@@ -470,4 +476,4 @@ Solo las que bloquean algo:
    - los grupos 2 y 3 en la ventana B: son arreglos pequeños, y el 3 cierra una exposición en dispositivos compartidos durante el estudio;
    - el 4, si el PO lo quiere, en B;
    - el 5, en C.
-5. **(PO o dueño de `Gemma4-Mabel`) Dos datos que no se pueden ver desde aquí**: si la función de Modal exige hoy una clave, y qué valor tiene `LLM_API_KEY` en Railway. Bloquea el orden del grupo 11, no su diseño.
+5. ~~Dos datos que no se pueden ver desde aquí: si la función de Modal exige hoy una clave y qué valor tiene `LLM_API_KEY` en Railway~~ **Resuelta el 2026-10-17** por la decisión 9 del PO: el servidor se queda sin clave (D14). Lo que sigue sin verse desde aquí es el estado de `/slots` y `/props` de `llama-server`.

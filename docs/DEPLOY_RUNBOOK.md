@@ -130,8 +130,8 @@ Pegar en Railway → `web` → Variables (Add Reference para `DATABASE_URL`, el 
 | `JWT_SECRET` | (el hex del paso 3.3) | HS256 sign/verify. Web aborta boot si vacío (lifespan en `app/main.py`). |
 | `EXPORT_PSEUDONYM_KEY` | (otro hex, generado aparte como en §3.3) | Clave HMAC de los seudónimos de las exportaciones CSV (D-08). **Vacía = usa `JWT_SECRET` de respaldo**: funciona, pero ata los seudónimos a un secreto de autenticación, y rotarlo los cambia todos en silencio, rompiendo el cruce con lo exportado antes. Ponle un valor propio, **distinto** de `JWT_SECRET`, y hazlo **antes** de descargar las exportaciones definitivas del estudio. Ver `backend/app/core/anonimizacion.py`. |
 | `LLM_PROVIDER` | `openai_compat` | **Solo respaldo**: el motor lo elige `system_config.llm_provider_active` desde el panel, en cada petición. Esta variable solo cuenta sin base o con un valor desconocido en ella (`openai_compat` → `OpenAICompatAdapter`). |
-| `LLM_BASE_URL` | `https://<workspace>--<app>-serve.modal.run/v1` | Endpoint OpenAI-compat de Modal (paso 4.2). |
-| `LLM_API_KEY` | (token Modal del paso 4.3) | Bearer auth contra Modal. |
+| `LLM_BASE_URL` | `https://<workspace>--<app>-serve.modal.run/v1` | Endpoint OpenAI-compat de Modal (paso 4.2). La dirección no es un secreto, pero tampoco se publica en el repositorio: `.env.example` lleva un marcador (SEG-13). |
+| `LLM_API_KEY` | `sin-clave` (cualquier texto **no vacío** que no sea un secreto) | **El servidor de Modal no exige clave**: es un riesgo aceptado por el PO (§4.3). El backend envía este valor como `Authorization: Bearer` y Modal lo ignora. **No la dejes vacía**: con `LLM_API_KEY` vacía, `effective_llm_api_key` cae en `GEMINI_API_KEY` y esa clave de Google viajaría a Modal en cada petición. **Tampoco** pegues aquí el token de tu cuenta de Modal (§4.3). |
 | `LLM_MODEL` | `mabel-gemma4-e4b-Q4_K_M` | ID del modelo configurado en la app de Modal. Con `mabel_gemma4` activo, es lo que se graba en `messages.meta.model`. **Tiene que empezar por `mabel-gemma4`**: de ese prefijo depende que el adaptador apague el razonamiento oculto del fine-tune, le ponga su tope de 1000 fichas por respuesta y que el chat recorte el contexto a su ranura (2026-09-26, `docs/BACKEND_SERVICES.md` §4.3.bis). No hay variable aparte: con otro id, las tres cosas se apagan sin que nada falle. |
 | `LLM_TIMEOUT_MS` | `180000` | 180 s **por petición**, y es también el de cada lectura del stream. Cubre cold start + warm-up + primer stream. El 503 «Loading model» se reintenta hasta un plazo total de 225 s, que acota también los reintentos por 429, 502 y 504: cada petición espera su respuesta como mucho lo que quede de él, y ninguna sale con el plazo agotado (2026-09-26). NO bajar a 30000 (default) en prod. |
 | `ADMIN_EMAIL` | `admin@umb.edu.co` (ejemplo) | Email del admin seed. Lower-case forzado por el script. |
@@ -451,18 +451,24 @@ https://<workspace>--mabel-gemma4-serve.modal.run/v1
 Si el suffix `/v1` se omite, el SDK OpenAI le añade `/chat/completions` directamente al root y el 404 será inmediato en el primer chat. Verificar con:
 
 ```bash
-curl https://<workspace>--mabel-gemma4-serve.modal.run/v1/models \
-  -H "Authorization: Bearer <token>"
+curl https://<workspace>--mabel-gemma4-serve.modal.run/v1/models
 # Esperado: 200 con un JSON de modelos, o 503 "loading model" durante cold start.
+# Despierta la GPU (con coste): no lo repitas sin necesidad.
 ```
 
-### 4.3 Token de API de Modal
+### 4.3 La clave del servidor del modelo: no hay
 
-1. Modal dashboard → **Settings** → **API Tokens** → **New token**.
-2. Copiar el token (formato `mok_...` o similar; depende de la versión de Modal).
-3. Pegarlo en Railway → `web` → Variables → `LLM_API_KEY`.
+**El servidor de inferencia de Modal se queda sin clave.** Es una decisión del PO (2026-10-13, decisión 9 del plan de cierre, `docs/PLAN_DE_CIERRE_2026-10-13.md` §2 y §3) y un **riesgo aceptado**, no un descuido. Hasta el 2026-10-17 este apartado y §3.4 decían lo contrario (que Modal exigía un token); esa instrucción se retiró.
 
-**Importante**: Modal soporta tokens scoped por app. Si la org tiene múltiples apps Modal, scopear el token a `mabel-gemma4` reduce blast radius si se filtra.
+- **Qué significa.** Cualquiera que conozca la dirección de `LLM_BASE_URL` puede pedirle respuestas al modelo, gastar GPU u ocupar sus cuatro ranuras (`docs/CAPACIDAD_MODAL_2026-09-26.md`) mientras los estudiantes lo usan.
+- **Qué lo acota.** El tope de dos contenedores del despliegue (`max_containers=2` en el archivo mabel_app.py del repositorio externo `Gemma4-Mabel`): unos **28 US$ al día en el peor caso**, la cifra del plan (§3). El servidor no sabe de cuentas: recibe el texto de cada turno, sin quién lo escribió.
+- **Qué se hizo para no empeorarlo.** La dirección ya no está en `.env.example`, que lleva un marcador (`https://<workspace>--<app>-serve.modal.run/v1`); `backend/tests/test_configuracion.py::test_la_plantilla_no_publica_el_servidor_del_modelo` lo vigila. El historial de git conserva la dirección anterior y no se reescribe: lo único que la invalidaría es cambiar el nombre del endpoint en el despliegue de Modal, y la decisión 9 es dejarlo.
+- **Qué poner en `LLM_API_KEY`.** Un texto cualquiera que no sea un secreto y **no esté vacío**, por ejemplo `sin-clave`. El adaptador lo envía como `Authorization: Bearer sin-clave` y Modal lo ignora. Vacía no sirve: `settings.effective_llm_api_key` cae en `GEMINI_API_KEY`, y esa clave de Google viajaría a Modal en cada petición (`backend/tests/test_configuracion.py::test_sin_clave_propia_se_usa_la_de_gemini` fija ese comportamiento).
+- **Qué no poner.** El token de la **cuenta** de Modal (`modal token new`, `~/.modal.toml`): no es la clave del servidor —que no existe—, da acceso al workspace y quedaría en las variables de Railway y en cada petición.
+- **El estado de hoy no se comprueba con una petición**: despertaría la GPU. Se lee del despliegue de Modal (`Gemma4-Mabel`), no de este repositorio.
+- **Pendiente de comprobar por el dueño de `Gemma4-Mabel`** (no se puede ver desde aquí): si los endpoints de estado de `llama-server` (`/props`, `/slots`) están abiertos y qué devuelven. El 2026-09-26 se leyó `/props` directamente (`docs/CAPACIDAD_MODAL_2026-09-26.md`, 7.2); `/slots` puede incluir el prompt en curso en algunas versiones de llama.cpp, y ese prompt es el turno de un estudiante. Si lo devolviera, la cota de arriba (gasto) no cubre esa exposición.
+
+**Si algún día se exige una clave** (decisión nueva del PO), el backend ya envía `Authorization: Bearer <LLM_API_KEY>` en el chat (`OpenAICompatAdapter`) y en `/llm/health`: no hay nada que cambiar en el código. El orden evita dejar el chat sin modelo: (1) generar una clave aleatoria (`openssl rand -hex 32`) y ponerla en `LLM_API_KEY` de Railway, que es inocuo mientras Modal no la mire; (2) esperar el redespliegue; (3) exigirla en la función de Modal; (4) probar un mensaje desde la aplicación y una petición a `/v1/models` sin cabecera, que debe rechazarse. Si el chat falla, la marcha atrás es quitar la exigencia en Modal.
 
 ### 4.4 Verificación del primer chat
 
@@ -635,8 +641,8 @@ Cada corrida escribe **una** línea con `[resumen_diario]`. No lleva correos ni 
 | Síntoma | Causa | Fix |
 |---|---|---|
 | Timeout >30s en el primer mensaje y se ve `cold` en el chip | Cold start de Modal. Normal en la primera invocación tras 5min idle. | Esperar: de dos a tres minutos es normal (cinco arranques medidos el 2026-09-26, de 139 a 201 s). `LLM_TIMEOUT_MS=180000` es por intento, no total. El adaptador reintenta el 503 "loading model" cada 5 s hasta 225 s (hasta el 2026-09-26 eran 8 × 10 s, y se rindió a los 86 s en uno de los cinco); si se agota, el estudiante ve «Mabel tardó más de lo normal en despertar…» y tiene que reenviar. |
-| 401 en cada chat. Logs `LLM_ERROR: ... Incorrect API key` | `LLM_API_KEY` mal seteado o token Modal revocado. | Re-generar token en Modal dashboard, actualizar en Railway. |
-| 404 en cada chat. Logs `LLM_ERROR: ... Not Found` | `LLM_BASE_URL` mal (probable: falta `/v1` al final, o URL del workspace incorrecta). | Confirmar con `curl <url>/v1/models -H "Authorization: Bearer <token>"`. La URL completa debe terminar en `/v1`. |
+| 401 en cada chat. Logs `LLM_ERROR: ... Incorrect API key` | El servidor no exige clave (§4.3), así que alguien la activó en Modal y `LLM_API_KEY` no coincide, o la dirección de `LLM_BASE_URL` es de otro servidor. | Si la exigencia fue deliberada, poner la clave nueva en Railway (§4.3); si no, quitarla en Modal. |
+| 404 en cada chat. Logs `LLM_ERROR: ... Not Found` | `LLM_BASE_URL` mal (probable: falta `/v1` al final, o URL del workspace incorrecta). | Confirmar con `curl <url>/v1/models` (despierta la GPU). La URL completa debe terminar en `/v1`. |
 | `LLM_ERROR: Model 'xxx' not found` en logs del chat | `LLM_MODEL` no coincide con el ID configurado en la app Modal. | Revisar `app.py` del repo `Gemma4-Mabel` para el ID exacto, ajustar `LLM_MODEL` en Railway. |
 | 503 "Loading model" repetido más allá de unos 4 min (el arranque más lento medido, el 2026-09-26, llegó a los 201 s) | Modal warm pool agotado, GPU no disponible, fine-tune mal cargado. | Verificar Modal dashboard → invocations + GPU utilization. Si la app está en `failed` state → re-deploy desde el repo `Gemma4-Mabel`. |
 | Crecen las respuestas con `meta.corte = 'degeneracion'` o `'largo'` («Mabel se quedó repitiéndose…», «La respuesta de Mabel se alargó más de la cuenta…») | El fine-tune degenera: `llama-server` no penaliza la repetición (`repeat_penalty` 1,0). Desde el 2026-09-26 lo cortan dos frenos (repeticiones, y lo que deja de ser lenguaje) y, si se les escapa, el tope de 1000 fichas (`largo`). En el A/B de ese día, sin razonamiento, ninguna respuesta normal pasó de 158 fichas. | Contar solo el número, como con la identidad: filas con `meta.corte` (con historial) y líneas «Respuesta cortada por…» del log (sin historial); nunca leer las respuestas. Si son frecuentes, cambiar el tope o los umbrales lo decide el PO (`docs/BACKEND_SERVICES.md` §4.3.bis y §4.6). Si en cambio vuelven las esperas de un minuto o las respuestas vacías y no aparece ningún `largo`, comprobar que `LLM_MODEL` sigue empezando por `mabel-gemma4`: sin ese prefijo el fine-tune vuelve a razonar y el tope no se aplica. |

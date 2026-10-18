@@ -892,7 +892,7 @@ Variables:
 | `EXPORT_PSEUDONYM_KEY` | `""` | Clave HMAC de los seudónimos de las exportaciones CSV (D-08). Vacía = `JWT_SECRET` de respaldo, que ata los seudónimos a un secreto de autenticación. Ver `app/core/anonimizacion.py`. |
 | `LLM_PROVIDER` | `"openai_compat"` | **Solo respaldo**: el motor lo elige `system_config.llm_provider_active` (§4.2), y esta variable solo cuenta sin base o con un valor desconocido en ella. `"openai_compat"` → `OpenAICompatAdapter` (Mabel-Gemma4 en Modal, o cualquier endpoint OpenAI-compat); `"gemini_native"` → `GeminiAdapter`. |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Endpoint OpenAI-compat. |
-| `LLM_API_KEY` | `""` | Key para `OpenAICompatAdapter`. |
+| `LLM_API_KEY` | `""` | Key para `OpenAICompatAdapter`, que la envía como `Authorization: Bearer`. El servidor de Modal no la exige (riesgo aceptado por el PO, 2026-10-13): se pone un texto cualquiera no vacío (`docs/DEPLOY_RUNBOOK.md` §4.3). Vacía cae en `GEMINI_API_KEY`. |
 | `LLM_MODEL` | `"gemini-2.5-flash"` | Model id de `OpenAICompatAdapter`. Con `mabel_gemma4` activo, es lo que se graba en `messages.meta.model`. |
 | `LLM_TIMEOUT_MS` | `30000` | Timeout HTTP del cliente OpenAI. |
 | `GEMINI_API_KEY` | `""` | Legacy. Usado como fallback por `effective_llm_api_key`. |

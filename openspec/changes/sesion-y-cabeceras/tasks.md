@@ -219,19 +219,18 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
   - `docs/BACKEND_SERVICES.md`;
   - `docs/TESTING_STRATEGY.md`: el proyecto `build`.
 
-## 11. El servidor del modelo exige una clave (SEG-13)
+## 11. El servidor del modelo se queda sin clave (SEG-13, reducido por el PO el 2026-10-17)
 
-- [ ] 11.1 Escribir en `test_configuracion.py` los casos de la plantilla y del adaptador, y comprobar que el de la plantilla falla hoy. Después:
-  - `.env.example` con marcadores;
-  - `docs/DEPLOY_RUNBOOK.md` §3.4 y §4.3 sin contradecirse, con el orden de D14.
+> **Decisión 9 del plan de cierre** (`docs/PLAN_DE_CIERRE_2026-10-13.md` §2 y §3): el servidor del modelo en Modal se queda sin clave, riesgo aceptado y acotado por `max_containers=2` (unos 28 US$ al día en el peor caso). Las tareas 11.2 y 11.3 no aplican. Queda el repositorio: la plantilla sin la dirección y un runbook que no se contradiga.
 
-  Luego, suites y mutación M48.
-- [ ] 11.2 **(PO)** Generar una clave aleatoria y ponerla en `LLM_API_KEY` del servicio web de Railway. Esperar al redespliegue y comprobar que el chat sigue respondiendo.
-- [ ] 11.3 **(PO o dueño de `Gemma4-Mabel`)** Exigir esa clave en la función de Modal y desplegarla. Comprobar:
-  - un mensaje de prueba desde la aplicación recibe respuesta;
-  - una petición a `/v1/models` sin cabecera se rechaza.
+- [x] 11.1 Escribir en `test_configuracion.py` los casos de la plantilla y del adaptador, y comprobar que el de la plantilla falla hoy (2026-10-17). Falló con `publica la dirección del servidor del modelo: ['https://…modal.run/v1']`. Después:
+  - `.env.example` con marcadores (`https://<workspace>--<app>-serve.modal.run/v1` y `<clave-del-servidor-del-modelo>`) y un comentario que dice que el servidor no exige clave y que no se deje vacía;
+  - `docs/DEPLOY_RUNBOOK.md` §3.4 y §4.3 (y los dos renglones de §4.2 y §6.2 que suponían un token) sin contradecirse con la decisión: el servidor no exige clave, riesgo aceptado, su cota, qué poner en `LLM_API_KEY` y qué no (el token de la cuenta de Modal); `docs/LOCAL_DEV_SETUP.md`, `docs/BACKEND_SERVICES.md` y `CLAUDE.md` con lo mismo;
+  - el requisito de `specs/proveedor-llm/spec.md` y D14 reescritos.
 
-  Si el chat falla, quitar la exigencia en Modal.
+  Cuatro pruebas nuevas: `test_la_plantilla_no_publica_el_servidor_del_modelo`, `test_el_adaptador_envia_la_clave_configurada`, `test_sin_clave_propia_se_usa_la_de_gemini` y `test_con_las_dos_vacias_no_se_envia_ninguna_cabecera_de_autorizacion`. Suites completas en verde; mutación M48 (tres formas: la URL en un valor, `not-used` y la URL en un comentario) y dos más del adaptador caídas y restauradas con `cmp`.
+- [x] 11.2 ~~**(PO)** Generar una clave aleatoria y ponerla en `LLM_API_KEY` del servicio web de Railway.~~ **No aplica** (decisión 9). Lo único que queda en Railway es que `LLM_API_KEY` lleve un texto no vacío (el runbook propone `sin-clave`); es cosa del PO la próxima vez que toque las variables.
+- [x] 11.3 ~~**(PO o dueño de `Gemma4-Mabel`)** Exigir esa clave en la función de Modal y desplegarla.~~ **No aplica** (decisión 9). Queda como pendiente del dueño de `Gemma4-Mabel`, sin urgencia, comprobar si los endpoints de estado de `llama-server` (`/props`, `/slots`) están abiertos y qué devuelven (D14).
 
 ## 12. Cierre
 
@@ -250,7 +249,7 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
   - los grupos adelantados, si los hay;
   - después, 6, 7, 8 y 9;
   - después, 10, solo;
-  - y 11 cuando el PO haya hecho su parte.
+  - y 11, que ya no depende de nadie (solo el repositorio).
 - [ ] 12.7 **(orquestador, solo lectura)** Tras cada despliegue:
   - `curl -sD -` sobre `/`, `/api/v1/health` y `/sw.js`;
   - `alembic_version` en `015_users_token_version`;
@@ -261,7 +260,7 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
   - cambiar su contraseña con dos navegadores abiertos: el otro recibe el aviso de sesión caducada y el suyo sigue dentro;
   - suprimir el historial de una cuenta de prueba;
   - con la CSP puesta, abrir la aplicación instalada en un iPhone y en un Android: fuentes, avatar, voz, SOS y panel;
-  - con SEG-13, un chat.
+  - un chat de prueba, para comprobar que el servidor sigue respondiendo sin clave y que `LLM_API_KEY` lleva un texto no vacío.
 - [ ] 12.9 **(PO)** Una semana después del despliegue del grupo 4 sin incidencias, pedir el commit que sube HSTS a un año (`max-age=31536000`), con su prueba ajustada.
 
 ## 13. El rol real en la bitácora de la recuperación (trasladado de A3b)
