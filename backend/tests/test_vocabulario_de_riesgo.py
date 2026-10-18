@@ -342,6 +342,51 @@ def test_la_copia_de_produccion_es_la_semilla_de_la_migracion_010():
     assert list(VOCABULARIO_DE_PRODUCCION_2026_09_26) == _semilla_de_la_migracion_010()
 
 
+def test_el_bloque_de_produccion_escribe_el_vocabulario_aprobado():
+    """El SQL que ejecuta el PO (decisión 20) escribe exactamente la lista medida, en su orden.
+
+    Es la única vía por la que el vocabulario llega a producción: un solo bloque,
+    al final. Si el bloque se separa de `VOCABULARIO`, producción detectaría con
+    otra lista que la medida y aprobada, y nada lo diría. La idea es del parche
+    `vocabulario-prueba-del-bloque.patch` del 2026-09-27, con el nombre del
+    archivo de B1.
+    """
+    ruta = Path(__file__).resolve().parents[1] / "scripts" / "vocabulario_de_riesgo_definitivo.sql"
+    bloque = ruta.read_text(encoding="utf-8")
+    escritas = [
+        {"keyword": clave, "critical": critica == "true"}
+        for clave, critica in re.findall(
+            r"jsonb_build_object\('keyword', '([^']*)', 'critical', (true|false)\)", bloque
+        )
+    ]
+    assert escritas, "No pude leer las claves del bloque SQL: ¿cambió la forma en que se escriben?"
+    assert escritas == list(VOCABULARIO), (
+        f"El bloque SQL escribe {len(escritas)} claves y la lista aprobada tiene {len(VOCABULARIO)}, "
+        "o no están en el mismo orden: edita el bloque para que escriba la lista de "
+        "tests/datos/vocabulario_aprobado.py, en su orden, con su cuenta."
+    )
+
+
+def test_el_bloque_de_produccion_se_puede_ejecutar_en_dbeaver():
+    """Sin el operador de interrogación de JSONB ni clases POSIX entre dos puntos.
+
+    DBeaver puede tomar `?` por un parámetro y `[[:` por otra cosa, como dicen el
+    bloque de las líneas y el de la bitácora; se mira el archivo entero, con sus
+    comentarios, que DBeaver también lee. Y empieza en ensayo: guardar es un
+    cambio a mano, después de leer el antes y el después.
+    """
+    ruta = Path(__file__).resolve().parents[1] / "scripts" / "vocabulario_de_riesgo_definitivo.sql"
+    texto = ruta.read_text(encoding="utf-8")
+
+    assert "?" not in texto, "el bloque usa «?», que DBeaver toma por un parámetro"
+    assert "[[:" not in texto, "el bloque usa una clase POSIX entre dos puntos"
+    assert texto.count("DO $$") == 1, "tiene que ser un solo bloque DO"
+    assert re.search(r"ensayo\s+CONSTANT\s+boolean\s*:=\s*true", texto), "el bloque no empieza en ensayo"
+    assert "jsonb_build_array(" not in texto.split("DO $$", 1)[1], (
+        "una función no admite más de 100 argumentos: la lista va en ARRAY[...]"
+    )
+
+
 async def _medida(make_guardrails, vocabulario) -> dict[str, int]:
     detectadas = {}
     for nombre, banco in (
