@@ -275,7 +275,7 @@ Avatar 2D por **capas SVG** exportadas de Figma (`/avatar/capasAvatar/`): `bata`
 ```ts
 export type AvatarState =
   | 'idle' | 'listening' | 'thinking' | 'speaking' | 'error'
-  | 'surprised' | 'calm' | 'worried'   // expresivos; hoy ninguna página los dispara
+  | 'surprised' | 'calm' | 'worried'   // expresivos: los ponen el chat y el modo voz
 
 interface Props { state: AvatarState }
 ```
@@ -289,6 +289,7 @@ Mecanismos:
 - **Espera por etapas**: con `state==='thinking'`, `thinkingStage` (0-3) sube la mirada, junta las cejas y alarga la respiración. La calcula `useEsperaDelModelo` con los dos perfiles de `constants/llmWait.ts`: en caliente sigue los cortes de `WAIT_STAGE_SECONDS`; en un arranque en frío Mabel despierta en la 2 y pasa a la 3 si tarda. Dentro de una espera la cara no se relaja aunque el modelo cambie de estado a mitad (2026-09-26), salvo en un caso: si el fallo del perfil caliente resulta ser un arranque en frío, la cara sigue a la etapa corregida.
 - **Precarga de bocas, solo donde Mabel habla** (E-3b, 2026-10-17, cambio `rendimiento`): el componente precarga las diez bocas (`new Image()`) solo si recibe `wordTick`, la señal que en Chat y Voz marca el ritmo del habla (`hasWordSignal`). Home no lo pasa y solo pinta `idle`, `listening` y `thinking`, así que pide exactamente las 11 capas que pinta (10 fijas y `boca.svg`) y no las 9 bocas que no usa; la de escuchar, `sonrisa.svg`, la pide el propio `<img>` al usarla, y mientras llega se sigue viendo la anterior. Riesgo aceptado, escrito en el comentario del efecto: una pantalla que hiciera hablar a Mabel sin `wordTick` (el ciclo fijo) descargaría cada boca la primera vez que la usa; esa pantalla tiene que pasar `wordTick`.
 - **Accesibilidad**: `prefers-reduced-motion` (en `index.css`) apaga la respiración de la bata; parpadeo y lip-sync son timers JS y siguen activos.
+- **Quién pone cada estado** (la tabla completa, con la boca de cada uno, va en el comentario de `AvatarState`): `listening` el micrófono; `thinking` la espera del modelo; `speaking` la voz; `error` el micrófono o el reconocimiento; `worried` el riesgo (en el chat, 12 s); `calm` un check-in de ánimo bajo o mucho estrés (`llegaConMalestar`, en el chat). **`surprised`, desde la decisión 60 del PO (2026-10-18)**: cuando Mabel saluda al entrar a una conversación —en el chat, en su panel lateral, y en el modo voz— pone cara de sorpresa de bienvenida 1,6 s (`hooks/useSorpresaDelSaludo.ts`, `DURACION_DE_LA_SORPRESA_MS`) y vuelve al estado que toque. Va antes de `speaking` (lo primero que hace al saludar es sorprenderse, luego habla) y después de `listening`, y no se pone con riesgo, con malestar (manda la calma) ni con `prefers-reduced-motion`. Solo con un saludo recién dado: volver a una conversación que ya saludó no la repite. En el modo voz no es un paso de su máquina de estados (escuchar, pensar, hablar), sino un gesto encima (`estadoDelAvatar`). Pruebas `pages/__pruebas__/sorpresa-del-saludo.test.tsx` y `e2e/sorpresa-del-saludo.spec.ts`.
 
 **Peso de las capas** (E-3b, 2026-10-17). Las 22 capas de `frontend/public/avatar/capasAvatar/` pasan por SVGO 4.1.0 con precisión de 2 decimales (`frontend/svgo.config.mjs`, dependencia de desarrollo con versión exacta): de 2 747,9 a 886,6 KiB en bruto, y lo que pide Home (las 11 capas que pinta), de 810,5 KiB con gzip —20 archivos, con las 9 bocas precargadas— a **232,9 KiB** en 11 peticiones. Medido en una primera visita a `/home` con la caché vacía en Chromium (build de producción, sin compresión en el servidor; los KiB con gzip son los de `gzipSync` sobre cada cuerpo): 25 peticiones y 1 032,7 KiB con gzip pasan a 16 y 455,0 KiB. El dibujo compuesto difiere en como mucho el 0,0035 % de los píxeles (los que pasan de 16/255 en algún canal, a 190 px ×2 y a 327 px ×3, los ocho estados y las cinco bocas de `speaking`). Se conserva exacto el lienzo de cada capa (`viewBox`, `width` y `height`), con los dos desiguales de siempre (`bata.svg`, 922×1174, y `pelo.svg`, 912×1174): las capas se apilan con `aspect-ratio: 912/1173` y `object-fit: fill`, y arreglarlos movería el dibujo. Las capas se siguen cargando como `<img>` desde `public/`, con las mismas rutas: el service worker las guarda al pedirlas (`mabel-static-images`) y no hay nada que invalidar.
 - **Cuando el equipo exporte capas nuevas**: `npm run optimizar-avatar` (desde `frontend/`) las deja como las demás; es idempotente. `src/components/voice/__pruebas__/peso-del-avatar.test.tsx` falla si una capa llega en crudo (ningún número con más de dos decimales), si pierde su lienzo (tabla copiada de las exportaciones originales, y una capa nueva obliga a añadirse), si lo que pide Home pasa de 250 KiB con gzip, o si Home vuelve a precargar bocas que no pinta.
@@ -958,6 +959,16 @@ export default function useSpeechRecognition({ lang = 'es-CO', onFinalTranscript
 Wrapper de la Web Speech API (`SpeechRecognition`). `continuous=false`, `interimResults=true`, `maxAlternatives=1`. Entrega **un solo** transcript final por pulsación vía `onFinalTranscript` (guard `deliveredRef`), cancela `speechSynthesis` al empezar a escuchar y aborta en unmount. Sustituyó a `useAudioRecorder` + `POST /asr/transcribe` el 2026-09-06. Con `silenciosoSiNoHayVoz`, el error `no-speech` no se reporta: lo usa la escucha continua del modo voz al reabrir el micrófono por su cuenta, donde que el estudiante no hable no es un error sino no tener nada que decir (2026-09-15).
 
 Usado por `Voice.tsx`, `Chat.tsx` (mic del Composer) y `Home.tsx`. **Limitación**: en Firefox `isSupported=false`; en Chrome el reconocimiento es remoto (sin offline).
+
+### `useSorpresaDelSaludo`
+
+```ts
+export const DURACION_DE_LA_SORPRESA_MS = 1600
+export function llegaConMalestar(checkin: unknown): boolean
+export default function useSorpresaDelSaludo(): { sorprendida: boolean; saludar: () => void }
+```
+
+La cara de sorpresa con que Mabel saluda (decisión 60, 2026-10-18). `saludar()` la enciende 1,6 s, salvo con `prefers-reduced-motion`; quien la usa decide qué manda por encima (la escucha, el riesgo, el malestar). `llegaConMalestar` es la regla del check-in (ánimo ≤ 2 o estrés ≥ 3) que pone a Mabel serena: vivía en el chat y ahora la leen también el modo voz y la sorpresa. Usado por `Chat.tsx` y `Voice.tsx`.
 
 ### `useElapsedSeconds`
 

@@ -94,8 +94,15 @@
 - [ ] 14.3 El aviso en el hilo con «Reintentar» y «Escribir otra cosa», en el chat y en el modo voz
 - [ ] 14.4 e2e del aviso en el chat del móvil y en la matriz
 
-## 15. Cierre
+## 15. La sorpresa del saludo (decisión 60, 2026-10-18)
 
-- [ ] 15.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
-- [ ] 15.2 `openspec validate pulido-del-estudiante --strict`
-- [ ] 15.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador
+- [x] 15.1 `hooks/useSorpresaDelSaludo.ts` (`saludar`, 1,6 s, nada con `prefers-reduced-motion`; `llegaConMalestar`, la regla del check-in que vivía en el chat); el chat y el modo voz la encienden al recibir un saludo recién dado, por debajo de la escucha y por encima de hablar, y nunca con riesgo ni malestar. La tabla de estados, en el comentario de `AvatarState` (2026-10-18)
+- [x] 15.2 `pages/__pruebas__/sorpresa-del-saludo.test.tsx` (8: el gesto, el movimiento reducido, la regla del malestar, el modo voz, el panel del chat, ánimo bajo, estrés alto y volver a una conversación que ya saludó; no compilaba sin el hook) y `e2e/sorpresa-del-saludo.spec.ts` (chat y voz en escritorio, ánimo bajo y movimiento reducido) (2026-10-18)
+- [x] 15.3 Mutaciones D1E-M26 (el modo voz no saluda sorprendida), M26b (la sorpresa pisa la calma) y M26c (sorpresa con movimiento reducido) (2026-10-18)
+- [x] 15.4 `docs/FRONTEND_COMPONENTS.md` (el avatar y el hook) y `CLAUDE.md` (la lista de hooks) (2026-10-18)
+
+## 16. Cierre
+
+- [ ] 16.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
+- [ ] 16.2 `openspec validate pulido-del-estudiante --strict`
+- [ ] 16.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador

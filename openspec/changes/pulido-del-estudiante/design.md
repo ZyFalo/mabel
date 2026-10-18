@@ -143,6 +143,10 @@ Se aparta de la propuesta (§3.1) en una cosa: `PreferencesData.tts_voice` se qu
 
 **D23.** Depende de B1 (texto común de los avisos de turno sin respuesta que recuerda el SOS, B4). Se diseña al traer B1: el aviso vive en el hilo bajo el mensaje del estudiante, con el texto común de B1, «Reintentar» y «Escribir otra cosa», y sin aviso flotante. «Reintentar» no puede duplicar un turno que el servidor ya guardó: con historial, el mensaje del estudiante ya está en la base y reintentar no lo vuelve a crear; sin historial, el turno firmado (`firma_usuario` del `error`) ya está en el contexto y reintentar no lo añade dos veces. Ver el grupo 14 de `tasks.md`.
 
+### G15 · La sorpresa del saludo (decisión 60, 2026-10-18)
+
+**D24.** El PO conectó el estado `surprised` de `LayeredMabelAvatar`, que nada activaba, al saludo: cuando Mabel saluda al entrar a una conversación —en el chat, en su panel lateral y en el modo voz— pone cara de sorpresa de bienvenida un momento y vuelve al estado que toque. Un hook, `useSorpresaDelSaludo`: `saludar()` la enciende 1,6 s (`DURACION_DE_LA_SORPRESA_MS`), y la pantalla la llama al recibir un saludo recién dado (no al volver a una conversación que ya saludó). Prioridad: la escucha, luego la sorpresa, luego hablar (lo primero que hace al saludar es sorprenderse; después habla). No con riesgo (manda `worried`), ni con un check-in de ánimo bajo o mucho estrés (manda `calm`; la regla `llegaConMalestar` sale del chat y la comparte el modo voz), ni con `prefers-reduced-motion` (es un gesto que aparece y se va). En el modo voz no es un paso de su máquina de estados (escuchar, pensar, hablar): es un gesto encima, `estadoDelAvatar`, para no tocar los caminos del micrófono. La «Escucha continua» activa por defecto (decisión 59) no se toca.
+
 ## Risks / Trade-offs
 
 - **[La voz femenina por nombre]** → sin comprobar en aparato real (decisión 23). Si un navegador no expone ninguna voz conocida, se queda la regla de antes: no hay silencio ni error.

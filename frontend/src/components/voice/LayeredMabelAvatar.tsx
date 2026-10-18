@@ -1,6 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './LayeredMabelAvatar.css'
 
+/**
+ * Los estados del avatar, cuándo se ponen y con qué boca:
+ *
+ * | Estado      | Cuándo                                                                 | Boca                   |
+ * |-------------|------------------------------------------------------------------------|------------------------|
+ * | `idle`      | en reposo                                                              | `boca.svg`             |
+ * | `listening` | el micrófono escucha (chat, modo voz, Inicio)                          | `sonrisa.svg`          |
+ * | `thinking`  | espera al modelo; el gesto sube por etapas (`thinkingStage`)            | `boca.svg`             |
+ * | `speaking`  | la voz lee; la boca sigue las palabras (`wordTick`) o cicla             | visemas A, E, I, O, U  |
+ * | `error`     | falla el micrófono o el reconocimiento                                 | `triste.svg`           |
+ * | `surprised` | saluda al entrar a una conversación, 1,6 s (decisión 60, 2026-10-18;   | `Sorpresa.svg`         |
+ * |             | `useSorpresaDelSaludo`): chat, su panel lateral y modo voz. Nunca con  |                        |
+ * |             | malestar, riesgo, la escucha abierta ni `prefers-reduced-motion`       |                        |
+ * | `calm`      | el check-in dice ánimo bajo o mucho estrés (`llegaConMalestar`), en el | `SonrisaBase.svg`      |
+ * |             | chat: el reposo es sereno y el saludo, sin sorpresa                    |                        |
+ * | `worried`   | se detectó riesgo; en el chat se sostiene 12 s tras cerrar el panel     | `triste.svg`           |
+ *
+ * Quien pinta el avatar decide el estado; este componente solo lo dibuja.
+ */
 export type AvatarState =
   | 'idle'
   | 'listening'

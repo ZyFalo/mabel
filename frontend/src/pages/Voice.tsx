@@ -67,6 +67,7 @@ function stripMarkdown(text: string): string {
 }
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useEsperaDelModelo from '../hooks/useEsperaDelModelo'
+import useSorpresaDelSaludo, { llegaConMalestar } from '../hooks/useSorpresaDelSaludo'
 import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
 import ReactiveRings from '../components/voice/ReactiveRings'
 
@@ -137,6 +138,10 @@ export default function Voice() {
   }, [voiceModeEnabled, preferences, id, navigate])
 
   const [state, setState] = useState<AvatarState>('idle')
+  // Mabel se sorprende, alegre, cuando saluda (decisión 60). No es un paso
+  // más de `state`, que es la máquina de la conversación (escuchar, pensar,
+  // hablar): es un gesto encima, que se apaga solo. Ver `estadoDelAvatar`.
+  const { sorprendida, saludar } = useSorpresaDelSaludo()
   const [lastUserText, setLastUserText] = useState<string | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
   const [showEndModal, setShowEndModal] = useState(false)
@@ -270,6 +275,9 @@ export default function Voice() {
             // para lo que es de esta pantalla: recargar el hilo y los avisos.
             if (esSaludoSinGuardar(saludo)) anadirSaludoEnMemoria(id, saludo)
             else if (!cancelled) await loadMessages(id)
+            // Un saludo recién dado: cara de sorpresa de bienvenida (decisión
+            // 60). `null` es «ya saludó»: ahí no hay sorpresa.
+            if (saludo && !cancelled) saludar()
           } catch (err) {
             // El saludo es best-effort: si falla, la sesión sigue abierta.
             // Pero ya no en silencio. Hasta el cambio `saludo-con-latido` un
@@ -313,7 +321,7 @@ export default function Voice() {
     return () => {
       cancelled = true
     }
-  }, [id, loadSession, loadMessages, anadirSaludoEnMemoria, addToast, navigate])
+  }, [id, loadSession, loadMessages, anadirSaludoEnMemoria, addToast, navigate, saludar])
 
   // ── Escucha continua ─────────────────────────────────────────────
   // Tras cada respuesta el micrófono se reabre solo, si «Escucha continua»
@@ -693,9 +701,20 @@ export default function Voice() {
   // el de arranque en frío. En 'idle', el texto se queda en "Toca el
   // micrófono" salvo cold pre-detectado (ahí avisamos antes del primer
   // mensaje).
+  // La cara que se ve: la de la conversación, salvo el momento de sorpresa del
+  // saludo (decisión 60), que no se pone si el estudiante ya está hablando, si
+  // hay riesgo o si llegó con malestar (en el chat, ahí manda la calma).
+  const estadoDelAvatar: AvatarState =
+    sorprendida &&
+    state !== 'listening' &&
+    !riskDetected &&
+    !llegaConMalestar(currentSession?.checkin_payload)
+      ? 'surprised'
+      : state
+
   // Un único estado, contado en lenguaje de Mabel (ver `utils/mabelStatus`).
   const mabelState = getMabelState({
-    avatarState: state,
+    avatarState: estadoDelAvatar,
     llmStatus: llm.status,
     waitStage: espera.etapa,
     micUnsupported: !speechRecognitionSupported,
@@ -922,7 +941,7 @@ export default function Voice() {
               minHeight: 0,
             }}
           >
-            <ReactiveRings state={state} />
+            <ReactiveRings state={estadoDelAvatar} />
             {/* Mabel va sobre el papel, sin caja. Antes vivía dentro de un
               marco con un gradiente casi negro (#1f1c1b→#1a1716) que la
               dejaba pegada ENCIMA de la página en lugar de dentro de ella,
@@ -932,7 +951,7 @@ export default function Voice() {
               <div className="voice-avatar-halo" aria-hidden />
               <div className="voice-avatar-figure mabel-depth">
                 <LayeredMabelAvatar
-                  state={state}
+                  state={estadoDelAvatar}
                   wordTick={wordTick}
                   followPointer
                   thinkingStage={thinkingStage}
