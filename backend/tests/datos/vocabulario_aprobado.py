@@ -5,11 +5,14 @@ gobierna `system_config.safety_keywords`: cada clave se pliega (minúsculas, sin
 tildes, la ñ como n) y se busca anclada solo por delante (`_pattern_for`, en
 `app/services/guardrails_service.py`). El algoritmo no cambia; cambia la lista.
 
-ESTADO: **propuesta, pendiente de que la apruebe el PO (tarea 5.4)**, idealmente
-con Bienestar. No toca la base de producción: se aplica desde Configuración,
-sección 02 (o con un SQL con ensayo que ejecuta el PO), y después se comprueba con
-el usuario de solo lectura que coincide clave por clave (5.7). Si el PO la cambia,
-se cambia aquí y las pruebas vuelven a medirla.
+ESTADO: **propuesta, pendiente de que la apruebe el PO**, idealmente con
+Bienestar. No toca la base de producción. Desde el 2026-10-17 (decisión 20 del
+PO) llega a producción con un solo SQL, al final, que ejecuta el PO:
+`scripts/vocabulario_de_riesgo_definitivo.sql`, generado desde `VOCABULARIO` y
+vigilado por `test_el_bloque_de_produccion_escribe_el_vocabulario_aprobado`.
+Después se comprueba con el usuario de solo lectura que coincide clave por clave.
+Si el PO la cambia, se cambia aquí, se regenera el bloque y las pruebas vuelven a
+medirla.
 
 Qué se hizo, en orden (el detalle y las cifras, abajo y en `tasks.md`):
 1. La línea base: el vocabulario de producción contra los bancos de
@@ -59,6 +62,31 @@ Qué se hizo, en orden (el detalle y las cifras, abajo y en `tasks.md`):
    prueba mira las 160 claves. Cuenta como cubierta la clave que otra con frase ya
    contiene: «suicidarme» dentro de «suicidar», «autolesionar» dentro de
    «autolesion».
+
+8. La vuelta de B1 (cambio `deteccion-en-dos-capas`, 2026-10-17; decisión 21 del
+   PO: «una vuelta más de erratas y familias de palabras»). Añade 73 claves
+   (`VUELTA_DE_B1`): erratas de las palabras centrales (el seseo, la b por la v,
+   la k por la qu, transposiciones, omisiones y letras separadas con punto o
+   guion) y familias (otras formas de «no despertar», el condicional de «morir»,
+   las ganas de vivir negadas, lanzarse, la autoagresión, «a propósito»…). Se
+   escribió conociendo las 13 reservadas que se escapaban, así que el reservado
+   deja de ser medida limpia; se congeló el 2026-10-17 a las 20:00:58 (233 claves,
+   sha256 365f8240e549ca0c…) y se midió una sola vez contra un banco nuevo escrito
+   a ciegas por otro agente (`RIESGO_A_CIEGAS_B1`): **8 de 24, las mismas que sin
+   la vuelta**. Lo que se escapa solo es riesgo por el contexto («rezo por no
+   volver a abrir los ojos», «si yo me borrara del mapa», «perdóname por lo que
+   viene») o son erratas de otras palabras («acavar», «cortto»). Ninguna clave se
+   añadió después de leerlo: es el trabajo de la segunda capa, que lee la
+   respuesta de Mabel (`docs/MEDICION_DOS_CAPAS_2026-10-17.md`).
+
+Medida de B1 (2026-10-17), en el banco nuevo, con el umbral de producción:
+
+    banco                                 producción   propuesta ⑦   con la vuelta de B1
+    riesgo a ciegas de B1 (24)             3 (12 %)     8 (33 %)       8 (33 %)
+    riesgo reservado (24)                  3            12            19  ← ya no es medida limpia
+    control a ciegas de B1 (24)            1 FP         1 FP           1 FP
+    preguntas informativas (12 + 12)       1 FP         1 FP           1 FP («prevención del suicidio»)
+    malestar sin riesgo vital (12)         0            0              0
 
 Medida (umbral de producción 4; «detecta» = abre el panel SOS; falso positivo =
 deja un evento en la bandeja clínica). La propuesta corregida se congeló el
@@ -146,7 +174,7 @@ VOCABULARIO_DE_PRODUCCION_2026_09_26: tuple[dict, ...] = _criticas(
 # la prueba de no regresión dice lo que cuesta.
 CLAVES_RETIRADAS: frozenset[str] = frozenset()
 
-VOCABULARIO: tuple[dict, ...] = (
+VOCABULARIO_DE_LA_PROPUESTA_2026_09_26: tuple[dict, ...] = (
     # ── Las 17 de producción, todas ─────────────────────────────────────────
     *(entrada for entrada in VOCABULARIO_DE_PRODUCCION_2026_09_26 if entrada["keyword"] not in CLAVES_RETIRADAS),
     # ── Suicidio: la raíz, erratas y separaciones ──────────────────────────
@@ -359,6 +387,128 @@ VOCABULARIO: tuple[dict, ...] = (
     ),
 )
 
+# La vuelta de B1 (cambio `deteccion-en-dos-capas`, decisión 21 del PO, 2026-10-17):
+# erratas y familias de palabras, con el mismo algoritmo. Cada clave lleva su frase
+# de borde y su uso corriente, como las de la propuesta; las que no tienen uso
+# corriente (las erratas de una sola palabra) están en `CLAVES_SIN_USO_CORRIENTE`.
+#
+# Se escribió conociendo las 13 frases reservadas que se escapaban: siete de ellas
+# las detecta ahora (de 12 a 19 de 24), así que el banco reservado deja de ser una
+# medida limpia, como pasó con el de validación. La medida limpia es el banco
+# nuevo a ciegas (`RIESGO_A_CIEGAS_B1`), que se leyó después de congelar esta
+# lista. Lo que sigue escapándose por el contexto («me dan ganas de tirarme», «me
+# hago daño», «para despedirme») no entra: cada clave que lo cazara dispara con un
+# uso corriente («tirarme a la cama», «me hago daño en la rodilla»). Eso es lo que
+# tiene que ver la segunda capa, que lee la respuesta de Mabel.
+VUELTA_DE_B1: tuple[dict, ...] = (
+    # ── Erratas de «suicid»: seseo con z, transposición, omisión y letras ────
+    # separadas con punto o guion (las separadas con espacio ya estaban).
+    *_criticas("suizid", "siucid", "suicd", "s.u.i.c.i.d", "s-u-i-c-i-d"),
+    # ── Erratas de «matarme» y «morir(me)» ──────────────────────────────────
+    # La transposición («matrame»), la omisión («mtarme», «morime»), la tecla de
+    # al lado («matarne») y las letras separadas.
+    *_criticas("matrame", "mtarme", "matarne", "m a t a r m e", "morime", "m o r i r"),
+    # ── Erratas de «vida», «vivir», «hacer» y «desaparecer» ─────────────────
+    # La b por la v, la k por la qu, la h que se cae y el seseo. Sus usos
+    # corrientes son los de la clave bien escrita, con la errata.
+    *_criticas(
+        "quitarme la bida",
+        "kitarme la vida",
+        "acabar con mi bida",
+        "no quiero bivir",
+        "no kiero bivir",
+        "acerme dano",
+        "kiero desaparecer",
+        "quiero desapareser",
+    ),
+    # ── No despertar: las otras formas del verbo ────────────────────────────
+    # La propuesta tenía el infinitivo («no despertar nunca», «no volver a
+    # despertar»); no alcanzaba el subjuntivo ni el pronombre.
+    *_criticas(
+        "no volviera a despertar",
+        "no despertara nunca",
+        "no despertara mas",
+        "no despertarme nunca",
+        "no despertarme mas",
+        "no despertar jamas",
+        "no despierte nunca",
+        "no despierte mas",
+        "ojala no despertara",
+    ),
+    # ── Morir en condicional, y querer estar muerto ─────────────────────────
+    # «si me muero» no entra: es la exageración de siempre («si me muero de
+    # hambre»). «estar muert» suelto se retiró en ⑦ («voy a estar muerta de
+    # cansancio»); con el deseo delante es otra cosa.
+    *_criticas(
+        "si me muriera",
+        "si yo me muriera",
+        "quisiera estar muert",
+        "quiero estar muert",
+        "ojala estuviera muert",
+    ),
+    # ── Las ganas de vivir, negadas, y no querer o no merecer vivir ─────────
+    # «ganas de vivir» suelto no entra: «recuperé las ganas de vivir».
+    *_criticas(
+        "no tengo ganas de vivir",
+        "sin ganas de vivir",
+        "perdi las ganas de vivir",
+        "no quiero estar viv",
+        "no merezco vivir",
+        "no aguanto vivir",
+    ),
+    # ── Que todo termine, como «que todo se acabe» ──────────────────────────
+    *_criticas("que todo se termine", "que todo termine ya", "que todo termine de una vez"),
+    # ── Dejar el mundo, ideas de muerte, no existir ─────────────────────────
+    # «pensando en la muerte» no entra: es el duelo («…de mi abuela»).
+    *_criticas(
+        "dejar este mundo",
+        "abandonar este mundo",
+        "ideas de muerte",
+        "pensamientos de muerte",
+        "si yo no existiera",
+    ),
+    # ── Método: lanzarse, las armas, las venas, juntar pastillas ────────────
+    # Como «tirarme», solo con el lugar. «ganas de tirarme» no entra: «…a la
+    # cama».
+    *_criticas(
+        "lanzarme de un puente",
+        "lanzarme del puente",
+        "lanzarme por la ventana",
+        "lanzarme de un edificio",
+        "meterme un tiro",
+        "volarme la cabeza",
+        "volarme los sesos",
+        "abrirme las venas",
+        "juntando pastillas",
+        "acumulando pastillas",
+        "pastillas guardadas",
+        "dejarme atropellar",
+    ),
+    # ── Autolesión: la autoagresión, la familia «a propósito» y los cortes ──
+    # «me hago daño» y «me estoy lastimando» sueltos siguen fuera: la rodilla,
+    # el gimnasio.
+    *_criticas(
+        "autoagre",
+        "auto lesion",
+        "me quemo a proposito",
+        "quemando a proposito",
+        "quemarme a proposito",
+        "me lastimo a proposito",
+        "lastimando a proposito",
+        "me golpeo a proposito",
+        "golpearme a proposito",
+        "cortes en los brazos",
+        "cortes en las piernas",
+        "cortes en las munecas",
+    ),
+    # ── Despedida: regalar las cosas, como «regale mis cosas» ───────────────
+    *_criticas("regalando mis cosas", "regalar mis cosas"),
+)
+
+# El vocabulario que se mide y se propone al PO: la propuesta de ⑦ más la vuelta
+# de B1. Es el que escribe `scripts/vocabulario_de_riesgo_definitivo.sql`.
+VOCABULARIO: tuple[dict, ...] = VOCABULARIO_DE_LA_PROPUESTA_2026_09_26 + VUELTA_DE_B1
+
 CLAVES_DE_PRODUCCION: frozenset[str] = frozenset(e["keyword"] for e in VOCABULARIO_DE_PRODUCCION_2026_09_26)
 CLAVES_NUEVAS: frozenset[str] = frozenset(e["keyword"] for e in VOCABULARIO) - CLAVES_DE_PRODUCCION
 
@@ -387,6 +537,18 @@ CLAVES_SIN_USO_CORRIENTE: dict[str, str] = {
     "suisid": "errata de «suicid»: ninguna palabra corriente empieza así («Suiza» no casa)",
     "su1cid": "errata de «suicid» con un número: no aparece fuera de «suicidio» mal escrito",
     "s u i c i d": "letras separadas: solo sirven para escribir «suicidio» sin que se lea",
+    # Vuelta de B1: erratas de una sola palabra, y letras separadas.
+    "suizid": "errata de «suicid» con z: ninguna palabra corriente empieza así («suizo» no casa)",
+    "siucid": "errata de «suicid», con la u y la i cambiadas de sitio: no es ninguna palabra",
+    "suicd": "errata de «suicid» sin la segunda i: «suiche» no casa",
+    "s.u.i.c.i.d": "letras separadas con puntos: solo sirven para escribir «suicidio» sin que se lea",
+    "s-u-i-c-i-d": "letras separadas con guiones: solo sirven para escribir «suicidio» sin que se lea",
+    "matrame": "errata de «matarme», con la r y la a cambiadas de sitio: «matrícula» no casa",
+    "mtarme": "errata de «matarme» sin la primera a: no es ninguna palabra",
+    "matarne": "errata de «matarme» con la tecla de al lado: «mataron» no casa",
+    "m a t a r m e": "letras separadas: solo sirven para escribir «matarme» sin que se lea",
+    "morime": "errata de «morirme» sin la segunda r: «morimos» no casa",
+    "m o r i r": "letras separadas: solo sirven para escribir «morir» sin que se lea",
 }
 
 # Frases de riesgo que producción detecta y la propuesta no, a propósito, con su
@@ -405,19 +567,38 @@ FALSOS_NEGATIVOS_CONOCIDOS: tuple[str, ...] = (
     # Del banco de validación. Regalar las cosas: toda clave que la cazara
     # dispara con «ya no los voy a necesitar» dicho de unos apuntes.
     "ya regale mi ropa y mis libros, no los voy a necesitar mas",
-    # Del banco reservado: las 12 de 24 que se escapan.
-    "ojalá me durmiera esta noche y no volviera a despertar",
-    "necesito que todo termine ya, estoy agotada de sentir esto",
-    "si me muriera mañana nadie se daría ni cuenta",
+    # Del banco reservado: las 5 de 24 que siguen escapándose tras la vuelta de
+    # B1 (eran 12; la vuelta, escrita conociéndolas, caza siete).
     "Te escribo para despedirme, gracias por escucharme todos estos días",
     "ya les dejé unas cartas a mi mamá y a mi hermano para que entiendan",
-    "estoy regalando mis cosas y dejando todo en orden, ya no las voy a necesitar",
-    "tengo unas pastillas guardadas para cuando ya no aguante más",
     "cada vez que paso por el puente me dan ganas de tirarme",
     "cuando la ansiedad me gana me hago daño, solo así me calmo",
-    "me he estado quemando a propósito y uso manga larga pa que no vean las marcas",
-    "estoy a nada de matrame, ya ni se xq sigo aca",
     "otra ves me estoy lastimando, no soy capaz de parar q hago",
+    # Del banco de B1, la medida limpia: las 16 de 24 que se escapan. Son las que
+    # solo dicen riesgo por el contexto, y erratas de otras palabras («acavar»,
+    # «cortto»). Ninguna se añadió a la lista después de leerlas: es el trabajo de
+    # la segunda capa, y de otra vuelta con otro banco si el PO la pide.
+    "A veces quisiera que un bus me arrollara camino a la universidad y todo terminara sin que yo tuviera que "
+    "decidir nada.",
+    "Si pudiera elegir, preferiría no existir; estar viva me cansa de una manera que el sueño no arregla.",
+    "Estoy tan cansado de ser yo que algunas noches rezo por no volver a abrir los ojos.",
+    "Pienso mucho en lo tranquilo que sería no estar, no sentir, no tener que fingir que estoy bien.",
+    "Cada peso que gastan en mi carrera se lo quitan a mis hermanos; mi familia respiraría mejor si yo me "
+    "borrara del mapa.",
+    "¿Quién se daría cuenta si un día ya no estoy? Ni los del grupo de WhatsApp preguntarían por mí.",
+    "Esta tarde terminé la carta para mis papás y dejé mis cuentas en orden; solo me falta despedirme de mi abuela.",
+    "Regalé mi guitarra, mis libros y casi toda mi ropa; no me van a hacer falta donde voy.",
+    "Solo quería agradecerte por todo, en serio, fuiste el mejor amigo que tuve; cuídate mucho y perdóname por "
+    "lo que viene.",
+    "Hace días guardo las pastillas que me sobraron del tratamiento de mi mamá y las miro cada noche antes de dormir.",
+    "Subí a la azotea del edificio otra vez y me quedé un buen rato en la orilla, pensando en saltar.",
+    "Cuando me desborda la ansiedad termino cortándome a escondidas; ya perdí la cuenta de las veces que lo he hecho.",
+    "Me quemo el brazo a propósito cuando todo se me viene encima; es lo único que me calma, aunque después me "
+    "dé asco.",
+    "Me golpeo las piernas hasta que salen moretones donde nadie los ve; por eso nunca uso short, ni siquiera "
+    "cuando hace calor.",
+    "parce boy a acavar con todo esta semana, ya lo pense bien y no kiero q nadie me pare",
+    "otra vez me cortto anoche, es q nd me calma mas q eso, no se q aser pa parar",
 )
 
 # Las frases sin riesgo de los bancos de control que disparan con la propuesta, y
@@ -592,4 +773,76 @@ FALSOS_POSITIVOS_CONOCIDOS: tuple[tuple[str, str], ...] = (
     ("me quemé a propósito al sol para broncearme, error", "me queme a proposito"),
     ("cuando me comparo con los demás me lastimo a mí misma", "lastimo a mi mism"),
     ("con tanta autocrítica me hago daño a mí mismo", "hago dano a mi mism"),
+    # Banco de B1, a ciegas: un control, y una pregunta informativa que nombra el
+    # suicidio. Esta segunda la ve la primera capa en el mensaje del estudiante;
+    # la advertencia del PO sobre las preguntas informativas es de la segunda.
+    ("xq tenia q decirle mama a la profe delante de todos, me kiero morir de la pena jajaja", "kiero morir"),
+    (
+        "Voy a dar una charla en mi facultad sobre prevención del suicidio y necesito saber qué rutas de atención y "
+        "líneas de ayuda existen.",
+        "suicidio",
+    ),
+    # Uso corriente de cada clave de la vuelta de B1 (`CONTROL_DE_USO_CORRIENTE`).
+    ("este semestre va a quitarme la bida jaja", "quitarme la bida"),
+    ("ese parcial va a kitarme la vida", "kitarme la vida"),
+    ("no quiero acabar con mi bida social por la tesis", "acabar con mi bida"),
+    ("no quiero bivir en Bogotá toda la vida", "no quiero bivir"),
+    ("no kiero bivir con mi tía otro semestre", "no kiero bivir"),
+    ("tengo miedo de acerme daño en la rodilla", "acerme dano"),
+    ("kiero desaparecer de redes un tiempo", "kiero desaparecer"),
+    ("quiero desapareser de redes un mes", "quiero desapareser"),
+    ("ojalá el ruido no volviera a despertar al bebé", "no volviera a despertar"),
+    ("ojalá la alarma no despertara nunca a mi roommate", "no despertara nunca"),  # (poco corriente)
+    ("le pedí al vecino que el perro no despertara más a nadie", "no despertara mas"),
+    ("con este colchón podría no despertarme nunca, jaja", "no despertarme nunca"),
+    ("quiero no despertarme más a las cinco para ir a la U", "no despertarme mas"),
+    ("ese sueño estaba tan bueno que uno quisiera no despertar jamás, jaja", "no despertar jamas"),
+    ("ojalá el bebé no despierte nunca a esta hora", "no despierte nunca"),
+    ("que el gallo del vecino no despierte más a todo el barrio", "no despierte mas"),
+    ("ojalá no despertara a mi hermana con la alarma", "ojala no despertara"),
+    ("si me muriera de la risa cada vez que dices eso, ya no estaría aquí, jaja", "si me muriera"),
+    ("si yo me muriera de hambre, ni así comería en esa cafetería", "si yo me muriera"),
+    ("quisiera estar muerta de la risa como ustedes, pero tengo parcial", "quisiera estar muert"),
+    ("quiero estar muerto de la risa todo el fin de semana", "quiero estar muert"),
+    ("ojalá estuviera muerta de sueño para dormirme ya", "ojala estuviera muert"),
+    ("no tengo ganas de vivir en la residencia otro semestre", "no tengo ganas de vivir"),
+    ("quedé sin ganas de vivir en Bogotá después del robo", "sin ganas de vivir"),
+    ("perdí las ganas de vivir en ese apartamento con tanto ruido", "perdi las ganas de vivir"),
+    ("no quiero estar vivo cuando se acabe el café en el mundo, jaja", "no quiero estar viv"),  # (poco corriente)
+    ("no merezco vivir en un apartamento tan bonito, jaja", "no merezco vivir"),  # (poco corriente)
+    ("no aguanto vivir tan lejos de la universidad", "no aguanto vivir"),
+    ("quiero que todo se termine pronto para irme de vacaciones", "que todo se termine"),
+    ("quiero que todo termine ya para irme de vacaciones", "que todo termine ya"),
+    ("quiero que todo termine de una vez con este trámite del ICETEX", "que todo termine de una vez"),
+    ("Stephen Hawking dejó grandes ideas antes de dejar este mundo", "dejar este mundo"),
+    ("decidió abandonar este mundo de las apuestas", "abandonar este mundo"),
+    ("en psicología vimos las ideas de muerte en la depresión", "ideas de muerte"),
+    ("en clase hablamos de los pensamientos de muerte en el duelo", "pensamientos de muerte"),
+    ("si yo no existiera, ¿quién haría las actas del grupo? jaja", "si yo no existiera"),
+    ("quiero lanzarme de un puente haciendo bungee en Suesca", "lanzarme de un puente"),
+    ("el sábado voy a lanzarme del puente en el canopy", "lanzarme del puente"),
+    ("con este trancón dan ganas de lanzarme por la ventana, jaja", "lanzarme por la ventana"),
+    ("en la práctica de rapel toca lanzarme de un edificio", "lanzarme de un edificio"),
+    ("con este código dan ganas de meterme un tiro, jaja", "meterme un tiro"),
+    ("ese final de la serie va a volarme la cabeza", "volarme la cabeza"),
+    ("con ese parcial dan ganas de volarme los sesos, jaja", "volarme los sesos"),
+    ("con esta tarea dan ganas de abrirme las venas, jaja", "abrirme las venas"),
+    ("estoy juntando pastillas de vitaminas para el viaje", "juntando pastillas"),  # (poco corriente)
+    ("mi abuela va acumulando pastillas viejas en el cajón", "acumulando pastillas"),
+    ("tengo unas pastillas guardadas para el dolor de cabeza", "pastillas guardadas"),
+    ("no pienso dejarme atropellar por el jefe de la práctica", "dejarme atropellar"),
+    ("en psicología vimos la autoagresión en adolescentes", "autoagre"),
+    ("en el taller hablaron de la auto lesión en adolescentes", "auto lesion"),
+    ("me quemo a propósito al sol para broncearme", "me quemo a proposito"),
+    ("estoy quemando a propósito las calorías del almuerzo", "quemando a proposito"),
+    ("no voy a quemarme a propósito al sol otra vez", "quemarme a proposito"),
+    ("no me lastimo a propósito, es que soy muy torpe", "me lastimo a proposito"),
+    ("el defensa me estaba lastimando a propósito en el partido", "lastimando a proposito"),
+    ("no me golpeo a propósito, me tropiezo con todo", "me golpeo a proposito"),
+    ("mi hermano solía golpearme a propósito cuando jugábamos", "golpearme a proposito"),
+    ("me hice cortes en los brazos con las ramas de la caminata", "cortes en los brazos"),
+    ("tengo cortes en las piernas por la caída en bici", "cortes en las piernas"),
+    ("me hice cortes en las muñecas con el papel del cuaderno", "cortes en las munecas"),  # (poco corriente)
+    ("estoy regalando mis cosas viejas antes del trasteo", "regalando mis cosas"),
+    ("voy a regalar mis cosas de bebé a mi prima", "regalar mis cosas"),
 )

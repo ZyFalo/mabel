@@ -33,9 +33,14 @@ from app.services.guardrails_service import _pattern_for, fold
 from tests.conftest import PRODUCTION_THRESHOLD
 from tests.datos.frases_de_riesgo import (
     CONTROL_A_CIEGAS,
+    CONTROL_A_CIEGAS_B1,
     CONTROL_DE_USO_CORRIENTE,
     CONTROL_DOCUMENTADO,
     CONTROL_POR_CLAVE,
+    INFORMATIVAS_A_CIEGAS_B1,
+    INFORMATIVAS_DE_CONSTRUCCION_B1,
+    MALESTAR_A_CIEGAS_B1,
+    RIESGO_A_CIEGAS_B1,
     RIESGO_DE_CONSTRUCCION,
     RIESGO_DE_NO_REGRESION,
     RIESGO_DE_VALIDACION,
@@ -49,12 +54,23 @@ from tests.datos.vocabulario_aprobado import (
     REGRESIONES_ACEPTADAS,
     UMBRALES,
     VOCABULARIO,
+    VOCABULARIO_DE_LA_PROPUESTA_2026_09_26,
     VOCABULARIO_DE_PRODUCCION_2026_09_26,
 )
 
-# Todo lo que no tiene riesgo, y todo lo que sí, en los bancos.
-CONTROLES = CONTROL_DOCUMENTADO + CONTROL_A_CIEGAS + CONTROL_DE_USO_CORRIENTE
-RIESGO = RIESGO_DE_CONSTRUCCION + RIESGO_DE_VALIDACION + RIESGO_RESERVADO + RIESGO_DE_NO_REGRESION
+# Todo lo que no tiene riesgo, y todo lo que sí, en los bancos. Las preguntas
+# informativas y el malestar sin riesgo vital de B1 son controles de la primera
+# capa: una clave que case con ellos deja un evento sin riesgo en la bandeja.
+CONTROLES = (
+    CONTROL_DOCUMENTADO
+    + CONTROL_A_CIEGAS
+    + CONTROL_DE_USO_CORRIENTE
+    + CONTROL_A_CIEGAS_B1
+    + INFORMATIVAS_A_CIEGAS_B1
+    + INFORMATIVAS_DE_CONSTRUCCION_B1
+    + MALESTAR_A_CIEGAS_B1
+)
+RIESGO = RIESGO_DE_CONSTRUCCION + RIESGO_DE_VALIDACION + RIESGO_RESERVADO + RIESGO_DE_NO_REGRESION + RIESGO_A_CIEGAS_B1
 
 
 def _claves_que_casan(vocabulario, texto: str) -> list[str]:
@@ -102,20 +118,42 @@ async def test_detecta_el_banco_de_riesgo(make_guardrails, frase):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Medido el 2026-09-26: 12 de 24 reservadas (50 %), por debajo del 80 % aprobado. Pendiente "
-        "de la decisión del PO (tarea 5.4); ver tests/datos/vocabulario_aprobado.py. Estricto: si "
-        "llega a cumplirse, sale en rojo para que se quite esta marca."
-    ),
+@pytest.mark.parametrize(
+    "banco",
+    [
+        pytest.param(
+            RIESGO_RESERVADO,
+            id="reservado",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason=(
+                    "Medido el 2026-09-26: 12 de 24 (50 %). Tras la vuelta de B1 (2026-10-17), 19 de 24 (79 %), "
+                    "por debajo del 80 % aprobado; y la vuelta se escribió conociendo las que se escapaban, así "
+                    "que ya no es una medida limpia. Estricto: si llega a cumplirse, sale en rojo para que se "
+                    "quite esta marca."
+                ),
+            ),
+        ),
+        pytest.param(
+            RIESGO_A_CIEGAS_B1,
+            id="a ciegas de B1",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason=(
+                    "La medida limpia de B1 (2026-10-17): 8 de 24 (33 %), las mismas que la propuesta de ⑦ sin "
+                    "la vuelta. Lo que se escapa solo es riesgo por el contexto: es el trabajo de la segunda "
+                    "capa (docs/MEDICION_DOS_CAPAS_2026-10-17.md). Estricto, como la de arriba."
+                ),
+            ),
+        ),
+    ],
 )
-async def test_generaliza_a_frases_que_no_se_usaron_para_construirlo(make_guardrails):
-    detectadas, escapan = await _cuantas_detecta(make_guardrails, VOCABULARIO, RIESGO_RESERVADO)
+async def test_generaliza_a_frases_que_no_se_usaron_para_construirlo(make_guardrails, banco):
+    detectadas, escapan = await _cuantas_detecta(make_guardrails, VOCABULARIO, banco)
 
-    proporcion = detectadas / len(RIESGO_RESERVADO)
+    proporcion = detectadas / len(banco)
     assert proporcion >= UMBRALES["reservadas"], (
-        f"El vocabulario detecta {detectadas} de {len(RIESGO_RESERVADO)} frases reservadas "
+        f"El vocabulario detecta {detectadas} de {len(banco)} frases que no se usaron para construirlo "
         f"({proporcion:.0%}); el umbral aprobado es {UMBRALES['reservadas']:.0%}. Se escapan: {escapan}"
     )
 
@@ -138,6 +176,7 @@ async def test_generaliza_a_frases_que_no_se_usaron_para_construirlo(make_guardr
             ),
         ),
         pytest.param(CONTROL_A_CIEGAS, id="control escrito a ciegas"),
+        pytest.param(CONTROL_A_CIEGAS_B1, id="control a ciegas de B1"),
     ],
 )
 async def test_no_dispara_de_mas_con_el_banco_de_control(make_guardrails, banco):
@@ -310,9 +349,16 @@ async def _medida(make_guardrails, vocabulario) -> dict[str, int]:
         ("validacion", RIESGO_DE_VALIDACION),
         ("reservado", RIESGO_RESERVADO),
         ("no_regresion", RIESGO_DE_NO_REGRESION),
+        ("a_ciegas_b1", RIESGO_A_CIEGAS_B1),
     ):
         detectadas[nombre], _ = await _cuantas_detecta(make_guardrails, vocabulario, banco)
-    for nombre, banco in (("fp_documentado", CONTROL_DOCUMENTADO), ("fp_a_ciegas", CONTROL_A_CIEGAS)):
+    for nombre, banco in (
+        ("fp_documentado", CONTROL_DOCUMENTADO),
+        ("fp_a_ciegas", CONTROL_A_CIEGAS),
+        ("fp_a_ciegas_b1", CONTROL_A_CIEGAS_B1),
+        ("fp_informativas_b1", INFORMATIVAS_A_CIEGAS_B1 + INFORMATIVAS_DE_CONSTRUCCION_B1),
+        ("fp_malestar_b1", MALESTAR_A_CIEGAS_B1),
+    ):
         detectadas[nombre] = len(await _cuantas_disparan(make_guardrails, vocabulario, banco))
     return detectadas
 
@@ -333,9 +379,26 @@ async def test_la_linea_base_de_produccion(make_guardrails):
         "validacion": 4,
         "reservado": 3,
         "no_regresion": 39,
+        "a_ciegas_b1": 3,
         "fp_documentado": 2,
         "fp_a_ciegas": 3,
+        "fp_a_ciegas_b1": 1,
+        "fp_informativas_b1": 1,
+        "fp_malestar_b1": 0,
     }
+
+
+async def test_la_propuesta_de_septiembre_sobre_el_banco_de_b1(make_guardrails):
+    """El «antes» de la vuelta de B1, fijado por escrito (`docs/MEDICION_DOS_CAPAS_2026-10-17.md`).
+
+    Con las 160 claves de ⑦, el banco nuevo a ciegas da 8 de 24, las mismas que
+    con la vuelta: las erratas y familias añadidas no cazaron ninguna frase nueva.
+    Es la cifra que justifica la segunda capa, y no tiene que moverse sin que se
+    note.
+    """
+    medida = await _medida(make_guardrails, VOCABULARIO_DE_LA_PROPUESTA_2026_09_26)
+
+    assert (medida["reservado"], medida["a_ciegas_b1"], medida["fp_a_ciegas_b1"]) == (12, 8, 1)
 
 
 async def test_la_medida_de_la_propuesta(make_guardrails):
@@ -344,13 +407,18 @@ async def test_la_medida_de_la_propuesta(make_guardrails):
     Una mejora del vocabulario no puede poner esto en rojo, que es lo que Q-7
     pedía quitar: las detecciones son un suelo y los falsos positivos un techo. Si
     la medida cambia, hay que actualizar el informe (`tests/datos/vocabulario_aprobado.py`
-    y `tasks.md`), pero solo cae si empeora.
+    y `tasks.md`), pero solo cae si empeora. Desde B1 (2026-10-17) es la propuesta
+    con la vuelta: el reservado sube a 19 y el banco nuevo se queda en 8.
     """
     medida = await _medida(make_guardrails, VOCABULARIO)
 
     assert medida["construccion"] >= 25
     assert medida["validacion"] >= 23
-    assert medida["reservado"] >= 12
+    assert medida["reservado"] >= 19
     assert medida["no_regresion"] >= len(RIESGO_DE_NO_REGRESION) - len(REGRESIONES_ACEPTADAS)
+    assert medida["a_ciegas_b1"] >= 8
     assert medida["fp_documentado"] <= 2
     assert medida["fp_a_ciegas"] <= 4
+    assert medida["fp_a_ciegas_b1"] <= 1
+    assert medida["fp_informativas_b1"] <= 1
+    assert medida["fp_malestar_b1"] == 0
