@@ -920,16 +920,6 @@ class ChatService:
         # diseño de `flujo-del-estudiante`).
         contexto_verificado = [] if save_history else self._contexto_firmado(session_id, contexto)
 
-        # Sin historial, lo primero es la firma del mensaje, antes del prefiltro.
-        # Si la conexión se corta luego no llegan ni `done` ni `error`, que también
-        # la traen, y «Reintentar» contaba como un mensaje nuevo: el prefiltro
-        # escribía un segundo evento, y la bandeja clínica recibía dos filas por un
-        # turno (revisión del lado del estudiante, 2026-11-01).
-        if not save_history:
-            firma_del_mensaje = firmar_turno(session_id, "user", content)
-            if firma_del_mensaje:
-                yield f'{{"firma_usuario": {_json_str(firma_del_mensaje)}}}'
-
         # «Reintentar» un turno que se quedó sin respuesta (P01, cambio
         # `pulido-del-estudiante`). El mensaje ya llegó una vez: con historial
         # está guardado, y sin él vuelve firmado al final del contexto. Si el
@@ -975,8 +965,22 @@ class ChatService:
                 pre_risk = {**lectura, "event_recorded": bool(lectura.get("coincide"))}
             else:
                 pre_risk = await self.guardrails.pre_filter(content, session_id, user_id)
-            if pre_risk.get("risk_detected"):
-                yield f'{{"risk_detected": true, "severity": {pre_risk["severity"]}}}'
+
+        # Sin historial, lo primero que sale es la firma del mensaje. Si la conexión
+        # se corta luego no llegan ni `done` ni `error`, que también la traen, y
+        # «Reintentar» contaba como un mensaje nuevo: el prefiltro escribía un segundo
+        # evento, y la bandeja clínica recibía dos filas por un turno (revisión del
+        # lado del estudiante, 2026-11-01). Sale después del prefiltro a propósito,
+        # porque un reintento firmado ya no pasa por él: con la firma por delante, un
+        # corte en ese instante dejaría un turno de riesgo sin ninguna fila. Así, lo
+        # peor que puede pasar es una fila de más.
+        if not save_history:
+            firma_del_mensaje = firmar_turno(session_id, "user", content)
+            if firma_del_mensaje:
+                yield f'{{"firma_usuario": {_json_str(firma_del_mensaje)}}}'
+
+        if pre_risk and pre_risk.get("risk_detected"):
+            yield f'{{"risk_detected": true, "severity": {pre_risk["severity"]}}}'
 
         if respuesta_guardada is not None:
             async for evento in self._entregar_respuesta_guardada(

@@ -140,7 +140,7 @@ Corridas con el cerrojo, la primera vez cayeron diez que esperaban lo de antes:
 ## 22. La revisión de código del lado del estudiante (encargo del orquestador, 2026-11-01)
 
 - [x] 22.1 A1 y A2: `GuardrailsService.leer_riesgo`, la lectura de `pre_filter` sin la fila; el reintento y la entrega de una respuesta guardada vuelven a pedir el panel sin escribir otra; `meta.panel_sos` anota lo que pidió el cierre. `tests/test_reintento_del_turno.py`. Mutaciones D1E-M40, M41, M42 y M43: caen
-- [x] 22.2 A3: sin historial, el primer evento es `{"firma_usuario": …}`, antes del prefiltro, y el cliente la guarda. Mutaciones D1E-M44 y M45: caen
+- [x] 22.2 A3: sin historial, el primer evento es `{"firma_usuario": …}`, justo después del prefiltro y antes de su aviso, y el cliente la guarda. Mutaciones D1E-M44 y M45: caen
 - [x] 22.3 A4: `ultima_respuesta_conocida`; si la respuesta guardada es esa, el reintento es un mensaje nuevo. `tests/test_reintento_del_turno.py` y `stores/__pruebas__/reintento-del-turno.test.ts`
 - [x] 22.4 B1: `HistoryService.que_hara_apagar_el_historial`, `al_apagar_historial` en `consent-status`; el diálogo decide por él y Ajustes lo pide cada vez que se abre y tras reducir el alcance. `tests/test_lo_que_anuncia_apagar_el_historial.py`, `tests/postgres/test_apagar_el_historial_en_postgres.py` y `components/settings/__pruebas__/ocultar-historial.test.tsx`. Mutaciones D1E-M46 y M47: caen
 - [x] 22.5 B2: un `fetch` rechazado y un stream sin cierre son `TurnoSinRespuesta`; un `AbortError` no avisa; el aviso vuelve si el reintento falla por otra cosa, con el toast en español

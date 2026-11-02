@@ -496,14 +496,16 @@ class TestLaRespuestaGuardadaPideElPanelComoSuCierre:
 class TestSinHistorialLaFirmaEsLoPrimero:
     """Tras un corte no hay `done` ni `error`: la firma ya tiene que haber llegado (A3)."""
 
-    async def test_el_primer_evento_es_la_firma_antes_que_el_prefiltro(self, guardrails):
+    async def test_el_primer_evento_es_la_firma_con_el_evento_ya_escrito(self, guardrails):
         h = montar(save_history=False, modelo=Modelo(RESPUESTA), guardrails=guardrails)
 
         salida = h.servicio.send_message(h.sesion.id, h.sesion.user_id, RIESGO)
         primero = json.loads(await salida.__anext__())
 
         assert primero == {"firma_usuario": firmar_turno(h.sesion.id, "user", RIESGO)}
-        assert guardrails.events == [], "el prefiltro corrió antes de mandar la firma"
+        # Un reintento firmado no pasa por el prefiltro. Si la firma saliera antes de
+        # escribir el evento, un corte en ese instante dejaría el turno sin ninguna fila.
+        assert len(guardrails.events) == 1, "la firma salió antes de escribir el evento del turno"
         await salida.aclose()
 
     async def test_con_historial_no_hay_firma(self, guardrails):
