@@ -162,6 +162,9 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 73 | La entrada (P08b) | La lámina de Mabel, centrada en el panel rojo; y su retrato, también centrado encima de «Hola, bienvenido/a», con los tamaños ajustados para que quepa (en las demás pantallas de entrada, solo si cabe sin empujar la acción principal) | — |
 | 74 | El texto de la pantalla de consentimiento | La opción «También para el estudio de la universidad» deja de prometer «cómo evoluciona el bienestar entre el principio y el final, y la calidad de las respuestas»: dice «cuánto se usa Mabel, tus respuestas al check-in, las señales de riesgo registradas y las valoraciones que le das al terminar una conversación». Sale con el rediseño | Sí |
 | 75 | Lo que queda de ⑫ y ⑮ | Se hace antes de terminar: la siembra y el job de e2e (⑫), y E-5 y PER2-05 (⑮). No se aplaza con ⑨ ⑩ ⑪ ⑯ | No |
+| 76 | Quién aprueba los despliegues retenidos | Durante el cierre, el orquestador los aprueba desde el Chrome del PO, solo sobre un commit ya validado, y comprueba producción enseguida. Al final la retención resultó ser el vínculo de Railway con GitHub, que el PO volvió a conectar (`docs/DEPLOY_RUNBOOK.md` §6.0) | No |
+| 77 | Copia de la base antes del rediseño | Sin copia: son datos de prueba, y las dos tablas que borra la migración 016 tenían 0 filas, comprobado en solo lectura justo antes de desplegar (2026-11-02) | No |
+| 78 | Lo que solo puede hacer el PO | Activar Mabel-Gemma4 v1 en Configuración, desplegar Modal con `max_inputs` 32 y crear el cron del resumen diario quedan para más adelante; mientras tanto producción responde con Gemini | No |
 
 ---
 
