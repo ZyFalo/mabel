@@ -1,5 +1,7 @@
 # Consentimiento informado v3.2 — borrador para publicar
 
+> **Publicado en producción como versión 3.4 el 2026-11-02.** El texto es el bloque «Texto para pegar en el panel» de este documento, con la línea de versión cambiada a «Versión 3.4». La 3.2 se publicó primero con el documento entero, notas internas incluidas, y la 3.3 fue un paso intermedio: las dos se archivaron sin que nadie las aceptara. Una versión publicada no se edita, así que la siguiente revisión del texto será la 3.5.
+
 **Estado**: redactado el 2026-09-17 como 3.1, **realineado el 2026-10-17** con las decisiones del plan de cierre (`docs/PLAN_DE_CIERRE_2026-10-13.md`, §2) y el **2026-10-18** con las del estudio (63 a 66: una sola encuesta final, fuera de la aplicación). **Se publica como 3.2**, porque la 3.1 ya está publicada: el borrador del 2026-09-17, con valores provisionales, lleva activo en producción desde el 2026-09-18. Este documento decía, por error, que no se había publicado; se comprobó en la base el 2026-11-01. **No es el texto definitivo**: faltan los cinco datos del PO, listados abajo.
 
 ## Por qué existe este documento

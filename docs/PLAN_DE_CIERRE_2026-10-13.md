@@ -352,6 +352,16 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 
 ## 7. Estado
 
+**Al 2026-11-02 (mañana), en producción** (`soymabel.com`, versión 1.0.0):
+- La primera tanda (sesiones revocables, cabeceras, detección en dos capas, saludo con latido, resumen diario, motores declarados), desde las 7:00. Railway había perdido el vínculo con GitHub; el PO lo reconectó (`docs/DEPLOY_RUNBOOK.md` §6.0).
+- El rediseño D1, el retiro del estudio (migraciones 016 a 018), la institución en un sitio (C2) y el rendimiento (E-5, PER2-05), desde las 7:03.
+- La entrada sin el círculo, con el escudo y mitad y mitad (decisión 79), y la lámina como polaroid (decisión 80).
+- Modal redesplegado con `max_inputs` 32 y la imagen fijada; motor activo **Mabel-Gemma4 v1** desde las 9:54.
+- Consentimiento publicado como **3.4** (el texto de `docs/CONSENTIMIENTO_v3.2.md`), sin aceptaciones de las versiones intermedias.
+- Los dos crons, configurados a mano (`cron-resumen` a las 7:00 de Bogotá y `cron-redact` a las 22:00).
+
+Queda del PO: la cuenta de revisión clínica, la encuesta en Google Forms, rotar las claves, los tres SQL (la limpieza, justo antes del piloto) y los datos de la tesis y los manuales.
+
 | Bloque | Cambio | Estado |
 |---|---|---|
 | A | A1 `arreglos-de-la-ronda-3` | **Desplegado** el 2026-10-13: `d00217d`, en `master` como `f364eca` |
