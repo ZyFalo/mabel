@@ -198,9 +198,10 @@ class GreetingResponse(BaseModel):
 
 
 class FalloDelSaludo(BaseModel):
-    """El evento del stream del saludo cuando el proveedor falla (tercera revisión, 2026-10-18).
+    """El evento del stream del saludo cuando no llega (tercera y cuarta revisión, 2026-10-18).
 
-    No es `{"greeting": null}`, que el cliente lee como «ya se dio»: con este, la
+    Porque falló el proveedor, o porque el modelo degeneró, llegó a su tope o no dijo
+    nada. No es `{"greeting": null}`, que el cliente lee como «ya se dio»: con este, la
     espera termina con un aviso, y el siguiente intento genera el saludo. `error`
     es el aviso que debe leer el estudiante, o `null` si vale el de su pantalla.
     """

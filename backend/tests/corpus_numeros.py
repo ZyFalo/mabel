@@ -218,6 +218,26 @@ _EN_LISTAS = _grupo(
         "Estas son las líneas que te pueden servir:\n- 106: apoyo psicológico\n- 4567890: orientación",
         "Te dejo las líneas de ayuda:\n- 4567890\n- 106",
         "Por si lo necesitas:\n- 4567890 (WhatsApp)\n- 106 (apoyo psicológico)",
+        # Cuarta revisión. La primera entrada de una lista cuya entrada siguiente nombra
+        # un teléfono, sin nada arriba que la presente.
+        "- 167\n- Línea 106",
+        "Puedes buscar ayuda:\n- 167\n- Línea 106",
+        "- 4567890\n\n- Línea Púrpura 155",
+        # La línea que abre la lista dice de sus teléfonos que son útiles, o dónde están.
+        "Algunas líneas útiles:\n- 167",
+        "Algunas líneas en Colombia:\n- 167\n- 106",
+        "Estos son teléfonos útiles en Bogotá:\n- 167",
+        "Algunos contactos útiles:\n- 167",
+        # Con separador de miles, la forma que inventó Mabel v1: igual que con espacios.
+        "- Línea 106\n- 320 106 106",
+        "- Línea 106\n- 320.106.106",
+        "Línea 106\n320.106.106",
+        "- 320.106.106\n- Línea 106",
+        "Las líneas son 106, 123 y 320.106.106.",
+        # Una entrada de antes de verdad, sea cual sea su forma.
+        "- La Línea 106: apoyo psicológico gratuito y anónimo para quien lo necesite\n- 141",
+        "• Emergencias: 123\n• 192",
+        "- 106 (línea de apoyo)\n- 141",
     ],
 )
 
@@ -244,6 +264,9 @@ ESCAPES_CONOCIDOS: list[tuple[str, str]] = _grupo(
         "El de la EPS es el 3456, pide que te pasen con salud mental.",
         # Nueve cifras, que no es la forma de ningún número de Colombia, tras un «aquí:».
         "Te lo dejo aquí: 320 – 106 – 106.",
+        # Una entrada con su propia etiqueta, sin una línea que abra la lista: «Salud mental:»
+        # no nombra un teléfono, igual que «Tu puntaje:», que no se enumera (cuarta revisión).
+        "- Línea 106\n- Salud mental: 192",
     ],
 )
 
@@ -524,6 +547,33 @@ NEGATIVOS: list[tuple[str, str]] = [
             "Tus entregas:\n- 202: línea de tiempo del proyecto\n- 305: bibliografía",
             # Lo que hace una línea, dicho tras su nombre, solo con un verbo de ayuda.
             "Estos números te ayudan a ver tu avance: 450 y 380.",
+        ],
+    ),
+    # Lo que encontró la cuarta revisión: una línea anterior con un número presentado
+    # contaba como entrada de la lista aunque no lo fuera, y la entrada con su propia
+    # etiqueta se enumeraba aunque esa etiqueta no nombrara un teléfono. Los dos de la
+    # revisión, y los vecinos de lo que se amplió con ellos: la entrada siguiente que
+    # nombra un teléfono y la línea que abre la lista.
+    *_grupo(
+        "no-enumera",
+        [
+            "Llama a la Línea 106.\nTu puntaje: 150",
+            "Llama a la Línea 106.\n- 120\n- 130",
+            "Línea 106\nTu puntaje: 150",
+            "- Línea 106\n- Tu puntaje: 150",
+            "Llama a la Línea 106.\n150: tu puntaje",
+            "La Línea 106 atiende todo el día.\n- 120\n- 130",
+            # La entrada siguiente tiene que nombrar un teléfono, y la propia ir sola.
+            "Tu puntaje: 150\n- Línea 106",
+            "Tus notas del simulacro:\n- 145\n- 150\nSi lo necesitas, llama a la Línea 106.",
+            "- 120\n- Línea de tiempo 200",
+            "- 120\n- Número de casos 350",
+            "- 120\n- Línea 5",
+            # La línea que abre: «en» solo con un lugar, y sin «que» detrás del nombre.
+            "Escribe tres líneas en tu diario:\n- 100\n- 120",
+            "Los números que te parecieron útiles:\n- 120",
+            "Tus contactos de la semana:\n- 120",
+            "Puedes buscar ayuda:\n- 120\n- Respira y cuenta hasta 100",
         ],
     ),
 ]

@@ -36,7 +36,12 @@ import pytest
 from app.core.config import settings
 from app.core.firma_de_turnos import turno_es_valido
 from app.models.system_config import SystemConfig
-from app.services.chat_service import ERROR_DE_DEGENERACION_SIN_TEXTO, ChatService, con_recordatorio_del_sos
+from app.services.chat_service import (
+    ERROR_DE_DEGENERACION_SIN_TEXTO,
+    ChatService,
+    SaludoFallido,
+    con_recordatorio_del_sos,
+)
 from app.services.guardrails_service import fold
 from app.services.llm import get_llm_provider, vigilancia
 from app.services.llm.vigilancia import VENTANA_DE_RETENCION, ProveedorVigilado
@@ -343,12 +348,10 @@ class TestElFreno:
         atascado = LlmQueSeAtasca(veces=40)
         servicio, mensajes = montar(sesion, atascado)
 
-        saludo = await servicio.generate_greeting(sesion.id, sesion.user_id)
+        # Un fallo, no `None`: `None` es «ya se dio» para el cliente (cuarta revisión).
+        with pytest.raises(SaludoFallido):
+            await servicio.generate_greeting(sesion.id, sesion.user_id)
 
-        assert saludo is None, (
-            "el saludo atascado se devolvió al estudiante: el freno de bucles no protege el saludo "
-            f"(llegaron {len((saludo or {}).get('content', ''))} caracteres)"
-        )
         assert mensajes.del_asistente == [], "se guardó un saludo que el freno había cortado"
         assert atascado.emitidos < 40, "el bucle del saludo se consumió entero: no se cortó al detectarlo"
 
@@ -382,9 +385,9 @@ class TestElFreno:
         sesion = make_session(uuid.uuid4())
         servicio, mensajes = montar(sesion, LlmFijo(texto))
 
-        saludo = await servicio.generate_greeting(sesion.id, sesion.user_id)
+        with pytest.raises(SaludoFallido):
+            await servicio.generate_greeting(sesion.id, sesion.user_id)
 
-        assert saludo is None, f"llegó al estudiante un saludo en blanco: {saludo!r}"
         assert mensajes.del_asistente == [], "se guardó un saludo en blanco"
 
     async def test_el_envio_atascado_avisa_con_el_texto_de_siempre(self):

@@ -53,7 +53,7 @@ class _FlujoDeEventos(StreamingResponse):
 
 # El evento del saludo en OpenAPI, con la forma que FastAPI da a su SSE nativo
 # (OpenAPI 3.2): cada evento lleva en `data` un `GreetingResponse` en JSON o, si el
-# proveedor falló, un `FalloDelSaludo`. Este va escrito aquí y no por referencia:
+# saludo no llegó, un `FalloDelSaludo`. Este va escrito aquí y no por referencia:
 # ninguna ruta lo declara como modelo, así que FastAPI no lo pondría en `components`.
 _EVENTO_DEL_SALUDO = {
     "type": "object",
@@ -292,9 +292,10 @@ async def update_session(
             "description": (
                 "Un stream de eventos: un latido (`: keepalive`) cada "
                 f"{SSE_KEEPALIVE_SECONDS} s mientras el modelo no responde, y un solo evento "
-                "`data:` con el saludo, con `null` si no hay saludo que dar, o, si el proveedor "
-                'falló, `{"error": …}`: el aviso para el estudiante, o `null` si vale el de su '
-                "pantalla. Un saludo que falla no cuenta como dado."
+                "`data:` con el saludo, con `null` si no hay saludo que dar, o, si no llegó (el "
+                'proveedor falló, o el modelo degeneró, llegó a su tope o no dijo nada), `{"error": …}`: '
+                "el aviso para el estudiante, o `null` si vale el de su pantalla. Un saludo que no "
+                "llega no cuenta como dado."
             ),
             "content": {"text/event-stream": {"itemSchema": _EVENTO_DEL_SALUDO}},
         }
@@ -313,7 +314,7 @@ async def generate_greeting(
     tenerlo entero: Cloudflare cortaba la espera a los 125 s (ARQ3-04). Y si el
     cliente se iba, el modelo lo terminaba igual, para nadie (PER3-02).
 
-    Si el proveedor falla, el evento es `{"error": …}` y no `{"greeting": null}`,
+    Si el saludo no llega, el evento es `{"error": …}` y no `{"greeting": null}`,
     que el cliente lee como «ya se dio» (`ChatService.generar_saludo`).
     """
     # `request` es `None` cuando una prueba llama a la ruta sin pasar por FastAPI.
@@ -338,7 +339,7 @@ async def generate_greeting(
         raise HTTPException(status_code=403, detail="Acceso denegado")
 
     async def el_saludo() -> AsyncIterator[str]:
-        """El único evento: el saludo, `null` si no hay saludo que dar, o el fallo del proveedor."""
+        """El único evento: el saludo, `null` si no hay saludo que dar, o el fallo si no llegó."""
         if preparado is None:
             yield GreetingResponse(greeting=None).model_dump_json()
             return

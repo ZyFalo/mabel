@@ -40,6 +40,8 @@ from app.services.chat_service import SaludoFallido
 from app.services.llm import AdaptadorSinConfigurar
 from app.services.llm.motores import MABEL_GEMMA4_V1
 from tests.support import evento_del_saludo
+from tests.test_cierre_del_turno import LlmFijo, LlmQueSeAtasca
+from tests.test_comportamiento_del_modelo import ModeloQueLlegaAlTope
 from tests.test_memoria_sin_historial import SALUDO, ModeloQueAnota, enviar, montar
 from tests.test_saludo_con_latido import app_minima
 
@@ -80,6 +82,117 @@ async def pedir_saludo(h) -> httpx.Response:
     transporte = httpx.ASGITransport(app=app_minima(h), raise_app_exceptions=True)
     async with httpx.AsyncClient(transport=transporte, base_url="http://prueba") as cliente:
         return await cliente.post(f"/sessions/{h.sesion.id}/greeting")
+
+
+# --- El saludo que no llega: el modelo responde, pero no es un saludo --------------
+
+
+class PrimeroNoSaluda(ModeloQueAnota):
+    """La primera llamada la responde `otro`, que no da un saludo; las siguientes, `SALUDO`."""
+
+    def __init__(self, otro) -> None:
+        super().__init__([SALUDO])
+        self.otro = otro
+
+    async def generate_stream(self, messages, system_prompt, config=None, usage_sink=None):
+        if self.llamadas:
+            async for trozo in super().generate_stream(messages, system_prompt, config, usage_sink):
+                yield trozo
+            return
+        self.llamadas.append([dict(m) for m in messages])
+        async for trozo in self.otro.generate_stream(messages, system_prompt, config, usage_sink):
+            yield trozo
+
+
+NO_ES_UN_SALUDO = {
+    "degenerado": (lambda: LlmQueSeAtasca(veces=40), "degeneracion"),
+    "al-tope": (lambda: ModeloQueLlegaAlTope("Hola, qué bueno leerte. Cuéntame cómo llegas hoy."), "largo"),
+    "al-tope-sin-texto": (lambda: ModeloQueLlegaAlTope("**"), "largo"),
+    "vacio": (lambda: LlmFijo(""), "vacia"),
+    "en-blanco": (lambda: LlmFijo(" \n\t "), "vacia"),
+    "solo-marcas": (lambda: LlmFijo("**"), "vacia"),
+}
+CADA_SALUDO_QUE_NO_LLEGA = pytest.mark.parametrize("caso", list(NO_ES_UN_SALUDO))
+
+
+class TestElSaludoQueNoLlega:
+    """Cuarta revisión: un saludo degenerado, cortado por el tope o sin texto tampoco se
+    ha dado. Devolvía `None`, y el stream emitía `{"greeting": null}`, que el cliente lee
+    como «ya se dio»: ni saludo, ni aviso, y con la respuesta vacía ni siquiera un log.
+    Va por el mismo camino que el fallo del proveedor."""
+
+    @HISTORIAL
+    @CADA_SALUDO_QUE_NO_LLEGA
+    async def test_es_un_fallo_y_no_cuenta_como_dado(self, caso, save_history):
+        h = montar(save_history=save_history, modelo=PrimeroNoSaluda(NO_ES_UN_SALUDO[caso][0]()))
+
+        with pytest.raises(SaludoFallido) as fallo:
+            await h.servicio.generate_greeting(h.sesion.id, h.sesion.user_id)
+
+        assert fallo.value.aviso is None, f"vale el aviso de la pantalla, y trajo {fallo.value.aviso!r}"
+        assert h.mensajes.creados == [], "se guardó un saludo que no llegó"
+        assert "saludo_generado_at" not in (h.sesion.meta or {}), "un saludo que no llegó quedó marcado"
+
+    @HISTORIAL
+    @CADA_SALUDO_QUE_NO_LLEGA
+    async def test_el_siguiente_intento_lo_genera(self, caso, save_history):
+        h = montar(save_history=save_history, modelo=PrimeroNoSaluda(NO_ES_UN_SALUDO[caso][0]()))
+
+        with pytest.raises(SaludoFallido):
+            await h.servicio.generate_greeting(h.sesion.id, h.sesion.user_id)
+        saludo = await h.servicio.generate_greeting(h.sesion.id, h.sesion.user_id)
+
+        assert saludo is not None and saludo["content"] == SALUDO, "tras el fallo, el saludo no se volvió a intentar"
+
+    @CADA_SALUDO_QUE_NO_LLEGA
+    async def test_queda_en_el_log_con_su_motivo_y_sin_texto(self, caso, caplog):
+        fabrica, motivo = NO_ES_UN_SALUDO[caso]
+        h = montar(save_history=False, modelo=PrimeroNoSaluda(fabrica()))
+
+        with caplog.at_level(logging.WARNING, logger="app.services.chat_service"):
+            with pytest.raises(SaludoFallido):
+                await h.servicio.generate_greeting(h.sesion.id, h.sesion.user_id)
+
+        registros = [r.getMessage() for r in caplog.records if "Saludo sin generar" in r.getMessage()]
+        assert registros, f"el saludo que no llegó no dejó rastro en el log: {caplog.text!r}"
+        assert motivo in registros[0] and str(h.sesion.id) in registros[0], (
+            f"el log no dice por qué no llegó el saludo ni de qué conversación: {registros[0]!r}"
+        )
+        assert "Hola" not in caplog.text, f"el log lleva texto del saludo: {caplog.text!r}"
+
+    @HISTORIAL
+    @CADA_SALUDO_QUE_NO_LLEGA
+    async def test_por_http_llega_un_fallo_y_no_un_saludo_dado(self, caso, save_history):
+        h = montar(save_history=save_history, modelo=PrimeroNoSaluda(NO_ES_UN_SALUDO[caso][0]()))
+
+        primero = await pedir_saludo(h)
+        segundo = await pedir_saludo(h)
+
+        assert primero.status_code == 200, primero.text
+        assert evento_del_saludo(primero.text) == {"error": None}, (
+            f"un saludo que no llegó salió como «{primero.text.strip()}»: con "
+            '`{"greeting": null}` el cliente lo da por dado y no avisa'
+        )
+        assert evento_del_saludo(segundo.text)["greeting"]["content"] == SALUDO
+
+    @HISTORIAL
+    async def test_una_recarga_tras_el_saludo_sigue_siendo_ya_se_dio(self, save_history):
+        """Lo otro: si Mabel ya saludó, el evento sigue siendo `{"greeting": null}`, sin llamar al modelo."""
+        h = montar(save_history=save_history, modelo=ModeloQueAnota([SALUDO]))
+
+        primero = await pedir_saludo(h)
+        if save_history:
+            # El doble de mensajes no los devuelve: aquí, como la base, ya tiene el saludo.
+            h.mensajes.list_by_session = _ya_tiene_un_mensaje
+        segundo = await pedir_saludo(h)
+
+        assert evento_del_saludo(primero.text)["greeting"]["content"] == SALUDO
+        assert evento_del_saludo(segundo.text) == {"greeting": None}
+        assert len(h.modelo.llamadas) == 1, "una recarga volvió a llamar al modelo"
+
+
+async def _ya_tiene_un_mensaje(session_id):
+    return [object()]
 
 
 # --- En el servicio ------------------------------------------------------------

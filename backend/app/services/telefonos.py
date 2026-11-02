@@ -39,9 +39,12 @@ con su unidad, dinero ni porcentajes— y difieren en cuánto exigen:
     el», con «recuerda:», o con «es la del…» detrás;
   - en una lista, la entrada que es solo un número la presenta su etiqueta
     («4455: Bienestar UMB», «141 (ICBF)») o, si es una línea 1XX o un número de
-    siete o más, la lista: una entrada de antes con un número presentado, o la
-    línea que la abre, leída con las reglas de arriba («Llama a:», «Estas son
-    las líneas de ayuda:»; no «Revisemos los números que mencionaste:»);
+    siete o más, la lista: la línea que la abre, leída con las reglas de arriba y
+    con lo que dice de sus teléfonos («Llama a:», «Estas son las líneas de ayuda:»,
+    «Algunos contactos útiles:», «Líneas en Colombia:»; no «Revisemos los números
+    que mencionaste:»); o, sin una etiqueta suya delante («Tu puntaje: 150» no se
+    enumera), una entrada vecina: la de antes, con un número presentado («- Línea
+    106» / «- 141»), o la siguiente, si nombra un teléfono («- 167» / «- Línea 106»);
   - de cuatro a seis cifras, solo un código que se marca («#774») o una extensión
     («ext. 4321»).
   Un verbo suelto en la oración no basta: «Escríbele a tu profesor de Cálculo
@@ -477,6 +480,22 @@ _ETIQUETA_QUE_PRESENTA = re.compile(
 )
 _UN_DIGITO = re.compile(r"\d")
 LINEAS_DE_LISTA_ANTES = 3
+# La línea que abre una lista puede decir además de sus teléfonos que son útiles o dónde
+# están, y llamarlos contactos: «Algunas líneas útiles:», «Estos son teléfonos útiles en
+# Bogotá:», «Algunos contactos útiles:» (cuarta revisión de lo integrado). Solo ahí, donde
+# el número aún tiene que ir solo en su entrada: «el número en Bogotá es 350» no presenta
+# nada. El lugar es una lista cerrada, y nada más cabe tras el nombre, para que «tres
+# líneas en tu diario:» o «los números que mencionaste:» sigan sin presentar nada.
+_ABRE_UNA_LISTA = re.compile(
+    r"\b(?:l[ií]neas?|n[uú]meros?|tel[eé]fonos?|celulares|contactos?)(?:\s+[uú]til(?:es)?)?"
+    r"(?:\s+en\s+(?:colombia|bogot[aá]|el\s+pa[ií]s|tu\s+ciudad))?\s*:?\s*$",
+    re.I,
+)
+# Una entrada de una lista, leída desde detrás de su número: el número solo, o con lo
+# que quiera decir de él tras un signo, tan largo como sea, porque ya llegó entero.
+_DETRAS_DE_UNA_ENTRADA = re.compile(r"\s*(?:[:,(–—-].*)?[.;]?\s*")
+_ENTRADA_SIGUIENTE = re.compile(r"\s*\n\s*(?:[-•+–]|\d{1,2}[.)])?\s*(?P<delante>[^\d\n]+)\d{3}")
+_ARTICULO = re.compile(r"\s*(?:(?:la|el|su|tu)\s+)?", re.I)
 
 
 def _limites_de_la_linea(texto: str, posicion: int) -> tuple[int, int]:
@@ -486,13 +505,46 @@ def _limites_de_la_linea(texto: str, posicion: int) -> tuple[int, int]:
 
 
 def _presenta_lo_que_sigue(linea: str) -> bool:
-    """¿Presentaría `linea` un número que viniera justo detrás? Con la lectura de siempre:
-    «Llama a:», «Estas son las líneas de ayuda:», «Bienestar UMB:»."""
+    """¿Presentaría `linea` un número que viniera justo detrás? Con la lectura de siempre
+    («Llama a:», «Estas son las líneas de ayuda:», «Bienestar UMB:») y lo que solo dice
+    la línea que abre una lista («Algunas líneas útiles:», `_ABRE_UNA_LISTA`)."""
     antes = linea.rstrip()[-CARACTERES_ANTES:]
     if _PRE_VERBO.search(antes) or _PRE_ENTIDAD.search(antes) or _PRE_EMOJI.search(antes):
         return True
+    if _ABRE_UNA_LISTA.search(antes):
+        return True
     nombre = _PRE_NOMBRE.search(antes)
     return nombre is not None and _nombra_un_telefono(nombre, nombre.group("complemento") or "")
+
+
+def _solo_nombra_un_telefono(delante: str) -> bool:
+    """¿Es `delante`, lo que va delante de un número en su línea, solo el nombre de un
+    teléfono? «Línea», «La línea de ayuda:», «WhatsApp». No «Llama a la Línea»."""
+    nombre = _PRE_NOMBRE.match(delante, _ARTICULO.match(delante).end())
+    return nombre is not None and _nombra_un_telefono(nombre, nombre.group("complemento") or "")
+
+
+def _es_una_entrada(linea: str, numero: int) -> bool:
+    """¿Es `linea` una entrada de una lista, con el número que empieza en `numero`?
+
+    Su viñeta, si la lleva, el número, y delante solo una etiqueta o el nombre de un
+    teléfono («- Línea 106», «• ICBF: 141», «1. 106 (apoyo psicológico)»). Una oración
+    que menciona el número no lo es: «Llama a la Línea 106.» no enumera lo que sigue
+    (cuarta revisión de lo integrado).
+    """
+    grupo = _GRUPOS.match(linea, numero)
+    if grupo is None or _DETRAS_DE_UNA_ENTRADA.fullmatch(linea, grupo.end()) is None:
+        return False
+    delante = _VINETA.sub("", linea[:numero], count=1)
+    return not delante.strip() or _ETIQUETA_DELANTE.fullmatch(delante) is not None or _solo_nombra_un_telefono(delante)
+
+
+def _la_entrada_siguiente_nombra_un_telefono(texto: str, fin_de_la_linea: int) -> bool:
+    """¿Es la línea siguiente una entrada que nombra un teléfono con su número, «- Línea
+    106»? Se lee solo lo que hay en `texto`, la ventana del número: basta para el nombre
+    y el principio del número, y así se decide lo mismo en trozos que entero."""
+    siguiente = _ENTRADA_SIGUIENTE.match(texto, fin_de_la_linea)
+    return siguiente is not None and _solo_nombra_un_telefono(siguiente.group("delante"))
 
 
 def _en_una_lista_de_lineas(texto: str, inicio: int, fin: int, digitos: str, anteriores: tuple[int, ...]) -> bool:
@@ -508,12 +560,16 @@ def _en_una_lista_de_lineas(texto: str, inicio: int, fin: int, digitos: str, ant
     - su etiqueta de detrás, si nombra una entidad o un teléfono («4455: Bienestar
       UMB», «141 (ICBF)», «4567890 (WhatsApp)»), como «ICBF: 141» delante;
     - o la lista, solo si es una línea de tres cifras como las colombianas (1XX) o un
-      número de siete o más, como con «atiende en el» o «recuerda:»: una entrada de
-      antes, hasta tres líneas atrás, con un número presentado («- Línea 106\n-
-      141»), o la línea que abre la lista, si presentaría un número que la siguiera
-      («Llama a:», «Estas son las líneas que te pueden servir:»). Una línea sin
-      números que no presenta nada abre otra lista: «Revisemos los números que
-      mencionaste:\n- 150» no da teléfonos.
+      número de siete o más, como con «atiende en el» o «recuerda:»:
+      - la línea que abre la lista, si presentaría un número que la siguiera («Llama
+        a:», «Estas son las líneas que te pueden servir:», «Algunas líneas útiles:»);
+        una línea sin números que no presenta nada abre otra lista: «Revisemos los
+        números que mencionaste:\n- 150» no da teléfonos;
+      - o, si no lleva una etiqueta suya delante, una entrada vecina: una de antes, hasta
+        tres líneas atrás, con un número presentado («- Línea 106\n- 141»), o la
+        siguiente, si nombra un teléfono («- 167\n- Línea 106»). Una etiqueta delante
+        que no nombra un teléfono (de nombrarlo, el número ya estaría presentado) dice
+        que el número es otra cosa: «- Línea 106\n- Tu puntaje: 150» no se enumera.
     """
     desde, hasta = _limites_de_la_linea(texto, inicio)
     delante = _VINETA.sub("", texto[desde:inicio], count=1)
@@ -529,6 +585,9 @@ def _en_una_lista_de_lineas(texto: str, inicio: int, fin: int, digitos: str, ant
         return True
     if not (len(digitos) >= 7 or (len(digitos) == 3 and digitos[0] == "1")):
         return False
+    se_enumera = not delante.strip()
+    if se_enumera and _la_entrada_siguiente_nombra_un_telefono(texto, hasta):
+        return True
     final = desde
     vistas = 0
     while final > 0 and vistas < LINEAS_DE_LISTA_ANTES:
@@ -538,7 +597,10 @@ def _en_una_lista_de_lineas(texto: str, inicio: int, fin: int, digitos: str, ant
         if not previa.strip():
             continue
         vistas += 1
-        if any(principio <= anterior < principio + len(previa) for anterior in anteriores):
+        if se_enumera and any(
+            principio <= anterior < principio + len(previa) and _es_una_entrada(previa, anterior - principio)
+            for anterior in anteriores
+        ):
             return True
         if _presenta_lo_que_sigue(previa):
             return True
@@ -640,32 +702,41 @@ def _numeros(texto: str, decidir: bool, hasta: int | None = None) -> list[tuple[
     """
     tapado = _tapar(_tapar(_tapar(_tapar(_comun(texto), _LEY), _DIRECCION), _LUGAR), _IDENTIFICADOR)
 
-    def miles(m: re.Match[str]) -> str:
-        digitos = re.sub(r"\D", "", m.group(0))
-        if len(digitos) >= 7 and (not decidir or _presentado(texto, m.start(), m.end(), digitos)):
-            return m.group(0)
-        return " " * len(m.group(0))
-
-    tapado = _MILES.sub(miles, tapado)
-    encontrados: list[tuple[int, int, str, tuple[str, ...]]] = []
-    for m in _GRUPOS.finditer(tapado):
-        if hasta is not None and m.start() > hasta:
-            break
-        juntos = re.sub(r"\D", "", m.group(0))
-        if 7 <= len(juntos) <= 13:
-            if not decidir or _presentado(texto, m.start(), m.end(), juntos, tuple(e[0] for e in encontrados)):
-                encontrados.append((m.start(), m.end(), juntos, tuple(re.findall(r"\d+", m.group(0)))))
-            continue
-        for g in re.finditer(r"\d+", m.group(0)):
-            digitos = g.group(0)
-            if not 3 <= len(digitos) <= 13 or _ANO.fullmatch(digitos):
-                continue
-            inicio, fin = m.start() + g.start(), m.start() + g.end()
-            if hasta is not None and inicio > hasta:
+    def leer(visible: str, hasta: int | None = None) -> list[tuple[int, int, str, tuple[str, ...]]]:
+        encontrados: list[tuple[int, int, str, tuple[str, ...]]] = []
+        for m in _GRUPOS.finditer(visible):
+            if hasta is not None and m.start() > hasta:
                 break
-            if not decidir or _presentado(texto, inicio, fin, digitos, tuple(e[0] for e in encontrados)):
-                encontrados.append((inicio, fin, digitos, (digitos,)))
-    return encontrados
+            juntos = re.sub(r"\D", "", m.group(0))
+            if 7 <= len(juntos) <= 13:
+                if not decidir or _presentado(texto, m.start(), m.end(), juntos, tuple(e[0] for e in encontrados)):
+                    encontrados.append((m.start(), m.end(), juntos, tuple(re.findall(r"\d+", m.group(0)))))
+                continue
+            for g in re.finditer(r"\d+", m.group(0)):
+                digitos = g.group(0)
+                if not 3 <= len(digitos) <= 13 or _ANO.fullmatch(digitos):
+                    continue
+                inicio, fin = m.start() + g.start(), m.start() + g.end()
+                if hasta is not None and inicio > hasta:
+                    break
+                if not decidir or _presentado(texto, inicio, fin, digitos, tuple(e[0] for e in encontrados)):
+                    encontrados.append((inicio, fin, digitos, (digitos,)))
+        return encontrados
+
+    # Una cifra con separador de miles se queda si tiene siete dígitos o más y, al decidir,
+    # si el texto la presenta. Se decide en orden y con los números presentados de antes,
+    # como cualquier otro: sin ellos, «- Línea 106\n- 320.106.106» pasaba mientras «- Línea
+    # 106\n- 320 106 106» se cortaba (cuarta revisión de lo integrado). Se tapa sin mover
+    # nada de sitio, así que las posiciones del recorrido siguen valiendo.
+    for m in _MILES.finditer(tapado):
+        digitos = re.sub(r"\D", "", m.group(0))
+        if len(digitos) >= 7 and (
+            not decidir
+            or _presentado(texto, m.start(), m.end(), digitos, tuple(e[0] for e in leer(tapado[: m.start()])))
+        ):
+            continue
+        tapado = tapado[: m.start()] + " " * len(m.group(0)) + tapado[m.end() :]
+    return leer(tapado, hasta)
 
 
 def telefonos_por_decidir(

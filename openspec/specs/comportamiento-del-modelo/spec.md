@@ -42,7 +42,7 @@ El contexto que el envío manda al fine-tune SHALL caber en 8192 fichas menos el
 - **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElTope::test_el_envio_que_llega_al_tope_sin_texto_cierra_con_error`
 
 #### Scenario: Un saludo o un título que llegan al tope se descartan
-- **THEN** el saludo devuelve `None` sin guardar nada, y la conversación se queda sin título
+- **THEN** el saludo lanza `SaludoFallido` sin guardar ni marcar nada, y la conversación se queda sin título
 - **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElTope::test_un_saludo_que_llega_al_tope_se_descarta` y `::test_un_titulo_que_llega_al_tope_se_descarta`
 
 #### Scenario: Un corte por identidad al final manda sobre el tope
@@ -194,7 +194,7 @@ Cuando el modelo termina sin error y sin corte y su respuesta no tiene texto, el
 
 #### Scenario: Un saludo sin texto se descarta
 - **WHEN** el modelo devuelve un saludo vacío o de solo espacios
-- **THEN** el saludo es `None` y no se guarda
+- **THEN** el saludo lanza `SaludoFallido` y no se guarda ni se marca
 - **Verificado por**: `backend/tests/test_proveedor_vigilado.py::TestElFreno::test_un_saludo_sin_texto_se_descarta`
 
 #### Scenario: Una respuesta con algo que leer sigue su camino

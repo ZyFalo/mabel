@@ -515,11 +515,11 @@ def eventos_del_flujo(cuerpo: str) -> list[dict]:
 
 
 def evento_del_saludo(cuerpo: str) -> dict:
-    """El único evento del stream del saludo: un `GreetingResponse` (`{"greeting": …}`), o el fallo del proveedor.
+    """El único evento del stream del saludo: un `GreetingResponse` (`{"greeting": …}`), o el fallo si no llegó.
 
     Desde el cambio `saludo-con-latido`, `POST /sessions/{id}/greeting` responde
-    un stream con latidos y un solo evento; si el proveedor falla, ese evento es
-    `{"error": …}` (`FalloDelSaludo`, tercera revisión). Dos eventos, o ninguno,
+    un stream con latidos y un solo evento; si el saludo no llega, ese evento es
+    `{"error": …}` (`FalloDelSaludo`, tercera y cuarta revisión). Dos eventos, o ninguno,
     son un defecto del contrato, no algo que esta función deba tapar.
     """
     eventos = eventos_del_flujo(cuerpo)
