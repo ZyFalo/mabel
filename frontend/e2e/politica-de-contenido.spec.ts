@@ -474,7 +474,10 @@ test.describe('El panel de administración', () => {
       .click()
     const ficha = page.getByRole('dialog', { name: /Detalle de usuario/ })
     await expect(ficha).toBeVisible()
+    // Las acciones viven en «Acciones sobre la cuenta» desde el 2026-10-17 (P10).
+    const acciones = ficha.getByRole('button', { name: 'Acciones sobre la cuenta' })
     for (const accion of ['Deshabilitar cuenta', /revisión clínica/]) {
+      await acciones.click()
       await ficha.getByRole('button', { name: accion }).click()
       await expect(page.getByRole('dialog')).toHaveCount(2)
       await page.keyboard.press('Escape')
@@ -512,6 +515,7 @@ test.describe('El panel de administración', () => {
     const ficha = page.getByRole('dialog', { name: /Detalle de usuario/ })
     await expect(ficha).toBeVisible()
 
+    await ficha.getByRole('button', { name: 'Acciones sobre la cuenta' }).click()
     await ficha.getByRole('button', { name: 'Reactivar cuenta' }).click()
     await expect(page.getByRole('dialog')).toHaveCount(2)
     await esperarQuietud(page)
