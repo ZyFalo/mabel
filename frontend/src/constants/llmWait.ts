@@ -142,6 +142,24 @@ export const TYPICAL_WAIT_SECONDS: number = WAIT_STAGE_SECONDS.slow
  */
 export const COUNTDOWN_APPEARS_AT_SECONDS: number = WAIT_STAGE_SECONDS.careful
 
+/**
+ * Cuánto espera el cliente, como mucho, la petición del saludo: `apiClient` no
+ * tiene tope global (hay subidas y CSV largos), y una petición colgada dejaba el
+ * cuadro del chat deshabilitado sin salida. Por encima de lo que el servidor puede
+ * tardar —los 225 s del arranque en frío más la respuesta, que medida entera no
+ * pasó de 37,4 s— y del tope de la interfaz (`COLD_WAIT_SECONDS.cap`, 240 s): si la
+ * espera se corta, que sea porque se colgó, no porque el modelo tarda. Lo exige
+ * `test_la_interfaz_espera_mas_que_el_servidor`, en el backend.
+ */
+export const GREETING_REQUEST_TIMEOUT_SECONDS = 300
+
+/**
+ * Cuánto espera el cliente, como mucho, una lectura de la que depende una pantalla
+ * o un diálogo: cargar la conversación y su hilo, o saber qué hará apagar el
+ * historial. No esperan al modelo: pasado este tope, algo se colgó.
+ */
+export const READ_REQUEST_TIMEOUT_SECONDS = 20
+
 /** Perfil de arranque en frío, en segundos desde que empezó la espera. */
 export const COLD_WAIT_SECONDS = {
   /**

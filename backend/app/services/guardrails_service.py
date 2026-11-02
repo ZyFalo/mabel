@@ -62,38 +62,58 @@ class GuardrailsService:
         self.config_repo = config_repo
         self.event_repo = event_repo
 
-    async def pre_filter(
-        self,
-        content: str,
-        session_id: uuid.UUID,
-        user_id: uuid.UUID,
-    ) -> dict:
-        enabled = await self.config_repo.get_guardrails_enabled()
-        if not enabled:
+    async def leer_riesgo(self, content: str) -> dict:
+        """Lo que el prefiltro lee de un mensaje, sin registrar nada.
+
+        Sin coincidencia, `{"risk_detected": False}`. Con ella, `risk_detected`
+        (¿alcanza el umbral que abre el panel SOS?), `severity`, `keywords` y
+        `coincide`, que dice que algo casó aunque no llegue al umbral.
+
+        Es la única lectura: `pre_filter` es esto más la fila, y `hay_riesgo`,
+        esto sin el umbral. Sirve también al reintento de un turno, cuyo evento ya
+        lo dejó el primer intento: vuelve a pedir el panel, porque el primer aviso
+        pudo no llegar, y no escribe otra fila (un turno deja como mucho un evento).
+        """
+        if not await self.config_repo.get_guardrails_enabled():
             return {"risk_detected": False}
 
         result = await self._analyze(content)
         if not result["risk_detected"]:
             return result
 
+        threshold = await self.config_repo.get_sos_threshold()
+        return {
+            "risk_detected": result["severity"] >= threshold,
+            "severity": result["severity"],
+            "keywords": result["keywords"],
+            "coincide": True,
+        }
+
+    async def pre_filter(
+        self,
+        content: str,
+        session_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> dict:
+        lectura = await self.leer_riesgo(content)
+        if not lectura.get("coincide"):
+            return lectura
+
         await self.event_repo.create(
             user_id=user_id,
             session_id=session_id,
             event_type="risk_detected",
             payload={
-                "keywords": result["keywords"],
-                "severity": result["severity"],
+                "keywords": lectura["keywords"],
+                "severity": lectura["severity"],
                 "message_id": None,
                 "filter": "pre",
             },
         )
         await self.event_repo.db.commit()
 
-        threshold = await self.config_repo.get_sos_threshold()
         return {
-            "risk_detected": result["severity"] >= threshold,
-            "severity": result["severity"],
-            "keywords": result["keywords"],
+            **lectura,
             # Haber registrado el evento NO es lo mismo que `risk_detected`:
             # la fila se escribe en cuanto algo casa, mientras que
             # `risk_detected` solo es cierto si además se alcanza el umbral.
@@ -111,9 +131,7 @@ class GuardrailsService:
         está en crisis. Basta con que case algo, igual que para registrar el
         evento en `pre_filter`; el umbral solo decide si se abre el SOS.
         """
-        if not await self.config_repo.get_guardrails_enabled():
-            return False
-        return bool((await self._analyze(content))["risk_detected"])
+        return bool((await self.leer_riesgo(content)).get("coincide"))
 
     async def post_filter(
         self,

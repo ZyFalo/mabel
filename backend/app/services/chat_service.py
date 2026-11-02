@@ -386,6 +386,12 @@ ERROR_DE_CONFIGURACION = "Configuración del modelo no válida. Avisa al adminis
 _LIMITE_DEL_PROVEEDOR = re.compile(r"\brate[\s_-]?limit|too many requests")
 
 
+# La clave de `messages.meta` que dice que el cierre de esa respuesta pidió el panel
+# SOS. Un booleano, sin ningún texto: el reintento la lee para pedirlo igual
+# (`ChatService._entregar_respuesta_guardada`). Ninguna salida del panel lee `meta`.
+CLAVE_DEL_PANEL_SOS = "panel_sos"
+
+
 def _anotacion_de_corte(corte: dict) -> dict:
     """La clave `corte` de `messages.meta` cuando la envoltura cortó la respuesta.
 
@@ -854,17 +860,24 @@ class ChatService:
         return validos[-cabida:] if cabida else []
 
     async def _entregar_respuesta_guardada(
-        self, session: Session, content: str, respuesta: Message
+        self, session: Session, content: str, respuesta: Message, claves_en_el_mensaje: bool
     ) -> AsyncGenerator[str, None]:
         """El reintento de un turno cuya respuesta ya estaba guardada (P01).
 
         El primer intento terminó y se guardó, pero la conexión se cortó antes de
         que el cierre llegara al cliente. Se entrega la misma respuesta, sin
-        volver a llamar al modelo ni guardar nada. El panel SOS se pide igual
-        que en un cierre normal, mirando la respuesta con los mismos filtros pero
-        sin registrar: si el turno tenía evento, ya lo dejó el primer intento.
+        volver a llamar al modelo ni guardar nada. El panel SOS se pide como lo
+        pidió su cierre, que lo dejó anotado (`meta.panel_sos`): el texto guardado
+        no basta para saberlo, porque las líneas que un corte se llevó ya no están
+        en él.
+
+        Las filas de antes de esa anotación no la llevan. A esas se les mira la
+        respuesta con los mismos filtros, sin registrar: si el turno tenía evento,
+        ya lo dejó el primer intento.
         """
-        riesgo = bool(respuesta.safety_flags and respuesta.safety_flags.get("risk_detected"))
+        riesgo = bool((respuesta.meta or {}).get(CLAVE_DEL_PANEL_SOS)) or bool(
+            respuesta.safety_flags and respuesta.safety_flags.get("risk_detected")
+        )
         if self.guardrails and not riesgo:
             derivacion = await self.guardrails.filtro_de_derivacion(
                 respuesta=respuesta.content,
@@ -873,6 +886,7 @@ class ChatService:
                 session_id=session.id,
                 user_id=session.user_id,
                 registrar=False,
+                claves_en_el_mensaje=claves_en_el_mensaje,
             )
             riesgo = bool(derivacion and derivacion.get("risk_detected"))
         yield f'{{"token": {_json_str(respuesta.content)}}}'
@@ -891,6 +905,7 @@ class ChatService:
         voice_mode: bool = False,
         contexto: list[dict] | None = None,
         reintento: bool = False,
+        ultima_respuesta_conocida: str | None = None,
     ) -> AsyncGenerator[str, None]:
         # Se repite aquí a propósito, aunque el router ya haya llamado a
         # `validate_send`: el servicio no puede dar por hecho que quien lo
@@ -905,16 +920,27 @@ class ChatService:
         # diseño de `flujo-del-estudiante`).
         contexto_verificado = [] if save_history else self._contexto_firmado(session_id, contexto)
 
+        # Sin historial, lo primero es la firma del mensaje, antes del prefiltro.
+        # Si la conexión se corta luego no llegan ni `done` ni `error`, que también
+        # la traen, y «Reintentar» contaba como un mensaje nuevo: el prefiltro
+        # escribía un segundo evento, y la bandeja clínica recibía dos filas por un
+        # turno (revisión del lado del estudiante, 2026-11-01).
+        if not save_history:
+            firma_del_mensaje = firmar_turno(session_id, "user", content)
+            if firma_del_mensaje:
+                yield f'{{"firma_usuario": {_json_str(firma_del_mensaje)}}}'
+
         # «Reintentar» un turno que se quedó sin respuesta (P01, cambio
         # `pulido-del-estudiante`). El mensaje ya llegó una vez: con historial
-        # está guardado, y sin él vuelve firmado al final del contexto (la firma
-        # viajó en el cierre con error). Si el último turno que el servidor
-        # conoce es este mismo, del estudiante y sin respuesta, se responde sin
-        # guardarlo otra vez ni repetirlo en el contexto: antes se guardaba dos
-        # veces y el modelo lo leía dos veces seguidas. Si con historial la
-        # respuesta ya estaba guardada (la conexión se cortó justo después), se
-        # entrega esa. Un reintento que no es del último turno es un mensaje
-        # nuevo.
+        # está guardado, y sin él vuelve firmado al final del contexto. Si el
+        # último turno que el servidor conoce es este mismo, del estudiante y sin
+        # respuesta, se responde sin guardarlo otra vez ni repetirlo en el
+        # contexto: antes se guardaba dos veces y el modelo lo leía dos veces
+        # seguidas. Si con historial la respuesta ya estaba guardada (la conexión
+        # se cortó justo después), se entrega esa; salvo que sea la última que el
+        # cliente ya tenía: entonces esa respuesta es de un mensaje anterior con
+        # el mismo texto («sí») y este no llegó. Un reintento que no es del último
+        # turno es un mensaje nuevo.
         reintento_valido = False
         respuesta_guardada = None
         if reintento:
@@ -927,6 +953,7 @@ class ChatService:
                     and ultimos[0].role == "user"
                     and ultimos[0].content_sha256 == content_hash
                     and ultimos[1].role == "assistant"
+                    and str(ultimos[1].id) != ultima_respuesta_conocida
                 ):
                     respuesta_guardada = ultimos[1]
             elif contexto_verificado and contexto_verificado[-1] == {"role": "user", "content": content}:
@@ -938,17 +965,23 @@ class ChatService:
         if self.guardrails:
             if reintento_valido or respuesta_guardada is not None:
                 # Ya pasó por el filtro en el primer intento: si casó algo, ese
-                # intento dejó el evento del turno y pidió el panel SOS. Se mira
-                # sin registrar, para que los filtros de la respuesta no apunten
-                # el mismo turno otra vez (un turno deja como mucho un evento).
-                pre_risk = {"risk_detected": False, "event_recorded": await self.guardrails.hay_riesgo(content)}
+                # intento dejó el evento del turno, y los filtros de la respuesta no
+                # lo apuntan otra vez (un turno deja como mucho un evento). Se lee
+                # sin registrar, con todo lo que lee el prefiltro: las claves dicen
+                # que el mensaje no era una pregunta informativa, y el panel se pide
+                # otra vez, porque el primer aviso pudo no llegar. El PO prefiere que
+                # se abra de nuevo a que no se abra nunca.
+                lectura = await self.guardrails.leer_riesgo(content)
+                pre_risk = {**lectura, "event_recorded": bool(lectura.get("coincide"))}
             else:
                 pre_risk = await self.guardrails.pre_filter(content, session_id, user_id)
-                if pre_risk.get("risk_detected"):
-                    yield f'{{"risk_detected": true, "severity": {pre_risk["severity"]}}}'
+            if pre_risk.get("risk_detected"):
+                yield f'{{"risk_detected": true, "severity": {pre_risk["severity"]}}}'
 
         if respuesta_guardada is not None:
-            async for evento in self._entregar_respuesta_guardada(session, content, respuesta_guardada):
+            async for evento in self._entregar_respuesta_guardada(
+                session, content, respuesta_guardada, claves_en_el_mensaje=bool(pre_risk and pre_risk.get("keywords"))
+            ):
                 yield evento
             return
         user_safety_flags = (
@@ -1309,6 +1342,13 @@ class ChatService:
             else None
         )
 
+        # El cliente abre el panel SOS con este campo del cierre, en el chat y en el
+        # modo voz. Lo pone una clave en la respuesta (posfiltro) o la derivación de
+        # Mabel.
+        pide_el_panel = bool(
+            (post_risk and post_risk.get("risk_detected")) or (derivacion and derivacion.get("risk_detected"))
+        )
+
         assistant_message_id = None
         if save_history:
             assistant_hash = hashlib.sha256(full_response.encode()).hexdigest()
@@ -1320,8 +1360,15 @@ class ChatService:
                 # El modelo del adaptador que respondió, no `settings.LLM_MODEL`
                 # (T-1): con Gemini activo, 255 de 300 respuestas se atribuyeron
                 # al fine-tune. Y el proveedor, para separar motores sin cruzar
-                # fechas con la bitácora.
-                meta={"model": self.llm.model_name, "provider": self.provider_name, **_anotacion_de_corte(corte)},
+                # fechas con la bitácora. Y si este cierre pidió el panel, para que
+                # lo pida igual al entregarla en un reintento: un booleano, sin
+                # ningún texto.
+                meta={
+                    "model": self.llm.model_name,
+                    "provider": self.provider_name,
+                    **_anotacion_de_corte(corte),
+                    **({CLAVE_DEL_PANEL_SOS: True} if pide_el_panel else {}),
+                },
                 latency_ms=latency_ms,
                 # Fase 8.1 D-03: latency split. For text-only chat the LLM is the
                 # dominant component, so llm_latency_ms = latency_ms. ASR/TTS
@@ -1354,9 +1401,7 @@ class ChatService:
         )
 
         done_payload = f'"done": true, "message_id": {_json_str(assistant_message_id)}, "latency_ms": {latency_ms}'
-        # El cliente abre el panel SOS con este campo, en el chat y en el modo voz.
-        # Lo pone una clave en la respuesta (posfiltro) o la derivación de Mabel.
-        if (post_risk and post_risk.get("risk_detected")) or (derivacion and derivacion.get("risk_detected")):
+        if pide_el_panel:
             done_payload += ', "risk_detected": true'
         if nuevo_titulo:
             done_payload += f', "topic_hint": {_json_str(nuevo_titulo)}'

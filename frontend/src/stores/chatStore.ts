@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 import type { AxiosResponseHeaders } from 'axios'
 import apiClient, { atenderErrorDeSesion } from '../api/client'
+import {
+  GREETING_REQUEST_TIMEOUT_SECONDS,
+  READ_REQUEST_TIMEOUT_SECONDS,
+} from '../constants/llmWait'
 import { RECORDATORIO_DEL_SOS } from '../constants/recordatorioDelSos'
 import { estadoDeError, formatApiError } from '../utils/apiError'
 import { useToastStore } from './toastStore'
@@ -182,6 +186,10 @@ function cuerpoDelSaludo(datos: unknown, cabeceras?: AxiosResponseHeaders): unkn
  * por el interceptor (el 401 y el 403 de consentimiento). El cuerpo llega
  * entero al terminar el stream; los latidos ya hicieron su trabajo por el
  * camino, que es mantener viva la conexión.
+ *
+ * Con tope propio (`GREETING_REQUEST_TIMEOUT_SECONDS`): colgada, dejaba el cuadro
+ * deshabilitado sin salida. Al vencer rechaza como cualquier fallo del saludo, y
+ * la pantalla termina la espera y avisa.
  */
 export async function pedirSaludo(
   sessionId: string,
@@ -190,7 +198,11 @@ export async function pedirSaludo(
   const res = await apiClient.post(
     `/sessions/${sessionId}/greeting${opts?.voiceMode ? '?voice_mode=true' : ''}`,
     undefined,
-    { responseType: 'text', transformResponse: [cuerpoDelSaludo] },
+    {
+      responseType: 'text',
+      transformResponse: [cuerpoDelSaludo],
+      timeout: GREETING_REQUEST_TIMEOUT_SECONDS * 1000,
+    },
   )
   return leerSaludoDelFlujo(res.data)
 }
@@ -272,8 +284,9 @@ interface ChatState {
 /**
  * El turno se cerró sin respuesta de Mabel: el servidor recibió el mensaje, pero
  * cerró con un `error` (el proveedor falló, la respuesta se cortó o salió vacía), o
- * la conexión se cortó a mitad. `message` es el aviso entero, con el recordatorio
- * del botón SOS, y se muestra tal cual: no es que el mensaje no se enviara.
+ * la conexión se cortó, a mitad o antes de empezar (entonces puede que no llegara:
+ * «Reintentar» lo averigua con el servidor). `message` es el aviso entero, con el
+ * recordatorio del botón SOS, y se muestra tal cual.
  */
 export class TurnoSinRespuesta extends Error {
   constructor(message: string) {
@@ -288,6 +301,14 @@ export class TurnoSinRespuesta extends Error {
  * navegador, en inglés («network error», «Load failed»).
  */
 export const AVISO_DE_CONEXION_CORTADA = `Se cortó la conexión con Mabel y su respuesta no llegó. Vuelve a escribirle en un momento. ${RECORDATORIO_DEL_SOS}`
+
+/**
+ * El navegador abandonó la petición porque se sale de la página: ya no hay a quién
+ * avisar. Nadie más aborta este `fetch`.
+ */
+function esUnAbandono(error: unknown): boolean {
+  return (error as { name?: unknown } | null)?.name === 'AbortError'
+}
 
 /**
  * El mensaje no llegó al servidor: lo rechazó antes de empezar a responder.
@@ -385,7 +406,10 @@ export const useChatStore = create<ChatState>((set) => ({
   },
 
   loadSession: async (sessionId: string) => {
-    const res = await apiClient.get(`/sessions/${sessionId}`)
+    // Con tope, y lo mismo el hilo: de las dos depende que el cuadro se libere.
+    const res = await apiClient.get(`/sessions/${sessionId}`, {
+      timeout: READ_REQUEST_TIMEOUT_SECONDS * 1000,
+    })
     const session: Session = res.data
     set({ currentSession: session })
     return session
@@ -394,7 +418,9 @@ export const useChatStore = create<ChatState>((set) => ({
   loadMessages: async (sessionId: string) => {
     set({ isLoadingMessages: true })
     try {
-      const res = await apiClient.get(`/sessions/${sessionId}/messages`)
+      const res = await apiClient.get(`/sessions/${sessionId}/messages`, {
+        timeout: READ_REQUEST_TIMEOUT_SECONDS * 1000,
+      })
       const remotos: Message[] = res.data ?? []
 
       // Con el historial desactivado, el servidor NO guarda los mensajes
@@ -496,15 +522,19 @@ export const useChatStore = create<ChatState>((set) => ({
     // la base. Se toma antes de añadir el mensaje nuevo, que aún no tiene
     // firma.
     const estado = useChatStore.getState()
-    const contexto = estado.messagesSessionId === sessionId ? contextoFirmado(estado.messages) : []
+    const hilo = estado.messagesSessionId === sessionId ? estado.messages : []
+    const contexto = contextoFirmado(hilo)
 
     // Al reintentar (P01), el mensaje ya está en el hilo: el último del
     // estudiante, que se quedó sin respuesta. No se añade otra burbuja; la
     // respuesta, y la firma si llega, son de ese mismo mensaje.
     const yaEnElHilo = opts?.reintento
-      ? [...(estado.messagesSessionId === sessionId ? estado.messages : [])]
-          .reverse()
-          .find((m) => m.role === 'user' && m.content === content)
+      ? [...hilo].reverse().find((m) => m.role === 'user' && m.content === content)
+      : undefined
+    // Y se dice qué respuesta es la última que ya se tiene: si la guardada es esa,
+    // es de un mensaje anterior con el mismo texto («sí»), y este no llegó.
+    const ultimaRespuesta = yaEnElHilo
+      ? [...hilo].reverse().find((m) => m.role === 'assistant')
       : undefined
 
     // Optimistically add user message
@@ -524,19 +554,29 @@ export const useChatStore = create<ChatState>((set) => ({
     try {
       const token = localStorage.getItem('mabel_token')
       const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1'
-      const response = await fetch(`${baseUrl}/sessions/${sessionId}/messages`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          content,
-          voice_mode: opts?.voiceMode ?? false,
-          ...(contexto.length > 0 ? { contexto } : {}),
-          ...(yaEnElHilo ? { reintento: true } : {}),
-        }),
-      })
+      let response: Response
+      try {
+        response = await fetch(`${baseUrl}/sessions/${sessionId}/messages`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            content,
+            voice_mode: opts?.voiceMode ?? false,
+            ...(contexto.length > 0 ? { contexto } : {}),
+            ...(yaEnElHilo ? { reintento: true } : {}),
+            ...(ultimaRespuesta ? { ultima_respuesta_conocida: ultimaRespuesta.id } : {}),
+          }),
+        })
+      } catch (error) {
+        // La red se cayó antes de empezar a responder. El mensaje se queda en el
+        // hilo con su aviso y «Reintentar», en español y con el recordatorio del SOS;
+        // antes el estudiante leía «Failed to fetch». Puede que no llegara al
+        // servidor: al reintentar, él lo reconoce o lo trata como nuevo.
+        throw esUnAbandono(error) ? error : new TurnoSinRespuesta(AVISO_DE_CONEXION_CORTADA)
+      }
 
       if (!response.ok || !response.body) {
         // El servidor lo rechazó antes de responder, así que no se guardó:
@@ -571,17 +611,18 @@ export const useChatStore = create<ChatState>((set) => ({
       const decoder = new TextDecoder()
       let accumulated = ''
       let pendiente = ''
+      let llegoElCierre = false
 
       while (true) {
         let leido: ReadableStreamReadResult<Uint8Array>
         try {
           leido = await reader.read()
-        } catch {
+        } catch (error) {
           // La conexión se cortó mientras llegaba la respuesta: el mensaje sí
           // llegó al servidor, la respuesta no llegó aquí. El aviso es del
           // cliente, en español y con el recordatorio del SOS (B4); antes se
           // leía el error del navegador, en inglés.
-          throw new TurnoSinRespuesta(AVISO_DE_CONEXION_CORTADA)
+          throw esUnAbandono(error) ? error : new TurnoSinRespuesta(AVISO_DE_CONEXION_CORTADA)
         }
         const { done, value } = leido
         if (done) break
@@ -626,6 +667,7 @@ export const useChatStore = create<ChatState>((set) => ({
               accumulated += data.token
               if (enPantalla()) set({ streamingText: accumulated })
             } else if (data.done) {
+              llegoElCierre = true
               // Sin historial, el cierre trae las firmas del turno: el mensaje
               // del estudiante y la respuesta vuelven con ellas como contexto
               // en el siguiente mensaje.
@@ -727,6 +769,17 @@ export const useChatStore = create<ChatState>((set) => ({
               // El aviso del servidor ya es una frase entera, con el
               // recordatorio del SOS: se muestra tal cual.
               throw new TurnoSinRespuesta(data.error)
+            } else if (typeof data.firma_usuario === 'string') {
+              // Sin historial, lo primero del stream es la firma del mensaje: si
+              // la conexión se corta, el turno queda firmado igual que con el
+              // `error` de arriba, y «Reintentar» no cuenta como mensaje nuevo ni
+              // deja un segundo evento en la bandeja clínica.
+              const firmaUsuario: string = data.firma_usuario
+              set((state) => ({
+                messages: state.messages.map((m) =>
+                  m.id === userMsg.id ? { ...m, firma: firmaUsuario } : m,
+                ),
+              }))
             }
           } catch (e) {
             if (e instanceof SyntaxError) continue
@@ -734,12 +787,17 @@ export const useChatStore = create<ChatState>((set) => ({
           }
         }
       }
+
+      // El stream terminó sin su cierre: la conexión se cortó sin avisar. Sin esto
+      // el indicador de «está escribiendo» y el cuadro se quedaban como estaban.
+      if (!llegoElCierre) throw new TurnoSinRespuesta(AVISO_DE_CONEXION_CORTADA)
     } catch (error) {
       // Mismo motivo que arriba: apagar el indicador de una conversación
       // que ya no se está mirando deja muda a la que sí.
       if (useChatStore.getState().messagesSessionId === sessionId) {
         set({ isStreaming: false, streamingText: '' })
       }
+      if (esUnAbandono(error)) return
       throw error
     }
   },

@@ -810,6 +810,8 @@ class TestElSegundoFreno:
 # El arranque más lento de los cinco medidos contra Modal el 2026-09-26, hasta la
 # primera palabra (`COLD_WAIT_SECONDS.usualMax` en `frontend/src/constants/llmWait.ts`).
 ARRANQUE_MAS_LENTO_MEDIDO_S = 201.2
+# La respuesta entera más lenta medida con el modelo ya caliente (`llmWait.ts`).
+RESPUESTA_COMPLETA_MAS_LENTA_S = 37.4
 # El plazo del adaptador, contado desde la primera petición.
 LIMITE = PLAZO_DEL_ARRANQUE_EN_FRIO
 URL_FALSA = "http://modelo.falso/v1/chat/completions"
@@ -1042,13 +1044,23 @@ class TestElArranqueEnFrio:
         Contra el plazo más largo que declare una ficha: un motor nuevo con un
         arranque más lento obliga a medir y subir el tope de la interfaz."""
         fuente = Path(__file__).resolve().parents[2] / "frontend" / "src" / "constants" / "llmWait.ts"
-        tope = int(re.search(r"^\s*cap:\s*(\d+),", fuente.read_text(encoding="utf-8"), re.M).group(1))
+        texto = fuente.read_text(encoding="utf-8")
+        tope = int(re.search(r"^\s*cap:\s*(\d+),", texto, re.M).group(1))
         plazo, motor = max((m.plazo_del_arranque_en_frio_s or 0, m.id) for m in MOTORES)
 
         assert plazo >= ARRANQUE_MAS_LENTO_MEDIDO_S, "la premisa falló: ninguna ficha espera el arranque medido"
         assert tope >= plazo + 10, (
             f"la interfaz da la espera por fallida a los {tope} s y el servidor espera hasta los "
             f"{plazo} s ({motor}): el estudiante vería el fallo antes que el aviso del servidor"
+        )
+
+        # La petición del saludo tiene su propio tope en el cliente: si venciera antes,
+        # la cortaría él cuando el modelo solo está tardando, y el saludo se perdería.
+        peticion = int(re.search(r"GREETING_REQUEST_TIMEOUT_SECONDS\s*=\s*(\d+)", texto).group(1))
+        assert peticion > tope, f"la petición del saludo vence a los {peticion} s, antes que la espera ({tope} s)"
+        assert peticion >= plazo + RESPUESTA_COMPLETA_MAS_LENTA_S, (
+            f"la petición del saludo vence a los {peticion} s y el servidor puede tardar {plazo} s ({motor}) "
+            f"más la respuesta ({RESPUESTA_COMPLETA_MAS_LENTA_S} s medidos)"
         )
 
     async def test_el_aviso_de_un_arranque_fallido_no_da_cifras(self):

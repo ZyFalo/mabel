@@ -162,7 +162,8 @@ class TestElLatido:
         respuesta = await enviar_mensaje(h)
 
         assert respuesta.status_code == 200, respuesta.text
-        assert latidos_antes_del_primer_evento(respuesta.text) >= 2, (
+        # Sin historial, lo primero es la firma del mensaje: la espera viene después.
+        assert respuesta.text.split('data: {"token"')[0].count(": keepalive") >= 2, (
             f"el mensaje no llevó latido mientras el modelo despertaba: {respuesta.text[:200]!r}"
         )
         eventos = eventos_del_flujo(respuesta.text)

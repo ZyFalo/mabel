@@ -33,7 +33,7 @@ function streamControlado() {
     stream,
     emitir: (linea: string) => mando.enqueue(new TextEncoder().encode(`data: ${linea}\n\n`)),
     cerrar: () => mando.close(),
-    cortar: () => mando.error(new TypeError('network error')),
+    cortar: (error: Error = new TypeError('network error')) => mando.error(error),
   }
 }
 
@@ -91,5 +91,64 @@ describe('un turno que se cierra sin respuesta', () => {
     expect(AVISO_DE_CONEXION_CORTADA.endsWith(` ${RECORDATORIO_DEL_SOS}`)).toBe(true)
     expect((error as Error).message, 'se lee el error del navegador').not.toMatch(/network/i)
     expect(useChatStore.getState().isStreaming).toBe(false)
+  })
+
+  it('si la red se cae antes de empezar, es el mismo aviso, y el mensaje se queda en el hilo', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+
+    const error = await useChatStore
+      .getState()
+      .sendMessage('s1', 'hola')
+      .catch((e: unknown) => e)
+
+    expect(error, 'el fetch rechazado no se nombra como turno sin respuesta').toBeInstanceOf(
+      TurnoSinRespuesta,
+    )
+    expect((error as Error).message).toBe(AVISO_DE_CONEXION_CORTADA)
+    expect(useChatStore.getState().isStreaming).toBe(false)
+    expect(useChatStore.getState().messages.map((m) => m.content)).toEqual(['hola'])
+  })
+
+  it('al salir de la página, el navegador aborta y no se avisa de nada', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new DOMException('The user aborted a request.', 'AbortError')),
+    )
+
+    await expect(useChatStore.getState().sendMessage('s1', 'hola')).resolves.toBeUndefined()
+    expect(useChatStore.getState().isStreaming).toBe(false)
+  })
+
+  it('lo mismo si aborta a mitad de la respuesta', async () => {
+    const { stream, cortar } = streamControlado()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, body: stream } as unknown as Response),
+    )
+
+    const enVuelo = useChatStore.getState().sendMessage('s1', 'hola')
+    await Promise.resolve()
+    cortar(new DOMException('The user aborted a request.', 'AbortError'))
+
+    await expect(enVuelo).resolves.toBeUndefined()
+    expect(useChatStore.getState().isStreaming).toBe(false)
+  })
+
+  it('un stream que termina sin su cierre es un corte: el cuadro no se queda esperando', async () => {
+    const { stream, emitir, cerrar } = streamControlado()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, body: stream } as unknown as Response),
+    )
+
+    const enVuelo = useChatStore.getState().sendMessage('s1', 'hola')
+    await Promise.resolve()
+    emitir('{"token": "Te "}')
+    cerrar()
+
+    const error = await enVuelo.catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(TurnoSinRespuesta)
+    expect((error as Error).message).toBe(AVISO_DE_CONEXION_CORTADA)
+    expect(useChatStore.getState().isStreaming, 'el indicador se quedó encendido').toBe(false)
   })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { useChatStore } from '../chatStore'
+import { TurnoSinRespuesta, useChatStore } from '../chatStore'
 
 /**
  * «Reintentar» un turno que se quedó sin respuesta no lo duplica en el hilo
@@ -88,5 +88,109 @@ describe('P01 · Reintentar un turno sin respuesta', () => {
 
     expect(useChatStore.getState().messages.filter((m) => m.role === 'user')).toHaveLength(2)
     expect(cuerpos[0].reintento).toBeUndefined()
+    expect(cuerpos[0].ultima_respuesta_conocida).toBeUndefined()
+  })
+
+  it('dice cuál es la última respuesta que ya tiene, para no recibirla otra vez como si fuera esta', async () => {
+    await useChatStore.getState().sendMessage('s1', MENSAJE, { reintento: true })
+
+    expect(cuerpos[0].ultima_respuesta_conocida).toBe('saludo')
+  })
+
+  it('si no hay ninguna respuesta en el hilo, no manda nada', async () => {
+    useChatStore.setState({
+      messages: [{ id: 'temp-1', role: 'user', content: MENSAJE, created_at: '' }],
+    })
+
+    await useChatStore.getState().sendMessage('s1', MENSAJE, { reintento: true })
+
+    expect(cuerpos[0].reintento).toBe(true)
+    expect(cuerpos[0]).not.toHaveProperty('ultima_respuesta_conocida')
+  })
+})
+
+describe('Sin historial, la firma llega lo primero', () => {
+  /** Un cuerpo que entrega sus líneas y después se corta, como una red que se cae. */
+  function streamQueSeCorta(...lineas: string[]) {
+    let entregado = false
+    return new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (entregado) {
+          controller.error(new TypeError('network error'))
+          return
+        }
+        entregado = true
+        for (const l of lineas) controller.enqueue(new TextEncoder().encode(`data: ${l}\n\n`))
+      },
+    })
+  }
+
+  beforeEach(() => {
+    useChatStore.setState({
+      messages: [
+        { id: 'saludo', role: 'assistant', content: 'Hola', created_at: '', firma: 'v1.saludo' },
+      ],
+    })
+  })
+
+  it('tras un corte, el turno queda firmado y «Reintentar» lo manda firmado al final del contexto', async () => {
+    let cuerpo: Record<string, unknown> | null = null
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          body: streamQueSeCorta('{"firma_usuario": "v1.usuario"}', '{"token": "Te "}'),
+        } as unknown as Response)
+        .mockImplementationOnce((_url: string, init: { body: string }) => {
+          cuerpo = JSON.parse(init.body)
+          return Promise.resolve({
+            ok: true,
+            body: streamDe('{"token": "Te escucho."}', '{"done": true, "message_id": null}'),
+          } as unknown as Response)
+        }),
+    )
+
+    const error = await useChatStore
+      .getState()
+      .sendMessage('s1', MENSAJE)
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(TurnoSinRespuesta)
+    const turno = useChatStore.getState().messages.find((m) => m.role === 'user')
+    expect(turno?.firma, 'el corte se llevó la firma que ya había llegado').toBe('v1.usuario')
+
+    await useChatStore.getState().sendMessage('s1', MENSAJE, { reintento: true })
+
+    const contexto = (cuerpo as unknown as { contexto: Array<Record<string, string>> }).contexto
+    expect(contexto[contexto.length - 1]).toEqual({
+      role: 'user',
+      content: MENSAJE,
+      firma: 'v1.usuario',
+    })
+    expect(useChatStore.getState().messages.filter((m) => m.role === 'user')).toHaveLength(1)
+  })
+
+  it('el evento que solo trae la firma no pinta nada ni cierra el turno', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        body: streamDe(
+          '{"firma_usuario": "v1.usuario"}',
+          '{"token": "Te escucho."}',
+          '{"done": true, "message_id": null, "firma_usuario": "v1.usuario", "firma_respuesta": "v1.r"}',
+        ),
+      } as unknown as Response),
+    )
+
+    await useChatStore.getState().sendMessage('s1', MENSAJE)
+
+    const hilo = useChatStore.getState().messages
+    expect(hilo.map((m) => [m.role, m.content, m.firma])).toEqual([
+      ['assistant', 'Hola', 'v1.saludo'],
+      ['user', MENSAJE, 'v1.usuario'],
+      ['assistant', 'Te escucho.', 'v1.r'],
+    ])
   })
 })
