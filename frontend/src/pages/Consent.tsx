@@ -600,7 +600,7 @@ export default function Consent() {
                   value: 'uso_mejora_anon',
                   title: ALCANCE_DEL_ESTUDIANTE.uso_mejora_anon,
                   desc: 'Además de acompañarte, autorizas que tus datos —sin tu nombre ni tu correo— se incluyan en los análisis del estudio y en los resultados de la tesis.',
-                  hint: 'Tus datos entran en los análisis agregados de la investigación: cuánto se usa Mabel, cómo evoluciona el bienestar entre el principio y el final, y la calidad de las respuestas. Tu nombre y tu correo nunca aparecen en esos análisis ni en nada que se publique. Puedes retirar este permiso cuando quieras desde Ajustes, y hacerlo no afecta a tu acceso a Mabel.',
+                  hint: 'Tus datos entran en los análisis agregados de la investigación: cuánto se usa Mabel, tus respuestas al check-in, las señales de riesgo registradas y las valoraciones que le das al terminar una conversación. Tu nombre y tu correo nunca aparecen en esos análisis ni en nada que se publique. Puedes retirar este permiso cuando quieras desde Ajustes, y hacerlo no afecta a tu acceso a Mabel.',
                 },
               ].map((opt) => {
                 const on = scope === opt.value
