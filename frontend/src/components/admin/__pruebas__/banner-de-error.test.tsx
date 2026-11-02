@@ -57,4 +57,15 @@ describe('BannerDeError', () => {
     render(<BannerDeError mensaje="Falló." onReintentar={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
   })
+
+  it('con título, lo dice antes del mensaje (las fichas laterales)', () => {
+    // Cambio `repaso-del-panel` (⑬): el aviso llega a las dos fichas, y a la
+    // del revisor un mensaje del servidor solo no le dice qué no se abrió.
+    render(<BannerDeError titulo="No se pudo abrir la ficha" mensaje="Error interno." />)
+    const aviso = screen.getByRole('alert')
+    expect(aviso).toHaveTextContent('No se pudo abrir la ficha')
+    expect(aviso.textContent?.indexOf('No se pudo abrir la ficha')).toBeLessThan(
+      aviso.textContent?.indexOf('Error interno.') ?? -1,
+    )
+  })
 })

@@ -47,6 +47,13 @@ interface LlmStatusChipProps {
   sessionEnded?: boolean
   /** Móvil: omite el prefijo «Activa ·». */
   compact?: boolean
+  /**
+   * Lo pinta el lado del estudiante (P05, 2026-10-17): el nombre accesible no
+   * empieza por «Sesión activa». El estudiante tiene conversaciones, no
+   * sesiones, y en el check-in todavía no hay ninguna. Sin la prop queda como
+   * estaba, que es como lo lee el personal en el Resumen del panel.
+   */
+  paraElEstudiante?: boolean
 }
 
 const PRESETS: Record<
@@ -103,6 +110,7 @@ export default function LlmStatusChip({
   provider,
   sessionEnded = false,
   compact = false,
+  paraElEstudiante = false,
 }: LlmStatusChipProps) {
   const p = PRESETS[status]
   const providerLabel = provider || null
@@ -137,7 +145,9 @@ export default function LlmStatusChip({
   if (sessionEnded) {
     return (
       <span
-        aria-label="Sesión finalizada"
+        // Solo lo pinta la cabecera de una conversación: el panel no pasa
+        // `sessionEnded`.
+        aria-label="Conversación finalizada"
         style={{ ...pillStyle, background: 'var(--ink-100)', color: 'var(--ink-700)' }}
       >
         <span
@@ -166,9 +176,11 @@ export default function LlmStatusChip({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={
-          providerLabel
-            ? `Sesión activa. ${p.label}. ${p.detail} Motor activo: ${providerLabel}. Pulsa para más detalle.`
-            : `Sesión activa. ${p.label}. ${p.detail} Pulsa para más detalle.`
+          paraElEstudiante
+            ? `${p.label}. ${p.detail} Pulsa para más detalle.`
+            : providerLabel
+              ? `Sesión activa. ${p.label}. ${p.detail} Motor activo: ${providerLabel}. Pulsa para más detalle.`
+              : `Sesión activa. ${p.label}. ${p.detail} Pulsa para más detalle.`
         }
         className="llm-status-chip"
         style={{

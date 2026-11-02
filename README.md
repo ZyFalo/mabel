@@ -191,7 +191,7 @@ Mabel-IA/
 
 ## Base de Datos
 
-PostgreSQL 16 — 13 tablas, 102 columnas, 16 FK, 13 CHECK constraints, 20 indices, 7 UNIQUE constraints.
+PostgreSQL — 13 tablas del modelo (108 columnas, 16 FK, 15 CHECK, 5 UNIQUE, 43 indices con la migracion 016, medido el 2026-10-18). La tabla de abajo es un resumen; el catalogo completo y su historia estan en `docs/DB_SCHEMA.md`.
 
 | Tabla | Columnas | Proposito |
 |-------|----------|-----------|
@@ -206,7 +206,6 @@ PostgreSQL 16 — 13 tablas, 102 columnas, 16 FK, 13 CHECK constraints, 20 indic
 | `safety_events` | 7 | Eventos de seguridad y triaje |
 | `password_reset_tokens` | 6 | Tokens de reset de contrasena |
 | `audit_logs` | 8 | Log inmutable de acciones admin |
-| `survey_responses` | 9 | Instrumentos de investigacion (SUS, empathy) |
 | `system_config` | 6 | Configuracion operativa (SOS, guardrails) |
 
 DDL completo: `db/schema_postgresql.sql`

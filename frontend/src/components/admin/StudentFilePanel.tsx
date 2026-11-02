@@ -3,6 +3,8 @@ import apiClient from '../../api/client'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import { useToastStore } from '../../stores/toastStore'
 import Scrollable from '../ui/Scrollable'
+import BannerDeError from './BannerDeError'
+import { fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
 
 /**
  * StudentFilePanel — ficha de consulta del estudiante detrás de un evento
@@ -53,37 +55,10 @@ interface StudentFilePanelProps {
   onClose: () => void
 }
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+// Viven en `utils/formatoDeFechas` desde el 2026-10-17 (⑬): eran copias.
+const formatDateTime = fechaYHora
 
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleDateString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+const formatDate = soloFecha
 
 export default function StudentFilePanel({ userId, onClose }: StudentFilePanelProps) {
   const addToast = useToastStore((s) => s.addToast)
@@ -221,7 +196,7 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
               // «Cargando…» y no se corregía.
               id={idTitulo}
               style={{
-                fontSize: 10.5,
+                fontSize: 'var(--text-xs)',
                 fontWeight: 700,
                 textTransform: 'uppercase',
                 letterSpacing: '0.16em',
@@ -288,21 +263,9 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
               ))}
             </div>
           ) : error ? (
-            <div
-              role="alert"
-              style={{
-                padding: '14px 16px',
-                borderRadius: 10,
-                background: 'var(--danger-50)',
-                color: 'var(--danger-700)',
-                border: '1px solid var(--danger-200)',
-                fontSize: 13,
-                lineHeight: 1.5,
-              }}
-            >
-              <p style={{ margin: 0, fontWeight: 700 }}>No se pudo abrir la ficha</p>
-              <p style={{ margin: '4px 0 0' }}>{error}</p>
-            </div>
+            // El aviso común del panel (⑬), con su título y sin «Reintentar»:
+            // una ficha que no abre se cierra y se vuelve a abrir.
+            <BannerDeError mensaje={error} titulo="No se pudo abrir la ficha" />
           ) : detail ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
               <Section title="Cómo contactarle">
@@ -443,7 +406,7 @@ export default function StudentFilePanel({ userId, onClose }: StudentFilePanelPr
 }
 
 const LABEL_STYLE: React.CSSProperties = {
-  fontSize: 10.5,
+  fontSize: 'var(--text-xs)',
   fontWeight: 700,
   textTransform: 'uppercase',
   letterSpacing: '0.12em',
@@ -451,7 +414,7 @@ const LABEL_STYLE: React.CSSProperties = {
 }
 
 const HINT_STYLE: React.CSSProperties = {
-  fontSize: 11.5,
+  fontSize: 'var(--text-xs)',
   color: 'var(--ink-500)',
   lineHeight: 1.5,
   margin: '6px 0 0',

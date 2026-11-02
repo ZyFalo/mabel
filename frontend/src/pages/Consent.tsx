@@ -8,6 +8,7 @@ import AuthShell from '../components/auth/AuthShell'
 import InfoHint from '../components/admin/InfoHint'
 import Scrollable from '../components/ui/Scrollable'
 import Cargando from '../components/ui/Cargando'
+import { ALCANCE_DEL_ESTUDIANTE } from '../constants/alcanceDelConsentimiento'
 
 interface ConsentVersion {
   id: string
@@ -175,7 +176,10 @@ export default function Consent() {
         <Shield size={13} />
         {isUpdate ? 'Actualización de políticas' : 'Ley 1581 de 2012'}
       </div>
-      <h1
+      {/* Lema de marca, no el título: bajo 768 px esta columna no se pinta y la
+          pantalla se quedaba sin `<h1>` en el móvil (DEF-23, 2026-10-17). El
+          título de la página es el del formulario, como en Login. */}
+      <p
         style={{
           fontSize: 36,
           fontWeight: 700,
@@ -198,7 +202,7 @@ export default function Consent() {
             informado.
           </>
         )}
-      </h1>
+      </p>
       <p style={{ fontSize: 15, opacity: 0.85, margin: 0, maxWidth: 400, lineHeight: 1.6 }}>
         {isUpdate
           ? 'Hemos actualizado el consentimiento que aceptaste antes. Revisa los cambios y acéptalos para seguir usando Mabel.'
@@ -302,7 +306,7 @@ export default function Consent() {
               <Lock size={26} />
             </div>
           </div>
-          <h2
+          <h1
             style={{
               fontSize: 24,
               fontWeight: 700,
@@ -313,7 +317,7 @@ export default function Consent() {
             }}
           >
             Sin versión disponible
-          </h2>
+          </h1>
           <p
             style={{
               fontSize: 14,
@@ -367,7 +371,7 @@ export default function Consent() {
             marginBottom: 18,
           }}
         >
-          <h2
+          <h1
             id="titulo-consentimiento"
             style={{
               fontSize: 26,
@@ -392,7 +396,7 @@ export default function Consent() {
               (isUpdate
                 ? 'Hemos actualizado nuestras políticas de privacidad'
                 : 'Consentimiento Informado')}
-          </h2>
+          </h1>
           {version && (
             <span
               style={{
@@ -516,12 +520,12 @@ export default function Consent() {
           {/* Scope */}
           {/* «Alcance del consentimiento» ya era un encabezado a ojo —texto
               corto, en negrita, presentando el bloque de debajo—; solo le
-              faltaba serlo para la máquina. `<h3>` porque cuelga del `<h2>`
+              faltaba serlo para la máquina. `<h2>` porque cuelga del `<h1>`
               con el título del documento, sin saltar niveles. El tamaño y
               el peso ya venían fijados a mano y el margen también, así que
-              pasar de `<p>` a `<h3>` no mueve nada. */}
+              pasar de `<p>` a `<h2>` no mueve nada. */}
           <section aria-labelledby="alcance-consentimiento" style={{ marginBottom: 20 }}>
-            <h3
+            <h2
               id="alcance-consentimiento"
               style={{
                 fontSize: 13,
@@ -531,7 +535,7 @@ export default function Consent() {
               }}
             >
               Alcance del consentimiento
-            </h3>
+            </h2>
             {/* Esta línea no estaba, y su ausencia sesgaba la elección: sin
                 ella alguien puede temer que elegir la primera opción le
                 recorte el servicio, y aceptar la segunda por si acaso. Un
@@ -588,15 +592,15 @@ export default function Consent() {
                 // no existen es peor que uno escueto.
                 {
                   value: 'solo_uso',
-                  title: 'Solo para acompañarte',
+                  title: ALCANCE_DEL_ESTUDIANTE.solo_uso,
                   desc: 'Tus datos se usan únicamente para que Mabel converse contigo. No entran en el estudio de la universidad ni en la tesis.',
                   hint: 'Tus mensajes y tus check-ins no se incluyen en ningún análisis del estudio, ni en las métricas que ve el equipo, ni en los archivos que se usan para la tesis. Sí se procesan mientras conversas —es lo que permite que Mabel te responda— y sí queda constancia de las acciones de seguridad y de acceso, que la ley obliga a registrar. Puedes cambiar de opción más adelante desde Ajustes.',
                 },
                 {
                   value: 'uso_mejora_anon',
-                  title: 'También para el estudio de la universidad',
+                  title: ALCANCE_DEL_ESTUDIANTE.uso_mejora_anon,
                   desc: 'Además de acompañarte, autorizas que tus datos —sin tu nombre ni tu correo— se incluyan en los análisis del estudio y en los resultados de la tesis.',
-                  hint: 'Tus datos entran en los análisis agregados de la investigación: cuánto se usa Mabel, cómo evoluciona el bienestar entre el principio y el final, y la calidad de las respuestas. Tu nombre y tu correo nunca aparecen en esos análisis ni en nada que se publique. Puedes retirar este permiso cuando quieras desde Ajustes, y hacerlo no afecta a tu acceso a Mabel.',
+                  hint: 'Tus datos entran en los análisis agregados de la investigación: cuánto se usa Mabel, tus respuestas al check-in, las señales de riesgo registradas y las valoraciones que le das al terminar una conversación. Tu nombre y tu correo nunca aparecen en esos análisis ni en nada que se publique. Puedes retirar este permiso cuando quieras desde Ajustes, y hacerlo no afecta a tu acceso a Mabel.',
                 },
               ].map((opt) => {
                 const on = scope === opt.value

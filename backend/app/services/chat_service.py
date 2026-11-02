@@ -13,8 +13,10 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.firma_de_turnos import firmar_turno, turno_es_valido
+from app.core.institucion import INSTITUCION
 from app.core.limites import RECORDATORIO_DEL_SOS
 from app.models.message import Message
+from app.models.session import Session
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
@@ -50,7 +52,7 @@ _VOICE_SUFFIX = (
     "— si necesitas enumerar, hazlo con frases conectadas: "
     '"Primero..., despues..., y por ultimo...".\n'
     '- Numeros y siglas: escribelos en letras ("veinte", '
-    '"u eme b", "ocho de la noche"), no "20" ni "UMB".\n\n'
+    f'"{INSTITUCION.nombre_corto_hablado}", "ocho de la noche"), no "20" ni "{INSTITUCION.nombre_corto}".\n\n'
     "Reglas de CALIDEZ (el TTS lee literal, asi que el calor "
     "tiene que venir del texto):\n"
     "- Usa pausas con comas y puntos suspensivos para crear "
@@ -108,10 +110,11 @@ def _voice_mode_system_suffix() -> str:
 # Nacional (policia.gov.co), no una línea de crisis de salud mental: el PO
 # decidió el 2026-09-26 rotularla con su nombre en vez de quitarla, y
 # Bienestar lo confirma después (tarea 3.1 de `seguridad-del-estudiante`).
+#
+# Salen de la institución (`app/core/institucion.py`, `lineas_de_respaldo`) y aquí
+# se guardan como copias: nadie puede estropear la declaración tocando esta lista.
 _LINEAS_DE_CRISIS_POR_DEFECTO: list[dict] = [
-    {"name": "Línea 106 — Apoyo psicológico", "number": "106"},
-    {"name": "Línea 123 — Emergencias", "number": "123"},
-    {"name": "Línea 155 — Mujeres víctimas de violencia", "number": "155"},
+    {"name": linea.nombre, "number": linea.numero} for linea in INSTITUCION.lineas_de_respaldo
 ]
 
 # Mismo criterio que `_PHONE_RE` en `app/services/admin/config_service.py`:
@@ -383,6 +386,12 @@ ERROR_DE_CONFIGURACION = "Configuración del modelo no válida. Avisa al adminis
 # enlaza a «generate-content» cuando bloquea una respuesta: el estudiante leía
 # «límite del proveedor alcanzado» por una respuesta bloqueada.
 _LIMITE_DEL_PROVEEDOR = re.compile(r"\brate[\s_-]?limit|too many requests")
+
+
+# La clave de `messages.meta` que dice que el cierre de esa respuesta pidió el panel
+# SOS. Un booleano, sin ningún texto: el reintento la lee para pedirlo igual
+# (`ChatService._entregar_respuesta_guardada`). Ninguna salida del panel lee `meta`.
+CLAVE_DEL_PANEL_SOS = "panel_sos"
 
 
 def _anotacion_de_corte(corte: dict) -> dict:
@@ -852,6 +861,44 @@ class ChatService:
         cabida = max(settings.CONTEXT_WINDOW_SIZE - 1, 0)
         return validos[-cabida:] if cabida else []
 
+    async def _entregar_respuesta_guardada(
+        self, session: Session, content: str, respuesta: Message, claves_en_el_mensaje: bool
+    ) -> AsyncGenerator[str, None]:
+        """El reintento de un turno cuya respuesta ya estaba guardada (P01).
+
+        El primer intento terminó y se guardó, pero la conexión se cortó antes de
+        que el cierre llegara al cliente. Se entrega la misma respuesta, sin
+        volver a llamar al modelo ni guardar nada. El panel SOS se pide como lo
+        pidió su cierre, que lo dejó anotado (`meta.panel_sos`): el texto guardado
+        no basta para saberlo, porque las líneas que un corte se llevó ya no están
+        en él.
+
+        Las filas de antes de esa anotación no la llevan. A esas se les mira la
+        respuesta con los mismos filtros, sin registrar: si el turno tenía evento,
+        ya lo dejó el primer intento.
+        """
+        riesgo = bool((respuesta.meta or {}).get(CLAVE_DEL_PANEL_SOS)) or bool(
+            respuesta.safety_flags and respuesta.safety_flags.get("risk_detected")
+        )
+        if self.guardrails and not riesgo:
+            derivacion = await self.guardrails.filtro_de_derivacion(
+                respuesta=respuesta.content,
+                mensaje=content,
+                lineas=_lineas_reconocidas(await self._lineas_de_crisis()),
+                session_id=session.id,
+                user_id=session.user_id,
+                registrar=False,
+                claves_en_el_mensaje=claves_en_el_mensaje,
+            )
+            riesgo = bool(derivacion and derivacion.get("risk_detected"))
+        yield f'{{"token": {_json_str(respuesta.content)}}}'
+        cierre = f'"done": true, "message_id": {_json_str(str(respuesta.id))}, "latency_ms": 0'
+        if riesgo:
+            cierre += ', "risk_detected": true'
+        if session.topic_hint:
+            cierre += f', "topic_hint": {_json_str(session.topic_hint)}'
+        yield f"{{{cierre}}}"
+
     async def send_message(
         self,
         session_id: uuid.UUID,
@@ -859,6 +906,8 @@ class ChatService:
         content: str,
         voice_mode: bool = False,
         contexto: list[dict] | None = None,
+        reintento: bool = False,
+        ultima_respuesta_conocida: str | None = None,
     ) -> AsyncGenerator[str, None]:
         # Se repite aquí a propósito, aunque el router ya haya llamado a
         # `validate_send`: el servicio no puede dar por hecho que quien lo
@@ -868,22 +917,86 @@ class ChatService:
 
         prefs = await self.preference_repo.get_by_user_id(user_id)
         save_history = prefs.save_history if prefs else False
+        content_hash = hashlib.sha256(content.encode()).hexdigest()
+        # Sin historial, lo hablado lo trae el cliente, firmado (2.bis del
+        # diseño de `flujo-del-estudiante`).
+        contexto_verificado = [] if save_history else self._contexto_firmado(session_id, contexto)
+
+        # «Reintentar» un turno que se quedó sin respuesta (P01, cambio
+        # `pulido-del-estudiante`). El mensaje ya llegó una vez: con historial
+        # está guardado, y sin él vuelve firmado al final del contexto. Si el
+        # último turno que el servidor conoce es este mismo, del estudiante y sin
+        # respuesta, se responde sin guardarlo otra vez ni repetirlo en el
+        # contexto: antes se guardaba dos veces y el modelo lo leía dos veces
+        # seguidas. Si con historial la respuesta ya estaba guardada (la conexión
+        # se cortó justo después), se entrega esa; salvo que sea la última que el
+        # cliente ya tenía: entonces esa respuesta es de un mensaje anterior con
+        # el mismo texto («sí») y este no llegó. Un reintento que no es del último
+        # turno es un mensaje nuevo.
+        reintento_valido = False
+        respuesta_guardada = None
+        if reintento:
+            if save_history:
+                ultimos = await self.message_repo.get_recent_context(session_id, 2)
+                if ultimos and ultimos[-1].role == "user" and ultimos[-1].content_sha256 == content_hash:
+                    reintento_valido = True
+                elif (
+                    len(ultimos) == 2
+                    and ultimos[0].role == "user"
+                    and ultimos[0].content_sha256 == content_hash
+                    and ultimos[1].role == "assistant"
+                    and str(ultimos[1].id) != ultima_respuesta_conocida
+                ):
+                    respuesta_guardada = ultimos[1]
+            elif contexto_verificado and contexto_verificado[-1] == {"role": "user", "content": content}:
+                reintento_valido = True
+                contexto_verificado = contexto_verificado[:-1]
 
         # Pre-filter guardrails
         pre_risk = None
         if self.guardrails:
-            pre_risk = await self.guardrails.pre_filter(content, session_id, user_id)
-            if pre_risk.get("risk_detected"):
-                yield f'{{"risk_detected": true, "severity": {pre_risk["severity"]}}}'
+            if reintento_valido or respuesta_guardada is not None:
+                # Ya pasó por el filtro en el primer intento: si casó algo, ese
+                # intento dejó el evento del turno, y los filtros de la respuesta no
+                # lo apuntan otra vez (un turno deja como mucho un evento). Se lee
+                # sin registrar, con todo lo que lee el prefiltro: las claves dicen
+                # que el mensaje no era una pregunta informativa, y el panel se pide
+                # otra vez, porque el primer aviso pudo no llegar. El PO prefiere que
+                # se abra de nuevo a que no se abra nunca.
+                lectura = await self.guardrails.leer_riesgo(content)
+                pre_risk = {**lectura, "event_recorded": bool(lectura.get("coincide"))}
+            else:
+                pre_risk = await self.guardrails.pre_filter(content, session_id, user_id)
 
-        content_hash = hashlib.sha256(content.encode()).hexdigest()
+        # Sin historial, lo primero que sale es la firma del mensaje. Si la conexión
+        # se corta luego no llegan ni `done` ni `error`, que también la traen, y
+        # «Reintentar» contaba como un mensaje nuevo: el prefiltro escribía un segundo
+        # evento, y la bandeja clínica recibía dos filas por un turno (revisión del
+        # lado del estudiante, 2026-11-01). Sale después del prefiltro a propósito,
+        # porque un reintento firmado ya no pasa por él: con la firma por delante, un
+        # corte en ese instante dejaría un turno de riesgo sin ninguna fila. Así, lo
+        # peor que puede pasar es una fila de más.
+        if not save_history:
+            firma_del_mensaje = firmar_turno(session_id, "user", content)
+            if firma_del_mensaje:
+                yield f'{{"firma_usuario": {_json_str(firma_del_mensaje)}}}'
+
+        if pre_risk and pre_risk.get("risk_detected"):
+            yield f'{{"risk_detected": true, "severity": {pre_risk["severity"]}}}'
+
+        if respuesta_guardada is not None:
+            async for evento in self._entregar_respuesta_guardada(
+                session, content, respuesta_guardada, claves_en_el_mensaje=bool(pre_risk and pre_risk.get("keywords"))
+            ):
+                yield evento
+            return
         user_safety_flags = (
             {"risk_detected": True, "keywords": pre_risk["keywords"], "severity": pre_risk["severity"]}
             if pre_risk and pre_risk.get("risk_detected")
             else None
         )
 
-        if save_history:
+        if save_history and not reintento_valido:
             await self.message_repo.create(
                 session_id=session_id,
                 role="user",
@@ -901,7 +1014,7 @@ class ChatService:
             # Sin historial, lo hablado lo trae el cliente, firmado. Hasta el
             # 2026-09-26 aquí iba solo el último mensaje y Mabel respondía
             # cada uno como si fuera el primero.
-            messages = [*self._contexto_firmado(session_id, contexto), {"role": "user", "content": content}]
+            messages = [*contexto_verificado, {"role": "user", "content": content}]
 
         # System prompt: el de la ficha del motor (`motores.py`).
         # - Con prompt fijo (el fine-tune): el del entrenamiento, tal cual. El
@@ -1235,6 +1348,13 @@ class ChatService:
             else None
         )
 
+        # El cliente abre el panel SOS con este campo del cierre, en el chat y en el
+        # modo voz. Lo pone una clave en la respuesta (posfiltro) o la derivación de
+        # Mabel.
+        pide_el_panel = bool(
+            (post_risk and post_risk.get("risk_detected")) or (derivacion and derivacion.get("risk_detected"))
+        )
+
         assistant_message_id = None
         if save_history:
             assistant_hash = hashlib.sha256(full_response.encode()).hexdigest()
@@ -1246,8 +1366,15 @@ class ChatService:
                 # El modelo del adaptador que respondió, no `settings.LLM_MODEL`
                 # (T-1): con Gemini activo, 255 de 300 respuestas se atribuyeron
                 # al fine-tune. Y el proveedor, para separar motores sin cruzar
-                # fechas con la bitácora.
-                meta={"model": self.llm.model_name, "provider": self.provider_name, **_anotacion_de_corte(corte)},
+                # fechas con la bitácora. Y si este cierre pidió el panel, para que
+                # lo pida igual al entregarla en un reintento: un booleano, sin
+                # ningún texto.
+                meta={
+                    "model": self.llm.model_name,
+                    "provider": self.provider_name,
+                    **_anotacion_de_corte(corte),
+                    **({CLAVE_DEL_PANEL_SOS: True} if pide_el_panel else {}),
+                },
                 latency_ms=latency_ms,
                 # Fase 8.1 D-03: latency split. For text-only chat the LLM is the
                 # dominant component, so llm_latency_ms = latency_ms. ASR/TTS
@@ -1280,9 +1407,7 @@ class ChatService:
         )
 
         done_payload = f'"done": true, "message_id": {_json_str(assistant_message_id)}, "latency_ms": {latency_ms}'
-        # El cliente abre el panel SOS con este campo, en el chat y en el modo voz.
-        # Lo pone una clave en la respuesta (posfiltro) o la derivación de Mabel.
-        if (post_risk and post_risk.get("risk_detected")) or (derivacion and derivacion.get("risk_detected")):
+        if pide_el_panel:
             done_payload += ', "risk_detected": true'
         if nuevo_titulo:
             done_payload += f', "topic_hint": {_json_str(nuevo_titulo)}'

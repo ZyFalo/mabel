@@ -69,7 +69,7 @@ export default function ConfirmDeleteSessionModal({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="scale-in"
+        className="scale-in dialogo-sin-anillo"
         style={{
           background: '#fff',
           borderRadius: 16,

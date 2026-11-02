@@ -33,9 +33,13 @@ entidades, y algunos llevan marcas (`<strong>`) que el escapado rompería.
 from __future__ import annotations
 
 import html
+import textwrap
 
-# Sistema de diseño, en literal (ver docstring).
-ROJO = "#a51916"
+from app.core.institucion import INSTITUCION
+
+# Sistema de diseño, en literal (ver docstring). El rojo es el tono de marca de
+# la institución (`app/core/institucion.py`); el resto de la paleta es del producto.
+ROJO = INSTITUCION.color_de_marca
 PAPEL = "#faf8f7"
 TINTA_900 = "#1a1110"
 TINTA_600 = "#574c48"
@@ -48,18 +52,23 @@ AVISO_BORDE = "#fde68a"
 AVISO_TEXTO = "#b45309"
 
 # El pie de la versión en texto, igual en todos los correos.
-_PIE_EN_TEXTO = """
-
----
-Mabel es un asistente de apoyo psicoeducativo de la Universidad Manuela
-Beltrán. No es un servicio de urgencias ni reemplaza la atención de un
-profesional.
+# El primer párrafo se corta a 72 columnas como el resto del pie: con la institución
+# de hoy sale en los mismos sitios que cuando estaba cortado a mano.
+_PIE_EN_TEXTO = (
+    "\n\n---\n"
+    + textwrap.fill(
+        f"Mabel es un asistente de apoyo psicoeducativo {INSTITUCION.de_la_larga}. "
+        "No es un servicio de urgencias ni reemplaza la atención de un profesional.",
+        width=72,
+    )
+    + """
 
 Si estás pasando por un momento difícil: marca la Línea 106 para apoyo
 psicológico, o la 123 si es una emergencia. Son gratuitas y atienden las
 24 horas.
 
 Este es un mensaje automático; no hace falta que respondas."""
+)
 
 _SANS = "'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 _DISPLAY = "'Fraunces', Georgia, 'Times New Roman', serif"
@@ -129,7 +138,7 @@ def _envoltorio(*, preheader: str, titulo: str, cuerpo: str) -> str:
         <tr>
           <td align="center" style="padding:0 0 24px 0;">
             <span class="marca" style="font-family:{_DISPLAY}; font-size:26px; font-weight:700; color:{ROJO}; letter-spacing:-0.01em;">Mabel</span>
-            <div class="t-tenue" style="font-family:{_SANS}; font-size:11px; color:{TINTA_500}; letter-spacing:0.08em; text-transform:uppercase; padding-top:4px;">Universidad Manuela Beltr&aacute;n</div>
+            <div class="t-tenue" style="font-family:{_SANS}; font-size:11px; color:{TINTA_500}; letter-spacing:0.08em; text-transform:uppercase; padding-top:4px;">{_html(INSTITUCION.nombre_largo)}</div>
           </td>
         </tr>
 
@@ -300,7 +309,7 @@ def aviso_de_cambio_de_correo(
         titulo = "Tu correo cambió"
         cuerpo_txt = (
             f"{saludo}:\n\n"
-            "Un administrador de la Universidad Manuela Beltrán actualizó el correo "
+            f"Un administrador {INSTITUCION.de_la_larga} actualizó el correo "
             "de tu cuenta en Mabel.\n\n"
             f"A partir de ahora inicias sesión con: {correo_nuevo}\n"
             f"Antes usabas: {correo_anterior}\n\n"
@@ -309,7 +318,7 @@ def aviso_de_cambio_de_correo(
             "Si no pediste este cambio, escribe a la universidad cuanto antes."
         )
         parrafo = (
-            "Un administrador de la Universidad Manuela Beltr&aacute;n actualiz&oacute; el "
+            f"Un administrador {_html(INSTITUCION.de_la_larga)} actualiz&oacute; el "
             "correo de tu cuenta en Mabel. A partir de ahora inicias sesi&oacute;n con esta "
             "direcci&oacute;n."
         )
@@ -319,7 +328,7 @@ def aviso_de_cambio_de_correo(
         titulo = "Tu correo cambió"
         cuerpo_txt = (
             f"{saludo}:\n\n"
-            "Un administrador de la Universidad Manuela Beltrán cambió el correo de tu "
+            f"Un administrador {INSTITUCION.de_la_larga} cambió el correo de tu "
             "cuenta en Mabel. Esta dirección ya no sirve para iniciar sesión.\n\n"
             f"Esta dirección: {correo_anterior}\n"
             f"Se cambió por: {correo_nuevo}\n\n"
@@ -328,7 +337,7 @@ def aviso_de_cambio_de_correo(
             "alguien más podría estar usando tu cuenta."
         )
         parrafo = (
-            "Un administrador de la Universidad Manuela Beltr&aacute;n cambi&oacute; el correo "
+            f"Un administrador {_html(INSTITUCION.de_la_larga)} cambi&oacute; el correo "
             "de tu cuenta en Mabel. <strong>Esta direcci&oacute;n ya no sirve para iniciar "
             "sesi&oacute;n.</strong>"
         )

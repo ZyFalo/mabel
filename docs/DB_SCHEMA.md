@@ -1,8 +1,8 @@
 # Esquema de Base de Datos — Mabel IA
 
-> **Estado**: alineado al 2026-10-17 (migración `015_users_token_version`) · **16 tablas** · cifras verificadas contra la base de **producción** el 2026-09-13, no contra el DDL, más lo que suma la 015 (§1)
+> **Estado**: alineado al 2026-10-18 (migraciones `016_retiro_del_estudio`, `017_preferencias_retiradas` y `018_lineas_de_la_semilla`, las dos últimas de solo datos) · **14 tablas** (13 del modelo y `alembic_version`) · cifras medidas contra una base creada con las migraciones (`pg_catalog`); las de producción son las del 2026-09-13 más lo que suman la 015 y la 016 (§1)
 > **Fuente de verdad operativa**: `backend/alembic/versions/*.py` (las migraciones aplicadas son la realidad)
-> **DDL declarativo**: `db/schema_postgresql.sql` (tiene drift parcial — falta `session_ratings` y `sessions.hidden_at`/`hidden_reason`)
+> **DDL declarativo**: `db/schema_postgresql.sql` (tiene drift parcial — falta `session_ratings` y `sessions.hidden_at`/`hidden_reason`; ya no tiene `survey_responses` ni `empathy_ratings`, que retiró la 016)
 > **Reemplaza**: `DB_SCHEMA_REVIEW.md`, `DB_SCHEMA_EVOLUTION_002.md`, `DB_SCHEMA_EVOLUTION_004.md`, `REPORTE_VALIDACION_BD_INTERFACES.md`, Notion "Esquema Definitivo de BD"
 
 ---
@@ -11,19 +11,21 @@
 
 Cifras **medidas sobre la base de producción** el 2026-09-13 (`pg_catalog`,
 no `information_schema`: esta última filtra por privilegios y desde un rol de
-solo lectura informa de 0 claves foráneas, que es falso).
+solo lectura informa de 0 claves foráneas, que es falso), más lo que suman las
+migraciones 015 y 016, medido en una base desechable creada solo con las
+migraciones (el 2026-10-18: PostgreSQL 18.1).
 
 | Métrica | Valor |
 |---------|-------|
-| Tablas | **16** (15 del modelo + `alembic_version`) |
-| Columnas totales | **124** con la migración 015 (123 medidas el 2026-09-13, incluida la de `alembic_version`) |
-| PRIMARY KEY | **16** |
-| Foreign keys | **20** |
-| CHECK constraints | **18** con la migración 015 (17 medidos el 2026-09-13) |
-| UNIQUE constraints | **7** |
-| Índices (incluidos los de PK/UNIQUE) | **51** |
+| Tablas | **14** (13 del modelo + `alembic_version`) con la migración 016 (16 con la 015: las dos del estudio salieron) |
+| Columnas totales | **108** con la migración 016 (124 con la 015; 123 medidas el 2026-09-13, incluida la de `alembic_version`) |
+| PRIMARY KEY | **14** |
+| Foreign keys | **16** (la 016 quita 4: dos de `survey_responses` y dos de `empathy_ratings`) |
+| CHECK constraints | **15** con la migración 016 (18 con la 015; 17 medidos el 2026-09-13) |
+| UNIQUE constraints | **5** (eran 7 hasta la 016) |
+| Índices (incluidos los de PK/UNIQUE) | **43** (eran 51 hasta la 016) |
 | Migración aplicada en producción | `013_seed_llm_provider` (medido el 2026-09-13) |
-| Última migración en el repo | `015_users_token_version` (2026-10-17) — probada en bases desechables (PostgreSQL 18.1 y 16.15); en producción la aplica el despliegue (`alembic upgrade head` del `Dockerfile`) |
+| Última migración en el repo | `018_lineas_de_la_semilla` (2026-10-18, solo datos: ver la Evo 018; probada en una base desechable con `upgrade`, `downgrade -1`, `upgrade`, `downgrade base`, `upgrade` y `alembic check`). Antes, `017_preferencias_retiradas` (2026-10-18, solo datos: no cambia ninguna cifra), ensayada con Alembic en una base desechable. La anterior con esquema es `016_retiro_del_estudio` (2026-10-18) — probada en una base desechable (PostgreSQL 18.1): `upgrade`, `downgrade -1`, `upgrade`, `downgrade base`, `upgrade` y `alembic check`; en producción la aplica el despliegue (`alembic upgrade head` del `Dockerfile`). Antes, la 015 (2026-10-17), probada en 18.1 y 16.15 |
 
 **Motor**: PostgreSQL — **18.6 en producción** (Railway actualizó el plugin;
 la documentación anterior decía 16) y Docker Compose `postgres:16` en
@@ -35,6 +37,7 @@ sintaxis específica de una versión.
 **Extensiones**: `pgcrypto` (UUIDs server-side).
 **Efecto de la migración 014 sobre las cifras**: ninguno. Solo **amplía el vocabulario de dos CHECK ya existentes** (`chk_users_role`, `chk_audit_logs_actor_role`): no crea tablas, columnas ni índices, y el recuento de CHECK sigue en 17 porque cada uno se recrea con su mismo nombre.
 **Efecto de la migración 015 sobre las cifras** (2026-10-17): **+1 columna** (`users.token_version`) y **+1 CHECK** (`chk_users_token_version`); ni tablas, ni claves foráneas, ni UNIQUE, ni índices. Medido en una base creada solo con las migraciones: de 122 a 123 columnas sin contar la de `alembic_version` (de 123 a 124 contándola, que es como se midió producción) y de 17 a 18 CHECK.
+**Efecto de la migración 016 sobre las cifras** (2026-10-18): **−2 tablas** (`survey_responses` y `empathy_ratings`, la importación y la pestaña «Estudio» que las usaban ya no existen), **−16 columnas** (9 y 7), **−2 PRIMARY KEY**, **−4 FOREIGN KEY** (dos de cada una), **−3 CHECK** (`chk_survey_responses_instrument`, `chk_survey_responses_phase` y `chk_empathy_ratings_score`), **−2 UNIQUE** (`uq_survey_user_instrument_phase` y `uq_empathy_ratings_message_rater`) y **−8 índices** (cuatro por tabla, contando el de la clave primaria y el del UNIQUE). Medido en la base desechable en la 015 y otra vez en la 016: de 16 a 14 tablas, de 124 a 108 columnas, de 16 a 14 PK, de 20 a 16 FK, de 18 a 15 CHECK, de 7 a 5 UNIQUE y de 51 a 43 índices. Ninguna otra tabla tenía una clave foránea hacia ellas.
 **Borrado de datos**: hard DELETE en MVP (D-14). `safety_events.user_id` y `audit_logs.actor_id` usan `ON DELETE SET NULL` para preservar evidencia anónima post-eliminación de cuenta.
 
 ### Tablas por dominio
@@ -46,7 +49,7 @@ sintaxis específica de una versión.
 | Preferencias | `preferences` |
 | Conversación | `sessions`, `messages`, `message_reports`, `attachments` |
 | Seguridad | `safety_events` |
-| Investigación | `survey_responses`, `empathy_ratings`, `session_ratings` |
+| Investigación | `session_ratings` (las tablas `survey_responses` y `empathy_ratings` se retiraron en la Evo 016) |
 | Auditoría | `audit_logs` |
 | Sistema | `system_config` |
 
@@ -179,8 +182,8 @@ Configuración 1:1 por usuario. El PK es directamente `user_id` (sin columna `id
 | `user_id` | UUID | NO | — | PK + FK `users.id` ON DELETE CASCADE. **No hay columna `id` separada** — la tabla es 1:1 con `users` por diseño (decisión Ag.03). Permite `INSERT ON CONFLICT (user_id) DO UPDATE` idempotente al actualizar preferencias. |
 | `save_history` | BOOLEAN | NO | `false` | Toggle de retención del historial conversacional. **`false` (default privacy-first)** = los mensajes NO se persisten (`chat_service` ramifica en `if save_history:` antes de cada INSERT a `messages`); la conversación es efímera, solo vive en el contexto del request. **`true`** = mensajes persisten en BD, sidebar muestra el historial. Decisión de "privacy by default": el usuario debe optar IN explícitamente (D-04 en MEMORY hace referencia a esto; D-14 política de retención hard-DELETE complementa). Cambiar de `true` → `false` no borra retroactivamente; solo el flag detiene nuevas escrituras (la limpieza activa va por `history_service`). |
 | `ui_language` | TEXT | NO | `'es'` | **Reservada** para futuras versiones multi-idioma. En el MVP solo `es` (es-CO). Leída por `preference_service.get_preferences` para pasar al frontend, pero `frontend/src/i18n` no existe — siempre vuelve `es`. **Cuándo cambiar**: cuando se implemente i18n (post-Fase 10), aquí va el código del locale (`es-CO`, `es-MX`, etc.). |
-| `tts_voice` | TEXT | SÍ | — | Nombre o `voiceURI` de una voz de `speechSynthesis` del navegador (desde 2026-09-06; antes ID de voz Piper). **Placeholder hasta el modelo 2D/avatar animado** (ver MEMORY `onboarding-pending-when-voice-avatar-lands`). En el MVP solo hay 1 voz instalada; el selector está oculto en Settings (Onboarding.tsx:32) y siempre escribe NULL. `admin/users_service.py:253-254` lee `tts_enabled = pref.tts_voice is not None` como proxy "voz habilitada". NULL = TTS off. |
-| `accessibility` | JSONB | SÍ | — | Bag JSON para toggles de accesibilidad. **Shape esperado**: `{"contrast": "normal"\|"high", "font_size": "sm"\|"md"\|"lg", "subtitles": bool, ...}`. Settings.tsx:354/404 escribe estas keys; Chat.tsx:105 las lee para activar subtítulos en burbujas. Los 3 toggles documentados están comentados/deshabilitados en UI hasta que se cierre la decisión de avatar 2D animado (ver `onboarding-pending`); el JSONB sigue aceptando escrituras para no perder datos cuando se rehabiliten. NULL = todos los defaults. |
+| `tts_voice` | TEXT | SÍ | — | Nombre o `voiceURI` de una voz de `speechSynthesis` del navegador (desde 2026-09-06; antes ID de voz Piper). **Inerte desde la decisión 24 (2026-10-17)**: la voz de Mabel es femenina por defecto y sin selector, la elige `frontend/src/utils/vozDeMabel.ts`, y el cliente ya no lee ni escribe esta columna (antes escribía NULL desde el onboarding y conservaba lo que hubiera desde Ajustes). Se deja para no tocar el esquema: las cuentas que guardaron un valor lo conservan, y «Ver mis datos» lo enseña rotulado «ya no se usa». La ficha del panel la usaba como proxy de «voz activa», y como nunca se escribe decía «No» a todos (DEF-03): ahora lee la voz de `accessibility` (`users_service._voz_del_estudiante`). |
+| `accessibility` | JSONB | SÍ | — | Los interruptores de la voz. **Shape** (desde el 2026-10-17): `{"voice_enabled": bool, "voice_mode_enabled": bool, "tts_enabled": bool}`; si falta una clave, el cliente aplica el valor de siempre (la voz y el modo voz encendidos, la lectura automática apagada). Las tres preferencias a medias que también vivían aquí —`contrast`, `font_size` y `subtitles`— **se retiraron** (decisiones 25 y 49 del PO): `PUT /preferences` las quita al validar (`app/schemas/preferences.py`, `CLAVES_RETIRADAS`) y la migración 016 las borró de las filas que las tenían. El resaltado de palabras está siempre encendido en el chat. Otras claves se guardan tal cual. NULL = todos los valores de siempre. |
 | `checkin_enabled` | BOOLEAN | NO | `true` | Permite que el flujo de chat presente el check-in pre-sesión (estados: ánimo, energía, estrés, sueño...). Si `false`, el flujo salta el modal y arranca chat directo. Default `true` porque el check-in es central al objetivo psicoeducativo (alimenta `sessions.checkin_payload` que se inyecta al system prompt). |
 | `preferred_chat_mode` | TEXT | NO | `'chat'` | `chat` \| `avatar` (CHECK `chk_preferences_chat_mode`, Evo 003). `chat` = burbujas tradicionales. `avatar` = renderiza el avatar 2D/3D con lip-sync (Fase 9, pendiente). En el MVP solo `chat` está implementado; `avatar` es un toggle reservado. Cuando una sesión se inicia bajo modo `avatar`, `sessions.avatar_used = true` queda como marca histórica. |
 
@@ -231,12 +234,12 @@ Mensajes del hilo (system / user / assistant). La latencia se desglosa desde Evo
 
 | Columna | Tipo | Nullable | Default | Descripción |
 |---|---|---|---|---|
-| `id` | UUID | NO | `gen_random_uuid()` | PK. Referenciada por `message_reports`, `attachments`, `empathy_ratings` (todas CASCADE). |
+| `id` | UUID | NO | `gen_random_uuid()` | PK. Referenciada por `message_reports` y `attachments` (CASCADE). La referenciaba también `empathy_ratings` hasta la Evo 016. |
 | `session_id` | UUID | NO | — | FK `sessions.id` ON DELETE CASCADE. Index `idx_messages_session_time(session_id, created_at)` soporta la query principal del repo (`list_by_session` ordenado ASC). |
 | `role` | TEXT | NO | — | `system` \| `user` \| `assistant` (CHECK `chk_messages_role`). En el MVP solo se persisten `user` y `assistant`; `system` está reservado por compatibilidad con el patrón OpenAI/Gemini pero no se inserta — el system prompt va inline al request del LLM, no al historial. |
 | `content` | TEXT | NO | — | Texto del mensaje. Para `assistant` es la respuesta completa concatenada del SSE stream. Para `user` es el input tal cual (post-transcripción ASR si fue audio). Sin sanitización HTML server-side — el frontend renderiza como texto plano. |
 | `content_sha256` | TEXT | SÍ | — | Hash SHA-256 hex del content. Generado siempre en `chat_service` (`hashlib.sha256(content.encode()).hexdigest()`, líneas 267, 421, 586). **Sin UNIQUE constraint** — NO previene duplicados activamente. Sirve para futuras deduplicaciones offline y para verificar integridad si se exporta el historial. NULL solo en filas históricas pre-Fase 8. |
-| `meta` | JSONB | SÍ | — | Metadatos de la respuesta del modelo (solo `role='assistant'`). Claves, desde el 2026-09-26 (cambio `costura-del-proveedor`):<br>- `model`: el `model_name` del adaptador que respondió, `LLM_MODEL` con el fine-tune y `GEMINI_MODEL` con Gemini.<br>- `provider`: el proveedor activo, `mabel_gemma4` o `gemini`.<br>- `corte`: solo si la envoltura de salida cortó la respuesta; su valor es el motivo, `identidad`, `degeneracion`, `largo` o `numero`. Sirve para contar cortes en producción sin leer contenido. `largo` (2026-09-26, grupo 9 de `seguridad-del-estudiante`): la respuesta del fine-tune llegó a su tope de 1000 fichas; lo guardado es lo que se escribió hasta ahí, entero. `numero` (2026-10-18, decisión 55 del PO, cambio `deteccion-en-dos-capas`): la respuesta daba un teléfono o una línea que no está entre las del turno; lo guardado es lo anterior a esa oración y la frase que manda al botón SOS.<br>- `greeting: true`, en el saludo inicial.<br>**Antes del 2026-09-26**, `model` grababa `settings.LLM_MODEL` sin mirar qué adaptador respondía (T-1): mientras el proveedor activo fue `gemini`, 255 de 300 respuestas de producción quedaron atribuidas a `mabel-gemma4-e4b-Q4_K_M`. En los periodos `mabel_gemma4` el valor es correcto. Esas filas antiguas no llevan `provider` y **no se reetiquetan**: el PO descartó T-1b el 2026-09-26, porque los datos de producción son de prueba.<br>La key `"greeting"` es **load-bearing**: el UNIQUE parcial `uq_messages_session_greeting` la usa para deduplicar el saludo automático (Evo 009, race contra React StrictMode que invoca `useEffect` dos veces). El predicado del índice usa `meta->>'greeting' = 'true'` (text equality) intencionalmente. Desde el 2026-10-17 (cambio `saludo-con-latido`) es también la marca con que **ninguna cifra de latencia cuenta el saludo**: el Resumen, la pestaña Técnica, su CSV y `scripts/medir_latencias_del_estudio.py` filtran `(meta->>'greeting') IS DISTINCT FROM 'true'` —no `!=`: ninguna respuesta lleva la clave, así que en todas `meta->>'greeting'` es NULL y `!=` las dejaría fuera—. El saludo sigue guardando su `latency_ms`, la espera de su arranque. |
+| `meta` | JSONB | SÍ | — | Metadatos de la respuesta del modelo (solo `role='assistant'`). Claves, desde el 2026-09-26 (cambio `costura-del-proveedor`):<br>- `model`: el `model_name` del adaptador que respondió, `LLM_MODEL` con el fine-tune y `GEMINI_MODEL` con Gemini.<br>- `provider`: el proveedor activo, `mabel_gemma4` o `gemini`.<br>- `corte`: solo si la envoltura de salida cortó la respuesta; su valor es el motivo, `identidad`, `degeneracion`, `largo` o `numero`. Sirve para contar cortes en producción sin leer contenido. `largo` (2026-09-26, grupo 9 de `seguridad-del-estudiante`): la respuesta del fine-tune llegó a su tope de 1000 fichas; lo guardado es lo que se escribió hasta ahí, entero. `numero` (2026-10-18, decisión 55 del PO, cambio `deteccion-en-dos-capas`): la respuesta daba un teléfono o una línea que no está entre las del turno; lo guardado es lo anterior a esa oración y la frase que manda al botón SOS.<br>- `panel_sos: true` (2026-11-01, cambio `pulido-del-estudiante`): solo si el cierre de esa respuesta pidió el panel SOS, por una clave en la respuesta o porque Mabel derivó a una línea de crisis. Un booleano, sin ningún texto. Lo lee el reintento de un turno al entregar la respuesta guardada: el texto no basta para saberlo, porque las líneas que un corte se llevó ya no están en él. Ninguna salida del panel lee `meta`.<br>- `greeting: true`, en el saludo inicial.<br>**Antes del 2026-09-26**, `model` grababa `settings.LLM_MODEL` sin mirar qué adaptador respondía (T-1): mientras el proveedor activo fue `gemini`, 255 de 300 respuestas de producción quedaron atribuidas a `mabel-gemma4-e4b-Q4_K_M`. En los periodos `mabel_gemma4` el valor es correcto. Esas filas antiguas no llevan `provider` y **no se reetiquetan**: el PO descartó T-1b el 2026-09-26, porque los datos de producción son de prueba.<br>La key `"greeting"` es **load-bearing**: el UNIQUE parcial `uq_messages_session_greeting` la usa para deduplicar el saludo automático (Evo 009, race contra React StrictMode que invoca `useEffect` dos veces). El predicado del índice usa `meta->>'greeting' = 'true'` (text equality) intencionalmente. Desde el 2026-10-17 (cambio `saludo-con-latido`) es también la marca con que **ninguna cifra de latencia cuenta el saludo**: el Resumen, la pestaña Técnica, su CSV y `scripts/medir_latencias_del_estudio.py` filtran `(meta->>'greeting') IS DISTINCT FROM 'true'` —no `!=`: ninguna respuesta lleva la clave, así que en todas `meta->>'greeting'` es NULL y `!=` las dejaría fuera—. El saludo sigue guardando su `latency_ms`, la espera de su arranque. |
 | `safety_flags` | JSONB | SÍ | — | Resultado del pipeline de guardrails para este mensaje. **Shape**: `{"risk_detected": bool, "keywords": [str], "severity": int}` (1-5). NULL = el mensaje pasó sin trigger o guardrails estaban deshabilitados. Set en `chat_service.py:268-272` (pre-filter en user msg) y `:408` (post-filter en assistant msg). El registro en `safety_events` es paralelo — esta columna es el snapshot del mensaje, `safety_events` el log temporal. |
 | `tokens_prompt` | INT | SÍ | — | Tokens consumidos por el prompt (input). Devuelto por el LLM provider en su response. NULL si el provider no lo reporta o si el mensaje es del usuario. Usado para métricas de costo/uso en el admin. |
 | `tokens_completion` | INT | SÍ | — | Tokens generados (output). Solo poblado para `role='assistant'`. Acumulado atómico en el greeting via `update(Message)` directo en `chat_service.py:631-638` para evitar race en concurrent turns. |
@@ -346,64 +349,18 @@ Eventos de seguridad detectados por guardrails o disparados por el usuario (SOS 
 
 ### 2.6 Investigación
 
-#### `survey_responses`
+#### `survey_responses` y `empathy_ratings` — RETIRADAS (Evo 016, 2026-10-18)
 
-Respuestas a instrumentos del estudio cuasi-experimental (SUS, rúbrica de empatía, bienestar pre/post). UNIQUE `(user_id, instrument, phase)` garantiza una respuesta por par.
+Las dos tablas que guardaban los instrumentos del estudio cuasi-experimental se borraron con la migración `016_retiro_del_estudio` (decisión 63 del PO: los cuestionarios se hacen y se analizan fuera de la aplicación, en Google Forms; la empatía se mide en la encuesta final, decisión 64). Nada las escribía ni las leía fuera de la importación de CSV y la pestaña «Estudio» de Métricas, que se retiraron con ellas. Ninguna otra tabla tenía una clave foránea hacia ellas. Se quedan los grupos de cuentas (`users.cohort`) y la valoración al terminar una sesión (`session_ratings`, abajo).
 
-| Columna | Tipo | Nullable | Default | Descripción |
-|---|---|---|---|---|
-| `id` | UUID | NO | `gen_random_uuid()` | PK. |
-| `user_id` | UUID | SÍ | — | FK `users.id` ON DELETE SET NULL. **Crítico para investigación**: preservar agregados aunque el participante elimine su cuenta. El índice parcial `idx_survey_user WHERE user_id IS NOT NULL` filtra solo respuestas todavía vinculadas. |
-| `instrument` | TEXT | NO | — | CHECK `chk_survey_responses_instrument`: `sus` (System Usability Scale, 10 ítems Likert 1-5; criterio éxito SUS≥70) \| `empathy_rubric` (rúbrica de empatía aplicada externamente, D-11) \| `wellbeing_pre`/`wellbeing_post` (instrumento de bienestar pre/post intervención, mide el effect size ≥0.3 del criterio de éxito). |
-| `phase` | TEXT | NO | — | CHECK `chk_survey_responses_phase`: `pre` \| `post`. **Importante**: la combinación con `instrument` no es libre — `wellbeing_pre` debería tener `phase='pre'` y `wellbeing_post` `phase='post'`. UNIQUE `(user_id, instrument, phase)` previene aplicaciones duplicadas. |
-| `score` | NUMERIC(5,2) | SÍ | — | Puntaje agregado (ej. SUS 0-100). NULL si solo se almacenaron las respuestas crudas y el agregado se calcula al vuelo. Numeric con 2 decimales para precisión sin pérdida. |
-| `raw_data` | JSONB | SÍ | — | Respuestas crudas del instrumento. Shape libre — depende del instrumento (típicamente `{"q1": 4, "q2": 5, ...}` para SUS, o JSON estructurado para wellbeing). Permite recalcular el score si cambia la fórmula. NULL si solo se importó el agregado. |
-| `administered_at` | TIMESTAMPTZ | NO | — | Cuándo se aplicó al participante en la realidad (externo al sistema). **D-11**: instrumentos SUS/Empatía se administran fuera de la app (Google Forms u otro) y se importan vía CSV. Esta es la fecha "real" del evento. |
-| `imported_at` | TIMESTAMPTZ | NO | `CURRENT_TIMESTAMP` | Cuándo el admin cargó la respuesta al sistema. Es ≥ `administered_at`. Útil para auditoría de la carga de datos. |
-| `imported_by` | UUID | SÍ | — | FK `users.id` ON DELETE SET NULL. Admin que ejecutó la importación. SET NULL para preservar la fila si el admin se elimina. |
+Lo que tenían, por si hace falta recrearlas o leer una copia anterior (la bajada de la 016 las crea **vacías**, con esta estructura):
 
-**CHECK**
-- `chk_survey_responses_instrument`
-- `chk_survey_responses_phase`: `phase IN ('pre','post')`
+| Tabla | Columnas | Restricciones | Índices |
+|---|---|---|---|
+| `survey_responses` | `id` (UUID, `gen_random_uuid()`), `user_id` (FK `users` SET NULL), `instrument`, `phase`, `score` NUMERIC(5,2), `raw_data` JSONB, `administered_at`, `imported_at` (`CURRENT_TIMESTAMP`), `imported_by` (FK `users` SET NULL) | CHECK `chk_survey_responses_instrument` (`sus` \| `empathy_rubric` \| `wellbeing_pre` \| `wellbeing_post`) y `chk_survey_responses_phase` (`pre` \| `post`); UNIQUE `uq_survey_user_instrument_phase` `(user_id, instrument, phase)` | `idx_survey_instrument_phase` `(instrument, phase)`; `idx_survey_user` parcial `(user_id) WHERE user_id IS NOT NULL` |
+| `empathy_ratings` | `id` (UUID), `message_id` (FK `messages` CASCADE), `rater_id` (FK `users` SET NULL), `score` INT, `criteria` JSONB, `created_at`, `updated_at` (Evo 009) | CHECK `chk_empathy_ratings_score` (`score BETWEEN 1 AND 5`); UNIQUE `uq_empathy_ratings_message_rater` `(message_id, rater_id)` | `idx_empathy_ratings_message`, `idx_empathy_ratings_rater` |
 
-**UNIQUE**
-- `uq_survey_user_instrument_phase`: `(user_id, instrument, phase)`
-
-**Índices**
-- PK; UNIQUE arriba
-- `idx_survey_instrument_phase`: `(instrument, phase)`
-- `idx_survey_user` parcial: `(user_id) WHERE user_id IS NOT NULL`
-
-**Evolución**: creada en Evo 004 (Notion la llama tabla nueva); registrada en initial de Alembic. TIMESTAMPTZ en Evo 007.
-
----
-
-#### `empathy_ratings`
-
-Calificaciones de empatía por evaluador entrenado (rater) sobre mensajes del asistente. Sustituye la fuente del criterio de éxito "empatía ≥ 4/5 en ≥ 80%". UNIQUE `(message_id, rater_id)` admite múltiples raters para inter-rater reliability.
-
-| Columna | Tipo | Nullable | Default | Descripción |
-|---|---|---|---|---|
-| `id` | UUID | NO | `gen_random_uuid()` | PK. Usada como `target_id` en `audit_logs` (`target_type='empathy_rating'`). |
-| `message_id` | UUID | NO | — | FK `messages.id` ON DELETE CASCADE. Si el mensaje desaparece (hard delete del user), las calificaciones también — la unidad de evaluación deja de existir. |
-| `rater_id` | UUID | SÍ | — | FK `users.id` ON DELETE SET NULL. **Permite inter-rater reliability**: el mismo mensaje puede tener N filas con distinto rater. NULL = el rater fue eliminado pero la calificación persiste para análisis histórico. |
-| `score` | INT | NO | — | 1-5 (CHECK `chk_empathy_ratings_score`). **Semántica**: 1 = nada empático, 5 = altamente empático. Criterio de éxito del estudio: ≥4 en ≥80% de los mensajes calificados. |
-| `criteria` | JSONB | SÍ | — | Checklist desglosada del rater. **Shape**: `{"empathic_tone": bool, "validation": bool, "hallucination": bool}` y opcionalmente más keys (ver `schemas/admin.py:386` "free-form checklist"). Permite analizar el "por qué" de un score bajo (ej. ¿fue por tono o por alucinación?). NULL = rater solo dio score sin checklist. |
-| `created_at` | TIMESTAMPTZ | NO | `CURRENT_TIMESTAMP` | Cuándo se creó la calificación inicial. |
-| `updated_at` | TIMESTAMPTZ | SÍ | — | Set por `PATCH /admin/empathy-ratings/{id}` cuando el rater edita score o criteria (Evo 009). NULL = nunca editada (created_at sigue siendo la fuente única del timestamp original). El servicio compara con `criteria is not None` para decidir si actualiza (`empathy_service.py:323-325`). |
-
-**CHECK**
-- `chk_empathy_ratings_score`: `score BETWEEN 1 AND 5`
-
-**UNIQUE**
-- `uq_empathy_ratings_message_rater`: `(message_id, rater_id)`
-
-**Índices**
-- PK; UNIQUE arriba
-- `idx_empathy_ratings_message`: `(message_id)`
-- `idx_empathy_ratings_rater`: `(rater_id)`
-
-**Evolución**: creada en Evo 006. `updated_at` agregada en Evo 009.
+**Evolución**: `survey_responses` se creó en el initial de Alembic (TIMESTAMPTZ en la Evo 007); `empathy_ratings`, en la Evo 006 (`updated_at` en la Evo 009). Retiradas en la Evo 016.
 
 ---
 
@@ -446,7 +403,7 @@ Tabla inmutable de auditoría (no se eliminan, no se actualizan). Evo 008 renomb
 | `id` | UUID | NO | `gen_random_uuid()` | PK. Es la única forma de referirse a una entrada concreta — el resto es búsqueda por filtros. |
 | `actor_id` | UUID | SÍ | — | FK `users.id` ON DELETE SET NULL (renombrada desde `admin_id` en Evo 008). SET NULL preserva la entrada inmutable aunque la cuenta se elimine — los logs son la **evidencia legal**, sobreviven a la persona. NULL legítimo cuando: (a) acción del sistema (job, migration), (b) actor ya borrado, (c) acción anónima (pre-auth). |
 | `actor_role` | TEXT | NO | — | CHECK `chk_audit_logs_actor_role`: `admin` \| `student` \| `system` \| `clinical_reviewer`. Evo 008 introdujo `student` y `system` (antes solo había `admin`); Evo 014 añadió `clinical_reviewer`. Ese cuarto valor **no es cosmético**: `audit_log_action` escribe dentro de la transacción del caller (D-12, sin commit propio), así que un `actor_role` que viole el CHECK no se descarta — aborta la operación entera, y el revisor clínico no podría ni marcar un evento como revisado. **Sin `server_default`** intencional: forzar al código a ser explícito sobre el rol (`audit_service.py:64-94`); un INSERT que omita actor_role falla con NOT NULL en vez de silenciosamente marcar como `admin`. Backfill histórico fue `'admin'` y luego DROP DEFAULT. Indice `idx_audit_logs_role_time` soporta el filtro "por rol" del panel. |
-| `action` | TEXT | NO | — | **Texto libre sin CHECK** — la extensibilidad pesa más que la estricteza. Valores observados: `register`, `login`, `login_failed`, `delete_account`, `consent_grant`, `consent_revoke`, `password_reset`, `disable_user`, `enable_user`, `update_cohort`, `update_safety_event`, `delete_safety_event`, `create_empathy_rating`, `update_empathy_rating`, desde Evo 014 `view_student_identity`, `grant_clinical_reviewer` y `revoke_clinical_reviewer`, desde el 2026-10-17 `grant_admin`, que escribe el seed como `system` al crear o ascender a un administrador, y desde el 2026-10-18 `limpieza_de_datos_de_prueba`, que escribe a mano el SQL de la limpieza de los datos de prueba (`backend/scripts/limpieza_de_datos_de_prueba.sql`), firmada por la cuenta de administración que lo ejecuta (sin migración: la columna no tiene CHECK). La validación de coherencia (actor_role + action) NO se enforce en BD ni en código deliberadamente (`audit_service.py:9-10`). |
+| `action` | TEXT | NO | — | **Texto libre sin CHECK** — la extensibilidad pesa más que la estricteza. Valores observados: `register`, `login`, `login_failed`, `delete_account`, `consent_grant`, `consent_revoke`, `password_reset`, `disable_user`, `enable_user`, `update_cohort`, `update_safety_event`, `delete_safety_event`, `create_empathy_rating`, `update_empathy_rating` (retiradas), `study_import` (retirada el 2026-10-18 con la importación del estudio; las filas viejas se siguen leyendo), desde Evo 014 `view_student_identity`, `grant_clinical_reviewer` y `revoke_clinical_reviewer`, desde el 2026-10-17 `grant_admin`, que escribe el seed como `system` al crear o ascender a un administrador, y desde el 2026-10-18 `limpieza_de_datos_de_prueba`, que escribe a mano el SQL de la limpieza de los datos de prueba (`backend/scripts/limpieza_de_datos_de_prueba.sql`), firmada por la cuenta de administración que lo ejecuta (sin migración: la columna no tiene CHECK). La validación de coherencia (actor_role + action) NO se enforce en BD ni en código deliberadamente (`audit_service.py:9-10`). |
 | `target_type` | TEXT | SÍ | — | Tipo de entidad apuntada (polimorfismo intencional). Valores observados: `user`, `user_cohort`, `safety_event`, `message`, `empathy_rating`, `consent`. NULL para acciones globales (login, logout, system jobs). |
 | `target_id` | UUID | SÍ | — | UUID del target. **Sin FK** porque es polimórfico — puede apuntar a `users.id`, `safety_events.id`, etc. La consecuencia: si la entidad target se elimina, el UUID aquí queda **huérfano** (no se limpia automáticamente). Aceptable porque audit_logs son inmutables y los UUIDs nunca se reciclan. |
 | `detail` | JSONB | SÍ | — | Payload contextual arbitrario. Ejemplos: `{"reason": "..."}` (disable_user), `{"old": "cohort_a", "new": "cohort_b"}` (update_cohort), `{"score": 4, "criteria": {...}}` (empathy_rating), `{"reason": "...", "bulk": true}` (bulk ops), `{"previous": {...}}` (updates con diff). NULL = acción sin detalle extra (raro). |
@@ -492,7 +449,7 @@ Configuración runtime ajustable por admin sin redeploy. PK es TEXT (clave semá
 |---|---|---|
 | `sos_hotline_numbers` | `[{name, number}, ...]` | Líneas de crisis del Panel SOS (#12) |
 | `safety_keywords` | `[{keyword, critical}, ...]` (Evo 010) | Lista 100% data-driven. `critical=true` fuerza severidad 5 (auto-SOS); `false` suma +1 (cap 4) |
-| `sos_severity_threshold` | `4` (entero como JSON) | Umbral para activación automática de SOS (1-5) |
+| `sos_severity_threshold` | `4` (entero como JSON) | Umbral para activación automática de SOS (1-5). Si la clave faltara, el código usa 3 (`SystemConfigRepository`) |
 | `guardrails_enabled` | `true` (booleano JSON) | Toggle global de guardrails |
 | `study_lock_enabled` | `false` (Evo 006) | Bloqueo de configuración durante el estudio. `true` → PATCH a guardrails devuelve 423 salvo override |
 
@@ -511,19 +468,19 @@ Configuración runtime ajustable por admin sin redeploy. PK es TEXT (clave semá
               │ CASCADE          │ CASCADE │ SET NULL│ SET NULL   │ CASCADE      │
               ▼                  ▼         ▼         ▼            ▼              ▼
        ┌──────────────┐   ┌────────────┐  ...   ┌──────────┐  ┌────────┐  ┌──────────────┐
-       │ preferences  │   │  consents  │        │audit_logs│  │ surveys│  │   sessions    │
-       │ (PK: user_id)│   └──────┬─────┘        │ actor_id │  │_responses│ └──────┬────────┘
-       └──────────────┘          │RESTRICT      └──────────┘  └────────┘         │ CASCADE
+       │ preferences  │   │  consents  │        │audit_logs│  │   sessions    │
+       │ (PK: user_id)│   └──────┬─────┘        │ actor_id │  └──────┬────────┘
+       └──────────────┘          │RESTRICT      └──────────┘         │ CASCADE
                                  ▼                                                ▼
                         ┌──────────────────┐                              ┌─────────────┐
                         │ consent_versions │                              │  messages   │
                         └──────────────────┘                              └──────┬──────┘
                                                                                  │ CASCADE
-                                                            ┌────────────────────┼──────────────────┐
-                                                            ▼                    ▼                  ▼
-                                                   ┌───────────────┐    ┌──────────────────┐  ┌─────────────────┐
-                                                   │  attachments  │    │ message_reports  │  │ empathy_ratings │
-                                                   └───────────────┘    └──────────────────┘  └─────────────────┘
+                                                            ┌────────────────────┴──────────────────┐
+                                                            ▼                                         ▼
+                                                   ┌───────────────┐                        ┌──────────────────┐
+                                                   │  attachments  │                        │ message_reports  │
+                                                   └───────────────┘                        └──────────────────┘
 
   ┌───────────────────────┐ ON DELETE CASCADE de users
   │ password_reset_tokens │
@@ -559,19 +516,15 @@ Configuración runtime ajustable por admin sin redeploy. PK es TEXT (clave semá
 | `safety_events` | `user_id` | `users.id` | SET NULL |
 | `safety_events` | `session_id` | `sessions.id` | SET NULL |
 | `audit_logs` | `actor_id` | `users.id` | SET NULL |
-| `survey_responses` | `user_id` | `users.id` | SET NULL |
-| `survey_responses` | `imported_by` | `users.id` | SET NULL |
-| `empathy_ratings` | `message_id` | `messages.id` | CASCADE |
-| `empathy_ratings` | `rater_id` | `users.id` | SET NULL |
 | `session_ratings` | `session_id` | `sessions.id` | CASCADE |
 | `session_ratings` | `user_id` | `users.id` | CASCADE |
 | `system_config` | `updated_by` | `users.id` | SET NULL |
 
 ---
 
-## 4. Evoluciones del esquema (002 → 015)
+## 4. Evoluciones del esquema (002 → 018)
 
-Las evoluciones 002-005c son históricas y están consolidadas en el initial migration de Alembic (`08b6189ffc35`). Las evoluciones 006-015 son las migraciones explícitas post-initial, y el número de cada una coincide con el prefijo de su archivo en `backend/alembic/versions/`.
+Las evoluciones 002-005c son históricas y están consolidadas en el initial migration de Alembic (`08b6189ffc35`). Las evoluciones 006-018 son las migraciones explícitas post-initial, y el número de cada una coincide con el prefijo de su archivo en `backend/alembic/versions/`.
 
 ### Evo 002 — Tablas operativas iniciales (2026-02-20)
 - **Nuevas**: `audit_logs`, `password_reset_tokens`, `survey_responses`.
@@ -664,6 +617,34 @@ Las evoluciones 002-005c son históricas y están consolidadas en el initial mig
 - **Bajada**: `DROP COLUMN` (se lleva el CHECK). **Resucita los tokens revocados**, así que no se baja antes de 7 días desde el despliegue (`docs/DEPLOY_RUNBOOK.md` §7.2). Revertir el código no obliga a bajarla: el código anterior ignora la columna y el claim.
 - **Comprobada el 2026-10-17** en dos bases desechables creadas solo con las migraciones, PostgreSQL 18.1 (la nativa de desarrollo) y 16.15 (contenedor temporal): `upgrade head`, `downgrade -1`, una cuenta insertada en la 014, `upgrade head` (la cuenta queda en 0) y `alembic check` sin diferencias; el CHECK rechaza `-1`.
 
+### Evo 016 — Retiro de `survey_responses` y `empathy_ratings` (2026-10-18, decisión 63)
+- **Archivo**: `016_retiro_del_estudio.py` (revision `016_retiro_del_estudio`, down `015_users_token_version`). Diseñada con el skill `database-schema-designer` (decisión D8 de `openspec/changes/retiro-del-estudio/design.md`).
+- **Qué hace**: `DROP TABLE survey_responses` y `DROP TABLE empathy_ratings`, **sin `CASCADE`** (si algo dependiera de ellas, aborta en vez de borrarlo: nada dependía). Sus índices, restricciones y claves foráneas salen con cada tabla. Antes de borrar anota en el registro de Alembic cuántas filas tenía cada una.
+- **Para qué**: los cuestionarios del estudio se hacen y se analizan fuera de la aplicación (Google Forms). Con las tablas se retiran la importación por CSV, la pestaña «Estudio» de Métricas, el SUS del Resumen y la estadística pre/post. Se quedan `users.cohort`, `session_ratings` y `system_config.study_lock_enabled`.
+- **Sin que el servicio se cuelgue**: fija `SET LOCAL lock_timeout = '10s'`. Borrar las dos tablas toma `ACCESS EXCLUSIVE` sobre `users` y `messages` (medido con `pg_locks`): con una transacción larga abierta sobre una de ellas, el `DROP` esperaría y cada petición autenticada (todas leen `users`) se pondría en cola detrás. Comprobado el 2026-10-18: con una lectura abierta sobre `users`, la migración aborta a los 10 s con «canceling statement due to lock timeout» y la base queda en la 015 con las dos tablas intactas.
+- **Bajada**: recrea las dos tablas **vacías** con la estructura exacta de la 015. Comprobado el 2026-10-18 con `pg_dump -s` (853 líneas): idéntico antes de subir y después de bajar. **No devuelve los datos**: lo borrado solo vuelve restaurando la copia (`docs/DEPLOY_RUNBOOK.md` §7.bis). Existe para que `alembic downgrade base` siga funcionando: las bajadas de la 009, la 007 y la 006 operan sobre estas tablas.
+- **Cuándo**: la aplica el despliegue (`alembic upgrade head` del `Dockerfile`). La limpieza de los datos de prueba va **después**: espera las 13 tablas del modelo y, ejecutada antes, aborta nombrando las dos que no conoce (`docs/DEPLOY_RUNBOOK.md` §7.ter).
+- **Marcha atrás del servicio**: una imagen anterior a la 016 no arranca contra una base que ya la tiene (`alembic upgrade head` no encuentra la revisión: «Can't locate revision identified by '016_retiro_del_estudio'», comprobado). Para volver a ella se baja primero: `alembic downgrade 015_users_token_version`.
+- **Comprobada el 2026-10-18** en una base desechable creada solo con las migraciones, PostgreSQL 18.1: dos filas de `survey_responses` sembradas (el registro dice «se borra survey_responses con 2 filas»), `upgrade head`, `downgrade -1`, `upgrade head`, `downgrade base`, `upgrade head` y `alembic check` sin diferencias.
+
+### Evo 017 — Las preferencias retiradas salen de `preferences.accessibility` (2026-10-17, decisiones 25 y 49; numerada 017 al integrarla el 2026-11-01, detrás de la 016)
+- **Archivo**: `017_preferencias_retiradas.py` (revision `017_preferencias_retiradas`, down `016_retiro_del_estudio`). Diseñada con el skill `database-schema-designer` (`openspec/changes/pulido-del-estudiante`, D19).
+- **Solo datos**, sin cambio de esquema: `UPDATE preferences SET accessibility = accessibility - 'contrast' - 'font_size' - 'subtitles'` en las filas cuya `accessibility` es un objeto y tiene alguna de las tres. Las demás claves, las filas sin ellas y las de `accessibility` nulo no se tocan; una fila que se queda sin claves queda en `{}`. La presencia se mira con `->` y no con `?|`, para que la sentencia no lleve signos de interrogación. Idempotente.
+- **Por qué**: las tres se retiraron de la interfaz; el onboarding escribía `contrast` y `font_size` en cada cuenta nueva, y el estudiante las vería en su archivo de «Mis datos». `PUT /preferences` las quita además al validar, porque un cliente con el código anterior en caché (PWA) las volvería a escribir.
+- **Bajada**: no repone nada (no tenían efecto; un valor inventado sería peor). Revertir el código no obliga a bajarla.
+- **El identificador cabe en `alembic_version.version_num` (VARCHAR(32))**: se llamó primero `016_quitar_preferencias_retiradas` (33) y el ensayo con Alembic falló al escribir la versión; en producción habría tumbado el arranque. `tests/test_preferencias_retiradas.py` comprueba ahora que ningún identificador pasa de 32.
+- **Comprobada el 2026-10-17**: la sentencia contra PostgreSQL (`tests/postgres/test_preferencias_retiradas_en_postgres.py`: tres claves, sin ellas, una sola, nula y un escalar, aplicada dos veces) y la cadena con Alembic en una base desechable: `upgrade 015`, filas sembradas, `upgrade head`, 0 filas con claves retiradas, `downgrade -1` sin reponer nada y `upgrade head` otra vez.
+
+### Evo 018 — La semilla de las líneas de crisis sale con tildes y sus rótulos (2026-10-18, DEF-25, cambio `institucion-en-un-sitio`)
+- **Archivo**: `018_lineas_de_la_semilla.py` (revision `018_lineas_de_la_semilla`, down `017_preferencias_retiradas`). Diseñada con el skill `database-schema-designer` (decisión D10 de `openspec/changes/institucion-en-un-sitio/design.md`). **De datos: no crea, borra ni altera columnas, restricciones ni índices**; `alembic check` no ve diferencias y ninguna cifra de §1 cambia.
+- **Por qué**: la migración original de la semilla (`a1b2c3d4e5f6`, 2026-03-07) sembró `system_config.sos_hotline_numbers` con «Linea 106 ICBF» (018000112440), «Linea 141 Linea de la Vida» (018000113113) y «Linea UMB Bienestar» (`POR_DEFINIR`): sin tildes, con rótulos equivocados y con números que el respaldo dejó de usar el 2026-09-19. Una instalación nueva mostraba al administrador esa lista mientras el estudiante veía las tres líneas nacionales del respaldo.
+- **Qué hace**: `UPDATE system_config SET value = <106, 123 y 155 con sus rótulos y tildes>, description = <con tildes>, updated_at = now() WHERE key = 'sos_hotline_numbers' AND value = CAST(<la semilla original> AS jsonb)`. La condición la evalúa la base (`jsonb = jsonb`: sin carrera entre leer y escribir, sin depender del orden de las claves). Si el valor no es exactamente la semilla original, **no toca nada**: el administrador ya las cambió, o está vacío.
+- **Producción no cambia**: la lista está vacía desde el 2026-09-18, que no es la semilla. El PO sigue cargando las suyas con `backend/scripts/lineas_de_crisis_de_produccion.sql`, que esta migración no toca. Una base local de desarrollo con la semilla vieja la recibe corregida al migrar.
+- **No reescribe `a1b2c3d4e5f6`**: las bases que ya la pasaron no la volverían a leer y el historial dejaría de decir lo que se desplegó. Tampoco crea la fila si falta (`UPDATE`, no `INSERT`), ni toca otra clave, ni siembra la línea de la propia universidad (no tiene un número que el código pueda saber).
+- **Los valores** son una copia literal de las líneas de respaldo de la institución (`backend/app/core/institucion.py`) de hoy: una migración es historia y no importa código de la aplicación.
+- **Bajada**: la inversa, con la misma condición sobre el valor corregido (una semilla corregida vuelve a la original; una lista distinta se queda como está). Ni la subida ni la bajada tocan una lista que alguien guardó desde el panel o con el SQL de producción (`updated_by IS NULL`), aunque coincida con una de las dos.
+- **Comprobada el 2026-10-18** en una base desechable creada solo con las migraciones (PostgreSQL 18.x): en la 016 la semilla vieja, `upgrade head` (las tres líneas nacionales), `alembic check`, `downgrade -1` (la vieja), `upgrade head`, `downgrade base`, `upgrade head` y `alembic check`. Y contra filas de verdad, 6 pruebas en `backend/tests/postgres/test_semilla_de_lineas_en_postgres.py`: instalación nueva, lo que alguien cambió, lista vacía, fila ausente, subir dos veces y bajada.
+
 ---
 
 ## 5. DDL drift
@@ -676,7 +657,8 @@ El archivo `db/schema_postgresql.sql` se mantuvo manualmente como DDL declarativ
 | **Faltan `sessions.hidden_at` y `sessions.hidden_reason`** | Introducidas en Evo 012 (2026-05-23). |
 | **Faltan CHECK `ck_sessions_hidden_reason` y `idx_sessions_user_visible`** | Consecuencia del anterior. |
 | **CHECK de `users.role` ya nombrado** | ✅ Resuelto el 2026-09-14 con la migración 014: el DDL declara `CONSTRAINT chk_users_role` explícitamente en vez de un CHECK inline anónimo (que Postgres bautizaba `users_role_check`). Era una fuente real de divergencia entre bases provisionadas desde este archivo y bases provisionadas por Alembic — ver §2.7, nota DR-11. |
-| **Comentarios desactualizados** | El encabezado del archivo dice "13 tablas (102 columnas)". La realidad medida en producción el 2026-09-13 son **15 tablas del modelo y 123 columnas** (16 tablas contando `alembic_version`), 124 con la Evo 015. |
+| **Comentarios desactualizados** | El encabezado del archivo dice "13 tablas (102 columnas)". La realidad medida en producción el 2026-09-13 son **15 tablas del modelo y 123 columnas** (16 tablas contando `alembic_version`), 124 con la Evo 015; con la Evo 016, **13 tablas del modelo** (14 contando `alembic_version`) y 108 columnas. |
+| **Las dos tablas del estudio ya no están** | ✅ El 2026-10-18 la Evo 016 se reflejó también en el DDL declarativo: `survey_responses` y `empathy_ratings` salieron de él, con una nota en su lugar. |
 | **`users.token_version` ya declarada** | ✅ El 2026-10-17 la Evo 015 se añadió también al DDL declarativo, con su CHECK nombrado (`chk_users_token_version`), para no sumar otra deriva. |
 
 **Recomendación**: tratar las migraciones Alembic como única fuente de verdad. Regenerar el DDL declarativo cuando se necesite (ver §7) o eliminarlo si nadie lo consume directamente.
@@ -692,7 +674,7 @@ Puntos clave que cumplir desde la BD:
 - **Hard DELETE en MVP** (D-14): borrado directo de cuentas via CASCADE en las FKs hijas. `users.deleted_at` queda reservada para post-MVP.
 - **`safety_events.user_id` SET NULL** (Evo 005c): la evidencia de seguridad persiste anónima.
 - **`audit_logs.actor_id` SET NULL** (Evo 008): los logs son inmutables y sobreviven a la eliminación del actor.
-- **`survey_responses.user_id` SET NULL**: preserva agregados del estudio post-eliminación.
+- **Sin tablas del estudio** (Evo 016): la aplicación ya no guarda respuestas de cuestionarios, así que no hay agregados del estudio que preservar al eliminar una cuenta. `docs/DATA_RETENTION_POLICY.md` §6.10.
 - **Soft-hide del usuario** (Evo 012): `sessions.hidden_at` quita una sesión del sidebar sin borrarla (admin sigue viendo todo para métricas). La acción es one-way y B-04 (scope `solo_uso` → hard delete) se enforce en `history_service.py`, no en BD.
 - **Cron L2 (post-MVP)**: redacción de `messages` con `created_at > 30 días` para `consents.scope = 'solo_uso'`. Pendiente de implementación.
 
@@ -817,6 +799,9 @@ privilegios y desde un rol de solo lectura declara 0 claves foráneas.
 | `013_seed_llm_provider` | `012_sessions_hidden` | `013_seed_llm_provider_active.py` | 2026-05-25 |
 | `014_clinical_reviewer_role` | `013_seed_llm_provider` | `014_clinical_reviewer_role.py` | 2026-09-14 |
 | `015_users_token_version` | `014_clinical_reviewer_role` | `015_users_token_version.py` | 2026-10-17 |
+| `016_retiro_del_estudio` | `015_users_token_version` | `016_retiro_del_estudio.py` | 2026-10-18 |
+| `017_preferencias_retiradas` | `016_retiro_del_estudio` | `017_preferencias_retiradas.py` | 2026-10-18 |
+| `018_lineas_de_la_semilla` | `017_preferencias_retiradas` | `018_lineas_de_la_semilla.py` | 2026-10-18 |
 
 ---
 
@@ -834,8 +819,6 @@ privilegios y desde un rol de solo lectura declara 0 claves foráneas.
 | `MessageReport` | `backend/app/models/message_report.py` | `message_reports` |
 | `Attachment` | `backend/app/models/attachment.py` | `attachments` |
 | `SafetyEvent` | `backend/app/models/safety_event.py` | `safety_events` |
-| `SurveyResponse` | `backend/app/models/survey_response.py` | `survey_responses` |
-| `EmpathyRating` | `backend/app/models/empathy_rating.py` | `empathy_ratings` |
 | `SessionRating` | `backend/app/models/session_rating.py` | `session_ratings` |
 | `AuditLog` | `backend/app/models/audit_log.py` | `audit_logs` |
 | `SystemConfig` | `backend/app/models/system_config.py` | `system_config` |
@@ -844,7 +827,7 @@ privilegios y desde un rol de solo lectura declara 0 claves foráneas.
 
 ## Apéndice C — Mapa Repositorio ↔ Tabla + comportamientos no-evidentes
 
-Los repositorios viven en `backend/app/repositories/`. Hay **13 archivos** para 15 tablas — `session_ratings` y `survey_responses` no tienen repo dedicado (abajo). `SurveyResponseRepository` se retiró el 2026-09-26 (cambio `limpieza-previa`): no lo usaba nadie y sus consultas no aplicaban el filtro de consentimiento de investigación.
+Los repositorios viven en `backend/app/repositories/`. Hay **12 archivos** para 13 tablas — `session_ratings` no tiene repo dedicado (abajo). `SurveyResponseRepository` se retiró el 2026-09-26 (cambio `limpieza-previa`) y `EmpathyRatingRepository` el 2026-10-18 (`retiro-del-estudio`, junto con las dos tablas y la pestaña «Estudio» que los leían).
 
 | Repositorio | Tabla principal | Notas / comportamientos no-evidentes |
 |---|---|---|
@@ -859,8 +842,6 @@ Los repositorios viven en `backend/app/repositories/`. Hay **13 archivos** para 
 | `message_report_repository.py` | `message_reports` | `exists_for_message_user` para badge "Ya reportado" (idempotencia UI). |
 | `attachment_repository.py` | `attachments` | `create_audio` setea `kind='audio'` automáticamente. |
 | `safety_event_repository.py` | `safety_events` | `count_active_for_user` para badge sidebar. NO filtra por `user_id IS NULL` (los anónimos cuentan para métricas globales). |
-| (sin repo dedicado) | `survey_responses` | La leen `metrics_service.py` (`_sus_scores`, `_wellbeing_pair_data`, la pestaña Estudio de `export_csv`), siempre con `research_user_id_filter`, y la escribe `study_import_service.py`. `tests/test_datos_de_investigacion.py` falla si una lectura no aplica el filtro. |
-| `empathy_rating_repository.py` | `empathy_ratings` | Solo `stats(eligible_user_ids, cohort)`, los agregados de la pestaña Estudio, con la lista de elegibles obligatoria. La cola de valoración salió de la interfaz el 2026-09-13 y sus cinco métodos del repositorio el 2026-09-26. |
 | `audit_log_repository.py` | `audit_logs` | `create` valida `actor_role` ∈ ALLOWED_ROLES en código (no confiar solo en CHECK). |
 | `system_config_repository.py` | `system_config` | Cache en memoria con TTL — refresh al restart. `set_value` invalida el cache. |
 

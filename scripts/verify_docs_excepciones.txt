@@ -18,11 +18,17 @@
 # --- Archivos retirados, citados a propósito para decir que se retiraron -------
 docs/ADMIN_PANEL.md | frontend/src/pages/admin/EmpathyRatings.tsx | Página retirada el 2026-09-13; la sección 7 de este documento dice qué se retiró.
 docs/ADMIN_PANEL.md | backend/app/routers/admin/empathy_ratings_router.py | Router retirado el 2026-09-13; la sección 7 de este documento dice qué se retiró.
+docs/ADMIN_PANEL.md | frontend/src/pages/admin/StudyImports.tsx | Página retirada el 2026-10-18 (decisión 63); la sección 8.bis de este documento dice qué se retiró.
+docs/ADMIN_PANEL.md | frontend/src/utils/tamanoDelEfecto.ts | Retirada el 2026-10-18 con la pestaña Estudio (decisión 63); la sección 6.6 y su historial lo dicen.
 docs/API_REFERENCE.md | routers/admin/empathy_ratings_router.py | Router retirado el 2026-09-13; la nota lo cita para explicar qué ya no hay.
 docs/API_REFERENCE.md | services/admin/empathy_service.py | Servicio retirado el 2026-09-13; la nota lo cita para explicar qué ya no hay.
 docs/DB_SCHEMA.md | docs/DB_SCHEMA_EVOLUTION_004.md | Documento eliminado en la migración de documentación del 2026-05-24; la tabla de la sección 8 lo dice.
 docs/DB_SCHEMA.md | docs/REPORTE_VALIDACION_BD_INTERFACES.md | Documento eliminado en la migración de documentación del 2026-05-24; la tabla de la sección 8 lo dice.
 docs/DECISIONES.md | DB_SCHEMA_EVOLUTION_002/004.md | Dos documentos eliminados el 2026-05-24, escritos en abreviatura; el registro de decisiones conserva la historia tal como se tomó.
+docs/DECISIONES.md | frontend/src/constants/auth.ts | Archivo retirado el 2026-11-02 (cambio `institucion-en-un-sitio`, segunda fase); D-24 es el registro de la decisión tal como se tomó y dice dónde estaba la constante.
+docs/DECISIONES.md | constants/auth.ts | Archivo retirado el 2026-11-02; la actualización de D-24 dice qué lo sustituyó (`useCorreoInstitucional`).
+docs/FRONTEND_COMPONENTS.md | constants/auth.ts | Archivo retirado el 2026-11-02; la sección de `constants/institucion.ts` dice que ya no existe y qué lo sustituyó.
+docs/PLAN_DE_MITIGACION_2026-09-24.md | tests/test_datos_de_investigacion.py | Prueba retirada el 2026-10-18 con las tablas que vigilaba (cambio `retiro-del-estudio`); el plan histórico cita la que implementó el hallazgo Muerto-2.
 
 # --- Archivos planeados que todavía no existen ----------------------------------
 docs/AUDITORIA_CODIGO_2026-09-24.md | backend/scripts/sembrar_e2e.py | Lo propone la auditoría (CAL2-04) y lo crea el grupo 7 de `ci-completo`; al crearlo, quitar esta línea.

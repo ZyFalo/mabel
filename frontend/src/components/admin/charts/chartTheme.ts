@@ -7,8 +7,12 @@
  * Keep these in sync with `index.css` when tokens evolve.
  */
 
+import { INSTITUCION } from '../../../constants/institucion'
+
 export const CHART_COLORS = {
-  primary: '#A51916', // var(--mabel-600)
+  // El tono de marca de la institución (`constants/institucion.ts`), el mismo que
+  // `--mabel-600` en `index.css`: una prueba ata las dos cosas.
+  primary: INSTITUCION.colorDeMarca,
   accent: '#3D332F', // var(--ink-700) — replaces legacy teal
   success: '#059669', // var(--success-600)
   warning: '#D97706', // var(--warn-600)

@@ -32,8 +32,13 @@ describe('el interceptor atiende los errores de sesión', () => {
   })
 
   it('un 401 guarda el borrador del chat, limpia la sesión y avisa', async () => {
+    // El cuadro del chat se encuentra por su nombre accesible, con el texto de
+    // siempre: hasta el 2026-10-17 se buscaba por un `placeholder` con
+    // «mensaje», que solo tenía el de la espera del primer mensaje, y con este
+    // el borrador se perdía.
     const cuadro = document.createElement('textarea')
-    cuadro.placeholder = 'Mabel está escribiendo el primer mensaje…'
+    cuadro.setAttribute('aria-label', 'Mensaje para Mabel')
+    cuadro.placeholder = 'Cuéntame qué necesitas hoy…'
     cuadro.value = 'a medio escribir'
     document.body.appendChild(cuadro)
 

@@ -7,7 +7,7 @@ import { useDialogoModal } from '../../hooks/useDialogoModal'
 // no arrastra en tiempo de ejecución al panel que lo renderiza.
 import type { RawUserDetail } from './UserDetailDrawer'
 import { formatApiError } from '../../utils/apiError'
-import { INSTITUTIONAL_EMAIL_DOMAIN, INSTITUTIONAL_EMAIL_RE } from '../../constants/auth'
+import { useCorreoInstitucional } from '../../hooks/useCorreoInstitucional'
 
 /**
  * ChangeEmailModal — corrige el correo de una cuenta.
@@ -36,6 +36,12 @@ import { INSTITUTIONAL_EMAIL_DOMAIN, INSTITUTIONAL_EMAIL_RE } from '../../consta
  * cuenta de un estudiante a un buzón suyo y entrar con «¿Olvidaste tu
  * contraseña?». El servidor lo exige igual (422) y el diálogo no deja enviar
  * otro.
+ *
+ * Los dominios que valen los da el servidor, no este archivo
+ * (`useCorreoInstitucional`, cambio `institucion-en-un-sitio`): son
+ * `INSTITUTIONAL_EMAIL_DOMAINS`, que puede tener más de uno y cambia por
+ * despliegue. Con uno solo, el error dice lo de siempre; con varios, los nombra
+ * todos.
  */
 
 interface ChangeEmailModalProps {
@@ -67,6 +73,8 @@ export default function ChangeEmailModal({
   const [error, setError] = useState<string | null>(null)
   const addToast = useToastStore((s) => s.addToast)
   const panelRef = useRef<HTMLDivElement | null>(null)
+  // Los dominios se piden al abrir el diálogo, no al montarlo cerrado.
+  const correoInstitucional = useCorreoInstitucional(open)
 
   useEffect(() => {
     if (open) {
@@ -84,7 +92,7 @@ export default function ChangeEmailModal({
   // como lo normaliza el servidor. Mientras no haya arroba no se dice nada:
   // quien está escribiendo la parte de antes todavía no ha dado un correo.
   const correoLimpio = email.trim()
-  const esInstitucional = INSTITUTIONAL_EMAIL_RE.test(correoLimpio.toLowerCase())
+  const esInstitucional = correoInstitucional.esInstitucional(correoLimpio)
   const dominioNoInstitucional = correoLimpio.includes('@') && !esInstitucional
 
   const motivoCorto = reason.trim().length < MIN_REASON_LENGTH
@@ -178,7 +186,7 @@ export default function ChangeEmailModal({
             <p
               style={{
                 margin: '6px 0 0',
-                fontSize: 12.5,
+                fontSize: 'var(--text-sm)',
                 color: 'var(--ink-500)',
                 lineHeight: 1.5,
               }}
@@ -205,7 +213,7 @@ export default function ChangeEmailModal({
 
         <label
           htmlFor="cambiar-correo-nuevo"
-          style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}
+          style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, marginBottom: 5 }}
         >
           Correo nuevo
         </label>
@@ -214,13 +222,13 @@ export default function ChangeEmailModal({
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder={`nombre.apellido@${INSTITUTIONAL_EMAIL_DOMAIN}`}
+          placeholder={correoInstitucional.ejemplo('nombre.apellido')}
           aria-invalid={dominioNoInstitucional ? true : undefined}
           aria-describedby={dominioNoInstitucional ? 'cambiar-correo-error-dominio' : undefined}
           style={{
             width: '100%',
             padding: '9px 11px',
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             borderRadius: 9,
             border: '1px solid var(--ink-200)',
             marginBottom: dominioNoInstitucional ? 6 : 14,
@@ -233,14 +241,14 @@ export default function ChangeEmailModal({
         <div id="cambiar-correo-error-dominio" aria-live="polite">
           {dominioNoInstitucional && (
             <p style={{ margin: '0 0 14px', fontSize: 12, color: 'var(--danger-700)' }}>
-              Tiene que ser un correo @{INSTITUTIONAL_EMAIL_DOMAIN}.
+              Tiene que ser un correo {correoInstitucional.etiqueta}.
             </p>
           )}
         </div>
 
         <label
           htmlFor="cambiar-correo-motivo"
-          style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}
+          style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, marginBottom: 5 }}
         >
           Motivo
         </label>
@@ -253,20 +261,27 @@ export default function ChangeEmailModal({
           style={{
             width: '100%',
             padding: '9px 11px',
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             borderRadius: 9,
             border: '1px solid var(--ink-200)',
             resize: 'vertical',
             fontFamily: 'inherit',
           }}
         />
-        <p style={{ margin: '5px 0 14px', fontSize: 11.5, color: 'var(--ink-500)' }}>
+        <p style={{ margin: '5px 0 14px', fontSize: 'var(--text-xs)', color: 'var(--ink-500)' }}>
           {motivoCorto
             ? `Mínimo ${MIN_REASON_LENGTH} caracteres.`
             : `${reason.trim().length} / ${MAX_REASON_LENGTH}`}
         </p>
 
-        <p style={{ margin: '0 0 14px', fontSize: 11.5, color: 'var(--ink-500)', lineHeight: 1.5 }}>
+        <p
+          style={{
+            margin: '0 0 14px',
+            fontSize: 'var(--text-xs)',
+            color: 'var(--ink-500)',
+            lineHeight: 1.5,
+          }}
+        >
           Se enviará un aviso a las <strong>dos</strong> direcciones. Si el correo antiguo ya no
           existe, ese aviso rebotará y no pasa nada: el cambio queda hecho igual.
         </p>
@@ -276,7 +291,7 @@ export default function ChangeEmailModal({
             role="alert"
             style={{
               margin: '0 0 12px',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               color: 'var(--danger-700)',
               background: 'var(--danger-50)',
               border: '1px solid var(--danger-200)',
@@ -298,7 +313,7 @@ export default function ChangeEmailModal({
               border: '1px solid var(--ink-200)',
               background: 'transparent',
               color: 'var(--ink-600)',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               fontWeight: 600,
               cursor: 'pointer',
             }}
@@ -315,7 +330,7 @@ export default function ChangeEmailModal({
               border: '1px solid var(--mabel-600)',
               background: 'var(--mabel-600)',
               color: '#fff',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               fontWeight: 600,
               cursor: puedeEnviar ? 'pointer' : 'not-allowed',
               opacity: puedeEnviar ? 1 : 0.5,

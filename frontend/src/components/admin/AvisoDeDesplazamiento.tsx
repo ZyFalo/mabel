@@ -38,7 +38,7 @@ export default function AvisoDeDesplazamiento({ ocultos, alFinal }: AvisoDeDespl
       style={{
         margin: 0,
         padding: '6px 16px',
-        fontSize: 11.5,
+        fontSize: 'var(--text-xs)',
         color: 'var(--ink-500)',
         background: 'var(--ink-50)',
         borderTop: '1px solid var(--ink-100)',

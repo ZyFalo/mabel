@@ -1,3 +1,8 @@
+import {
+  mostrarLaPestana,
+  ocultarLaPestana,
+  restaurarLaPestana,
+} from '../../../test/pestana-visible'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -33,7 +38,6 @@ const RESUMEN = {
   safety_events_active: 0,
   reports_pending: 0,
   latency_avg_ms: null,
-  sus_avg: null,
   rating_avg_30d: null,
   rating_count_30d: 0,
   sessions_per_day_30d: [],
@@ -143,6 +147,36 @@ describe('El Resumen no mantiene encendido el modelo', () => {
     expect(comprobacionesDeSalud(), 'el seguimiento no tiene tope').toBe(9)
   })
 
+  it('con la pestaña oculta no pregunta por el modelo ni gasta intentos', async () => {
+    pedir.mockImplementation((ruta: string) =>
+      Promise.resolve({
+        data: ruta === '/llm/health' ? { status: 'cold', provider: 'mabel_gemma4' } : RESUMEN,
+      }),
+    )
+    await abrir()
+    const alEntrar = comprobacionesDeSalud()
+
+    ocultarLaPestana()
+    for (let paso = 0; paso < 20; paso += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000)
+      })
+    }
+    expect(comprobacionesDeSalud(), 'preguntó con la pestaña oculta').toBe(alEntrar)
+
+    mostrarLaPestana()
+    for (let paso = 0; paso < 4; paso += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000)
+      })
+    }
+    expect(
+      comprobacionesDeSalud(),
+      'los intentos se gastaron con la pestaña oculta',
+    ).toBeGreaterThan(alEntrar)
+    restaurarLaPestana()
+  })
+
   it('«Reintentar», cuando las cifras no cargaron, también comprueba el modelo', async () => {
     pedir.mockImplementation((ruta: string) =>
       ruta === '/llm/health'
@@ -151,7 +185,8 @@ describe('El Resumen no mantiene encendido el modelo', () => {
     )
     await abrir()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    // El aviso común dice qué reintenta (⑬, cambio `repaso-del-panel`).
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar cargar el resumen' }))
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0)
     })

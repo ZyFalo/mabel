@@ -4,10 +4,17 @@ import AdminHeader from './AdminHeader'
 import AdminSidebar from './AdminSidebar'
 import ChangePasswordModal from '../settings/ChangePasswordModal'
 import { useAdminStore } from '../../stores/adminStore'
+import useSondeoVisible from '../../hooks/useSondeoVisible'
+// Lo que el panel no puede escribir en línea (consultas de anchura y de
+// contenedor). Aparte de `index.css`, que comparte el estudiante.
+import './panel.css'
+
+/** Cada cuánto se refrescan los contadores del menú (con la pestaña visible). */
+const REFRESCO_DE_LOS_CONTADORES_MS = 60_000
 
 export default function AdminLayout() {
-  const startPolling = useAdminStore((s) => s.startPolling)
-  const stopPolling = useAdminStore((s) => s.stopPolling)
+  const fetchOnce = useAdminStore((s) => s.fetchOnce)
+  const reiniciarContadores = useAdminStore((s) => s.reiniciarContadores)
   const mobileNavOpen = useAdminStore((s) => s.mobileNavOpen)
   const closeMobileNav = useAdminStore((s) => s.closeMobileNav)
   const location = useLocation()
@@ -38,12 +45,15 @@ export default function AdminLayout() {
     setChangePasswordOpen(true)
   }, [closeDrawer])
 
+  // Los contadores del menú: la carga al entrar, esté o no la pestaña a la vista,
+  // y después un refresco cada minuto SOLO con la pestaña visible; al volver a
+  // ella refresca en el acto (PER2-05). Si estuvo oculta más de ese minuto, lo
+  // medido ya es viejo: la cola no puede decir «Nada sin revisar» con una medida
+  // de hace horas mientras llega la nueva, o si la nueva se cuelga.
   useEffect(() => {
-    startPolling()
-    return () => {
-      stopPolling()
-    }
-  }, [startPolling, stopPolling])
+    void fetchOnce()
+  }, [fetchOnce])
+  useSondeoVisible(fetchOnce, REFRESCO_DE_LOS_CONTADORES_MS, reiniciarContadores)
 
   // Cierra el drawer mobile cuando cambia de ruta — si el usuario tap
   // un link del sidebar, esperamos que se cierre solo.

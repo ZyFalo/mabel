@@ -45,7 +45,7 @@
 | `/consent/rejected` | `ConsentRejected` | `ProtectedRoute` | Pantalla post-rechazo (no modal, ver §7). |
 | `/403` | `AccessDenied` | `ProtectedRoute` | Estudiante intentando acceder a `/admin/*`. |
 | `/onboarding` | `Onboarding` | `ProtectedRoute` + `RoleGuard(student)` + `ConsentGuard` | Onboarding 3-pasos (privacidad → voz → accesibilidad), full-screen sin sidebar. |
-| `/home` | `Home` | + `OnboardingGuard` + `StudentLayout` | Dashboard estudiante (saludo, "Nueva sesión", sesiones recientes). |
+| `/home` | `Home` | + `OnboardingGuard` + `StudentLayout` | Dashboard estudiante (saludo, «Nueva conversación», conversaciones recientes). |
 | `/settings` | `<Navigate to="/home" replace />` | — | Redirige (Settings es modal global, no ruta). |
 | `/checkin/new` | `CheckIn` (modo draft) | mismos | Lazy session create — la sesión se crea al primer submit. |
 | `/session/:id/checkin` | `CheckIn` | mismos | Check-in pre-sesión sobre sesión existente. |
@@ -104,20 +104,25 @@
 ### #07 — Onboarding (configuración inicial)
 - **Ruta**: `/onboarding`
 - **Archivo**: `frontend/src/pages/Onboarding.tsx`
-- **Propósito**: 3 pasos (privacidad → voz → accesibilidad) full-screen sin sidebar (decisión PO para evitar fugas a `/home`).
-- **Cambios desde Notion**: el ítem `tts_voice` y los 3 toggles de accesibilidad quedan visibles pero **deshabilitados** hasta que aterricen Voz/Avatar (memoria `onboarding-pending-when-voice-avatar-lands`).
+- **Propósito**: 2 pasos (privacidad → voz) full-screen sin sidebar (decisión PO para evitar fugas a `/home`).
+- **Cambios desde Notion**: el paso de accesibilidad (alto contraste, tamaño de letra, subtítulos) y el selector de voz se retiraron el 2026-10-17 (decisiones 24, 25 y 49): la voz es femenina por defecto, el resaltado de palabras está siempre encendido y el onboarding guarda solo `voice_enabled`, `voice_mode_enabled` y `tts_enabled`.
+- **El texto de «Guardar historial de conversaciones»** (2026-10-17, P06; lo lee el PO antes de desplegar): decía que los mensajes se guardaban «de forma cifrada» (la aplicación no los cifra), que sin historial «nada se persiste» (la conversación, su check-in y sus valoraciones se guardan; los mensajes, no) y que lo necesitaban los «empathy ratings», retirados el 2026-09-13. Ahora dice que con historial los mensajes se guardan y se vuelve a ellos, y que sin él Mabel recuerda la conversación mientras está abierta y empieza de cero si se recarga o se sale, con las palabras de `AvisoSinHistorial`. Y, debajo, que se cambia en Ajustes → Privacidad.
 
 ### #08 — Home / Dashboard estudiante
 - **Ruta**: `/home`
 - **Archivo**: `frontend/src/pages/Home.tsx`
-- **Propósito**: saludo, "Nueva sesión", sesiones recientes, acceso a Modo Voz.
-- **Cambios desde Notion**: el botón "Nueva sesión" navega a `/checkin/new` (lazy create) en lugar de hacer POST `/sessions` inmediato.
+- **Propósito**: saludo, «Nueva conversación», conversaciones recientes, acceso a Modo Voz.
+- **Cambios desde Notion**: el botón «Nueva conversación» (antes «Nueva sesión», P05) navega a `/checkin/new` (lazy create) en lugar de hacer POST `/sessions` inmediato.
+- **En el móvil** (2026-10-17, `pulido-del-estudiante`, DEF-02): el contenido va en un envoltorio con `margin: auto 0` dentro de la columna que se desplaza, así que centra cuando cabe y arranca arriba cuando no. Con `justify-content: center`, en un iPhone 14 la cara de Mabel quedaba 84 px por encima del borde, donde no se llega desplazando (242 a 320 × 568). e2e `inicio-sin-recorte.spec.ts`. Y bajo 480 px (P02): el retrato mide 137 px de ancho (el 72 %) y las cuatro sugerencias van en una fila que se desliza hasta el borde, con un fundido a la derecha solo mientras queda alguna por ver; el saludo, el check-in, el compositor y «Cómo me siento hoy» caben en la primera pantalla de un iPhone 14. Clases `.inicio-retrato` e `.inicio-sugerencias` en `index.css`; prueba `pages/__pruebas__/inicio-en-el-movil.test.tsx`.
 
 ### #09 — Check-in pre-sesión
 - **Rutas**: `/checkin/new` (draft) y `/session/:id/checkin` (sesión existente)
 - **Archivo**: `frontend/src/pages/CheckIn.tsx`
-- **Propósito**: formulario emocional (mood, sueño, foco, notas).
+- **Propósito**: formulario emocional de siete preguntas, todas opcionales (ánimo, energía, abrumamiento, sueño, compañía, de dónde viene lo que siente y una nota).
 - **Cambios desde Notion**: en `/checkin/new` no hay `id`; al submit se crea sesión + check-in **atómicamente** (lazy session create, commit `ca845f4`). "Saltar todo" vuelve a Home sin crear nada.
+- **El pie, fijo (P03, 2026-10-17)**: se queda al borde de la pantalla mientras se responde, sobre papel y con un filete arriba, con el contador «N de 7 respondidas · todas son opcionales» encima de las dos acciones. Cuenta una pregunta si tiene valor: el sueño con la calidad o con las horas (una vez), lo que ocupa con un tema, la nota con texto; las horas, con la misma regla que `buildPayload` (`horasDormidas`). No es región viva. El `<main>` reserva el alto del pie (`scroll-padding-bottom`, con `hooks/useReservaBajoElPie.ts`) para que una pregunta a la que se llega con el tabulador no quede debajo, y lo sigue al girar un teléfono con muesca, cuando cambia la zona segura de abajo (la matriz de la decisión 51 encontró una pregunta 13 px bajo el pie). Pruebas `pages/__pruebas__/checkin-barra-fija.test.tsx` y `hooks/__pruebas__/reserva-bajo-el-pie.test.tsx`.
+- **En un móvil estrecho (decisión 51)**: a 320 de ancho «Muy acompañada/o» salía 36 px de la pantalla y «Excelente» empujaba las caritas fuera de la tarjeta. Cada pregunta es contenedor (`.checkin-pregunta`), las de cuatro opciones pasan a dos filas de dos bajo 320 px de pregunta y las caritas se juntan bajo 300; bajo 480 de pantalla, 16 px de relleno en vez de 24. Clases en `index.css`.
+- Inicio, el onboarding y Ajustes describían el check-in con una, tres o «3 preguntas rápidas (ánimo, sueño, foco)»: ahora dicen siete.
 
 ### #10 — Chat principal
 - **Ruta**: `/session/:id/chat`
@@ -129,6 +134,7 @@
   - `StreamingIndicator` 5-stage (idle → thinking → typing → finalizing → error) reemplaza el placeholder genérico "Mabel está escribiendo…".
   - `HeartRating` — calificación del estudiante a **toda la sesión** (1-5 corazones). Recibe `sessionId`, se monta UNA vez al cerrar la sesión (`sessionEnded === true`). Persiste en tabla `session_ratings` (no `empathy_ratings`). NO alimenta #44 (esa cola usa `empathy_ratings` poblada por admins inter-rater, no por estudiantes).
   - El switch "Modo Avatar 3D" (#10B Notion) **NO existe**: el modo voz se accede como ruta separada `/session/:id/voice` con avatar 2D animado (ver #43).
+  - **Un turno sin respuesta** (2026-10-18, P01): el aviso va en el hilo, debajo del mensaje del estudiante (`chat/AvisoDeTurno`), con el texto común que recuerda el SOS, «Reintentar» (responde a ese mismo mensaje sin duplicarlo: `reintento` en `POST /sessions/{id}/messages`) y «Escribir otra cosa». Antes era un aviso flotante que se iba solo, arriba, donde está el SOS. En el modo voz, igual, con «Decir otra cosa». Si «Reintentar» falla por otra cosa (un 429, un 409), el aviso vuelve y un toast dice qué pasó; si el estudiante ya no está en esa pantalla, avisa un toast global con el recordatorio del SOS (2026-11-01).
 
 ### #11 — Modal de reporte de mensaje
 - **Tipo**: modal local del chat
@@ -152,12 +158,13 @@
 - **Archivo**: `frontend/src/pages/SessionDetail.tsx`
 - **Propósito**: vista de sólo lectura de la conversación + check-in asociado.
 - **Cambios desde Notion**: la eliminación se hace vía `ConfirmDeleteSessionModal` desde la sidebar o desde detalle.
+- **En el móvil y con poco alto** (2026-10-17, DEF-08 y decisión 51): las migas dicen «Inicio › Esta conversación» y dejan sitio al SOS, que las tapaba; los tres datos (inicio, fin, duración) pasan a una columna bajo 560 px; la página arranca bajo los botones flotantes y usa todo el ancho, en vez de apartarse 60 px a la izquierda; y sin alto para tres zonas (móvil, o 620 px de alto) el artículo entero se desplaza con el pie pegado abajo. Con la ficha fija, a 667 × 375 la conversación quedaba en cero. El artículo reserva el alto del pie (`useReservaBajoElPie`): sin eso, a 320 × 568 con muesca, los corazones de la valoración quedaban enteros debajo al llegar a ellos con el tabulador. Y en el navegador con muesca la cabecera baja con los botones flotantes (`calc(60px + var(--safe-top))`; instalada, la banda de la muesca ya la baja): el botón del menú tapaba la miga «Inicio». Reglas en `index.css` (`.detalle-*`).
 
 ### #15 — Settings / Preferencias
 - **Estado**: **MODAL GLOBAL**, no ruta. `/settings` redirige a `/home`.
 - **Apertura**: vía `useOutletContext<{ openSettings: (tab?) => void }>().openSettings('privacy' | 'voice' | 'account' | 'data')`.
 - **Archivo de orquestación**: `frontend/src/pages/Settings.tsx` (montado como Outlet context por `StudentLayout`).
-- **Primitivos**: `components/settings/primitives/{Card, Input, PrimaryButton, SaveBar, SecondaryButton, SectionHeader, SettingsField, SettingsNavItem, Toggle}.tsx`.
+- **Primitivos**: `components/settings/primitives/{Input, PrimaryButton, SecondaryButton, SectionHeader, SettingsGroup, SettingsRow, Interruptor, SettingsNavItem}.tsx` (2026-10-17: fuera `SaveBar`, `SettingsField` y `Toggle`, que solo usaba la sección de Accesibilidad retirada).
 - **Tabs reales (4, no 5)**:
   1. **Privacidad** — `save_history`, `checkin_enabled`, `ConfirmHideHistoryModal`.
   2. **Voz** — fusiona Accesibilidad. Toggles de TTS, voz preferida y opciones a11y (contraste/tamaño/dark mode) quedan deshabilitadas hasta Voz/Avatar.
@@ -178,7 +185,8 @@
 ### #18 — Pantalla de sesión finalizada
 - **Ruta**: `/session/:id/end`
 - **Archivo**: `frontend/src/pages/SessionEnd.tsx`
-- **Propósito**: despedida empática + resumen + CTA "Nueva sesión / Home".
+- **Propósito**: despedida empática + «Resumen de la conversación» + CTA «Comenzar una nueva conversación» / «Ir al inicio».
+- **Con poco alto** (2026-10-17): la columna se centra con `margin: auto 0` y no con `justify-content: center`, el mismo defecto que Inicio (DEF-02): con el móvil girado el título quedaba por encima del borde.
 
 ### #19 — Error 404
 - **Estado**: **NO existe componente dedicado**. `App.tsx` resuelve `path="*"` con `<Navigate to="/" replace />`. Bookmark inválido vuelve a landing.
@@ -278,7 +286,7 @@
 
 ### #34 — Sidebars
 - **#34A AdminSidebar** — `frontend/src/components/admin/AdminSidebar.tsx`. Links a 9 secciones admin con badges.
-- **#34B StudentSidebarV3** — `frontend/src/components/layout/StudentSidebarV3.tsx`. 4 grupos temporales + "Nueva sesión" + acceso modal a Settings + colapsable.
+- **#34B StudentSidebarV3** — `frontend/src/components/layout/StudentSidebarV3.tsx`. 4 grupos temporales + «Nueva conversación», «Buscar conversaciones» y «Mis conversaciones» (P05, 2026-10-17; antes «Nueva sesión», «Buscar sesiones» y «Conversaciones») + acceso modal a Settings + colapsable. Una conversación sin título se llama «Conversación de las 07:44 p. m.» (hoy) o «Conversación del 17 oct.» (antes), no «Sesión 07:44 p. m.».
 
 ### #35 — Footer
 - **Estado**: **NO se renderiza en ningún layout actual** (`StudentLayout`, `AdminLayout`, `AuthShell` no lo montan).
@@ -287,7 +295,8 @@
 ### #36 — Toast
 - **Archivo**: `frontend/src/components/ui/Toast.tsx`
 - **Store**: `frontend/src/stores/toastStore.ts`
-- **Tipos**: success / error / info / warning. Auto-hide configurable.
+- **Tipos**: success / error / info / warning, cada uno con su icono de `lucide-react` (círculo con check, círculo con aspa, «i», triángulo) desde el 2026-10-17 (DEF-18): antes eran glifos de texto y el de error (✗) quedaba pegado a la × de cerrar. Auto-hide a los 5 s.
+- **Posición**: arriba a la derecha, **bajo la cabecera de la página** (DEF-01, 2026-10-17). Arranca en el mayor de `--header-height` (+ notch) y `--borde-cabecera-de-pagina`, que publica la cabecera de una conversación (`SessionHeader`) con lo que mide de verdad: en el móvil medía 105 px y un aviso tapaba el botón SOS. Fuera del chat y del modo voz la variable no existe y el aviso queda donde siempre, también en el panel.
 
 ### #37 — Modal genérico de confirmación
 - **Archivo**: `frontend/src/components/ui/ConfirmModal.tsx`
@@ -304,6 +313,7 @@
 ### #40 — Modal exportar mis datos (ARCO)
 - **Archivo**: `frontend/src/components/settings/ArcoExportModal.tsx`
 - **Propósito**: vista resumen + botón "Descargar JSON" (GET `/users/me/export`). Aclara derechos Ley 1581/2012.
+- **Se lee en español** (2026-10-17, DEF-04): cada dato rotulado, fechas largas, «Sí/No/—», el alcance con el nombre que el estudiante eligió («También para el estudio de la universidad») y los interruptores de voz uno por uno; antes, claves internas, fechas ISO y JSON. Lo descargado conserva las claves. A 320 px los dos botones de descarga bajan a dos filas en vez de salirse por la derecha (2026-10-18, decisión 51).
 
 ### #41 — Rechazo de consentimiento
 - **Estado**: **es PÁGINA, no modal**.
@@ -327,7 +337,8 @@
   - `frontend/src/components/voice/ReactiveRings.tsx` — anillos reactivos al volumen del TTS/ASR.
 - **Origen**: commit `e1db168` (2026-05-22).
 - **Propósito**: alternativa de baja-fricción al avatar 3D planeado en Notion (#10B/#18). Soporta TTS sólo-mute, ASR pulse rojo, subtítulos sincronizados.
-- **Diferencia vs Notion #10B**: NO usa Three.js/VRM/WebGL. Cero requisitos de hardware. Se entra y se sale con el único botón que cambia en `SessionHeader`, la cabecera compartida con el chat: «Modo voz» en el chat, «Chat» en voz. Desde el 2026-09-15 la cabecera es la misma en ambas pantallas —escudo, título, SOS, contexto inicial y menú con «Finalizar sesión»—; antes el modo voz solo tenía título y un botón «Chat».
+- **Diferencia vs Notion #10B**: NO usa Three.js/VRM/WebGL. Cero requisitos de hardware. Se entra y se sale con el único botón que cambia en `SessionHeader`, la cabecera compartida con el chat: «Modo voz» en el chat, «Chat» en voz. Desde el 2026-09-15 la cabecera es la misma en ambas pantallas —escudo, título, SOS, contexto inicial y menú con «Finalizar sesión»—; antes el modo voz solo tenía título y un botón «Chat». En el móvil, desde el 2026-10-17 (P04), es una sola fila y «Volver al chat» es una opción del ⋮.
+- **Barra de controles en el móvil** (2026-10-17, DEF-17): la anchura la fijan las etiquetas, más anchas que los círculos, y a 390 px la barra tocaba los dos bordes. Bajo 440 px los grupos se acercan (18 px) y bajo 380 más (10 px), pero dentro del grupo de interruptores nunca menos de 8 px: con 2, «Voz activa» y «Escucha continua» se leían como una sola. Variables de `.voice-controls` en `index.css`.
 
 ### #44 — Empathy Ratings (admin) — RETIRADA (2026-09-13)
 - **Estado**: **retirada**. La página, la ruta `/admin/empathy-ratings` y sus cinco endpoints ya no existen; el código sigue en el historial de git. Qué se retiró y qué se conserva (la tabla `empathy_ratings` y su modelo): `docs/ADMIN_PANEL.md` §7. Lo que sigue es el diseño original.
@@ -355,10 +366,10 @@
 | `charts/*` | `frontend/src/components/admin/charts/` | `BarChartWrapper`, `DonutChartWrapper`, `LineChartWrapper`, `MetricLineWithReference`, `chartTheme.ts` (centraliza paleta UMB en Recharts). |
 | `SessionExpiredModal` | `frontend/src/components/ui/SessionExpiredModal.tsx` | Modal global 401 (#21 implementado). |
 | `Markdown` | `frontend/src/components/ui/Markdown.tsx` | Render seguro de Markdown en burbujas del chat. |
-| `MabelPortrait` | `frontend/src/components/voice/MabelPortrait.tsx` | Retrato circular de Mabel recortado de las capas SVG (D-25). |
-| `UmbAvatar` | `frontend/src/components/ui/UmbAvatar.tsx` | Iniciales del usuario para `UserMenu`. |
-| `NativeSelect`, `Segmented`, `Slider`, `Toggle`, `Field` | `frontend/src/components/ui/` | Primitivos del design system v2 (settings + admin). |
-| `AuthShell` | `frontend/src/components/auth/AuthShell.tsx` | Layout compartido por Landing/Login/Register/Forgot/Reset con paleta UMB. |
+| `MabelPortrait` | `frontend/src/components/voice/MabelPortrait.tsx` | Retrato circular de Mabel recortado de las capas SVG (D-25). Lo usan el círculo de la entrada en el móvil (P08b) y, en escritorio, el retrato encima del título de la portada, «Iniciar sesión» y «Recuperar contraseña» (2026-10-18). |
+| `EscudoDeLaInstitucion` | `frontend/src/components/ui/EscudoDeLaInstitucion.tsx` | El escudo de la institución (antes `UmbAvatar`): cabecera del chat, mensajes de Mabel, inicio, check-in, detalle y lateral. Las imágenes y el nombre salen de `INSTITUCION`. |
+| `Toggle` | `frontend/src/components/ui/` | Interruptor del onboarding. (`NativeSelect` y `Segmented` se retiraron el 2026-10-17 con las decisiones 24 y 25; `Slider` y `Field`, el 2026-09-07.) |
+| `AuthShell` | `frontend/src/components/auth/AuthShell.tsx` | Layout compartido por Landing/Login/Register/Forgot/Reset con paleta UMB. Desde el 2026-10-17 (P08b) enseña a Mabel: una lámina a lápiz sobre el panel rojo en escritorio y un retrato circular que asoma por la franja roja en el móvil (`auth/RetratoDeEntrada.tsx`, decorativos). Desde el 2026-10-18, a petición del PO, la lámina y el círculo van centrados, y en escritorio su cara va también encima del título, centrado, en la portada, «Iniciar sesión» y «Recuperar contraseña» (`RetratoDeBienvenida`; no en el registro, donde bajaría «Crear mi cuenta» de la pantalla a 1366 × 768). |
 | `ConfirmHideHistoryModal` | `frontend/src/components/settings/ConfirmHideHistoryModal.tsx` | Aviso cuando se apaga `save_history`. |
 | `CheckinContextPopover` | `frontend/src/components/chat/CheckinContextPopover.tsx` | Muestra al estudiante el contexto del check-in usado por la sesión. |
 | `SuggestionChip` | `frontend/src/components/chat/SuggestionChip.tsx` | Chips de sugerencia inicial al primer mensaje. |
@@ -429,11 +440,11 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 | `warning` | `#F59E0B` | Toasts warning, indicadores latencia 20-30s. |
 
 ### Sidebar (220px)
-- **`StudentSidebarV3`** — colapsable con iconos centrados (commits e91d0d2, fdaca26, 6d5a77e). 4 grupos temporales que sustituyen `/history`. Botón "Nueva sesión" + acceso modal Settings.
+- **`StudentSidebarV3`** — colapsable con iconos centrados (commits e91d0d2, fdaca26, 6d5a77e). 4 grupos temporales que sustituyen `/history`. Botón «Nueva conversación» + acceso modal Settings.
 - **`AdminSidebar`** — 8 links (Dashboard, Users, Reports, Safety Events, Metrics, Empathy Ratings, Config, Audit Logs) + badges polling-based.
 
 ### Header / UserMenu
-- `Header.tsx` + `UserMenu.tsx` montan el avatar (`UmbAvatar`), nombre, acceso a Settings (modal) y logout.
+- `Header.tsx` + `UserMenu.tsx` montan el avatar (`EscudoDeLaInstitucion`), nombre, acceso a Settings (modal) y logout.
 - `AdminHeader.tsx` monta badges de eventos pendientes y el menú admin.
 
 ---
@@ -449,8 +460,6 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 | `Field.tsx` | Wrapper de formulario con label/help/error. |
 | `MabelLogo.tsx` | Logo SVG. |
 | `Markdown.tsx` | Renderer Markdown seguro para el chat. |
-| `NativeSelect.tsx` | Select nativo estilizado. |
-| `Segmented.tsx` | Toggle segmentado (filtros, tabs). |
 | `SessionExpiredModal.tsx` | Modal 401 (#21). |
 | `Skeleton.tsx` | Loaders (#38). |
 | `Slider.tsx` | Slider 0-N (mood, severidad). |
@@ -458,7 +467,7 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 | `SosFab.tsx` | FAB SOS 56px (#12). |
 | `Toast.tsx` | Sistema de toasts (#36). |
 | `Toggle.tsx` | Toggle on/off. |
-| `UmbAvatar.tsx` | Iniciales coloreadas. |
+| `EscudoDeLaInstitucion.tsx` | El escudo de la institución. |
 
 ### `components/chat/`
 | Archivo | Propósito |
@@ -482,7 +491,7 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 | `ConfirmHideHistoryModal.tsx` | Confirma apagar `save_history`. |
 | `DeleteAccountModal.tsx` | Eliminación cuenta (#16). |
 | `RevokeConsentModal.tsx` | Revocación consentimiento (#17). |
-| `primitives/{Card, Input, PrimaryButton, SaveBar, SecondaryButton, SectionHeader, SettingsField, SettingsNavItem, Toggle}.tsx` | Primitivos brand-skin para los tabs del modal. |
+| `primitives/{Input, PrimaryButton, SecondaryButton, SectionHeader, SettingsGroup, SettingsRow, Interruptor, SettingsNavItem}.tsx` | Primitivos brand-skin para los tabs del modal. |
 
 ### `components/sos/`
 | Archivo | Propósito |
@@ -544,7 +553,7 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 | 6 | **`/history`** desapareció como ruta. | Confirmar que el sidebar temporal + `SessionSearchModal` cubren HU-12/HU-13 (revisar HU formales). |
 | 7 | **Onboarding** mantiene toggles de Voz/Avatar deshabilitados. | Re-activar cuando aterrice TTS final + avatar (memoria persistente). |
 | 8 | **Importación SUS/empatía** (D-11) sigue manual / endpoint pendiente. | Definir `POST /admin/metrics/import` o reutilizar feed de HeartRating ya capturado. |
-| 9 | **`tts_voice`** y `preferred_chat_mode=avatar` quedan placeholder en preferencias. | Mantener hasta release Voz/Avatar; documentado. |
+| 9 | **`tts_voice`** y `preferred_chat_mode=avatar` quedan placeholder en preferencias. | **Cerrado el 2026-10-17**: `tts_voice` queda inerte (la voz es femenina por defecto, sin selector, decisión 24) y `preferred_chat_mode` sin control; el avatar 2D por capas es el definitivo (decisión 3). |
 | 10 | **AccessDenied** se renderiza tanto en `/403` como cuando `RoleGuard role="student"` rechaza a un admin. El admin actualmente es redirigido a `/admin` (mejor UX, ver comentario en `RoleGuard.tsx`). | OK — no requiere acción. |
 
 ---
@@ -578,7 +587,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 |---|---|---|---|
 | "Volver al inicio" | Link | navega a `/` | siempre |
 | Input "Nombre completo" | text | actualiza `form.display_name` | siempre |
-| Input "Correo institucional" | email | valida regex `@academia.umb.edu.co` (constante `INSTITUTIONAL_EMAIL_DOMAIN`) | siempre |
+| Input "Correo institucional" | email | valida contra los dominios que acepta el servidor (`useCorreoInstitucional`; el de hoy es `@academia.umb.edu.co`) | siempre |
 | Input "Contraseña" | password | calcula barra de fortaleza (Débil/Regular/Buena/Fuerte) | siempre |
 | Input "Confirmar contraseña" | password | valida match | siempre |
 | "Crear mi cuenta" | botón submit | `POST /auth/register` → `/login` con toast | siempre (deshabilitado mientras `loading`) |
@@ -655,7 +664,6 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Toggle "Voz de Mabel" (master) | toggle | `update('voice_enabled', v)` — **no borra** lo que depende de él: apagarlo silencia y al encenderlo vuelven modo voz, lectura y resaltado tal como estaban (2026-09-17) | paso 2 (Voz y experiencia) |
 | Toggle "Modo voz" | toggle | `update('voice_mode_enabled', v)` (gated por `voice_enabled`) | paso 2 |
 | Toggle "Mabel lee sus respuestas en el chat" | toggle | `update('tts_enabled', v)` (gated) | paso 2 |
-| Toggle "Resaltar palabras en el chat" (en el modo voz el resaltado está siempre activo) | toggle | `update('subtitles', v)` (gated) | paso 2 |
 | Tooltips (i) por opción (`InfoHint`) | hover popover | copy largo explicativo | siempre |
 | "Anterior" | botón | `setStep(step-1)` | `step > 0` |
 | "Omitir" | botón | si no es último paso → avanza; si es último → `PUT /preferences` con defaults y navega a `/home` | siempre |
@@ -697,6 +705,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Textarea "Algo más que quieras compartir" (max 500) | textarea | actualiza `note` | siempre |
 | "Saltar todo" | botón | si `isDraft` → navega a `/home`; si edit → navega a `/session/{id}/chat` | siempre |
 | "Continuar" | botón submit | si payload vacío → `handleSkip`; si draft → `createSession({checkinPayload})` + navega a chat; si edit → `PATCH /sessions/{id}` + navega a chat | siempre (deshabilitado mientras `submitting`) |
+| Contador «N de 7 respondidas · todas son opcionales» | texto (no región viva) | — | en el pie fijo, siempre |
 | FAB SOS (StudentLayout) | botón | abre `SosPanel` | siempre |
 
 ---
@@ -710,19 +719,19 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | `HeartRating` (1–5 corazones) | botones | `PUT /sessions/{id}/rating` — `session_ratings` | `sessionEnded === true` |
 | `LlmStatusChip` (header) | píldora + popover ARIA | «Activa · Mabel lista/despertando/no disponible» o «Finalizada»; popover con detalle (warm/cold/down/unknown) y motor activo | siempre |
 | `SosButton` (header) | botón pill | `openCrisis()` → abre `SosPanel` | siempre |
-| Botón "Modo voz" (header; solo icono < 768 px) | botón | `navigate('/session/{id}/voice')` | `!sessionEnded && voiceModeEnabled` (master `voice_enabled` && sub `voice_mode_enabled`) |
-| `CheckinContextPopover` (header) | popover | muestra el `checkin_payload` de la sesión | siempre |
-| Botón 3-puntos `MoreVertical` (header) | dropdown | abre menú con "Finalizar sesión" | siempre |
-| Menú > "Finalizar sesión" | menuitem | abre `ConfirmModal` → `endSession(id)` → `/session/{id}/end` | menú abierto, `!sessionEnded` |
-| **Composer**: Textarea (max 2000) | textarea | `setInput` con cap; `Enter` envía, `Shift+Enter` salto | siempre (deshabilitado si `isStreaming || sessionEnded || awaitingFirstResponse` — se puede escribir mientras el mic escucha; un guard descarta la transcripción si ya hay un stream en vuelo`) |
+| Botón "Modo voz" (header; en el móvil, opción del ⋮) | botón | `navigate('/session/{id}/voice')` | `!sessionEnded && voiceModeEnabled` (master `voice_enabled` && sub `voice_mode_enabled`) |
+| `CheckinContextPopover` (header; en el móvil, «Cómo llegaste» del ⋮) | popover | muestra el `checkin_payload` de la sesión | siempre |
+| Botón 3-puntos `MoreVertical` (header) | dropdown | en escritorio, «Finalizar conversación»; en el móvil (P04, 2026-10-17) también «Modo voz», «Cómo llegaste» y «Cambiar el nombre», porque la cabecera es una sola fila: escudo, título con «…», SOS y ⋮ | siempre |
+| Menú > «Finalizar conversación» | menuitem | abre `ConfirmModal` → `endSession(id)` → `/session/{id}/end` | menú abierto, `!sessionEnded` |
+| **Composer**: Textarea (max 2000) | textarea | `setInput` con cap; `Enter` envía, `Shift+Enter` salto | siempre (deshabilitado si `isStreaming || sessionEnded || awaitingFirstResponse || comprobandoSaludo` — se puede escribir mientras el mic escucha; un guard descarta la transcripción si ya hay un stream en vuelo). Desde el 2026-10-18 espera, con «Un momento…», hasta saber si habrá saludo (cargar la conversación y su hilo), como el micrófono del modo voz: en ese hueco estaba habilitado y lo enviado se cruzaba con el saludo. Y se libera en cuanto el saludo o la primera respuesta están en el hilo, sin esperar a que la voz de Mabel termine de leerlos: una voz que no avisa de que terminó lo dejaba deshabilitado para siempre |
 | **Composer**: Botón micrófono | toggle button | `handleMicToggle` → `useSpeechRecognition` start/stop (Web Speech API) → `sendMessage` | siempre que `onMicToggle` esté presente |
 | **Composer**: Botón mute (Volume2/VolumeX) | toggle | `toggleMute()` (TTS) | `ttsEnabled === true` |
 | **Composer**: Botón enviar (ArrowRight circular) | botón submit | `handleSend` → `POST /api/v1/sessions/{id}/messages` (SSE stream) | `value.trim() && !disabled` |
 | Acciones bajo el último mensaje de Mabel de cada grupo — «Copiar» | botón | `navigator.clipboard.writeText(content)` + toast | hover/focus en escritorio; siempre visibles en táctil (`@media (hover: none)`) |
-| Hover por burbuja asistente — botón "Reportar" (Flag) | botón | `setReportMessageId(msg.id)` → abre `ReportModal` (#11) | hover sobre burbuja, `!isReported` |
+| Hover por burbuja asistente — botón "Reportar" (Flag) | botón | `setReportMessageId(msg.id)` → abre `ReportModal` (#11) | hover sobre burbuja, `!isReported` y solo en respuestas guardadas (`estaGuardado`, id UUID): sin historial no se ofrece, porque un reporte apunta a un mensaje del servidor y ahí no hay ninguno (antes aparecía y el reporte fallaba, 2026-10-18) |
 | Banner "Mabel está despertando" | indicador pasivo | — | `llm.status === 'cold'` |
 | FAB SOS (StudentLayout) | botón | abre `SosPanel` | siempre |
-| `ConfirmModal` "¿Finalizar sesión?" | modal | `handleEndSession` (PATCH endSession) | `showEndModal` |
+| `ConfirmModal` «¿Finalizar la conversación?» | modal | `handleEndSession` (PATCH endSession) | `showEndModal` |
 | Texto del modal de finalizar | display | «Podrás ver esta conversación en tu historial» solo si `save_history`; con el historial apagado avisa de que no se guardará | `showEndModal` |
 | `ReportModal` | modal | ver #11 | `reportMessageId !== null` |
 | `SosPanel` | overlay | auto al `riskDetected` o manual desde SOS button | `showSos` |
@@ -765,7 +774,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
-| "+ Nueva sesión" | botón | `handleNewSession` → `/checkin/new` (lazy) o `/home` según prefs | siempre |
+| «+ Nueva conversación» | botón | `handleNewSession` → `/checkin/new` (lazy) o `/home` según prefs | siempre |
 | Botón buscar (icono Search) | botón | abre `SessionSearchModal` (Cmd/Ctrl+K) | siempre |
 | Botón "Home" | botón | `navigate('/home')` | siempre |
 | Botón "Ajustes" | botón | `onOpenSettings()` (abre modal Settings) | siempre |
@@ -789,7 +798,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Breadcrumb "Inicio" | botón | `navigate('/home')` | siempre |
 | `HeartRating` (1–5) | botones | `PUT /sessions/{id}/rating` | `session.ended_at` |
 | "Volver" | botón | `navigate('/home')` | siempre |
-| "Eliminar sesión" | botón | abre `ConfirmDeleteSessionModal` → `DELETE /sessions/{id}` → `/home` | siempre |
+| «Eliminar conversación» | botón | abre `ConfirmDeleteSessionModal` → `DELETE /sessions/{id}` → `/home` | siempre |
 | `ConfirmDeleteSessionModal` | modal | `handleConfirmDelete` | `deleteOpen` |
 | FAB SOS (StudentLayout) | botón | abre `SosPanel` | siempre |
 
@@ -809,15 +818,14 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Backdrop click | div | `handleClose()` (con guard: no cierra si hay submodal) | sin submodal abierto |
 | Atajo `Esc` (`useKeyboardShortcuts`) | atajo teclado | `handleClose()` | `open && !anySubModalOpen` |
 | Botón X cerrar (header) | botón | `handleClose()` | siempre |
-| Nav sidebar — `SettingsNavItem` por tab (Cuenta / Privacidad / Voz / Mis datos; la pestaña dejó de llamarse «Mis datos (ARCO)» el 2026-09-15) | botón | `setActiveTab(id)` | siempre |
+| Nav sidebar — `SettingsNavItem` por tab (Cuenta / Privacidad / Voz / Mis datos; la pestaña dejó de llamarse «Mis datos (ARCO)» el 2026-09-15). En el móvil, cuatro columnas con el icono encima del nombre, enteras a 320 px (P07, 2026-10-17) | botón | `setActiveTab(id)` | siempre |
 | **Tab Privacidad**: Toggle "Guardar historial" | toggle | si ON→OFF abre `ConfirmHideHistoryModal`; OFF→ON `POST /users/me/history/toggle-on` + re-hidrata store | tab activa |
 | **Tab Privacidad**: Toggle "Check-in emocional al inicio" | toggle | `cambiarCheckin` → guarda solo: `persistirPrivacidad` → `PUT /preferences { checkin_enabled }` | tab activa |
 | **Tab Voz**: Toggle "Voz de Mabel" (master) | toggle | `cambiarVozMaestro` → guarda solo, coercido. **Desde 2026-09-15 encabeza un único grupo y sus cuatro dependientes cuelgan anidados debajo; con la voz apagada no se muestran** (antes quedaban grises con opacidad acumulada, contraste 1,5:1) y la ayuda explica qué desbloquea encenderla | tab activa |
-| **Tab Voz**: «Escuchar un ejemplo» → «Probar voz» (fila anidada, botón de contorno) | botón | `previewVoice` → `speechSynthesis.speak(...)` con la voz seleccionada | `voiceEnabled` |
+| **Tab Voz**: «Escuchar un ejemplo» → «Probar voz» (fila anidada, botón de contorno) | botón | `previewVoice` → `speechSynthesis.speak(crearEnunciado(...))`: la misma voz, idioma y velocidad que la reproducción (`utils/vozDeMabel`, decisión 24) | `voiceEnabled` |
 | **Tab Voz**: Toggle "Modo voz" | toggle | `cambiarModoVoz` → guarda solo (gated) | tab activa |
 | **Tab Voz**: Toggle "Mabel lee sus respuestas en el chat" | toggle | `cambiarLecturaEnChat` → guarda solo (gated). Es **la misma preferencia** (`tts_enabled`) que el botón «Voz activa / Voz silenciada» del composer en Chat y Home: cambiar uno mueve el otro al instante (2026-09-15) | tab activa |
-| **Tab Voz**: Toggle "Resaltar palabras en el chat" (en el modo voz el resaltado está siempre activo) | toggle | `cambiarSubtitulos` → guarda solo (gated) | tab activa |
-| **Tab Voz**: (sin botón de guardar) | — | `persistirVoz` → `PUT /preferences {tts_voice, preferred_chat_mode, accessibility}`, **siempre coercido por el maestro** | tab activa |
+| **Tab Voz**: (sin botón de guardar) | — | `persistirVoz` → `PUT /preferences {accessibility}`, con `voice_enabled`, `voice_mode_enabled` y `tts_enabled` tal como los eligió el estudiante, también con la voz apagada. No envía `tts_voice` ni `preferred_chat_mode`: la voz no se elige (decisión 24) y el modo al abrir no tiene control; el servidor conserva lo que hubiera | tab activa |
 | **Tab Cuenta**, grupo «Seguridad»: «Cambiar contraseña» (botón de contorno) | botón | abre `ChangePasswordModal` (#42) | tab activa |
 | **Tab Cuenta**, grupo «Perfil»: «Nombre» (campo; «Guardar» solo aparece con cambios) y «Correo institucional» (texto, no editable) | campo · display | `PATCH /users/me` | tab activa |
 | **Tab Cuenta**, grupo «Zona de peligro» (única del panel, solo lo irreversible): «Eliminar cuenta» | botón | abre `DeleteAccountModal` (#16) | tab activa |
@@ -827,7 +835,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Tab Mis datos**, grupo «Otros derechos»: «Corregir tu nombre» y «Eliminar tu cuenta y tus datos» | botón | `setActiveTab('account')` | tab activa |
 | **Tab Privacidad**, grupo «Tus datos»: «Ir a Mis datos» | botón | `setActiveTab('arco')` | tab activa |
 | **Tab Mis datos (ARCO)**: "Revocar consentimiento" | botón | abre `RevokeConsentModal` (#17) | tab activa |
-| `ConfirmHideHistoryModal` | modal | `POST /users/me/history/toggle-off` → muestra `soft_hide`/`hard_delete` según scope | toggle "Guardar historial" → OFF |
+| `ConfirmHideHistoryModal` | modal | `POST /users/me/history/toggle-off`. Dice lo que hará el servidor según el consentimiento: ocultar («También para el estudio de la universidad») o borrar («Solo para acompañarte», con el texto aprobado de «Borrar todas mis conversaciones»); sin saberlo, no deja confirmar (P06, 2026-10-17). Lo decide `al_apagar_historial` en `GET /users/me/consent-status`, que se pide cada vez que se abre (2026-11-01) | toggle "Guardar historial" → OFF |
 
 ---
 
@@ -1150,7 +1158,7 @@ Solo botones de navegación. **Acciones / Botones / Opciones**:
 
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
-| Botón avatar `UmbAvatar` (estudiante) | dropdown | abre `UserMenu` | siempre |
+| Botón avatar `EscudoDeLaInstitucion` (estudiante) | dropdown | abre `UserMenu` | siempre |
 | `UserMenu` > items "Perfil" / "Privacidad" / "Mis datos" / "Voz" | menuitem | `handleSelectSettings(tab)` → `openSettings(tab)` | menú abierto |
 | `UserMenu` > "Cerrar sesión" | botón | `handleLogout` → `useAuthStore.logout()` + `navigate('/login')` | menú abierto |
 | Click fuera del UserMenu | document listener | cierra el menú | menú abierto |
@@ -1176,7 +1184,7 @@ Solo botones de navegación. **Acciones / Botones / Opciones**:
 
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
-| "+ Nueva sesión" | botón | `handleNewSession` → `navigate('/checkin/new')` o `/home` según prefs | siempre |
+| «+ Nueva conversación» | botón | `handleNewSession` → `navigate('/checkin/new')` o `/home` según prefs | siempre |
 | Botón Search | botón | `setSearchOpen(true)` → abre `SessionSearchModal` | siempre |
 | Botón Home | botón | `navigate('/home')` | siempre |
 | Botón Settings | botón | `onOpenSettings()` (modal global) | siempre |

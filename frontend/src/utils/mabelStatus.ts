@@ -117,7 +117,6 @@ export function getMabelState({
   // 3. Cómo acompaña cuando no pasa nada (ver D-26).
   if (avatarState === 'worried') return { text: 'Mabel está aquí contigo', tone: 'neutral' }
   if (avatarState === 'calm') return { text: 'Mabel está aquí, sin prisa', tone: 'neutral' }
-  if (avatarState === 'surprised') return { text: 'Mabel se alegra de verte', tone: 'ready' }
 
   // 4. En reposo. El estado del modelo se cuela aquí porque saberlo ANTES de
   //    escribir evita la sorpresa de esperar minuto y medio a la primera.

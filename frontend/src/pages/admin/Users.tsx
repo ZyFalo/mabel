@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { UserPlus } from 'lucide-react'
 import apiClient from '../../api/client'
@@ -10,6 +10,10 @@ import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import BulkActionModal, { type BulkActionUser } from '../../components/admin/BulkActionModal'
 import UserDetailDrawer from '../../components/admin/UserDetailDrawer'
 import CreateReviewerModal from '../../components/admin/CreateReviewerModal'
+import Chip, { type ColorDeChip } from '../../components/admin/Chip'
+import ChipDeRol from '../../components/admin/ChipDeRol'
+import MenuDeAcciones from '../../components/admin/MenuDeAcciones'
+import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
 import { formatRole, isStaffRole } from '../../constants/roles'
 import { CONSENT_STATUS_LABEL, formatConsentStatus } from '../../components/admin/consentLabels'
 import { useToastStore } from '../../stores/toastStore'
@@ -46,73 +50,17 @@ const DEFAULT_FILTERS: FiltersState = {
   created_to: '',
 }
 
-const CONSENT_CHIP_STYLES: Record<string, React.CSSProperties> = {
-  ok: {
-    background: 'var(--success-50)',
-    color: 'var(--success-700)',
-    borderColor: 'var(--success-200)',
-  },
-  no_consent: {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-600)',
-    borderColor: 'var(--ink-200)',
-  },
-  revoked: {
-    background: 'var(--danger-50)',
-    color: 'var(--danger-700)',
-    borderColor: 'var(--danger-200)',
-  },
-  new_version_required: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-}
-
 /**
- * Distintivo de rol. Solo se dibuja en las cuentas que NO son de estudiante:
- * el listado es de estudiantes y marcar cada fila con «Estudiante» sería
- * ruido, mientras que una cuenta de personal que pasa por estudiante es
- * justo lo que no puede ocurrir — hasta ahora el revisor clínico aparecía
- * como una fila más.
+ * El color del consentimiento: vigente en verde, revocado en rojo, sin
+ * consentimiento en gris y una versión nueva por aceptar en ámbar. Es una
+ * categoría y no un estado del panel, así que va por `color` (ver `Chip`).
+ * Hasta el 2026-10-17 tenía su propia base de píldora, como el rol (⑬).
  */
-const ROLE_CHIP_STYLES: Record<string, React.CSSProperties> = {
-  clinical_reviewer: {
-    background: 'var(--warn-50)',
-    color: 'var(--warn-700)',
-    borderColor: 'var(--warn-200)',
-  },
-  admin: {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-700)',
-    borderColor: 'var(--ink-200)',
-  },
-}
-
-function RoleChip({ role }: { role: string }) {
-  const style = ROLE_CHIP_STYLES[role] ?? {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-600)',
-    borderColor: 'var(--ink-200)',
-  }
-  return (
-    <span
-      className="inline-flex items-center self-start"
-      style={{
-        padding: '1px 7px',
-        borderRadius: 9999,
-        fontSize: 10,
-        fontWeight: 700,
-        textTransform: 'uppercase',
-        letterSpacing: '0.08em',
-        border: '1px solid',
-        whiteSpace: 'nowrap',
-        ...style,
-      }}
-    >
-      {formatRole(role)}
-    </span>
-  )
+const COLOR_DEL_CONSENTIMIENTO: Record<string, ColorDeChip> = {
+  ok: 'verde',
+  no_consent: 'gris',
+  revoked: 'rojo',
+  new_version_required: 'ambar',
 }
 
 // Los formateadores viven en `utils/formatoDeFechas`: había once copias de
@@ -125,28 +73,8 @@ function truncateId(id: string): string {
 }
 
 function ConsentChip({ status }: { status: string }) {
-  const label = formatConsentStatus(status)
-  const style = CONSENT_CHIP_STYLES[status] ?? {
-    background: 'var(--ink-100)',
-    color: 'var(--ink-600)',
-    borderColor: 'var(--ink-200)',
-  }
   return (
-    <span
-      className="inline-flex items-center"
-      style={{
-        padding: '2px 9px',
-        borderRadius: 9999,
-        fontSize: 11,
-        fontWeight: 600,
-        border: '1px solid',
-        letterSpacing: '0.02em',
-        whiteSpace: 'nowrap',
-        ...style,
-      }}
-    >
-      {label}
-    </span>
+    <Chip color={COLOR_DEL_CONSENTIMIENTO[status] ?? 'gris'}>{formatConsentStatus(status)}</Chip>
   )
 }
 
@@ -157,8 +85,9 @@ function StatusBadge({ disabled }: { disabled: boolean }) {
         className="inline-flex items-center"
         style={{
           gap: 6,
-          fontSize: 11.5,
+          fontSize: 'var(--text-xs)',
           color: 'var(--ink-500)',
+          whiteSpace: 'nowrap',
         }}
       >
         <span
@@ -180,9 +109,10 @@ function StatusBadge({ disabled }: { disabled: boolean }) {
       className="inline-flex items-center"
       style={{
         gap: 6,
-        fontSize: 11.5,
+        fontSize: 'var(--text-xs)',
         color: 'var(--success-700)',
         fontWeight: 600,
+        whiteSpace: 'nowrap',
       }}
     >
       <span
@@ -233,51 +163,14 @@ export default function Users() {
   // clínica) nunca son seleccionables —su casilla no se dibuja— así que el
   // conjunto solo contiene ids de estudiantes.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  // Cohort dropdown open state for the action bar.
-  const [cohortMenuOpen, setCohortMenuOpen] = useState(false)
   const [bulkSubmitting, setBulkSubmitting] = useState(false)
-  // Action picker (disable/enable/delete) for the bulk bar.
-  const [actionMenuOpen, setActionMenuOpen] = useState(false)
 
   // Los dos desplegables de la barra de selección («Asignar grupo» y
-  // «Acciones») siguen el patrón «disclosure» de WAI: un botón con
-  // `aria-expanded` que muestra botones normales, que se recorren con Tab.
-  //
-  // Hasta el 2026-09-22 declaraban `role="menu"` y `menuitem`, que le
-  // prometen al lector de pantalla navegación con flechas, y no había
-  // ninguna: quien probaba las flechas no llegaba a nada. Tampoco se cerraban
-  // al pulsar fuera, y podían quedar los dos abiertos, uno encima del otro.
-  // Ahora Escape cierra y devuelve el foco al botón; pulsar fuera, cierra.
-  const idPanelGrupo = useId()
-  const idPanelAcciones = useId()
-  const botonGrupoRef = useRef<HTMLButtonElement>(null)
-  const panelGrupoRef = useRef<HTMLDivElement>(null)
-  const botonAccionesRef = useRef<HTMLButtonElement>(null)
-  const panelAccionesRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!cohortMenuOpen && !actionMenuOpen) return
-    const cerrar = (devolverFoco: boolean) => {
-      const boton = cohortMenuOpen ? botonGrupoRef.current : botonAccionesRef.current
-      setCohortMenuOpen(false)
-      setActionMenuOpen(false)
-      if (devolverFoco) boton?.focus()
-    }
-    const alTeclear = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') cerrar(true)
-    }
-    const alPulsar = (e: MouseEvent) => {
-      const dentro = [botonGrupoRef, panelGrupoRef, botonAccionesRef, panelAccionesRef].some((r) =>
-        r.current?.contains(e.target as Node),
-      )
-      if (!dentro) cerrar(false)
-    }
-    window.addEventListener('keydown', alTeclear)
-    window.addEventListener('mousedown', alPulsar)
-    return () => {
-      window.removeEventListener('keydown', alTeclear)
-      window.removeEventListener('mousedown', alPulsar)
-    }
-  }, [cohortMenuOpen, actionMenuOpen])
+  // «Acciones») son `MenuDeAcciones` desde el 2026-10-17: el patrón
+  // «disclosure» que ya seguían, sin `role="menu"` (que prometía unas flechas
+  // que no había), con Escape que cierra y devuelve el foco, el clic de fuera
+  // que cierra, y el foco de vuelta en su botón antes de abrir un diálogo.
+  // Hasta entonces cada uno tenía su desplegable escrito a mano.
   // Open BulkActionModal in one of the three lifecycle modes when not null.
   const [bulkActionMode, setBulkActionMode] = useState<'disable' | 'enable' | 'delete' | null>(null)
 
@@ -399,7 +292,6 @@ export default function Users() {
 
   function clearSelection() {
     setSelectedIds(new Set())
-    setCohortMenuOpen(false)
   }
 
   // -------------------- Bulk actions --------------------
@@ -407,9 +299,6 @@ export default function Users() {
   async function applyBulkCohort(cohort: string | null, cohortLabel: string) {
     if (selectedIds.size === 0 || bulkSubmitting) return
     setBulkSubmitting(true)
-    // El botón pulsado desaparece con el desplegable: el foco, a su botón.
-    botonGrupoRef.current?.focus()
-    setCohortMenuOpen(false)
     try {
       const res = await apiClient.patch<{
         updated: number
@@ -514,10 +403,9 @@ export default function Users() {
   }
 
   function promptNewCohortAndApply() {
-    // Antes del `prompt`: al cerrarlo, el navegador devuelve el foco a donde
-    // estaba, y el ítem del desplegable ya no existe.
-    botonGrupoRef.current?.focus()
-    setCohortMenuOpen(false)
+    // `MenuDeAcciones` ya devolvió el foco a «Asignar grupo» antes de llamar
+    // aquí: al cerrar el `prompt`, el navegador lo devuelve a ese botón y no
+    // al ítem del desplegable, que ya no existe.
     const raw = window.prompt(
       'Nombre del nuevo grupo (ej. piloto-fase2, control). Usa minúsculas y guiones.',
       '',
@@ -569,9 +457,10 @@ export default function Users() {
             }}
             onClick={(e) => e.stopPropagation()}
             className="cursor-pointer"
-            style={{ accentColor: 'var(--mabel-600)' }}
+            style={{ accentColor: 'var(--mabel-600)', width: 16, height: 16 }}
           />
         ) as unknown as string,
+        enTarjeta: 'seleccion',
         accessor: (row) => {
           if (isStaffRole(row.role)) {
             return (
@@ -594,7 +483,7 @@ export default function Users() {
               }}
               onClick={(e) => e.stopPropagation()}
               className="cursor-pointer"
-              style={{ accentColor: 'var(--mabel-600)' }}
+              style={{ accentColor: 'var(--mabel-600)', width: 16, height: 16 }}
             />
           )
         },
@@ -611,12 +500,16 @@ export default function Users() {
           </span>
         ),
         className: 'w-[110px]',
+        // En la tarjeta no: el código está en la ficha, y en el móvil cada
+        // línea cuenta.
+        enTarjeta: 'oculta',
       },
       {
         key: 'email',
         header: 'Email',
         sortable: true,
         sortValue: (row) => row.email_masked,
+        enTarjeta: 'titulo',
         accessor: (row) => (
           <div className="flex flex-col gap-0.5 min-w-0">
             {row.role === 'admin' ? (
@@ -641,7 +534,14 @@ export default function Users() {
             {row.display_name && (
               <span className="text-[11px] text-ink-500 truncate">{row.display_name}</span>
             )}
-            {row.role !== 'student' && <RoleChip role={row.role} />}
+            {/* El rol, del mismo color en todo el panel (`ChipDeRol`): aquí
+                administración era gris y en la Bitácora, rojo. Solo en el
+                personal: marcar cada fila con «Estudiante» sería ruido. */}
+            {row.role !== 'student' && (
+              <span className="self-start">
+                <ChipDeRol rol={row.role} />
+              </span>
+            )}
           </div>
         ),
       },
@@ -679,7 +579,7 @@ export default function Users() {
         sortable: true,
         sortValue: (row) => row.created_at,
         accessor: (row) => (
-          <span className="text-sm text-text-primary/80 tabular-nums">
+          <span className="text-sm text-text-primary/80 tabular-nums whitespace-nowrap">
             {formatDate(row.created_at)}
           </span>
         ),
@@ -691,7 +591,8 @@ export default function Users() {
         sortable: true,
         sortValue: (row) => row.last_session_at ?? '',
         accessor: (row) => (
-          <span className="text-sm text-text-primary/80 tabular-nums">
+          // Sin partir (DEF-15): «p. m.» se quedaba sola en otra línea.
+          <span className="text-sm text-text-primary/80 tabular-nums whitespace-nowrap">
             {formatDateTime(row.last_session_at)}
           </span>
         ),
@@ -756,145 +657,24 @@ export default function Users() {
   const total = data?.total ?? 0
 
   return (
-    <div
-      className="fade-in"
-      style={{
-        padding: 32,
-        maxWidth: 1440,
-        margin: '0 auto',
-        fontFamily: 'var(--font-sans)',
-      }}
-    >
-      {/* Header */}
-      <header
-        className="flex items-end justify-between flex-wrap"
-        style={{ gap: 16, marginBottom: 24 }}
-      >
-        <div>
-          <p
-            style={{
-              fontSize: 10.5,
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.18em',
-              color: 'var(--mabel-700)',
-              opacity: 0.85,
-              margin: 0,
-            }}
-          >
-            Gestión administrativa
-          </p>
-          <h1
-            style={{
-              fontSize: 28,
-              fontWeight: 800,
-              color: 'var(--ink-900)',
-              marginTop: 6,
-              marginBottom: 0,
-              letterSpacing: '-0.02em',
-              lineHeight: 1.15,
-            }}
-          >
-            Usuarios
-          </h1>
-          <p
-            style={{
-              fontSize: 13.5,
-              color: 'var(--ink-500)',
-              marginTop: 6,
-              marginBottom: 0,
-            }}
-          >
-            Consulta y administra las cuentas registradas en Mabel IA: las de los estudiantes y las
-            del personal con acceso al panel.
-          </p>
-        </div>
-        {/* El botón y el recuadro «Total» viajan juntos y se parten en dos
-            líneas en pantallas estrechas, sin sacar nada de la cabecera. */}
-        <div className="flex items-center flex-wrap" style={{ gap: 12 }}>
-          <button
-            type="button"
-            onClick={() => setAltaAbierta(true)}
-            className="inline-flex items-center"
-            style={{
-              gap: 6,
-              padding: '8px 14px',
-              borderRadius: 9999,
-              fontSize: 12.5,
-              fontWeight: 600,
-              background: 'var(--white)',
-              border: '1px solid var(--ink-200)',
-              color: 'var(--ink-700)',
-              cursor: 'pointer',
-              transition:
-                'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out)',
-            }}
-            onMouseEnter={(e) => {
-              ;(e.currentTarget as HTMLElement).style.background = 'var(--ink-50)'
-              ;(e.currentTarget as HTMLElement).style.color = 'var(--mabel-700)'
-              ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--mabel-200)'
-            }}
-            onMouseLeave={(e) => {
-              ;(e.currentTarget as HTMLElement).style.background = 'var(--white)'
-              ;(e.currentTarget as HTMLElement).style.color = 'var(--ink-700)'
-              ;(e.currentTarget as HTMLElement).style.borderColor = 'var(--ink-200)'
-            }}
-          >
+    <PaginaDelPanel>
+      {/* El recuadro «Total» se fue (cambio `repaso-del-panel`): repetía la
+          línea de la paginación, «Mostrando 1 – 20 de 80 cuentas», y en el
+          móvil empujaba los filtros media pantalla. */}
+      <CabeceraDePagina
+        antetitulo="Gestión administrativa"
+        titulo="Usuarios"
+        descripcion="Consulta y administra las cuentas registradas en Mabel IA: las de los estudiantes y las del personal con acceso al panel."
+        acciones={
+          <button type="button" onClick={() => setAltaAbierta(true)} className="boton-del-panel">
             <UserPlus size={14} aria-hidden="true" />
             Dar de alta a revisión clínica
           </button>
-          <div
-            style={{
-              background: 'var(--white)',
-              border: '1px solid var(--ink-200)',
-              borderRadius: 'var(--r-lg)',
-              padding: '10px 18px',
-              textAlign: 'right',
-            }}
-          >
-            <p
-              style={{
-                fontSize: 10,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.14em',
-                color: 'var(--ink-500)',
-                margin: 0,
-              }}
-            >
-              Total
-            </p>
-            <p
-              style={{
-                fontSize: 22,
-                fontWeight: 800,
-                color: 'var(--ink-900)',
-                fontVariantNumeric: 'tabular-nums',
-                margin: 0,
-                marginTop: 2,
-                letterSpacing: '-0.02em',
-              }}
-            >
-              {/* Si la carga falló, `data` es null y `total` vale 0: el
-                  recuadro anunciaba «0» —o sea, «esta universidad no tiene ni
-                  un usuario registrado»— cuando lo cierto es que no se pudo
-                  preguntar. Un guion dice que no hay dato; un cero dice que se
-                  midió y dio cero. */}
-              {loading ? '…' : data ? total.toLocaleString('es-CO') : '—'}
-            </p>
-          </div>
-        </div>
-      </header>
+        }
+      />
 
       {/* Filters */}
-      <FilterBar
-        title={
-          activeFilterCount > 0
-            ? `Filtros (${activeFilterCount} ${activeFilterCount === 1 ? 'activo' : 'activos'})`
-            : 'Filtros'
-        }
-        onReset={activeFilterCount > 0 ? handleResetFilters : undefined}
-      >
+      <FilterBar aplicados={activeFilterCount} onReset={handleResetFilters}>
         <div className="flex flex-col gap-1 min-w-[220px] flex-1">
           <label
             htmlFor="filter-q"
@@ -1030,7 +810,7 @@ export default function Users() {
             </span>
             <span
               style={{
-                fontSize: 10,
+                fontSize: 'var(--text-xs)',
                 color: 'var(--ink-500)',
                 lineHeight: 1.3,
               }}
@@ -1041,285 +821,66 @@ export default function Users() {
           </div>
 
           {/* Desplegable de grupo (columna `cohort`) */}
-          <div style={{ position: 'relative' }}>
-            <button
-              type="button"
-              ref={botonGrupoRef}
-              onClick={() => {
-                setActionMenuOpen(false)
-                setCohortMenuOpen((v) => !v)
-              }}
-              disabled={bulkSubmitting}
-              aria-expanded={cohortMenuOpen}
-              aria-controls={idPanelGrupo}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50 disabled:opacity-60"
-            >
-              {bulkSubmitting ? 'Aplicando…' : 'Asignar grupo'}
-              <span aria-hidden style={{ fontSize: 10, marginLeft: 2 }}>
-                ▾
-              </span>
-            </button>
-            {cohortMenuOpen && (
-              <div
-                id={idPanelGrupo}
-                ref={panelGrupoRef}
-                style={{
-                  position: 'absolute',
-                  top: '100%',
-                  left: 0,
-                  marginTop: 4,
-                  background: 'var(--white)',
-                  border: '1px solid var(--ink-200)',
-                  borderRadius: 'var(--r-md)',
-                  boxShadow:
-                    '0 8px 24px -6px rgba(26, 17, 16, 0.18), 0 4px 8px -2px rgba(26, 17, 16, 0.10)',
-                  minWidth: 200,
-                  padding: '6px 0',
-                  zIndex: 20,
-                }}
-              >
-                {cohortOptions.length === 0 && (
-                  <div
-                    style={{
-                      padding: '6px 12px',
-                      fontSize: 11,
-                      color: 'var(--ink-500)',
-                      fontStyle: 'italic',
-                    }}
-                  >
-                    Aún no hay grupos creados.
-                  </div>
-                )}
-                {cohortOptions.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => applyBulkCohort(c, c)}
-                    style={{
-                      display: 'block',
-                      width: '100%',
-                      textAlign: 'left',
-                      padding: '6px 12px',
-                      background: 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
-                      fontSize: 12,
-                      color: 'var(--ink-900)',
-                      fontFamily: 'var(--font-mono, monospace)',
-                    }}
-                    onMouseEnter={(e) =>
-                      ((e.currentTarget as HTMLElement).style.background = 'var(--ink-50)')
-                    }
-                    onMouseLeave={(e) =>
-                      ((e.currentTarget as HTMLElement).style.background = 'transparent')
-                    }
-                  >
-                    {c}
-                  </button>
-                ))}
-                <div
-                  style={{
-                    borderTop: '1px solid var(--ink-100)',
-                    margin: '6px 0',
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={promptNewCohortAndApply}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '6px 12px',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: 12,
-                    color: 'var(--mabel-700)',
-                    fontWeight: 600,
-                  }}
-                  onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background = 'var(--mabel-50)')
-                  }
-                  onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background = 'transparent')
-                  }
-                >
-                  + Nuevo grupo…
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyBulkCohort(null, 'sin grupo')}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '6px 12px',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: 12,
-                    color: 'var(--danger-700)',
-                  }}
-                  onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background = 'var(--danger-50)')
-                  }
-                  onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background = 'transparent')
-                  }
-                >
-                  Quitar grupo
-                </button>
-              </div>
-            )}
-          </div>
+          <MenuDeAcciones
+            etiqueta={bulkSubmitting ? 'Aplicando…' : 'Asignar grupo'}
+            deshabilitado={bulkSubmitting}
+            sinOpciones="Aún no hay grupos creados."
+            opciones={[
+              ...cohortOptions.map((c) => ({
+                clave: `grupo-${c}`,
+                etiqueta: c,
+                codigo: true,
+                alElegir: () => applyBulkCohort(c, c),
+              })),
+              {
+                clave: 'nuevo',
+                etiqueta: '+ Nuevo grupo…',
+                tono: 'marca' as const,
+                separadaAntes: cohortOptions.length > 0,
+                alElegir: promptNewCohortAndApply,
+              },
+              {
+                clave: 'quitar',
+                etiqueta: 'Quitar grupo',
+                tono: 'peligro' as const,
+                alElegir: () => applyBulkCohort(null, 'sin grupo'),
+              },
+            ]}
+          />
 
           {/* Lifecycle actions dropdown (disable / enable / delete) */}
-          <div style={{ position: 'relative' }}>
-            <button
-              type="button"
-              ref={botonAccionesRef}
-              onClick={() => {
-                setCohortMenuOpen(false)
-                setActionMenuOpen((v) => !v)
-              }}
-              disabled={bulkSubmitting}
-              aria-expanded={actionMenuOpen}
-              aria-controls={idPanelAcciones}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white border border-gray-300 text-text-primary hover:bg-gray-50 disabled:opacity-60"
-            >
-              Acciones
-              <span aria-hidden style={{ fontSize: 10, marginLeft: 2 }}>
-                ▾
-              </span>
-            </button>
-            {actionMenuOpen && (
-              <div
-                id={idPanelAcciones}
-                ref={panelAccionesRef}
-                style={{
-                  position: 'absolute',
-                  top: '100%',
-                  left: 0,
-                  marginTop: 4,
-                  background: 'var(--white)',
-                  border: '1px solid var(--ink-200)',
-                  borderRadius: 'var(--r-md)',
-                  boxShadow:
-                    '0 8px 24px -6px rgba(26, 17, 16, 0.18), 0 4px 8px -2px rgba(26, 17, 16, 0.10)',
-                  minWidth: 220,
-                  padding: '6px 0',
-                  zIndex: 20,
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    // Antes de cerrar: el botón pulsado desaparece con el
-                    // desplegable, y el diálogo que se abre apuntaría al
-                    // <body> como origen del foco.
-                    botonAccionesRef.current?.focus()
-                    setActionMenuOpen(false)
-                    setBulkActionMode('disable')
-                  }}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '8px 14px',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: 12.5,
-                    color: 'var(--danger-700)',
-                    fontWeight: 500,
-                  }}
-                  onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background = 'var(--danger-50)')
-                  }
-                  onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background = 'transparent')
-                  }
-                >
-                  Deshabilitar seleccionados…
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    // Antes de cerrar: el botón pulsado desaparece con el
-                    // desplegable, y el diálogo que se abre apuntaría al
-                    // <body> como origen del foco.
-                    botonAccionesRef.current?.focus()
-                    setActionMenuOpen(false)
-                    setBulkActionMode('enable')
-                  }}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '8px 14px',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: 12.5,
-                    color: 'var(--success-700)',
-                    fontWeight: 500,
-                  }}
-                  onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background = 'var(--success-50)')
-                  }
-                  onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background = 'transparent')
-                  }
-                >
-                  Reactivar seleccionados
-                </button>
-                <div
-                  style={{
-                    borderTop: '1px solid var(--ink-100)',
-                    margin: '6px 0',
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    // Antes de cerrar: el botón pulsado desaparece con el
-                    // desplegable, y el diálogo que se abre apuntaría al
-                    // <body> como origen del foco.
-                    botonAccionesRef.current?.focus()
-                    setActionMenuOpen(false)
-                    setBulkActionMode('delete')
-                  }}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: '8px 14px',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: 12.5,
-                    color: 'var(--danger-700)',
-                    fontWeight: 600,
-                  }}
-                  onMouseEnter={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background = 'var(--danger-50)')
-                  }
-                  onMouseLeave={(e) =>
-                    ((e.currentTarget as HTMLElement).style.background = 'transparent')
-                  }
-                >
-                  Eliminar permanentemente…
-                </button>
-              </div>
-            )}
-          </div>
+          <MenuDeAcciones
+            etiqueta="Acciones"
+            deshabilitado={bulkSubmitting}
+            opciones={[
+              {
+                clave: 'deshabilitar',
+                etiqueta: 'Deshabilitar seleccionados…',
+                tono: 'peligro',
+                alElegir: () => setBulkActionMode('disable'),
+              },
+              {
+                clave: 'reactivar',
+                etiqueta: 'Reactivar seleccionados',
+                tono: 'exito',
+                alElegir: () => setBulkActionMode('enable'),
+              },
+              {
+                clave: 'eliminar',
+                etiqueta: 'Eliminar permanentemente…',
+                tono: 'peligro',
+                separadaAntes: true,
+                alElegir: () => setBulkActionMode('delete'),
+              },
+            ]}
+          />
 
           <button
             type="button"
             onClick={clearSelection}
             disabled={bulkSubmitting}
             className="ml-auto inline-flex items-center px-3 py-1.5 rounded-md text-xs font-medium text-text-primary/70 hover:text-text-primary hover:bg-white/70 disabled:opacity-60"
+            style={{ minHeight: 32 }}
           >
             Limpiar selección
           </button>
@@ -1338,6 +899,34 @@ export default function Users() {
         // preguntar.
         error={!!errorMsg}
         titulo="Cuentas registradas en Mabel IA"
+        // Por debajo, cada cuenta es una tarjeta con su correo de título y
+        // todos sus datos: en el móvil solo se veían el código y el correo.
+        anchoMinimoDeTabla={960}
+        cabeceraDeTarjetas={
+          selectableRows.length > 0 ? (
+            <label
+              className="inline-flex items-center"
+              style={{
+                gap: 8,
+                minHeight: 32,
+                fontSize: 'var(--text-sm)',
+                color: 'var(--ink-700)',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={allSelectedInPage}
+                ref={(el) => {
+                  if (el) el.indeterminate = someSelectedInPage
+                }}
+                onChange={toggleAllInPage}
+                style={{ accentColor: 'var(--mabel-600)', width: 16, height: 16 }}
+              />
+              Seleccionar todos los estudiantes de la página
+            </label>
+          ) : undefined
+        }
         rowKey={(row) => row.id}
         // UX: click sobre una fila de ESTUDIANTE abre el drawer lateral
         // con el detalle resumido del usuario. La selección multi-row
@@ -1371,17 +960,21 @@ export default function Users() {
         }
       />
 
-      {/* Pagination */}
-      <Pagination
-        page={data?.page ?? page}
-        pageSize={data?.page_size ?? pageSize}
-        total={total}
-        onPageChange={(p) => setPage(p)}
-        onPageSizeChange={(size) => {
-          setPageSize(size)
-          setPage(1)
-        }}
-      />
+      {/* La línea de resultados dice el total. Sin datos —cargando, o tras un
+          fallo— no se pinta: «de 0 cuentas» diría que no hay ninguna. */}
+      {data && !errorMsg && (
+        <Pagination
+          page={data.page ?? page}
+          pageSize={data.page_size ?? pageSize}
+          total={total}
+          onPageChange={(p) => setPage(p)}
+          onPageSizeChange={(size) => {
+            setPageSize(size)
+            setPage(1)
+          }}
+          unidad={total === 1 ? 'cuenta' : 'cuentas'}
+        />
+      )}
 
       {/* Ficha del usuario. La selección múltiple es exclusiva de la
           columna de checkbox; el click en el resto de la fila abre este
@@ -1419,6 +1012,6 @@ export default function Users() {
           onApplied={handleBulkActionApplied}
         />
       )}
-    </div>
+    </PaginaDelPanel>
   )
 }

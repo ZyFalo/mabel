@@ -1,18 +1,20 @@
 # Fase 9 — Spec ejecutiva: Avatar 3D + Lip Sync
 
-> **Estado**: ⏳ Pendiente · alineado al 2026-05-24 · commit `899bd44`
+> **Estado**: ✅ **Cerrada como decisión de diseño el 2026-10-13** (decisión 3 del PO): el avatar 2D por capas es el **definitivo** y el 3D queda como **trabajo futuro de la tesis**. Este documento se conserva como especificación de ese trabajo futuro, no como trabajo pendiente del MVP. Contenido alineado al 2026-05-24 · commit `899bd44`
 > **Owner**: Ag.15 (3D & Avatar Engineer)
 > **Decisión técnica completa**: `docs/AVATAR_3D_DECISION_TECNICA.md` (ADR aprobado 2026-02-22)
-> **Sustituto vigente en MVP**: avatar 2D ilustrado en `frontend/src/components/voice/LayeredMabelAvatar.tsx` + `ReactiveRings.tsx`, montado en `frontend/src/pages/Voice.tsx` (ruta `/session/:id/voice`).
+> **Avatar definitivo** (era el «sustituto vigente en MVP»): avatar 2D ilustrado en `frontend/src/components/voice/LayeredMabelAvatar.tsx` + `ReactiveRings.tsx`, montado en `frontend/src/pages/Voice.tsx` (ruta `/session/:id/voice`).
 
 Este documento es la **versión ejecutiva** del avatar 3D para Fase 9: qué falta concretamente, criterios de aceptación medibles, riesgos y cronograma. La especificación técnica detallada (decisión de lip sync, blend shapes, FPS targets) vive en `docs/AVATAR_3D_DECISION_TECNICA.md`.
 
 ---
 
-## 1. ¿Por qué Fase 9 sigue pendiente?
+## 1. ¿Por qué la Fase 9 no se construyó?
+
+> **Cierre (2026-10-13)**: el PO decidió que el 2D por capas es el definitivo (decisión 3). Las razones de abajo, escritas en mayo para aplazarla, son las que la cierran; y el criterio de activación del final de esta sección pasa a ser una pregunta para el trabajo futuro de la tesis, no un disparador del proyecto.
 
 - **MVP Híbrido** (Railway + Modal) priorizó pilotabilidad del estudio antes que polish visual.
-- El sustituto 2D ya cubre la UX equivalente: 8 estados visuales (idle/listening/thinking/speaking/error/surprised/calm/worried) + lip-sync mientras habla `speechSynthesis`.
+- El sustituto 2D ya cubre la UX equivalente: 7 estados visuales (idle/listening/thinking/speaking/error/calm/worried; eran 8 hasta que el PO retiró el de sorpresa, `surprised`, el 2026-10-18) + lip-sync mientras habla `speechSynthesis`.
 - La rúbrica de empatía del estudio (HU-18 criterio 9-10) no requiere 3D para validar acompañamiento empático.
 - Bundle del frontend en MVP: ~350KB gzipped. Agregar three.js + drei + three-vrm añade ~255KB (+73%); el modelo VRM placeholder agrega 3-5MB. Acumulado: +1-2s de Time to Interactive.
 
@@ -29,7 +31,7 @@ Este documento es la **versión ejecutiva** del avatar 3D para Fase 9: qué falt
 - `frontend/src/components/avatar3d/VrmModel.tsx` — loader con `@pixiv/three-vrm`. Cargado lazy via `React.lazy()`.
 - `frontend/src/components/avatar3d/useLipSync.ts` — hook que toma `MediaStream` del TTS, ejecuta `AnalyserNode` (Web Audio API), mapea FFT a 5 visemes (aa/ee/ih/oh/ou) + sil.
 - `frontend/src/components/avatar3d/useIdleAnimations.ts` — blink (cada 3-7s random), micro-movimientos de cabeza.
-- `frontend/src/components/avatar3d/ExpressionController.ts` — happy/sad/neutral/surprised según `safety_flags` o contexto del mensaje.
+- `frontend/src/components/avatar3d/ExpressionController.ts` — happy/sad/neutral según `safety_flags` o contexto del mensaje (sin sorpresa: `surprised` se retiró el 2026-10-18 por decisión del PO).
 - `frontend/src/pages/Voice.tsx` — extender con switch "Modo 2D ↔ Modo 3D" (UX: pestañas en el header de Voice).
 
 **Modificaciones**:

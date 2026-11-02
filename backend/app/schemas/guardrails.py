@@ -60,3 +60,14 @@ class SafetyEventResponse(BaseModel):
 class SosConfigResponse(BaseModel):
     hotline_numbers: list[dict]
     guardrails_enabled: bool
+
+
+class InstitucionPublicaResponse(BaseModel):
+    """Lo de la institución que el cliente necesita antes de entrar: los dominios de correo que el servidor acepta.
+
+    `email_domains` es `Settings.institutional_email_domains_list`, es decir, lo que el servidor admite de verdad
+    (el valor por defecto de `app/core/institucion.py` o el de la variable `INSTITUTIONAL_EMAIL_DOMAINS` del
+    despliegue), no lo que dice el archivo. No es sensible: el dominio ya está escrito en la portada.
+    """
+
+    email_domains: list[str]

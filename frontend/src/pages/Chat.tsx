@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { ArrowDown, Check, Copy, Flag, MoreVertical, Lock, Mic } from 'lucide-react'
 import SessionHeader from '../components/chat/SessionHeader'
 import HeartRating from '../components/chat/HeartRating'
-import UmbAvatar from '../components/ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../components/ui/EscudoDeLaInstitucion'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import apiClient from '../api/client'
@@ -15,10 +16,12 @@ import {
   pedirSaludo,
   useChatStore,
 } from '../stores/chatStore'
+import AvisoDeTurno from '../components/chat/AvisoDeTurno'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 import { useAuthStore } from '../stores/authStore'
 import { recuperarBorrador } from '../utils/sesionEnElDispositivo'
+import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
 import { SkeletonChat } from '../components/ui/Skeleton'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import ReportModal from '../components/chat/ReportModal'
@@ -35,6 +38,10 @@ import { getMabelState } from '../utils/mabelStatus'
 import Scrollable from '../components/ui/Scrollable'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useEsperaDelModelo from '../hooks/useEsperaDelModelo'
+import { useConversacionEnPantalla } from '../hooks/useConversacionEnPantalla'
+import { formatApiError } from '../utils/apiError'
+import { llegaConMalestar } from '../utils/malestarDelCheckin'
+import usePreocupacionTrasElPanel from '../hooks/usePreocupacionTrasElPanel'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
 import StreamingIndicator from '../components/chat/StreamingIndicator'
 import LayeredMabelAvatar, { type AvatarState } from '../components/voice/LayeredMabelAvatar'
@@ -50,6 +57,17 @@ function formatTime(dateStr: string) {
 
 const ES_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/**
+ * Si el servidor tiene este mensaje: sus identificadores son UUID. Sin
+ * historial no guarda nada, y las respuestas viven solo en el hilo de esta
+ * pantalla con un identificador del cliente (`done-<marca>`, `saludo-<id>`).
+ * Solo lo guardado se puede reportar: un reporte apunta a un mensaje del
+ * servidor, y antes el botón aparecía igual y el reporte fallaba (2026-10-18).
+ */
+function estaGuardado(id: string): boolean {
+  return ES_UUID.test(id)
+}
+
 async function loadReportedIds(
   messages: { id: string; role: string }[],
 ): Promise<{ reported: Set<string>; failed: Set<string> }> {
@@ -57,7 +75,7 @@ async function loadReportedIds(
   // (`done-<marca de tiempo>`) cuando el servidor no guarda historial.
   // Preguntar por él devolvía 422 tras cada respuesta. Solo se consulta lo
   // que el servidor conoce.
-  const assistantMsgs = messages.filter((m) => m.role === 'assistant' && ES_UUID.test(m.id))
+  const assistantMsgs = messages.filter((m) => m.role === 'assistant' && estaGuardado(m.id))
   if (assistantMsgs.length === 0) return { reported: new Set(), failed: new Set() }
 
   const results = await Promise.allSettled(
@@ -76,12 +94,12 @@ async function loadReportedIds(
   return { reported, failed }
 }
 
-// Escudo UMB junto a cada grupo de mensajes de Mabel. El PO revisó el retrato
+// El escudo de la institución junto a cada grupo de mensajes de Mabel. El PO revisó el retrato
 // del personaje en pantalla (P1) y prefirió volver a la marca institucional:
 // el personaje se queda en el panel lateral y en Home, donde tiene tamaño
 // suficiente para leerse como ilustración.
 function AssistantAvatar() {
-  return <UmbAvatar size={32} style={{ marginTop: 2 }} />
+  return <EscudoDeLaInstitucion size={32} style={{ marginTop: 2 }} />
 }
 
 export default function Chat() {
@@ -92,6 +110,13 @@ export default function Chat() {
   // Initial-mount guard: prevents StrictMode (dev) or any remount from
   // firing the greeting / pending-message logic twice for the same session.
   const initRef = useRef<string | null>(null)
+  // Los campos que esta pantalla pinta o usa, con `useShallow` y no el almacén
+  // entero (E-5). Chat SÍ se repinta con cada token —`streamingText` es la
+  // burbuja en curso—, así que aquí `useShallow` no ahorra pintados: lo que
+  // evita es que se repinte con campos que no usa (`sessions`, `riskDetected`…).
+  // Un campo nuevo del almacén que Chat necesite tiene que entrar en esta lista:
+  // `pantallas-del-chat-siguen-al-almacen.test.tsx` y
+  // `hilo-durante-el-streaming.test.tsx` vigilan los que ya están.
   const {
     messages,
     isStreaming,
@@ -104,7 +129,21 @@ export default function Chat() {
     sendMessage,
     endSession,
     renameSession,
-  } = useChatStore()
+  } = useChatStore(
+    useShallow((s) => ({
+      messages: s.messages,
+      isStreaming: s.isStreaming,
+      streamingText: s.streamingText,
+      isLoadingMessages: s.isLoadingMessages,
+      currentSession: s.currentSession,
+      loadSession: s.loadSession,
+      loadMessages: s.loadMessages,
+      anadirSaludoEnMemoria: s.anadirSaludoEnMemoria,
+      sendMessage: s.sendMessage,
+      endSession: s.endSession,
+      renameSession: s.renameSession,
+    })),
+  )
   const addToast = useToastStore((s) => s.addToast)
 
   const [input, setInput] = useState('')
@@ -117,6 +156,25 @@ export default function Chat() {
   )
   const [subtitleMessageId, setSubtitleMessageId] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  // El turno que se quedó sin respuesta (P01): el texto que se envió y el
+  // aviso, que se pinta en el hilo debajo de él con «Reintentar» y
+  // «Escribir otra cosa». Antes era un aviso flotante que se iba solo.
+  const [turnoFallido, setTurnoFallido] = useState<{ contenido: string; aviso: string } | null>(
+    null,
+  )
+  const conversacionEnPantalla = useConversacionEnPantalla(id)
+  // Un turno tarda, y el estudiante puede haberse ido cuando falla. El aviso del
+  // hilo es estado de esta pantalla: sin ella no se ve, y en otra conversación se
+  // vería donde no toca. Entonces avisa un toast global, con el mismo texto, que
+  // trae el recordatorio del SOS. Hasta el 2026-11-01 ese fallo no se avisaba en
+  // ningún sitio.
+  function avisarTurnoFallido(sesion: string, contenido: string, aviso: string) {
+    if (conversacionEnPantalla.current === sesion) {
+      setTurnoFallido({ contenido, aviso })
+    } else {
+      addToast({ type: 'error', message: aviso })
+    }
+  }
   // Estado del "primera respuesta de Mabel" — cubre el gap entre el
   // submit del check-in (o el envio del primer mensaje desde Home)
   // y el primer chunk del LLM. Mientras esto sea true:
@@ -130,6 +188,13 @@ export default function Chat() {
   // post-checkin sin ninguna indicacion de actividad — feedback bug
   // reportado el 2026-05-23.
   const [awaitingFirstResponse, setAwaitingFirstResponse] = useState(false)
+  // Hasta saber si habrá saludo, el cuadro espera, como el micrófono del modo
+  // voz (decisión del PO del 2026-09-26). Para saberlo hay que cargar la
+  // conversación y su hilo, y en ese hueco el cuadro estaba habilitado: lo que
+  // se escribía y enviaba ahí se cruzaba con el saludo, que llegaba encima, o
+  // no salía (lo encontró la serie e2e contra el build, 2026-10-18). Vuelve a
+  // `true` con cada conversación nueva (el efecto de montaje, abajo).
+  const [comprobandoSaludo, setComprobandoSaludo] = useState(true)
 
   const preferences = usePreferencesStore((s) => s.preferences)
   // Lo que el estudiante eligió en Ajustes. `OnboardingGuard` no deja llegar
@@ -147,12 +212,13 @@ export default function Chat() {
   // hablar se decide aquí, al leerlo, en vez de borrando su elección.
   const voiceEnabled = acc?.voice_enabled !== false
   const ttsEnabled = voiceEnabled && acc?.tts_enabled === true
-  // Subtitulos NO cambian aqui: el bug original era solo sobre TTS
-  // autoplay. Subtitulos son un feature de accesibilidad
-  // independiente — mantener el default opt-out (TRUE por defecto)
-  // evita regresion en usuarios que dependian de ellos.
-  const subtitlesEnabled = acc?.subtitles !== false
-  const ttsVoice = preferences?.tts_voice || undefined
+  // El resaltado de la palabra que dice Mabel no se puede apagar: queda
+  // siempre encendido, como en el modo voz (decisión 49 del PO,
+  // 2026-10-17). Hasta entonces lo gobernaba `accessibility.subtitles`, un
+  // interruptor que solo servía para quitar una ayuda; se retiró con la
+  // decisión 25 y el chat ya no lo lee.
+  // La voz no se elige: la pone `utils/vozDeMabel` (decisión 24). El chat
+  // leía aquí `tts_voice`, que ningún selector escribía ya.
   // Voice mode gate: master (`voice_enabled`) controla TODO, sub
   // (`voice_mode_enabled`) controla la visibilidad del botón "Hablar"
   // y el acceso a la ruta /voice. Defaults a TRUE para no romper
@@ -214,15 +280,22 @@ export default function Chat() {
       }
 
       setIsProcessingAudio(true)
+      setTurnoFallido(null)
 
       try {
         await sendMessage(id, text)
         await playLastAssistantTtsIfEnabled()
       } catch (error) {
+        if (error instanceof TurnoSinRespuesta) {
+          avisarTurnoFallido(id, text, error.message)
+          return
+        }
         addToast({
           type: 'error',
           message:
-            error instanceof Error ? error.message : 'No se pudo enviar el mensaje reconocido.',
+            error instanceof MensajeNoEnviado
+              ? error.message
+              : formatApiError(error, 'No se pudo enviar el mensaje reconocido.'),
         })
       } finally {
         setIsProcessingAudio(false)
@@ -286,21 +359,16 @@ export default function Chat() {
     // palabra vía `onboundary`. Antes se lanzaban en el `.then()`, es decir
     // cuando `playTts` ya había resuelto: se reproducían enteros en
     // silencio, después de que Mabel se hubiera callado.
-    const withSubtitles = subtitlesEnabled
-    if (withSubtitles) {
-      setSubtitleMessageId(lastMsg.id)
-      startSubtitles(lastMsg.content, sanitizeForTts(lastMsg.content))
-    }
+    setSubtitleMessageId(lastMsg.id)
+    startSubtitles(lastMsg.content, sanitizeForTts(lastMsg.content))
 
-    // El callback va siempre: aunque los subtítulos estén desactivados, el
-    // lip-sync del avatar depende de esta misma señal.
+    // La misma señal mueve el resaltado y la boca del avatar.
     const onSpokenWord = (spokenIndex: number) => {
       setWordTick((tick) => tick + 1)
-      if (withSubtitles) syncWord(spokenIndex)
+      syncWord(spokenIndex)
     }
 
-    return playTts(lastMsg.content, ttsVoice, onSpokenWord).then((durationMs) => {
-      if (!withSubtitles) return
+    return playTts(lastMsg.content, onSpokenWord).then((durationMs) => {
       // Si no llegó a sonar (voz no disponible, cancelada), no dejamos el
       // resaltado colgado a medias.
       if (durationMs > 0) finishSubtitles()
@@ -328,6 +396,7 @@ export default function Chat() {
     if (!id) return
     if (initRef.current === id) return
     initRef.current = id
+    setComprobandoSaludo(true)
 
     const routeState = location.state as {
       pendingMessage?: string
@@ -363,14 +432,40 @@ export default function Chat() {
     // avoid bouncing to /home from a stale closure.
     let cancelled = false
 
+    // Ya se sabe si habrá saludo: el cuadro deja de esperar. Se llama en cada
+    // decisión, antes de esperar al modelo o a la voz; y otra vez al final de
+    // `run`, como red, por si algo lanzó antes de decidir.
+    const decidido = () => setComprobandoSaludo(false)
+
+    // La conversación o su hilo no llegaron: no existen, o la petición se cayó o
+    // venció su tope (`loadSession` y `loadMessages` lo tienen, porque colgadas
+    // dejaban el cuadro deshabilitado sin salida). El cuadro se libera y se avisa.
+    const noSePudoAbrir = (err: unknown) => {
+      decidido()
+      console.error('[Chat] no se pudo abrir la conversación', id, err)
+      if (pendingMessage) {
+        // Lo que se escribió en Inicio no salió: vuelve al cuadro, en vez de irse
+        // con la pantalla. Sin mirar `cancelled`, que aquí ya es cierto: lo enciende
+        // haber limpiado el estado de la ruta, ahí arriba.
+        setInput(pendingMessage)
+        addToast({
+          type: 'error',
+          message: 'No pudimos enviar tu mensaje. Intenta escribirlo de nuevo abajo.',
+        })
+        return
+      }
+      if (cancelled) return // unmounted before the failure surfaced
+      // Avisa y lleva a Inicio. Hasta el 2026-10-17 volvía sin decir nada, y
+      // quien abría un enlace viejo no sabía qué había pasado (DEF-14).
+      salirDeUnaConversacionInaccesible(err, navigate, addToast)
+    }
+
     const run = async () => {
       let session
       try {
         session = await loadSession(id)
       } catch (err) {
-        if (cancelled) return // unmounted before the failure surfaced
-        console.error('[Chat] loadSession failed for', id, err)
-        navigate('/home')
+        noSePudoAbrir(err)
         return
       }
 
@@ -387,6 +482,7 @@ export default function Chat() {
       // Va antes de `loadMessages` a propósito: no tiene sentido traer
       // el hilo para una pantalla que vamos a abandonar.
       if (session?.ended_at) {
+        decidido()
         navigate(`/session/${id}/detail`, { replace: true })
         return
       }
@@ -394,9 +490,19 @@ export default function Chat() {
       // From here on, side effects must run regardless of cancelled —
       // they update the global chatStore which is consumed by the live
       // (post-remount) mount of this same Chat route.
-      await loadMessages(id)
+      try {
+        await loadMessages(id)
+      } catch (err) {
+        // Sin hilo no se sabe si habrá saludo. Hasta el 2026-11-01 esta promesa
+        // rechazaba sin que nadie avisara.
+        noSePudoAbrir(err)
+        return
+      }
       const currentMsgs = useChatStore.getState().messages
-      if (currentMsgs.length > 0) return // resumed session — nothing to do
+      if (currentMsgs.length > 0) {
+        decidido()
+        return // resumed session — nothing to do
+      }
 
       // Guard: sesiones LEGACY (pre-2026-05-23) o huérfanas creadas
       // con `checkin_opt_in=true` pero sin completar el check-in. Si
@@ -407,6 +513,7 @@ export default function Chat() {
       // "chat vacío con greeting placeholder" tras navegar fuera y
       // volver sin haber tocado el formulario.
       if (!pendingMessage && session.checkin_opt_in && !session.checkin_completed_at) {
+        decidido()
         navigate(`/session/${id}/checkin`, { replace: true })
         return
       }
@@ -414,13 +521,11 @@ export default function Chat() {
       // (a) Pending message wins — Mabel's reply will be the opener.
       if (pendingMessage) {
         setAwaitingFirstResponse(true)
+        decidido()
+        let respondio = false
         try {
           await sendMessage(id, pendingMessage)
-          // Auto-play TTS+subtitles for the first reply, same as the
-          // typed/voice paths. Without this the landing-composer flow
-          // rendered Mabel's first reply silently for users with audio
-          // enabled.
-          await playLastAssistantTtsIfEnabled()
+          respondio = true
         } catch (err) {
           // code-review #7 (2026-05-23): NO silenciar el error del
           // primer mensaje — es el momento de mayor expectativa
@@ -429,15 +534,16 @@ export default function Chat() {
           // pasó. Toast + composer re-habilitado para que pueda
           // re-intentar manualmente.
           console.error('[Chat] sendMessage(pending) failed', err)
-          if (err instanceof MensajeNoEnviado) {
-            // No llegó: se devuelve al cuadro y se dice por qué.
-            setInput(pendingMessage)
-            addToast({ type: 'error', message: err.message })
-          } else if (err instanceof TurnoSinRespuesta) {
+          if (err instanceof TurnoSinRespuesta) {
             // Sí llegó (con historial, quedó guardado) y Mabel no respondió: el
             // aviso del servidor se lee tal cual, con el recordatorio del SOS
-            // (B4), y el mensaje no vuelve al cuadro, que invitaría a duplicarlo.
-            // Como en `handleSend` y en el modo voz.
+            // (B4), en el hilo y con «Reintentar» (P01), como en `handleSend` y
+            // en el modo voz. El mensaje no vuelve al cuadro, que invitaría a
+            // duplicarlo.
+            avisarTurnoFallido(id, pendingMessage, err.message)
+          } else if (err instanceof MensajeNoEnviado) {
+            // No llegó: se devuelve al cuadro y se dice por qué.
+            setInput(pendingMessage)
             addToast({ type: 'error', message: err.message })
           } else {
             addToast({
@@ -448,6 +554,13 @@ export default function Chat() {
         } finally {
           setAwaitingFirstResponse(false)
         }
+        // Auto-play TTS+subtitles for the first reply, same as the
+        // typed/voice paths. Without this the landing-composer flow
+        // rendered Mabel's first reply silently for users with audio
+        // enabled. Con el cuadro ya libre: esperar a la voz lo tenía
+        // deshabilitado mientras leía, y para siempre si el navegador no
+        // avisaba de que había terminado.
+        if (respondio) await playLastAssistantTtsIfEnabled()
         return
       }
 
@@ -458,6 +571,8 @@ export default function Chat() {
       // landing vacío "Estoy aquí, escuchándote".
       if (session.checkin_completed_at) {
         setAwaitingFirstResponse(true)
+        decidido()
+        let saludoEnElHilo = false
         try {
           // Llega en un stream con latido, como los mensajes, para que el proxy
           // no corte la espera de un arranque en frío (`pedirSaludo`). Si el
@@ -468,10 +583,10 @@ export default function Chat() {
             // lo perdería. Va al hilo en memoria, y con él ahí esta
             // conversación no lo vuelve a pedir (ARQ2-01).
             anadirSaludoEnMemoria(id, saludo)
-            await playLastAssistantTtsIfEnabled()
+            saludoEnElHilo = true
           } else if (saludo) {
             await loadMessages(id)
-            await playLastAssistantTtsIfEnabled()
+            saludoEnElHilo = true
           }
         } catch (err) {
           // code-review #7: mismo razonamiento que rama (a). Toast +
@@ -492,12 +607,18 @@ export default function Chat() {
         } finally {
           setAwaitingFirstResponse(false)
         }
+        // El saludo está en el hilo y el cuadro, libre: la voz lo lee sin
+        // tenerlo esperando, como con cualquier respuesta. Antes el cuadro
+        // esperaba a que la voz terminara, y una voz que no avisa de que
+        // terminó lo dejaba deshabilitado para siempre.
+        if (saludoEnElHilo) await playLastAssistantTtsIfEnabled()
         return
       }
 
       // (c) Natural chat — empty composer awaits user input.
+      decidido()
     }
-    void run()
+    void run().finally(decidido)
 
     // Restore draft from localStorage (saved on JWT expiration). Solo a la
     // cuenta que lo dejó: en un dispositivo compartido, lo que una persona
@@ -624,20 +745,86 @@ export default function Chat() {
   }, [avatarVisible])
 
   async function handleSend() {
-    if (!input.trim() || !id || isStreaming) return
+    // El cuadro está deshabilitado mientras no se sabe si habrá saludo y
+    // mientras llega; aquí, por si una tecla llega antes que el render.
+    if (!input.trim() || !id || isStreaming || comprobandoSaludo || awaitingFirstResponse) return
     const text = input.trim()
     setInput('')
+    setTurnoFallido(null)
     try {
       await sendMessage(id, text)
       await playLastAssistantTtsIfEnabled()
     } catch (e) {
+      if (e instanceof TurnoSinRespuesta) {
+        // El mensaje se queda en el hilo; Mabel no respondió. El aviso va
+        // debajo, con «Reintentar» (P01).
+        avisarTurnoFallido(id, text, e.message)
+        return
+      }
       // Si no llegó al servidor —un 429, por ejemplo—, el texto vuelve al
       // cuadro para reenviarlo sin escribirlo otra vez.
       if (e instanceof MensajeNoEnviado) setInput(text)
-      const msg = e instanceof Error ? e.message : 'Error al enviar mensaje'
-      addToast({ type: 'error', message: msg })
+      addToast({
+        type: 'error',
+        message:
+          e instanceof MensajeNoEnviado
+            ? e.message
+            : formatApiError(e, 'No pudimos enviar tu mensaje. Inténtalo de nuevo.'),
+      })
     }
   }
+
+  // «Reintentar» (P01): pide la respuesta del mismo mensaje, que ya está en el
+  // hilo, sin duplicarlo (`reintento` en `sendMessage`; el servidor no lo
+  // guarda otra vez ni lo repite en el contexto). Si vuelve a fallar, el
+  // aviso vuelve con el texto nuevo; y si falla por otra cosa —un 429, un 409—,
+  // vuelve el que había, con su «Reintentar» y su recordatorio del SOS, y un
+  // aviso flotante dice qué pasó. Antes se quedaba sin aviso ni salida.
+  async function reintentarTurno() {
+    if (!turnoFallido || !id || isStreaming) return
+    const { contenido, aviso } = turnoFallido
+    // El botón se va con el aviso, y el foco caería en `body`. El cuadro no sirve:
+    // está deshabilitado mientras se espera. Queda al final de la conversación,
+    // justo donde estaba el aviso.
+    messagesEndRef.current?.focus({ preventScroll: true })
+    setTurnoFallido(null)
+    try {
+      await sendMessage(id, contenido, { reintento: true })
+      await playLastAssistantTtsIfEnabled()
+    } catch (e) {
+      if (e instanceof TurnoSinRespuesta) {
+        avisarTurnoFallido(id, contenido, e.message)
+        return
+      }
+      avisarTurnoFallido(id, contenido, aviso)
+      addToast({
+        type: 'error',
+        message:
+          e instanceof MensajeNoEnviado
+            ? e.message
+            : formatApiError(e, 'No pudimos reenviar tu mensaje.'),
+      })
+    }
+  }
+
+  // «Escribir otra cosa»: se va el aviso y el cuadro queda listo. El mensaje
+  // que no tuvo respuesta se queda en el hilo, como con cualquier envío.
+  function escribirOtraCosa() {
+    setTurnoFallido(null)
+    document
+      .querySelector<HTMLTextAreaElement>('textarea[aria-label="Mensaje para Mabel"]')
+      ?.focus()
+  }
+
+  // El aviso aparece debajo del último mensaje: se lleva a la vista.
+  useEffect(() => {
+    if (turnoFallido) messagesEndRef.current?.scrollIntoView({ block: 'end' })
+  }, [turnoFallido])
+
+  // Al cambiar de conversación, el aviso de la anterior no viaja.
+  useEffect(() => {
+    setTurnoFallido(null)
+  }, [id])
 
   async function handleEndSession() {
     if (!id) return
@@ -646,7 +833,10 @@ export default function Chat() {
       setShowEndModal(false)
       navigate(`/session/${id}/end`)
     } catch {
-      addToast({ type: 'error', message: 'Error al finalizar sesión' })
+      addToast({
+        type: 'error',
+        message: 'No pudimos finalizar la conversación. Inténtalo de nuevo.',
+      })
     }
   }
 
@@ -707,30 +897,21 @@ export default function Chat() {
   const thinkingStage = espera.cara
 
   // El estudiante acaba de decir algo que disparó los guardrails. Mabel se
-  // queda preocupada un rato: la crisis no se despacha en el instante en que
-  // se cierra el panel, y volver de golpe a la cara neutra suena a que no
-  // pasó nada. `riskDetected` se limpia al cerrar el panel, así que lo
-  // sostenemos aparte.
-  const [recentRisk, setRecentRisk] = useState(false)
-  useEffect(() => {
-    if (!riskDetected) return
-    setRecentRisk(true)
-    const timer = window.setTimeout(() => setRecentRisk(false), 12000)
-    return () => window.clearTimeout(timer)
-  }, [riskDetected])
+  // queda preocupada mientras el panel está abierto y un rato después: la
+  // crisis no se despacha en el instante en que se cierra el panel, y volver
+  // de golpe a la cara neutra suena a que no pasó nada. `riskDetected` se
+  // limpia al cerrar el panel, así que lo sostenemos aparte, y el rato se
+  // cuenta desde el cierre (`usePreocupacionTrasElPanel`).
+  const recentRisk = usePreocupacionTrasElPanel(riskDetected)
 
   // Si el check-in de la sesión reporta ánimo bajo o mucho estrés, el reposo
   // de Mabel no es neutro sino sereno. Es la única expresión del avatar que
-  // depende de lo que el estudiante contó de sí mismo.
-  const checkin = currentSession?.checkin_payload as
-    | { mood?: number | null; stress?: number | null }
-    | null
-    | undefined
-  const studentIsStruggling =
-    (typeof checkin?.mood === 'number' && checkin.mood <= 2) ||
-    (typeof checkin?.stress === 'number' && checkin.stress >= 3)
+  // depende de lo que el estudiante contó de sí mismo (`llegaConMalestar`).
+  const studentIsStruggling = llegaConMalestar(currentSession?.checkin_payload)
 
   //estado visual del avatar
+  // Al saludar, Mabel se queda en su estado normal: la cara de sorpresa con
+  // que saludaba (decisión 60) se retiró el 2026-10-18 por decisión del PO.
   const avatarState: AvatarState = isRecording
     ? 'listening'
     : isSpeaking
@@ -887,7 +1068,7 @@ export default function Chat() {
                     textAlign: 'center',
                   }}
                 >
-                  <UmbAvatar size={48} style={{ marginBottom: 16 }} alt="" />
+                  <EscudoDeLaInstitucion size={48} style={{ marginBottom: 16 }} alt="" />
                   <p
                     className="font-display"
                     style={{
@@ -1060,7 +1241,7 @@ export default function Chat() {
                                       <Copy size={13} />
                                     )}
                                   </button>
-                                  {!isReported && (
+                                  {!isReported && estaGuardado(msg.id) && (
                                     <button
                                       type="button"
                                       className="chat-icon-btn chat-icon-btn--danger"
@@ -1144,12 +1325,23 @@ export default function Chat() {
                     )}
                   </ol>
 
+                  {/* El turno que se quedó sin respuesta (P01): debajo del
+                      mensaje del estudiante, que es el último del hilo. Fuera
+                      de la lista, porque no es un turno de la conversación. */}
+                  {turnoFallido && !isStreaming && (
+                    <AvisoDeTurno
+                      aviso={turnoFallido.aviso}
+                      onReintentar={() => void reintentarTurno()}
+                      onOtraCosa={escribirOtraCosa}
+                    />
+                  )}
+
                   {/* Fuera de la lista a propósito: un `<ol>` solo admite
                       `<li>` como hijos directos, y ninguno de estos dos es
                       un turno de la conversación. El primero es un punto de
-                      referencia para desplazarse; el segundo, un botón que
-                      flota sobre el hilo. */}
-                  <div ref={messagesEndRef} />
+                      referencia para desplazarse, y adonde va el foco tras
+                      «Reintentar»; el segundo, un botón que flota sobre el hilo. */}
+                  <div ref={messagesEndRef} tabIndex={-1} style={{ outline: 'none' }} />
                   {!isNearBottom && (
                     <div className="chat-scroll-anchor">
                       <button
@@ -1175,9 +1367,9 @@ export default function Chat() {
           profesional...") quede SIEMPRE visible sobre el home
           indicator de iOS PWA. Bug reportado 2026-05-27:
           el disclaimer crítico (Ley 1581) quedaba recortado.
-          Distinto del SaveBar del Settings que sí puede solaparse
-          con el home indicator porque solo es un botón tappable —
-          aquí es texto legal que el usuario debe LEER. */}
+          Distinto de un botón, que puede rozar el home indicator
+          sin perder nada —aquí es texto legal que el usuario debe
+          LEER. */}
           <div
             style={{
               paddingLeft: 24,
@@ -1205,7 +1397,7 @@ export default function Chat() {
                     className="chat-ended-cta"
                     onClick={() => navigate('/home')}
                   >
-                    Nueva sesión
+                    Nueva conversación
                   </button>
                 </div>
               ) : (
@@ -1218,7 +1410,9 @@ export default function Chat() {
                   // pendingMessage) para que el estudiante no encole un
                   // mensaje encima del saludo de Mabel — feedback UX
                   // 2026-05-23.
-                  disabled={isStreaming || sessionEnded || awaitingFirstResponse}
+                  disabled={
+                    isStreaming || sessionEnded || awaitingFirstResponse || comprobandoSaludo
+                  }
                   isRecording={isRecording}
                   onMicToggle={voiceEnabled ? handleMicToggle : undefined}
                   isProcessingAudio={isProcessingAudio}
@@ -1239,10 +1433,15 @@ export default function Chat() {
                   micUnsupported={!speechRecognitionSupported}
                   maxLength={2000}
                   showHint
+                  // Corto a propósito: «Mabel está escribiendo el primer
+                  // mensaje…» no cabía en el móvil y se leía «…el primer»
+                  // (DEF-07, 2026-10-17).
                   placeholder={
-                    awaitingFirstResponse
-                      ? 'Mabel está escribiendo el primer mensaje…'
-                      : 'Cuéntame qué necesitas hoy…'
+                    comprobandoSaludo
+                      ? 'Un momento…'
+                      : awaitingFirstResponse
+                        ? 'Mabel está escribiendo…'
+                        : 'Cuéntame qué necesitas hoy…'
                   }
                 />
               )}
@@ -1320,7 +1519,7 @@ export default function Chat() {
       {/* PRESERVED: End session modal */}
       <ConfirmModal
         open={showEndModal}
-        title="¿Finalizar sesión?"
+        title="¿Finalizar la conversación?"
         message={
           preferences?.save_history
             ? 'Podrás ver esta conversación en tu historial.'

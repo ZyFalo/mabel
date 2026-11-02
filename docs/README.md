@@ -57,7 +57,7 @@ Si eres una IA **read-only** y detectas que algo en `docs/` está desactualizado
 |---|---|
 | `TECH_STACK.md` | Stack tecnológico completo: backend, frontend, BD, LLM, voz, deploy. ADRs vivos. |
 | `API_REFERENCE.md` | Catálogo de los ~75 endpoints REST con request/response shape, audit, archivo:linea de implementación. |
-| `DB_SCHEMA.md` | Esquema de base de datos: 15 tablas, columnas, FKs, CHECKs, índices, evoluciones 002-012 + Apéndice C (repositorios). |
+| `DB_SCHEMA.md` | Esquema de base de datos: 13 tablas del modelo, columnas, FKs, CHECKs, índices, evoluciones 002-018 + Apéndice C (repositorios). |
 | `BACKEND_SERVICES.md` | Catálogo de services + repositories + middleware: 11 services, 6 admin services, 5 archivos LLM, 14 repos. |
 | `FRONTEND_COMPONENTS.md` | Catálogo de componentes React, 6 hooks, 5 stores, 5 guards, 4 utils, API client. |
 | `INTERFACES_MVP.md` | Catálogo funcional de las pantallas del MVP (44 interfaces). |
@@ -66,6 +66,7 @@ Si eres una IA **read-only** y detectas que algo en `docs/` está desactualizado
 | `AVATAR_3D_DECISION_TECNICA.md` | ADR del avatar 3D (Fase 9 — aprobado, diferido). El MVP usa avatar 2D animado en modo voz. |
 | `MODEL_TRAINING.md` | **Índice navegable** de los 23 docs del repo público externo [`Gemma4-Mabel`](https://github.com/ZyFalo/Gemma4-Mabel) — fine-tuning, evaluación, hosting Modal. NO duplica contenido; mapa con URLs raw directas. |
 | [`COMO_CONECTAR_OTRO_MODELO.md`](COMO_CONECTAR_OTRO_MODELO.md) | **Guía para poner otro modelo a correr sobre la plataforma** (2026-10-17): qué es una ficha de motor, cómo añadir una (ejemplo completo con Ollama), cómo probarla con el banco de prompts, qué mirar del filtro de identidad y de los topes, y qué tiene que decir el consentimiento si el motor manda los mensajes a un tercero. |
+| [`COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md`](COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md) | **Guía para poner la plataforma al servicio de otra universidad** (2026-10-18): los dos archivos donde vive todo lo propio de la institución (`backend/app/core/institucion.py` y `frontend/src/constants/institucion.ts`), los pasos en orden, qué es de la universidad, qué del producto y qué de Colombia (leyes, líneas nacionales, `es-CO`), el color, el prompt fijo de Mabel v1 y los dominios de correo. |
 
 ### Operaciones (deploy, dev, testing)
 
@@ -75,11 +76,11 @@ Si eres una IA **read-only** y detectas que algo en `docs/` está desactualizado
 | `LOCAL_DEV_SETUP.md` | Setup local en macOS/Linux: pre-requisitos, `.env`, Postgres Docker, backend + frontend, voz opcional, troubleshooting frecuente. |
 | `TESTING_STRATEGY.md` | Estado honesto (sin tests automatizados al 2026-05-24) + priorización + setup recomendado + criterios de cobertura + tests manuales obligatorios pre-deploy. |
 
-### Forward-looking (Fases 9-10 pendientes)
+### Forward-looking (Fase 10 pendiente; la 9, cerrada por diseño)
 
 | Archivo | Propósito |
 |---|---|
-| `FASE_9_AVATAR_3D_SPEC.md` | Spec ejecutiva de Fase 9 (Avatar 3D + Lip Sync): alcance, criterios medibles, riesgos, cronograma 4 sprints. |
+| `FASE_9_AVATAR_3D_SPEC.md` | Spec ejecutiva de Fase 9 (Avatar 3D + Lip Sync). **Cerrada como decisión de diseño el 2026-10-13** (decisión 3): el 2D por capas es el definitivo y esto queda como trabajo futuro de la tesis. |
 | `FASE_10_PWA_TESTING_SPEC.md` | Spec ejecutiva de Fase 10 (PWA + Tests + Instrumentos + Polish): 4 componentes, 14 criterios, ~9-10 semanas. |
 
 ### Gobernanza, decisiones e historia
@@ -198,6 +199,7 @@ bash scripts/install_pre_commit_hook.sh
 | Qué hay (o falta) de testing | `TESTING_STRATEGY.md` |
 | Cómo se entrenó el LLM (dataset, hyperparams, eval, Modal) | `MODEL_TRAINING.md` → repo externo `Gemma4-Mabel` |
 | Cómo conectar otro modelo (una versión nueva de Mabel, Ollama, vLLM, otra API) | `COMO_CONECTAR_OTRO_MODELO.md` + las fichas de `backend/app/services/llm/motores.py` |
+| Cómo adaptar la plataforma a otra universidad (nombre, escudo, color, dominios de correo, líneas de respaldo) | `COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md` + `backend/app/core/institucion.py` y `frontend/src/constants/institucion.ts` |
 | Por qué decidimos X (D-XX / PO-N / DT-XX) | `DECISIONES.md` + `AGENTES.md` §9 |
 | En qué fase está la implementación | `FASES_IMPLEMENTACION.md` |
 | Qué pantallas tiene la app | `INTERFACES_MVP.md` |
@@ -210,4 +212,4 @@ bash scripts/install_pre_commit_hook.sh
 | Cuánto cuesta arreglar cada hallazgo y qué entra antes del estudio | `PLAN_DE_MITIGACION_2026-09-24.md` |
 | Qué falta para terminar la app, qué decidió el PO y qué bloque va ahora | `PLAN_DE_CIERRE_2026-10-13.md` |
 | Cuál es el avatar planeado vs el actual | `AVATAR_3D_DECISION_TECNICA.md` (ADR completo) + `FASE_9_AVATAR_3D_SPEC.md` (ejecutiva) + `FRONTEND_COMPONENTS.md` (2D actual `LayeredMabelAvatar`) |
-| Qué falta para terminar el MVP | `FASE_9_AVATAR_3D_SPEC.md` + `FASE_10_PWA_TESTING_SPEC.md` |
+| Qué falta para terminar el MVP | `FASE_10_PWA_TESTING_SPEC.md` (la fase 9 se cerró por diseño: el 2D es el definitivo) |

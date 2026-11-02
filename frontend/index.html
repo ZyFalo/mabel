@@ -2,7 +2,10 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/brand/umb-shield.png" />
+    <!-- Los marcadores de la institución (escudo, color y descripción) los
+         sustituye `vite/institucion.js` en el build con los valores de
+         `src/constants/institucion.ts`: aquí no se escribe la universidad. -->
+    <link rel="icon" type="image/png" href="%INSTITUCION_ESCUDO%" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <!-- Tipografía: Nunito (cuerpo) + Fraunces (display, eje SOFT para un
          serif cálido). Cargadas aquí con preconnect en vez de @import en
@@ -25,7 +28,7 @@
          contenido interno (logo, título) quede DEBAJO del notch sin
          dejar franja negra arriba. Combinación que da el mejor
          resultado visual en iPhone 13 Pro+. -->
-    <meta name="theme-color" content="#A51916" />
+    <meta name="theme-color" content="%INSTITUCION_COLOR%" />
     <!-- `mobile-web-app-capable` es el estándar W3C (Chrome 31+, Edge,
          Samsung Internet). Apple aún requiere su variante propietaria
          `apple-*` (deprecada pero sin reemplazo oficial en iOS). Mantener
@@ -34,10 +37,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Mabel" />
-    <meta
-      name="description"
-      content="Mabel IA — Asistente conversacional de psicoeducación en salud mental para estudiantes de la Universidad Manuela Beltrán."
-    />
+    <meta name="description" content="Mabel IA — %INSTITUCION_DESCRIPCION%" />
     <title>Mabel</title>
   </head>
   <body>

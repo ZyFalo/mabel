@@ -44,7 +44,9 @@ export default function MabelPortrait({ size = 32, speaking = false, className =
     >
       <span className="mabel-portrait__stage">
         {HEAD_LAYERS.map((layer) => (
-          <img key={layer} src={`${BASE}/${layer}.svg`} alt="" draggable={false} />
+          // `lazy`: en la entrada el círculo solo se pinta en el móvil, y en
+          // escritorio el navegador descargaría igual sus capas.
+          <img key={layer} src={`${BASE}/${layer}.svg`} alt="" draggable={false} loading="lazy" />
         ))}
       </span>
     </span>

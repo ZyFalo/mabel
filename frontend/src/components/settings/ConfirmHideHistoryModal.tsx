@@ -1,37 +1,105 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { EyeOff, X } from 'lucide-react'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
+import { nombreDelAlcance } from '../../constants/alcanceDelConsentimiento'
+import {
+  NO_SE_PUEDE_DESHACER,
+  SE_BORRA_EL_HISTORIAL,
+  SE_CONSERVA_TRAS_BORRAR,
+} from '../../constants/textosDelHistorial'
+
+/** Si Ajustes ya sabe qué hará el servidor. */
+export type ComprobacionDelAlcance = 'comprobando' | 'fallo' | 'lista'
 
 /**
- * Modal de confirmacion del toggle "Guardar historial" → OFF.
- * Texto verbatim del agente etico (2026-05-23). Cumple Ley 1581
- * art. 4 lit. g (transparencia) + Decreto 1377 art. 5 (informacion
- * previa) — informa la asimetria one-way del toggle ANTES de pedir
- * confirmacion.
+ * Lo que hará el servidor al apagar el historial, según el servidor:
+ * `al_apagar_historial` en `GET /users/me/consent-status`, con los valores de
+ * `behavior` en `POST /users/me/history/toggle-off`.
+ */
+export type AlApagarHistorial = 'soft_hide' | 'hard_delete'
+
+/**
+ * La variante del diálogo. Se decide por lo que dice el servidor, nunca por el
+ * alcance: ese solo llega con el estado `ok`, y el servidor decide con el último
+ * consentimiento no revocado de cualquier versión. Con una versión nueva publicada,
+ * deducirlo del alcance anunciaba «Se borran para siempre», y el servidor ocultaba
+ * y conservaba. Sin saberlo todavía, no se sabe, y no se deja confirmar.
+ */
+function queHara(alApagar: AlApagarHistorial | null, comprobacion: ComprobacionDelAlcance) {
+  if (comprobacion !== 'lista' || alApagar === null) return 'sin-saber' as const
+  return alApagar === 'soft_hide' ? ('ocultar' as const) : ('borrar' as const)
+}
+
+const TITULO = {
+  ocultar: 'Ocultar tu historial de conversaciones',
+  borrar: 'Borrar tu historial de conversaciones',
+  'sin-saber': 'Apagar el historial de conversaciones',
+} as const
+
+const BOTON = {
+  ocultar: 'Ocultar mi historial',
+  borrar: 'Borrar mi historial',
+  'sin-saber': 'Apagar el historial',
+} as const
+
+/**
+ * Confirmación de apagar «Guardar historial». Cumple la Ley 1581 (art. 4,
+ * transparencia) y el Decreto 1377 (art. 5, información previa): dice lo que
+ * va a pasar ANTES de pedir la confirmación.
  *
- * Cuando scope=`solo_uso` (sin base legal para retener), el backend
- * ejecuta hard DELETE en lugar de soft-hide. El modal muestra
- * dinamicamente el comportamiento esperado para que el usuario sepa
- * exactamente que va a pasar — esto es lo que diferencia el copy
- * "se ocultaran" de "se eliminaran de forma definitiva".
+ * Lo que pasa depende del consentimiento, y el diálogo dice lo que hará el
+ * servidor (`HistoryService.apply_history_toggle_off`):
+ *
+ * - con «También para el estudio de la universidad», las conversaciones se
+ *   OCULTAN: salen de la barra lateral y la universidad las conserva. Al
+ *   volver a encenderlo no vuelven (es de un solo sentido). Para borrarlas de
+ *   verdad queda «Borrar conversaciones» en Mis datos, que borra también las
+ *   ocultas;
+ * - con «Solo para acompañarte» (o sin consentimiento), se BORRAN para
+ *   siempre, con las mismas palabras que «Borrar todas mis conversaciones»
+ *   (decisión 39), porque el servidor hace exactamente lo mismo.
+ *
+ * Sin saber todavía lo que hará (`comprobacion` distinto de `lista`) no se deja
+ * confirmar, y Ajustes lo vuelve a preguntar cada vez que se abre. Antes ese caso
+ * se trataba como «se borra», y si la consulta había fallado a alguien con
+ * «También para el estudio…», le anunciaba un borrado que el servidor no iba a
+ * hacer.
+ *
+ * P06 del lote de D1 (2026-10-17): eran cuatro párrafos largos, con una
+ * frase sobre la interfaz («Esto es así para que no parezca un cambio
+ * trivial») y una salida, «borrar cada conversación desde su menú», que deja
+ * de existir en cuanto se ocultan. Los textos los lee el PO antes de
+ * desplegar.
+ *
+ * Para un lector de pantalla (2026-11-01): el foco entra directo al campo, así que
+ * lo que va a pasar es la descripción del diálogo (`aria-describedby`, como en
+ * «Borrar todas mis conversaciones»). Y esa descripción es una región viva: al
+ * resolverse la comprobación cambian título y párrafos, y hay que anunciarlo.
  */
 export default function ConfirmHideHistoryModal({
   open,
   scope,
+  alApagar = null,
+  comprobacion = 'lista',
   onCancel,
   onConfirm,
   submitting,
 }: {
   open: boolean
-  /** Scope vigente del consentimiento: `solo_uso` / `uso_mejora_anon` / `uso_investigacion`. Null si aun no se cargo. */
+  /** El alcance, solo para nombrarlo con un consentimiento vigente; null si no lo hay. */
   scope: string | null
+  /** Lo que hará el servidor. Es lo que decide qué dice el diálogo. */
+  alApagar?: AlApagarHistorial | null
+  /** Si Ajustes ya lo sabe. Mientras no, el diálogo no deja confirmar. */
+  comprobacion?: ComprobacionDelAlcance
   onCancel: () => void
   onConfirm: () => void
   submitting: boolean
 }) {
   const [confirmText, setConfirmText] = useState('')
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const descripcionId = useId()
 
   useEffect(() => {
     if (open) {
@@ -52,18 +120,18 @@ export default function ConfirmHideHistoryModal({
 
   if (!open) return null
 
-  const canSubmit = confirmText.trim().toUpperCase() === 'CONFIRMAR' && !submitting
-  // Ramificacion B-04 del agente etico (2026-05-23): los usuarios con
-  // scope=solo_uso o sin consentimiento NO autorizaron retencion para
-  // analisis. El backend hara hard DELETE; el modal debe ser honesto
-  // sobre eso.
-  const willHardDelete = scope === 'solo_uso' || scope === null
+  const hara = queHara(alApagar, comprobacion)
+  const canSubmit =
+    hara !== 'sin-saber' && confirmText.trim().toUpperCase() === 'CONFIRMAR' && !submitting
+  // El nombre que el estudiante eligió, nunca el código (DEF-05).
+  const nombre = nombreDelAlcance(scope)
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="hide-history-title"
+      aria-describedby={descripcionId}
       style={{
         position: 'fixed',
         inset: 0,
@@ -82,7 +150,7 @@ export default function ConfirmHideHistoryModal({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className="scale-in"
+        className="scale-in dialogo-sin-anillo"
         style={{
           background: '#fff',
           borderRadius: 16,
@@ -116,9 +184,7 @@ export default function ConfirmHideHistoryModal({
                 letterSpacing: '-0.01em',
               }}
             >
-              {willHardDelete
-                ? 'Eliminar tu historial de conversaciones'
-                : 'Ocultar tu historial de conversaciones'}
+              {TITULO[hara]}
             </h2>
           </div>
           <button
@@ -137,47 +203,54 @@ export default function ConfirmHideHistoryModal({
         </div>
 
         <Scrollable wrapperStyle={{ flex: 1 }} style={{ padding: '20px 22px' }}>
-          <p style={paragraphStyle}>
-            Si desactivas esta opción,{' '}
-            <strong>tus conversaciones pasadas dejarán de aparecer en tu barra lateral</strong>. Las
-            conversaciones nuevas que inicies a partir de ahora tampoco se mostrarán.
-          </p>
-
-          <p style={{ ...paragraphStyle, fontWeight: 600, color: 'var(--ink-900)' }}>
-            Es importante que sepas que:
-          </p>
-          <ul style={ulStyle}>
-            {willHardDelete ? (
-              <li>
-                Como tu consentimiento actual es <strong>«solo uso»</strong>, tus conversaciones se{' '}
-                <strong style={{ color: 'var(--danger-700, #B91C1C)' }}>
-                  eliminarán de forma definitiva
-                </strong>{' '}
-                de nuestra base de datos. No se conservan para análisis ni para la investigación.
-              </li>
-            ) : (
-              <li>
-                Tus conversaciones <strong>no se eliminan</strong> de nuestra base de datos. La
-                Universidad las conserva para análisis agregados, métricas de mejora del producto y
-                para la investigación de la tesis, según el consentimiento{' '}
-                <span style={scopeChip}>{scope ?? '—'}</span> que firmaste al registrarte.
-              </li>
+          <div id={descripcionId} role="status" aria-atomic="true">
+            {hara === 'ocultar' && (
+              <>
+                <p style={paragraphStyle}>
+                  Tus conversaciones <strong>dejarán de aparecer en tu barra lateral</strong>.
+                </p>
+                <p style={paragraphStyle}>
+                  No se borran: la universidad las conserva para el estudio, como aceptaste en tu
+                  consentimiento{nombre ? ` («${nombre}»)` : ''}. Mientras el historial esté
+                  apagado, tus mensajes nuevos no se guardan, y si lo vuelves a encender, las que
+                  ocultes ahora no vuelven a aparecer.
+                </p>
+                <p style={paragraphStyle}>
+                  ¿Prefieres borrarlas de verdad? En <em>Mis datos</em>, «Borrar conversaciones» las
+                  borra todas, también las ocultas.
+                </p>
+              </>
             )}
-            <li>
-              Si más adelante reactivas la opción,{' '}
-              <strong>
-                tus conversaciones anteriores no volverán a aparecer en la barra lateral
-              </strong>{' '}
-              — solo se mostrarán las nuevas. Esto es así para que no parezca un cambio trivial.
-            </li>
-            {!willHardDelete && (
-              <li>
-                Si quieres que se <strong>eliminen de verdad</strong>, puedes borrar cada
-                conversación desde su menú en la barra lateral, o eliminar tu cuenta y tus datos
-                personales en <em>Ajustes → Cuenta</em>. Ese es tu derecho bajo la Ley 1581 de 2012.
-              </li>
+            {hara === 'borrar' && (
+              <>
+                <p style={paragraphStyle}>
+                  {nombre
+                    ? `Aceptaste «${nombre}», así que apagar el historial no oculta tus conversaciones: las borra.`
+                    : 'No tienes un consentimiento vigente, así que apagar el historial no oculta tus conversaciones: las borra.'}
+                </p>
+                <p style={paragraphStyle}>{SE_BORRA_EL_HISTORIAL}</p>
+                <p style={paragraphStyle}>{SE_CONSERVA_TRAS_BORRAR}</p>
+                <p style={paragraphStyle}>
+                  Mientras el historial esté apagado, tus mensajes nuevos no se guardan.
+                </p>
+                <p style={{ ...paragraphStyle, fontWeight: 700, color: 'var(--danger-700)' }}>
+                  {NO_SE_PUEDE_DESHACER}
+                </p>
+              </>
             )}
-          </ul>
+            {hara === 'sin-saber' &&
+              (comprobacion === 'fallo' ? (
+                <p style={paragraphStyle}>
+                  No pudimos comprobar qué consentimiento aceptaste, y de eso depende si tus
+                  conversaciones se ocultan o se borran. Cierra este aviso y vuelve a intentarlo.
+                </p>
+              ) : (
+                <p style={paragraphStyle}>
+                  Comprobando qué consentimiento aceptaste… De eso depende si tus conversaciones se
+                  ocultan o se borran.
+                </p>
+              ))}
+          </div>
 
           <label htmlFor="hide-history-confirm" style={confirmLabelStyle}>
             Para confirmar, escribe <code style={codeChipStyle}>CONFIRMAR</code> abajo:
@@ -242,7 +315,7 @@ export default function ConfirmHideHistoryModal({
               borderRadius: 10,
               border: 'none',
               background: canSubmit
-                ? willHardDelete
+                ? hara === 'borrar'
                   ? 'var(--danger-600, #DC2626)'
                   : 'var(--mabel-600)'
                 : 'var(--ink-200)',
@@ -254,11 +327,7 @@ export default function ConfirmHideHistoryModal({
               transition: 'background-color 0.15s ease',
             }}
           >
-            {submitting
-              ? 'Procesando…'
-              : willHardDelete
-                ? 'Eliminar mi historial'
-                : 'Ocultar mi historial'}
+            {submitting ? 'Procesando…' : BOTON[hara]}
           </button>
         </div>
       </div>
@@ -271,17 +340,6 @@ const paragraphStyle: React.CSSProperties = {
   color: 'var(--ink-700)',
   margin: '0 0 12px',
   lineHeight: 1.55,
-}
-
-const ulStyle: React.CSSProperties = {
-  fontSize: 13,
-  color: 'var(--ink-600)',
-  lineHeight: 1.6,
-  paddingLeft: 20,
-  margin: '0 0 16px',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 8,
 }
 
 const confirmLabelStyle: React.CSSProperties = {
@@ -300,15 +358,6 @@ const codeChipStyle: React.CSSProperties = {
   fontFamily: 'var(--font-mono, monospace)',
   fontSize: 11.5,
   color: 'var(--ink-900)',
-}
-
-const scopeChip: React.CSSProperties = {
-  background: 'var(--ink-100)',
-  padding: '1px 6px',
-  borderRadius: 4,
-  fontFamily: 'var(--font-mono, monospace)',
-  fontSize: 11.5,
-  color: 'var(--ink-700)',
 }
 
 function closeButtonStyle(submitting: boolean): React.CSSProperties {

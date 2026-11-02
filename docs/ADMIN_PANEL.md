@@ -3,7 +3,7 @@
 > Documentación operativa y técnica del panel admin. Crece a medida que validamos cada sección contra la base de datos y se documentan decisiones, fixes y reglas de negocio.
 
 **Última actualización:** 2026-10-13 («Cambiar contraseña» al pie del menú, para administración y revisión clínica, §2 y §13). Antes, el 2026-09-27 (cambio `limpieza-previa`, grupo 7: la Bitácora deja de ofrecer `update_system_config`, que nada escribía, §10.2 y §10.3). Antes, el 2026-09-26 (cambio `limpieza-previa`, §13: la red mide 20 estados con axe, no 21; `--ink-400` da 3,87:1; y quedan dos violaciones conocidas en estados que la red no pinta, CAL2-03). Antes, el 2026-09-22 (reforma de interfaz y accesibilidad, §13: WCAG 2.2 AA con axe en 22 pantallas, jerarquía de encabezados, título por pestaña, salto al contenido, fichas laterales como diálogos y las primeras pruebas end-to-end del panel. Antes, el mismo día: seudónimos de exportación con clave propia, `EXPORT_PSEUDONYM_KEY`, y palabras clave de Métricas en claro)
-**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3), Cargar datos del estudio ✅ (nueva en la fase 5, §8.bis). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13). Reforma de interfaz y accesibilidad ✅ (§13).
+**Estado:** Dashboard ✅, Métricas ✅, Usuarios ✅ (parcial), Logs ✅, Safety events ✅ (reescrito en la fase 3), Cargar datos del estudio, retirada el 2026-10-18 con la pestaña Estudio de Métricas (§8.bis, decisión 63). Pendiente: Reportes (validación cruzada de cifras), Configuración. Retirada: Calificación empatía (§7, 2026-09-13). Reforma de interfaz y accesibilidad ✅ (§13).
 
 ---
 
@@ -18,7 +18,7 @@
 - [6. Sección: Métricas](#6-sección-métricas) ✅
 - [7. Sección: Calificación empatía](#7-sección-calificación-empatía--retirada-2026-09-13) — **retirada**
 - [8. Sección: Usuarios](#8-sección-usuarios) — pendiente
-- [8.bis Cargar datos del estudio](#8bis-sección-cargar-datos-del-estudio) ✅ **nueva**
+- [8.bis Cargar datos del estudio](#8bis-sección-cargar-datos-del-estudio--retirada-2026-10-18) — **retirada**
 - [9. Sección: Configuración](#9-sección-configuración) — pendiente
 - [10. Sección: Logs](#10-sección-logs-auditoría--en-pantalla-bitácora) — pendiente
 - [11. Componentes transversales](#11-componentes-transversales)
@@ -32,7 +32,7 @@
 **Mabel IA** es un asistente IA de psicoeducación para estudiantes de la Universidad Manuela Beltrán (Bogotá). El panel administrativo soporta dos funciones:
 
 1. **Operación**: triaje de reportes y eventos de seguridad, supervisión del bienestar agregado, monitoreo técnico (latencia y tokens).
-2. **Investigación**: instrumentación del estudio cuasi-experimental (SUS, empatía, comparaciones pre/post wellbeing) con scoping por cohorte.
+2. **Investigación**: los grupos de cuentas (cohortes) y las cifras agregadas del piloto. Los cuestionarios del estudio cuasi-experimental (SUS, empatía, bienestar antes y después) se cargaban y se comparaban aquí hasta el 2026-10-18; desde la decisión 63 se pasan y se analizan fuera de la aplicación (§6.6, §8.bis).
 
 **Roles**: el panel es zona de **personal de la UMB**. Desde el 2026-09-14 (D-29) conviven dentro de `/admin/*` dos oficios con permisos distintos — el **administrador técnico** (`role='admin'`, panel completo) y el **revisor clínico** (`role='clinical_reviewer'`, solo el módulo de crisis y la ficha del estudiante). Ver §4.bis. Cada endpoint sigue validando en el middleware: `require_admin` por defecto, `require_admin_or_reviewer` en las **cuatro rutas** compartidas (`GET /admin/users/{id}`, `GET /admin/safety-events`, `GET /admin/safety-events/pending-count` y `PATCH /admin/safety-events/{id}`; se contaban tres porque la cola de crisis se leía como una sola superficie, y `pending-count` alimenta el contador del menú del revisor).
 
@@ -52,34 +52,36 @@
 **Layout**: sidebar fijo de 220px con secciones agrupadas (etiquetas revisadas en la fase 4, 2026-09-14):
 
 - **Atención diaria**: Resumen, Eventos de seguridad, Reportes
-- **Datos**: Métricas, Usuarios, Cargar datos del estudio (§8.bis, nueva en la fase 5)
+- **Datos**: Métricas, Usuarios
 - **Sistema**: Configuración, Bitácora
 
 Los dos nombres en inglés que quedaban se tradujeron: **«Dashboard» → «Resumen»** (era la única palabra en inglés que veía alguien al entrar, y nombraba un formato, no un contenido) y **«Logs» → «Bitácora»** (la propia pantalla se describe como bitácora inmutable). El grupo «Operación» pasa a «Atención diaria»: describía el panel desde el lado de quien lo construyó, no desde el criterio que agrupa esas tres pantallas para quien atiende. Las etiquetas del menú **se envuelven a dos líneas** en vez de truncarse — «Eventos de seguridad» se pasa de los 220 px justo cuando aparece la píldora de pendientes, es decir cuando más importa leerla, y el tooltip no sirve en tableta.
 
-El elemento nuevo se nombra por el **verbo** y no por el tema («Cargar datos del estudio», no «Datos del estudio») para que no se confunda con la pestaña «Estudio» de Métricas, que es donde estos mismos datos se **miran**. Va el último del grupo, después de «Usuarios».
+«Cargar datos del estudio», el tercer elemento de «Datos» desde la fase 5, se retiró el 2026-10-18 con la pestaña Estudio de Métricas (decisión 63, §8.bis): los cuestionarios del estudio (bienestar antes y después, SUS y la rúbrica de empatía) se pasan y se analizan fuera de la aplicación, con Google Forms.
 
-**Header**: badge `Panel administrativo / Sección actual` (left) + chip de usuario con su rol real y menú salir (right). Desde la fase 4 la miga de pan resuelve sus textos **contra el mismo `SECTION_LABELS`** que alimenta el menú en vez de repetirlos: las dos listas ya habían divergido y el síntoma era una miga con un nombre que no existía en el menú.
+**Header**: badge `Panel administrativo / Sección actual` (left) + chip de usuario con su rol real y menú salir (right). Desde la fase 4 la miga de pan resuelve sus textos **contra el mismo `SECTION_LABELS`** que alimenta el menú en vez de repetirlos: las dos listas ya habían divergido y el síntoma era una miga con un nombre que no existía en el menú. **Bajo 640 px** (2026-10-17, cambio `repaso-del-panel`) la miga no pinta «Panel administrativo ›» y el tramo actual se puede partir en dos líneas: se cortaba por los dos lados, «Panel administr… › Eventos de segu…». Se queda, en vez de quitarse, porque es el `nav` de «Ubicación» de quien navega con lector de pantalla (`panel.css`, `.miga-del-panel__…`).
 
 **Teclado y lector de pantalla** (fase 5, 2026-09-22; detalle en §13): la primera parada del tabulador es «Saltar al contenido principal», que lleva el foco al `<main>`. La pestaña del navegador dice la página —`Usuarios · Panel administrativo · Mabel IA`—, sacada de la misma miga de pan. La miga es una lista ordenada de enlaces dentro de `<nav aria-label="Ubicación">`, con `aria-current="page"` en el último tramo.
 
-**Píldoras de pendientes**: el `aria-label`/`title` dice qué cuenta cada número («3 eventos sin revisar», «1 reporte sin atender») en vez del «N pendientes» genérico que llevaban las dos, que no son lo mismo.
+**Píldoras de pendientes**: el `aria-label`/`title` dice qué cuenta cada número («3 eventos sin revisar», «1 reporte sin atender») en vez del «N pendientes» genérico que llevaban las dos, que no son lo mismo. Desde el 2026-10-17 llevan `role="img"`: un `aria-label` en un `<span>` sin rol es un nombre que los lectores de pantalla descartan, y se oía «99+» sin más (⑬-N2). La de reportes va sobre `--warn-700`: el blanco sobre `--warn-600` quedaba a 3,19:1 (⑬-N3).
 
 **Badges del sidebar**:
-- **Safety events** → muestra `safety_events_active` (eventos `status='active'`). Refresca cada 60 s vía `useAdminStore.fetchOnce` / polling.
+- **Safety events** → muestra `safety_events_active` (eventos `status='active'`). Refresca cada 60 s vía `useAdminStore.fetchOnce`, que `AdminLayout` repite con `useSondeoVisible`: solo con la pestaña visible, y al volver a ella en el acto (PER2-05, 2026-11-02).
 - **Reportes** → muestra `reports_pending` (reportes con `status='open'`). Mismo intervalo.
+- **Si el último sondeo falló** (2026-10-18, hallazgo 3 de la revisión de código de la rama `repaso-del-panel`): los dos contadores enseñan un «?» gris con su frase («No se pudo comprobar cuántos eventos quedan sin revisar»), en vez del número viejo o del silencio, que se lee como «nada pendiente». El estado de los contadores (`useAdminStore.estadoDeLosContadores`: `sin-medir`, `medidos`, `fallo`) vuelve a `sin-medir` al cerrar la sesión o al entrar otra cuenta en la misma pestaña, y una respuesta que llega cuando ya entró otra cuenta se descarta. Una respuesta sin la cifra cuenta como fallo: un cero puesto en su lugar diría que no hay nada pendiente. Pruebas: `stores/__pruebas__/contadores-del-panel.test.ts` y `components/admin/__pruebas__/barra-lateral.test.tsx` (D1P-M48, M48b, M48c y M48e).
 
 **Endpoint del badge**: `GET /api/v1/admin/dashboard` para el administrador (reutiliza el endpoint del dashboard para minimizar llamadas) y `GET /api/v1/admin/safety-events/pending-count` para el revisor clínico, que no tiene acceso al dashboard (D-29). Sin esa bifurcación el revisor recibía un 403 que el `catch` silenciaba y su contador se quedaba en cero para siempre.
 
 **Navegación según el rol** (D-29): el revisor clínico solo ve «Eventos de seguridad» —etiqueta en español, porque esa es su navegación entera— y una píldora «Revisión clínica» bajo el título del panel. Los grupos que se quedan sin elementos no se pintan, y los encabezados de grupo desaparecen cuando queda uno solo. Detalle de implementación en `docs/FRONTEND_COMPONENTS.md`.
 
-**La cuenta de quien entra** (2026-10-13): el pie del menú enseña el correo enmascarado, el rol y dos acciones, **«Cambiar contraseña»** y «Cerrar sesión», para los dos roles de personal. Hasta ese día el personal no tenía dónde cambiar su contraseña: el diálogo solo estaba en los Ajustes del estudiante, y `RoleGuard` devuelve al personal al panel. Le quedaba pedir el enlace por correo desde el inicio de sesión —y la cuenta sembrada puede no tener un buzón real— o un despliegue con `ADMIN_RESET_PASSWORD`.
+**La cuenta de quien entra** (2026-10-13): el pie del menú enseña el correo enmascarado, el rol y dos acciones, **«Cambiar contraseña»** y «Cerrar sesión», para los dos roles de personal. Desde el 2026-10-17 el correo se enmascara con `utils/enmascaradoDeCorreo.ts`, la regla del backend (C-1): la del pie era otra, y un correo de una letra se reconstruía («a***@» de `a@…`). Debajo, en su línea y para los dos roles, la versión: «Mabel IA 1.0.0 · d0beb8f» (decisión 26), la misma de Configuración → Estado del sistema; antes decía «ADMIN · V1.0», escrito a mano, y al revisor no le decía ninguna. Pruebas: `components/admin/__pruebas__/barra-lateral.test.tsx` (mutaciones D1P-M8, M10, M10b y M33). Hasta ese día el personal no tenía dónde cambiar su contraseña: el diálogo solo estaba en los Ajustes del estudiante, y `RoleGuard` devuelve al personal al panel. Le quedaba pedir el enlace por correo desde el inicio de sesión —y la cuenta sembrada puede no tener un buzón real— o un despliegue con `ADMIN_RESET_PASSWORD`.
 
 - Es el mismo diálogo (`ChangePasswordModal`): pide la contraseña actual, enseña las reglas de la nueva y ofrece «¿No la recuerdas?», que manda el enlace al correo de la cuenta sin cerrar la sesión.
 - No hay endpoint nuevo. Llama a `PUT /auth/change-password`, que admite cualquier rol con sesión, comparte el límite de intentos del inicio de sesión (R-4) y deja `password_changed` en la bitácora con el rol de quien la cambió. `backend/tests/test_contrasena_del_personal.py` falla si esa ruta gana una guarda de rol.
 - **Cambiarla cierra las demás sesiones de la cuenta** (2026-10-17, SEG-07): en cualquier otro navegador, la siguiente petición abre «Sesión expirada». El panel desde el que se cambió sigue dentro, con el token nuevo que devuelve el servidor. Usar el enlace de «¿No la recuerdas?» también las cierra todas, la del panel incluida.
 - **Equivocarse en la contraseña actual ya no cierra la sesión.** Le pasaba ya al estudiante en Ajustes: el servidor respondía 401, y el cliente trata el 401 de una ruta con sesión como sesión caducada. Estaba anotado desde el 2026-09-27 en el cambio pendiente `sesion-y-cabeceras` (decisión D6), para después del estudio, y se adelantó aquí: con el botón, quien tuviera la sesión abierta y probara una contraseña que no recordaba bien se quedaba fuera del panel al primer intento. Ahora responde 403 y el diálogo avisa y deja reintentar. La regla queda fijada: con sesión, solo el middleware responde 401.
 - El diálogo solo existe mientras está abierto: al cerrarlo no quedan escritas las contraseñas para quien lo reabra en el mismo puesto. Con una petición en curso —guardar, o enviar el enlace— no se cierra, y «Cancelar», «Volver» y la × se apagan; las dos peticiones llevan un plazo de 30 s, para que una red que no contesta no lo deje abierto.
+- **En móvil, el menú cerrado no asoma** (2026-10-18): guardado a la izquierda, su sombra de 24 px se veía como una franja gris en el borde de cada página. Solo la lleva abierto (`panel.css`; `panel-responsive.spec.ts`, «en el móvil, el menú cerrado no asoma por el borde», D1P-M45).
 - **En móvil, el menú cerrado ya no recibe el foco del teclado.** Cerrado solo se desplazaba fuera de la pantalla: a 390 px, 10 de las 14 primeras pulsaciones del tabulador caían en enlaces que no se ven (medido el 2026-10-13). Ahora es `inert` mientras es un cajón cerrado, como el del estudiante desde el 2026-09-15. Y como lo inerte no puede tener el foco, al cerrarse con el foco dentro —con Escape, al navegar desde uno de sus enlaces o al abrir «Cambiar contraseña»— el foco pasa antes al botón que abre el menú.
 - El diálogo lo pinta `AdminLayout`, no el menú. En móvil el menú es un cajón con `transform`, en la capa 60: un `position: fixed` de dentro se mediría contra el cajón, y el cajón abierto taparía el diálogo, que va en la capa 50. Por eso al abrirlo el cajón se cierra, y al salir el foco vuelve al botón que abre el menú, que es lo que queda a la vista.
 - Crear o retirar administradores sigue fuera del panel, a propósito: `docs/DEPLOY_RUNBOOK.md` §6.4.bis.
@@ -88,60 +90,69 @@ El elemento nuevo se nombra por el **verbo** y no por el tema («Cargar datos de
 
 ## 3. Sección: Dashboard — en pantalla, «Resumen»
 
-> Documentación parcial — KPIs y charts cubiertos. Falta validación detallada de cada cifra contra BD.
-
 **Ruta:** `/admin` (mounted como AdminDashboard; NO existe `/admin/dashboard` separada)
 **Endpoint principal:** `GET /api/v1/admin/dashboard`
 **Servicio:** `AdminMetricsService.dashboard_kpis(cohort=None)`
 
 **Con `cohort` (R2-1, 2026-09-26).** El panel no envía grupo al Resumen, pero la API lo acepta. Con grupo, las cifras que no son de seguridad se filtran por él, y las cinco de seguridad (`safety_events_today`, `safety_events_active`, `safety_events_by_type_30d`, `guardrails_activations_14d` y `last_5_safety_events`) **no se calculan**: llegan en `null`, con `safety_hidden_for_cohort: true`. El grupo es texto libre que el administrador asigna de uno en uno, y con un grupo de una persona esas cifras decían qué eventos de riesgo tuvo ese estudiante, la identidad que D-29 reserva a la revisión clínica. Sin grupo, la respuesta es la de siempre. Pruebas: `backend/tests/test_seguridad_sin_filtro_de_grupo.py`.
 
-### 3.1 Indicadores (cards superiores, rejilla de hasta 4 columnas)
+### 3.1 Cómo se ordena: por preguntas (2026-10-17, cambio `repaso-del-panel`)
 
-Cada card tiene tooltip `InfoHint` con la definición operativa, reescrita en la fase 4 para quien no conoce el modelo de datos (sin nombres de tabla, sin `event_type` crudos).
+Quien abre el Resumen cada mañana viene a saber, por este orden, si hay algo que atender, si Mabel responde y si se está usando. Hasta el 2026-10-17 eran siete tarjetas del mismo peso —«Eventos sin revisar» y «Reportes sin atender», el trabajo del día, en la tercera y cuarta posición, al mismo tamaño que «Usuarios registrados»— y las gráficas en el orden en que se programaron (P11, decisión 48 del PO). Ahora son cuatro secciones, cada una con su `h2` y una frase que dice para qué sirve:
 
-**La rejilla baja de 7 a 4 columnas** (`grid-cols-2 md:grid-cols-3 lg:grid-cols-4`, antes `xl:grid-cols-7`). A ~190 px por tarjeta los rótulos en español no caben, y `MetricCard` los truncaba: se leían cosas como «EVENTOS SIN R…» y, en la primera tarjeta —donde la insignia de tendencia roba sitio—, una sola letra: «U». Se quitó el `truncate` y las tarjetas de una fila se estiran a la más alta.
+| Sección | Qué lleva | Por qué ahí |
+|---|---|---|
+| **Lo que pide atención** | «Eventos sin revisar» y «Reportes sin atender» en `TarjetaDeAtencion`, y «Últimos eventos de seguridad» a su lado | Es el trabajo. Las dos cifras grandes, con un enlace de verdad a donde se atienden |
+| **Cómo responde Mabel** | Una tarjeta con la cifra del tiempo de respuesta en su cabecera y la gráfica por día debajo | La segunda pregunta: si el servicio va bien |
+| **Cómo se usa** | Usuarios registrados, sesiones de hoy y satisfacción, y la gráfica de sesiones por día. La usabilidad (SUS) salió el 2026-10-18 con la carga del estudio (decisión 63, §8.bis) | Contexto, para el día a día y para el jurado |
+| **Señales de riesgo** | Las detecciones de los últimos 14 días y el reparto por tipo de los últimos 30 | La tendencia; lo que hay que atender ya está arriba |
 
-| Indicador (rótulo en pantalla) | Qué significa | Fuente | Threshold / acción |
+Las cifras son las mismas y el panel no pide nada nuevo al servidor. Arriba, en la cabecera común (`CabeceraDePagina`), la línea de estado: el motor y si está despierto (`LlmStatusChip`), «Actualizado hh:mm:ss» y «Actualizar». Se parte en varias líneas antes que solaparse: en el móvil el estado del modelo tapaba «Actualizado» (DEF-09). La descripción ya no promete «tiempo real»: dice que las cifras se actualizan solas cada 30 segundos.
+
+### 3.2 Lo que pide atención
+
+| Tarjeta | Qué significa | Fuente | Cómo se pinta |
 |---|---|---|---|
-| **Usuarios registrados** | Cuentas con acceso: estudiantes y personal del panel. Las eliminadas desaparecen de la cuenta porque el borrado es real (hard DELETE). | `COUNT(users)` | Badge `+N esta semana` si `users_new_this_week > 0` |
-| **Sesiones hoy** | Conversaciones abiertas desde la medianoche de hoy, hora de Bogotá. Una misma persona puede abrir varias. | `COUNT(sessions WHERE DATE(started_at)=CURRENT_DATE)` | — |
-| **Eventos sin revisar** | Señales de riesgo que nadie ha marcado como revisadas, **ocurrieran cuando ocurrieran**. Es la misma cifra que la píldora roja del menú lateral. Debajo, en pequeño, cuántos ocurrieron **hoy** (`safety_events_today`, por día de Bogotá). Hasta el 2026-10-13 eran los de las últimas 24 horas, y esa ventana era un reloj: cada evento salía de ella justo un día después de ocurrir, y el panel pide el Resumen cada minuto, así que la cifra decía al bajar a qué hora había sido cada evento de ayer (§4, «Dos vistas del mismo evento»). | `safety_events_active` = `COUNT(safety_events WHERE status='active')` | Verde si 0, rojo si >0. Click → `/admin/safety-events`. Si el servidor no manda la cifra, hint explícito («El servidor no envió esta cifra») en vez de un guion que se lee como cero |
-| **Reportes sin atender** | Mensajes de Mabel que un estudiante marcó como problemáticos y que nadie ha revisado. | `COUNT(message_reports WHERE status='open')` | Verde si 0, rojo si >0. Click → `/admin/reports` |
-| **Tiempo de respuesta** | Cuánto tarda Mabel de media en responder. Detalle por percentiles en Métricas → Técnicas. | `AVG(latency_ms)` para `role='assistant'`, sin el saludo (`meta.greeting`, desde el 2026-10-17) | Verde si ≤20s, naranja si 20-30s, rojo si >30s. Sin datos: «Aún no hay respuestas medidas» |
-| **Usabilidad (SUS)** | Puntaje de la encuesta SUS, de 0 a 100. Vacío mientras no se carguen las respuestas del piloto, que hoy se recogen fuera de la plataforma. | `AVG(survey_responses.score WHERE instrument='sus')` | Verde si ≥70. Sin datos: «Faltan las encuestas del piloto» |
-| **Satisfacción** | Media de los corazones (1-5) de los últimos 30 días. Calificar es voluntario: con pocas calificaciones la media se mueve mucho. | `AVG(session_ratings.rating)` últimos 30 días | Hint con el conteo de calificaciones del período |
+| **Eventos sin revisar** | Señales de riesgo que nadie ha marcado como revisadas, **ocurrieran cuando ocurrieran**. Es la misma cifra que la píldora roja del menú lateral. Debajo, cuántos ocurrieron **hoy** (`safety_events_today`, por día de Bogotá). Hasta el 2026-10-13 eran los de las últimas 24 horas, y esa ventana era un reloj: cada evento salía de ella justo un día después de ocurrir, y la cifra decía al bajar a qué hora había sido cada evento de ayer (§4, «Dos vistas del mismo evento») | `safety_events_active` = `COUNT(safety_events WHERE status='active')` | Con pendientes, fondo `--mabel-50`, filete `--mabel-600` y la cifra en rojo 700; con cero, «Nada pendiente» en verde. Sin dato, «El servidor no envió esta cifra», nunca un cero. Enlace «Abrir la cola de eventos» |
+| **Reportes sin atender** | Respuestas de Mabel que un estudiante marcó como problemáticas y que nadie ha revisado | `COUNT(message_reports WHERE status='open')` | Igual. Enlace «Abrir los reportes» |
 
-**Por qué «Eventos sin revisar» y no «Safety events 24h»** (fase 4): la tarjeta mostraba los eventos de las últimas 24 h mientras la píldora del menú lateral mostraba los pendientes — dos cifras distintas, sin explicación, para lo que quien mira lee como la misma cosa. De las dos, la accionable es la pendiente: un evento del martes que sigue sin revisar es **más** urgente, no menos, y desaparecía del resumen al cumplir un día. `safety_events_active` ya venía en la respuesta de `dashboard_kpis` (`metrics_service.py:517`); el frontend simplemente no lo leía.
+El enlace es un `<Link>` —navega, así que se anuncia como enlace y se puede abrir en otra pestaña— y su `::after` cubre la tarjeta: se pulsa en cualquier punto sin anidar controles (`panel.css`, `.tarjeta-de-atencion`). Hasta el 2026-10-17 la tarjeta era un `MetricCard` con el título como botón.
 
-### 3.2 Gráficas (tres)
+**Por qué «Eventos sin revisar» y no «Safety events 24h»** (fase 4): la tarjeta mostraba los eventos de las últimas 24 h mientras la píldora del menú mostraba los pendientes — dos cifras distintas para lo que se lee como la misma cosa. La accionable es la pendiente: un evento del martes sin revisar es **más** urgente, no menos.
 
-Títulos y tooltips reescritos en la fase 4; el título entre paréntesis es el que tenían antes. Dos arriba y las señales de riesgo a lo ancho. Eran cuatro, en 2×2, hasta el 2026-10-17: **«Cómo se sienten»** salió del Resumen con el resto del check-in (cambio `alcances-del-admin`, decisión 35 del PO; §6.3). Con un grupo de una persona era el ánimo de esa persona.
+**Últimos eventos de seguridad** (2026-10-13, cambio `eventos-sueltos`): los cinco últimos eventos, uno por fila, con su día (`created_on`, sin hora), su tipo, su severidad («4 · Alta», `DistintivoDeSeveridad conEtiqueta`) y su estado (el vocabulario de `constants/estadosDeEventos.ts`, en `Chip`). Desde el 2026-10-17 es un `DataTable` con un ancho mínimo de 420 px: en el móvil cada evento es una tarjeta con el tipo de título y los otros tres datos en una línea, en vez de una tabla que escondía el estado a la derecha. Pulsar un evento lleva a la cola; con el teclado, «Ver todos».
+
+### 3.3 Las gráficas
+
+Cuatro, repartidas por las secciones de §3.1. Había una quinta hasta el 2026-10-17: **«Cómo se sienten»** salió del Resumen con el resto del check-in (cambio `alcances-del-admin`, decisión 35 del PO; §6.3). Con un grupo de una persona era el ánimo de esa persona.
 
 | Gráfica | Qué significa | Datos | Wrapper |
 |---|---|---|---|
-| **Sesiones por día** (30d) | Tendencia de uso. Detecta caídas o picos inusuales día a día. | `sessions_per_day` | `LineChartWrapper` rojo |
-| **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | Tendencia operativa. La línea roja marca el objetivo de 20 s; superarla varios días seguidos indica degradación del LLM o backend. | `AVG(latency_ms)` por día, sin el saludo | `MetricLineWithReference` con umbral 20s |
-| **Señales de riesgo detectadas** (14d) — antes «Activaciones de guardrails» | Conteo diario de `risk_detected`. Muchas seguidas pueden significar una época de más tensión, o una lista de palabras vigiladas demasiado amplia (se ajusta en Configuración). | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
+| **Tiempo de respuesta por día** (30d) — antes «Latencia por día» | La línea roja marca el objetivo de 20 s, y el eje llega siempre hasta ella (`ejeDeLatencia`, el mismo cálculo que Métricas → Rendimiento, desde el 2026-10-18): calculado solo con los datos, con una media de 12 s acababa en 15 s y Recharts no la pintaba, justo cuando el objetivo se cumplía (hallazgo 2 de la revisión; `e2e/panel-estados.spec.ts`, D1P-M47). Su etiqueta «20 s» va dentro del dibujo, encima de la línea: a su derecha, el margen la cortaba en «20» (D1P-M47c); superarla varios días seguidos indica degradación. En la cabecera de la tarjeta, la media de 30 días con su punto de color (verde ≤ 20 s, ámbar ≤ 30, rojo encima), con dos decimales por debajo de un segundo y uno encima | `AVG(latency_ms)` por día, sin el saludo | `MetricLineWithReference`, con las marcas de `ejeDeSegundos` |
+| **Sesiones por día** (30d) | Tendencia de uso | `sessions_per_day` | `LineChartWrapper` rojo |
+| **Señales de riesgo detectadas** (14d) — antes «Activaciones de guardrails» | Conteo diario de `risk_detected`. Muchas seguidas pueden ser una época de más tensión, o una lista de palabras vigiladas demasiado amplia (se ajusta en Configuración) | `COUNT(safety_events WHERE event_type='risk_detected')` por día | `BarChartWrapper` naranja |
+| **Eventos de seguridad por tipo** (30d, donut) | Reparto por tipo, con el total en el centro. Cada señal de riesgo suele dejar también unas «Líneas de ayuda»: es estructural, no una pareja estadística | `safety_events_by_type_30d` | `DonutChartWrapper`, con un color fijo por tipo: la señal de riesgo en el rojo de marca, las líneas de ayuda en tinta, el reporte en ámbar. Antes el color seguía el orden de los datos |
 
-**Claves de las series (contrato backend → frontend):** `sessions_per_day_30d` viaja como `{date, count}` y `latency_per_day_30d` como `{date, avg_ms}` (`metrics_service._sessions_per_day` / `._latency_per_day`). El frontend debe leer esas claves exactas; no existe un `value` genérico.
+**Los ejes** (DEF-10, 2026-10-17): el del tiempo de respuesta marcaba «1 s, 1 s, 0 s, 0 s», medio segundo redondeado a entero. `utils/ejesDeGraficas.ts` elige el paso para que el formato no repita marcas: décimas por debajo de dos segundos, segundos enteros encima. Las series que cuentan no marcan decimales, y los miles llevan separador. Lo prueba `utils/__pruebas__/ejes-de-graficas.test.ts`.
 
-**Estados vacíos por gráfica (fase 4)**: cada una explica su propia ausencia con un `EmptyChart` local en vez del «Sin datos suficientes» común de los wrappers, que no distingue «esto no ha pasado nunca» de «esto está mal configurado» — p. ej. «Todavía no hay conversaciones · Nadie ha abierto una conversación con Mabel en los últimos 30 días».
+**La leyenda** (2026-10-17): Recharts pinta el texto de cada entrada del color de su serie, y el ámbar de «Reporte» quedaba a 3,2:1 sobre blanco (el verde, a 3,8:1). Desde el 2026-10-17 el texto va en `--ink-700` y el color se queda en el punto (`panel.css`, `.recharts-legend-item-text`), en todas las gráficas del panel. axe, en Chromium, sin violaciones en el Resumen a 320, 390, 768 y 1440 px.
 
-### 3.3 Sección inferior
+**Claves de las series (contrato backend → frontend):** `sessions_per_day_30d` viaja como `{date, count}` y `latency_per_day_30d` como `{date, avg_ms}`. El frontend debe leer esas claves exactas; no existe un `value` genérico.
 
-- **Eventos de seguridad por tipo** (donut, 30d) — antes «Safety events por tipo»: distribución con label central del total, etiquetas desde `constants/eventTypes.ts` (variante compacta). **Subtitle aclaratorio**: cada «Señal de riesgo» suele dejar también un «Se ofreció ayuda» (no es pareja estadística, es estructural). Empty state propio cuando el total es 0.
-- **Últimos eventos de seguridad** (2026-10-13, cambio `eventos-sueltos`) — antes «Últimas conversaciones con eventos de seguridad», y antes aún «Últimas 5 sesiones con safety events»: los cinco últimos eventos, uno por fila, con su día (`created_on`, sin hora), su tipo, su severidad (`4 · Alta`, con la definición en el `title`) y su estado (el vocabulario de `constants/estadosDeEventos.ts`: «Sin revisar», «Revisado», «Resuelto»). Hasta el 2026-10-13 agrupaba los eventos por conversación; el administrador ya no recibe la de ningún evento (§4), y el servidor manda cinco eventos y no treinta para agrupar.
+**Estados vacíos**: cada gráfica explica su propia ausencia con `PanelVacio` y un título («Todavía no hay conversaciones · Nadie ha abierto una conversación con Mabel en los últimos 30 días»). Hasta el 2026-10-17 lo hacía un `EmptyChart` local, una de las cuatro formas de hueco del panel (⑬).
 
 ### 3.4 Comportamientos clave
 
-- **Polling**: el sidebar usa este mismo endpoint (`useAdminStore.fetchOnce`) cada 60 s para refrescar badges. El dashboard se monta también dispara una llamada inicial.
-- **Tabla "Últimas 5 sesiones"**: backend devuelve hasta 30 eventos con `session_id_truncated`; frontend (`groupRecentEventsBySession`) agrupa hasta encontrar 5 sesiones únicas.
+- **Refresco** (PER2-05, 2026-11-02): cada 30 s el Resumen vuelve a pedir `/admin/dashboard` sin encender el indicador de carga. La barra lateral pide el mismo endpoint cada 60 s para sus contadores (`useAdminStore.fetchOnce`, desde `AdminLayout`). **Las dos cosas solo corren con la pestaña a la vista**, con el gancho compartido `useSondeoVisible`: con el panel en una pestaña de fondo o la ventana minimizada no sale ninguna petición (antes, tres por minuto con el Resumen abierto, de unas 16 consultas agregadas cada una), y al volver se refresca en el acto y se reanuda el intervalo. La carga con la que cada pantalla se abre no cambia, tampoco si se abre oculta. El sondeo es solo el de las cifras: no pregunta por el modelo, ni cada tic ni al volver a la pestaña (la regla del punto siguiente). Pruebas: `hooks/__pruebas__/sondeo-visible.test.tsx` y `pages/admin/__pruebas__/resumen-con-la-pestana-oculta.test.tsx`.
+- **El modelo**: se comprueba al entrar, al pulsar «Actualizar» y al pulsar «Reintentar cargar el resumen», nunca con un temporizador mientras esté despierto o caído (PER3-03); mientras despierta, cada 30 s y ocho veces como mucho (`resumen-no-despierta-al-modelo.test.tsx`).
+- **Un error de carga** se avisa con `BannerDeError`, cuyo botón se llama «Reintentar cargar el resumen».
+- Pruebas: `pages/admin/__pruebas__/resumen-por-preguntas.test.tsx` (el orden de las secciones, los enlaces, el «Nada pendiente», la cifra que no llegó y el punto de color), y las de `eventos-sueltos`, `cola-sin-llaves`, `estados-de-eventos-en-el-panel` y `checkin-fuera-del-panel`, que siguen en verde.
 
 ### 3.5 Historial de fixes
 
 | Fecha | Issue | Fix |
 |---|---|---|
+| 2026-10-17 | Siete tarjetas del mismo peso, con el trabajo del día en la tercera y la cuarta posición (P11); la insignia de la semana y el estado del modelo se solapaban en el móvil (DEF-09); el eje del tiempo de respuesta repetía marcas (DEF-10); la tabla de últimos eventos escondía el estado en el móvil | El Resumen por preguntas (§3.1): `TarjetaDeAtencion` para lo que pide atención, los últimos eventos en `DataTable` (tarjetas en el móvil), la cifra del tiempo de respuesta en la cabecera de su gráfica, `PanelVacio` con título y `BannerDeError`; ejes de `ejesDeGraficas.ts` (cambio `repaso-del-panel`) |
 | 2026-09-26 | Con `cohort`, la API del Resumen entregaba las cifras de seguridad de ese grupo, y con un grupo de una persona decían qué eventos tuvo (R2-1). El widget de últimas conversaciones decía «En revisión» donde la cola decía «Revisado» (CON2-01a). | Con grupo, las cinco cifras de seguridad no se calculan y llegan nulas con `safety_hidden_for_cohort`. El widget usa `constants/estadosDeEventos.ts`, sin los estados de Reportes. |
 | 2026-09-14 | La tarjeta de eventos mostraba las últimas 24 h mientras la píldora del menú mostraba los pendientes: dos cifras distintas para lo que se lee como lo mismo. Además los rótulos en español se truncaban en la rejilla de 7 columnas («EVENTOS SIN R…», «U») y las gráficas sin datos dibujaban barras de altura cero, que se leen como una medición. | Fase 4: la tarjeta pasa a `safety_events_active` (ya venía en la respuesta, el frontend no lo leía) y las 24 h bajan al hint; rejilla a 4 columnas y `MetricCard` sin `truncate`; `EmptyChart` por gráfica con su causa concreta; distribución de ánimo devuelve `[]` si todo suma cero. |
 | 2026-09-13 | "Sesiones por día" y "Latencia por día" llevaban tiempo vacías **en silencio**: el frontend leía `p.value` y el backend nunca devuelve esa clave (`count` y `avg_ms`). Recharts dibujaba ejes, rejilla y línea de umbral sin ninguna serie, así que se leía como "no hubo actividad" en vez de como un fallo. | `Dashboard.tsx` lee `count` / `avg_ms` y tipa las series con la forma real (`SessionsSeriesPoint`, `LatencySeriesPoint`). Además `LineChartWrapper` y `BarChartWrapper` usan `hasPlottableValues(data, keys)` (`components/admin/charts/chartData.ts`): si hay filas pero ninguna trae un valor numérico bajo las claves pedidas, muestran el mismo estado vacío "Sin datos suficientes" en lugar de un gráfico mudo. Cualquier futuro cambio de nombre en el backend se ve. |
@@ -154,6 +165,17 @@ Ruta: `/admin/safety-events`
 Endpoints: `GET /api/v1/admin/safety-events`, `GET .../pending-count`, `PATCH .../{event_id}`, `GET .../export.csv`
 Acceso: administrador **y** revisor clínico, salvo el CSV (solo administrador). Ver §4.bis.
 Vista: para revisión clínica, agrupada por conversación por defecto (conmutador «Por sesión | Lista de eventos»); para el administrador, solo la lista, sin conmutador (2026-10-13, cambio `eventos-sueltos`: no recibe la conversación de ningún evento). El conmutador se decide por el rol, no por los datos, para que no parpadee en la primera carga.
+
+**Cómo se lee la cola (2026-10-17, cambio `repaso-del-panel`, P09).** La persona de Bienestar la abre cada día en su teléfono y viene a saber cuántos eventos quedan, abrir el más urgente, ver quién es y marcarlo. Hasta ese día la página no decía cuántos quedaban, y los filtros y la escala ocupaban la primera pantalla entera antes del primer evento.
+- **Arriba, cuántos quedan**: «295 sin revisar · Lo pendiente y lo más grave, primero.». Es el número del menú lateral (`useAdminStore.activeSafetyEvents`): al administrador le llega en el Resumen (`safety_events_active`) y al revisor de `pending-count`, así que no se pide nada nuevo. Con cero dice «Nada sin revisar»; mientras el número no ha llegado no dice ninguno, porque un cero que nadie ha medido sería la frase más peligrosa del panel; y si el último sondeo falló dice «No se pudo comprobar cuántos quedan sin revisar», en ámbar (2026-10-18, hallazgo 3: con un cero ya medido y un sondeo fallido después, seguía diciendo «Nada sin revisar» en verde). La lista, como Reportes, no pinta la barra de páginas tras un fallo: bajo el aviso rojo decía «Mostrando 0 – 0 de 0 eventos» (hallazgo 1, `paginacion-tras-un-fallo.test.tsx`). Al marcar un evento, el contador y la píldora del menú se vuelven a pedir en el momento, sin esperar al sondeo del minuto.
+- **Los filtros y la escala de severidad, plegados** bajo 768 px («Filtros · ninguno aplicado», `FilterBar`); la escala va dentro de la caja de filtros, y en una pantalla estrecha su resumen no enseña las cinco insignias.
+- **El conmutador** es `Pestanas`: flechas, Inicio y Fin, y solo la pestaña activa en el orden del tabulador.
+- **La cabecera de cada conversación**, en tres líneas: el nombre (o la sesión); la sesión y el último evento, con la fecha sin partir; los recuentos. El estado baja debajo de los textos en el móvil. Antes todo iba en una columna estrecha y la fecha se partía en tres líneas.
+- **La línea de tiempo** pone la fecha encima del evento bajo 640 px, y lo que anotó el sistema va en palabras, una línea por dato que se parte; antes era una sola línea con su propio desplazamiento lateral.
+- **La vista por conversaciones tiene páginas**, de 100 eventos cada una (el tamaño no se elige: agrupar necesita los 100). Con 249 eventos, 149 no se alcanzaban desde ella. Si los eventos de una conversación caen en dos páginas, aparece en las dos con los suyos, y la nota de debajo lo dice.
+- **La lista** se pinta como tarjetas cuando su contenedor mide menos de 640 px (`DataTable`, `anchoMinimoDeTabla`).
+- **El detalle de un evento**, en el orden de lo que se viene a hacer: la identidad (solo revisión clínica), qué anotó el sistema en palabras, el cambio de estado, el historial, los datos del evento y, plegado, el registro técnico literal. Hasta el 2026-10-17 abría con los códigos y un bloque de JSON sobre un verde azulado (`#0F303A`) que no era del sistema de diseño; ahora el registro va sobre `--ink-900`, en una región que se alcanza con el tabulador.
+- Pruebas: `pages/admin/__pruebas__/cola-de-eventos-en-el-movil.test.tsx` (mutaciones D1P-M26, M26b y M27) y `severidad-en-el-panel.test.tsx`; axe en Chromium sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px, con una conversación desplegada, la lista con un evento abierto y el registro técnico desplegado.
 
 **Orden de la cola (D-29, 2026-09-14)**: estado pendiente (`active` → `reviewed` → `resolved`) → severidad descendente con los nulos al final → `created_at DESC` → `id DESC`. Para el administrador, desde el 2026-10-13, el tercer criterio es el día y no la hora (ver «Dos vistas», abajo). Antes era solo `created_at DESC`, que es un registro cronológico y no una cola de atención: una severidad 5 sin revisar de ayer quedaba **debajo** de una severidad 1 ya resuelta de hoy, justo al revés de lo que necesita quien hace triaje clínico. El `id` final no es decorativo — da orden **total**, y sin él dos eventos del mismo mensaje (que comparten estado, severidad y timestamp al microsegundo) pueden salir dos veces o no salir nunca al paginar.
 
@@ -169,7 +191,7 @@ Vista: para revisión clínica, agrupada por conversación por defecto (conmutad
 | Identidad | El bloque `student` | `null` | D-29 |
 
 - **La segunda capa de la detección (2026-10-17, cambio `deteccion-en-dos-capas`).** Una `Señal de riesgo` puede venir ahora de tres sitios, y lo dice su «Momento» (`payload.filter`): «en el mensaje del estudiante» (`pre`, una clave), «en la respuesta de Mabel» (`post`, una clave) o «en la respuesta de Mabel, que derivó a una línea de crisis» (`derivacion`): ninguna clave casó, pero Mabel nombró una línea de crisis. Solo eso cuenta (decisión 52 del PO): que pregunte si la persona está a salvo, si está sola o si piensa quitarse la vida, sin nombrar una línea, no deja evento. Lleva gravedad 5 (decisión 54) y las «Líneas que nombró Mabel», y ni una palabra del estudiante ni de Mabel. Una pregunta informativa sobre las líneas no lo deja, pero la excepción es estrecha: ante la duda, deja evento (revisión de lo integrado, 2026-10-17). Un turno sigue dejando un solo evento. Lo que reconoce y por qué: `docs/MEDICION_DOS_CAPAS_2026-10-17.md`. La guía del revisor tendrá que contarlo (bloque G del plan de cierre).
-- **La hora tampoco se deduce de cómo responde el panel.** El filtro «Desde / Hasta» de la cola corta el día en Bogotá, como la fecha que se ve; hasta el 2026-10-13 lo cortaba en UTC, y un evento de las 21:00 salía al pedir el día siguiente y no el suyo (al revisor le pasaba igual, con la hora a la vista). Y el Resumen cuenta los eventos de hoy, no los de las últimas 24 horas (§3.1).
+- **La hora tampoco se deduce de cómo responde el panel.** El filtro «Desde / Hasta» de la cola corta el día en Bogotá, como la fecha que se ve; hasta el 2026-10-13 lo cortaba en UTC, y un evento de las 21:00 salía al pedir el día siguiente y no el suyo (al revisor le pasaba igual, con la hora a la vista). Y el Resumen cuenta los eventos de hoy, no los de las últimas 24 horas (§3.2).
 - **Ninguna salida cuenta personas con eventos.** Ni la pestaña Seguridad, ni el Resumen, ni un CSV. Con un rango de fechas libre, restar una cifra así entre rangos dice qué eventos son de la misma persona: si el día 3 hay una, el día 9 hay una, y entre el 3 y el 9 hay una sola, es la misma. La primera versión de este cambio la añadía y se retiró antes de salir. Si la tesis la necesita, se saca una vez, al cierre del estudio.
 - El `PATCH` responde con la vista de quien lo hace. El panel fusiona esa respuesta sobre la fila que tenía: con la vista clínica, marcar un evento le habría dado al administrador la hora y las notas.
 - Todo reporte crea su evento `user_report`, no solo los graves (`report_service.py`). El nombre del tipo vive en `models/safety_event.py::TIPO_DE_REPORTE`, y lo usan quien lo escribe y quienes lo tratan distinto.
@@ -186,7 +208,7 @@ Vista: para revisión clínica, agrupada por conversación por defecto (conmutad
 
 **Historial de revisiones (D-29)**: el panel lo pintaba desde hacía meses y **nunca mostró nada**. El backend no enviaba el campo y, encima, el frontend leía la clave `notes` mientras el repositorio escribe `note`; el trabajo del revisor solo era visible como JSON crudo dentro del payload. Ahora viaja estructurado en `notes_history` y cada entrada nueva guarda quién la escribió (`by_role`, `by_id`). `payload` ya **no** incluye `admin_notes`, para no pintar lo mismo dos veces.
 
-**Escala de severidad a la vista (fase 4, 2026-09-14)**: la rúbrica 1-5 solo se explicaba en el `title` de cada insignia, así que había que pasar el ratón fila por fila para saber qué significa un «4» — inservible en tableta. Ahora hay un `<details>` («Escala de severidad») en la misma fila que el conmutador de vista: el `summary` muestra ya las cinco insignias con su palabra, y al desplegarlo aparece la definición operativa de cada nivel más la advertencia de que **el nivel lo calcula el sistema a partir de palabras, no es un diagnóstico**, y de que los eventos que no analizan contenido no tienen nivel.
+**Escala de severidad a la vista (fase 4, 2026-09-14)**: la rúbrica 1-5 solo se explicaba en el `title` de cada insignia, así que había que pasar el ratón fila por fila para saber qué significa un «4» — inservible en tableta. Ahora hay un `<details>` («Escala de severidad») dentro de la caja de filtros (desde el 2026-10-17; antes, en la fila del conmutador de vista): en una pantalla ancha el `summary` muestra ya las cinco insignias con su palabra, y al desplegarlo aparece la definición operativa de cada nivel más la advertencia de que **el nivel lo calcula el sistema a partir de palabras, no es un diagnóstico**, y de que los eventos que no analizan contenido no tienen nivel.
 
 **Un solo vocabulario de estados (CON2-01a, 2026-09-26)**: «Sin revisar / Revisado / Resuelto», el mismo en la cola, su filtro, la línea de tiempo y el Resumen, declarado una sola vez en `frontend/src/constants/estadosDeEventos.ts`. La cola decía «Activo» para `active`, que se confundía con «cuenta activa». Reportes conserva su vocabulario propio: allí `triaged` sí es «En revisión».
 
@@ -304,9 +326,20 @@ Además, el filtro de participantes de investigación pasó de `role != 'admin'`
 
 Ruta: `/admin/reports`
 Endpoints:
-- `GET /api/v1/admin/reports` (lista paginada)
+- `GET /api/v1/admin/reports` (lista paginada; `from`/`to` cortan el día en Bogotá desde el 2026-10-17, también en el CSV)
 - `PATCH /api/v1/admin/reports/{report_id}` (transición de estado)
 - `GET /api/v1/admin/reports/export.csv` (D-08; `reporter_id_hash` en su propio espacio de seudónimos desde el 2026-09-22, porque este listado devuelve el `reporter_id` real; desde el 2026-10-17 lee todas las filas con una sola consulta, sin `OFFSET` ni recuento por página: 10 s con 50 000 filas pasaron a 0,6 s, y el archivo sale idéntico byte a byte)
+
+**Cómo se lee (2026-10-17, cambio `repaso-del-panel`).**
+- **Las tres cifras** («Sin atender», «Revisados hoy», «Tiempo hasta la revisión») van en `FranjaDeCifras`: tarjetas desde 640 px y, en el móvil, una sola caja con una fila por cifra. Apiladas ocupaban 540 px antes de la primera fila. El tiempo se escribe con coma decimal («6,4 h»).
+- **La severidad** es `DistintivoDeSeveridad origen="reporte"`, la misma de la cola y del Resumen: con `role="img"` y la palabra del nivel en su nombre, un 5 en rojo claro y sin aviso (la eligió el estudiante), y un reporte sin severidad dice «—» con su motivo, «Sin severidad: el estudiante no la indicó». La copia propia (`SeverityBadge`) pintaba un cuadro vacío con «Severidad null» como nombre (⑬-N1).
+- **Los motivos** son `Chip color` (una categoría, no un estado): inventada en ámbar, dañino en rojo, privacidad en azul, poca empatía en el rojo de marca y otro en gris. Tenían su propia base de píldora.
+- **La columna «Estudiante»** dice «Ver ficha», con el código al lado como dato secundario; el nombre accesible del enlace lleva el código («Ver ficha del estudiante 42584ee0»). Era un código hexadecimal que no decía que se podía pulsar ni adónde llevaba.
+- **El detalle**, en el orden de lo que se viene a hacer: lo que escribió el estudiante, el cambio de estado, las notas, y al final los códigos. El motivo, la gravedad y la fecha no se repiten: están en la fila. La caja de las palabras del estudiante pintaba un borde negro: sus dos clases de Tailwind no existían en el tema.
+- **La tabla** se pinta como tarjetas por debajo de 720 px de contenedor, con el motivo de título.
+- Pruebas: `severidad-en-el-panel.test.tsx` (con Reportes, y la mutación D1P-M11) y `estados-de-eventos-en-el-panel.test.tsx`; axe en Chromium sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px con un reporte desplegado.
+
+**«Hoy» es el día de Bogotá** (2026-10-18, hallazgo 4 de la revisión): «Revisados hoy» compara el día de Bogotá de cada revisión con el de ahora (`diaEnBogota`), el mismo que cortan los filtros del servidor; con el del navegador, en una máquina en UTC, a las 22:00 de Bogotá ya era mañana. Las fechas del panel se pintan en Bogotá (`ZONA_DEL_PANEL`, `utils/formatoDeFechas.ts`), esté donde esté el navegador. Pruebas: `hoy-en-bogota.test.tsx` y `formato-de-fechas.test.ts` (D1P-M49, M49b).
 
 ### 5.1 Máquina de estados (post-fix)
 
@@ -356,13 +389,13 @@ Cada reporte muestra:
 
 ## 6. Sección: Métricas
 
-**Ruta:** `/admin/metrics?tab=usage|wellbeing|technical|safety|study`
+**Ruta:** `/admin/metrics?tab=usage|wellbeing|technical|safety` (con `tab=study`, un enlace de antes del 2026-10-18, abre Uso: §6.6)
 **Endpoints:**
 - `GET /api/v1/admin/metrics/usage`
 - `GET /api/v1/admin/metrics/wellbeing`
 - `GET /api/v1/admin/metrics/technical`
 - `GET /api/v1/admin/metrics/safety`
-- `GET /api/v1/admin/metrics/study`
+- `GET /api/v1/admin/metrics/study` — retirada el 2026-10-18 (§6.6): responde 404, y el panel ya no la pide
 - `GET /api/v1/admin/metrics/export.csv`
 - `GET /api/v1/admin/users/cohorts` (carga del select de cohorte)
 
@@ -370,15 +403,19 @@ Cada reporte muestra:
 
 ### 6.1 Toolbar global (filtros)
 
+**Desde el 2026-10-17 (cambio `repaso-del-panel`):** la página usa la cabecera y el contenedor comunes; «Actualizar» y «Exportar CSV» van en la cabecera, y la barra de fechas y grupo es `FilterBar` («Fechas y grupo»), que bajo 768 px se pliega en un botón que dice qué se está mirando: «Fechas y grupo · 18/09/2026 – 18/10/2026 · Todos los grupos». Con las cinco cosas a la vista, la barra ocupaba 300 px del móvil. Las fechas son `RangoDeFechas`, el de los listados (identificadores generados, `min`/`max` y el aviso de rango invertido), ligado al borrador que aplica «Aplicar». Las pestañas son `Pestanas`: flechas, Inicio y Fin; en el móvil, una rejilla de celdas iguales.
+
 | Filtro | Tipo | Default | Aplicación |
 |---|---|---|---|
-| **Desde** / **Hasta** | `<input type="date">` | Últimos 30 días | Manual ("Aplicar") |
-| **Cohorte** | `<select>` (dinámico) | `Todas` | Inmediato al cambiar |
-| **Actualizar** | Botón | — | Re-fetch sin cambiar filtros (incrementa `refreshKey`) |
-| **Exportar CSV** | Botón | — | Descarga endpoint `export.csv` con los filtros actuales. No aparece en Bienestar, que no tiene CSV desde el 2026-10-17 (§6.3) |
-| **Limpiar filtros** | Botón (rojo, condicional) | — | Solo visible si algún filtro ≠ default. Resetea rango + cohorte y borra `?from`/`?to`/`?cohort` de la URL. |
+| **Desde** / **Hasta** | `RangoDeFechas` | Últimos 30 días | Manual ("Aplicar") |
+| **Grupo** | `<select>` (dinámico) | `Todas` | Inmediato al cambiar |
+| **Actualizar** | Botón, en la cabecera | — | Re-fetch sin cambiar filtros (incrementa `refreshKey`) |
+| **Exportar CSV** | Botón, en la cabecera | — | Descarga endpoint `export.csv` con los filtros actuales. No aparece en Bienestar, que no tiene CSV desde el 2026-10-17 (§6.3) |
+| **Limpiar filtros** | Botón (condicional) | — | Solo visible si algún filtro ≠ default. Resetea rango + cohorte y borra `?from`/`?to`/`?cohort` de la URL. |
 
-**Rango actual visible** en el lado derecho (`Rango: YYYY-MM-DD → YYYY-MM-DD`).
+**Lo que se está mirando**, en el rótulo de la barra: «18/09/2026 – 18/10/2026 · Todos los grupos», o «· Grupo piloto (no aplica a Seguridad)».
+
+**Los números** llevan coma decimal (`utils/formatoDeNumeros.ts`): con `toFixed` salía «4.50» aquí y «4,50» en el Resumen para la misma media, y la pestaña Estudio escribía «p = 0.034» al lado de una ayuda que dice «por debajo de 0,05». **Los estados** de cada pestaña son los comunes: `BannerDeError` («Reintentar cargar las métricas de esta pestaña») y `PanelVacio` con su título (eran `TabState`, con su aviso y su hueco propios). Uso pone sus cifras en `FranjaDeCifras`. axe en Chromium, sin violaciones ni desplazamiento lateral en las pestañas a 320, 390, 768 y 1440 px. Pruebas: `rango-de-metricas.test.tsx` (D1P-M18), `metricas-rendimiento-un-dia.test.tsx` (D1P-M1), `avisos-de-error-del-panel.test.tsx` y `utils/__pruebas__/formato-de-numeros.test.ts`.
 
 **Cohorte:**
 - Cargada vía `GET /api/v1/admin/users/cohorts` (devuelve `list[str]` con `SELECT DISTINCT cohort FROM users WHERE cohort IS NOT NULL ORDER BY cohort`).
@@ -387,6 +424,8 @@ Cada reporte muestra:
 - **No se aplica a Seguridad** (R2-1, 2026-09-26). Con la pestaña Seguridad abierta, el selector conserva su valor para las demás pestañas y la URL, la barra añade «· no aplica a Seguridad», la pestaña no envía el grupo y lo explica con un aviso, y **Exportar CSV** sale sin `cohort` y sin el sufijo de grupo en el nombre del archivo. Ver §6.5.
 
 **Persistencia en URL**: `tab`, `from`, `to`, `cohort` viajan en query string para que el admin pueda compartir/bookmarkear vistas concretas.
+
+**Desde el 2026-10-18** (revisión de código de la rama `repaso-del-panel`): el rango que propone por defecto son los últimos 30 días de Bogotá, y no del navegador (hallazgo 4, D1P-M49c); y cambiar de pestaña sustituye la entrada del historial en vez de añadir una, así que «Atrás» sale de Métricas (hallazgo 8, `pestanas-sin-historial.test.tsx`, D1P-M50).
 
 ### 6.2 Tab A — Uso
 
@@ -425,7 +464,7 @@ No se podía convertir en una pestaña operativa, como Seguridad (§6.5): quien 
 
 Los check-ins de la tesis salen una sola vez, al cierre, de `backend/scripts/checkins_de_la_tesis.py`: por participante, con una etiqueta sorteada en cada ejecución, en orden y sin fechas (`docs/DATA_RETENTION_POLICY.md` §6.7). La tesis pierde el cruce entre uso y ánimo por participante, y el seguimiento del ánimo durante el estudio; el PO lo aceptó al decidir.
 
-### 6.4 Tab C — Técnicas
+### 6.4 Tab C — Rendimiento (antes «Técnicas»)
 
 **Endpoint:** `metrics_technical(from_date, to_date, cohort)`
 **Foco:** rendimiento de la pipeline LLM (latencia y tokens).
@@ -433,7 +472,7 @@ Los check-ins de la tesis salen una sola vez, al cierre, de `backend/scripts/che
 | Métrica | Qué significa | Cálculo | Visualización |
 |---|---|---|---|
 | **Turnos bajo 20 s** | KPI del criterio de éxito: cuántas respuestas del asistente llegaron rápido. 90% es el umbral aceptable; debajo de eso la experiencia se siente lenta. | `COUNT(messages WHERE latency_ms < 20000 AND role='assistant') / COUNT(role='assistant')`, los dos sin el saludo | `MetricCard` con threshold (verde ≥90%, amarillo ≥75%, rojo <75%) |
-| **Percentiles de latencia** | P50 es la latencia mediana (50% de turnos por debajo); P95/P99 son los peores casos al 5% y 1%. El umbral 20 s define el objetivo operativo: si P95 lo cruza hay degradación percibible por los estudiantes. | P50/P95/P99 de `latency_ms` por día (solo `role='assistant'`, sin el saludo) | Si N=1 día → 3 tarjetas (P50 verde, P95 naranja, P99 rojo). Si N≥2 → línea triple con referencia 20 s. |
+| **Percentiles de latencia** | P50 es la latencia mediana (50% de turnos por debajo); P95/P99 son los peores casos al 5% y 1%. El umbral 20 s define el objetivo operativo: si P95 lo cruza hay degradación percibible por los estudiantes. | P50/P95/P99 de `latency_ms` por día (solo `role='assistant'`, sin el saludo) | Si N=1 día → 3 fichas en los tonos 700 (P50 verde, P95 ámbar, P99 rojo; con los 600 de las gráficas P50 y P95 quedaban a 3,77:1 y 3,19:1, CAL2-03), con el día en `dd/mm/aaaa`. Si N≥2 → línea triple con referencia 20 s y el eje en segundos de `ejeDeSegundos`, que siempre llega al objetivo y no repite marcas (decía «1s, 1s, 0s»). |
 | **Tokens consumidos por día** | Volumen total enviado y devuelto al LLM. Los prompt tokens incluyen el historial; los completion son la respuesta. Útil para detectar conversaciones cuyo contexto crece demasiado. | `SUM(tokens_prompt)` + `SUM(tokens_completion)` por día, **con** el saludo: también gasta modelo | `BarChartWrapper` apilado. Oculto cuando no hay tokens persistidos. |
 
 **Sin el saludo en la latencia (2026-10-17, cambio `saludo-con-latido`):** la latencia de Mabel es la de sus respuestas a un mensaje del estudiante. El saludo con que abre la conversación no responde a nada, y su espera es sobre todo la del arranque del modelo (de 139 a 201 s en frío). Hasta ese día entraba en todas estas cifras y en las del Resumen, y un solo saludo en frío movía la media del día. Lo deja fuera `_sin_el_saludo()` (`metrics_service.py`), `(meta ->> 'greeting') IS DISTINCT FROM 'true'`, sobre la marca que ya llevaba todo saludo guardado: `IS DISTINCT FROM` y no `!=`: ninguna respuesta lleva la clave `greeting`, así que en todas `meta ->> 'greeting'` es NULL, y con `!=` las cifras se quedarían sin respuestas (comprobado contra PostgreSQL). El CSV de la pestaña tampoco trae las filas de los saludos, para que reproduzca las cifras. El texto de las tarjetas no cambia. Pruebas: `tests/test_latencia_sin_saludos.py` (compila toda consulta del panel que lee la latencia) y `tests/postgres/test_latencia_sin_saludos_en_postgres.py`.
@@ -453,6 +492,7 @@ Los check-ins de la tesis salen una sola vez, al cierre, de `backend/scripts/che
 
 - **El CSV se descarga como `metricas-seguridad-operativa-….csv`**: lleva eventos de quien no aceptó la investigación y no se puede mezclar con los de la tesis. El consentimiento v3.2 tiene que decir que los eventos de seguridad cuentan para la operación de todos (plan de cierre, G).
 - **La tasa puede cambiar al borrar una conversación**: su denominador son las respuestas de Mabel guardadas, que se borran con ella. Dice cuántas respuestas tenía lo borrado, no de quién son unos eventos (se acepta).
+- **El denominador no cuenta los saludos** (2026-10-17, cambio `repaso-del-panel`, hallado en B2): el saludo con que Mabel abre la conversación no responde a ningún mensaje, y entraba en «todas las respuestas de Mabel». Lo deja fuera `no_es_un_saludo()`, el mismo predicado de las cifras de latencia (§6.4), en la pestaña y en `scripts/cifras_de_seguridad_de_la_tesis.py`; vive junto al modelo, en `app/models/message.py`, desde el 2026-10-18 (el guion lo importaba como privado del servicio, hallazgo 7). El numerador no cambia. Pruebas: `tests/test_tasa_sin_saludos.py` y `tests/postgres/test_tasa_sin_saludos_en_postgres.py`. **Un efecto que hay que saber**: con muy pocas respuestas en el rango, la tasa puede pasar del 100 %. Pasa si una conversación tuvo una detección y la respuesta a ese mensaje no se guardó, porque falló o se cortó: hay una detección y ninguna respuesta. Antes el saludo de esa conversación lo compensaba. Con el volumen del piloto no se espera; si se ve, es eso.
 
 **No se filtra por grupo (R2-1, auditoría del 2026-09-24; decisión del PO del 2026-09-25).** El grupo es texto libre que el administrador asigna de uno en uno: con un grupo de una persona, esta pestaña y su CSV decían qué expresiones de riesgo disparó ese estudiante y qué días. El PO eligió quitar el filtro, sin supresión por umbral.
 
@@ -477,44 +517,17 @@ Los check-ins de la tesis salen una sola vez, al cierre, de `backend/scripts/che
 - Eventos sin severidad propia (`redirect_shown`) muestran `—`, no `null`.
 - **El CSV de esta pestaña** lleva `date`, `event_id_hash`, `event_type`, `status` y `severity`, de todos los eventos del rango. Desde el 2026-10-13 no lleva `user_id_hash` (`eventos-sin-llaves`) ni `session_id_hash` (`eventos-sueltos`), y sus filas van por día y después por `id` (no por hora).
 
-### 6.6 Tab E — Estudio (cuasi-experimental)
+### 6.6 Tab E — Estudio — RETIRADA (2026-10-18)
 
-**Endpoint:** `metrics_study(cohort)` *(sin rango — agrega todo el histórico de la cohorte)*
-**Foco:** validación de hipótesis del estudio cuasi-experimental.
+> **Estado: retirada del panel** (decisión 63 del PO). La pestaña comparaba los cuestionarios del piloto: el SUS medio y su reparto, el porcentaje de respuestas con empatía de 4 o más y su reparto, y el bienestar antes y después con su prueba (t pareada o Wilcoxon) y la d de Cohen.
 
-**La cohorte es un filtro opcional** (desde 2026-09-14). Sin cohorte se ven
-todos los participantes que consintieron la investigación; con cohorte, solo
-ese grupo.
+**Por qué.** Esos datos solo llegaban a la base por «Cargar datos del estudio» (§8.bis), y los cuestionarios del estudio (bienestar antes y después, SUS y la rúbrica de empatía) se pasan y se analizan fuera de la aplicación, con Google Forms. Una pestaña que lee tablas que ya nadie llena enseña ceros, y quien la mira lee «se midió y salió cero».
 
-Hasta esa fecha la pestaña se negaba a mostrar nada sin cohorte elegida, con
-este argumento: «mezclar usuarios del piloto con cuentas de prueba o admin
-distorsiona promedios y comparaciones». Ese riesgo dejó de existir: todas las
-consultas del estudio pasan por `research_user_id_filter`, que solo admite a
-quien tiene consentimiento `uso_mejora_anon` vigente **y rol de estudiante**
-(lo segundo se corrigió en la fase 3, cuando el filtro era una lista de
-exclusión que dejaba colar al revisor clínico). El precio de la puerta era
-alto: en producción no hay ninguna cohorte asignada, así que la pestaña que
-sostiene los tres criterios de éxito de la tesis estaba permanentemente vacía,
-y en un estudio de un solo grupo lo habría seguido estando.
+**Qué se retiró del cliente** (cambio `repaso-del-panel`): la pestaña y sus tarjetas en `pages/admin/Metrics.tsx`, su CSV (`export.csv?tab=study`), la etiqueta del tamaño del efecto (`frontend/src/utils/tamanoDelEfecto.ts`, con su prueba) y `hasNonZeroValues`, que solo usaban sus dos repartos. Métricas tiene cuatro pestañas, y en el móvil van de dos en dos (`--pestanas-columnas`, en `Pestanas`).
 
-| Métrica | Qué significa | Fuente | Visualización |
-|---|---|---|---|
-| **SUS promedio** | System Usability Scale: instrumento estandarizado de 10 preguntas (escala 0-100). 70 es "aceptable", 80+ es "bueno". Criterio de éxito del estudio. | `AVG(score) FROM survey_responses WHERE instrument='sus'` filtrado por cohorte | `MetricCard` con threshold (verde si ≥70) |
-| **Empatía ≥ 4/5** | % de respuestas calificadas con 4 o 5 por evaluadores entrenados (rúbrica de empatía). Objetivo del estudio: ≥80%. | `% empathy_ratings.score ≥ 4` | `MetricCard` con threshold (verde ≥80%, amarillo ≥60%, rojo <60%) |
-| **Comparaciones pre/post** | Cuántas variables tienen mediciones pre y post para los mismos usuarios. t-test pareado si los datos pasan Shapiro-Wilk (normalidad); Wilcoxon signed-rank si no. Reporta Cohen's d como effect size. | Conteo de variables emparejadas con t-test (`scipy.stats.ttest_rel`) o Wilcoxon (`scipy.stats.wilcoxon`) | Cards con N, mean_pre, mean_post, diff, Cohen's d, p-value |
-| **Distribución SUS** | Útil para distinguir si el promedio refleja consenso o una distribución bimodal (algunos usuarios contentos, otros no). | Buckets por puntaje | `BarChartWrapper` |
-| **Distribución empatía** | Cuántas calificaciones cayeron en cada nivel (1=sin empatía, 5=altamente empática). Permite ver si el promedio oculta una cola problemática. | Buckets 1-5 | `BarChartWrapper` |
+**Un enlace viejo** con `?tab=study` abre «Uso» y reescribe la dirección: el cliente no vuelve a pedir `/admin/metrics/study` ni su CSV, aunque el servidor tarde en retirarlos. Lo fija `pages/admin/__pruebas__/metricas-sin-estudio.test.tsx`.
 
-**Métodos estadísticos (per D-05):**
-- t-test pareado si Shapiro-Wilk no rechaza normalidad (`p ≥ 0.05`).
-- Wilcoxon signed-rank si rechaza normalidad o muestra muy pequeña.
-- Reportar Cohen's d como effect size, **etiquetado con la convención de Cohen**: < 0,2 insignificante · 0,2–0,5 pequeño · 0,5–0,8 mediano · ≥ 0,8 grande (`frontend/src/utils/tamanoDelEfecto.ts`, con pruebas). El objetivo del estudio, 0,3, es un efecto pequeño, y la ayuda de la pestaña lo dice así.
-
-**Hoy (medido contra producción el 2026-09-14)**: `survey_responses` y `empathy_ratings` están **las dos vacías** (0 filas). La medición anterior de esta línea —«solo hay 1 `empathy_rating`»— era contra la base local; ver la lección correspondiente en `docs/REVISION_PANEL_ADMIN.md` §5.
-
-Desde la **fase 5** ya existe por dónde meter esos datos: §8.bis. Pero cargarlos no basta para que la pestaña enseñe algo, y conviene saberlo antes de preparar el archivo:
-
-- **El bloque inferencial exige 10 pares.** Con `n_paired < 10` se salta y devuelve nulos con `test_skipped_reason` (`metrics_service.py:259`). Hoy hay **6 participantes elegibles** (consentimiento vigente con alcance `uso_mejora_anon`), así que el criterio del tamaño del efecto no va a poder calcularse por muchas filas que se carguen.
+**Lo que se queda**: los grupos de cuentas (se asignan desde Usuarios y filtran Uso y Satisfacción; Seguridad los sigue rechazando) y la valoración al terminar una conversación, con su «Satisfacción» en Bienestar y en el Resumen. El servidor lo retiró en su propio cambio: `GET /admin/metrics/study` responde 404, `export.csv?tab=study` 422, y la migración 016 borra las tablas del estudio.
 
 ### 6.7 Validación cruzada UI ↔ BD (2026-05-22)
 
@@ -559,7 +572,7 @@ Desde la **fase 5** ya existe por dónde meter esos datos: §8.bis. Pero cargarl
 | 2026-05-22 | Donut warning `width(-1)` persistía pese a `minWidth/minHeight={0}` | DonutChartWrapper ahora gate el render con `useState mounted` + placeholder de la misma altura |
 | 2026-09-14 | «Reparto de la empatía» pintaba «undefined» cinco veces en el eje X: leía `b.score` y el backend siempre envió `bucket`. Es el mismo defecto que la fase 1 arregló en el resumen —leer una clave que el backend no manda— y sobrevivió porque la guarda comprueba el **valor** (`count`, que sí llega), no la etiqueta. | Fase 4: lee `bucket`. Además las dos distribuciones de la pestaña «Estudio» (SUS y empatía) pasan a `hasNonZeroValues` — el backend devuelve todos los tramos con cero para que el eje quede completo, y se dibujaban barras a ras del eje que se leen como «se midió y salió bajo». |
 | 2026-09-14 | Cada pestaña sin datos mostraba el mismo «Sin datos suficientes», que no distingue «no ha pasado» de «mal configurado» ni sugiere qué hacer; y los títulos hablaban en jerga de instrumento («Distribución de sesiones por usuario», «Escala 1–4 · derivado del PSS-4», «Percentiles de latencia»). | Fase 4: cada pestaña declara `emptyTitle`/`emptyDetail` con su causa concreta y la salida (ampliar el rango, quitar el filtro de cohorte, cargar las encuestas del piloto); títulos y subtítulos reescritos en lenguaje de quien atiende («Cuánto vuelve cada persona», «De 1 (nada) a 4 (muchísimo)», «Tiempos de respuesta por día»). |
-| 2026-09-22 | El tamaño del efecto se etiquetaba un escalón por encima de Cohen —«mediano» desde 0,2 y «grande» desde 0,5, así que una d de 0,55 se leía «grande»— y la ayuda de la pestaña lo explicaba igual | Convención de Cohen (0,2 / 0,5 / 0,8) en `frontend/src/utils/tamanoDelEfecto.ts`, con una prueba por frontera, y ayuda corregida. Decisión del PO |
+| 2026-09-22 | El tamaño del efecto se etiquetaba un escalón por encima de Cohen —«mediano» desde 0,2 y «grande» desde 0,5, así que una d de 0,55 se leía «grande»— y la ayuda de la pestaña lo explicaba igual | Convención de Cohen (0,2 / 0,5 / 0,8) en `frontend/src/utils/tamanoDelEfecto.ts`, con una prueba por frontera, y ayuda corregida. Decisión del PO. Retirada el 2026-10-18 con la pestaña (§6.6) |
 
 ---
 
@@ -586,17 +599,17 @@ Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
 
 **Qué se conservó**
 
-- La tabla `empathy_ratings` y su modelo ORM (`app/models/empathy_rating.py`).
-  No se generó migración ni se borró ningún dato.
-- `app/repositories/empathy_rating_repository.py` íntegro, hasta el 2026-09-26. Ese día (cambio
-  `limpieza-previa`) salieron los cinco métodos que solo servían a la cola: `create`,
-  `list_unrated_messages`, `count_unrated_messages`, `list_by_filters` y `get_by_id`. Queda
-  `stats()`. Nadie los llamaba, y dos consultaban sin el filtro de elegibilidad. Se
-  recuperan del historial del repositorio (`796df15`).
-- La pestaña **Estudio** de `/admin/metrics` (§6), que sigue calculando
+- La tabla `empathy_ratings` y su modelo ORM, sin migración y sin borrar ningún dato,
+  hasta el 2026-10-18: la migración 016 los retiró con la decisión 63 (abajo).
+- Su repositorio, íntegro hasta el 2026-09-26. Ese día (cambio `limpieza-previa`) salieron
+  los cinco métodos que solo servían a la cola: `create`, `list_unrated_messages`,
+  `count_unrated_messages`, `list_by_filters` y `get_by_id`, y quedó `stats()`. Nadie los
+  llamaba, y dos consultaban sin el filtro de elegibilidad. Se retiró entero el 2026-10-18,
+  con la tabla; todo se recupera del historial del repositorio (`796df15`).
+- La pestaña **Estudio** de `/admin/metrics` (§6), que calculaba
   `empathy_distribution` y `pct_empathy_4_or_above` según D-06 llamando
-  directamente a `EmpathyRatingRepository.stats()` — nunca dependió del
-  servicio retirado.
+  directamente a `EmpathyRatingRepository.stats()` —nunca dependió del
+  servicio retirado— hasta que se retiró el 2026-10-18 (§6.6).
 - Las filas históricas de `audit_logs` con acción `empathy_rate`: la tabla de
   Logs (§10) resuelve la etiqueta con `ACTION_LABELS[action] ?? action`, así
   que siguen mostrándose con su valor crudo.
@@ -618,10 +631,11 @@ Los endpoints retirados eran `GET /queue`, `POST /`, `GET /rated`,
 obligatorio: consentimientos con alcance de investigación y cohortes asignadas,
 paginación con cursor que no descarte el borrador del evaluador, y un agregado
 o export que lea `criteria`. Además, los métodos del repositorio que se
-recuperen tienen que filtrar por elegibilidad como lo hace `stats()`:
-`tests/test_datos_de_investigacion.py` rechaza cualquier lectura de
-`empathy_ratings` sin el filtro sin condición, y `list_by_filters` y `get_by_id`,
-tal como estaban, no pasarían.
+recuperen tenían que filtrar por elegibilidad como lo hacía `stats()`: la prueba
+de los datos de investigación rechazaba cualquier lectura de `empathy_ratings`
+sin el filtro, y `list_by_filters` y `get_by_id`, tal como estaban, no habrían
+pasado. Desde el 2026-10-18 no hay nada que reactivar aquí: la tabla, el
+repositorio y esa prueba se retiraron con la decisión 63 (abajo).
 
 **Actualización del 2026-09-14 (fase 5): la tabla dejó de ser inalcanzable.**
 Sigue sin haber **cola de valoración** en el panel —eso no se ha reconstruido y
@@ -639,6 +653,11 @@ participantes elegibles** y 46 respuestas de Mabel pendientes de valorar, y esos
 consentimientos se firmaron entre mayo y junio, así que ya existían en la fecha
 del retiro.
 
+**Actualización del 2026-10-18 (decisión 63): se retira lo que quedaba.** La vía
+de entrada de §8.bis y la pestaña Estudio de §6.6, que eran lo único que
+escribía y leía `empathy_ratings`, salen del panel: los cuestionarios del estudio (bienestar antes y después, SUS y la rúbrica de empatía) se pasan y se analizan fuera de la aplicación, con Google Forms. En el
+servidor, la migración 016 retiró la tabla, su modelo y su repositorio, con `survey_responses`.
+
 ---
 
 ## 8. Sección: Usuarios
@@ -654,7 +673,7 @@ montar la página. La página `/admin/users/:id` se retiró el 2026-09-13 (ver
 § 8.3).
 
 **Endpoints:**
-- `GET /api/v1/admin/users` (paginado, filtros: `q`, `status`, `consent_status`, `cohort`, `created_from`/`to`). Desde el 2026-10-17 resuelve cada página con un número fijo de consultas (5 sin filtro de consentimiento, 4 con él; antes 3 + 2N, hasta 203), con el mismo estado de consentimiento que la ficha
+- `GET /api/v1/admin/users` (paginado, filtros: `q`, `status`, `consent_status`, `cohort`, `created_from`/`to`; las fechas cortan el día en Bogotá desde el 2026-10-17, como la cola de eventos). Desde el 2026-10-17 resuelve cada página con un número fijo de consultas (5 sin filtro de consentimiento, 4 con él; antes 3 + 2N, hasta 203), con el mismo estado de consentimiento que la ficha
 - `GET /api/v1/admin/users/cohorts` (lista distinct de cohortes — documentado en § 6.1)
 - `GET /api/v1/admin/users/{user_id}` (detalle)
 - `PATCH /api/v1/admin/users/{user_id}/disable` (con `reason` requerido)
@@ -666,6 +685,22 @@ montar la página. La página `/admin/users/:id` se retiró el 2026-09-13 (ver
 - `PATCH /api/v1/admin/users/{user_id}/role` (conceder o retirar revisión clínica, §4.bis)
 - `PATCH /api/v1/admin/users/{user_id}/email` (rectificar el correo de un estudiante, solo dentro del dominio institucional)
 - `POST /api/v1/admin/users/clinical-reviewers` (alta de revisión clínica, desde el 2026-10-17)
+
+**El listado (2026-10-17, cambio `repaso-del-panel`).**
+- La cabecera común, con «Dar de alta a revisión clínica» como acción. El recuadro «Total» se retiró: repetía la línea de resultados («Mostrando 1 – 20 de 80 cuentas»), que no se pinta mientras carga ni tras un fallo, porque «de 0 cuentas» diría que no hay ninguna.
+- Por debajo de 960 px de contenedor, cada cuenta es una **tarjeta**: el correo de título (y el botón que abre la ficha), la casilla de selección a su izquierda, y todos los demás datos con su encabezado. En el móvil la tabla enseñaba el código y el correo y escondía a la derecha el grupo, el consentimiento, las sesiones y el estado. La casilla de «seleccionar todos» va encima de la lista, con su texto a la vista. El código no sale en la tarjeta: está en la ficha.
+- Las fechas no se parten (DEF-15): «p. m.» se quedaba sola en otra línea.
+- El rol es `ChipDeRol` (administración en el rojo de marca, como en la Bitácora; aquí era gris) y el consentimiento, `Chip color`: los dos tenían su propia base de píldora (⑬).
+- Los dos desplegables de la barra en lote («Asignar grupo» y «Acciones») son `MenuDeAcciones`: el mismo patrón y el mismo manejo del foco, sin el código escrito a mano que tenía cada uno.
+
+**La ficha (P10 y DEF-03).**
+- Arriba, **quién es**: el nombre, el correo enmascarado, el rol (`ChipDeRol`) y si la cuenta está activa. Vivían a media ficha, en «Identidad» y «Estado». Una cuenta deshabilitada lo dice debajo, con su fecha y su motivo.
+- Después, en este orden: Consentimiento, Actividad, Grupo, Preferencias y «Datos de la cuenta» (el código y la fecha de registro).
+- **La voz** se lee como la lee el chat (`users_service._voz_del_estudiante`): con la voz general encendida —por omisión—, «Escucha a Mabel en voz alta» es `tts_enabled` y «Le habla a Mabel por voz», el micrófono. Sin fila de preferencias —quien nunca abrió la app—, las dos filas (y «Guarda su historial») dicen «Sin datos». Con fila y sin `accessibility`, la ficha lee lo que la app: voz general encendida, micrófono sí y lectura no (2026-10-18, hallazgo 5 de la revisión: decía «Sin datos»; D1P-M51). Hasta el 2026-10-17 se deducían de `tts_voice`, una voz elegida que ya no se elige (decisión 24), y decían «No» a quien sí escuchaba a Mabel; la fila «Voz elegida» se retiró con el campo `voice`.
+- **El pie** dice «Cerrar» y «Acciones sobre la cuenta» (`MenuDeAcciones`, que se abre hacia arriba). Dentro: «Cambiar correo», «Conceder revisión clínica» o «Retirar revisión clínica», y, separadas por una línea y en rojo, «Deshabilitar cuenta…» en una cuenta activa, o «Reactivar cuenta» (verde) y «Eliminar permanentemente…» en una deshabilitada. Lo que no se ofrece se explica al pie del desplegable («Para eliminar una cuenta hay que deshabilitarla primero.»). Hasta entonces eran hasta cuatro botones del mismo peso, con «Deshabilitar cuenta» entre «Cambiar correo» y «Cerrar». Una cuenta de administración no ofrece ninguna acción, y el pie dice por qué.
+- **El foco**: al elegir, vuelve a «Acciones sobre la cuenta» antes de que se abra el diálogo, y el diálogo se lo devuelve al cerrarse.
+- Un error al abrirla es `BannerDeError` con el título «No se pudo abrir la ficha», sin «Reintentar», como la ficha del estudiante de revisión clínica.
+- Pruebas: `components/admin/__pruebas__/ficha-con-acciones-agrupadas.test.tsx` (mutaciones D1P-M28 y M35c), `cajon-de-usuario.test.tsx` (abre el desplegable antes de elegir, y el correo enmascarado) y `avisos-de-error-del-panel.test.tsx`; en el servidor, `backend/tests/test_ficha_del_estudiante.py::TestLaVoz`. axe en Chromium sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px, con la ficha y su desplegable abiertos.
 
 ### 8.1 Estado de cuenta (lifecycle)
 
@@ -682,15 +717,13 @@ created ──→ active ──→ disabled ──→ active (re-enable)
 
 ### 8.2 Acciones del panel lateral (unificado 2026-09-13)
 
-Las acciones sobre un usuario concreto viven en el pie de `UserDetailDrawer`.
-Sobre varios usuarios a la vez siguen en la barra de acciones en lote del
-listado (selección por checkbox), que no cambia.
+Las acciones sobre un usuario concreto viven en el desplegable «Acciones sobre la cuenta» del pie de `UserDetailDrawer` (desde el 2026-10-17; antes, botones sueltos). Sobre varios usuarios a la vez siguen en la barra de acciones en lote del listado (selección por checkbox).
 
-| Estado del usuario | Botones visibles | Resultado |
+| Estado del usuario | Lo que ofrece | Resultado |
 |---|---|---|
-| Admin (cualquier estado) | `Cerrar` + aviso «Las cuentas administrativas no se pueden deshabilitar ni eliminar» | Protección anti lock-out (el backend también responde 403) |
-| Activo + no admin | **Deshabilitar cuenta** (rojo) + nota «Para eliminar una cuenta hay que deshabilitarla primero» | Abre `DisableUserModal`, que exige una razón de ≥ 10 caracteres |
-| Deshabilitado + no admin | **Reactivar cuenta** (verde) + **Eliminar permanentemente** (contorno rojo) | `EnableUserModal` → PATCH `/enable`; `BulkActionModal` con un único usuario → verja «CONFIRMAR» → `POST /bulk-action {action:"delete"}` |
+| Admin (cualquier estado) | Solo `Cerrar`, y el pie dice «Las cuentas administrativas no se pueden deshabilitar, eliminar ni cambiar de rol desde el panel» | Protección anti lock-out (el backend también responde 403) |
+| Activo + no admin | En el desplegable, tras una línea y en rojo, **Deshabilitar cuenta…**, y al pie «Para eliminar una cuenta hay que deshabilitarla primero» | Abre `DisableUserModal`, que exige una razón de ≥ 10 caracteres |
+| Deshabilitado + no admin | **Reactivar cuenta** (verde) y **Eliminar permanentemente…** (rojo), cada una tras su línea | `EnableUserModal` → PATCH `/enable`; `BulkActionModal` con un único usuario → verja «CONFIRMAR» → `POST /bulk-action {action:"delete"}` |
 
 Tras deshabilitar, el panel **se queda abierto** y recarga el detalle: el
 siguiente paso posible —eliminar— aparece ahí mismo. Antes se navegaba al
@@ -710,6 +743,7 @@ cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 
 | Fecha | Issue | Fix |
 |---|---|---|
+| 2026-10-17 | La ficha tenía hasta cuatro botones del mismo peso en el pie, con «Deshabilitar cuenta» entre ellos (P10); decía «No» a quien sí escuchaba a Mabel y mostraba una «Voz elegida» de un selector retirado (DEF-03); el listado escondía media fila en el móvil y partía las fechas (DEF-15) | Cabecera con quién es, «Acciones sobre la cuenta», la voz leída de donde se guarda; tarjetas bajo 960 px y fechas sin partir (cambio `repaso-del-panel`) |
 | 2026-10-17 | El correo de un estudiante se podía cambiar a cualquier dominio, los cambios de rol no se avisaban, y la persona de Bienestar con un correo de otro dominio no tenía cómo entrar | Correo solo institucional, aviso por correo en cada cambio de rol y alta de revisión clínica desde la cabecera (§8.2.bis) |
 | 2026-09-13 | Dos vistas del mismo usuario alimentadas por el mismo endpoint: el panel lateral (`UserDetailDrawer`, 464 líneas) y la página `/admin/users/:id` (pages/admin/UserDetail.tsx, 930 líneas, borrada). Mostraban lo mismo con helpers de fecha duplicados, y esa duplicación ya había producido dos fallos que se comportaban distinto en cada vista (fila anterior de esta tabla). | **Ficha única en el panel lateral.** Se movieron al panel las dos cosas que solo tenía la página: el editor de cohorte y las tres acciones de ciclo de vida (deshabilitar, reactivar, eliminar permanentemente) con sus modales. Se conservan intactas las salvaguardas: verja de dos pasos (solo se elimina una cuenta ya deshabilitada, el backend responde 409), razón obligatoria de ≥ 10 caracteres y exclusión de las cuentas `admin`. La página, su ruta en `App.tsx`, la rama del breadcrumb en `AdminHeader` y el botón «Ver ficha completa» se retiraron. El enlace al reportante desde Reportes apunta ahora a `/admin/users?user=<uuid>`, que `Users.tsx` lee al montar para abrir el panel (funciona igual pegando la URL). Además: el aviso `ToastContainer` sube a `z-[100]` porque el panel cubre la esquina donde salen los avisos, y se dejó de mostrar «Check-in habilitado» —el endpoint de detalle no devuelve ese campo, así que cada vista lo inventaba con signo contrario. |
 | 2026-09-13 | Tanto el panel lateral (`UserDetailDrawer`) como la ficha completa (`/admin/users/:id`) mostraban mal el consentimiento de un usuario que nunca consintió: el drawer decía literalmente **«Vigente»** y la ficha pintaba los cuatro campos en «—». Causa común: `consent_status` es obligatorio y la ausencia de consentimiento viaja como la cadena `'no_consent'`, que en JS es *truthy*, así que `status ? … : …` entraba siempre por la rama con datos. Es el único dato del panel con consecuencia legal (Ley 1581/2012). | Se compara el valor (`hasNoConsent`) en vez de la existencia del campo, y los cuatro estados (`ok`, `no_consent`, `revoked`, `new_version_required`) se traducen desde un módulo único, `components/admin/consentLabels.ts`, que también unifica el alcance (`uso_mejora_anon` → «Uso + mejora anónima») entre listado, drawer y ficha. El listado (`ConsentChip`) ya era correcto y ahora consume las mismas etiquetas. |
@@ -719,16 +753,33 @@ cohortes, que antes no ofrecía una cohorte recién creada hasta recargar.
 
 ---
 
-## 8.bis Sección: Cargar datos del estudio
+## 8.bis Sección: Cargar datos del estudio — RETIRADA (2026-10-18)
 
-> Pantalla **nueva en la fase 5** de la reforma (2026-09-14), validada en el navegador.
+> **Estado: retirada del panel** (decisión 63 del PO). Fue una pantalla **nueva en la fase 5** de la reforma (2026-09-14). Lo que sigue la describe como era: queda como registro, y como contrato del servidor mientras su ruta exista.
 
-**Ruta:** `/admin/study-imports` — menú lateral, grupo **Datos**, después de «Usuarios».
+**Por qué se retiró.** Existía para meter en la base los tres instrumentos de la tesis, que se recogían fuera de la aplicación y llegaban en un CSV. Ahora los cuestionarios del estudio (bienestar antes y después, SUS y la rúbrica de empatía) se pasan y se analizan fuera de la aplicación, con Google Forms: los datos ya no pasan por la base de Mabel, y una pantalla que los sube, y la pestaña que los miraba (§6.6), sobran.
+
+**Qué se retiró del cliente** (2026-10-18, cambio `repaso-del-panel`):
+
+| Pieza | Dónde |
+|---|---|
+| Página del panel | `frontend/src/pages/admin/StudyImports.tsx` |
+| Ruta SPA | `/admin/study-imports` en `App.tsx` (un enlace guardado acaba en el inicio del rol, como cualquier ruta que no existe) |
+| Ítem del menú | «Cargar datos del estudio», el tercero del grupo **Datos** en `AdminSidebar.tsx` |
+| Miga de pan | su etiqueta en `SECTION_LABELS` de `AdminHeader.tsx` |
+| Resumen | la tarjeta «Usabilidad (SUS)»: «Cómo se usa» enseña tres cifras (§3) |
+| Comprobación del build | su trozo en `scripts/comprobar-carga-inicial.mjs` |
+
+**En el servidor** (su propio cambio, el mismo día): la ruta `POST /api/v1/admin/study-imports` y su servicio, y la migración 016, que borra las tablas `survey_responses` y `empathy_ratings`. La acción `study_import` salió de `ALLOWED_ACTIONS`: la Bitácora ya no la ofrece en su filtro, y sus filas viejas, hasta la limpieza de los datos de prueba, se pintan con su nombre (§10).
+
+**Ruta (hasta el 2026-10-18):** `/admin/study-imports` — menú lateral, grupo **Datos**, después de «Usuarios».
 **Endpoint:** `POST /api/v1/admin/study-imports` (multipart: `file` + `kind` + `dry_run`). El **contrato completo** está en `docs/API_REFERENCE.md` § «Admin · Study Imports»; aquí va la pantalla y las reglas de negocio, sin repetirlo.
 **Acceso: solo administrador** (`require_admin`). El revisor clínico ni la ve ni puede llamarla: esta pantalla escribe en las tablas de investigación y puede **sustituir** respuestas ya guardadas, así que no es trabajo suyo.
-**Archivos:** `frontend/src/pages/admin/StudyImports.tsx`, la ruta en `App.tsx`, el ítem en `AdminSidebar.tsx` y la etiqueta en `SECTION_LABELS` de `AdminHeader.tsx`. Backend: `routers/admin/study_imports_router.py` + `services/admin/study_import_service.py`.
+**Archivos:** `frontend/src/pages/admin/StudyImports.tsx`, la ruta en `App.tsx`, el ítem en `AdminSidebar.tsx` y la etiqueta en `SECTION_LABELS` de `AdminHeader.tsx`. Backend: su router y su servicio de importación, retirados con la migración 016.
 
 **Por qué existe.** Los tres criterios de éxito de la tesis se leen de `survey_responses` y `empathy_ratings`, y hasta esta fase **ninguna de las dos tablas tenía un endpoint que escribiera en ella**. La pestaña «Estudio» de Métricas (§6.6) enseñaba ceros porque no había por dónde meter los datos. Los tres instrumentos se recogen **fuera de la aplicación** —dos encuestas y una rúbrica, rellenadas por personas en una hoja de cálculo—, así que la vía de entrada es la misma para los tres: subir el CSV, ver qué va a pasar, confirmar.
+
+**La página (2026-10-17, cambio `repaso-del-panel`).** Usa el contenedor y la cabecera comunes: con su propio ancho de 1180 px, el título caía 20 px a la derecha del de las demás páginas (DEF-11). Las dos zonas que se desplazan de lado —el ejemplo del archivo y la tabla de las líneas que se van a guardar— son regiones con nombre que reciben el foco (DEF-24): sin eso, quien usa el teclado no alcanzaba el final de una fila. El flujo de dos pasos no cambia. axe en Chromium, sin violaciones (tampoco `scrollable-region-focusable`) ni desplazamiento lateral a 320, 390, 768 y 1440 px.
 
 ### 8.bis.1 Los dos formatos
 
@@ -810,7 +861,18 @@ Llaves conocidas (`system_config` table):
 - `guardrails_enabled` (bool)
 - `llm_provider_active` (el id de una ficha de motor declarada — ver §9.4)
 
-Sección 05, «Estado del sistema»: la fila «Versión de la app» enseña el hash corto del commit con el que se construyó lo que sirve producción (`frontend/src/utils/versionDeLaApp.ts`, tarea 7.4 de `limpieza-previa`, 2026-09-27), o «compilación local» si el build no lo recibió. Sirve para confirmar qué versión está desplegada (`docs/DEPLOY_RUNBOOK.md` §3.7).
+**Cómo se lee (2026-10-17, cambio `repaso-del-panel`).**
+- Empieza por un **índice** de las cinco secciones (Consentimiento informado, Detección de riesgo, Líneas de crisis, Modelo de lenguaje y Estado del sistema), enlaces a sus anclas (`#seccion-…`, con `scroll-margin-top`). La página mide 3 400 px, y para llegar a las líneas de crisis había que bajar por el consentimiento y la detección.
+- El contenedor y la cabecera comunes: tenía su propio ancho de 1200 px (DEF-11). Cada sección es una tarjeta con borde `--ink-200`, nombrada por su título.
+- Un error de carga es `BannerDeError` («Reintentar cargar la configuración»); era una copia con su «Reintentar» a secas.
+- **El texto completo** de una versión del consentimiento entra en el orden del tabulador y se llama «Texto completo del consentimiento, versión …» (CAL2-03): un texto más largo que la caja no se podía leer entero sin ratón.
+- **Los dos diálogos de la detección** —«Vas a apagar la detección de riesgo» y «Override del bloqueo de estudio»— viven en `components/admin/` (`DisableGuardrailsModal`, `OverrideConfirmModal`) y cumplen el contrato de `useDialogoModal` (C-4): declaraban `aria-modal` sin trampa de foco. Empiezan en la opción segura («Mantener la detección activa», «Cancelar»), no se cierran con Escape mientras se aplica el cambio, y el de apagar devuelve el foco al interruptor: «Aplicar», que lo abrió, se deshabilita al cancelar y el foco se perdía. El botón de confirmar el override es `--warn-700` (el ámbar de Tailwind dejaba el blanco a 2,1:1).
+- **El interruptor de la detección** dice su estado con color: verde encendido y el rojo de peligro apagado, porque apagarla no es un estado neutro. No usa la pista `--mabel-600` del resto de interruptores de la marca: encendido y apagado serían dos rojos.
+- «Modelo de lenguaje» es `SeccionDelModelo` (cambio `motores-declarados`); aquí solo cambia su contenedor. El `text-warning-700` que ⑬-N4 señalaba dentro ya no existe tras ese cambio.
+- **Bajo 640 px** (2026-10-18, lo encontró la matriz de tamaños, §13.9): cada línea de crisis pone el nombre en su propia línea y el número junto a «Eliminar» (`.fila-de-linea-de-crisis`), y «Estado del sistema» apila el nombre de cada fila sobre su valor (`.tabla-de-estado`). La rejilla de tres columnas (nombre, 180 px de número y el botón) y la columna fija de 260 px no cabían, y la sección, que recorta para redondear sus esquinas, escondía «Eliminar» y medio valor sin que la página se desplazara de lado: ni axe ni la comprobación de desplazamiento lo veían.
+- Pruebas: `dialogos-de-configuracion.test.tsx` (D1P-M5, M6 y M6b), `consentimiento-en-configuracion.test.tsx` (el índice y el visor, D1P-M2) y los dos casos nuevos de `components/__pruebas__/modales-son-dialogos.test.tsx` (D1P-M3 y M4). axe en Chromium, sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px, también con el texto completo desplegado.
+
+Sección 05, «Estado del sistema»: la fila «Versión de la app» enseña la versión publicada —la de `frontend/package.json`, 1.0.0 desde el 2026-10-17 (decisión 26), que Vite pone al compilar como `__APP_VERSION__` y que `backend/tests/test_version_de_la_app.py` ata a `APP_VERSION` del backend— y, al lado, el hash corto del commit con el que se construyó lo que sirve producción («1.0.0 · d0beb8f») (`frontend/src/utils/versionDeLaApp.ts`, tarea 7.4 de `limpieza-previa`, 2026-09-27), o «compilación local» si el build no lo recibió. Sirve para confirmar qué versión está desplegada (`docs/DEPLOY_RUNBOOK.md` §3.7).
 
 ### 9.1 Apagar la detección de riesgo (D-29, 2026-09-14)
 
@@ -944,7 +1006,7 @@ CREATE INDEX idx_audit_logs_role_time   ON audit_logs(actor_role, created_at DES
 | `grant_clinical_reviewer` | Admin concede el rol de revisión clínica (`PATCH /admin/users/{id}/role`), o da de alta una cuenta de revisión clínica (`POST /admin/users/clinical-reviewers`, desde el 2026-10-17) | `{reason, previous_role}`; en el alta, `{reason, previous_role: null, new_account: true}` |
 | `profile_updated` | Admin rectifica el correo de un estudiante (`target_type=user_email`). La misma acción la escribe el estudiante al cambiar su nombre visible | `{reason, anterior_masked, nuevo_masked}`; hasta el 2026-10-17 llevaba también `institucional` |
 | `revoke_clinical_reviewer` | Admin retira el rol y la cuenta vuelve a `student` | `{reason, previous_role}` |
-| `study_import` | Admin **confirma** una importación de los instrumentos del estudio (`dry_run=false`, §8.bis). La previsualización no se registra: no toca nada | `{filename, kind, total_rows, created, updated, rejected}` |
+| `study_import` | Admin **confirma** una importación de los instrumentos del estudio (`dry_run=false`, §8.bis). La previsualización no se registra: no toca nada | `{filename, kind, total_rows, created, updated, rejected}` **Retirada el 2026-10-18** (decisión 63): salió de `ALLOWED_ACTIONS` y del filtro; sus filas viejas se pintan con su nombre hasta la limpieza. |
 | `limpieza_de_datos_de_prueba` | **No la escribe el panel**: la escribe a mano `backend/scripts/limpieza_de_datos_de_prueba.sql`, que el PO ejecuta en producción justo antes del estudio (decisión 5, `docs/DEPLOY_RUNBOOK.md` §7.ter). Firmada por la cuenta de administración que lo ejecuta (`actor_role='admin'`, su `actor_id`), sin destino y sin IP; el ensayo no la escribe, ni una repetición que ya no encuentra nada que borrar. Es la única huella de la limpieza, y la propia limpieza la conserva si se repite. Se pinta «Limpió los datos de prueba»; no tiene todavía opción en el filtro «Acción» ni chip propio | `{filas_borradas: {tabla: n}}`, una cifra por cada una de las 13 tablas de las que borra: ningún dato personal (`_CLAVES_SIN_DATOS_PERSONALES`) |
 
 #### Acciones de **estudiante** (originadas por el propio usuario)
@@ -991,7 +1053,7 @@ La conversación de `session_hidden`, `session_deleted_hard` y `session_rated` n
 | **Actor (correo o ID)** | input texto | **Desde el 2026-09-14 busca de verdad por correo** (fase 4). Un texto que parsee como UUID filtra por ese id exacto; cualquier otra cosa se resuelve contra `users.email` por `ILIKE '%texto%'`, así que un fragmento vale. Antes el parámetro estaba tipado `uuid.UUID` en el backend mientras el campo se anunciaba como «admin@umb o uuid»: **teclear una letra devolvía 422**, y ese 422 (con `detail` como array de objetos) llegaba a un nodo de texto de React y dejaba el panel entero en blanco. Una búsqueda sin coincidencias devuelve **cero** filas, no la bitácora entera. El campo se retrasa 350 ms antes de consultar — es el único de texto libre, y sin eso escribía una consulta por pulsación. |
 | **Rol** | select | `Todos / Admin / Estudiante / Revisión clínica / Sistema`. Mapea a `actor_role`. `clinical_reviewer` **tuvo que añadirse también al `Literal` del backend** (D-29): mientras no estuvo, el filtro devolvía 422 justo en la consulta que responde «quién consultó la identidad de qué estudiante». |
 | **Acción** | select agrupado | `<optgroup>` por origen: Admin / Estudiante / Revisión clínica / Sistema, con etiquetas legibles («Consultó identidad de estudiante», «Concedió rol de revisión clínica»…). El chip de `view_student_identity` es el único en rojo sólido (`danger-600`). **Las opciones están escritas a mano en el JSX**, no derivadas de `ALLOWED_ACTIONS`: una acción nueva en el backend no aparece aquí sola. Desde el 2026-09-27 (MUE2-05) dos pruebas vigilan que ninguna opción salga siempre vacía, como salía «Actualizar config»: `filtro-de-acciones-de-la-bitacora.test.tsx` falla si el filtro ofrece una acción que no está en `ALLOWED_ACTIONS`, y `test_vocabulario_de_la_bitacora.py` si una acción de ese vocabulario no tiene quien la escriba. **Defecto conocido** (medido el mismo día): cuatro acciones que sí se escriben —`delete_user`, `password_changed`, `profile_updated` y `session_rated`— no están en el filtro ni en `ACTION_LABELS`, así que no se puede filtrar por ellas y sus filas se pintan con el identificador en inglés. **Otro, antiguo** (desde el 2026-05-20, anotado en la revisión del grupo 7): la asignación de grupo desde la ficha escribe `change_config` (`target_type=user_cohort`) y no `update_cohort`, que solo escribe la asignación en bloque; el filtro «Asignar grupo» no la encuentra, y aparece bajo «Cambio de config». Las filas están; cambiar la acción es decisión del PO, y las viejas seguirían como están. |
-| **Desde / Hasta** | date range | Acotación temporal (TIMESTAMPTZ). |
+| **Desde / Hasta** | date range | Acotación temporal (TIMESTAMPTZ). Corta el día en Bogotá desde el 2026-10-17, en el listado y en el CSV, como la cola de eventos (`core/fechas.py`, `inicio_del_dia_en_bogota` y `fin_del_dia_en_bogota`); hasta entonces lo cortaba en UTC, a las 19:00 de Bogotá, y una acción de las 21:00 salía al pedir el día siguiente y no el suyo. |
 
 **Orden total (PER2-03, 2026-09-26)**: el listado y el CSV ordenan por `created_at DESC, id DESC`. Antes solo por `created_at`, y las filas con la misma marca de tiempo —todas las de una acción en bloque, porque `now()` en PostgreSQL es la hora de inicio de la transacción— no tenían un orden estable entre páginas. El CSV, que recorre la bitácora de 100 en 100, repetía unas y perdía otras: en la reproducción contra el Postgres local, 250 filas con la misma hora dieron 134 distintas, 116 repetidas y 116 ausentes. Con el desempate salen las 250, una vez cada una. Además, **la exportación fija un corte al empezar** (revisión del 2026-09-26), el mismo en todas las páginas: sin él, cada fila que se escribía mientras se exportaba entraba arriba y desplazaba las páginas siguientes, repitiendo una fila en cada frontera. Solo se escapa una transacción que empezó antes del corte y confirma durante la exportación, si su clave ya quedó atrás. **Por clave (E-4, 2026-10-17, cambio `rendimiento`)**: la exportación ya no recorre las páginas del listado con `OFFSET`. Lee la bitácora en lotes de 500 filas, cada uno a partir de la clave `(created_at, id)` de la última fila del anterior y desde el mismo corte, sin contar filas, y **suelta la conexión entre lote y lote** (`commit()` tras leer cada uno y antes de emitir sus filas: una descarga lenta ya no mantiene ocupada una conexión del pool). Con 100 000 filas pasó de 52 s a 5 s en la medición local (PostgreSQL 18.1); el archivo sale idéntico byte a byte. El listado de la interfaz conserva sus páginas numeradas y su total. Pruebas: `backend/tests/test_orden_de_la_bitacora.py` (el corte), `test_exportaciones_sin_offset.py` (sin `OFFSET` ni recuento, y la clave), `test_exportacion_suelta_la_conexion.py` y `tests/postgres/test_exportaciones_por_clave.py` (entera con marcas iguales, y byte a byte). El mismo desempate por `id` tienen desde ese día los listados de Reportes y Usuarios (`test_orden_total_de_los_listados.py`); la cola de crisis ya lo tenía.
 
@@ -1001,14 +1063,14 @@ Botón **Exportar CSV** respeta los filtros activos (los IDs se seudonimizan con
 
 | Columna | Contenido |
 |---|---|
-| **Fecha / hora** | `created_at` formateado `dd/mm/aaaa hh:mm:ss` zona local |
+| **Fecha / hora** | `created_at` formateado `dd/mm/aaaa hh:mm:ss` zona local, sin partir (se leía «09:40:33 p. / m.») |
 | **Actor** | `actor_email_masked` o `actor_id.slice(0, 8)`. Para `system` muestra "— (sistema)". |
-| **Rol** | Chip de color: `Admin` (mabel), `Estudiante` (info), `Sistema` (ink) |
-| **Acción** | Chip con etiqueta legible; color según la familia (rojo destructivo, verde positivo, amarillo cambio, etc.) |
+| **Rol** | `ChipDeRol`, el mismo de todo el panel: administración en el rojo de marca, estudiante en azul, revisión clínica en ámbar y sistema en gris. Hasta el 2026-10-17 Usuarios pintaba administración en gris (⑬ CON2-01b) |
+| **Acción** | `Chip color`, con etiqueta legible y el color de su familia (rojo destructivo, verde positivo, ámbar cambio…); la consulta de la identidad de un estudiante es la única rellena (`alerta`). Tenían su propia base de píldora (`chipStyle`) |
 | **Detalle** | `target_type:target_id_truncado` + primera key/value de `details` (truncado a 80 chars) |
 | **IP** | `ip_address` o `—`. Es la del proxy, no la del estudiante: Cloudflare y Railway van delante, y todas las IP de producción caen en 100.64.0.0/10 (medido el 2026-09-23) |
 
-Click en la fila expande detalle completo (JSON pretty + grilla con Log ID, Actor, Rol, Target, IP).
+Click en la fila expande detalle completo (JSON pretty + grilla con Código, Actor, Rol, Destino, IP); el JSON es una región que recibe el foco, porque se desplaza de lado. Por debajo de 900 px de contenedor cada registro es una tarjeta, con su acción de título (2026-10-17, cambio `repaso-del-panel`); la página usa el contenedor y la cabecera comunes, y la línea de resultados no se pinta sin datos. Pruebas: `rol-en-el-panel.test.tsx` (D1P-M14); axe en Chromium sin violaciones ni desplazamiento lateral a 320, 390, 768 y 1440 px con un registro desplegado.
 
 ### 10.4.bis Lo que el administrador NO ve de cada fila (R-1, 2026-09-22)
 
@@ -1092,9 +1154,9 @@ El filtro «Actor» acepta desde el 2026-09-14 tanto el UUID exacto como un corr
 | `DonutChartWrapper` | Distribuciones categóricas | "Sin datos suficientes" cuando total=0. `Legend formatter` recupera `payload.name`. |
 | `MetricCard` | KPI numérico | `value="—"` cuando es null. Acepta `info` opcional para tooltip. |
 | `chartTheme.ts` | Tokens compartidos | `formatDateTick` parsea `YYYY-MM-DD` como local para evitar off-by-one timezone. |
-| `chartData.ts` | Guardas de «¿hay algo que dibujar?» | `hasPlottableValues(data, keys)` — hay al menos un valor numérico bajo esas claves. `hasNonZeroValues(data, keys)` (nuevo, fase 4) — además exige que alguno sea **distinto de cero**. |
+| `chartData.ts` | Guardas de «¿hay algo que dibujar?» | `hasPlottableValues(data, keys)` — hay al menos un valor numérico bajo esas claves. `hasNonZeroValues(data, keys)` (nuevo, fase 4) — además exige que alguno sea **distinto de cero**. Retirada el 2026-10-18 con la pestaña Estudio (§6.6), que era la única que la usaba. |
 
-**`hasPlottableValues` vs `hasNonZeroValues`**: en las distribuciones (tramos de SUS, empatía 1-5) el backend devuelve **todos** los tramos, con cero donde no hay nada, para que el eje quede completo. `hasPlottableValues` da luz verde —el cero es perfectamente plottable— y se dibujaban barras de altura cero, que se leen como «se midió y salió cero» cuando lo cierto es «no se ha medido nada». En una **serie temporal** no se debe usar `hasNonZeroValues`: ahí un cero sí es un dato (ese día no hubo conversaciones). Hoy lo usan las dos distribuciones de la pestaña «Estudio» (`pages/admin/Metrics.tsx`).
+**`hasPlottableValues` vs `hasNonZeroValues`**: en las distribuciones (tramos de SUS, empatía 1-5) el backend devuelve **todos** los tramos, con cero donde no hay nada, para que el eje quede completo. `hasPlottableValues` da luz verde —el cero es perfectamente plottable— y se dibujaban barras de altura cero, que se leen como «se midió y salió cero» cuando lo cierto es «no se ha medido nada». En una **serie temporal** no se debe usar `hasNonZeroValues`: ahí un cero sí es un dato (ese día no hubo conversaciones). La usaban solo las dos distribuciones de la pestaña «Estudio», y se retiró con ella el 2026-10-18 (§6.6).
 
 ### 11.1.bis `InfoHint` (`frontend/src/components/admin/InfoHint.tsx`)
 
@@ -1331,14 +1393,12 @@ El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorati
 | `metrics_safety.top_keywords` (Tab D) | parcial | **No** desde el 2026-10-13 (operacional; `eventos-sueltos`) |
 | `metrics_safety.safety_events_per_day` (Tab D) | parcial | **No** (operacional — safety triage) |
 | `metrics_safety.guardrails_type_distribution` (Tab D) | parcial | **No** (operacional — safety triage) |
-| `metrics_study` (Tab E) | `AdminMetricsService.metrics_study` | Sí (vía `_sus_scores`, `_wellbeing_pair_data` y empathy_repo.stats con eligible_user_ids) |
-| `export_csv` (Uso, Técnica y Estudio; Bienestar no tiene CSV desde el 2026-10-17) | `AdminMetricsService.export_csv` | Sí |
+| `export_csv` (Uso y Técnica; Bienestar no tiene CSV desde el 2026-10-17) | `AdminMetricsService.export_csv` | Sí |
 | `export_csv` (`tab=safety`) | `AdminMetricsService.export_csv` | **No** desde el 2026-10-13 (operacional; `eventos-sueltos`) |
 | Cifras de seguridad de la tesis | `scripts/cifras_de_seguridad_de_la_tesis.py` | Sí (una vez, al cierre) |
 | Check-ins de la tesis | `scripts/checkins_de_la_tesis.py` | Sí (una vez, al cierre) |
 | `dashboard.sessions_per_day_30d` | `_sessions_per_day` | Sí |
 | `dashboard.latency_per_day_30d` | `_latency_per_day` | Sí |
-| `dashboard.sus_avg` | `_sus_scores` | Sí |
 | `dashboard.total_users` | inline | **No** (operacional) |
 | `dashboard.users_new_this_week` | inline | **No** (operacional) |
 | `dashboard.sessions_today` | inline | **No** (operacional) |
@@ -1349,11 +1409,12 @@ El campo `consents.scope` (`solo_uso` | `uso_mejora_anon`) dejó de ser decorati
 | `dashboard.safety_events_by_type_30d` | `_safety_events_by_type` | **No** (safety triage) |
 | `dashboard.guardrails_activations_14d` | `_guardrails_per_day` | **No** (safety triage) |
 | `dashboard.last_5_safety_events` | inline | **No** (safety triage) |
-| Empathy stats agregadas (pestaña Estudio) | `EmpathyRatingRepository.stats` | Sí |
 | `audit_logs` admin filter | `AuditLogsService.list` | **No** (legal — siempre todos) |
 | `safety_events` admin filter | `AdminSafetyEventsService.list` | **No** (legal — siempre todos) |
 | `message_reports` admin filter | `AdminReportsService.list` | **No** (legal — siempre todos) |
 | Chat del propio usuario | `chat_service.send_message` etc. | **No** (es su sesión — consent gobierna análisis, no entrega) |
+
+Retiradas el 2026-10-18 (decisión 63), con sus consultas: la pestaña Estudio (`metrics_study`) y su CSV, `dashboard.sus_avg` y las cifras de empatía. Las tres filtraban por el alcance de investigación.
 
 **Comportamiento al publicar nueva consent_version:**
 - Usuarios con consent v1.0 activo siguen contribuyendo bajo su scope previo hasta que re-aceptan.
@@ -1434,9 +1495,9 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 
 ### 13.5 Lo que queda fuera
 
-- **La adopción de la capa compartida es parcial, a propósito.** El Resumen, Configuración, Métricas, la ficha del estudiante y el cajón de usuario conservan sus copias de `BannerDeError`, del formato de fechas y del rango de fechas. Lo declaran sus propias cabeceras, para que nadie dé la unificación por terminada.
+- ~~**La adopción de la capa compartida es parcial, a propósito.**~~ **Completada el 2026-10-17** (cambio `repaso-del-panel`, que absorbió ⑬): el Resumen, Configuración, Métricas y las dos fichas usan `BannerDeError`, el formato de fechas y de cifras comunes y `RangoDeFechas`, y `frontend/src/test/capa-compartida-del-panel.test.ts` falla si vuelve una copia (`docs/FRONTEND_COMPONENTS.md`, «Capa compartida, completa»).
 - **Los placeholders siguen en `--ink-400`** (3,87:1 sobre blanco) por decisión del sistema de diseño. axe no mide placeholders.
-- **Dos violaciones de WCAG 2.2 AA en estados que la red solo mide si la base tiene los datos que los producen** (CAL2-03, auditoría del 2026-09-24; siguen en el código el 2026-10-13). Hasta el 2026-10-13 este punto decía que la red no los pintaba: sí los mide, y en una base recién sembrada las dos pruebas caen (CAL3-03). Las dos quedan pendientes del cambio `coherencia-del-panel`:
+- ~~**Dos violaciones de WCAG 2.2 AA en estados que la red solo mide si la base tiene los datos que los producen**~~ (CAL2-03, auditoría del 2026-09-24). **Cerradas el 2026-10-17** (cambio `repaso-del-panel`): las fichas usan `--success-700` y `--warn-700` (`metricas-rendimiento-un-dia.test.tsx`, D1P-M1, y el estado «Métricas · Rendimiento con un solo día» de `panel-estados.spec.ts`), y el visor del consentimiento es `keyboardScrollable` con nombre (`consentimiento-en-configuracion.test.tsx`, D1P-M2, y el estado del texto completo, que ahora simula un texto más largo que su caja). Lo que decía este punto:
   - Con un solo día de datos, las fichas P50 y P95 de Métricas → Rendimiento pintan el valor con los colores de gráfica `success` y `warning` (`Metrics.tsx:886-887`): 3,76:1 y 3,18:1 sobre blanco, según axe. Arreglo: `--success-700` y `--warn-700`.
   - El visor del texto completo del consentimiento en Configuración (`Config.tsx:241-246`) no se puede desplazar con el teclado. Arreglo: `keyboardScrollable` y `ariaLabel` en su `Scrollable`.
 - **La parte del estudiante no se auditó en navegador en esta fase.** Tiene axe en jsdom, sin contraste (`vistas-de-sesion.test.tsx`), y su pestaña sigue diciendo «Mabel».
@@ -1448,8 +1509,8 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 
 | Suite | Qué fija |
 |---|---|
-| `frontend/e2e/panel-accesibilidad.spec.ts` (24) | Las 9 pantallas a 1440 y 768 px: cero violaciones de axe, un solo `h1`, ningún salto de nivel y el título de la pestaña; las cuatro pestañas de Métricas; el salto al contenido; que las utilidades de Tailwind lleguen a los controles |
-| `frontend/e2e/panel-estados.spec.ts` (36) | 24 estados con axe (el vigésimo, Métricas → Seguridad con un grupo elegido, del 2026-09-26; los cuatro últimos, de «Cambiar contraseña», del 2026-10-13), más doce comportamientos. Dos son del menú en móvil: cerrado no recibe el foco del teclado y abierto sí, y al cerrarse con el foco dentro, el foco pasa al botón que lo abre. Dos son de «Cambiar contraseña»: se abre sin ratón, retiene el foco y lo devuelve, y al guardar avisa y se cierra. En móvil, además, su estado comprueba que el diálogo ocupa la pantalla, que nada lo tapa y que el foco vuelve al botón del menú; y con la contraseña actual incorrecta, que lo dice y que la sesión sigue abierta. Los otros ocho son de teclado: la ficha se abre sin ratón, retiene el foco y lo devuelve; al cerrar un diálogo abierto desde la ficha, el foco vuelve a su botón; las dos fichas se anuncian con un nombre que no cambia mientras cargan; «Acciones» se recorre con Tab y se cierra con Escape; al cerrar la acción masiva, el foco vuelve a «Acciones»; la ayuda responde al foco; una tarjeta del Resumen navega con Enter; el revisor clínico acaba en `/403` fuera de su página |
+| `frontend/e2e/panel-accesibilidad.spec.ts` (23) | Las 8 pantallas —las siete del administrador, desde que se retiró «Cargar datos del estudio» (2026-10-18), y la cola del revisor clínico— a 1440 y 768 px: cero violaciones de axe, un solo `h1`, ningún salto de nivel y el título de la pestaña; las otras tres pestañas de Métricas; el salto al contenido; que las utilidades de Tailwind lleguen a los controles. Y, desde el 2026-10-18, **dos metapruebas del arnés**: ve un `aria-label` que el lector no lee (el incompleto `aria-prohibited-attr`, que con solo las violaciones no veía: ⑬-N2) y no cuenta un contraste que axe no sabe medir (sobre un degradado), que axe sí deja en incompleto |
+| `frontend/e2e/panel-estados.spec.ts` (50) | 24 estados con axe (el vigésimo, Métricas → Seguridad con un grupo elegido, del 2026-09-26; los cuatro últimos, de «Cambiar contraseña», del 2026-10-13), más doce comportamientos. Dos son del menú en móvil: cerrado no recibe el foco del teclado y abierto sí, y al cerrarse con el foco dentro, el foco pasa al botón que lo abre. Dos son de «Cambiar contraseña»: se abre sin ratón, retiene el foco y lo devuelve, y al guardar avisa y se cierra. En móvil, además, su estado comprueba que el diálogo ocupa la pantalla, que nada lo tapa y que el foco vuelve al botón del menú; y con la contraseña actual incorrecta, que lo dice y que la sesión sigue abierta. Los otros ocho son de teclado: la ficha se abre sin ratón, retiene el foco y lo devuelve; al cerrar un diálogo abierto desde la ficha, el foco vuelve a su botón; las dos fichas se anuncian con un nombre que no cambia mientras cargan; «Acciones» se recorre con Tab y se cierra con Escape; al cerrar la acción masiva, el foco vuelve a «Acciones»; la ayuda responde al foco; una tarjeta del Resumen navega con Enter; el revisor clínico acaba en `/403` fuera de su página Desde el 2026-10-18 (cambio `repaso-del-panel`): la cola en un móvil con los dos roles —el contador y el primer evento a la vista, los filtros plegados (P09)—, Reportes con y sin severidad, el consentimiento más largo que su caja (simulado: se desplaza, entra en el orden del tabulador y tiene nombre), el Resumen con pendientes y su camino, y con el teclado, apagar la detección: el diálogo empieza en «Mantener la detección activa» y Escape lo deshace todo y devuelve el foco al interruptor. Se retiró «Métricas · la pestaña Estudio con resultados» con la pestaña |
 | `frontend/src/components/__pruebas__/modales-son-dialogos.test.tsx` (+10) | Las dos fichas laterales cumplen el contrato de diálogo |
 | `frontend/src/components/admin/__pruebas__/cambiar-contrasena-desde-el-panel.test.tsx` (8) | El pie del menú ofrece «Cambiar contraseña» a los dos roles de personal; el diálogo se pinta fuera del menú; Escape devuelve el foco; con el cajón del móvil abierto, lo cierra y el foco vuelve al botón del menú; al guardar llama a `PUT /auth/change-password`, avisa y se cierra; con la actual incorrecta lo dice y no se cierra; al cancelar no deja escritas las contraseñas |
 | `frontend/src/components/settings/__pruebas__/cambio-de-contrasena.test.tsx` (4) | Con el cliente de verdad y su interceptor: la contraseña actual errónea (403) no cierra la sesión y lo dice; un 401 en esa ruta sí la cierra; mientras guarda o envía el enlace, el diálogo no se cierra, sus botones de salida se apagan y la petición lleva plazo |
@@ -1458,6 +1519,29 @@ Una advertencia de método: la primera medición de estados dio dos falsos «ser
 | `backend/tests/test_token_de_prueba.py` (11) | El script que firma los tokens de las pruebas del personal se niega a trabajar contra una base que no sea local o en un entorno que sirve un dominio público |
 
 **Cada prueba nueva se mutó.** Se revirtieron diez de los arreglos de la fase —el reset sin capa, el título, el nivel de `ChartCard`, el botón del correo, el Escape del desplegable, el contraste de `PanelVacio`, la guarda de la cola de crisis, el salto al contenido, la trampa de foco de la ficha y la caja de 24 px de la ayuda— y cuatro de los que trajo su `/review` —la pausa de la ficha, el foco antes de cerrar el desplegable, el nombre estable y la guarda del dominio público—. En los catorce cayó la prueba que dice vigilarlo, con su mensaje.
+
+### 13.6.bis La matriz de tamaños (decisión 51, 2026-10-18)
+
+`frontend/e2e/panel-responsive.spec.ts` recorre el panel en los 17 tamaños de la decisión 51 —seis teléfonos de pie (320×568 a 430×932), dos tumbados (667×375 y 844×390), cuatro tabletas (768×1024 a 1180×820) y cinco escritorios (1280×800 a 2560×1440)— con las pantallas en el estado que se mide: las siete páginas del administrador, las cuatro pestañas de Métricas, la ficha con «Acciones sobre la cuenta» desplegado, un evento y un reporte desplegados y el menú del móvil abierto; y, como revisión clínica, la cola con una conversación desplegada, en lista y la ficha del estudiante. Cada pantalla se carga una vez y se cambia el tamaño de la ventana, como al girar el teléfono.
+
+En cada tamaño, seis mediciones (`frontend/e2e/medidas-de-pantalla.ts`), que devuelven una frase por defecto con el elemento que lo tiene:
+
+| Medición | Qué falla |
+|---|---|
+| Desplazamiento lateral | El documento, `<main>` o un diálogo abierto se desplazan de lado. La tabla ancha, que desplaza de lado a propósito, no cuenta |
+| Controles que se pisan | Dos controles se solapan al menos 2×2 px. Se comparan enteros si los desplaza el mismo contenedor (lo que se pisa en `<main>` se pisa al bajar), y si no, solo lo que se ve. Con un diálogo abierto cuenta lo de dentro; con el velo del menú, lo que flota encima; lo de un desplegable abierto no se compara con lo que tapa |
+| Texto cortado | Un texto recortado por su caja o por un antepasado que corta (`overflow: hidden` o `clip`, no uno que desplaza). Se admite la elipsis con el texto entero en `title` |
+| Contenido inalcanzable | Un control recortado por un antepasado que corta, antes del principio de uno que desplaza (el lado izquierdo de un contenido centrado más ancho que su caja) o fijo y fuera de la ventana sin nada que lo desplace hasta ella |
+| Zonas táctiles | WCAG 2.5.8: 24×24 px, contando la capa `::before` que agranda la zona, o el círculo de 24 px centrado en el control no toca otro. Un enlace dentro de una frase queda fuera, como dice la norma |
+| Ancho en una pantalla grande | A 1920 y 2560 px, la página mide 1440 px como mucho, centrada en `<main>`, con su título a la vista |
+
+Lo que recorta a un elemento se lee por su cadena de bloques contenedores, no por sus antepasados: un `position: absolute` se escapa de los que no están posicionados, y un `fixed`, de todos salvo los que llevan `transform` o `filter`. La primera versión daba el menú desplegable de la ficha por recortado por un contenedor que no lo recorta.
+
+**Seis metapruebas** meten cada defecto en una pantalla de verdad y exigen que se vea, con dos contrapruebas: la elipsis con su `title` no es un texto cortado y el enlace dentro de una frase no es una zona táctil pequeña. Los estilos del defecto se ponen por el CSSOM, para que la política de contenido del build no los bloquee. Mutaciones D1P-M34a-f (cada medición apagada) y M34c2 (la elipsis sin `title` admitida) tumban su metaprueba; D1P-M40 y M40b, el arreglo de Configuración deshecho, la de Configuración.
+
+**Lo que encontró** el primer día: Configuración bajo 640 px (§9). Nada más, después de afinar las mediciones contra sus falsos positivos: la tabla de Usuarios a 1280 px, cuyo texto «salía» del contenedor redondeado aunque lo que lo recorta es el que desplaza, y el desplegable de la ficha, que tapa a propósito lo que tiene debajo.
+
+**Solo Chromium.** WebKit no está instalado ni declarado en `playwright.config.ts`, así que Safari no se mide. Tampoco el giro real del teléfono ni el teclado en pantalla: la ventana cambia de tamaño, no de orientación.
 
 ### 13.7 Historial de fixes
 

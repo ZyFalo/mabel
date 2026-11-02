@@ -6,18 +6,17 @@ import { entrarComoPersonal, esperarQuietud, violacionesAxe } from './apoyo-pane
  * El panel con sus capas abiertas, y lo que se hace con el teclado.
  *
  * `panel-accesibilidad.spec.ts` mide las páginas en reposo. Aquí se miden los
- * ESTADOS, que es donde más se escondían los fallos: el verde y el ámbar de
- * la pestaña Estudio solo se pintan con datos del estudio, los diálogos de
- * reactivar y eliminar solo con una cuenta desactivada, y el aviso ámbar del
- * cambio de rol solo al abrirlo.
+ * ESTADOS, que es donde más se escondían los fallos: los diálogos de
+ * reactivar y eliminar solo se pintan con una cuenta desactivada, y el aviso
+ * ámbar del cambio de rol solo al abrirlo.
  *
  * La segunda mitad mide lo que axe no ve: que la ficha de un estudiante se
  * pueda abrir sin ratón, que un desplegable se cierre con Escape y devuelva
  * el foco, que la ayuda responda al teclado.
  *
  * Nada de esto escribe en la base. Los estados que necesitan datos que la base
- * local no tiene —una cuenta desactivada, resultados del estudio, un servidor
- * caído— se simulan en el navegador, respondiendo en lugar del backend.
+ * local no tiene —una cuenta desactivada, un servidor caído— se simulan en
+ * el navegador, respondiendo en lugar del backend.
  */
 
 async function sinViolaciones(page: Page) {
@@ -102,98 +101,55 @@ const COLA_SIN_LLAVES = {
   page_size: 100,
 }
 
+/**
+ * Dos reportes, uno con la severidad que eligió el estudiante y otro sin
+ * ella: la base local no tiene por qué tener los dos.
+ */
+const REPORTES_CON_Y_SIN_SEVERIDAD = {
+  items: [
+    {
+      id: '00000000-0000-4000-8000-0000000000a1',
+      message_id: '00000000-0000-4000-8000-0000000000a2',
+      reporter_id: '00000000-0000-4000-8000-0000000000a3',
+      reporter_id_truncated: 'a1b2c3d4',
+      reason: 'harmful',
+      severity: 4,
+      status: 'open',
+      created_at: '2026-10-13T15:00:00Z',
+      triaged_at: null,
+      reporter_context: null,
+      notes_history: [],
+    },
+    {
+      id: '00000000-0000-4000-8000-0000000000b1',
+      message_id: '00000000-0000-4000-8000-0000000000b2',
+      reporter_id: '00000000-0000-4000-8000-0000000000b3',
+      reporter_id_truncated: 'e5f6a7b8',
+      reason: 'other',
+      severity: null,
+      status: 'triaged',
+      created_at: '2026-10-12T15:00:00Z',
+      triaged_at: '2026-10-12T16:00:00Z',
+      reporter_context: 'No me ayudó con lo que pregunté.',
+      notes_history: [],
+    },
+  ],
+  total: 2,
+  page: 1,
+  page_size: 20,
+}
+
+/** Un consentimiento de cuarenta párrafos: más largo que la caja que lo muestra. */
+const CONSENTIMIENTO_LARGO = Array.from(
+  { length: 40 },
+  (_, i) =>
+    `${i + 1}. Tus datos se tratan según la Ley 1581 de 2012: puedes conocerlos, ` +
+    'actualizarlos, rectificarlos y pedir que se supriman cuando quieras.',
+).join('\n\n')
+
 async function simularColaSinLlaves(page: Page) {
   // Con `?`: el contador de pendientes del menú cuelga de la misma ruta.
   await page.route('**/api/v1/admin/safety-events?*', (r) => r.fulfill({ json: COLA_SIN_LLAVES }))
-}
-
-const RESULTADOS_DEL_ESTUDIO = {
-  sus_distribution: [
-    { bucket: '0-25', count: 1 },
-    { bucket: '26-50', count: 3 },
-    { bucket: '51-75', count: 10 },
-    { bucket: '76-100', count: 16 },
-  ],
-  sus_mean_vs_target: { mean: 74.2, target: 70 },
-  empathy_distribution: [
-    { bucket: '1', count: 0 },
-    { bucket: '2', count: 1 },
-    { bucket: '3', count: 4 },
-    { bucket: '4', count: 12 },
-    { bucket: '5', count: 13 },
-  ],
-  pct_empathy_4_or_above: 83.3,
-  cohens_d_estimate: 0.62,
-  // Un grupo por cada estado de color: efecto grande (0,82), mediano (0,55),
-  // pequeño (0,35) e insignificante (0,12) según la convención de Cohen,
-  // diferencias a los dos lados, significativo y no, y un grupo sin prueba.
-  wellbeing_pre_post_comparison: [
-    {
-      group: 'ánimo',
-      n_paired: 28,
-      n_excluded: 2,
-      mean_pre: 5.1,
-      mean_post: 6.4,
-      diff: 1.3,
-      cohens_d: 0.82,
-      p_value: 0.003,
-      test_used: 'paired_t',
-      shapiro_p: 0.21,
-      test_skipped_reason: null,
-    },
-    {
-      group: 'energía',
-      n_paired: 27,
-      n_excluded: 3,
-      mean_pre: 4.8,
-      mean_post: 5.2,
-      diff: 0.4,
-      cohens_d: 0.35,
-      p_value: 0.08,
-      test_used: 'wilcoxon',
-      shapiro_p: 0.02,
-      test_skipped_reason: null,
-    },
-    {
-      group: 'agobio',
-      n_paired: 28,
-      n_excluded: 2,
-      mean_pre: 6.2,
-      mean_post: 5.1,
-      diff: -1.1,
-      cohens_d: -0.55,
-      p_value: 0.01,
-      test_used: 'paired_t',
-      shapiro_p: 0.4,
-      test_skipped_reason: null,
-    },
-    {
-      group: 'compañía',
-      n_paired: 28,
-      n_excluded: 2,
-      mean_pre: 5.9,
-      mean_post: 6.0,
-      diff: 0.1,
-      cohens_d: 0.12,
-      p_value: 0.61,
-      test_used: 'paired_t',
-      shapiro_p: 0.3,
-      test_skipped_reason: null,
-    },
-    {
-      group: 'sueño',
-      n_paired: 4,
-      n_excluded: 26,
-      mean_pre: null,
-      mean_post: null,
-      diff: null,
-      cohens_d: null,
-      p_value: null,
-      test_used: null,
-      shapiro_p: null,
-      test_skipped_reason: 'Menos de 10 pares',
-    },
-  ],
 }
 
 test.describe('Usuarios', () => {
@@ -207,10 +163,12 @@ test.describe('Usuarios', () => {
     await sinViolaciones(page)
   })
 
+  // Las acciones viven en «Acciones sobre la cuenta» desde el 2026-10-17 (P10).
   for (const accion of ['Cambiar correo', 'Deshabilitar cuenta', /revisión clínica/]) {
     test(`la ficha · ${accion}`, async ({ page }) => {
       await page.goto('/admin/users')
       const ficha = await abrirFicha(page)
+      await ficha.getByRole('button', { name: 'Acciones sobre la cuenta' }).click()
       await ficha.getByRole('button', { name: accion }).click()
       await expect(page.getByRole('dialog')).toHaveCount(2)
       await sinViolaciones(page)
@@ -222,6 +180,7 @@ test.describe('Usuarios', () => {
       await simularFichaDesactivada(page)
       await page.goto('/admin/users')
       const ficha = await abrirFicha(page)
+      await ficha.getByRole('button', { name: 'Acciones sobre la cuenta' }).click()
       await ficha.getByRole('button', { name: accion }).click()
       await expect(page.getByRole('dialog')).toHaveCount(2)
       await sinViolaciones(page)
@@ -257,6 +216,7 @@ test.describe('Usuarios', () => {
   test('Cambiar correo · un dominio de fuera no deja enviar', async ({ page }) => {
     await page.goto('/admin/users')
     const ficha = await abrirFicha(page)
+    await ficha.getByRole('button', { name: 'Acciones sobre la cuenta' }).click()
     await ficha.getByRole('button', { name: 'Cambiar correo' }).click()
     const dialogo = page.getByRole('dialog', { name: /Cambiar el correo/ })
     await dialogo.getByLabel('Correo nuevo').fill('persona@gmail.com')
@@ -305,6 +265,36 @@ test.describe('Usuarios', () => {
   })
 })
 
+test.describe('Reportes', () => {
+  test('con y sin severidad', async ({ page }) => {
+    // La severidad de un reporte la elige el estudiante, y puede no traerla:
+    // entonces es un guion con su motivo, no «null» ni un hueco.
+    await entrarComoPersonal(page, 'admin')
+    await page.route('**/api/v1/admin/reports?*', (r) =>
+      r.fulfill({ json: REPORTES_CON_Y_SIN_SEVERIDAD }),
+    )
+    await page.goto('/admin/reports')
+    const lista = page.locator('main')
+    await expect(lista.getByRole('img', { name: /^4 — / })).toBeVisible()
+    await expect(
+      lista.getByRole('img', { name: 'Sin severidad: el estudiante no la indicó' }),
+    ).toBeVisible()
+    await sinViolaciones(page)
+  })
+
+  test('«Ver ficha» abre la ficha de quien reportó', async ({ page }) => {
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin/reports')
+    await esperarQuietud(page)
+    const verFicha = page.getByRole('link', { name: /Ver ficha del estudiante/ }).first()
+    test.skip((await verFicha.count()) === 0, 'la base local no tiene reportes')
+    await verFicha.click()
+    await expect(page).toHaveURL(/\/admin\/users\?user=/)
+    await expect(page.getByRole('dialog', { name: /Detalle de usuario/ })).toBeVisible()
+    await sinViolaciones(page)
+  })
+})
+
 test.describe('Filas desplegadas', () => {
   for (const [nombre, ruta] of [
     ['Reportes', '/admin/reports'],
@@ -335,6 +325,32 @@ test.describe('Eventos de seguridad', () => {
     await grupo.click()
     await sinViolaciones(page)
   })
+
+  for (const rol of ['clinical_reviewer', 'admin'] as const) {
+    test(`la cola en un móvil: el contador y el primer evento a la vista (${rol})`, async ({
+      page,
+    }) => {
+      // P09: en el teléfono, lo primero es cuánto falta por revisar y el
+      // primer evento; los filtros se pliegan. Antes había que bajar 900 px.
+      await page.setViewportSize({ width: 390, height: 844 })
+      await entrarComoPersonal(page, rol)
+      await page.goto('/admin/safety-events')
+      await esperarQuietud(page)
+      const contador = page.locator('.cola-estado__cifra')
+      await expect(contador).toContainText('sin revisar')
+      await expect(contador).toBeInViewport()
+      await expect(page.getByRole('button', { name: /^Filtros/ })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      )
+      const primero = page
+        .locator('main button[aria-expanded="false"]:not(.filtros-plegables__boton)')
+        .first()
+      test.skip((await primero.count()) === 0, 'la base local no tiene eventos de seguridad')
+      await expect(primero).toBeInViewport()
+      await sinViolaciones(page)
+    })
+  }
 
   test('la vista de lista', async ({ page }) => {
     await entrarComoPersonal(page, 'clinical_reviewer')
@@ -429,17 +445,21 @@ test.describe('Eventos de seguridad', () => {
 })
 
 test.describe('Otras capas', () => {
-  test('Métricas · la pestaña Estudio con resultados', async ({ page }) => {
-    // En local no hay resultados del estudio, así que sin esto las píldoras
-    // de tamaño del efecto y los valores p no se pintan nunca, y nunca se
-    // miden. Eran verde y ámbar a 3,2 y 2,2:1.
+  test('Métricas · Rendimiento con un solo día', async ({ page }) => {
+    // Con un solo día no hay línea que dibujar y salen tres fichas: P50 y P95
+    // iban en los colores 600 de las gráficas, a 3,77:1 y 3,19:1 (CAL2-03).
     await entrarComoPersonal(page, 'admin')
-    await page.route('**/api/v1/admin/metrics/study?*', (r) =>
-      r.fulfill({ json: RESULTADOS_DEL_ESTUDIO }),
+    await page.route('**/api/v1/admin/metrics/technical?*', (r) =>
+      r.fulfill({
+        json: {
+          latency_percentiles_per_day: [{ date: '2026-10-17', p50: 1250, p95: 18400, p99: 26000 }],
+          pct_turns_under_20s: 92.5,
+          tokens_per_day: [],
+        },
+      }),
     )
-    await page.goto('/admin/metrics')
-    await page.getByRole('tab', { name: 'Estudio' }).click()
-    await expect(page.getByText('ánimo', { exact: true })).toBeVisible()
+    await page.goto('/admin/metrics?tab=technical')
+    await expect(page.getByText('18,40 s')).toBeVisible()
     await sinViolaciones(page)
   })
 
@@ -491,12 +511,88 @@ test.describe('Otras capas', () => {
   })
 
   test('Configuración · el texto completo desplegado', async ({ page }) => {
+    // Con un texto más largo que su caja, que la base local puede no tener:
+    // la caja se desplaza, entra en el orden del tabulador y tiene nombre
+    // (CAL2-03). Solo se alarga el texto de la respuesta real.
     await entrarComoPersonal(page, 'admin')
+    await page.route(
+      (url) => url.pathname.endsWith('/api/v1/admin/consent-versions'),
+      async (ruta) => {
+        const real = await ruta.fetch()
+        const datos = await real.json()
+        const versiones = Array.isArray(datos) ? datos : (datos.items ?? [])
+        for (const v of versiones) v.body = CONSENTIMIENTO_LARGO
+        await ruta.fulfill({ response: real, json: datos })
+      },
+    )
     await page.goto('/admin/config')
     await page
       .getByRole('button', { name: /Ver texto completo/ })
       .first()
       .click()
+    const visor = page.getByRole('region', { name: /^Texto completo del consentimiento/ }).first()
+    await expect(visor).toHaveAttribute('tabindex', '0')
+    expect(
+      await visor.evaluate((el) => el.scrollHeight > el.clientHeight),
+      'el texto cabe en la caja: la prueba no mide nada',
+    ).toBe(true)
+    await sinViolaciones(page)
+  })
+
+  test('Resumen · con pendientes, cada uno con su camino', async ({ page }) => {
+    // P11: lo que pide atención va primero y grande, y cada cifra lleva a
+    // su sección. Se fijan las dos cifras sobre la respuesta real.
+    await entrarComoPersonal(page, 'admin')
+    await page.route('**/api/v1/admin/dashboard*', async (ruta) => {
+      const real = await ruta.fetch()
+      const datos = await real.json()
+      const kpis = datos.kpis ?? datos
+      kpis.safety_events_active = 12
+      kpis.reports_pending = 3
+      await ruta.fulfill({ response: real, json: datos })
+    })
+    await page.goto('/admin')
+    const eventos = page.getByRole('region', { name: 'Eventos sin revisar' })
+    const reportes = page.getByRole('region', { name: 'Reportes sin atender' })
+    await expect(eventos).toContainText('12')
+    await expect(reportes).toContainText('3')
+    await expect(eventos.getByRole('link')).toHaveAttribute('href', /\/admin\/safety-events/)
+    await expect(reportes.getByRole('link')).toHaveAttribute('href', /\/admin\/reports/)
+    await sinViolaciones(page)
+  })
+
+  test('Resumen · la línea de 20 s se ve aunque la media quede por debajo', async ({ page }) => {
+    // Revisión de código, hallazgo 2: el eje se calculaba solo con los datos;
+    // con una media de 12 s acababa en 15 s, y Recharts descarta la línea de
+    // referencia que queda fuera. El objetivo dejaba de verse justo cuando
+    // se cumplía.
+    await entrarComoPersonal(page, 'admin')
+    await page.route('**/api/v1/admin/dashboard*', async (ruta) => {
+      const real = await ruta.fetch()
+      const datos = await real.json()
+      const serie = [11200, 12400, 9800, 12000, 10600].map((avg_ms, i) => ({
+        date: `2026-10-1${i}`,
+        avg_ms,
+      }))
+      datos.latency_per_day_30d = serie
+      if (datos.kpis) datos.kpis.latency_avg_ms = 12000
+      else datos.latency_avg_ms = 12000
+      await ruta.fulfill({ response: real, json: datos })
+    })
+    await page.goto('/admin')
+    const servicio = page.getByRole('region', { name: 'Cómo responde Mabel' })
+    await expect(servicio.locator('.recharts-line')).toHaveCount(1)
+    await expect(servicio.locator('.recharts-reference-line')).toHaveCount(1)
+    // Y su etiqueta entera dentro del dibujo: a la derecha de la línea, el
+    // margen de 16 px la cortaba en «20».
+    // Recharts 3 pinta las etiquetas en su propia capa, fuera de la línea.
+    const etiqueta = servicio.locator('text.recharts-label', { hasText: '20 s' })
+    await expect(etiqueta).toHaveCount(1)
+    const caja = await etiqueta.boundingBox()
+    const lienzo = await servicio.locator('svg.recharts-surface').first().boundingBox()
+    expect(caja!.x + caja!.width, 'la etiqueta de 20 s se sale del dibujo').toBeLessThanOrEqual(
+      lienzo!.x + lienzo!.width,
+    )
     await sinViolaciones(page)
   })
 
@@ -618,6 +714,47 @@ test.describe('Cambiar contraseña', () => {
 })
 
 test.describe('Con el teclado', () => {
+  test('apagar la detección: el diálogo empieza en lo seguro y Escape lo deshace todo', async ({
+    page,
+  }) => {
+    // C-4: el diálogo declaraba `aria-modal` sin trampa de foco. Ahora el foco
+    // empieza en «Mantener la detección activa», Escape cierra, el interruptor
+    // vuelve a encendido y el foco vuelve a él. No se confirma nada: la base
+    // no cambia.
+    await entrarComoPersonal(page, 'admin')
+    await page.goto('/admin/config')
+    const interruptor = page.getByRole('switch', {
+      name: 'Detección de riesgo y filtro de respuestas',
+    })
+    await expect(interruptor).toBeVisible()
+    test.skip(await interruptor.isDisabled(), 'el bloqueo de estudio está puesto en la base local')
+    test.skip(
+      (await interruptor.getAttribute('aria-checked')) !== 'true',
+      'la detección ya está apagada en la base local',
+    )
+    await interruptor.focus()
+    await page.keyboard.press('Space')
+    await expect(interruptor).toHaveAttribute('aria-checked', 'false')
+    await page.keyboard.press('Tab')
+    // El «Aplicar» de al lado del interruptor: la página tiene otros.
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.textContent?.trim()))
+      .toBe('Aplicar')
+    await page.keyboard.press('Enter')
+
+    const dialogo = page.getByRole('dialog')
+    await expect(dialogo).toBeVisible()
+    await expect(
+      dialogo.getByRole('button', { name: 'Mantener la detección activa' }),
+    ).toBeFocused()
+    await sinViolaciones(page)
+
+    await page.keyboard.press('Escape')
+    await expect(dialogo).toHaveCount(0)
+    await expect(interruptor).toHaveAttribute('aria-checked', 'true')
+    await expect(interruptor).toBeFocused()
+  })
+
   test('la ficha de un estudiante se abre sin ratón, retiene el foco y lo devuelve', async ({
     page,
   }) => {
@@ -676,8 +813,14 @@ test.describe('Con el teclado', () => {
     await expect(ficha).toBeVisible()
     await esperarQuietud(page)
 
-    const cambiarCorreo = ficha.getByRole('button', { name: 'Cambiar correo' })
-    await cambiarCorreo.focus()
+    // Desde el 2026-10-17 «Cambiar correo» vive en «Acciones sobre la cuenta»
+    // (P10): el desplegable devuelve el foco a su botón antes de abrir el
+    // diálogo, y es ahí adonde tiene que volver.
+    const acciones = ficha.getByRole('button', { name: 'Acciones sobre la cuenta' })
+    await acciones.focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    await expect(ficha.getByRole('button', { name: 'Cambiar correo' })).toBeFocused()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('dialog')).toHaveCount(2)
     await page.keyboard.press('Escape')
@@ -685,7 +828,7 @@ test.describe('Con el teclado', () => {
       page.getByRole('dialog'),
       'Escape debe cerrar solo el diálogo de encima',
     ).toHaveCount(1)
-    await expect(cambiarCorreo, 'el foco no volvió al botón que abrió el diálogo').toBeFocused()
+    await expect(acciones, 'el foco no volvió al botón que abrió el diálogo').toBeFocused()
   })
 
   test('las dos fichas se anuncian con un nombre que no cambia mientras cargan', async ({
@@ -758,11 +901,15 @@ test.describe('Con el teclado', () => {
 
   test('una tarjeta del Resumen lleva a su sección con el teclado', async ({ page }) => {
     // La tarjeta era un <button> con la ayuda dentro: un control dentro de
-    // otro. Ahora el botón es el título y su capa cubre la tarjeta.
+    // otro. Después, el botón fue el título. Desde el 2026-10-17 es un enlace
+    // —navega— con el texto de adónde lleva, y su capa cubre la tarjeta.
     await entrarComoPersonal(page, 'admin')
     await page.goto('/admin')
     await esperarQuietud(page)
-    await page.getByRole('button', { name: 'Reportes sin atender' }).focus()
+    await page
+      .getByRole('region', { name: 'Reportes sin atender' })
+      .getByRole('link', { name: /Abrir los reportes/ })
+      .focus()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/\/admin\/reports$/)
   })

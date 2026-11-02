@@ -190,7 +190,7 @@ export default function CreateReviewerModal({
             <p
               style={{
                 margin: '6px 0 0',
-                fontSize: 12.5,
+                fontSize: 'var(--text-sm)',
                 color: 'var(--ink-500)',
                 lineHeight: 1.5,
               }}
@@ -222,7 +222,14 @@ export default function CreateReviewerModal({
           al conceder el rol: el nombre del rol no explica nada por sí solo, lo
           que se reparte es el permiso de ver a quién corresponde una alerta.
         */}
-        <p style={{ margin: '0 0 6px', fontSize: 12.5, color: 'var(--ink-600)', lineHeight: 1.5 }}>
+        <p
+          style={{
+            margin: '0 0 6px',
+            fontSize: 'var(--text-sm)',
+            color: 'var(--ink-600)',
+            lineHeight: 1.5,
+          }}
+        >
           Con este rol:
         </p>
         <ul
@@ -232,7 +239,7 @@ export default function CreateReviewerModal({
             display: 'flex',
             flexDirection: 'column',
             gap: 6,
-            fontSize: 12.5,
+            fontSize: 'var(--text-sm)',
             color: 'var(--ink-700)',
             lineHeight: 1.5,
           }}
@@ -250,7 +257,7 @@ export default function CreateReviewerModal({
 
         <label
           htmlFor="alta-revision-correo"
-          style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}
+          style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, marginBottom: 5 }}
         >
           Correo
         </label>
@@ -269,7 +276,7 @@ export default function CreateReviewerModal({
           style={{
             width: '100%',
             padding: '9px 11px',
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             borderRadius: 9,
             border: '1px solid var(--ink-200)',
             marginBottom: 14,
@@ -278,7 +285,7 @@ export default function CreateReviewerModal({
 
         <label
           htmlFor="alta-revision-nombre"
-          style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}
+          style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, marginBottom: 5 }}
         >
           Nombre
         </label>
@@ -297,7 +304,7 @@ export default function CreateReviewerModal({
           style={{
             width: '100%',
             padding: '9px 11px',
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             borderRadius: 9,
             border: '1px solid var(--ink-200)',
             marginBottom: 14,
@@ -306,7 +313,7 @@ export default function CreateReviewerModal({
 
         <label
           htmlFor="alta-revision-motivo"
-          style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 5 }}
+          style={{ display: 'block', fontSize: 'var(--text-sm)', fontWeight: 600, marginBottom: 5 }}
         >
           Motivo
         </label>
@@ -323,20 +330,27 @@ export default function CreateReviewerModal({
           style={{
             width: '100%',
             padding: '9px 11px',
-            fontSize: 13.5,
+            fontSize: 'var(--text-base)',
             borderRadius: 9,
             border: '1px solid var(--ink-200)',
             resize: 'vertical',
             fontFamily: 'inherit',
           }}
         />
-        <p style={{ margin: '5px 0 14px', fontSize: 11.5, color: 'var(--ink-500)' }}>
+        <p style={{ margin: '5px 0 14px', fontSize: 'var(--text-xs)', color: 'var(--ink-500)' }}>
           {motivoCorto
             ? `Mínimo ${MIN_REASON_LENGTH} caracteres.`
             : `${reason.trim().length} / ${MAX_REASON_LENGTH}`}
         </p>
 
-        <p style={{ margin: '0 0 14px', fontSize: 11.5, color: 'var(--ink-500)', lineHeight: 1.5 }}>
+        <p
+          style={{
+            margin: '0 0 14px',
+            fontSize: 'var(--text-xs)',
+            color: 'var(--ink-500)',
+            lineHeight: 1.5,
+          }}
+        >
           Le llegará un correo con un enlace para elegir su contraseña. El enlace dura 72 horas; si
           caduca, puede pedir otro con «¿Olvidaste tu contraseña?» al iniciar sesión.
         </p>
@@ -346,7 +360,7 @@ export default function CreateReviewerModal({
             role="alert"
             style={{
               margin: '0 0 12px',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               color: 'var(--danger-700)',
               background: 'var(--danger-50)',
               border: '1px solid var(--danger-200)',
@@ -369,7 +383,7 @@ export default function CreateReviewerModal({
               border: '1px solid var(--ink-200)',
               background: 'transparent',
               color: 'var(--ink-600)',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               fontWeight: 600,
               cursor: submitting ? 'not-allowed' : 'pointer',
               opacity: submitting ? 0.5 : 1,
@@ -387,7 +401,7 @@ export default function CreateReviewerModal({
               border: '1px solid var(--mabel-600)',
               background: 'var(--mabel-600)',
               color: '#fff',
-              fontSize: 12.5,
+              fontSize: 'var(--text-sm)',
               fontWeight: 600,
               cursor: puedeEnviar ? 'pointer' : 'not-allowed',
               opacity: puedeEnviar ? 1 : 0.5,

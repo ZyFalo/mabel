@@ -36,6 +36,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from app.core.config import settings
+from app.models.message import no_es_un_saludo
 from app.services.admin import metrics_service
 from app.services.admin.metrics_service import AdminMetricsService
 from scripts.medir_latencias_del_estudio import clasificar
@@ -119,11 +120,7 @@ class TestLasConsultasDeLatencia:
         # Ninguna respuesta lleva la clave `greeting`: en todas, `meta ->> 'greeting'`
         # es NULL. Con `!=` o `NOT (… = …)`, NULL deja la fila fuera, y la cifra se
         # queda sin respuestas; `IS DISTINCT FROM` da verdadero.
-        compilado = str(
-            metrics_service._sin_el_saludo().compile(
-                dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}
-            )
-        )
+        compilado = str(no_es_un_saludo().compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
         assert compilado == PREDICADO, (
             f"el predicado del saludo deja fuera las respuestas, que no llevan la clave: {compilado}"
         )

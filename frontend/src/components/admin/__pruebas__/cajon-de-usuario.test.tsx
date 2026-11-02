@@ -63,9 +63,16 @@ async function abrirElCajon() {
   render(<UserDetailDrawer userId={FICHA.id} onClose={vi.fn()} />)
   // El detalle llega por una promesa: sin esperarlo, el pie todavía no
   // tiene botones y el `click` fallaría por una razón que no es la que
-  // se está probando.
-  await screen.findByRole('button', { name: /cambiar correo/i })
+  // se está probando. Desde el 2026-10-17 las acciones viven en el
+  // desplegable «Acciones sobre la cuenta» (P10): se abre antes de elegir.
+  // Con margen: con la máquina cargada, el segundo por omisión no siempre basta.
+  await screen.findByRole('button', { name: 'Acciones sobre la cuenta' }, { timeout: 5000 })
   return usuario
+}
+
+async function elegir(usuario: ReturnType<typeof userEvent.setup>, accion: RegExp) {
+  await usuario.click(screen.getByRole('button', { name: 'Acciones sobre la cuenta' }))
+  await usuario.click(screen.getByRole('button', { name: accion }))
 }
 
 describe('Cajón de detalle de usuario', () => {
@@ -74,7 +81,7 @@ describe('Cajón de detalle de usuario', () => {
   it('«Cambiar correo» abre el modal de correo', async () => {
     const usuario = await abrirElCajon()
 
-    await usuario.click(screen.getByRole('button', { name: /cambiar correo/i }))
+    await elegir(usuario, /cambiar correo/i)
 
     const modal = await screen.findByRole('dialog', { name: CORREO })
     expect(modal).toHaveAttribute('aria-modal', 'true')
@@ -87,7 +94,7 @@ describe('Cajón de detalle de usuario', () => {
   it('«Conceder revisión clínica» NO arrastra el modal de correo', async () => {
     const usuario = await abrirElCajon()
 
-    await usuario.click(screen.getByRole('button', { name: /conceder revisión clínica/i }))
+    await elegir(usuario, /conceder revisión clínica/i)
 
     expect(
       screen.queryByRole('dialog', { name: CORREO }),
@@ -106,6 +113,17 @@ describe('Cajón de detalle de usuario', () => {
 
     expect(screen.getByLabelText('Grupo')).toBeInTheDocument()
     expect(screen.queryByLabelText(/cohorte/i)).not.toBeInTheDocument()
+  })
+
+  it('el correo va enmascarado, y el completo no aparece en ningún sitio', async () => {
+    // La ficha solo recibe `email_masked`. Lo que se protege es que nadie
+    // la cambie para pintar otro campo: la cabecera lo dice arriba de todo
+    // desde el 2026-10-17 (P10).
+    await abrirElCajon()
+
+    const ficha = screen.getByRole('dialog', { name: 'Detalle de usuario' })
+    expect(ficha.querySelector('header')).toHaveTextContent('w***@academia.umb.edu.co')
+    expect(document.body.textContent).not.toMatch(/william[^*]*@/i)
   })
 
   it('sin pulsar nada, el cajón es el único diálogo en pantalla', async () => {

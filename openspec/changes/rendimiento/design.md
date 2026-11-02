@@ -249,8 +249,61 @@ Primera visita a `/home`, caché vacía, Chromium, el build de producción servi
 | Peticiones totales | 25 | 16 |
 | Total | 3 214,7 KiB · 1 032,7 con gzip | 1 370,6 KiB · 455,0 con gzip |
 
+## Cómo quedó (2026-11-02, E-5 y PER2-05)
+
+Hecho en una rama aparte, sobre `5cdb215` (la del rediseño `institucion-en-un-sitio`, que ya trae el repaso del panel y el reintento, `comprobandoSaludo` y `useConversacionEnPantalla` de `Chat`), con un commit por grupo. Lo que se releyó (tarea 1.1, parte pendiente), lo que se apartó del diseño y lo que se añadió:
+
+**E-5, el chat**
+- **Las líneas se movieron, el diseño no.** `Chat.tsx` no se reescribió (⑨ a ⑪ siguen pospuestos), pero la suscripción está ahora en `:124` y los cuatro suscriptores que encuentra el trinquete son los de siempre: `StudentSidebarV3.tsx:550`, `Chat.tsx:124`, `SessionDetail.tsx:117` y `SessionEnd.tsx:47`. `Voice` y `Home` ya tomaban un selector por campo.
+- **Los once campos de `Chat` son los mismos que desestructuraba** (`messages`, `isStreaming`, `streamingText`, `isLoadingMessages`, `currentSession`, `loadSession`, `loadMessages`, `anadirSaludoEnMemoria`, `sendMessage`, `endSession` y `renameSession`). Lo que el encargo llamaba campos nuevos (el reintento, `turnoFallido`, y `comprobandoSaludo`) **no es del almacén**: son `useState` locales de `Chat`, y el reintento es una opción de `sendMessage` (`{ reintento: true }`). `riskDetected` ya tenía su selector aparte. Así que `useShallow` toma exactamente lo que se desestructuraba y nada se añadió.
+- **Context7 pidió autenticación** y no se pudo consultar (como en la tarea 2.2). Se leyó el zustand instalado, 5.0.11: `zustand/react/shallow` exporta `useShallow(selector)`, que guarda el último objeto y devuelve el mismo si `shallow` lo da por igual.
+- **`Chat` sigue repintándose con cada token**, y es correcto: `streamingText` es su burbuja en curso. Lo que cambia es que ya no se repinta con campos que no usa, y que `Markdown` no vuelve a analizar los mensajes terminados.
+- **El trinquete detecta también `useChatStore((s) => s)`**, que es lo mismo que el almacén entero, y no cuenta los comentarios (varias cabeceras cuentan lo que se retiró, con su nombre). Tiene su control: una prueba que le da las formas que debe y no debe reconocer.
+- **El instrumento de «análisis de Markdown»** anota cada `String.prototype.split(/\n{2,}/)`, el primer paso del tokenizador, con el texto sobre el que se hizo. Cuenta análisis, no tiempo. Su control es la burbuja en curso: tiene que sumar exactamente un análisis por token (50 de 50), o la cuenta de los mensajes terminados no mediría nada. Si alguien cambia el tokenizador, la prueba falla en el control y no en silencio.
+- **Una prueba que el diseño no tenía**: `pantallas-del-chat-siguen-al-almacen.test.tsx` (8 casos). Cambia UN campo del almacén con la pantalla montada y comprueba que se ve: `isLoadingMessages` y `currentSession` (el título y que la conversación terminó) en `Chat`; `isLoadingMessages` y `messages` en el detalle; `messages` en la despedida; y las acciones `endSession` y `renameSession`, sustituidas después de montar. Con `sessions`, `isLoadingSessions`, `saveHistoryEnabled` y `renameSession` de la barra (`barra-lateral-sin-repintados.test.tsx`) y la burbuja en curso (`hilo-durante-el-streaming.test.tsx`), cada campo de los cuatro selectores tiene un caso que falla si deja de refrescarse.
+- **Mutaciones.** M6 (la barra, dos pruebas la nombran: los 300 tokens y el trinquete), M7 (`SessionDetail` y `SessionEnd`; y `Chat`, M7c, que el diseño no nombraba), M8 y M9 caen. Propias: cada campo de los cuatro selectores **congelado** en su primer valor (`(globalThis as any).__x ??= s.campo`, lo que hace un selector al que se le cae un campo: la pantalla no da error, solo deja de actualizarse) y las cuatro acciones de `Chat` que no tienen un caso propio (`loadSession`, `loadMessages`, `anadirSaludoEnMemoria`, `sendMessage`) sustituidas por `undefined`. Todas caen.
+- **Por qué no se tocó nada más**: el panel SOS y el aviso de turno (`AvisoDeTurno`) leen sus campos igual que antes; el desplazamiento automático y `formatTime` por token se quedan como estaban (D6).
+
+**PER2-05, el sondeo del panel**
+- **Lo que cambió desde el diseño.** `Dashboard.tsx` y `adminStore.ts` se rehicieron en el repaso del panel (`repaso-del-panel`): el almacén tiene ahora `estadoDeLosContadores`, se reinicia al cambiar de cuenta y descarta la respuesta que llega a otra cuenta, y `fetchOnce` se bifurca por rol (el revisor clínico pregunta por `/admin/safety-events/pending-count`). Nada de eso toca al sondeo: el hook llama a `fetchOnce` tal cual, y los contadores del revisor quedan cubiertos con el mismo hook (hay un caso). `AdminLayout` ya no pide `startPolling` y `stopPolling`: sale de ellos, y los dos, con `polling`, `intervalId` y `POLL_INTERVAL_MS`, se retiraron de `adminStore` (nadie más los usaba).
+- **El hook es el de D11**, con tres precisiones: lee siempre la última `consulta` por una referencia (un callback que cambia de identidad en cada pintado ni reinicia el intervalo ni se pierde); un aviso de «visible» con la pestaña ya visible no hace nada, para que un aviso repetido no consulte de más; y no consulta al montarse. Un solo mecanismo —el evento `visibilitychange` y la lectura al montar—, sin la segunda guarda dentro del tic que tiene `useLlmPrewarm`: sería redundante y dejaría mutaciones equivalentes.
+- **La carga inicial queda fuera del hook y no cambia**: el Resumen sigue llamando a `fetchDashboard()` en su efecto, y `AdminLayout` a `fetchOnce()` en el suyo, aunque la pestaña se abra oculta (hay un caso para cada uno).
+- **PER3-03.** El sondeo del Resumen es solo `fetchDashboard(true)`: no pregunta por el modelo ni en cada tic ni al volver a la pestaña. La prueba que ya había (`resumen-no-despierta-al-modelo.test.tsx`) solo miraba la pestaña visible; se añaden dos casos que ocultan la pestaña, la devuelven y comprueban que `/llm/health` sigue en 1 (con el Resumen solo y con el panel entero). La mutación M22b mete `comprobarModelo()` en el sondeo y cae en esos dos y en tres de la prueba anterior.
+- **Lo que no cubre, y se deja**: el seguimiento mientras el modelo despierta (un `setTimeout` de 30 s, ocho veces como máximo, solo mientras la respuesta es `cold`) no es el refresco que pide el requisito y sigue preguntando aunque la pestaña esté oculta. Son como mucho ocho preguntas en cuatro minutos tras una comprobación que ya vio el modelo frío. Si el PO quiere que también espere a la pestaña visible, es un cambio aparte en `Dashboard.tsx`.
+- **Pruebas**: `hooks/__pruebas__/sondeo-visible.test.tsx` (10 casos, con temporizadores falsos), `pages/admin/__pruebas__/resumen-con-la-pestana-oculta.test.tsx` (12, con el Resumen y `AdminLayout` reales, solos y juntos, y con la revisora clínica) y la ayuda `src/test/pestana-visible.ts`. Antes del arreglo caían 7 de los 12 (los de pestaña oculta, la vuelta y la pantalla abierta oculta); los otros 5 son los controles de «como hoy» y de PER3-03.
+- **Mutaciones.** M19 (el hilo sin la guarda: no detenerse al ocultar), M20 (no consultar al volver), M21 (`AdminLayout` vuelve a su `setInterval`) y M22 (el Resumen vuelve a su `setInterval`) caen. Propias: M19b (arrancar sin mirar la visibilidad), M20b (no reanudar), M20c (consultar ante un aviso repetido), M21b (el menú sin carga inicial), M21c (el menú cada 30 s), M22b (el sondeo pregunta por el modelo), M22c (el Resumen sin carga inicial) y las del gancho (no limpiar al desmontar, no quitar el oyente, no actualizar la última consulta). Todas caen.
+- **`admin-ui` no se toca**, como decía D11: «Auto-refresh cada 30 s» sigue siendo cierto con la pestaña visible.
+
+### Mediciones del 2026-11-02 (E-5 y PER2-05)
+
+Con Vitest y jsdom, contando (no el tiempo). Un hilo de 20 mensajes de Mabel y 20 de la persona, y una respuesta de 50 tokens, cada uno su propio commit; para la barra, 300 tokens.
+
+| | Antes | Después |
+|---|---|---|
+| Repintados de la barra lateral por 300 tokens | 302 (300 de los tokens y 2 del principio y el fin de la respuesta) | 0 |
+| Análisis de `Markdown` de los mensajes terminados, en 51 commits | 1 020 (20 por commit) | 0 |
+| Análisis de `Markdown` de la burbuja en curso | 50 (uno por token) | 50 (uno por token) |
+| Análisis por token (20 mensajes terminados + la burbuja) | 21 | 1 |
+
+**PER2-05.** Llamadas a `/admin/dashboard` en cinco minutos, con temporizadores falsos, contando también la de entrada:
+
+| | Antes | Después |
+|---|---|---|
+| Resumen, pestaña visible | 11 | 11 |
+| Menú, pestaña visible | 6 | 6 |
+| Resumen y menú juntos, visible | 17 | 17 |
+| Resumen, pestaña oculta tras la carga | 10 más | 0 más |
+| Menú, pestaña oculta tras la carga | 5 más | 0 más |
+| Resumen y menú juntos, oculta | 15 más | 0 más |
+| Al volver a la pestaña | nada hasta el siguiente tic | 2 en el acto (una del Resumen y una del menú) |
+
+**No medido: el tiempo de commit de `Chat` por token con la CPU ×4.** Pide Chromium y no se montó nada para eso (un `Profiler` en jsdom no se parece al navegador de un teléfono). Queda para quien lo haga con Playwright; si sale alto, el siguiente paso sigue siendo el de D6: memoizar cada burbuja y compartir un `Intl.DateTimeFormat`, con la guarda de `fechaDelEstudiante`.
+
 ## Risks / Trade-offs
 
+- **[Revisión de código del 2026-11-02, E-5 y PER2-05]** Cuatro arreglos: el menú deja de dar por buena una medida tras más de un intervalo oculta (`alVolverTarde`, para que la cola no diga «Nada sin revisar» con una cifra de hace horas); solo la última medida escribe, en el almacén y en el Resumen; una vuelta a la pestaña antes de medio intervalo no consulta; y una consulta que falla no detiene el sondeo. El seguimiento en frío del Resumen ya no pregunta con la pestaña oculta ni gasta sus intentos. Quedan a sabiendas:
+  - **El menú sigue pidiendo `/admin/dashboard` entero para leer dos cifras**, y con el Resumen abierto se suman las dos llamadas. Una ruta ligera de contadores, como la que ya tiene el revisor, es un cambio aparte; la pestaña oculta era lo que este cambio prometía.
+  - **La barra lateral no se entera del cambio de día durante una conversación.** Antes el primer token del día nuevo la repintaba de paso, y ahora sigue diciendo «Hoy» hasta que cambie la lista. Es solo visual, y no justifica un temporizador hasta medianoche.
 - **[El dibujo cambia con la optimización]** → Lo mitigan cuatro cosas:
   - la precisión elegida por medición (D2);
   - una prueba del lienzo de cada capa;

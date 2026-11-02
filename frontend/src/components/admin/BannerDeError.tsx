@@ -1,48 +1,45 @@
 /**
- * El aviso de que algo no se pudo cargar, una sola vez.
+ * El aviso de que algo no se pudo cargar, una sola vez en todo el panel.
  *
- * Estaba copiado, byte a byte, en seis sitios: Dashboard, Reportes, Usuarios,
- * Eventos de seguridad, Bitácora y Configuración. Lo único que cambiaba entre
- * ellos era a qué función llamaba «Reintentar». Treinta líneas de estilos en
- * línea, idénticas, repetidas media docena de veces.
+ * Estaba copiado en seis sitios. Los cuatro listados lo adoptaron el
+ * 2026-09-21; el Resumen, Configuración, las pestañas de Métricas y las dos
+ * fichas laterales, el 2026-10-17 (⑬, cambio `repaso-del-panel`). Con eso la
+ * adopción está completa: `capa-compartida-del-panel.test.ts` falla si vuelve
+ * una copia.
  *
- * ADOPTADO HOY en los cuatro listados —Usuarios, Reportes, Eventos de
- * seguridad y Bitácora—. SIGUEN con su copia en línea: `Dashboard.tsx:611`,
- * `Config.tsx:1173` y `:2492`, y `Metrics.tsx:149`. No son un descuido de
- * esta migración: esas tres páginas no pasaron por ella porque no son
- * listados, y migrarlas es trabajo pendiente. Se dice aquí para que nadie
- * lea esta cabecera, dé la duplicación por resuelta y deje de mirar.
+ * El aviso de «Detección de riesgo apagada» de Configuración NO es esto: no
+ * es un error de carga sino un estado que dura y que lleva su propia acción.
  *
- * Dos cosas que este componente hace y las seis copias no hacían:
+ * Tres cosas que este componente hace y las copias no hacían:
  *
- * 1. **El botón dice QUÉ reintenta.** Las seis ponían `Reintentar` a secas.
- *    Con un lector de pantalla, seis pantallas distintas anunciaban el mismo
- *    botón sin contexto; y en la Bitácora, donde el aviso convive con los
- *    filtros, no quedaba claro si reintentaba la consulta o la reiniciaba.
- *    Ahora el nombre accesible lo dice, sin alargar lo que se ve.
- *
+ * 1. **El botón dice QUÉ reintenta.** Con un lector de pantalla, seis
+ *    pantallas anunciaban el mismo «Reintentar» sin contexto. El nombre
+ *    accesible lo dice, sin alargar lo que se ve.
  * 2. **Es opcional reintentar.** Hay errores que no se arreglan repitiendo
- *    —un 403, por ejemplo— y ofrecer el botón invita a insistir en balde.
+ *    —un 403— y una ficha que no abre se cierra y se vuelve a abrir.
+ * 3. **Admite un título** para cuando el mensaje del servidor no basta para
+ *    entender qué falló: «No se pudo abrir la ficha».
  *
- * Sobre `role="alert"`: se conserva de las seis copias y es correcto. El
- * aviso aparece después de una acción del usuario y hay que interrumpirle;
- * no es contenido que ya estuviera ahí.
+ * `role="alert"`: el aviso aparece tras una acción y hay que interrumpir.
  */
 interface BannerDeErrorProps {
   /** Ya formateado con `formatApiError`, nunca el `detail` en crudo. */
   mensaje: string
+  /** Qué falló, en una frase corta. Va en negrita, encima del mensaje. */
+  titulo?: string
   /** Si se omite, no se ofrece reintentar. */
   onReintentar?: () => void
   /**
    * Qué se vuelve a pedir, en minúscula y sin artículo: «la lista de
-   * usuarios», «el registro de auditoría». Solo lo oye quien usa un lector
-   * de pantalla; en la pantalla se sigue leyendo «Reintentar».
+   * usuarios», «el resumen». Solo lo oye quien usa un lector de pantalla; en
+   * la pantalla se sigue leyendo «Reintentar».
    */
   queSeReintenta?: string
 }
 
 export default function BannerDeError({
   mensaje,
+  titulo,
   onReintentar,
   queSeReintenta,
 }: BannerDeErrorProps) {
@@ -60,16 +57,22 @@ export default function BannerDeError({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 12,
+        flexWrap: 'wrap',
+        gap: 8,
       }}
     >
-      <span>{mensaje}</span>
+      <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+        {titulo && <p style={{ margin: '0 0 2px', fontWeight: 700 }}>{titulo}</p>}
+        <span>{mensaje}</span>
+      </div>
       {onReintentar && (
         <button
           type="button"
           onClick={onReintentar}
           aria-label={queSeReintenta ? `Reintentar cargar ${queSeReintenta}` : undefined}
           style={{
+            minHeight: 28,
+            padding: '2px 4px',
             fontSize: 12,
             fontWeight: 600,
             color: 'var(--danger-700)',

@@ -129,7 +129,6 @@ test.describe('Las preferencias se guardan solas', () => {
           voice_enabled: true,
           voice_mode_enabled: true,
           tts_enabled: true,
-          subtitles: true,
         },
       },
     })
@@ -152,7 +151,9 @@ test.describe('Las preferencias se guardan solas', () => {
     expect(acc.voice_enabled, 'el maestro no se guardó apagado').toBe(false)
     expect(acc.tts_enabled, 'apagar la voz borró la lectura en el chat').toBe(true)
     expect(acc.voice_mode_enabled, 'apagar la voz borró el modo voz').toBe(true)
-    expect(acc.subtitles, 'apagar la voz borró el resaltado').toBe(true)
+    // El resaltado de palabras ya no es una preferencia: está siempre encendido
+    // en el chat (decisión 49), y el servidor no guarda su clave.
+    expect(acc.subtitles, 'el servidor volvió a guardar una preferencia retirada').toBeUndefined()
 
     // Y al volver a encenderla, el estudiante recupera lo que tenía.
     await maestro.click()
@@ -176,7 +177,6 @@ test.describe('Las preferencias se guardan solas', () => {
           voice_enabled: true,
           voice_mode_enabled: true,
           tts_enabled: true,
-          subtitles: true,
         },
       },
     })

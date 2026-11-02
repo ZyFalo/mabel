@@ -15,13 +15,17 @@
 -- nadie usando la aplicación, y con el bloqueo del estudio todavía apagado, que
 -- se enciende después. Los pasos, en `docs/DEPLOY_RUNBOOK.md` §7.ter.
 --
+-- Y con la migración 016 (`016_retiro_del_estudio`) ya aplicada: este bloque
+-- conoce las 13 tablas del modelo que quedan, no `survey_responses` ni
+-- `empathy_ratings`, que esa migración borra. Si la base todavía las tiene (el
+-- despliegue no ha corrido), la guarda 3 aborta nombrándolas y no guarda nada.
+--
 -- Qué BORRA:
 --   - Todas las cuentas de estudiante, con sus consentimientos, sus preferencias
 --     y sus enlaces de contraseña.
 --   - Todas las conversaciones, sean de quien sean, con sus mensajes, sus
 --     adjuntos, su check-in y sus valoraciones.
---   - Todos los eventos de seguridad, los reportes de mensajes, las valoraciones
---     de empatía y las respuestas de los instrumentos del estudio.
+--   - Todos los eventos de seguridad y los reportes de mensajes.
 --   - Los enlaces de contraseña que el personal ya usó.
 --   - De la bitácora, todo lo que no está en la lista de abajo.
 --
@@ -103,13 +107,13 @@ DECLARE
   tablas         CONSTANT text[] := ARRAY[
     'users', 'consents', 'preferences', 'password_reset_tokens',
     'sessions', 'messages', 'attachments', 'session_ratings',
-    'message_reports', 'empathy_ratings', 'safety_events', 'survey_responses',
-    'audit_logs', 'system_config', 'consent_versions'];
+    'message_reports', 'safety_events', 'audit_logs', 'system_config',
+    'consent_versions'];
   -- Las que se vacían enteras, en este orden: lo que cuelga de otra fila, antes
   -- que ella, para que nada se vaya por una cascada sin contarlo.
   vaciadas       CONSTANT text[] := ARRAY[
-    'attachments', 'empathy_ratings', 'message_reports', 'safety_events',
-    'session_ratings', 'messages', 'sessions', 'survey_responses'];
+    'attachments', 'message_reports', 'safety_events', 'session_ratings',
+    'messages', 'sessions'];
   -- Las que se conservan enteras. De las demás se borra lo que dicen los pasos 5 a 7.
   intactas       CONSTANT text[] := ARRAY['system_config', 'consent_versions'];
   actor          uuid;
@@ -164,8 +168,8 @@ BEGIN
     FROM users;
 
   -- 4. Las que se vacían enteras: las conversaciones de todas las cuentas, con
-  --    sus mensajes, sus adjuntos y sus valoraciones; los eventos, los
-  --    reportes, las valoraciones de empatía y los instrumentos del estudio.
+  --    sus mensajes, sus adjuntos y sus valoraciones; los eventos y los
+  --    reportes.
   FOREACH tabla IN ARRAY vaciadas LOOP
     EXECUTE format('DELETE FROM %I', tabla);
     GET DIAGNOSTICS n = ROW_COUNT;

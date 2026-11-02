@@ -96,9 +96,13 @@ class UserAdminDetail(BaseModel):
 
     # Preferences flags (no content) — admin sees flags only
     save_history: bool | None = None
+    # La voz, leída de `preferences.accessibility` como la lee la app del
+    # estudiante (`users_service._voz_del_estudiante`, DEF-03): si Mabel le lee
+    # las respuestas en voz alta y si tiene el micrófono. `None`: no se sabe.
+    # Sin `voice` desde el 2026-10-17: la voz es femenina por defecto y no se
+    # elige (decisión 24 del PO).
     tts_enabled: bool | None = None
     asr_enabled: bool | None = None
-    voice: str | None = None
     notifications_email: bool | None = None
 
     # Statistics
@@ -613,49 +617,3 @@ class LLMInfoResponse(BaseModel):
     timeout_ms: int
     last_test: LLMLastTestInfo | None = None
     engines: list[LLMEngineInfo] = []
-
-
-# --- Fase 5: importación de los instrumentos del estudio ---
-
-
-class StudyImportRowResult(BaseModel):
-    """Veredicto de UNA fila del archivo, en el orden en que venía.
-
-    `line` es el número de línea física del archivo **contando la
-    cabecera**, no el índice de la fila: quien corrige el CSV lo abre en
-    una hoja de cálculo, donde la cabecera es la línea 1 y el primer dato
-    la 2. Devolver un índice de fila obligaría a sumar uno a mano en cada
-    corrección.
-
-    `reason` va siempre en español y dice qué arreglar. Cuando una fila
-    falla por varios motivos se devuelven todos unidos por «; » — quien
-    importa quiere ver los ocho problemas de una vez, no descubrirlos de
-    uno en uno subiendo el archivo ocho veces.
-    """
-
-    line: int
-    status: Literal["create", "update", "rejected"]
-    reason: str | None = None
-    # Los valores tal y como venían en el archivo (sin normalizar), para
-    # que la pantalla pueda enseñar la fila junto al motivo del rechazo.
-    raw: dict[str, str]
-
-
-class StudyImportReport(BaseModel):
-    """Informe de una importación, idéntico en previsualización y en firme.
-
-    Los contadores conservan el nombre `will_*` en los dos modos a
-    propósito: el frontend sube el archivo dos veces (una con
-    `dry_run=true` para previsualizar y otra con `dry_run=false` para
-    confirmar) y así programa contra UN solo tipo. Con `dry_run=false`
-    léase «creadas» y «actualizadas» — son las que de verdad se
-    escribieron.
-    """
-
-    kind: Literal["surveys", "empathy"]
-    dry_run: bool
-    total_rows: int
-    will_create: int
-    will_update: int
-    rejected: int
-    rows: list[StudyImportRowResult]

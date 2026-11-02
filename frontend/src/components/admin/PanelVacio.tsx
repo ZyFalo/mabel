@@ -1,36 +1,50 @@
 /**
- * El hueco donde iría una gráfica que no tiene datos.
+ * El hueco donde iría una gráfica que no tiene datos, una sola forma en todo
+ * el panel.
  *
- * Es el componente más reutilizado del panel —diez usos solo en Métricas— y
- * el único que claramente faltaba en la capa compartida. Vivía dentro de
- * `Metrics.tsx:84`, así que ninguna otra pantalla podía usarlo aunque lo
- * necesitara.
+ * Hasta el 2026-10-17 había cuatro: esta (doce usos en Métricas), el
+ * `EmptyChart` del Resumen, el «Sin datos suficientes» de los tres envoltorios
+ * de gráficas y un hueco en línea de Métricas (⑬, CON2-01b). Gana esta, que
+ * es la que más pantallas usaban; del Resumen hereda el `titulo`.
  *
- * `altura` no es opcional a propósito: el panel tiene que ocupar EXACTAMENTE
- * lo que ocuparía la gráfica que sustituye. Si encoge, la página entera da
- * un salto cuando los datos llegan o dejan de llegar, y quien está leyendo
- * pierde el sitio.
+ * `altura` no es opcional a propósito: el hueco tiene que ocupar EXACTAMENTE
+ * lo que ocuparía la gráfica. Si encoge, la página da un salto cuando los
+ * datos llegan o dejan de llegar, y quien está leyendo pierde el sitio.
  *
- * El texto lo pone quien lo usa, y esa es la parte importante: los diez usos
- * de Métricas explican POR QUÉ está vacío —«la pregunta es reciente: las
- * conversaciones anteriores no la incluían»— en lugar de un «sin datos» que
- * deja a quien mira sin saber si es un fallo o es así.
+ * El texto lo pone quien lo usa, y esa es la parte importante: explica POR
+ * QUÉ está vacía —«nadie ha abierto una conversación en los últimos 30
+ * días»— y no un «sin datos» que deja sin saber si es un fallo o es así.
  */
 import type { ReactNode } from 'react'
 
 interface PanelVacioProps {
   /** Los mismos píxeles que ocuparía la gráfica ausente. */
   altura: number
+  /** Qué falta, en pocas palabras: «Todavía no hay conversaciones». */
+  titulo?: string
+  /** Por qué falta y, si se puede hacer algo, qué. */
   children: ReactNode
 }
 
-export default function PanelVacio({ altura, children }: PanelVacioProps) {
+export default function PanelVacio({ altura, titulo, children }: PanelVacioProps) {
   return (
     <div
-      className="flex items-center justify-center text-center text-[12px] text-ink-500 leading-relaxed"
-      style={{ height: altura, padding: '0 16px' }}
+      className="flex flex-col items-center justify-center text-center leading-relaxed"
+      style={{ height: altura, padding: '0 16px', gap: 6 }}
     >
-      <span style={{ maxWidth: 320 }}>{children}</span>
+      {titulo && (
+        <p
+          style={{
+            margin: 0,
+            fontSize: 'var(--text-sm)',
+            fontWeight: 600,
+            color: 'var(--ink-600)',
+          }}
+        >
+          {titulo}
+        </p>
+      )}
+      <span style={{ maxWidth: 380, fontSize: 12, color: 'var(--ink-500)' }}>{children}</span>
     </div>
   )
 }

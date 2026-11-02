@@ -93,7 +93,6 @@ async def test_el_par_contradictorio_se_guarda_intacto(service, repo):
                 "voice_enabled": False,
                 "tts_enabled": True,
                 "voice_mode_enabled": True,
-                "subtitles": True,
             }
         ),
     )
@@ -102,23 +101,21 @@ async def test_el_par_contradictorio_se_guarda_intacto(service, repo):
     assert guardado["voice_enabled"] is False
     assert guardado["tts_enabled"] is True, "se volvió a borrar la elección del estudiante"
     assert guardado["voice_mode_enabled"] is True
-    assert guardado["subtitles"] is True
 
 
 async def test_apagar_y_encender_el_maestro_devuelve_lo_que_habia(service, repo):
     """El caso que reportó el PO, escrito como ocurrió.
 
-    El estudiante tenía el modo voz y los subtítulos puestos. Apaga «Voz de
+    El estudiante tenía el modo voz y la lectura puestos. Apaga «Voz de
     Mabel», la vuelve a encender, y lo que había tiene que seguir ahí. Con
-    la coerción puesta volvía con los tres ajustes en `false` y el botón de
-    voz desaparecido de la cabecera.
+    la coerción puesta volvía con los ajustes en `false` y el botón de voz
+    desaparecido de la cabecera.
     """
     user_id = uuid.uuid4()
     elegido = {
         "voice_enabled": True,
         "tts_enabled": True,
         "voice_mode_enabled": True,
-        "subtitles": True,
     }
 
     # 1. Lo que el estudiante había configurado.
@@ -128,7 +125,6 @@ async def test_apagar_y_encender_el_maestro_devuelve_lo_que_habia(service, repo)
     await service.upsert_preferences(user_id, UpdatePreferencesRequest(accessibility={"voice_enabled": False}))
     assert repo.estado["tts_enabled"] is True, "apagar el maestro borró lo que colgaba de él"
     assert repo.estado["voice_mode_enabled"] is True
-    assert repo.estado["subtitles"] is True
 
     # 3. Lo vuelve a encender: recupera exactamente lo de antes.
     await service.upsert_preferences(user_id, UpdatePreferencesRequest(accessibility={"voice_enabled": True}))
@@ -148,7 +144,6 @@ async def test_el_maestro_encendido_respeta_lo_que_el_estudiante_eligio(service,
                 "voice_enabled": True,
                 "tts_enabled": True,
                 "voice_mode_enabled": False,
-                "subtitles": True,
             }
         ),
     )
@@ -156,27 +151,30 @@ async def test_el_maestro_encendido_respeta_lo_que_el_estudiante_eligio(service,
     guardado = repo.escrito["accessibility"]
     assert guardado["tts_enabled"] is True
     assert guardado["voice_mode_enabled"] is False
-    assert guardado["subtitles"] is True
 
 
 async def test_los_ajustes_ajenos_a_la_voz_siguen_pasando_intactos(service, repo):
-    """El servicio no reinterpreta ninguna clave de `accessibility`."""
+    """El servicio no reinterpreta ninguna clave de `accessibility`.
+
+    Hasta el 2026-10-17 el ejemplo era `font_size`, que se retiró con la
+    decisión 25 y el esquema ya no deja pasar (`test_preferencias_retiradas.py`).
+    """
     await service.upsert_preferences(
         uuid.uuid4(),
         UpdatePreferencesRequest(
             accessibility={
                 "voice_enabled": False,
                 "tts_enabled": True,
-                "high_contrast": True,
-                "font_size": "large",
+                "otra_preferencia": True,
+                "tema": "claro",
             }
         ),
     )
 
     guardado = repo.escrito["accessibility"]
     assert guardado["tts_enabled"] is True
-    assert guardado["high_contrast"] is True
-    assert guardado["font_size"] == "large"
+    assert guardado["otra_preferencia"] is True
+    assert guardado["tema"] == "claro"
 
 
 async def test_no_se_inventan_claves_que_el_cliente_no_mando(service, repo):
@@ -197,10 +195,10 @@ async def test_no_se_inventan_claves_que_el_cliente_no_mando(service, repo):
 async def test_accessibility_sin_el_maestro_se_guarda_tal_cual(service, repo):
     await service.upsert_preferences(
         uuid.uuid4(),
-        UpdatePreferencesRequest(accessibility={"tts_enabled": True, "subtitles": True}),
+        UpdatePreferencesRequest(accessibility={"tts_enabled": True, "voice_mode_enabled": False}),
     )
 
-    assert repo.escrito["accessibility"] == {"tts_enabled": True, "subtitles": True}
+    assert repo.escrito["accessibility"] == {"tts_enabled": True, "voice_mode_enabled": False}
 
 
 async def test_las_demas_preferencias_no_se_ven_afectadas(service, repo):

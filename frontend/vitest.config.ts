@@ -1,6 +1,13 @@
 /// <reference types="vitest" />
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+
+// La misma versión que pone `vite.config.js` al compilar, de `package.json`:
+// las pruebas leen `__APP_VERSION__` como el build.
+const { version: VERSION_DE_LA_APP } = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+) as { version: string }
 
 /**
  * Configuración de las pruebas, deliberadamente SEPARADA de
@@ -14,6 +21,9 @@ import react from '@vitejs/plugin-react'
  */
 export default defineConfig({
   plugins: [react()],
+  define: {
+    __APP_VERSION__: JSON.stringify(VERSION_DE_LA_APP),
+  },
   test: {
     environment: 'jsdom',
     globals: true,

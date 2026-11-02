@@ -67,9 +67,6 @@ const AdminSafetyEvents = lazy(
   conRecargaSiFaltaElTrozo('SafetyEvents', () => import('./pages/admin/SafetyEvents')),
 )
 const AdminConfig = lazy(conRecargaSiFaltaElTrozo('Config', () => import('./pages/admin/Config')))
-const AdminStudyImports = lazy(
-  conRecargaSiFaltaElTrozo('StudyImports', () => import('./pages/admin/StudyImports')),
-)
 const AdminAuditLogs = lazy(
   conRecargaSiFaltaElTrozo('AuditLogs', () => import('./pages/admin/AuditLogs')),
 )
@@ -239,7 +236,7 @@ export default function App() {
             React reconcilia el árbol por posición y tipo — react-router
             no pone `key` en las rutas renderizadas —, así que al saltar
             de un bloque al otro solo cambia la página de dentro:
-            AdminLayout conserva su instancia y no reinicia el polling
+            AdminLayout conserva su instancia y no reinicia el sondeo
             del contador ni el estado del cajón móvil. Si alguien anida
             un bloque un nivel más hondo que el otro, eso se rompe y el
             síntoma es un parpadeo del panel al navegar. */}
@@ -305,19 +302,6 @@ export default function App() {
                   element={
                     <Panel>
                       <AdminMetrics />
-                    </Panel>
-                  }
-                />
-                {/* Carga de los instrumentos del estudio (SUS, bienestar
-                  antes/después y la rúbrica de empatía). Va en el bloque
-                  de solo administrador a propósito: escribe en las tablas
-                  de investigación y puede SUSTITUIR respuestas ya
-                  guardadas, así que no es trabajo del revisor clínico. */}
-                <Route
-                  path="/admin/study-imports"
-                  element={
-                    <Panel>
-                      <AdminStudyImports />
                     </Panel>
                   }
                 />

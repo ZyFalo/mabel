@@ -4,18 +4,18 @@ Per the Consentimiento Informado v1.0 (Ley 1581/2012), users opt into one
 of two scopes when accepting consent:
 
 - ``solo_uso``: their data only powers the system they're using; it does
-  NOT enter aggregated analytics, dashboards, the empathy-rating
-  aggregates, or CSV exports tied to the research/thesis.
+  NOT enter aggregated analytics, dashboards, or CSV exports tied to the
+  research/thesis.
 - ``uso_mejora_anon``: in addition to operating the system, their
   *anonymized* data may be used to improve the service and inform the
   research (Fase 8.1).
 
 Until this helper landed, the scope choice was decorative — every admin
-metric and every empathy-rating aggregate pulled from the full user
-table regardless of scope, which means a user who explicitly chose
-``solo_uso`` still saw their check-ins flow into ``metrics_wellbeing``,
-their ratings flow into the empathy distribution, etc. That breaks the
-purpose-limitation principle of Ley 1581/2012.
+metric pulled from the full user table regardless of scope, which means a
+user who explicitly chose ``solo_uso`` still saw their check-ins flow into
+``metrics_wellbeing``, their survey scores into the study tab, etc. That
+breaks the purpose-limitation principle of Ley 1581/2012. (The study tab and
+the tables behind it were retired on 2026-10-18, change ``retiro-del-estudio``.)
 
 This module is the single source of truth for "who is research-eligible".
 All admin services that compute research/analytics surfaces import
@@ -24,18 +24,15 @@ All admin services that compute research/analytics surfaces import
 # Matrix of which surfaces use this filter
 
 Filtered (research / thesis / dashboard aggregations):
-- ``AdminMetricsService.metrics_usage / wellbeing / technical / study``
+- ``AdminMetricsService.metrics_usage / wellbeing / technical``
   (``wellbeing`` is only the session ratings since 2026-10-17: the admin
   panel no longer reads the check-in, change ``alcances-del-admin``)
-- ``AdminMetricsService.export_csv`` (``usage``, ``technical`` and
-  ``study``; there is no ``wellbeing`` CSV any more)
-- ``AdminMetricsService.dashboard_kpis`` (sus_avg, sessions_per_day_30d,
+- ``AdminMetricsService.export_csv`` (``usage`` and ``technical``; there is
+  no ``wellbeing`` or ``study`` CSV any more)
+- ``AdminMetricsService.dashboard_kpis`` (sessions_per_day_30d,
   latency_per_day_30d, rating_avg_30d)
 - ``scripts/checkins_de_la_tesis.py``: the thesis' check-ins, once, at the
   close of the study
-- ``EmpathyRatingRepository.stats`` (distribución de empatía de la
-  pestaña «Estudio»; la cola de calificación que también usaba este
-  filtro se retiró del panel admin en 2026-09-13)
 
 NOT filtered (operational / legal safety surfaces that must include
 everyone regardless of consent scope):

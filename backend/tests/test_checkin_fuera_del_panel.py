@@ -43,7 +43,7 @@ from tests.support import FakeAsyncSession, make_user
 from tests.test_eventos_sin_llaves import _ResultadoVacio
 
 COLUMNAS_DEL_CHECKIN = ("checkin_payload", "checkin_completed_at")
-PESTANAS_CON_CSV = ("usage", "technical", "safety", "study")
+PESTANAS_CON_CSV = ("usage", "technical", "safety")
 APP = pathlib.Path(__file__).resolve().parents[1] / "app"
 
 
@@ -84,7 +84,7 @@ class _SesionQueGuardaTodo:
 
 
 async def _todo_lo_que_pregunta_el_panel(monkeypatch) -> list[str]:
-    """Las sentencias del Resumen, las cinco pestañas y los cuatro CSV."""
+    """Las sentencias del Resumen, las cuatro pestañas y los tres CSV."""
 
     async def conjunto(db):
         return [uuid.uuid4()]
@@ -97,7 +97,6 @@ async def _todo_lo_que_pregunta_el_panel(monkeypatch) -> list[str]:
     await servicio.metrics_wellbeing(None, None)
     await servicio.metrics_technical(None, None)
     await servicio.metrics_safety(None, None)
-    await servicio.metrics_study()
     for pestana in PESTANAS_CON_CSV:
         _ = [fila async for fila in servicio.export_csv(pestana, None, None)]
     return db.sentencias
@@ -123,7 +122,7 @@ class TestNingunaConsultaLeeElCheckin:
         servicio = AdminMetricsService(db)
         await servicio.dashboard_kpis(cohort="una-persona")
         await servicio.metrics_wellbeing(None, None, cohort="una-persona")
-        for pestana in ("usage", "technical", "study"):
+        for pestana in ("usage", "technical"):
             _ = [fila async for fila in servicio.export_csv(pestana, None, None, cohort="una-persona")]
 
         assert db.sentencias, "la premisa falló: no hubo consultas"

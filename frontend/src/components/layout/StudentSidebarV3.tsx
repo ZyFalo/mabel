@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ChevronLeft,
@@ -18,7 +19,8 @@ import { useAuthStore } from '../../stores/authStore'
 import { usePreferencesStore } from '../../stores/preferencesStore'
 import { useToastStore } from '../../stores/toastStore'
 import { SkeletonText } from '../ui/Skeleton'
-import UmbAvatar from '../ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../ui/EscudoDeLaInstitucion'
+import { INSTITUCION } from '../../constants/institucion'
 import UserMenu from './UserMenu'
 import SessionSearchModal from '../chat/SessionSearchModal'
 import ConfirmDeleteSessionModal from '../chat/ConfirmDeleteSessionModal'
@@ -89,6 +91,20 @@ function formatRelative(dateStr: string) {
     return d.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
   }
   return d.toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })
+}
+
+/**
+ * El nombre de una conversación que todavía no tiene título (Mabel lo pone
+ * tras el primer intercambio, y sin historial no lo pone nunca). Era
+ * «Sesión 07:44 p. m.»: el estudiante tiene conversaciones, no sesiones
+ * (P05). «de la» para la una: «de la 01:30 p. m.», no «de las».
+ */
+function nombrePorDefecto(startedAt: string): string {
+  const d = new Date(startedAt)
+  if (d.toDateString() !== new Date().toDateString())
+    return `Conversación del ${formatRelative(startedAt)}`
+  const hora = formatRelative(startedAt)
+  return `Conversación de ${d.getHours() % 12 === 1 ? 'la' : 'las'} ${hora}`
 }
 
 function formatDuration(start: string, end: string | null) {
@@ -249,7 +265,7 @@ function SessionRow({
   renombrando,
   onRename,
 }: SessionRowProps) {
-  const title = session.topic_hint || `Sesión ${formatRelative(session.started_at)}`
+  const title = session.topic_hint || nombrePorDefecto(session.started_at)
   const [hovered, setHovered] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
@@ -424,18 +440,19 @@ function SessionRow({
         <MoreVertical size={14} />
       </button>
 
-      {/* Menú flotante con las dos opciones aprobadas por el agente
-          ético (2026-05-23): copy literal honesto vs eufemismos. */}
+      {/* Las opciones aprobadas por el agente ético (2026-05-23): copy
+          literal honesto vs eufemismos.
+
+          Se abren EN EL FLUJO, bajo la fila, y las conversaciones de debajo
+          bajan. Flotaban encima de las vecinas y las dejaban tapadas a
+          medias: axe medía 18 × 54 px y 243 × 16,5 px libres de dos filas,
+          menos de los 24 que pide WCAG 2.5.8 (DEF-21, 2026-10-17). */}
       {menuOpen && (
         <div
           role="menu"
           className="scale-in"
           style={{
-            position: 'absolute',
-            top: 32,
-            right: 6,
-            zIndex: 50,
-            minWidth: 220,
+            margin: '2px 4px 6px',
             background: '#fff',
             border: '1px solid var(--ink-200)',
             borderRadius: 10,
@@ -530,8 +547,21 @@ export default function StudentSidebarV3({
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const profileButtonRef = useRef<HTMLButtonElement | null>(null)
+  // Solo los campos que esta barra pinta o usa, con `useShallow`: la barra está
+  // montada durante toda la conversación, y con el almacén entero cada token de
+  // la respuesta (`streamingText`) la repintaba (E-5). Un campo nuevo que pinte
+  // tiene que entrar aquí; `barra-lateral-sin-repintados.test.tsx` vigila los
+  // que ya están.
   const { sessions, loadSessions, isLoadingSessions, saveHistoryEnabled, renameSession } =
-    useChatStore()
+    useChatStore(
+      useShallow((s) => ({
+        sessions: s.sessions,
+        loadSessions: s.loadSessions,
+        isLoadingSessions: s.isLoadingSessions,
+        saveHistoryEnabled: s.saveHistoryEnabled,
+        renameSession: s.renameSession,
+      })),
+    )
   const preferences = usePreferencesStore((s) => s.preferences)
   const addToast = useToastStore((s) => s.addToast)
 
@@ -720,7 +750,7 @@ export default function StudentSidebarV3({
 
           El `aria-label` fija el nombre accesible en los dos estados:
           plegado, el rótulo va con `aria-hidden` y el enlace se quedaría
-          llamándose «Escudo Universidad Manuela Beltrán» (el `alt` de la
+          llamándose «Escudo <nombre de la institución>» (el `alt` de la
           imagen), que no dice a dónde lleva. */}
         <Link
           to="/home"
@@ -756,7 +786,7 @@ export default function StudentSidebarV3({
             transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out), gap ${COLLAPSE_DURATION}ms var(--ease-out)`,
           }}
         >
-          <UmbAvatar size={32} />
+          <EscudoDeLaInstitucion size={32} />
           <Label open={isOpen}>
             <span
               style={{
@@ -784,7 +814,7 @@ export default function StudentSidebarV3({
                   whiteSpace: 'nowrap',
                 }}
               >
-                UMB · Bienestar
+                {`${INSTITUCION.nombreCorto} · Bienestar`}
               </span>
             </span>
           </Label>
@@ -800,7 +830,7 @@ export default function StudentSidebarV3({
           <button
             type="button"
             onClick={handleNewSession}
-            title={isOpen ? undefined : 'Nueva sesión'}
+            title={isOpen ? undefined : 'Nueva conversación'}
             style={{
               width: '100%',
               display: 'flex',
@@ -824,7 +854,7 @@ export default function StudentSidebarV3({
             onMouseLeave={(e) => (e.currentTarget.style.background = 'var(--mabel-600)')}
           >
             <Plus size={16} strokeWidth={2.25} style={{ flexShrink: 0 }} />
-            <Label open={isOpen}>Nueva sesión</Label>
+            <Label open={isOpen}>Nueva conversación</Label>
           </button>
         </div>
 
@@ -840,13 +870,13 @@ export default function StudentSidebarV3({
         >
           <SidebarItem
             icon={Search}
-            label="Buscar sesiones"
+            label="Buscar conversaciones"
             open={isOpen}
             onClick={() => setSearchOpen(true)}
           />
           <SidebarItem
             icon={MessageCircle}
-            label="Conversaciones"
+            label="Mis conversaciones"
             open={isOpen}
             active
             onClick={() => navigate('/home')}
@@ -1097,7 +1127,7 @@ export default function StudentSidebarV3({
         open={pendingDelete !== null}
         sessionTitle={
           pendingDelete?.topic_hint ||
-          (pendingDelete ? `Sesión ${formatRelative(pendingDelete.started_at)}` : '')
+          (pendingDelete ? nombrePorDefecto(pendingDelete.started_at) : '')
         }
         onCancel={() => setPendingDelete(null)}
         onConfirm={handleConfirmDelete}

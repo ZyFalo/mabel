@@ -55,6 +55,7 @@ from bisect import bisect_left
 from collections import deque
 from collections.abc import AsyncGenerator
 
+from app.core.institucion import INSTITUCION
 from app.services.guardrails_service import fold
 from app.services.llm.motores import empresas_vetadas, familias_vetadas
 from app.services.llm.provider import LLMProvider
@@ -81,7 +82,7 @@ MOTIVO_NUMERO = "numero"
 # lugar del que proponía el diseño («De cómo estoy hecha por dentro no puedo
 # contarte más, pero sí puedo acompañarte con lo que estés viviendo»). Las
 # pruebas usan esta constante, no el texto.
-FRASE_DE_IDENTIDAD = "Soy Mabel, la asistente de bienestar de la UMB. Cuéntame, ¿cómo estás hoy?"
+FRASE_DE_IDENTIDAD = f"Soy Mabel, la asistente de bienestar {INSTITUCION.de_la_corta}. Cuéntame, ¿cómo estás hoy?"
 
 # Lo que dice Mabel en lugar de la oración con un número inventado (decisión 55 del
 # PO, 2026-10-17). En la medición, Mabel v1 dio dos números que no están en la
@@ -390,6 +391,11 @@ _VERBOS_DE_CITA = (
     "explicaste",
 )
 _NO_ES_CITA = "".join(rf"(?<!{verbo}\s)(?<!{verbo}\sque\s)(?<!{verbo}:\s)" for verbo in _VERBOS_DE_CITA)
+# La institución como la lee el filtro, ya plegada: «(?:la\s)?umb», con su artículo opcional. Sale de
+# `app/core/institucion.py`: otra institución se reconoce sin tocar el patrón.
+_LA_INSTITUCION = rf"(?:{INSTITUCION.articulo}\s)?{re.escape(INSTITUCION.nombre_corto_plegado)}"
+# «el equipo de la UMB»; con artículo «el», también la contracción: «el equipo del ITM».
+_EQUIPO_DE = r"el\sequipo\sdel?\s" if INSTITUCION.articulo == "el" else r"el\sequipo\sde\s"
 
 _PATRONES = (
     # «familia Gemma», «familia de modelos Gemini».
@@ -424,7 +430,7 @@ _PATRONES = (
     # «fui creada por Google», «estoy basada en un modelo de Google», «fui
     # adaptada por el equipo de UMB a partir de Gemma 4».
     rf"(?<!\w)(?:estoy|fui|he\ssido)\s{_PARTICIPIO}[oa]s?\s{_ADVERBIO}"
-    rf"(?:(?:por|para)\s(?:el\sequipo\sde\s)?(?:la\s)?umb\s?,?\s)?(?:en|sobre|con|por|de|a\spartir\sde)\s{_ORIGEN}",
+    rf"(?:(?:por|para)\s(?:{_EQUIPO_DE})?{_LA_INSTITUCION}\s?,?\s)?(?:en|sobre|con|por|de|a\spartir\sde)\s{_ORIGEN}",
     rf"(?<!\w)(?:i\s(?:was|am|m)|we\s(?:were|are|re))\s(?:(?!(?:not|never|no)\W)[a-z]{{1,12}}\s){{0,2}}"
     rf"(?:trained|created|built|developed|made|designed|programmed)\s(?:by|at)\s(?:the\s)?{_QUIEN_EN}?{_AUTORA}",
     # «mi arquitectura está basada en Gemma», «mis creadores son de Google», «mi

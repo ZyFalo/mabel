@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { Sparkles, Clock, MessageCircle, Smile, ArrowRight, Home } from 'lucide-react'
 import { useChatStore } from '../stores/chatStore'
+import { useToastStore } from '../stores/toastStore'
+import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
 import { SkeletonCard } from '../components/ui/Skeleton'
 import HeartRating from '../components/chat/HeartRating'
 import SosButton from '../components/ui/SosButton'
@@ -42,18 +45,35 @@ export default function SessionEnd() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { openCrisis } = useOutletContext<StudentOutletContext>()
-  const { loadSession, messages, loadMessages } = useChatStore()
+  // Un selector con `useShallow` y no el almacén entero (E-5).
+  const { loadSession, messages, loadMessages } = useChatStore(
+    useShallow((s) => ({
+      loadSession: s.loadSession,
+      messages: s.messages,
+      loadMessages: s.loadMessages,
+    })),
+  )
+  const addToast = useToastStore((s) => s.addToast)
 
   const [session, setSession] = useState<SessionData | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     if (!id) return
-    Promise.all([
-      loadSession(id).then((s) => setSession(s as SessionData)),
-      loadMessages(id),
-    ]).finally(() => setLoading(false))
-  }, [id, loadSession, loadMessages])
+    // Una conversación que no se puede abrir (inexistente, de otra persona o
+    // con el id mal escrito) avisa y lleva a Inicio. Hasta el 2026-10-17 el
+    // fallo no se atendía y la pantalla decía «Gracias por conversar conmigo»
+    // ante un id ajeno (DEF-14).
+    let cancelada = false
+    Promise.all([loadSession(id).then((s) => setSession(s as SessionData)), loadMessages(id)])
+      .catch((err) => {
+        if (!cancelada) salirDeUnaConversacionInaccesible(err, navigate, addToast)
+      })
+      .finally(() => setLoading(false))
+    return () => {
+      cancelada = true
+    }
+  }, [id, loadSession, loadMessages, navigate, addToast])
 
   // Lazy-create: matches the sidebar "+ Nueva sesión" pattern. Don't create
   // a session here — let the user land on /home where the composer creates
@@ -102,6 +122,10 @@ export default function SessionEnd() {
   }
 
   return (
+    // Sin `justify-content: center`: la columna se centra con `margin: auto 0`
+    // en la sección, que arranca arriba cuando no cabe. Con el móvil girado
+    // (375 px de alto) el centrado dejaba el título por encima del borde,
+    // donde no se llega desplazando. Mismo defecto que Inicio (DEF-02).
     <Scrollable
       wrapperClassName="fade-in"
       wrapperStyle={{ flex: 1 }}
@@ -109,7 +133,6 @@ export default function SessionEnd() {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: 'center',
         padding: '48px 24px',
         fontFamily: 'var(--font-sans)',
       }}
@@ -119,8 +142,11 @@ export default function SessionEnd() {
           encabezado que ya está dentro — no un texto paralelo que pueda
           quedar desincronizado. <section> y no <article>: esto no es una
           pieza autónoma que tenga sentido fuera de aquí, es el cierre de la
-          sesión que se acaba de tener. */}
-      <section aria-labelledby="titulo-fin-sesion" style={{ width: '100%', maxWidth: 560 }}>
+          conversación que se acaba de tener. */}
+      <section
+        aria-labelledby="titulo-fin-sesion"
+        style={{ width: '100%', maxWidth: 560, margin: 'auto 0' }}
+      >
         {/* Hero icon */}
         <div
           aria-hidden
@@ -199,7 +225,7 @@ export default function SessionEnd() {
               }}
             >
               <Sparkles size={12} color="var(--mabel-600)" />
-              Resumen de la sesión
+              Resumen de la conversación
             </h2>
             {/* Mensajes, duración y ánimo son pares término-descripción, que
                 es literalmente lo que un <dl> expresa — mismo criterio que
@@ -253,7 +279,7 @@ export default function SessionEnd() {
               lineHeight: 1.5,
             }}
           >
-            Esta sesión se cerró sin mensajes intercambiados.
+            Esta conversación se cerró sin mensajes.
           </p>
         )}
 

@@ -8,14 +8,17 @@ leía y se volvía a pagar al responder. El correo del inicio de sesión ya tien
 su propio tope (`test_tope_del_correo.py`); este es el de raíz, para todas las
 rutas, antes de que ninguna lea nada.
 
-Tres escalones, con la medición de cada uno en `design.md` (D16):
+Dos escalones, con la medición de cada uno en `design.md` (D16):
 
 - 128 KiB para casi todo. Lo mayor que escribe una persona en las demás rutas es
   el texto del consentimiento (18,5 KB, `docs/CONSENTIMIENTO_v3.2.md`).
 - 1 MiB para `POST /sessions/{id}/messages`, que lleva `contexto` (turnos
   firmados) cuando no hay historial.
-- El archivo de la importación de instrumentos más lo que añade el multipart,
-  para `POST /admin/study-imports`.
+
+Hubo un tercero, el del CSV de la importación de instrumentos del estudio
+(`POST /admin/study-imports`, con su multipart), hasta que `retiro-del-estudio`
+(2026-10-18) retiró la ruta. Con ella se fueron las pruebas con cuerpo
+`multipart/form-data`: ninguna ruta de la API lo recibe ya.
 
 Cómo se prueba. Casi todo cruza `app.main.app` entera, como la llamaría uvicorn,
 porque lo que se quiere asegurar es lo que pasa con la pila de verdad:
@@ -293,58 +296,6 @@ async def test_otras_rutas_no_admiten_un_cuerpo_de_chat():
     assert cliente.estado == 413, f"el cuerpo del chat en otra ruta dio {cliente.estado}"
 
 
-def multipart(archivo: int, campos: dict[str, str] | None = None) -> tuple[bytes, str]:
-    frontera = "frontera-de-la-prueba"
-    partes = [
-        f'--{frontera}\r\nContent-Disposition: form-data; name="{n}"\r\n\r\n{v}\r\n'.encode()
-        for n, v in (campos or {"kind": "surveys", "dry_run": "true"}).items()
-    ]
-    partes.append(
-        f'--{frontera}\r\nContent-Disposition: form-data; name="file"; filename="r.csv"\r\n'
-        "Content-Type: text/csv\r\n\r\n".encode()
-        + b"a" * archivo
-        + b"\r\n"
-    )
-    partes.append(f"--{frontera}--\r\n".encode())
-    return b"".join(partes), f"multipart/form-data; boundary={frontera}"
-
-
-IMPORTACION = "/api/v1/admin/study-imports"
-
-
-async def test_la_importacion_admite_un_csv_del_tamano_que_acepta_su_ruta():
-    from app.services.admin.study_import_service import MAX_UPLOAD_BYTES
-
-    cuerpo, tipo = multipart(MAX_UPLOAD_BYTES)
-
-    cliente = await pedir("POST", IMPORTACION, cuerpo, tipo=tipo)
-
-    # Sin sesión de administrador: el 401 prueba que el CSV del tamaño máximo cruzó el tope.
-    assert cliente.estado == 401, f"un CSV de {MAX_UPLOAD_BYTES} bytes dio {cliente.estado}, no llegó a la ruta"
-
-
-async def test_la_importacion_rechaza_lo_que_pasa_de_su_tope():
-    from app.services.admin.study_import_service import MAX_UPLOAD_BYTES
-
-    cuerpo, tipo = multipart(2 * MAX_UPLOAD_BYTES)
-
-    cliente = await pedir("POST", IMPORTACION, cuerpo, tipo=tipo)
-
-    assert cliente.estado == 413
-    assert "CSV" in cliente.json()["detail"], (
-        "el aviso de la importación debía hablar del archivo, no de «la solicitud»"
-    )
-
-
-def test_el_tope_de_la_importacion_deja_margen_para_el_multipart():
-    from app.services.admin.study_import_service import MAX_UPLOAD_BYTES
-
-    tope = tope_de("POST", IMPORTACION)
-
-    assert tope > MAX_UPLOAD_BYTES, "el tope de la importación no deja pasar ni su propio archivo máximo"
-    assert tope - MAX_UPLOAD_BYTES <= 128 * KIB, "el margen del multipart es de unos cientos de bytes, no de megas"
-
-
 def test_cada_tope_propio_apunta_a_una_ruta_que_existe():
     """Si se renombra una ruta, su tope no puede caer en silencio al por defecto."""
     from app.main import TOPES_DEL_CUERPO
@@ -366,8 +317,7 @@ def rutas_con_cuerpo() -> list[tuple[str, str, str]]:
         for metodo, operacion in operaciones.items():
             contenido = operacion.get("requestBody", {}).get("content", {})
             if contenido:
-                tipo = "multipart/form-data" if "multipart/form-data" in contenido else next(iter(contenido))
-                rutas.append((metodo.upper(), ruta, tipo))
+                rutas.append((metodo.upper(), ruta, next(iter(contenido))))
     return rutas
 
 
@@ -378,15 +328,25 @@ def con_parametros(plantilla: str) -> str:
 
 
 def test_el_inventario_de_rutas_con_cuerpo_no_esta_vacio():
-    assert len(rutas_con_cuerpo()) >= 25, "la API tenía 28 rutas con cuerpo el 2026-10-17"
+    assert len(rutas_con_cuerpo()) >= 25, "la API tenía 27 rutas con cuerpo el 2026-10-18"
+
+
+def test_ninguna_ruta_recibe_multipart():
+    """La prueba de abajo manda un cuerpo plano; un multipart pide uno bien formado (si no, falla antes del tope).
+
+    El ayudante que lo armaba se fue con la importación de instrumentos (`retiro-del-estudio`). Si una ruta nueva
+    recibe archivos, hay que devolverlo (está en el historial de git) y esta prueba deja de hacer falta.
+    """
+    multipart = [(m, r) for m, r, tipo in rutas_con_cuerpo() if tipo == "multipart/form-data"]
+
+    assert multipart == [], f"hay rutas multipart y la prueba del 413 no sabe armarles un cuerpo: {multipart}"
 
 
 @pytest.mark.parametrize(("metodo", "plantilla", "tipo"), rutas_con_cuerpo(), ids=lambda v: str(v))
 async def test_toda_ruta_con_cuerpo_responde_413_si_se_pasa(metodo, plantilla, tipo):
-    """Ninguna ruta se lleva un cuerpo de megas: ni la de JSON ni el multipart, ni con ni sin `Content-Length`."""
+    """Ninguna ruta se lleva un cuerpo de megas, ni con ni sin `Content-Length`."""
     ruta = con_parametros(plantilla)
-    # Un multipart bien formado: con basura, el analizador falla antes de llegar al tope.
-    cuerpo, tipo = multipart(3 * MIB) if tipo == "multipart/form-data" else (b"x" * (3 * MIB), tipo)
+    cuerpo = b"x" * (3 * MIB)
     for declarar in (True, False):
         cliente = Cliente(trozos_de(cuerpo))
         await app(

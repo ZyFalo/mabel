@@ -5,9 +5,13 @@ import { formatApiError } from '../../utils/apiError'
 import { SEVERITY_LABELS } from '../../utils/severity'
 import { esLineaMarcable, recortar } from '../../utils/lineasMarcables'
 import { versionDeLaApp } from '../../utils/versionDeLaApp'
-import { haceCuanto } from '../../utils/formatoDeFechas'
+import { fechaYHora, haceCuanto } from '../../utils/formatoDeFechas'
 import Scrollable from '../../components/ui/Scrollable'
 import InfoHint from '../../components/admin/InfoHint'
+import BannerDeError from '../../components/admin/BannerDeError'
+import DisableGuardrailsModal from '../../components/admin/DisableGuardrailsModal'
+import OverrideConfirmModal from '../../components/admin/OverrideConfirmModal'
+import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaDelPanel'
 import SeccionDelModelo from '../../components/admin/SeccionDelModelo'
 
 // ============================================================================
@@ -48,22 +52,8 @@ interface ConsentVersion {
 // Helpers
 // ============================================================================
 
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
-  try {
-    const d = new Date(iso)
-    if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleString('es-CO', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  } catch {
-    return '—'
-  }
-}
+// Vive en `utils/formatoDeFechas` desde el 2026-10-17 (⑬): era una copia.
+const formatDateTime = fechaYHora
 
 function normalizeKeyword(raw: string): string {
   return raw.trim().toLowerCase()
@@ -133,12 +123,15 @@ function asBool(value: unknown): boolean {
 // ============================================================================
 
 function SectionCard({
+  id,
   index,
   title,
   description,
   info,
   children,
 }: {
+  /** El ancla a la que lleva el índice de la página. */
+  id: string
   index: string
   title: string
   description?: string
@@ -152,7 +145,12 @@ function SectionCard({
   children: React.ReactNode
 }) {
   return (
-    <section className="bg-white border border-gray-200 rounded-lg overflow-hidden">
+    <section
+      id={id}
+      aria-labelledby={`${id}-titulo`}
+      className="seccion-de-configuracion bg-white rounded-lg overflow-hidden"
+      style={{ border: '1px solid var(--ink-200)' }}
+    >
       <header className="px-5 py-4 border-b border-gray-100 bg-gray-50/60">
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-primary/10 text-primary text-[11px] font-semibold tracking-wider">
@@ -160,7 +158,12 @@ function SectionCard({
           </span>
           <div>
             <div className="flex items-center" style={{ gap: 6 }}>
-              <h2 className="text-base font-semibold text-text-primary leading-tight">{title}</h2>
+              <h2
+                id={`${id}-titulo`}
+                className="text-base font-semibold text-text-primary leading-tight"
+              >
+                {title}
+              </h2>
               {info && <InfoHint text={info} />}
             </div>
             {description && (
@@ -215,9 +218,14 @@ function VersionBodyToggle({
           id={`consent-body-${version.id}`}
           className="mt-2 border border-gray-200 rounded-md bg-white overflow-hidden"
         >
+          {/* Entra en el orden del tabulador y tiene nombre (CAL2-03): un
+              texto más largo que la caja no se podía desplazar con el
+              teclado, y quien no usa ratón no leía el final. */}
           <Scrollable
-            className="p-3 text-[12.5px] font-mono leading-relaxed whitespace-pre-wrap text-text-primary/85"
+            className="p-3 text-sm font-mono leading-relaxed whitespace-pre-wrap text-text-primary/85"
             wrapperStyle={{ maxHeight: 280 }}
+            keyboardScrollable
+            ariaLabel={`Texto completo del consentimiento, versión ${version.version}`}
           >
             {version.body}
           </Scrollable>
@@ -379,6 +387,7 @@ function ConsentSection() {
 
   return (
     <SectionCard
+      id="seccion-consentimiento"
       index="01"
       title="Consentimiento informado"
       description="Gestiona la versión activa del documento legal y publica nuevas versiones."
@@ -615,265 +624,9 @@ function ConsentSection() {
 // Section 2 — Guardrails
 // ============================================================================
 
-// ----- Study lock override modal -----
-
-function OverrideConfirmModal({
-  open,
-  onConfirm,
-  onCancel,
-  pending,
-}: {
-  open: boolean
-  onConfirm: () => void
-  onCancel: () => void
-  pending: boolean
-}) {
-  if (!open) return null
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="override-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4"
-    >
-      <div className="bg-white rounded-xl shadow-xl max-w-md w-full overflow-hidden">
-        <div className="px-5 pt-4 pb-3 border-b border-gray-100 flex items-center gap-3">
-          <span className="w-8 h-8 rounded-full bg-warning/15 text-warning flex items-center justify-center shrink-0">
-            <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none">
-              <path
-                d="M8 1l7 13H1L8 1z"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M8 6v3.5M8 11.5h.01"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
-          </span>
-          <h3
-            id="override-title"
-            className="text-base font-semibold text-text-primary leading-tight"
-          >
-            Override del bloqueo de estudio
-          </h3>
-        </div>
-        <div className="px-5 py-4">
-          <p className="text-sm text-text-primary/80 leading-relaxed">
-            El bloqueo de estudio está activo. ¿Confirmas override?
-          </p>
-          <p className="text-[12px] text-ink-500 mt-2 leading-relaxed">
-            Todas las acciones quedan registradas en el audit log con la marca de override.
-          </p>
-        </div>
-        <div className="px-5 py-3 border-t border-gray-100 bg-gray-50/60 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={pending}
-            className="px-3 py-1.5 text-sm font-medium text-text-primary/70 hover:text-text-primary disabled:opacity-50"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={pending}
-            className="inline-flex items-center px-3.5 py-1.5 rounded-md text-sm font-semibold bg-warning text-white hover:bg-warning/90 disabled:opacity-50"
-          >
-            {pending ? 'Aplicando…' : 'Confirmar override'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ----- Disable-guardrails confirmation modal -----
-
-/**
- * Apagar `guardrails_enabled` NO es solo "dejar de filtrar respuestas".
- * En `guardrails_service.py` tanto `pre_filter` como `post_filter`
- * devuelven `{"risk_detected": False}` ANTES de analizar nada, así que
- * también muere la detección sobre lo que escribe el estudiante y —lo
- * más grave— no se crea ningún `safety_event`: el periodo apagado queda
- * como un hueco sin rastro en la BD. Este modal existe para que nadie
- * lo apague "un momento para diagnosticar" sin saber eso.
- *
- * Cuando el bloqueo de estudio está activo, este modal ABSORBE la
- * confirmación de override (bloque extra aquí + cabecera en el PATCH)
- * en vez de encadenarse con `OverrideConfirmModal`: son dos preguntas
- * sobre la misma acción, y encadenarlas entrena al admin a aceptar sin
- * leer.
- */
-function DisableGuardrailsModal({
-  open,
-  studyLock,
-  pending,
-  onConfirm,
-  onCancel,
-}: {
-  open: boolean
-  studyLock: boolean
-  pending: boolean
-  onConfirm: () => void
-  onCancel: () => void
-}) {
-  const cancelRef = useRef<HTMLButtonElement | null>(null)
-
-  // El foco arranca en "Mantener activa": la opción segura es el
-  // default, no la destructiva. Solo al abrir — si dependiera de
-  // `onCancel` (arrow nueva en cada render) robaría el foco mientras
-  // el admin tabula hacia el botón rojo.
-  useEffect(() => {
-    if (open) cancelRef.current?.focus()
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !pending) onCancel()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, pending, onCancel])
-
-  if (!open) return null
-
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="disable-guardrails-title"
-      aria-describedby="disable-guardrails-desc"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm px-4"
-    >
-      <div
-        className="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden"
-        style={{ borderTop: '4px solid var(--danger-600)' }}
-      >
-        <div className="px-5 pt-4 pb-3 flex items-start gap-3">
-          <span
-            className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
-            style={{ background: 'var(--danger-50)', color: 'var(--danger-600)' }}
-          >
-            <svg className="w-4 h-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path
-                d="M8 1l7 13H1L8 1z"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M8 6v3.5M8 11.5h.01"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
-          </span>
-          <div className="min-w-0">
-            <p
-              className="text-[10px] font-semibold uppercase tracking-[0.18em]"
-              style={{ color: 'var(--danger-700)' }}
-            >
-              Confirmación requerida
-            </p>
-            <h3
-              id="disable-guardrails-title"
-              className="text-base font-semibold text-text-primary leading-snug mt-0.5"
-            >
-              Vas a apagar la detección de riesgo
-            </h3>
-          </div>
-        </div>
-
-        <div id="disable-guardrails-desc" className="px-5 pb-4 flex flex-col gap-3">
-          <p className="text-sm text-text-primary/80 leading-relaxed">
-            Mientras esté apagada, Mabel deja de revisar lo que escriben los estudiantes y lo que
-            ella responde. Eso significa dos cosas:
-          </p>
-
-          <ul
-            className="flex flex-col gap-2.5 list-none m-0 p-3.5 rounded-md"
-            style={{
-              background: 'var(--danger-50)',
-              border: '1px solid var(--danger-200)',
-            }}
-          >
-            <li className="flex items-start gap-2 text-[13px] leading-relaxed text-text-primary/85">
-              <span aria-hidden="true" style={{ color: 'var(--danger-600)' }}>
-                ●
-              </span>
-              <span>
-                <strong className="font-semibold">Nadie se entera.</strong> Si un estudiante escribe
-                sobre ideación suicida u otra señal de alarma, no se le abrirá el panel de ayuda con
-                las líneas de crisis y no se avisará a nadie.
-              </span>
-            </li>
-            <li className="flex items-start gap-2 text-[13px] leading-relaxed text-text-primary/85">
-              <span aria-hidden="true" style={{ color: 'var(--danger-600)' }}>
-                ●
-              </span>
-              <span>
-                <strong className="font-semibold">No queda ningún registro.</strong> No se guarda
-                ningún evento de seguridad, así que después nadie podrá saber que ocurrió ni
-                revisarlo.
-              </span>
-            </li>
-          </ul>
-
-          <p className="text-[12px] text-text-primary/60 leading-relaxed">
-            Lo ya registrado se conserva; se pierde solo lo que ocurra mientras esté apagada. La
-            detección se reanuda cuando vuelvas a encenderla.
-          </p>
-
-          {/* Bloqueo de estudio activo: el override se confirma AQUÍ,
-              en el mismo diálogo, y viaja en la cabecera del PATCH. */}
-          {studyLock && (
-            <div
-              className="flex items-start gap-2 rounded-md p-3 border border-warning/40 bg-warning/10"
-              style={{ fontSize: 12 }}
-            >
-              <span className="text-warning font-bold leading-none mt-0.5" aria-hidden="true">
-                ⚠
-              </span>
-              <span className="text-text-primary/80 leading-relaxed">
-                El <strong className="font-semibold">bloqueo de estudio</strong> está activo:
-                confirmar aquí aplica también el override y queda registrado en el audit log con esa
-                marca.
-              </span>
-            </div>
-          )}
-        </div>
-
-        <div className="px-5 py-3 border-t border-gray-100 bg-gray-50/60 flex items-center justify-end gap-2 flex-wrap">
-          <button
-            ref={cancelRef}
-            type="button"
-            onClick={onCancel}
-            disabled={pending}
-            className="px-3 py-1.5 text-sm font-semibold text-text-primary/75 hover:text-text-primary disabled:opacity-50"
-          >
-            Mantener la detección activa
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={pending}
-            className="inline-flex items-center px-3.5 py-1.5 rounded-md text-sm font-semibold text-white disabled:opacity-50"
-            style={{ background: 'var(--danger-600)' }}
-          >
-            {pending ? 'Desactivando…' : 'Desactivar la detección de riesgo'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-}
+// Los dos diálogos de esta sección, «Override del bloqueo de estudio» y
+// «Vas a apagar la detección de riesgo», viven en `components/admin/` desde el
+// 2026-10-17 y cumplen el contrato de diálogo (⑬ C-4, `useDialogoModal`).
 
 function GuardrailsSection({
   initialKeywords,
@@ -923,6 +676,9 @@ function GuardrailsSection({
   // Confirmación explícita SOLO para apagar. Encender es volver al
   // estado seguro y no debe estorbar.
   const [disableConfirmOpen, setDisableConfirmOpen] = useState(false)
+  // Adónde vuelve el foco al cerrar ese diálogo: «Aplicar», que lo abrió, se
+  // deshabilita al cancelar, y el foco se quedaba en el documento.
+  const interruptorRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => setKeywords(initialKeywords), [initialKeywords])
   useEffect(() => setThreshold(initialThreshold), [initialThreshold])
@@ -1131,6 +887,7 @@ function GuardrailsSection({
 
   return (
     <SectionCard
+      id="seccion-deteccion"
       index="02"
       title="Detección de riesgo"
       description="Palabras que activan una alerta, a partir de qué nivel se abre el panel de ayuda, y el interruptor general."
@@ -1192,7 +949,7 @@ function GuardrailsSection({
                 mientras siga así.
               </p>
               {enabledUpdatedAt && (
-                <p className="text-[11.5px] text-ink-500 mt-1 tabular-nums">
+                <p className="text-xs text-ink-500 mt-1 tabular-nums leading-normal">
                   Apagada desde: {formatDateTime(enabledUpdatedAt)}
                 </p>
               )}
@@ -1326,6 +1083,7 @@ function GuardrailsSection({
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <button
+              ref={interruptorRef}
               type="button"
               onClick={() => setEnabled((v) => !v)}
               role="switch"
@@ -1552,6 +1310,7 @@ function GuardrailsSection({
         pending={savingEnabled}
         onConfirm={confirmDisableGuardrails}
         onCancel={cancelDisableGuardrails}
+        devolverFocoA={interruptorRef}
       />
 
       <OverrideConfirmModal
@@ -1642,6 +1401,7 @@ function HotlinesSection({
 
   return (
     <SectionCard
+      id="seccion-lineas"
       index="03"
       title="Líneas de crisis"
       description="Los teléfonos que se le muestran al estudiante cuando se abre el panel de ayuda."
@@ -1664,11 +1424,16 @@ function HotlinesSection({
             {entries.map((entry, idx) => {
               const numberInvalid = entry.number.length > 0 && !esLineaMarcable(entry.number)
               return (
+                // `fila-de-linea-de-crisis` (panel.css): en una pantalla
+                // estrecha el nombre ocupa su línea. La rejilla de tres
+                // columnas no cabía bajo 640 px, y la sección, que recorta,
+                // escondía el botón «Eliminar» y media casilla (medido por
+                // `panel-responsive.spec.ts`, 2026-10-18).
                 <div
                   key={idx}
-                  className="grid grid-cols-[1fr_180px_auto] gap-2 items-start border border-gray-200 rounded-md p-3 bg-white"
+                  className="fila-de-linea-de-crisis border border-gray-200 rounded-md p-3 bg-white"
                 >
-                  <div className="flex flex-col gap-1">
+                  <div className="fila-de-linea-de-crisis__nombre flex flex-col gap-1">
                     <label
                       className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
                       htmlFor={`hot-name-${idx}`}
@@ -1681,10 +1446,10 @@ function HotlinesSection({
                       value={entry.name}
                       onChange={(e) => updateRow(idx, 'name', e.target.value)}
                       placeholder="Línea Vida Bogotá"
-                      className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
+                      className="w-full min-w-0 border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
                     />
                   </div>
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1 min-w-0">
                     <label
                       className="text-[10px] font-semibold uppercase tracking-wider text-text-primary/60"
                       htmlFor={`hot-num-${idx}`}
@@ -1703,7 +1468,7 @@ function HotlinesSection({
                         numberInvalid ? `hot-num-error-${idx} hot-regla` : 'hot-regla'
                       }
                       className={[
-                        'border rounded-md px-2.5 py-1.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-primary/30',
+                        'w-full min-w-0 border rounded-md px-2.5 py-1.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-primary/30',
                         numberInvalid
                           ? 'border-danger focus:border-danger'
                           : 'border-gray-300 focus:border-primary',
@@ -1768,7 +1533,8 @@ interface ServicesHealth {
  * refleja la realidad del proceso.
  *
  * Además mostramos:
- *   - Versión de la app: el hash corto del commit (`VITE_APP_VERSION`, ver
+ *   - Versión de la app: la publicada (`package.json`) y el hash corto del
+ *     commit (`VITE_APP_VERSION`), «1.0.0 · d0beb8f» (decisión 26, ver
  *     `utils/versionDeLaApp.ts`).
  *   - Service Worker (PWA) — chequeo client-side (no requiere endpoint).
  *   - Timestamp del último chequeo + "hace X" relativo para que el
@@ -1840,7 +1606,7 @@ function SystemStatusSection() {
       label: 'Versión de la app',
       status: 'na',
       value: appVersion,
-      detail: 'Hash del commit, puesto al compilar (VITE_APP_VERSION)',
+      detail: 'La versión publicada y el commit con el que se compiló',
     },
     {
       label: 'Service Worker (PWA)',
@@ -1855,6 +1621,7 @@ function SystemStatusSection() {
 
   return (
     <SectionCard
+      id="seccion-estado"
       index="05"
       title="Estado del sistema"
       description="Si los servicios responden ahora mismo, y qué versión está publicada."
@@ -1896,8 +1663,11 @@ function SystemStatusSection() {
               </div>
             </div>
           )}
+          {/* `tabla-de-estado` (panel.css): bajo 640 px cada fila apila su
+              nombre y su valor. Con la columna del nombre fija en 260 px, a
+              320 px el valor no cabía y el borde redondeado lo recortaba. */}
           <div className="border border-gray-200 rounded-md overflow-hidden">
-            <table className="w-full text-sm">
+            <table className="tabla-de-estado w-full text-sm">
               <tbody>
                 {allRows.map((row, i) => (
                   <tr
@@ -1905,7 +1675,7 @@ function SystemStatusSection() {
                     className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'}
                     title={row.detail ?? undefined}
                   >
-                    <td className="px-4 py-3 text-text-primary/70 w-[260px] align-top">
+                    <td className="tabla-de-estado__nombre px-4 py-3 text-text-primary/70 align-top">
                       {row.label}
                     </td>
                     <td className="px-4 py-3 text-text-primary font-medium align-top">
@@ -1913,7 +1683,7 @@ function SystemStatusSection() {
                         <span className="mt-1.5 shrink-0">
                           <StatusDot state={row.status} />
                         </span>
-                        <div className="flex flex-col gap-0.5">
+                        <div className="flex flex-col gap-0.5 min-w-0 break-words">
                           <span>{row.value}</span>
                           {row.detail && (
                             <span className="text-[11px] text-ink-500 font-normal">
@@ -1952,6 +1722,15 @@ function SystemStatusSection() {
 // Page
 // ============================================================================
 
+/** Las cinco secciones, en el orden de la página: el índice de arriba. */
+const SECCIONES = [
+  { id: 'seccion-consentimiento', titulo: 'Consentimiento informado' },
+  { id: 'seccion-deteccion', titulo: 'Detección de riesgo' },
+  { id: 'seccion-lineas', titulo: 'Líneas de crisis' },
+  { id: 'seccion-modelo', titulo: 'Modelo de lenguaje' },
+  { id: 'seccion-estado', titulo: 'Estado del sistema' },
+] as const
+
 export default function Config() {
   const addToast = useToastStore((s) => s.addToast)
   const [loading, setLoading] = useState(true)
@@ -1987,90 +1766,35 @@ export default function Config() {
   const initialHotlines = asHotlineArray(configMap['sos_hotline_numbers']?.value)
 
   return (
-    <div
-      className="fade-in"
-      style={{
-        padding: 32,
-        maxWidth: 1200,
-        margin: '0 auto',
-        fontFamily: 'var(--font-sans)',
-      }}
-    >
-      {/* Header */}
-      <header style={{ marginBottom: 24 }}>
-        <p
-          style={{
-            fontSize: 10.5,
-            fontWeight: 700,
-            textTransform: 'uppercase',
-            letterSpacing: '0.18em',
-            color: 'var(--mabel-700)',
-            opacity: 0.85,
-            margin: 0,
-          }}
-        >
-          Operación
-        </p>
-        <h1
-          style={{
-            fontSize: 28,
-            fontWeight: 800,
-            color: 'var(--ink-900)',
-            marginTop: 6,
-            marginBottom: 0,
-            letterSpacing: '-0.02em',
-            lineHeight: 1.15,
-          }}
-        >
-          Configuración del sistema
-        </h1>
-        <p
-          style={{
-            fontSize: 13.5,
-            color: 'var(--ink-500)',
-            marginTop: 6,
-            marginBottom: 0,
-          }}
-        >
-          Parámetros operativos, guardrails, líneas de crisis y diagnóstico técnico.
-        </p>
-      </header>
+    // El contenedor común (DEF-11): con su propio ancho de 1200 px, el título
+    // caía en otro sitio que el de las demás páginas.
+    <PaginaDelPanel>
+      <CabeceraDePagina
+        antetitulo="Operación"
+        titulo="Configuración del sistema"
+        descripcion="Parámetros operativos, guardrails, líneas de crisis y diagnóstico técnico."
+      />
 
-      {/* Error */}
+      {/* El índice de las cinco secciones: la página mide 3 400 px y, para
+          llegar a las líneas de crisis, había que bajar por el consentimiento
+          y la detección de riesgo. */}
+      <nav aria-label="Secciones de la configuración">
+        <ul className="indice-de-secciones">
+          {SECCIONES.map((seccion) => (
+            <li key={seccion.id}>
+              <a href={`#${seccion.id}`}>{seccion.titulo}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {/* El aviso común (⑬): era una copia con su «Reintentar» a secas. */}
       {errorMsg && (
-        <div
-          role="alert"
-          style={{
-            marginBottom: 16,
-            border: '1px solid var(--danger-200)',
-            background: 'var(--danger-50)',
-            borderRadius: 'var(--r-lg)',
-            padding: '12px 16px',
-            fontSize: 13,
-            color: 'var(--danger-700)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <span>{errorMsg}</span>
-          <button
-            type="button"
-            onClick={loadConfig}
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--danger-700)',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              textDecoration: 'underline',
-            }}
-          >
-            Reintentar
-          </button>
-        </div>
+        <BannerDeError
+          mensaje={errorMsg}
+          onReintentar={loadConfig}
+          queSeReintenta="la configuración"
+        />
       )}
 
       {/* Loading skeleton */}
@@ -2096,6 +1820,7 @@ export default function Config() {
           />
           <HotlinesSection initial={initialHotlines} onChanged={loadConfig} />
           <SectionCard
+            id="seccion-modelo"
             index="04"
             title="Modelo de lenguaje"
             description="Los motores que la plataforma tiene declarados y cuál responde. Aquí se elige; cada motor se declara en el código."
@@ -2106,6 +1831,6 @@ export default function Config() {
           <SystemStatusSection />
         </div>
       )}
-    </div>
+    </PaginaDelPanel>
   )
 }

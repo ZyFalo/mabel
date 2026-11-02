@@ -282,7 +282,7 @@ describe('Vistas de sesión', () => {
       expect(texto, 'la ficha llegó a montarse').toContain('Duración')
       expect(texto, 'se pintó «Invalid Date» en la ficha').not.toContain('Invalid Date')
       expect(texto, 'se pintó una duración con NaN').not.toContain('NaN')
-      expect(texto).toContain('Sesión del —')
+      expect(texto).toContain('Conversación del —')
     })
 
     it('el formato de una fecha válida no cambia', async () => {
@@ -303,7 +303,7 @@ describe('Vistas de sesión', () => {
         hour: '2-digit',
         minute: '2-digit',
       })
-      expect(container.textContent).toContain(`Sesión del ${esperado}`)
+      expect(container.textContent).toContain(`Conversación del ${esperado}`)
       expect(container.textContent).toContain('42 min')
     })
   })

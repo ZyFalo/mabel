@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import type { StudentOutletContext } from '../../types/studentOutlet'
 import {
@@ -61,6 +61,17 @@ interface CheckinContextPopoverProps {
    * dónde ir.
    */
   sessionId?: string | null
+  /**
+   * Abierto desde fuera, sin disparador propio (P04, 2026-10-17): en el
+   * móvil lo abre «Cómo llegaste» del menú ⋮ de la cabecera. Al abrirse, el
+   * foco entra en el panel; al cerrarse, `alCerrar` dice cómo, para que
+   * quien lo abrió devuelva el foco solo si se cerró con el teclado o con
+   * el aspa, y no cuando se pulsó en otro sitio.
+   */
+  desdeFuera?: {
+    abierto: boolean
+    alCerrar: (motivo: 'tecla' | 'boton' | 'fuera') => void
+  }
 }
 
 // Mapas movidos a `constants/checkin.ts` — single source of truth
@@ -93,21 +104,42 @@ export default function CheckinContextPopover({
   completedAt,
   startedAt,
   sessionId,
+  desdeFuera,
 }: CheckinContextPopoverProps) {
   const { openSettings } = useOutletContext<StudentOutletContext>()
   const navigate = useNavigate()
-  const [open, setOpen] = useState(false)
+  const [abiertoPorSuBoton, setAbiertoPorSuBoton] = useState(false)
+  const controlado = desdeFuera !== undefined
+  const open = controlado ? desdeFuera.abierto : abiertoPorSuBoton
+  const alCerrarDesdeFuera = desdeFuera?.alCerrar
+  const cerrar = useCallback(
+    (motivo: 'tecla' | 'boton' | 'fuera') => {
+      if (alCerrarDesdeFuera) alCerrarDesdeFuera(motivo)
+      else setAbiertoPorSuBoton(false)
+    },
+    [alCerrarDesdeFuera],
+  )
   const wrapperRef = useRef<HTMLDivElement | null>(null)
+  const botonCerrarRef = useRef<HTMLButtonElement | null>(null)
+
+  // Abierto desde fuera, el foco entra en el panel: quien lo abrió desde un
+  // menú no tiene un disparador al lado al que volver con el tabulador.
+  // Depende de `open` y no de `desdeFuera`, que es un objeto nuevo en cada
+  // render: con él, cualquier repintado de la cabecera devolvería el foco al
+  // aspa mientras se lee el panel.
+  useEffect(() => {
+    if (open && controlado) botonCerrarRef.current?.focus()
+  }, [open, controlado])
 
   // Close on Escape or outside click.
   useEffect(() => {
     if (!open) return
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') cerrar('tecla')
     }
     function onClick(e: MouseEvent) {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setOpen(false)
+        cerrar('fuera')
       }
     }
     document.addEventListener('keydown', onKey)
@@ -116,7 +148,7 @@ export default function CheckinContextPopover({
       document.removeEventListener('keydown', onKey)
       document.removeEventListener('mousedown', onClick)
     }
-  }, [open])
+  }, [open, cerrar])
 
   const cp = (payload ?? {}) as CheckinPayload
   const mood = typeof cp.mood === 'number' ? cp.mood : null
@@ -143,40 +175,42 @@ export default function CheckinContextPopover({
 
   return (
     <div ref={wrapperRef} style={{ position: 'relative' }}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        title="Cómo llegaste a esta conversación"
-        aria-label="Ver cómo llegaste a esta conversación"
-        aria-expanded={open}
-        style={{
-          width: 32,
-          height: 32,
-          borderRadius: 8,
-          background: open ? 'var(--ink-100)' : 'transparent',
-          border: 'none',
-          cursor: 'pointer',
-          color: open ? 'var(--ink-900)' : 'var(--ink-500)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          transition:
-            'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
-        }}
-        onMouseEnter={(e) => {
-          if (!open) e.currentTarget.style.background = 'var(--ink-100)'
-        }}
-        onMouseLeave={(e) => {
-          if (!open) e.currentTarget.style.background = 'transparent'
-        }}
-      >
-        {/* `HeartPulse` y no `Info`: la «i» servía para cualquier cosa y
-            no decía que detrás hay un estado de ánimo. Tampoco repite
-            ninguno de los siete íconos que el propio panel usa por
-            dimensión —Smile, Battery, Flame, Moon, UserCheck, Target,
-            Sparkles—, que habría sugerido que solo muestra ese campo. */}
-        <HeartPulse size={16} />
-      </button>
+      {!controlado && (
+        <button
+          type="button"
+          onClick={() => setAbiertoPorSuBoton((v) => !v)}
+          title="Cómo llegaste a esta conversación"
+          aria-label="Ver cómo llegaste a esta conversación"
+          aria-expanded={open}
+          style={{
+            width: 32,
+            height: 32,
+            borderRadius: 8,
+            background: open ? 'var(--ink-100)' : 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            color: open ? 'var(--ink-900)' : 'var(--ink-500)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            transition:
+              'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
+          }}
+          onMouseEnter={(e) => {
+            if (!open) e.currentTarget.style.background = 'var(--ink-100)'
+          }}
+          onMouseLeave={(e) => {
+            if (!open) e.currentTarget.style.background = 'transparent'
+          }}
+        >
+          {/* `HeartPulse` y no `Info`: la «i» servía para cualquier cosa y
+              no decía que detrás hay un estado de ánimo. Tampoco repite
+              ninguno de los siete íconos que el propio panel usa por
+              dimensión —Smile, Battery, Flame, Moon, UserCheck, Target,
+              Sparkles—, que habría sugerido que solo muestra ese campo. */}
+          <HeartPulse size={16} />
+        </button>
+      )}
 
       {open && (
         <div
@@ -192,7 +226,8 @@ export default function CheckinContextPopover({
             position: 'absolute',
             top: 'calc(100% + 6px)',
             right: 0,
-            width: 320,
+            // A 320 px de pantalla, 320 de panel se salían por la izquierda.
+            width: 'min(320px, calc(100vw - 32px))',
             background: '#fff',
             border: '1px solid var(--ink-200)',
             borderRadius: 14,
@@ -227,7 +262,8 @@ export default function CheckinContextPopover({
             </div>
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              ref={botonCerrarRef}
+              onClick={() => cerrar('boton')}
               aria-label="Cerrar"
               style={{
                 width: 24,
@@ -477,7 +513,7 @@ export default function CheckinContextPopover({
                 <button
                   type="button"
                   onClick={() => {
-                    setOpen(false)
+                    cerrar('boton')
                     navigate(`/session/${sessionId}/checkin`)
                   }}
                   style={{
@@ -526,8 +562,8 @@ export default function CheckinContextPopover({
                   lineHeight: 1.5,
                 }}
               >
-                Esta sesión inició sin check-in. Mabel responde sin contexto previo de ánimo, sueño
-                o enfoque.
+                Esta conversación empezó sin check-in. Mabel responde sin contexto previo de ánimo,
+                sueño o enfoque.
               </p>
 
               {/* Responder ahora. Va ANTES del enlace a Ajustes y no en su
@@ -545,7 +581,7 @@ export default function CheckinContextPopover({
                 <button
                   type="button"
                   onClick={() => {
-                    setOpen(false)
+                    cerrar('boton')
                     navigate(`/session/${sessionId}/checkin`)
                   }}
                   style={{
@@ -572,7 +608,7 @@ export default function CheckinContextPopover({
               <button
                 type="button"
                 onClick={() => {
-                  setOpen(false)
+                  cerrar('boton')
                   openSettings('privacy')
                 }}
                 style={{
@@ -605,7 +641,7 @@ export default function CheckinContextPopover({
                     fontStyle: 'italic',
                   }}
                 >
-                  Sesión iniciada {since}
+                  Conversación iniciada {since}
                 </p>
               )}
             </div>

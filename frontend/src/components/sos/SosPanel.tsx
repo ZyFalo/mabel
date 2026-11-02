@@ -147,7 +147,7 @@ export default function SosPanel({ open, trigger, sessionId, onClose }: SosPanel
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="scale-in"
+        className="scale-in dialogo-sin-anillo"
         ref={panelRef}
         role="dialog"
         aria-modal="true"

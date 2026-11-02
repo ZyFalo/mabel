@@ -32,6 +32,20 @@ describe('PanelVacio', () => {
     )
     expect(screen.getByText(/La pregunta es reciente/)).toBeInTheDocument()
   })
+
+  it('con título, explica qué falta y por qué', () => {
+    // Cambio `repaso-del-panel` (⑬): absorbe el `EmptyChart` del Resumen,
+    // que decía qué faltaba antes de explicar por qué.
+    render(
+      <PanelVacio altura={240} titulo="Todavía no hay conversaciones">
+        Nadie ha abierto una conversación con Mabel en los últimos 30 días.
+      </PanelVacio>,
+    )
+    const titulo = screen.getByText('Todavía no hay conversaciones')
+    const hueco = titulo.parentElement
+    expect(hueco?.getAttribute('style')).toMatch(/height:\s*240px/)
+    expect(hueco).toHaveTextContent(/Nadie ha abierto una conversación/)
+  })
 })
 
 describe('DistintivoDeSeveridad', () => {
@@ -44,12 +58,45 @@ describe('DistintivoDeSeveridad', () => {
     expect(screen.getByText('—')).toBeInTheDocument()
   })
 
+  it.each([
+    ['detector', 'Sin nivel: este evento no analiza el contenido'],
+    ['reporte', 'Sin severidad: el estudiante no la indicó'],
+  ] as const)('sin nivel, el guion dice por qué falta (%s)', (origen, motivo) => {
+    // ⑬-N1: en Reportes, un reporte sin severidad era un cuadro gris vacío
+    // llamado «Severidad null».
+    render(<DistintivoDeSeveridad severidad={null} origen={origen} />)
+    expect(screen.getByRole('img', { name: motivo })).toHaveTextContent('—')
+  })
+
+  it('el 5 de un reporte va en rojo claro y sin aviso', () => {
+    // Esa severidad la eligió el estudiante, no la calculó el detector.
+    render(<DistintivoDeSeveridad severidad={5} origen="reporte" />)
+    const distintivo = screen.getByRole('img', { name: /^5 — Crítica/ })
+    expect(distintivo.getAttribute('style')).toMatch(/background:\s*var\(--danger-50\)/)
+    expect(screen.queryByText('⚠')).not.toBeInTheDocument()
+  })
+
+  it('con etiqueta se lee «4 · Alta», y el nombre sigue diciendo qué significa', () => {
+    render(<DistintivoDeSeveridad severidad={4} conEtiqueta />)
+    const distintivo = screen.getByRole('img', { name: /^4 — Alta\./ })
+    expect(distintivo).toHaveTextContent('4 · Alta')
+  })
+
+  it('una severidad que llega como cadena se lee igual que un número', () => {
+    // El Resumen la recibe del JSON tal como la guarda el `payload`.
+    render(<DistintivoDeSeveridad severidad="4" conEtiqueta />)
+    expect(screen.getByRole('img', { name: /^4 — Alta/ })).toBeInTheDocument()
+  })
+
   it('el número no es el único mensaje: dice en voz alta qué significa', () => {
     // Quien llega nuevo ve números de colores. Sin nombre accesible, un «4»
     // no le dice si es mucho o poco.
     render(<DistintivoDeSeveridad severidad={4} />)
     const distintivo = screen.getByText('4')
     expect(distintivo.getAttribute('aria-label'), 'el distintivo no tiene nombre').toBeTruthy()
+    // Y con su rol: un `aria-label` sobre un `<span>` sin rol lo descartan los
+    // lectores (axe: `aria-prohibited-attr`).
+    expect(distintivo).toHaveAttribute('role', 'img')
   })
 
   it('el nivel crítico se distingue del resto, y no solo por el color', () => {

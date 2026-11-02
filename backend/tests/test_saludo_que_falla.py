@@ -244,7 +244,7 @@ class TestEnElServicio:
 
         with pytest.raises(SaludoFallido) as fallo:
             await del_saludo.servicio.generate_greeting(del_saludo.sesion.id, del_saludo.sesion.user_id)
-        (cierre,) = await enviar(del_chat, "Hola")
+        cierre = (await enviar(del_chat, "Hola"))[-1]
 
         assert cierre["error"].startswith(AVISO_DE_CONFIGURACION), f"la premisa falló: el chat cerró con {cierre!r}"
         assert fallo.value.aviso == cierre["error"], (

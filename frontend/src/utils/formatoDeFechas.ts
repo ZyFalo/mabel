@@ -9,27 +9,33 @@
  * Ninguna de las dos divergencias estaba documentada, así que no había forma
  * de saber si eran decisiones o descuidos.
  *
- * ADOPTADO HOY en Users, Reports, SafetyEvents y AuditLogs. SIGUEN con la
- * suya `Config.tsx:62`, `Dashboard.tsx:190`, `StudentFilePanel.tsx:60` y
- * `:77`, y `UserDetailDrawer.tsx:81` y `:98`. Son seis copias vivas: quien
- * lea esto no debe dar la unificación por terminada.
+ * La adopción está completa desde el 2026-10-17 (⑬, cambio
+ * `repaso-del-panel`): las últimas copias, en Configuración y en las dos
+ * fichas laterales, pasaron a alias de estas funciones con la misma salida, y
+ * `src/test/capa-compartida-del-panel.test.ts` falla si vuelve una. Ese día se
+ * retiró `fechaCorta`, que nunca tuvo consumidor: el Resumen al que estaba
+ * destinada pinta el día de cada evento con `diaSinHora`.
  *
- * Aquí las dos son decisiones, y se dicen en voz alta:
+ * Una divergencia es decisión, y se dice en voz alta: `fechaYHoraConSegundos`
+ * añade los segundos a propósito. En la bitácora hay acciones que ocurren en
+ * el mismo minuto —se ven seis inicios de sesión seguidos en la captura del
+ * 2026-09-21— y sin segundos no se pueden ordenar de un vistazo.
  *
- *   - `fechaCorta` omite el año a propósito: se usa en tarjetas del Resumen
- *     que hablan de los últimos treinta días, donde el año es ruido.
- *   - `fechaYHoraConSegundos` los añade a propósito: en la bitácora hay
- *     acciones que ocurren en el mismo minuto —se ven seis inicios de sesión
- *     seguidos en la captura del 2026-09-21— y sin segundos no se pueden
- *     ordenar de un vistazo.
- *
- * Todo en `es-CO`, que es la configuración de la universidad. Ojo: esto
- * formatea lo que SALE. Los `<input type="date">` de los filtros siguen
+ * Todo en `es-CO`, que es la configuración de la universidad, y **en la hora de
+ * Bogotá** (`ZONA_DEL_PANEL`), esté donde esté el navegador: los filtros del
+ * servidor cortan el día en Bogotá (`core/fechas.py`), y con la zona del
+ * navegador, en una máquina en UTC, un evento de las 21:30 del 12 se leía del
+ * 13 (revisión de código de la rama `repaso-del-panel`, hallazgo 4). La
+ * excepción es `fechaDelEstudiante`, que sigue la zona de quien la lee. Ojo:
+ * esto formatea lo que SALE. Los `<input type="date">` de los filtros siguen
  * pintando `mm/dd/yyyy` porque ese widget lo dibuja el navegador con SU
  * idioma, y no se arregla desde aquí.
  */
 
 const LOCALE = 'es-CO'
+
+/** La zona en que el panel pinta sus fechas: la de los filtros del servidor. */
+export const ZONA_DEL_PANEL = 'America/Bogota'
 
 /** Lo que se pinta cuando no hay fecha o la que llega no es válida. */
 export const SIN_FECHA = '—'
@@ -54,6 +60,7 @@ function formatear(iso: string | null | undefined, opciones: Intl.DateTimeFormat
 /** Día, mes, año y hora. El formato por defecto del panel. */
 export function fechaYHora(iso: string | null | undefined): string {
   return formatear(iso, {
+    timeZone: ZONA_DEL_PANEL,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -62,9 +69,28 @@ export function fechaYHora(iso: string | null | undefined): string {
   })
 }
 
+/**
+ * Solo la hora, con segundos, de un instante del navegador: el «Actualizado
+ * 10:32:12 p. m.» del Resumen, que era una copia más (⑬).
+ */
+export function horaConSegundos(fecha: Date): string {
+  if (Number.isNaN(fecha.getTime())) return SIN_FECHA
+  try {
+    return fecha.toLocaleTimeString(LOCALE, {
+      timeZone: ZONA_DEL_PANEL,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+  } catch {
+    return SIN_FECHA
+  }
+}
+
 /** Igual, con segundos. Solo la bitácora, donde el minuto no desempata. */
 export function fechaYHoraConSegundos(iso: string | null | undefined): string {
   return formatear(iso, {
+    timeZone: ZONA_DEL_PANEL,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -74,26 +100,10 @@ export function fechaYHoraConSegundos(iso: string | null | undefined): string {
   })
 }
 
-/**
- * Sin año, con hora. Pensada para tarjetas que ya dicen «últimos 30 días».
- *
- * SIN CONSUMIDORES hoy: la escribí al recoger la divergencia del Resumen —que
- * omitía el año— pero el Resumen usa su propia copia y no llegué a migrarlo.
- * Se conserva porque documenta esa decisión y la migración está pendiente; si
- * se decide no hacerla, esto sobra y hay que borrarlo.
- */
-export function fechaCorta(iso: string | null | undefined): string {
-  return formatear(iso, {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 /** Solo el día. Fechas de registro, de consentimiento, de alta. */
 export function soloFecha(iso: string | null | undefined): string {
   return formatear(iso, {
+    timeZone: ZONA_DEL_PANEL,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -116,6 +126,25 @@ export function diaSinHora(dia: string | null | undefined): string {
   if (!partes) return SIN_FECHA
   const [, anio, mes, numero] = partes
   return `${numero}/${mes}/${anio}`
+}
+
+/**
+ * El día de Bogotá de un instante, como «2026-10-12»: el mismo que corta el
+ * servidor. Para comparar días («revisados hoy») y para proponer un rango de
+ * fechas, que con la zona del navegador, en UTC, a las 22:00 de Bogotá ya eran
+ * de mañana (hallazgo 4 de la revisión). Nulo si el instante no es válido.
+ */
+export function diaEnBogota(instante: Date | string): string | null {
+  const fecha = typeof instante === 'string' ? new Date(instante) : instante
+  if (Number.isNaN(fecha.getTime())) return null
+  const partes = new Intl.DateTimeFormat('en-US', {
+    timeZone: ZONA_DEL_PANEL,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(fecha)
+  const parte = (tipo: string) => partes.find((p) => p.type === tipo)?.value ?? ''
+  return `${parte('year')}-${parte('month')}-${parte('day')}`
 }
 
 /**

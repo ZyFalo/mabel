@@ -24,7 +24,7 @@ import asyncio
 import secrets
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
@@ -32,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enmascarado import mask_email  # vive en core desde 2026-09-22; se sigue exportando desde aquí
+from app.core.fechas import fin_del_dia_en_bogota, inicio_del_dia_en_bogota
 from app.models.consent import Consent
 from app.models.consent_version import ConsentVersion
 from app.models.message import Message
@@ -67,6 +68,32 @@ _STAFF_ROLES = frozenset({"admin", "clinical_reviewer"})
 # contraseña al darla de alta. Más que el de la recuperación (una hora): puede
 # tardar en abrir el correo. Si caduca, la recuperación de siempre sirve.
 HORAS_DEL_ENLACE_DE_ALTA = 72
+
+
+def _voz_del_estudiante(accesibilidad: object) -> tuple[bool | None, bool | None]:
+    """(lectura en voz alta, micrófono) tal como los usa la app del estudiante.
+
+    La app lee `preferences.accessibility` así (`frontend/src/pages/Chat.tsx`):
+    `voice_enabled` es el interruptor general, encendido salvo que diga
+    `false`; con él encendido el chat ofrece el micrófono, y lee las respuestas
+    en voz alta solo si además `tts_enabled` es `true`. Se compara con `is`,
+    como allí con `!==` y `===`: un valor que no sea un booleano no enciende la
+    lectura ni apaga el interruptor general.
+
+    Hasta el 2026-10-17 (DEF-03) la ficha deducía la lectura de
+    `tts_voice is not None` —y `tts_voice` nunca se guarda— y dejaba el
+    micrófono en `None`: decía «No» a quien sí tenía la voz.
+
+    Sin `accessibility` (o con algo que no es un objeto), la app lee lo mismo
+    que con uno vacío: `acc?.voice_enabled !== false`, el interruptor general
+    encendido, y la lectura apagada. La ficha decía «Sin datos» hasta el
+    2026-10-18 (hallazgo 5 de la revisión de código de la rama
+    `repaso-del-panel`). Lo que no se sabe es lo de quien no tiene fila de
+    preferencias: eso lo decide quien llama, que no llega aquí.
+    """
+    acc = accesibilidad if isinstance(accesibilidad, dict) else {}
+    voz = acc.get("voice_enabled") is not False
+    return voz and acc.get("tts_enabled") is True, voz
 
 
 class AdminUsersService:
@@ -201,14 +228,13 @@ class AdminUsersService:
             conditions.append(User.disabled_at.is_(None))
         elif status == "disabled":
             conditions.append(User.disabled_at.is_not(None))
+        # El día que filtra es el de Bogotá, el que se ve en la tabla. Hasta
+        # el 2026-10-17 se cortaba en UTC, a las 19:00 de aquí: pedir el lunes
+        # dejaba fuera a quien se registró el lunes desde las 19:00.
         if created_from is not None:
-            conditions.append(
-                User.created_at >= datetime.combine(created_from, time.min, tzinfo=UTC)
-            )
+            conditions.append(User.created_at >= inicio_del_dia_en_bogota(created_from))
         if created_to is not None:
-            conditions.append(
-                User.created_at <= datetime.combine(created_to, time.max, tzinfo=UTC)
-            )
+            conditions.append(User.created_at <= fin_del_dia_en_bogota(created_to))
         if cohort is not None:
             conditions.append(User.cohort == cohort)
 
@@ -347,11 +373,10 @@ class AdminUsersService:
 
         save_history: bool | None = None
         tts_enabled: bool | None = None
-        voice: str | None = None
+        asr_enabled: bool | None = None
         if pref is not None:
             save_history = pref.save_history
-            voice = pref.tts_voice
-            tts_enabled = pref.tts_voice is not None
+            tts_enabled, asr_enabled = _voz_del_estudiante(pref.accessibility)
 
         # Statistics
         total_sessions, last_session_at = await self._get_session_stats(user.id)
@@ -424,8 +449,7 @@ class AdminUsersService:
             consent_revoked_at=latest_consent.revoked_at if latest_consent else None,
             save_history=save_history,
             tts_enabled=tts_enabled,
-            asr_enabled=None,  # not tracked yet in preferences
-            voice=voice,
+            asr_enabled=asr_enabled,
             notifications_email=None,  # not tracked yet in preferences
             total_sessions=total_sessions,
             total_messages=total_messages,

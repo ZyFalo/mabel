@@ -12,9 +12,9 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.core.config import settings
+from app.core.config import APP_VERSION, settings
 from app.middleware.cabeceras_de_seguridad import CabecerasDeSeguridadMiddleware
-from app.middleware.tope_del_cuerpo import KIB, MIB, TopeDelCuerpoMiddleware, TopeDeRuta
+from app.middleware.tope_del_cuerpo import MIB, TopeDelCuerpoMiddleware, TopeDeRuta
 
 # Admin routers (Fase 8)
 from app.routers.admin.audit_logs_router import router as admin_audit_logs_router
@@ -22,7 +22,6 @@ from app.routers.admin.config_router import router as admin_config_router
 from app.routers.admin.metrics_router import router as admin_metrics_router
 from app.routers.admin.reports_router import router as admin_reports_router
 from app.routers.admin.safety_events_router import router as admin_safety_events_router
-from app.routers.admin.study_imports_router import router as admin_study_imports_router
 from app.routers.admin.users_router import router as admin_users_router
 from app.routers.auth_router import router as auth_router
 from app.routers.consent_router import router as consent_router
@@ -35,7 +34,6 @@ from app.routers.session_router import router as session_router
 from app.routers.system_config_router import router as system_config_router
 from app.routers.users_router import router as users_router
 from app.services.admin.config_service import mark_process_started
-from app.services.admin.study_import_service import MAX_UPLOAD_BYTES
 
 # Se ejecuta DESPUÉS de los imports, y no entre ellos, porque estar en
 # medio empujaba a `E402` a los 17 imports siguientes: el aviso tapaba
@@ -132,14 +130,16 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Mabel IA", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Mabel IA", version=APP_VERSION, lifespan=lifespan)
 
 # Tope al cuerpo de las peticiones (D16 de `sesion-y-cabeceras`). El que rige es
-# `TOPE_POR_DEFECTO` (128 KiB) salvo en estas dos rutas, que reciben más a
-# propósito; cada número está medido en `openspec/changes/sesion-y-cabeceras/
-# design.md` (D16) y lo vigilan `tests/test_tope_del_cuerpo.py` (que el mayor
-# cuerpo legítimo de cada una cabe, y que cada patrón sigue apuntando a una ruta
-# que existe: un renombrado no puede dejar a la ruta con el tope pequeño).
+# `TOPE_POR_DEFECTO` (128 KiB) salvo en la ruta de abajo, que recibe más a
+# propósito (hasta el 2026-10-18 había otra, la importación de los instrumentos
+# del estudio, que retiró `retiro-del-estudio`); el número está medido en
+# `openspec/changes/sesion-y-cabeceras/design.md` (D16) y lo vigilan
+# `tests/test_tope_del_cuerpo.py` (que el mayor cuerpo legítimo cabe, y que cada
+# patrón sigue apuntando a una ruta que existe: un renombrado no puede dejar a
+# la ruta con el tope pequeño).
 TOPES_DEL_CUERPO = (
     # El chat sin historial manda el hilo como `contexto`: hasta 40 turnos de 8000
     # unidades (`chatStore.ts`), 970 570 bytes en el peor caso (texto BMP no
@@ -150,15 +150,6 @@ TOPES_DEL_CUERPO = (
         re.compile(r"^/api/v1/sessions/[^/]+/messages$"),
         MIB,
         "La solicitud es demasiado grande.",
-    ),
-    # El CSV de la importación de instrumentos, más lo que añade el multipart
-    # (unos cientos de bytes de fronteras y cabeceras; 64 KiB de margen). Lo que
-    # pasa de `MAX_UPLOAD_BYTES` pero cabe aquí lo rechaza la ruta con su aviso.
-    TopeDeRuta(
-        "POST",
-        re.compile(r"^/api/v1/admin/study-imports$"),
-        MAX_UPLOAD_BYTES + 64 * KIB,
-        f"El archivo pesa más de {MAX_UPLOAD_BYTES // KIB} KB. Se esperaba un CSV con las respuestas del estudio.",
     ),
 )
 
@@ -270,12 +261,11 @@ app.include_router(admin_safety_events_router, prefix="/api/v1")
 app.include_router(admin_metrics_router, prefix="/api/v1")
 app.include_router(admin_config_router, prefix="/api/v1")
 app.include_router(admin_audit_logs_router, prefix="/api/v1")
-app.include_router(admin_study_imports_router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health")
 async def health_check():
-    return {"status": "ok", "version": "0.1.0"}
+    return {"status": "ok", "version": APP_VERSION}
 
 
 # ---------------------------------------------------------------------------

@@ -173,3 +173,109 @@ describe('DataTable', () => {
     expect(alPulsar).toHaveBeenCalledWith(FILAS[0])
   })
 })
+
+/**
+ * Las tarjetas de una pantalla estrecha (cambio `repaso-del-panel`).
+ *
+ * Qué protege. En el móvil la tabla de Usuarios enseñaba dos columnas y
+ * escondía seis a la derecha; la de Reportes escondía la severidad y el
+ * estado. Ahora, cuando el contenedor mide menos que el ancho mínimo de la
+ * tabla, cada fila es una tarjeta con todos sus datos. jsdom no hace
+ * maquetación: el ancho del contenedor se simula.
+ */
+describe('DataTable en un contenedor estrecho', () => {
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+  })
+
+  function simularAncho(ancho: number) {
+    const original = Element.prototype.getBoundingClientRect
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList?.contains('contenedor-de-tabla')) {
+        return {
+          width: ancho,
+          height: 400,
+          top: 0,
+          left: 0,
+          right: ancho,
+          bottom: 400,
+          x: 0,
+          y: 0,
+          toJSON() {},
+        } as DOMRect
+      }
+      return original.call(this)
+    })
+  }
+
+  it('con el contenedor estrecho, cada fila es una tarjeta', () => {
+    simularAncho(360)
+    pintar({ anchoMinimoDeTabla: 720 })
+    expect(screen.queryByRole('table'), 'sigue pintando la tabla').not.toBeInTheDocument()
+    const lista = screen.getByRole('list', { name: 'Cuentas registradas en Mabel IA' })
+    const tarjetas = within(lista).getAllByRole('listitem')
+    expect(tarjetas).toHaveLength(3)
+    // El primer dato es el título de la tarjeta; los demás, con su encabezado.
+    expect(within(tarjetas[0]).getByText('Carolina')).toBeInTheDocument()
+    const terminos = within(tarjetas[0])
+      .getAllByRole('term')
+      .map((t) => t.textContent)
+    expect(terminos).toEqual(['Sesiones', 'Notas'])
+    const valores = within(tarjetas[0])
+      .getAllByRole('definition')
+      .map((d) => d.textContent)
+    expect(valores).toEqual(['7', '—'])
+  })
+
+  it('con el contenedor ancho, sigue siendo una tabla', () => {
+    simularAncho(1200)
+    pintar({ anchoMinimoDeTabla: 720 })
+    expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+
+  it('sin poder medir, se pinta la tabla', () => {
+    // jsdom devuelve 0: no se sabe el ancho, y la tabla es el caso de siempre.
+    pintar({ anchoMinimoDeTabla: 720 })
+    expect(screen.getByRole('table')).toBeInTheDocument()
+  })
+
+  it('en las tarjetas, desplegar y abrir la fila siguen funcionando', async () => {
+    simularAncho(360)
+    const u = userEvent.setup()
+    const alPulsar = vi.fn()
+    pintar({
+      anchoMinimoDeTabla: 720,
+      onRowClick: alPulsar,
+      renderExpanded: (f) => <p>Detalle de {f.nombre}</p>,
+    })
+    const desplegar = screen.getAllByRole('button', { name: 'Expandir fila' })[0]
+    await u.click(desplegar)
+    expect(screen.getByText('Detalle de Carolina')).toBeInTheDocument()
+    expect(alPulsar, 'desplegar también abrió la fila').not.toHaveBeenCalled()
+    await u.click(screen.getByText('Andrés'))
+    expect(alPulsar).toHaveBeenCalledWith(FILAS[1])
+  })
+
+  it('con error, las tarjetas callan como la tabla', () => {
+    simularAncho(360)
+    pintar({ anchoMinimoDeTabla: 720, rows: [], error: true, emptyMessage: 'No hay cuentas' })
+    expect(screen.queryByText('No hay cuentas')).not.toBeInTheDocument()
+  })
+})
+
+describe('DataTable y el ancho de la página', () => {
+  afterEach(() => cleanup())
+
+  it('el texto oculto de una celda no ensancha la página', () => {
+    // DEF-13: el texto `sr-only` («— abrir la ficha») es `position: absolute`.
+    // Sin un ancestro posicionado dentro del contenedor que desplaza, se medía
+    // contra uno de fuera, y a 320 px la página entera se desplazaba 19 px.
+    pintar()
+    const desplazador = screen.getByRole('table').parentElement
+    expect(desplazador?.className).toContain('overflow-x-auto')
+    expect(desplazador?.style.position).toBe('relative')
+  })
+})

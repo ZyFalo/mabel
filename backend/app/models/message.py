@@ -59,3 +59,30 @@ class Message(Base):
     )
 
     session = relationship("Session", back_populates="messages")
+
+
+def no_es_un_saludo():
+    """Deja fuera de una cifra de respuestas el saludo con que Mabel abre la conversación.
+
+    La latencia de Mabel es la de sus respuestas a un mensaje del estudiante
+    (criterio de la tesis: mediana de 20 s o menos en caliente). El saludo no
+    responde a nada, y su espera es sobre todo la del arranque del modelo, de
+    139 a 201 s en frío (cambio `saludo-con-latido`). Todo saludo guardado lleva
+    `meta.greeting = true`, la marca del índice único
+    `uq_messages_session_greeting`.
+
+    Lo usan las cifras de latencia y el denominador de la tasa de respuestas con
+    señal de riesgo de Métricas (`services/admin/metrics_service.py`) y de las
+    cifras de seguridad de la tesis (`scripts/cifras_de_seguridad_de_la_tesis.py`):
+    un saludo no es una respuesta, ni con señal de riesgo ni sin ella. Vive aquí,
+    junto al modelo, desde el 2026-10-18: el guion lo importaba como privado del
+    servicio (hallazgo 7 de la revisión de código de la rama `repaso-del-panel`).
+    `scripts/medir_latencias_del_estudio.py` no lo usa a propósito: no importa
+    nada de `app/`, y clasifica cada fila en Python.
+
+    `IS DISTINCT FROM` y no `!=` ni `NOT (… = 'true')`: ninguna respuesta lleva la
+    clave `greeting`, así que en todas ellas `meta ->> 'greeting'` es NULL (también
+    con `meta` nula), y con esas dos formas NULL deja la fila fuera. Con `!=` la
+    cifra se quedaría sin ninguna respuesta (comprobado contra PostgreSQL, B2-M15).
+    """
+    return Message.meta["greeting"].astext.is_distinct_from("true")

@@ -18,7 +18,7 @@ import LayeredMabelAvatar from '../LayeredMabelAvatar'
  *   precarga). No copia la lista de capas del componente: si cambian, la prueba
  *   las sigue;
  * - que Home pide exactamente lo que pinta, y que donde Mabel habla (Chat y Voz
- *   pasan `wordTick`) se precargan las diez bocas;
+ *   pasan `wordTick`) se precargan las nueve bocas;
  * - que las capas viajan optimizadas (ningún número con más de dos decimales) y
  *   conservan su lienzo: `viewBox`, `width` y `height`, que es lo único que el CSS
  *   necesita de ellas (`aspect-ratio: 912/1173` y `object-fit: fill`). Los dos
@@ -32,7 +32,8 @@ import LayeredMabelAvatar from '../LayeredMabelAvatar'
 const KIB = 1024
 const PREFIJO = '/avatar/capasAvatar/'
 
-// El texto de las 22 capas, leído con Vite (`?raw`) y no con `node:fs`: meter los
+// El texto de las 21 capas (eran 22: `Sorpresa.svg` se retiró el 2026-10-18 con el
+// estado «sorprendida», por decisión del PO), leído con Vite (`?raw`) y no con `node:fs`: meter los
 // tipos de Node en el `tsconfig` de la aplicación pondría `process` y `Buffer` al
 // alcance del código de navegador (ver `test/tokens-de-color.test.ts`). La clave es
 // la ruta de la capa relativa a la carpeta, como `Boca/boca.svg`.
@@ -46,7 +47,7 @@ const TEXTO_DE_LAS_CAPAS: Record<string, string> = Object.fromEntries(
   ).map(([ruta, texto]) => [ruta.slice(`/public${PREFIJO}`.length), texto]),
 )
 
-/** Los lienzos de las 22 capas, copiados de las exportaciones originales. */
+/** Los lienzos de las 21 capas, copiados de las exportaciones originales. */
 const LIENZOS: Record<string, { viewBox: string; width: string; height: string }> = {
   'Bata/bata.svg': { viewBox: '0 0 922 1174', width: '922', height: '1174' },
   'Pelo/pelo.svg': { viewBox: '0 0 912 1174', width: '912', height: '1174' },
@@ -56,7 +57,6 @@ const LIENZOS: Record<string, { viewBox: string; width: string; height: string }
   'Boca/BocaO.svg': { viewBox: '0 0 912 1173', width: '912', height: '1173' },
   'Boca/BocaU.svg': { viewBox: '0 0 912 1173', width: '912', height: '1173' },
   'Boca/SonrisaBase.svg': { viewBox: '0 0 912 1173', width: '912', height: '1173' },
-  'Boca/Sorpresa.svg': { viewBox: '0 0 912 1173', width: '912', height: '1173' },
   'Boca/boca.svg': { viewBox: '0 0 912 1173', width: '912', height: '1173' },
   'Boca/sonrisa.svg': { viewBox: '0 0 912 1173', width: '912', height: '1173' },
   'Boca/triste.svg': { viewBox: '0 0 912 1173', width: '912', height: '1173' },
@@ -86,7 +86,7 @@ const FIJAS = [
   'Nariz/nariz.svg',
 ]
 const BOCA_EN_REPOSO = 'Boca/boca.svg'
-/** Las diez bocas que Chat y Voz precargan para el lip-sync y las expresiones. */
+/** Las nueve bocas que Chat y Voz precargan para el lip-sync y las expresiones. */
 const BOCAS = [
   'Boca/BocaA.svg',
   'Boca/BocaE.svg',
@@ -96,7 +96,6 @@ const BOCAS = [
   'Boca/boca.svg',
   'Boca/sonrisa.svg',
   'Boca/triste.svg',
-  'Boca/Sorpresa.svg',
   'Boca/SonrisaBase.svg',
 ]
 
@@ -162,7 +161,7 @@ describe('Lo que pide el avatar', () => {
     ).toBeLessThanOrEqual(250)
   })
 
-  it('donde Mabel habla precarga las diez bocas', () => {
+  it('donde Mabel habla precarga las nueve bocas', () => {
     // Chat y Voz pasan `wordTick`, que siempre es un número: ahí el lip-sync alterna
     // de boca, y sin precarga cada visema se descargaría a mitad de frase.
     const { container } = render(<LayeredMabelAvatar state="speaking" wordTick={0} />)

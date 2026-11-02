@@ -97,7 +97,6 @@ const COMPOSICIONES = {
   listening: 'Boca/sonrisa.svg',
   thinking: 'Boca/boca.svg',
   error: 'Boca/triste.svg',
-  surprised: 'Boca/Sorpresa.svg',
   calm: 'Boca/SonrisaBase.svg',
   worried: 'Boca/triste.svg',
   'speaking-A': 'Boca/BocaA.svg',

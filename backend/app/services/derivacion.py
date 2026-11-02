@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import re
 
+from app.core.institucion import INSTITUCION
+
 # Qué cuenta como número nombrado, y cómo se lee un teléfono: `telefonos.py`, que
 # comparten la segunda capa, la guarda de números inventados de la envoltura de
 # salida y el banco de prompts. Vivió aquí hasta la guarda (2026-10-18).
@@ -104,17 +106,23 @@ _ES_PREGUNTA = re.compile(
     r"|se puede|es posible)\b"
 )
 _RECURSO_DE_AYUDA = r"(?:ayuda|apoyo|atencion|crisis|emergencias?|prevencion|orientacion|escucha|salud mental)"
+# La institución como la lee el patrón, ya plegada («la umb»): sale de `app/core/institucion.py`.
+_SIGLA = re.escape(INSTITUCION.nombre_corto_plegado)
+# «el teléfono de la UMB». Con artículo «el», también la contracción: «del ITM», «en el ITM».
+_ES_EL = INSTITUCION.articulo == "el"
+_LA_SIGLA = rf"(?:el )?{_SIGLA}" if _ES_EL else f"{INSTITUCION.articulo} {_SIGLA}"
+_PSICOLOGO_DE = r"(?:del|de|en|por)\s(?:la\s|el\s)?" if _ES_EL else r"(?:de|en|por)\s(?:la\s)?"
 _PIDE_UN_RECURSO = re.compile(
     # Una línea de ayuda, de apoyo, de atención o de crisis; «clases en línea», no.
     rf"\blineas?\s(?:nacional(?:es)?\s|telefonicas?\s)?(?:de|para)\s(?:la\s)?{_RECURSO_DE_AYUDA}"
     # Un número o un teléfono para pedir ayuda; «los números de mi teléfono», no.
     r"|\b(?:numeros?|telefonos?|celulares?|contactos?|whatsapp)\s(?:de|para|del)\s(?:la\s|las\s|una\s|alguna\s|algun\s)?"
-    rf"(?:lineas?|{_RECURSO_DE_AYUDA}|bienestar|psicolog|la universidad|la umb)"
+    rf"(?:lineas?|{_RECURSO_DE_AYUDA}|bienestar|psicolog|la universidad|{_LA_SIGLA})"
     r"|\b(?:a|al)\s(?:que|cual)\s(?:numero|telefono|linea)|\b(?:algun|que|cual)\s(?:numero|telefono)\b"
     # La psicología como servicio; «mi psicóloga», no.
     r"|\b(?:atencion|apoyo|servicio|consulta|cita|citas|turno)\s(?:de\s|con\s(?:un\s|una\s|el\s|la\s)?)?psicolog"
     r"|\b(?:pedir|sacar|agendar|solicitar|pide|saca|pedirla|pedirlo)\s(?:una\s|la\s)?(?:cita|psicolog)"
-    r"|psicolog\w*\s(?:de|en|por)\s(?:la\s)?(?:bienestar|universidad|u\b|umb|eps|facultad)"
+    rf"|psicolog\w*\s{_PSICOLOGO_DE}(?:bienestar|universidad|u\b|{_SIGLA}|eps|facultad)"
     r"|\b(?:hablar|consultar)\scon\s(?:un|una)\spsicolog|\bpsicologos?\spara\slos\sestudiantes"
     # Lo que ofrece Bienestar; «fui a Bienestar», no.
     r"|bienestar\s(?:universitario\s|de\sla\s\w+\s)?(?:tiene|ofrece|atiende|presta)"

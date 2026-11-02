@@ -2,6 +2,9 @@ import { describe, it, expect, afterEach } from 'vitest'
 import { render, screen, cleanup } from '@testing-library/react'
 
 import Chip, { type TonoDeChip } from '../Chip'
+import ChipDeRol from '../ChipDeRol'
+import { COLORES_DE_CHIP, COLOR_DEL_TONO, type ColorDeChip } from '../paletaDeChip'
+import { contraste, resolverColor } from '../../../test/contraste'
 
 /**
  * La píldora de estado del panel.
@@ -74,7 +77,66 @@ describe('Chip', () => {
     render(<Chip tono="neutro">Base</Chip>)
     const estilo = screen.getByText('Base').getAttribute('style') ?? ''
     expect(estilo).toMatch(/border-radius:\s*9999px/)
-    expect(estilo).toMatch(/font-size:\s*11px/)
+    // El token de la escala, no el número: 11 px es `--text-xs` (CON2-04).
+    expect(estilo).toMatch(/font-size:\s*var\(--text-xs\)/)
     expect(estilo).toMatch(/white-space:\s*nowrap/)
+  })
+
+  // Cambio `repaso-del-panel` (⑬, CON2-01b): una sola base para estados y
+  // categorías. Las ocho bases que había fuera de `Chip` se retiraron.
+  const colores = Object.keys(COLORES_DE_CHIP) as ColorDeChip[]
+
+  it.each(colores)('cada color se lee sobre su fondo (≥ 4,5:1): «%s»', (color) => {
+    const { color: texto, background } = COLORES_DE_CHIP[color]
+    const c = contraste(resolverColor(String(texto)), resolverColor(String(background)))
+    expect(c, `el color ${color} da ${c.toFixed(2)}:1`).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('cada tono es un color de la misma paleta', () => {
+    for (const tono of tonos) {
+      expect(COLORES_DE_CHIP[COLOR_DEL_TONO[tono]], `el tono ${tono} no tiene color`).toBeDefined()
+    }
+  })
+
+  it('el color gana al tono: una categoría no es un estado', () => {
+    render(
+      <Chip tono="pendiente" color="azul">
+        Privacidad
+      </Chip>,
+    )
+    const estilo = screen.getByText('Privacidad').getAttribute('style') ?? ''
+    expect(estilo).toMatch(/var\(--info-600\)/)
+    expect(estilo).not.toMatch(/var\(--danger-700\)/)
+  })
+
+  it('la compacta es pequeña y cuadrada: la de la línea de tiempo de la cola', () => {
+    render(
+      <Chip tono="pendiente" tamano="compacto">
+        Sin revisar
+      </Chip>,
+    )
+    const estilo = screen.getByText('Sin revisar').getAttribute('style') ?? ''
+    expect(estilo).toMatch(/border-radius:\s*var\(--r-xs\)/)
+  })
+})
+
+describe('ChipDeRol', () => {
+  afterEach(() => cleanup())
+
+  it.each([
+    ['admin', 'Administración', '--mabel-700'],
+    ['student', 'Estudiante', '--info-600'],
+    ['clinical_reviewer', 'Revisión clínica', '--warn-700'],
+    ['system', 'Sistema', '--ink-600'],
+  ])('el rol «%s» se lee «%s», en su color', (rol, nombre, token) => {
+    render(<ChipDeRol rol={rol} />)
+    const estilo = screen.getByText(nombre).getAttribute('style') ?? ''
+    expect(estilo).toContain(`var(${token})`)
+  })
+
+  it('un rol desconocido se pinta tal cual y en gris, sin disfrazarse de otro', () => {
+    render(<ChipDeRol rol="auditor" />)
+    const estilo = screen.getByText('auditor').getAttribute('style') ?? ''
+    expect(estilo).toContain('var(--ink-600)')
   })
 })

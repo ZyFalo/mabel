@@ -278,7 +278,14 @@ export default function ChangeRoleModal({
 
         {/* Body */}
         <div style={{ padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <p style={{ fontSize: 13.5, color: 'var(--ink-600)', margin: 0, lineHeight: 1.55 }}>
+          <p
+            style={{
+              fontSize: 'var(--text-base)',
+              color: 'var(--ink-600)',
+              margin: 0,
+              lineHeight: 1.55,
+            }}
+          >
             {granting ? 'Vas a dar a ' : 'Vas a quitar a '}
             <strong style={{ color: 'var(--ink-900)' }}>{userLabel}</strong>
             {' el rol de revisión clínica. A partir de ese momento:'}
@@ -296,7 +303,7 @@ export default function ChangeRoleModal({
               display: 'flex',
               flexDirection: 'column',
               gap: 6,
-              fontSize: 13.5,
+              fontSize: 'var(--text-base)',
               color: 'var(--ink-700)',
               lineHeight: 1.5,
             }}
@@ -355,7 +362,14 @@ export default function ChangeRoleModal({
                 aria-hidden
                 style={{ color: 'var(--ink-500)', flexShrink: 0, marginTop: 2 }}
               />
-              <p style={{ margin: 0, fontSize: 12.5, color: 'var(--ink-600)', lineHeight: 1.5 }}>
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 'var(--text-sm)',
+                  color: 'var(--ink-600)',
+                  lineHeight: 1.5,
+                }}
+              >
                 Esto solo se le puede dar a una cuenta que ya existe. Si la persona de Bienestar
                 todavía no tiene cuenta en Mabel IA, cierra esto y usa{' '}
                 <strong>«Dar de alta a revisión clínica»</strong>, arriba en Usuarios: no hace falta
@@ -399,7 +413,7 @@ export default function ChangeRoleModal({
                 border: '1px solid var(--ink-200)',
                 borderRadius: 'var(--r-md)',
                 padding: '10px 12px',
-                fontSize: 13.5,
+                fontSize: 'var(--text-base)',
                 color: 'var(--ink-900)',
                 background: submitting ? 'var(--ink-50)' : 'var(--white)',
                 resize: 'none',

@@ -40,8 +40,8 @@
 -- La 155 es la línea nacional de orientación a mujeres víctimas de violencia
 -- de la Policía Nacional, no una de crisis de salud mental. El PO decidió el
 -- 2026-09-26 rotularla con su nombre, y Bienestar lo confirma después (tarea
--- 3.1). Si cambia un rótulo, cambiarlo aquí y en los dos respaldos del código
--- (`chat_service.py` y `lineasDeRespaldo.ts`): `TestCoherenciaConElPanel`
+-- 3.1). Si cambia un rótulo, cambiarlo aquí y en los dos archivos de la institución
+-- (`core/institucion.py` y `constants/institucion.ts`): `TestCoherenciaConElPanel`
 -- compara los tres.
 --
 -- Como el script de la bitácora, no usa el operador de interrogación de JSONB ni

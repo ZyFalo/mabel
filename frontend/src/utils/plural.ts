@@ -1,9 +1,9 @@
 /**
  * «1 cuenta actualizada» / «3 cuentas actualizadas».
  *
- * Estaba escrito dos veces con firmas DISTINTAS —`Users.tsx:132` recibía dos
- * cadenas sueltas y `StudyImports.tsx:1176` un objeto `{one, many}`—, así
- * que ni siquiera se podían intercambiar. Y en el Resumen no se usaba
+ * Estaba escrito dos veces con firmas DISTINTAS —Usuarios recibía dos
+ * cadenas sueltas y la página de carga de los datos del estudio un objeto
+ * `{one, many}`—, así que ni siquiera se podían intercambiar. Y en el Resumen no se usaba
  * ninguna de las dos: escribía «1 calificaciones en 30 días».
  *
  * Por qué importa en este panel y no es una pedantería: lo lee personal de
@@ -13,11 +13,11 @@
  * estudiantes reales y merece una frase bien escrita.
  *
  * Se acepta la firma de `Users` —dos cadenas— porque es la de sus nueve
- * llamadas, que son la mayoría; `StudyImports` conserva una envoltura porque
- * las suyas pasan `spec.unit`, un `{one, many}` que viene de la
- * especificación de cada formato.
+ * llamadas, que son la mayoría.
  *
- * Lo usan hoy tres ficheros: Users, StudyImports y Dashboard.
+ * Lo usan hoy dos ficheros: Users y Dashboard. La página de carga de los
+ * datos del estudio, que también lo usaba, se retiró el 2026-10-18
+ * (decisión 63).
  */
 export function plural(cantidad: number, singular: string, pluralForma: string): string {
   return `${cantidad} ${cantidad === 1 ? singular : pluralForma}`

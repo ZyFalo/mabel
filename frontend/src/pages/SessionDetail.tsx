@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { useShallow } from 'zustand/react/shallow'
 import apiClient from '../api/client'
 import ConfirmDeleteSessionModal from '../components/chat/ConfirmDeleteSessionModal'
 import HeartRating from '../components/chat/HeartRating'
@@ -22,8 +23,9 @@ import { useChatStore } from '../stores/chatStore'
 import { SkeletonChat } from '../components/ui/Skeleton'
 import Markdown from '../components/ui/Markdown'
 import Scrollable from '../components/ui/Scrollable'
-import UmbAvatar from '../components/ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../components/ui/EscudoDeLaInstitucion'
 import SosButton from '../components/ui/SosButton'
+import useReservaBajoElPie from '../hooks/useReservaBajoElPie'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import { FOCUS_LABEL_MAP, normalizeFocus } from '../constants/checkin'
 import { SIN_FECHA, fechaDelEstudiante } from '../utils/formatoDeFechas'
@@ -80,7 +82,7 @@ function formatTime(dateStr: string) {
 }
 
 function AssistantAvatar() {
-  return <UmbAvatar size={32} style={{ marginTop: 2 }} />
+  return <EscudoDeLaInstitucion size={32} style={{ marginTop: 2 }} />
 }
 
 interface SessionData {
@@ -113,7 +115,16 @@ export default function SessionDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { openCrisis } = useOutletContext<StudentOutletContext>()
-  const { loadSession, messages, loadMessages, isLoadingMessages } = useChatStore()
+  // Un selector con `useShallow` y no el almacén entero: la respuesta de otra
+  // pantalla no tiene por qué repintar esta (E-5).
+  const { loadSession, messages, loadMessages, isLoadingMessages } = useChatStore(
+    useShallow((s) => ({
+      loadSession: s.loadSession,
+      messages: s.messages,
+      loadMessages: s.loadMessages,
+      isLoadingMessages: s.isLoadingMessages,
+    })),
+  )
 
   const [session, setSession] = useState<SessionData | null>(null)
   const [loading, setLoading] = useState(true)
@@ -123,6 +134,11 @@ export default function SessionDetail() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteSubmitting, setDeleteSubmitting] = useState(false)
   const addToast = useToastStore((s) => s.addToast)
+  // En el móvil el artículo entero se desplaza bajo el pie pegado abajo: sin
+  // reservar su alto, los corazones de la valoración quedaban enteros debajo
+  // al llegar a ellos con el tabulador (matriz de la decisión 51).
+  const pieRef = useRef<HTMLElement>(null)
+  useReservaBajoElPie(pieRef, '.detalle-articulo', !loading && !!session)
 
   async function handleConfirmDelete() {
     if (!id) return
@@ -187,8 +203,19 @@ export default function SessionDetail() {
     // `overflow: hidden` aquí neutraliza el `overflow-y-auto` del `<main>`;
     // es el mismo montaje que usa `Chat.tsx`. Sin él habría dos barras de
     // desplazamiento anidadas.
+    // En el móvil la página no se aparta 60 px a la izquierda para el botón
+    // del menú, como hacía con `.mobile-fab-safe-left`: arranca por debajo de
+    // los dos botones flotantes (el menú y el SOS) y usa todo el ancho
+    // (`.detalle-cabecera` en `index.css`). Con el apartado, a 390 px el
+    // contenido se quedaba en 266 (DEF-08, 2026-10-17).
+    //
+    // Y cuando no hay alto para tres zonas —el móvil, o el móvil girado—, el
+    // artículo entero se desplaza y el pie se queda pegado abajo: con la ficha
+    // fija, a 667 × 375 la ficha y el pie ocupaban toda la pantalla y la
+    // conversación quedaba en cero, inalcanzable (decisión 51). Las reglas
+    // viven en `index.css` (`.detalle-articulo`).
     <article
-      className="fade-in mobile-fab-safe-left"
+      className="fade-in detalle-articulo"
       aria-labelledby="titulo-conversacion"
       style={{
         flex: 1,
@@ -208,6 +235,7 @@ export default function SessionDetail() {
           cada lado y el check-in aparecía descuadrado respecto al título
           justo encima. */}
       <header
+        className="detalle-zona detalle-cabecera"
         style={{
           flexShrink: 0,
           width: '100%',
@@ -216,9 +244,12 @@ export default function SessionDetail() {
           padding: '32px 32px 0',
         }}
       >
-      {/* Breadcrumb */}
+      {/* Breadcrumb. En el móvil deja sitio a la derecha: el SOS flota a
+          12 px del borde, a la altura de las migas, y las tapaba (483 px²,
+          DEF-08). `.detalle-migas` en `index.css`. */}
       <nav
         aria-label="Ruta"
+        className="detalle-migas"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -247,8 +278,11 @@ export default function SessionDetail() {
           Inicio
         </button>
         <span style={{ color: 'var(--ink-400)' }}>›</span>
-        <span style={{ color: 'var(--ink-700)' }}>
-          Sesión del {formatDateTime(session.started_at)}
+        {/* «Esta conversación» y no la fecha: la fecha ya está en la tarjeta
+            de inicio y, sin nombre, en el título. Con ella, en el móvil la
+            miga se partía en dos líneas («09:57 p.» / «m.»). DEF-08. */}
+        <span aria-current="page" style={{ color: 'var(--ink-700)' }}>
+          Esta conversación
         </span>
       </nav>
 
@@ -290,7 +324,7 @@ export default function SessionDetail() {
             lineHeight: 1.2,
           }}
         >
-          {session.topic_hint?.trim() || `Sesión del ${formatDateTime(session.started_at)}`}
+          {session.topic_hint?.trim() || `Conversación del ${formatDateTime(session.started_at)}`}
         </h1>
       </div>
 
@@ -299,6 +333,11 @@ export default function SessionDetail() {
           existe para expresar. */}
       <dl
         aria-label="Datos de la conversación"
+        // Tres columnas y, bajo 560 px, una (`.detalle-datos`). Con tres
+        // fijas, en el móvil cada tarjeta medía 100 px: la fecha ocupaba
+        // cinco líneas y «DURACIÓN» se salía de la suya (DEF-08, 2026-10-17).
+        // Una rejilla `auto-fit` dejaba dos arriba y una suelta abajo.
+        className="detalle-datos"
         style={{
           marginTop: 0,
           marginBottom: 18,
@@ -360,11 +399,13 @@ export default function SessionDetail() {
           encoja por debajo de su contenido y por tanto que aparezca el
           scroll interno en lugar de estirar la página. */}
       <Scrollable
+        wrapperClassName="detalle-conversacion"
         wrapperStyle={{ flex: 1, minHeight: 0 }}
         keyboardScrollable
         ariaLabel="Mensajes de la conversación"
       >
         <div
+          className="detalle-zona"
           style={{
             width: '100%',
             maxWidth: 880,
@@ -543,7 +584,7 @@ export default function SessionDetail() {
             marginBottom: 24,
           }}
         >
-          No hubo mensajes en esta sesión.
+          No hubo mensajes en esta conversación.
         </div>
       ) : (
         /* Los mensajes son una secuencia ordenada: `<ol>` y no una pila de
@@ -650,12 +691,14 @@ export default function SessionDetail() {
           Eliminar es irreversible, así que conviene que esté siempre en el
           mismo sitio y no aparezca de golpe al llegar abajo del todo. */}
       <footer
+        ref={pieRef}
+        className="detalle-zona detalle-pie"
         style={{
           flexShrink: 0,
           width: '100%',
           maxWidth: 880,
           margin: '0 auto',
-          padding: '16px 32px 24px',
+          padding: '16px 32px calc(24px + var(--safe-bottom))',
           display: 'flex',
           alignItems: 'center',
           gap: 10,
@@ -722,14 +765,14 @@ export default function SessionDetail() {
             e.currentTarget.style.borderColor = 'var(--danger-200, #FECACA)'
           }}
         >
-          Eliminar sesión
+          Eliminar conversación
         </button>
       </footer>
 
       <ConfirmDeleteSessionModal
         open={deleteOpen}
         sessionTitle={
-          session.topic_hint?.trim() || `Sesión del ${formatDateTime(session.started_at)}`
+          session.topic_hint?.trim() || `Conversación del ${formatDateTime(session.started_at)}`
         }
         onCancel={() => {
           if (!deleteSubmitting) setDeleteOpen(false)

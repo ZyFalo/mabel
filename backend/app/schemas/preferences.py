@@ -4,6 +4,14 @@ from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
+# Las claves de `accessibility` que se retiraron (decisiones 25 y 49 del PO,
+# 2026-10-17): alto contraste y tamaño de letra nunca tuvieron efecto, y el
+# resaltado de palabras quedó siempre encendido en el chat. No se guardan
+# aunque un cliente las mande: la app es una PWA, y uno con el código anterior
+# en caché las volvería a escribir (Ajustes copiaba toda `accessibility` al
+# guardar la voz). Las filas que ya las tenían las limpió la migración 017.
+CLAVES_RETIRADAS = ("contrast", "font_size", "subtitles")
+
 
 class UpdatePreferencesRequest(BaseModel):
     save_history: bool | None = None
@@ -12,6 +20,18 @@ class UpdatePreferencesRequest(BaseModel):
     accessibility: dict | None = None
     checkin_enabled: bool | None = None
     preferred_chat_mode: Literal["chat", "avatar"] | None = None
+
+    @field_validator("accessibility")
+    @classmethod
+    def sin_claves_retiradas(cls, v: dict | None) -> dict | None:
+        """Quita las preferencias retiradas; las demás claves pasan tal cual.
+
+        No reinterpreta nada más: lo que el estudiante eligió se guarda como lo
+        eligió (ver `services/preference_service.py`).
+        """
+        if v is None:
+            return None
+        return {k: valor for k, valor in v.items() if k not in CLAVES_RETIRADAS}
 
 
 class PreferencesResponse(BaseModel):

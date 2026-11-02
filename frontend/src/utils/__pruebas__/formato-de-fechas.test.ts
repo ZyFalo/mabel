@@ -1,10 +1,11 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import {
+  diaEnBogota,
   diaSinHora,
   fechaConLoQueHaya,
   fechaYHora,
   fechaYHoraConSegundos,
-  fechaCorta,
+  horaConSegundos,
   soloFecha,
   fechaDelEstudiante,
   SIN_FECHA,
@@ -38,7 +39,6 @@ describe('formato de fechas del panel', () => {
     it.each(vacios)('%j se pinta como el guion', (valor) => {
       expect(fechaYHora(valor as string | null | undefined)).toBe(SIN_FECHA)
       expect(fechaYHoraConSegundos(valor as string | null | undefined)).toBe(SIN_FECHA)
-      expect(fechaCorta(valor as string | null | undefined)).toBe(SIN_FECHA)
       expect(soloFecha(valor as string | null | undefined)).toBe(SIN_FECHA)
       expect(fechaDelEstudiante(valor as string | null | undefined)).toBe(SIN_FECHA)
     })
@@ -84,17 +84,6 @@ describe('formato de fechas del panel', () => {
     })
   })
 
-  describe('fechaCorta — tarjetas que ya dicen «últimos 30 días»', () => {
-    it('NO lleva el año, a propósito', () => {
-      // Si alguien «arregla» esta omisión creyéndola un descuido, esto cae.
-      expect(fechaCorta(INSTANTE)).not.toContain('2026')
-    })
-
-    it('sí lleva hora', () => {
-      expect(fechaCorta(INSTANTE)).toMatch(/\d{1,2}:\d{2}/)
-    })
-  })
-
   describe('soloFecha — registro, consentimiento, alta', () => {
     it('lleva el año', () => {
       expect(soloFecha(INSTANTE)).toContain('2026')
@@ -113,7 +102,6 @@ describe('formato de fechas del panel', () => {
     const todas = [
       fechaYHora(INSTANTE),
       fechaYHoraConSegundos(INSTANTE),
-      fechaCorta(INSTANTE),
       soloFecha(INSTANTE),
       fechaDelEstudiante(INSTANTE),
     ]
@@ -168,5 +156,113 @@ describe('un día sin hora', () => {
     expect(fechaConLoQueHaya('2026-10-14T04:59:58Z')).toMatch(/\d{1,2}:\d{2}/)
     expect(fechaConLoQueHaya('2026-10-13')).not.toMatch(/:/)
     expect(fechaConLoQueHaya(null)).toBe(SIN_FECHA)
+  })
+})
+
+/**
+ * Las copias retiradas decían lo mismo (⑬, C-3b, cambio `repaso-del-panel`).
+ *
+ * Configuración, la ficha de usuario y la ficha del estudiante tenían su propio
+ * `formatDateTime` y su `formatDate`. Pasaron a ser alias de `fechaYHora` y de
+ * `soloFecha`. Aquí se conservan las opciones con que las escribieron, para
+ * comprobar que la función común da exactamente lo mismo, carácter a carácter,
+ * con las mismas fechas y una inválida.
+ */
+describe('las copias retiradas decían lo mismo', () => {
+  // Las copias usaban la zona del navegador, y las comunes fijan la de Bogotá
+  // desde el 2026-10-18: se comparan donde las copias se usaban, en Bogotá.
+  beforeEach(() => {
+    vi.stubEnv('TZ', 'America/Bogota')
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  function copia(opciones: Intl.DateTimeFormatOptions, deFecha: boolean) {
+    return (iso: string | null | undefined): string => {
+      if (!iso) return '—'
+      try {
+        const d = new Date(iso)
+        if (Number.isNaN(d.getTime())) return '—'
+        return deFecha
+          ? d.toLocaleDateString('es-CO', opciones)
+          : d.toLocaleString('es-CO', opciones)
+      } catch {
+        return '—'
+      }
+    }
+  }
+  const CON_HORA = {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  } as const
+  const SOLO_DIA = { year: 'numeric', month: '2-digit', day: '2-digit' } as const
+  const ENTRADAS = [
+    INSTANTE,
+    '2026-10-13T02:00:00Z',
+    '2026-12-31T23:59:59Z',
+    '2026-01-01T00:00:00-05:00',
+    null,
+    'no soy una fecha',
+  ]
+
+  it.each([
+    ['Config.tsx · formatDateTime', copia(CON_HORA, false), fechaYHora],
+    ['UserDetailDrawer.tsx · formatDateTime', copia(CON_HORA, false), fechaYHora],
+    ['UserDetailDrawer.tsx · formatDate', copia(SOLO_DIA, true), soloFecha],
+    ['StudentFilePanel.tsx · formatDateTime', copia(CON_HORA, false), fechaYHora],
+    ['StudentFilePanel.tsx · formatDate', copia(SOLO_DIA, true), soloFecha],
+  ] as const)('%s', (_nombre, retirada, comun) => {
+    for (const entrada of ENTRADAS) {
+      expect(comun(entrada), `con ${String(entrada)}`).toBe(retirada(entrada))
+    }
+  })
+})
+
+/**
+ * Las fechas del panel, en la hora de Bogotá, esté donde esté el navegador
+ * (revisión de código de la rama `repaso-del-panel`, hallazgo 4).
+ *
+ * Qué protege. Los filtros del servidor cortan el día en Bogotá (`core/fechas.py`),
+ * y el panel pintaba las fechas con la zona del navegador: en una máquina en
+ * UTC, un evento de las 21:30 del 12 se leía del 13, y pedir el día 12 lo traía.
+ * La ficha del estudiante no cambia: sigue la zona de su navegador.
+ */
+describe('las fechas del panel, en la hora de Bogotá', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  // Las 02:30:15 UTC del 13 son las 21:30:15 del 12 en Bogotá.
+  const DE_NOCHE = '2026-10-13T02:30:15Z'
+
+  it.each(['UTC', 'Asia/Tokyo'])('con el navegador en %s', (zona) => {
+    vi.stubEnv('TZ', zona)
+    // La premisa: en esa zona ya es el 13. Si no, la prueba no mide nada.
+    expect(new Date(DE_NOCHE).getDate(), 'cambiar TZ no surtió efecto').toBe(13)
+
+    expect(soloFecha(DE_NOCHE)).toContain('12/10/2026')
+    expect(fechaYHora(DE_NOCHE)).toContain('12/10/2026')
+    expect(fechaYHora(DE_NOCHE)).toMatch(/09:30/)
+    expect(fechaYHoraConSegundos(DE_NOCHE)).toMatch(/09:30:15/)
+    expect(fechaConLoQueHaya(DE_NOCHE)).toContain('12/10/2026')
+    expect(horaConSegundos(new Date(DE_NOCHE))).toMatch(/09:30:15/)
+  })
+
+  it('el día de Bogotá de un instante, para comparar días', () => {
+    vi.stubEnv('TZ', 'UTC')
+    expect(diaEnBogota(DE_NOCHE)).toBe('2026-10-12')
+    expect(diaEnBogota(new Date('2026-10-13T05:00:00Z'))).toBe('2026-10-13')
+    expect(diaEnBogota('no soy una fecha')).toBeNull()
+  })
+
+  it('la ficha del estudiante sigue la zona de su navegador', () => {
+    vi.stubEnv('TZ', 'Asia/Tokyo')
+    // En Tokio, las 11:30 del 13.
+    expect(fechaDelEstudiante(DE_NOCHE)).toMatch(/13/)
+    expect(fechaDelEstudiante(DE_NOCHE)).toMatch(/11:30/)
   })
 })

@@ -7,14 +7,11 @@ import AuthShell from '../components/auth/AuthShell'
 import Input from '../components/settings/primitives/Input'
 import PasswordRules from '../components/auth/PasswordRules'
 import { passwordMeetsRules } from '../utils/passwordRules'
-import {
-  INSTITUTIONAL_EMAIL_DOMAIN,
-  INSTITUTIONAL_EMAIL_PLACEHOLDER,
-  INSTITUTIONAL_EMAIL_RE,
-} from '../constants/auth'
+import { useCorreoInstitucional } from '../hooks/useCorreoInstitucional'
 
 export default function Register() {
   const navigate = useNavigate()
+  const { esInstitucional, etiqueta, ejemplo } = useCorreoInstitucional()
   const [form, setForm] = useState({ display_name: '', email: '', password: '', confirm: '' })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
@@ -47,8 +44,7 @@ export default function Register() {
     const e: Record<string, string> = {}
     if (form.display_name.trim().length < 2) e.display_name = 'Mínimo 2 caracteres'
     else if (form.display_name.trim().length > 100) e.display_name = 'Máximo 100 caracteres'
-    if (!INSTITUTIONAL_EMAIL_RE.test(form.email))
-      e.email = `Usa tu correo institucional @${INSTITUTIONAL_EMAIL_DOMAIN}`
+    if (!esInstitucional(form.email)) e.email = `Usa tu correo institucional ${etiqueta}`
     // Un solo mensaje que apunta a la lista, en vez de revelar las
     // reglas de una en una. La lista de abajo ya dice cuál falta.
     if (!passwordMeetsRules(form.password))
@@ -229,21 +225,21 @@ export default function Register() {
               value={form.email}
               onChange={(v) => update('email', v)}
               type="email"
-              placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
+              placeholder={ejemplo('tu.nombre')}
               prefix={<Mail size={16} />}
               error={errors.email}
               id="alta-correo"
               autoComplete="username"
             />
-            {/* La UMB tiene más de un dominio real y solo este sirve para
-                registrarse (D-24). Sin decirlo antes, se prueba con el
-                dominio general, el backend rechaza y no se entiende por
-                qué: el correo "es" institucional. */}
+            {/* La universidad tiene más de un dominio real y solo estos sirven
+                para registrarse (D-24; los da el servidor). Sin decirlo antes,
+                se prueba con el dominio general, el backend rechaza y no se
+                entiende por qué: el correo "es" institucional. */}
             <p
               style={{ fontSize: 12, color: 'var(--ink-500)', margin: '6px 0 0', lineHeight: 1.4 }}
             >
-              Solo cuentas de estudiante <strong>@{INSTITUTIONAL_EMAIL_DOMAIN}</strong>. Otros
-              dominios de la universidad no permiten registrarse aquí.
+              Solo cuentas de estudiante <strong>{etiqueta}</strong>. Otros dominios de la
+              universidad no permiten registrarse aquí.
             </p>
           </div>
 

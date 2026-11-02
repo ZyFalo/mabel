@@ -30,8 +30,8 @@
  * - Nada que hacer con los `id` ni las clases: las capas no llevan ninguno, y
  *   cargadas como `<img>` el CSS de la página no las alcanza.
  *
- * `SonrisaBase.svg` y `Sorpresa.svg` llevan un mapa de bits incrustado que SVGO no
- * reduce.
+ * `SonrisaBase.svg` lleva un mapa de bits incrustado que SVGO no reduce (también lo
+ * llevaba `Sorpresa.svg`, que se retiró el 2026-10-18 con el estado «sorprendida»).
  */
 export default {
   multipass: true,

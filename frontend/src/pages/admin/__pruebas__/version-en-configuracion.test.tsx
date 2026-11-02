@@ -37,7 +37,9 @@ const RESPUESTAS: Record<string, unknown> = {
 }
 
 async function filaDeLaVersion(): Promise<HTMLElement> {
-  const fila = (await screen.findByText('Versión de la app')).closest('tr')
+  const fila = (await screen.findByText('Versión de la app', undefined, { timeout: 5000 })).closest(
+    'tr',
+  )
   expect(fila, 'no se encontró la fila de la versión').not.toBeNull()
   return fila as HTMLElement
 }
@@ -64,7 +66,8 @@ describe('Configuración · versión de la app', () => {
     render(<Config />)
 
     const fila = await filaDeLaVersion()
-    expect(within(fila).getByText('d0beb8f')).toBeInTheDocument()
+    // La versión publicada y el hash (decisión 26, cambio `repaso-del-panel`).
+    expect(within(fila).getByText('1.0.0 · d0beb8f')).toBeInTheDocument()
     expect(within(fila).queryByText('0.1.0')).toBeNull()
   })
 
@@ -74,7 +77,7 @@ describe('Configuración · versión de la app', () => {
     render(<Config />)
 
     const fila = await filaDeLaVersion()
-    expect(within(fila).getByText(VERSION_SIN_HASH)).toBeInTheDocument()
+    expect(within(fila).getByText(`1.0.0 · ${VERSION_SIN_HASH}`)).toBeInTheDocument()
     expect(within(fila).queryByText('0.1.0')).toBeNull()
   })
 })

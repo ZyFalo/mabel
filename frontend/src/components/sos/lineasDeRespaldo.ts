@@ -1,3 +1,5 @@
+import { INSTITUCION } from '../../constants/institucion'
+
 /**
  * Respaldo de líneas de crisis: lo ÚNICO que ve un estudiante cuando la
  * configuración del panel está vacía o `/system-config/sos` falla.
@@ -16,11 +18,19 @@
  * suya—, y con el panel vacío eso era lo que veía el 100 % de los
  * estudiantes en crisis.
  *
+ * Las líneas ya no están escritas aquí (cambio `institucion-en-un-sitio`,
+ * 2026-11-02): las declara el archivo de la institución del cliente
+ * (`INSTITUCION.lineasDeRespaldo`, `constants/institucion.ts`) y este módulo
+ * las entrega con la forma que usa el panel (`name`, `number`), la misma de
+ * `system_config.sos_hotline_numbers`. Así hay un solo sitio donde cambiarlas
+ * en el cliente.
+ *
  * El backend tiene su copia en `_LINEAS_DE_CRISIS_POR_DEFECTO`
- * (`app/services/chat_service.py`): las dos pantallas —el panel que el
- * estudiante abre y lo que Mabel nombra en el chat— tienen que decir lo
- * mismo cuando algo va mal. El backend lee este archivo y compara las dos
- * listas, en orden y con su nombre (`TestCoherenciaConElPanel`).
+ * (`app/services/chat_service.py`, que sale de `app/core/institucion.py`):
+ * las dos pantallas —el panel que el estudiante abre y lo que Mabel nombra en
+ * el chat— tienen que decir lo mismo cuando algo va mal. El backend lee el
+ * archivo de la institución del cliente y compara las dos listas, en orden y
+ * con su nombre (`TestCoherenciaConElPanel`).
  *
  * Y tienen que contener toda línea que nombre el prompt fijo del fine-tune
  * («Línea 123, Línea 106, Línea 155 o Bienestar UMB»), que no se puede
@@ -33,8 +43,5 @@
  * decidió el 2026-09-26 rotularla con su nombre en vez de quitarla, y
  * Bienestar lo confirma después.
  */
-export const FALLBACK_NUMBERS: { name: string; number: string }[] = [
-  { name: 'Línea 106 — Apoyo psicológico', number: '106' },
-  { name: 'Línea 123 — Emergencias', number: '123' },
-  { name: 'Línea 155 — Mujeres víctimas de violencia', number: '155' },
-]
+export const FALLBACK_NUMBERS: { name: string; number: string }[] =
+  INSTITUCION.lineasDeRespaldo.map((linea) => ({ name: linea.nombre, number: linea.numero }))

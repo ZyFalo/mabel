@@ -41,8 +41,9 @@ from app.core.config import settings
 from app.routers.admin import audit_logs_router, metrics_router, reports_router, safety_events_router
 from tests.support import FakeAsyncSession, make_user, peticion
 
-# Sin `wellbeing` desde el 2026-10-17: el panel no lee el check-in (`alcances-del-admin`).
-PESTANAS = ("usage", "technical", "safety", "study")
+# Sin `wellbeing` desde el 2026-10-17 (el panel no lee el check-in, `alcances-del-admin`) ni `study`
+# desde el 2026-10-18 (la pestaña «Estudio» se retiró, `retiro-del-estudio`).
+PESTANAS = ("usage", "technical", "safety")
 
 
 def _metricas(pestana: str):

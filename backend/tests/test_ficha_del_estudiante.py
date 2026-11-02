@@ -28,6 +28,12 @@ Las cuatro cosas que vigila, por orden de gravedad:
    vez. Un arreglo que ocultara `display_name` rompería la gestión de
    cuentas sin proteger nada que no esté ya protegido.
 
+Y lo que la ficha dice de la voz (DEF-03, 2026-10-17, `TestLaVoz`): lo lee de
+`preferences.accessibility` igual que la app del estudiante. Antes deducía la
+lectura en voz alta de `tts_voice`, que nunca se guarda, y no decía nada del
+micrófono, así que la ficha decía «No» a quien sí tenía la voz. Y deja de
+llevar `voice`: la voz es femenina por defecto y no se elige (decisión 24).
+
 Montaje. Mismo criterio que el resto de las baterías de administración
 —**sin base de datos**—: el servicio es el real y la sesión es un doble en
 memoria. `FakeAsyncSession` de `tests/support.py` no basta aquí, y merece
@@ -46,6 +52,9 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+import pytest
+
+from app.models.preference import Preference
 from app.models.user import User
 from app.schemas.admin import UserAdminDetail
 from app.services.admin.users_service import AdminUsersService
@@ -92,16 +101,19 @@ class SesionDeFicha(FakeAsyncSession):
     Las tablas que esta batería no ejerce —consentimiento y preferencias—
     devuelven vacío a propósito: la ficha las trata como «sin datos», que
     es un camino válido del servicio y deja la prueba centrada en lo único
-    que mide.
+    que mide. Las preferencias, salvo que se le pase una (`TestLaVoz`).
 
     `tablas_leidas` guarda el rastro, y es lo que permite afirmar la regla
     fuerte: que para el administrador la consulta de `safety_events` no
     llega a emitirse.
     """
 
-    def __init__(self, usuario: User, *, eventos_de_riesgo: int = 0) -> None:
+    def __init__(
+        self, usuario: User, *, eventos_de_riesgo: int = 0, preferencia: Preference | None = None
+    ) -> None:
         super().__init__([usuario])
         self.eventos_de_riesgo = eventos_de_riesgo
+        self.preferencia = preferencia
         self.tablas_leidas: list[str] = []
 
     async def execute(self, stmt: Any) -> Any:
@@ -115,6 +127,8 @@ class SesionDeFicha(FakeAsyncSession):
         if tabla == "sessions":
             # `_get_session_stats` hace `result.one()` → (count, max).
             return Conteo(0, None)
+        if tabla == "preferences" and self.preferencia is not None:
+            return FakeResult([self.preferencia])
         if tabla in {"consents", "consent_versions", "preferences"}:
             return FakeResult([])
         return await super().execute(stmt)
@@ -130,11 +144,11 @@ def _estudiante(rol: str = "student") -> User:
 
 
 async def ficha(
-    rol: str, *, eventos: int = 3, rol_de_la_cuenta: str = "student"
+    rol: str, *, eventos: int = 3, rol_de_la_cuenta: str = "student", preferencia: Preference | None = None
 ) -> tuple[UserAdminDetail, SesionDeFicha]:
     """La ficha tal y como la recibe quien consulta con ese rol."""
     estudiante = _estudiante(rol_de_la_cuenta)
-    db = SesionDeFicha(estudiante, eventos_de_riesgo=eventos)
+    db = SesionDeFicha(estudiante, eventos_de_riesgo=eventos, preferencia=preferencia)
     service = AdminUsersService(db)
 
     detalle = await service.get_user_detail(
@@ -287,3 +301,94 @@ class TestLasCuentasDelPersonal:
         detalle, _ = await ficha("clinical_reviewer", rol_de_la_cuenta="student")
 
         assert detalle.email == CORREO
+
+
+def _preferencia(accesibilidad: dict | None, *, tts_voice: str | None = None) -> Preference:
+    return Preference(
+        user_id=uuid.uuid4(),
+        save_history=True,
+        ui_language="es",
+        tts_voice=tts_voice,
+        accessibility=accesibilidad,
+        checkin_enabled=True,
+        preferred_chat_mode="chat",
+    )
+
+
+class TestLaVoz:
+    """La ficha dice de la voz lo que la app del estudiante hace con ella (DEF-03).
+
+    La app (`frontend/src/pages/Chat.tsx`) lee `preferences.accessibility`:
+    `voice_enabled` es el interruptor general, encendido salvo que diga
+    `false`; con él encendido el chat tiene el micrófono, y lee en voz alta
+    solo si además `tts_enabled` es `true`. La ficha deducía la lectura de
+    `tts_voice is not None` —y `tts_voice` nunca se guarda— y dejaba el
+    micrófono en `None`: decía «No» a quien sí tenía la voz.
+    """
+
+    @pytest.mark.parametrize(
+        ("accesibilidad", "lectura", "microfono"),
+        [
+            ({"voice_enabled": True, "tts_enabled": True}, True, True),
+            ({"voice_enabled": True, "tts_enabled": False}, False, True),
+            # El interruptor general apagado lo silencia todo, aunque la
+            # lectura siga guardada como elegida (`preference_service.py`).
+            ({"voice_enabled": False, "tts_enabled": True}, False, False),
+            ({"voice_enabled": False, "tts_enabled": False}, False, False),
+            # Sin la clave, el interruptor general está encendido.
+            ({"tts_enabled": True}, True, True),
+            ({"voice_enabled": True}, False, True),
+            ({}, False, True),
+            # Sin `accessibility`, la app lee `acc?.voice_enabled !== false`:
+            # encendido. La ficha decía «Sin datos» (hallazgo 5 de la
+            # revisión de código de la rama `repaso-del-panel`).
+            (None, False, True),
+        ],
+        ids=[
+            "voz-y-lectura",
+            "voz-sin-lectura",
+            "voz-apagada-con-lectura-guardada",
+            "voz-apagada",
+            "lectura-sin-interruptor-general",
+            "voz-sin-clave-de-lectura",
+            "nada-elegido",
+            "sin-accesibilidad",
+        ],
+    )
+    async def test_dice_lo_que_hace_la_app_del_estudiante(self, accesibilidad, lectura, microfono):
+        detalle, _ = await ficha("admin", preferencia=_preferencia(accesibilidad))
+
+        assert (detalle.tts_enabled, detalle.asr_enabled) == (lectura, microfono), (
+            f"con accessibility={accesibilidad} la ficha dice (lectura en voz alta, micrófono) = "
+            f"({detalle.tts_enabled}, {detalle.asr_enabled}) y la app del estudiante hace ({lectura}, {microfono})"
+        )
+
+    async def test_la_voz_elegida_no_decide_nada(self):
+        # `tts_voice` con la lectura apagada, y sin `tts_voice` con ella encendida:
+        # la ficha antigua decía justo lo contrario en los dos casos.
+        con_voz, _ = await ficha(
+            "admin",
+            preferencia=_preferencia({"voice_enabled": True, "tts_enabled": False}, tts_voice="Paulina"),
+        )
+        sin_voz, _ = await ficha("admin", preferencia=_preferencia({"voice_enabled": True, "tts_enabled": True}))
+
+        assert con_voz.tts_enabled is False, "la ficha deduce la lectura en voz alta de la voz elegida"
+        assert sin_voz.tts_enabled is True, "la ficha deduce la lectura en voz alta de la voz elegida"
+
+    async def test_sin_fila_de_preferencias_no_se_sabe(self):
+        # Sin fila no hay nada que la app haya leído: quien nunca abrió la app.
+        # Con fila y sin `accessibility`, en cambio, la app ya decide (el caso
+        # «sin-accesibilidad» de arriba).
+        sin_fila, _ = await ficha("admin")
+
+        assert (sin_fila.tts_enabled, sin_fila.asr_enabled) == (None, None), (
+            "sin fila de preferencias la ficha afirma algo que no sabe"
+        )
+
+    async def test_la_ficha_no_lleva_la_voz_elegida(self):
+        # Decisión 24 del PO: voz femenina por defecto, sin selector.
+        detalle, _ = await ficha("admin", preferencia=_preferencia({"voice_enabled": True}, tts_voice="Paulina"))
+
+        assert "voice" not in UserAdminDetail.model_fields, "la ficha sigue declarando la voz elegida"
+        assert "voice" not in detalle.model_dump()
+        assert "Paulina" not in detalle.model_dump_json()

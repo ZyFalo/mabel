@@ -14,6 +14,7 @@ from app.schemas.consent import (
     PatchConsentRequest,
 )
 from app.services.consent_service import ConsentService
+from app.services.history_service import HistoryService
 
 router = APIRouter(tags=["consent"])
 
@@ -136,5 +137,11 @@ async def patch_consent(
 async def get_consent_status(
     current_user: User = Depends(get_current_user),
     service: ConsentService = Depends(_get_consent_service),
+    db: AsyncSession = Depends(get_db),
 ):
-    return await service.get_consent_status(current_user.id)
+    estado = await service.get_consent_status(current_user.id)
+    # Aquí y no en `ConsentService.get_consent_status`, que corre en cada petición
+    # (`require_consent`): esta lectura solo le interesa a quien pregunta por esta ruta.
+    # `HistoryService` decide lo mismo que hará `POST /users/me/history/toggle-off`.
+    decision = await HistoryService(db).que_hara_apagar_el_historial(current_user.id)
+    return estado.model_copy(update={"al_apagar_historial": decision["behavior"]})

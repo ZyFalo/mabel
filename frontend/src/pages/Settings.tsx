@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Lock, Volume2, User, Database, X, Shield, AlertTriangle, Trash2, Mail } from 'lucide-react'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useAuthStore } from '../stores/authStore'
@@ -9,20 +9,21 @@ import { useAutoguardado } from '../hooks/useAutoguardado'
 import apiClient from '../api/client'
 import { formatApiError } from '../utils/apiError'
 import Input from '../components/settings/primitives/Input'
-import Segmented from '../components/ui/Segmented'
 import DeleteAccountModal from '../components/settings/DeleteAccountModal'
 import DeleteHistoryModal from '../components/settings/DeleteHistoryModal'
 import RevokeConsentModal from '../components/settings/RevokeConsentModal'
 import ArcoExportModal from '../components/settings/ArcoExportModal'
 import ChangePasswordModal from '../components/settings/ChangePasswordModal'
-import ConfirmHideHistoryModal from '../components/settings/ConfirmHideHistoryModal'
+import ConfirmHideHistoryModal, {
+  type AlApagarHistorial,
+  type ComprobacionDelAlcance,
+} from '../components/settings/ConfirmHideHistoryModal'
+import { READ_REQUEST_TIMEOUT_SECONDS } from '../constants/llmWait'
+import { crearEnunciado } from '../utils/vozDeMabel'
 import { useChatStore } from '../stores/chatStore'
 
 // Settings overlay primitives (Cap 6.4)
-import SettingsField from '../components/settings/primitives/SettingsField'
-import Toggle from '../components/settings/primitives/Toggle'
 import PrimaryButton from '../components/settings/primitives/PrimaryButton'
-import SaveBar from '../components/settings/primitives/SaveBar'
 import SettingsNavItem from '../components/settings/primitives/SettingsNavItem'
 import SectionHeader from '../components/settings/primitives/SectionHeader'
 import SettingsGroup from '../components/settings/primitives/SettingsGroup'
@@ -31,12 +32,10 @@ import Interruptor from '../components/settings/primitives/Interruptor'
 import SecondaryButton from '../components/settings/primitives/SecondaryButton'
 import Scrollable from '../components/ui/Scrollable'
 
-export type TabId = 'privacy' | 'accessibility' | 'voice' | 'account' | 'arco'
+export type TabId = 'privacy' | 'voice' | 'account' | 'arco'
 
-// 'accessibility' queda en el TYPE para no romper tipos en callers
-// viejos, pero NO en VALID_TABS — cualquier intento de deeplink a esa
-// tab cae al fallback en useState y abre la primera sección. Audit
-// 2026-05-23; desde 2026-09-15 la primera es 'account'.
+// Un enlace con una pestaña que no existe (como la de Accesibilidad, que se
+// retiró con la decisión 25) cae en la primera. Desde 2026-09-15 es 'account'.
 const VALID_TABS: ReadonlySet<TabId> = new Set(['privacy', 'voice', 'account', 'arco'])
 
 interface SectionDef {
@@ -56,7 +55,6 @@ interface ParcheVoz {
   voiceEnabled: boolean
   voiceModeEnabled: boolean
   ttsEnabled: boolean
-  subtitles: boolean
 }
 
 const SECTIONS: SectionDef[] = [
@@ -80,20 +78,10 @@ const SECTIONS: SectionDef[] = [
     title: 'Privacidad',
     subtitle: 'Historial y check-in',
   },
-  // Tab "Accesibilidad" oculta del menu (audit 2026-05-23): sus 3
-  // controles originales — contrast, font_size, subtitles — estaban
-  // incompletos. contrast/font_size nunca tuvieron handler de DOM y
-  // subtitles depende del TTS, asi que se movio a la tab Voz junto al
-  // resto de toggles relacionados. La TabId sigue en VALID_TABS para
-  // no crashear bookmarks viejos (Settings cae a Privacy si llega).
-  // Si reactivamos contrast/font_size, descomentar aqui y la seccion
-  // AccesibilidadSection (que se mantiene en el archivo).
-  // {
-  //   id: 'accessibility',
-  //   icon: <Eye size={16} />,
-  //   title: 'Accesibilidad',
-  //   subtitle: 'Personalizar experiencia',
-  // },
+  // Hubo una pestaña «Accesibilidad» con alto contraste, tamaño de letra y
+  // subtítulos. Los dos primeros nunca tuvieron efecto y se retiraron con el
+  // resaltado de palabras, que ahora está siempre encendido (decisiones 25 y
+  // 49 del PO, 2026-10-17).
   {
     id: 'voice',
     icon: <Volume2 size={16} />,
@@ -139,22 +127,22 @@ export default function Settings({
   // voice_mode_enabled. Defaults a TRUE para no romper cuentas pre-existentes.
   const [voiceEnabled, setVoiceEnabled] = useState(true)
   const [voiceModeEnabled, setVoiceModeEnabled] = useState(true)
-  const [contrast, setContrast] = useState(false)
-  const [fontSize, setFontSize] = useState<'small' | 'normal' | 'large'>('normal')
-  const [subtitles, setSubtitles] = useState(true)
-  const [ttsVoice, setTtsVoice] = useState('')
   const [ttsEnabled, setTtsEnabled] = useState(true)
-  const [chatMode, setChatMode] = useState<'chat' | 'avatar'>('chat')
   const [previewPlaying, setPreviewPlaying] = useState(false)
-  // CRÍTICO (code-review 2026-05-23 #1): consentScope arranca como
-  // `null` (no como `''`) para que el modal de ConfirmHideHistory
-  // interprete "scope desconocido" como el caso mas restrictivo
-  // (hard delete = lo que backend ACTUALMENTE va a ejecutar para
-  // scope solo_uso o sin consentimiento). Sin esto, una race entre
-  // abrir Settings y la fetch de /users/me/consent-status hace que
-  // un usuario solo_uso vea el copy de soft-hide mientras el backend
-  // hard-deletea — viola Ley 1581 art. 4 lit. d (no engaño).
+  // El consentimiento vigente y lo que hará apagar el historial, los dos
+  // según el servidor (`al_apagar_historial` en `GET /users/me/consent-status`).
+  // Mientras no se sabe (`comprobacionDelAlcance` distinto de `lista`), el
+  // diálogo de apagarlo no deja confirmar: ni el texto de ocultar ni el de
+  // borrar serían verdad seguro (Ley 1581, art. 4).
+  //
+  // Hasta el 2026-10-17 el «no sé» se trataba como «se borra». Con una
+  // carrera entre abrir Ajustes y la respuesta lo sería, pero si la consulta
+  // fallaba a alguien con «También para el estudio…», el diálogo le anunciaba
+  // un borrado que el servidor no iba a hacer (P06).
   const [consentScope, setConsentScope] = useState<string | null>(null)
+  const [alApagarHistorial, setAlApagarHistorial] = useState<AlApagarHistorial | null>(null)
+  const [comprobacionDelAlcance, setComprobacionDelAlcance] =
+    useState<ComprobacionDelAlcance>('comprobando')
 
   // Active tab — start with the prop value; the parent can change it
   // between mounts via `initialTab` and we react to that.
@@ -237,10 +225,6 @@ export default function Settings({
     setTtsEnabled(v)
     autoVoz.programar({ ttsEnabled: v })
   }
-  function cambiarSubtitulos(v: boolean) {
-    setSubtitles(v)
-    autoVoz.programar({ subtitles: v })
-  }
 
   // Mientras Ajustes está abierto, los avisos se apartan de sus pestañas.
   //
@@ -290,18 +274,12 @@ export default function Settings({
       setSaveHistory(preferences.save_history)
       setCheckinEnabled(preferences.checkin_enabled)
       const acc = preferences.accessibility as Record<string, unknown> | null
-      setContrast(!!acc?.contrast)
-      const fs = acc?.font_size as string | undefined
-      setFontSize(fs === 'small' || fs === 'normal' || fs === 'large' ? fs : 'normal')
-      setSubtitles(acc?.subtitles !== false)
-      setTtsVoice(preferences.tts_voice || '')
       // OPT-IN para autoplay TTS en chat texto (bug 2026-05-23: antes
       // era opt-out, leia mensajes sin permiso a usuarios nuevos).
       setTtsEnabled(acc?.tts_enabled === true)
       // Voice gating — defaults TRUE para no romper usuarios legacy.
       setVoiceEnabled(acc?.voice_enabled !== false)
       setVoiceModeEnabled(acc?.voice_mode_enabled !== false)
-      setChatMode(preferences.preferred_chat_mode)
     }
   }, [preferences, guardadoEnCurso])
 
@@ -309,18 +287,34 @@ export default function Settings({
   // first time the user actually opens Settings, not on every authenticated
   // page load — Settings is now permanently mounted inside StudentLayout.
   const consentScopeLoadedRef = useRef(false)
+  // Pide el consentimiento. El estado solo cambia al responder (o fallar):
+  // quien vuelve a preguntar pone antes «comprobando». Solo vale la respuesta a
+  // la última pregunta: una vieja que llegue tarde diría lo de antes.
+  const ultimaPeticionDelAlcanceRef = useRef(0)
+  const pedirAlcance = useCallback(() => {
+    const esta = ++ultimaPeticionDelAlcanceRef.current
+    apiClient
+      .get('/users/me/consent-status', { timeout: READ_REQUEST_TIMEOUT_SECONDS * 1000 })
+      .then((res) => {
+        if (esta !== ultimaPeticionDelAlcanceRef.current) return
+        setConsentScope(res.data?.scope ?? null)
+        const alApagar = res.data?.al_apagar_historial
+        if (alApagar === 'soft_hide' || alApagar === 'hard_delete') {
+          setAlApagarHistorial(alApagar)
+          setComprobacionDelAlcance('lista')
+        } else {
+          setComprobacionDelAlcance('fallo')
+        }
+      })
+      .catch(() => {
+        if (esta === ultimaPeticionDelAlcanceRef.current) setComprobacionDelAlcance('fallo')
+      })
+  }, [])
   useEffect(() => {
     if (!open || consentScopeLoadedRef.current) return
     consentScopeLoadedRef.current = true
-    apiClient
-      .get('/users/me/consent-status')
-      .then((res) => {
-        if (res.data.scope) {
-          setConsentScope(res.data.scope)
-        }
-      })
-      .catch(() => {})
-  }, [open])
+    pedirAlcance()
+  }, [open, pedirAlcance])
 
   // Reset sub-modal flags when the parent Settings is dismissed. Without
   // this, the component stays mounted (returns null when !open) and any
@@ -399,7 +393,13 @@ export default function Settings({
   function handleSaveHistoryChange(next: boolean) {
     if (saveHistory === next) return // no-op
     if (!next) {
-      // Going OFF — abrir modal de confirmacion.
+      // Going OFF — abrir modal de confirmacion. Se pregunta cada vez que se
+      // abre, y hasta que responda el diálogo no deja confirmar: lo que dijo el
+      // servidor hace un rato puede no valer ya, y lo que anuncia puede ser un
+      // borrado para siempre. Antes se preguntaba una vez por montaje, y quien
+      // reducía su consentimiento leía «No se borran» y el servidor borraba.
+      setComprobacionDelAlcance('comprobando')
+      pedirAlcance()
       setShowHideHistory(true)
       return
     }
@@ -447,7 +447,7 @@ export default function Settings({
         type: 'success',
         message:
           data.behavior === 'hard_delete'
-            ? `Tu historial se eliminó (${data.affected_sessions} conversación${data.affected_sessions === 1 ? '' : 'es'})`
+            ? `Tu historial se borró (${data.affected_sessions} conversación${data.affected_sessions === 1 ? '' : 'es'})`
             : `Tu historial se ocultó (${data.affected_sessions} conversación${data.affected_sessions === 1 ? '' : 'es'})`,
       })
       // Refrescar la lista en el sidebar para que las conversaciones
@@ -472,20 +472,6 @@ export default function Settings({
     }
   }
 
-  // Guion bajo: late a la espera del avatar 2D con voz, igual que
-  // `AccesibilidadSection` y los estados `_ttsVoice`/`_chatMode`. La marca
-  // dice «esto espera», no «esto sobra» — borrarlo perdería trabajo hecho.
-  async function _saveAccessibility() {
-    try {
-      await updatePreferences({
-        accessibility: { contrast, font_size: fontSize, subtitles },
-      })
-      addToast({ type: 'success', message: 'Cambios guardados' })
-    } catch {
-      addToast({ type: 'error', message: 'Error al guardar' })
-    }
-  }
-
   function previewVoice() {
     if (previewPlaying) return
 
@@ -500,22 +486,10 @@ export default function Settings({
 
     window.speechSynthesis.cancel()
 
-    const utterance = new SpeechSynthesisUtterance('Hola, soy Mabel')
-
-    utterance.lang = 'es-CO'
-    utterance.rate = 0.95
-    utterance.pitch = 1
-
-    const voices = window.speechSynthesis.getVoices()
-
-    const selectedVoice =
-      voices.find((voice) => voice.name === ttsVoice || voice.voiceURI === ttsVoice) ||
-      voices.find((voice) => voice.lang.toLowerCase() === 'es-co') ||
-      voices.find((voice) => voice.lang.toLowerCase().startsWith('es'))
-
-    if (selectedVoice) {
-      utterance.voice = selectedVoice
-    }
+    // La misma voz, idioma, velocidad y tono que cuando Mabel habla: una sola
+    // regla (`utils/vozDeMabel`, decisión 24). Hasta el 2026-10-17 el ejemplo
+    // elegía con la suya (DEF-12) y no sonaba como Mabel en el chat.
+    const utterance = crearEnunciado('Hola, soy Mabel')
 
     setPreviewPlaying(true)
 
@@ -539,7 +513,7 @@ export default function Settings({
     // El parche manda sobre el estado: al cerrar Ajustes se envía lo
     // pendiente en el acto, y ahí React puede no haber re-renderizado
     // todavía con el valor que se acaba de tocar.
-    const v = { voiceEnabled, voiceModeEnabled, ttsEnabled, subtitles, ...parche }
+    const v = { voiceEnabled, voiceModeEnabled, ttsEnabled, ...parche }
 
     // Se guarda lo que el estudiante eligió, también con la voz apagada.
     // Hasta el 2026-09-17 aquí se escribía `false` en las tres dependientes:
@@ -551,15 +525,15 @@ export default function Settings({
     // permiso— no se pierde: vive donde se consume la preferencia
     // (`Chat.tsx`, `Home.tsx`), que exigen el maestro además de
     // `tts_enabled`. Apagar la voz silencia; ya no borra lo elegido.
+    // Sin `tts_voice` ni `preferred_chat_mode`: la voz no se elige (decisión
+    // 24) y el modo al abrir no tiene control. El servidor conserva lo que
+    // hubiera, porque solo escribe lo que llega.
     await updatePreferences({
-      tts_voice: ttsVoice || null,
-      preferred_chat_mode: chatMode,
       accessibility: {
         ...((preferences?.accessibility as Record<string, unknown>) || {}),
         voice_enabled: v.voiceEnabled,
         voice_mode_enabled: v.voiceModeEnabled,
         tts_enabled: v.ttsEnabled,
-        subtitles: v.subtitles,
       },
     })
   }
@@ -595,7 +569,7 @@ export default function Settings({
         ref={panelAjustesRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="scale-in settings-modal-shell"
+        className="scale-in settings-modal-shell dialogo-sin-anillo"
         role="dialog"
         aria-modal="true"
         // El nombre lo pone el título que ya está en pantalla, en vez de una
@@ -735,14 +709,6 @@ export default function Settings({
                 />
               )}
 
-              {/* Tab 'accessibility' eliminada del UI activo. Si llega
-                  un deeplink con activeTab='accessibility', VALID_TABS
-                  ya no lo acepta y caemos a 'privacy' en el useState
-                  inicial. La funcion AccesibilidadSection y los estados
-                  contrast/font_size/subtitles se mantienen en el
-                  archivo por si se reactivan en el futuro (subtitles
-                  ahora se gestiona desde la tab Voz). */}
-
               {activeTab === 'voice' && (
                 <VoiceSection
                   voiceEnabled={voiceEnabled}
@@ -751,12 +717,6 @@ export default function Settings({
                   setVoiceModeEnabled={cambiarModoVoz}
                   ttsEnabled={ttsEnabled}
                   setTtsEnabled={cambiarLecturaEnChat}
-                  subtitles={subtitles}
-                  setSubtitles={cambiarSubtitulos}
-                  ttsVoice={ttsVoice}
-                  setTtsVoice={setTtsVoice}
-                  chatMode={chatMode}
-                  setChatMode={setChatMode}
                   previewPlaying={previewPlaying}
                   previewVoice={previewVoice}
                 />
@@ -798,12 +758,15 @@ export default function Settings({
         open={showRevoke}
         onClose={() => setShowRevoke(false)}
         currentScope={consentScope || 'solo_uso'}
+        onAlcanceReducido={pedirAlcance}
       />
       <ArcoExportModal open={showArco} onClose={() => setShowArco(false)} />
       <ChangePasswordModal open={showPassword} onClose={() => setShowPassword(false)} />
       <ConfirmHideHistoryModal
         open={showHideHistory}
         scope={consentScope}
+        alApagar={alApagarHistorial}
+        comprobacion={comprobacionDelAlcance}
         onCancel={() => {
           if (!hideHistorySubmitting) setShowHideHistory(false)
         }}
@@ -880,7 +843,7 @@ function PrivacidadSection({
       <SettingsGroup titulo="Qué guarda Mabel">
         <SettingsRow
           etiqueta="Guardar historial de conversaciones"
-          ayuda="Tus conversaciones quedan en la barra lateral para volver a leerlas, y aportan al estudio. Si lo apagas, te preguntamos antes de ocultarlas o borrarlas."
+          ayuda="Tus conversaciones quedan en la barra lateral para volver a leerlas. Si lo apagas, te preguntamos antes de ocultarlas o borrarlas."
           control={
             <Interruptor
               checked={saveHistory}
@@ -891,7 +854,7 @@ function PrivacidadSection({
         />
         <SettingsRow
           etiqueta="Check-in emocional al inicio"
-          ayuda="Una pregunta breve sobre cómo te sientes al empezar una conversación."
+          ayuda="Siete preguntas breves, todas opcionales, sobre cómo llegas al empezar una conversación."
           control={
             <Interruptor
               checked={checkinEnabled}
@@ -915,67 +878,6 @@ function PrivacidadSection({
 }
 
 // ---------------------------------------------------------------------------
-// Accesibilidad
-// ---------------------------------------------------------------------------
-
-interface AccesibilidadSectionProps {
-  contrast: boolean
-  setContrast: (v: boolean) => void
-  fontSize: 'small' | 'normal' | 'large'
-  setFontSize: (v: 'small' | 'normal' | 'large') => void
-  subtitles: boolean
-  setSubtitles: (v: boolean) => void
-  onSave: () => void
-}
-
-function AccesibilidadSection({
-  contrast,
-  setContrast,
-  fontSize,
-  setFontSize,
-  subtitles,
-  setSubtitles,
-  onSave,
-}: AccesibilidadSectionProps) {
-  const sectionTitle = 'Accesibilidad'
-  return (
-    <section aria-label={sectionTitle}>
-      <SectionHeader title={sectionTitle} desc="Ajusta la presentación visual y auditiva." />
-      <Toggle
-        checked={contrast}
-        onChange={setContrast}
-        label="Alto contraste"
-        hint="Mejora la visibilidad de textos y elementos."
-      />
-      <div style={{ paddingTop: 22 }}>
-        <SettingsField
-          label="Tamaño de fuente"
-          hint="Afecta el cuerpo del texto. Persiste entre sesiones."
-        >
-          <Segmented<'small' | 'normal' | 'large'>
-            value={fontSize}
-            onChange={setFontSize}
-            options={[
-              { value: 'small', label: 'Pequeña' },
-              { value: 'normal', label: 'Normal' },
-              { value: 'large', label: 'Grande' },
-            ]}
-            ariaLabel="Tamaño de fuente"
-          />
-        </SettingsField>
-      </div>
-      <Toggle
-        checked={subtitles}
-        onChange={setSubtitles}
-        label="Subtítulos TTS"
-        hint="Resaltado word-by-word durante reproducción de voz."
-      />
-      <SaveBar onClick={onSave} />
-    </section>
-  )
-}
-
-// ---------------------------------------------------------------------------
 // Voz
 // ---------------------------------------------------------------------------
 
@@ -986,16 +888,6 @@ interface VoiceSectionProps {
   setVoiceModeEnabled: (v: boolean) => void
   ttsEnabled: boolean
   setTtsEnabled: (v: boolean) => void
-  subtitles: boolean
-  setSubtitles: (v: boolean) => void
-  // Campos LATENTES — el form sigue cargando/guardando estos valores
-  // por compatibilidad con la BD pero no se renderizan en el UI hasta
-  // que existan voces multiples (ttsVoice) o auto-open en avatar
-  // (chatMode). Ver comentario abajo en el bloque comentado.
-  ttsVoice: string
-  setTtsVoice: (v: string) => void
-  chatMode: 'chat' | 'avatar'
-  setChatMode: (v: 'chat' | 'avatar') => void
   previewPlaying: boolean
   previewVoice: () => void
 }
@@ -1007,13 +899,6 @@ function VoiceSection({
   setVoiceModeEnabled,
   ttsEnabled,
   setTtsEnabled,
-  subtitles,
-  setSubtitles,
-  // Latentes — no usados en el render hoy, ver bloque comentado abajo
-  ttsVoice: _ttsVoice,
-  setTtsVoice: _setTtsVoice,
-  chatMode: _chatMode,
-  setChatMode: _setChatMode,
   previewPlaying,
   previewVoice,
 }: VoiceSectionProps) {
@@ -1078,18 +963,6 @@ function VoiceSection({
             />
             <SettingsRow
               anidada
-              etiqueta="Resaltar palabras en el chat"
-              ayuda="Resalta la palabra que Mabel está diciendo. En el modo voz está siempre activo."
-              control={
-                <Interruptor
-                  checked={subtitles}
-                  onChange={setSubtitles}
-                  etiqueta="Resaltar palabras en el chat"
-                />
-              }
-            />
-            <SettingsRow
-              anidada
               etiqueta="Modo voz"
               ayuda="Muestra el botón «Modo voz» en la cabecera del chat, para conversar hablando."
               control={
@@ -1103,36 +976,6 @@ function VoiceSection({
           </>
         )}
       </SettingsGroup>
-
-      {/*
-        CONTROLES LATENTES (audit 2026-05-23) — se descomentan cuando:
-        a) Tengamos un selector de voces del navegador
-           (`speechSynthesis.getVoices()`). El selector mostraba IDs ficticios
-           (es-female-1, es-female-2, es-male-1) que el backend ignoraba.
-        b) Implementemos auto-open en avatar: hoy preferred_chat_mode
-           ='avatar' se guarda pero ChatStore.createSession siempre
-           abre en /chat. El segmented daba la ilusion de un toggle
-           operativo cuando en realidad no hacia nada.
-
-        El form sigue cargando y guardando ambos campos para no romper
-        el shape del POST /preferences ni el endpoint admin que los lee.
-
-        <SettingsField label="Voz del asistente" hint="Elige el timbre...">
-          <NativeSelect value={_ttsVoice} onChange={_setTtsVoice} ariaLabel="Voz del asistente">
-            <option value="">Por defecto</option>
-            <option value="es-female-1">Femenina 1</option>
-            ...
-          </NativeSelect>
-        </SettingsField>
-        <SettingsField label="Modo de interacción" hint="Chat clásico o avatar.">
-          <Segmented value={_chatMode} onChange={_setChatMode}
-            options={[
-              { value: 'chat', label: 'Chat clasico' },
-              { value: 'avatar', label: 'Avatar 2D' },
-            ]}
-          />
-        </SettingsField>
-      */}
     </section>
   )
 }
@@ -1301,14 +1144,25 @@ function ArcoSection({
         />
       </SettingsGroup>
 
+      {/* Los dos botones dicen lo mismo a la vista, porque la fila ya dice para
+          qué; al lector de pantalla, que los lista por su nombre, cada uno le
+          dice el suyo (DEF-20, 2026-10-17). */}
       <SettingsGroup titulo="Otros derechos">
         <SettingsRow
           etiqueta="Corregir tu nombre"
-          control={<SecondaryButton onClick={onIrACuenta}>Ir a Cuenta</SecondaryButton>}
+          control={
+            <SecondaryButton onClick={onIrACuenta} ariaLabel="Ir a Cuenta para corregir tu nombre">
+              Ir a Cuenta
+            </SecondaryButton>
+          }
         />
         <SettingsRow
           etiqueta="Eliminar tu cuenta y tus datos"
-          control={<SecondaryButton onClick={onIrACuenta}>Ir a Cuenta</SecondaryButton>}
+          control={
+            <SecondaryButton onClick={onIrACuenta} ariaLabel="Ir a Cuenta para eliminar tu cuenta">
+              Ir a Cuenta
+            </SecondaryButton>
+          }
         />
       </SettingsGroup>
 

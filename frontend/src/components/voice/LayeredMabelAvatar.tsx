@@ -1,13 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './LayeredMabelAvatar.css'
 
+/**
+ * Los estados del avatar, cuándo se ponen y con qué boca:
+ *
+ * | Estado      | Cuándo                                                                 | Boca                   |
+ * |-------------|------------------------------------------------------------------------|------------------------|
+ * | `idle`      | en reposo                                                              | `boca.svg`             |
+ * | `listening` | el micrófono escucha (chat, modo voz, Inicio)                          | `sonrisa.svg`          |
+ * | `thinking`  | espera al modelo; el gesto sube por etapas (`thinkingStage`)            | `boca.svg`             |
+ * | `speaking`  | la voz lee; la boca sigue las palabras (`wordTick`) o cicla             | visemas A, E, I, O, U  |
+ * | `error`     | falla el micrófono o el reconocimiento                                 | `triste.svg`           |
+ * | `calm`      | el check-in dice ánimo bajo o mucho estrés (`llegaConMalestar`), en el | `SonrisaBase.svg`      |
+ * |             | chat: el reposo es sereno                                              |                        |
+ * | `worried`   | se detectó riesgo; en el chat, mientras el panel SOS está abierto y    | `triste.svg`           |
+ * |             | 12 s después de cerrarlo (`usePreocupacionTrasElPanel`)                |                        |
+ *
+ * Hubo un octavo, `surprised` (con `Sorpresa.svg`), que desde la decisión 60
+ * ponía cara de sorpresa al saludar; el PO lo retiró por completo el
+ * 2026-10-18: al saludar, Mabel se queda en su estado normal.
+ *
+ * Quien pinta el avatar decide el estado; este componente solo lo dibuja.
+ */
 export type AvatarState =
   | 'idle'
   | 'listening'
   | 'thinking'
   | 'speaking'
   | 'error'
-  | 'surprised'
   | 'calm'
   | 'worried'
 
@@ -52,7 +72,6 @@ const STATE_LABEL: Record<AvatarState, string> = {
   thinking: 'pensando',
   speaking: 'hablando',
   error: 'con un problema',
-  surprised: 'sorprendida',
   calm: 'tranquila',
   worried: 'preocupada',
 }
@@ -124,7 +143,7 @@ export default function LayeredMabelAvatar({
   //
   // Solo donde Mabel habla, que es donde el padre pasa `wordTick` (Chat y
   // Voz). Home no lo pasa y solo pinta `idle`, `listening` y `thinking`, así
-  // que precargar ahí las diez bocas le hacía descargar nueve archivos que no
+  // que precargar ahí las diez bocas de entonces le hacía descargar nueve archivos que no
   // pinta nunca (44 KiB con gzip, ya optimizados, de los 233 de la primera
   // visita). La boca de escuchar la pide el propio `<img>` al usarla, y
   // mientras llega se sigue viendo la anterior.
@@ -134,9 +153,7 @@ export default function LayeredMabelAvatar({
   // usa, a mitad de frase. Esa pantalla tiene que pasar `wordTick`.
   useEffect(() => {
     if (!hasWordSignal) return
-    const extra = ['sonrisa', 'triste', 'Sorpresa', 'SonrisaBase'].map(
-      (name) => `${BASE}/Boca/${name}.svg`,
-    )
+    const extra = ['sonrisa', 'triste', 'SonrisaBase'].map((name) => `${BASE}/Boca/${name}.svg`)
     ;[...MOUTHS, ...extra].forEach((src) => {
       const img = new Image()
       img.src = src
@@ -272,7 +289,6 @@ export default function LayeredMabelAvatar({
     if (state === 'error') return `${BASE}/Boca/triste.svg`
     // No existe Boca/Preocupada.svg en las capas exportadas; se reutiliza triste.svg
     if (state === 'worried') return `${BASE}/Boca/triste.svg`
-    if (state === 'surprised') return `${BASE}/Boca/Sorpresa.svg`
     if (state === 'calm') return `${BASE}/Boca/SonrisaBase.svg`
     if (state === 'listening') return `${BASE}/Boca/sonrisa.svg`
     return `${BASE}/Boca/boca.svg`

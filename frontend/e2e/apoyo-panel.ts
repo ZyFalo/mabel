@@ -14,7 +14,10 @@ import { inyectarAxe } from './apoyo'
  * queden.
  */
 
-const API = 'http://localhost:8000/api/v1'
+// `E2E_API` deja medir contra otro backend local mientras se escribe una
+// prueba, sin tomar el cerrojo de las e2e; la prueba de verdad corre contra
+// el 8000.
+const API = process.env.E2E_API ?? 'http://localhost:8000/api/v1'
 const RAIZ = fileURLToPath(new URL('../..', import.meta.url))
 const BACKEND = path.join(RAIZ, 'backend')
 const PYTHON = process.env.E2E_PYTHON ?? path.join(BACKEND, '.venv', 'bin', 'python')
@@ -28,7 +31,6 @@ export const PAGINAS: { ruta: string; nombre: string; rol: RolDePersonal }[] = [
   { ruta: '/admin/reports', nombre: 'Reportes', rol: 'admin' },
   { ruta: '/admin/safety-events', nombre: 'Eventos de seguridad', rol: 'admin' },
   { ruta: '/admin/metrics', nombre: 'Métricas', rol: 'admin' },
-  { ruta: '/admin/study-imports', nombre: 'Cargar datos del estudio', rol: 'admin' },
   { ruta: '/admin/config', nombre: 'Configuración', rol: 'admin' },
   { ruta: '/admin/logs', nombre: 'Bitácora', rol: 'admin' },
   // La única página que ve el revisor clínico, y con datos que el
@@ -96,34 +98,51 @@ export async function esperarQuietud(page: Page) {
 }
 
 /**
+ * Los resultados de axe que «necesitan revisión» y en este panel son fallos.
+ *
+ * `aria-prohibited-attr`: un `aria-label` en un elemento que no admite nombre
+ * (un `<span>` sin rol) con texto dentro. axe no lo da por violación porque
+ * el texto se sigue leyendo, pero el nombre se pierde: el contador del menú
+ * se oía «99+» a secas, sin decir de qué (⑬-N2). Con `violations` solo, el
+ * arnés no lo veía.
+ */
+export const INCOMPLETOS_QUE_FALLAN = ['aria-prohibited-attr']
+
+/**
  * Las violaciones de accesibilidad de la página entera, en texto legible.
  *
  * WCAG 2.2 AA más las buenas prácticas de axe, y con el contraste ENCENDIDO:
  * a diferencia de `violacionesDeAccesibilidad` (src/test/render.tsx), que
  * corre en jsdom y no puede calcular colores, esto corre en un navegador de
- * verdad.
+ * verdad. Además de las violaciones, los incompletos de
+ * `INCOMPLETOS_QUE_FALLAN`; los demás incompletos (un contraste sobre una
+ * imagen de fondo, que axe no sabe medir) no cuentan.
  */
 export async function violacionesAxe(page: Page): Promise<string[]> {
   await esperarQuietud(page)
   await inyectarAxe(page)
-  return page.evaluate(async () => {
+  return page.evaluate(async (incompletosQueFallan) => {
     const axe = (window as unknown as { axe: typeof Axe }).axe
     const r = await axe.run(document, {
       runOnly: {
         type: 'tag',
         values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'],
       },
-      resultTypes: ['violations'],
+      resultTypes: ['violations', 'incomplete'],
     })
-    return r.violations.map(
-      (v) =>
-        `${v.id} [${v.impact}] ${v.help} → ${v.nodes.length} nodo/s: ` +
-        v.nodes
-          .slice(0, 3)
-          .map((n) => n.target.join(' '))
-          .join(' | '),
-    )
-  })
+    const describir = (v: Axe.Result, tipo: string) =>
+      `${v.id}${tipo} [${v.impact}] ${v.help} → ${v.nodes.length} nodo/s: ` +
+      v.nodes
+        .slice(0, 3)
+        .map((n) => n.target.join(' '))
+        .join(' | ')
+    return [
+      ...r.violations.map((v) => describir(v, '')),
+      ...r.incomplete
+        .filter((v) => incompletosQueFallan.includes(v.id))
+        .map((v) => describir(v, ' (incompleto)')),
+    ]
+  }, INCOMPLETOS_QUE_FALLAN)
 }
 
 /** Los encabezados visibles, en orden de documento. */

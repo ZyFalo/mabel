@@ -2,8 +2,18 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings
 
+from app.core.institucion import INSTITUCION
+
 # Resolve .env from project root (parent of backend/)
 _env_file = Path(__file__).resolve().parents[3] / ".env"
+
+# La versión de la app, la misma que `frontend/package.json` (decisión 26 del
+# PO, 2026-10-17). La declaran FastAPI y `/api/v1/health` (`app/main.py`); el
+# panel la pinta con el código corto del despliegue al lado. Es una constante
+# y no un campo de `Settings` a propósito: no es configuración del despliegue,
+# y no puede cambiarla una variable de entorno. `tests/test_version_de_la_app.py`
+# falla si los dos lados no dicen lo mismo.
+APP_VERSION = "1.0.0"
 
 
 class Settings(BaseSettings):
@@ -67,8 +77,9 @@ class Settings(BaseSettings):
     CONTEXT_WINDOW_SIZE: int = 20
     # Dominios de correo que pueden auto-registrarse como estudiantes (D-24).
     # CSV para admitir más de uno sin tocar código. El admin se siembra por
-    # env vars y no pasa por este filtro.
-    INSTITUTIONAL_EMAIL_DOMAINS: str = "academia.umb.edu.co"
+    # env vars y no pasa por este filtro. El valor por defecto es el de la
+    # institución (`app/core/institucion.py`), no una cadena escrita aquí.
+    INSTITUTIONAL_EMAIL_DOMAINS: str = ",".join(INSTITUCION.dominios_de_correo)
 
     # --- Correo saliente (Resend) ----------------------------------------
     # Vacío = no se envía nada y el flujo NO se rompe: los tokens de

@@ -66,7 +66,6 @@ from app.models.attachment import Attachment
 from app.models.audit_log import AuditLog
 from app.models.consent import Consent
 from app.models.consent_version import ConsentVersion
-from app.models.empathy_rating import EmpathyRating
 from app.models.message import Message
 from app.models.message_report import MessageReport
 from app.models.password_reset_token import PasswordResetToken
@@ -74,7 +73,6 @@ from app.models.preference import Preference
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session
 from app.models.session_rating import SessionRating
-from app.models.survey_response import SurveyResponse
 from app.models.system_config import SystemConfig
 from app.models.user import User
 from app.routers.admin.audit_logs_router import list_admin_logs
@@ -107,9 +105,7 @@ CIFRAS = {
     "attachments": (1, 0),
     "session_ratings": (2, 0),
     "message_reports": (1, 0),
-    "empathy_ratings": (1, 0),
     "safety_events": (5, 0),
-    "survey_responses": (3, 0),
     "audit_logs": (18, 9),
     "system_config": (0, None),
     "consent_versions": (0, None),
@@ -354,7 +350,6 @@ async def _sembrar(fabrica) -> Escenario:
                 SessionRating(session_id=s1a, user_id=s1, rating=4),
                 SessionRating(session_id=s2a, user_id=s2, rating=5),
                 MessageReport(message_id=m3, reporter_id=s1, reason="low_empathy"),
-                EmpathyRating(message_id=m3, rater_id=admin, score=4),
                 SafetyEvent(
                     id=evento,
                     user_id=s1,
@@ -367,13 +362,6 @@ async def _sembrar(fabrica) -> Escenario:
                 SafetyEvent(user_id=s2, session_id=s2a, event_type="keyword_detected"),
                 # De una cuenta borrada antes de la limpieza: sin persona y sin conversación.
                 SafetyEvent(event_type="keyword_detected"),
-                SurveyResponse(
-                    user_id=s1, instrument="wellbeing_pre", phase="pre", administered_at=ahora, imported_by=admin
-                ),
-                SurveyResponse(
-                    user_id=s1, instrument="wellbeing_post", phase="post", administered_at=ahora, imported_by=admin
-                ),
-                SurveyResponse(instrument="sus", phase="post", administered_at=ahora, imported_by=admin),
             ]
         )
 
@@ -432,6 +420,9 @@ async def _sembrar(fabrica) -> Escenario:
             ("view_student_identity", "clinical_reviewer", revision, None, None, {"student_ids": [str(s1)]}, None),
             ("review_safety_event", "clinical_reviewer", revision, "safety_event", evento, {"notes": "La llamé"}, None),
             ("export_data", "admin", admin, "audit_logs", None, {"resource": "logs"}, None),
+            # Una acción que ya nadie escribe (la importación del estudio, retirada el 2026-10-18): las filas viejas
+            # siguen en la bitácora de producción, y la limpieza las borra como cualquier otra que no documente la
+            # configuración ni los roles del personal.
             ("study_import", "admin", admin, "study_import", None, {"filename": "pre.csv", "created": 2}, None),
             ("disable_user", "admin", admin, "user", s2, {"reason": "Cuenta de prueba"}, None),
             ("enable_user", "admin", admin, "user", s2, {"previous_reason": "Cuenta de prueba"}, None),

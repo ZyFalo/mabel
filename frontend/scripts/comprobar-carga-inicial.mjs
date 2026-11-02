@@ -38,7 +38,6 @@ const PANEL = [
   'src/pages/admin/Reports.tsx',
   'src/pages/admin/SafetyEvents.tsx',
   'src/pages/admin/Metrics.tsx',
-  'src/pages/admin/StudyImports.tsx',
   'src/pages/admin/Config.tsx',
   'src/pages/admin/AuditLogs.tsx',
 ]

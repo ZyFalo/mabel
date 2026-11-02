@@ -192,7 +192,9 @@ describe('carga diferida de los trozos del panel', () => {
         /lazy\(\s*conRecargaSiFaltaElTrozo\(\s*'([^']+)',\s*\(\) => import\(/g,
       ),
     ].map((m) => m[1])
-    expect(diferidas.length, 'App.tsx ya no difiere el panel').toBeGreaterThanOrEqual(9)
+    // El marco y las siete páginas del panel. Eran nueve hasta que se retiró
+    // «Cargar datos del estudio» (decisión 63, 2026-10-18).
+    expect(diferidas.length, 'App.tsx ya no difiere el panel').toBeGreaterThanOrEqual(8)
     expect(nombres.length, 'una página diferida no se recupera tras un despliegue').toBe(
       diferidas.length,
     )

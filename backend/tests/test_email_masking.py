@@ -22,10 +22,18 @@ Lo que estas pruebas persiguen no es el formato bonito sino una propiedad:
 **a partir de la máscara no se puede reconstruir el correo**. Y que la
 función no reviente con entradas raras, porque el correo llega de la tabla
 `users` y de ahí sale lo que alguien haya metido.
+
+Y que el panel enmascare igual (C-1, `TestLaMismaTablaQueElPanel`): la regla
+de `app/core/enmascarado.py` recorre la misma tabla de casos que la prueba del
+frontend.
 """
+
+import json
+from pathlib import Path
 
 import pytest
 
+from app.core import enmascarado
 from app.routers.admin.audit_logs_router import _mask_email
 from app.services.admin.users_service import mask_email
 
@@ -235,3 +243,43 @@ class TestLocalDeUnSoloCaracter:
         assert _mask_email("ab@academia.umb.edu.co") == "a***@academia.umb.edu.co"
         assert _mask_email("az@academia.umb.edu.co") == "a***@academia.umb.edu.co"
         assert _mask_email("ab@academia.umb.edu.co") == _mask_email("az@academia.umb.edu.co")
+
+
+# ---------------------------------------------------------------------------
+# 5. La misma regla que el panel (C-1)
+# ---------------------------------------------------------------------------
+
+# La tabla común de la regla. Vive en el frontend, junto a la prueba de vitest
+# que la recorre (`enmascarado-de-correo.test.ts`), y aquí se lee tal cual: los
+# dos lados prueban los mismos casos sin copiarlos.
+_TABLA_COMPARTIDA = json.loads(
+    (
+        Path(__file__).resolve().parents[2]
+        / "frontend"
+        / "src"
+        / "utils"
+        / "__pruebas__"
+        / "enmascarado-de-correo.casos.json"
+    ).read_text(encoding="utf-8")
+)
+
+
+class TestLaMismaTablaQueElPanel:
+    """El panel enmascara con la regla del backend, comprobada con una tabla común.
+
+    C-1 (auditoría del 2026-09-20): la barra lateral del panel enmascaraba el
+    correo del personal con su propia regla, que bajaba la inicial a
+    minúsculas, enseñaba entera una parte local de una sola letra y devolvía
+    sin enmascarar un texto sin arroba. El frontend la tiene ahora en
+    `utils/enmascaradoDeCorreo.ts`, y los dos lados recorren la misma tabla:
+    si uno cambia su regla, cae su suite con el caso concreto.
+    """
+
+    @pytest.mark.parametrize("caso", _TABLA_COMPARTIDA["casos"], ids=lambda caso: caso["por_que"])
+    def test_cumple_la_tabla_compartida(self, caso):
+        mascara = enmascarado.mask_email(caso["correo"])
+
+        assert mascara == caso["mascara"], (
+            f"{caso['correo']!r} ({caso['por_que']}): el backend da {mascara!r} y la tabla común dice "
+            f"{caso['mascara']!r}. El panel aplicaría la otra regla a la misma persona."
+        )

@@ -4,7 +4,7 @@
 > **Fuente de verdad**: este archivo + `git log` + `openspec/changes/archive/`
 > **Reemplaza**: Notion "Flujo de Implementación" (congelada en 2026-03-07, dice Fase 8-10 pendientes cuando 8 ya está hecha) + `FASE2_*.md` + `FASE3_*.md` (notas históricas fragmentadas)
 
-Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase 7 (2026-03-07). **Hito de producción mínima viable** alcanzado tras la Fase 8 (2026-05-22). Pendientes: Fase 9 (Avatar 3D) y Fase 10, de la que **ya está hecha la mayor parte del alcance original** — PWA y la importación de instrumentos (D-13) — y lo que queda es **testing automatizado, CI y validación WCAG**.
+Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase 7 (2026-03-07). **Hito de producción mínima viable** alcanzado tras la Fase 8 (2026-05-22). La Fase 9 (Avatar 3D) **se cerró como decisión de diseño** el 2026-10-13 (decisión 3 del PO): el avatar 2D por capas es el definitivo y el 3D queda como trabajo futuro de la tesis. Pendiente: la Fase 10, de la que **ya está hecha la mayor parte del alcance original** — PWA y la importación de instrumentos (D-13) — y lo que queda es **testing automatizado, CI y validación WCAG**.
 
 ---
 
@@ -22,7 +22,7 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 | 7 ↔ 6 | Voz ASR/TTS | HU-07, HU-09, HU-10 | ✅ Completada (2026-03-07) · 🔁 Migrada al navegador (2026-09-06) | Web Speech API (`useSpeechRecognition` + `useTts`); Whisper/Piper de servidor retirados (D-23) |
 | 8 | Panel Admin | HU-15, HU-16, HU-17 | ✅ Completada (2026-05-22) | Lifecycle completo, audit logs, multi-select bulk actions |
 | — | 🎯 **HITO: MVP Productivo** | — | ✅ 2026-05-22 | Admin operativo, branding completo, Railway-ready |
-| 9 | Avatar 3D + Lip Sync | HU-18 | ⏳ Pendiente | MVP usa avatar 2D por capas SVG (`LayeredMabelAvatar`) en `/voice`, Chat y Home |
+| 9 | Avatar 3D + Lip Sync | HU-18 | ✅ Cerrada por diseño (decisión 3, 2026-10-13) | El avatar 2D por capas SVG (`LayeredMabelAvatar`) en `/voice`, Chat e Inicio es el definitivo; el 3D, trabajo futuro de la tesis |
 | 10 | Testing + CI + WCAG (antes «PWA + Instrumentos + Polish») | D-15, SUS, encuestas | 🟡 Parcial | PWA ✅ (mayo 2026, ~15 commits iOS) · importación D-13 ✅ (fase 5 de la reforma del panel, `d58ad18`) · **faltan tests automatizados, CI y WCAG** |
 
 ### Trabajos completados fuera del plan canónico (2026-05)
@@ -238,9 +238,10 @@ Plan original: 10 fases incrementales. **Hito pilotable** alcanzado tras la Fase
 - **Brand-skin aplicado** (D-16): paleta UMB consistente entre student y admin
 - **Documentación**: `docs/ADMIN_PANEL.md` (~900 líneas, mantenida al día con cada fix per workflow agreement)
 
-### Fase 9 — Avatar 3D + Lip Sync ⏳
+### Fase 9 — Avatar 3D + Lip Sync ✅ cerrada por diseño
 
-- **Estado**: Pendiente
+- **Estado**: **cerrada como decisión de diseño** el 2026-10-13 (decisión 3 del PO, `docs/PLAN_DE_CIERRE_2026-10-13.md` §2). El avatar 2D por capas (`LayeredMabelAvatar`, en el modo voz, el panel del chat e Inicio) es el **definitivo**, no un sustituto provisional; el 3D con lip sync queda como **trabajo futuro de la tesis**. Lo de abajo se conserva como lo que se habría construido, no como trabajo pendiente.
+- **Por qué**: el 2D ya cubre lo que el estudio mide (acompañamiento, estados de Mabel mientras escucha, piensa y habla) sin WebGL ni un modelo de varios megas que descargar, y con el estudio entrando, semanas de un pipeline nuevo no compensaban.
 - **HUs**: HU-18
 - **Alcance previsto**:
   - `@react-three/fiber` + `@pixiv/three-vrm`
@@ -290,7 +291,7 @@ nombre describía un trabajo que en su mayor parte estaba hecho.
 | 🎯 **Producción con LLM propio** | 2026-05-23 | Mabel-Gemma4 hospedada en Modal. Backend en Railway. |
 | 🎯 **Compliance L2** | 2026-05-24 | Cron L2 redaction implementado. Ley 1581/2012 Art. 4 cubierto. |
 | 🎯 **Documentación viva** | 2026-05-24 | Migración Notion → `docs/` (este doc entre ellos). |
-| ⏳ **Avatar 3D shipped** | (Fase 9) | Pendiente |
+| ✅ **Avatar definitivo** | 2026-10-13 | El 2D por capas. La fase 9 se cerró como decisión de diseño (decisión 3); el 3D, trabajo futuro de la tesis |
 | ✅ **PWA instalable** | mayo 2026 | `vite-plugin-pwa` + service worker + manifest |
 | ⏳ **Testing + CI + WCAG** | (Fase 10) | Lo que de verdad queda de la fase 10 |
 | ⏳ **Estudio cuasiexperimental completo** | (post-Fase 10) | Recolección + análisis estadístico + tesis sustentada |
@@ -301,6 +302,7 @@ nombre describía un trabajo que en su mayor parte estaba hecho.
 
 | Fecha | Cambio |
 |---|---|
+| 2026-10-17 | La Fase 9 se cierra como decisión de diseño (decisión 3 del PO, 2026-10-13): el avatar 2D por capas es el definitivo y el 3D queda como trabajo futuro de la tesis. Cambian la tabla, la ficha de la fase y el hito «Avatar 3D shipped» (cambio `pulido-del-estudiante`). |
 | 2026-09-14 | Corregido el drift de la Fase 10: la ficha afirmaba que `vite-plugin-pwa` **no** estaba instalado (lo está desde mayo, y la propia tabla de arriba lo decía — el doc se contradecía consigo mismo) y daba por pendiente la importación D-13, hecha en la fase 5 de la reforma del panel. La fase se renombra a «Testing + CI + WCAG», que es lo que queda. |
 | 2026-05-24 | Doc creado consolidando Notion "Flujo de Implementación" (snapshot 2026-03-07) + `FASE2_*.md` + `FASE3_*.md` + commits 2026-05. Marca Fase 8 como ✅, añade trabajos fuera del plan canónico (LLM swap, cron L2, UX wait, brand-skins, manual audit). |
 

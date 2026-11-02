@@ -493,6 +493,327 @@ body {
 }
 
 /* ============================================================
+   Inicio: el retrato y las sugerencias (P02, 2026-10-17)
+   ============================================================ */
+.inicio-retrato {
+  width: 190px;
+}
+.inicio-sugerencias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+/* Inicio en el móvil (P02). El retrato ocupaba 244 px de alto y empujaba el
+   saludo y el compositor casi hasta el borde: baja al 72 % (137 px de ancho).
+   Las cuatro sugerencias van en una sola fila que se desliza, que llega hasta
+   el borde de la pantalla (el margen negativo deshace el relleno de la
+   columna) y se funde a la derecha mientras queda alguna por ver
+   (`--hay-mas`, que pone `Home.tsx`). Con el saludo, el check-in, el
+   compositor y «Cómo me siento hoy» en la primera pantalla de un iPhone 14. */
+@media (max-width: 479px) {
+  .inicio-retrato {
+    width: 137px;
+  }
+  .inicio-sugerencias {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    align-self: stretch;
+    margin-right: -24px !important;
+    padding-right: 24px !important;
+    scrollbar-width: none;
+  }
+  .inicio-sugerencias::-webkit-scrollbar {
+    display: none;
+  }
+  .inicio-sugerencias > li {
+    flex-shrink: 0;
+  }
+  .inicio-sugerencias--hay-mas {
+    -webkit-mask-image: linear-gradient(to right, #000 82%, transparent);
+    mask-image: linear-gradient(to right, #000 82%, transparent);
+  }
+}
+
+/* ============================================================
+   Check-in: la columna, la tarjeta y las opciones (P03 y decisión 51,
+   2026-10-17)
+   ============================================================ */
+.checkin-columna {
+  padding: 40px 24px 0;
+}
+.checkin-tarjeta {
+  padding: 24px 24px 20px;
+}
+/* Cada pregunta es contenedor: sus opciones se reparten según el ancho de
+   la pregunta, que es lo que de verdad tienen, y no según el de la pantalla
+   (que depende de si hay barra lateral). */
+.checkin-pregunta {
+  container-type: inline-size;
+}
+.checkin-caritas {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+.checkin-carita {
+  padding: 14px 4px 10px;
+}
+.checkin-segmentos {
+  display: grid;
+  grid-template-columns: repeat(var(--opciones, 4), 1fr);
+  gap: 6px;
+}
+/* En el móvil, 16 px de relleno en vez de 24, el mismo corte que Inicio. */
+@media (max-width: 479px) {
+  .checkin-columna {
+    padding-inline: 16px;
+  }
+  .checkin-tarjeta {
+    padding: 20px 16px 18px;
+  }
+}
+/* Las cinco caritas necesitan 270 px en una fila: a 320 de ancho,
+   «Excelente» empujaba la fila 48 px fuera de la tarjeta. Más juntas,
+   caben en 240. */
+@container (max-width: 300px) {
+  .checkin-caritas {
+    gap: 6px;
+  }
+  .checkin-carita {
+    padding-inline: 2px;
+  }
+}
+/* Las de cuatro opciones, en dos filas de dos: «Muy acompañada/o» necesita
+   307 px para ir en una fila, y a 320 de ancho salía 85 px de la tarjeta
+   (36 fuera de la pantalla). Todas a la vez, para que la pantalla no mezcle
+   filas de cuatro y de dos. */
+@container (max-width: 319px) {
+  .checkin-segmentos {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ============================================================
+   La entrada con Mabel (P08b, 2026-10-17)
+   ============================================================ */
+/* La entrada con Mabel (`AuthShell` y `auth/RetratoDeEntrada.tsx`). Se queda
+   el rojo UMB y se suma Mabel, decorativa: en el móvil, su cara en un círculo
+   que asoma por el borde de la franja roja; en escritorio, una lámina de papel
+   con Mabel de cuerpo entero prendida al panel rojo, encima del lema.
+
+   El `<main>` del móvil arranca debajo de lo que asoma: la franja mide unos
+   73 px (más la muesca) y el círculo asoma 44, así que en reposo no tapa
+   ningún campo. Antes eran 88 px, lo que medía la franja. */
+.entrada-principal {
+  padding-top: calc(var(--safe-top) + 136px);
+}
+/* La franja y el círculo son fijos: al subir con el tabulador por un
+   formulario largo (el registro), el campo enfocado se para debajo de ellos
+   y no detrás. En `body`, que es lo que se desplaza aquí, no `html`. */
+@media (max-width: 767px) {
+  body:has(.entrada-principal) {
+    scroll-padding-top: calc(var(--safe-top) + 136px);
+  }
+}
+@media (max-width: 767px) and (max-height: 500px) {
+  body:has(.entrada-principal) {
+    scroll-padding-top: calc(var(--safe-top) + 88px);
+  }
+}
+/* Centrado en la franja (2026-10-18, petición del PO: «centremos la
+   fotografía de Mabel»); hasta entonces asomaba a la derecha. */
+.entrada-circulo {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: -44px;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  border: 4px solid #fff;
+  background: var(--ink-50);
+  box-shadow: 0 10px 24px rgba(40, 6, 5, 0.28);
+  overflow: hidden;
+}
+.entrada-circulo .mabel-portrait {
+  display: block;
+  background: var(--ink-50);
+  box-shadow: none;
+}
+/* Con el móvil girado no hay alto que darle: fuera el círculo, y el
+   formulario vuelve a arrancar bajo la franja. */
+@media (max-height: 500px) {
+  .entrada-circulo {
+    display: none;
+  }
+  .entrada-principal {
+    padding-top: calc(var(--safe-top) + 88px);
+  }
+}
+/* En escritorio la franja no se pinta (la marca va en el panel rojo). */
+@media (min-width: 768px) {
+  .entrada-principal {
+    padding-top: 48px;
+  }
+}
+
+/* La lámina va en el flujo, encima del lema, y no flotando sobre el panel:
+   así no lo puede pisar. Solo con alto para ella: en un portátil bajo
+   empujaría el lema y alargaría la página. */
+.entrada-lamina {
+  display: none;
+}
+@media (min-width: 768px) and (min-height: 760px) {
+  .entrada-lamina {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 6px;
+    width: max-content;
+    /* Centrada en el panel rojo (2026-10-18, petición del PO); hasta entonces
+       iba a la derecha. */
+    margin: 0 auto 32px;
+    padding: 12px 12px 10px;
+    background: var(--ink-50);
+    border-radius: 10px;
+    box-shadow:
+      0 22px 44px rgba(40, 6, 5, 0.38),
+      0 3px 8px rgba(40, 6, 5, 0.25);
+    transform: rotate(2.5deg);
+  }
+}
+/* El retrato de bienvenida (2026-10-18, petición del PO): su cara en un
+   círculo, centrada encima del título, en la columna blanca de la portada, de
+   «Iniciar sesión» y de «Recuperar contraseña». Es la cara de la lámina y la
+   misma que asoma por la franja del móvil, donde no se repite; y solo con alto,
+   como la lámina, para no empujar la acción fuera de la pantalla. Con él, el
+   título y su entradilla se centran (`.entrada-encabezado`): un retrato
+   centrado sobre un título a la izquierda quedaba cojo. */
+.entrada-bienvenida {
+  display: none;
+}
+@media (min-width: 768px) and (min-height: 760px) {
+  .entrada-bienvenida {
+    display: block;
+    width: 96px;
+    height: 96px;
+    margin: 0 auto 18px;
+    border-radius: 50%;
+    border: 4px solid #fff;
+    background: var(--ink-50);
+    box-shadow:
+      0 0 0 1px var(--ink-200),
+      0 10px 24px rgba(40, 6, 5, 0.14);
+    overflow: hidden;
+  }
+  .entrada-bienvenida .mabel-portrait {
+    display: block;
+    background: var(--ink-50);
+    box-shadow: none;
+  }
+  .entrada-encabezado {
+    text-align: center;
+  }
+}
+/* La cinta que la prende al panel. */
+.entrada-lamina__cinta {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  width: 84px;
+  height: 22px;
+  transform: translateX(-50%) rotate(-4deg);
+  background: rgba(255, 236, 233, 0.72);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.entrada-lamina__figura {
+  position: relative;
+  width: 208px;
+  aspect-ratio: 912 / 1173;
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
+  mask-image: linear-gradient(to bottom, #000 80%, transparent);
+}
+.entrada-lamina__figura img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+}
+.entrada-lamina__pie {
+  margin-top: -4px;
+  font-size: var(--text-md);
+  letter-spacing: 0.02em;
+  color: var(--ink-600);
+}
+
+/* ============================================================
+   Detalle de una conversación (DEF-08, 2026-10-17)
+
+   Las migas dejan sitio a la derecha en todos los anchos: el SOS flota a
+   12 px del borde (unos 70 px de ancho), a la altura de las migas, y en el
+   móvil las tapaba (483 px²).
+
+   En el móvil, además, la página dejaba 60 px a la izquierda para el botón
+   del menú y 32 más por zona: a 390 px el contenido se quedaba en 266. Ahora
+   arranca por debajo de los dos botones flotantes (60 px) y cada zona deja
+   16 px por lado.
+   ============================================================ */
+.detalle-migas {
+  padding-right: 72px;
+}
+@media (max-width: 767px) {
+  .detalle-zona {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+  /* Los dos botones flotantes bajan con la muesca (`top: calc(12px +
+     var(--safe-top))`), y la página solo baja con ellos cuando está
+     instalada, porque la banda de la muesca solo se pinta entonces (CR-C3).
+     En el navegador la cabecera suma la muesca ella misma: sin eso, el botón
+     del menú tapaba la miga «Inicio» (585 px², matriz de la decisión 51). */
+  .detalle-cabecera {
+    padding-top: calc(60px + var(--safe-top)) !important;
+  }
+}
+@media (max-width: 767px) and (display-mode: standalone) {
+  .detalle-cabecera {
+    padding-top: 60px !important;
+  }
+}
+@media (max-width: 559px) {
+  .detalle-datos {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Sin alto para tres zonas —la ficha fija arriba, la conversación con su
+   desplazamiento y el pie—, el artículo entero se desplaza y el pie se queda
+   pegado abajo. Con las zonas fijas, a 667 × 375 (el móvil girado) la ficha y
+   el pie ocupaban toda la pantalla y la conversación quedaba en cero,
+   inalcanzable (decisión 51, 2026-10-17). */
+@media (max-width: 767px), (max-height: 620px) {
+  .detalle-articulo {
+    overflow-y: auto !important;
+  }
+  .detalle-conversacion {
+    flex: none !important;
+  }
+  .detalle-conversacion > .scrollable__viewport {
+    overflow: visible !important;
+  }
+  .detalle-pie {
+    position: sticky;
+    bottom: 0;
+  }
+}
+
+/* ============================================================
    Anillo de foco por defecto (WCAG 2.4.7)
 
    No había regla global: solo `.auth-back-link`, `.interruptor`,
@@ -520,6 +841,21 @@ body {
 ):focus-visible {
   outline: 2px solid var(--mabel-600);
   outline-offset: 2px;
+}
+
+/* Un diálogo que recibe el foco como contenedor (`tabindex="-1"`, lo hace
+   `useDialogoModal` al abrirse) no dibuja el anillo del navegador. La regla
+   de arriba lo excluye a propósito, y entonces se veía el azul del sistema
+   alrededor del cuadro entero: en «Sesión expirada» era lo primero que se
+   veía (DEF-19, 2026-10-17). Un cuadro enfocado no es un control; sus
+   controles siguen dibujando el anillo rojo de arriba.
+
+   Por clase y no por `[role='dialog']`: los diálogos del panel también se
+   enfocan así, y este cambio es del lado del estudiante (más «Sesión
+   expirada», que es de todos). `ChangePasswordModal` la monta también el
+   panel, y por eso no la lleva. */
+.dialogo-sin-anillo:focus-visible {
+  outline: none;
 }
 
 /* ============================================================
@@ -1051,9 +1387,8 @@ body.modo-voz main {
     max-height: 100vh !important;
     border-radius: 0 !important;
     border: 0 !important;
-    /* `safe-bottom` se aplica al SaveBar interno, no al shell
-       (el shell se expande hasta el bottom para que el background
-       blanco cubra todo, sin gap). */
+    /* Sin `safe-bottom` en el shell: se expande hasta abajo para que el
+       fondo blanco lo cubra todo, sin franja. */
   }
   .settings-sidebar {
     width: 100% !important;
@@ -1077,30 +1412,42 @@ body.modo-voz main {
     display: inline-flex !important;
     flex-shrink: 0;
   }
+  /* Las cuatro pestañas de Ajustes en el móvil (P07, 2026-10-17): cuatro
+     columnas iguales, icono encima y nombre debajo, que caben enteras a 320
+     px. Eran píldoras en una fila que se deslizaba (antes aún, cada una
+     pedía el ancho entero del panel: `SettingsNavItem` lleva `width: 100%`
+     en línea, correcto en la columna del escritorio), y a 390 px «Mis
+     datos» quedaba cortada por el borde: había que adivinar que había más.
+     `display: grid` pisa el `flex` en línea del `<nav>`. */
   .settings-nav-list {
-    flex-direction: row !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    padding: 8px 10px !important;
-    gap: 6px !important;
-    scrollbar-width: thin;
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: visible !important;
+    padding: 6px 8px 8px !important;
+    gap: 4px !important;
   }
-  /* Cada item del nav en mobile se vuelve un pill compacto.
-     `width: auto` es lo que faltaba: `SettingsNavItem` lleva
-     `width: 100%` en línea —correcto en la columna del escritorio— y
-     dentro de esta fila eso pedía el ancho del panel ENTERO por ítem.
-     Resultado medido a 375 px: cuatro píldoras de 355 px a partir de
-     `left: 10, 371, 732, 1093`. Solo cabía «Cuenta»; Privacidad, Voz y
-     Mis datos quedaban fuera de la pantalla, y con ellas las dos
-     secciones que más se tocan. */
   .settings-nav-list > * {
-    flex-shrink: 0 !important;
-    width: auto !important;
-    padding: 8px 12px !important;
-    gap: 8px !important;
+    flex-direction: column !important;
+    justify-content: center;
+    gap: 6px !important;
+    padding: 8px 2px !important;
+    min-width: 0;
   }
-  /* Sin la descripción: en una píldora no cabe, y el título ya dice
-     lo mismo. */
+  .settings-nav-icono {
+    width: 30px !important;
+    height: 30px !important;
+  }
+  .settings-nav-texto {
+    flex: none !important;
+    max-width: 100%;
+    text-align: center;
+  }
+  .settings-nav-title {
+    font-size: 13px !important;
+    white-space: nowrap;
+  }
+  /* Sin la descripción: bajo el nombre no cabe, y el nombre ya dice lo
+     mismo. */
   .settings-nav-subtitle {
     display: none !important;
   }
@@ -1118,8 +1465,9 @@ body.modo-voz main {
   /* Content padding sin safe-area-bottom — decisión 2026-05-26
      (revertido): preferimos que el contenido se extienda hasta el
      borde físico inferior en lugar de tener una franja blanca vacía
-     bajo el home indicator de iOS. Los CTAs internos (SaveBar) ya
-     tienen su padding propio que actúa como tap-target seguro. */
+     bajo el home indicator de iOS. Ajustes guarda cada cambio al momento,
+     sin barra de «Guardar» al pie, así que no hay un botón abajo que la
+     franja tenga que proteger. */
   .settings-content-inner {
     padding: 16px !important;
   }
@@ -1291,9 +1639,13 @@ body.modo-voz main {
      círculos y son ellas las que fijan el espacio real.
 
      Se separan los grupos en lugar de apretar dentro: juntar más los
-     interruptores solaparía «Voz activa» con «Escucha continua». */
+     interruptores solaparía «Voz activa» con «Escucha continua».
+
+     Dentro del grupo, 12 px y no 6: con 6, a 390 px las dos etiquetas
+     quedaban pegadas y se leían como una sola (DEF-17, 2026-10-17). Caben:
+     a 390 sobraban 8 px por lado. */
   --vc-gap: 30px; /* entre grupos: interruptores · hablar · salir */
-  --vc-gap-in: 6px; /* dentro del grupo de interruptores */
+  --vc-gap-in: 12px; /* dentro del grupo de interruptores */
   --vc-pad-x: 22px;
   --vc-btn: 44px;
   --vc-btn-lg: 60px;
@@ -1301,10 +1653,25 @@ body.modo-voz main {
   padding: 12px var(--vc-pad-x);
 }
 
+/* Lo que mide la barra lo fijan las etiquetas, más anchas que los círculos:
+   «Escucha continua» son 86 px. Con las medidas de arriba ocupa unos 387 px,
+   así que a 390 tocaba los dos bordes de la pantalla (medido el 2026-10-17).
+   En un móvil los grupos se acercan sin juntar las etiquetas: dentro del
+   grupo nunca menos de 8 px, que con 2 se leían «Voz activaEscucha
+   continua» (DEF-17). */
+@media (max-width: 440px) {
+  .voice-controls {
+    --vc-gap: 18px;
+    --vc-gap-in: 10px;
+    --vc-pad-x: 14px;
+    --vc-btn-lg: 56px;
+  }
+}
+
 @media (max-width: 380px) {
   .voice-controls {
     --vc-gap: 10px;
-    --vc-gap-in: 2px;
+    --vc-gap-in: 8px;
     --vc-pad-x: 8px;
     --vc-btn: 40px;
     --vc-btn-lg: 52px;

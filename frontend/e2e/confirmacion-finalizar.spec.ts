@@ -27,9 +27,9 @@ test('con la confirmación abierta, la barra lateral no responde', async ({ page
   const masOpciones = page.getByRole('button', { name: 'Más opciones', exact: true })
   await expect(masOpciones).toBeVisible({ timeout: 15000 })
   await masOpciones.click()
-  await page.getByRole('menuitem', { name: /finalizar sesión/i }).click()
+  await page.getByRole('menuitem', { name: /finalizar conversación/i }).click()
 
-  const dialogo = page.getByRole('dialog').filter({ hasText: /finalizar sesión/i })
+  const dialogo = page.getByRole('dialog').filter({ hasText: /finalizar la conversación/i })
   await expect(dialogo).toBeVisible()
 
   const capa = await dialogo.evaluate((d) => {
@@ -39,9 +39,9 @@ test('con la confirmación abierta, la barra lateral no responde', async ({ page
   expect(capa.x, `la capa empieza en x=${capa.x}: no cubre la barra lateral`).toBe(0)
   expect(capa.ancho, 'la capa no llega a cubrir la ventana').toBeGreaterThanOrEqual(1440)
 
-  const nueva = page.getByRole('button', { name: /nueva sesión/i }).first()
+  const nueva = page.getByRole('button', { name: /nueva conversación/i }).first()
   const caja = await nueva.boundingBox()
-  expect(caja, 'no encontré «Nueva sesión» en la barra lateral').not.toBeNull()
+  expect(caja, 'no encontré «Nueva conversación» en la barra lateral').not.toBeNull()
   const manda = await page.evaluate(
     ({ x, y }) => {
       const el = document.elementFromPoint(x, y) as HTMLElement | null
@@ -51,9 +51,10 @@ test('con la confirmación abierta, la barra lateral no responde', async ({ page
     },
     { x: caja!.x + caja!.width / 2, y: caja!.y + caja!.height / 2 },
   )
-  expect(manda, `sobre «Nueva sesión» manda «${manda}»: la lateral sigue pulsable`).not.toMatch(
-    /nueva sesión/i,
-  )
+  expect(
+    manda,
+    `sobre «Nueva conversación» manda «${manda}»: la lateral sigue pulsable`,
+  ).not.toMatch(/nueva conversación/i)
 
   await page.keyboard.press('Escape')
   await expect(dialogo).toHaveCount(0)

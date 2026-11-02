@@ -37,15 +37,22 @@ El cambio se despliega en dos tandas, cada una con su merge (D12): la de fronten
 
 ## 3. El chat mientras llega la respuesta (E-5)
 
-- [ ] 3.1 Escribir las pruebas y comprobar que hoy caen, con `Chat.tsx` ya reescrito por quien lo haya hecho:
+- [x] 3.1 (2026-11-02) Escribir las pruebas y comprobar que hoy caen, con `Chat.tsx` tal como está en el rediseño (no se reescribió: ⑨ a ⑪ siguen pospuestos):
   - `components/layout/__pruebas__/barra-lateral-sin-repintados.test.tsx` (300 tokens no repintan la barra; un título nuevo sí llega);
   - `stores/__pruebas__/suscriptores-del-chat.test.ts` (el trinquete: ningún `useChatStore()` sin argumentos);
   - `pages/__pruebas__/hilo-durante-el-streaming.test.tsx` (los mensajes terminados no se vuelven a analizar; la burbuja en curso muestra cada token).
 
   Consultar Context7 (zustand 5, `useShallow`).
-- [ ] 3.2 `useShallow` en `StudentSidebarV3`, `Chat`, `SessionDetail` y `SessionEnd`, con los mismos campos que hoy desestructuran, y `memo` en `Markdown`.
-- [ ] 3.3 Suites, e2e del chat, el renombrado y la voz, y mutaciones M6 a M9. En el mismo commit, `docs/FRONTEND_COMPONENTS.md`.
-- [ ] 3.4 Medir antes y después: repintados de la barra por 300 tokens, análisis de Markdown por token en un hilo de 20 mensajes y, sin umbral, el tiempo de commit de `Chat` por token con la CPU ×4. Si la última pide más, anotar el siguiente paso (memoizar cada burbuja, un `Intl.DateTimeFormat` compartido; D6).
+
+  Hecho: 6, 3 y 3 casos. Antes del arreglo cayeron: «302 repintados» en la barra, el trinquete con los cuatro archivos (`StudentSidebarV3.tsx:550`, `Chat.tsx:124`, `SessionDetail.tsx:117`, `SessionEnd.tsx:47`) y «1 020 análisis» de mensajes terminados; los demás (el título que llega, el control del instrumento de la burbuja en curso y que cada token se ve) son los controles y pasaron. Además, `pantallas-del-chat-siguen-al-almacen.test.tsx` (8), que el diseño no tenía: un caso por campo de `Chat`, el detalle y la despedida. Context7 pidió autenticación: se leyó el zustand instalado (5.0.11).
+- [x] 3.2 (2026-11-02) `useShallow` en `StudentSidebarV3`, `Chat`, `SessionDetail` y `SessionEnd`, con los mismos campos que hoy desestructuran, y `memo` en `Markdown`.
+- [x] 3.3 (2026-11-02) Suites, e2e del chat, el renombrado y la voz, y mutaciones M6 a M9. En el mismo commit, `docs/FRONTEND_COMPONENTS.md`.
+
+  Hecho: M6, M7 (también `Chat`), M8 y M9 caen, y las propias: cada campo de los cuatro selectores congelado y cuatro acciones de `Chat` ausentes (25 casos, todos caen; los archivos, restaurados idénticos). Las e2e, en la integración del 2026-11-02 (`d8b67c0`): 298 con Vite y 199 contra el build, todas en verde.
+- [x] 3.4 (2026-11-02) Medir antes y después: repintados de la barra por 300 tokens y análisis de Markdown por token en un hilo de 20 mensajes.
+- [ ] 3.4.b Sin umbral, el tiempo de commit de `Chat` por token con la CPU ×4, que pide Chromium. Si pide más, anotar el siguiente paso (memoizar cada burbuja, un `Intl.DateTimeFormat` compartido; D6).
+
+  Hecho: barra, de 302 a 0; análisis de los mensajes terminados, de 1 020 a 0 en 51 commits (de 21 a 1 por token). **El tiempo de commit con la CPU ×4 no se midió**: pide Chromium (`design.md`, «Mediciones del 2026-11-02»).
 
 ## 4. El listado de usuarios hace las mismas consultas sea cual sea la página (E-4)
 
@@ -71,9 +78,13 @@ El cambio se despliega en dos tandas, cada una con su merge (D12): la de fronten
 
 ## 6. El panel solo consulta con la pestaña visible (PER2-05)
 
-- [ ] 6.1 Escribir `hooks/__pruebas__/sondeo-visible.test.tsx` y `pages/admin/__pruebas__/resumen-con-la-pestana-oculta.test.tsx` y comprobar que hoy caen (el Resumen y el contador del menú consultan con la pestaña oculta).
-- [ ] 6.2 `hooks/useSondeoVisible.ts`; el Resumen y `AdminLayout` lo usan, y `startPolling`/`stopPolling` salen de `adminStore`.
-- [ ] 6.3 Suites, e2e del panel y mutaciones M19 a M22. En el mismo commit, `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y el hook nuevo en la sección «Frontend Structure» de `CLAUDE.md`.
+- [x] 6.1 (2026-11-02) Escribir `hooks/__pruebas__/sondeo-visible.test.tsx` y `pages/admin/__pruebas__/resumen-con-la-pestana-oculta.test.tsx` y comprobar que hoy caen (el Resumen y el contador del menú consultan con la pestaña oculta).
+
+  Hecho: 10 y 12 casos, más la ayuda `src/test/pestana-visible.ts`. Antes del arreglo, el del gancho no compilaba (no existía) y caían 7 de los 12 del panel: «expected 11 to be 1» en el Resumen, «6 to be 1» en el menú y «15» en los dos juntos; los 5 restantes son los controles de «como hoy» y de PER3-03. Se añadieron los casos de «el sondeo no pregunta por el modelo» al ocultar y volver, que `resumen-no-despierta-al-modelo.test.tsx` no cubría.
+- [x] 6.2 (2026-11-02) `hooks/useSondeoVisible.ts`; el Resumen y `AdminLayout` lo usan, y `startPolling`/`stopPolling` salen de `adminStore` (con `polling`, `intervalId` y `POLL_INTERVAL_MS`).
+- [x] 6.3 (2026-11-02) Suites, e2e del panel y mutaciones M19 a M22. En el mismo commit, `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y el hook nuevo en la sección «Frontend Structure» de `CLAUDE.md`.
+
+  Hecho: M19, M20, M21 y M22 caen, y las propias M19b, M20b, M20c, M21b, M21c, M22b, M22c y tres del gancho (14 casos; los archivos, restaurados idénticos). Las e2e, en la integración del 2026-11-02 (`d8b67c0`): 298 con Vite y 199 contra el build, todas en verde.
 
 ## 7. Cierre
 

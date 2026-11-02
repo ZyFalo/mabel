@@ -205,6 +205,10 @@ export async function buscarSolapamientos(page: Page, minimoPx = 24): Promise<So
  * lateral cerrado, cuyos botones viven en `left: -260`, exactamente donde
  * deben. La primera versión los marcaba como desbordes en las cinco
  * medidas de móvil.
+ *
+ * Tampoco cuenta lo que va en una fila que se desliza a propósito y lo declara
+ * con `data-deslizable` (las sugerencias de Inicio en el móvil, P02): la última
+ * asoma a medias por la derecha para decir que hay más.
  */
 export async function buscarDesbordes(page: Page) {
   return page.evaluate(() => {
@@ -226,6 +230,7 @@ export async function buscarDesbordes(page: Page) {
         }
       }
       if (apagado) continue
+      if (el.closest('[data-deslizable]')) continue
       // Enteramente fuera por un lado: no es desborde, es que está guardado.
       if (r.right <= 0 || r.left >= window.innerWidth) continue
       if (r.bottom <= 0 || r.top >= window.innerHeight) continue

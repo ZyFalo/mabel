@@ -5,17 +5,25 @@ import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
+import { ALCANCE_DEL_ESTUDIANTE } from '../../constants/alcanceDelConsentimiento'
 
 interface RevokeConsentModalProps {
   open: boolean
   onClose: () => void
   currentScope: string
+  /**
+   * El alcance cambió: quien lo tiene tiene que volver a pedirlo. Sin esto, este
+   * diálogo seguía ofreciendo reducirlo, y el de apagar el historial anunciaba que
+   * se conservaba lo que ya se iba a borrar.
+   */
+  onAlcanceReducido?: () => void
 }
 
 export default function RevokeConsentModal({
   open,
   onClose,
   currentScope,
+  onAlcanceReducido,
 }: RevokeConsentModalProps) {
   // Diálogo de verdad: el foco entra, no se escapa con el tabulador y
   // vuelve a su sitio al cerrar. Declaraba una capa modal sin nada de
@@ -34,10 +42,17 @@ export default function RevokeConsentModal({
     setLoading(true)
     try {
       await apiClient.patch('/consents/current', { action: 'reduce-scope' })
-      addToast({ type: 'success', message: 'Scope actualizado a uso básico' })
+      addToast({
+        type: 'success',
+        message: `Tu consentimiento quedó en «${ALCANCE_DEL_ESTUDIANTE.solo_uso}»`,
+      })
+      onAlcanceReducido?.()
       onClose()
     } catch {
-      addToast({ type: 'error', message: 'Error al actualizar scope' })
+      addToast({
+        type: 'error',
+        message: 'No pudimos reducir tu consentimiento. Inténtalo de nuevo.',
+      })
     } finally {
       setLoading(false)
     }
@@ -84,7 +99,7 @@ export default function RevokeConsentModal({
       <div style={{ position: 'absolute', inset: 0 }} onClick={onClose} aria-hidden />
       <div
         ref={panelRef}
-        className="scale-in"
+        className="scale-in dialogo-sin-anillo"
         role="dialog"
         aria-modal="true"
         aria-labelledby={tituloId}
@@ -178,7 +193,7 @@ export default function RevokeConsentModal({
                 }}
               >
                 <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-900)', margin: 0 }}>
-                  Reducir a uso básico
+                  Reducir a «{ALCANCE_DEL_ESTUDIANTE.solo_uso}»
                 </p>
                 <p
                   style={{
@@ -188,8 +203,8 @@ export default function RevokeConsentModal({
                     lineHeight: 1.5,
                   }}
                 >
-                  Tus datos solo se usarán para el funcionamiento del sistema. Se excluyen de
-                  mejoras anónimas.
+                  Tus datos se usan únicamente para que Mabel converse contigo. No entran en el
+                  estudio de la universidad ni en la tesis.
                 </p>
               </button>
             )}

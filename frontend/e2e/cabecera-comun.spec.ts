@@ -6,7 +6,7 @@ import { respuestaDelSaludo } from './apoyo'
  *
  * Hasta el 2026-09-15 la del modo voz era otra: un título en otra tipografía
  * y un botón «Chat». Sin escudo, sin SOS, sin el contexto inicial y sin
- * «Finalizar sesión». Pasar de una pantalla a la otra cambiaba la barra
+ * «Finalizar conversación». Pasar de una pantalla a la otra cambiaba la barra
  * entera, y en el modo voz desaparecía justo el acceso a las líneas de
  * crisis. El PO pidió que fueran iguales, «solo variando el modo Voz o modo
  * Chat». Ahora ambas usan `SessionHeader`; esta prueba impide que vuelvan a
@@ -83,6 +83,19 @@ async function leerCabecera(page: Page) {
   await expect(h).toBeVisible({ timeout: 15000 })
   return h.evaluate((el) => ({
     titulo: (el.querySelector('h1')?.textContent || '').trim(),
+    // El nombre entero, que el móvil corta con puntos suspensivos (P04).
+    tituloEntero: el.querySelector('h1')?.getAttribute('title') ?? '',
+    puntosSuspensivos:
+      getComputedStyle(el.querySelector('h1') as Element).textOverflow === 'ellipsis',
+    // Una fila: el título y el SOS a la misma altura.
+    unaFila: (() => {
+      const h1 = el.querySelector('h1')?.getBoundingClientRect()
+      const sos = [...el.querySelectorAll('button')]
+        .find((b) => /crisis sos/i.test(b.getAttribute('aria-label') || ''))
+        ?.getBoundingClientRect()
+      if (!h1 || !sos) return false
+      return Math.abs(h1.top + h1.height / 2 - (sos.top + sos.height / 2)) < 8
+    })(),
     tipografiaTitulo: getComputedStyle(el.querySelector('h1') as Element).fontFamily,
     escudo: !!el.querySelector('img'),
     controles: [...el.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || ''),
@@ -95,6 +108,16 @@ async function leerCabecera(page: Page) {
 }
 
 const BOTON_DE_MODO = /abrir modo voz|volver al chat de texto/i
+
+/** Lo que ofrece el menú ⋮ de la cabecera, y lo cierra. */
+async function leerMenu(page: Page) {
+  await cabecera(page).getByRole('button', { name: 'Más opciones', exact: true }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  const opciones = (await page.getByRole('menuitem').allTextContents()).map((t) => t.trim())
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  return opciones
+}
 /**
  * El chip del estado del modelo. No es una diferencia entre chat y voz: sigue
  * a D-28, «Un solo estado de Mabel, junto a ella». El estado se cuenta al lado
@@ -103,7 +126,10 @@ const BOTON_DE_MODO = /abrir modo voz|volver al chat de texto/i
  * está —en móvil, o si el estudiante lo oculta—, como red de seguridad para
  * explicar un arranque en frío de hasta 90 s.
  */
-const CHIP_DE_ESTADO = /^sesión activa|^sesión finalizada/i
+// En el estudiante, su nombre accesible es el estado de Mabel, sin «Sesión
+// activa» (P05).
+const CHIP_DE_ESTADO =
+  /^mabel (lista|despertando|no disponible)|^verificando|^conversación finalizada/i
 
 for (const [ancho, alto] of [
   [1280, 900],
@@ -116,16 +142,20 @@ for (const [ancho, alto] of [
     await page.setViewportSize({ width: ancho, height: alto })
     const id = await entrar(page)
 
+    const enMovil = ancho < 768
+
     await page.goto(`/session/${id}/chat`)
     const chat = await leerCabecera(page)
     if (CAPTURAS)
       await cabecera(page).screenshot({ path: `${CAPTURAS}/cabecera-chat-${ancho}.png` })
     const transicionEnChat = await page.locator('.mode-enter').count()
+    const menuDelChat = await leerMenu(page)
 
     await page.goto(`/session/${id}/voice`)
     const voz = await leerCabecera(page)
     if (CAPTURAS) await cabecera(page).screenshot({ path: `${CAPTURAS}/cabecera-voz-${ancho}.png` })
     const transicionEnVoz = await page.locator('.mode-enter').count()
+    const menuDeVoz = await leerMenu(page)
 
     console.log(`CABECERA ${ancho} chat=${JSON.stringify(chat)}`)
     console.log(`CABECERA ${ancho} voz =${JSON.stringify(voz)}`)
@@ -144,16 +174,40 @@ for (const [ancho, alto] of [
       'la barra cambia de alto al cambiar de modo',
     ).toBeLessThanOrEqual(1)
 
-    // En móvil el nombre de la conversación va en su propia fila: a 320 px,
-    // en una sola fila, quedaba en «Con…» (PO, 2026-09-15: dos filas).
-    if (ancho < 768) {
-      expect(chat.tituloCortado, 'en móvil el título del chat sigue cortado').toBe(false)
-      expect(voz.tituloCortado, 'en móvil el título de voz sigue cortado').toBe(false)
+    // En el móvil, una fila (P04, aprobada por el PO el 2026-10-17): eran dos,
+    // de 105 px, y de ese apilamiento salió DEF-01. El título se corta con
+    // puntos suspensivos y conserva el nombre entero en `title`; el modo,
+    // «Cómo llegaste» y renombrar pasan al ⋮.
+    if (enMovil) {
+      for (const [donde, c] of [
+        ['chat', chat],
+        ['voz', voz],
+      ] as const) {
+        expect(c.unaFila, `en el móvil la barra de ${donde} no es una fila`).toBe(true)
+        expect(c.alto, `en el móvil la barra de ${donde} mide ${c.alto} px`).toBeLessThanOrEqual(72)
+        expect(c.puntosSuspensivos, `el título de ${donde} no se corta con «…»`).toBe(true)
+        expect(c.tituloEntero, `el título de ${donde} pierde el nombre entero`).toBe(c.titulo)
+      }
+      expect(menuDelChat).toEqual([
+        'Modo voz',
+        'Cómo llegaste',
+        'Cambiar el nombre',
+        'Finalizar conversación',
+      ])
+      expect(menuDeVoz).toEqual([
+        'Volver al chat',
+        'Cómo llegaste',
+        'Cambiar el nombre',
+        'Finalizar conversación',
+      ])
+    } else {
+      // En escritorio, el botón que lleva a la otra pantalla está en la barra,
+      // y el ⋮ solo tiene «Finalizar».
+      expect(chat.controles.some((n) => /abrir modo voz/i.test(n))).toBe(true)
+      expect(voz.controles.some((n) => /volver al chat de texto/i.test(n))).toBe(true)
+      expect(menuDelChat).toEqual(['Finalizar conversación'])
+      expect(menuDeVoz).toEqual(['Finalizar conversación'])
     }
-
-    // …y lo único que cambia, el botón que lleva a la otra pantalla.
-    expect(chat.controles.some((n) => /abrir modo voz/i.test(n))).toBe(true)
-    expect(voz.controles.some((n) => /volver al chat de texto/i.test(n))).toBe(true)
     expect(
       voz.controles.some((n) => /crisis sos/i.test(n)),
       'sin SOS en el modo voz',
@@ -186,11 +240,14 @@ test('desde el modo voz se abre el SOS y se puede finalizar la sesión', async (
   await cabecera(page)
     .getByRole('button', { name: /más opciones/i })
     .click()
-  await page.getByRole('menuitem', { name: /finalizar sesión/i }).click()
-  await expect(page.getByText('¿Finalizar sesión?'), 'no apareció la confirmación').toBeVisible()
+  await page.getByRole('menuitem', { name: /finalizar conversación/i }).click()
+  await expect(
+    page.getByText('¿Finalizar la conversación?'),
+    'no apareció la confirmación',
+  ).toBeVisible()
   // Se cancela: la prueba no termina conversaciones.
   await page.getByRole('button', { name: /cancelar/i }).click()
-  await expect(page.getByText('¿Finalizar sesión?')).toHaveCount(0)
+  await expect(page.getByText('¿Finalizar la conversación?')).toHaveCount(0)
   expect(page.url()).toContain('/voice')
 })
 
@@ -202,6 +259,13 @@ test('desde el modo voz se abre el SOS y se puede finalizar la sesión', async (
  * «Chat» 69, y como el grupo va alineado a la derecha, el botón de crisis
  * saltaba 24,7 px en cada cambio. Medido en producción el 2026-09-15 a 1280
  * y a 768.
+ *
+ * Se mide con las fuentes ya cargadas (`document.fonts.ready`). Cada pantalla
+ * se abre con `goto`, una carga entera, y mientras llega Nunito el botón de
+ * modo se pinta con la letra de respaldo: «Modo voz» pasaba de los 96 px del
+ * ancho mínimo y el SOS se corría 2-6 px, más contra el build, que pinta antes
+ * (2026-10-18). Es un instante de la primera carga; al cambiar de modo dentro
+ * de la aplicación la fuente ya está.
  */
 test('el botón SOS no salta al cambiar de modo', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -209,12 +273,16 @@ test('el botón SOS no salta al cambiar de modo', async ({ page }) => {
 
   const sos = () => cabecera(page).getByRole('button', { name: /crisis sos/i })
 
+  const conLasFuentes = () => page.evaluate(() => document.fonts.ready.then(() => undefined))
+
   await page.goto(`/session/${id}/chat`)
   await expect(sos()).toBeVisible({ timeout: 15000 })
+  await conLasFuentes()
   const enChat = await sos().boundingBox()
 
   await page.goto(`/session/${id}/voice`)
   await expect(sos()).toBeVisible({ timeout: 15000 })
+  await conLasFuentes()
   const enVoz = await sos().boundingBox()
 
   const salto = Math.abs((enVoz?.x ?? 0) - (enChat?.x ?? 0))

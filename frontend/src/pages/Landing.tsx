@@ -1,9 +1,12 @@
 import { Link } from 'react-router-dom'
 import { Heart, ArrowRight } from 'lucide-react'
 import AuthShell from '../components/auth/AuthShell'
-import { INSTITUTIONAL_EMAIL_DOMAIN } from '../constants/auth'
+import { RetratoDeBienvenida } from '../components/auth/RetratoDeEntrada'
+import { INSTITUCION, en } from '../constants/institucion'
+import { useCorreoInstitucional } from '../hooks/useCorreoInstitucional'
 
 export default function Landing() {
+  const { etiqueta } = useCorreoInstitucional()
   return (
     <AuthShell
       compactHero
@@ -24,7 +27,7 @@ export default function Landing() {
             }}
           >
             <Heart size={13} />
-            Bienestar emocional UMB
+            {`Bienestar emocional ${INSTITUCION.nombreCorto}`}
           </div>
           {/* Lema de marca, no el título de la página: por debajo de 768 px
             esta columna no se pinta (`hidden md:flex`), así que un `<h1>`
@@ -52,35 +55,41 @@ export default function Landing() {
               maxWidth: 380,
             }}
           >
-            Mabel es tu asistente de bienestar en la Universidad Manuela Beltrán. Confidencial,
+            Mabel es tu asistente de bienestar {en(INSTITUCION.nombreLargo)}. Confidencial,
             empática, disponible siempre que la necesites.
           </p>
         </div>
       }
     >
       <div>
-        <h1
-          style={{
-            fontSize: 28,
-            fontWeight: 700,
-            margin: '0 0 6px',
-            letterSpacing: '-0.015em',
-            color: 'var(--ink-900)',
-            fontFamily: 'var(--font-sans)',
-          }}
-        >
-          Hola, bienvenido/a
-        </h1>
-        <p
-          style={{
-            fontSize: 14,
-            color: 'var(--ink-500)',
-            margin: '0 0 28px',
-            lineHeight: 1.55,
-          }}
-        >
-          Tu acompañamiento psicoeducativo empieza aquí. Elige cómo continuar.
-        </p>
+        {/* Mabel encima del saludo, en escritorio, y el saludo centrado con
+            ella (petición del PO, 2026-10-18). En el móvil ya asoma por la
+            franja. */}
+        <RetratoDeBienvenida />
+        <div className="entrada-encabezado">
+          <h1
+            style={{
+              fontSize: 28,
+              fontWeight: 700,
+              margin: '0 0 6px',
+              letterSpacing: '-0.015em',
+              color: 'var(--ink-900)',
+              fontFamily: 'var(--font-sans)',
+            }}
+          >
+            Hola, bienvenido/a
+          </h1>
+          <p
+            style={{
+              fontSize: 14,
+              color: 'var(--ink-500)',
+              margin: '0 0 28px',
+              lineHeight: 1.55,
+            }}
+          >
+            Tu acompañamiento psicoeducativo empieza aquí. Elige cómo continuar.
+          </p>
+        </div>
 
         {/* Las dos únicas salidas de esta pantalla van juntas y llevan a otra
             página: eso es navegación, no una pila de enlaces sueltos. Con
@@ -187,11 +196,12 @@ export default function Landing() {
             {[
               {
                 title: 'Regístrate',
-                // El dominio EXACTO, no «institucional UMB» a secas: en el QA del
-                // 2026-09-14 esa frase llevó a probar @umb.edu.co —que también
-                // es dominio real de la universidad, de hecho el del
-                // administrador— y a ser rechazada sin entender por qué.
-                desc: `Crea tu cuenta con tu correo @${INSTITUTIONAL_EMAIL_DOMAIN}.`,
+                // El dominio EXACTO, no «institucional» a secas: en el QA del
+                // 2026-09-14 esa frase llevó a probar otro dominio real de la
+                // universidad —el del administrador— y a ser rechazada sin
+                // entender por qué. Los dominios los da el servidor
+                // (`useCorreoInstitucional`), que son los que acepta de verdad.
+                desc: `Crea tu cuenta con tu correo ${etiqueta}.`,
               },
               {
                 title: 'Acepta el consentimiento',
@@ -241,7 +251,7 @@ export default function Landing() {
             textAlign: 'center',
           }}
         >
-          Proyecto de tesis - Ingeniería de Software, UMB, Bogotá, 2026.
+          {INSTITUCION.pieDeLaPortada}
         </p>
       </div>
     </AuthShell>

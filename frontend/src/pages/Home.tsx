@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
 import {
   Heart,
@@ -23,7 +23,8 @@ import Composer from '../components/chat/Composer'
 import MabelStatus from '../components/voice/MabelStatus'
 import { getMabelState } from '../utils/mabelStatus'
 import SuggestionChip from '../components/chat/SuggestionChip'
-import UmbAvatar from '../components/ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../components/ui/EscudoDeLaInstitucion'
+import { INSTITUCION, en } from '../constants/institucion'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import { getTimedGreeting } from '../utils/greetings'
@@ -94,6 +95,22 @@ export default function Home() {
 
   const [draft, setDraft] = useState('')
   const [creating, setCreating] = useState(false)
+
+  // Las sugerencias, en el móvil, se deslizan en una fila (P02). El fundido de
+  // la derecha dice que hay más, y solo se pinta mientras lo hay: con la fila
+  // al final, fundir la última sugerencia la haría parecer cortada.
+  const sugerenciasRef = useRef<HTMLUListElement>(null)
+  const [hayMasSugerencias, setHayMasSugerencias] = useState(false)
+  const medirSugerencias = useCallback(() => {
+    const lista = sugerenciasRef.current
+    if (!lista) return
+    setHayMasSugerencias(lista.scrollLeft + lista.clientWidth < lista.scrollWidth - 1)
+  }, [])
+  useEffect(() => {
+    medirSugerencias()
+    window.addEventListener('resize', medirSugerencias)
+    return () => window.removeEventListener('resize', medirSugerencias)
+  }, [medirSugerencias])
 
   const [avatarVisible, setAvatarVisible] = useState(
     () => localStorage.getItem('mabel_avatar_visible') !== 'false',
@@ -191,13 +208,16 @@ export default function Home() {
       if (result.previous_session_closed) {
         addToast({
           type: 'info',
-          message: 'Sesión anterior finalizada automáticamente',
+          message: 'Conversación anterior finalizada automáticamente',
         })
       }
       const state = pendingMessage ? { pendingMessage, startedByVoice } : undefined
       navigate(`/session/${result.id}/chat`, { state })
     } catch {
-      addToast({ type: 'error', message: 'Error al crear sesión' })
+      addToast({
+        type: 'error',
+        message: 'No pudimos empezar la conversación. Inténtalo de nuevo.',
+      })
     } finally {
       setCreating(false)
     }
@@ -240,6 +260,12 @@ export default function Home() {
   }
 
   return (
+    // La columna NO centra con `justify-content: center`: el contenido va en
+    // un envoltorio con `margin: auto 0` (más abajo), que centra cuando cabe y
+    // arranca arriba cuando no. Con el centrado de antes, lo que no cabía
+    // quedaba por encima del borde, donde no se llega desplazando: en un
+    // iPhone 14 la cabeza de Mabel se cortaba 84 px, y 242 a 320 × 568
+    // (DEF-02, 2026-10-17). `AuthShell` usa el mismo recurso.
     <Scrollable
       wrapperClassName="fade-in"
       wrapperStyle={{ flex: 1 }}
@@ -247,7 +273,6 @@ export default function Home() {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: 'center',
         padding: '40px 24px',
         position: 'relative',
       }}
@@ -286,7 +311,7 @@ export default function Home() {
           }}
         >
           <div className="soft-breath" style={{ display: 'inline-flex' }}>
-            <UmbAvatar size={72} />
+            <EscudoDeLaInstitucion size={72} />
           </div>
           <p
             style={{
@@ -303,38 +328,50 @@ export default function Home() {
         </div>
       )}
 
-      {avatarVisible ? (
-        <div
-          style={{
-            position: 'relative',
-            width: 190,
-            margin: '0 auto 18px',
-          }}
-        >
-          <ReactiveRings state={homeAvatarState} />
-          <div className="mabel-depth mabel-depth--sm">
-            <LayeredMabelAvatar state={homeAvatarState} />
-          </div>
-        </div>
-      ) : (
-        <UmbAvatar size={72} style={{ margin: '0 auto 20px' }} />
-      )}
-
-      <h1
-        className="font-display"
+      <div
         style={{
-          fontSize: 'var(--text-3xl)',
-          fontWeight: 600,
-          lineHeight: 1.15,
-          color: 'var(--ink-900)',
-          margin: '0 0 10px',
-          letterSpacing: '-0.01em',
+          margin: 'auto 0',
+          width: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
         }}
       >
-        {greetingText}
-      </h1>
+        {avatarVisible ? (
+          // El ancho lo pone `.inicio-retrato` (index.css): 190 px, y 137 —el
+          // 72 %— bajo 480 de ancho, para que el saludo y el compositor quepan
+          // en la primera pantalla del móvil (P02).
+          <div
+            className="inicio-retrato"
+            style={{
+              position: 'relative',
+              margin: '0 auto 18px',
+            }}
+          >
+            <ReactiveRings state={homeAvatarState} />
+            <div className="mabel-depth mabel-depth--sm">
+              <LayeredMabelAvatar state={homeAvatarState} />
+            </div>
+          </div>
+        ) : (
+          <EscudoDeLaInstitucion size={72} style={{ margin: '0 auto 20px' }} />
+        )}
 
-      {/* Chip discreto de estado del LLM (GAP-1 review 2026-05-26).
+        <h1
+          className="font-display"
+          style={{
+            fontSize: 'var(--text-3xl)',
+            fontWeight: 600,
+            lineHeight: 1.15,
+            color: 'var(--ink-900)',
+            margin: '0 0 10px',
+            letterSpacing: '-0.01em',
+          }}
+        >
+          {greetingText}
+        </h1>
+
+        {/* Chip discreto de estado del LLM (GAP-1 review 2026-05-26).
             Visible solo cuando hay algo accionable que el usuario debería
             saber: cold (Modal despertando) o down (Mabel no disponible).
             CR-B8 (review 2026-05-26): excluimos también 'unknown' del
@@ -344,36 +381,36 @@ export default function Home() {
             sobre el saludo en el 100% de las cargas. El admin Dashboard
             sí muestra el chip en 'unknown' (siempre visible) porque
             ahí es indicador operacional permanente. */}
-      {/* El estado acompaña a Mabel, como en el chat y en el modo voz. En
+        {/* El estado acompaña a Mabel, como en el chat y en el modo voz. En
           reposo y con el modelo listo no se muestra: aquí no hay
           conversación en marcha que necesite explicarse, y decir «lista»
           antes de empezar es ruido. */}
-      {llm.status !== 'warm' && llm.status !== 'unknown' && (
-        <div
+        {llm.status !== 'warm' && llm.status !== 'unknown' && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              marginBottom: 14,
+            }}
+          >
+            <MabelStatus state={mabelState} />
+          </div>
+        )}
+
+        <p
           style={{
-            display: 'flex',
-            justifyContent: 'center',
-            marginBottom: 14,
+            fontSize: 16,
+            color: 'var(--ink-500)',
+            margin: '0 auto 32px',
+            maxWidth: 540,
+            lineHeight: 1.55,
           }}
         >
-          <MabelStatus state={mabelState} />
-        </div>
-      )}
+          Soy Mabel, tu asistente de bienestar {en(INSTITUCION.nombreCorto)}. Este es un espacio
+          seguro y confidencial. ¿Por dónde quieres empezar?
+        </p>
 
-      <p
-        style={{
-          fontSize: 16,
-          color: 'var(--ink-500)',
-          margin: '0 auto 32px',
-          maxWidth: 540,
-          lineHeight: 1.55,
-        }}
-      >
-        Soy Mabel, tu asistente de bienestar en la UMB. Este es un espacio seguro y confidencial.
-        ¿Por dónde quieres empezar?
-      </p>
-
-      {/* Check-in CTA — visible solo si el estudiante tiene la
+        {/* Check-in CTA — visible solo si el estudiante tiene la
             preferencia activa. Plan B (2026-05-23): el formulario es
             una opción ofrecida, no una intercepción. El estudiante
             puede llenar el check-in para abrir con contexto
@@ -385,175 +422,182 @@ export default function Home() {
             (`--ink-200`), ícono en primary rojo. Sin azules — la
             primera versión cayó al cyan default de Tailwind porque
             `--accent-50` no existe en el design system. */}
-      {checkinEnabled && (
-        <button
-          type="button"
-          onClick={handleCheckinStart}
-          disabled={creating}
+        {checkinEnabled && (
+          <button
+            type="button"
+            onClick={handleCheckinStart}
+            disabled={creating}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              width: '100%',
+              // Sin tope se estiraba a todo el ancho del contenedor mientras el
+              // composer de debajo queda en 680 px centrado: el card parecía
+              // desbordarse. Comparten medida para que la columna sea una.
+              maxWidth: 680,
+              margin: '0 auto 12px',
+              padding: '14px 16px',
+              borderRadius: 12,
+              border: '1px solid var(--ink-200)',
+              background: 'var(--ink-50)',
+              cursor: creating ? 'not-allowed' : 'pointer',
+              opacity: creating ? 0.6 : 1,
+              textAlign: 'left',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease',
+              fontFamily: 'var(--font-sans)',
+            }}
+            onMouseEnter={(e) => {
+              if (creating) return
+              e.currentTarget.style.background = 'var(--ink-100)'
+              e.currentTarget.style.borderColor = 'var(--mabel-600)'
+            }}
+            onMouseLeave={(e) => {
+              if (creating) return
+              e.currentTarget.style.background = 'var(--ink-50)'
+              e.currentTarget.style.borderColor = 'var(--ink-200)'
+            }}
+          >
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                width: 36,
+                height: 36,
+                borderRadius: '50%',
+                background: 'var(--mabel-600)',
+                color: '#fff',
+                flexShrink: 0,
+              }}
+              aria-hidden="true"
+            >
+              <ClipboardList size={18} />
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span
+                style={{
+                  display: 'block',
+                  fontSize: 14,
+                  fontWeight: 600,
+                  color: 'var(--ink-900)',
+                  lineHeight: 1.3,
+                }}
+              >
+                Empezar con un check-in breve
+              </span>
+              <span
+                style={{
+                  display: 'block',
+                  fontSize: 12,
+                  color: 'var(--ink-500)',
+                  marginTop: 2,
+                  lineHeight: 1.45,
+                }}
+              >
+                Siete preguntas suaves para que comencemos por donde lo estés sintiendo hoy.
+              </span>
+            </span>
+            <ArrowRight
+              size={18}
+              style={{ color: 'var(--ink-400)', flexShrink: 0 }}
+              aria-hidden="true"
+            />
+          </button>
+        )}
+
+        {/* Composer — no mic/mute on Home (no session yet) */}
+        <div
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
             width: '100%',
-            // Sin tope se estiraba a todo el ancho del contenedor mientras el
-            // composer de debajo queda en 680 px centrado: el card parecía
-            // desbordarse. Comparten medida para que la columna sea una.
             maxWidth: 680,
-            margin: '0 auto 12px',
-            padding: '14px 16px',
-            borderRadius: 12,
-            border: '1px solid var(--ink-200)',
-            background: 'var(--ink-50)',
-            cursor: creating ? 'not-allowed' : 'pointer',
-            opacity: creating ? 0.6 : 1,
-            textAlign: 'left',
-            transition: 'background-color 0.15s ease, border-color 0.15s ease',
-            fontFamily: 'var(--font-sans)',
-          }}
-          onMouseEnter={(e) => {
-            if (creating) return
-            e.currentTarget.style.background = 'var(--ink-100)'
-            e.currentTarget.style.borderColor = 'var(--mabel-600)'
-          }}
-          onMouseLeave={(e) => {
-            if (creating) return
-            e.currentTarget.style.background = 'var(--ink-50)'
-            e.currentTarget.style.borderColor = 'var(--ink-200)'
+            margin: '0 auto',
           }}
         >
-          <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              width: 36,
-              height: 36,
-              borderRadius: '50%',
-              background: 'var(--mabel-600)',
-              color: '#fff',
-              flexShrink: 0,
+          <Composer
+            value={draft}
+            onChange={setDraft}
+            onSend={handleComposerSend}
+            disabled={creating}
+            placeholder={
+              isListening
+                ? 'Te estoy escuchando…'
+                : checkinEnabled
+                  ? '…o cuéntame directamente lo que tengas en mente'
+                  : 'Cuéntame lo que tengas en mente…'
+            }
+            showHint={false}
+            isRecording={isListening}
+            onMicToggle={voiceEnabled ? handleHomeMicToggle : undefined}
+            isProcessingAudio={creating}
+            ttsEnabled={voiceEnabled}
+            isMuted={isMuted}
+            onMuteToggle={cambiarVoz}
+            avatarVisible={avatarVisible}
+            onAvatarToggle={() => {
+              setAvatarVisible((visible) => !visible)
             }}
-            aria-hidden="true"
-          >
-            <ClipboardList size={18} />
-          </span>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span
-              style={{
-                display: 'block',
-                fontSize: 14,
-                fontWeight: 600,
-                color: 'var(--ink-900)',
-                lineHeight: 1.3,
-              }}
-            >
-              Empezar con un check-in breve
-            </span>
-            <span
-              style={{
-                display: 'block',
-                fontSize: 12,
-                color: 'var(--ink-500)',
-                marginTop: 2,
-                lineHeight: 1.45,
-              }}
-            >
-              Tres preguntas suaves para que comencemos por donde lo estés sintiendo hoy.
-            </span>
-          </span>
-          <ArrowRight
-            size={18}
-            style={{ color: 'var(--ink-400)', flexShrink: 0 }}
-            aria-hidden="true"
           />
-        </button>
-      )}
+        </div>
 
-      {/* Composer — no mic/mute on Home (no session yet) */}
-      <div
-        style={{
-          width: '100%',
-          maxWidth: 680,
-          margin: '0 auto',
-        }}
-      >
-        <Composer
-          value={draft}
-          onChange={setDraft}
-          onSend={handleComposerSend}
-          disabled={creating}
-          placeholder={
-            isListening
-              ? 'Te estoy escuchando…'
-              : checkinEnabled
-                ? '…o cuéntame directamente lo que tengas en mente'
-                : 'Cuéntame lo que tengas en mente…'
-          }
-          showHint={false}
-          isRecording={isListening}
-          onMicToggle={voiceEnabled ? handleHomeMicToggle : undefined}
-          isProcessingAudio={creating}
-          ttsEnabled={voiceEnabled}
-          isMuted={isMuted}
-          onMuteToggle={cambiarVoz}
-          avatarVisible={avatarVisible}
-          onAvatarToggle={() => {
-            setAvatarVisible((visible) => !visible)
-          }}
-        />
-      </div>
-
-      {/* Cuatro atajos hermanos y equivalentes: eso es una lista, no cuatro
+        {/* Cuatro atajos hermanos y equivalentes: eso es una lista, no cuatro
           botones sueltos. Así se anuncia «lista de 4 elementos» y se puede
           saltar de uno a otro en vez de tabular a ciegas. `listStyle`,
           `padding` y `margin` a cero quitan viñeta y sangrado del navegador,
           no la semántica; `marginTop` va DESPUÉS de `margin` para que siga
           valiendo los 20 px de separación de antes. */}
-      <ul
-        aria-label="Sugerencias para empezar"
-        style={{
-          listStyle: 'none',
-          padding: 0,
-          margin: 0,
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 8,
-          justifyContent: 'center',
-          marginTop: 20,
-        }}
-      >
-        {SUGGESTIONS.map((s) => (
-          // `display: flex` no es decoración: sin él el <li> abre una caja de
-          // línea y el chip, que es `inline-flex`, se apoya en la línea base
-          // dejando debajo el hueco de los descendentes — la fila crecería
-          // unos píxeles y todo lo de abajo bajaría con ella. Así el <li>
-          // mide exactamente lo que el chip, como cuando el chip era el
-          // hijo directo del contenedor flex.
-          <li key={s.label} style={{ display: 'flex' }}>
-            <SuggestionChip
-              icon={s.icon}
-              label={s.label}
-              onClick={() => handleSuggestionClick(s)}
-              disabled={creating}
-            />
-          </li>
-        ))}
-      </ul>
+        {/* En el móvil (bajo 480 px) van en una sola fila que se desliza, con
+            un fundido a la derecha mientras queda alguna por ver (P02). La
+            disposición la pone `.inicio-sugerencias` en index.css.
+            `data-deslizable` lo declara: una sugerencia a medias por la
+            derecha está ahí a propósito, y las e2e que buscan lo que se sale
+            de la pantalla no la cuentan (`buscarDesbordes`, la matriz). */}
+        <ul
+          ref={sugerenciasRef}
+          data-deslizable=""
+          aria-label="Sugerencias para empezar"
+          className={`inicio-sugerencias${hayMasSugerencias ? ' inicio-sugerencias--hay-mas' : ''}`}
+          onScroll={medirSugerencias}
+          style={{
+            listStyle: 'none',
+            padding: 0,
+            margin: 0,
+            marginTop: 20,
+          }}
+        >
+          {SUGGESTIONS.map((s) => (
+            // `display: flex` no es decoración: sin él el <li> abre una caja de
+            // línea y el chip, que es `inline-flex`, se apoya en la línea base
+            // dejando debajo el hueco de los descendentes — la fila crecería
+            // unos píxeles y todo lo de abajo bajaría con ella. Así el <li>
+            // mide exactamente lo que el chip, como cuando el chip era el
+            // hijo directo del contenedor flex.
+            <li key={s.label} style={{ display: 'flex' }}>
+              <SuggestionChip
+                icon={s.icon}
+                label={s.label}
+                onClick={() => handleSuggestionClick(s)}
+                disabled={creating}
+              />
+            </li>
+          ))}
+        </ul>
 
-      {/* Lock disclaimer */}
-      <div
-        style={{
-          marginTop: 28,
-          fontSize: 12,
-          color: 'var(--ink-500)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 6,
-        }}
-      >
-        <Lock size={12} />
-        <span>Conversaciones privadas · Mabel no reemplaza la atención profesional</span>
+        {/* Lock disclaimer */}
+        <div
+          style={{
+            marginTop: 28,
+            fontSize: 12,
+            color: 'var(--ink-500)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 6,
+          }}
+        >
+          <Lock size={12} />
+          <span>Conversaciones privadas · Mabel no reemplaza la atención profesional</span>
+        </div>
       </div>
     </Scrollable>
   )

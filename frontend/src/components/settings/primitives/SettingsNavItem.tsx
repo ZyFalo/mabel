@@ -14,6 +14,12 @@ interface SettingsNavItemProps {
  * - 34x34 icon chip rounded-9 (ink-100 inactive / mabel-100 active)
  * - Title 13.5px bold + subtitle 11.5px below
  * - Active row: bg mabel-50, color mabel-700; inactive: hover bg ink-100
+ *
+ * En el móvil, `index.css` lo pone en columna: icono encima y nombre debajo,
+ * cuatro pestañas en cuatro columnas que caben a 320 px (P07, 2026-10-17).
+ * Las clases `settings-nav-icono`, `settings-nav-texto` y `settings-nav-title`
+ * son para eso: los estilos en línea no se pueden pisar desde una regla con
+ * `@media` sin `!important`.
  */
 export default function SettingsNavItem({
   icon,
@@ -52,6 +58,7 @@ export default function SettingsNavItem({
       }}
     >
       <div
+        className="settings-nav-icono"
         style={{
           width: 34,
           height: 34,
@@ -66,8 +73,8 @@ export default function SettingsNavItem({
       >
         {icon}
       </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.25 }}>
+      <div className="settings-nav-texto" style={{ flex: 1, minWidth: 0 }}>
+        <div className="settings-nav-title" style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.25 }}>
           {title}
         </div>
         <div
