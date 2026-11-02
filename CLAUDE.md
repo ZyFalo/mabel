@@ -252,6 +252,8 @@ From the app, at the close, with their scripts:
 
 `docs/README.md` is the master index. Start there if you're not sure where to look.
 
+Taking over the project? Start with `docs/COMO_RETOMAR_EL_PROYECTO.md`: the state at the close (2026-11-02), what the PO still does before and after the pilot, where everything lives and the accepted risks.
+
 For details on **how the LLM Mabel-Gemma4 was trained, evaluated, and deployed to Modal.com** (dataset, hyperparameters, scorecard pre/post fine-tuning, 8 Modal bugs resolved, etc.): `docs/MODEL_TRAINING.md` is the navigable index to the external repo [`github.com/ZyFalo/Gemma4-Mabel`](https://github.com/ZyFalo/Gemma4-Mabel) (23 docs, ~580 KB). That content is NOT duplicated here to avoid drift.
 
 Notion pages are obsolete (>2 months stale) — do not consult them.
