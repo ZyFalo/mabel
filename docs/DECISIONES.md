@@ -257,6 +257,7 @@ Estas decisiones se tomaron durante implementación (2026-05) pero la página No
 - **Motivación**: el dominio real de estudiantes UMB es `academia.umb.edu.co`. Además, código (`@umb.edu.co`), specs (`@est.umb.edu.co`) y datos de prueba estaban desalineados; esta decisión fija una sola verdad.
 - **Impacto**: `backend/app/{core/config,schemas/auth}.py`, `frontend/src/{constants/auth.ts,pages/Register.tsx,pages/Login.tsx,pages/ForgotPassword.tsx}`, scripts smoke, `.env.example`, docs y specs.
 - **Estado**: 🟢 implementada.
+- **Actualización (2026-10-18, cambio `institucion-en-un-sitio`)**: el valor por defecto de `INSTITUTIONAL_EMAIL_DOMAINS` sale de `backend/app/core/institucion.py` (ya no está escrito en `config.py`) y el cliente aprende los dominios que el servidor acepta de `GET /api/v1/system-config/institution`, porque la variable cambia por despliegue. La constante de `constants/auth.ts` sigue en las pantallas del estudiante hasta la segunda fase del cambio; el diálogo de cambio de correo del panel ya no la usa. `docs/COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md` §3.
 
 ### D-25 (propuesta) — Rediseño del chat «cuaderno de bienestar»
 

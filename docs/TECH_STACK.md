@@ -101,6 +101,8 @@ Guards (`frontend/src/guards/`) — 5 guards: `ProtectedRoute`, `ConsentGuard`, 
 
 PWA: NO activa al 2026-05-24 (D-15 en backlog; `vite-plugin-pwa` no instalado).
 
+**La institución (2026-10-18, cambio `institucion-en-un-sitio`).** Todo lo propio de la universidad (nombre corto y largo, artículo, oficina de bienestar, dominios de correo, tono de marca, líneas de crisis de respaldo; en el cliente además el escudo y los créditos de la portada) vive en **un archivo por lado**: `backend/app/core/institucion.py` y `frontend/src/constants/institucion.ts`, con la misma forma y atados por una prueba del cliente. Una prueba de `backend/` (`test_institucion_en_un_sitio.py`) falla si «UMB», «Manuela» o «Beltrán» aparecen fuera de ellos, en `backend/app`, `frontend/src`, `frontend/index.html`, `frontend/vite.config.js` o `frontend/vite/`. En el build, `frontend/vite/institucion.js` (un complemento de Vite con `transformIndexHtml`) rellena `index.html` y los campos del manifiesto de la PWA y los escudos de `includeAssets` desde el archivo del cliente. Los dominios de correo llegan al cliente por la API (`GET /api/v1/system-config/institution`, público y sin base de datos) porque `INSTITUTIONAL_EMAIL_DOMAINS` cambia por despliegue. La institución **no se configura desde el panel**. Qué es de la universidad, qué del producto y qué de Colombia, y los pasos para adaptar la plataforma: `docs/COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md`.
+
 > El frontend se compila en Stage 1 del Dockerfile y se copia a `/app/static` en Stage 2. El SPA se sirve desde el mismo FastAPI con catch-all en `app/main.py:121-145`, con guard de path-traversal.
 
 ---

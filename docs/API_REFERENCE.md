@@ -41,7 +41,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | Sessions / Messages | `/sessions` | `routers/session_router.py` | 9 |
 | Reports | `/messages` | `routers/report_router.py` | 2 |
 | Safety Events | `/safety-events` | `routers/safety_event_router.py` | 1 |
-| System Config | `/system-config` | `routers/system_config_router.py` | 1 |
+| System Config | `/system-config` | `routers/system_config_router.py` | 2 |
 | Data Control | (sin prefix, mixto) | `routers/data_control_router.py` | 5 |
 | LLM Health | `/llm` | `routers/llm_health_router.py` | 1 |
 | Admin · Users | `/admin/users` | `routers/admin/users_router.py` | 12 |
@@ -51,7 +51,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 | Admin · Config | `/admin/...` | `routers/admin/config_router.py` | 9 |
 | Admin · Audit Logs | `/admin/logs` | `routers/admin/audit_logs_router.py` | 2 |
 
-**Total**: **72 endpoints**, contados el 2026-10-18 en el OpenAPI de la app: 74 del 2026-10-17 (con `POST /admin/users/clinical-reviewers`) menos `GET /admin/metrics/study` y `POST /admin/study-imports`, que retiró `retiro-del-estudio` (decisión 63 del PO). Admin · Users tiene 12: faltaba `PATCH /admin/users/{id}/email` (2026-09-19). Las demás filas no se han vuelto a medir desde el recuento anterior: «71 endpoints» (70 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`), verificado el 2026-09-14 tras añadir `PATCH /admin/users/{id}/role` y `GET /admin/safety-events/pending-count` (D-29). En el recuento anterior la fila de Admin · Config decía 8 cuando el router siempre tuvo 9: el total («68») era correcto, la fila no. El 2026-09-14 (fase 5) se sumó `POST /admin/study-imports`, y el 2026-10-18 se retiró.
+**Total**: **73 endpoints**, contados el 2026-10-18 en el OpenAPI de la app: 72 con `GET /system-config/institution` de más (cambio `institucion-en-un-sitio`); 74 del 2026-10-17 (con `POST /admin/users/clinical-reviewers`) menos `GET /admin/metrics/study` y `POST /admin/study-imports`, que retiró `retiro-del-estudio` (decisión 63 del PO). Admin · Users tiene 12: faltaba `PATCH /admin/users/{id}/email` (2026-09-19). Las demás filas no se han vuelto a medir desde el recuento anterior: «71 endpoints» (70 routers `@router.<verb>` + 1 health `@app.get` declarado directo sobre la app FastAPI en `main.py`), verificado el 2026-09-14 tras añadir `PATCH /admin/users/{id}/role` y `GET /admin/safety-events/pending-count` (D-29). En el recuento anterior la fila de Admin · Config decía 8 cuando el router siempre tuvo 9: el total («68») era correcto, la fila no. El 2026-09-14 (fase 5) se sumó `POST /admin/study-imports`, y el 2026-10-18 se retiró.
 
 ---
 
@@ -431,6 +431,15 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   ```
 - **Notas**: alimenta la SOS sheet del frontend. `hotline_numbers` y `guardrails_enabled` viven en `system_config` (TEXT PK).
 - **Implementación**: `system_config_router.py:11`
+
+#### GET /system-config/institution
+- **Auth**: **ninguna** (público, a propósito: la pantalla de registro lo pide antes de que exista una sesión)
+- **Response 200** (`InstitucionPublicaResponse`):
+  ```json
+  {"email_domains": ["academia.umb.edu.co"]}
+  ```
+- **Notas** (cambio `institucion-en-un-sitio`, 2026-10-18): los dominios de correo institucional que el servidor acepta de verdad (`settings.institutional_email_domains_list`): el valor por defecto de `app/core/institucion.py` o el de la variable de entorno `INSTITUTIONAL_EMAIL_DOMAINS` del despliegue, en minúsculas. **No consulta la base de datos** y no es sensible (el dominio ya está escrito en la portada). El cliente parte de los dominios de su archivo, los pide una sola vez (`institucionStore`) y conserva los suyos si la petición falla. `docs/COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md` §3.
+- **Implementación**: `system_config_router.py`, `get_institucion_publica`
 
 ---
 
@@ -993,6 +1002,7 @@ La ruta genérica de configuración (`PATCH /admin/config/{key}`) con `{"value":
 | GET | /api/v1/messages/{id}/reports/check | JWT + consent | — |
 | POST | /api/v1/safety-events | JWT + consent | — |
 | GET | /api/v1/system-config/sos | JWT | — |
+| GET | /api/v1/system-config/institution | — (público) | — |
 | POST | /api/v1/users/me/history/toggle-off | JWT (student) | history_toggle_off |
 | POST | /api/v1/users/me/history/toggle-on | JWT (student) | history_toggle_on |
 | PATCH | /api/v1/sessions/{id}/hide | JWT (student) | session_hidden (si cambia) |

@@ -17,5 +17,5 @@
 
 #### Scenario: Guarda invertida
 - **WHEN** `Settings` vuelve a escribir el dominio (C2-M14)
-- **THEN** cae la prueba del valor por defecto
+- **THEN** caen el guardián del servidor (el dominio queda escrito en una cadena de `backend/app`) y la prueba de «otra institución» (con otra institución, el valor por defecto seguiría siendo el de la UMB)
 - **Verificado por**: mutación C2-M14 de `design.md`

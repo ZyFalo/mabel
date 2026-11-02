@@ -70,13 +70,13 @@ Todo texto del servidor que nombre a la universidad —los dos prompts de Mabel,
 
 #### Scenario: Otra institución
 - **GIVEN** un proceso donde `INSTITUCION` es otra («Universidad Nacional de Colombia», «UNAL», artículo «la») antes de importar la aplicación
-- **WHEN** se leen los dos prompts, la frase de identidad, el sufijo del modo voz, los seis textos de correo, el patrón de la segunda capa, el filtro de identidad y el valor por defecto de `Settings`
+- **WHEN** se leen los dos prompts, la frase de identidad, el sufijo del modo voz, los siete textos de correo, el patrón de la segunda capa, el filtro de identidad y el valor por defecto de `Settings`
 - **THEN** ninguno contiene «UMB», «Manuela» ni «Beltrán», y todos los que nombraban a la universidad nombran a la otra
-- **Verificado por**: `backend/tests/test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta::test_todo_lo_que_nombra_a_la_universidad_lee_el_archivo`
+- **Verificado por**: `backend/tests/test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta` (los textos, los valores que no son texto y los patrones de la segunda capa y del filtro de identidad)
 
 #### Scenario: Los textos de la interfaz y de los correos no cambian
 - **GIVEN** la institución de hoy
-- **WHEN** se generan los seis textos de correo (asunto, texto y HTML con las entidades resueltas), la frase de identidad y el sufijo del modo voz
+- **WHEN** se generan los siete textos de correo (asunto, texto y HTML con las entidades resueltas), la frase de identidad y el sufijo del modo voz
 - **THEN** son idénticos a los que el servidor generaba antes del cambio
 - **Verificado por**: `backend/tests/test_la_institucion_del_servidor.py::TestLosTextosNoCambian`
 

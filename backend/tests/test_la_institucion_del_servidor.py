@@ -114,7 +114,8 @@ class TestLosTextosNoCambian:
             "el prompt fijo de Mabel v1 cambió. El fine-tune se entrenó con el texto de la UMB (decisión 38): "
             "no se toca. Si cambiaste la institución a propósito, el modelo recibirá un prompt con el que no se "
             "entrenó; reentrénalo con el nuevo o declara otra ficha con su propio prompt, y regenera "
-            "`tests/datos/prompt_fijo_mabel_v1.txt` (docs/COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md)."
+            "`tests/datos/prompt_fijo_mabel_v1.txt` con `python -m scripts.regenerar_textos_de_la_institucion` "
+            "(docs/COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md §6)."
         )
 
     def test_el_prompt_generico_es_el_de_hoy(self):
@@ -123,7 +124,8 @@ class TestLosTextosNoCambian:
         esperado = (DATOS / "prompt_generico.txt").read_bytes()
         assert MABEL_GENERICO_SYSTEM_PROMPT.encode("utf-8") == esperado, (
             "el prompt genérico cambió. Está medido con el banco de prompts: lo que se mide es lo que se despliega. "
-            "Si cambiaste la institución a propósito, regenera `tests/datos/prompt_generico.txt`."
+            "Si cambiaste la institución a propósito, regenera `tests/datos/prompt_generico.txt` con "
+            "`python -m scripts.regenerar_textos_de_la_institucion`."
         )
 
     def test_la_frase_de_identidad_es_la_de_hoy(self):

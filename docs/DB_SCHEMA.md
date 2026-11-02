@@ -1,4 +1,6 @@
-> **Estado**: alineado al 2026-10-18 (migraciones `016_retiro_del_estudio` y `017_preferencias_retiradas`, esta de solo datos) · **14 tablas** (13 del modelo y `alembic_version`) · cifras medidas contra una base creada con las migraciones (`pg_catalog`); las de producción son las del 2026-09-13 más lo que suman la 015 y la 016 (§1)
+# Esquema de Base de Datos — Mabel IA
+
+> **Estado**: alineado al 2026-10-18 (migraciones `016_retiro_del_estudio`, `017_preferencias_retiradas` y `018_lineas_de_la_semilla`, las dos últimas de solo datos) · **14 tablas** (13 del modelo y `alembic_version`) · cifras medidas contra una base creada con las migraciones (`pg_catalog`); las de producción son las del 2026-09-13 más lo que suman la 015 y la 016 (§1)
 > **Fuente de verdad operativa**: `backend/alembic/versions/*.py` (las migraciones aplicadas son la realidad)
 > **DDL declarativo**: `db/schema_postgresql.sql` (tiene drift parcial — falta `session_ratings` y `sessions.hidden_at`/`hidden_reason`; ya no tiene `survey_responses` ni `empathy_ratings`, que retiró la 016)
 > **Reemplaza**: `DB_SCHEMA_REVIEW.md`, `DB_SCHEMA_EVOLUTION_002.md`, `DB_SCHEMA_EVOLUTION_004.md`, `REPORTE_VALIDACION_BD_INTERFACES.md`, Notion "Esquema Definitivo de BD"
@@ -23,7 +25,7 @@ migraciones (el 2026-10-18: PostgreSQL 18.1).
 | UNIQUE constraints | **5** (eran 7 hasta la 016) |
 | Índices (incluidos los de PK/UNIQUE) | **43** (eran 51 hasta la 016) |
 | Migración aplicada en producción | `013_seed_llm_provider` (medido el 2026-09-13) |
-| Última migración en el repo | `017_preferencias_retiradas` (2026-10-18, solo datos: no cambia ninguna cifra), ensayada con Alembic en una base desechable. La anterior con esquema es `016_retiro_del_estudio` (2026-10-18) — probada en una base desechable (PostgreSQL 18.1): `upgrade`, `downgrade -1`, `upgrade`, `downgrade base`, `upgrade` y `alembic check`; en producción la aplica el despliegue (`alembic upgrade head` del `Dockerfile`). Antes, la 015 (2026-10-17), probada en 18.1 y 16.15 |
+| Última migración en el repo | `018_lineas_de_la_semilla` (2026-10-18, solo datos: ver la Evo 018; probada en una base desechable con `upgrade`, `downgrade -1`, `upgrade`, `downgrade base`, `upgrade` y `alembic check`). Antes, `017_preferencias_retiradas` (2026-10-18, solo datos: no cambia ninguna cifra), ensayada con Alembic en una base desechable. La anterior con esquema es `016_retiro_del_estudio` (2026-10-18) — probada en una base desechable (PostgreSQL 18.1): `upgrade`, `downgrade -1`, `upgrade`, `downgrade base`, `upgrade` y `alembic check`; en producción la aplica el despliegue (`alembic upgrade head` del `Dockerfile`). Antes, la 015 (2026-10-17), probada en 18.1 y 16.15 |
 
 **Motor**: PostgreSQL — **18.6 en producción** (Railway actualizó el plugin;
 la documentación anterior decía 16) y Docker Compose `postgres:16` en
@@ -520,9 +522,9 @@ Configuración runtime ajustable por admin sin redeploy. PK es TEXT (clave semá
 
 ---
 
-## 4. Evoluciones del esquema (002 → 016)
+## 4. Evoluciones del esquema (002 → 017)
 
-Las evoluciones 002-005c son históricas y están consolidadas en el initial migration de Alembic (`08b6189ffc35`). Las evoluciones 006-016 son las migraciones explícitas post-initial, y el número de cada una coincide con el prefijo de su archivo en `backend/alembic/versions/`.
+Las evoluciones 002-005c son históricas y están consolidadas en el initial migration de Alembic (`08b6189ffc35`). Las evoluciones 006-017 son las migraciones explícitas post-initial, y el número de cada una coincide con el prefijo de su archivo en `backend/alembic/versions/`.
 
 ### Evo 002 — Tablas operativas iniciales (2026-02-20)
 - **Nuevas**: `audit_logs`, `password_reset_tokens`, `survey_responses`.
@@ -632,6 +634,16 @@ Las evoluciones 002-005c son históricas y están consolidadas en el initial mig
 - **Bajada**: no repone nada (no tenían efecto; un valor inventado sería peor). Revertir el código no obliga a bajarla.
 - **El identificador cabe en `alembic_version.version_num` (VARCHAR(32))**: se llamó primero `016_quitar_preferencias_retiradas` (33) y el ensayo con Alembic falló al escribir la versión; en producción habría tumbado el arranque. `tests/test_preferencias_retiradas.py` comprueba ahora que ningún identificador pasa de 32.
 - **Comprobada el 2026-10-17**: la sentencia contra PostgreSQL (`tests/postgres/test_preferencias_retiradas_en_postgres.py`: tres claves, sin ellas, una sola, nula y un escalar, aplicada dos veces) y la cadena con Alembic en una base desechable: `upgrade 015`, filas sembradas, `upgrade head`, 0 filas con claves retiradas, `downgrade -1` sin reponer nada y `upgrade head` otra vez.
+
+### Evo 018 — La semilla de las líneas de crisis sale con tildes y sus rótulos (2026-10-18, DEF-25, cambio `institucion-en-un-sitio`)
+- **Archivo**: `018_lineas_de_la_semilla.py` (revision `018_lineas_de_la_semilla`, down `017_preferencias_retiradas`). Diseñada con el skill `database-schema-designer` (decisión D10 de `openspec/changes/institucion-en-un-sitio/design.md`). **De datos: no crea, borra ni altera columnas, restricciones ni índices**; `alembic check` no ve diferencias y ninguna cifra de §1 cambia.
+- **Por qué**: la migración original de la semilla (`a1b2c3d4e5f6`, 2026-03-07) sembró `system_config.sos_hotline_numbers` con «Linea 106 ICBF» (018000112440), «Linea 141 Linea de la Vida» (018000113113) y «Linea UMB Bienestar» (`POR_DEFINIR`): sin tildes, con rótulos equivocados y con números que el respaldo dejó de usar el 2026-09-19. Una instalación nueva mostraba al administrador esa lista mientras el estudiante veía las tres líneas nacionales del respaldo.
+- **Qué hace**: `UPDATE system_config SET value = <106, 123 y 155 con sus rótulos y tildes>, description = <con tildes>, updated_at = now() WHERE key = 'sos_hotline_numbers' AND value = CAST(<la semilla original> AS jsonb)`. La condición la evalúa la base (`jsonb = jsonb`: sin carrera entre leer y escribir, sin depender del orden de las claves). Si el valor no es exactamente la semilla original, **no toca nada**: el administrador ya las cambió, o está vacío.
+- **Producción no cambia**: la lista está vacía desde el 2026-09-18, que no es la semilla. El PO sigue cargando las suyas con `backend/scripts/lineas_de_crisis_de_produccion.sql`, que esta migración no toca. Una base local de desarrollo con la semilla vieja la recibe corregida al migrar.
+- **No reescribe `a1b2c3d4e5f6`**: las bases que ya la pasaron no la volverían a leer y el historial dejaría de decir lo que se desplegó. Tampoco crea la fila si falta (`UPDATE`, no `INSERT`), ni toca otra clave, ni siembra la línea de la propia universidad (no tiene un número que el código pueda saber).
+- **Los valores** son una copia literal de las líneas de respaldo de la institución (`backend/app/core/institucion.py`) de hoy: una migración es historia y no importa código de la aplicación.
+- **Bajada**: la inversa, con la misma condición sobre el valor corregido (una semilla corregida vuelve a la original; una lista distinta se queda como está). No hay riesgo de datos.
+- **Comprobada el 2026-10-18** en una base desechable creada solo con las migraciones (PostgreSQL 18.x): en la 016 la semilla vieja, `upgrade head` (las tres líneas nacionales), `alembic check`, `downgrade -1` (la vieja), `upgrade head`, `downgrade base`, `upgrade head` y `alembic check`. Y contra filas de verdad, 6 pruebas en `backend/tests/postgres/test_semilla_de_lineas_en_postgres.py`: instalación nueva, lo que alguien cambió, lista vacía, fila ausente, subir dos veces y bajada.
 
 ---
 
@@ -788,6 +800,7 @@ privilegios y desde un rol de solo lectura declara 0 claves foráneas.
 | `014_clinical_reviewer_role` | `013_seed_llm_provider` | `014_clinical_reviewer_role.py` | 2026-09-14 |
 | `015_users_token_version` | `014_clinical_reviewer_role` | `015_users_token_version.py` | 2026-10-17 |
 | `016_retiro_del_estudio` | `015_users_token_version` | `016_retiro_del_estudio.py` | 2026-10-18 |
+| `017_lineas_de_la_semilla` | `016_retiro_del_estudio` | `017_lineas_de_la_semilla.py` | 2026-10-18 |
 
 ---
 

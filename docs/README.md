@@ -66,6 +66,7 @@ Si eres una IA **read-only** y detectas que algo en `docs/` está desactualizado
 | `AVATAR_3D_DECISION_TECNICA.md` | ADR del avatar 3D (Fase 9 — aprobado, diferido). El MVP usa avatar 2D animado en modo voz. |
 | `MODEL_TRAINING.md` | **Índice navegable** de los 23 docs del repo público externo [`Gemma4-Mabel`](https://github.com/ZyFalo/Gemma4-Mabel) — fine-tuning, evaluación, hosting Modal. NO duplica contenido; mapa con URLs raw directas. |
 | [`COMO_CONECTAR_OTRO_MODELO.md`](COMO_CONECTAR_OTRO_MODELO.md) | **Guía para poner otro modelo a correr sobre la plataforma** (2026-10-17): qué es una ficha de motor, cómo añadir una (ejemplo completo con Ollama), cómo probarla con el banco de prompts, qué mirar del filtro de identidad y de los topes, y qué tiene que decir el consentimiento si el motor manda los mensajes a un tercero. |
+| [`COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md`](COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md) | **Guía para poner la plataforma al servicio de otra universidad** (2026-10-18): los dos archivos donde vive todo lo propio de la institución (`backend/app/core/institucion.py` y `frontend/src/constants/institucion.ts`), los pasos en orden, qué es de la universidad, qué del producto y qué de Colombia (leyes, líneas nacionales, `es-CO`), el color, el prompt fijo de Mabel v1 y los dominios de correo. |
 
 ### Operaciones (deploy, dev, testing)
 
@@ -198,6 +199,7 @@ bash scripts/install_pre_commit_hook.sh
 | Qué hay (o falta) de testing | `TESTING_STRATEGY.md` |
 | Cómo se entrenó el LLM (dataset, hyperparams, eval, Modal) | `MODEL_TRAINING.md` → repo externo `Gemma4-Mabel` |
 | Cómo conectar otro modelo (una versión nueva de Mabel, Ollama, vLLM, otra API) | `COMO_CONECTAR_OTRO_MODELO.md` + las fichas de `backend/app/services/llm/motores.py` |
+| Cómo adaptar la plataforma a otra universidad (nombre, escudo, color, dominios de correo, líneas de respaldo) | `COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md` + `backend/app/core/institucion.py` y `frontend/src/constants/institucion.ts` |
 | Por qué decidimos X (D-XX / PO-N / DT-XX) | `DECISIONES.md` + `AGENTES.md` §9 |
 | En qué fase está la implementación | `FASES_IMPLEMENTACION.md` |
 | Qué pantallas tiene la app | `INTERFACES_MVP.md` |

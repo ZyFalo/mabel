@@ -121,7 +121,7 @@ Un marcador que el plugin no conozca hace fallar el build, nombrándolo: un `%IN
 
 **La contraprueba** (`test_el_guardian_ve_lo_que_tiene_que_ver` y `…_no_ve_lo_que_no_es`): fija, con fuentes de muestra, lo que el vigilante reconoce («Universidad Manuela Beltr&aacute;n» en una cadena, `<UmbAvatar />` en JSX, `admin@umb` en un atributo, `'/brand/umb-shield.png'`) y lo que no (`number`, `umbral`, `columna`, `crumb`, un comentario, un docstring). Sin ella, un vigilante que deja de ver pasaría siempre.
 
-**La prueba de una institución distinta** (`TestUnaInstitucionDistinta`): lo que el vigilante no puede probar es que los usos *lean* el archivo (podrían estar escritos sin la palabra, o con otra forma). Un subproceso sustituye `INSTITUCION` por otra («Universidad Nacional de Colombia», «UNAL») antes de importar el resto, y recoge los dos prompts, la frase de identidad, el sufijo del modo voz, los seis textos de correo, el patrón de la segunda capa y el valor por defecto de `Settings`: ninguno nombra ya a la UMB y todos nombran a la otra. Es la prueba de que adaptar la plataforma funciona en el servidor.
+**La prueba de una institución distinta** (`TestUnaInstitucionDistinta`): lo que el vigilante no puede probar es que los usos *lean* el archivo (podrían estar escritos sin la palabra, o con otra forma). Un subproceso sustituye `INSTITUCION` por otra («Universidad Nacional de Colombia», «UNAL») antes de importar el resto, y recoge los dos prompts, la frase de identidad, el sufijo del modo voz, los siete textos de correo, el patrón de la segunda capa y el valor por defecto de `Settings`: ninguno nombra ya a la UMB y todos nombran a la otra. Es la prueba de que adaptar la plataforma funciona en el servidor.
 
 ### D7 · Los prompts: el texto de Mabel v1 no cambia, byte a byte
 
@@ -176,32 +176,52 @@ El escudo son dos imágenes (`public/brand/umb-shield.png` y `umb-shield-white.p
 
 ## Mutaciones
 
-| # | Mutación | Debe fallar |
+| # | Mutación | Cae |
 |---|---|---|
-| C2-M1 | `FRASE_DE_IDENTIDAD` vuelve a llevar «la UMB» escrito | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_servidor` |
-| C2-M2 | El pie del correo vuelve a decir «Universidad Manuela Beltrán» | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_servidor` |
+| C2-M1 | `FRASE_DE_IDENTIDAD` vuelve a llevar «la UMB» escrito | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_servidor` (y `test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta`) |
+| C2-M2 | El pie del correo vuelve a decir «Universidad Manuela Beltrán» | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_servidor` (y `TestUnaInstitucionDistinta`) |
 | C2-M3 | El marcador del filtro de `AuditLogs.tsx` vuelve a ser `admin@umb o uuid` | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente` |
 | C2-M4 | `index.html` vuelve a decir «Universidad Manuela Beltrán» | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente` |
 | C2-M5 | El manifiesto de `vite.config.js` vuelve a llevar el nombre escrito | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente` |
 | C2-M6 | El vigilante deja de reconocer «Manuela» | `test_institucion_en_un_sitio.py::TestElGuardian::test_el_guardian_ve_lo_que_tiene_que_ver` |
-| C2-M7 | El vigilante toma `number` por «umb» (pierde el borde de palabra) | `test_institucion_en_un_sitio.py::TestElGuardian::test_el_guardian_no_ve_lo_que_no_es` |
-| C2-M8 | `oficina_de_bienestar` pierde el nombre («Bienestar UMB» → «Bienestar») | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_prompt_fijo_de_mabel_v1_es_el_de_hoy` |
+| C2-M7 | El vigilante toma `number` por «umb» (pierde el borde de palabra) | `test_institucion_en_un_sitio.py::TestElGuardian::test_el_guardian_no_ve_lo_que_no_es` (y los dos guardianes, que empiezan a ver `number`) |
+| C2-M8 | `oficina_de_bienestar` pierde el nombre («Bienestar UMB» → «Bienestar») | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_prompt_fijo_de_mabel_v1_es_el_de_hoy` (y el genérico, y `TestElArchivoDelServidor`) |
 | C2-M9 | El prompt fijo escribe «de UMB» donde decía «de la UMB» (usa `nombre_corto` en vez de `de_la_corta`) | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_prompt_fijo_de_mabel_v1_es_el_de_hoy` |
 | C2-M10 | El prompt genérico cambia un espacio de «Bienestar UMB» | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_prompt_generico_es_el_de_hoy` |
-| C2-M11 | El pie del correo se corta a 60 columnas | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_los_correos_dicen_lo_de_hoy` |
-| C2-M12 | El patrón de la segunda capa pierde la sigla de la institución | `test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta::test_todo_lo_que_nombra_a_la_universidad_lee_el_archivo` |
-| C2-M13 | El filtro de identidad deja de leer la sigla del archivo | `test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta::test_todo_lo_que_nombra_a_la_universidad_lee_el_archivo` |
-| C2-M14 | `Settings.INSTITUTIONAL_EMAIL_DOMAINS` vuelve a llevar su valor escrito | `test_dominios_de_la_institucion.py::TestLosDominios::test_el_valor_por_defecto_sale_de_la_institucion` |
+| C2-M11 | El pie del correo se corta a 60 columnas | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_los_correos_dicen_lo_de_hoy` (los siete correos) |
+| C2-M12 | El patrón de la segunda capa pierde la sigla de la institución (queda escrita) | `test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta::test_la_segunda_capa_y_el_filtro_de_identidad_leen_la_sigla_del_archivo` (y el guardián del servidor) |
+| C2-M13 | El filtro de identidad deja de leer la sigla del archivo | `test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta::test_la_segunda_capa_y_el_filtro_de_identidad_leen_la_sigla_del_archivo` (y el guardián del servidor) |
+| C2-M14 | `Settings.INSTITUTIONAL_EMAIL_DOMAINS` vuelve a llevar su valor escrito | `test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta::test_los_valores_que_no_son_texto_tambien_leen_el_archivo` y el guardián del servidor. `test_dominios_de_la_institucion.py::TestLosDominios::test_el_valor_por_defecto_sale_de_la_institucion` NO cae: con la institución de hoy el valor escrito es el mismo, y solo otra institución lo distingue |
 | C2-M15 | El endpoint devuelve los dominios del archivo y no los de `Settings` | `test_dominios_de_la_institucion.py::TestLosDominios::test_el_endpoint_enseña_los_dominios_que_acepta_el_servidor` |
 | C2-M16 | El endpoint exige sesión | `test_dominios_de_la_institucion.py::TestLosDominios::test_el_endpoint_es_publico` |
-| C2-M17 | El cliente cambia su dominio de correo | `constants/__pruebas__/institucion.test.ts` («coincide con el archivo del servidor») |
-| C2-M18 | El cliente cambia su `colorDeMarca` | `constants/__pruebas__/institucion.test.ts` («el color») |
-| C2-M19 | `--mabel-600` cambia en `index.css` | `constants/__pruebas__/institucion.test.ts` («el CSS») |
-| C2-M20 | El plugin de Vite no sustituye `%INSTITUCION_COLOR%` | `constants/__pruebas__/institucion-en-el-build.test.ts` |
-| C2-M21 | El manifiesto vuelve a llevar el color escrito | `constants/__pruebas__/institucion-en-el-build.test.ts` |
-| C2-M22 | El almacén ignora la respuesta de la API | `stores/__pruebas__/institucion.test.ts` |
-| C2-M23 | `esCorreoInstitucional` acepta un dominio por sufijo | `utils/__pruebas__/correo-institucional.test.ts` |
+| C2-M17 | El cliente cambia su dominio de correo | `frontend/src/constants/__pruebas__/institucion.test.ts` («coincide con el archivo del servidor») |
+| C2-M18 | El cliente cambia su `colorDeMarca` | `frontend/src/constants/__pruebas__/institucion.test.ts` («coincide con el archivo del servidor» y «el CSS») |
+| C2-M19 | `--mabel-600` cambia en `index.css` | `frontend/src/constants/__pruebas__/institucion.test.ts` («el CSS lleva el tono de marca…») |
+| C2-M20 | El plugin de Vite no sustituye `%INSTITUCION_COLOR%` | `frontend/src/constants/__pruebas__/institucion-en-el-build.test.ts` («con la institución de hoy, el HTML que sale no tiene marcadores…») |
+| C2-M21 | El manifiesto vuelve a llevar el color escrito (`#A51916`) | `frontend/src/constants/__pruebas__/institucion-en-el-build.test.ts` («vite.config.js lo usa…») y el guardián del cliente |
+| C2-M22 | El almacén ignora la respuesta de la API | `frontend/src/stores/__pruebas__/institucion.test.ts` («toma los dominios que contesta la API») |
+| C2-M23 | `esCorreoInstitucional` acepta un dominio por sufijo | `frontend/src/utils/__pruebas__/correo-institucional.test.ts` («no acepta un dominio que solo contiene al institucional») |
 | C2-M24 | La semilla vuelve a llevar «Linea 106 ICBF» | `test_semilla_de_las_lineas.py::TestLaSemilla::test_las_lineas_de_la_semilla_son_las_nacionales_con_sus_rotulos` |
-| C2-M25 | La 017 pisa el valor aunque el administrador lo hubiera cambiado | `tests/postgres/test_semilla_de_lineas_en_postgres.py::test_no_toca_lo_que_alguien_cambio` |
-| C2-M26 | `_lineas_reconocidas` deja de sumar el respaldo (decisión 68) | `test_numeros_inventados.py` (la guarda deja de dejar pasar 106, 123 y 155) |
+| C2-M25 | La 017 pisa el valor aunque el administrador lo hubiera cambiado (`WHERE` sin la condición del valor) | `tests/postgres/test_semilla_de_lineas_en_postgres.py::test_no_toca_lo_que_alguien_cambio` (y lista vacía, subir dos veces y bajada) |
+| C2-M25b | Lo mismo, visto sin base de datos | `test_semilla_de_las_lineas.py::TestLaSemilla::test_solo_cambia_una_fila_y_solo_si_sigue_siendo_la_semilla` |
+| C2-M26 | `_lineas_reconocidas` deja de sumar el respaldo (decisión 68) | `test_la_institucion_del_servidor.py::TestLasLineasDeRespaldo::test_la_guarda_de_numeros_sigue_dejando_pasar_la_106_la_123_y_la_155` y tres pruebas que ya existían (`test_numeros_inventados.py::TestEnElChat`, `test_deteccion_en_dos_capas.py::TestElTurno`) |
 | C2-M27 | El sufijo del modo voz pierde cómo se lee la sigla | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_sufijo_del_modo_voz_es_el_de_hoy` |
+| C2-M28 | La bajada de la 017 aplica la subida | `tests/postgres/test_semilla_de_lineas_en_postgres.py::test_la_bajada_restaura_solo_la_semilla_corregida` |
+| C2-M29 | Un archivo del panel entra en `PENDIENTES_DE_LA_FASE_2` | `test_institucion_en_un_sitio.py::TestElGuardian::test_los_pendientes_de_la_fase_2_son_del_estudiante_y_siguen_pendientes` |
+
+Resultado de la fase 1 (2026-10-18): las 31 mutaciones caen y cada archivo se restaura idéntico (`cmp`). Se corrieron acotadas a las pruebas de la institución (los tres lados con PostgreSQL con su cerrojo), y la suite completa se corrió una vez, sin mutar, al terminar. C2-M14 muestra algo que el diseño no preveía: la prueba del valor por defecto de `Settings` no distingue el valor escrito del leído mientras la institución sea la de hoy; lo distinguen `TestUnaInstitucionDistinta` y el guardián, así que el escenario «guarda invertida» de `specs/configuracion/spec.md` se verifica con ellos.
+
+## Notas de la implementación (fase 1)
+
+Lo que se apartó del diseño al escribirlo, y por qué:
+
+- **La prueba grande se partió** en `test_institucion_en_un_sitio.py` (solo el guardián y su contraprueba), `test_la_institucion_del_servidor.py` (el archivo, los textos y «otra institución»), `test_dominios_de_la_institucion.py`, `test_semilla_de_las_lineas.py` y el módulo `vigilante_de_la_institucion.py` (los detectores, las rutas y los pendientes). Cada archivo tiene un propósito y las citas de este cambio los nombran.
+- **Son siete correos, no seis** (recuperación, los dos avisos de cambio de correo, los dos de cambio de rol, el alta de revisión clínica y el resumen diario).
+- **Un pie más largo se corta en otro sitio**: con «Universidad Nacional de Colombia», `textwrap.fill` parte «Universidad Nacional de / Colombia». La prueba de «otra institución» compara con los espacios colapsados.
+- **El HTML de los correos** escribe las tildes del nombre como entidades numéricas (`Beltr&#225;n`); `textos_de_hoy.json` conserva las entidades con nombre del código anterior, y la prueba compara con las entidades resueltas. `scripts/regenerar_textos_de_la_institucion.py` reescribe los tres archivos de datos cuando alguien cambia la institución a propósito.
+- **`vite/institucion.js` sustituye los marcadores con un valor escapado** para ir en un atributo (`&`, `"`, `<`, `>`), por si el nombre de otra institución los lleva. El tono sale en **minúsculas** (`#a51916`) en `theme-color` y en el manifiesto; antes `#A51916`. Es el mismo color; es el único cambio de byte de la salida del build.
+- **`lineasDeRespaldo` está también en el archivo del cliente**, atado al servidor y a `components/sos/lineasDeRespaldo.ts` (que sigue teniendo su copia hasta la segunda fase, cuando `FALLBACK_NUMBERS` pase a leer `INSTITUCION`).
+- **`useCorreoInstitucional(activo)`** recibe si debe pedir los dominios: el diálogo «Cambiar correo» está montado pero cerrado en el panel y no pide nada hasta abrirse.
+- **`constants/auth.ts` queda como está** (es de las pantallas del estudiante, fase 2). El diálogo del panel ya no lo importa.
+- **La migración 017 escribe `updated_at = now()`** y deja `updated_by` nulo; sus valores son copia literal de las líneas de hoy. Verificada con subir, bajar, volver a subir, `downgrade base`, `upgrade head` y `alembic check` en una base desechable creada y borrada por el guion.
+- **e2e: no se corrieron** (el encargo los deja para la segunda fase). Ninguna pantalla cambia de texto; el diálogo de cambio de correo conserva sus pruebas sin cambios.

@@ -693,7 +693,7 @@ Importa `RawUserDetail` de `UserDetailDrawer` con `import type` — se borra al 
 Al conceder, un recuadro avisa de que el rol solo se le da a una cuenta que ya existe, y remite a «Dar de alta a revisión clínica» para quien no la tiene (2026-10-17). Antes decía que había que pedir que se abriera el dominio del correo antes de que la persona se registrara. Desde ese día el servidor le avisa por correo a la cuenta de cada cambio.
 
 ##### `ChangeEmailModal.tsx`
-Rectifica el correo de un estudiante (2026-09-19), hermano de `ChangeRoleModal`: motivo obligatorio de 10 a 500 caracteres y errores por código de estado. **Solo admite el dominio institucional** desde el 2026-10-17 (decisión 17b del PO, cambio `alcances-del-admin`). Lo comprueba con `INSTITUTIONAL_EMAIL_RE` de `constants/auth.ts`, sobre lo escrito recortado y en minúsculas, como lo normaliza el servidor. En cuanto hay una arroba y no casa, el campo queda `aria-invalid`, describe el error («Tiene que ser un correo @academia.umb.edu.co.», en una región `aria-live="polite"` y no `role="alert"`, que sonaría en cada pulsación) y el botón no deja enviar. Hasta ese día un dominio de fuera solo mostraba un aviso amarillo. El servidor también lo rechaza (422). El cuerpo dice que se avisa a las dos direcciones. Prueba: `components/admin/__pruebas__/cambio-de-correo-institucional.test.tsx`.
+Rectifica el correo de un estudiante (2026-09-19), hermano de `ChangeRoleModal`: motivo obligatorio de 10 a 500 caracteres y errores por código de estado. **Solo admite el dominio institucional** desde el 2026-10-17 (decisión 17b del PO, cambio `alcances-del-admin`). Lo comprueba con `useCorreoInstitucional` (2026-10-18, cambio `institucion-en-un-sitio`), contra los dominios que acepta el servidor (`GET /system-config/institution`, o los del archivo de la institución mientras no contesta), sobre lo escrito recortado y en minúsculas, como lo normaliza el servidor; los pide al abrir el diálogo, no al montarlo cerrado. En cuanto hay una arroba y no casa, el campo queda `aria-invalid`, describe el error («Tiene que ser un correo @academia.umb.edu.co.»; con dos dominios, «… @a o @b.»; en una región `aria-live="polite"` y no `role="alert"`, que sonaría en cada pulsación) y el botón no deja enviar. Hasta ese día un dominio de fuera solo mostraba un aviso amarillo. El servidor también lo rechaza (422). El cuerpo dice que se avisa a las dos direcciones. Pruebas: `components/admin/__pruebas__/cambio-de-correo-institucional.test.tsx` (un dominio) y `cambio-de-correo-con-varios-dominios.test.tsx` (dos: el segundo vale y el error nombra los dos; si la API falla, valen los del archivo).
 
 ##### `CreateReviewerModal.tsx`
 «Dar de alta a revisión clínica» (2026-10-17, decisión 36 del PO). Lo abre el botón de la cabecera de `pages/admin/Users.tsx` y es hermano de `ChangeEmailModal` y `ChangeRoleModal`:
@@ -1177,6 +1177,19 @@ Hasta esa fecha el botón guardaba su estado en `localStorage` (`mabel_tts_muted
 
 Pruebas: `src/hooks/__pruebas__/useTts.test.ts` (7) y `e2e/voz-y-silencio.spec.ts` (8), con voz y micrófono simulados.
 
+### `useCorreoInstitucional` (2026-10-18, cambio `institucion-en-un-sitio`)
+
+```ts
+export function useCorreoInstitucional(activo = true): {
+  dominios: string[]
+  esInstitucional: (correo: string) => boolean
+  etiqueta: string                       // «@a», «@a o @b»
+  ejemplo: (usuario: string) => string   // «nombre.apellido@a»
+}
+```
+
+El correo institucional tal como lo acepta el servidor. Lee los dominios de `institucionStore` y pide `GET /system-config/institution` una sola vez (si `activo`). `activo = false` retrasa la petición hasta que haga falta: el diálogo «Cambiar correo» lo pasa con `open`. Las funciones puras son de `utils/correoInstitucional.ts`: `esCorreoInstitucional` compara el dominio **entero** (no por sufijo, no por `includes`: `ana@academia.umb.edu.co.evil.com` no es institucional), `etiquetaDeDominios` y `ejemploDeCorreo`. Pruebas: `utils/__pruebas__/correo-institucional.test.ts`.
+
 ## Stores Zustand (`stores/`)
 
 ### `authStore.ts`
@@ -1332,6 +1345,18 @@ interface AdminState {
 
 **`fetchOnce` se bifurca por rol desde D-29**: `/admin/dashboard` es un endpoint de solo administrador, así que al revisor clínico le devolvía 403, el `catch` lo silenciaba y el contador se quedaba clavado en cero para siempre — justo la única señal que ese usuario tiene de que hay trabajo esperando. El revisor pregunta por `GET /admin/safety-events/pending-count` (`{"count": N}`) y fija `pendingReports` en 0 en vez de conservar un valor que nunca podría actualizar (no tiene módulo de reportes). El rol se lee con `useAuthStore.getState()` y no por hook: esto no es un componente, y el store de auth ya está hidratado antes del primer render. `mobileNavOpen` para drawer responsive del AdminLayout. Consumido por `AdminLayout`, `AdminHeader`, `AdminSidebar`.
 
+### `institucionStore.ts` (2026-10-18, cambio `institucion-en-un-sitio`)
+
+```ts
+interface InstitucionState {
+  dominiosDeCorreo: string[]
+  estado: 'sin_cargar' | 'cargando' | 'lista' | 'sin_respuesta'
+  cargar: () => Promise<void>
+}
+```
+
+Los dominios de correo que acepta el servidor. Parte de `INSTITUCION.dominiosDeCorreo` (el archivo de la institución, `constants/institucion.ts`): con ellos se pinta la primera vez y con ellos se queda si la API no contesta, así que ninguna pantalla espera. `cargar()` pide `GET /system-config/institution` **una sola vez**; los dominios de la respuesta (una lista no vacía de textos no vacíos, normalizados a minúsculas) sustituyen a los del archivo, y cualquier fallo —red, 500, una respuesta que no es una lista de textos, un cliente HTTP simulado sin `get`— se traga sin mensaje ni excepción. Por qué la API y no un archivo fijo: `INSTITUTIONAL_EMAIL_DOMAINS` existe para cambiar por despliegue (D-24). Prueba: `stores/__pruebas__/institucion.test.ts`.
+
 ## Guards (`guards/`)
 
 | Guard | Valida | Redirige a |
@@ -1479,6 +1504,13 @@ Vocabulario de roles del panel — **una sola fuente** (nuevo el 2026-09-14, D-2
 Por qué existe: al nacer `clinical_reviewer` aparecieron cuatro mapas de etiquetas casi iguales en cuatro archivos, y ya diferían entre sí — «Admin» en el menú lateral y en la bitácora, «Administración» en la ficha de usuario. La misma cuenta se llamaba de dos formas en dos pantallas contiguas. Vive en `constants/` y no en `components/admin/` porque `guards/` también necesita saber qué es una cuenta de personal, y un guardia de rutas no debe importar de un modal.
 
 Dos criterios heredados de `consentLabels.ts`: un rol **desconocido** se muestra en crudo en lugar de disfrazarse de «Estudiante» (mejor un identificador raro en pantalla que una etiqueta bonita que miente sobre el privilegio de una cuenta), e `ROLE_LABEL` incluye `system`, que **no** es un valor de `users.role` sino de `audit_logs.actor_role`, para que la bitácora no necesite su propio mapa. `STAFF_ROLES` debe coincidir con `_STAFF_ROLES` en `backend/app/services/admin/users_service.py`: son el mismo contrato escrito dos veces y, si divergen, el panel ofrece un botón que el servidor rechaza. `src/constants/__pruebas__/roles.test.ts` lee ese archivo y falla si divergen. Desde el 2026-09-26 `isStaffRole` sale de `STAFF_ROLES` (antes repetía el literal, y la lista no la importaba nadie): un rol de personal nuevo se añade en un solo sitio.
+
+### `constants/institucion.ts` (2026-10-18, cambio `institucion-en-un-sitio`)
+La institución a la que sirve esta instalación, **en un solo sitio** y con el nombre de la universidad escrito solo aquí. Exporta `INSTITUCION` (`nombreCorto`, `nombreLargo`, `articulo` `'la' | 'el'`, `oficinaDeBienestar`, `dominiosDeCorreo`, `colorDeMarca` `#rrggbb` en minúsculas, `lineasDeRespaldo`, `escudo` —las rutas de las dos imágenes desde `public/`— y `pieDeLaPortada`), las formas con artículo `conArticulo`, `de` y `en` («la UMB», «de la UMB», «del ITM», nunca «de el ITM»), y `nombreDeLaApp()` y `descripcionDeLaApp()` (el nombre y la descripción de la PWA). Hermano de `backend/app/core/institucion.py` con los mismos campos en camelCase (menos `nombre_corto_hablado`, que solo usa el servidor). `constants/__pruebas__/institucion.test.ts` lee el archivo del servidor como texto y falla si los campos que comparten divergen, ata `--mabel-600`, `--color-primary` y `--color-accent` de `index.css` al tono de marca (la escala `--mabel-*` es del producto y no se genera) y comprueba que las dos imágenes del escudo existen. Quién lo lee hoy: el panel (el marcador del filtro «Actor» de la bitácora, el rojo de las gráficas en `components/admin/charts/chartTheme.ts`), `index.html` y el manifiesto de la PWA (abajo) y `institucionStore`. Las pantallas del estudiante lo leerán tras la segunda fase del cambio.
+
+**Rutas que no son de `src/`**: `frontend/index.html` ya no escribe la universidad, lleva tres marcadores (`%INSTITUCION_ESCUDO%`, `%INSTITUCION_COLOR%` y `%INSTITUCION_DESCRIPCION%`) que sustituye `frontend/vite/institucion.js`, un complemento de Vite con `transformIndexHtml` en `order: 'pre'`. Un marcador desconocido hace fallar el build nombrándolo. El mismo archivo construye los campos del manifiesto de la PWA que dependen de la institución (`name`, `description`, `theme_color`, `background_color`) y los escudos de `includeAssets`, que `vite.config.js` importa. El HTML y el manifiesto que salen son los de antes; el único cambio es el tono, que sale en minúsculas (`#a51916`). Pruebas: `constants/__pruebas__/institucion-en-el-build.test.ts`.
+
+El vigilante es `backend/tests/test_institucion_en_un_sitio.py`: falla si «UMB», «Manuela» o «Beltrán» aparecen en el código sin comentarios de `frontend/src`, `frontend/index.html`, `frontend/vite.config.js` o `frontend/vite/` fuera de este archivo. Los once archivos del cliente del estudiante que aún nombran a la universidad están declarados como pendientes de la segunda fase, cada uno con su razón. Cómo adaptar la plataforma: `docs/COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md`.
 
 ### `constants/eventTypes.ts`
 Vocabulario de los tipos de evento de seguridad — **una sola fuente** (nuevo el 2026-09-14, fase 4). Exporta `EVENT_TYPE_LABEL`, `EVENT_TYPE_LABEL_COMPACT` (para leyendas de gráficos y celdas estrechas, donde «Se mostraron líneas de ayuda» no cabe) y el helper `formatEventType`. `formatEventTypeCompact` **se retiró el 2026-09-27** (`limpieza-previa`, MUE2-07): nada la llamaba, y las leyendas del Resumen y de Métricas leen `EVENT_TYPE_LABEL_COMPACT` directamente.
