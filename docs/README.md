@@ -50,6 +50,7 @@ Si eres una IA **read-only** y detectas que algo en `docs/` está desactualizado
 |---|---|---|
 | `../CLAUDE.md` | Overview oficial del proyecto (qué es, stack, fases, convenciones) | **Siempre primero**, antes de cualquier otra cosa |
 | `README.md` (este) | Índice y contrato | Para saber qué leer después |
+| [`COMO_RETOMAR_EL_PROYECTO.md`](COMO_RETOMAR_EL_PROYECTO.md) | Por dónde empezar al heredar el proyecto (2026-11-02): el estado al cierre, lo que falta antes y después del piloto, dónde vive cada cosa y los riesgos aceptados | **Al llegar al proyecto**, justo después de `CLAUDE.md` |
 
 ### Referencias técnicas
 
@@ -189,6 +190,7 @@ bash scripts/install_pre_commit_hook.sh
 | Necesito saber... | Voy a... |
 |---|---|
 | Qué hace el proyecto en general | `CLAUDE.md` |
+| Qué falta y por dónde empiezo si heredo el proyecto | `COMO_RETOMAR_EL_PROYECTO.md` |
 | Qué versión de React/Python/Postgres usamos | `TECH_STACK.md` |
 | Cómo está estructurada la BD | `DB_SCHEMA.md` |
 | Qué endpoint usar para X | `API_REFERENCE.md` |

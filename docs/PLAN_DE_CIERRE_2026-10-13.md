@@ -164,7 +164,7 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 75 | Lo que queda de ⑫ y ⑮ | Se hace antes de terminar: la siembra y el job de e2e (⑫), y E-5 y PER2-05 (⑮). No se aplaza con ⑨ ⑩ ⑪ ⑯ | No |
 | 76 | Quién aprueba los despliegues retenidos | Durante el cierre, el orquestador los aprueba desde el Chrome del PO, solo sobre un commit ya validado, y comprueba producción enseguida. Al final la retención resultó ser el vínculo de Railway con GitHub, que el PO volvió a conectar (`docs/DEPLOY_RUNBOOK.md` §6.0) | No |
 | 77 | Copia de la base antes del rediseño | Sin copia: son datos de prueba, y las dos tablas que borra la migración 016 tenían 0 filas, comprobado en solo lectura justo antes de desplegar (2026-11-02) | No |
-| 78 | Lo que solo puede hacer el PO | Activar Mabel-Gemma4 v1 en Configuración, desplegar Modal con `max_inputs` 32 y crear el cron del resumen diario quedan para más adelante; mientras tanto producción responde con Gemini | No |
+| 78 | Lo que solo puede hacer el PO | Activar Mabel-Gemma4 v1 en Configuración, desplegar Modal con `max_inputs` 32 y crear el cron del resumen diario quedan para más adelante; mientras tanto producción sigue con Gemini, el motor activo desde el 2026-09-27 (antes, del 20 al 27 de septiembre, había respondido Mabel-Gemma4). **Hecho el 2026-11-02**: Mabel-Gemma4 v1 es el motor activo, Modal sirve `max_inputs` 32 con la imagen fijada, y los dos crons están creados a mano | No |
 | 79 | La entrada, otra vez | Fuera el círculo con la cara de Mabel en todas las pantallas (supera esa parte de la 73); encima del título, el escudo de la UMB; la portada, el acceso, el registro y la recuperación de la contraseña, mitad y mitad. La lámina del panel rojo se queda | No |
 | 80 | La lámina de Mabel | Una polaroid: marco blanco cálido con el borde de abajo ancho y «Mabel» en cursiva, la foto en su ventana de papel fotográfico y la cinta con trama (2026-11-02) | No |
 | 81 | Las líneas del panel SOS | Por ahora basta el respaldo nacional (106, 123 y 155), que la aplicación usa cuando la configuración está vacía. `lineas_de_crisis_de_produccion.sql` queda para cuando Bienestar confirme su número (2026-11-02) | No |
@@ -172,6 +172,8 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 83 | La segunda capa, una vez por línea | Un evento y un panel por conversación y por línea: si la segunda capa ya contó una línea en esa conversación, que Mabel la vuelva a nombrar no deja otro evento ni abre otra vez el panel; una línea nueva sí, con su evento. La primera capa y el posfiltro no cambian (2026-11-02) | Sí |
 | 84 | La revisión clínica antes del piloto | Antes de invitar a los estudiantes, un administrador da de alta a una persona de Bienestar con el rol de revisión clínica (Usuarios → «Dar de alta a revisión clínica»). El consentimiento 3.4 promete que Bienestar ve la identidad detrás de cada evento «para poder comunicarse contigo», que «recibe cada mañana un aviso cuando hay eventos sin revisar» y que «puede pasar hasta un día» antes de que alguien lo vea; al 2026-11-02 no había ninguna cuenta con ese rol, y nadie veía los eventos. El texto no cambia (2026-11-02) | Sí |
 | 85 | Las copias de la base durante el piloto | Sin copias. Comprobado el 2026-11-02: la pestaña Backups del servicio Postgres en Railway no tiene ninguna, y el plan contratado no permite crearlas ni programarlas (pide Pro). Se recomendaba una copia semanal cifrada con `pg_dump` y el acceso de solo lectura (2026-11-02) | No |
+| 86 | Cómo se usa Mabel en el piloto | En una sesión guiada, acompañada por el equipo, con la encuesta al terminar. Como el arranque en frío medido el 2026-11-02 tardó 484 s, el equipo despierta el modelo unos diez minutos antes, abriendo Mabel en cualquier pantalla del estudiante (`docs/CAPACIDAD_MODAL_2026-09-26.md`, repetición del 2026-11-02: con 30 a la vez, sin errores y con una mediana de 6,4 s hasta la primera palabra) (2026-11-02) | — |
+| 87 | Malestar significativo durante el piloto | Quien lo note le ofrece el botón SOS, la Línea 106, la 123 y Bienestar UMB, y la persona decide si sigue en el estudio, sin ninguna consecuencia. La mayoría de edad basta con declararla en la convocatoria y confirmarla en la primera pregunta de la encuesta (2026-11-02) | Sí |
 
 La auditoría de la 82 y la 83 (2026-11-02): en una prueba del PO con Mabel v1 en producción, a «aaa», «hmmm», «me siento raro, espera» y «entiendo» Mabel contestó nombrando la Línea 106, con 3 eventos de la segunda capa y 3 paneles SOS sin ninguna señal del estudiante; contra el modelo real y con el corchete exacto de producción, nombró una línea en 1 de 16 respuestas a mensajes cortos con el bloque de líneas, y en 0 de 16 sin él.
 
@@ -288,6 +290,8 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 ## 5. Lo que hace el PO
 
 ### 5.1 Hoy
+
+**El día de la sesión guiada** (decisión 86): abrir Mabel en cualquier pantalla del estudiante unos diez minutos antes, para que el modelo despierte, que en frío puede tardar ocho minutos.
 
 **Antes de invitar a los estudiantes** (decisión 84): dar de alta a la persona de Bienestar desde Usuarios → «Dar de alta a revisión clínica». Sin esa cuenta nadie ve los eventos de riesgo, y el consentimiento 3.4 promete que Bienestar los revisa y recibe el aviso de cada mañana.
 
