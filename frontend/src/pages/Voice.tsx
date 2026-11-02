@@ -17,7 +17,6 @@ import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
-import { estadoDeError, formatApiError } from '../utils/apiError'
 import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
 import {
   MensajeNoEnviado,

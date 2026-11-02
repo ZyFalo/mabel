@@ -16,7 +16,6 @@ import {
   useChatStore,
 } from '../stores/chatStore'
 import AvisoDeTurno from '../components/chat/AvisoDeTurno'
-import { estadoDeError, formatApiError } from '../utils/apiError'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
 import { useAuthStore } from '../stores/authStore'
