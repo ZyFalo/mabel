@@ -1,8 +1,5 @@
 import { test, expect, type Page } from './fixtures'
-import { entrarComoEstudiante, crearSesion, respuestaDelSaludo } from './apoyo'
-
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
+import { entrarComoEstudiante, crearSesion, respuestaDelSaludo, CLAVE, CORREO } from './apoyo'
 
 /**
  * Quien navega con el teclado ve dónde está.
@@ -30,13 +27,17 @@ const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
  * más rápido. Medir el cambio es además más estricto que medir lo que hay: una
  * sombra que el control lleva siempre ya no pasa por marca de foco.
  */
-async function recorrerConTeclado(page: Page, pasos: number) {
+async function recorrerConTeclado(page: Page, pasos: number, hasta?: string) {
   const sinAnillo: string[] = []
   const paradas: string[] = []
+  // Con `hasta`, `pasos` es un tope: se tabula hasta la parada con ese nombre, que
+  // también se juzga, y se corta ahí (`llego`). Sin él, son exactamente `pasos`.
+  let llego = false
   // Una pulsación más: cada parada se juzga en la siguiente, cuando ya no
   // tiene el foco y se puede comparar.
   for (let i = 0; i <= pasos; i++) {
-    if (i < pasos) await page.keyboard.press('Tab')
+    const cierre = i === pasos || llego
+    if (!cierre) await page.keyboard.press('Tab')
     else await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
     const { juzgada, actual } = await page.evaluate(async (ultima) => {
       type Anterior = { cadena: Element[]; conFoco: string[]; nombre: string }
@@ -96,11 +97,13 @@ async function recorrerConTeclado(page: Page, pasos: number) {
         el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 28) || el.tagName
       w.__paradaDeFoco = { cadena: c, conFoco: foto(c), nombre }
       return { juzgada, actual: nombre }
-    }, i === pasos)
+    }, cierre)
     if (juzgada && !juzgada.marcada) sinAnillo.push(juzgada.nombre)
     if (actual) paradas.push(actual)
+    if (hasta !== undefined && actual === hasta) llego = true
+    if (cierre) break
   }
-  return { sinAnillo, paradas }
+  return { sinAnillo, paradas, llego }
 }
 
 test('en Inicio, cada parada del tabulador se ve', async ({ page }) => {
@@ -116,17 +119,44 @@ test('en Inicio, cada parada del tabulador se ve', async ({ page }) => {
   expect(sinAnillo, `sin marca de foco: ${sinAnillo.join(' · ')}`).toEqual([])
 })
 
+// Las paradas que se le dan al tabulador para llegar al cuadro del mensaje: un tope, no
+// una cuenta. Antes eran 12 fijas, y con muchas conversaciones en la barra lateral el
+// recorrido terminaba antes de llegar al cuadro y la prueba pasaba sin haberlo medido.
+const TOPE_DE_PARADAS = 150
+
 test('en el chat, cada parada del tabulador se ve', async ({ page }) => {
+  test.setTimeout(120_000)
   await page.setViewportSize({ width: 1280, height: 900 })
   const { token } = await entrarComoEstudiante(page, CORREO, CLAVE)
   const id = await crearSesion(page, token)
+  // Sin saludo que esperar: mientras Mabel saluda el cuadro está deshabilitado y el
+  // tabulador lo salta, y entonces no se llegaría a él por una razón que no es la medida.
+  await page.route(
+    (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
+    (r) => r.fulfill(respuestaDelSaludo(null)),
+  )
+  const saludo = page.waitForResponse((r) => r.url().endsWith('/greeting'))
   await page.goto(`/session/${id}/chat`)
+  await saludo
   await expect(page.getByRole('button', { name: /crisis sos/i }).first()).toBeVisible({
     timeout: 15000,
   })
+  await expect(page.getByRole('textbox', { name: 'Mensaje para Mabel' })).toBeEnabled({
+    timeout: 20000,
+  })
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
 
-  const { sinAnillo } = await recorrerConTeclado(page, 12)
+  const { sinAnillo, paradas, llego } = await recorrerConTeclado(
+    page,
+    TOPE_DE_PARADAS,
+    'Mensaje para Mabel',
+  )
+  // Hay que haber llegado: el cuadro donde se escribe es la parada que más importa, y sin
+  // esta exigencia, una barra lateral larga hacía que el recorrido acabara antes de él.
+  expect(
+    llego,
+    `no llegó al campo del mensaje en ${TOPE_DE_PARADAS} paradas del tabulador; recorrió: ${paradas.join(' · ')}`,
+  ).toBe(true)
   expect(sinAnillo, `sin marca de foco: ${sinAnillo.join(' · ')}`).toEqual([])
 })
 

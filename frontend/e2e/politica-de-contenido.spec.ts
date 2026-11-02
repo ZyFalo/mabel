@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Vigilancia } from './fixtures'
-import { crearSesion, entrarComoEstudiante } from './apoyo'
+import { crearSesion, entrarComoEstudiante, CLAVE, CORREO } from './apoyo'
 import { entrarComoPersonal, esperarQuietud } from './apoyo-panel'
 
 /**
@@ -32,9 +32,6 @@ test.use({
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
   },
 })
-
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 
 /**
  * Da por vista la violación que la prueba provocó a propósito y la borra del vigilante.

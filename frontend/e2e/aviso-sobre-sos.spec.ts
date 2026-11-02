@@ -1,8 +1,5 @@
 import { test, expect, type Page } from './fixtures'
-import { entrarComoEstudiante, crearSesion, respuestaDelSaludo } from './apoyo'
-
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
+import { entrarComoEstudiante, crearSesion, respuestaDelSaludo, CLAVE, CORREO } from './apoyo'
 
 /**
  * Un aviso no tapa el botón SOS en el chat del móvil (DEF-01, 2026-10-17).

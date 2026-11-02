@@ -295,6 +295,33 @@ La prueba de la limpieza de los datos de prueba (`tests/postgres/test_limpieza_d
 
 Si `alembic check` dice «New upgrade operations detected», un modelo cambió sin su migración. Si `downgrade base` falla, hay un `downgrade()` que no se puede ejecutar. `alembic check` **no ve** las restricciones CHECK ni el predicado de los índices parciales (el paso 3 del bloque anterior: autogenerate tampoco): esos cambios se prueban a mano o con una prueba en `backend/tests/postgres/`. Si `PRUEBAS_POSTGRES_URL` apunta a una base que no se llama como una desechable (la de desarrollo, `mabel_ia`), las pruebas `postgres` se niegan a correr, y con `PRUEBAS_POSTGRES_OBLIGATORIAS=1` fallan la recolección diciéndolo.
 
+### 9.ter Correr las pruebas de extremo a extremo (e2e)
+
+Las e2e de `frontend/e2e/` (Playwright) corren contra **una base desechable que se siembra sola**, no contra la de desarrollo (cambio `ci-completo`, 2026-11-02; `docs/TESTING_STRATEGY.md` §4.4). Una sola orden: Playwright levanta el modelo falso, el backend conectado a él y a esa base, y Vite, y antes de la primera prueba migra la base y la deja en un estado conocido (`backend/scripts/sembrar_e2e.py`).
+
+```bash
+# 1. UNA VEZ: una base desechable para las e2e. El nombre tiene que llevar «prueba» o «test»:
+#    la siembra BORRA y recrea cuentas con una contraseña conocida y se niega ante cualquier otra,
+#    la de desarrollo (mabel_ia) incluida. Vale el Postgres nativo (5432) o el de la compose (5433).
+createdb mabel_e2e_prueba            # o: psql -c 'create database mabel_e2e_prueba'
+
+# 2. La serie. E2E_DATABASE_URL es la URL de esa base, con la credencial de tu .env.
+#    Necesita el .env de la raíz (JWT_SECRET) y el entorno virtual del backend (o E2E_PYTHON).
+cd frontend
+E2E_DATABASE_URL=postgresql+asyncpg://USUARIO:CLAVE@localhost:5432/mabel_e2e_prueba npx playwright test
+
+# Un archivo, o con el relleno (40 estudiantes, conversaciones, eventos y reportes de más,
+# con fechas de antes y de después: el veredicto no puede cambiar)
+E2E_DATABASE_URL=… npx playwright test e2e/panel-estados.spec.ts
+E2E_DATABASE_URL=… E2E_RELLENO=40 npx playwright test
+```
+
+- **La cuenta** de las pruebas es la de `frontend/e2e/cuenta-de-pruebas.json` (la única; cumple la política del registro). La siembra la crea cada vez con un id nuevo. El personal (una cuenta `admin` y una `clinical_reviewer`) recibe una contraseña aleatoria que se descarta: las pruebas del panel entran con `backend/scripts/token_de_prueba.py`.
+- **No hay nada que levantar a mano.** Fuera del CI, Playwright reutiliza lo que ya esté en el 8000, el 5173 o el 8031. Si el 8000 es **el backend de desarrollo** (conectado a otra base), la comprobación de `e2e/preparar-la-base.ts` detiene la corrida antes de la primera prueba, diciendo que ese backend no acepta la cuenta sembrada: páralo y deja que Playwright arranque el suyo.
+- **Sin `E2E_DATABASE_URL`**, la siembra usa `DATABASE_URL` (del entorno o de `.env`) y se niega si no es una base desechable.
+- **El proyecto `build`** (la política de contenido, `docs/TESTING_STRATEGY.md` §4.6) se monta igual, con `E2E_BUILD=1 npx playwright test --project=build` después de copiar el build a `backend/static`.
+- Lo mismo corre en el CI a demanda: job `e2e` (`docs/TESTING_STRATEGY.md` §5).
+
 ---
 
 ## 10. Troubleshooting frecuente

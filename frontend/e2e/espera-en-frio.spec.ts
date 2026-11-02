@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Route } from './fixtures'
 import { COLD_WAIT_HINT, COLD_WAIT_IN_WORDS, COLD_WAIT_SECONDS } from '../src/constants/llmWait'
-import { respuestaDelSaludo } from './apoyo'
+import { respuestaDelSaludo, CLAVE, CORREO } from './apoyo'
 
 /**
  * La espera en un arranque en frío, en el navegador y con el reloj falso.
@@ -35,8 +35,6 @@ import { respuestaDelSaludo } from './apoyo'
  */
 
 const API = 'http://localhost:8000/api/v1'
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 const SALUDO = 'Hola, qué bueno verte por aquí. ¿Cómo llegas hoy?'
 /**
  * El error del servidor cuando el arranque en frío pasa de su plazo

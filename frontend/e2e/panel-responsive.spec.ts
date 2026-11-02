@@ -1,5 +1,10 @@
 import { expect, test, type Page } from './fixtures'
-import { entrarComoPersonal, esperarQuietud, type RolDePersonal } from './apoyo-panel'
+import {
+  botonDeLaFichaDelSegundoEstudiante,
+  entrarComoPersonal,
+  esperarQuietud,
+  type RolDePersonal,
+} from './apoyo-panel'
 import {
   TAMANOS_DEL_PANEL,
   defectos,
@@ -26,9 +31,11 @@ import {
  * ni axe lo ve.
  *
  * Solo Chromium: WebKit no está instalado ni declarado en `playwright.config.ts`.
- * Requiere el entorno local levantado y una cuenta activa de cada rol de
- * personal: ver `apoyo-panel.ts`. Las pantallas que necesitan una fila (un
- * evento, un reporte) se saltan si la base local no la tiene.
+ * Requiere la base sembrada (`backend/scripts/sembrar_e2e.py`, que `npx
+ * playwright test` lanza antes de la primera prueba) y el personal entra con un
+ * token firmado: ver `apoyo-panel.ts`. Las pantallas que necesitan una fila (un
+ * evento, un reporte) la tienen siempre: si falta, la prueba falla y dice cuál,
+ * en vez de saltarse y dejar en verde algo que no se midió.
  */
 
 interface Pantalla {
@@ -55,7 +62,10 @@ async function desplegarLaPrimera(page: Page) {
   const fila = page
     .locator('main button[aria-expanded="false"]:not(.filtros-plegables__boton)')
     .first()
-  test.skip((await fila.count()) === 0, 'la base local no tiene filas en esta pantalla')
+  await expect(
+    fila,
+    'la pantalla no tiene ninguna fila que desplegar: la siembra debería haber dejado alguna',
+  ).toBeVisible()
   await fila.click()
   await esperarQuietud(page)
 }
@@ -80,10 +90,7 @@ const PANTALLAS: Pantalla[] = [
     rol: 'admin',
     ruta: '/admin/users',
     preparar: async (page) => {
-      await page
-        .getByRole('button', { name: /abrir la ficha/ })
-        .first()
-        .click()
+      await (await botonDeLaFichaDelSegundoEstudiante(page)).click()
       const ficha = page.getByRole('dialog', { name: /Detalle de usuario/ })
       await expect(ficha).toBeVisible()
       await ficha.getByRole('button', { name: 'Acciones sobre la cuenta' }).click()
@@ -140,11 +147,10 @@ const PANTALLAS: Pantalla[] = [
       await desplegarLaPrimera(page)
       // La identidad llega con su propia petición al desplegar.
       const verFicha = page.getByRole('button', { name: /Ver ficha del estudiante/ }).first()
-      await verFicha.waitFor({ timeout: 5_000 }).catch(() => {})
-      test.skip(
-        (await verFicha.count()) === 0,
-        'el primer evento de la base local no tiene estudiante',
-      )
+      await expect(
+        verFicha,
+        'el primer evento de la cola no tiene estudiante: todos los que deja la siembra lo tienen',
+      ).toBeVisible({ timeout: 10_000 })
       await verFicha.click()
       await expect(
         page.getByRole('dialog', { name: 'Ficha del estudiante', exact: true }),

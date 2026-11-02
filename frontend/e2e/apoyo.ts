@@ -1,6 +1,32 @@
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import type { Locator, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
+
+/**
+ * La cuenta de pruebas: una sola, en `cuenta-de-pruebas.json`.
+ *
+ * Es el único sitio de `frontend/e2e/` que la conoce. La leen la siembra de la
+ * base (`backend/scripts/sembrar_e2e.py`), que la crea, y todas las pruebas, que
+ * entran con ella; `backend/tests/test_sembrar_e2e.py` comprueba que cumple las
+ * mismas reglas que el registro y que ningún otro archivo declara la suya. Hasta
+ * el 2026-11-02 cada una de las 26 specs repetía una cuenta que el registro de
+ * hoy rechaza (dominio retirado, contraseña sin carácter especial).
+ *
+ * `E2E_EMAIL` y `E2E_PASSWORD` pueden sustituirla, por ejemplo para medir contra
+ * un backend local que tenga otra. Nada más las lee.
+ */
+export interface CuentaDePruebas {
+  email: string
+  password: string
+  display_name: string
+  segundo_estudiante: { email: string; display_name: string; cohort: string }
+}
+
+export const CUENTA: CuentaDePruebas = JSON.parse(
+  readFileSync(new URL('./cuenta-de-pruebas.json', import.meta.url), 'utf8'),
+)
+export const CORREO = process.env.E2E_EMAIL ?? CUENTA.email
+export const CLAVE = process.env.E2E_PASSWORD ?? CUENTA.password
 
 /**
  * Los anchos que de verdad importan para el piloto.
@@ -51,6 +77,84 @@ export async function entrarComoEstudiante(page: Page, email: string, password: 
     [token, JSON.stringify(user)],
   )
   return { token, user }
+}
+
+/** Las preferencias de una cuenta tal como las devuelve `GET /preferences/me`. */
+export interface Preferencias {
+  save_history: boolean
+  ui_language: string
+  tts_voice: string | null
+  accessibility: Record<string, unknown> | null
+  checkin_enabled: boolean
+  preferred_chat_mode: string
+}
+
+const API_DE_PREFERENCIAS = 'http://localhost:8000/api/v1'
+
+/** Las preferencias de la cuenta de pruebas ahora mismo, leídas por la API. */
+export async function leerPreferencias(request: APIRequestContext): Promise<Preferencias> {
+  const acceso = await request.post(`${API_DE_PREFERENCIAS}/auth/login`, {
+    data: { email: CORREO, password: CLAVE },
+  })
+  if (!acceso.ok()) throw new Error(`login falló: ${acceso.status()} ${await acceso.text()}`)
+  const { access_token: token } = await acceso.json()
+  const lectura = await request.get(`${API_DE_PREFERENCIAS}/preferences/me`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!lectura.ok()) throw new Error(`no se pudieron leer las preferencias: ${lectura.status()}`)
+  return (await lectura.json()) as Preferencias
+}
+
+/**
+ * Deja las preferencias de la cuenta de pruebas como estaban en `instantanea`.
+ *
+ * `PUT /preferences` ignora los campos nulos, así que un `tts_voice` nulo no se
+ * escribe: la cuenta sembrada no lo tiene, y ninguna prueba lo cambia.
+ */
+export async function devolverPreferencias(request: APIRequestContext, instantanea: Preferencias) {
+  const acceso = await request.post(`${API_DE_PREFERENCIAS}/auth/login`, {
+    data: { email: CORREO, password: CLAVE },
+  })
+  if (!acceso.ok()) throw new Error(`login falló: ${acceso.status()} ${await acceso.text()}`)
+  const { access_token: token } = await acceso.json()
+  const { tts_voice: voz, ...resto } = instantanea
+  const respuesta = await request.put(`${API_DE_PREFERENCIAS}/preferences`, {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { ...resto, ...(voz === null ? {} : { tts_voice: voz }) },
+  })
+  if (!respuesta.ok())
+    throw new Error(`no se pudieron devolver las preferencias: ${respuesta.status()}`)
+}
+
+/** Lo único que `conservarLasPreferencias` pide de `test`: sus dos ganchos, con la fixture `request`. */
+interface PruebaConGanchos {
+  beforeEach(gancho: (args: { request: APIRequestContext }) => Promise<void>): void
+  afterEach(gancho: (args: { request: APIRequestContext }) => Promise<void>): void
+}
+
+/**
+ * Las pruebas de este archivo (o de este `describe`) que cambian las preferencias de
+ * la cuenta compartida las dejan como estaban, pase o falle la prueba (Q-6).
+ *
+ * Lee las preferencias por la API antes de cada prueba y las devuelve después, en
+ * `afterEach`, que Playwright ejecuta aunque la prueba falle. Hasta el 2026-11-02
+ * cinco pruebas de tres archivos (`autoguardado`, `aviso-sobre-ajustes`,
+ * `objetivos-tactiles`) deshacían su cambio en las últimas líneas del cuerpo: si
+ * fallaban antes, la cuenta quedaba en el estado contrario al que esperan las
+ * siguientes, y el fallo se contagiaba. Va en serie (`workers: 1`) precisamente
+ * porque comparten esta cuenta.
+ *
+ * Recibe `test` y no lo importa para que `apoyo.ts` siga cargándose desde el
+ * `globalSetup`, donde no hay pruebas.
+ */
+export function conservarLasPreferencias(prueba: PruebaConGanchos) {
+  let instantanea: Preferencias | undefined
+  prueba.beforeEach(async ({ request }) => {
+    instantanea = await leerPreferencias(request)
+  })
+  prueba.afterEach(async ({ request }) => {
+    if (instantanea) await devolverPreferencias(request, instantanea)
+  })
 }
 
 /**

@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from './fixtures'
-import { entrarComoEstudiante } from './apoyo'
+import { entrarComoEstudiante, CLAVE, CORREO } from './apoyo'
 
 /**
  * El panel SOS se abre cuando Mabel deriva a una línea de crisis (cambio
@@ -20,8 +20,6 @@ import { entrarComoEstudiante } from './apoyo'
 
 const API = 'http://localhost:8000/api/v1'
 const MODELO_FALSO = process.env.E2E_MODELO_FALSO ?? 'http://127.0.0.1:8031'
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 const MARCA = '[e2e:derivacion]'
 /** La respuesta del modelo falso a un mensaje con la marca. */
 const DERIVACION = /¿Estás en un lugar seguro ahora mismo\? Si lo necesitas, llama a la Línea 106/

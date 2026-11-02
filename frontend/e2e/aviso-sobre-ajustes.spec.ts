@@ -1,8 +1,8 @@
 import { test, expect } from './fixtures'
-import { entrarComoEstudiante } from './apoyo'
+import { conservarLasPreferencias, entrarComoEstudiante, CLAVE, CORREO } from './apoyo'
 
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
+// La prueba cambia una preferencia de la cuenta compartida: la deja como estaba aunque falle (Q-6).
+conservarLasPreferencias(test)
 
 /**
  * En móvil, el aviso de preferencias no puede tapar los controles de Ajustes.
@@ -37,7 +37,6 @@ test('el aviso no tapa las pestañas ni la X de Ajustes en móvil', async ({ pag
 
   const interruptor = page.getByRole('switch', { name: /check-in emocional/i })
   await expect(interruptor).toBeVisible({ timeout: 10000 })
-  const antes = await interruptor.getAttribute('aria-checked')
   await interruptor.click()
   await expect(page.getByText('Preferencias guardadas').first()).toBeVisible({ timeout: 10000 })
 
@@ -88,8 +87,4 @@ test('el aviso no tapa las pestañas ni la X de Ajustes en móvil', async ({ pag
     tapados,
     `hay controles de Ajustes que no responden con el aviso en pantalla: ${JSON.stringify(tapados)}`,
   ).toEqual([])
-
-  // Dejar la preferencia como estaba.
-  await interruptor.click()
-  await expect(interruptor).toHaveAttribute('aria-checked', antes ?? 'true')
 })

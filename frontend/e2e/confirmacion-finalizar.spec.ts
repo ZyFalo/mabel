@@ -1,8 +1,5 @@
 import { test, expect } from './fixtures'
-import { entrarComoEstudiante, crearSesion } from './apoyo'
-
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
+import { entrarComoEstudiante, crearSesion, CLAVE, CORREO } from './apoyo'
 
 /**
  * La confirmación de finalizar tapa de verdad lo que hay detrás.

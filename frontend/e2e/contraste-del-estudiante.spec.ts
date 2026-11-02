@@ -1,6 +1,13 @@
 import { test, expect, type Page } from './fixtures'
 import type * as Axe from 'axe-core'
-import { crearSesion, entrarComoEstudiante, inyectarAxe, respuestaDelSaludo } from './apoyo'
+import {
+  crearSesion,
+  entrarComoEstudiante,
+  inyectarAxe,
+  respuestaDelSaludo,
+  CLAVE,
+  CORREO,
+} from './apoyo'
 import { esperarQuietud } from './apoyo-panel'
 
 /**
@@ -22,9 +29,6 @@ import { esperarQuietud } from './apoyo-panel'
  * `esperarQuietud` antes de medir: axe mide mal a mitad de una animación, y
  * la primera auditoría del panel dio dos falsos «serios» por eso.
  */
-
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 
 /**
  * Como `esperarQuietud`, sin esperar a las animaciones infinitas: el modo voz

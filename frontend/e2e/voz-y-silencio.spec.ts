@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures'
-import { entrarComoEstudiante, respuestaDelSaludo } from './apoyo'
+import { entrarComoEstudiante, respuestaDelSaludo, CLAVE, CORREO } from './apoyo'
 
 /**
  * Quién decide si Mabel habla, y que la conversación siga cuando no habla.
@@ -25,8 +25,6 @@ import { entrarComoEstudiante, respuestaDelSaludo } from './apoyo'
  */
 
 const API = 'http://localhost:8000/api/v1'
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 const RESPUESTA = 'Te escucho con calma y sin prisa hoy'
 
 // Las pruebas cambian las preferencias de una misma cuenta: en paralelo se

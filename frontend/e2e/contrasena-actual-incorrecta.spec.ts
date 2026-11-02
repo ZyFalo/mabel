@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures'
-import { entrarComoEstudiante, rellenarCambioDeContrasena } from './apoyo'
+import { entrarComoEstudiante, rellenarCambioDeContrasena, CLAVE, CORREO } from './apoyo'
 
 /**
  * Equivocarse en la contraseña actual no cierra la sesión.
@@ -22,9 +22,6 @@ import { entrarComoEstudiante, rellenarCambioDeContrasena } from './apoyo'
  * rechaza y la cuenta de pruebas no cambia. El intento fallido cuenta para el
  * límite de R-4, y el siguiente inicio de sesión de las pruebas lo borra.
  */
-
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 
 test('en Ajustes, una contraseña actual equivocada se avisa y la sesión sigue abierta', async ({
   page,

@@ -1,10 +1,17 @@
 import { test, expect, type Page } from './fixtures'
-import { entrarComoEstudiante, medirZonaPulsable } from './apoyo'
+import {
+  conservarLasPreferencias,
+  entrarComoEstudiante,
+  medirZonaPulsable,
+  CLAVE,
+  CORREO,
+} from './apoyo'
 
 const API = 'http://localhost:8000/api/v1'
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 const MINIMO = 24
+
+// La última prueba cambia una preferencia de la cuenta compartida: la deja como estaba aunque falle (Q-6).
+conservarLasPreferencias(test)
 
 /**
  * Todo lo que se pulsa con el dedo mide al menos 24×24.
@@ -132,8 +139,6 @@ test('la × del aviso, y los botones de la barra lateral que ya cumplían', asyn
 
   await exigirMinimo(page, 'button[aria-label="Cerrar aviso"]', 'la × del aviso')
 
-  // Dejar la preferencia como estaba.
+  // El clic cambió la preferencia. Devolverla es cosa del `afterEach` de arriba.
   await expect(interruptor).toHaveAttribute('aria-checked', antes === 'true' ? 'false' : 'true')
-  await interruptor.click()
-  await expect(interruptor).toHaveAttribute('aria-checked', antes ?? 'true')
 })

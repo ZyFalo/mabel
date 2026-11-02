@@ -1448,7 +1448,7 @@ Seis fases. De la 0 a la 4 cambiaron la interfaz; la 5 la verificó con herramie
 - **Alcance en estados: 24 con axe** al medirse, que es donde más se escondían los fallos (uno era «Métricas → Estudio», retirado con la decisión 63):
   - la ficha de usuario, abierta y con sus cinco diálogos (seis estados);
   - la acción masiva, una búsqueda sin resultados y el listado con el servidor caído;
-  - las filas desplegadas de Reportes y de la Bitácora, que la prueba salta si la base local no tiene filas;
+  - las filas desplegadas de Reportes y de la Bitácora, que la siembra de las e2e deja siempre (hasta el 2026-11-02 la prueba se saltaba si la base local no tenía filas; ahora falla y dice qué falta);
   - la cola por grupos, en lista y con el servidor caído;
   - la ficha del estudiante vista por revisión clínica;
   - Métricas → Estudio **con** resultados y Métricas → Seguridad con un grupo elegido (este último, del 2026-09-26, R2-1);

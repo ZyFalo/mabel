@@ -12,7 +12,7 @@ import type * as Axe from 'axe-core'
  * tiene); que el diálogo pasa axe con el contraste encendido, que en jsdom no se
  * puede medir; y que cabe en un móvil.
  *
- * **Con una cuenta creada para la prueba, nunca la compartida de `E2E_EMAIL`**:
+ * **Con una cuenta creada para la prueba, nunca la compartida de `cuenta-de-pruebas.json`**:
  * la supresión borra de verdad, y la cuenta compartida es de otras pruebas. La
  * cuenta se crea por la API, con tres conversaciones —una de ellas oculta y una
  * con un mensaje— y se elimina al terminar.
