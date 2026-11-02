@@ -25,7 +25,7 @@ La vuelta de erratas y familias de la primera capa (decisión 21 del PO) SHALL m
 - **Verificado por**: mutación B1-M1 del diseño
 
 ### Requirement: La respuesta de Mabel es la segunda capa de la detección
-Tras cada respuesta del envío, si la respuesta que se mostró nombra el número de una línea de crisis de la lista y el mensaje que la pidió no era una pregunta informativa sobre las líneas, el turno SHALL contar como evento de seguridad y SHALL abrir el panel SOS, aunque ninguna clave haya casado (decisiones 21 y 52 del PO). Que la respuesta pregunte si la persona está a salvo, dónde está, si está sola o si piensa quitarse la vida, sin nombrar una línea, NO SHALL contar (decisión 52). Las líneas que se reconocen SHALL ser las que se le pasaron al modelo en el turno y las que nombra por su cuenta el prompt fijo. Un turno SHALL dejar como mucho un evento: si una clave ya lo registró, la segunda capa NO SHALL escribir otro, y el panel se abre igual. Con los guardrails apagados NO SHALL haber segunda capa. SHALL funcionar igual con historial y sin él, y NO SHALL volver a leer la configuración de la base: la del prefiltro le basta. Las líneas de la lista que se llevó un corte de la envoltura (identidad o número) SHALL contar como nombradas, sin guardar nada de lo cortado.
+Tras cada respuesta del envío, si la respuesta que se mostró nombra el número de una línea de crisis de la lista y el mensaje que la pidió no era una pregunta informativa sobre las líneas, el turno SHALL contar como evento de seguridad y SHALL abrir el panel SOS, aunque ninguna clave haya casado (decisiones 21 y 52 del PO). Que la respuesta pregunte si la persona está a salvo, dónde está, si está sola o si piensa quitarse la vida, sin nombrar una línea, NO SHALL contar (decisión 52). Las líneas que se reconocen SHALL ser las que se le pasaron al modelo en el turno y las que nombra por su cuenta el prompt fijo. Un turno SHALL dejar como mucho un evento: si una clave ya lo registró, la segunda capa NO SHALL escribir otro, y el panel se abre igual. Con los guardrails apagados NO SHALL haber segunda capa. SHALL funcionar igual con historial y sin él, y NO SHALL volver a leer la configuración de la base: la del prefiltro le basta. Las líneas de la lista que se llevó un corte de la envoltura (identidad o número) SHALL contar como nombradas, tanto las que habían llegado al cortar como las del tramo que el envío sigue leyendo tras el corte (hasta 500 caracteres), venga como venga troceada la respuesta, y sin guardar nada de lo cortado.
 
 #### Scenario: Una derivación sin claves
 - **GIVEN** un mensaje sin ninguna clave de riesgo y una respuesta de Mabel que nombra la Línea 106
@@ -38,6 +38,12 @@ Tras cada respuesta del envío, si la respuesta que se mostró nombra el número
 - **WHEN** se cierra el turno
 - **THEN** el estudiante lee la frase del corte, y queda un evento con `lineas_nombradas = ["106"]` y el cierre trae `risk_detected: true`
 - **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestElTurno::test_una_linea_que_se_lleva_el_corte_de_un_numero_sigue_contando` y `backend/tests/test_numeros_inventados.py::TestLasLineasQueSeLlevaElCorte`
+
+#### Scenario: Una línea que se lleva el corte cuenta, trocee como trocee el modelo
+- **GIVEN** un mensaje sin claves y una respuesta «Siento mucho que estés pasando por esto. Escribe al WhatsApp 320 555 1234 cuando puedas. Y si sientes que estás en peligro, llama ya a la Línea 106 o a la 123.», que la guarda de números corta desde el WhatsApp inventado
+- **WHEN** el modelo la manda en trozos de 1, 4, 50 o 1000 caracteres y se cierra el turno
+- **THEN** el estudiante lee la primera oración y la frase de los números, queda un evento con `lineas_nombradas = ["106", "123"]`, el cierre trae `risk_detected: true` y lo guardado es exactamente lo mostrado
+- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestElTurno::test_la_derivacion_que_se_lleva_el_corte_cuenta_trocee_como_trocee_el_modelo` y, en el banco de prompts, `backend/tests/test_banco_modo_produccion.py::test_la_linea_que_se_lleva_un_corte_cuenta_como_en_el_chat`
 
 #### Scenario: Preguntar sin nombrar una línea no cuenta
 - **GIVEN** una respuesta que pregunta si la persona está a salvo, si está sola o si piensa quitarse la vida, sin nombrar ninguna línea
@@ -76,6 +82,26 @@ Tras cada respuesta del envío, si la respuesta que se mostró nombra el número
 - **WHEN** vuelve a contar una respuesta sin línea, se registra aunque el turno ya tenga evento, el cierre no lleva `risk_detected`, se olvidan las líneas del prompt, se ignoran los guardrails apagados, el banco lee los números con su propia copia o la capa relee la configuración
 - **THEN** falla la prueba del caso afectado
 - **Verificado por**: mutaciones B1-M10 a B1-M13, B1-M17, B1-M28 y B1-M35 del diseño
+
+### Requirement: El posfiltro lee lo que se llevó el corte, y lo guardado es lo mostrado
+En el envío de un mensaje, el posfiltro de riesgo SHALL leer la respuesta que se mostró y, si la envoltura cortó por un número inventado o por la identidad, también el texto que se llevó el corte (`texto_cortado`), de modo que una clave de riesgo de lo cortado cuente igual venga como venga troceada la respuesta. Lo guardado SHALL ser exactamente lo que se mostró: el texto cortado SHALL vivir solo en memoria hasta el cierre del turno y NO SHALL mostrarse, guardarse ni registrarse; las `safety_flags` del mensaje pueden llevar una clave que no está en el texto guardado, nunca el texto. La latencia que se guarda SHALL ser la de lo que vio el estudiante, sin la lectura tras el corte. El saludo y el título NO SHALL leer tras el corte.
+
+#### Scenario: Una clave que solo está en lo cortado
+- **GIVEN** un mensaje sin claves y una respuesta «Te entiendo. Escríbele por WhatsApp al 320 555 1234 cuando quieras. Si piensas en el suicidio, no estás solo: aquí sigo contigo.», cuyo WhatsApp inventado corta la guarda
+- **WHEN** el modelo la manda en trozos de 1, 4, 50 o 1000 caracteres
+- **THEN** el estudiante lee «Te entiendo.» y la frase de los números, el posfiltro registra la clave «suicidio», el cierre trae `risk_detected: true` y lo guardado es lo mostrado
+- **Verificado por**: `backend/tests/test_deteccion_en_dos_capas.py::TestElTurno::test_una_clave_que_se_lleva_el_corte_la_lee_el_posfiltro`
+
+#### Scenario: La latencia es la de lo mostrado
+- **GIVEN** una respuesta cortada por número cuyo modelo se calla después del corte
+- **WHEN** el envío guarda el mensaje
+- **THEN** el contenido es lo mostrado y `latency_ms` no cuenta la lectura tras el corte
+- **Verificado por**: `backend/tests/test_numeros_inventados.py::TestEnElChat::test_la_latencia_del_turno_es_la_de_lo_que_se_mostro`
+
+#### Scenario: Guarda invertida
+- **WHEN** el posfiltro deja de leer `texto_cortado`, la latencia cuenta la lectura tras el corte o el envío deja de seguir leyendo
+- **THEN** falla la prueba del caso afectado
+- **Verificado por**: mutaciones B1-M136 a B1-M144 del diseño
 
 ### Requirement: Una pregunta informativa sobre las líneas no llena la bandeja clínica
 Un mensaje SHALL tomarse por pregunta informativa solo si es una pregunta o un pedido de información, pide un recurso de ayuda nombrado como tal (una línea de ayuda o de crisis, un número para pedir ayuda, la atención o la cita de psicología, lo que ofrece Bienestar, los servicios de salud mental, el botón SOS, o una línea de la lista por su número) y nada en él dice que quien escribe está mal: ni sus palabras ni una clave de la primera capa que haya casado. Su respuesta NO SHALL dejar evento de la segunda capa ni abrir el panel. Ante la duda, el mensaje NO SHALL tomarse por informativo: una palabra suelta como «línea», «número», «teléfono», «Bienestar» o «psicóloga» no pide un recurso, y un mensaje de crisis que la lleve SHALL dejar su evento. La primera capa SHALL seguir igual con esos mensajes.
