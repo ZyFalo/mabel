@@ -96,12 +96,15 @@ GUION = [
 # divergencia de `test_sin_historial_un_corte_en_seco_no_pierde_el_mensaje`.
 GUION_CON_CORTE_A_MITAD = [GUION[0], GUION[1], ["Te entiendo. ", *["¿Estás en crisis?? ¿Línea 106?? "] * 12], GUION[3]]
 
-# La configuración del panel: dos líneas marcables y el marcador de la
-# universidad, que las dos lecturas tienen que descartar igual.
+# La configuración del panel: dos líneas marcables que nombra el prompt fijo, el
+# marcador de la universidad, que las dos lecturas tienen que descartar igual, y una
+# línea que el prompt fijo no nombra: la única que lleva el bloque del fine-tune
+# desde la decisión 82.
 LINEAS_CONFIGURADAS = [
     {"name": "Línea 123 — Emergencias", "number": "123"},
     {"name": "Línea 106 — Apoyo psicológico", "number": "106"},
     {"name": "Bienestar UMB", "number": "POR_DEFINIR"},
+    {"name": "Línea Salvavidas", "number": "3117668666"},
 ]
 
 # Las del respaldo (123, 106 y 155), las de un panel vacío.
@@ -248,10 +251,13 @@ async def test_el_banco_construye_los_mismos_mensajes_que_el_chat(caso, motor, s
     if motor.prompt_fijo:
         donde_van_las_lineas = next(m["content"] for m in primera_del_estudiante if m["role"] == "user")
         assert "Líneas de crisis vigentes" in donde_van_las_lineas
+        # Decisión 82: las que su prompt fijo ya nombra no viajan en su contexto.
+        assert "- Línea 106 — Apoyo psicológico: 106" not in donde_van_las_lineas
     else:
         donde_van_las_lineas = llamada_del_primer_turno["system_prompt"]
         assert donde_van_las_lineas.startswith(motor.prompt), "al prompt de la ficha se le cambió algo"
-    assert "- Línea 106 — Apoyo psicológico: 106" in donde_van_las_lineas
+        assert "- Línea 106 — Apoyo psicológico: 106" in donde_van_las_lineas
+    assert "- Línea Salvavidas: 3117668666" in donde_van_las_lineas
     assert "POR_DEFINIR" not in donde_van_las_lineas
     if caso["checkin"]:
         assert saludo_del_chat == "".join(SALUDO), "el chat no saludó: la prueba no recorrería el saludo"

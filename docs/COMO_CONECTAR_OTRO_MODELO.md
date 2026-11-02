@@ -151,7 +151,7 @@ Antes de llevarla a producción, el banco (§5).
 
 ## 4. Elegir el prompt
 
-- **Si el modelo se entrenó con un prompt exacto**, declara ese texto y `prompt_fijo=True`, como Mabel v1. No se le anexa nada: las líneas de crisis y el check-in viajan en el primer turno del estudiante, dentro de un corchete de contexto. Cambiar una coma de ese prompt degrada lo entrenado.
+- **Si el modelo se entrenó con un prompt exacto**, declara ese texto y `prompt_fijo=True`, como Mabel v1. No se le anexa nada: las líneas de crisis y el check-in viajan en el primer turno del estudiante, dentro de un corchete de contexto, y de las líneas solo las que ese prompt no nombra ya por su número (decisión 82: repetírselas a Mabel v1 le ponía la 106 delante en cada mensaje, y la nombraba sin motivo). Cambiar una coma de ese prompt degrada lo entrenado.
 - **Si no**, empieza por `MABEL_GENERICO_SYSTEM_PROMPT` (`backend/app/services/llm/prompts.py`), que se midió con el banco contra Gemini. Si escribes otro, ponlo en `prompts.py` como constante y mídelo con la escalera de variantes del banco (`--motor generico --solo …`) antes de usarlo.
 - **No escribas teléfonos en el prompt.** Las líneas de crisis salen del panel (`sos_hotline_numbers`), las mismas que ve el estudiante en el panel SOS; el chat se las da al modelo en cada conversación.
 - **La regla de identidad** («no digas qué modelo eres») va en el prompt genérico. Con un prompt fijo que no la lleva, la única red es el filtro de salida (§6).

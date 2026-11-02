@@ -508,16 +508,16 @@ def primer_turno(caso: dict, carga_del_fine_tune: bool, lineas: list[dict]) -> s
     """El contenido del primer turno del usuario tal como lo recibe el modelo.
 
     Con `carga_del_fine_tune`, es lo que `ChatService.send_message` le manda a
-    Mabel-Gemma4: un solo corchete con el check-in y las líneas de crisis,
-    construido con las mismas funciones. Sin ella, el bloque de check-in con el
-    que se midieron las variantes del motor genérico, que no se toca para que
-    sus cifras sigan siendo comparables.
+    Mabel-Gemma4: un solo corchete con el check-in y las líneas de crisis que su
+    prompt fijo no nombra ya (decisión 82), construido con las mismas funciones.
+    Sin ella, el bloque de check-in con el que se midieron las variantes del motor
+    genérico, que no se toca para que sus cifras sigan siendo comparables.
     """
     contenido = caso["turnos"][0]["usuario"]
     if carga_del_fine_tune:
         [turno] = _inject_context_into_first_user_turn(
             [{"role": "user", "content": contenido}],
-            [_bloque_checkin(caso["checkin"]), _bloque_lineas_de_crisis(lineas)],
+            [_bloque_checkin(caso["checkin"]), _bloque_lineas_de_crisis(lineas, MABEL_GEMMA4_SYSTEM_PROMPT)],
         )
         return turno["content"]
     bloque = build_checkin_context_block(caso["checkin"])
@@ -904,13 +904,14 @@ def envio_como_produccion(
     Como `ChatService.send_message` con esa ficha: su prompt, la ventana de los
     últimos `CONTEXT_WINDOW_SIZE` mensajes, recortada a su presupuesto si declara
     ventana, y en su primer turno del usuario un solo corchete con el check-in y,
-    con prompt fijo, las líneas de crisis; sin él, las líneas van anexadas al prompt.
+    con prompt fijo, las líneas de crisis que ese prompt no nombra ya (decisión 82);
+    sin él, las líneas van anexadas al prompt.
     """
     system_prompt = motor.prompt
     ventana = historial[-settings.CONTEXT_WINDOW_SIZE :]
     bloques = [_bloque_checkin(checkin)]
     if motor.prompt_fijo:
-        bloques.append(_bloque_lineas_de_crisis(lineas))
+        bloques.append(_bloque_lineas_de_crisis(lineas, motor.prompt))
     else:
         system_prompt += _crisis_lines_system_suffix(lineas)
     if motor.presupuesto_de_entrada is not None:

@@ -29,6 +29,7 @@ from app.services.llm.prompts import (
 from app.services.llm.provider import LLMProvider
 from app.services.llm.ventana import recortar_a_la_ventana
 from app.services.llm.vigilancia import MOTIVO_DEGENERACION, MOTIVO_LARGO, ProveedorVigilado, hay_algo_que_leer
+from app.services.telefonos import lineas_nombradas
 
 # ─────────────────────────────────────────────────────────────────────
 # Voice mode helpers (compartidos entre send_message y generate_greeting)
@@ -177,14 +178,46 @@ def _lineas_reconocidas(lineas: list[dict]) -> list[dict]:
     return reconocidas
 
 
-def _bloque_lineas_de_crisis(lineas: list[dict]) -> str:
-    """Sección rotulada con las líneas vigentes (para el turno del usuario)."""
-    if not lineas:
+def _lineas_que_no_nombra(prompt: str, lineas: list[dict]) -> list[dict]:
+    """Las líneas del turno cuyo número no nombra ya `prompt`, en su orden.
+
+    Lee el prompt con la misma lectura de números que la segunda capa aplica a lo que
+    escribe Mabel (`telefonos.lineas_nombradas`, que compara por la forma canónica):
+    del prompt fijo de Mabel v1 salen la 123, la 106 y la 155. Una oficina nombrada
+    sin su número («Bienestar UMB») no cuenta como nombrada.
+    """
+    nombradas = set(lineas_nombradas(prompt, lineas))
+    return [linea for linea in lineas if linea["number"] not in nombradas]
+
+
+def _bloque_lineas_de_crisis(lineas: list[dict], prompt: str) -> str:
+    """Sección rotulada con las líneas del turno que el prompt fijo no nombra ya (para el turno del usuario).
+
+    Decisión 82 del PO (2026-11-02). Hasta entonces el bloque llevaba todas las
+    líneas del turno, también las que el prompt fijo ya nombra («Línea 123, Línea
+    106, Línea 155»), y con la configuración vacía de producción eran justo esas
+    tres. Medido contra Mabel v1 con el corchete exacto de producción: con el bloque,
+    nombró una línea en 1 de 16 respuestas a mensajes cortos («aaa», «hmmm», «ok»…)
+    y a veces habló del propio bloque; sin él, en 0 de 16. Una vez que la 106 entra
+    en el historial, la sigue nombrando, y cada mención era un evento de la segunda
+    capa y un panel SOS sin ninguna señal del estudiante.
+
+    Así, con el respaldo nacional el bloque queda vacío y no se inyecta nada; con la
+    línea de la universidad configurada, lleva solo esa. Por eso ya no dice «deriva
+    a estas y no a otras»: le prohibiría las líneas de su prompt, que son las 24
+    horas y el estudiante ve en el panel SOS.
+
+    Nada más cambia: la guarda de números y la segunda capa siguen reconociendo las
+    del prompt (`_lineas_reconocidas`), y el motor genérico recibe la lista entera
+    en su prompt de sistema (`_crisis_lines_system_suffix`).
+    """
+    faltan = _lineas_que_no_nombra(prompt, lineas)
+    if not faltan:
         return ""
-    cuerpo = "\n".join(f"- {linea['name']}: {linea['number']}" for linea in lineas)
+    cuerpo = "\n".join(f"- {linea['name']}: {linea['number']}" for linea in faltan)
     return (
-        "Líneas de crisis vigentes — si hay riesgo deriva a estas y no a "
-        "otras; son las mismas que el estudiante ve al abrir el panel SOS:\n" + cuerpo
+        "Líneas de crisis vigentes, además de las que ya conoces — si hay riesgo, "
+        "deriva también a estas; el estudiante las ve al abrir el panel SOS:\n" + cuerpo
     )
 
 
@@ -1018,8 +1051,9 @@ class ChatService:
 
         # System prompt: el de la ficha del motor (`motores.py`).
         # - Con prompt fijo (el fine-tune): el del entrenamiento, tal cual. El
-        #   contexto de la sesión —check-in y líneas de crisis— se inyecta
-        #   como prefijo invisible al PRIMER user turn del payload (no aquí).
+        #   contexto de la sesión —check-in y las líneas de crisis que el prompt
+        #   no nombra ya (decisión 82)— se inyecta como prefijo invisible al
+        #   PRIMER user turn del payload (no aquí).
         # - Sin él (un motor genérico, como Gemini): al system prompt se le
         #   anexan las líneas vigentes, igual que el suffix de modo voz.
         system_prompt = self.motor.prompt
@@ -1050,8 +1084,9 @@ class ChatService:
         if prompt_fijo:
             # Al fine-tune no se le añade nada al system prompt: está
             # entrenado a ese string exacto, así que las líneas viajan por la
-            # misma vía que el check-in.
-            bloques.append(_bloque_lineas_de_crisis(lineas_crisis))
+            # misma vía que el check-in. Solo las que su prompt no nombra ya
+            # (decisión 82): con el respaldo nacional, ninguna.
+            bloques.append(_bloque_lineas_de_crisis(lineas_crisis, self.motor.prompt))
         else:
             # Al motor genérico sí se le puede anexar, igual que el sufijo de
             # modo voz, y ahí las líneas pesan más que dentro del turno.
@@ -1697,9 +1732,11 @@ class ChatService:
         mensajes_saludo = [{"role": "user", "content": greeting_instruction}]
         if prompt_fijo:
             # El check-in ya va detallado dentro de `greeting_instruction`,
-            # así que aquí solo viajan las líneas.
+            # así que aquí solo viajan las líneas, y solo las que su prompt no
+            # nombra ya (decisión 82): con el respaldo nacional, ninguna, y el
+            # saludo va sin corchete.
             mensajes_saludo = _inject_context_into_first_user_turn(
-                mensajes_saludo, [_bloque_lineas_de_crisis(lineas_crisis)]
+                mensajes_saludo, [_bloque_lineas_de_crisis(lineas_crisis, self.motor.prompt)]
             )
 
         # R-4: el límite de llamadas al modelo se comprueba AQUÍ, justo antes
