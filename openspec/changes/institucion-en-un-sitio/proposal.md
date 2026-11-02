@@ -19,7 +19,7 @@ Decisiones del PO (`docs/PLAN_DE_CIERRE_2026-10-13.md` §2): adicional 1 (todo l
 - **Los dominios del correo llegan al cliente por la API.** `GET /api/v1/system-config/institution` (público: la pantalla de registro lo necesita antes de entrar) devuelve los dominios que el servidor acepta de verdad, `INSTITUTIONAL_EMAIL_DOMAINS`, que puede cambiar por despliegue. El cliente parte de los del archivo, para el primer pintado y para el caso de que la API no conteste, y los sustituye por los de la API. El diálogo de cambio de correo del panel los usa; las pantallas del estudiante, en la segunda fase.
 - **El valor por defecto de `INSTITUTIONAL_EMAIL_DOMAINS` sale del archivo.** La variable de entorno sigue mandando.
 - **El prompt fijo de Mabel v1 no cambia, byte a byte.** Los dos prompts leen la institución; una prueba compara el texto que recibe el modelo con el texto de hoy, guardado en `backend/tests/datos/`.
-- **DEF-25.** La migración `017_lineas_de_la_semilla` corrige la semilla de `sos_hotline_numbers` solo donde nadie la tocó: si el valor sigue siendo exactamente el que sembró la migración original, lo cambia por las tres líneas nacionales con sus rótulos y tildes. Producción tiene la lista vacía (el PO carga las suyas con su SQL al final), así que no cambia.
+- **DEF-25.** La migración `018_lineas_de_la_semilla` corrige la semilla de `sos_hotline_numbers` solo donde nadie la tocó: si el valor sigue siendo exactamente el que sembró la migración original, lo cambia por las tres líneas nacionales con sus rótulos y tildes. Producción tiene la lista vacía (el PO carga las suyas con su SQL al final), así que no cambia.
 - **Una guía, `docs/COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md`**: qué es propio de la institución, qué es propio de Colombia y no de la universidad, cómo adaptarla paso a paso y qué comprobar.
 
 ## Capabilities
@@ -32,7 +32,7 @@ Decisiones del PO (`docs/PLAN_DE_CIERRE_2026-10-13.md` §2): adicional 1 (todo l
 
 - `comportamiento-del-modelo`: el prompt fijo de Mabel v1 sale de la institución y su texto no cambia.
 - `configuracion`: el valor por defecto de `INSTITUTIONAL_EMAIL_DOMAINS` sale del archivo de la institución.
-- `database-migrations`: la migración 017 corrige la semilla de las líneas de crisis solo donde no se tocó.
+- `database-migrations`: la migración 018 corrige la semilla de las líneas de crisis solo donde no se tocó.
 - `admin-ui`: el diálogo de cambio de correo conoce todos los dominios que acepta el servidor.
 
 ## Impact
@@ -40,14 +40,14 @@ Decisiones del PO (`docs/PLAN_DE_CIERRE_2026-10-13.md` §2): adicional 1 (todo l
 - **Backend**:
   - nuevo `app/core/institucion.py`;
   - `core/config.py` (el valor por defecto del dominio), `services/llm/prompts.py` (los dos prompts), `services/llm/vigilancia.py` (la frase de identidad y el patrón del filtro), `services/chat_service.py` (el sufijo del modo voz y las líneas de respaldo), `services/derivacion.py` (el patrón), `services/email_templates.py` (los textos y el color) y `routers/system_config_router.py` (el endpoint público de la institución), con su esquema en `schemas/system_config.py`;
-  - nueva migración `alembic/versions/017_lineas_de_la_semilla.py`.
+  - nueva migración `alembic/versions/018_lineas_de_la_semilla.py`.
 - **Frontend (primera fase)**:
   - nuevos `constants/institucion.ts`, `stores/institucionStore.ts`, `hooks/useCorreoInstitucional.ts` y `utils/correoInstitucional.ts`;
   - `components/admin/ChangeEmailModal.tsx`, `components/admin/charts/chartTheme.ts` y `pages/admin/AuditLogs.tsx`;
   - `index.html`, `vite.config.js` y un plugin de Vite nuevo en `vite/institucion.js`.
 - **Frontend (segunda fase, tras D1-estudiante)**: la portada, el inicio, el lateral, la envoltura de las pantallas de entrada, el escudo (`UmbAvatar`), el rechazo del consentimiento, el registro, el inicio de sesión, la recuperación de contraseña y el respaldo del panel SOS pasan al archivo.
 - **API**: un endpoint nuevo, público: `GET /api/v1/system-config/institution`.
-- **Base de datos**: ningún cambio de esquema; una migración de datos (017), reversible, que solo toca una fila de `system_config` si sigue siendo la semilla original.
+- **Base de datos**: ningún cambio de esquema; una migración de datos (018), reversible, que solo toca una fila de `system_config` si sigue siendo la semilla original.
 - **Variables de entorno**: ninguna nueva. `INSTITUTIONAL_EMAIL_DOMAINS` cambia de valor por defecto en el código (el mismo valor, desde el archivo).
 - **Documentación**: `docs/COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md` (nueva), `docs/FRONTEND_COMPONENTS.md`, `docs/BACKEND_SERVICES.md`, `docs/TECH_STACK.md`, `docs/API_REFERENCE.md`, `docs/README.md`, `docs/DB_SCHEMA.md` (la migración) y `CLAUDE.md`.
 

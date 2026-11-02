@@ -1,8 +1,8 @@
-"""La migración 017 corrige la semilla de las líneas de crisis solo donde nadie la tocó, con filas de verdad.
+"""La migración 018 corrige la semilla de las líneas de crisis solo donde nadie la tocó, con filas de verdad.
 
 Lo que la prueba sin base no puede ver (DEF-25, decisión D10 de
 `openspec/changes/institucion-en-un-sitio`): que el `UPDATE` condicionado lo decide
-la propia base. Con una condición mal escrita, la 017 pisaría las líneas que el
+la propia base. Con una condición mal escrita, la 018 pisaría las líneas que el
 administrador cargó, o no corregiría la semilla de una instalación nueva. Se ejecuta
 la `upgrade()` y la `downgrade()` reales de la migración, con el contexto de Alembic
 sobre una conexión de la base de pruebas.
@@ -32,7 +32,7 @@ ANTIGUA = datetime(2020, 1, 1, tzinfo=UTC)
 
 def _migracion():
     especificacion = importlib.util.spec_from_file_location(
-        "migracion_017_en_postgres", VERSIONES / "017_lineas_de_la_semilla.py"
+        "migracion_018_en_postgres", VERSIONES / "018_lineas_de_la_semilla.py"
     )
     assert especificacion and especificacion.loader
     modulo = importlib.util.module_from_spec(especificacion)
@@ -44,7 +44,7 @@ MIGRACION = _migracion()
 
 
 async def _correr(fabrica, funcion) -> None:
-    """Ejecuta `upgrade()` o `downgrade()` de la 017 con un contexto de Alembic sobre la base de pruebas."""
+    """Ejecuta `upgrade()` o `downgrade()` de la 018 con un contexto de Alembic sobre la base de pruebas."""
     async with fabrica() as db:
         conexion = await db.connection()
 
@@ -143,7 +143,7 @@ async def test_no_toca_lo_que_alguien_cambio(base):
 
 
 async def test_no_toca_una_lista_vacia(base):
-    """Producción: vacía desde el 2026-09-18. La 017 no cambia nada (el PO carga las suyas con su SQL)."""
+    """Producción: vacía desde el 2026-09-18. La 018 no cambia nada (el PO carga las suyas con su SQL)."""
     async with base() as db:
         await _poner(db, [], "Líneas de producción")
         antes = await _fila(db)
@@ -165,7 +165,7 @@ async def test_no_crea_la_fila_si_falta(base):
     await _correr(base, MIGRACION.upgrade)
 
     async with base() as db:
-        assert await _fila(db) is None, "la 017 corrige una semilla, no la siembra"
+        assert await _fila(db) is None, "la 018 corrige una semilla, no la siembra"
 
 
 async def test_subir_dos_veces_no_vuelve_a_tocar(base):

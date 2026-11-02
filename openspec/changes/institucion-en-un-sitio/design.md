@@ -145,11 +145,11 @@ Los textos de los correos se componen con `INSTITUCION`. Dos detalles para que l
 
 ### D10 · DEF-25: la semilla de las líneas, solo donde nadie la tocó
 
-La semilla vive en una migración ya desplegada (`a1b2c3d4e5f6`); no se reescribe. Se añade `017_lineas_de_la_semilla`, de datos, reversible:
+La semilla vive en una migración ya desplegada (`a1b2c3d4e5f6`); no se reescribe. Se añade `018_lineas_de_la_semilla`, de datos, reversible:
 
 - **Sube**: `UPDATE system_config SET value = <las tres líneas nacionales>, description = <con tildes>, updated_at = now() WHERE key = 'sos_hotline_numbers' AND value = <la semilla original, exacta>`. Si el valor no es exactamente la semilla original, no toca nada: el administrador ya las cambió, o (producción) las vació.
 - **Baja**: la inversa, con la misma condición sobre el valor corregido.
-- **Qué pasa en producción**: la lista está vacía desde el 2026-09-18, así que la condición no se cumple y la 017 no cambia nada. El PO carga las suyas al final con `backend/scripts/lineas_de_crisis_de_produccion.sql`, que no se toca. Una base local de desarrollo con la semilla vieja (la del PO) la recibe corregida al migrar.
+- **Qué pasa en producción**: la lista está vacía desde el 2026-09-18, así que la condición no se cumple y la 018 no cambia nada. El PO carga las suyas al final con `backend/scripts/lineas_de_crisis_de_produccion.sql`, que no se toca. Una base local de desarrollo con la semilla vieja (la del PO) la recibe corregida al migrar.
 - **Los valores** son una copia literal de las líneas de respaldo de hoy, con sus rótulos: «Línea 106 — Apoyo psicológico» (106), «Línea 123 — Emergencias» (123) y «Línea 155 — Mujeres víctimas de violencia» (155). Una migración no importa código de la aplicación: es historia y no cambia aunque el código cambie. Por eso no hay una prueba de igualdad con el archivo de la institución: quien adapte la plataforma cambia el archivo, no la historia. Una prueba comprueba que la semilla es marcable, que lleva tildes y que nombra las tres líneas que nombra el prompt fijo.
 - No se siembra la línea de Bienestar: no tiene número que el código pueda saber.
 
@@ -202,11 +202,11 @@ El escudo son dos imágenes (`public/brand/umb-shield.png` y `umb-shield-white.p
 | C2-M22 | El almacén ignora la respuesta de la API | `frontend/src/stores/__pruebas__/institucion.test.ts` («toma los dominios que contesta la API») |
 | C2-M23 | `esCorreoInstitucional` acepta un dominio por sufijo | `frontend/src/utils/__pruebas__/correo-institucional.test.ts` («no acepta un dominio que solo contiene al institucional») |
 | C2-M24 | La semilla vuelve a llevar «Linea 106 ICBF» | `test_semilla_de_las_lineas.py::TestLaSemilla::test_las_lineas_de_la_semilla_son_las_nacionales_con_sus_rotulos` |
-| C2-M25 | La 017 pisa el valor aunque el administrador lo hubiera cambiado (`WHERE` sin la condición del valor) | `tests/postgres/test_semilla_de_lineas_en_postgres.py::test_no_toca_lo_que_alguien_cambio` (y lista vacía, subir dos veces y bajada) |
+| C2-M25 | La 018 pisa el valor aunque el administrador lo hubiera cambiado (`WHERE` sin la condición del valor) | `tests/postgres/test_semilla_de_lineas_en_postgres.py::test_no_toca_lo_que_alguien_cambio` (y lista vacía, subir dos veces y bajada) |
 | C2-M25b | Lo mismo, visto sin base de datos | `test_semilla_de_las_lineas.py::TestLaSemilla::test_solo_cambia_una_fila_y_solo_si_sigue_siendo_la_semilla` |
 | C2-M26 | `_lineas_reconocidas` deja de sumar el respaldo (decisión 68) | `test_la_institucion_del_servidor.py::TestLasLineasDeRespaldo::test_la_guarda_de_numeros_sigue_dejando_pasar_la_106_la_123_y_la_155` y tres pruebas que ya existían (`test_numeros_inventados.py::TestEnElChat`, `test_deteccion_en_dos_capas.py::TestElTurno`) |
 | C2-M27 | El sufijo del modo voz pierde cómo se lee la sigla | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_sufijo_del_modo_voz_es_el_de_hoy` |
-| C2-M28 | La bajada de la 017 aplica la subida | `tests/postgres/test_semilla_de_lineas_en_postgres.py::test_la_bajada_restaura_solo_la_semilla_corregida` |
+| C2-M28 | La bajada de la 018 aplica la subida | `tests/postgres/test_semilla_de_lineas_en_postgres.py::test_la_bajada_restaura_solo_la_semilla_corregida` |
 | C2-M29 | Un archivo del panel entra en `PENDIENTES_DE_LA_FASE_2` | `test_institucion_en_un_sitio.py::TestElGuardian::test_los_pendientes_de_la_fase_2_son_del_estudiante_y_siguen_pendientes` |
 
 Resultado de la fase 1 (2026-10-18): las 31 mutaciones caen y cada archivo se restaura idéntico (`cmp`). Se corrieron acotadas a las pruebas de la institución (los tres lados con PostgreSQL con su cerrojo), y la suite completa se corrió una vez, sin mutar, al terminar. C2-M14 muestra algo que el diseño no preveía: la prueba del valor por defecto de `Settings` no distingue el valor escrito del leído mientras la institución sea la de hoy; lo distinguen `TestUnaInstitucionDistinta` y el guardián, así que el escenario «guarda invertida» de `specs/configuracion/spec.md` se verifica con ellos.
@@ -223,5 +223,5 @@ Lo que se apartó del diseño al escribirlo, y por qué:
 - **`lineasDeRespaldo` está también en el archivo del cliente**, atado al servidor y a `components/sos/lineasDeRespaldo.ts` (que sigue teniendo su copia hasta la segunda fase, cuando `FALLBACK_NUMBERS` pase a leer `INSTITUCION`).
 - **`useCorreoInstitucional(activo)`** recibe si debe pedir los dominios: el diálogo «Cambiar correo» está montado pero cerrado en el panel y no pide nada hasta abrirse.
 - **`constants/auth.ts` queda como está** (es de las pantallas del estudiante, fase 2). El diálogo del panel ya no lo importa.
-- **La migración 017 escribe `updated_at = now()`** y deja `updated_by` nulo; sus valores son copia literal de las líneas de hoy. Verificada con subir, bajar, volver a subir, `downgrade base`, `upgrade head` y `alembic check` en una base desechable creada y borrada por el guion.
+- **La migración 018 escribe `updated_at = now()`** y deja `updated_by` nulo; sus valores son copia literal de las líneas de hoy. Verificada con subir, bajar, volver a subir, `downgrade base`, `upgrade head` y `alembic check` en una base desechable creada y borrada por el guion.
 - **e2e: no se corrieron** (el encargo los deja para la segunda fase). Ninguna pantalla cambia de texto; el diálogo de cambio de correo conserva sus pruebas sin cambios.

@@ -1,6 +1,6 @@
 """La semilla de las líneas de crisis (DEF-25, cambio `institucion-en-un-sitio`, D10).
 
-La migración 017 corrige la semilla de `sos_hotline_numbers` solo donde nadie la tocó. Aquí se lee su forma y
+La migración 018 corrige la semilla de `sos_hotline_numbers` solo donde nadie la tocó. Aquí se lee su forma y
 sus valores sin ejecutarla; su ejecución, contra PostgreSQL, en
 `tests/postgres/test_semilla_de_lineas_en_postgres.py`.
 """
@@ -27,7 +27,7 @@ def _cargar_migracion(nombre: str):
 
 @pytest.fixture(scope="module")
 def migracion():
-    return _cargar_migracion("017_lineas_de_la_semilla")
+    return _cargar_migracion("018_lineas_de_la_semilla")
 
 
 @pytest.fixture(scope="module")
@@ -44,12 +44,12 @@ class TestLaSemilla:
         config.set_main_option("script_location", str(BACKEND / "alembic"))
         directorio = ScriptDirectory.from_config(config)
 
-        assert migracion.revision == "017_lineas_de_la_semilla"
-        assert migracion.down_revision == "016_retiro_del_estudio"
+        assert migracion.revision == "018_lineas_de_la_semilla"
+        assert migracion.down_revision == "017_preferencias_retiradas"
         assert len(directorio.get_heads()) == 1
 
     def test_la_semilla_que_busca_es_la_que_sembro_la_original(self, migracion, original):
-        """La condición de la 017 es la fila tal como la dejó `a1b2c3d4e5f6`: ni una coma de más."""
+        """La condición de la 018 es la fila tal como la dejó `a1b2c3d4e5f6`: ni una coma de más."""
         fila = next(f for f in original.SEED_DATA if f["key"] == "sos_hotline_numbers")
 
         assert migracion.SEMILLA_ORIGINAL == json.loads(fila["value"])

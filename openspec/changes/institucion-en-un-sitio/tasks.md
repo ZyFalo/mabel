@@ -23,7 +23,7 @@
 
 ## 3. DEF-25: la semilla de las líneas (D10)
 
-- [x] 3.1 Skill `database-schema-designer` (es una migración de datos); `alembic/versions/017_lineas_de_la_semilla.py`
+- [x] 3.1 Skill `database-schema-designer` (es una migración de datos); `alembic/versions/018_lineas_de_la_semilla.py`
 - [x] 3.2 `tests/postgres/test_semilla_de_lineas_en_postgres.py` (6 pruebas contra PostgreSQL) y `TestLaSemilla` (5)
 - [x] 3.3 Subir, bajar, volver a subir, `downgrade base`, `upgrade head` y `alembic check` contra una base desechable de PostgreSQL (con el cerrojo, creada y borrada por el guion); sin tocar la base local `mabel_ia`
 - [x] 3.4 Mutaciones C2-M24, C2-M25, C2-M25b y C2-M28: todas caen (2026-10-18)

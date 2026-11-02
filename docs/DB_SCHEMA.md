@@ -522,9 +522,9 @@ Configuración runtime ajustable por admin sin redeploy. PK es TEXT (clave semá
 
 ---
 
-## 4. Evoluciones del esquema (002 → 017)
+## 4. Evoluciones del esquema (002 → 018)
 
-Las evoluciones 002-005c son históricas y están consolidadas en el initial migration de Alembic (`08b6189ffc35`). Las evoluciones 006-017 son las migraciones explícitas post-initial, y el número de cada una coincide con el prefijo de su archivo en `backend/alembic/versions/`.
+Las evoluciones 002-005c son históricas y están consolidadas en el initial migration de Alembic (`08b6189ffc35`). Las evoluciones 006-018 son las migraciones explícitas post-initial, y el número de cada una coincide con el prefijo de su archivo en `backend/alembic/versions/`.
 
 ### Evo 002 — Tablas operativas iniciales (2026-02-20)
 - **Nuevas**: `audit_logs`, `password_reset_tokens`, `survey_responses`.
@@ -800,7 +800,8 @@ privilegios y desde un rol de solo lectura declara 0 claves foráneas.
 | `014_clinical_reviewer_role` | `013_seed_llm_provider` | `014_clinical_reviewer_role.py` | 2026-09-14 |
 | `015_users_token_version` | `014_clinical_reviewer_role` | `015_users_token_version.py` | 2026-10-17 |
 | `016_retiro_del_estudio` | `015_users_token_version` | `016_retiro_del_estudio.py` | 2026-10-18 |
-| `017_lineas_de_la_semilla` | `016_retiro_del_estudio` | `017_lineas_de_la_semilla.py` | 2026-10-18 |
+| `017_preferencias_retiradas` | `016_retiro_del_estudio` | `017_preferencias_retiradas.py` | 2026-10-18 |
+| `018_lineas_de_la_semilla` | `017_preferencias_retiradas` | `018_lineas_de_la_semilla.py` | 2026-10-18 |
 
 ---
 

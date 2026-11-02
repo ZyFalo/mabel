@@ -1,7 +1,7 @@
-"""[Evolución 017] Corrige la semilla de las líneas de crisis, solo donde nadie la tocó (DEF-25).
+"""[Evolución 018] Corrige la semilla de las líneas de crisis, solo donde nadie la tocó (DEF-25).
 
-Revision ID: 017_lineas_de_la_semilla
-Revises: 016_retiro_del_estudio
+Revision ID: 018_lineas_de_la_semilla
+Revises: 017_preferencias_retiradas
 Create Date: 2026-10-18
 
 Contexto
@@ -62,8 +62,8 @@ import json
 import sqlalchemy as sa
 from alembic import op
 
-revision = "017_lineas_de_la_semilla"
-down_revision = "016_retiro_del_estudio"
+revision = "018_lineas_de_la_semilla"
+down_revision = "017_preferencias_retiradas"
 branch_labels = None
 depends_on = None
 
