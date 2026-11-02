@@ -334,13 +334,13 @@ describe('P06 · Ajustes vuelve a preguntar el consentimiento si la primera vez 
     await act(async () => peticiones[0].responder(OCULTA))
 
     await usuario.click(screen.getByRole('button', { name: 'Cambiar o revocar' }))
-    await usuario.click(screen.getByRole('button', { name: /Reducir a uso básico/ }))
+    await usuario.click(screen.getByRole('button', { name: /Reducir a «Solo para acompañarte»/ }))
     expect(apiClient.patch).toHaveBeenCalledWith('/consents/current', { action: 'reduce-scope' })
     expect(peticiones, 'no volvió a preguntar el alcance tras reducirlo').toHaveLength(2)
     await act(async () => peticiones[1].responder(BORRA))
 
     await usuario.click(screen.getByRole('button', { name: 'Cambiar o revocar' }))
-    expect(screen.queryByRole('button', { name: /Reducir a uso básico/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Reducir a «Solo para acompañarte»/ })).toBeNull()
   })
 })
 

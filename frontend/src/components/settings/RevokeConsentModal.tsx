@@ -5,6 +5,7 @@ import apiClient from '../../api/client'
 import { useToastStore } from '../../stores/toastStore'
 import { useDialogoModal } from '../../hooks/useDialogoModal'
 import Scrollable from '../ui/Scrollable'
+import { ALCANCE_DEL_ESTUDIANTE } from '../../constants/alcanceDelConsentimiento'
 
 interface RevokeConsentModalProps {
   open: boolean
@@ -41,7 +42,10 @@ export default function RevokeConsentModal({
     setLoading(true)
     try {
       await apiClient.patch('/consents/current', { action: 'reduce-scope' })
-      addToast({ type: 'success', message: 'Tu consentimiento se redujo a uso básico' })
+      addToast({
+        type: 'success',
+        message: `Tu consentimiento quedó en «${ALCANCE_DEL_ESTUDIANTE.solo_uso}»`,
+      })
       onAlcanceReducido?.()
       onClose()
     } catch {
@@ -189,7 +193,7 @@ export default function RevokeConsentModal({
                 }}
               >
                 <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink-900)', margin: 0 }}>
-                  Reducir a uso básico
+                  Reducir a «{ALCANCE_DEL_ESTUDIANTE.solo_uso}»
                 </p>
                 <p
                   style={{
@@ -199,8 +203,8 @@ export default function RevokeConsentModal({
                     lineHeight: 1.5,
                   }}
                 >
-                  Tus datos solo se usarán para el funcionamiento del sistema. Se excluyen de
-                  mejoras anónimas.
+                  Tus datos se usan únicamente para que Mabel converse contigo. No entran en el
+                  estudio de la universidad ni en la tesis.
                 </p>
               </button>
             )}
