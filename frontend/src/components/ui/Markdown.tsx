@@ -156,7 +156,7 @@ function Markdown({ text }: MarkdownProps) {
  * defecto, sobre `text` (un `string`): el mismo texto no se analiza dos veces, y
  * uno distinto —la burbuja en curso, que crece con cada token— sí.
  *
- * Es el único componente del repositorio que no es `export default function`:
+ * A diferencia de los demás, no es `export default function`:
  * `memo` envuelve la función, y `export default memo(…)` es la forma que
  * documenta React.
  */

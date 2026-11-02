@@ -49,7 +49,8 @@ El cambio se despliega en dos tandas, cada una con su merge (D12): la de fronten
 - [x] 3.3 (2026-11-02) Suites, e2e del chat, el renombrado y la voz, y mutaciones M6 a M9. En el mismo commit, `docs/FRONTEND_COMPONENTS.md`.
 
   Hecho: M6, M7 (también `Chat`), M8 y M9 caen, y las propias: cada campo de los cuatro selectores congelado y cuatro acciones de `Chat` ausentes (25 casos, todos caen; los archivos, restaurados idénticos). **Las e2e no se corrieron** (otro árbol las tiene): las que importan son `saludo-sin-historial.spec.ts` (la burbuja en curso con el modelo falso), `turno-sin-respuesta.spec.ts`, `renombrar-y-checkin-tardio.spec.ts` (la barra lateral), `confirmacion-finalizar.spec.ts` (la despedida), `espera-en-frio.spec.ts` y `voz-y-silencio.spec.ts`.
-- [x] 3.4 (2026-11-02) Medir antes y después: repintados de la barra por 300 tokens, análisis de Markdown por token en un hilo de 20 mensajes y, sin umbral, el tiempo de commit de `Chat` por token con la CPU ×4. Si la última pide más, anotar el siguiente paso (memoizar cada burbuja, un `Intl.DateTimeFormat` compartido; D6).
+- [x] 3.4 (2026-11-02) Medir antes y después: repintados de la barra por 300 tokens y análisis de Markdown por token en un hilo de 20 mensajes.
+- [ ] 3.4.b Sin umbral, el tiempo de commit de `Chat` por token con la CPU ×4, que pide Chromium. Si pide más, anotar el siguiente paso (memoizar cada burbuja, un `Intl.DateTimeFormat` compartido; D6).
 
   Hecho: barra, de 302 a 0; análisis de los mensajes terminados, de 1 020 a 0 en 51 commits (de 21 a 1 por token). **El tiempo de commit con la CPU ×4 no se midió**: pide Chromium (`design.md`, «Mediciones del 2026-11-02»).
 

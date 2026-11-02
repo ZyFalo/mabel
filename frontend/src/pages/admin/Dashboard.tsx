@@ -20,7 +20,7 @@
  * usabilidad (SUS) salió el 2026-10-18 con la carga del estudio (decisión
  * 63): los cuestionarios se pasan y se analizan fuera de la aplicación.
  */
-import { useCallback, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
 import apiClient from '../../api/client'
@@ -187,15 +187,18 @@ export default function Dashboard() {
   const { status: estadoDelModelo, recheck: comprobarModelo } = llm
 
   // Mientras el modelo despierta, se le vuelve a preguntar: cada 30 s y ocho
-  // veces como mucho. En cuanto responde otra cosa se detiene.
+  // veces como mucho. En cuanto responde otra cosa se detiene. Con la pestaña
+  // oculta no se pregunta ni se gasta un intento: cada pregunta llega al servidor
+  // del modelo, y quien vuelve se quedaría con el chip en «despertando».
   const [seguimientos, setSeguimientos] = useState(0)
   useEffect(() => {
     if (estadoDelModelo !== 'cold' || seguimientos >= SEGUIMIENTOS_EN_FRIO) return
-    const id = window.setTimeout(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
       setSeguimientos((n) => n + 1)
       comprobarModelo()
     }, SEGUIMIENTO_EN_FRIO_MS)
-    return () => window.clearTimeout(id)
+    return () => window.clearInterval(id)
   }, [estadoDelModelo, seguimientos, comprobarModelo])
 
   const navigate = useNavigate()
@@ -204,14 +207,20 @@ export default function Dashboard() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
+  // Solo la última carga escribe: el sondeo silencioso y «Actualizar» pueden
+  // cruzarse, y una respuesta atrasada pisaría las cifras nuevas.
+  const ultimaCarga = useRef(0)
   const fetchDashboard = useCallback(async (silent = false) => {
+    const esta = ++ultimaCarga.current
     if (!silent) setLoading(true)
     try {
       const res = await apiClient.get<DashboardResponse>('/admin/dashboard')
+      if (esta !== ultimaCarga.current) return
       setData(res.data)
       setLastUpdated(new Date())
       setErrorMsg(null)
     } catch (err: unknown) {
+      if (esta !== ultimaCarga.current) return
       // `formatApiError` y no `err.response.data.detail`: ese campo es una
       // LISTA de objetos cuando el servidor rechaza los parámetros (422), y
       // metida tal cual en el JSX tumba el panel entero.

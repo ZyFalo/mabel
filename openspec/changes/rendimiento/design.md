@@ -301,6 +301,9 @@ Con Vitest y jsdom, contando (no el tiempo). Un hilo de 20 mensajes de Mabel y 2
 
 ## Risks / Trade-offs
 
+- **[Revisión de código del 2026-11-02, E-5 y PER2-05]** Cuatro arreglos: el menú deja de dar por buena una medida tras más de un intervalo oculta (`alVolverTarde`, para que la cola no diga «Nada sin revisar» con una cifra de hace horas); solo la última medida escribe, en el almacén y en el Resumen; una vuelta a la pestaña antes de medio intervalo no consulta; y una consulta que falla no detiene el sondeo. El seguimiento en frío del Resumen ya no pregunta con la pestaña oculta ni gasta sus intentos. Quedan a sabiendas:
+  - **El menú sigue pidiendo `/admin/dashboard` entero para leer dos cifras**, y con el Resumen abierto se suman las dos llamadas. Una ruta ligera de contadores, como la que ya tiene el revisor, es un cambio aparte; la pestaña oculta era lo que este cambio prometía.
+  - **La barra lateral no se entera del cambio de día durante una conversación.** Antes el primer token del día nuevo la repintaba de paso, y ahora sigue diciendo «Hoy» hasta que cambie la lista. Es solo visual, y no justifica un temporizador hasta medianoche.
 - **[El dibujo cambia con la optimización]** → Lo mitigan cuatro cosas:
   - la precisión elegida por medición (D2);
   - una prueba del lienzo de cada capa;

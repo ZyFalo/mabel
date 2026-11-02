@@ -38,6 +38,11 @@ interface AdminState {
   fetchOnce: () => Promise<void>
 }
 
+// Cada medida se numera y solo la última escribe. El tic, la vuelta a la pestaña y el
+// refresco tras revisar un evento pueden cruzarse: una respuesta atrasada pisaría
+// una cifra ya correcta, y con la pestaña oculta nadie la corregiría.
+let ultimaMedida = 0
+
 export const useAdminStore = create<AdminState>((set) => ({
   pendingReports: 0,
   activeSafetyEvents: 0,
@@ -68,14 +73,16 @@ export const useAdminStore = create<AdminState>((set) => ({
     const usuario = useAuthStore.getState().user
     const role = usuario?.role
     // Una respuesta que llega cuando ya entró otra cuenta, o nadie, no es de
-    // la cuenta que está dentro: se descarta.
+    // la cuenta que está dentro: se descarta. Igual que una que ya no es la última.
     const quien = usuario?.id ?? null
-    const sigueLaMisma = () => (useAuthStore.getState().user?.id ?? null) === quien
+    const esta = ++ultimaMedida
+    const sigueValiendo = () =>
+      esta === ultimaMedida && (useAuthStore.getState().user?.id ?? null) === quien
 
     if (role === 'clinical_reviewer') {
       try {
         const res = await apiClient.get('/admin/safety-events/pending-count')
-        if (!sigueLaMisma()) return
+        if (!sigueValiendo()) return
         const count = res.data?.count
         if (typeof count !== 'number') {
           set({ estadoDeLosContadores: 'fallo' })
@@ -83,14 +90,14 @@ export const useAdminStore = create<AdminState>((set) => ({
         }
         set({ pendingReports: 0, activeSafetyEvents: count, estadoDeLosContadores: 'medidos' })
       } catch {
-        if (sigueLaMisma()) set({ estadoDeLosContadores: 'fallo' })
+        if (sigueValiendo()) set({ estadoDeLosContadores: 'fallo' })
       }
       return
     }
 
     try {
       const res = await apiClient.get('/admin/dashboard')
-      if (!sigueLaMisma()) return
+      if (!sigueValiendo()) return
       const data = res.data ?? {}
       // `activeSafetyEvents` MUST reflect events with `status='active'` so
       // the sidebar badge actually represents pending triage work. The
@@ -112,7 +119,7 @@ export const useAdminStore = create<AdminState>((set) => ({
         estadoDeLosContadores: 'medidos',
       })
     } catch {
-      if (sigueLaMisma()) set({ estadoDeLosContadores: 'fallo' })
+      if (sigueValiendo()) set({ estadoDeLosContadores: 'fallo' })
     }
   },
 }))

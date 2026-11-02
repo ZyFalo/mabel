@@ -1,3 +1,8 @@
+import {
+  mostrarLaPestana,
+  ocultarLaPestana,
+  restaurarLaPestana,
+} from '../../../test/pestana-visible'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -140,6 +145,36 @@ describe('El Resumen no mantiene encendido el modelo', () => {
     // La de entrada y ocho de seguimiento: un seguimiento sin tope sería el
     // sondeo que se quitó, con otro nombre.
     expect(comprobacionesDeSalud(), 'el seguimiento no tiene tope').toBe(9)
+  })
+
+  it('con la pestaña oculta no pregunta por el modelo ni gasta intentos', async () => {
+    pedir.mockImplementation((ruta: string) =>
+      Promise.resolve({
+        data: ruta === '/llm/health' ? { status: 'cold', provider: 'mabel_gemma4' } : RESUMEN,
+      }),
+    )
+    await abrir()
+    const alEntrar = comprobacionesDeSalud()
+
+    ocultarLaPestana()
+    for (let paso = 0; paso < 20; paso += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000)
+      })
+    }
+    expect(comprobacionesDeSalud(), 'preguntó con la pestaña oculta').toBe(alEntrar)
+
+    mostrarLaPestana()
+    for (let paso = 0; paso < 4; paso += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000)
+      })
+    }
+    expect(
+      comprobacionesDeSalud(),
+      'los intentos se gastaron con la pestaña oculta',
+    ).toBeGreaterThan(alEntrar)
+    restaurarLaPestana()
   })
 
   it('«Reintentar», cuando las cifras no cargaron, también comprueba el modelo', async () => {

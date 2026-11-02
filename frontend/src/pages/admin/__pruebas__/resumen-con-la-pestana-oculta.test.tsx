@@ -243,6 +243,62 @@ describe('El panel con la pestaña oculta', () => {
       expect(alModelo(), 'el sondeo del Resumen preguntó por el modelo').toBe(1)
     })
 
+    it('tras más de un minuto oculta, el menú deja de dar por buena la medida vieja', async () => {
+      await abrirElPanel()
+      expect(useAdminStore.getState().estadoDeLosContadores).toBe('medidos')
+
+      // La vuelta se queda colgada: una red que despierta tras suspender el equipo.
+      act(() => ocultarLaPestana())
+      await avanzar(CINCO_MINUTOS)
+      pedir.mockImplementation(() => new Promise(() => {}))
+      act(() => mostrarLaPestana())
+      await avanzar(0)
+
+      expect(
+        useAdminStore.getState().estadoDeLosContadores,
+        'la cola seguiría diciendo «Nada sin revisar» con una medida de hace cinco minutos',
+      ).toBe('sin-medir')
+    })
+
+    it('tras una vuelta rápida conserva lo medido', async () => {
+      await abrirElPanel()
+
+      act(() => ocultarLaPestana())
+      await avanzar(5_000)
+      act(() => mostrarLaPestana())
+      await avanzar(0)
+
+      expect(useAdminStore.getState().estadoDeLosContadores).toBe('medidos')
+    })
+
+    it('una carga del Resumen atrasada no pisa las cifras de la más reciente', async () => {
+      await abrirElResumen()
+      const reciente = { ...RESUMEN, safety_events_active: 7 }
+      let responderLaVieja: (valor: unknown) => void = () => {}
+      pedir.mockImplementationOnce(
+        () =>
+          new Promise((resolver) => {
+            responderLaVieja = resolver
+          }) as never,
+      )
+      await avanzar(30_000)
+
+      pedir.mockImplementation((ruta: string) =>
+        Promise.resolve({
+          data: ruta === '/llm/health' ? { status: 'warm', provider: 'mabel_gemma4' } : reciente,
+        }),
+      )
+      await avanzar(30_000)
+      const conLaReciente = document.body.textContent
+
+      await act(async () => {
+        responderLaVieja({ data: { ...RESUMEN, safety_events_active: 91 } })
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      expect(document.body.textContent, 'la carga vieja pisó las cifras nuevas').toBe(conLaReciente)
+    })
+
     it('el panel entero, ocultándose y volviendo, no pregunta por el modelo', async () => {
       await abrirElPanel()
 

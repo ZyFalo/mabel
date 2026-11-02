@@ -1340,6 +1340,8 @@ Auto-dismiss tras 5 s (setTimeout dentro de `addToast`). Sin persistencia. Rende
 interface AdminState {
   pendingReports: number
   activeSafetyEvents: number
+  estadoDeLosContadores: 'sin-medir' | 'medidos' | 'fallo'
+  reiniciarContadores: () => void
   mobileNavOpen: boolean
   toggleMobileNav: () => void
   closeMobileNav: () => void
@@ -1347,7 +1349,7 @@ interface AdminState {
 }
 ```
 
-`GET /admin/dashboard` cada vez que `fetchOnce` se llama. El almacén **ya no tiene intervalo propio** (PER2-05, 2026-11-02): quien lo repite cada 60 s es `AdminLayout`, con `useSondeoVisible`, y solo con la pestaña visible; `polling`, `intervalId`, `startPolling` y `stopPolling` se retiraron. Refleja `safety_events_active` y `reports_pending`; si falta la primera, conserva el contador que tenía (el respaldo en la cifra de 24 horas se retiró el 2026-10-13, con la cifra). Errores silenciados (preservan counts previos).
+`GET /admin/dashboard` cada vez que `fetchOnce` se llama. El almacén **ya no tiene intervalo propio** (PER2-05, 2026-11-02): quien lo repite cada 60 s es `AdminLayout`, con `useSondeoVisible`, y solo con la pestaña visible; `polling`, `intervalId`, `startPolling` y `stopPolling` se retiraron. Refleja `safety_events_active` y `reports_pending`. Sin una de las dos cifras, o si la petición falla, pasa a `estadoDeLosContadores: 'fallo'` y el menú enseña un «?»; la cola solo dice «Nada sin revisar» con `medidos`. Solo la última medida escribe, para que una respuesta atrasada no pise una cifra correcta. `reiniciarContadores` lo devuelve a `sin-medir`: al cambiar de cuenta, y al volver a la pestaña tras más de un intervalo oculta, porque lo medido ya es viejo.
 
 **`fetchOnce` se bifurca por rol desde D-29**: `/admin/dashboard` es un endpoint de solo administrador, así que al revisor clínico le devolvía 403, el `catch` lo silenciaba y el contador se quedaba clavado en cero para siempre — justo la única señal que ese usuario tiene de que hay trabajo esperando. El revisor pregunta por `GET /admin/safety-events/pending-count` (`{"count": N}`) y fija `pendingReports` en 0 en vez de conservar un valor que nunca podría actualizar (no tiene módulo de reportes). El rol se lee con `useAuthStore.getState()` y no por hook: esto no es un componente, y el store de auth ya está hidratado antes del primer render. `mobileNavOpen` para drawer responsive del AdminLayout. Consumido por `AdminLayout`, `AdminHeader`, `AdminSidebar`.
 
@@ -1356,12 +1358,12 @@ interface AdminState {
 ```ts
 interface InstitucionState {
   dominiosDeCorreo: string[]
-  estado: 'sin_cargar' | 'cargando' | 'lista' | 'sin_respuesta'
+  estado: 'sin_cargar' | 'cargando' | 'lista'
   cargar: () => Promise<void>
 }
 ```
 
-Los dominios de correo que acepta el servidor. Parte de `INSTITUCION.dominiosDeCorreo` (el archivo de la institución, `constants/institucion.ts`): con ellos se pinta la primera vez y con ellos se queda si la API no contesta, así que ninguna pantalla espera. `cargar()` pide `GET /system-config/institution` **una sola vez**; los dominios de la respuesta (una lista no vacía de textos no vacíos, normalizados a minúsculas) sustituyen a los del archivo, y cualquier fallo —red, 500, una respuesta que no es una lista de textos, un cliente HTTP simulado sin `get`— se traga sin mensaje ni excepción. Por qué la API y no un archivo fijo: `INSTITUTIONAL_EMAIL_DOMAINS` existe para cambiar por despliegue (D-24). Prueba: `stores/__pruebas__/institucion.test.ts`.
+Los dominios de correo que acepta el servidor. Parte de `INSTITUCION.dominiosDeCorreo` (el archivo de la institución, `constants/institucion.ts`): con ellos se pinta la primera vez y con ellos se queda si la API no contesta, así que ninguna pantalla espera. `cargar()` pide `GET /system-config/institution` hasta tener respuesta (un fallo deja el estado en `sin_cargar`, y la próxima pantalla vuelve a preguntar); los dominios de la respuesta (una lista no vacía de textos no vacíos, normalizados a minúsculas) sustituyen a los del archivo, y cualquier fallo —red, 500, una respuesta que no es una lista de textos, un cliente HTTP simulado sin `get`— se traga sin mensaje ni excepción. Por qué la API y no un archivo fijo: `INSTITUTIONAL_EMAIL_DOMAINS` existe para cambiar por despliegue (D-24). Prueba: `stores/__pruebas__/institucion.test.ts`.
 
 ## Guards (`guards/`)
 
@@ -1418,7 +1420,7 @@ Política de rechazo, en tres casos y la diferencia importa:
 
 `ConsentGuard` y `OnboardingGuard` propagan el `parentContext` del Outlet con `<Outlet context={parentContext} />` — sin esto las pages que consumen `useOutletContext<StudentOutletContext>()` (e.g. `CheckinContextPopover` → `openSettings`) verían `undefined`.
 
-Los dos bloques de `/admin/*` tienen **a propósito la misma profundidad y los mismos componentes** (`ProtectedRoute → RoleGuard → AdminLayout`). React reconcilia el árbol por posición y tipo —react-router no pone `key` en las rutas renderizadas—, así que al saltar de un bloque al otro solo cambia la página de dentro: `AdminLayout` conserva su instancia y no reinicia el polling del contador ni el estado del cajón móvil. Si alguien anida un bloque un nivel más hondo que el otro, eso se rompe y el síntoma es un parpadeo del panel al navegar.
+Los dos bloques de `/admin/*` tienen **a propósito la misma profundidad y los mismos componentes** (`ProtectedRoute → RoleGuard → AdminLayout`). React reconcilia el árbol por posición y tipo —react-router no pone `key` en las rutas renderizadas—, así que al saltar de un bloque al otro solo cambia la página de dentro: `AdminLayout` conserva su instancia y no reinicia el sondeo del contador ni el estado del cajón móvil. Si alguien anida un bloque un nivel más hondo que el otro, eso se rompe y el síntoma es un parpadeo del panel al navegar.
 
 ## Utils (`utils/`)
 
@@ -1648,6 +1650,6 @@ Callback set por `App.tsx` para mostrar `SessionExpiredModal` en lugar de redire
 ## Drift / pendientes
 
 - **Eliminados el 2026-09-07 (D-25, 0 imports)**: `chat/TopBar`, `ui/SosFab`, `ui/Field`, `ui/Slider`, `ui/EmptyState`, `ui/MabelLogo`, `ui/ConnectionError`, `layout/Header`, `App.css`. El SOS vive en `SosButton` (header de cada página) y el `SosPanel` único del layout.
-- **`Markdown.tsx`** es inline-only — no soporta headings, listas, tablas. Pendiente upgrade si el LLM empieza a emitir respuestas estructuradas.
+- **`Markdown.tsx`** entiende negritas, cursivas y listas — no soporta headings ni tablas. Pendiente upgrade si el LLM empieza a emitir respuestas más estructuradas.
 - **Preferencias retiradas (2026-10-17, decisiones 24, 25 y 49)**: alto contraste, tamaño de letra y el interruptor de resaltar palabras ya no existen en la interfaz (el resaltado está siempre encendido en el chat, como en el modo voz), y el servidor no los guarda. `tts_voice` sigue en `PreferencesData` porque el servidor lo devuelve, pero es inerte: la voz la elige `utils/vozDeMabel`. `preferred_chat_mode='avatar'` sigue sin control.
-- **`adminStore.fetchOnce`** silencia errores — no hay UI feedback si el polling falla. En piloto cerrado es OK; producción debería al menos togglear un indicador de "datos desactualizados".
+- **`adminStore.fetchOnce`** no enseña el error, pero sí su efecto: con un fallo pasa a `fallo` y el menú enseña un «?» en vez de una cifra vieja.

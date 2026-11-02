@@ -114,15 +114,77 @@ describe('useSondeoVisible', () => {
     expect(consulta, 'dos intervalos corriendo a la vez').toHaveBeenCalledTimes(4)
   })
 
-  it('ocultar y volver antes del primer intervalo refresca igual', async () => {
+  it('volver antes de medio intervalo no consulta, y después sí', async () => {
     renderHook(() => useSondeoVisible(consulta, INTERVALO))
     await avanzar(INTERVALO / 3)
 
     act(() => ocultarLaPestana())
     await avanzar(1_000)
     act(() => mostrarLaPestana())
+    expect(consulta, 'alternar de pestaña no debe consultar cada vez').not.toHaveBeenCalled()
 
+    act(() => ocultarLaPestana())
+    await avanzar(INTERVALO / 2)
+    act(() => mostrarLaPestana())
     expect(consulta).toHaveBeenCalledTimes(1)
+  })
+
+  it('alternar de pestaña cada 5 s durante un minuto no multiplica las consultas', async () => {
+    renderHook(() => useSondeoVisible(consulta, INTERVALO))
+    for (let vuelta = 0; vuelta < 6; vuelta += 1) {
+      act(() => ocultarLaPestana())
+      await avanzar(5_000)
+      act(() => mostrarLaPestana())
+      await avanzar(5_000)
+    }
+    expect(consulta.mock.calls.length, 'una por vuelta serían 6').toBeLessThanOrEqual(3)
+  })
+
+  it('avisa al volver solo si estuvo oculta más de un intervalo, y antes de consultar', async () => {
+    const orden: string[] = []
+    const aviso = vi.fn(() => orden.push('aviso'))
+    consulta.mockImplementation(() => orden.push('consulta'))
+    renderHook(() => useSondeoVisible(consulta, INTERVALO, aviso))
+
+    act(() => ocultarLaPestana())
+    await avanzar(INTERVALO)
+    act(() => mostrarLaPestana())
+    expect(aviso, 'un intervalo justo aún no es tarde').not.toHaveBeenCalled()
+
+    act(() => ocultarLaPestana())
+    await avanzar(INTERVALO + 1)
+    act(() => mostrarLaPestana())
+    expect(aviso).toHaveBeenCalledTimes(1)
+    expect(orden.slice(-2)).toEqual(['aviso', 'consulta'])
+  })
+
+  it('una consulta que falla al volver no detiene el sondeo', async () => {
+    const errorEnConsola = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const falla = vi.fn(() => {
+      throw new Error('fallo')
+    })
+    renderHook(() => useSondeoVisible(falla, INTERVALO))
+
+    act(() => ocultarLaPestana())
+    await avanzar(INTERVALO)
+    act(() => mostrarLaPestana())
+    expect(falla).toHaveBeenCalledTimes(1)
+
+    await avanzar(INTERVALO)
+    expect(falla, 'el sondeo se paró tras el fallo').toHaveBeenCalledTimes(2)
+    errorEnConsola.mockRestore()
+  })
+
+  it('una promesa rechazada no queda sin atender', async () => {
+    const errorEnConsola = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const falla = vi.fn(() => Promise.reject(new Error('fallo')))
+    renderHook(() => useSondeoVisible(falla, INTERVALO))
+
+    await avanzar(INTERVALO)
+
+    expect(falla).toHaveBeenCalledTimes(1)
+    expect(errorEnConsola).toHaveBeenCalled()
+    errorEnConsola.mockRestore()
   })
 
   it('usa siempre la consulta más reciente, sin reiniciar el intervalo', async () => {

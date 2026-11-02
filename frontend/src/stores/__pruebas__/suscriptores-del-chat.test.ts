@@ -38,11 +38,20 @@ function sinComentarios(codigo: string): string {
 }
 
 /**
- * Una suscripción al almacén entero: la llamada sin argumentos, o con un
- * selector que devuelve el estado tal cual (`(s) => s`), que es lo mismo.
+ * Una suscripción al almacén entero: la llamada sin argumentos, con un selector
+ * que devuelve el estado tal cual (`(s) => s`), con ese mismo selector o una copia
+ * (`({ ...s })`) dentro de `useShallow`, o con un selector en una variable, que no
+ * se puede leer aquí.
  */
-const SUSCRIPCION_ENTERA =
-  /\buseChatStore\s*(?:<[^>()]*>)?\(\s*(?:\)|\(?\s*(\w+)\s*\)?\s*=>\s*\1\s*\))/g
+const SUSCRIPCION_ENTERA = new RegExp(
+  String.raw`\buseChatStore\s*(?:<[^>()]*>)?\(\s*(?:` +
+    String.raw`\)` +
+    String.raw`|\(?\s*(\w+)\s*\)?\s*=>\s*\1\s*\)` +
+    String.raw`|useShallow\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*(?:\2\s*\)|\(\s*\{\s*\.\.\.\2\b)` +
+    String.raw`|(?!useShallow\b)[A-Za-z_$][\w$]*\s*\)` +
+    String.raw`)`,
+  'g',
+)
 
 function suscripcionesEnteras(codigo: string): number[] {
   const limpio = sinComentarios(codigo)
@@ -68,6 +77,11 @@ describe('Los suscriptores del almacén del chat', () => {
     expect(suscripcionesEnteras('const todo = useChatStore((s) => s)')).toEqual([1])
     expect(suscripcionesEnteras('const todo = useChatStore((estado) => estado)')).toEqual([1])
     expect(suscripcionesEnteras('const {\n  a,\n} = useChatStore<ChatState>(\n)')).toEqual([3])
+    expect(suscripcionesEnteras('const t = useChatStore(useShallow((s) => s))')).toEqual([1])
+    expect(suscripcionesEnteras('const t = useChatStore(useShallow((s) => ({ ...s })))')).toEqual([
+      1,
+    ])
+    expect(suscripcionesEnteras('const t = useChatStore(seleccionarTodo)')).toEqual([1])
     // Y lo que no lo es.
     expect(suscripcionesEnteras('const a = useChatStore((s) => s.sessions)')).toEqual([])
     expect(suscripcionesEnteras('const t = useChatStore(useShallow((s) => ({ a: s.a })))')).toEqual(

@@ -43,6 +43,47 @@ describe('Los contadores del panel', () => {
     useAuthStore.setState({ token: null, isAuthenticated: false, user: null })
   })
 
+  it('una respuesta atrasada no pisa la cifra de la medida más reciente', async () => {
+    como('a-1', 'admin')
+    let responderLaVieja: (valor: unknown) => void = () => {}
+    pedir.mockReturnValueOnce(
+      new Promise((resolver) => {
+        responderLaVieja = resolver
+      }) as never,
+    )
+    const vieja = estado().fetchOnce()
+
+    responder({ safety_events_active: 0, reports_pending: 0 })
+    await estado().fetchOnce()
+    expect(estado().activeSafetyEvents).toBe(0)
+
+    responderLaVieja({ data: { safety_events_active: 3, reports_pending: 1 } })
+    await vieja
+
+    expect(estado().activeSafetyEvents, 'la respuesta vieja pisó la nueva').toBe(0)
+    expect(estado().estadoDeLosContadores).toBe('medidos')
+  })
+
+  it('un fallo atrasado tampoco tumba la medida más reciente', async () => {
+    como('a-1', 'admin')
+    let fallarLaVieja: (error: unknown) => void = () => {}
+    pedir.mockReturnValueOnce(
+      new Promise((_, rechazar) => {
+        fallarLaVieja = rechazar
+      }) as never,
+    )
+    const vieja = estado().fetchOnce()
+
+    responder({ safety_events_active: 2, reports_pending: 0 })
+    await estado().fetchOnce()
+
+    fallarLaVieja(new Error('sin red'))
+    await vieja
+
+    expect(estado().activeSafetyEvents).toBe(2)
+    expect(estado().estadoDeLosContadores).toBe('medidos')
+  })
+
   it('un sondeo que falla después de un cero deja de afirmar el cero', async () => {
     como('a-1', 'admin')
     responder({ safety_events_active: 0, reports_pending: 0 })

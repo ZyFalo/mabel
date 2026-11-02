@@ -16,7 +16,13 @@ import { useEffect, useRef } from 'react'
  * - cuando se oculta, detiene el intervalo (no queda ninguno corriendo);
  * - cuando vuelve, llama a `consulta` en el acto y reanuda el intervalo desde
  *   ahí, para que quien regresa no vea cifras de hace cinco minutos hasta el
- *   siguiente tic;
+ *   siguiente tic. Si la última consulta tiene menos de medio intervalo, lo
+ *   medido sigue fresco y solo reanuda: quien alterna de pestaña cada pocos
+ *   segundos lanzaría más consultas que el sondeo que este gancho quería quitar;
+ * - si estuvo oculta más de un intervalo, avisa antes con `alVolverTarde`: lo
+ *   medido ya es viejo, y quien lo enseña puede dejar de darlo por bueno mientras
+ *   llega la respuesta;
+ * - una consulta que falla no detiene el sondeo;
  * - un aviso de «visible» con la pestaña ya visible no hace nada: no hay nada
  *   que reanudar, y no se duplica el intervalo.
  *
@@ -30,20 +36,36 @@ import { useEffect, useRef } from 'react'
  * `consulta` puede cambiar de identidad en cada pintado: se lee siempre la
  * última, sin reiniciar el intervalo. Cambiar `intervaloMs` sí lo reinicia.
  */
-export default function useSondeoVisible(consulta: () => unknown, intervaloMs: number): void {
+export default function useSondeoVisible(
+  consulta: () => unknown,
+  intervaloMs: number,
+  alVolverTarde?: () => void,
+): void {
   const ultimaConsulta = useRef(consulta)
+  const ultimoAviso = useRef(alVolverTarde)
   useEffect(() => {
     ultimaConsulta.current = consulta
+    ultimoAviso.current = alVolverTarde
   })
 
   useEffect(() => {
     let intervalo: number | undefined
+    // La pantalla hace su propia carga al abrirse: cuenta como la primera consulta.
+    let consultadaEn = Date.now()
+    let ocultaDesde = document.visibilityState === 'visible' ? null : Date.now()
+
+    const consultar = async () => {
+      consultadaEn = Date.now()
+      try {
+        await ultimaConsulta.current()
+      } catch (error) {
+        console.error('[useSondeoVisible] la consulta falló', error)
+      }
+    }
 
     const reanudar = () => {
       if (intervalo !== undefined) return
-      intervalo = window.setInterval(() => {
-        void ultimaConsulta.current()
-      }, intervaloMs)
+      intervalo = window.setInterval(() => void consultar(), intervaloMs)
     }
 
     const detener = () => {
@@ -55,11 +77,15 @@ export default function useSondeoVisible(consulta: () => unknown, intervaloMs: n
     const alCambiarLaVisibilidad = () => {
       if (document.visibilityState !== 'visible') {
         detener()
+        ocultaDesde ??= Date.now()
         return
       }
       // Ya corría: era un aviso repetido, no una vuelta.
       if (intervalo !== undefined) return
-      void ultimaConsulta.current()
+      const ahora = Date.now()
+      if (ocultaDesde !== null && ahora - ocultaDesde > intervaloMs) ultimoAviso.current?.()
+      ocultaDesde = null
+      if (ahora - consultadaEn >= intervaloMs / 2) void consultar()
       reanudar()
     }
 
