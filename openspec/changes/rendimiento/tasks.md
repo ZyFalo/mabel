@@ -77,9 +77,13 @@ El cambio se despliega en dos tandas, cada una con su merge (D12): la de fronten
 
 ## 6. El panel solo consulta con la pestaña visible (PER2-05)
 
-- [ ] 6.1 Escribir `hooks/__pruebas__/sondeo-visible.test.tsx` y `pages/admin/__pruebas__/resumen-con-la-pestana-oculta.test.tsx` y comprobar que hoy caen (el Resumen y el contador del menú consultan con la pestaña oculta).
-- [ ] 6.2 `hooks/useSondeoVisible.ts`; el Resumen y `AdminLayout` lo usan, y `startPolling`/`stopPolling` salen de `adminStore`.
-- [ ] 6.3 Suites, e2e del panel y mutaciones M19 a M22. En el mismo commit, `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y el hook nuevo en la sección «Frontend Structure» de `CLAUDE.md`.
+- [x] 6.1 (2026-11-02) Escribir `hooks/__pruebas__/sondeo-visible.test.tsx` y `pages/admin/__pruebas__/resumen-con-la-pestana-oculta.test.tsx` y comprobar que hoy caen (el Resumen y el contador del menú consultan con la pestaña oculta).
+
+  Hecho: 10 y 12 casos, más la ayuda `src/test/pestana-visible.ts`. Antes del arreglo, el del gancho no compilaba (no existía) y caían 7 de los 12 del panel: «expected 11 to be 1» en el Resumen, «6 to be 1» en el menú y «15» en los dos juntos; los 5 restantes son los controles de «como hoy» y de PER3-03. Se añadieron los casos de «el sondeo no pregunta por el modelo» al ocultar y volver, que `resumen-no-despierta-al-modelo.test.tsx` no cubría.
+- [x] 6.2 (2026-11-02) `hooks/useSondeoVisible.ts`; el Resumen y `AdminLayout` lo usan, y `startPolling`/`stopPolling` salen de `adminStore` (con `polling`, `intervalId` y `POLL_INTERVAL_MS`).
+- [x] 6.3 (2026-11-02) Suites, e2e del panel y mutaciones M19 a M22. En el mismo commit, `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y el hook nuevo en la sección «Frontend Structure» de `CLAUDE.md`.
+
+  Hecho: M19, M20, M21 y M22 caen, y las propias M19b, M20b, M20c, M21b, M21c, M22b, M22c y tres del gancho (14 casos; los archivos, restaurados idénticos). **Las e2e no se corrieron** (otro árbol las tiene): las que importan son `panel-estados.spec.ts` (el Resumen y los contadores del menú) y `panel-responsive.spec.ts`; `panel-accesibilidad.spec.ts` monta las mismas pantallas.
 
 ## 7. Cierre
 

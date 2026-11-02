@@ -24,27 +24,24 @@ interface AdminState {
   estadoDeLosContadores: EstadoDeLosContadores
   /** Vuelve a `sin-medir`, con los dos contadores a 0. */
   reiniciarContadores: () => void
-  polling: boolean
-  intervalId: number | null
   // Mobile drawer (responsive 2026-05-23): el sidebar fijo de 220px no
   // cabe en mobile. En <768px se vuelve un drawer overlay controlado
   // por este flag. El hamburger del AdminHeader lo toggle.
   mobileNavOpen: boolean
   toggleMobileNav: () => void
   closeMobileNav: () => void
+  /**
+   * Mide los contadores una vez. Quien los refresca cada tanto es
+   * `AdminLayout`, con `useSondeoVisible`: el almacén ya no tiene intervalo
+   * propio (PER2-05), que seguía corriendo con la pestaña oculta.
+   */
   fetchOnce: () => Promise<void>
-  startPolling: () => void
-  stopPolling: () => void
 }
 
-const POLL_INTERVAL_MS = 60000
-
-export const useAdminStore = create<AdminState>((set, get) => ({
+export const useAdminStore = create<AdminState>((set) => ({
   pendingReports: 0,
   activeSafetyEvents: 0,
   estadoDeLosContadores: 'sin-medir',
-  polling: false,
-  intervalId: null,
   mobileNavOpen: false,
   toggleMobileNav: () => set((s) => ({ mobileNavOpen: !s.mobileNavOpen })),
   closeMobileNav: () => set({ mobileNavOpen: false }),
@@ -117,24 +114,6 @@ export const useAdminStore = create<AdminState>((set, get) => ({
     } catch {
       if (sigueLaMisma()) set({ estadoDeLosContadores: 'fallo' })
     }
-  },
-
-  startPolling: () => {
-    if (get().polling) return
-    // Fire immediately, then on interval
-    get().fetchOnce()
-    const id = window.setInterval(() => {
-      get().fetchOnce()
-    }, POLL_INTERVAL_MS)
-    set({ polling: true, intervalId: id })
-  },
-
-  stopPolling: () => {
-    const id = get().intervalId
-    if (id !== null) {
-      window.clearInterval(id)
-    }
-    set({ polling: false, intervalId: null })
   },
 }))
 

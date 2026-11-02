@@ -42,6 +42,7 @@ import { hasPlottableValues } from '../../components/admin/charts/chartData'
 import { CHART_COLORS } from '../../components/admin/charts/chartTheme'
 import LlmStatusChip from '../../components/chat/LlmStatusChip'
 import useLlmPrewarm from '../../hooks/useLlmPrewarm'
+import useSondeoVisible from '../../hooks/useSondeoVisible'
 import { formatApiError } from '../../utils/apiError'
 import { diaSinHora, horaConSegundos } from '../../utils/formatoDeFechas'
 import { conDecimales } from '../../utils/formatoDeNumeros'
@@ -220,13 +221,16 @@ export default function Dashboard() {
     }
   }, [])
 
+  // La carga con la que se abre la pantalla, esté o no la pestaña a la vista.
   useEffect(() => {
     fetchDashboard()
-    const id = window.setInterval(() => {
-      fetchDashboard(true)
-    }, POLL_INTERVAL_MS)
-    return () => window.clearInterval(id)
   }, [fetchDashboard])
+
+  // El refresco de las cifras cada 30 s, SOLO con la pestaña visible; al volver a
+  // ella refresca en el acto (PER2-05). Es solo la consulta de las cifras: el
+  // estado del modelo no entra aquí, porque preguntar por él despierta Modal
+  // (PER3-03) y se comprueba únicamente al entrar y al pulsar «Actualizar».
+  useSondeoVisible(() => fetchDashboard(true), POLL_INTERVAL_MS)
 
   // «Actualizar» y «Reintentar»: las cifras y el estado del modelo, a la vez.
   const actualizar = () => {

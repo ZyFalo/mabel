@@ -236,7 +236,7 @@ export default function App() {
             React reconcilia el árbol por posición y tipo — react-router
             no pone `key` en las rutas renderizadas —, así que al saltar
             de un bloque al otro solo cambia la página de dentro:
-            AdminLayout conserva su instancia y no reinicia el polling
+            AdminLayout conserva su instancia y no reinicia el sondeo
             del contador ni el estado del cajón móvil. Si alguien anida
             un bloque un nivel más hondo que el otro, eso se rompe y el
             síntoma es un parpadeo del panel al navegar. */}

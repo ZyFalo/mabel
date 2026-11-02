@@ -364,7 +364,7 @@ Una sola regla de «línea marcable» para el panel SOS y el editor de Configura
 #### Layout
 
 ##### `AdminLayout.tsx`
-Layout admin: `AdminSidebar` fija 220 px + `<main>` con `<Outlet />`. Arranca `useAdminStore().startPolling()` en mount, lo detiene en unmount. Cierra mobile drawer al cambiar `location.pathname` y con Esc.
+Layout admin: `AdminSidebar` fija 220 px + `<main>` con `<Outlet />`. Al montarse pide los contadores del menú (`useAdminStore().fetchOnce()`, esté o no la pestaña a la vista) y los refresca cada 60 s con `useSondeoVisible`, solo con la pestaña visible (PER2-05, 2026-11-02); `startPolling` y `stopPolling` ya no existen. Cierra mobile drawer al cambiar `location.pathname` y con Esc.
 
 Pinta también `ChangePasswordModal` (2026-10-13), que se pide desde el pie de `AdminSidebar` con `onChangePassword`. Vive aquí y no en el menú porque en móvil el menú es un cajón con `transform` (capa 60): dentro, el `position: fixed` del diálogo se mediría contra el cajón. Con el cajón abierto, `openChangePassword` lo cierra antes con `closeDrawer`, que es por donde se cierra siempre el cajón (Escape, cambio de ruta, fondo): si el foco estaba dentro, lo lleva al botón del menú (`menuButtonRef`, que engancha `AdminHeader`), porque el cajón cerrado es inerte y el navegador lo soltaría en el documento. Así `useDialogoModal` se lo devuelve a ese botón al cerrar. Tests: `admin/__pruebas__/cambiar-contrasena-desde-el-panel.test.tsx` y `e2e/panel-estados.spec.ts`.
 
@@ -1115,7 +1115,15 @@ Polling **solo cuando la tab está visible** (`document.visibilityState === 'vis
 
 Desde el 2026-09-26 `status` no solo pinta el chip: elige el perfil de la espera en `useEsperaDelModelo`, que además llama a `recheck()` una vez al cruzar el corte anómalo del perfil caliente.
 
-**Quién sondea y quién no** (2026-10-13). Inicio y Check-in, cada 120 s; Chat y Voz, cada 30 s: ahí despertar al modelo antes de que el estudiante escriba es el propósito. El Resumen del panel no pasa intervalo: cada pregunta llega hasta el servidor del modelo y lo despierta, y con el sondeo que tenía Modal no se apagaba nunca mientras alguien lo tuviera abierto (PER3-03). Comprueba al entrar y al pulsar «Actualizar» o «Reintentar». Solo mientras la respuesta es `cold` vuelve a preguntar, cada 30 s y ocho veces como mucho (`Dashboard.tsx`), para que el indicador no se quede en «despertando». `recheck` tiene identidad estable desde ese día. Prueba: `pages/admin/__pruebas__/resumen-no-despierta-al-modelo.test.tsx`.
+**Quién sondea y quién no** (2026-10-13). Inicio y Check-in, cada 120 s; Chat y Voz, cada 30 s: ahí despertar al modelo antes de que el estudiante escriba es el propósito. El Resumen del panel no pasa intervalo: cada pregunta llega hasta el servidor del modelo y lo despierta, y con el sondeo que tenía Modal no se apagaba nunca mientras alguien lo tuviera abierto (PER3-03). Comprueba al entrar y al pulsar «Actualizar» o «Reintentar». Solo mientras la respuesta es `cold` vuelve a preguntar, cada 30 s y ocho veces como mucho (`Dashboard.tsx`), para que el indicador no se quede en «despertando». `recheck` tiene identidad estable desde ese día. Prueba: `pages/admin/__pruebas__/resumen-no-despierta-al-modelo.test.tsx`. El refresco de las **cifras** del Resumen (cada 30 s) es otra cosa y lo hace `useSondeoVisible`, que nunca pregunta por el modelo, ni al volver a la pestaña.
+
+### `useSondeoVisible` (2026-11-02, cambio `rendimiento`, PER2-05)
+
+```ts
+export default function useSondeoVisible(consulta: () => unknown, intervaloMs: number): void
+```
+
+Repite `consulta` cada `intervaloMs` **solo mientras la pestaña está a la vista**. Cuando se oculta (`visibilitychange`) detiene el intervalo; cuando vuelve, llama a `consulta` en el acto y lo reanuda; un aviso de «visible» con la pestaña ya visible no hace nada. **No consulta al montarse**: la carga con la que cada pantalla se abre es de la pantalla y se hace igual aunque se abra oculta. `consulta` puede cambiar de identidad en cada pintado (se lee siempre la última, sin reiniciar el intervalo); cambiar `intervaloMs` sí lo reinicia. La usan el Resumen (`pages/admin/Dashboard.tsx`, cada 30 s, con `fetchDashboard(true)`) y `AdminLayout` (cada 60 s, con `fetchOnce`); antes cada uno tenía su `setInterval`, que seguía corriendo con la pestaña oculta (tres llamadas por minuto a `/admin/dashboard` con el Resumen abierto, de unas 16 consultas cada una). **La `consulta` que se le da no debe tocar `/llm/health`**: preguntar por el modelo lo despierta (PER3-03). `useLlmPrewarm` tiene su propia guarda de visibilidad y no usa este gancho. Pruebas: `hooks/__pruebas__/sondeo-visible.test.tsx` (10, con temporizadores falsos y la ayuda `test/pestana-visible.ts`) y `pages/admin/__pruebas__/resumen-con-la-pestana-oculta.test.tsx` (12, con el Resumen y el menú reales).
 
 ### `useSubtitles`
 
@@ -1332,18 +1340,14 @@ Auto-dismiss tras 5 s (setTimeout dentro de `addToast`). Sin persistencia. Rende
 interface AdminState {
   pendingReports: number
   activeSafetyEvents: number
-  polling: boolean
-  intervalId: number | null
   mobileNavOpen: boolean
   toggleMobileNav: () => void
   closeMobileNav: () => void
   fetchOnce: () => Promise<void>
-  startPolling: () => void
-  stopPolling: () => void
 }
 ```
 
-`GET /admin/dashboard` cada 60 s mientras el polling esté activo. Refleja `safety_events_active` y `reports_pending`; si falta la primera, conserva el contador que tenía (el respaldo en la cifra de 24 horas se retiró el 2026-10-13, con la cifra). Errores silenciados (preservan counts previos).
+`GET /admin/dashboard` cada vez que `fetchOnce` se llama. El almacén **ya no tiene intervalo propio** (PER2-05, 2026-11-02): quien lo repite cada 60 s es `AdminLayout`, con `useSondeoVisible`, y solo con la pestaña visible; `polling`, `intervalId`, `startPolling` y `stopPolling` se retiraron. Refleja `safety_events_active` y `reports_pending`; si falta la primera, conserva el contador que tenía (el respaldo en la cifra de 24 horas se retiró el 2026-10-13, con la cifra). Errores silenciados (preservan counts previos).
 
 **`fetchOnce` se bifurca por rol desde D-29**: `/admin/dashboard` es un endpoint de solo administrador, así que al revisor clínico le devolvía 403, el `catch` lo silenciaba y el contador se quedaba clavado en cero para siempre — justo la única señal que ese usuario tiene de que hay trabajo esperando. El revisor pregunta por `GET /admin/safety-events/pending-count` (`{"count": N}`) y fija `pendingReports` en 0 en vez de conservar un valor que nunca podría actualizar (no tiene módulo de reportes). El rol se lee con `useAuthStore.getState()` y no por hook: esto no es un componente, y el store de auth ya está hidratado antes del primer render. `mobileNavOpen` para drawer responsive del AdminLayout. Consumido por `AdminLayout`, `AdminHeader`, `AdminSidebar`.
 
