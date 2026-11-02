@@ -170,6 +170,8 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 81 | Las líneas del panel SOS | Por ahora basta el respaldo nacional (106, 123 y 155), que la aplicación usa cuando la configuración está vacía. `lineas_de_crisis_de_produccion.sql` queda para cuando Bienestar confirme su número (2026-11-02) | No |
 | 82 | Las líneas en el contexto de Mabel v1 | Fuera del primer turno del fine-tune las líneas que su prompt fijo ya nombra (106, 123 y 155): con el respaldo nacional no se le inyecta ningún bloque de líneas, en los mensajes ni en el saludo, y cuando se configure Bienestar el bloque llevará solo esa. No cambian el motor genérico, la guarda de números, la segunda capa ni el panel SOS (2026-11-02) | Sí |
 | 83 | La segunda capa, una vez por línea | Un evento y un panel por conversación y por línea: si la segunda capa ya contó una línea en esa conversación, que Mabel la vuelva a nombrar no deja otro evento ni abre otra vez el panel; una línea nueva sí, con su evento. La primera capa y el posfiltro no cambian (2026-11-02) | Sí |
+| 84 | La revisión clínica antes del piloto | Antes de invitar a los estudiantes, un administrador da de alta a una persona de Bienestar con el rol de revisión clínica (Usuarios → «Dar de alta a revisión clínica»). El consentimiento 3.4 promete que Bienestar ve la identidad detrás de cada evento «para poder comunicarse contigo», que «recibe cada mañana un aviso cuando hay eventos sin revisar» y que «puede pasar hasta un día» antes de que alguien lo vea; al 2026-11-02 no había ninguna cuenta con ese rol, y nadie veía los eventos. El texto no cambia (2026-11-02) | Sí |
+| 85 | Las copias de la base durante el piloto | Sin copias. Comprobado el 2026-11-02: la pestaña Backups del servicio Postgres en Railway no tiene ninguna, y el plan contratado no permite crearlas ni programarlas (pide Pro). Se recomendaba una copia semanal cifrada con `pg_dump` y el acceso de solo lectura (2026-11-02) | No |
 
 La auditoría de la 82 y la 83 (2026-11-02): en una prueba del PO con Mabel v1 en producción, a «aaa», «hmmm», «me siento raro, espera» y «entiendo» Mabel contestó nombrando la Línea 106, con 3 eventos de la segunda capa y 3 paneles SOS sin ninguna señal del estudiante; contra el modelo real y con el corchete exacto de producción, nombró una línea en 1 de 16 respuestas a mensajes cortos con el bloque de líneas, y en 0 de 16 sin él.
 
@@ -192,6 +194,7 @@ Son consecuencia directa de las decisiones de §2. Se documentan para que nadie 
 | La QA con sesión no se hace en producción | 47 | Se hace en local con los mismos datos de prueba; en producción, lo que no pide sesión y las comprobaciones de solo lectura |
 | La persona de Bienestar no ensaya la bandeja antes del estudio | 29 | La guía del revisor tiene que bastarse sola |
 | Hasta el SQL final, producción detecta con 17 claves | 20 | No hay estudiantes. La detección se valida en local |
+| La base de producción no tiene ninguna copia: si el volumen falla durante el piloto, se pierden las conversaciones, los eventos y las cifras de la aplicación | 85 | Nada lo acota. Si se reconsidera, el runbook (§7.bis.3) deja la copia lista con `pg_dump` y el acceso de solo lectura |
 
 ---
 
@@ -285,6 +288,8 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 ## 5. Lo que hace el PO
 
 ### 5.1 Hoy
+
+**Antes de invitar a los estudiantes** (decisión 84): dar de alta a la persona de Bienestar desde Usuarios → «Dar de alta a revisión clínica». Sin esa cuenta nadie ve los eventos de riesgo, y el consentimiento 3.4 promete que Bienestar los revisa y recibe el aviso de cada mañana.
 
 Volver al motor del estudio: panel → **Configuración** → sección **Modelo de lenguaje** → botón **Mabel-Gemma4**. Se guarda al pulsarlo y aparece el aviso «Proveedor activo: Mabel-Gemma4 (Modal). Aplica al próximo mensaje». Cuando se despliegue C1 (`motores-declarados`), la sección muestra las fichas de los motores: el botón pasa a ser **Activar «Mabel-Gemma4 v1»**, pide confirmación, y el aviso dice «Motor activo: Mabel-Gemma4 v1. Aplica al próximo mensaje.».
 

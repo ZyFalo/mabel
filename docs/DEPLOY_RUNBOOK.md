@@ -878,7 +878,7 @@ La base de producción guarda conversaciones, check-ins y la identidad de quien 
 
 ### 7.bis.2 Vía A: las copias de Railway
 
-1. Railway → proyecto de Mabel → servicio **Postgres** → pestaña **Backups**. Si no aparece, el plan contratado no las incluye: pasa a la vía B.
+1. Railway → proyecto de Mabel → servicio **Postgres** → pestaña **Backups**. Si no aparece, el plan contratado no las incluye: pasa a la vía B. **Comprobado el 2026-11-02**: la pestaña aparece, pero dice «No Backups» y el plan contratado no permite crear copias ni programarlas («Upgrade to Pro»). El PO decidió que el piloto corra sin copias (decisión 85 del plan de cierre); si eso cambia, la vía B funciona con el acceso de solo lectura.
 2. Mira si hay una programación y la fecha de la última copia. Si no la hay, activa la **diaria**.
 3. Antes de un SQL o de una migración arriesgada, pulsa la copia manual y espera a que salga como completada.
 4. Restaurar desde ahí reemplaza los datos del volumen del servicio. Hazlo solo con el servicio web parado o en mantenimiento, y sigue después §7.bis.4.
