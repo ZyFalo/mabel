@@ -2,9 +2,7 @@
 
 ## Purpose
 Creada al archivar fase-1-infraestructura-bd (marzo-mayo de 2026). El 2026-09-26 se le dio el formato de especificación (seguía escrita como delta y OpenSpec no podía fusionar en ella los cambios que la amplían), sin revisar sus requisitos: lo viejo no se reconstruye (decisión del PO del 2026-09-25).
-
 ## Requirements
-
 ### Requirement: SQLAlchemy base configuration
 The project SHALL use SQLAlchemy 2.0+ with async mode and a declarative base class. All tables use UUID PKs via pgcrypto `gen_random_uuid()` except `system_config` which uses TEXT PK, and `preferences` which uses `user_id` UUID as PK (1:1 with users).
 
@@ -180,31 +178,6 @@ Columns: `id` (UUID PK), `admin_id` (UUID nullable FK → users.id ON DELETE SET
 - **WHEN** an admin user is deleted
 - **THEN** `audit_logs.admin_id` SHALL be set to NULL, preserving the log record
 
-### Requirement: Survey responses model (9 columns)
-The `survey_responses` model SHALL represent the `survey_responses` table with exactly 9 columns.
-
-Columns: `id` (UUID PK), `user_id` (UUID nullable FK → users.id ON DELETE SET NULL), `instrument` (TEXT NOT NULL), `phase` (TEXT NOT NULL), `score` (NUMERIC(5,2) nullable), `raw_data` (JSONB nullable), `administered_at` (TIMESTAMP NOT NULL), `imported_at` (TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP), `imported_by` (UUID nullable FK → users.id ON DELETE SET NULL).
-
-#### Scenario: Instrument constraint
-- **WHEN** a survey response is created
-- **THEN** `instrument` SHALL accept only `'sus'`, `'empathy_rubric'`, `'wellbeing_pre'`, or `'wellbeing_post'`
-
-#### Scenario: Phase constraint
-- **WHEN** a survey response is created
-- **THEN** `phase` SHALL accept only `'pre'` or `'post'`
-
-#### Scenario: Unique per user-instrument-phase (uq_survey_user_instrument_phase)
-- **WHEN** a user tries to submit duplicate survey for same instrument and phase
-- **THEN** the UNIQUE constraint on `(user_id, instrument, phase)` SHALL prevent it
-
-#### Scenario: User SET NULL on delete
-- **WHEN** a user is deleted
-- **THEN** `survey_responses.user_id` SHALL be set to NULL, preserving anonymous research data
-
-#### Scenario: Imported by SET NULL on delete
-- **WHEN** the admin who imported a survey response is deleted
-- **THEN** `survey_responses.imported_by` SHALL be set to NULL
-
 ### Requirement: System config model (6 columns)
 The `system_config` model SHALL represent the `system_config` table with exactly 6 columns. Uses TEXT primary key (not UUID).
 
@@ -218,43 +191,21 @@ Columns: `key` (TEXT PRIMARY KEY), `value` (JSONB NOT NULL), `description` (TEXT
 - **WHEN** the admin who last updated a config value is deleted
 - **THEN** `system_config.updated_by` SHALL be set to NULL
 
-### Requirement: All 20 explicit indices from DDL
-The models SHALL define all 20 explicit indices (excluding PK indices).
+### Requirement: El modelo no define las tablas del estudio
+`Base.metadata` SHALL NOT contener las tablas `survey_responses` ni `empathy_ratings`, y `app.models` SHALL NOT exportar `SurveyResponse` ni `EmpathyRating`. Los instrumentos del estudio se hacen y se analizan fuera de la aplicación (decisión 63 del PO); si algún día vuelven a guardarse en la base, es una decisión nueva con su propia migración, no la restauración de estas.
 
-#### Scenario: All named indices exist after migration
-- **WHEN** the migration is applied
-- **THEN** the following 20 indices SHALL exist:
-  1. `idx_consent_versions_active` ON consent_versions(status) WHERE status = 'active'
-  2. `idx_consents_user_latest` ON consents(user_id, accepted_at DESC)
-  3. `uq_sessions_user_active` ON sessions(user_id) WHERE ended_at IS NULL (UNIQUE, Evo 005b)
-  4. `idx_sessions_user_time` ON sessions(user_id, started_at)
-  5. `idx_messages_session_time` ON messages(session_id, created_at)
-  6. `idx_messages_latency` ON messages(latency_ms) WHERE role = 'assistant' AND latency_ms IS NOT NULL
-  7. `uq_message_reports_msg_user` ON message_reports(message_id, reporter_id) (UNIQUE)
-  8. `idx_message_reports_status` ON message_reports(status)
-  9. `idx_message_reports_msg_time` ON message_reports(message_id, created_at)
-  10. `idx_message_reports_reporter` ON message_reports(reporter_id)
-  11. `idx_attachments_message` ON attachments(message_id)
-  12. `idx_safety_events_user_time` ON safety_events(user_id, created_at)
-  13. `idx_safety_events_type` ON safety_events(event_type)
-  14. `idx_safety_events_status` ON safety_events(status)
-  15. `idx_prt_user_created` ON password_reset_tokens(user_id, created_at DESC)
-  16. `idx_prt_token_active` ON password_reset_tokens(token_hash) WHERE used_at IS NULL
-  17. `idx_audit_logs_admin_time` ON audit_logs(admin_id, created_at DESC)
-  18. `idx_audit_logs_action_time` ON audit_logs(action, created_at DESC)
-  19. `idx_survey_instrument_phase` ON survey_responses(instrument, phase)
-  20. `idx_survey_user` ON survey_responses(user_id) WHERE user_id IS NOT NULL
+#### Scenario: El modelo no tiene las tablas
+- **WHEN** se importa `app.models` y se lee `Base.metadata.tables`
+- **THEN** no están `survey_responses` ni `empathy_ratings`, y no existen los módulos `app.models.survey_response` ni `app.models.empathy_rating`
+- **Verificado por**: `backend/tests/test_retiro_del_estudio.py::TestElEsquema`
 
-### Requirement: All 7 UNIQUE constraints
-The models SHALL define all 7 UNIQUE constraints.
+#### Scenario: Ninguna tabla queda con una clave foránea hacia ellas
+- **WHEN** se recorren las claves foráneas de todas las tablas del modelo
+- **THEN** ninguna apunta a `survey_responses` ni a `empathy_ratings`
+- **Verificado por**: `backend/tests/test_retiro_del_estudio.py::TestElEsquema`
 
-#### Scenario: UNIQUE constraints exist
-- **WHEN** the migration is applied
-- **THEN** the following 7 UNIQUE constraints SHALL exist:
-  1. `users.email` (inline UNIQUE)
-  2. `consent_versions.version` (inline UNIQUE)
-  3. `uq_consents_user_version` ON consents(user_id, consent_version_id)
-  4. `password_reset_tokens.token_hash` (inline UNIQUE)
-  5. `uq_message_reports_msg_user` ON message_reports(message_id, reporter_id)
-  6. `uq_survey_user_instrument_phase` ON survey_responses(user_id, instrument, phase)
-  7. `uq_sessions_user_active` ON sessions(user_id) WHERE ended_at IS NULL (partial, Evo 005b)
+#### Scenario: Guarda invertida
+- **WHEN** vuelve el modelo de cualquiera de las dos tablas
+- **THEN** cae la prueba
+- **Verificado por**: mutación RE-M9 de `design.md`
+

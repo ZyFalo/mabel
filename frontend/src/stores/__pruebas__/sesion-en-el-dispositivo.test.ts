@@ -4,7 +4,7 @@ import { CACHES_DE_LA_API, purgarCachesDeLaApi } from '../../utils/sesionEnElDis
 
 /**
  * Lo que el navegador guarda de una sesión no pasa a otra cuenta
- * (`openspec/changes/sesion-y-cabeceras`, D7).
+ * (`openspec/changes/archive/2026-11-02-sesion-y-cabeceras`, D7).
  *
  * Qué protege. El service worker guarda `GET /api/v1/sessions*` con
  * `NetworkFirst` durante siete días, y la caché casa por URL: el listado

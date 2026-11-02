@@ -7,7 +7,7 @@ Create Date: 2026-10-18
 Contexto
 --------
 Decisión 63 del PO (`docs/PLAN_DE_CIERRE_2026-10-13.md` §2, cambio
-`openspec/changes/retiro-del-estudio`): los cuestionarios del estudio se hacen
+`openspec/changes/archive/2026-11-02-retiro-del-estudio`): los cuestionarios del estudio se hacen
 y se analizan fuera de la aplicación, en Google Forms. Con ella se retiran del
 servidor la importación de resultados por CSV, la pestaña «Estudio» de Métricas,
 el SUS del Resumen y la estadística pre/post. Las dos tablas que solo eso

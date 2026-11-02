@@ -12,7 +12,7 @@ import { responde } from '../../../test/adaptador'
 import { guardarBorrador, leerBorrador } from '../../../utils/sesionEnElDispositivo'
 
 /**
- * Borrar la cuenta cierra la sesión de verdad (`openspec/changes/sesion-y-cabeceras`, D7).
+ * Borrar la cuenta cierra la sesión de verdad (`openspec/changes/archive/2026-11-02-sesion-y-cabeceras`, D7).
  *
  * Qué protege. El diálogo borraba `mabel_token` y `mabel_user` del
  * almacenamiento y navegaba a la portada, pero no tocaba el store de

@@ -601,7 +601,7 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 
 ### 5.bis.1 Qué hace
 
-Cada día a las **7:00 de Bogotá** (12:00 UTC), **solo si hay eventos de seguridad sin revisar**, manda un correo a cada cuenta de revisión clínica activa con **cuántos son** y un enlace a la bandeja. No lleva nada del estudiante: ni nombres, ni correos, ni textos, ni horas. Con 0 pendientes no manda nada. No es una alerta en tiempo real: un evento grave puede esperar hasta un día (riesgo aceptado, plan de cierre §3), y el panel sigue siendo la fuente. Detalle del diseño: `openspec/changes/resumen-diario-al-revisor/design.md`.
+Cada día a las **7:00 de Bogotá** (12:00 UTC), **solo si hay eventos de seguridad sin revisar**, manda un correo a cada cuenta de revisión clínica activa con **cuántos son** y un enlace a la bandeja. No lleva nada del estudiante: ni nombres, ni correos, ni textos, ni horas. Con 0 pendientes no manda nada. No es una alerta en tiempo real: un evento grave puede esperar hasta un día (riesgo aceptado, plan de cierre §3), y el panel sigue siendo la fuente. Detalle del diseño: `openspec/changes/archive/2026-11-02-resumen-diario-al-revisor/design.md`.
 
 ### 5.bis.2 Crear el servicio (una sola vez)
 
@@ -665,6 +665,14 @@ Cada corrida escribe **una** línea con `[resumen_diario]`. No lleva correos ni 
 ---
 
 ## 6. Troubleshooting
+
+### 6.0 Railway no despliega lo que llega a `master`
+
+Le pasó al servicio el 2026-11-01: el push llegó, pero Railway dejó el despliegue en «Needs approval» («Deploy this commit from an external contributor?», «User isn't on the Railway team, so their commit needs approval») y, a la media hora, lo marcó fallido sin construir nada. Su registro de construcción dice: «This project doesn't have access to ZyFalo/mabel. A member of the project must be a collaborator on the repository».
+
+- **Causa**: la cuenta de Railway había perdido su vínculo con GitHub (Account → Account Integrations → GitHub decía «Connect»; solo seguía conectado Google). Sin ese vínculo, ningún miembro del proyecto consta como colaborador del repositorio, y los commits cuentan como de alguien de fuera. Coincidió con la recuperación del incidente de Railway del 21 de octubre; no se confirmó la causa.
+- **Arreglo**: en Railway, **Account → Account Integrations → GitHub → Connect** con la cuenta dueña del repositorio. La app de Railway en GitHub no hizo falta tocarla.
+- **Después**: un despliegue fallido no ofrece «Redeploy». Para volver a desplegar el mismo contenido basta un commit con el mismo árbol en `master` (`git commit-tree "<commit>^{tree}" -p <commit>`), que dispara el despliegue automático.
 
 ### 6.1 El web service no arranca
 

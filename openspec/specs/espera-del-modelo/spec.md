@@ -42,7 +42,7 @@ Mientras el estudiante espera la primera palabra de una respuesta, la interfaz S
 - **Verificado por**: mutaciones M1 y M7 del diseño, y M11, M12, M13, M13b y M14 de la validación (tarea 8.2)
 
 ### Requirement: En un arranque en frío ninguna espera se da por fallida antes del tope
-En el perfil de arranque en frío, ningún aviso (el texto del hilo, la píldora bajo el avatar ni el chip de la cabecera) SHALL decir que algo va mal ni invitar a reintentar mientras no se alcance el tope de la espera en frío (`COLD_WAIT_SECONDS.cap`, 240 s) o el servidor no responda con error. Eso incluye un fallo que el perfil caliente hubiera dado antes de saberse que era un arranque en frío (excepción del requisito anterior). Pasado el tope o ante el error, SHALL mostrarse el aviso de error que ya existe. El tope SHALL quedar por encima del plazo con que el servidor espera un arranque en frío (225 s, `COLD_START_DEADLINE_SECONDS`), para que el estudiante vea el aviso del servidor antes que el de la espera fallida; lo exige `test_la_interfaz_espera_mas_que_el_servidor` (spec `comportamiento-del-modelo` del cambio `seguridad-del-estudiante`). Hasta el 2026-09-26 era 210 s, el arranque más lento medido con margen, cuando el adaptador se rendía mucho antes. El tope no es `LLM_TIMEOUT_MS` (180 s en producción): ese es el de cada petición, y en la medición del 2026-09-26 un arranque llegó a los 201 s.
+En el perfil de arranque en frío, ningún aviso (el texto del hilo, la píldora bajo el avatar ni el chip de la cabecera) SHALL decir que algo va mal ni invitar a reintentar mientras no se alcance el tope de la espera en frío (`COLD_WAIT_SECONDS.cap`, 240 s) o el servidor no responda con error. Eso incluye un fallo que el perfil caliente hubiera dado antes de saberse que era un arranque en frío (excepción del requisito anterior). Pasado el tope o ante el error, SHALL mostrarse el aviso de error que ya existe. El tope SHALL quedar por encima del plazo más largo con que el servidor espera un arranque en frío, el `plazo_del_arranque_en_frio_s` que declaran las fichas de motor (225 s en la de Mabel-Gemma4 v1, `backend/app/services/llm/motores.py`; hasta el 2026-10-17 era la constante `COLD_START_DEADLINE_SECONDS` del adaptador), para que el estudiante vea el aviso del servidor antes que el de la espera fallida; lo exige `test_la_interfaz_espera_mas_que_el_servidor`, que compara el tope con el plazo más largo declarado (spec `comportamiento-del-modelo`). Hasta el 2026-09-26 era 210 s, el arranque más lento medido con margen, cuando el adaptador se rendía mucho antes. El tope no es `LLM_TIMEOUT_MS` (180 s en producción): ese es el de cada petición, y en la medición del 2026-09-26 un arranque llegó a los 201 s.
 
 #### Scenario: Arranque en frío largo pero normal
 - **GIVEN** el perfil de arranque en frío
@@ -60,6 +60,12 @@ En el perfil de arranque en frío, ningún aviso (el texto del hilo, la píldora
 - **WHEN** el perfil de arranque en frío usa los cortes del caliente, o el fallo del caliente no cede ante el frío
 - **THEN** falla el caso de los 139 s, o el del frío descubierto tarde
 - **Verificado por**: mutación M2 del diseño y M14 de la validación
+
+#### Scenario: Una ficha con un arranque más lento que el tope
+- **GIVEN** una ficha declarada cuyo `plazo_del_arranque_en_frio_s` deja el tope de la interfaz a menos de 10 s
+- **WHEN** corren las pruebas del servidor
+- **THEN** `test_la_interfaz_espera_mas_que_el_servidor` falla nombrando el plazo y la ficha: hay que medir y subir el tope antes de activar ese motor
+- **Verificado por**: `backend/tests/test_comportamiento_del_modelo.py::TestElArranqueEnFrio::test_la_interfaz_espera_mas_que_el_servidor` y la mutación C1-M23
 
 ### Requirement: La cuenta atrás nunca se congela ni promete lo que no sostiene
 En el perfil caliente, la cuenta atrás SHALL conservar su comportamiento actual: sin cifra antes de `COUNTDOWN_APPEARS_AT_SECONDS`, los segundos que faltan hasta el objetivo, «ya casi» solo hasta el corte anómalo, y nada después. En el perfil de arranque en frío NO SHALL mostrarse una cuenta atrás por segundos. Como mucho, SHALL mostrarse una indicación gruesa de cuánto suele durar un arranque en frío, rotulada como tal («suele tardar…», `COLD_WAIT_HINT`). No es el tiempo restante: no cambia, no llega a cero y no se queda fija en «ya casi». SHALL dejar de mostrarse en tres casos: cuando la espera pasa del arranque más lento medido (`COLD_WAIT_SECONDS.usualMax`); cuando el modelo ya está listo (perfil caliente), aunque la etapa, que no retrocede, siga diciendo que despertaba; y mientras el texto de «despertando», que ya dice esa duración en palabras, está en pantalla.
@@ -100,7 +106,7 @@ En el perfil caliente, la cuenta atrás SHALL conservar su comportamiento actual
 - **Verificado por**: mutación M3 del diseño, y M15, M16 y M19 de la validación
 
 ### Requirement: La espera del saludo cuenta y escala igual que la de un mensaje
-Mientras se genera el saludo inicial de una conversación, la interfaz SHALL contar el tiempo de espera y escalar los avisos, el estado del avatar y la píldora bajo el avatar igual que en la espera de un mensaje, tanto en Chat (rama `awaitingFirstResponse`) como en Voz. En Voz, el micrófono SHALL esperar al saludo desde que se abre la pantalla: no se habilita mientras se comprueba si habrá saludo ni mientras llega (decisión del PO del 2026-09-26). Si el saludo no llega —en producción, uno en frío lo corta Cloudflare a los 125 s—, la espera SHALL terminar y mostrarse un aviso de error, en Chat y en Voz.
+Mientras se genera el saludo inicial de una conversación, la interfaz SHALL contar el tiempo de espera y escalar los avisos, el estado del avatar y la píldora bajo el avatar igual que en la espera de un mensaje, tanto en Chat (rama `awaitingFirstResponse`) como en Voz. En Voz, el micrófono SHALL esperar al saludo desde que se abre la pantalla: no se habilita mientras se comprueba si habrá saludo ni mientras llega (decisión del PO del 2026-09-26). El saludo llega por un stream con latido (cambio `saludo-con-latido`), así que el proxy ya no corta la espera de un arranque en frío. Si aun así el saludo no llega —la conexión se corta, el proxy o el servidor responden con un error, o el stream termina sin el evento del saludo—, la espera SHALL terminar y mostrarse un aviso de error, en Chat y en Voz.
 
 #### Scenario: Saludo en Chat con el modelo frío
 - **GIVEN** una sesión con check-in completado, sin mensajes, y `/llm/health` en `cold`
@@ -120,16 +126,22 @@ Mientras se genera el saludo inicial de una conversación, la interfaz SHALL con
 - **THEN** el botón «Hablar» está deshabilitado y la píldora no invita a tocarlo
 - **Verificado por**: `frontend/e2e/espera-en-frio.spec.ts`, caso «en Voz, el micrófono espera desde que se abre, hasta saber si habrá saludo»
 
-#### Scenario: El proxy corta un saludo en frío
-- **GIVEN** un saludo en frío que tarda más de lo que el proxy espera
-- **WHEN** el proxy responde con un 524
+#### Scenario: El proxy responde con un error
+- **GIVEN** un saludo en frío en curso
+- **WHEN** el proxy responde con un 524 en vez del stream
 - **THEN** la espera termina, se muestra un aviso de error y se puede escribir (Chat) o hablar (Voz)
 - **Verificado por**: `frontend/e2e/espera-en-frio.spec.ts`, casos «un saludo que el proxy corta termina la espera en Chat con el aviso de siempre» y «un saludo que el proxy corta termina la espera en Voz con aviso»
 
+#### Scenario: El stream del saludo se corta sin el saludo
+- **GIVEN** un saludo en frío cuyo stream ya trajo latidos
+- **WHEN** el stream termina sin el evento del saludo
+- **THEN** la espera termina con el mismo aviso de error, en Chat y en Voz, y se puede escribir o hablar
+- **Verificado por**: `frontend/src/pages/__pruebas__/saludo-sin-historial.test.tsx`, casos «si el stream del saludo se corta, la espera termina con el aviso» y «en modo voz, si el stream del saludo se corta, avisa y deja hablar», y `frontend/e2e/espera-en-frio.spec.ts`, caso «un saludo cuyo stream se corta tras los latidos termina la espera con el aviso»
+
 #### Scenario: Guarda invertida
-- **WHEN** el contador de Chat vuelve a depender solo de `isStreaming`, Voz deja de marcar la espera del saludo, Voz deja de avisar cuando el saludo falla, no vuelve a reposo después o habilita el micrófono antes de saber si habrá saludo
-- **THEN** falla el caso e2e correspondiente
-- **Verificado por**: mutaciones M4 y M5 del diseño, M5b y M5c de la implementación (tarea 4.5) y M18 de la validación (tarea 8.2)
+- **WHEN** el contador de Chat vuelve a depender solo de `isStreaming`, Voz deja de marcar la espera del saludo, Voz deja de avisar cuando el saludo falla, no vuelve a reposo después o habilita el micrófono antes de saber si habrá saludo; o el cliente da por bueno un stream sin el evento del saludo, o Chat deja de avisar cuando se corta
+- **THEN** falla el caso correspondiente
+- **Verificado por**: mutaciones M4 y M5 del diseño de `espera-en-frio`, M5b y M5c de su implementación (tarea 4.5) y M18 de su validación (tarea 8.2); y B2-M18 y B2-M22 del diseño de `saludo-con-latido`
 
 ### Requirement: El lector de pantalla recibe solo los cambios de etapa
 Durante toda la espera, en los dos perfiles, las regiones vivas (`aria-live` y `role="status"`) SHALL cambiar solo cuando cambia la etapa, a lo sumo seis veces entre el envío y el tope de la espera en frío (sin contar el aviso de fallo con que el tope la termina). Ninguna cifra ni indicación de tiempo restante SHALL estar dentro de una región viva. La duración típica de un arranque en frío SHALL anunciarse una sola vez, en palabras, con el texto de «despertando»; la indicación gruesa, que la repite con cifras, va fuera de la región viva.

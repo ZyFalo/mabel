@@ -600,57 +600,22 @@ body {
    La entrada con Mabel (P08b, 2026-10-17)
    ============================================================ */
 /* La entrada con Mabel (`AuthShell` y `auth/RetratoDeEntrada.tsx`). Se queda
-   el rojo UMB y se suma Mabel, decorativa: en el móvil, su cara en un círculo
-   que asoma por el borde de la franja roja; en escritorio, una lámina de papel
-   con Mabel de cuerpo entero prendida al panel rojo, encima del lema.
+   el rojo UMB y se suma Mabel, decorativa: en escritorio, una lámina de papel
+   con Mabel de cuerpo entero prendida al panel rojo, encima del lema. En el
+   móvil, la franja roja con el escudo. El círculo con su cara, en la franja y
+   encima del título, lo retiró el PO de todas las pantallas el 2026-11-02
+   (decisión 79): encima del título va el escudo (`.entrada-bienvenida`).
 
-   El `<main>` del móvil arranca debajo de lo que asoma: la franja mide unos
-   73 px (más la muesca) y el círculo asoma 44, así que en reposo no tapa
-   ningún campo. Antes eran 88 px, lo que medía la franja. */
+   El `<main>` del móvil arranca debajo de la franja: unos 73 px (más la muesca). */
 .entrada-principal {
-  padding-top: calc(var(--safe-top) + 136px);
+  padding-top: calc(var(--safe-top) + 88px);
 }
-/* La franja y el círculo son fijos: al subir con el tabulador por un
-   formulario largo (el registro), el campo enfocado se para debajo de ellos
-   y no detrás. En `body`, que es lo que se desplaza aquí, no `html`. */
+/* La franja es fija: al subir con el tabulador por un formulario largo (el
+   registro), el campo enfocado se para debajo de ella y no detrás. En `body`,
+   que es lo que se desplaza aquí, no `html`. */
 @media (max-width: 767px) {
   body:has(.entrada-principal) {
-    scroll-padding-top: calc(var(--safe-top) + 136px);
-  }
-}
-@media (max-width: 767px) and (max-height: 500px) {
-  body:has(.entrada-principal) {
     scroll-padding-top: calc(var(--safe-top) + 88px);
-  }
-}
-/* Centrado en la franja (2026-10-18, petición del PO: «centremos la
-   fotografía de Mabel»); hasta entonces asomaba a la derecha. */
-.entrada-circulo {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: -44px;
-  width: 88px;
-  height: 88px;
-  border-radius: 50%;
-  border: 4px solid #fff;
-  background: var(--ink-50);
-  box-shadow: 0 10px 24px rgba(40, 6, 5, 0.28);
-  overflow: hidden;
-}
-.entrada-circulo .mabel-portrait {
-  display: block;
-  background: var(--ink-50);
-  box-shadow: none;
-}
-/* Con el móvil girado no hay alto que darle: fuera el círculo, y el
-   formulario vuelve a arrancar bajo la franja. */
-@media (max-height: 500px) {
-  .entrada-circulo {
-    display: none;
-  }
-  .entrada-principal {
-    padding-top: calc(var(--safe-top) + 88px);
   }
 }
 /* En escritorio la franja no se pinta (la marca va en el panel rojo). */
@@ -685,34 +650,21 @@ body {
     transform: rotate(2.5deg);
   }
 }
-/* El retrato de bienvenida (2026-10-18, petición del PO): su cara en un
-   círculo, centrada encima del título, en la columna blanca de la portada, de
-   «Iniciar sesión» y de «Recuperar contraseña». Es la cara de la lámina y la
-   misma que asoma por la franja del móvil, donde no se repite; y solo con alto,
-   como la lámina, para no empujar la acción fuera de la pantalla. Con él, el
-   título y su entradilla se centran (`.entrada-encabezado`): un retrato
-   centrado sobre un título a la izquierda quedaba cojo. */
+/* El escudo encima del título (decisión 79, 2026-11-02), en la columna blanca
+   de la portada, de «Iniciar sesión» y de «Recuperar contraseña». Ocupa el sitio
+   del retrato circular de Mabel, que el PO retiró. Solo en escritorio y con alto,
+   como la lámina, para no empujar la acción fuera de la pantalla; en el móvil el
+   escudo ya va en la franja. Con él, el título y su entradilla se centran
+   (`.entrada-encabezado`): un escudo centrado sobre un título a la izquierda
+   quedaba cojo. */
 .entrada-bienvenida {
   display: none;
 }
 @media (min-width: 768px) and (min-height: 760px) {
   .entrada-bienvenida {
     display: block;
-    width: 96px;
-    height: 96px;
+    width: 72px;
     margin: 0 auto 18px;
-    border-radius: 50%;
-    border: 4px solid #fff;
-    background: var(--ink-50);
-    box-shadow:
-      0 0 0 1px var(--ink-200),
-      0 10px 24px rgba(40, 6, 5, 0.14);
-    overflow: hidden;
-  }
-  .entrada-bienvenida .mabel-portrait {
-    display: block;
-    background: var(--ink-50);
-    box-shadow: none;
   }
   .entrada-encabezado {
     text-align: center;

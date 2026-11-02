@@ -30,7 +30,7 @@ Salida: 0 sin hallazgos, 1 con alguno, 2 si no pudo comprobar (no es un
 repositorio, no hay HEAD, `git` falla). El gancho trata las dos últimas como un
 bloqueo: una comprobación que no se pudo hacer no es una comprobación hecha.
 
-Cambio `proteccion-de-secretos` (`openspec/changes/proteccion-de-secretos/`).
+Cambio `proteccion-de-secretos` (`openspec/changes/archive/2026-11-02-proteccion-de-secretos/`).
 Los formatos salen de la revisión de secretos del 2026-10-17.
 """
 

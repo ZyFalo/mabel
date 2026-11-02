@@ -1,7 +1,7 @@
 # Cómo conectar otro modelo
 
 > **Para**: quien quiera poner a correr su modelo sobre la plataforma: una versión nueva de Mabel, el modelo de otra persona o un servidor que ya tenga.
-> **De dónde sale**: el cambio `motores-declarados` (2026-10-17), adicional 2 del PO: «que cualquiera pueda poner el modelo que quiera y ponerlo a correr sobre nuestro proyecto». Decisiones en `docs/PLAN_DE_CIERRE_2026-10-13.md` §2 y diseño en `openspec/changes/motores-declarados/design.md` (o en `openspec/changes/archive/`, cuando se archive).
+> **De dónde sale**: el cambio `motores-declarados` (2026-10-17), adicional 2 del PO: «que cualquiera pueda poner el modelo que quiera y ponerlo a correr sobre nuestro proyecto». Decisiones en `docs/PLAN_DE_CIERRE_2026-10-13.md` §2 y diseño en `openspec/changes/archive/2026-11-02-motores-declarados/design.md` (o en `openspec/changes/archive/`, cuando se archive).
 > **En corto**: añadir un modelo es añadir **una ficha** en `backend/app/services/llm/motores.py`, comprobarla con las pruebas, leer el informe del banco de prompts y, si el modelo lo sirve un tercero, poner al día el consentimiento. No hay que tocar nada más del código.
 
 ---

@@ -14,7 +14,7 @@ import { camposConDatos, ensuciar } from '../../test/almacen-del-chat'
 
 /**
  * «Borrar todas mis conversaciones», en Ajustes → «Mis datos»
- * (`openspec/changes/sesion-y-cabeceras`, D11; el PO aprobó el texto el
+ * (`openspec/changes/archive/2026-11-02-sesion-y-cabeceras`, D11; el PO aprobó el texto el
  * 2026-10-17, decisión 39).
  *
  * Qué protege. `DELETE /users/me/messages` es el derecho de supresión del

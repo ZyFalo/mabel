@@ -1,7 +1,7 @@
 """Dos cambios de contraseña a la vez dejan versiones de sesión distintas, con filas de verdad.
 
 Lo que la prueba sin base no puede ver (SEG-07, decisión D3 de
-`openspec/changes/sesion-y-cabeceras`): que `UserRepository.update_password`
+`openspec/changes/archive/2026-11-02-sesion-y-cabeceras`): que `UserRepository.update_password`
 sube la versión en el mismo `UPDATE` que escribe el hash. Ese `UPDATE` toma el
 cerrojo de la fila, así que el segundo cambio espera al primero y suma sobre la
 versión que este dejó. Si la versión se leyera en Python y se escribiera

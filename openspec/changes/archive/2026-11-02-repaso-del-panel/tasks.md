@@ -1,3 +1,5 @@
+> **Archivado el 2026-11-02**, desplegado en producción ese día. Lo que sigue sin marcar es del PO o quedó a propósito para después; la lista viva está en `docs/PLAN_DE_CIERRE_2026-10-13.md` §7.
+
 ## 1. Partida
 
 - [x] 1.1 (2026-10-17: pytest 2701 pasan, 28 saltadas, 15 xfail; vitest 719; eslint 18 avisos; fraccionarios: 123 en el panel y 80 fuera de él; contenedores propios: 8, uno por página) Medir las líneas base (pytest, vitest, eslint) y los recuentos de ⑬ sobre `d7f35b4`: severidades, bases de píldora, huecos, avisos, copias de fecha, rangos, contenedores propios y tamaños fraccionarios del panel y del resto.

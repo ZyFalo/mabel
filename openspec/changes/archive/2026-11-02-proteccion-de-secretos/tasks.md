@@ -1,3 +1,5 @@
+> **Archivado el 2026-11-02**, desplegado en producción ese día. Lo que sigue sin marcar es del PO o quedó a propósito para después; la lista viva está en `docs/PLAN_DE_CIERRE_2026-10-13.md` §7.
+
 ## 1. Verificar los hallazgos contra el código actual
 
 - [x] 1.1 Confirmar sobre el código del día:
@@ -64,4 +66,4 @@
 - [x] 7.1 pytest completo (línea base al empezar: 3721 pasan, 78 saltadas, 27 xfail), `ruff check --no-cache app tests scripts`, `python3 scripts/verify_docs.py`, `openspec validate proteccion-de-secretos --strict`, y `python3 scripts/buscar_secretos.py --arbol` sobre el árbol final.
   - **Hecho el 2026-10-18.** pytest: 3947 pasan, 78 saltadas, 27 xfail. ruff sin avisos, `verify_docs` con 0 violaciones, `openspec validate --strict` válido y `--arbol` sin hallazgos (resultados en `design.md`).
 - [ ] 7.2 **Acción del PO**: rotar lo que traía la copia filtrada del `.env` del `.rar` (H0) y la clave de Google (informe §3.1 y §3.2); comprobar que producción no usa los valores de ejemplo (§3.3); mirar en GitHub, Settings → Code security, si el plan incluye el escaneo de secretos y la protección de subida; instalar el gancho en cada clon (`bash scripts/install_pre_commit_hook.sh`); `chmod 600 .env`.
-- [ ] 7.3 Revisión de código de alto esfuerzo sobre lo preparado, commit en `release/testing`, paso a `master` con el CI en verde (el paso «Buscar secretos en el árbol» incluido) y archivado del cambio.
+- [x] 7.3 (2026-11-02) Revisión de código de alto esfuerzo sobre lo preparado, commit en `release/testing`, paso a `master` con el CI en verde (el paso «Buscar secretos en el árbol» incluido) y archivado del cambio.

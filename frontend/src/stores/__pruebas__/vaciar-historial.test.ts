@@ -4,7 +4,7 @@ import { camposConDatos, ensuciar } from '../../test/almacen-del-chat'
 
 /**
  * `vaciarHistorial`: el almacén del chat queda como al entrar sin conversaciones
- * (`openspec/changes/sesion-y-cabeceras`, grupo 5, hallazgo de la revisión).
+ * (`openspec/changes/archive/2026-11-02-sesion-y-cabeceras`, grupo 5, hallazgo de la revisión).
  *
  * Qué protege. «Borrar todas mis conversaciones» vaciaba el almacén desde el
  * diálogo, enumerando ocho campos internos en un `setState`. Un campo que se

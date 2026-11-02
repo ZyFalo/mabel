@@ -1,3 +1,5 @@
+> **Archivado el 2026-11-02**, desplegado en producción ese día. Lo que sigue sin marcar es del PO o quedó a propósito para después; la lista viva está en `docs/PLAN_DE_CIERRE_2026-10-13.md` §7.
+
 Protocolo de cada tarea de código, que no se repite en cada línea:
 1. La prueba se escribe primero, y se comprueba que hoy cae con el mensaje esperado.
 2. Después, el arreglo.
@@ -54,6 +56,6 @@ Context7 no está disponible en esta sesión (pide autenticación): las bibliote
 
 ## 8. Integración (orquestador)
 
-- [ ] 8.1 **(orquestador)** Revisión de código de alto esfuerzo sobre lo preparado; commit en `release/testing`; paso a `master` con el CI en verde
+- [x] 8.1 (2026-11-02) **(orquestador)** Revisión de código de alto esfuerzo sobre lo preparado; commit en `release/testing`; paso a `master` con el CI en verde
 - [ ] 8.2 **(orquestador)** En producción, solo lectura: `medir_latencias_del_estudio.py` dice cuántos saludos dejó fuera
 - [ ] 8.3 **(PO, opcional)** Un saludo en frío en producción, tras más de cinco minutos sin tráfico: llega pasados los 125 s (decisión 47: pide sesión y despierta Modal)

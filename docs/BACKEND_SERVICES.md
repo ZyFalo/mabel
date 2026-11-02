@@ -450,7 +450,7 @@ El aviso de cambio de rol va solo a la cuenta afectada, sin el motivo ni quién 
 
 ### 2.14 `scripts/resumen_diario_al_revisor.py` — resumen diario a revisión clínica (2026-10-17, cambio `resumen-diario-al-revisor`)
 
-**Propósito**: avisar a la persona de revisión clínica de cuántos eventos de seguridad hay sin revisar, sin que tenga el panel abierto (la fila 11 del plan de cierre; el contador del menú solo existe con la sesión abierta). **No es un servicio de `app/services/`** sino un guion de cron, pero usa el repositorio, el cliente de correo y las plantillas de esta capa, y por eso vive aquí documentado. Detalle del diseño y sus alternativas: `openspec/changes/resumen-diario-al-revisor/design.md`.
+**Propósito**: avisar a la persona de revisión clínica de cuántos eventos de seguridad hay sin revisar, sin que tenga el panel abierto (la fila 11 del plan de cierre; el contador del menú solo existe con la sesión abierta). **No es un servicio de `app/services/`** sino un guion de cron, pero usa el repositorio, el cliente de correo y las plantillas de esta capa, y por eso vive aquí documentado. Detalle del diseño y sus alternativas: `openspec/changes/archive/2026-11-02-resumen-diario-al-revisor/design.md`.
 
 **Qué hace**: `resumen_diario(fabrica, *, ahora=None, servicio=None) -> int`, la entrada que prueban los tests (`enviar_resumen_diario()` abre el motor y la llama; `main()` la lanza). Cuenta con `SafetyEventRepository.count_sin_revisar()` y, si hay al menos un evento, manda un correo a cada cuenta con `role = 'clinical_reviewer'`, `disabled_at IS NULL` y `deleted_at IS NULL`, de cualquier dominio. Solo lee `users.id`, `email` y `display_name`; no escribe en ninguna tabla, tampoco en `audit_logs` (su rastro es la línea de registro).
 
@@ -629,7 +629,7 @@ Las acciones de auditoría `empathy_rate` y `empathy_rate_updated` salieron de
 
 ### 3.6 `study_import_service.AdminStudyImportService` — RETIRADO (2026-10-18)
 
-La importación por CSV de los instrumentos del estudio (SUS, bienestar antes y después, rúbrica de empatía) se retiró entera con `retiro-del-estudio`: el router, el servicio de 930 líneas, sus esquemas, la acción de bitácora `study_import`, el tope de cuerpo de la ruta y la dependencia `python-multipart`. Era la única vía de escritura hacia `survey_responses` y `empathy_ratings`, que se retiran con la migración `016_retiro_del_estudio` (`docs/DB_SCHEMA.md`). Decisión 63 del PO: los cuestionarios del estudio se hacen y se analizan fuera de la aplicación, en Google Forms. El diseño de lo que había, sus reglas y por qué se retiró: `openspec/changes/retiro-del-estudio/design.md`.
+La importación por CSV de los instrumentos del estudio (SUS, bienestar antes y después, rúbrica de empatía) se retiró entera con `retiro-del-estudio`: el router, el servicio de 930 líneas, sus esquemas, la acción de bitácora `study_import`, el tope de cuerpo de la ruta y la dependencia `python-multipart`. Era la única vía de escritura hacia `survey_responses` y `empathy_ratings`, que se retiran con la migración `016_retiro_del_estudio` (`docs/DB_SCHEMA.md`). Decisión 63 del PO: los cuestionarios del estudio se hacen y se analizan fuera de la aplicación, en Google Forms. El diseño de lo que había, sus reglas y por qué se retiró: `openspec/changes/archive/2026-11-02-retiro-del-estudio/design.md`.
 
 ---
 

@@ -189,9 +189,12 @@ describe('el archivo cambiado llega a las pantallas de entrada', () => {
     const escudos = [...container.querySelectorAll('img')]
       .map((i) => i.getAttribute('src'))
       .filter((src) => src?.startsWith('/brand/'))
-    expect(escudos, 'el de la columna y el de la franja del móvil').toEqual([
+    // El blanco de la columna roja y de la franja del móvil, y el de color encima del
+    // título (decisión 79): los tres, del archivo de la institución.
+    expect(escudos, 'el de la columna, el de la franja del móvil y el del título').toEqual([
       OTRA.escudo.blanco,
       OTRA.escudo.blanco,
+      OTRA.escudo.color,
     ])
   })
 

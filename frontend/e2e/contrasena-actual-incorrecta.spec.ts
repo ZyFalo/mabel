@@ -11,7 +11,7 @@ import { entrarComoEstudiante, rellenarCambioDeContrasena } from './apoyo'
  * propio diálogo —«vuelve a escribirla o pulsa "¿No la recuerdas?"»— quedaba
  * debajo, sin sesión con la que reintentar.
  *
- * Estaba anotado desde el 2026-09-27 en `openspec/changes/sesion-y-cabeceras`
+ * Estaba anotado desde el 2026-09-27 en `openspec/changes/archive/2026-11-02-sesion-y-cabeceras`
  * (decisión D6), leído en el código y sin reproducir, y ninguna prueba lo
  * veía: las de vitest sustituían el cliente entero, con su interceptor, y las
  * del servidor miraban el código de respuesta sin saber qué hace el navegador

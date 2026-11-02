@@ -21,7 +21,7 @@ La comprobación en sí (formatos, lista de permitidos, salida) está en
 `test_buscar_secretos.py`; el `.dockerignore`, en `test_despliegue.py`; el paso del
 CI, en `test_integracion_continua.py`.
 
-Cambio `proteccion-de-secretos` (`openspec/changes/proteccion-de-secretos/`).
+Cambio `proteccion-de-secretos` (`openspec/changes/archive/2026-11-02-proteccion-de-secretos/`).
 """
 
 from __future__ import annotations

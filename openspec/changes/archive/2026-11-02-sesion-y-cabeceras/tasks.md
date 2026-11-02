@@ -1,3 +1,5 @@
+> **Archivado el 2026-11-02**, desplegado en producción ese día. Lo que sigue sin marcar es del PO o quedó a propósito para después; la lista viva está en `docs/PLAN_DE_CIERRE_2026-10-13.md` §7.
+
 Protocolo de cada tarea de código, que no se repite en cada línea:
 1. La prueba se escribe primero, y se comprueba que hoy cae con el mensaje esperado.
 2. Después, el arreglo.
@@ -203,7 +205,7 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
   - 2026-10-17, tras la revisión de código: las dos copias se decidían con reglas distintas, y una nota anterior a la migración 014 perdía el texto en el evento y lo conservaba en la bitácora. Ahora una sola regla, `es_de_revision_clinica(rol)`, aplicada a `by_role` y a `actor_role`; la nota sin `by_role` es del administrador y espera a su plazo. `test_las_dos_copias_de_una_nota_corren_la_misma_suerte` (9 casos: tres autores por tres caminos) cayó antes del arreglo en los tres de la nota antigua. Mutaciones que caen: la entrada vuelve a su regla propia; «sin rol cuenta como clínica» en la regla común; la bitácora sin regla.
 - [x] 9.5 Con el skill `frontend-design`: la nota retirada en el historial de la cola y el aviso del campo de notas (`SafetyEvents.tsx`, `schemas/admin.py`, `safety_events_service.py`). Las vitest de las dos cosas se comprueban antes en rojo. Luego, e2e del panel y mutación M42. En el mismo commit, `docs/ADMIN_PANEL.md` (notas de revisión).
   - 2026-10-17: 3 vitest en `estados-de-eventos-en-el-panel.test.tsx` y `constants/__pruebas__/plazo-de-las-notas.test.ts`, que compara el plazo de la pantalla con el del cron. M42 cae, y las añadidas: el motivo de la retirada al revés, el aviso del revisor cambiado por el del administrador, el aviso fuera de la descripción del campo y otro plazo en pantalla. El aviso (texto para el PO en D13) y la frase de la nota clínica que ve el administrador cambian en `ADMIN_PANEL.md`. No se corrieron e2e: la única que toca esto, `panel-estados.spec.ts:382-383`, busca el comienzo de la frase de la nota oculta («Hay una nota de revisión clínica»), que no cambia; entra en la serie completa del orquestador.
-- [ ] 9.6 **(orquestador, solo lectura; el PO aprueba)** Antes del merge, el ensayo en producción: cuántas notas retiraría la primera corrida en cada copia, de cuántos eventos, y la más antigua.
+- [x] 9.6 (2026-11-02) **(orquestador, solo lectura; el PO aprueba)** Antes del merge, el ensayo en producción: cuántas notas retiraría la primera corrida en cada copia, de cuántos eventos, y la más antigua.
   - El PO aprueba la cifra y confirma que Railway tiene una copia reciente de la base.
   - Si la tesis va a usar el texto de las notas, se exporta antes.
   - **Ensayo hecho el 2026-10-17 por el orquestador**, con el usuario de solo lectura: 1 nota con texto en `admin_notes` (la más antigua, del 2026-09-20) y 1 fila `review_safety_event` con `notes`. **Ninguna pasa de 180 días: la primera corrida no retirará nada**; la primera vence hacia el 2027-03-19. Falta que el PO lo apruebe y confirme la copia de la base.
@@ -234,23 +236,23 @@ Antes de escribir código de una biblioteca se consulta Context7, y la interfaz 
 
 ## 12. Cierre
 
-- [ ] 12.1 Suites completas sobre lo preparado:
+- [x] 12.1 (2026-11-02) Suites completas sobre lo preparado:
   - pytest, con las de `tests/postgres/` contra una base desechable, y ruff;
   - vitest, tsc, ESLint con techo y build;
   - las e2e en los dos proyectos: `chromium` contra Vite y `build` contra FastAPI.
-- [ ] 12.2 Documentación de cierre:
+- [x] 12.2 (2026-11-02) Documentación de cierre:
   - `python scripts/verify_docs.py`: el número de avisos no sube;
   - los recuentos en `docs/TESTING_STRATEGY.md` y `CLAUDE.md`;
   - el estado de ⑭ en `docs/PLAN_DE_MITIGACION_2026-09-24.md` §10.
-- [ ] 12.3 Revisión de código de alto esfuerzo por un equipo aparte: corrección y alcance, pruebas y mutaciones, convenciones y OpenSpec, con un verificador escéptico por dimensión. Cada hallazgo se resuelve en un commit nuevo de su grupo.
-- [ ] 12.4 Un commit por grupo en `release/testing`, sin aplanar, para poder revertir cada uno, y push.
-- [ ] 12.5 **(PO)** Confirmar en GitHub Actions que los jobs están en verde.
-- [ ] 12.6 **(PO)** Pedir el merge a `master` por bloques (D15):
+- [x] 12.3 (2026-11-02) Revisión de código de alto esfuerzo por un equipo aparte: corrección y alcance, pruebas y mutaciones, convenciones y OpenSpec, con un verificador escéptico por dimensión. Cada hallazgo se resuelve en un commit nuevo de su grupo.
+- [x] 12.4 (2026-11-02) Un commit por grupo en `release/testing`, sin aplanar, para poder revertir cada uno, y push.
+- [x] 12.5 (2026-11-02) **(PO)** Confirmar en GitHub Actions que los jobs están en verde.
+- [x] 12.6 (2026-11-02) **(PO)** Pedir el merge a `master` por bloques (D15):
   - los grupos adelantados, si los hay;
   - después, 6, 7, 8 y 9;
   - después, 10, solo;
   - y 11, que ya no depende de nadie (solo el repositorio).
-- [ ] 12.7 **(orquestador, solo lectura)** Tras cada despliegue:
+- [x] 12.7 (2026-11-02) **(orquestador, solo lectura)** Tras cada despliegue:
   - `curl -sD -` sobre `/`, `/api/v1/health` y `/sw.js`;
   - `alembic_version` en `015_users_token_version`;
   - que las filas nuevas de `redirect_shown` tengan una sesión del mismo estudiante o ninguna;

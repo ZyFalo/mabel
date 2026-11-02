@@ -1,7 +1,7 @@
 # Cómo adaptar la plataforma a otra universidad
 
 > **Para**: quien quiera poner Mabel al servicio de otra universidad (u otro instituto o corporación): el equipo de otra institución, o la UMB el día que cambie algo propio.
-> **De dónde sale**: el cambio `institucion-en-un-sitio` (2026-10-18), adicional 1 del PO: «una plataforma de salud ... de (por el momento) la Universidad Manuela Beltrán, pero que sea fácilmente adaptable y ajustable a cualquier universidad en el futuro». Diseño y decisiones en `openspec/changes/institucion-en-un-sitio/design.md`.
+> **De dónde sale**: el cambio `institucion-en-un-sitio` (2026-10-18), adicional 1 del PO: «una plataforma de salud ... de (por el momento) la Universidad Manuela Beltrán, pero que sea fácilmente adaptable y ajustable a cualquier universidad en el futuro». Diseño y decisiones en `openspec/changes/archive/2026-11-02-institucion-en-un-sitio/design.md`.
 > **En corto**: todo lo propio de la institución vive en **dos archivos** (uno por lado), más las **dos imágenes del escudo** y **una advertencia sobre el prompt fijo de Mabel v1**. Una prueba falla si el nombre de la universidad vuelve a escribirse en cualquier otro sitio, así que lo que esta guía no menciona no hay que tocarlo. La institución **no se configura desde el panel**: es parte del despliegue, como las fichas de los motores (`docs/COMO_CONECTAR_OTRO_MODELO.md`).
 
 ---

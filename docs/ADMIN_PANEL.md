@@ -312,7 +312,7 @@ Además, el filtro de participantes de investigación pasó de `role != 'admin'`
 - que el correo **no trae nombres ni textos** y por qué; para ver quién es, se abre la bandeja, y la consulta queda registrada;
 - a qué hora lo prefiere recibir (pregunta 6 del §5.2 del plan): cambiarla son dos líneas, el `cronSchedule` y `HORA_DE_ENVIO`, que una prueba mantiene juntas.
 
-**Operación** (lo hace quien administra el servidor, no el panel): un servicio cron propio de Railway, `cron-resumen`, con `railway.resumen-diario.toml` y tres variables. Hasta que el PO lo crea no sale ningún correo. Pasos, primer envío de prueba y qué significa cada línea del registro: `DEPLOY_RUNBOOK.md` §5.bis. Diseño y alternativas: `openspec/changes/resumen-diario-al-revisor/design.md`. **Nada en la bitácora**: no hay una acción de `audit_logs` para el envío; su rastro es una línea diaria en el registro del servicio.
+**Operación** (lo hace quien administra el servidor, no el panel): un servicio cron propio de Railway, `cron-resumen`, con `railway.resumen-diario.toml` y tres variables. Hasta que el PO lo crea no sale ningún correo. Pasos, primer envío de prueba y qué significa cada línea del registro: `DEPLOY_RUNBOOK.md` §5.bis. Diseño y alternativas: `openspec/changes/archive/2026-11-02-resumen-diario-al-revisor/design.md`. **Nada en la bitácora**: no hay una acción de `audit_logs` para el envío; su rastro es una línea diaria en el registro del servicio.
 
 ### Lo que sigue fuera de alcance
 
@@ -1444,8 +1444,8 @@ Seis fases. De la 0 a la 4 cambiaron la interfaz; la 5 la verificó con herramie
 
 - **Objetivo declarado: WCAG 2.2 nivel AA**, más las buenas prácticas de axe. Hasta esta fase no había nivel objetivo declarado.
 - **Instrumento:** axe-core 4.13 en Chromium real —no en jsdom—, con el cálculo de **contraste encendido**, a 1440 y 768 px.
-- **Alcance en reposo: 22 pantallas.** Las ocho páginas como administrador y la cola de eventos como revisión clínica, a los dos anchos, más las cuatro pestañas de Métricas que no son la inicial.
-- **Alcance en estados: 24 con axe**, que es donde más se escondían los fallos:
+- **Alcance en reposo: 22 pantallas** al medirse (2026-09-22). Las ocho páginas como administrador y la cola de eventos como revisión clínica, a los dos anchos, más las cuatro pestañas de Métricas que no son la inicial. Desde el retiro del estudio (2026-10-18, decisión 63) son **19**: sin «Cargar datos del estudio» ni la pestaña «Estudio».
+- **Alcance en estados: 24 con axe** al medirse, que es donde más se escondían los fallos (uno era «Métricas → Estudio», retirado con la decisión 63):
   - la ficha de usuario, abierta y con sus cinco diálogos (seis estados);
   - la acción masiva, una búsqueda sin resultados y el listado con el servidor caído;
   - las filas desplegadas de Reportes y de la Bitácora, que la prueba salta si la base local no tiene filas;

@@ -105,7 +105,6 @@ export default function Register() {
 
   return (
     <AuthShell
-      compactHero
       side={
         <div>
           {/* Lema de marca, no el título de la página: por debajo de 768 px

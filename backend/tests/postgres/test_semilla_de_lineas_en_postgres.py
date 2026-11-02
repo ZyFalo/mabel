@@ -1,7 +1,7 @@
 """La migración 018 corrige la semilla de las líneas de crisis solo donde nadie la tocó, con filas de verdad.
 
 Lo que la prueba sin base no puede ver (DEF-25, decisión D10 de
-`openspec/changes/institucion-en-un-sitio`): que el `UPDATE` condicionado lo decide
+`openspec/changes/archive/2026-11-02-institucion-en-un-sitio`): que el `UPDATE` condicionado lo decide
 la propia base. Con una condición mal escrita, la 018 pisaría las líneas que el
 administrador cargó, o no corregiría la semilla de una instalación nueva. Se ejecuta
 la `upgrade()` y la `downgrade()` reales de la migración, con el contexto de Alembic

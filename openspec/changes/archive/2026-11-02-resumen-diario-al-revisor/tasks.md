@@ -1,3 +1,5 @@
+> **Archivado el 2026-11-02**, desplegado en producción ese día. Lo que sigue sin marcar es del PO o quedó a propósito para después; la lista viva está en `docs/PLAN_DE_CIERRE_2026-10-13.md` §7.
+
 Protocolo de cada tarea de código, que no se repite en cada línea:
 1. La prueba se escribe primero, y se comprueba que hoy cae con el mensaje esperado.
 2. Después, el arreglo.
@@ -51,8 +53,8 @@ El cambio no toca el cliente, así que no hay vitest, tsc, ESLint, build ni e2e.
 
 ## 8. Revisión de código y despliegue
 
-- [ ] 8.1 Revisión de código de alto esfuerzo sobre lo preparado; los hallazgos, resueltos o trasladados
+- [x] 8.1 (2026-11-02) Revisión de código de alto esfuerzo sobre lo preparado; los hallazgos, resueltos o trasladados
 - [x] 8.2 pytest entero (2606 pasan, 15 saltadas —las 11 de siempre y las 4 de este cambio—, 15 xfail; con PostgreSQL, 2621 y 0 saltadas), ruff sobre `app tests scripts` limpio, y `openspec validate resumen-diario-al-revisor --strict`. 2026-10-17
-- [ ] 8.3 **(orquestador)** Merge a `master` con el CI en verde
+- [x] 8.3 (2026-11-02) **(orquestador)** Merge a `master` con el CI en verde
 - [ ] 8.4 **(PO)** Crear el servicio `cron-resumen` en Railway con los pasos de `DEPLOY_RUNBOOK.md` §5.bis y comprobar el primer envío con `RESUMEN_DIARIO_FORZAR=1`
-- [ ] 8.5 Archivar el cambio y avisar al PO
+- [x] 8.5 (2026-11-02) Archivar el cambio y avisar al PO

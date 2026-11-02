@@ -6,7 +6,7 @@ Create Date: 2026-10-17
 
 Contexto
 --------
-SEG-07 (`openspec/changes/sesion-y-cabeceras`, decisión 18 del PO). El JWT no
+SEG-07 (`openspec/changes/archive/2026-11-02-sesion-y-cabeceras`, decisión 18 del PO). El JWT no
 tiene estado y vale 24 horas, o 7 días con «recordarme». Hasta esta migración
 nada lo revocaba: cambiar o restablecer la contraseña dejaba vivas todas las
 sesiones abiertas, también la de quien se la hubiera robado.

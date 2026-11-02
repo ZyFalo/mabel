@@ -320,7 +320,7 @@ Flujo:
 - `startCommand = "python -m scripts.resumen_diario_al_revisor"` — **sin** `alembic upgrade head`: solo lee, y el web es quien migra.
 - `restartPolicyType = "NEVER"`.
 - Variables: `DATABASE_URL`, `RESEND_API_KEY` y `CANONICAL_HOST`. Nada más.
-- Manda un correo a cada cuenta `clinical_reviewer` activa con cuántos eventos hay sin revisar, solo los días con pendientes y sin ningún dato del estudiante. Pasos y diseño: `docs/DEPLOY_RUNBOOK.md` §5.bis y `openspec/changes/resumen-diario-al-revisor/design.md`.
+- Manda un correo a cada cuenta `clinical_reviewer` activa con cuántos eventos hay sin revisar, solo los días con pendientes y sin ningún dato del estudiante. Pasos y diseño: `docs/DEPLOY_RUNBOOK.md` §5.bis y `openspec/changes/archive/2026-11-02-resumen-diario-al-revisor/design.md`.
 
 ### 8.4 Modal.com — LLM serverless
 

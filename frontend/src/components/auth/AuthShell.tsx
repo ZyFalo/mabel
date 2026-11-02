@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Lock } from 'lucide-react'
 import EscudoDeLaInstitucion from '../ui/EscudoDeLaInstitucion'
 import { INSTITUCION } from '../../constants/institucion'
-import { CirculoDeMabel, LaminaDeMabel } from './RetratoDeEntrada'
+import { LaminaDeMabel } from './RetratoDeEntrada'
 
 interface AuthShellProps {
   /** Hero copy rendered in the middle of the left gradient panel. */
@@ -193,9 +193,6 @@ export default function AuthShell({
           <div style={{ fontSize: 14, fontWeight: 700 }}>Mabel IA</div>
           <div style={{ fontSize: 11, opacity: 0.75 }}>{INSTITUCION.nombreCorto}</div>
         </div>
-        {/* Mabel asoma por el borde de la franja (P08b). El `<main>` reserva
-            lo que asoma, así que no tapa nada en reposo. */}
-        <CirculoDeMabel />
       </header>
 
       {/* RIGHT panel — formulario.
@@ -219,10 +216,9 @@ export default function AuthShell({
           armazón compartido, y no en cada página: las ocho lo heredan. */}
       <main
         // El relleno de arriba, en `.entrada-principal` (index.css): en el
-        // móvil, lo que mide la franja fija (con la muesca) más lo que
-        // asoma Mabel por su borde (P08b); 48 px en escritorio, donde la
-        // franja no se pinta. Sin el corte por anchura, cada pantalla de
-        // la entrada quedaba 40 px más abajo en escritorio.
+        // móvil, lo que mide la franja fija (con la muesca); 48 px en
+        // escritorio, donde la franja no se pinta. Sin el corte por anchura,
+        // cada pantalla de la entrada quedaba 40 px más abajo en escritorio.
         className="flex-1 fade-in entrada-principal"
         style={{
           display: 'flex',
