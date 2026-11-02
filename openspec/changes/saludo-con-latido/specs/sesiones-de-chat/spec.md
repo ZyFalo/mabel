@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: El saludo tiene un contrato de respuesta declarado
-`POST /sessions/{id}/greeting` SHALL responder un stream de eventos (`text/event-stream`) con latidos (requisito siguiente) y un único evento `data:` cuyo contenido es un `GreetingResponse` en JSON: `{"greeting": null}` o `{"greeting": {id, role, content, created_at, firma}}`. `id` es anulable (nulo cuando no se guardó), `role` es `assistant`, `created_at` es una fecha en ISO 8601 y `firma` solo llega sin historial. El formato de `created_at` SHALL ser el mismo con y sin historial. La ruta SHALL declararlo en OpenAPI como `text/event-stream`, con un `itemSchema` cuyo `data` es JSON de `GreetingResponse`.
+`POST /sessions/{id}/greeting` SHALL responder un stream de eventos (`text/event-stream`) con latidos (requisito siguiente) y un único evento `data:` cuyo contenido es un `GreetingResponse` en JSON: `{"greeting": null}` o `{"greeting": {id, role, content, created_at, firma}}`; o, si el saludo no llega, un `FalloDelSaludo`, `{"error": …}`, que no cuenta como dado. `id` es anulable (nulo cuando no se guardó), `role` es `assistant`, `created_at` es una fecha en ISO 8601 y `firma` solo llega sin historial. El formato de `created_at` SHALL ser el mismo con y sin historial. La ruta SHALL declararlo en OpenAPI como `text/event-stream`, con un `itemSchema` cuyo `data` es JSON de `GreetingResponse`.
 
 La sesión inexistente o ajena (404 y 403) y el límite de llamadas al modelo (429, R-4) SHALL decidirse antes de abrir el stream y responderse con su código y su `detail` en JSON, como en `POST /sessions/{id}/messages`.
 
@@ -21,6 +21,11 @@ La sesión inexistente o ajena (404 y 403) y el límite de llamadas al modelo (4
 - **WHEN** la conversación ya tiene mensajes guardados o está terminada
 - **THEN** el stream trae un solo evento, `{"greeting": null}`, y no se llama al modelo
 - **Verificado por**: `backend/tests/test_contrato_del_saludo.py::test_sin_saludo_responde_null`
+
+#### Scenario: El saludo no llega
+- **WHEN** el proveedor falla, o el modelo degenera, llega a su tope o no dice nada
+- **THEN** el stream trae un solo evento, `{"error": …}`, no se guarda ni se marca nada, y el siguiente intento lo genera
+- **Verificado por**: `backend/tests/test_saludo_que_falla.py::TestPorHttp::test_llega_un_fallo_y_no_un_saludo_dado` y `::TestElSaludoQueNoLlega::test_por_http_llega_un_fallo_y_no_un_saludo_dado`
 
 #### Scenario: Un solo evento, en un stream
 - **WHEN** se pide el saludo de una conversación con check-in y sin mensajes
