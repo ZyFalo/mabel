@@ -48,7 +48,7 @@ El cambio se despliega en dos tandas, cada una con su merge (D12): la de fronten
 - [x] 3.2 (2026-11-02) `useShallow` en `StudentSidebarV3`, `Chat`, `SessionDetail` y `SessionEnd`, con los mismos campos que hoy desestructuran, y `memo` en `Markdown`.
 - [x] 3.3 (2026-11-02) Suites, e2e del chat, el renombrado y la voz, y mutaciones M6 a M9. En el mismo commit, `docs/FRONTEND_COMPONENTS.md`.
 
-  Hecho: M6, M7 (también `Chat`), M8 y M9 caen, y las propias: cada campo de los cuatro selectores congelado y cuatro acciones de `Chat` ausentes (25 casos, todos caen; los archivos, restaurados idénticos). **Las e2e no se corrieron** (otro árbol las tiene): las que importan son `saludo-sin-historial.spec.ts` (la burbuja en curso con el modelo falso), `turno-sin-respuesta.spec.ts`, `renombrar-y-checkin-tardio.spec.ts` (la barra lateral), `confirmacion-finalizar.spec.ts` (la despedida), `espera-en-frio.spec.ts` y `voz-y-silencio.spec.ts`.
+  Hecho: M6, M7 (también `Chat`), M8 y M9 caen, y las propias: cada campo de los cuatro selectores congelado y cuatro acciones de `Chat` ausentes (25 casos, todos caen; los archivos, restaurados idénticos). Las e2e, en la integración del 2026-11-02 (`d8b67c0`): 298 con Vite y 199 contra el build, todas en verde.
 - [x] 3.4 (2026-11-02) Medir antes y después: repintados de la barra por 300 tokens y análisis de Markdown por token en un hilo de 20 mensajes.
 - [ ] 3.4.b Sin umbral, el tiempo de commit de `Chat` por token con la CPU ×4, que pide Chromium. Si pide más, anotar el siguiente paso (memoizar cada burbuja, un `Intl.DateTimeFormat` compartido; D6).
 
@@ -84,7 +84,7 @@ El cambio se despliega en dos tandas, cada una con su merge (D12): la de fronten
 - [x] 6.2 (2026-11-02) `hooks/useSondeoVisible.ts`; el Resumen y `AdminLayout` lo usan, y `startPolling`/`stopPolling` salen de `adminStore` (con `polling`, `intervalId` y `POLL_INTERVAL_MS`).
 - [x] 6.3 (2026-11-02) Suites, e2e del panel y mutaciones M19 a M22. En el mismo commit, `docs/ADMIN_PANEL.md`, `docs/FRONTEND_COMPONENTS.md` y el hook nuevo en la sección «Frontend Structure» de `CLAUDE.md`.
 
-  Hecho: M19, M20, M21 y M22 caen, y las propias M19b, M20b, M20c, M21b, M21c, M22b, M22c y tres del gancho (14 casos; los archivos, restaurados idénticos). **Las e2e no se corrieron** (otro árbol las tiene): las que importan son `panel-estados.spec.ts` (el Resumen y los contadores del menú) y `panel-responsive.spec.ts`; `panel-accesibilidad.spec.ts` monta las mismas pantallas.
+  Hecho: M19, M20, M21 y M22 caen, y las propias M19b, M20b, M20c, M21b, M21c, M22b, M22c y tres del gancho (14 casos; los archivos, restaurados idénticos). Las e2e, en la integración del 2026-11-02 (`d8b67c0`): 298 con Vite y 199 contra el build, todas en verde.
 
 ## 7. Cierre
 
