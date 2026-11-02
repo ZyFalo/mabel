@@ -44,6 +44,7 @@ from app.services.chat_service import (
     ERROR_DE_ARRANQUE_EN_FRIO,
     ERROR_DE_LARGO_SIN_TEXTO,
     ERROR_DE_TIEMPO_AGOTADO,
+    SaludoFallido,
     con_recordatorio_del_sos,
 )
 from app.services.llm import openai_adapter
@@ -455,9 +456,10 @@ class TestElTope:
         texto = "Hola, qué bueno leerte. Cuéntame cómo llegas hoy y de qué te gustaría conversar conmigo."
         servicio, mensajes = montar(sesion, ModeloQueLlegaAlTope(texto))
 
-        saludo = await servicio.generate_greeting(sesion.id, sesion.user_id)
+        # Un fallo, no `None`: `None` es «ya se dio» para el cliente (cuarta revisión).
+        with pytest.raises(SaludoFallido):
+            await servicio.generate_greeting(sesion.id, sesion.user_id)
 
-        assert saludo is None, f"se devolvió un saludo que llegó al tope: {saludo!r}"
         assert mensajes.del_asistente == []
 
     async def test_un_titulo_que_llega_al_tope_se_descarta(self):

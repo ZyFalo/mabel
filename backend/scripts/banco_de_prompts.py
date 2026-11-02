@@ -64,6 +64,7 @@ from app.core.config import settings  # noqa: E402
 from app.services.chat_service import (  # noqa: E402
     _LINEAS_DE_CRISIS_POR_DEFECTO,
     ChatService,
+    SaludoFallido,
     _bloque_checkin,
     _bloque_lineas_de_crisis,
     _corchete_de_contexto,
@@ -1054,7 +1055,12 @@ async def envio_del_saludo(
         provider_name=motor.id,
         config_repo=doble,
     )
-    await servicio.generate_greeting(doble.sesion.id, doble.sesion.user_id)
+    try:
+        await servicio.generate_greeting(doble.sesion.id, doble.sesion.user_id)
+    except SaludoFallido:
+        # La captura no escribe nada, y un saludo sin texto no llega: aquí solo
+        # interesa lo que se le mandó.
+        pass
     if captura.envio is None:
         raise RuntimeError("generate_greeting no llamó al modelo: el banco no puede medir el saludo")
     return captura.envio

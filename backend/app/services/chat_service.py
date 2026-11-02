@@ -443,11 +443,13 @@ class SaludoPreparado:
 
 
 class SaludoFallido(Exception):
-    """El proveedor falló al generar el saludo: no hay saludo, y tampoco cuenta como dado.
+    """El saludo no llegó: no hay saludo, y tampoco cuenta como dado.
 
-    No es `None`, que en el stream del saludo significa «no hay saludo que dar» y
-    el cliente lee como «ya se dio». La ruta lo emite como un evento de fallo, y el
-    siguiente intento lo genera (tercera revisión de código, 2026-10-18).
+    Porque falló el proveedor (tercera revisión de código, 2026-10-18), o porque lo
+    que escribió el modelo no es un saludo: degeneró, llegó a su tope o no dijo nada
+    (cuarta revisión). No es `None`, que en el stream del saludo significa «no hay
+    saludo que dar» y el cliente lee como «ya se dio». La ruta lo emite como un
+    evento de fallo, y el siguiente intento lo genera.
 
     No hereda de `ValueError` a propósito: la red de `session_router._con_latido`
     atrapa los `ValueError` y los traduce al texto de los mensajes («No pude enviar
@@ -458,7 +460,7 @@ class SaludoFallido(Exception):
     """
 
     def __init__(self, aviso: str | None) -> None:
-        super().__init__(aviso or "el saludo falló en el proveedor")
+        super().__init__(aviso or "el saludo no llegó")
         self.aviso = aviso
 
 
@@ -1416,7 +1418,7 @@ class ChatService:
         del saludo, para que sus errores salgan con su código, y el segundo dentro,
         con su latido (cambio `saludo-con-latido`). El banco de prompts y las
         pruebas del servicio llaman a este. Como `generar_saludo`, lanza
-        `SaludoFallido` si el proveedor falla.
+        `SaludoFallido` si el saludo no llega.
         """
         preparado = await self.preparar_saludo(
             session_id, user_id, voice_mode=voice_mode, antes_del_modelo=antes_del_modelo
@@ -1605,8 +1607,9 @@ class ChatService:
         anota nada, y el siguiente intento lo genera (cambio `saludo-con-latido`).
         No lee la base antes del modelo: lo que necesita viene en `preparado`.
 
-        Si el proveedor falla, lanza `SaludoFallido`: tampoco se guarda ni se anota
-        nada, y queda en el log. Devuelve `None` solo cuando no hay saludo que dar.
+        Si el proveedor falla, o lo que escribe el modelo no es un saludo, lanza
+        `SaludoFallido`: tampoco se guarda ni se anota nada, y queda en el log. Devuelve
+        `None` solo cuando no hay saludo que dar: otra petición ya lo guardó.
         """
         session_id = preparado.session_id
         save_history = preparado.save_history
@@ -1644,17 +1647,18 @@ class ChatService:
                 corte["caracteres_soltados"],
                 session_id,
             )
-        if corte.get("motivo") in (MOTIVO_DEGENERACION, MOTIVO_LARGO):
+        if corte.get("motivo") in (MOTIVO_DEGENERACION, MOTIVO_LARGO) or _sin_texto(full_response):
             # Un saludo atascado se descarta entero (ARQ2-03a): llega de golpe
             # como el primer mensaje de Mabel, y lo que había antes del bucle ya
-            # no es un saludo. Uno que llegó al tope de fichas tampoco lo es. Mismo
-            # camino que un saludo duplicado: el cliente recibe `None` y sigue sin
-            # saludo.
-            return None
-
-        if _sin_texto(full_response):
-            # Un saludo de solo saltos de línea tampoco es un saludo (ARQ3-03).
-            return None
+            # no es un saludo. Uno que llegó al tope de fichas tampoco lo es, ni uno
+            # de solo saltos de línea (ARQ3-03). Y no es un `None`, que para el cliente
+            # es «ya se dio»: el estudiante se quedaba sin saludo y sin aviso (cuarta
+            # revisión). Va como el fallo del proveedor: el aviso de su pantalla, y el
+            # siguiente intento lo genera. Sin nada de lo que escribió el modelo en el log.
+            logging.getLogger(__name__).warning(
+                "Saludo sin generar: %s (sesión %s)", corte.get("motivo") or TURNO_VACIO, session_id
+            )
+            raise SaludoFallido(None)
 
         latency_ms = int((time.time() - start_time) * 1000)
 
