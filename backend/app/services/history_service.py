@@ -67,6 +67,22 @@ class HistoryService:
         """
         return scope in ("uso_mejora_anon", "uso_investigacion")
 
+    async def que_hara_apagar_el_historial(self, user_id: uuid.UUID) -> dict:
+        """Lo que hara apagar el historial de esta persona: `{behavior, scope}`.
+
+        `behavior` es `soft_hide` o `hard_delete`. La decision es esta y solo
+        esta: la usa `apply_history_toggle_off` para hacerlo, y
+        `GET /users/me/consent-status` para que el dialogo lo anuncie. Antes el
+        dialogo lo deducia del `scope` de esa ruta, que solo llega con estado
+        `ok`, mientras aqui vale el ultimo consentimiento no revocado de
+        cualquier version: con una version nueva publicada anunciaba un borrado
+        para siempre, y el servidor ocultaba y conservaba (revision del lado del
+        estudiante, 2026-11-01).
+        """
+        scope = await self._get_active_scope(user_id)
+        behavior = "soft_hide" if self._scope_allows_retention(scope) else "hard_delete"
+        return {"behavior": behavior, "scope": scope}
+
     # --------------------------------------------------------------
     # Acciones individuales por sesion (menu 3-puntos del sidebar)
     # --------------------------------------------------------------
@@ -129,10 +145,10 @@ class HistoryService:
         Returns `{behavior, scope, affected_sessions, deleted_messages}`
         para que el router lo persista en el audit log.
         """
-        scope = await self._get_active_scope(user_id)
-        retention_allowed = self._scope_allows_retention(scope)
+        decision = await self.que_hara_apagar_el_historial(user_id)
+        scope = decision["scope"]
 
-        if not retention_allowed:
+        if decision["behavior"] == "hard_delete":
             # Hard delete real: cuenta primero para audit, luego DELETE.
             from app.models.message import Message
 

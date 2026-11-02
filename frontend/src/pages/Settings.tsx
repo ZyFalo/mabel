@@ -15,8 +15,10 @@ import RevokeConsentModal from '../components/settings/RevokeConsentModal'
 import ArcoExportModal from '../components/settings/ArcoExportModal'
 import ChangePasswordModal from '../components/settings/ChangePasswordModal'
 import ConfirmHideHistoryModal, {
+  type AlApagarHistorial,
   type ComprobacionDelAlcance,
 } from '../components/settings/ConfirmHideHistoryModal'
+import { READ_REQUEST_TIMEOUT_SECONDS } from '../constants/llmWait'
 import { crearEnunciado } from '../utils/vozDeMabel'
 import { useChatStore } from '../stores/chatStore'
 
@@ -127,16 +129,18 @@ export default function Settings({
   const [voiceModeEnabled, setVoiceModeEnabled] = useState(true)
   const [ttsEnabled, setTtsEnabled] = useState(true)
   const [previewPlaying, setPreviewPlaying] = useState(false)
-  // El consentimiento vigente, que decide si apagar el historial oculta o
-  // borra. Mientras no se sabe (`comprobacionDelAlcance` distinto de
-  // `lista`), el diálogo de apagarlo no deja confirmar: ni el texto de
-  // ocultar ni el de borrar serían verdad seguro (Ley 1581, art. 4).
+  // El consentimiento vigente y lo que hará apagar el historial, los dos
+  // según el servidor (`al_apagar_historial` en `GET /users/me/consent-status`).
+  // Mientras no se sabe (`comprobacionDelAlcance` distinto de `lista`), el
+  // diálogo de apagarlo no deja confirmar: ni el texto de ocultar ni el de
+  // borrar serían verdad seguro (Ley 1581, art. 4).
   //
   // Hasta el 2026-10-17 el «no sé» se trataba como «se borra». Con una
   // carrera entre abrir Ajustes y la respuesta lo sería, pero si la consulta
   // fallaba a alguien con «También para el estudio…», el diálogo le anunciaba
   // un borrado que el servidor no iba a hacer (P06).
   const [consentScope, setConsentScope] = useState<string | null>(null)
+  const [alApagarHistorial, setAlApagarHistorial] = useState<AlApagarHistorial | null>(null)
   const [comprobacionDelAlcance, setComprobacionDelAlcance] =
     useState<ComprobacionDelAlcance>('comprobando')
 
@@ -284,15 +288,27 @@ export default function Settings({
   // page load — Settings is now permanently mounted inside StudentLayout.
   const consentScopeLoadedRef = useRef(false)
   // Pide el consentimiento. El estado solo cambia al responder (o fallar):
-  // quien vuelve a preguntar pone antes «comprobando».
+  // quien vuelve a preguntar pone antes «comprobando». Solo vale la respuesta a
+  // la última pregunta: una vieja que llegue tarde diría lo de antes.
+  const ultimaPeticionDelAlcanceRef = useRef(0)
   const pedirAlcance = useCallback(() => {
+    const esta = ++ultimaPeticionDelAlcanceRef.current
     apiClient
-      .get('/users/me/consent-status')
+      .get('/users/me/consent-status', { timeout: READ_REQUEST_TIMEOUT_SECONDS * 1000 })
       .then((res) => {
+        if (esta !== ultimaPeticionDelAlcanceRef.current) return
         setConsentScope(res.data?.scope ?? null)
-        setComprobacionDelAlcance('lista')
+        const alApagar = res.data?.al_apagar_historial
+        if (alApagar === 'soft_hide' || alApagar === 'hard_delete') {
+          setAlApagarHistorial(alApagar)
+          setComprobacionDelAlcance('lista')
+        } else {
+          setComprobacionDelAlcance('fallo')
+        }
       })
-      .catch(() => setComprobacionDelAlcance('fallo'))
+      .catch(() => {
+        if (esta === ultimaPeticionDelAlcanceRef.current) setComprobacionDelAlcance('fallo')
+      })
   }, [])
   useEffect(() => {
     if (!open || consentScopeLoadedRef.current) return
@@ -377,13 +393,13 @@ export default function Settings({
   function handleSaveHistoryChange(next: boolean) {
     if (saveHistory === next) return // no-op
     if (!next) {
-      // Going OFF — abrir modal de confirmacion. Si la primera consulta del
-      // consentimiento falló, se pregunta otra vez: sin él, el diálogo no
-      // deja confirmar.
-      if (comprobacionDelAlcance === 'fallo') {
-        setComprobacionDelAlcance('comprobando')
-        pedirAlcance()
-      }
+      // Going OFF — abrir modal de confirmacion. Se pregunta cada vez que se
+      // abre, y hasta que responda el diálogo no deja confirmar: lo que dijo el
+      // servidor hace un rato puede no valer ya, y lo que anuncia puede ser un
+      // borrado para siempre. Antes se preguntaba una vez por montaje, y quien
+      // reducía su consentimiento leía «No se borran» y el servidor borraba.
+      setComprobacionDelAlcance('comprobando')
+      pedirAlcance()
       setShowHideHistory(true)
       return
     }
@@ -742,12 +758,14 @@ export default function Settings({
         open={showRevoke}
         onClose={() => setShowRevoke(false)}
         currentScope={consentScope || 'solo_uso'}
+        onAlcanceReducido={pedirAlcance}
       />
       <ArcoExportModal open={showArco} onClose={() => setShowArco(false)} />
       <ChangePasswordModal open={showPassword} onClose={() => setShowPassword(false)} />
       <ConfirmHideHistoryModal
         open={showHideHistory}
         scope={consentScope}
+        alApagar={alApagarHistorial}
         comprobacion={comprobacionDelAlcance}
         onCancel={() => {
           if (!hideHistorySubmitting) setShowHideHistory(false)

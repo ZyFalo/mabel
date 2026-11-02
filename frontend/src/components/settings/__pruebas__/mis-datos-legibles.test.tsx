@@ -161,6 +161,7 @@ describe('DEF-05 · el diálogo de ocultar el historial nombra el alcance', () =
       <ConfirmHideHistoryModal
         open
         scope="uso_mejora_anon"
+        alApagar="soft_hide"
         onCancel={vi.fn()}
         onConfirm={vi.fn()}
         submitting={false}

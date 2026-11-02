@@ -38,6 +38,7 @@ vi.mock('../../../api/client', () => ({
     get: vi.fn(),
     post: vi.fn(() => Promise.resolve({ data: {} })),
     put: vi.fn(() => Promise.resolve({ data: {} })),
+    patch: vi.fn(() => Promise.resolve({ data: {} })),
   },
 }))
 
@@ -47,6 +48,7 @@ function montarDialogo(props: Partial<Parameters<typeof ConfirmHideHistoryModal>
     <ConfirmHideHistoryModal
       open
       scope="uso_mejora_anon"
+      alApagar="soft_hide"
       onCancel={vi.fn()}
       onConfirm={vi.fn()}
       submitting={false}
@@ -88,7 +90,7 @@ describe('P06 · Con «También para el estudio de la universidad», se ocultan'
 
 describe('P06 · Con «Solo para acompañarte», se borran', () => {
   it('dice qué se borra, qué se queda y que no se puede deshacer, con las palabras ya aprobadas', async () => {
-    const usuario = montarDialogo({ scope: 'solo_uso' })
+    const usuario = montarDialogo({ scope: 'solo_uso', alApagar: 'hard_delete' })
     const dialogo = screen.getByRole('dialog', { name: 'Borrar tu historial de conversaciones' })
     const texto = dialogo.textContent ?? ''
     expect(texto).toContain('«Solo para acompañarte»')
@@ -110,6 +112,67 @@ describe('P06 · Con «Solo para acompañarte», se borran', () => {
     expect(SE_CONSERVA_TRAS_BORRAR).toBe(
       'Se quedan como están tu cuenta, tus preferencias y tu consentimiento. Los avisos de seguridad que se hayan registrado se conservan, sin la conversación.',
     )
+  })
+})
+
+describe('Lo decide lo que hará el servidor, no el alcance', () => {
+  it('con una versión nueva publicada no hay alcance, y el servidor oculta: no anuncia un borrado', async () => {
+    const usuario = montarDialogo({ scope: null, alApagar: 'soft_hide' })
+    const dialogo = screen.getByRole('dialog', { name: 'Ocultar tu historial de conversaciones' })
+    expect(dialogo).toHaveTextContent('No se borran')
+    expect(dialogo).not.toHaveTextContent('Se borran para siempre')
+    await escribirConfirmar(usuario)
+    expect(within(dialogo).getByRole('button', { name: 'Ocultar mi historial' })).toBeEnabled()
+  })
+
+  it('con el alcance viejo a la vista, si el servidor va a borrar, dice que borra', () => {
+    montarDialogo({ scope: 'uso_mejora_anon', alApagar: 'hard_delete' })
+    const dialogo = screen.getByRole('dialog', { name: 'Borrar tu historial de conversaciones' })
+    expect(dialogo).toHaveTextContent(NO_SE_PUEDE_DESHACER)
+  })
+
+  it('sin la respuesta del servidor no deja confirmar, aunque el alcance parezca decirlo', async () => {
+    const usuario = montarDialogo({ scope: 'uso_mejora_anon', alApagar: null })
+    const dialogo = screen.getByRole('dialog', { name: 'Apagar el historial de conversaciones' })
+    await escribirConfirmar(usuario)
+    expect(within(dialogo).getByRole('button', { name: 'Apagar el historial' })).toBeDisabled()
+  })
+})
+
+describe('Para un lector de pantalla', () => {
+  it('lo que va a pasar es la descripción del diálogo, aunque el foco entre directo al campo', () => {
+    montarDialogo({ scope: 'solo_uso', alApagar: 'hard_delete' })
+    const dialogo = screen.getByRole('dialog')
+    const descripcion = document.getElementById(dialogo.getAttribute('aria-describedby') ?? '')
+    expect(descripcion, 'el diálogo no tiene descripción').not.toBeNull()
+    expect(descripcion).toHaveTextContent(SE_BORRA_EL_HISTORIAL)
+    expect(descripcion).toHaveTextContent(NO_SE_PUEDE_DESHACER)
+    expect(descripcion, 'el campo no es parte de lo que se describe').not.toHaveTextContent(
+      'Para confirmar',
+    )
+  })
+
+  it('una región viva anuncia el resultado de la comprobación, sin montarse otra vez', () => {
+    const props = {
+      open: true,
+      scope: null,
+      onCancel: vi.fn(),
+      onConfirm: vi.fn(),
+      submitting: false,
+    }
+    const { rerender } = render(<ConfirmHideHistoryModal {...props} comprobacion="comprobando" />)
+    const region = screen.getByRole('status')
+    expect(region).toHaveTextContent('Comprobando qué consentimiento aceptaste')
+
+    rerender(<ConfirmHideHistoryModal {...props} comprobacion="lista" alApagar="hard_delete" />)
+
+    // La misma: una región que nace con el texto no anuncia nada.
+    expect(screen.getByRole('status')).toBe(region)
+    expect(region).toHaveTextContent(NO_SE_PUEDE_DESHACER)
+
+    rerender(<ConfirmHideHistoryModal {...props} comprobacion="fallo" />)
+    expect(screen.getByRole('status')).toBe(region)
+    expect(region).toHaveTextContent('No pudimos comprobar qué consentimiento aceptaste')
   })
 })
 
@@ -153,35 +216,131 @@ describe('P06 · Ajustes vuelve a preguntar el consentimiento si la primera vez 
     })
   })
 
-  it('al apagar el historial tras un fallo, pregunta otra vez y enseña la variante que toca', async () => {
-    let intentos = 0
+  const INTERRUPTOR = 'Guardar historial de conversaciones'
+
+  /** El servidor responde lo que la prueba le vaya pasando, en orden; cada petición se puede soltar a mano. */
+  function servidorDeAlcance() {
+    const peticiones: Array<{
+      responder: (datos: unknown) => void
+      fallar: () => void
+    }> = []
     vi.mocked(apiClient.get).mockImplementation(((url: string) => {
       if (url === '/users/me/consent-status') {
-        intentos += 1
-        return intentos === 1
-          ? Promise.reject(new Error('sin red'))
-          : Promise.resolve({ data: { status: 'active', scope: 'uso_mejora_anon' } })
+        return new Promise((resolver, rechazar) => {
+          peticiones.push({
+            responder: (datos) => resolver({ data: datos }),
+            fallar: () => rechazar(new Error('sin red')),
+          })
+        })
       }
       if (url === '/preferences/me') return Promise.resolve({ data: PREFERENCIAS })
       return Promise.resolve({ data: {} })
     }) as never)
+    return peticiones
+  }
 
+  async function montarAjustes(pestana: 'privacy' | 'arco' = 'privacy') {
     const usuario = userEvent.setup()
     render(
       <MemoryRouter>
-        <Settings open initialTab="privacy" onClose={vi.fn()} />
+        <Settings open initialTab={pestana} onClose={vi.fn()} />
       </MemoryRouter>,
     )
     await act(async () => {
       await Promise.resolve()
     })
-    expect(intentos).toBe(1)
+    return usuario
+  }
 
-    await usuario.click(screen.getByRole('switch', { name: 'Guardar historial de conversaciones' }))
-    expect(intentos).toBe(2)
+  const OCULTA = { status: 'ok', scope: 'uso_mejora_anon', al_apagar_historial: 'soft_hide' }
+  const BORRA = { status: 'ok', scope: 'solo_uso', al_apagar_historial: 'hard_delete' }
+
+  it('al apagar el historial tras un fallo, pregunta otra vez y enseña la variante que toca', async () => {
+    const peticiones = servidorDeAlcance()
+    const usuario = await montarAjustes()
+    expect(peticiones).toHaveLength(1)
+    await act(async () => peticiones[0].fallar())
+
+    await usuario.click(screen.getByRole('switch', { name: INTERRUPTOR }))
+    expect(peticiones).toHaveLength(2)
+    await act(async () => peticiones[1].responder(OCULTA))
     expect(
       await screen.findByRole('dialog', { name: 'Ocultar tu historial de conversaciones' }),
     ).toBeInTheDocument()
+  })
+
+  it('pregunta cada vez que se abre, y hasta que responde no deja confirmar', async () => {
+    const peticiones = servidorDeAlcance()
+    const usuario = await montarAjustes()
+    await act(async () => peticiones[0].responder(OCULTA))
+
+    await usuario.click(screen.getByRole('switch', { name: INTERRUPTOR }))
+    expect(peticiones, 'se fio de lo que respondió al abrir Ajustes').toHaveLength(2)
+    const dialogo = screen.getByRole('dialog', { name: 'Apagar el historial de conversaciones' })
+    await usuario.type(within(dialogo).getByRole('textbox'), 'CONFIRMAR')
+    expect(within(dialogo).getByRole('button', { name: 'Apagar el historial' })).toBeDisabled()
+
+    await act(async () => peticiones[1].responder(BORRA))
+    expect(
+      screen.getByRole('dialog', { name: 'Borrar tu historial de conversaciones' }),
+    ).toBeInTheDocument()
+
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await usuario.click(screen.getByRole('switch', { name: INTERRUPTOR }))
+    expect(peticiones, 'al abrirlo otra vez no volvió a preguntar').toHaveLength(3)
+  })
+
+  it('una respuesta vieja no pisa a una nueva', async () => {
+    const peticiones = servidorDeAlcance()
+    const usuario = await montarAjustes()
+
+    await usuario.click(screen.getByRole('switch', { name: INTERRUPTOR }))
+    expect(peticiones).toHaveLength(2)
+
+    // La nueva dice que se borra; la vieja llega después diciendo que se conserva.
+    await act(async () => peticiones[1].responder(BORRA))
+    await act(async () => peticiones[0].responder(OCULTA))
+    expect(
+      screen.getByRole('dialog', { name: 'Borrar tu historial de conversaciones' }),
+      'la respuesta vieja cambió lo que anuncia el diálogo',
+    ).toBeInTheDocument()
+
+    // Y un fallo viejo tampoco.
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await usuario.click(screen.getByRole('switch', { name: INTERRUPTOR }))
+    await usuario.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await usuario.click(screen.getByRole('switch', { name: INTERRUPTOR }))
+    await act(async () => peticiones[3].responder(BORRA))
+    await act(async () => peticiones[2].fallar())
+    expect(
+      screen.getByRole('dialog', { name: 'Borrar tu historial de conversaciones' }),
+    ).toBeInTheDocument()
+  })
+
+  it('una respuesta sin lo que hará el servidor es un fallo: no se deduce del alcance', async () => {
+    const peticiones = servidorDeAlcance()
+    const usuario = await montarAjustes()
+    await usuario.click(screen.getByRole('switch', { name: INTERRUPTOR }))
+
+    await act(async () => peticiones[1].responder({ status: 'ok', scope: 'uso_mejora_anon' }))
+
+    const dialogo = screen.getByRole('dialog', { name: 'Apagar el historial de conversaciones' })
+    expect(dialogo).toHaveTextContent('No pudimos comprobar qué consentimiento aceptaste')
+  })
+
+  it('tras reducir el alcance, lo refresca: no vuelve a ofrecer reducirlo y anuncia el borrado', async () => {
+    const peticiones = servidorDeAlcance()
+    const usuario = await montarAjustes('arco')
+    await act(async () => peticiones[0].responder(OCULTA))
+
+    await usuario.click(screen.getByRole('button', { name: 'Cambiar o revocar' }))
+    await usuario.click(screen.getByRole('button', { name: /Reducir a uso básico/ }))
+    expect(apiClient.patch).toHaveBeenCalledWith('/consents/current', { action: 'reduce-scope' })
+    expect(peticiones, 'no volvió a preguntar el alcance tras reducirlo').toHaveLength(2)
+    await act(async () => peticiones[1].responder(BORRA))
+
+    await usuario.click(screen.getByRole('button', { name: 'Cambiar o revocar' }))
+    expect(screen.queryByRole('button', { name: /Reducir a uso básico/ })).toBeNull()
   })
 })
 

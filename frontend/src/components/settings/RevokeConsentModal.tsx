@@ -10,12 +10,19 @@ interface RevokeConsentModalProps {
   open: boolean
   onClose: () => void
   currentScope: string
+  /**
+   * El alcance cambió: quien lo tiene tiene que volver a pedirlo. Sin esto, este
+   * diálogo seguía ofreciendo reducirlo, y el de apagar el historial anunciaba que
+   * se conservaba lo que ya se iba a borrar.
+   */
+  onAlcanceReducido?: () => void
 }
 
 export default function RevokeConsentModal({
   open,
   onClose,
   currentScope,
+  onAlcanceReducido,
 }: RevokeConsentModalProps) {
   // Diálogo de verdad: el foco entra, no se escapa con el tabulador y
   // vuelve a su sitio al cerrar. Declaraba una capa modal sin nada de
@@ -34,10 +41,14 @@ export default function RevokeConsentModal({
     setLoading(true)
     try {
       await apiClient.patch('/consents/current', { action: 'reduce-scope' })
-      addToast({ type: 'success', message: 'Scope actualizado a uso básico' })
+      addToast({ type: 'success', message: 'Tu consentimiento se redujo a uso básico' })
+      onAlcanceReducido?.()
       onClose()
     } catch {
-      addToast({ type: 'error', message: 'Error al actualizar scope' })
+      addToast({
+        type: 'error',
+        message: 'No pudimos reducir tu consentimiento. Inténtalo de nuevo.',
+      })
     } finally {
       setLoading(false)
     }
