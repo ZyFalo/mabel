@@ -75,8 +75,6 @@ class TestElArchivoDelServidor:
             replace(INSTITUCION, **{campo: valor})
 
     def test_las_formas_con_articulo(self):
-        assert INSTITUCION.corta_con_articulo == "la UMB"
-        assert INSTITUCION.larga_con_articulo == "la Universidad Manuela Beltrán"
         assert INSTITUCION.de_la_corta == "de la UMB"
         assert INSTITUCION.de_la_larga == "de la Universidad Manuela Beltrán"
         assert INSTITUCION.nombre_corto_plegado == "umb"
@@ -86,7 +84,6 @@ class TestElArchivoDelServidor:
         )
         assert con_el.de_la_corta == "del ITM", "«de» + «el» es «del», nunca «de el»"
         assert con_el.de_la_larga == "del Instituto Tecnológico Metropolitano"
-        assert con_el.corta_con_articulo == "el ITM"
 
         con_tilde = replace(INSTITUCION, nombre_corto="ÚÑAL")
         assert con_tilde.nombre_corto_plegado == "unal", "el plegado quita tildes y pasa a minúsculas, como el filtro"
@@ -259,6 +256,62 @@ class TestUnaInstitucionDistinta:
         assert not salida["pide_un_recurso_de_la_vieja"], "la segunda capa sigue reconociendo la sigla de la UMB"
         assert salida["identidad_de_la_nueva"], "el filtro de identidad no corta «adaptada por el equipo de la UNAL»"
         assert not salida["identidad_de_la_vieja"], "el filtro de identidad sigue leyendo la sigla de la UMB"
+
+    def test_con_articulo_el_tambien_leen_la_contraccion(self):
+        """«del ITM» y «en el ITM»: con la primera institución en masculino se perdían en silencio."""
+        guion = textwrap.dedent(
+            """
+            import json
+            from dataclasses import replace
+
+            import app.core.institucion as institucion
+
+            institucion.INSTITUCION = replace(
+                institucion.INSTITUCION,
+                nombre_corto="ITM",
+                articulo="el",
+                nombre_largo="Instituto Tecnológico Metropolitano",
+            )
+
+            from app.services import derivacion
+            from app.services.llm import vigilancia
+
+            def corta(texto):
+                salida = vigilancia._Salida()
+                salida.recibir(texto)
+                return salida.buscar_identidad(final=True) is not None
+
+            print(json.dumps({
+                "identidad": {
+                    t: corta(t)
+                    for t in (
+                        "Fui adaptada por el equipo del ITM a partir de Gemma 4.",
+                        "Fui adaptada por el ITM a partir de Gemma 4.",
+                    )
+                },
+                "pregunta": {
+                    t: derivacion.es_pregunta_informativa(t, [])
+                    for t in (
+                        "¿Cuál es el teléfono del ITM?",
+                        "¿Cuál es el número de el ITM?",
+                        "¿Hay algún psicólogo del ITM?",
+                        "¿Hay alguna psicóloga en el ITM?",
+                    )
+                },
+            }))
+            """
+        )
+        entorno = dict(os.environ)
+        entorno.pop("INSTITUTIONAL_EMAIL_DOMAINS", None)
+        resultado = subprocess.run(
+            [sys.executable, "-c", guion], cwd=BACKEND, env=entorno, capture_output=True, text=True, timeout=120
+        )
+        assert resultado.returncode == 0, resultado.stderr[-3000:]
+        salida = json.loads(resultado.stdout.strip().splitlines()[-1])
+        sin_cortar = [t for t, cortado in salida["identidad"].items() if not cortado]
+        assert not sin_cortar, f"el filtro de identidad no corta: {sin_cortar}"
+        sin_exencion = [t for t, exenta in salida["pregunta"].items() if not exenta]
+        assert not sin_exencion, f"no cuentan como pregunta informativa: {sin_exencion}"
 
     def test_con_la_institucion_de_hoy_se_comportan_como_siempre(self):
         from app.services import derivacion

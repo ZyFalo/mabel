@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -181,6 +182,35 @@ async def test_subir_dos_veces_no_vuelve_a_tocar(base):
         segunda = await _fila(db)
         assert segunda.value == MIGRACION.SEMILLA_CORREGIDA
         assert segunda.updated_at == primera.updated_at
+
+
+async def test_una_lista_guardada_por_alguien_no_se_pisa_aunque_coincida(base):
+    usuario = uuid.uuid4()
+    async with base() as db:
+        await db.execute(
+            text("INSERT INTO users (id, email, hashed_password, role) VALUES (:id, :email, 'x', 'admin')"),
+            {"id": usuario, "email": f"{usuario}@prueba.test"},
+        )
+        await db.commit()
+
+    for valor, descripcion, migracion in (
+        (MIGRACION.SEMILLA_CORREGIDA, "Guardada desde el panel", MIGRACION.downgrade),
+        (MIGRACION.SEMILLA_ORIGINAL, "Guardada desde el panel", MIGRACION.upgrade),
+    ):
+        async with base() as db:
+            await _poner(db, valor, descripcion)
+            await db.execute(
+                text("UPDATE system_config SET updated_by = :usuario WHERE key = :clave"),
+                {"usuario": usuario, "clave": CLAVE},
+            )
+            await db.commit()
+
+        await _correr(base, migracion)
+
+        async with base() as db:
+            fila = await _fila(db)
+            assert fila.value == valor, "la migración pisó una lista que alguien guardó a propósito"
+            assert fila.description == descripcion
 
 
 async def test_la_bajada_restaura_solo_la_semilla_corregida(base):

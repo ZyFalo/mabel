@@ -102,7 +102,8 @@ describe('Cambio de correo · varios dominios', () => {
     const usuario = userEvent.setup()
     montar()
     await usuario.type(screen.getByLabelText('Motivo'), MOTIVO)
-    await waitFor(() => expect(useInstitucionStore.getState().estado).toBe('sin_respuesta'))
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalled())
+    await waitFor(() => expect(useInstitucionStore.getState().estado).toBe('sin_cargar'))
 
     await usuario.type(screen.getByLabelText('Correo nuevo'), `ana@${PRIMERO}`)
 

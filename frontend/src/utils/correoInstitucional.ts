@@ -6,21 +6,21 @@
  * de `hooks/useCorreoInstitucional.ts`.
  */
 
-function escaparParaRegex(texto: string): string {
-  return texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
+const PARTE_LOCAL = /^[a-zA-Z0-9._%+-]+$/
 
 /**
  * ¿Es un correo de alguno de los dominios? El dominio tiene que ser EXACTAMENTE
  * uno de la lista: `ana@evil.academia.edu.co` o `ana@academia.edu.co.evil.com`
  * no pasan por contener el dominio. Sin distinguir mayúsculas ni espacios
- * alrededor, como lo normaliza el servidor.
+ * alrededor en el dominio, y con la misma regla para la parte local que el
+ * servidor (`schemas/auth.validar_correo_institucional`).
  */
 export function esCorreoInstitucional(correo: string, dominios: readonly string[]): boolean {
-  const limpio = correo.trim().toLowerCase()
-  return dominios.some((dominio) =>
-    new RegExp(`^[a-z0-9._%+-]+@${escaparParaRegex(dominio.toLowerCase())}$`).test(limpio),
-  )
+  const limpio = correo.trim()
+  const arroba = limpio.indexOf('@')
+  if (arroba < 0 || !PARTE_LOCAL.test(limpio.slice(0, arroba))) return false
+  const suyo = limpio.slice(arroba + 1).toLowerCase()
+  return dominios.some((dominio) => dominio.toLowerCase() === suyo)
 }
 
 /** «@a», «@a o @b», «@a, @b o @c»: cómo nombra el error los dominios que valen. */

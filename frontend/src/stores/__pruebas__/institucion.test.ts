@@ -62,13 +62,28 @@ describe('institucionStore', () => {
     expect(apiClient.get).toHaveBeenCalledTimes(1)
   })
 
+  it('tras un fallo, la siguiente pantalla vuelve a preguntar y toma los del servidor', async () => {
+    vi.mocked(apiClient.get).mockRejectedValueOnce(new Error('sin red'))
+    await useInstitucionStore.getState().cargar()
+    expect(useInstitucionStore.getState().dominiosDeCorreo).toEqual(DEL_ARCHIVO)
+
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      data: { email_domains: ['a.edu.co', 'b.edu.co'] },
+    })
+    await useInstitucionStore.getState().cargar()
+
+    expect(apiClient.get).toHaveBeenCalledTimes(2)
+    expect(useInstitucionStore.getState().dominiosDeCorreo).toEqual(['a.edu.co', 'b.edu.co'])
+    expect(useInstitucionStore.getState().estado).toBe('lista')
+  })
+
   it('si la API falla, conserva los del archivo y no lanza nada', async () => {
     vi.mocked(apiClient.get).mockRejectedValue(new Error('sin red'))
 
     await expect(useInstitucionStore.getState().cargar()).resolves.toBeUndefined()
 
     expect(useInstitucionStore.getState().dominiosDeCorreo).toEqual(DEL_ARCHIVO)
-    expect(useInstitucionStore.getState().estado).toBe('sin_respuesta')
+    expect(useInstitucionStore.getState().estado).toBe('sin_cargar')
   })
 
   it.each([

@@ -11,12 +11,15 @@ import { INSTITUCION } from '../constants/institucion'
  * `INSTITUTIONAL_EMAIL_DOMAINS` existe para cambiar por despliegue (D-24) y un
  * archivo fijo rechazaría en pantalla un correo que el servidor admite.
  *
- * `cargar()` pide `GET /system-config/institution` UNA vez. Un fallo —red,
- * servidor, una respuesta que no es una lista de textos— se traga sin mensaje:
- * la persona no puede hacer nada con él, y los dominios del archivo son la
- * respuesta correcta en toda instalación que no los haya cambiado.
+ * `cargar()` pide `GET /system-config/institution` hasta tener respuesta, y una
+ * sola vez a la vez. Un fallo —red, servidor, una respuesta que no es una lista
+ * de textos— se traga sin mensaje: la persona no puede hacer nada con él, y los
+ * dominios del archivo son la respuesta correcta en toda instalación que no los
+ * haya cambiado. La próxima pantalla que los necesite vuelve a preguntar: una
+ * portada que arrancó sin red no deja el registro rechazando, hasta recargar, un
+ * dominio que el servidor sí acepta.
  */
-type Estado = 'sin_cargar' | 'cargando' | 'lista' | 'sin_respuesta'
+type Estado = 'sin_cargar' | 'cargando' | 'lista'
 
 interface InstitucionState {
   dominiosDeCorreo: string[]
@@ -41,9 +44,9 @@ export const useInstitucionStore = create<InstitucionState>((set, get) => ({
     try {
       const res = await apiClient.get<{ email_domains?: unknown }>('/system-config/institution')
       const dominios = dominiosDeLaRespuesta(res.data?.email_domains)
-      set(dominios ? { dominiosDeCorreo: dominios, estado: 'lista' } : { estado: 'sin_respuesta' })
+      set(dominios ? { dominiosDeCorreo: dominios, estado: 'lista' } : { estado: 'sin_cargar' })
     } catch {
-      set({ estado: 'sin_respuesta' })
+      set({ estado: 'sin_cargar' })
     }
   },
 }))

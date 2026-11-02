@@ -26,7 +26,6 @@ export function useCorreoInstitucional(activo = true) {
 
   return useMemo(
     () => ({
-      dominios,
       /** ¿Es el correo de alguno de los dominios que acepta el servidor? */
       esInstitucional: (correo: string) => esCorreoInstitucional(correo, dominios),
       /** «@a», «@a o @b»: para nombrar los dominios en un error. */

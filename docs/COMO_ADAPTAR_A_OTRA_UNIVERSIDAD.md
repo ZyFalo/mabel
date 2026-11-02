@@ -108,6 +108,7 @@ Otros textos cambian con la institución y también tienen su copia de hoy en `b
 - **La palabra «universidad» en minúscula** («escribe a la universidad cuanto antes», en los correos de cambio de correo). Vale para cualquier universidad; para un instituto o una corporación habría que cambiarla en `backend/app/services/email_templates.py`.
 - **Bogotá y «Ingeniería de Software»** solo aparecen en los créditos de la portada, que son un texto propio de la institución y por eso van enteros en `pieDeLaPortada`.
 - **El género más allá del artículo y el plural.** `articulo` es `el` o `la`; no hay más.
+- **Lo que la detección lee del nombre de la oficina.** `oficina_de_bienestar` cambia los textos, pero la guarda de números (`telefonos.py`) y la exención de las preguntas informativas (`derivacion.py`) siguen buscando la palabra «bienestar». Si la oficina se llama de otra forma («Consejería Estudiantil»), hay que añadirla en esos dos sitios y en sus corpus de prueba, o «Consejería Estudiantil: 167» no se leerá como un teléfono presentado.
 - **Los comentarios del código.** Algunos dicen «UMB» («el rojo UMB», «Bienestar UMB: 167»). No llegan a ninguna pantalla ni deciden nada, y la prueba que vigila no los cuenta.
 - **La documentación** (`docs/`, `CLAUDE.md`, la tesis) habla de la UMB porque es la institución de este proyecto.
 - **El dominio público** (`soymabel.com`) y el remitente de los correos (`EMAIL_FROM`): son del producto y se cambian por variables de entorno (`docs/DEPLOY_RUNBOOK.md` §3.4).

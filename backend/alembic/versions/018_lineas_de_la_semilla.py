@@ -92,13 +92,17 @@ _SENTENCIA = sa.text(
     """
     UPDATE system_config
     SET value = CAST(:a AS jsonb), description = :descripcion, updated_at = now()
-    WHERE key = 'sos_hotline_numbers' AND value = CAST(:de AS jsonb)
+    WHERE key = 'sos_hotline_numbers' AND value = CAST(:de AS jsonb) AND updated_by IS NULL
     """
 )
 
 
 def cambio(de: list[dict], a: list[dict], descripcion: str):
     """La sentencia que pasa `de` a `a` solo si el valor guardado es `de`, y sus parámetros.
+
+    Y solo si nadie lo guardó: ni la semilla ni esta migración escriben `updated_by`, y el
+    panel y el SQL de producción sí. Una lista guardada a propósito no se pisa, aunque
+    coincida con una de las dos, ni al subir ni al bajar.
 
     Devuelve `(sentencia, parametros)`: los valores van como JSON en texto y la base los
     convierte con `CAST(… AS jsonb)`, igual que la semilla de `llm_provider_active` (013).

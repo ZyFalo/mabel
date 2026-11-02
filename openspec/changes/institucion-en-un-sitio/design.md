@@ -48,7 +48,7 @@ Medido el 2026-10-18 sobre la base del cambio (`feat/cierre-d1`, que trae `relea
 | `color_de_marca` | `"#a51916"` | los correos |
 | `lineas_de_respaldo` | Las líneas de crisis que se enseñan y se nombran si la configuración está vacía | el chat, la guarda de números, la segunda capa |
 
-Propiedades derivadas, para que ningún texto tenga que saber gramática: `nombre_corto_plegado` (minúsculas y sin tildes, como el filtro lo lee), `corta_con_articulo` («la UMB»), `larga_con_articulo`, `de_la_corta` («de la UMB», o «del …» si el artículo es «el») y `de_la_larga`.
+Propiedades derivadas, para que ningún texto tenga que saber gramática: `nombre_corto_plegado` (minúsculas y sin tildes, como el filtro lo lee), `de_la_corta` («de la UMB», o «del …» si el artículo es «el») y `de_la_larga`.
 
 **Una declaración mala impide arrancar**, nombrándose: `Institucion.__post_init__` comprueba al construir —y `INSTITUCION` se construye al importar— y lanza `ValueError` si falta un nombre, si el artículo no es «el» o «la», si un dominio lleva arroba, mayúsculas o espacios o se repite, si el color no es `#rrggbb` en minúsculas, o si una línea de respaldo no es marcable (tres dígitos, o de siete a doce; la misma regla que el panel y el chat).
 

@@ -1,7 +1,7 @@
 import re
-import unicodedata
 import uuid
 
+from app.core.plegado import fold
 from app.repositories.safety_event_repository import SafetyEventRepository
 from app.repositories.system_config_repository import SystemConfigRepository
 from app.services.derivacion import derivacion
@@ -15,21 +15,6 @@ from app.services.derivacion import derivacion
 SEVERIDAD_DE_LA_DERIVACION = 5
 FILTRO_DE_LA_DERIVACION = "derivacion"
 
-
-def fold(text: str) -> str:
-    """Minúsculas y sin tildes, para comparar como se escribe de verdad.
-
-    Un estudiante en crisis no revisa la ortografía. `autolesión` con tilde
-    no coincidía con la palabra configurada `autolesion`, y la lista tenía
-    que llevar `hacerme daño` y `hacerme dano` por duplicado para cubrir lo
-    mismo. Plegar las dos partes elimina esa clase entera de fallo.
-
-    La ñ se pliega a n, que es justo lo que se quiere: quien escribe
-    `hacerme dano` sin ñ está diciendo lo mismo.
-    """
-    return "".join(
-        c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn"
-    )
 
 
 def _pattern_for(keyword: str) -> str:

@@ -23,15 +23,16 @@ horaria de Bogotá. `docs/COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md` los enumera con su
 archivo, y dice qué hacer para adaptar la plataforma, paso a paso.
 
 Una declaración mala impide arrancar, nombrando el campo (`Institucion.__post_init__`).
-No importa nada de la aplicación: `Settings` lo lee para su valor por defecto y
-no puede haber un ciclo.
+De la aplicación solo importa `core/plegado.py`, que no importa nada: `Settings` lo
+lee para su valor por defecto y no puede haber un ciclo.
 """
 
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass
+
+from app.core.plegado import fold
 
 # Tres dígitos (las líneas cortas nacionales) o de siete a doce (un fijo o un celular): la misma regla que el
 # panel al guardar (`config_service._PHONE_RE`), el chat al leer y el panel SOS. `re.ASCII`, como los otros.
@@ -46,12 +47,6 @@ class LineaDeCrisis:
 
     nombre: str
     numero: str
-
-
-def _plegar(texto: str) -> str:
-    """Minúsculas y sin tildes: cómo lee el texto el filtro de identidad y la segunda capa de detección."""
-    sin_tildes = "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
-    return sin_tildes.lower()
 
 
 @dataclass(frozen=True)
@@ -119,17 +114,7 @@ class Institucion:
     @property
     def nombre_corto_plegado(self) -> str:
         """La sigla como la lee el filtro: «umb»."""
-        return _plegar(self.nombre_corto)
-
-    @property
-    def corta_con_articulo(self) -> str:
-        """«la UMB»."""
-        return f"{self.articulo} {self.nombre_corto}"
-
-    @property
-    def larga_con_articulo(self) -> str:
-        """«la Universidad Manuela Beltrán»."""
-        return f"{self.articulo} {self.nombre_largo}"
+        return fold(self.nombre_corto)
 
     def _de(self, nombre: str) -> str:
         # «de» + «el» es «del», nunca «de el».
