@@ -24,7 +24,7 @@ Verificado el 2026-10-18 sobre `618a71d` (`release/testing`), con git, Python 3.
 
 **D2 · El CI mira el árbol de HEAD, y el gancho mira el índice.** `--arbol` y `--preparado`.
 - *Alternativa descartada.* Mirar solo lo nuevo en el push (`git diff $before..$sha`, o `--since`). Un push de una rama nueva no trae `before`: GitHub lo pasa como `000…0`, y el rango no se puede delimitar. Una fuerza-push o un rebase tiene el mismo problema. Un rango que no se puede delimitar es una comprobación que a veces no se hace.
-- *Por qué el árbol.* Siempre se puede. Cuesta 2 s, porque el guion lee todo con un solo `git archive HEAD`.
+- *Por qué el árbol.* Siempre se puede. Cuesta 2 s, porque el guion lee todo con un solo `git cat-file --batch` (hasta la revisión del 2026-11-01, con `git archive HEAD`, que respeta `export-ignore`).
 - *La contrapartida*, dicha: un secreto que entró y se quitó antes del push no se ve en el árbol. Lo cubre el gancho para lo que se prepara (D7) y la revisión del 2026-10-17 para el historial anterior. El historial no se reescribe (decisión del PO), así que tampoco se escanea en cada corrida.
 - *Por qué `--preparado` lee el índice (`git show :ruta`) y no el disco.* Lo que `git commit` guarda es el índice: con `git add -p` o con ediciones posteriores, el disco es otro archivo. Un gancho que mira el disco avisa de lo que no se sube y calla lo que sí.
 
@@ -86,7 +86,7 @@ Verificado el 2026-10-18 sobre `618a71d` (`release/testing`), con git, Python 3.
 - **El gancho se puede saltar** (`git commit --no-verify`) y no se versiona. El CI mira el árbol entero con la misma comprobación, así que saltar el gancho mueve el aviso, no lo quita. Un clon sin el gancho instalado no es una brecha, pero avisa tarde.
 - **El CI mira el árbol, no el historial.** Un secreto que entra y se quita en el mismo push no se ve en el árbol. Lo cubre el gancho en la máquina de quien lo escribe. No se rehace el historial ni se escanea entero en cada corrida (D2).
 - **La lista de permitidos puede crecer.** Cada entrada necesita su porqué y no admite comodines (D4). Quien la amplíe tiene que decirlo en la revisión de código.
-- **`git archive` respeta `export-ignore`.** Hoy no hay `.gitattributes` con esa marca. Si alguien la pusiera en un directorio, el CI dejaría de verlo. Lo mitiga que el guion es de una sola línea de `git archive` y que cualquier archivo ignorado de esa forma tampoco viaja en una entrega por `git archive` (D13).
+- **`git archive` respeta `export-ignore`, y por eso `--arbol` ya no lo usa** (revisión del 2026-11-01). Una marca en un `.gitattributes` bastaba para dar verde sin haber mirado el archivo. Ahora lee cada blob de HEAD con `git ls-tree` y `git cat-file --batch`, que no miran atributos; lo vigila `test_arbol_no_depende_de_los_atributos_de_exportacion`.
 - **`ruff` y el CI de Python no cubren `scripts/` de la raíz** (el CI corre `ruff check app tests scripts` desde `backend`). El guion se mantiene limpio con la misma configuración, pero nada lo exige. Queda como está: mismo trato que `verify_docs.py`.
 - **La captura (H9) y las contraseñas del historial siguen ahí.** Ese riesgo lo aceptó el PO al excluir la reescritura.
 

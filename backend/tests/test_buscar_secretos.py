@@ -501,6 +501,45 @@ def test_arbol_mira_todo_lo_rastreado_en_head(repo):
 
 
 @requiere_git
+def test_arbol_no_depende_de_los_atributos_de_exportacion(repo):
+    """`git archive` respeta `export-ignore`: bastaba esa marca para dar verde sin haber mirado el archivo."""
+    _confirmar(repo, {".gitattributes": "b.txt export-ignore\n", "b.txt": CON_CLAVE})
+
+    resultado = _ejecutar(repo, "--arbol")
+
+    assert resultado.returncode == 1, resultado.stdout
+    assert "b.txt:3:" in resultado.stdout
+
+
+@requiere_git
+def test_arbol_no_lee_los_enlaces_simbolicos_como_archivos(repo):
+    _confirmar(repo, {"a.txt": SIN_CLAVE})
+    (repo / "enlace").symlink_to("a.txt")
+    _git(repo, "add", "enlace")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "enlace")
+
+    resultado = _ejecutar(repo, "--arbol")
+
+    assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+    assert "1 archivos revisados" in resultado.stdout
+
+
+@requiere_git
+def test_preparado_lee_tambien_un_cambio_de_tipo(repo):
+    """Sustituir un enlace simbólico por un archivo es un cambio de tipo (T): también puede traer un secreto."""
+    (repo / "config.txt").symlink_to("otro.txt")
+    _git(repo, "add", "config.txt")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "enlace")
+    (repo / "config.txt").unlink()
+    _preparar(repo, {"config.txt": CON_CLAVE})
+
+    resultado = _ejecutar(repo, "--preparado")
+
+    assert resultado.returncode == 1, resultado.stdout
+    assert "config.txt:3:" in resultado.stdout
+
+
+@requiere_git
 def test_arbol_mira_head_y_no_lo_que_no_esta_en_head(repo):
     _confirmar(repo, {"src/a.py": SIN_CLAVE})
     _preparar(repo, {"preparado.txt": CON_CLAVE})  # en el índice, sin confirmar

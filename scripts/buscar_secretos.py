@@ -41,7 +41,6 @@ import re
 import string
 import subprocess
 import sys
-import tarfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -355,7 +354,7 @@ def raiz_del_repositorio(desde: Path) -> Path:
 def archivos_preparados(raiz: Path) -> Iterator[tuple[str, bytes]]:
     """Los archivos añadidos o modificados en el índice, con su contenido del índice (no del disco)."""
     nombres = _git(
-        "-c", "core.quotepath=false", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z", cwd=raiz
+        "-c", "core.quotepath=false", "diff", "--cached", "--name-only", "--diff-filter=ACMRT", "-z", cwd=raiz
     )
     for nombre in nombres.split(b"\0"):
         if not nombre:
@@ -365,45 +364,37 @@ def archivos_preparados(raiz: Path) -> Iterator[tuple[str, bytes]]:
 
 
 def archivos_del_arbol(raiz: Path) -> Iterator[tuple[str, bytes]]:
-    """Todos los archivos rastreados en HEAD, con su contenido en HEAD, de un solo `git archive`."""
+    """Todos los archivos rastreados en HEAD, con su contenido en HEAD.
+
+    Con `git ls-tree` y un solo `git cat-file --batch`, y no con `git archive`, que
+    respeta `export-ignore`: bastaba esa marca en un `.gitattributes` para dar verde
+    sin haber mirado el archivo. Los enlaces simbólicos y los submódulos no son archivos.
+    """
     try:
         hay_head = subprocess.run(
-            ["git", "rev-parse", "--verify", "--quiet", "HEAD^{commit}"], cwd=raiz, capture_output=True
+            ["git", "rev-parse", "--verify", "--quiet", "HEAD^{commit}"], cwd=raiz, capture_output=True, check=False
         )
     except FileNotFoundError as error:
         raise ErrorDeEntorno("no se encontró `git` en el PATH") from error
     if hay_head.returncode != 0:
         raise ErrorDeEntorno("el repositorio no tiene commits: HEAD no existe")
-    try:
-        proceso = subprocess.Popen(
-            ["git", "archive", "--format=tar", "HEAD"], cwd=raiz, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-        )
-    except FileNotFoundError as error:
-        raise ErrorDeEntorno("no se encontró `git` en el PATH") from error
-    assert proceso.stdout is not None and proceso.stderr is not None
-    terminado = False
-    try:
-        with tarfile.open(fileobj=proceso.stdout, mode="r|") as tar:
-            for miembro in tar:
-                if not miembro.isfile():
-                    continue
-                fichero = tar.extractfile(miembro)
-                if fichero is not None:
-                    yield miembro.name, fichero.read()
-        # El relleno con el que `git archive` completa el último bloque: si no se lee,
-        # `git` puede recibir SIGPIPE al cerrar y salir con un código que no es 0.
-        proceso.stdout.read()
-        terminado = True
-    except tarfile.TarError as error:
-        raise ErrorDeEntorno(f"no se pudo leer lo que devolvió `git archive HEAD`: {error}") from error
-    finally:
-        proceso.stdout.close()
-        if not terminado:
-            proceso.terminate()
-        mensaje = proceso.stderr.read().decode("utf-8", errors="replace").strip()
-        salida = proceso.wait()
-    if salida != 0:
-        raise ErrorDeEntorno(f"`git archive HEAD` falló: {mensaje}")
+    entradas: list[tuple[str, bytes]] = []
+    for linea in _git("ls-tree", "-r", "-z", "HEAD", cwd=raiz).split(b"\0"):
+        if not linea:
+            continue
+        datos, _, nombre = linea.partition(b"\t")
+        modo, tipo, oid = datos.split()
+        if tipo == b"blob" and modo != b"120000":
+            entradas.append((nombre.decode("utf-8", errors="replace"), oid))
+    # Cada objeto llega como `<oid> blob <tamaño>\n<contenido>\n`, en el orden pedido.
+    salida = _git("cat-file", "--batch", cwd=raiz, entrada=b"".join(oid + b"\n" for _, oid in entradas))
+    posicion = 0
+    for ruta, _oid in entradas:
+        fin_de_cabecera = salida.index(b"\n", posicion)
+        tamano = int(salida[posicion:fin_de_cabecera].split()[2])
+        inicio = fin_de_cabecera + 1
+        yield ruta, salida[inicio : inicio + tamano]
+        posicion = inicio + tamano + 1
 
 
 # --- Línea de órdenes ------------------------------------------------------------

@@ -22,8 +22,9 @@ set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 # `--git-path` y no `$REPO_ROOT/.git/hooks`: en un worktree `.git` es un archivo,
-# y los hooks viven en el directorio común. Puede devolver una ruta relativa.
-HOOK="$(git rev-parse --git-path hooks/pre-commit)"
+# y los hooks viven en el directorio común. Puede devolver una ruta relativa, y lo
+# es al directorio desde el que se pregunta: por eso se pregunta desde la raíz.
+HOOK="$(git -C "$REPO_ROOT" rev-parse --git-path hooks/pre-commit)"
 case "$HOOK" in
     /*) ;;
     *) HOOK="$REPO_ROOT/$HOOK" ;;
@@ -55,18 +56,19 @@ fi
 # --- 1. Secretos --------------------------------------------------------------
 if [ -f "$REPO_ROOT/scripts/buscar_secretos.py" ]; then
     if [ -z "$PYTHON" ]; then
-        echo "[pre-commit] WARNING: Python no encontrado. No se pudo buscar secretos; lo hará el CI." >&2
-    else
-        ESTADO=0
-        "$PYTHON" "$REPO_ROOT/scripts/buscar_secretos.py" --preparado || ESTADO=$?
-        if [ "$ESTADO" -ne 0 ]; then
-            echo "" >&2
-            echo "[pre-commit] COMMIT BLOQUEADO: la búsqueda de secretos salió con $ESTADO (arriba, qué y dónde)." >&2
-            echo "[pre-commit] Quita el valor del archivo y vuelve a prepararlo (git add). Si era real, rótalo." >&2
-            echo "[pre-commit] Un marcador (<contraseña>) no se bloquea. Saltar el hook (git commit --no-verify)" >&2
-            echo "[pre-commit] solo mueve el aviso al CI, que mira el árbol entero y también bloquea." >&2
-            exit 1
-        fi
+        echo "[pre-commit] COMMIT BLOQUEADO: no hay Python con el que buscar secretos, y lo que no se pudo mirar no está mirado." >&2
+        echo "[pre-commit] Instala Python 3 o crea backend/.venv. Saltar el hook (git commit --no-verify) solo mueve el aviso al CI." >&2
+        exit 1
+    fi
+    ESTADO=0
+    "$PYTHON" "$REPO_ROOT/scripts/buscar_secretos.py" --preparado || ESTADO=$?
+    if [ "$ESTADO" -ne 0 ]; then
+        echo "" >&2
+        echo "[pre-commit] COMMIT BLOQUEADO: la búsqueda de secretos salió con $ESTADO (arriba, qué y dónde)." >&2
+        echo "[pre-commit] Quita el valor del archivo y vuelve a prepararlo (git add). Si era real, rótalo." >&2
+        echo "[pre-commit] Un marcador (<contraseña>) no se bloquea. Saltar el hook (git commit --no-verify)" >&2
+        echo "[pre-commit] solo mueve el aviso al CI, que mira el árbol entero y también bloquea." >&2
+        exit 1
     fi
 fi
 

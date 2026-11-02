@@ -380,3 +380,34 @@ def test_el_gancho_se_instala_desde_un_worktree(gancho, tmp_path):
     assert ruta_comun.exists(), "el instalador, corrido desde un worktree, no dejó el gancho en el directorio común"
     _preparar(otro, {"src/config.py": CON_CLAVE}, entorno)
     assert _commit(otro, entorno).returncode != 0, "el gancho instalado desde un worktree no bloquea"
+
+
+def test_el_instalador_corrido_desde_una_subcarpeta_deja_el_gancho_donde_git_lo_busca(gancho):
+    """`git rev-parse --git-path` responde relativo a donde se pregunta: desde `scripts/` instalaba fuera."""
+    repo, entorno = gancho
+    ruta = _ruta_del_gancho(repo, entorno)
+    ruta.unlink()
+
+    instalado = _correr(repo / "scripts", "bash", "install_pre_commit_hook.sh", entorno=entorno)
+
+    assert instalado.returncode == 0, instalado.stdout + instalado.stderr
+    assert ruta.exists(), f"dijo que lo instaló, pero no está donde git lo busca: {instalado.stdout}"
+    _preparar(repo, {"src/config.py": CON_CLAVE}, entorno)
+    assert _commit(repo, entorno).returncode != 0, "con el gancho reinstalado, una clave no se bloquea"
+
+
+def test_sin_python_el_gancho_detiene_el_commit(gancho, tmp_path):
+    """Una comprobación que no se pudo hacer no es una comprobación hecha, y eso incluye que no haya con qué hacerla."""
+    repo, entorno = gancho
+    solo_git = tmp_path / "sin-python"
+    solo_git.mkdir()
+    for programa in ("git", "bash", "env", "grep", "dirname"):
+        (solo_git / programa).symlink_to(shutil.which(programa))
+    _preparar(repo, {"src/config.py": SIN_CLAVE}, entorno)
+    sin_python = {**entorno, "PATH": str(solo_git)}
+
+    hecho = _commit(repo, sin_python)
+
+    assert hecho.returncode != 0, "sin Python, el gancho dejó pasar el commit sin mirar"
+    assert "Python" in hecho.stdout + hecho.stderr
+    assert not _hay_commits(repo, entorno), "el commit se creó aunque el gancho no pudo mirar"
