@@ -125,7 +125,7 @@ El ASR se ejecuta en el navegador (`useSpeechRecognition`, Web Speech API). `Asr
 
 ---
 
-### 2.5 `chat_service.ChatService` (995 líneas — núcleo del producto)
+### 2.5 `chat_service.ChatService` (1 883 líneas al 2026-11-02 — núcleo del producto)
 
 **Propósito**: orquesta el ciclo completo de chat — creación de sesiones, check-in, contexto, llamadas al LLM (streaming), guardrails pre/post, persistencia de mensajes, manejo de greeting con race-protection, modo voz, y atribución de tokens.
 
@@ -484,7 +484,7 @@ El aviso de cambio de rol va solo a la cuenta afectada, sin el motivo ni quién 
 **Validators libres** (raise `ValueError("INVALID_VALUE: <razón>")`):
 - `validate_sos_hotline_numbers(value)` — lista de `{name, number}` con regex `^(\d{3}|\d{7,12})$` y `re.ASCII` (2026-09-26: en Python `\d` casaba con «１２３» o «١٠٦», que el panel SOS no enseña): tres dígitos **o** de siete a doce, solo 0-9. Es la misma regla del editor y del panel SOS (`frontend/src/utils/lineasMarcables.ts`), con una tabla de casos común (`TestReglaMarcable`). Los tres dígitos se admiten desde 2026-09-17 porque el prompt del modelo nombra la «Línea 123, Línea 106, Línea 155» (`app/services/llm/prompts.py:53-55`) y con el mínimo anterior de siete ninguna de las tres se podía guardar — Mabel derivaba a una línea que el panel SOS no tenía. El hueco de 4 a 6 dígitos se rechaza a propósito: en Colombia no hay números de esa longitud, así que ahí solo caen erratas. El nombre no puede quedar vacío al recortarlo con la definición de espacio común al chat y al panel SOS (la de Python más U+FEFF): hasta la validación de ⑦ (C6) recortaba con `strip()`, que deja U+FEFF, y por la API se podía guardar una línea sin nombre visible que el chat usaba y el panel descartaba.
 - `validate_safety_keywords(value)` — lista `[{keyword: str (lowercase, no-dupe), critical: bool}]`. **Safety floor crítico**: rechaza lista vacía Y rechaza lista sin ninguna entrada `critical=True` (sin eso, `_analyze` no puede producir severity=5 → SOS automático nunca dispara para ideación).
-- `validate_sos_severity_threshold(value)` — int 1..5. Rechazo explícito de bool (subclass de int en Python).
+- `validate_sos_severity_threshold(value)` — int 1..5. Rechazo explícito de bool (subclass de int en Python). La semilla crea la clave con 4; si faltara, `SystemConfigRepository` usa 3.
 - `validate_guardrails_enabled(value)`, `validate_study_lock_enabled(value)` — booleans.
 - `validate_config_value(key, value)` — dispatcher al validator correcto, `INVALID_VALUE: unknown key` si no.
 
@@ -938,9 +938,9 @@ Variables:
 | `JWT_SECRET` | `""` | Secret HS256. **Default vacío deliberado**: procesos auxiliares (cron de retención, scripts) importan `settings` sin necesitar JWT. El web service lo valida en su `lifespan` (`app.main`) y aborta boot si está vacío. |
 | `EXPORT_PSEUDONYM_KEY` | `""` | Clave HMAC de los seudónimos de las exportaciones CSV (D-08). Vacía = `JWT_SECRET` de respaldo, que ata los seudónimos a un secreto de autenticación. Ver `app/core/anonimizacion.py`. |
 | `LLM_PROVIDER` | `""` | **Solo respaldo**: el motor lo elige `system_config.llm_provider_active` (§4.2), y esta variable solo cuenta sin base o con un valor desconocido en ella. El id de una ficha o uno de sus alias (`openai_compat` → Mabel-Gemma4 v1, `gemini_native` → Gemini); vacía, el motor por defecto del registro, que es lo que daba `openai_compat` cuando era el valor por defecto (hasta el 2026-10-17). Un valor que no es de ninguna ficha cae al motor por defecto con un aviso en el log. |
-| `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Dirección de la ficha de Mabel-Gemma4 v1 (`DelEntorno`, §4.2.bis). En producción, la de Modal. |
+| `LLM_BASE_URL` | `""` | Dirección de la ficha de Mabel-Gemma4 v1 (`DelEntorno`, §4.2.bis). En producción, la de Modal. |
 | `LLM_API_KEY` | `""` | Clave de la ficha de Mabel-Gemma4 v1 (y respaldo de la de Gemini), que el adaptador envía como `Authorization: Bearer`. El servidor de Modal no la exige (riesgo aceptado por el PO, 2026-10-13): se pone un texto cualquiera no vacío (`docs/DEPLOY_RUNBOOK.md` §4.3). Vacía cae en `GEMINI_API_KEY`, y esa clave de Google viajaría a Modal. |
-| `LLM_MODEL` | `"gemini-2.5-flash"` | Modelo de la ficha de Mabel-Gemma4 v1. Con `mabel_gemma4` activo, es lo que se graba en `messages.meta.model`. Desde el 2026-10-17 el nombre es libre: los ajustes del fine-tune los lleva su ficha, no el prefijo `mabel-gemma4`. |
+| `LLM_MODEL` | `"mabel-gemma4-e4b-Q4_K_M"` | Modelo de la ficha de Mabel-Gemma4 v1. Con `mabel_gemma4` activo, es lo que se graba en `messages.meta.model`. Desde el 2026-10-17 el nombre es libre: los ajustes del fine-tune los lleva su ficha, no el prefijo `mabel-gemma4`. |
 | `LLM_TIMEOUT_MS` | `30000` | Tiempo de espera por petición de la ficha de Mabel-Gemma4 v1 (también la lectura del stream). En producción, 180000. |
 | `GEMINI_API_KEY` | `""` | Clave de la ficha de Gemini (y respaldo de la de Mabel-Gemma4 v1, como `effective_llm_api_key`). |
 | `GEMINI_MODEL` | `"gemini-2.5-flash"` | Modelo de la ficha de Gemini. Con `gemini` activo, es lo que se graba en `messages.meta.model` (T-1). |

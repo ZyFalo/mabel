@@ -24,9 +24,9 @@ Cada link es **directo al raw GitHub** para que la IA lectora (si tiene acceso w
 
 - **Modelo base**: Google Gemma 4 E4B (elegido sobre 26B MoE, Gemma 3 27B, DeepSeek R1 vía evaluación empírica de 5 baselines — `20-justificacion-seleccion-modelo.md`).
 - **Técnica de fine-tuning**: QLoRA con Unsloth.
-- **Cuantización final**: GGUF Q4_K_M (~3.5 GB).
+- **Cuantización final**: GGUF Q4_K_M (~5,0 GB: 5 335 290 336 bytes; los documentos del entrenamiento decían ~3,5 GB).
 - **Scorecard post-fine-tuning**: **4.37/5 global (87.5%) · Crisis 100%** (`22-resultados-post-finetuning.md`).
-- **Hosting**: Modal.com (NVIDIA T4 16 GB, scale-to-zero 5 min idle, cold start 60-90s) — `29-hosting-modal.md`.
+- **Hosting**: Modal.com (NVIDIA T4 16 GB, scale-to-zero 5 min idle; arranque en frío de 139 a 201 s, cinco medidos el 2026-09-26) — `29-hosting-modal.md`.
 - **API**: endpoint OpenAI-compat consumido por Mabel-IA backend vía `LLM_BASE_URL` env var (ver `docs/TECH_STACK.md` §5 + `docs/DEPLOY_RUNBOOK.md` §4).
 - **Estado**: cerrado v1 (2026-05-20) — modelo entrenado, evaluado, desplegado, API pública estable.
 

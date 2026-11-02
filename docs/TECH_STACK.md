@@ -14,7 +14,7 @@ Mabel IA es un asistente virtual de psicoeducación en salud mental para estudia
 - **Servicio cron** independiente en Railway (`railway.cron.toml`) para retención de datos (L2 redaction).
 - **Segundo servicio cron** (`railway.resumen-diario.toml`, desde el 2026-10-17): el resumen diario de eventos sin revisar a la persona de revisión clínica, a las 7:00 de Bogotá (§8.3.bis).
 - **LLM serverless** (Mabel-Gemma4-E4B fine-tuneado) en **Modal.com**, expuesto vía OpenAI-compat. Scale-to-zero con arranque en frío de dos a tres minutos (cinco medidos el 2026-09-26: de 139 a 201 s), acompañado por la UX de espera de §9.
-- **PostgreSQL 16** (Docker local en `:5433`, Railway Managed Postgres en prod).
+- **PostgreSQL 18.6 en producción** (Railway Managed Postgres) y `postgres:16` en Docker local (`:5433`); 16 es el mínimo, por `pg_input_is_valid`.
 - **Voz**: Web Speech API en el navegador — `SpeechRecognition` (ASR) + `speechSynthesis` (TTS). Sin componente de servidor desde 2026-09-06 (Whisper/Piper retirados, ADR #15 / D-23).
 
 El stack sigue mantenido por 3 estudiantes y cumple Ley 1581/2012 (datos sensibles), Ley 1616/2013 (salud mental), Resolución 8430/1993 (investigación). El adapter pattern (`LLMProvider`) permite swap entre proveedores cambiando solo 3 env vars; no se reestructura código.
@@ -60,7 +60,7 @@ Capas (`backend/app/`)
 
 | Capa | Carpeta | Responsabilidad |
 |---|---|---|
-| routers | `routers/` (+ `routers/admin/`) | Endpoints FastAPI. 18 routers registrados en `main.py` (12 estudiante/sistema + 6 admin: users, reports, safety-events, metrics, config, audit-logs). El router `empathy-ratings` se retiró el 2026-09-13. |
+| routers | `routers/` (+ `routers/admin/`) | Endpoints FastAPI. 16 routers registrados en `main.py` (10 estudiante/sistema + 6 admin: users, reports, safety-events, metrics, config, audit-logs). El router `empathy-ratings` se retiró el 2026-09-13 y el de la importación del estudio el 2026-10-18 (decisión 63). |
 | services | `services/` | Lógica de negocio (`chat_service`, `auth_service`, `guardrails_service`, `consent_service`, `admin/*`), y dos lecturas sin base ni modelo: `derivacion` (la segunda capa de la detección de riesgo, 2026-10-17) y `telefonos` (qué número de un texto es un teléfono, que comparten la segunda capa, la guarda de números de `vigilancia.py` y el banco de prompts, 2026-10-18). |
 | services/llm | `services/llm/` | `motores.py` (el registro: una ficha por motor, 2026-10-17), `provider.py` (Protocol), `openai_adapter.py`, `gemini_adapter.py`, `prompts.py`, `ventana.py` (cuánto ocupa lo que se manda y el recorte), `__init__.py` (factory `get_llm_provider`) y `vigilancia.py` (`ProveedorVigilado`, las guardas de salida por las que pasa toda llamada del chat al modelo, 2026-09-26). |
 | repositories | `repositories/` | Data access (uno por tabla activa). |
@@ -99,7 +99,7 @@ Stores Zustand (`frontend/src/stores/`) — **5 stores**: `authStore`, `chatStor
 
 Guards (`frontend/src/guards/`) — 5 guards: `ProtectedRoute`, `ConsentGuard`, `OnboardingGuard`, `PublicRoute`, `RoleGuard`.
 
-PWA: NO activa al 2026-05-24 (D-15 en backlog; `vite-plugin-pwa` no instalado).
+PWA: activa (D-15, `vite-plugin-pwa`), instalable, con el panel fuera de la carga inicial y del precache.
 
 **La institución (2026-10-18, cambio `institucion-en-un-sitio`).** Todo lo propio de la universidad (nombre corto y largo, artículo, oficina de bienestar, dominios de correo, tono de marca, líneas de crisis de respaldo; en el cliente además el escudo y los créditos de la portada) vive en **un archivo por lado**: `backend/app/core/institucion.py` y `frontend/src/constants/institucion.ts`, con la misma forma y atados por una prueba del cliente. Una prueba de `backend/` (`test_institucion_en_un_sitio.py`) falla si «UMB», «Manuela» o «Beltrán» aparecen fuera de ellos, en `backend/app`, `frontend/src`, `frontend/index.html`, `frontend/vite.config.js` o `frontend/vite/`. En el build, `frontend/vite/institucion.js` (un complemento de Vite con `transformIndexHtml`) rellena `index.html` y los campos del manifiesto de la PWA y los escudos de `includeAssets` desde el archivo del cliente. Los dominios de correo llegan al cliente por la API (`GET /api/v1/system-config/institution`, público y sin base de datos) porque `INSTITUTIONAL_EMAIL_DOMAINS` cambia por despliegue. La institución **no se configura desde el panel**. Qué es de la universidad, qué del producto y qué de Colombia, y los pasos para adaptar la plataforma: `docs/COMO_ADAPTAR_A_OTRA_UNIVERSIDAD.md`.
 
@@ -111,7 +111,7 @@ PWA: NO activa al 2026-05-24 (D-15 en backlog; `vite-plugin-pwa` no instalado).
 
 | Componente | Detalle |
 |---|---|
-| Motor | PostgreSQL 16 (único, dev y prod). |
+| Motor | PostgreSQL: 18.6 en producción, `postgres:16` en desarrollo. |
 | Local | `docker compose up -d` levanta el servicio en `localhost:5433`. |
 | Prod | Railway Managed Postgres; `DATABASE_URL` inyectado por el plugin. Se normaliza a `postgresql+asyncpg://` en `config.py:129-139`. |
 | Extensión | `pgcrypto` (UUIDs `gen_random_uuid()`). |
@@ -176,7 +176,7 @@ Dos implementaciones activas, cada una construida con su ficha:
 ### 5.2 Mabel-Gemma4-E4B (modelo de producción)
 
 - Fine-tune sobre Gemma 4 E4B.
-- Cuantización GGUF Q4_K_M (~3.5 GB de pesos).
+- Cuantización GGUF Q4_K_M (~5,0 GB de pesos: 5 335 290 336 bytes).
 - Hosting: **Modal.com**, NVIDIA T4 16 GB, scale-to-zero **5 min idle**.
 - Cold start: **de dos a tres minutos** hasta la primera palabra (medición controlada del 2026-09-26, N = 5: de 139 a 201 s). La cifra de «60–90 s» que usaba el adaptador era anterior y se quedaba corta: en esa medición agotó sus reintentos a los 86 s en uno de los cinco arranques. Desde el 2026-09-26 espera hasta un plazo total de 225 s (§5.5). Las cifras vigentes de la interfaz, con su medición, están en `frontend/src/constants/llmWait.ts`.
 - Cómo se le habla (decisiones del PO del 2026-09-26, declaradas desde el 2026-10-17 en su ficha, `motores.py`): sin razonamiento oculto (`chat_template_kwargs.enable_thinking = false`), con un tope de 1000 fichas por respuesta (64 en el título) y con el contexto recortado a su ranura de 8192 fichas, margen de 256. Hasta el 2026-10-17 todo esto se encendía si `LLM_MODEL` empezaba por `mabel-gemma4`; ahora el alias del modelo es libre. Detalle: `docs/BACKEND_SERVICES.md` §4.2.bis y §4.3.bis.
@@ -392,9 +392,9 @@ Fuente: `backend/app/core/config.py` (al 2026-09-26). Un archivo `.env` con una 
 | `JWT_SECRET` | `""` (validado en lifespan) | Secreto HS256 para JWTs. El web aborta boot si vacío; cron lo ignora. |
 | `EXPORT_PSEUDONYM_KEY` | `""` | Clave HMAC de los seudónimos de las exportaciones CSV (D-08). Vacía = `JWT_SECRET` de respaldo. |
 | `LLM_PROVIDER` | `""` | **Solo respaldo**: el motor lo elige `system_config.llm_provider_active` (§5.1), y esta variable solo cuenta sin base de datos o con un valor desconocido. El id de una ficha o un alias (`openai_compat`, `gemini_native`); vacía, el motor por defecto del registro (Mabel-Gemma4 v1). |
-| `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | Endpoint OpenAI-compat. En prod: URL de Modal. |
+| `LLM_BASE_URL` | `""` | Endpoint OpenAI-compat de la ficha de Mabel-Gemma4 v1; sin una dirección real, esa ficha no está configurada. En prod: URL de Modal. |
 | `LLM_API_KEY` | `""` | Bearer key. Fallback automático a `GEMINI_API_KEY` via `settings.effective_llm_api_key`. |
-| `LLM_MODEL` | `gemini-2.5-flash` | Identificador del modelo a invocar. En prod: el ID del fine-tune. |
+| `LLM_MODEL` | `mabel-gemma4-e4b-Q4_K_M` | Identificador del modelo a invocar: el alias del fine-tune en producción. |
 | `LLM_TIMEOUT_MS` | `30000` | Timeout SDK OpenAI, por intento. En el arranque en frío manda además un plazo total de 225 s (§5.5). |
 | `GEMINI_API_KEY` | `""` | Legacy. Sirve como fallback de `LLM_API_KEY` y para `GeminiAdapter`. |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Legacy adapter only. |
@@ -443,7 +443,7 @@ Vigente desde 2026-09-06 (D-23). El equipo optó por una única implementación:
 Vigente. Middleware FastAPI + keywords + regex en español. Detalle en `backend/app/services/guardrails_service.py`.
 
 ### ADR #8 — Playwright para E2E (no Cypress)
-**Pendiente real**: Playwright está documentado pero no instalado al 2026-05-24. No hay `playwright` en `package.json`. Decisión preservada para Fase 10.
+**Instalado** (`@playwright/test`): 298 pruebas con Vite y 199 contra el build de producción, solo en local (necesitan backend y base). Ver `docs/TESTING_STRATEGY.md`.
 
 ### ADR #9 — SSE para streaming del chat
 Vigente. `session_router.send_message` devuelve un `StreamingResponse` con `media_type="text/event-stream"` y un generador async que formatea los events SSE a mano (`data: ...\n\n`): `_con_latido`, que además emite `: keepalive` cada 15 s mientras el modelo no responde y deja de esperar si el cliente se va. **NO se usa `sse-starlette`** (no está en `requirements.txt`), ni el SSE nativo de FastAPI (`fastapi.sse`): con él, los errores previos al stream ya no podrían ser códigos. Streaming token-by-token desde `OpenAICompatAdapter.generate_stream`. Desde el 2026-10-17 (cambio `saludo-con-latido`), `POST /sessions/{id}/greeting` usa el mismo generador, con un solo evento: en frío, el saludo era un JSON sin latido que Cloudflare cortaba a los 125 s.
@@ -499,10 +499,10 @@ Vigente. `db/schema_postgresql.sql` único DDL; SQLite eliminado de cualquier pa
 
 Hallazgos del proceso de consolidación que NO se corrigieron en este doc y quedan para los dueños de cada área:
 
-1. **PWA (D-15)**: Notion documenta como decisión aprobada (2026-03-01) el uso de `vite-plugin-pwa`. No instalado en `frontend/package.json`. Backlog para Fase 10.
-2. **Playwright (ADR #8)**: documentado como E2E framework oficial pero no instalado. No hay `playwright` ni `@playwright/test` en deps. Decisión a confirmar para Fase 10.
+1. **PWA (D-15)**: resuelto, `vite-plugin-pwa` instalado y activo.
+2. **Playwright (ADR #8)**: resuelto, `@playwright/test` instalado.
 3. **structlog**: documentado en Notion como logging oficial. No está en `backend/requirements.txt`. El backend usa `logging` stdlib. Considerar añadirlo o bajar la promesa "structured logs".
-4. **Vitest**: documentado en Notion. No instalado en frontend. No hay tests JS al 2026-05-24.
+4. **Vitest**: resuelto, instalado; 1235 pruebas al 2026-11-02.
 5. **httpx**: documentado en Notion como cliente HTTP test. Sí se importa en `llm_health_router.py` pero NO está en `requirements.txt` — viene transitivamente vía `openai>=1.50`. Considerar pinearlo explícito.
 6. **`db/schema_postgresql.sql`** vs Alembic: el DDL en `db/` ha divergido del estado real. Alembic tiene 10 archivos en `backend/alembic/versions/` (1 initial + 2 seeds + 7 evolutivas: `006_research_instrumentation`, `007_timestamptz_conversion`, `008_audit_logs_actor`, `009_greeting_unique_empathy_updated`, `010_safety_keywords_structured`, `011_session_ratings`, `012_sessions_hidden`). El DDL declarativo solo refleja 14 CREATE TABLE — falta `session_ratings` (Evo 011) y `sessions.hidden_at/hidden_reason` (Evo 012). Recomendado regenerar el DDL desde `pg_dump --schema-only` post `alembic upgrade head`.
 7. **Node version**: Notion dice Node 22 LTS; Dockerfile usa Node 20-alpine en Stage 1. No es bug (Vite 7 corre en Node ≥18) pero hay drift documental.

@@ -449,7 +449,7 @@ Configuración runtime ajustable por admin sin redeploy. PK es TEXT (clave semá
 |---|---|---|
 | `sos_hotline_numbers` | `[{name, number}, ...]` | Líneas de crisis del Panel SOS (#12) |
 | `safety_keywords` | `[{keyword, critical}, ...]` (Evo 010) | Lista 100% data-driven. `critical=true` fuerza severidad 5 (auto-SOS); `false` suma +1 (cap 4) |
-| `sos_severity_threshold` | `4` (entero como JSON) | Umbral para activación automática de SOS (1-5) |
+| `sos_severity_threshold` | `4` (entero como JSON) | Umbral para activación automática de SOS (1-5). Si la clave faltara, el código usa 3 (`SystemConfigRepository`) |
 | `guardrails_enabled` | `true` (booleano JSON) | Toggle global de guardrails |
 | `study_lock_enabled` | `false` (Evo 006) | Bloqueo de configuración durante el estudio. `true` → PATCH a guardrails devuelve 423 salvo override |
 

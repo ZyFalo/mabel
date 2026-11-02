@@ -57,7 +57,7 @@ Si eres una IA **read-only** y detectas que algo en `docs/` está desactualizado
 |---|---|
 | `TECH_STACK.md` | Stack tecnológico completo: backend, frontend, BD, LLM, voz, deploy. ADRs vivos. |
 | `API_REFERENCE.md` | Catálogo de los ~75 endpoints REST con request/response shape, audit, archivo:linea de implementación. |
-| `DB_SCHEMA.md` | Esquema de base de datos: 15 tablas, columnas, FKs, CHECKs, índices, evoluciones 002-012 + Apéndice C (repositorios). |
+| `DB_SCHEMA.md` | Esquema de base de datos: 13 tablas del modelo, columnas, FKs, CHECKs, índices, evoluciones 002-018 + Apéndice C (repositorios). |
 | `BACKEND_SERVICES.md` | Catálogo de services + repositories + middleware: 11 services, 6 admin services, 5 archivos LLM, 14 repos. |
 | `FRONTEND_COMPONENTS.md` | Catálogo de componentes React, 6 hooks, 5 stores, 5 guards, 4 utils, API client. |
 | `INTERFACES_MVP.md` | Catálogo funcional de las pantallas del MVP (44 interfaces). |
