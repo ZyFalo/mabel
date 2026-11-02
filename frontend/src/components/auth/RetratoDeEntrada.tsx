@@ -4,8 +4,10 @@
  * Toda la aplicación tiene a Mabel a lápiz; la entrada, que es lo primero que
  * ve cada estudiante, solo tenía el escudo. Se queda el rojo UMB (el PO
  * descartó pasar la entrada a papel, la P08 original) y se suma Mabel en
- * escritorio: `LaminaDeMabel`, una hoja del cuaderno con Mabel de cuerpo entero
- * y su nombre al pie, prendida con una cinta al panel rojo, encima del lema.
+ * escritorio: `LaminaDeMabel`, prendida con una cinta al panel rojo, encima del
+ * lema. Desde el 2026-11-02 es una polaroid (petición del PO): marco blanco con
+ * el borde de abajo más ancho, la foto en su ventana de papel fotográfico y el
+ * nombre escrito en ese borde.
  *
  * Hubo también su cara en un círculo, en la franja del móvil y encima del
  * título; el PO la retiró de todas las pantallas el 2026-11-02 (decisión 79), y
@@ -41,20 +43,22 @@ export function LaminaDeMabel() {
   return (
     <div className="entrada-lamina" aria-hidden="true">
       <span className="entrada-lamina__cinta" />
-      <span className="entrada-lamina__figura">
-        {CUERPO.map((capa) => (
-          <img
-            key={capa}
-            src={`${BASE}/${capa}.svg`}
-            alt=""
-            draggable={false}
-            decoding="async"
-            fetchPriority="low"
-            // En el móvil la lámina no se pinta, y sin `lazy` el navegador
-            // descargaría igual sus once capas.
-            loading="lazy"
-          />
-        ))}
+      <span className="entrada-lamina__foto">
+        <span className="entrada-lamina__figura">
+          {CUERPO.map((capa) => (
+            <img
+              key={capa}
+              src={`${BASE}/${capa}.svg`}
+              alt=""
+              draggable={false}
+              decoding="async"
+              fetchPriority="low"
+              // En el móvil la lámina no se pinta, y sin `lazy` el navegador
+              // descargaría igual sus once capas.
+              loading="lazy"
+            />
+          ))}
+        </span>
       </span>
       <span className="entrada-lamina__pie font-display">Mabel</span>
     </div>

@@ -641,12 +641,16 @@ body {
     /* Centrada en el panel rojo (2026-10-18, petición del PO); hasta entonces
        iba a la derecha. */
     margin: 0 auto 32px;
-    padding: 12px 12px 10px;
-    background: var(--ink-50);
-    border-radius: 10px;
+    /* Una polaroid (2026-11-02, petición del PO): el marco es estrecho arriba y a
+       los lados y ancho abajo, donde va el nombre; el blanco es cálido, de cartón
+       fotográfico, con un borde casi invisible que lo separa del rojo. */
+    padding: 14px 14px 0;
+    background: linear-gradient(180deg, #fdfcf9 0%, #f4f1ea 100%);
+    border-radius: 3px;
     box-shadow:
-      0 22px 44px rgba(40, 6, 5, 0.38),
-      0 3px 8px rgba(40, 6, 5, 0.25);
+      0 24px 48px rgba(40, 6, 5, 0.4),
+      0 4px 10px rgba(40, 6, 5, 0.26),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.05);
     transform: rotate(2.5deg);
   }
 }
@@ -670,23 +674,70 @@ body {
     text-align: center;
   }
 }
-/* La cinta que la prende al panel. */
+/* La cinta que la prende al panel: translúcida, con su trama, y cortada con los
+   dedos en los extremos. */
 .entrada-lamina__cinta {
   position: absolute;
-  top: -11px;
+  z-index: 1;
+  top: -12px;
   left: 50%;
-  width: 84px;
-  height: 22px;
+  width: 92px;
+  height: 24px;
   transform: translateX(-50%) rotate(-4deg);
-  background: rgba(255, 236, 233, 0.72);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.2) 0 2px,
+      rgba(255, 255, 255, 0) 2px 7px
+    ),
+    rgba(255, 232, 228, 0.78);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+  clip-path: polygon(
+    3% 0,
+    97% 0,
+    100% 18%,
+    96% 36%,
+    100% 54%,
+    96% 72%,
+    100% 90%,
+    97% 100%,
+    3% 100%,
+    0 82%,
+    4% 64%,
+    0 46%,
+    4% 28%,
+    0 10%
+  );
+}
+/* La foto, en su ventana: papel fotográfico cálido con una viñeta suave, una
+   sombra hacia dentro donde la foto se mete en el marco y el brillo de la
+   emulsión arriba a la izquierda. Mabel queda cortada por abajo, como en una
+   instantánea de medio cuerpo. */
+.entrada-lamina__foto {
+  position: relative;
+  display: block;
+  width: 208px;
+  height: 228px;
+  overflow: hidden;
+  background: radial-gradient(120% 95% at 50% 28%, #f4f1ea 0%, #e4dfd5 62%, #cfc8bb 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.1),
+    inset 0 3px 12px rgba(0, 0, 0, 0.16);
+}
+.entrada-lamina__foto::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 38%);
+  pointer-events: none;
 }
 .entrada-lamina__figura {
-  position: relative;
-  width: 208px;
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 200px;
   aspect-ratio: 912 / 1173;
-  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
-  mask-image: linear-gradient(to bottom, #000 80%, transparent);
+  transform: translateX(-50%);
 }
 .entrada-lamina__figura img {
   position: absolute;
@@ -697,11 +748,16 @@ body {
   pointer-events: none;
   user-select: none;
 }
+/* El nombre, escrito a mano en el borde ancho: inclinado, en cursiva y con el
+   gris del lápiz. */
 .entrada-lamina__pie {
-  margin-top: -4px;
-  font-size: var(--text-md);
-  letter-spacing: 0.02em;
-  color: var(--ink-600);
+  display: block;
+  padding: 12px 0 16px;
+  font-size: var(--text-3xl);
+  font-style: italic;
+  letter-spacing: 0.01em;
+  color: var(--ink-700);
+  transform: rotate(-2deg);
 }
 
 /* ============================================================

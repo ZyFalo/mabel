@@ -166,6 +166,7 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 77 | Copia de la base antes del rediseño | Sin copia: son datos de prueba, y las dos tablas que borra la migración 016 tenían 0 filas, comprobado en solo lectura justo antes de desplegar (2026-11-02) | No |
 | 78 | Lo que solo puede hacer el PO | Activar Mabel-Gemma4 v1 en Configuración, desplegar Modal con `max_inputs` 32 y crear el cron del resumen diario quedan para más adelante; mientras tanto producción responde con Gemini | No |
 | 79 | La entrada, otra vez | Fuera el círculo con la cara de Mabel en todas las pantallas (supera esa parte de la 73); encima del título, el escudo de la UMB; la portada, el acceso, el registro y la recuperación de la contraseña, mitad y mitad. La lámina del panel rojo se queda | No |
+| 80 | La lámina de Mabel | Una polaroid: marco blanco cálido con el borde de abajo ancho y «Mabel» en cursiva, la foto en su ventana de papel fotográfico y la cinta con trama (2026-11-02) | No |
 
 ---
 
