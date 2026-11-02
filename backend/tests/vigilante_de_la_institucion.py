@@ -1,7 +1,7 @@
 """El vigilante de la institución: qué busca y dónde (cambio `institucion-en-un-sitio`).
 
 Lo usan `test_institucion_en_un_sitio.py` (el guardián) y `test_la_institucion_del_servidor.py`.
-No es una prueba: son los detectores, las rutas y la lista de pendientes de la segunda fase.
+No es una prueba: son los detectores, las rutas y la lista de excepciones (vacía desde la segunda fase).
 """
 
 from __future__ import annotations
@@ -102,22 +102,13 @@ def archivos_del_cliente() -> list[Path]:
     return archivos
 
 
-# Archivos del cliente del estudiante que todavía nombran a la universidad: los rediseña D1-estudiante a la vez,
-# y tocarlos aquí produciría conflictos. Se pasan al archivo de la institución en la segunda fase del cambio,
-# cuando D1-estudiante entre en la rama base, y esta lista se vacía. Ruta relativa a `frontend/src`.
-PENDIENTES_DE_LA_FASE_2: dict[str, str] = {
-    "components/auth/AuthShell.tsx": "envoltura de las pantallas de entrada: nombre largo, sigla y escudo",
-    "components/chat/SessionHeader.tsx": "importa el escudo (`UmbAvatar`)",
-    "components/layout/StudentSidebarV3.tsx": "lateral del estudiante: el escudo y «UMB · Bienestar»",
-    "components/ui/UmbAvatar.tsx": "el escudo del estudiante: rutas de las imágenes, texto alternativo y nombre",
-    "constants/auth.ts": "dominio del correo del estudiante (registro, inicio de sesión, recuperación y portada)",
-    "pages/Chat.tsx": "escudo junto a cada grupo de mensajes de Mabel",
-    "pages/CheckIn.tsx": "escudo del check-in",
-    "pages/ConsentRejected.tsx": "«institucionales de la UMB»",
-    "pages/Home.tsx": "escudo y presentación de Mabel",
-    "pages/Landing.tsx": "portada: nombre largo, eslogan y créditos",
-    "pages/SessionDetail.tsx": "escudo del detalle de una conversación",
-}
+# Archivos del cliente que se declaran excepción. VACÍA desde la segunda fase del cambio (2026-11-02): los once
+# archivos del cliente del estudiante que quedaban pendientes (AuthShell, SessionHeader, StudentSidebarV3, UmbAvatar,
+# constants/auth, Chat, CheckIn, ConsentRejected, Home, Landing, SessionDetail) pasaron al archivo de la institución,
+# y `test_institucion_en_un_sitio.py::test_no_quedan_excepciones_en_el_cliente` exige que siga vacía: una excepción
+# nueva no es un parche, es una decisión de diseño que se escribe en `design.md` y no en esta lista. Ruta relativa a
+# `frontend/src`, con la razón por la que se exceptúa.
+PENDIENTES_DE_LA_FASE_2: dict[str, str] = {}
 
 
 def _relativo_al_cliente(archivo: Path) -> str:

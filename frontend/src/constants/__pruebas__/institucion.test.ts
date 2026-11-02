@@ -78,8 +78,8 @@ describe('La institución del cliente', () => {
   })
 
   it('las líneas de respaldo son las que enseña el panel SOS cuando la configuración está vacía', () => {
-    // `FALLBACK_NUMBERS` pasa a leer estas mismas líneas con el cliente del estudiante; mientras
-    // tanto, las dos listas se comparan en orden y con su rótulo.
+    // `FALLBACK_NUMBERS` lee estas mismas líneas (cambio `institucion-en-un-sitio`, segunda fase); que las
+    // lea de verdad, y no que casualmente coincidan, lo prueba `institucion-en-las-pantallas.test.tsx`.
     expect(INSTITUCION.lineasDeRespaldo.map((l) => ({ name: l.nombre, number: l.numero }))).toEqual(
       FALLBACK_NUMBERS,
     )

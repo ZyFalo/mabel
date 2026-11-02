@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Lock } from 'lucide-react'
-import UmbAvatar from '../ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../ui/EscudoDeLaInstitucion'
+import { INSTITUCION } from '../../constants/institucion'
 import { CirculoDeMabel, LaminaDeMabel } from './RetratoDeEntrada'
 
 interface AuthShellProps {
@@ -60,7 +61,7 @@ export default function AuthShell({
           contenido fuera de región (`region`, moderate); eran 4 nodos en
           la portada y 18 en el registro, medido el 2026-09-15. */}
       <aside
-        aria-label="Mabel IA, Universidad Manuela Beltrán"
+        aria-label={`Mabel IA, ${INSTITUCION.nombreLargo}`}
         className="hidden md:flex"
         style={{
           flex: compactHero ? '0 0 42%' : 1,
@@ -112,11 +113,11 @@ export default function AuthShell({
             gap: 14,
           }}
         >
-          <UmbAvatar size={48} variant="white" />
+          <EscudoDeLaInstitucion size={48} variant="blanco" />
           <div>
             <div style={{ fontSize: 16, fontWeight: 700 }}>Mabel IA</div>
             <div style={{ fontSize: 12, opacity: 0.75, marginTop: 1 }}>
-              Universidad Manuela Beltrán
+              {INSTITUCION.nombreLargo}
             </div>
           </div>
         </div>
@@ -187,10 +188,10 @@ export default function AuthShell({
           zIndex: 1,
         }}
       >
-        <UmbAvatar size={32} variant="white" />
+        <EscudoDeLaInstitucion size={32} variant="blanco" />
         <div>
           <div style={{ fontSize: 14, fontWeight: 700 }}>Mabel IA</div>
-          <div style={{ fontSize: 11, opacity: 0.75 }}>UMB</div>
+          <div style={{ fontSize: 11, opacity: 0.75 }}>{INSTITUCION.nombreCorto}</div>
         </div>
         {/* Mabel asoma por el borde de la franja (P08b). El `<main>` reserva
             lo que asoma, así que no tapa nada en reposo. */}

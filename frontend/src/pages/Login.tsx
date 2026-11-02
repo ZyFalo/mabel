@@ -9,10 +9,11 @@ import { homeForRole } from '../constants/roles'
 import AuthShell from '../components/auth/AuthShell'
 import { RetratoDeBienvenida } from '../components/auth/RetratoDeEntrada'
 import Input from '../components/settings/primitives/Input'
-import { INSTITUTIONAL_EMAIL_PLACEHOLDER } from '../constants/auth'
+import { useCorreoInstitucional } from '../hooks/useCorreoInstitucional'
 
 export default function Login() {
   const navigate = useNavigate()
+  const { ejemplo } = useCorreoInstitucional()
   const location = useLocation()
   const login = useAuthStore((s) => s.login)
   const isPWA = useIsPWA()
@@ -213,7 +214,7 @@ export default function Login() {
               value={form.email}
               onChange={(v) => setForm({ ...form, email: v })}
               type="email"
-              placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
+              placeholder={ejemplo('tu.nombre')}
               prefix={<Mail size={16} />}
               id="entrar-correo"
               // Sin esta pista, el gestor del navegador rellena CUALQUIER

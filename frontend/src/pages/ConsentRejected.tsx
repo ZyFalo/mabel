@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Frown, ArrowRight } from 'lucide-react'
 import { useAuthStore } from '../stores/authStore'
 import AuthShell from '../components/auth/AuthShell'
+import { INSTITUCION, de } from '../constants/institucion'
 
 export default function ConsentRejected() {
   const navigate = useNavigate()
@@ -205,7 +206,7 @@ export default function ConsentRejected() {
           }}
         >
           Si tienes preguntas, contacta al equipo de investigación a través de los canales
-          institucionales de la UMB.
+          institucionales {de(INSTITUCION.nombreCorto)}.
         </p>
       </div>
     </AuthShell>

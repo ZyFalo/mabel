@@ -6,9 +6,10 @@ import { estadoDeError, formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
 import { RetratoDeBienvenida } from '../components/auth/RetratoDeEntrada'
 import Input from '../components/settings/primitives/Input'
-import { INSTITUTIONAL_EMAIL_PLACEHOLDER } from '../constants/auth'
+import { useCorreoInstitucional } from '../hooks/useCorreoInstitucional'
 
 export default function ForgotPassword() {
+  const { ejemplo } = useCorreoInstitucional()
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
@@ -152,7 +153,7 @@ export default function ForgotPassword() {
                 value={email}
                 onChange={setEmail}
                 type="email"
-                placeholder={INSTITUTIONAL_EMAIL_PLACEHOLDER}
+                placeholder={ejemplo('tu.nombre')}
                 prefix={<Mail size={16} />}
                 id="recuperar-correo"
               />

@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useOutletContext, useParams } from 'react-rou
 import { ArrowDown, Check, Copy, Flag, MoreVertical, Lock, Mic } from 'lucide-react'
 import SessionHeader from '../components/chat/SessionHeader'
 import HeartRating from '../components/chat/HeartRating'
-import UmbAvatar from '../components/ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../components/ui/EscudoDeLaInstitucion'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import apiClient from '../api/client'
@@ -93,12 +93,12 @@ async function loadReportedIds(
   return { reported, failed }
 }
 
-// Escudo UMB junto a cada grupo de mensajes de Mabel. El PO revisó el retrato
+// El escudo de la institución junto a cada grupo de mensajes de Mabel. El PO revisó el retrato
 // del personaje en pantalla (P1) y prefirió volver a la marca institucional:
 // el personaje se queda en el panel lateral y en Home, donde tiene tamaño
 // suficiente para leerse como ilustración.
 function AssistantAvatar() {
-  return <UmbAvatar size={32} style={{ marginTop: 2 }} />
+  return <EscudoDeLaInstitucion size={32} style={{ marginTop: 2 }} />
 }
 
 export default function Chat() {
@@ -1046,7 +1046,7 @@ export default function Chat() {
                     textAlign: 'center',
                   }}
                 >
-                  <UmbAvatar size={48} style={{ marginBottom: 16 }} alt="" />
+                  <EscudoDeLaInstitucion size={48} style={{ marginBottom: 16 }} alt="" />
                   <p
                     className="font-display"
                     style={{

@@ -18,7 +18,8 @@ Las tres cosas que esta batería vigila, por orden de gravedad:
 2. **El prompt nunca se queda sin líneas.** Configuración vacía, ilegible o
    lectura que revienta: siempre quedan las líneas cortas nacionales de
    respaldo, las mismas que el panel SOS del frontend ya tiene escritas
-   (`frontend/src/components/sos/lineasDeRespaldo.ts`). Desde el
+   (`INSTITUCION.lineasDeRespaldo` en `frontend/src/constants/institucion.ts`, que
+   `components/sos/lineasDeRespaldo.ts` entrega al panel). Desde el
    2026-09-26 las dos listas se comparan (`TestCoherenciaConElPanel`), y la
    regla de qué número se puede marcar es una sola a los dos lados
    (`TestReglaMarcable`).
@@ -697,18 +698,20 @@ class TestReglaMarcable:
 
 
 def _respaldo_del_panel() -> list[dict]:
-    """`FALLBACK_NUMBERS` tal como está escrito en el frontend.
+    """Las líneas de respaldo del panel SOS tal como las declara el archivo de la institución del frontend.
 
     Se lee el archivo en vez de copiar la lista: una copia aquí podría quedarse
-    igual mientras la del panel cambia, que es justo lo que esto vigila.
+    igual mientras la del panel cambia, que es justo lo que esto vigila. Hasta el
+    2026-11-02 estaban escritas en `components/sos/lineasDeRespaldo.ts`
+    (`FALLBACK_NUMBERS`); desde la segunda fase del cambio `institucion-en-un-sitio`
+    ese módulo las lee de `INSTITUCION.lineasDeRespaldo`
+    (`frontend/src/constants/institucion.ts`), que es donde se leen ahora.
     """
-    fuente = (_RAIZ_DEL_REPO / "frontend" / "src" / "components" / "sos" / "lineasDeRespaldo.ts").read_text(
-        encoding="utf-8"
-    )
-    inicio = fuente.index("export const FALLBACK_NUMBERS")
-    cuerpo = fuente[inicio : fuente.index("]\n", inicio)]
-    entradas = re.findall(r"\{\s*name:\s*'([^']*)',\s*number:\s*'([^']*)'\s*\}", cuerpo)
-    assert entradas, "No pude leer FALLBACK_NUMBERS de lineasDeRespaldo.ts: ¿cambió la forma en que se escribe?"
+    fuente = (_RAIZ_DEL_REPO / "frontend" / "src" / "constants" / "institucion.ts").read_text(encoding="utf-8")
+    inicio = fuente.index("lineasDeRespaldo: [")
+    cuerpo = fuente[inicio : fuente.index("],", inicio)]
+    entradas = re.findall(r"\{\s*nombre:\s*'([^']*)',\s*numero:\s*'([^']*)'\s*\}", cuerpo)
+    assert entradas, "No pude leer lineasDeRespaldo de institucion.ts: ¿cambió la forma en que se escribe?"
     return [{"name": nombre, "number": numero} for nombre, numero in entradas]
 
 
@@ -737,7 +740,8 @@ class TestCoherenciaConElPanel:
             )
             assert numero in del_panel, (
                 f"El prompt fijo del fine-tune nombra la Línea {numero} y el respaldo del panel SOS "
-                "(`lineasDeRespaldo.ts`) no la tiene: con la configuración vacía, Mabel deriva a una "
+                "(`INSTITUCION.lineasDeRespaldo`, en `constants/institucion.ts`) no la tiene: "
+                "con la configuración vacía, Mabel deriva a una "
                 "línea que el estudiante no encuentra al abrir el panel."
             )
 

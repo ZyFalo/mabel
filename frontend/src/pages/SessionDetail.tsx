@@ -22,7 +22,7 @@ import { useChatStore } from '../stores/chatStore'
 import { SkeletonChat } from '../components/ui/Skeleton'
 import Markdown from '../components/ui/Markdown'
 import Scrollable from '../components/ui/Scrollable'
-import UmbAvatar from '../components/ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../components/ui/EscudoDeLaInstitucion'
 import SosButton from '../components/ui/SosButton'
 import useReservaBajoElPie from '../hooks/useReservaBajoElPie'
 import type { StudentOutletContext } from '../types/studentOutlet'
@@ -81,7 +81,7 @@ function formatTime(dateStr: string) {
 }
 
 function AssistantAvatar() {
-  return <UmbAvatar size={32} style={{ marginTop: 2 }} />
+  return <EscudoDeLaInstitucion size={32} style={{ marginTop: 2 }} />
 }
 
 interface SessionData {

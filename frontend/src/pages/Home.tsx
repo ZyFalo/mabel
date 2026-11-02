@@ -23,7 +23,8 @@ import Composer from '../components/chat/Composer'
 import MabelStatus from '../components/voice/MabelStatus'
 import { getMabelState } from '../utils/mabelStatus'
 import SuggestionChip from '../components/chat/SuggestionChip'
-import UmbAvatar from '../components/ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../components/ui/EscudoDeLaInstitucion'
+import { INSTITUCION, en } from '../constants/institucion'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import { getTimedGreeting } from '../utils/greetings'
@@ -310,7 +311,7 @@ export default function Home() {
           }}
         >
           <div className="soft-breath" style={{ display: 'inline-flex' }}>
-            <UmbAvatar size={72} />
+            <EscudoDeLaInstitucion size={72} />
           </div>
           <p
             style={{
@@ -353,7 +354,7 @@ export default function Home() {
             </div>
           </div>
         ) : (
-          <UmbAvatar size={72} style={{ margin: '0 auto 20px' }} />
+          <EscudoDeLaInstitucion size={72} style={{ margin: '0 auto 20px' }} />
         )}
 
         <h1
@@ -405,8 +406,8 @@ export default function Home() {
             lineHeight: 1.55,
           }}
         >
-          Soy Mabel, tu asistente de bienestar en la UMB. Este es un espacio seguro y confidencial.
-          ¿Por dónde quieres empezar?
+          Soy Mabel, tu asistente de bienestar {en(INSTITUCION.nombreCorto)}. Este es un espacio
+          seguro y confidencial. ¿Por dónde quieres empezar?
         </p>
 
         {/* Check-in CTA — visible solo si el estudiante tiene la

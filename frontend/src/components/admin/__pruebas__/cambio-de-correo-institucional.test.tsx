@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 
 import ChangeEmailModal from '../ChangeEmailModal'
 import apiClient from '../../../api/client'
-import { INSTITUTIONAL_EMAIL_DOMAIN } from '../../../constants/auth'
+import { INSTITUCION } from '../../../constants/institucion'
 
 /**
  * El cambio de correo del panel solo admite el dominio institucional.
@@ -33,7 +33,8 @@ vi.mock('../../../api/client', () => ({
 
 const ID = '11111111-1111-4111-8111-111111111111'
 const MOTIVO = 'Corrección pedida por la propia estudiante.'
-const MENSAJE = `Tiene que ser un correo @${INSTITUTIONAL_EMAIL_DOMAIN}.`
+const DOMINIO = INSTITUCION.dominiosDeCorreo[0]
+const MENSAJE = `Tiene que ser un correo @${DOMINIO}.`
 const alCambiar = vi.fn()
 
 function montar() {
@@ -123,7 +124,7 @@ describe('Cambio de correo · solo el dominio institucional', () => {
     expect(screen.getByText(MENSAJE)).toBeVisible()
     expect(campo).toHaveAttribute('aria-invalid', 'true')
 
-    await usuario.type(campo, INSTITUTIONAL_EMAIL_DOMAIN)
+    await usuario.type(campo, DOMINIO)
     expect(screen.queryByText(MENSAJE)).not.toBeInTheDocument()
     expect(campo).not.toHaveAttribute('aria-invalid')
     expect(boton).toBeEnabled()

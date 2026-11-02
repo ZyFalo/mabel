@@ -10,7 +10,7 @@ import {
   Pencil,
   X,
 } from 'lucide-react'
-import UmbAvatar from '../ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../ui/EscudoDeLaInstitucion'
 import SosButton from '../ui/SosButton'
 import CheckinContextPopover from './CheckinContextPopover'
 import LlmStatusChip from './LlmStatusChip'
@@ -312,10 +312,10 @@ export default function SessionHeader({
             320 px pisaba el SOS. Así la barra del chat mide lo mismo que la
             del modo voz a cualquier ancho. */}
         <span style={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
-          <UmbAvatar size={26} alt="" />
+          <EscudoDeLaInstitucion size={26} alt="" />
           {/* En la esquina de ARRIBA (DEF-16, 2026-10-17): en la de abajo
-              el punto tapaba la «B» de «UMB», y es la mitad del escudo que
-              tiene letras. */}
+              el punto tapaba la letra «B» que lleva el escudo, y es la mitad
+              del escudo que tiene letras. */}
           {mostrarEstado && compacto && (
             <span data-punto-de-estado style={{ position: 'absolute', right: -10, top: -10 }}>
               <LlmStatusChip

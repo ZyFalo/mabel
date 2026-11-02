@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { ArrowRight, Pencil } from 'lucide-react'
 import SosButton from '../components/ui/SosButton'
-import UmbAvatar from '../components/ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../components/ui/EscudoDeLaInstitucion'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useReservaBajoElPie from '../hooks/useReservaBajoElPie'
@@ -337,7 +337,7 @@ export default function CheckIn() {
       <section aria-labelledby="titulo-checkin" style={{ width: '100%', maxWidth: 580 }}>
         {/* Hero header */}
         <header style={{ textAlign: 'center', marginBottom: 24 }}>
-          <UmbAvatar size={56} style={{ margin: '0 auto 14px' }} />
+          <EscudoDeLaInstitucion size={56} style={{ margin: '0 auto 14px' }} />
           <h1
             id="titulo-checkin"
             style={{

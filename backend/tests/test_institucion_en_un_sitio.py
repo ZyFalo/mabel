@@ -9,8 +9,8 @@ en el cliente) y esta prueba falla si «UMB», «Manuela» o «Beltrán» vuelve
 
 Lo que NO cuenta, y por qué: los comentarios y los docstrings no los lee nadie que use la aplicación ni deciden
 nada (es la regla de la prueba de los motores). Las pruebas y sus datos tampoco: una prueba de correo tiene que
-escribir un correo de la universidad. Las excepciones del cliente del estudiante están declaradas como pendientes
-de la segunda fase del cambio (`PENDIENTES_DE_LA_FASE_2`).
+escribir un correo de la universidad. No hay más excepciones: la lista de pendientes de la segunda fase
+(`PENDIENTES_DE_LA_FASE_2`) quedó vacía el 2026-11-02 y `test_no_quedan_excepciones_en_el_cliente` exige que siga así.
 
 Lleva su contraprueba: `test_el_guardian_ve_lo_que_tiene_que_ver` y `test_el_guardian_no_ve_lo_que_no_es` fijan lo
 que el vigilante reconoce y lo que no. Sin ellas, un vigilante que dejara de ver pasaría siempre.
@@ -136,13 +136,15 @@ class TestElGuardian:
             hallados
         )
 
-    def test_los_pendientes_de_la_fase_2_son_del_estudiante_y_siguen_pendientes(self):
-        """Cada pendiente existe, no es del panel y todavía nombra a la universidad (si no, se quita de la lista)."""
-        for ruta, razon in PENDIENTES_DE_LA_FASE_2.items():
-            archivo = CLIENTE / ruta
-            assert archivo.is_file(), f"el pendiente {ruta} no existe: quítalo de la lista"
-            assert "admin" not in ruta.lower(), f"{ruta} es del panel y el panel entra en la fase 1"
-            assert razon.strip(), f"el pendiente {ruta} no dice por qué"
-            assert apariciones_en_el_cliente(archivo.read_text(encoding="utf-8"), archivo.suffix), (
-                f"{ruta} ya no nombra a la universidad: quítalo de PENDIENTES_DE_LA_FASE_2"
-            )
+    def test_no_quedan_excepciones_en_el_cliente(self):
+        """La segunda fase pasó los once archivos del estudiante al archivo de la institución: la lista está vacía.
+
+        Mientras duró el rediseño del estudiante (D1-estudiante) hubo once archivos declarados pendientes, cada uno con
+        su razón. Ya no hay ninguno, y esta prueba exige que siga así: una excepción nueva significa que la universidad
+        vuelve a escribirse fuera de su archivo, y eso se decide en `design.md`, no se añade a una lista.
+        """
+        assert PENDIENTES_DE_LA_FASE_2 == {}, (
+            "el cliente vuelve a tener excepciones al guardián: "
+            + ", ".join(sorted(PENDIENTES_DE_LA_FASE_2))
+            + ". Pasa lo que nombran a `INSTITUCION` (`frontend/src/constants/institucion.ts`) en vez de exceptuarlos."
+        )

@@ -18,7 +18,8 @@ import { useAuthStore } from '../../stores/authStore'
 import { usePreferencesStore } from '../../stores/preferencesStore'
 import { useToastStore } from '../../stores/toastStore'
 import { SkeletonText } from '../ui/Skeleton'
-import UmbAvatar from '../ui/UmbAvatar'
+import EscudoDeLaInstitucion from '../ui/EscudoDeLaInstitucion'
+import { INSTITUCION } from '../../constants/institucion'
 import UserMenu from './UserMenu'
 import SessionSearchModal from '../chat/SessionSearchModal'
 import ConfirmDeleteSessionModal from '../chat/ConfirmDeleteSessionModal'
@@ -735,7 +736,7 @@ export default function StudentSidebarV3({
 
           El `aria-label` fija el nombre accesible en los dos estados:
           plegado, el rótulo va con `aria-hidden` y el enlace se quedaría
-          llamándose «Escudo Universidad Manuela Beltrán» (el `alt` de la
+          llamándose «Escudo <nombre de la institución>» (el `alt` de la
           imagen), que no dice a dónde lleva. */}
         <Link
           to="/home"
@@ -771,7 +772,7 @@ export default function StudentSidebarV3({
             transition: `padding ${COLLAPSE_DURATION}ms var(--ease-out), gap ${COLLAPSE_DURATION}ms var(--ease-out)`,
           }}
         >
-          <UmbAvatar size={32} />
+          <EscudoDeLaInstitucion size={32} />
           <Label open={isOpen}>
             <span
               style={{
@@ -799,7 +800,7 @@ export default function StudentSidebarV3({
                   whiteSpace: 'nowrap',
                 }}
               >
-                UMB · Bienestar
+                {`${INSTITUCION.nombreCorto} · Bienestar`}
               </span>
             </span>
           </Label>

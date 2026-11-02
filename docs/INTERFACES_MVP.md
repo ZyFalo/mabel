@@ -367,7 +367,7 @@
 | `SessionExpiredModal` | `frontend/src/components/ui/SessionExpiredModal.tsx` | Modal global 401 (#21 implementado). |
 | `Markdown` | `frontend/src/components/ui/Markdown.tsx` | Render seguro de Markdown en burbujas del chat. |
 | `MabelPortrait` | `frontend/src/components/voice/MabelPortrait.tsx` | Retrato circular de Mabel recortado de las capas SVG (D-25). Lo usan el círculo de la entrada en el móvil (P08b) y, en escritorio, el retrato encima del título de la portada, «Iniciar sesión» y «Recuperar contraseña» (2026-10-18). |
-| `UmbAvatar` | `frontend/src/components/ui/UmbAvatar.tsx` | Iniciales del usuario para `UserMenu`. |
+| `EscudoDeLaInstitucion` | `frontend/src/components/ui/EscudoDeLaInstitucion.tsx` | El escudo de la institución (antes `UmbAvatar`): cabecera del chat, mensajes de Mabel, inicio, check-in, detalle y lateral. Las imágenes y el nombre salen de `INSTITUCION`. |
 | `Toggle` | `frontend/src/components/ui/` | Interruptor del onboarding. (`NativeSelect` y `Segmented` se retiraron el 2026-10-17 con las decisiones 24 y 25; `Slider` y `Field`, el 2026-09-07.) |
 | `AuthShell` | `frontend/src/components/auth/AuthShell.tsx` | Layout compartido por Landing/Login/Register/Forgot/Reset con paleta UMB. Desde el 2026-10-17 (P08b) enseña a Mabel: una lámina a lápiz sobre el panel rojo en escritorio y un retrato circular que asoma por la franja roja en el móvil (`auth/RetratoDeEntrada.tsx`, decorativos). Desde el 2026-10-18, a petición del PO, la lámina y el círculo van centrados, y en escritorio su cara va también encima del título, centrado, en la portada, «Iniciar sesión» y «Recuperar contraseña» (`RetratoDeBienvenida`; no en el registro, donde bajaría «Crear mi cuenta» de la pantalla a 1366 × 768). |
 | `ConfirmHideHistoryModal` | `frontend/src/components/settings/ConfirmHideHistoryModal.tsx` | Aviso cuando se apaga `save_history`. |
@@ -444,7 +444,7 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 - **`AdminSidebar`** — 8 links (Dashboard, Users, Reports, Safety Events, Metrics, Empathy Ratings, Config, Audit Logs) + badges polling-based.
 
 ### Header / UserMenu
-- `Header.tsx` + `UserMenu.tsx` montan el avatar (`UmbAvatar`), nombre, acceso a Settings (modal) y logout.
+- `Header.tsx` + `UserMenu.tsx` montan el avatar (`EscudoDeLaInstitucion`), nombre, acceso a Settings (modal) y logout.
 - `AdminHeader.tsx` monta badges de eventos pendientes y el menú admin.
 
 ---
@@ -467,7 +467,7 @@ Para el detalle completo y discusiones véase `docs/DECISIONES.md` (o memoria pe
 | `SosFab.tsx` | FAB SOS 56px (#12). |
 | `Toast.tsx` | Sistema de toasts (#36). |
 | `Toggle.tsx` | Toggle on/off. |
-| `UmbAvatar.tsx` | Iniciales coloreadas. |
+| `EscudoDeLaInstitucion.tsx` | El escudo de la institución. |
 
 ### `components/chat/`
 | Archivo | Propósito |
@@ -587,7 +587,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 |---|---|---|---|
 | "Volver al inicio" | Link | navega a `/` | siempre |
 | Input "Nombre completo" | text | actualiza `form.display_name` | siempre |
-| Input "Correo institucional" | email | valida regex `@academia.umb.edu.co` (constante `INSTITUTIONAL_EMAIL_DOMAIN`) | siempre |
+| Input "Correo institucional" | email | valida contra los dominios que acepta el servidor (`useCorreoInstitucional`; el de hoy es `@academia.umb.edu.co`) | siempre |
 | Input "Contraseña" | password | calcula barra de fortaleza (Débil/Regular/Buena/Fuerte) | siempre |
 | Input "Confirmar contraseña" | password | valida match | siempre |
 | "Crear mi cuenta" | botón submit | `POST /auth/register` → `/login` con toast | siempre (deshabilitado mientras `loading`) |
@@ -1158,7 +1158,7 @@ Solo botones de navegación. **Acciones / Botones / Opciones**:
 
 | Elemento | Tipo | Acción / Endpoint | Visible cuando |
 |---|---|---|---|
-| Botón avatar `UmbAvatar` (estudiante) | dropdown | abre `UserMenu` | siempre |
+| Botón avatar `EscudoDeLaInstitucion` (estudiante) | dropdown | abre `UserMenu` | siempre |
 | `UserMenu` > items "Perfil" / "Privacidad" / "Mis datos" / "Voz" | menuitem | `handleSelectSettings(tab)` → `openSettings(tab)` | menú abierto |
 | `UserMenu` > "Cerrar sesión" | botón | `handleLogout` → `useAuthStore.logout()` + `navigate('/login')` | menú abierto |
 | Click fuera del UserMenu | document listener | cierra el menú | menú abierto |

@@ -86,8 +86,13 @@ export function en(nombre: string, institucion: Institucion = INSTITUCION): stri
 }
 
 // ─────────────────────────────────────────────────────────────────────
-// Lo que dos o más sitios necesitan (el manifiesto de la PWA y `index.html`)
+// Lo que dos o más sitios necesitan (el escudo, el manifiesto de la PWA y `index.html`)
 // ─────────────────────────────────────────────────────────────────────
+
+/** El texto alternativo del escudo: «Escudo Universidad Manuela Beltrán». */
+export function textoAlternativoDelEscudo(institucion: Institucion = INSTITUCION): string {
+  return `Escudo ${institucion.nombreLargo}`
+}
 
 /** El nombre de la app instalada: «Mabel IA — Bienestar UMB». */
 export function nombreDeLaApp(institucion: Institucion = INSTITUCION): string {
