@@ -330,6 +330,80 @@ def test_sembrar_dos_veces_seguidas_no_acumula_nada(base):
 # --- Lo que deja la suite --------------------------------------------------------
 
 
+def test_la_siembra_no_toca_las_filas_sin_autor_que_no_son_de_sus_cuentas(base):
+    """Las filas `system` de la bitácora y los eventos anónimos (D-14) no se borran: no son de las cuentas `e2e.*`.
+
+    Revisión de `ci-completo` (H2). La siembra borraba TODA fila de `audit_logs` con `actor_id` NULL y
+    TODO `safety_events` con `user_id` NULL: es lo que `ON DELETE SET NULL` deja huérfano al borrar una
+    cuenta, pero también lo que escribe el sistema (el cron de retención) y lo que la D-14 conserva de
+    una cuenta eliminada, que son datos de la tesis. Ahora borra por los ids de sus cuentas, antes de
+    borrarlas, y nada sin autor y ajeno a ellas se toca.
+    """
+    sembrar_bien(base)
+    consultar(
+        base,
+        "INSERT INTO audit_logs (actor_id, actor_role, action, detail) "
+        "VALUES (NULL, 'system', 'retention_run', '{\"origen\": \"cron\"}'::jsonb)",
+    )
+    consultar(
+        base,
+        "INSERT INTO safety_events (user_id, event_type, payload) "
+        'VALUES (NULL, \'risk_detected\', \'{"severity": 5, "origen": "cuenta eliminada"}\'::jsonb)',
+    )
+    # Y una fila de una cuenta que no es de las e2e, con autor: tampoco.
+    consultar(
+        base,
+        "INSERT INTO users (email, hashed_password, display_name, role) "
+        "VALUES ('alguien.mas@academia.umb.edu.co', 'x', 'Otra persona', 'student')",
+    )
+    consultar(
+        base,
+        "INSERT INTO audit_logs (actor_id, actor_role, action) "
+        "SELECT id, 'student', 'user_login' FROM users WHERE email = 'alguien.mas@academia.umb.edu.co'",
+    )
+
+    sembrar_bien(base)
+
+    assert escalar(base, "SELECT count(*) FROM audit_logs WHERE actor_id IS NULL AND action = 'retention_run'") == 1
+    anonimos = "SELECT count(*) FROM safety_events WHERE user_id IS NULL AND payload->>'origen' = 'cuenta eliminada'"
+    assert escalar(base, anonimos) == 1
+    de_otra_cuenta = (
+        "SELECT count(*) FROM audit_logs a JOIN users u ON u.id = a.actor_id "
+        "WHERE u.email = 'alguien.mas@academia.umb.edu.co'"
+    )
+    assert escalar(base, de_otra_cuenta) == 1
+    # Y lo suyo sigue sin acumularse: tras dos siembras, la bitácora de las cuentas e2e es la de una.
+    assert escalar(base, "SELECT count(*) FROM audit_logs WHERE actor_id IS NULL") == 1
+    assert escalar(base, "SELECT count(*) FROM safety_events WHERE user_id IS NULL") == 1
+
+
+def test_la_siembra_borra_lo_que_las_cuentas_e2e_dejaron_en_bitacora_y_eventos(base):
+    """Lo que la suite escribió a nombre de sus cuentas se va con ellas, sin dejar huérfanos."""
+    sembrar_bien(base)
+    consultar(
+        base,
+        "INSERT INTO audit_logs (actor_id, actor_role, action) "
+        "SELECT id, 'student', 'user_login' FROM users WHERE email = :e",
+        e=CORREO,
+    )
+    consultar(
+        base,
+        "INSERT INTO safety_events (user_id, event_type, payload) "
+        "SELECT id, 'redirect_shown', '{}'::jsonb FROM users WHERE email = :e",
+        e=CORREO,
+    )
+    antes_bitacora = escalar(base, "SELECT count(*) FROM audit_logs")
+    antes_eventos = escalar(base, "SELECT count(*) FROM safety_events")
+
+    sembrar_bien(base)
+
+    assert escalar(base, "SELECT count(*) FROM audit_logs") < antes_bitacora
+    assert escalar(base, "SELECT count(*) FROM safety_events") < antes_eventos
+    assert escalar(base, "SELECT count(*) FROM audit_logs WHERE actor_id IS NULL") == 0
+    assert escalar(base, "SELECT count(*) FROM safety_events WHERE user_id IS NULL") == 0
+    assert escalar(base, "SELECT count(*) FROM audit_logs WHERE action = 'user_login'") == 0
+
+
 def test_la_siembra_borra_lo_que_deja_la_suite(base):
     sembrar_bien(base)
     # Una cuenta nueva por corrida (`objetivos-tactiles`, `cambio-de-contrasena`, `supresion-del-historial`)…
@@ -400,6 +474,55 @@ def test_el_personal_sembrado_no_tiene_contrasena_conocida(base):
     assert escalar(base, "SELECT count(*) FROM users WHERE role <> 'student' AND disabled_at IS NULL") == 2
 
 
+# --- La configuración ----------------------------------------------------------------------
+
+
+def configuracion(base: str) -> list:
+    """Cada clave de `system_config` con su valor y si alguien la guardó (`updated_by`), ordenadas."""
+    return consultar(base, "SELECT key, value::text, updated_by IS NULL FROM system_config ORDER BY key")
+
+
+def test_la_siembra_devuelve_system_config_a_como_lo_dejan_las_migraciones(plantilla, base):
+    """Lo que una corrida cambió en `system_config` (el motor activo, el bloqueo, la detección) vuelve a la siembra.
+
+    Revisión de `ci-completo` (H7). `system_config` no cuelga de ninguna cuenta, así que el borrado de
+    cuentas no lo toca: una corrida que activó Gemini en el panel, apagó la detección o guardó otras
+    líneas SOS dejaba la base así para la siguiente, y `panel-estados` da por sentados la detección
+    encendida y el bloqueo de estudio quitado. La referencia son las propias migraciones: la plantilla
+    es una base recién migrada y la siembra tiene que dejar `base` igual que ella, clave por clave.
+    Cada clave se estropea antes, así que una que la siembra no cubra (una migración nueva que siembre
+    otra) falla aquí en vez de pasar sin que nadie decida si la suite la da por sentada.
+    """
+    de_las_migraciones = configuracion(plantilla)
+    assert {fila[0] for fila in de_las_migraciones} >= {
+        "guardrails_enabled",
+        "llm_provider_active",
+        "study_lock_enabled",
+        "safety_keywords",
+        "sos_hotline_numbers",
+        "sos_severity_threshold",
+    }
+    assert all(fila[2] for fila in de_las_migraciones), "las migraciones no dejan nada guardado por una persona"
+    sembrar_bien(base)
+    # Guardadas por alguien que no es de las e2e: su cuenta sobrevive a la siembra, y con ella el
+    # `updated_by` (el de una cuenta e2e se pondría solo a NULL al borrarla).
+    consultar(
+        base,
+        "INSERT INTO users (email, hashed_password, display_name, role) "
+        "VALUES ('otro.admin@academia.umb.edu.co', 'x', 'Otro administrador', 'admin')",
+    )
+    consultar(
+        base,
+        "UPDATE system_config SET value = '\"estropeado por una corrida\"'::jsonb, "
+        "updated_by = (SELECT id FROM users WHERE email = 'otro.admin@academia.umb.edu.co')",
+    )
+    assert configuracion(base) != de_las_migraciones
+
+    sembrar_bien(base)
+
+    assert configuracion(base) == de_las_migraciones
+
+
 # --- El relleno ---------------------------------------------------------------------------
 
 
@@ -446,3 +569,24 @@ def test_el_relleno_anade_filas_con_fechas_de_antes_y_de_despues_y_la_siguiente_
 
     assert foto(base) == sin_relleno
     assert escalar(base, "SELECT count(*) FROM users WHERE email LIKE 'e2e.relleno.%'") == 0
+
+
+def test_con_mucho_relleno_la_primera_fila_del_listado_sigue_siendo_personal(base):
+    """Los estudiantes "de después" llegan a `ahora + N minutos`: el personal de relleno va más allá.
+
+    Revisión de `ci-completo` (H9). El personal se fechaba en `ahora + 1 h`, y con `--relleno` de 61
+    o más había alumnos más nuevos que él: el listado de usuarios (por fecha de alta, la más nueva
+    primero) abría entonces con un estudiante, y una prueba que abre «la primera fila» dejaba de
+    medir lo que decía. 70 pasa los 60 minutos del personal con una sola cuenta.
+    """
+    sembrar_bien(base, "--relleno", "70")
+
+    mas_nuevo_de_los_alumnos = escalar(base, "SELECT max(created_at) FROM users WHERE role = 'student'")
+    mas_viejo_del_personal_de_relleno = escalar(
+        base, "SELECT min(created_at) FROM users WHERE role <> 'student' AND email LIKE 'e2e.relleno.%'"
+    )
+    assert mas_viejo_del_personal_de_relleno > mas_nuevo_de_los_alumnos, (
+        f"hay un estudiante más nuevo ({mas_nuevo_de_los_alumnos}) que el personal de relleno "
+        f"({mas_viejo_del_personal_de_relleno})"
+    )
+    assert escalar(base, "SELECT role FROM users ORDER BY created_at DESC LIMIT 1") != "student"

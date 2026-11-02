@@ -26,22 +26,45 @@ import { entrarComoEstudiante, crearSesion, respuestaDelSaludo, CLAVE, CORREO } 
  * deshabilitado y el tabulador lo salta—, más a menudo contra el build, que es
  * más rápido. Medir el cambio es además más estricto que medir lo que hay: una
  * sombra que el control lleva siempre ya no pasa por marca de foco.
+ *
+ * **Hasta dónde se tabula** (revisión de `ci-completo`, H8). Sin `hasta`, son exactamente
+ * `pasos` pulsaciones. Con `hasta`, `pasos` es un tope para LLEGAR a la parada con ese
+ * nombre, y desde ahí se siguen dando hasta `despues` pulsaciones más: la parada que
+ * sigue al cuadro del mensaje (los botones del compositor) es de las que más usa quien
+ * navega con el teclado, y antes el recorrido se cortaba justo en el cuadro. Se para
+ * antes si el foco da la vuelta (vuelve a una parada ya vista, o no se mueve) o si sale
+ * del documento; `volvio` lo dice. Cada parada se juzga, también las de después.
  */
-async function recorrerConTeclado(page: Page, pasos: number, hasta?: string) {
+async function recorrerConTeclado(page: Page, pasos: number, hasta?: string, despues = 0) {
   const sinAnillo: string[] = []
   const paradas: string[] = []
-  // Con `hasta`, `pasos` es un tope: se tabula hasta la parada con ese nombre, que
-  // también se juzga, y se corta ahí (`llego`). Sin él, son exactamente `pasos`.
   let llego = false
+  let volvio = false
+  let terminado = false
+  let pulsadas = 0
+  let restantes = despues
+  // Cada recorrido empieza sin paradas vistas: la vuelta se detecta contra la primera.
+  await page.evaluate(() => {
+    const w = window as unknown as { __primeraParada?: Element; __ultimaParada?: Element }
+    w.__primeraParada = undefined
+    w.__ultimaParada = undefined
+  })
   // Una pulsación más: cada parada se juzga en la siguiente, cuando ya no
   // tiene el foco y se puede comparar.
-  for (let i = 0; i <= pasos; i++) {
-    const cierre = i === pasos || llego
-    if (!cierre) await page.keyboard.press('Tab')
-    else await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-    const { juzgada, actual } = await page.evaluate(async (ultima) => {
+  for (;;) {
+    const cierre = terminado || (llego ? restantes <= 0 : pulsadas >= pasos)
+    if (!cierre) {
+      await page.keyboard.press('Tab')
+      pulsadas++
+      if (llego) restantes--
+    } else await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    const { juzgada, actual, fin } = await page.evaluate(async (ultima) => {
       type Anterior = { cadena: Element[]; conFoco: string[]; nombre: string }
-      const w = window as unknown as { __paradaDeFoco?: Anterior | null }
+      const w = window as unknown as {
+        __paradaDeFoco?: Anterior | null
+        __primeraParada?: Element
+        __ultimaParada?: Element
+      }
       const cadena = (el: Element) => {
         const c: Element[] = []
         for (let p: Element | null = el; p && c.length < 4; p = p.parentElement) c.push(p)
@@ -90,20 +113,31 @@ async function recorrerConTeclado(page: Page, pasos: number, hasta?: string) {
       }
       w.__paradaDeFoco = null
       const el = document.activeElement as HTMLElement | null
-      if (ultima || !el || el === document.body) return { juzgada, actual: null }
+      if (ultima) return { juzgada, actual: null, fin: null }
+      // Fuera del documento: el foco no está en ninguna parada.
+      if (!el || el === document.body) return { juzgada, actual: null, fin: 'salio' as const }
+      // La vuelta: el tabulador regresó a una parada ya vista, o no se movió. No es una parada nueva.
+      if (el === w.__primeraParada || el === w.__ultimaParada)
+        return { juzgada, actual: null, fin: 'vuelta' as const }
+      w.__primeraParada ??= el
+      w.__ultimaParada = el
       const c = cadena(el)
       await asentar(c)
       const nombre =
         el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 28) || el.tagName
       w.__paradaDeFoco = { cadena: c, conFoco: foto(c), nombre }
-      return { juzgada, actual: nombre }
+      return { juzgada, actual: nombre, fin: null }
     }, cierre)
     if (juzgada && !juzgada.marcada) sinAnillo.push(juzgada.nombre)
     if (actual) paradas.push(actual)
-    if (hasta !== undefined && actual === hasta) llego = true
+    if (hasta !== undefined && !llego && actual === hasta) llego = true
+    if (fin === 'vuelta') volvio = true
+    // La vuelta termina el recorrido; salir del documento, solo después de llegar a `hasta`
+    // (antes, el foco puede pasar por el cuerpo sin que eso quiera decir nada).
+    if (fin === 'vuelta' || (fin === 'salio' && llego)) terminado = true
     if (cierre) break
   }
-  return { sinAnillo, paradas, llego }
+  return { sinAnillo, paradas, llego, volvio }
 }
 
 test('en Inicio, cada parada del tabulador se ve', async ({ page }) => {
@@ -123,6 +157,10 @@ test('en Inicio, cada parada del tabulador se ve', async ({ page }) => {
 // una cuenta. Antes eran 12 fijas, y con muchas conversaciones en la barra lateral el
 // recorrido terminaba antes de llegar al cuadro y la prueba pasaba sin haberlo medido.
 const TOPE_DE_PARADAS = 150
+// Y las que se siguen dando tras el cuadro: los botones del compositor (dictado, voz de Mabel,
+// panel de Mabel) y, si el foco da la vuelta, lo que haya hasta volver al principio. Hoy son
+// unas pocas; el tope es holgado a propósito y solo existe para que un ciclo roto no sea infinito.
+const TOPE_DE_PARADAS_TRAS_EL_CUADRO = 30
 
 test('en el chat, cada parada del tabulador se ve', async ({ page }) => {
   test.setTimeout(120_000)
@@ -150,6 +188,7 @@ test('en el chat, cada parada del tabulador se ve', async ({ page }) => {
     page,
     TOPE_DE_PARADAS,
     'Mensaje para Mabel',
+    TOPE_DE_PARADAS_TRAS_EL_CUADRO,
   )
   // Hay que haber llegado: el cuadro donde se escribe es la parada que más importa, y sin
   // esta exigencia, una barra lateral larga hacía que el recorrido acabara antes de él.
@@ -157,6 +196,13 @@ test('en el chat, cada parada del tabulador se ve', async ({ page }) => {
     llego,
     `no llegó al campo del mensaje en ${TOPE_DE_PARADAS} paradas del tabulador; recorrió: ${paradas.join(' · ')}`,
   ).toBe(true)
+  // Y el recorrido siguió: tras el cuadro hay más paradas (los botones del compositor), y se
+  // juzgaron igual. Antes se cortaba en el cuadro y esas no se medían.
+  const trasElCuadro = paradas.slice(paradas.indexOf('Mensaje para Mabel') + 1)
+  expect(
+    trasElCuadro.length,
+    `el recorrido terminó en el cuadro del mensaje: no midió ninguna parada de después; recorrió: ${paradas.join(' · ')}`,
+  ).toBeGreaterThan(0)
   expect(sinAnillo, `sin marca de foco: ${sinAnillo.join(' · ')}`).toEqual([])
 })
 

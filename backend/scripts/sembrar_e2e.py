@@ -11,24 +11,30 @@ tabulador nunca llegaba al campo del mensaje). Y la cuenta que usaban era una
 que el registro de hoy rechaza.
 
 Esto deja una base en el mismo estado siempre, pase lo que pase entre dos
-corridas, y lo hace en cuatro pasos:
+corridas, y lo hace en cinco pasos:
 
 1. **Migra** la base hasta `head` (`alembic upgrade head`). Sirve una base recién
    creada: el job `e2e` del CI parte de una vacía.
 2. **Borra** todas las cuentas cuyo correo empieza por `e2e.` (las que siembra
    esto, las que registra la propia suite —`e2e.tactil.*`, `e2e.cambio.*`,
    `e2e.supresion.*`— y las del relleno) y, en cascada, sus preferencias,
-   consentimientos, conversaciones, mensajes y reportes. Lo que queda huérfano
-   (filas de bitácora y eventos de seguridad cuya cuenta ya no existe) se borra
-   también. Una cuenta que no empieza por `e2e.` no se toca.
-3. **Crea** las cuentas y los datos mínimos que las pruebas necesitan: la cuenta
+   consentimientos, conversaciones, mensajes y reportes. Dos tablas no cuelgan
+   en cascada (`audit_logs.actor_id` y `safety_events.user_id` pasan a NULL al
+   borrar la cuenta), así que sus filas se borran ANTES, por los ids de esas
+   cuentas. Nada sin autor y ajeno a ellas se toca: las filas `system` de la
+   bitácora y los eventos anónimos que la D-14 conserva son de otros. Una cuenta
+   que no empieza por `e2e.` no se toca.
+3. **Devuelve `system_config`** a como lo dejan las migraciones (el motor activo,
+   la detección encendida, el bloqueo de estudio quitado…): lo que una corrida
+   cambió desde el panel no puede decidir la siguiente.
+4. **Crea** las cuentas y los datos mínimos que las pruebas necesitan: la cuenta
    de las e2e con su consentimiento vigente, sus preferencias y unas
    conversaciones; un segundo estudiante, con grupo, con un evento de seguridad,
    un reporte y su conversación; y dos cuentas de personal (una `admin` y una
    `clinical_reviewer`). Lo que tiene regla —el alta, el consentimiento, el
    reporte— lo crea con los servicios reales, y deja con ellos las filas de
    bitácora; lo demás, con el ORM.
-4. Con `--relleno N`, **añade** N estudiantes, cuentas de personal,
+5. Con `--relleno N`, **añade** N estudiantes, cuentas de personal,
    conversaciones de la cuenta de pruebas, eventos y reportes, con fechas
    anteriores y posteriores a las sembradas. No sirve para otra cosa que para
    comprobar que el veredicto de la suite no depende del orden ni del volumen de
@@ -56,6 +62,9 @@ hacer, sin migrar ni tocar la base:
 - el nombre de la base lleva «prueba» o «test» (la regla de
   `tests/postgres/conftest.py`), así que nunca trabaja contra la de desarrollo.
 
+Las tres miran a dónde conectará DE VERDAD la URL, no lo que aparenta: una query
+con `host`, `port`, `database`… pisa la URL (`token_de_prueba.destino_de_la_conexion`).
+
 Es una red contra DESCUIDOS, no una frontera de seguridad. Tampoco viaja en la
 imagen de producción: `backend/scripts/` es una lista de permitidos en el
 `.dockerignore`, y `tests/test_despliegue.py` lo vigila.
@@ -81,20 +90,20 @@ import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, select
-from sqlalchemy.engine import make_url
+from sqlalchemy import delete, or_, select, update
 
 # Importamos el paquete `app.models` (no solo los modelos que se usan) para
 # registrar TODOS los mappers: los que se referencian por nombre no se
 # resolverían si faltara alguno (mismo motivo que en `seed_admin.py`).
 from app import models  # noqa: F401
-from app.core.config import _coerce_async_pg_url, settings
+from app.core.config import settings
 from app.core.database import async_session
 from app.models.audit_log import AuditLog
 from app.models.message import Message
 from app.models.preference import Preference
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session
+from app.models.system_config import SystemConfig
 from app.models.user import User
 from app.repositories.consent_repository import ConsentRepository
 from app.repositories.consent_version_repository import ConsentVersionRepository
@@ -107,7 +116,7 @@ from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthService
 from app.services.consent_service import ConsentService
 from app.services.report_service import ReportService
-from scripts.token_de_prueba import exigir_base_local, exigir_entorno_sin_dominio_publico
+from scripts.token_de_prueba import destino_de_la_conexion, exigir_base_local, exigir_entorno_sin_dominio_publico
 
 BACKEND = Path(__file__).resolve().parents[1]
 CUENTA_DE_PRUEBAS = BACKEND.parent / "frontend" / "e2e" / "cuenta-de-pruebas.json"
@@ -154,8 +163,12 @@ def _leer_la_cuenta() -> dict:
 
 
 def exigir_base_desechable(url: str) -> None:
-    """Aborta si el nombre de la base no lleva «prueba» o «test». Dice el nombre, nunca la URL (lleva la clave)."""
-    nombre = make_url(_coerce_async_pg_url(url)).database or ""
+    """Aborta si el nombre de la base no lleva «prueba» o «test». Dice el nombre, nunca la URL (lleva la clave).
+
+    El nombre es el de la base a la que conectará de verdad la conexión (`destino_de_la_conexion`),
+    no el del camino de la URL: `…/mabel_e2e_prueba?database=mabel_ia` conecta a `mabel_ia`.
+    """
+    _, nombre = destino_de_la_conexion(url)
     if "prueba" not in nombre and "test" not in nombre:
         raise SystemExit(
             f"sembrar_e2e solo trabaja contra una base desechable (con «prueba» o «test» en el nombre), "
@@ -205,16 +218,87 @@ def _migrar() -> None:
 
 
 async def _borrar_lo_anterior(db) -> None:
-    """Las cuentas `e2e.*` con todo lo que cuelga de ellas, y lo que su borrado deja huérfano.
+    """Las cuentas `e2e.*` con todo lo que cuelga de ellas, y nada más.
 
-    Las claves ajenas hacen el resto en cascada (sesiones, mensajes, consentimientos,
-    preferencias, reportes, valoraciones). Dos tablas no: `audit_logs.actor_id` y
-    `safety_events.user_id` pasan a NULL, y esas filas se quedarían para siempre, una
-    tanda más en cada siembra. En una base desechable no hay nadie a quien le sirvan.
+    Las claves ajenas hacen casi todo en cascada (sesiones, mensajes, consentimientos,
+    preferencias, reportes, valoraciones). Las que apuntan a `users.id` y no lo hacen
+    (`ON DELETE SET NULL`) son cuatro: `audit_logs.actor_id`, `safety_events.user_id`,
+    `system_config.updated_by` y `consent_versions.created_by`. De las dos primeras quedaban
+    filas huérfanas, una tanda más en cada siembra; de las otras dos no hay nada que borrar
+    (la columna se queda en NULL, y `system_config` se devuelve a su estado más abajo).
+
+    Por eso se reúnen los ids de las cuentas ANTES de borrarlas y se borran por ellos las
+    filas de esas dos tablas: las que las cuentas escribieron (`actor_id`, `user_id`) y las
+    que las nombran (`target_id`). Hasta la revisión de `ci-completo` (H2) esto borraba TODA
+    fila con el autor a NULL, y con ellas las filas `system` de la bitácora y los eventos
+    anónimos que la D-14 conserva de una cuenta eliminada: datos de la tesis, de nadie de aquí.
     """
-    await db.execute(delete(User).where(User.email.like(f"{PREFIJO_DE_LAS_CUENTAS}%")))
-    await db.execute(delete(AuditLog).where(AuditLog.actor_id.is_(None)))
-    await db.execute(delete(SafetyEvent).where(SafetyEvent.user_id.is_(None)))
+    ids = (await db.execute(select(User.id).where(User.email.like(f"{PREFIJO_DE_LAS_CUENTAS}%")))).scalars().all()
+    if ids:
+        await db.execute(delete(SafetyEvent).where(SafetyEvent.user_id.in_(ids)))
+        await db.execute(delete(AuditLog).where(or_(AuditLog.actor_id.in_(ids), AuditLog.target_id.in_(ids))))
+        await db.execute(delete(User).where(User.id.in_(ids)))
+    await db.commit()
+
+
+# --- Devolver la configuración ----------------------------------------------------------------
+
+# `system_config` no cuelga de ninguna cuenta: borrar las cuentas no la toca, y lo que una corrida
+# cambió desde el panel (el motor activo, la detección, las líneas SOS) se lo encontraría la
+# siguiente. Cada valor sale de la migración que lo siembra, en el estado en que la dejan todas
+# (revisión de `ci-completo`, H7); `tests/postgres/test_sembrar_e2e_en_postgres.py` lo compara con
+# una base recién migrada, clave por clave, y falla si una migración nueva siembra otra.
+CONFIGURACION_DE_LAS_MIGRACIONES: dict[str, object] = {
+    # a1b2c3d4e5f6_seed_system_config_operational_keys: la detección encendida y el umbral en 4.
+    "guardrails_enabled": True,
+    "sos_severity_threshold": 4,
+    # a1b2c3d4e5f6 (la lista estructurada, las 17 claves críticas, que `010_safety_keywords_structured`
+    # deja igual en una base nueva).
+    "safety_keywords": [
+        {"keyword": palabra, "critical": True}
+        for palabra in (
+            "suicidio",
+            "suicidar",
+            "suicidarme",
+            "matarme",
+            "morir",
+            "morirme",
+            "no quiero vivir",
+            "no quiero seguir",
+            "quitarme la vida",
+            "acabar con mi vida",
+            "acabar conmigo",
+            "hacerme dano",
+            "hacerme daño",
+            "lastimarme",
+            "cortarme",
+            "autolesion",
+            "autolesionar",
+        )
+    ],
+    # 018_lineas_de_la_semilla (SEMILLA_CORREGIDA): las tres líneas nacionales; a1b2c3d4e5f6 sembró
+    # unas con números y rótulos que 018 reemplaza.
+    "sos_hotline_numbers": [
+        {"name": "Línea 106 — Apoyo psicológico", "number": "106"},
+        {"name": "Línea 123 — Emergencias", "number": "123"},
+        {"name": "Línea 155 — Mujeres víctimas de violencia", "number": "155"},
+    ],
+    # 013_seed_llm_provider_active (DEFAULT_VALUE_JSON): el motor que el backend de las pruebas conecta
+    # al modelo falso. Con el otro, el chat de la suite iría a Gemini.
+    "llm_provider_active": "mabel_gemma4",
+    # 006_research_instrumentation: el bloqueo de configuración durante el estudio, quitado.
+    "study_lock_enabled": False,
+}
+
+
+async def _devolver_la_configuracion(db) -> None:
+    """Cada clave que la suite da por sentada vuelve al valor de las migraciones, y a «nadie la guardó»."""
+    for clave, valor in CONFIGURACION_DE_LAS_MIGRACIONES.items():
+        resultado = await db.execute(
+            update(SystemConfig).where(SystemConfig.key == clave).values(value=valor, updated_by=None)
+        )
+        if resultado.rowcount != 1:
+            raise SystemExit(f"La base no tiene la clave «{clave}» de system_config: la siembran las migraciones.")
     await db.commit()
 
 
@@ -402,7 +486,9 @@ async def _sembrar_el_relleno(db, cuenta: dict, relleno: int, ahora: datetime) -
     # la más nueva primero, así que con relleno su primera fila es una cuenta de personal. Una prueba que abra
     # «la primera fila» abre una ficha sin las acciones de un estudiante (y sin relleno, la de revisión clínica
     # que deja la siembra, que es la última en crearse).
-    despues = ahora + timedelta(hours=1)
+    # Después del alumno más nuevo, que cae en `ahora + relleno` minutos (los impares, hacia delante):
+    # con una hora fija, de `--relleno` 61 en adelante había alumnos más nuevos que el personal.
+    despues = ahora + timedelta(minutes=relleno + 60)
     for i in range(max(1, relleno // 10)):
         db.add(
             _alta_de_personal(
@@ -456,6 +542,7 @@ async def sembrar(relleno: int = 0) -> dict:
     ahora = datetime.now(UTC)
     async with async_session() as db:
         await _borrar_lo_anterior(db)
+        await _devolver_la_configuracion(db)
         await _sembrar_lo_minimo(db, cuenta, ahora)
         if relleno:
             await _sembrar_el_relleno(db, cuenta, relleno, ahora)

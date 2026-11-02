@@ -32,7 +32,7 @@ from pathlib import Path
 import pytest
 
 from app.schemas.auth import RegisterRequest, validar_correo_institucional
-from scripts import sembrar_e2e
+from scripts import sembrar_e2e, token_de_prueba
 
 RAIZ = Path(__file__).resolve().parents[2]
 E2E = RAIZ / "frontend" / "e2e"
@@ -136,6 +136,57 @@ def test_main_acepta_los_nombres_de_base_desechable(entorno, monkeypatch, base):
     sembrar_e2e.main([])
 
     assert ("sembrar", 0) in entorno
+
+
+@pytest.mark.parametrize(
+    "parametros",
+    [
+        "database=mabel_ia",
+        "dbname=mabel_ia",
+        "DATABASE=mabel_ia",
+        "host=containers.railway.app&port=6543",
+        "host=containers.railway.app",
+        "hostaddr=10.0.0.5",
+        "port=6543",
+        "service=produccion",
+        "dsn=postgresql://postgres:clave@containers.railway.app:6543/mabel_ia",
+    ],
+)
+def test_main_se_niega_si_la_url_cambia_el_destino_por_un_parametro(entorno, monkeypatch, parametros):
+    """Una URL que se ve local y desechable, pero cuya query manda la conexión a otra base o a otro host.
+
+    Revisión de `ci-completo` (H1): `…@localhost/mabel_e2e_prueba?database=mabel_ia` pasaba las
+    tres guardas y conectaba a la base de desarrollo; con `?host=<remoto>&port=6543`, a una
+    remota. Se niega ANTES de migrar o de escribir, y no dice la URL (lleva la contraseña).
+    """
+    _no_escribe(monkeypatch)
+    monkeypatch.setattr(sembrar_e2e.settings, "DATABASE_URL", f"{URL_LOCAL_DESECHABLE}?{parametros}")
+
+    with pytest.raises(SystemExit, match="cambian a dónde se conecta") as negativa:
+        sembrar_e2e.main([])
+
+    assert "clave" not in str(negativa.value)
+
+
+def test_main_acepta_parametros_que_no_cambian_el_destino(entorno, monkeypatch):
+    monkeypatch.setattr(sembrar_e2e.settings, "DATABASE_URL", f"{URL_LOCAL_DESECHABLE}?ssl=disable")
+
+    sembrar_e2e.main([])
+
+    assert ("sembrar", 0) in entorno
+
+
+def test_la_base_desechable_es_la_que_usara_la_conexion(monkeypatch):
+    """El nombre se lee de los argumentos que el dialecto le da a asyncpg, no del camino de la URL.
+
+    Con la lista de parámetros vacía, `?database=mabel_ia` ya no la ve el primer filtro; lo ve
+    el segundo, porque la query pisa al camino: la base que usará la conexión es `mabel_ia`.
+    """
+    monkeypatch.setattr(token_de_prueba, "PARAMETROS_QUE_CAMBIAN_EL_DESTINO", frozenset())
+
+    with pytest.raises(SystemExit, match="desechable"):
+        sembrar_e2e.exigir_base_desechable(f"{URL_LOCAL_DESECHABLE}?database=mabel_ia")
+    sembrar_e2e.exigir_base_desechable(f"{URL_LOCAL_DESECHABLE}?database=otra_prueba")  # esta sí
 
 
 @pytest.mark.parametrize("argv", [["--relleno", "-1"], ["--relleno", "mucho"], ["--relleno", "100000"], ["sobra"]])
@@ -249,6 +300,92 @@ def test_apoyo_lee_la_cuenta_del_archivo_y_no_la_repite():
     cuenta = _cuenta()
     for dato in (cuenta["email"], cuenta["password"]):
         assert dato not in apoyo, f"apoyo.ts repite un dato de la cuenta de pruebas: {dato!r}"
+
+
+def _llaves(codigo: str, abre: int) -> str:
+    """El texto entre la llave que abre en `abre` y la que la cierra, ambas incluidas."""
+    nivel = 0
+    for posicion in range(abre, len(codigo)):
+        if codigo[posicion] == "{":
+            nivel += 1
+        elif codigo[posicion] == "}":
+            nivel -= 1
+            if nivel == 0:
+                return codigo[abre : posicion + 1]
+    raise AssertionError("llave sin cerrar")
+
+
+def test_la_comprobacion_del_backend_usa_la_cuenta_sembrada_y_no_la_sustituible():
+    """`preparar-la-base.ts` comprueba con la cuenta del JSON, no con `CORREO`/`CLAVE`, contra la URL de las pruebas.
+
+    Revisión de `ci-completo` (H4). `CORREO` y `CLAVE` los sustituyen `E2E_EMAIL` y `E2E_PASSWORD`:
+    un backend de desarrollo en el 8000 con ESA otra cuenta pasaba la comprobación sin usar la base
+    sembrada. La cuenta sembrada es la del JSON, y la URL, la que usan las pruebas (`API_DE_LAS_E2E`),
+    sin `E2E_API`.
+    """
+    codigo = _sin_comentarios((E2E / "preparar-la-base.ts").read_text(encoding="utf-8"))
+
+    assert "CUENTA.email" in codigo and "CUENTA.password" in codigo, (
+        "la comprobación no entra con la cuenta sembrada (CUENTA de cuenta-de-pruebas.json)"
+    )
+    assert "API_DE_LAS_E2E" in codigo, "la comprobación no usa la URL que usan las pruebas (API_DE_LAS_E2E)"
+    for sustituible in ("CORREO", "CLAVE", "E2E_EMAIL", "E2E_PASSWORD", "E2E_API"):
+        assert not re.search(rf"\b{sustituible}\b", codigo), (
+            f"preparar-la-base.ts nombra {sustituible}, que se puede sustituir: el backend equivocado pasaría"
+        )
+
+
+def test_el_backend_de_las_pruebas_no_se_reutiliza_nunca():
+    """Playwright no reutiliza un backend que ya esté en el 8000: lo arranca él, con su entorno, o se detiene.
+
+    Revisión de `ci-completo` (H5). Uno ya levantado no trae el entorno de las pruebas (modelo falso,
+    Resend vacío, claves ficticias): con un modelo real configurado, el chat de la suite lo
+    despertaría. El modelo falso y Vite sí pueden reutilizarse.
+    """
+    codigo = _sin_comentarios((RAIZ / "frontend" / "playwright.config.ts").read_text(encoding="utf-8"))
+    lista = codigo[codigo.index("webServer:") :]
+    lista = lista[lista.index("[") :]
+    servidores = []
+    posicion = 1
+    while True:
+        abre = lista.find("{", posicion)
+        if abre == -1 or abre > lista.rfind("]"):
+            break
+        bloque = _llaves(lista, abre)
+        servidores.append(bloque)
+        posicion = abre + len(bloque)
+
+    backend = [s for s in servidores if "app.main:app" in s]
+    assert len(backend) == 1, f"no hay un único webServer con el backend ({len(backend)})"
+    assert re.search(r"reuseExistingServer:\s*false\b", backend[0]), (
+        "el webServer del backend (8000) puede reutilizar uno ya levantado: sin su entorno, el chat de la suite "
+        "podría llegar a un modelo real"
+    )
+
+
+def test_las_preferencias_se_devuelven_con_la_pagina_cerrada_y_sin_una_instantanea_vieja():
+    """`conservarLasPreferencias` cierra la página antes de restaurar y empieza cada prueba sin instantánea.
+
+    Revisión de `ci-completo` (H6). Con la página viva, un autoguardado pendiente (700 ms) escribía
+    después de la restauración y la pisaba; y si la lectura de `beforeEach` fallaba, `afterEach`
+    «devolvía» la instantánea de la prueba anterior.
+    """
+    codigo = _sin_comentarios((E2E / "apoyo.ts").read_text(encoding="utf-8"))
+    funcion = _llaves(codigo, codigo.index("{", codigo.index("export function conservarLasPreferencias(")))
+
+    def cuerpo(gancho: str) -> str:
+        inicio = funcion.index(f"prueba.{gancho}(")
+        return _llaves(funcion, funcion.index("{", funcion.index("=>", inicio)))
+
+    antes = cuerpo("beforeEach")
+    assert antes.lstrip("{").lstrip().startswith("instantanea = undefined"), (
+        "beforeEach no empieza por `instantanea = undefined`: una lectura fallida restauraría la de la prueba anterior"
+    )
+    despues = cuerpo("afterEach")
+    assert "page.close()" in despues, "afterEach no cierra la página antes de restaurar: un autoguardado pendiente pisa"
+    assert despues.index("page.close()") < despues.index("devolverPreferencias("), (
+        "afterEach restaura antes de cerrar la página"
+    )
 
 
 def test_ningun_e2e_se_salta_por_falta_de_datos():

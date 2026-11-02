@@ -11,6 +11,16 @@ on:
     branches: [master, 'release/**']
   workflow_dispatch:
 
+# El token de los jobs solo lee (cambio `ci-completo`, revisión de código, H3). Sin
+# este bloque toma lo que el repositorio tenga por defecto —en uno viejo, lectura y
+# escritura—, y estos jobs ejecutan código de la rama (un `feat/*`, un pull request)
+# con ese token en el entorno. Ninguno escribe nada en GitHub: hacen checkout,
+# instalan, prueban y suben un artefacto, que va por el servicio de Actions y no por
+# el token. `test_integracion_continua.py` exige este bloque y que ningún job pida
+# escritura: quien necesite que un job escriba cambia esa decisión a la vista.
+permissions:
+  contents: read
+
 # Un empujón nuevo sobre la misma rama cancela la ejecución anterior: no
 # tiene sentido gastar minutos validando un commit que ya quedó atrás. El grupo
 # lleva el evento (cambio `ci-completo`, decisión 12): una corrida manual del job
@@ -258,8 +268,9 @@ jobs:
     name: Pruebas de extremo a extremo (a demanda)
     # SOLO A DEMANDA (cambio `ci-completo`, decisión 12): se lanza a mano desde la
     # pestaña Actions («Run workflow», sobre la rama que se quiera validar), nunca
-    # en un push ni a una hora. Son unos 12 minutos de navegador por corrida
-    # contra la cuota de un repositorio privado, y un rojo ajeno al código
+    # en un push ni a una hora. Son de 21 a 25 minutos por corrida completa (de 15
+    # a 16 el proyecto `chromium`, unos 6 el `build`, más la instalación) contra la
+    # cuota de un repositorio privado, y un rojo ajeno al código
     # enseñaría a ignorar el CI. Va en este archivo y no en uno nuevo porque
     # `workflow_dispatch` solo dispara workflows que existen en la rama por
     # defecto: así se puede lanzar sobre `release/testing` antes del merge. Ningún

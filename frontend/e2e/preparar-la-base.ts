@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { request } from '@playwright/test'
-import { CLAVE, CORREO } from './apoyo'
+import { API_DE_LAS_E2E, CUENTA } from './apoyo'
 
 /**
  * Lo primero que corre en cada `npx playwright test` (`globalSetup`): deja la base
@@ -14,12 +14,18 @@ import { CLAVE, CORREO } from './apoyo'
  *    el personal y los datos mínimos). Se niega ante una base que no sea local y
  *    desechable, y entonces esta corrida se detiene sin haber tocado nada.
  *    `E2E_RELLENO=N` añade N estudiantes, conversaciones, eventos y reportes.
- * 2. **Comprueba** que el backend de `:8000` acepta la cuenta recién sembrada. Si
- *    no la acepta, no usa la base que se acaba de sembrar: típicamente, un backend
- *    de desarrollo que ya estaba levantado contra otra. Playwright lo reutiliza
- *    fuera del CI, y sin esta comprobación la suite correría contra una base que
- *    nadie sembró, y fallaría prueba a prueba con un error de inicio de sesión que
- *    no dice por qué.
+ * 2. **Comprueba** que el backend del 8000 acepta la cuenta recién sembrada. Si
+ *    no la acepta, no usa la base que se acaba de sembrar. Playwright ya no
+ *    reutiliza un backend levantado (`playwright.config.ts`: lo arranca él, con el
+ *    entorno de las pruebas, o se detiene), así que esto es la segunda red: lo que
+ *    atiende el 8000 no es lo que Playwright arrancó, o la base cambió entre la
+ *    siembra y aquí.
+ *
+ *    Entra con la cuenta SEMBRADA (`CUENTA`, de `cuenta-de-pruebas.json`), no con
+ *    `CORREO`/`CLAVE`, que `E2E_EMAIL` y `E2E_PASSWORD` sustituyen: un backend de
+ *    desarrollo con esa otra cuenta pasaba la comprobación sin usar la base sembrada
+ *    (revisión de `ci-completo`, H4). Y contra la URL que usan las pruebas
+ *    (`API_DE_LAS_E2E`), sin `E2E_API`.
  *
  * Playwright arranca los `webServer` antes que esto, y el backend arranca bien con
  * una base aún vacía: su `lifespan` no la toca.
@@ -28,7 +34,6 @@ import { CLAVE, CORREO } from './apoyo'
 const RAIZ = path.resolve(fileURLToPath(new URL('../..', import.meta.url)))
 const BACKEND = path.join(RAIZ, 'backend')
 const PYTHON = process.env.E2E_PYTHON ?? path.join(BACKEND, '.venv', 'bin', 'python')
-const API = process.env.E2E_API ?? 'http://localhost:8000/api/v1'
 
 function sembrar() {
   const relleno = process.env.E2E_RELLENO
@@ -57,21 +62,20 @@ async function comprobarQueElBackendUsaLaBaseSembrada() {
   try {
     let respuesta
     try {
-      respuesta = await cliente.post(`${API}/auth/login`, {
-        data: { email: CORREO, password: CLAVE },
+      respuesta = await cliente.post(`${API_DE_LAS_E2E}/auth/login`, {
+        data: { email: CUENTA.email, password: CUENTA.password },
         timeout: 20_000,
       })
     } catch (e) {
-      throw new Error(`El backend de ${API} no responde: ${String(e)}`)
+      throw new Error(`El backend de ${API_DE_LAS_E2E} no responde: ${String(e)}`)
     }
     if (!respuesta.ok()) {
       throw new Error(
-        `El backend de ${API} no acepta la cuenta de pruebas (${CORREO}): el inicio de sesión ` +
-          `respondió ${respuesta.status()}.\n` +
-          'Eso quiere decir que NO usa la base que se acaba de sembrar. Lo más probable es que ya hubiera ' +
-          'un backend levantado en el 8000 (el de desarrollo, conectado a otra base) y Playwright lo haya ' +
-          'reutilizado. Páralo y deja que Playwright arranque el suyo, o arráncalo con la misma ' +
-          'E2E_DATABASE_URL con la que se ha sembrado.',
+        `El backend de ${API_DE_LAS_E2E} no acepta la cuenta sembrada (${CUENTA.email}): el inicio de ` +
+          `sesión respondió ${respuesta.status()}.\n` +
+          'Eso quiere decir que NO usa la base que se acaba de sembrar. Lo más probable es que haya un ' +
+          'backend ajeno atendiendo el 8000 (el de desarrollo, conectado a otra base). Páralo y deja que ' +
+          'Playwright arranque el suyo, o arráncalo con la misma E2E_DATABASE_URL con la que se ha sembrado.',
       )
     }
   } finally {

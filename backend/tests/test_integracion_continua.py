@@ -48,6 +48,30 @@ def _bloquea(valor: object) -> bool:
     return valor in (None, False, "false")
 
 
+def test_el_workflow_solo_puede_leer_el_repositorio():
+    """El `GITHUB_TOKEN` de todos los jobs es de solo lectura, y ningún job pide más.
+
+    Revisión de `ci-completo` (H3). Sin `permissions:` el token toma lo que el repositorio tenga
+    por defecto (en uno viejo u organizacional, lectura y escritura), y estos jobs ejecutan código
+    de la rama —el de un `feat/*`, el de un pull request— con ese token en el entorno. Ninguno
+    necesita escribir: hacen checkout, instalan, prueban y suben un artefacto (que usa el servicio
+    de caché de Actions, no el token).
+    """
+    flujo = _flujo()
+
+    assert flujo.get("permissions") == {"contents": "read"}, (
+        f"ci.yml no declara `permissions: contents: read` a nivel de workflow: {flujo.get('permissions')!r}"
+    )
+    for nombre, job in flujo["jobs"].items():
+        permisos = job.get("permissions")
+        if permisos is None:
+            continue
+        concedidos = [permisos] if isinstance(permisos, str) else list(permisos.values())
+        assert not any("write" in str(valor) for valor in concedidos), (
+            f"el job «{nombre}» pide más que lectura: {permisos!r}"
+        )
+
+
 def test_el_job_de_documentacion_bloquea():
     """Una referencia muerta en la documentación tiene que poner el CI en rojo.
 
@@ -242,8 +266,9 @@ CONDICION_A_DEMANDA = ("github.event_name == 'workflow_dispatch'", "${{ github.e
 def test_el_job_e2e_solo_corre_a_demanda():
     """El job `e2e` solo se lanza a mano (`workflow_dispatch`), nunca en un push ni a una hora.
 
-    Son unos 12 minutos de navegador por corrida contra la cuota de un repositorio
-    privado, y un rojo ajeno al código enseñaría a ignorar el CI. Correrlo en cada
+    Son de 21 a 25 minutos por corrida completa (de 15 a 16 el proyecto `chromium`, unos 6
+    el `build`) contra la cuota de un repositorio privado, y un rojo ajeno al código
+    enseñaría a ignorar el CI. Correrlo en cada
     push es un cambio de política que se decide, no se cuela: el `if` es lo que lo
     impide, y esta prueba lo que impide quitarlo.
     """

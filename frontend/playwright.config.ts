@@ -31,9 +31,14 @@ import { defineConfig, devices } from '@playwright/test'
  *   reportes con fechas anteriores y posteriores. Solo sirve para comprobar que el
  *   veredicto no depende del orden ni del volumen de las filas.
  * - **`E2E_PYTHON`**: el Python del backend (por defecto, el del `.venv`).
- * - **Servidores ya levantados**: fuera del CI se reutilizan. Si el que ocupa el
- *   8000 usa otra base, la comprobación de `preparar-la-base.ts` detiene la corrida
- *   antes de la primera prueba y dice qué hacer.
+ * - **Servidores ya levantados**: el modelo falso (8031) y Vite (5173) se reutilizan
+ *   fuera del CI, porque ninguno depende de la base ni de secretos. **El backend del
+ *   8000 no se reutiliza nunca** (revisión de `ci-completo`, H5): uno ya levantado no
+ *   trae el entorno de las pruebas (el modelo falso, las claves ficticias, el correo
+ *   apagado) y, con un modelo real configurado, el chat de la suite lo despertaría.
+ *   Si el 8000 está ocupado, Playwright se detiene con su propio error antes de la
+ *   siembra: para ese proceso (suele ser `uvicorn` del desarrollo) y vuelve a lanzar.
+ *   La comprobación de `preparar-la-base.ts` es la segunda red.
  *
  * El navegador usa la zona horaria y el idioma de los estudiantes
  * (`America/Bogota`, `es-CO`): el CI está en UTC y la máquina de desarrollo, en
@@ -124,7 +129,8 @@ export default defineConfig({
   ],
   // Playwright arranca los tres ANTES del `globalSetup`: el backend arranca contra
   // una base que aún puede estar vacía, y no importa, porque su arranque no toca
-  // la base (`lifespan`). Fuera del CI se reutilizan los que ya estén levantados.
+  // la base (`lifespan`). Fuera del CI se reutilizan el modelo falso y Vite si ya están
+  // levantados; el backend, nunca.
   webServer: [
     {
       // Sin él, `saludo-sin-historial.spec.ts` no tiene contra qué generar. No
@@ -140,7 +146,9 @@ export default defineConfig({
       cwd: BACKEND,
       env: ENTORNO_DEL_BACKEND,
       url: 'http://localhost:8000/api/v1/health',
-      reuseExistingServer: !EN_EL_CI,
+      // Nunca uno ya levantado: no tendría ENTORNO_DEL_BACKEND (H5). Si el puerto está
+      // ocupado, Playwright para con «ya está en uso» en vez de usarlo.
+      reuseExistingServer: false,
       timeout: 60_000,
       stdout: 'ignore',
     },
