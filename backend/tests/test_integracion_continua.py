@@ -230,3 +230,143 @@ def test_el_job_postgres_exige_sus_pruebas():
 
     # Ningún secreto en todo el job: variables, servicio y pasos.
     assert "secrets." not in yaml.safe_dump(job), "«postgres» usa un secreto, y todo en él tiene que ser ficticio"
+
+
+# --- El job `e2e`, a demanda (Q-4) ---------------------------------------------------
+
+# Lo que un job sin secretos ni modelo real no puede nombrar: los servidores de los proveedores.
+PROVEEDORES_REALES = ("modal.run", "googleapis.com", "generativelanguage", "openai.com", "anthropic.com", "resend.com")
+CONDICION_A_DEMANDA = ("github.event_name == 'workflow_dispatch'", "${{ github.event_name == 'workflow_dispatch' }}")
+
+
+def test_el_job_e2e_solo_corre_a_demanda():
+    """El job `e2e` solo se lanza a mano (`workflow_dispatch`), nunca en un push ni a una hora.
+
+    Son unos 12 minutos de navegador por corrida contra la cuota de un repositorio
+    privado, y un rojo ajeno al código enseñaría a ignorar el CI. Correrlo en cada
+    push es un cambio de política que se decide, no se cuela: el `if` es lo que lo
+    impide, y esta prueba lo que impide quitarlo.
+    """
+    flujo = _flujo()
+    job = _job("e2e")
+
+    assert job.get("if") in CONDICION_A_DEMANDA, (
+        f"el job «e2e» ya no corre solo a demanda: su `if` es {job.get('if')!r}"
+    )
+    # Y el disparo manual existe, y nada lo programa.
+    disparos = flujo.get("on") or flujo.get(True)  # YAML 1.1 lee `on:` como True
+    assert "workflow_dispatch" in disparos, "ci.yml ya no admite workflow_dispatch: el job «e2e» no se podría lanzar"
+    assert "schedule" not in disparos, "ci.yml programa una ejecución: el job «e2e» correría a una hora, no a demanda"
+    # Ningún otro job depende de él: no puede bloquear nada.
+    for nombre, otro in flujo["jobs"].items():
+        necesita = otro.get("needs", [])
+        necesita = [necesita] if isinstance(necesita, str) else necesita
+        assert "e2e" not in necesita, f"el job «{nombre}» espera al job «e2e», que solo corre a demanda"
+
+
+def test_los_demas_jobs_corren_como_siempre():
+    """Añadir el job `e2e` no cambia cuándo corren los otros: ninguno lleva `if` y los disparos son los de siempre."""
+    flujo = _flujo()
+
+    for nombre in ("backend", "postgres", "frontend", "documentacion"):
+        assert "if" not in _job(nombre), f"el job «{nombre}» lleva un `if`: ya no corre en cada push"
+    disparos = flujo.get("on") or flujo.get(True)
+    assert set(disparos) == {"push", "pull_request", "workflow_dispatch"}, f"cambiaron los disparos: {sorted(disparos)}"
+    assert disparos["push"]["branches"] == ["master", "release/**", "feat/**"]
+    assert disparos["pull_request"]["branches"] == ["master", "release/**"]
+
+
+def test_un_push_no_cancela_una_corrida_manual():
+    """El grupo de concurrencia lleva el evento: un push a la misma rama no cancela una corrida manual en curso.
+
+    El grupo era `workflow-rama`, y una corrida manual del job `e2e` (la que dura
+    más) la cancelaba el primer push que llegara a esa rama.
+    """
+    concurrencia = _flujo()["concurrency"]
+
+    assert "github.event_name" in str(concurrencia["group"]), (
+        f"el grupo de concurrencia ({concurrencia['group']!r}) no distingue el evento: "
+        "un push cancelaría una corrida manual"
+    )
+    assert "github.ref" in str(concurrencia["group"]), "el grupo de concurrencia ya no distingue la rama"
+    # Lo de siempre: un push nuevo sobre la misma rama sigue cancelando al push anterior.
+    assert concurrencia.get("cancel-in-progress") in (True, "true"), (
+        "ya no se cancela la ejecución anterior de la misma rama"
+    )
+
+
+def test_el_job_e2e_no_usa_secretos_ni_un_modelo_real():
+    """El job no lee ningún secreto y habla con el modelo falso: no puede llegar a Modal ni a Gemini.
+
+    Aunque algo se configure mal, las pruebas no gastan una llamada real ni mandan un
+    correo. Todo lo que hay en el job es ficticio y vive y muere con él (la base es el
+    servicio del propio job).
+    """
+    job = _job("e2e")
+    volcado = yaml.safe_dump(job)
+    entorno = job.get("env", {})
+
+    assert "secrets." not in volcado, "«e2e» usa un secreto: todo en este job tiene que ser ficticio"
+    for proveedor in PROVEEDORES_REALES:
+        assert proveedor not in volcado, (
+            f"«e2e» nombra a un proveedor real ({proveedor}): tiene que hablar con el modelo falso"
+        )
+    assert str(entorno.get("LLM_BASE_URL", "")).startswith(("http://127.0.0.1", "http://localhost")), (
+        f"LLM_BASE_URL de «e2e» ({entorno.get('LLM_BASE_URL')!r}) no apunta al modelo falso (escucha en esta máquina)"
+    )
+    assert entorno.get("LLM_API_KEY") == "clave-falsa", "LLM_API_KEY de «e2e» tiene que ser la ficticia"
+    for clave in ("GEMINI_API_KEY", "RESEND_API_KEY"):
+        assert entorno.get(clave, "") in ("", "clave-falsa"), f"«e2e» define {clave} con un valor que no es ficticio"
+    # La base es la del servicio, desechable, y la siembra solo trabaja contra una así.
+    url = entorno.get("DATABASE_URL", "")
+    assert "localhost" in url and ("prueba" in _base_de(url) or "test" in _base_de(url)), (
+        f"DATABASE_URL de «e2e» ({url!r}) no es la base desechable del servicio"
+    )
+    assert _base_de(url) == job["services"]["postgres"]["env"]["POSTGRES_DB"], (
+        "«e2e» siembra una base que no es la del servicio"
+    )
+    assert not entorno.get("CANONICAL_HOST"), (
+        "«e2e» define CANONICAL_HOST: la siembra y el token del personal se niegan ante un dominio público"
+    )
+
+
+def test_el_job_e2e_monta_la_pila_y_guarda_lo_que_falla():
+    """PostgreSQL 18, el backend de producción (Python 3.11 del bloqueo), Node 20, el navegador, y un informe si falla.
+
+    Sin el navegador instalado o sin la base, la corrida moriría en el primer paso de
+    Playwright; sin el artefacto, un rojo en GitHub no se podría investigar.
+    """
+    job = _job("e2e")
+    ordenes = _ordenes(job)
+
+    assert job["services"]["postgres"]["image"] == IMAGEN_DE_POSTGRES, (
+        f"«e2e» usa {job['services']['postgres']['image']}, y producción es PostgreSQL 18"
+    )
+    assert "pg_isready" in job["services"]["postgres"].get("options", ""), (
+        "«e2e» no espera a que la base acepte conexiones"
+    )
+    python = next(p for p in job["steps"] if str(p.get("uses", "")).startswith("actions/setup-python"))
+    assert str(python["with"]["python-version"]) == "3.11", "«e2e» tiene que correr con Python 3.11, el de producción"
+    node = next(p for p in job["steps"] if str(p.get("uses", "")).startswith("actions/setup-node"))
+    assert str(node["with"]["node-version"]) == "20", "«e2e» tiene que correr con Node 20, el del Dockerfile"
+    instala = [o for o in ordenes if "pip install" in o]
+    assert instala and all("--require-hashes" in o and "requirements-dev.lock" in o for o in instala), (
+        f"«e2e» instala el backend fuera del bloqueo con hashes: {instala}"
+    )
+    assert any(o.strip() == "npm ci" for o in ordenes), "«e2e» no instala el frontend con `npm ci`"
+    assert any("playwright install" in o and "chromium" in o and "--with-deps" in o for o in ordenes), (
+        "«e2e» no instala el navegador de Playwright con sus dependencias del sistema"
+    )
+    corre = [o for o in ordenes if "playwright test" in o]
+    assert corre, "«e2e» no corre `playwright test`"
+    assert all("--retries" not in o and "--grep " not in o for o in corre), (
+        "«e2e» reintenta o filtra pruebas: un reintento esconde la dependencia del orden que la suite busca"
+    )
+    assert str(job.get("env", {}).get("E2E_PYTHON")), "«e2e» no dice con qué Python siembra el globalSetup (E2E_PYTHON)"
+    # El informe sube si algo falla, y se conserva 7 días.
+    subida = next((p for p in job["steps"] if str(p.get("uses", "")).startswith("actions/upload-artifact")), None)
+    assert subida is not None, "«e2e» no sube el informe ni las trazas cuando falla"
+    assert str(subida.get("if", "")).replace(" ", "") in ("failure()", "${{failure()}}", "${{!cancelled()}}"), (
+        f"la subida del informe de «e2e» no depende de que falle: if={subida.get('if')!r}"
+    )
+    assert str(subida["with"].get("retention-days")) == "7", "el informe de «e2e» tiene que conservarse 7 días"
