@@ -44,6 +44,7 @@ from sqlalchemy.sql import Update
 
 from app.models.message import Message
 from app.models.preference import Preference
+from app.models.safety_event import SafetyEvent
 from app.models.session import Session
 from app.models.system_config import SystemConfig
 from app.repositories.message_repository import MessageRepository
@@ -95,14 +96,18 @@ class BaseDeLaPeticion(FakeAsyncSession):
         sesion: Session | None = None,
         preferencias: Preference | None = None,
         config: list[SystemConfig] | None = None,
+        eventos: list[SafetyEvent] | None = None,
     ) -> None:
-        super().__init__()
+        super().__init__(eventos=eventos)
         self.sesion = sesion
         self.preferencias = preferencias
         self.config = list(config or [])
 
     async def execute(self, stmt: Any) -> FakeResult:
-        await super().execute(stmt)  # abre la transacción y guarda la sentencia, como la real
+        # Abre la transacción y guarda la sentencia, como la real. Las lecturas de
+        # `safety_events` (la de la segunda capa, decisión 83) las sirve tal cual:
+        # los eventos de antes y los que se han añadido en la petición.
+        resultado = await super().execute(stmt)
         if isinstance(stmt, Update):
             # El título automático es un UPDATE condicionado
             # (`titular_si_no_tiene_nombre`, 2026-09-26): basta con decir que
@@ -120,6 +125,8 @@ class BaseDeLaPeticion(FakeAsyncSession):
             return FakeResult([fila for fila in self.added if isinstance(fila, Message)])
         if entidad is SystemConfig:
             return FakeResult(self.config)
+        if entidad is SafetyEvent:
+            return resultado
         raise NotImplementedError(f"el doble no sirve consultas sobre {entidad}: actualízalo")
 
     async def refresh(self, obj: Any) -> None:
@@ -199,7 +206,29 @@ class ModeloQueMiraLaBase:
         procesados.append(self.envoltura.soltados)
 
 
-def montar(*, save_history: bool, con_nombre: bool = True, checkin: dict | None = None) -> SimpleNamespace:
+class ModeloQueDeriva(ModeloQueMiraLaBase):
+    """Como `ModeloQueMiraLaBase`, pero la respuesta del turno nombra la Línea 106.
+
+    Con eso la segunda capa consulta `safety_events` después del modelo (decisión
+    83). El título se genera como siempre, con sus trozos y sus anotaciones.
+    """
+
+    async def generate_stream(self, messages, system_prompt, config=None, usage_sink=None):
+        if system_prompt != SESSION_TITLE_SYSTEM_PROMPT:
+            yield "Lo que cuentas me importa mucho. Si lo necesitas, llama a la Línea 106."
+            return
+        async for trozo in super().generate_stream(messages, system_prompt, config, usage_sink):
+            yield trozo
+
+
+def montar(
+    *,
+    save_history: bool,
+    con_nombre: bool = True,
+    checkin: dict | None = None,
+    modelo_cls: type[ModeloQueMiraLaBase] = ModeloQueMiraLaBase,
+    eventos_de_la_sesion: list[dict] | None = None,
+) -> SimpleNamespace:
     usuario = make_user()
     sesion = make_session(usuario.id)
     # Con nombre puesto, `_maybe_title_session` no vuelve a llamar al modelo.
@@ -208,8 +237,12 @@ def montar(*, save_history: bool, con_nombre: bool = True, checkin: dict | None 
     base = BaseDeLaPeticion(
         sesion=sesion,
         preferencias=Preference(user_id=usuario.id, save_history=save_history, checkin_enabled=True),
+        eventos=[
+            SafetyEvent(user_id=usuario.id, session_id=sesion.id, event_type="risk_detected", payload=payload)
+            for payload in eventos_de_la_sesion or []
+        ],
     )
-    modelo = ModeloQueMiraLaBase(base)
+    modelo = modelo_cls(base)
     modelo.envoltura = EnvolturaQueCuenta(modelo)
     # Como `session_router._get_chat_service`: una sola sesión de base para toda
     # la petición, y los guardrails y las líneas de crisis leyendo del mismo
@@ -366,6 +399,32 @@ async def test_el_titulado_no_retiene_conexion():
 
     await enviar(h)
 
+    titulado = [ll for ll in h.modelo.llamadas if ll["system_prompt"] == SESSION_TITLE_SYSTEM_PROMPT]
+    assert len(titulado) == 1, "no se llegó a pedir el título: la prueba no midió nada"
+    sin_transaccion_mientras_genera(titulado[0])
+
+
+async def test_la_consulta_de_la_segunda_capa_no_retiene_la_conexion_al_titular():
+    """La segunda capa lee `safety_events` después del modelo (decisión 83), y el titulado vuelve a esperarlo.
+
+    Con una derivación anterior a la 106 en la conversación, la de este turno no
+    escribe nada: la lectura queda sin confirmar hasta que se guarda la respuesta,
+    y su `commit()` tiene que llegar antes de pedir el título.
+    """
+    h = montar(
+        save_history=True,
+        con_nombre=False,
+        modelo_cls=ModeloQueDeriva,
+        eventos_de_la_sesion=[{"filter": "derivacion", "severity": 5, "lineas_nombradas": ["106"]}],
+    )
+
+    await enviar(h)
+
+    consultas = [s for s in h.base.statements if s.column_descriptions[0]["entity"] is SafetyEvent]
+    assert consultas, "la segunda capa no consultó los eventos de la conversación: la prueba no midió nada"
+    assert not [fila for fila in h.base.added if isinstance(fila, SafetyEvent)], (
+        "la premisa falló: la 106 ya estaba derivada y no tenía que escribirse otro evento"
+    )
     titulado = [ll for ll in h.modelo.llamadas if ll["system_prompt"] == SESSION_TITLE_SYSTEM_PROMPT]
     assert len(titulado) == 1, "no se llegó a pedir el título: la prueba no midió nada"
     sin_transaccion_mientras_genera(titulado[0])

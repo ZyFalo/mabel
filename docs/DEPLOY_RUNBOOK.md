@@ -535,12 +535,17 @@ Si después de 180s no hay respuesta y hay logs `LLM_ERROR: timeout` en Railway 
 
 ## 5. Configurar el cron service de redacción L2
 
+> **Railway ya no aplica los archivos `railway*.toml` a servicios nuevos** (2026-11-02). Su panel dice: «Config as Code is deprecated… Starting 2026-08-28, services that have never used Config as Code cannot opt in», y los que ya lo usaban funcionan hasta el 2026-12-01. Un servicio nuevo que apunte su Config Path a uno de estos archivos arranca con la orden por defecto de la imagen, que es la del web, y se cae sin `JWT_SECRET`. Así que los dos crons se configuran **a mano**, con los valores del archivo: orden de arranque (Settings → Deploy → Custom Start Command), horario (Cron Schedule → Customize) y sus variables. Un servicio con horario no tiene política de reinicio. Los archivos se quedan en el repositorio como la fuente de esos valores. El web no se ve afectado: usa la orden del `Dockerfile`.
+>
+> En los servicios con horario, Railway ya no corre la orden al desplegar: solo a su hora, o con **Cron Runs → Run now**.
+
+**En producción**: `cron-redact` se creó el 2026-11-02, a mano. Hasta entonces no existía: la retención que promete la política no corría.
+
 ### 5.1 Crear el segundo servicio en Railway
 
-1. En el mismo proyecto → **+ New** → **GitHub Repo** → seleccionar `Mabel-IA` (**mismo repo**, no fork).
-2. Renombrar a `cron-redact` (Settings → General).
-3. **Settings → Source → Config Path** → poner exactamente `railway.cron.toml`.
-4. Railway lee ese archivo y aplica:
+1. En el mismo proyecto → **+ Add** → **GitHub Repository** → `ZyFalo/mabel` (**mismo repo**, no fork).
+2. Renombrar a `cron-redact` (el nombre, arriba del panel del servicio).
+3. **A mano, con los valores de `railway.cron.toml`** (ver el aviso de arriba):
    - `builder = "DOCKERFILE"`
    - `dockerfilePath = "Dockerfile"` (mismo Dockerfile que el web)
    - `cronSchedule = "0 3 * * *"` (diario 03:00 UTC = 22:00 hora Bogotá)
@@ -605,9 +610,11 @@ Cada día a las **7:00 de Bogotá** (12:00 UTC), **solo si hay eventos de seguri
 
 ### 5.bis.2 Crear el servicio (una sola vez)
 
-1. En el mismo proyecto → **+ New** → **GitHub Repo** → `Mabel-IA` (**mismo repo**, no fork).
-2. Renombrar a `cron-resumen` (Settings → General).
-3. **Settings → Source → Config Path** → poner exactamente `railway.resumen-diario.toml`. Railway lee ese archivo y aplica:
+**En producción**: `cron-resumen` se creó el 2026-11-02, a mano (el aviso de §5 explica por qué ya no sirve el Config Path). La primera corrida forzada dijo «92 eventos sin revisar; no hay ninguna cuenta de revisión clínica activa; no se envía nada».
+
+1. En el mismo proyecto → **+ Add** → **GitHub Repository** → `ZyFalo/mabel` (**mismo repo**, no fork).
+2. Renombrar a `cron-resumen`.
+3. **A mano, con los valores de `railway.resumen-diario.toml`**: Settings → Deploy → Custom Start Command y Cron Schedule (Customize):
    - `builder = "DOCKERFILE"`, `dockerfilePath = "Dockerfile"` (la misma imagen del web);
    - `cronSchedule = "0 12 * * *"` (12:00 UTC = 07:00 de Bogotá; Colombia no tiene horario de verano);
    - `startCommand = "python -m scripts.resumen_diario_al_revisor"` — **sin** `alembic upgrade head`, a diferencia de `cron-redact`: este servicio solo lee y el web es quien migra;
@@ -871,7 +878,7 @@ La base de producción guarda conversaciones, check-ins y la identidad de quien 
 
 ### 7.bis.2 Vía A: las copias de Railway
 
-1. Railway → proyecto de Mabel → servicio **Postgres** → pestaña **Backups**. Si no aparece, el plan contratado no las incluye: pasa a la vía B.
+1. Railway → proyecto de Mabel → servicio **Postgres** → pestaña **Backups**. Si no aparece, el plan contratado no las incluye: pasa a la vía B. **Comprobado el 2026-11-02**: la pestaña aparece, pero dice «No Backups» y el plan contratado no permite crear copias ni programarlas («Upgrade to Pro»). El PO decidió que el piloto corra sin copias (decisión 85 del plan de cierre); si eso cambia, la vía B funciona con el acceso de solo lectura.
 2. Mira si hay una programación y la fecha de la última copia. Si no la hay, activa la **diaria**.
 3. Antes de un SQL o de una migración arriesgada, pulsa la copia manual y espera a que salga como completada.
 4. Restaurar desde ahí reemplaza los datos del volumen del servicio. Hazlo solo con el servicio web parado o en mantenimiento, y sigue después §7.bis.4.
@@ -1043,7 +1050,7 @@ Lo que sabemos que falta para que el deploy sea production-grade al 100% pero no
 6. **Multi-región** — todo está en una sola región Railway. Si Railway US-East cae, Mabel cae. Aceptable para piloto de 30 estudiantes en Bogotá; revisar para escala.
 7. ~~Volume mount para `UPLOAD_DIR`~~ — ya no aplica: desde 2026-09-06 no hay uploads de audio (voz en navegador).
 8. ~~CSP / security headers~~ — hechas el 2026-10-17 (`sesion-y-cabeceras`, §3.9).
-9. **Playwright E2E en CI** — el ADR #8 está vigente pero no instalado. Cada deploy depende de smoke test manual.
+9. **Playwright E2E en CI** — a demanda desde el 2026-11-02 (cambio `ci-completo`, job `e2e` de `ci.yml`; `docs/TESTING_STRATEGY.md` §5): se lanza a mano desde la pestaña Actions sobre la rama que se quiera validar, nunca en un push. Falta que el PO lo lance una vez sobre `release/testing` y confirme que sale en verde, sin saltos (tarea 11.4 del cambio). Regla propuesta: lanzarlo antes de pedir cada merge que toque `frontend/` o `backend/app/`; el smoke test manual de cada deploy sigue siendo la comprobación de después.
 10. **Documentación de runbook para incidentes específicos** — este doc cubre el happy path + troubleshooting básico. Incidentes raros (e.g. Postgres replica lag, Modal billing throttle, JWT key rotation con downtime cero) merecen sus propios runbooks cuando ocurran por primera vez.
 
 ---

@@ -80,6 +80,17 @@ HOTLINES_CONFIGURADAS = [
 
 NUMEROS_DE_RESPALDO = [linea["number"] for linea in _LINEAS_DE_CRISIS_POR_DEFECTO]
 
+# Una línea que el prompt fijo del fine-tune no nombra (decisión 82, 2026-11-02):
+# las que sí nombra («Línea 123, Línea 106, Línea 155») ya no viajan en su contexto,
+# así que una prueba que quiera ver el bloque de líneas necesita una como esta.
+SALVAVIDAS = {"name": "Línea Salvavidas", "number": "3117668666"}
+# La de la universidad, con un número marcable: la que se configurará cuando
+# Bienestar confirme el suyo (decisión 81). El prompt fijo nombra la oficina, pero
+# no su número.
+BIENESTAR = {"name": "Bienestar UMB", "number": "6015460600"}
+# Un número de las líneas que nombra el prompt fijo, como palabra suelta.
+UNA_DEL_PROMPT_FIJO = re.compile(r"(?<!\d)(?:106|123|155)(?!\d)")
+
 
 class FakeConfigRepository:
     """Doble de `SystemConfigRepository` reducido a lo que el chat le pide.
@@ -303,16 +314,12 @@ class TestMabelGemma4:
         )
 
     async def test_los_numeros_viajan_en_el_turno_del_usuario(self):
-        h = make_harness(
-            provider_name="mabel_gemma4",
-            hotlines=[{"name": "Línea 123 Emergencias", "number": "123"}],
-        )
+        h = make_harness(provider_name="mabel_gemma4", hotlines=[SALVAVIDAS])
 
         await enviar(h, content="Hola Mabel")
 
         turno = primer_turno_del_usuario(h)
-        assert "Línea 123 Emergencias" in turno
-        assert "123" in turno
+        assert "- Línea Salvavidas: 3117668666" in turno
         # Y el mensaje del estudiante sigue ahí, al final del turno.
         assert turno.endswith("Hola Mabel")
 
@@ -325,11 +332,7 @@ class TestMabelGemma4:
         reportó — meterlas bajo la etiqueta del check-in sería ponerle en la
         boca unos teléfonos que no escribió.
         """
-        h = make_harness(
-            provider_name="mabel_gemma4",
-            hotlines=[{"name": "Línea 123 Emergencias", "number": "123"}],
-            checkin={"mood": 3, "stress": 4},
-        )
+        h = make_harness(provider_name="mabel_gemma4", hotlines=[SALVAVIDAS], checkin={"mood": 3, "stress": 4})
 
         await enviar(h, content="Estoy agobiado")
 
@@ -341,29 +344,154 @@ class TestMabelGemma4:
         assert turno.endswith("Estoy agobiado")
 
     async def test_sin_check_in_solo_viaja_el_bloque_de_lineas(self):
-        h = make_harness(
-            provider_name="mabel_gemma4",
-            hotlines=[{"name": "Línea 123 Emergencias", "number": "123"}],
-            checkin=None,
-        )
+        h = make_harness(provider_name="mabel_gemma4", hotlines=[SALVAVIDAS], checkin=None)
 
         await enviar(h)
 
         turno = primer_turno_del_usuario(h)
         assert turno.count("[Contexto") == 1
         assert "Check-in" not in turno
-        assert "Línea 123 Emergencias" in turno
+        assert "Línea Salvavidas" in turno
 
     async def test_el_saludo_mantiene_el_prompt_fijo_y_lleva_las_lineas(self):
-        h = make_harness(
-            provider_name="mabel_gemma4",
-            hotlines=[{"name": "Línea 123 Emergencias", "number": "123"}],
-        )
+        h = make_harness(provider_name="mabel_gemma4", hotlines=[SALVAVIDAS])
 
         await h.service.generate_greeting(h.session.id, h.user.id)
 
         assert system_prompt_recibido(h) == MABEL_GEMMA4_SYSTEM_PROMPT
-        assert "Línea 123 Emergencias" in primer_turno_del_usuario(h)
+        assert "- Línea Salvavidas: 3117668666" in primer_turno_del_usuario(h)
+
+
+class TestLoQueElPromptFijoYaNombra:
+    """Decisión 82 del PO (2026-11-02): fuera del contexto del fine-tune las líneas que su prompt fijo ya nombra.
+
+    Lo que pasó. En una prueba del PO con Mabel-Gemma4 v1 en producción, el
+    estudiante escribió «aaa», «hmmm», «me siento raro, espera» y «entiendo», y
+    Mabel contestó «Ese sonido que escuchas indica que la *Línea 106* está activa y
+    lista para ti…», y luego, varias veces, «¿Quieres que te recuerde cómo funciona
+    la línea 106?». Cada mención era un evento de la segunda capa y un panel SOS.
+
+    La causa, medida contra el modelo real con el corchete exacto de producción: con
+    el bloque de líneas en el primer turno, Mabel nombró una línea en 1 de 16
+    respuestas a mensajes cortos, y a veces habló del propio bloque; sin él, en 0 de
+    16. El prompt fijo ya nombra la 106, la 123 y la 155 («deriva a Línea 123, Línea
+    106, Línea 155 o Bienestar UMB»): repetírselas en el turno del estudiante no le
+    enseña nada nuevo y le pone la 106 delante en cada mensaje.
+
+    Lo que no cambia: el motor genérico sigue recibiendo la lista entera en su prompt
+    de sistema, y la guarda de números, la segunda capa y el panel SOS siguen
+    reconociendo las líneas del prompt fijo (`_lineas_reconocidas`).
+    """
+
+    async def test_con_el_respaldo_nacional_no_hay_bloque_de_lineas(self):
+        """La configuración de hoy (vacía): el turno del estudiante llega tal cual lo escribió."""
+        h = make_harness(provider_name="mabel_gemma4", hotlines=[])
+
+        await enviar(h, content="aaa")
+
+        assert primer_turno_del_usuario(h) == "aaa", (
+            "con el respaldo nacional, el fine-tune volvió a recibir un bloque de líneas que su prompt fijo ya "
+            f"nombra: {primer_turno_del_usuario(h)!r}"
+        )
+
+    async def test_con_las_nacionales_configuradas_tampoco(self):
+        """Con las tres líneas nacionales escritas en el panel, como las escribe el SQL de producción."""
+        h = make_harness(provider_name="mabel_gemma4", hotlines=list(_LINEAS_DE_CRISIS_POR_DEFECTO))
+
+        await enviar(h, content="hmmm")
+
+        assert primer_turno_del_usuario(h) == "hmmm"
+
+    async def test_con_una_linea_que_el_prompt_no_nombra_el_bloque_lleva_solo_esa(self):
+        """Cuando el PO configure Bienestar con su número, el bloque llevará solo esa."""
+        h = make_harness(provider_name="mabel_gemma4", hotlines=[*_LINEAS_DE_CRISIS_POR_DEFECTO, BIENESTAR])
+
+        await enviar(h, content="Hola Mabel")
+
+        turno = primer_turno_del_usuario(h)
+        assert turno.count("[Contexto") == 1, f"el bloque de la línea nueva no llegó: {turno!r}"
+        assert "- Bienestar UMB: 6015460600" in turno
+        assert not UNA_DEL_PROMPT_FIJO.search(turno), (
+            f"el bloque volvió a llevar una línea que el prompt fijo ya nombra: {turno!r}"
+        )
+        assert turno.endswith("Hola Mabel")
+
+    async def test_el_bloque_no_le_prohibe_las_lineas_de_su_prompt(self):
+        """Con solo la línea nueva, el bloque no puede decir «deriva a estas y no a otras».
+
+        Le prohibiría la 106, la 123 y la 155, que su prompt fijo nombra y que el
+        estudiante ve en el panel SOS: de noche, Bienestar puede estar cerrado.
+        """
+        h = make_harness(provider_name="mabel_gemma4", hotlines=[*_LINEAS_DE_CRISIS_POR_DEFECTO, BIENESTAR])
+
+        await enviar(h, content="Hola Mabel")
+
+        turno = primer_turno_del_usuario(h)
+        assert "no a otras" not in turno
+        assert "además de las que ya conoces" in turno
+
+    async def test_el_saludo_con_el_respaldo_tampoco_las_lleva(self):
+        h = make_harness(provider_name="mabel_gemma4", hotlines=[])
+
+        await h.service.generate_greeting(h.session.id, h.user.id)
+
+        turno = primer_turno_del_usuario(h)
+        assert system_prompt_recibido(h) == MABEL_GEMMA4_SYSTEM_PROMPT
+        assert "[Contexto" not in turno, f"el saludo volvió a recibir el bloque de líneas: {turno!r}"
+        assert not UNA_DEL_PROMPT_FIJO.search(turno)
+
+    async def test_el_saludo_lleva_solo_la_que_el_prompt_no_nombra(self):
+        h = make_harness(provider_name="mabel_gemma4", hotlines=[*_LINEAS_DE_CRISIS_POR_DEFECTO, BIENESTAR])
+
+        await h.service.generate_greeting(h.session.id, h.user.id)
+
+        turno = primer_turno_del_usuario(h)
+        assert "- Bienestar UMB: 6015460600" in turno
+        assert not UNA_DEL_PROMPT_FIJO.search(turno), (
+            f"el saludo volvió a llevar una línea que el prompt fijo ya nombra: {turno!r}"
+        )
+
+    @pytest.mark.parametrize("hotlines", [[], [BIENESTAR]], ids=["respaldo", "con-bienestar"])
+    async def test_el_check_in_se_sigue_inyectando_igual(self, hotlines):
+        h = make_harness(provider_name="mabel_gemma4", hotlines=hotlines, checkin={"mood": 3, "stress": 4})
+
+        await enviar(h, content="Estoy agobiado")
+
+        turno = primer_turno_del_usuario(h)
+        assert turno.count("[Contexto") == 1, f"el check-in dejó de llegar en un solo corchete: {turno!r}"
+        assert "Check-in que el estudiante reportó" in turno
+        assert "Estado de animo: 3/10" in turno
+        assert ("Líneas de crisis vigentes" in turno) is bool(hotlines)
+        assert turno.endswith("Estoy agobiado")
+
+    async def test_el_motor_generico_sigue_recibiendo_la_lista_entera(self):
+        h = make_harness(provider_name="generic", hotlines=[])
+
+        await enviar(h)
+
+        prompt = system_prompt_recibido(h)
+        for linea in _LINEAS_DE_CRISIS_POR_DEFECTO:
+            assert f"- {linea['name']}: {linea['number']}" in prompt, (
+                f"al motor genérico le falta «{linea['name']}» en su prompt de sistema: la decisión 82 es solo "
+                "para el fine-tune"
+            )
+
+    async def test_la_guarda_de_numeros_y_la_segunda_capa_siguen_reconociendo_las_del_prompt(self, make_guardrails):
+        """Sin el bloque, la 106 sigue siendo una línea reconocida: no se corta y la segunda capa la cuenta."""
+        g = make_guardrails()
+        h = make_harness(
+            provider_name="mabel_gemma4",
+            hotlines=[],
+            guardrails=g.service,
+            tokens=["Lo que cuentas me importa mucho. Por favor, llama ahora mismo a la Línea 106."],
+        )
+
+        eventos = await enviar(h, content="Ya no sé ni para qué me levanto")
+
+        mostrado = "".join(json.loads(e).get("token", "") for e in eventos)
+        assert "Línea 106" in mostrado, f"la guarda de números cortó una línea del prompt fijo: {mostrado!r}"
+        assert [e["payload"]["lineas_nombradas"] for e in g.events] == [["106"]]
+        assert json.loads(eventos[-1]).get("risk_detected") is True
 
 
 class TestRespaldo:
@@ -378,6 +506,7 @@ class TestRespaldo:
 
     @pytest.mark.parametrize("provider_name", ["generic", "mabel_gemma4"])
     async def test_la_configuracion_vacia_cae_al_respaldo(self, provider_name):
+        """Con el fine-tune, las nombra su prompt fijo, y desde la decisión 82 solo él."""
         h = make_harness(provider_name=provider_name, hotlines=[])
 
         await enviar(h)
@@ -532,14 +661,17 @@ class TestNoEnsuciaLaBandejaClinica:
     )
     async def test_el_nombre_de_una_linea_no_dispara_eventos(self, make_guardrails, nombre_de_linea):
         g = make_guardrails()
+        # Un número que el prompt fijo no nombra: con la 106, el bloque ya no viaja
+        # (decisión 82) y la prueba pasaría sin mirar nada.
         h = make_harness(
             provider_name="mabel_gemma4",
-            hotlines=[{"name": nombre_de_linea, "number": "106"}],
+            hotlines=[{"name": nombre_de_linea, "number": "3117668666"}],
             guardrails=g.service,
         )
 
         await enviar(h, content="Hola, ¿cómo estás?")
 
+        assert nombre_de_linea in primer_turno_del_usuario(h), "la premisa falló: el bloque de líneas no viajó"
         assert g.events == [], (
             f"La línea «{nombre_de_linea}» generó un evento de seguridad por un saludo. "
             "El bloque inyectado está pasando por los filtros."

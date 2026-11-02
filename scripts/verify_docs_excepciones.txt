@@ -31,7 +31,6 @@ docs/FRONTEND_COMPONENTS.md | constants/auth.ts | Archivo retirado el 2026-11-02
 docs/PLAN_DE_MITIGACION_2026-09-24.md | tests/test_datos_de_investigacion.py | Prueba retirada el 2026-10-18 con las tablas que vigilaba (cambio `retiro-del-estudio`); el plan histórico cita la que implementó el hallazgo Muerto-2.
 
 # --- Archivos planeados que todavía no existen ----------------------------------
-docs/AUDITORIA_CODIGO_2026-09-24.md | backend/scripts/sembrar_e2e.py | Lo propone la auditoría (CAL2-04) y lo crea el grupo 7 de `ci-completo`; al crearlo, quitar esta línea.
 docs/AUDITORIA_CODIGO_2026-09-24.md | tests/test_capas.py | Propuesta de la auditoría para el cambio `capas-y-transacciones` (⑩); al crearlo, quitar esta línea.
 docs/FASE_10_PWA_TESTING_SPEC.md | .github/workflows/test.yml | Especificación de la fase 10, que nunca se hizo con ese nombre: el CI es `ci.yml`.
 docs/FASE_9_AVATAR_3D_SPEC.md | frontend/src/components/avatar3d/VrmModel.tsx | Especificación de la fase 9 (avatar 3D), pendiente.

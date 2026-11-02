@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures'
-import { respuestaDelSaludo } from './apoyo'
+import { respuestaDelSaludo, CLAVE, CORREO } from './apoyo'
 
 /**
  * La cabecera de una conversación es la misma en el chat y en el modo voz.
@@ -14,8 +14,6 @@ import { respuestaDelSaludo } from './apoyo'
  */
 
 const API = 'http://localhost:8000/api/v1'
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 const CAPTURAS = process.env.CAPTURAS_DIR
 
 test.describe.configure({ mode: 'serial', timeout: 90000 })

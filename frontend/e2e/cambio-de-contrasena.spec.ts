@@ -18,7 +18,7 @@ import { rellenarCambioDeContrasena } from './apoyo'
  * pruebas del servidor (`backend/tests/test_sesiones_revocables.py`) y del
  * diálogo (`cambio-de-contrasena.test.tsx`) miran cada lado por separado.
  *
- * Con una cuenta creada para la prueba, nunca la compartida de `E2E_EMAIL`:
+ * Con una cuenta creada para la prueba, nunca la compartida de `cuenta-de-pruebas.json`:
  * cambiarle la contraseña a esa dejaría sin entrar a las demás pruebas. Al
  * terminar se borra.
  */

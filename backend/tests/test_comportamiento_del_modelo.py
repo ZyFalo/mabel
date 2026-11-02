@@ -525,6 +525,9 @@ class TestLaVentana:
         turnos más viejos salen hasta que el contexto cabe con el tope de la
         respuesta, y el mensaje del estudiante no sale nunca."""
         sesion = make_session(uuid.uuid4())
+        # Con check-in, para que haya contexto de la sesión: con el respaldo nacional
+        # el fine-tune ya no recibe bloque de líneas (decisión 82).
+        sesion.checkin_payload = {"mood": 4, "stress": 3}
         modelo = ModeloQueAnota()
         servicio, mensajes = montar(sesion, modelo)
         mensajes.creados.extend(
@@ -547,8 +550,8 @@ class TestLaVentana:
         assert contenidos[-1].endswith("Me siento mejor, gracias"), "el mensaje del estudiante salió del contexto"
         assert not [c for c in contenidos if "dejan" in c], "la degeneración sigue en el contexto"
         assert "Aquí estoy. ¿Cómo te sientes?" in contenidos, "salieron turnos que cabían"
-        assert "Línea" in enviado["messages"][0]["content"], (
-            "el contexto de la sesión (líneas de crisis) no quedó en el primer turno que se manda"
+        assert "Check-in que el estudiante reportó" in enviado["messages"][0]["content"], (
+            "el contexto de la sesión (el check-in) no quedó en el primer turno que se manda"
         )
 
     async def test_sin_historial_el_contexto_firmado_cabe_en_la_ventana(self, monkeypatch):

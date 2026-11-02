@@ -4,6 +4,8 @@ import {
   buscarSolapamientos,
   entrarComoEstudiante,
   eventoDelSaludo,
+  CLAVE,
+  CORREO,
 } from './apoyo'
 
 /**
@@ -33,8 +35,6 @@ import {
 
 const API = 'http://localhost:8000/api/v1'
 const MODELO_FALSO = process.env.E2E_MODELO_FALSO ?? 'http://127.0.0.1:8031'
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 /** Lo que responde el modelo falso a un saludo (`modelo-falso.mjs`). */
 const SALUDO = 'Hola, soy Mabel. Gracias por contarme cómo llegas hoy. ¿Qué te gustaría conversar?'
 

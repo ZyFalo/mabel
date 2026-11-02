@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type * as Axe from 'axe-core'
-import { inyectarAxe } from './apoyo'
+import { CUENTA, inyectarAxe } from './apoyo'
 
 /**
  * Lo que comparten las pruebas del panel de administración.
@@ -82,6 +82,28 @@ export async function entrarComoPersonal(page: Page, rol: RolDePersonal) {
     },
     [sesion.token, JSON.stringify(sesion.user)],
   )
+}
+
+/**
+ * El botón que abre la ficha del segundo estudiante de la siembra, buscado por su correo.
+ *
+ * Hasta el 2026-11-02 las pruebas abrían «la primera fila» del listado de Usuarios, y
+ * lo que eso abría dependía de los datos: el listado va por fecha de alta, la más
+ * nueva primero, así que cualquier cuenta que se registrara después (o el relleno de
+ * la siembra) cambiaba qué ficha se medía, y una cuenta de personal no tiene las
+ * mismas acciones que un estudiante. El correo lo fija la siembra
+ * (`cuenta-de-pruebas.json`), y es el único dato que el listado deja buscar entero.
+ */
+export async function botonDeLaFichaDelSegundoEstudiante(page: Page): Promise<Locator> {
+  const { email } = CUENTA.segundo_estudiante
+  await page.getByPlaceholder(/Email o nombre/).fill(email)
+  const boton = page.getByRole('button', { name: /abrir la ficha/ })
+  await expect(
+    boton,
+    `el listado de Usuarios no tiene a ${email}, el segundo estudiante que deja la siembra ` +
+      '(backend/scripts/sembrar_e2e.py): la base no está sembrada',
+  ).toHaveCount(1)
+  return boton
 }
 
 /**

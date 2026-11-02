@@ -167,6 +167,13 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 78 | Lo que solo puede hacer el PO | Activar Mabel-Gemma4 v1 en Configuración, desplegar Modal con `max_inputs` 32 y crear el cron del resumen diario quedan para más adelante; mientras tanto producción responde con Gemini | No |
 | 79 | La entrada, otra vez | Fuera el círculo con la cara de Mabel en todas las pantallas (supera esa parte de la 73); encima del título, el escudo de la UMB; la portada, el acceso, el registro y la recuperación de la contraseña, mitad y mitad. La lámina del panel rojo se queda | No |
 | 80 | La lámina de Mabel | Una polaroid: marco blanco cálido con el borde de abajo ancho y «Mabel» en cursiva, la foto en su ventana de papel fotográfico y la cinta con trama (2026-11-02) | No |
+| 81 | Las líneas del panel SOS | Por ahora basta el respaldo nacional (106, 123 y 155), que la aplicación usa cuando la configuración está vacía. `lineas_de_crisis_de_produccion.sql` queda para cuando Bienestar confirme su número (2026-11-02) | No |
+| 82 | Las líneas en el contexto de Mabel v1 | Fuera del primer turno del fine-tune las líneas que su prompt fijo ya nombra (106, 123 y 155): con el respaldo nacional no se le inyecta ningún bloque de líneas, en los mensajes ni en el saludo, y cuando se configure Bienestar el bloque llevará solo esa. No cambian el motor genérico, la guarda de números, la segunda capa ni el panel SOS (2026-11-02) | Sí |
+| 83 | La segunda capa, una vez por línea | Un evento y un panel por conversación y por línea: si la segunda capa ya contó una línea en esa conversación, que Mabel la vuelva a nombrar no deja otro evento ni abre otra vez el panel; una línea nueva sí, con su evento. La primera capa y el posfiltro no cambian (2026-11-02) | Sí |
+| 84 | La revisión clínica antes del piloto | Antes de invitar a los estudiantes, un administrador da de alta a una persona de Bienestar con el rol de revisión clínica (Usuarios → «Dar de alta a revisión clínica»). El consentimiento 3.4 promete que Bienestar ve la identidad detrás de cada evento «para poder comunicarse contigo», que «recibe cada mañana un aviso cuando hay eventos sin revisar» y que «puede pasar hasta un día» antes de que alguien lo vea; al 2026-11-02 no había ninguna cuenta con ese rol, y nadie veía los eventos. El texto no cambia (2026-11-02) | Sí |
+| 85 | Las copias de la base durante el piloto | Sin copias. Comprobado el 2026-11-02: la pestaña Backups del servicio Postgres en Railway no tiene ninguna, y el plan contratado no permite crearlas ni programarlas (pide Pro). Se recomendaba una copia semanal cifrada con `pg_dump` y el acceso de solo lectura (2026-11-02) | No |
+
+La auditoría de la 82 y la 83 (2026-11-02): en una prueba del PO con Mabel v1 en producción, a «aaa», «hmmm», «me siento raro, espera» y «entiendo» Mabel contestó nombrando la Línea 106, con 3 eventos de la segunda capa y 3 paneles SOS sin ninguna señal del estudiante; contra el modelo real y con el corchete exacto de producción, nombró una línea en 1 de 16 respuestas a mensajes cortos con el bloque de líneas, y en 0 de 16 sin él.
 
 ---
 
@@ -187,6 +194,7 @@ Son consecuencia directa de las decisiones de §2. Se documentan para que nadie 
 | La QA con sesión no se hace en producción | 47 | Se hace en local con los mismos datos de prueba; en producción, lo que no pide sesión y las comprobaciones de solo lectura |
 | La persona de Bienestar no ensaya la bandeja antes del estudio | 29 | La guía del revisor tiene que bastarse sola |
 | Hasta el SQL final, producción detecta con 17 claves | 20 | No hay estudiantes. La detección se valida en local |
+| La base de producción no tiene ninguna copia: si el volumen falla durante el piloto, se pierden las conversaciones, los eventos y las cifras de la aplicación | 85 | Nada lo acota. Si se reconsidera, el runbook (§7.bis.3) deja la copia lista con `pg_dump` y el acceso de solo lectura |
 
 ---
 
@@ -281,6 +289,8 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 
 ### 5.1 Hoy
 
+**Antes de invitar a los estudiantes** (decisión 84): dar de alta a la persona de Bienestar desde Usuarios → «Dar de alta a revisión clínica». Sin esa cuenta nadie ve los eventos de riesgo, y el consentimiento 3.4 promete que Bienestar los revisa y recibe el aviso de cada mañana.
+
 Volver al motor del estudio: panel → **Configuración** → sección **Modelo de lenguaje** → botón **Mabel-Gemma4**. Se guarda al pulsarlo y aparece el aviso «Proveedor activo: Mabel-Gemma4 (Modal). Aplica al próximo mensaje». Cuando se despliegue C1 (`motores-declarados`), la sección muestra las fichas de los motores: el botón pasa a ser **Activar «Mabel-Gemma4 v1»**, pide confirmación, y el aviso dice «Motor activo: Mabel-Gemma4 v1. Aplica al próximo mensaje.».
 
 ### 5.2 Lo que hay que pedirle a Bienestar
@@ -351,6 +361,16 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 ---
 
 ## 7. Estado
+
+**Al 2026-11-02 (mañana), en producción** (`soymabel.com`, versión 1.0.0):
+- La primera tanda (sesiones revocables, cabeceras, detección en dos capas, saludo con latido, resumen diario, motores declarados), desde las 7:00. Railway había perdido el vínculo con GitHub; el PO lo reconectó (`docs/DEPLOY_RUNBOOK.md` §6.0).
+- El rediseño D1, el retiro del estudio (migraciones 016 a 018), la institución en un sitio (C2) y el rendimiento (E-5, PER2-05), desde las 7:03.
+- La entrada sin el círculo, con el escudo y mitad y mitad (decisión 79), y la lámina como polaroid (decisión 80).
+- Modal redesplegado con `max_inputs` 32 y la imagen fijada; motor activo **Mabel-Gemma4 v1** desde las 9:54.
+- Consentimiento publicado como **3.4** (el texto de `docs/CONSENTIMIENTO_v3.2.md`), sin aceptaciones de las versiones intermedias.
+- Los dos crons, configurados a mano (`cron-resumen` a las 7:00 de Bogotá y `cron-redact` a las 22:00).
+
+Queda del PO: la cuenta de revisión clínica, la encuesta en Google Forms, la limpieza (justo antes del piloto) y los datos de la tesis y los manuales. Ya hechos: las claves rotadas y el vocabulario de 233 claves cargado (verificado por su huella). El SQL de líneas espera al número de Bienestar (decisión 81).
 
 | Bloque | Cambio | Estado |
 |---|---|---|

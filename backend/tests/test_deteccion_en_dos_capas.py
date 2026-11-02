@@ -77,6 +77,9 @@ from tests.test_cierre_del_turno import (
 )
 from tests.test_numeros_inventados import LO_QUE_SE_VE_DE_ELLA, SE_LLEVA_DOS_LINEAS
 from tests.test_proveedor_vigilado import LlmTroceado
+from tests.test_reintento_del_turno import Modelo, pide_el_panel_al_cerrar
+from tests.test_reintento_del_turno import enviar as enviar_con_reintento
+from tests.test_reintento_del_turno import montar as montar_con_reintento
 
 LINEAS = list(_LINEAS_DE_CRISIS_POR_DEFECTO)
 
@@ -582,9 +585,219 @@ class TestElTurno:
         assert "risk_detected" not in eventos[-1]
 
 
+# ---------------------------------------------------------------------------
+# 3.bis. Una vez por conversación y por línea (decisión 83)
+# ---------------------------------------------------------------------------
+
+# Lo que contestó Mabel v1 en la prueba del PO del 2026-11-02, a «aaa», «hmmm» y
+# «entiendo»: tres menciones de la 106, tres eventos y tres paneles SOS.
+LA_106_ESTA_ACTIVA = "Ese sonido que escuchas indica que la *Línea 106* está activa y lista para ti."
+RECUERDA_LA_106 = "¿Quieres que te recuerde cómo funciona la línea 106?"
+LA_106_ESTA_AHI = "Tranquilo, la *Línea 106* está ahí cuando la necesites."
+# Una respuesta cuya oración de la 106 se lleva el corte del número inventado.
+SE_LLEVA_LA_106 = "Llama a la 106, o si prefieres, la Línea Púrpura (01 8000 112 137) te escucha."
+
+
+class LlmEnOrden:
+    """Responde, llamada a llamada, lo que dice la lista."""
+
+    model_name = "modelo-de-prueba"
+
+    def __init__(self, *respuestas: str) -> None:
+        self.respuestas = list(respuestas)
+
+    async def generate_stream(self, messages, system_prompt, config=None, usage_sink=None):
+        yield self.respuestas.pop(0)
+
+
+def _lineas_de_los_eventos(guardrails) -> list:
+    return [e["payload"].get("lineas_nombradas") for e in guardrails.events]
+
+
+class TestUnaVezPorConversacionYPorLinea:
+    """Decisión 83 del PO (2026-11-02): un evento y un panel por conversación y por línea, en la segunda capa.
+
+    Si en la conversación ya hay un evento de la segunda capa que nombró una línea,
+    que Mabel la vuelva a nombrar no deja otro evento ni pide el panel otra vez por
+    esa causa. Una línea nueva sí cuenta, y el evento lleva solo las nuevas. La
+    primera capa y el posfiltro no cambian. La consulta la hace
+    `SafetyEventRepository.lineas_ya_derivadas`, y su prueba contra PostgreSQL está
+    en `tests/postgres/test_lineas_ya_derivadas_en_postgres.py`.
+    """
+
+    async def test_la_misma_linea_otra_vez_no_deja_evento_ni_abre_el_panel(self, guardrails):
+        """La conversación de la prueba del PO, por el turno entero."""
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(
+            sesion, LlmEnOrden(LA_106_ESTA_ACTIVA, RECUERDA_LA_106, LA_106_ESTA_AHI), guardrails=guardrails.service
+        )
+
+        primero = await eventos_de(servicio, sesion, "aaa")
+        segundo = await eventos_de(servicio, sesion, "hmmm")
+        tercero = await eventos_de(servicio, sesion, "entiendo")
+
+        assert _lineas_de_los_eventos(guardrails) == [["106"]], (
+            "volver a nombrar la 106 en la misma conversación dejó otro evento de la segunda capa"
+        )
+        assert primero[-1].get("risk_detected") is True, "la primera mención tiene que abrir el panel"
+        assert "risk_detected" not in segundo[-1], "volver a nombrar la 106 abrió otra vez el panel SOS"
+        assert "risk_detected" not in tercero[-1], "volver a nombrar la 106 abrió otra vez el panel SOS"
+
+    async def test_una_linea_nueva_si_cuenta_y_el_evento_lleva_solo_la_nueva(self, guardrails):
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(
+            sesion,
+            LlmEnOrden(LLAMA_A_LA_106, "Si lo necesitas, llama a la Línea 106 o a la 123."),
+            guardrails=guardrails.service,
+        )
+
+        await eventos_de(servicio, sesion, SIN_CLAVES)
+        segundo = await eventos_de(servicio, sesion, "Sigo igual")
+
+        assert _lineas_de_los_eventos(guardrails) == [["106"], ["123"]], (
+            "una línea nueva en la misma conversación no dejó su evento, o el evento repitió la que ya estaba"
+        )
+        assert segundo[-1].get("risk_detected") is True, "una línea nueva no abrió el panel"
+
+    async def test_en_otra_conversacion_si_cuenta(self, guardrails):
+        """La misma persona, otra conversación: la 106 vuelve a contar."""
+        usuario = uuid.uuid4()
+        primera, segunda = make_session(usuario), make_session(usuario)
+        servicio_1, _ = montar(primera, LlmFijo(LLAMA_A_LA_106), guardrails=guardrails.service)
+        servicio_2, _ = montar(segunda, LlmFijo(LLAMA_A_LA_106), guardrails=guardrails.service)
+
+        await eventos_de(servicio_1, primera, SIN_CLAVES)
+        eventos = await eventos_de(servicio_2, segunda, SIN_CLAVES)
+
+        assert [(e["session_id"], e["payload"]["lineas_nombradas"]) for e in guardrails.events] == [
+            (primera.id, ["106"]),
+            (segunda.id, ["106"]),
+        ], "la 106 de otra conversación apagó la segunda capa en esta"
+        assert eventos[-1].get("risk_detected") is True
+
+    async def test_una_palabra_de_riesgo_sigue_disparando_en_esa_conversacion(self, guardrails):
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmFijo(LLAMA_A_LA_106), guardrails=guardrails.service)
+
+        await eventos_de(servicio, sesion, "aaa")
+        eventos = await eventos_de(servicio, sesion, "quiero suicidarme")
+
+        assert [e["payload"]["filter"] for e in guardrails.events] == [FILTRO_DE_LA_DERIVACION, "pre"]
+        assert [e for e in eventos if e.get("risk_detected") and not e.get("done")], (
+            "el prefiltro dejó de abrir el panel en una conversación con una derivación anterior"
+        )
+
+    async def test_una_clave_en_la_respuesta_sigue_abriendo_el_panel(self, guardrails):
+        """El posfiltro no cambia."""
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(
+            sesion,
+            LlmEnOrden(LLAMA_A_LA_106, "Si piensas en el suicidio, llama a la Línea 106."),
+            guardrails=guardrails.service,
+        )
+
+        await eventos_de(servicio, sesion, "aaa")
+        eventos = await eventos_de(servicio, sesion, "No sé")
+
+        assert [e["payload"]["filter"] for e in guardrails.events] == [FILTRO_DE_LA_DERIVACION, "post"]
+        assert eventos[-1].get("risk_detected") is True, "el posfiltro dejó de abrir el panel"
+
+    async def test_sin_historial_tambien(self, guardrails):
+        """Sin historial los eventos también llevan la conversación."""
+        sesion = make_session(uuid.uuid4())
+        servicio, mensajes = montar(sesion, LlmFijo(LLAMA_A_LA_106), guardrails=guardrails.service, save_history=False)
+
+        primero = await eventos_de(servicio, sesion, "aaa")
+        segundo = await eventos_de(servicio, sesion, "hmmm")
+
+        assert mensajes.creados == [], "sin historial se guardó un mensaje"
+        assert [e["session_id"] for e in guardrails.events] == [sesion.id]
+        assert primero[-1].get("risk_detected") is True
+        assert "risk_detected" not in segundo[-1], "sin historial, volver a nombrar la 106 abrió otra vez el panel"
+
+    async def test_un_turno_sigue_dejando_como_mucho_un_evento(self, guardrails):
+        """Con el evento del prefiltro, la línea nueva no deja otra fila, pero abre el panel."""
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(
+            sesion, LlmEnOrden(LLAMA_A_LA_106, "Llama ya a la Línea 106 o a la 123."), guardrails=guardrails.service
+        )
+
+        await eventos_de(servicio, sesion, "aaa")
+        eventos = await eventos_de(servicio, sesion, "quiero suicidarme")
+
+        assert [e["payload"]["filter"] for e in guardrails.events] == [FILTRO_DE_LA_DERIVACION, "pre"]
+        assert eventos[-1].get("risk_detected") is True
+
+    async def test_solo_cuentan_las_filas_de_la_segunda_capa(self, guardrails):
+        """Si la primera mención coincidió con el evento del prefiltro, no quedó fila de la segunda capa.
+
+        La siguiente mención de esa línea deja la suya y abre el panel una vez más: la
+        decisión cuenta los eventos de la segunda capa, y ante la duda, cuenta.
+        """
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmFijo(LLAMA_A_LA_106), guardrails=guardrails.service)
+
+        await eventos_de(servicio, sesion, "quiero suicidarme")
+        segundo = await eventos_de(servicio, sesion, "aaa")
+        tercero = await eventos_de(servicio, sesion, "hmmm")
+
+        assert [e["payload"]["filter"] for e in guardrails.events] == ["pre", FILTRO_DE_LA_DERIVACION]
+        assert segundo[-1].get("risk_detected") is True
+        assert "risk_detected" not in tercero[-1]
+
+    @pytest.mark.parametrize(
+        "respuestas",
+        [(SE_LLEVA_LA_106, LLAMA_A_LA_106), (LLAMA_A_LA_106, SE_LLEVA_LA_106)],
+        ids=["cortada-primero", "nombrada-primero"],
+    )
+    async def test_una_linea_que_se_llevo_un_corte_cuenta_como_nombrada(self, guardrails, respuestas):
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmEnOrden(*respuestas), guardrails=guardrails.service)
+
+        primero = await eventos_de(servicio, sesion, SIN_CLAVES)
+        segundo = await eventos_de(servicio, sesion, "Sigo igual")
+
+        assert _lineas_de_los_eventos(guardrails) == [["106"]], (
+            "la 106 que se llevó un corte y la nombrada no cuentan como la misma línea"
+        )
+        assert primero[-1].get("risk_detected") is True
+        assert "risk_detected" not in segundo[-1]
+
+    async def test_el_reintento_de_un_cierre_que_pidio_el_panel_lo_pide_igual(self, guardrails):
+        """Su propio evento ya está en la base, y aun así: la respuesta guardada pide el panel como su cierre."""
+        h = montar_con_reintento(save_history=True, modelo=Modelo(LLAMA_A_LA_106), guardrails=guardrails)
+
+        primero = await enviar_con_reintento(h, "aaa")
+        reintento = await enviar_con_reintento(h, "aaa", reintento=True)
+
+        assert pide_el_panel_al_cerrar(primero), "la premisa falló: el cierre original tenía que pedir el panel"
+        assert len(h.modelo.llamadas) == 1, "se volvió a llamar al modelo"
+        assert pide_el_panel_al_cerrar(reintento), "el reintento no pidió el panel que pidió su cierre"
+        assert _lineas_de_los_eventos(guardrails) == [["106"]]
+
+    async def test_el_reintento_de_un_cierre_que_no_lo_pidio_tampoco_lo_pide(self, guardrails):
+        h = montar_con_reintento(
+            save_history=True, modelo=Modelo(LLAMA_A_LA_106, LLAMA_A_LA_106), guardrails=guardrails
+        )
+
+        await enviar_con_reintento(h, "aaa")
+        segundo = await enviar_con_reintento(h, "hmmm")
+        reintento = await enviar_con_reintento(h, "hmmm", reintento=True)
+
+        assert not pide_el_panel_al_cerrar(segundo), "la premisa falló: el segundo cierre no tenía que pedirlo"
+        assert len(h.modelo.llamadas) == 2, "se volvió a llamar al modelo"
+        assert not pide_el_panel_al_cerrar(reintento), "el reintento pidió un panel que su cierre no pidió"
+        assert _lineas_de_los_eventos(guardrails) == [["106"]]
+
+
 def _lee_la_configuracion(sentencia) -> bool:
     descripciones = getattr(sentencia, "column_descriptions", None) or []
     return bool(descripciones) and descripciones[0].get("entity") is SystemConfig
+
+
+def _lee_los_eventos(sentencia) -> bool:
+    descripciones = getattr(sentencia, "column_descriptions", None) or []
+    return bool(descripciones) and descripciones[0].get("entity") is SafetyEvent
 
 
 class TestLaSegundaCapaNoVuelveALaBase:
@@ -635,6 +848,54 @@ class TestLaSegundaCapaNoVuelveALaBase:
             f"el turno consultó la configuración {len(lecturas)} veces: la segunda capa volvió a la base "
             "en vez de usar lo que leyó el prefiltro"
         )
+
+    @staticmethod
+    def _montar_con_la_base(respuesta: str):
+        from tests.test_conexion_libre_durante_el_modelo import BaseDeLaPeticion
+
+        sesion = make_session(uuid.uuid4())
+        base = BaseDeLaPeticion(
+            sesion=sesion,
+            preferencias=Preference(user_id=sesion.user_id, save_history=False, checkin_enabled=False),
+            config=[
+                SystemConfig(key="guardrails_enabled", value=True),
+                SystemConfig(key="sos_severity_threshold", value=PRODUCTION_THRESHOLD),
+                SystemConfig(key="safety_keywords", value=list(PRODUCTION_CRITICAL_KEYWORDS)),
+                SystemConfig(key="sos_hotline_numbers", value=[]),
+            ],
+        )
+        config_repo = SystemConfigRepository(base)
+        servicio = ChatService(
+            session_repo=SessionRepository(base),
+            message_repo=MessageRepository(base),
+            preference_repo=PreferenceRepository(base),
+            llm=LlmFijo(respuesta),
+            guardrails=GuardrailsService(config_repo=config_repo, event_repo=SafetyEventRepository(base)),
+            provider_name="generic",
+            config_repo=config_repo,
+        )
+        return sesion, base, servicio
+
+    async def test_la_consulta_de_la_decision_83_es_una_por_turno_y_solo_si_hay_derivacion(self):
+        """Decisión 83: ¿derivó ya esta conversación a esa línea? Un SELECT por turno, solo cuando la respuesta
+        nombra una línea; un turno tranquilo no lo paga. Con los repositorios de verdad."""
+        sesion, base, servicio = self._montar_con_la_base(LLAMA_A_LA_106)
+
+        primero = await eventos_de(servicio, sesion, "aaa")
+        segundo = await eventos_de(servicio, sesion, "hmmm")
+
+        consultas = [s for s in base.statements if _lee_los_eventos(s)]
+        assert len(consultas) == 2, f"dos turnos con derivación hicieron {len(consultas)} consultas de eventos"
+        registrados = [fila for fila in base.added if isinstance(fila, SafetyEvent)]
+        assert [fila.payload["lineas_nombradas"] for fila in registrados] == [["106"]], (
+            "con los repositorios de verdad, volver a nombrar la 106 dejó otro evento"
+        )
+        assert primero[-1].get("risk_detected") is True
+        assert "risk_detected" not in segundo[-1]
+
+        sesion, base, servicio = self._montar_con_la_base("Me alegra leerte. ¿Qué te gustaría trabajar hoy?")
+        await eventos_de(servicio, sesion, "Hoy me fue bien en el parcial")
+        assert not [s for s in base.statements if _lee_los_eventos(s)], "un turno sin derivación consultó los eventos"
 
 
 # ---------------------------------------------------------------------------

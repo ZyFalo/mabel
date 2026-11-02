@@ -1,0 +1,10 @@
+{
+  "email": "e2e.estudiante@academia.umb.edu.co",
+  "password": "Pruebas-e2e-2026!",
+  "display_name": "Estudiante de pruebas",
+  "segundo_estudiante": {
+    "email": "e2e.segundo@academia.umb.edu.co",
+    "display_name": "Segundo estudiante de pruebas",
+    "cohort": "Grupo de pruebas"
+  }
+}

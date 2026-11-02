@@ -16,6 +16,13 @@ from app.models.base import Base
 # sin que nada fallara.
 TIPO_DE_REPORTE = "user_report"
 
+# El `payload.filter` de los eventos que escribe la segunda capa de la detección
+# (`GuardrailsService.filtro_de_derivacion`, cambio `deteccion-en-dos-capas`): Mabel
+# derivó a una línea de crisis. Vive aquí por lo mismo que `TIPO_DE_REPORTE`: lo
+# escribe la segunda capa y lo lee el repositorio para saber qué líneas ya contaron
+# en una conversación (`SafetyEventRepository.lineas_ya_derivadas`, decisión 83).
+FILTRO_DE_LA_DERIVACION = "derivacion"
+
 # El estado de un evento que nadie ha revisado: el que tiene al nacer (el
 # `server_default` de abajo) y en el que espera a la persona de revisión. Es la
 # regla de «sin revisar», y la cuentan igual el contador del menú lateral

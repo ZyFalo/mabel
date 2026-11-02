@@ -11,10 +11,24 @@ on:
     branches: [master, 'release/**']
   workflow_dispatch:
 
+# El token de los jobs solo lee (cambio `ci-completo`, revisión de código, H3). Sin
+# este bloque toma lo que el repositorio tenga por defecto —en uno viejo, lectura y
+# escritura—, y estos jobs ejecutan código de la rama (un `feat/*`, un pull request)
+# con ese token en el entorno. Ninguno escribe nada en GitHub: hacen checkout,
+# instalan, prueban y suben un artefacto, que va por el servicio de Actions y no por
+# el token. `test_integracion_continua.py` exige este bloque y que ningún job pida
+# escritura: quien necesite que un job escriba cambia esa decisión a la vista.
+permissions:
+  contents: read
+
 # Un empujón nuevo sobre la misma rama cancela la ejecución anterior: no
-# tiene sentido gastar minutos validando un commit que ya quedó atrás.
+# tiene sentido gastar minutos validando un commit que ya quedó atrás. El grupo
+# lleva el evento (cambio `ci-completo`, decisión 12): una corrida manual del job
+# `e2e`, que es la más larga, es de otro evento que los empujones, y un push a la
+# misma rama no la cancela; dos corridas manuales sobre la misma rama sí se
+# cancelan entre sí, como dos pushes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -249,3 +263,113 @@ jobs:
         # OpenSpec mueve `openspec/changes/<cambio>/`: corregir las citas en
         # el mismo commit (`docs/TESTING_STRATEGY.md` §5).
         run: python scripts/verify_docs.py
+
+  e2e:
+    name: Pruebas de extremo a extremo (a demanda)
+    # SOLO A DEMANDA (cambio `ci-completo`, decisión 12): se lanza a mano desde la
+    # pestaña Actions («Run workflow», sobre la rama que se quiera validar), nunca
+    # en un push ni a una hora. Son de 21 a 25 minutos por corrida completa (de 15
+    # a 16 el proyecto `chromium`, unos 6 el `build`, más la instalación) contra la
+    # cuota de un repositorio privado, y un rojo ajeno al código
+    # enseñaría a ignorar el CI. Va en este archivo y no en uno nuevo porque
+    # `workflow_dispatch` solo dispara workflows que existen en la rama por
+    # defecto: así se puede lanzar sobre `release/testing` antes del merge. Ningún
+    # otro job lo espera, y no cambia cuándo corren los demás.
+    # `frontend/playwright.config.ts` levanta la pila entera (el modelo falso, el
+    # backend y Vite) y `frontend/e2e/preparar-la-base.ts` siembra la base antes de
+    # la primera prueba; aquí solo hay que dar la base, los navegadores y el
+    # entorno.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: solo-para-ci-no-es-un-secreto-real
+          POSTGRES_DB: mabel_e2e_prueba
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mabel_e2e_prueba"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    # Todo ficticio, y NINGÚN `secrets.*`: aunque algo se configure mal, esto no
+    # puede llegar a Modal, a Gemini ni al correo. El modelo es el falso de
+    # `frontend/e2e/modelo-falso.mjs` (puerto 8031) y la base, el servicio de este
+    # mismo job, que la siembra migra y deja en un estado conocido. La siembra se
+    # niega ante cualquier base que no sea local y desechable. `E2E_PYTHON` es el
+    # Python con el que el `globalSetup` y el backend de las pruebas se lanzan.
+    env:
+      JWT_SECRET: solo-para-ci-no-es-un-secreto-real
+      DATABASE_URL: postgresql+asyncpg://postgres:solo-para-ci-no-es-un-secreto-real@localhost:5432/mabel_e2e_prueba
+      LLM_BASE_URL: http://127.0.0.1:8031/v1
+      LLM_API_KEY: clave-falsa
+      LLM_MODEL: mabel-falso
+      E2E_PYTHON: python
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.lock
+
+      - name: Instalar el backend
+        working-directory: backend
+        run: pip install --require-hashes -r requirements-dev.lock
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar el frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Instalar el navegador
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+
+      # Sin reintentos (`retries: 0` en la configuración): un reintento
+      # escondería justo la dependencia del orden que la suite existe para
+      # encontrar. El segundo paso corre aunque falle el primero, para que un
+      # rojo cuente todo lo que falla.
+      - name: Pruebas e2e (servidor de desarrollo)
+        working-directory: frontend
+        run: npx playwright test --project=chromium
+
+      - name: Build de producción para la política de contenido
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: |
+          VITE_API_URL=/api/v1 npm run build
+          rm -rf ../backend/static
+          cp -R dist ../backend/static
+
+      - name: Pruebas e2e (build servido por FastAPI)
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        env:
+          E2E_BUILD: '1'
+          PLAYWRIGHT_HTML_REPORT: playwright-report-build
+        run: npx playwright test --project=build --output=test-results-build
+
+      # Solo contienen datos sembrados. Siete días bastan para mirar un rojo.
+      - name: Guardar el informe y las trazas
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-e2e
+          path: |
+            frontend/playwright-report
+            frontend/playwright-report-build
+            frontend/test-results
+            frontend/test-results-build
+          if-no-files-found: ignore
+          retention-days: 7

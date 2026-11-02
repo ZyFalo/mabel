@@ -1,6 +1,11 @@
 import { expect, test, type Page } from './fixtures'
 import { rellenarCambioDeContrasena } from './apoyo'
-import { entrarComoPersonal, esperarQuietud, violacionesAxe } from './apoyo-panel'
+import {
+  botonDeLaFichaDelSegundoEstudiante,
+  entrarComoPersonal,
+  esperarQuietud,
+  violacionesAxe,
+} from './apoyo-panel'
 
 /**
  * El panel con sus capas abiertas, y lo que se hace con el teclado.
@@ -15,8 +20,13 @@ import { entrarComoPersonal, esperarQuietud, violacionesAxe } from './apoyo-pane
  * el foco, que la ayuda responda al teclado.
  *
  * Nada de esto escribe en la base. Los estados que necesitan datos que la base
- * local no tiene —una cuenta desactivada, un servidor caído— se simulan en
- * el navegador, respondiendo en lugar del backend.
+ * sembrada no tiene —una cuenta desactivada, un servidor caído— se simulan en
+ * el navegador, respondiendo en lugar del backend. Lo que la siembra sí deja
+ * (un reporte, un evento con estudiante, filas de bitácora, un segundo
+ * estudiante con grupo) se exige: si falta, la prueba falla y dice qué falta;
+ * antes se saltaba sin medir nada. Y las fichas se abren por el correo del
+ * segundo estudiante, no por ser la primera fila del listado, que cambia con
+ * cada cuenta que se da de alta.
  */
 
 async function sinViolaciones(page: Page) {
@@ -24,12 +34,9 @@ async function sinViolaciones(page: Page) {
   expect(v, `\n${v.join('\n')}\n`).toEqual([])
 }
 
-/** Abre la ficha de la primera cuenta de estudiante del listado. */
+/** Abre la ficha del segundo estudiante de la siembra, buscada por su correo y no por ser la primera fila. */
 async function abrirFicha(page: Page) {
-  await page
-    .getByRole('button', { name: /abrir la ficha/ })
-    .first()
-    .click()
+  await (await botonDeLaFichaDelSegundoEstudiante(page)).click()
   const ficha = page.getByRole('dialog', { name: /Detalle de usuario/ })
   await expect(ficha).toBeVisible()
   return ficha
@@ -287,7 +294,10 @@ test.describe('Reportes', () => {
     await page.goto('/admin/reports')
     await esperarQuietud(page)
     const verFicha = page.getByRole('link', { name: /Ver ficha del estudiante/ }).first()
-    test.skip((await verFicha.count()) === 0, 'la base local no tiene reportes')
+    await expect(
+      verFicha,
+      'Reportes no tiene ningún reporte: la siembra debería haber dejado el del segundo estudiante',
+    ).toBeVisible()
     await verFicha.click()
     await expect(page).toHaveURL(/\/admin\/users\?user=/)
     await expect(page.getByRole('dialog', { name: /Detalle de usuario/ })).toBeVisible()
@@ -305,7 +315,10 @@ test.describe('Filas desplegadas', () => {
       await page.goto(ruta)
       await esperarQuietud(page)
       const desplegar = page.locator('tbody button[aria-expanded="false"]').first()
-      test.skip((await desplegar.count()) === 0, `la base local no tiene filas en ${nombre}`)
+      await expect(
+        desplegar,
+        `${nombre} no tiene ninguna fila que desplegar: la siembra debería haber dejado alguna`,
+      ).toBeVisible()
       await desplegar.click()
       await expect(page.locator('tbody button[aria-expanded="true"]')).toHaveCount(1)
       await sinViolaciones(page)
@@ -321,7 +334,10 @@ test.describe('Eventos de seguridad', () => {
     await page.goto('/admin/safety-events')
     await esperarQuietud(page)
     const grupo = page.locator('main button[aria-expanded="false"]').first()
-    test.skip((await grupo.count()) === 0, 'la base local no tiene eventos de seguridad')
+    await expect(
+      grupo,
+      'la cola no tiene ningún evento de seguridad: la siembra debería haber dejado el del segundo estudiante',
+    ).toBeVisible()
     await grupo.click()
     await sinViolaciones(page)
   })
@@ -346,7 +362,10 @@ test.describe('Eventos de seguridad', () => {
       const primero = page
         .locator('main button[aria-expanded="false"]:not(.filtros-plegables__boton)')
         .first()
-      test.skip((await primero.count()) === 0, 'la base local no tiene eventos de seguridad')
+      await expect(
+        primero,
+        'la cola no tiene ningún evento de seguridad: la siembra debería haber dejado el del segundo estudiante',
+      ).toBeVisible()
       await expect(primero).toBeInViewport()
       await sinViolaciones(page)
     })
@@ -433,9 +452,18 @@ test.describe('Eventos de seguridad', () => {
     await esperarQuietud(page)
     const verFicha = page.getByRole('button', { name: /Ver ficha del estudiante/ }).first()
     if ((await verFicha.count()) === 0) {
-      await page.locator('main button[aria-expanded="false"]').first().click()
+      const grupo = page.locator('main button[aria-expanded="false"]').first()
+      await expect(
+        grupo,
+        'la cola no tiene ningún evento de seguridad: la siembra debería haber dejado el del segundo estudiante',
+      ).toBeVisible()
+      await grupo.click()
     }
-    test.skip((await verFicha.count()) === 0, 'ningún evento de la base local tiene estudiante')
+    // La identidad llega con su propia petición al desplegar.
+    await expect(
+      verFicha,
+      'ningún evento tiene estudiante: la siembra debería haber dejado el del segundo estudiante',
+    ).toBeVisible()
     await verFicha.click()
     await expect(
       page.getByRole('dialog', { name: 'Ficha del estudiante', exact: true }),
@@ -727,11 +755,15 @@ test.describe('Con el teclado', () => {
       name: 'Detección de riesgo y filtro de respuestas',
     })
     await expect(interruptor).toBeVisible()
-    test.skip(await interruptor.isDisabled(), 'el bloqueo de estudio está puesto en la base local')
-    test.skip(
-      (await interruptor.getAttribute('aria-checked')) !== 'true',
-      'la detección ya está apagada en la base local',
-    )
+    // Lo fijan las migraciones: la detección encendida y sin el bloqueo de estudio.
+    await expect(
+      interruptor,
+      'el bloqueo de estudio está puesto en la base: las migraciones lo dejan quitado',
+    ).toBeEnabled()
+    await expect(
+      interruptor,
+      'la detección está apagada en la base: las migraciones la dejan encendida',
+    ).toHaveAttribute('aria-checked', 'true')
     await interruptor.focus()
     await page.keyboard.press('Space')
     await expect(interruptor).toHaveAttribute('aria-checked', 'false')
@@ -765,7 +797,7 @@ test.describe('Con el teclado', () => {
     await page.goto('/admin/users')
     await esperarQuietud(page)
 
-    const correo = page.getByRole('button', { name: /abrir la ficha/ }).first()
+    const correo = await botonDeLaFichaDelSegundoEstudiante(page)
     await expect(
       correo,
       'ninguna fila ofrece un botón para abrir la ficha con el teclado',
@@ -804,10 +836,7 @@ test.describe('Con el teclado', () => {
     await entrarComoPersonal(page, 'admin')
     await page.goto('/admin/users')
     await esperarQuietud(page)
-    await page
-      .getByRole('button', { name: /abrir la ficha/ })
-      .first()
-      .focus()
+    await (await botonDeLaFichaDelSegundoEstudiante(page)).focus()
     await page.keyboard.press('Enter')
     const ficha = page.getByRole('dialog', { name: /Detalle de usuario/ })
     await expect(ficha).toBeVisible()
@@ -839,10 +868,7 @@ test.describe('Con el teclado', () => {
     // se oye como «Detalle de usuario, Cargando…» y ya no se corrige.
     await entrarComoPersonal(page, 'admin')
     await page.goto('/admin/users')
-    await page
-      .getByRole('button', { name: /abrir la ficha/ })
-      .first()
-      .click()
+    await (await botonDeLaFichaDelSegundoEstudiante(page)).click()
     await expect(
       page.getByRole('dialog', { name: 'Detalle de usuario', exact: true }),
     ).toBeVisible()

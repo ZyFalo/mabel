@@ -120,7 +120,7 @@ Ventana C. Este cambio es el primero de los ocho de arquitectura, porque es la r
 ## Qué NO se hace
 
 - **No meter los e2e en el CI antes de la siembra**: darían fallos ajenos al código y enseñarían a ignorar el CI otra vez.
-- **No correr los e2e en cada push ni reintentarlos**: son unos 12 minutos por corrida en un repositorio privado. Un reintento escondería justo la dependencia del orden que este cambio quita.
+- **No correr los e2e en cada push ni reintentarlos**: son de 21 a 25 minutos por corrida completa en un repositorio privado (15 a 16 el proyecto `chromium`, unos 6 el `build`; medido el 2026-11-02, y no «unos 12»: ver la revisión de código en `design.md`). Un reintento escondería justo la dependencia del orden que este cambio quita.
 - **No optimizar el cron L2**, ni darle un índice: necesita una prueba, no una optimización (auditoría §6).
 - **No probar contra PostgreSQL cada repositorio.** Solo lo que sostiene una garantía de privacidad o un rol. Cada cambio que escriba SQL propio de PostgreSQL añade su prueba en `tests/postgres/`, como hizo `flujo-del-estudiante`.
 - **No añadir un proveedor falso en `services/llm/` ni un modo de pruebas que apague los límites**: sería código de producción que se podría activar. Las e2e usan el modelo falso de Node.

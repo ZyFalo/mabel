@@ -1,15 +1,5 @@
 import { test, expect } from './fixtures'
-import {
-  TAMANOS,
-  entrarComoEstudiante,
-  crearSesion,
-  buscarSolapamientos,
-  buscarDesbordes,
-  respuestaDelSaludo,
-} from './apoyo'
-
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
+import { TAMANOS, entrarComoEstudiante, crearSesion, buscarSolapamientos, buscarDesbordes, respuestaDelSaludo, CLAVE, CORREO } from './apoyo'
 
 /**
  * Que nada tape a nada, en los anchos en los que se va a usar.

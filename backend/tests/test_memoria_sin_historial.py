@@ -159,7 +159,8 @@ async def test_el_modelo_recibe_los_turnos_anteriores():
     )
     assert recibidos[0]["content"] == SALUDO
     # El primer turno del estudiante lleva delante el contexto de la sesión,
-    # como con historial: el check-in y las líneas de crisis.
+    # como con historial: el check-in y las líneas de crisis que el prompt fijo
+    # no nombra ya (decisión 82; con el respaldo nacional, ninguna).
     assert recibidos[1]["content"].endswith("Dormí cuatro horas")
     assert recibidos[1]["content"].startswith("[Contexto de esta sesión")
     assert recibidos[3]["content"] == "El parcial de cálculo"

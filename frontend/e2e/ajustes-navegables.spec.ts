@@ -1,8 +1,6 @@
 import { test, expect } from './fixtures'
-import { entrarComoEstudiante } from './apoyo'
+import { entrarComoEstudiante, CLAVE, CORREO } from './apoyo'
 
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 const SECCIONES = ['Cuenta', 'Privacidad', 'Voz', 'Mis datos']
 
 /**

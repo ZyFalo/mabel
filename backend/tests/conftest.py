@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 import pytest
 
 from app.core.limites import TODOS as LIMITES
+from app.models.safety_event import FILTRO_DE_LA_DERIVACION
 from app.services.guardrails_service import GuardrailsService
 
 
@@ -132,6 +133,26 @@ class FakeSafetyEventRepository:
         }
         self.created.append(record)
         return record
+
+    async def lineas_ya_derivadas(self, user_id: uuid.UUID | None, session_id: uuid.UUID | None) -> set[str]:
+        """Como `SafetyEventRepository.lineas_ya_derivadas` (decisión 83), sobre los eventos de la lista.
+
+        Lo que el real hace en SQL lo prueba `tests/postgres/test_lineas_ya_derivadas_en_postgres.py`.
+        """
+        if user_id is None or session_id is None:
+            return set()
+        lineas: set[str] = set()
+        for evento in self.created:
+            payload = evento["payload"] if isinstance(evento["payload"], dict) else {}
+            if (
+                evento["user_id"] == user_id
+                and evento["session_id"] == session_id
+                and evento["event_type"] == "risk_detected"
+                and payload.get("filter") == FILTRO_DE_LA_DERIVACION
+                and isinstance(payload.get("lineas_nombradas"), list)
+            ):
+                lineas.update(numero for numero in payload["lineas_nombradas"] if isinstance(numero, str))
+        return lineas
 
 
 class FakeSystemConfigRepository:

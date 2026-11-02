@@ -1,8 +1,5 @@
 import { test, expect } from './fixtures'
-import { entrarComoEstudiante } from './apoyo'
-
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
+import { conservarLasPreferencias, entrarComoEstudiante, CLAVE, CORREO } from './apoyo'
 
 /**
  * Privacidad y Voz se guardan al tocarlas, sin botón.
@@ -13,6 +10,10 @@ const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
  * exactamente el recorrido en el que antes se perdía.
  */
 test.describe('Las preferencias se guardan solas', () => {
+  // La cuenta es compartida: cada prueba que cambia una preferencia la deja como estaba
+  // aunque falle (Q-6), y no al final de su cuerpo, donde un fallo anterior lo saltaría.
+  conservarLasPreferencias(test)
+
   test('un interruptor de Privacidad sobrevive a cerrar y reabrir Ajustes', async ({ page }) => {
     await entrarComoEstudiante(page, CORREO, CLAVE)
     await page.setViewportSize({ width: 1280, height: 900 })
@@ -37,10 +38,6 @@ test.describe('Las preferencias se guardan solas', () => {
 
     const despues = (await check.getAttribute('aria-checked')) === 'true'
     expect(despues, 'el cambio no sobrevivió a cerrar el panel').toBe(!antes)
-
-    // Dejarlo como estaba, que la cuenta es compartida con otras pruebas.
-    await check.click()
-    await expect(page.getByText('Preferencias guardadas')).toBeVisible({ timeout: 10000 })
   })
 
   test('ya no hay botón «Guardar cambios» en Privacidad', async ({ page }) => {
@@ -96,9 +93,6 @@ test.describe('Las preferencias se guardan solas', () => {
     expect(medida.sos, 'no encontré el botón SOS').toBe(true)
     expect(medida.aviso, 'no encontré el aviso').toBe(true)
     expect(medida.area, `el aviso tapa ${medida.area}px² del botón SOS`).toBe(0)
-
-    await check.click() // dejarlo como estaba
-    await expect(page.getByText('Preferencias guardadas').first()).toBeVisible({ timeout: 10000 })
   })
 
   /**
@@ -168,18 +162,6 @@ test.describe('Las preferencias se guardan solas', () => {
         { message: 'encender la voz no devolvió lo que había', timeout: 10000 },
       )
       .toMatchObject({ voice_enabled: true, voice_mode_enabled: true, tts_enabled: true })
-
-    // Devolver la cuenta a como estaba.
-    await page.request.put('http://localhost:8000/api/v1/preferences', {
-      headers: { Authorization: `Bearer ${token}` },
-      data: {
-        accessibility: {
-          voice_enabled: true,
-          voice_mode_enabled: true,
-          tts_enabled: true,
-        },
-      },
-    })
   })
 
   /**

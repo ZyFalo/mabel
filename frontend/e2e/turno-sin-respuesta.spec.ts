@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures'
-import { crearSesion, entrarComoEstudiante, respuestaDelSaludo } from './apoyo'
+import { crearSesion, entrarComoEstudiante, respuestaDelSaludo, CLAVE, CORREO } from './apoyo'
 
 /**
  * Cuando un turno se queda sin respuesta, el aviso vive dentro de la
@@ -12,8 +12,6 @@ import { crearSesion, entrarComoEstudiante, respuestaDelSaludo } from './apoyo'
  * servidor de verdad y dice que es un reintento.
  */
 
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 const MENSAJE = 'Hoy no me concentro en nada y me siento muy cansada.'
 const AVISO =
   'Mabel no llegó a responderte esta vez. Vuelve a escribirle cuando quieras. Si necesitas ayuda ahora mismo, pulsa el botón SOS.'

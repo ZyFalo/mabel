@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from './fixtures'
-import { respuestaDelSaludo } from './apoyo'
+import { respuestaDelSaludo, CLAVE, CORREO } from './apoyo'
 
 /**
  * Todas las pantallas del estudiante se ven bien en todos los tamaños (decisión
@@ -43,8 +43,6 @@ import { respuestaDelSaludo } from './apoyo'
  */
 
 const API = process.env.E2E_API ?? 'http://localhost:8000/api/v1'
-const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
-const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 const CAPTURAS = process.env.CAPTURAS_DIR
 if (process.env.E2E_BASE) test.use({ baseURL: process.env.E2E_BASE })
 
