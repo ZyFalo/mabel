@@ -160,6 +160,8 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 71 | El rediseño D1 terminado | Aprobado tal como se ve en las capturas del 18-oct (el estudiante y el panel, antes y después), con los textos de P06 que aprobó antes. Sale justo detrás de la primera tanda, con una copia de la base antes, porque la migración 016 borra las dos tablas del estudio | Sí |
 | 72 | La cara de sorpresa del avatar | Se retira por completo: ni al saludar ni como estado del avatar. **Supera la 60** (2026-10-18, al ver el resultado) | — |
 | 73 | La entrada (P08b) | La lámina de Mabel, centrada en el panel rojo; y su retrato, también centrado encima de «Hola, bienvenido/a», con los tamaños ajustados para que quepa (en las demás pantallas de entrada, solo si cabe sin empujar la acción principal) | — |
+| 74 | El texto de la pantalla de consentimiento | La opción «También para el estudio de la universidad» deja de prometer «cómo evoluciona el bienestar entre el principio y el final, y la calidad de las respuestas»: dice «cuánto se usa Mabel, tus respuestas al check-in, las señales de riesgo registradas y las valoraciones que le das al terminar una conversación». Sale con el rediseño | Sí |
+| 75 | Lo que queda de ⑫ y ⑮ | Se hace antes de terminar: la siembra y el job de e2e (⑫), y E-5 y PER2-05 (⑮). No se aplaza con ⑨ ⑩ ⑪ ⑯ | No |
 
 ---
 
@@ -359,8 +361,8 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 | C | C2 `institucion-en-un-sitio` | Pendiente: empieza cuando entre D1 |
 | D | D1 `pulido-de-la-interfaz` | El panel (`repaso-del-panel`, que absorbe ⑬) está terminado, revisado e integrado con el retiro del estudio (`retiro-del-estudio`, decisión 63, migración 016) en la rama `feat/cierre-d1`. El lado del estudiante, en curso. **Aprobado por el PO** (decisión 71, con los textos de P06). Sale justo detrás de la primera tanda, con una copia de la base antes (la 016 borra dos tablas) |
 | E | ⑬ `coherencia-del-panel` | Absorbido por `repaso-del-panel` (D1) |
-| E | ⑫ `ci-completo` | Grupos 1 a 6 integrados: migraciones y PostgreSQL en cada push, verificador de la documentación bloqueante. Quedan la siembra y el job e2e |
-| E | ⑮ `rendimiento` | E-4, E-3b y el desempate del consentimiento integrados. Quedan E-5 y PER2-05 |
+| E | ⑫ `ci-completo` | Grupos 1 a 6 integrados: migraciones y PostgreSQL en cada push, verificador de la documentación bloqueante. La siembra y el job e2e se hacen tras el rediseño (decisión 75) |
+| E | ⑮ `rendimiento` | E-4, E-3b y el desempate del consentimiento integrados. E-5 y PER2-05 se hacen tras el rediseño (decisión 75) |
 | F | ⑨ ⑩ ⑪ ⑯ | **Pospuestos** hasta después del piloto (decisión 67) |
 | G | Operación del estudio | Escritos los tres SQL que ejecuta el PO al final (líneas, vocabulario y limpieza) y el runbook de copias (`docs/DEPLOY_RUNBOOK.md` §7.bis) |
 | H | Validación y entregables | Tesis: primera pasada hecha (copia limpia, decisiones 56 a 66). Manuales: primera pasada en curso. Consentimiento v3.2 realineado con la encuesta. Protección de secretos, en curso |
