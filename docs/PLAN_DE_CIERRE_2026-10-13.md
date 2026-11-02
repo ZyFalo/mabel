@@ -167,6 +167,7 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 78 | Lo que solo puede hacer el PO | Activar Mabel-Gemma4 v1 en Configuración, desplegar Modal con `max_inputs` 32 y crear el cron del resumen diario quedan para más adelante; mientras tanto producción responde con Gemini | No |
 | 79 | La entrada, otra vez | Fuera el círculo con la cara de Mabel en todas las pantallas (supera esa parte de la 73); encima del título, el escudo de la UMB; la portada, el acceso, el registro y la recuperación de la contraseña, mitad y mitad. La lámina del panel rojo se queda | No |
 | 80 | La lámina de Mabel | Una polaroid: marco blanco cálido con el borde de abajo ancho y «Mabel» en cursiva, la foto en su ventana de papel fotográfico y la cinta con trama (2026-11-02) | No |
+| 81 | Las líneas del panel SOS | Por ahora basta el respaldo nacional (106, 123 y 155), que la aplicación usa cuando la configuración está vacía. `lineas_de_crisis_de_produccion.sql` queda para cuando Bienestar confirme su número (2026-11-02) | No |
 
 ---
 
@@ -360,7 +361,7 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 - Consentimiento publicado como **3.4** (el texto de `docs/CONSENTIMIENTO_v3.2.md`), sin aceptaciones de las versiones intermedias.
 - Los dos crons, configurados a mano (`cron-resumen` a las 7:00 de Bogotá y `cron-redact` a las 22:00).
 
-Queda del PO: la cuenta de revisión clínica, la encuesta en Google Forms, rotar las claves, los tres SQL (la limpieza, justo antes del piloto) y los datos de la tesis y los manuales.
+Queda del PO: la cuenta de revisión clínica, la encuesta en Google Forms, la limpieza (justo antes del piloto) y los datos de la tesis y los manuales. Ya hechos: las claves rotadas y el vocabulario de 233 claves cargado (verificado por su huella). El SQL de líneas espera al número de Bienestar (decisión 81).
 
 | Bloque | Cambio | Estado |
 |---|---|---|
