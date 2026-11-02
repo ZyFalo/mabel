@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { memo, type ReactNode } from 'react'
 
 interface MarkdownProps {
   text: string
@@ -78,7 +78,7 @@ function renderInline(input: string, keyBase: string): ReactNode[] {
  * only), numbered lists (`1. `), bulleted lists (`- `, `* `, `• `),
  * paragraphs (blank lines).
  */
-export default function Markdown({ text }: MarkdownProps) {
+function Markdown({ text }: MarkdownProps) {
   const blocks: ReactNode[] = []
   // Normalise line endings; split on blank lines for paragraphs.
   const paragraphs = text.replace(/\r\n/g, '\n').split(/\n{2,}/)
@@ -148,3 +148,16 @@ export default function Markdown({ text }: MarkdownProps) {
 
   return <div className="space-y-3">{blocks}</div>
 }
+
+/**
+ * Memorizado por su texto (E-5): mientras llega una respuesta, `Chat` vuelve a
+ * pintar el hilo entero con cada token, y sin esto cada mensaje terminado de
+ * Mabel volvía a pasar por el tokenizador. La comparación es la de `memo` por
+ * defecto, sobre `text` (un `string`): el mismo texto no se analiza dos veces, y
+ * uno distinto —la burbuja en curso, que crece con cada token— sí.
+ *
+ * Es el único componente del repositorio que no es `export default function`:
+ * `memo` envuelve la función, y `export default memo(…)` es la forma que
+ * documenta React.
+ */
+export default memo(Markdown)

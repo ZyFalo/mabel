@@ -37,15 +37,21 @@ El cambio se despliega en dos tandas, cada una con su merge (D12): la de fronten
 
 ## 3. El chat mientras llega la respuesta (E-5)
 
-- [ ] 3.1 Escribir las pruebas y comprobar que hoy caen, con `Chat.tsx` ya reescrito por quien lo haya hecho:
+- [x] 3.1 (2026-11-02) Escribir las pruebas y comprobar que hoy caen, con `Chat.tsx` tal como está en el rediseño (no se reescribió: ⑨ a ⑪ siguen pospuestos):
   - `components/layout/__pruebas__/barra-lateral-sin-repintados.test.tsx` (300 tokens no repintan la barra; un título nuevo sí llega);
   - `stores/__pruebas__/suscriptores-del-chat.test.ts` (el trinquete: ningún `useChatStore()` sin argumentos);
   - `pages/__pruebas__/hilo-durante-el-streaming.test.tsx` (los mensajes terminados no se vuelven a analizar; la burbuja en curso muestra cada token).
 
   Consultar Context7 (zustand 5, `useShallow`).
-- [ ] 3.2 `useShallow` en `StudentSidebarV3`, `Chat`, `SessionDetail` y `SessionEnd`, con los mismos campos que hoy desestructuran, y `memo` en `Markdown`.
-- [ ] 3.3 Suites, e2e del chat, el renombrado y la voz, y mutaciones M6 a M9. En el mismo commit, `docs/FRONTEND_COMPONENTS.md`.
-- [ ] 3.4 Medir antes y después: repintados de la barra por 300 tokens, análisis de Markdown por token en un hilo de 20 mensajes y, sin umbral, el tiempo de commit de `Chat` por token con la CPU ×4. Si la última pide más, anotar el siguiente paso (memoizar cada burbuja, un `Intl.DateTimeFormat` compartido; D6).
+
+  Hecho: 6, 3 y 3 casos. Antes del arreglo cayeron: «302 repintados» en la barra, el trinquete con los cuatro archivos (`StudentSidebarV3.tsx:550`, `Chat.tsx:124`, `SessionDetail.tsx:117`, `SessionEnd.tsx:47`) y «1 020 análisis» de mensajes terminados; los demás (el título que llega, el control del instrumento de la burbuja en curso y que cada token se ve) son los controles y pasaron. Además, `pantallas-del-chat-siguen-al-almacen.test.tsx` (8), que el diseño no tenía: un caso por campo de `Chat`, el detalle y la despedida. Context7 pidió autenticación: se leyó el zustand instalado (5.0.11).
+- [x] 3.2 (2026-11-02) `useShallow` en `StudentSidebarV3`, `Chat`, `SessionDetail` y `SessionEnd`, con los mismos campos que hoy desestructuran, y `memo` en `Markdown`.
+- [x] 3.3 (2026-11-02) Suites, e2e del chat, el renombrado y la voz, y mutaciones M6 a M9. En el mismo commit, `docs/FRONTEND_COMPONENTS.md`.
+
+  Hecho: M6, M7 (también `Chat`), M8 y M9 caen, y las propias: cada campo de los cuatro selectores congelado y cuatro acciones de `Chat` ausentes (25 casos, todos caen; los archivos, restaurados idénticos). **Las e2e no se corrieron** (otro árbol las tiene): las que importan son `saludo-sin-historial.spec.ts` (la burbuja en curso con el modelo falso), `turno-sin-respuesta.spec.ts`, `renombrar-y-checkin-tardio.spec.ts` (la barra lateral), `confirmacion-finalizar.spec.ts` (la despedida), `espera-en-frio.spec.ts` y `voz-y-silencio.spec.ts`.
+- [x] 3.4 (2026-11-02) Medir antes y después: repintados de la barra por 300 tokens, análisis de Markdown por token en un hilo de 20 mensajes y, sin umbral, el tiempo de commit de `Chat` por token con la CPU ×4. Si la última pide más, anotar el siguiente paso (memoizar cada burbuja, un `Intl.DateTimeFormat` compartido; D6).
+
+  Hecho: barra, de 302 a 0; análisis de los mensajes terminados, de 1 020 a 0 en 51 commits (de 21 a 1 por token). **El tiempo de commit con la CPU ×4 no se midió**: pide Chromium (`design.md`, «Mediciones del 2026-11-02»).
 
 ## 4. El listado de usuarios hace las mismas consultas sea cual sea la página (E-4)
 

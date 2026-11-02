@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { useShallow } from 'zustand/react/shallow'
 import apiClient from '../api/client'
 import ConfirmDeleteSessionModal from '../components/chat/ConfirmDeleteSessionModal'
 import HeartRating from '../components/chat/HeartRating'
@@ -114,7 +115,16 @@ export default function SessionDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { openCrisis } = useOutletContext<StudentOutletContext>()
-  const { loadSession, messages, loadMessages, isLoadingMessages } = useChatStore()
+  // Un selector con `useShallow` y no el almacén entero: la respuesta de otra
+  // pantalla no tiene por qué repintar esta (E-5).
+  const { loadSession, messages, loadMessages, isLoadingMessages } = useChatStore(
+    useShallow((s) => ({
+      loadSession: s.loadSession,
+      messages: s.messages,
+      loadMessages: s.loadMessages,
+      isLoadingMessages: s.isLoadingMessages,
+    })),
+  )
 
   const [session, setSession] = useState<SessionData | null>(null)
   const [loading, setLoading] = useState(true)

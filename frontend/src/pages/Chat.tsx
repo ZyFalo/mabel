@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { ArrowDown, Check, Copy, Flag, MoreVertical, Lock, Mic } from 'lucide-react'
 import SessionHeader from '../components/chat/SessionHeader'
 import HeartRating from '../components/chat/HeartRating'
@@ -109,6 +110,13 @@ export default function Chat() {
   // Initial-mount guard: prevents StrictMode (dev) or any remount from
   // firing the greeting / pending-message logic twice for the same session.
   const initRef = useRef<string | null>(null)
+  // Los campos que esta pantalla pinta o usa, con `useShallow` y no el almacén
+  // entero (E-5). Chat SÍ se repinta con cada token —`streamingText` es la
+  // burbuja en curso—, así que aquí `useShallow` no ahorra pintados: lo que
+  // evita es que se repinte con campos que no usa (`sessions`, `riskDetected`…).
+  // Un campo nuevo del almacén que Chat necesite tiene que entrar en esta lista:
+  // `pantallas-del-chat-siguen-al-almacen.test.tsx` y
+  // `hilo-durante-el-streaming.test.tsx` vigilan los que ya están.
   const {
     messages,
     isStreaming,
@@ -121,7 +129,21 @@ export default function Chat() {
     sendMessage,
     endSession,
     renameSession,
-  } = useChatStore()
+  } = useChatStore(
+    useShallow((s) => ({
+      messages: s.messages,
+      isStreaming: s.isStreaming,
+      streamingText: s.streamingText,
+      isLoadingMessages: s.isLoadingMessages,
+      currentSession: s.currentSession,
+      loadSession: s.loadSession,
+      loadMessages: s.loadMessages,
+      anadirSaludoEnMemoria: s.anadirSaludoEnMemoria,
+      sendMessage: s.sendMessage,
+      endSession: s.endSession,
+      renameSession: s.renameSession,
+    })),
+  )
   const addToast = useToastStore((s) => s.addToast)
 
   const [input, setInput] = useState('')

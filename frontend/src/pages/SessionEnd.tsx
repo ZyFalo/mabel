@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { useShallow } from 'zustand/react/shallow'
 import { Sparkles, Clock, MessageCircle, Smile, ArrowRight, Home } from 'lucide-react'
 import { useChatStore } from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
@@ -44,7 +45,14 @@ export default function SessionEnd() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { openCrisis } = useOutletContext<StudentOutletContext>()
-  const { loadSession, messages, loadMessages } = useChatStore()
+  // Un selector con `useShallow` y no el almacén entero (E-5).
+  const { loadSession, messages, loadMessages } = useChatStore(
+    useShallow((s) => ({
+      loadSession: s.loadSession,
+      messages: s.messages,
+      loadMessages: s.loadMessages,
+    })),
+  )
   const addToast = useToastStore((s) => s.addToast)
 
   const [session, setSession] = useState<SessionData | null>(null)

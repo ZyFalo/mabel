@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ChevronLeft,
@@ -546,8 +547,21 @@ export default function StudentSidebarV3({
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const profileButtonRef = useRef<HTMLButtonElement | null>(null)
+  // Solo los campos que esta barra pinta o usa, con `useShallow`: la barra está
+  // montada durante toda la conversación, y con el almacén entero cada token de
+  // la respuesta (`streamingText`) la repintaba (E-5). Un campo nuevo que pinte
+  // tiene que entrar aquí; `barra-lateral-sin-repintados.test.tsx` vigila los
+  // que ya están.
   const { sessions, loadSessions, isLoadingSessions, saveHistoryEnabled, renameSession } =
-    useChatStore()
+    useChatStore(
+      useShallow((s) => ({
+        sessions: s.sessions,
+        loadSessions: s.loadSessions,
+        isLoadingSessions: s.isLoadingSessions,
+        saveHistoryEnabled: s.saveHistoryEnabled,
+        renameSession: s.renameSession,
+      })),
+    )
   const preferences = usePreferencesStore((s) => s.preferences)
   const addToast = useToastStore((s) => s.addToast)
 

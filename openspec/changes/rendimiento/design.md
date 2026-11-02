@@ -249,6 +249,34 @@ Primera visita a `/home`, caché vacía, Chromium, el build de producción servi
 | Peticiones totales | 25 | 16 |
 | Total | 3 214,7 KiB · 1 032,7 con gzip | 1 370,6 KiB · 455,0 con gzip |
 
+## Cómo quedó (2026-11-02, E-5 y PER2-05)
+
+Hecho en una rama aparte, sobre `5cdb215` (la del rediseño `institucion-en-un-sitio`, que ya trae el repaso del panel y el reintento, `comprobandoSaludo` y `useConversacionEnPantalla` de `Chat`), con un commit por grupo. Lo que se releyó (tarea 1.1, parte pendiente), lo que se apartó del diseño y lo que se añadió:
+
+**E-5, el chat**
+- **Las líneas se movieron, el diseño no.** `Chat.tsx` no se reescribió (⑨ a ⑪ siguen pospuestos), pero la suscripción está ahora en `:124` y los cuatro suscriptores que encuentra el trinquete son los de siempre: `StudentSidebarV3.tsx:550`, `Chat.tsx:124`, `SessionDetail.tsx:117` y `SessionEnd.tsx:47`. `Voice` y `Home` ya tomaban un selector por campo.
+- **Los once campos de `Chat` son los mismos que desestructuraba**, con `anadirSaludoEnMemoria` en lugar de los de antes. Lo que el encargo llamaba campos nuevos (el reintento, `turnoFallido`, y `comprobandoSaludo`) **no es del almacén**: son `useState` locales de `Chat`, y el reintento es una opción de `sendMessage` (`{ reintento: true }`). `riskDetected` ya tenía su selector aparte. Así que `useShallow` toma exactamente lo que se desestructuraba y nada se añadió.
+- **Context7 pidió autenticación** y no se pudo consultar (como en la tarea 2.2). Se leyó el zustand instalado, 5.0.11: `zustand/react/shallow` exporta `useShallow(selector)`, que guarda el último objeto y devuelve el mismo si `shallow` lo da por igual.
+- **`Chat` sigue repintándose con cada token**, y es correcto: `streamingText` es su burbuja en curso. Lo que cambia es que ya no se repinta con campos que no usa, y que `Markdown` no vuelve a analizar los mensajes terminados.
+- **El trinquete detecta también `useChatStore((s) => s)`**, que es lo mismo que el almacén entero, y no cuenta los comentarios (varias cabeceras cuentan lo que se retiró, con su nombre). Tiene su control: una prueba que le da las formas que debe y no debe reconocer.
+- **El instrumento de «análisis de Markdown»** anota cada `String.prototype.split(/\n{2,}/)`, el primer paso del tokenizador, con el texto sobre el que se hizo. Cuenta análisis, no tiempo. Su control es la burbuja en curso: tiene que sumar exactamente un análisis por token (50 de 50), o la cuenta de los mensajes terminados no mediría nada. Si alguien cambia el tokenizador, la prueba falla en el control y no en silencio.
+- **Una prueba que el diseño no tenía**: `pantallas-del-chat-siguen-al-almacen.test.tsx` (8 casos). Cambia UN campo del almacén con la pantalla montada y comprueba que se ve: `isLoadingMessages` y `currentSession` (el título y que la conversación terminó) en `Chat`; `isLoadingMessages` y `messages` en el detalle; `messages` en la despedida; y las acciones `endSession` y `renameSession`, sustituidas después de montar. Con `sessions`, `isLoadingSessions`, `saveHistoryEnabled` y `renameSession` de la barra (`barra-lateral-sin-repintados.test.tsx`) y la burbuja en curso (`hilo-durante-el-streaming.test.tsx`), cada campo de los cuatro selectores tiene un caso que falla si deja de refrescarse.
+- **Mutaciones.** M6 (la barra, dos pruebas la nombran: los 300 tokens y el trinquete), M7 (`SessionDetail` y `SessionEnd`; y `Chat`, M7c, que el diseño no nombraba), M8 y M9 caen. Propias: cada campo de los cuatro selectores **congelado** en su primer valor (`(globalThis as any).__x ??= s.campo`, lo que hace un selector al que se le cae un campo: la pantalla no da error, solo deja de actualizarse) y las cuatro acciones de `Chat` que no tienen un caso propio (`loadSession`, `loadMessages`, `anadirSaludoEnMemoria`, `sendMessage`) sustituidas por `undefined`. Todas caen.
+- **Por qué no se tocó nada más**: el panel SOS y el aviso de turno (`AvisoDeTurno`) leen sus campos igual que antes; el desplazamiento automático y `formatTime` por token se quedan como estaban (D6).
+
+### Mediciones del 2026-11-02 (E-5)
+
+Con Vitest y jsdom, contando (no el tiempo). Un hilo de 20 mensajes de Mabel y 20 de la persona, y una respuesta de 50 tokens, cada uno su propio commit; para la barra, 300 tokens.
+
+| | Antes | Después |
+|---|---|---|
+| Repintados de la barra lateral por 300 tokens | 302 (300 de los tokens y 2 del principio y el fin de la respuesta) | 0 |
+| Análisis de `Markdown` de los mensajes terminados, en 51 commits | 1 020 (20 por commit) | 0 |
+| Análisis de `Markdown` de la burbuja en curso | 50 (uno por token) | 50 (uno por token) |
+| Análisis por token (20 mensajes terminados + la burbuja) | 21 | 1 |
+
+**No medido: el tiempo de commit de `Chat` por token con la CPU ×4.** Pide Chromium y no se montó nada para eso (un `Profiler` en jsdom no se parece al navegador de un teléfono). Queda para quien lo haga con Playwright; si sale alto, el siguiente paso sigue siendo el de D6: memoizar cada burbuja y compartir un `Intl.DateTimeFormat`, con la guarda de `fechaDelEstudiante`.
+
 ## Risks / Trade-offs
 
 - **[El dibujo cambia con la optimización]** → Lo mitigan cuatro cosas:
