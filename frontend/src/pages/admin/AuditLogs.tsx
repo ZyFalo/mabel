@@ -12,6 +12,7 @@ import PaginaDelPanel, { CabeceraDePagina } from '../../components/admin/PaginaD
 import { useListadoAdmin, useValorRetrasado } from '../../hooks/useListadoAdmin'
 import { fechaYHoraConSegundos } from '../../utils/formatoDeFechas'
 import { useToastStore } from '../../stores/toastStore'
+import { INSTITUCION } from '../../constants/institucion'
 
 // ============================================================================
 // Types
@@ -504,7 +505,7 @@ export default function AuditLogs() {
             type="text"
             value={filters.actor}
             onChange={(e) => updateFilter('actor', e.target.value)}
-            placeholder="admin@umb o uuid"
+            placeholder={`admin@${INSTITUCION.nombreCorto.toLowerCase()} o uuid`}
             className="border border-gray-300 rounded-md px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
           />
         </div>

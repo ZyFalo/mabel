@@ -10,6 +10,9 @@ import { VitePWA } from 'vite-plugin-pwa'
 // (`sesion-en-el-dispositivo.test.ts`), y ahí `import.meta.url` no es un
 // archivo.
 import paquete from './package.json'
+// La institución en el build: el complemento que rellena `index.html` y los
+// campos del manifiesto que salen de `src/constants/institucion.ts`.
+import { activosDelEscudo, institucionPlugin, manifiestoDeLaMarca } from './vite/institucion.js'
 
 const VERSION_DE_LA_APP = paquete.version
 
@@ -44,6 +47,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    institucionPlugin(),
     VitePWA({
       // Update flow silencioso: el nuevo SW toma el control sin prompt
       // y la próxima navegación ya ve la versión nueva. Decisión PO
@@ -53,18 +57,13 @@ export default defineConfig({
       // Inyecta automáticamente <link rel="manifest"> + el bootstrap
       // del SW en index.html. No requiere `<script>` manual en main.jsx.
       injectRegister: 'auto',
-      includeAssets: [
-        'brand/umb-shield.png',
-        'brand/umb-shield-white.png',
-        'icons/apple-touch-icon.png',
-      ],
+      // Los escudos, el nombre, la descripción y los dos colores del manifiesto
+      // son de la institución (`src/constants/institucion.ts`): se construyen
+      // en `vite/institucion.js`, no se escriben aquí.
+      includeAssets: [...activosDelEscudo(), 'icons/apple-touch-icon.png'],
       manifest: {
-        name: 'Mabel IA — Bienestar UMB',
+        ...manifiestoDeLaMarca(),
         short_name: 'Mabel',
-        description:
-          'Asistente conversacional de psicoeducación en salud mental para estudiantes de la Universidad Manuela Beltrán.',
-        theme_color: '#A51916',
-        background_color: '#A51916',
         display: 'standalone',
         scope: '/',
         start_url: '/',

@@ -7,7 +7,7 @@ import { useDialogoModal } from '../../hooks/useDialogoModal'
 // no arrastra en tiempo de ejecución al panel que lo renderiza.
 import type { RawUserDetail } from './UserDetailDrawer'
 import { formatApiError } from '../../utils/apiError'
-import { INSTITUTIONAL_EMAIL_DOMAIN, INSTITUTIONAL_EMAIL_RE } from '../../constants/auth'
+import { useCorreoInstitucional } from '../../hooks/useCorreoInstitucional'
 
 /**
  * ChangeEmailModal — corrige el correo de una cuenta.
@@ -36,6 +36,12 @@ import { INSTITUTIONAL_EMAIL_DOMAIN, INSTITUTIONAL_EMAIL_RE } from '../../consta
  * cuenta de un estudiante a un buzón suyo y entrar con «¿Olvidaste tu
  * contraseña?». El servidor lo exige igual (422) y el diálogo no deja enviar
  * otro.
+ *
+ * Los dominios que valen los da el servidor, no este archivo
+ * (`useCorreoInstitucional`, cambio `institucion-en-un-sitio`): son
+ * `INSTITUTIONAL_EMAIL_DOMAINS`, que puede tener más de uno y cambia por
+ * despliegue. Con uno solo, el error dice lo de siempre; con varios, los nombra
+ * todos.
  */
 
 interface ChangeEmailModalProps {
@@ -67,6 +73,8 @@ export default function ChangeEmailModal({
   const [error, setError] = useState<string | null>(null)
   const addToast = useToastStore((s) => s.addToast)
   const panelRef = useRef<HTMLDivElement | null>(null)
+  // Los dominios se piden al abrir el diálogo, no al montarlo cerrado.
+  const correoInstitucional = useCorreoInstitucional(open)
 
   useEffect(() => {
     if (open) {
@@ -84,7 +92,7 @@ export default function ChangeEmailModal({
   // como lo normaliza el servidor. Mientras no haya arroba no se dice nada:
   // quien está escribiendo la parte de antes todavía no ha dado un correo.
   const correoLimpio = email.trim()
-  const esInstitucional = INSTITUTIONAL_EMAIL_RE.test(correoLimpio.toLowerCase())
+  const esInstitucional = correoInstitucional.esInstitucional(correoLimpio)
   const dominioNoInstitucional = correoLimpio.includes('@') && !esInstitucional
 
   const motivoCorto = reason.trim().length < MIN_REASON_LENGTH
@@ -214,7 +222,7 @@ export default function ChangeEmailModal({
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder={`nombre.apellido@${INSTITUTIONAL_EMAIL_DOMAIN}`}
+          placeholder={correoInstitucional.ejemplo('nombre.apellido')}
           aria-invalid={dominioNoInstitucional ? true : undefined}
           aria-describedby={dominioNoInstitucional ? 'cambiar-correo-error-dominio' : undefined}
           style={{
@@ -233,7 +241,7 @@ export default function ChangeEmailModal({
         <div id="cambiar-correo-error-dominio" aria-live="polite">
           {dominioNoInstitucional && (
             <p style={{ margin: '0 0 14px', fontSize: 12, color: 'var(--danger-700)' }}>
-              Tiene que ser un correo @{INSTITUTIONAL_EMAIL_DOMAIN}.
+              Tiene que ser un correo {correoInstitucional.etiqueta}.
             </p>
           )}
         </div>
