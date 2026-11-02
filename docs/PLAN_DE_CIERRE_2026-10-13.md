@@ -253,8 +253,8 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 - Las cifras de seguridad de la tesis, una sola vez, al cierre: `backend/scripts/cifras_de_seguridad_de_la_tesis.py` (A3a), de solo lectura, con los eventos por tipo y por día, la tasa, las claves más frecuentes y cuántas personas tuvieron alguna detección, solo de quien entra en la investigación. El panel no da esa última a propósito (A2), y desde A3a su pestaña Seguridad cuenta todos los eventos.
 - Los check-ins de la tesis, también una sola vez y al cierre: `backend/scripts/checkins_de_la_tesis.py` (A3b), de solo lectura, por participante, con una etiqueta sorteada en cada ejecución, en orden y sin fechas, solo de quien entra en la investigación. El panel no los muestra desde A3b (decisión 35). El archivo no se comparte: el número de check-ins de cada participante puede casar con el total de sesiones de Usuarios.
 - Pasos de copia de seguridad y de restauración en el runbook. **Hecho el 2026-10-18**: `docs/DEPLOY_RUNBOOK.md` §7.bis.
-- Consentimiento v3.1, alineado con las decisiones de §2. Tiene que decir que los eventos de seguridad cuentan para la operación del sistema de todos los estudiantes, y que solo entran en la tesis los de quien acepta la investigación (A3a). Y que el check-in se usa en la conversación y, para quien acepta la investigación, en las cifras de la tesis, sin nombre y al cierre (A3b).
-- Los tres SQL que ejecuta el PO, cada uno en un bloque `DO` con ensayo: líneas de crisis, vocabulario definitivo y limpieza de datos de prueba. **La limpieza, escrita el 2026-10-18**: `backend/scripts/limpieza_de_datos_de_prueba.sql`, con sus pasos en `docs/DEPLOY_RUNBOOK.md` §7.ter; la ejecuta el PO lo último, justo antes de invitar a los estudiantes. El consentimiento v3.1 no necesita SQL: se crea y se publica desde Configuración (`docs/CONSENTIMIENTO_v3.1.md`, realineado el 2026-10-17 con las decisiones de §2; faltan los cinco datos del PO).
+- Consentimiento v3.2, alineado con las decisiones de §2. Tiene que decir que los eventos de seguridad cuentan para la operación del sistema de todos los estudiantes, y que solo entran en la tesis los de quien acepta la investigación (A3a). Y que el check-in se usa en la conversación y, para quien acepta la investigación, en las cifras de la tesis, sin nombre y al cierre (A3b).
+- Los tres SQL que ejecuta el PO, cada uno en un bloque `DO` con ensayo: líneas de crisis, vocabulario definitivo y limpieza de datos de prueba. **La limpieza, escrita el 2026-10-18**: `backend/scripts/limpieza_de_datos_de_prueba.sql`, con sus pasos en `docs/DEPLOY_RUNBOOK.md` §7.ter; la ejecuta el PO lo último, justo antes de invitar a los estudiantes. El consentimiento v3.2 no necesita SQL: se crea y se publica desde Configuración (`docs/CONSENTIMIENTO_v3.2.md`, realineado el 2026-10-17 con las decisiones de §2; faltan los cinco datos del PO).
 
 ### H · Validación y entregables
 
@@ -295,7 +295,7 @@ Volver al motor del estudio: panel → **Configuración** → sección **Modelo 
 4. El acta o número del aval del comité de ética, con su fecha.
 5. Qué asesor figura: Hans Walter Acero De La Parra, Jader Jesús Jácome Solano o los dos.
 
-Con eso se cierra la v3.1. El texto se pone además de acuerdo con las decisiones de §2: el resumen diario a Bienestar, qué ve cada rol, que con el motor de respaldo los mensajes salen hacia Google y que la voz en Chrome envía el audio a Google.
+Con eso se cierra la v3.2 (la 3.1 lleva activa en producción desde el 2026-09-18, con los valores de relleno, y una versión publicada no se edita). El texto se pone además de acuerdo con las decisiones de §2: el resumen diario a Bienestar, qué ve cada rol, que con el motor de respaldo los mensajes salen hacia Google y que la voz en Chrome envía el audio a Google.
 
 ### 5.4 Las copias de seguridad en Railway
 
@@ -325,7 +325,7 @@ Después del despliegue se repite la medición de capacidad con 15 y con 30 peti
 
 ### 5.6 Los SQL que va a ejecutar
 
-En este orden, cada uno cuando esté su dato: líneas de crisis (tras 5.2), vocabulario definitivo (tras B1) y limpieza de datos de prueba (al final). El consentimiento v3.1 (tras 5.3) no es un SQL: se publica desde Configuración, con los pasos de `docs/CONSENTIMIENTO_v3.1.md`.
+En este orden, cada uno cuando esté su dato: líneas de crisis (tras 5.2), vocabulario definitivo (tras B1) y limpieza de datos de prueba (al final). El consentimiento v3.2 (tras 5.3) no es un SQL: se publica desde Configuración, con los pasos de `docs/CONSENTIMIENTO_v3.2.md`.
 
 ### 5.7 Lo que aprueba
 
@@ -363,4 +363,4 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 | E | ⑮ `rendimiento` | E-4, E-3b y el desempate del consentimiento integrados. Quedan E-5 y PER2-05 |
 | F | ⑨ ⑩ ⑪ ⑯ | **Pospuestos** hasta después del piloto (decisión 67) |
 | G | Operación del estudio | Escritos los tres SQL que ejecuta el PO al final (líneas, vocabulario y limpieza) y el runbook de copias (`docs/DEPLOY_RUNBOOK.md` §7.bis) |
-| H | Validación y entregables | Tesis: primera pasada hecha (copia limpia, decisiones 56 a 66). Manuales: primera pasada en curso. Consentimiento v3.1 realineado con la encuesta. Protección de secretos, en curso |
+| H | Validación y entregables | Tesis: primera pasada hecha (copia limpia, decisiones 56 a 66). Manuales: primera pasada en curso. Consentimiento v3.2 realineado con la encuesta. Protección de secretos, en curso |

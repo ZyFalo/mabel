@@ -1,12 +1,12 @@
-# Consentimiento informado v3.1 — borrador para publicar
+# Consentimiento informado v3.2 — borrador para publicar
 
-**Estado**: redactado el 2026-09-17, con valores provisionales desde el 2026-09-18 para que el servidor lo acepte, **realineado el 2026-10-17** con las decisiones del plan de cierre (`docs/PLAN_DE_CIERRE_2026-10-13.md`, §2) y el **2026-10-18** con las del estudio (63 a 66: una sola encuesta final, fuera de la aplicación). **No es el texto definitivo**: faltan los cinco datos del PO, listados abajo. No publicado. Mientras tanto sigue activa la v3.0.
+**Estado**: redactado el 2026-09-17 como 3.1, **realineado el 2026-10-17** con las decisiones del plan de cierre (`docs/PLAN_DE_CIERRE_2026-10-13.md`, §2) y el **2026-10-18** con las del estudio (63 a 66: una sola encuesta final, fuera de la aplicación). **Se publica como 3.2**, porque la 3.1 ya está publicada: el borrador del 2026-09-17, con valores provisionales, lleva activo en producción desde el 2026-09-18. Este documento decía, por error, que no se había publicado; se comprobó en la base el 2026-11-01. **No es el texto definitivo**: faltan los cinco datos del PO, listados abajo.
 
 ## Por qué existe este documento
 
-La v3.0 está **activa en producción** desde el 2026-09-15 con cinco marcadores sin rellenar. Además, desde entonces cambió lo que el sistema hace con los datos: qué modelo responde, cómo se detecta el riesgo, qué ve cada rol del equipo y cuánto duran las notas de Bienestar. Un consentimiento tiene que decir lo que el sistema hace el día en que se firma, ni más ni menos. Este documento es ese texto y, al final, la tabla que ata cada promesa a la línea de código que la cumple.
+La v3.1 está **activa en producción** desde el 2026-09-18 con valores de relleno (la tabla de abajo) y con promesas que ya no son ciertas: la rúbrica y los dos cuestionarios del estudio. Además, desde entonces cambió lo que el sistema hace con los datos: qué modelo responde, cómo se detecta el riesgo, qué ve cada rol del equipo y cuánto duran las notas de Bienestar. Un consentimiento tiene que decir lo que el sistema hace el día en que se firma, ni más ni menos. Este documento es ese texto y, al final, la tabla que ata cada promesa a la línea de código que la cumple.
 
-**No hace falta ningún SQL para activarla.** Una versión no se edita en sitio: se crea la 3.1 en `/admin/config` §01 y se publica, lo que archiva la 3.0 sola. El servidor **rechaza publicar** un texto que conserve marcadores en mayúsculas entre corchetes, y dice cuál.
+**No hace falta ningún SQL para activarla.** Una versión no se edita en sitio: se crea la 3.2 en `/admin/config` §01 y se publica, lo que archiva la 3.1 sola. El servidor **rechaza publicar** un texto que conserve marcadores en mayúsculas entre corchetes, y dice cuál.
 
 ## Qué falta (los cinco datos del PO, decisión 12)
 
@@ -24,14 +24,14 @@ El acta todavía no existe: el PDF que hay es el **formato en blanco**, sin núm
 
 **La duda de método sobre la rúbrica quedó resuelta** (decisiones 63 y 64, 2026-10-18). El punto 7 decía que el equipo podría evaluar algunas respuestas de Mabel con una rúbrica, y el punto 6 lo preveía como única excepción a que nadie del equipo vea el contenido. Ya no hay rúbrica: la empatía la valoran los estudiantes en la encuesta final, y la aplicación deja de cargar resultados del estudio. Se quitaron la frase del punto 7 y la excepción del punto 6.
 
-## Qué cambia respecto de la v3.0
+## Qué cambia respecto de la v3.1 publicada
 
-Lo que ya cambiaba en el borrador del 2026-09-17 se mantiene:
+Lo que la 3.1 ya cambiaba respecto de la 3.0 se mantiene:
 1. **Eliminar la cuenta.** La bitácora conserva un identificador interno de la cuenta, que ya no se puede resolver a ninguna persona, sin correo, nombre ni IP.
 2. **«Conocer qué datos tuyos existen».** La exportación entrega perfil, consentimiento, preferencias y recuentos, no el texto de las conversaciones.
 3. **Conservación**, en puntos separados por plazo y base legal.
 
-Lo que entra el 2026-10-17:
+Lo que entra con la 3.2:
 
 4. **Quién responde (punto 4).** El estudio va con el modelo propio, Mabel v1, servido en Modal (decisión 38). Gemini queda como respaldo que el administrador activa si Modal falla (decisión 31). Antes el texto decía que todo iba a Google, que era lo cierto en septiembre.
 5. **La detección en dos capas (punto 5, decisión 21).** También cuenta como señal que Mabel recomiende una línea de crisis.
@@ -43,15 +43,16 @@ Lo que entra el 2026-10-17:
 11. **Borrar todo el historial (puntos 8 y 9).** Ahora existe de verdad: «Borrar todas mis conversaciones», en Ajustes → Mis datos (decisión 39).
 12. **Los reportes (punto 6).** Quien administra lee el motivo y el comentario de un reporte, que escribe el estudiante, pero no la conversación.
 13. **El estudio (puntos 6 y 7, decisiones 63 a 66).** En vez de dos cuestionarios y una rúbrica, una sola encuesta al terminar el piloto, en Google Forms, de unos cinco minutos, que registra el correo de quien responde y no pregunta por problemas personales ni por lo conversado. Responderla es voluntario y aparte del alcance que se elige en el punto 7: el formulario lleva su propio texto de presentación, y lo que se envía es lo único que la tesis usa de él. El punto 6 ya no tiene excepción: nadie del equipo ve el contenido de las conversaciones.
+14. **Los nombres de las dos opciones (punto 7).** Los que el estudiante lee al elegir en la pantalla de consentimiento: «Solo para acompañarte» y «También para el estudio de la universidad». El texto seguía con los anteriores, «Solo uso» y «Uso + mejora anónima», que la pantalla retiró porque la primera sonaba a renuncia y la segunda no nombraba el estudio.
 
-**Sale el antiguo punto 8, «Lo que ya recogimos antes de esta versión».** Contaba a quienes firmaron la v1.0 o la v2.0 lo que aquel texto no decía. Con la limpieza completa de producción antes del estudio (decisión 5), nadie que firme la 3.1 en el estudio habrá usado una versión anterior. Si la limpieza no se hiciera, ese punto tiene que volver tal cual estaba (historial de git, `docs/CONSENTIMIENTO_v3.1.md` antes del 2026-10-17). Los puntos siguientes se renumeran.
+**Sale el antiguo punto 8, «Lo que ya recogimos antes de esta versión».** Contaba a quienes firmaron la v1.0 o la v2.0 lo que aquel texto no decía. Con la limpieza completa de producción antes del estudio (decisión 5), nadie que firme la 3.2 en el estudio habrá usado una versión anterior. Si la limpieza no se hiciera, ese punto tiene que volver tal cual estaba (historial de git, este documento antes del 2026-10-17, cuando se llamaba CONSENTIMIENTO_v3.1.md). Los puntos siguientes se renumeran.
 
 ---
 
 ## Texto para pegar en el panel
 
 **Título**: `Consentimiento informado para participar en Mabel IA`
-**Versión**: `3.1`
+**Versión**: `3.2`
 
 ```
 CONSENTIMIENTO INFORMADO
@@ -65,7 +66,7 @@ y Samith Shekina Amariles Nieto — estudiantes de Ingeniería de Software
 Asesor académico: Hans Walter Acero De La Parra
 Aval del comité de ética: protocolo radicado ante el Comité de Ética de la
 Unidad Académica; acta de aval pendiente de emisión
-Versión 3.1 — en vigor desde el día de su publicación
+Versión 3.2 — en vigor desde el día de su publicación
 
 
 1. POR QUÉ TE PEDIMOS ESTO
@@ -192,18 +193,18 @@ evento de riesgo, pero tampoco ve el texto de tus mensajes.
 Al final de este documento eliges entre dos opciones. Las dos te dan acceso
 completo a Mabel; la diferencia está en si tus datos alimentan el estudio.
 
-  SOLO USO
+  SOLO PARA ACOMPAÑARTE
   Tus datos se usan únicamente para que Mabel funcione contigo. No entran en
   ningún análisis, ni en las métricas del estudio, ni en la tesis.
 
-  USO + MEJORA ANÓNIMA
+  TAMBIÉN PARA EL ESTUDIO DE LA UNIVERSIDAD
   Además de lo anterior, autorizas que tus datos, sin tu nombre ni tu correo,
   se incluyan en los análisis agregados del estudio y en los resultados de la
   tesis. Nunca se publicará nada que permita identificarte.
 
-Elegir «Solo uso» no limita en nada tu acceso a Mabel, y puedes cambiar de
-opinión después: si lo eliges más tarde, tu historial deja de contar para la
-investigación, también lo anterior.
+Elegir «Solo para acompañarte» no limita en nada tu acceso a Mabel, y puedes
+cambiar de opinión después: si lo eliges más tarde, tu historial deja de
+contar para la investigación, también lo anterior.
 
 Al terminar el piloto, el equipo te invitará a responder una encuesta breve,
 de unos cinco minutos, en Google Forms. Pregunta qué te pareció Mabel: si fue
@@ -321,7 +322,7 @@ Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que
 | 5 | En la tesis, solo los eventos de quien participa | `backend/scripts/cifras_de_seguridad_de_la_tesis.py` |
 | 6 | Ningún panel muestra el contenido | `tests/test_admin_no_message_content.py` lo impide en los esquemas |
 | 6 | Del reporte se ve el motivo y el comentario, no la conversación | `services/admin/reports_service.py` (D-03) |
-| 7 | «Solo uso» no limita el acceso, y elegirlo después saca lo anterior | `consent_eligibility.py`: el último alcance elegido decide el estudio, no el acceso |
+| 7 | «Solo para acompañarte» no limita el acceso, y elegirlo después saca lo anterior | `consent_eligibility.py`: el último alcance elegido decide el estudio, no el acceso |
 | 6, 7 | † La aplicación no carga resultados del estudio ni evalúa respuestas de Mabel | Sin la página «Cargar datos del estudio», sin la pestaña Estudio y sin las tablas `survey_responses` y `empathy_ratings` (decisión 63; cliente y servidor salen juntos) |
 | 9 | La exportación entrega perfil, consentimiento, preferencias y recuentos | `account_service.export_data` |
 | 9 | † Borrar todas las conversaciones desde Ajustes | `DELETE /users/me/messages` con «CONFIRMAR» (A4, grupo 5) |
@@ -335,5 +336,5 @@ Esta tabla es la razón de ser del documento: que no vuelva a haber un texto que
 3. Publicar **fuera del horario de uso**: es un cambio de estado global y nadie recibe aviso. Quien tenga sesión abierta pasa por la pantalla de nueva versión en su siguiente petición, sin perder acceso, historial ni elegibilidad.
 4. **Radicar la enmienda ante el comité** (`CCVI-GU-003-FM-006`). El formato de aval dice que «cualquier cambio de fondo en el protocolo y/o consentimientos … se considera una enmienda», y tiene una casilla literal: «Requiere nuevo consentimiento informado: SÍ/NO — relacione la versión anterior y fecha del nuevo». Esta es un SÍ.
 5. **No hace falta esperar al comité para publicarla.** El mismo formato dice: «cuando la enmienda involucre la seguridad del sujeto de investigación, esta debe ser aplicada inmediatamente, de acuerdo al concepto y previa aprobación del asesor o investigador principal». Decirle al estudiante que Bienestar no vigila en tiempo real, quién procesa sus conversaciones y qué ve cada rol es seguridad del sujeto. El camino limpio: visto bueno del asesor por escrito → publicar → radicar la enmienda en paralelo.
-6. **No hay marcha atrás desde el panel**: no se puede reactivar una versión archivada. Una errata en la 3.1 se corrige con una 3.2, y todos vuelven a firmar.
+6. **No hay marcha atrás desde el panel**: no se puede reactivar una versión archivada. Una errata en la 3.2 se corrige con una 3.3, y todos vuelven a firmar.
 7. **Si se cambia el motor activo a Gemini durante el estudio** (Configuración → Modelo de lenguaje), el punto 4 ya lo cubre: no hace falta otra versión.

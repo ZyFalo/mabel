@@ -72,7 +72,7 @@ KIB = 1024
 MIB = 1024 * KIB
 
 # 128 KiB: unas siete veces lo mayor que escribe una persona en las demás rutas,
-# el texto del consentimiento (18,5 KB, `docs/CONSENTIMIENTO_v3.1.md`).
+# el texto del consentimiento (18,5 KB, `docs/CONSENTIMIENTO_v3.2.md`).
 TOPE_POR_DEFECTO = 128 * KIB
 MENSAJE_POR_DEFECTO = "La solicitud es demasiado grande."
 

@@ -9,7 +9,7 @@
 -- en las exportaciones y en las cifras de la tesis.
 --
 -- CUÁNDO: lo último antes de invitar a los estudiantes. Después de publicar el
--- consentimiento v3.1 y de ejecutar los otros dos SQL (líneas de crisis y
+-- consentimiento v3.2 y de ejecutar los otros dos SQL (líneas de crisis y
 -- vocabulario definitivo); con una copia de la base hecha justo antes
 -- (`docs/DEPLOY_RUNBOOK.md` §7.bis), porque sin ella no hay vuelta atrás; con
 -- nadie usando la aplicación, y con el bloqueo del estudio todavía apagado, que

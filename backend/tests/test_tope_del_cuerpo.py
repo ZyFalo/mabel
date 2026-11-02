@@ -11,7 +11,7 @@ rutas, antes de que ninguna lea nada.
 Tres escalones, con la medición de cada uno en `design.md` (D16):
 
 - 128 KiB para casi todo. Lo mayor que escribe una persona en las demás rutas es
-  el texto del consentimiento (18,5 KB, `docs/CONSENTIMIENTO_v3.1.md`).
+  el texto del consentimiento (18,5 KB, `docs/CONSENTIMIENTO_v3.2.md`).
 - 1 MiB para `POST /sessions/{id}/messages`, que lleva `contexto` (turnos
   firmados) cuando no hay historial.
 - El archivo de la importación de instrumentos más lo que añade el multipart,
