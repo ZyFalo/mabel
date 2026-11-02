@@ -1,4 +1,4 @@
-"""La migración 016 quita las preferencias retiradas, con filas de verdad.
+"""La migración 017 quita las preferencias retiradas, con filas de verdad.
 
 Lo que la prueba sin base no puede ver (`tests/test_preferencias_retiradas.py`):
 que el operador `-` de JSONB quita esas tres claves y deja intactas las demás,
@@ -52,7 +52,7 @@ async def test_quita_las_tres_y_deja_lo_demas(fabrica):
             db.add(
                 User(
                     id=cuenta,
-                    email=f"prueba-016-{nombre}-{uuid.uuid4().hex[:8]}@academia.umb.edu.co",
+                    email=f"prueba-017-{nombre}-{uuid.uuid4().hex[:8]}@academia.umb.edu.co",
                     hashed_password="x",
                     role="student",
                 )

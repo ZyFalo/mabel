@@ -54,7 +54,7 @@
 - [x] 8.2 e2e `autoguardado` y `voz-y-silencio` sin `subtitles`; `autoguardado` comprueba además que el servidor ya no guarda la clave (2026-10-17)
 - [x] 8.3 Mutaciones D1E-M14 (el chat vuelve a leer `subtitles`) y M14b (el onboarding vuelve a guardarla): caen (2026-10-17)
 
-## 9. La migración 016 y el servidor (decisión 25)
+## 9. La migración 017 y el servidor (decisión 25)
 
 - [x] 9.1 Skill `database-schema-designer` (2026-10-17)
 - [x] 9.2 `UpdatePreferencesRequest` quita las tres claves; `test_voice_coercion.py` con claves vivas (caían cinco con el esquema nuevo); `test_preferencias_retiradas.py` (10, caía entera: no existía `CLAVES_RETIRADAS`) (2026-10-17)
@@ -136,6 +136,18 @@ Corridas con el cerrojo, la primera vez cayeron diez que esperaban lo de antes:
 - [x] 20.a La lámina, centrada en el panel rojo (antes, a la derecha); el círculo del móvil, centrado en la franja (antes, a la derecha). A 320 px le deja 10 px de holgura al «Mabel IA» de la franja (medido)
 - [x] 20.b `RetratoDeBienvenida` (`auth/RetratoDeEntrada.tsx`): su cara en un círculo de 96 px encima del título, con el título y la entradilla centrados (`.entrada-encabezado`), en escritorio y con el alto de la lámina (`min-height: 760px`), en la portada, «Iniciar sesión» y «Recuperar contraseña». Medido a 1366 × 768: la portada ocupa de 82 a 686 px y «Iniciar sesión» acaba en 618, sin desplazar. No va en el registro («Crear mi cuenta» bajaría de 732 a unos 840 px), el consentimiento, el onboarding ni las páginas de aviso, que ya llevan su icono encima del título
 - [x] 20.c `auth/__pruebas__/entrada-con-mabel.test.tsx` (de 4 a 10). Mutaciones D1E-M35 (la lámina a la derecha), M35b (el círculo a la derecha) y M35c («Iniciar sesión» sin el retrato): caen. Capturas nuevas `p08b-entrada{,-login,-register,-forgot-password}-{d,l,m,se,t}.png`
+
+## 22. La revisión de código del lado del estudiante (encargo del orquestador, 2026-11-01)
+
+- [x] 22.1 A1 y A2: `GuardrailsService.leer_riesgo`, la lectura de `pre_filter` sin la fila; el reintento y la entrega de una respuesta guardada vuelven a pedir el panel sin escribir otra; `meta.panel_sos` anota lo que pidió el cierre. `tests/test_reintento_del_turno.py`. Mutaciones D1E-M40, M41, M42 y M43: caen
+- [x] 22.2 A3: sin historial, el primer evento es `{"firma_usuario": …}`, antes del prefiltro, y el cliente la guarda. Mutaciones D1E-M44 y M45: caen
+- [x] 22.3 A4: `ultima_respuesta_conocida`; si la respuesta guardada es esa, el reintento es un mensaje nuevo. `tests/test_reintento_del_turno.py` y `stores/__pruebas__/reintento-del-turno.test.ts`
+- [x] 22.4 B1: `HistoryService.que_hara_apagar_el_historial`, `al_apagar_historial` en `consent-status`; el diálogo decide por él y Ajustes lo pide cada vez que se abre y tras reducir el alcance. `tests/test_lo_que_anuncia_apagar_el_historial.py`, `tests/postgres/test_apagar_el_historial_en_postgres.py` y `components/settings/__pruebas__/ocultar-historial.test.tsx`. Mutaciones D1E-M46 y M47: caen
+- [x] 22.5 B2: un `fetch` rechazado y un stream sin cierre son `TurnoSinRespuesta`; un `AbortError` no avisa; el aviso vuelve si el reintento falla por otra cosa, con el toast en español
+- [x] 22.6 B3: sin la pantalla montada avisa un toast global (`useConversacionEnPantalla`); en el modo voz, «Hablar» vuelve cuando el turno termina sin respuesta
+- [x] 22.7 C1: tope de 20 s en las lecturas de la conversación y su hilo, y de 300 s en el saludo (`constants/llmWait.ts`, `test_la_interfaz_espera_mas_que_el_servidor`)
+- [x] 22.8 C2 y C3: `aria-describedby` y región viva en el diálogo; el foco tras «Reintentar», en un sitio estable
+- [x] 22.9 C4: «migración 017» donde decía 016, y `docs/INTERFACES_MVP.md` dice lo que hace `persistirVoz`
 
 ## 21. Cierre
 

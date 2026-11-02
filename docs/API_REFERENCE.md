@@ -195,10 +195,10 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Auth**: JWT
 - **Response 200** (`ConsentStatusResponse`):
   ```json
-  {"status": "ok | no_consent | revoked | new_version_required", "current_version": "string | null", "new_version": "string | null", "scope": "string | null"}
+  {"status": "ok | no_consent | revoked | new_version_required", "current_version": "string | null", "new_version": "string | null", "scope": "string | null", "al_apagar_historial": "soft_hide | hard_delete"}
   ```
 - **Implementación**: `consent_router.py:135`
-- **Notas**: la `ConsentGuard` del frontend usa este endpoint para decidir si redirige a `/consent`.
+- **Notas**: la `ConsentGuard` del frontend usa este endpoint para decidir si redirige a `/consent`. `scope` solo llega con estado `ok`. `al_apagar_historial` (2026-11-01, `pulido-del-estudiante`) es lo que haría apagar el historial ahora, con los valores de `behavior` en `POST /users/me/history/toggle-off` y decidido por el mismo método (`HistoryService.que_hara_apagar_el_historial`): el último consentimiento no revocado, de cualquier versión. El diálogo de apagarlo decide por este campo, no por `scope`, y lo pide cada vez que se abre. Una versión nueva publicada es el caso en que difieren: `scope` no llega, y el servidor oculta si el consentimiento anterior lo permitía. Tests: `tests/test_lo_que_anuncia_apagar_el_historial.py`.
 
 ---
 
@@ -321,13 +321,16 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
 - **Auth**: JWT + consent OK
 - **Request body** (`SendMessageRequest`):
   ```json
-  {"content": "string (1-2000)", "voice_mode": false, "contexto": [{"role": "user | assistant", "content": "string (1-8000)", "firma": "string | null"}], "reintento": false}
+  {"content": "string (1-2000)", "voice_mode": false, "contexto": [{"role": "user | assistant", "content": "string (1-8000)", "firma": "string | null"}], "reintento": false, "ultima_respuesta_conocida": "string | null (hasta 64)"}
   ```
-  `reintento` (opcional, 2026-10-18, P01 de `pulido-del-estudiante`): el estudiante pulsó «Reintentar» en el aviso de un turno que se quedó sin respuesta. Si el último turno que el servidor conoce es este mismo mensaje del estudiante —guardado, con historial; o firmado al final del `contexto`, sin él— y no tiene respuesta, se responde **sin guardarlo otra vez ni repetirlo en el contexto**, y sin volver a pasarlo por el filtro de riesgo (ya lo pasó; un turno deja como mucho un evento). Si con historial la respuesta ya estaba guardada (la conexión se cortó justo después), se entrega esa, sin llamar al modelo. Si no corresponde al último turno, es un mensaje nuevo. Tests: `tests/test_reintento_del_turno.py`.
+  `reintento` (opcional, 2026-10-18, P01 de `pulido-del-estudiante`): el estudiante pulsó «Reintentar» en el aviso de un turno que se quedó sin respuesta. Si el último turno que el servidor conoce es este mismo mensaje del estudiante —guardado, con historial; o firmado al final del `contexto`, sin él— y no tiene respuesta, se responde **sin guardarlo otra vez ni repetirlo en el contexto**, y sin registrarlo otra vez (un turno deja como mucho un evento); pero se lee con el filtro y, si alcanza el umbral, se vuelve a emitir `risk_detected` (2026-11-01): el primer aviso pudo no llegar, y sin él el panel SOS no se abría nunca en ese turno. Si con historial la respuesta ya estaba guardada (la conexión se cortó justo después), se entrega esa, sin llamar al modelo y pidiendo el panel como lo pidió su cierre. Si no corresponde al último turno, es un mensaje nuevo. Tests: `tests/test_reintento_del_turno.py`.
+
+  `ultima_respuesta_conocida` (opcional, 2026-11-01): con `reintento`, el id de la última respuesta de Mabel que el cliente tiene en su hilo. Si la respuesta guardada es esa, no es la de este mensaje, sino la de uno anterior con el mismo texto («sí»), y este es un mensaje nuevo. Es texto y no UUID: sin historial el cliente no tiene un id del servidor. Un cliente que no lo mande se queda como antes.
 
   `contexto` (opcional, 2026-09-26) solo cuenta **sin historial**: son los turnos anteriores de la conversación abierta, que el cliente trae de su hilo en memoria porque el servidor no los guardó. Hasta esa fecha el servidor mandaba al modelo solo el último mensaje, y Mabel respondía cada uno como si fuera el primero. Cada turno lleva la firma HMAC que el servidor emitió al producirlo (`firma_usuario` y `firma_respuesta` del cierre, `firma` del saludo); el servidor **descarta en silencio** todo turno cuya firma no cuadre —retocado, sin firma, truncada, con caracteres que no son ASCII, de otra conversación o con otro rol—, sin cortar el mensaje, y se queda con los más recientes hasta `CONTEXT_WINDOW_SIZE - 1`, dejando sitio al mensaje nuevo. Tope: 50 turnos y 8000 caracteres por turno (**422** si se pasa; el cliente manda como mucho 40). Con historial se ignora: la ventana sale de la base. Nada del contexto se guarda. La firma garantiza que cada turno es lo que el servidor produjo o recibió, en esa conversación y con ese rol; **no** garantiza el orden, la repetición ni la omisión de turnos, y el saludo firmado no pasó por el filtro de riesgo (riesgo residual aceptado en la validación del 2026-09-26). Clave, rotación y alcance: `app/core/firma_de_turnos.py`.
 - **Response 200**: `text/event-stream`. Cada evento tiene la forma `data: <json>\n\n` donde `<json>` es uno de:
-  - `{"risk_detected": true, "severity": <int>}` — pre-filter guardrail flag (puede aparecer antes del primer token).
+  - `{"firma_usuario": "<string>"}` — solo con `save_history=false`, y siempre lo primero del stream, antes del filtro previo (2026-11-01). Tras un corte no llegan ni `done` ni `error`, que también la traen: sin ella, «Reintentar» contaba como un mensaje nuevo y dejaba un segundo evento en la bandeja clínica. El cliente la guarda en memoria junto al turno. Un cliente que no conozca este evento lo ignora: solo mira `risk_detected`, `token`, `done` y `error`.
+  - `{"risk_detected": true, "severity": <int>}` — pre-filter guardrail flag (puede aparecer antes del primer token). También en un reintento, que no escribe otra fila.
   - `{"token": "<string>"}` — fragmento de respuesta del LLM (uno por chunk del stream).
   - `{"error": "<string>", "firma_usuario": "<string>" (sin historial)}` — error legible al usuario; el stream termina. **Solo se emite si no llegó ni un token**: si el proveedor falla cuando ya había texto, el turno cierra con `done` + `aviso` (ver abajo). Sin historial trae `firma_usuario` desde la validación del 2026-09-26: el mensaje se recibió y se filtró aunque Mabel no respondiera, y con su firma vuelve como contexto en el siguiente, igual que con historial, donde ya estaba guardado. Vale para todo `error`, también el de una respuesta que la envoltura cortó antes de mostrar nada (degeneración o tope); ese caso no la traía hasta la validación de `seguridad-del-estudiante`.
   - `{"done": true, "message_id": "<uuid | null>", "latency_ms": <int>, "risk_detected": true (opcional), "topic_hint": "<string>" (opcional), "aviso": "<string>" (opcional), "firma_usuario": "<string>" (sin historial), "firma_respuesta": "<string>" (sin historial, si hubo respuesta)}` — evento de cierre.
@@ -1061,7 +1064,12 @@ Uno de los dos endpoints streaming del sistema; el otro es el saludo, que emite 
 
 Cada event es una línea `data: <json>\n\n`. El JSON no está bajo una key envolvente fija — el cliente debe inspeccionar las keys:
 
-1. **Pre-filter guardrail** (opcional, primer event si aplica):
+0. **Firma del mensaje** (solo sin historial, siempre lo primero, 2026-11-01):
+   ```
+   data: {"firma_usuario": "<string>"}
+
+   ```
+1. **Pre-filter guardrail** (opcional; el primer event si aplica y hay historial):
    ```
    data: {"risk_detected": true, "severity": 3}
 

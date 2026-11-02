@@ -10,7 +10,7 @@ ofrece, pero:
   escribir (Ajustes copiaba toda `accessibility` al guardar la voz), así que
   `PUT /preferences` los quita al validar;
 - las filas de las cuentas que ya existen los llevan, y «Mis datos» se los
-  enseñaría al estudiante. La migración de solo datos 016 los quita.
+  enseñaría al estudiante. La migración de solo datos 017 los quita.
 
 Con PostgreSQL de verdad, `tests/postgres/test_preferencias_retiradas_en_postgres.py`.
 """

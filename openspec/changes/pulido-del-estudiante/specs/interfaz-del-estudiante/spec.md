@@ -140,6 +140,46 @@ Cuando un turno se cierra sin respuesta de Mabel, el chat SHALL mostrar el aviso
 - **THEN** el modelo recibe ese turno una sola vez
 - **Verificado por**: `backend/tests/test_reintento_del_turno.py` (`TestSinHistorial`)
 
+#### Scenario: El reintento vuelve a pedir el panel SOS, sin otra fila
+- **GIVEN** un mensaje de riesgo cuyo primer intento dejó su evento, y un aviso de riesgo que quizá no llegó
+- **WHEN** el estudiante pulsa «Reintentar», y sea que Mabel responda o que se entregue una respuesta guardada
+- **THEN** el stream vuelve a pedir el panel y no hay otra fila en `safety_events`; con la clave en el mensaje, tampoco queda exento como pregunta informativa
+- **Verificado por**: `backend/tests/test_reintento_del_turno.py` (`TestElReintentoVuelveAPedirElPanel`, `TestLaExencionInformativaAlReintentar`)
+
+#### Scenario: La respuesta guardada pide el panel como su cierre
+- **GIVEN** una respuesta guardada cuyo cierre pidió el panel porque un corte se llevó la línea que nombraba
+- **WHEN** se entrega en un reintento
+- **THEN** el cierre pide el panel, leyéndolo de `messages.meta.panel_sos`, un booleano sin texto
+- **Verificado por**: `backend/tests/test_reintento_del_turno.py` (`TestLaRespuestaGuardadaPideElPanelComoSuCierre`)
+
+#### Scenario: Sin historial, un corte deja el turno firmado
+- **GIVEN** una conversación sin historial
+- **WHEN** la conexión se corta tras llegar el primer evento, `{"firma_usuario": …}`, y el estudiante pulsa «Reintentar»
+- **THEN** el turno vuelve firmado al final del contexto y no hay un segundo evento en la bandeja clínica
+- **Verificado por**: `backend/tests/test_reintento_del_turno.py` (`TestSinHistorialLaFirmaEsLoPrimero`) y `frontend/src/stores/__pruebas__/reintento-del-turno.test.ts`
+
+#### Scenario: Un «sí» que no llegó no recibe la respuesta al «sí» anterior
+- **GIVEN** que la última pareja guardada es «sí» y su respuesta, y un segundo «sí» no llegó al servidor
+- **WHEN** el estudiante pulsa «Reintentar» diciendo cuál es la última respuesta que ya tiene
+- **THEN** el servidor lo trata como un mensaje nuevo
+- **Verificado por**: `backend/tests/test_reintento_del_turno.py` (`TestUnaRespuestaQueElClienteYaTeniaNoEsLaDeEsteMensaje`)
+
+#### Scenario: Un reintento que falla por otra cosa no deja sin salida
+- **GIVEN** un aviso de turno sin respuesta
+- **WHEN** «Reintentar» falla con la red caída, un 429 o un 409
+- **THEN** con la red caída sigue siendo un turno sin respuesta, con su aviso; con lo demás, el aviso vuelve con su «Reintentar» y un toast en español dice qué pasó
+- **Verificado por**: `frontend/src/stores/__pruebas__/turno-sin-respuesta.test.ts`, `frontend/src/components/chat/__pruebas__/aviso-de-turno.test.tsx` y `frontend/src/pages/__pruebas__/aviso-sin-respuesta-en-voz.test.tsx`
+
+#### Scenario: El estudiante ya no está en esa pantalla
+- **WHEN** un turno falla con el chat o el modo voz desmontados, o mirando otra conversación
+- **THEN** avisa un toast global con el recordatorio del SOS, y el aviso no aterriza en otra conversación
+- **Verificado por**: `frontend/src/components/chat/__pruebas__/aviso-de-turno.test.tsx` y `frontend/src/pages/__pruebas__/aviso-sin-respuesta-en-voz.test.tsx`
+
+#### Scenario: Una petición colgada no deja el cuadro sin salida
+- **WHEN** la conversación, su hilo o el saludo no responden
+- **THEN** la lectura vence a los 20 s y el saludo a los 300 s, por encima de lo que espera el servidor y la interfaz; el cuadro o «Hablar» se liberan y se avisa
+- **Verificado por**: `frontend/src/pages/__pruebas__/cuadro-hasta-saber-del-saludo.test.tsx`, `frontend/src/pages/__pruebas__/aviso-sin-respuesta-en-voz.test.tsx` y `backend/tests/test_comportamiento_del_modelo.py`
+
 #### Scenario: El aviso en el hilo, en el chat y en el modo voz
 - **WHEN** un turno termina sin respuesta
 - **THEN** el aviso común (con el recordatorio del SOS) está dentro de la conversación, debajo del mensaje, con «Reintentar» y «Escribir otra cosa» («Decir otra cosa» en el modo voz), y no hay aviso flotante

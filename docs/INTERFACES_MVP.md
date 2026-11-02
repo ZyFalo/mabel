@@ -134,7 +134,7 @@
   - `StreamingIndicator` 5-stage (idle → thinking → typing → finalizing → error) reemplaza el placeholder genérico "Mabel está escribiendo…".
   - `HeartRating` — calificación del estudiante a **toda la sesión** (1-5 corazones). Recibe `sessionId`, se monta UNA vez al cerrar la sesión (`sessionEnded === true`). Persiste en tabla `session_ratings` (no `empathy_ratings`). NO alimenta #44 (esa cola usa `empathy_ratings` poblada por admins inter-rater, no por estudiantes).
   - El switch "Modo Avatar 3D" (#10B Notion) **NO existe**: el modo voz se accede como ruta separada `/session/:id/voice` con avatar 2D animado (ver #43).
-  - **Un turno sin respuesta** (2026-10-18, P01): el aviso va en el hilo, debajo del mensaje del estudiante (`chat/AvisoDeTurno`), con el texto común que recuerda el SOS, «Reintentar» (responde a ese mismo mensaje sin duplicarlo: `reintento` en `POST /sessions/{id}/messages`) y «Escribir otra cosa». Antes era un aviso flotante que se iba solo, arriba, donde está el SOS. En el modo voz, igual, con «Decir otra cosa».
+  - **Un turno sin respuesta** (2026-10-18, P01): el aviso va en el hilo, debajo del mensaje del estudiante (`chat/AvisoDeTurno`), con el texto común que recuerda el SOS, «Reintentar» (responde a ese mismo mensaje sin duplicarlo: `reintento` en `POST /sessions/{id}/messages`) y «Escribir otra cosa». Antes era un aviso flotante que se iba solo, arriba, donde está el SOS. En el modo voz, igual, con «Decir otra cosa». Si «Reintentar» falla por otra cosa (un 429, un 409), el aviso vuelve y un toast dice qué pasó; si el estudiante ya no está en esa pantalla, avisa un toast global con el recordatorio del SOS (2026-11-01).
 
 ### #11 — Modal de reporte de mensaje
 - **Tipo**: modal local del chat
@@ -825,7 +825,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Tab Voz**: «Escuchar un ejemplo» → «Probar voz» (fila anidada, botón de contorno) | botón | `previewVoice` → `speechSynthesis.speak(crearEnunciado(...))`: la misma voz, idioma y velocidad que la reproducción (`utils/vozDeMabel`, decisión 24) | `voiceEnabled` |
 | **Tab Voz**: Toggle "Modo voz" | toggle | `cambiarModoVoz` → guarda solo (gated) | tab activa |
 | **Tab Voz**: Toggle "Mabel lee sus respuestas en el chat" | toggle | `cambiarLecturaEnChat` → guarda solo (gated). Es **la misma preferencia** (`tts_enabled`) que el botón «Voz activa / Voz silenciada» del composer en Chat y Home: cambiar uno mueve el otro al instante (2026-09-15) | tab activa |
-| **Tab Voz**: (sin botón de guardar) | — | `persistirVoz` → `PUT /preferences {tts_voice, preferred_chat_mode, accessibility}`, **siempre coercido por el maestro** | tab activa |
+| **Tab Voz**: (sin botón de guardar) | — | `persistirVoz` → `PUT /preferences {accessibility}`, con `voice_enabled`, `voice_mode_enabled` y `tts_enabled` tal como los eligió el estudiante, también con la voz apagada. No envía `tts_voice` ni `preferred_chat_mode`: la voz no se elige (decisión 24) y el modo al abrir no tiene control; el servidor conserva lo que hubiera | tab activa |
 | **Tab Cuenta**, grupo «Seguridad»: «Cambiar contraseña» (botón de contorno) | botón | abre `ChangePasswordModal` (#42) | tab activa |
 | **Tab Cuenta**, grupo «Perfil»: «Nombre» (campo; «Guardar» solo aparece con cambios) y «Correo institucional» (texto, no editable) | campo · display | `PATCH /users/me` | tab activa |
 | **Tab Cuenta**, grupo «Zona de peligro» (única del panel, solo lo irreversible): «Eliminar cuenta» | botón | abre `DeleteAccountModal` (#16) | tab activa |
@@ -835,7 +835,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Tab Mis datos**, grupo «Otros derechos»: «Corregir tu nombre» y «Eliminar tu cuenta y tus datos» | botón | `setActiveTab('account')` | tab activa |
 | **Tab Privacidad**, grupo «Tus datos»: «Ir a Mis datos» | botón | `setActiveTab('arco')` | tab activa |
 | **Tab Mis datos (ARCO)**: "Revocar consentimiento" | botón | abre `RevokeConsentModal` (#17) | tab activa |
-| `ConfirmHideHistoryModal` | modal | `POST /users/me/history/toggle-off`. Dice lo que hará el servidor según el consentimiento: ocultar («También para el estudio de la universidad») o borrar («Solo para acompañarte», con el texto aprobado de «Borrar todas mis conversaciones»); sin el consentimiento comprobado, no deja confirmar (P06, 2026-10-17) | toggle "Guardar historial" → OFF |
+| `ConfirmHideHistoryModal` | modal | `POST /users/me/history/toggle-off`. Dice lo que hará el servidor según el consentimiento: ocultar («También para el estudio de la universidad») o borrar («Solo para acompañarte», con el texto aprobado de «Borrar todas mis conversaciones»); sin saberlo, no deja confirmar (P06, 2026-10-17). Lo decide `al_apagar_historial` en `GET /users/me/consent-status`, que se pide cada vez que se abre (2026-11-01) | toggle "Guardar historial" → OFF |
 
 ---
 

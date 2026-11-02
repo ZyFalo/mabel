@@ -9,7 +9,7 @@ from pydantic import BaseModel, field_validator
 # resaltado de palabras quedó siempre encendido en el chat. No se guardan
 # aunque un cliente las mande: la app es una PWA, y uno con el código anterior
 # en caché las volvería a escribir (Ajustes copiaba toda `accessibility` al
-# guardar la voz). Las filas que ya las tenían las limpió la migración 016.
+# guardar la voz). Las filas que ya las tenían las limpió la migración 017.
 CLAVES_RETIRADAS = ("contrast", "font_size", "subtitles")
 
 

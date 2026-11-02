@@ -1,5 +1,22 @@
 ## ADDED Requirements
 
+### Requirement: El diálogo de apagar el historial se oye entero
+El diálogo de apagar el historial SHALL tener como descripción accesible (`aria-describedby`) lo que va a pasar, porque el foco entra directo al campo, y esa descripción SHALL ser una región viva que anuncie el resultado de la comprobación al resolverse.
+
+#### Scenario: Se resuelve la comprobación
+- **GIVEN** el diálogo abierto, comprobando
+- **WHEN** el servidor responde lo que hará
+- **THEN** la misma región viva, que ya existía, trae el texto nuevo, y el diálogo se describe con él
+- **Verificado por**: `frontend/src/components/settings/__pruebas__/ocultar-historial.test.tsx`
+
+### Requirement: El foco no se pierde al pulsar «Reintentar»
+Al pulsar «Reintentar», que se desmonta con el aviso, el foco SHALL ir a un destino estable de la conversación, y no caer en `body`. El cuadro y «Hablar» no sirven: están deshabilitados mientras se espera.
+
+#### Scenario: En el chat y en el modo voz
+- **WHEN** se pulsa «Reintentar»
+- **THEN** el foco queda al final de la conversación en el chat y en los turnos en el modo voz
+- **Verificado por**: `frontend/src/components/chat/__pruebas__/aviso-de-turno.test.tsx` y `frontend/src/pages/__pruebas__/aviso-sin-respuesta-en-voz.test.tsx`
+
 ### Requirement: La entrada tiene su cabecera y su título en el móvil
 En las pantallas de `AuthShell`, la franja roja del móvil SHALL ser un `<header>` (landmark), y el título de la página SHALL ser el `<h1>` de la columna del formulario, que es la que se pinta en el móvil. La columna lateral NO SHALL tener otro `<h1>`.
 
