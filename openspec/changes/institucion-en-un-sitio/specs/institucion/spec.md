@@ -13,13 +13,13 @@ El cliente SHALL declarar además las rutas del escudo y los textos propios de l
 #### Scenario: El archivo del servidor describe la institución de hoy
 - **WHEN** se lee `INSTITUCION` en `backend/app/core/institucion.py`
 - **THEN** el nombre corto es «UMB», el largo «Universidad Manuela Beltrán», el artículo «la», la oficina «Bienestar UMB», el dominio `academia.umb.edu.co`, el color `#a51916`, y las líneas de respaldo son la 106, la 123 y la 155 con sus rótulos de hoy
-- **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestElArchivoDelServidor::test_describe_la_institucion_de_hoy`
+- **Verificado por**: `backend/tests/test_la_institucion_del_servidor.py::TestElArchivoDelServidor::test_describe_la_institucion_de_hoy`
 
 #### Scenario: Las formas con artículo
 - **GIVEN** una institución con artículo «la» y otra con artículo «el»
 - **WHEN** se piden sus formas «de …»
 - **THEN** la primera da «de la UMB» y «de la Universidad Manuela Beltrán»; la segunda, «del …», nunca «de el …»
-- **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestElArchivoDelServidor::test_las_formas_con_articulo` y `frontend/src/constants/__pruebas__/institucion.test.ts` («las formas con artículo»)
+- **Verificado por**: `backend/tests/test_la_institucion_del_servidor.py::TestElArchivoDelServidor::test_las_formas_con_articulo` y `frontend/src/constants/__pruebas__/institucion.test.ts` («las formas con artículo»)
 
 ### Requirement: Una declaración mala de la institución impide arrancar
 El servidor SHALL comprobar la declaración de la institución al importarla y lanzar un `ValueError` que nombre el campo defectuoso si: falta un nombre; el artículo no es «el» ni «la»; un dominio lleva arroba, mayúsculas o espacios, o se repite; el color no es `#rrggbb` en minúsculas; o una línea de respaldo no tiene nombre o su número no es marcable (tres dígitos, o de siete a doce).
@@ -28,7 +28,7 @@ El servidor SHALL comprobar la declaración de la institución al importarla y l
 - **GIVEN** una institución con un campo mal declarado (un nombre vacío, un artículo «los», un dominio con «@», un color «rojo», una línea con un número de cuatro dígitos)
 - **WHEN** se construye
 - **THEN** la construcción lanza `ValueError` y el mensaje nombra el campo
-- **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestElArchivoDelServidor::test_una_declaracion_mala_no_arranca`
+- **Verificado por**: `backend/tests/test_la_institucion_del_servidor.py::TestElArchivoDelServidor::test_una_declaracion_mala_no_arranca`
 
 ### Requirement: Una prueba falla si la universidad se escribe fuera de su archivo
 Una prueba de la suite SHALL fallar si «UMB» (como palabra entera, en cualquier combinación de mayúsculas, o dentro de un identificador como `UmbAvatar`), «Manuela» o «Beltrán» (con o sin tilde, o como entidad HTML) aparecen:
@@ -72,13 +72,13 @@ Todo texto del servidor que nombre a la universidad —los dos prompts de Mabel,
 - **GIVEN** un proceso donde `INSTITUCION` es otra («Universidad Nacional de Colombia», «UNAL», artículo «la») antes de importar la aplicación
 - **WHEN** se leen los dos prompts, la frase de identidad, el sufijo del modo voz, los seis textos de correo, el patrón de la segunda capa, el filtro de identidad y el valor por defecto de `Settings`
 - **THEN** ninguno contiene «UMB», «Manuela» ni «Beltrán», y todos los que nombraban a la universidad nombran a la otra
-- **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestUnaInstitucionDistinta::test_todo_lo_que_nombra_a_la_universidad_lee_el_archivo`
+- **Verificado por**: `backend/tests/test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta::test_todo_lo_que_nombra_a_la_universidad_lee_el_archivo`
 
 #### Scenario: Los textos de la interfaz y de los correos no cambian
 - **GIVEN** la institución de hoy
 - **WHEN** se generan los seis textos de correo (asunto, texto y HTML con las entidades resueltas), la frase de identidad y el sufijo del modo voz
 - **THEN** son idénticos a los que el servidor generaba antes del cambio
-- **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestLosTextosNoCambian`
+- **Verificado por**: `backend/tests/test_la_institucion_del_servidor.py::TestLosTextosNoCambian`
 
 ### Requirement: El cliente y el servidor declaran lo mismo
 Una prueba del cliente SHALL leer el archivo de la institución del servidor y fallar si el nombre corto, el nombre largo, el artículo, la oficina de bienestar, los dominios, el tono de marca o las líneas de respaldo difieren de los del cliente, y si `index.css` declara `--mabel-600`, `--color-primary` o `--color-accent` con un valor distinto del tono de marca.
@@ -124,12 +124,12 @@ El servidor SHALL exponer `GET /api/v1/system-config/institution`, **sin sesión
 - **GIVEN** `INSTITUTIONAL_EMAIL_DOMAINS="a.edu.co, B.edu.co"`
 - **WHEN** se pide `/api/v1/system-config/institution`
 - **THEN** responde `{"email_domains": ["a.edu.co", "b.edu.co"]}`
-- **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestLosDominios::test_el_endpoint_enseña_los_dominios_que_acepta_el_servidor`
+- **Verificado por**: `backend/tests/test_dominios_de_la_institucion.py::TestLosDominios::test_el_endpoint_enseña_los_dominios_que_acepta_el_servidor`
 
 #### Scenario: El endpoint es público
 - **WHEN** se pide sin cabecera de autorización
 - **THEN** responde 200
-- **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestLosDominios::test_el_endpoint_es_publico`
+- **Verificado por**: `backend/tests/test_dominios_de_la_institucion.py::TestLosDominios::test_el_endpoint_es_publico`
 
 #### Scenario: El cliente toma los de la API y, si falla, los suyos
 - **WHEN** el almacén carga y la API responde dos dominios; y cuando la API falla o responde algo que no es una lista de textos

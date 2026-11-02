@@ -179,21 +179,21 @@ El escudo son dos imágenes (`public/brand/umb-shield.png` y `umb-shield-white.p
 | # | Mutación | Debe fallar |
 |---|---|---|
 | C2-M1 | `FRASE_DE_IDENTIDAD` vuelve a llevar «la UMB» escrito | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_servidor` |
-| C2-M2 | El pie del correo vuelve a decir «Universidad Manuela Beltrán» | `::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_servidor` |
-| C2-M3 | El marcador del filtro de `AuditLogs.tsx` vuelve a ser `admin@umb o uuid` | `::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente` |
-| C2-M4 | `index.html` vuelve a decir «Universidad Manuela Beltrán» | `::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente` |
-| C2-M5 | El manifiesto de `vite.config.js` vuelve a llevar el nombre escrito | `::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente` |
-| C2-M6 | El vigilante deja de reconocer «Manuela» | `::TestElGuardian::test_el_guardian_ve_lo_que_tiene_que_ver` |
-| C2-M7 | El vigilante toma `number` por «umb» (pierde el borde de palabra) | `::TestElGuardian::test_el_guardian_no_ve_lo_que_no_es` |
-| C2-M8 | `oficina_de_bienestar` pierde el nombre («Bienestar UMB» → «Bienestar») | `::TestLosTextosNoCambian::test_el_prompt_fijo_de_mabel_v1_es_el_de_hoy` |
-| C2-M9 | El prompt fijo escribe «de UMB» donde decía «de la UMB» (usa `nombre_corto` en vez de `de_la_corta`) | `::TestLosTextosNoCambian::test_el_prompt_fijo_de_mabel_v1_es_el_de_hoy` |
-| C2-M10 | El prompt genérico cambia un espacio de «Bienestar UMB» | `::TestLosTextosNoCambian::test_el_prompt_generico_es_el_de_hoy` |
-| C2-M11 | El pie del correo se corta a 60 columnas | `::TestLosTextosNoCambian::test_los_correos_dicen_lo_de_hoy` |
-| C2-M12 | El patrón de la segunda capa pierde la sigla de la institución | `::TestUnaInstitucionDistinta::test_todo_lo_que_nombra_a_la_universidad_lee_el_archivo` |
-| C2-M13 | El filtro de identidad deja de leer la sigla del archivo | `::TestUnaInstitucionDistinta::test_todo_lo_que_nombra_a_la_universidad_lee_el_archivo` |
-| C2-M14 | `Settings.INSTITUTIONAL_EMAIL_DOMAINS` vuelve a llevar su valor escrito | `::TestLosDominios::test_el_valor_por_defecto_sale_de_la_institucion` |
-| C2-M15 | El endpoint devuelve los dominios del archivo y no los de `Settings` | `::TestLosDominios::test_el_endpoint_enseña_los_dominios_que_acepta_el_servidor` |
-| C2-M16 | El endpoint exige sesión | `::TestLosDominios::test_el_endpoint_es_publico` |
+| C2-M2 | El pie del correo vuelve a decir «Universidad Manuela Beltrán» | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_servidor` |
+| C2-M3 | El marcador del filtro de `AuditLogs.tsx` vuelve a ser `admin@umb o uuid` | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente` |
+| C2-M4 | `index.html` vuelve a decir «Universidad Manuela Beltrán» | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente` |
+| C2-M5 | El manifiesto de `vite.config.js` vuelve a llevar el nombre escrito | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente` |
+| C2-M6 | El vigilante deja de reconocer «Manuela» | `test_institucion_en_un_sitio.py::TestElGuardian::test_el_guardian_ve_lo_que_tiene_que_ver` |
+| C2-M7 | El vigilante toma `number` por «umb» (pierde el borde de palabra) | `test_institucion_en_un_sitio.py::TestElGuardian::test_el_guardian_no_ve_lo_que_no_es` |
+| C2-M8 | `oficina_de_bienestar` pierde el nombre («Bienestar UMB» → «Bienestar») | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_prompt_fijo_de_mabel_v1_es_el_de_hoy` |
+| C2-M9 | El prompt fijo escribe «de UMB» donde decía «de la UMB» (usa `nombre_corto` en vez de `de_la_corta`) | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_prompt_fijo_de_mabel_v1_es_el_de_hoy` |
+| C2-M10 | El prompt genérico cambia un espacio de «Bienestar UMB» | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_prompt_generico_es_el_de_hoy` |
+| C2-M11 | El pie del correo se corta a 60 columnas | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_los_correos_dicen_lo_de_hoy` |
+| C2-M12 | El patrón de la segunda capa pierde la sigla de la institución | `test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta::test_todo_lo_que_nombra_a_la_universidad_lee_el_archivo` |
+| C2-M13 | El filtro de identidad deja de leer la sigla del archivo | `test_la_institucion_del_servidor.py::TestUnaInstitucionDistinta::test_todo_lo_que_nombra_a_la_universidad_lee_el_archivo` |
+| C2-M14 | `Settings.INSTITUTIONAL_EMAIL_DOMAINS` vuelve a llevar su valor escrito | `test_dominios_de_la_institucion.py::TestLosDominios::test_el_valor_por_defecto_sale_de_la_institucion` |
+| C2-M15 | El endpoint devuelve los dominios del archivo y no los de `Settings` | `test_dominios_de_la_institucion.py::TestLosDominios::test_el_endpoint_enseña_los_dominios_que_acepta_el_servidor` |
+| C2-M16 | El endpoint exige sesión | `test_dominios_de_la_institucion.py::TestLosDominios::test_el_endpoint_es_publico` |
 | C2-M17 | El cliente cambia su dominio de correo | `constants/__pruebas__/institucion.test.ts` («coincide con el archivo del servidor») |
 | C2-M18 | El cliente cambia su `colorDeMarca` | `constants/__pruebas__/institucion.test.ts` («el color») |
 | C2-M19 | `--mabel-600` cambia en `index.css` | `constants/__pruebas__/institucion.test.ts` («el CSS») |
@@ -201,7 +201,7 @@ El escudo son dos imágenes (`public/brand/umb-shield.png` y `umb-shield-white.p
 | C2-M21 | El manifiesto vuelve a llevar el color escrito | `constants/__pruebas__/institucion-en-el-build.test.ts` |
 | C2-M22 | El almacén ignora la respuesta de la API | `stores/__pruebas__/institucion.test.ts` |
 | C2-M23 | `esCorreoInstitucional` acepta un dominio por sufijo | `utils/__pruebas__/correo-institucional.test.ts` |
-| C2-M24 | La semilla vuelve a llevar «Linea 106 ICBF» | `test_institucion_en_un_sitio.py::TestLaSemilla::test_las_lineas_de_la_semilla_son_las_nacionales_con_sus_rotulos` |
+| C2-M24 | La semilla vuelve a llevar «Linea 106 ICBF» | `test_semilla_de_las_lineas.py::TestLaSemilla::test_las_lineas_de_la_semilla_son_las_nacionales_con_sus_rotulos` |
 | C2-M25 | La 017 pisa el valor aunque el administrador lo hubiera cambiado | `tests/postgres/test_semilla_de_lineas_en_postgres.py::test_no_toca_lo_que_alguien_cambio` |
 | C2-M26 | `_lineas_reconocidas` deja de sumar el respaldo (decisión 68) | `test_numeros_inventados.py` (la guarda deja de dejar pasar 106, 123 y 155) |
-| C2-M27 | El sufijo del modo voz pierde cómo se lee la sigla | `::TestLosTextosNoCambian::test_el_sufijo_del_modo_voz_es_el_de_hoy` |
+| C2-M27 | El sufijo del modo voz pierde cómo se lee la sigla | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_sufijo_del_modo_voz_es_el_de_hoy` |

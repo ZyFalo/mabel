@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.firma_de_turnos import firmar_turno, turno_es_valido
+from app.core.institucion import INSTITUCION
 from app.core.limites import RECORDATORIO_DEL_SOS
 from app.models.message import Message
 from app.models.session import Session
@@ -51,7 +52,7 @@ _VOICE_SUFFIX = (
     "— si necesitas enumerar, hazlo con frases conectadas: "
     '"Primero..., despues..., y por ultimo...".\n'
     '- Numeros y siglas: escribelos en letras ("veinte", '
-    '"u eme b", "ocho de la noche"), no "20" ni "UMB".\n\n'
+    f'"{INSTITUCION.nombre_corto_hablado}", "ocho de la noche"), no "20" ni "{INSTITUCION.nombre_corto}".\n\n'
     "Reglas de CALIDEZ (el TTS lee literal, asi que el calor "
     "tiene que venir del texto):\n"
     "- Usa pausas con comas y puntos suspensivos para crear "
@@ -109,10 +110,11 @@ def _voice_mode_system_suffix() -> str:
 # Nacional (policia.gov.co), no una línea de crisis de salud mental: el PO
 # decidió el 2026-09-26 rotularla con su nombre en vez de quitarla, y
 # Bienestar lo confirma después (tarea 3.1 de `seguridad-del-estudiante`).
+#
+# Salen de la institución (`app/core/institucion.py`, `lineas_de_respaldo`) y aquí
+# se guardan como copias: nadie puede estropear la declaración tocando esta lista.
 _LINEAS_DE_CRISIS_POR_DEFECTO: list[dict] = [
-    {"name": "Línea 106 — Apoyo psicológico", "number": "106"},
-    {"name": "Línea 123 — Emergencias", "number": "123"},
-    {"name": "Línea 155 — Mujeres víctimas de violencia", "number": "155"},
+    {"name": linea.nombre, "number": linea.numero} for linea in INSTITUCION.lineas_de_respaldo
 ]
 
 # Mismo criterio que `_PHONE_RE` en `app/services/admin/config_service.py`:

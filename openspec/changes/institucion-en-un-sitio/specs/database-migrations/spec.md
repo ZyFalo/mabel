@@ -23,7 +23,7 @@ La migración `017_lineas_de_la_semilla` (`down_revision = "016_retiro_del_estud
 #### Scenario: La semilla corregida es usable
 - **WHEN** se leen los valores de la migración
 - **THEN** cada número lo acepta `validate_sos_hotline_numbers`, cada rótulo lleva tildes donde corresponde, ninguno nombra a una entidad que no es la suya ni lleva marcador de «por definir», y nombran las tres líneas del prompt fijo
-- **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestLaSemilla`
+- **Verificado por**: `backend/tests/test_semilla_de_las_lineas.py::TestLaSemilla`
 
 #### Scenario: Guarda invertida
 - **WHEN** la semilla vuelve a llevar «Linea 106 ICBF» (C2-M24) o la 017 pisa el valor aunque se hubiera cambiado (C2-M25)

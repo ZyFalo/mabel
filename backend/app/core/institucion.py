@@ -112,7 +112,8 @@ class Institucion:
             if not isinstance(linea.numero, str) or not _NUMERO_MARCABLE.fullmatch(linea.numero):
                 _mal(
                     "lineas_de_respaldo",
-                    f"el número de «{linea.nombre}» no se puede marcar ({linea.numero!r}): tres dígitos, o de siete a doce",
+                    f"el número de «{linea.nombre}» no se puede marcar ({linea.numero!r}): "
+                    "tres dígitos, o de siete a doce",
                 )
 
     @property
