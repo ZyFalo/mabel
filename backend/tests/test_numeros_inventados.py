@@ -324,6 +324,80 @@ class TestLasLineasQueSeLlevaElCorte:
         assert corte.get("lineas_cortadas") == ["106", "123"]
         assert modelo.cerrado
 
+    @pytest.mark.parametrize("motivo", ["falla", "se-calla"])
+    async def test_una_lectura_incompleta_deja_rastro_sin_texto(self, motivo, monkeypatch, caplog):
+        """Cuarta revisión: si la lectura tras el corte no llega a su tope porque el modelo
+        falla o se queda callado, lo que se decide con ella puede quedarse corto, y nada
+        lo decía. Lo dice `corte` con un booleano y el log, sin una palabra de la respuesta."""
+        monkeypatch.setattr(vigilancia, "ESPERA_TRAS_EL_CORTE", 0.05)
+        respuesta = SE_LLEVA_DOS_LINEAS + " " + RELLENO_SIN_NUMEROS
+        tras = len(SE_LLEVA_DOS_LINEAS) + 20
+        if motivo == "falla":
+            modelo = LlmQueSeCaeTras(respuesta, 4, tras=tras, error=ValueError("LLM_ERROR: caída " + respuesta[:40]))
+        else:
+            modelo = LlmQueSeCalla(respuesta, 4, tras=tras)
+
+        with caplog.at_level(logging.WARNING, logger="app.services.llm.vigilancia"):
+            _, corte, _ = await por_la_guarda(respuesta, modelo=modelo, leer_tras_el_corte=True)
+
+        assert corte.get("lectura_incompleta") is True, f"la lectura incompleta no dejó rastro en `corte`: {corte!r}"
+        registros = [r.getMessage() for r in caplog.records if "lectura tras el corte" in r.getMessage().lower()]
+        assert registros, f"la lectura incompleta no dejó aviso en el log: {caplog.text!r}"
+        for fragmento in ("Siento mucho", "320 555", "WhatsApp", "peligro", "Línea", "LLM_ERROR"):
+            assert fragmento not in caplog.text, f"el aviso del log lleva texto de la respuesta: {caplog.text!r}"
+
+    @pytest.mark.parametrize(
+        "respuesta",
+        [
+            pytest.param(SE_LLEVA_DOS_LINEAS, id="el-modelo-termina"),
+            pytest.param(SE_LLEVA_DOS_LINEAS + " " + "Te escucho sin prisa. " * 40, id="llega-al-tope"),
+        ],
+    )
+    async def test_una_lectura_entera_no_deja_rastro(self, respuesta, caplog):
+        """Que el modelo termine antes del tope, o llegar al tope, es leer todo lo que se iba a leer."""
+        with caplog.at_level(logging.WARNING, logger="app.services.llm.vigilancia"):
+            _, corte, _ = await por_la_guarda(respuesta, 4, leer_tras_el_corte=True)
+
+        assert corte.get("motivo") == MOTIVO_NUMERO
+        assert "lectura_incompleta" not in corte, f"una lectura entera quedó como incompleta: {corte!r}"
+        assert "lectura tras el corte" not in caplog.text.lower()
+
+    async def test_sin_pedir_leer_tampoco_hay_lectura_incompleta(self):
+        """El saludo y el título no siguen leyendo: no hay lectura que pueda quedarse a medias."""
+        _, corte, _ = await por_la_guarda(SE_LLEVA_DOS_LINEAS, 4)
+
+        assert "lectura_incompleta" not in corte
+
+    async def test_en_el_chat_queda_en_el_log_del_turno_y_no_en_lo_guardado(self, monkeypatch, caplog):
+        """El log del turno lo dice con su sesión. Y el contrato de `messages.meta` no cambia:
+        `corte` es el motivo, un texto, y el rastro de la lectura no entra."""
+        monkeypatch.setattr(vigilancia, "ESPERA_TRAS_EL_CORTE", 0.05)
+        respuesta = SE_LLEVA_DOS_LINEAS + " " + RELLENO_SIN_NUMEROS
+        sesion = make_session(uuid.uuid4())
+        modelo = LlmQueSeCalla(respuesta, 4, tras=len(SE_LLEVA_DOS_LINEAS) + 20)
+        servicio, mensajes = montar(sesion, modelo)
+
+        with caplog.at_level(logging.WARNING, logger="app.services.chat_service"):
+            await eventos_de(servicio, sesion, "Hola, ¿cómo estás?")
+
+        meta = mensajes.del_asistente[0].kwargs["meta"]
+        assert meta["corte"] == MOTIVO_NUMERO
+        assert "lectura_incompleta" not in meta, f"el rastro de la lectura se coló en `messages.meta`: {meta!r}"
+        del_turno = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Respuesta cortada")]
+        assert del_turno and "incompleta" in del_turno[0] and str(sesion.id) in del_turno[0], (
+            f"el log del turno no dice que la lectura quedó a medias: {caplog.text!r}"
+        )
+
+    async def test_con_la_lectura_entera_el_log_del_turno_no_dice_nada_de_ella(self, caplog):
+        sesion = make_session(uuid.uuid4())
+        servicio, _ = montar(sesion, LlmTroceado(SE_LLEVA_DOS_LINEAS))
+
+        with caplog.at_level(logging.WARNING, logger="app.services.chat_service"):
+            await eventos_de(servicio, sesion, "Hola, ¿cómo estás?")
+
+        assert "Respuesta cortada por numero" in caplog.text
+        assert "incompleta" not in caplog.text
+
     async def test_un_corte_por_numero_dice_que_lineas_se_llevo(self):
         mostrado, corte, _ = await por_la_guarda(
             "Llama a la 106, o si prefieres, la Línea Púrpura (01 8000 112 137) te escucha."

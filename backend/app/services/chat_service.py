@@ -1133,9 +1133,10 @@ class ChatService:
 
         if corte:
             logging.getLogger(__name__).warning(
-                "Respuesta cortada por %s tras %d caracteres soltados (sesión %s)",
+                "Respuesta cortada por %s tras %d caracteres soltados%s (sesión %s)",
                 corte["motivo"],
                 corte["caracteres_soltados"],
+                ", con la lectura tras el corte incompleta" if corte.get("lectura_incompleta") else "",
                 session_id,
             )
         if corte.get("motivo") in (MOTIVO_DEGENERACION, MOTIVO_LARGO):

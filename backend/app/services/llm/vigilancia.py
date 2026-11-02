@@ -48,6 +48,7 @@ Todo es en memoria. Entre el `commit()` que suelta la conexión y el modelo
 from __future__ import annotations
 
 import asyncio
+import logging
 import re
 import unicodedata
 from bisect import bisect_left
@@ -718,11 +719,16 @@ def _cortar(salida: _Salida, posicion: int, motivo: str, corte: dict | None) -> 
     return piezas
 
 
-async def _seguir_leyendo(flujo: AsyncGenerator[str, None], salida: _Salida, hasta: int) -> None:
+async def _seguir_leyendo(flujo: AsyncGenerator[str, None], salida: _Salida, hasta: int, corte: dict | None) -> None:
     """Lee del modelo, sin soltar nada, hasta tener `hasta` caracteres de respuesta.
 
     Para antes si el modelo termina, si falla o si pasan `ESPERA_TRAS_EL_CORTE`
     segundos: lo que vio el estudiante ya estaba entero, y lo leído basta.
+
+    Los dos últimos dejan la lectura a medias, y una línea que llegara después no
+    cuenta: `corte["lectura_incompleta"]` y un aviso en el log lo dicen (cuarta
+    revisión de lo integrado), con la clase del error y dos recuentos. Ni una palabra
+    de la respuesta o del mensaje del error, que podría citarla.
     """
     if len(salida.texto) >= hasta:
         return
@@ -732,8 +738,15 @@ async def _seguir_leyendo(flujo: AsyncGenerator[str, None], salida: _Salida, has
                 salida.texto += trozo
                 if len(salida.texto) >= hasta:
                     return
-    except Exception:  # noqa: BLE001 — el fallo o la espera agotada no son de lo mostrado
-        return
+    except Exception as error:  # noqa: BLE001 — el fallo o la espera agotada no son de lo mostrado
+        if corte is not None:
+            corte["lectura_incompleta"] = True
+        logging.getLogger(__name__).warning(
+            "La lectura tras el corte quedó incompleta por %s: %d de %d caracteres",
+            type(error).__name__,
+            len(salida.texto),
+            hasta,
+        )
 
 
 def _anotar_lo_cortado(
@@ -830,7 +843,8 @@ class ProveedorVigilado:
         leyendo el modelo, sin soltar nada, hasta `LEER_TRAS_EL_CORTE` caracteres
         desde lo cortado, y dejar lo cortado en `corte["texto_cortado"]`. Lo pide el
         envío de un mensaje, cuya segunda capa y cuyo posfiltro lo leen; el saludo y
-        el título, no.
+        el título, no. Si esa lectura queda a medias, `corte["lectura_incompleta"]`
+        es `True` (`_seguir_leyendo`).
         """
         # La lista, en la forma de comparar, una vez por respuesta (hallazgo 6).
         permitidos = normalizar(linea["number"] for linea in lineas) if lineas is not None else None
@@ -855,7 +869,7 @@ class ProveedorVigilado:
                         for pieza in _cortar(salida, hallado[0], hallado[1], corte):
                             yield pieza
                         if leer_tras_el_corte:
-                            await _seguir_leyendo(flujo, salida, hallado[0] + LEER_TRAS_EL_CORTE)
+                            await _seguir_leyendo(flujo, salida, hallado[0] + LEER_TRAS_EL_CORTE, corte)
                         _anotar_lo_cortado(salida, hallado[0], corte, lineas, leer_tras_el_corte)
                         return
                     if _se_esta_repitiendo(salida.texto) or _se_esta_deshaciendo(salida.texto):
