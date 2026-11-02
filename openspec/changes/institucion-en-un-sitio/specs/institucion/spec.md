@@ -35,7 +35,7 @@ Una prueba de la suite SHALL fallar si «UMB» (como palabra entera, en cualquie
 - en una cadena de código de `backend/app` (sin contar comentarios ni docstrings);
 - en el código, sin comentarios, de `frontend/src`, `frontend/index.html`, `frontend/vite.config.js` y `frontend/vite/`;
 
-salvo en el archivo de la institución de cada lado, en las pruebas y sus datos, y en las excepciones declaradas con su razón. El rojo de marca (`#a51916`) SHALL vigilarse igual, con la excepción de `index.css`, que lo ata otra prueba. Las excepciones del cliente del estudiante SHALL estar marcadas como pendientes de la segunda fase del cambio, y la prueba SHALL fallar si una pendiente deja de tener apariciones.
+salvo en el archivo de la institución de cada lado, en las pruebas y sus datos, y en las excepciones declaradas con su razón. El rojo de marca (`#a51916`) SHALL vigilarse igual, con la excepción de `index.css`, que lo ata otra prueba. La lista de excepciones del cliente (`PENDIENTES_DE_LA_FASE_2`, que en la primera fase llevó los once archivos del estudiante) SHALL estar vacía desde la segunda fase, y una prueba SHALL exigir que siga vacía.
 
 #### Scenario: El servidor no escribe la universidad fuera de su archivo
 - **GIVEN** todas las cadenas de código de `backend/app`, salvo `core/institucion.py`
@@ -44,16 +44,16 @@ salvo en el archivo de la institución de cada lado, en las pruebas y sus datos,
 - **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_servidor`
 
 #### Scenario: El cliente no escribe la universidad fuera de su archivo
-- **GIVEN** el código sin comentarios del cliente, salvo `constants/institucion.ts`, las pruebas y los pendientes declarados
+- **GIVEN** el código sin comentarios del cliente, salvo `constants/institucion.ts` y las pruebas
 - **WHEN** se buscan las mismas palabras
 - **THEN** no aparece ninguna
 - **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente`
 
-#### Scenario: Los pendientes están declarados y siguen siéndolo
-- **GIVEN** la lista de pendientes de la segunda fase
-- **WHEN** se recorre
-- **THEN** cada archivo existe, es del cliente del estudiante y todavía tiene apariciones
-- **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestElGuardian::test_los_pendientes_de_la_fase_2_son_del_estudiante_y_siguen_pendientes`
+#### Scenario: No quedan excepciones en el cliente
+- **GIVEN** la lista `PENDIENTES_DE_LA_FASE_2`
+- **WHEN** se lee
+- **THEN** está vacía: los once archivos del estudiante (`AuthShell`, `SessionHeader`, `StudentSidebarV3`, el escudo, `constants/auth.ts`, `Chat`, `CheckIn`, `ConsentRejected`, `Home`, `Landing` y `SessionDetail`) pasaron al archivo de la institución
+- **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestElGuardian::test_no_quedan_excepciones_en_el_cliente`
 
 #### Scenario: El vigilante reconoce lo que busca y no lo que no es
 - **WHEN** se le pasan fuentes de muestra
@@ -61,9 +61,9 @@ salvo en el archivo de la institución de cada lado, en las pruebas y sus datos,
 - **Verificado por**: `backend/tests/test_institucion_en_un_sitio.py::TestElGuardian::test_el_guardian_ve_lo_que_tiene_que_ver` y `::test_el_guardian_no_ve_lo_que_no_es`
 
 #### Scenario: Guarda invertida
-- **WHEN** un archivo vuelve a escribir la universidad (mutaciones C2-M1 a C2-M5), o el vigilante deja de ver una palabra o toma por institución una que no lo es (C2-M6, C2-M7)
+- **WHEN** un archivo vuelve a escribir la universidad (mutaciones C2-M1 a C2-M5, y C2-M30 en una pantalla del estudiante), o el vigilante deja de ver una palabra o toma por institución una que no lo es (C2-M6, C2-M7), o un archivo vuelve a la lista de excepciones (C2-M29, C2-M31)
 - **THEN** cae la prueba correspondiente
-- **Verificado por**: mutaciones C2-M1 a C2-M7 de `design.md`
+- **Verificado por**: mutaciones C2-M1 a C2-M7, C2-M29, C2-M30 y C2-M31 de `design.md`
 
 ### Requirement: Todo lo que nombra a la universidad lee el archivo
 Todo texto del servidor que nombre a la universidad —los dos prompts de Mabel, la frase de identidad, el sufijo del modo voz, los textos de correo, los patrones de la segunda capa de detección y del filtro de identidad que nombran la sigla, y el valor por defecto de `INSTITUTIONAL_EMAIL_DOMAINS`— SHALL componerse con `INSTITUCION`, de modo que sustituirla por otra institución antes de importar el resto cambie todos ellos y ninguno siga nombrando a la anterior.
@@ -79,6 +79,26 @@ Todo texto del servidor que nombre a la universidad —los dos prompts de Mabel,
 - **WHEN** se generan los siete textos de correo (asunto, texto y HTML con las entidades resueltas), la frase de identidad y el sufijo del modo voz
 - **THEN** son idénticos a los que el servidor generaba antes del cambio
 - **Verificado por**: `backend/tests/test_la_institucion_del_servidor.py::TestLosTextosNoCambian`
+
+### Requirement: Las pantallas del estudiante leen el archivo del cliente
+Todo texto del cliente del estudiante que nombre a la universidad —la envoltura de las pantallas de entrada, la portada y su pie, el inicio, el rechazo del consentimiento, el lateral y el texto alternativo del escudo— SHALL componerse con `INSTITUCION` (y sus formas con artículo `de` y `en`), y el escudo SHALL pintarse con un componente (`EscudoDeLaInstitucion`) que lea `INSTITUCION.escudo` y no escriba ninguna ruta ni nombre. Las líneas de respaldo del panel SOS (`FALLBACK_NUMBERS`) SHALL salir de `INSTITUCION.lineasDeRespaldo`, de modo que en el cliente haya un solo sitio donde cambiarlas. Con la institución de hoy, ninguna pantalla SHALL cambiar de texto.
+
+#### Scenario: Otra institución en el cliente
+- **GIVEN** `INSTITUCION` sustituida, antes de importar ninguna pantalla, por otra (un instituto: artículo «el», otra sigla, dos dominios de correo, otro escudo, otras líneas de respaldo y otro pie de portada)
+- **WHEN** se montan la portada, el inicio de sesión, el registro, la recuperación, el rechazo del consentimiento, el inicio, el lateral, el chat, la cabecera de la conversación, el check-in y el detalle de una conversación
+- **THEN** ninguna pantalla contiene «UMB», «Manuela», «Beltrán» ni `umb-shield`; todas dicen al instituto («en el Instituto Tecnológico Metropolitano», «del ITM», «ITM · Bienestar») y pintan su escudo; y `FALLBACK_NUMBERS` es la lista del instituto
+- **Verificado por**: `frontend/src/constants/__pruebas__/institucion-en-las-pantallas.test.tsx`
+
+#### Scenario: Ninguna pantalla cambia de texto
+- **GIVEN** la institución de hoy
+- **WHEN** se monta cada pantalla del estudiante que nombraba a la universidad (14 estados: portada, inicio de sesión, registro, recuperación, rechazo del consentimiento, inicio con retrato, sin retrato y conectando, check-in, detalle, chat con mensajes y vacío, lateral y cabecera de la conversación)
+- **THEN** su HTML es idéntico, byte a byte, al que producía el código anterior (salvo el saludo del inicio, que se elige al azar)
+- **Verificado por**: captura del HTML antes y después de la segunda fase (2026-11-02), con una prueba temporal que no se conserva; lo que se conserva es `institucion-en-las-pantallas.test.tsx`
+
+#### Scenario: El escudo
+- **WHEN** se monta `EscudoDeLaInstitucion` con la institución de hoy
+- **THEN** pinta `INSTITUCION.escudo.color` por defecto y `.blanco` con `variant="blanco"`, con el texto alternativo «Escudo <nombre largo>», o decorativo con `alt=""`
+- **Verificado por**: `frontend/src/components/ui/__pruebas__/escudo-de-la-institucion.test.tsx`
 
 ### Requirement: El cliente y el servidor declaran lo mismo
 Una prueba del cliente SHALL leer el archivo de la institución del servidor y fallar si el nombre corto, el nombre largo, el artículo, la oficina de bienestar, los dominios, el tono de marca o las líneas de respaldo difieren de los del cliente, y si `index.css` declara `--mabel-600`, `--color-primary` o `--color-accent` con un valor distinto del tono de marca.
@@ -118,7 +138,7 @@ Una prueba del cliente SHALL leer el archivo de la institución del servidor y f
 - **Verificado por**: `frontend/src/constants/__pruebas__/institucion-en-el-build.test.ts`
 
 ### Requirement: El cliente conoce los dominios que acepta el servidor
-El servidor SHALL exponer `GET /api/v1/system-config/institution`, **sin sesión**, con `{"email_domains": [...]}`: los dominios de `settings.institutional_email_domains_list`, es decir, los que acepta de verdad, sea cual sea su origen (el archivo o la variable de entorno `INSTITUTIONAL_EMAIL_DOMAINS`). No SHALL consultar la base de datos. El cliente SHALL partir de los dominios de su archivo, pedirlos a la API una sola vez, sustituirlos por los de la respuesta si es una lista no vacía de textos, y conservar los suyos si la petición falla.
+El servidor SHALL exponer `GET /api/v1/system-config/institution`, **sin sesión**, con `{"email_domains": [...]}`: los dominios de `settings.institutional_email_domains_list`, es decir, los que acepta de verdad, sea cual sea su origen (el archivo o la variable de entorno `INSTITUTIONAL_EMAIL_DOMAINS`). No SHALL consultar la base de datos. El cliente SHALL partir de los dominios de su archivo, pedirlos a la API una sola vez, sustituirlos por los de la respuesta si es una lista no vacía de textos, y conservar los suyos si la petición falla. Las pantallas de entrada del estudiante (registro, inicio de sesión, recuperación y portada) SHALL usar esos dominios (`useCorreoInstitucional`) y no escribir ninguno: el registro SHALL admitir el correo de cualquiera de ellos, comparado entero y sin distinguir mayúsculas ni espacios alrededor, y nombrarlos todos en su error.
 
 #### Scenario: El endpoint enseña lo que el servidor acepta
 - **GIVEN** `INSTITUTIONAL_EMAIL_DOMAINS="a.edu.co, B.edu.co"`

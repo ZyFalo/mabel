@@ -45,7 +45,7 @@ Decisiones del PO (`docs/PLAN_DE_CIERRE_2026-10-13.md` §2): adicional 1 (todo l
   - nuevos `constants/institucion.ts`, `stores/institucionStore.ts`, `hooks/useCorreoInstitucional.ts` y `utils/correoInstitucional.ts`;
   - `components/admin/ChangeEmailModal.tsx`, `components/admin/charts/chartTheme.ts` y `pages/admin/AuditLogs.tsx`;
   - `index.html`, `vite.config.js` y un plugin de Vite nuevo en `vite/institucion.js`.
-- **Frontend (segunda fase, tras D1-estudiante)**: la portada, el inicio, el lateral, la envoltura de las pantallas de entrada, el escudo (`UmbAvatar`), el rechazo del consentimiento, el registro, el inicio de sesión, la recuperación de contraseña y el respaldo del panel SOS pasan al archivo.
+- **Frontend (segunda fase, tras D1-estudiante; hecha el 2026-11-02)**: la portada, el inicio, el lateral, la envoltura de las pantallas de entrada, el escudo (`UmbAvatar`), el rechazo del consentimiento, el registro, el inicio de sesión, la recuperación de contraseña y el respaldo del panel SOS pasan al archivo.
 - **API**: un endpoint nuevo, público: `GET /api/v1/system-config/institution`.
 - **Base de datos**: ningún cambio de esquema; una migración de datos (018), reversible, que solo toca una fila de `system_config` si sigue siendo la semilla original.
 - **Variables de entorno**: ninguna nueva. `INSTITUTIONAL_EMAIL_DOMAINS` cambia de valor por defecto en el código (el mismo valor, desde el archivo).

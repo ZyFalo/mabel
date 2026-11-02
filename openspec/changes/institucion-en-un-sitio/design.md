@@ -88,7 +88,7 @@ Había dos caminos: que el cliente los reciba de la API, o fijarlos en su archiv
 
 **El cliente**: `stores/institucionStore.ts` (Zustand; parte de `INSTITUCION.dominiosDeCorreo`, `cargar()` una sola vez, y un fallo se traga sin mensaje: el usuario no puede hacer nada con él), `hooks/useCorreoInstitucional.ts` (dispara `cargar` y entrega `dominios`, `esInstitucional(correo)`, `etiqueta` —«@a», «@a o @b»— y `ejemplo(usuario)`), y `utils/correoInstitucional.ts` (las funciones puras). Con un dominio, el texto de hoy sale idéntico («Tiene que ser un correo @academia.umb.edu.co.»).
 
-Esta fase pasa al diálogo de cambio de correo del panel. Las pantallas del estudiante (registro, inicio de sesión, recuperación, portada) usan `constants/auth.ts` y pasan al hook en la segunda fase, con el resto de su cliente.
+La primera fase pasó al diálogo de cambio de correo del panel. Las pantallas del estudiante (registro, inicio de sesión, recuperación, portada) usaban `constants/auth.ts` y pasaron al hook en la segunda fase (2026-11-02), que retiró ese archivo.
 
 ### D5 · `index.html` y el manifiesto: el build los genera
 
@@ -117,7 +117,7 @@ Un marcador que el plugin no conozca hace fallar el build, nombrándolo: un `%IN
 **Excepciones, explícitas y con su porqué**:
 1. El propio archivo de cada lado (`app/core/institucion.py`, `constants/institucion.ts`).
 2. Las pruebas y sus datos: `backend/tests/`, y en el cliente `__pruebas__/`, `*.test.*`, `src/test/` y los `*.casos.json`. Una prueba de correo tiene que escribir un correo de la universidad; es dato de prueba.
-3. **Pendientes de la segunda fase** (`PENDIENTES_DE_LA_FASE_2`): once archivos del cliente del estudiante, que D1-estudiante rediseña a la vez. Cada uno con su razón. Una prueba falla si uno de ellos *ya no* tiene apariciones (para que se retire de la lista) y otra si la lista nombra un archivo que no es del estudiante. En la segunda fase la lista se vacía y la prueba comprueba que lo está.
+3. **Pendientes de la segunda fase** (`PENDIENTES_DE_LA_FASE_2`): once archivos del cliente del estudiante, que D1-estudiante rediseñaba a la vez. Cada uno con su razón. **Vacía desde el 2026-11-02**: los once pasaron al archivo y `test_no_quedan_excepciones_en_el_cliente` exige que siga vacía. Una excepción nueva no es un parche que se añada a una lista: es una decisión de diseño y se escribe aquí. Se conserva el nombre y el mecanismo (un diccionario que el guardián consulta) para que quien quiera exceptuar algo tenga que tocar la prueba y verla fallar.
 
 **La contraprueba** (`test_el_guardian_ve_lo_que_tiene_que_ver` y `…_no_ve_lo_que_no_es`): fija, con fuentes de muestra, lo que el vigilante reconoce («Universidad Manuela Beltr&aacute;n» en una cadena, `<UmbAvatar />` en JSX, `admin@umb` en un atributo, `'/brand/umb-shield.png'`) y lo que no (`number`, `umbral`, `columna`, `crumb`, un comentario, un docstring). Sin ella, un vigilante que deja de ver pasaría siempre.
 
@@ -163,11 +163,11 @@ Se descarta reescribir la migración original: Alembic no guarda sumas de compro
 
 ### D12 · El escudo
 
-El escudo son dos imágenes (`public/brand/umb-shield.png` y `umb-shield-white.png`) y su nombre de archivo lleva la sigla. Las **rutas** viven en el archivo del cliente (`escudo`); `index.html` y el manifiesto las leen del build y el componente que las pinta (`UmbAvatar`, del estudiante) en la segunda fase, donde también pasa a llamarse por lo que es, no por la universidad. Los archivos no se renombran en este cambio: es un cambio binario que ensucia el historial sin cambiar nada que se vea, y una institución nueva reemplaza las imágenes o apunta a otras desde el archivo.
+El escudo son dos imágenes (`public/brand/umb-shield.png` y `umb-shield-white.png`) y su nombre de archivo lleva la sigla. Las **rutas** viven en el archivo del cliente (`escudo`); `index.html` y el manifiesto las leen del build y el componente que las pinta, que en la segunda fase (2026-11-02) pasó de `UmbAvatar` a **`EscudoDeLaInstitucion`** —se llama por lo que es, no por la universidad— y lee `INSTITUCION.escudo` y `textoAlternativoDelEscudo()` en vez de escribir las dos rutas y «Escudo Universidad Manuela Beltrán». Su prop `variant` valía `'red' | 'white'` (colores de un escudo concreto) y hoy vale `'color' | 'blanco'`, las claves de `INSTITUCION.escudo`: otra institución cuyo escudo no sea rojo no tiene que mentir en el código. Los archivos no se renombran en este cambio: es un cambio binario que ensucia el historial sin cambiar nada que se vea, y una institución nueva reemplaza las imágenes o apunta a otras desde el archivo.
 
 ## Risks / Trade-offs
 
-- **El cliente del estudiante queda con apariciones hasta la segunda fase.** Once archivos en `PENDIENTES_DE_LA_FASE_2`, con su razón. Es el riesgo de ejecutar C2 y D1-estudiante a la vez: tocar los mismos archivos produciría conflictos. La lista falla si algo pendiente deja de serlo, y la fase 2 la vacía.
+- **~~El cliente del estudiante queda con apariciones hasta la segunda fase.~~** Resuelto el 2026-11-02: el rebase sobre el rediseño no tuvo conflictos de código (solo de documentación) y la segunda fase vació la lista.
 - **La API de los dominios añade una petición** en la primera visita. Es pequeña, sin base de datos y sin sesión; el cliente no espera por ella.
 - **Los comentarios no se vigilan.** Un comentario puede seguir diciendo «UMB». Es la regla de la prueba de los motores y la elección está justificada en D6.
 - **El prompt de Mabel v1 y otra institución.** Si alguien adapta el archivo sin reentrenar, el modelo recibe un prompt que no vio al entrenar. La prueba lo detiene a propósito y la guía lo dice en el primer paso.
@@ -207,7 +207,10 @@ El escudo son dos imágenes (`public/brand/umb-shield.png` y `umb-shield-white.p
 | C2-M26 | `_lineas_reconocidas` deja de sumar el respaldo (decisión 68) | `test_la_institucion_del_servidor.py::TestLasLineasDeRespaldo::test_la_guarda_de_numeros_sigue_dejando_pasar_la_106_la_123_y_la_155` y tres pruebas que ya existían (`test_numeros_inventados.py::TestEnElChat`, `test_deteccion_en_dos_capas.py::TestElTurno`) |
 | C2-M27 | El sufijo del modo voz pierde cómo se lee la sigla | `test_la_institucion_del_servidor.py::TestLosTextosNoCambian::test_el_sufijo_del_modo_voz_es_el_de_hoy` |
 | C2-M28 | La bajada de la 018 aplica la subida | `tests/postgres/test_semilla_de_lineas_en_postgres.py::test_la_bajada_restaura_solo_la_semilla_corregida` |
-| C2-M29 | Un archivo del panel entra en `PENDIENTES_DE_LA_FASE_2` | `test_institucion_en_un_sitio.py::TestElGuardian::test_los_pendientes_de_la_fase_2_son_del_estudiante_y_siguen_pendientes` |
+| C2-M29 | Un archivo del panel entra en `PENDIENTES_DE_LA_FASE_2` | Fase 1: `test_los_pendientes_de_la_fase_2_son_del_estudiante_y_siguen_pendientes`. Con la lista vacía (fase 2) esa prueba ya no existe y la cubre C2-M31 |
+| C2-M30 | La portada vuelve a decir «Bienestar emocional UMB» escrito (fase 2) | `test_institucion_en_un_sitio.py::TestElGuardian::test_ninguna_institucion_fuera_del_archivo_en_el_cliente` (C2-M30) y `institucion-en-las-pantallas.test.tsx` («la portada dice la institución…», C2-M30b) |
+| C2-M31 | Un archivo vuelve a `PENDIENTES_DE_LA_FASE_2` (fase 2) | `test_institucion_en_un_sitio.py::TestElGuardian::test_no_quedan_excepciones_en_el_cliente` |
+| C2-M32 | `lineasDeRespaldo.ts` vuelve a llevar su lista escrita, sin nombrar a la universidad (fase 2; el guardián no puede verlo) | `institucion-en-las-pantallas.test.tsx` («las líneas de respaldo del panel SOS son las del archivo…») |
 
 Resultado de la fase 1 (2026-10-18): las 31 mutaciones caen y cada archivo se restaura idéntico (`cmp`). Se corrieron acotadas a las pruebas de la institución (los tres lados con PostgreSQL con su cerrojo), y la suite completa se corrió una vez, sin mutar, al terminar. C2-M14 muestra algo que el diseño no preveía: la prueba del valor por defecto de `Settings` no distingue el valor escrito del leído mientras la institución sea la de hoy; lo distinguen `TestUnaInstitucionDistinta` y el guardián, así que el escenario «guarda invertida» de `specs/configuracion/spec.md` se verifica con ellos.
 
@@ -225,3 +228,21 @@ Lo que se apartó del diseño al escribirlo, y por qué:
 - **`constants/auth.ts` queda como está** (es de las pantallas del estudiante, fase 2). El diálogo del panel ya no lo importa.
 - **La migración 018 escribe `updated_at = now()`** y deja `updated_by` nulo; sus valores son copia literal de las líneas de hoy. Verificada con subir, bajar, volver a subir, `downgrade base`, `upgrade head` y `alembic check` en una base desechable creada y borrada por el guion.
 - **e2e: no se corrieron** (el encargo los deja para la segunda fase). Ninguna pantalla cambia de texto; el diálogo de cambio de correo conserva sus pruebas sin cambios.
+
+## Segunda fase: el cliente del estudiante (2026-11-02)
+
+Resultado de las mutaciones de la fase 2: C2-M30, C2-M30b, C2-M31 y C2-M32 caen y cada archivo se restaura idéntico (`cmp`). No se repiten las 31 de la fase 1.
+
+**Recuento de apariciones, antes y después de la segunda fase** (código sin comentarios; `scratchpad/c2/medir_codigo.py` y `medir_servidor.py`). Servidor: 15 cadenas en 6 archivos al empezar el cambio, 4 en 1 archivo (el de la institución) desde la fase 1. Cliente (`frontend/src`, sin pruebas): 33 líneas en 12 archivos al empezar, 38 en 12 tras la fase 1 (6 del archivo nuevo y 32 de los once pendientes), **6 líneas en 1 archivo** hoy: el de la institución. `index.html` y `vite.config.js`, 0. El rojo `#a51916`, en 5 sitios (los dos archivos de la institución y las 3 líneas de `index.css`, atadas por una prueba). Quedan 17 menciones en comentarios del cliente (por ejemplo «el rojo UMB»), que la prueba no cuenta por la regla de D6.
+
+Lo que se hizo, y lo que se apartó del diseño al hacerlo:
+
+- **Rebase**: los siete commits propios de C2 sobre `feat/cierre-d1` (`8551363`). Un solo choque, en la documentación (`CLAUDE.md` y `docs/DB_SCHEMA.md`), resuelto conservando las dos informaciones. En código no hubo ninguno: el rediseño del estudiante no tocó las líneas de los archivos de C2 que nombran la universidad.
+- **La migración pasó a `018_lineas_de_la_semilla`** (`down_revision = "017_preferencias_retiradas"`): entre tanto entró otra 017 (las preferencias retiradas). Renombrada en el archivo, sus dos pruebas, `DB_SCHEMA.md`, `DEPLOY_RUNBOOK.md` y este cambio; `alembic heads` da una sola cabeza; subir, bajar, volver a subir, `downgrade base`, `upgrade head` y `alembic check` en una base desechable, sin tocar `mabel_ia`.
+- **Los textos dorados no se volvieron a capturar**: ningún texto cambió entre medias por otra decisión.
+- **`UmbAvatar` → `EscudoDeLaInstitucion`** (`components/ui/`), con `variant: 'color' | 'blanco'` (antes `'red' | 'white'`). Nueva función `textoAlternativoDelEscudo()` en `constants/institucion.ts`. Se actualizaron los nueve usos (cabecera del chat, `AuthShell` ×2, lateral, `Chat` ×2, `SessionDetail`, `Home` ×2 y `CheckIn`).
+- **`constants/auth.ts` se borró.** El registro, el inicio de sesión, la recuperación y la portada usan `useCorreoInstitucional` (que ya existía). Un detalle que cambia, para bien: el registro comprobaba el correo con una expresión que no ignoraba mayúsculas del dominio ni espacios alrededor, aunque el envío ya los normalizaba y el servidor los admite; ahora usa `esCorreoInstitucional`, la misma comprobación que el panel. El texto de ningún error cambia con un dominio.
+- **`components/sos/lineasDeRespaldo.ts` conserva su nombre y su `FALLBACK_NUMBERS`** (`SosPanel` y tres pruebas los importan) pero ya no escribe las líneas: las deriva de `INSTITUCION.lineasDeRespaldo`. La prueba del servidor que leía `FALLBACK_NUMBERS` como texto (`_respaldo_del_panel` en `test_lineas_de_crisis_en_el_prompt.py`) ahora lee `lineasDeRespaldo` de `constants/institucion.ts`: cambia **dónde** lee, no lo que compara; la decisión 68 queda intacta (`_LINEAS_DE_CRISIS_POR_DEFECTO`, `telefonos.py` y la regla de la guarda no cambian de contenido).
+- **Ninguna pantalla cambia de texto.** Se capturó el HTML de 14 estados (portada, inicio de sesión, registro, recuperación, rechazo del consentimiento, inicio con retrato, sin retrato y conectando, check-in, detalle, chat con mensajes y vacío, lateral y cabecera de la conversación) con una prueba temporal, antes y después: idéntico byte a byte, salvo el saludo del inicio, que se elige al azar. La prueba temporal no se conserva. Lo que se conserva es `institucion-en-las-pantallas.test.tsx`, que sustituye la institución por un instituto y monta esas pantallas (la versión del cliente de `TestUnaInstitucionDistinta`).
+- **Sin cambios de `data-testid` ni de `alt`**: el texto alternativo del escudo sigue siendo «Escudo Universidad Manuela Beltrán» (lo fija `entrada-con-mabel.test.tsx`). Las e2e no buscan nada que haya cambiado de nombre; no se corrieron ni se tocó ninguna (las corre el orquestador al integrar).
+- **No se usó el skill `frontend-design`**: no cambia nada visible.
