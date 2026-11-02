@@ -4,7 +4,7 @@ import { Mail, ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import apiClient from '../api/client'
 import { estadoDeError, formatApiError } from '../utils/apiError'
 import AuthShell from '../components/auth/AuthShell'
-import { RetratoDeBienvenida } from '../components/auth/RetratoDeEntrada'
+import EscudoDeBienvenida from '../components/auth/EscudoDeBienvenida'
 import Input from '../components/settings/primitives/Input'
 import { useCorreoInstitucional } from '../hooks/useCorreoInstitucional'
 
@@ -40,7 +40,6 @@ export default function ForgotPassword() {
 
   return (
     <AuthShell
-      compactHero
       side={
         <div>
           {/* Lema de marca, no el título de la página: por debajo de 768 px
@@ -73,9 +72,9 @@ export default function ForgotPassword() {
           <ArrowLeft size={14} strokeWidth={2.25} />
           Volver al inicio de sesión
         </Link>
-        {/* Mabel encima del título, en escritorio (petición del PO,
-            2026-10-18), como en «Iniciar sesión». */}
-        <RetratoDeBienvenida />
+        {/* El escudo encima del título, en escritorio (decisión 79), como en
+            «Iniciar sesión». */}
+        <EscudoDeBienvenida />
         <div className="entrada-encabezado">
           <h1
             style={{

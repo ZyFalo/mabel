@@ -56,13 +56,15 @@ describe('P08b · Mabel en la entrada', () => {
     expect(lamina!.compareDocumentPosition(lema) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('en el móvil, un retrato circular que cuelga de la franja roja', () => {
+  it('en el móvil, la franja roja con el escudo y sin el círculo de Mabel (decisión 79)', () => {
     montar()
     const franja = screen.getByRole('banner')
-    const circulo = franja.querySelector('.entrada-circulo')
-    expect(circulo).not.toBeNull()
-    expect(circulo).toHaveAttribute('aria-hidden', 'true')
-    expect(capasDe(circulo as Element).length).toBeGreaterThan(5)
+    expect(franja.querySelector('.entrada-circulo')).toBeNull()
+    expect(franja.querySelector('.mabel-portrait'), 'su cara sigue en la franja').toBeNull()
+    expect(
+      franja.querySelector('img[src*="shield"]'),
+      'falta el escudo en la franja',
+    ).not.toBeNull()
   })
 
   it('no le anuncia nada a un lector de pantalla y no rompe la accesibilidad', async () => {
@@ -76,7 +78,7 @@ describe('P08b · Mabel en la entrada', () => {
     expect(await violacionesDeAccesibilidad(container)).toEqual([])
   })
 
-  it('el formulario reserva lo que asoma el círculo, y cada pieza se pinta solo donde cabe', () => {
+  it('el formulario arranca debajo de la franja, y la lámina se pinta solo donde cabe', () => {
     montar()
     expect(screen.getByRole('main')).toHaveClass('entrada-principal')
     const inicio = cssFuente.indexOf('/* La entrada con Mabel')
@@ -85,37 +87,39 @@ describe('P08b · Mabel en la entrada', () => {
     // La lámina, solo en escritorio y con alto para ella.
     expect(css).toMatch(/\.entrada-lamina\s*\{\s*display:\s*none;/)
     expect(css).toMatch(/@media \(min-width: 768px\) and \(min-height: \d+px\)/)
-    // El círculo, fuera en un móvil girado: no hay alto que darle.
-    expect(css).toMatch(
-      /@media \(max-height: \d+px\)[^}]*\{\s*\.entrada-circulo\s*\{\s*display:\s*none;/,
-    )
-    // El `<main>` del móvil arranca debajo de lo que asoma: la franja mide
-    // 73 px (sin la muesca) y el círculo cuelga `bottom: -N px` de ella.
+    // Ningún resto del círculo (decisión 79).
+    expect(css).not.toMatch(/\.entrada-circulo/)
+    // El `<main>` del móvil arranca debajo de la franja, que mide 73 px sin la muesca.
     const relleno = Number(
       /\.entrada-principal\s*\{\s*padding-top:\s*calc\(var\(--safe-top\) \+ (\d+)px\)/.exec(
         css,
       )?.[1],
     )
-    const asoma = Number(/\.entrada-circulo\s*\{[^}]*bottom:\s*-(\d+)px/.exec(css)?.[1])
-    expect(asoma).toBeGreaterThan(0)
-    expect(relleno, 'el formulario arranca detrás del círculo').toBeGreaterThanOrEqual(73 + asoma)
-    // Y el foco, al subir con el tabulador, se para debajo de los dos.
+    expect(relleno, 'el formulario arranca detrás de la franja').toBeGreaterThanOrEqual(73)
+    // Y el foco, al subir con el tabulador, se para debajo de ella.
     expect(css).toMatch(/body:has\(\.entrada-principal\)\s*\{\s*scroll-padding-top:/)
   })
 
-  it('la lámina y el círculo van centrados (petición del PO, 2026-10-18)', () => {
+  it('la lámina va centrada en el panel rojo (petición del PO, 2026-10-18)', () => {
     const inicio = cssFuente.indexOf('/* La entrada con Mabel')
     const css = cssFuente.slice(inicio, cssFuente.indexOf('/* ===', inicio + 10))
-    // La lámina, centrada en el panel rojo: márgenes automáticos a los dos lados.
     expect(css).toMatch(/\.entrada-lamina\s*\{[^}]*margin:\s*0 auto \d+px;/)
-    // El círculo, centrado en la franja del móvil.
-    expect(css).toMatch(
-      /\.entrada-circulo\s*\{[^}]*left:\s*50%;[^}]*transform:\s*translateX\(-50%\);/,
-    )
+  })
+
+  it.each([
+    ['la portada', Landing, '/'],
+    ['«Iniciar sesión»', Login, '/login'],
+    ['«Recuperar contraseña»', ForgotPassword, '/forgot-password'],
+    ['el registro', Register, '/register'],
+  ])('%s reparte la pantalla mitad y mitad (decisión 79)', (_, Pagina, ruta) => {
+    renderEnRuta(<Pagina />, { ruta })
+    const panel = screen.getByRole('complementary', { name: /Mabel IA/ })
+    expect(panel.style.maxWidth, 'el panel rojo sigue con tope').toBe('')
+    expect(panel.style.flex).not.toMatch(/42%/)
   })
 })
 
-describe('Mabel encima del título, en escritorio (petición del PO, 2026-10-18)', () => {
+describe('El escudo encima del título, en escritorio (decisión 79)', () => {
   const retrato = (container: HTMLElement) => container.querySelector('.entrada-bienvenida')
 
   it.each([
@@ -123,12 +127,14 @@ describe('Mabel encima del título, en escritorio (petición del PO, 2026-10-18)
     ['«Iniciar sesión»', Login, '/login'],
     ['«Recuperar contraseña»', ForgotPassword, '/forgot-password'],
   ])(
-    '%s lleva su cara encima del título, decorativa, y el título se centra con ella',
+    '%s lleva el escudo encima del título, decorativo, y el título se centra con él',
     (_, Pagina, ruta) => {
       const { container } = renderEnRuta(<Pagina />, { ruta })
       const cara = retrato(container)
-      expect(cara, 'no está el retrato de bienvenida').not.toBeNull()
+      expect(cara, 'no está el escudo de bienvenida').not.toBeNull()
       expect(cara).toHaveAttribute('aria-hidden', 'true')
+      expect(cara!.querySelector('img[src*="shield"]'), 'no es el escudo').not.toBeNull()
+      expect(cara!.querySelector('.mabel-portrait'), 'sigue la cara de Mabel').toBeNull()
       const titulo = screen.getByRole('heading', { level: 1 })
       // Encima del título, y el título dentro del bloque que se centra.
       expect(cara!.compareDocumentPosition(titulo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -141,7 +147,7 @@ describe('Mabel encima del título, en escritorio (petición del PO, 2026-10-18)
     expect(retrato(container)).toBeNull()
   })
 
-  it('solo en escritorio y con alto, como la lámina; en el móvil ya asoma el círculo', () => {
+  it('solo en escritorio y con alto, como la lámina; en el móvil el escudo va en la franja', () => {
     const inicio = cssFuente.indexOf('/* La entrada con Mabel')
     const css = cssFuente.slice(inicio, cssFuente.indexOf('/* ===', inicio + 10))
     expect(css).toMatch(/\.entrada-bienvenida\s*\{\s*display:\s*none;/)

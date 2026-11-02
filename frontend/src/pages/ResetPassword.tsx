@@ -79,7 +79,6 @@ export default function ResetPassword() {
   if (!valid) {
     return (
       <AuthShell
-        compactHero
         side={
           <div>
             {/* Lema de marca, no el título de la página: por debajo de 768 px
@@ -172,7 +171,6 @@ export default function ResetPassword() {
 
   return (
     <AuthShell
-      compactHero
       side={
         <div>
           {/* Lema de marca, no el título de la página: por debajo de 768 px

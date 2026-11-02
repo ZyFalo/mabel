@@ -165,6 +165,7 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 76 | Quién aprueba los despliegues retenidos | Durante el cierre, el orquestador los aprueba desde el Chrome del PO, solo sobre un commit ya validado, y comprueba producción enseguida. Al final la retención resultó ser el vínculo de Railway con GitHub, que el PO volvió a conectar (`docs/DEPLOY_RUNBOOK.md` §6.0) | No |
 | 77 | Copia de la base antes del rediseño | Sin copia: son datos de prueba, y las dos tablas que borra la migración 016 tenían 0 filas, comprobado en solo lectura justo antes de desplegar (2026-11-02) | No |
 | 78 | Lo que solo puede hacer el PO | Activar Mabel-Gemma4 v1 en Configuración, desplegar Modal con `max_inputs` 32 y crear el cron del resumen diario quedan para más adelante; mientras tanto producción responde con Gemini | No |
+| 79 | La entrada, otra vez | Fuera el círculo con la cara de Mabel en todas las pantallas (supera esa parte de la 73); encima del título, el escudo de la UMB; la portada, el acceso, el registro y la recuperación de la contraseña, mitad y mitad. La lámina del panel rojo se queda | No |
 
 ---
 

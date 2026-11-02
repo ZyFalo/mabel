@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Heart, ArrowRight } from 'lucide-react'
 import AuthShell from '../components/auth/AuthShell'
-import { RetratoDeBienvenida } from '../components/auth/RetratoDeEntrada'
+import EscudoDeBienvenida from '../components/auth/EscudoDeBienvenida'
 import { INSTITUCION, en } from '../constants/institucion'
 import { useCorreoInstitucional } from '../hooks/useCorreoInstitucional'
 
@@ -9,7 +9,6 @@ export default function Landing() {
   const { etiqueta } = useCorreoInstitucional()
   return (
     <AuthShell
-      compactHero
       side={
         <div>
           <div
@@ -62,10 +61,9 @@ export default function Landing() {
       }
     >
       <div>
-        {/* Mabel encima del saludo, en escritorio, y el saludo centrado con
-            ella (petición del PO, 2026-10-18). En el móvil ya asoma por la
-            franja. */}
-        <RetratoDeBienvenida />
+        {/* El escudo encima del saludo, en escritorio, y el saludo centrado
+            con él (decisión 79). En el móvil, el escudo ya va en la franja. */}
+        <EscudoDeBienvenida />
         <div className="entrada-encabezado">
           <h1
             style={{

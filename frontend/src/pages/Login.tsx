@@ -7,7 +7,7 @@ import { useAuthStore } from '../stores/authStore'
 import { useIsPWA } from '../hooks/useIsPWA'
 import { homeForRole } from '../constants/roles'
 import AuthShell from '../components/auth/AuthShell'
-import { RetratoDeBienvenida } from '../components/auth/RetratoDeEntrada'
+import EscudoDeBienvenida from '../components/auth/EscudoDeBienvenida'
 import Input from '../components/settings/primitives/Input'
 import { useCorreoInstitucional } from '../hooks/useCorreoInstitucional'
 
@@ -102,7 +102,6 @@ export default function Login() {
 
   return (
     <AuthShell
-      compactHero
       side={
         <div>
           {/* Lema de marca, no el título de la página: por debajo de 768 px
@@ -135,9 +134,9 @@ export default function Login() {
           <ArrowLeft size={14} strokeWidth={2.25} />
           Volver al inicio
         </Link>
-        {/* Mabel encima del título, en escritorio (petición del PO,
-            2026-10-18): aquí cabe sin bajar «Iniciar sesión» de la pantalla. */}
-        <RetratoDeBienvenida />
+        {/* El escudo encima del título, en escritorio (decisión 79): aquí
+            cabe sin bajar «Iniciar sesión» de la pantalla. */}
+        <EscudoDeBienvenida />
         <div className="entrada-encabezado">
           <h1
             id="titulo-login"
