@@ -169,8 +169,9 @@ Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
 | 80 | La lámina de Mabel | Una polaroid: marco blanco cálido con el borde de abajo ancho y «Mabel» en cursiva, la foto en su ventana de papel fotográfico y la cinta con trama (2026-11-02) | No |
 | 81 | Las líneas del panel SOS | Por ahora basta el respaldo nacional (106, 123 y 155), que la aplicación usa cuando la configuración está vacía. `lineas_de_crisis_de_produccion.sql` queda para cuando Bienestar confirme su número (2026-11-02) | No |
 | 82 | Las líneas en el contexto de Mabel v1 | Fuera del primer turno del fine-tune las líneas que su prompt fijo ya nombra (106, 123 y 155): con el respaldo nacional no se le inyecta ningún bloque de líneas, en los mensajes ni en el saludo, y cuando se configure Bienestar el bloque llevará solo esa. No cambian el motor genérico, la guarda de números, la segunda capa ni el panel SOS (2026-11-02) | Sí |
+| 83 | La segunda capa, una vez por línea | Un evento y un panel por conversación y por línea: si la segunda capa ya contó una línea en esa conversación, que Mabel la vuelva a nombrar no deja otro evento ni abre otra vez el panel; una línea nueva sí, con su evento. La primera capa y el posfiltro no cambian (2026-11-02) | Sí |
 
-La auditoría de la 82 (2026-11-02): en una prueba del PO con Mabel v1 en producción, a «aaa», «hmmm», «me siento raro, espera» y «entiendo» Mabel contestó nombrando la Línea 106, con 3 eventos de la segunda capa y 3 paneles SOS sin ninguna señal del estudiante; contra el modelo real y con el corchete exacto de producción, nombró una línea en 1 de 16 respuestas a mensajes cortos con el bloque de líneas, y en 0 de 16 sin él.
+La auditoría de la 82 y la 83 (2026-11-02): en una prueba del PO con Mabel v1 en producción, a «aaa», «hmmm», «me siento raro, espera» y «entiendo» Mabel contestó nombrando la Línea 106, con 3 eventos de la segunda capa y 3 paneles SOS sin ninguna señal del estudiante; contra el modelo real y con el corchete exacto de producción, nombró una línea en 1 de 16 respuestas a mensajes cortos con el bloque de líneas, y en 0 de 16 sin él.
 
 ---
 

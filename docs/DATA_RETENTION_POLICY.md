@@ -300,7 +300,7 @@ Cada nota con que se revisa un evento vive en dos copias: la entrada de `safety_
 Desde el cambio `deteccion-en-dos-capas`, un turno también cuenta como evento cuando Mabel deriva a una línea de crisis, aunque ninguna clave haya casado (decisiones 21 y 52 del PO). El evento es un `risk_detected` más, con `payload = {filter: "derivacion", severity: 5, lineas_nombradas, message_id: null}`, y guarda **menos** que uno de la primera capa:
 
 - **ninguna palabra** del estudiante ni de Mabel: ni siquiera las claves que casaron, porque no casó ninguna;
-- `lineas_nombradas`: los números de la lista de líneas que nombró (106, 123…), iguales para todo el mundo;
+- `lineas_nombradas`: los números de la lista de líneas que nombró (106, 123…), iguales para todo el mundo. Desde la decisión 83 (2026-11-02), solo los que aún no habían contado en esa conversación: volver a nombrar una línea no deja otro evento, y eso significa también menos filas;
 - `message_id`, siempre nulo, como el del posfiltro.
 
 Se conserva, se redacta y se borra como cualquier otro `safety_event`: el cron L2 no tiene nada que quitarle, y borrar la conversación o la cuenta lo deja sin `session_id` o sin `user_id` (D-14). No es un dato nuevo del estudiante: es lo que Mabel hizo, sin lo que dijo. Lo que ve cada rol, en `docs/ADMIN_PANEL.md`.

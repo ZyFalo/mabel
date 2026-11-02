@@ -908,7 +908,12 @@ class ChatService:
 
         Las filas de antes de esa anotación no la llevan. A esas se les mira la
         respuesta con los mismos filtros, sin registrar: si el turno tenía evento,
-        ya lo dejó el primer intento.
+        ya lo dejó el primer intento. La segunda capa aplica ahí su regla de una vez
+        por conversación y por línea (decisión 83), así que una respuesta cuyo cierre
+        no pidió el panel porque su línea ya había contado tampoco lo pide ahora.
+        Queda un caso límite: una fila de antes de la anotación (2026-11-02) cuyo
+        turno dejó su propio evento de la segunda capa ya no lo pide al reintentarla,
+        porque ese evento cuenta como anterior.
         """
         riesgo = bool((respuesta.meta or {}).get(CLAVE_DEL_PANEL_SOS)) or bool(
             respuesta.safety_flags and respuesta.safety_flags.get("risk_detected")

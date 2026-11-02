@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.fechas import dia_de_bogota_sql, fin_del_dia_en_bogota, inicio_del_dia_en_bogota
-from app.models.safety_event import ESTADO_SIN_REVISAR, SafetyEvent
+from app.models.safety_event import ESTADO_SIN_REVISAR, FILTRO_DE_LA_DERIVACION, SafetyEvent
 from app.models.user import User
 
 # `payload` es JSONB libre: ninguna restricción obliga a que
@@ -70,6 +70,38 @@ class SafetyEventRepository:
     async def get_by_id(self, event_id: uuid.UUID) -> SafetyEvent | None:
         result = await self.db.execute(select(SafetyEvent).where(SafetyEvent.id == event_id))
         return result.scalar_one_or_none()
+
+    async def lineas_ya_derivadas(self, user_id: uuid.UUID | None, session_id: uuid.UUID | None) -> set[str]:
+        """Las líneas que ya nombraron los eventos de la segunda capa en esta conversación (decisión 83).
+
+        Las de `payload.lineas_nombradas` de cada `risk_detected` con `payload.filter =
+        'derivacion'` de la sesión, tal como se guardaron. La segunda capa no vuelve a
+        contar esas líneas en la misma conversación (`GuardrailsService.filtro_de_derivacion`).
+
+        Un solo SELECT, y solo de `payload`. Filtra también por la cuenta, que es la de
+        la sesión: `safety_events` no tiene índice por `session_id`, y así la consulta
+        usa `idx_safety_events_user_time`. Sin cuenta o sin sesión no consulta nada:
+        `session_id IS NULL` casaría con los eventos de las conversaciones borradas.
+
+        `payload` es JSONB libre: lo que no sea una lista de textos se ignora, sin
+        romper la consulta ni el turno.
+        """
+        if user_id is None or session_id is None:
+            return set()
+        result = await self.db.execute(
+            select(SafetyEvent.payload).where(
+                SafetyEvent.user_id == user_id,
+                SafetyEvent.session_id == session_id,
+                SafetyEvent.event_type == "risk_detected",
+                SafetyEvent.payload["filter"].astext == FILTRO_DE_LA_DERIVACION,
+            )
+        )
+        lineas: set[str] = set()
+        for payload in result.scalars().all():
+            nombradas = payload.get("lineas_nombradas") if isinstance(payload, dict) else None
+            if isinstance(nombradas, list):
+                lineas.update(numero for numero in nombradas if isinstance(numero, str))
+        return lineas
 
     @staticmethod
     def _condiciones(

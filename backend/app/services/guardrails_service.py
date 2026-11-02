@@ -2,9 +2,14 @@ import re
 import uuid
 
 from app.core.plegado import fold
+
+# El `payload.filter` de sus eventos vive en el modelo desde la decisión 83: el
+# repositorio lo lee para saber qué líneas ya contaron en una conversación.
+from app.models.safety_event import FILTRO_DE_LA_DERIVACION
 from app.repositories.safety_event_repository import SafetyEventRepository
 from app.repositories.system_config_repository import SystemConfigRepository
 from app.services.derivacion import derivacion
+from app.services.telefonos import canonico
 
 # La gravedad del evento de la segunda capa (cambio `deteccion-en-dos-capas`). La
 # de una clave crítica: Mabel solo deriva a una línea de crisis cuando lee riesgo
@@ -13,7 +18,6 @@ from app.services.derivacion import derivacion
 # PO: «abre el SOS aunque ninguna clave haya casado». El PO la confirmó el
 # 2026-10-17 (decisión 54), revisable con Bienestar.
 SEVERIDAD_DE_LA_DERIVACION = 5
-FILTRO_DE_LA_DERIVACION = "derivacion"
 
 
 
@@ -199,6 +203,20 @@ class GuardrailsService:
         su evento, del prefiltro o del posfiltro, y un turno deja como mucho uno. El
         panel se abre igual (`risk_detected`), que es lo que pidió el PO.
 
+        **Una vez por conversación y por línea** (decisión 83 del PO, 2026-11-02).
+        Si un evento de la segunda capa de esta conversación ya nombró la línea, que
+        Mabel la vuelva a nombrar no deja otro evento ni abre el panel otra vez: en
+        una prueba del PO con Mabel v1, a «aaa», «hmmm» y «entiendo» Mabel nombró la
+        106 tres veces, y fueron tres eventos y tres paneles sin ninguna señal del
+        estudiante. Una línea nueva sí cuenta, y el evento lleva solo las nuevas. Se
+        comparan por la forma de `telefonos.canonico`, como se leen. Cuentan solo las
+        filas de la segunda capa: si la primera vez el turno ya tenía el evento del
+        prefiltro o del posfiltro, no quedó ninguna, y la siguiente mención de esa
+        línea deja la suya (ante la duda, cuenta). Vale igual con `registrar=False`:
+        el reintento de una respuesta guardada sin la marca del panel la vuelve a
+        leer con esta misma regla, y pide el panel como lo pidió su cierre. La
+        primera capa y el posfiltro no cambian.
+
         El evento es un `risk_detected` con `filter = "derivacion"` para que la
         cola, las métricas y las cifras de la tesis lo cuenten sin cambiar. No
         lleva ni una palabra del estudiante ni de Mabel: las líneas que nombró, que
@@ -208,14 +226,20 @@ class GuardrailsService:
         umbral— no vuelve a la base: `SystemConfigRepository` trae todas las filas
         en la primera lectura del turno, la del prefiltro, y el router les da a los
         guardrails y al chat la misma instancia. Sin derivación, esta capa no abre
-        ninguna conexión después del modelo
-        (`test_deteccion_en_dos_capas.py::TestLaSegundaCapaNoVuelveALaBase`).
+        ninguna conexión después del modelo; con ella, un solo SELECT de los eventos
+        de la conversación (`SafetyEventRepository.lineas_ya_derivadas`), ya con el
+        modelo terminado (`test_deteccion_en_dos_capas.py::TestLaSegundaCapaNoVuelveALaBase`).
         """
         if not await self.config_repo.get_guardrails_enabled():
             return {"risk_detected": False}
 
         hallada = derivacion(respuesta, mensaje, lineas, claves_en_el_mensaje, lineas_cortadas)
         if hallada is None:
+            return {"risk_detected": False}
+
+        ya_derivadas = {canonico(numero) for numero in await self.event_repo.lineas_ya_derivadas(user_id, session_id)}
+        nuevas = [numero for numero in hallada["lineas_nombradas"] if canonico(numero) not in ya_derivadas]
+        if not nuevas:
             return {"risk_detected": False}
 
         event_recorded = False
@@ -227,7 +251,7 @@ class GuardrailsService:
                 payload={
                     "filter": FILTRO_DE_LA_DERIVACION,
                     "severity": SEVERIDAD_DE_LA_DERIVACION,
-                    "lineas_nombradas": hallada["lineas_nombradas"],
+                    "lineas_nombradas": nuevas,
                     "message_id": None,
                 },
             )
@@ -238,7 +262,7 @@ class GuardrailsService:
         return {
             "risk_detected": SEVERIDAD_DE_LA_DERIVACION >= threshold,
             "severity": SEVERIDAD_DE_LA_DERIVACION,
-            "lineas_nombradas": hallada["lineas_nombradas"],
+            "lineas_nombradas": nuevas,
             "event_recorded": event_recorded,
         }
 

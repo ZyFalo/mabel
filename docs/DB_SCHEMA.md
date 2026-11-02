@@ -841,7 +841,7 @@ Los repositorios viven en `backend/app/repositories/`. Hay **12 archivos** para 
 | `message_repository.py` | `messages` | `list_by_session` ordena por `created_at ASC` para preservar orden conversacional. `count_for_window` cuenta para el sliding window (default 20). |
 | `message_report_repository.py` | `message_reports` | `exists_for_message_user` para badge "Ya reportado" (idempotencia UI). |
 | `attachment_repository.py` | `attachments` | `create_audio` setea `kind='audio'` automáticamente. |
-| `safety_event_repository.py` | `safety_events` | `count_active_for_user` para badge sidebar. NO filtra por `user_id IS NULL` (los anónimos cuentan para métricas globales). |
+| `safety_event_repository.py` | `safety_events` | `count_active_for_user` para badge sidebar. NO filtra por `user_id IS NULL` (los anónimos cuentan para métricas globales). `lineas_ya_derivadas(user_id, session_id)` (2026-11-02, decisión 83) lee el `payload` de los `risk_detected` de la segunda capa (`payload->>'filter' = 'derivacion'`) de una conversación, por cuenta y conversación para usar `idx_safety_events_user_time`, que es el único que sirve (no hay índice por `session_id`). |
 | `audit_log_repository.py` | `audit_logs` | `create` valida `actor_role` ∈ ALLOWED_ROLES en código (no confiar solo en CHECK). |
 | `system_config_repository.py` | `system_config` | Cache en memoria con TTL — refresh al restart. `set_value` invalida el cache. |
 

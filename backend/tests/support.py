@@ -374,7 +374,9 @@ class FakeAsyncSession:
             return FakeResult([f for f in self.todos_los_enlaces if cumple_el_where(stmt.whereclause, f)])
         if entidad is SafetyEvent:
             filas = self.eventos + [obj for obj in self.added if isinstance(obj, SafetyEvent)]
-            return FakeResult([f for f in filas if cumple_el_where(stmt.whereclause, f)])
+            # Proyecta como la base: `select(SafetyEvent.payload)` (la segunda capa,
+            # decisión 83) devuelve el `payload`, no la fila.
+            return FakeResult(_proyectar(stmt, [f for f in filas if cumple_el_where(stmt.whereclause, f)]))
         if entidad is Session:
             return FakeResult([f for f in self.sesiones if cumple_el_where(stmt.whereclause, f)])
         if entidad in (Consent, ConsentVersion):
