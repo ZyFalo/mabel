@@ -18,6 +18,8 @@ import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'luci
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
 import { salirDeUnaConversacionInaccesible } from '../utils/guardianDeConversacion'
+import { formatApiError } from '../utils/apiError'
+import { useConversacionEnPantalla } from '../hooks/useConversacionEnPantalla'
 import {
   MensajeNoEnviado,
   TurnoSinRespuesta,
@@ -163,13 +165,28 @@ export default function Voice() {
   const [turnoFallido, setTurnoFallido] = useState<{ contenido: string; aviso: string } | null>(
     null,
   )
+  const conversacionEnPantalla = useConversacionEnPantalla(id)
+  // Adonde va el foco tras «Reintentar»: el botón se va con el aviso, y «Hablar»
+  // está deshabilitado mientras se espera.
+  const turnosRef = useRef<HTMLOListElement>(null)
 
-  // Un turno: lo dicho, o el mismo de antes al reintentar (`reintento`: el
-  // mensaje ya está en el hilo y el servidor no lo guarda otra vez ni lo
-  // repite en el contexto).
+  // Un turno: lo dicho, o el mismo de antes al reintentar (`avisoQueReintenta`, el
+  // aviso que tenía: el mensaje ya está en el hilo y el servidor no lo guarda otra
+  // vez ni lo repite en el contexto).
   const enviarTurno = useCallback(
-    async (text: string, reintento: boolean) => {
+    async (text: string, avisoQueReintenta?: string) => {
       if (!id) return
+      const reintento = avisoQueReintenta !== undefined
+
+      // Si para entonces el estudiante se fue, el aviso de la conversación no lo
+      // vería nadie: avisa un toast global, con el recordatorio del SOS.
+      const avisarTurnoFallido = (aviso: string) => {
+        if (conversacionEnPantalla.current === id) {
+          setTurnoFallido({ contenido: text, aviso })
+        } else {
+          addToast({ type: 'error', message: aviso })
+        }
+      }
 
       setIsProcessing(true)
       setLastUserText(text)
@@ -187,25 +204,26 @@ export default function Voice() {
         console.error('[Voice] sendMessage:', error)
 
         if (error instanceof TurnoSinRespuesta) {
-          // Llegó y Mabel no respondió: el aviso va en la conversación, tal
-          // cual, con el recordatorio del SOS (B4) y «Reintentar» (P01).
-          setTurnoFallido({ contenido: text, aviso: error.message })
+          // Mabel no respondió: el aviso va en la conversación, tal cual, con el
+          // recordatorio del SOS (B4) y «Reintentar» (P01).
+          avisarTurnoFallido(error.message)
           setState('idle')
           return
         }
 
+        // Si fallaba un reintento por otra cosa —un 429, un 409—, vuelve el aviso
+        // que tenía, con su «Reintentar» y su recordatorio del SOS. Antes se
+        // quedaba sin aviso ni salida.
+        if (avisoQueReintenta !== undefined) avisarTurnoFallido(avisoQueReintenta)
+
         addToast({
           type: 'error',
           // El aviso del servidor ya es una frase completa (un 429 dice
-          // cuánto esperar); no se le antepone nada. Tampoco al de un turno
-          // sin respuesta: el mensaje sí se envió, y el aviso trae el
-          // recordatorio del SOS (B4, 2026-10-17).
+          // cuánto esperar); no se le antepone nada.
           message:
             error instanceof MensajeNoEnviado
               ? error.message
-              : `No pude enviar el mensaje: ${
-                  error instanceof Error ? error.message : 'error desconocido'
-                }`,
+              : formatApiError(error, 'No pude enviar el mensaje.'),
         })
 
         setState('idle')
@@ -213,7 +231,7 @@ export default function Voice() {
         setIsProcessing(false)
       }
     },
-    [id, sendMessage, addToast],
+    [id, sendMessage, addToast, conversacionEnPantalla],
   )
 
   const handleRecognizedText = useCallback(
@@ -232,7 +250,7 @@ export default function Voice() {
         return
       }
 
-      await enviarTurno(text, false)
+      await enviarTurno(text)
     },
     [id, addToast, enviarTurno],
   )
@@ -503,6 +521,25 @@ export default function Voice() {
     })
     initialMessagesMarkedRef.current = true
   }, [messages])
+
+  // Un turno que terminó sin nada que leer. `isStreaming` pone 'thinking', y solo
+  // el efecto de abajo, que lee cada respuesta nueva, lo quitaba: con un turno
+  // lanzado desde el chat que fallaba o se cortaba, «Hablar» se quedaba
+  // deshabilitado (el `catch` de `enviarTurno` solo cubre los de esta pantalla). Va
+  // antes que ese efecto, que marca como atendida la respuesta que va a leer.
+  const veniaEsperandoRef = useRef(false)
+  useEffect(() => {
+    if (isStreaming) {
+      veniaEsperandoRef.current = true
+      return
+    }
+    if (!veniaEsperandoRef.current) return
+    veniaEsperandoRef.current = false
+    const hilo = useChatStore.getState().messages
+    const ultimo = hilo[hilo.length - 1]
+    if (ultimo?.role === 'assistant' && !ttsHandledRef.current.has(ultimo.id)) return
+    setState((actual) => (actual === 'thinking' ? 'idle' : actual))
+  }, [isStreaming])
 
   useEffect(() => {
     if (isStreaming) return
@@ -1069,8 +1106,11 @@ export default function Voice() {
               atajo borraría el `auto` y las burbujas dejarían de pegarse
               abajo. */}
             <ol
+              ref={turnosRef}
+              tabIndex={-1}
               aria-label="Turnos de la conversación"
               style={{
+                outline: 'none',
                 width: '100%',
                 maxWidth: 560,
                 listStyle: 'none',
@@ -1107,7 +1147,10 @@ export default function Voice() {
               <div style={{ width: '100%', maxWidth: 560, marginTop: 16 }}>
                 <AvisoDeTurno
                   aviso={turnoFallido.aviso}
-                  onReintentar={() => void enviarTurno(turnoFallido.contenido, true)}
+                  onReintentar={() => {
+                    turnosRef.current?.focus({ preventScroll: true })
+                    void enviarTurno(turnoFallido.contenido, turnoFallido.aviso)
+                  }}
                   onOtraCosa={decirOtraCosa}
                   textoOtraCosa="Decir otra cosa"
                   ocupado={isProcessing}

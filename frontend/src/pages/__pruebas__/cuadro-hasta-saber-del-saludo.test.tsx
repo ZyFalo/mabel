@@ -6,6 +6,13 @@ import { renderEnRuta } from '../../test/render'
 import apiClient from '../../api/client'
 import { useChatStore } from '../../stores/chatStore'
 import { usePreferencesStore, type PreferencesData } from '../../stores/preferencesStore'
+import { useToastStore } from '../../stores/toastStore'
+import {
+  COLD_WAIT_SECONDS,
+  GREETING_REQUEST_TIMEOUT_SECONDS,
+  READ_REQUEST_TIMEOUT_SECONDS,
+} from '../../constants/llmWait'
+import { AVISO_CONVERSACION_SIN_CONEXION } from '../../utils/guardianDeConversacion'
 import Chat from '../Chat'
 
 /**
@@ -233,5 +240,98 @@ describe('el cuadro del chat, hasta saber si Mabel saludará', () => {
     )
     await act(async () => segunda.resolver({ data: { ...SESION, id: 's2' } }))
     await vi.waitFor(() => expect(cuadro()).toBeEnabled())
+  })
+
+  describe('una petición colgada no deja el cuadro deshabilitado sin salida', () => {
+    // Lo que da axios al vencer el tope de una petición.
+    const TIEMPO_AGOTADO = Object.assign(new Error('timeout of 20000ms exceeded'), {
+      code: 'ECONNABORTED',
+    })
+
+    beforeEach(() => {
+      useToastStore.setState({ toasts: [] })
+      usePreferencesStore.setState({
+        preferences: preferencias(false),
+        loading: false,
+        hasPreferences: true,
+      })
+    })
+
+    function avisos() {
+      return useToastStore.getState().toasts.map((t) => t.message)
+    }
+
+    function respuestas(hilo: () => Promise<unknown>) {
+      vi.mocked(apiClient.get).mockImplementation(((url: string) => {
+        if (url === '/sessions/s1') return Promise.resolve({ data: SESION })
+        if (url === '/sessions/s1/messages') return hilo()
+        if (url.startsWith('/llm/health')) return Promise.resolve({ data: { status: 'warm' } })
+        return Promise.resolve({ data: null })
+      }) as never)
+    }
+
+    it('la conversación y su hilo se piden con tope', async () => {
+      respuestas(() => Promise.resolve({ data: [{ id: 'm1', role: 'user', content: 'Hola' }] }))
+      renderEnRuta(<Chat />, { ruta: '/session/s1/chat', patron: '/session/:id/chat' })
+      await vi.waitFor(() => expect(cuadro()).toBeEnabled())
+
+      const conTope = { timeout: READ_REQUEST_TIMEOUT_SECONDS * 1000 }
+      expect(apiClient.get).toHaveBeenCalledWith('/sessions/s1', conTope)
+      expect(apiClient.get).toHaveBeenCalledWith('/sessions/s1/messages', conTope)
+    })
+
+    it('el saludo se pide con un tope mayor que el del servidor y el de la interfaz', async () => {
+      respuestas(() => Promise.resolve({ data: [] }))
+      vi.mocked(apiClient.post).mockResolvedValue({ data: 'data: {"greeting": null}\n\n' })
+      renderEnRuta(<Chat />, { ruta: '/session/s1/chat', patron: '/session/:id/chat' })
+      await vi.waitFor(() => expect(cuadro()).toBeEnabled())
+
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/sessions/s1/greeting',
+        undefined,
+        expect.objectContaining({ timeout: GREETING_REQUEST_TIMEOUT_SECONDS * 1000 }),
+      )
+      expect(GREETING_REQUEST_TIMEOUT_SECONDS).toBeGreaterThan(COLD_WAIT_SECONDS.cap)
+    })
+
+    it('si el saludo vence su tope, el cuadro se libera y se avisa como en cualquier fallo del saludo', async () => {
+      respuestas(() => Promise.resolve({ data: [] }))
+      vi.mocked(apiClient.post).mockRejectedValue(TIEMPO_AGOTADO)
+      renderEnRuta(<Chat />, { ruta: '/session/s1/chat', patron: '/session/:id/chat' })
+
+      await vi.waitFor(() => expect(cuadro()).toBeEnabled())
+
+      expect(avisos()).toEqual([
+        'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.',
+      ])
+    })
+
+    it('si el hilo vence su tope, avisa como cualquier conversación que no se puede abrir', async () => {
+      respuestas(() => Promise.reject(TIEMPO_AGOTADO))
+      renderEnRuta(<Chat />, { ruta: '/session/s1/chat', patron: '/session/:id/chat' })
+
+      await vi.waitFor(() => expect(avisos()).toEqual([AVISO_CONVERSACION_SIN_CONEXION]))
+      expect(screen.queryByRole('textbox', { name: 'Mensaje para Mabel' })).toBeNull()
+    })
+
+    it('si no llega el hilo de una conversación recién creada, lo escrito en Inicio vuelve al cuadro', async () => {
+      respuestas(() => Promise.reject(TIEMPO_AGOTADO))
+      const ESCRITO = 'Hoy tuve un día muy pesado'
+      render(
+        <MemoryRouter
+          initialEntries={[{ pathname: '/session/s1/chat', state: { pendingMessage: ESCRITO } }]}
+        >
+          <Routes>
+            <Route path="/session/:id/chat" element={<Chat />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+
+      await vi.waitFor(() => expect(cuadro()).toBeEnabled())
+
+      expect(cuadro()).toHaveValue(ESCRITO)
+      expect(enviar, 'envió un mensaje sin saber qué había en el hilo').not.toHaveBeenCalled()
+      expect(avisos()).toEqual(['No pudimos enviar tu mensaje. Intenta escribirlo de nuevo abajo.'])
+    })
   })
 })

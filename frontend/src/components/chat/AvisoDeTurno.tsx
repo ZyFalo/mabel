@@ -15,7 +15,10 @@ import './AvisoDeTurno.css'
  * botón SOS. No se escribe aquí otro.
  *
  * El texto se anuncia (`role="alert"`); el foco se queda donde estaba, porque
- * el estudiante puede querer escribir sin más.
+ * el estudiante puede querer escribir sin más. Al pulsar «Reintentar», el botón
+ * se va con el aviso: quien lo monta lleva el foco a un sitio estable antes de que
+ * caiga en `body` (el final de la conversación en el chat, sus turnos en el modo
+ * voz; el cuadro y «Hablar» están deshabilitados mientras se espera).
  */
 interface AvisoDeTurnoProps {
   /** El aviso entero, con el recordatorio del SOS. */

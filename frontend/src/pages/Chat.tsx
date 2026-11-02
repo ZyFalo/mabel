@@ -37,6 +37,8 @@ import { getMabelState } from '../utils/mabelStatus'
 import Scrollable from '../components/ui/Scrollable'
 import useLlmPrewarm from '../hooks/useLlmPrewarm'
 import useEsperaDelModelo from '../hooks/useEsperaDelModelo'
+import { useConversacionEnPantalla } from '../hooks/useConversacionEnPantalla'
+import { formatApiError } from '../utils/apiError'
 import { llegaConMalestar } from '../utils/malestarDelCheckin'
 import usePreocupacionTrasElPanel from '../hooks/usePreocupacionTrasElPanel'
 import LlmStatusChip from '../components/chat/LlmStatusChip'
@@ -138,6 +140,19 @@ export default function Chat() {
   const [turnoFallido, setTurnoFallido] = useState<{ contenido: string; aviso: string } | null>(
     null,
   )
+  const conversacionEnPantalla = useConversacionEnPantalla(id)
+  // Un turno tarda, y el estudiante puede haberse ido cuando falla. El aviso del
+  // hilo es estado de esta pantalla: sin ella no se ve, y en otra conversación se
+  // vería donde no toca. Entonces avisa un toast global, con el mismo texto, que
+  // trae el recordatorio del SOS. Hasta el 2026-11-01 ese fallo no se avisaba en
+  // ningún sitio.
+  function avisarTurnoFallido(sesion: string, contenido: string, aviso: string) {
+    if (conversacionEnPantalla.current === sesion) {
+      setTurnoFallido({ contenido, aviso })
+    } else {
+      addToast({ type: 'error', message: aviso })
+    }
+  }
   // Estado del "primera respuesta de Mabel" — cubre el gap entre el
   // submit del check-in (o el envio del primer mensaje desde Home)
   // y el primer chunk del LLM. Mientras esto sea true:
@@ -250,13 +265,15 @@ export default function Chat() {
         await playLastAssistantTtsIfEnabled()
       } catch (error) {
         if (error instanceof TurnoSinRespuesta) {
-          setTurnoFallido({ contenido: text, aviso: error.message })
+          avisarTurnoFallido(id, text, error.message)
           return
         }
         addToast({
           type: 'error',
           message:
-            error instanceof Error ? error.message : 'No se pudo enviar el mensaje reconocido.',
+            error instanceof MensajeNoEnviado
+              ? error.message
+              : formatApiError(error, 'No se pudo enviar el mensaje reconocido.'),
         })
       } finally {
         setIsProcessingAudio(false)
@@ -398,17 +415,35 @@ export default function Chat() {
     // `run`, como red, por si algo lanzó antes de decidir.
     const decidido = () => setComprobandoSaludo(false)
 
+    // La conversación o su hilo no llegaron: no existen, o la petición se cayó o
+    // venció su tope (`loadSession` y `loadMessages` lo tienen, porque colgadas
+    // dejaban el cuadro deshabilitado sin salida). El cuadro se libera y se avisa.
+    const noSePudoAbrir = (err: unknown) => {
+      decidido()
+      console.error('[Chat] no se pudo abrir la conversación', id, err)
+      if (pendingMessage) {
+        // Lo que se escribió en Inicio no salió: vuelve al cuadro, en vez de irse
+        // con la pantalla. Sin mirar `cancelled`, que aquí ya es cierto: lo enciende
+        // haber limpiado el estado de la ruta, ahí arriba.
+        setInput(pendingMessage)
+        addToast({
+          type: 'error',
+          message: 'No pudimos enviar tu mensaje. Intenta escribirlo de nuevo abajo.',
+        })
+        return
+      }
+      if (cancelled) return // unmounted before the failure surfaced
+      // Avisa y lleva a Inicio. Hasta el 2026-10-17 volvía sin decir nada, y
+      // quien abría un enlace viejo no sabía qué había pasado (DEF-14).
+      salirDeUnaConversacionInaccesible(err, navigate, addToast)
+    }
+
     const run = async () => {
       let session
       try {
         session = await loadSession(id)
       } catch (err) {
-        decidido()
-        if (cancelled) return // unmounted before the failure surfaced
-        console.error('[Chat] loadSession failed for', id, err)
-        // Avisa y lleva a Inicio. Hasta el 2026-10-17 volvía sin decir nada, y
-        // quien abría un enlace viejo no sabía qué había pasado (DEF-14).
-        salirDeUnaConversacionInaccesible(err, navigate, addToast)
+        noSePudoAbrir(err)
         return
       }
 
@@ -433,7 +468,14 @@ export default function Chat() {
       // From here on, side effects must run regardless of cancelled —
       // they update the global chatStore which is consumed by the live
       // (post-remount) mount of this same Chat route.
-      await loadMessages(id)
+      try {
+        await loadMessages(id)
+      } catch (err) {
+        // Sin hilo no se sabe si habrá saludo. Hasta el 2026-11-01 esta promesa
+        // rechazaba sin que nadie avisara.
+        noSePudoAbrir(err)
+        return
+      }
       const currentMsgs = useChatStore.getState().messages
       if (currentMsgs.length > 0) {
         decidido()
@@ -476,7 +518,7 @@ export default function Chat() {
             // (B4), en el hilo y con «Reintentar» (P01), como en `handleSend` y
             // en el modo voz. El mensaje no vuelve al cuadro, que invitaría a
             // duplicarlo.
-            setTurnoFallido({ contenido: pendingMessage, aviso: err.message })
+            avisarTurnoFallido(id, pendingMessage, err.message)
           } else if (err instanceof MensajeNoEnviado) {
             // No llegó: se devuelve al cuadro y se dice por qué.
             setInput(pendingMessage)
@@ -692,38 +734,53 @@ export default function Chat() {
       await playLastAssistantTtsIfEnabled()
     } catch (e) {
       if (e instanceof TurnoSinRespuesta) {
-        // El mensaje llegó y se queda en el hilo; Mabel no respondió. El
-        // aviso va debajo, con «Reintentar» (P01).
-        setTurnoFallido({ contenido: text, aviso: e.message })
+        // El mensaje se queda en el hilo; Mabel no respondió. El aviso va
+        // debajo, con «Reintentar» (P01).
+        avisarTurnoFallido(id, text, e.message)
         return
       }
       // Si no llegó al servidor —un 429, por ejemplo—, el texto vuelve al
       // cuadro para reenviarlo sin escribirlo otra vez.
       if (e instanceof MensajeNoEnviado) setInput(text)
-      const msg = e instanceof Error ? e.message : 'Error al enviar mensaje'
-      addToast({ type: 'error', message: msg })
+      addToast({
+        type: 'error',
+        message:
+          e instanceof MensajeNoEnviado
+            ? e.message
+            : formatApiError(e, 'No pudimos enviar tu mensaje. Inténtalo de nuevo.'),
+      })
     }
   }
 
   // «Reintentar» (P01): pide la respuesta del mismo mensaje, que ya está en el
   // hilo, sin duplicarlo (`reintento` en `sendMessage`; el servidor no lo
   // guarda otra vez ni lo repite en el contexto). Si vuelve a fallar, el
-  // aviso vuelve con el texto nuevo.
+  // aviso vuelve con el texto nuevo; y si falla por otra cosa —un 429, un 409—,
+  // vuelve el que había, con su «Reintentar» y su recordatorio del SOS, y un
+  // aviso flotante dice qué pasó. Antes se quedaba sin aviso ni salida.
   async function reintentarTurno() {
     if (!turnoFallido || !id || isStreaming) return
-    const { contenido } = turnoFallido
+    const { contenido, aviso } = turnoFallido
+    // El botón se va con el aviso, y el foco caería en `body`. El cuadro no sirve:
+    // está deshabilitado mientras se espera. Queda al final de la conversación,
+    // justo donde estaba el aviso.
+    messagesEndRef.current?.focus({ preventScroll: true })
     setTurnoFallido(null)
     try {
       await sendMessage(id, contenido, { reintento: true })
       await playLastAssistantTtsIfEnabled()
     } catch (e) {
       if (e instanceof TurnoSinRespuesta) {
-        setTurnoFallido({ contenido, aviso: e.message })
+        avisarTurnoFallido(id, contenido, e.message)
         return
       }
+      avisarTurnoFallido(id, contenido, aviso)
       addToast({
         type: 'error',
-        message: e instanceof Error ? e.message : 'No pudimos reenviar tu mensaje.',
+        message:
+          e instanceof MensajeNoEnviado
+            ? e.message
+            : formatApiError(e, 'No pudimos reenviar tu mensaje.'),
       })
     }
   }
@@ -1260,9 +1317,9 @@ export default function Chat() {
                   {/* Fuera de la lista a propósito: un `<ol>` solo admite
                       `<li>` como hijos directos, y ninguno de estos dos es
                       un turno de la conversación. El primero es un punto de
-                      referencia para desplazarse; el segundo, un botón que
-                      flota sobre el hilo. */}
-                  <div ref={messagesEndRef} />
+                      referencia para desplazarse, y adonde va el foco tras
+                      «Reintentar»; el segundo, un botón que flota sobre el hilo. */}
+                  <div ref={messagesEndRef} tabIndex={-1} style={{ outline: 'none' }} />
                   {!isNearBottom && (
                     <div className="chat-scroll-anchor">
                       <button

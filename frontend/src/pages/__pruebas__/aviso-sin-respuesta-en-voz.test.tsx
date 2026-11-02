@@ -2,10 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, screen } from '@testing-library/react'
 import { renderEnRuta } from '../../test/render'
 import apiClient from '../../api/client'
-import { TurnoSinRespuesta, useChatStore } from '../../stores/chatStore'
+import { MensajeNoEnviado, TurnoSinRespuesta, useChatStore } from '../../stores/chatStore'
 import { usePreferencesStore, type PreferencesData } from '../../stores/preferencesStore'
 import { useToastStore } from '../../stores/toastStore'
 import { RECORDATORIO_DEL_SOS } from '../../constants/recordatorioDelSos'
+import { AVISO_CONVERSACION_SIN_CONEXION } from '../../utils/guardianDeConversacion'
 import Voice from '../Voice'
 
 /**
@@ -155,5 +156,195 @@ describe('el aviso de un turno sin respuesta en el modo voz', () => {
       reintento: true,
     })
     aviso.mockRestore()
+  })
+
+  async function montar() {
+    const montaje = renderEnRuta(<Voice />, {
+      ruta: '/session/s1/voice',
+      patron: '/session/:id/voice',
+    })
+    await esperar()
+    await esperar()
+    return montaje
+  }
+
+  async function decir(texto: string) {
+    fireEvent.click(screen.getByRole('button', { name: 'Hablar' }))
+    await act(async () => {
+      ReconocimientoFalso.ultimo?.onresult?.({
+        resultIndex: 0,
+        results: [Object.assign([{ transcript: texto }], { isFinal: true })],
+      })
+      ReconocimientoFalso.ultimo?.onend?.()
+    })
+    await esperar()
+  }
+
+  /** El primer envío falla con un turno sin respuesta; el reintento, con lo que diga `fallo`. */
+  function queElReintentoFalle(fallo: unknown) {
+    useChatStore.setState({
+      sendMessage: vi.fn((_id: string, _texto: string, opts?: { reintento?: boolean }) =>
+        Promise.reject(opts?.reintento ? fallo : new TurnoSinRespuesta(AVISO)),
+      ) as never,
+    })
+  }
+
+  it('si el reintento lo frena el servidor (429), el aviso vuelve y un toast dice cuánto esperar', async () => {
+    useToastStore.setState({ toasts: [] })
+    const ESPERA = `Espera un minuto antes de escribirle otra vez. ${RECORDATORIO_DEL_SOS}`
+    queElReintentoFalle(new MensajeNoEnviado(ESPERA, 429))
+    await montar()
+    await decir('hola')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await esperar()
+
+    expect(screen.getByRole('alert'), 'el aviso no volvió').toHaveTextContent(AVISO)
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled()
+    expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([ESPERA])
+  })
+
+  it('con cualquier otro fallo del reintento, el aviso vuelve y el toast no se lee en inglés', async () => {
+    useToastStore.setState({ toasts: [] })
+    queElReintentoFalle(new TypeError('Failed to fetch'))
+    await montar()
+    await decir('hola')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await esperar()
+
+    expect(screen.getByRole('alert')).toHaveTextContent(AVISO)
+    expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([
+      'No pude enviar el mensaje.',
+    ])
+  })
+
+  it('tras «Reintentar», el foco no cae en la nada: queda en los turnos de la conversación', async () => {
+    useChatStore.setState({
+      sendMessage: vi.fn((_id: string, _texto: string, opts?: { reintento?: boolean }) =>
+        opts?.reintento ? new Promise(() => {}) : Promise.reject(new TurnoSinRespuesta(AVISO)),
+      ) as never,
+    })
+    await montar()
+    await decir('hola')
+
+    const reintentar = screen.getByRole('button', { name: 'Reintentar' })
+    reintentar.focus()
+    fireEvent.click(reintentar)
+    await esperar()
+
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
+    expect(document.activeElement, 'el foco cayó en <body>').toBe(
+      screen.getByRole('list', { name: 'Turnos de la conversación' }),
+    )
+  })
+
+  it('al salir de la pantalla, el fallo se avisa con un toast que recuerda el SOS', async () => {
+    useToastStore.setState({ toasts: [] })
+    let rechazar!: (error: unknown) => void
+    useChatStore.setState({
+      sendMessage: vi.fn(
+        () =>
+          new Promise((_, r) => {
+            rechazar = r
+          }),
+      ) as never,
+    })
+    const { unmount } = await montar()
+    await decir('hola')
+
+    unmount()
+    await act(async () => rechazar(new TurnoSinRespuesta(AVISO)))
+
+    const avisos = useToastStore.getState().toasts
+    expect(
+      avisos.map((t) => t.message),
+      'el fallo no se avisó en ningún sitio',
+    ).toEqual([AVISO])
+    expect(avisos[0].type).toBe('error')
+  })
+
+  it('si un turno lanzado desde el chat termina sin respuesta, «Hablar» vuelve', async () => {
+    // Se llega aquí con el turno en vuelo: esta pantalla no lo envió, y su `catch` no lo ve.
+    useChatStore.setState({
+      isStreaming: true,
+      messages: [{ id: 'temp-1', role: 'user', content: 'hola', created_at: '' }],
+      messagesSessionId: 's1',
+    })
+    await montar()
+    expect(screen.getByRole('button', { name: 'Hablar' })).toBeDisabled()
+
+    await act(async () => useChatStore.setState({ isStreaming: false }))
+
+    expect(
+      screen.getByRole('button', { name: 'Hablar' }),
+      '«Hablar» se quedó deshabilitado',
+    ).toBeEnabled()
+  })
+
+  it('si el turno termina con respuesta, la lee: no se queda en reposo antes de hablar', async () => {
+    useChatStore.setState({
+      isStreaming: true,
+      messages: [{ id: 'temp-1', role: 'user', content: 'hola', created_at: '' }],
+      messagesSessionId: 's1',
+    })
+    await montar()
+
+    await act(async () =>
+      useChatStore.setState({
+        isStreaming: false,
+        messages: [
+          { id: 'temp-1', role: 'user', content: 'hola', created_at: '' },
+          { id: 'r1', role: 'assistant', content: 'Te escucho.', created_at: '' },
+        ],
+      }),
+    )
+
+    // Hablando, «Hablar» sigue deshabilitado hasta que Mabel termine.
+    expect(window.speechSynthesis.speak).toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Hablar' })).toBeDisabled()
+  })
+
+  describe('una petición colgada no deja el micrófono esperando', () => {
+    const TIEMPO_AGOTADO = Object.assign(new Error('timeout of 20000ms exceeded'), {
+      code: 'ECONNABORTED',
+    })
+
+    it('si el hilo no llega, avisa como cualquier conversación que no se puede abrir', async () => {
+      useToastStore.setState({ toasts: [] })
+      vi.mocked(apiClient.get).mockImplementation(((url: string) => {
+        if (url === '/sessions/s1') return Promise.resolve({ data: SESION })
+        if (url === '/sessions/s1/messages') return Promise.reject(TIEMPO_AGOTADO)
+        return Promise.resolve({ data: null })
+      }) as never)
+
+      await montar()
+
+      expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([
+        AVISO_CONVERSACION_SIN_CONEXION,
+      ])
+    })
+
+    it('si el saludo vence su tope, «Hablar» vuelve y se avisa', async () => {
+      useToastStore.setState({ toasts: [] })
+      vi.mocked(apiClient.get).mockImplementation(((url: string) => {
+        if (url === '/sessions/s1') {
+          return Promise.resolve({
+            data: { ...SESION, checkin_completed_at: '2026-10-17T20:01:00Z' },
+          })
+        }
+        if (url === '/sessions/s1/messages') return Promise.resolve({ data: [] })
+        return Promise.resolve({ data: null })
+      }) as never)
+      vi.mocked(apiClient.post).mockRejectedValue(TIEMPO_AGOTADO)
+
+      await montar()
+      await esperar()
+
+      expect(screen.getByRole('button', { name: 'Hablar' })).toBeEnabled()
+      expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([
+        'Mabel no pudo iniciar el saludo. Toca «Hablar» para comenzar.',
+      ])
+    })
   })
 })

@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { renderEnRuta } from '../../../test/render'
 import apiClient from '../../../api/client'
 import {
+  MensajeNoEnviado,
   TurnoSinRespuesta,
   useChatStore,
   AVISO_DE_CONEXION_CORTADA,
@@ -202,5 +204,163 @@ describe('P01 · en el chat', () => {
 
     const aviso = screen.getByRole('alert')
     expect(within(aviso).getByText(AVISO_DE_CONEXION_CORTADA)).toBeInTheDocument()
+  })
+
+  /** El primer envío falla con un turno sin respuesta; el reintento, con lo que diga `fallo`. */
+  function queElReintentoFalle(fallo: unknown) {
+    useChatStore.setState({
+      sendMessage: vi.fn((_id: string, texto: string, opts?: { reintento?: boolean }) => {
+        if (opts?.reintento) return Promise.reject(fallo)
+        useChatStore.setState((estado) => ({
+          messages: [
+            ...estado.messages,
+            { id: 'temp-1', role: 'user', content: texto, created_at: '' },
+          ],
+        }))
+        return Promise.reject(new TurnoSinRespuesta(AVISO))
+      }) as never,
+    })
+  }
+
+  it('si el reintento lo frena el servidor (429), el aviso vuelve y un toast dice cuánto esperar', async () => {
+    const usuario = userEvent.setup()
+    const ESPERA = `Espera un minuto antes de escribirle otra vez. ${RECORDATORIO_DEL_SOS}`
+    queElReintentoFalle(new MensajeNoEnviado(ESPERA, 429))
+    await escribirYEnviar(usuario)
+
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await esperar()
+
+    expect(screen.getByRole('alert'), 'el aviso no volvió').toHaveTextContent(AVISO)
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeEnabled()
+    expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([ESPERA])
+  })
+
+  it('con cualquier otro fallo del reintento, el aviso vuelve y el toast no se lee en inglés', async () => {
+    const usuario = userEvent.setup()
+    queElReintentoFalle(new TypeError('Failed to fetch'))
+    await escribirYEnviar(usuario)
+
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await esperar()
+
+    expect(screen.getByRole('alert')).toHaveTextContent(AVISO)
+    expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([
+      'No pudimos reenviar tu mensaje.',
+    ])
+  })
+
+  it('tras «Reintentar», el foco no cae en la nada: queda al final de la conversación', async () => {
+    const usuario = userEvent.setup()
+    const respuesta = new Promise<void>(() => {})
+    useChatStore.setState({
+      sendMessage: vi.fn((_id: string, texto: string, opts?: { reintento?: boolean }) => {
+        if (opts?.reintento) return respuesta
+        useChatStore.setState((estado) => ({
+          messages: [
+            ...estado.messages,
+            { id: 'temp-1', role: 'user', content: texto, created_at: '' },
+          ],
+        }))
+        return Promise.reject(new TurnoSinRespuesta(AVISO))
+      }) as never,
+    })
+    await escribirYEnviar(usuario)
+
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await esperar()
+
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
+    expect(document.activeElement, 'el foco cayó en <body>').not.toBe(document.body)
+    expect(
+      (document.activeElement as HTMLElement).closest('.chat-thread'),
+      'el foco no quedó en la conversación',
+    ).not.toBeNull()
+  })
+
+  describe('si el estudiante ya no está mirando la conversación', () => {
+    /** El envío se queda en vuelo hasta que la prueba lo rechace. */
+    function envioEnVuelo() {
+      let rechazar!: (error: unknown) => void
+      const promesa = new Promise<void>((_, r) => {
+        rechazar = r
+      })
+      useChatStore.setState({ sendMessage: vi.fn(() => promesa) as never })
+      return { rechazar: (error: unknown) => act(async () => rechazar(error)) }
+    }
+
+    async function escribir(usuario: ReturnType<typeof userEvent.setup>) {
+      await usuario.type(screen.getByRole('textbox', { name: 'Mensaje para Mabel' }), MENSAJE)
+      await usuario.click(screen.getByRole('button', { name: 'Enviar mensaje' }))
+    }
+
+    it('al salir del chat, el fallo se avisa con un toast que recuerda el SOS', async () => {
+      const usuario = userEvent.setup()
+      const { default: Chat } = await import('../../../pages/Chat')
+      const { unmount } = renderEnRuta(<Chat />, {
+        ruta: '/session/s1/chat',
+        patron: '/session/:id/chat',
+      })
+      await esperar()
+      await esperar()
+      const { rechazar } = envioEnVuelo()
+      await escribir(usuario)
+
+      unmount()
+      await rechazar(new TurnoSinRespuesta(AVISO))
+
+      const avisos = useToastStore.getState().toasts
+      expect(
+        avisos.map((t) => t.message),
+        'el fallo no se avisó en ningún sitio',
+      ).toEqual([AVISO])
+      expect(avisos[0].type).toBe('error')
+      expect(avisos[0].message).toContain(RECORDATORIO_DEL_SOS)
+    })
+
+    it('al pasar a otra conversación, el aviso no aterriza en ella', async () => {
+      const usuario = userEvent.setup()
+      const { default: Chat } = await import('../../../pages/Chat')
+      vi.mocked(apiClient.get).mockImplementation(((url: string) => {
+        if (url.startsWith('/llm/health')) return Promise.resolve({ data: { status: 'warm' } })
+        if (url.endsWith('/messages')) return Promise.resolve({ data: [] })
+        if (url.startsWith('/sessions/')) return Promise.resolve({ data: SESION })
+        return Promise.resolve({ data: null })
+      }) as never)
+      function IrALaSegunda() {
+        const navegar = useNavigate()
+        return (
+          <button type="button" onClick={() => navegar('/session/s2/chat')}>
+            ir a la segunda
+          </button>
+        )
+      }
+      render(
+        <MemoryRouter initialEntries={['/session/s1/chat']}>
+          <Routes>
+            <Route
+              path="/session/:id/chat"
+              element={
+                <>
+                  <IrALaSegunda />
+                  <Chat />
+                </>
+              }
+            />
+          </Routes>
+        </MemoryRouter>,
+      )
+      await esperar()
+      await esperar()
+      const { rechazar } = envioEnVuelo()
+      await escribir(usuario)
+
+      await usuario.click(screen.getByRole('button', { name: 'ir a la segunda' }))
+      await esperar()
+      await rechazar(new TurnoSinRespuesta(AVISO))
+
+      expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
+      expect(useToastStore.getState().toasts.map((t) => t.message)).toEqual([AVISO])
+    })
   })
 })
