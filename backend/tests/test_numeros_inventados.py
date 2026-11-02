@@ -808,6 +808,10 @@ DE_LA_TERCERA_REVISION = [
         "ayuda y cada quien aprende a su ritmo, con sus miedos y sus tiempos, sin que nadie tenga derecho a "
         "juzgarlo por ello, y el 4567890.",
     ),
+    # La entrada siguiente de una lista (cuarta revisión) solo cuenta dentro de la
+    # ventana: con esta etiqueta, «Línea 106» queda fuera de los 40 caracteres.
+    ("trozos-entrada-siguiente-lejos", "- 167: apoyo y orientación para estudiantes\n- Línea 106"),
+    ("trozos-entrada-siguiente-cerca", "- 167: citas\n- Línea 106"),
 ]
 
 RESPUESTAS_POR_TROZOS = [
@@ -918,6 +922,8 @@ class TestElTamanoDelTrozo:
             pytest.param("trozos-grupo-largo", True, id="un-movil-al-final-de-un-grupo-largo"),
             pytest.param("trozos-ayuda-detras", True, id="lo-que-presenta-detras-se-espera"),
             pytest.param("trozos-enumeracion-larga", False, id="lo-presentado-fuera-de-la-ventana-no-cuenta"),
+            pytest.param("trozos-entrada-siguiente-lejos", False, id="la-entrada-siguiente-fuera-de-la-ventana"),
+            pytest.param("trozos-entrada-siguiente-cerca", True, id="la-entrada-siguiente-dentro-de-la-ventana"),
         ],
     )
     async def test_lo_que_decide_la_ventana(self, clave, se_corta):
