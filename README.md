@@ -25,7 +25,7 @@ Proyecto de tesis de grado — Ingenieria de Software, 2026. Estudio cuasiexperi
 ### Infraestructura
 - Monorepo (`backend/` + `frontend/`)
 - Docker Compose (PostgreSQL 16)
-- GitHub Actions (CI) desde el 2026-09-15: `.github/workflows/ci.yml` con backend (ruff y pytest en Python 3.11 y 3.14), frontend (ESLint, tsc, vitest y build) y documentacion (`verify_docs`, sin bloquear). Los e2e de Playwright corren solo en local. El despliegue no pasa por Actions: Railway despliega cada push a `master`
+- GitHub Actions (CI) desde el 2026-09-15: `.github/workflows/ci.yml` con backend (ruff y pytest en Python 3.11 y 3.14), postgres (desde el 2026-10-17: las migraciones suben, coinciden con los modelos, bajan y vuelven a subir sobre PostgreSQL 18, y las pruebas `postgres` no se saltan), frontend (ESLint, tsc, vitest y build) y documentacion (`verify_docs`, que bloquea desde el 2026-10-17). Los e2e de Playwright corren solo en local. El despliegue no pasa por Actions: Railway despliega cada push a `master`
 
 ## Requisitos Previos
 
@@ -141,7 +141,9 @@ Mabel-IA/
 ├── db/
 │   └── schema_postgresql.sql  # DDL (13 tablas, 102 columnas)
 ├── scripts/
-│   └── verify_docs.py        # Drift docs vs codigo (pre-commit)
+│   ├── verify_docs.py        # Drift docs vs codigo (pre-commit, informativo; el CI bloquea)
+│   ├── buscar_secretos.py    # Claves y credenciales en lo preparado/en el arbol (pre-commit y CI, bloquea)
+│   └── install_pre_commit_hook.sh
 ├── docker-compose.yml
 ├── .env.example
 └── CLAUDE.md

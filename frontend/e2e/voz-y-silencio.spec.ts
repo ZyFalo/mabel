@@ -1,5 +1,5 @@
-import { test, expect, type Page } from '@playwright/test'
-import { entrarComoEstudiante } from './apoyo'
+import { test, expect, type Page } from './fixtures'
+import { entrarComoEstudiante, respuestaDelSaludo } from './apoyo'
 
 /**
  * Quién decide si Mabel habla, y que la conversación siga cuando no habla.
@@ -174,7 +174,7 @@ async function preparar(
   // módulo `src/utils/greetings.ts` y la aplicación no llega a arrancar.
   await page.route(
     (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
-    (r) => r.fulfill({ json: { greeting: null } }),
+    (r) => r.fulfill(respuestaDelSaludo(null)),
   )
   await page.route('**/api/v1/sessions/*/messages', (r) => {
     if (r.request().method() !== 'POST') return r.fallback()

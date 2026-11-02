@@ -1,5 +1,10 @@
 """El listado y el CSV de la bitácora tienen un orden total (PER2-03).
 
+(Desde E-4, cambio `rendimiento`, el CSV recorre la bitácora por clave, en lotes de
+500, y no con las páginas del listado; las dos últimas pruebas de este archivo
+vigilan que su corte siga siendo el mismo en todos los lotes. El recorrido mismo, en
+`test_exportaciones_sin_offset.py` y `tests/postgres/test_exportaciones_por_clave.py`.)
+
 Qué protege. `list_with_filters` ordenaba solo por `created_at` y paginaba con
 OFFSET. Las filas con la misma marca de tiempo —las de una acción en bloque,
 porque `now()` en PostgreSQL es la hora de inicio de la transacción— no
@@ -15,7 +20,7 @@ base local está anotada en `openspec/changes/archive/2026-09-27-privacidad-y-au
 
 La segunda causa del mismo síntoma, tras la revisión del 2026-09-26: las filas
 que se escriben MIENTRAS se exporta. La exportación fija un corte al empezar
-y lo usa en todas las páginas.
+y lo usa en todos los lotes.
 """
 
 from __future__ import annotations
@@ -30,7 +35,7 @@ import pytest
 from sqlalchemy.dialects import postgresql
 
 from app.core.config import settings
-from app.repositories.audit_log_repository import AuditLogRepository
+from app.repositories.audit_log_repository import LOTE_DE_EXPORTACION, AuditLogRepository
 from app.routers.admin import audit_logs_router
 from tests.support import FakeAsyncSession, make_user, peticion
 
@@ -95,21 +100,22 @@ def _fila_de_bitacora() -> Any:
 
 
 async def test_la_exportacion_no_ve_lo_que_se_escribe_mientras_tanto(monkeypatch):
-    """El CSV recorre la bitácora con un corte fijo, el mismo en todas las páginas.
+    """El CSV recorre la bitácora con un corte fijo, el mismo en todos los lotes.
 
     Con OFFSET, cada fila escrita durante la exportación entraba arriba (orden
     DESC) y desplazaba las páginas siguientes: la última fila de una página
     salía repetida en la siguiente. Con el corte, lo escrito después de
-    empezar no entra en ninguna página.
+    empezar no entra en ningún lote.
     """
     monkeypatch.setattr(settings, "EXPORT_PSEUDONYM_KEY", "clave-de-prueba")
     cortes: list[datetime | None] = []
 
-    async def paginas(self, **filtros):
+    async def lotes(self, **filtros):
         cortes.append(filtros["to_date"])
-        return ([_fila_de_bitacora() for _ in range(100)] if filtros["page"] == 1 else []), 100
+        # Un lote completo y otro corto: la exportación pide el siguiente a partir del primero.
+        return [_fila_de_bitacora() for _ in range(LOTE_DE_EXPORTACION if len(cortes) == 1 else 3)]
 
-    monkeypatch.setattr(AuditLogRepository, "list_with_filters", paginas)
+    monkeypatch.setattr(AuditLogRepository, "list_for_export_batch", lotes)
     antes = datetime.now(UTC)
 
     respuesta = await audit_logs_router.export_admin_logs_csv(
@@ -124,9 +130,9 @@ async def test_la_exportacion_no_ve_lo_que_se_escribe_mientras_tanto(monkeypatch
     )
     filas = [fila async for fila in respuesta.body_iterator]
 
-    assert len(filas) == 101, "la exportación no recorrió las dos páginas"
-    assert len(cortes) == 2 and None not in cortes, f"alguna página se pidió sin corte: {cortes}"
-    assert cortes[0] == cortes[1], "cada página se pidió con un corte distinto"
+    assert len(filas) == 1 + LOTE_DE_EXPORTACION + 3, "la exportación no recorrió los dos lotes"
+    assert len(cortes) == 2 and None not in cortes, f"algún lote se pidió sin corte: {cortes}"
+    assert cortes[0] == cortes[1], "cada lote se pidió con un corte distinto"
     assert antes <= cortes[0] <= datetime.now(UTC)
 
 
@@ -137,9 +143,9 @@ async def test_el_corte_no_amplia_un_rango_pedido(monkeypatch):
 
     async def vacia(self, **filtros):
         cortes.append(filtros["to_date"])
-        return [], 0
+        return []
 
-    monkeypatch.setattr(AuditLogRepository, "list_with_filters", vacia)
+    monkeypatch.setattr(AuditLogRepository, "list_for_export_batch", vacia)
     respuesta = await audit_logs_router.export_admin_logs_csv(
         request=peticion(),
         actor_id=None,

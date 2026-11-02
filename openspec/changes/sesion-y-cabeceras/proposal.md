@@ -8,7 +8,7 @@ Quedan abiertos cinco frentes de seguridad y privacidad que la auditoría no con
 - **La limpieza de la bitácora al borrar una cuenta depende de una lista mantenida a mano.** Las 41 llamadas a `audit_log_action` escriben 53 claves distintas. La lista de claves identificadoras tiene 8 y cubre 5 de esas 53; las otras 48 no están clasificadas en ningún sitio. Además, la limpieza aún busca por el correo en claro (deuda residual de R-1).
 - **El derecho de supresión del historial no tiene botón**, aunque tres documentos dicen que sí (Supresión).
 - **SEG-11**: el panel SOS registra su evento con el `session_id` que le llegue, también el de otra persona o uno inexistente.
-- **SEG-13**: la URL del servidor del modelo está publicada en `.env.example` con `LLM_API_KEY=not-used`, mientras el runbook dice que Modal exige una clave.
+- **SEG-13**: la URL del servidor del modelo está publicada en `.env.example` con `LLM_API_KEY=not-used`, mientras el runbook dice que Modal exige una clave. **Cambiado el 2026-10-17**: el PO decidió dejar el servidor sin clave (decisión 9 del plan de cierre); queda la plantilla y que el runbook no se contradiga.
 - **Nuevo (2026-09-27): equivocarse de contraseña actual en Ajustes cierra la sesión.** `PUT /auth/change-password` responde 401. El interceptor de axios toma cualquier 401 de una ruta autenticada por sesión caducada: borra el token y abre el aviso «Tu sesión ha expirado». **Resuelto el 2026-10-13**: se adelantó al llevar «Cambiar contraseña» al panel de administración (grupo 2 de las tareas).
 - **Nuevo (2026-09-27): el navegador conserva siete días las conversaciones de quien usó el dispositivo.** El service worker guarda `GET /api/v1/sessions*`, y nada borra esa caché al salir, al entrar ni al suprimir. El listado tiene la misma URL para todas las cuentas. Con la red lenta (más de 5 s), Workbox responde desde la caché: en un navegador compartido, quien entra después podría ver los títulos de las conversaciones de quien salió. Y el borrador que se guarda al caducar una sesión se restaura en el chat de la cuenta que entre después, sea cual sea.
 
@@ -25,7 +25,7 @@ Referencias: `docs/AUDITORIA_CODIGO_2026-09-24.md` (§4 y §5, estado vigente), 
 | **R-1 residual** | vigente | La lista está en `audit_service.py:156-165` y la limpieza en `:168-223`, con el criterio transitorio del correo en claro en `:208` | Inventario del 27: 41 llamadas, 38 con `details` y 2 de ellas no literales (`consent_service.py:175`, `config_router.py:121`); 53 claves, 5 clasificadas |
 | **Supresión** | vigente | `DELETE /users/me/messages` (`data_control_router.py:219-245`) no tiene consumidor en `frontend/src`, y «Mis datos» (`Settings.tsx:1246-1287`) no lo ofrece | Dicen que existe un botón `DATA_RETENTION_POLICY.md:29` y `:103`, `ADMIN_PANEL.md:837` y el comentario de `data_control_router.py:215` |
 | **SEG-11** | vigente | `safety_event_router.py:12-30`; guarda `session_id=body.session_id` (`:21`) sin comprobar de quién es | Deducido, sin reproducir: un `session_id` inexistente choca con la clave foránea (`models/safety_event.py:27`) y da 500. Pasa sin manipular nada, con la URL de una conversación recién borrada, porque el panel lee la sesión de la URL (`StudentLayout.tsx:44`) |
-| **SEG-13** | vigente en el repositorio; sin comprobar en Modal | `.env.example:32-33`, que contradicen `DEPLOY_RUNBOOK.md:133-134` | Si la función de Modal exige hoy una clave se ve en el repositorio externo `Gemma4-Mabel`. Comprobarlo con una petición despierta la GPU, así que no se hizo |
+| **SEG-13** | **cambiado el 2026-10-17**: el servidor se queda sin clave (riesgo aceptado); en el repositorio, vigente | `.env.example:32-33`, que contradicen `DEPLOY_RUNBOOK.md:133-134` | Si la función de Modal exige hoy una clave se ve en el repositorio externo `Gemma4-Mabel`. Comprobarlo con una petición despierta la GPU, así que no se hizo |
 | **Contraseña actual errónea** (nuevo) | **resuelto el 2026-10-13** (grupo 2, adelantado) | `auth_router.py:285-289` respondía 401. `client.ts:29-34` no exime la ruta, `:84-99` cierra la sesión y `ChangePasswordModal.tsx:155-158` pinta además su propio error | Verificado leyendo el código y la prueba del interceptor (`api/__pruebas__/errores-de-sesion.test.ts`). Reproducido en navegador el 2026-10-13, antes de arreglarlo: 401, el token borrado y «Sesión expirada» |
 | **Caché del historial** (nuevo) | vigente | `vite.config.js:137-149` (`NetworkFirst`, 5 s, 7 días, 100 entradas); en `frontend/src` no aparece `caches.`. `authStore.ts:143-158` no borra nada, y `DeleteAccountModal.tsx:31-43` limpia el almacenamiento sin cerrar el store. El borrador se guarda sin cuenta (`client.ts:90-92`) y se restaura sin mirarla (`Chat.tsx:482-487`) | La exposición a otra cuenta está deducida del código de Workbox instalado (`NetworkFirst._getTimeoutPromise` cae a la caché, y la caché casa por URL); sin reproducir en navegador |
 | **SEG-12** | fuera de este cambio | Riesgo aceptado por el PO el 2026-09-08 | SEG-07 no lo mitiga: quien tenga `JWT_SECRET` también puede firmar la versión |
@@ -49,7 +49,7 @@ Esfuerzo: **31-50 h**, más el coste fijo de las tandas. La propuesta del 25 est
   - Borrar la cuenta del estudiante retira sus notas en el acto, por los dos caminos de borrado.
   - El campo de notas avisa de que la administración técnica también las lee y de cuándo se borran.
 - **SEG-08b**: la política de contenido completa, en la misma cabecera: `script-src 'self'` sin `blob:` ni scripts en línea, estilos propios y de Google con `'unsafe-inline'`, y fuentes de Google también en `connect-src`, que usa el service worker. El worklet del medidor de voz pasa a un archivo estático. La serie e2e se corre contra el build servido por FastAPI con un detector de violaciones.
-- **SEG-13**: la clave del servidor del modelo la exige el repositorio externo y la lleva Railway en `LLM_API_KEY`. Hacerlo le toca al PO o al dueño de ese repositorio. `.env.example` deja de publicar la URL y `not-used`, y una prueba lo vigila.
+- **SEG-13** (reducido por el PO, 2026-10-17): el servidor del modelo **no** exige clave; es un riesgo aceptado, acotado por `max_containers=2`. `.env.example` deja de publicar la URL y `not-used`, una prueba lo vigila, y el runbook dice que no se exige, su cota y qué poner en `LLM_API_KEY`. Nada en Modal ni en Railway.
 
 ## Capabilities
 
@@ -62,7 +62,7 @@ Esfuerzo: **31-50 h**, más el coste fijo de las tandas. La propuesta del 25 est
 - `auth-backend`: se modifica el requisito «JWT authentication middleware», que pasa a comparar la versión de sesión. Se añaden dos requisitos: cambiar o restablecer la contraseña cierra las demás sesiones, y una contraseña actual errónea no se confunde con una sesión caducada.
 - `eventos-de-seguridad`: se añaden la retención de las notas de revisión (SEG-09b) y la atribución del evento del panel SOS (SEG-11).
 - `bitacora-de-auditoria`: se añaden el contrato de las claves y la limpieza sin el correo en claro (R-1 residual).
-- `proveedor-llm`: se añade que el servidor del modelo exige una clave y que el repositorio no publica su dirección (SEG-13).
+- `proveedor-llm`: se añade que el repositorio no publica la dirección del servidor del modelo y que su falta de clave es un riesgo aceptado y documentado (SEG-13).
 
 La propuesta del 25 ponía la retención y el contrato de la bitácora en `privacidad-d29`. Ningún requisito de ese spec describe lo que cambia (trata de quién ve la identidad), así que van a los specs de su tema.
 
@@ -80,7 +80,7 @@ La propuesta del 25 ponía la retención y el contrato de la bitácora en `priva
   - `playwright.config.ts`, con un proyecto contra el build, y tres e2e nuevas.
 - **Configuración**: `.env.example`, `.gitignore` (`backend/static/`) y el comentario de `railway.cron.toml`.
 - **Documentación**: `docs/API_REFERENCE.md`, `BACKEND_SERVICES.md`, `DB_SCHEMA.md` y `db/schema_postgresql.sql`, `DATA_RETENTION_POLICY.md`, `DEPLOY_RUNBOOK.md`, `ADMIN_PANEL.md`, `FRONTEND_COMPONENTS.md`, `INTERFACES_MVP.md`, `TESTING_STRATEGY.md`, el plan de mitigación y `CLAUDE.md`.
-- **Fuera del repositorio**: la clave en la función de Modal (`Gemma4-Mabel`) y la variable en Railway (PO).
+- **Fuera del repositorio**: nada. La clave en Modal y la variable en Railway quedaron fuera del alcance por la decisión 9 del PO.
 - **Datos**: una migración aditiva, sin escrituras manuales. La primera corrida del cron retira el texto de las notas vencidas: antes del merge se hace un ensayo de solo lectura y el PO lo aprueba.
 
 ## Ventana y orden

@@ -1,8 +1,9 @@
 """Admin Config service — Capability 5 (admin-config-audit).
 
 Validates system_config payloads per key, orchestrates consent_version
-lifecycle (draft -> active, archive previous), and exposes a lightweight
-Gemini ping for the admin config page (#30).
+lifecycle (draft -> active, archive previous), describes the declared LLM
+engines (`services/llm/motores.py`) and exposes a lightweight ping of the
+active one for the admin config page (#30).
 
 Per D-12 (atomicity), service methods MAY flush but never commit — the
 router performs the single commit after writing the audit log row.
@@ -21,7 +22,6 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.models.consent_version import ConsentVersion
 from app.models.system_config import SystemConfig
 from app.repositories.system_config_repository import SystemConfigRepository
@@ -161,13 +161,22 @@ def validate_guardrails_enabled(value: Any) -> None:
 
 
 def validate_llm_provider_active(value: Any) -> None:
-    """Solo dos valores aceptados: el adapter OpenAI-compat apuntando al
-    fine-tune en Modal ('mabel_gemma4') o el adapter Gemini nativo
-    ('gemini'). Se rechaza cualquier otro string para evitar deploys
-    inconsistentes (ej. 'openai' sin LLM_BASE_URL apuntando a OpenAI).
+    """Solo el id de una ficha declarada (`services/llm/motores.py`).
+
+    Un motor que nadie declaró no tendría adaptador, prompt ni ajustes. Los
+    alias (`openai_compat`, `gemini_native`) se aceptan al LEER la base, por
+    compatibilidad, pero el panel escribe siempre un id.
     """
-    if not isinstance(value, str) or value not in ("mabel_gemma4", "gemini"):
-        _invalid("llm_provider_active debe ser 'mabel_gemma4' o 'gemini'")
+    from app.services.llm.motores import ficha, ids_declarados
+
+    ids = ids_declarados()
+    if not isinstance(value, str) or value not in ids:
+        _invalid("llm_provider_active debe ser uno de los motores declarados: " + ", ".join(ids))
+    # Uno al que le falta algo en este servidor no respondería (2026-10-18).
+    elegido = ficha(value)
+    falta = elegido.lo_que_falta() if elegido else None
+    if falta:
+        _invalid(f"«{elegido.nombre}» no está configurado en este servidor: falta {falta}.")
 
 
 def validate_study_lock_enabled(value: Any) -> None:
@@ -362,41 +371,70 @@ class AdminConfigService:
         tail = raw[-4:]
         return f"●●●●●●{tail}", True
 
-    async def _resolve_active_llm_model(self) -> str:
-        """El modelo del adaptador que resuelve el proveedor activo.
+    @classmethod
+    def _ficha_para_el_panel(cls, motor, activo: bool) -> dict:
+        """Lo que declara una ficha, como lo ve el administrador.
 
-        Lo decide `system_config.llm_provider_active`, igual que en el chat, y
-        el entorno es solo el respaldo. Hasta el 2026-09-26 esto leía
-        `LLM_PROVIDER` del entorno: con la base en `gemini` y el entorno en
-        `openai_compat`, el panel decía `LLM_MODEL` mientras respondía Gemini
-        (T-1 por otra vía). Construir el adaptador no abre ninguna conexión.
+        Cada valor que sale de una variable de entorno lleva el nombre de la
+        variable (`*_env`), para que quien opera sepa dónde cambiarlo. La clave
+        sale siempre enmascarada.
         """
-        from app.services.llm import get_llm_provider
+        from app.services.llm.motores import DelEntorno
 
-        adapter, _ = await get_llm_provider(self.db)
-        return adapter.model_name
+        def variable(dato) -> str | None:
+            return dato.variable if isinstance(dato, DelEntorno) else None
+
+        masked, configured = cls._mask_api_key(motor.clave_efectiva())
+        return {
+            "id": motor.id,
+            "name": motor.nombre,
+            "description": motor.descripcion,
+            "active": activo,
+            "adapter": motor.adaptador.value,
+            "adapter_label": motor.adaptador.etiqueta,
+            "base_url": motor.direccion_efectiva(),
+            "base_url_env": variable(motor.direccion),
+            "model": motor.modelo_efectivo(),
+            "model_env": variable(motor.modelo),
+            "api_key_env": [dato.variable for dato in motor.clave],
+            "api_key_source": motor.variable_de_la_clave(),
+            "api_key_masked": masked,
+            "api_key_configured": configured,
+            "timeout_ms": motor.tiempo_de_espera_efectivo_ms(),
+            "timeout_env": variable(motor.tiempo_de_espera_ms),
+            "cold_start_deadline_s": motor.plazo_del_arranque_en_frio_s,
+            "max_tokens": motor.tope_de_respuesta,
+            "title_max_tokens": motor.tope_del_titulo,
+            "context_window": motor.ventana_de_contexto,
+            "context_margin": motor.margen_de_la_ventana if motor.ventana_de_contexto is not None else None,
+            "input_budget": motor.presupuesto_de_entrada,
+            "reasoning_off": dict(motor.sin_razonamiento) if motor.sin_razonamiento else None,
+            "fixed_prompt": motor.prompt_fijo,
+            "system_prompt": motor.prompt,
+            "health_url": motor.direccion_del_sondeo(),
+            "banned_families": list(motor.familias_vetadas),
+            "banned_companies": list(motor.empresas_vetadas),
+            "warning_on_select": motor.aviso_al_elegirlo,
+            # Lo que le falta en este servidor para responder; nulo si nada.
+            "missing": motor.lo_que_falta(),
+        }
 
     async def get_llm_info(self) -> dict:
-        """Instantánea de la configuración del modelo y de la última prueba.
+        """Las fichas declaradas, la del motor activo y la última prueba.
 
-        La sirve `GET /admin/llm-info`. `model` es el del adaptador del
-        proveedor activo (`system_config`, T-1); el resto, salvo la última
-        prueba, sale de la configuración del proceso, fija mientras corre. La
-        última prueba se lee de `system_config.llm_last_test`, si existe.
+        La sirve `GET /admin/llm-info`. Todo lo del motor activo sale de UNA
+        ficha, la que resuelve `system_config.llm_provider_active` igual que el
+        chat (el entorno es solo el respaldo). Hasta el 2026-10-17 el modelo salía
+        de esa ficha y la dirección, el tiempo y la clave de `LLM_PROVIDER`: con la
+        base en `gemini` y el entorno en `openai_compat`, el panel enseñaba el
+        modelo de Gemini con la dirección y el tiempo de Modal (ARQ3-02). La última
+        prueba se lee de `system_config.llm_last_test`, si existe.
         """
-        provider = (settings.LLM_PROVIDER or "openai_compat").lower()
-        provider_kind = provider
-        # base_url / timeout differ by provider; report the values that
-        # will actually be used by the active adapter.
-        if provider_kind == "gemini_native":
-            base_url = "(native Gemini SDK — no HTTP base url)"
-            timeout_ms = settings.GEMINI_TIMEOUT_MS
-            raw_key = settings.GEMINI_API_KEY
-        else:
-            base_url = settings.LLM_BASE_URL
-            timeout_ms = settings.LLM_TIMEOUT_MS
-            raw_key = settings.effective_llm_api_key
-        masked, configured = self._mask_api_key(raw_key)
+        from app.services.llm import ficha_activa
+        from app.services.llm.motores import MOTORES
+
+        activa = await ficha_activa(self.db)
+        masked, configured = self._mask_api_key(activa.clave_efectiva())
         last_test_raw = await self.repo.get_value("llm_last_test")
         # Validate shape defensively: a malformed entry in BD shouldn't
         # crash the panel; just report `last_test=None`.
@@ -405,13 +443,14 @@ class AdminConfigService:
             last_test = last_test_raw
 
         return {
-            "provider": provider,
-            "base_url": base_url,
-            "model": await self._resolve_active_llm_model(),
+            "provider": activa.id,
+            "base_url": activa.direccion_efectiva(),
+            "model": activa.modelo_efectivo(),
             "api_key_masked": masked,
             "api_key_configured": configured,
-            "timeout_ms": timeout_ms,
+            "timeout_ms": activa.tiempo_de_espera_efectivo_ms(),
             "last_test": last_test,
+            "engines": [self._ficha_para_el_panel(motor, motor.id == activa.id) for motor in MOTORES],
         }
 
     async def _persist_last_test(self, payload: dict) -> None:
@@ -486,7 +525,7 @@ class AdminConfigService:
         Probes (no side effects, no audit log):
           - DB: simple SELECT 1 against the active session.
           - LLM: surfaces `system_config.llm_last_test` (set by
-            `gemini_ping`); status="na" if no test has been run yet.
+            `ping_active_llm`); status="na" if no test has been run yet.
           - Voz: fila informativa. ASR/TTS corren en el navegador con la
             Web Speech API desde 2026-09; no hay dependencia de servidor.
           - Backend uptime: time since process start (informational).
@@ -588,13 +627,13 @@ class AdminConfigService:
             "services": services,
         }
 
-    async def gemini_ping(self) -> dict:
-        """Lightweight liveness check against the active LLM provider.
+    async def ping_active_llm(self) -> dict:
+        """Lightweight liveness check against the active LLM engine.
 
-        Despite the legacy name (`gemini_ping`), this now resolves the
-        configured provider via the factory — Gemini OpenAI-compat, native
-        Gemini, OpenAI, or a self-hosted model. The Admin Config UI label
-        still reads "Probar conexión" so no UX impact.
+        Resolves the active engine's ficha via the factory, whatever its
+        adapter (`services/llm/motores.py`). Called `gemini_ping` until
+        2026-10-17, from the days when Gemini was the only engine. The Admin
+        Config UI label reads "Probar conexión".
 
         Privacy: only metadata (latency, model, error class) is returned —
         the prompt `"ping"` and the response text are NOT persisted or logged.

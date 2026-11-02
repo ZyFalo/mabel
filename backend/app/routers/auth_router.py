@@ -4,12 +4,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.enmascarado import mask_email
 from app.core.limites import FALLOS_DE_INICIO, RECUPERACIONES, cuanto, demasiados
-from app.middleware.auth import get_current_user
-from app.models.user import User
+from app.middleware.auth import CurrentSession, get_current_session
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import (
     ChangePasswordRequest,
+    ChangePasswordResponse,
     ForgotPasswordRequest,
     ForgotPasswordResponse,
     LoginRequest,
@@ -160,8 +160,8 @@ async def forgot_password(
     service: AuthService = Depends(_get_auth_service),
     db: AsyncSession = Depends(get_db),
 ):
-    # Service returns (response, user_id_or_None). The response is identical
-    # whether or not the email exists (anti-enumeration, D-03); the user_id
+    # Service returns (response, account_or_None). The response is identical
+    # whether or not the email exists (anti-enumeration, D-03); the account
     # is used here only to attribute the audit log to the right actor when
     # we have one. No log is written when the email is unknown so we don't
     # store noise for typos/probes.
@@ -175,22 +175,21 @@ async def forgot_password(
             segundos,
         )
     RECUPERACIONES.anotar(request.email)
-    response, real_user_id = await service.forgot_password(request.email)
+    response, cuenta = await service.forgot_password(request.email)
     ip = http_request.client.host if http_request.client else None
-    if real_user_id is not None:
-        # KNOWN GAP (mig 014): `actor_role` is hardcoded because the service
-        # returns only the id — deliberately, "without an extra lookup". A
-        # student account promoted to `clinical_reviewer` therefore files its
-        # password-reset rows as a student. Fixing it honestly means having
-        # `AuthService.forgot_password` / `reset_password` return the role
-        # alongside the id (auth_service.py), not a second SELECT here.
+    if cuenta is not None:
+        # Con el rol de la cuenta, que el servicio ya tenía cargada (desde el
+        # 2026-10-17). Hasta entonces la fila decía `student` para todos, y la
+        # del personal quedaba como de un estudiante: también la primera
+        # acción de una cuenta de revisión clínica recién dada de alta, que
+        # entra eligiendo su contraseña con un enlace.
         await audit_log_action(
             db,
-            actor_id=real_user_id,
-            actor_role="student",
+            actor_id=cuenta.id,
+            actor_role=cuenta.role,
             action="password_reset_requested",
             target_type="user",
-            target_id=real_user_id,
+            target_id=cuenta.id,
             # Enmascarado (R-1, 2026-09-22): el actor ya identifica la cuenta.
             details={"email_masked": mask_email(request.email)},
             ip=ip,
@@ -212,7 +211,7 @@ async def reset_password(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        user_id, correo = await service.reset_password(request)
+        cuenta = await service.reset_password(request)
     except ValueError as e:
         msg = str(e)
         if msg == "INVALID_TOKEN":
@@ -224,31 +223,33 @@ async def reset_password(
             )
         raise
 
-    # Same `actor_role` gap as /forgot-password above — see the note there.
+    # Con el rol de la cuenta, como `/forgot-password` (desde el 2026-10-17).
     await audit_log_action(
         db,
-        actor_id=user_id,
-        actor_role="student",
+        actor_id=cuenta.id,
+        actor_role=cuenta.role,
         action="password_reset_completed",
         target_type="user",
-        target_id=user_id,
+        target_id=cuenta.id,
         ip=http_request.client.host if http_request.client else None,
     )
     await db.commit()
     # R-4: el aviso de «demasiados intentos» manda a recuperar la contraseña;
     # recuperarla tiene que desbloquear la cuenta.
-    if correo:
-        FALLOS_DE_INICIO.olvidar(normalizar_correo(correo))
+    FALLOS_DE_INICIO.olvidar(normalizar_correo(cuenta.email))
     return {"message": "Contraseña actualizada exitosamente"}
 
 
-@router.put("/change-password")
+@router.put("/change-password", response_model=ChangePasswordResponse)
 async def change_password(
     request: ChangePasswordRequest,
     http_request: Request,
-    current_user: User = Depends(get_current_user),
+    current_session: CurrentSession = Depends(get_current_session),
     db: AsyncSession = Depends(get_db),
 ):
+    # `get_current_session` y no `get_current_user`: el token nuevo vence
+    # cuando vencía el de la petición (D4 de `sesion-y-cabeceras`).
+    current_user = current_session.user
     service = AccountService(UserRepository(db), db)
     # R-4: la contraseña actual se adivina aquí igual que en el inicio de
     # sesión (un rechazo por cada intento), así que comparte su límite. Mismo
@@ -261,7 +262,7 @@ async def change_password(
         )
     FALLOS_DE_INICIO.anotar(clave)
     try:
-        await service.change_password(current_user, request.current_password, request.new_password)
+        version = await service.change_password(current_user, request.current_password, request.new_password)
         FALLOS_DE_INICIO.olvidar(clave)
         # Audit trail Ley 1581 art. 25 (registro de operaciones sobre data
         # personal). El servicio NO emite — se hace aquí para mantener D-12
@@ -276,7 +277,13 @@ async def change_password(
             ip=http_request.client.host if http_request.client else None,
         )
         await db.commit()
-        return {"message": "Contraseña actualizada exitosamente"}
+        # El cambio cerró todas las sesiones de la cuenta, también la del token
+        # de esta petición (SEG-07). Este dispositivo sigue dentro con uno
+        # nuevo: la versión de sesión nueva y el vencimiento del anterior.
+        token = AuthService.create_jwt(
+            current_user.id, current_user.role, version=version, expires=current_session.expires_at
+        )
+        return ChangePasswordResponse(access_token=token)
     except ValueError as e:
         msg = str(e)
         if msg != "WRONG_PASSWORD":

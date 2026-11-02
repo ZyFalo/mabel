@@ -2,7 +2,7 @@
 
 > **Estado**: alineado al 2026-05-24 · 44+ interfaces reales (42 originales + 2 nuevas + cambios estructurales)
 > **Fuente de verdad**: este archivo + `frontend/src/App.tsx` + `frontend/src/pages/` + `frontend/src/components/`
-> **Reemplaza**: `docs/INTERFACES_MVP_CATALOGO.md` (deprecated, eliminar tras validación) y la página Notion "Interfaces MVP — Catálogo Funcional Completo" (snapshot 2026-03-01 obsoleta)
+> **Reemplaza**: el antiguo `INTERFACES_MVP_CATALOGO.md` (eliminado el 2026-05-24, está en el historial de git) y la página Notion "Interfaces MVP — Catálogo Funcional Completo" (snapshot 2026-03-01 obsoleta)
 > **Decisiones vivas asociadas**: D-01 a D-15 en `docs/DECISIONES.md` (o memoria persistente del proyecto)
 
 ---
@@ -162,7 +162,7 @@
   1. **Privacidad** — `save_history`, `checkin_enabled`, `ConfirmHideHistoryModal`.
   2. **Voz** — fusiona Accesibilidad. Toggles de TTS, voz preferida y opciones a11y (contraste/tamaño/dark mode) quedan deshabilitadas hasta Voz/Avatar.
   3. **Cuenta** — email RO, `ChangePasswordModal`, `RevokeConsentModal`, `DeleteAccountModal`.
-  4. **Mis datos (ARCO)** — `ArcoExportModal`.
+  4. **Mis datos (ARCO)** — `ArcoExportModal`, `RevokeConsentModal` y, desde el 2026-10-17, `DeleteHistoryModal` («Borrar todas mis conversaciones»).
 - **Cambios desde Notion**: ya no es página. Accesibilidad ya no es tab independiente. SOS se invoca por FAB, nunca desde Settings.
 
 ### #16 — Modal eliminación de cuenta
@@ -253,7 +253,7 @@
 ### #30 — Configuración del sistema
 - **Ruta**: `/admin/config`
 - **Archivo**: `frontend/src/pages/admin/Config.tsx`
-- **Cambios desde Notion**: editor en vivo de keywords + umbral SOS + toggle global guardrails. Sección LLM (no sólo Gemini): refleja `LLM_PROVIDER` y permite test de conexión vía `_persist_last_test` con SAVEPOINT (compliance D-12, ver F2/F5/F8 del cleanup admin-panel-debt-cleared).
+- **Cambios desde Notion**: editor en vivo de keywords + umbral SOS + toggle global guardrails. Sección LLM (no sólo Gemini): desde el 2026-10-17 enseña las fichas de motor declaradas en el servidor y deja elegir cuál responde (`docs/ADMIN_PANEL.md` §9.4), y permite test de conexión vía `_persist_last_test` con SAVEPOINT (compliance D-12, ver F2/F5/F8 del cleanup admin-panel-debt-cleared).
 
 ### #31 — Logs de auditoría
 - **Ruta**: `/admin/logs`
@@ -329,10 +329,11 @@
 - **Propósito**: alternativa de baja-fricción al avatar 3D planeado en Notion (#10B/#18). Soporta TTS sólo-mute, ASR pulse rojo, subtítulos sincronizados.
 - **Diferencia vs Notion #10B**: NO usa Three.js/VRM/WebGL. Cero requisitos de hardware. Se entra y se sale con el único botón que cambia en `SessionHeader`, la cabecera compartida con el chat: «Modo voz» en el chat, «Chat» en voz. Desde el 2026-09-15 la cabecera es la misma en ambas pantallas —escudo, título, SOS, contexto inicial y menú con «Finalizar sesión»—; antes el modo voz solo tenía título y un botón «Chat».
 
-### #44 — Empathy Ratings (admin)
-- **Ruta**: `/admin/empathy-ratings`
-- **Archivo**: `frontend/src/pages/admin/EmpathyRatings.tsx`
-- **Backend**: `backend/app/services/admin/empathy_service.py`.
+### #44 — Empathy Ratings (admin) — RETIRADA (2026-09-13)
+- **Estado**: **retirada**. La página, la ruta `/admin/empathy-ratings` y sus cinco endpoints ya no existen; el código sigue en el historial de git. Qué se retiró y qué se conserva (la tabla `empathy_ratings` y su modelo): `docs/ADMIN_PANEL.md` §7. Lo que sigue es el diseño original.
+- **Ruta**: `/admin/empathy-ratings` (retirada)
+- **Archivo**: la página `EmpathyRatings` de `frontend/src/pages/admin/` (retirada)
+- **Backend**: el servicio `empathy_service` de `backend/app/services/admin/` (retirado)
 - **Migración asociada**: `009_greeting_unique_empathy_updated.py`.
 - **Origen**: commit `ffe1211`.
 - **Propósito**: panel de calificaciones empáticas **inter-rater** (admins/investigadores califican mensajes seleccionados de la cola). NO es el mismo widget que `HeartRating` del estudiante en #18: aquel califica sesión completa y persiste en `session_ratings`; este califica mensajes individuales y persiste en `empathy_ratings`. Cumple criterio de éxito "empatía ≥ 4/5 en ≥80% de casos".
@@ -822,6 +823,7 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | **Tab Cuenta**, grupo «Zona de peligro» (única del panel, solo lo irreversible): «Eliminar cuenta» | botón | abre `DeleteAccountModal` (#16) | tab activa |
 | **Tab Mis datos**, grupo «Consultar»: «Ver mis datos» | botón | abre `ArcoExportModal` (#40) | tab activa |
 | **Tab Mis datos**, grupo «Consentimiento»: «Cambiar o revocar» (sin amarillo ni zona de peligro: es reversible) | botón | abre `RevokeConsentModal` | tab activa |
+| **Tab Mis datos**, grupo «Borrar» (2026-10-17): fila «Borrar todas mis conversaciones» → botón «Borrar conversaciones» (mismo patrón de fila que las demás, sin zona de peligro: el peso lo lleva el diálogo) | botón | abre `DeleteHistoryModal` | tab activa |
 | **Tab Mis datos**, grupo «Otros derechos»: «Corregir tu nombre» y «Eliminar tu cuenta y tus datos» | botón | `setActiveTab('account')` | tab activa |
 | **Tab Privacidad**, grupo «Tus datos»: «Ir a Mis datos» | botón | `setActiveTab('arco')` | tab activa |
 | **Tab Mis datos (ARCO)**: "Revocar consentimiento" | botón | abre `RevokeConsentModal` (#17) | tab activa |
@@ -840,6 +842,22 @@ Inventario exhaustivo de controles interactivos por pantalla (#01–#44), deriva
 | Input "Escribe ELIMINAR para confirmar" | text | habilita botón cuando match exacto | siempre |
 | "Cancelar" | botón | `onClose()` | siempre |
 | "Eliminar cuenta" (danger) | botón | `handleDelete` → `DELETE /users/me` (hard DELETE, D-14) → `logout()` → `/` | input === 'ELIMINAR' |
+
+---
+
+### Modal borrar todas las conversaciones (2026-10-17)
+
+No tiene número: no estaba en los mockups. Es la interfaz de `DELETE /users/me/messages` (derecho de supresión, Ley 1581 art. 8 lit. e). Archivo: `frontend/src/components/settings/DeleteHistoryModal.tsx`. El texto lo aprobó el PO (decisión 39 del plan de cierre). Dice, antes de pedir nada, qué se borra (las conversaciones con sus mensajes, el check-in del inicio y las valoraciones), qué se conserva (la cuenta, las preferencias, el consentimiento y los avisos de seguridad, sin la conversación) y que no se puede deshacer.
+
+**Acciones / Botones / Opciones**:
+
+| Elemento | Tipo | Acción / Endpoint | Visible cuando |
+|---|---|---|---|
+| Backdrop click · Botón X cerrar · «Cancelar» · `Esc` | div · botón · tecla | `onClose()` (nada de esto cierra mientras borra) | siempre |
+| Campo «Escribe CONFIRMAR para continuar» | text | habilita el botón cuando coincide exacto (sin minúsculas ni espacios de más) | siempre |
+| «Borrar todo» (danger) | botón | `DELETE /users/me/messages {confirmation:'CONFIRMAR'}` → vacía la caché de la API del navegador, el chat y la barra lateral en memoria → aviso «Se borraron N conversaciones.» (con 1, «Se borró 1 conversación.»; con 0, «No había conversaciones que borrar.») → cierra Ajustes y navega a `/home` | input === 'CONFIRMAR' |
+
+Si el servidor falla, avisa con un error y no se limpia nada: el diálogo sigue abierto para reintentar.
 
 ---
 
@@ -1089,9 +1107,10 @@ Para una cuenta `admin` el pie no ofrece ninguna acción de ciclo de vida
 | Por cada fila: "Eliminar" | botón | `removeRow(i)` | siempre |
 | "+ Agregar linea" | botón | `addRow()` | siempre |
 | "Guardar lineas" | botón | `save` → `PATCH /admin/config/sos_hotline_numbers` | `dirty` (validación cliente: nombre + número válido) |
-| **Sección 04 — Proveedor LLM** | | | |
-| "Probar conexión" | botón | `runTest` → `POST /admin/config/gemini/test` (persiste `last_test` con `_persist_last_test` SAVEPOINT D-12) | siempre |
-| "Reintentar" (banner load error) | botón | `loadInfo` → `GET /admin/llm-info` | `!info && loadError` |
+| **Sección 04 — Modelo de lenguaje** (`components/admin/SeccionDelModelo.tsx`, 2026-10-17) | | | |
+| «Activar «<motor>»» (una por ficha no activa) | botón | `elegir` → si la ficha declara aviso, `ConfirmModal`; después `PATCH /admin/config/llm_provider_active` con el id de la ficha | la ficha no es la activa |
+| "Probar conexión" | botón | `probar` → `POST /admin/config/llm/test` (persiste `last_test` con `_persist_last_test` SAVEPOINT D-12) | siempre |
+| "Reintentar" (banner load error) | botón | `cargar` → `GET /admin/llm-info` | la información no cargó |
 | **Sección 05 — Estado del sistema** | | | |
 | "Volver a comprobar" | botón | `fetchHealth` → `GET /admin/services-health` | siempre |
 | Header > "Reintentar" (banner general error) | botón | `loadConfig` → `GET /admin/config` | `errorMsg !== null` |
@@ -1278,7 +1297,9 @@ Sin controles. **Solo indicador visual.**
 
 ---
 
-### #44 — Admin EmpathyRatings
+### #44 — Admin EmpathyRatings — RETIRADA (2026-09-13)
+
+> La pantalla y sus endpoints ya no existen (`docs/ADMIN_PANEL.md` §7). La tabla que sigue es el diseño original.
 
 **Acciones / Botones / Opciones**:
 
@@ -1304,6 +1325,6 @@ Sin controles. **Solo indicador visual.**
 1. Cada vez que se agrega/quita una ruta en `frontend/src/App.tsx`, actualizar §2 y la entrada correspondiente.
 2. Cada vez que un modal global cambia su contrato (tabs Settings, ARCO export, etc.), actualizar §3/§5/§10.
 3. Cuando aterrice una decisión D-N nueva, agregar fila en §8 con interfaces afectadas.
-4. Mantener `docs/INTERFACES_MVP_CATALOGO.md` como referencia histórica hasta validación PO, luego eliminar.
+4. El antiguo `INTERFACES_MVP_CATALOGO.md` ya no existe (eliminado el 2026-05-24): este archivo es el único catálogo.
 5. El conteo "44 interfaces" se reajustará cuando se cierre el drift (#19, #23, #35) o ingresen nuevas pantallas.
 6. Cuando se agregue/quite un control interactivo en cualquier `.tsx` de `frontend/src/pages/**` o de un componente que renderiza un control visible al usuario (botón, dropdown, toggle, atajo de teclado, modal), actualizar la entrada correspondiente en §12.

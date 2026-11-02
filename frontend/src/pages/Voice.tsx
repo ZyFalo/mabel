@@ -13,13 +13,18 @@
  * envía como mensaje normal. La sesión se comparte con el chat texto.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { Ear, EarOff, Mic, MicOff, Volume2, VolumeX, X, AlertCircle } from 'lucide-react'
 // Mic se usa dos veces: en el chip "Voz" del header + en el boton del
 // control bar. No quitar el import aunque parezca redundante.
-import apiClient from '../api/client'
-import { estadoDeError, formatApiError } from '../utils/apiError'
-import { MensajeNoEnviado, esSaludoSinGuardar, useChatStore } from '../stores/chatStore'
+import {
+  MensajeNoEnviado,
+  TurnoSinRespuesta,
+  avisoDelSaludoFallido,
+  esSaludoSinGuardar,
+  pedirSaludo,
+  useChatStore,
+} from '../stores/chatStore'
 import { useToastStore } from '../stores/toastStore'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import useSpeechRecognition from '../hooks/useSpeechRecognition'
@@ -33,6 +38,7 @@ import useMediaQuery from '../hooks/useMediaQuery'
 import SessionHeader from '../components/chat/SessionHeader'
 import AvisoSinHistorial from '../components/chat/AvisoSinHistorial'
 import ConfirmModal from '../components/ui/ConfirmModal'
+import type { StudentOutletContext } from '../types/studentOutlet'
 
 /** Preferencia local: permitir interrumpir a Mabel hablándole encima. */
 const BARGE_IN_KEY = 'mabel_barge_in'
@@ -66,8 +72,10 @@ export default function Voice() {
   const { id } = useParams()
   const navigate = useNavigate()
   const addToast = useToastStore((s) => s.addToast)
+  const { openCrisisAuto } = useOutletContext<StudentOutletContext>()
 
   const messages = useChatStore((s) => s.messages)
+  const riskDetected = useChatStore((s) => s.riskDetected)
   const isStreaming = useChatStore((s) => s.isStreaming)
   const streamingText = useChatStore((s) => s.streamingText)
   const loadSession = useChatStore((s) => s.loadSession)
@@ -176,9 +184,11 @@ export default function Voice() {
         addToast({
           type: 'error',
           // El aviso del servidor ya es una frase completa (un 429 dice
-          // cuánto esperar); no se le antepone nada.
+          // cuánto esperar); no se le antepone nada. Tampoco al de un turno
+          // sin respuesta: el mensaje sí se envió, y el aviso trae el
+          // recordatorio del SOS (B4, 2026-10-17).
           message:
-            error instanceof MensajeNoEnviado
+            error instanceof MensajeNoEnviado || error instanceof TurnoSinRespuesta
               ? error.message
               : `No pude enviar el mensaje: ${
                   error instanceof Error ? error.message : 'error desconocido'
@@ -247,8 +257,8 @@ export default function Voice() {
           setState('thinking')
           setComprobandoSaludo(false)
           try {
-            const res = await apiClient.post(`/sessions/${id}/greeting?voice_mode=true`)
-            const saludo = res.data?.greeting
+            // En un stream con latido, como en el chat (`pedirSaludo`).
+            const saludo = await pedirSaludo(id, { voiceMode: true })
             // Como en el chat: sin historial el saludo no se guardó, y
             // recargar el hilo lo perdería (ARQ2-01). Va al hilo en memoria
             // aunque el estudiante ya haya salido de Voz: el servidor ya lo
@@ -260,16 +270,20 @@ export default function Voice() {
             else if (!cancelled) await loadMessages(id)
           } catch (err) {
             // El saludo es best-effort: si falla, la sesión sigue abierta.
-            // Pero ya no en silencio. En producción un saludo en frío no
-            // llega: viaja como JSON, sin latido, y Cloudflare corta a los
-            // 125 s una respuesta que no ha empezado, antes de que el modelo
-            // termine de arrancar (medido el 2026-09-26). Se avisa como en el
-            // chat, y con un 429 (R-4) se dice cuánto esperar.
+            // Pero ya no en silencio. Hasta el cambio `saludo-con-latido` un
+            // saludo en frío no llegaba nunca: viajaba como JSON, sin latido,
+            // y Cloudflare corta a los 125 s una respuesta que no ha empezado.
+            // Con latido ya no lo corta, pero la conexión se puede caer igual,
+            // o el stream acabar sin el saludo. Se avisa como en el chat: con un
+            // 429 (R-4) se dice cuánto esperar, y con el motor sin configurar,
+            // el aviso que manda el servidor (`avisoDelSaludoFallido`).
             if (!cancelled) {
-              const fallback = 'Mabel no pudo iniciar el saludo. Toca «Hablar» para comenzar.'
               addToast({
                 type: 'error',
-                message: estadoDeError(err) === 429 ? formatApiError(err, fallback) : fallback,
+                message: avisoDelSaludoFallido(
+                  err,
+                  'Mabel no pudo iniciar el saludo. Toca «Hablar» para comenzar.',
+                ),
               })
             }
           } finally {
@@ -332,6 +346,27 @@ export default function Voice() {
   // cada frase cerrada sale en cuanto está lista, y la espera percibida
   // pasa a ser la de la PRIMERA frase.
   const liveStreamRef = useRef<{ active: boolean; text: string }>({ active: false, text: '' })
+
+  // ── El panel SOS, también en voz ─────────────────────────────────
+  // Hasta el 2026-10-17 el modo voz no miraba `riskDetected`: quien le decía a
+  // Mabel algo con una clave de riesgo dejaba el evento en la bandeja, pero el
+  // panel con las líneas solo se abría en el chat. Ahora se abre igual, por la
+  // primera capa o por la segunda (Mabel deriva a una línea de crisis; cambio
+  // `deteccion-en-dos-capas`). Y mientras está abierto, Mabel
+  // calla y el micrófono no escucha: no se reabre al terminar una respuesta ni lo
+  // abre la interrupción por voz. El panel pide toda la atención, y quizá el
+  // teléfono: una voz encima o un micrófono detrás trabajan en contra. Al
+  // cerrarlo, el estudiante sigue con «Hablar».
+  useEffect(() => {
+    if (!riskDetected) return
+    liveStreamRef.current.active = false
+    stopTts()
+    stopSubtitles()
+    abortListening()
+    openCrisisAuto()
+    // Como en el chat: solo cuando cambia la señal. Las demás son estables.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [riskDetected])
   // A qué mensaje pertenece el resaltado activo, para no pintarlo sobre
   // uno viejo cuando el hilo crece.
   const [subtitleFor, setSubtitleFor] = useState<string | null>(null)
@@ -387,7 +422,8 @@ export default function Voice() {
   const thinkingStage = espera.cara
 
   useEffect(() => {
-    if (!isStreaming || isMuted || !streamingText) return
+    // Con el panel SOS abierto, Mabel no empieza a hablar (ver «El panel SOS»).
+    if (!isStreaming || isMuted || !streamingText || riskDetected) return
     const live = liveStreamRef.current
     if (!live.active) {
       live.active = true
@@ -411,6 +447,7 @@ export default function Voice() {
     isStreaming,
     streamingText,
     isMuted,
+    riskDetected,
     beginStream,
     pushStream,
     syncWord,
@@ -453,7 +490,10 @@ export default function Voice() {
     //
     // Se marca como atendida ANTES de salir para que, si luego se activa la
     // voz, no se lea de golpe una respuesta que ya pasó.
-    if (isMuted) {
+    //
+    // Con el panel SOS abierto pasa lo mismo: la respuesta se queda escrita y
+    // Mabel no la lee encima del panel (ver «El panel SOS, también en voz»).
+    if (isMuted || useChatStore.getState().riskDetected) {
       liveStreamRef.current.active = false
       stopSubtitles()
       setState('idle')
@@ -551,7 +591,8 @@ export default function Voice() {
   // interrumpirla. El detector es local y no envía audio a ningún sitio: el
   // reconocedor —que en Chrome sí manda audio a Google— se enciende después.
   useVoiceActivity({
-    enabled: bargeInEnabled && state === 'speaking',
+    // Con el panel SOS abierto, nadie abre el micrófono hablando encima.
+    enabled: bargeInEnabled && state === 'speaking' && !riskDetected,
     onSpeechStart: () => {
       interrumpidaRef.current = true
       stopTts()
@@ -605,6 +646,8 @@ export default function Voice() {
     reabrirRef.current = () => {
       if (!bargeInEnabled || !montadoRef.current) return
       if (escuchandoRef.current || useChatStore.getState().isStreaming) return
+      // Ni con el panel SOS abierto: detrás de él no se escucha a nadie.
+      if (useChatStore.getState().riskDetected) return
       // En otra pestaña no hay nadie mirando a quién hablarle, y en Chrome el
       // audio del micrófono abierto viaja a Google.
       if (document.visibilityState !== 'visible') return

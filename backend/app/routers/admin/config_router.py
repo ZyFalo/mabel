@@ -5,7 +5,8 @@ Endpoints:
 - PATCH /api/v1/admin/config/{key}
 - POST  /api/v1/admin/consent-versions
 - POST  /api/v1/admin/consent-versions/{version_id}/publish
-- POST  /api/v1/admin/config/gemini/test
+- GET   /api/v1/admin/llm-info
+- POST  /api/v1/admin/config/llm/test (antes `/admin/config/gemini/test`, que sigue respondiendo)
 
 All endpoints require admin role (D-13). Each mutation writes an audit_logs
 row inside the same transaction and the router performs ONE commit at the
@@ -27,8 +28,8 @@ from app.schemas.admin import (
     ConfigUpdateRequest,
     ConsentVersionCreate,
     ConsentVersionItem,
-    GeminiTestResponse,
     LLMInfoResponse,
+    LLMTestResponse,
     ServicesHealthResponse,
     SystemConfigItem,
 )
@@ -349,13 +350,15 @@ async def get_admin_llm_info(
     _: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> LLMInfoResponse:
-    """Instantánea de solo lectura de la configuración del modelo (/admin/config #04).
+    """Las fichas de los motores declarados y la del activo (/admin/config #04).
 
-    Devuelve proveedor, endpoint, modelo, clave (enmascarada), timeout y la
-    última prueba. `model` es el del adaptador del proveedor activo, que decide
-    `system_config.llm_provider_active` y cambia sin reiniciar (T-1,
-    2026-09-26). El resto, salvo la última prueba, sale del `.env`: cambiarlo
-    exige editarlo y reiniciar el backend. La clave NUNCA sale en claro.
+    Devuelve, del motor activo, su id, dirección, modelo, clave (enmascarada) y
+    tiempo de espera, todo de su ficha (ARQ3-02), y la última prueba; y, en
+    `engines`, lo que declara cada ficha (`services/llm/motores.py`), con la
+    variable de entorno de la que sale cada valor. El motor activo lo decide
+    `system_config.llm_provider_active` y cambia sin reiniciar; las fichas se
+    declaran en el código y no se editan desde el panel. La clave NUNCA sale en
+    claro.
 
     No audit log: this is a pure read of non-sensitive metadata (the
     one sensitive field, the API key, is masked at the service layer).
@@ -365,15 +368,19 @@ async def get_admin_llm_info(
     return LLMInfoResponse(**info)
 
 
-@router.post("/admin/config/gemini/test", response_model=GeminiTestResponse)
-async def test_admin_gemini(
+@router.post("/admin/config/llm/test", response_model=LLMTestResponse)
+# La ruta de antes, de cuando Gemini era el único motor. Sigue respondiendo, fuera
+# del esquema, para que un panel de la versión anterior no falle a mitad de
+# despliegue (cambio `motores-declarados`).
+@router.post("/admin/config/gemini/test", response_model=LLMTestResponse, include_in_schema=False)
+async def test_admin_llm(
     request: Request,
     current_user: User = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
-) -> GeminiTestResponse:
-    """Run an LLM connectivity ping and persist the result.
+) -> LLMTestResponse:
+    """Run a connectivity ping against the active engine and persist the result.
 
-    D-12 compliance: `gemini_ping` flushes the `llm_last_test` UPSERT
+    D-12 compliance: `ping_active_llm` flushes the `llm_last_test` UPSERT
     inside a SAVEPOINT but does NOT commit. This router writes the
     audit_log row and then performs the SINGLE commit that persists
     both the UPSERT and the audit log atomically. Before 2026-05-23
@@ -381,9 +388,10 @@ async def test_admin_gemini(
     audit trail (Ley 1581 risk) — see docs/ADMIN_PANEL.md §11.ter F1.
     """
     service = AdminConfigService(db)
-    result = await service.gemini_ping()
+    result = await service.ping_active_llm()
 
-    # Audit only metadata — never the prompt or response.
+    # Audit only metadata — never the prompt or response. `target_type` keeps
+    # its old name: the rows already in the audit log carry it.
     await audit_log_action(
         db,
         actor_id=current_user.id,
@@ -404,7 +412,7 @@ async def test_admin_gemini(
     # chip without a second GET /admin/llm-info call. The service
     # returns the same payload it persisted, so client and BD stay in
     # sync after a single roundtrip.
-    return GeminiTestResponse(
+    return LLMTestResponse(
         ok=result["ok"],
         latency_ms=result["latency_ms"],
         model=result["model"],

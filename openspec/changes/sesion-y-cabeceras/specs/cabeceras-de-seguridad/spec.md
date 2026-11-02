@@ -47,6 +47,8 @@ La `Content-Security-Policy` SHALL limitar los scripts al propio origen, sin `'u
 
 El worklet del medidor de voz SHALL cargarse desde un archivo estático del propio origen. Recorrer la aplicación servida como en producción no SHALL producir ninguna violación de la política.
 
+La documentación de la API (`/docs`, `/redoc` y `/docs/oauth2-redirect`) SHALL conservar solo `frame-ancestors 'none'`: Swagger UI y ReDoc cargan scripts de un CDN y llevan uno en línea, y con la política completa no abrirían.
+
 #### Scenario: Sin scripts en línea
 - **WHEN** se lee la política que envía el middleware
 - **THEN** `script-src` es exactamente `'self'` y ninguna directiva admite `'unsafe-eval'`
@@ -57,6 +59,16 @@ El worklet del medidor de voz SHALL cargarse desde un archivo estático del prop
 - **THEN** su `connect-src` incluye `https://fonts.googleapis.com` y `https://fonts.gstatic.com`
 - **Verificado por**: `backend/tests/test_cabeceras_de_seguridad.py::test_el_service_worker_puede_descargar_las_fuentes`
 
+#### Scenario: La política completa es la de D9
+- **WHEN** se piden la API, el documento de la SPA, `sw.js` y una ruta que no existe
+- **THEN** todas llevan la misma política, directiva por directiva como en D9, sin `*`, `data:`, `blob:` ni `http:` en ninguna
+- **Verificado por**: `backend/tests/test_cabeceras_de_seguridad.py::test_la_politica_es_la_de_d9` y `::test_el_resto_de_los_estados_lleva_la_politica_completa`
+
+#### Scenario: La documentación de la API sigue abriendo
+- **WHEN** se piden `/docs` y `/redoc`
+- **THEN** su política es solo `frame-ancestors 'none'`
+- **Verificado por**: `backend/tests/test_cabeceras_de_seguridad.py::test_la_documentacion_de_la_api_conserva_su_politica_minima`
+
 #### Scenario: El medidor de voz
 - **WHEN** el modo voz arranca el medidor de actividad
 - **THEN** `audioWorklet.addModule` recibe una ruta del propio origen, no una URL `blob:`
@@ -66,7 +78,12 @@ El worklet del medidor de voz SHALL cargarse desde un archivo estático del prop
 - **GIVEN** el build de producción servido por FastAPI desde `backend/static`, con la política puesta
 - **WHEN** se corre la serie e2e completa en el proyecto `build` de Playwright, que recoge los eventos `securitypolicyviolation` de cada página
 - **THEN** ninguna prueba registra una violación: ni el estudiante (chat, voz, SOS, Ajustes) ni el panel (con los modales que llevan `<style>`)
-- **Verificado por**: `frontend/e2e/politica-de-contenido.spec.ts` y el detector del proyecto `build` en `frontend/playwright.config.ts`
+- **Verificado por**: `frontend/e2e/politica-de-contenido.spec.ts` y el detector (`frontend/e2e/fixtures.ts`, una fixture automática que toda e2e usa) del proyecto `build` en `frontend/playwright.config.ts`. El detector recoge el evento `securitypolicyviolation` de cada documento y los avisos de la consola de Chromium que nombran la política, y la prueba comprueba que detecta una violación provocada a propósito (un script en línea, un worklet `blob:` y una imagen de otro origen)
+
+#### Scenario: El service worker puede pedir las fuentes
+- **WHEN** el service worker, activo bajo la política, hace un `fetch` a `fonts.googleapis.com` y a `fonts.gstatic.com`
+- **THEN** no se dispara ningún `securitypolicyviolation` en el worker; y con un origen que la política no admite, sí
+- **Verificado por**: `frontend/e2e/politica-de-contenido.spec.ts` › «se activa bajo la política y puede pedir las fuentes de Google»
 
 #### Scenario: En un teléfono
 - **WHEN** tras el despliegue el PO abre la aplicación instalada en un iPhone y en un Android

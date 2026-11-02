@@ -16,6 +16,16 @@ from app.models.base import Base
 # sin que nada fallara.
 TIPO_DE_REPORTE = "user_report"
 
+# El estado de un evento que nadie ha revisado: el que tiene al nacer (el
+# `server_default` de abajo) y en el que espera a la persona de revisión. Es la
+# regla de «sin revisar», y la cuentan igual el contador del menú lateral
+# (`GET /admin/safety-events/pending-count`) y el resumen diario por correo
+# (`scripts/resumen_diario_al_revisor.py`, cambio `resumen-diario-al-revisor`):
+# el correo tiene que decir lo mismo que el menú, y por eso la regla se define en
+# un solo sitio, `SafetyEventRepository.count_sin_revisar`. El CHECK y el
+# `server_default` de la tabla son DDL y siguen con su literal.
+ESTADO_SIN_REVISAR = "active"
+
 
 class SafetyEvent(Base):
     __tablename__ = "safety_events"

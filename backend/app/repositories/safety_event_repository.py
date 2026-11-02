@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.fechas import BOGOTA, dia_de_bogota_sql
-from app.models.safety_event import SafetyEvent
+from app.models.safety_event import ESTADO_SIN_REVISAR, SafetyEvent
 from app.models.user import User
 
 # `payload` es JSONB libre: ninguna restricción obliga a que
@@ -71,6 +71,68 @@ class SafetyEventRepository:
         result = await self.db.execute(select(SafetyEvent).where(SafetyEvent.id == event_id))
         return result.scalar_one_or_none()
 
+    @staticmethod
+    def _condiciones(
+        event_type: str | None,
+        severity: int | None,
+        status: str | None,
+        from_date: date | None,
+        to_date: date | None,
+    ) -> list:
+        """Los filtros del listado y de la exportación: una sola definición.
+
+        Que el listado y el CSV cuenten con los mismos filtros no es algo que se
+        pueda dejar a la memoria de quien toque uno de los dos.
+        """
+        condiciones = []
+        if event_type is not None:
+            condiciones.append(SafetyEvent.event_type == event_type)
+        if status is not None:
+            condiciones.append(SafetyEvent.status == status)
+        if severity is not None:
+            condiciones.append(_SEVERITY_EXPR == severity)
+        # El día que filtra es el de Bogotá, el mismo que se ve en la cola
+        # (`created_on`). Hasta el 2026-10-13 se cortaba en UTC: un evento de
+        # las 21:00 no salía al pedir su propio día, y a quien no ve la hora
+        # —el administrador— la diferencia entre lo que veía y lo que el filtro
+        # devolvía le decía si había sido antes o después de las 19:00.
+        if from_date is not None:
+            condiciones.append(SafetyEvent.created_at >= datetime.combine(from_date, time.min, tzinfo=BOGOTA))
+        if to_date is not None:
+            condiciones.append(SafetyEvent.created_at <= datetime.combine(to_date, time.max, tzinfo=BOGOTA))
+        return condiciones
+
+    @staticmethod
+    def _orden(sin_hora: bool) -> tuple:
+        """El orden de la cola de triaje, el del listado y el de la exportación.
+
+        Order (2026-09-14, fase 3): estado pendiente primero, luego severidad
+        descendente, luego fecha descendente, luego id descendente. Hasta
+        ahora era solo `created_at DESC`, que es un registro cronológico y no
+        una cola de atención: una severidad 5 sin revisar de ayer quedaba por
+        debajo de una severidad 1 ya resuelta de hoy, justo al revés de lo que
+        necesita quien hace triaje clínico.
+        """
+        return (
+            # 1) Lo pendiente arriba: active -> reviewed -> resolved.
+            _TRIAGE_STATUS_RANK.asc(),
+            # 2) Dentro de cada estado, lo más grave primero. NULLS LAST
+            #    explícito porque en PostgreSQL DESC implica NULLS FIRST,
+            #    y un evento sin severidad legible encabezaría la cola.
+            _SEVERITY_EXPR.desc().nulls_last(),
+            # 3) A igual gravedad, lo más reciente primero: por hora, o
+            #    solo por día para quien no ve la hora.
+            (_DIA_EN_BOGOTA if sin_hora else SafetyEvent.created_at).desc(),
+            # 4) Desempate por id. NO es decorativo: los tres criterios
+            #    anteriores empatan con facilidad (dos eventos del mismo
+            #    mensaje comparten estado, severidad y timestamp al
+            #    microsegundo), y sin un orden TOTAL el planificador puede
+            #    devolver esas filas en distinto orden en cada página, así
+            #    que la misma fila sale dos veces o no sale nunca al
+            #    paginar con OFFSET/LIMIT.
+            SafetyEvent.id.desc(),
+        )
+
     async def list_with_filters(
         self,
         event_type: str | None = None,
@@ -91,68 +153,18 @@ class SafetyEventRepository:
         qué evento fue antes y cuál después aunque no viera ninguna hora, y la
         paginación cortaba por hora. Va aquí, en la consulta, y no después.
 
-        Order (2026-09-14, fase 3): estado pendiente primero, luego severidad
-        descendente, luego fecha descendente, luego id descendente. Hasta
-        ahora era solo `created_at DESC`, que es un registro cronológico y no
-        una cola de atención: una severidad 5 sin revisar de ayer quedaba por
-        debajo de una severidad 1 ya resuelta de hoy, justo al revés de lo que
-        necesita quien hace triaje clínico.
-
-        `severity` se extrae de `payload->>'severity'` con `_SEVERITY_EXPR`
-        (cast defendido, ver el comentario del módulo).
+        El orden es el de `_orden` (estado, severidad, fecha, id). `severity`
+        se extrae de `payload->>'severity'` con `_SEVERITY_EXPR` (cast
+        defendido, ver el comentario del módulo).
         """
         page = max(1, page)
         page_size = max(1, min(page_size, 100))
 
-        stmt = select(SafetyEvent)
-        count_stmt = select(func.count()).select_from(SafetyEvent)
+        condiciones = self._condiciones(event_type, severity, status, from_date, to_date)
+        stmt = select(SafetyEvent).where(*condiciones)
+        count_stmt = select(func.count()).select_from(SafetyEvent).where(*condiciones)
 
-        if event_type is not None:
-            stmt = stmt.where(SafetyEvent.event_type == event_type)
-            count_stmt = count_stmt.where(SafetyEvent.event_type == event_type)
-        if status is not None:
-            stmt = stmt.where(SafetyEvent.status == status)
-            count_stmt = count_stmt.where(SafetyEvent.status == status)
-        if severity is not None:
-            stmt = stmt.where(_SEVERITY_EXPR == severity)
-            count_stmt = count_stmt.where(_SEVERITY_EXPR == severity)
-        # El día que filtra es el de Bogotá, el mismo que se ve en la cola
-        # (`created_on`). Hasta el 2026-10-13 se cortaba en UTC: un evento de
-        # las 21:00 no salía al pedir su propio día, y a quien no ve la hora
-        # —el administrador— la diferencia entre lo que veía y lo que el filtro
-        # devolvía le decía si había sido antes o después de las 19:00.
-        if from_date is not None:
-            from_dt = datetime.combine(from_date, time.min, tzinfo=BOGOTA)
-            stmt = stmt.where(SafetyEvent.created_at >= from_dt)
-            count_stmt = count_stmt.where(SafetyEvent.created_at >= from_dt)
-        if to_date is not None:
-            to_dt = datetime.combine(to_date, time.max, tzinfo=BOGOTA)
-            stmt = stmt.where(SafetyEvent.created_at <= to_dt)
-            count_stmt = count_stmt.where(SafetyEvent.created_at <= to_dt)
-
-        stmt = (
-            stmt.order_by(
-                # 1) Lo pendiente arriba: active -> reviewed -> resolved.
-                _TRIAGE_STATUS_RANK.asc(),
-                # 2) Dentro de cada estado, lo más grave primero. NULLS LAST
-                #    explícito porque en PostgreSQL DESC implica NULLS FIRST,
-                #    y un evento sin severidad legible encabezaría la cola.
-                _SEVERITY_EXPR.desc().nulls_last(),
-                # 3) A igual gravedad, lo más reciente primero: por hora, o
-                #    solo por día para quien no ve la hora.
-                (_DIA_EN_BOGOTA if sin_hora else SafetyEvent.created_at).desc(),
-                # 4) Desempate por id. NO es decorativo: los tres criterios
-                #    anteriores empatan con facilidad (dos eventos del mismo
-                #    mensaje comparten estado, severidad y timestamp al
-                #    microsegundo), y sin un orden TOTAL el planificador puede
-                #    devolver esas filas en distinto orden en cada página, así
-                #    que la misma fila sale dos veces o no sale nunca al
-                #    paginar con OFFSET/LIMIT.
-                SafetyEvent.id.desc(),
-            )
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        )
+        stmt = stmt.order_by(*self._orden(sin_hora)).offset((page - 1) * page_size).limit(page_size)
 
         items_result = await self.db.execute(stmt)
         items = list(items_result.scalars().all())
@@ -161,6 +173,31 @@ class SafetyEventRepository:
         total = int(total_result.scalar_one())
 
         return items, total
+
+    async def list_for_export(
+        self,
+        event_type: str | None = None,
+        severity: int | None = None,
+        status: str | None = None,
+        from_date: date | None = None,
+        to_date: date | None = None,
+        sin_hora: bool = False,
+    ) -> list[SafetyEvent]:
+        """Todos los eventos que cumplen los filtros, en el orden de la cola, en UNA consulta.
+
+        Sin OFFSET y sin contar filas (E-4, cambio `rendimiento`). Con la cola
+        de triaje —estado, severidad sacada del JSONB con `NULLS LAST`, día e
+        `id`—, paginar con OFFSET le costaba a la base ordenar el conjunto
+        entero en cada página: 48 s con 50 000 filas, frente a 0,18 s en una
+        sola consulta. La exportación ya reunía todas las filas en memoria
+        antes de escribir su fila `export_data`.
+
+        `sin_hora` es el de `list_with_filters`: el CSV del administrador, igual
+        que su cola, no sale en orden de hora dentro del día.
+        """
+        stmt = select(SafetyEvent).where(*self._condiciones(event_type, severity, status, from_date, to_date))
+        result = await self.db.execute(stmt.order_by(*self._orden(sin_hora)))
+        return list(result.scalars().all())
 
     async def count_by_status(self, status: str) -> int:
         """Count safety events in one status, with no other filter.
@@ -173,6 +210,17 @@ class SafetyEventRepository:
             select(func.count()).select_from(SafetyEvent).where(SafetyEvent.status == status)
         )
         return int(result.scalar_one())
+
+    async def count_sin_revisar(self) -> int:
+        """Cuántos eventos nadie ha revisado: `status = ESTADO_SIN_REVISAR`, de cualquier tipo.
+
+        La regla de «sin revisar», en un solo sitio: la usan el contador del
+        menú lateral (`AdminSafetyEventsService.count_pending`) y el resumen
+        diario por correo (`scripts/resumen_diario_al_revisor.py`). Que el
+        correo diga una cifra y el menú otra, porque cada uno la contó a su
+        manera, es justo lo que este método evita.
+        """
+        return await self.count_by_status(ESTADO_SIN_REVISAR)
 
     async def get_students_for(self, user_ids: set[uuid.UUID]) -> dict[uuid.UUID, User]:
         """Resolve the student accounts behind a batch of safety events.

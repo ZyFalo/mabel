@@ -1,13 +1,19 @@
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
-import { buscarDesbordes, buscarSolapamientos, entrarComoEstudiante } from './apoyo'
+import { test, expect, type APIRequestContext, type Page } from './fixtures'
+import {
+  buscarDesbordes,
+  buscarSolapamientos,
+  entrarComoEstudiante,
+  eventoDelSaludo,
+} from './apoyo'
 
 /**
  * El saludo sin historial, por el camino real: sin interceptar `/greeting`.
  *
  * Las demás e2e responden al saludo con `{greeting: null}` desde el propio
- * navegador —siete sitios—, así que ninguna recorría lo que hace el backend
- * con él. Aquí el saludo lo pide el cliente, lo genera el backend llamando a
- * un modelo y vuelve. El modelo es `e2e/modelo-falso.mjs`: habla el mismo
+ * navegador —siete sitios, con `respuestaDelSaludo`—, así que ninguna recorría
+ * lo que hace el backend con él. Aquí el saludo lo pide el cliente, lo genera
+ * el backend llamando a un modelo y vuelve, en el stream con latido del cambio
+ * `saludo-con-latido`. El modelo es `e2e/modelo-falso.mjs`: habla el mismo
  * protocolo que Modal, responde siempre lo mismo y anota lo que recibe, que es
  * como se comprueba cuántas veces se le pidió un saludo (diseño de
  * `flujo-del-estudiante`, decisión 3).
@@ -247,7 +253,11 @@ test('tras recargar no hay segundo saludo y se ve el aviso', async ({ page }) =>
   )
   await page.reload()
   const respuesta = await segundo
-  expect(await respuesta.json(), 'el servidor volvió a dar un saludo').toEqual({ greeting: null })
+  // Un stream de eventos con un solo evento (cambio `saludo-con-latido`).
+  expect(respuesta.headers()['content-type']).toContain('text/event-stream')
+  expect(eventoDelSaludo(await respuesta.text()), 'el servidor volvió a dar un saludo').toEqual({
+    greeting: null,
+  })
   expect(
     await saludosPedidosAlModelo(page.request),
     'tras recargar se generó un segundo saludo',

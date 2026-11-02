@@ -8,8 +8,17 @@ condicionado que decide la propia base. Esas viven aquí.
 Se ejecutan solo si `PRUEBAS_POSTGRES_URL` apunta a una base **desechable**: su
 nombre tiene que contener «prueba» o «test», para que nadie las lance por error
 contra la base de desarrollo. Crean las tablas con los modelos si faltan
-(`create_all`) y borran solo lo que crean. Sin la variable, se saltan: el CI
-todavía no tiene PostgreSQL (Q-3), y quedan en el repositorio para ese día.
+(`create_all`) y borran solo lo que crean. Sin la variable, se saltan: es lo
+que se quiere en una máquina sin base. La de la limpieza de los datos de prueba
+es la excepción: crea y borra sus propias bases, en el mismo servidor, migradas
+con `alembic upgrade head` (`test_limpieza_de_datos_de_prueba_en_postgres.py`).
+
+El CI las corre en cada push, en el job `postgres` (`.github/workflows/ci.yml`),
+contra un PostgreSQL 18 que levanta el propio job. Ahí un salto sería el peor
+resultado, porque dejaría el job en verde sin haber probado nada: por eso el
+job define `PRUEBAS_POSTGRES_OBLIGATORIAS=1`, y con ella una prueba `postgres`
+que se saltaría hace fallar la recolección y dice por qué
+(`tests/test_pruebas_postgres_obligatorias.py`; cambio `ci-completo`, Q-3).
 
 Cómo lanzarlas, en `docs/TESTING_STRATEGY.md`.
 """
@@ -29,7 +38,16 @@ URL = os.environ.get("PRUEBAS_POSTGRES_URL", "")
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "postgres: prueba contra PostgreSQL real; se salta sin PRUEBAS_POSTGRES_URL")
+    config.addinivalue_line(
+        "markers",
+        "postgres: prueba contra PostgreSQL real; se salta sin PRUEBAS_POSTGRES_URL, "
+        "y falla con PRUEBAS_POSTGRES_OBLIGATORIAS=1",
+    )
+
+
+def obligatorias() -> bool:
+    """¿Es un fallo que una prueba `postgres` se salte? Lo es en el job `postgres` del CI."""
+    return os.environ.get("PRUEBAS_POSTGRES_OBLIGATORIAS", "").strip().lower() not in ("", "0", "false", "no")
 
 
 def _motivo_para_saltar() -> str | None:
@@ -45,9 +63,14 @@ def pytest_collection_modifyitems(config, items):
     motivo = _motivo_para_saltar()
     if motivo is None:
         return
-    for item in items:
-        if "postgres" in item.keywords:
-            item.add_marker(pytest.mark.skip(reason=motivo))
+    marcadas = [item for item in items if "postgres" in item.keywords]
+    if marcadas and obligatorias():
+        raise pytest.UsageError(
+            f"PRUEBAS_POSTGRES_OBLIGATORIAS está activa y {len(marcadas)} pruebas `postgres` se saltarían: {motivo}. "
+            "En el job de PostgreSQL del CI un salto es un fallo: no se habría probado nada."
+        )
+    for item in marcadas:
+        item.add_marker(pytest.mark.skip(reason=motivo))
 
 
 @pytest.fixture

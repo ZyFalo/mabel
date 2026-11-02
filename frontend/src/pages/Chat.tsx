@@ -7,10 +7,18 @@ import UmbAvatar from '../components/ui/UmbAvatar'
 import SosButton from '../components/ui/SosButton'
 import type { StudentOutletContext } from '../types/studentOutlet'
 import apiClient from '../api/client'
-import { MensajeNoEnviado, esSaludoSinGuardar, useChatStore } from '../stores/chatStore'
-import { estadoDeError, formatApiError } from '../utils/apiError'
+import {
+  MensajeNoEnviado,
+  TurnoSinRespuesta,
+  avisoDelSaludoFallido,
+  esSaludoSinGuardar,
+  pedirSaludo,
+  useChatStore,
+} from '../stores/chatStore'
 import { usePreferencesStore } from '../stores/preferencesStore'
 import { useToastStore } from '../stores/toastStore'
+import { useAuthStore } from '../stores/authStore'
+import { recuperarBorrador } from '../utils/sesionEnElDispositivo'
 import { SkeletonChat } from '../components/ui/Skeleton'
 import ConfirmModal from '../components/ui/ConfirmModal'
 import ReportModal from '../components/chat/ReportModal'
@@ -425,6 +433,12 @@ export default function Chat() {
             // No llegó: se devuelve al cuadro y se dice por qué.
             setInput(pendingMessage)
             addToast({ type: 'error', message: err.message })
+          } else if (err instanceof TurnoSinRespuesta) {
+            // Sí llegó (con historial, quedó guardado) y Mabel no respondió: el
+            // aviso del servidor se lee tal cual, con el recordatorio del SOS
+            // (B4), y el mensaje no vuelve al cuadro, que invitaría a duplicarlo.
+            // Como en `handleSend` y en el modo voz.
+            addToast({ type: 'error', message: err.message })
           } else {
             addToast({
               type: 'error',
@@ -445,8 +459,10 @@ export default function Chat() {
       if (session.checkin_completed_at) {
         setAwaitingFirstResponse(true)
         try {
-          const res = await apiClient.post(`/sessions/${id}/greeting`)
-          const saludo = res.data?.greeting
+          // Llega en un stream con latido, como los mensajes, para que el proxy
+          // no corte la espera de un arranque en frío (`pedirSaludo`). Si el
+          // stream se corta sin el saludo, cae en el `catch` de abajo.
+          const saludo = await pedirSaludo(id)
           if (esSaludoSinGuardar(saludo)) {
             // Historial apagado: el servidor no lo guardó y recargar el hilo
             // lo perdería. Va al hilo en memoria, y con él ahí esta
@@ -463,11 +479,15 @@ export default function Chat() {
           // la conversación manualmente si Mabel falló al saludar.
           console.error('[Chat] greeting failed', err)
           // Con un 429 (R-4), «escríbele un mensaje» sería falso: el mensaje
-          // también se frenaría. Ahí se dice cuánto esperar.
-          const fallback = 'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.'
+          // también se frenaría. Ahí se dice cuánto esperar. Tampoco vale con el
+          // motor sin configurar: el servidor manda entonces el aviso del chat
+          // (`avisoDelSaludoFallido`, tercera revisión de código).
           addToast({
             type: 'error',
-            message: estadoDeError(err) === 429 ? formatApiError(err, fallback) : fallback,
+            message: avisoDelSaludoFallido(
+              err,
+              'Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.',
+            ),
           })
         } finally {
           setAwaitingFirstResponse(false)
@@ -479,11 +499,13 @@ export default function Chat() {
     }
     void run()
 
-    // Restore draft from localStorage (saved on JWT expiration)
-    const draft = localStorage.getItem('mabel_draft')
+    // Restore draft from localStorage (saved on JWT expiration). Solo a la
+    // cuenta que lo dejó: en un dispositivo compartido, lo que una persona
+    // escribía a medias no puede aparecerle a la siguiente.
+    const cuenta = useAuthStore.getState().user?.id
+    const draft = cuenta ? recuperarBorrador(cuenta) : null
     if (draft) {
       setInput(draft)
-      localStorage.removeItem('mabel_draft')
       addToast({ type: 'info', message: 'Tu borrador fue recuperado' })
     }
 

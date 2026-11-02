@@ -13,7 +13,12 @@ Endpoints:
                                          (preserva cuenta, preferences,
                                          consents — ejercicio del
                                          derecho de supresion sin
-                                         revocar consentimiento futuro)
+                                         revocar consentimiento futuro).
+                                         Exige {"confirmation":
+                                         "CONFIRMAR"} (422 sin ella). Lo usa
+                                         Ajustes -> Mis datos -> "Borrar todas
+                                         mis conversaciones" desde el
+                                         2026-10-17.
 
 Todos los endpoints siguen D-12: el servicio flushea pero el router
 commitea junto con `audit_log_action` en una sola transaccion.
@@ -29,6 +34,7 @@ from app.middleware.auth import require_role
 from app.models.preference import Preference
 from app.models.user import User
 from app.repositories.preference_repository import PreferenceRepository
+from app.schemas.preferences import DeleteHistoryRequest
 from app.services.audit_service import audit_log_action
 from app.services.history_service import HistoryService
 
@@ -212,12 +218,13 @@ async def hard_delete_session(
 
 
 # -----------------------------------------------------------------------
-# Supresion masiva (Privacidad → "Eliminar mis datos")
+# Supresion masiva (Ajustes → Mis datos → "Borrar todas mis conversaciones")
 # -----------------------------------------------------------------------
 
 
 @router.delete("/users/me/messages")
 async def hard_delete_all_messages(
+    body: DeleteHistoryRequest,
     request: Request,
     current_user: User = Depends(require_role("student")),
     db: AsyncSession = Depends(get_db),
@@ -227,7 +234,17 @@ async def hard_delete_all_messages(
     usuario puede seguir usando Mabel pero arranca con historial
     vacio). Ejercicio explicito del derecho de supresion sin tener
     que revocar consentimientos futuros (Ley 1581 art. 9: la
-    autorizacion es revocable parcial o totalmente)."""
+    autorizacion es revocable parcial o totalmente).
+
+    Exige `{"confirmation": "CONFIRMAR"}` en el cuerpo, igual que
+    `DELETE /users/me` exige "ELIMINAR": sin ella (o con otra palabra)
+    FastAPI responde 422 antes de llegar aqui y no se borra nada. Hasta el
+    2026-10-17 la ruta no pedia nada, y cualquier cliente con un fallo
+    vaciaba el historial entero de una cuenta. Los avisos de seguridad no se
+    borran: pierden la conversacion (`safety_events.session_id` es SET NULL).
+    La respuesta lleva `affected_sessions` y `deleted_messages`, y la fila
+    `user_messages_hard_delete` de la bitacora, los mismos recuentos en la
+    misma transaccion."""
     history = HistoryService(db)
     result = await history.hard_delete_all_user_messages(current_user.id)
 

@@ -25,6 +25,7 @@ from fastapi import HTTPException
 
 from app.core import limites
 from app.core.limites import Limite, comprobar_llamada_al_modelo, cuanto
+from app.middleware.auth import CurrentSession
 from app.routers import auth_router, session_router
 from app.schemas.auth import ForgotPasswordRequest, LoginRequest
 from app.schemas.chat import SendMessageRequest
@@ -203,7 +204,9 @@ class TestInicioDeSesion:
 
         class Restablece:
             async def reset_password(self, request):
-                return uuid.uuid4(), CORREO
+                # La cuenta restablecida: su id y su rol van a la bitácora, y
+                # su correo desbloquea el inicio de sesión.
+                return SimpleNamespace(id=uuid.uuid4(), email=CORREO, role="student")
 
         await auth_router.reset_password(
             request=SimpleNamespace(token="t", new_password="Otra-Clave-123"),
@@ -372,16 +375,19 @@ class ServicioDeChat:
     async def send_message(self, *args, **kwargs):
         yield {"done": True}
 
-    async def generate_greeting(
-        self, session_id, user_id, voice_mode=False, antes_del_modelo=None, cliente_se_fue=None
-    ):
+    # El router prepara el saludo antes de abrir el stream —ahí cuenta el cupo— y
+    # lo genera dentro (cambio `saludo-con-latido`).
+    async def preparar_saludo(self, session_id, user_id, voice_mode=False, antes_del_modelo=None):
         if self.error:
             raise ValueError(self.error)
         if not self.saludo_nuevo:
             return None  # ya había saludo: no se llama al modelo
         if antes_del_modelo is not None:
             antes_del_modelo()
-        return "Hola"
+        return "preparado"
+
+    async def generar_saludo(self, preparado, cliente_se_fue=None):
+        return None
 
 
 class TestEnElChat:
@@ -542,7 +548,9 @@ class TestCambioDeContrasena:
         return await auth_router.change_password(
             request=SimpleNamespace(current_password="mala", new_password="Otra-Clave-123"),
             http_request=peticion(),
-            current_user=SimpleNamespace(id=uuid.uuid4(), email=CORREO, role="student"),
+            current_session=CurrentSession(
+                user=SimpleNamespace(id=uuid.uuid4(), email=CORREO, role="student"), expires_at=None
+            ),
             db=BaseFalsa(),
         )
 

@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures'
+import { respuestaDelSaludo } from './apoyo'
 
 /**
  * La cabecera de una conversación es la misma en el chat y en el modo voz.
@@ -61,7 +62,7 @@ async function entrar(page: Page) {
   )
   await page.route(
     (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
-    (r) => r.fulfill({ json: { greeting: null } }),
+    (r) => r.fulfill(respuestaDelSaludo(null)),
   )
   const s = await page.request.post(`${API}/sessions`, {
     headers: { Authorization: `Bearer ${access_token}` },

@@ -2,10 +2,15 @@
 
 Por qué existe (validación de `flujo-del-estudiante`, C1/P1/D3, 2026-09-26).
 Sin historial, el servidor anota que Mabel ya saludó (`saludo_generado_at`)
-solo si quien pidió el saludo sigue ahí. Si el proxy cortó la espera —un
-saludo en frío tarda de 139 a 201 s y Cloudflare corta a los 125—, el
+solo si quien pidió el saludo sigue ahí. Si se fue antes de recibirlo, el
 estudiante no lo vio, y la próxima entrada tiene que poder pedirlo. El router
 le pasa al servicio `request.is_disconnected`.
+
+Hasta el cambio `saludo-con-latido` (2026-10-17) el caso de siempre era el
+proxy: un saludo en frío tarda de 139 a 201 s, y Cloudflare cortaba a los 125
+un saludo que viajaba sin latido. Ahora lleva latido, y el saludo de un
+cliente que se fue, además de no anotarse, deja de generarse: las pruebas con
+uvicorn lo exigen, y lo mismo para un mensaje.
 
 Las pruebas de antes llamaban al servicio con un `se_fue` inventado o montaban
 un `FastAPI()` desnudo, y ninguna vio que en la app real esa pregunta devolvía
@@ -29,7 +34,6 @@ pasan. Y caen si el router deja de pasar `request.is_disconnected`.
 from __future__ import annotations
 
 import asyncio
-import json
 import socket
 import threading
 import time
@@ -43,7 +47,7 @@ import uvicorn
 from app.main import app
 from app.middleware.auth import require_consent
 from app.routers import session_router
-from tests.support import make_user
+from tests.support import evento_del_saludo, make_user
 from tests.test_memoria_sin_historial import ModeloQueAnota, montar
 
 SALUDO = ["Hola, ", "qué bueno verte. ", "¿Cómo llegas hoy?"]
@@ -175,9 +179,14 @@ def uvicorn_en_un_puerto_libre(http: str = "auto") -> Iterator[int]:
         enchufe.close()
 
 
-def montar_con_senales() -> tuple[SimpleNamespace, threading.Event, threading.Event, threading.Event]:
-    """El saludo espera a la prueba: `genera` cuando empieza, `sigue` para terminar, `listo` al acabar."""
-    genera, sigue, listo = threading.Event(), threading.Event(), threading.Event()
+def montar_con_senales() -> SimpleNamespace:
+    """El saludo espera a la prueba: `genera` cuando empieza, `sigue` para terminar, `listo` al acabar.
+
+    `cancelado` dice si lo cancelaron antes de terminar: desde el cambio
+    `saludo-con-latido`, el saludo de un cliente que cerró la conexión deja de
+    generarse. El router lo genera dentro del stream, con `generar_saludo`.
+    """
+    genera, sigue, listo, cancelado = threading.Event(), threading.Event(), threading.Event(), threading.Event()
 
     async def esperar_a_la_prueba() -> None:
         genera.set()
@@ -188,60 +197,118 @@ def montar_con_senales() -> tuple[SimpleNamespace, threading.Event, threading.Ev
             await asyncio.sleep(0.01)
 
     h = montar(save_history=False, modelo=ModeloQueTarda(esperar_a_la_prueba))
-    original = h.servicio.generate_greeting
+    original = h.servicio.generar_saludo
 
     async def avisando(*args, **kwargs):
         try:
             return await original(*args, **kwargs)
+        except asyncio.CancelledError:
+            cancelado.set()
+            raise
         finally:
             listo.set()
 
-    h.servicio.generate_greeting = avisando
-    return h, genera, sigue, listo
+    h.servicio.generar_saludo = avisando
+    return SimpleNamespace(h=h, genera=genera, sigue=sigue, listo=listo, cancelado=cancelado)
 
 
-def abrir_peticion(puerto: int, session_id) -> socket.socket:
+def abrir_peticion(puerto: int, session_id, *, cerrar_al_terminar: bool = False) -> socket.socket:
     conexion = socket.create_connection(("127.0.0.1", puerto), timeout=LIMITE_S)
+    cierre = "Connection: close\r\n" if cerrar_al_terminar else ""
     conexion.sendall(
         f"POST /api/v1/sessions/{session_id}/greeting HTTP/1.1\r\n"
-        f"Host: 127.0.0.1:{puerto}\r\nContent-Length: 0\r\n\r\n".encode()
+        f"Host: 127.0.0.1:{puerto}\r\nContent-Length: 0\r\n{cierre}\r\n".encode()
     )
     return conexion
+
+
+def sin_trozos(cuerpo: bytes) -> bytes:
+    """El cuerpo de una respuesta `Transfer-Encoding: chunked`, sin el marco de los trozos."""
+    salida = b""
+    while cuerpo:
+        tamano, _, resto = cuerpo.partition(b"\r\n")
+        largo = int(tamano, 16)
+        if largo == 0:
+            break
+        salida += resto[:largo]
+        cuerpo = resto[largo + 2 :]
+    return salida
 
 
 # Producción usa `httptools` (el `auto` de uvicorn, con `uvicorn[standard]`); `h11` es el de reserva.
 @pytest.mark.parametrize("http", ["httptools", "h11"])
 def test_con_uvicorn_un_socket_que_se_cierra_no_deja_el_saludo_marcado(http):
-    h, genera, sigue, listo = montar_con_senales()
-    with app_con(h), uvicorn_en_un_puerto_libre(http) as puerto:
-        conexion = abrir_peticion(puerto, h.sesion.id)
-        assert genera.wait(LIMITE_S), "el saludo no llegó al modelo"
-        conexion.close()  # el proxy corta la espera
+    s = montar_con_senales()
+    with app_con(s.h), uvicorn_en_un_puerto_libre(http) as puerto:
+        conexion = abrir_peticion(puerto, s.h.sesion.id)
+        assert s.genera.wait(LIMITE_S), "el saludo no llegó al modelo"
+        conexion.close()  # el estudiante cierra la pestaña
         time.sleep(0.3)  # uvicorn se entera del cierre
-        sigue.set()
-        assert listo.wait(LIMITE_S), "el saludo no terminó"
+        s.sigue.set()
+        assert s.listo.wait(LIMITE_S), "el saludo no terminó"
 
-    assert "saludo_generado_at" not in (h.sesion.meta or {}), (
+    assert "saludo_generado_at" not in (s.h.sesion.meta or {}), (
         "con uvicorn, se marcó el saludo de un cliente que había cerrado la conexión"
     )
+    assert s.cancelado.is_set(), "con uvicorn, el saludo de un cliente que cerró la conexión se siguió generando"
 
 
 def test_con_uvicorn_el_cliente_que_espera_recibe_el_saludo_y_queda_marcado():
-    h, genera, sigue, listo = montar_con_senales()
-    with app_con(h), uvicorn_en_un_puerto_libre() as puerto:
-        conexion = abrir_peticion(puerto, h.sesion.id)
-        assert genera.wait(LIMITE_S), "el saludo no llegó al modelo"
-        sigue.set()
+    s = montar_con_senales()
+    with app_con(s.h), uvicorn_en_un_puerto_libre() as puerto:
+        conexion = abrir_peticion(puerto, s.h.sesion.id, cerrar_al_terminar=True)
+        assert s.genera.wait(LIMITE_S), "el saludo no llegó al modelo"
+        s.sigue.set()
         respuesta = b""
-        while b"\r\n\r\n" not in respuesta or not respuesta.rstrip().endswith(b"}"):
-            trozo = conexion.recv(65536)
-            if not trozo:
-                break
+        while trozo := conexion.recv(65536):
             respuesta += trozo
         conexion.close()
-        assert listo.wait(LIMITE_S), "el saludo no terminó"
+        assert s.listo.wait(LIMITE_S), "el saludo no terminó"
 
     cabecera, _, cuerpo = respuesta.partition(b"\r\n\r\n")
     assert cabecera.startswith(b"HTTP/1.1 200"), cabecera[:40]
-    assert json.loads(cuerpo)["greeting"]["content"] == "".join(SALUDO)
-    assert "saludo_generado_at" in (h.sesion.meta or {})
+    assert b"content-type: text/event-stream" in cabecera.lower(), cabecera
+    assert evento_del_saludo(sin_trozos(cuerpo).decode())["greeting"]["content"] == "".join(SALUDO)
+    assert "saludo_generado_at" in (s.h.sesion.meta or {})
+
+
+@pytest.mark.parametrize("http", ["httptools", "h11"])
+def test_con_uvicorn_un_mensaje_abandonado_deja_de_generarse(http):
+    """Los mensajes ya se cancelaban con uvicorn (medido el 2026-10-17); esto lo fija.
+
+    Starlette escucha `http.disconnect` porque uvicorn anuncia ASGI 2.3, y el
+    `finally` del latido cancela la espera del modelo. Si uvicorn pasara a
+    anunciar la 2.4, la pregunta de cada latido seguiría deteniendo la
+    generación (`test_saludo_con_latido.py::TestSiElClienteSeVa`).
+    """
+    genera, sigue, cancelado = threading.Event(), threading.Event(), threading.Event()
+
+    async def esperar_a_la_prueba() -> None:
+        genera.set()
+        limite = time.monotonic() + LIMITE_S
+        try:
+            while not sigue.is_set():
+                if time.monotonic() > limite:
+                    raise TimeoutError("la prueba no dejó terminar al modelo")
+                await asyncio.sleep(0.01)
+        except asyncio.CancelledError:
+            cancelado.set()
+            raise
+
+    h = montar(save_history=False, modelo=ModeloQueTarda(esperar_a_la_prueba))
+    cuerpo = b'{"content": "hola"}'
+    try:
+        with app_con(h), uvicorn_en_un_puerto_libre(http) as puerto:
+            conexion = socket.create_connection(("127.0.0.1", puerto), timeout=LIMITE_S)
+            conexion.sendall(
+                f"POST /api/v1/sessions/{h.sesion.id}/messages HTTP/1.1\r\nHost: 127.0.0.1:{puerto}\r\n"
+                f"Content-Type: application/json\r\nContent-Length: {len(cuerpo)}\r\n\r\n".encode()
+                + cuerpo
+            )
+            assert genera.wait(LIMITE_S), "el mensaje no llegó al modelo"
+            conexion.close()  # el estudiante cierra la pestaña
+            assert cancelado.wait(LIMITE_S), (
+                "con uvicorn, la respuesta de un cliente que cerró la conexión se siguió generando"
+            )
+    finally:
+        sigue.set()

@@ -14,6 +14,10 @@ por la red, no lo que devuelve el servicio. Y en el esquema OpenAPI, que es
 donde el contrato queda declarado y de donde saldrán los tipos del cliente
 (ARQ2-05).
 
+Desde el cambio `saludo-con-latido` (2026-10-17), la respuesta es un stream de
+eventos con latido, y el `GreetingResponse` viaja en su único evento: el
+contrato es el mismo, dentro del stream (`evento_del_saludo`).
+
 Montaje sin base de datos, como el resto de la suite. El `ChatService` es el
 real; los repositorios, dobles mínimos. El de mensajes rellena `id` y
 `created_at` al crear, que es lo que haría la base con sus valores por defecto:
@@ -37,7 +41,7 @@ from app.models.message import Message
 from app.models.session import Session
 from app.routers import session_router
 from app.services.chat_service import ChatService
-from tests.support import FakeAsyncSession, make_user
+from tests.support import FakeAsyncSession, evento_del_saludo, make_user
 
 # ISO 8601 con fecha y hora separadas por «T» y con zona: lo que el cliente
 # puede leer sin adivinar. El formato de `str(datetime)` —con un espacio— NO
@@ -141,16 +145,17 @@ def montar(*, save_history: bool, terminada: bool = False, con_mensajes: bool = 
     )
 
     # Lo que el servicio le entrega al router, para mirar el lado de dentro
-    # de la frontera además del de fuera.
+    # de la frontera además del de fuera. El router genera el saludo dentro del
+    # stream, con `generar_saludo` (cambio `saludo-con-latido`).
     devuelto: dict = {}
-    original = servicio.generate_greeting
+    original = servicio.generar_saludo
 
     async def espia(*args, **kwargs):
         resultado = await original(*args, **kwargs)
         devuelto["saludo"] = resultado
         return resultado
 
-    servicio.generate_greeting = espia
+    servicio.generar_saludo = espia
 
     app = FastAPI()
     app.include_router(session_router.router)
@@ -171,7 +176,7 @@ async def test_saludo_guardado_con_fecha_iso():
     respuesta = await pedir_saludo(h)
 
     assert respuesta.status_code == 200, respuesta.text
-    saludo = respuesta.json()["greeting"]
+    saludo = evento_del_saludo(respuesta.text)["greeting"]
     assert len(h.mensajes.guardados) == 1, "con el historial encendido el saludo se guarda"
     guardado = h.mensajes.guardados[0]
     assert saludo["id"] == str(guardado.id)
@@ -194,11 +199,11 @@ async def test_saludo_sin_guardar_con_el_mismo_formato():
     con = montar(save_history=True)
     sin = montar(save_history=False)
 
-    guardado = (await pedir_saludo(con)).json()["greeting"]
+    guardado = evento_del_saludo((await pedir_saludo(con)).text)["greeting"]
     respuesta = await pedir_saludo(sin)
 
     assert respuesta.status_code == 200, respuesta.text
-    saludo = respuesta.json()["greeting"]
+    saludo = evento_del_saludo(respuesta.text)["greeting"]
     assert saludo["id"] is None, "sin historial el saludo no se guarda, así que no tiene id"
     assert sin.mensajes.guardados == [], "se guardó un mensaje con el historial apagado"
     assert saludo["content"] == "".join(TOKENS)
@@ -226,24 +231,42 @@ async def test_sin_saludo_responde_null(caso):
     respuesta = await pedir_saludo(h)
 
     assert respuesta.status_code == 200, respuesta.text
-    assert respuesta.json() == {"greeting": None}
+    assert evento_del_saludo(respuesta.text) == {"greeting": None}
     assert h.modelo.llamadas == 0, "se llamó al modelo para un saludo que no tocaba"
 
 
 def test_el_contrato_esta_declarado():
     """La respuesta figura en el esquema OpenAPI de la ruta.
 
-    Sin `response_model`, FastAPI documenta la ruta con un esquema vacío: el
-    contrato no existe fuera del código, y el cliente —y los tipos que se
-    generen de OpenAPI— no tienen de dónde sacarlo.
+    Sin declararla, FastAPI documenta la ruta con un esquema vacío: el contrato
+    no existe fuera del código, y el cliente —y los tipos que se generen de
+    OpenAPI— no tienen de dónde sacarlo. Desde el cambio `saludo-con-latido` es
+    un stream de eventos: se declara como `text/event-stream`, con un
+    `itemSchema` cuyo `data` es JSON de `GreetingResponse`, la forma que FastAPI
+    da a su SSE nativo (OpenAPI 3.2). Desde la tercera revisión (2026-10-18), el
+    `data` también puede ser el fallo del proveedor, `{"error": …}`
+    (`test_saludo_que_falla.py`).
     """
     h = montar(save_history=True)
 
     esquema = h.app.openapi()
 
     operacion = esquema["paths"]["/sessions/{session_id}/greeting"]["post"]
-    cuerpo = operacion["responses"]["200"]["content"]["application/json"]["schema"]
-    assert cuerpo == {"$ref": "#/components/schemas/GreetingResponse"}, f"la ruta no declara su respuesta: {cuerpo}"
+    contenido = operacion["responses"]["200"]["content"]
+    assert set(contenido) == {"text/event-stream"}, f"la ruta no declara un stream de eventos: {contenido}"
+    evento = contenido["text/event-stream"].get("itemSchema", {})
+    datos = evento.get("properties", {}).get("data", {})
+    assert datos.get("contentMediaType") == "application/json", f"el evento no declara que su `data` es JSON: {evento}"
+    saludo_o_fallo = datos.get("contentSchema", {}).get("oneOf", [])
+    assert {"$ref": "#/components/schemas/GreetingResponse"} in saludo_o_fallo, (
+        f"el evento del saludo no declara su contenido: {evento}"
+    )
+    (fallo,) = [s for s in saludo_o_fallo if "$ref" not in s]
+    assert fallo.get("required") == ["error"], f"el evento de fallo no declara su `error`: {fallo}"
+    assert {"type": "null"} in fallo["properties"]["error"].get("anyOf", []), (
+        "el aviso del fallo tiene que poder ser null: entonces vale el de la pantalla"
+    )
+    assert evento.get("required") == ["data"]
     componentes = esquema["components"]["schemas"]
     saludo = componentes["GreetingResponse"]["properties"]["greeting"]
     variantes = saludo.get("anyOf", [])

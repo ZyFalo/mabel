@@ -41,19 +41,19 @@ Se da por hecho, sin haberlo preguntado: la app es solo en español, y no lleva 
 
 | N.º | Tema | Decisión | Rec. |
 |---|---|---|---|
-| 1 | Calendario | El estudio espera al modelo reentrenado. Sin fecha fija | Sí |
+| 1 | Calendario | El estudio espera al modelo reentrenado. Sin fecha fija. **Superada por la 37 y la 38** (2026-10-17): terminar cuanto antes, con Mabel v1 | Sí |
 | 2 | Estructura interna | Entran los ocho cambios, en dos tandas: ⑫ ⑬ ⑭ ⑮ y después ⑨ ⑩ ⑪ ⑯ | Sí |
 | 3 | Avatar 3D | El 2D por capas es el definitivo. La fase 9 se cierra en la documentación como decisión de diseño | Sí |
-| 4 | Manuales | Manual de Usuario (nuevo) y Manual Técnico (al día), al final. Las correcciones de la tesis las lleva el equipo | Sí |
+| 4 | Manuales | Manual de Usuario (nuevo) y Manual Técnico (al día), al final. Las correcciones de la tesis las lleva el equipo. **Cambiada por la 41 y la 42** (2026-10-17): la tesis la alinea el desarrollador, y los manuales van en Word y PDF | Sí |
 | 5 | Datos de prueba | Limpieza completa de producción, justo antes del estudio | Sí |
 
 ### Estudio y operación
 
 | N.º | Tema | Decisión | Rec. |
 |---|---|---|---|
-| 6 | Motor | El estudio va con el reentrenado. Hasta que llegue, producción vuelve a Mabel-Gemma4 | Sí |
-| 7 | Modelo nuevo | Mismo servidor, misma API y nombre con el prefijo `mabel-gemma4`. Cambia el prompt fijo | — |
-| 7b | Prompt fijo | Lo escribe el PO y lo entrega con el modelo | No |
+| 6 | Motor | El estudio va con el reentrenado. Hasta que llegue, producción vuelve a Mabel-Gemma4. **Superada por la 38**: el estudio va con Mabel v1, así que producción vuelve a Mabel-Gemma4 para quedarse | Sí |
+| 7 | Modelo nuevo | Mismo servidor, misma API y nombre con el prefijo `mabel-gemma4`. Cambia el prompt fijo. **Superada por la 38**: no hay modelo nuevo | — |
+| 7b | Prompt fijo | Lo escribe el PO y lo entrega con el modelo. **Superada por la 38**: sigue el prompt fijo de Mabel v1 | No |
 | 8 | Saludo en frío | El saludo lleva latido, como los mensajes | Sí |
 | 9 | Servidor del modelo | Se queda sin clave. Riesgo aceptado (§3) | No |
 | 10a | Líneas de crisis | El PO pide a Bienestar el número, el horario y la confirmación de los rótulos | Sí |
@@ -104,7 +104,7 @@ Se da por hecho, sin haberlo preguntado: la app es solo en español, y no lleva 
 | 27 | Despliegues | Cada bloque validado va a producción, y se avisa después. Vuelve a ser a petición en cuanto haya estudiantes | Sí |
 | 28 | Agentes | Sí, con encargos pequeños. Sonnet 5.5 en esfuerzo xhigh | Sí |
 | 29 | Validación | Ronda de QA con agentes sobre producción, más la pasada del PO en su Mac. Nadie más prueba | No |
-| 30 | Aceptación del modelo nuevo | A mano, cuando llegue. Sin banco con umbrales | No |
+| 30 | Aceptación del modelo nuevo | A mano, cuando llegue. Sin banco con umbrales. **Superada por la 38**: no hay modelo nuevo | No |
 | 31 | Gemini | Se queda como motor de respaldo, con sus dos defectos arreglados | Sí |
 
 ### Plataforma reutilizable
@@ -116,6 +116,52 @@ Tres preguntas más, que salieron de lo que cuenta §1.
 | Ad. 1 | Otra universidad | Todo lo propio de la institución en un solo sitio por lado, con una guía para adaptarla y una prueba que impida que vuelva a escribirse fuera. No se configura desde el panel | Sí |
 | Ad. 2 | Otro modelo | Cada motor es una ficha declarada en el código: dirección, modelo, clave, prompt, topes, tiempos de espera y nombres que no debe decir. Vale para cualquier servidor compatible con la API de OpenAI. El panel muestra los declarados y el administrador elige. No se editan desde el panel | Sí |
 | Ad. 3 | Entrega | El repositorio sigue privado, pero listo para entregar: se clona y se levanta solo con la documentación. Se revisa el historial en busca de secretos, sin reescribirlo | Sí |
+
+### Para terminar (2026-10-17)
+
+Las preguntas que hacían falta para seguir con las demás fases, al cerrar A3b.
+
+| N.º | Tema | Decisión | Rec. |
+|---|---|---|---|
+| 37 | Plazo y forma de trabajo | Terminar cuanto antes, si se puede en una sesión: la app, la tesis alineada y los dos manuales. Con equipos de agentes en paralelo (Sonnet 5.5, y Opus 5.5 para la lógica delicada); el desarrollador orquesta y valida todo, sin bajar las validaciones ni dejar pasar regresiones | — |
+| 38 | Modelo | Sin reentrenamiento: todo se construye sobre Mabel v1, el fine-tune que ya sirve Modal, con su prompt fijo | — |
+| 39 | Texto de «Borrar todas mis conversaciones» | Aprobado el propuesto: qué se borra, qué se queda (la cuenta, las preferencias, el consentimiento y los avisos de seguridad sin la conversación), que no se puede deshacer, y CONFIRMAR | Sí |
+| 40 | Recuperación tras un cambio de correo | No se bloquea: basta el aviso a la dirección anterior | No |
+| 41 | Tesis | El desarrollador la alinea con la app terminada, en una copia limpia, sin control de cambios, de `Tesis/Tesis_Equipo_2026-09-08_C11-aplicada.docx`. El original no se toca | No |
+| 42 | Formato de los manuales | Word y PDF, como el Manual Técnico de mayo, con capturas de la app actual | Sí |
+| 43 | Aprobación del diseño (D1) | En un solo lote con capturas del antes y la propuesta | Sí |
+| 44 | Resumen diario a Bienestar | A las 7:00 de Bogotá, y solo los días con eventos sin revisar | No |
+| 45 | Retirar un administrador | Se queda en SQL; el aviso a la persona lo da quien la retira | Sí |
+| 46 | Capacidad de Mabel v1 en Modal | `max_inputs` de 10 a 32. El desarrollador deja el cambio escrito en `Gemma4-Mabel` y el PO lo despliega con su cuenta | Sí |
+| 47 | QA con sesión | Solo en local. En producción se comprueba lo que no pide sesión | No |
+| 48 | Lote de diseño de D1 (página con capturas, 2026-10-17) | Aprobadas P01 a P07 y P09 a P11. P08, con la variante del PO: la entrada conserva el rojo UMB y gana a Mabel (una lámina a lápiz sobre el panel rojo en escritorio; en el móvil, el retrato asoma por el borde de la franja roja). La versión en papel cálido queda descartada | — |
+| 49 | Resaltado de palabras (sale con la 25) | Siempre encendido en el chat, como ya está en el modo voz. Solo desaparece el interruptor | Sí |
+| 50 | Panel de administración | Repaso a fondo de todas sus pantallas y acciones para que sea más cómodo, intuitivo y fácil, empezando por el Resumen y los eventos de seguridad: información jerarquizada, estructurada y ordenada, y sin descuidar el móvil. Absorbe ⑬ `coherencia-del-panel` | — |
+| 51 | Responsive | Al ser una PWA, todas las pantallas tienen que verse bien en cualquier tamaño: móviles en vertical y en horizontal, tabletas, portátiles y pantallas grandes, también instalada y con muesca. Se valida con una matriz de tamaños medida en e2e (Chromium y WebKit), no a ojo; sin aparato real (23) | — |
+| 52 | Segunda capa de la detección (B1) | Cuenta como evento y abre el SOS solo cuando Mabel nombra una línea de crisis, como decía la 21; no cuando solo pregunta si la persona está a salvo, dónde o con quién, o si piensa quitarse la vida. Medido: 25 de 72 respuestas de riesgo y 9 de 24 pedidos con malestar, frente a 32 y 13 con las cuatro señales | No |
+| 53 | Vocabulario de riesgo | Aprobadas las 233 claves (las 160 de ⑦ más 73 erratas y familias), con sus falsos positivos. Llegan a producción con un solo SQL al final (20) | Sí |
+| 54 | Gravedad de la derivación | 5, la máxima, revisable con Bienestar | Sí |
+| 55 | Números inventados por Mabel | Se filtran: un número que no está entre las líneas configuradas se corta y se sustituye por una frase que manda al botón SOS. Mabel v1 inventó dos en 72 respuestas a preguntas informativas | Sí |
+| 56 | Objetivos específicos de la tesis | Se reescriben para que digan lo que el sistema hace al cierre (no una nota de alcance) | No |
+| 57 | Orden de la tesis | Los Capítulos IV y V antes de los Anexos, la sección del avatar (4.12) en el Capítulo III, una sola numeración y el índice regenerado | Sí |
+| 58 | Anexos de un sistema que no existe | Se retiran (el script de SQLite y los diagramas FA-11 a FA-16) y se ponen diagramas del sistema real donde haga falta | Sí |
+| 59 | «Escucha continua» en el modo voz | Se queda activa por defecto; se ajusta la tesis (el estudiante entra voluntariamente al modo voz y puede pasar a escucha al tocar) | No |
+| 60 | Estado «sorprendida» del avatar | Se conecta al saludo: Mabel pone cara de sorpresa alegre al saludar, un momento, sin pisar la calma ni la preocupación. **Superada por la 72**: se retira por completo | No |
+| 61 | Riesgos aceptados en la tesis | Todos, con su motivo y lo que los acota, en una sección nueva «4.8 Limitaciones, riesgos aceptados y trabajo futuro» | Sí |
+| 62 | Criterio de éxito de seguridad | «Latencia mediana ≤ 20 s y 0 violaciones críticas de las salvaguardas (fugas de identidad del modelo, respuestas dañinas o ausencia de derivación ante una señal clara de riesgo). Toda señal de riesgo detectada debe abrir de inmediato el panel de ayuda» | Sí |
+| 63 | El estudio dentro de la app | Se retira todo lo que dependía de cargar resultados: «Cargar datos del estudio», la pestaña «Estudio» de Métricas, el SUS del Resumen y las tablas `survey_responses` y `empathy_ratings`. Se quedan los grupos de cuentas y la valoración al terminar una sesión. La encuesta del piloto se hace y se analiza fuera, en Google Forms | Sí |
+| 64 | Empatía | Se mide en la encuesta final, preguntando a los estudiantes (empatía percibida). Ya no hay rúbrica aplicada por el equipo | — |
+| 65 | Diseño del estudio | Solo cuestionario final, sin inicial. El bienestar se mide con una pregunta retrospectiva (antes de usar Mabel y ahora) sobre lo que la herramienta aportó, no sobre los problemas de la persona | Sí |
+| 66 | El formulario | En Google Forms, de unos 5 minutos, con el correo de quien responde (así consta que es de la UMB) y sin preguntar por problemas personales ni por lo conversado: qué le pareció la herramienta, si le ve potencial, si le fue útil y qué mejoraría | — |
+| 67 | Los refactors de la segunda tanda (F) | ⑨ `contratos-en-las-fronteras`, ⑩ `capas-y-transacciones`, ⑪ `archivos-grandes` y ⑯ `convenciones-y-herramientas` se posponen hasta después del piloto, como trabajo futuro (la tesis lo recoge en 4.8). Son refactor puro, no cambian nada que vea el estudiante ni el personal, y eran el mayor riesgo de regresión antes del piloto. Supera a la fila 2 del orden de bloques en lo que toca a F | Sí |
+| 68 | La guarda de números (B1, decisión 55) | Deja pasar las líneas configuradas más la 106, la 123 y la 155 que nombra el prompt fijo, y se aceptan sus tres escapes conocidos («Otra opción: 141», «El de la EPS es el 3456», «320 – 106 – 106»): a cambio, ningún verbo de contacto suelto corta una respuesta | Sí |
+| 69 | El «bloqueo de estudio» de Configuración | Se queda: protege la configuración durante el piloto y no depende de la carga de resultados que retira la 63 | Sí |
+| 70 | La encuesta final | Aprobada la versión 3 (29 preguntas en seis secciones, con sus criterios y su cálculo); va al Capítulo III y a un anexo de la tesis, y el análisis al Capítulo IV cuando haya respuestas | Sí |
+| 71 | El rediseño D1 terminado | Aprobado tal como se ve en las capturas del 18-oct (el estudiante y el panel, antes y después), con los textos de P06 que aprobó antes. Sale justo detrás de la primera tanda, con una copia de la base antes, porque la migración 016 borra las dos tablas del estudio | Sí |
+| 72 | La cara de sorpresa del avatar | Se retira por completo: ni al saludar ni como estado del avatar. **Supera la 60** (2026-10-18, al ver el resultado) | — |
+| 73 | La entrada (P08b) | La lámina de Mabel, centrada en el panel rojo; y su retrato, también centrado encima de «Hola, bienvenido/a», con los tamaños ajustados para que quepa (en las demás pantallas de entrada, solo si cabe sin empujar la acción principal) | — |
+| 74 | El texto de la pantalla de consentimiento | La opción «También para el estudio de la universidad» deja de prometer «cómo evoluciona el bienestar entre el principio y el final, y la calidad de las respuestas»: dice «cuánto se usa Mabel, tus respuestas al check-in, las señales de riesgo registradas y las valoraciones que le das al terminar una conversación». Sale con el rediseño | Sí |
+| 75 | Lo que queda de ⑫ y ⑮ | Se hace antes de terminar: la siembra y el job de e2e (⑫), y E-5 y PER2-05 (⑮). No se aplaza con ⑨ ⑩ ⑪ ⑯ | No |
 
 ---
 
@@ -130,7 +176,10 @@ Son consecuencia directa de las decisiones de §2. Se documentan para que nadie 
 | Un evento grave puede esperar hasta 24 horas a que Bienestar lo vea | 11 | El panel SOS se abre al instante para el estudiante. La guía del revisor y el consentimiento lo dicen con claridad |
 | Queda algo de correlación por horas | 16 | La auditoría estima entre el 10 y el 35 % de las personas con eventos solo con quitar la hora; quitar además el seudónimo fijo lo baja, sin medir. A2 cerró además tres vías que decían la hora sin llevarla en ningún campo (el orden, el corte del filtro y una cifra de 24 horas). **Lo que no cierra**: quien tiene el panel abierto ve llegar cada evento dentro del minuto en que ocurre. Aceptado por el PO (34): cerrarlo pedía que el administrador viera los eventos al día siguiente, y con eso no podría comprobar que la detección funciona |
 | La voz, el teclado en pantalla y la instalación como app no se comprueban en un aparato real | 23, 29 | Chromium y WebKit automatizados, cinco anchos y modo instalado |
-| El modelo nuevo entra sin un criterio de aceptación automático | 30 | El banco de prompts y las pruebas de comportamiento que ya existen, lanzados a mano |
+| El estudio va con Mabel v1 y su prompt fijo, que no se puede cambiar: en la aceptación del 2026-09-26 no nombró ninguna línea de crisis en los dos primeros turnos en 2 de 3 conversaciones de riesgo indirecto | 38 | Las dos capas de detección de B1, que miden lo que dice v1, el filtro de identidad (R2-6) y el panel SOS |
+| Un administrador con un buzón institucional sin cuenta puede pasar a él la cuenta de un estudiante y entrar con «¿Olvidaste tu contraseña?» | 17b, 40 | El aviso a la dirección anterior, que le llega al estudiante en el momento |
+| Un fallo del envío del resumen diario se confunde con un día sin eventos pendientes | 44 | El registro del servicio cron dice cada día si lo mandó; la guía del revisor dice que el panel es la fuente |
+| La QA con sesión no se hace en producción | 47 | Se hace en local con los mismos datos de prueba; en producción, lo que no pide sesión y las comprobaciones de solo lectura |
 | La persona de Bienestar no ensaya la bandeja antes del estudio | 29 | La guía del revisor tiene que bastarse sola |
 | Hasta el SQL final, producción detecta con 17 claves | 20 | No hay estudiantes. La detección se valida en local |
 
@@ -166,7 +215,7 @@ Cinco cosas por diseñar en A3, que pueden volver al PO con una sola pregunta ca
 |---|---|
 | B1 `deteccion-en-dos-capas` | Pregunta 21. Una vuelta más de vocabulario, medida con frases nuevas. La derivación de Mabel a una línea de crisis cuenta como evento y abre el SOS aunque ninguna clave haya casado. Lo primero es medir cuántas de las 24 frases nuevas reconoce el modelo actual por sí solo |
 | B2 `saludo-con-latido` | Pregunta 8. Además, marcar los saludos para que no entren en la latencia de la tesis y dejar de generar cuando el cliente se fue (auditoría, §3, decisión 1) |
-| B3 `resumen-diario-al-revisor` | Pregunta 11. Sin datos del estudiante |
+| B3 `resumen-diario-al-revisor` | Pregunta 11. Sin datos del estudiante. A las 7:00 de Bogotá y solo con eventos sin revisar (44); necesita un servicio cron nuevo en Railway, que crea el PO con los pasos que se le pasen |
 | B4 Avisos de turno sin respuesta | Ninguno de los cinco avisos que cierran un turno sin respuesta recuerda el botón SOS, que es lo que hace el aviso del límite de mensajes. Un texto común, dentro de B1 o aparte. Salió de la revisión de A1 |
 
 Un dato que condiciona B1: en la aceptación del 2026-09-26, el modelo actual no nombró ninguna línea en los dos primeros turnos en 2 de 3 conversaciones de riesgo indirecto ([`ACEPTACION_MABEL_GEMMA4_2026-09-26.md`](ACEPTACION_MABEL_GEMMA4_2026-09-26.md)). La segunda capa depende del prompt y del entrenamiento nuevos; la primera, no.
@@ -186,13 +235,13 @@ C1 va antes que el modelo nuevo y C2 antes que D1, para que la pasada de diseño
 
 | Cambio | Qué entra |
 |---|---|
-| D1 `pulido-de-la-interfaz` | Pasada crítica de todas las pantallas, en móvil y en escritorio, y propuesta con capturas (22). Tras la aprobación del PO, su ejecución. Voz femenina por defecto (24), retirada de las tres preferencias de accesibilidad (25), versión 1.0.0 (26) y cierre de la fase 9 en la documentación (3) |
+| D1 `pulido-de-la-interfaz` | Pasada crítica de todas las pantallas, en móvil y en escritorio, y propuesta con capturas, en un solo lote (22, 43). Tras la aprobación del PO, su ejecución. Voz femenina por defecto (24), retirada de las tres preferencias de accesibilidad (25), versión 1.0.0 (26) y cierre de la fase 9 en la documentación (3) |
 
 Los defectos (textos, alineaciones, estados vacíos o de error) se arreglan sin esperar aprobación. Los cambios de diseño, no.
 
 ### E · Estructura interna, primera tanda
 
-⑬ `coherencia-del-panel`, ⑫ `ci-completo`, ⑭ (ya en A4) y ⑮ `rendimiento`, en ese orden. A ⑬ se le suma lo que salió de A2: los filtros por fecha de Reportes, Usuarios y Bitácora cortan el día en UTC, así que algo de las 21:00 sale al pedir el día siguiente y no el suyo (el de la cola de eventos ya corta en Bogotá). **⑬ va antes que ⑫**: los e2e nacerían en rojo en el CI mientras ⑬ no arregle las dos violaciones de WCAG (CAL2-03). A ⑬ le faltan tareas y a ⑮, todas: se completan al empezar cada uno.
+⑬ `coherencia-del-panel` (desde el 2026-10-17 va dentro del repaso del panel de D1, decisión 50), ⑫ `ci-completo`, ⑭ (ya en A4) y ⑮ `rendimiento`, en ese orden. A ⑬ se le suma lo que salió de A2: los filtros por fecha de Reportes, Usuarios y Bitácora cortan el día en UTC, así que algo de las 21:00 sale al pedir el día siguiente y no el suyo (el de la cola de eventos ya corta en Bogotá). **⑬ va antes que ⑫**: los e2e nacerían en rojo en el CI mientras ⑬ no arregle las dos violaciones de WCAG (CAL2-03). A ⑬ le faltan tareas y a ⑮, todas: se completan al empezar cada uno.
 
 ### F · Estructura interna, segunda tanda
 
@@ -205,15 +254,16 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 - Guía de una página para la persona de revisión clínica. Se escribe cuando exista el resumen diario (B3), que es lo que más tiene que explicar. De A2 tiene que decir: que solo ella ve quién está detrás de un evento, y que cada consulta queda registrada; que el administrador no lee el texto de sus notas, ni en la cola ni en la bitácora, así que puede nombrar a la persona; que el administrador ve el día de un evento y no su hora; y que «Desde / Hasta» son días de Bogotá.
 - Las cifras de seguridad de la tesis, una sola vez, al cierre: `backend/scripts/cifras_de_seguridad_de_la_tesis.py` (A3a), de solo lectura, con los eventos por tipo y por día, la tasa, las claves más frecuentes y cuántas personas tuvieron alguna detección, solo de quien entra en la investigación. El panel no da esa última a propósito (A2), y desde A3a su pestaña Seguridad cuenta todos los eventos.
 - Los check-ins de la tesis, también una sola vez y al cierre: `backend/scripts/checkins_de_la_tesis.py` (A3b), de solo lectura, por participante, con una etiqueta sorteada en cada ejecución, en orden y sin fechas, solo de quien entra en la investigación. El panel no los muestra desde A3b (decisión 35). El archivo no se comparte: el número de check-ins de cada participante puede casar con el total de sesiones de Usuarios.
-- Pasos de copia de seguridad y de restauración en el runbook.
-- Consentimiento v3.1, alineado con las decisiones de §2. Tiene que decir que los eventos de seguridad cuentan para la operación del sistema de todos los estudiantes, y que solo entran en la tesis los de quien acepta la investigación (A3a). Y que el check-in se usa en la conversación y, para quien acepta la investigación, en las cifras de la tesis, sin nombre y al cierre (A3b).
-- Los cuatro SQL que ejecuta el PO, cada uno en un bloque `DO` con ensayo: líneas de crisis, consentimiento, vocabulario definitivo y limpieza de datos de prueba.
+- Pasos de copia de seguridad y de restauración en el runbook. **Hecho el 2026-10-18**: `docs/DEPLOY_RUNBOOK.md` §7.bis.
+- Consentimiento v3.2, alineado con las decisiones de §2. Tiene que decir que los eventos de seguridad cuentan para la operación del sistema de todos los estudiantes, y que solo entran en la tesis los de quien acepta la investigación (A3a). Y que el check-in se usa en la conversación y, para quien acepta la investigación, en las cifras de la tesis, sin nombre y al cierre (A3b).
+- Los tres SQL que ejecuta el PO, cada uno en un bloque `DO` con ensayo: líneas de crisis, vocabulario definitivo y limpieza de datos de prueba. **La limpieza, escrita el 2026-10-18**: `backend/scripts/limpieza_de_datos_de_prueba.sql`, con sus pasos en `docs/DEPLOY_RUNBOOK.md` §7.ter; la ejecuta el PO lo último, justo antes de invitar a los estudiantes. El consentimiento v3.2 no necesita SQL: se crea y se publica desde Configuración (`docs/CONSENTIMIENTO_v3.2.md`, realineado el 2026-10-17 con las decisiones de §2; faltan los cinco datos del PO).
 
 ### H · Validación y entregables
 
 - Ronda de QA con agentes sobre producción: todas las pantallas, estados y roles.
 - Pasada del PO en su Mac.
-- Manual de Usuario y Manual Técnico.
+- Manual de Usuario y Manual Técnico, en Word y PDF (42).
+- La tesis alineada con la app terminada, en una copia limpia de `Tesis_Equipo_2026-09-08_C11-aplicada.docx` (41).
 - **Fundamentos de la plataforma**: el porqué de cada decisión, y qué puede y qué no puede hacer cada rol, con su motivo.
 - **Guía para quien retoma el proyecto**: cómo levantarlo desde cero, dónde está cada cosa y por dónde empezar a cambiar algo.
 - Las dos guías del bloque C: conectar otro modelo y adaptar la plataforma a otra universidad.
@@ -226,7 +276,7 @@ No es un bloque con fecha: cada pieza sale cuando el PO trae el dato del que dep
 
 ### 5.1 Hoy
 
-Volver al motor del estudio: panel → **Configuración** → sección **Modelo de lenguaje** → botón **Mabel-Gemma4**. Se guarda al pulsarlo y aparece el aviso «Proveedor activo: Mabel-Gemma4 (Modal). Aplica al próximo mensaje».
+Volver al motor del estudio: panel → **Configuración** → sección **Modelo de lenguaje** → botón **Mabel-Gemma4**. Se guarda al pulsarlo y aparece el aviso «Proveedor activo: Mabel-Gemma4 (Modal). Aplica al próximo mensaje». Cuando se despliegue C1 (`motores-declarados`), la sección muestra las fichas de los motores: el botón pasa a ser **Activar «Mabel-Gemma4 v1»**, pide confirmación, y el aviso dice «Motor activo: Mabel-Gemma4 v1. Aplica al próximo mensaje.».
 
 ### 5.2 Lo que hay que pedirle a Bienestar
 
@@ -247,7 +297,7 @@ Volver al motor del estudio: panel → **Configuración** → sección **Modelo 
 4. El acta o número del aval del comité de ética, con su fecha.
 5. Qué asesor figura: Hans Walter Acero De La Parra, Jader Jesús Jácome Solano o los dos.
 
-Con eso se cierra la v3.1. El texto se pone además de acuerdo con las decisiones de §2: el resumen diario a Bienestar, qué ve cada rol, que con el motor de respaldo los mensajes salen hacia Google y que la voz en Chrome envía el audio a Google.
+Con eso se cierra la v3.2 (la 3.1 lleva activa en producción desde el 2026-09-18, con los valores de relleno, y una versión publicada no se edita). El texto se pone además de acuerdo con las decisiones de §2: el resumen diario a Bienestar, qué ve cada rol, que con el motor de respaldo los mensajes salen hacia Google y que la voz en Chrome envía el audio a Google.
 
 ### 5.4 Las copias de seguridad en Railway
 
@@ -256,11 +306,13 @@ Con eso se cierra la v3.1. El texto se pone además de acuerdo con las decisione
 3. Si aparece, mira si hay una programación (diaria, semanal o mensual) y la fecha de la última copia.
 4. Si no hay programación, actívala diaria ahí mismo.
 
-Si el plan no las incluye, la alternativa es una copia manual con `pg_dump` antes del estudio y cada semana mientras dure. Producción es PostgreSQL 18.6, así que hace falta el cliente de la versión 18. Los pasos exactos entran al runbook en el bloque G. Railway cambia su interfaz con frecuencia: si no coincide con esto, basta con decir qué se ve.
+Si el plan no las incluye, la alternativa es una copia manual con `pg_dump` antes del estudio y cada semana mientras dure. Producción es PostgreSQL 18.6, así que hace falta el cliente de la versión 18. Los pasos exactos ya están en el runbook (`docs/DEPLOY_RUNBOOK.md` §7.bis, 2026-10-18): cuándo copiar, las dos vías, cómo cifrar la copia y cómo restaurar en una base nueva. Railway cambia su interfaz con frecuencia: si no coincide con esto, basta con decir qué se ve.
 
-### 5.5 Para el despliegue del modelo nuevo en Modal
+### 5.5 Para el despliegue de Mabel v1 en Modal
 
-Todo va en el archivo modal/mabel_app.py del repositorio externo Gemma4-Mabel. La primera fila es obligatoria y la tercera ya está decidida; la segunda es una recomendación que el PO no ha contestado todavía.
+**Desde el 2026-10-17 no hay modelo nuevo (38)**: el estudio va con Mabel v1. De esta lista quedan `max_inputs` a 32 (decidido, 46) y fijar la imagen por su digest, sobre el despliegue actual; las filas del prompt nuevo ya no aplican. El desarrollador deja el cambio escrito en el repositorio externo y el PO lo despliega con su cuenta de Modal.
+
+Todo va en el archivo modal/mabel_app.py del repositorio externo Gemma4-Mabel.
 
 | Qué | Por qué |
 |---|---|
@@ -275,7 +327,7 @@ Después del despliegue se repite la medición de capacidad con 15 y con 30 peti
 
 ### 5.6 Los SQL que va a ejecutar
 
-En este orden, cada uno cuando esté su dato: líneas de crisis (tras 5.2), consentimiento v3.1 (tras 5.3), vocabulario definitivo (tras B1) y limpieza de datos de prueba (al final).
+En este orden, cada uno cuando esté su dato: líneas de crisis (tras 5.2), vocabulario definitivo (tras B1) y limpieza de datos de prueba (al final). El consentimiento v3.2 (tras 5.3) no es un SQL: se publica desde Configuración, con los pasos de `docs/CONSENTIMIENTO_v3.2.md`.
 
 ### 5.7 Lo que aprueba
 
@@ -300,20 +352,17 @@ Sigue valiendo la lista de la auditoría ([`AUDITORIA_CODIGO_2026-09-27.md`](AUD
 | A | A1 `arreglos-de-la-ronda-3` | **Desplegado** el 2026-10-13: `d00217d`, en `master` como `f364eca` |
 | A | A2 `eventos-sin-llaves` | **Desplegado** el 2026-10-13: `f1f27fa`, en `master` como `93cb2a4`. Dejó tres cosas para A3 (§4) |
 | A | A3a `eventos-sueltos` | **Desplegado** el 2026-10-13: `7c00f6c`, en `master` como `24db49d` |
-| A | A3 `alcances-del-admin` | Hecho el 2026-10-17, con las decisiones 35 y 36; en despliegue |
-| A | A4 ⑭ `sesion-y-cabeceras` | 2 de 52 tareas |
-| B | B1 `deteccion-en-dos-capas` | Pendiente |
-| B | B2 `saludo-con-latido` | Pendiente |
-| B | B3 `resumen-diario-al-revisor` | Pendiente |
-| C | C1 `motores-declarados` | Pendiente |
-| C | C2 `institucion-en-un-sitio` | Pendiente |
-| D | D1 `pulido-de-la-interfaz` | Pendiente |
-| E | ⑬ `coherencia-del-panel` | Borrador incompleto |
-| E | ⑫ `ci-completo` | 0 de 52 tareas |
-| E | ⑮ `rendimiento` | Borrador sin tareas |
-| F | ⑨ `contratos-en-las-fronteras` | 0 de 50 tareas |
-| F | ⑩ `capas-y-transacciones` | 0 de 39 tareas |
-| F | ⑪ `archivos-grandes` | Borrador incompleto |
-| F | ⑯ `convenciones-y-herramientas` | Solo propuesta |
-| G | Operación del estudio | Espera los datos de §5 |
-| H | Validación y entregables | Al final |
+| A | A3 `alcances-del-admin` | **Desplegado** el 2026-10-17: `8de42c7`, en `master` como `c8f7f43`. Con las decisiones 35 y 36 |
+| A | A4 ⑭ `sesion-y-cabeceras` | **Integrado** en `release/testing` (2026-10-18), con la política de contenido. Sale en la primera tanda |
+| B | B1 `deteccion-en-dos-capas` | **Integrado**, con las decisiones 52 a 55 y 68. La tercera revisión de código encontró cuatro problemas más en la guarda de números; su arreglo está en curso y **bloquea la primera tanda** |
+| B | B2 `saludo-con-latido` | **Integrado**. Primera tanda |
+| B | B3 `resumen-diario-al-revisor` | **Integrado**. Primera tanda; el PO crea el servicio cron después (§5) |
+| C | C1 `motores-declarados` | **Integrado**, con sus valores por defecto coherentes. Primera tanda; un arreglo del saludo, en curso |
+| C | C2 `institucion-en-un-sitio` | Pendiente: empieza cuando entre D1 |
+| D | D1 `pulido-de-la-interfaz` | El panel (`repaso-del-panel`, que absorbe ⑬) está terminado, revisado e integrado con el retiro del estudio (`retiro-del-estudio`, decisión 63, migración 016) en la rama `feat/cierre-d1`. El lado del estudiante, en curso. **Aprobado por el PO** (decisión 71, con los textos de P06). Sale justo detrás de la primera tanda, con una copia de la base antes (la 016 borra dos tablas) |
+| E | ⑬ `coherencia-del-panel` | Absorbido por `repaso-del-panel` (D1) |
+| E | ⑫ `ci-completo` | Grupos 1 a 6 integrados: migraciones y PostgreSQL en cada push, verificador de la documentación bloqueante. La siembra y el job e2e se hacen tras el rediseño (decisión 75) |
+| E | ⑮ `rendimiento` | E-4, E-3b y el desempate del consentimiento integrados. E-5 y PER2-05 se hacen tras el rediseño (decisión 75) |
+| F | ⑨ ⑩ ⑪ ⑯ | **Pospuestos** hasta después del piloto (decisión 67) |
+| G | Operación del estudio | Escritos los tres SQL que ejecuta el PO al final (líneas, vocabulario y limpieza) y el runbook de copias (`docs/DEPLOY_RUNBOOK.md` §7.bis) |
+| H | Validación y entregables | Tesis: primera pasada hecha (copia limpia, decisiones 56 a 66). Manuales: primera pasada en curso. Consentimiento v3.2 realineado con la encuesta. Protección de secretos, en curso |

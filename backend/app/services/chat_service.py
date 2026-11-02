@@ -5,6 +5,7 @@ import re
 import time
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy import func, update
@@ -12,18 +13,19 @@ from sqlalchemy.exc import IntegrityError
 
 from app.core.config import settings
 from app.core.firma_de_turnos import firmar_turno, turno_es_valido
+from app.core.limites import RECORDATORIO_DEL_SOS
 from app.models.message import Message
 from app.repositories.message_repository import MessageRepository
 from app.repositories.preference_repository import PreferenceRepository
 from app.repositories.session_repository import SessionRepository
-from app.services.llm.fine_tune import TOPE_DEL_TITULO, es_el_fine_tune, recortar_a_la_ventana
+from app.services.llm.motores import MotorSinConfigurar, ficha_de
 from app.services.llm.prompts import (
     SESSION_TITLE_SYSTEM_PROMPT,
     build_checkin_context_block,
-    build_system_prompt,
     looks_like_title,
 )
 from app.services.llm.provider import LLMProvider
+from app.services.llm.ventana import recortar_a_la_ventana
 from app.services.llm.vigilancia import MOTIVO_DEGENERACION, MOTIVO_LARGO, ProveedorVigilado, hay_algo_que_leer
 
 # ─────────────────────────────────────────────────────────────────────
@@ -154,6 +156,24 @@ def _lineas_usables(crudas) -> list[dict]:
     return usables
 
 
+def _lineas_reconocidas(lineas: list[dict]) -> list[dict]:
+    """Las líneas que la segunda capa reconoce como de crisis: las del turno y las del prompt fijo.
+
+    Las del turno son las que se le inyectaron al modelo (las configuradas, o el
+    respaldo). Las del respaldo nacional son las que nombra por su cuenta el prompt
+    fijo del fine-tune («Línea 123, Línea 106, Línea 155»): aunque el panel deje de
+    configurar alguna, Mabel puede seguir derivando a ella, y eso también es derivar
+    (cambio `deteccion-en-dos-capas`).
+    """
+    reconocidas = list(lineas)
+    vistas = {linea["number"] for linea in reconocidas}
+    for linea in _LINEAS_DE_CRISIS_POR_DEFECTO:
+        if linea["number"] not in vistas:
+            reconocidas.append(linea)
+            vistas.add(linea["number"])
+    return reconocidas
+
+
 def _bloque_lineas_de_crisis(lineas: list[dict]) -> str:
     """Sección rotulada con las líneas vigentes (para el turno del usuario)."""
     if not lineas:
@@ -168,9 +188,9 @@ def _bloque_lineas_de_crisis(lineas: list[dict]) -> str:
 def _crisis_lines_system_suffix(lineas: list[dict]) -> str:
     """Bloque que se ANEXA al system prompt de los motores genéricos.
 
-    Misma forma y misma condición que `_voice_mode_system_suffix`
-    (`provider_name != "mabel_gemma4"`): al fine-tune no se le toca el
-    system prompt —está entrenado a ese string exacto—, a Gemini sí se le
+    Misma forma y misma condición que `_voice_mode_system_suffix` (la ficha
+    del motor sin `prompt_fijo`): al fine-tune no se le toca el system
+    prompt —está entrenado a ese string exacto—, a un motor genérico sí se le
     puede anexar.
     """
     if not lineas:
@@ -311,7 +331,7 @@ ERROR_DE_DEGENERACION_SIN_TEXTO = (
     "Mabel se quedó repitiéndose y no llegó a responderte. Vuelve a escribirle cuando quieras."
 )
 
-# La respuesta llegó al tope de fichas del fine-tune (`fine_tune.TOPE_DE_RESPUESTA`,
+# La respuesta llegó al tope de fichas de su ficha (`tope_de_respuesta` en `motores.py`,
 # cambio `seguridad-del-estudiante`, 9.2): lo escrito se conserva, y el cierre dice
 # por qué se queda ahí. Sin nada escrito, es un turno sin respuesta.
 AVISO_DE_LARGO = "La respuesta de Mabel se alargó más de la cuenta y se cortó ahí. Vuelve a escribirle cuando quieras."
@@ -352,6 +372,18 @@ ERROR_DE_TIEMPO_AGOTADO = (
     "La respuesta tardó demasiado. Si Mabel está despertando, espera unos segundos y vuelve a enviar."
 )
 
+# Cuando el problema es de quien opera el servidor y no se pasa esperando: el motor
+# activo no está configurado aquí (`MotorSinConfigurar`), o el proveedor rechaza la
+# clave. Lo dicen el chat y, con el motor sin configurar, el saludo que falla
+# (`_aviso_del_saludo_fallido`): un solo texto para los dos.
+ERROR_DE_CONFIGURACION = "Configuración del modelo no válida. Avisa al administrador."
+
+# Un límite del proveedor, por la frase y no por cuatro letras (ARQ3-01, auditoría del
+# 2026-09-27). Hasta el 2026-10-17 bastaba `"rate"` en el error, y el SDK de Gemini
+# enlaza a «generate-content» cuando bloquea una respuesta: el estudiante leía
+# «límite del proveedor alcanzado» por una respuesta bloqueada.
+_LIMITE_DEL_PROVEEDOR = re.compile(r"\brate[\s_-]?limit|too many requests")
+
 
 def _anotacion_de_corte(corte: dict) -> dict:
     """La clave `corte` de `messages.meta` cuando la envoltura cortó la respuesta.
@@ -360,6 +392,18 @@ def _anotacion_de_corte(corte: dict) -> dict:
     leer ningún contenido. Sin corte no hay clave.
     """
     return {"corte": corte["motivo"]} if corte else {}
+
+
+def con_recordatorio_del_sos(mensaje: str) -> str:
+    """El aviso de un turno que Mabel deja sin respuesta, con el recordatorio del botón SOS.
+
+    B4 del plan de cierre (2026-10-17, dentro del cambio `deteccion-en-dos-capas`):
+    el aviso del límite de mensajes recordaba el SOS y ninguno de los que cierran
+    un turno sin respuesta lo hacía, aunque es el mismo caso: Mabel no contesta, y
+    las líneas del panel SOS no dependen del modelo. Un solo texto,
+    `RECORDATORIO_DEL_SOS`, el del límite.
+    """
+    return f"{mensaje} {RECORDATORIO_DEL_SOS}"
 
 
 def _cierre_sin_respuesta(session_id: uuid.UUID, content: str, save_history: bool, mensaje: str) -> str:
@@ -371,11 +415,66 @@ def _cierre_sin_respuesta(session_id: uuid.UUID, content: str, save_history: boo
     `flujo-del-estudiante`, C5). Es el mismo cierre para los tres casos sin texto
     —el fallo del proveedor, la degeneración y el tope—: los dos cortes lo daban
     sin firma, y el mensaje se perdía (hallazgo de la validación de ⑦, 2026-09-26).
+
+    Y todos terminan con el recordatorio del botón SOS (`con_recordatorio_del_sos`,
+    B4): es el único punto por el que pasan los cuatro caminos.
     """
-    evento = f'"error": {_json_str(mensaje)}'
+    evento = f'"error": {_json_str(con_recordatorio_del_sos(mensaje))}'
     if not save_history:
         evento += f', "firma_usuario": {_json_str(firmar_turno(session_id, "user", content))}'
     return f"{{{evento}}}"
+
+
+@dataclass(frozen=True)
+class SaludoPreparado:
+    """Lo que el saludo necesita para llamar al modelo, leído antes de abrir su stream.
+
+    Lo arma `ChatService.preparar_saludo`, que lee la base y suelta la conexión,
+    y lo consume `generar_saludo` dentro del stream, sin volver a leer nada
+    antes del modelo (R2-5). Cambio `saludo-con-latido`.
+    """
+
+    session_id: uuid.UUID
+    save_history: bool
+    system_prompt: str
+    mensajes: list[dict]
+    # Las líneas del turno, para la guarda de números de la envoltura (decisión 55).
+    lineas: list[dict]
+
+
+class SaludoFallido(Exception):
+    """El proveedor falló al generar el saludo: no hay saludo, y tampoco cuenta como dado.
+
+    No es `None`, que en el stream del saludo significa «no hay saludo que dar» y
+    el cliente lee como «ya se dio». La ruta lo emite como un evento de fallo, y el
+    siguiente intento lo genera (tercera revisión de código, 2026-10-18).
+
+    No hereda de `ValueError` a propósito: la red de `session_router._con_latido`
+    atrapa los `ValueError` y los traduce al texto de los mensajes («No pude enviar
+    tu mensaje…»), que en un saludo sería falso.
+
+    `aviso`: lo que debe leer el estudiante, o `None` si vale el aviso de siempre
+    de su pantalla (`_aviso_del_saludo_fallido`).
+    """
+
+    def __init__(self, aviso: str | None) -> None:
+        super().__init__(aviso or "el saludo falló en el proveedor")
+        self.aviso = aviso
+
+
+def _aviso_del_saludo_fallido(error: ValueError) -> str | None:
+    """Lo que lee el estudiante cuando el saludo falla en el proveedor, o `None`.
+
+    Con `None`, la pantalla da su aviso de siempre: «Mabel no pudo iniciar el
+    saludo», y que le escriba un mensaje en el chat o toque «Hablar» en el modo
+    voz. Vale para un fallo pasajero, porque el mensaje vuelve a llamar al
+    modelo. Con el motor activo sin configurar (`MotorSinConfigurar`), el
+    mensaje fallaría igual: el aviso es el mismo que da el chat para ese fallo,
+    con su recordatorio del botón SOS (`_cierre_sin_respuesta`).
+    """
+    if isinstance(error, MotorSinConfigurar):
+        return con_recordatorio_del_sos(ERROR_DE_CONFIGURACION)
+    return None
 
 
 class ChatService:
@@ -386,14 +485,16 @@ class ChatService:
         preference_repo: PreferenceRepository,
         llm: LLMProvider,
         guardrails=None,
-        provider_name: str = "mabel_gemma4",
+        provider_name: str | None = None,
         config_repo=None,
     ) -> None:
-        """`provider_name` identifica el adapter activo ('mabel_gemma4' o
-        'gemini'). Recibido por inyección desde session_router para que
-        el chat service pueda condicionar comportamientos según el motor
-        sin volver a leer system_config (lo lee el factory una sola vez
-        por request). CR-02/CR-03 (review 2026-05-25): reemplaza una
+        """`provider_name` es el id de la ficha del motor activo (`motores.py`).
+        Recibido por inyección desde session_router para que el chat service
+        tome de esa ficha lo suyo —el prompt, si se le puede anexar algo, la
+        ventana y el tope del título— sin volver a leer system_config (lo lee
+        el factory una sola vez por request). Sin él, el motor por defecto; con
+        un nombre que ninguna ficha declara, un motor sin ajustes
+        (`motores.ficha_de`). CR-02/CR-03 (review 2026-05-25): reemplaza una
         función global estática que rompía el switch admin runtime
         (voice-mode TTS suffix quedaba dead code para Gemini); se retiró
         del todo el 2026-09-26.
@@ -421,7 +522,8 @@ class ChatService:
             llm = ProveedorVigilado(llm)
         self.llm: ProveedorVigilado | None = llm
         self.guardrails = guardrails
-        self.provider_name = provider_name
+        self.motor = ficha_de(provider_name)
+        self.provider_name = provider_name or self.motor.id
         self.config_repo = config_repo
 
     async def _lineas_de_crisis(self) -> list[dict]:
@@ -799,14 +901,14 @@ class ChatService:
             # cada uno como si fuera el primero.
             messages = [*self._contexto_firmado(session_id, contexto), {"role": "user", "content": content}]
 
-        # System prompt: depende del motor.
-        # - Mabel-Gemma4 (fine-tuned): prompt FIJO del entrenamiento. El
+        # System prompt: el de la ficha del motor (`motores.py`).
+        # - Con prompt fijo (el fine-tune): el del entrenamiento, tal cual. El
         #   contexto de la sesión —check-in y líneas de crisis— se inyecta
         #   como prefijo invisible al PRIMER user turn del payload (no aquí).
-        # - Modelos genéricos (Gemini fallback): al system prompt se le
+        # - Sin él (un motor genérico, como Gemini): al system prompt se le
         #   anexan las líneas vigentes, igual que el suffix de modo voz.
-        system_prompt = build_system_prompt(session.checkin_payload, provider_name=self.provider_name)
-        gemma4 = self.provider_name == "mabel_gemma4"
+        system_prompt = self.motor.prompt
+        prompt_fijo = self.motor.prompt_fijo
 
         # Se lee DESPUÉS del pre-filtro (más arriba) a propósito: lo que se
         # inyecta aquí no puede pasar por el filtro de palabras clave. La
@@ -830,7 +932,7 @@ class ChatService:
         # evitar. El docstring de `build_checkin_context_block` ya decía «para
         # AMBOS motores»; llevaba meses siendo falso.
         bloques = [_bloque_checkin(session.checkin_payload)]
-        if gemma4:
+        if prompt_fijo:
             # Al fine-tune no se le añade nada al system prompt: está
             # entrenado a ese string exacto, así que las líneas viajan por la
             # misma vía que el check-in.
@@ -839,18 +941,21 @@ class ChatService:
             # Al motor genérico sí se le puede anexar, igual que el sufijo de
             # modo voz, y ahí las líneas pesan más que dentro del turno.
             system_prompt += _crisis_lines_system_suffix(lineas_crisis)
-        if es_el_fine_tune(self.llm.model_name):
-            # Que el contexto quepa siempre en la ranura de `llama-server` con el
-            # tope de la respuesta (cambio `seguridad-del-estudiante`, 9.2): una
-            # respuesta degenerada guardada la llenaba, y el turno siguiente daba
-            # un 400 o salía vacío. Salen los turnos más viejos. Va antes de
-            # inyectar el contexto de la sesión, que se cuenta aparte, corchete
-            # incluido, y cae en el primer turno que quede.
-            messages = recortar_a_la_ventana(system_prompt, messages, _corchete_de_contexto(bloques))
+        if self.motor.presupuesto_de_entrada is not None:
+            # Que el contexto quepa siempre en la ventana que declara la ficha,
+            # con su tope de respuesta (cambio `seguridad-del-estudiante`, 9.2):
+            # una respuesta degenerada guardada llenaba la ranura de `llama-server`,
+            # y el turno siguiente daba un 400 o salía vacío. Salen los turnos más
+            # viejos. Va antes de inyectar el contexto de la sesión, que se cuenta
+            # aparte, corchete incluido, y cae en el primer turno que quede. Lo
+            # decide la ficha, no el nombre del modelo (`motores-declarados`).
+            messages = recortar_a_la_ventana(
+                system_prompt, messages, _corchete_de_contexto(bloques), self.motor.presupuesto_de_entrada
+            )
         messages = _inject_context_into_first_user_turn(messages, bloques)
 
         if voice_mode:
-            if not gemma4:
+            if not prompt_fijo:
                 # Anexa instrucciones explicitas al system prompt para
                 # que las respuestas suenen naturales en TTS. SOLO se
                 # aplica a modelos genéricos: Mabel-Gemma4 ya fue
@@ -879,6 +984,7 @@ class ChatService:
 
         # Stream from LLM
         start_time = time.time()
+        fin_de_lo_visible = start_time
         full_response = ""
         # Mensaje para el estudiante cuando el proveedor falla DESPUÉS de
         # haber emitido texto. Viaja en el evento de cierre, no como error.
@@ -899,8 +1005,18 @@ class ChatService:
                 system_prompt=system_prompt,
                 usage_sink=usage_sink,
                 corte=corte,
+                # Los números que puede dar Mabel (decisión 55): las mismas líneas
+                # que reconoce la segunda capa. Cualquier otro se corta.
+                lineas=_lineas_reconocidas(lineas_crisis),
+                # Tras un corte, la envoltura sigue leyendo sin soltar nada: la segunda
+                # capa y el posfiltro leen también lo cortado (tercera revisión de lo
+                # integrado, problema 1). El cierre espera a esa lectura.
+                leer_tras_el_corte=True,
             ):
                 full_response += token
+                # La latencia del turno es lo que tardó lo que vio el estudiante, sin
+                # la lectura tras un corte.
+                fin_de_lo_visible = time.time()
                 yield f'{{"token": {_json_str(token)}}}'
 
         except ValueError as e:
@@ -919,13 +1035,18 @@ class ChatService:
             logging.getLogger(__name__).exception("LLM stream failed in chat_service.run_chat — %s", e)
             err_str = str(e)
             err_lower = err_str.lower()
-            if "cold start" in err_lower or "loading model" in err_lower:
+            if isinstance(e, MotorSinConfigurar):
+                # Al motor activo le falta en este servidor lo que necesita
+                # (`motores.FichaDeMotor.lo_que_falta`, 2026-10-18): es de quien
+                # lo opera, y el arranque y el panel ya dicen qué falta.
+                user_msg = ERROR_DE_CONFIGURACION
+            elif "cold start" in err_lower or "loading model" in err_lower:
                 # Va primero: el adaptador se rindió al agotar el plazo del
                 # arranque en frío, y su error nombra el último que vio, que
                 # puede decir «429», «Gateway Timeout» o «timed out». Manda el
                 # plazo (validación del grupo 9 de `seguridad-del-estudiante`).
                 user_msg = ERROR_DE_ARRANQUE_EN_FRIO
-            elif "429" in err_str or "resource_exhausted" in err_lower or "rate" in err_lower:
+            elif "429" in err_str or "resource_exhausted" in err_lower or _LIMITE_DEL_PROVEEDOR.search(err_lower):
                 # Dos cosas muy distintas llegan como 429. Un límite por
                 # minuto se pasa esperando; un tope de gasto del proyecto NO
                 # se pasa nunca hasta que una persona entra en la consola y
@@ -945,11 +1066,12 @@ class ChatService:
                     or "exceeded its monthly" in err_lower
                 )
                 if tope_de_gasto:
+                    # El botón SOS lo recuerda el texto común que se añade al cerrar
+                    # (`con_recordatorio_del_sos`, B4); aquí solo lo propio del caso.
                     user_msg = (
                         "Mabel no está disponible ahora mismo por un límite del servicio, y "
                         "esto no se arregla esperando: ya avisamos a quien puede resolverlo. "
-                        "Si necesitas hablar con alguien ya, pulsa el botón SOS: las líneas de "
-                        "ayuda siguen funcionando."
+                        "Las líneas de ayuda siguen funcionando."
                     )
                 else:
                     user_msg = (
@@ -957,7 +1079,7 @@ class ChatService:
                         "Intenta de nuevo en unos minutos."
                     )
             elif "401" in err_str or "api key" in err_lower:
-                user_msg = "Configuración del modelo no válida. Avisa al administrador."
+                user_msg = ERROR_DE_CONFIGURACION
             elif "timeout" in err_lower or "timed out" in err_lower:
                 user_msg = ERROR_DE_TIEMPO_AGOTADO
             elif "model" in err_lower and ("not found" in err_lower or "404" in err_str):
@@ -1005,8 +1127,9 @@ class ChatService:
             # con un 429 que llegó tras la respuesta completa). Lo que ya
             # llegó se conserva y sigue el camino normal —post-filtro,
             # guardado, titulado—; el fallo se cuenta como `aviso` dentro
-            # del evento de cierre.
-            aviso = user_msg
+            # del evento de cierre. Con el recordatorio del SOS, como cuando no hubo
+            # texto (B4): es el mismo fallo, y el siguiente mensaje puede fallar igual.
+            aviso = con_recordatorio_del_sos(user_msg)
 
         if corte:
             logging.getLogger(__name__).warning(
@@ -1050,7 +1173,7 @@ class ChatService:
             yield _cierre_sin_respuesta(session_id, content, save_history, ERROR_DE_RESPUESTA_VACIA)
             return
 
-        latency_ms = int((time.time() - start_time) * 1000)
+        latency_ms = int((fin_de_lo_visible - start_time) * 1000)
 
         # Post-filter guardrails
         #
@@ -1061,13 +1184,46 @@ class ChatService:
         # revisa bienestar a mano recibía dos filas por el mismo turno.
         # Sigue analizando —de ahí salen las `safety_flags` del mensaje del
         # asistente— pero un turno deja como mucho un evento.
+        #
+        # Lee lo mostrado y, si la envoltura cortó, lo que se llevó el corte
+        # (`texto_cortado`, que no se guarda ni se muestra): sus claves cuentan
+        # igual, venga como venga troceada la respuesta (tercera revisión de lo
+        # integrado, problema 1). Las `safety_flags` pueden llevar entonces una
+        # clave que no está en el texto guardado; nunca el texto.
         post_risk = None
         if self.guardrails:
+            texto_cortado = corte.get("texto_cortado")
             post_risk = await self.guardrails.post_filter(
-                content=full_response,
+                content=f"{full_response}\n\n{texto_cortado}" if texto_cortado else full_response,
                 session_id=session_id,
                 user_id=user_id,
                 record_event=not (pre_risk and pre_risk.get("event_recorded")),
+            )
+
+        # Segunda capa (decisiones 21 y 52 del PO, cambio `deteccion-en-dos-capas`):
+        # si la respuesta de Mabel nombra una línea de crisis y el mensaje no era una
+        # pregunta informativa sobre las líneas, el turno cuenta como evento y el
+        # cierre abre el panel SOS, aunque ninguna clave haya casado. Lee
+        # `full_response`, que es lo que se mostró y se guarda, y es igual con
+        # historial y sin él. El evento solo se escribe si el turno no tiene ya el
+        # suyo: un turno deja como mucho uno. Una clave del prefiltro en el mensaje,
+        # aunque no llegue al umbral, dice que no es una pregunta informativa.
+        derivacion = None
+        if self.guardrails:
+            ya_tiene_evento = bool(
+                (pre_risk and pre_risk.get("event_recorded")) or (post_risk and post_risk.get("event_recorded"))
+            )
+            derivacion = await self.guardrails.filtro_de_derivacion(
+                respuesta=full_response,
+                mensaje=content,
+                lineas=_lineas_reconocidas(lineas_crisis),
+                session_id=session_id,
+                user_id=user_id,
+                registrar=not ya_tiene_evento,
+                claves_en_el_mensaje=bool(pre_risk and pre_risk.get("keywords")),
+                # Las de la lista que se llevó un corte de la envoltura: Mabel derivó a
+                # ellas aunque el estudiante lea la frase del corte (hallazgo 4).
+                lineas_cortadas=corte.get("lineas_cortadas") or (),
             )
 
         assistant_safety_flags = (
@@ -1117,10 +1273,13 @@ class ChatService:
             save_history=save_history,
             user_text=content,
             assistant_text=full_response,
+            lineas=lineas_crisis,
         )
 
         done_payload = f'"done": true, "message_id": {_json_str(assistant_message_id)}, "latency_ms": {latency_ms}'
-        if post_risk and post_risk.get("risk_detected"):
+        # El cliente abre el panel SOS con este campo, en el chat y en el modo voz.
+        # Lo pone una clave en la respuesta (posfiltro) o la derivación de Mabel.
+        if (post_risk and post_risk.get("risk_detected")) or (derivacion and derivacion.get("risk_detected")):
             done_payload += ', "risk_detected": true'
         if nuevo_titulo:
             done_payload += f', "topic_hint": {_json_str(nuevo_titulo)}'
@@ -1141,6 +1300,7 @@ class ChatService:
         save_history: bool,
         user_text: str,
         assistant_text: str,
+        lineas: list[dict] | None = None,
     ) -> str | None:
         """Pone nombre a la conversación tras el primer intercambio.
 
@@ -1168,6 +1328,10 @@ class ChatService:
 
         Nada de esto puede tumbar el envío de un mensaje, así que todo
         error se traga aquí.
+
+        `lineas`, las del turno: un título con un número que no está entre
+        ellas se corta como una respuesta (decisión 55), y un título cortado se
+        descarta. Sin ellas, vale el respaldo nacional.
         """
         if not save_history or not assistant_text:
             return None
@@ -1188,10 +1352,11 @@ class ChatService:
                     }
                 ],
                 system_prompt=SESSION_TITLE_SYSTEM_PROMPT,
-                # Con el fine-tune, el título tiene su propio tope: el servidor
-                # deja la ranura libre en cuanto lo escribe (9.2).
-                config={"max_output_tokens": TOPE_DEL_TITULO} if es_el_fine_tune(self.llm.model_name) else None,
+                # Si la ficha lo declara, el título tiene su propio tope: con el
+                # fine-tune, el servidor deja la ranura libre en cuanto lo escribe (9.2).
+                config={"max_output_tokens": self.motor.tope_del_titulo} if self.motor.tope_del_titulo else None,
                 corte=corte,
+                lineas=_lineas_reconocidas(lineas or []),
             ):
                 partes.append(token)
                 # Un título no ocupa 200 caracteres. Si el modelo se puso a
@@ -1244,6 +1409,36 @@ class ChatService:
         antes_del_modelo: Callable[[], None] | None = None,
         cliente_se_fue: Callable[[], Awaitable[bool]] | None = None,
     ) -> dict | None:
+        """`preparar_saludo` y `generar_saludo` de una vez, para quien no abre un stream.
+
+        La ruta llama a los dos por separado: el primero antes de abrir el stream
+        del saludo, para que sus errores salgan con su código, y el segundo dentro,
+        con su latido (cambio `saludo-con-latido`). El banco de prompts y las
+        pruebas del servicio llaman a este. Como `generar_saludo`, lanza
+        `SaludoFallido` si el proveedor falla.
+        """
+        preparado = await self.preparar_saludo(
+            session_id, user_id, voice_mode=voice_mode, antes_del_modelo=antes_del_modelo
+        )
+        if preparado is None:
+            return None
+        return await self.generar_saludo(preparado, cliente_se_fue=cliente_se_fue)
+
+    async def preparar_saludo(
+        self,
+        session_id: uuid.UUID,
+        user_id: uuid.UUID,
+        voice_mode: bool = False,
+        antes_del_modelo: Callable[[], None] | None = None,
+    ) -> SaludoPreparado | None:
+        """Todo lo del saludo hasta el modelo, o `None` si no hay saludo que dar.
+
+        Va antes de abrir el stream del saludo, como `validate_send` en los
+        mensajes: lo que lanza —el `ValueError` de una sesión ajena o
+        inexistente, y el 429 de R-4 en `antes_del_modelo`— todavía puede salir
+        con su código de estado. Termina con el `commit()` que suelta la conexión
+        antes de esperar al modelo (R2-5).
+        """
         session = await self.get_session(session_id, user_id)
         if session.ended_at is not None:
             return None
@@ -1261,19 +1456,19 @@ class ChatService:
         prefs = await self.preference_repo.get_by_user_id(user_id)
         save_history = prefs.save_history if prefs else False
 
-        system_prompt = build_system_prompt(session.checkin_payload, provider_name=self.provider_name)
-        gemma4 = self.provider_name == "mabel_gemma4"
+        system_prompt = self.motor.prompt
+        prompt_fijo = self.motor.prompt_fijo
 
-        # Mismo reparto que en `send_message`: al motor genérico las líneas
-        # se le anexan al system prompt; a Mabel-Gemma4 se le pasan por el
+        # Mismo reparto que en `send_message`: a un motor sin prompt fijo las
+        # líneas se le anexan al system prompt; al fine-tune se le pasan por el
         # turno del usuario, más abajo. El saludo también las lleva porque
         # es un mensaje entero de Mabel: si el estudiante abre en crisis, la
         # primera cosa que ella diga tiene que poder derivar bien.
         lineas_crisis = await self._lineas_de_crisis()
-        if not gemma4:
+        if not prompt_fijo:
             system_prompt += _crisis_lines_system_suffix(lineas_crisis)
 
-        if voice_mode and not gemma4:
+        if voice_mode and not prompt_fijo:
             # Sin esto, el PRIMER mensaje en voice mode se genera con el
             # prompt de texto (bullets, emojis, parrafos largos) y suena
             # robotico al TTS — primera impresion rota del modo voz.
@@ -1308,8 +1503,8 @@ class ChatService:
             # (code-review #2): sin estos bullets, generate_greeting
             # ignoraría las dimensiones más empáticamente cargadas que
             # el estudiante acaba de reportar (energía baja, agobio
-            # alto, soledad). Aunque build_system_prompt() ya las
-            # inyecta en el system prompt, el greeting_instruction es
+            # alto, soledad). Aunque el check-in también viaja en el
+            # contexto de la sesión, el greeting_instruction es
             # lo que más fuertemente steerea el primer mensaje.
             energy_labels = {1: "sin batería", 2: "baja", 3: "suficiente", 4: "con todo"}
             stress_labels = {1: "nada", 2: "un poco", 3: "bastante", 4: "muchísimo"}
@@ -1372,7 +1567,7 @@ class ChatService:
             )
 
         mensajes_saludo = [{"role": "user", "content": greeting_instruction}]
-        if gemma4:
+        if prompt_fijo:
             # El check-in ya va detallado dentro de `greeting_instruction`,
             # así que aquí solo viajan las líneas.
             mensajes_saludo = _inject_context_into_first_user_turn(
@@ -1389,20 +1584,55 @@ class ChatService:
         # líneas de crisis y esperaba al modelo con la transacción abierta. Va
         # después del límite de R-4: si corta con un 429, no se confirma nada.
         await self.session_repo.db.commit()
+        return SaludoPreparado(
+            session_id=session_id,
+            save_history=save_history,
+            system_prompt=system_prompt,
+            mensajes=mensajes_saludo,
+            lineas=lineas_crisis,
+        )
+
+    async def generar_saludo(
+        self,
+        preparado: SaludoPreparado,
+        cliente_se_fue: Callable[[], Awaitable[bool]] | None = None,
+    ) -> dict | None:
+        """El saludo: el modelo, y después guardarlo con historial o anotarlo sin él.
+
+        Corre dentro del stream del saludo, con su latido. Si quien lo pidió se
+        va, la cancelación llega aquí, esperando al modelo: no se guarda ni se
+        anota nada, y el siguiente intento lo genera (cambio `saludo-con-latido`).
+        No lee la base antes del modelo: lo que necesita viene en `preparado`.
+
+        Si el proveedor falla, lanza `SaludoFallido`: tampoco se guarda ni se anota
+        nada, y queda en el log. Devuelve `None` solo cuando no hay saludo que dar.
+        """
+        session_id = preparado.session_id
+        save_history = preparado.save_history
         start_time = time.time()
         full_response = ""
         usage_sink: dict = {}
         corte: dict = {}
         try:
             async for token in self.llm.generate_stream(
-                messages=mensajes_saludo,
-                system_prompt=system_prompt,
+                messages=preparado.mensajes,
+                system_prompt=preparado.system_prompt,
                 usage_sink=usage_sink,
                 corte=corte,
+                lineas=_lineas_reconocidas(preparado.lineas),
             ):
                 full_response += token
-        except ValueError:
-            return None
+        except ValueError as e:
+            # El proveedor falló: los adaptadores envuelven sus errores en un
+            # `ValueError`, y `MotorSinConfigurar` es uno. Hasta el 2026-10-18 esto
+            # devolvía `None`, que para el cliente es «este saludo ya se dio»: el
+            # estudiante se quedaba sin saludo y sin aviso, y el servidor sin rastro
+            # (tercera revisión de código). Lo que alcanzara a escribir se descarta
+            # entero, como un saludo que degenera, y nada se guarda ni se anota.
+            logging.getLogger(__name__).exception(
+                "Saludo sin generar: el proveedor falló (sesión %s) — %s", session_id, e
+            )
+            raise SaludoFallido(_aviso_del_saludo_fallido(e)) from e
 
         if corte:
             # Como en el envío. Sin historial el saludo no se guarda, y este log

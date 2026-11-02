@@ -10,32 +10,34 @@ Single implementation that works against ANY provider exposing the OpenAI
 - A self-hosted fine-tuned model (vLLM, Ollama, llama.cpp, FastAPI wrapper, …)
 - Any aggregator (OpenRouter, Groq, Together, …)
 
-Switching providers requires changing only the `LLM_BASE_URL`, `LLM_API_KEY`
-and `LLM_MODEL` env vars — no code change. La identidad de Mabel (nunca
-exponer el modelo subyacente) la garantiza `prompts.build_system_prompt`,
-upstream del adapter.
+Qué servidor, qué modelo, qué clave y qué ajustes los declara la ficha del motor
+(`motores.py`, cambio `motores-declarados`): un servidor compatible nuevo es una
+ficha nueva, sin tocar este archivo. La identidad de Mabel (nunca exponer el
+modelo subyacente) la cuidan el prompt de la ficha y el filtro de salida
+(`vigilancia.py`), upstream del adapter.
 
 COLD START handling: Modal.com serverless apaga el worker tras 5 min idle.
 Mientras el modelo carga, `llama-server` devuelve HTTP 503 con `Loading
-model`, y el adapter reintenta hasta un plazo total
-(`COLD_START_DEADLINE_SECONDS`), que acota también los reintentos por errores
+model`, y el adapter reintenta hasta el plazo total que declara la ficha
+(`plazo_del_arranque_en_frio_s`), que acota también los reintentos por errores
 transitorios. Cualquier otro 503 (rate limit, hard error) burbujea como
 ValueError.
 
-Con el fine-tune (`fine_tune.es_el_fine_tune`), cada petición apaga el
-razonamiento del servidor y lleva un tope de fichas (decisiones del PO del
-2026-09-26, ver `fine_tune.py`).
+Si la ficha lo declara, cada petición apaga el razonamiento oculto del servidor
+(`sin_razonamiento`) y lleva un tope de fichas (`tope_de_respuesta`). Hasta el
+2026-10-17 se encendía si el modelo empezaba por `mabel-gemma4`; ahora lo lleva la
+ficha, con cualquier nombre de modelo.
 """
 
 import asyncio
+import copy
 import logging
 import time
 from collections.abc import AsyncGenerator
 
 from openai import APIStatusError, AsyncOpenAI
 
-from app.core.config import settings
-from app.services.llm.fine_tune import SIN_RAZONAMIENTO, TOPE_DE_RESPUESTA, es_el_fine_tune
+from app.services.llm.motores import Adaptador, FichaDeMotor, primera_con
 
 logger = logging.getLogger(__name__)
 
@@ -44,12 +46,11 @@ logger = logging.getLogger(__name__)
 # «Loading model» hasta un plazo TOTAL, y no un número de intentos: los arranques
 # medidos contra Modal el 2026-09-26 van de 139 a 201 s hasta la primera palabra,
 # y con 8 intentos de 10 s el adaptador se rindió a los 86 s en uno de ellos.
-# El plazo queda por debajo del tope del perfil frío de la interfaz
-# (`frontend/src/constants/llmWait.ts`): el estudiante tiene que ver el aviso del
-# servidor, no el de la espera fallida (`test_la_interfaz_espera_mas_que_el_servidor`),
-# y por encima del arranque más lento medido
-# (`test_se_espera_el_arranque_mas_lento_medido`).
-COLD_START_DEADLINE_SECONDS = 225
+# El plazo es de cada motor y lo declara su ficha (`plazo_del_arranque_en_frio_s`;
+# el de Mabel v1, 225 s, con su porqué en `motores.py`). Tiene que quedar por debajo
+# del tope del perfil frío de la interfaz (`frontend/src/constants/llmWait.ts`), y lo
+# comprueba `test_la_interfaz_espera_mas_que_el_servidor` contra el plazo más largo
+# declarado. Aquí queda cada cuánto se reintenta, que no es de ningún motor.
 COLD_START_RETRY_INTERVAL_SECONDS = 5
 # El reloj, la espera y el tope de espera de cada petición, por nombre, para que
 # las pruebas los sustituyan sin esperar de verdad.
@@ -94,24 +95,25 @@ def _is_loading_model(error: APIStatusError) -> bool:
 
 
 class OpenAICompatAdapter:
-    def __init__(self) -> None:
-        # `effective_llm_api_key` falls back to GEMINI_API_KEY when LLM_API_KEY
-        # is empty — covers legacy .env files that only define the old name.
+    def __init__(self, ficha: FichaDeMotor | None = None) -> None:
+        # Sin ficha, la primera declarada con este adaptador: así lo construyen
+        # las pruebas y los guiones que no eligen motor.
+        self.ficha = ficha or primera_con(Adaptador.COMPATIBLE_CON_OPENAI)
         self._client = AsyncOpenAI(
-            api_key=settings.effective_llm_api_key,
-            base_url=settings.LLM_BASE_URL,
-            timeout=settings.LLM_TIMEOUT_MS / 1000,
+            api_key=self.ficha.clave_efectiva(),
+            base_url=self.ficha.direccion_efectiva(),
+            timeout=self.ficha.tiempo_de_espera_efectivo_ms() / 1000,
             # max_retries=0 porque manejamos retries manualmente: el
             # SDK no diferencia 503 "modelo cargando" (esperar) de 503
             # "servicio caído" (avisar). Lo nuestro distingue por
             # status_code + body.
             max_retries=0,
         )
-        self._model = settings.LLM_MODEL
+        self._model = self.ficha.modelo_efectivo()
 
     @property
     def model_name(self) -> str:
-        """`LLM_MODEL`: el mismo nombre que viaja en cada petición (T-1)."""
+        """El modelo de la ficha: el mismo nombre que viaja en cada petición (T-1)."""
         return self._model
 
     async def generate_stream(
@@ -141,13 +143,16 @@ class OpenAICompatAdapter:
             # Both OpenAI and Gemini's OpenAI-compat endpoint honor this option.
             "stream_options": {"include_usage": True},
         }
-        if es_el_fine_tune(self._model):
+        if self.ficha.sin_razonamiento:
             # Sin esto, `llama-server` decide si razona, y razonaba en oculto y
-            # en inglés en 10 de 36 respuestas del A/B; y sin tope (`n_predict`
-            # −1) una degeneración llenaba la ranura (`fine_tune.py`). Solo al
-            # fine-tune: otro endpoint podría rechazar el campo.
-            kwargs["extra_body"] = SIN_RAZONAMIENTO
-            kwargs["max_tokens"] = TOPE_DE_RESPUESTA
+            # en inglés en 10 de 36 respuestas del A/B (la ficha de Mabel v1 en
+            # `motores.py`). Solo si la ficha lo declara: la capa compatible de
+            # Gemini rechaza con un 400 los campos que no conoce. Una copia, para
+            # que nada de la petición toque la ficha.
+            kwargs["extra_body"] = copy.deepcopy(self.ficha.sin_razonamiento)
+        if self.ficha.tope_de_respuesta:
+            # Sin tope (`n_predict` −1), una degeneración llenaba la ranura.
+            kwargs["max_tokens"] = self.ficha.tope_de_respuesta
         if config:
             if "temperature" in config:
                 kwargs["temperature"] = config["temperature"]
@@ -188,7 +193,8 @@ class OpenAICompatAdapter:
         """Crea el stream con tolerancia al arranque en frío y a errores transitorios.
 
         Dos políticas de reintento según el error, las dos dentro de un plazo
-        TOTAL, `COLD_START_DEADLINE_SECONDS`, que corre desde la primera petición:
+        TOTAL, el `plazo_del_arranque_en_frio_s` de la ficha, que corre desde la
+        primera petición:
 
         1) 503 «Loading model» (`_is_loading_model`), el patrón del arranque en
            frío de Modal: se reintenta cada `COLD_START_RETRY_INTERVAL_SECONDS`
@@ -203,7 +209,8 @@ class OpenAICompatAdapter:
         traduce a su aviso (`ERROR_DE_ARRANQUE_EN_FRIO`). Otros errores (4xx
         no-429, 5xx no-503/502/504, red) suben tras un solo intento.
         """
-        deadline = _clock() + COLD_START_DEADLINE_SECONDS
+        plazo = self.ficha.plazo_del_arranque_en_frio_s
+        deadline = _clock() + plazo
         attempts = 0
         last_err: Exception | None = None
 
@@ -231,8 +238,7 @@ class OpenAICompatAdapter:
                     await _sleep(wait)
 
         raise ValueError(
-            f"LLM cold start no respondió en el plazo de {COLD_START_DEADLINE_SECONDS} s "
-            f"({attempts} intentos). Último error: {last_err}"
+            f"LLM cold start no respondió en el plazo de {plazo} s ({attempts} intentos). Último error: {last_err}"
         )
 
     async def _try_create_with_transient_retry(self, kwargs: dict, deadline: float):

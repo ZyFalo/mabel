@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import type { Locator, Page } from '@playwright/test'
 
 /**
@@ -17,6 +19,22 @@ export const TAMANOS = [
   { nombre: 'iPhone Pro Max (430)', width: 430, height: 932 },
   { nombre: 'Frontera de diseño (768)', width: 768, height: 1024 },
 ] as const
+
+const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
+let fuenteDeAxe: string | undefined
+
+/**
+ * Pone axe-core en la página (`window.axe`).
+ *
+ * Con `page.evaluate` y no con `page.addScriptTag`: este crea un `<script>` en
+ * línea, y la política de contenido de la aplicación servida (`script-src 'self'`,
+ * proyecto `build`) lo bloquea. `evaluate` va por el protocolo del navegador, que
+ * la política no limita, y funciona igual contra el servidor de Vite.
+ */
+export async function inyectarAxe(page: Page) {
+  fuenteDeAxe ??= readFileSync(AXE, 'utf8')
+  await page.evaluate(fuenteDeAxe)
+}
 
 /** Entra con una cuenta de estudiante sembrando el token, sin pasar por el formulario. */
 export async function entrarComoEstudiante(page: Page, email: string, password: string) {
@@ -245,6 +263,35 @@ export async function crearSesion(page: Page, token: string): Promise<string> {
   })
   if (!res.ok()) throw new Error(`no se pudo crear la sesión: ${res.status()}`)
   return (await res.json()).id as string
+}
+
+/**
+ * Lo que responde `POST /sessions/{id}/greeting`, para simularlo con `route.fulfill`.
+ *
+ * Desde el cambio `saludo-con-latido` es un stream de eventos: latidos
+ * (`: keepalive`) mientras el modelo no responde, y un solo evento `data:` con
+ * `{"greeting": …}`. Una simulación con el JSON de antes ya no es el contrato,
+ * y el cliente la toma por un stream cortado: avisa de que Mabel no pudo
+ * saludar.
+ */
+export function respuestaDelSaludo(greeting: unknown) {
+  return {
+    status: 200,
+    contentType: 'text/event-stream',
+    body: `: keepalive\n\ndata: ${JSON.stringify({ greeting })}\n\n`,
+  }
+}
+
+/** El evento del saludo leído del cuerpo de su stream, como lo lee el cliente. */
+export function eventoDelSaludo(cuerpo: string): unknown {
+  const eventos = cuerpo
+    .split('\n')
+    .filter((linea) => linea.startsWith('data: '))
+    .map((linea) => JSON.parse(linea.slice(6)))
+  if (eventos.length !== 1) {
+    throw new Error(`el stream del saludo trajo ${eventos.length} eventos: ${cuerpo}`)
+  }
+  return eventos[0]
 }
 
 /**

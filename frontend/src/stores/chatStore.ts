@@ -1,5 +1,8 @@
 import { create } from 'zustand'
+import type { AxiosResponseHeaders } from 'axios'
 import apiClient, { atenderErrorDeSesion } from '../api/client'
+import { RECORDATORIO_DEL_SOS } from '../constants/recordatorioDelSos'
+import { estadoDeError, formatApiError } from '../utils/apiError'
 import { useToastStore } from './toastStore'
 
 interface Session {
@@ -90,6 +93,108 @@ export function esSaludoSinGuardar(saludo: unknown): saludo is SaludoSinGuardar 
   return s.id === null && typeof s.content === 'string' && s.content.length > 0
 }
 
+/**
+ * El saludo no llegó: su stream terminó sin el evento del saludo, o con uno de
+ * error. Las pantallas lo tratan como cualquier fallo del saludo: terminan la
+ * espera y avisan (cambio `saludo-con-latido`).
+ */
+export class SaludoSinRespuesta extends Error {
+  /**
+   * El aviso que mandó el servidor con el fallo (`{"error": "…"}`), o `null`:
+   * entonces cada pantalla da el suyo. Desde la tercera revisión de código
+   * (2026-10-18), el servidor lo manda cuando el motor activo no está
+   * configurado, porque ahí «escríbele un mensaje» sería falso: el mensaje
+   * fallaría igual.
+   */
+  readonly aviso: string | null
+
+  constructor(aviso: string | null = null) {
+    super('El saludo no llegó: su stream terminó sin el saludo.')
+    this.name = 'SaludoSinRespuesta'
+    this.aviso = aviso
+  }
+}
+
+/**
+ * Lo que dice una pantalla cuando el saludo falla: con un 429 (R-4), cuánto
+ * esperar; si el servidor mandó su aviso con el fallo, ese; si no, `porDefecto`,
+ * el de la pantalla («Mabel no pudo iniciar el saludo…»).
+ */
+export function avisoDelSaludoFallido(error: unknown, porDefecto: string): string {
+  if (estadoDeError(error) === 429) return formatApiError(error, porDefecto)
+  if (error instanceof SaludoSinRespuesta && error.aviso) return error.aviso
+  return porDefecto
+}
+
+/**
+ * El saludo del cuerpo de `POST /sessions/{id}/greeting`.
+ *
+ * Desde el cambio `saludo-con-latido`, la respuesta es un stream de eventos: un
+ * latido (`: keepalive`) cada 15 s mientras el modelo no responde, para que el
+ * proxy no corte la espera de un arranque en frío, y un solo evento `data:` con
+ * `{"greeting": …}`. Devuelve `greeting`: el saludo, o `null` si no hay saludo
+ * que dar. Sin ese evento, o con uno de error, lanza `SaludoSinRespuesta`; si el
+ * proveedor falló, el evento es `{"error": …}`, y su aviso viaja en el error.
+ */
+export function leerSaludoDelFlujo(cuerpo: unknown): unknown {
+  let evento: unknown = null
+  if (typeof cuerpo === 'string') {
+    for (const linea of cuerpo.split('\n')) {
+      if (!linea.startsWith('data: ')) continue
+      try {
+        evento = JSON.parse(linea.slice(6))
+      } catch {
+        // Una línea que no es JSON no es el evento del saludo.
+      }
+    }
+  }
+  if (typeof evento !== 'object' || evento === null || !('greeting' in evento)) {
+    const aviso = (evento as { error?: unknown } | null)?.error
+    throw new SaludoSinRespuesta(typeof aviso === 'string' && aviso.trim() ? aviso : null)
+  }
+  return (evento as { greeting: unknown }).greeting
+}
+
+/**
+ * El cuerpo de la respuesta del saludo, antes de que lo vea nadie.
+ *
+ * El 200 es un stream de eventos y se queda como texto (`leerSaludoDelFlujo`).
+ * Cualquier otra respuesta —el 404, el 403 o el 429— llega en JSON y se
+ * descodifica: así el interceptor ve el `consent_status` de un 403 y
+ * `formatApiError` lee el `detail` de un 429, como en el resto de la aplicación.
+ */
+function cuerpoDelSaludo(datos: unknown, cabeceras?: AxiosResponseHeaders): unknown {
+  if (typeof datos !== 'string') return datos
+  const tipo = String(cabeceras?.get('content-type') ?? '')
+  if (!tipo.includes('json')) return datos
+  try {
+    return JSON.parse(datos)
+  } catch {
+    return datos
+  }
+}
+
+/**
+ * Pide el saludo de una conversación y devuelve `greeting`: el saludo, o `null`.
+ *
+ * Con axios, como el resto de la aplicación, y no con `fetch` como los
+ * mensajes: no hace falta leer a trozos un solo evento, y así los errores pasan
+ * por el interceptor (el 401 y el 403 de consentimiento). El cuerpo llega
+ * entero al terminar el stream; los latidos ya hicieron su trabajo por el
+ * camino, que es mantener viva la conexión.
+ */
+export async function pedirSaludo(
+  sessionId: string,
+  opts?: { voiceMode?: boolean },
+): Promise<unknown> {
+  const res = await apiClient.post(
+    `/sessions/${sessionId}/greeting${opts?.voiceMode ? '?voice_mode=true' : ''}`,
+    undefined,
+    { responseType: 'text', transformResponse: [cuerpoDelSaludo] },
+  )
+  return leerSaludoDelFlujo(res.data)
+}
+
 interface ChatState {
   sessions: Session[]
   currentSession: Session | null
@@ -139,7 +244,40 @@ interface ChatState {
   endSession: (sessionId: string) => Promise<void>
   loadPreferences: () => Promise<void>
   clearRisk: () => void
+  /**
+   * Deja el almacén como al entrar sin conversaciones: lo que tenía de ellas
+   * (la lista, la que se mira, el hilo, los saludos pendientes, lo que se
+   * estaba escribiendo o cargando…) vuelve a su valor inicial. Lo llama «Borrar
+   * todas mis conversaciones» cuando el servidor ya las borró.
+   *
+   * Vacía TODO lo que el almacén declara, sin una lista de campos aquí: un campo
+   * nuevo con datos de una conversación queda cubierto sin acordarse de
+   * añadirlo. Lo único que sobrevive es `saveHistoryEnabled`, que es la
+   * preferencia «guardar historial» y no un dato de ninguna conversación.
+   * `stores/__pruebas__/vaciar-historial.test.ts` lo vigila campo por campo.
+   */
+  vaciarHistorial: () => void
 }
+
+/**
+ * El turno se cerró sin respuesta de Mabel: el servidor recibió el mensaje, pero
+ * cerró con un `error` (el proveedor falló, la respuesta se cortó o salió vacía), o
+ * la conexión se cortó a mitad. `message` es el aviso entero, con el recordatorio
+ * del botón SOS, y se muestra tal cual: no es que el mensaje no se enviara.
+ */
+export class TurnoSinRespuesta extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'TurnoSinRespuesta'
+  }
+}
+
+/**
+ * Lo que se lee cuando la conexión se corta mientras llega la respuesta: el único
+ * aviso de un turno sin respuesta que pone el cliente. Antes se veía el error del
+ * navegador, en inglés («network error», «Load failed»).
+ */
+export const AVISO_DE_CONEXION_CORTADA = `Se cortó la conexión con Mabel y su respuesta no llegó. Vuelve a escribirle en un momento. ${RECORDATORIO_DEL_SOS}`
 
 /**
  * El mensaje no llegó al servidor: lo rechazó antes de empezar a responder.
@@ -408,7 +546,17 @@ export const useChatStore = create<ChatState>((set) => ({
       let pendiente = ''
 
       while (true) {
-        const { done, value } = await reader.read()
+        let leido: ReadableStreamReadResult<Uint8Array>
+        try {
+          leido = await reader.read()
+        } catch {
+          // La conexión se cortó mientras llegaba la respuesta: el mensaje sí
+          // llegó al servidor, la respuesta no llegó aquí. El aviso es del
+          // cliente, en español y con el recordatorio del SOS (B4); antes se
+          // leía el error del navegador, en inglés.
+          throw new TurnoSinRespuesta(AVISO_DE_CONEXION_CORTADA)
+        }
+        const { done, value } = leido
         if (done) break
 
         // Una lectura puede cortar una línea por la mitad: la última,
@@ -476,7 +624,10 @@ export const useChatStore = create<ChatState>((set) => ({
               if (typeof data.aviso === 'string' && data.aviso && enPantalla()) {
                 useToastStore.getState().addToast({ type: 'info', message: data.aviso })
               }
-              // Post-filter risk detected
+              // Riesgo en la respuesta: una clave (posfiltro) o la segunda capa,
+              // que reconoce cuándo Mabel deriva a una línea de crisis aunque
+              // ninguna clave haya casado (cambio `deteccion-en-dos-capas`). El
+              // chat y el modo voz abren el panel SOS con esta misma señal.
               if (data.risk_detected) {
                 updates.riskDetected = true
               }
@@ -546,7 +697,9 @@ export const useChatStore = create<ChatState>((set) => ({
                 }))
               }
               if (enPantalla()) set({ streamingText: '', isStreaming: false })
-              throw new Error(data.error)
+              // El aviso del servidor ya es una frase entera, con el
+              // recordatorio del SOS: se muestra tal cual.
+              throw new TurnoSinRespuesta(data.error)
             }
           } catch (e) {
             if (e instanceof SyntaxError) continue
@@ -605,5 +758,10 @@ export const useChatStore = create<ChatState>((set) => ({
 
   clearRisk: () => {
     set({ riskDetected: false })
+  },
+
+  vaciarHistorial: () => {
+    const { saveHistoryEnabled } = useChatStore.getState()
+    set({ ...useChatStore.getInitialState(), saveHistoryEnabled })
   },
 }))

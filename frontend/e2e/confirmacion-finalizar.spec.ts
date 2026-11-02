@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './fixtures'
 import { entrarComoEstudiante, crearSesion } from './apoyo'
 
 const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'

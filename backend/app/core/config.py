@@ -22,17 +22,29 @@ class Settings(BaseSettings):
     # silencio todos los seudónimos ya exportados. Ver
     # `app/core/anonimizacion.py`.
     EXPORT_PSEUDONYM_KEY: str = ""
-    # --- LLM provider selection (OpenAI-compatible by default) -----------
-    # `openai_compat` works for: Gemini OpenAI-compat endpoint, OpenAI,
-    # vLLM/Ollama, OpenRouter, or any service exposing /v1/chat/completions.
-    # `gemini_native` keeps the legacy `google-generativeai` SDK as fallback.
-    LLM_PROVIDER: str = "openai_compat"
+    # --- LLM: el motor que responde lo decide el panel -------------------
+    # Cada motor es una ficha declarada en `app/services/llm/motores.py`, y el
+    # activo es `system_config.llm_provider_active`. `LLM_PROVIDER` solo cuenta
+    # sin base de datos o con un valor desconocido en ella: el id de una ficha o
+    # uno de sus alias (`openai_compat`, `gemini_native`). Vacía, el motor por
+    # defecto del registro, que es lo mismo que daba `openai_compat`.
+    LLM_PROVIDER: str = ""
     # `LLM_FLAVOR` se retiró el 2026-09-26 (cambio `limpieza-previa`): nada la
     # leía desde que el prompt lo decide el proveedor activo. Un `.env` que la
     # conserve no arranca (`extra_forbidden`); basta con borrar la línea.
-    LLM_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    # Las cuatro de abajo las lee la ficha de Mabel-Gemma4 v1, y las tres de
+    # `GEMINI_*` la de Gemini (`motores.py`, `DelEntorno`). En producción,
+    # `LLM_BASE_URL` apunta a Modal, `LLM_MODEL` es el alias del fine-tune y
+    # `LLM_TIMEOUT_MS` vale 180000 (`docs/DEPLOY_RUNBOOK.md` §3.4).
+    # Sin `LLM_BASE_URL`, la ficha de Mabel queda sin configurar: no se usa, el
+    # arranque lo avisa y el panel no deja elegirla. Hasta el 2026-10-18 apuntaba
+    # por defecto al endpoint compatible de Gemini, que rechaza con un 400 los
+    # ajustes del fine-tune, y un clon nuevo fallaba en cada mensaje. Con solo una
+    # clave de Gemini: `GEMINI_API_KEY` y `LLM_PROVIDER=gemini` (docs/LOCAL_DEV_SETUP.md).
+    LLM_BASE_URL: str = ""
     LLM_API_KEY: str = ""
-    LLM_MODEL: str = "gemini-2.5-flash"
+    # El alias del fine-tune en el servidor de Modal.
+    LLM_MODEL: str = "mabel-gemma4-e4b-Q4_K_M"
     LLM_TIMEOUT_MS: int = 30000
     # --- Legacy Gemini-native config (kept for the fallback adapter) -----
     GEMINI_API_KEY: str = ""

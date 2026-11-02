@@ -42,17 +42,17 @@ DATABASE_URL=postgresql+asyncpg://mabel:mabel_dev@localhost:5433/mabel_ia
 # JWT — generar uno random (NO usar el de producción)
 JWT_SECRET=$(openssl rand -hex 32)
 
-# LLM (default apunta a Gemini OpenAI-compat; OK para desarrollo si tienes API key).
-# Ojo: el motor lo elige `system_config.llm_provider_active` (Configuración en el
-# panel), no estas variables. Con el valor sembrado, `mabel_gemma4`, esta
-# configuración manda a Gemini el prompt del fine-tune; para el prompt genérico,
-# elige Gemini en el panel y define GEMINI_API_KEY.
-LLM_PROVIDER=openai_compat
-LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-LLM_API_KEY=<tu-gemini-api-key>
-# Con Modal, el id del fine-tune: tiene que empezar por mabel-gemma4 (ver abajo).
-LLM_MODEL=gemini-2.5-flash
-LLM_TIMEOUT_MS=30000
+# LLM, con solo una clave de Gemini (lo más simple en local). Qué motor
+# responde lo decide el panel (Configuración → Modelo de lenguaje): cada motor
+# es una ficha declarada en backend/app/services/llm/motores.py, y estas
+# variables las lee la ficha que las declara. La migración 013 deja activa la
+# de Mabel-Gemma4 v1, pero sin LLM_BASE_URL está sin configurar, y entonces
+# responde la que diga LLM_PROVIDER: aquí, Gemini. No hace falta tocar el panel.
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=<tu-gemini-api-key>
+GEMINI_MODEL=gemini-2.5-flash
+# La ficha de Mabel-Gemma4 v1 lee las LLM_*: déjalas sin poner (para Modal,
+# ver abajo).
 
 # Correo saliente (opcional) — sin RESEND_API_KEY no se envía nada y el
 # flujo de recuperación funciona igual: crea el token y no lo entrega.
@@ -67,9 +67,15 @@ LLM_TIMEOUT_MS=30000
 # órdenes (§4.3).
 ```
 
-**Para usar Mabel-Gemma4 vía Modal localmente**: cambiar `LLM_BASE_URL=https://<modal-url>/v1`, `LLM_API_KEY=<modal-token>` y `LLM_MODEL=mabel-gemma4-e4b-Q4_K_M`, y dejar `mabel_gemma4` como proveedor activo (Configuración del panel; `LLM_PROVIDER` es solo el respaldo). **`LLM_MODEL` tiene que empezar por `mabel-gemma4`**: de ese prefijo depende que el adaptador apague el razonamiento oculto del fine-tune y le ponga su tope de 1000 fichas, y que el chat recorte el contexto a su ranura (`docs/BACKEND_SERVICES.md` §4.3.bis). Con otro id el servidor responde igual, pero sin esas tres cosas, y nada avisa. `LLM_FLAVOR` ya no existe (se retiró el 2026-09-26): si tu `.env` la conserva, el backend no arranca (`extra_forbidden`) hasta que borres la línea. Aplica el arranque en frío: de dos a tres minutos hasta la primera palabra tras más de 5 min sin tráfico (medido el 2026-09-26, de 139 a 201 s; cifras en `frontend/src/constants/llmWait.ts`).
+**Si arranca sin un motor que responda**, el backend lo dice al arrancar, una línea por cada motor declarado sin configurar: «El motor «Mabel-Gemma4 v1» (mabel_gemma4) no está configurado en este servidor: falta LLM_BASE_URL…». Un motor así no responde (el chat pide avisar al administrador), no se sondea (el chip queda en «no disponible») y el panel no deja elegirlo; si la base lo tiene activo, responde el de `LLM_PROVIDER`. Hasta el 2026-10-18, `LLM_BASE_URL` apuntaba por defecto al endpoint de Gemini compatible con OpenAI, y un clon nuevo, con la ficha de Mabel activa, fallaba en cada mensaje (el párrafo de abajo dice por qué). Una dirección que no sea http(s) de verdad, como el marcador `https://<workspace>--…` de `.env.example`, cuenta como sin poner.
 
-**Para correr sin LLM**: dejar `LLM_API_KEY` vacío. El backend arranca pero los endpoints de chat devolverán 5xx hasta configurar.
+**Para usar Mabel-Gemma4 vía Modal localmente**: `LLM_BASE_URL=https://<modal-url>/v1` (con eso, su ficha queda configurada y manda el motor activo de la base: `LLM_PROVIDER` ya no pinta nada), `LLM_MODEL` si el alias del fine-tune en tu servidor no es el de producción (`mabel-gemma4-e4b-Q4_K_M`, que es el valor por defecto), `LLM_TIMEOUT_MS=180000` para el arranque en frío, y Mabel-Gemma4 v1 como motor activo (Configuración del panel). `LLM_API_KEY=sin-clave`: el servidor de Modal no exige clave (riesgo aceptado, decisión 9, `docs/DEPLOY_RUNBOOK.md` §4.3); cualquier texto no vacío que no sea un secreto, y nunca el token de tu cuenta de Modal. Los ajustes del fine-tune —sin razonamiento oculto, tope de 1000 fichas y el recorte del contexto a su ranura— los lleva su ficha (`docs/BACKEND_SERVICES.md` §4.2.bis); hasta el 2026-10-17 dependían de que `LLM_MODEL` empezara por `mabel-gemma4`, y ahora el alias es libre. `LLM_FLAVOR` ya no existe (se retiró el 2026-09-26): si tu `.env` la conserva, el backend no arranca (`extra_forbidden`) hasta que borres la línea. Aplica el arranque en frío: de dos a tres minutos hasta la primera palabra tras más de 5 min sin tráfico (medido el 2026-09-26, de 139 a 201 s; cifras en `frontend/src/constants/llmWait.ts`).
+
+**No apuntes la ficha de Mabel al endpoint de Gemini** (cambio `motores-declarados`, 2026-10-17). Hasta entonces se podía dejar `mabel_gemma4` activo con `LLM_BASE_URL` en el endpoint de Gemini compatible con OpenAI y un modelo de Gemini: los ajustes del fine-tune se encendían por el nombre del modelo, y con ese nombre no se mandaban. Ahora los lleva la ficha, y la capa compatible de Gemini responde 400 a un campo que no conoce, como `chat_template_kwargs` («Invalid JSON payload… Cannot find field»): el chat da error. **Para desarrollar contra Gemini, usa su ficha**: `LLM_PROVIDER=gemini` sin `LLM_BASE_URL`, como en el bloque de arriba, o elige Gemini en el panel. Su ficha usa `GEMINI_API_KEY` y, si va vacía, `LLM_API_KEY`. Para las e2e, el backend apunta la ficha de Mabel al modelo falso (`LLM_BASE_URL=http://127.0.0.1:8031/v1`, `docs/TESTING_STRATEGY.md`), que ignora los campos que no usa.
+
+**Para probar otro modelo** (Ollama, vLLM, otro servidor compatible con OpenAI): añádele una ficha y sigue `docs/COMO_CONECTAR_OTRO_MODELO.md`.
+
+**Para correr sin LLM**: no pongas ninguna clave ni `LLM_BASE_URL`. El backend arranca y avisa de la ficha de Mabel sin configurar; el chat responde con el aviso de configuración hasta que configures un motor.
 
 ---
 
@@ -81,6 +87,8 @@ docker compose ps           # debe mostrar el container running
 ```
 
 Si tienes otro Postgres en 5433, edita `docker-compose.yml` para usar otro puerto y ajusta `DATABASE_URL`.
+
+**La base solo escucha en tu máquina.** La compose publica el puerto en `127.0.0.1` (`127.0.0.1:5433:5432`), no en todas las interfaces: la contraseña de esa base (`mabel_dev`) está en el repositorio, y desde otra máquina de la red no se tiene que poder entrar con ella. Si algún día necesitas alcanzarla desde otro equipo, usa un túnel (`ssh -L`) y no vuelvas a publicarla abierta; `backend/tests/test_proteccion_de_secretos.py` falla si un puerto de la compose no empieza por `127.0.0.1:`. Ya estaba levantada con la configuración anterior: `docker compose up -d` la recrea con el puerto nuevo.
 
 ---
 
@@ -195,7 +203,7 @@ python -m scripts.redact_old_message_ids
 # [redact_message_ids] redacted message_id from 0 safety_events older than 30 days
 ```
 
-Para probar con data: seed 6 safety_events sembrados (4 viejos + 2 recientes) — ver `docs/DATA_RETENTION_POLICY.md` §10 (smoke test inline).
+Para probarlo con datos no hace falta sembrar nada a mano: `backend/tests/postgres/test_cron_l2_en_postgres.py` crea los eventos (viejos, recientes, con la clave nula, sin payload), lanza este mismo comando y comprueba la salida y las filas; `docs/DATA_RETENTION_POLICY.md` §10 dice qué cubre y §9.bis de este documento cómo correrlo.
 
 ---
 
@@ -218,6 +226,26 @@ cd frontend && npm run build
 # Output en frontend/dist/ — esto es lo que el Dockerfile copia a /app/static
 ```
 
+### 8.bis El gancho de pre-commit y los secretos
+
+Cada clon instala el gancho **una vez** (los ganchos de git no se versionan, así que un clon nuevo no lo trae):
+
+```bash
+bash scripts/install_pre_commit_hook.sh     # idempotente; desde un worktree también vale
+```
+
+Antes de cada commit hace dos cosas:
+
+1. **Bloquea si lo preparado trae un secreto.** Corre `python3 scripts/buscar_secretos.py --preparado` sobre el **índice** (lo que `git commit` guardaría, no el archivo del disco), toque o no documentos. Busca claves de proveedor (Google, OpenAI, Anthropic, Resend, Modal, GitHub, Hugging Face…), JWT, claves privadas, URL con `usuario:clave@` y un hexadecimal largo asignado a un `*SECRET*` o una `*KEY*`. Un hallazgo (salida 1) y no haber podido comprobar (salida 2) detienen el commit.
+2. **Avisa de referencias rotas en los documentos**, si el commit toca `docs/`, `CLAUDE.md` o un agente. Esta parte no bloquea: las violaciones las bloquea el CI.
+
+**Si encuentra algo**, el aviso dice archivo, línea y tipo, y del valor solo su longitud y, como mucho, los primeros caracteres: nunca el valor ni la línea. Qué hacer:
+- *Es una clave real*: quítala del archivo, vuelve a prepararlo (`git add`) y **rótala** en el servicio que la emitió. Si ya la habías subido, el historial la conserva: no basta con borrarla.
+- *Es un marcador o un valor de prueba*: escribe un marcador entre ángulos (`<contraseña>`, `<clave-del-servidor-del-modelo>`), que nunca se bloquea. Si de verdad tiene que ser un valor, añádelo a la lista de permitidos de `scripts/buscar_secretos.py` **con su porqué** (la lista es exacta, sin comodines, y una prueba lo exige).
+- Saltarse el gancho (`git commit --no-verify`) solo mueve el aviso al CI, que corre la misma comprobación sobre el árbol entero (`docs/TESTING_STRATEGY.md` §5) y también bloquea.
+
+Sin instalar el gancho también puedes mirar a mano: `python3 scripts/buscar_secretos.py --preparado` (lo que vas a subir) y `--arbol` (todo lo rastreado en HEAD, lo que mira el CI). `.gitignore` ya ignora `.env.*` (menos `.env.example`), las claves `.pem` y `.key`, `credentials*.json`, `.mabel/` y `prod-readonly.env`, y el `.dockerignore` no deja entrar ningún `.env` en la imagen.
+
 ---
 
 ## 9. Crear una nueva migración
@@ -236,6 +264,36 @@ alembic upgrade head
 # 5. Si quieres bajar:
 alembic downgrade -1
 ```
+
+### 9.bis Reproducir el job `postgres` del CI
+
+Cada push corre contra un PostgreSQL 18 que las migraciones suben, coinciden con los modelos, bajan hasta la base vacía y vuelven a subir, y después las pruebas `postgres` (`.github/workflows/ci.yml`, job `postgres`). Antes de empujar una migración nueva, o cuando el job falle y quieras verlo en tu máquina:
+
+```bash
+# 1. Una base desechable: el nombre tiene que llevar «prueba» o «test». Vale el Postgres
+#    nativo del 5432 o el de la compose (5433), con la credencial de tu .env. Versión 16 o
+#    posterior (el cron de las notas usa `pg_input_is_valid`); producción es la 18.
+createdb mabel_ci_prueba            # o: psql -c 'create database mabel_ci_prueba'
+
+# 2. Las mismas variables del job, apuntando a esa base. Se declaran las dos URL porque
+#    unas pruebas usan la del motor de la aplicación (DATABASE_URL) y otras la desechable.
+export DATABASE_URL=postgresql+asyncpg://USUARIO:CLAVE@localhost:5432/mabel_ci_prueba
+export PRUEBAS_POSTGRES_URL=$DATABASE_URL
+export PRUEBAS_POSTGRES_OBLIGATORIAS=1          # una prueba que se salte es un fallo
+export JWT_SECRET=solo-para-ci-no-es-un-secreto-real
+
+# 3. Los cinco pasos del job, en su orden, y las pruebas
+cd backend && source .venv/bin/activate
+alembic upgrade head && alembic check && alembic downgrade base && alembic upgrade head && alembic check
+python -m pytest tests/postgres -v
+
+# 4. Al terminar
+dropdb mabel_ci_prueba
+```
+
+La prueba de la limpieza de los datos de prueba (`tests/postgres/test_limpieza_de_datos_de_prueba_en_postgres.py`) no usa esa base: crea y borra las suyas (`prueba_limpieza_…`), en el mismo servidor y con la misma credencial, y las migra con `alembic upgrade head`. El rol tiene que poder crear bases, como el de `createdb` del paso 1.
+
+Si `alembic check` dice «New upgrade operations detected», un modelo cambió sin su migración. Si `downgrade base` falla, hay un `downgrade()` que no se puede ejecutar. `alembic check` **no ve** las restricciones CHECK ni el predicado de los índices parciales (el paso 3 del bloque anterior: autogenerate tampoco): esos cambios se prueban a mano o con una prueba en `backend/tests/postgres/`. Si `PRUEBAS_POSTGRES_URL` apunta a una base que no se llama como una desechable (la de desarrollo, `mabel_ia`), las pruebas `postgres` se niegan a correr, y con `PRUEBAS_POSTGRES_OBLIGATORIAS=1` fallan la recolección diciéndolo.
 
 ---
 

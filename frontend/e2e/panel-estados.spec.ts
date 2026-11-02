@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { rellenarCambioDeContrasena } from './apoyo'
 import { entrarComoPersonal, esperarQuietud, violacionesAxe } from './apoyo-panel'
 

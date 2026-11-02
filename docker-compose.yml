@@ -5,7 +5,11 @@ services:
     image: postgres:16-alpine
     container_name: mabel_ia_db
     ports:
-      - "5433:5432"  # Puerto 5433 externo para no colisionar con PostgreSQL local
+      # Puerto 5433 externo para no colisionar con PostgreSQL local, y publicado
+      # solo en 127.0.0.1: la contraseña de esta base es de desarrollo y está en
+      # el repositorio (`mabel_dev`), así que no debe responder a otras máquinas
+      # de la red (cambio `proteccion-de-secretos`, 2026-10-18).
+      - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_USER: mabel
       POSTGRES_PASSWORD: mabel_dev

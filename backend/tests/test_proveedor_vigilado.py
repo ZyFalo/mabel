@@ -36,7 +36,7 @@ import pytest
 from app.core.config import settings
 from app.core.firma_de_turnos import turno_es_valido
 from app.models.system_config import SystemConfig
-from app.services.chat_service import ERROR_DE_DEGENERACION_SIN_TEXTO, ChatService
+from app.services.chat_service import ERROR_DE_DEGENERACION_SIN_TEXTO, ChatService, con_recordatorio_del_sos
 from app.services.guardrails_service import fold
 from app.services.llm import get_llm_provider, vigilancia
 from app.services.llm.vigilancia import VENTANA_DE_RETENCION, ProveedorVigilado
@@ -189,6 +189,9 @@ async def eventos_de(servicio: ChatService, sesion, contenido: str) -> list[dict
 def modelos_distintos(monkeypatch):
     monkeypatch.setattr(settings, "LLM_MODEL", MODELO_DEL_FINE_TUNE)
     monkeypatch.setattr(settings, "GEMINI_MODEL", MODELO_DE_GEMINI)
+    # Sin dirección, la ficha del fine-tune está sin configurar y la fábrica no
+    # la llama (2026-10-18): `LLM_BASE_URL` va vacía por defecto.
+    monkeypatch.setattr(settings, "LLM_BASE_URL", "https://servidor.de.prueba/v1")
 
 
 # Cada motor con el adaptador que lo sirve y el modelo que debe quedar grabado.
@@ -419,7 +422,7 @@ class TestElFreno:
         assert not [e for e in eventos if "token" in e], "la premisa falló: algo llegó a soltarse antes del corte"
         cierre = dict(eventos[-1])
         firma = cierre.pop("firma_usuario", None)
-        assert cierre == {"error": ERROR_DE_DEGENERACION_SIN_TEXTO}, (
+        assert cierre == {"error": con_recordatorio_del_sos(ERROR_DE_DEGENERACION_SIN_TEXTO)}, (
             f"el atasco antes de mostrar nada no se cierra con su `error`, sino con {eventos[-1]!r}: un `done` sin "
             "texto deja una burbuja vacía de Mabel en el chat"
         )
@@ -538,9 +541,11 @@ class TestLaIdentidad:
         assert mostrado == ORACION_LEGITIMA + vigilancia.FRASE_DE_IDENTIDAD, (
             f"el estudiante no vio la oración legítima seguida de la frase fija, sino esto: {mostrado!r}"
         )
-        assert modelo.cerrado and modelo.emitidos < len(modelo.trozos), (
-            "el stream del modelo siguió abierto tras el corte: generaba lo que nadie iba a leer"
-        )
+        # Tras el corte, el envío sigue leyendo sin soltar nada, como mucho
+        # `LEER_TRAS_EL_CORTE` caracteres, para la segunda capa y el posfiltro (tercera
+        # revisión de lo integrado, problema 1): esta respuesta es más corta y se lee
+        # entera. El tope lo prueba `test_lo_que_se_sigue_leyendo_tiene_un_tope`.
+        assert modelo.cerrado, "el stream del modelo siguió abierto tras el corte"
         assert "aviso" not in eventos[-1], "una frase de identidad no es un fallo técnico: el cierre no avisa"
 
     @pytest.mark.parametrize("respuesta", REALES)

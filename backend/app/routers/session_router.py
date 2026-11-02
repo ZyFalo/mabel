@@ -1,6 +1,8 @@
 import asyncio
 import json
+import logging
 import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
@@ -17,6 +19,7 @@ from app.repositories.system_config_repository import SystemConfigRepository
 from app.schemas.chat import (
     CreateSessionRequest,
     CreateSessionResponse,
+    FalloDelSaludo,
     GreetingResponse,
     MessageResponse,
     SendMessageRequest,
@@ -28,7 +31,7 @@ from app.schemas.chat import (
     UpdateSessionEnd,
     UpdateSessionTitle,
 )
-from app.services.chat_service import ChatService
+from app.services.chat_service import ChatService, SaludoFallido
 from app.services.guardrails_service import GuardrailsService
 from app.services.llm import get_llm_provider
 
@@ -37,8 +40,108 @@ router = APIRouter(prefix="/sessions", tags=["sessions"])
 # Cada cuánto emitir el latido del SSE cuando el modelo aún no ha dicho nada.
 # Muy por debajo de los 125 s a los que Cloudflare cierra la conexión, y lo
 # bastante espaciado para no ensuciar el stream durante la generación normal:
-# mientras llegan tokens este temporizador no llega a vencer.
+# mientras llegan tokens este temporizador no llega a vencer. Lo usan los
+# mensajes y el saludo (`_con_latido`).
 SSE_KEEPALIVE_SECONDS = 15
+
+
+class _FlujoDeEventos(StreamingResponse):
+    """La respuesta de las dos rutas que esperan al modelo: un stream de eventos (SSE)."""
+
+    media_type = "text/event-stream"
+
+
+# El evento del saludo en OpenAPI, con la forma que FastAPI da a su SSE nativo
+# (OpenAPI 3.2): cada evento lleva en `data` un `GreetingResponse` en JSON o, si el
+# proveedor falló, un `FalloDelSaludo`. Este va escrito aquí y no por referencia:
+# ninguna ruta lo declara como modelo, así que FastAPI no lo pondría en `components`.
+_EVENTO_DEL_SALUDO = {
+    "type": "object",
+    "properties": {
+        "data": {
+            "type": "string",
+            "contentMediaType": "application/json",
+            "contentSchema": {
+                "oneOf": [
+                    {"$ref": "#/components/schemas/GreetingResponse"},
+                    FalloDelSaludo.model_json_schema(),
+                ]
+            },
+        }
+    },
+    "required": ["data"],
+}
+
+
+async def _con_latido(
+    eventos: AsyncIterator[str],
+    cliente_se_fue: Callable[[], Awaitable[bool]] | None = None,
+) -> AsyncIterator[str]:
+    """Emite cada evento como una línea `data:`, con latido mientras no haya nada que decir.
+
+    Entre que llega la petición y sale lo primero que dice el modelo pueden pasar
+    de dos a tres minutos: Modal apaga el worker a los 5 min de inactividad, los
+    arranques medidos el 2026-09-26 tardaron de 139 a 201 s, y el adaptador los
+    espera hasta un plazo de 225 s (hasta ese día, 8 reintentos de 10 s). Durante
+    todo ese rato no hay nada que emitir.
+
+    Delante hay un proxy —Cloudflare— que cierra la conexión con un 524 si el
+    origen no manda un byte en 125 s. Justo la primera llamada del día, cuando el
+    modelo despierta, era la candidata a morir ahí: el estudiante vería una
+    página de error del proxy en lugar de los avisos de «Mabel está
+    despertando» que la interfaz tiene preparados para ese momento.
+
+    El latido es un comentario SSE (`:` al principio). El cliente lo descarta
+    —solo lee las líneas que empiezan por `data: `—, pero para el proxy es
+    tráfico, que es lo único que le importa. Lo usan los mensajes y, desde el
+    cambio `saludo-con-latido` (decisión 8 del PO), el saludo, que viajaba como
+    un JSON sin latido y en frío acababa siempre en un 524.
+
+    Si quien escucha se va, no se sigue generando (PER3-02). Con uvicorn, que
+    anuncia ASGI 2.3, Starlette lo avisa enseguida: cancela este generador, y el
+    `finally` cancela la espera del modelo. Con un servidor que anuncie la 2.4
+    nadie escucha la desconexión; por eso cada latido pregunta además
+    `cliente_se_fue()`, y la generación se detiene como mucho en el latido
+    siguiente.
+    """
+    # El siguiente evento se espera como tarea, NO con `asyncio.wait_for`: ese
+    # cancela la espera al expirar, y cancelar un `__anext__()` deja el
+    # generador del modelo a medias y pierde la respuesta en curso. Aquí la
+    # tarea sobrevive al tiempo de espera y se sigue esperando la misma.
+    iterator = eventos.__aiter__()
+    pending: asyncio.Task | None = None
+    try:
+        while True:
+            if pending is None:
+                pending = asyncio.ensure_future(iterator.__anext__())
+            done, _ = await asyncio.wait({pending}, timeout=SSE_KEEPALIVE_SECONDS)
+            if not done:
+                if cliente_se_fue is not None and await cliente_se_fue():
+                    return
+                yield ": keepalive\n\n"
+                continue
+            try:
+                chunk = pending.result()
+            except StopAsyncIteration:
+                break
+            except ValueError as e:
+                # Red de seguridad de los mensajes. Con la validación previa no
+                # debería llegar nada aquí, pero si llegara —una sesión que se
+                # cierra entre la comprobación y el primer token— el status ya
+                # está enviado y no hay forma de corregirlo. Lo que NO puede pasar
+                # es que la conexión se cierre en silencio otra vez: se emite el
+                # evento de error que `chatStore` ya sabe leer (`data.error`).
+                yield f"data: {_evento_error(e)}\n\n"
+                break
+            finally:
+                pending = None
+            yield f"data: {chunk}\n\n"
+    finally:
+        # Quien escuchaba se fue con el modelo generando: sin esto el worker se
+        # quedaría con la tarea huérfana, y el modelo, generando para nadie.
+        if pending is not None and not pending.done():
+            logging.getLogger(__name__).info("El cliente se fue con el modelo generando: se cancela la generación")
+            pending.cancel()
 
 
 def _evento_error(e: ValueError) -> str:
@@ -177,7 +280,26 @@ async def update_session(
     return SessionDetailResponse.model_validate(session)
 
 
-@router.post("/{session_id}/greeting", response_model=GreetingResponse)
+@router.post(
+    "/{session_id}/greeting",
+    # El contrato del único evento del stream (ARQ2-01). FastAPI no lo aplica al
+    # responder, porque la ruta devuelve la respuesta ya construida, pero lo
+    # registra en OpenAPI, de donde lo leen el cliente y sus tipos.
+    response_model=GreetingResponse,
+    response_class=_FlujoDeEventos,
+    responses={
+        200: {
+            "description": (
+                "Un stream de eventos: un latido (`: keepalive`) cada "
+                f"{SSE_KEEPALIVE_SECONDS} s mientras el modelo no responde, y un solo evento "
+                "`data:` con el saludo, con `null` si no hay saludo que dar, o, si el proveedor "
+                'falló, `{"error": …}`: el aviso para el estudiante, o `null` si vale el de su '
+                "pantalla. Un saludo que falla no cuenta como dado."
+            ),
+            "content": {"text/event-stream": {"itemSchema": _EVENTO_DEL_SALUDO}},
+        }
+    },
+)
 async def generate_greeting(
     session_id: uuid.UUID,
     voice_mode: bool = False,
@@ -185,29 +307,59 @@ async def generate_greeting(
     service: ChatService = Depends(_get_chat_service),
     request: Request = None,
 ):
-    # R-4: el saludo también llama al modelo, y abrir conversaciones nuevas
-    # en bucle era la otra forma de gastar el presupuesto sin escribir nada.
-    # Se cuenta dentro, justo antes de llamarlo: un saludo que ya existe o
-    # de una sesión ajena no gasta cupo.
+    """El saludo, en un stream con latido como el de los mensajes (cambio `saludo-con-latido`).
+
+    En frío, el saludo tarda de 139 a 201 s, y como JSON no mandaba nada hasta
+    tenerlo entero: Cloudflare cortaba la espera a los 125 s (ARQ3-04). Y si el
+    cliente se iba, el modelo lo terminaba igual, para nadie (PER3-02).
+
+    Si el proveedor falla, el evento es `{"error": …}` y no `{"greeting": null}`,
+    que el cliente lee como «ya se dio» (`ChatService.generar_saludo`).
+    """
+    # `request` es `None` cuando una prueba llama a la ruta sin pasar por FastAPI.
+    cliente_se_fue = request.is_disconnected if request is not None else None
+    # Lo que puede fallar con un código de estado va antes de abrir el stream,
+    # como `validate_send` en los mensajes: una vez enviado el 200, ya no se
+    # puede corregir. R-4: el saludo también llama al modelo, y abrir
+    # conversaciones nuevas en bucle era la otra forma de gastar el presupuesto
+    # sin escribir nada. Se cuenta dentro, justo antes del modelo: un saludo que
+    # ya existe o de una sesión ajena no gasta cupo.
     try:
-        result = await service.generate_greeting(
+        preparado = await service.preparar_saludo(
             session_id,
             current_user.id,
             voice_mode=voice_mode,
             antes_del_modelo=lambda: comprobar_llamada_al_modelo(current_user.id),
-            # Sin historial, el saludo solo se marca como dado si quien lo pidió
-            # sigue ahí. `request` es `None` cuando una prueba llama a la ruta
-            # sin pasar por FastAPI.
-            cliente_se_fue=request.is_disconnected if request is not None else None,
         )
     except ValueError as e:
         msg = str(e)
         if "NOT_FOUND" in msg:
             raise HTTPException(status_code=404, detail="Sesión no encontrada")
         raise HTTPException(status_code=403, detail="Acceso denegado")
-    if result is None:
-        return {"greeting": None}
-    return {"greeting": result}
+
+    async def el_saludo() -> AsyncIterator[str]:
+        """El único evento: el saludo, `null` si no hay saludo que dar, o el fallo del proveedor."""
+        if preparado is None:
+            yield GreetingResponse(greeting=None).model_dump_json()
+            return
+        try:
+            # Sin historial, el saludo solo se anota como dado si quien lo pidió
+            # sigue ahí (`ChatService._anotar_saludo`).
+            saludo = await service.generar_saludo(preparado, cliente_se_fue=cliente_se_fue)
+            evento = GreetingResponse(greeting=saludo).model_dump_json()
+        except SaludoFallido as fallo:
+            # No es «no hay saludo»: el cliente termina la espera con un aviso, y el
+            # siguiente intento lo genera (tercera revisión de código, 2026-10-18).
+            evento = FalloDelSaludo(error=fallo.aviso).model_dump_json()
+        except ValueError:
+            # Cualquier otro `ValueError` acabaría en la red de `_con_latido`, que
+            # emite el texto de los mensajes («No pude enviar tu mensaje…»), y el
+            # cliente lo enseñaría como aviso del saludo. Aquí, el de su pantalla.
+            logging.getLogger(__name__).exception("El saludo de la sesión %s falló fuera del proveedor", session_id)
+            evento = FalloDelSaludo(error=None).model_dump_json()
+        yield evento
+
+    return _FlujoDeEventos(_con_latido(el_saludo(), cliente_se_fue=cliente_se_fue))
 
 
 # --- Nested message endpoints ---
@@ -219,6 +371,7 @@ async def send_message(
     body: SendMessageRequest,
     current_user: User = Depends(require_consent),
     service: ChatService = Depends(_get_chat_service),
+    request: Request = None,
 ):
     try:
         # Validar ANTES de construir la StreamingResponse.
@@ -257,67 +410,11 @@ async def send_message(
             raise HTTPException(status_code=409, detail="Sesión finalizada")
         raise
 
-    async def sse_generator():
-        """Emite el stream del modelo, con latido mientras no haya nada que decir.
-
-        Entre que llega la petición y sale el primer token pueden pasar de
-        dos a tres minutos: Modal apaga el worker a los 5 min de inactividad,
-        los arranques medidos el 2026-09-26 tardaron de 139 a 201 s, y el
-        adaptador los espera hasta un plazo de 225 s (hasta ese día, 8
-        reintentos de 10 s). Durante todo ese rato este generador no tenía
-        nada que emitir.
-
-        Delante hay un proxy —Cloudflare— que cierra la conexión con un 524
-        si el origen no manda un byte en 125 s. Justo el primer mensaje del
-        día, cuando el modelo despierta, era el candidato a morir ahí: el
-        estudiante vería una página de error del proxy en lugar de los
-        avisos de «Mabel está despertando» que la interfaz tiene
-        preparados para ese momento.
-
-        El latido es un comentario SSE (`:` al principio). El cliente lo
-        descarta —`chatStore` solo procesa las líneas que empiezan por
-        `data: `— pero para el proxy es tráfico, que es lo único que le
-        importa.
-        """
-        # El siguiente chunk se espera como tarea, NO con `asyncio.wait_for`:
-        # ese cancela la espera al expirar, y cancelar un `__anext__()` deja
-        # el generador del modelo a medias y pierde la respuesta en curso.
-        # Aquí la tarea sobrevive al tiempo de espera y se sigue esperando
-        # la misma.
-        iterator = stream.__aiter__()
-        pending: asyncio.Task | None = None
-        try:
-            while True:
-                if pending is None:
-                    pending = asyncio.ensure_future(iterator.__anext__())
-                done, _ = await asyncio.wait({pending}, timeout=SSE_KEEPALIVE_SECONDS)
-                if not done:
-                    yield ": keepalive\n\n"
-                    continue
-                try:
-                    chunk = pending.result()
-                except StopAsyncIteration:
-                    break
-                except ValueError as e:
-                    # Red de seguridad. Con la validación de arriba no
-                    # debería llegar nada aquí, pero si llegara —una sesión
-                    # que se cierra entre la comprobación y el primer
-                    # token— el status ya está enviado y no hay forma de
-                    # corregirlo. Lo que NO puede pasar es que la conexión
-                    # se cierre en silencio otra vez: se emite el evento de
-                    # error que `chatStore` ya sabe leer (`data.error`).
-                    yield f"data: {_evento_error(e)}\n\n"
-                    break
-                finally:
-                    pending = None
-                yield f"data: {chunk}\n\n"
-        finally:
-            # Si quien escucha se va a mitad de respuesta, la espera queda
-            # colgada: sin esto el worker se quedaría con tareas huérfanas.
-            if pending is not None and not pending.done():
-                pending.cancel()
-
-    return StreamingResponse(sse_generator(), media_type="text/event-stream")
+    # Con latido mientras el modelo no dice nada, y sin generar para nadie si
+    # quien escucha se va (`_con_latido`). `request` es `None` cuando una prueba
+    # llama a la ruta sin pasar por FastAPI.
+    cliente_se_fue = request.is_disconnected if request is not None else None
+    return _FlujoDeEventos(_con_latido(stream, cliente_se_fue=cliente_se_fue))
 
 
 @router.get("/{session_id}/messages", response_model=list[MessageResponse])

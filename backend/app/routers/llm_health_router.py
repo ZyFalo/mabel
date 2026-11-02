@@ -9,7 +9,8 @@ el avatar congelado esperando su primera frase.
 Provider-aware (2026-05-26): la URL del ping NO viene de la env var
 fija `LLM_BASE_URL` — se resuelve consultando `system_config.
 llm_provider_active`, que el admin puede cambiar en caliente desde
-/admin/config.
+/admin/config. Desde el 2026-10-17 (cambio `motores-declarados`), a dónde
+sondear y con qué clave lo declara la ficha del motor activo (`motores.py`).
 
 Estados posibles (idénticos para ambos providers):
   - warm  → endpoint /models respondió 200, modelo listo
@@ -35,25 +36,15 @@ import httpx
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.database import get_db
 from app.middleware.auth import get_current_user, is_admin
 from app.models.user import User
 from app.services.llm import resolve_active_provider
+from app.services.llm.motores import MOTOR_POR_DEFECTO, ficha
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/llm", tags=["llm"])
-
-
-# Gemini OpenAI-compat endpoint público para listing de modelos.
-# Devuelve 200 con la lista de modelos cuando la API key es válida —
-# equivalente semántico al /v1/models de Modal/OpenAI. NO consume tokens
-# del modelo (es metadata, no inferencia).
-# Fuente: https://ai.google.dev/gemini-api/docs/openai
-_GEMINI_HEALTH_URL = (
-    "https://generativelanguage.googleapis.com/v1beta/openai/models"
-)
 
 
 # CR-B3 (review 2026-05-26): cache de proceso por provider con TTL.
@@ -74,23 +65,17 @@ _health_cache: dict[str, _HealthCacheEntry] = {}
 
 
 def _health_target_for(provider: str) -> tuple[str, str]:
-    """Devuelve (url, authorization_header_value) para pingear el
-    endpoint /models del provider activo.
+    """Devuelve (url, authorization_header_value) para sondear el motor `provider`.
 
-    - mabel_gemma4 → URL = LLM_BASE_URL/models, auth = effective_llm_api_key
-    - gemini       → URL = Gemini OpenAI-compat, auth = GEMINI_API_KEY,
-                     con fallback a effective_llm_api_key si vacía
-                     (CR-B2 review 2026-05-26: muchos deploys legacy
-                     solo tienen LLM_API_KEY que ya es key de Gemini —
-                     evitar 'down' falso por configuración no migrada).
+    Los dos salen de su ficha (`motores.py`): la dirección del sondeo (la lista de
+    modelos, `/models`, que no gasta fichas) y la clave, la misma que usa su
+    adaptador. Hasta el 2026-10-17 esto estaba escrito aquí por motor, y el sondeo
+    de Gemini probaba una clave de respaldo que su adaptador no miraba (CR-B2,
+    review 2026-05-26: muchos deploys legacy solo tienen `LLM_API_KEY`).
     """
-    if provider == "gemini":
-        token = settings.GEMINI_API_KEY or settings.effective_llm_api_key
-        return _GEMINI_HEALTH_URL, f"Bearer {token}" if token else ""
-    # default mabel_gemma4 (Modal vía OpenAI-compat)
-    url = settings.LLM_BASE_URL.rstrip("/") + "/models"
-    key = settings.effective_llm_api_key
-    return url, f"Bearer {key}" if key else ""
+    motor = ficha(provider) or MOTOR_POR_DEFECTO
+    key = motor.clave_efectiva()
+    return motor.direccion_del_sondeo() or "", f"Bearer {key}" if key else ""
 
 
 async def _do_ping(provider: str) -> dict:
@@ -98,6 +83,11 @@ async def _do_ping(provider: str) -> dict:
     de status/elapsed/etc. Aislado del manejo de cache y de la session
     BD para que sea testeable y para que el endpoint pueda liberar la
     session antes de entrar aquí (CR-B1)."""
+    motor = ficha(provider) or MOTOR_POR_DEFECTO
+    if motor.lo_que_falta() is not None:
+        # Sin dirección no hay a quién preguntar (2026-10-18): se dice sin salir a
+        # la red. El chip queda en «no disponible», como el chat.
+        return {"status": "down", "reason": "sin_configurar", **_motor(provider)}
     url, auth_header = _health_target_for(provider)
     started = asyncio.get_event_loop().time()
     try:
@@ -117,11 +107,11 @@ async def _do_ping(provider: str) -> dict:
             )
         elapsed_ms = int((asyncio.get_event_loop().time() - started) * 1000)
         if r.status_code == 200:
-            return {"status": "warm", "elapsed_ms": elapsed_ms, "provider": provider}
+            return {"status": "warm", "elapsed_ms": elapsed_ms, **_motor(provider)}
         if r.status_code == 503:
             # Modal está calentando el worker. Gemini no devuelve 503
             # en este endpoint — la rama queda inactiva ahí, sin daño.
-            return {"status": "cold", "elapsed_ms": elapsed_ms, "provider": provider}
+            return {"status": "cold", "elapsed_ms": elapsed_ms, **_motor(provider)}
         logger.warning(
             "LLM health upstream (%s) returned %d (%s)",
             provider,
@@ -132,18 +122,32 @@ async def _do_ping(provider: str) -> dict:
             "status": "down",
             "elapsed_ms": elapsed_ms,
             "http_status": r.status_code,
-            "provider": provider,
+            **_motor(provider),
         }
     except httpx.TimeoutException:
-        return {"status": "down", "reason": "timeout", "provider": provider}
+        return {"status": "down", "reason": "timeout", **_motor(provider)}
     except Exception as e:  # noqa: BLE001
         logger.exception("LLM health check failed for provider %s", provider)
         return {
             "status": "down",
             "reason": type(e).__name__,
             "detail": str(e)[:200],
-            "provider": provider,
+            **_motor(provider),
         }
+
+
+def _motor(provider: str) -> dict:
+    """El id del motor y el nombre que declara su ficha, para el administrador.
+
+    El chip del Resumen pinta `provider_label` tal cual: el cliente no conoce
+    ningún motor (cambio `motores-declarados`).
+    """
+    motor = ficha(provider) or MOTOR_POR_DEFECTO
+    return {"provider": provider, "provider_label": motor.nombre}
+
+
+# Lo que nombra al motor: solo para quien pasa la guarda de administrador.
+_SOLO_PARA_ADMINISTRADOR = frozenset({"provider", "provider_label"})
 
 
 def _visible_para(user: User, payload: dict) -> dict:
@@ -165,7 +169,7 @@ def _visible_para(user: User, payload: dict) -> dict:
     """
     if is_admin(user):
         return payload
-    return {k: v for k, v in payload.items() if k != "provider"}
+    return {k: v for k, v in payload.items() if k not in _SOLO_PARA_ADMINISTRADOR}
 
 
 @router.get("/health")

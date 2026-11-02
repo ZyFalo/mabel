@@ -92,6 +92,16 @@ La cifra de la auditoría, «11,67 s frente a 0,15 s paginando por clave (×78)�
 - `useLlmPrewarm` ya sondea solo con la pestaña visible (`useLlmPrewarm.ts:135-171`).
 - **`admin-ui`** («Dashboard ejecutivo brand-styled») dice «Auto-refresh cada 30 s SHALL preservarse».
 
+### Comprobado el 2026-10-17 (tarea 1.1, sobre `545620e`; solo E-4 y E-3b)
+
+Lo de arriba sigue siendo cierto en E-4 y E-3b, con estas diferencias. E-5 y PER2-05 no se releyeron: van en otro encargo y se releerán entonces.
+- **⑩ y ⑫ no han entrado** (`capas-y-transacciones` y `ci-completo` siguen en `openspec/changes/`). Las consultas de `users` siguen en `users_service.py` (D7), y las pruebas de PostgreSQL siguen saltándose en el CI: las de este cambio se corren a mano con `PRUEBAS_POSTGRES_URL`.
+- **Las líneas se movieron**: `list_users` está en `users_service.py:131-229` (los bucles por usuario, en `:207` y `:221`, y el `TODO(perf)` en `:78`); la exportación de la bitácora, en `audit_logs_router.py:192-329` (el bucle, en `:284-323`); la de reportes, en `reports_service.py:204-291` (`:229-242`) y la de la cola, en `safety_events_service.py:428-` (`:449-465`).
+- **La cola de crisis ya no firma nada** (A2 y A3a, 2026-10-13): su CSV son cinco columnas (`id`, `event_type`, `severity`, `status`, `created_on`), sin `*_hash`, y ordena por día de Bogotá (`sin_hora=True`). La guarda de M18 para la cola es `test_espacios_de_seudonimos.py::TestLoQueSaleEnElCsv::test_la_cola_de_crisis_no_lleva_seudonimos` (ya no «firma en eventos»), y para los reportes, `::test_reportes_escribe_en_su_propio_espacio`. Además hay que conservar `sin_hora=True` en `list_for_export` de la cola: una exportación en orden de hora volvería a decirle al administrador qué evento fue antes (`test_eventos_sin_llaves.py`).
+- **Los dobles que hay que adaptar** son seis: el `RepoFalso` de `test_espacios_de_seudonimos.py` y de `test_bitacora_para_el_administrador.py`, el `_Repo` de `test_eventos_sin_llaves.py`, los `list_with_filters` sustituidos de `test_orden_de_la_bitacora.py` y de `test_identidad_en_la_cola_de_crisis.py` (este último solo sirve el listado de la cola) y el de `montar_datos`, que también sirve el listado. Los de listado no cambian.
+- **La base local de desarrollo es PostgreSQL 18.1** (Homebrew, 5432), la misma de las mediciones del 27 de septiembre. Se mide en una base propia y desechable, `mabel_rend_prueba`, con las tablas de los modelos (`create_all`, los mismos índices), y se borra al terminar.
+- **E-3b**: las 22 capas siguen en `frontend/public/avatar/capasAvatar/` (2 788 KiB en disco), la precarga sigue sin condición en `LayeredMabelAvatar.tsx` (efecto «Precarga de bocas», 10 bocas), Home sigue pintando el avatar sin `wordTick` (`Home.tsx:316`) y Chat (`:1275`) y Voz (`:924`) lo pasan siempre. `MabelPortrait.tsx` sigue siendo el único que pinta `ojoIzq.svg` y `ojoDer.svg`.
+
 ## Goals / Non-Goals
 
 **Goals:**
@@ -148,7 +158,7 @@ La cifra de la auditoría, «11,67 s frente a 0,15 s paginando por clave (×78)�
 7. **El listado de usuarios pide por lotes y deriva el estado en Python, como hoy.**
    - Sin filtro son 5 consultas: la versión activa, el recuento, la página, el último consentimiento de los usuarios de la página en una sola consulta (`DISTINCT ON (user_id) … ORDER BY user_id, accepted_at DESC`, que usa `idx_consents_user_latest`) y sus conversaciones en otra (`GROUP BY user_id`, que usa `idx_sessions_user_time`).
    - Con filtro de consentimiento son 4: la versión activa, los usuarios que pasan los filtros, sus últimos consentimientos en una sola consulta (con los mismos filtros como subconsulta, no como una lista de ids) y las conversaciones de la página.
-   - `_derive_consent_status` no cambia, y la ficha (`get_user_detail`) tampoco.
+   - `_derive_consent_status` no cambia. *Corregido tras la revisión de código (2026-10-17):* la ficha (`get_user_detail`) ya no tiene su propia consulta del último consentimiento; llama a la de lotes con un solo usuario, y la regla desempata (`accepted_at` y después `id`, descendentes). Dos aceptaciones empatadas hacían que el listado y la ficha pudieran elegir filas distintas.
    - Las consultas nuevas van donde ⑩ haya dejado las de `users`: en su repositorio, si ya existe, o en el servicio, y ⑩ las moverá.
    - *Descartado*: una sola consulta con `LATERAL` y el estado en un `CASE` de SQL, filtrando y paginando en la base. Escala mejor, pero copia en SQL la regla del estado de consentimiento, mientras la de Python sigue viva para la ficha: serían dos copias que mantener iguales, y con 30 estudiantes no hace falta.
 8. **Cada exportación se arregla según su forma.**
@@ -184,6 +194,60 @@ La cifra de la auditoría, «11,67 s frente a 0,15 s paginando por clave (×78)�
     - la de backend (grupos 4 y 5), después de ⑩ y preferiblemente de ⑫.
 
     El cambio se archiva tras la segunda.
+
+## Cómo quedó (2026-10-17, E-4 y E-3b)
+
+Hecho en una rama aparte, sobre `release/testing` (`545620e`), con un commit por parte. E-5 y PER2-05 siguen pendientes (grupos 3 y 6 de `tasks.md`). Lo que se apartó del diseño o se añadió, y por qué:
+
+**E-4, el panel**
+- **Nombres.** `MessageReportRepository.list_for_export` y `SafetyEventRepository.list_for_export` (la cola, con `sin_hora`), como decía el diseño. La bitácora, `AuditLogRepository.list_for_export_batch(…, after, batch_size)`, con `LOTE_DE_EXPORTACION = 500` en el módulo del repositorio. El filtro (`_condiciones`) y el orden (`_ORDEN`, `_orden(sin_hora)`) de cada repositorio los comparten el listado y la exportación.
+- **La clave del lote** compara la tupla entera, `tuple_(created_at, id) < tuple_(…)`, con las dos mitades atadas a los tipos de las columnas. Es la forma que un índice `(created_at DESC, id DESC)` serviría si D8 lo pide un día.
+- **`distinct_on` de SQLAlchemy 2.1** (`select(Consent).ext(distinct_on(Consent.user_id))`) y no `.distinct(columna)`, que la 2.1 da por obsoleto. El `requirements.lock` fija la 2.1.1, y `requirements.txt` dice `>=2.0,<3`: con una 2.0 suelta, el módulo no importaría. Lo que cuentan el CI y la imagen es el lock.
+- **Una prueba que el diseño no tenía**: `test_la_exportacion_filtra_como_el_listado` (tres casos, `bitacora`, `reportes` y `cola-de-crisis`). Comparte el filtro, y sin ella se podía perder uno (por ejemplo `severity` de reportes) sin que cayera nada: ni los CSV de PostgreSQL filtran por todo, ni las mutaciones M13 a M17 tocan el `WHERE`. Cae con las mutaciones F1, F2 y F3.
+- **M18, adaptada.** La cola de crisis ya no firma seudónimos (A2 y A3a): la guarda de «la cola firma en el espacio de investigación» pasa a ser «la cola vuelve a exportar la hora» (`test_la_cola_exporta_el_dia_y_no_la_hora`). Los reportes siguen con `test_reportes_escribe_en_su_propio_espacio`, y la bitácora con `test_la_ficha_que_abre_el_revisor_sale_oculta`. Las tres caen.
+- **Mutaciones propias** (además de M10 a M18): una fecha de última conversación para quien no tiene ninguna (M12b), la consulta de consentimientos sin ids (M12c) y la limitada a un usuario (M12d); el recorrido de la bitácora con las páginas del listado (M14b); el cursor con la clave de la primera fila del lote (M15e), con `<=` (M15c) y con `>` (M15d), y que se pare al llenar un lote en vez de al quedarse corto (M15f); el lote de 100 (M15g); los reportes del más antiguo al más nuevo (M17c); y la cola con la hora (M17b). Caen todas.
+- **`export_data` no cambió**: sigue escribiéndose antes de emitir y registrando `rows`. La prueba de PostgreSQL lo comprueba.
+- **El guion de medición** es determinista hasta en los identificadores (salen de `md5`): dos corridas con los mismos argumentos dan los mismos archivos, así que se compara la suma de verificación de cada CSV antes y después. Coincidió con 10 000 y con 50 000 filas, en los tres.
+- **El índice de la bitácora no se crea** (tarea 5.7 solo si 1.2 lo pide). Con la máquina cargada por otros agentes, la bitácora de 100 000 filas tardó 5 s (6,5 s la mediana de tres corridas) frente a los 2,6 s de la medición de diseño: el orden de magnitud es el mismo, y sigue por debajo de lo que justificaría un índice. Cuántas filas tiene de verdad la bitácora de producción lo dirá la tarea 1.2 (orquestador, solo lectura).
+
+**E-3b, el avatar**
+- **SVGO 4.1.0**, versión exacta, con `frontend/svgo.config.mjs` y el script `optimizar-avatar` (`svgo --recursive --folder … --config …`). `floatPrecision` va como opción global de la configuración, que SVGO 4 pasa a los plugins (`lib/svgo.js`). El script es idempotente: una segunda pasada no cambia nada. Las 22 capas pasan de 2 747,9 a 886,6 KiB en bruto, y lo que pide Home, de 810,5 a 232,9 KiB con gzip, las cifras del diseño al decimal.
+- **La prueba de peso lee las capas con Vite** (`import.meta.glob('…', { query: '?raw' })`) y comprime con `CompressionStream('gzip')`, que da lo mismo que `gzipSync` de nivel 6 (comprobado: 277 704 bytes con las dos formas en `pelo.svg`). Así no hace falta meter los tipos de Node en el `tsconfig` de la aplicación, como ya dice `tokens-de-color.test.ts`.
+- **El guion de comparación pinta sobre el papel de la aplicación** (`#faf8f7`), no sobre transparente. Sobre transparente, los bordes casi transparentes de una capa cambian de color sin que se note (un píxel con 1/255 de opacidad no se ve), y la métrica los contaba como diferencias de 255: 0,013 % en lugar de 0,003 %. Compuesto sobre un fondo opaco, que es lo que ve el estudiante, da lo que midió el diseño (reposo 0,0021 a 0,0032 % a 190 px ×2 y 0,0028 % a 327 px ×3, con diferencia máxima 22 y 41).
+- **La precarga** se condiciona a `hasWordSignal`, como decía D4, y el comentario del efecto dice el riesgo aceptado.
+- **Mutaciones** M2 (también por peso), M3, M4 (tres formas, la bata igualada al lienzo común incluida) y M5 caen, y M1 y M5 se hicieron restaurando las originales de git y volviendo a pasar SVGO con 3 decimales (310,2 KiB, la cifra del diseño). Más tres propias: la condición al revés (M3b), la boca de escuchar que deja de ser `sonrisa.svg` (M3c) y un número de tres decimales en una capa (M5b).
+- **Falta la aprobación a ojo del PO (tarea 2.5)**. Las capturas de antes, después y diferencias (`index.html`) las deja `comparar-capas-del-avatar.mjs --salida DIR`; en la que se miró (`listening`, 327 px), los píxeles distintos son puntos sueltos.
+
+### Mediciones del 2026-10-17
+
+**E-4.** PostgreSQL 18.1 local (Homebrew), base desechable con las tablas de los modelos, 1 000 estudiantes, máquina compartida con otros agentes (los tiempos varían de una corrida a otra; el número de consultas, no). Antes: una corrida por escenario sobre `545620e`. Después: mediana de tres.
+
+| Escenario | Filas | Antes | Después |
+|---|---|---|---|
+| Bitácora | 10 000 | 0,37 s · 203 consultas | 0,21 s · 22 |
+| | 50 000 | 9,8 s · 1 003 | 1,6 s · 102 |
+| | 100 000 | 52 s · 2 003 | 6,5 s · 202 |
+| Reportes | 10 000 | 0,76 s · 203 | 0,14 s · 2 |
+| | 50 000 | 10,3 s · 1 003 | 1,3 s · 2 |
+| | 100 000 | 51 s · 2 003 | 1,6 s · 2 |
+| Cola de crisis | 10 000 | 1,8 s · 203 | 0,14 s · 2 |
+| | 50 000 | 57 s · 1 003 | 0,8 s · 2 |
+| | 100 000 | 229 s · 2 003 | 1,3 s · 2 |
+| `/admin/users`, página de 20, sin filtro | | 43 consultas | 5 |
+| página de 100, sin filtro | | 203 | 5 |
+| página de 20, con filtro de consentimiento | | 1 043 | 4 |
+| página de 100, con filtro de consentimiento | | 1 203 | 4 |
+
+(«Consultas» son las sentencias `SELECT` de la exportación, con la lectura del usuario que exporta; las de la bitácora son una por lote y una vacía al final.)
+
+Primera visita a `/home`, caché vacía, Chromium, el build de producción servido sin compresión y con la API simulada (los KiB con gzip son los de `gzipSync` de cada cuerpo; sin fuentes):
+
+| | Antes | Después |
+|---|---|---|
+| Peticiones del avatar | 20 | 11 |
+| Avatar | 2 524,6 KiB · 810,5 con gzip | 680,5 KiB · 232,9 con gzip |
+| Peticiones totales | 25 | 16 |
+| Total | 3 214,7 KiB · 1 032,7 con gzip | 1 370,6 KiB · 455,0 con gzip |
 
 ## Risks / Trade-offs
 

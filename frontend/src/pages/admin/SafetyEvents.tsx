@@ -10,13 +10,13 @@ import RangoDeFechas from '../../components/admin/RangoDeFechas'
 import Chip from '../../components/admin/Chip'
 import { DistintivoDeSeveridad, LeyendaDeSeveridad } from '../../components/admin/Severidad'
 import { useListadoAdmin } from '../../hooks/useListadoAdmin'
-import { fechaConLoQueHaya, fechaYHora } from '../../utils/formatoDeFechas'
+import { fechaConLoQueHaya, fechaYHora, soloFecha } from '../../utils/formatoDeFechas'
 import { useToastStore } from '../../stores/toastStore'
 import { SEVERITY_LABELS, type SeverityLevel } from '../../utils/severity'
 import { ROLE_LABEL } from '../../constants/roles'
 import { EVENT_TYPE_LABEL, formatEventType } from '../../constants/eventTypes'
 import { ESTADOS_DE_EVENTO, nombreDelEstado } from '../../constants/estadosDeEventos'
-import { NOTA_DE_REVISION_MAX } from '../../constants/notasDeRevision'
+import { DIAS_DEL_TEXTO_DE_UNA_NOTA, NOTA_DE_REVISION_MAX } from '../../constants/notasDeRevision'
 import { useAuthStore } from '../../stores/authStore'
 import { formatApiError } from '../../utils/apiError'
 
@@ -45,6 +45,14 @@ interface SafetyEventNoteEntry {
    * Sin esta marca, una nota oculta se pintaría como «sin dejar nota».
    */
   note_hidden?: boolean
+  /**
+   * Cuándo se retiró el texto de la nota (SEG-09b): a los 180 días de
+   * escribirse, o al eliminarse la cuenta del estudiante. Por lo mismo que
+   * `note_hidden`, sin esta marca se pintaría «sin dejar nota». Al
+   * administrador no le llega en las notas clínicas: le diría qué eventos eran
+   * de una cuenta borrada.
+   */
+  note_purged_at?: string | null
 }
 
 /**
@@ -124,6 +132,9 @@ const PAYLOAD_KEY_LABEL: Record<string, string> = {
   // que cuenta si la persona llegó a ver las líneas de crisis.
   trigger: 'Cómo se abrió',
   lines_shown: 'Líneas que se le mostraron',
+  // La de la segunda capa (`filter: 'derivacion'`, cambio
+  // `deteccion-en-dos-capas`): a qué líneas derivó Mabel.
+  lineas_nombradas: 'Líneas que nombró Mabel',
 }
 
 /** `payload.trigger` dice si el panel de ayuda lo abrió la persona o el sistema. */
@@ -136,6 +147,9 @@ const PAYLOAD_TRIGGER_LABEL: Record<string, string> = {
 const PAYLOAD_FILTER_LABEL: Record<string, string> = {
   pre: 'en el mensaje del estudiante',
   post: 'en la respuesta de Mabel',
+  // La segunda capa: ninguna clave casó, pero Mabel derivó a una línea de
+  // crisis (decisiones 21 y 52 del PO).
+  derivacion: 'en la respuesta de Mabel, que derivó a una línea de crisis',
 }
 
 // Qué reclama cada estado de quien revisa la cola: sin atender es rojo,
@@ -213,6 +227,27 @@ const REDACTED_KEYS = new Set([
 
 // Vive en `utils/formatoDeFechas`: había once copias de esto en el panel.
 const formatDateTime = fechaYHora
+
+const UN_DIA_EN_MS = 24 * 60 * 60 * 1000
+
+/**
+ * Cómo se dice que el texto de una nota se retiró (SEG-09b), y por qué.
+ *
+ * El texto se borra a los 180 días de escribirse, o antes, al eliminarse la
+ * cuenta del estudiante (solo las de revisión clínica). El servidor manda la
+ * fecha de la retirada y la de la nota, y con las dos se sabe cuál de las dos
+ * fue: decir «a los 180 días» de una que se retiró a la semana sería falso.
+ * Si alguna de las dos no se puede leer, se dice solo la fecha.
+ */
+function avisoDeNotaRetirada(entry: SafetyEventNoteEntry): string {
+  const cuando = soloFecha(entry.note_purged_at)
+  const escrita = entry.at ? Date.parse(entry.at) : Number.NaN
+  const retirada = entry.note_purged_at ? Date.parse(entry.note_purged_at) : Number.NaN
+  if (Number.isNaN(escrita) || Number.isNaN(retirada)) return `Nota retirada el ${cuando}.`
+  return retirada - escrita >= DIAS_DEL_TEXTO_DE_UNA_NOTA * UN_DIA_EN_MS
+    ? `Nota retirada el ${cuando}, a los ${DIAS_DEL_TEXTO_DE_UNA_NOTA} días de escribirse.`
+    : `Nota retirada el ${cuando}, al eliminarse la cuenta del estudiante.`
+}
 
 /**
  * El momento de un evento que recibe quien mira: su hora, o solo su día.
@@ -472,6 +507,7 @@ interface ActionFormProps {
 
 function ActionsForm({ current, eventId, onSuccess }: ActionFormProps) {
   const addToast = useToastStore((s) => s.addToast)
+  const esRevisionClinica = useAuthStore((st) => st.user?.role) === 'clinical_reviewer'
   const [selectedTarget, setSelectedTarget] = useState<EventStatus | null>(null)
   const [notes, setNotes] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -563,8 +599,25 @@ function ActionsForm({ current, eventId, onSuccess }: ActionFormProps) {
             rows={3}
             maxLength={NOTA_DE_REVISION_MAX}
             placeholder="Contexto interno sobre la revisión realizada"
+            aria-describedby={`notes-aviso-${eventId}`}
             className="border border-gray-300 rounded-md px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary resize-y"
           />
+          {/* Quién lee la nota y cuánto dura su texto (SEG-09b), antes de
+              escribirla: es lo que decide qué se pone en ella. Distinto según
+              quién escribe, porque la verdad es distinta: la nota de revisión
+              clínica no le llega a la administración (cambio
+              `eventos-sin-llaves`), y la de un administrador la leen los dos
+              roles. Va como descripción del campo para que también la oiga
+              quien usa un lector de pantalla. */}
+          <p
+            id={`notes-aviso-${eventId}`}
+            className="m-0 italic leading-snug text-ink-500"
+            style={{ fontSize: 'var(--text-xs)' }}
+          >
+            {esRevisionClinica
+              ? `Solo revisión clínica lee esta nota. Su texto se borra a los ${DIAS_DEL_TEXTO_DE_UNA_NOTA} días.`
+              : `Esta nota la leen la administración y revisión clínica. Su texto se borra a los ${DIAS_DEL_TEXTO_DE_UNA_NOTA} días.`}
+          </p>
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
@@ -725,12 +778,19 @@ function ExpandedDetail({
                 <p className="text-text-primary whitespace-pre-wrap">
                   {entry.note?.trim() ? (
                     entry.note
+                  ) : entry.note_purged_at ? (
+                    // Hubo nota y su texto ya no existe (SEG-09b): «sin dejar
+                    // nota» diría que el revisor no anotó nada.
+                    <span className="italic text-ink-500">{avisoDeNotaRetirada(entry)}</span>
                   ) : entry.note_hidden ? (
                     // Hay nota, y no es para quien mira. Decir «sin dejar
                     // nota» sería falso, y callarlo, peor: el administrador
-                    // tiene que saber que el caso está anotado.
+                    // tiene que saber que el caso está anotado. No dice si su
+                    // texto sigue o ya se retiró: el administrador no recibe
+                    // esa marca en las notas clínicas (`note_purged_at`), así
+                    // que la frase tiene que ser cierta en los dos casos.
                     <span className="italic text-ink-500">
-                      Hay una nota de revisión clínica. Su texto solo lo ve quien atiende el caso.
+                      Hay una nota de revisión clínica. Su texto no se muestra a la administración.
                     </span>
                   ) : (
                     <span className="italic text-ink-500">Se cambió el estado sin dejar nota.</span>

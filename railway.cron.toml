@@ -18,9 +18,21 @@
 #   4. Save. Railway lo levantará, ejecutará el script una vez, y
 #      luego correrá según `cronSchedule` (no permanece encendido).
 #
+# Qué hace (una sola transacción)
+# -------------------------------
+# - Quita `message_id` del payload de los eventos de más de 30 días.
+# - Desde el 2026-10-17 (SEG-09b), retira el TEXTO de las notas de
+#   revisión con más de 180 días, contados desde cada nota, en sus dos
+#   copias: `safety_events.payload.admin_notes` y las filas
+#   `review_safety_event` de `audit_logs`. Conserva quién revisó y
+#   cuándo, con la marca `note_purged_at`. Ver
+#   `docs/DATA_RETENTION_POLICY.md` §10.
+# - Tres líneas de registro: `[redact_message_ids]` y dos
+#   `[redact_review_notes]`, una por copia.
+#
 # Comportamiento esperado
 # -----------------------
-# - Cada ejecución dura <1s (UPDATE indexado por created_at).
+# - Cada ejecución dura <1s: pocas filas que tocar en cada corrida.
 # - Si falla (DB down, query inválida), Railway NO reintenta:
 #   restartPolicyType="NEVER" porque los crons deben terminar y la
 #   próxima corrida es la siguiente ranura del schedule.
@@ -59,7 +71,11 @@ cronSchedule = "0 3 * * *"
 # Notas operacionales:
 # - Railway dispara este startCommand TAMBIEN una vez por deploy
 #   (no solo en cada `cronSchedule`). La idempotencia del UPDATE
-#   (cláusula `payload ? 'message_id'`) hace que esto sea seguro.
+#   (cláusula `payload ? 'message_id'`) hace que esto sea seguro, y lo
+#   mismo la de las notas: lo ya retirado no tiene texto. Por eso la
+#   PRIMERA retirada de notas ocurre en el propio despliegue: antes de
+#   desplegarla, el ensayo de solo lectura de la tarea 9.6 de
+#   `sesion-y-cabeceras` (el 2026-10-17 daba cero notas vencidas).
 startCommand = "alembic upgrade head && python -m scripts.redact_old_message_ids"
 
 # Los crons deben terminar. Si reinicia "ALWAYS" o "ON_FAILURE",

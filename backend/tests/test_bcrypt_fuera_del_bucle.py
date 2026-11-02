@@ -66,6 +66,7 @@ def _cuenta(hash_: str) -> SimpleNamespace:
         deleted_at=None,
         disabled_at=None,
         hashed_password=hash_,
+        token_version=0,
     )
 
 
@@ -106,7 +107,7 @@ async def restablecer(hash_: str) -> None:
 
     class Usuarios:
         async def update_password(self, user_id, hashed_password):
-            return None
+            return 1  # la versión de sesión nueva
 
         async def get_by_id(self, user_id):
             return _cuenta(hash_)
@@ -117,7 +118,7 @@ async def restablecer(hash_: str) -> None:
 async def cambiar_la_clave(hash_: str) -> None:
     class Usuarios:
         async def update_password(self, user_id, hashed_password):
-            return None
+            return 1  # la versión de sesión nueva
 
     await AccountService(Usuarios(), db=FakeAsyncSession()).change_password(_cuenta(hash_), CLAVE, NUEVA)
 

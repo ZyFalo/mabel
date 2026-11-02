@@ -105,14 +105,32 @@ async def test_un_correo_por_encima_del_tope_no_llega_a_ninguna_parte(montaje, r
 
 
 @pytest.mark.parametrize(("ruta", "cuerpo", "limite"), RUTAS, ids=["login", "forgot-password"])
-async def test_un_correo_de_megas_tampoco(montaje, ruta, cuerpo, limite):
+async def test_un_correo_de_cien_mil_caracteres_tampoco(montaje, ruta, cuerpo, limite):
     # El caso que midió la auditoría, a escala: lo que no puede pasar es que
     # el tamaño de lo que alguien envía se quede en la memoria del proceso.
+    # 100 000 caracteres es lo más grande que cruza el tope al cuerpo de las
+    # peticiones (128 KiB, D16 de `sesion-y-cabeceras`); lo que lo pasa ni llega
+    # al validador (la prueba siguiente), así que esta sigue vigilando el del correo.
+    servicio, bitacora = montaje
+
+    respuesta = await _enviar(ruta, cuerpo(correo_de(100_000)))
+
+    assert respuesta.status_code == 422
+    assert servicio.llamadas == []
+    assert limite._eventos == {}
+    assert bitacora.filas == []
+
+
+@pytest.mark.parametrize(("ruta", "cuerpo", "limite"), RUTAS, ids=["login", "forgot-password"])
+async def test_un_correo_de_megas_se_corta_antes_de_leerse(montaje, ruta, cuerpo, limite):
+    # Los ocho intentos de 20 MB de la auditoría, a escala: el tope al cuerpo los
+    # rechaza con un 413 sin que FastAPI los lea entero ni los devuelva en un 422.
     servicio, bitacora = montaje
 
     respuesta = await _enviar(ruta, cuerpo(correo_de(2_000_000)))
 
-    assert respuesta.status_code == 422
+    assert respuesta.status_code == 413
+    assert len(respuesta.content) < 200, "la respuesta repite lo que se envió"
     assert servicio.llamadas == []
     assert limite._eventos == {}
     assert bitacora.filas == []
@@ -145,7 +163,7 @@ async def test_el_tope_mide_lo_que_llega_y_no_lo_que_queda_al_recortar(montaje):
     # Un correo corto entre megas de espacios ocupa lo mismo en la petición. Se
     # rechaza sin recortarlo ni pasarlo a minúsculas, que serían dos copias más.
     servicio, _ = montaje
-    relleno = " " * 1_000_000
+    relleno = " " * 50_000  # 100 000 entre los dos lados, bajo el tope al cuerpo (128 KiB)
 
     respuesta = await _enviar("login", {"email": relleno + correo_de(40) + relleno, "password": "da-igual"})
 

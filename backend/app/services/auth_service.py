@@ -9,6 +9,7 @@ import jwt
 
 from app.core.config import settings
 from app.core.enmascarado import mask_email
+from app.models.user import User
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import (
@@ -101,15 +102,34 @@ class AuthService:
         return bcrypt.checkpw(password.encode(), hashed.encode())
 
     @staticmethod
-    def create_jwt(user_id: uuid.UUID, role: str, remember_me: bool = False) -> str:
-        if remember_me:
-            expires = datetime.now(UTC) + timedelta(days=JWT_EXPIRY_REMEMBER_DAYS)
-        else:
-            expires = datetime.now(UTC) + timedelta(hours=JWT_EXPIRY_HOURS)
+    def create_jwt(
+        user_id: uuid.UUID,
+        role: str,
+        remember_me: bool = False,
+        *,
+        version: int,
+        expires: datetime | None = None,
+    ) -> str:
+        """Firma el token de una sesión.
+
+        `version` es la versión de sesión de la cuenta (`users.token_version`,
+        migración 015), y es obligatoria a propósito: el middleware rechaza el
+        token cuya versión no es la vigente, así que olvidarla aquí dejaría
+        fuera a la persona en cuanto cambiara su contraseña una vez.
+
+        `expires` sustituye a la vigencia de `remember_me`. La da el cambio de
+        contraseña, que firma el token nuevo con el vencimiento del anterior.
+        """
+        if expires is None:
+            if remember_me:
+                expires = datetime.now(UTC) + timedelta(days=JWT_EXPIRY_REMEMBER_DAYS)
+            else:
+                expires = datetime.now(UTC) + timedelta(hours=JWT_EXPIRY_HOURS)
 
         payload = {
             "sub": str(user_id),
             "role": role,
+            "ver": version,
             "exp": expires,
         }
         return jwt.encode(payload, settings.JWT_SECRET, algorithm=JWT_ALGORITHM)
@@ -173,7 +193,7 @@ class AuthService:
         if not await asyncio.to_thread(self.verify_password, password, user.hashed_password):
             raise CredencialesInvalidas(user.id)
 
-        token = self.create_jwt(user.id, user.role, remember_me)
+        token = self.create_jwt(user.id, user.role, remember_me, version=user.token_version)
         return LoginResponse(
             access_token=token,
             user=UserResponse.model_validate(user),
@@ -181,12 +201,14 @@ class AuthService:
 
     async def forgot_password(
         self, email: str
-    ) -> tuple[ForgotPasswordResponse, uuid.UUID | None]:
-        """Return (anti-enumeration response, real_user_id_or_None).
+    ) -> tuple[ForgotPasswordResponse, User | None]:
+        """Return (anti-enumeration response, the account or None).
 
-        The user_id is returned ONLY so the caller can write an audit log
-        with the matching `actor_id`. The HTTP response is identical
-        regardless of whether the email exists (D-03 / anti-enumeration).
+        The account is returned ONLY so the caller can write an audit log
+        with its `actor_id` and, since 2026-10-17, its real `actor_role`
+        (until then the router wrote `student` for everyone, staff
+        included). The HTTP response is identical regardless of whether the
+        email exists (D-03 / anti-enumeration).
         """
         user = await self.user_repo.get_by_email(email)
 
@@ -230,7 +252,7 @@ class AuthService:
             ForgotPasswordResponse(
                 message="Si el email está registrado, recibirás instrucciones",
             ),
-            user.id,
+            user,
         )
 
     async def _enviar_enlace_de_recuperacion(self, user, raw_token: str) -> None:
@@ -265,13 +287,15 @@ class AuthService:
 
         return TokenValidationResponse(valid=True)
 
-    async def reset_password(self, request: ResetPasswordRequest) -> tuple[uuid.UUID, str | None]:
-        """Reset password and return the user_id and email whose password was changed.
+    async def reset_password(self, request: ResetPasswordRequest) -> User:
+        """Reset password and return the account whose password was changed.
 
-        The id lets the router emit a `password_reset_completed` audit log
-        entry. The email, since 2026-09-23 (R-4), lets it clear that account's
-        failed-login lock: the 429 tells the person to recover the password,
-        and doing so must unlock them.
+        Its id and, since 2026-10-17, its real role let the router emit the
+        `password_reset_completed` audit log entry (until then it was written
+        as `student` for everyone, staff included). Its email, since
+        2026-09-23 (R-4), lets it clear that account's failed-login lock: the
+        429 tells the person to recover the password, and doing so must
+        unlock them.
         """
         token_hash = hash_del_token(request.token)
         record = await self.password_reset_repo.get_by_token_hash(token_hash)
@@ -283,11 +307,19 @@ class AuthService:
             raise ValueError("EXPIRED_TOKEN")
 
         hashed = await asyncio.to_thread(self.hash_password, request.new_password)
-        await self.user_repo.update_password(record.user_id, hashed)
+        # Sube la versión de sesión en el mismo UPDATE (SEG-07): todas las
+        # sesiones abiertas de la cuenta dejan de valer. Restablecer no emite
+        # token: quien restablece no tiene sesión, y entra después con la
+        # contraseña nueva. Sin fila, la cuenta ya no existe y el enlace no
+        # lleva a ninguna parte.
+        if await self.user_repo.update_password(record.user_id, hashed) is None:
+            raise ValueError("INVALID_TOKEN")
         await self.password_reset_repo.mark_used(record.id)
         # Y los demás enlaces abiertos de la cuenta, que si no seguirían
         # sirviendo hasta caducar: el de 72 horas del alta de revisión clínica
         # abría aunque la persona ya hubiera elegido su contraseña con otro.
         await self.password_reset_repo.anular_los_abiertos(record.user_id)
         usuario = await self.user_repo.get_by_id(record.user_id)
-        return record.user_id, usuario.email if usuario else None
+        if usuario is None:
+            raise ValueError("INVALID_TOKEN")
+        return usuario

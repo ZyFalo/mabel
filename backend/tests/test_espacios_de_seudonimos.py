@@ -74,6 +74,11 @@ class RepoFalso:
     async def list_with_filters(self, *, page=1, **_):
         return (self.filas, len(self.filas)) if page == 1 else ([], len(self.filas))
 
+    async def list_for_export(self, **_):
+        # La exportación de reportes y de la cola lee todas sus filas de una vez
+        # (cambio `rendimiento`); el doble ofrece los dos caminos.
+        return list(self.filas)
+
 
 async def sin_auditoria(db, **_):
     return None

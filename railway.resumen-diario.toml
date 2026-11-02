@@ -1,0 +1,76 @@
+# Railway config para el servicio CRON del resumen diario a revisión clínica.
+#
+# Qué hace
+# --------
+# Cada día a las 7:00 de Bogotá, SI hay eventos de seguridad sin revisar,
+# manda un correo a cada cuenta de revisión clínica activa con cuántos son y
+# un enlace a la bandeja. Sin ningún dato del estudiante. Con 0 pendientes no
+# manda nada. Cambio `resumen-diario-al-revisor` (openspec/changes/…); la
+# lógica está en `backend/scripts/resumen_diario_al_revisor.py`.
+#
+# Es un servicio APARTE de `cron-redact` (`railway.cron.toml`): Railway admite
+# un solo `cronSchedule` por servicio. Se crea una vez, en el dashboard.
+#
+# Pasos para el PO (una sola vez)
+# -------------------------------
+#   1. En el proyecto de Railway → New → GitHub Repo → el mismo repo
+#      (Mabel-IA). Renombrar el servicio a `cron-resumen` (Settings → General).
+#   2. Settings → Source → Config Path = `railway.resumen-diario.toml`.
+#   3. Settings → Variables → "Add Reference" (como con `cron-redact`),
+#      exactamente TRES variables, copiadas del servicio web:
+#        - `DATABASE_URL`    la misma base que el web.
+#        - `RESEND_API_KEY`  la misma clave de Resend del web.
+#        - `CANONICAL_HOST`  `soymabel.com`, sin esquema ni barra. Sin ella el
+#                            enlace del correo apuntaría a localhost y el
+#                            guion no envía nada (sale con error).
+#      NO poner `JWT_SECRET`, `LLM_*`, `ADMIN_*` ni `CORS_ORIGINS`: no hacen
+#      falta. `EMAIL_FROM` y `EMAIL_REPLY_TO` ya traen en `config.py` los
+#      valores de producción.
+#   4. Save. Railway lo despliega. Esa primera corrida es FUERA de la ventana
+#      de envío (salvo que caiga entre las 7:00 y las 8:59 de Bogotá) y debe
+#      terminar en verde con una línea: `[resumen_diario] … fuera de la
+#      ventana de envío … no se consulta nada`.
+#
+# Comprobar el primer envío (necesita al menos un evento sin revisar)
+# ------------------------------------------------------------------
+#   1. Settings → Variables → añadir `RESUMEN_DIARIO_FORZAR` = `1`.
+#   2. Pulsar Deploy cuando Railway lo ofrezca tras guardar la variable (o
+#      Deployments → ⋮ del último despliegue → Redeploy). Esa corrida es la
+#      que manda el correo.
+#   3. Logs:`[resumen_diario] 2026-…: N eventos sin revisar; correo enviado a
+#      X de X cuentas de revisión clínica (envío forzado)`. La persona de
+#      revisión recibe el correo; el número del asunto es el del menú del panel.
+#   4. QUITAR la variable `RESUMEN_DIARIO_FORZAR`. Mientras esté, cada
+#      despliegue con pendientes mandaría un correo.
+#
+# Cada día, una línea en los logs (Deployments → la corrida de las 12:00 UTC)
+# dice si mandó, cuántos eventos había y a cuántas cuentas. Si falta la línea
+# del día, el servicio no corrió. Una corrida en rojo en Railway significa que
+# algo que debía salir no salió (un envío fallido, una variable sin
+# configurar o la base caída): ver `docs/DEPLOY_RUNBOOK.md` §5.bis y §6.3.bis.
+# El panel es siempre la fuente: un día sin correo no garantiza que no haya
+# eventos.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+# Diario a las 12:00 UTC = 07:00 de Bogotá (UTC-5; Colombia no tiene horario
+# de verano). `HORA_DE_ENVIO` en el guion dice lo mismo: se cambian juntos, y
+# `backend/tests/test_resumen_diario_al_revisor.py` falla si no coinciden.
+cronSchedule = "0 12 * * *"
+
+# Solo el guion: SIN `alembic upgrade head`, a diferencia de `railway.cron.toml`.
+# Este servicio solo lee; el web es quien migra, y tres servicios corriendo la
+# misma migración a la vez en cada despliegue añaden una carrera sin proteger
+# nada (openspec/changes/resumen-diario-al-revisor/design.md, D5).
+#
+# Railway dispara este startCommand TAMBIÉN en cada despliegue (como el del
+# otro cron). El guion se defiende: solo envía de 7:00 a 8:59 de Bogotá, y cada
+# correo lleva una clave de idempotencia por día, cuenta y recuento.
+startCommand = "python -m scripts.resumen_diario_al_revisor"
+
+# Los crons deben terminar. Sin reintentos: si falla, el panel sigue siendo la
+# fuente y la próxima ranura es la de mañana.
+restartPolicyType = "NEVER"

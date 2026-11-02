@@ -1,7 +1,6 @@
-import { createRequire } from 'node:module'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page } from './fixtures'
 import type * as Axe from 'axe-core'
-import { crearSesion, entrarComoEstudiante } from './apoyo'
+import { crearSesion, entrarComoEstudiante, inyectarAxe, respuestaDelSaludo } from './apoyo'
 import { esperarQuietud } from './apoyo-panel'
 
 /**
@@ -24,7 +23,6 @@ import { esperarQuietud } from './apoyo-panel'
  * la primera auditoría del panel dio dos falsos «serios» por eso.
  */
 
-const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js')
 const CORREO = process.env.E2E_EMAIL ?? 'estudiante@est.umb.edu.co'
 const CLAVE = process.env.E2E_PASSWORD ?? 'Estudiante2026'
 
@@ -45,7 +43,7 @@ async function esperarQuietudSinBucles(page: Page) {
 /** Solo la regla de contraste, con el nodo y lo que midió. */
 async function faltasDeContraste(page: Page, quietud = esperarQuietud): Promise<string[]> {
   await quietud(page)
-  await page.addScriptTag({ path: AXE })
+  await inyectarAxe(page)
   return page.evaluate(async () => {
     const axe = (window as unknown as { axe: typeof Axe }).axe
     const r = await axe.run(document, {
@@ -105,7 +103,7 @@ test.describe('el texto del estudiante llega a 4,5:1', () => {
     // `src/utils/greetings.ts` (ver `voz-y-silencio.spec.ts`).
     await page.route(
       (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
-      (r) => r.fulfill({ json: { greeting: null } }),
+      (r) => r.fulfill(respuestaDelSaludo(null)),
     )
     await page.route('**/api/v1/sessions/*/messages', (r) =>
       r.request().method() !== 'GET'

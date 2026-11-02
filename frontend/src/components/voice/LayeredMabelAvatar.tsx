@@ -121,7 +121,19 @@ export default function LayeredMabelAvatar({
 
   // ── Precarga de bocas: el lip-sync alterna <img src>; sin esto la
   // primera vez cada visema se descarga a mitad de frase.
+  //
+  // Solo donde Mabel habla, que es donde el padre pasa `wordTick` (Chat y
+  // Voz). Home no lo pasa y solo pinta `idle`, `listening` y `thinking`, así
+  // que precargar ahí las diez bocas le hacía descargar nueve archivos que no
+  // pinta nunca (44 KiB con gzip, ya optimizados, de los 233 de la primera
+  // visita). La boca de escuchar la pide el propio `<img>` al usarla, y
+  // mientras llega se sigue viendo la anterior.
+  //
+  // Riesgo aceptado: si alguna pantalla hiciera hablar a Mabel SIN `wordTick`
+  // (el ciclo fijo de abajo), cada boca se descargaría la primera vez que se
+  // usa, a mitad de frase. Esa pantalla tiene que pasar `wordTick`.
   useEffect(() => {
+    if (!hasWordSignal) return
     const extra = ['sonrisa', 'triste', 'Sorpresa', 'SonrisaBase'].map(
       (name) => `${BASE}/Boca/${name}.svg`,
     )
@@ -129,7 +141,7 @@ export default function LayeredMabelAvatar({
       const img = new Image()
       img.src = src
     })
-  }, [])
+  }, [hasWordSignal])
 
   // ── Parpadeo automático ───────────────────────────────
   // `thinkingStage` entra en las dependencias a propósito: al subir de

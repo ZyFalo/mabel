@@ -73,7 +73,9 @@ async def _token_para(rol: str) -> str:
         ).scalar_one_or_none()
     if usuario is None:
         raise SystemExit(f"No hay ninguna cuenta activa con rol «{rol}» en la base local.")
-    return AuthService.create_jwt(usuario.id, usuario.role)
+    # Con la versión de sesión de la cuenta (SEG-07): el middleware rechaza
+    # cualquier otra, y la cuenta local pudo haber cambiado su contraseña.
+    return AuthService.create_jwt(usuario.id, usuario.role, version=usuario.token_version)
 
 
 def main(argv: list[str]) -> None:

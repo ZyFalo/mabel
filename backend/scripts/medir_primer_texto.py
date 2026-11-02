@@ -90,7 +90,7 @@ async def una_respuesta(chat_service, tamano: int, ritmo: float) -> tuple[float,
         preference_repo=_Preferencias(),
         llm=ModeloARitmo(tamano, ritmo),
         guardrails=None,
-        provider_name="mabel_gemma4",
+        # Sin motor: el motor por defecto del registro (`motores.py`), el fine-tune.
     )
     inicio = time.perf_counter()
     primero = None

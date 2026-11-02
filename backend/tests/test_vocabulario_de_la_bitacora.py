@@ -25,12 +25,20 @@ Qué cuenta como escribir una acción, leído del AST:
 
 Una cadena suelta no cuenta: `AuditLog.action == "user_login_failed"` lee la
 bitácora, no la escribe.
+
+Y desde el 2026-10-18 cuenta también el SQL que el PO ejecuta a mano: el
+`INSERT INTO audit_logs (…) VALUES (…)` de los bloques de `scripts/*.sql`, con su
+acción como literal. `limpieza_de_datos_de_prueba` solo la escribe uno
+(`scripts/limpieza_de_datos_de_prueba.sql`, decisión 5 del PO): sin esto, la
+prueba exigía retirarla del vocabulario.
 """
 
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from app.services.audit_service import ALLOWED_ACTIONS
@@ -94,6 +102,98 @@ def _cadenas(valor: ast.expr | None, asignadas: dict[str, list[ast.expr]]) -> se
     return set()
 
 
+_INSERCION_SQL = re.compile(r"INSERT\s+INTO\s+audit_logs\s*\(([^)]*)\)\s*VALUES\s*\(", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class InsercionSQL:
+    """Un `INSERT INTO audit_logs` de un SQL de `scripts/`: dónde está y qué escribe en cada columna."""
+
+    ruta: str
+    linea: int
+    valores: dict[str, str]
+
+    @property
+    def donde(self) -> str:
+        return f"{self.ruta}:{self.linea}"
+
+
+def argumentos_sql(texto: str, inicio: int) -> list[str]:
+    """Los argumentos del paréntesis de SQL que se abre justo antes de `inicio`, tal cual.
+
+    Separa por las comas de su nivel: respeta los paréntesis anidados
+    (`jsonb_build_object(…)`) y las cadenas entre comillas simples, con la
+    comilla doblada dentro.
+    """
+    partes: list[str] = []
+    actual: list[str] = []
+    profundidad = 0
+    en_cadena = False
+    i = inicio
+    while i < len(texto):
+        caracter = texto[i]
+        if en_cadena:
+            actual.append(caracter)
+            if caracter == "'":
+                if texto[i + 1 : i + 2] == "'":
+                    actual.append("'")
+                    i += 1
+                else:
+                    en_cadena = False
+        elif caracter == "'":
+            en_cadena = True
+            actual.append(caracter)
+        elif caracter == "(":
+            profundidad += 1
+            actual.append(caracter)
+        elif caracter == ")":
+            if profundidad == 0:
+                partes.append("".join(actual).strip())
+                return partes
+            profundidad -= 1
+            actual.append(caracter)
+        elif caracter == "," and profundidad == 0:
+            partes.append("".join(actual).strip())
+            actual = []
+        else:
+            actual.append(caracter)
+        i += 1
+    raise ValueError(f"paréntesis sin cerrar desde la posición {inicio}")
+
+
+def literal_sql(expresion: str) -> str | None:
+    """El texto de un literal de SQL entre comillas simples, o `None` si la expresión no es uno."""
+    encontrado = re.fullmatch(r"'((?:[^']|'')*)'", expresion.strip())
+    return encontrado.group(1).replace("''", "'") if encontrado else None
+
+
+def inserciones_sql() -> list[InsercionSQL]:
+    """Los `INSERT INTO audit_logs` de los SQL de `CARPETAS_QUE_ESCRIBEN`, fuera de los comentarios."""
+    inserciones = []
+    for carpeta in CARPETAS_QUE_ESCRIBEN:
+        for archivo in sorted((BACKEND / carpeta).rglob("*.sql")):
+            texto = archivo.read_text(encoding="utf-8")
+            for encontrado in _INSERCION_SQL.finditer(texto):
+                principio_de_linea = texto.rfind("\n", 0, encontrado.start()) + 1
+                if "--" in texto[principio_de_linea : encontrado.start()]:
+                    continue
+                columnas = [columna.strip() for columna in encontrado.group(1).split(",")]
+                valores = argumentos_sql(texto, encontrado.end())
+                assert len(columnas) == len(valores), f"{archivo.name}: el INSERT tiene {columnas} y {valores}"
+                inserciones.append(
+                    InsercionSQL(
+                        ruta=archivo.relative_to(BACKEND).as_posix(),
+                        linea=texto.count("\n", 0, encontrado.start()) + 1,
+                        valores=dict(zip(columnas, valores, strict=True)),
+                    )
+                )
+    return inserciones
+
+
+def _acciones_de_los_sql() -> set[str]:
+    return {accion for insercion in inserciones_sql() if (accion := literal_sql(insercion.valores.get("action", "")))}
+
+
 def _acciones_escritas() -> set[str]:
     funciones = [
         nodo
@@ -120,7 +220,21 @@ def _acciones_escritas() -> set[str]:
         for nodo in _nodos_propios(funcion):
             if isinstance(nodo, ast.Call) and (llamado := _nombre_llamado(nodo)) in ayudantes:
                 escritas |= _cadenas(_argumento(nodo, ayudantes[llamado]), asignadas)
-    return escritas
+    return escritas | _acciones_de_los_sql()
+
+
+def test_la_prueba_lee_los_sql_del_po():
+    """Que la lectura de los SQL no se haya quedado ciega: cada INSERT con su acción, y los de hoy, vistos."""
+    inserciones = inserciones_sql()
+    ilegibles = [i.donde for i in inserciones if literal_sql(i.valores.get("action", "")) is None]
+
+    assert not ilegibles, (
+        f"INSERT en la bitácora cuya acción no es un literal, y esta prueba no puede leerla: {ilegibles}"
+    )
+    vistas = _acciones_de_los_sql()
+    assert {"change_config", "limpieza_de_datos_de_prueba"} <= vistas, (
+        f"la prueba no ve las acciones de los INSERT de los SQL del PO; ve {sorted(vistas)}"
+    )
 
 
 def test_cada_accion_del_vocabulario_tiene_quien_la_escriba():

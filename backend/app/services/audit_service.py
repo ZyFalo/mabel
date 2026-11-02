@@ -89,6 +89,13 @@ ALLOWED_ACTIONS = frozenset(
         # importación se confirma (`dry_run=false`); la previsualización no
         # toca nada y no deja rastro.
         "study_import",
+        # --- admin: limpieza de los datos de prueba (2026-10-18) ---
+        # No la escribe el panel ni ningún Python: la escribe a mano el SQL que
+        # ejecuta el PO justo antes del estudio
+        # (`scripts/limpieza_de_datos_de_prueba.sql`, decisión 5), firmada por
+        # su cuenta de administración. Es la única huella de que se borró lo del
+        # periodo de pruebas, y de cuántas filas había en cada tabla.
+        "limpieza_de_datos_de_prueba",
         # --- system ---
         # (reserved for future cronjobs / non-user-driven events)
     }
@@ -132,6 +139,27 @@ async def audit_log_action(
     )
 
 
+# Las claves de `audit_logs.detail`, en tres listas (R-1 residual, D12 de
+# `sesion-y-cabeceras`, 2026-10-17). Cada clave que el código escribe con
+# `audit_log_action` va en EXACTAMENTE una, y lo vigila
+# `tests/test_claves_de_la_bitacora.py`, que nombra la clave y su
+# `archivo:línea` si aparece una sin clasificar. Hasta esa fecha solo existía
+# la primera, mantenida a mano: cubría 5 de las 53 claves que se escribían, y
+# una clave nueva con un dato personal sobrevivía al borrado sin que nada
+# avisara. Clasificar una clave es una línea; decidir en cuál va es lo que
+# importa:
+#
+#   - `_CLAVES_IDENTIFICADORAS`: dicen quién es el ACTOR, y se borran con su
+#     cuenta (`anonimizar_bitacora`).
+#   - `_CLAVES_SIN_DATOS_PERSONALES`: sin el actor, no dicen de quién son.
+#   - `_CLAVES_DE_TEXTO_LIBRE`: lo que el personal escribe sobre otra persona.
+#     Su actor es el personal, así que borrar la cuenta del estudiante no las
+#     alcanza; su regla es la retención (D13): `notes` de `review_safety_event`
+#     se retira a los 180 días (`scripts/redact_old_message_ids.py`).
+#
+# Una llamada cuyo `details` no es un literal está en `_LLAMADAS_REVISADAS`,
+# más abajo, con las claves que puede escribir.
+
 # Claves de `audit_logs.detail` que dicen QUIÉN, y que por tanto se borran
 # cuando se elimina la cuenta de esa persona. De dónde sale cada una, leyendo
 # los sitios que llaman a `audit_log_action`:
@@ -141,7 +169,10 @@ async def audit_log_action(
 #                      `user_delete` antes del 2026-09-17). Desde R-1 nada se
 #                      escribe con el correo en claro, y
 #                      `backend/scripts/enmascarar_correos_de_la_bitacora.sql`
-#                      renombra las antiguas.
+#                      renombra las antiguas. Se queda en la lista por si se
+#                      restaura una copia anterior a esa fecha: la limpieza ya
+#                      no BUSCA filas por el correo (2026-10-17), pero sigue
+#                      quitando esta clave de las que encuentra.
 #   - `email_masked` → esas tres acciones desde el 2026-09-22. La inicial y el
 #                      dominio siguen diciendo quién.
 #   - `from`/`to`    → `profile_updated`: el nombre visible anterior y el
@@ -155,10 +186,9 @@ async def audit_log_action(
 #                      usa las mismas claves `_masked`, pero esa fila no la
 #                      alcanza la limpieza —su actor es el administrador— y
 #                      se conserva a propósito, como `delete_user`.
-#
-# Quien añada un `details` con un dato personal nuevo tiene que añadir su
-# clave aquí. Si no lo hace, ese dato sobrevivirá al borrado de la cuenta —
-# que es exactamente el defecto que esta lista vino a cerrar.
+#   `from` y `to` son también el rango de fechas de la exportación de Métricas
+#   (`metrics_router`). Esa fila es de un administrador, que no se borra desde
+#   el panel, así que la lista no la toca nunca.
 _CLAVES_IDENTIFICADORAS = (
     "email",
     "email_masked",
@@ -170,8 +200,105 @@ _CLAVES_IDENTIFICADORAS = (
     "nuevo_masked",
 )
 
+# Claves que, quitado el actor, no dicen de quién son. Se conservan al borrar
+# la cuenta: son el «qué pasó».
+_CLAVES_SIN_DATOS_PERSONALES = (
+    # Estados y roles: valores de un vocabulario cerrado.
+    "status",
+    "previous_status",
+    "new_status",
+    "role",
+    "previous_role",
+    "scope",
+    "behavior",
+    "operation",
+    "ok",
+    # Recuentos.
+    "count",
+    "affected_sessions",
+    "deleted_messages",
+    "messages_deleted",
+    "sessions_deleted",
+    "rows",
+    "total_rows",
+    "created",
+    "updated",
+    "rejected",
+    # Cuántas filas borró de cada tabla la limpieza de los datos de prueba
+    # (`scripts/limpieza_de_datos_de_prueba.sql`): un número por tabla, de toda
+    # la base, sin nadie detrás.
+    "filas_borradas",
+    # Filtros, formatos y marcas. `filters` guarda lo que se pidió; desde R-1
+    # (2026-09-22) el de la bitácora guarda cuentas resueltas (`actor_ids`),
+    # no lo tecleado.
+    "filters",
+    "format",
+    "resource",
+    "tab",
+    "kind",
+    "field",
+    "remember_me",
+    "bulk",
+    "new_account",
+    "source",
+    "override",
+    # Versiones y valores técnicos: el consentimiento, la configuración del
+    # sistema (`key`, `old_value`, `new_value`, que también escribe a mano
+    # `scripts/lineas_de_crisis_de_produccion.sql`) y la prueba del modelo.
+    "version",
+    "version_id",
+    "title",
+    "key",
+    "old_value",
+    "new_value",
+    "model",
+    "latency_ms",
+    "error",
+    # Lo que el estudiante valoró, y cuándo se deshabilitó una cuenta.
+    "rating",
+    "previous_rating",
+    "was_disabled_at",
+    # Referencias a filas, como `target_id`: los eventos y las personas que
+    # vio la revisión clínica (`view_student_identity`). Son el rastro de
+    # un privilegio y se conservan; el administrador no las ve
+    # (`admin/bitacora_para_el_administrador.py`).
+    "event_ids",
+    "student_ids",
+)
 
-async def anonimizar_bitacora(db: AsyncSession, *, user_id: uuid.UUID, email: str) -> None:
+# Lo que escribe el personal sobre otra persona: no dice quién es el actor
+# (es el personal) y puede nombrar a quien se refiere. `anonimizar_bitacora`
+# no lo alcanza, porque la fila es del personal; lo gobierna la retención.
+# `notes` de `review_safety_event` (SEG-09b, 2026-10-17) se retira a los 180
+# días (`scripts/redact_old_message_ids.py`) y, si es de revisión clínica, al
+# borrar la cuenta del estudiante (`services/notas_de_revision.py`). Las
+# demás se quedan como rastro de quien actuó.
+_CLAVES_DE_TEXTO_LIBRE = (
+    "notes",
+    "reason",
+    "disabled_reason",
+    "previous_reason",
+    # El grupo de una cuenta, antes y después, y el grupo de un filtro.
+    "old",
+    "new",
+    "cohort",
+    # El nombre del archivo de una importación, que pone quien lo sube.
+    "filename",
+)
+
+# Las llamadas cuyo `details` no es un literal, revisadas a mano, con las
+# claves que pueden escribir. Se nombran por archivo y función, no por línea.
+_LLAMADAS_REVISADAS: dict[str, frozenset[str]] = {
+    # Las tres operaciones del consentimiento pasan `details` literal a este
+    # ayudante, que es quien escribe.
+    "app/services/consent_service.py::_audit_consent_change": frozenset({"scope", "version_id", "operation"}),
+    # Un cambio de `system_config`: la clave, el valor anterior y el nuevo, y
+    # `override` cuando se fuerza una clave bloqueada durante el estudio.
+    "app/routers/admin/config_router.py::patch_admin_config": frozenset({"key", "old_value", "new_value", "override"}),
+}
+
+
+async def anonimizar_bitacora(db: AsyncSession, *, user_id: uuid.UUID) -> None:
     """Quita de `audit_logs` los datos personales de una cuenta que se borra.
 
     La llaman los dos caminos de borrado: el de la propia persona
@@ -184,24 +311,28 @@ async def anonimizar_bitacora(db: AsyncSession, *, user_id: uuid.UUID, email: st
     Conserva `action`, `target_type`, `target_id` y las fechas —qué pasó y
     cuándo— y quita quién: las claves de `_CLAVES_IDENTIFICADORAS` y la IP.
 
-    Encuentra las filas por tres criterios, y cada uno cubre algo que los
-    otros no:
+    Encuentra las filas solo por la cuenta, con dos criterios, y cada uno
+    cubre algo que el otro no:
 
     - `actor_id`: lo que la persona hizo estando autenticada.
-    - El correo en claro dentro de `detail`: los `user_login_failed`
-      antiguos, que se escribían sin actor —en un intento fallido no hay
-      identidad de confianza— y con el correo tecleado. TRANSITORIO: desde
-      R-1 no se escribe ninguno y el script de enmascarado renombra los que
-      hay; cuando haya corrido en todos los entornos, este criterio ya no
-      encuentra nada y puede retirarse.
-    - `target_id` en los `user_login_failed`: los nuevos llevan la cuenta
-      intentada como destino, porque ya no llevan el correo en claro. Se
-      acota a esa acción a propósito: las acciones de un administrador sobre
-      la cuenta también la tienen de destino, y su IP es la del
-      administrador, no la de quien se va.
+    - `target_id` en los `user_login_failed`: un intento fallido se escribe
+      sin actor —no hay identidad de confianza— y con la cuenta intentada
+      como destino. Se acota a esa acción a propósito: las acciones de un
+      administrador sobre la cuenta también la tienen de destino, y su IP es
+      la del administrador, no la de quien se va.
+
+    Hasta el 2026-10-17 había un tercero, transitorio: el correo en claro
+    dentro de `detail`, para los `user_login_failed` anteriores al
+    2026-09-22, que lo guardaban tecleado y sin destino. Desde R-1 no se
+    escribe ninguno, y `enmascarar_correos_de_la_bitacora.sql` enmascaró los
+    viejos y les dio la cuenta como destino. Con 0 filas con `detail ? 'email'`
+    en producción y en local, se retiró (D12 de `sesion-y-cabeceras`). Si se
+    restaura una copia anterior al 2026-09-23, cuando se enmascararon en
+    producción, ese script se corre antes de reabrir el servicio
+    (`docs/DEPLOY_RUNBOOK.md` §7.2.bis).
 
     La fila `delete_user` que escribe el panel —con su `email_masked`— no la
-    alcanza ninguno de los tres: es el rastro deliberado de que un
+    alcanza ninguno de los dos: es el rastro deliberado de que un
     administrador borró una cuenta.
 
     Va ANTES del DELETE por obligación: después, `actor_id` ya es NULL y no
@@ -211,7 +342,6 @@ async def anonimizar_bitacora(db: AsyncSession, *, user_id: uuid.UUID, email: st
         select(AuditLog).where(
             or_(
                 AuditLog.actor_id == user_id,
-                AuditLog.detail["email"].astext == email,
                 and_(
                     AuditLog.action == "user_login_failed",
                     AuditLog.target_id == user_id,

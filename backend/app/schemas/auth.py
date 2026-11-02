@@ -204,6 +204,21 @@ class ChangePasswordRequest(BaseModel):
         return v
 
 
+class ChangePasswordResponse(BaseModel):
+    """Lo que devuelve `PUT /auth/change-password` (SEG-07, 2026-10-17).
+
+    Cambiar la contraseña cierra todas las sesiones, también la del token con
+    que se pidió. `access_token` es la de este dispositivo: lleva la versión de
+    sesión nueva y vence cuando vencía la anterior. El cliente la guarda en vez
+    de la vieja (`ChangePasswordModal`). `message` sigue por compatibilidad con
+    el cliente anterior, que solo leía el código de estado.
+    """
+
+    message: str = "Contraseña actualizada exitosamente"
+    access_token: str
+    token_type: str = "bearer"
+
+
 class TokenValidationResponse(BaseModel):
     valid: bool
     reason: str | None = None

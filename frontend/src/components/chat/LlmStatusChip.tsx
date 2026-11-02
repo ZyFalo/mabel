@@ -11,9 +11,14 @@
  *
  * `provider` solo llega en el panel de administración. En las vistas del
  * estudiante no se pasa, y el backend tampoco lo devuelve a quien no sea
- * administrador: hasta el 2026-09-15 el desplegable decía «Motor activo:
- * Gemini (Google)» a cualquiera que lo abriera, y el `aria-label` lo
- * dictaba en voz alta. Choca con la identidad única que pide `CLAUDE.md`.
+ * administrador: hasta el 2026-09-15 el desplegable decía el nombre del motor
+ * a cualquiera que lo abriera, y el `aria-label` lo dictaba en voz alta. Choca
+ * con la identidad única que pide `CLAUDE.md`.
+ *
+ * `provider` es el nombre del motor tal como lo declara su ficha en el servidor
+ * (`provider_label` de `/llm/health`). Este archivo no conoce ningún motor
+ * (cambio `motores-declarados`, 2026-10-17): hasta entonces tenía su propia
+ * tabla de nombres, que había que tocar con cada motor nuevo.
  *
  * El dato legal —que el texto viaja a un modelo operado por Google fuera
  * de Colombia— no desaparece: vive donde corresponde, en el consentimiento
@@ -36,17 +41,12 @@ import { TYPICAL_WAIT_SECONDS } from '../../constants/llmWait'
 
 interface LlmStatusChipProps {
   status: LlmStatus
-  /** Motor activo. Solo se pasa desde el panel de administración. */
+  /** Nombre del motor activo, el de su ficha. Solo se pasa desde el panel de administración. */
   provider?: LlmProvider
   /** Sesión terminada → píldora gris «Finalizada», sin popover. */
   sessionEnded?: boolean
   /** Móvil: omite el prefijo «Activa ·». */
   compact?: boolean
-}
-
-const PROVIDER_LABEL: Record<Exclude<LlmProvider, null>, string> = {
-  mabel_gemma4: 'Mabel-Gemma4 (Modal)',
-  gemini: 'Gemini (Google)',
 }
 
 const PRESETS: Record<
@@ -105,7 +105,7 @@ export default function LlmStatusChip({
   compact = false,
 }: LlmStatusChipProps) {
   const p = PRESETS[status]
-  const providerLabel = provider ? PROVIDER_LABEL[provider] : null
+  const providerLabel = provider || null
   const [open, setOpen] = useState(false)
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const buttonRef = useRef<HTMLButtonElement | null>(null)

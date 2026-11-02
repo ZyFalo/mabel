@@ -27,6 +27,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime, time, timedelta, timezone
 
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -40,10 +41,12 @@ from app.models.preference import Preference
 from app.models.safety_event import SafetyEvent
 from app.models.session import Session as SessionModel
 from app.models.user import User
+from app.repositories.consent_repository import LATEST_CONSENT_ORDER
 from app.repositories.password_reset_repository import PasswordResetRepository
 from app.schemas.admin import UserAdminDetail, UserAdminListItem
 from app.services.audit_service import anonimizar_bitacora, audit_log_action
 from app.services.auth_service import AuthService, nuevo_token_de_contrasena
+from app.services.notas_de_revision import retirar_notas_clinicas
 
 # Cuentas de personal: no son participantes del estudio y no se gestionan
 # con el ciclo de vida pensado para estudiantes (deshabilitar, eliminar,
@@ -72,10 +75,12 @@ class AdminUsersService:
     Notes on consent_status computation:
       For each user we derive one of {ok, no_consent, revoked, new_version_required}
       using the same semantics as `ConsentService.get_consent_status`.
-      The list endpoint currently performs per-user lookups; this is acceptable
-      for the pilot (30 users) but should be optimized via a DISTINCT ON join.
-      TODO(perf): replace per-user consent lookup with a single
-      `DISTINCT ON (user_id) ... ORDER BY user_id, accepted_at DESC` query.
+      The list endpoint asks for the latest consent of every user in ONE query
+      (`DISTINCT ON (user_id)`, ordered by `LATEST_CONSENT_ORDER`) and for
+      their conversation totals in another, so it makes the same number of
+      queries whatever the page size (E-4, cambio `rendimiento`; it was 3 + 2N).
+      The status itself is still derived here, in Python, with the same
+      `_derive_consent_status` as the user card.
     """
 
     def __init__(self, db: AsyncSession):
@@ -86,15 +91,6 @@ class AdminUsersService:
     async def _get_active_version(self) -> ConsentVersion | None:
         result = await self.db.execute(
             select(ConsentVersion).where(ConsentVersion.status == "active")
-        )
-        return result.scalar_one_or_none()
-
-    async def _get_latest_consent(self, user_id: uuid.UUID) -> Consent | None:
-        result = await self.db.execute(
-            select(Consent)
-            .where(Consent.user_id == user_id)
-            .order_by(Consent.accepted_at.desc())
-            .limit(1)
         )
         return result.scalar_one_or_none()
 
@@ -113,6 +109,33 @@ class AdminUsersService:
             return "new_version_required"
         return "ok"
 
+    async def _get_latest_consents(self, de_quienes) -> dict[uuid.UUID, Consent]:
+        """El último consentimiento de cada usuario que cumple `de_quienes`, en UNA consulta.
+
+        `de_quienes` es la condición sobre `Consent.user_id`: los ids de una página,
+        o los usuarios que pasan los filtros del listado como subconsulta (y no como
+        una lista de ids, que con muchos usuarios no cabe en una sentencia).
+
+        La usan el listado, por lotes, y la ficha (`get_user_detail`), con un solo
+        usuario. `DISTINCT ON (user_id)`, ordenado por usuario y después por la regla de
+        «el último consentimiento» (`LATEST_CONSENT_ORDER`, en el repositorio de
+        consentimientos: el más reciente y, si dos empatan, el de `id` mayor), se queda
+        con uno por usuario, y sirve el índice `idx_consents_user_latest (user_id,
+        accepted_at DESC)`. La regla es la misma que la del acceso del estudiante, la
+        elegibilidad para la investigación, la exportación y el borrado del historial:
+        con un empate, el panel enseña lo mismo que deciden ellos (tercera revisión de
+        código, 2026-10-18). El orden TIENE que ser descendente: ascendente daría el más
+        antiguo, y un estudiante que aceptó la versión vieja y después la nueva saldría
+        como «nueva versión requerida».
+        """
+        result = await self.db.execute(
+            select(Consent)
+            .ext(distinct_on(Consent.user_id))
+            .where(de_quienes)
+            .order_by(Consent.user_id, *LATEST_CONSENT_ORDER)
+        )
+        return {c.user_id: c for c in result.scalars().all()}
+
     async def _get_session_stats(
         self, user_id: uuid.UUID
     ) -> tuple[int, datetime | None]:
@@ -124,6 +147,26 @@ class AdminUsersService:
         )
         row = result.one()
         return int(row[0] or 0), row[1]
+
+    async def _get_sessions_stats(
+        self, user_ids: Sequence[uuid.UUID]
+    ) -> dict[uuid.UUID, tuple[int, datetime | None]]:
+        """Cuántas conversaciones tiene cada usuario y cuándo empezó la última, en UNA consulta.
+
+        La ficha de un usuario sigue con `_get_session_stats`; esta es la del
+        listado. Un usuario sin conversaciones no sale en el resultado: quien
+        llama lo toma por `(0, None)`. Sirve el índice `idx_sessions_user_time`.
+        """
+        result = await self.db.execute(
+            select(
+                SessionModel.user_id,
+                func.count(SessionModel.id),
+                func.max(SessionModel.started_at),
+            )
+            .where(SessionModel.user_id.in_(user_ids))
+            .group_by(SessionModel.user_id)
+        )
+        return {row[0]: (int(row[1] or 0), row[2]) for row in result.all()}
 
     # ----- list -------------------------------------------------------------
 
@@ -171,9 +214,10 @@ class AdminUsersService:
 
         where_clause = and_(*conditions) if conditions else None
 
-        # NOTE: consent_status filter is applied in Python after deriving status
-        # per-user. For the pilot dataset (30 users) this is fine. With a larger
-        # dataset we should push this filter to SQL via a DISTINCT ON join.
+        # El filtro de consentimiento se aplica en Python tras derivar el estado de
+        # cada usuario (la misma regla que la ficha, en un solo sitio). Lo que ya no
+        # se hace es pedir el consentimiento usuario por usuario: se pide el de todos
+        # los que pasan los demás filtros en una sola consulta.
         if consent_status is None:
             # Fast path: SQL-side pagination + count.
             count_stmt = select(func.count()).select_from(User)
@@ -192,35 +236,51 @@ class AdminUsersService:
             total = int((await self.db.execute(count_stmt)).scalar_one())
             users_result = await self.db.execute(list_stmt)
             users: Sequence[User] = users_result.scalars().all()
+            # Solo los de la página; sin nadie no hay a quién preguntarle.
+            latest_by_user = (
+                await self._get_latest_consents(Consent.user_id.in_([u.id for u in users]))
+                if users
+                else {}
+            )
         else:
-            # Slow path: fetch all matching users, derive status, then paginate
-            # in Python. Acceptable for pilot scale.
+            # Fetch all matching users, derive status, then paginate in Python.
             list_stmt = select(User)
+            users_filter = select(User.id)
             if where_clause is not None:
                 list_stmt = list_stmt.where(where_clause)
+                users_filter = users_filter.where(where_clause)
             list_stmt = list_stmt.order_by(User.created_at.desc(), User.id.desc())
             users_result = await self.db.execute(list_stmt)
             all_users = list(users_result.scalars().all())
 
-            filtered: list[User] = []
-            for u in all_users:
-                latest = await self._get_latest_consent(u.id)
-                if (
-                    self._derive_consent_status(latest, active_version_id)
-                    == consent_status
-                ):
-                    filtered.append(u)
+            # El último consentimiento de todos ellos, en una consulta, con los
+            # mismos filtros como subconsulta.
+            latest_by_user = (
+                await self._get_latest_consents(Consent.user_id.in_(users_filter))
+                if all_users
+                else {}
+            )
+            filtered: list[User] = [
+                u
+                for u in all_users
+                if self._derive_consent_status(latest_by_user.get(u.id), active_version_id)
+                == consent_status
+            ]
 
             total = len(filtered)
             start = (page - 1) * page_size
             end = start + page_size
             users = filtered[start:end]
 
+        # Las conversaciones de la página, en una consulta.
+        stats_by_user = (
+            await self._get_sessions_stats([u.id for u in users]) if users else {}
+        )
+
         items: list[UserAdminListItem] = []
         for u in users:
-            latest = await self._get_latest_consent(u.id)
-            cs = self._derive_consent_status(latest, active_version_id)
-            total_sessions, last_session_at = await self._get_session_stats(u.id)
+            cs = self._derive_consent_status(latest_by_user.get(u.id), active_version_id)
+            total_sessions, last_session_at = stats_by_user.get(u.id, (0, None))
             items.append(
                 UserAdminListItem(
                     id=u.id,
@@ -263,7 +323,9 @@ class AdminUsersService:
         # Consent
         active_version = await self._get_active_version()
         active_version_id = active_version.id if active_version else None
-        latest_consent = await self._get_latest_consent(user.id)
+        # La misma regla que el listado (una sola, con un desempate): la ficha la llama con un
+        # solo usuario.
+        latest_consent = (await self._get_latest_consents(Consent.user_id == user.id)).get(user.id)
         cs = self._derive_consent_status(latest_consent, active_version_id)
 
         consent_version_label: str | None = None
@@ -777,7 +839,10 @@ class AdminUsersService:
         # 2026-09-22): antes, borrar desde el panel dejaba su IP, sus nombres
         # y su correo en la bitácora. La fila `delete_user` de arriba no la
         # alcanza. Antes del DELETE, que pone `actor_id` a NULL.
-        await anonimizar_bitacora(self.db, user_id=user.id, email=user.email)
+        await anonimizar_bitacora(self.db, user_id=user.id)
+        # Y el texto de sus notas de revisión clínica (SEG-09b, 2026-10-17),
+        # como cuando la persona borra su cuenta. Antes del DELETE.
+        await retirar_notas_clinicas(self.db, user_id=user.id)
         await self.db.delete(user)
         await self.db.commit()
 
@@ -917,7 +982,8 @@ class AdminUsersService:
         await self.db.flush()
         # La misma limpieza que en el borrado individual, y antes del DELETE.
         for u in users_to_delete:
-            await anonimizar_bitacora(self.db, user_id=u.id, email=u.email)
+            await anonimizar_bitacora(self.db, user_id=u.id)
+            await retirar_notas_clinicas(self.db, user_id=u.id)
         for u in users_to_delete:
             await self.db.delete(u)
 

@@ -65,6 +65,7 @@ Si eres una IA **read-only** y detectas que algo en `docs/` está desactualizado
 | [`REVISION_PANEL_ADMIN.md`](REVISION_PANEL_ADMIN.md) | Reforma del panel en curso: fases, decisiones del PO y punto exacto donde se retoma. **Leer antes de continuar la revisión.** |
 | `AVATAR_3D_DECISION_TECNICA.md` | ADR del avatar 3D (Fase 9 — aprobado, diferido). El MVP usa avatar 2D animado en modo voz. |
 | `MODEL_TRAINING.md` | **Índice navegable** de los 23 docs del repo público externo [`Gemma4-Mabel`](https://github.com/ZyFalo/Gemma4-Mabel) — fine-tuning, evaluación, hosting Modal. NO duplica contenido; mapa con URLs raw directas. |
+| [`COMO_CONECTAR_OTRO_MODELO.md`](COMO_CONECTAR_OTRO_MODELO.md) | **Guía para poner otro modelo a correr sobre la plataforma** (2026-10-17): qué es una ficha de motor, cómo añadir una (ejemplo completo con Ollama), cómo probarla con el banco de prompts, qué mirar del filtro de identidad y de los topes, y qué tiene que decir el consentimiento si el motor manda los mensajes a un tercero. |
 
 ### Operaciones (deploy, dev, testing)
 
@@ -137,22 +138,39 @@ Cada archivo en `docs/` sigue este patrón mínimo:
 ### Verificación automatizada
 
 `scripts/verify_docs.py` audita los docs en busca de:
-- Dead pointers (paths citados que no existen)
+- Dead pointers (paths citados que no existen). Una ruta incompleta (`admin/metrics_router.py`) existe si algún archivo del repositorio acaba en ella, alineada con los directorios
 - Refs `archivo:linea` fuera de rango
-- Hashes de commit que no existen en git history
+- Hashes de commit que no están publicados: cuentan los alcanzables desde HEAD o desde una rama remota, no los que solo existen en esta copia (un identificador de revisión de Alembic no es un commit)
 - YAML frontmatter inválido en `.claude/agents/AGENT_*.md`
 - Numbering gaps (secciones §9.1, §9.2, §9.4 sin §9.3)
 - Cross-doc refs `§N.M` a secciones que no existen
+- Excepciones que ya no hacen falta (ver abajo)
+
+**Bloquea el CI** (job `documentacion`, desde 2026-10-17): cualquier violación pone el job en rojo, así que una cita muerta no llega a `master`. Da 0 violaciones sobre el repositorio de hoy. Necesita PyYAML (`pip install --require-hashes -r backend/requirements-dev.lock`); sin él sale con 2, un error del entorno. También sale con 2 si un patrón de documentos (`docs/*.md`, `CLAUDE.md`, `.claude/agents/AGENT_*.md`) no encuentra ninguno —un `docs/` movido, una raíz mal calculada—: sin documentos no hay veredicto, y un 0 ahí sería un falso «todo bien».
 
 ```bash
-# Verificar todos los docs:
+# Verificar todos los docs (sale con 1 si hay violaciones):
+python scripts/verify_docs.py
+
+# Lo mismo sin fallar, para ver el recuento:
 python scripts/verify_docs.py --report-only
 
 # Verificar solo lo staged en git:
 python scripts/verify_docs.py --staged
 ```
 
-Pre-commit hook (no bloqueante por defecto):
+**Cómo se declara una cita deliberada.** A veces un documento cita a propósito un archivo que no existe: uno retirado («la página `X.tsx` se retiró») o uno planeado. **Es la única forma de que el verificador lo acepte**: no adivina la intención por las palabras de la línea («pendiente», «eliminar», «borrado»…), así que escribir «pendiente» al lado de una ruta muerta no la esconde. Se añade una línea a `scripts/verify_docs_excepciones.txt`:
+
+```
+documento | ruta tal como el documento la escribe | motivo
+docs/ADMIN_PANEL.md | frontend/src/pages/admin/EmpathyRatings.tsx | Página retirada el 2026-09-13; la sección 7 dice qué se retiró.
+```
+
+El motivo es obligatorio. La excepción **caduca sola**: si el archivo vuelve a existir, o el documento deja de citarlo, la línea pasa a ser una violación («excepcion-obsoleta») hasta que se quite. Así la lista no crece en silencio. Antes de declarar nada, comprobar que no baste con corregir el documento: una ruta mal escrita se corrige, no se declara.
+
+**Archivar un cambio de OpenSpec** mueve `openspec/changes/<cambio>/` a `openspec/changes/archive/<fecha>-<cambio>/`. Las citas a la ruta vieja pasan a ser violaciones: se corrigen en el mismo commit del archivado.
+
+Pre-commit hook (la parte de documentos es informativa: usa `--report-only`, y el que bloquea es el CI; la búsqueda de secretos **sí bloquea**, ver `docs/LOCAL_DEV_SETUP.md` §8.bis):
 ```bash
 bash scripts/install_pre_commit_hook.sh
 ```
@@ -179,6 +197,7 @@ bash scripts/install_pre_commit_hook.sh
 | Cómo desplegar a producción | `DEPLOY_RUNBOOK.md` |
 | Qué hay (o falta) de testing | `TESTING_STRATEGY.md` |
 | Cómo se entrenó el LLM (dataset, hyperparams, eval, Modal) | `MODEL_TRAINING.md` → repo externo `Gemma4-Mabel` |
+| Cómo conectar otro modelo (una versión nueva de Mabel, Ollama, vLLM, otra API) | `COMO_CONECTAR_OTRO_MODELO.md` + las fichas de `backend/app/services/llm/motores.py` |
 | Por qué decidimos X (D-XX / PO-N / DT-XX) | `DECISIONES.md` + `AGENTES.md` §9 |
 | En qué fase está la implementación | `FASES_IMPLEMENTACION.md` |
 | Qué pantallas tiene la app | `INTERFACES_MVP.md` |

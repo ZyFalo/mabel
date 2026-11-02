@@ -42,11 +42,13 @@ import apiClient from '../api/client'
 
 export type LlmStatus = 'unknown' | 'warm' | 'cold' | 'down'
 /**
- * Identidad del motor LLM activo, derivada del response del backend.
- * `null` cuando aún no se ha completado el primer check o el backend
- * no la reportó (instalaciones pre-mig 013 / pre-provider-aware health).
+ * El nombre del motor LLM activo, tal como lo declara su ficha en el servidor
+ * (`provider_label` de `/llm/health`, solo para el administrador). `null` cuando
+ * aún no se ha completado el primer check o el backend no lo reportó: al
+ * estudiante no se le manda nunca. El cliente no conoce ningún motor (cambio
+ * `motores-declarados`, 2026-10-17).
  */
-export type LlmProvider = 'mabel_gemma4' | 'gemini' | null
+export type LlmProvider = string | null
 
 interface UseLlmPrewarmReturn {
   status: LlmStatus
@@ -92,12 +94,12 @@ export default function useLlmPrewarm(options: UseLlmPrewarmOptions = {}): UseLl
         if (cancelled) return
         const s = (res.data?.status as LlmStatus) || 'unknown'
         setStatus(s === 'warm' || s === 'cold' || s === 'down' ? s : 'unknown')
-        // Backend devuelve `provider` desde 2026-05-26 (provider-aware
-        // health). Si la instalación es vieja y no lo envía, dejamos
+        // Desde el 2026-10-17 el backend manda, al administrador, el nombre que
+        // declara la ficha del motor (`provider_label`). Si no llega, dejamos
         // null para que el chip no muestre sufijo.
-        const p = res.data?.provider
-        if (p === 'mabel_gemma4' || p === 'gemini') {
-          setProvider(p)
+        const nombre = res.data?.provider_label
+        if (typeof nombre === 'string' && nombre.trim()) {
+          setProvider(nombre)
         }
       } catch (err) {
         if (cancelled) return

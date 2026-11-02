@@ -26,7 +26,7 @@
 | **Toggle ON `save_history`** | Ninguno sobre sesiones existentes (one-way intencional para no engañar). Sesiones nuevas a partir de ahora nacen visibles (`hidden_at = NULL`) | Sin efecto | NO afecta retroactivamente | Cualquiera |
 | **"Quitar de mi barra lateral"** (menú 3-puntos por sesión) | `sessions.hidden_at = NOW()` solo en esa sesión. `hidden_reason = 'user_per_session'` | Sin efecto | NO desde UI (admin podría reverter via DB) | Cualquiera |
 | **"Eliminar definitivamente esta conversación"** (modal con CONFIRMAR) | Hard DELETE de la sesión + CASCADE messages + safety_events.session_id → NULL | Conteos pre-existentes se conservan; nuevos cálculos excluyen | **NO** (irreversible) | Cualquiera |
-| **"Eliminar TODAS mis conversaciones"** (Privacidad → "Eliminar mis datos") | Hard DELETE de TODAS las sesiones del usuario (preserva user, preferences, consents) | Conteos pre-existentes se conservan | **NO** | Cualquiera |
+| **"Borrar todas mis conversaciones"** (Ajustes → Mis datos; diálogo que pide escribir CONFIRMAR; botón desde el 2026-10-17) | Hard DELETE de TODAS las sesiones del usuario, con sus mensajes, su check-in y sus valoraciones (preserva user, preferences, consents). Los eventos de seguridad se conservan con `session_id` → NULL | Conteos pre-existentes se conservan; nuevos cálculos excluyen | **NO** | Cualquiera |
 | **`DELETE /users/me`** (eliminar cuenta entera) | Hard DELETE CASCADE de TODO. `safety_events.user_id` queda NULL. `audit_logs.actor_id` queda NULL y, además, **las filas de esa persona pierden sus datos personales** (correo, nombres, IP) — ver §3.1 | Conteos pre-existentes se conservan | **NO** | D-14: hard delete inmediato, sin periodo de gracia |
 
 ---
@@ -39,7 +39,7 @@ Toda acción de §2 emite una fila en `audit_logs` con `actor_role='student'`. A
 - `history_toggle_on` — `details: {}`
 - `session_hidden` — `details: { session_id, reason: 'user_per_session' }`
 - `session_deleted_hard` — `details: { session_id, messages_deleted: N }`
-- `user_messages_hard_delete` — `details: { sessions_deleted: N, messages_deleted: N }`
+- `user_messages_hard_delete` — `details: { sessions_deleted: N, messages_deleted: N }` (desde el 2026-10-17 la ruta exige `{"confirmation": "CONFIRMAR"}`; sin ella responde 422 y no escribe nada)
 
 El usuario puede consultar su audit trail vía `GET /users/me/export` (ya implementado).
 
@@ -54,14 +54,20 @@ El usuario puede consultar su audit trail vía `GET /users/me/export` (ya implem
 | `action`, `target_type`, `target_id`, `created_at`, `actor_role` | `detail.email`, `detail.email_masked`, `detail.from` / `detail.to` (nombres de `profile_updated`), `ip_address` (→ NULL), `actor_id` (→ NULL por el FK) |
 
 - La fila `user_delete` se escribe ya sin `details` y sin IP: el correo era su único contenido.
-- La limpieza cubre **tres** criterios: `actor_id = <uuid>`; `detail->>'email' = <correo>`, porque `user_login_failed` se escribe con `actor_id = NULL` (en un intento fallido no hay identidad de confianza) y los antiguos llevan el correo tecleado; y, desde el 2026-09-22, `action = 'user_login_failed' AND target_id = <uuid>`. El tercero existe porque desde ese día (R-1) nada se escribe con el correo en claro: el login fallido guarda el correo enmascarado —que no identifica una cuenta: `a***@dominio` es de todas las que empiezan por «a»— y la cuenta intentada como destino. Sin él, la IP de esos intentos sobreviviría al borrado. Se acota a esa acción porque las acciones de un administrador sobre la cuenta también la tienen de destino, y su IP es la del administrador, no la de quien se va.
+- La limpieza encuentra las filas **solo por la cuenta**, con dos criterios: `actor_id = <uuid>`, y `action = 'user_login_failed' AND target_id = <uuid>`. El segundo existe porque `user_login_failed` se escribe con `actor_id = NULL` (en un intento fallido no hay identidad de confianza) y, desde el 2026-09-22 (R-1), con el correo enmascarado —que no identifica una cuenta: `a***@dominio` es de todas las que empiezan por «a»— y la cuenta intentada como destino. Sin él, la IP de esos intentos sobreviviría al borrado. Se acota a esa acción porque las acciones de un administrador sobre la cuenta también la tienen de destino, y su IP es la del administrador, no la de quien se va.
+- **Hasta el 2026-10-17 había un tercer criterio**, transitorio: `detail->>'email' = <correo>`, para los logins fallidos anteriores al 2026-09-22, que guardaban lo tecleado y no tenían destino. Se retiró, con el parámetro `email` de `anonimizar_bitacora`, cuando una lectura de producción con el usuario de solo lectura dio 0 filas con `detail ? 'email'` (el orquestador, 2026-10-17), y lo mismo las seis bases locales de Mabel. La de desarrollo, que usan también las e2e, tenía 141, escritas antes de R-1: se le pasó `enmascarar_correos_de_la_bitacora.sql` y quedó en 0. Lo vigila `test_bitacora_tras_eliminar_cuenta.py::TestSoloPorLaCuenta` (D12 de `sesion-y-cabeceras`).
 - **Los correos enmascarados también se borran** (`email_masked`). La inicial y el dominio son poco, pero siguen diciendo quién, y la regla es que tras la supresión la bitácora no lo diga. La fila `delete_user` que escribe un **administrador** al borrar una cuenta desde el panel conserva el suyo: es otra vía, y ese rastro es deliberado (`docs/ADMIN_PANEL.md` §10.6). Lo mismo la rectificación de correo que hace un administrador (`anterior_masked`/`nuevo_masked`): la limpieza no la alcanza porque su actor es él.
-- **Correos antiguos en claro**: las filas escritas antes del 2026-09-22 se enmascaran en la base con `backend/scripts/enmascarar_correos_de_la_bitacora.sql`, que el PO ejecutó en producción el 2026-09-23, tras el despliegue. El script da primero a los logins fallidos antiguos su cuenta como destino, para que este tercer criterio los siga encontrando.
+- **Correos antiguos en claro**: las filas escritas antes del 2026-09-22 se enmascaran en la base con `backend/scripts/enmascarar_correos_de_la_bitacora.sql`, que el PO ejecutó en producción el 2026-09-23, tras el despliegue. El script da primero a los logins fallidos antiguos su cuenta como destino, para que el criterio del destino los siga encontrando. **El script no se retira**: si se restaura una copia de la base anterior al 2026-09-23, hay que correrlo antes de reabrir el servicio, porque la limpieza ya no busca por el correo (`docs/DEPLOY_RUNBOOK.md` §7.2.bis).
 - Ocurre **antes** del DELETE y en la **misma transacción**: después, `actor_id` ya es NULL y no habría forma de encontrar las filas. No puede quedar una cuenta borrada con la bitácora a medio limpiar ni al revés.
 - **Sobre la IP**: se borra igual, pero conviene saber que no es la del estudiante. En producción **no es la IP del estudiante**: delante están Cloudflare y Railway, y el backend guarda la del proxy (medido el 2026-09-23: las 23 IP distintas de la bitácora están en 100.64.0.0/10, hasta 10 cuentas por IP). El PO decidió no cambiarlo, así que los límites de intentos van por cuenta y no por IP (R-4).
 - **Los dos caminos de borrado limpian igual** desde el 2026-09-22: el de la persona (`DELETE /users/me`) y el del panel (`DELETE /admin/users/{id}` y el borrado masivo). La limpieza vive en `audit_service.anonimizar_bitacora`. Hasta esa fecha el panel no limpiaba nada.
 - **Lo que no alcanza**: un login fallido hecho **antes de registrarse** no tiene cuenta que anotar como destino, así que si esa cuenta se borra después, la IP y la inicial enmascarada de ese intento se quedan. Es el precio de no guardar el correo en claro. Un intento con mayúsculas o espacios sí queda anotado: el login busca el correo normalizado desde el mismo día.
-- La lista de claves consideradas identificadoras vive en `audit_service._CLAVES_IDENTIFICADORAS`. **Todo `details` nuevo que lleve un dato personal tiene que añadir su clave ahí**, o ese dato sobrevivirá al borrado.
+- **La regla de las tres listas** (2026-10-17, R-1 residual). Cada clave que el código escribe en `details` está en exactamente una de tres listas de `app/services/audit_service.py`, y la lista dice qué le pasa al borrar una cuenta:
+  - `_CLAVES_IDENTIFICADORAS` dicen quién es el actor (`email`, `email_masked`, los nombres de una rectificación…) y se borran con su cuenta;
+  - `_CLAVES_SIN_DATOS_PERSONALES` (estados, recuentos, filtros, formatos, versiones y referencias a filas, como `student_ids`) se conservan: sin el actor no dicen de quién son;
+  - `_CLAVES_DE_TEXTO_LIBRE` (`notes`, `reason`, `disabled_reason`, `previous_reason`, los `old`/`new` y el `cohort` de un grupo, `filename`) es lo que el personal escribe sobre otra persona. La fila es del personal, así que borrar la cuenta del estudiante no la alcanza: su regla es la retención (§10).
+
+  Hasta esa fecha solo existía la primera, mantenida a mano, y cubría 5 de las 53 claves que se escribían. `backend/tests/test_claves_de_la_bitacora.py` recorre con AST las llamadas a `audit_log_action` de `app/` y `scripts/` y falla, con la clave y su `archivo:línea`, si una clave no está clasificada o está en dos listas. Una llamada con un `details` que no es literal tiene que estar en `_LLAMADAS_REVISADAS` con las claves que puede escribir (hoy, el ayudante del consentimiento y el cambio de configuración), y donde se pueden leer del código se comprueba que la lista no se queda corta. Desde el 2026-10-18 lee también el SQL escrito a mano: las claves del `detail` de cada `INSERT INTO audit_logs` de `backend/scripts/*.sql`. Las líneas de crisis y el vocabulario escriben las mismas que `config_router.py`; la limpieza de los datos de prueba (§6.9) escribe `filas_borradas`, sin datos personales.
 - Base legal: la trazabilidad exigible (Ley 1581 art. 25) se sostiene con la acción y la marca de tiempo; conservar la identidad tras la supresión contradice el derecho del art. 8 lit. e y el principio de minimización del art. 4.
 - Tests: `backend/tests/test_bitacora_tras_eliminar_cuenta.py`.
 
@@ -100,7 +106,7 @@ El modal del toggle muestra dinámicamente el comportamiento esperado: para `sol
 
 ### 6.2 Usuario reduce el alcance (action=reduce-scope)
 
-Endpoint `PATCH /api/v1/consents/current` con `{action: "reduce-scope"}` baja el scope a `solo_uso`. **NO dispara borrado retroactivo** — la data pasada permanece visible para investigación bajo el consentimiento previo. La interfaz informa al usuario y le ofrece el enlace a "Eliminar mis datos" si quiere supresión efectiva.
+Endpoint `PATCH /api/v1/consents/current` con `{action: "reduce-scope"}` baja el scope a `solo_uso`. **NO dispara borrado retroactivo** — la data pasada permanece visible para investigación bajo el consentimiento previo. La interfaz informa al usuario de que sus datos pasados no se borran. Si quiere supresión efectiva de las conversaciones sin cerrar la cuenta, la tiene en Ajustes → Mis datos → «Borrar todas mis conversaciones» (desde el 2026-10-17; hasta entonces el botón no existía, aunque esta línea y §2 lo daban por hecho); el diálogo de reducir el alcance no enlaza a ella.
 
 ### 6.3 Usuario revoca consentimiento (action=revoke)
 
@@ -115,6 +121,8 @@ Si quiere **eliminación efectiva** (no solo revocación temporal), debe usar `D
 Existe desde la fase 8 (`DELETE /admin/users/{user_id}` y la acción masiva `delete`); hasta el 2026-09-22 esta sección decía que no estaba implementada. Solo borra cuentas **ya deshabilitadas** (dos pasos) y nunca cuentas de personal. Sigue D-14 —hard delete con CASCADE— y deja una fila `delete_user` con `actor_role='admin'`, el correo enmascarado y el motivo de la deshabilitación: es el rastro deliberado de que un administrador borró una cuenta.
 
 Desde el 2026-09-22 limpia además la bitácora del estudiante exactamente como el borrado de la propia persona (§3.1): antes, borrar desde el panel conservaba su IP, sus nombres y su correo. Decisión del PO de ese día.
+
+Desde el 2026-10-17 los dos caminos retiran también el texto de las notas de revisión clínica de los eventos del estudiante, en sus dos copias (§10, «Las notas de revisión»).
 
 ### 6.5 Una conversación sin historial: qué viaja y qué se guarda (2026-09-26)
 
@@ -134,11 +142,11 @@ La clave de las firmas se deriva de `JWT_SECRET` y no se guarda en ningún sitio
 Un evento de riesgo es un dato de salud de una persona identificable. La minimización (Ley 1581/2012, art. 4) no se cumple solo ocultando el nombre: hay que ocultar también lo que permite llegar a él.
 
 - **Revisión clínica** recibe el evento entero y la identidad del estudiante, y cada lectura deja una fila `view_student_identity`.
-- **Administración** recibe lo que necesita para operar la cola, y nada con lo que unir un evento a una persona: el día y no la hora, la gravedad y las claves que casaron, la conversación (salvo en los eventos que nacen de un reporte) y que hay una nota de revisión, sin su texto. Los dos CSV que tocan eventos no llevan ningún seudónimo de persona, y ninguna cifra del panel cuenta personas con eventos. La hora tampoco se deduce de cómo responde el panel: el filtro por fechas corta el día en Bogotá y el Resumen cuenta los eventos de hoy, no una ventana de 24 horas.
+- **Administración** recibe lo que necesita para operar la cola, y nada con lo que unir un evento a una persona: el día y no la hora, la gravedad y las claves que casaron, la conversación (salvo en los eventos que nacen de un reporte) y que hay una nota de revisión, sin su texto ni, si es de revisión clínica, si ese texto ya se retiró (§10). Los dos CSV que tocan eventos no llevan ningún seudónimo de persona, y ninguna cifra del panel cuenta personas con eventos. La hora tampoco se deduce de cómo responde el panel: el filtro por fechas corta el día en Bogotá y el Resumen cuenta los eventos de hoy, no una ventana de 24 horas.
 - **Lo que queda**: un evento con su día y su gravedad, frente a las sesiones con hora de cada estudiante, que el administrador sí ve. El PO lo aceptó el 2026-10-13: engrosar también esas horas le quitaría al panel la hora en casi todas sus pantallas. Queda también que quien tiene el panel abierto ve llegar cada evento, que el PO aceptó (decisión 34). Lo que cambiaba cuando un estudiante hacía algo se cerró el mismo día (`eventos-sueltos`): el administrador no recibe la conversación de ningún evento, que se vaciaba al borrarla, y la pestaña Seguridad cuenta todos los eventos, porque con el filtro de la investigación quien entraba o salía dejaba ver cuáles eran los suyos (`docs/ADMIN_PANEL.md` §4, «Lo que queda»).
-- **Los eventos de seguridad y la investigación.** Cuentan para la operación del sistema de todos los estudiantes, como ya contaban en la cola y el Resumen: es el protocolo SOS. Solo entran en las cifras de la tesis los de quien acepta la investigación, y esas cifras se calculan una sola vez, al cerrar el estudio (`backend/scripts/cifras_de_seguridad_de_la_tesis.py`). El consentimiento v3.1 tiene que decirlo así.
+- **Los eventos de seguridad y la investigación.** Cuentan para la operación del sistema de todos los estudiantes, como ya contaban en la cola y el Resumen: es el protocolo SOS. Solo entran en las cifras de la tesis los de quien acepta la investigación, y esas cifras se calculan una sola vez, al cerrar el estudio (`backend/scripts/cifras_de_seguridad_de_la_tesis.py`). El consentimiento v3.2 tiene que decirlo así.
 
-Nada se borra ni se transforma en la base: es lo que sale hacia cada rol lo que cambia. Detalle en `docs/ADMIN_PANEL.md` §4 y §10.4.bis.
+Nada de esto borra ni transforma la base: es lo que sale hacia cada rol lo que cambia. Lo que sí se borra es el texto de las notas de revisión, a su plazo o con la cuenta (§10). Detalle en `docs/ADMIN_PANEL.md` §4 y §10.4.bis.
 
 ### 6.7 El check-in: no sale hacia ningún rol del panel (2026-10-17)
 
@@ -147,9 +155,31 @@ El check-in es lo que el estudiante responde antes de conversar: ánimo, energí
 - **Hasta el 2026-10-17** el administrador lo veía en la pestaña Bienestar, en el Resumen («Cómo se sienten») y en un CSV con una fila por check-in. Por tres caminos llegaba al de un estudiante con nombre: un grupo de una sola persona, el CSV de Bienestar unido al de Uso (mismo espacio de seudónimos, y las horas de Uso casan con la última sesión de Usuarios), o la media de un día en que solo respondió una persona.
 - **Desde entonces** (cambio `alcances-del-admin`, decisión 35 del PO) ninguna salida del panel lee el check-in. Bienestar se queda con la Satisfacción. No se podía convertir en una pestaña operativa, como Seguridad: quien eligió `solo_uso` no entra en ninguna cifra (§6.1). Y una cifra filtrada por la investigación cambia cuando alguien entra o sale de ella.
 - **Para la tesis**, los check-ins de quien entra en la investigación salen una sola vez, al cierre, de `backend/scripts/checkins_de_la_tesis.py`, de solo lectura. Van por participante, con una etiqueta que se sortea en cada ejecución, en orden y sin fechas. Los textos libres no salen. Cada fila lleva la primera respuesta, «cómo llegó», aunque la persona la ajustara después (`meta.checkin_original`), y dos marcas, `editado` y `tardio`, para que quien analice decida si excluye esas filas. El número de check-ins de cada participante puede casar con el total de sesiones que el panel enseña de cada cuenta: el archivo se maneja con el protocolo del estudio y no se comparte. La tesis pierde el cruce entre uso y ánimo por participante, que el PO aceptó al decidirlo.
-- **El consentimiento v3.1** tiene que decir que el check-in se usa en la conversación y, para quien acepta la investigación, en las cifras de la tesis, sin nombre y al cierre.
+- **El consentimiento v3.2** tiene que decir que el check-in se usa en la conversación y, para quien acepta la investigación, en las cifras de la tesis, sin nombre y al cierre.
 
 Como en §6.6, en la base no cambia nada: solo lo que sale hacia el panel.
+
+### 6.8 Lo que el dispositivo guarda de una sesión (2026-10-17)
+
+Un navegador se comparte —el equipo de la sala de cómputo, el celular de un familiar—, y lo que una sesión deja en él pasa a quien entre después. Esto es lo que la aplicación guarda en el dispositivo y cuándo lo borra (cambio `sesion-y-cabeceras`, D7; el código está en `frontend/src/utils/sesionEnElDispositivo.ts`).
+
+| Qué | Dónde | Lleva algo de la persona | Cuándo se borra |
+|---|---|---|---|
+| Token y usuario de la sesión | `localStorage`: `mabel_token`, `mabel_user` | Su identidad (id, correo, nombre, rol) | Al salir, al borrar la cuenta y al recibir un 401. Entrar los reemplaza |
+| **Historial en caché** | Caché del service worker `mabel-sessions-history` (`GET /api/v1/sessions*`; `NetworkFirst` con 5 s de espera, 100 entradas, 7 días) | Los títulos y los mensajes de las conversaciones que abrió | **Al entrar, al salir, al recibir un 401, al borrar la cuenta y al suprimir el historial** |
+| **Borrador del chat** | `localStorage`: `mabel_draft`, como `{cuenta, texto}` | Lo que escribía cuando caducó su sesión | Se devuelve a su cuenta y se retira en el acto. **Entrar con otra cuenta lo borra**, y borrar la cuenta también. **Salir no lo borra**, porque el aviso de sesión caducada pasa por salir antes de que la misma persona vuelva a entrar |
+| Preferencias de la pantalla | `localStorage`: `mabel_sidebar_open`, `mabel_avatar_visible`, `mabel_barge_in` y el silencio de la lectura en voz | Nada: son interruptores | No se borran |
+| Fuentes, imágenes de la marca y precaché de la aplicación | Cachés del service worker | Nada | No se borran |
+
+- **La purga** (`purgarCachesDeLaApi`) borra solo las cachés de la API, nunca falla y no hace nada donde el navegador no tiene `caches` (HTTP sin contexto seguro, navegadores sin service worker). Una prueba (`stores/__pruebas__/sesion-en-el-dispositivo.test.ts`) carga `vite.config.js` y falla si una regla del service worker guarda una ruta de `/api/` en una caché que la purga no conoce.
+- **Por qué hace falta**: la caché casa por URL, y `/api/v1/sessions` es la misma para todas las cuentas. Con la red lenta (más de cinco segundos), Workbox responde desde la caché, así que en un navegador compartido quien entra después podría ver los títulos de quien salió. Está **deducido del código de Workbox y no reproducido en un navegador**.
+- **Lo que no se cubre**: los metadatos de caducidad de Workbox (una base IndexedDB con la URL y la fecha de cada entrada, sin contenido; la URL puede llevar el id de la conversación) no se tocan, porque borrarlos descaducaría las demás cachés. Y quien cierra la pestaña sin salir deja su sesión abierta en ese navegador: eso es la misma sesión, no un traspaso.
+- **Se acepta** que entrar borre la lectura sin conexión de la misma persona: al entrar hay red, y la caché se vuelve a llenar.
+- **Sin historial** (§6.5) nada de esto cambia: los turnos de esa conversación nunca pasan por el almacenamiento.
+
+### 6.9 Los datos del periodo de pruebas (2026-10-18)
+
+Justo antes del estudio, el PO borra de producción todo lo que es de prueba (decisión 5): las cuentas de estudiante con todo lo suyo, todas las conversaciones, los eventos de seguridad, los reportes, las valoraciones, las respuestas de los instrumentos y la bitácora que no documenta la configuración ni los roles del personal, con `backend/scripts/limpieza_de_datos_de_prueba.sql`, que deja su propia fila en la bitácora (`limpieza_de_datos_de_prueba`) con lo borrado de cada tabla y ningún dato personal; cuándo y cómo, en `docs/DEPLOY_RUNBOOK.md` §7.ter.
 
 ---
 
@@ -164,7 +194,7 @@ Como en §6.6, en la base no cambia nada: solo lo que sale hacia el panel.
 | `PUT` | `/api/v1/preferences` | Persiste preferencias sin lógica adicional. **NO usar para toggle save_history** — usa los dos endpoints anteriores. | (sin audit) | `preference_router.py:32` |
 | `PATCH` | `/api/v1/sessions/{id}/hide` | Soft hide individual | `session_hidden` | (existente) |
 | `DELETE` | `/api/v1/sessions/{id}` | Hard delete individual | `session_deleted_hard` | (existente) |
-| `DELETE` | `/api/v1/users/me/messages` | Hard delete todas las conversaciones (preserva cuenta) | `user_messages_hard_delete` | (existente) |
+| `DELETE` | `/api/v1/users/me/messages` | Hard delete todas las conversaciones (preserva cuenta). Exige `{"confirmation": "CONFIRMAR"}` | `user_messages_hard_delete` | `data_control_router.py` + `HistoryService.hard_delete_all_user_messages` |
 | `PATCH` | `/api/v1/consents/current` action=`re-accept` | Re-acepta consentimiento previo. No toca data. | `consent_granted` | `consent_router.py` |
 | `PATCH` | `/api/v1/consents/current` action=`reduce-scope` | Cambia scope a `solo_uso`. No borra retroactivamente. | `consent_revoked` (parcial) | `consent_router.py` |
 | `PATCH` | `/api/v1/consents/current` action=`revoke` | Revoca total: `revoked_at = NOW()`. Pierde acceso hasta re-aceptar. Tus datos NO se eliminan. | `consent_revoked` | `consent_router.py` |
@@ -203,7 +233,7 @@ CREATE INDEX idx_sessions_user_visible
 
 ## 10. Cron de redacción L2 — `redact_old_message_ids`
 
-**Implementación**: `backend/scripts/redact_old_message_ids.py` + `railway.cron.toml`.
+**Implementación**: `backend/scripts/redact_old_message_ids.py` + `railway.cron.toml`. Desde el 2026-10-17 retira además, en la misma corrida, el texto de las notas de revisión con más de 180 días (abajo, «Las notas de revisión»).
 **Cadencia**: diaria, 03:00 UTC (22:00 hora Bogotá — off-peak).
 **Service Railway**: separado del web (`uvicorn`), mismo Dockerfile, `restartPolicyType="NEVER"`.
 
@@ -234,6 +264,39 @@ Los `safety_events` son la línea base de alarma de seguridad (suicidio, autoles
 
 Redactar solo el `message_id` rompe la correlación con un turno específico (que el estudiante puede haber borrado) sin perder señal estadística.
 
+### Las notas de revisión: 180 días desde cada nota (SEG-09b, 2026-10-17)
+
+Cada nota con que se revisa un evento vive en dos copias: la entrada de `safety_events.payload.admin_notes` (`{at, status, note, by_role, by_id}`) y la fila `review_safety_event` de la bitácora (`details.notes`). Quien la escribe atiende a la persona, y es natural que la nombre. Hasta esta fecha ninguna de las dos copias tenía plazo, y borrar la cuenta no las tocaba.
+
+**Plazo** (decisión 18 del PO, 2026-10-13): el texto se retira a los **180 días**, contados desde la fecha de **cada nota** (`at`, y `created_at` en la bitácora), no desde el evento: una revisión escrita tarde sobre un evento viejo cumple su plazo entero. Lo hace el mismo cron, en la misma transacción que el `message_id`, con su propia constante (`NOTE_RETENTION_DAYS = 180`). Las dos copias se leen con `SELECT … FOR UPDATE` y se reescriben en Python, con las funciones de `backend/app/core/notas_de_revision.py`, que definen qué es retirar una nota también para el borrado de una cuenta. Se leen y se bloquean **solo las vencidas**: el plazo de las entradas lo filtra el SQL, con un cast protegido (`pg_input_is_valid`, PostgreSQL 16 o posterior) y solo sobre el formato exacto que escribe la aplicación; lo que no sabe leer lo decide Python. Hasta la revisión de código del 2026-10-17 se leían todos los eventos con alguna nota con texto, y un PATCH del revisor sobre cualquiera de ellos esperaba al commit del cron.
+
+**Qué se quita y qué se queda**: se quita el texto (`note` en la entrada; `notes` pasa a `null` en la fila). Se quedan la fecha, el estado, el rol y el autor —quién revisó y cuándo es el rastro de la revisión—, más una marca `note_purged_at` con la fecha de la retirada, para que el panel diga «nota retirada» y no «se cambió el estado sin dejar nota». Una revisión sin nota no se toca. Una entrada con una fecha que no se puede leer se deja como está y se cuenta en el registro: no detiene la corrida. Es idempotente: lo retirado ya no tiene texto.
+
+**Al borrar la cuenta** (los dos caminos, §3.1 y §6.4): se retiran en el acto, sin esperar al plazo, las notas de **revisión clínica** de los eventos del estudiante, con la misma regla para las dos copias (quién la escribió: `by_role` en la entrada, `actor_role` en la fila), en las dos copias, antes del DELETE y en la misma transacción que la limpieza de la bitácora (`backend/app/services/notas_de_revision.py`). Las que escribió un administrador esperan a su plazo, y también las anteriores a la migración 014 (2026-09-14), que son suyas porque antes no existía otro rol: su entrada no lleva `by_role` y su fila dice `actor_role='admin'`. El administrador lee el texto de las suyas, y si desapareciera al borrar una cuenta, comparar dos lecturas le diría de quién era el evento, que es lo que cerró `eventos-sueltos` (decisiones 32 y 33). Esa nota no puede nombrar al estudiante: el administrador no sabe quién es (D-29). Por lo mismo, de una nota clínica el administrador no recibe la marca de retirada, y en la bitácora sigue viendo `notes_present: true`.
+
+**Quién lee la nota** (lo dice el aviso del campo, en la cola): la de revisión clínica, solo revisión clínica; la de un administrador, la administración y revisión clínica. Ningún CSV la exporta.
+
+**Registro**: dos líneas por corrida, además de la de `message_id`:
+
+```
+[redact_review_notes] removed the text of N review notes from M safety_events (notes older than 180 days; K with an unreadable date left as they were)
+[redact_review_notes] removed the text of N review notes from audit_logs (review_safety_event rows older than 180 days)
+```
+
+**La primera corrida en producción**: ensayo de solo lectura del 2026-10-17 (el orquestador): 1 nota con texto en `admin_notes` (la más antigua, del 2026-09-20) y 1 fila `review_safety_event` con `notes`. Ninguna pasa de 180 días: la primera corrida no retira nada; la primera nota vence hacia el 2027-03-19. Si la tesis fuera a analizar el texto de las notas, habría que exportarlo antes.
+
+**Pruebas**: `backend/tests/postgres/test_retencion_de_notas.py` (el cron, contra PostgreSQL) y `backend/tests/test_notas_al_eliminar_la_cuenta.py` (los caminos de borrado y que el administrador no vea cambiar nada). Si se cambia el plazo, cambia también `DIAS_DEL_TEXTO_DE_UNA_NOTA` en `frontend/src/constants/notasDeRevision.ts`, que lo dice en pantalla; una prueba de vitest los compara.
+
+### El evento de la segunda capa (2026-10-17)
+
+Desde el cambio `deteccion-en-dos-capas`, un turno también cuenta como evento cuando Mabel deriva a una línea de crisis, aunque ninguna clave haya casado (decisiones 21 y 52 del PO). El evento es un `risk_detected` más, con `payload = {filter: "derivacion", severity: 5, lineas_nombradas, message_id: null}`, y guarda **menos** que uno de la primera capa:
+
+- **ninguna palabra** del estudiante ni de Mabel: ni siquiera las claves que casaron, porque no casó ninguna;
+- `lineas_nombradas`: los números de la lista de líneas que nombró (106, 123…), iguales para todo el mundo;
+- `message_id`, siempre nulo, como el del posfiltro.
+
+Se conserva, se redacta y se borra como cualquier otro `safety_event`: el cron L2 no tiene nada que quitarle, y borrar la conversación o la cuenta lo deja sin `session_id` o sin `user_id` (D-14). No es un dato nuevo del estudiante: es lo que Mabel hizo, sin lo que dijo. Lo que ve cada rol, en `docs/ADMIN_PANEL.md`.
+
 ### Operación manual
 
 ```bash
@@ -245,48 +308,17 @@ python -m scripts.redact_old_message_ids
 python -m scripts.redact_old_message_ids
 ```
 
-### Validación / smoke test
+### Validación: las pruebas (2026-10-17, cambio `ci-completo`, Q-2)
 
-Reproducible en local con Postgres corriendo:
+Hasta el 2026-10-17 el cron corría cada noche en producción sin ninguna prueba que lo ejecutara; se validaba a mano con un guion de un solo uso (el «smoke test» que estaba aquí, que además usaba una base y un puerto, `mabel_dev` en el 5433, que ya no son los de desarrollo). Lo sustituyen estas pruebas, que lanzan el cron **como lo lanza Railway** (`python -m scripts.redact_old_message_ids`, en un proceso aparte, con `DATABASE_URL` apuntando a una base desechable) y miran la salida, el código de salida y las filas:
 
-```python
-# 1. Seed
-import asyncio, asyncpg, json, uuid
-async def seed():
-    c = await asyncpg.connect('postgresql://USER:PASS@localhost:5433/mabel_dev')
-    await c.execute("DELETE FROM safety_events WHERE event_type='test_redact'")
-    for days, payload in [
-        (38, {'message_id': str(uuid.uuid4()), 'severity': 'high'}),    # debe redactarse
-        (45, {'message_id': str(uuid.uuid4()), 'severity': 'medium'}),  # debe redactarse
-        (60, {'message_id': str(uuid.uuid4()), 'extra': 'x'}),          # debe redactarse, extra preservado
-        (40, {'severity': 'high'}),                                     # ya redactado, no-op
-        (5,  {'message_id': str(uuid.uuid4()), 'severity': 'high'}),    # reciente, intacto
-        (15, {'message_id': str(uuid.uuid4()), 'severity': 'medium'}),  # reciente, intacto
-    ]:
-        await c.execute(
-            f"INSERT INTO safety_events (event_type, payload, created_at) "
-            f"VALUES ('test_redact', $1, NOW() - INTERVAL '{days} days')",
-            json.dumps(payload),
-        )
-    await c.close()
-asyncio.run(seed())
-```
+- `backend/tests/postgres/test_cron_l2_en_postgres.py` (contra PostgreSQL; corre en el job `postgres` del CI en cada push, `docs/TESTING_STRATEGY.md` §5):
+  - `test_redacta_solo_los_eventos_viejos_con_message_id`: los dos lados del límite de 30 días (30 días y una hora se redacta; 29 días y 23 horas no), el evento con la clave nula (así la escribe el prefiltro), el que no tiene la clave y el de `payload` nulo. Conserva el resto del `payload` y la salida dice cuántos eventos redactó.
+  - `test_una_segunda_pasada_no_toca_nada`: la segunda corrida dice 0 y no cambia ninguna fila (la idempotencia de `payload ? 'message_id'`).
+  - `test_un_evento_de_la_deteccion_real_no_conserva_el_id_del_mensaje`: el evento lo escribe `GuardrailsService.post_filter` con el repositorio real, se envejece 31 días y se exige que **el id del mensaje no aparezca en ninguna parte del `payload`**, con ningún nombre de clave. Es la que cae si el escritor guarda el id como `mensaje_id`: el cron saldría con 0 cada noche sin redactar nada, que es el fallo silencioso de verdad.
+- `backend/tests/test_cron_l2.py` (sin base): con la base inalcanzable el cron **sale con 1 y escribe `ERROR` en la salida de errores**, que Railway registra como una corrida fallida. La auditoría (Q-2) creía que este camino callaba; medido el 2026-09-27 no es así, y la prueba lo fija. Lo silencioso es otra cosa: un `UPDATE` que no casa nada sale con 0.
 
-```bash
-# 2. Run
-cd backend && source .venv/bin/activate
-python -m scripts.redact_old_message_ids
-# → "[redact_message_ids] redacted message_id from 3 safety_events older than 30 days"
-
-# 3. Re-run (idempotencia)
-python -m scripts.redact_old_message_ids
-# → "[redact_message_ids] redacted message_id from 0 safety_events older than 30 days"
-
-# 4. Cleanup
-psql -c "DELETE FROM safety_events WHERE event_type='test_redact';"
-```
-
-Resultado esperado: las 3 filas viejas con `message_id` quedan con payload reducido (clave `extra` se preserva), la fila vieja ya redactada queda igual, las 2 recientes con `message_id` quedan intactas.
+El cron actúa sobre toda la tabla y la base de pruebas es compartida: cada prueba marca sus eventos con un tipo propio y mira solo esos, y el número de eventos del registro se compara con el que cuenta la prueba justo antes. La retención de las notas de revisión, que hace la misma corrida, tiene las suyas (`test_retencion_de_notas.py`). Para correrlas en local: `docs/LOCAL_DEV_SETUP.md` §9.bis (cambiando `tests/postgres` por `tests/postgres/test_cron_l2_en_postgres.py` si se quiere solo esta). Si alguna prueba destapara un defecto del cron, no se arregla en el mismo cambio: arreglarlo cambia qué se conserva de los eventos de seguridad, y lo decide el PO.
 
 ### Cuándo cambiar `RETENTION_DAYS`
 

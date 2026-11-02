@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.user import User
@@ -32,16 +32,33 @@ class UserRepository:
         await self.db.refresh(user)
         return user
 
-    async def update_password(self, user_id: uuid.UUID, hashed_password: str) -> None:
-        # NO commit aquí (D-12 atomicity): el caller (auth_router.change_password,
-        # auth_router.reset_password) emite el audit_log_action y hace commit final
-        # para que el UPDATE del hash y el audit_logs row queden en la misma TX.
-        # Hasta 2026-05-24 sí commiteaba aquí, lo que rompía el patrón post-D-12 y
-        # permitía que el audit quedara perdido si fallaba tras el password update.
-        user = await self.get_by_id(user_id)
-        if user:
-            user.hashed_password = hashed_password
-            await self.db.flush()
+    async def update_password(self, user_id: uuid.UUID, hashed_password: str) -> int | None:
+        """Escribe el hash y sube la versión de sesión. Devuelve la versión nueva, o `None` sin cuenta.
+
+        Es el único sitio que cambia la contraseña de una cuenta que ya existe
+        (`tests/test_sesiones_revocables.py` lo vigila): cambiarla desde
+        Ajustes, restablecerla con un enlace y el reinicio de `seed_admin`.
+        Subir la versión cierra todas las sesiones abiertas (SEG-07,
+        migración 015): el middleware rechaza el token que lleva otra.
+
+        Un solo `UPDATE` que suma en la base, y no leer, sumar y escribir en
+        Python: el `UPDATE` toma el cerrojo de la fila, así que dos cambios a
+        la vez se ponen en cola y cada uno deja una versión distinta. Leyendo
+        en Python, los dos leerían la misma y el token nuevo del que pierde la
+        carrera seguiría valiendo (`tests/postgres/test_version_de_sesion_en_postgres.py`).
+
+        NO commit aquí (D-12): quien llama emite el `audit_log_action` y hace
+        el commit, para que el hash, la versión y la bitácora queden en la
+        misma transacción. Una cuenta ya cargada en la sesión queda con el hash
+        y la versión nuevos, sin otra consulta.
+        """
+        result = await self.db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(hashed_password=hashed_password, token_version=User.token_version + 1)
+            .returning(User.token_version)
+        )
+        return result.scalar_one_or_none()
 
     async def delete(self, user_id: uuid.UUID) -> bool:
         result = await self.db.execute(delete(User).where(User.id == user_id))

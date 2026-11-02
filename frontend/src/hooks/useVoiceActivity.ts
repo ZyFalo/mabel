@@ -43,22 +43,16 @@ const CALIBRATION_MS = 500
  *  cualquier chasquido superaría un umbral puramente relativo. */
 const MIN_FLOOR = 0.012
 
-/** Procesador que solo mide: calcula el RMS de cada bloque y lo publica. */
-const WORKLET_SRC = `
-class RmsMeter extends AudioWorkletProcessor {
-  process(inputs) {
-    const input = inputs[0]
-    if (input && input[0]) {
-      const channel = input[0]
-      let sum = 0
-      for (let i = 0; i < channel.length; i++) sum += channel[i] * channel[i]
-      this.port.postMessage(Math.sqrt(sum / channel.length))
-    }
-    return true
-  }
-}
-registerProcessor('rms-meter', RmsMeter)
-`
+/**
+ * Dónde está el procesador que solo mide (RMS de cada bloque de audio).
+ *
+ * Es un archivo propio de `public/` y no un `Blob` armado aquí: la política de
+ * contenido (`script-src 'self'`, sin `blob:`; D9 de `sesion-y-cabeceras`) solo
+ * deja cargar scripts del propio origen. Un `addModule` con una URL `blob:` caía
+ * al `catch` de abajo y el medidor degradaba a un analizador cada 60 ms, sin que
+ * nada avisara. `BASE_URL` por si algún día la aplicación no cuelga de la raíz.
+ */
+export const RUTA_DEL_WORKLET = `${import.meta.env.BASE_URL}rms-meter-worklet.js`
 
 export default function useVoiceActivity({
   enabled,
@@ -79,7 +73,6 @@ export default function useVoiceActivity({
     let cancelled = false
     let stream: MediaStream | null = null
     let context: AudioContext | null = null
-    let workletUrl: string | null = null
 
     const start = async () => {
       try {
@@ -136,8 +129,7 @@ export default function useVoiceActivity({
       }
 
       try {
-        workletUrl = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'text/javascript' }))
-        await context.audioWorklet.addModule(workletUrl)
+        await context.audioWorklet.addModule(RUTA_DEL_WORKLET)
         if (cancelled) return
         const meter = new AudioWorkletNode(context, 'rms-meter')
         meter.port.onmessage = (event) => onRms(event.data as number)
@@ -176,7 +168,6 @@ export default function useVoiceActivity({
       cancelled = true
       stream?.getTracks().forEach((track) => track.stop())
       void context?.close().catch(() => {})
-      if (workletUrl) URL.revokeObjectURL(workletUrl)
     }
   }, [enabled, sustainMs, factor])
 }

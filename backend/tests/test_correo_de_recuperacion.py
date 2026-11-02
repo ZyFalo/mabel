@@ -236,9 +236,9 @@ class TestElFalloDeCorreoNoCuestaNada:
     async def test_el_flujo_termina_bien_aunque_resend_falle(self, resend):
         h = make_harness(resend=resend)
 
-        respuesta, user_id = await h.service.forgot_password(CORREO)
+        respuesta, cuenta = await h.service.forgot_password(CORREO)
 
-        assert user_id == h.user.id, self.MENSAJE
+        assert cuenta is h.user, self.MENSAJE
         assert "Si el email está registrado" in respuesta.message, self.MENSAJE
         assert len(h.reset_repo.creados) == 1, self.MENSAJE
 
@@ -251,18 +251,18 @@ class TestElFalloDeCorreoNoCuestaNada:
             email_service=resend.servicio(api_key=""),
         )
 
-        respuesta, user_id = await service.forgot_password(CORREO)
+        respuesta, cuenta = await service.forgot_password(CORREO)
 
         assert resend.enviados == 0
-        assert user_id is not None
+        assert cuenta is not None
         assert "Si el email está registrado" in respuesta.message
 
     async def test_sin_servicio_de_correo_se_comporta_como_antes(self):
         h = make_harness(con_correo=False)
 
-        respuesta, user_id = await h.service.forgot_password(CORREO)
+        respuesta, cuenta = await h.service.forgot_password(CORREO)
 
-        assert user_id == h.user.id
+        assert cuenta is h.user
         assert len(h.reset_repo.creados) == 1
 
 
@@ -281,14 +281,14 @@ class TestAntiEnumeracion:
     async def test_no_se_envia_nada(self, user):
         h = make_harness(user=user)
 
-        respuesta, user_id = await h.service.forgot_password(CORREO)
+        respuesta, cuenta = await h.service.forgot_password(CORREO)
 
         assert h.resend.enviados == 0, (
             "se envió un correo para una cuenta que el flujo trata como inexistente: "
             "quien observe el buzón sabe que la cuenta existe, que es justo lo que "
             "la respuesta uniforme intenta ocultar"
         )
-        assert user_id is None
+        assert cuenta is None
         assert "Si el email está registrado" in respuesta.message
 
 

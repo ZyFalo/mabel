@@ -32,18 +32,24 @@ from __future__ import annotations
 import ast
 import io
 import tokenize
+import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
+import jwt
 import pytest
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.main import app
-from app.middleware.auth import get_current_user
+from app.middleware.auth import JWT_ALGORITHM, CurrentSession, get_current_session
+from app.models.password_reset_token import PasswordResetToken
 from app.models.user import User
 from app.routers import auth_router
-from tests.support import make_user
+from app.services.auth_service import AuthService, nuevo_token_de_contrasena
+from tests.support import FakeAsyncSession, make_user
 
 APP = Path(__file__).resolve().parents[1] / "app"
 
@@ -59,9 +65,10 @@ class _Cuenta:
     def __init__(self, repo, db) -> None:
         pass
 
-    async def change_password(self, user, current_password, new_password) -> None:
+    async def change_password(self, user, current_password, new_password) -> int:
         if _Cuenta.error:
             raise ValueError(_Cuenta.error)
+        return 1  # la versión de sesión nueva (SEG-07)
 
 
 class _Captura:
@@ -84,6 +91,7 @@ def bitacora(monkeypatch) -> Iterator[_Captura]:
     """La aplicación entera, con la cuenta y la bitácora de la prueba; la deja como estaba."""
     captura = _Captura()
     _Cuenta.error = None
+    monkeypatch.setattr(settings, "JWT_SECRET", "secreto-del-cambio-del-personal-de-mas-de-32-bytes")
     monkeypatch.setattr(auth_router, "AccountService", _Cuenta)
     monkeypatch.setattr(auth_router, "UserRepository", lambda db: None)
     monkeypatch.setattr(auth_router, "audit_log_action", captura)
@@ -92,12 +100,14 @@ def bitacora(monkeypatch) -> Iterator[_Captura]:
         yield captura
     finally:
         app.dependency_overrides.pop(get_db, None)
-        app.dependency_overrides.pop(get_current_user, None)
+        app.dependency_overrides.pop(get_current_session, None)
         _Cuenta.error = None
 
 
 async def _cambiar(cuenta: User) -> httpx.Response:
-    app.dependency_overrides[get_current_user] = lambda: cuenta
+    # La ruta lee la sesión con `get_current_session` (SEG-07): la cuenta y el
+    # vencimiento del token, que el token nuevo conserva.
+    app.dependency_overrides[get_current_session] = lambda: CurrentSession(user=cuenta, expires_at=None)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as cliente:
         return await cliente.put("/api/v1/auth/change-password", json=CUERPO)
 
@@ -109,12 +119,91 @@ async def test_cualquier_cuenta_con_sesion_cambia_su_contrasena_y_queda_con_su_r
     respuesta = await _cambiar(cuenta)
 
     assert respuesta.status_code == 200, f"«{rol}» no pudo cambiar su contraseña: {respuesta.text}"
-    assert respuesta.json() == {"message": "Contraseña actualizada exitosamente"}
+    cuerpo = respuesta.json()
+    assert cuerpo["message"] == "Contraseña actualizada exitosamente"
+    # Y sigue dentro con su rol: el token nuevo es de esta cuenta.
+    claims = jwt.decode(cuerpo["access_token"], settings.JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    assert (claims["sub"], claims["role"]) == (str(cuenta.id), rol)
     (fila,) = bitacora.filas
     assert fila["action"] == "password_changed"
     assert fila["actor_role"] == rol
     assert fila["actor_id"] == cuenta.id
     assert fila["target_id"] == cuenta.id
+
+
+@pytest.fixture
+def recuperacion(monkeypatch):
+    """La aplicación entera, con los servicios de verdad sobre una `FakeAsyncSession`.
+
+    Devuelve con qué montar la base: la cuenta, si la hay, y sus enlaces.
+    """
+    monkeypatch.setattr(AuthService, "hash_password", staticmethod(lambda clave: "hash-de-prueba"))
+
+    def montar(cuenta: User | None, enlaces: list[PasswordResetToken] | None = None) -> FakeAsyncSession:
+        db = FakeAsyncSession(users=[cuenta] if cuenta else [], enlaces=enlaces)
+        app.dependency_overrides[get_db] = lambda: db
+        return db
+
+    try:
+        yield montar
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+async def _publica(ruta: str, cuerpo: dict) -> httpx.Response:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as cliente:
+        return await cliente.post(f"/api/v1{ruta}", json=cuerpo)
+
+
+@pytest.mark.parametrize("rol", ["admin", "clinical_reviewer", "student"])
+async def test_pedir_un_enlace_queda_con_el_rol_de_la_cuenta(recuperacion, rol):
+    # Trasladado de A3b (`alcances-del-admin`, 2026-10-17): estas filas se
+    # escribían como `student` para cualquiera, y la primera acción de una
+    # cuenta de revisión clínica dada de alta, elegir su contraseña, quedaba
+    # en la bitácora como de un estudiante.
+    cuenta = make_user(role=rol)
+    db = recuperacion(cuenta)
+
+    respuesta = await _publica("/auth/forgot-password", {"email": cuenta.email})
+
+    assert respuesta.status_code == 200
+    (fila,) = db.audit_rows
+    assert fila.action == "password_reset_requested"
+    assert (fila.actor_id, fila.target_id) == (cuenta.id, cuenta.id)
+    assert fila.actor_role == rol, f"la petición de enlace de «{rol}» quedó en la bitácora como «{fila.actor_role}»"
+
+
+@pytest.mark.parametrize("rol", ["admin", "clinical_reviewer", "student"])
+async def test_restablecer_queda_con_el_rol_de_la_cuenta(recuperacion, rol):
+    cuenta = make_user(role=rol)
+    crudo, token_hash = nuevo_token_de_contrasena()
+    enlace = PasswordResetToken(
+        id=uuid.uuid4(),
+        user_id=cuenta.id,
+        token_hash=token_hash,
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+        used_at=None,
+    )
+    db = recuperacion(cuenta, [enlace])
+
+    respuesta = await _publica("/auth/reset-password", {"token": crudo, "new_password": "Otra-Clave-123!"})
+
+    assert respuesta.status_code == 200, respuesta.text
+    (fila,) = db.audit_rows
+    assert fila.action == "password_reset_completed"
+    assert (fila.actor_id, fila.target_id) == (cuenta.id, cuenta.id)
+    assert fila.actor_role == rol, f"el restablecimiento de «{rol}» quedó en la bitácora como «{fila.actor_role}»"
+
+
+async def test_un_correo_sin_cuenta_no_deja_fila(recuperacion):
+    # Como hasta ahora: sin cuenta no hay de quién escribir, y la respuesta es
+    # la misma exista el correo o no.
+    db = recuperacion(None)
+
+    respuesta = await _publica("/auth/forgot-password", {"email": "nadie.sin.cuenta@academia.umb.edu.co"})
+
+    assert respuesta.status_code == 200
+    assert db.audit_rows == []
 
 
 @pytest.mark.parametrize("rol", ["admin", "clinical_reviewer", "student"])
@@ -181,8 +270,12 @@ def test_fuera_del_inicio_de_sesion_solo_el_middleware_responde_401():
     `responses={401: ...}`, o el de un servicio externo que el código compara
     (`if r.status_code == 401`)—, se añade aquí su función: es un caso
     legítimo, y no hay que volver a comparar textos para esquivarla. La lista
-    es corta a propósito, para que cada 401 nuevo pase por esta pregunta."""
+    es corta a propósito, para que cada 401 nuevo pase por esta pregunta.
+
+    Del middleware, el 401 lo nombra `_authenticate` (2026-10-17), el ayudante
+    por el que pasan `get_current_user` y `get_current_session`: una sola
+    validación del token para las dos dependencias."""
     assert _sitios_que_nombran_el_401() == {
-        ("middleware/auth.py", "get_current_user"),
+        ("middleware/auth.py", "_authenticate"),
         ("routers/auth_router.py", "login"),
     }

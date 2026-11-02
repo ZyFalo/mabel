@@ -164,7 +164,12 @@ class TestElAlta:
 
         class Usuarios:
             async def update_password(self, user_id, hashed_password):
+                # Como el real: escribe el hash y sube la versión de sesión. La
+                # cuenta no llegó a la base, así que le falta el 0 que pondría
+                # el INSERT.
                 cuenta.hashed_password = hashed_password
+                cuenta.token_version = (cuenta.token_version or 0) + 1
+                return cuenta.token_version
 
             async def get_by_id(self, user_id):
                 return cuenta

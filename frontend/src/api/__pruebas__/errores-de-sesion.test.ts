@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { AxiosError } from 'axios'
 import apiClient, { setOnSessionExpired } from '../client'
 import { responde } from '../../test/adaptador'
+import { leerBorrador } from '../../utils/sesionEnElDispositivo'
 
 /**
  * El interceptor de axios ante un error de sesión.
@@ -38,10 +39,52 @@ describe('el interceptor atiende los errores de sesión', () => {
 
     await apiClient.get('/sessions', { adapter: responde(401, 'Token expirado') }).catch(() => {})
 
-    expect(localStorage.getItem('mabel_draft')).toBe('a medio escribir')
+    // El borrador queda a nombre de la cuenta cuya sesión caducó (`u1`).
+    expect(leerBorrador('u1')).toBe('a medio escribir')
+    expect(leerBorrador('otra-cuenta')).toBeNull()
     expect(localStorage.getItem('mabel_token')).toBeNull()
     expect(localStorage.getItem('mabel_user')).toBeNull()
     expect(aviso, 'no se abrió el aviso de sesión caducada').toHaveBeenCalledTimes(1)
+  })
+
+  it('un 401 borra las cachés de la API', async () => {
+    // El historial guardado por el service worker es de la sesión que acaba de
+    // caducar: la siguiente cuenta que entre en este navegador no debe verlo.
+    const borradas: string[] = []
+    vi.stubGlobal('caches', {
+      delete: vi.fn(async (nombre: string) => {
+        borradas.push(nombre)
+        return true
+      }),
+    })
+
+    await apiClient.get('/sessions', { adapter: responde(401, 'Token expirado') }).catch(() => {})
+
+    expect(borradas, 'el 401 dejó el historial en la caché del navegador').toContain(
+      'mabel-sessions-history',
+    )
+  })
+
+  it('un 401 al iniciar sesión no toca las cachés', async () => {
+    // Credenciales malas, no sesión caducada: no hay sesión que limpiar y la
+    // persona de antes, si la hay, sigue dentro.
+    const borrar = vi.fn(async () => true)
+    vi.stubGlobal('caches', { delete: borrar })
+
+    await apiClient
+      .post('/auth/login', {}, { adapter: responde(401, 'Credenciales inválidas') })
+      .catch(() => {})
+
+    expect(borrar).not.toHaveBeenCalled()
+  })
+
+  it('un 401 sin API de cachés sigue su camino', async () => {
+    vi.stubGlobal('caches', undefined)
+
+    await apiClient.get('/sessions', { adapter: responde(401, 'Token expirado') }).catch(() => {})
+
+    expect(localStorage.getItem('mabel_token')).toBeNull()
+    expect(aviso).toHaveBeenCalledTimes(1)
   })
 
   it('un 401 al iniciar sesión es una contraseña mala, no una sesión caducada', async () => {

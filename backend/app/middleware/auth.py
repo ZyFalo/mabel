@@ -1,5 +1,7 @@
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -18,10 +20,15 @@ bearer_scheme = HTTPBearer(auto_error=False)
 JWT_ALGORITHM = "HS256"
 
 
-async def get_current_user(
-    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db=Depends(get_db),
-) -> User:
+async def _authenticate(credentials: HTTPAuthorizationCredentials | None, db) -> tuple[User, dict]:
+    """Valida el token de la petición y devuelve la cuenta y el payload. Una sola lectura.
+
+    Es el único sitio que decodifica el token y decide si la sesión vale: lo
+    usan `get_current_user` y `get_current_session`. Si cada una lo leyera por
+    su lado, serían dos validaciones que pueden divergir el día que cambie
+    cómo se valida (revisión del 2026-10-17; lo vigila
+    `tests/test_sesiones_revocables.py::test_el_token_se_decodifica_una_sola_vez`).
+    """
     if not credentials:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No autenticado")
 
@@ -36,16 +43,33 @@ async def get_current_user(
     if not user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido")
 
+    # Versión de sesión (SEG-07, migración 015): cambiar o restablecer la
+    # contraseña la sube, y todo token firmado antes deja de valer. Un token
+    # sin `ver` es de antes del despliegue y vale como 0, así que desplegar no
+    # expulsa a nadie; tras el primer cambio de la cuenta, ya no vale. Solo un
+    # entero es una versión: `True`, `1.0` o `"1"` se parecen a 1 en Python y
+    # no los firma la aplicación. Se compara con la fila que se carga aquí
+    # abajo, sin otra consulta.
+    version = payload.get("ver", 0)
+    if type(version) is not int:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido")
+
     repo = UserRepository(db)
     user = await repo.get_by_id(uuid.UUID(user_id))
 
     if not user or user.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido")
 
+    # Antes que la cuenta deshabilitada: una sesión cerrada por un cambio de
+    # contraseña ya no es de nadie, y se contesta como tal.
+    if version != user.token_version:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido")
+
     # Cuentas deshabilitadas via panel admin (disabled_at != NULL) NO
     # deben poder consumir endpoints autenticados — sus tokens viejos
-    # sobreviven hasta expirar (no hay revocación en MVP), así que el
-    # gate va aquí en el middleware. Antes solo se chequeaba en login,
+    # sobreviven hasta expirar (deshabilitar no sube la versión de sesión:
+    # este corte ya actúa en cada petición), así que el gate va aquí en el
+    # middleware. Antes solo se chequeaba en login,
     # dejando ventana para que un disabled siguiera consumiendo recursos
     # (incluyendo /llm/health que despierta Modal y cuesta dinero).
     if user.disabled_at is not None:
@@ -54,7 +78,41 @@ async def get_current_user(
             detail="Cuenta deshabilitada",
         )
 
+    return user, payload
+
+
+async def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db=Depends(get_db),
+) -> User:
+    user, _ = await _authenticate(credentials, db)
     return user
+
+
+@dataclass(frozen=True)
+class CurrentSession:
+    """La cuenta de la petición y cuándo vence el token con que llegó."""
+
+    user: User
+    expires_at: datetime | None
+
+
+async def get_current_session(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db=Depends(get_db),
+) -> CurrentSession:
+    """Hermana de `get_current_user` para quien necesita además el vencimiento.
+
+    La usa `PUT /auth/change-password`: el token nuevo que devuelve vence
+    cuando vencía el anterior, ni antes ni después (D4 de
+    `openspec/changes/sesion-y-cabeceras`). `get_current_user` no cambia de
+    firma, porque la usan decenas de rutas. Las dos pasan por `_authenticate`:
+    las mismas comprobaciones —firma, vigencia, cuenta, versión, deshabilitada—
+    y una sola lectura del token, de la que sale también el vencimiento.
+    """
+    user, payload = await _authenticate(credentials, db)
+    exp = payload.get("exp")
+    return CurrentSession(user=user, expires_at=None if exp is None else datetime.fromtimestamp(int(exp), UTC))
 
 
 def require_role(role: str) -> Callable:

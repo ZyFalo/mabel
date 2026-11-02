@@ -25,6 +25,7 @@ from datetime import date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.fechas import dia_de_bogota
+from app.core.notas_de_revision import MARCA_DE_RETIRADA
 from app.models.safety_event import SafetyEvent
 from app.models.user import User
 from app.repositories.safety_event_repository import CIFRAS_DE_GRAVEDAD, SafetyEventRepository
@@ -112,12 +113,14 @@ def _extract_notes_history(payload: dict | None) -> list[SafetyEventNote]:
         note = entry.get("note")
         if note is None:
             note = entry.get("notes")
+        retirada = entry.get(MARCA_DE_RETIRADA)
         history.append(
             SafetyEventNote(
                 at=str(entry["at"]) if entry.get("at") is not None else None,
                 status=str(entry["status"]) if entry.get("status") is not None else None,
                 note=str(note) if note is not None else None,
                 by_role=str(entry["by_role"]) if entry.get("by_role") is not None else None,
+                note_purged_at=str(retirada) if retirada is not None else None,
             )
         )
     return history
@@ -189,6 +192,10 @@ CLAVES_PARA_EL_ADMINISTRADOR = (
     "severity",
     "keywords",
     "filter",
+    # Lo que escribe la segunda capa (`filter = "derivacion"`, cambio
+    # `deteccion-en-dos-capas`): a qué líneas derivó Mabel. Salen de la lista de
+    # líneas, iguales para todo el mundo: no unen el evento a nadie.
+    "lineas_nombradas",
     # Lo que escribe el navegador al mostrar el panel de ayuda
     # (`RedirectShownPayload`, un modelo cerrado).
     "trigger",
@@ -218,9 +225,16 @@ def _notas_para_el_administrador(payload: dict | None) -> list[SafetyEventNote]:
     El texto lo escribe quien atiende a la persona, y es natural que la nombre.
     Las que escribió otro administrador sí se entregan: son suyas. Una entrada
     antigua sin `by_role` no se sabe de quién es, y se trata como clínica.
+
+    De una nota clínica tampoco sale si se retiró su texto (SEG-09b): se retira
+    al borrarse la cuenta del estudiante, y la marca le diría qué eventos eran
+    de esa cuenta (`eventos-sueltos`). Para el administrador, una nota clínica
+    se ve igual antes y después.
     """
     return [
-        nota if nota.by_role == "admin" else nota.model_copy(update={"note": None, "note_hidden": True})
+        nota
+        if nota.by_role == "admin"
+        else nota.model_copy(update={"note": None, "note_hidden": True, "note_purged_at": None})
         for nota in _extract_notes_history(payload)
     ]
 
@@ -339,8 +353,12 @@ class AdminSafetyEventsService:
         return items, total
 
     async def count_pending(self) -> int:
-        """Count safety events still in `active` (untouched by any reviewer)."""
-        return await self.repo.count_by_status("active")
+        """Count safety events nobody has reviewed (`ESTADO_SIN_REVISAR`, untouched by any reviewer).
+
+        La misma cifra que el resumen diario por correo: la regla vive en
+        `SafetyEventRepository.count_sin_revisar`.
+        """
+        return await self.repo.count_sin_revisar()
 
     async def update_event_status(
         self,
@@ -416,33 +434,27 @@ class AdminSafetyEventsService:
         ip: str | None = None,
     ):
         """Yield anonymized CSV rows. Audit log + commit BEFORE streaming."""
-        # Se recorren TODAS las páginas. Hasta el 2026-09-14 esto pedía una
-        # sola de 100 y se detenía ahí: quien exportaba creía llevarse los
+        # TODAS las filas, y de una vez. Hasta el 2026-09-14 esto pedía una
+        # sola página de 100 y se detenía ahí: quien exportaba creía llevarse los
         # eventos filtrados y se llevaba los 100 más recientes, sin ningún
         # aviso. Es el mismo defecto que las columnas rotadas que se arregló
         # en la fase 1 — un archivo que parece válido y no lo es—, y pesa
-        # igual, porque estos CSV son la evidencia de la tesis.
-        # 100 es el techo que impone el repositorio (`min(page_size, 100)`).
-        page_size = 100
-        events = []
-        page = 1
-        while True:
-            chunk, _ = await self.repo.list_with_filters(
-                event_type=event_type,
-                severity=severity,
-                status=status,
-                from_date=from_date,
-                to_date=to_date,
-                page=page,
-                page_size=page_size,
-                # El CSV es del administrador: sus filas tampoco salen en orden
-                # de hora dentro del día.
-                sin_hora=True,
-            )
-            events.extend(chunk)
-            if len(chunk) < page_size:
-                break
-            page += 1
+        # igual, porque estos CSV son la evidencia de la tesis. Después se
+        # recorrían las páginas con OFFSET y un recuento por página, y con el
+        # orden de la cola de triaje eran 57 s con 50 000 filas; ahora es una
+        # sola consulta con el filtro y el orden del listado (E-4, cambio
+        # `rendimiento`). Las filas ya se reunían en memoria antes de escribir
+        # la fila de auditoría, que lleva cuántas son.
+        events = await self.repo.list_for_export(
+            event_type=event_type,
+            severity=severity,
+            status=status,
+            from_date=from_date,
+            to_date=to_date,
+            # El CSV es del administrador: sus filas tampoco salen en orden
+            # de hora dentro del día.
+            sin_hora=True,
+        )
 
         await audit_log_action(
             self.db,

@@ -127,6 +127,24 @@ def _bogota_date_of(col):
     return func.date(func.timezone(BOGOTA_TZ_NAME, col))
 
 
+def _sin_el_saludo():
+    """Deja fuera de una cifra de latencia el saludo con que Mabel abre la conversación.
+
+    La latencia de Mabel es la de sus respuestas a un mensaje del estudiante
+    (criterio de la tesis: mediana de 20 s o menos en caliente). El saludo no
+    responde a nada, y su espera es sobre todo la del arranque del modelo, de
+    139 a 201 s en frío (cambio `saludo-con-latido`). Todo saludo guardado lleva
+    `meta.greeting = true`, la marca del índice único
+    `uq_messages_session_greeting`.
+
+    `IS DISTINCT FROM` y no `!=` ni `NOT (… = 'true')`: ninguna respuesta lleva la
+    clave `greeting`, así que en todas ellas `meta ->> 'greeting'` es NULL (también
+    con `meta` nula), y con esas dos formas NULL deja la fila fuera. Con `!=` la
+    cifra se quedaría sin ninguna respuesta (comprobado contra PostgreSQL, B2-M15).
+    """
+    return Message.meta["greeting"].astext.is_distinct_from("true")
+
+
 # ---------------------------------------------------------------------------
 # Statistics helpers (numpy + scipy)
 # ---------------------------------------------------------------------------
@@ -348,11 +366,13 @@ class AdminMetricsService:
             )
         reports_pending = await self._scalar(reports_pending_stmt)
 
-        # KPI: avg latency over last 30 days (assistant messages only)
+        # KPI: avg latency over last 30 days (assistant messages only, sin el
+        # saludo: `_sin_el_saludo`)
         latency_avg_stmt = select(func.avg(Message.latency_ms)).where(
             Message.role == "assistant",
             Message.latency_ms.is_not(None),
             Message.created_at >= thirty_days_ago,
+            _sin_el_saludo(),
         )
         if cohort is not None:
             latency_avg_stmt = (
@@ -703,13 +723,16 @@ class AdminMetricsService:
                 stmt = stmt.join(User, SessionModel.user_id == User.id).where(User.cohort == cohort)
             return stmt
 
-        # Latency percentiles per day (assistant messages, Bogotá-day buckets)
+        # Latency percentiles per day (assistant messages, Bogotá-day buckets).
+        # Sin el saludo, en los percentiles y en los dos recuentos de los
+        # turnos bajo 20 s (`_sin_el_saludo`).
         day_col = _bogota_day_trunc(Message.created_at).label("day")
         latency_filter = (
             Message.role == "assistant",
             Message.latency_ms.is_not(None),
             Message.created_at >= from_dt,
             Message.created_at <= to_dt,
+            _sin_el_saludo(),
         )
         latency_float = cast(Message.latency_ms, Float)
         p50 = func.percentile_cont(0.5).within_group(latency_float.asc()).label("p50")
@@ -1059,7 +1082,9 @@ class AdminMetricsService:
                 "tokens_completion",
             ]
             # Always join SessionModel to apply the eligibility filter
-            # (Message has no user_id of its own).
+            # (Message has no user_id of its own). Una fila por respuesta a
+            # un mensaje: sin el saludo, como las cifras de su pestaña
+            # (`_sin_el_saludo`), para que el CSV las reproduzca.
             stmt = (
                 select(
                     Message.id,
@@ -1075,6 +1100,7 @@ class AdminMetricsService:
                     Message.created_at >= from_dt,
                     Message.created_at <= to_dt,
                     eligible_session_filter,
+                    _sin_el_saludo(),
                 )
                 .order_by(Message.created_at)
             )
@@ -1201,7 +1227,8 @@ class AdminMetricsService:
         # RESEARCH SURFACE — latency per day is a thesis-tracked metric
         # (success criterion: median ≤ 20s). Restrict to research scope.
         # We always JOIN through SessionModel because Message has no
-        # user_id, then constrain on SessionModel.user_id.
+        # user_id, then constrain on SessionModel.user_id. Sin el saludo
+        # (`_sin_el_saludo`).
         day_col = _bogota_day_trunc(Message.created_at).label("day")
         eligible_filter = await self.research_user_id_filter(SessionModel.user_id)
         stmt = (
@@ -1213,6 +1240,7 @@ class AdminMetricsService:
                 Message.created_at >= from_dt,
                 Message.created_at <= to_dt,
                 eligible_filter,
+                _sin_el_saludo(),
             )
             .group_by(day_col)
             .order_by(day_col)

@@ -590,6 +590,10 @@ class TestLasNotas:
                 "by_role": "clinical_reviewer",
                 # Sin esta marca, el panel pintaría «se cambió el estado sin dejar nota».
                 "note_hidden": True,
+                # Ni la fecha en que se retiró su texto (SEG-09b): la retira
+                # también el borrado de la cuenta, y la marca diría de quién
+                # era el evento (`test_notas_al_eliminar_la_cuenta.py`).
+                "note_purged_at": None,
             }
         ]
 
@@ -630,6 +634,12 @@ class _Repo:
     async def list_with_filters(self, *, page=1, **filtros):
         self.pedido.append(filtros)
         return (self.filas, len(self.filas)) if page == 1 else ([], len(self.filas))
+
+    async def list_for_export(self, **filtros):
+        # La exportación de la cola lee todas sus filas de una vez (cambio
+        # `rendimiento`); el doble ofrece los dos caminos y anota lo que se pidió.
+        self.pedido.append(filtros)
+        return list(self.filas)
 
 
 async def _sin_auditoria(db, **_):

@@ -1,5 +1,6 @@
-import { test, expect, type Page, type Route } from '@playwright/test'
+import { test, expect, type Page, type Route } from './fixtures'
 import { COLD_WAIT_HINT, COLD_WAIT_IN_WORDS, COLD_WAIT_SECONDS } from '../src/constants/llmWait'
+import { respuestaDelSaludo } from './apoyo'
 
 /**
  * La espera en un arranque en frío, en el navegador y con el reloj falso.
@@ -14,15 +15,18 @@ import { COLD_WAIT_HINT, COLD_WAIT_IN_WORDS, COLD_WAIT_SECONDS } from '../src/co
  * píldora decía «Toca el micrófono para hablar» mientras el saludo se
  * generaba.
  *
- * Y en producción el saludo en frío no llega: viaja como JSON, sin latido,
- * y Cloudflare corta a los 125 s una respuesta que no ha empezado. La espera
- * tiene que terminar entonces limpia y con aviso, en Chat y en Voz.
+ * Hasta el cambio `saludo-con-latido` (2026-10-17), en producción el saludo
+ * en frío no llegaba: viajaba como JSON, sin latido, y Cloudflare corta a los
+ * 125 s una respuesta que no ha empezado. Ahora llega en un stream con latido,
+ * como los mensajes. Pero la espera tiene que seguir terminando limpia y con
+ * aviso, en Chat y en Voz, si el saludo no llega por otra razón: el proxy
+ * responde con un error, o el stream se corta tras unos latidos.
  *
  * `page.clock` adelanta el reloj del navegador sin esperar de verdad. El
  * modelo no hace falta: `/llm/health` responde `cold`, el saludo se retiene
- * hasta que la prueba lo suelta (con texto o con el 524 del proxy), y el
- * mensaje responde con el error del servidor cuando el adaptador agota su
- * plazo con el modelo todavía cargando.
+ * hasta que la prueba lo suelta (con su stream, con el 524 del proxy o con un
+ * stream que se corta), y el mensaje responde con el error del servidor cuando
+ * el adaptador agota su plazo con el modelo todavía cargando.
  *
  * Las cifras de la interfaz salen de `constants/llmWait.ts`: recalibrarlas
  * no obliga a tocar esta prueba. Las que sí están escritas aquí son de fuera
@@ -41,7 +45,7 @@ const SALUDO = 'Hola, qué bueno verte por aquí. ¿Cómo llegas hoy?'
  */
 const ERROR_DEL_SERVIDOR =
   'Mabel tardó más de lo normal en despertar y no llegó a responderte. Vuelve a enviar tu mensaje en un momento.'
-/** El plazo con que el adaptador espera un arranque en frío (`COLD_START_DEADLINE_SECONDS`). */
+/** El plazo con que el adaptador espera un arranque en frío (`plazo_del_arranque_en_frio_s` de la ficha, `motores.py`). */
 const PLAZO_DEL_ADAPTADOR = 225
 /** Lo que da una espera por fallida o invita a abandonarla. */
 const FALLIDA = /intent|algo va mal|problema|demasiado|mucho más de lo normal/i
@@ -94,7 +98,13 @@ interface Montaje {
   /** Suelta el saludo, como diga `saludoTermina`. */
   saludo: Retenida
   /** Cómo termina el saludo retenido al soltarlo. */
-  saludoTermina: 'con texto' | 'cortado por el proxy'
+  saludoTermina:
+    | 'con texto'
+    | 'cortado por el proxy'
+    | 'cortado tras los latidos'
+    | 'el proveedor falla'
+  /** Con `el proveedor falla`, el aviso que manda el servidor en `{"error": …}`, o `null`. */
+  avisoDelProveedor: string | null
   /** Suelta la respuesta del mensaje, con el error del servidor. */
   respuesta: Retenida
 }
@@ -113,6 +123,7 @@ async function preparar(
     carga: new Retenida(),
     saludo: new Retenida(),
     saludoTermina: 'con texto',
+    avisoDelProveedor: null,
     respuesta: new Retenida(),
   }
   if (!o.retenerSalud) montaje.salud.soltar()
@@ -211,7 +222,7 @@ async function preparar(
     (url) => url.pathname.startsWith('/api/v1/') && url.pathname.endsWith('/greeting'),
     async (r: Route) => {
       await montaje.saludo.esperar()
-      if (!o.retenerSaludo) return r.fulfill({ json: { greeting: null } })
+      if (!o.retenerSaludo) return r.fulfill(respuestaDelSaludo(null))
       if (montaje.saludoTermina === 'cortado por el proxy') {
         // Lo que devuelve Cloudflare cuando el origen no empieza a responder.
         return r.fulfill({
@@ -220,8 +231,35 @@ async function preparar(
           body: '<!doctype html><title>524: A timeout occurred</title>',
         })
       }
+      if (montaje.saludoTermina === 'cortado tras los latidos') {
+        // La conexión se cae con el stream ya abierto: unos latidos, y el
+        // evento del saludo no llega.
+        return r.fulfill({
+          status: 200,
+          contentType: 'text/event-stream',
+          body: ': keepalive\n\n: keepalive\n\n',
+        })
+      }
+      if (montaje.saludoTermina === 'el proveedor falla') {
+        // El evento de fallo del servidor (tercera revisión de código): no es
+        // `{"greeting": null}`, que el cliente lee como «ya se dio».
+        return r.fulfill({
+          status: 200,
+          contentType: 'text/event-stream',
+          body: `: keepalive\n\ndata: ${JSON.stringify({ error: montaje.avisoDelProveedor })}\n\n`,
+        })
+      }
       saludoEntregado = true
-      return r.fulfill({ json: { greeting: SALUDO } })
+      // Con historial: el saludo trae su id y el chat lo lee del hilo.
+      return r.fulfill(
+        respuestaDelSaludo({
+          id: 'saludo-e2e',
+          role: 'assistant',
+          content: SALUDO,
+          created_at: new Date().toISOString(),
+          firma: null,
+        }),
+      )
     },
   )
   await page.route('**/api/v1/sessions/*/messages', async (r: Route) => {
@@ -451,6 +489,33 @@ test('un saludo que el proxy corta termina la espera en Chat con el aviso de sie
   await expect(caja).toBeEnabled()
 })
 
+test('un saludo cuyo stream se corta tras los latidos termina la espera con el aviso', async ({
+  page,
+}) => {
+  // Con latido, el proxy ya no corta un saludo en frío (cambio
+  // `saludo-con-latido`), pero la conexión se puede caer con el stream abierto.
+  // Lo que queda no es «no hay saludo»: la espera termina con el mismo aviso.
+  const m = await preparar(page, { ruta: 'chat', retenerSalud: false, retenerSaludo: true })
+  m.saludoTermina = 'cortado tras los latidos'
+  const hilo = page.locator('.chat-thread')
+
+  await expect(hilo.locator('[aria-live]').first()).toContainText('Mabel está despertando', {
+    timeout: 15000,
+  })
+  await pasan(page, CORTE_DEL_PROXY)
+  await expect(hilo.locator('[aria-live]').first()).toContainText('Mabel sigue despertando')
+
+  m.saludo.soltar()
+  await expect(
+    page.getByText('Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.'),
+    'el stream cortado no avisó',
+  ).toBeVisible({ timeout: 10000 })
+  await expect(hilo, 'la espera siguió después del corte').not.toContainText('despertando')
+  const caja = page.locator('textarea:visible').first()
+  await expect(caja).toHaveAttribute('placeholder', /cuéntame/i)
+  await expect(caja).toBeEnabled()
+})
+
 test('un saludo que el proxy corta termina la espera en Voz con aviso', async ({ page }) => {
   const m = await preparar(page, { ruta: 'voice', retenerSalud: false, retenerSaludo: true })
   m.saludoTermina = 'cortado por el proxy'
@@ -480,3 +545,49 @@ test('un saludo que el proxy corta termina la espera en Voz con aviso', async ({
   await expect(hablar, 'el micrófono sigue esperando un saludo que no va a llegar').toBeEnabled()
   await expect(pildora).not.toHaveText('Mabel sigue despertando…')
 })
+
+/**
+ * El proveedor falla al saludar (tercera revisión de código, 2026-10-18). El
+ * servidor respondía `{"greeting": null}`, «ya se dio», y la espera terminaba sin
+ * saludo y sin aviso. Ahora manda `{"error": …}`: con `null`, el aviso de siempre;
+ * con el motor activo sin configurar, el del chat, porque «escríbele un mensaje»
+ * sería falso.
+ */
+const AVISO_DE_CONFIGURACION =
+  'Configuración del modelo no válida. Avisa al administrador. Si necesitas ayuda ahora mismo, pulsa el botón SOS.'
+
+test('un saludo que falla en el proveedor termina la espera en Chat con el aviso de siempre', async ({
+  page,
+}) => {
+  const m = await preparar(page, { ruta: 'chat', retenerSalud: false, retenerSaludo: true })
+  m.saludoTermina = 'el proveedor falla'
+  const hilo = page.locator('.chat-thread')
+
+  await expect(hilo.locator('[aria-live]').first()).toContainText('Mabel está despertando', {
+    timeout: 15000,
+  })
+  m.saludo.soltar()
+  await expect(
+    page.getByText('Mabel no pudo iniciar el saludo. Escríbele un mensaje para comenzar.'),
+    'un saludo que falló en el proveedor no avisó',
+  ).toBeVisible({ timeout: 10000 })
+  await expect(hilo, 'la espera siguió después del fallo').not.toContainText('despertando')
+  await expect(page.locator('textarea:visible').first()).toBeEnabled()
+})
+
+for (const ruta of ['chat', 'voice'] as const) {
+  test(`con el motor sin configurar, el saludo que falla avisa como el chat (${ruta})`, async ({
+    page,
+  }) => {
+    const m = await preparar(page, { ruta, retenerSalud: false, retenerSaludo: true })
+    m.saludoTermina = 'el proveedor falla'
+    m.avisoDelProveedor = AVISO_DE_CONFIGURACION
+
+    m.saludo.soltar()
+    await expect(
+      page.getByText(AVISO_DE_CONFIGURACION),
+      'no se vio el aviso que mandó el servidor',
+    ).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText(/no pudo iniciar el saludo/)).toHaveCount(0)
+  })
+}

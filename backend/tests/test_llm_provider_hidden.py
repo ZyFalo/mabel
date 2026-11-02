@@ -26,7 +26,9 @@ from app.models.user import User
 from app.routers.llm_health_router import _visible_para
 from tests.support import make_user
 
-PAYLOAD = {"status": "warm", "elapsed_ms": 121, "provider": "gemini"}
+# Desde el cambio `motores-declarados`, la salud manda también el nombre que
+# declara la ficha del motor (`provider_label`), y tampoco llega al estudiante.
+PAYLOAD = {"status": "warm", "elapsed_ms": 121, "provider": "gemini", "provider_label": "Gemini"}
 
 
 @pytest.mark.parametrize("role", ["student", "clinical_reviewer"])
@@ -34,6 +36,7 @@ def test_non_admins_never_see_the_engine_name(role):
     visible = _visible_para(make_user(role=role), PAYLOAD)
 
     assert "provider" not in visible
+    assert "provider_label" not in visible, "el nombre de la ficha del motor llegó a quien no es administrador"
     assert "gemini" not in str(visible).lower(), "el nombre del motor se filtró por otra clave"
     # Lo demás sigue llegando: el chip necesita el estado para decir si
     # Mabel está lista o despertando.
@@ -55,7 +58,7 @@ def test_the_cached_flag_survives_the_filter():
     visible = _visible_para(make_user(role="student"), {**PAYLOAD, "cached": True})
 
     assert visible["cached"] is True
-    assert "provider" not in visible
+    assert "provider" not in visible and "provider_label" not in visible
 
 
 def test_a_down_payload_keeps_its_reason():
@@ -63,7 +66,7 @@ def test_a_down_payload_keeps_its_reason():
     pantalla al estudiante; no puede irse con el filtro."""
     visible = _visible_para(
         make_user(role="student"),
-        {"status": "down", "reason": "timeout", "provider": "gemini"},
+        {"status": "down", "reason": "timeout", "provider": "gemini", "provider_label": "Gemini"},
     )
 
     assert visible == {"status": "down", "reason": "timeout"}

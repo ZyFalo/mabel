@@ -2,8 +2,8 @@
 # Los system prompts de Mabel: uno por motor
 # ─────────────────────────────────────────────────────────────────────
 #
-# Cada motor tiene el suyo, y `build_system_prompt` elige por el nombre
-# del proveedor que responde:
+# Cada motor tiene el suyo, y lo declara su ficha (`motores.py`, campo
+# `prompt`; cambio `motores-declarados`, 2026-10-17):
 #   - Mabel-Gemma4 (el fine-tune, en Modal): `MABEL_GEMMA4_SYSTEM_PROMPT`,
 #     justo debajo. Es el prompt EXACTO con el que se entrenó; cualquier
 #     desviación degrada la calidad (lo dice la doc del repo Gemma4-Mabel:
@@ -274,41 +274,6 @@ def build_checkin_context_block(checkin_payload: dict | None) -> str:
         parts.append(f"- Nota adicional: {note}")
 
     return "\n".join(parts)
-
-
-def build_system_prompt(
-    checkin_payload: dict | None = None,
-    provider_name: str | None = None,
-) -> str:
-    """Construye el system prompt para enviar al LLM.
-
-    DECISIÓN 2026-05-25 (switch admin LLM): el system prompt se unifica
-    al `MABEL_GEMMA4_SYSTEM_PROMPT` (corto, fine-tune-targeted) para
-    AMBOS proveedores. Razón:
-    - Mabel-Gemma4 fue fine-tuneada a este prompt EXACTO; cambiarlo
-      degrada su calidad.
-    - Gemini se adapta a cualquier prompt razonable y el corto cubre
-      identidad + escucha activa + límites + crisis.
-
-    Consecuencia: el `checkin_payload` NO se concatena aquí; se inyecta
-    como prefijo del primer user turn en `chat_service.send_message`
-    via `_inject_context_into_first_user_turn` para ambos motores. El
-    `checkin_payload` queda en la firma por compatibilidad (callers
-    legacy lo pasan posicional) — se ignora intencionalmente. La rama
-    "prompt rico" (`MABEL_SYSTEM_PROMPT` + `_build_system_prompt_generic`)
-    fue removida porque era código muerto tras la unificación y un
-    futuro maintainer podría asumir erróneamente que Gemini la recibe.
-    """
-    # `checkin_payload` se mantiene en la firma pero no se usa aquí
-    # (se inyecta en el user turn). Suprimimos el unused-arg.
-    _ = checkin_payload
-    # Desde el 2026-09-19 cada motor tiene su prompt. El del fine-tune NO
-    # se toca —`test_lineas_de_crisis_en_el_prompt.py` lo compara byte a
-    # byte— porque el modelo fue entrenado a ese string exacto. El genérico
-    # es el que corre hoy en producción y el que se midió.
-    if provider_name == "mabel_gemma4":
-        return MABEL_GEMMA4_SYSTEM_PROMPT
-    return MABEL_GENERICO_SYSTEM_PROMPT
 
 
 # ─────────────────────────────────────────────────────────────────────
