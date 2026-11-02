@@ -59,3 +59,19 @@ Con el razonamiento apagado las respuestas salen más cortas (de 74 a 413 caract
 3. **Fijar la imagen de llama.cpp** (decidido el 2026-09-26): la versión medida es `b9294-0f3cb3fc8`.
 
 La mediana y la p95 de hoy no obligan a ajustar nada por sí solas. Lo que puede tocar a un estudiante es el contenedor frío por encima de 10 y la espera silenciosa del razonamiento.
+
+## Repetición del 2026-11-02, tras la decisión 46
+
+Modal ya servía el ajuste de la decisión 46: `@modal.concurrent(max_inputs=32)` y la imagen de llama.cpp fijada por su digest (repositorio externo Gemma4-Mabel, commit 50e3b06 de ese repositorio, desplegado ese día). El método es el mismo de arriba, con lo que manda producción desde el grupo 9 de `seguridad-del-estudiante`: `chat_template_kwargs.enable_thinking = false` y `max_tokens` 1000. Las preguntas eran 16 cortas y neutras, repartidas en orden. Primero se calentó el modelo y después vinieron las tres rondas, seguidas.
+
+| Simultáneas | Primera palabra: mediana · p95 (s) | Total: mediana · p95 (s) | Errores | Respuestas vacías |
+|---|---|---|---|---|
+| 1 | 0,31 · 0,31 | 1,22 · 1,22 | 0 | 0 de 1 |
+| 15 | 3,88 · 9,10 | 7,64 · 28,69 (máx. 29,29) | 0 | 0 de 15 |
+| 30 | 6,43 · 11,34 | 7,78 · 12,39 (máx. 12,51) | 0 | 0 de 30 |
+
+- **Ya no hay errores por encima de 10.** Los dos 503 de septiembre venían del segundo contenedor, que arrancaba en frío. Con 32 entradas, la cola se forma en el contenedor caliente.
+- **Con 30 a la vez, la mediana de la primera palabra es de 6,4 s y la de la respuesta completa, de 7,8 s.** Las dos quedan muy por debajo del criterio de 20 s. Que la p95 total sea mayor con 15 que con 30 se debe a la longitud de unas pocas respuestas, no a la carga.
+- **Ninguna respuesta vacía**: con el razonamiento oculto apagado, los 1000 tokens alcanzan.
+- **El arranque en frío de ese día tardó 484 s** (11 intentos hasta la primera respuesta), frente a los 139-201 s medidos el 2026-09-26. No se averiguó la causa: puede ser la variación de Modal al asignar una T4 o la imagen nueva. Pasa del plazo del adaptador (225 s) y del tope de la interfaz (240 s). **Antes de la sesión guiada del piloto hay que despertar el modelo unos diez minutos antes** (decisión 86 del plan de cierre), abriendo Mabel en cualquier pantalla del estudiante. Con uso continuo no se vuelve a dormir: Modal apaga el contenedor a los 300 s sin peticiones.
+
