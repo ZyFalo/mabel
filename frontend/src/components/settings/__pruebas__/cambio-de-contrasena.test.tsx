@@ -13,7 +13,7 @@ import { responde } from '../../../test/adaptador'
  * Qué protege. El servidor respondía 401 a una contraseña actual mal escrita,
  * y el interceptor de `api/client.ts` toma el 401 de una ruta con sesión por
  * sesión caducada: borraba el token y abría «Sesión expirada» encima del aviso
- * del diálogo. Estaba anotado en `openspec/changes/sesion-y-cabeceras`
+ * del diálogo. Estaba anotado en `openspec/changes/archive/2026-11-02-sesion-y-cabeceras`
  * (decisión D6) y se adelantó al llevar este diálogo al panel de
  * administración. Ahora la contraseña incorrecta es un 403.
  *

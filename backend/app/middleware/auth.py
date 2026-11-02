@@ -105,7 +105,7 @@ async def get_current_session(
 
     La usa `PUT /auth/change-password`: el token nuevo que devuelve vence
     cuando vencía el anterior, ni antes ni después (D4 de
-    `openspec/changes/sesion-y-cabeceras`). `get_current_user` no cambia de
+    `openspec/changes/archive/2026-11-02-sesion-y-cabeceras`). `get_current_user` no cambia de
     firma, porque la usan decenas de rutas. Las dos pasan por `_authenticate`:
     las mismas comprobaciones —firma, vigencia, cuenta, versión, deshabilitada—
     y una sola lectura del token, de la que sale también el vencimiento.

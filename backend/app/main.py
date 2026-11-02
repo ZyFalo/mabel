@@ -136,7 +136,7 @@ app = FastAPI(title="Mabel IA", version=APP_VERSION, lifespan=lifespan)
 # `TOPE_POR_DEFECTO` (128 KiB) salvo en la ruta de abajo, que recibe más a
 # propósito (hasta el 2026-10-18 había otra, la importación de los instrumentos
 # del estudio, que retiró `retiro-del-estudio`); el número está medido en
-# `openspec/changes/sesion-y-cabeceras/design.md` (D16) y lo vigilan
+# `openspec/changes/archive/2026-11-02-sesion-y-cabeceras/design.md` (D16) y lo vigilan
 # `tests/test_tope_del_cuerpo.py` (que el mayor cuerpo legítimo cabe, y que cada
 # patrón sigue apuntando a una ruta que existe: un renombrado no puede dejar a
 # la ruta con el tope pequeño).

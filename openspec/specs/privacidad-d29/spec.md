@@ -252,12 +252,17 @@ La tasa de la pestaña Seguridad divide las detecciones entre las respuestas de 
 - **Verificado por**: `backend/tests/test_eventos_sueltos.py::TestSeguridadOperativa::test_entrar_o_salir_de_la_investigacion_no_cambia_nada`
 
 ### Requirement: La pestaña Seguridad cuenta todos los eventos
-La pestaña Seguridad de Métricas y su CSV SHALL contar todos los eventos del rango, sin el filtro de la investigación: la tasa de respuestas con señal de riesgo (numerador y denominador), las claves más frecuentes y las filas del CSV. Ninguna de sus consultas SHALL filtrar por la persona del evento. Las cifras de seguridad de la tesis SHALL salir de `backend/scripts/cifras_de_seguridad_de_la_tesis.py`, que sí filtra por la investigación, una sola vez al cerrar el estudio.
+La pestaña Seguridad de Métricas y su CSV SHALL contar todos los eventos del rango, sin el filtro de la investigación: la tasa de respuestas con señal de riesgo (numerador y denominador), las claves más frecuentes y las filas del CSV. Ninguna de sus consultas SHALL filtrar por la persona del evento. El denominador de la tasa SHALL contar las respuestas de Mabel sin el saludo con que abre la conversación (`meta.greeting`, con `IS DISTINCT FROM`): el saludo no responde a ningún mensaje. Las cifras de seguridad de la tesis SHALL salir de `backend/scripts/cifras_de_seguridad_de_la_tesis.py`, que sí filtra por la investigación, una sola vez al cerrar el estudio, y su tasa SHALL dejar fuera los saludos igual.
 
 #### Scenario: Ninguna consulta filtra por la persona
 - **WHEN** se piden la pestaña Seguridad y su CSV
 - **THEN** ninguna sentencia sobre `safety_events` ni sobre las respuestas de Mabel lleva el filtro de la investigación
 - **Verificado por**: `backend/tests/test_eventos_sueltos.py::TestSeguridadOperativa::test_ninguna_consulta_de_seguridad_filtra_por_la_persona`
+
+#### Scenario: El saludo no cuenta en la tasa
+- **WHEN** se compilan las consultas de la tasa de la pestaña y del guion de la tesis
+- **THEN** el denominador lleva `(messages.meta ->> 'greeting') IS DISTINCT FROM 'true'` y el numerador no
+- **Verificado por**: `backend/tests/test_tasa_sin_saludos.py`
 
 #### Scenario: Las cifras de la tesis sí filtran
 - **WHEN** se lanza el script de las cifras de la tesis
@@ -265,16 +270,16 @@ La pestaña Seguridad de Métricas y su CSV SHALL contar todos los eventos del r
 - **Verificado por**: `backend/tests/test_cifras_de_seguridad_de_la_tesis.py`
 
 #### Scenario: Guarda invertida
-- **WHEN** vuelve el filtro de la investigación a la pestaña o a su CSV
+- **WHEN** vuelve el filtro de la investigación a la pestaña o a su CSV, o el saludo vuelve al denominador de una de las dos tasas
 - **THEN** cae la prueba correspondiente
-- **Verificado por**: mutaciones de `tasks.md`, grupo 3
+- **Verificado por**: mutaciones de `eventos-sueltos` (grupo 3) y D1P-M37 de `repaso-del-panel`
 
 ### Requirement: El administrador no recibe datos del check-in
-Ninguna salida del administrador SHALL leer el check-in de una conversación: ni sus valores (`sessions.checkin_payload`) ni cuándo se respondió (`sessions.checkin_completed_at`). Eso incluye el Resumen, las cinco pestañas de Métricas y sus CSV. La pestaña Bienestar SHALL quedarse con la Satisfacción, que no es check-in. Los check-ins de la tesis SHALL salir de `backend/scripts/checkins_de_la_tesis.py`, una sola vez al cerrar el estudio, solo de quien entra entonces en la investigación, por participante con una etiqueta sorteada en cada ejecución, en orden, sin fechas y sin texto libre. Cada fila SHALL llevar la primera respuesta, «cómo llegó», y marcar si la persona la ajustó después o la respondió tarde.
+Ninguna salida del administrador SHALL leer el check-in de una conversación: ni sus valores (`sessions.checkin_payload`) ni cuándo se respondió (`sessions.checkin_completed_at`). Eso incluye el Resumen, las cuatro pestañas de Métricas (Uso, Bienestar, Rendimiento y Seguridad) y sus CSV. La pestaña Bienestar SHALL quedarse con la Satisfacción, que no es check-in. Los check-ins de la tesis SHALL salir de `backend/scripts/checkins_de_la_tesis.py`, una sola vez al cerrar el estudio, solo de quien entra entonces en la investigación, por participante con una etiqueta sorteada en cada ejecución, en orden, sin fechas y sin texto libre. Cada fila SHALL llevar la primera respuesta, «cómo llegó», y marcar si la persona la ajustó después o la respondió tarde.
 
 #### Scenario: Ninguna consulta del administrador lee el check-in
 - **GIVEN** una sesión de base de datos que guarda cada sentencia
-- **WHEN** se piden el Resumen, las cinco pestañas de Métricas y los CSV de las cuatro pestañas que los tienen
+- **WHEN** se piden el Resumen, las cuatro pestañas de Métricas y los CSV de las tres pestañas que los tienen
 - **THEN** ninguna sentencia nombra `checkin_payload` ni `checkin_completed_at`
 - **Verificado por**: `backend/tests/test_checkin_fuera_del_panel.py::TestNingunaConsultaLeeElCheckin`
 

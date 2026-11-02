@@ -18,7 +18,7 @@ que funcione, y ninguna la vigilaba nada:
    el aviso de «tu sesión caducó». Hasta ese día la ruta respondía 401 a la
    contraseña mal escrita, así que un error de dedo sacaba a la persona de la
    aplicación; le pasaba ya al estudiante en Ajustes. Estaba anotado desde el
-   2026-09-27 en `openspec/changes/sesion-y-cabeceras` (decisión D6), para
+   2026-09-27 en `openspec/changes/archive/2026-11-02-sesion-y-cabeceras` (decisión D6), para
    después del estudio; se adelantó porque el botón del panel llevaba al
    personal al mismo diálogo. La regla general va en la última prueba: fuera
    del inicio de sesión, solo el middleware responde 401.

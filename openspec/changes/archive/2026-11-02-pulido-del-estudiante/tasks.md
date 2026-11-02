@@ -1,3 +1,5 @@
+> **Archivado el 2026-11-02**, desplegado en producción ese día. Lo que sigue sin marcar es del PO o quedó a propósito para después; la lista viva está en `docs/PLAN_DE_CIERRE_2026-10-13.md` §7.
+
 ## 1. Verificar contra el código de hoy (`release/testing` = `d7f35b4`)
 
 - [x] 1.1 DEF-01: `components/ui/Toast.tsx:48-49` arranca en `--header-height + --safe-top + 8px`; `components/chat/SessionHeader.tsx:141` pone la cabecera compacta en columna (dos filas). Sigue igual
@@ -151,6 +153,6 @@ Corridas con el cerrojo, la primera vez cayeron diez que esperaban lo de antes:
 
 ## 21. Cierre
 
-- [ ] 21.1 Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
-- [ ] 21.2 `openspec validate pulido-del-estudiante --strict`
-- [ ] 21.3 Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador
+- [x] 21.1 (2026-11-02) Suites completas: pytest, ruff, vitest, tsc, eslint (sin subir de 18 avisos), build; e2e nuevas y tocadas con el cerrojo
+- [x] 21.2 (2026-11-02) `openspec validate pulido-del-estudiante --strict`
+- [x] 21.3 (2026-11-02) Informe al orquestador con los textos de P06 literales; el despliegue lo hace el orquestador

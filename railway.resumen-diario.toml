@@ -64,7 +64,7 @@ cronSchedule = "0 12 * * *"
 # Solo el guion: SIN `alembic upgrade head`, a diferencia de `railway.cron.toml`.
 # Este servicio solo lee; el web es quien migra, y tres servicios corriendo la
 # misma migración a la vez en cada despliegue añaden una carrera sin proteger
-# nada (openspec/changes/resumen-diario-al-revisor/design.md, D5).
+# nada (openspec/changes/archive/2026-11-02-resumen-diario-al-revisor/design.md, D5).
 #
 # Railway dispara este startCommand TAMBIÉN en cada despliegue (como el del
 # otro cron). El guion se defiende: solo envía de 7:00 a 8:59 de Bogotá, y cada

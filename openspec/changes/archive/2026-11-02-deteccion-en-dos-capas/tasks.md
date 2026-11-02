@@ -1,3 +1,5 @@
+> **Archivado el 2026-11-02**, desplegado en producción ese día. Lo que sigue sin marcar es del PO o quedó a propósito para después; la lista viva está en `docs/PLAN_DE_CIERRE_2026-10-13.md` §7.
+
 Protocolo de cada tarea de código, que no se repite en cada línea:
 1. La prueba se escribe primero, y se comprueba que hoy cae con el mensaje esperado.
 2. Después, el arreglo.

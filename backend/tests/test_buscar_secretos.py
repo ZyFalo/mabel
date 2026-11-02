@@ -26,7 +26,7 @@ Los modos, sobre un repositorio mínimo en un directorio temporal: `--preparado`
 lee el índice y no el disco; `--arbol` lee HEAD y no lo que está sin subir; los
 binarios se saltan; una comprobación que no se pudo hacer sale con 2.
 
-Cambio `proteccion-de-secretos` (`openspec/changes/proteccion-de-secretos/`).
+Cambio `proteccion-de-secretos` (`openspec/changes/archive/2026-11-02-proteccion-de-secretos/`).
 """
 
 from __future__ import annotations

@@ -1,3 +1,5 @@
+> **Archivado el 2026-11-02**, desplegado en producción ese día. Lo que sigue sin marcar es del PO o quedó a propósito para después; la lista viva está en `docs/PLAN_DE_CIERRE_2026-10-13.md` §7.
+
 ## 1. Reproducir
 
 - [x] 1.1 Pruebas que con el código de hoy FALLAN: la ficha de Mabel v1 no lleva sus ajustes si el modelo se llama de otro modo (`test_comportamiento_del_modelo.py`: el adaptador, la ventana y el título). 2026-10-17: las cuatro caían con su mensaje («los ajustes dependen del nombre del modelo y no de la ficha», «el recorte depende del nombre…»)

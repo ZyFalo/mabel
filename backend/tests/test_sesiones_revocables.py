@@ -8,7 +8,7 @@ cuenta tiene una versión de sesión (`users.token_version`), el token la firma
 en el claim `ver` y el middleware rechaza con 401 el que no coincide. Toda
 escritura de la contraseña la sube en el mismo `UPDATE` que el hash
 (`UserRepository.update_password`), y anula los enlaces de recuperación
-pendientes. Decisiones D1 a D5 de `openspec/changes/sesion-y-cabeceras`.
+pendientes. Decisiones D1 a D5 de `openspec/changes/archive/2026-11-02-sesion-y-cabeceras`.
 
 Cómo lo mira. Por la aplicación entera (`app.main.app`), con el middleware,
 las rutas, los servicios y los repositorios de verdad sobre una

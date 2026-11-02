@@ -9,7 +9,7 @@ import { guardarBorrador, leerBorrador } from '../../utils/sesionEnElDispositivo
 
 /**
  * El borrador que se guarda al caducar la sesión vuelve solo a su cuenta
- * (`openspec/changes/sesion-y-cabeceras`, D7).
+ * (`openspec/changes/archive/2026-11-02-sesion-y-cabeceras`, D7).
  *
  * Qué protege. Cuando una petición recibe un 401, lo que la persona estaba
  * escribiendo se guarda en `mabel_draft` para devolvérselo al volver a entrar.

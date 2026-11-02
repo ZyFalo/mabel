@@ -1,3 +1,5 @@
+> **Archivado el 2026-11-02**, desplegado en producción ese día. Lo que sigue sin marcar es del PO o quedó a propósito para después; la lista viva está en `docs/PLAN_DE_CIERRE_2026-10-13.md` §7.
+
 ## 0. Medir antes
 
 - [x] 0.1 Recuento de apariciones antes del cambio (2026-10-18): términos «UMB», «Manuela», «Beltrán», `umb.edu.co`, `academia.umb`, «Bienestar UMB», el escudo, `#A51916` y `--mabel-600`, por ámbito y separando el código de las pruebas. **Antes**: `backend/app`, 15 cadenas de código en 6 archivos; `frontend/src`, 33 líneas en 12 archivos; `index.html`, 2 líneas (y 1 de color); `vite.config.js`, 4 líneas (y 2 de color); el rojo, en 8 sitios. Está en `design.md` (Context)

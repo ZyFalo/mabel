@@ -601,7 +601,7 @@ Si quieres confirmar que el cron redacta de verdad, ver `docs/DATA_RETENTION_POL
 
 ### 5.bis.1 Qué hace
 
-Cada día a las **7:00 de Bogotá** (12:00 UTC), **solo si hay eventos de seguridad sin revisar**, manda un correo a cada cuenta de revisión clínica activa con **cuántos son** y un enlace a la bandeja. No lleva nada del estudiante: ni nombres, ni correos, ni textos, ni horas. Con 0 pendientes no manda nada. No es una alerta en tiempo real: un evento grave puede esperar hasta un día (riesgo aceptado, plan de cierre §3), y el panel sigue siendo la fuente. Detalle del diseño: `openspec/changes/resumen-diario-al-revisor/design.md`.
+Cada día a las **7:00 de Bogotá** (12:00 UTC), **solo si hay eventos de seguridad sin revisar**, manda un correo a cada cuenta de revisión clínica activa con **cuántos son** y un enlace a la bandeja. No lleva nada del estudiante: ni nombres, ni correos, ni textos, ni horas. Con 0 pendientes no manda nada. No es una alerta en tiempo real: un evento grave puede esperar hasta un día (riesgo aceptado, plan de cierre §3), y el panel sigue siendo la fuente. Detalle del diseño: `openspec/changes/archive/2026-11-02-resumen-diario-al-revisor/design.md`.
 
 ### 5.bis.2 Crear el servicio (una sola vez)
 

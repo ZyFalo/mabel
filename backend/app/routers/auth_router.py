@@ -295,7 +295,7 @@ async def change_password(
             # 401, y el cliente trata el 401 de cualquier ruta con sesión como
             # sesión caducada: borraba el token y sacaba a la persona de la
             # aplicación por escribir mal su contraseña. Es la decisión D6 de
-            # `openspec/changes/sesion-y-cabeceras`, adelantada.
+            # `openspec/changes/archive/2026-11-02-sesion-y-cabeceras`, adelantada.
             # `tests/test_contrasena_del_personal.py` fija que, fuera del
             # inicio de sesión, solo el middleware responde 401.
             #
