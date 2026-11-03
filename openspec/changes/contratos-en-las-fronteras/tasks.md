@@ -7,24 +7,26 @@ Ventana C. Tres hitos (design, D12): el 1 son los grupos 1-5, el 2 el grupo 6 y 
 4. La mutación: revertir, ver caer la prueba con el mensaje esperado, restaurar y comprobar con `cmp`.
 5. La documentación, en el mismo commit.
 
+**Actualización del 2026-11-03** (decisión 88: el cambio se hace ahora, con producción congelada). Hoy trabajan en paralelo ⑩ (`services/`, `repositories/`, `core/limites.py`) y ⑪ (la partición de `pages/` y `components/`). Este cambio se queda en los routers, `schemas/`, los eventos del chat, `src/api/`, `constants/`, `types/` y la lectura del sobre en `chatStore`; donde toca `chat_service.py` (A-1), lo mínimo. Las tareas 8.2-8.4, 9.1-9.5 y 10.1, que migran las llamadas de `pages/` y `components/`, esperan a que ⑪ entre.
+
 ## 1. Verificar los hallazgos contra el código actual (hito 1)
 
-- [ ] 1.1 ARQ2-05. El autor lo verificó el 2026-09-27 sobre `ef68825`; hay que repetirlo con `git grep`, porque ⑧ grupo 7 y ⑩-⑯ pueden haber movido las líneas. Confirmar:
+- [x] 1.1 (2026-11-03, sobre `ca89dc8`: 22 campos y las listas de `proposal.md`, «Estado al 2026-11-03»; el id del motor ya no se cierra) ARQ2-05. El autor lo verificó el 2026-09-27 sobre `ef68825`; hay que repetirlo con `git grep`, porque ⑧ grupo 7 y ⑩-⑯ pueden haber movido las líneas. Confirmar:
   - los 23 campos de respuesta cerrados tipados como `str`: `schemas/admin.py:27, :30, :79, :86, :93, :145, :147, :211, :235, :402, :463, :492`; `auth.py:197, :204`; `chat.py:163, :212, :215`; `consent.py:30, :33, :41, :51`; `guardrails.py:54`; `preferences.py:24`;
   - los seis abiertos: `admin.py:128, :188, :190, :208, :237`; `guardrails.py:52`;
   - las listas copiadas: `chat.py:90, :93, :204`; `admin/reports_router.py:41, :43, :72, :74`; `admin/safety_events_router.py:64, :117`; `admin/users_router.py:60-61`; `admin/audit_logs_router.py:66`;
   - los nueve CHECK: `models/user.py:20`, `audit_log.py:14`, `safety_event.py:14`, `message_report.py:14-25`, `consent.py:14`, `consent_version.py:14`, `message.py:14` y `preference.py:13`;
   - que `event_type` sigue sin CHECK (`models/safety_event.py:29`).
-- [ ] 1.2 T-2 y T-2b. Confirmar:
+- [x] 1.2 (2026-11-03: 73 rutas, 46 con contrato, el saludo con el de su evento, 18 JSON sin contrato —5 de métricas y 13 de T-2b— y 8 que no devuelven JSON; sin Estudio) T-2 y T-2b. Confirmar:
   - el inventario de 73 rutas: 44 con modelo, 1 `list[str]`, 8 con modelo genérico inferido, 14 sin modelo y 6 streams o archivos. Se cuenta recorriendo `_IncludedRouter.original_router.routes`, porque en FastAPI 0.141 `app.routes` no aplana los routers;
   - las seis rutas `-> dict[str, Any]` (`admin/metrics_router.py:81-153`) y sus servicios (`metrics_service.py:313, :514, :623, :930, :1028, :1193`);
   - la clave `safety_hidden_for_cohort` (`:471-473`);
   - `/llm/health` (`llm_health_router.py:96-170`) y que sus pruebas solo llaman a `_visible_para` (`test_llm_provider_hidden.py:34-98`).
-- [ ] 1.3 A-1. Confirmar:
+- [x] 1.3 (2026-11-03: cinco formas, con la firma sola; productores y líneas en `proposal.md`) A-1. Confirmar:
   - los productores del sobre: `chat_service.py:346-358, :752, :883, :983, :1020, :1098-1113, :1494` y `session_router.py:44-60, :295, :309, :313`;
   - el orden de las claves del cierre;
   - sus consumidores: los nueve archivos de pytest del diseño, `scripts/smoke_tokens_capture.py:67`, `scripts/medir_primer_texto.py:97`, `scripts/medir_pool_bajo_carga.py:359-364`, `stores/chatStore.ts:405-555`, `chatStore.test.ts`, `e2e/espera-en-frio.spec.ts:245-249` y `e2e/voz-y-silencio.spec.ts:181-187`.
-- [ ] 1.4 A-5. Confirmar:
+- [x] 1.4 (2026-11-03: 73 llamadas de axios en 37 archivos más el `fetch`; ⑧ grupo 7 entró; Estudio e importaciones, retirados) A-5. Confirmar:
   - las 85 llamadas de axios y el `fetch` en 40 archivos, contadas con una expresión que admita la llamada partida en dos líneas (`apiClient\s*\.\s*(get|post|put|patch|delete)`);
   - los tipos escritos a mano: `types/admin.ts`, `StudentFilePanel.tsx:29-48`, `UserDetailDrawer.tsx:36-65`, `Dashboard.tsx:46-186` y `Metrics.tsx:186-191, :288-316, :783-796, :974-988, :1173-1199`;
   - las uniones duplicadas: `authStore.ts:21`, `SafetyEvents.tsx:23`, `Reports.tsx:21` y `constants/estadosDeEventos.ts:14`;
@@ -34,13 +36,13 @@ Ventana C. Tres hitos (design, D12): el 1 son los grupos 1-5, el 2 el grupo 6 y 
 
 ## 2. El contrato publicado, como línea base (hito 1)
 
-- [ ] 2.1 **(PO)** Adelantable a la ventana B: es solo una prueba y un script.
+- [x] 2.1 (2026-11-03: el mismo documento con Python 3.11.15 y 3.14.0 y con otra `PYTHONHASHSEED`; M4 cae; `frontend/.prettierignore` deja fuera `src/api/generado/`) **(PO)** Adelantable a la ventana B: es solo una prueba y un script.
   - Escribir `backend/tests/test_contrato_publicado.py::test_el_contrato_publicado_coincide_con_la_aplicacion`, con un mensaje que diga cómo regenerar, y comprobar que hoy falla porque no existe el archivo.
   - Escribir `backend/scripts/exportar_openapi.py`: sangría 2, `ensure_ascii=False`, orden natural y salto final. Exportar a `frontend/src/api/generado/openapi.json`.
   - Comprobar el mismo sha256 con Python 3.11 y 3.14. Suites.
   - Mutación M4.
   - El comando, en `docs/LOCAL_DEV_SETUP.md` y `docs/TESTING_STRATEGY.md`.
-- [ ] 2.2 **(PO)** Adelantable a la ventana B.
+- [x] 2.2 (2026-11-03: 18 pendientes y 8 exentas; quitar el modelo de `/system-config/institution` la hace caer) **(PO)** Adelantable a la ventana B.
   - `test_contrato_publicado.py::test_toda_ruta_json_declara_su_contrato`, en forma de trinquete: la lista de hoy (las 22 rutas JSON sin contrato más las 8 exentas) solo puede bajar.
   - Comprobar que una ruta añadida a propósito, sin contrato, la hace fallar. Restaurar y `cmp`.
 

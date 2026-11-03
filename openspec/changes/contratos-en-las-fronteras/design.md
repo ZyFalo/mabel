@@ -112,6 +112,17 @@ Para usarlo, el cuerpo de la ruta tiene que ser el generador, y ese cuerpo solo 
 - tiene API de Node (`openapiTS` y `astToString`) y una opción `--check` que falla si el archivo generado no está al día;
 - traduce `oneOf` a una unión y `enum` a una unión de literales.
 
+## Actualización del 2026-11-03 (sobre `ca89dc8`)
+
+Lo de arriba sigue siendo el porqué; esto es lo que cambió en el código y cómo se adapta cada decisión. Las cifras de hoy, en `proposal.md`, «Estado al 2026-11-03».
+
+- **D2.** `ProveedorActivo` **no** se cierra: desde `motores-declarados` el id del motor solo se escribe en `services/llm/motores.py`, y un `Literal` con los ids lo copiaría en el contrato y en los tipos del cliente (`test_motores_declarados.py`). `LLMInfoResponse.provider` y el `provider` de `/llm/health` siguen como texto, y `test_vocabularios.py` lo vigila como abierto. Se añaden `AlApagarElHistorial` y `AccionMasiva`, que ya estaban copiados. Las dos bases de D3 viven en `schemas/contrato.py`.
+- **D4.** Cinco rutas (sin Estudio). La caracterización no usa un `capturar_metricas.py` aparte: la prueba durable sirve por la ruta real diccionarios con las formas exactas del servicio y exige los mismos bytes que daba la anotación `dict[str, Any]`, y una prueba `postgres` hace lo mismo con lo que devuelve el servicio de verdad sobre filas sembradas. Con eso la comparación de antes y después es la de cada ejecución, no una captura. Como no queda Estudio, el caso del `NaN` deja de ser `shapiro_p`: se fija con una media.
+- **D5.** 13 rutas, no 14.
+- **D6.** Cinco eventos: `FirmaEvent` (`{"firma_usuario": …}` solo, el primero sin historial) se suma a los cuatro. El discriminador decide por claves en el orden del cliente: `done`, `error`, `token`, `risk_detected` y, por último, la firma sola.
+- **D7.** El serializador sigue en el router, y `_con_latido` lo recibe como parámetro: el saludo conserva su `model_dump_json()` (otro stream, con otro formato, que no es de este cambio).
+- **D10 y la regla de ESLint.** ⑪ parte `pages/` y `components/` en paralelo: este cambio no toca esas carpetas. Hace `src/api/tipos.ts`, `types/admin.ts` como alias de los generados, los mapas de `constants/` y la unión de `authStore`. La capa por dominio, la migración de las llamadas y `no-restricted-imports` quedan pendientes hasta que ⑪ entre (tasks, grupos 8 a 10).
+
 ## Goals / Non-Goals
 
 **Goals:**

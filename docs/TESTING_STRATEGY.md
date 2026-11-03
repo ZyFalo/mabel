@@ -340,6 +340,13 @@ Existe para integrar los refactors de la decisión 88 (⑨ modelos de respuesta 
 
 **Mutaciones** (2026-11-03): renombrar un campo de `POST /users/me/history/toggle-off`, cambiar el 201 de `POST /sessions` (cae también la foto), invertir el orden de `GET /sessions`, quitar la comprobación de rol de `POST /consents` y quitar el `commit` de `POST /users/me/history/toggle-on`: las cinco caen con un mensaje que nombra la ruta, el caso y el cambio («el estado pasó de 403 a 201», «los mismos 3 elementos, en otro orden», «base efecto.audit_logs: desapareció»).
 
+### 4.8 El contrato de la API (cambio `contratos-en-las-fronteras`, 2026-11-03)
+
+Lo que cruza entre el servidor y el cliente se declara y se comprueba. Las pruebas:
+
+- **El contrato publicado** (`backend/tests/test_contrato_publicado.py`). El documento OpenAPI que sirve la aplicación vive en `frontend/src/api/generado/openapi.json`, y `test_el_contrato_publicado_coincide_con_la_aplicacion` falla si un cambio de la API no lo vuelve a exportar; su mensaje dice cómo (`python -m scripts.exportar_openapi`, desde `backend/`). Así cada commit que cambia la API enseña el diff de su contrato. El documento no depende del entorno (lo comprueba `test_el_documento_publicado_no_depende_del_entorno`) y sale igual con Python 3.11 y 3.14 (medido el 2026-11-03). Prettier no lo formatea: `frontend/.prettierignore` deja fuera `src/api/generado/`. Es el mismo documento que la foto de la red (§4.7), con otro propósito: la foto, ordenada, es para leer el diff y cazar regresiones; este, en el orden natural de la aplicación, es la fuente de los tipos del cliente, y vive en `frontend/` para que el job del frontend no necesite Python. Un cambio de contrato a propósito regenera los dos en el mismo commit.
+- **Toda ruta JSON declara su contrato** (`test_toda_ruta_json_declara_su_contrato`): la respuesta de éxito de cada operación tiene que ser una referencia a un modelo, una lista de referencias o de escalares, una unión de un modelo con `null`, o un stream de eventos con el contrato de cada evento (`itemSchema`). Las exentas, las que no devuelven JSON (el stream del chat, los cuatro CSV, la exportación ARCO y las dos que responden 204), están en una lista con su motivo, y añadir una exige editar la prueba. Es un trinquete: mientras quedan rutas sin contrato, están en otra lista que solo puede bajar.
+
 ## 5. CI (`.github/workflows/ci.yml`)
 
 Existe desde el 2026-09-15. Se ejecuta en cada push a `master`, `release/**` y `feat/**`, en los pull request y a mano (`workflow_dispatch`). Cuatro jobs que corren siempre, y un quinto, `e2e`, que solo corre a mano:

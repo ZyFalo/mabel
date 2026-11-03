@@ -218,6 +218,11 @@ cd backend && ruff format --check app tests scripts  # como el CI; para formatea
 cd frontend && npx eslint . --max-warnings=17        # techo de 17 avisos, como el CI
 cd frontend && npx prettier --check src e2e vite scripts eslint.config.js vite.config.js vitest.config.ts playwright.config.ts svgo.config.mjs   # como el CI; para formatear, `--write` en lugar de `--check`
 
+# El contrato de la API: tras cambiar una ruta o un modelo de respuesta, se vuelve a exportar
+# y se revisa su diff en el commit (backend/tests/test_contrato_publicado.py falla si no)
+cd backend && python -m scripts.exportar_openapi              # escribe frontend/src/api/generado/openapi.json
+cd backend && python -m scripts.exportar_openapi --comprobar  # sale con 1 si está desfasado
+
 # TypeScript check (sin build)
 cd frontend && npx tsc --noEmit
 

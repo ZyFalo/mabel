@@ -54,6 +54,10 @@ cd frontend && npx prettier --check src e2e vite scripts eslint.config.js vite.c
 # Frontend build (production)
 cd frontend && npm run build
 
+# The API contract: after changing a route or a response model, re-export it and review its diff in the
+# commit (tests/test_contrato_publicado.py fails otherwise; docs/TESTING_STRATEGY.md §4.8)
+cd backend && python -m scripts.exportar_openapi   # writes frontend/src/api/generado/openapi.json
+
 # TypeScript check
 cd frontend && npx tsc --noEmit
 
