@@ -852,6 +852,7 @@ Este documento es el catálogo verificable de cada endpoint REST expuesto por el
   {"version": "string", "title": "string", "body": "markdown (min 10)"}
   ```
 - **Response 201** (`ConsentVersionItem`) — `status="draft"` al crear.
+- **Errores**: **409** si ya existe una versión con ese número (`consent_versions.version` es UNIQUE): `{"detail": "Ya existe una versión de consentimiento con el número «1.0». Elige otro número."}`; no escribe bitácora. Hasta el 2026-11-03 respondía 500.
 - **Audit log**: `action="change_config"`, `target_type="consent_version"`, `details={operation: "create", version, title, status: "draft"}`.
 - **Implementación**: `admin/config_router.py:155`
 

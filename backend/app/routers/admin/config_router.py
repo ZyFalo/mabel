@@ -20,6 +20,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.centinelas import VERSION_ALREADY_EXISTS
 from app.core.database import get_db
 from app.middleware.auth import require_admin
 from app.models.user import User
@@ -161,7 +162,15 @@ async def create_admin_consent_version(
     db: AsyncSession = Depends(get_db),
 ) -> ConsentVersionItem:
     service = AdminConfigService(db)
-    row = await service.create_consent_version(body.version, body.title, body.body)
+    try:
+        row = await service.create_consent_version(body.version, body.title, body.body)
+    except ValueError as e:
+        if str(e) == VERSION_ALREADY_EXISTS:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Ya existe una versión de consentimiento con el número «{body.version}». Elige otro número.",
+            ) from e
+        raise
 
     await audit_log_action(
         db,

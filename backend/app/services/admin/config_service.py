@@ -22,6 +22,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.centinelas import VERSION_ALREADY_EXISTS
 from app.models.consent_version import ConsentVersion
 from app.models.system_config import SystemConfig
 from app.repositories.system_config_repository import SystemConfigRepository
@@ -225,9 +226,26 @@ class AdminConfigService:
     # --- Consent versions ---
 
     async def create_consent_version(self, version: str, title: str, body: str) -> ConsentVersion:
+        """Crea un borrador.
+
+        Raises:
+          ValueError("VERSION_ALREADY_EXISTS") si ya hay una versión con ese número.
+            `consent_versions.version` es UNIQUE, y la que decide es la base y no una
+            consulta previa: dos altas a la vez con el mismo número pasan las dos una
+            consulta, y solo la restricción las separa (como el alta de revisión clínica
+            con el correo repetido, `AdminUsersService.create_clinical_reviewer`). Sin
+            esta traducción el `IntegrityError` salía de la ruta como un 500 sin explicación.
+            Se deshace el `flush` fallido; la ruta lo responde con un 409.
+        """
         row = ConsentVersion(version=version, title=title, body=body, status="draft")
         self.db.add(row)
-        await self.db.flush()
+        try:
+            await self.db.flush()
+        except IntegrityError:
+            # La única restricción que un borrador nuevo puede violar es la del número
+            # (`status` nace `draft` y `created_by` admite NULL).
+            await self.db.rollback()
+            raise ValueError(VERSION_ALREADY_EXISTS) from None
         await self.db.refresh(row)
         return row
 

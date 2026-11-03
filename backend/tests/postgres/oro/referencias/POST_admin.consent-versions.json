@@ -139,11 +139,11 @@
         }
       },
       "respuesta": {
-        "estado": 500,
-        "tipo": "text/plain; charset=utf-8",
-        "cuerpo": [
-          "Internal Server Error"
-        ]
+        "estado": 409,
+        "tipo": "application/json",
+        "cuerpo": {
+          "detail": "Ya existe una versión de consentimiento con el número «1.0». Elige otro número."
+        }
       },
       "efecto": {}
     },

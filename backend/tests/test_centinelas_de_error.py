@@ -197,6 +197,7 @@ def test_las_constantes_valen_lo_que_lanzan_los_servicios():
     assert centinelas.MESSAGE_NOT_FOUND == "MESSAGE_NOT_FOUND"
     assert centinelas.CANNOT_REPORT_OWN_MESSAGE == "CANNOT_REPORT_OWN_MESSAGE"
     assert centinelas.DUPLICATE_REPORT == "DUPLICATE_REPORT"
+    assert centinelas.VERSION_ALREADY_EXISTS == "VERSION_ALREADY_EXISTS"
 
 
 def test_el_traductor_compara_por_igualdad_y_devuelve_lo_que_no_conoce():
