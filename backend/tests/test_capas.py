@@ -11,11 +11,14 @@ Qué cuenta, con el AST de cada módulo de `backend/app/` (no con texto: así no
 cuentan los comentarios, los docstrings ni las llamadas homónimas de otros
 objetos, como `dict.update` o `set.add`):
 
-- **consultas**: llamadas a `select` y `text` importados de SQLAlchemy (también
-  como `sa.select` o `sqlalchemy.text`);
-- **escrituras**: llamadas a `update`, `delete` e `insert` de SQLAlchemy, y a
-  `add`, `add_all`, `delete` y `merge` sobre la sesión (un receptor `db` o
-  `algo.db`);
+- **consultas**: llamadas a `select` y `text` de SQLAlchemy, importados tal cual
+  (`from sqlalchemy import select`), por un módulo con alias (`sa.select`) o por
+  una cadena de atributos de SQLAlchemy (`sqlalchemy.sql.select`,
+  `sa.dialects.postgresql.insert`, o `sql.select` tras `from sqlalchemy import sql`);
+- **escrituras**: llamadas a `update`, `delete` e `insert` de SQLAlchemy, de las
+  mismas formas, y a `add`, `add_all`, `delete` y `merge` sobre la sesión: un
+  receptor que se llame `db`, `session` o `sesion`, solo o como atributo
+  (`self.db`, `self.repo.session`…);
 - **`commit()`**, en los routers y en los repositorios;
 - **importaciones de `fastapi` o `starlette`** en `app/core/`.
 
@@ -27,8 +30,8 @@ un techo es una decisión que se ve en la revisión.
 
 Limitaciones conocidas: una escritura por atributo (`fila.campo = valor` y
 `flush()`) no se ve desde el AST, ni una consulta construida desde la tabla
-(`Modelo.__table__.select()`, que nadie usa). El trinquete vigila
-construcciones, no el ORM entero.
+(`Modelo.__table__.select()`, que nadie usa), ni una sesión que se llame de otra
+manera (`conn`, `s`). El trinquete vigila construcciones, no el ORM entero.
 """
 
 from __future__ import annotations
@@ -98,6 +101,27 @@ _ESCRITURAS = {"update", "delete", "insert"}
 _ESCRITURAS_DE_LA_SESION = {"add", "add_all", "delete", "merge"}
 _CAPA_HTTP = ("fastapi", "starlette")
 
+# Cómo se llama en este código una `AsyncSession`: `db` en casi todo, `session` o
+# `sesion` en lo que no es de aquí. Un nombre más largo (`sessions`, `session_repo`)
+# no es la sesión.
+_NOMBRES_DE_LA_SESION = {"db", "session", "sesion"}
+
+# Los submódulos de SQLAlchemy que se importan con `from sqlalchemy[.x] import <submódulo>`
+# y luego se usan como `sql.select(...)` o `postgresql.insert(...)`. Una lista y no
+# «todo lo que viene de SQLAlchemy»: `from sqlalchemy import select` trae una función.
+_SUBMODULOS_DE_SQLALCHEMY = {
+    "sql",
+    "orm",
+    "dialects",
+    "postgresql",
+    "sqlite",
+    "mysql",
+    "expression",
+    "dml",
+    "selectable",
+    "elements",
+}
+
 
 @dataclass(frozen=True)
 class Recuento:
@@ -114,14 +138,19 @@ def _de_sqlalchemy(modulo: str | None) -> bool:
 def _nombres_de_sqlalchemy(arbol: ast.AST) -> tuple[dict[str, str], set[str]]:
     """Los nombres locales que vienen de SQLAlchemy: `{local: original}` y los alias del módulo.
 
-    Recorre todo el módulo, también las importaciones dentro de una función.
+    Recorre todo el módulo, también las importaciones dentro de una función. Los
+    módulos son los de `import sqlalchemy[.x] [as a]` y los submódulos conocidos de
+    `from sqlalchemy[.x] import <submódulo>`.
     """
     locales: dict[str, str] = {}
     modulos: set[str] = set()
     for nodo in ast.walk(arbol):
         if isinstance(nodo, ast.ImportFrom) and _de_sqlalchemy(nodo.module):
             for alias in nodo.names:
-                locales[alias.asname or alias.name] = alias.name
+                local = alias.asname or alias.name
+                locales[local] = alias.name
+                if alias.name in _SUBMODULOS_DE_SQLALCHEMY:
+                    modulos.add(local)
         elif isinstance(nodo, ast.Import):
             for alias in nodo.names:
                 if _de_sqlalchemy(alias.name):
@@ -130,10 +159,17 @@ def _nombres_de_sqlalchemy(arbol: ast.AST) -> tuple[dict[str, str], set[str]]:
 
 
 def _es_la_sesion(receptor: ast.AST) -> bool:
-    """`db`, `self.db`, `self.repo.db`…: lo que en este código es una `AsyncSession`."""
+    """`db`, `self.db`, `session`, `self.repo.sesion`…: lo que en este código es una `AsyncSession`."""
     if isinstance(receptor, ast.Name):
-        return receptor.id == "db"
-    return isinstance(receptor, ast.Attribute) and receptor.attr == "db"
+        return receptor.id in _NOMBRES_DE_LA_SESION
+    return isinstance(receptor, ast.Attribute) and receptor.attr in _NOMBRES_DE_LA_SESION
+
+
+def _raiz(nodo: ast.AST) -> str | None:
+    """El nombre con el que empieza `a.b.c`: «a», o `None` si empieza por otra cosa (una llamada, un subíndice…)."""
+    while isinstance(nodo, ast.Attribute):
+        nodo = nodo.value
+    return nodo.id if isinstance(nodo, ast.Name) else None
 
 
 def _importa_la_capa_http(nodo: ast.AST) -> bool:
@@ -158,7 +194,7 @@ def contar(codigo: str) -> Recuento:
         original = None
         if isinstance(funcion, ast.Name):
             original = locales.get(funcion.id)
-        elif isinstance(funcion, ast.Attribute) and isinstance(funcion.value, ast.Name) and funcion.value.id in modulos:
+        elif isinstance(funcion, ast.Attribute) and _raiz(funcion.value) in modulos:
             original = funcion.attr
         if original in _CONSULTAS:
             consultas += 1
@@ -297,6 +333,34 @@ _LO_QUE_CUENTA = {
     "update de sqlalchemy": ("from sqlalchemy import update\nupdate(User)\n", Recuento(escrituras=1)),
     "db.add": ("db.add(fila)\n", Recuento(escrituras=1)),
     "self.repo.db.delete": ("async def f(self):\n    await self.repo.db.delete(fila)\n", Recuento(escrituras=1)),
+    "session.add": ("session.add(fila)\n", Recuento(escrituras=1)),
+    "sesion.add_all": ("sesion.add_all([a, b])\n", Recuento(escrituras=1)),
+    "self.session.merge": ("async def f(self):\n    await self.session.merge(fila)\n", Recuento(escrituras=1)),
+    "self.repo.sesion.delete": (
+        "async def f(self):\n    await self.repo.sesion.delete(fila)\n",
+        Recuento(escrituras=1),
+    ),
+    "sqlalchemy.sql.select": ("import sqlalchemy\nsqlalchemy.sql.select(User)\n", Recuento(consultas=1)),
+    "sa.sql.expression.text": (
+        "import sqlalchemy as sa\nsa.sql.expression.text('SELECT 1')\n",
+        Recuento(consultas=1),
+    ),
+    "sa.dialects.postgresql.insert": (
+        "import sqlalchemy as sa\nsa.dialects.postgresql.insert(Tabla)\n",
+        Recuento(escrituras=1),
+    ),
+    "import sqlalchemy.sql as con alias": (
+        "import sqlalchemy.sql as expresion\nexpresion.update(Tabla)\n",
+        Recuento(escrituras=1),
+    ),
+    "submódulo importado con from": (
+        "from sqlalchemy import sql\nsql.select(User)\n",
+        Recuento(consultas=1),
+    ),
+    "dialecto importado con from": (
+        "from sqlalchemy.dialects import postgresql\npostgresql.insert(Tabla)\n",
+        Recuento(escrituras=1),
+    ),
     "commit sobre la sesión": ("async def f(self):\n    await self.db.commit()\n", Recuento(commits=1)),
     "from fastapi import": ("from fastapi import HTTPException\n", Recuento(imports_http=1)),
     "import starlette": ("import starlette.responses\n", Recuento(imports_http=1)),
@@ -311,6 +375,17 @@ _LO_QUE_NO_CUENTA = {
     "select_from de una sentencia": "from sqlalchemy import func\nconsulta.select_from(User)\n",
     "commit con argumentos": "repo.commit('mensaje')\n",
     "import relativo que se llama fastapi": "from .fastapi import algo\n",
+    "un conjunto que se llama sessions": "sessions = set()\nsessions.add(1)\n",
+    "un repositorio de sesiones": "async def f(self):\n    await self.session_repo.delete(fila)\n",
+    "session.update no es una escritura de la sesión": "request.session.update(datos)\n",
+    "select de un objeto que no es de sqlalchemy": (
+        "import sqlalchemy as sa\notro.select(User)\notro.sql.select(User)\n"
+    ),
+    "lo de sqlalchemy que no es select ni escritura": (
+        "import sqlalchemy as sa\nsa.func.now()\nsa.orm.relationship(Otra)\nsa.sql.expression.and_(a, b)\n"
+    ),
+    "submódulo importado con from sin consultas": "from sqlalchemy import orm\norm.relationship(Otra)\n",
+    "nombre importado de sqlalchemy que no es un submódulo": "from sqlalchemy import func\nfunc.select(1)\n",
 }
 
 
